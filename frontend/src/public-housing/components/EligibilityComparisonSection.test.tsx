@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConditionsContext, type ConditionsContextValue } from '../../user/conditions/ConditionsContext'
 import { EMPTY_PROFILE, type CheckView, type ComparisonView, type ConditionsRepository, type TypeView } from '../../user/conditions/conditionsModel'
@@ -271,7 +271,7 @@ describe('EligibilityComparisonSection', () => {
     const value = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { hasProfile: false })
     const { unmount } = renderSection(value)
     await screen.findByText('이 공고, 나도 신청할 수 있을까?')
-    expect(value.openNudge).toHaveBeenCalledWith('detail', { announcementId: '1' })
+    await waitFor(() => expect(value.openNudge).toHaveBeenCalledWith('detail', { announcementId: '1' }))
     unmount()
     const again = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { hasProfile: false })
     renderSection(again)
