@@ -41,6 +41,7 @@ import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock.
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import com.toadzip.backend.ingest.pipeline.repository.IngestOwnershipLostException;
 import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
+import com.toadzip.backend.ingest.sh.refinement.dto.ShAnnouncementRefinementReport;
 import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefinementService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
@@ -50,6 +51,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -91,6 +94,8 @@ class DataPipelineRunnerTest {
             org.mockito.Mockito.mock(ShAnnouncementCollectionService.class);
     private final GhAnnouncementCollectionService ghAnnouncementCollectionService =
             mock(GhAnnouncementCollectionService.class);
+    private final ShAnnouncementRefinementService shAnnouncementRefinementService =
+            mock(ShAnnouncementRefinementService.class);
 
     private final MyHomeInitialRegistrationExecutionService registration =
             mock(MyHomeInitialRegistrationExecutionService.class);
@@ -114,7 +119,7 @@ class DataPipelineRunnerTest {
                         resultAdapter,
                         shAnnouncementCollectionService,
                         ghAnnouncementCollectionService,
-                        mock(ShAnnouncementRefinementService.class),
+                        shAnnouncementRefinementService,
                         mock(GhAnnouncementRefinementService.class),
                         mock(DataPipelineExecutionRepository.class),
                         registration
@@ -406,6 +411,27 @@ class DataPipelineRunnerTest {
         assertThatThrownBy(() -> runner.run(DataPipelineType.ANNOUNCEMENT_REFINEMENT, executionId))
                 .isInstanceOfSatisfying(DataPipelinePartialFailureException.class, exception ->
                         assertThat(exception.cause()).isEqualTo(DataPipelineFailureCause.ALL_TARGETS_FAILED));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "39, 1, PARTIAL",
+            "0, 1, ALL_TARGETS_FAILED",
+            "39, 2, ALL_TARGETS_FAILED"
+    })
+    void 게시판_수집이_저장한_글이_없으면_성공한_요청이_있고_실패가_한_건뿐일_때만_일부_실패로_알린다(
+            int successfulRequestCount, int failedRequestCount, DataPipelineFailureCause cause
+    ) {
+        var refinement = mock(ShAnnouncementRefinementService.Run.class);
+        when(shAnnouncementRefinementService.begin()).thenReturn(refinement);
+        when(refinement.report()).thenReturn(new ShAnnouncementRefinementReport(12, 0, 0, 12, 0, 0, 0, 0, 0, List.of()));
+        when(shAnnouncementCollectionService.collect(any())).thenReturn(new ExternalDataCollectionReport(
+                "sh-announcement", 0, failedRequestCount, successfulRequestCount + failedRequestCount, 12, 0,
+                successfulRequestCount));
+
+        assertThatThrownBy(() -> runner.run(DataPipelineType.SH_ANNOUNCEMENT_COLLECTION, executionId))
+                .isInstanceOfSatisfying(DataPipelinePartialFailureException.class, exception ->
+                        assertThat(exception.cause()).isEqualTo(cause));
     }
 
     @Test

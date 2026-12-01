@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.announcement.service.AutoRunSettingService;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
@@ -32,6 +33,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(properties = {
         "ingest.service-key=test-service-key",
-        "ingest.auto-collection.enabled=true",
+        "announcement.auto-run.enabled=true",
         "ingest.auto-collection.initial-delay=PT24H",
         "ingest.auto-collection.interval=PT1H"
 })
@@ -54,6 +56,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
     private static final DateTimeFormatter CATALOG_DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
 
     @Autowired private AnnouncementAutoCollectionScheduler scheduler;
+    @Autowired private AutoRunSettingService settings;
     @Autowired private DataPipelineExecutionRepository executions;
     @Autowired private DataPipelineExecutionLock executionLock;
     @Autowired private LhCatalogStorageFixtures catalog;
@@ -71,7 +74,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
         jdbc.sql("""
                 TRUNCATE data_pipeline_executions, announcements, lh_announcement_catalog_entries,
                     lh_announcement_query_sources, pending_collection_targets, admin_data_changes,
-                    notification_outbox_events CASCADE
+                    notification_outbox_events, pdf_auto_extraction_settings CASCADE
                 """).update();
         doAnswer(invocation -> {
             task.set(invocation.getArgument(0));
@@ -93,6 +96,40 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
         when(lhApi.detail(any())).thenReturn(json("""
                 [{"resHeader":[{"SS_CODE":"Y"}]},{"dsSbd":[{"LCC_NT_NM":"LH 단지","HSH_CNT":"100"}]}]
                 """));
+    }
+
+    /** 같은 DB를 쓰는 다른 테스트 컨텍스트가 환경 변수 기본값을 읽도록 행을 남기지 않는다. */
+    @AfterEach
+    void clearSetting() {
+        jdbc.sql("TRUNCATE pdf_auto_extraction_settings").update();
+    }
+
+    @Test
+    void 운영_홈에서_끄면_다음_확인부터_시작하지_않고_지표를_비우며_다시_켜면_서버를_다시_띄우지_않고_시작한다() {
+        finished(DataPipelineType.ANNOUNCEMENT_SYNC, DataPipelineExecutionStatus.COMPLETED, Duration.ofHours(2));
+        recentlySucceededBoards();
+        try (var ignored = executionLock.tryAcquire(UUID.randomUUID()).orElseThrow()) {
+            scheduler.startDue();
+        }
+        assertThat(meters.get("toadzip.ingest.auto.failure.streak").tag("type", "ANNOUNCEMENT_SYNC")
+                .gauge().value()).isZero();
+        long before = executions.count();
+
+        settings.change(false, "admin-7");
+        scheduler.startDue();
+
+        assertThat(executions.count()).isEqualTo(before);
+        assertThat(meters.get("toadzip.ingest.auto.last.success").tag("type", "ANNOUNCEMENT_SYNC")
+                .gauge().value()).isNaN();
+        assertThat(meters.get("toadzip.ingest.auto.failure.streak").tag("type", "ANNOUNCEMENT_SYNC")
+                .gauge().value()).isNaN();
+
+        settings.change(true, "admin-7");
+        scheduler.startDue();
+
+        assertThat(executions.count()).isEqualTo(before + 1);
+        assertThat(latest(DataPipelineType.ANNOUNCEMENT_SYNC).getExecutionTrigger().name()).isEqualTo("SCHEDULED");
+        task.get().run();
     }
 
     @Test

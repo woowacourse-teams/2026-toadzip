@@ -10,6 +10,7 @@ UI 작업 전에 이 문서에서 기존 사용처를 찾고, 해당 코드와 �
 | 색·글자·간격·컨트롤 크기 | [tokens.css](../../../frontend/src/design-system/tokens.css) |
 | 주 행동 버튼 | [Button](../../../frontend/src/design-system/components/Button.tsx), [스타일](../../../frontend/src/design-system/components/Button.module.css), [테스트](../../../frontend/src/design-system/components/Button.test.tsx) |
 | 아이콘 버튼 | [IconButton](../../../frontend/src/design-system/components/IconButton.tsx), [스타일](../../../frontend/src/design-system/components/IconButton.module.css), [테스트](../../../frontend/src/design-system/components/IconButton.test.tsx) |
+| 켜짐·꺼짐 스위치 | [Switch](../../../frontend/src/design-system/components/Switch.tsx), [스타일](../../../frontend/src/design-system/components/Switch.module.css), [테스트](../../../frontend/src/design-system/components/Switch.test.tsx) |
 | 앱·지도·목록 레이아웃 | [index.css](../../../frontend/src/index.css) |
 | 기능별 UI와 업무 표시 규칙 | 아래 서비스 패턴의 코드·테스트 |
 
@@ -127,6 +128,10 @@ import { IconButton } from '../design-system/components/IconButton'
 `md`는 데스크톱 필터 닫기, `lg`는 모바일 필터 닫기에 사용한다.
 닫은 뒤 포커스를 돌릴 위치는 필터가 관리하며 `ref`를 실제 버튼까지 전달한다.
 각 컴포넌트는 기본·hover·focus-visible·disabled 표현을 제공한다.
+
+`Switch`는 누르는 즉시 적용되는 켜짐·꺼짐 설정에 쓴다. 한 번 실행하고 끝나는 일은 `Button`을 쓴다.
+스위치만 보이므로 `label`에 무엇을 켜고 끄는지 넣고, 화면에는 옆에 같은 이름의 제목이나 글자를 둔다.
+`checked`와 `onChange`로 값을 넘기며, 켜기 전에 확인이 필요하면 호출자가 `onChange`에서 묻는다.
 
 폭·배치는 호출자의 `className`으로 지정한다. 색·모서리·포커스 규칙을 사용처에서 덮어쓰지 않는다.
 내비게이션은 실제 링크를 사용하고, 링크를 버튼으로 위장하거나 버튼 안에 또 버튼을 넣지 않는다.

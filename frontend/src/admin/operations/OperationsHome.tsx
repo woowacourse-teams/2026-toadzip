@@ -8,7 +8,7 @@ import { OperationsMetric } from './OperationsMetric'
 import { OperationsNotifications } from './OperationsNotifications'
 import { OperationsTasks } from './OperationsTasks'
 import { OperationsTrend } from './OperationsTrend'
-import { PdfAutoExtractionCard } from './PdfAutoExtractionCard'
+import { AutoRunCard } from './AutoRunCard'
 import { CheckedAt, OperationsStatus } from './OperationsStatus'
 import { comparison, operationCount, operationTime } from './presentation'
 import { useOperationsQuery } from './useOperationsQuery'
@@ -82,7 +82,7 @@ export function OperationsHome() {
         </div>
       </section>
       <OperationsNotifications revision={revision} days={days} />
-      <PdfAutoExtractionCard key={revision} />
+      <AutoRunCard key={revision} />
     </div>
     <dialog ref={dialog} className={styles.helpDialog} aria-labelledby={helpId}><header><h2 id={helpId}>숫자 기준</h2><button type="button" aria-label="도움말 닫기" onClick={() => dialog.current?.close()}><AdminIcon name="close" size={18} /></button></header>
       <dl>{helpText.map(([title, text]) => <div key={title}><dt>{title}</dt><dd>{text}</dd></div>)}</dl></dialog>

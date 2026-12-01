@@ -65,6 +65,7 @@ class ShAnnouncementCollectionServiceTest {
         var report = service.collect();
         assertThat(report.failedRequestCount()).isOne();
         assertThat(report.storedRowCount()).isZero();
+        assertThat(report.successfulRequestCount()).isOne();
         verify(store, never()).store(any());
     }
 
