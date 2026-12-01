@@ -171,6 +171,8 @@ describe('ConditionsProvider', () => {
     const repository = fakeRepository()
     renderProvider(repository)
     await screen.findByText('mode:member')
+    // 첫 처리 상태 조회가 옛 버전을 읽은 뒤에 서버 데이터를 바꿔야 저장 전에 revision이 오르지 않는다.
+    await waitFor(() => expect(repository.loadProcessing).toHaveBeenCalledTimes(1))
     repository.replace({ version: 2, savedAt: '2026-11-06T01:00:00.000Z', profile: savedProfile, reevaluationState: 'DONE' })
     fireEvent.click(screen.getByRole('button', { name: '완료 화면 열기' }))
     fireEvent.click(screen.getByRole('button', { name: '이 공고와 비교하기' }))
