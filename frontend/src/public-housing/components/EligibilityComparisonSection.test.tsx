@@ -51,7 +51,8 @@ function renderSection(value: ConditionsContextValue, item = detail(), onOpenEvi
   return { ...view, onOpenEvidence, rerenderWith: (next: ConditionsContextValue, nextItem = item) => view.rerender(<ConditionsContext value={next}><EligibilityComparisonSection detail={nextItem} onOpenEvidence={onOpenEvidence} /></ConditionsContext>) }
 }
 
-// '호출 안 됨'은 effect가 돌기 전에 보면 거짓으로 통과하므로 남은 effect를 모두 실행한 뒤 확인한다.
+// '호출 안 됨'은 effect가 돌기 전에 보면 거짓으로 통과한다. act는 끝날 때 setImmediate 작업을 하나 더 예약하는데,
+// 이미 예약된 React effect 작업이 그보다 먼저 돌므로 그 뒤에 확인한다.
 const flushEffects = () => act(async () => {})
 
 describe('EligibilityComparisonSection', () => {
