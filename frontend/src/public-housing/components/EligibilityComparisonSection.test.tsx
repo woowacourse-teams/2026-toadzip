@@ -51,6 +51,9 @@ function renderSection(value: ConditionsContextValue, item = detail(), onOpenEvi
   return { ...view, onOpenEvidence, rerenderWith: (next: ConditionsContextValue, nextItem = item) => view.rerender(<ConditionsContext value={next}><EligibilityComparisonSection detail={nextItem} onOpenEvidence={onOpenEvidence} /></ConditionsContext>) }
 }
 
+// '호출 안 됨'은 effect가 돌기 전에 보면 거짓으로 통과하므로 남은 effect를 모두 실행한 뒤 확인한다.
+const flushEffects = () => act(async () => {})
+
 describe('EligibilityComparisonSection', () => {
   it('invites guests to check their eligibility', async () => {
     const value = context({ loadComparison: vi.fn(async () => happyView([youthNeed, newlywedNot, seniorMatched])) }, { mode: 'guest', hasProfile: false, stored: null })
@@ -276,6 +279,7 @@ describe('EligibilityComparisonSection', () => {
     const again = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { hasProfile: false })
     renderSection(again)
     await screen.findByText('이 공고, 나도 신청할 수 있을까?')
+    await flushEffects()
     expect(again.openNudge).not.toHaveBeenCalled()
   })
 
@@ -285,6 +289,7 @@ describe('EligibilityComparisonSection', () => {
     const value = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { hasProfile: false })
     renderSection(value)
     await screen.findByText('이 공고, 나도 신청할 수 있을까?')
+    await flushEffects()
     expect(value.openNudge).not.toHaveBeenCalled()
     sessionStorage.clear()
   })
@@ -295,12 +300,14 @@ describe('EligibilityComparisonSection', () => {
     const member = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { hasProfile: false })
     const { unmount } = renderSection(member)
     await screen.findByText('이 공고, 나도 신청할 수 있을까?')
+    await flushEffects()
     expect(member.openNudge).not.toHaveBeenCalled()
     unmount()
     localStorage.clear()
     const guest = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { mode: 'guest', hasProfile: false, stored: null })
     renderSection(guest)
     await screen.findByText('이 공고, 나도 신청할 수 있을까?')
+    await flushEffects()
     expect(guest.openNudge).not.toHaveBeenCalled()
   })
 
