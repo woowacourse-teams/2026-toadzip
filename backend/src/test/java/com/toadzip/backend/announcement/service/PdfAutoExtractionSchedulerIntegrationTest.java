@@ -90,7 +90,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 @SpringBootTest(properties = {
-        "announcement.pdf-auto-extraction.enabled=true",
+        "announcement.auto-run.enabled=true",
         "announcement.pdf-publication.mode=APPLY",
         "app.notification.publisher-enabled=true", "app.notification.activation-at=2026-01-01T00:00:00Z",
         "announcement.pdf-auto-extraction.initial-delay=PT24H",

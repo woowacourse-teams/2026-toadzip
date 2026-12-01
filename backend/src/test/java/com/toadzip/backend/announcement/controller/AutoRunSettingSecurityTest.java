@@ -12,8 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.admin.configuration.AdminSecurityConfiguration;
 import com.toadzip.backend.announcement.domain.PdfExtractionInput.PublicationMode;
-import com.toadzip.backend.announcement.dto.response.PdfAutoExtractionStatus;
-import com.toadzip.backend.announcement.service.PdfAutoExtractionSettingService;
+import com.toadzip.backend.announcement.dto.response.AutoRunStatus;
+import com.toadzip.backend.announcement.service.AutoRunSettingService;
 import com.toadzip.backend.global.config.ClockConfig;
 import com.toadzip.backend.global.security.JsonAccessDeniedHandler;
 import com.toadzip.backend.global.security.JsonAuthenticationEntryPoint;
@@ -33,15 +33,15 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(PdfAutoExtractionSettingController.class)
+@WebMvcTest(AutoRunSettingController.class)
 @Import({AdminSecurityConfiguration.class, SecurityConfiguration.class, ClockConfig.class,
         JsonAuthenticationEntryPoint.class, JsonAccessDeniedHandler.class, SecurityErrorResponseWriter.class})
-class PdfAutoExtractionSettingSecurityTest {
-    private static final String ENDPOINT = "/api/admin/operations/pdf-auto-extraction";
+class AutoRunSettingSecurityTest {
+    private static final String ENDPOINT = "/api/admin/operations/auto-run";
     private static final String ON = "{\"enabled\":true}";
 
     @Autowired private MockMvc mockMvc;
-    @MockitoBean private PdfAutoExtractionSettingService service;
+    @MockitoBean private AutoRunSettingService service;
     @MockitoBean private UserRepository users;
     @MockitoBean private SocialLoginSuccessHandler socialLoginSuccessHandler;
     @MockitoBean private SocialLoginFailureHandler socialLoginFailureHandler;
@@ -85,7 +85,7 @@ class PdfAutoExtractionSettingSecurityTest {
     void 관리자가_CSRF와_함께_바꾸면_로그인한_관리자를_바꾼_사람으로_넘긴다() throws Exception {
         Instant now = Instant.parse("2026-11-22T01:00:00Z");
         when(service.change(true, "admin")).thenReturn(
-                new PdfAutoExtractionStatus(true, "admin", now, PublicationMode.APPLY, 85, 0, 2, now));
+                new AutoRunStatus(true, "admin", now, PublicationMode.APPLY, 85, 0, 2, now));
 
         mockMvc.perform(put(ENDPOINT).with(user("admin").roles("ADMIN")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(ON))

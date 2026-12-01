@@ -1,42 +1,41 @@
 import { useState } from 'react'
-import { Button } from '../../design-system/components/Button'
+import { Switch } from '../../design-system/components/Switch'
 import { useConfirm } from '../shared/ConfirmDialog'
-import { changePdfAutoExtraction, loadPdfAutoExtraction, type PdfAutoExtraction } from './api'
+import { changeAutoRun, loadAutoRun, type AutoRun } from './api'
 import { OperationsStatus } from './OperationsStatus'
 import { operationTime } from './presentation'
 import { useOperationsQuery } from './useOperationsQuery'
 import styles from './OperationsHome.module.css'
 
-const publicationModes: Record<PdfAutoExtraction['publicationMode'], string> = {
+const publicationModes: Record<AutoRun['publicationMode'], string> = {
   OFF: '관리자 검토 뒤 반영', SHADOW: '판정만 기록', APPLY: '맞으면 자동 공개',
 }
 
-/** 서버를 다시 띄우지 않고 PDF 자동 추출을 켜고 끈다. 켜면 마감 전 추출 전 공고가 유료로 추출되므로 그 수를 보이고(받을 수 없는 첨부는 건너뛰어 최대치다) 켜기·끄기 모두 확인을 받는다. */
-export function PdfAutoExtractionCard() {
-  const query = useOperationsQuery(loadPdfAutoExtraction, 0)
-  const [changed, setChanged] = useState<PdfAutoExtraction | null>(null)
+/** 서버를 다시 띄우지 않고 공고 자동 수집과 공고문 PDF 자동 추출을 함께 켜고 끈다. 켜면 마감 전 추출 전 공고가 유료로 추출되므로 그 수를 보이고(받을 수 없는 첨부는 건너뛰어 최대치다) 켤 때만 확인을 받는다. */
+export function AutoRunCard() {
+  const query = useOperationsQuery(loadAutoRun, 0)
+  const [changed, setChanged] = useState<AutoRun | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [confirm, confirmDialog] = useConfirm()
   const current = changed ?? query.data
-  async function toggle(setting: PdfAutoExtraction) {
+  async function toggle(setting: AutoRun) {
     const enable = !setting.enabled
     // 끄기는 유료 추출을 멈추는 쪽이고 언제든 다시 켤 수 있어 묻지 않는다.
-    if (enable && !(await confirm({ title: '자동 추출을 켤까요?', body: `마감 전 추출 전 공고 최대 ${setting.notExtracted.toLocaleString('ko-KR')}건이 차례로 유료 추출됩니다(동시 ${setting.maxInFlight}건).`, confirmLabel: '자동 추출 켜기' }))) return
+    if (enable && !(await confirm({ title: '자동 수집·추출을 켤까요?', body: `LH·SH·GH 공고를 서버가 스스로 수집하고, 마감 전 추출 전 공고 최대 ${setting.notExtracted.toLocaleString('ko-KR')}건이 차례로 유료 추출됩니다(동시 ${setting.maxInFlight}건).`, confirmLabel: '켜기' }))) return
     setSaving(true)
     setError('')
     try {
-      setChanged(await changePdfAutoExtraction(enable))
+      setChanged(await changeAutoRun(enable))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '자동 추출 설정을 바꾸지 못했습니다.')
+      setError(cause instanceof Error ? cause.message : '자동 수집·추출 설정을 바꾸지 못했습니다.')
     } finally {
       setSaving(false)
     }
   }
-  return <section className={`${styles.panel} ${styles.autoExtraction}`} aria-label="자동 추출">
-    <div className={styles.autoExtractionTop}><h2>자동 추출 설정</h2>
-      {current && <Button size="sm" variant="secondary" disabled={saving} onClick={() => void toggle(current)}>
-        {current.enabled ? '자동 추출 끄기' : '자동 추출 켜기'}</Button>}</div>
+  return <section className={`${styles.panel} ${styles.autoRun}`} aria-label="자동 수집·추출">
+    <div className={styles.autoRunTop}><h2>자동 수집·추출</h2>
+      {current && <Switch label="자동 수집·추출" checked={current.enabled} disabled={saving} onChange={() => void toggle(current)} />}</div>
     {!changed && <OperationsStatus query={query} />}
     {current && <>
       <dl>

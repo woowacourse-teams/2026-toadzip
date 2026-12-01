@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.pipeline.service;
 
+import com.toadzip.backend.announcement.service.AutoRunSettingService;
 import com.toadzip.backend.global.config.SchedulingConfig;
 import com.toadzip.backend.ingest.collection.configuration.ExternalDataIngestProperties;
 import com.toadzip.backend.ingest.exception.exception.IngestAlreadyRunningException;
@@ -17,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -25,10 +25,11 @@ import org.springframework.stereotype.Component;
  * LH·SH·GH 공고 수집을 정해진 간격으로 스스로 시작한다. 판단은 {@link AutoCollectionPolicy}가 하고, 이 클래스는 최근 실행을 읽어
  * 넘기고 고른 실행을 시작한다. 관리자 실행이나 다른 서버의 실행이 잠금을 잡고 있으면 이번 확인은 건너뛴다.
  * 확인할 때마다 유형별 마지막 성공 시각과 연속 실패 수를 지표로 내보내 경보가 읽게 한다.
+ * 켜짐 여부는 공고문 PDF 자동 추출과 같은 운영 홈 스위치({@link AutoRunSettingService})를 확인할 때마다 읽는다.
+ * 꺼져 있으면 시작하지 않고 지표를 비워, 꺼 둔 환경에서 경보가 울리지 않게 한다.
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "ingest.auto-collection.enabled", havingValue = "true")
 public class AnnouncementAutoCollectionScheduler {
 
     static final List<DataPipelineType> TYPES = List.of(
@@ -37,6 +38,7 @@ public class AnnouncementAutoCollectionScheduler {
             DataPipelineType.GH_ANNOUNCEMENT_COLLECTION
     );
 
+    private final AutoRunSettingService settings;
     private final DataPipelineExecutionService executions;
     private final DataPipelineExecutionRepository history;
     private final ExternalDataIngestProperties ingestProperties;
@@ -45,6 +47,7 @@ public class AnnouncementAutoCollectionScheduler {
     private final Map<DataPipelineType, AutoCollectionRecord> lastRecords = new EnumMap<>(DataPipelineType.class);
 
     public AnnouncementAutoCollectionScheduler(
+            AutoRunSettingService settings,
             DataPipelineExecutionService executions,
             DataPipelineExecutionRepository history,
             ExternalDataIngestProperties ingestProperties,
@@ -53,6 +56,7 @@ public class AnnouncementAutoCollectionScheduler {
             @Value("${ingest.auto-collection.interval}") Duration interval,
             @Value("${ingest.auto-collection.full-collection-interval}") Duration fullCollectionInterval
     ) {
+        this.settings = settings;
         this.executions = executions;
         this.history = history;
         this.ingestProperties = ingestProperties;
@@ -67,6 +71,12 @@ public class AnnouncementAutoCollectionScheduler {
             scheduler = SchedulingConfig.AUTO_RUN_SCHEDULER
     )
     public void startDue() {
+        if (!settings.enabled()) {
+            synchronized (lastRecords) {
+                lastRecords.clear();
+            }
+            return;
+        }
         Instant now = clock.instant();
         List<AutoCollectionRecord> records = TYPES.stream().map(this::record).toList();
         synchronized (lastRecords) {

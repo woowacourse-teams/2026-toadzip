@@ -12,11 +12,13 @@ import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.PdfExtractionInput.PublicationMode;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
-import com.toadzip.backend.announcement.dto.response.PdfAutoExtractionStatus;
+import com.toadzip.backend.announcement.dto.response.AutoRunStatus;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.external.AnnouncementAttachmentClient;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
+import com.toadzip.backend.ingest.pipeline.service.AnnouncementAutoCollectionScheduler;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.UUID;
@@ -30,18 +32,20 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** 환경 변수 기본값은 꺼짐이다. 관리자가 DB에 남긴 값이 서버를 다시 띄우지 않고 다음 주기의 스케줄러에 반영되는지 본다. */
+/** 환경 변수 기본값은 꺼짐이다. 관리자가 DB에 남긴 값이 서버를 다시 띄우지 않고 다음 주기의 스케줄러에 반영되는지 본다. 자동 수집이 같은 값을 읽어 켜지는 것은 AnnouncementAutoCollectionSchedulerIntegrationTest가 본다. */
 @SpringBootTest(properties = {
-        "announcement.pdf-auto-extraction.enabled=false",
+        "announcement.auto-run.enabled=false",
         "announcement.pdf-publication.mode=SHADOW",
         "announcement.pdf-auto-extraction.initial-delay=PT24H",
         "announcement.pdf-auto-extraction.max-in-flight=3"
 })
 @ActiveProfiles("test")
 @Import(PdfPublicationFixture.class)
-class PdfAutoExtractionSettingIntegrationTest {
+class AutoRunSettingIntegrationTest {
     @Autowired private PdfAutoExtractionScheduler scheduler;
-    @Autowired private PdfAutoExtractionSettingService settings;
+    @Autowired private AnnouncementAutoCollectionScheduler collectionScheduler;
+    @Autowired private DataPipelineExecutionRepository executions;
+    @Autowired private AutoRunSettingService settings;
     @Autowired private PdfPublicationFixture fixture;
     @Autowired private AnnouncementRepository announcements;
     @Autowired private JdbcClient jdbc;
@@ -57,18 +61,20 @@ class PdfAutoExtractionSettingIntegrationTest {
     /** 같은 DB를 쓰는 다른 테스트 컨텍스트가 환경 변수 기본값을 읽도록 행을 남기지 않는다. */
     @AfterEach
     void clear() {
-        jdbc.sql("TRUNCATE ai_jobs, announcements, pdf_auto_extraction_settings CASCADE").update();
+        jdbc.sql("TRUNCATE ai_jobs, announcements, pdf_auto_extraction_settings, data_pipeline_executions CASCADE").update();
     }
 
     @Test
-    void 관리자가_바꾼_적이_없으면_환경_변수_기본값대로_꺼져_있어_작업을_넣지_않는다() {
+    void 관리자가_바꾼_적이_없으면_환경_변수_기본값대로_꺼져_있어_추출_작업을_넣지_않고_수집도_시작하지_않는다() {
         openWithPdf();
         openWithPdf();
 
         scheduler.enqueueDue();
+        collectionScheduler.startDue();
 
         assertThat(batchJobs()).isZero();
-        PdfAutoExtractionStatus status = settings.status();
+        assertThat(executions.count()).isZero();
+        AutoRunStatus status = settings.status();
         assertThat(status.enabled()).isFalse();
         assertThat(status.updatedBy()).isNull();
         assertThat(status.updatedAt()).isNull();
@@ -84,14 +90,14 @@ class PdfAutoExtractionSettingIntegrationTest {
         openWithPdf();
         Instant before = Instant.now();
 
-        PdfAutoExtractionStatus changed = settings.change(true, "admin-7");
+        AutoRunStatus changed = settings.change(true, "admin-7");
 
         assertThat(changed.enabled()).isTrue();
         assertThat(changed.updatedBy()).isEqualTo("admin-7");
         assertThat(changed.updatedAt()).isBetween(before, Instant.now());
         scheduler.enqueueDue();
         assertThat(batchJobs()).isEqualTo(2);
-        PdfAutoExtractionStatus status = settings.status();
+        AutoRunStatus status = settings.status();
         assertThat(status.inFlight()).isEqualTo(2);
         assertThat(status.notExtracted()).isZero();
     }
@@ -103,7 +109,7 @@ class PdfAutoExtractionSettingIntegrationTest {
         scheduler.enqueueDue();
         openWithPdf();
 
-        PdfAutoExtractionStatus changed = settings.change(false, "admin-9");
+        AutoRunStatus changed = settings.change(false, "admin-9");
         scheduler.enqueueDue();
 
         assertThat(batchJobs()).isEqualTo(1);

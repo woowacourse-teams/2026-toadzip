@@ -2,11 +2,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { OperationsHome } from './OperationsHome'
-import { changePdfAutoExtraction, loadPdfAutoExtraction, loadPdfReviews, loadAnnouncementOverview, loadCollectionOverview, loadComplexOverview, loadTasksOverview, loadUserOverview } from './api'
+import { changeAutoRun, loadAutoRun, loadPdfReviews, loadAnnouncementOverview, loadCollectionOverview, loadComplexOverview, loadTasksOverview, loadUserOverview } from './api'
 import { listFeedback } from '../feedback/api'
 import { listDeliveries } from '../notifications/deliveryApi'
 import { loadNotificationSubscriptions, loadNotificationTrend } from '../notifications/api'
-vi.mock('./api', () => ({ changePdfAutoExtraction: vi.fn(), loadPdfAutoExtraction: vi.fn(), loadPdfReviews: vi.fn(), loadAnnouncementOverview: vi.fn(), loadCollectionOverview: vi.fn(), loadComplexOverview: vi.fn(), loadTasksOverview: vi.fn(), loadUserOverview: vi.fn() }))
+vi.mock('./api', () => ({ changeAutoRun: vi.fn(), loadAutoRun: vi.fn(), loadPdfReviews: vi.fn(), loadAnnouncementOverview: vi.fn(), loadCollectionOverview: vi.fn(), loadComplexOverview: vi.fn(), loadTasksOverview: vi.fn(), loadUserOverview: vi.fn() }))
 vi.mock('../feedback/api', () => ({ listFeedback: vi.fn() }))
 vi.mock('../notifications/deliveryApi', () => ({ listDeliveries: vi.fn() }))
 vi.mock('../notifications/api', () => ({ loadNotificationSubscriptions: vi.fn(), loadNotificationTrend: vi.fn() }))
@@ -18,12 +18,12 @@ const userOverview = (days: number) => ({ total: 1842, newUsers: days === 7 ? 42
 const trend = (): Awaited<ReturnType<typeof loadNotificationTrend>> => ({ asOf, collectionStartedAt: '2026-08-01T00:00:00Z', days: Array.from({ length: 90 }, (_, i) => ({
   day: new Date(Date.UTC(2026, 10, 7 - 90 + 1 + i)).toISOString().slice(0, 10), activations: i >= 83 ? 3 : 1, cancellations: 0,
 })) })
-const autoExtraction = { enabled: false, updatedBy: null, updatedAt: null, publicationMode: 'APPLY' as const, notExtracted: 85, inFlight: 0, maxInFlight: 2, asOf }
+const autoRun = { enabled: false, updatedBy: null, updatedAt: null, publicationMode: 'APPLY' as const, notExtracted: 85, inFlight: 0, maxInFlight: 2, asOf }
 function show() { return render(<MemoryRouter><OperationsHome /></MemoryRouter>) }
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(loadPdfReviews).mockResolvedValue({ items: [], nextBefore: null })
-  vi.mocked(loadPdfAutoExtraction).mockResolvedValue(autoExtraction)
+  vi.mocked(loadAutoRun).mockResolvedValue(autoRun)
   vi.mocked(loadComplexOverview).mockResolvedValue(complex)
   vi.mocked(loadAnnouncementOverview).mockResolvedValue({ statuses: { BEFORE_APPLICATION: 24, APPLYING: 38, CLOSED: 3071, CONDITIONAL: 5, CANCELLED: 5, UNKNOWN: 13 }, attention: 21, reasons: { SCHEDULE_MISSING: 13, SUPPLY_MISSING: 8, UNCONFIRMED: 5 }, asOf })
   vi.mocked(loadCollectionOverview).mockResolvedValue({ sources: [
@@ -64,7 +64,7 @@ it('처리할 일은 마감 전 공고 단계별 수를 같은 범위의 공고 
   expect(within(tasks).getByText('AI 추출 대기').parentElement).toHaveTextContent('처리 중 1 · 가장 오래 기다림 12분 · 최근 24시간 실패 5')
   expect(within(tasks).getByRole('link', { name: '미해결 공고 문제 7' })).toHaveAttribute('href', '/admin/failures?domain=announcement&category=all')
   expect(within(tasks).getByRole('link', { name: '단지 문제 보기' })).toHaveAttribute('href', '/admin/failures?domain=complex&category=all')
-  expect(within(tasks).queryByRole('region', { name: '자동 추출' })).not.toBeInTheDocument()
+  expect(within(tasks).queryByRole('region', { name: '자동 수집·추출' })).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: /확인 필요 21/ })).toHaveAttribute('href', '/admin/announcements?attention=ANY')
 })
 it('처리할 일 조회가 실패하면 0건 대신 조회 실패를 보이고 다른 패널은 그대로 둔다', async () => {
@@ -145,50 +145,50 @@ it('자동 보정 검수함은 공고마다 제목·보류 사유 건수 한 줄
   expect(queue).not.toHaveTextContent(/complexes|cells|convertedDeposit|winnerAnnouncementDate|공급호수|근거 쪽수/)
 })
 
-it('자동 추출을 켤 때 유료로 추출될 추출 전 공고 수와 동시 처리 수를 확인 창으로 묻고, 취소하면 바꾸지 않는다', async () => {
+it('자동 수집·추출을 켤 때 유료로 추출될 추출 전 공고 수와 동시 처리 수를 확인 창으로 묻고, 취소하면 바꾸지 않는다', async () => {
   const confirm = vi.spyOn(window, 'confirm')
   show()
-  const card = screen.getByRole('region', { name: '자동 추출' })
+  const card = screen.getByRole('region', { name: '자동 수집·추출' })
   expect(await within(card).findByText('꺼짐')).toBeVisible()
   expect(card).toHaveTextContent('맞으면 자동 공개')
   expect(card).toHaveTextContent('최대 85건')
   expect(card).toHaveTextContent('관리자가 바꾼 적 없음')
-  fireEvent.click(within(card).getByRole('button', { name: '자동 추출 켜기' }))
-  const dialog = screen.getByRole('dialog', { name: '자동 추출을 켤까요?' })
-  expect(dialog).toHaveTextContent('마감 전 추출 전 공고 최대 85건이 차례로 유료 추출됩니다(동시 2건).')
-  expect(changePdfAutoExtraction).not.toHaveBeenCalled()
+  fireEvent.click(within(card).getByRole('switch', { name: '자동 수집·추출' }))
+  const dialog = screen.getByRole('dialog', { name: '자동 수집·추출을 켤까요?' })
+  expect(dialog).toHaveTextContent('LH·SH·GH 공고를 서버가 스스로 수집하고, 마감 전 추출 전 공고 최대 85건이 차례로 유료 추출됩니다(동시 2건).')
+  expect(changeAutoRun).not.toHaveBeenCalled()
   fireEvent.click(within(dialog).getByRole('button', { name: '취소' }))
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: '자동 추출을 켤까요?' })).not.toBeInTheDocument())
-  expect(changePdfAutoExtraction).not.toHaveBeenCalled()
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '자동 수집·추출을 켤까요?' })).not.toBeInTheDocument())
+  expect(changeAutoRun).not.toHaveBeenCalled()
   expect(within(card).getByText('꺼짐')).toBeVisible()
   expect(confirm).not.toHaveBeenCalled()
   confirm.mockRestore()
 })
 it('켜기는 확인 창에서 실행을 눌러야 바뀌고 바꾼 사람을 보이며, 끌 때는 묻지 않는다', async () => {
-  vi.mocked(changePdfAutoExtraction).mockResolvedValueOnce({ ...autoExtraction, enabled: true, updatedBy: 'admin-7', updatedAt: asOf, inFlight: 2, notExtracted: 83 })
-    .mockResolvedValueOnce({ ...autoExtraction, updatedBy: 'admin-7', updatedAt: asOf })
+  vi.mocked(changeAutoRun).mockResolvedValueOnce({ ...autoRun, enabled: true, updatedBy: 'admin-7', updatedAt: asOf, inFlight: 2, notExtracted: 83 })
+    .mockResolvedValueOnce({ ...autoRun, updatedBy: 'admin-7', updatedAt: asOf })
   show()
-  const card = screen.getByRole('region', { name: '자동 추출' })
-  fireEvent.click(await within(card).findByRole('button', { name: '자동 추출 켜기' }))
-  fireEvent.click(within(screen.getByRole('dialog', { name: '자동 추출을 켤까요?' })).getByRole('button', { name: '자동 추출 켜기' }))
+  const card = screen.getByRole('region', { name: '자동 수집·추출' })
+  fireEvent.click(await within(card).findByRole('switch', { name: '자동 수집·추출' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: '자동 수집·추출을 켤까요?' })).getByRole('button', { name: '켜기' }))
   expect(await within(card).findByText('켜짐')).toBeVisible()
-  expect(changePdfAutoExtraction).toHaveBeenCalledWith(true)
+  expect(changeAutoRun).toHaveBeenCalledWith(true)
   expect(card).toHaveTextContent('마지막 변경 admin-7')
   expect(card).toHaveTextContent('2 / 동시 2건')
-  fireEvent.click(within(card).getByRole('button', { name: '자동 추출 끄기' }))
-  expect(screen.queryByRole('dialog', { name: /자동 추출/ })).not.toBeInTheDocument()
+  fireEvent.click(within(card).getByRole('switch', { name: '자동 수집·추출' }))
+  expect(screen.queryByRole('dialog', { name: /자동 수집·추출/ })).not.toBeInTheDocument()
   expect(await within(card).findByText('꺼짐')).toBeVisible()
-  expect(changePdfAutoExtraction).toHaveBeenLastCalledWith(false)
+  expect(changeAutoRun).toHaveBeenLastCalledWith(false)
 })
-it('자동 추출을 바꾸지 못하면 이전 상태를 그대로 두고 실패를 알린다', async () => {
-  vi.mocked(changePdfAutoExtraction).mockRejectedValueOnce(new Error('로그인 상태를 확인해 주세요.'))
+it('자동 수집·추출을 바꾸지 못하면 이전 상태를 그대로 두고 실패를 알린다', async () => {
+  vi.mocked(changeAutoRun).mockRejectedValueOnce(new Error('로그인 상태를 확인해 주세요.'))
   show()
-  const card = screen.getByRole('region', { name: '자동 추출' })
-  fireEvent.click(await within(card).findByRole('button', { name: '자동 추출 켜기' }))
-  fireEvent.click(within(screen.getByRole('dialog', { name: '자동 추출을 켤까요?' })).getByRole('button', { name: '자동 추출 켜기' }))
+  const card = screen.getByRole('region', { name: '자동 수집·추출' })
+  fireEvent.click(await within(card).findByRole('switch', { name: '자동 수집·추출' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: '자동 수집·추출을 켤까요?' })).getByRole('button', { name: '켜기' }))
   expect(await within(card).findByRole('alert')).toHaveTextContent('변경 실패: 로그인 상태를 확인해 주세요.')
   expect(within(card).getByText('꺼짐')).toBeVisible()
-  expect(within(card).getByRole('button', { name: '자동 추출 켜기' })).toBeEnabled()
+  expect(within(card).getByRole('switch', { name: '자동 수집·추출' })).toBeEnabled()
 })
 it('새로고침은 현황 요약을 다시 불러온다', async () => {
   show()

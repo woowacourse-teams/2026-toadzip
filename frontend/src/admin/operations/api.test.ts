@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { changePdfAutoExtraction, loadCollectionOverview, loadComplexOverview, loadPdfAutoExtraction, loadUserOverview } from './api'
+import { changeAutoRun, loadCollectionOverview, loadComplexOverview, loadAutoRun, loadUserOverview } from './api'
 const signal = new AbortController().signal
 const asOf = '2026-11-07T00:00:00Z'
 const respond = (data: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data }), { status: 200 })))
@@ -25,20 +25,20 @@ it('수집 이력 없음은 null로 유지하며 기관 누락·중복을 거부
   await expect(loadCollectionOverview(signal)).rejects.toThrow('응답이 올바르지 않습니다')
 })
 
-const autoExtraction = { enabled: false, updatedBy: null, updatedAt: null, publicationMode: 'SHADOW', notExtracted: 0, inFlight: 0, maxInFlight: 2, asOf }
-it('자동 추출 상태는 알 수 없는 자동 공개 모드와 잘못된 건수를 거부한다', async () => {
-  respond(autoExtraction)
-  expect((await loadPdfAutoExtraction(signal)).publicationMode).toBe('SHADOW')
-  respond({ ...autoExtraction, publicationMode: 'ON' })
-  await expect(loadPdfAutoExtraction(signal)).rejects.toThrow('응답이 올바르지 않습니다')
-  respond({ ...autoExtraction, notExtracted: -1 })
-  await expect(loadPdfAutoExtraction(signal)).rejects.toThrow('응답이 올바르지 않습니다')
+const autoRun = { enabled: false, updatedBy: null, updatedAt: null, publicationMode: 'SHADOW', notExtracted: 0, inFlight: 0, maxInFlight: 2, asOf }
+it('자동 수집·추출 상태는 알 수 없는 자동 공개 모드와 잘못된 건수를 거부한다', async () => {
+  respond(autoRun)
+  expect((await loadAutoRun(signal)).publicationMode).toBe('SHADOW')
+  respond({ ...autoRun, publicationMode: 'ON' })
+  await expect(loadAutoRun(signal)).rejects.toThrow('응답이 올바르지 않습니다')
+  respond({ ...autoRun, notExtracted: -1 })
+  await expect(loadAutoRun(signal)).rejects.toThrow('응답이 올바르지 않습니다')
 })
-it('자동 추출을 바꿀 때 CSRF 토큰과 켜짐 여부를 PUT으로 보낸다', async () => {
+it('자동 수집·추출을 바꿀 때 CSRF 토큰과 켜짐 여부를 PUT으로 보낸다', async () => {
   const fetch = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/api/admin/auth/csrf')
-    ? { headerName: 'X-XSRF-TOKEN', token: 'csrf-token' } : { data: { ...autoExtraction, enabled: true, updatedBy: 'admin', updatedAt: asOf } }), { status: 200 }))
+    ? { headerName: 'X-XSRF-TOKEN', token: 'csrf-token' } : { data: { ...autoRun, enabled: true, updatedBy: 'admin', updatedAt: asOf } }), { status: 200 }))
   vi.stubGlobal('fetch', fetch)
-  expect((await changePdfAutoExtraction(true)).enabled).toBe(true)
-  expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining('/api/admin/operations/pdf-auto-extraction'), expect.objectContaining({
+  expect((await changeAutoRun(true)).enabled).toBe(true)
+  expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining('/api/admin/operations/auto-run'), expect.objectContaining({
     method: 'PUT', body: JSON.stringify({ enabled: true }), headers: expect.objectContaining({ 'X-XSRF-TOKEN': 'csrf-token' }) }))
 })

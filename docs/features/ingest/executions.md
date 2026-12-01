@@ -36,7 +36,7 @@
 
 ## 실행 방법
 
-- 수집·정제는 관리자 요청으로 시작한다. 공고 수집(LH `announcement-sync`, SH·GH 게시판 수집)은 켜 두면 서버가 스스로도 시작한다([자동 실행](../../operations/ingest/execution-controls.md#자동-실행)). 서버 부팅과 장애 복구는 새 ingest 실행을 만들지 않는다.
+- 수집·정제는 관리자 요청으로 시작한다. 공고 수집(LH `announcement-sync`, SH·GH 게시판 수집)은 운영 홈의 `자동 수집·추출` 스위치를 켜 두면 서버가 스스로도 시작한다([자동 실행](../../operations/ingest/execution-controls.md#자동-실행)). 서버 부팅과 장애 복구는 새 ingest 실행을 만들지 않는다.
 - 알림 보관 기간 정리는 공통 스케줄링으로 실행하는 별도 작업이다.
 - 관리자가 `POST /api/admin/ingest/pipelines/{type}`으로 본문 없이 직접 시작한다. 공공데이터포털 수집 키는 서버 설정만 쓴다([수집 키](../../operations/ingest/execution-controls.md#수집-키)). `announcement-sync`(화면 이름 LH 공고 갱신)는 하나의 실행 ID·잠금으로 LH 공고 수집 후 정제를 수행한다.
 - 단지 정제는 지원을 종료했다. 단지는 원천 수집(`complex-collection`)만 실행하고, 이후 단지·주택형은 공고와 PDF 보정으로만 바뀐다. `complex-refinement`·`complex-sync` 시작, `POST /api/admin/ingest/myhome/complex-mappings`, LH 세대수 보강(`/api/admin/ingest/lh/housing-type-households`)의 실행·단지 연결·대상 결정 `POST`는 `410 INGEST_OPERATION_RETIRED`로 거절하고 실행을 만들지 않는다. 지난 실행 이력과 실패·비교 조회(`GET`)는 그대로 쓴다.

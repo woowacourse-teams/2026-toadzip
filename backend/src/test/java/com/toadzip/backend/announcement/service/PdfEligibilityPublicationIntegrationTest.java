@@ -46,7 +46,7 @@ import tools.jackson.databind.node.ObjectNode;
 @SpringBootTest(properties = {
         "spring.jpa.hibernate.ddl-auto=validate",
         "spring.flyway.enabled=true",
-        "announcement.pdf-auto-extraction.enabled=true",
+        "announcement.auto-run.enabled=true",
         "announcement.pdf-publication.mode=APPLY",
         "announcement.pdf-auto-extraction.initial-delay=PT24H"
 })

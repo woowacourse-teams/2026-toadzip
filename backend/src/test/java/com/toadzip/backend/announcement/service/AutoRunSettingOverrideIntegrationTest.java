@@ -37,7 +37,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  * PdfAutoExtractionSchedulerIntegrationTest와 똑같이 둔다.
  */
 @SpringBootTest(properties = {
-        "announcement.pdf-auto-extraction.enabled=true",
+        "announcement.auto-run.enabled=true",
         "announcement.pdf-publication.mode=APPLY",
         "app.notification.publisher-enabled=true", "app.notification.activation-at=2026-01-01T00:00:00Z",
         "announcement.pdf-auto-extraction.initial-delay=PT24H",
@@ -45,9 +45,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 })
 @ActiveProfiles("test")
 @Import(PdfPublicationFixture.class)
-class PdfAutoExtractionSettingOverrideIntegrationTest {
+class AutoRunSettingOverrideIntegrationTest {
     @Autowired private PdfAutoExtractionScheduler scheduler;
-    @Autowired private PdfAutoExtractionSettingService settings;
+    @Autowired private AutoRunSettingService settings;
     @Autowired private PdfPublicationFixture fixture;
     @Autowired private AnnouncementRepository announcements;
     @Autowired private JdbcClient jdbc;

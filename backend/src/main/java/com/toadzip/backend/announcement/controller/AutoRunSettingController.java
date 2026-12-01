@@ -1,9 +1,9 @@
 package com.toadzip.backend.announcement.controller;
 
 import com.toadzip.backend.admin.controller.AdminManagementApi;
-import com.toadzip.backend.announcement.dto.request.PdfAutoExtractionChangeRequest;
-import com.toadzip.backend.announcement.dto.response.PdfAutoExtractionStatus;
-import com.toadzip.backend.announcement.service.PdfAutoExtractionSettingService;
+import com.toadzip.backend.announcement.dto.request.AutoRunChangeRequest;
+import com.toadzip.backend.announcement.dto.response.AutoRunStatus;
+import com.toadzip.backend.announcement.service.AutoRunSettingService;
 import com.toadzip.backend.global.response.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -17,17 +17,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @AdminManagementApi
 @RequiredArgsConstructor
-@RequestMapping("/api/admin/operations/pdf-auto-extraction")
-public class PdfAutoExtractionSettingController {
-    private final PdfAutoExtractionSettingService service;
+@RequestMapping("/api/admin/operations/auto-run")
+public class AutoRunSettingController {
+    private final AutoRunSettingService service;
 
     @GetMapping
-    public ApiResponse<PdfAutoExtractionStatus> status() {
+    public ApiResponse<AutoRunStatus> status() {
         return new ApiResponse<>(service.status());
     }
 
     @PutMapping
-    public ApiResponse<PdfAutoExtractionStatus> change(@Valid @RequestBody PdfAutoExtractionChangeRequest request,
+    public ApiResponse<AutoRunStatus> change(@Valid @RequestBody AutoRunChangeRequest request,
             Authentication authentication) {
         return new ApiResponse<>(service.change(request.enabled(), authentication.getName()));
     }

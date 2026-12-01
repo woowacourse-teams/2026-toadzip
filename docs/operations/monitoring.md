@@ -115,7 +115,8 @@ dev·prod·shared를 구분한다. DB 연결 성공과 collector 성공까지 �
 - 두 경보의 성공은 대상 일부만 실패한 실행(`PARTIAL`)을 포함한다. 그 대상은 운영 홈의 '미해결 수집·정제 실패'로 본다.
   실패한 단계의 대상이 모두 실패한 실행(`ALL_TARGETS_FAILED`)은 실패로 센다.
   LH 최근분 실행과 SH·GH 실행은 대상이 몇 건뿐이라 실패가 한 건뿐이면 이 판정을 하지 않는다([자동 실행](ingest/execution-controls.md#자동-실행)).
-- 자동 실행을 끈 환경은 지표가 없으므로 두 경보 모두 정상으로 본다(`noDataState: OK`).
+- 자동 수집·추출 스위치를 끈 환경은 두 지표 값이 비어 있어 두 경보 모두 울리지 않는다. 끈 뒤 다음 확인(최대 10분)부터 비운다.
+  7시간 넘게 꺼 두었다가 켜면 유형별 첫 수집이 끝나 지표에 반영될 때까지(유형을 하나씩 시작하므로 길게는 30~40분) `Announcement collection stale`이 울릴 수 있다.
 
 ```shell
 python3 tests/monitoring/ingest_alert_cases.py > .local/verification/monitoring/ingest-alerts.yml
