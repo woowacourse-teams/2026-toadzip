@@ -74,6 +74,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
@@ -522,6 +524,31 @@ class LhAnnouncementRefinementIntegrationTest {
         verify(outbox, times(1)).appendNewAnnouncement(any(Announcement.class));
         inTransaction(() -> assertThat(announcements.findAllByLhPanIdOrderByIdAsc("P0").getFirst()
                 .getPreviousAnnouncement().getLhPanId()).isEqualTo("P1"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"P0, P2", "P2, P0"})
+    void 원공고_없이_같은_이름의_정정공고가_서로를_이전_공고로_잇는_순환을_만들지_않는다(String first, String second) {
+        for (String panId : List.of("P0", "P2")) {
+            publish(panId, "[정정공고] 동탄 행복주택 입주자 모집", today().minusDays(5));
+            details(panId, "동탄 행복주택 단지", ADDRESS);
+            supplies(panId, supply("동탄 행복주택 단지", "59A", "59.9800", "10", "30000000", "200000"));
+        }
+        var run = refinement.begin();
+
+        // 먼저 정제한 정정공고는 이을 공고가 없고, 다음 정정공고는 먼저 것을 이전 공고로 잇는다.
+        run.refineBundle(List.of(first), List.of(sourceKeyOf(first)));
+        run.refineBundle(List.of(second), List.of(sourceKeyOf(second)));
+        // 마무리는 이어지지 않은 정정공고를 다시 잇는다. 자기를 이전 공고로 둔 공고를 고르면 순환이 된다.
+        run.finish(java.time.Instant.MAX, List.of(first, second), true);
+        refinement.refineAll();
+
+        inTransaction(() -> {
+            Announcement firstRevision = announcements.findAllByLhPanIdOrderByIdAsc(first).getFirst();
+            Announcement secondRevision = announcements.findAllByLhPanIdOrderByIdAsc(second).getFirst();
+            assertThat(secondRevision.getPreviousAnnouncement().getId()).isEqualTo(firstRevision.getId());
+            assertThat(firstRevision.getPreviousAnnouncement()).isNull();
+        });
     }
 
     private String sourceKeyOf(String panId) {
