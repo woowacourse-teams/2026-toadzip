@@ -16,6 +16,12 @@ describe('Switch', () => {
     expect(changed).toHaveBeenLastCalledWith(false)
   })
 
+  it('관리자 화면의 기본 버튼 모양을 받지 않도록 공용 부품으로 표시한다', () => {
+    // 관리자 기본 버튼 규칙은 data-design-system이 없는 button에만 높이·여백·테두리를 입힌다(admin-system.css).
+    render(<Switch label="자동 수집·추출" checked={false} onChange={vi.fn()} />)
+    expect(screen.getByRole('switch', { name: '자동 수집·추출' })).toHaveAttribute('data-design-system')
+  })
+
   it('disabled 스위치는 값을 바꾸지 않는다', () => {
     const changed = vi.fn()
     render(<Switch label="자동 수집·추출" checked={false} disabled onChange={changed} />)

@@ -13,6 +13,8 @@ export function Switch({ label, checked, onChange, className, ...props }: Switch
   return (
     <button
       {...props}
+      // 관리자 기본 버튼 규칙(높이·여백·테두리)을 받으면 알약 모양이 둥근 사각형으로 늘어나므로 공용 부품으로 표시한다.
+      data-design-system=""
       type="button"
       role="switch"
       aria-checked={checked}
