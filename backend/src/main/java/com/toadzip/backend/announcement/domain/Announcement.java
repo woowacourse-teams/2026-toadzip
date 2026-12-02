@@ -30,9 +30,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcType;
@@ -290,11 +292,29 @@ public class Announcement {
         if (previousAnnouncement != null || adminModified || adminDeleted) {
             return false;
         }
+        if (previous.descendsFrom(this)) {
+            throw new IllegalArgumentException("이 공고를 거쳐 이어진 공고를 이전 공고로 이으면 순환이 됩니다.");
+        }
         status = revisionType;
         previousAnnouncement = previous;
         previousSourceAnnouncementIdentifier = previous.getSourceAnnouncementIdentifier();
         previousLhPanId = previous.getLhPanId();
         return true;
+    }
+
+    /**
+     * 이전 공고를 따라 올라가다 ancestor를 만나면 참이다. 이런 공고를 ancestor의 이전 공고로 고르면 서로를 가리키는 순환이 된다.
+     * 이전 공고는 지연 로딩 프록시라 식별자로 비교하고, 이미 저장된 순환이 있어도 끝나도록 지나온 공고를 기억한다.
+     */
+    public boolean descendsFrom(Announcement ancestor) {
+        Set<Long> visited = new HashSet<>();
+        for (Announcement current = previousAnnouncement; current != null && visited.add(current.getId());
+                current = current.getPreviousAnnouncement()) {
+            if (current.getId().equals(ancestor.getId())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void confirmLhPanId(String panId) {

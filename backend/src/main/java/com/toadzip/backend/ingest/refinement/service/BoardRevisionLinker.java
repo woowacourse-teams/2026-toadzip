@@ -39,7 +39,8 @@ public class BoardRevisionLinker {
         List<Announcement> candidates = announcements.findLinkableOriginals(revision.getProvider(), revision.getId(),
                 posted.minusDays(MAX_DAYS_BEFORE_REVISION), posted).stream()
                 .filter(candidate -> nameRule.apply(candidate.getName()).baseName().equals(base))
-                .filter(candidate -> !descendsFrom(candidate, revision))
+                // 이미 정정공고를 거쳐 이어진 공고를 원공고로 고르면 서로를 가리키는 순환이 생기므로 후손은 후보에서 뺀다.
+                .filter(candidate -> !candidate.descendsFrom(revision))
                 .toList();
         LocalDate latest = candidates.stream().map(Announcement::getPostedDate).max(Comparator.naturalOrder())
                 .orElse(null);
@@ -52,17 +53,6 @@ public class BoardRevisionLinker {
             return LinkResult.LINKED;
         }
         return LinkResult.ALREADY_LINKED;
-    }
-
-    /** 이미 정정공고를 거쳐 이어진 공고를 원공고로 고르면 서로를 가리키는 순환이 생기므로 후손은 후보에서 뺀다. */
-    private boolean descendsFrom(Announcement candidate, Announcement revision) {
-        for (Announcement current = candidate.getPreviousAnnouncement(); current != null;
-                current = current.getPreviousAnnouncement()) {
-            if (current.getId().equals(revision.getId())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**

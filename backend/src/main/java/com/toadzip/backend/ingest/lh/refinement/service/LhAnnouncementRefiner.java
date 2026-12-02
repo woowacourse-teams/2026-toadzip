@@ -203,6 +203,8 @@ class LhAnnouncementRefiner {
         List<Announcement> candidates = announcements
                 .findLhLinkableOriginals(revision.getId(), revision.getPostedDate()).stream()
                 .filter(candidate -> new LhRevisionName(candidate.getName()).baseName().equals(base))
+                // 원공고 없이 같은 이름의 정정공고끼리 먼저 이어졌으면 그 후손을 고를 때 순환이 생긴다.
+                .filter(candidate -> !candidate.descendsFrom(revision))
                 .toList();
         Optional<LocalDate> latest = candidates.stream().map(Announcement::getPostedDate).max(Comparator.naturalOrder());
         List<Announcement> newest = candidates.stream()
