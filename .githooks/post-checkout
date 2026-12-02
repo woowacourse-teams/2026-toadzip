@@ -1,0 +1,3 @@
+#!/bin/sh
+# 설치: git config core.hooksPath .githooks (CONTRIBUTING.md의 자동 검사)
+exec python3 -B "$(git rev-parse --show-toplevel)/scripts/check-conventions.py" post-checkout "$1" "$2" "$3"
