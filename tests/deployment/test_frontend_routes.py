@@ -13,7 +13,7 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE = 'nginx:1.29.5-alpine'
+IMAGE = 'nginx:1.31.10-alpine'
 FIXTURE = {
     'index.html': 'app-shell',
     'prerendered/index.html': 'prerendered-landing',

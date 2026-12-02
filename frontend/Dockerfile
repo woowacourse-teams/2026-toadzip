@@ -34,7 +34,7 @@ RUN VITE_API_BASE_URL="${VITE_API_BASE_URL}" \
     npm run build
 
 
-FROM nginx:1.29.5-alpine
+FROM nginx:1.31.10-alpine
 
 COPY nginx/http.conf /etc/nginx/nginx.conf
 COPY nginx/ /etc/nginx/toadzip/
