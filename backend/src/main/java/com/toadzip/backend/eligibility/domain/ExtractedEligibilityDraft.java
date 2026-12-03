@@ -1,5 +1,7 @@
 package com.toadzip.backend.eligibility.domain;
 
+import com.toadzip.backend.announcement.domain.AnnouncementSupplyTarget;
+import com.toadzip.backend.announcement.domain.SupplyTargetGroup;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.AccessMode;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.ApplicantKind;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.ApplicationOption;
@@ -15,6 +17,7 @@ import com.toadzip.backend.eligibility.domain.EligibilityContent.ProfileCheck;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.RecruitmentStatus;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.ReviewStatus;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.SourceDocument;
+import com.toadzip.backend.eligibility.domain.EligibilityContent.SupplyTarget;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.SupplyUnit;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.TargetScope;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Adjustment;
@@ -34,18 +37,22 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * AI 추출 신청자격과 PDF 보정을 적용한 공급행으로 신청자격을 만든다. 보정을 적용하면 곧바로 공개하므로(사용자 결정) 검토 완료(REVIEWED)로 만든다.
  * 일반 사용자가 받은 입력으로 '한번 지원해 볼 만한지'를 알 수 있는 수준까지만 판정한다(사용자 결정).
- * 조건으로 바꾼 요건만 판정하고, 그 밖의 요건(기타: 청약통장·세대원 등재·추천 등, 원문에서 문구를 찾지 못한 요건, 비운 숫자·
+ * 조건으로 바꾼 요건만 판정하고, 그 밖의 요건(기타: 청약통장·세대원 등재·추천 등, 원문에서 문구를 찾지 못한 요건,
+ * 자동 공개에서 원문 대조로 뜻을 확인하지 못한 요건, 비운 숫자·
  * 없는 소득 기준표·읽지 못한 지역·본인 소득처럼 바꾸지 못한 요건)은 판정을 막지 않는 '공고문에서 확인할 자격' 목록으로 근거와 함께 보인다.
  * 워커가 판정에 쓸 요건을 잃었다고 표시한 요건(UNRESOLVED: 경로를 나누지 못한 공고의 경로별 요건, 모델이 빠뜨린 요건)만
  * 판정을 막는 직접 확인으로 둔다. 목록으로 돌리면 남은 요건만으로 지원 가능이 되기 때문이다.
@@ -53,6 +60,7 @@ import java.util.stream.Collectors;
  * 가산을 받을 수 있는 사람을 기본 기준을 넘어도 충족으로 보고, 알아볼 입력이 없는 가산(장애인 등)은 기본 기준으로 판정한다.
  * 계산하지 못한 가산만 목록에 알린다.
  * 공급표가 대상을 나누지 않은 공급행(대상이 없거나 "전체"뿐)에는 모든 경로를 잇는다. 워커가 경로에 맞출 대상 이름이 없기 때문이다.
+ * 이어지는 경로가 없는 공급대상(표기 '일반' 등)은 공통 요건만 담은 경로를 받아, 그 대상의 사용자도 무주택 등 공통 요건으로 판정된다.
  */
 public final class ExtractedEligibilityDraft {
     private static final String DOCUMENT_ID = "pdf";
@@ -60,6 +68,8 @@ public final class ExtractedEligibilityDraft {
     private static final long MAXIMUM_AGE = 150;
     private static final long MAXIMUM_MONTHS = 1800;
     private static final String EVERYONE = "전체";
+    /** 별도 신청자격 없이 공통 요건만 갖추면 되는 대상 표기(공백을 뗀 값). */
+    private static final Set<String> GENERAL_TARGETS = Set.of("일반", "일반공급", "일반공급대상");
     /** 워커가 판정에 쓸 요건을 잃은 자리에 둔 요건 종류. 판정을 막는 직접 확인으로 둔다. */
     private static final String UNRESOLVED = "UNRESOLVED";
     /** UNRESOLVED 전의 워커가 같은 자리에 OTHER로 둔 문구. 다시 추출하지 않은 결과도 목록으로 새지 않게 판정을 막는다. */
@@ -75,27 +85,50 @@ public final class ExtractedEligibilityDraft {
 
     /** 공공임대 출산가구 가산의 출산자녀 기준일. 이날 이후 출산한 미성년자녀(태아 포함)를 출산자녀로 센다. */
     private static final LocalDate CHILDBIRTH_SINCE = LocalDate.of(2023, 3, 28);
+    // "맞벌이 부부 120퍼센트 이하", "맞벌이 2인 가구의 경우 130퍼센트 이하", "맞벌이 가구 20%p 가산".
+    // 그룹 1은 가구원 수, 그룹 3이 있으면 기본 비율에 더하는 값이다.
+    private static final Pattern DUAL_INCOME_PERCENT = Pattern.compile(
+            "맞벌이[^\\d%]{0,15}?(?:(\\d)\\s*인[^\\d%]{0,15}?)?(\\d{1,3})\\s*(?:%|퍼센트)\\s*(p|포인트)?");
     /** 출산자녀 수별 가산 비율: "2인 이상 20%", "1인 10% 가산", "1명당 10%p". */
     private static final Pattern CHILDBIRTH_TIER = Pattern.compile("(\\d)\\s*(?:인|명)\\s*(당)?\\s*(이상)?[^\\d%]{0,10}?(\\d{1,3})\\s*(?:%|퍼센트)");
 
+    private static final Pattern DANGLING_REFERENCE = Pattern.compile(
+            "(?:아래|다음)(?:의|와 같은)?\\s*(?:어느|각\\s*[호목]|중\\s*하나|사항|요건|경우)");
+    private static final Pattern WIDENING = Pattern.compile("가능|신청할\\s*수\\s*있");
+    private static final Pattern RESTRICTING = Pattern.compile("불가|없|제외|제한|아니");
     private static final Set<String> EARLIER_UNRESOLVED_TEXTS = Set.of(
             "모델 응답에서 빠진 요건이 있습니다. 공고문에서 신청자격을 확인해 주세요.",
             "신청 대상마다 다른 요건이 있습니다. 공고문에서 신청자격을 확인해 주세요.");
 
-    /** 추출 PDF와 그 공고의 현재 공급행. incomeTables는 "기준표 종류:연도" → 기준표 ID다. */
+    /**
+     * 추출 PDF와 그 공고의 현재 공급행. incomeTables는 "기준표 종류:연도" → 기준표 ID다.
+     * judged는 근거 경로(eligibility.targets[0].requirements[1])로 그 요건을 판정에 써도 되는지다. 관리자 보정은 모든 요건을 쓰고,
+     * 자동 공개는 원문 대조로 뜻을 확인하지 못한 요건을 판정하지 않고 '공고문에서 확인할 자격' 목록으로 둔다.
+     */
     public record Source(
             LocalDate referenceDate,
             Document document,
             List<Unit> units,
             ExtractedEligibility eligibility,
             Map<String, Long> incomeTables,
-            Function<String, List<String>> regionCodes) {}
+            Function<String, List<String>> regionCodes,
+            Predicate<String> judged) {
+
+        /** 모든 요건을 판정에 쓰는 관리자 보정·미리보기용. */
+        public Source(LocalDate referenceDate, Document document, List<Unit> units, ExtractedEligibility eligibility,
+                Map<String, Long> incomeTables, Function<String, List<String>> regionCodes) {
+            this(referenceDate, document, units, eligibility, incomeTables, regionCodes, path -> true);
+        }
+    }
 
     public record Document(String fileName, String downloadUrl, int pageCount, String sha256) {}
 
-    /** 관리자가 빼지 않은 공급행 하나. targets는 빼지 않은 공급대상이다. */
+    /**
+     * 관리자가 빼지 않은 공급행 하나. key는 신청 단위 ID(unit-{key})의 끝으로, 정본은 공급행 ID, 정본을 확정하기 전 준비 데이터는
+     * 'line-{준비 줄 ID}'다(두 ID가 같은 수여도 다른 단위로 남는다). targets는 그 행의 공급대상이다.
+     */
     public record Unit(
-            long rowId,
+            String key,
             String complexLabel,
             String typeLabel,
             BigDecimal exclusiveArea,
@@ -106,15 +139,47 @@ public final class ExtractedEligibilityDraft {
             List<Target> targets,
             Integer supplyHouseholdCount) {
 
-        /** 공급행 세대수를 모르는 경우. */
-        public Unit(long rowId, String complexLabel, String typeLabel, BigDecimal exclusiveArea, Long housingComplexId,
+        /** 공급행 세대수를 모르는 경우. 공고 공급표의 행은 대상 칸을 늘 가져 대상별 수로 모집 여부를 본다. */
+        public Unit(String key, String complexLabel, String typeLabel, BigDecimal exclusiveArea, Long housingComplexId,
                 Long housingTypeId, String rentalType, List<String> regionCodes, List<Target> targets) {
-            this(rowId, complexLabel, typeLabel, exclusiveArea, housingComplexId, housingTypeId, rentalType, regionCodes,
+            this(key, complexLabel, typeLabel, exclusiveArea, housingComplexId, housingTypeId, rentalType, regionCodes,
                     targets, null);
         }
     }
 
-    public record Target(String name, Integer supplyHouseholdCount) {}
+    /**
+     * 공급행의 공급대상 하나. (표기, 신청 조건)이 공고 안의 대상 자연 키({@link AnnouncementSupplyTarget#key})다. groups는 공급대상
+     * 분류다(기관 준비 데이터는 분류가 없다).
+     */
+    public record Target(String label, String applicationCondition, List<SupplyTargetGroup> groups,
+            Integer supplyHouseholdCount) {
+        public Target {
+            applicationCondition = Objects.requireNonNullElse(applicationCondition, "");
+            groups = groups == null ? List.of() : List.copyOf(groups);
+        }
+
+        /** 분류가 없는 대상. */
+        public Target(String label, String applicationCondition, Integer supplyHouseholdCount) {
+            this(label, applicationCondition, List.of(), supplyHouseholdCount);
+        }
+
+        /** 신청 조건과 분류가 없는 대상. */
+        public Target(String label, Integer supplyHouseholdCount) {
+            this(label, "", supplyHouseholdCount);
+        }
+
+        private String key() {
+            return AnnouncementSupplyTarget.key(label, applicationCondition);
+        }
+
+        private SupplyTarget reference() {
+            return new SupplyTarget(label.strip(), applicationCondition.strip());
+        }
+
+        private boolean everyone() {
+            return EVERYONE.equals(compact(label));
+        }
+    }
 
     private final Source source;
     private final Map<String, String> evidenceIds = new LinkedHashMap<>();
@@ -144,7 +209,8 @@ public final class ExtractedEligibilityDraft {
      * source.units()는 쓰지 않는다. 저장하지 않으므로 공급행 연결 안내는 돌려주지 않는다.
      */
     public static EligibilityContent preview(Source source) {
-        Unit everyone = new Unit(0, "미리보기", null, null, null, null, null, List.of(), List.of(new Target(EVERYONE, null)));
+        Unit everyone = new Unit("0", "미리보기", null, null, null, null, null, List.of(),
+                List.of(new Target(EVERYONE, null)));
         return build(new Source(source.referenceDate(), source.document(), List.of(everyone), source.eligibility(),
                 source.incomeTables(), source.regionCodes())).content();
     }
@@ -159,7 +225,7 @@ public final class ExtractedEligibilityDraft {
         List<Route> routes = routes(unmatched, openOnly);
         Scope common = new Scope("common", new GuidanceTarget(TargetScope.ANNOUNCEMENT, null, null),
                 source.eligibility().common().evidencePath());
-        List<ProfileCheck> commonChecks = checks(source.eligibility().common().requirements(), common);
+        List<ProfileCheck> commonChecks = checks(source.eligibility().common().requirements(), common, List.of());
         List<String> commonQualifications = names(source.eligibility().common().qualifications());
         if (!routes.isEmpty() && !commonQualifications.isEmpty()) {
             common.direct.add("다음 자격 중 하나: " + String.join(", ", commonQualifications));
@@ -170,16 +236,18 @@ public final class ExtractedEligibilityDraft {
         List<ApplicationOption> options = new ArrayList<>();
         List<Scope> scopes = new ArrayList<>();
         for (Route route : routes) {
+            boolean routeConnected = false;
             for (Alternative alternative : alternatives(route, routes.size() == 1 && route.name() == null)) {
                 String pathId = "path-" + (paths.size() + 1);
-                List<ApplicationOption> connected = options(pathId, targetNames(route));
+                List<ApplicationOption> connected = options(pathId, target -> wants(route, target));
                 if (connected.isEmpty()) {
                     unmatched.add(alternative.label());
                     continue;
                 }
+                routeConnected = true;
                 Scope scope = new Scope(pathId, new GuidanceTarget(TargetScope.PATH, pathId, null),
                         route.group().evidencePath());
-                List<ProfileCheck> checks = checks(route.group().requirements(), scope);
+                List<ProfileCheck> checks = checks(route.group().requirements(), scope, commonChecks);
                 if (route.name() != null && checks.isEmpty() && alternative.qualificationIds().isEmpty()
                         && scope.direct.isEmpty()) {
                     // 경로 이름이 곧 자격인데 요건을 하나도 못 뽑은 경로다. 공통 조건만으로 지원 가능이 되지 않게 직접 확인을 둔다.
@@ -191,6 +259,32 @@ public final class ExtractedEligibilityDraft {
                 options.addAll(connected);
                 scopes.add(scope);
             }
+            if (!routeConnected) {
+                listUnmatched(route, common);
+            }
+        }
+        // 경로를 하나도 잇지 못했어도(대상 이름이 어긋남) 대상마다 공통 요건 경로를 두고 대상에 해당하는지는 직접 확인으로 둔다.
+        // 신청자격을 공개하지 않은 채 검수를 기다리게 하지 않는다. 어긋난 이름은 아래 안내로 남는다.
+        List<Target> uncovered = uncoveredTargets(routes);
+        for (Target target : uncovered) {
+            // 이어지는 경로가 없는 대상(표기 '일반' 등)도 공고 전체의 공통 요건(무주택세대구성원·소득·자산 등)으로 판정한다.
+            // 빠뜨리면 그 대상의 사용자는 다른 대상의 경로로만 판정되어 공고 전체가 미충족으로 보인다.
+            String pathId = "path-" + (paths.size() + 1);
+            List<ApplicationOption> connected = options(pathId, stored -> stored.key().equals(target.key()));
+            if (connected.isEmpty()) {
+                continue;
+            }
+            Scope scope = new Scope(pathId, new GuidanceTarget(TargetScope.PATH, pathId, null),
+                    source.eligibility().common().evidencePath());
+            if (!GENERAL_TARGETS.contains(compact(target.label()))) {
+                scope.direct.add("신청 대상 '" + displayName(target.label()) + "'에 해당하는지");
+            }
+            String label = limit(displayName(target.label()), 300);
+            paths.add(new EligibilityPath(pathId, label, PathKind.APPLICATION, List.of(), List.of()));
+            fullLabels.add(limit(String.join(" · ", nonBlank(displayName(target.label()),
+                    target.applicationCondition())), 300));
+            options.addAll(connected);
+            scopes.add(scope);
         }
         paths = distinctLabels(paths, fullLabels);
         if (paths.isEmpty()) {
@@ -219,10 +313,10 @@ public final class ExtractedEligibilityDraft {
         if (!unmatched.isEmpty()) {
             notices.add("공급대상과 잇지 못한 신청자격 경로: " + String.join(", ", unmatched));
         }
-        List<String> uncovered = uncoveredTargets(routes, paths);
         if (!uncovered.isEmpty()) {
-            // 신청자격 경로가 없는 대상의 사용자는 다른 경로에서만 판정되어 공고 전체가 미충족으로 보일 수 있다.
-            notices.add("신청자격 경로가 없는 공급대상: " + String.join(", ", uncovered) + ". 공고문을 확인해 주세요.");
+            List<String> labels = uncovered.stream().map(Target::label).distinct().toList();
+            notices.add("신청자격 경로가 없는 공급대상(" + String.join(", ", labels)
+                    + ")에는 공통 요건만 담은 경로를 두었습니다. 공고문을 확인해 주세요.");
         }
         // scopeNote는 사용자 공고 상세에 그대로 보이고 비울 수 없으므로, AI 초안 안내 대신 사용자에게도 맞는 범위 설명을 둔다.
         EligibilityContent content = new EligibilityContent(
@@ -235,16 +329,14 @@ public final class ExtractedEligibilityDraft {
         return new Draft(content, List.copyOf(notices));
     }
 
-    /** 모집수가 있거나 모르는 공급대상 가운데 만든 경로 어디에도 이어지지 않은 대상. */
-    private List<String> uncoveredTargets(List<Route> routes, List<EligibilityPath> paths) {
-        Set<String> covered = new LinkedHashSet<>();
-        if (!paths.isEmpty()) {
-            routes.forEach(route -> covered.addAll(targetNames(route)));
-        }
-        return source.units().stream().flatMap(unit -> unit.targets().stream())
+    /** 모집수가 있거나 모르는 공급대상 가운데 어느 경로도 가리키지 않는 대상. 같은 표기라도 신청 조건이 다르면 따로 센다. */
+    private List<Target> uncoveredTargets(List<Route> routes) {
+        Map<String, Target> uncovered = new LinkedHashMap<>();
+        source.units().stream().flatMap(unit -> unit.targets().stream())
                 .filter(target -> target.supplyHouseholdCount() == null || target.supplyHouseholdCount() > 0)
-                .map(Target::name).filter(name -> !sameTarget(covered, name) && !EVERYONE.equals(compact(name)))
-                .distinct().toList();
+                .filter(target -> !target.everyone() && routes.stream().noneMatch(route -> wants(route, target)))
+                .forEach(target -> uncovered.putIfAbsent(target.key(), target));
+        return List.copyOf(uncovered.values());
     }
 
     /** 경로가 없으면(공급대상 구분이 없는 공고) 공급표의 모든 대상을 잇는 경로 하나로 본다. */
@@ -253,22 +345,25 @@ public final class ExtractedEligibilityDraft {
         boolean anyOpen = source.units().stream().anyMatch(ExtractedEligibilityDraft::open);
         boolean anyDivided = source.units().stream().anyMatch(unit -> !open(unit));
         for (Route route : source.eligibility().routes()) {
-            if (route.supplyTargets().isEmpty() && !anyOpen && route.name() == null) {
+            if (route.supplyTargets().isEmpty() && route.supplyTargetKeys().isEmpty() && !anyOpen
+                    && route.name() == null) {
                 unmatched.add(route.name());
                 continue;
             }
             // 워커가 대상을 맞추지 못한 경로는 대상 구분이 없는 행과 경로 이름이 맞는 대상에만 이어진다. 둘 다 없으면 빠진 연결을 알린다.
-            if (route.supplyTargets().isEmpty() && anyDivided && source.units().stream().filter(unit -> !open(unit))
-                    .flatMap(unit -> unit.targets().stream()).noneMatch(target -> sameTarget(targetNames(route), target.name()))) {
+            if (route.supplyTargets().isEmpty() && route.supplyTargetKeys().isEmpty() && anyDivided
+                    && source.units().stream().filter(unit -> !open(unit)).flatMap(unit -> unit.targets().stream())
+                            .noneMatch(target -> wants(route, target))) {
                 openOnly.add(route.name());
             }
             routes.add(route);
         }
         if (source.eligibility().routes().isEmpty()) {
-            List<String> all = source.units().stream().flatMap(unit -> unit.targets().stream()).map(Target::name)
-                    .distinct().toList();
+            List<SupplyTarget> all = source.units().stream().flatMap(unit -> unit.targets().stream())
+                    .map(Target::reference).distinct().toList();
             Group common = source.eligibility().common();
-            routes.add(new Route(null, all, new Group(common.evidencePath(), List.of(), common.qualifications())));
+            routes.add(new Route(null, List.of(), all,
+                    new Group(common.evidencePath(), List.of(), common.qualifications())));
         }
         return routes;
     }
@@ -300,12 +395,12 @@ public final class ExtractedEligibilityDraft {
         return result;
     }
 
-    private List<ApplicationOption> options(String pathId, Collection<String> wanted) {
+    /** 경로를 단위마다 잇는다. 선택지는 이은 공급대상(대상 구분이 없는 행은 그 행의 '전체' 대상)을 자연 키로 가리킨다. */
+    private List<ApplicationOption> options(String pathId, Predicate<Target> wanted) {
         List<ApplicationOption> options = new ArrayList<>();
         for (Unit unit : source.units()) {
             boolean open = open(unit);
-            List<Target> matched = open ? unit.targets()
-                    : unit.targets().stream().filter(target -> sameTarget(wanted, target.name())).toList();
+            List<Target> matched = open ? unit.targets() : unit.targets().stream().filter(wanted).toList();
             if (matched.isEmpty() && !open) {
                 continue;
             }
@@ -322,12 +417,55 @@ public final class ExtractedEligibilityDraft {
                 continue;
             }
             options.add(new ApplicationOption(pathId + "-" + unitId(unit), unitId(unit), pathId,
-                    recruiting ? RecruitmentStatus.RECRUITING : RecruitmentStatus.UNKNOWN));
+                    recruiting ? RecruitmentStatus.RECRUITING : RecruitmentStatus.UNKNOWN,
+                    matched.stream().map(Target::reference).distinct().toList()));
         }
         return options;
     }
 
-    /** 경로를 이을 공급대상 이름. 워커가 맞춘 이름이 없으면 경로 이름(목차 기호를 뗀)으로 맞춘다. */
+    /**
+     * 경로가 이 공급대상을 가리키는지. 워커가 이은 공급표 대상 키 가운데 하나라도 이 공고 공급표에 있으면 (표기, 신청 조건) 자연 키가
+     * 같은 대상만 가리킨다. 같은 표기라도 신청 조건이 다르면 다른 대상이다. 키가 없거나 어느 키도 공급표에 없는 경로는 대상 이름으로
+     * 맞춘다: 이전 워커의 추출, 확정 전 준비 데이터(신청 조건이 '공고문 참조'), 보정에서 관리자가 표기·조건을 고친 대상이 그렇다.
+     * 이름이 공급표의 어느 대상과도 맞지 않으면 분류({@link SupplyTargetGroup#linked})로 맞춘다(공급표 '신혼부부 예비신혼부부
+     * 한부모가족' ↔ 경로 '신혼부부'). 이름이 맞는 대상이 있으면 분류로 넓히지 않는다(청년 소득(○) 경로를 청년 소득(×)에 잇지 않는다).
+     * 이름·분류로 맞출 때도 다른 경로가 키로 가리킨 대상은 그 경로의 대상이라 잇지 않는다. 키 일부만 공급표에 있는 경로는 남은 키의
+     * 대상을 이름으로도 잇지 않는다(그 대상은 공통 요건 경로를 받고 관리자에게 안내된다).
+     */
+    private boolean wants(Route route, Target target) {
+        if (keyed(route)) {
+            return pointed(route, target);
+        }
+        if (source.eligibility().routes().stream().filter(this::keyed).anyMatch(other -> pointed(other, target))) {
+            return false;
+        }
+        if (named(route)) {
+            return sameTarget(targetNames(route), target.label());
+        }
+        return SupplyTargetGroup.linked(route.groups(), target.groups());
+    }
+
+    /** 키가 없는 경로의 이름이 이 공고 공급표의 어느 대상과 맞는지. */
+    private boolean named(Route route) {
+        List<String> names = targetNames(route);
+        return source.units().stream().flatMap(unit -> unit.targets().stream())
+                .anyMatch(target -> sameTarget(names, target.label()));
+    }
+
+    private static boolean pointed(Route route, Target target) {
+        return route.supplyTargetKeys().stream().anyMatch(wanted -> key(wanted).equals(target.key()));
+    }
+
+    private boolean keyed(Route route) {
+        return route.supplyTargetKeys().stream().anyMatch(wanted -> source.units().stream()
+                .flatMap(unit -> unit.targets().stream()).anyMatch(target -> key(wanted).equals(target.key())));
+    }
+
+    private static String key(SupplyTarget target) {
+        return AnnouncementSupplyTarget.key(target.label(), target.applicationCondition());
+    }
+
+    /** 키가 없는 경로를 이을 공급대상 이름. 워커가 맞춘 이름이 없으면 경로 이름(목차 기호를 뗀)으로 맞춘다. */
     private static List<String> targetNames(Route route) {
         if (!route.supplyTargets().isEmpty() || route.name() == null) {
             return route.supplyTargets();
@@ -369,7 +507,7 @@ public final class ExtractedEligibilityDraft {
 
     /** 공급표가 대상을 나누지 않은 공급행. 신청자격을 갖춘 누구나 신청할 수 있는 행으로 본다. */
     private static boolean open(Unit unit) {
-        return unit.targets().stream().allMatch(target -> EVERYONE.equals(compact(target.name())));
+        return unit.targets().stream().allMatch(Target::everyone);
     }
 
     private SupplyUnit supplyUnit(Unit unit) {
@@ -378,14 +516,14 @@ public final class ExtractedEligibilityDraft {
         List<PhysicalHousing> housing = unit.exclusiveArea() == null || unit.exclusiveArea().signum() <= 0
                 || unit.rentalType() == null
                 ? List.of()
-                : List.of(new PhysicalHousing("housing-" + unit.rowId(), limit(firstText(unit.complexLabel(), label), 300),
+                : List.of(new PhysicalHousing("housing-" + unit.key(), limit(firstText(unit.complexLabel(), label), 300),
                         limit(firstText(unit.typeLabel(), label), 100), unit.rentalType(), unit.exclusiveArea(),
                         unit.housingComplexId(), unit.housingTypeId()));
         return new SupplyUnit(unitId(unit), label, housing, unit.regionCodes().stream().distinct().toList());
     }
 
     private static String unitId(Unit unit) {
-        return "unit-" + unit.rowId();
+        return "unit-" + unit.key();
     }
 
     /** 범위(공고 전체 또는 경로)의 조건과, 조건으로 바꾸지 못한 요건을 모은 안내. */
@@ -413,6 +551,12 @@ public final class ExtractedEligibilityDraft {
         }
 
         private void list(String item, String evidenceId) {
+            // "아래의 어느 하나에 해당하는 경우에는 … 신청 가능"처럼 가리키는 내용이 빠진 채 자격을 넓히기만 하는 조각은
+            // 읽어도 알 수 없고 빠져도 사용자가 손해 보지 않아 보이지 않는다. 신청을 막는 조각("… 신청할 수 없습니다")은 남긴다.
+            if (item.length() <= 80 && DANGLING_REFERENCE.matcher(item).find() && WIDENING.matcher(item).find()
+                    && !RESTRICTING.matcher(item).find()) {
+                return;
+            }
             listed.add(item);
             if (evidenceId != null) {
                 listedEvidence.add(evidenceId);
@@ -450,8 +594,29 @@ public final class ExtractedEligibilityDraft {
         }
     }
 
-    private List<ProfileCheck> checks(List<Requirement> requirements, Scope scope) {
+    /**
+     * 어느 공급대상과도 잇지 못한 경로의 요건·자격. 판정하지 않지만 사용자 화면에서 사라지지 않게 공고 전체의
+     * '신청 전에 확인할 자격' 목록으로 둔다. 잇지 못한 경로 이름은 검토 안내로도 남는다.
+     */
+    private void listUnmatched(Route route, Scope common) {
+        String prefix = "'" + displayName(firstText(route.name(), "이름 없는 신청 대상")) + "' 대상 · ";
+        for (Requirement requirement : route.group().requirements()) {
+            common.list(prefix + listedText(requirement, rule(requirement).orElse(null),
+                            firstText(requirement.asWritten(), requirement.kind())),
+                    evidenceIds.get(requirement.evidencePath()));
+        }
+        for (ExtractedEligibility.Qualification qualification : route.group().qualifications()) {
+            common.list(prefix + qualification.exactName(), evidenceIds.get(qualification.evidencePath()));
+        }
+    }
+
+    /** 판정하지 않고 목록으로 보일 요건. rule은 원문 대조 없이 바꿔 본 판정 조건으로, 같은 조건을 이미 판정하면 목록에서 뺀다. */
+    private record Unjudged(ProfileRule rule, String text, String evidenceId) {}
+
+    /** inherited는 이 범위보다 먼저 모든 경로에 적용되는 조건(공통 조건)이다. 같은 판정 조건은 다시 두지 않는다. */
+    private List<ProfileCheck> checks(List<Requirement> requirements, Scope scope, List<ProfileCheck> inherited) {
         List<ProfileCheck> checks = new ArrayList<>();
+        List<Unjudged> unjudged = new ArrayList<>();
         for (Requirement requirement : requirements) {
             String text = firstText(requirement.asWritten(), requirement.kind());
             String evidence = evidenceIds.get(requirement.evidencePath());
@@ -460,11 +625,17 @@ public final class ExtractedEligibilityDraft {
                 scope.direct.add(text);
                 continue;
             }
-            Optional<ProfileRule> rule = evidence == null ? Optional.empty() : rule(requirement);
+            Optional<ProfileRule> rule = Optional.empty();
+            if (evidence != null && source.judged().test(requirement.evidencePath())) {
+                rule = rule(requirement);
+            }
             if (rule.isEmpty()) {
-                // 원문에서 문구를 찾지 못했거나, 입력으로 판정할 수 없거나, 조건으로 바꾸지 못한 요건이다.
-                String kindName = KIND_NAMES.get(requirement.kind());
-                scope.list(kindName == null ? text : kindName + ": " + text, evidence);
+                // 원문에서 문구를 찾지 못했거나, 원문 대조로 뜻을 확인하지 못했거나, 입력으로 판정할 수 없거나, 조건으로 바꾸지 못한 요건이다.
+                // 문구는 가산 전 기본 조건으로 쓰고(가산은 문구에 따로 적는다), 중복 비교는 가산까지 넣은 조건으로 한다.
+                ProfileRule base = rule(requirement).orElse(null);
+                ProfileRule candidate = base == null ? null
+                        : withAdjustments(base, requirement.adjustments(), new ArrayList<>());
+                unjudged.add(new Unjudged(candidate, listedText(requirement, base, text), evidence));
                 continue;
             }
             List<Adjustment> uncomputed = new ArrayList<>();
@@ -474,10 +645,87 @@ public final class ExtractedEligibilityDraft {
                 scope.list(adjustmentNames(uncomputed) + " 가구는 " + KIND_NAMES.getOrDefault(requirement.kind(), "이")
                         + " 기준이 더 높아요. 얼마나 높은지는 공고문에서 확인해 주세요.", evidence);
             }
+            // 판정 조건이 같은 요건(공고일 현재 무주택, 입주 때까지 무주택 유지)은 한 줄로 두고 근거만 더한다.
+            // 공통 조건과 같은 경로 요건은 모든 경로가 이미 공통 조건으로 판정하므로 두지 않는다.
+            if (inherited.stream().anyMatch(check -> check.rule().equals(judged))) {
+                continue;
+            }
+            Optional<ProfileCheck> same = checks.stream().filter(check -> check.rule().equals(judged)).findFirst();
+            if (same.isPresent()) {
+                ProfileCheck first = same.get();
+                checks.set(checks.indexOf(first), new ProfileCheck(first.id(), first.label(), first.rule(),
+                        first.appliesWhen(), first.fallbackGuidanceId(),
+                        Stream.concat(first.evidenceIds().stream(), Stream.of(evidence)).distinct().toList()));
+                continue;
+            }
             checks.add(new ProfileCheck(scope.id + "-" + (checks.size() + 1), limit(text, 300), judged, null,
                     EligibilityContentValidator.needsFallback(judged) ? scope.fallbackId() : null, List.of(evidence)));
         }
+        // 이미 같은 조건으로 판정하는 요건(공고일 현재 무주택을 판정하는데 '입주 때까지 무주택 유지'를 확인하지 못함)은
+        // 목록에 다시 두지 않는다. 사용자에게 같은 말이 두 번 보이지 않게 한다.
+        for (Unjudged item : unjudged) {
+            boolean judgedElsewhere = item.rule() != null && Stream.concat(inherited.stream(), checks.stream())
+                    .anyMatch(check -> check.rule().equals(item.rule()));
+            if (!judgedElsewhere) {
+                scope.list(item.text(), item.evidenceId());
+            }
+        }
         return checks;
+    }
+
+    /**
+     * 목록 문구. 판정 조건으로 바꿀 수 있는 무주택·자동차·자산 요건은 원문 조각 대신 그 조건으로 짧게 쓴다.
+     * 원문 대조를 통과하지 못한 값일 수 있어, 금액은 원문에 같은 금액이 적혀 있을 때만 쓰고 가산은 받는 가구를 함께 적는다.
+     * 그 밖에는 '종류: 원문'이다. 관리자 화면이 이 꼴로 워커 경고를 항목에 붙인다.
+     */
+    private static String listedText(Requirement requirement, ProfileRule candidate, String text) {
+        String kindName = KIND_NAMES.get(requirement.kind());
+        String raw = kindName == null ? text : kindName + ": " + text;
+        if (candidate == null || candidate.field() == null) {
+            return raw;
+        }
+        String written = compact(requirement.asWritten()).replace(",", "");
+        boolean household = switch (candidate.field()) {
+            case FAMILY_OWNS_HOUSE, FAMILY_OWNS_CAR, FAMILY_TOTAL_ASSETS, FAMILY_CAR_VALUE -> true;
+            default -> false;
+        };
+        return switch (candidate.field()) {
+            case FAMILY_OWNS_HOUSE, APPLICANT_OWNS_HOUSE -> household ? "세대원 모두 무주택" : "본인 무주택";
+            case FAMILY_OWNS_CAR, APPLICANT_OWNS_CAR -> household ? "세대원 모두 자동차 없음" : "본인 자동차 없음";
+            case FAMILY_CAR_VALUE, APPLICANT_CAR_VALUE, FAMILY_TOTAL_ASSETS, APPLICANT_ASSETS -> {
+                Long maximum = candidate.maximum();
+                if (maximum == null || maximum % 10_000 != 0
+                        || !Pattern.compile("(?<!\\d)" + maximum / 10_000 + "(?!\\d)").matcher(written).find()) {
+                    yield raw;
+                }
+                boolean car = candidate.field() == ProfileField.FAMILY_CAR_VALUE
+                        || candidate.field() == ProfileField.APPLICANT_CAR_VALUE;
+                String owner = household ? "세대원이" : "본인이";
+                // 가산이 있으면 적은 금액은 기본 기준이다. 누가 더 높은 기준을 받는지 함께 적는다.
+                String raised = requirement.adjustments().isEmpty() ? ""
+                        : " (" + adjustmentNames(requirement.adjustments()) + " 가구는 기준이 더 높아요)";
+                if (!car) {
+                    yield (household ? "세대원 자산을 모두 합쳐 " : "본인 자산을 모두 합쳐 ") + won(maximum) + " 이하" + raised;
+                }
+                // '개별 자동차가액'은 차를 한 대씩 따진다. 합계로 읽히지 않게 풀어 쓴다.
+                yield (written.contains("개별")
+                        ? owner + " 가진 자동차는 한 대씩 따져 모두 가액이 " + won(maximum) + " 이하"
+                        : owner + " 가진 자동차 가액이 " + won(maximum) + " 이하") + raised;
+            }
+            default -> raw;
+        };
+    }
+
+    /** 45,420,000 → "4,542만원", 345,000,000 → "3억 4,500만원". 만원 단위로 떨어지지 않으면 원 단위로 쓴다. */
+    private static String won(long krw) {
+        if (krw % 10_000 != 0) {
+            return String.format("%,d원", krw);
+        }
+        long man = krw / 10_000;
+        if (man < 10_000) {
+            return String.format("%,d만원", man);
+        }
+        return man % 10_000 == 0 ? (man / 10_000) + "억원" : String.format("%d억 %,d만원", man / 10_000, man % 10_000);
     }
 
     private static String adjustmentNames(List<Adjustment> adjustments) {
@@ -510,8 +758,14 @@ public final class ExtractedEligibilityDraft {
                         equal(ProfileField.FAMILY_TYPE, "SINGLE_PARENT"), equal(ProfileField.FAMILY_TYPE, "COUPLE_OR_ENGAGED"))),
                         equal(ProfileField.HAS_CHILDREN_OR_PREGNANCY, "true"))));
             } else if ("DUAL_INCOME".equals(adjustment.kind())) {
-                alternatives.add(group(Operator.ALL, List.of(equal(ProfileField.FAMILY_TYPE, "COUPLE_OR_ENGAGED"),
-                        equal(ProfileField.IS_DUAL_INCOME, "true"))));
+                Optional<Integer> extra = dualIncomeExtra(rule, adjustment.asWritten());
+                List<ProfileRule> dual = new ArrayList<>(List.of(equal(ProfileField.FAMILY_TYPE, "COUPLE_OR_ENGAGED"),
+                        equal(ProfileField.IS_DUAL_INCOME, "true")));
+                extra.ifPresent(percent -> dual.add(raised(rule, percent)));
+                alternatives.add(group(Operator.ALL, dual));
+                if (extra.isPresent()) {
+                    continue;
+                }
             }
             uncomputed.add(adjustment);
         }
@@ -576,6 +830,27 @@ public final class ExtractedEligibilityDraft {
             percents.put(2, percents.get(1) * 2);
         }
         return percents;
+    }
+
+    /**
+     * 맞벌이 소득 상한이 기본 비율보다 몇 %p 높은지. "맞벌이 부부 120퍼센트 이하"는 기본 100%에서 20, "맞벌이 20%p 가산"은 20이다.
+     * 가구원 수를 적은 비율("맞벌이 2인 가구의 경우 130퍼센트 이하")은 그 가구원 수의 기준(기본 100% + 2인 가산 10%p)에서 센다.
+     * 소득 기준이 아니거나 비율을 읽지 못하면 비어 있다.
+     */
+    private static Optional<Integer> dualIncomeExtra(ProfileRule rule, String asWritten) {
+        if (rule.operator() != Operator.INCOME_CEILING || asWritten == null) {
+            return Optional.empty();
+        }
+        Matcher matcher = DUAL_INCOME_PERCENT.matcher(asWritten);
+        if (!matcher.find()) {
+            return Optional.empty();
+        }
+        int percent = Integer.parseInt(matcher.group(2));
+        IncomeLimit limit = rule.incomeLimit();
+        int sizeExtra = matcher.group(1) == null ? 0
+                : limit.sizeExtraPercent().getOrDefault(Long.parseLong(matcher.group(1)), 0);
+        int extra = matcher.group(3) != null ? percent : percent - limit.percent() - sizeExtra;
+        return extra > 0 && extra <= 100 ? Optional.of(extra) : Optional.empty();
     }
 
     private static ProfileRule raised(ProfileRule rule, int percent) {

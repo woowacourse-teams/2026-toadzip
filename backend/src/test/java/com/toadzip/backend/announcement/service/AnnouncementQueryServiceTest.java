@@ -6,14 +6,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementComplex;
+import com.toadzip.backend.announcement.domain.AnnouncementHousingComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
@@ -26,7 +30,11 @@ import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.domain.ScheduleType;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.announcement.domain.SupplyTarget;
+import com.toadzip.backend.announcement.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.domain.SupplyQuota;
+import com.toadzip.backend.announcement.domain.SupplyRowTarget;
+import com.toadzip.backend.announcement.domain.SupplySheet;
+import com.toadzip.backend.announcement.domain.SupplySheetFixture;
 import com.toadzip.backend.announcement.domain.SupplyType;
 import com.toadzip.backend.announcement.dto.request.AnnouncementSearchRequest;
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
@@ -39,13 +47,12 @@ import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestExce
 import com.toadzip.backend.announcement.exception.InvalidRegionCodeException;
 import com.toadzip.backend.announcement.repository.AnnouncementApplicationScheduleRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
+import com.toadzip.backend.announcement.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementDeadlineRow;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementScheduleRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchCondition;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
-import com.toadzip.backend.announcement.repository.SupplyRowRepository;
-import com.toadzip.backend.announcement.repository.SupplyTargetRepository;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -60,11 +67,18 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.ParameterizedTest;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -92,28 +106,40 @@ class AnnouncementQueryServiceTest {
     private AnnouncementAttachmentRepository announcementAttachmentRepository;
 
     @Mock
-    private SupplyRowRepository supplyRowRepository;
+    private AnnouncementHousingComplexRepository links;
 
     @Mock
-    private SupplyTargetRepository supplyTargetRepository;
+    private AnnouncementSupplies supplies;
 
     @Mock
     private RegionCodeResolver regionCodeResolver;
 
     private final AnnouncementCursorCodec announcementCursorCodec = new AnnouncementCursorCodec();
     private AnnouncementQueryService announcementQueryService;
+    private final SupplySheetFixture sheet = new SupplySheetFixture();
     private long nextId;
 
     @BeforeEach
     void setUp() {
+        lenient().when(supplies.read(anyCollection())).thenAnswer(invocation -> {
+            Collection<Announcement> announcements = invocation.getArgument(0);
+            Map<Long, AnnouncementSupplies.AnnouncementSupply> result = new LinkedHashMap<>();
+            announcements.forEach(announcement -> result.put(announcement.getId(),
+                    new AnnouncementSupplies.AnnouncementSupply(true, sheet.sheet(announcement.getId()))));
+            return result;
+        });
+        lenient().when(supplies.read(any(Announcement.class))).thenAnswer(invocation -> {
+            Announcement announcement = invocation.getArgument(0);
+            return new AnnouncementSupplies.AnnouncementSupply(true, sheet.sheet(announcement.getId()));
+        });
         announcementQueryService = new AnnouncementQueryService(
                 announcementRepository,
                 applicationScheduleRepository,
                 announcementSearchRepository,
                 announcementScheduleRepository,
                 announcementAttachmentRepository,
-                supplyRowRepository,
-                supplyTargetRepository,
+                links,
+                supplies,
                 new AnnouncementResponseMapper(regionCodeResolver, new AnnouncementApplicationStatusCalculator()),
                 announcementCursorCodec,
                 fixedClock(),
@@ -206,22 +232,30 @@ class AnnouncementQueryServiceTest {
                 null
         ));
         List<SupplyRow> supplyRows = List.of(
-                withId(createSupplyRow(correction, seoulComplex, null, "row-1", 0, null)),
-                withId(createSupplyRow(correction, seoulComplex, null, "row-2", 1, 0)),
-                withId(createSupplyRow(correction, busanComplex, null, "row-3", 2, 7)),
-                withId(createSupplyRow(correction, null, null, "row-4", 3, 3)),
-                withId(createSupplyRow(correction, unresolvedComplex, null, "row-5", 4, null)),
-                withId(createSupplyRow(correction, unresolvedComplex, null, "row-6", 5, null)),
-                withId(createSupplyRow(applying, null, null, "all-null", 0, null)),
-                withId(createSupplyRow(beforeApplication, null, null, "known-zero", 0, 0))
+                withId(createSupplyRow(correction, seoulComplex, null, "row-1", 0)),
+                withId(createSupplyRow(correction, seoulComplex, null, "row-2", 1)),
+                withId(createSupplyRow(correction, busanComplex, null, "row-3", 2)),
+                withId(createSupplyRow(correction, null, null, "row-4", 3)),
+                withId(createSupplyRow(correction, unresolvedComplex, null, "row-5", 4)),
+                withId(createSupplyRow(correction, unresolvedComplex, null, "row-6", 5)),
+                withId(createSupplyRow(applying, null, null, "all-null", 0)),
+                withId(createSupplyRow(beforeApplication, null, null, "known-zero", 0))
         );
+        List<Integer> counts = java.util.Arrays.asList(null, 0, 7, 3, null, null, null, 0);
+        for (int index = 0; index < supplyRows.size(); index++) {
+            sheet.row(supplyRows.get(index), counts.get(index));
+        }
         when(announcementSearchRepository.findSortedLeaves(
                 any(AnnouncementSearchCondition.class), isNull(), isNull(), isNull(), isNull(),
                 eq(21), eq(AnnouncementSort.LATEST)
         )).thenReturn(sortedRows(List.of(correction, applying, beforeApplication, closed)));
-        when(supplyRowRepository.findAllByAnnouncementIdIn(List.of(
+        supplyRows.forEach(sheet::add);
+        // 지역·단지 수·대표 이미지는 공고↔단지 연결(공고 단지)로 정한다. 공급행이 가리키는 단지가 아니다.
+        List<AnnouncementHousingComplex> correctionLinks = List.of(link(correction, seoulComplex),
+                link(correction, busanComplex), link(correction, unresolvedComplex));
+        when(links.findAllByAnnouncementIdInOrderByAnnouncementIdAscHousingComplexIdAsc(List.of(
                 correction.getId(), applying.getId(), beforeApplication.getId(), closed.getId()
-        ))).thenReturn(supplyRows);
+        ))).thenReturn(correctionLinks);
         when(regionCodeResolver.resolve("11", "11140")).thenReturn(Optional.of("서울특별시 중구"));
         when(regionCodeResolver.resolve("26", "26110")).thenReturn(Optional.of("부산광역시 중구"));
 
@@ -357,8 +391,8 @@ class AnnouncementQueryServiceTest {
         assertFalse(secondPage.hasNext());
         assertNull(secondPage.nextCursor());
         assertEquals(first.getId(), secondPage.items().getFirst().announcementId());
-        verify(supplyRowRepository).findAllByAnnouncementIdIn(List.of(second.getId()));
-        verify(supplyRowRepository).findAllByAnnouncementIdIn(List.of(first.getId()));
+        verify(supplies).read(List.of(second));
+        verify(supplies).read(List.of(first));
     }
 
     @Test
@@ -372,8 +406,8 @@ class AnnouncementQueryServiceTest {
                 announcementSearchRepository,
                 mock(AnnouncementScheduleRepository.class),
                 mock(AnnouncementAttachmentRepository.class),
-                mock(SupplyRowRepository.class),
-                mock(SupplyTargetRepository.class),
+                mock(AnnouncementHousingComplexRepository.class),
+                mock(AnnouncementSupplies.class),
                 announcementResponseMapper,
                 new AnnouncementCursorCodec(),
                 fixedClock(),
@@ -452,7 +486,8 @@ class AnnouncementQueryServiceTest {
         )).thenReturn(sortedRows(List.of(first, second)));
         when(announcementResponseMapper.toListItemResponses(
                 org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.anyList(),
+                org.mockito.ArgumentMatchers.anyMap(),
+                org.mockito.ArgumentMatchers.anyMap(),
                 org.mockito.ArgumentMatchers.anyList(),
                 org.mockito.ArgumentMatchers.anyList(),
                 org.mockito.ArgumentMatchers.any(LocalDate.class)
@@ -484,7 +519,8 @@ class AnnouncementQueryServiceTest {
         );
         verify(announcementResponseMapper).toListItemResponses(
                 org.mockito.ArgumentMatchers.eq(List.of(first)),
-                org.mockito.ArgumentMatchers.eq(List.of()),
+                org.mockito.ArgumentMatchers.eq(java.util.Map.of()),
+                org.mockito.ArgumentMatchers.eq(java.util.Map.of()),
                 org.mockito.ArgumentMatchers.eq(List.of()),
                 org.mockito.ArgumentMatchers.eq(List.of()),
                 mapperTodayCaptor.capture()
@@ -573,64 +609,36 @@ class AnnouncementQueryServiceTest {
                 "https://example.com/detail-complex.png"
         ));
         HousingType housingType = withId(createHousingType(complex));
-        SupplyRow unmatchedRow = withId(createSupplyRow(detail, null, null, "unmatched", 3, null));
-        SupplyRow matchedRow = withId(createSupplyRow(detail, complex, housingType, "matched", 1, 5));
-        SupplyRow complexOnlyRow = withId(createSupplyRow(detail, complex, null, "complex-only", 2, 0));
+        SupplyRow unmatchedRow = withId(createSupplyRow(detail, null, null, "unmatched", 3));
+        SupplyRow matchedRow = withId(createSupplyRow(detail, complex, housingType, "matched", 1));
+        SupplyRow complexOnlyRow = withId(createSupplyRow(detail, complex, null, "complex-only", 2));
         SupplyRow housingTypeOnlyRow = withId(createSupplyRow(
                 detail,
                 null,
                 housingType,
                 "housing-type-only",
-                3,
-                null
+                3
         ));
 
-        SupplyTarget duplicateTarget = withId(SupplyTarget.create(
-                unmatchedRow,
-                "청년",
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                0
-        ));
-        SupplyTarget youthTarget = withId(SupplyTarget.create(
-                matchedRow,
-                "청년",
-                "2순위",
-                3,
-                6,
-                new BigDecimal("12000000"),
-                new BigDecimal("185000"),
-                new BigDecimal("6000000"),
-                "만 19세 이상",
-                2
-        ));
-        SupplyTarget newlywedTarget = withId(SupplyTarget.create(
-                matchedRow,
-                "신혼부부",
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                1
-        ));
+        // 단지 매칭 행의 모집 5 = 청년만의 3 + 대상별로 나뉘지 않은 나머지 2(행의 모든 칸이 함께 쓴다).
+        SupplyRowTarget duplicateTarget = sheet.cell(unmatchedRow, "청년", "", 0);
+        SupplyRowTarget newlywedTarget = sheet.cell(matchedRow, "신혼부부", "", 0);
+        SupplyRowTarget youthTarget = sheet.cell(matchedRow, "청년", "만 19세 이상", 1);
+        sheet.quota(SupplyQuota.Kind.WINNER, 3, youthTarget);
+        sheet.quota(SupplyQuota.Kind.RESERVE, 6, youthTarget);
+        sheet.quota(SupplyQuota.Kind.WINNER, 2, newlywedTarget, youthTarget);
+        sheet.lease(new BigDecimal("12000000"), new BigDecimal("185000"), new BigDecimal("6000000"), youthTarget);
+        sheet.row(complexOnlyRow, 0);
+        sheet.row(housingTypeOnlyRow, null);
         when(announcementRepository.findDetailById(detail.getId())).thenReturn(Optional.of(detail));
         when(announcementScheduleRepository.findAllByAnnouncementIdIn(List.of(detail.getId())))
                 .thenReturn(List.of(earlierSchedule, laterSchedule));
         when(announcementAttachmentRepository.findAllByAnnouncementIdIn(List.of(detail.getId())))
                 .thenReturn(List.of(earlierAttachment, laterAttachment));
-        when(supplyRowRepository.findAllByAnnouncementIdIn(List.of(detail.getId())))
-                .thenReturn(List.of(matchedRow, complexOnlyRow, unmatchedRow, housingTypeOnlyRow));
-        when(supplyTargetRepository.findAllBySupplyRowIdIn(List.of(
-                matchedRow.getId(), complexOnlyRow.getId(), unmatchedRow.getId(), housingTypeOnlyRow.getId()
-        ))).thenReturn(List.of(newlywedTarget, youthTarget, duplicateTarget));
+        List.of(matchedRow, complexOnlyRow, unmatchedRow, housingTypeOnlyRow).forEach(sheet::add);
+        List<AnnouncementHousingComplex> detailLinks = List.of(link(detail, complex));
+        when(links.findAllByAnnouncementIdInOrderByAnnouncementIdAscHousingComplexIdAsc(List.of(detail.getId())))
+                .thenReturn(detailLinks);
         when(regionCodeResolver.resolve("11", "11140")).thenReturn(Optional.of("서울특별시 중구"));
 
         AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(detail.getId());
@@ -725,7 +733,7 @@ class AnnouncementQueryServiceTest {
 
         SupplyTargetResponse exactMoneyResponse = matchedResponse.targets().get(1);
         assertEquals(youthTarget.getId(), exactMoneyResponse.supplyTargetId());
-        assertEquals("2순위", exactMoneyResponse.priority());
+        assertNull(exactMoneyResponse.priority());
         assertEquals(3, exactMoneyResponse.supplyHouseholdCount());
         assertEquals(6, exactMoneyResponse.waitlistCount());
         assertEquals(12_000_000L, exactMoneyResponse.deposit());
@@ -772,6 +780,56 @@ class AnnouncementQueryServiceTest {
         assertNull(response.supplyHouseholdCount());
         assertNull(response.competition().actualRate());
         assertNull(response.competition().predictedRate());
+    }
+
+    static Stream<Arguments> 형명_표기와_신청_대상() {
+        return Stream.of(
+                // 37은 표기 있는 짝이 없는 국민임대 일반공급이다.
+                Arguments.of(RentalType.NATIONAL_RENTAL, List.of("29", "29 (주거약자)", "37", "46", "46 (주거약자)"),
+                        List.of("일반", "주거약자")),
+                // 형명 정규화가 달라도('29형') 같은 형이다.
+                Arguments.of(RentalType.NATIONAL_RENTAL, List.of("29형", "29 (주거약자)"), List.of("일반", "주거약자")),
+                Arguments.of(RentalType.NATIONAL_RENTAL, List.of("29 (주거약자)", "37"), List.of("주거약자", "일반")),
+                Arguments.of(RentalType.HAPPY_HOUSING, List.of("55", "55(주거약자)"), List.of("주거약자 외", "주거약자")),
+                // 표기 없는 줄의 대상을 모르면 일부 대상만 보이지 않는다.
+                Arguments.of(RentalType.HAPPY_HOUSING, List.of("55(주거약자)", "37"), List.of()),
+                Arguments.of(RentalType.NATIONAL_RENTAL, List.of("29", "37"), List.of()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("형명_표기와_신청_대상")
+    void 공급대상이_전체뿐이면_형명_끝의_신청자_표기로_신청_대상을_읽는다(RentalType supplyType, List<String> typeNames,
+            List<String> expected) {
+        Announcement announcement = typeNameAnnouncement(supplyType);
+        for (String typeName : typeNames) {
+            sheet.row(withId(SupplyRowSeed.create(announcement, null, null, 0, "송산5단지", typeName, null, null,
+                    SupplyCategory.RESUPPLY)), 10);
+        }
+        when(announcementRepository.findDetailById(announcement.getId())).thenReturn(Optional.of(announcement));
+
+        assertEquals(expected, announcementQueryService.getAnnouncement(announcement.getId()).targets());
+    }
+
+    @Test
+    void 공급대상_칸에_대상이_있으면_형명_표기로_신청_대상을_읽지_않는다() {
+        Announcement announcement = typeNameAnnouncement(RentalType.NATIONAL_RENTAL);
+        SupplyRow marked = withId(SupplyRowSeed.create(announcement, null, null, 0, "송산5단지", "29 (주거약자)", null,
+                null, SupplyCategory.RESUPPLY));
+        SupplyRow plain = withId(SupplyRowSeed.create(announcement, null, null, 1, "송산5단지", "29", null, null,
+                SupplyCategory.RESUPPLY));
+        sheet.row(marked, 10);
+        sheet.cell(plain, "우선공급", "", 0);
+        when(announcementRepository.findDetailById(announcement.getId())).thenReturn(Optional.of(announcement));
+
+        assertEquals(List.of("우선공급"), announcementQueryService.getAnnouncement(announcement.getId()).targets());
+    }
+
+    private Announcement typeNameAnnouncement(RentalType supplyType) {
+        return withId(Announcement.create(
+                "type-name-applicants", null, null, "형명 표기 공고", AnnouncementPublicationType.ORIGINAL,
+                supplyType, RecruitmentType.WAITLIST, AgencyCode.LH, LocalDate.of(2026, 8, 1),
+                LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 10), LocalDate.of(2026, 9, 1),
+                "https://example.com/announcements/type-name-applicants", null, 0L, null));
     }
 
     @Test
@@ -930,23 +988,19 @@ class AnnouncementQueryServiceTest {
             HousingComplex housingComplex,
             HousingType housingType,
             String sourceIdentifier,
-            int displayOrder,
-            Integer totalSupplyHouseholdCount
+            int displayOrder
     ) {
-        return SupplyRow.create(
+        SupplyRow row = SupplyRowSeed.create(
                 announcement,
                 housingComplex,
                 housingType,
-                sourceIdentifier,
                 displayOrder,
                 "원문 단지 " + sourceIdentifier,
                 "원문 주택형 " + sourceIdentifier,
                 "1114010100100010000",
                 YearMonth.of(2027, 3),
-                SupplyCategory.NEW_SUPPLY,
-                matchingFailureReason(housingComplex),
-                totalSupplyHouseholdCount
-        );
+                SupplyCategory.NEW_SUPPLY);
+        return row;
     }
 
     private String roadAddress(String provinceCode) {
@@ -1037,13 +1091,20 @@ class AnnouncementQueryServiceTest {
                 announcementSearchRepository,
                 mock(AnnouncementScheduleRepository.class),
                 mock(AnnouncementAttachmentRepository.class),
-                mock(SupplyRowRepository.class),
-                mock(SupplyTargetRepository.class),
+                mock(AnnouncementHousingComplexRepository.class),
+                mock(AnnouncementSupplies.class),
                 announcementResponseMapper,
                 new AnnouncementCursorCodec(),
                 fixedClock(),
                 regionCodeResolver
         );
+    }
+
+    private static AnnouncementHousingComplex link(Announcement announcement, HousingComplex complex) {
+        AnnouncementHousingComplex link = mock(AnnouncementHousingComplex.class);
+        lenient().when(link.getAnnouncementId()).thenReturn(announcement.getId());
+        lenient().when(link.getHousingComplex()).thenReturn(complex);
+        return link;
     }
 
     private <T> T withId(T entity) {

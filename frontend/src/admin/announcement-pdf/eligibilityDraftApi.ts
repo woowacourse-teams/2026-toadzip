@@ -197,9 +197,10 @@ export function requirementWarnings(target: WarningTarget, warnings: string[]): 
   })
 }
 
-/** 판정에 쓰지 않는 항목(직접 확인·목록)의 이유. 워커 경고는 판정에 쓴다고 말하므로 그 부분만 바꾼다. */
+/** 판정에 쓰지 않는 항목(직접 확인·목록)의 이유. 이전 워커 경고는 판정에 쓴다고 말하므로 그 부분을, 지금 워커 경고는 말투만 바꾼다. */
 export function unjudgedReason(reason: string): string {
   return reason
+    .replace('확정하지 못해 판정하지 않고 목록으로 남깁니다', '확정하지 못했어요. 이 항목은 판정에 쓰지 않아요')
     .replace('확정하지 못했고, 그대로 판정에 씁니다', '확정하지 못했어요. 이 항목은 판정에 쓰지 않아요')
     .replace('그대로 판정에 씁니다', '이 항목은 판정에 쓰지 않아요')
 }
@@ -209,9 +210,13 @@ export function unmatchedWarnings(targets: WarningTarget[], warnings: string[]):
   return warnings.filter(warning => !targets.some(target => requirementWarnings(target, [warning]).length > 0))
 }
 
-/** 판정에 쓰는 숫자를 원문과 확정하지 못했다는 요건 경고인지(목록으로 뺀 요건의 경고는 판정 조건과 무관하다). */
+/**
+ * 판정에 쓰는 숫자를 원문과 확정하지 못했다는 요건 경고인지. 이전 워커만 그런 숫자를 판정에 썼다. 지금 워커는 숫자를 비우고 목록으로
+ * 남기므로(경고에 '판정하지 않고'가 있다) 그 경고는 판정 조건과 무관하다.
+ */
 export function isNumberWarning(warning: string): boolean {
-  return REQUIREMENT_WARNING.exec(warning)?.[3].startsWith('숫자 확인 필요') ?? false
+  const reason = REQUIREMENT_WARNING.exec(warning)?.[3]
+  return reason !== undefined && reason.startsWith('숫자 확인 필요') && !reason.includes('판정하지 않고')
 }
 
 /**
@@ -220,14 +225,20 @@ export function isNumberWarning(warning: string): boolean {
  */
 export type NumberCheck = 'unknown' | 'checked' | 'unmatched'
 
-/** 조건을 어떻게 확인했는지. 근거 문구를 원문 쪽에서 찾은 조건만 근거가 있고, 숫자 대조 결과는 이번 PDF 추출의 경고로 안다. */
-export function checkedHow(check: Check, content: Content, reasons: string[], numbers: NumberCheck): string {
-  const evidence = content.evidences.find(item => check.evidenceIds.includes(item.id))
-  const found = evidence ? `원문 p.${evidence.firstPage}에서 이 문구를 찾았어요.` : '근거 쪽이 없어요.'
-  if (reasons.length > 0) return `${found} ${reasons.join(' ')}`
-  if (numbers === 'unknown' || !hasNumber(check.rule)) return found
-  if (numbers === 'unmatched') return `${found} 이번 PDF 추출 경고 중 조건에 붙이지 못한 것이 있어요. 위 'PDF에서 읽으며 확인할 점'에 이 조건 숫자가 있는지 함께 보세요.`
-  return `${found} 이번 PDF 추출에서 숫자를 문구·쪽 글과 대조했고 맞지 않는 숫자는 없었어요.`
+/** 조건의 근거가 있는 원문 쪽. 근거 쪽을 찾지 못했으면 null이다. */
+export function evidencePage(check: Check, content: Content): number | null {
+  return content.evidences.find(item => check.evidenceIds.includes(item.id))?.firstPage ?? null
+}
+
+/**
+ * 근거 쪽 말고 조건 확인에 덧붙일 말. 원문 대조에서 확인하지 못한 점이 있으면(경고) warn이고, 숫자를 대조해 맞았다는 말은 warn이 아니다.
+ * 숫자 대조 결과는 이번 PDF 추출의 경고로 안다.
+ */
+export function checkNote(check: Check, reasons: string[], numbers: NumberCheck): { text: string; warn: boolean } | null {
+  if (reasons.length > 0) return { text: reasons.join(' '), warn: true }
+  if (numbers === 'unknown' || !hasNumber(check.rule)) return null
+  if (numbers === 'unmatched') return { text: "이번 PDF 추출 경고 중 조건에 붙이지 못한 것이 있어요. 위 'PDF에서 읽으며 확인할 점'에 이 조건 숫자가 있는지 함께 보세요.", warn: true }
+  return { text: '이번 PDF 추출에서 숫자를 문구·쪽 글과 대조했고 맞지 않는 숫자는 없었어요.', warn: false }
 }
 
 function hasNumber(rule: Rule): boolean {
@@ -255,6 +266,18 @@ function people(rule: Rule): string {
 export const FAMILY: Record<string, string> = { UNMARRIED: '미혼', SINGLE_PARENT: '한부모', COUPLE_OR_ENGAGED: '부부·예비부부' }
 const won = (value: number) => !Number.isFinite(value) ? '(금액 미입력)' : value % 10_000 === 0 ? `${(value / 10_000).toLocaleString('ko-KR')}만원` : `${value.toLocaleString('ko-KR')}원`
 
+/**
+ * 소득 기준표 이름. 서버 기준표 1번만 도시근로자 가구원수별 월평균소득(사용자 화면이 쓰는 이름)으로 확인된다.
+ * 그 밖의 번호는 이름을 알 수 없어 번호 없이 '소득 기준'으로 쓴다.
+ */
+const INCOME_TABLES: Record<number, string> = { 1: '도시근로자 월평균 소득의' }
+function incomeBasis(rule: Rule): string {
+  return INCOME_TABLES[rule.incomeLimit?.standardTableId ?? 0] ?? '소득 기준의'
+}
+function sizeExtra(rule: Rule): string {
+  return Object.entries(rule.incomeLimit?.sizeExtraPercent ?? {}).map(([size, percent]) => `${size}인 +${percent}%p`).join(', ')
+}
+
 /** 운영자가 읽는 조건 문장. 판정 규칙의 원본은 서버이며 이 문장은 보기용이다. */
 export function ruleText(rule: Rule): string {
   const field = rule.field ? FIELDS[rule.field] ?? rule.field : ''
@@ -267,8 +290,8 @@ export function ruleText(rule: Rule): string {
       return rule.expected === 'true' ? field : `${field} ${rule.expected}`
     case 'MONEY_CEILING': return `${field} ${won(rule.maximum ?? 0)} 이하`
     case 'INCOME_CEILING': {
-      const extra = Object.entries(rule.incomeLimit?.sizeExtraPercent ?? {}).map(([size, percent]) => `${size}인 +${percent}%p`).join(', ')
-      return `${field} 기준표 #${rule.incomeLimit?.standardTableId} ${rule.incomeLimit?.percent}% 이하${extra ? `(${extra})` : ''}`
+      const extra = sizeExtra(rule)
+      return `${field} ${incomeBasis(rule)} ${rule.incomeLimit?.percent}% 이하${extra ? ` (${extra})` : ''}`
     }
     case 'REGION_IN': return `거주지역 코드 ${rule.regions.join(', ')}`
     case 'MONTHS_SINCE': return `혼인 ${Math.round((rule.maximum ?? 0) / 12)}년 이내`
@@ -297,6 +320,53 @@ function childTier(rule: Rule): string | null {
 /** 묶음 안의 묶음은 괄호로 감싸 '그리고'·'또는'이 어디까지인지 보이게 한다. */
 function grouped(rule: Rule): string {
   return rule.operator === 'ALL' || rule.operator === 'ANY' ? `(${ruleText(rule)})` : ruleText(rule)
+}
+
+/** 조건 한 개를 화면에 보이는 모양. label이 있으면 항목 이름 + 기본 기준(value)이고, 가산 단계는 따로 줄을 나눠 자녀 수 오름차순으로 보인다. */
+export type RuleView = { label: string | null; value: string; tiers: { when: string; value: string; doubled?: boolean }[] }
+
+/**
+ * 기본 기준에 완화 조건이 붙은 조건 ANY(기본 기준, ALL(해당 조건…, 높인 기준)…)는 기본 기준 한 줄 + 완화 단계로 나눈다.
+ * 출산자녀 가산은 자녀 수 순으로 먼저, 맞벌이 같은 그 밖의 완화는 그 뒤에 둔다. 높인 기준이 없는 단계는 그 조건이면 이 기준을 보지 않는다는 뜻이다.
+ * 그 모양이 아닌 조건은 ruleText 한 문장이다. 단계 줄은 기본 줄과 다른 값만 적는다.
+ */
+export function ruleView(rule: Rule): RuleView {
+  const [base, ...alternatives] = rule.children
+  const single = rule.operator === 'ANY' && base && base.children.length === 0 && (base.operator === 'MONEY_CEILING' || base.operator === 'INCOME_CEILING') && alternatives.length > 0
+  const tiers = single ? alternatives.map(alternative => tierOf(alternative, base)) : []
+  if (!single || tiers.some(tier => tier === null)) return { label: null, value: ruleText(rule), tiers: [] }
+  const name = base.field ? FIELDS[base.field] ?? base.field : ''
+  const own = ruleText(base)
+  return { label: name, value: own.startsWith(`${name} `) ? own.slice(name.length + 1) : own,
+    tiers: mergeTiers((tiers as { minimum: number; when: string; value: string }[]).sort((a, b) => a.minimum - b.minimum)) }
+}
+
+/** 같은 조건(when)의 단계는 한 줄로 합친다. ANY로 묶여 어느 쪽이든 통과하면 되므로, 값이 다르면 둘 다 적고 doubled로 알린다. */
+function mergeTiers(tiers: { when: string; value: string }[]): RuleView['tiers'] {
+  const values = new Map<string, string[]>()
+  for (const tier of tiers) {
+    const seen = values.get(tier.when) ?? []
+    if (!seen.includes(tier.value)) seen.push(tier.value)
+    values.set(tier.when, seen)
+  }
+  return [...values].map(([when, list]) => list.length > 1 ? { when, value: list.join(' 또는 '), doubled: true } : { when, value: list[0] })
+}
+
+function tierOf(alternative: Rule, base: Rule): { minimum: number; when: string; value: string } | null {
+  if (alternative.operator !== 'ALL') return null
+  const raised = alternative.children.find(child => child.operator === base.operator && child.field === base.field)
+  const conditions = alternative.children.filter(child => child !== raised)
+  if (conditions.length === 0 || conditions.some(child => child.children.length > 0)) return null
+  const youngest = conditions.find(child => child.operator === 'AGE_RANGE' && child.field === 'YOUNGEST_CHILD')
+  const count = conditions.find(child => child.operator === 'NUMBER_RANGE' && child.field === 'CHILDREN_COUNT_INCLUDING_FETUS')
+  const childbirth = youngest && count && conditions.length === 2 && count.minimum !== null
+  const when = childbirth ? `막내 만 ${youngest.maximum}세 이하 자녀(태아 포함) ${people(count)}` : conditions.map(ruleText).join(' · ')
+  // 출산자녀 가산이 아닌 완화는 자녀 수 순서 뒤에 서버가 준 순서대로 둔다.
+  const minimum = childbirth ? count.minimum! : Number.MAX_SAFE_INTEGER
+  if (!raised) return { minimum, when, value: '이 기준을 보지 않음' }
+  if (base.operator === 'MONEY_CEILING') return { minimum, when, value: `${won(raised.maximum ?? 0)} 이하` }
+  const extra = sizeExtra(raised)
+  return { minimum, when, value: `${raised.incomeLimit?.percent}% 이하${extra === sizeExtra(base) ? '' : ` (${extra || '가구원수 가산 없음'})`}` }
 }
 
 function ruleSet(value: unknown): RuleSet | null {

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BookmarkContext, type BookmarkContextValue } from '../bookmarks/BookmarkContext'
@@ -171,10 +171,15 @@ describe('ConditionsProvider', () => {
     const repository = fakeRepository()
     renderProvider(repository)
     await screen.findByText('mode:member')
-    repository.replace({ version: 2, savedAt: '2026-11-06T01:00:00.000Z', profile: savedProfile })
+    // 첫 처리 상태 조회가 옛 버전을 읽은 뒤에 서버 데이터를 바꿔야 저장 전에 revision이 오르지 않는다.
+    await waitFor(() => expect(repository.loadProcessing).toHaveBeenCalledTimes(1))
+    repository.replace({ version: 2, savedAt: '2026-11-06T01:00:00.000Z', profile: savedProfile, reevaluationState: 'DONE' })
     fireEvent.click(screen.getByRole('button', { name: '완료 화면 열기' }))
     fireEvent.click(screen.getByRole('button', { name: '이 공고와 비교하기' }))
     const confirm = await screen.findByRole('alertdialog', { name: '이미 저장한 내 조건이 있어요' })
+    // 충돌로 받은 최신 프로필의 처리 상태 확인이 끝난 뒤에 덮어써야 revision이 저장 한 번만큼만 오른다.
+    await waitFor(() => expect(repository.loadProcessing).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('revision:0')).toBeInTheDocument()
     fireEvent.click(within(confirm).getByRole('button', { name: '방금 입력한 내용으로 바꾸기' }))
     expect(await screen.findByText('revision:1')).toBeInTheDocument()
     expect(repository.saveProfile).toHaveBeenLastCalledWith(expect.objectContaining({ expectedVersion: 2 }))

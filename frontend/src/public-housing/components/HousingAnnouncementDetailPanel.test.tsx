@@ -1,15 +1,17 @@
 import type { NotificationInterestRepository } from '../interest/notificationInterestRepository'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 /// <reference types="node" />
 
 import '@testing-library/jest-dom/vitest'
 import {
   fireEvent,
-  render,
+  render as renderUi,
   screen,
   waitFor,
   within,
+  type RenderOptions,
 } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,6 +22,11 @@ import {
 import { NotificationInterestProvider } from '../interest/NotificationInterest'
 import { ConditionsContext, type ConditionsContextValue } from '../../user/conditions/ConditionsContext'
 import { EMPTY_PROFILE, type ComparisonView, type ConditionsRepository } from '../../user/conditions/conditionsModel'
+
+// 상세 맨 아래 의견 링크가 라우터 안에서만 그려지므로 모든 렌더를 라우터로 감싼다.
+const render = ((ui: ReactElement, options?: RenderOptions) =>
+  renderUi(ui, { wrapper: MemoryRouter, ...options })) as typeof renderUi
+
 
 function evidenceConditions(): ConditionsContextValue {
   const view: ComparisonView = { announcementId: '101', availability: 'AVAILABLE', referenceDate: '2026-11-06', freshness: 'CURRENT', status: 'ELIGIBLE', profileVersion: 1, evaluatedProfileVersion: 1, eligibleOptionIdsInRegion: ['youth'], scopeNote: null, types: [{
@@ -34,7 +41,30 @@ function evidenceConditions(): ConditionsContextValue {
   }
 }
 
+// 의견 창 대신 넘겨받은 대상을 그대로 보여 주는 자리. 상세가 어떤 대상을 붙였는지 확인한다.
+function FeedbackTargetProbe() {
+  return <output data-testid="feedback-target">{JSON.stringify((useLocation().state as { feedbackTarget?: unknown } | null)?.feedbackTarget ?? null)}</output>
+}
+
 describe('HousingAnnouncementDetailPanel', () => {
+  it('글자 버튼은 이 공고의 종류·ID·제목을 붙여 의견 창으로 넘긴다', () => {
+    render(<Routes>
+      <Route path="/" element={<HousingAnnouncementDetailPanel detail={detail()} onClose={vi.fn()} />} />
+      <Route path="/feedback" element={<FeedbackTargetProbe />} />
+    </Routes>)
+    fireEvent.click(screen.getByRole('link', { name: '정보가 다르면 알려 주세요' }))
+    expect(JSON.parse(screen.getByTestId('feedback-target').textContent ?? 'null'))
+      .toEqual({ resource: 'ANNOUNCEMENT', id: 201, name: '성남 행복주택 예비입주자 모집' })
+  })
+
+  it('본문 맨 아래에 이 공고를 붙여 의견 창을 여는 글자 버튼을 둔다', () => {
+    renderPanel()
+    const content = screen.getByRole('region', { name: /상세 내용$/ })
+    const link = within(content).getByRole('link', { name: '정보가 다르면 알려 주세요' })
+    expect(link).toHaveAttribute('href', '/feedback')
+    expect(content.lastElementChild).toContainElement(link)
+  })
+
   it.each([
     { label: 'PDF 우선', fileTypeLabel: '공고문', pdfUrl: 'https://example.com/notice.pdf', expected: '대표.PDF' },
     { label: '정정공고문', fileTypeLabel: '정정공고문', pdfUrl: 'https://example.com/notice.pdf', expected: '대표.PDF' },
@@ -159,9 +189,9 @@ describe('HousingAnnouncementDetailPanel', () => {
   it('회원은 이메일 없이 공고 알림을 저장한다', async () => {
     const record = vi.fn<NotificationInterestRepository['record']>().mockImplementation(async event => ({ ...event, outcome: 'ACTIVATED', occurredAt: '2026-10-09T00:00:00Z', settingsRevision: 1, currentTarget: { active: true, expiresAt: '2027-04-07T00:00:00Z', noticeVersion: 'notification-2026-10-09-v1', requestedAt: '2026-10-09T00:00:00Z' } }))
     render(
-      <MemoryRouter><NotificationInterestProvider repository={{ record, loadStatus: async () => ({ userId: '1', settingsRevision: 0, targets: [] }) }}>
+      <NotificationInterestProvider repository={{ record, loadStatus: async () => ({ userId: '1', settingsRevision: 0, targets: [] }) }}>
         <HousingAnnouncementDetailPanel detail={detail()} onClose={vi.fn()} />
-      </NotificationInterestProvider></MemoryRouter>,
+      </NotificationInterestProvider>,
     )
     await waitFor(() => expect(screen.getByRole('button', { name: '성남 행복주택 예비입주자 모집 알림 받기' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: '성남 행복주택 예비입주자 모집 알림 받기' }))
@@ -182,6 +212,27 @@ describe('HousingAnnouncementDetailPanel', () => {
     const withImage = screen.getByRole('article', { name: '봇들마을 단지' })
     expect(within(withImage).getByRole('img', { name: '봇들마을 단지 조감도' }))
       .toHaveAttribute('src', 'https://example.com/botdeul.jpg')
+  })
+
+  it('공고문으로 확인하기 전 공급정보는 단지·주택형 위에 알리고 공급 세대에도 표시한다', () => {
+    render(<HousingAnnouncementDetailPanel detail={detail({ supplyConfirmed: false })} onClose={vi.fn()} />)
+    expect(screen.getByText('공고문 확인 전 정보')).toBeVisible()
+    expect(screen.getByText(/공고문과 다를 수 있어요\. 신청 전에 공고문을 꼭 확인해 주세요\./)).toBeVisible()
+    const core = screen.getByRole('heading', { name: '공고 핵심 정보' }).closest('section')!
+    expect(within(core).getByText('공급 세대').parentElement).toHaveTextContent('20세대 · 공고문 확인 전')
+  })
+
+  it.each([true, undefined])('공고문으로 확인한 공급정보(%s)에는 확인 전 표시를 하지 않는다', (supplyConfirmed) => {
+    render(<HousingAnnouncementDetailPanel detail={detail({ supplyConfirmed })} onClose={vi.fn()} />)
+    expect(screen.queryByText('공고문 확인 전 정보')).not.toBeInTheDocument()
+    const core = screen.getByRole('heading', { name: '공고 핵심 정보' }).closest('section')!
+    expect(within(core).getByText('공급 세대').parentElement).not.toHaveTextContent('공고문 확인 전')
+  })
+
+  it('확인 전이라도 공급 세대수를 모르면 세대수 옆에 덧붙이지 않는다', () => {
+    render(<HousingAnnouncementDetailPanel detail={detail({ supplyConfirmed: false, supplyHouseholdCount: null })} onClose={vi.fn()} />)
+    const core = screen.getByRole('heading', { name: '공고 핵심 정보' }).closest('section')!
+    expect(within(core).getByText('공급 세대').parentElement).not.toHaveTextContent('공고문 확인 전')
   })
 
   it('신청 대상을 핵심 정보의 한 행으로 표시하고 공백 대상은 제외한다', () => {
@@ -344,7 +395,24 @@ describe('HousingAnnouncementDetailPanel', () => {
     expect(screen.getByRole('region', { name: '새솔마을 접수 일정' })).toBeVisible()
     const unknown = screen.getByRole('region', { name: '대상 단지: 공고문 확인 접수 일정' })
     expect(within(unknown).getByRole('heading', { name: '접수' })).toBeVisible()
-    expect(screen.queryByRole('heading', { name: '전체 단지 공통' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '전체 단지 공통 접수 일정' })).not.toBeInTheDocument()
+  })
+
+  it('단지가 적힌 일정이 없으면 단지 하나인 공고는 그 단지, 여럿인 공고는 전체 단지 공통으로 묶는다', () => {
+    const schedules = [legacySchedule({ scheduleId: 'only', complexName: null })]
+    const { rerender } = render(<HousingAnnouncementDetailPanel detail={detail({ schedules,
+      supplyRows: [supplyRow()] })} onClose={vi.fn()} />)
+    expect(screen.getByRole('region', { name: '새솔마을 접수 일정' })).toBeVisible()
+    expect(screen.queryByText(/대상 단지: 공고문 확인/)).not.toBeInTheDocument()
+
+    rerender(<HousingAnnouncementDetailPanel detail={detail({ schedules, supplyRows: [
+      supplyRow(),
+      supplyRow({ supplyRowId: '402', sourceComplexName: '봇들마을',
+        complex: { ...supplyRow().complex!, complexId: '102', name: '봇들마을' } }),
+    ] })} onClose={vi.fn()} />)
+    expect(screen.getByRole('region', { name: '전체 단지 공통 접수 일정' })).toBeVisible()
+    rerender(<HousingAnnouncementDetailPanel detail={detail({ schedules, supplyRows: [] })} onClose={vi.fn()} />)
+    expect(screen.getByRole('region', { name: '대상 단지: 공고문 확인 접수 일정' })).toBeVisible()
   })
 
   it('검토된 일정도 내용과 출처가 같으면 대상 단지명 아래 한 번만 표시한다', () => {

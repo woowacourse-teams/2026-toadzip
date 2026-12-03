@@ -3,12 +3,14 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ManagementDetail } from './ManagementDetail'
 import { ManagementError } from './api'
-import { applySupply, loadSupplyWorkspace, previewSupply, blankRow } from '../supply/supplyCorrectionApi'
+import { applySupply, loadSupplyWorkspace, previewSupply, type SupplyWorkspace } from '../supply/supplyCorrectionApi'
+import { housingType } from '../supply/fixtures/sheet'
 import type { ManagementDetailData } from './managementContract'
 
 const mocks = vi.hoisted(() => ({ getManagementDetail: vi.fn(), requestManagementApi: vi.fn(), getManagementHistory: vi.fn(), loadHousingTypeImpact: vi.fn() }))
 vi.mock('./api', async original => ({ ...(await original<typeof import('./api')>()), ...mocks }))
 vi.mock('../supply/SupplyReviewPanel', () => ({ SupplyReviewPanel: () => null }))
+vi.mock('../announcement-pdf/PdfCorrectionPage', () => ({ PdfCorrectionWorkspace: () => null }))
 vi.mock('../supply/supplyCorrectionApi', async original => ({ ...await original<typeof import('../supply/supplyCorrectionApi')>(), loadSupplyWorkspace: vi.fn(), previewSupply: vi.fn(), applySupply: vi.fn() }))
 vi.mock('./housingTypeImpactApi', () => ({ loadHousingTypeImpact: mocks.loadHousingTypeImpact }))
 const summary = { id: 7, name: '두꺼비 단지', subtitle: '서울', provider: 'LH', rental: 'HAPPY_HOUSING', deleted: false, modified: false, reviewRequired: false, updatedAt: null }
@@ -17,19 +19,19 @@ const announcement: ManagementDetailData = {
   data: { version: 4, name: '두꺼비 입주 공고', rentalType: 'HAPPY_HOUSING', agencyCode: 'LH', recruitmentType: 'NEW',
     originalUrl: 'https://example.com/notice', postedDate: '2026-10-01', applicationStartDate: '2026-10-10',
     applicationEndDate: '2026-10-20', winnerAnnouncementDate: '2026-11-01' },
-  housingTypes: [], announcements: [], supplyRows: [], schedules: [], scheduleReviewed: false,
+  housingTypes: [], announcements: [], supplySheet: { housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] }, schedules: [], scheduleReviewed: false,
 }
 const complex: ManagementDetailData = {
   summary, sourceIdentifier: 'C-7', data: { version: 2, name: summary.name },
   housingTypes: [{ id: 9, name: '46A', exclusiveArea: 46.8, householdCount: null }],
-  announcements: [announcement.summary], supplyRows: [], schedules: [], scheduleReviewed: false,
+  announcements: [announcement.summary], supplySheet: { housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] }, schedules: [], scheduleReviewed: false,
 }
 beforeEach(() => {
   vi.resetAllMocks()
   mocks.getManagementDetail.mockImplementation((resource: string) => Promise.resolve(resource === 'complexes' ? complex : announcement))
   mocks.getManagementHistory.mockResolvedValue([])
   mocks.loadHousingTypeImpact.mockResolvedValue({ token: 'impact', rows: [] })
-  vi.mocked(loadSupplyWorkspace).mockResolvedValue({ snapshotToken: 'before', version: 4, rows: [], sources: [] })
+  vi.mocked(loadSupplyWorkspace).mockResolvedValue({ snapshotToken: 'before', stagingToken: null, supplyConfirmed: true, version: 4, sheet: { housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] }, announcementComplexes: [], applicationTypeNames: [], sourceReference: [], warnings: [] })
 })
 async function openRelations() {
   render(<MemoryRouter initialEntries={['/admin/complexes/7']}><Routes>
@@ -111,11 +113,12 @@ it('휴지통 단지의 주택형은 편집할 수 없다', async () => {
 })
 
 it('연결 공고의 일괄 보정 중 탐색을 막고 적용 후 단지의 연결 목록을 갱신한다', async () => {
-  const row = { ...blankRow(0), id: 45, key: 'row:45', housingComplexId: 7, housingComplexName: summary.name,
-    housingTypeId: 9, complexName: summary.name, typeName: '46A', pnu: '1114010100100010000' }
-  const workspace = { snapshotToken: 'before', version: 4, rows: [row], sources: [] }
+  const type = housingType({ key: 'row:45', name: '46A', complexName: summary.name, housingComplexId: 7, housingComplexName: summary.name, housingTypeId: 9, supplyPnu: '1114010100100010000' })
+  const sheet = { housingTypes: [type], targets: [], cells: [], quotas: [], leaseTerms: [] }
+  const unlinked = { ...sheet, housingTypes: [{ ...type, housingComplexId: null, housingComplexName: null, housingTypeId: null }] }
+  const workspace: SupplyWorkspace = { ...({ snapshotToken: 'before', stagingToken: null, supplyConfirmed: true, version: 4, sheet: { housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] }, announcementComplexes: [], applicationTypeNames: [], sourceReference: [], warnings: [] }), sheet }
   vi.mocked(loadSupplyWorkspace).mockResolvedValue(workspace)
-  vi.mocked(previewSupply).mockResolvedValue({ confirmationToken: 'preview', before: [row], after: [{ ...row, housingComplexId: null, housingTypeId: null }], warnings: [] })
+  vi.mocked(previewSupply).mockResolvedValue({ confirmationToken: 'preview', before: sheet, after: unlinked, warnings: [] })
   let complete!: (value: Awaited<ReturnType<typeof applySupply>>) => void
   vi.mocked(applySupply).mockReturnValue(new Promise(resolve => { complete = resolve }))
   await openRelations()
@@ -128,33 +131,38 @@ it('연결 공고의 일괄 보정 중 탐색을 막고 적용 후 단지의 연
   fireEvent.click(within(editor).getByRole('button', { name: '공급정보 저장' }))
   await waitFor(() => expect(screen.getByRole('button', { name: '주택형·연결 공고' })).toBeDisabled())
   expect(screen.getByRole('button', { name: '두꺼비 입주 공고 수정' })).toBeDisabled()
-  expect(applySupply).toHaveBeenCalledWith('21', expect.objectContaining({ rows: [expect.objectContaining({ housingComplexId: null, housingTypeId: null })] }), 'preview')
+  expect(applySupply).toHaveBeenCalledWith('21', expect.objectContaining({ sheet: expect.objectContaining({ housingTypes: [expect.objectContaining({ housingComplexId: null, housingTypeId: null })] }) }), 'preview')
   mocks.getManagementDetail.mockImplementation((resource: string) => Promise.resolve(resource === 'complexes' ? { ...complex, announcements: [] } : announcement))
-  complete({ changeId: 1, alreadyApplied: false, workspace: { ...workspace, snapshotToken: 'after', version: 5, rows: [{ ...row, housingComplexId: null, housingTypeId: null }] } })
-  expect(await screen.findByText('표시할 공고가 없습니다.')).toBeVisible()
+  complete({ changeId: 1, alreadyApplied: false, workspace: { ...workspace, snapshotToken: 'after', version: 5, sheet: unlinked } })
+  expect(await screen.findByText('연결된 공고가 없습니다.')).toBeVisible()
+  expect(screen.queryByText(/검색 조건을 바꾸거나/)).not.toBeInTheDocument()
 })
 
-it('주택형을 확인 창 없이 휴지통으로 옮기고 같은 줄에서 복구한다', async () => {
-  const confirm = vi.spyOn(window, 'confirm')
+it('주택형 삭제는 확인을 받아 휴지통으로 옮기고, 취소하면 요청하지 않으며, 복구는 같은 줄에서 바로 한다', async () => {
   mocks.requestManagementApi
     .mockResolvedValueOnce({ ...complex, data: { version: 3 }, housingTypes: [{ ...complex.housingTypes[0], deleted: true }] })
     .mockResolvedValueOnce({ ...complex, data: { version: 4 }, housingTypes: [{ ...complex.housingTypes[0], deleted: false }] })
   await openRelations()
   fireEvent.click(screen.getByRole('button', { name: '46A 삭제' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: "주택형 '46A'을(를) 휴지통으로 옮길까요?" })).getByRole('button', { name: '취소' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(mocks.requestManagementApi).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '46A 삭제' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '삭제' }))
   await waitFor(() => expect(mocks.requestManagementApi).toHaveBeenCalledWith('/api/admin/housing-complexes/7/housing-types/9?version=2', 'DELETE'))
   expect(await screen.findByRole('button', { name: '46A 복구' })).toBeVisible()
   expect(screen.queryByRole('button', { name: '46A 수정' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '46A 복구' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   await waitFor(() => expect(mocks.requestManagementApi).toHaveBeenLastCalledWith('/api/admin/housing-complexes/7/housing-types/9/restore?version=3', 'POST'))
   expect(await screen.findByRole('button', { name: '46A 수정' })).toBeVisible()
-  expect(confirm).not.toHaveBeenCalled()
-  confirm.mockRestore()
 })
 
-it('공급행이 연결된 주택형 삭제 거절 사유를 표시한다', async () => {
+it('공급정보가 연결된 주택형 삭제 거절 사유를 표시한다', async () => {
   mocks.requestManagementApi.mockRejectedValue(new ManagementError('이 주택형에 연결된 공급정보가 있습니다.', 409))
   await openRelations()
   fireEvent.click(screen.getByRole('button', { name: '46A 삭제' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '삭제' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('이 주택형에 연결된 공급정보가 있습니다.')
   expect(screen.getByRole('button', { name: '46A 수정' })).toBeVisible()
 })

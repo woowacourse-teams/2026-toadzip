@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ManagementList } from './ManagementList'
@@ -7,10 +7,11 @@ import { ComplexPicker } from './ComplexPicker'
 import { ManagementError } from './api'
 import { type ManagementDetailData } from './managementContract'
 import { FailureReturnLink } from '../ingest/FailureReturnLink'
+import { newWindowName } from '../../test/newWindowName'
 const mocks = vi.hoisted(() => ({getManagementPage:vi.fn(),getManagementDetail:vi.fn(),requestManagementApi:vi.fn(),getManagementHistory:vi.fn()}))
 vi.mock('./api',async original => ({...(await original<typeof import('./api')>()),...mocks}))
 const summary = {id:7,name:'두꺼비 단지',subtitle:'서울 중구 세종대로',provider:'LH',rental:'HAPPY_HOUSING',deleted:false,modified:false,reviewRequired:false,updatedAt:null}
-function fixture(): ManagementDetailData { return {summary,sourceIdentifier:'TEST-7',data:{version:2,name:'두꺼비 단지',rentalType:'HAPPY_HOUSING',agencyCode:'LH',address:{roadAddress:summary.subtitle,pnu:'1114010100100010000',legalDongCode:'1114010100',provinceCode:'11',cityCountyDistrictCode:'11140',latitude:37.5,longitude:127},totalHouseholdCount:10,totalParkingCount:5},housingTypes:[],announcements:[],supplyRows:[],scheduleReviewed:false,schedules:[]} }
+function fixture(): ManagementDetailData { return {summary,sourceIdentifier:'TEST-7',data:{version:2,name:'두꺼비 단지',rentalType:'HAPPY_HOUSING',agencyCode:'LH',address:{roadAddress:summary.subtitle,pnu:'1114010100100010000',legalDongCode:'1114010100',provinceCode:'11',cityCountyDistrictCode:'11140',latitude:37.5,longitude:127},totalHouseholdCount:10,totalParkingCount:5},housingTypes:[],announcements:[],supplySheet: { housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] },scheduleReviewed:false,schedules:[]} }
 beforeEach(() => {
   Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,value:function(this:HTMLDialogElement){this.setAttribute('open','')}})
   Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,value:function(this:HTMLDialogElement){this.removeAttribute('open')}})
@@ -19,7 +20,7 @@ it('검색 조건을 URL로 보존하고 상세에서 목록으로 돌아간다'
   render(<MemoryRouter initialEntries={['/admin/complexes?keyword=두꺼비&provider=LH']}><Routes><Route path="/admin/complexes" element={<ManagementList resource="complexes" />} /><Route path="/admin/complexes/:id" element={<ManagementDetail resource="complexes" />} /></Routes></MemoryRouter>)
   fireEvent.click(await screen.findByRole('link',{name:'두꺼비 단지'}))
   expect(await screen.findByRole('heading',{name:'두꺼비 단지'})).toBeVisible()
-  fireEvent.click(screen.getByRole('link',{name:'← 목록으로'}))
+  fireEvent.click(screen.getByRole('link',{name:'목록으로'}))
   expect(await screen.findByLabelText('단지명·주소')).toHaveValue('두꺼비')
   expect(screen.getByLabelText('기관')).toHaveValue('LH')
 })
@@ -51,11 +52,33 @@ it('공고 기본정보와 출처에 전체 공식 URL과 원천 식별자를 �
   const url = 'https://example.com/notices/7?category=housing'
   mocks.getManagementDetail.mockResolvedValue({ ...fixture(), data: { ...fixture().data, originalUrl: url } })
   render(<MemoryRouter initialEntries={['/admin/announcements/7']}><Routes><Route path="/admin/announcements/:id" element={<ManagementDetail resource="announcements" />} /></Routes></MemoryRouter>)
-  expect(await screen.findByRole('link', { name: url })).toHaveAttribute('href', url)
+  expect(await screen.findByRole('link', { name: newWindowName(url) })).toHaveAttribute('href', url)
   fireEvent.click(screen.getByRole('button', { name: '출처·수정 이력' }))
-  expect(screen.getByRole('link', { name: url })).toHaveAttribute('href', url)
+  expect(screen.getByRole('link', { name: newWindowName(url) })).toHaveAttribute('href', url)
   expect(screen.getByText('원천 식별자')).toBeVisible()
   expect(screen.getByText('TEST-7')).toBeVisible()
+})
+
+it('공고 원천 변경 확인을 마치면 현재 버전으로 요청하고 표시를 내린다',async () => {
+  mocks.requestManagementApi.mockResolvedValue(null)
+  mocks.getManagementDetail.mockResolvedValue({ ...fixture(), summary: { ...summary, reviewRequired: true } })
+  render(<MemoryRouter initialEntries={['/admin/announcements/7']}><Routes><Route path="/admin/announcements/:id" element={<ManagementDetail resource="announcements" />} /></Routes></MemoryRouter>)
+  const group = await screen.findByRole('group', { name: '원천 변경 확인' })
+  expect(group).toHaveTextContent('수집 원천이 저장된 공고 값과 다릅니다.')
+  mocks.getManagementDetail.mockResolvedValue({ ...fixture(), data: { ...fixture().data, version: 3 } })
+  fireEvent.click(screen.getByRole('button', { name: '원천 변경 확인 완료' }))
+  expect(await screen.findByText('원천 변경 확인을 마쳤습니다. 원천이 다시 바뀌면 다시 표시합니다.')).toBeVisible()
+  expect(mocks.requestManagementApi).toHaveBeenCalledWith('/api/admin/announcements/7/source-review/acknowledge?version=2','POST')
+  expect(screen.queryByRole('group', { name: '원천 변경 확인' })).toBeNull()
+})
+
+it('공고 원천 변경 확인이 거절되면 표시를 유지하고 이유를 보인다',async () => {
+  mocks.requestManagementApi.mockRejectedValue(new ManagementError('다른 관리자가 먼저 변경했습니다.', 409))
+  mocks.getManagementDetail.mockResolvedValue({ ...fixture(), summary: { ...summary, reviewRequired: true } })
+  render(<MemoryRouter initialEntries={['/admin/announcements/7']}><Routes><Route path="/admin/announcements/:id" element={<ManagementDetail resource="announcements" />} /></Routes></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: '원천 변경 확인 완료' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('다른 관리자가 먼저 변경했습니다.')
+  expect(screen.getByRole('group', { name: '원천 변경 확인' })).toBeVisible()
 })
 
 it('단지 출처 URL이 저장되지 않았으면 원천 식별자와 기록 없음을 구분한다',async () => {
@@ -101,12 +124,12 @@ it('저장하지 않은 수정은 메뉴 이동 전에 확인하고 취소하면
   render(<MemoryRouter initialEntries={['/admin/complexes/7']}><Routes><Route path="/admin/complexes/:id" element={<ManagementDetail resource="complexes" />} /><Route path="/admin/complexes" element={<p>목록 도착</p>} /></Routes></MemoryRouter>)
   fireEvent.click(await screen.findByRole('button',{name:'수정'}))
   fireEvent.change(screen.getByLabelText('이름'),{target:{value:'저장 전 이름'}})
-  fireEvent.click(screen.getByRole('link',{name:'← 목록으로'}))
+  fireEvent.click(screen.getByRole('link',{name:'목록으로'}))
   expect(confirm).toHaveBeenCalledOnce()
   expect(screen.getByLabelText('이름')).toHaveValue('저장 전 이름')
   expect(screen.queryByText('목록 도착')).not.toBeInTheDocument()
   confirm.mockReturnValue(true)
-  fireEvent.click(screen.getByRole('link',{name:'← 목록으로'}))
+  fireEvent.click(screen.getByRole('link',{name:'목록으로'}))
   expect(screen.getByText('목록 도착')).toBeVisible()
   confirm.mockRestore()
 })
@@ -168,4 +191,15 @@ it('현재 페이지 주변 5개 번호와 바로가기 입력을 표시하며 �
   expect(screen.getByLabelText('페이지 바로가기')).toHaveValue(143)
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(mocks.getManagementPage).toHaveBeenCalledOnce()
+})
+
+it('수정 중 취소를 누르면 확인을 받고, 확인 창에서 취소하면 입력을 유지하며 저장 요청도 없다',async () => {
+  render(<MemoryRouter initialEntries={['/admin/complexes/7']}><Routes><Route path="/admin/complexes/:id" element={<ManagementDetail resource="complexes" />} /></Routes></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button',{name:'수정'}))
+  fireEvent.change(screen.getByLabelText('이름'),{target:{value:'저장 전 이름'}})
+  fireEvent.click(screen.getByRole('button',{name:'취소'}))
+  fireEvent.click(within(screen.getByRole('dialog',{name:'변경사항을 버릴까요?'})).getByRole('button',{name:'취소'}))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByLabelText('이름')).toHaveValue('저장 전 이름')
+  expect(mocks.requestManagementApi).not.toHaveBeenCalled()
 })

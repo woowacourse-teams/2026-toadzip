@@ -3,7 +3,7 @@ import { ScheduleEditor } from './ScheduleEditor'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { getManagementDetail, requestManagementApi, managementResourcePath, ManagementError } from './api'
-import { parseManagementDetail, type ManagementDetailData, type ManagementResource } from './managementContract'
+import { parseManagementDetail, supplyConfirmed, type ManagementDetailData, type ManagementResource } from './managementContract'
 import { announcementSections, complexSections, display, formValues, receptionPlaceErrors, receptionPlacesFrom, valueAt } from './fields'
 import { EditFields } from './EditFields'
 import { ReceptionPlacesEditor, ReceptionPlacesView } from './ReceptionPlaces'
@@ -20,6 +20,8 @@ import { EligibilityDraftPanel } from '../announcement-pdf/EligibilityDraftPanel
 import { ComplexComparisonEditor } from './ComplexComparisonEditor'
 import { QualityComparisonPanel } from '../quality/QualityComparisonPanel'
 import { AnnouncementDetailNavigation } from './AnnouncementDetailNavigation'
+import { AdminIcon } from '../shared/AdminIcon'
+import { useConfirm } from '../shared/ConfirmDialog'
 
 export function ManagementDetail({resource, embedded = false, detailId, onChanged, onBusyChange}: {resource:ManagementResource; embedded?: boolean; detailId?: string; onChanged?: () => void; onBusyChange?: (busy: boolean) => void}) {
   const {id: routeId = ''} = useParams()
@@ -61,6 +63,11 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
     setSection(key); setDirty(false)
     setParams(current => { const next = new URLSearchParams(current); next.set('section', key); return next }, { replace: true })
   }
+  // 공급정보를 확정한 공고는 기관 값이 저장값을 덮지 않아, 원천이 바뀌었거나 다른 화면이 직접 열어 달라고 한 때만 비교 도구를 보인다.
+  const sourceComparisonRequested = params.get('comparison') === 'source' || requestedSection === 'verification'
+  const showSourceComparison = resource === 'announcements' && !!value && (!supplyConfirmed(value.summary.announcement) || value.summary.reviewRequired || sourceComparisonRequested)
+  // 다른 조회 조건은 두고 이력 탭의 원천 비교로 가는 주소.
+  const sourceComparisonQuery = new URLSearchParams(params); sourceComparisonQuery.set('section', 'history'); sourceComparisonQuery.set('comparison', 'source')
   const formRef = useRef<HTMLFormElement>(null)
   const sections = resource === 'complexes' ? complexSections : announcementSections
   useEffect(() => { onBusyChange?.(busy || verificationBusy || extendedBusy) }, [busy, verificationBusy, extendedBusy, onBusyChange])
@@ -73,6 +80,8 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
     return () => controller.abort()
   },[resource,id,attempt,embedded])
   useUnsavedChanges(dirty)
+  const [confirm, confirmDialog] = useConfirm()
+  const discard = (title: string, confirmLabel: string) => confirm({ title, body: '입력한 내용은 저장되지 않습니다.', confirmLabel })
   function saved(next:ManagementDetailData) { setValue(next);setEditing(false);setDirty(false);setErrors({});setNotice('변경사항을 저장했습니다.');onChanged?.() }
   function reloadDetail() { void getManagementDetail(resource, id).then(saved).catch(cause => setError(String(cause))) }
   async function trash() {
@@ -85,19 +94,31 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
     } catch(cause) { setError(cause instanceof Error ? cause.message : '처리하지 못했습니다.') }
     finally {setBusy(false)}
   }
-  return <section className="management-page management-detail" data-resource={resource}>{!embedded ? <Link to={back}>← 목록으로</Link> : null}
-    {error ? <div className="registration-error" role="alert"><p>{error}</p><button type="button" disabled={busy} onClick={() => {if(!dirty || window.confirm('입력한 내용을 버리고 새로 조회할까요?')) setAttempt(v => v+1)}}>새로 조회</button></div> : null}
+  async function acknowledgeSourceReview() {
+    if(!value) return
+    setBusy(true);setError('');setNotice('')
+    try {
+      await requestManagementApi(`${managementResourcePath(resource)}/${id}/source-review/acknowledge?version=${value.data.version}`,'POST')
+      setValue(await getManagementDetail(resource,id));setNotice('원천 변경 확인을 마쳤습니다. 원천이 다시 바뀌면 다시 표시합니다.');onChanged?.()
+    } catch(cause) { setError(cause instanceof Error ? cause.message : '처리하지 못했습니다.') }
+    finally {setBusy(false)}
+  }
+  return <section className="management-page management-detail" data-resource={resource}>{!embedded ? <Link to={back}><AdminIcon name="arrowLeft" className="admin-icon-lead" />목록으로</Link> : null}
+    {error ? <div className="registration-error" role="alert"><p>{error}</p><button type="button" disabled={busy} onClick={async () => {if(!dirty || await discard('입력한 내용을 버리고 새로 조회할까요?', '버리고 조회')) setAttempt(v => v+1)}}>새로 조회</button></div> : null}
     {!value && !error ? <p role="status">상세 정보를 불러오는 중…</p> : null}
     {notice ? <p className="registration-success" role="status">{notice}</p> : null}
     {value ? <><header className="management-heading"><div>{embedded ? <h2>{value.summary.name}</h2> : <h1>{value.summary.name}</h1>}<div className="management-summary-meta"><p>{value.summary.subtitle}</p>{value.summary.announcement?.publicationType !== 'ORIGINAL' && <PublicationType summary={value.summary} />}<AnnouncementOwnership summary={value.summary} /><ManagementStatus summary={value.summary} />
       {resource === 'complexes' && section !== 'verification' && value.summary.complex?.verificationStatus ? <ComplexVerificationBadge status={value.summary.complex.verificationStatus} count={value.summary.complex.reviewedFieldCount} /> : null}</div></div>
       {!editing || embedded ? <div className="admin-inline">{resource === 'announcements' && !value.summary.deleted && !editing && <Link className="admin-tonal" to={`/admin/announcements/${id}/pdf-correction?${params}`} aria-disabled={busy || verificationBusy || extendedBusy} onClick={event => { if (busy || verificationBusy || extendedBusy) event.preventDefault() }}>PDF로 보정</Link>}{!value.summary.deleted && !editing ? <button type="button" data-admin-navigation disabled={busy || verificationBusy || extendedBusy} className="admin-tonal" onClick={() => {setEditing(true);setSection('info');setError('');setNotice('')}}>{resource === 'announcements' ? '기본정보 수정' : '수정'}</button> : null}
         <button type="button" data-admin-navigation disabled={busy || verificationBusy || extendedBusy || dirty} className={value.summary.deleted ? '' : 'admin-danger'} onClick={() => setConfirmation(true)}>{value.summary.deleted ? '복구' : '삭제'}</button></div> : null}</header>
-      {value.summary.reviewRequired ? <p className="admin-warning">수집 원천과 관리자 수정값이 다릅니다. 공식 원문을 확인한 뒤 필요한 내용을 수정해 주세요. 저장한 관리자 값은 자동 정제로 덮어쓰지 않습니다.</p> : null}
+      {value.summary.reviewRequired && resource === 'complexes' ? <p className="admin-warning">수집 원천과 관리자 수정값이 다릅니다. 공식 원문을 확인한 뒤 필요한 내용을 수정해 주세요. 저장한 관리자 값은 자동 정제로 덮어쓰지 않습니다.</p> : null}
+      {value.summary.reviewRequired && resource === 'announcements' ? <div className="admin-warning admin-source-review" role="group" aria-label="원천 변경 확인"><p>수집 원천이 저장된 공고 값과 다릅니다. 저장된 값은 자동 정제로 덮어쓰지 않습니다. 공식 원문과 대조해 필요한 내용을 고친 뒤 확인을 마쳐 주세요.</p>
+        {!editing && <Link to={`?${sourceComparisonQuery}`}>수집 원천과 비교 보기</Link>}
+        {!value.summary.deleted && !editing ? <button type="button" className="admin-tonal" disabled={busy || verificationBusy || extendedBusy || dirty} onClick={() => void acknowledgeSourceReview()}>{busy ? '처리 중…' : '원천 변경 확인 완료'}</button> : null}</div> : null}
       {confirmation ? <section className="admin-confirm" role="alertdialog" aria-label={value.summary.deleted ? '복구 확인' : '삭제 확인'}>
         <h2>{value.summary.deleted ? '복구할까요?' : '휴지통으로 이동할까요?'}</h2><p><strong>{value.summary.name}</strong></p>
         <p>{value.summary.deleted ? '다시 서비스 조회 대상이 됩니다.' : '서비스 검색·상세에서 제외됩니다. 원천과 수정 이력은 유지되며 다시 복구할 수 있습니다.'}</p>
-        {resource === 'complexes' ? <p>연결 공고 {value.announcements.length}건 · 주택형 {value.housingTypes.length}건. 휴지통에 없는 연결 공고가 있으면 삭제할 수 없습니다.</p> : <p>연결 공급정보 {value.supplyRows.length}건은 함께 보존됩니다.</p>}
+        {resource === 'complexes' ? <p>연결 공고 {value.announcements.length}건 · 주택형 {value.housingTypes.length}건. 휴지통에 없는 연결 공고가 있으면 삭제할 수 없습니다.</p> : <p>공급정보 주택형 {value.supplySheet.housingTypes.length}건은 함께 보존됩니다.</p>}
         <div className="admin-inline"><button disabled={busy} className="admin-danger" onClick={() => void trash()}>{busy ? '처리 중…' : value.summary.deleted ? '복구 확인' : '휴지통으로 이동'}</button><button disabled={busy} onClick={() => setConfirmation(false)}>취소</button></div></section> : null}
       {!editing || embedded ? resource === 'announcements' ? <AnnouncementDetailNavigation section={section} disabled={busy || verificationBusy || extendedBusy} onSelect={openSection} /> : <nav className="admin-section-tabs" aria-label="상세 섹션">{[['info','기본정보'], ['verification', '데이터 검증'], ['relations', '주택형·연결 공고'], ['history','출처·수정 이력']].map(([key,label]) =>
         <button data-admin-navigation={section !== key || undefined} disabled={busy || verificationBusy || extendedBusy} key={key} type="button" aria-pressed={section === key} onClick={() => {if (section !== key) openSection(key)}}>{label}</button>)}</nav> : null}
@@ -120,9 +141,12 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
           <QualityComparisonPanel key={`${resource}:${id}`} resource={resource} id={id} detail={value} onDirtyChange={setExtendedDirty} onBusyChange={setExtendedBusy}
             onChanged={() => { setAttempt(current => current + 1); onChanged?.() }} />
         </fieldset></details> : null}</> : null}
-      {section === 'info' && !editing ? <div className="admin-detail-sections">{sections.map(group => <section className="admin-detail-section" key={group.title}><h2>{group.title}</h2>
-        <dl className={`admin-data-grid${group.fields.some(field => field.name === 'address.roadAddress') ? ' admin-location-grid' : ''}`}>{group.fields.map(field => <div key={field.name} data-field={field.name}><dt>{field.label}</dt><dd>{field.type === 'url'
-          ? <SourceUrl url={valueAt(value.data,field.name)} /> : display(valueAt(value.data,field.name))}</dd></div>)}</dl></section>)}
+      {section === 'info' && !editing ? <div className="admin-detail-sections">{sections.map(group => {
+        const grid = <dl className={`admin-data-grid${group.fields.some(field => field.name === 'address.roadAddress') ? ' admin-location-grid' : ''}`}>{group.fields.map(field => <div key={field.name} data-field={field.name}><dt>{field.label}</dt><dd>{field.type === 'url'
+          ? <SourceUrl url={valueAt(value.data,field.name)} /> : display(valueAt(value.data,field.name))}</dd></div>)}</dl>
+        return group.collapsed ? <details className="admin-detail-section" key={group.title}><summary>{group.title}</summary>{grid}</details>
+          : <section className="admin-detail-section" key={group.title}><h2>{group.title}</h2>{grid}</section>
+      })}
         {resource === 'announcements' ? <ReceptionPlacesView data={value.data} /> : null}</div> : null}
       {editing && section === 'info' ? <form ref={formRef} key={String(value.data.version)} onChange={() => setDirty(true)} onSubmit={event => {
         event.preventDefault();setBusy(true);setError('');setErrors({})
@@ -133,7 +157,7 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
           setError(cause instanceof Error ? cause.message : '저장하지 못했습니다.');if(cause instanceof ManagementError) setErrors(reception ? receptionPlaceErrors(cause.fields, reception.positions) : cause.fields)
         }).finally(() => setBusy(false))
       }}>
-        {value.scheduleReviewed ? <p className="admin-warning">확인된 접수 기간입니다. 확정 접수 일정 관리에서 변경해 주세요.</p> : null}
+        {value.scheduleReviewed ? <p className="admin-warning">접수 시작일·종료일은 직접 입력한 접수 일정에서 정해집니다. 접수 일정 탭에서 고칩니다. <button type="button" data-admin-navigation disabled={busy} onClick={() => { setEditing(false); openSection('schedules') }}>접수 일정 탭으로 이동</button></p> : null}
         {sections.map(group => <fieldset disabled={busy} key={group.title}><legend>{group.title}</legend>
           {group.title === '주소·위치' ? <AddressPicker onSelect={address => {
             for (const [key, fieldValue] of Object.entries(address)) {
@@ -142,21 +166,29 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
             }
             setDirty(true)
           }} /> : null}
-          <EditFields fields={group.fields} data={value.data} errors={errors} scheduleReviewed={value.scheduleReviewed} /></fieldset>)}
+          {group.collapsed
+            // 접어 둔 칸에 오류나 빈 필수값이 있으면 펼쳐서 보이게 한다.
+            ? <details open={group.fields.some(field => errors[field.name] || field.required && (valueAt(value.data, field.name) ?? '') === '') || undefined}><summary>{group.fields.map(field => field.label).join(' · ')}</summary>
+              <EditFields fields={group.fields} data={value.data} errors={errors} scheduleReviewed={value.scheduleReviewed} /></details>
+            : <EditFields fields={group.fields} data={value.data} errors={errors} scheduleReviewed={value.scheduleReviewed} />}</fieldset>)}
         {resource === 'announcements' ? <ReceptionPlacesEditor data={value.data} errors={errors} disabled={busy} onChange={() => setDirty(true)} /> : null}
-        <div className="admin-save-bar"><button className="admin-primary" disabled={busy}>{busy ? '저장 중…' : '변경사항 저장'}</button><button type="button" disabled={busy} onClick={() => {if(!dirty || window.confirm('변경사항을 버릴까요?')) {if (embedded) setAttempt(current => current + 1); else setEditing(false);setDirty(false);setError('')}}}>{embedded ? '변경 취소' : '취소'}</button></div></form> : null}
+        <div className="admin-save-bar"><button className="admin-primary" disabled={busy}>{busy ? '저장 중…' : '변경사항 저장'}</button><button type="button" disabled={busy} onClick={async () => {if(!dirty || await discard('변경사항을 버릴까요?', '버리기')) {if (embedded) setAttempt(current => current + 1); else setEditing(false);setDirty(false);setError('')}}}>{embedded ? '변경 취소' : '취소'}</button></div></form> : null}
       {section === 'schedules' && resource === 'announcements' ? <ScheduleEditor key={String(value.data.version)} value={value} id={id} onSaved={saved} onBusyChange={setBusy} /> : null}
       {section === 'relations' ? resource === 'complexes' ? <ComplexRelationsEditor value={value} id={id} onSaved={saved} onBusyChange={setBusy} /> : <><h2>공급정보·단지 연결</h2>
           {!value.summary.deleted && <SupplyCorrectionWorkbench key={id} id={id} sourceUrl={String(value.data.originalUrl ?? '')}
             onChanged={reloadDetail}
             onBusyChange={setExtendedBusy} onDirtyChange={setExtendedDirty} />}</> : null}
-      {section === 'history' ? <><section className="admin-detail-section"><h2>출처</h2><dl className="admin-data-grid"><div className="admin-data-wide" data-field="originalUrl"><dt>공식 원문 URL</dt><dd><SourceUrl url={value.data.originalUrl} /></dd></div><div data-field="sourceIdentifier"><dt>원천 식별자</dt><dd>{value.sourceIdentifier || '기록 없음'}</dd></div><div><dt>관리자 최종 변경</dt><dd>{value.summary.updatedAt ? new Date(value.summary.updatedAt).toLocaleString('ko-KR') : '변경 이력 없음'}</dd></div></dl></section>
-        {resource === 'announcements' && <details className="admin-verification-review" open={params.get('comparison') === 'source' || requestedSection === 'verification' || undefined}><summary>수집 원천과 비교</summary>
+      {section === 'history' ? <div className="admin-history-sections">
+        <section className="admin-detail-section"><h2>출처</h2><dl className="admin-data-grid"><div className="admin-data-wide" data-field="originalUrl"><dt>공식 원문 URL</dt><dd><SourceUrl url={value.data.originalUrl} /></dd></div><div data-field="sourceIdentifier"><dt>원천 식별자</dt><dd>{value.sourceIdentifier || '기록 없음'}</dd></div><div><dt>관리자 최종 변경</dt><dd>{value.summary.updatedAt ? new Date(value.summary.updatedAt).toLocaleString('ko-KR') : '변경 이력 없음'}</dd></div></dl></section>
+        {showSourceComparison && <details className="admin-verification-review" open={sourceComparisonRequested || value.summary.reviewRequired || undefined}><summary>수집 원천과 비교</summary>
           <QualityComparisonPanel key={`${resource}:${id}`} resource={resource} id={id} detail={value} onDirtyChange={setExtendedDirty} onBusyChange={setExtendedBusy}
             onChanged={() => { setAttempt(current => current + 1); onChanged?.() }} />
         </details>}
-        <ChangeHistory resource={resource} id={id} version={Number(value.data.version)} /></> : null}
+        {/* 공고는 자동 처리가 기본이라 이력을 평소에 보지 않는다. 맨 뒤에 접어 두고 필요할 때만 편다. */}
+        <ChangeHistory resource={resource} id={id} version={Number(value.data.version)} folded={resource === 'announcements'} />
+        </div> : null}
       </div>
     </> : null}
+    {confirmDialog}
   </section>
 }

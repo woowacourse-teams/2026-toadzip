@@ -1,4 +1,5 @@
 import { BookmarkButton } from '../../user/bookmarks/BookmarkButton'
+import { DetailFeedbackLink } from '../../feedback/DetailFeedbackLink'
 import { captureProductEvent } from '../../analytics/productAnalytics'
 import { detailVisitId, useDetailScrollAnalytics } from './detailAnalytics'
 import { toHttpUrl } from '../presentation/httpUrl.ts'
@@ -117,6 +118,8 @@ export interface HousingAnnouncementDetailData {
   readonly applicationSchedules?: readonly AnnouncementApplicationSchedule[]
   readonly attachments: readonly HousingAnnouncementDetailAttachment[]
   readonly supplyRows: readonly HousingAnnouncementDetailSupplyRow[]
+  /** false면 공급정보는 공고문으로 확인하기 전 기관이 보낸 정보다. 없으면 확인한 정보로 본다. */
+  readonly supplyConfirmed?: boolean
 }
 
 export interface HousingAnnouncementDetailPanelProps {
@@ -265,11 +268,13 @@ export function HousingAnnouncementDetailPanel({
             onToggleAreaUnit={toggleAreaUnit}
             groups={groups}
             supplyHouseholdCount={detail.supplyHouseholdCount}
+            supplyConfirmed={detail.supplyConfirmed !== false}
             onOpenComplex={onOpenComplex}
             onOpenFloorPlan={setFloorPlan}
           />
           <AttachmentList key={detail.announcementId} announcementId={detail.announcementId} attachments={detail.attachments} />
         </div>
+        <DetailFeedbackLink target={{ resource: 'ANNOUNCEMENT', id: Number(detail.announcementId), name: title }} />
       </div>
 
       <DocumentActions detail={detail} hasAnnouncementFile={primaryAttachment !== undefined}
@@ -449,6 +454,12 @@ function NoticeIntro({
   )
 }
 
+/** 공고문으로 확인하기 전 세대수는 바뀔 수 있어 그렇다고 함께 적는다. 자세한 안내는 단지·주택형 영역에 있다. */
+function supplyCountLabel(detail: HousingAnnouncementDetailData) {
+  const count = formatNullableCount(detail.supplyHouseholdCount, '세대')
+  return detail.supplyConfirmed === false && detail.supplyHouseholdCount !== null ? `${count} · 공고문 확인 전` : count
+}
+
 function CoreInformation({ detail }: { detail: HousingAnnouncementDetailData }) {
   const audiences = detail.targets.map((target) => target.trim()).filter(Boolean)
   return (
@@ -457,7 +468,7 @@ function CoreInformation({ detail }: { detail: HousingAnnouncementDetailData }) 
         <DetailFact term="접수 시작" value={formatDate(detail.applicationStartAt)} />
         <DetailFact term="접수 마감" value={formatDate(detail.applicationEndAt)} />
         <DetailFact term="공급 단지" value={formatNullableCount(detail.supplyComplexCount, '개 단지')} />
-        <DetailFact term="공급 세대" value={formatNullableCount(detail.supplyHouseholdCount, '세대')} />
+        <DetailFact term="공급 세대" value={supplyCountLabel(detail)} />
         <DetailFact term="지역" value={regionLabel(detail.regionNames)} />
         <DetailFact term="공사" value={agencyLabel(detail)} />
         <DetailFact term="신청 대상" value={audiences.join(' · ') || MISSING_DATA_LABEL} wide />
@@ -514,26 +525,27 @@ function ScheduleSection({ detail, groups }: {
         {hasVerifiedSchedules && <ApplicationScheduleGroups schedules={applicationSchedules} complexes={groups} />}
         {!hasApplicationSchedule && !hasApplicationFallback && <EmptyState>{MISSING_DATA_LABEL}</EmptyState>}
         {!hasVerifiedSchedules && receptionSchedules.length > 0 && (
-          <AnnouncementScheduleGroups schedules={receptionSchedules} caption="접수 일정"
+          <AnnouncementScheduleGroups schedules={receptionSchedules} complexes={groups} caption="접수 일정"
             current={hasApplicationFallback && detail.applicationStatus === 'APPLYING'} />
         )}
       </DetailSection>
       {followUpSchedules.length > 0 && (
         <DetailSection appearance="block" title="후속 일정">
-          <AnnouncementScheduleGroups schedules={followUpSchedules} caption="후속 일정" />
+          <AnnouncementScheduleGroups schedules={followUpSchedules} complexes={groups} caption="후속 일정" />
         </DetailSection>
       )}
     </>
   )
 }
 
-function AnnouncementScheduleGroups({ schedules, caption, current = false }: {
+function AnnouncementScheduleGroups({ schedules, complexes, caption, current = false }: {
   schedules: readonly HousingAnnouncementDetailSchedule[]
+  complexes: readonly HousingAnnouncementSupplyComplexGroup[]
   caption: string
   current?: boolean
 }) {
   return <div className={scheduleStyles.groups}>
-    {groupAnnouncementSchedules(schedules).map((group) => (
+    {groupAnnouncementSchedules(schedules, complexes).map((group) => (
       <ScheduleGroupCard key={group.key} name={group.name} targets={group.targets} caption={caption}>
         {group.schedules.map((schedule) => (
           <ScheduleItem key={schedule.scheduleId} label={schedule.name ?? schedule.typeLabel}

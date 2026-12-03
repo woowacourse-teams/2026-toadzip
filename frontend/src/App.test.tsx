@@ -3,6 +3,11 @@ vi.mock('./admin/operations/api', () => ({
   loadAnnouncementOverview: vi.fn(async () => ({ statuses: {}, attention: 0, reasons: {}, asOf: '2026-11-06T00:00:00Z' })),
   loadUserOverview: vi.fn(async () => ({ total: 0, newUsers: 0, previousNewUsers: 0, trend: [], asOf: '2026-11-06T00:00:00Z' })),
   loadCollectionOverview: vi.fn(async () => ({ sources: [], asOf: '2026-11-06T00:00:00Z' })),
+  loadTasksOverview: vi.fn(async () => ({ stages: {}, queue: { waiting: 0, running: 0, oldestWaitSeconds: null, recentFailed: 0 },
+    unresolvedFailures: 0, asOf: '2026-11-06T00:00:00Z' })),
+  loadPdfReviews: vi.fn(async () => ({ items: [], nextBefore: null })),
+  loadAutoRun: vi.fn(async () => ({ enabled: false, updatedBy: null, updatedAt: null, publicationMode: 'OFF',
+    notExtracted: 0, inFlight: 0, maxInFlight: 2, asOf: '2026-11-06T00:00:00Z' })),
 }))
 vi.mock('./admin/notifications/deliveryApi', async original => ({ ...await original<typeof import('./admin/notifications/deliveryApi')>(), listDeliveries: vi.fn(async () => ({ items: [], page: 0, hasNext: false, totalElements: 0, totalPages: 0 })) }))
 vi.mock('./admin/feedback/api', async original => ({ ...await original<typeof import('./admin/feedback/api')>(), listFeedback: vi.fn(async () => ({ items: [], page: 0, hasNext: false, totalElements: 0, totalPages: 0 })) }))
@@ -17,8 +22,7 @@ vi.mock('./admin/management/api', async importOriginal => ({
   ...(await importOriginal<typeof import('./admin/management/api')>()),
   getManagementPage: vi.fn(async () => ({ items: [], page: 0, hasNext: false, totalElements: 0, totalPages: 0 })),
 }))
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
@@ -119,17 +123,8 @@ describe('App', () => {
     )
   })
 
-  it('관리자 로그인과 관리 화면에도 같은 로고를 표시한다', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({ message: '인증이 필요합니다.' }, 401))
-      .mockResolvedValue(jsonResponse({ loginIdentifier: 'admin', role: 'ADMIN' })))
-    const { unmount } = render(<MemoryRouter initialEntries={['/admin/login']}><App /></MemoryRouter>)
-    expect(await screen.findByRole('heading', { name: '관리자 로그인' })).toBeVisible()
-    const adminLoginBrand = screen.getByRole('link', { name: '공공주택 복덕방 홈' })
-    expect(adminLoginBrand.querySelector('.brand-name')).not.toBeInTheDocument()
-    expect(adminLoginBrand.querySelector('img'))
-      .toHaveAttribute('src', '/logo-bok-search.svg')
-
-    unmount()
+  it('관리 화면에 운영 홈 로고를 표시한다', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ loginIdentifier: 'admin', role: 'ADMIN' })))
     render(<MemoryRouter initialEntries={['/admin/complexes']}><App /></MemoryRouter>)
     expect(await screen.findByRole('heading', { name: '단지 관리' })).toBeVisible()
     const adminBrand = screen.getByRole('link', { name: '관리자 운영 홈으로' })
@@ -148,15 +143,14 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: '공식 목록과 대조' })).not.toBeInTheDocument()
   })
 
-  it('만료된 세션의 로그아웃 응답이 401이어도 로그인 상태를 지우고 다시 로그인한다', async () => {
+  it('만료된 세션의 로그아웃 응답이 401이어도 공통 로그인 화면으로 이동한다', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ loginIdentifier: 'admin', role: 'ADMIN' }))
       .mockResolvedValueOnce(jsonResponse({ token: 'csrf-token', headerName: 'X-XSRF-TOKEN' }))
       .mockResolvedValueOnce(jsonResponse({ message: '인증이 필요합니다.' }, 401))
-      .mockResolvedValueOnce(jsonResponse({ token: 'csrf-token', headerName: 'X-XSRF-TOKEN' }))
-      .mockResolvedValueOnce(jsonResponse({ loginIdentifier: 'admin', role: 'ADMIN' }))
+      .mockResolvedValue(jsonResponse({}, 401))
 
     render(
       <MemoryRouter initialEntries={['/admin']}>
@@ -166,20 +160,15 @@ describe('App', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
 
-    const loginIdentifierInput = await screen.findByLabelText('로그인 식별자')
-    fireEvent.change(loginIdentifierInput, { target: { value: 'admin' } })
-    fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password1' } })
-    fireEvent.click(screen.getByRole('button', { name: '로그인' }))
+    expect(await screen.findByRole('heading', { name: '로그인' })).toBeVisible()
 
-    expect(await screen.findByRole('heading', { name: '운영 홈', level: 1 })).toBeVisible()
   })
 
-  it('관리자 로그인 화면은 보던 관리자 주소로 돌아오는 소셜 로그인 링크를 보인다', async () => {
+  it('미인증 관리자 접근은 원래 주소를 보존해 공통 소셜 로그인으로 이동한다', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ message: '인증이 필요합니다.' }, 401)))
     render(<MemoryRouter initialEntries={['/admin/announcements?page=2']}><App /><LocationProbe /></MemoryRouter>)
 
-    expect(await screen.findByRole('heading', { name: '관리자 로그인' })).toBeVisible()
-    fireEvent.click(screen.getByRole('link', { name: '카카오·구글 계정으로 로그인' }))
+    expect(screen.queryByLabelText('비밀번호')).not.toBeInTheDocument()
 
     expect(await screen.findByRole('heading', { name: '로그인' })).toBeVisible()
     expect(screen.getByRole('link', { name: /카카오톡으로 로그인/ })).toBeVisible()
@@ -211,11 +200,21 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: '직접 입력' })).toBeVisible()
     expect(screen.queryByRole('heading', { name: 'JSON 가져오기' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByText('수집·원천 도구', { selector: 'summary' }))
-    fireEvent.click(screen.getByRole('link', { name: '주소 데이터' }))
-    expect(screen.getByRole('heading', { name: '주소 데이터', level: 1 })).toBeVisible()
+    expect(screen.queryByRole('link', { name: '주소 데이터' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: '원천 데이터' }))
+    expect(screen.getByRole('heading', { name: '원천 데이터', level: 1 })).toBeVisible()
     expect(screen.queryByRole('heading', { name: '신규 단지 등록' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: '공고 수집' }))
     expect(screen.getByRole('heading', { name: '공고 수집', level: 1 })).toBeVisible()
+  })
+
+  it('예전 주소 데이터 주소는 쿼리를 지킨 채 단지 수집의 주소·좌표 준비 단계로 연결한다', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ loginIdentifier: 'admin', role: 'ADMIN' })))
+    render(<MemoryRouter initialEntries={['/admin/locations?failureReturnTo=%2Fadmin%2Ffailures']}><App /><LocationProbe /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: '단지 수집', level: 1 })).toBeVisible()
+    expect(screen.getByTestId('location')).toHaveTextContent('/admin/ingest/complexes?failureReturnTo=%2Fadmin%2Ffailures')
+    expect(screen.getByRole('tab', { name: '2 주소·좌표 준비' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('heading', { name: '주소·좌표 준비' })).toBeVisible()
   })
 
   it('기존 수집 v2 주소의 단지 탭을 통합 수집 화면으로 연결한다', async () => {
@@ -227,12 +226,12 @@ describe('App', () => {
     expect(screen.queryByRole('link', { name: '공고 수집·검토' })).not.toBeInTheDocument()
   })
 
-  it('공고 관리의 마이홈 가져오기는 입력 폼 없이 단건 등록 지원 종료만 안내한다', async () => {
+  it('공고 등록에는 지원을 종료한 마이홈 가져오기 입구와 입력 폼이 없다', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ loginIdentifier: 'admin', role: 'ADMIN' }))
     vi.stubGlobal('fetch', fetchMock)
-    render(<MemoryRouter initialEntries={['/admin/announcements/new']}><App /></MemoryRouter>)
-    fireEvent.click(await screen.findByRole('button', { name: '마이홈에서 가져오기' }))
-    expect(screen.getByRole('note')).toHaveTextContent('마이홈 공고 단건 등록은 지원을 종료했습니다. 공고는 LH 공고 정제와 PDF 보정으로만 바뀝니다.')
+    render(<MemoryRouter initialEntries={['/admin/announcements/new?mode=myhome']}><App /></MemoryRouter>)
+    expect(await screen.findByLabelText('공고명')).toBeVisible()
+    expect(screen.queryByRole('button', { name: '마이홈에서 가져오기' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('마이홈 공고 URL')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '등록 실행' })).not.toBeInTheDocument()
     expect(fetchMock.mock.calls.map(([url]) => String(url)).filter(url => url.includes('announcement-registration'))).toEqual([])
@@ -252,72 +251,7 @@ describe('App', () => {
     expect(screen.queryByRole('heading', { name: '신규 단지 등록' })).not.toBeInTheDocument()
   })
 
-  it.each([false, true])('인증 복원 대기 중 로그인하면 관리자 화면을 연다 (실패 후 재시도: %s)', async retry => {
-    const restoring = deferredResponse()
-    const fetchMock = vi.fn().mockReturnValueOnce(restoring.promise)
-    if (retry) {
-      fetchMock.mockResolvedValueOnce(jsonResponse({ token: 'csrf-token', headerName: 'X-XSRF-TOKEN' }))
-        .mockResolvedValueOnce(jsonResponse({ message: '로그인 실패' }, 401))
-    }
-    fetchMock.mockResolvedValueOnce(jsonResponse({ token: 'csrf-token', headerName: 'X-XSRF-TOKEN' }))
-      .mockResolvedValueOnce(jsonResponse({ loginIdentifier: 'current-admin', role: 'ADMIN' }))
-    vi.stubGlobal('fetch', fetchMock)
-    render(<MemoryRouter initialEntries={['/admin/login']}><App /></MemoryRouter>)
-    fireEvent.change(await screen.findByLabelText('로그인 식별자'), { target: { value: 'current-admin' } })
-    fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password1' } })
-    fireEvent.click(screen.getByRole('button', { name: '로그인' }))
-    if (retry) {
-      expect(await screen.findByText('로그인 실패')).toBeVisible()
-      fireEvent.click(screen.getByRole('button', { name: '로그인' }))
-    }
-    expect(await screen.findByRole('heading', { name: '운영 홈', level: 1 })).toBeVisible()
-    await act(async () => restoring.resolve(jsonResponse({ loginIdentifier: 'stale-admin', role: 'ADMIN' })))
-    expect(screen.getByText('current-admin')).toBeVisible()
-    expect(screen.queryByText('stale-admin')).not.toBeInTheDocument()
-  })
 
-  it('StrictMode의 오래된 인증 상태 응답이 로그인 후 세션을 덮어쓰지 않는다', async () => {
-    const firstSessionResponse = deferredResponse()
-    const latestSessionResponse = deferredResponse()
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    fetchMock
-      .mockReturnValueOnce(firstSessionResponse.promise)
-      .mockReturnValueOnce(latestSessionResponse.promise)
-      .mockResolvedValueOnce(jsonResponse({ token: 'csrf-token', headerName: 'X-XSRF-TOKEN' }))
-      .mockResolvedValueOnce(jsonResponse({ loginIdentifier: 'current-admin', role: 'ADMIN' }))
-
-    render(
-      <StrictMode>
-        <MemoryRouter initialEntries={['/admin/login']}>
-          <App />
-        </MemoryRouter>
-      </StrictMode>,
-    )
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(2)
-    })
-
-    await act(async () => {
-      latestSessionResponse.resolve(jsonResponse({ message: '인증이 필요합니다.' }, 401))
-    })
-
-    fireEvent.change(await screen.findByLabelText('로그인 식별자'), {
-      target: { value: 'current-admin' },
-    })
-    fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password1' } })
-    fireEvent.click(screen.getByRole('button', { name: '로그인' }))
-
-    expect(await screen.findByText('current-admin')).toBeVisible()
-
-    await act(async () => {
-      firstSessionResponse.resolve(jsonResponse({ loginIdentifier: 'stale-admin', role: 'ADMIN' }))
-    })
-
-    expect(screen.getByText('current-admin')).toBeVisible()
-    expect(screen.queryByText('stale-admin')).not.toBeInTheDocument()
-  })
 })
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -326,17 +260,6 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     json: vi.fn().mockResolvedValue(body),
   } as unknown as Response
-}
-
-function deferredResponse(): {
-  promise: Promise<Response>
-  resolve: (response: Response) => void
-} {
-  let resolveResponse: (response: Response) => void
-  const promise = new Promise<Response>((resolve) => {
-    resolveResponse = resolve
-  })
-  return { promise, resolve: resolveResponse! }
 }
 
 function LocationProbe() {

@@ -6,12 +6,10 @@
 import logging
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field
-from decimal import Decimal
+from dataclasses import dataclass, field, replace
 
 import pymupdf
 
-from ai_worker.checks import area_key
 
 log = logging.getLogger(__name__)
 
@@ -21,15 +19,28 @@ _AMOUNT_CELL = re.compile(r"[\d,\s]+")
 _DIGIT = re.compile(r"\d")
 _RENT_HEADER = re.compile(r"임대조건|월임대료")
 _SUPPLY_TABLE_HEADER = re.compile(r"공급형|공급유형|주택형|모집\s*(?:호수|세대수|인원|가구)|임대보증금|월\s*임대료")
+_HOUSING_TYPE_HEAD = re.compile(r"공급형|주택형|공급유형")
+_LONE_AREA = re.compile(r"(?<![\d.])\d{2,3}\.\d{2,4}(?![\d.])")  # 날짜(2026.11.10)는 면적이 아니다
 _AREA_CELL = re.compile(r"\d{2,3}\.\d{2,4}")
 _MONEY_CELL = re.compile(r"\d{1,3}(?:,\d{3})+")
 _AREA_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _HOUSE_TYPE_HEADER = re.compile(r"주택형|주택타입|신청형")
+# 단지명 열 머리글 낱말(블록·단지·지구). 후보가 아니다.
+_COMPLEX_HEADER = re.compile(r"블록|단지|지구")
+# 단지명이 아닌 첫 열 머리글
+_NOT_COMPLEX_HEADER = re.compile(r"유형|주택형|자격")
 _TABLE_HEADER = re.compile(r"단지명|공급형|주택형|공급대상|공급계층|청약구분|전용|임대조건|임대보증금|월임대료")
 # 머리글 줄 뒤에 데이터 줄 글자(26·31)가 이어 붙을 수 있어 앞에서부터 보고, 뒤에 한글 낱말이 붙은 "공급형별 임대보증금" 같은 열은 뺀다.
 # 다만 합계 줄 표기(총계·합계·계)가 머리글에 이어 붙은 "공급형별총계"는 주택형 열이다(대구연호 통합공공임대).
 _HOUSING_TYPE_FALLBACK = re.compile(r"공급형별?(?:\([^)]*\))?(?:(?:총계|합계|소계|계)(?![가-힣])|(?![가-힣]))")
 _MONEY_FIELDS = ("rentalDeposit", "monthlyRent", "convertedDeposit")
+_AREA_FIELDS = ("exclusiveArea", "commonArea", "supplyArea")
+# 모집 열이 없는 표의 '공급 호수' 열(학익 SK VIEW 재개발임대: 주택유형 | 주택형 | 공급 호수 | 호별 주택면적). 상위 머리글로
+# 아래 줄마다 다시 이어 붙고(공급호수공급호수) 데이터 줄 숫자가 뒤에 붙어 읽힌다. 우선·일반 하위 열이나 당첨자·예비자 하위 열이
+# 붙은 머리글은 아니다.
+_SUPPLY_COUNT_HEADER = re.compile(r"(?:금회)?(?:공급(?:호수|세대수))+[\d,]*")
+# 주택형 칸 하나에 세부 타입을 묶고(26B/C) 면적 칸마다 그 순서대로 값을 적은 칸(26.70/ 26.71)의 구분
+_SLASH = re.compile(r"\s*/\s*")
 # 전환가능 보증금 한도액 칸은 증액(+)·감액(-) 한도를 한 칸에 함께 적거나("(+) 5,000,000 (-) 26,000,000") 위아래 줄로 나누고,
 # 부호를 왼쪽 칸에 따로 적기도 한다("(+)" | "27,000,000"). 부호 표시는 "( ) , (- )"처럼 쪼개져 나오기도 한다.
 _SIGN_MARK = re.compile(r"\(\s*[+-]?\s*\)")
@@ -37,7 +48,8 @@ _INCREASE_LIMIT = re.compile(r"\(\s*\+\s*\)\s*(\d[\d,]*)")
 # 쉼표가 줄바꿈 뒤로 밀린 금액("9000000\n, ,")도 금액 칸이다.
 _AMOUNT = re.compile(r"\d{1,3}(?:,\d{3})+|\d{4,}")
 # 오른쪽 하위 열까지 덮는 병합 머리글. 하위 열 이름만으로는 뜻이 모호하다(최소·최대 보증금, 계약면적·주거 아래 전용).
-_PARENT_HEADER = re.compile(r"최소|최대|전환|증액|계약면적|^주거$")
+# '공급호수'만 적힌 칸은 우선·일반 하위 열 위에 병합된 상위 머리글이다(구리갈매 A-1BL).
+_PARENT_HEADER = re.compile(r"최소|최대|전환|증액|계약면적|^주거$|^공급(?:호수|세대수)$")
 _TABLE_HEADER_CELL = re.compile(
     r"단지명|공급형|주택형|주택구분|공급대상|공급계층|청약구분|모집(?:호수|세대수|인원|가구)|"
     r"일반공급|우선공급|예비자|당첨자|전용|공용|계약면적|건설(?:호수|세대수)|총세대수|"
@@ -82,18 +94,34 @@ class SupplyTable:
     rows: list[TableRow]
     # 머리글 줄 다음 첫 데이터 행이 신청형 칸 없이 주택타입으로 시작한다. 열 구성이 같은 앞 표의 마지막 신청형이 이어진 것이다.
     continues_subtypes: bool = False
+    # 머리글에서 열 역할을 찾았다. 아니면 columns는 앞 공급표에서 물려받은 것이다.
+    header_found: bool = True
+    # 표 바로 위에 적은 금액 단위((단위: 천원)). 머리글에 단위가 없는 금액 열의 단위다.
+    money_unit: str | None = None
 
     @classmethod
     def of(cls, page: int, number: int, cells: list[list[str | None]], inherited_columns: dict[str, int] | None,
            ambiguous: bool) -> "SupplyTable":
         """셀에서 열 역할과 행 값을 읽어 공급표를 만든다. 머리글에서 열 역할을 찾지 못하면 inherited_columns를 쓴다."""
-        columns = _table_field_columns(cells) or inherited_columns or {}
-        subtypes = _house_type_subtypes(cells, columns)
+        own_columns = _table_field_columns(cells)
+        columns = own_columns or inherited_columns or {}
+        subtypes = _house_type_subtypes(cells, columns) or {
+            index: found for index, row in enumerate(cells) if (found := _slash_subtypes(row, columns))}
         rows = [TableRow(source_row_id(page, number, index), "\t".join(cell or "" for cell in row),
                          _table_row_field_values(cells, index - 1, columns), _row_target_group_values(cells, index - 1),
                          subtypes.get(index - 1, ()))
                 for index, row in enumerate(cells, 1)]
-        return cls(page, number, cells, columns, ambiguous, rows, _starts_with_house_types(cells, columns))
+        return cls(page, number, cells, columns, ambiguous, rows, _starts_with_house_types(cells, columns), bool(own_columns))
+
+    def with_money_unit(self, unit: str | None) -> "SupplyTable":
+        """표 위에 적은 금액 단위를 머리글에 단위가 없는 금액 칸의 단위로 둔다(울산다운2 임대조건 (단위: 천원))."""
+        if unit is None:
+            return self
+        for row in self.rows:
+            for name in _MONEY_FIELDS:
+                if name in row.values:
+                    row.values.setdefault(f"{name}Unit", unit)
+        return replace(self, money_unit=unit)
 
     def last_housing_type_row_id(self) -> str | None:
         """신청형(주택형) 칸이 시작하는 마지막 행. 다음 표로 이어질 수 있는 신청형이다."""
@@ -126,16 +154,19 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
         "houseType": lambda header: bool(re.search(r"주택타입", header)),
         # 영구임대 임대조건표는 대상 열을 '적용구분'(「가」군·「나」군)으로 둔다.
         "target": lambda header: bool(re.search(r"공급대상|공급계층|청약대상|적용\s*구분", header)),
-        "reserveCount": lambda header: bool(re.search(r"예비(?:입주자)?", header))
+        # 공급대상 칸의 '예비신혼부부'는 예비자 수가 아니다(울산다운2 A-9블록: 데이터 행도 머리글 후보로 읽힌다).
+        "reserveCount": lambda header: bool(re.search(r"예비(?!신혼|부부)(?:입주자)?", header))
             and not re.search(r"잔여|기존|현재|대기", header),
         # 모집호수를 입주자·예비자로 나눈 표의 입주자 열도 당첨자 수다(예비입주자는 아니다). 모집수는 둘의 합이다(source_check).
-        "supplyHouseholdCount": lambda header: bool(re.search(r"당첨(?:자|인원|호수)|(?<!예비)입주자(?![가-힣])", header)),
+        # 예비당첨자 열은 예비자 수다(경주·영천 국민임대: 당첨자·예비당첨자 열이 나란히 있다).
+        "supplyHouseholdCount": lambda header: bool(re.search(r"(?<!예비)당첨(?:자|인원|호수)|(?<!예비)입주자(?![가-힣])", header)),
         # 공급호수를 우선·일반 공급으로 나눈 표(행복주택)의 두 하위 열. 모집수는 둘의 합이다(source_check.recruitment_count).
         # 임대조건을 우선·일반 신청자 묶음으로 나눈 금액 열이나 '예비자 > 일반공급'처럼 다른 수량 아래의 구분은 아니다.
-        "priorityCount": lambda header: bool(re.search(r"우선\s*공급", header)
-            and not re.search(r"보증금|임대료|면적|금액|소득|자산|예비|당첨|입주자", header)),
-        "generalCount": lambda header: bool(re.search(r"일반\s*공급", header)
-            and not re.search(r"보증금|임대료|면적|금액|소득|자산|예비|당첨|입주자", header)),
+        # '공급호수' 아래 하위 머리글을 '우선'·'일반'으로만 적은 표(구리갈매 A-1BL)도 같다.
+        "priorityCount": lambda header: bool(re.search(r"우선\s*공급|공급\s*(?:호수|세대수?)\s*우선", header)
+            and not re.search(r"보증금|임대료|면적|금액|소득|자산|예비|당첨|입주자|순위", header)),
+        "generalCount": lambda header: bool(re.search(r"일반\s*공급|공급\s*(?:호수|세대수?)\s*일반", header)
+            and not re.search(r"보증금|임대료|면적|금액|소득|자산|예비|당첨|입주자|순위", header)),
         "totalSupplyHouseholdCount": lambda header: bool(
             re.search(r"모집\s*(?:호수|인원|세대수)", header)
             # 모집호수 아래로 나뉜 입주자 하위 열("모집호수입주자")만 뺀다. 한 칸짜리 "입주자 모집호수"는 모집호수 열이다.
@@ -177,8 +208,16 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
             indexes = _matching_columns(normalized_headers, lambda header: bool(_HOUSING_TYPE_FALLBACK.match(header)))
         if name == "convertedDeposit" and len(indexes) > 1:
             indexes = _conversion_limit_columns(rows, normalized_headers, indexes)
+        # 후보가 하나면 전세형 조건만 적은 표라도 그 열이 임대조건이라 거르지 않는다.
+        if name in ("rentalDeposit", "monthlyRent") and len(indexes) > 1:
+            indexes = _standard_rent_columns(normalized_headers, indexes)
         if len(indexes) == 1:
             columns[name] = indexes[0]
+    # 모집수를 읽을 다른 수량 열이 없을 때만 '공급 호수' 열이 이번 공고 모집수다. 건설호수·대기 중인 예비자수는 모집수가 아니다.
+    if not {"totalSupplyHouseholdCount", "supplyHouseholdCount", "reserveCount", "priorityCount", "generalCount"} & columns.keys():
+        indexes = _matching_columns(normalized_headers, lambda header: bool(_SUPPLY_COUNT_HEADER.fullmatch(header)))
+        if len(indexes) == 1:
+            columns["totalSupplyHouseholdCount"] = indexes[0]
     # 하위 열 없는 모집호수 옆에 예비자 열이 따로 있으면 모집호수는 입주자(당첨자) 수다. 모집수는 둘의 합이라(사용자 결정)
     # 당첨자 열로 두어 원문 대조·채움이 합을 쓰게 한다. 모집호수 계·합계 열은 이미 합이다.
     # 머리글 줄 뒤에 데이터 줄 글자가 이어 붙을 수 있어(모집호수계13) 끝이 아니라 포함으로 본다.
@@ -186,6 +225,12 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
     if total is not None and "reserveCount" in columns and "supplyHouseholdCount" not in columns \
             and "계" not in normalized_headers[total]:
         columns["supplyHouseholdCount"] = columns.pop("totalSupplyHouseholdCount")
+    # '공급형 | 주택형' 표(울산다운2 A-9블록: 55 | 55A·55B·55C, 55 (주거약자용) | 55AS)의 공급형 칸은 주택형을 묶는 표기다.
+    # 주택형은 그대로 두고, 공급형 칸의 괄호 구분(주거약자용)만 그 행 공급대상의 구분으로 쓴다(supply_grouping).
+    supply_types = [index for index, header in enumerate(normalized_headers)
+                    if re.search(r"공급형", header) and not re.search(r"주택형", header)]
+    if "housingType" in columns and len(supply_types) == 1 and supply_types[0] not in columns.values():
+        columns["supplyType"] = supply_types[0]
     # 우선·일반 공급 열은 둘이 함께 있을 때만 모집수의 두 부분이다.
     if ("priorityCount" in columns) != ("generalCount" in columns):
         columns.pop("priorityCount", None)
@@ -207,6 +252,27 @@ def _conversion_limit_columns(rows: list[list[str | None]], headers: list[str], 
         limits = [column for column in limits
                   if any(column < len(row) and _AMOUNT.search(row[column] or "") for row in rows)]
     return limits
+
+
+def _standard_rent_columns(headers: list[str], indexes: list[int]) -> list[int]:
+    """보증금·월임대료 후보 열이 여럿일 때 전세형 조건 열을 뺀 열. 일반형과 전세형(월임대료 없이 보증금만 내는 조건)을 나란히 둔
+    임대조건표의 기본 임대조건은 일반형이다. 전세형 머리글 '②전세형(월임대료X)'은 월임대료 열 후보로도 읽힌다."""
+    return [column for column in indexes if "전세형" not in headers[column]]
+
+
+_SUPPLY_TYPE_QUALIFIER = re.compile(r"[(\[]\s*([^)\]]*[가-힣][^)\]]*?)\s*[)\]]")
+
+
+def supply_type_qualifier(supply_type: str | None) -> str | None:
+    """'공급형 | 주택형' 표의 공급형 칸 괄호 구분(55 (주거약자용) → 주거약자용). 그 행 공급대상의 구분이라 대상 이름에 붙는다
+    (`신혼부부(주거약자용)`). 표 묶기·모델 답 조립·원문 대조가 이 규칙 하나를 쓴다."""
+    found = _SUPPLY_TYPE_QUALIFIER.search(supply_type or "")
+    return found.group(1) if found else None
+
+
+def with_supply_type_qualifier(target: str, qualifier: str | None) -> str:
+    """공급대상 이름에 공급형 칸의 괄호 구분을 붙인다. 공급대상 칸에 이미 적혀 있으면(`신혼부부(주거약자용)`) 다시 붙이지 않는다."""
+    return f"{target}({qualifier})" if qualifier and qualifier not in target else target
 
 
 def increase_limit(row: list[str | None], column: int) -> str | None:
@@ -256,6 +322,39 @@ def _house_type_subtypes(cells: list[list[str | None]], columns: dict[str, int])
     return {start: _area_subtypes(members, columns) for start, members in blocks.items() if members}
 
 
+def _slash_subtypes(row: list[str | None], columns: dict[str, int]) -> tuple[TableSubtype, ...]:
+    """주택타입 열 없이 주택형 칸 하나에 세부 타입을 묶고(수원당수 2단지 26B/C, 26B/26C) 면적 칸마다 그 순서대로
+    값을 적은 행(26.70/ 26.71)의 세부 타입. 이름 수와 전용면적 값 수가 같을 때만 읽는다. 공용·공급면적 칸은 값 수가 같을 때만 둔다.
+    숫자 없이 적은 뒤 이름(C)은 앞 이름의 형 번호를 붙인다(26C)."""
+    housing, area = columns.get("housingType"), columns.get("exclusiveArea")
+    if housing is None or area is None or "houseType" in columns:
+        return ()
+    names = _SLASH.split((_cell(row, housing) or "").strip())
+    areas = _slash_values(row, area, len(names))
+    base = re.match(r"\d+", names[0])
+    if len(names) < 2 or areas is None or base is None or not all(names):
+        return ()
+    names = [name if name[0].isdigit() else base.group() + name for name in names]
+    common = _slash_values(row, columns.get("commonArea"), len(names)) or [None] * len(names)
+    supply = _slash_values(row, columns.get("supplyArea"), len(names)) or [None] * len(names)
+    return unique_subtypes(TableSubtype(name, *values) for name, *values in zip(names, areas, common, supply))
+
+
+def _slash_values(row: list[str | None], column: int | None, count: int) -> list[float] | None:
+    values = _SLASH.split((_cell(row, column) or "").strip()) if column is not None else []
+    if len(values) != count or not all(_AREA_NUMBER.fullmatch(value) for value in values):
+        return None
+    return [float(value) for value in values]
+
+
+def type_area_cell(cell: str, field: str) -> str:
+    """주택형 면적으로 대조할 칸 글. 세부 타입마다 '26.70/ 26.71'로 적은 면적 칸(_slash_subtypes)의 주택형 면적은 첫 값이다.
+    면적 열(전용·공용·공급)만 그렇다. 건설호수 '100/ 42'처럼 다른 열의 슬래시 칸은 그대로 두어 어떤 수로도 확인되지 않는다."""
+    if field not in _AREA_FIELDS:
+        return cell
+    return _SLASH.split(cell.strip())[0]
+
+
 def _starts_with_house_types(cells: list[list[str | None]], columns: dict[str, int]) -> bool:
     housing, house = columns.get("housingType"), columns.get("houseType")
     if housing is None or house is None:
@@ -271,25 +370,17 @@ def _starts_with_house_types(cells: list[list[str | None]], columns: dict[str, i
 
 def _area_subtypes(members: list[tuple[str, list[str | None]]], columns: dict[str, int]) -> tuple[TableSubtype, ...]:
     area, common, supply = columns["exclusiveArea"], columns.get("commonArea"), columns.get("supplyArea")
-    return merge_subtypes(TableSubtype(name, float(row[area]), _area_cell(row, common), _area_cell(row, supply))
-                          for name, row in members)
+    return unique_subtypes(TableSubtype(name, float(row[area]), _area_cell(row, common), _area_cell(row, supply))
+                           for name, row in members)
 
 
-def merge_subtypes(subtypes: Iterable[TableSubtype]) -> tuple[TableSubtype, ...]:
-    """세부 타입을 전용면적(소수 둘째 자리)마다 하나로 묶는다. 같은 면적은 단지 주택타입 하나로 잇기 때문이다.
-    이름은 주택타입을 나온 순서대로 '·'로 잇고, 공용·공급면적은 묶인 값이 모두 같을 때만 둔다."""
-    groups: dict[Decimal, list[TableSubtype]] = {}
+def unique_subtypes(subtypes: Iterable[TableSubtype]) -> tuple[TableSubtype, ...]:
+    """세부 타입(단지 주택타입)은 공고문 표기 이름마다 하나다. 면적이 같아도 이름이 다르면 다른 주택타입이라 묶지 않는다
+    (울산다운2 55A·55C는 둘 다 55.93㎡). 같은 이름이 여러 번 읽히면(신청형을 행마다 다시 적은 표, 두 표) 처음 것을 쓴다."""
+    first: dict[str, TableSubtype] = {}
     for subtype in subtypes:
-        groups.setdefault(area_key(subtype.exclusive_area), []).append(subtype)
-    merged = []
-    for items in groups.values():
-        names = dict.fromkeys(name for item in items for name in item.name.split("·"))
-        commons = {item.common_area for item in items}
-        supplies = {item.supply_area for item in items}
-        merged.append(TableSubtype("·".join(names), items[0].exclusive_area,
-                                   commons.pop() if len(commons) == 1 else None,
-                                   supplies.pop() if len(supplies) == 1 else None))
-    return tuple(merged)
+        first.setdefault(subtype.name, subtype)
+    return tuple(first.values())
 
 
 def _area_cell(row: list[str | None], column: int | None) -> float | None:
@@ -361,12 +452,15 @@ def _table_row_field_values(rows: list[list[str | None]], row_index: int,
     # 함께 쓴다). 주택형 칸이 없는 행은 위 행의 이어지는 줄(전환 감액 줄 등)이라 대상·금액을 이어받지 않는다. 수량 칸은
     # 이어받지 않는다. 세로로 병합된 수량은 여러 행이 함께 쓰는 공통 수량이라 행마다 같은 수를 두면 중복으로 센다
     # (supply_assembly._merged_count_rows).
+    # 면적 칸도 같다(인천논현4 25B/B1 (주거약자용)이 25A/A1의 면적 칸을 함께 쓴다). 다만 병합이 시작된 행부터 이 행까지 단지명
+    # 칸이 병합으로 이어지지 않으면(새 단지명 칸) 다른 단지의 면적이라 이어받지 않는다. 코드 경로(supply_grouping._share_merged_areas)는
+    # 이어받은 단지명 값이 같은지로 보고 쪽을 넘은 빈 면적 칸도 이어받는다. 여기서는 한 표 안의 세로 병합(None)만 본다.
     own_type = bool(values.get("housingType"))
-    for name in ("complexName", *(("target", "rentalDeposit", "monthlyRent") if own_type else ())):
+    for name in ("complexName", *(("target", "rentalDeposit", "monthlyRent", *_AREA_FIELDS) if own_type else ())):
         column = columns.get(name)
         if column is not None and name not in values and column < len(row) and row[column] is None:
             origin = _merged_origin_above(rows, row_index, column)
-            if origin is not None:
+            if origin is not None and (name not in _AREA_FIELDS or _same_complex(rows, origin, row_index, columns)):
                 values[name] = rows[origin][column]
     # 보증금 칸이 병합된 형 행은 위 행의 임대조건을 함께 쓴다. 전환 한도의 증액(+) 줄이 병합을 시작한 행에만 있으면(아래 행은
     # 감액(-) 줄) 그 증액 한도가 이 행의 한도다.
@@ -379,6 +473,12 @@ def _table_row_field_values(rows: list[list[str | None]], row_index: int,
             values["convertedDeposit"] = limit
     _add_money_units(values, columns, table_column_headers(rows[:min(row_index, 6)], max(map(len, rows))))
     return values
+
+
+def _same_complex(rows: list[list[str | None]], origin: int, row_index: int, columns: dict[str, int]) -> bool:
+    """origin 행부터 row_index 행까지 단지명 칸이 세로 병합으로 이어져 같은 단지인가. 단지명 열이 없는 표는 한 단지다."""
+    column = columns.get("complexName")
+    return column is None or all(_cell(rows[at], column) is None for at in range(origin + 1, row_index + 1))
 
 
 def _merged_origin_above(rows: list[list[str | None]], row_index: int, column: int) -> int | None:
@@ -493,7 +593,7 @@ def page_tables(page: pymupdf.Page, page_number: int, previous: SupplyContinuati
             supply_table = SupplyTable.of(page_number, table_index, table.cells, last_columns, table.ambiguous)
             last_columns = supply_table.columns
             supply_tables.append(supply_table)
-            candidates.extend(_complex_name_candidates(table.cells))
+            candidates.extend(_complex_name_candidates(table.cells, supply_table.columns))
         continuation = SupplyContinuation(
             page_number, max(len(table.cells[0]) if table.cells else 0 for table in page_supply_tables), last_columns)
     rental: set[tuple[str, str]] = set()
@@ -514,12 +614,27 @@ def page_tables(page: pymupdf.Page, page_number: int, previous: SupplyContinuati
 def detected_tables(page: pymupdf.Page) -> tuple[list[DetectedTable], bool]:
     """표 원문·좌표를 한 번만 읽는다. 하나라도 칸을 읽지 못하면 페이지 전체를 구조화 실패로 되돌린다."""
     try:
-        tables = [DetectedTable(_table_cells(page, table), tuple(getattr(table, "bbox", page.rect)))
-                  for table in page.find_tables().tables]
+        # 레이아웃 분석이 선으로 그린 공급표를 그림으로 보면 표를 하나도 돌려주지 않는다(울산다운2 A-9블록).
+        # 표를 찾은 쪽은 그대로 두고, 하나도 없는 쪽만 선 기준으로 다시 찾되 공급표 모양만 받는다.
+        # 자산 기준·제출서류 표까지 받으면 셀 문장 속 '임대보증금' 때문에 공급표로 분류된다.
+        tables = [_detected(page, table) for table in page.find_tables().tables]
+        if not tables:
+            lined = [_detected(page, table) for table in page.find_tables(use_layout=False).tables]
+            tables = [table for table in lined if _looks_like_supply_grid(table.cells)]
     except Exception:
         log.warning("%d쪽 표 인식에 실패해 텍스트만 보냅니다.", page.number + 1, exc_info=True)
         return [], True
     return tables, False
+
+
+def _detected(page: pymupdf.Page, table) -> DetectedTable:
+    return DetectedTable(_table_cells(page, table), tuple(getattr(table, "bbox", page.rect)))
+
+
+def _looks_like_supply_grid(cells: list[list[str | None]]) -> bool:
+    head = " ".join(_compact(cell) for row in cells[:4] for cell in row)
+    areas = sum(len(_LONE_AREA.findall(cell or "")) for row in cells for cell in row)
+    return bool(_HOUSING_TYPE_HEAD.search(head)) or areas >= 2
 
 
 def _mark_supply_tables(tables: list[DetectedTable], page_number: int,
@@ -552,12 +667,21 @@ def source_row_id(page_number: int, table_number: int, row_number: int) -> str:
     return f"P{page_number}:T{table_number}:R{row_number}"
 
 
-def _complex_name_candidates(cells: list[list[str | None]]) -> list[str]:
+def _complex_name_candidates(cells: list[list[str | None]], columns: dict[str, int]) -> list[str]:
+    """단지명 열의 값. 단지명 열 역할을 읽지 못한 표는 첫 열을 본다('모집 단지'처럼 역할 규칙에 없는 머리글도 있다). 다만 첫 열이
+    다른 역할(주택형 등)이거나 머리글이 주택유형·신청자격이면 단지명 열이 아니다(블록 제목형 표는 단지명이 표 위 제목에, 단지 한 곳 공고
+    학익 SK VIEW는 표 밖 건설위치에 있고 첫 열이 주택유형이다)."""
+    column = columns.get("complexName")
+    if column is None:
+        header = next((cell for row in cells for cell in row[:1] if cell and cell.strip()), "")
+        if 0 in columns.values() or _NOT_COMPLEX_HEADER.search(_compact(header)):
+            return []
+        column = 0
     candidates = []
     for row in cells:
-        name = (row[0] or "").strip() if row else ""
-        if (not name or _TABLE_HEADER.search(_compact(name)) or _compact(name).isdigit()
-                or _AREA_CELL.search(name)):
+        name = (row[column] or "").strip() if len(row) > column else ""
+        if (not name or (columns and "complexName" not in columns and name == header) or _TABLE_HEADER.search(_compact(name))
+                or _COMPLEX_HEADER.fullmatch(_compact(name)) or _compact(name).isdigit() or _AREA_CELL.search(name)):
             continue
         if not any(_compact(name) == _compact(candidate) for candidate in candidates):
             candidates.append(name)

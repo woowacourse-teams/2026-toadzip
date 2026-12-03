@@ -1,0 +1,37 @@
+name: Convention Check
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: convention-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  convention:
+    name: Convention Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Test convention checker
+        run: python3 -B tests/ci/test_conventions.py
+      - name: Check PR title, branch and target (commit titles warn only)
+        # PR 제목·브랜치 이름은 작성자가 정하는 값이므로 환경변수로만 전달한다.
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: >-
+          python3 -B scripts/check-conventions.py pr
+          --base "$BASE_REF" --head "$HEAD_REF" --title "$PR_TITLE"
+          --commits "$BASE_SHA..$HEAD_SHA"

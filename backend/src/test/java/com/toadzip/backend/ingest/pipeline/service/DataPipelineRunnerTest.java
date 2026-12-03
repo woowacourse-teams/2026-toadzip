@@ -34,12 +34,14 @@ import com.toadzip.backend.ingest.mapping.dto.InitialRegistrationRunResponse;
 import com.toadzip.backend.ingest.mapping.dto.MyHomeComplexMappingReport;
 import com.toadzip.backend.ingest.mapping.service.MyHomeComplexMappingService;
 import com.toadzip.backend.ingest.mapping.service.MyHomeInitialRegistrationExecutionService;
+import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock.Lease;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import com.toadzip.backend.ingest.pipeline.repository.IngestOwnershipLostException;
 import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
+import com.toadzip.backend.ingest.sh.refinement.dto.ShAnnouncementRefinementReport;
 import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefinementService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
@@ -49,6 +51,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -90,6 +94,8 @@ class DataPipelineRunnerTest {
             org.mockito.Mockito.mock(ShAnnouncementCollectionService.class);
     private final GhAnnouncementCollectionService ghAnnouncementCollectionService =
             mock(GhAnnouncementCollectionService.class);
+    private final ShAnnouncementRefinementService shAnnouncementRefinementService =
+            mock(ShAnnouncementRefinementService.class);
 
     private final MyHomeInitialRegistrationExecutionService registration =
             mock(MyHomeInitialRegistrationExecutionService.class);
@@ -113,7 +119,7 @@ class DataPipelineRunnerTest {
                         resultAdapter,
                         shAnnouncementCollectionService,
                         ghAnnouncementCollectionService,
-                        mock(ShAnnouncementRefinementService.class),
+                        shAnnouncementRefinementService,
                         mock(GhAnnouncementRefinementService.class),
                         mock(DataPipelineExecutionRepository.class),
                         registration
@@ -390,6 +396,61 @@ class DataPipelineRunnerTest {
     }
 
     @Test
+    void 정제_대상이_일부만_실패하면_일부_실패로_알린다() {
+        when(lhAnnouncementRefinementService.refineAll()).thenReturn(lhRefinementReport(3, 1));
+
+        assertThatThrownBy(() -> runner.run(DataPipelineType.ANNOUNCEMENT_REFINEMENT, executionId))
+                .isInstanceOfSatisfying(DataPipelinePartialFailureException.class, exception ->
+                        assertThat(exception.cause()).isEqualTo(DataPipelineFailureCause.PARTIAL));
+    }
+
+    @Test
+    void 정제_대상이_모두_실패하면_대상_전부_실패로_알린다() {
+        when(lhAnnouncementRefinementService.refineAll()).thenReturn(lhRefinementReport(2, 2));
+
+        assertThatThrownBy(() -> runner.run(DataPipelineType.ANNOUNCEMENT_REFINEMENT, executionId))
+                .isInstanceOfSatisfying(DataPipelinePartialFailureException.class, exception ->
+                        assertThat(exception.cause()).isEqualTo(DataPipelineFailureCause.ALL_TARGETS_FAILED));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "39, 1, PARTIAL",
+            "0, 1, ALL_TARGETS_FAILED",
+            "39, 2, ALL_TARGETS_FAILED"
+    })
+    void 게시판_수집이_저장한_글이_없으면_성공한_요청이_있고_실패가_한_건뿐일_때만_일부_실패로_알린다(
+            int successfulRequestCount, int failedRequestCount, DataPipelineFailureCause cause
+    ) {
+        var refinement = mock(ShAnnouncementRefinementService.Run.class);
+        when(shAnnouncementRefinementService.begin()).thenReturn(refinement);
+        when(refinement.report()).thenReturn(new ShAnnouncementRefinementReport(12, 0, 0, 12, 0, 0, 0, 0, 0, List.of()));
+        when(shAnnouncementCollectionService.collect(any())).thenReturn(new ExternalDataCollectionReport(
+                "sh-announcement", 0, failedRequestCount, successfulRequestCount + failedRequestCount, 12, 0,
+                successfulRequestCount));
+
+        assertThatThrownBy(() -> runner.run(DataPipelineType.SH_ANNOUNCEMENT_COLLECTION, executionId))
+                .isInstanceOfSatisfying(DataPipelinePartialFailureException.class, exception ->
+                        assertThat(exception.cause()).isEqualTo(cause));
+    }
+
+    @Test
+    void 앞_단계가_일부_실패하고_뒤_단계의_요청이_모두_실패하면_첫_실패_단계로_대상_전부_실패를_알린다() {
+        when(lhAnnouncementCatalogCollectionService.collect())
+                .thenReturn(new ExternalDataCollectionReport("lh-announcement-catalog", 5, 1, 4));
+        when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY))
+                .thenReturn(new ExternalDataCollectionReport("lh-announcement-supply", 0, 3, 3));
+        when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL))
+                .thenReturn(collectionReport("lh-announcement-detail"));
+
+        assertThatThrownBy(() -> runner.run(DataPipelineType.ANNOUNCEMENT_COLLECTION, executionId))
+                .isInstanceOfSatisfying(DataPipelinePartialFailureException.class, exception -> {
+                    assertThat(exception.getStep()).isEqualTo(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG);
+                    assertThat(exception.cause()).isEqualTo(DataPipelineFailureCause.ALL_TARGETS_FAILED);
+                });
+    }
+
+    @Test
     void LH_공고목록이_일부_실패해도_LH_공급과_상세_수집을_실행한다() {
         ExternalDataCollectionReport partialFailure = new ExternalDataCollectionReport(
                 "lh-announcement-catalog", 0, 2, 4);
@@ -519,7 +580,7 @@ class DataPipelineRunnerTest {
         InOrder order = inOrder(lhAnnouncementCatalogCollectionService, collectionService, run);
         order.verify(lhAnnouncementCatalogCollectionService).collect();
         order.verify(collectionService).collectBundles(any());
-        order.verify(run).finish(any(), any());
+        order.verify(run).finish(any(), any(), eq(true));
         verify(lhAnnouncementRefinementService, never()).refineAll();
         verify(executionStateService).completeStep(eq(executionId),
                 eq(DataPipelineStep.COLLECT_REFINE_LH_ANNOUNCEMENTS), any());
@@ -627,9 +688,9 @@ class DataPipelineRunnerTest {
 
     private LhAnnouncementRefinementReport lhRefinementReport(Map<String, Integer> heldCounts, int failedCount) {
         return new LhAnnouncementRefinementReport(
-                1, 1, 0, 0, heldCounts, failedCount, 0, 0, 1, 0,
-                new LhAnnouncementRefinementReport.ComplexCounts(1, 0, 0, 0, 0, 1, 0),
-                new LhAnnouncementRefinementReport.SupplyCounts(1, 0, 0, 1, 0, 0, 1, Map.of())
+                1, 1, 0, 0, heldCounts, failedCount, 0, 1, 0,
+                new LhAnnouncementRefinementReport.ComplexCounts(1, 0, 0, 0, 1, 0),
+                new LhAnnouncementRefinementReport.SupplyCounts(1, 0, 0)
         );
     }
 
@@ -648,6 +709,14 @@ class DataPipelineRunnerTest {
     }
 
     private record CompletedStep(DataPipelineStep step, String serverResponse) {
+    }
+
+    private LhAnnouncementRefinementReport lhRefinementReport(int targetCount, int failedCount) {
+        return new LhAnnouncementRefinementReport(
+                targetCount, targetCount - failedCount, 0, 0, Map.of(), failedCount, 0, 0, 0,
+                new LhAnnouncementRefinementReport.ComplexCounts(0, 0, 0, 0, 0, 0),
+                new LhAnnouncementRefinementReport.SupplyCounts(0, 0, 0)
+        );
     }
 
     private ExternalDataCollectionReport collectionReport(String operation) {

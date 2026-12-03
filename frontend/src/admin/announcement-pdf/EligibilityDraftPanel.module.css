@@ -1,0 +1,15 @@
+.checks { list-style:none; margin:0 0 var(--ds-space-4); padding:0; }
+.check { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--ds-space-3); padding-block:var(--ds-space-3); border-bottom:1px solid var(--ds-color-divider); }
+.main { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
+.rule { margin:0; color:var(--ds-color-text); }
+.label { margin-right:var(--ds-space-3); }
+.tiers { list-style:disc; margin:var(--ds-space-1) 0 0; padding-left:var(--ds-space-5); }
+/* 반영 전 경고 상자: 공고 상세 탭의 기본 문단 여백을 누르고 아래 버튼과 띄운다. */
+.pending { margin-bottom:var(--ds-space-3); }
+.pending .pendingLine { margin:0 0 var(--ds-space-1); }
+.pending .pendingLine:last-child { margin:0; }
+.doubled { display:block; margin-top:var(--ds-space-1); color:var(--ds-color-status-upcoming); font-size:var(--admin-text-meta); }
+.source { margin:var(--ds-space-1) 0 0; color:var(--ds-color-muted-base); font-size:var(--admin-text-meta); }
+/* PDF 보정 화면 밖(공고 상세 탭)에서도 조용한 버튼이 되도록 여기서 정한다. */
+.check .exclude { flex:none; white-space:nowrap; background:transparent; color:var(--ds-color-action); box-shadow:none; border:0; padding:var(--ds-space-1) 0; min-height:var(--admin-control-height); font-size:var(--admin-text-meta); }
+.check .exclude:hover:not(:disabled) { background:transparent; color:var(--ds-color-text); }

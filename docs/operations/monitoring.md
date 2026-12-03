@@ -90,6 +90,41 @@ Node Exporter 배포와 실제 수집 대상 등록은 [DB 서버 설정](databa
 디스크 패널과 PostgreSQL 락·트랜잭션 패널도 API 선택과 무관하다. PostgreSQL은 `db_role`로
 dev·prod·shared를 구분한다. DB 연결 성공과 collector 성공까지 확인한 데이터만 표시한다.
 
+## AI 작업 큐 대시보드
+
+`Toadzip · AI 작업 큐`는 공고문 PDF 추출 작업(`ai_jobs`)의 적체를 본다.
+정의는 [`ai-jobs.json`](../../infra/grafana/dashboards/ai-jobs.json)에 있고 UID는 `toadzip-ai-jobs`다.
+등록 방법은 API·부하테스트 대시보드와 같다.
+
+- 대기는 아직 워커가 꺼내지 않은 작업(대기·재시도 대기)이다. 재시도 시각이 오지 않은 작업도 대기에 든다.
+- 대기가 줄지 않고 가장 오래 기다린 대기가 계속 커지면 워커가 멈췄거나 처리량이 모자란 것이다.
+- 처리 시간은 최근 24시간에 성공한 작업의 **첫 시작부터 완료까지**다. 재시도한 작업은 재시도 대기 시간이 들어간다.
+- 실패 수는 최근 24시간에 실패로 끝난 작업이다. 관리자 취소와 마감 초과도 실패로 센다.
+- 백엔드가 큐를 읽지 못하거나 수집이 끊기면 값은 `—`다. 대기 0과 구분한다.
+- 값은 활성 색상 백엔드가 DB를 읽어 만들고, 10초 안의 수집은 같은 값을 다시 쓴다.
+
+## 공고 수집 경보
+
+[`ingest.json`](../../infra/grafana/alerting/ingest.json)은 [자동 실행](ingest/execution-controls.md#자동-실행)의 두 경보다.
+`api.json`과 같이 자동 provisioning 디렉터리 밖에 두고 `team-discord` 수신 경로를 쓴다.
+
+- `Announcement collection stale`: 환경·유형별로 마지막 성공에서 7시간이 지나 5분간 이어지면 알린다.
+  자동 실행 간격(3시간)으로 두 번 연속 성공하지 못한 때다. 간격을 바꾸면 이 기준도 함께 바꾼다.
+  한 번도 성공하지 않은 유형은 값이 비어 있어 이 경보가 아니라 연속 실패 경보가 잡는다.
+- `Announcement collection failing`: 마지막 성공 뒤 실패가 3회 이상이면 알린다.
+- 두 경보의 성공은 대상 일부만 실패한 실행(`PARTIAL`)을 포함한다. 그 대상은 운영 홈의 '미해결 수집·정제 실패'로 본다.
+  실패한 단계의 대상이 모두 실패한 실행(`ALL_TARGETS_FAILED`)은 실패로 센다.
+  LH 최근분 실행과 SH·GH 실행은 대상이 몇 건뿐이라 실패가 한 건뿐이면 이 판정을 하지 않는다([자동 실행](ingest/execution-controls.md#자동-실행)).
+- 자동 수집·추출 스위치를 끈 환경은 두 지표 값이 비어 있어 두 경보 모두 울리지 않는다. 끈 뒤 다음 확인(최대 10분)부터 비운다.
+  7시간 넘게 꺼 두었다가 켜면 유형별 첫 수집이 끝나 지표에 반영될 때까지(유형을 하나씩 시작하므로 길게는 30~40분) `Announcement collection stale`이 울릴 수 있다.
+
+```shell
+python3 tests/monitoring/ingest_alert_cases.py > .local/verification/monitoring/ingest-alerts.yml
+docker run --rm --network none --entrypoint promtool \
+  --mount type=bind,src="$PWD/.local/verification/monitoring",dst=/tests,readonly \
+  prom/prometheus:v3.14.0 test rules /tests/ingest-alerts.yml
+```
+
 ## 대시보드 조회식 검증
 
 실제 JSON의 PromQL을 사용해 개발·운영 분리, API별 p95, 오류율과 무트래픽 처리를 검사한다.
@@ -111,6 +146,15 @@ python3 tests/monitoring/db_host_cases.py > .local/verification/monitoring/db-ho
 docker run --rm --entrypoint promtool \
   --mount type=bind,src="$PWD/.local/verification/monitoring",dst=/tests,readonly \
   prom/prometheus:v3.14.0 test rules /tests/db-host-tests.yml
+```
+
+AI 작업 큐 조회식은 환경 분리와 수집 실패를 검사한다.
+
+```shell
+python3 tests/monitoring/ai_jobs_cases.py > .local/verification/monitoring/ai-jobs.yml
+docker run --rm --network none --entrypoint promtool \
+  --mount type=bind,src="$PWD/.local/verification/monitoring",dst=/tests,readonly \
+  prom/prometheus:v3.14.0 test rules /tests/ai-jobs.yml
 ```
 
 prod 고정 집계, 디스크 계산, DB 락과 수집 실패를 검증한다.

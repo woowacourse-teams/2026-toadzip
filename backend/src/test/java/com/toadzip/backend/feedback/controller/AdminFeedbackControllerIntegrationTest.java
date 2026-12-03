@@ -44,7 +44,7 @@ class AdminFeedbackControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].id").value(latest))
                 .andExpect(jsonPath("$.data.items[0].content").value("최신 의견\n두 번째 줄"))
-                .andExpect(jsonPath("$.data.items[0].surveyAnswer").isEmpty())
+                .andExpect(jsonPath("$.data.items[0].surveyAnswer").doesNotExist())
                 .andExpect(jsonPath("$.data.items[0].createdAt").value("2026-10-07T10:00:00Z"))
                 .andExpect(jsonPath("$.data.totalElements").value(3))
                 .andExpect(jsonPath("$.data.totalPages").value(3))
@@ -135,9 +135,8 @@ class AdminFeedbackControllerIntegrationTest {
     @Test
     void 인증된_처리자와_결과를_기록하고_상태로_검색하며_오래된_수정을_거절한다() throws Exception {
         long id = feedback("연결 오류", "2026-10-07T10:00:00Z");
-        jdbc.sql("UPDATE feedback SET survey_answer='NOT_DISAPPOINTED' WHERE id=:id").param("id", id).update();
         mockMvc.perform(get(ENDPOINT + "/" + id).with(user("operator").roles("ADMIN")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.surveyAnswer").value("NOT_DISAPPOINTED"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.surveyAnswer").doesNotExist());
         String body = """
                 {"version":0,"status":"DONE","note":"공고 연결을 수정하고 공개 결과 확인",
                  "relatedResource":"","relatedId":null}
@@ -147,9 +146,9 @@ class AdminFeedbackControllerIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("DONE"))
                 .andExpect(jsonPath("$.data.version").value(1)).andExpect(jsonPath("$.data.actor").value("operator"))
                 .andExpect(jsonPath("$.data.processedAt").isNotEmpty())
-                .andExpect(jsonPath("$.data.surveyAnswer").value("NOT_DISAPPOINTED"));
+                .andExpect(jsonPath("$.data.surveyAnswer").doesNotExist());
         mockMvc.perform(get(ENDPOINT + "/" + id).with(user("operator").roles("ADMIN")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.surveyAnswer").value("NOT_DISAPPOINTED"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.surveyAnswer").doesNotExist());
         mockMvc.perform(get(ENDPOINT).with(user("operator").roles("ADMIN")).param("status", "DONE"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1));
         mockMvc.perform(get(ENDPOINT).with(user("operator").roles("ADMIN")).param("status", "OPEN"))
@@ -181,6 +180,105 @@ class AdminFeedbackControllerIntegrationTest {
                         .contentType("application/json").content("""
                                 {"version":0,"status":"IN_PROGRESS","note":"확인 중", "relatedResource":""}
                                 """)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 설문만_남긴_본문이_빈_기존_의견도_조회하고_처리할_수_있다() throws Exception {
+        long id = feedback("", "2026-11-04T10:00:00Z");
+        mockMvc.perform(get(ENDPOINT).with(user("operator").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].content").value(""));
+        mockMvc.perform(get(ENDPOINT + "/" + id).with(user("operator").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").value(""));
+        mockMvc.perform(put(ENDPOINT + "/" + id).with(user("operator").roles("ADMIN")).with(csrf())
+                        .contentType("application/json").content("""
+                                {"version":0,"status":"DONE","note":"설문 응답만 있어 확인 완료",
+                                 "relatedResource":"","relatedId":null}
+                                """))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("DONE"))
+                .andExpect(jsonPath("$.data.content").value(""));
+    }
+
+    @Test
+    void 상태별_건수와_전체_건수를_한_번에_반환하고_없는_상태는_0이다() throws Exception {
+        feedback("접수 1", "2026-10-07T10:00:00Z");
+        feedback("접수 2", "2026-10-07T10:00:00Z");
+        feedback("진행", "2026-10-07T10:00:00Z", "IN_PROGRESS");
+        feedback("완료", "2026-10-07T10:00:00Z", "DONE");
+
+        mockMvc.perform(get(ENDPOINT + "/counts").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.OPEN").value(2))
+                .andExpect(jsonPath("$.data.IN_PROGRESS").value(1))
+                .andExpect(jsonPath("$.data.ON_HOLD").value(0))
+                .andExpect(jsonPath("$.data.DONE").value(1))
+                .andExpect(jsonPath("$.data.total").value(4));
+    }
+
+    @Test
+    void 의견이_없어도_모든_상태_건수가_0으로_내려간다() throws Exception {
+        mockMvc.perform(get(ENDPOINT + "/counts").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.OPEN").value(0))
+                .andExpect(jsonPath("$.data.IN_PROGRESS").value(0))
+                .andExpect(jsonPath("$.data.ON_HOLD").value(0))
+                .andExpect(jsonPath("$.data.DONE").value(0))
+                .andExpect(jsonPath("$.data.total").value(0));
+    }
+
+    @Test
+    void 상태별_건수는_검색어_조건만_반영하고_대소문자와_와일드카드를_목록과_같게_처리한다() throws Exception {
+        feedback("CS 개선 100%_! 표시", "2026-10-07T10:00:00Z", "ON_HOLD");
+        feedback("cs 개선 요청", "2026-10-07T10:00:00Z");
+        feedback("100회 검색", "2026-10-07T10:00:00Z", "ON_HOLD");
+
+        mockMvc.perform(get(ENDPOINT + "/counts").with(user("admin").roles("ADMIN")).param("keyword", " Cs "))
+                .andExpect(jsonPath("$.data.OPEN").value(1))
+                .andExpect(jsonPath("$.data.ON_HOLD").value(1))
+                .andExpect(jsonPath("$.data.total").value(2));
+        mockMvc.perform(get(ENDPOINT + "/counts").with(user("admin").roles("ADMIN")).param("keyword", "%_!"))
+                .andExpect(jsonPath("$.data.OPEN").value(0))
+                .andExpect(jsonPath("$.data.ON_HOLD").value(1))
+                .andExpect(jsonPath("$.data.total").value(1));
+    }
+
+    @Test
+    void 상태별_건수는_관리자만_조회하고_검색어_길이를_제한한다() throws Exception {
+        mockMvc.perform(get(ENDPOINT + "/counts")).andExpect(status().isUnauthorized());
+        long memberId = users.saveAndFlush(User.create(
+                "authorization-test:" + java.util.UUID.randomUUID(), LocalDateTime.now())).getId();
+        mockMvc.perform(get(ENDPOINT + "/counts").with(user(Long.toString(memberId)).roles("USER")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(ENDPOINT + "/counts").with(user("admin").roles("ADMIN")).param("keyword", "가".repeat(201)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 처리_저장은_사용자가_붙인_관련_대상을_바꾸지_않는다() throws Exception {
+        long id = jdbc.sql("""
+                INSERT INTO feedback (content, created_at, related_resource, related_id)
+                VALUES ('공고 정보가 달라요', '2026-10-07T10:00:00Z'::timestamptz, 'ANNOUNCEMENT', 77) RETURNING id
+                """).query(Long.class).single();
+        mockMvc.perform(put(ENDPOINT + "/" + id).with(user("operator").roles("ADMIN")).with(csrf())
+                        .contentType("application/json").content("""
+                                {"version":0,"status":"IN_PROGRESS","note":"확인 중",
+                                 "relatedResource":"","relatedId":null}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.data.relatedResource").value("ANNOUNCEMENT"))
+                .andExpect(jsonPath("$.data.relatedId").value(77))
+                .andExpect(jsonPath("$.data.relatedName").value((Object) null));
+        org.assertj.core.api.Assertions.assertThat(jdbc.sql(
+                "SELECT related_resource || ':' || related_id FROM feedback WHERE id = :id")
+                .param("id", id).query(String.class).single()).isEqualTo("ANNOUNCEMENT:77");
+    }
+
+    private long feedback(String content, String createdAt, String status) {
+        return jdbc.sql("""
+                INSERT INTO feedback (content, created_at, status) VALUES (:content, :createdAt::timestamptz, :status)
+                RETURNING id
+                """).param("content", content).param("createdAt", createdAt).param("status", status)
+                .query(Long.class).single();
     }
 
     private long feedback(String content, String createdAt) {

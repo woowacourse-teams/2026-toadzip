@@ -25,10 +25,16 @@ import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcType;
@@ -69,6 +75,14 @@ public class Announcement {
     @Column(nullable = false)
     @org.hibernate.annotations.ColumnDefault("false")
     private boolean sourceReviewRequired;
+
+    /** 마지막 정제가 본 기관 원천(기본 정보·LH 일정)의 지문이다. */
+    @Column(length = 64)
+    private String sourceFingerprint;
+
+    /** 관리자가 원천 변경 확인을 마칠 때 본 원천 지문이다. 원천이 이 지문과 같으면 원천 검토 대상으로 다시 표시하지 않는다. */
+    @Column(length = 64)
+    private String sourceReviewAcknowledgedFingerprint;
 
     private java.time.Instant adminUpdatedAt;
 
@@ -144,13 +158,13 @@ public class Announcement {
 
     private String lhPanId;
 
-    /** 이전 아티팩트가 만든 공고는 정제가 공급행을 덮지 않도록 공고문 소유로 둔다. */
-    @Enumerated(EnumType.STRING)
-    @org.hibernate.annotations.ColumnDefault("'ANNOUNCEMENT_DOCUMENT'")
-    @Column(nullable = false, length = 30)
-    private SupplyOwner supplyOwner;
+    /**
+     * 공고 공급표(정본)를 관리자가 처음 쓴 시각(PDF 보정·작업실 적용, 등록, JSON 등록, 준비 데이터로 정본 시작). 비어 있으면 공개·관리
+     * 조회는 기관 준비 데이터(agency_supply_lines)를 보인다. 한번 세우면 정본 행을 다 지워도 준비 데이터로 돌아가지 않는다.
+     */
+    private java.time.Instant supplyConfirmedAt;
 
-    /** 공고문 소유 공고가 확정할 때 본 LH·GH 공급 원천 지문. 그 뒤 원천이 바뀌었는지 판단하는 기준이다. 한 공고는 한 기관 원천만 가진다. */
+    /** 마지막 정제가 본 LH·GH 공급 원천 지문. 정본을 확정한 뒤 원천이 바뀌었는지 판단하는 기준이다. 한 공고는 한 기관 원천만 가진다. */
     @Column(length = 64)
     private String lhSupplyFingerprint;
 
@@ -218,8 +232,6 @@ public class Announcement {
         validateNonNegativeIfPresent(actualCompetitionRate, "실제 경쟁률");
         validateNonNegativeIfPresent(predictedCompetitionRate, "예상 경쟁률");
         this.sourceAnnouncementIdentifier = sourceAnnouncementIdentifier;
-        supplyOwner = AnnouncementOrigin.of(sourceAnnouncementIdentifier, null) == AnnouncementOrigin.ADMIN_ENTRY
-                ? SupplyOwner.ANNOUNCEMENT_DOCUMENT : SupplyOwner.LH_SOURCE;
         this.previousSourceAnnouncementIdentifier = previousSourceAnnouncementIdentifier;
         this.previousAnnouncement = previousAnnouncement;
         this.name = name;
@@ -280,11 +292,29 @@ public class Announcement {
         if (previousAnnouncement != null || adminModified || adminDeleted) {
             return false;
         }
+        if (previous.descendsFrom(this)) {
+            throw new IllegalArgumentException("이 공고를 거쳐 이어진 공고를 이전 공고로 이으면 순환이 됩니다.");
+        }
         status = revisionType;
         previousAnnouncement = previous;
         previousSourceAnnouncementIdentifier = previous.getSourceAnnouncementIdentifier();
         previousLhPanId = previous.getLhPanId();
         return true;
+    }
+
+    /**
+     * 이전 공고를 따라 올라가다 ancestor를 만나면 참이다. 이런 공고를 ancestor의 이전 공고로 고르면 서로를 가리키는 순환이 된다.
+     * 이전 공고는 지연 로딩 프록시라 식별자로 비교하고, 이미 저장된 순환이 있어도 끝나도록 지나온 공고를 기억한다.
+     */
+    public boolean descendsFrom(Announcement ancestor) {
+        Set<Long> visited = new HashSet<>();
+        for (Announcement current = previousAnnouncement; current != null && visited.add(current.getId());
+                current = current.getPreviousAnnouncement()) {
+            if (current.getId().equals(ancestor.getId())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void confirmLhPanId(String panId) {
@@ -353,7 +383,6 @@ public class Announcement {
         announcement.provider = provider;
         announcement.postedDate = postedDate;
         announcement.originalUrl = originalUrl;
-        announcement.supplyOwner = SupplyOwner.ANNOUNCEMENT_DOCUMENT;
         announcement.releaseStatus = AnnouncementReleaseStatus.UNCONFIRMED;
         return announcement;
     }
@@ -456,44 +485,26 @@ public class Announcement {
         return AnnouncementOrigin.of(sourceAnnouncementIdentifier, lhPanId);
     }
 
-    /**
-     * 관리자가 공급정보를 고치면 공고문이 주인이 된다. 정제는 이 공고의 공급행을 원천 값으로 다시 만들지 않는다. 기준 지문은 관리자가
-     * 보고 저장한 LH 원천, 곧 마지막 정제가 남긴 지문을 그대로 둔다. 저장 전에 새로 수집된 LH 변경도 다음 정제가 재확인으로 알린다.
-     */
-    public void takeSupplyFromDocument() {
-        supplyOwner = SupplyOwner.ANNOUNCEMENT_DOCUMENT;
-        supplyRecheckRequired = false;
+    /** 공고 공급표(정본)가 쓰였음을 남긴다. 이미 확정한 공고는 처음 확정한 시각을 지킨다. */
+    public void confirmSupply() {
+        if (supplyConfirmedAt == null) {
+            supplyConfirmedAt = java.time.Instant.now();
+        }
     }
 
-    public boolean suppliedByLh() {
-        return supplyOwner == SupplyOwner.LH_SOURCE;
+    public boolean isSupplyConfirmed() {
+        return supplyConfirmedAt != null;
     }
 
     /**
-     * GH 공급행 틀의 원천 지문을 본다. 관리자가 공급행을 맡기 전에는 정제가 틀을 원천에 맞추므로 기준만 바꾸고, 맡은 뒤 원천이 바뀌면 공급
-     * 재확인 대상으로 표시한다. 기준이 없던 공고는 이번 지문을 기준으로 남긴다. 재확인이 새로 켜졌을 때 true다.
+     * 매 정제가 이번 기관(LH·GH) 원천 공급의 지문을 받는다. 정본을 확정하기 전에는 준비 데이터가 원천을 따르므로 기준만 바꾼다. 확정한
+     * 뒤 기준과 다르면 공급 재확인 대상으로 표시하고 기준을 이번 지문으로 바꾼다. 기준이 없던 공고는 이번 지문을 기준으로 남긴다.
+     * 재확인이 새로 켜졌을 때 true다.
      */
-    public boolean observeAgencySupply(String fingerprint, boolean adminOwned) {
+    public boolean observeAgencySupply(String fingerprint) {
         String previous = lhSupplyFingerprint;
         lhSupplyFingerprint = fingerprint;
-        if (!adminOwned || previous == null || previous.equals(fingerprint) || supplyRecheckRequired) {
-            return false;
-        }
-        supplyRecheckRequired = true;
-        return true;
-    }
-
-    /**
-     * 매 정제가 이번 LH 원천 공급의 지문을 받는다. LH 소유 공고는 지문을 기준으로 남기기만 한다. 공고문 소유 공고는 기준과 다르면 재확인
-     * 대상이 되고 기준을 이번 지문으로 바꾼다. 기준이 없던 공고는 이번 지문을 기준으로 남긴다. 재확인이 새로 켜졌을 때 true다.
-     */
-    public boolean observeLhSupply(String fingerprint) {
-        if (suppliedByLh() || lhSupplyFingerprint == null || lhSupplyFingerprint.equals(fingerprint)) {
-            lhSupplyFingerprint = fingerprint;
-            return false;
-        }
-        lhSupplyFingerprint = fingerprint;
-        if (supplyRecheckRequired) {
+        if (!isSupplyConfirmed() || previous == null || previous.equals(fingerprint) || supplyRecheckRequired) {
             return false;
         }
         supplyRecheckRequired = true;
@@ -507,12 +518,12 @@ public class Announcement {
                 values.postedDate(), values.applicationStartDate(), values.applicationEndDate(),
                 values.winnerAnnouncementDate(), values.originalUrl(), null, 0, null, null, null);
         announcement.lhPanId = panId;
-        announcement.supplyOwner = SupplyOwner.LH_SOURCE;
         return announcement;
     }
 
     /**
-     * LH 값으로 공고를 갱신한다. 관리자가 고친 공고는 덮지 않고 원천 값이 다르면 원천 검토 대상으로 표시한다. 휴지통 공고는 바꾸지 않는다.
+     * LH 값으로 공고를 갱신한다. 관리자가 고치거나 정본을 확정한 공고는 덮지 않고 원천 값이 다르면 원천 검토 대상으로 표시한다. 휴지통
+     * 공고는 바꾸지 않는다.
      * 관리자가 확정한 접수 기간·정정 연결·공고 상태와 원천에 없는 당첨자 발표일은 그대로 둔다.
      */
     public boolean updateFromLh(LhAnnouncementValues values) {
@@ -523,10 +534,10 @@ public class Announcement {
                 Objects.requireNonNullElse(values.winnerAnnouncementDate(), winnerAnnouncementDate),
                 values.originalUrl(), correctionCancellationReason, viewCount, actualCompetitionRate,
                 predictedCompetitionRate, receptionPlaces);
-        if (adminModified && !hasSameSourceValues(incoming)) {
+        if (keepsBasicInfo() && !adminDeleted && !hasSameSourceValues(incoming)) {
             sourceReviewRequired = true;
         }
-        if (adminModified || adminDeleted || hasSameSourceValues(incoming)) {
+        if (keepsBasicInfo() || adminDeleted || hasSameSourceValues(incoming)) {
             return false;
         }
         applySourceValues(incoming);
@@ -534,7 +545,7 @@ public class Announcement {
     }
 
     /**
-     * GH·SH 원천 값으로 미확정 공고의 공고명·게시일·원문 URL을 맞춘다. 공개됐거나 관리자가 고친 공고는 덮지 않고, 원천 값이
+     * GH·SH 원천 값으로 미확정 공고의 공고명·게시일·원문 URL을 맞춘다. 공개됐거나 관리자가 고치거나 정본을 확정한 공고는 덮지 않고, 원천 값이
      * 다르면 원천 검토 대상으로 표시한다. 휴지통 공고는 바꾸지 않는다. 값을 바꿨으면 true다.
      */
     public boolean updateFromAgencySource(String name, LocalDate postedDate, String originalUrl) {
@@ -546,7 +557,7 @@ public class Announcement {
         if (same || adminDeleted) {
             return false;
         }
-        if (adminModified || isPublished()) {
+        if (keepsBasicInfo() || isPublished()) {
             sourceReviewRequired = true;
             return false;
         }
@@ -558,7 +569,7 @@ public class Announcement {
 
     /**
      * 원천 본문에서 읽은 접수기간·당첨자 발표일 후보를 미확정 공고에 채운다. 관리자가 고치거나 일정을 확인하기 전까지는 원천이 이 값을
-     * 가지므로 원천을 따라 바꾸고(읽지 못한 값은 비운다), 그 뒤나 공개된 공고는 덮지 않고 원천이 읽은 값이 다르면 원천 검토 대상으로
+     * 가지므로 원천을 따라 바꾸고(읽지 못한 값은 비운다), 그 뒤나 공개됐거나 정본을 확정한 공고는 덮지 않고 원천이 읽은 값이 다르면 원천 검토 대상으로
      * 표시한다. 휴지통 공고는 바꾸지 않는다. 시작일이 종료일보다 늦은 기간은 버린다. 값을 바꿨으면 true다.
      */
     public boolean observeSourceSchedule(LocalDate startDate, LocalDate endDate, LocalDate winnerDate) {
@@ -571,7 +582,7 @@ public class Announcement {
         if (same || adminDeleted) {
             return false;
         }
-        if (adminModified || applicationScheduleReviewed || isPublished()) {
+        if (keepsBasicInfo() || applicationScheduleReviewed || isPublished()) {
             // 원천이 읽지 못한 값은 관리자가 채운 값과 다르다고 보지 않는다.
             boolean readDifferently = startDate != null && !startDate.equals(applicationStartDate)
                     || endDate != null && !endDate.equals(applicationEndDate)
@@ -586,18 +597,84 @@ public class Announcement {
     }
 
     /**
-     * 기관 게시판이 준 공급유형을 미확정 공고에 채운다. 관리자가 고치기 전까지는 원천을 따르고, 그 뒤나 공개된 공고는 덮지 않고
+     * 기관 게시판이 준 공급유형을 미확정 공고에 채운다. 관리자가 고치기 전까지는 원천을 따르고, 그 뒤나 공개됐거나 정본을 확정한 공고는 덮지 않고
      * 원천 값이 다르면 원천 검토 대상으로 표시한다. 원천 유형을 알 수 없으면(null) 있던 값을 지우지 않는다. 값을 바꿨으면 true다.
      */
     public boolean observeSourceSupplyType(RentalType sourceSupplyType) {
         if (sourceSupplyType == null || sourceSupplyType == supplyType || adminDeleted) {
             return false;
         }
-        if (adminModified || isPublished()) {
+        if (keepsBasicInfo() || isPublished()) {
             sourceReviewRequired = true;
             return false;
         }
         supplyType = sourceSupplyType;
+        return true;
+    }
+
+    /**
+     * 기관 원천이 기본 정보(공고명·유형·게시일·일정·원문 URL·접수처 등)를 더는 덮지 않는 공고다. 관리자가 고쳤거나, 공고문으로 정본을
+     * 확정해 관리자가 공고문과 대조한 공고다. 원천 값이 달라지면 덮지 않고 원천 검토 대상으로 알린다.
+     */
+    private boolean keepsBasicInfo() {
+        return adminModified || isSupplyConfirmed();
+    }
+
+    /** 정본을 확정해 원천이 바꾸지 않는 행(LH 일정 등)이 원천과 달라졌음을 남긴다. 휴지통 공고는 표시하지 않는다. */
+    public void requireSourceReview() {
+        if (!adminDeleted) {
+            sourceReviewRequired = true;
+        }
+    }
+
+    /**
+     * 이번 정제가 본 기관 원천 값(기본 정보·LH 일정)을 지문으로 남긴다. 정제는 원천 값을 공고에 다 맞춘 뒤 마지막에 부른다. 관리자가
+     * 확인을 마친 원천과 같으면 갱신이 켠 원천 검토 표시를 다시 끈다. 이미 확인한 차이는 원천이 다시 바뀔 때까지 알리지 않는다.
+     */
+    public void observeSourceValues(List<String> values) {
+        sourceFingerprint = fingerprint(values);
+        if (sourceFingerprint.equals(sourceReviewAcknowledgedFingerprint)) {
+            sourceReviewRequired = false;
+        }
+    }
+
+    /**
+     * 관리자가 원천 변경을 확인했다. 지금 원천 값과의 차이는 원천이 다시 바뀔 때까지 알리지 않는다. 확인할 원천 변경이 없거나 휴지통
+     * 공고면 거절한다.
+     */
+    public void acknowledgeSourceReview() {
+        if (adminDeleted) {
+            throw new IllegalStateException("휴지통에서 복구한 뒤 확인해 주세요.");
+        }
+        if (!sourceReviewRequired) {
+            throw new IllegalStateException("확인할 원천 변경이 없습니다.");
+        }
+        sourceReviewAcknowledgedFingerprint = sourceFingerprint;
+        sourceReviewRequired = false;
+        adminUpdatedAt = java.time.Instant.now();
+    }
+
+    private static String fingerprint(List<String> values) {
+        String joined = String.join("\u001e", values.stream().map(value -> Objects.toString(value, "")).toList());
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(joined.getBytes(StandardCharsets.UTF_8)));
+        }
+        catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    /**
+     * 관리자가 고치지 않은 확정 공고의 정정 사유를 원천 값으로 맞춘다. 정정 증빙으로 사유를 확정했거나 원천이 사유를 주지 않으면 그대로
+     * 둔다. 값을 바꿨으면 true다.
+     */
+    private boolean followsSourceCorrectionReason(String sourceCorrectionReason) {
+        if (adminModified || adminDeleted || revisionEvidenceUrl != null || sourceCorrectionReason == null
+                || sourceCorrectionReason.equals(correctionCancellationReason)) {
+            return false;
+        }
+        correctionCancellationReason = sourceCorrectionReason;
         return true;
     }
 
@@ -608,12 +685,27 @@ public class Announcement {
         return source;
     }
 
+    /**
+     * 관리자가 공급정보를 보고 저장했다. 재확인 표시를 끈다(정본 확정은 공급표 쓰기가 한다). 기준 지문은 마지막 정제가 남긴 지문을
+     * 그대로 둔다. 저장 전에 새로 수집된 원천 변경도 다음 정제가 재확인으로 알린다.
+     */
     public void recordAdminSupplyChange() {
-        takeSupplyFromDocument();
+        supplyRecheckRequired = false;
         adminUpdatedAt = java.time.Instant.now();
     }
 
-    /** 접수 일정은 공급정보가 아니므로 공급정보 소유를 바꾸지 않는다. */
+    /**
+     * 관리자가 공고문(PDF)으로 공고를 확인했다. 확정한 공고는 공급정보도 확인한 것이라 재확인 표시를 끈다. 확정 전 공고는 확정하지
+     * 않는다: 공급표를 쓰지 않은 확인으로 빈 정본을 확정하면 공개 화면의 준비 데이터가 사라진다. 공급표를 쓰면 쓰기가 확정한다.
+     */
+    public void recordAdminDocumentReview() {
+        if (isSupplyConfirmed()) {
+            supplyRecheckRequired = false;
+        }
+        adminUpdatedAt = java.time.Instant.now();
+    }
+
+    /** 접수 일정은 공급정보가 아니므로 공급 확정을 바꾸지 않는다. */
     public void recordAdminScheduleChange() {
         adminUpdatedAt = java.time.Instant.now();
     }
@@ -709,17 +801,21 @@ public class Announcement {
         replaceReceptionPlaces(incoming.receptionPlaces);
     }
 
-    /** LH 상세로 정정 사유와 접수처를 보강한다. 원천 접수처가 비어 있으면 저장된 접수처를 그대로 둔다. */
+    /**
+     * LH 상세로 정정 사유와 접수처를 보강한다. 원천 접수처가 비어 있으면 저장된 접수처를 그대로 둔다. 관리자가 고치거나 정본을 확정한
+     * 공고는 접수처를 덮지 않고, 원천 접수처가 다르면 원천 검토 대상으로 표시한다. 관리자가 고칠 수 없는 정정 사유는 정본만 확정한
+     * 공고에서 계속 원천을 따른다.
+     */
     public boolean enrichFromLh(String panId, String correctionReason, List<ReceptionPlace> receptionPlaces) {
         receptionPlaces = receptionPlaces == null ? List.of() : receptionPlaces;
         boolean sourceHasReception = !receptionPlaces.isEmpty();
-        if (adminModified || adminDeleted) {
+        if (keepsBasicInfo() || adminDeleted) {
             // 관리자는 LH가 준 접수처 곁에 공고문의 다른 접수처(인터넷 접수 등)를 더하거나 안내 문구를 붙일 수 있다.
             // LH 접수처가 목록에 그대로 있으면(안내 문구는 빼고 비교) 원천 변경이 아니다.
-            if (adminModified && sourceHasReception && !containsReceptionPlaces(receptionPlaces)) {
+            if (keepsBasicInfo() && !adminDeleted && sourceHasReception && !containsReceptionPlaces(receptionPlaces)) {
                 sourceReviewRequired = true;
             }
-            return false;
+            return followsSourceCorrectionReason(correctionReason);
         }
         if (lhPanIdReviewed && !Objects.equals(lhPanId, panId)) {
             throw new IllegalArgumentException("확인된 LH 공고의 원천을 바꿀 수 없습니다.");

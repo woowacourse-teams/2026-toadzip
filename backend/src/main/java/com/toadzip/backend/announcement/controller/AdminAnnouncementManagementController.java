@@ -6,8 +6,6 @@ import com.toadzip.backend.admin.dto.AdminDataSummary;
 import com.toadzip.backend.admin.dto.AdminPage;
 import com.toadzip.backend.admin.dto.AdminSearch;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateRequest;
-import com.toadzip.backend.announcement.dto.request.AdminSupplyRowUpdateRequest;
-import com.toadzip.backend.announcement.dto.request.AdminSupplyTargetUpdateRequest;
 import com.toadzip.backend.announcement.dto.response.AdminAnnouncementDetail;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
 import com.toadzip.backend.global.response.ApiResponse;
@@ -43,8 +41,9 @@ public class AdminAnnouncementManagementController {
     public ApiResponse<AdminPage<AdminDataSummary>> search(@Valid @ModelAttribute AdminSearch search,
             @RequestParam(defaultValue = "0") @Min(0) long complexId,
             @RequestParam(defaultValue = "") String applicationStatus,
-            @RequestParam(defaultValue = "") String attention) {
-        return new ApiResponse<>(service.search(search, complexId, applicationStatus, attention));
+            @RequestParam(defaultValue = "") String attention,
+            @RequestParam(defaultValue = "") String stage) {
+        return new ApiResponse<>(service.search(search, complexId, applicationStatus, attention, stage));
     }
 
     @GetMapping("/{id}")
@@ -78,27 +77,18 @@ public class AdminAnnouncementManagementController {
         }
     }
 
+    @PostMapping("/{id}/source-review/acknowledge")
+    public ResponseEntity<Void> acknowledgeSourceReview(@PathVariable long id, @RequestParam @Min(0) long version,
+            Principal principal) {
+        try (var lease = ownership.acquire()) {
+            service.acknowledgeSourceReview(id, version, principal.getName());
+            return ResponseEntity.noContent().build();
+        }
+    }
+
     @GetMapping("/{id}/changes")
     public ApiResponse<List<AdminChangeResponse>> history(@PathVariable long id,
             @RequestParam(defaultValue = "0") @Min(0) int page) {
         return new ApiResponse<>(service.history(id, page));
     }
-
-    @PutMapping("/{id}/supply-targets/{targetId}")
-    public ApiResponse<AdminAnnouncementDetail> updateTarget(@PathVariable long id, @PathVariable long targetId,
-            @Valid @RequestBody AdminSupplyTargetUpdateRequest request, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(service.updateTarget(id, targetId, request, principal.getName()));
-        }
-    }
-
-    @PutMapping("/{id}/supply-rows/{rowId}")
-    public ApiResponse<AdminAnnouncementDetail> updateRow(@PathVariable long id, @PathVariable long rowId,
-            @Valid @RequestBody AdminSupplyRowUpdateRequest request,
-            Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(service.updateRow(id, rowId, request, principal.getName()));
-        }
-    }
-
 }

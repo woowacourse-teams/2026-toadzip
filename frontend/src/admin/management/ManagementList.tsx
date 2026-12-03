@@ -1,5 +1,5 @@
 import { ListFilters } from '../shared/ListFilters'
-import { applicationStatuses, attentionReasons } from './listFilterLabels'
+import { applicationStatusFilters, attentionReasons, processingStages } from './listFilterLabels'
 import { ListPagination } from './ListPagination'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -11,6 +11,7 @@ import styles from './ManagementList.module.css'
 import { managementListParams } from './managementNavigation'
 import { verificationStatuses } from './complexVerificationContract'
 import { verificationStatusLabels } from './complexVerificationPresentation'
+import { useConfirm } from '../shared/ConfirmDialog'
 
 export function ManagementList({ resource, embedded = false, compact = false, refresh = 0 }: { resource: ManagementResource; embedded?: boolean; compact?: boolean; refresh?: number }) {
   const [params, setParams] = useSearchParams()
@@ -20,6 +21,7 @@ export function ManagementList({ resource, embedded = false, compact = false, re
   const [checked, setChecked] = useState<Set<number>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
   const [bulkNotice, setBulkNotice] = useState('')
+  const [confirm, confirmDialog] = useConfirm()
   const search = (embedded ? managementListParams(params, resource) : params).toString()
   const activeParams = new URLSearchParams(search)
   const filterParams = new URLSearchParams(search)
@@ -38,7 +40,9 @@ export function ManagementList({ resource, embedded = false, compact = false, re
   async function bulk() {
     if (!checked.size || bulkBusy) return
     const action = trashView ? '복구' : '휴지통으로 이동'
-    if (!window.confirm(`${title} ${checked.size}개를 ${action}할까요?${trashView ? '' : ' 휴지통에서 다시 복구할 수 있습니다.'}`)) return
+    if (!(await confirm({ title: `${title} ${checked.size}개를 ${action}할까요?`,
+      body: trashView ? '복구하면 다시 서비스 조회 대상이 됩니다.' : '서비스 검색·상세에서 제외됩니다. 휴지통에서 다시 복구할 수 있습니다.',
+      confirmLabel: trashView ? '복구' : '휴지통으로 이동' }))) return
     setBulkBusy(true); setBulkNotice('')
     const failed: string[] = []
     // 삭제·복구는 항목마다 최신 버전이 필요해 하나씩 조회한 뒤 처리한다.
@@ -92,12 +96,13 @@ export function ManagementList({ resource, embedded = false, compact = false, re
       if (!value) return []
       const label = key === 'region' ? provinces.find(([code]) => code === value)?.[1] ?? value
         : key === 'verification' ? verificationStatusLabels[value as keyof typeof verificationStatusLabels] ?? value
-        : applicationStatuses[value] ?? labels[value] ?? value
+        : applicationStatusFilters[value] ?? labels[value] ?? value
       return [{ key, label }]
     }),
     ...[['review', '재검토'], ['recruiting', '모집중'], ['missingCoordinates', '좌표 미확인']].flatMap(([key, label]) =>
       activeParams.get(key) === 'true' ? [{ key, label }] : []),
     ...(attention ? [{ key: 'attention', label: attentionReasons[attention] ?? attention }] : []),
+    ...(activeParams.get('stage') ? [{ key: 'stage', label: processingStages[activeParams.get('stage') ?? ''] ?? activeParams.get('stage') ?? '' }] : []),
     ...(activeParams.get('complexId') ? [{ key: 'complexId', label: '연결 단지' }] : []),
   ]
   const providerFilter = <label>기관<select value={activeParams.get('provider') ?? ''} onChange={event => filter('provider', event.target.value)}>
@@ -117,12 +122,14 @@ export function ManagementList({ resource, embedded = false, compact = false, re
         if (value === 'true') next.set('deleted', 'true'); else next.delete('deleted')
         updateFilters(next)
       }}>{label}</button>)}</div>}
-    <ListFilters key={`${resource}:${keyword}`} keyword={keyword} searchLabel={resource === 'complexes' ? '단지명·주소' : '공고명'}
+    <ListFilters key={`${resource}:${keyword}`} keyword={keyword} searchLabel={resource === 'complexes' ? '단지명·주소' : '공고 제목'}
       initiallyExpanded={['rental', 'verification', 'review', 'unconfirmed', 'attention', 'recruiting', 'missingCoordinates'].some(key => activeParams.has(key))}
       onSearch={value => filter('keyword', value)} applied={applied} onRemove={key => filter(key, '')} onReset={reset}
       primary={<>{providerFilter}{resource === 'complexes' ? regionFilter : <label>접수 상태<select
         value={activeParams.get('applicationStatus') ?? ''} onChange={event => filter('applicationStatus', event.target.value)}>
-        <option value="">전체 상태</option>{Object.entries(applicationStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        <option value="">전체 상태</option>{Object.entries(applicationStatusFilters).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>}{resource === 'announcements' && <label>처리 단계<select value={activeParams.get('stage') ?? ''} onChange={event => filter('stage', event.target.value)}>
+        <option value="">전체 단계</option>{Object.entries(processingStages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>}</>}
       more={<>
         {resource === 'announcements' && regionFilter}
@@ -141,7 +148,7 @@ export function ManagementList({ resource, embedded = false, compact = false, re
           <option value="">전체 공고</option>{Object.entries(attentionReasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>}
       </>} />
-    {error ? <div role="alert" className="registration-error"><p>{error}</p><button onClick={() => setAttempt(value => value + 1)}>다시 불러오기</button></div> : null}
+    {error ? <div role="alert" className="admin-alert"><p>{error}</p><button onClick={() => setAttempt(value => value + 1)}>다시 불러오기</button></div> : null}
     <div className={styles.results} aria-busy={pending}>
       {pending ? <p role="status" className={page ? styles.loading : undefined}>목록을 불러오는 중…</p> : null}
       {page ? <><p className={`ingest-meta ${styles.resultCount}`}>등록일 최신순 · 총 {page.totalElements.toLocaleString('ko-KR')}건</p>{!compact && checked.size > 0 && <div className={styles.bulkBar} data-active={checked.size > 0 || undefined}>
@@ -153,5 +160,6 @@ export function ManagementList({ resource, embedded = false, compact = false, re
           selection={compact ? undefined : { ids: checked, disabled: bulkBusy, onChange: setChecked }} trash={trashView} />
         <ListPagination page={page.page} totalPages={page.totalPages} onMove={move} disabled={pending} guardNavigation={embedded} /></> : null}
     </div>
+    {confirmDialog}
   </section>
 }

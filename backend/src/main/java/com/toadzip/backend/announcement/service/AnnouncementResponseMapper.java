@@ -1,6 +1,7 @@
 package com.toadzip.backend.announcement.service;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.ApplicantLabels;
 import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.dto.response.ApplicationScheduleResponse;
 import com.toadzip.backend.announcement.dto.response.LhRevisionResponse;
@@ -8,9 +9,10 @@ import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.ScheduleType;
-import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.announcement.domain.SupplyTarget;
-import com.toadzip.backend.announcement.domain.SupplyTargetCountGroup;
+import com.toadzip.backend.announcement.domain.LeaseTerms;
+import com.toadzip.backend.announcement.domain.SupplyQuota;
+import com.toadzip.backend.announcement.domain.SupplySheet;
+import com.toadzip.backend.announcement.service.AnnouncementSupplies.AnnouncementSupply;
 import com.toadzip.backend.announcement.dto.response.AgencyResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementAttachmentResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
@@ -26,16 +28,15 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeNames;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -54,18 +55,23 @@ final class AnnouncementResponseMapper {
         this.applicationStatusCalculator = applicationStatusCalculator;
     }
 
+    /**
+     * linkedComplexes는 공고별 연결 단지(공고↔단지 연결 규칙)다. 지역·단지 수·대표 이미지는 연결 단지로 정한다. supplies는 공고별 공급
+     * ({@link AnnouncementSupplies})이고, 정본을 확정하기 전 공고는 준비 데이터를 같은 모양으로 보인다.
+     */
     List<AnnouncementListItemResponse> toListItemResponses(
             List<Announcement> announcements,
-            List<SupplyRow> supplyRows,
+            Map<Long, AnnouncementSupply> supplies,
+            Map<Long, List<HousingComplex>> linkedComplexes,
             List<AnnouncementApplicationSchedule> applicationSchedules,
             List<AnnouncementSchedule> schedules,
             LocalDate today
     ) {
-        Map<Long, List<SupplyRow>> rowsByAnnouncementId = groupRowsByAnnouncementId(supplyRows);
         return announcements.stream()
                 .map(announcement -> toListItem(
                         announcement,
-                        rowsByAnnouncementId.getOrDefault(announcement.getId(), List.of()),
+                        supplies.get(announcement.getId()),
+                        linkedComplexes.getOrDefault(announcement.getId(), List.of()),
                         applicationSchedules.stream().filter(schedule ->
                                 schedule.getAnnouncement().getId().equals(announcement.getId())).toList(),
                         resultAnnouncementDate(announcement, schedules),
@@ -78,14 +84,13 @@ final class AnnouncementResponseMapper {
             Announcement announcement,
             List<AnnouncementSchedule> schedules,
             List<AnnouncementAttachment> attachments,
-            List<SupplyRow> supplyRows,
-            List<SupplyTarget> supplyTargets,
+            AnnouncementSupply supply,
+            List<HousingComplex> linkedComplexes,
             List<AnnouncementApplicationSchedule> applicationSchedules,
             LocalDate today
     ) {
-        Map<Long, List<SupplyTarget>> targetsBySupplyRowId = groupTargetsBySupplyRowId(supplyTargets);
-        ListAggregate aggregate = aggregateRows(supplyRows);
-        SupplyComposition supplyComposition = composeSupplyRows(supplyRows, targetsBySupplyRowId);
+        ListAggregate aggregate = aggregate(linkedComplexes, supply.sheet());
+        SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), announcement.getSupplyType());
         return new AnnouncementDetailResponse(
                 announcement.getId(),
                 announcement.getStatus(),
@@ -115,42 +120,20 @@ final class AnnouncementResponseMapper {
                         announcement.getPredictedCompetitionRate()
                 ),
                 applicationSchedules.stream().map(this::applicationScheduleResponse).toList(),
-                revisionResponse(announcement)
+                revisionResponse(announcement),
+                supply.confirmed()
         );
-    }
-
-    private Map<Long, List<SupplyRow>> groupRowsByAnnouncementId(List<SupplyRow> supplyRows) {
-        Map<Long, List<SupplyRow>> rowsByAnnouncementId = new LinkedHashMap<>();
-        for (SupplyRow supplyRow : supplyRows) {
-            if (supplyRow.isAdminExcluded()) { continue; }
-            rowsByAnnouncementId.computeIfAbsent(
-                    supplyRow.getAnnouncement().getId(),
-                    ignored -> new ArrayList<>()
-            ).add(supplyRow);
-        }
-        return rowsByAnnouncementId;
-    }
-
-    private Map<Long, List<SupplyTarget>> groupTargetsBySupplyRowId(List<SupplyTarget> supplyTargets) {
-        Map<Long, List<SupplyTarget>> targetsBySupplyRowId = new HashMap<>();
-        for (SupplyTarget supplyTarget : supplyTargets) {
-            if (supplyTarget.isAdminExcluded() || supplyTarget.getSupplyRow().isAdminExcluded()) { continue; }
-            targetsBySupplyRowId.computeIfAbsent(
-                    supplyTarget.getSupplyRow().getId(),
-                    ignored -> new ArrayList<>()
-            ).add(supplyTarget);
-        }
-        return targetsBySupplyRowId;
     }
 
     private AnnouncementListItemResponse toListItem(
             Announcement announcement,
-            List<SupplyRow> supplyRows,
+            AnnouncementSupply supply,
+            List<HousingComplex> linkedComplexes,
             List<AnnouncementApplicationSchedule> applicationSchedules,
             LocalDate resultAnnouncementDate,
             LocalDate today
     ) {
-        ListAggregate aggregate = aggregateRows(supplyRows);
+        ListAggregate aggregate = aggregate(linkedComplexes, supply.sheet());
         LocalDate start = announcement.getApplicationStartDate();
         LocalDate end = announcement.getApplicationEndDate();
         if (announcement.isApplicationScheduleReviewed()) {
@@ -178,7 +161,8 @@ final class AnnouncementResponseMapper {
                 announcement.getActualCompetitionRate(),
                 announcement.getPredictedCompetitionRate(),
                 aggregate.thumbnailImageUrl(),
-                applicationSchedules.stream().map(this::applicationScheduleResponse).toList()
+                applicationSchedules.stream().map(this::applicationScheduleResponse).toList(),
+                supply.confirmed()
         );
     }
 
@@ -253,51 +237,84 @@ final class AnnouncementResponseMapper {
         );
     }
 
-    private SupplyComposition composeSupplyRows(
-            List<SupplyRow> supplyRows,
-            Map<Long, List<SupplyTarget>> targetsBySupplyRowId
-    ) {
+    private SupplyComposition composeSupplyRows(SupplySheet sheet, RentalType supplyType) {
         List<SupplyRowResponse> responses = new ArrayList<>();
         Set<String> targets = new LinkedHashSet<>();
-        for (SupplyRow supplyRow : supplyRows) {
-            if (supplyRow.isAdminExcluded()) { continue; }
-            List<SupplyTarget> rowTargets = targetsBySupplyRowId.getOrDefault(supplyRow.getId(), List.of());
-            Map<Long, List<String>> sharing = sharingTargets(rowTargets);
-            List<SupplyTargetResponse> targetResponses = rowTargets.stream()
-                    .map(target -> supplyTargetResponse(target, sharing))
+        for (SupplySheet.Row row : sheet.rows()) {
+            // 대상 구분이 없는 표의 '전체' 칸은 대상이 아니다. 금액이나 따로 센 수가 있을 때만 그 값을 보이려고 남긴다.
+            List<SupplySheet.Cell> cells = sheet.cells(row.id()).stream()
+                    .filter(cell -> !cell.everyone() || carriesValues(cell, sheet))
                     .toList();
-            responses.add(supplyRowResponse(supplyRow, targetResponses));
-            rowTargets.stream().map(SupplyTarget::getTarget).forEach(targets::add);
+            List<SupplyTargetResponse> targetResponses = cells.stream()
+                    .map(cell -> supplyTargetResponse(cell, sheet))
+                    .toList();
+            responses.add(supplyRowResponse(row, sheet, targetResponses));
+            cells.stream().filter(cell -> !cell.everyone()).map(SupplySheet.Cell::label).forEach(targets::add);
+        }
+        if (targets.isEmpty()) {
+            targets.addAll(applicantsFromTypeNames(sheet.rows(), supplyType));
         }
         return new SupplyComposition(List.copyOf(responses), List.copyOf(targets));
     }
 
+    /**
+     * 공급대상을 '전체' 하나로 두고 신청 대상을 형명 끝에 적은 공급표('29'와 '29 (주거약자)'를 따로 둔 행)의 신청 대상. 같은 단지에서
+     * 신청형 키({@link HousingTypeNames#key})가 같은 행끼리 {@link ApplicantLabels}로 읽는다. 어느 행에도 표기가 없으면 비어 있다.
+     */
+    private static Set<String> applicantsFromTypeNames(List<SupplySheet.Row> rows, RentalType supplyType) {
+        Set<String> applicants = new LinkedHashSet<>();
+        if (rows.stream().allMatch(row -> HousingTypeNames.applicant(typeName(row)).isEmpty())) {
+            return applicants;
+        }
+        Map<List<String>, List<String>> siblings = new LinkedHashMap<>();
+        for (SupplySheet.Row row : rows) {
+            siblings.computeIfAbsent(sameTypeKey(row), key -> new ArrayList<>()).add(typeName(row));
+        }
+        boolean generalSupply = supplyType == RentalType.NATIONAL_RENTAL || supplyType == RentalType.PERMANENT_RENTAL;
+        for (SupplySheet.Row row : rows) {
+            String label = ApplicantLabels.of(typeName(row), siblings.get(sameTypeKey(row)), supplyType);
+            if (!label.isEmpty()) {
+                applicants.add(label);
+            } else if (generalSupply) {
+                // 표기 없는 짝 없는 줄('37')은 국민·영구임대의 일반공급이다.
+                applicants.add(ApplicantLabels.GENERAL);
+            } else {
+                // 표기 없는 줄이 누구의 것인지 모르면 일부 대상만 보이지 않고 '공고문 확인'으로 둔다.
+                return new LinkedHashSet<>();
+            }
+        }
+        return applicants;
+    }
+
+    private static List<String> sameTypeKey(SupplySheet.Row row) {
+        String place = row.complex() != null ? "c:" + row.complex().getId() : "n:" + row.sourceComplexName();
+        return List.of(place, HousingTypeNames.key(typeName(row)));
+    }
+
+    private static String typeName(SupplySheet.Row row) {
+        return row.displayTypeName() != null ? row.displayTypeName() : row.sourceHousingTypeName();
+    }
+
     private SupplyRowResponse supplyRowResponse(
-            SupplyRow supplyRow,
+            SupplySheet.Row row,
+            SupplySheet sheet,
             List<SupplyTargetResponse> targetResponses
     ) {
         return new SupplyRowResponse(
-                supplyRow.getId(),
-                supplyRow.getSourceComplexName(),
-                supplyRow.getSourceHousingTypeName(),
-                supplyComplexResponse(supplyRow.getHousingComplex()),
-                housingTypeResponse(supplyRow.getHousingType()),
-                supplyRow.getExpectedMoveInMonth(),
-                supplyRow.getSupplyCategory().toSupplyType(),
-                supplyRow.getTotalSupplyHouseholdCount(),
+                row.id(),
+                row.sourceComplexName(),
+                row.sourceHousingTypeName(),
+                supplyComplexResponse(row.complex()),
+                housingTypeResponse(row.housingType()),
+                row.expectedMoveInMonth(),
+                row.supplyCategory().toSupplyType(),
+                sheet.rowCount(row.id(), SupplyQuota.Kind.WINNER),
                 targetResponses,
-                sharedRecruitment(supplyRow),
-                supplyRow.effectiveExclusiveArea(), supplyRow.effectiveSupplyArea(), supplyRow.isAdminModified(),
-                supplyRow.displayHousingTypeName()
+                sheet.sharedAcrossRows(row.id(), SupplyQuota.Kind.WINNER)
+                        .map(quota -> new SupplyRowResponse.SharedRecruitment(quota.id(), quota.count()))
+                        .orElse(null),
+                row.exclusiveArea(), row.supplyArea(), row.adminModified(), row.displayTypeName()
         );
-    }
-
-    private SupplyRowResponse.SharedRecruitment sharedRecruitment(SupplyRow row) {
-        if (row.getSupplyGroup() == null) {
-            return null;
-        }
-        var group = row.getSupplyGroup();
-        return new SupplyRowResponse.SharedRecruitment(group.getId(), group.getSharedHouseholdCount());
     }
 
     private SupplyComplexResponse supplyComplexResponse(HousingComplex housingComplex) {
@@ -327,40 +344,38 @@ final class AnnouncementResponseMapper {
         );
     }
 
-    private SupplyTargetResponse supplyTargetResponse(SupplyTarget supplyTarget, Map<Long, List<String>> sharing) {
+    private SupplyTargetResponse supplyTargetResponse(SupplySheet.Cell cell, SupplySheet sheet) {
+        LeaseTerms.Amounts amounts = sheet.lease(cell).map(SupplySheet.Lease::amounts)
+                .orElse(new LeaseTerms.Amounts(null, null, null));
         return new SupplyTargetResponse(
-                supplyTarget.getId(),
-                supplyTarget.getTarget(),
-                supplyTarget.getSupplyRank(),
-                supplyTarget.getSupplyHouseholdCount(),
-                supplyTarget.getReserveCount(),
-                exactLong(supplyTarget.getRentalDeposit()),
-                exactLong(supplyTarget.getMonthlyRent()),
-                exactLong(supplyTarget.getConvertedDeposit()),
-                supplyTarget.getApplicationCondition(),
-                sharedCount(supplyTarget.getSupplyCountGroup(), sharing),
-                sharedCount(supplyTarget.getReserveCountGroup(), sharing)
+                cell.id(),
+                cell.label(),
+                null,
+                sheet.ownCount(cell, SupplyQuota.Kind.WINNER),
+                sheet.ownCount(cell, SupplyQuota.Kind.RESERVE),
+                exactLong(amounts.rentalDeposit()),
+                exactLong(amounts.monthlyRent()),
+                exactLong(amounts.convertedDeposit()),
+                blankToNull(cell.applicationCondition()),
+                sharedCount(sheet, cell, SupplyQuota.Kind.WINNER),
+                sharedCount(sheet, cell, SupplyQuota.Kind.RESERVE)
         );
     }
 
-    /** 공급행 안의 공통 모집수 묶음마다 그 수를 함께 쓰는 대상 이름(표시 순서). */
-    private Map<Long, List<String>> sharingTargets(List<SupplyTarget> rowTargets) {
-        Map<Long, List<String>> sharing = new HashMap<>();
-        for (SupplyTarget target : rowTargets) {
-            for (SupplyTargetCountGroup group : Arrays.asList(target.getSupplyCountGroup(), target.getReserveCountGroup())) {
-                if (group != null) {
-                    sharing.computeIfAbsent(group.getId(), id -> new ArrayList<>()).add(target.getTarget());
-                }
-            }
-        }
-        return sharing;
+    private SupplyTargetResponse.SharedCount sharedCount(SupplySheet sheet, SupplySheet.Cell cell, SupplyQuota.Kind kind) {
+        return sheet.sharedInRow(cell, kind)
+                .map(shared -> new SupplyTargetResponse.SharedCount(shared.count(), shared.members().stream()
+                        .map(SupplySheet.Cell::label).toList()))
+                .orElse(null);
     }
 
-    private SupplyTargetResponse.SharedCount sharedCount(SupplyTargetCountGroup group, Map<Long, List<String>> sharing) {
-        if (group == null) {
-            return null;
-        }
-        return new SupplyTargetResponse.SharedCount(group.getHouseholdCount(), sharing.getOrDefault(group.getId(), List.of()));
+    private static boolean carriesValues(SupplySheet.Cell cell, SupplySheet sheet) {
+        return sheet.lease(cell).isPresent() || sheet.ownCount(cell, SupplyQuota.Kind.RESERVE) != null
+                || sheet.ownCount(cell, SupplyQuota.Kind.WINNER) != null && sheet.cells(cell.rowId()).size() > 1;
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     private Long exactLong(BigDecimal amount) {
@@ -370,30 +385,10 @@ final class AnnouncementResponseMapper {
         return amount.longValueExact();
     }
 
-    private ListAggregate aggregateRows(List<SupplyRow> supplyRows) {
+    private ListAggregate aggregate(List<HousingComplex> linkedComplexes, SupplySheet sheet) {
         Set<String> regionNames = new LinkedHashSet<>();
-        Set<Long> complexIds = new HashSet<>();
-        Integer supplyHouseholdCount = null;
         String thumbnailImageUrl = null;
-        Set<Long> countedGroups = new HashSet<>();
-        for (SupplyRow supplyRow : supplyRows) {
-            if (supplyRow.isAdminExcluded()) { continue; }
-            Integer count = supplyRow.getTotalSupplyHouseholdCount();
-            if (supplyRow.getSupplyGroup() != null) {
-                count = null;
-                if (countedGroups.add(supplyRow.getSupplyGroup().getId())) {
-                    count = supplyRow.getSupplyGroup().getSharedHouseholdCount();
-                }
-            }
-            supplyHouseholdCount = addHouseholdCount(
-                    supplyHouseholdCount,
-                    count
-            );
-            HousingComplex housingComplex = supplyRow.getHousingComplex();
-            if (housingComplex == null) {
-                continue;
-            }
-            complexIds.add(housingComplex.getId());
+        for (HousingComplex housingComplex : linkedComplexes) {
             addRegionName(regionNames, housingComplex.getAddress());
             if (thumbnailImageUrl == null && housingComplex.getImageUrl() != null) {
                 thumbnailImageUrl = housingComplex.getImageUrl();
@@ -401,20 +396,10 @@ final class AnnouncementResponseMapper {
         }
         return new ListAggregate(
                 List.copyOf(regionNames),
-                complexIds.size(),
-                supplyHouseholdCount,
+                linkedComplexes.size(),
+                sheet.total(SupplyQuota.Kind.WINNER),
                 thumbnailImageUrl
         );
-    }
-
-    private Integer addHouseholdCount(Integer total, Integer rowCount) {
-        if (rowCount == null) {
-            return total;
-        }
-        if (total == null) {
-            return rowCount;
-        }
-        return Math.addExact(total, rowCount);
     }
 
     private void addRegionName(Set<String> regionNames, Address address) {
