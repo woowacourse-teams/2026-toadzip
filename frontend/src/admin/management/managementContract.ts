@@ -242,3 +242,8 @@ function isJsonValue(value: unknown): value is JsonValue {
 function isManagementValues(value: unknown): value is ManagementValues {
   return isRecord(value) && Object.values(value).every(isJsonValue)
 }
+
+/** 공고 공급정보를 확정했는지. supplyConfirmed가 없는 이전 응답은 supplyOwner로 읽고, 둘 다 없으면 알 수 없어 undefined다. */
+export function supplyConfirmed(announcement: ManagementSummary['announcement']): boolean | undefined {
+  return announcement?.supplyConfirmed ?? (announcement?.supplyOwner === undefined ? undefined : announcement.supplyOwner === 'ANNOUNCEMENT_DOCUMENT')
+}

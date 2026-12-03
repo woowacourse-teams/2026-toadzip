@@ -3,7 +3,7 @@
 .editor { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: var(--ds-space-4); }
 .row { border: 1px solid var(--ds-color-divider); border-radius: var(--admin-radius-control); background: var(--ds-color-surface); }
 .row > summary { padding: var(--ds-space-4); cursor: pointer; font-weight: var(--admin-weight-strong); overflow-wrap: anywhere; }
-.row > summary small { display: block; margin-top: var(--ds-space-2); color: var(--ds-color-label); font-weight: normal; }
+.row > summary small { display: block; font-size: var(--admin-text-meta); margin-top: var(--ds-space-2); color: var(--ds-color-label); font-weight: normal; }
 .rowBody { padding: 0 var(--ds-space-4) var(--ds-space-4); display: grid; gap: var(--ds-space-4); min-width: 0; }
 .row > .rowBody { border: 0; margin: 0; }
 .rowBody fieldset, .evidence { min-width: 0; padding: var(--ds-space-4); border: 1px solid var(--ds-color-divider); border-radius: var(--admin-radius-control); display: grid; gap: var(--ds-space-3); }
@@ -53,7 +53,9 @@
 .tableScroll td { font-variant-numeric:tabular-nums; }
 .tableScroll tr[data-excluded] > :is(th,td) { color:var(--ds-color-label); }
 .stale { margin: 8px 0 0; padding: 8px 12px; border-radius: var(--admin-radius-control); background: var(--ds-color-status-upcoming-surface); color: var(--ds-color-status-upcoming); font-weight: var(--admin-weight-strong); }
-.rowActions { display:flex; flex-wrap:nowrap; gap:var(--ds-space-2); }
+.rowActions { display:flex; flex-wrap:nowrap; justify-content:flex-end; gap:var(--ds-space-2); }
+.workspace th[tabindex="-1"]:focus { outline: 2px solid var(--ds-color-action); outline-offset: -2px; }
+.todoLink { margin:0; padding:0; border:0; background:none; color:inherit; font:inherit; font-weight:var(--admin-weight-strong); text-decoration:underline; cursor:pointer; }
 .merge { display: grid; gap: var(--ds-space-3); margin-bottom: var(--ds-space-4); padding: var(--ds-space-3) var(--ds-space-4); border-left: 3px solid var(--ds-color-status-upcoming); background: var(--ds-color-surface); }
 .merge h4, .merge p, .merge ul { margin: 0; }
 .merge label { display: grid; gap: var(--ds-space-1); max-width: 32rem; }
@@ -62,3 +64,16 @@
 .complexAddress { display:block; margin-top:var(--ds-space-1); font-weight:400; }
 .unconfirmed { display:grid; gap:var(--ds-space-2); padding:var(--ds-space-3) var(--ds-space-4); border-left:3px solid var(--ds-color-status-upcoming); background:var(--ds-color-surface); }
 .unconfirmed p { margin:0; overflow-wrap:anywhere; }
+
+/* 공급표 단지 묶음: 머리 행은 기존 표 머리 색과 굵기로만 구분한다. */
+.tableScroll .groupHead > th { background:var(--ds-color-surface-subtle); max-width:none; font-weight:var(--admin-weight-strong); }
+.groupHeadLine { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-2) var(--ds-space-4); }
+.groupName { flex:1 1 14rem; min-width:0; overflow-wrap:anywhere; }
+.groupLink { flex:1 1 12rem; min-width:0; overflow-wrap:anywhere; font-weight:normal; }
+.linkBadge { display:inline-block; white-space:nowrap; margin-left:var(--ds-space-2); padding:2px var(--ds-space-2); border-radius:var(--admin-radius-badge); color:var(--ds-color-status-upcoming); background:var(--ds-color-status-upcoming-surface); font-size:var(--admin-text-label); }
+/* 화살표 바로 뒤에 오는 '미연결'은 왼쪽 여백 없이 붙인다. */
+.linkBadge[data-plain] { margin-left:0; }
+/* 표의 '확인할 항목': 정상 행의 '—'와 구분되게 항목마다 표시한다. */
+.gaps { display:inline-flex; flex-wrap:wrap; gap:var(--ds-space-2); }
+.gaps span { padding:2px var(--ds-space-2); border-radius:var(--admin-radius-badge); color:var(--ds-color-status-upcoming); background:var(--ds-color-status-upcoming-surface); font-size:var(--admin-text-label); }
+.tableScroll .groupWarning, p.groupWarning { margin:0; padding:var(--ds-space-3) var(--ds-space-4); border-left:3px solid var(--ds-color-status-upcoming); background:var(--ds-color-surface); max-width:none; }

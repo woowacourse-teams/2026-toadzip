@@ -132,5 +132,9 @@ describe('공급표 편집이 어긋나지 않게 하기', () => {
     const moved = moveHousingType(sheet, key, -1)
     expect([...moved.housingTypes].sort((a, b) => a.displayOrder - b.displayOrder).map(type => type.key)).toEqual(['row:1', key, 'row:2'])
     expect(moveHousingType(moved, 'row:1', -1)).toBe(moved)
+    // 묶음 안 이동은 묶음의 바로 앞·뒤 주택형과만 바꾸고 묶음 밖 주택형의 순서는 그대로 둔다.
+    const grouped = moveHousingType(sheet, 'row:1', 1, ['row:1', key])
+    expect([...grouped.housingTypes].sort((a, b) => a.displayOrder - b.displayOrder).map(type => type.key)).toEqual([key, 'row:2', 'row:1'])
+    expect(moveHousingType(sheet, 'row:1', -1, ['row:1', key])).toBe(sheet)
   })
 })

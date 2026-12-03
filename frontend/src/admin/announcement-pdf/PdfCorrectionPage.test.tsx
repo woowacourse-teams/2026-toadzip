@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import { PdfCorrectionPage, PdfCorrectionWorkspace } from './PdfCorrectionPage'
+import { PdfCorrectionPage } from './PdfCorrectionPage'
 import { savedSheet, scenario } from './fixtures/workspace'
 import { draftBaseSheet } from './correctionDraftApi'
 import fixtures from './fixtures/scenarios.json'
@@ -539,20 +539,6 @@ it('다른 공고의 PDF면 공고명·공고일이 다르다고 알리고 검�
   expect(await screen.findByText(/이 공고의 PDF로 받은 응답인지 확인하세요/)).toBeVisible()
 })
 
-it('공급정보의 PDF 채우기는 검토한 공급표를 저장 없이 편집표에 돌려준다', async () => {
-  const onFill = vi.fn<(sheet: SupplySheet) => void>()
-  render(<MemoryRouter><PdfCorrectionWorkspace id="29" supplyDraft={onFill} /></MemoryRouter>)
-  await review()
-  expect(screen.queryByRole('navigation', { name: 'PDF 보정 영역' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: '공급정보 편집표에 채우기' }))
-  await waitFor(() => expect(onFill).toHaveBeenCalledOnce())
-  const sheet = onFill.mock.calls[0][0]
-  expect(sheet.housingTypes.map(type => [type.key, type.name, type.housingComplexId])).toEqual([['row:1', '26A', 3055], ['row:2', '26B', 3055]])
-  expect(sheet.quotas.map(quota => [quota.kind, quota.count, quota.members])).toEqual([['WINNER', 170, ['cell:1', 'cell:2']]])
-  expect(api.previewJsonUpdate).not.toHaveBeenCalled()
-  expect(api.applyJsonUpdate).not.toHaveBeenCalled()
-})
-
 it('실패 검토에서 연 보정도 결과에서 다시 정제를 실행하지 않고 해결한 오류만 알린다', async () => {
   render(<MemoryRouter initialEntries={['/admin/announcements/29/pdf-correction?failureCount=2&failureReturnTo=%2Fadmin%2Ffailures']}><Routes><Route path="/admin/announcements/:id/pdf-correction" element={<PdfCorrectionPage />} /></Routes></MemoryRouter>)
   await review()
@@ -939,16 +925,6 @@ it('주택형 목록에서 주택형을 고르면 PDF를 그 행의 주택형 �
   expect(screen.getByRole('region', { name: /^주택형 \d+ 검토$/ })).toBeVisible()
   showPdf()
   expect(await screen.findByText(/^PDF \d+쪽 · 강조 (?!없음)/)).toBeVisible()
-})
-
-it('공급정보 편집표의 PDF 채우기는 공급정보 탭 하나만 두고 단지 선택으로 다른 단지 행을 고를 수 있다', async () => {
-  extracts(JSON.stringify(fixtures.gwangju.extraction))
-  render(<MemoryRouter><PdfCorrectionWorkspace id="29" supplyDraft={vi.fn()} /></MemoryRouter>)
-  await review()
-  const tabs = within(screen.getByRole('tablist', { name: 'PDF 보정 영역' })).getAllByRole('tab')
-  expect(tabs.map(tab => tab.textContent?.split(' · ')[0])).toEqual(['공급정보'])
-  chooseComplex('첨단H-3BL')
-  expect(screen.getByRole('region', { name: '주택형 4 검토' })).toBeVisible()
 })
 
 it('임시저장본은 열어 둔 단지와 고른 주택형을 함께 저장하고 복원한다', async () => {

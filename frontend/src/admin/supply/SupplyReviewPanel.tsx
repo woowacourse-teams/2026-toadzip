@@ -93,6 +93,6 @@ export function SupplyReviewPanel({ id, workspace, sourceUrl, disabled, onBusyCh
         <StoredDataTable data={Object.fromEntries(Object.entries(record.checkedValues).map(([field, value]) => [reviewFieldLabels[field] ?? field, value]))} label="검토 당시 값" />
         {record.status === 'STALE' && <><StoredDataTable data={record.currentValues && Object.fromEntries(Object.keys(record.checkedValues).map(field => [reviewFieldLabels[field] ?? field, record.currentValues?.[field]]))} label="현재 선택 범위 값" />
           </>}
-      </details>)}<p>최근 100개 기록을 표시합니다. 보정 이력은 ‘출처·수정 이력’에서도 확인할 수 있습니다.</p></section>}
+      </details>)}<p>최근 100개 기록을 표시합니다. 보정 이력은 ‘출처·수정 이력’ 탭 아래 ‘수정 이력’을 펼쳐 볼 수 있습니다.</p></section>}
   </div></details>
 }

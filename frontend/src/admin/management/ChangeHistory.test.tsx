@@ -211,3 +211,12 @@ it('PDF와 같음을 확인한 이력은 바뀐 값 없이 확인했다는 것�
   expect(screen.getByText('PDF와 지금 값이 같아 값은 바꾸지 않고 공고문으로 확인한 것으로 남겼습니다.')).toBeVisible()
   expect(screen.queryByRole('table', { name: '수정한 항목' })).not.toBeInTheDocument()
 })
+
+it('처리자를 사람이 읽는 말로 바꾸고 그 밖의 값은 그대로 보여 준다', async () => {
+  const row = (id: number, actor: string) => ({ id, action: 'UPDATE', actor, occurredAt: '2026-10-01T00:00:00Z', beforeValue: '{}', afterValue: '{}' })
+  vi.mocked(getManagementHistory).mockResolvedValue([row(1, 'pdf-publication-agent'), row(2, 'system'), row(3, '12'), row(4, '운영자')])
+  render(<ChangeHistory resource="announcements" id="7" version={2} />)
+  const cells = (await screen.findAllByRole('row')).slice(1).map(tr => within(tr).getAllByRole('cell')[0].textContent)
+  expect(cells).toEqual(['자동 보정', '시스템', '관리자 (회원 12)', '운영자'])
+  expect(screen.getByRole('button', { name: /정보 수정 · 관리자 \(회원 12\) · .* 상세 보기/ })).toBeVisible()
+})

@@ -5,16 +5,12 @@ import { rememberApply } from './supplyApplyRecovery'
 import { ManagementError } from '../management/api'
 import { SupplyCorrectionWorkbench } from './SupplyCorrectionWorkbench'
 import { applySupply, loadSupplyWorkspace, previewSupply, startSupplyFromAgency, type SupplyPreview, type SupplyWorkspace } from './supplyCorrectionApi'
-import { sampleSheet } from './fixtures/sheet'
-import { addHousingType, removeHousingType, updateHousingType } from './sheetEdits'
-import { toSheetInput, type SupplySheet } from './supplySheet'
+import { housingType, sampleSheet } from './fixtures/sheet'
+import { updateHousingType } from './sheetEdits'
+import { toSheetInput } from './supplySheet'
 
 vi.mock('./SupplyReviewPanel', () => ({ SupplyReviewPanel: ({ evidence, pending }: { evidence: { note: string } | null; pending: string[] }) =>
   <div data-testid="review-panel">{evidence?.note}<output aria-label="검토할 바뀐 항목">{pending.join(',')}</output></div> }))
-// PDF 보정 화면은 공급표를 돌려주는 쪽만 흉내 낸다.
-const pdf = vi.hoisted(() => ({ sheet: null as SupplySheet | null }))
-vi.mock('../announcement-pdf/PdfCorrectionPage', () => ({ PdfCorrectionWorkspace: ({ supplyDraft }: { supplyDraft: (sheet: SupplySheet) => void }) =>
-  <button type="button" onClick={() => supplyDraft(pdf.sheet!)}>모의 PDF 공급표 넘기기</button> }))
 vi.mock('./supplyCorrectionApi', async original => ({ ...await original<typeof import('./supplyCorrectionApi')>(), loadSupplyWorkspace: vi.fn(), previewSupply: vi.fn(), applySupply: vi.fn(), startSupplyFromAgency: vi.fn() }))
 
 const workspace: SupplyWorkspace = { snapshotToken: 'before', stagingToken: null, supplyConfirmed: true, version: 1, sheet: sampleSheet(), announcementComplexes: [], applicationTypeNames: [],
@@ -50,13 +46,16 @@ function editAndSave() {
 it('주택형별 표를 먼저 보여 주고 필요한 주택형만 펼치며, LH·GH 원천은 접힌 참고로만 둔다', async () => {
   await setup(false)
   const table = screen.getByRole('table', { name: '공급정보 표' })
+  // 공고 단지가 없는 응답이면 주택형은 '단지 미지정' 묶음 아래에 모두 보인다.
   expect(within(table).getAllByRole('row').slice(1).map(row => row.textContent)).toEqual([
-    expect.stringContaining('두꺼비 단지46A10'), expect.stringContaining('두꺼비 단지59B7')])
+    expect.stringContaining('단지 미지정'), expect.stringContaining('46A두꺼비 단지10'), expect.stringContaining('59B두꺼비 단지7')])
   expect(screen.queryByLabelText('이 공고의 주택형 표기')).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'PDF로 채우기' })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'PDF로 채우기' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '직접 추가' })).toBeEnabled()
   const reference = screen.getByText('LH·GH 원천 참고 1개').closest('details')!
   expect(reference).not.toHaveAttribute('open')
   expect(within(reference).getByRole('table', { name: 'LH·GH 원천 참고 표' })).toHaveTextContent('두꺼비4646.510')
+  expect(reference).toHaveTextContent('원천 합계 10세대 · 공급표 합계 17세대')
   expect(screen.getByText('아직 변경한 공급정보가 없습니다.')).toBeVisible()
 })
 
@@ -114,19 +113,6 @@ it('공급정보가 없는 공고에 첫 주택형과 공급대상을 직접 만
   expect(sheet.targets).toEqual([expect.objectContaining({ key: expect.stringMatching(/^new:/), label: '일반' })])
   expect(sheet.quotas).toEqual([{ kind: 'WINNER', count: 12, members: [sheet.cells[0].key] }])
   expect(sheet.leaseTerms).toEqual([{ rentalDeposit: '9007199254740993', monthlyRent: null, convertedDeposit: null, members: [sheet.cells[0].key] }])
-})
-
-it('PDF로 채우면 받은 공급표로 편집표를 바꾸고, 저장하면 지워질 기존 주택형 수를 알린다', async () => {
-  pdf.sheet = addHousingType(removeHousingType(sampleSheet(), 'row:2'), { name: '84C', complexName: '두꺼비' }).sheet
-  await setup(false)
-  fireEvent.click(screen.getByRole('button', { name: 'PDF로 채우기' }))
-  fireEvent.click(screen.getByRole('button', { name: '모의 PDF 공급표 넘기기' }))
-  const table = await screen.findByRole('table', { name: '공급정보 표' })
-  expect(within(table).getAllByRole('row').slice(1).map(row => (row as HTMLTableRowElement).cells[1].textContent)).toEqual(['46A', '84C'])
-  expect(screen.getByText(/PDF에 없는 저장된 주택형 1개는 저장하면 지워집니다\./)).toBeVisible()
-  save('PDF 공급표 반영')
-  await waitFor(() => expect(previewSupply).toHaveBeenCalled())
-  expect(vi.mocked(previewSupply).mock.calls[0][1].sheet).toEqual(toSheetInput(pdf.sheet))
 })
 
 it('검증 오류에서는 저장하지 않고 입력을 보존한다', async () => {
@@ -204,12 +190,56 @@ it('공급대상 분류가 생기기 전에 남은 적용 대기 기록도 버�
   expect(sessionStorage.getItem('admin:pending-supply-apply:21')).toBeNull()
 })
 
-it('공고 표기가 달라도 연결한 단지 이름으로 보여 같은 단지가 다른 단지처럼 보이지 않는다', async () => {
-  vi.mocked(loadSupplyWorkspace).mockResolvedValue({ ...workspace, sheet: updateHousingType(sampleSheet(), 'row:2', { complexName: '두꺼비 국민임대' }) })
+it('공고 단지마다 묶어 그 아래에 주택형을 두고, 어느 공고 단지에도 속하지 않는 주택형은 마지막 단지 미지정에 둔다', async () => {
+  const sheet = updateHousingType(sampleSheet(), 'row:2', { announcementComplexId: 99, complexName: '없는 단지' })
+  vi.mocked(loadSupplyWorkspace).mockResolvedValue({ ...workspace, sheet, announcementComplexes: [{ id: 5, name: '두꺼비 국민임대', roadAddress: null, housingComplexId: 11,
+    housingComplexName: '두꺼비 단지', linkMethod: 'ADMIN', rowCount: 1 }] })
+  await setup(false)
+  const rows = within(screen.getByRole('table', { name: '공급정보 표' })).getAllByRole('row').slice(1).map(row => row.textContent)
+  expect(rows).toEqual([expect.stringContaining('두꺼비 국민임대'), expect.stringContaining('46A'), expect.stringContaining('단지 미지정'), expect.stringContaining('59B두꺼비 단지')])
+})
+
+const emptyComplex = { id: 6, name: '음성금석 국민임대주택', roadAddress: null, housingComplexId: 12, housingComplexName: '음성금석아파트', linkMethod: 'ADMIN' as const, rowCount: 0 }
+const withEmpty = (source: SupplyWorkspace['sourceReference']): SupplyWorkspace => ({ ...workspace, sourceReference: source,
+  announcementComplexes: [{ ...emptyComplex, id: 5, name: '두꺼비', housingComplexId: 11, housingComplexName: '두꺼비 단지', rowCount: 2 }, emptyComplex] })
+
+it('주택형이 없는 공고 단지는 묶음 아래와 탭 위쪽에 경고하고, 원천 줄이 있으면 그 줄 수를 문구에 담는다', async () => {
+  vi.mocked(loadSupplyWorkspace).mockResolvedValue(withEmpty([{ complexLabel: '음성금석 국민임대주택', typeName: '33', exclusiveArea: 33, householdCount: 5 },
+    { complexLabel: '음성금석 국민임대주택', typeName: '51', exclusiveArea: 51, householdCount: 5 }]))
+  await setup(false)
+  expect(screen.getByText(/주택형이 없는 공고 단지 1곳/)).toBeVisible()
+  const table = screen.getByRole('table', { name: '공급정보 표' })
+  expect(within(table).getAllByRole('row').map(row => row.textContent).filter(text => text?.includes('공급표에는'))).toEqual([
+    expect.stringContaining('LH·GH 원천에는 이 단지 줄이 2개 있는데 공급표에는 이 단지의 주택형이 없습니다. 다른 단지에 잘못 붙은 행이 있으면 그 행의 ‘편집’에서 단지를 고치고')])
+})
+
+it('등록 단지와 연결하지 않은 공고 단지와 확인할 항목이 있는 주택형을 표 위에 모아 알리고, 표에서는 표시를 붙인다', async () => {
+  const sheet = { ...workspace.sheet, housingTypes: [...workspace.sheet.housingTypes, housingType({ key: 'row:9', name: '84C', displayOrder: 9 })] }
+  vi.mocked(loadSupplyWorkspace).mockResolvedValue({ ...workspace, sheet,
+    announcementComplexes: [{ ...emptyComplex, id: 5, name: '두꺼비', housingComplexId: null, housingComplexName: null, linkMethod: null, rowCount: 3 },
+      { ...emptyComplex, id: 7, name: '자동 연결 단지', linkMethod: 'AUTO' as const }] })
+  await setup(false)
+  expect(screen.getByText(/^확인할 곳:/)).toHaveTextContent('확인할 곳: 주택형이 없는 공고 단지 1곳 · 등록 단지와 연결하지 않은 공고 단지 1곳 · 연결을 확인하지 않은 공고 단지 1곳 · 확인할 항목이 있는 주택형 1개. 아래 표에서 표시가 붙은 곳을 확인하세요.')
+  const table = screen.getByRole('table', { name: '공급정보 표' })
+  expect(within(table).getByText('미연결')).toBeVisible()
+  // 확인할 항목은 항목마다 따로 표시하고, 문제가 없는 행은 '—'로 둔다.
+  const flagged = within(table).getByRole('rowheader', { name: '84C' }).closest('tr')!
+  expect(within(flagged).getByText('주택형 연결')).toBeVisible()
+  expect(within(flagged).getByText('공급대상 없음')).toBeVisible()
+  expect(within(table).getByRole('rowheader', { name: '46A' }).closest('tr')).toHaveTextContent('—')
+})
+
+it('원천 줄이 없는 빈 공고 단지는 원천을 말하지 않고 같은 취지로 경고하며, 비어 있는 단지가 없으면 경고하지 않는다', async () => {
+  vi.mocked(loadSupplyWorkspace).mockResolvedValue(withEmpty([]))
   await setup(false)
   const table = screen.getByRole('table', { name: '공급정보 표' })
-  expect(within(table).getAllByRole('rowheader').map(cell => cell.textContent)).toEqual(['두꺼비 단지', '두꺼비 단지'])
-  expect(within(table).getAllByRole('rowheader')[1]).toHaveAttribute('title', '공고 표기: 두꺼비 국민임대')
+  expect(table).toHaveTextContent('공급표에 이 단지의 주택형이 없습니다. 다른 단지에 잘못 붙은 행이 있으면')
+  expect(table).not.toHaveTextContent('LH·GH 원천에는')
+  cleanup()
+  vi.mocked(loadSupplyWorkspace).mockResolvedValue({ ...workspace, announcementComplexes: [{ ...emptyComplex, id: 5, rowCount: 2 }] })
+  await setup(false)
+  expect(screen.queryByText(/주택형이 없는 공고 단지/)).not.toBeInTheDocument()
+  expect(screen.getByRole('table', { name: '공급정보 표' })).not.toHaveTextContent('공급표에 이 단지의 주택형이 없습니다')
 })
 
 /** 공고문으로 확인한 공급표가 아직 없는 공고. 표는 비어 있고 기관이 보낸 공급정보로 시작할 수 있다. */
@@ -242,7 +272,7 @@ it('확인 전 공고는 확인을 받은 뒤 작업실 두 토큰으로 기관 
   await screen.findByText('기관 제공 정보로 공급표를 만들었습니다. 공고문과 다른 값이 있으면 아래 표에서 고치세요.')
   expect(startSupplyFromAgency).toHaveBeenCalledExactlyOnceWith('21', { snapshotToken: 'agency', stagingToken: 'staging' })
   expect(changed).toHaveBeenCalledOnce()
-  expect(within(screen.getByRole('table', { name: '공급정보 표' })).getAllByRole('rowheader')).toHaveLength(2)
+  expect(screen.getByRole('table', { name: '공급정보 표' })).toHaveTextContent('46A')
   expect(screen.queryByRole('region', { name: '공고문 확인 전 공급정보' })).not.toBeInTheDocument()
 })
 
@@ -266,7 +296,50 @@ it('시작이 거절되면 운영자 문구로 알리고, 충돌(409)이면 최�
 
   await waitFor(() => expect(screen.getByRole('button', { name: '기관 제공 정보로 공급표 시작' })).toBeEnabled())
   start()
-  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('기관이 보낸 공급정보가 없어 시작할 수 없습니다. PDF로 채우거나 직접 추가하세요.'))
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('기관이 보낸 공급정보가 없어 시작할 수 없습니다. 공고문으로 맞추려면 위 ‘PDF로 보정’을 쓰거나 직접 추가하세요.'))
   expect(loadSupplyWorkspace).toHaveBeenCalledTimes(3)
   expect(screen.queryByText(/준비 데이터/)).not.toBeInTheDocument()
+})
+
+it('확인할 곳의 각 항목을 누르면 표에서 그 종류의 첫 위치로 초점이 간다', async () => {
+  const sheet = { ...workspace.sheet, housingTypes: [...workspace.sheet.housingTypes, housingType({ key: 'row:9', name: '84C', displayOrder: 9 })] }
+  vi.mocked(loadSupplyWorkspace).mockResolvedValue({ ...workspace, sheet,
+    announcementComplexes: [{ ...emptyComplex, id: 5, name: '두꺼비', housingComplexId: null, housingComplexName: null, linkMethod: null, rowCount: 3 },
+      { ...emptyComplex, id: 7, name: '자동 연결 단지', linkMethod: 'AUTO' as const }] })
+  await setup(false)
+  fireEvent.click(screen.getByRole('button', { name: '주택형이 없는 공고 단지 1곳' }))
+  expect(screen.getByText('자동 연결 단지').closest('th')).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: '등록 단지와 연결하지 않은 공고 단지 1곳' }))
+  expect(screen.getByRole('button', { name: '두꺼비 단지 바꾸기' }).closest('th')).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: '확인할 항목이 있는 주택형 1개' }))
+  expect(screen.getByRole('rowheader', { name: '84C' })).toHaveFocus()
+})
+
+it('모집수를 알 수 없는 주택형은 확인할 항목 칸에 모집수 미확인을 적되 확인할 곳 수에는 넣지 않는다', async () => {
+  const sheet = { ...workspace.sheet, quotas: workspace.sheet.quotas.filter(quota => quota.key !== 'quota:3') }
+  vi.mocked(loadSupplyWorkspace).mockResolvedValue({ ...workspace, sheet })
+  await setup(false)
+  const table = screen.getByRole('table', { name: '공급정보 표' })
+  const unknown = within(table).getByRole('rowheader', { name: /^59B/ }).closest('tr')!
+  expect(unknown).toHaveTextContent('모집수 미확인')
+  expect(within(unknown).getByText('모집수 미확인')).not.toHaveClass(/gaps/)
+  expect(within(table).getByRole('rowheader', { name: /^46A/ }).closest('tr')).toHaveTextContent('—')
+  expect(screen.queryByText(/^확인할 곳:/)).not.toBeInTheDocument()
+})
+
+it('주택형 위·아래 이동은 같은 공고 단지 묶음 안에서만 하고, 묶음의 첫 행 위로·끝 행 아래로는 막는다', async () => {
+  const types = [housingType({ key: 'row:1', name: 'A' }), housingType({ key: 'row:2', name: 'B', announcementComplexId: 6, displayOrder: 1 }), housingType({ key: 'row:3', name: 'C', displayOrder: 2 })]
+  vi.mocked(loadSupplyWorkspace).mockResolvedValue({ ...workspace, sheet: { ...sampleSheet(), housingTypes: types, cells: [], quotas: [], leaseTerms: [] },
+    announcementComplexes: [{ ...emptyComplex, id: 5, name: '두꺼비', housingComplexId: 11, rowCount: 2 }, { ...emptyComplex, id: 6, name: '둘째', rowCount: 1 }] })
+  await setup(false)
+  fireEvent.click(screen.getByRole('button', { name: '두꺼비 단지 A 편집' }))
+  expect(screen.getByRole('button', { name: '위로' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '아래로' }))
+  // 옮긴 A가 묶음의 끝 행이 되어 아래로는 막힌다.
+  expect(screen.getByRole('button', { name: '아래로' })).toBeDisabled()
+  save('순서 조정')
+  await waitFor(() => expect(previewSupply).toHaveBeenCalled())
+  const saved = vi.mocked(previewSupply).mock.calls[0][1].sheet.housingTypes
+  // 두꺼비 묶음의 A·C만 자리를 바꾸고 다른 묶음의 B는 그대로 있다.
+  expect(saved.map(type => [type.key, type.displayOrder]).sort((a, b) => Number(a[1]) - Number(b[1]))).toEqual([['row:3', 0], ['row:2', 1], ['row:1', 2]])
 })

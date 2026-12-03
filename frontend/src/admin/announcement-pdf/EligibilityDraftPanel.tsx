@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '../../design-system/components/Button'
 import type { Evidence } from './extraction'
 import type { ExtractedEligibility } from './extractedEligibility'
 import { EligibilityEditor } from './EligibilityEditor'
-import { applyEligibility, checkedHow, checkTarget, createEligibilityDraft, isNumberWarning, itemTarget, KIND_NAMES, loadEligibility, moveToDirectCheck, previewEligibilityDraft, requirementWarnings, ruleText, unjudgedReason, unmatchedWarnings, type Check, type Content, type NumberCheck, type RuleSet } from './eligibilityDraftApi'
+import { applyEligibility, checkNote, checkTarget, createEligibilityDraft, evidencePage, isNumberWarning, itemTarget, KIND_NAMES, loadEligibility, moveToDirectCheck, previewEligibilityDraft, requirementWarnings, ruleView, unjudgedReason, unmatchedWarnings, type Check, type Content, type NumberCheck, type RuleSet } from './eligibilityDraftApi'
 import styles from './PdfCorrection.module.css'
+import layout from './EligibilityDraftPanel.module.css'
 import { useConfirm } from '../shared/ConfirmDialog'
 
 const RECRUITMENT: Record<string, string> = { RECRUITING: '모집', UNKNOWN: '모집수 미확인', UPCOMING: '모집 예정', NOT_RECRUITING: '모집 안 함', CANCELLED: '취소' }
@@ -27,7 +28,8 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
   const [editing, setEditing] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ kind: 'error' | 'notice'; text: string } | null>(null)
+  // scope가 있으면 그 묶음(신청 경로) 제목 아래에, 없으면 화면 위쪽에 보인다.
+  const [message, setMessage] = useState<{ kind: 'error' | 'notice'; text: string; scope?: string } | null>(null)
   const [notices, setNotices] = useState<string[]>([])
   const [preview, setPreview] = useState<{ content: Content | null; error: string | null } | null>(null)
   const [confirm, confirmDialog] = useConfirm()
@@ -52,12 +54,12 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [announcementId])
 
-  async function run(action: () => Promise<string>) {
+  async function run(action: () => Promise<string>, scope?: string) {
     setBusy(true); setMessage(null)
     try {
-      setMessage({ kind: 'notice', text: await action() })
+      setMessage({ kind: 'notice', text: await action(), scope })
     } catch (error) {
-      setMessage({ kind: 'error', text: errorText(error) })
+      setMessage({ kind: 'error', text: errorText(error), scope })
     } finally {
       setBusy(false)
     }
@@ -79,15 +81,19 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
     })
   }
 
-  function exclude(content: Content) {
+  /** 사용자 화면의 판정이 곧바로 바뀌므로 먼저 확인받고, 결과는 누른 조건이 있던 묶음에 보인다. */
+  async function exclude(content: Content, scopeId: string, check: Check) {
     if (!current) return
+    if (!(await confirm({ title: '이 조건을 판정에서 뺄까요?',
+      body: `"${check.label}" 조건을 공고문에서 확인할 자격으로 옮기고 ${current.status === 'PUBLISHED' ? '사용자 화면에 곧바로 반영합니다' : '저장한 뒤 사용자 화면 반영을 시도합니다'}. 이 조건이 걸린 신청 경로는 '지원 가능'으로 확정하지 않게 됩니다. 되돌리려면 'PDF로 보정'에서 신청자격을 다시 반영해야 합니다.`,
+      confirmLabel: '판정에서 빼기' }))) return
     void run(async () => {
-      const applied = await applyEligibility(announcementId, current, content)
+      const applied = await applyEligibility(announcementId, current, moveToDirectCheck(content, scopeId, check.id))
       setCurrent(applied.ruleSet)
       if (applied.published) return '판정에서 뺐습니다. 사용자 화면에 반영했습니다.'
       return applied.saved ? `판정에서 뺀 내용을 저장했지만 사용자 화면에는 아직 반영하지 못했습니다. ${applied.reason}`
         : `판정에서 빼지 못했습니다. ${applied.reason}`
-    })
+    }, scopeId)
   }
 
   const content = current?.content
@@ -99,6 +105,8 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
   const loose = unmatchedWarnings(targets, warnings ?? [])
   const numbers: NumberCheck = warnings === undefined ? 'unknown' : loose.some(isNumberWarning) ? 'unmatched' : 'checked'
   const live = current?.status === 'PUBLISHED'
+  // 결과 문구는 누른 조건이 있던 묶음에 보인다. 다른 곳에서 신청자격이 바뀌어 그 묶음이 없어졌으면 위쪽에 보인다.
+  const scoped = !!message?.scope && (message.scope === 'common' || !!content?.paths.some(path => path.id === message.scope))
   if (current && editing) {
     return <section aria-labelledby="eligibility-draft-title">
       <h2 id="eligibility-draft-title">신청자격</h2>
@@ -111,13 +119,17 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
   }
   return <section aria-labelledby="eligibility-draft-title">
     <h2 id="eligibility-draft-title">신청자격</h2>
-    {current && <p>PDF에서 뽑은 신청자격과 저장된 공급정보로 만들었습니다. 탭 이름·조건 값이 틀렸으면 &lsquo;직접 수정&rsquo;에서 고칩니다. 잘못 읽힌 조건은 &lsquo;판정에서 빼기&rsquo;를 누르면 그 조건으로 판정하지 않고, 사용자에게는 공고문에서 확인할 자격으로 보입니다. 그 신청 경로는 &lsquo;지원 가능&rsquo;으로 확정하지 않습니다.</p>}
+    {current && !live && <div className={`${styles.warningNote} ${layout.pending}`}>
+      <p className={layout.pendingLine}><strong>아직 사용자 화면에 반영되지 않은 신청자격입니다.</strong> 사용자에게는 아래 내용이 나가지 않고, 이전에 반영한 신청자격이 있으면 그것이 나갑니다.</p>
+      <p className={layout.pendingLine}>공고가 공개 전이면 공고를 공개한 뒤 보정을 다시 적용하면 반영됩니다. 공개된 공고라면 &lsquo;직접 수정&rsquo;으로 저장하거나 &lsquo;PDF로 보정&rsquo;을 다시 적용하면 반영을 다시 시도하고, 반영하지 못하면 이유를 알려 줍니다.</p>
+    </div>}
+    {current && live && <p>사용자 화면에 나가는 신청자격입니다. 잘못 읽힌 조건만 &lsquo;판정에서 빼기&rsquo;(공고문에서 확인할 자격으로 내려가고, 그 신청 경로는 &lsquo;지원 가능&rsquo;으로 확정하지 않습니다)나 &lsquo;직접 수정&rsquo;으로 고칩니다.</p>}
     <div className={styles.actions}>
-      {current && <Button variant={pdfActions ? 'secondary' : 'primary'} onClick={() => { setMessage(null); setEditing(true) }} disabled={busy}>직접 수정</Button>}
+      {current && <Button variant="secondary" onClick={() => { setMessage(null); setEditing(true) }} disabled={busy}>직접 수정</Button>}
       {pdfActions && (current || autoCreate) && <Button onClick={() => void create()} disabled={busy || !loaded || !pdfSha256}>{current ? 'PDF 추출로 다시 반영' : '신청자격 반영하기'}</Button>}
     </div>
     {pdfActions && !pdfSha256 && <p className={styles.hint}>PDF를 열면 신청자격을 반영할 수 있습니다.</p>}
-    {message && <p role={message.kind === 'error' ? 'alert' : 'status'} className={message.kind === 'error' ? styles.warningNote : styles.hint}>{message.text}</p>}
+    {message && !scoped && <Message message={message} />}
     {notices.length > 0 && <div className={styles.warningNote}><p><strong>확인할 점</strong></p><ul>{notices.map(item => <li key={item}>{item}</li>)}</ul></div>}
     {loose.length > 0 && <div className={styles.warningNote}><p><strong>PDF에서 읽으며 확인할 점</strong></p><ul>{loose.map(item => <li key={item}>{item}</li>)}</ul></div>}
     {loaded && !current && !autoCreate && (extracted && preview?.content
@@ -143,13 +155,11 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
       : <p className={styles.hint}>{extracted === null ? '이 PDF 추출 결과에는 신청자격이 없습니다. PDF를 다시 추출해 주세요.' : pdfActions ? '아직 신청자격이 없습니다.' : '아직 신청자격이 없습니다. \'PDF로 보정\'에서 PDF를 추출하고 보정을 적용하면 만들어집니다.'}</p>)}
     {loaded && !current && autoCreate && !message && !busy && <p className={styles.hint}>아직 신청자격이 없습니다.</p>}
     {content && <>
-      <p className={live ? styles.hint : styles.pendingLabel}>{live
-        ? `사용자 화면에 반영됨 · 기준일 ${content.metadata.referenceDate}`
-        : `아직 사용자 화면에 반영되지 않았습니다. 공고가 공개 전이면 공고를 공개한 뒤 보정을 다시 적용하면 반영됩니다. · 기준일 ${content.metadata.referenceDate}`}</p>
+      <p className={styles.hint}>{`${live ? '사용자 화면에 반영됨' : '사용자 화면에 반영 전'} · 기준일 ${content.metadata.referenceDate}`}</p>
       <Scope title="모든 신청자에게 적용" scopeId="common" checks={content.commonChecks} content={content} warnings={warnings} numbers={numbers} busy={busy}
-        onExclude={check => exclude(moveToDirectCheck(content, 'common', check.id))} onEvidence={onEvidence} />
+        message={message?.scope === 'common' ? message : null} onExclude={check => void exclude(content, 'common', check)} onEvidence={onEvidence} />
       {content.paths.map(path => <Scope key={path.id} title={path.label} scopeId={path.id} checks={path.checks} content={content} warnings={warnings} numbers={numbers} busy={busy}
-        onExclude={check => exclude(moveToDirectCheck(content, path.id, check.id))} onEvidence={onEvidence} />)}
+        message={message?.scope === path.id ? message : null} onExclude={check => void exclude(content, path.id, check)} onEvidence={onEvidence} />)}
       <Exclusions content={content} />
     </>}
     {confirmDialog}
@@ -171,8 +181,8 @@ function Exclusions({ content }: { content: Content }) {
 }
 
 /** onExclude가 없으면 읽기 전용(미리보기)이다. */
-function Scope({ title, scopeId, checks, content, warnings, numbers, busy = false, onExclude, onEvidence }: {
-  title: string; scopeId: string; checks: Check[]; content: Content; warnings?: string[]; numbers: NumberCheck; busy?: boolean; onExclude?: (check: Check) => void; onEvidence?: (item: Evidence) => void
+function Scope({ title, scopeId, checks, content, warnings, numbers, busy = false, message, onExclude, onEvidence }: {
+  title: string; scopeId: string; checks: Check[]; content: Content; warnings?: string[]; numbers: NumberCheck; busy?: boolean; message?: { kind: 'error' | 'notice'; text: string } | null; onExclude?: (check: Check) => void; onEvidence?: (item: Evidence) => void
 }) {
   const common = scopeId === 'common'
   const path = content.paths.find(item => item.id === scopeId)
@@ -192,12 +202,12 @@ function Scope({ title, scopeId, checks, content, warnings, numbers, busy = fals
   }
   return <section aria-label={title}>
     <h3>{title}</h3>
+    {message && <Message message={message} />}
     {onExclude && units.length > 0 && <p className={styles.hint}>신청 단위: {units.join(', ')}</p>}
     {checks.length === 0 && qualifications.length === 0 && direct.length === 0 && listedItems.length === 0 && <p className={styles.hint}>자동 판정 조건이 없습니다.</p>}
-    {checks.length > 0 && <ul>{checks.map(check => <li key={check.id}>
-      <span>{ruleText(check.rule)}</span>{check.appliesWhen && <span className={styles.hint}> (가산 대상은 공고문에서 확인)</span>} <span className={styles.hint}>원문: {check.label}</span> {evidence(check.evidenceIds)}
-      <CheckedHow check={check} content={content} warnings={warnings} numbers={numbers} />
-      {onExclude && <>{' '}<Button variant="secondary" disabled={busy} onClick={() => onExclude(check)}>판정에서 빼기</Button></>}
+    {checks.length > 0 && <ul className={layout.checks}>{checks.map(check => <li key={check.id} className={layout.check}>
+      <CheckRow check={check} content={content} warnings={warnings} numbers={numbers} evidenceButton={evidence(check.evidenceIds)}
+        onExclude={onExclude && (() => onExclude(check))} busy={busy} />
     </li>)}</ul>}
     {qualifications.length > 0 && <p>해당하는지 공고문에서 확인할 자격: {qualifications.map(item => item.exactName).join(', ')} {evidence(qualifications.flatMap(item => item.evidenceIds))}</p>}
     {direct.length > 0 && <><p>판정하지 않고 공고문에서 확인할 조건:</p><ul>{direct.map((item, index) => <li key={index}>{item}<Reasons reasons={requirementWarnings(itemTarget(item), warnings ?? [])} /></li>)}</ul></>}
@@ -205,13 +215,38 @@ function Scope({ title, scopeId, checks, content, warnings, numbers, busy = fals
   </section>
 }
 
-/** 조건을 어떻게 확인했는지. 원문 대조에서 확인하지 못한 점이 있으면 확인 필요로 눈에 띄게 보인다. */
-function CheckedHow({ check, content, warnings, numbers }: { check: Check; content: Content; warnings?: string[]; numbers: NumberCheck }) {
+/**
+ * 조건 한 개: 읽을 수 있는 한 묶음(기본 기준 + 가산 단계), 근거를 합친 작은 한 줄, 조건 줄 끝의 '판정에서 빼기'.
+ * 원문 대조에서 확인하지 못한 점이 있으면 확인 필요로 눈에 띄게 보인다.
+ */
+function CheckRow({ check, content, warnings, numbers, evidenceButton, onExclude, busy }: {
+  check: Check; content: Content; warnings?: string[]; numbers: NumberCheck; evidenceButton: ReactNode; onExclude?: () => void; busy: boolean
+}) {
+  const view = ruleView(check.rule)
   const reasons = requirementWarnings(checkTarget(check), warnings ?? [])
-  const text = checkedHow(check, content, reasons, numbers)
-  return reasons.length > 0
-    ? <p className={styles.pendingLabel}><strong>확인 필요</strong> {text}</p>
-    : <p className={styles.hint}>확인: {text}</p>
+  const note = checkNote(check, reasons, numbers)
+  const page = evidencePage(check, content)
+  return <>
+    <div className={layout.main}>
+      <p className={layout.rule}>
+        {view.label && <strong className={layout.label}>{view.label}</strong>}<span>{view.value}</span>
+        {check.appliesWhen && <span className={styles.hint}> (가산 대상은 공고문에서 확인)</span>}
+      </p>
+      {view.tiers.length > 0 && <ul className={layout.tiers}>{view.tiers.map((tier, index) => <li key={index}>{`${tier.when}: ${tier.value}`}
+        {tier.doubled && <span className={layout.doubled}><strong>확인 필요</strong> 같은 조건에 기준이 둘 적혀 있어 느슨한 쪽으로 판정합니다. 공고문과 다르면 직접 수정하세요.</span>}</li>)}</ul>}
+      <p className={layout.source}>
+        {page === null ? <span className={styles.pendingLabel}>근거 쪽이 없어요</span> : <span>{`공고문 p.${page}`}</span>}
+        {` · "${check.label}"`}{note && !note.warn && ` · ${note.text}`}{' '}{evidenceButton}
+      </p>
+      {note?.warn && <p className={styles.pendingLabel}><strong>확인 필요</strong> {note.text}</p>}
+    </div>
+    {onExclude && <Button data-design-system className={layout.exclude} disabled={busy} onClick={onExclude}
+      aria-label={`판정에서 빼기: ${check.label}`}>판정에서 빼기</Button>}
+  </>
+}
+
+function Message({ message }: { message: { kind: 'error' | 'notice'; text: string } }) {
+  return <p role={message.kind === 'error' ? 'alert' : 'status'} className={message.kind === 'error' ? styles.warningNote : styles.hint}>{message.text}</p>
 }
 
 /** 판정에 쓰지 않는 항목(목록·직접 확인)이 왜 그렇게 됐는지(근거 쪽에서 문구를 못 찾음 등). */

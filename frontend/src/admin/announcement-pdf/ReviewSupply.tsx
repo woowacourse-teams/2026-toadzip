@@ -14,18 +14,17 @@ import type { TargetGroup } from '../supply/targetGroups'
 import { houseTypesOf, supplyView, targetMatches } from './supplyView'
 import styles from './PdfCorrection.module.css'
 
-export function ReviewSupply({ review, workspace, housing, complexes, filter, empty, onChange, onEvidence, warnings = [], savesHousingTypes = true, selected, onSelect, onJump, rentalType }: { warnings?: string[]
+export function ReviewSupply({ review, workspace, housing, complexes, filter, empty, onChange, onEvidence, warnings = [], selected, onSelect, onJump, rentalType }: { warnings?: string[]
   /** 관리자가 고른 공고의 공급유형(미확정 공고 공개). 단지 정하기의 같은 주소 단지와 새 단지 등록이 쓴다. */
   rentalType?: string
   /** 검토 항목(data-review-id)으로 이동한다. 상태 배지와 단지 정하기 안내가 쓴다. */
   onJump?: (target: string) => void
   /** 편집 영역에 보일 주택형 번호. 확인 필요 이동·오류 이동이 이 값을 바꾼다. */
   selected: number; onSelect: (index: number) => void
-  /** PDF로 공급정보 편집표만 채울 때는 false. 주택타입 가격을 저장하지 않으므로 그 칸을 보이지 않는다. */
-  savesHousingTypes?: boolean; review: Review; workspace: JsonWorkspace; housing: HousingCandidates; complexes: ComplexLabels; filter: ReviewFilter; empty: string; onChange: (review: Review) => void; onEvidence: (evidence: Evidence, cell?: Cell) => void }) {
+  review: Review; workspace: JsonWorkspace; housing: HousingCandidates; complexes: ComplexLabels; filter: ReviewFilter; empty: string; onChange: (review: Review) => void; onEvidence: (evidence: Evidence, cell?: Cell) => void }) {
   // 주택타입 패널은 편집 상태를 갖지 않아 닫았다 열어도 고른 값이 그대로다.
   const [panelOpen, setPanelOpen] = useState(false), [noticesChoice, setNoticesOpen] = useState<boolean | null>(null)
-  const pending = pendingItems(review, savesHousingTypes, workspace)
+  const pending = pendingItems(review, workspace)
   const { group, shown: visibleRows, current, order } = supplyView(review, selected, filter, pending)
   // 공급정보는 위 고정 막대에서 고른 PDF 단지 하나씩 보인다. 편집을 마친 자리에서 바로 다음 주택형으로 넘어가게 한다.
   const following = current >= 0 ? order[order.indexOf(current) + 1] : undefined
@@ -108,7 +107,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
       <TargetBlock review={review} index={index} filter={filter} onChange={onChange} onEvidence={onEvidence} />
       <SharedBlock review={review} index={index} filter={filter} onChange={onChange} onEvidence={onEvidence} />
       {/* 저장하면 주택타입 가격이 바뀔 수 있으므로 어느 필터에서 저장해도 관리자가 고른 값을 보이게 한다. */}
-      {savesHousingTypes && <HousingTypePrice review={review} index={index} update={next => update(index, next)} />}
+      <HousingTypePrice review={review} index={index} update={next => update(index, next)} />
     </section>
   }
 }

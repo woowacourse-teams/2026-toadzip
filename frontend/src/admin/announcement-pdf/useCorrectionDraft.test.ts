@@ -13,7 +13,7 @@ it('저장 중에 지우면 그 저장이 끝나기를 기다려 저장이 만�
   let finish = (_: { revision: number; updatedAt: string }) => {}
   mocks.save.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
   mocks.remove.mockResolvedValue(undefined)
-  const { result } = renderHook(() => useCorrectionDraft('29', true))
+  const { result } = renderHook(() => useCorrectionDraft('29'))
   act(() => { result.current.adopt(3) })
   act(() => { result.current.schedule(input) })
   let saving: Promise<void> | undefined
