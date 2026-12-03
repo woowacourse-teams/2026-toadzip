@@ -65,11 +65,14 @@ export function updateHousingType(sheet: SupplySheet, housingTypeKey: string, pa
 }
 
 /** 표시 순서를 한 칸 옮기고 0부터 다시 매긴다. */
-export function moveHousingType(sheet: SupplySheet, housingTypeKey: string, delta: -1 | 1): SupplySheet {
+export function moveHousingType(sheet: SupplySheet, housingTypeKey: string, delta: -1 | 1, siblingKeys?: string[]): SupplySheet {
   const ordered = [...sheet.housingTypes].sort((a, b) => a.displayOrder - b.displayOrder)
   const at = ordered.findIndex(type => type.key === housingTypeKey)
-  if (at < 0 || !ordered[at + delta]) return sheet
-  ;[ordered[at], ordered[at + delta]] = [ordered[at + delta], ordered[at]]
+  // siblingKeys가 있으면 그 안의 바로 앞·뒤 주택형과만 자리를 바꾼다(단지 묶음 안 이동).
+  const neighborKey = siblingKeys ? siblingKeys[siblingKeys.indexOf(housingTypeKey) + delta] : ordered[at + delta]?.key
+  const neighbor = ordered.findIndex(type => type.key === neighborKey)
+  if (at < 0 || neighbor < 0) return sheet
+  ;[ordered[at], ordered[neighbor]] = [ordered[neighbor], ordered[at]]
   return { ...sheet, housingTypes: ordered.map((type, order) => ({ ...type, displayOrder: order })) }
 }
 

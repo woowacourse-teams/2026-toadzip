@@ -7,7 +7,6 @@ import { applyJsonUpdate, loadJsonWorkspace, previewJsonUpdate, type JsonPreview
 import { correctionReflected, documentReflected } from './applySummary'
 import { ReviewSchedules } from './ReviewSchedules'
 import { getMatchingHousingTypes } from '../ingest/supplyMatchingApi'
-import type { SupplySheet } from '../supply/supplySheet'
 import { getManagementDetail, ManagementError } from '../management/api'
 import { labels, rentals } from '../management/fields'
 import { useUnsavedChanges } from '../management/useUnsavedChanges'
@@ -16,7 +15,7 @@ import { useCorrectionDraft, type DraftStatus } from './useCorrectionDraft'
 import { evidenceContext, evidenceQuery, readExtraction, type Evidence } from './extraction'
 import { cancelExtraction, extractAnnouncementPdf, loadLatestExtraction, pdfFileProblem, pdfSha256, OtherPdfJobError, preferredPdf, rememberedJob, resumeExtraction, type ExtractionOptions, type ExtractionState, type PdfExtraction, type SavedExtraction } from './extractionApi'
 import { checkAnnouncement, type ComplexLabels, type HousingCandidates } from './matching'
-import { applicableCells, assembledSheet, assembleReview, fieldNeeds, groupOf, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, rowPendingItems, rowOfReviewId, cellMatches, createReview, pendingChanges, pendingItems, rebaseReview, receptionCells, removedHousingTypes, showsComplexDecisions, upgradeDraftReview, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
+import { applicableCells, assembleReview, fieldNeeds, groupOf, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, rowPendingItems, rowOfReviewId, cellMatches, createReview, pendingChanges, pendingItems, rebaseReview, receptionCells, removedHousingTypes, showsComplexDecisions, upgradeDraftReview, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
 import { ReviewCells } from './ReviewCells'
 import { ReviewReception } from './ReviewReception'
 import { ReviewSupply } from './ReviewSupply'
@@ -39,9 +38,8 @@ type SectionTab = { key: ReviewSection | 'eligibility'; label: string; count: nu
  * 검토 영역 탭은 공급정보·일정·접수처·기본정보 세 업무 영역과, 적용 뒤 따로 만드는 신청자격 초안만 둔다. 공급정보 안의 단지는 고정 주택형 막대의 단지 선택에서 고른다
  * (단지가 많으면 탭이 여러 줄로 접혀 검토 공간을 차지한다). 확인 수는 그 영역의 남은 확인 항목이다.
  */
-function sectionTabs(section: ReviewSection, pending: { id: string; section: ReviewSection }[], supplyOnly = false, eligibility = false): SectionTab[] {
+function sectionTabs(section: ReviewSection, pending: { id: string; section: ReviewSection }[], eligibility = false): SectionTab[] {
   const tab = (key: ReviewSection, label: string): SectionTab => ({ key, label, selected: !eligibility && section === key, count: pending.filter(item => item.section === key).length })
-  if (supplyOnly) return [tab('supply', '공급정보')]
   // 신청자격은 공급정보를 적용한 뒤 따로 만드는 초안이라 보정 확인 수에 넣지 않는다.
   return [tab('supply', '공급정보'), tab('schedule', '일정'), tab('reception', '접수처·기본정보'), { key: 'eligibility', label: '신청자격', count: 0, selected: eligibility }]
 }
@@ -87,11 +85,7 @@ export function PdfCorrectionPage() {
   return <PdfCorrectionWorkspace key={id} id={id} />
 }
 
-/**
- * supplyDraft가 있으면 공급정보 편집표 안에서 PDF 공급표만 검토하고, 적용 대신 검토한 공급표를 편집표에 채운다.
- * 비교 기준은 저장된 공급표다.
- */
-export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supplyDraft?: (sheet: SupplySheet) => void }) {
+export function PdfCorrectionWorkspace({ id }: { id: string }) {
   const [params] = useSearchParams()
   const [workspace, setWorkspace] = useState<JsonWorkspace | null>(null), [housing, setHousing] = useState<HousingCandidates>({}), [complexes, setComplexes] = useState<ComplexLabels>({})
   const [phase, setPhase] = useState<Phase>('prepare'), [section, setSection] = useState<ReviewSection>('supply')
@@ -121,8 +115,8 @@ export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supply
   const [filter, setFilter] = useState<ReviewFilter>('all'), [jump, setJump] = useState<{ id: string; nonce: number; focus?: boolean } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   // 서버 임시저장. 저장된 초안이 있으면 복원·폐기를 고르기 전에는 자동 저장하지 않는다(덮어쓰지 않게).
-  const drafts = useCorrectionDraft(id, !supplyDraft)
-  const [storedDraft, setStoredDraft] = useState<CorrectionDraft | null>(null), [draftChecked, setDraftChecked] = useState(Boolean(supplyDraft))
+  const drafts = useCorrectionDraft(id)
+  const [storedDraft, setStoredDraft] = useState<CorrectionDraft | null>(null), [draftChecked, setDraftChecked] = useState(false)
   const [draftTick, setDraftTick] = useState(0), [draftError, setDraftError] = useState('')
   // 복원 안내는 배너 대신 상단 임시저장 상태 옆에 짧게 둔다. 배너가 쌓이면 PDF와 검토표 높이가 줄어든다.
   const [restoredNote, setRestoredNote] = useState('')
@@ -151,7 +145,7 @@ export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supply
   const focused = phase !== 'result'
   // 임시저장이 끝나지 않았거나 실패·충돌한 편집이 있으면 떠나기 전에 묻는다. 서버에 저장된 편집은 다시 열어 이어 갈 수 있다.
   const unsavedDraft = Boolean(review) && drafts.status.state !== 'saved'
-  useUnsavedChanges(phase !== 'result' && (supplyDraft ? Boolean(text.trim() || uncertain) : uncertain || unsavedDraft || !review && Boolean(text.trim())))
+  useUnsavedChanges(phase !== 'result' && (uncertain || unsavedDraft || !review && Boolean(text.trim())))
   useEffect(() => {
     const controller = new AbortController(); setWorkspace(null); setError('')
     if (!/^[1-9]\d*$/.test(id)) { setError('올바른 공고 주소가 아닙니다.'); return }
@@ -185,7 +179,7 @@ export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supply
     return () => controller.abort()
   }, [id])
   useEffect(() => {
-    if (supplyDraft || !workspace || draftChecked || storedDraft) return
+    if (!workspace || draftChecked || storedDraft) return
     const controller = new AbortController()
     void loadCorrectionDraft(id, controller.signal).then(draft => {
       if (controller.signal.aborted) return
@@ -194,11 +188,11 @@ export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supply
       if (draft) setStoredDraft(draft); else { drafts.adopt(null); setDraftChecked(true) }
     }).catch(cause => { if (!controller.signal.aborted) { setDraftError(`임시저장본을 확인하지 못했습니다. ${cause instanceof Error ? cause.message : ''}`.trim()); setDraftChecked(true) } })
     return () => controller.abort()
-  }, [id, workspace, supplyDraft, draftChecked, storedDraft, drafts])
+  }, [id, workspace, draftChecked, storedDraft, drafts])
   const extractionId = extraction.status === 'done' ? extraction.result.jobId : undefined
   const workerWarnings = extraction.status === 'done' ? extraction.result.warnings : restoredWarnings
   useEffect(() => {
-    if (supplyDraft || !draftChecked || phase !== 'review' || !review || !workspace) return
+    if (!draftChecked || phase !== 'review' || !review || !workspace) return
     drafts.schedule({ baseSnapshotToken: workspace.snapshotToken, ...(pdfHash ? { pdfSha256: pdfHash } : {}), ...(extractionId ? { extractionId } : {}),
       payload: { version: draftVersion, text: text || restoredText.current, review, reason, sourceUrl, sourcePage, section, pdfName: pdf?.name ?? '', baseSheet: draftBaseSheet(workspace.supply.sheet), warnings: workerWarnings, selectedRow } })
     // 편집 내용이 바뀔 때만 저장을 예약한다.
@@ -319,7 +313,7 @@ export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supply
   }, [jump])
   function nextPending() {
     if (!review) return
-    const [item] = pendingItems(review, !supplyDraft, workspace ?? undefined, release)
+    const [item] = pendingItems(review, workspace ?? undefined, release)
     if (!item) return
     if (filter !== 'pending') setFilter('all')
     const row = rowOfReviewId(item.id)
@@ -383,8 +377,7 @@ export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supply
   function start() {
     if (!parsed.ok || !workspace || !pdf) return
     if (review && reviewedWith === `${pdf.url}\n${text}`) { setPhase('review'); setError(''); return }
-    const extraction = supplyDraft ? { ...parsed.value, announcement: {}, receptionPlaces: [], schedules: [] } : parsed.value
-    const next = createReview(extraction, workspace, housing)
+        const next = createReview(parsed.value, workspace, housing)
     setReview(next); setReviewedWith(`${pdf.url}\n${text}`); setReason(`${pdf.name} · AI 자동 추출 후 PDF와 대조`); setReasonInput(!validEvidenceUrl(sourceUrl.trim()))
     setSourcePage([...new Set(parsed.value.evidence.map(item => item.page))].sort((a, b) => a - b).join(', ').slice(0, 100))
     setPhase('review'); setSection('supply'); setFilter('all'); setError(''); setNotice('')
@@ -392,14 +385,12 @@ export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supply
   /**
    * 보정안을 만들어 서버 미리보기로 검증하고, 통과하면 무엇이 달라지는지 확인 창으로 물은 뒤 그 확인 토큰으로 저장한다.
    * 검증에서 막히면 저장하지 않고 문제 칸으로 옮기고, 확인 창에서 취소하면 저장하지 않는다.
-   * 공급정보 편집표 채우기는 바로 돌려준다.
    */
   async function apply() {
-    if (!review || !workspace || blocked || busy || !supplyDraft && reasonProblem) return
+    if (!review || !workspace || blocked || busy || reasonProblem) return
     setBusy(true); setError('')
     let input: JsonUpdateInput | undefined, preview: JsonPreview
     try {
-      if (supplyDraft) { supplyDraft(assembledSheet(review, workspace)); setBusy(false); return }
       input = assembleReview(review, workspace, { reason: reason.trim(), sourceUrl: sourceUrl.trim(), sourcePage: sourcePage.trim() || null }, unconfirmed(workspace) ? release : undefined)
       preview = await previewJsonUpdate(id, input)
     } catch (cause) { fail(cause, false, input); setBusy(false); return }
@@ -455,7 +446,7 @@ export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supply
     const row = rowOfReviewId(target)
     if (row !== null) setSelectedRow(row)
     // 확인 필요 필터에서도 보이는 곳(남은 확인 항목·행·단지 정하기)으로 가면 필터를 유지하고, 아니면 전체로 연다.
-    const visible = /^(row:|complex$)/.test(target) || Boolean(review && pendingItems(review, !supplyDraft, workspace ?? undefined, release).some(item => item.id === target))
+    const visible = /^(row:|complex$)/.test(target) || Boolean(review && pendingItems(review, workspace ?? undefined, release).some(item => item.id === target))
     setSection(reviewSection(target)); setEligibilityOpen(false); setFilter(current => current === 'pending' && visible ? current : 'all'); setJump(previous => ({ id: target, nonce: (previous?.nonce ?? 0) + 1 }))
   }
   async function reload() {
@@ -472,14 +463,14 @@ export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supply
   }
   if (!workspace) return <section className={styles.page}><h1>PDF로 공고 보정</h1>{error ? <div role="alert" className="admin-alert"><p>{error}</p><Button onClick={() => setAttempt(value => value + 1)}>다시 불러오기</Button></div> : <p role="status">공고와 연결 주택형을 불러오는 중…</p>}</section>
   if (workspace.detail.summary.deleted) return <section className={styles.page}><h1>휴지통의 공고입니다.</h1><p>공고를 복구한 뒤 보정하세요.</p><Link to={back}>공고 상세로 돌아가기</Link></section>
-  const pending = review ? pendingItems(review, !supplyDraft, workspace ?? undefined, release) : []
+  const pending = review ? pendingItems(review, workspace ?? undefined, release) : []
   const changes = review ? pendingChanges(review, workspace) : []
   // 지울 주택형과 검산 경고는 '확인 필요'로 세지 않으므로, 적용 버튼 옆 요약에 따로 보여 모른 채 저장하지 않게 한다.
   const removedCount = review ? removedHousingTypes(review, workspace).length : 0, checkCount = review ? review.extraction.checks.length + workerWarnings.length : 0
   const counts = { changed: 0, new: 0 }
   if (review) for (const cell of applicableCells(review)) if (cell.extracted.state === 'changed' || cell.extracted.state === 'new') counts[cell.extracted.state] += 1
   const empty = `이 영역에는 ‘${filterLabels.find(([key]) => key === filter)?.[1]}’ 항목이 없습니다.`
-  const fieldNeed = review ? fieldNeeds(review, supplyDraft ? undefined : workspace, release) : new Map<string, string>()
+  const fieldNeed = review ? fieldNeeds(review, workspace, release) : new Map<string, string>()
   const visibleIn = (cells: Review['metadata']) => filter === 'all' || cells.some(cell => cellMatches(cell, filter) || filter === 'pending' && pendingField(cell, fieldNeed))
 
   const dropProps = phase === 'prepare' ? {
@@ -489,8 +480,8 @@ export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supply
     onDrop: (event: DragEvent<HTMLElement>) => { event.preventDefault(); setDragging(false); chooseLocalPdf(event.dataTransfer.files[0]) },
   } : {}
   const pdfPane = <section className={styles.pdfPane} aria-label="PDF 근거" hidden={focused && mobileView !== 'pdf'} data-pane="pdf" {...dropProps}><header>{phase === 'prepare' ? <PdfSource attachments={workspace.detail.attachments?.filter(item => /\.pdf(?:$|[?\s])/i.test(item.fileName)) ?? []} attachmentId={attachmentId} onAttachment={value => { setLocalPdf(null); setLocalPdfError(''); if (value !== attachmentId) { setPdf(null); setAttachmentId(value) } }} localPdf={Boolean(localPdf)} onLocalFile={chooseLocalPdf} pdf={pdf} pdfError={localPdfError || (localPdf ? '' : pdfError)} /> : <strong>{pdf?.name ?? '공고문 PDF'}</strong>}</header>{pdf ? <Suspense fallback={<p role="status">PDF 뷰어를 불러오는 중…</p>}><PdfDocumentPreview url={pdf.url} name={pdf.name} focus={focus} /></Suspense> : <p role={pdfError ? 'alert' : 'status'} className={styles.pdfEmpty}>{pdfError || 'PDF를 고르거나 여기에 끌어다 놓으세요.'}</p>}</section>
-  return <section className={styles.page} data-focused={focused} data-embedded={!!supplyDraft}>
-    {supplyDraft ? <header className={styles.heading}><div><h2>PDF로 공급정보 채우기</h2><p>PDF와 대조한 공급표를 편집표에 채웁니다. 저장 전까지 등록값은 유지됩니다.</p></div></header> : <header className={styles.heading}><div><Link to={back}>공고 상세로 돌아가기</Link><h1 ref={heading} tabIndex={-1}>PDF로 공고 보정</h1><p>#{id} · {workspace.detail.summary.name}</p>{review && phase !== 'result' && <p className={styles.progress} aria-label="검토 진행">{`주택형 ${review.rows.filter((_, index) => !rowPendingItems(pending, index).length).length}/${review.rows.length} 확인 · 미해결 ${pending.length}개`}{' · '}<DraftState status={drafts.status} onRetry={() => void drafts.saveNow()} onReload={() => void reloadDraft()} />{restoredNote && <>{' · '}<span role="status" className={styles.draftState}>{restoredNote}</span></>}</p>}{phase !== 'result' && <FailureTargets rows={failureRows} />}</div><ol aria-label="보정 진행"><li aria-current={phase === 'prepare' ? 'step' : undefined}>요청 준비</li><li aria-current={phase === 'review' ? 'step' : undefined}>비교·보정</li><li aria-current={phase === 'result' ? 'step' : undefined}>적용 결과</li></ol></header>}
+  return <section className={styles.page} data-focused={focused}>
+    <header className={styles.heading}><div><Link to={back}>공고 상세로 돌아가기</Link><h1 ref={heading} tabIndex={-1}>PDF로 공고 보정</h1><p>#{id} · {workspace.detail.summary.name}</p>{review && phase !== 'result' && <p className={styles.progress} aria-label="검토 진행">{`주택형 ${review.rows.filter((_, index) => !rowPendingItems(pending, index).length).length}/${review.rows.length} 확인 · 미해결 ${pending.length}개`}{' · '}<DraftState status={drafts.status} onRetry={() => void drafts.saveNow()} onReload={() => void reloadDraft()} />{restoredNote && <>{' · '}<span role="status" className={styles.draftState}>{restoredNote}</span></>}</p>}{phase !== 'result' && <FailureTargets rows={failureRows} />}</div><ol aria-label="보정 진행"><li aria-current={phase === 'prepare' ? 'step' : undefined}>요청 준비</li><li aria-current={phase === 'review' ? 'step' : undefined}>비교·보정</li><li aria-current={phase === 'result' ? 'step' : undefined}>적용 결과</li></ol></header>
     {error && <div role="alert" className={styles.error}><p>{error}</p>{blocked && <Button data-design-system onClick={() => void reload()} disabled={busy}>입력을 유지하고 최신값 비교</Button>}</div>}
     {notice && <div role="status" className={`${styles.notice} ${styles.dismissible}`}><p>{notice}</p><Button data-design-system className={styles.quietButton} onClick={() => setNotice('')}>알림 닫기</Button></div>}
     {draftError && <div role="alert" className={`${styles.error} ${styles.dismissible}`}><p>{draftError}</p><Button data-design-system className={styles.quietButton} onClick={() => setDraftError('')}>알림 닫기</Button></div>}
@@ -503,7 +494,7 @@ export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supply
         {checks.some(check => check.matches === false) && <p className={styles.error}>PDF의 {checks.filter(check => check.matches === false).map(check => `${check.label}(${check.pdf})`).join('·')}이 현재 공고와 다릅니다. 이 공고의 PDF로 받은 응답인지 확인하세요.</p>}
         <div data-review-top className={styles.reviewTop}>
           <div className={styles.tabRow}>
-            <SectionTabs tabs={sectionTabs(section, pending, Boolean(supplyDraft), eligibilityOpen)} onSelect={tab => {
+            <SectionTabs tabs={sectionTabs(section, pending, eligibilityOpen)} onSelect={tab => {
               if (tab.key === 'eligibility') setEligibilityOpen(true)
               else { setEligibilityOpen(false); setSection(tab.key) }
               scrollReviewTop()
@@ -517,17 +508,17 @@ export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supply
           {eligibilityOpen && <EligibilityDraftPanel announcementId={id} pdfSha256={pdfHash} onEvidence={item => evidence(item)} extracted={extractedEligibility}
             warnings={workerWarnings.filter(item => item.startsWith('신청자격'))} />}
           {!eligibilityOpen && <>
-          {section === 'supply' && <ReviewSupply savesHousingTypes={!supplyDraft} warnings={workerWarnings} review={review} workspace={workspace} housing={housing} complexes={complexes} filter={filter} empty={empty} onChange={change} onEvidence={evidence} selected={selectedRow} onSelect={stepRow} onJump={goTo} rentalType={!supplyDraft && unconfirmed(workspace) ? release.rentalType || undefined : undefined} />}
+          {section === 'supply' && <ReviewSupply warnings={workerWarnings} review={review} workspace={workspace} housing={housing} complexes={complexes} filter={filter} empty={empty} onChange={change} onEvidence={evidence} selected={selectedRow} onSelect={stepRow} onJump={goTo} rentalType={unconfirmed(workspace) ? release.rentalType || undefined : undefined} />}
           {section === 'schedule' && <><h2>일정</h2><p>기존 단지별 일정은 각 ID를 유지하며 같은 보정값으로 갱신합니다.</p>{review.extraction.undatedSchedules.length > 0 && <p className={styles.hint}>날짜 없이 안내한 일정: {review.extraction.undatedSchedules.join(' · ')}</p>}<ReviewSchedules review={review} workspace={workspace} filter={filter} empty={empty} onChange={change} onEvidence={evidence} /></>}
           {section === 'reception' && <><h2>접수처·기본정보</h2><p>{unconfirmed(workspace) ? '미확정 공고는 접수 시작일·접수 종료일·당첨자 발표일을 모두 채워야 저장됩니다. 공급·모집 유형은 공개 전 확인에서 선택하세요.' : '임대유형·모집유형·기관·공고명은 현재값을 유지합니다.'} 접수처는 인터넷 접수와 현장 접수처를 따로 저장합니다. PDF 접수처는 접수 방식과 이름이 같은 기존 접수처와 대조하고(아니면 새 접수처로 더함), PDF에 없는 기존 접수처는 빼기를 고르면 지웁니다.</p>{visibleIn(receptionCells(review.reception)) && <h3>접수처</h3>}<ReviewReception review={review} workspace={workspace} needs={fieldNeed} filter={filter} onChange={change} onEvidence={evidence} />{visibleIn(review.metadata) && <h3>공고 기본 일정</h3>}<ReviewCells cells={review.metadata} scope="기본정보" needs={fieldNeed} filter={filter} onChange={metadata => change({ ...review, metadata })} onEvidence={evidence} />{!visibleIn(receptionCells(review.reception)) && !visibleIn(review.metadata) && <p className={styles.hint}>{empty}</p>}</>}
           </>}
         </div></fieldset>
-        {!supplyDraft && unconfirmed(workspace) && <ReleaseCheck value={release} current={{ rentalType: workspace!.detail.data.rentalType, recruitmentType: workspace!.detail.data.recruitmentType }} needs={fieldNeed} disabled={busy || blocked} onChange={setRelease} />}
+        {unconfirmed(workspace) && <ReleaseCheck value={release} current={{ rentalType: workspace!.detail.data.rentalType, recruitmentType: workspace!.detail.data.recruitmentType }} needs={fieldNeed} disabled={busy || blocked} onChange={setRelease} />}
       </div></div>
       {/* 화면에서 하단 버튼 위에 놓이므로 문서 순서도 버튼 앞에 둬 Tab 이동이 보이는 순서를 따른다. */}
       {/* 근거는 추출할 때 자동으로 채운다. 원문 URL이 없을 때처럼 저장을 막는 값만 직접 입력하게 한다. */}
-      {phase === 'review' && !supplyDraft && (reasonInput || reasonProblem) && <section className={styles.reason} aria-label="적용 근거 입력"><p role="status" className={styles.error}>{reasonProblem}</p><label>보정 이유<textarea value={reason} maxLength={2000} disabled={busy || blocked} onChange={event => { setReason(event.target.value) }} /></label><label>공식 근거 URL<input value={sourceUrl} maxLength={2048} disabled={busy || blocked} onChange={event => { setSourceUrl(event.target.value) }} /></label><label>근거 쪽<input value={sourcePage} maxLength={100} disabled={busy || blocked} onChange={event => { setSourcePage(event.target.value) }} /></label></section>}
-      <footer className={styles.footer}><div><strong>{changes.length}개 값 반영</strong><span>{changeSummary(changes)} · 선택하지 않은 값은 유지합니다.</span>{removedCount > 0 && <span className={styles.removalNote}>{`저장하면 주택형 ${removedCount}개를 지웁니다.`}</span>}</div><div className={styles.actions}>{!supplyDraft && <><Button data-design-system className={styles.secondaryButton} disabled={!draftChecked || drafts.status.state === 'saving' || drafts.status.state === 'conflict'} onClick={() => void drafts.saveNow()}>임시저장</Button></>}{pending.length > 0 ? <Button data-design-system className={styles.pendingButton} onClick={nextPending}>{`미해결 ${pending.length}개`}<AdminIcon name="chevronDown" /></Button> : <span className={styles.pendingDone}>확인 필요 없음</span>}{checkCount > 0 && <Button data-design-system className={styles.pendingButton} onClick={() => goTo('notices')}>{`검산 경고 ${checkCount}건`}</Button>}<Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => { setPhase('prepare'); setError('') }}>응답 준비로 돌아가기</Button><Button data-design-system disabled={busy || blocked || !supplyDraft && Boolean(reasonProblem)} onClick={() => void apply()}>{busy ? '적용 중…' : supplyDraft ? '공급정보 편집표에 채우기' : '보정 내용 적용'}</Button></div></footer>
+      {phase === 'review' && (reasonInput || reasonProblem) && <section className={styles.reason} aria-label="적용 근거 입력"><p role="status" className={styles.error}>{reasonProblem}</p><label>보정 이유<textarea value={reason} maxLength={2000} disabled={busy || blocked} onChange={event => { setReason(event.target.value) }} /></label><label>공식 근거 URL<input value={sourceUrl} maxLength={2048} disabled={busy || blocked} onChange={event => { setSourceUrl(event.target.value) }} /></label><label>근거 쪽<input value={sourcePage} maxLength={100} disabled={busy || blocked} onChange={event => { setSourcePage(event.target.value) }} /></label></section>}
+      <footer className={styles.footer}><div><strong>{changes.length}개 값 반영</strong><span>{changeSummary(changes)} · 선택하지 않은 값은 유지합니다.</span>{removedCount > 0 && <span className={styles.removalNote}>{`저장하면 주택형 ${removedCount}개를 지웁니다.`}</span>}</div><div className={styles.actions}><Button data-design-system className={styles.secondaryButton} disabled={!draftChecked || drafts.status.state === 'saving' || drafts.status.state === 'conflict'} onClick={() => void drafts.saveNow()}>임시저장</Button>{pending.length > 0 ? <Button data-design-system className={styles.pendingButton} onClick={nextPending}>{`미해결 ${pending.length}개`}<AdminIcon name="chevronDown" /></Button> : <span className={styles.pendingDone}>확인 필요 없음</span>}{checkCount > 0 && <Button data-design-system className={styles.pendingButton} onClick={() => goTo('notices')}>{`검산 경고 ${checkCount}건`}</Button>}<Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => { setPhase('prepare'); setError('') }}>응답 준비로 돌아가기</Button><Button data-design-system disabled={busy || blocked || Boolean(reasonProblem)} onClick={() => void apply()}>{busy ? '적용 중…' : '보정 내용 적용'}</Button></div></footer>
     </>}
     {phase === 'result' && unchanged && <section className={styles.result}><h2>저장할 변경이 없습니다.</h2><p>PDF와 지금 값이 같아 값은 그대로 두고, 공고문으로 확인한 것으로 남겼습니다.{failureReturn ? ' 이 공고의 미해결 오류를 해결로 바꿨습니다.' : ''}</p><div className={styles.actions}><Link to={back}>공고 상세로 돌아가기</Link>{failureReturn && <Link to={failureReturn}>실패 검토로 돌아가기</Link>}</div></section>}
     {phase === 'result' && !unchanged && <section className={styles.result}><h2>{published ? '공고를 공개했습니다.' : '공고 보정을 적용했습니다.'}</h2><p>{unconfirmed(workspace) ? '선택한 변경을 저장했습니다. 이 공고는 아직 미확정이라 사용자에게 보이지 않습니다. 보정을 다시 적용하면 공개됩니다.' : published ? '사용자에게 공개했고 신규 공고 알림을 보냅니다. 공개 화면에서 공고와 단지의 현재 공급정보를 확인하세요.' : '선택한 변경을 저장했습니다. 공개 화면에서 공고와 단지의 현재 공급정보를 확인하세요.'}</p><p>보정 저장은 공고 전체 검토 완료와 다릅니다.{failureReturn ? ` ${Number.isSafeInteger(failureCount) && failureCount > 0 ? `이 공고의 오류 ${failureCount}건을 포함해 이 공고의 미해결 오류를` : '이 공고의 미해결 오류를'} 해결로 바꿨습니다.` : ''}</p><div className={styles.actions}><Link to={`/announcements/${id}`} target="_blank" rel="noreferrer">공개 공고 확인<NewWindowMark /></Link><Link to={`/admin/announcements/${id}?${supplyParams}`}>저장된 공급정보 확인</Link><Link to={`/admin/announcements/${id}?${historyParams}`}>출처·수정 이력 보기</Link>{failureReturn && <Link to={failureReturn}>실패 검토로 돌아가기</Link>}</div>
@@ -536,7 +527,7 @@ export function PdfCorrectionWorkspace({ id, supplyDraft }: { id: string; supply
         {typeResult.housingTypeWarnings.length > 0 && <ul aria-label="유지한 주택타입 값">{typeResult.housingTypeWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</section>}
     </section>}
     {/* 공급정보를 적용한 바로 뒤가 신청자격 초안을 만들 때라, 적용 결과 아래에 신청자격 패널을 둔다. */}
-    {phase === 'result' && !supplyDraft && <section className={styles.result}><EligibilityDraftPanel announcementId={id} pdfSha256={pdfHash} autoCreate /></section>}
+    {phase === 'result' && <section className={styles.result}><EligibilityDraftPanel announcementId={id} pdfSha256={pdfHash} autoCreate /></section>}
     {confirmDialog}
   </section>
 }

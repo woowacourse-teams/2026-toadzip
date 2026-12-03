@@ -616,8 +616,7 @@ export function groupOf(review: Pick<Review, 'extraction'>, index: number) {
 /** 확인 항목으로 옮길 곳. 단지 정하기 확인(row:i)은 단지 정하기로 옮긴다. 상태 배지와 하단 미해결 이동이 같이 쓴다. */
 export function pendingJumpTarget(id: string) { return id.startsWith('row:') ? 'complex' : id }
 /** 화면에 보이는 순서(공급정보 단지 묶음 → 일정 → 접수처·기본정보)로 남은 확인 항목을 돌려준다. */
-/** savesHousingTypes가 false면(PDF로 공급정보 편집표만 채울 때) 주택형 값을 저장하지 않으므로 주택형 가격 확인을 넣지 않는다. */
-export function pendingItems(review: Review, savesHousingTypes = true, workspace?: JsonWorkspace, release?: ReleaseChoice): PendingItem[] {
+export function pendingItems(review: Review, workspace?: JsonWorkspace, release?: ReleaseChoice): PendingItem[] {
   const items: PendingItem[] = []
   complexGroups(review).flatMap(group => group.indexes).forEach(index => {
     const row = review.rows[index]
@@ -627,13 +626,13 @@ export function pendingItems(review: Review, savesHousingTypes = true, workspace
     row.cells.filter(pendingCell).forEach(cell => items.push({ id: `cell:${cell.path}`, section: 'supply' }))
     row.targets.forEach((target, at) => { if (pendingTarget(review, target)) items.push({ id: `target:${index}:${at}`, section: 'supply' }) })
     review.shared.forEach(entry => { if (sharedRow(review, entry) === index && pendingCell(entry.cell)) items.push({ id: `shared:${index}:${entry.quota}`, section: 'supply' }) })
-    if (savesHousingTypes && pendingPrice(review, index)) items.push({ id: `price:${index}`, section: 'supply' })
+    if (pendingPrice(review, index)) items.push({ id: `price:${index}`, section: 'supply' })
   })
   review.schedules.forEach((schedule, index) => {
     if (pendingSchedule(schedule)) items.push({ id: `schedule:${index}`, section: 'schedule' })
     if (schedule.include) schedule.cells.filter(pendingCell).forEach(cell => items.push({ id: `cell:${cell.path}`, section: 'schedule' }))
   })
-  const needs = fieldNeeds(review, savesHousingTypes ? workspace : undefined, release)
+  const needs = fieldNeeds(review, workspace, release)
   for (const path of needs.keys()) if (path.startsWith('release:')) items.push({ id: path, section: 'reception' })
   for (const cell of [...receptionCells(review.reception), ...review.metadata].filter(cell => pendingField(cell, needs))) items.push({ id: `cell:${cell.path}`, section: 'reception' })
   return items

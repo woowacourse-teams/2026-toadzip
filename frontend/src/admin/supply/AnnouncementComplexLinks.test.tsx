@@ -31,17 +31,33 @@ afterEach(() => vi.restoreAllMocks())
 async function setup() {
   const onChanged = vi.fn()
   render(<MemoryRouter><SupplyCorrectionWorkbench id="131" sourceUrl="https://example.com/notice.pdf" onChanged={onChanged} onBusyChange={vi.fn()} onDirtyChange={vi.fn()} /></MemoryRouter>)
-  await screen.findByRole('table', { name: '공고 단지 연결 표' })
+  await screen.findByRole('table', { name: '공급정보 표' })
   return onChanged
 }
 
-it('공고 단지마다 연결 단지와 연결 방법을 보여 주고, 확인 전 연결에만 연결 맞음을 둔다', async () => {
+it('연결 방법 열 없이 확인 전 연결(AUTO·MIGRATED)에만 배지와 연결 맞음을 두고, 관리자 확인 연결에는 아무 표시도 하지 않는다', async () => {
+  vi.mocked(loadSupplyWorkspace).mockResolvedValue({ ...structuredClone(workspace), announcementComplexes: [auto, { ...auto, id: 238, name: '효자5국민임대 B1블록', linkMethod: 'ADMIN' },
+    { ...auto, id: 237, name: '효자5국민임대 B0블록', linkMethod: 'MIGRATED' }] })
   await setup()
-  const table = screen.getByRole('table', { name: '공고 단지 연결 표' })
-  expect(within(table).getAllByRole('row').map(item => item.textContent)).toEqual(expect.arrayContaining([
-    expect.stringContaining('자동 연결 · 확인 전'), expect.stringContaining('관리자 확인')]))
+  const table = screen.getByRole('table', { name: '공급정보 표' })
+  expect(within(table).queryByRole('columnheader', { name: '연결 방법' })).not.toBeInTheDocument()
+  const head = (name: string) => within(table).getByText(name).closest('tr')!
+  expect(head('효자5국민임대 B2블록')).toHaveTextContent('→ 전주효자 휴먼시아6단지자동 연결 · 확인 전')
+  expect(head('효자5국민임대 B0블록')).toHaveTextContent('기존 연결 이관 · 확인 전')
+  expect(head('효자5국민임대 B1블록')).toHaveTextContent('→ 전주효자 휴먼시아6단지')
+  expect(head('효자5국민임대 B1블록')).not.toHaveTextContent('관리자 확인')
+  expect(head('효자5국민임대 B1블록')).not.toHaveTextContent('확인 전')
   expect(screen.getByRole('button', { name: '효자5국민임대 B2블록 연결 맞음' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '효자5국민임대 B0블록 연결 맞음' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '효자5국민임대 B1블록 연결 맞음' })).not.toBeInTheDocument()
+})
+
+it('단지에 이어지지 않은 공고 단지는 미연결로 보이고 단지 바꾸기만 둔다', async () => {
+  vi.mocked(loadSupplyWorkspace).mockResolvedValue({ ...structuredClone(workspace), announcementComplexes: [{ ...auto, housingComplexId: null, housingComplexName: null, linkMethod: null }] })
+  await setup()
+  expect(screen.getByText('효자5국민임대 B2블록').closest('tr')).toHaveTextContent('→ 미연결')
+  expect(screen.queryByRole('button', { name: '효자5국민임대 B2블록 연결 맞음' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '효자5국민임대 B2블록 단지 바꾸기' })).toBeEnabled()
 })
 
 it('연결 맞음은 지금 단지로 관리자 연결을 저장하고 확인창 없이 공급정보를 새로 받는다', async () => {

@@ -161,6 +161,10 @@
 /* 접힘 제목도 다른 구역 제목과 같은 크기로 보여 구역의 시작임을 알 수 있게 한다. */
 .admin-verification-review > summary { cursor: pointer; font-size: var(--admin-text-heading); font-weight: var(--admin-weight-strong); }
 .admin-verification-review[open] > summary { margin-bottom: 12px; }
+/* 이력 탭의 세 구역은 제목 단계를 하나로 맞추고 같은 간격으로 띄운다. */
+.admin-history-sections { display: grid; gap: var(--ds-space-4); }
+.admin-history-sections > .admin-verification-review { margin-top: 0; }
+.admin-history-sections > .admin-verification-review > summary { font-size: var(--admin-text-body); }
 .management-detail .admin-verification-group { border: 0; padding: 0; margin: 0; min-width: 0; background: transparent; }
 
 .admin-housing-type-create fieldset {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;margin:0 0 8px;padding:12px;border:1px solid var(--ds-color-divider);border-radius:var(--admin-radius-control);}

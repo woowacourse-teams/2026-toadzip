@@ -10,7 +10,7 @@ export const draftDelay = 1500
  * 공고 보정 초안의 자동·수동 임시저장. 마지막 편집 뒤 draftDelay가 지나면 저장하고, 저장 중에 또 바뀌면 끝난 뒤 이어서 저장한다.
  * 실패해도 화면 입력은 그대로 두고 다시 시도할 수 있다. 다른 탭이 더 최신 초안을 저장했으면(409) 멈추고 덮어쓰지 않는다.
  */
-export function useCorrectionDraft(id: string, enabled: boolean) {
+export function useCorrectionDraft(id: string) {
   const [status, setStatus] = useState<DraftStatus>({ state: 'idle' })
   const revision = useRef<number | null>(null)
   const latest = useRef<Omit<DraftSaveInput, 'expectedRevision'> | null>(null)
@@ -45,11 +45,11 @@ export function useCorrectionDraft(id: string, enabled: boolean) {
   /** 편집 상태를 받아 두고 draftDelay 뒤 저장한다. */
   const schedule = useCallback((input: Omit<DraftSaveInput, 'expectedRevision'>) => {
     latest.current = input
-    if (!enabled || stopped.current) return
+    if (stopped.current) return
     setStatus(previous => previous.state === 'saving' ? previous : { state: 'pending' })
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => void flush(), draftDelay)
-  }, [enabled, flush])
+  }, [flush])
 
   /** 서버에서 읽은 초안을 이어서 쓰거나(revision) 초안 없이 새로 시작한다(null). 충돌로 멈춘 저장을 다시 연다. */
   const adopt = useCallback((next: number | null) => { revision.current = next; stopped.current = false; setStatus({ state: 'idle' }) }, [])

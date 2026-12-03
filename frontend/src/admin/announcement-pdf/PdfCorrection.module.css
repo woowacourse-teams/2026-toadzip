@@ -236,8 +236,6 @@
 .fileOptions > li[aria-selected=true] { font-weight:var(--admin-weight-strong); }
 .fileOptions > li[data-active=true] { background:var(--ds-color-action-soft); }
 
-.page[data-embedded=true][data-focused=true] { height:calc(100dvh - 140px); min-height:600px; }
-
 .failureTargets { margin-top:var(--ds-space-2); padding:var(--ds-space-2) var(--ds-space-3); border-left:3px solid var(--ds-color-action); background:var(--ds-color-surface-subtle); font-size:var(--admin-text-meta); }
 .failureTargets ul { margin:var(--ds-space-1) 0 0; padding-left:var(--ds-space-4); }
 /* 단지명 → 주소 확인 → 등록 순서. 좌표·선택 항목은 상세에서 보완한다. */

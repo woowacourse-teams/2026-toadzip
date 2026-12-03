@@ -10,14 +10,14 @@ import { groupsText, orderedGroups } from '../supply/targetGroups'
 
 const hansvilleLinked = (extracted: Extraction) => savedSheet(extracted, { id: 3055, name: '익산한스빌' })
 
-function renderSupply(found: ReturnType<typeof scenario>, prepare: (review: Review) => void = () => {}, { filter = 'all' as ReviewFilter, savesHousingTypes = true, warnings = [] as string[], selected = 0 } = {}) {
+function renderSupply(found: ReturnType<typeof scenario>, prepare: (review: Review) => void = () => {}, { filter = 'all' as ReviewFilter, warnings = [] as string[], selected = 0 } = {}) {
   const { review, workspace, housing } = found
   prepare(review)
   const changed = vi.fn<(review: Review) => void>(), moved = vi.fn<(target: string) => void>()
   function Test() {
     const [current, setCurrent] = useState(review), [index, setIndex] = useState(selected)
     return <><button type="button" onClick={() => setIndex(index === 0 ? 3 : 0)}>다른 단지 보기</button>
-      <ReviewSupply review={current} workspace={workspace} housing={housing} complexes={{}} filter={filter} savesHousingTypes={savesHousingTypes} warnings={warnings} empty="없음"
+      <ReviewSupply review={current} workspace={workspace} housing={housing} complexes={{}} filter={filter} warnings={warnings} empty="없음"
         onChange={next => { setCurrent(next); changed(next) }} onEvidence={() => {}} selected={index} onSelect={setIndex} onJump={moved} /></>
   }
   render(<MemoryRouter><Test /></MemoryRouter>)
@@ -45,11 +45,6 @@ it('검토 화면에서 고른 가격 대상과 지금 값 유지를 저장할 �
   expect(changed.mock.lastCall![0].rows[0].priceTarget).toBe(0)
   fireEvent.change(select, { target: { value: '' } })
   expect(changed.mock.lastCall![0].rows[0].priceTarget).toBeNull()
-})
-
-it('PDF로 공급정보 편집표만 채울 때는 저장하지 않는 주택타입 가격 칸을 보이지 않는다', () => {
-  renderSupply(scenario('hansville', undefined, hansvilleLinked), undefined, { savesHousingTypes: false })
-  expect(screen.queryByRole('region', { name: '주택형 1 주택타입 가격' })).not.toBeInTheDocument()
 })
 
 it('AI 워커 경고는 필터와 관계없이 보이고, 화면 검산은 전체 보기에서만 보인다', () => {

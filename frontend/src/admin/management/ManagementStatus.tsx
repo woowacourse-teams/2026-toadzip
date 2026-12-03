@@ -1,4 +1,4 @@
-import type { ManagementSummary } from './managementContract'
+import { supplyConfirmed, type ManagementSummary } from './managementContract'
 
 const publication: Record<string, string> = { ORIGINAL: '원공고', CORRECTION: '정정공고', CANCELLATION: '취소공고' }
 
@@ -19,12 +19,11 @@ const agencyOrigins = ['LH_SOURCE', 'GH_SOURCE']
 
 /**
  * 공고 출처와 공급정보 확정 여부. 사용자 화면이 기관이 보낸 확인 전 정보를 보이는 공고인지 구분하게 하고, 값이 없는 이전 응답은 표시하지 않는다.
- * supplyConfirmed가 없는 이전 응답은 supplyOwner로 읽는다.
  */
 export function AnnouncementOwnership({ summary }: { summary: ManagementSummary }) {
   const announcement = summary.announcement
   const origin = origins[announcement?.origin ?? '']
-  const confirmed = announcement?.supplyConfirmed ?? (announcement?.supplyOwner === undefined ? undefined : announcement.supplyOwner === 'ANNOUNCEMENT_DOCUMENT')
+  const confirmed = supplyConfirmed(announcement)
   const state = announcement && agencyOrigins.includes(announcement.origin ?? '') && confirmed !== undefined ? supplyStates[confirmed ? 'confirmed' : 'unconfirmed'] : undefined
   return <>{origin ? <span>{origin}</span> : null}{state ? <span title={state.title}>{state.label}</span> : null}</>
 }

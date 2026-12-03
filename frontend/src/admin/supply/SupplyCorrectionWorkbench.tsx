@@ -2,7 +2,6 @@ import { Fragment, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 import { ManagementError } from '../management/api'
 import { useUnsavedChanges } from '../management/useUnsavedChanges'
-import { PdfCorrectionWorkspace } from '../announcement-pdf/PdfCorrectionPage'
 import { forgetApply, pendingApply, rememberApply } from './supplyApplyRecovery'
 import { SupplyReviewPanel, type ReviewEvidence } from './SupplyReviewPanel'
 import { changedReviewTargets } from './changedReviewTargets'
@@ -11,7 +10,8 @@ import { rebaseCorrection, resolveConflict, type CorrectionConflict } from './re
 import { applySupply, loadSupplyWorkspace, previewSupply, startSupplyFromAgency, type SupplyCorrectionInput, type SupplyPreview, type SupplyWorkspace } from './supplyCorrectionApi'
 import { cellsOf, housingTypeCount, leaseOf, ownCount, sharedQuotas, toSheetInput, type SheetHousingType, type SupplySheet } from './supplySheet'
 import { addHousingType, cellValues, emptySheet, moveHousingType, removeHousingType, wholeTypeQuota } from './sheetEdits'
-import { AnnouncementComplexLinks } from './AnnouncementComplexLinks'
+import { unconfirmedLink, useComplexLinks } from './AnnouncementComplexLinks'
+import { emptyGroups, groupSupply, supplyTotals } from './supplyGroups'
 import styles from './SupplyCorrection.module.css'
 import { NewWindowMark } from '../shared/AdminIcon'
 import { useConfirm } from '../shared/ConfirmDialog'
@@ -34,7 +34,7 @@ function startRejection(cause: unknown) {
   if (!(cause instanceof ManagementError)) return '기관 제공 정보로 공급표를 시작하지 못했습니다. 잠시 뒤 다시 시도하세요.'
   if (cause.code === 'ADMIN_DATA_CONFLICT') return '이미 공급표가 있는 공고입니다. 최신 공급정보를 불러왔으니 아래 표에서 고치세요.'
   if (cause.code === 'ADMIN_DATA_STALE') return '보는 사이 공급정보가 바뀌었습니다. 최신 공급정보를 불러왔으니 확인한 뒤 다시 시작하세요.'
-  if (cause.status === 400) return '기관이 보낸 공급정보가 없어 시작할 수 없습니다. PDF로 채우거나 직접 추가하세요.'
+  if (cause.status === 400) return '기관이 보낸 공급정보가 없어 시작할 수 없습니다. 공고문으로 맞추려면 위 ‘PDF로 보정’을 쓰거나 직접 추가하세요.'
   return cause.message
 }
 function blocker(sheet: SupplySheet) {
@@ -54,7 +54,6 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
   const [conflicts, setConflicts] = useState<CorrectionConflict[]>([])
   const [preview, setPreview] = useState<{ input: SupplyCorrectionInput; result: SupplyPreview } | null>(null)
   const [uncertain, setUncertain] = useState(false)
-  const [pdfOpen, setPdfOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [reviewDirty, setReviewDirty] = useState(false)
   const [appliedWarnings, setAppliedWarnings] = useState<string[]>([])
@@ -62,10 +61,12 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
   const sheetDirty = workspace !== null && (JSON.stringify(sheet) !== JSON.stringify(workspace.sheet) || conflicts.length > 0)
   const blockerId = useId()
   const [confirm, confirmDialog] = useConfirm()
+  const links = useComplexLinks({ id, workspace, disabled: sheetDirty || busy || uncertain, onBusyChange: setBusy,
+    onLinked: (next, message) => { setWorkspace(next); setSheet(next.sheet); setPreview(null); setNotice(message); onChanged() } })
   const previewBlocker = stale ? '저장하는 사이 등록값이나 원천이 바뀌어 저장하지 않았습니다. 내 입력은 그대로 있으니 ‘입력을 유지하고 최신값 비교’로 맞춘 뒤 다시 저장하세요.'
     : conflicts.length > 0 ? `겹치는 변경 ${conflicts.length}개에서 사용할 값을 먼저 고르세요.`
       : !sheetDirty ? '아직 변경한 공급정보가 없습니다.' : blocker(sheet)
-  const dirty = sheetDirty || reviewDirty || pdfOpen || uncertain || reason.length > 0 || page.length > 0 || url !== sourceUrl
+  const dirty = sheetDirty || reviewDirty || uncertain || reason.length > 0 || page.length > 0 || url !== sourceUrl
   useUnsavedChanges(dirty)
   useEffect(() => { onBusyChange(busy); return () => onBusyChange(false) }, [busy, onBusyChange])
   useEffect(() => { onDirtyChange(dirty); return () => onDirtyChange(false) }, [dirty, onDirtyChange])
@@ -153,18 +154,27 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
     finally { setBusy(false) }
   }
   if (!workspace) return <div>{error ? <div role="alert" className="admin-alert"><p>{error}</p><button type="button" onClick={() => setAttempt(value => value + 1)}>다시 불러오기</button></div> : <p role="status">공급정보와 원천을 불러오는 중…</p>}</div>
-  if (pdfOpen) return <section aria-label="PDF로 공급표 채우기">
-    <div className={styles.actions}><button type="button" onClick={() => setPdfOpen(false)}>PDF로 채우기 닫기</button></div>
-    <PdfCorrectionWorkspace id={id} supplyDraft={(next: SupplySheet) => {
-      // PDF 공급표가 편집표 전체를 대신한다. 저장된 주택형 중 PDF에 없는 것은 저장하면 지워지므로 알려 둔다.
-      const dropped = workspace.sheet.housingTypes.filter(type => !next.housingTypes.some(item => item.key === type.key)).length
-      edit(next); setExpanded(null); setPdfOpen(false)
-      setNotice(`PDF에서 확인한 공급표를 편집표에 채웠습니다.${dropped ? ` PDF에 없는 저장된 주택형 ${dropped}개는 저장하면 지워집니다.` : ''} 필요한 항목을 고치고 근거를 적어 저장하세요.`)
-    }} />
-  </section>
   const types = [...sheet.housingTypes].sort((a, b) => a.displayOrder - b.displayOrder)
+  const complexes = workspace.announcementComplexes
+  const groups = groupSupply(sheet, complexes, workspace.sourceReference)
+  // 아직 공고문으로 확인한 공급표가 없으면 모든 단지가 비어 있는 것이 당연하므로 경고하지 않는다.
+  const empty = workspace.supplyConfirmed ? emptyGroups(groups) : []
+  const totals = supplyTotals(workspace.sheet, workspace.sourceReference)
+  // 긴 표를 끝까지 내리지 않아도 처리할 곳이 있는지 알 수 있게 표 위에 모아 알린다.
+  const unlinked = complexes.filter(complex => complex.housingComplexId === null).length
+  const flagged = types.filter(type => gaps(sheet, type).length > 0).length
+  const unconfirmed = complexes.filter(unconfirmedLink).length
+  const firstUnlinked = complexes.find(complex => complex.housingComplexId === null)
+  const firstUnconfirmed = complexes.find(unconfirmedLink)
+  const firstFlagged = groups.flatMap(group => group.types).find(type => gaps(sheet, type).length > 0)
+  // 각 항목은 표에서 그 종류의 첫 위치로 가는 버튼이다.
+  const todo = [empty.length > 0 && { text: `주택형이 없는 공고 단지 ${empty.length}곳`, target: `complex-head-${empty[0].complex?.id}` },
+    unlinked > 0 && { text: `등록 단지와 연결하지 않은 공고 단지 ${unlinked}곳`, target: `complex-head-${firstUnlinked?.id}` },
+    unconfirmed > 0 && { text: `연결을 확인하지 않은 공고 단지 ${unconfirmed}곳`, target: `complex-head-${firstUnconfirmed?.id}` },
+    flagged > 0 && { text: `확인할 항목이 있는 주택형 ${flagged}개`, target: `type-row-${firstFlagged?.key}` }].filter(item => item !== false)
+  function jumpTo(target: string) { const element = document.getElementById(target); element?.scrollIntoView?.({ block: 'center' }); element?.focus() }
   function addType() {
-    const complex = workspace!.announcementComplexes[0]
+    const complex = complexes[0]
     const added = addHousingType(sheet, complex ? { announcementComplexId: complex.id, complexName: complex.name,
       housingComplexId: complex.housingComplexId, housingComplexName: complex.housingComplexName } : {})
     edit(added.sheet); setExpanded(added.key)
@@ -175,13 +185,12 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
     edit(removeHousingType(sheet, type.key)); if (expanded === type.key) setExpanded(null)
   }
   return <section className={styles.workspace} aria-label="공급정보 편집">
-    <div className={styles.toolbar}><p>단지·주택형별 모집수와 임대조건을 확인하고 채우세요.</p><div className={styles.actions}>
-      <button type="button" disabled={busy || uncertain} onClick={() => setPdfOpen(true)}>PDF로 채우기</button>
+    <div className={styles.toolbar}><p>공고 단지별 주택형의 모집수와 임대조건을 확인하세요. 공고문으로 다시 맞추려면 위 ‘PDF로 보정’을 쓰세요.</p><div className={styles.actions}>
       <button type="button" disabled={busy || uncertain} onClick={addType}>직접 추가</button>
     </div></div>
     {notice && <p role="status">{notice}</p>}
     {!workspace.supplyConfirmed && <section className={styles.unconfirmed} aria-label="공고문 확인 전 공급정보">
-      <p><strong>아직 공고문으로 확인한 공급표가 없습니다.</strong> 사용자 화면에는 기관(LH·GH)이 보낸 공급정보를 ‘공고문 확인 전 정보’로 보여 줍니다. PDF로 채우거나 직접 추가해 저장하면 공급표가 확정됩니다.</p>
+      <p><strong>아직 공고문으로 확인한 공급표가 없습니다.</strong> 사용자 화면에는 기관(LH·GH)이 보낸 공급정보를 ‘공고문 확인 전 정보’로 보여 줍니다. 위 ‘PDF로 보정’을 쓰거나 직접 추가해 저장하면 공급표가 확정됩니다.</p>
       {workspace.stagingToken && <>
         <p className={styles.hint}>공고문 PDF가 없는 공고라 기관이 보낸 공급정보를 그대로 공급표로 시작할 수 있습니다.</p>
         <div className={styles.actions}><button type="button" disabled={busy || uncertain || sheetDirty} onClick={() => void startFromAgency()}>기관 제공 정보로 공급표 시작</button></div>
@@ -189,32 +198,36 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
       </>}
     </section>}
     {workspace.warnings.length > 0 && <ul aria-label="공급정보 확인 안내">{workspace.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
-    <AnnouncementComplexLinks id={id} workspace={workspace} disabled={sheetDirty || busy || uncertain} onBusyChange={setBusy}
-      onLinked={(next, message) => { setWorkspace(next); setSheet(next.sheet); setPreview(null); setNotice(message); onChanged() }} />
-    {workspace.sourceReference.length > 0 && <details className={styles.row}><summary>LH·GH 원천 참고 {workspace.sourceReference.length}개</summary><div className={styles.reviewBody}>
-      <p className={styles.hint}>LH·GH가 보낸 공급 원본입니다. 공급표 모집수를 검산할 때만 참고하고 저장하지 않습니다.</p>
-      <div className={styles.tableScroll}><table aria-label="LH·GH 원천 참고 표"><thead><tr><th scope="col">단지</th><th scope="col">주택형</th><th scope="col">전용면적 (㎡)</th><th scope="col">공급 세대수</th></tr></thead><tbody>
-        {workspace.sourceReference.map((item, index) => <tr key={index}><th scope="row">{item.complexLabel || '미확인'}</th><td>{item.typeName || '미확인'}</td><td>{item.exclusiveArea ?? '미확인'}</td><td>{item.householdCount ?? '미확인'}</td></tr>)}
-      </tbody></table></div></div></details>}
+    {todo.length > 0 && <p role="status" className={styles.groupWarning}>확인할 곳: {todo.map((item, index) => <Fragment key={item.target}>{index > 0 && ' · '}<button type="button" className={styles.todoLink} onClick={() => jumpTo(item.target)}>{item.text}</button></Fragment>)}. 아래 표에서 표시가 붙은 곳을 확인하세요.</p>}
+    {links.notices}
     <form onSubmit={event => { event.preventDefault(); void inspect() }}>
       <fieldset disabled={busy || uncertain} className={styles.editor}><legend className={styles.srOnly}>공고별 공급정보 편집</legend>
-        <div className={styles.tableScroll}><table aria-label="공급정보 표"><thead><tr><th scope="col">단지</th><th scope="col">주택형</th><th scope="col">모집수</th><th scope="col">임대조건</th><th scope="col">확인할 항목</th><th scope="col">편집</th></tr></thead><tbody>
-          {!types.length && <tr><td colSpan={6}><div className={styles.empty}><strong>등록된 공급정보가 없습니다.</strong><p>PDF로 채우거나 직접 추가해 첫 주택형을 만드세요.</p></div></td></tr>}
-          {types.map((type, index) => {
-            const cells = cellsOf(sheet, type.key)
-            const across = sharedQuotas(sheet, type.key).filter(item => item.acrossTypes && item.quota.kind === 'WINNER')
-            const count = housingTypeCount(sheet, type.key)
-            const name = `${type.housingComplexName || type.complexName || '새 주택형'} ${type.name}`.trim()
-            return <Fragment key={type.key}><tr>
-              <th scope="row" title={type.housingComplexName && type.complexName && type.housingComplexName !== type.complexName ? `공고 표기: ${type.complexName}` : undefined}>{type.housingComplexName || type.complexName || '새 주택형'}</th><td>{type.name || '미입력'}</td>
-              <td>{[count ?? (across.length ? null : '미확인'), ...across.map(item => `함께 ${item.quota.count}`)].filter(item => item !== null).join(' · ')}</td>
-              <td>{cells.filter(cell => leaseOf(sheet, cell.key)).length ? `${cells.filter(cell => leaseOf(sheet, cell.key)).length}개` : '없음'}</td><td>{gaps(sheet, type).join(' · ') || '—'}</td>
-              <td><div className={styles.rowActions}><button type="button" aria-label={`${name} 편집`} aria-expanded={expanded === type.key} onClick={() => setExpanded(expanded === type.key ? null : type.key)}>{expanded === type.key ? '닫기' : '편집'}</button>
-                <button type="button" aria-label={`${name} 지우기`} onClick={() => void removeType(type)}>지우기</button></div></td>
-            </tr>{expanded === type.key && <tr><td colSpan={6} className={styles.expandedCell}><SupplyRowDraft sheet={sheet} typeKey={type.key} complexes={workspace.announcementComplexes}
-              first={index === 0} last={index === types.length - 1} onChange={edit} onRemove={() => void removeType(type)}
-              onMove={delta => edit(moveHousingType(sheet, type.key, delta))} /></td></tr>}</Fragment>
-          })}
+        <div className={styles.tableScroll}><table aria-label="공급정보 표"><thead><tr><th scope="col">주택형</th><th scope="col">모집수</th><th scope="col">임대조건</th><th scope="col">확인할 항목</th><th scope="col">편집</th></tr></thead><tbody>
+          {!types.length && !complexes.length && <tr><td colSpan={5}><div className={styles.empty}><strong>등록된 공급정보가 없습니다.</strong><p>위 ‘PDF로 보정’을 쓰거나 직접 추가해 첫 주택형을 만드세요.</p></div></td></tr>}
+          {groups.map(group => <Fragment key={group.complex?.id ?? 'unassigned'}>
+            {group.complex ? links.head(group.complex, 5, workspace.supplyConfirmed && group.types.length === 0 && <>{group.sourceCount > 0
+              ? `LH·GH 원천에는 이 단지 줄이 ${group.sourceCount}개 있는데 공급표에는 이 단지의 주택형이 없습니다. 다른 단지에 잘못 붙은 행이 있으면 그 행의 ‘편집’에서 단지를 고치고, 이 공고에서 모집하지 않는 단지면 그대로 두세요.`
+              : '공급표에 이 단지의 주택형이 없습니다. 다른 단지에 잘못 붙은 행이 있으면 그 행의 ‘편집’에서 단지를 고치고, 이 공고에서 모집하지 않는 단지면 그대로 두세요.'}</>)
+              : <tr className={styles.groupHead}><th scope="rowgroup" colSpan={5}><span className={styles.groupName}>단지 미지정
+                <small className={`${styles.hint} ${styles.complexAddress}`}>공고 단지에 속하지 않은 주택형입니다. ‘편집’에서 공고 단지를 고르세요.</small></span></th></tr>}
+            {group.types.map(type => {
+              const cells = cellsOf(sheet, type.key)
+              const across = sharedQuotas(sheet, type.key).filter(item => item.acrossTypes && item.quota.kind === 'WINNER')
+              const count = housingTypeCount(sheet, type.key)
+              const unknownCount = count === null && across.length === 0
+              const typeGaps = gaps(sheet, type)
+              const name = `${type.housingComplexName || type.complexName || '새 주택형'} ${type.name}`.trim()
+              return <Fragment key={type.key}><tr>
+                <th scope="row" id={`type-row-${type.key}`} tabIndex={-1}>{type.name || '미입력'}{!group.complex && <small className={`${styles.hint} ${styles.complexAddress}`}>{type.housingComplexName || type.complexName || '단지명 없음'}</small>}</th>
+                <td>{[count ?? (across.length ? null : '미확인'), ...across.map(item => `함께 ${item.quota.count}`)].filter(item => item !== null).join(' · ')}</td>
+                <td>{cells.filter(cell => leaseOf(sheet, cell.key)).length ? `${cells.filter(cell => leaseOf(sheet, cell.key)).length}개` : '없음'}</td><td>{typeGaps.length > 0 && <span className={styles.gaps}>{typeGaps.map(gap => <span key={gap}>{gap}</span>)}</span>}{unknownCount && '모집수 미확인'}{typeGaps.length === 0 && !unknownCount && '—'}</td>
+                <td><div className={styles.rowActions}><button type="button" aria-label={`${name} 편집`} aria-expanded={expanded === type.key} onClick={() => setExpanded(expanded === type.key ? null : type.key)}>{expanded === type.key ? '닫기' : '편집'}</button>
+                  <button type="button" aria-label={`${name} 지우기`} onClick={() => void removeType(type)}>지우기</button></div></td>
+              </tr>{expanded === type.key && <tr><td colSpan={5} className={styles.expandedCell}><SupplyRowDraft sheet={sheet} typeKey={type.key} complexes={complexes}
+                first={group.types[0] === type} last={group.types.at(-1) === type} onChange={edit} onRemove={() => void removeType(type)}
+                onMove={delta => edit(moveHousingType(sheet, type.key, delta, group.types.map(item => item.key)))} /></td></tr>}</Fragment>
+            })}
+          </Fragment>)}
         </tbody></table></div>
         {sheetDirty && <>
         <fieldset className={styles.evidence}><legend>공식 근거와 변경 이유</legend>
@@ -235,13 +248,18 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
         {previewBlocker && <p id={blockerId} role={stale ? 'alert' : undefined} className={stale ? styles.stale : styles.hint}>{previewBlocker}</p>}
       </fieldset>
     </form>
+    {workspace.sourceReference.length > 0 && <details className={styles.row}><summary>LH·GH 원천 참고 {workspace.sourceReference.length}개{totals && <small>원천 합계 {totals.source}세대 · 공급표 합계 {totals.sheet}세대{totals.unknown > 0 && ` (모집수 미확인 주택형 ${totals.unknown}개 제외)`}</small>}</summary><div className={styles.reviewBody}>
+      <p className={styles.hint}>기관이 보낸 공급 원본입니다. 공고문과 주택형 구분·면적이 달라 줄 단위로는 맞지 않을 수 있습니다. 저장하지 않습니다.</p>
+      <div className={styles.tableScroll}><table aria-label="LH·GH 원천 참고 표"><thead><tr><th scope="col">단지</th><th scope="col">주택형</th><th scope="col">전용면적 (㎡)</th><th scope="col">공급 세대수</th></tr></thead><tbody>
+        {workspace.sourceReference.map((item, index) => <tr key={index}><th scope="row">{item.complexLabel || '미확인'}</th><td>{item.typeName || '미확인'}</td><td>{item.exclusiveArea ?? '미확인'}</td><td>{item.householdCount ?? '미확인'}</td></tr>)}
+      </tbody></table></div></div></details>}
     {/* 다시 조회하면 풀리는 충돌은 저장 버튼 아래 안내 하나로만 알린다. */}
     {error && !stale && <p role="alert" className="registration-error">{error}</p>}
     {uncertain && <button type="button" className="admin-primary" disabled={busy} onClick={() => void apply()}>같은 작업으로 적용 결과 확인</button>}
     {appliedWarnings.length > 0 && <details><summary>저장 후 확인할 항목 {appliedWarnings.length}개</summary><ul>{appliedWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}
     <SupplyReviewPanel key={applied ? `applied:${applied.changeId}` : 'review'} id={id} workspace={workspace} sourceUrl={sourceUrl} disabled={sheetDirty || busy || uncertain}
       onBusyChange={setBusy} onDirtyChange={setReviewDirty} evidence={applied?.evidence ?? null} pending={applied?.changed ?? []} />
-    <nav className={styles.actions} aria-label="공급정보 확인"><Link to={`/admin/announcements/${id}?section=history`}>출처·수정 이력</Link><Link to={`/explore?announcementId=${id}`} target="_blank" rel="noreferrer">사용자 공고 화면 확인<NewWindowMark /></Link></nav>
-    {confirmDialog}
+    <nav className={styles.actions} aria-label="공급정보 확인"><Link to={`/admin/announcements/${id}?section=history`}>출처·수정 이력</Link><span className={styles.hint}>탭 아래 ‘수정 이력’을 펼쳐 이 공고의 수정 이력을 볼 수 있습니다.</span><Link to={`/explore?announcementId=${id}`} target="_blank" rel="noreferrer">사용자 공고 화면 확인<NewWindowMark /></Link></nav>
+    {confirmDialog}{links.dialog}
   </section>
 }

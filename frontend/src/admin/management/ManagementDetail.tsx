@@ -3,7 +3,7 @@ import { ScheduleEditor } from './ScheduleEditor'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { getManagementDetail, requestManagementApi, managementResourcePath, ManagementError } from './api'
-import { parseManagementDetail, type ManagementDetailData, type ManagementResource } from './managementContract'
+import { parseManagementDetail, supplyConfirmed, type ManagementDetailData, type ManagementResource } from './managementContract'
 import { announcementSections, complexSections, display, formValues, receptionPlaceErrors, receptionPlacesFrom, valueAt } from './fields'
 import { EditFields } from './EditFields'
 import { ReceptionPlacesEditor, ReceptionPlacesView } from './ReceptionPlaces'
@@ -63,6 +63,11 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
     setSection(key); setDirty(false)
     setParams(current => { const next = new URLSearchParams(current); next.set('section', key); return next }, { replace: true })
   }
+  // 공급정보를 확정한 공고는 기관 값이 저장값을 덮지 않아, 원천이 바뀌었거나 다른 화면이 직접 열어 달라고 한 때만 비교 도구를 보인다.
+  const sourceComparisonRequested = params.get('comparison') === 'source' || requestedSection === 'verification'
+  const showSourceComparison = resource === 'announcements' && !!value && (!supplyConfirmed(value.summary.announcement) || value.summary.reviewRequired || sourceComparisonRequested)
+  // 다른 조회 조건은 두고 이력 탭의 원천 비교로 가는 주소.
+  const sourceComparisonQuery = new URLSearchParams(params); sourceComparisonQuery.set('section', 'history'); sourceComparisonQuery.set('comparison', 'source')
   const formRef = useRef<HTMLFormElement>(null)
   const sections = resource === 'complexes' ? complexSections : announcementSections
   useEffect(() => { onBusyChange?.(busy || verificationBusy || extendedBusy) }, [busy, verificationBusy, extendedBusy, onBusyChange])
@@ -108,6 +113,7 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
         <button type="button" data-admin-navigation disabled={busy || verificationBusy || extendedBusy || dirty} className={value.summary.deleted ? '' : 'admin-danger'} onClick={() => setConfirmation(true)}>{value.summary.deleted ? '복구' : '삭제'}</button></div> : null}</header>
       {value.summary.reviewRequired && resource === 'complexes' ? <p className="admin-warning">수집 원천과 관리자 수정값이 다릅니다. 공식 원문을 확인한 뒤 필요한 내용을 수정해 주세요. 저장한 관리자 값은 자동 정제로 덮어쓰지 않습니다.</p> : null}
       {value.summary.reviewRequired && resource === 'announcements' ? <div className="admin-warning admin-source-review" role="group" aria-label="원천 변경 확인"><p>수집 원천이 저장된 공고 값과 다릅니다. 저장된 값은 자동 정제로 덮어쓰지 않습니다. 공식 원문과 대조해 필요한 내용을 고친 뒤 확인을 마쳐 주세요.</p>
+        {!editing && <Link to={`?${sourceComparisonQuery}`}>수집 원천과 비교 보기</Link>}
         {!value.summary.deleted && !editing ? <button type="button" className="admin-tonal" disabled={busy || verificationBusy || extendedBusy || dirty} onClick={() => void acknowledgeSourceReview()}>{busy ? '처리 중…' : '원천 변경 확인 완료'}</button> : null}</div> : null}
       {confirmation ? <section className="admin-confirm" role="alertdialog" aria-label={value.summary.deleted ? '복구 확인' : '삭제 확인'}>
         <h2>{value.summary.deleted ? '복구할까요?' : '휴지통으로 이동할까요?'}</h2><p><strong>{value.summary.name}</strong></p>
@@ -151,7 +157,7 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
           setError(cause instanceof Error ? cause.message : '저장하지 못했습니다.');if(cause instanceof ManagementError) setErrors(reception ? receptionPlaceErrors(cause.fields, reception.positions) : cause.fields)
         }).finally(() => setBusy(false))
       }}>
-        {value.scheduleReviewed ? <p className="admin-warning">접수 시작일·종료일은 확정한 접수 일정에서 정해집니다. 접수 일정 탭에서 고칩니다. <button type="button" data-admin-navigation disabled={busy} onClick={() => { setEditing(false); openSection('schedules') }}>접수 일정 탭으로 이동</button></p> : null}
+        {value.scheduleReviewed ? <p className="admin-warning">접수 시작일·종료일은 직접 입력한 접수 일정에서 정해집니다. 접수 일정 탭에서 고칩니다. <button type="button" data-admin-navigation disabled={busy} onClick={() => { setEditing(false); openSection('schedules') }}>접수 일정 탭으로 이동</button></p> : null}
         {sections.map(group => <fieldset disabled={busy} key={group.title}><legend>{group.title}</legend>
           {group.title === '주소·위치' ? <AddressPicker onSelect={address => {
             for (const [key, fieldValue] of Object.entries(address)) {
@@ -172,12 +178,15 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
           {!value.summary.deleted && <SupplyCorrectionWorkbench key={id} id={id} sourceUrl={String(value.data.originalUrl ?? '')}
             onChanged={reloadDetail}
             onBusyChange={setExtendedBusy} onDirtyChange={setExtendedDirty} />}</> : null}
-      {section === 'history' ? <><section className="admin-detail-section"><h2>출처</h2><dl className="admin-data-grid"><div className="admin-data-wide" data-field="originalUrl"><dt>공식 원문 URL</dt><dd><SourceUrl url={value.data.originalUrl} /></dd></div><div data-field="sourceIdentifier"><dt>원천 식별자</dt><dd>{value.sourceIdentifier || '기록 없음'}</dd></div><div><dt>관리자 최종 변경</dt><dd>{value.summary.updatedAt ? new Date(value.summary.updatedAt).toLocaleString('ko-KR') : '변경 이력 없음'}</dd></div></dl></section>
-        {resource === 'announcements' && <details className="admin-verification-review" open={params.get('comparison') === 'source' || requestedSection === 'verification' || undefined}><summary>수집 원천과 비교</summary>
+      {section === 'history' ? <div className="admin-history-sections">
+        <section className="admin-detail-section"><h2>출처</h2><dl className="admin-data-grid"><div className="admin-data-wide" data-field="originalUrl"><dt>공식 원문 URL</dt><dd><SourceUrl url={value.data.originalUrl} /></dd></div><div data-field="sourceIdentifier"><dt>원천 식별자</dt><dd>{value.sourceIdentifier || '기록 없음'}</dd></div><div><dt>관리자 최종 변경</dt><dd>{value.summary.updatedAt ? new Date(value.summary.updatedAt).toLocaleString('ko-KR') : '변경 이력 없음'}</dd></div></dl></section>
+        {showSourceComparison && <details className="admin-verification-review" open={sourceComparisonRequested || value.summary.reviewRequired || undefined}><summary>수집 원천과 비교</summary>
           <QualityComparisonPanel key={`${resource}:${id}`} resource={resource} id={id} detail={value} onDirtyChange={setExtendedDirty} onBusyChange={setExtendedBusy}
             onChanged={() => { setAttempt(current => current + 1); onChanged?.() }} />
         </details>}
-        <ChangeHistory resource={resource} id={id} version={Number(value.data.version)} /></> : null}
+        {/* 공고는 자동 처리가 기본이라 이력을 평소에 보지 않는다. 맨 뒤에 접어 두고 필요할 때만 편다. */}
+        <ChangeHistory resource={resource} id={id} version={Number(value.data.version)} folded={resource === 'announcements'} />
+        </div> : null}
       </div>
     </> : null}
     {confirmDialog}

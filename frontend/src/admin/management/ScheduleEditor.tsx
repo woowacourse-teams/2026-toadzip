@@ -1,13 +1,12 @@
 import { useUnsavedChanges } from './useUnsavedChanges'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getManagementDetail, requestManagementApi } from './api'
-import { type ManagementDetailData, type ManagementValues } from './managementContract'
+import { supplyConfirmed, type ManagementDetailData, type ManagementValues } from './managementContract'
 import { formValues, type Field } from './fields'
 import styles from './ScheduleEditor.module.css'
-import { confirmedSchedulesFromEvents, parseRange } from './scheduleText'
+import { applicationDraftsFromEvents, parseRange } from './scheduleText'
 import { loadJsonWorkspace, type JsonWorkspace } from '../announcement-json/api'
 import { choices } from '../announcement-pdf/review'
-import { useConfirm } from '../shared/ConfirmDialog'
 
 const rowFields: Field[] = [{name:'supplyRank',label:'공급 순위'}, {name:'state',label:'일정 상태',options:['CONFIRMED','CONDITIONAL'],required:true},
   {name:'condition',label:'접수 조건'}, {name:'startDate',label:'시작일',type:'date',required:true},{name:'endDate',label:'종료일',type:'date',required:true},
@@ -30,34 +29,29 @@ export function ScheduleEditor({ value, id, onSaved, onBusyChange }: {value:Mana
   const [pasteNotice,setPasteNotice] = useState('')
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
-  // 수집·PDF 보정으로 저장된 일정. 확정 접수 일정의 초안으로 쓴다.
+  // 수집·PDF 보정으로 저장된 일정. 직접 입력의 초안으로 쓴다.
   const [events,setEvents] = useState<JsonWorkspace['events'] | null>(null)
   const [eventsError,setEventsError] = useState('')
   const [prefilled,setPrefilled] = useState(0)
   useEffect(() => { onBusyChange?.(busy) }, [busy, onBusyChange])
   useUnsavedChanges(editing)
-  const [confirm, confirmDialog] = useConfirm()
+  // 편집을 열면 누른 버튼이 사라지므로 초점을 폼의 첫 입력으로 옮긴다.
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => { if (editing) form.current?.querySelector<HTMLElement>('input, select, textarea')?.focus() }, [editing])
+  // 폼을 닫으면 폼이 사라지므로 초점을 폼을 여는 버튼으로 돌린다.
+  const opener = useRef<HTMLButtonElement>(null)
+  const wasEditing = useRef(false)
+  useEffect(() => { if (wasEditing.current && !editing) opener.current?.focus(); wasEditing.current = editing }, [editing])
   useEffect(() => {
     const controller = new AbortController()
     setEventsError('')
     void loadJsonWorkspace(id, controller.signal).then(next => { if (!controller.signal.aborted) setEvents(next.events) })
-      .catch(() => { if (!controller.signal.aborted) { setEvents(null); setEventsError('수집·PDF 일정을 불러오지 못했습니다.') } })
+      .catch(() => { if (!controller.signal.aborted) { setEvents(null); setEventsError('공고문·수집 일정을 불러오지 못했습니다.') } })
     return () => controller.abort()
   }, [id, value.data.version])
   // 공급표 주택형의 공고 단지명·연결 단지로 일정의 단지를 맞춘다.
   const supplyComplexes = value.supplySheet.housingTypes.map(type => ({ housingComplexId: type.housingComplexId, housingComplexName: type.housingComplexName, sourceComplexName: type.complexName }))
-  const drafts = events ? confirmedSchedulesFromEvents(events, supplyComplexes) : []
-  const originalUrl = typeof value.data.originalUrl === 'string' && /^https?:\/\/\S+$/.test(value.data.originalUrl) ? value.data.originalUrl : ''
-  // 확정한 일정이 없으면 수집·PDF 접수 일정을 공고문 URL을 근거로 바로 저장한다. 고칠 일이 있으면 저장 뒤 직접 입력에서 고친다.
-  async function confirmDrafts() {
-    if (!(await confirm({ title: `접수 일정 ${drafts.length}개를 확정할까요?`,
-      body: '수집·PDF 일정을 공개 화면의 접수 상태와 접수 알림에 쓰는 확정 일정으로 저장합니다. 확정한 뒤에도 직접 입력에서 고칠 수 있습니다.', confirmLabel: '확정' }))) return
-    setBusy(true); setError('')
-    void requestManagementApi(`/api/admin/announcements/${id}/application-schedules?version=${value.data.version}`, 'PUT',
-      { schedules: drafts.map(row => ({ ...row, sourceUrl: originalUrl, sourcePage: null })) })
-      .then(() => getManagementDetail('announcements', id)).then(onSaved)
-      .catch(cause => setError(cause instanceof Error ? cause.message : '접수 일정을 확정하지 못했습니다.')).finally(() => setBusy(false))
-  }
+  const drafts = events ? applicationDraftsFromEvents(events, supplyComplexes) : []
   const complexes = Array.from(new Map(supplyComplexes.filter(r => r.housingComplexId !== null).map(r => [r.housingComplexId,r])).values())
   function startEditing(fromEvents?: ManagementValues[]) {
     const next = fromEvents?.length ? fromEvents.map(row => ({ ...row, sourceUrl: value.data.originalUrl, sourcePage: null })) : value.schedules.length ? value.schedules : [{
@@ -95,21 +89,38 @@ export function ScheduleEditor({ value, id, onSaved, onBusyChange }: {value:Mana
   }, new Map<string, { key: string; first: JsonWorkspace['events'][number]; complexes: string[] }>()).values()]
   const label = (event: JsonWorkspace['events'][number]) => choices.scheduleType.find(([key]) => key === event.data.scheduleType)?.[1] ?? String(event.data.scheduleType ?? '')
   const when = (value: unknown) => typeof value === 'string' ? value.replace('T', ' ').replace(/:00$/, '').replace(' 00:00', '') : ''
-  return <section className="admin-detail-section"><header className="admin-inline"><h2>확정 접수 일정</h2>{!value.summary.deleted && !editing ? <button onClick={() => startEditing()}>직접 입력</button> : null}</header>
+  // 공개된 공고 가운데 공급정보를 확정한 공고만 공고의 접수 기간으로 접수 알림을 보낸다(서버 NotificationScheduleRepository의 조건 중 화면이 아는 것).
+  // 공개된 정정공고로 대체됐는지는 이 화면이 알 수 없다.
+  const confirmed = supplyConfirmed(value.summary.announcement)
+  const releaseStatus = value.summary.announcement?.releaseStatus
+  const unpublished = releaseStatus !== undefined && releaseStatus !== 'PUBLISHED'
+  const period = text(value.data.applicationStartDate, DATE) && text(value.data.applicationEndDate, DATE)
+    ? `${text(value.data.applicationStartDate, DATE)} ~ ${text(value.data.applicationEndDate, DATE)}` : ''
+  const scheduleLine = (row: ManagementValues) => [
+    `${String(row.startDate)}${text(row.startTime, TIME) ? ` ${text(row.startTime, TIME).slice(0, 5)}` : ''} ~ ${String(row.endDate)}${text(row.endTime, TIME) ? ` ${text(row.endTime, TIME).slice(0, 5)}` : ''}`,
+    complexes.find(complex => complex.housingComplexId === row.housingComplexId)?.housingComplexName ?? (row.housingComplexId ? '연결이 끊긴 단지' : '공고 전체'),
+    text(row.supplyRank) || '전체 순위', row.state === 'CONFIRMED' ? '' : `조건부 · ${text(row.condition)} · 알림 제외`,
+  ].filter(Boolean).join(' · ')
+  return <section className="admin-detail-section"><header className="admin-inline"><h2>접수 일정</h2>{!value.summary.deleted && !editing ? <button ref={opener} onClick={() => startEditing()}>{value.schedules.length ? '직접 입력한 일정 수정' : '직접 입력'}</button> : null}</header>
     {!editing ? <>
-      <p className={styles.hint}>접수 알림과 공개 화면의 접수 상태는 여기서 확정한 일정만 씁니다.</p>
-      {!value.schedules.length ? <p>아직 확정한 접수 일정이 없습니다.</p> : value.schedules.map((row,index) => <p key={index}>{String(row.startDate)} ~ {String(row.endDate)} · {String(row.supplyRank ?? '전체 순위')} · {row.state === 'CONFIRMED' ? '확정' : '조건부'} · {String(row.condition ?? '')}</p>)}
-      <section className={styles.collected} aria-labelledby="collected-schedules-title"><header className="admin-inline"><h3 id="collected-schedules-title">수집·PDF 일정 {events?.length ?? 0}개</h3>
-        {drafts.length > 0 && !value.summary.deleted && (value.schedules.length || !originalUrl
-          ? <button onClick={() => startEditing(drafts)}>수집 일정으로 다시 채우기</button>
-          : <button className="admin-primary" disabled={busy} onClick={() => void confirmDrafts()}>{busy ? '확정하는 중…' : `접수 일정 ${drafts.length}개 확정`}</button>)}</header>
-        {error && !editing ? <p role="alert" className="registration-error">{error}</p> : null}
+      {value.schedules.length ? <>
+        <ul className={styles.entered} aria-label="직접 입력한 접수 일정">{value.schedules.map((row, index) => <li key={index}>{scheduleLine(row)}</li>)}</ul>
+        <p className={styles.hint}>사용자 화면의 접수 상태와 접수 알림은 위 직접 입력한 일정을 씁니다. 조건부 일정은 접수 알림에서 제외됩니다.</p>
+      </> : <>
+        <p className={styles.period}><span className={styles.periodName}>접수 기간</span> {period || '접수 기간이 비어 있습니다'}</p>
+        <p className={!period || unpublished || !confirmed ? 'admin-warning' : styles.hint}>{!period ? '접수 상태를 보일 수 없고 접수 알림도 보내지 않습니다. \'PDF로 보정\'을 적용하거나 기본정보에서 접수 시작일·종료일을 채워 주세요.'
+          : unpublished ? `아직 공개하지 않은 공고라 접수 알림은 보내지 않습니다. ${confirmed ? '공개하면 이 접수 기간으로 알립니다.' : '공개하고 공급정보를 확정하면 이 접수 기간으로 알립니다.'}`
+          : confirmed ? '사용자 화면의 접수 상태와 접수 알림은 공고의 이 접수 기간을 씁니다. 단지·순위마다 기간이 다를 때만 직접 입력하세요.'
+          : '사용자 화면의 접수 상태는 이 기간을 씁니다. 공급정보 확정 전이라 접수 알림은 보내지 않습니다. \'PDF로 보정\'을 적용해 공급정보를 확정하면 이 기간으로 알립니다.'}</p>
+      </>}
+      <section className={styles.collected} aria-labelledby="collected-schedules-title"><header className="admin-inline"><h3 id="collected-schedules-title">공고문·수집 일정 {groups.length}개</h3>
+        {drafts.length > 0 && !value.summary.deleted && <button onClick={() => startEditing(drafts)}>이 일정으로 채워 입력</button>}</header>
         {eventsError ? <p role="alert">{eventsError}</p> : events === null ? <p role="status">불러오는 중…</p> : !events.length ? <p>수집되거나 PDF로 저장된 일정이 없습니다.</p>
           : <ul>{groups.map(group => <li key={group.key}><strong>{label(group.first)}</strong> {String(group.first.data.name ?? '')} · {when(group.first.data.startAt)}{group.first.data.endAt && group.first.data.endAt !== group.first.data.startAt ? ` ~ ${when(group.first.data.endAt)}` : ''}
             <span className={styles.complexes} title={group.complexes.join(', ')}> · {group.complexes.length > 1 ? `단지 ${group.complexes.length}곳` : group.complexes[0] ?? '공고 전체'}</span></li>)}</ul>}
       </section>
     </> :
-      <form className={styles.form} onSubmit={event => {
+      <form ref={form} className={styles.form} onSubmit={event => {
         event.preventDefault()
         const formData = new FormData(event.currentTarget)
         const shared = formValues(formData, evidenceFields, {})
@@ -128,7 +139,7 @@ export function ScheduleEditor({ value, id, onSaved, onBusyChange }: {value:Mana
           .then(() => getManagementDetail('announcements',id)).then(next => {onSaved(next);setEditing(false)})
           .catch(cause => setError(cause instanceof Error ? cause.message : '일정을 저장하지 못했습니다.')).finally(() => setBusy(false))
       }}>
-        {prefilled > 0 && <p role="status" className={styles.hint}>수집·PDF 일정에서 접수 일정 {prefilled}개를 채웠습니다. 단지·기간을 확인하고 저장하세요.</p>}
+        {prefilled > 0 && <p role="status" className={styles.hint}>공고문·수집 일정에서 접수 일정 {prefilled}개를 채웠습니다. 단지·기간을 확인하고 저장하세요.</p>}
         <fieldset className={styles.evidence} disabled={busy}><legend>근거 · 모든 일정에 적용</legend>
           <label>근거 URL<input name="sourceUrl" type="url" required value={evidence.sourceUrl} onChange={event => setEvidence(current => ({...current, sourceUrl: event.target.value}))} /></label>
           <label>공고문 페이지 (선택)<input name="sourcePage" type="number" min={1} value={evidence.sourcePage} onChange={event => setEvidence(current => ({...current, sourcePage: event.target.value}))} /></label>
@@ -160,6 +171,5 @@ export function ScheduleEditor({ value, id, onSaved, onBusyChange }: {value:Mana
           </details></fieldset>)}
         {error ? <p role="alert">{error}</p> : null}<div className="admin-inline"><button disabled={busy || rows.length >= 100} type="button" onClick={() => setRows(current => [...current,{...current[0],housingComplexId:null,supplyRank:null,condition:null}])}>일정 추가</button>
           <button disabled={busy} className="admin-primary">{busy ? '저장 중…' : '접수 일정 저장'}</button><button disabled={busy} type="button" onClick={() => setEditing(false)}>취소</button></div></form>}
-    {confirmDialog}
   </section>
 }

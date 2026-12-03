@@ -157,6 +157,72 @@ class NotificationScheduleIntegrationTest {
     }
 
     @Test
+    void 공급정보를_확정한_공고는_접수_일정을_따로_입력하지_않아도_공고의_접수_기간으로_알린다() {
+        rawSchedule(ScheduleType.APPLICATION);
+        jdbc.update("""
+                UPDATE announcements SET supply_confirmed_at=now(),
+                    application_start_date='2026-10-14', application_end_date='2026-10-16' WHERE id=?
+                """, announcement.getId());
+
+        assertThat(schedules.publishDue(NOW)).isOne();
+        assertThat(materialization.materializeNextPage(NOW, 200)).isOne();
+        var schedule = inbox.findPage(63001, null, 20, NOW).items().getFirst().content().schedule();
+        assertThat(schedule.startDate()).isEqualTo(LocalDate.of(2026, 10, 14));
+        assertThat(schedule.endDate()).isEqualTo(LocalDate.of(2026, 10, 16));
+        assertThat(schedule.startTime()).isNull();
+        assertThat(schedule.sourceUrl()).isEqualTo("https://example.com/notice");
+        assertThat(scheduleRepository.due(NOW.plusSeconds(2 * 86400))).singleElement()
+                .satisfies(value -> assertThat(value.phase()).isEqualTo("END"));
+    }
+
+    @Test
+    void 직접_입력한_접수_일정이_있으면_공고의_접수_기간으로는_알리지_않는다() {
+        jdbc.update("""
+                UPDATE announcements SET supply_confirmed_at=now(), application_schedule_reviewed=true,
+                    application_start_date='2026-10-14', application_end_date='2026-10-16' WHERE id=?
+                """, announcement.getId());
+        entities.persist(AnnouncementApplicationSchedule.verified(announcement, null, "1순위",
+                ApplicationScheduleState.CONFIRMED, null, LocalDate.of(2026, 10, 20), LocalDate.of(2026, 10, 21),
+                null, null, "https://example.com/verified.pdf", null));
+        entities.flush();
+
+        assertThat(schedules.publishDue(NOW)).isZero();
+    }
+
+    @Test
+    void 공급정보를_확정하지_않은_공고의_접수_기간은_알리지_않는다() {
+        jdbc.update("""
+                UPDATE announcements SET supply_confirmed_at=NULL,
+                    application_start_date='2026-10-14', application_end_date='2026-10-16' WHERE id=?
+                """, announcement.getId());
+
+        assertThat(schedules.publishDue(NOW)).isZero();
+    }
+
+    @Test
+    void 공개된_정정공고가_뒤에_있으면_이전_공고의_접수_기간은_알리지_않는다() {
+        jdbc.update("""
+                UPDATE announcements SET supply_confirmed_at=now(),
+                    application_start_date='2026-10-14', application_end_date='2026-10-16' WHERE id=?
+                """, announcement.getId());
+        Announcement correction = fixtures.announcement();
+        jdbc.update("UPDATE announcements SET previous_announcement_id=? WHERE id=?",
+                announcement.getId(), correction.getId());
+
+        assertThat(schedules.publishDue(NOW)).isZero();
+    }
+
+    @Test
+    void 공급정보를_확정했어도_미확정_공고의_접수_기간은_알리지_않는다() {
+        jdbc.update("""
+                UPDATE announcements SET supply_confirmed_at=now(), release_status='UNCONFIRMED',
+                    application_start_date='2026-10-14', application_end_date='2026-10-16' WHERE id=?
+                """, announcement.getId());
+
+        assertThat(schedules.publishDue(NOW)).isZero();
+    }
+
+    @Test
     void 미확정_공고의_일정은_알리지_않는다() {
         schedule(ScheduleType.APPLICATION);
         schedule(ScheduleType.DOCUMENT_SUBMISSION);
