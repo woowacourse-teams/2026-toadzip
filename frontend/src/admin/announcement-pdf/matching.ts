@@ -124,9 +124,9 @@ export function proposeSchedules(extraction: Extraction, events: JsonWorkspace['
     const weakEvidence = !evidence || !/\d/.test(evidence.quote)
     const needsConfirmation = ambiguous || weakEvidence || matches.length > 0 && exact.length === 0
     return { existingIds: chosen.map(event => event.id), needsConfirmation,
-      reason: ambiguous ? '같은 단지에 겹치는 일정이 여러 개입니다. 기존 일정 대응을 선택해 주세요.'
+      reason: ambiguous ? '같은 단지에 겹치는 일정이 여러 개입니다. 어느 일정을 고칠지 골라 주세요.'
         : weakEvidence ? '근거 문구에 날짜·시각이 없습니다.' : matches.length > 0 && !exact.length
-          ? '기존 일정과 기간이 일부 다릅니다.' : chosen.length > 1 ? `단지별 기존 일정 ${chosen.length}건에 반영` : '' }
+          ? '지금 일정과 기간이 일부 다릅니다.' : chosen.length > 1 ? `단지별 지금 일정 ${chosen.length}건에 반영` : '' }
   })
 }
 const income = /^(.*?)[\s(]*소득\s*\(?\s*(無|有|없음|있음|무|유|×|✕|[xX]|○|◯|[oO])\s*\)?\s*\)?$/

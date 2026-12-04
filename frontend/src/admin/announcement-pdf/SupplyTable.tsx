@@ -1,0 +1,268 @@
+import { useState, type ReactNode } from 'react'
+import { AdminIcon } from '../shared/AdminIcon'
+import type { QuotaKind } from '../supply/supplySheet'
+import { orderedGroups, targetGroupLabels, targetGroups, toggledGroup, type TargetGroup } from '../supply/targetGroups'
+import { groupCount, groupsOf, type CountGroup } from './countGroups'
+import type { Evidence } from './extraction'
+import { chooseCellValue, editCell, extractedBlockReason, labelAskedAt, labelOf, pendingCell, pendingMoney, regroupedOwnCount, rowPendingItems, sharedRow, shownMoney, targetName, validCellValue, type Cell, type PendingItem, type Review } from './review'
+import { cellText, changeTargetCell, chooseMoney, countColumn, groupNumber, labelText, moneyMates, moneySummary, nameCell, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell, targetUses, type CountBox, type Line } from './supplyTableModel'
+import styles from './PdfCorrection.module.css'
+
+/**
+ * 표에서 열려 있는 창 하나. detail은 주택형 값, group은 수를 함께 쓰는 칸 고르기(anchor는 누른 칸의 첫 PDF 칸), target은 분류·신청 조건,
+ * cell은 고른 입력칸의 안내(같은 금액을 쓰는 칸, 공고문 값·지금 값 고르기)다.
+ */
+export type TablePop = { type: 'detail'; row: number } | { type: 'group'; kind: QuotaKind; id: string; anchor: number } | { type: 'target'; cell: number } | { type: 'cell'; key: string } | null
+const moneyFields: [field: string, label: string][] = [['rentalDeposit', '보증금'], ['monthlyRent', '월세'], ['convertedDeposit', '전환보증금']]
+const kindLabel: Record<QuotaKind, string> = { WINNER: '모집', RESERVE: '예비' }
+const countFieldOf = (kind: QuotaKind) => kind === 'WINNER' ? 'winner' : 'reserve'
+const digits = (value: string) => value.replace(/\D/g, '')
+const formatted = (value: string) => /^\d+$/.test(value) ? Number(value).toLocaleString('ko-KR') : value
+const canUseExtracted = (cell: Cell) => validCellValue(cell.kind, cell.extracted.value) && !['invalid', 'unresolved', 'notApplicable'].includes(cell.extracted.state)
+const differsFromNow = (cell: Cell) => cell.before !== null && JSON.stringify(cell.before) !== JSON.stringify(cell.extracted.value)
+/** 주택형 이름을 이은 글(26A·26B·26C 함께)이 이름 중간에서 꺾이지 않게 가운뎃점 뒤에서만 줄을 바꾼다. */
+const breakable = (text: string) => text.split('·').flatMap((part, at, parts) => at < parts.length - 1 ? [`${part}·`, <wbr key={at} />] : [part])
+/** 창이 열릴 때 스크롤 영역 밖으로 나가 있으면 보이는 데까지만 옮긴다. 모듈에 두어 창이 열릴 때 한 번만 불린다. */
+const reveal = (element: HTMLElement | null) => element?.scrollIntoView?.({ block: 'nearest' })
+/** 넓은 화면에서는 칸을 고르면 공고문 PDF를 그 값의 근거로 옮긴다. 좁은 화면은 PDF 보기로 바뀌어 입력이 가려지므로 옮기지 않는다. */
+const wide = () => typeof window === 'undefined' || typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 901px)').matches
+
+/**
+ * PDF 단지 하나의 공급표. 주택형은 왼쪽 칸에 두고 공급대상마다 한 줄로 펼친다. 이름·수·금액은 그 칸에서 고치고,
+ * 수를 함께 쓰는 칸은 이어진 줄끼리 한 칸으로 합쳐 보이며 그 칸의 '함께'를 눌러 함께 쓰는 칸을 고친다.
+ */
+export function SupplyTable({ review, name, rows, allRows, pending, open, pop, showReserve, showConverted, onToggle, onPop, onOpenRows, onChange, onEvidence, detail }: { review: Review; name: string
+  /** 지금 보이는 주택형과, 이 단지의 모든 주택형(함께 쓰는 칸을 고칠 때 더할 수 있는 주택형) */
+  rows: number[]; allRows: number[]; pending: PendingItem[]; open: (row: number) => boolean; pop: TablePop
+  /** 예비 수 열과 전환보증금 열은 값이 있거나 운영자가 보이게 했을 때만 둔다. */
+  showReserve: boolean; showConverted: boolean
+  onToggle: (row: number) => void; onPop: (pop: TablePop) => void; onOpenRows: (rows: number[]) => void; onChange: (review: Review) => void
+  onEvidence: (evidence: Evidence, cell?: Cell) => void; detail: (row: number) => ReactNode }) {
+  const sheet = review.extraction.sheet, lines = tableLines(review, rows, open)
+  const kinds: QuotaKind[] = showReserve ? ['WINNER', 'RESERVE'] : ['WINNER']
+  const moneys = showConverted ? moneyFields : moneyFields.filter(([field]) => field !== 'convertedDeposit')
+  const groups: Record<QuotaKind, CountGroup[]> = { WINNER: tableGroups(review, 'WINNER'), RESERVE: tableGroups(review, 'RESERVE') }
+  const columns: Record<QuotaKind, CountBox[]> = { WINNER: countColumn(lines, groups.WINNER), RESERVE: countColumn(lines, groups.RESERVE) }
+  const typeName = (row: number) => sheet.housingTypes[row]?.name ?? '주택형 미확인'
+  const nameOf = (cell: number) => targetName(review, cell) || labelText(nameCell(review, cell)) || '이름 없는 대상'
+  const where = (cell: number) => `${typeName(sheet.cells[cell].housingType)} ${nameOf(cell)}`
+  const popKey = pop?.type === 'cell' ? pop.key : null
+  const focusCell = (key: string, cell?: Cell | null) => { onPop({ type: 'cell', key }); if (cell?.evidence && wide()) onEvidence(cell.evidence, cell) }
+  const changeLabel = (cell: number, field: string, change: (item: Cell) => Cell) => {
+    const target = sheet.cells[cell].target
+    onChange({ ...review, labels: review.labels.map(entry => entry.target === target ? { ...entry, cells: entry.cells.map(item => item.field === field ? change(item) : item) } : entry) })
+  }
+  /** 고른 칸 아래의 안내. 알릴 것이 없으면 그리지 않는다. */
+  const note = (key: string, cell: Cell | null | undefined, extra: string | null, choose: (next: Cell) => void, money = false) => {
+    if (popKey !== key) return null
+    const show = (value: unknown) => value === null || value === undefined || value === '' ? '비어 있음' : money ? shownMoney(value) : String(value)
+    const choices = cell && !cell.locked && (pendingCell(cell) || differsFromNow(cell) || cell.reviewed), blocked = cell ? extractedBlockReason(cell) : ''
+    // '함께 바뀝니다' 같은 알림은 답하거나 고칠 때만 띄운다. 칸을 지날 때마다 떠서 아래 줄을 가리지 않게 한다.
+    const info = extra && (choices || cell?.edited) ? extra : null
+    if (!info && !cell?.note && !choices && !blocked) return null
+    // 아직 답하지 않은 칸은 어느 선택지도 눌린 것으로 그리지 않는다. 눌려 보이면 이미 답한 것으로 읽힌다.
+    const decided = cell ? !pendingCell(cell) : true
+    // 확인할 칸에서는 시스템이 권하는 답(쓸 수 있으면 공고문 값, 아니면 지금 값)을 표시해 한 번에 고르게 한다.
+    const recommended = cell && pendingCell(cell) ? canUseExtracted(cell) ? 'extracted' : 'keep' : null
+    return <div className={styles.stNote} role="note" data-st-keep>
+      {info && <p>{info}</p>}
+      {cell?.note && <p>{cell.note}</p>}
+      {cell && choices && <div className={styles.stChoices} role="group" aria-label={`${cell.label} 값 고르기`}>
+        <button type="button" aria-pressed={decided && cell.mode === 'extracted'} data-recommended={recommended === 'extracted' || undefined} disabled={!canUseExtracted(cell)} onClick={() => choose(chooseCellValue(cell, 'extracted'))}>{`공고문 값 ${show(cell.extracted.value)}`}{recommended === 'extracted' && <>{' '}<small>· 권장</small></>}</button>
+        <button type="button" aria-pressed={decided && cell.mode === 'keep'} data-recommended={recommended === 'keep' || undefined} onClick={() => choose(chooseCellValue(cell, 'keep'))}>{cell.before === null ? '비워 두기' : `지금 값 ${show(cell.before)}`}{recommended === 'keep' && <>{' '}<small>· 권장</small></>}</button>
+      </div>}
+      {cell && blocked && !canUseExtracted(cell) && <p>{`공고문 값을 고를 수 없음: ${blocked}`}</p>}
+      {cell?.evidence && <button type="button" className={styles.stTextButton} onClick={() => onEvidence(cell.evidence!, cell)}>{`공고문 ${cell.evidence.page}쪽에서 보기`}</button>}
+    </div>
+  }
+
+  function typeCell(row: number, span: number) {
+    const source = sheet.housingTypes[row], targets = review.rows[row].targets, items = rowPendingItems(pending, row)
+    const waiting = items.some(item => /^(cell|price):/.test(item.id)), needsComplex = items.some(item => item.id.startsWith('row:'))
+    const isOpen = open(row) || targets.length <= 1, shown = pop?.type === 'detail' && pop.row === row
+    return <th scope="row" rowSpan={span} className={styles.stType} data-review-id={`row:${row}`} tabIndex={-1}>
+      {targets.length > 1
+        ? <button type="button" className={styles.stToggle} aria-expanded={isOpen} aria-label={`${typeName(row)} 대상별 줄 ${isOpen ? '접기' : '펼치기'}`} onClick={() => onToggle(row)}><AdminIcon name="chevronRight" /><strong>{typeName(row)}</strong></button>
+        : <strong className={styles.stTypeName}>{typeName(row)}</strong>}
+      {/* 표에는 알아볼 만큼만 둔다. 공급면적·입주월·연결 주택타입은 '주택형 값'에서 본다. */}
+      {/* 면적·새 주택형·주택형 값을 한 덩어리 보조 줄로 두어 주택형 칸이 대상 줄 높이를 늘리지 않게 한다. 낱말 중간에서는 꺾지 않는다. */}
+      <small><span>{source?.exclusiveArea != null ? `전용 ${source.exclusiveArea}㎡` : '면적 미확인'}</span>{!review.rows[row].existing && <span>{' · 새 주택형'}</span>}{' '}
+        <button type="button" data-st-keep className={styles.stTextButton} data-pending={waiting || undefined} aria-description={waiting ? '확인 필요' : undefined} aria-expanded={shown} onClick={() => onPop(shown ? null : { type: 'detail', row })}>{waiting ? '주택형 값 확인' : '주택형 값'}</button></small>
+      {needsComplex && <small className={styles.stAlert}>단지를 정해야 저장됩니다</small>}
+      {shown && <div className={styles.stDetail} data-st-keep ref={reveal}>{detail(row)}</div>}
+    </th>
+  }
+
+  function summaryCell(line: Line) {
+    const cells = line.cells, names = cells.map(nameOf), waiting = rowPendingItems(pending, line.row).some(item => /^(target|shared):/.test(item.id))
+    // 접은 줄에 확인할 칸이 숨어 있으면 배지 대신 칸 색으로만 알린다. 누르면 펼쳐져 그 칸이 보인다.
+    return <td className={styles.stSummary} data-pending={waiting || undefined}>{cells.length === 0 ? <span className={styles.stQuiet}>공급대상 없음</span>
+      : <button type="button" className={styles.stSummaryButton} aria-label={`${typeName(line.row)} 대상별 줄 펼치기`} onClick={() => onToggle(line.row)}>{`대상 ${cells.length}개 · ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` 외 ${names.length - 2}` : ''}`}</button>}
+</td>
+  }
+
+  function targetTd(line: Line) {
+    const cell = line.cells[0], label = nameCell(review, cell), entry = labelOf(review, cell), uses = targetUses(review, cell), key = `name:${cell}`
+    const sameTarget = popKey?.startsWith('name:') && popKey !== key && sheet.cells[Number(popKey.slice(5))]?.target === sheet.cells[cell].target
+    const labels = orderedGroups(entry?.groups ?? []).map(group => targetGroupLabels[group]), targetOpen = pop?.type === 'target' && pop.cell === cell
+    const condition = entry?.cells.find(item => item.field === 'applicationCondition'), asks = labelAskedAt(review, cell)
+    const namePending = asks && (!targetName(review, cell) || (label ? pendingCell(label) : false)), conditionPending = Boolean(asks && condition && pendingCell(condition))
+    // 분류가 이름과 같은 글이면(대학생 · 대학생) 줄마다 되풀이하지 않고, 그 줄에 마우스나 초점이 갈 때만 보인다.
+    const compact = (text: string) => text.replace(/\s+/g, ''), sameAsName = !conditionPending && labels.length === 1 && compact(labels[0]) === compact(nameOf(cell))
+    // 답할 신청 조건이 있으면 그 질문(공고문 조건·고르기·근거)을 창 맨 위에 둔다. 분류 칩 아래에 두면 스크롤해야 질문이 보인다.
+    const askFirst = condition ? pendingCell(condition) : false
+    const question = <>
+        {condition && !condition.locked && (pendingCell(condition) || differsFromNow(condition) || condition.reviewed) && <>
+          {pendingCell(condition) && <div className={styles.stQuote}>{condition.note && <p>{condition.note}</p>}<p>{`공고문 조건: ${condition.extracted.value === null || condition.extracted.value === '' ? '읽지 못함' : String(condition.extracted.value)}`}</p></div>}
+          <div className={styles.stChoices} role="group" aria-label="신청 조건 값 고르기">
+          <button type="button" aria-pressed={!pendingCell(condition) && condition.mode === 'extracted'} data-recommended={pendingCell(condition) && canUseExtracted(condition) || undefined} disabled={!canUseExtracted(condition)} onClick={() => changeLabel(cell, 'applicationCondition', item => chooseCellValue(item, 'extracted'))}>공고문 조건 쓰기{pendingCell(condition) && canUseExtracted(condition) && <>{' '}<small>· 권장</small></>}</button>
+          <button type="button" aria-pressed={!pendingCell(condition) && condition.mode === 'keep'} onClick={() => changeLabel(cell, 'applicationCondition', item => chooseCellValue(item, 'keep'))}>지금 조건 유지</button></div></>}
+        {condition?.evidence && <button type="button" className={styles.stTextButton} onClick={() => onEvidence(condition.evidence!, condition)}>{`공고문 ${condition.evidence.page}쪽에서 보기`}</button>}
+    </>
+    return <td className={styles.stTarget} data-review-id={`target:${line.row}:${line.at}`} tabIndex={-1} data-same={sameTarget || undefined}>
+      <div className={styles.stTargetLine}>
+        <input className={styles.stName} aria-label={`${typeName(line.row)} 공급대상 ${line.at! + 1} 이름`} value={labelText(label)} placeholder="공급대상 이름" data-pending={namePending || undefined} aria-description={namePending ? '확인 필요' : undefined}
+          onChange={event => changeLabel(cell, 'label', item => editCell(item, event.target.value))} onFocus={() => focusCell(key, label)} />
+        <button type="button" data-st-keep className={styles.stChips} aria-expanded={targetOpen} aria-label={`${nameOf(cell)} 분류·신청 조건 고치기`} data-pending={conditionPending || undefined} aria-description={conditionPending ? '확인 필요' : undefined} data-same-name={sameAsName || undefined}
+          onClick={() => onPop(targetOpen ? null : { type: 'target', cell })}>{labels.length ? <>{labels.slice(0, 2).map(item => <span key={item}>{item}</span>)}{labels.length > 2 && <span>{`외 ${labels.length - 2}`}</span>}</> : <span>분류 없음</span>}</button>
+      </div>
+      {note(key, label, uses > 1 ? `이 이름은 ${uses}줄에 쓰입니다. 고치면 모두 바뀝니다.` : null, next => changeLabel(cell, 'label', () => next))}
+      {targetOpen && entry && <div className={styles.stPop} data-st-keep ref={reveal} role="dialog" aria-label={`${nameOf(cell)} 분류·신청 조건`}>
+        <header><strong>{nameOf(cell)}</strong><button type="button" className={styles.stTextButton} onClick={() => onPop(null)}>닫기</button></header>
+        {askFirst && question}
+        <p className={styles.hint}>{uses > 1 ? `이름·분류·신청 조건은 이 대상을 쓰는 ${uses}줄에 함께 적용됩니다.` : '이 줄에만 쓰이는 대상입니다.'}</p>
+        <fieldset className={styles.stGroups}><legend>분류</legend>{targetGroups.map(group => <button type="button" key={group} aria-pressed={entry.groups.includes(group)}
+          onClick={() => onChange({ ...review, labels: review.labels.map(item => item.target === entry.target ? { ...item, groups: toggledGroup(item.groups, group, !item.groups.includes(group)) as TargetGroup[], groupsEdited: true } : item) })}>{targetGroupLabels[group]}</button>)}</fieldset>
+        {condition && <label className={styles.stCondition}>신청 조건<textarea rows={3} value={labelText(condition)} placeholder="공고문에 적힌 신청 조건" data-pending={pendingCell(condition) || undefined}
+          onChange={event => changeLabel(cell, 'applicationCondition', item => editCell(item, event.target.value))} /></label>}
+        {!askFirst && question}
+      </div>}
+    </td>
+  }
+
+  function moneyTd(line: Line, field: string, label: string) {
+    const cell = line.cells[0], item = targetCell(review, cell, field), key = `money:${cell}:${field}`
+    const mates = moneyMates(review, cell, field).filter(member => member !== cell)
+    const focused = popKey?.startsWith('money:') ? popKey.split(':') : null
+    const shared = focused !== null && popKey !== key && focused[2] === field && moneyMates(review, Number(focused[1]), field).includes(cell)
+    // 같은 판단인 금액 확인은 확인이 남은 칸 중 처음 칸에서 한 번만 묻는다.
+    const asking = pendingMoney(review, cell, field)
+    return <td key={field} className={styles.stMoney} data-same={shared || undefined}>
+      <MoneyInput label={`${where(cell)} ${label}`} value={cellText(item)} pending={asking} invalid={item?.state === 'invalid'}
+        onChange={value => onChange(setMoney(review, cell, field, value))} onFocus={() => focusCell(key, item)} />
+      {note(key, item, mates.length ? `${mates.length <= 2 ? mates.map(where).join(', ') : `${where(mates[0])} 외 ${mates.length - 1}칸`}에도 이 답(공고문 값·지금 값)이 함께 적용됩니다. 직접 고치면 이 줄만 바뀝니다.` : null,
+        next => onChange(chooseMoney(review, cell, field, next.mode)), true)}
+    </td>
+  }
+
+  function caption(group: CountGroup, kind: QuotaKind, span: number) {
+    const also = group.members.length === 1 ? groupsOf(groups[kind], group.members[0]).also : []
+    if (also.length) return `함께 쓰는 ${groupNumber(review, also[0], groups[kind]).text || '?'}에도 포함`
+    if (group.members.length === 1) return '이 칸만'
+    const types = [...new Set(group.members.map(member => sheet.cells[member].housingType))].sort((left, right) => left - right)
+    if (types.length === 1) return span > 1 ? `대상 ${group.members.length}개 함께` : `${group.members.length}칸 함께`
+    const names = [...new Set(types.map(typeName))]
+    return `${names.length > 3 ? `${names[0]} 외 ${names.length - 1}` : names.join('·')} 함께`
+  }
+
+  function countTd(kind: QuotaKind, at: number) {
+    const box = columns[kind][at], line = lines[at], key = `${kind}:${at}`, field = countFieldOf(kind)
+    if (box.type === 'covered') return null
+    if (box.type === 'none') {
+      if (box.cell === null) return <td key={key} className={styles.stCount}><span className={styles.stQuiet}>없음</span></td>
+      const cell = box.cell, item = targetCell(review, cell, field), noteKey = `own:${kind}:${cell}`, live = !regroupedOwnCount(review, cell, field)
+      return <td key={key} className={styles.stCount}>
+        <input className={styles.stNumber} inputMode="numeric" aria-label={`${where(cell)} ${kindLabel[kind]} 수`} value={live ? cellText(item) : ''} placeholder="없음" data-pending={live && item && pendingCell(item) || undefined}
+          onChange={event => onChange(setOwnCount(review, cell, kind, digits(event.target.value)))} onFocus={() => focusCell(noteKey, item)} />
+        {live && note(noteKey, item, null, next => onChange(changeTargetCell(review, cell, field, () => next)))}
+      </td>
+    }
+    if (box.type === 'mixed') {
+      const numbers = box.groups.map(group => group ? groupNumber(review, group, groups[kind]).text || '?' : '없음')
+      return <td key={key} className={styles.stCount}><button type="button" className={styles.stMixed} aria-label={`${typeName(line.row)} ${kindLabel[kind]} 수 ${numbers.length}개, 펼쳐서 보기`} onClick={() => onToggle(line.row)}>
+        <strong>{numbers.join(' · ')}</strong><small>{`수 ${numbers.length}개 · 펼치기`}</small></button></td>
+    }
+    const { group, span } = box, number = groupNumber(review, group, groups[kind])
+    const covered = lines.slice(at, at + span).flatMap(item => item.cells)
+    const popHere = pop?.type === 'group' && pop.kind === kind && pop.id === group.id && (covered.includes(pop.anchor) || box.type === 'head' && !anchored(kind, group))
+    const openGroup = () => onPop(popHere ? null : { type: 'group', kind, id: group.id, anchor: line.cells[0] })
+    const popover = popHere && <GroupPopover review={review} group={group} groups={groups[kind]} kind={kind} number={number.text} rows={allRows} typeName={typeName} nameOf={nameOf}
+      onChange={(next, touched) => { onChange(next); onOpenRows(touched) }} onClose={() => onPop(null)} />
+    if (box.type === 'link') return <td key={key} rowSpan={span} className={styles.stCount} data-shared>
+      <button type="button" data-st-keep className={styles.stLink} aria-expanded={popHere} aria-label={`${kindLabel[kind]} ${number.text || '수 없음'}, ${typeName(box.headRow)} 칸과 함께 씁니다. 함께 쓰는 칸 고치기`} onClick={openGroup}>
+        <small>{box.headRow === line.row ? '위 칸과 함께' : `${typeName(box.headRow)} 칸과 함께`}</small><strong>{number.text || '?'}</strong></button>{popover}</td>
+    const waiting = number.cell ? pendingCell(number.cell) : groupCount(number.text) === null, noteKey = `group:${kind}:${group.id}`
+    // 혼자 쓰는 수는 줄마다 같은 말을 되풀이하지 않게 화살표만 두고, 함께 쓰는 수만 누구와 함께인지 적는다.
+    const text = caption(group, kind, span), alone = text === '이 칸만'
+    const shared = group.quota !== null && !group.edit ? review.shared.find(entry => entry.quota === group.quota) : undefined
+    const choose = (next: Cell) => {
+      if (!number.cell) return
+      if (shared) onChange({ ...review, shared: review.shared.map(entry => entry === shared ? { ...entry, cell: next } : entry) })
+      else if (number.cell.field === 'count') onChange({ ...review, rows: review.rows.map((row, index) => index === line.row ? { ...row, cells: row.cells.map(item => item.path === next.path ? next : item) } : row) })
+      else onChange(changeTargetCell(review, group.members[0], field, () => next))
+    }
+    return <td key={key} rowSpan={span} className={styles.stCount} data-shared={group.members.length > 1 || undefined} data-alone={alone || undefined}
+      {...shared ? { 'data-review-id': `shared:${sharedRow(review, shared)}:${shared.quota}`, tabIndex: -1 } : {}}>
+      <div className={styles.stCountBox}>
+        <input className={styles.stNumber} inputMode="numeric" aria-label={`${typeName(line.row)} ${group.members.length > 1 ? `함께 쓰는 ${kindLabel[kind]} 수` : `${nameOf(group.members[0])} ${kindLabel[kind]} 수`}`} value={number.text} placeholder="수 적기"
+          data-pending={waiting || undefined} onChange={event => onChange(setGroupNumber(review, group, digits(event.target.value)))} onFocus={() => focusCell(noteKey, number.cell)} />
+        <button type="button" data-st-keep className={styles.stCaption} aria-expanded={popHere} aria-label={`${text}. 함께 쓰는 칸 고치기`} title={alone ? '이 칸만 쓰는 수입니다. 다른 칸과 함께 쓰게 하려면 누르세요.' : undefined} onClick={openGroup}>{!alone && breakable(text)}<AdminIcon name="chevronDown" /></button>
+      </div>
+      {note(noteKey, number.cell, null, choose)}{popover}</td>
+  }
+  /** 열린 '함께 쓰는 칸' 창이 닻을 내린 칸이 지금 표에 보이는지. 줄이 바뀌어 안 보이면 수를 적는 칸에 붙인다. */
+  function anchored(kind: QuotaKind, group: CountGroup) {
+    return pop?.type === 'group' && columns[kind].some((box, at) => (box.type === 'head' || box.type === 'link') && box.group.id === group.id && lines.slice(at, at + box.span).some(line => line.cells.includes(pop.anchor)))
+  }
+
+  const spans = new Map<number, number>()
+  lines.forEach(line => spans.set(line.row, (spans.get(line.row) ?? 0) + 1))
+  return <div className={styles.stScroll} data-reserve={showReserve || undefined} data-converted={showConverted || undefined}><table className={styles.st} aria-label={`${name} 공급표`}>
+    <colgroup><col className={styles.stColType} /><col />{kinds.map(kind => <col key={kind} className={styles.stColCount} />)}{moneys.map(([field]) => <col key={field} className={styles.stColMoney} />)}</colgroup>
+    <thead><tr><th scope="col">주택형</th><th scope="col">공급대상</th>{kinds.map(kind => <th scope="col" key={kind}>{kindLabel[kind]}</th>)}{moneys.map(([field, label]) => <th scope="col" key={field}>{label}</th>)}</tr></thead>
+    <tbody>{lines.map((line, at) => <tr key={`${line.row}:${line.at ?? 'all'}`} data-first={lines[at - 1]?.row !== line.row || undefined}>
+      {lines[at - 1]?.row !== line.row && typeCell(line.row, spans.get(line.row)!)}
+      {line.at === null ? summaryCell(line) : targetTd(line)}
+      {kinds.map(kind => countTd(kind, at))}
+      {moneys.map(([field, label]) => line.at === null ? <td key={field} className={styles.stMoney}><span className={styles.stQuiet}>{moneySummary(review, line.row, field)}</span></td> : moneyTd(line, field, label))}
+    </tr>)}</tbody>
+  </table></div>
+}
+
+/** 금액 입력칸. 고르지 않았을 때는 세 자리마다 쉼표를 넣어 보이고, 고치는 동안은 숫자만 보인다. */
+function MoneyInput({ label, value, pending, invalid, onChange, onFocus }: { label: string; value: string; pending: boolean; invalid: boolean; onChange: (value: string) => void; onFocus: () => void }) {
+  const [editing, setEditing] = useState(false)
+  return <input className={styles.stNumber} inputMode="numeric" aria-label={label} aria-invalid={invalid || undefined} value={editing ? value : formatted(value)} placeholder="없음" data-pending={pending || undefined}
+    onChange={event => onChange(event.target.value.replace(/[,\s]/g, ''))} onFocus={() => { setEditing(true); onFocus() }} onBlur={() => setEditing(false)} />
+}
+
+/**
+ * 수 하나를 함께 쓰는 칸을 고르는 창. 주택형마다 한 줄로 대상 칸을 늘어놓고, 체크한 칸끼리 이 수를 함께 쓴다.
+ * 공고문이 따로 적은 칸을 함께 쓰게 하려면 그 칸을 체크하고(다른 주택형은 '주택형 더하기'로 줄을 더한다), 함께 쓰지 않는 칸은 체크를 푼다.
+ */
+function GroupPopover({ review, group, groups, kind, number, rows, typeName, nameOf, onChange, onClose }: { review: Review; group: CountGroup; groups: CountGroup[]; kind: QuotaKind; number: string; rows: number[]
+  typeName: (row: number) => string; nameOf: (cell: number) => string; onChange: (review: Review, touched: number[]) => void; onClose: () => void }) {
+  const [added, setAdded] = useState<number[]>([])
+  const sheet = review.extraction.sheet, rowOf = (cell: number) => sheet.cells[cell].housingType
+  const read = group.quota === null ? [] : sheet.quotas[group.quota].members
+  const shown = [...new Set([...group.members, ...read].map(rowOf).concat(added))].sort((left, right) => left - right)
+  const deciding = group.members.filter(cell => groupsOf(groups, cell).own?.id === group.id)
+  const change = (cells: number[], on: boolean) => onChange(regroupCells(review, group, cells, on), [...new Set(cells.map(rowOf))])
+  const others = rows.filter(row => !shown.includes(row) && review.rows[row].targets.length > 0)
+  return <div className={styles.stPop} data-side="left" data-st-keep ref={reveal} role="dialog" aria-label={`${kindLabel[kind]} 수를 함께 쓰는 칸`}>
+    <header><strong>{`${groupCount(number) === null ? '이 수를' : `${number}세대를`} 함께 쓰는 칸`}</strong><button type="button" className={styles.stTextButton} onClick={onClose}>닫기</button></header>
+    <p className={styles.hint}>체크한 칸끼리 수 하나를 함께 씁니다. 체크를 풀면 그 칸은 이 수를 함께 쓰지 않고, 표에서 수를 따로 적습니다.</p>
+    <div className={styles.stMatrix}>{shown.map(row => {
+      const cells = review.rows[row].targets.map(target => target.cell), inside = cells.filter(cell => group.members.includes(cell))
+      const all = inside.length === cells.length, mine = cells.filter(cell => deciding.includes(cell))
+      return <div key={row} role="group" aria-label={`${typeName(row)} 칸`}>
+        <label className={styles.stMatrixRow}><input type="checkbox" checked={all} ref={element => { if (element) element.indeterminate = !all && inside.length > 0 }} disabled={all && mine.length === deciding.length}
+          onChange={event => change(cells, event.target.checked)} /><strong>{typeName(row)}</strong></label>
+        {cells.map(cell => <label key={cell}><input type="checkbox" checked={group.members.includes(cell)} disabled={deciding.length === 1 && deciding[0] === cell}
+          onChange={event => change([cell], event.target.checked)} />{nameOf(cell)}</label>)}
+      </div>
+    })}</div>
+    {others.length > 0 && <label className={styles.stAddRow}>다른 주택형의 칸도 함께 쓰면<select value="" onChange={event => { if (event.target.value !== '') setAdded(current => [...current, Number(event.target.value)]) }}>
+      <option value="">주택형 더하기</option>{others.map(row => <option key={row} value={row}>{typeName(row)}</option>)}</select></label>}
+  </div>
+}

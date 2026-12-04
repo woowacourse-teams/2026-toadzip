@@ -13,9 +13,7 @@ export type DraftBaseType = { key: string; label: string; householdCount: number
 export const draftVersion = 4
 export type DraftPayload = { version: typeof draftVersion; text: string; review: Review; reason: string; sourceUrl: string; sourcePage: string; section: ReviewSection; pdfName: string; baseSheet: DraftBaseType[]
   /** 추출할 때 AI 워커가 남긴 경고(LH 행 분리 등). 이 필드 전에 저장한 초안에는 없다. */
-  warnings?: string[]
-  /** 편집 영역에 보이던 주택형 번호. 이 주택형이 속한 단지로 복원한다. */
-  selectedRow?: number }
+  warnings?: string[] }
 /** 이전 방식(지금보다 낮은 version)으로 저장한 초안. 복원하지 않고 그 revision을 이어받아 덮어쓴다. */
 export type OutdatedDraft = { outdated: true; revision: number }
 export type CorrectionDraft = { payload: DraftPayload; revision: number; baseSnapshotToken: string; pdfSha256: string | null; extractionId: number | null; updatedAt: string; stale: boolean }

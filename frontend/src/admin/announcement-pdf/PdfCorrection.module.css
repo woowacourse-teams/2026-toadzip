@@ -82,24 +82,7 @@
 .pdfPane > header .filePickerLabel { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 .pdfPane > header strong { overflow-wrap:anywhere; font-weight:var(--admin-weight-medium); }
 .reviewPane { min-width:0; min-height:0; overflow:auto; padding:0 var(--ds-space-4) var(--ds-space-5); border:1px solid var(--ds-color-divider); background:var(--ds-color-surface); scrollbar-width:thin; scrollbar-color:var(--ds-color-divider) transparent; container-type:inline-size; }
-.reviewTop { position:sticky; top:0; z-index:2; background:var(--ds-color-surface); margin-bottom:var(--ds-space-4); }
-/* 고정 공급행 막대: 단지 선택과 지금 편집 중인 공급행. 아래로 내려도 어떤 행을 보는지 남는다. */
-.supplyNav { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-2) var(--ds-space-4); padding-block:var(--ds-space-2); border-bottom:1px solid var(--ds-color-divider); }
-.page .complexSelect { display:flex; flex-direction:row; align-items:center; gap:var(--ds-space-2); margin:0; flex:0 1 220px; min-width:0; font-size:var(--admin-text-meta); color:var(--ds-color-label); }
-.complexSelect > span { flex:none; }
-.complexSelect strong { color:var(--ds-color-text); overflow-wrap:anywhere; }
-.page .complexSelect select { min-height:var(--admin-control-height-sm); padding-block:0; font-size:var(--admin-text-meta); font-weight:var(--admin-weight-strong); }
-.currentRow { display:flex; align-items:center; gap:var(--ds-space-2); flex:1 1 300px; min-width:0; }
-.page .currentRowText { display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; margin:0; line-height:1.4; }
-.page .currentRowText > p { display:flex; flex-direction:column; margin:0; }
-.currentRowText span { word-break:keep-all; }
-.currentRowStatus { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-1) var(--ds-space-2); }
-.rowFooter { display:flex; justify-content:flex-end; padding-top:var(--ds-space-4); margin-top:var(--ds-space-4); border-top:1px solid var(--ds-color-divider); }
-.currentRowText strong { font-size:var(--admin-text-body); overflow-wrap:anywhere; }
-.currentRowText span { color:var(--ds-color-label); font-size:var(--admin-text-meta); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.rowPosition { flex:none; color:var(--ds-color-label); font-size:var(--admin-text-meta); font-variant-numeric:tabular-nums; }
-.page .stepButton { flex:none; min-width:var(--admin-control-height-sm); min-height:var(--admin-control-height-sm); padding:0; border:1px solid var(--ds-color-border-base); background:var(--ds-color-surface); color:var(--ds-color-text); box-shadow:none; font-size:var(--admin-text-heading); line-height:1; }
-.page .stepButton:hover:not(:disabled) { background:var(--ds-color-control-hover); color:var(--ds-color-text); }
+.reviewTop { position:sticky; top:0; z-index:5; background:var(--ds-color-surface); margin-bottom:var(--ds-space-4); }
 .tabRow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 var(--ds-space-3); border-bottom:1px solid var(--ds-color-divider); }
 .sections { display:flex; flex-wrap:wrap; gap:0 var(--ds-space-3); }
 .sectionCount { color:var(--pdf-alert-text); font-weight:var(--admin-weight-strong); }
@@ -109,7 +92,7 @@
 .page .filters button[aria-pressed=true] { border-color:var(--ds-color-text); background:var(--ds-color-text); color:var(--ds-color-surface); font-weight:var(--admin-weight-strong); }
 .pending { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--ds-space-3); padding:var(--ds-space-3) var(--ds-space-4); margin-block:var(--ds-space-3); border-left:3px solid var(--ds-color-deadline); background:var(--ds-color-surface-subtle); font-size:var(--admin-text-meta); }
 .page .pending p { margin:0; flex:1 1 240px; }
-.pending strong, .targetTable .pendingLabel { color:var(--pdf-alert-text); }
+.pending strong { color:var(--pdf-alert-text); }
 .pending[data-tone=info] { border-left-color:var(--ds-color-divider); }
 .pending[data-tone=info] strong { color:inherit; }
 .footer .removalNote { display:inline; color:var(--pdf-alert-text); font-weight:var(--admin-weight-strong); }
@@ -124,16 +107,12 @@
 .reviewFields { border:0; padding:0; margin:0; min-width:0; }
 .reviewFields fieldset { border:1px solid var(--ds-color-divider); margin-block:var(--ds-space-3); padding:var(--ds-space-3); }
 .shared { display:flex; flex-direction:column; gap:var(--ds-space-2); background:var(--ds-color-action-soft); padding:var(--ds-space-4); margin-bottom:var(--ds-space-5); font-size:var(--admin-text-meta); }
-.supplyBlock { padding-block:var(--ds-space-5); border-top:1px solid var(--ds-color-divider); }
-.supplyBlock > header { display:flex; justify-content:space-between; align-items:center; gap:var(--ds-space-3); flex-wrap:wrap; }
-.page .supplyBlock > header h3 { margin:0; font-size:var(--admin-text-body); overflow-wrap:anywhere; }
 .page .inlineCheck { flex-direction:row; align-items:center; }
 .inlineCheck input[type=checkbox] { width:auto; flex:none; }
-/* 공급행 편집의 구역(저장할 곳·값 비교·세부 타입·임대조건·주택형 가격)은 같은 모양: 위 선, 작은 굵은 제목, 내용. */
+/* 공급행 편집의 구역(저장할 곳·값 비교·세부 타입·임대조건·단지 화면 가격)은 같은 모양: 위 선, 작은 굵은 제목, 내용. */
 .rowPart { margin-top:var(--ds-space-4); padding-top:var(--ds-space-3); border-top:1px solid var(--ds-color-divider); }
 .page .rowPart > h4 { margin:0 0 var(--ds-space-2); color:var(--ds-color-muted-base); font-size:var(--admin-text-meta); font-weight:var(--admin-weight-strong); }
 .page .rowPart > .cells { margin-top:0; }
-.supplyBlock > header p { color:var(--ds-color-muted-base); font-size:var(--admin-text-meta); }
 .mapping { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); align-items:start; gap:var(--ds-space-3); }
 /* 저장할 위치·기준 단지·단지 검색의 제목과 입력칸 높이를 한 줄에 맞춘다. */
 .mapping :global(.complex-picker) { margin:0; }
@@ -165,7 +144,6 @@
 .page .quietButton { background:transparent; color:var(--ds-color-action); box-shadow:none; border:0; padding:var(--ds-space-1) 0; min-height:var(--admin-control-height); font-size:var(--admin-text-meta); }
 .page .quietButton:hover:not(:disabled) { background:transparent; color:var(--ds-color-text); }
 .page .secondaryButton { background:var(--ds-color-surface); color:var(--ds-color-label); border:1px solid var(--ds-color-border-base); box-shadow:none; }
-.target { margin-block:var(--ds-space-4); }
 .scheduleBefore { display:block; color:var(--ds-color-muted-base); }
 .footer { flex:none; order:3; display:flex; justify-content:space-between; align-items:center; gap:var(--ds-space-4); padding:var(--ds-space-4) 0; border-top:1px solid var(--ds-color-divider); background:var(--ds-color-surface-subtle); }
 /* 검토 단계의 접힌 두 줄(반영할 변경·적용 근거 확인, 합계 63px)만큼 띄워 두 단계의 PDF 영역 높이를 같게 한다. */
@@ -193,7 +171,7 @@
   .cellEvidence { grid-column:2; justify-self:end; }
   .mobileLabel { display:block; color:var(--ds-color-muted-base); font-size:var(--admin-text-label); margin-bottom:var(--ds-space-1); }
 }
-/* 휴대폰 폭에서는 고정 영역이 검토 영역보다 커질 수 있어 고정하지 않는다. 행 이름은 편집 영역 머리에, 다음 행 버튼은 편집 영역 끝에 남는다. */
+/* 휴대폰 폭에서는 고정 영역이 검토 영역보다 커질 수 있어 고정하지 않는다. */
 @media(max-width:600px) { .reviewTop { position:static; } }
 @media(max-width:900px) {
   .page[data-focused=true] { height:calc(100dvh - 85px); }
@@ -213,16 +191,6 @@
 }
 @media(prefers-reduced-motion:no-preference) { .notice { animation:appear 180ms ease-out; } @keyframes appear { from { opacity:.6; } to { opacity:1; } } }
 
-.targetScroll { overflow:auto; margin-block:var(--ds-space-3); }
-.targetTable { width:100%; min-width:560px; border-collapse:collapse; font-size:var(--admin-text-meta); font-variant-numeric:tabular-nums; }
-.targetTable caption { text-align:left; color:var(--ds-color-muted-base); padding-bottom:var(--ds-space-3); }
-.targetTable :is(th,td) { padding:var(--ds-space-3); border-bottom:1px solid var(--ds-color-divider); text-align:right; vertical-align:top; }
-.targetTable th:first-child { text-align:left; }
-.targetTable thead { background:var(--ds-color-surface-subtle); }
-.targetTable small { display:block; color:var(--ds-color-muted-base); font-size:var(--admin-text-label); font-weight:400; margin-top:var(--ds-space-1); }
-.targetTable tr[data-excluded=true] { color:var(--ds-color-muted-base); background:var(--ds-color-surface-subtle); }
-.target { background:var(--ds-color-surface-subtle); padding:var(--ds-space-4); border:1px solid var(--ds-color-divider); }
-.groups { display:grid; gap:var(--ds-space-2); margin-block:var(--ds-space-3); }
 .conditions { font-size:var(--admin-text-meta); margin-bottom:var(--ds-space-4); }
 .conditions li { line-height:1.7; margin-block:var(--ds-space-3); }
 .filePicker { position:relative; min-width:0; }
@@ -286,35 +254,15 @@
 .draftOffer ul { margin:0; padding-left:var(--ds-space-5); }
 .draftState { color:var(--ds-color-muted-base); font-size:var(--admin-text-meta); font-variant-numeric:tabular-nums; }
 .draftFailed { display:inline-flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-2); color:var(--pdf-alert-text); font-size:var(--admin-text-meta); }
-/* 공급정보 작업 영역: 위는 행 요약 목록, 아래는 고른 행 편집, 옆(넓을 때)은 단지 주택형 패널 */
-.supplyLayout { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--ds-space-3); }
-.supplyLayout[data-panel=true] { grid-template-columns:minmax(0,1fr) minmax(240px,320px); }
-.supplyLayout[data-panel=true] > .rowListScroll { grid-column:1 / -1; }
-@container(max-width:700px) { .supplyLayout[data-panel=true] { grid-template-columns:minmax(0,1fr); } }
-.rowListScroll { max-height:min(32vh, 12rem); overflow:auto; border:1px solid var(--ds-color-divider); scrollbar-width:thin; }
-.rowList { width:100%; border-collapse:collapse; font-size:var(--admin-text-meta); font-variant-numeric:tabular-nums; }
-.rowList thead th { position:sticky; top:0; z-index:1; background:var(--ds-color-table-heading, var(--ds-color-surface-subtle)); text-align:left; font-weight:var(--admin-weight-medium); color:var(--ds-color-label); }
-.rowList :is(th,td) { padding:var(--ds-space-1) var(--ds-space-2); border-bottom:1px solid var(--ds-color-table-line, var(--ds-color-divider)); vertical-align:top; overflow-wrap:anywhere; }
-.rowList .rowListGroup small { font-size:var(--admin-text-label); font-weight:400; color:var(--ds-color-label); }
-.rowList .rowListGroup { background:var(--ds-color-surface-subtle); font-weight:var(--admin-weight-strong); color:var(--ds-color-text); }
-.rowList tr[aria-current=true] { background:var(--ds-color-action-selected, var(--ds-color-action-soft)); }
-.rowList tr[data-excluded] { color:var(--pdf-quiet-text); }
-/* 버튼 모양을 모두 지워 주택형 이름이 글자 링크로 남게 하고, 누르는 높이만 작은 버튼 기준에 맞춘다. */
-.page .rowListButton { all:unset; display:inline-flex; align-items:center; min-height:var(--admin-control-height-sm); border-radius:var(--admin-radius-control); cursor:pointer; color:var(--ds-color-action); font-weight:var(--admin-weight-medium); overflow-wrap:anywhere; }
-.page .rowListButton:focus-visible { outline:2px solid var(--ds-color-action); outline-offset:2px; }
-.rowHouseTypes { display:block; font-size:var(--admin-text-label); font-weight:400; color:var(--ds-color-label); overflow-wrap:anywhere; }
 .statusBadge { display:inline-block; padding:0 var(--ds-space-2); border-radius:var(--admin-radius-badge); border:0; background:var(--ds-color-surface-subtle); font-size:var(--admin-text-label); line-height:1.7; white-space:nowrap; }
 /* 남은 확인으로 옮기는 상태 배지. 누르는 것이라 작은 버튼 기준(높이·모서리)을 따르고, 손가락 커서와 밑줄로 누를 수 있음을 알린다. */
 button.statusBadge { display:inline-flex; align-items:center; min-height:var(--admin-control-height-sm); border-radius:var(--admin-radius-control); font:inherit; font-size:var(--admin-text-label); font-weight:400; line-height:1.7; cursor:pointer; text-align:left; }
 button.statusBadge:hover { text-decoration:underline; text-underline-offset:2px; }
-.supplyNav button.statusBadge { white-space:normal; max-width:220px; }
 .statusBadge[data-tone=error] { color:var(--pdf-alert-text); }
 .statusBadge[data-tone=pending] { color:var(--pdf-alert-text); background:var(--ds-color-surface-subtle); }
 .statusBadge[data-tone=warning] { color:var(--ds-color-status-upcoming); background:var(--ds-color-status-upcoming-surface); }
 .statusBadge[data-tone=muted] { color:var(--pdf-quiet-text); }
 .statusBadge[data-tone=done] { color:var(--ds-color-action); background:var(--ds-color-action-soft); }
-.rowEditor { min-width:0; }
-.rowEditor > .supplyBlock { border-top:0; padding-top:var(--ds-space-3); }
 .typesPanel { position:sticky; top:var(--ds-space-2); align-self:start; max-height:calc(100dvh - 260px); overflow:auto; display:grid; gap:var(--ds-space-2); padding:var(--ds-space-3); border:1px solid var(--ds-color-divider); background:var(--ds-color-surface); font-size:var(--admin-text-meta); scrollbar-width:thin; }
 .typesPanel > header { display:flex; justify-content:space-between; align-items:baseline; gap:var(--ds-space-2); flex-wrap:wrap; }
 .page .typesPanel h3, .page .typesPanel h4 { margin:0; }
@@ -344,7 +292,7 @@ button.statusBadge:hover { text-decoration:underline; text-underline-offset:2px;
 .scheduleList > li[data-excluded=true] { background:var(--ds-color-surface-subtle); color:var(--ds-color-muted-base); }
 .scheduleHead { display:flex; justify-content:space-between; gap:var(--ds-space-2); }
 .scheduleHead { align-items:flex-start; }
-.scheduleList dl { display:grid; grid-template-columns:2.5em 1fr; gap:var(--ds-space-1) var(--ds-space-2); margin:var(--ds-space-2) 0; font-variant-numeric:tabular-nums; }
+.scheduleList dl { display:grid; grid-template-columns:max-content 1fr; gap:var(--ds-space-1) var(--ds-space-2); margin:var(--ds-space-2) 0; font-variant-numeric:tabular-nums; }
 .scheduleList dt { color:var(--ds-color-muted-base); }
 .scheduleList dd { margin:0; }
 .scheduleList dd > span { display:block; }
@@ -384,3 +332,123 @@ button.statusBadge:hover { text-decoration:underline; text-underline-offset:2px;
 .otherComplexes li { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-1) var(--ds-space-3); }
 .otherComplexes label { display:inline-flex; align-items:center; gap:var(--ds-space-1); font-weight:var(--admin-weight-strong); }
 .otherComplexes span { color:var(--ds-color-muted-base); }
+
+/* 공급정보 표. 주택형은 왼쪽 칸에 두고 공급대상마다 한 줄로 편다. 수를 함께 쓰는 칸은 이어진 줄끼리 한 칸으로 합쳐 보인다. */
+/* 표가 들어갈 폭을 얻도록 검토 단계에서는 PDF보다 검토 영역을 넓게 둔다. */
+.workbench[data-review] { grid-template-columns:minmax(320px,.75fr) minmax(0,1.25fr); }
+/* 화면이 좁으면 공고문은 참고용 폭만 남기고 표에 자리를 준다. */
+@media(max-width:1279px) { .workbench[data-review] { grid-template-columns:minmax(260px,.5fr) minmax(0,1.5fr); } }
+.supplyStatus { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--ds-space-2) var(--ds-space-4); margin-top:var(--ds-space-2); padding:var(--ds-space-2) var(--ds-space-4); border:1px solid var(--ds-color-table-line, var(--ds-color-divider)); border-radius:var(--admin-radius-control); }
+.supplyStatus[data-tone=pending] { background:var(--ds-color-status-upcoming-surface); border-color:color-mix(in srgb, var(--ds-color-status-upcoming) 35%, transparent); }
+.page .supplyStatus p { display:flex; flex-direction:column; margin:0; min-width:0; }
+.supplyStatus strong { font-size:var(--admin-text-body); }
+.supplyStatus span { color:var(--ds-color-label); font-size:var(--admin-text-meta); }
+.stComplex { margin-top:var(--ds-space-5); container-type:inline-size; }
+.stComplex > header { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:var(--ds-space-1) var(--ds-space-4); margin-bottom:var(--ds-space-2); }
+.page .stComplex > header h3 { margin:0; font-size:var(--admin-text-body); }
+.page .stComplex > header p { margin:0; color:var(--ds-color-label); font-size:var(--admin-text-meta); }
+/* 표가 최소 폭보다 좁아질 때만 가로로 스크롤한다. 스크롤 상자는 창을 잘라 내므로 그때는 열린 창이 들어갈 자리를 아래에 둔다. */
+@container (max-width:575px) { .stScroll { overflow-x:auto; } .stScroll .st thead th { position:static; } .stScroll:has(.stPop, .stDetail) { padding-bottom:440px; } }
+@container (max-width:671px) { .stScroll[data-reserve] { overflow-x:auto; } .stScroll[data-reserve] .st thead th { position:static; } .stScroll[data-reserve]:has(.stPop, .stDetail) { padding-bottom:440px; } }
+@container (max-width:683px) { .stScroll[data-converted] { overflow-x:auto; } .stScroll[data-converted] .st thead th { position:static; } .stScroll[data-converted]:has(.stPop, .stDetail) { padding-bottom:440px; } }
+@container (max-width:779px) { .stScroll[data-reserve][data-converted] { overflow-x:auto; } .stScroll[data-reserve][data-converted] .st thead th { position:static; } .stScroll[data-reserve][data-converted]:has(.stPop, .stDetail) { padding-bottom:440px; } }
+.st { --st-counts:1; --st-moneys:2; --st-min:calc(264px + 96px * var(--st-counts) + 108px * var(--st-moneys)); width:100%; min-width:var(--st-min); border-collapse:collapse; table-layout:fixed; font-size:var(--admin-text-meta); font-variant-numeric:tabular-nums; }
+.stScroll[data-reserve] .st { --st-counts:2; }
+.stScroll[data-converted] .st { --st-moneys:3; }
+.stColType { width:120px; }
+.stColCount { width:96px; }
+.stColMoney { width:108px; }
+/* 표가 길어도 어느 열인지 보이게 열 머리를 고정 막대 아래에 붙인다. 가로로 스크롤하는 좁은 폭에서는 붙지 않는다. */
+/* 가로로 스크롤하는 폭에서는 스크롤 상자 기준으로 붙어 표 가운데에 뜨므로 위 container query에서 붙이지 않는다. */
+.st thead th { position:sticky; top:var(--review-top-height, 0px); z-index:3; padding:var(--ds-space-2); border-bottom:1px solid var(--ds-color-table-line, var(--ds-color-divider)); background:var(--ds-color-table-heading, var(--ds-color-surface-subtle)); color:var(--ds-color-label); font-size:var(--admin-text-label); font-weight:var(--admin-weight-medium); text-align:right; }
+/* 값은 입력칸 안쪽 여백(6px)과 테두리(1px)만큼 들어가 있으니 열 머리 글도 같은 끝선에 맞춘다. */
+.st thead th:not(:first-child) { padding-inline:var(--ds-space-4); }
+.st thead th:nth-child(-n+2) { text-align:left; }
+.st tbody :is(th,td) { position:relative; padding:var(--ds-space-1) var(--ds-space-2); border-bottom:1px solid var(--ds-color-divider); vertical-align:top; text-align:right; }
+.st tbody tr[data-first] > :is(th,td) { border-top:1px solid var(--ds-color-table-line, var(--ds-color-divider)); }
+/* 키보드로 칸을 오갈 때 붙어 있는 열 머리 뒤에 숨지 않게 한다. */
+.st tbody :is(th,td,input,button,textarea) { scroll-margin-top:calc(var(--review-top-height, 0px) + var(--ds-space-7) + var(--ds-space-2)); }
+.st tbody :is(th,td):focus { outline:2px solid var(--ds-color-action); outline-offset:-2px; }
+.st tbody td[data-same] { background:var(--ds-color-status-applying-surface); }
+.st tbody .stType { text-align:left; font-weight:400; }
+.stType small { display:block; color:var(--ds-color-label); font-size:var(--admin-text-label); line-height:1.6; word-break:keep-all; }
+.stType .stAlert { color:var(--ds-color-status-upcoming); }
+.stType small > span { white-space:nowrap; }
+.page .stType small .stTextButton { min-height:0; font-size:inherit; }
+.stTarget:not(:hover, :focus-within) .stChips[data-same-name] { visibility:hidden; }
+.stQuote { padding:var(--ds-space-2); border-radius:var(--admin-radius-control); background:var(--ds-color-surface-subtle); font-size:var(--admin-text-label); line-height:1.6; }
+.page .stQuote p { margin:0; }
+.stTypeName { display:block; min-height:var(--admin-control-height-sm); font-size:var(--admin-text-body); line-height:var(--admin-control-height-sm); overflow-wrap:anywhere; }
+.page .stToggle { all:unset; display:flex; align-items:center; gap:2px; min-height:var(--admin-control-height-sm); margin-left:-4px; border-radius:var(--admin-radius-control); font-size:var(--admin-text-body); cursor:pointer; overflow-wrap:anywhere; }
+.stToggle svg { flex:none; transition:transform 120ms ease-out; }
+.stToggle[aria-expanded=true] svg { transform:rotate(90deg); }
+@media(prefers-reduced-motion:reduce) { .stToggle svg { transition:none; } }
+.page .stTextButton { all:unset; display:inline-flex; align-items:center; min-height:var(--admin-control-height-sm); border-radius:var(--admin-radius-control); color:var(--ds-color-action); font-size:var(--admin-text-label); cursor:pointer; }
+.page .stTextButton:hover { text-decoration:underline; text-underline-offset:2px; }
+.page .stTextButton[data-pending] { color:var(--ds-color-status-upcoming); font-weight:var(--admin-weight-medium); }
+.stQuiet { display:inline-block; min-height:var(--admin-control-height-sm); color:var(--ds-color-label); line-height:var(--admin-control-height-sm); }
+.st tbody .stSummary { text-align:left; }
+.st tbody .stSummary[data-pending] { background:var(--ds-color-status-upcoming-surface); }
+.page .stSummaryButton { all:unset; min-height:var(--admin-control-height-sm); border-radius:var(--admin-radius-control); color:var(--ds-color-label); line-height:var(--admin-control-height-sm); cursor:pointer; overflow-wrap:anywhere; }
+.page .stSummaryButton:hover { color:var(--ds-color-text); }
+.st tbody .stTarget { text-align:left; }
+.stTargetLine { display:flex; flex-wrap:wrap; align-items:center; gap:0 var(--ds-space-2); }
+/* 입력칸은 표 글처럼 보이게 두고, 올리거나 누를 때만 칸 테두리를 보인다. 값을 고치는 곳이 표 칸 그 자리임을 알게 한다. */
+.page .st input:not([type=checkbox]) { box-sizing:border-box; min-height:var(--admin-control-height-sm); padding:0 6px; border:1px solid transparent; border-radius:var(--admin-radius-control); background:transparent; color:var(--ds-color-text); font:inherit; }
+.page .st input:not([type=checkbox]):hover { border-color:var(--ds-color-divider); background:var(--ds-color-surface); }
+.page .st input:not([type=checkbox]):focus { background:var(--ds-color-surface); }
+.page .st input[aria-invalid=true] { border-color:var(--ds-color-deadline); }
+.page .st input:not([type=checkbox]):focus-visible { border-color:var(--ds-color-action); outline-offset:0; }
+/* 확인할 것은 작은 버튼이 아니라 그 칸 전체를 주황으로 칠해 표를 훑을 때 바로 보이게 한다. 칸 안에 열린 창의 값은 세지 않는다. */
+.st tbody :is(td,th):has([data-pending]:not(:is(.stPop, .stNote, .stDetail) *)) { background:var(--ds-color-status-upcoming-surface); box-shadow:inset 3px 0 0 var(--ds-color-status-upcoming); }
+.page .st :is(input,textarea)[data-pending] { border-color:var(--ds-color-status-upcoming); }
+.page .st .stName { flex:1 1 120px; width:auto; }
+.page .st .stNumber { text-align:right; }
+.page .stChips { all:unset; display:inline-flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-1); min-height:var(--admin-control-height-sm); padding-inline:2px; border-radius:var(--admin-radius-control); cursor:pointer; }
+.stChips span { padding:0 var(--ds-space-2); border-radius:var(--admin-radius-badge); background:var(--ds-color-surface-subtle); color:var(--ds-color-label); font-size:var(--admin-text-label); line-height:1.7; white-space:nowrap; }
+.stChips:hover span { color:var(--ds-color-text); }
+.st tbody .stCount[data-shared] { background:var(--ds-color-surface-subtle); }
+.stCountBox { display:flex; flex-direction:column; align-items:stretch; }
+.stCount[data-alone] .stCountBox { flex-direction:row; align-items:center; gap:2px; }
+.stCount[data-alone] .stNumber { flex:1 1 0; min-width:0; }
+/* 혼자 쓰는 수는 옆에 화살표(20px + 간격 2px)가 붙는다. 다른 수 칸도 같은 자리를 비워 숫자 끝선을 한 줄에 맞춘다. */
+.stCount:not([data-alone]) > :is(.stCountBox, input, .stLink, .stMixed) { box-sizing:border-box; padding-right:var(--ds-space-6); }
+.page .stCount:not([data-alone]) .stCaption { margin-right:calc(-1 * var(--ds-space-6)); }
+.page .stCount[data-alone] .stCaption { min-width:20px; justify-content:center; }
+.page .stCaption { all:unset; display:inline-flex; flex:none; align-items:center; justify-content:flex-end; gap:1px; min-height:var(--admin-control-height-sm); border-radius:var(--admin-radius-control); color:var(--ds-color-label); font-size:var(--admin-text-label); white-space:nowrap; cursor:pointer; }
+.page .stCaption:hover, .page .stCaption[aria-expanded=true] { color:var(--ds-color-action); }
+.stCount:not([data-alone]) .stCaption { white-space:normal; text-align:right; word-break:keep-all; }
+.page .stLink, .page .stMixed { all:unset; display:flex; flex-direction:column; align-items:flex-end; width:100%; min-height:var(--admin-control-height-sm); border-radius:var(--admin-radius-control); cursor:pointer; }
+:is(.stLink,.stMixed) small { color:var(--ds-color-label); font-size:var(--admin-text-label); }
+:is(.stLink,.stMixed) strong { font-weight:var(--admin-weight-medium); }
+/* 접힌 줄의 수도 입력칸 글과 같은 높이에 놓는다. */
+.stMixed strong { line-height:var(--admin-control-height-sm); }
+.page :is(.stToggle,.stTextButton,.stSummaryButton,.stChips,.stCaption,.stLink,.stMixed):focus-visible { outline:2px solid var(--ds-color-action); outline-offset:2px; }
+/* 칸에서 여는 창. 수를 함께 쓰는 칸을 고르는 창은 바뀌는 수 열을 가리지 않게 왼쪽으로 연다. */
+.stPop, .stNote, .stDetail { position:absolute; z-index:4; box-sizing:border-box; border:1px solid var(--ds-color-border-base); border-radius:var(--admin-radius-control); background:var(--ds-color-surface); box-shadow:var(--admin-shadow-overlay); text-align:left; font-weight:400; }
+.stPop { top:calc(100% + 2px); left:0; display:grid; gap:var(--ds-space-2); width:min(360px, calc(100cqw - 150px)); padding:var(--ds-space-3); }
+/* 수 열 왼쪽(주택형·공급대상 열 위)에 연다. 폭은 그 두 열을 넘지 않게 해 표 밖으로 나가지 않는다. */
+.stPop[data-side=left] { top:0; left:auto; right:calc(100% + 4px); width:min(400px, calc(max(100cqw, var(--st-min)) - 96px * var(--st-counts) - 108px * var(--st-moneys) - 8px)); }
+.stPop > header, .typeDetail > header { display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3); }
+.page :is(.stPop,.stNote) p { margin:0; }
+.stNote { top:calc(100% - 2px); right:0; display:grid; gap:var(--ds-space-1); width:max-content; max-width:min(320px, 80cqw); padding:var(--ds-space-2) var(--ds-space-3); border-color:transparent; background:var(--ds-color-status-applying-surface); font-size:var(--admin-text-label); line-height:1.6; }
+.stTarget .stNote { right:auto; left:var(--ds-space-2); }
+.stChoices, .stGroups { display:flex; flex-wrap:wrap; gap:var(--ds-space-1); }
+.page .stGroups { margin:0; padding:0; border:0; }
+.stGroups legend { padding:0; margin-bottom:var(--ds-space-1); color:var(--ds-color-label); font-size:var(--admin-text-label); }
+.page :is(.stChoices,.stGroups) button { all:unset; display:inline-flex; align-items:center; min-height:var(--admin-control-height-sm); padding:0 var(--ds-space-3); border:1px solid var(--ds-color-border-base); border-radius:var(--admin-radius-control); background:var(--ds-color-surface); font-size:var(--admin-text-meta); cursor:pointer; }
+.page :is(.stChoices,.stGroups) button[aria-pressed=true] { border-color:var(--ds-color-action); background:var(--ds-color-action-selected, var(--ds-color-action-soft)); color:var(--ds-color-action); font-weight:var(--admin-weight-medium); }
+.page .stChoices button[data-recommended] { border-color:var(--ds-color-action); font-weight:var(--admin-weight-medium); }
+.page .stChoices button small { margin-left:var(--ds-space-1); color:var(--ds-color-action); font-size:var(--admin-text-label); }
+.page :is(.stChoices,.stGroups) button:disabled { color:var(--ds-color-label); cursor:not-allowed; opacity:.6; }
+.page :is(.stChoices,.stGroups) button:focus-visible { outline:2px solid var(--ds-color-action); outline-offset:2px; }
+.stMatrix { display:grid; gap:var(--ds-space-1); max-height:min(50vh, 420px); overflow:auto; }
+.stMatrix > div { display:flex; flex-wrap:wrap; align-items:center; gap:0 var(--ds-space-3); padding-block:var(--ds-space-1); border-top:1px solid var(--ds-color-divider); }
+.page .stMatrix label { flex-direction:row; align-items:center; gap:var(--ds-space-1); min-height:var(--admin-control-height-sm); cursor:pointer; }
+.page .stMatrix .stMatrixRow { flex:0 0 96px; }
+.page .stAddRow { flex-direction:row; flex-wrap:wrap; align-items:center; gap:var(--ds-space-2); color:var(--ds-color-label); }
+.page .stAddRow select { width:auto; flex:1 1 120px; }
+.stDetail { top:calc(100% + 2px); left:0; width:calc(100cqw - 2px); max-height:min(70vh, 640px); overflow:auto; }
+.typeDetail { display:grid; gap:var(--ds-space-2); padding:var(--ds-space-3) var(--ds-space-4) var(--ds-space-4); font-size:var(--admin-text-meta); text-align:left; }
+.page .typeDetail > header h3 { margin:0; }
+.page .typeDetail p { margin:0; }
