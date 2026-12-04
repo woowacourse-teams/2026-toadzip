@@ -10,6 +10,9 @@ function unresolvedCount() {
   const { workspace, housing } = daegu()
   const response = sheetResponse('대구테크노폴리스4', [{ name: '051.9800A', area: 51.98, count: 200 }])
   ;(response.data.supplySheet.unresolvedFields as { path: string; reason: string }[]).push({ path: 'quotas[0].count', reason: '목록 모집수 240과 다름' })
+  // 공급대상이 하나면 주택형 모집수는 표의 모집 칸을 따르므로, 대상 둘이 함께 쓰는 주택형 모집수로 만든다.
+  const sheet = response.data.supplySheet as unknown as { targets: object[]; cells: object[]; quotas: { members: object[] }[] }
+  sheet.targets.push({ key: 't1', label: '청년', applicationCondition: null }); sheet.cells.push({ housingType: 'h0', target: 't1' }); sheet.quotas[0].members.push({ housingType: 'h0', target: 't1' })
   return createReview(extractionOf(response), workspace, housing).rows[0].cells.find(item => item.field === 'count')!
 }
 function renderCell(initial: Cell, needs?: Map<string, string>) {

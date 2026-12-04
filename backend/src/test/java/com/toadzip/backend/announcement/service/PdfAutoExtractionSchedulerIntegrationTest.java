@@ -531,6 +531,66 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
+            면적만 적은 표기는 면적이 같은 주택타입 하나에 잇는다        | 26=26.34                  | 26.34=26.34             | 26
+            단위가 붙은 면적 표기는 워커가 확인하지 않아 잇지 않는다      | 26=26.34                  | 26.34㎡=26.34           |
+            이름이 같은 주택타입이 있으면 그것에 잇는다                  | 26.34=26.34,26=26.34      | 26.34=26.34             | 26.34
+            이름은 같지만 면적이 다른 주택타입이 있으면 잇지 않는다       | 26.34=26.3,26=26.34       | 26.34=26.34             |
+            같은 면적 주택타입이 둘이면 잇지 않는다                     | 26=26.34,27=26.34         | 26.34=26.34             |
+            같은 면적 주택타입이 둘이고 하나를 다른 행이 이름으로 써도 잇지 않는다 | 26=26.34,26=26.5,27=26.34 | 26.34=26.34,26=26.5 |
+            같은 PDF 단지의 다른 주택형이 그 면적을 쓰면 잇지 않는다      | 26=26.34                  | 26.34=26.34,26B=26.34   |
+            같은 PDF 단지의 다른 주택형이 그 주택타입 이름을 쓰면 잇지 않는다 | 26=26.34,26=30         | 26.34=26.34,26=30       |
+            이름이 있는 표기는 면적이 같아도 이름이 다르면 잇지 않는다    | 26=26.34                  | 26A=26.34               |
+            정수만 적힌 표기는 면적으로 보지 않는다                      | 26A=26                    | 26=26                   |
+            """)
+    void 면적만_적힌_주택형_표기는_이름이_같은_주택타입이_없고_면적이_같은_주택타입이_하나일_때만_잇는다(String scenario,
+            String complexTypes, String pdfRows, String linked) {
+        Candidate candidate = fixture.candidate();
+        long complexId = jdbc.sql("SELECT id FROM housing_complexes WHERE name = ?").param(candidate.complexName())
+                .query(Long.class).single();
+        HousingComplex complex = housingComplexes.findById(complexId).orElseThrow();
+        for (String type : complexTypes.strip().split(",")) {
+            String[] parts = type.split("=");
+            housingTypes.saveAndFlush(HousingType.createFromAnnouncement(complex, UUID.randomUUID().toString(),
+                    parts[0], new BigDecimal(parts[1]), null, null));
+        }
+        ObjectNode tree = fixture.passedExtraction(candidate);
+        var rows = tree.withObject("data").withObject("supplySheet").withArray("housingTypes");
+        rows.removeAll();
+        int key = 0;
+        for (String row : pdfRows.strip().split(",")) {
+            String[] parts = row.split("=");
+            rows.addObject().put("key", "h" + key++).put("name", parts[0]).put("complexName", candidate.complexName())
+                    .put("exclusiveArea", new BigDecimal(parts[1]));
+        }
+        long job = fixture.succeededJob(candidate, tree);
+
+        publication.process();
+
+        boolean connected = linked != null && !linked.isBlank();
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.get("outcome")).as("%s", decision.get("reason"))
+                    .isEqualTo(connected ? "PUBLISHED" : "REVIEW");
+            if (!connected) {
+                assertThat(decision.get("reason").toString()).startsWith("주택형·전용면적 연결 확인: ")
+                        .endsWith(" " + pdfRows.strip().split(",")[0].split("=")[0]);
+            }
+        });
+        assertThat(published(candidate.notice())).isEqualTo(connected);
+        if (connected) {
+            // 공급표 주택형 이름은 PDF 표기 그대로이고 단지 주택타입 이름은 바뀌지 않는다.
+            assertThat(supplyRows(candidate.notice().getId())).first().satisfies(row ->
+                    assertThat(row.get("housing_type_name")).isEqualTo(pdfRows.strip().split(",")[0].split("=")[0]));
+            assertThat(jdbc.sql("""
+                    SELECT t.name FROM supply_rows r JOIN housing_types t ON t.id = r.housing_type_id
+                    WHERE r.announcement_id = ? ORDER BY r.id LIMIT 1
+                    """).param(candidate.notice().getId()).query(String.class).single()).isEqualTo(linked);
+            assertThat(jdbc.sql("SELECT count(*) FROM housing_types WHERE housing_complex_id = ?").param(complexId)
+                    .query(Integer.class).single()).isEqualTo(complexTypes.split(",").length + 1);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
             1 | PUBLISHED | 공고 보정 완료
             0 | REVIEW    | 공급표에 단지명이 없고 공고에 연결된 단지가 한 곳이 아닙니다(0곳).
             2 | REVIEW    | 공급표에 단지명이 없고 공고에 연결된 단지가 한 곳이 아닙니다(2곳).

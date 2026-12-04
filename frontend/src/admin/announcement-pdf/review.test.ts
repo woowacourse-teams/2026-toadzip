@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { daegu, savedSheet, scenario, workspaceOf } from './fixtures/workspace'
+import { daegu, extractionOf, savedSheet, scenario, sheetResponse, workspaceOf } from './fixtures/workspace'
 import type { TargetGroup } from '../supply/targetGroups'
 import fixtures from './fixtures/scenarios.json'
 import { readExtraction, type Extraction } from './extraction'
-import { assembledSheet, assembleReview, chooseCellValue, complexGroups, complexKey, createReview, decideComplex, editCell, foreignCharacters, needsComplex, pendingChanges, pendingItems, pendingJumpTarget, rebaseReview,
+import { assembledSheet, assembleReview, chooseCellValue, complexGroups, complexKey, createReview, decideComplex, editCell, extractedBlockReason, foreignCharacters, housingTypePrice, needsComplex, pendingCell, pendingChanges, pendingItems, pendingJumpTarget, pendingSummary, rebaseReview,
   otherComplexes, remapSchedule, removedHousingTypes, ReviewError, serverFieldError, shownDateTime, targetName, validCellValue, type Review } from './review'
 
 const evidence = { reason: '공고문과 대조', sourceUrl: 'https://example.com/notice', sourcePage: '4' }
@@ -66,6 +66,27 @@ describe('공고 공급표 검토', () => {
     expect([leaseOf('cell:1'), leaseOf('cell:2')]).toEqual(['4000000', '4076000'])
   })
 
+  it('주택타입 가격은 대상별 금액이 달라도 이름이 일반인 대상, 없으면 분류가 일반·나군인 대상이 하나뿐일 때 그 대상으로 정하고, 여럿이거나 없으면 지금 값을 유지한다', () => {
+    const { review } = gongjuFirst()
+    // 지금 값을 모르는 주택타입(unknown)이면 고르지 않으므로 current를 undefined로 둔다. 대상은 가군(첫째)·나군(둘째), 금액은 서로 다르다.
+    const proposed = (groups: [TargetGroup[], TargetGroup[]], label?: string) => {
+      const next = structuredClone(review)
+      next.labels[0].groups = groups[0]; next.labels[1].groups = groups[1]
+      if (label) next.labels[1].cells = next.labels[1].cells.map(cell => cell.field === 'label' ? { ...cell, value: label } : cell)
+      const price = housingTypePrice(next, 0, undefined)
+      return price.chosen === null ? null : price.options[price.chosen].label
+    }
+    expect(housingTypePrice(review, 0, undefined).options.map(option => option.deposit)).toEqual([2520000, 3420000])
+    expect(proposed([['GA_CLASS'], ['NA_CLASS']])).toBe('나군 (일반 등)')
+    expect(pendingSummary([{ id: 'price:0', section: 'supply' }])).toBe('단지 화면 가격')
+    expect(proposed([['GENERAL'], ['GA_CLASS']])).toBe('가군 (생계·의료급여수급자 등)')
+    expect(proposed([['GENERAL'], ['GENERAL']])).toBeNull()
+    expect(proposed([['GA_CLASS'], ['YOUTH']])).toBeNull()
+    // 이름이 '일반'인 대상이 있으면 분류보다 그 이름이 먼저다.
+    expect(proposed([['GENERAL'], ['GA_CLASS']], '일반')).toBe('일반')
+    expect(proposed([['GA_CLASS'], ['NA_CLASS']], '일반')).toBe('일반')
+  })
+
   it('한스빌 26A·26B가 일반 모집 170을 함께 쓰면 함께 쓰는 수 하나로 검토하고, 주택형·대상만의 모집수는 따로 두지 않는다', () => {
     const { review, workspace, housing } = scenario('hansville')
     expect(review.shared.map(entry => [entry.quota, entry.cell.label, entry.cell.value])).toEqual([[0, '26A·26B 일반 함께 모집', 170]])
@@ -111,6 +132,10 @@ describe('공고 공급표 검토', () => {
         quotas: [], leaseTerms: [] }
     })
     expect(assembledSheet(fresh.review, fresh.workspace).targets.map(target => [target.id, target.label, target.applicationCondition])).toEqual([[1, '일반', ''], [null, '전체', '']])
+    // 시스템이 만든 '전체' 대상의 이름은 사람이 확인할 일이 아니라 확인 필요로 세지 않는다.
+    const everyoneLabel = fresh.review.labels.map(entry => cellOf(entry.cells, 'label')).find(cell => cell.value === '전체')!
+    expect(pendingCell(everyoneLabel)).toBe(false)
+    expect(pendingItems(fresh.review).map(item => item.id).filter(id => id.startsWith('target:'))).toEqual([])
   })
 
   it('지금 공급표에 조건이 다른 전체 대상이 둘이면 워커가 더한 전체는 조건 없는 전체와 짝짓고, 화면이 보인 기존 칸과 저장한 칸이 같다', () => {
@@ -173,6 +198,197 @@ describe('공고 공급표 검토', () => {
     expect(() => assembleReview(review, workspace, evidence)).toThrow(expect.objectContaining({ reviewId: 'target:0:0', message: expect.stringContaining('공급대상 이름을 입력하세요') }))
     review.labels[0].cells = review.labels[0].cells.map(cell => cell.field === 'label' ? editCell(cell, '일반') : cell)
     expect(assembleReview(review, workspace, evidence).correction.sheet.targets.map(target => target.label)).toEqual(['일반'])
+  })
+
+  it('단지가 번갈아 나오는 공고에서 공급대상 이름이 비면, 저장은 화면이 이름을 묻는 칸(단지 순서로 처음 쓰는 칸)으로 보낸다', () => {
+    // 주택형 0·2는 A단지, 1은 B단지다. 화면은 단지별로 묶어 0 → 2 → 1 순서로 보인다. 이름을 읽지 못한 대상은 주택형 1·2만 쓴다.
+    const response = sheetResponse('A단지', [{ name: '26A', area: 26, count: 10 }, { name: '36A', area: 36, count: 11 }, { name: '46A', area: 46, count: 12 }]), sheet = response.data.supplySheet
+    sheet.housingTypes[1].complexName = 'B단지'
+    sheet.targets.push({ key: 't1', label: '', applicationCondition: null })
+    sheet.cells = [{ housingType: 'h0', target: 't0' }, { housingType: 'h1', target: 't1' }, { housingType: 'h2', target: 't1' }]
+    sheet.quotas = sheet.quotas.map((quota, at) => ({ ...quota, members: [sheet.cells[at]] }))
+    sheet.leaseTerms = sheet.leaseTerms.map((lease, at) => ({ ...lease, members: [sheet.cells[at]] }))
+    const extraction = extractionOf(response), workspace = workspaceOf(savedSheet(extraction, { id: 7, name: 'A단지' }))
+    const review = createReview(extraction, workspace, { 7: [] })
+    const asked = pendingItems(review).map(item => item.id).filter(id => id.startsWith('target:'))
+    expect(asked).toEqual(['target:2:0'])
+    expect(() => assembledSheet(review, workspace)).toThrow(expect.objectContaining({ reviewId: asked[0], message: expect.stringContaining('공급대상 이름을 입력하세요') }))
+  })
+
+  // 공고 공급표를 아직 만들지 않은 공고(지금 공급표가 빈 공고)에 처음 PDF를 반영하는 경우다.
+  const emptySheet = () => ({ housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] })
+  const gongjuFirst = (extraction: unknown = fixtures.gongju.extraction) => {
+    const read = scenario('gongju', extraction, emptySheet)
+    return { ...read, review: choose(read.review, '공주옥룡1', 2467, read.housing[2467]) }
+  }
+
+  it('추출이 읽은 공급대상 이름(가군·나군)은 그 대상을 쓰는 칸의 근거로 고른 채 두어 빈 공급표에도 바로 저장하고, 어느 칸에도 근거가 없는 이름만 확인 필요로 남긴다', () => {
+    const { review, workspace } = gongjuFirst()
+    expect(review.labels.map(entry => cellOf(entry.cells, 'label')).map(cell => [cell.state, cell.selected, cell.evidence?.path])).toEqual([['new', true, 'cells[0]'], ['new', true, 'cells[1]']])
+    expect(pendingItems(review).map(item => item.id).filter(id => id.startsWith('target:'))).toEqual([])
+    expect(assembleReview(review, workspace, evidence).correction.sheet.targets.map(target => target.label)).toEqual(['가군 (생계·의료급여수급자 등)', '나군 (일반 등)'])
+
+    const bare = structuredClone(fixtures.gongju.extraction)
+    bare.data.supplySheet.evidence = bare.data.supplySheet.evidence.filter(item => !item.path.startsWith('cells['))
+    const unproven = gongjuFirst(bare)
+    expect(unproven.review.labels.map(entry => cellOf(entry.cells, 'label')).map(cell => [cell.state, cell.selected])).toEqual([['confirm', false], ['confirm', false]])
+    expect(pendingItems(unproven.review).map(item => item.id)).toContain('target:0:0')
+    expect(() => assembleReview(unproven.review, unproven.workspace, evidence)).toThrow(expect.objectContaining({ reviewId: 'target:0:0', message: expect.stringContaining('공급대상 이름을 입력하세요') }))
+
+    // 칸에서는 근거만 빌린다. 그 칸에 달린 미확인은 이름 칸의 것이 아니다.
+    const noted = structuredClone(fixtures.gongju.extraction)
+    noted.data.supplySheet.unresolvedFields.push({ path: 'cells[0]', reason: '칸 값을 확정하지 못함' })
+    expect(cellOf(gongjuFirst(noted).review.labels[0].cells, 'label')).toMatchObject({ state: 'new', selected: true, note: '' })
+  })
+
+  it('지금 공급표 대상의 이름을 바꾸는 PDF 이름은 칸 근거가 있어도 확인 필요로 두고 기본은 지금 이름을 지킨다', () => {
+    const { review, workspace } = scenario('gongju', undefined, extracted => {
+      const sheet = gongjuLinked(extracted)
+      sheet.targets[0] = { ...sheet.targets[0], label: '가군(생계·의료급여수급자 등)' }
+      return sheet
+    })
+    expect(cellOf(review.labels[0].cells, 'label')).toMatchObject({ state: 'confirm', selected: false, before: '가군(생계·의료급여수급자 등)', value: '가군 (생계·의료급여수급자 등)' })
+    expect(assembledSheet(review, workspace).targets.map(target => [target.key, target.label])).toEqual([['target:1', '가군(생계·의료급여수급자 등)'], ['target:2', '나군 (일반 등)']])
+  })
+
+  it('면적만 적힌 주택형 표기(26.37)는 숨기지 않고 확인 필요로 두어, PDF 추출값을 고르면 그 표기로 저장한다', () => {
+    const extraction = structuredClone(fixtures.gongju.extraction)
+    extraction.data.supplySheet.housingTypes[0].name = '26.37'
+    const { review, workspace } = gongjuFirst(extraction)
+    const name = cellOf(review.rows[0].cells, 'name')
+    expect(name).toMatchObject({ state: 'confirm', selected: false, value: '26.37' })
+    expect(name.note).toContain('면적만 적힌 표기')
+    expect(pendingItems(review).map(item => item.id)).toContain('cell:housingTypes[0].name')
+    expect(() => assembleReview(review, workspace, evidence)).toThrow(expect.objectContaining({ reviewId: 'cell:housingTypes[0].name', message: expect.stringContaining('주택형 표기를 입력하세요') }))
+    review.rows[0].cells = review.rows[0].cells.map(cell => cell.field === 'name' ? chooseCellValue(cell, 'extracted') : cell)
+    expect(cellOf(review.rows[0].cells, 'name')).toMatchObject({ selected: true, mode: 'extracted' })
+    expect(pendingItems(review).map(item => item.id)).not.toContain('cell:housingTypes[0].name')
+    expect(assembleReview(review, workspace, evidence).correction.sheet.housingTypes[0].name).toBe('26.37')
+  })
+
+  it('면적만 적힌 표기가 기관 원천 주택형 이름에 있으면 시스템이 검증한 값이라 확인 없이 기본 선택하고, 없으면 확인 필요로 둔다', () => {
+    const extraction = structuredClone(fixtures.gongju.extraction)
+    extraction.data.supplySheet.housingTypes[0].name = '26.37'
+    const read = gongjuFirst(extraction)
+    const sourced = (typeName: string) => ({ ...read.workspace, supply: { ...read.workspace.supply, sourceReference: [{ complexLabel: '공주옥룡1', typeName: typeName, exclusiveArea: 26.37, householdCount: 10 }] } })
+    const verifiedWorkspace = sourced(' 26.37 ')
+    const verified = choose(createReview(read.extraction, verifiedWorkspace, read.housing), '공주옥룡1', 2467, read.housing[2467])
+    const name = cellOf(verified.rows[0].cells, 'name')
+    expect(name).toMatchObject({ state: 'new', selected: true, mode: 'extracted', value: '26.37' })
+    expect(name.extracted.state).toBe('new')
+    expect(name.note).not.toContain('면적만 적힌 표기')
+    // 사람이 아무것도 고르지 않아도 미해결이 없고 그대로 저장된다.
+    expect(pendingItems(verified)).toEqual([])
+    expect(assembleReview(verified, verifiedWorkspace, evidence).correction.sheet.housingTypes[0].name).toBe('26.37')
+    // 임시저장 복원·새 공급표 기준 재계산(rebaseReview)도 같은 규칙이다.
+    const rebased = rebaseReview(verified, verifiedWorkspace, read.housing)
+    expect(cellOf(rebased.rows[0].cells, 'name')).toMatchObject({ state: 'new', selected: true })
+
+    // 원천에 다른 이름만 있거나 원천이 없으면 지금처럼 확인 필요다.
+    const other = choose(createReview(read.extraction, sourced('26.50'), read.housing), '공주옥룡1', 2467, read.housing[2467])
+    expect(cellOf(other.rows[0].cells, 'name')).toMatchObject({ state: 'confirm', selected: false })
+    expect(pendingItems(other).map(item => item.id)).toContain('cell:housingTypes[0].name')
+    // 원천 이름이어도 근거가 없는 등 다른 확인 사유는 그대로다.
+    const bare = structuredClone(extraction)
+    bare.data.supplySheet.evidence = bare.data.supplySheet.evidence.filter(item => !item.path.startsWith('housingTypes[0]'))
+    const noEvidence = choose(createReview(extractionOf(bare), verifiedWorkspace, read.housing), '공주옥룡1', 2467, read.housing[2467])
+    expect(cellOf(noEvidence.rows[0].cells, 'name').state).toBe('confirm')
+  })
+
+  it('면적만 적힌 표기는 전용면적이 같은 단지 주택타입이 하나뿐이면 그것에 잇고, 이름이 있는 표기는 면적이 같아도 잇지 않고 새로 만든다', () => {
+    const only = { id: 8575, name: '26', exclusiveArea: 26.37, supplyArea: 39.84, householdCount: null }
+    const first = (name: string, candidates: typeof only[]) => {
+      const extraction = structuredClone(fixtures.gongju.extraction)
+      extraction.data.supplySheet.housingTypes[0].name = name
+      const read = scenario('gongju', extraction, emptySheet)
+      const review = choose(read.review, '공주옥룡1', 2467, candidates)
+      review.rows[0].cells = review.rows[0].cells.map(cell => cell.field === 'name' && !cell.selected ? chooseCellValue(cell, 'extracted') : cell)
+      const input = assembleReview(review, read.workspace, evidence), [type] = input.correction.sheet.housingTypes
+      // 이은 주택타입의 이름은 면적만 적힌 표기로 바꾸지 않는다.
+      expect(input.housingTypeValues?.map(value => value.name)).toEqual([null])
+      return [type.name, type.housingTypeId, type.newHousingType?.name ?? null]
+    }
+    expect(first('26.37', [only])).toEqual(['26.37', 8575, null])
+    // 같은 면적 주택타입이 둘이면 어느 것인지 알 수 없어 잇지 않는다.
+    expect(first('26.37', [only, { ...only, id: 8576, supplyArea: 39.87 }])).toEqual(['26.37', null, '26.37'])
+    expect(first('26.37', [{ ...only, exclusiveArea: 26.4 }])).toEqual(['26.37', null, '26.37'])
+    // 단지 주택타입은 공고문 표기 이름으로 나눈다. 이름이 있는 표기는 면적이 같은 주택타입이 하나여도 그 이름으로 새로 만든다.
+    expect(first('26A', [{ ...only, name: '26B' }])).toEqual(['26A', null, '26A'])
+
+    // 같은 PDF 단지에 그 면적의 다른 주택형(26A)이 있으면 면적만 적힌 표기가 어느 집인지 알 수 없어 잇지 않는다.
+    const both = structuredClone(fixtures.gongju.extraction), sheet = both.data.supplySheet
+    sheet.housingTypes[0].name = '26.37'
+    sheet.housingTypes.push({ ...sheet.housingTypes[0], key: 'h1', name: '26A' })
+    sheet.cells.push({ housingType: 'h1', target: 't0' })
+    const read = scenario('gongju', both, emptySheet)
+    const review = choose(read.review, '공주옥룡1', 2467, [{ ...only, name: '26A' }])
+    // 더한 26A는 자기 근거가 없어 표기도 확인 필요다. 두 주택형 모두 PDF 표기를 고른다.
+    for (const row of review.rows) row.cells = row.cells.map(cell => cell.field === 'name' && !cell.selected ? chooseCellValue(cell, 'extracted') : cell)
+    expect(assembleReview(review, read.workspace, evidence).correction.sheet.housingTypes.map(type => [type.name, type.housingTypeId, type.newHousingType?.name ?? null]))
+      .toEqual([['26.37', null, '26.37'], ['26A', 8575, null]])
+  })
+
+  it('면적만 적힌 표기는 같은 PDF 단지의 다른 주택형이 그 주택타입 이름을 쓰면 잇지 않고, 같은 면적 주택타입이 둘이면 다른 행이 한 이름을 써도 나머지에 잇지 않는다', () => {
+    const only = { id: 8575, name: '26', exclusiveArea: 26.37, supplyArea: 39.84, householdCount: null }
+    const saved = (candidates: typeof only[], otherName: string, otherArea: number) => {
+      const extraction = structuredClone(fixtures.gongju.extraction), sheet = extraction.data.supplySheet
+      sheet.housingTypes[0].name = '26.37'
+      sheet.housingTypes.push({ ...sheet.housingTypes[0], key: 'h1', name: otherName, exclusiveArea: otherArea })
+      sheet.cells.push({ housingType: 'h1', target: 't0' })
+      const read = scenario('gongju', extraction, emptySheet)
+      const review = choose(read.review, '공주옥룡1', 2467, candidates)
+      for (const row of review.rows) row.cells = row.cells.map(cell => cell.field === 'name' && !cell.selected ? chooseCellValue(cell, 'extracted') : cell)
+      return assembleReview(review, read.workspace, evidence).correction.sheet.housingTypes.map(type => [type.name, type.housingTypeId, type.newHousingType?.name ?? null])
+    }
+    // 다른 행(면적 다름)이 이 주택타입 이름 '26'을 표기로 쓰면 면적 표기는 그 주택타입에 잇지 않고 새로 만든다.
+    expect(saved([only], '26', 30)).toEqual([['26.37', null, '26.37'], ['26', 8575, null]])
+    // 같은 면적 주택타입이 둘이면 한쪽 이름을 다른 행이 써도 남은 하나(27)에 잇지 않는다.
+    expect(saved([only, { ...only, id: 8576, name: '27' }], '26', 30)).toEqual([['26.37', null, '26.37'], ['26', 8575, null]])
+  })
+
+  it('공고문에서 찾지 못한 전환보증금은 읽기 실패가 아니라 비워 둬도 되는 값으로 알리고, 비운 채 저장한다', () => {
+    const { review, workspace } = gongjuFirst()
+    const converted = cellOf(review.rows[0].targets[0].cells, 'convertedDeposit')
+    expect(converted).toMatchObject({ state: 'unresolved', selected: false, value: null })
+    expect(converted.note).toContain('공고문에 없는 항목이면 비워 두면 됩니다')
+    expect(extractedBlockReason(converted)).toBe('')
+    expect(pendingItems(review).map(item => item.id).filter(id => id.startsWith('target:'))).toEqual([])
+    // 추출이 읽다가 확정하지 못했다고 알린 값은 그 까닭과 읽지 못했다는 안내를 그대로 보인다.
+    const supplyArea = cellOf(review.rows[0].cells, 'supplyArea')
+    expect(supplyArea.note).toContain('단일 공급면적을 확정할 수 없음')
+    expect(extractedBlockReason(supplyArea)).toBe('PDF에서 값을 읽지 못했습니다.')
+    expect(assembleReview(review, workspace, evidence).correction.sheet.leaseTerms.map(lease => [lease.rentalDeposit, lease.convertedDeposit])).toEqual([['2520000', null], ['3420000', null]])
+
+    // 비워 둬도 된다는 안내는 전환보증금·입주 예정월에만 붙인다. 그 밖의 빈 값은 미확인 사유가 없어도 읽지 못했다고 알린다.
+    const silent = structuredClone(fixtures.gongju.extraction)
+    silent.data.supplySheet.unresolvedFields = []
+    const bare = gongjuFirst(silent).review.rows[0].cells
+    expect(cellOf(bare, 'expectedMoveInMonth').note).toContain('공고문에 없는 항목이면 비워 두면 됩니다')
+    expect(cellOf(bare, 'supplyArea').note).not.toContain('비워 두면 됩니다')
+    expect(extractedBlockReason(cellOf(bare, 'supplyArea'))).toBe('PDF에서 값을 읽지 못했습니다.')
+    // 지금 전환보증금이 있으면 저장할 때 그 값을 지키므로 비워 둔다고 알리지 않는다.
+    const kept = scenario('gongju', undefined, extracted => {
+      const sheet = gongjuLinked(extracted)
+      sheet.leaseTerms[0] = { ...sheet.leaseTerms[0], convertedDeposit: '1000000' }
+      return sheet
+    })
+    const current = cellOf(kept.review.rows[0].targets[0].cells, 'convertedDeposit')
+    expect(current).toMatchObject({ before: '1000000', value: null, state: 'unresolved' })
+    expect(current.note).not.toContain('비워 두면 됩니다')
+    expect(extractedBlockReason(current)).toBe('PDF에서 값을 읽지 못했습니다.')
+    expect(assembledSheet(kept.review, kept.workspace).leaseTerms[0].convertedDeposit).toBe('1000000')
+  })
+
+  it('검토를 다시 만들 때 관리자가 고른 칸만 그 선택을 이어받고, 손대지 않은 칸은 지금 규칙의 기본값을 쓴다', () => {
+    const { review, workspace, housing } = gongjuFirst()
+    // 이전 규칙으로 저장한 초안: 공급대상 이름이 고르지 않은 확인 필요였다. 가군은 손대지 않았고 나군은 관리자가 비워 두기를 골랐다.
+    const stale = structuredClone(review)
+    const old = (reviewed: boolean) => (cell: Review['labels'][number]['cells'][number]) => cell.field === 'label'
+      ? { ...cell, state: 'confirm' as const, selected: false, mode: 'keep' as const, reviewed, extracted: { ...cell.extracted, state: 'confirm' as const } } : cell
+    stale.labels[0].cells = stale.labels[0].cells.map(old(false))
+    stale.labels[1].cells = stale.labels[1].cells.map(old(true))
+    const rebased = rebaseReview(stale, workspace, housing)
+    expect(rebased.labels.map(entry => cellOf(entry.cells, 'label')).map(cell => [cell.mode, cell.selected, cell.reviewed])).toEqual([['extracted', true, false], ['keep', false, true]])
   })
 
   it('PDF에 없는 지금 주택형은 저장하면 지우는 것으로 반영 목록에 보이고, 요청은 PDF 주택형만 담은 공급표 하나다', () => {
@@ -282,13 +498,32 @@ describe('공고 공급표 검토', () => {
   })
 
   it('확인 필요는 공급정보(단지 → 주택형 값 → 대상별 칸) 다음 일정 순서이고, 단지 확인은 단지 정하기로 옮긴다', () => {
-    const ids = pendingItems(scenario('gwangju').review).map(item => item.id)
+    // 공급대상 이름은 그 대상을 쓰는 칸의 근거로 고른다. 대상별 칸 확인이 남도록 칸 근거를 지운다.
+    const extraction = structuredClone(fixtures.gwangju.extraction)
+    extraction.data.supplySheet.evidence = extraction.data.supplySheet.evidence.filter(item => !item.path.startsWith('cells['))
+    const ids = pendingItems(scenario('gwangju', extraction).review).map(item => item.id)
     expect(ids[0]).toBe('row:0')
-    expect(ids.indexOf('cell:housingTypes[2].name')).toBeLessThan(ids.indexOf('target:2:0'))
-    expect(ids.indexOf('target:2:0')).toBeLessThan(ids.indexOf('target:3:0'))
+    expect(ids.indexOf('cell:housingTypes[2].name')).toBeLessThan(ids.indexOf('target:2:4'))
+    expect(ids.indexOf('target:2:4')).toBeLessThan(ids.indexOf('target:3:1'))
     expect(ids.at(-1)).toBe('schedule:3')
     expect(pendingJumpTarget('row:0')).toBe('complex')
     expect(pendingJumpTarget('target:2:0')).toBe('target:2:0')
+  })
+
+  it('공급대상 이름·신청 조건 확인은 대상을 쓰는 칸마다가 아니라 대상 하나에 한 번, 화면 순서로 처음 쓰는 칸에서 묻는다', () => {
+    const extraction = structuredClone(fixtures.gwangju.extraction)
+    extraction.data.supplySheet.evidence = extraction.data.supplySheet.evidence.filter(item => !item.path.startsWith('cells['))
+    const { review } = scenario('gwangju', extraction)
+    const targetOf = (row: number, at: number) => review.extraction.sheet.cells[review.rows[row].targets[at].cell].target
+    const asked = pendingItems(review).filter(item => item.id.startsWith('target:')).map(item => item.id)
+    // 대상 1은 주택형 1·2·3·5·7에 쓰이지만 처음 쓰는 주택형 1에서만 묻는다.
+    expect(targetOf(0, 1)).toBe(targetOf(2, 1))
+    expect(asked).toContain('target:0:1')
+    expect(asked).not.toContain('target:2:1')
+    expect(new Set(asked.map(id => { const [, row, at] = id.split(':').map(Number); return targetOf(row, at) })).size).toBe(asked.length)
+    // 처음 쓰는 칸에서 이름을 정하면 그 대상을 쓰는 다른 칸에도 확인이 남지 않는다.
+    const label = review.labels[targetOf(0, 1)], answered = { ...review, labels: review.labels.map(entry => entry === label ? { ...entry, cells: entry.cells.map(cell => chooseCellValue(cell, 'extracted')) } : entry) }
+    expect(pendingItems(answered).map(item => item.id).filter(id => id.startsWith('target:')).some(id => { const [, row, at] = id.split(':').map(Number); return targetOf(row, at) === targetOf(0, 1) })).toBe(false)
   })
 
   it('직접 입력 형식 오류는 저장하지 않고 기존 값 사용으로 되돌릴 수 있다', () => {

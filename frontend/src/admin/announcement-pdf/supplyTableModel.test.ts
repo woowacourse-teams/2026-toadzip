@@ -1,0 +1,288 @@
+import { describe, expect, it } from 'vitest'
+import { extractionOf, savedSheet, workspaceOf } from './fixtures/workspace'
+import { countGroups, groupsOf, regroup, type RegroupedQuota } from './countGroups'
+import { assembledSheet, chooseCellValue, createReview, editCell, pendingChanges, pendingItems, rebaseReview, ReviewError, type Cell, type Review } from './review'
+import { cellText, chooseMoney, countColumn, countTotal, groupNumber, moneySummary, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell } from './supplyTableModel'
+
+/**
+ * 인천부평 행복주택 공급표를 줄인 것.
+ * 16A는 세 대상(청년·고령자·기존거주자)이 77을 함께 쓰고 기존거주자는 따로 1도 있다. 26A·26B·26C는 청년·신혼부부 여섯 칸이 46을 함께 쓴다.
+ * 칸 번호: 16A 0·1·2, 26A 3·4, 26B 5·6, 26C 7·8. 묶음 번호: 77은 0, 기존거주자 1은 1, 46은 2.
+ */
+function bupyeong(reserve?: { count: number; members: number[] }, split26C: false | 'both' | 'youth' = false) {
+  const own26C = split26C === 'both' ? [5, 3] : split26C === 'youth' ? [5] : []
+  const types = ['16A', '26A', '26B', '26C'], targets = ['청년', '고령자', '기존거주자', '신혼부부']
+  const cell = (type: number, target: number) => ({ housingType: `h${type}`, target: `t${target}` })
+  const cells = [cell(0, 0), cell(0, 1), cell(0, 2), cell(1, 0), cell(1, 3), cell(2, 0), cell(2, 3), cell(3, 0), cell(3, 3)]
+  const extraction = extractionOf({ data: { announcement: {}, receptionPlace: {}, schedules: [], unresolvedFields: [], supplySheet: {
+    housingTypes: types.map((name, at) => ({ key: `h${at}`, complexName: '인천부평', name, exclusiveArea: 16 + at * 10, commonArea: null, supplyArea: null, constructedHouseholdCount: null, expectedMoveInMonth: null, houseTypes: [] })),
+    targets: targets.map((label, at) => ({ key: `t${at}`, label, applicationCondition: null })), cells,
+    // split26C면 26C(칸 7·8)는 46을 함께 쓰지 않고 공고문에서 대상별 수만 읽은 주택형이 된다. 'both'는 청년 5·신혼부부 3(묶음 3·4), 'youth'는 청년 5만(묶음 3).
+    quotas: [{ kind: 'WINNER', count: 77, members: cells.slice(0, 3) }, { kind: 'WINNER', count: 1, members: [cells[2]] }, { kind: 'WINNER', count: 46, members: cells.slice(3, split26C ? 7 : 9) },
+      ...own26C.map((count, at) => ({ kind: 'WINNER', count, members: [cells[7 + at]] })),
+      ...reserve ? [{ kind: 'RESERVE', count: reserve.count, members: reserve.members.map(at => cells[at]) }] : []],
+    leaseTerms: [{ rentalDeposit: 10000000, monthlyRent: 50000, convertedDeposit: null, members: cells.slice(0, 3) },
+      ...cells.slice(3).map((member, at) => ({ rentalDeposit: 20000000 + at * 1000000, monthlyRent: 100000, convertedDeposit: null, members: [member] }))],
+    unresolvedFields: [],
+    evidence: [...types.map((name, at) => ({ path: `housingTypes[${at}]`, page: 3, quote: `${name} ${16 + at * 10}` })), ...cells.map((_, at) => ({ path: `cells[${at}]`, page: 3, quote: `${types[Number(cells[at].housingType.slice(1))]} ${targets[Number(cells[at].target.slice(1))]}` })),
+      { path: 'quotas[0].count', page: 3, quote: '77' }, { path: 'quotas[1].count', page: 3, quote: '1' }, { path: 'quotas[2].count', page: 3, quote: '46' },
+      ...own26C.map((count, at) => ({ path: `quotas[${3 + at}].count`, page: 3, quote: String(count) })),
+      ...reserve ? [{ path: `quotas[${3 + own26C.length}].count`, page: 3, quote: String(reserve.count) }] : [],
+      ...Array.from({ length: 7 }, (_, at) => ({ path: `leaseTerms[${at}]`, page: 4, quote: '임대조건' }))],
+  } }, notApplicable: [], evidence: [] })
+  const workspace = workspaceOf(savedSheet(extraction, { id: 7, name: '인천부평' }))
+  return { extraction, workspace, review: createReview(extraction, workspace, { 7: [] }) }
+}
+const quotasOf = (review: Review, workspace: ReturnType<typeof bupyeong>['workspace']) => assembledSheet(review, workspace).quotas.map(quota => [quota.kind, quota.count, quota.members.map(key => Number(key.slice(5)) - 1)])
+const winners = (review: Review) => countGroups(review.extraction.sheet, review.regrouped, 'WINNER')
+const group = (review: Review, id: string) => winners(review).find(item => item.id === id)!
+const edits = (review: Review) => (review.regrouped ?? []).map(edit => [edit.id, edit.members, edit.input])
+/** 관리자가 지금 공급표에서 따로 고쳐 둔 값(before)이라 확인이 필요하고 기본은 지금 값을 유지하는 칸 */
+const protectedCell = (cell: Cell, before: unknown): Cell => ({ ...cell, before, state: 'confirm', mode: 'keep', selected: false, reviewed: false, extracted: { ...cell.extracted, state: 'confirm' } })
+function protectMoney(review: Review, field: string, before: Record<number, unknown>): Review {
+  return { ...review, rows: review.rows.map(row => ({ ...row, targets: row.targets.map(target => target.cell in before
+    ? { ...target, cells: target.cells.map(cell => cell.field === field ? protectedCell(cell, before[target.cell]) : cell) } : target) })) }
+}
+
+describe('수를 함께 쓰는 묶음 다시 묶기', () => {
+  it('칸의 수는 그 칸이 든 가장 작은 묶음이 정하고, 더 큰 묶음은 함께 든 묶음으로 본다', () => {
+    const { review } = bupyeong(), groups = winners(review)
+    expect([groupsOf(groups, 2).own?.id, groupsOf(groups, 2).also.map(item => item.id)]).toEqual(['q1', ['q0']])
+    expect([groupsOf(groups, 0).own?.id, groupsOf(groups, 0).also]).toEqual(['q0', []])
+  })
+
+  it('한 주택형의 칸을 묶음에서 빼면 뺀 칸끼리 수가 빈 새 묶음이 되고 남은 묶음은 보이던 수를 지키며, 다시 넣으면 공고문에서 읽은 구성으로 돌아간다', () => {
+    const { review, workspace } = bupyeong()
+    const split = regroupCells(review, group(review, 'q2'), [7, 8], false)
+    expect(edits(split)).toEqual([['q2', [3, 4, 5, 6], '46'], ['n0', [7, 8], '']])
+    // 빈 수는 저장을 막고 그 묶음의 첫 칸으로 보낸다.
+    expect(() => assembledSheet(split, workspace)).toThrow(expect.objectContaining({ reviewId: 'target:3:0' }))
+    expect(pendingItems(split).map(item => item.id)).toEqual(['target:3:0'])
+    const filled = setGroupNumber(setGroupNumber(split, group(split, 'q2'), '30'), group(split, 'n0'), '16')
+    expect(pendingItems(filled)).toEqual([])
+    expect(quotasOf(filled, workspace)).toEqual([['WINNER', 77, [0, 1, 2]], ['WINNER', 1, [2]], ['WINNER', 30, [3, 4, 5, 6]], ['WINNER', 16, [7, 8]]])
+    expect(pendingChanges(filled, workspace).map(change => change.cell.label)).toEqual(['모집 수 다시 묶음', '모집 수 다시 묶음'])
+    const merged = regroupCells(filled, group(filled, 'q2'), [7, 8], true)
+    expect(merged.regrouped).toEqual([])
+    expect(quotasOf(merged, workspace)).toEqual(quotasOf(review, workspace))
+  })
+
+  it('칸 하나를 빼면 그 칸만의 새 묶음이 되고, 묶음의 수를 정하는 칸을 모두 빼지는 않는다', () => {
+    const { review } = bupyeong()
+    expect(edits(regroupCells(review, group(review, 'q2'), [4], false))).toEqual([['q2', [3, 5, 6, 7, 8], '46'], ['n0', [4], '']])
+    // 77은 청년·고령자가 수를 정한다(기존거주자는 자기 수 1이 따로 있다). 둘을 모두 빼면 묶음이 비므로 바꾸지 않는다.
+    expect(regroupCells(review, group(review, 'q0'), [0, 1], false).regrouped).toEqual([])
+  })
+
+  it('자기 수가 따로 있는 칸은 큰 묶음에서 빼도 새 묶음을 만들지 않고, 다시 넣으면 자기 수를 둔 채 겹쳐 들어간다', () => {
+    const { review, workspace } = bupyeong()
+    const only = regroupCells(review, group(review, 'q0'), [2], false)
+    expect(edits(only)).toEqual([['q0', [0, 1], '77']])
+    expect(quotasOf(only, workspace)).toEqual([['WINNER', 77, [0, 1]], ['WINNER', 1, [2]], ['WINNER', 46, [3, 4, 5, 6, 7, 8]]])
+    expect(regroupCells(only, group(only, 'q0'), [2], true).regrouped).toEqual([])
+  })
+
+  it('칸을 다른 묶음에 넣으면 지금 든 묶음에서 모두 나와 자기 수도 없어지고, 도로 빼면 공고문에서 읽은 자리와 수로 돌아간다', () => {
+    const { review, workspace } = bupyeong()
+    const joined = regroupCells(review, group(review, 'q2'), [2], true)
+    expect(edits(joined)).toEqual([['q0', [0, 1], '77'], ['q1', [], '1'], ['q2', [3, 4, 5, 6, 7, 8, 2], '46']])
+    expect(quotasOf(joined, workspace)).toEqual([['WINNER', 77, [0, 1]], ['WINNER', 46, [3, 4, 5, 6, 7, 8, 2]]])
+    // 없어진 자기 수는 대상 칸을 직접 고쳤더라도 저장하지 않는다.
+    const typed = setOwnCount(joined, 2, 'WINNER', '9')
+    expect(quotasOf(typed, workspace)).toEqual(quotasOf(joined, workspace))
+    expect(regroupCells(joined, group(joined, 'q2'), [2], false).regrouped).toEqual([])
+  })
+
+  it('다른 묶음의 칸을 넣으면 그 칸은 지금 묶음에서 옮겨 오고, 다른 종류(예비)의 기록은 건드리지 않는다', () => {
+    const { review } = bupyeong(), reserve: RegroupedQuota = { id: 'n5', kind: 'RESERVE', quota: null, members: [0], input: '3' }
+    const moved = regroup(review.extraction.sheet, [reserve], 'WINNER', 'q2', [0], true, () => '?')
+    expect(moved.map(edit => [edit.id, edit.kind, edit.members, edit.input])).toEqual([['n5', 'RESERVE', [0], '3'], ['q0', 'WINNER', [1, 2], '?'], ['q2', 'WINNER', [3, 4, 5, 6, 7, 8, 0], '?']])
+  })
+
+  it('주택형 전체가 함께 쓰는 수를 표에서 고치면 주택형 모집수와 따로 그 수로 저장하고, 주택형 모집수 확인은 묻지 않는다', () => {
+    const { review, workspace } = bupyeong(), groups = winners(review)
+    expect(groupNumber(review, group(review, 'q0'), groups)).toMatchObject({ text: '77', cell: { field: 'count' } })
+    expect(groupNumber(review, group(review, 'q1'), groups)).toMatchObject({ text: '1', cell: { field: 'winner' } })
+    expect(groupNumber(review, group(review, 'q2'), groups)).toMatchObject({ text: '46', cell: { label: expect.stringContaining('함께 모집') } })
+    const typed = setGroupNumber(review, group(review, 'q0'), '70')
+    expect(edits(typed)).toEqual([['q0', [0, 1, 2], '70']])
+    expect(quotasOf(typed, workspace)[0]).toEqual(['WINNER', 70, [0, 1, 2]])
+    // 주택형 모집수를 지금 값(78)으로 두기로 해도, 표에서 정한 수를 따른다.
+    typed.rows[0].cells = typed.rows[0].cells.map(cell => cell.field === 'count' ? { ...chooseCellValue(editCell(cell, '90'), 'manual'), reviewed: false, extracted: { ...cell.extracted, state: 'confirm' as const } } : cell)
+    expect(quotasOf(typed, workspace)[0]).toEqual(['WINNER', 70, [0, 1, 2]])
+    expect(pendingItems(typed).map(item => item.id)).not.toContain('cell:housingTypes[0].count')
+  })
+
+  it('건드리지 않은 묶음의 수는 그 수를 검토하는 칸에 적어, 대상만의 수와 함께 쓰는 수를 전처럼 저장한다', () => {
+    const { review, workspace } = bupyeong()
+    const typed = setGroupNumber(setGroupNumber(review, group(review, 'q1'), '2'), group(review, 'q2'), '40')
+    expect(typed.regrouped).toBeUndefined()
+    expect(quotasOf(typed, workspace)).toEqual([['WINNER', 77, [0, 1, 2]], ['WINNER', 2, [2]], ['WINNER', 40, [3, 4, 5, 6, 7, 8]]])
+    // 주택형 모집수를 직접 정하면(80) 전체가 함께 쓰는 수는 다른 수(기존거주자 2)를 뺀 나머지로 보이고 그대로 저장된다.
+    typed.rows[0].cells = typed.rows[0].cells.map(cell => cell.field === 'count' ? editCell(cell, '80') : cell)
+    expect(groupNumber(typed, group(typed, 'q0'), winners(typed)).text).toBe('78')
+    expect(quotasOf(typed, workspace)).toContainEqual(['WINNER', 78, [0, 1, 2]])
+  })
+
+  it('최신 공급표로 다시 비교해도 다시 묶은 기록을 이어받는다', () => {
+    const { review, workspace } = bupyeong()
+    const split = setGroupNumber(regroupCells(review, group(review, 'q2'), [7, 8], false), { id: 'n0', kind: 'WINNER', quota: null, members: [7, 8], edit: null }, '16')
+    expect(rebaseReview(split, workspace, { 7: [] }).regrouped).toEqual(split.regrouped)
+  })
+})
+
+describe('공급정보 표의 줄과 합친 칸', () => {
+  it('접은 주택형은 한 줄, 펼친 주택형은 대상마다 한 줄이고, 수를 함께 쓰는 이어진 줄은 칸 하나로 합친다', () => {
+    const { review } = bupyeong(), rows = [0, 1, 2, 3]
+    const closed = tableLines(review, rows, () => false)
+    expect(closed.map(line => [line.row, line.at, line.cells])).toEqual([[0, null, [0, 1, 2]], [1, null, [3, 4]], [2, null, [5, 6]], [3, null, [7, 8]]])
+    // 16A는 수가 둘(77과 기존거주자 1)이라 펼쳐야 고친다. 26A·26B·26C 세 줄은 46 한 칸이다.
+    expect(countColumn(closed, winners(review)).map(box => box.type === 'head' ? `head:${box.group.id}:${box.span}` : box.type)).toEqual(['mixed', 'head:q2:3', 'covered', 'covered'])
+    const open = tableLines(review, rows, () => true)
+    expect(countColumn(open, winners(review)).map(box => box.type === 'head' ? `head:${box.group.id}:${box.span}` : box.type))
+      .toEqual(['head:q0:2', 'covered', 'head:q1:1', 'head:q2:6', 'covered', 'covered', 'covered', 'covered', 'covered'])
+  })
+
+  it('같은 묶음이 떨어진 줄에 있으면 첫 칸에 수를 적고 나머지는 그 칸을 가리키며, 수가 없는 펼친 칸은 그 칸만의 수를 적을 수 있다', () => {
+    const { review } = bupyeong()
+    // 26B 청년(5)을 빼면 46 묶음은 26A 두 줄, 26B 신혼부부, 26C 두 줄로 갈라진다.
+    const split = regroupCells(review, group(review, 'q2'), [5], false), lines = tableLines(split, [1, 2, 3], () => true)
+    expect(countColumn(lines, winners(split)).map(box => box.type === 'head' || box.type === 'link' ? `${box.type}:${box.group.id}:${box.span}` : box.type))
+      .toEqual(['head:q2:2', 'covered', 'head:n0:1', 'link:q2:3', 'covered', 'covered'])
+    expect(countColumn(tableLines(review, [0], () => true), countGroups(review.extraction.sheet, review.regrouped, 'RESERVE'))).toEqual([{ type: 'none', cell: 0 }, { type: 'none', cell: 1 }, { type: 'none', cell: 2 }])
+    expect(countColumn(tableLines(review, [0], () => false), countGroups(review.extraction.sheet, review.regrouped, 'RESERVE'))).toEqual([{ type: 'none', cell: null }])
+  })
+
+  it('수 합계는 묶음을 한 번씩 더하고 비어 있는 수가 있으면 모른다고 한다', () => {
+    const { review } = bupyeong()
+    expect(countTotal(review, [0, 1, 2, 3], 'WINNER')).toBe(124)
+    expect(countTotal(review, [0], 'WINNER')).toBe(78)
+    expect(countTotal(review, [0, 1, 2, 3], 'RESERVE')).toBeNull()
+    expect(countTotal(setOwnCount(review, 3, 'RESERVE', '5'), [1], 'RESERVE')).toBe(5)
+    expect(countTotal(regroupCells(review, group(review, 'q2'), [7, 8], false), [0, 1, 2, 3], 'WINNER')).toBeNull()
+  })
+
+  it('금액을 고치면 그 칸만 바뀌고 저장할 때 금액이 갈라진 칸은 임대조건을 나누며, 접은 줄은 같은 금액이면 그 값을, 다르면 가장 낮은 값부터 보인다', () => {
+    const { review, workspace } = bupyeong()
+    expect([moneySummary(review, 0, 'rentalDeposit'), moneySummary(review, 1, 'rentalDeposit'), moneySummary(review, 0, 'convertedDeposit')]).toEqual(['10,000,000', '20,000,000부터', '없음'])
+    // 16A 세 칸은 공고문에서 임대조건 하나(보증금 10,000,000)를 함께 쓴다. 금액은 공급대상마다 따로 보므로 고령자 칸만 바뀐다.
+    const changed = setMoney(review, 1, 'rentalDeposit', '12000000')
+    expect(changed.rows[0].targets.map(target => target.cells.find(cell => cell.field === 'rentalDeposit')!.value)).toEqual(['10000000', '12000000', '10000000'])
+    const leases = assembledSheet(changed, workspace).leaseTerms
+    expect(leases.slice(0, 2).map(lease => [lease.rentalDeposit, lease.monthlyRent, lease.members]))
+      .toEqual([['10000000', leases[0].monthlyRent, ['cell:1', 'cell:3']], ['12000000', leases[0].monthlyRent, ['cell:2']]])
+    expect(() => assembledSheet(setMoney(review, 1, 'rentalDeposit', '천만'), workspace)).toThrow(ReviewError)
+    // 지금 값(비어 있음)을 유지해 세 금액이 모두 빈 칸은 임대조건에서 빠진다.
+    const cleared = protectMoney(protectMoney(review, 'rentalDeposit', { 1: null }), 'monthlyRent', { 1: null })
+    expect(assembledSheet(cleared, workspace).leaseTerms.filter(lease => lease.members.some(member => ['cell:1', 'cell:2', 'cell:3'].includes(member))).map(lease => lease.members)).toEqual([['cell:1', 'cell:3']])
+  })
+})
+
+describe('표에 보인 값과 저장되는 공급표 값', () => {
+  it('같은 임대조건 칸의 지금 값이 서로 다르면 칸마다 묻고, 고른 값을 칸마다 저장한다', () => {
+    const { review, workspace } = bupyeong()
+    // 16A 세 칸은 공고문에서 임대조건 하나(보증금 10,000,000)를 함께 쓰지만, 지금 공급표에는 관리자가 칸마다 다르게 고쳐 둔 보증금이 있다.
+    const asked = protectMoney(review, 'rentalDeposit', { 0: '11000000', 1: '12000000', 2: '13000000' })
+    expect(pendingItems(asked).map(item => item.id)).toEqual(['target:0:0', 'target:0:1', 'target:0:2'])
+    const chosen = chooseMoney(chooseMoney(chooseMoney(asked, 0, 'rentalDeposit', 'extracted'), 1, 'rentalDeposit', 'keep'), 2, 'rentalDeposit', 'keep')
+    expect([0, 1, 2].map(cell => cellText(targetCell(chosen, cell, 'rentalDeposit')))).toEqual(['10000000', '12000000', '13000000'])
+    expect(assembledSheet(chosen, workspace).leaseTerms.slice(0, 3).map(lease => [lease.rentalDeposit, lease.members]))
+      .toEqual([['10000000', ['cell:1']], ['12000000', ['cell:2']], ['13000000', ['cell:3']]])
+    expect(pendingItems(chosen)).toEqual([])
+  })
+
+  it('같은 임대조건 칸의 공고문 값과 지금 값이 모두 같으면 처음 칸에서 한 번만 묻고, 답을 함께 써 임대조건 하나로 저장한다', () => {
+    const { review, workspace } = bupyeong()
+    const asked = protectMoney(review, 'rentalDeposit', { 0: '11000000', 1: '11000000', 2: '11000000' })
+    expect(pendingItems(asked).map(item => item.id)).toEqual(['target:0:0'])
+    const together = chooseMoney(asked, 0, 'rentalDeposit', 'keep')
+    expect(assembledSheet(together, workspace).leaseTerms[0]).toMatchObject({ rentalDeposit: '11000000', members: ['cell:1', 'cell:2', 'cell:3'] })
+    expect(pendingItems(together)).toEqual([])
+    // 고령자 칸을 먼저 직접 고쳐 두면, 처음 칸의 답은 그 칸을 덮지 않는다.
+    const edited = chooseMoney(setMoney(asked, 1, 'rentalDeposit', '15000000'), 0, 'rentalDeposit', 'keep')
+    expect([0, 1, 2].map(cell => cellText(targetCell(edited, cell, 'rentalDeposit')))).toEqual(['11000000', '15000000', '11000000'])
+    expect(assembledSheet(edited, workspace).leaseTerms.slice(0, 2).map(lease => [lease.rentalDeposit, lease.members]))
+      .toEqual([['11000000', ['cell:1', 'cell:3']], ['15000000', ['cell:2']]])
+    // 처음 칸을 직접 고쳐 두면 확인은 남은 칸 중 처음 칸(고령자)에서 묻고, 그 답은 직접 고친 처음 칸을 덮지 않는다.
+    const firstEdited = setMoney(asked, 0, 'rentalDeposit', '15000000')
+    expect(pendingItems(firstEdited).map(item => item.id)).toEqual(['target:0:1'])
+    const answered = chooseMoney(firstEdited, 1, 'rentalDeposit', 'keep')
+    expect([0, 1, 2].map(cell => cellText(targetCell(answered, cell, 'rentalDeposit')))).toEqual(['15000000', '11000000', '11000000'])
+    expect(pendingItems(answered)).toEqual([])
+  })
+
+  it('주택형 모집수를 지금 값으로 둔 주택형의 다른 모집 묶음을 다시 묶어도, 주택형 전체가 함께 쓰는 수는 표에 보이는 수 그대로 저장한다', () => {
+    const { review, workspace } = bupyeong()
+    // 16A 모집수는 지금 값 80을 유지하기로 했다. 전체가 함께 쓰는 수는 기존거주자 1을 뺀 79로 보인다.
+    review.rows[0].cells = review.rows[0].cells.map(cell => cell.field === 'count' ? chooseCellValue(protectedCell(cell, 80), 'keep') : cell)
+    expect(groupNumber(review, group(review, 'q0'), winners(review)).text).toBe('79')
+    // 기존거주자 1 묶음에 26A 청년을 넣는다.
+    const moved = regroupCells(review, group(review, 'q1'), [3], true)
+    const shown = groupNumber(moved, group(moved, 'q0'), winners(moved)).text
+    expect(shown).toBe('79')
+    expect(quotasOf(moved, workspace)[0]).toEqual(['WINNER', Number(shown), [0, 1, 2]])
+  })
+
+  it('대상별 수만 있는 주택형의 모집수를 지금 값으로 두면 남는 수를 주택형 전체가 함께 쓰는 수로 표와 합계에 보이고, 다시 묶어도 그 수 그대로 저장한다', () => {
+    const { review, workspace } = bupyeong(undefined, 'both')
+    // 26C는 공고문에서 청년 5·신혼부부 3만 읽었다. 청년은 지금 값 6을 유지하고(확인 남음), 모집수는 지금 값 10을 유지하기로 했다.
+    // 저장은 남는 10 - 6 - 3 = 1을 26C 전체가 함께 쓰는 수로 더한다.
+    review.rows[3].cells = review.rows[3].cells.map(cell => cell.field === 'count' ? chooseCellValue(protectedCell(cell, 10), 'keep') : cell)
+    const kept = protectMoney(review, 'winner', { 7: 6 })
+    const groups = tableGroups(kept, 'WINNER'), rest = groups.find(item => item.id === 'k3')
+    expect([rest?.members, rest && groupNumber(kept, rest, groups).text]).toEqual([[7, 8], '1'])
+    // 남는 수는 칸마다 더 작은 묶음이 있어 어느 칸의 수 칸도 되지 않고 '…에도 포함'으로만 보인다.
+    expect([7, 8].map(cell => [groupsOf(groups, cell).own?.id, groupsOf(groups, cell).also.map(item => item.id)])).toEqual([['q3', ['k3']], ['q4', ['k3']]])
+    expect(countTotal(kept, [3], 'WINNER')).toBe(10)
+    expect(quotasOf(kept, workspace)).toEqual([['WINNER', 77, [0, 1, 2]], ['WINNER', 1, [2]], ['WINNER', 46, [3, 4, 5, 6]], ['WINNER', 6, [7]], ['WINNER', 3, [8]], ['WINNER', 1, [7, 8]]])
+    expect(pendingItems(kept).map(item => item.id)).toContain('target:3:0')
+    // 공고문 값(8)을 고르면 남는 수가 없어 표에도 그리지 않는다.
+    const extracted = { ...kept, rows: kept.rows.map((row, at) => at === 3 ? { ...row, cells: row.cells.map(cell => cell.field === 'count' ? chooseCellValue(cell, 'extracted') : cell) } : row) }
+    expect(tableGroups(extracted, 'WINNER').map(item => item.id)).not.toContain('k3')
+    // 26C 신혼부부를 26A·26B가 함께 쓰는 46에 넣어도 모집수 10이 남는 수를 정해(10 - 6 = 4) 표와 저장이 같고, 청년의 지금 값과 그 확인도 남는다.
+    const moved = regroupCells(kept, group(kept, 'q2'), [8], true)
+    expect(groupNumber(moved, tableGroups(moved, 'WINNER').find(item => item.id === 'k3')!, tableGroups(moved, 'WINNER')).text).toBe('4')
+    expect(countTotal(moved, [3], 'WINNER')).toBe(6 + 46 + 4)
+    // 신혼부부의 수 칸은 옮겨 간 46이고, 남는 수는 여전히 '…에도 포함'으로만 보이며 고칠 수 없다.
+    const movedGroups = tableGroups(moved, 'WINNER'), movedRest = movedGroups.find(item => item.id === 'k3')!
+    expect([groupsOf(movedGroups, 8).own?.id, groupsOf(movedGroups, 8).also.map(item => item.id)]).toEqual(['q2', ['k3']])
+    expect(setGroupNumber(moved, movedRest, '9')).toBe(moved)
+    expect(quotasOf(moved, workspace)).toEqual([['WINNER', 77, [0, 1, 2]], ['WINNER', 1, [2]], ['WINNER', 46, [3, 4, 5, 6, 8]], ['WINNER', 6, [7]], ['WINNER', 4, [7, 8]]])
+    expect(pendingItems(moved).map(item => item.id)).toContain('target:3:0')
+    // 26C 두 칸을 한 묶음으로 합치면 그 묶음이 26C 칸 전부를 덮어 그 묶음의 수(다시 적은 9)를 쓰고, 남는 수는 그리지 않는다.
+    const merged = regroupCells(kept, group(kept, 'q3'), [8], true), named = setGroupNumber(merged, group(merged, 'q3'), '9')
+    expect(tableGroups(named, 'WINNER').map(item => item.id)).not.toContain('k3')
+    expect(quotasOf(named, workspace).filter(quota => (quota[2] as number[]).includes(7))).toEqual([['WINNER', 9, [7, 8]]])
+  })
+
+  it('묶음에 들지 않은 칸이 있는 주택형도 남는 수에서 그 칸의 대상만의 수를 빼고, 그 칸은 자기 수 칸을 그대로 보인다', () => {
+    const { review, workspace } = bupyeong(undefined, 'youth')
+    // 26C는 공고문에서 청년 5만 읽었고 신혼부부 수는 못 읽어 표에서 2를 적었다. 모집수는 지금 값 10을 유지한다. 남는 수는 10 - 5 - 2 = 3이다.
+    review.rows[3].cells = review.rows[3].cells.map(cell => cell.field === 'count' ? chooseCellValue(protectedCell(cell, 10), 'keep') : cell)
+    const written = setOwnCount(review, 8, 'WINNER', '2'), groups = tableGroups(written, 'WINNER'), rest = groups.find(item => item.id === 'k3')!
+    expect(groupNumber(written, rest, groups).text).toBe('3')
+    expect(groupsOf(groups, 8).own).toBeNull()
+    expect(countTotal(written, [3], 'WINNER')).toBe(10)
+    expect(quotasOf(written, workspace).filter(quota => (quota[2] as number[]).some(cell => cell >= 7))).toEqual([['WINNER', 5, [7]], ['WINNER', 2, [8]], ['WINNER', 3, [7, 8]]])
+  })
+
+  it('확인이 남은 함께 쓰는 수의 묶음을 다시 묶으면 지금 값으로 닫지 않고 수를 다시 적게 한다', () => {
+    const { review, workspace } = bupyeong()
+    // 26A·26B·26C가 함께 쓰는 수는 공고문 46, 지금 값 40이라 확인이 필요하다(기본은 지금 값 유지).
+    review.shared = review.shared.map(entry => entry.quota === 2 ? { ...entry, cell: protectedCell(entry.cell, 40) } : entry)
+    expect(pendingItems(review).map(item => item.id)).toEqual(['shared:1:2'])
+    const split = regroupCells(review, group(review, 'q2'), [4], false), named = setGroupNumber(split, group(split, 'n0'), '6')
+    expect(pendingItems(named).map(item => item.id)).toEqual(['target:1:0'])
+    expect(() => assembledSheet(named, workspace)).toThrow(expect.objectContaining({ reviewId: 'target:1:0' }))
+  })
+
+  it('묶음이 없는 칸에 적은 대상만의 수는 그 칸을 다른 묶음에 넣으면 따로 저장하지 않는다', () => {
+    // 예비 5는 26A 두 칸이 함께 쓰고, 26B 청년(5)에는 예비 묶음이 없다.
+    const { review, workspace } = bupyeong({ count: 5, members: [3, 4] })
+    const reserves = (current: Review) => countGroups(current.extraction.sheet, current.regrouped, 'RESERVE')
+    const typed = setOwnCount(review, 5, 'RESERVE', '2')
+    expect(quotasOf(typed, workspace)).toContainEqual(['RESERVE', 2, [5]])
+    const joined = regroupCells(typed, reserves(typed).find(item => item.id === 'q3')!, [5], true)
+    expect(quotasOf(joined, workspace).filter(([kind]) => kind === 'RESERVE')).toEqual([['RESERVE', 5, [3, 4, 5]]])
+  })
+})

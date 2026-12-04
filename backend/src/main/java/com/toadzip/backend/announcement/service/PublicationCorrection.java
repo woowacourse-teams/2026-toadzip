@@ -17,6 +17,7 @@ import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.domain.ScheduleType;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.HousingTypeAreas;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -163,9 +164,14 @@ class PublicationCorrection {
             }
             String type = row.required("name").asString();
             BigDecimal area = decimal(row, "exclusiveArea");
-            var matches = types.findAllByHousingComplexIdIn(List.of(complexId)).stream()
+            var complexTypes = types.findAllByHousingComplexIdIn(List.of(complexId));
+            var matches = complexTypes.stream()
                     .filter(t -> type.equals(t.getName()) && area != null && t.getExclusiveArea().compareTo(area) == 0)
                     .toList();
+            if (matches.isEmpty()) {
+                matches = HousingTypeAreas.areaOnlyPick(complexTypes, type, area, otherRows(housingTypes, row, pdfName))
+                        .stream().toList();
+            }
             require(matches.size() == 1 && seen.add(matches.getFirst().getId()),
                     "주택형·전용면적 연결 확인: " + name + " " + type);
             require(row.path("houseTypes").isEmpty(), "여러 세부 주택타입의 연결을 확인하세요: " + type);
@@ -196,6 +202,15 @@ class PublicationCorrection {
                 decimal(l, "rentalDeposit"), decimal(l, "monthlyRent"), decimal(l, "convertedDeposit"),
                 array(l, "members").stream().map(PublicationCorrection::cell).toList())).toList();
         return new SupplySheetInput(rows, targets, cells, quotas, leases);
+    }
+
+    private static List<HousingTypeAreas.Announced> otherRows(List<JsonNode> housingTypes, JsonNode row,
+            String pdfName) {
+        return housingTypes.stream()
+                .filter(other -> other != row && pdfName.equals(other.required("complexName").asString()))
+                .map(other -> new HousingTypeAreas.Announced(other.required("name").asString(),
+                        decimal(other, "exclusiveArea")))
+                .toList();
     }
 
     /**
