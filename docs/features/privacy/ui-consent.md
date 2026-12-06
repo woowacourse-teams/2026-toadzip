@@ -65,7 +65,7 @@ OAuth 실패 복귀는 정책 변경으로 단정하지 않고 인증 취소·�
 
 ## 분석과 업무 기록
 
-[PostHog](../../../frontend/src/analytics/productAnalytics.ts), [공고 조회](../../../frontend/src/public-housing/api/announcementViews.ts), [알림 노출](../../../frontend/src/public-housing/interest/NotificationInterest.tsx)은 공통 게이트를 검사한다. 허용 전 행동 큐·viewer UUID·알림 session/client UUID를 만들거나 전송하지 않는다. 알림 신청·취소는 계정 업무로 실행하므로 분석 거부와 독립적이다.
+[PostHog](../../../frontend/src/analytics/productAnalytics.ts), [공고 조회](../../../frontend/src/housing/announcementViews.ts), [알림 노출](../../../frontend/src/notifications/interest/NotificationInterest.tsx)은 공통 게이트를 검사한다. 허용 전 행동 큐·viewer UUID·알림 session/client UUID를 만들거나 전송하지 않는다. 알림 신청·취소는 계정 업무로 실행하므로 분석 거부와 독립적이다.
 
 PostHog의 지속 저장·사람 프로필·세션 리플레이를 비활성화한다. 중지 시 앱 큐, 분석 저장소·쿠키를 지우고 PostHog opt-out을 호출한다. 인증·CSRF 쿠키와 pending-stop은 지우지 않는다. PostHog opt-out만으로는 기존 배치·재시도 큐가 사라지지 않으므로 실제 전송 경계도 확인한다. SDK가 이미 실행된 환경의 실제 네트워크 중단은 브라우저에서 검증하며 테스트의 SDK mock을 그 증거로 사용하지 않는다. 이미 서버에 도착한 자료의 삭제는 별도 제공자 절차가 필요하다.
 
