@@ -1,9 +1,9 @@
-import type { NotificationInterestRepository } from '../interest/notificationInterestRepository'
+import type { NotificationInterestRepository } from '../../notifications/interest/notificationInterestRepository'
 import { MemoryRouter } from 'react-router'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { IntegratedSearch } from './IntegratedSearch.tsx'
-import { NotificationInterestProvider } from '../interest/NotificationInterest'
+import { NotificationInterestProvider } from '../../notifications/interest/NotificationInterest'
 import { createIntegratedSearchRepository } from './integratedSearchRepository'
 import type {
   IntegratedSearchRepository,
@@ -11,7 +11,7 @@ import type {
   SearchResultItem,
 } from './integratedSearchRepository.ts'
 
-vi.mock('../regions/regionBoundaryCatalog.ts', () => ({
+vi.mock('../../housing/regionBoundaryCatalog.ts', () => ({
   findRegionBoundaryMetadata: (code: string) => code === '41111' ? { regionCode: code } : null,
 }))
 

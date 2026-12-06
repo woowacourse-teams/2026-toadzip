@@ -1,9 +1,9 @@
-import { RequestError } from '../components/RequestError'
+import { RequestError } from '../../design-system/components/RequestError'
 import { captureProductEvent, createAnalyticsId } from '../../analytics/productAnalytics'
-import { createSearchMeasurement, type SearchMeasurement } from '../analytics/searchMeasurement'
+import { createSearchMeasurement, type SearchMeasurement } from './searchMeasurement'
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { AnnouncementStatusBadge } from '../components/AnnouncementStatusBadge.tsx'
-import { DetailCloseButton } from '../components/DetailPrimitives.tsx'
+import { AnnouncementStatusBadge } from '../../design-system/components/AnnouncementStatusBadge.tsx'
+import { DetailCloseButton } from '../detail/DetailPrimitives.tsx'
 import {
   integratedSearchRepository,
   type IntegratedSearchRepository,
@@ -12,8 +12,8 @@ import {
   type SearchType,
 } from './integratedSearchRepository.ts'
 import styles from './IntegratedSearch.module.css'
-import { findRegionBoundaryMetadata } from '../regions/regionBoundaryCatalog.ts'
-import { NotificationInterestButton } from '../interest/NotificationInterest'
+import { findRegionBoundaryMetadata } from '../../housing/regionBoundaryCatalog.ts'
+import { NotificationInterestButton } from '../../notifications/interest/NotificationInterest'
 import { useSearchSuggestionsKeyboard } from './useSearchSuggestionsKeyboard.ts'
 
 interface GroupState {

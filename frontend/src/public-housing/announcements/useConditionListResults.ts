@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConditions } from '../../user/conditions/ConditionsContext'
 import { fromProfile, missingFields } from '../../user/conditions/conditionDraft'
 import type { AnnouncementRef, ListConditionResult, ProfileField } from '../../user/conditions/conditionsModel'
-import type { AnnouncementListItem } from '../model/publicHousing'
-import { rentalTypeLabel } from '../presentation/rentalTypeLabel'
+import type { AnnouncementListItem } from '../../housing/publicHousing'
+import { rentalTypeLabel } from '../../housing/rentalTypeLabel'
 
 const EMPTY = new Map<string, ListConditionResult>()
 

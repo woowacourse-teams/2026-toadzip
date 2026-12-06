@@ -1,12 +1,12 @@
 import { captureProductEvent } from '../../analytics/productAnalytics'
-import { listRequestProperties } from '../analytics/useListMeasurement'
+import { listRequestProperties } from '../results/useListMeasurement'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AnnouncementSearchFilters,
   PublicHousingRepository,
-} from '../api/publicHousingRepository.ts'
+} from '../../housing/publicHousingRepository.ts'
 import { searchFiltersSignature } from '../filters/searchFilterLocation.ts'
-import type { AnnouncementListItem } from '../model/publicHousing.ts'
+import type { AnnouncementListItem } from '../../housing/publicHousing.ts'
 
 const PAGE_SIZE = 20
 

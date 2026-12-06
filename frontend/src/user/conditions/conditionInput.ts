@@ -1,4 +1,4 @@
-import { findCatalogRegion } from '../../public-housing/model/publicHousingRegion'
+import { findCatalogRegion } from '../../housing/publicHousingRegion'
 import { FIELD_COPY, type StepNumber } from './conditionFieldCopy'
 import {
   LATER,

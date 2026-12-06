@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { consumeCampaignEntry, hasCampaignParameters } from './campaignAttribution'
 import { captureCampaignStat } from './campaignStats'
-import { explorerPagePath } from '../public-housing/navigation/detailLocation'
+import { explorerPagePath } from '../explorer-location/detailLocation'
 
 export function CampaignStatsBoundary() {
   const location = useLocation()

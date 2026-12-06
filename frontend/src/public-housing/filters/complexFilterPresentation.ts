@@ -1,7 +1,7 @@
-import type { ComplexSearchFilters } from '../api/publicHousingRepository.ts'
-import { findCatalogRegion, provinceNameForRegionCode } from '../model/publicHousingRegion.ts'
-import { formatHousingMoney } from '../presentation/housingMoney.ts'
-import { AGENCY_OPTIONS, RECRUITMENT_TYPE_OPTIONS, RENTAL_TYPE_OPTIONS } from './searchFilterOptions.ts'
+import type { ComplexSearchFilters } from '../../housing/publicHousingRepository.ts'
+import { findCatalogRegion, provinceNameForRegionCode } from '../../housing/publicHousingRegion.ts'
+import { formatHousingMoney } from '../../housing/housingMoney.ts'
+import { AGENCY_OPTIONS, RECRUITMENT_TYPE_OPTIONS, RENTAL_TYPE_OPTIONS } from '../../housing/searchFilterOptions.ts'
 import type { FilterTopic } from './complexFilterTopics.ts'
 
 export function topicSummary(

@@ -2,19 +2,19 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import type { NotificationInterestRepository, NotificationSubscriptionStatus } from './public-housing/interest/notificationInterestRepository'
+import type { NotificationInterestRepository, NotificationSubscriptionStatus } from './notifications/interest/notificationInterestRepository'
 
 const interest = vi.hoisted(() => ({ record: vi.fn(), loadStatus: vi.fn() }))
 
-vi.mock('./public-housing/interest/notificationInterestRepository', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./public-housing/interest/notificationInterestRepository')>()),
+vi.mock('./notifications/interest/notificationInterestRepository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./notifications/interest/notificationInterestRepository')>()),
   notificationInterestRepository: interest,
 }))
 
 // 마이페이지는 지도 탐색 화면 안에서 열리므로, 주소에 따라 지도 대역이나 마이페이지 화면을 그린다.
 vi.mock('./public-housing/DefaultPublicHousingExplorer', async () => {
   const { useLocation, useNavigate } = await import('react-router')
-  const { NotificationInterestButton } = await import('./public-housing/interest/NotificationInterest')
+  const { NotificationInterestButton } = await import('./notifications/interest/NotificationInterest')
   const { MyPageView } = await import('./user/mypage/MyPageView')
   return {
     DefaultPublicHousingExplorer: () => {

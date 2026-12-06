@@ -1,5 +1,5 @@
-import { isMobileViewport } from '../components/useMobileViewport'
-import { useFilterMeasurement } from '../analytics/useFilterMeasurement'
+import { isMobileViewport } from '../../design-system/useMobileViewport'
+import { useFilterMeasurement } from './useFilterMeasurement'
 import { createPortal } from 'react-dom'
 import { IconButton } from '../../design-system/components/IconButton'
 import {
@@ -15,9 +15,9 @@ import {
 import {
   type PublicHousingRegionRepository,
   publicHousingRegionRepository,
-} from '../api/publicHousingRegionRepository.ts'
-import type { ComplexSearchFilters } from '../api/publicHousingRepository.ts'
-import { provinceNameForRegionCode } from '../model/publicHousingRegion.ts'
+} from '../../housing/publicHousingRegionRepository.ts'
+import type { ComplexSearchFilters } from '../../housing/publicHousingRepository.ts'
+import { provinceNameForRegionCode } from '../../housing/publicHousingRegion.ts'
 import { AllFilterFields, ComplexFilterFields } from './ComplexFilterFields.tsx'
 import {
   topicDraftFromForm, replaceTopic, topicRangeError,

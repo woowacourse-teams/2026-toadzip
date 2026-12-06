@@ -1,5 +1,5 @@
 import { getApiBaseUrl } from '../api/apiBaseUrl'
-import { decodeHttpErrorBody } from '../public-housing/api/httpErrorBody'
+import { decodeHttpErrorBody } from '../api/httpErrorBody'
 import { isRecord, isStreetViewInitialization, type StreetViewConfiguration } from './types'
 
 const CONFIGURATION_TIMEOUT_MS = 10_000

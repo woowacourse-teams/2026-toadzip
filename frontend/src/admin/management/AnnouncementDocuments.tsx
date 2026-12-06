@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AttachmentDialog } from '../../public-housing/components/AnnouncementAttachments'
+import { AttachmentDialog } from '../../public-housing/documents/AnnouncementAttachments'
 import { SourceUrl } from '../shared/SourceUrl'
 import type { ManagementDetailData } from './managementContract'
 const attachmentLabels: Record<string, string> = { ANNOUNCEMENT: '공고문', CORRECTION: '정정공고문', CANCELLATION: '취소공고문', REFERENCE: '참고자료', ETC: '기타 첨부파일' }

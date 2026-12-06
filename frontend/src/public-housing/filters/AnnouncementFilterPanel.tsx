@@ -1,16 +1,16 @@
-import { useMobileViewport } from '../components/useMobileViewport'
-import { useFilterMeasurement } from '../analytics/useFilterMeasurement'
+import { useMobileViewport } from '../../design-system/useMobileViewport'
+import { useFilterMeasurement } from './useFilterMeasurement'
 import { Button } from '../../design-system/components/Button'
 import { IconButton } from '../../design-system/components/IconButton'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   type PublicHousingRegionRepository,
   publicHousingRegionRepository,
-} from '../api/publicHousingRegionRepository.ts'
-import type { AnnouncementSearchFilters } from '../api/publicHousingRepository.ts'
+} from '../../housing/publicHousingRegionRepository.ts'
+import type { AnnouncementSearchFilters } from '../../housing/publicHousingRepository.ts'
 import {
   RENTAL_TYPE_OPTIONS, ANNOUNCEMENT_STATUS_OPTIONS, AGENCY_OPTIONS, RECRUITMENT_TYPE_OPTIONS,
-} from './searchFilterOptions.ts'
+} from '../../housing/searchFilterOptions.ts'
 import { RegionFilterFields } from './RegionFilterFields.tsx'
 import { announcementFiltersFromForm } from './searchFilterForm.ts'
 import { searchFiltersSignature } from './searchFilterLocation.ts'

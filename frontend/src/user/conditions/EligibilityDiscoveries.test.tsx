@@ -4,9 +4,9 @@ import { ConditionsContext, type ConditionsContextValue } from './ConditionsCont
 import { EligibilityDiscoveries } from './EligibilityDiscoveries'
 import { ConditionsConflictError, type ConditionsRepository, type ComparisonView } from './conditionsModel'
 
-vi.mock('../../public-housing/api/publicHousingRepository', () => ({ requestPublicHousingJson: vi.fn(async () => ({ title: 'D05 실제 공고 제목' })) }))
-vi.mock('../../public-housing/api/publicHousingContract', () => ({ decodeAnnouncementDetailEnvelope: (value: unknown) => value }))
-vi.mock('../../public-housing/api/publicHousingMapper', () => ({ toAnnouncementDetail: (value: unknown) => value }))
+vi.mock('../../housing/publicHousingRepository', () => ({ requestPublicHousingJson: vi.fn(async () => ({ title: 'D05 실제 공고 제목' })) }))
+vi.mock('../../housing/publicHousingContract', () => ({ decodeAnnouncementDetailEnvelope: (value: unknown) => value }))
+vi.mock('../../housing/publicHousingMapper', () => ({ toAnnouncementDetail: (value: unknown) => value }))
 const discovery = { eventId: 'event-1', rootAnnouncementId: '1', announcementId: '5', optionIds: ['unit-path'], discoveredAt: '2026-11-09T00:00:00Z' }
 const view: ComparisonView = { announcementId: '5', availability: 'AVAILABLE', freshness: 'CURRENT', status: 'ELIGIBLE', profileVersion: 2, evaluatedProfileVersion: 2, eligibleOptionIdsInRegion: ['unit-path'], referenceDate: '', scopeNote: null,
   types: [{ key: 'unit-path', label: '일반입주자 신청자격', units: '사천벌리1 26형', status: 'ELIGIBLE', checks: [], guidances: [] }] }

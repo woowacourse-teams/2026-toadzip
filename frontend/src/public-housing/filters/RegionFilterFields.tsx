@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import gridStyles from './RegionGrid.module.css'
-import type { PublicHousingRegionRepository } from '../api/publicHousingRegionRepository.ts'
+import type { PublicHousingRegionRepository } from '../../housing/publicHousingRegionRepository.ts'
 import {
   districtRegionOptionsForProvince,
   neighborhoodRegionOptionsForDistrict,
@@ -9,7 +9,7 @@ import {
   PUBLIC_HOUSING_PROVINCE_OPTIONS,
   provinceNameForRegionCode,
   type PublicHousingRegion,
-} from '../model/publicHousingRegion.ts'
+} from '../../housing/publicHousingRegion.ts'
 
 interface RegionFilterFieldsProps {
   readonly grid?: boolean

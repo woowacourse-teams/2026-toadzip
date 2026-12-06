@@ -1,5 +1,5 @@
 import { captureProductEvent, createAnalyticsId } from '../analytics/productAnalytics'
-import { isForegroundElement } from '../public-housing/analytics/useProductDetailAnalytics'
+import { isForegroundElement } from '../public-housing/detail/useProductDetailAnalytics'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { getStreetViewConfiguration } from './api'
 import { createStreetViewAttempt, type StreetViewAttempt } from './events'

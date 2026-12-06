@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 
 const source = new URL('../../backend/src/main/resources/map-clustering/representative-points.csv', import.meta.url)
-const destination = new URL('../src/public-housing/regions/regionRepresentativePoints.json', import.meta.url)
+const destination = new URL('../src/housing/regionRepresentativePoints.json', import.meta.url)
 const rows = (await readFile(source, 'utf8')).trim().split('\n').slice(1)
 const points = {}
 for (const row of rows) {

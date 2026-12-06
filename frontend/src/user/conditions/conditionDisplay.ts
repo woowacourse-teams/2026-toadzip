@@ -1,4 +1,4 @@
-import { findCatalogRegion } from '../../public-housing/model/publicHousingRegion'
+import { findCatalogRegion } from '../../housing/publicHousingRegion'
 import { FAMILY_TYPE_COPY, FIELD_COPY } from './conditionFieldCopy'
 import { isDateEvent, NOT_APPLICABLE, type ConditionDraft } from './conditionDraft'
 import { formatAge, formatDots, formatWon } from './conditionFormat'

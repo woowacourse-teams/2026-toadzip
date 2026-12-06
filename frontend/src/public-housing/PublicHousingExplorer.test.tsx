@@ -12,15 +12,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as streetViewApi from '../street-view/api'
 import { STREET_VIEW_CHANNEL, STREET_VIEW_VERSION } from '../street-view/protocol'
 import type { EnabledStreetViewConfiguration, StreetViewEvent } from '../street-view/types'
-import type { RegionBoundary } from './regions/regionBoundary.ts'
-import type { RegionBoundaryRepository } from './regions/regionBoundaryRepository.ts'
+import type { RegionBoundary } from '../housing/regionBoundary.ts'
+import type { RegionBoundaryRepository } from '../housing/regionBoundaryRepository.ts'
 import type { NaverMapProps } from '../maps/naver/NaverMap.tsx'
-import type { HousingMapRepository } from './api/housingMapRepository.ts'
+import type { HousingMapRepository } from '../housing/housingMapRepository.ts'
 import {
   PublicHousingHttpError,
   type PublicHousingRepository,
-} from './api/publicHousingRepository.ts'
-import type { PublicHousingRegionRepository } from './api/publicHousingRegionRepository.ts'
+} from '../housing/publicHousingRepository.ts'
+import type { PublicHousingRegionRepository } from '../housing/publicHousingRegionRepository.ts'
 import type {
   AnnouncementDetail,
   AnnouncementListItem,
@@ -37,11 +37,11 @@ import type {
   RawComplexListItem,
   RawComplexPage,
   RawMapComplex,
-} from './model/publicHousing.ts'
+} from '../housing/publicHousing.ts'
 import type {
   HousingMapAggregateResult,
   HousingMapIndividualResult,
-} from './model/housingMap.ts'
+} from '../housing/housingMap.ts'
 import { PublicHousingExplorer } from './PublicHousingExplorer.tsx'
 import { BookmarkProvider } from '../user/bookmarks/BookmarkProvider'
 import type { BookmarkRepository } from '../user/bookmarks/bookmarkRepository'
@@ -63,7 +63,7 @@ const { boundaryMetadata, defaultBoundaryRepository } = vi.hoisted(() => ({
   ],
   defaultBoundaryRepository: { find: async (regionCode: string) => ({ regionCode, version: 'test', polygons: [] }) },
 }))
-vi.mock('./regions/regionBoundaryCatalog.ts', () => ({
+vi.mock('../housing/regionBoundaryCatalog.ts', () => ({
   findRegionBoundaryMetadata: (code: string) => boundaryMetadata.find((entry) => entry.regionCode === code) ?? null,
   findRegionBoundaryName: (code: string) => boundaryMetadata.find((entry) => entry.regionCode === code)?.name ?? null,
   regionBoundaryRepository: defaultBoundaryRepository,

@@ -8,7 +8,7 @@ import { applicableFields, fromProfile, missingFields, stepFields, todayInSeoul,
 import { formatMonthDay } from '../conditions/conditionFormat'
 import type { ProfileField } from '../conditions/conditionsModel'
 import styles from './ConditionManagement.module.css'
-import { RequestError } from '../../public-housing/components/RequestError'
+import { RequestError } from '../../design-system/components/RequestError'
 import { EligibilityDiscoveries } from '../conditions/EligibilityDiscoveries'
 
 export function ConditionManagement({ onBrowseAnnouncements }: { readonly onBrowseAnnouncements: () => void }) {

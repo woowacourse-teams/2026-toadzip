@@ -1,6 +1,6 @@
 import { captureProductEvent, createAnalyticsId } from '../../analytics/productAnalytics'
 import type { MarkerHoverAttribution } from '../../analytics/markerHoverAnalytics'
-import { isMobileViewport } from '../../public-housing/components/useMobileViewport'
+import { isMobileViewport } from '../../design-system/useMobileViewport'
 import { COMPLEX_MARKER_ANCHOR_X, COMPLEX_MARKER_HEIGHT, createComplexMarkerButton, markerWidth } from './complexMarkerButton.ts'
 import { renderedMarkerContentKey, renderedMarkerId, type RenderedMarker } from './markerData.ts'
 import type {

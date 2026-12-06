@@ -3,13 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 import type {
   AnnouncementSearchFilters,
   PublicHousingRepository,
-} from '../api/publicHousingRepository.ts'
+} from '../../housing/publicHousingRepository.ts'
 import type {
   AnnouncementListItem,
   AnnouncementPage,
   RawAnnouncementListItem,
   RawAnnouncementPage,
-} from '../model/publicHousing.ts'
+} from '../../housing/publicHousing.ts'
 import { useAnnouncementResults } from './useAnnouncementResults.ts'
 
 describe('useAnnouncementResults', () => {

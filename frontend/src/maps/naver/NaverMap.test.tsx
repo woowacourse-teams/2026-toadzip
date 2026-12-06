@@ -1,8 +1,8 @@
 import { StrictMode, useState } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MapMarkerPresentation } from '../../public-housing/presentation/mapMarkerPresentation.ts'
-import type { RegionBoundary } from '../../public-housing/regions/regionBoundary.ts'
+import type { MapMarkerPresentation } from '../mapMarkerPresentation.ts'
+import type { RegionBoundary } from '../../housing/regionBoundary.ts'
 import type { MarkerHoverAnalytics, MarkerHoverAttribution } from '../../analytics/markerHoverAnalytics'
 import { WHEEL_ZOOM_RATE } from './mapWheelZoom.ts'
 import NaverMap, {

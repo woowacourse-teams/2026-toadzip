@@ -9,7 +9,7 @@ import { NotificationScheduleDetails } from './NotificationScheduleDetails'
 import { NotificationApiError, type NotificationItem, type NotificationPageResult, type NotificationSchedule } from './notificationRepository'
 import styles from './NotificationInbox.module.css'
 import { captureCampaignStat } from '../analytics/campaignStats'
-import { announcementPath } from '../public-housing/navigation/detailLocation'
+import { announcementPath } from '../explorer-location/detailLocation'
 
 const empty: NotificationPageResult = { items: [], nextCursor: null, readThrough: '0', totalCount: 0 }
 interface EditSelection { readonly userId: string; readonly bound: string; readonly total: number; readonly all: boolean; readonly ids: ReadonlySet<string> }

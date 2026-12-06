@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useLocation, useNavigate, type NavigateFunction, type NavigateOptions, type To } from 'react-router'
-import { toExplorerQueryLocation, toPublicLocation } from './detailLocation.ts'
+import { toExplorerQueryLocation, toPublicLocation } from '../../explorer-location/detailLocation.ts'
 
 /** 지도 화면은 상세·지역 주소(`/complexes/1`, `/regions/11140`)도 `/explore?…` 쿼리로 읽는다. */
 export function useExplorerLocation() {

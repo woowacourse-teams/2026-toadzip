@@ -3,8 +3,8 @@ import { Link, MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
 
-vi.mock('./public-housing/interest/notificationInterestRepository', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./public-housing/interest/notificationInterestRepository')>()
+vi.mock('./notifications/interest/notificationInterestRepository', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./notifications/interest/notificationInterestRepository')>()
   return { ...original, notificationInterestRepository: original.createNotificationInterestRepository((...args) => globalThis.fetch(...args)) }
 })
 // 마이페이지는 지도 탐색 화면 안에서 열리므로, 지도 대신 마이페이지 화면만 그리는 대역을 둔다.

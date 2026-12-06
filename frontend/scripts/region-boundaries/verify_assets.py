@@ -9,7 +9,7 @@ from convert import ROOT, VERSION, EXPECTED_HASH, DISPLAY_ADJUSTMENT, adjust_sha
 
 
 def main():
-    index = json.loads((ROOT / 'frontend/src/public-housing/regions/regionBoundaryIndex.json').read_text())
+    index = json.loads((ROOT / 'frontend/src/housing/regionBoundaryIndex.json').read_text())
     provenance = json.loads((ROOT / 'frontend/public/region-boundaries' / VERSION / 'provenance.json').read_text())
     with (ROOT / 'backend/src/main/resources/region/regions.csv').open() as stream:
         catalog = {r['regionCode']: r['name'] for r in csv.DictReader(l for l in stream if not l.startswith('#'))}

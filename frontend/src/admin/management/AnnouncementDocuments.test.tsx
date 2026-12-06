@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { AnnouncementDocuments } from './AnnouncementDocuments'
 import type { ManagementDetailData } from './managementContract'
-vi.mock('../../public-housing/components/AnnouncementAttachments', () => ({ AttachmentDialog: ({ announcementId, attachments, onClose }: { announcementId: string; attachments: { fileName: string }[]; onClose: () => void }) => <div role="dialog" aria-label={`공고 ${announcementId} 첨부파일`}><p>{attachments[0].fileName}</p><button onClick={onClose}>닫기</button></div> }))
+vi.mock('../../public-housing/documents/AnnouncementAttachments', () => ({ AttachmentDialog: ({ announcementId, attachments, onClose }: { announcementId: string; attachments: { fileName: string }[]; onClose: () => void }) => <div role="dialog" aria-label={`공고 ${announcementId} 첨부파일`}><p>{attachments[0].fileName}</p><button onClick={onClose}>닫기</button></div> }))
 const detail: ManagementDetailData = {
   summary: { id: 7, name: '한스빌', subtitle: '', rental: 'HAPPY_HOUSING', provider: 'LH', deleted: false, modified: false, reviewRequired: false, updatedAt: null },
   data: { version: 1, originalUrl: 'https://example.com/notice' }, sourceIdentifier: 'LH-7', housingTypes: [], supplySheet: { housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] }, announcements: [], schedules: [], scheduleReviewed: false,

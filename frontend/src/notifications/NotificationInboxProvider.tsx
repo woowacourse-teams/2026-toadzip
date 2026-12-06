@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useNotificationInterests } from '../public-housing/interest/NotificationInterestContext'
+import { useNotificationInterests } from './interest/NotificationInterestContext'
 import { NotificationInboxContext } from './NotificationInboxContext'
 import { notificationRepository, NotificationApiError, type NotificationRepository } from './notificationRepository'
 import { useNotificationPolling } from './useNotificationPolling'

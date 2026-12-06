@@ -1,4 +1,4 @@
-import { useExplorerReturn } from '../../public-housing/navigation/ExplorerReturnContext'
+import { useExplorerReturn } from '../../explorer-location/ExplorerReturnContext'
 import { captureProductEvent, createAnalyticsId, setReplaySensitive } from '../../analytics/productAnalytics'
 import { useLayoutEffect, useId, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'

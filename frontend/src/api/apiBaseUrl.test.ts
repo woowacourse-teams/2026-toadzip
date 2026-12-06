@@ -29,18 +29,18 @@ describe('API 기본 주소 정책', () => {
       const signal = new AbortController().signal
 
       if (repositoryType === 'housing') {
-        const { createHttpPublicHousingRepository } = await import('../public-housing/api/publicHousingRepository')
+        const { createHttpPublicHousingRepository } = await import('../housing/publicHousingRepository')
         const repository = createHttpPublicHousingRepository({ apiBaseUrl: '', fetcher })
         await expect(repository.findAnnouncementPage(null, 20, signal)).rejects.toThrow()
       } else if (repositoryType === 'map') {
-        const { createHttpHousingMapRepository } = await import('../public-housing/api/housingMapRepository')
+        const { createHttpHousingMapRepository } = await import('../housing/housingMapRepository')
         const repository = createHttpHousingMapRepository({ apiBaseUrl: '', fetcher })
         await expect(repository.findMap({
           bounds: { southWestLat: 37, southWestLng: 126, northEastLat: 38, northEastLng: 127 },
           zoom: 12,
         }, signal)).rejects.toThrow()
       } else {
-        const { createHttpPublicHousingRegionRepository } = await import('../public-housing/api/publicHousingRegionRepository')
+        const { createHttpPublicHousingRegionRepository } = await import('../housing/publicHousingRegionRepository')
         const repository = createHttpPublicHousingRegionRepository({ apiBaseUrl: '', fetcher })
         await expect(repository.search('서울', signal)).rejects.toThrow()
       }
@@ -91,17 +91,17 @@ describe('API 기본 주소 정책', () => {
       const signal = new AbortController().signal
       let request: () => Promise<unknown>
       if (repositoryType === 'housing') {
-        const { createHttpPublicHousingRepository } = await import('../public-housing/api/publicHousingRepository')
+        const { createHttpPublicHousingRepository } = await import('../housing/publicHousingRepository')
         const repository = createHttpPublicHousingRepository({ fetcher })
         request = () => repository.findAnnouncementPage(null, 20, signal)
       } else if (repositoryType === 'map') {
-        const { createHttpHousingMapRepository } = await import('../public-housing/api/housingMapRepository')
+        const { createHttpHousingMapRepository } = await import('../housing/housingMapRepository')
         const repository = createHttpHousingMapRepository({ fetcher })
         request = () => repository.findMap({
           bounds: { southWestLat: 37, southWestLng: 126, northEastLat: 38, northEastLng: 127 }, zoom: 12,
         }, signal)
       } else {
-        const { createHttpPublicHousingRegionRepository } = await import('../public-housing/api/publicHousingRegionRepository')
+        const { createHttpPublicHousingRegionRepository } = await import('../housing/publicHousingRegionRepository')
         const repository = createHttpPublicHousingRegionRepository({ fetcher })
         request = () => repository.search('서울', signal)
       }
@@ -114,7 +114,7 @@ describe('API 기본 주소 정책', () => {
 
   it('첨부파일은 요청 시점의 기본 주소를 사용한다', async () => {
     vi.stubEnv('VITE_API_BASE_URL', 'https://initial.example.test')
-    const { loadAnnouncementAttachment } = await import('../public-housing/api/announcementAttachments')
+    const { loadAnnouncementAttachment } = await import('../housing/announcementAttachments')
     const fetcher = vi.fn().mockRejectedValue(new Error('요청 경로 확인'))
     vi.stubGlobal('fetch', fetcher)
     vi.stubEnv('VITE_API_BASE_URL', 'https://changed.example.test')
@@ -125,7 +125,7 @@ describe('API 기본 주소 정책', () => {
 
   it('관리자 화면의 첨부는 로그인한 관리자 경로로 받는다', async () => {
     vi.stubEnv('VITE_API_BASE_URL', 'https://admin.example.test')
-    const { loadAnnouncementAttachment } = await import('../public-housing/api/announcementAttachments')
+    const { loadAnnouncementAttachment } = await import('../housing/announcementAttachments')
     const fetcher = vi.fn().mockRejectedValue(new Error('요청 경로 확인'))
     vi.stubGlobal('fetch', fetcher)
 
@@ -149,7 +149,7 @@ describe('API 기본 주소 정책', () => {
   it('관심 저장소는 생성할 때의 기본 주소를 유지한다', async () => {
     vi.stubEnv('VITE_API_BASE_URL', 'https://initial.example.test')
     const fetcher = vi.fn().mockRejectedValue(new Error('요청 경로 확인'))
-    const { createNotificationInterestRepository } = await import('../public-housing/interest/notificationInterestRepository')
+    const { createNotificationInterestRepository } = await import('../notifications/interest/notificationInterestRepository')
     const repository = createNotificationInterestRepository(fetcher)
     vi.stubEnv('VITE_API_BASE_URL', 'https://changed.example.test')
 

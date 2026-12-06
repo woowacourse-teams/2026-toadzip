@@ -10,8 +10,8 @@ vi.mock('./public-housing/DefaultPublicHousingExplorer', async () => {
     ? <MyPageView onOpenComplex={vi.fn()} onOpenAnnouncement={vi.fn()} onBrowseAnnouncements={vi.fn()} onClose={vi.fn()} />
     : <BookmarkButton type="COMPLEX" targetId="1" name="서울 주택" /> }
 })
-vi.mock('./public-housing/interest/notificationInterestRepository', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./public-housing/interest/notificationInterestRepository')>()),
+vi.mock('./notifications/interest/notificationInterestRepository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./notifications/interest/notificationInterestRepository')>()),
   notificationInterestRepository: { loadStatus: vi.fn().mockResolvedValue({ emailConfirmed: false, targets: [] }), record: vi.fn().mockResolvedValue(undefined) },
 }))
 afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear() })

@@ -2,7 +2,7 @@ import type {
   AnnouncementSearchFilters,
   ComplexSearchFilters,
   SharedSearchFilters,
-} from '../api/publicHousingRepository.ts'
+} from '../../housing/publicHousingRepository.ts'
 
 import { RECRUITING_APPLICATION_STATUSES } from './complexFilterTopics.ts'
 
@@ -12,7 +12,7 @@ import {
   APPLICATION_STATUS_OPTIONS,
   RECRUITMENT_TYPE_OPTIONS,
   RENTAL_TYPE_OPTIONS,
-} from './searchFilterOptions.ts'
+} from '../../housing/searchFilterOptions.ts'
 
 const RENTAL_TYPES = RENTAL_TYPE_OPTIONS.map(([value]) => value)
 // 공공임대 5·10년을 합치기 전에 공유한 링크도 분양전환 공공임대로 연다.

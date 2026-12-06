@@ -1,7 +1,7 @@
 import { BookmarkProvider } from '../user/bookmarks/BookmarkProvider'
 import { NotificationPushOnboarding } from './NotificationPushOnboarding'
 import { Outlet, useLocation } from 'react-router'
-import { NotificationInterestProvider } from '../public-housing/interest/NotificationInterest'
+import { NotificationInterestProvider } from './interest/NotificationInterest'
 import { NotificationPushProvider } from './NotificationPushProvider'
 import { NotificationInboxProvider } from './NotificationInboxProvider'
 import { ConditionsProvider } from '../user/conditions/ConditionsProvider'

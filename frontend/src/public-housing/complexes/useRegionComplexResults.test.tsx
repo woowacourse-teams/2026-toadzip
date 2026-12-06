@@ -1,9 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { ComplexSearchFilters, PublicHousingRepository } from '../api/publicHousingRepository'
-import { createSnapshotPublicHousingRepositories } from '../api/snapshotPublicHousingRepository'
-import type { ComplexPage } from '../model/publicHousing'
-import { MINIMAL_PUBLIC_HOUSING_SNAPSHOT } from '../testing/minimalPublicHousingSnapshot'
+import type { ComplexSearchFilters, PublicHousingRepository } from '../../housing/publicHousingRepository'
+import { createSnapshotPublicHousingRepositories } from '../../housing/snapshotPublicHousingRepository'
+import type { ComplexPage } from '../../housing/publicHousing'
+import { MINIMAL_PUBLIC_HOUSING_SNAPSHOT } from '../../test/minimalPublicHousingSnapshot'
 import { useRegionComplexResults } from './useRegionComplexResults'
 
 async function fixture() {
