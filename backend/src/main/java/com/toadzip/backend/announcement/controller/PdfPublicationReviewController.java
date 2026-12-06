@@ -1,6 +1,6 @@
 package com.toadzip.backend.announcement.controller;
 
-import com.toadzip.backend.admin.controller.AdminManagementApi;
+import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.announcement.repository.PdfPublicationDecisions;
 import com.toadzip.backend.announcement.repository.PdfPublicationDecisions.ReviewItem;
 import com.toadzip.backend.global.response.ApiResponse;

@@ -1,8 +1,8 @@
 package com.toadzip.backend.ingest.pipeline.domain;
 
-import com.toadzip.backend.ingest.exception.exception.InvalidIngestRequestException;
-import com.toadzip.backend.ingest.exception.exception.RetiredIngestOperationException;
-import com.toadzip.backend.ingest.exception.exception.RetiredIngestOperationException.Retirement;
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
+import com.toadzip.backend.ingest.exception.RetiredIngestOperationException;
+import com.toadzip.backend.ingest.exception.RetiredIngestOperationException.Retirement;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;

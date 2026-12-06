@@ -1,15 +1,15 @@
 package com.toadzip.backend.announcement.controller;
 
-import com.toadzip.backend.admin.controller.AdminManagementApi;
-import com.toadzip.backend.admin.dto.AdminChangeResponse;
-import com.toadzip.backend.admin.dto.AdminDataSummary;
-import com.toadzip.backend.admin.dto.AdminPage;
-import com.toadzip.backend.admin.dto.AdminSearch;
+import com.toadzip.backend.datachange.controller.AdminManagementApi;
+import com.toadzip.backend.datachange.dto.AdminChangeResponse;
+import com.toadzip.backend.housing.dto.response.AdminDataSummary;
+import com.toadzip.backend.global.response.AdminPage;
+import com.toadzip.backend.housing.dto.request.AdminSearch;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateRequest;
 import com.toadzip.backend.announcement.dto.response.AdminAnnouncementDetail;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
 import com.toadzip.backend.global.response.ApiResponse;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import java.security.Principal;
@@ -31,8 +31,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/announcements")
 public class AdminAnnouncementManagementController {
     private final AdminAnnouncementManagementService service;
-    private final IngestExecutionOwnershipService ownership;
-    public AdminAnnouncementManagementController(AdminAnnouncementManagementService service, IngestExecutionOwnershipService ownership) {
+    private final WriteOwnershipService ownership;
+    public AdminAnnouncementManagementController(AdminAnnouncementManagementService service, WriteOwnershipService ownership) {
         this.service = service;
         this.ownership = ownership;
     }

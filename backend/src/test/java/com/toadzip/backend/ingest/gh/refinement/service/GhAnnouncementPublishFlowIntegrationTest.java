@@ -21,7 +21,7 @@ import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailu
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
 import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -63,7 +63,7 @@ class GhAnnouncementPublishFlowIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper json;
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private IngestExecutionOwnershipService ownership;
+    @Autowired private WriteOwnershipService ownership;
     @Autowired private GhAnnouncementRefinementService refinement;
     @Autowired private GhAnnouncementCollectionService collection;
     @Autowired private GhAnnouncementSourceRepository sources;

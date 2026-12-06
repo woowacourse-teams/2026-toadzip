@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.toadzip.backend.MigrationSqlSection;
-import com.toadzip.backend.ingest.enrichment.domain.LhAnnouncementEnrichmentFailureReason;
-import com.toadzip.backend.ingest.mapping.domain.MyHomeAnnouncementMappingFailureReason;
+import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailureReason;
+import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailureReason;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;

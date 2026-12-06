@@ -1,23 +1,20 @@
 package com.toadzip.backend.housing.controller;
 
-import com.toadzip.backend.admin.controller.AdminManagementApi;
-import com.toadzip.backend.admin.dto.AdminChangeResponse;
-import com.toadzip.backend.admin.dto.AdminDataSummary;
-import com.toadzip.backend.admin.dto.AdminPage;
-import com.toadzip.backend.admin.dto.AdminSearch;
+import com.toadzip.backend.datachange.controller.AdminManagementApi;
+import com.toadzip.backend.datachange.dto.AdminChangeResponse;
+import com.toadzip.backend.housing.dto.response.AdminDataSummary;
+import com.toadzip.backend.global.response.AdminPage;
+import com.toadzip.backend.housing.dto.request.AdminSearch;
 import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.housing.domain.ComplexVerificationStatus;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexUpdateRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingTypeCreateRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingTypeUpdateRequest;
-import com.toadzip.backend.housing.dto.request.ComplexReviewRequest;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexDetail;
-import com.toadzip.backend.housing.dto.response.ComplexVerificationResponse;
 import com.toadzip.backend.housing.dto.response.HousingTypeImpact;
 import com.toadzip.backend.housing.service.AdminHousingComplexManagementService;
-import com.toadzip.backend.housing.service.ComplexVerificationService;
 import com.toadzip.backend.housing.service.HousingTypeImpactService;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import java.security.Principal;
@@ -39,15 +36,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/housing-complexes")
 public class AdminHousingComplexManagementController {
     private final AdminHousingComplexManagementService service;
-    private final IngestExecutionOwnershipService ownership;
-    private final ComplexVerificationService verification;
+    private final WriteOwnershipService ownership;
     private final HousingTypeImpactService typeImpacts;
     public AdminHousingComplexManagementController(AdminHousingComplexManagementService service,
-            IngestExecutionOwnershipService ownership, ComplexVerificationService verification,
-            HousingTypeImpactService typeImpacts) {
+            WriteOwnershipService ownership, HousingTypeImpactService typeImpacts) {
         this.service = service;
         this.ownership = ownership;
-        this.verification = verification;
         this.typeImpacts = typeImpacts;
     }
 
@@ -57,19 +51,6 @@ public class AdminHousingComplexManagementController {
             @RequestParam(defaultValue = "false") boolean recruiting,
             @RequestParam(defaultValue = "false") boolean missingCoordinates) {
         return new ApiResponse<>(service.search(search, verification, recruiting, missingCoordinates));
-    }
-
-    @GetMapping("/{id}/verification")
-    public ApiResponse<ComplexVerificationResponse> verification(@PathVariable long id) {
-        return new ApiResponse<>(verification.detail(id));
-    }
-
-    @PostMapping("/{id}/verification/reviews")
-    public ApiResponse<ComplexVerificationResponse> review(@PathVariable long id,
-            @Valid @RequestBody ComplexReviewRequest request, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(verification.review(id, request, principal.getName()));
-        }
     }
 
     @GetMapping("/{id}")

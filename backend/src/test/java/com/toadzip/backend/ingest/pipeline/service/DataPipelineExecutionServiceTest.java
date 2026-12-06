@@ -16,14 +16,14 @@ import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.ingest.collection.configuration.ExternalDataIngestProperties;
 import com.toadzip.backend.ingest.collection.history.service.SourceCollectionRecoveryService;
-import com.toadzip.backend.ingest.exception.exception.DataPipelineExecutionNotFoundException;
-import com.toadzip.backend.ingest.exception.exception.IngestAlreadyRunningException;
-import com.toadzip.backend.ingest.exception.exception.IngestServiceKeyMissingException;
-import com.toadzip.backend.ingest.pipeline.repository.IngestOwnershipLostException;
-import com.toadzip.backend.ingest.exception.exception.InvalidIngestRequestException;
+import com.toadzip.backend.ingest.exception.DataPipelineExecutionNotFoundException;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
+import com.toadzip.backend.ingest.exception.IngestServiceKeyMissingException;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.lh.collection.repository.external.LhAnnouncementUnavailableException;
-import com.toadzip.backend.ingest.exception.exception.RetiredIngestOperationException;
+import com.toadzip.backend.ingest.exception.RetiredIngestOperationException;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecution;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
@@ -31,7 +31,7 @@ import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionTrigger;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -69,10 +69,10 @@ class DataPipelineExecutionServiceTest {
     private DataPipelineRunner runner;
 
     @Mock
-    private DataPipelineExecutionLock executionLock;
+    private WriteOwnershipLock executionLock;
 
     @Mock
-    private DataPipelineExecutionLock.Lease lease;
+    private WriteOwnershipLock.Lease lease;
 
     @Mock
     private DataPipelineExecutionRepository executionRepository;
@@ -96,7 +96,7 @@ class DataPipelineExecutionServiceTest {
     @BeforeEach
     void setUp() {
         lenient().when(executionLock.tryAcquire())
-                .thenReturn(Optional.of(mock(DataPipelineExecutionLock.Lease.class)));
+                .thenReturn(Optional.of(mock(WriteOwnershipLock.Lease.class)));
         lenient().doReturn(heartbeatTask).when(heartbeatExecutor).scheduleWithFixedDelay(
                 any(Runnable.class),
                 anyLong(),
@@ -405,7 +405,7 @@ class DataPipelineExecutionServiceTest {
         when(executionLock.tryAcquire(any(UUID.class))).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.start(DataPipelineType.ANNOUNCEMENT_REFINEMENT))
-                .isInstanceOf(IngestAlreadyRunningException.class)
+                .isInstanceOf(WriteOwnershipUnavailableException.class)
                 .hasMessage("데이터 수집·정제 작업이 이미 실행 중입니다.");
     }
 
@@ -444,7 +444,7 @@ class DataPipelineExecutionServiceTest {
         executionStateService.startStep(accepted.executionId(), DataPipelineStep.MAP_LH_ANNOUNCEMENTS);
         ArgumentCaptor<Runnable> heartbeat = ArgumentCaptor.forClass(Runnable.class);
         verify(heartbeatExecutor).scheduleWithFixedDelay(heartbeat.capture(), anyLong(), anyLong(), any());
-        doThrow(new IngestOwnershipLostException()).when(lease).verifyHeld();
+        doThrow(new WriteOwnershipLostException()).when(lease).verifyHeld();
 
         heartbeat.getValue().run();
 

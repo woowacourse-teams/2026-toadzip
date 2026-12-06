@@ -1,6 +1,6 @@
 package com.toadzip.backend.notification.service;
 
-import com.toadzip.backend.admin.dto.AdminPage;
+import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.notification.dto.AdminNotificationDelivery;
 import com.toadzip.backend.notification.repository.AdminNotificationDeliveryRepository;
 import lombok.RequiredArgsConstructor;

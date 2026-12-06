@@ -1,6 +1,6 @@
 package com.toadzip.backend.ingest.pipeline.controller;
 
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpMethod;
@@ -11,9 +11,9 @@ public class IngestExecutionLockInterceptor implements HandlerInterceptor {
     private static final String PIPELINE_PATH = "/api/admin/ingest/pipelines/";
     private static final String LEASE_ATTRIBUTE =
             IngestExecutionLockInterceptor.class.getName() + ".lease";
-    private final IngestExecutionOwnershipService ownershipService;
+    private final WriteOwnershipService ownershipService;
 
-    public IngestExecutionLockInterceptor(IngestExecutionOwnershipService ownershipService) {
+    public IngestExecutionLockInterceptor(WriteOwnershipService ownershipService) {
         this.ownershipService = ownershipService;
     }
 
@@ -38,7 +38,7 @@ public class IngestExecutionLockInterceptor implements HandlerInterceptor {
             Exception exception
     ) {
         Object lease = request.getAttribute(LEASE_ATTRIBUTE);
-        if (lease instanceof IngestExecutionOwnershipService.Execution acquiredLease) {
+        if (lease instanceof WriteOwnershipService.Execution acquiredLease) {
             acquiredLease.close();
         }
     }

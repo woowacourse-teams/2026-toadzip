@@ -3,10 +3,10 @@ package com.toadzip.backend.ingest.collection.repository.external;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.toadzip.backend.ingest.collection.myhome.announcement.domain.MyHomeAnnouncementSourceSnapshot;
-import com.toadzip.backend.ingest.collection.myhome.announcement.dto.MyHomeAnnouncementCollectionRequest;
-import com.toadzip.backend.ingest.collection.myhome.repository.MyHomePageParser;
-import com.toadzip.backend.ingest.collection.myhome.announcement.service.MyHomeAnnouncementCollectionBuffer;
+import com.toadzip.backend.ingest.myhome.collection.announcement.domain.MyHomeAnnouncementSourceSnapshot;
+import com.toadzip.backend.ingest.myhome.collection.announcement.dto.MyHomeAnnouncementCollectionRequest;
+import com.toadzip.backend.ingest.myhome.collection.repository.MyHomePageParser;
+import com.toadzip.backend.ingest.myhome.collection.announcement.service.MyHomeAnnouncementCollectionBuffer;
 import com.toadzip.backend.ingest.collection.paging.domain.SourcePage;
 import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;

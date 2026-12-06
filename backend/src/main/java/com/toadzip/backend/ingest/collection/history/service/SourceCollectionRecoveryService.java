@@ -2,7 +2,7 @@ package com.toadzip.backend.ingest.collection.history.service;
 
 import com.toadzip.backend.ingest.collection.history.domain.CollectionSource;
 import com.toadzip.backend.ingest.collection.history.repository.SourceCollectionRecordRepository;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
@@ -35,7 +35,7 @@ public class SourceCollectionRecoveryService {
     }
 
     /** 개별 수집도 전역 실행 잠금 안에서만 실행되므로, 이 잠금을 쥔 동안 남은 RUNNING은 중단된 수집이다. */
-    public void recoverUnlinkedCollections(DataPipelineExecutionLock.Lease lease) {
+    public void recoverUnlinkedCollections(WriteOwnershipLock.Lease lease) {
         Instant recoveredAt = clock.instant();
         try {
             independentTransaction.executeWithoutResult(status -> recover(recoveredAt, lease));
@@ -44,7 +44,7 @@ public class SourceCollectionRecoveryService {
         }
     }
 
-    private void recover(Instant recoveredAt, DataPipelineExecutionLock.Lease lease) {
+    private void recover(Instant recoveredAt, WriteOwnershipLock.Lease lease) {
         lease.verifyHeld();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override

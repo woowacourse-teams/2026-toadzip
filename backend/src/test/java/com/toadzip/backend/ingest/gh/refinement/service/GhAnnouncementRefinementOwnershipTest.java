@@ -11,9 +11,9 @@ import static org.mockito.Mockito.when;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
-import com.toadzip.backend.ingest.pipeline.repository.IngestOwnershipLostException;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
-import com.toadzip.backend.ingest.pipeline.service.IngestWriteOwnershipGuard;
+import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import com.toadzip.backend.ingest.refinement.service.BoardRevisionLinker;
 import com.toadzip.backend.ingest.refinement.service.SourceRefinementRunner;
 import com.toadzip.backend.ingest.refinement.repository.AnnouncementRefinementFailureStore;
@@ -31,15 +31,15 @@ class GhAnnouncementRefinementOwnershipTest {
     void 실행_소유권을_잃으면_남은_원천을_시도하지_않고_예외를_전파한다() {
         var sources = mock(GhAnnouncementSourceRepository.class);
         var refiner = mock(GhAnnouncementRefiner.class);
-        var guard = mock(IngestWriteOwnershipGuard.class);
+        var guard = mock(WriteOwnershipGuard.class);
         var targets = List.of(source("1"), source("2"), source("3"));
         when(sources.findAllByPbancNoIn(List.of("1", "2", "3"))).thenReturn(targets);
-        doThrow(new IngestOwnershipLostException()).when(guard).verifyWrite();
+        doThrow(new WriteOwnershipLostException()).when(guard).verifyWrite();
         var service = new GhAnnouncementRefinementService(sources, mock(HousingComplexRepository.class), refiner,
                 new SourceRefinementRunner(mock(PlatformTransactionManager.class), guard,
                         mock(AnnouncementRefinementFailureStore.class), Clock.systemUTC()), mock(BoardRevisionLinker.class));
 
-        assertThatThrownBy(() -> service.begin().refinePage(List.of("1", "2", "3"))).isInstanceOf(IngestOwnershipLostException.class);
+        assertThatThrownBy(() -> service.begin().refinePage(List.of("1", "2", "3"))).isInstanceOf(WriteOwnershipLostException.class);
 
         verify(guard, times(1)).verifyWrite();
         verifyNoInteractions(refiner);

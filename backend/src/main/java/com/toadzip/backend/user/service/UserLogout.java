@@ -1,6 +1,5 @@
 package com.toadzip.backend.user.service;
 
-import com.toadzip.backend.admin.service.AdminAuthenticationAuditService;
 import com.toadzip.backend.global.exception.RequestTraceIdResolver;
 import com.toadzip.backend.notification.dto.NotificationDeviceBinding;
 import com.toadzip.backend.notification.service.NotificationPushDeviceService;

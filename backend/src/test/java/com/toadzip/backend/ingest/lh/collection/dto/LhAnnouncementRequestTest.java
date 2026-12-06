@@ -2,7 +2,6 @@ package com.toadzip.backend.ingest.lh.collection.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import java.net.URI;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

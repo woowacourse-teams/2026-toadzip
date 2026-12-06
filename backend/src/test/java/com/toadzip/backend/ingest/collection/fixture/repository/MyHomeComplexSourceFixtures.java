@@ -1,7 +1,7 @@
 package com.toadzip.backend.ingest.collection.fixture.repository;
 
-import com.toadzip.backend.ingest.collection.myhome.complex.domain.projection.MyHomeComplexSourceView;
-import com.toadzip.backend.ingest.collection.myhome.complex.repository.MyHomeComplexCollectionRepository;
+import com.toadzip.backend.ingest.myhome.collection.complex.domain.projection.MyHomeComplexSourceView;
+import com.toadzip.backend.ingest.myhome.collection.complex.repository.MyHomeComplexCollectionRepository;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;

@@ -1,10 +1,10 @@
 package com.toadzip.backend.ingest.pipeline.service;
 
 import com.toadzip.backend.ingest.collection.configuration.ExternalDataIngestProperties;
-import com.toadzip.backend.ingest.exception.exception.IngestAlreadyRunningException;
-import com.toadzip.backend.ingest.exception.exception.IngestServiceKeyMissingException;
-import com.toadzip.backend.ingest.exception.exception.InvalidIngestRequestException;
-import com.toadzip.backend.ingest.pipeline.repository.IngestOwnershipLostException;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
+import com.toadzip.backend.ingest.exception.IngestServiceKeyMissingException;
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.ingest.lh.collection.repository.external.LhAnnouncementUnavailableException;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineCollectionScope;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecution;
@@ -13,7 +13,7 @@ import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse;
 import com.toadzip.backend.ingest.pipeline.dto.DataPipelineReadinessResponse;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -37,7 +37,7 @@ public class DataPipelineExecutionService {
             "데이터 수집·정제 작업이 이미 실행 중입니다.";
 
     private final DataPipelineRunner runner;
-    private final DataPipelineExecutionLock executionLock;
+    private final WriteOwnershipLock executionLock;
     private final DataPipelineExecutionStateService executionStateService;
     private final DataPipelineExecutionRecovery recovery;
     private final DataPipelineHeartbeat heartbeat;
@@ -49,7 +49,7 @@ public class DataPipelineExecutionService {
 
     public DataPipelineExecutionService(
             DataPipelineRunner runner,
-            DataPipelineExecutionLock executionLock,
+            WriteOwnershipLock executionLock,
             DataPipelineExecutionStateService executionStateService,
             DataPipelineExecutionRecovery recovery,
             DataPipelineHeartbeat heartbeat,
@@ -93,7 +93,7 @@ public class DataPipelineExecutionService {
     }
 
     /**
-     * 자동 실행을 시작한다. 다른 실행이 잠금을 잡고 있으면 관리자 실행과 같이 {@link IngestAlreadyRunningException}으로 거절한다.
+     * 자동 실행을 시작한다. 다른 실행이 잠금을 잡고 있으면 관리자 실행과 같이 {@link WriteOwnershipUnavailableException}으로 거절한다.
      *
      * @param collectionScope 이번 실행의 수집 범위. 범위를 나눠 받지 않는 유형은 null이다.
      */
@@ -115,8 +115,8 @@ public class DataPipelineExecutionService {
             throw new IngestServiceKeyMissingException();
         }
         UUID executionId = UUID.randomUUID();
-        DataPipelineExecutionLock.Lease lease = executionLock.tryAcquire(executionId)
-                .orElseThrow(() -> new IngestAlreadyRunningException(ALREADY_RUNNING_MESSAGE));
+        WriteOwnershipLock.Lease lease = executionLock.tryAcquire(executionId)
+                .orElseThrow(() -> new WriteOwnershipUnavailableException(ALREADY_RUNNING_MESSAGE));
         DataPipelineExecution execution;
         try (var ignored = IngestExecutionScope.open(lease)) {
             Instant startedAt = Instant.now(clock);
@@ -158,7 +158,7 @@ public class DataPipelineExecutionService {
     private void execute(
             UUID executionId,
             DataPipelineType type,
-            DataPipelineExecutionLock.Lease lease,
+            WriteOwnershipLock.Lease lease,
             ScheduledFuture<?> heartbeatTask,
             String traceId,
             String actor,
@@ -174,7 +174,7 @@ public class DataPipelineExecutionService {
             lease.verifyHeld();
             runAndRecordOutcome(executionId, type, actor, identifiers);
         }
-        catch (IngestOwnershipLostException exception) {
+        catch (WriteOwnershipLostException exception) {
             failures.recordAtCurrentStep(executionId, type, exception.getMessage(), DataPipelineFailureCause.TRANSIENT,
                     null);
             log.warn("데이터 수집·정제 실행 소유권 소실: executionId={}", executionId);

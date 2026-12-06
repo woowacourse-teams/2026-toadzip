@@ -23,8 +23,8 @@ import com.toadzip.backend.ingest.collection.repository.external.ExternalDataReq
 import com.toadzip.backend.ingest.collection.service.CollectionServiceTestFixture;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallCounter;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallFailureException;
-import com.toadzip.backend.ingest.pipeline.repository.IngestExecutionOwnershipRepository;
-import com.toadzip.backend.ingest.pipeline.service.IngestWriteOwnershipGuard;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipRepository;
+import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import com.toadzip.backend.global.config.PostgresTestDatabases;
 import java.time.Clock;
 import java.time.Instant;
@@ -74,7 +74,7 @@ import tools.jackson.databind.json.JsonMapper;
         initializers = LhLeaseCatalogStorageIntegrationTest.SchemaInitializer.class)
 @Import({LhLeaseCatalogCollector.class, LhLeaseCatalogStorageService.class, SourceCollectionRecordService.class,
         LhLeaseCatalogApiRepository.class, LhLeaseCatalogPageParser.class,
-        IngestWriteOwnershipGuard.class, IngestExecutionOwnershipRepository.class})
+        WriteOwnershipGuard.class, WriteOwnershipRepository.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

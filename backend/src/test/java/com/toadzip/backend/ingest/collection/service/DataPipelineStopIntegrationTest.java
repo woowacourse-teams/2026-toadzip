@@ -5,12 +5,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
-import com.toadzip.backend.ingest.collection.myhome.complex.dto.MyHomeComplexCollectionReport;
-import com.toadzip.backend.ingest.collection.myhome.complex.service.MyHomeComplexCollectionService;
+import com.toadzip.backend.ingest.myhome.collection.complex.dto.MyHomeComplexCollectionReport;
+import com.toadzip.backend.ingest.myhome.collection.complex.service.MyHomeComplexCollectionService;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionMonitor;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionQueryService;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionService;
@@ -39,7 +39,7 @@ class DataPipelineStopIntegrationTest {
     @Autowired private DataPipelineExecutionService service;
     @Autowired private DataPipelineExecutionQueryService query;
     @Autowired private DataPipelineExecutionStateService stateService;
-    @Autowired private DataPipelineExecutionLock executionLock;
+    @Autowired private WriteOwnershipLock executionLock;
     @Autowired private ExternalDataRetryExecutor retryExecutor;
     @MockitoBean private MyHomeComplexCollectionService collectionService;
     @MockitoBean(name = "dataPipelineExecutor") private Executor executor;

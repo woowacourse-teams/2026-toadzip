@@ -2,7 +2,6 @@ package com.toadzip.backend.ingest.lh.collection.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.toadzip.backend.ingest.lh.collection.domain.LhProviderPolicy;
 import org.junit.jupiter.api.Test;
 
 class LhProviderPolicyTest {

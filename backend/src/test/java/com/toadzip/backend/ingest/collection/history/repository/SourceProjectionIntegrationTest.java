@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.toadzip.backend.ingest.lh.collection.detail.repository.LhAnnouncementDetailSourceReader;
 import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
 import com.toadzip.backend.ingest.lh.collection.supply.repository.LhAnnouncementSupplySourceReader;
-import com.toadzip.backend.ingest.collection.myhome.announcement.repository.MyHomeAnnouncementSourceReader;
+import com.toadzip.backend.ingest.myhome.collection.announcement.repository.MyHomeAnnouncementSourceReader;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -18,7 +18,7 @@ import com.toadzip.backend.ingest.lh.collection.supply.repository.LhAnnouncement
 import com.toadzip.backend.ingest.lh.collection.supply.repository.VerifiedLhSupplyReplacementStore;
 import com.toadzip.backend.ingest.lh.collection.supply.domain.EmptyLhSupplyReplacementException;
 import com.toadzip.backend.ingest.lh.collection.supply.domain.IncompleteLhSupplyReplacementException;
-import com.toadzip.backend.ingest.pipeline.service.IngestWriteOwnershipGuard;
+import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -45,7 +45,7 @@ public class LhAnnouncementStorageService {
     private final VerifiedLhSupplyReplacementStore approvals;
 
 
-    private final IngestWriteOwnershipGuard ownership;
+    private final WriteOwnershipGuard ownership;
 
     private final Clock clock;
 

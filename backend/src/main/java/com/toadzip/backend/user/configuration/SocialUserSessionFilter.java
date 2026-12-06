@@ -1,6 +1,6 @@
 package com.toadzip.backend.user.configuration;
 
-import com.toadzip.backend.admin.domain.AdminRole;
+import com.toadzip.backend.user.domain.AdminRole;
 import com.toadzip.backend.global.security.SecurityErrorResponseWriter;
 import com.toadzip.backend.user.repository.UserRepository;
 import com.toadzip.backend.user.service.SocialSessions;

@@ -16,6 +16,11 @@ com.toadzip.backend
 ├── announcement
 ├── eligibility
 ├── interest
+├── ingest
+│   ├── lh          원천별 패키지 아래에 collection·refinement 같은 단계를 둔다
+│   ├── myhome
+│   └── pipeline
+├── quality
 └── global
 ```
 
@@ -56,6 +61,35 @@ Domain에는 JPA 매핑을 허용한다. Entity 응답 금지와 계층별 책�
   순환해서는 안 된다.
 - 공유 트랜잭션은 호출 Service가 범위와 실패 처리를 소유한다.
 - 결합을 끊어야 할 실제 필요가 생기기 전에는 이벤트를 추가하지 않는다.
+
+## 기능 패키지 의존 방향
+
+공고·단지 데이터를 다루는 기능은 아래 순서에서 위쪽이 아래쪽만 참조한다.
+
+```text
+admin → quality → ingest → announcement → location → housing → datachange · writeownership → global
+```
+
+| 패키지 | 맡는 일 |
+|---|---|
+| `admin` | 관리자 로그인 화면 계약, 보안 필터 체인, 운영 현황 |
+| `quality` | 등록된 공고·단지를 수집 원천과 대조하고 검수하는 관리자 기능. LH 공고 수집 품질 조회(`ingest.lh.quality`)와는 다르다 |
+| `ingest` | 원천 수집·정제. 원천별 패키지(`lh`, `gh`, `sh`, `myhome`) 아래에 단계를 둔다 |
+| `location` | 주소 조회와 좌표 변환 |
+| `datachange` | 관리자 변경 이력, 변경 충돌 응답, 관리자 데이터 관리 API 표시 |
+| `writeownership` | 수집·정제와 관리자 보정이 함께 쓰는 공고·단지 쓰기 소유권 |
+
+- `announcement`와 `housing`은 `ingest`를 참조하지 않는다. 수집 쪽 데이터가 필요하면 필요한 쪽이 인터페이스를
+  정의하고 `ingest`가 구현한다(예: `AnnouncementSourceFailures`, `LhSourceSupplyRows`).
+- 등록값과 원천을 함께 봐야 하는 관리자 기능은 `quality`에 둔다.
+- 다른 기능은 `admin`을 참조하지 않는다. 여러 기능이 쓰는 관리자 공용 타입은 `datachange`나 `global`에 두고,
+  공고·단지 관리자 목록이 함께 쓰는 검색 조건과 요약은 `housing.dto`에 둔다.
+
+알려진 예외는 다음과 같다.
+
+- `housing`이 `announcement`를 참조하는 기존 코드(모집 상태 조회 등)가 남아 있다. 새로 늘리지 않는다.
+- 단지 병합(`MyHomeComplexMergeStore`)은 단지 ID를 가진 테이블을 SQL로 직접 다시 가리킨다. `quality`의
+  `complex_comparison_links`도 포함되므로 그 테이블을 바꿀 때 함께 본다.
 
 ## 패키지 기준
 

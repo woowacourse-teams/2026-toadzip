@@ -1,7 +1,7 @@
 package com.toadzip.backend.ingest.location.repository.external;
 
-import com.toadzip.backend.ingest.exception.exception.InvalidIngestRequestException;
-import com.toadzip.backend.ingest.location.domain.LocationSummaryRecord;
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
+import com.toadzip.backend.location.domain.LocationSummaryRecord;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;

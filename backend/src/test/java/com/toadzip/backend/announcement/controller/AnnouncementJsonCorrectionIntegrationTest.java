@@ -23,7 +23,7 @@ import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import com.toadzip.backend.notification.NotificationFixtures;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -61,12 +61,12 @@ class AnnouncementJsonCorrectionIntegrationTest {
     @Autowired private ObjectMapper json;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
-    @MockitoBean private IngestExecutionOwnershipService ownership;
+    @MockitoBean private WriteOwnershipService ownership;
 
     @BeforeEach
     void lease() {
         org.mockito.Mockito.when(ownership.acquire()).thenAnswer(call ->
-                org.mockito.Mockito.mock(IngestExecutionOwnershipService.Execution.class));
+                org.mockito.Mockito.mock(WriteOwnershipService.Execution.class));
     }
 
     @Test

@@ -5,14 +5,14 @@ import static com.toadzip.backend.ingest.failure.domain.IngestFailureStatus.RESO
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.toadzip.backend.ingest.enrichment.domain.LhAnnouncementEnrichmentFailure;
-import com.toadzip.backend.ingest.enrichment.domain.LhAnnouncementEnrichmentFailureReason;
-import com.toadzip.backend.ingest.enrichment.domain.LhHouseholdEnrichmentFailure;
-import com.toadzip.backend.ingest.enrichment.domain.LhHouseholdEnrichmentFailureReason;
-import com.toadzip.backend.ingest.mapping.domain.MyHomeAnnouncementMappingFailure;
-import com.toadzip.backend.ingest.mapping.domain.MyHomeAnnouncementMappingFailureReason;
-import com.toadzip.backend.ingest.mapping.domain.MyHomeComplexMappingFailure;
-import com.toadzip.backend.ingest.mapping.domain.MyHomeComplexMappingFailureReason;
+import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailure;
+import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailureReason;
+import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailure;
+import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailureReason;
+import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailure;
+import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailureReason;
+import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeComplexMappingFailure;
+import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeComplexMappingFailureReason;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.stream.Stream;

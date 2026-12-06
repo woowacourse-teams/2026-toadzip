@@ -4,7 +4,7 @@ import com.toadzip.backend.announcement.dto.request.VerifiedApplicationSchedules
 import com.toadzip.backend.announcement.dto.request.VerifiedLhRevisionRequest;
 import com.toadzip.backend.announcement.service.VerifiedApplicationScheduleService;
 import com.toadzip.backend.announcement.service.VerifiedLhRevisionService;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -20,10 +20,10 @@ public class VerifiedAnnouncementController {
 
     private final VerifiedApplicationScheduleService scheduleService;
     private final VerifiedLhRevisionService revisionService;
-    private final IngestExecutionOwnershipService ownershipService;
+    private final WriteOwnershipService ownershipService;
 
     public VerifiedAnnouncementController(VerifiedApplicationScheduleService scheduleService,
-            VerifiedLhRevisionService revisionService, IngestExecutionOwnershipService ownershipService) {
+            VerifiedLhRevisionService revisionService, WriteOwnershipService ownershipService) {
         this.scheduleService = scheduleService;
         this.revisionService = revisionService;
         this.ownershipService = ownershipService;

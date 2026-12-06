@@ -1,10 +1,10 @@
 package com.toadzip.backend.announcement.controller;
 
-import com.toadzip.backend.admin.controller.AdminManagementApi;
+import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrection;
 import com.toadzip.backend.announcement.service.AnnouncementJsonCorrectionService;
 import com.toadzip.backend.global.response.ApiResponse;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/announcements/{id}/json-corrections")
 public class AnnouncementJsonCorrectionController {
     private final AnnouncementJsonCorrectionService service;
-    private final IngestExecutionOwnershipService ownership;
+    private final WriteOwnershipService ownership;
 
     @GetMapping
     public ApiResponse<AnnouncementJsonCorrection.Workspace> workspace(@PathVariable long id) {

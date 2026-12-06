@@ -1,9 +1,9 @@
 package com.toadzip.backend.ingest.pipeline.service;
 
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
-import com.toadzip.backend.ingest.collection.myhome.complex.dto.api.MyHomeComplexCollectionCommand;
-import com.toadzip.backend.ingest.collection.myhome.complex.service.MyHomeComplexCollectionService;
-import com.toadzip.backend.ingest.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
+import com.toadzip.backend.ingest.myhome.collection.complex.dto.api.MyHomeComplexCollectionCommand;
+import com.toadzip.backend.ingest.myhome.collection.complex.service.MyHomeComplexCollectionService;
+import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
 import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
 import com.toadzip.backend.ingest.gh.refinement.service.GhAnnouncementRefinementService;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
@@ -11,8 +11,8 @@ import com.toadzip.backend.ingest.lh.collection.leasecatalog.dto.api.LhLeaseCata
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
-import com.toadzip.backend.ingest.mapping.service.MyHomeComplexMappingService;
-import com.toadzip.backend.ingest.mapping.service.MyHomeInitialRegistrationExecutionService;
+import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeComplexMappingService;
+import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeInitialRegistrationExecutionService;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecution;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.dto.BoardCollectionRefinementReport;

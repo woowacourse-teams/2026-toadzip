@@ -19,7 +19,6 @@ import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectionLinkRepository;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQueryApiRepository;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQuerySourceRepository;
-import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailureRepository;

@@ -19,7 +19,7 @@ import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
 import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import com.toadzip.backend.interest.domain.BookmarkType;
 import com.toadzip.backend.interest.repository.BookmarkRepository;
 import com.toadzip.backend.notification.NotificationFixtures;
@@ -65,11 +65,11 @@ class UnconfirmedAnnouncementIntegrationTest {
     @Autowired private AnnouncementAttachmentRepository attachments;
     @Autowired private NotificationAudienceRepository audiences;
     @Autowired private NotificationOutboxRepository outbox;
-    @MockitoBean private IngestExecutionOwnershipService ownership;
+    @MockitoBean private WriteOwnershipService ownership;
 
     @BeforeEach
     void isolateOwnershipFromTestTransaction() {
-        when(ownership.acquire()).thenAnswer(invocation -> mock(IngestExecutionOwnershipService.Execution.class));
+        when(ownership.acquire()).thenAnswer(invocation -> mock(WriteOwnershipService.Execution.class));
     }
 
     @Test

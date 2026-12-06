@@ -1,7 +1,7 @@
 package com.toadzip.backend.ingest.refinement.service;
 
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.ingest.pipeline.service.IngestWriteOwnershipGuard;
+import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import com.toadzip.backend.ingest.refinement.repository.AnnouncementRefinementFailureStore;
 import java.time.Clock;
 import org.springframework.stereotype.Component;
@@ -14,12 +14,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class SourceRefinementRunner {
 
     private final TransactionTemplate transactions;
-    private final IngestWriteOwnershipGuard ownershipGuard;
+    private final WriteOwnershipGuard ownershipGuard;
     private final AnnouncementRefinementFailureStore failureStore;
     private final Clock clock;
 
     public SourceRefinementRunner(PlatformTransactionManager transactionManager,
-            IngestWriteOwnershipGuard ownershipGuard, AnnouncementRefinementFailureStore failureStore, Clock clock) {
+            WriteOwnershipGuard ownershipGuard, AnnouncementRefinementFailureStore failureStore, Clock clock) {
         this.ownershipGuard = ownershipGuard;
         this.failureStore = failureStore;
         this.clock = clock;

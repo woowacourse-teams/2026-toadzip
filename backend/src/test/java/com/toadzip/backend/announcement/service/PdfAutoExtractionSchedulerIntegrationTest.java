@@ -49,8 +49,8 @@ import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -123,14 +123,14 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private PdfPublicationReviewController reviews;
     @Autowired private AnnouncementScheduleRepository schedules;
-    @Autowired private IngestExecutionOwnershipService ownership;
+    @Autowired private WriteOwnershipService ownership;
     @Autowired private HousingComplexRepository housingComplexes;
     @MockitoBean private AnnouncementAttachmentClient client;
     /** 스파이는 판정 중의 실제 DB 호출 지점에서 일시 오류나 동시 변경을 일으키는 데 쓴다. */
     @MockitoSpyBean private PdfPublicationDecisions decisions;
     @MockitoSpyBean private PdfExtractionJobRepository jobs;
     @MockitoSpyBean private HousingTypeRepository housingTypes;
-    @MockitoSpyBean private DataPipelineExecutionLock executionLock;
+    @MockitoSpyBean private WriteOwnershipLock executionLock;
 
     /** 첨부 서버가 돌려주는 PDF. 만들 때마다 문서 ID가 달라지므로 같은 PDF를 올리는 경우는 이 바이트를 쓴다. */
     private byte[] attachmentPdf;

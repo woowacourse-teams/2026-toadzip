@@ -1,6 +1,6 @@
 package com.toadzip.backend.housing.service;
 
-import com.toadzip.backend.admin.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.housing.dto.response.HousingTypeImpact;
 import com.toadzip.backend.housing.repository.HousingTypeImpactRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;

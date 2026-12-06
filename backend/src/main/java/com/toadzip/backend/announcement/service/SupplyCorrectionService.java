@@ -1,9 +1,9 @@
 package com.toadzip.backend.announcement.service;
 
-import com.toadzip.backend.admin.domain.AdminDataChange;
-import com.toadzip.backend.admin.exception.AdminDataConflictException;
-import com.toadzip.backend.admin.exception.AdminDataStaleException;
-import com.toadzip.backend.admin.repository.AdminDataChangeRepository;
+import com.toadzip.backend.datachange.domain.AdminDataChange;
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataStaleException;
+import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.SupplyCorrectionRecord;
 import com.toadzip.backend.announcement.domain.SupplyRow;

@@ -27,8 +27,8 @@ import com.toadzip.backend.ingest.collection.repository.external.DataGoKrOpenApi
 import com.toadzip.backend.ingest.collection.service.CollectionServiceTestFixture;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallCounter;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallFailureException;
-import com.toadzip.backend.ingest.pipeline.repository.IngestExecutionOwnershipRepository;
-import com.toadzip.backend.ingest.pipeline.service.IngestWriteOwnershipGuard;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipRepository;
+import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import com.toadzip.backend.global.config.PostgresTestDatabases;
@@ -85,7 +85,7 @@ import tools.jackson.databind.json.JsonMapper;
         LhAnnouncementCatalogWriteLock.class,
         LhAnnouncementCatalogApiRepository.class,
         LhAnnouncementCircuitBreaker.class, LhAnnouncementCatalogPageParser.class,
-        IngestWriteOwnershipGuard.class, IngestExecutionOwnershipRepository.class})
+        WriteOwnershipGuard.class, WriteOwnershipRepository.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

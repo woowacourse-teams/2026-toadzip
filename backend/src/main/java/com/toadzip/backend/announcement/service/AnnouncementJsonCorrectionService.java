@@ -1,8 +1,8 @@
 package com.toadzip.backend.announcement.service;
 
-import com.toadzip.backend.admin.domain.AdminDataChange;
-import com.toadzip.backend.admin.exception.AdminDataConflictException;
-import com.toadzip.backend.admin.repository.AdminDataChangeRepository;
+import com.toadzip.backend.datachange.domain.AdminDataChange;
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
@@ -27,8 +27,7 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementScheduleRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
-import com.toadzip.backend.ingest.enrichment.repository.LhAnnouncementEnrichmentFailureStore;
-import com.toadzip.backend.ingest.mapping.repository.MyHomeAnnouncementMappingFailureStore;
+import com.toadzip.backend.announcement.repository.AnnouncementSourceFailures;
 import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
 import jakarta.validation.Validator;
 import java.util.ArrayList;
@@ -66,8 +65,7 @@ public class AnnouncementJsonCorrectionService {
     private final SupplyCorrectionService supplies;
     private final AnnouncementHousingTypeWriter housingTypes;
     private final AdminAnnouncementImportJson importJson;
-    private final MyHomeAnnouncementMappingFailureStore mappingFailures;
-    private final LhAnnouncementEnrichmentFailureStore enrichmentFailures;
+    private final List<AnnouncementSourceFailures> sourceFailures;
     private final ObjectMapper json;
     private final Validator validator;
     private final NotificationOutboxRepository notificationOutbox;
@@ -164,8 +162,7 @@ public class AnnouncementJsonCorrectionService {
     /** PDF 보정은 공고를 원문 기준으로 맞추므로 이 공고에 남은 정제·보강 실패를 해결한 관리자와 함께 해결로 바꾼다. */
     private void resolveFailures(String identifier, String actor) {
         if (identifier == null || identifier.isBlank()) { return; }
-        mappingFailures.resolveByAdmin(identifier, actor);
-        enrichmentFailures.resolveByAdmin(identifier, actor);
+        sourceFailures.forEach(failures -> failures.resolveByAdmin(identifier, actor));
     }
 
     private Prepared prepare(long id, Request request) {

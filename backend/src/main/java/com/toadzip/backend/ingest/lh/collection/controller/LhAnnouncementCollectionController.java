@@ -6,7 +6,7 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAn
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
 import com.toadzip.backend.ingest.lh.collection.supply.dto.VerifiedLhSupplyReplacementRequest;
 import com.toadzip.backend.ingest.lh.collection.supply.service.VerifiedLhSupplyReplacementService;
-import com.toadzip.backend.ingest.exception.exception.InvalidIngestRequestException;
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import lombok.RequiredArgsConstructor;

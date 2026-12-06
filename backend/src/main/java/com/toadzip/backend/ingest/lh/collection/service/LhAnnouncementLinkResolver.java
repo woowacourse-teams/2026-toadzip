@@ -5,8 +5,7 @@ import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementCollectionL
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectionLinkRepository;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver.Candidate;
-import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver;
-import com.toadzip.backend.ingest.collection.myhome.announcement.domain.projection.MyHomeAnnouncementSourceView;
+import com.toadzip.backend.ingest.myhome.collection.announcement.domain.projection.MyHomeAnnouncementSourceView;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementLinkResolutionException.Reason;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

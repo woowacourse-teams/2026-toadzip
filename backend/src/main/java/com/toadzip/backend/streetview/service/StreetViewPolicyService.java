@@ -1,9 +1,9 @@
 package com.toadzip.backend.streetview.service;
 
-import com.toadzip.backend.admin.domain.AdminDataChange;
-import com.toadzip.backend.admin.dto.AdminChangeResponse;
-import com.toadzip.backend.admin.exception.AdminDataConflictException;
-import com.toadzip.backend.admin.repository.AdminDataChangeRepository;
+import com.toadzip.backend.datachange.domain.AdminDataChange;
+import com.toadzip.backend.datachange.dto.AdminChangeResponse;
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.streetview.domain.StreetViewPolicy;
 import com.toadzip.backend.streetview.dto.StreetViewPolicyResponse;
 import com.toadzip.backend.streetview.dto.StreetViewPolicyUpdateRequest;

@@ -1,7 +1,7 @@
 package com.toadzip.backend.user.service;
 
-import com.toadzip.backend.admin.domain.AdminDataChange;
-import com.toadzip.backend.admin.repository.AdminDataChangeRepository;
+import com.toadzip.backend.datachange.domain.AdminDataChange;
+import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.exception.AdminRoleRevokedException;
 import com.toadzip.backend.user.exception.AdminUserNotFoundException;

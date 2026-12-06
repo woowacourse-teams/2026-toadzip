@@ -15,10 +15,10 @@ import com.toadzip.backend.ingest.collection.configuration.ExternalDataIngestPro
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.collection.history.service.SourceCollectionRecoveryService;
-import com.toadzip.backend.ingest.collection.myhome.complex.service.MyHomeComplexCollectionService;
-import com.toadzip.backend.ingest.enrichment.dto.LhHousingTypeHouseholdEnrichmentReport;
-import com.toadzip.backend.ingest.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
-import com.toadzip.backend.ingest.exception.exception.RetiredIngestOperationException;
+import com.toadzip.backend.ingest.myhome.collection.complex.service.MyHomeComplexCollectionService;
+import com.toadzip.backend.ingest.lh.enrichment.dto.LhHousingTypeHouseholdEnrichmentReport;
+import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
+import com.toadzip.backend.ingest.exception.RetiredIngestOperationException;
 import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
 import com.toadzip.backend.ingest.gh.refinement.service.GhAnnouncementRefinementService;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
@@ -27,15 +27,15 @@ import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCo
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementSharedRequestCollector;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
-import com.toadzip.backend.ingest.mapping.dto.MyHomeComplexMappingReport;
-import com.toadzip.backend.ingest.mapping.service.MyHomeComplexMappingService;
-import com.toadzip.backend.ingest.mapping.service.MyHomeInitialRegistrationExecutionService;
+import com.toadzip.backend.ingest.myhome.mapping.dto.MyHomeComplexMappingReport;
+import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeComplexMappingService;
+import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeInitialRegistrationExecutionService;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineCollectionScope;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
@@ -192,7 +192,7 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
                 mock(LhHousingTypeHouseholdEnrichmentService.class);
         DataPipelineExecutionService service = service(
                 runner(mappingService, enrichmentService),
-                mock(DataPipelineExecutionLock.Lease.class)
+                mock(WriteOwnershipLock.Lease.class)
         );
 
         long executionCount = executionRepository.count();
@@ -218,7 +218,7 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
                 ExternalDataCollectionReport.empty("lh-announcement-detail")
         );
         DataPipelineRunner runner = runner(catalogService, collectionService);
-        DataPipelineExecutionLock.Lease lease = mock(DataPipelineExecutionLock.Lease.class);
+        WriteOwnershipLock.Lease lease = mock(WriteOwnershipLock.Lease.class);
         DataPipelineExecutionService service = service(runner, lease);
 
         service.start(DataPipelineType.ANNOUNCEMENT_COLLECTION);
@@ -259,7 +259,7 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
         );
         DataPipelineExecutionService service = service(
                 runner(catalogService, collectionService),
-                mock(DataPipelineExecutionLock.Lease.class)
+                mock(WriteOwnershipLock.Lease.class)
         );
 
         var failed = service.start(DataPipelineType.ANNOUNCEMENT_COLLECTION);
@@ -295,7 +295,7 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
                 ExternalDataCollectionReport.empty("lh-announcement-supply"),
                 new ExternalDataCollectionReport("lh-announcement-detail", 1, 1, 1)));
         var service = service(runner(catalogService, collectionService, refinementService),
-                mock(DataPipelineExecutionLock.Lease.class));
+                mock(WriteOwnershipLock.Lease.class));
 
         var accepted = service.start(DataPipelineType.ANNOUNCEMENT_SYNC);
         var failed = query().find(accepted.executionId());
@@ -332,7 +332,7 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
                 ExternalDataCollectionReport.empty("lh-announcement-supply"),
                 ExternalDataCollectionReport.empty("lh-announcement-detail")));
         var service = service(runner(successfulCatalogService(), collectionService, refinementService),
-                mock(DataPipelineExecutionLock.Lease.class));
+                mock(WriteOwnershipLock.Lease.class));
 
         var accepted = service.startScheduled(DataPipelineType.ANNOUNCEMENT_SYNC, STARTED_AT, scope);
         var failed = executionRepository.findByExecutionId(accepted.executionId()).orElseThrow();
@@ -349,7 +349,7 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
         when(catalogService.collect())
                 .thenReturn(new ExternalDataCollectionReport("lh-announcement-catalog", 0, 1, 0, 0, 1));
         var service = service(runner(catalogService, collectionService, refinementService),
-                mock(DataPipelineExecutionLock.Lease.class));
+                mock(WriteOwnershipLock.Lease.class));
 
         var accepted = service.start(DataPipelineType.ANNOUNCEMENT_SYNC);
         var result = query().find(accepted.executionId());
@@ -401,9 +401,9 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
 
     private DataPipelineExecutionService service(
             DataPipelineRunner runner,
-            DataPipelineExecutionLock.Lease lease
+            WriteOwnershipLock.Lease lease
     ) {
-        DataPipelineExecutionLock executionLock = mock(DataPipelineExecutionLock.class);
+        WriteOwnershipLock executionLock = mock(WriteOwnershipLock.class);
         when(executionLock.tryAcquire(any(UUID.class))).thenReturn(Optional.of(lease));
         ScheduledExecutorService heartbeatExecutor = mock(ScheduledExecutorService.class);
         ScheduledFuture<?> heartbeatTask = mock(ScheduledFuture.class);
@@ -429,7 +429,7 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
     private DataPipelineExecutionQueryService query() {
         return new DataPipelineExecutionQueryService(executionRepository,
                 new DataPipelineExecutionMapper(JsonMapper.builder().build()),
-                new DataPipelineExecutionRecovery(mock(DataPipelineExecutionLock.class), executionStateService,
+                new DataPipelineExecutionRecovery(mock(WriteOwnershipLock.class), executionStateService,
                         mock(SourceCollectionRecoveryService.class), Clock.fixed(STARTED_AT, ZoneOffset.UTC)));
     }
 

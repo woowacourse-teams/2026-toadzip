@@ -6,9 +6,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.toadzip.backend.ingest.exception.exception.IngestAlreadyRunningException;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,16 +22,16 @@ import org.springframework.mock.web.MockHttpServletResponse;
 class IngestExecutionLockInterceptorTest {
 
     @Mock
-    private DataPipelineExecutionLock executionLock;
+    private WriteOwnershipLock executionLock;
 
     @Mock
-    private DataPipelineExecutionLock.Lease lease;
+    private WriteOwnershipLock.Lease lease;
 
     private IngestExecutionLockInterceptor interceptor;
 
     @BeforeEach
     void setUp() {
-        interceptor = new IngestExecutionLockInterceptor(new IngestExecutionOwnershipService(executionLock));
+        interceptor = new IngestExecutionLockInterceptor(new WriteOwnershipService(executionLock));
     }
 
     @Test
@@ -51,7 +51,7 @@ class IngestExecutionLockInterceptorTest {
         MockHttpServletRequest request = request("POST", "/api/admin/ingest/myhome/complexes");
 
         assertThatThrownBy(() -> interceptor.preHandle(request, response(), new Object()))
-                .isInstanceOf(IngestAlreadyRunningException.class)
+                .isInstanceOf(WriteOwnershipUnavailableException.class)
                 .hasMessage("다른 데이터 수집·정제 작업이 이미 실행 중입니다.");
     }
 

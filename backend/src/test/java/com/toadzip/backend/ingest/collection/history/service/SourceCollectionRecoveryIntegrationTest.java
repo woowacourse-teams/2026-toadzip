@@ -19,11 +19,11 @@ import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuerySource
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementCollectionRequest;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQuerySourceRepository;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
-import com.toadzip.backend.ingest.pipeline.repository.IngestOwnershipLostException;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionMapper;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionQueryService;
@@ -103,7 +103,7 @@ class SourceCollectionRecoveryIntegrationTest {
     void 실제_실행_잠금이_풀린_뒤에만_이력_조회가_만료_기록을_복구한다() {
         UUID id = execution(STARTED_AT);
         var running = record(id, STARTED_AT);
-        var lock = new DataPipelineExecutionLock(dataSource);
+        var lock = new WriteOwnershipLock(dataSource);
         var service = queryService(lock);
         try {
             try (var lease = lock.tryAcquire(id).orElseThrow()) {
@@ -144,7 +144,7 @@ class SourceCollectionRecoveryIntegrationTest {
     void 실행_잠금이_유지되는_동안_이력_조회는_만료_실행과_수집_기록을_보존한다() {
         UUID id = execution(STARTED_AT);
         var running = record(id, STARTED_AT);
-        var lock = mock(DataPipelineExecutionLock.class);
+        var lock = mock(WriteOwnershipLock.class);
         when(lock.tryAcquire()).thenReturn(Optional.empty());
         entityManager.clear();
 
@@ -319,7 +319,7 @@ class SourceCollectionRecoveryIntegrationTest {
         var withoutExecution = records.saveAndFlush(SourceCollectionRecord.start(
                 UUID.randomUUID(), UUID.randomUUID(), source, Map.of(), STARTED_AT));
         try {
-            queryService(new DataPipelineExecutionLock(dataSource)).history(0, 100);
+            queryService(new WriteOwnershipLock(dataSource)).history(0, 100);
 
             assertThat(records.findById(withoutId.getId()).orElseThrow().getStatus())
                     .isEqualTo(CollectionStatus.FAILED);
@@ -354,7 +354,7 @@ class SourceCollectionRecoveryIntegrationTest {
         var previousRow = jdbc.queryForMap("SELECT * FROM lh_announcement_detail_rows WHERE source_id = ?",
                 source.getId());
         try {
-            var service = queryService(new DataPipelineExecutionLock(dataSource));
+            var service = queryService(new WriteOwnershipLock(dataSource));
             service.history(0, 100);
             service.history(0, 100);
 
@@ -389,7 +389,7 @@ class SourceCollectionRecoveryIntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void 파이프라인_실행_중에는_개별_수집_복구를_다음_조회로_미룬다() {
         var orphan = record(null, STARTED_AT);
-        var globalLock = new DataPipelineExecutionLock(dataSource);
+        var globalLock = new WriteOwnershipLock(dataSource);
         try {
             try (var ignored = globalLock.tryAcquire().orElseThrow()) {
                 queryService(globalLock).history(0, 100);
@@ -411,7 +411,7 @@ class SourceCollectionRecoveryIntegrationTest {
         var linked = record(id, RECOVERED_AT);
         var orphan = record(null, STARTED_AT);
         try {
-            queryService(new DataPipelineExecutionLock(dataSource)).history(0, 100);
+            queryService(new WriteOwnershipLock(dataSource)).history(0, 100);
 
             assertThat(records.findById(orphan.getId()).orElseThrow().getStatus()).isEqualTo(CollectionStatus.FAILED);
             assertThat(records.findById(linked.getId()).orElseThrow().getStatus()).isEqualTo(CollectionStatus.RUNNING);
@@ -428,7 +428,7 @@ class SourceCollectionRecoveryIntegrationTest {
         var orphan = record(null, STARTED_AT);
         UUID id = null;
         try {
-            var result = pipelineService(new DataPipelineExecutionLock(dataSource))
+            var result = pipelineService(new WriteOwnershipLock(dataSource))
                     .start(DataPipelineType.COMPLEX_COLLECTION);
             id = result.executionId();
 
@@ -450,7 +450,7 @@ class SourceCollectionRecoveryIntegrationTest {
             jdbc.execute("ALTER TABLE source_collection_records ADD CONSTRAINT test_reject_orphan_recovery "
                     + "CHECK (id <> '" + second.getId() + "'::uuid OR status <> 'FAILED')");
             try {
-                queryService(new DataPipelineExecutionLock(dataSource)).history(0, 100);
+                queryService(new WriteOwnershipLock(dataSource)).history(0, 100);
 
                 assertThat(records.findById(first.getId()).orElseThrow().getStatus())
                         .isEqualTo(CollectionStatus.RUNNING);
@@ -459,7 +459,7 @@ class SourceCollectionRecoveryIntegrationTest {
             } finally {
                 jdbc.execute("ALTER TABLE source_collection_records DROP CONSTRAINT test_reject_orphan_recovery");
             }
-            queryService(new DataPipelineExecutionLock(dataSource)).history(0, 100);
+            queryService(new WriteOwnershipLock(dataSource)).history(0, 100);
             assertThat(records.findById(first.getId()).orElseThrow().getStatus()).isEqualTo(CollectionStatus.FAILED);
             assertThat(records.findById(second.getId()).orElseThrow().getStatus()).isEqualTo(CollectionStatus.FAILED);
         } finally {
@@ -473,8 +473,8 @@ class SourceCollectionRecoveryIntegrationTest {
     void 커밋_직전에_실행_잠금_소유권을_잃으면_개별_수집_복구를_롤백한다() {
         var orphan = records.saveAndFlush(SourceCollectionRecord.start(UUID.randomUUID(), null,
                 CollectionSource.MYHOME_COMPLEX, Map.of(), STARTED_AT));
-        var lease = mock(DataPipelineExecutionLock.Lease.class);
-        doNothing().doThrow(new IngestOwnershipLostException()).when(lease).verifyHeld();
+        var lease = mock(WriteOwnershipLock.Lease.class);
+        doNothing().doThrow(new WriteOwnershipLostException()).when(lease).verifyHeld();
         var recovery = new SourceCollectionRecoveryService(records,
                 transactionManager, Clock.fixed(RECOVERED_AT, ZoneOffset.UTC));
         try {
@@ -489,21 +489,21 @@ class SourceCollectionRecoveryIntegrationTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void 조회_복구_중에는_다른_인스턴스의_새_파이프라인이_실행_잠금을_얻지_못한다() throws Exception {
-        var globalLock = new DataPipelineExecutionLock(dataSource);
+        var globalLock = new WriteOwnershipLock(dataSource);
         var recoveryStarted = new CompletableFuture<Void>();
         var releaseRecovery = new CountDownLatch(1);
         var recovery = blockingRecovery(recoveryStarted, releaseRecovery);
         var service = queryService(globalLock, recovery);
-        Optional<DataPipelineExecutionLock.Lease> competingLease = Optional.empty();
+        Optional<WriteOwnershipLock.Lease> competingLease = Optional.empty();
         try (var executor = Executors.newSingleThreadExecutor()) {
             var history = CompletableFuture.supplyAsync(() -> service.history(0, 100), executor);
             try {
                 recoveryStarted.get(5, TimeUnit.SECONDS);
-                competingLease = new DataPipelineExecutionLock(dataSource).tryAcquire();
+                competingLease = new WriteOwnershipLock(dataSource).tryAcquire();
 
                 assertThat(competingLease).isEmpty();
             } finally {
-                competingLease.ifPresent(DataPipelineExecutionLock.Lease::close);
+                competingLease.ifPresent(WriteOwnershipLock.Lease::close);
                 releaseRecovery.countDown();
                 history.get(5, TimeUnit.SECONDS);
             }
@@ -540,26 +540,26 @@ class SourceCollectionRecoveryIntegrationTest {
         return RECOVERED_AT.minusSeconds(120);
     }
 
-    private DataPipelineExecutionLock unlockedPipelineLock() {
-        var lock = mock(DataPipelineExecutionLock.class);
-        when(lock.tryAcquire()).thenReturn(Optional.of(mock(DataPipelineExecutionLock.Lease.class)));
+    private WriteOwnershipLock unlockedPipelineLock() {
+        var lock = mock(WriteOwnershipLock.class);
+        when(lock.tryAcquire()).thenReturn(Optional.of(mock(WriteOwnershipLock.Lease.class)));
         return lock;
     }
 
-    private DataPipelineExecutionQueryService queryService(DataPipelineExecutionLock lock) {
+    private DataPipelineExecutionQueryService queryService(WriteOwnershipLock lock) {
         return queryService(lock, new SourceCollectionRecoveryService(records,
                 transactionManager, Clock.fixed(RECOVERED_AT, ZoneOffset.UTC)));
     }
 
     private DataPipelineExecutionQueryService queryService(
-            DataPipelineExecutionLock lock, SourceCollectionRecoveryService recovery
+            WriteOwnershipLock lock, SourceCollectionRecoveryService recovery
     ) {
         return new DataPipelineExecutionQueryService(executions,
                 new DataPipelineExecutionMapper(JsonMapper.builder().build()),
                 new DataPipelineExecutionRecovery(lock, states, recovery, Clock.fixed(RECOVERED_AT, ZoneOffset.UTC)));
     }
 
-    private DataPipelineExecutionService pipelineService(DataPipelineExecutionLock lock) {
+    private DataPipelineExecutionService pipelineService(WriteOwnershipLock lock) {
         var heartbeatExecutor = mock(ScheduledExecutorService.class);
         when(heartbeatExecutor.scheduleWithFixedDelay(any(), anyLong(), anyLong(), any()))
                 .thenReturn(mock(ScheduledFuture.class));

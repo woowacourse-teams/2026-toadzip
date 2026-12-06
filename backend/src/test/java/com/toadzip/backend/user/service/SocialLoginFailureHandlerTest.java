@@ -1,6 +1,5 @@
 package com.toadzip.backend.user.service;
 
-import com.toadzip.backend.admin.service.AdminAuthenticationAuditService;
 import com.toadzip.backend.notification.service.NotificationPushDeviceService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
