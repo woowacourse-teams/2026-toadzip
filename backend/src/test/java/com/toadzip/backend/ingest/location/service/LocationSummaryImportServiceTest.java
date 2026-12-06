@@ -7,11 +7,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.toadzip.backend.ingest.collection.myhome.complex.repository.MyHomeComplexSourceReader;
-import com.toadzip.backend.ingest.exception.exception.InvalidIngestRequestException;
-import com.toadzip.backend.ingest.location.repository.LocationSummaryStore;
+import com.toadzip.backend.location.service.UtmKCoordinateConverter;
+import com.toadzip.backend.ingest.myhome.collection.complex.repository.MyHomeComplexSourceReader;
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
+import com.toadzip.backend.location.repository.LocationSummaryStore;
 import com.toadzip.backend.ingest.location.repository.external.LocationSummaryFileParser;
-import com.toadzip.backend.ingest.mapping.service.MyHomeInitialRegistrationService;
+import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeInitialRegistrationService;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import java.io.IOException;
 import java.util.List;

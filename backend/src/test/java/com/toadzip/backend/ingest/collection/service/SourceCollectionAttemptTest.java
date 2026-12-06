@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.ingest.collection.history.dto.SourceCollectionRequest;
 import com.toadzip.backend.ingest.collection.history.service.SourceCollectionRecordService;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock.Lease;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock.Lease;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionMonitor;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineStoppedException;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;

@@ -1,6 +1,6 @@
 package com.toadzip.backend.announcement.repository;
 
-import com.toadzip.backend.admin.dto.AdminSearch;
+import com.toadzip.backend.housing.dto.request.AdminSearch;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.domain.AnnouncementHousingComplex;

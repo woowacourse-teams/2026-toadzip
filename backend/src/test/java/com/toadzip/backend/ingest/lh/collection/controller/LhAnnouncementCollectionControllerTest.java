@@ -14,12 +14,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
-import com.toadzip.backend.ingest.lh.collection.controller.LhAnnouncementCollectionController;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
 import com.toadzip.backend.ingest.lh.collection.supply.service.VerifiedLhSupplyReplacementService;
-import com.toadzip.backend.ingest.exception.exception.IngestAlreadyRunningException;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
 import com.toadzip.backend.ingest.pipeline.configuration.DataPipelineExecutionWebConfiguration;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import java.net.URI;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,12 +50,12 @@ class LhAnnouncementCollectionControllerTest {
     private VerifiedLhSupplyReplacementService replacementService;
 
     @MockitoBean
-    private IngestExecutionOwnershipService ownershipService;
+    private WriteOwnershipService ownershipService;
 
     @TestConfiguration
     static class LockWebConfiguration {
         @Bean
-        WebMvcConfigurer executionLockConfigurer(IngestExecutionOwnershipService ownershipService) {
+        WebMvcConfigurer executionLockConfigurer(WriteOwnershipService ownershipService) {
             return new DataPipelineExecutionWebConfiguration(ownershipService);
         }
     }
@@ -105,7 +104,7 @@ class LhAnnouncementCollectionControllerTest {
     @Test
     void LH_상세_수집의_중복_실행은_409를_반환한다() throws Exception {
         when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL))
-                .thenThrow(new IngestAlreadyRunningException(
+                .thenThrow(new WriteOwnershipUnavailableException(
                         "lh-announcement-detail 수집이 이미 실행 중입니다."
                 ));
 

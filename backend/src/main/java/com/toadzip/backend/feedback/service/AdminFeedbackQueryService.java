@@ -1,6 +1,6 @@
 package com.toadzip.backend.feedback.service;
 
-import com.toadzip.backend.admin.dto.AdminPage;
+import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.feedback.domain.Feedback;
 import com.toadzip.backend.feedback.domain.FeedbackStatus;
 import com.toadzip.backend.feedback.dto.FeedbackStatusCounts;

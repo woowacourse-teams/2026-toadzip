@@ -1,12 +1,10 @@
 package com.toadzip.backend.announcement.controller;
 
-import com.toadzip.backend.admin.controller.AdminManagementApi;
+import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.announcement.dto.correction.SupplyCorrection;
 import com.toadzip.backend.announcement.service.SupplyCorrectionService;
-import com.toadzip.backend.announcement.service.SupplyReviewService;
-import com.toadzip.backend.announcement.dto.correction.SupplyReview;
 import com.toadzip.backend.global.response.ApiResponse;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -26,25 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/announcements/{id}/supply-corrections")
 public class SupplyCorrectionController {
     private final SupplyCorrectionService service;
-    private final IngestExecutionOwnershipService ownership;
-    private final SupplyReviewService reviews;
+    private final WriteOwnershipService ownership;
 
     @GetMapping
     public ApiResponse<SupplyCorrection.Workspace> workspace(@PathVariable long id) {
         return new ApiResponse<>(service.workspace(id));
-    }
-
-    @GetMapping("/reviews")
-    public ApiResponse<SupplyReview.Overview> reviews(@PathVariable long id) {
-        return new ApiResponse<>(reviews.overview(id));
-    }
-
-    @PostMapping("/reviews")
-    public ApiResponse<SupplyReview.Overview> review(@PathVariable long id,
-            @Valid @RequestBody SupplyReview.Request request, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(reviews.record(id, request, principal.getName()));
-        }
     }
 
     @PostMapping("/preview")

@@ -18,7 +18,7 @@ import com.toadzip.backend.announcement.repository.external.AnnouncementAttachme
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import java.io.IOException;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -55,7 +55,7 @@ class AutoRunSettingOverrideIntegrationTest {
     @MockitoSpyBean private PdfPublicationDecisions decisions;
     @MockitoSpyBean private PdfExtractionJobRepository jobs;
     @MockitoSpyBean private HousingTypeRepository housingTypes;
-    @MockitoSpyBean private DataPipelineExecutionLock executionLock;
+    @MockitoSpyBean private WriteOwnershipLock executionLock;
 
     @BeforeEach
     void setUp() throws IOException {

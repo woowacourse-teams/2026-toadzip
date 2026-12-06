@@ -1,6 +1,6 @@
 package com.toadzip.backend.streetview.controller;
 
-import com.toadzip.backend.admin.dto.AdminChangeResponse;
+import com.toadzip.backend.datachange.dto.AdminChangeResponse;
 import com.toadzip.backend.global.exception.ErrorResponse;
 import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.streetview.dto.StreetViewPolicyResponse;

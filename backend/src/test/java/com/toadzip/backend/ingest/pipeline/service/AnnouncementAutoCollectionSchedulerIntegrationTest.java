@@ -18,7 +18,7 @@ import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecution;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -58,7 +58,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
     @Autowired private AnnouncementAutoCollectionScheduler scheduler;
     @Autowired private AutoRunSettingService settings;
     @Autowired private DataPipelineExecutionRepository executions;
-    @Autowired private DataPipelineExecutionLock executionLock;
+    @Autowired private WriteOwnershipLock executionLock;
     @Autowired private LhCatalogStorageFixtures catalog;
     @Autowired private MeterRegistry meters;
     @Autowired private JdbcClient jdbc;

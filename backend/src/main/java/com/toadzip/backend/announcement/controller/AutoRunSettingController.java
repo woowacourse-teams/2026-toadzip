@@ -1,6 +1,6 @@
 package com.toadzip.backend.announcement.controller;
 
-import com.toadzip.backend.admin.controller.AdminManagementApi;
+import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.announcement.dto.request.AutoRunChangeRequest;
 import com.toadzip.backend.announcement.dto.response.AutoRunStatus;
 import com.toadzip.backend.announcement.service.AutoRunSettingService;

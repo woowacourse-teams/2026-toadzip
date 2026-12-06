@@ -5,16 +5,17 @@ import static com.toadzip.backend.ingest.location.service.LocationSummaryZipFixt
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.toadzip.backend.location.service.RoadAddressGeocodingService;
 import com.toadzip.backend.ingest.collection.fixture.MyHomeSourceViews;
 import com.toadzip.backend.ingest.collection.fixture.repository.MyHomeComplexSourceFixtures;
-import com.toadzip.backend.ingest.collection.myhome.complex.domain.MyHomeComplexSourceSnapshot;
-import com.toadzip.backend.ingest.collection.myhome.complex.domain.projection.MyHomeComplexSourceView;
-import com.toadzip.backend.ingest.exception.exception.InvalidIngestRequestException;
-import com.toadzip.backend.ingest.location.repository.RoadAddressLocationRepository;
-import com.toadzip.backend.ingest.mapping.domain.InitialRegistrationStatus;
-import com.toadzip.backend.ingest.mapping.dto.InitialRegistrationLocationRequest;
-import com.toadzip.backend.ingest.mapping.repository.InitialRegistrationTargetRepository;
-import com.toadzip.backend.ingest.mapping.service.MyHomeInitialRegistrationService;
+import com.toadzip.backend.ingest.myhome.collection.complex.domain.MyHomeComplexSourceSnapshot;
+import com.toadzip.backend.ingest.myhome.collection.complex.domain.projection.MyHomeComplexSourceView;
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
+import com.toadzip.backend.location.repository.RoadAddressLocationRepository;
+import com.toadzip.backend.ingest.myhome.mapping.domain.InitialRegistrationStatus;
+import com.toadzip.backend.ingest.myhome.mapping.dto.InitialRegistrationLocationRequest;
+import com.toadzip.backend.ingest.myhome.mapping.repository.InitialRegistrationTargetRepository;
+import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeInitialRegistrationService;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import java.io.IOException;
 import java.math.BigDecimal;

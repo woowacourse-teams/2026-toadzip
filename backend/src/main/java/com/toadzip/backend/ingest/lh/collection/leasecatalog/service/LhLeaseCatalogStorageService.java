@@ -6,7 +6,7 @@ import com.toadzip.backend.ingest.lh.collection.leasecatalog.domain.LhLeaseCatal
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.dto.LhLeaseCatalogCollectedResponse;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.dto.LhLeaseCatalogCollectionRequest;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.repository.LhLeaseCatalogSourceRepository;
-import com.toadzip.backend.ingest.pipeline.service.IngestWriteOwnershipGuard;
+import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +20,7 @@ public class LhLeaseCatalogStorageService {
 
     private final LhLeaseCatalogSourceRepository repository;
     private final SourceCollectionRecordService records;
-    private final IngestWriteOwnershipGuard ownershipGuard;
+    private final WriteOwnershipGuard ownershipGuard;
     private final Clock clock;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

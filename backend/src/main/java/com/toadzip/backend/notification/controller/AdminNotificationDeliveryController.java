@@ -1,6 +1,6 @@
 package com.toadzip.backend.notification.controller;
 
-import com.toadzip.backend.admin.dto.AdminPage;
+import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.notification.dto.AdminNotificationDelivery;
 import com.toadzip.backend.notification.service.AdminNotificationDeliveryQueryService;

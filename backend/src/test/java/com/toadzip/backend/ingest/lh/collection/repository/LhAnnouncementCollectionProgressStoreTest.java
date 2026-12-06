@@ -4,9 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
-import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectedAtReader;
-import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectionLinkRepository;
-import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectionProgressStore;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;

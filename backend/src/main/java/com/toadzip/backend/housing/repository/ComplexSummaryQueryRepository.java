@@ -1,6 +1,6 @@
 package com.toadzip.backend.housing.repository;
 
-import com.toadzip.backend.admin.dto.AdminSearch;
+import com.toadzip.backend.housing.dto.request.AdminSearch;
 import com.toadzip.backend.housing.domain.ComplexSort;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import jakarta.persistence.EntityManager;

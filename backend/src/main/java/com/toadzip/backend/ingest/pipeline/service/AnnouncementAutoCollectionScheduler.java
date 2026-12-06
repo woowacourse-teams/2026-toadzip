@@ -3,7 +3,7 @@ package com.toadzip.backend.ingest.pipeline.service;
 import com.toadzip.backend.announcement.service.AutoRunSettingService;
 import com.toadzip.backend.global.config.SchedulingConfig;
 import com.toadzip.backend.ingest.collection.configuration.ExternalDataIngestProperties;
-import com.toadzip.backend.ingest.exception.exception.IngestAlreadyRunningException;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
 import com.toadzip.backend.ingest.pipeline.domain.AutoCollectionPolicy;
 import com.toadzip.backend.ingest.pipeline.domain.AutoCollectionRecord;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
@@ -102,7 +102,7 @@ public class AnnouncementAutoCollectionScheduler {
             log.info("event=ingest.auto.started type={} scope={} executionId={}",
                     plan.type(), plan.collectionScope(), accepted.executionId());
         }
-        catch (IngestAlreadyRunningException exception) {
+        catch (WriteOwnershipUnavailableException exception) {
             log.info("event=ingest.auto.skipped type={} reason=already_running", plan.type());
         }
     }

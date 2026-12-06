@@ -1,6 +1,6 @@
 package com.toadzip.backend.admin.dto;
 
-import com.toadzip.backend.admin.domain.AdminRole;
+import com.toadzip.backend.user.domain.AdminRole;
 
 public record AdminSessionResponse(String loginIdentifier, AdminRole role) {
 

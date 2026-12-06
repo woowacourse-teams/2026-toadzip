@@ -2,10 +2,10 @@ package com.toadzip.backend.ingest.refinement.service;
 
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.domain.SourceRefinementFailure;
-import com.toadzip.backend.ingest.pipeline.repository.IngestOwnershipLostException;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineFailure;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
-import com.toadzip.backend.ingest.pipeline.service.IngestWriteOwnershipGuard;
+import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailure;
 import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailureReason;
 import com.toadzip.backend.ingest.refinement.repository.AnnouncementRefinementFailureStore;
@@ -39,7 +39,7 @@ public final class SourceRefinementRun<O extends Enum<O>> {
     private final String label;
     private final AgencyCode provider;
     private final TransactionTemplate transactions;
-    private final IngestWriteOwnershipGuard ownershipGuard;
+    private final WriteOwnershipGuard ownershipGuard;
     private final AnnouncementRefinementFailureStore failureStore;
     private final Clock clock;
     private final Map<O, Integer> outcomes;
@@ -51,7 +51,7 @@ public final class SourceRefinementRun<O extends Enum<O>> {
     private boolean reportsProgress;
 
     SourceRefinementRun(String label, AgencyCode provider, Class<O> outcomeType, TransactionTemplate transactions,
-            IngestWriteOwnershipGuard ownershipGuard, AnnouncementRefinementFailureStore failureStore, Clock clock) {
+            WriteOwnershipGuard ownershipGuard, AnnouncementRefinementFailureStore failureStore, Clock clock) {
         this.label = label;
         this.provider = provider;
         this.transactions = transactions;
@@ -187,7 +187,7 @@ public final class SourceRefinementRun<O extends Enum<O>> {
                 return work.get();
             }));
         }
-        catch (IngestOwnershipLostException lost) {
+        catch (WriteOwnershipLostException lost) {
             throw lost;
         }
         catch (RuntimeException failure) {

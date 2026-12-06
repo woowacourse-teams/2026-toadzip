@@ -1,6 +1,6 @@
 package com.toadzip.backend.streetview.controller;
 
-import com.toadzip.backend.admin.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.global.exception.ErrorResponse;
 import com.toadzip.backend.global.exception.RequestTraceIdResolver;
 import jakarta.servlet.http.HttpServletRequest;

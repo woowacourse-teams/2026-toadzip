@@ -1,6 +1,6 @@
 package com.toadzip.backend.announcement.service;
 
-import com.toadzip.backend.admin.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementNameClassification;

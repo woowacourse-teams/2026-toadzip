@@ -36,8 +36,8 @@ import com.toadzip.backend.ingest.collection.service.ExternalDataCallCounter;
 import com.toadzip.backend.ingest.collection.service.ExternalDataRetryExecutor;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallFailureException;
 import com.toadzip.backend.ingest.lh.collection.supply.domain.IncompleteLhSupplyReplacementException;
-import com.toadzip.backend.ingest.pipeline.repository.IngestExecutionOwnershipRepository;
-import com.toadzip.backend.ingest.pipeline.service.IngestWriteOwnershipGuard;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipRepository;
+import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
@@ -89,8 +89,8 @@ import tools.jackson.databind.json.JsonMapper;
         initializers = LhAnnouncementStorageIntegrationTest.SchemaInitializer.class)
 @Import({LhAnnouncementQueryCollector.class, LhAnnouncementStorageService.class, SourceCollectionRecordService.class,
         LhAnnouncementQueryApiRepository.class, LhSupplyResponseParser.class, LhDetailResponseParser.class,
-        VerifiedLhSupplyReplacementStore.class, IngestWriteOwnershipGuard.class,
-        IngestExecutionOwnershipRepository.class, LhAnnouncementSupplySourceReader.class})
+        VerifiedLhSupplyReplacementStore.class, WriteOwnershipGuard.class,
+        WriteOwnershipRepository.class, LhAnnouncementSupplySourceReader.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

@@ -1,10 +1,10 @@
 package com.toadzip.backend.announcement.service;
 
-import com.toadzip.backend.admin.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.announcement.domain.PdfExtractionInput.PublicationMode;
 import com.toadzip.backend.announcement.repository.PdfPublicationDecisions;
 import com.toadzip.backend.global.config.SchedulingConfig;
-import com.toadzip.backend.ingest.exception.exception.IngestAlreadyRunningException;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,7 +45,7 @@ class PdfPublicationScheduler {
             for (Long job : decisions.pending()) {
                 try {
                     service.process(job, mode);
-                } catch (IngestAlreadyRunningException busy) {
+                } catch (WriteOwnershipUnavailableException busy) {
                     // 수집·정제가 공고를 고치는 중이다. 결정을 남기지 않고 이번 주기를 끝내 다음 주기에 다시 판정한다.
                     return;
                 } catch (RuntimeException failure) {

@@ -6,9 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
-import com.toadzip.backend.admin.domain.AdminDataChange;
-import com.toadzip.backend.admin.exception.AdminDataConflictException;
-import com.toadzip.backend.admin.repository.AdminDataChangeRepository;
+import com.toadzip.backend.datachange.domain.AdminDataChange;
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.streetview.dto.StreetViewPolicyUpdateRequest;
 import java.util.List;
 import java.util.concurrent.Callable;

@@ -1,16 +1,17 @@
 package com.toadzip.backend.ingest.location.service;
 
-import com.toadzip.backend.ingest.collection.myhome.complex.repository.MyHomeComplexSourceReader;
-import com.toadzip.backend.ingest.exception.exception.InvalidIngestRequestException;
-import com.toadzip.backend.ingest.location.domain.LocationSummaryRecord;
-import com.toadzip.backend.ingest.location.domain.NormalizedRoadAddress;
-import com.toadzip.backend.ingest.location.domain.UtmKCoordinate;
+import com.toadzip.backend.location.service.UtmKCoordinateConverter;
+import com.toadzip.backend.ingest.myhome.collection.complex.repository.MyHomeComplexSourceReader;
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
+import com.toadzip.backend.location.domain.LocationSummaryRecord;
+import com.toadzip.backend.location.domain.NormalizedRoadAddress;
+import com.toadzip.backend.location.domain.UtmKCoordinate;
 import com.toadzip.backend.ingest.location.dto.LocationSummaryImportReport;
-import com.toadzip.backend.ingest.location.exception.RoadAddressGeocodingException;
-import com.toadzip.backend.ingest.location.repository.LocationSummaryStore;
+import com.toadzip.backend.location.exception.RoadAddressGeocodingException;
+import com.toadzip.backend.location.repository.LocationSummaryStore;
 import com.toadzip.backend.ingest.location.repository.external.LocationSummaryFileParseResult;
 import com.toadzip.backend.ingest.location.repository.external.LocationSummaryFileParser;
-import com.toadzip.backend.ingest.mapping.service.MyHomeInitialRegistrationService;
+import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeInitialRegistrationService;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
 import java.io.InputStream;
 import java.util.ArrayList;

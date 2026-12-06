@@ -4,7 +4,7 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnn
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogSourceReader;
 import com.toadzip.backend.ingest.lh.collection.domain.LhProviderPolicy;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
-import com.toadzip.backend.ingest.collection.myhome.announcement.domain.projection.MyHomeAnnouncementSourceView;
+import com.toadzip.backend.ingest.myhome.collection.announcement.domain.projection.MyHomeAnnouncementSourceView;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;

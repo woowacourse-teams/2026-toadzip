@@ -9,9 +9,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.toadzip.backend.admin.repository.AdminDataChangeRepository;
+import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import com.toadzip.backend.notification.NotificationFixtures;
 import jakarta.persistence.EntityManager;
 import java.util.UUID;
@@ -44,14 +44,14 @@ class AnnouncementJsonCorrectionRollbackIntegrationTest {
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactions;
-    @MockitoBean private IngestExecutionOwnershipService ownership;
+    @MockitoBean private WriteOwnershipService ownership;
     @MockitoSpyBean private AdminDataChangeRepository changes;
     private long announcementId;
 
     @Test
     void 공급정보_저장_후_이력이_실패하면_기본정보와_일정까지_전부_롤백한다() throws Exception {
         org.mockito.Mockito.when(ownership.acquire()).thenAnswer(call ->
-                org.mockito.Mockito.mock(IngestExecutionOwnershipService.Execution.class));
+                org.mockito.Mockito.mock(WriteOwnershipService.Execution.class));
         announcementId = new TransactionTemplate(transactions).execute(status -> {
             var fixtures = new NotificationFixtures(entities, jdbc);
             var announcement = fixtures.announcement(); fixtures.link(announcement, null);

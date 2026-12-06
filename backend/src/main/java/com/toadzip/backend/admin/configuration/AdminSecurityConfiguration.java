@@ -1,6 +1,6 @@
 package com.toadzip.backend.admin.configuration;
 
-import com.toadzip.backend.admin.domain.AdminRole;
+import com.toadzip.backend.user.domain.AdminRole;
 import com.toadzip.backend.global.security.JsonAccessDeniedHandler;
 import com.toadzip.backend.global.security.JsonAuthenticationEntryPoint;
 import com.toadzip.backend.global.security.SecurityErrorResponseWriter;

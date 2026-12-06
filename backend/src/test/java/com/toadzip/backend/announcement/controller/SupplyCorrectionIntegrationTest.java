@@ -9,8 +9,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.toadzip.backend.admin.quality.domain.QualityResource;
-import com.toadzip.backend.admin.quality.service.QualityComparisonService;
+import com.toadzip.backend.quality.domain.QualityResource;
+import com.toadzip.backend.quality.service.QualityComparisonService;
 import com.toadzip.backend.announcement.domain.AgencySupplyLine;
 import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
@@ -23,7 +23,8 @@ import com.toadzip.backend.announcement.domain.SupplySheetSeed;
 import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingType;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import com.toadzip.backend.notification.NotificationFixtures;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -67,13 +68,13 @@ class SupplyCorrectionIntegrationTest {
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private QualityComparisonService comparisons;
-    @MockitoBean private IngestExecutionOwnershipService ownership;
-    @MockitoBean private com.toadzip.backend.ingest.location.repository.external.JusoAddressClient juso;
+    @MockitoBean private WriteOwnershipService ownership;
+    @MockitoBean private com.toadzip.backend.location.repository.external.JusoAddressClient juso;
 
     @BeforeEach
     void lease() {
         org.mockito.Mockito.when(ownership.acquire()).thenAnswer(call ->
-                org.mockito.Mockito.mock(IngestExecutionOwnershipService.Execution.class));
+                org.mockito.Mockito.mock(WriteOwnershipService.Execution.class));
     }
 
     @Test
@@ -523,6 +524,19 @@ class SupplyCorrectionIntegrationTest {
     }
 
     @Test
+    void 수집_정제가_실행_중이면_공급_검토_기록을_INGEST_ALREADY_RUNNING_충돌로_거부하고_저장하지_않는다() throws Exception {
+        var row = fixture(); long id = row.getAnnouncement().getId();
+        var review = reviewRequest(id, "row:" + row.getId(), "householdCount");
+        org.mockito.Mockito.when(ownership.acquire()).thenThrow(new WriteOwnershipUnavailableException("다른 데이터 수집·정제 작업이 이미 실행 중입니다."));
+
+        mvc.perform(post(root(id) + "/reviews").with(user("reviewer").roles("ADMIN")).with(csrf())
+                        .contentType("application/json").content(json.writeValueAsString(review)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INGEST_ALREADY_RUNNING"));
+
+        reviews(id).andExpect(jsonPath("$.data.records").isEmpty());
+    }
+
+    @Test
     void 검토_기록도_권한과_CSRF_대상_버전_항목을_검증한다() throws Exception {
         var row = fixture(); long id = row.getAnnouncement().getId();
         var review = reviewRequest(id, "row:" + row.getId(), "householdCount");
@@ -855,9 +869,9 @@ class SupplyCorrectionIntegrationTest {
         var byParcel = complexAt("필지만 같은 단지", "서울특별시 중구 다른" + road + " 1", "NATIONAL_RENTAL", parcel);
         complexAt("같은 필지 행복주택", "서울특별시 중구 " + road + " 385", "HAPPY_HOUSING", parcel);
         entities.clear();
-        var exact = new com.toadzip.backend.ingest.location.domain.JusoAddress("서울특별시 중구 " + road + " 385",
+        var exact = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 " + road + " 385",
                 "서울특별시 중구 태평로1가 757", "1114010100", "111403100001", false, 385, 0, false, 757, 0);
-        var nextLot = new com.toadzip.backend.ingest.location.domain.JusoAddress("서울특별시 중구 " + road + " 387",
+        var nextLot = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 " + road + " 387",
                 "서울특별시 중구 태평로1가 757-1", "1114010100", "111403100001", false, 387, 0, false, 757, 1);
         org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 757", 5)).thenReturn(List.of(nextLot, exact));
 
@@ -875,18 +889,18 @@ class SupplyCorrectionIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
         // 주소 검색을 쓸 수 없으면 찾지 않고 관리자가 고르게 둔다.
         org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 759", 5)).thenThrow(
-                new com.toadzip.backend.ingest.location.exception.AddressLookupException("주소 검색을 사용할 수 없습니다.", true));
+                new com.toadzip.backend.location.exception.AddressLookupException("주소 검색을 사용할 수 없습니다.", true));
         mvc.perform(get(root(id) + "/same-address-complexes").with(user("admin").roles("ADMIN"))
                         .param("address", "서울특별시 중구 태평로1가 759"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
         // 같은 번지가 다른 동에도 있거나(필지 둘), 산 번지만 나오거나, 다른 동의 번지만 나오면 어느 곳인지 몰라 찾지 않는다.
-        var otherDong = new com.toadzip.backend.ingest.location.domain.JusoAddress("서울특별시 중구 " + road + " 9",
+        var otherDong = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 " + road + " 9",
                 "서울특별시 중구 태평로2가 760", "1114010200", "111403100001", false, 9, 0, false, 760, 0);
-        var mountain = new com.toadzip.backend.ingest.location.domain.JusoAddress("서울특별시 중구 " + road + " 385",
+        var mountain = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 " + road + " 385",
                 "서울특별시 중구 태평로1가 산 760", "1114010100", "111403100001", false, 385, 0, true, 760, 0);
-        var sameLotOtherDong = new com.toadzip.backend.ingest.location.domain.JusoAddress("서울특별시 중구 " + road + " 385",
+        var sameLotOtherDong = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 " + road + " 385",
                 "서울특별시 중구 태평로1가 761", "1114010100", "111403100001", false, 385, 0, false, 761, 0);
-        var sameLotOtherDong2 = new com.toadzip.backend.ingest.location.domain.JusoAddress("서울특별시 중구 " + road + " 1",
+        var sameLotOtherDong2 = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 " + road + " 1",
                 "서울특별시 중구 태평로1가 761", "1114010300", "111403100001", false, 1, 0, false, 761, 0);
         org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 760", 5)).thenReturn(List.of(otherDong, mountain));
         org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 761", 5)).thenReturn(List.of(sameLotOtherDong, sameLotOtherDong2));

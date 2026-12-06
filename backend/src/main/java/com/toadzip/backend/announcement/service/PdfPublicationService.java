@@ -26,9 +26,9 @@ import com.toadzip.backend.eligibility.dto.EligibilityRequests.DraftFromExtracti
 import com.toadzip.backend.eligibility.service.EligibilityExtractionDraftService;
 import com.toadzip.backend.eligibility.service.EligibilityRuleSetService;
 import com.toadzip.backend.housing.domain.RentalType;
-import com.toadzip.backend.ingest.exception.exception.IngestAlreadyRunningException;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService.Execution;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService.Execution;
 import jakarta.validation.Validator;
 import java.time.Clock;
 import java.time.Duration;
@@ -82,7 +82,7 @@ class PdfPublicationService {
     private final Validator validator;
     private final Clock clock;
     private final TransactionTemplate transactions;
-    private final IngestExecutionOwnershipService ownership;
+    private final WriteOwnershipService ownership;
 
     PdfPublicationService(PdfPublicationDecisions decisions, PdfExtractionJobRepository jobs,
             AnnouncementRepository announcements, AnnouncementAttachmentRepository attachments,
@@ -90,7 +90,7 @@ class PdfPublicationService {
             AnnouncementJsonCorrectionService corrections, PublicationCorrection proposals,
             EligibilityRuleSetService rules, EligibilityExtractionDraftService eligibility, ObjectMapper json,
             Validator validator, Clock clock, PlatformTransactionManager transactionManager,
-            IngestExecutionOwnershipService ownership) {
+            WriteOwnershipService ownership) {
         this.decisions = decisions;
         this.jobs = jobs;
         this.announcements = announcements;
@@ -113,7 +113,7 @@ class PdfPublicationService {
 
     /**
      * 공고문을 기관 서버에서 다시 받는 동안에는 DB 트랜잭션, 공고 행 잠금, 수집 실행 소유권을 잡지 않는다. 공고를 읽고 쓰는 판정과
-     * 적용만 소유권 안의 한 트랜잭션이다. 수집·정제가 돌고 있으면 판정하지 않고 IngestAlreadyRunningException을 던진다.
+     * 적용만 소유권 안의 한 트랜잭션이다. 수집·정제가 돌고 있으면 판정하지 않고 WriteOwnershipUnavailableException을 던진다.
      */
     public void process(long jobId, PublicationMode mode) {
         PdfExtractionJob job = jobs.findById(jobId).orElseThrow();
@@ -139,12 +139,12 @@ class PdfPublicationService {
     /**
      * 소유권 잠금은 잠금용 DB 연결을 얻지 못한 실패를 IllegalStateException으로 감싸 던지고, 저장소 예외 변환이 이를 다시
      * InvalidDataAccessApiUsageException으로 바꾼다. 어느 쪽이든 다시 하면 풀릴 수 있는 실패라 다음 주기에 다시 판정하도록 일시
-     * 오류로 바꾼다. 수집·정제가 돌고 있다는 IngestAlreadyRunningException만 그대로 올린다.
+     * 오류로 바꾼다. 수집·정제가 돌고 있다는 WriteOwnershipUnavailableException만 그대로 올린다.
      */
     private Execution acquireOwnership() {
         try {
             return ownership.acquire();
-        } catch (IngestAlreadyRunningException busy) {
+        } catch (WriteOwnershipUnavailableException busy) {
             throw busy;
         } catch (RuntimeException unavailable) {
             throw new TransientDataAccessResourceException("수집 실행 소유권을 확인하지 못했습니다.", unavailable);

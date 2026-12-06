@@ -13,7 +13,7 @@ import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.repository.UserRepository;
 import jakarta.persistence.EntityManager;
@@ -49,12 +49,12 @@ class AdminManagementIntegrationTest {
     }
 
     @org.springframework.test.context.bean.override.mockito.MockitoBean
-    private IngestExecutionOwnershipService ownership;
+    private WriteOwnershipService ownership;
 
     @org.junit.jupiter.api.BeforeEach
     void isolateOwnershipFromTestTransaction() {
         org.mockito.Mockito.when(ownership.acquire()).thenAnswer(invocation -> org.mockito.Mockito.mock(
-                IngestExecutionOwnershipService.Execution.class));
+                WriteOwnershipService.Execution.class));
     }
 
     @Autowired private MockMvc mvc;

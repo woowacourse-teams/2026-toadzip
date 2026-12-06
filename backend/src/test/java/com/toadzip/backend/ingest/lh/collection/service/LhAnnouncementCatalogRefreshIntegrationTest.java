@@ -14,8 +14,8 @@ import com.toadzip.backend.ingest.collection.fixture.repository.LhAnnouncementDe
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
 import com.toadzip.backend.ingest.collection.fixture.repository.MyHomeAnnouncementSourceFixtures;
 import com.toadzip.backend.ingest.collection.history.domain.CollectionSource;
-import com.toadzip.backend.ingest.collection.myhome.announcement.domain.MyHomeAnnouncementSourceSnapshot;
-import com.toadzip.backend.ingest.collection.myhome.announcement.domain.projection.MyHomeAnnouncementSourceView;
+import com.toadzip.backend.ingest.myhome.collection.announcement.domain.MyHomeAnnouncementSourceSnapshot;
+import com.toadzip.backend.ingest.myhome.collection.announcement.domain.projection.MyHomeAnnouncementSourceView;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailureRepository;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
@@ -27,8 +27,6 @@ import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollect
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQueryApiRepository;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQuerySourceRepository;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver.Candidate;
-import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver;
-import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import java.time.Clock;
 import java.time.Duration;

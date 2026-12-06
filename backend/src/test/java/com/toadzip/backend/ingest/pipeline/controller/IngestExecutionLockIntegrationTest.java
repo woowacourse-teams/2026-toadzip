@@ -5,8 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.toadzip.backend.ingest.collection.myhome.complex.service.MyHomeComplexCollectionService;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
+import com.toadzip.backend.ingest.myhome.collection.complex.service.MyHomeComplexCollectionService;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,14 +24,14 @@ class IngestExecutionLockIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private DataPipelineExecutionLock executionLock;
+    private WriteOwnershipLock executionLock;
 
     @MockitoBean
     private MyHomeComplexCollectionService collectionService;
 
     @Test
     void 파이프라인이_실행_중이면_기존_개별_ingest_API도_거부한다() throws Exception {
-        try (DataPipelineExecutionLock.Lease ignored = executionLock.tryAcquire().orElseThrow()) {
+        try (WriteOwnershipLock.Lease ignored = executionLock.tryAcquire().orElseThrow()) {
             mockMvc.perform(post("/api/admin/ingest/myhome/complexes"))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("INGEST_ALREADY_RUNNING"));

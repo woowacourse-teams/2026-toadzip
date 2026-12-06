@@ -12,13 +12,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.toadzip.backend.admin.domain.AdminAuthenticationAuditAction;
-import com.toadzip.backend.admin.domain.AdminAuthenticationAuditLog;
-import com.toadzip.backend.admin.domain.AdminAuthenticationAuditResult;
-import com.toadzip.backend.admin.domain.AdminDataChange;
-import com.toadzip.backend.admin.repository.AdminAuthenticationAuditLogRepository;
-import com.toadzip.backend.admin.repository.AdminDataChangeRepository;
-import com.toadzip.backend.admin.service.AdminAuthenticationAuditService;
+import com.toadzip.backend.user.domain.AdminAuthenticationAuditAction;
+import com.toadzip.backend.user.domain.AdminAuthenticationAuditLog;
+import com.toadzip.backend.user.domain.AdminAuthenticationAuditResult;
+import com.toadzip.backend.datachange.domain.AdminDataChange;
+import com.toadzip.backend.user.repository.AdminAuthenticationAuditLogRepository;
+import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
+import com.toadzip.backend.user.service.AdminAuthenticationAuditService;
 import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
 import com.toadzip.backend.user.configuration.SocialAuthorizationRequestResolver;
 import com.toadzip.backend.user.domain.SocialAuthorizationContext;

@@ -1,6 +1,6 @@
 package com.toadzip.backend.announcement.dto.response;
 
-import com.toadzip.backend.admin.dto.AdminDataSummary;
+import com.toadzip.backend.housing.dto.response.AdminDataSummary;
 import com.toadzip.backend.announcement.dto.correction.SupplySheetView;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateRequest;
 import com.toadzip.backend.announcement.dto.request.VerifiedApplicationSchedulesRequest;

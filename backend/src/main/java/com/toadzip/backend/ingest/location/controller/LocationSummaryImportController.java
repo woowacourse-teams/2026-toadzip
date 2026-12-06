@@ -1,6 +1,6 @@
 package com.toadzip.backend.ingest.location.controller;
 
-import com.toadzip.backend.ingest.exception.exception.InvalidIngestRequestException;
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
 import com.toadzip.backend.ingest.location.dto.LocationSummaryImportReport;
 import com.toadzip.backend.ingest.location.service.LocationSummaryImportService;
 import java.io.IOException;

@@ -3,7 +3,7 @@ package com.toadzip.backend.ingest.collection.configuration;
 import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementClientProperties;
 import com.toadzip.backend.ingest.lh.collection.repository.external.LhResponseStatusValidator;
 import com.toadzip.backend.ingest.collection.repository.external.DataGoKrOpenApiClient;
-import com.toadzip.backend.ingest.collection.repository.external.MyHomeResponseStatusValidator;
+import com.toadzip.backend.ingest.myhome.collection.repository.external.MyHomeResponseStatusValidator;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.http.HttpClient;

@@ -16,7 +16,7 @@ import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import com.toadzip.backend.notification.NotificationFixtures;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -56,7 +56,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
     @Autowired private ObjectMapper json;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
-    @MockitoBean private IngestExecutionOwnershipService ownership;
+    @MockitoBean private WriteOwnershipService ownership;
 
     private Announcement announcement;
     private HousingComplex complex;
@@ -66,7 +66,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
     @BeforeEach
     void setUp() {
         org.mockito.Mockito.when(ownership.acquire()).thenAnswer(call ->
-                org.mockito.Mockito.mock(IngestExecutionOwnershipService.Execution.class));
+                org.mockito.Mockito.mock(WriteOwnershipService.Execution.class));
         var fixtures = new NotificationFixtures(entities, jdbc);
         announcement = fixtures.announcement();
         complex = fixtures.complex("11140", "1114010100");

@@ -1,7 +1,7 @@
 package com.toadzip.backend.ingest.collection.fixture.repository;
 
-import com.toadzip.backend.ingest.collection.myhome.announcement.domain.projection.MyHomeAnnouncementSourceView;
-import com.toadzip.backend.ingest.collection.myhome.announcement.repository.MyHomeAnnouncementRowRepository;
+import com.toadzip.backend.ingest.myhome.collection.announcement.domain.projection.MyHomeAnnouncementSourceView;
+import com.toadzip.backend.ingest.myhome.collection.announcement.repository.MyHomeAnnouncementRowRepository;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
