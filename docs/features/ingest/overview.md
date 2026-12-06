@@ -14,9 +14,9 @@ Spring은 생성자 주입으로 객체를 연결한다. `DataPipelineRunner.run
 
 | 작업 | 처리 순서와 첫 서비스 |
 |---|---|
-| 단지 수집 | [MyHomeComplexCollectionService](../../../backend/src/main/java/com/toadzip/backend/ingest/collection/myhome/complex/service/MyHomeComplexCollectionService.java) → LH 임대목록 수집 |
-| 단지 정제 | [MyHomeComplexMappingService](../../../backend/src/main/java/com/toadzip/backend/ingest/mapping/service/MyHomeComplexMappingService.java) → LH 세대수 보강 |
-| 공고 수집 | [MyHomeAnnouncementCollectionService](../../../backend/src/main/java/com/toadzip/backend/ingest/collection/myhome/announcement/service/MyHomeAnnouncementCollectionService.java) → LH 목록 → 공급 → 상세 수집 |
+| 단지 수집 | [MyHomeComplexCollectionService](../../../backend/src/main/java/com/toadzip/backend/ingest/myhome/collection/complex/service/MyHomeComplexCollectionService.java) → LH 임대목록 수집 |
+| 단지 정제 | [MyHomeComplexMappingService](../../../backend/src/main/java/com/toadzip/backend/ingest/myhome/mapping/service/MyHomeComplexMappingService.java) → LH 세대수 보강 |
+| 공고 수집 | [MyHomeAnnouncementCollectionService](../../../backend/src/main/java/com/toadzip/backend/ingest/myhome/collection/announcement/service/MyHomeAnnouncementCollectionService.java) → LH 목록 → 공급 → 상세 수집 |
 | 공고 정제 | [LhAnnouncementRefinementService](../../../backend/src/main/java/com/toadzip/backend/ingest/lh/refinement/service/LhAnnouncementRefinementService.java) → LH 공고 정제 |
 
 수집은 응답·식별·조회 조건·실제 수집 시각을 원천에 보관하고, 요청의 실행 시각·결과는 `collection/history`에 분리한다. 정제·보강은 원천을 읽어 단지·주택형·공고에 반영한다.
@@ -111,6 +111,6 @@ LH 공급·상세는 TTL로 호출을 생략하지 않으며 TTL 환경 설정�
 | 질문 | 시작점 |
 |---|---|
 | 실행·중단·복구 | [DataPipelineExecutionService](../../../backend/src/main/java/com/toadzip/backend/ingest/pipeline/service/DataPipelineExecutionService.java) → `DataPipelineExecutionStateService`·실행 잠금, 복구는 `DataPipelineExecutionRecovery`, 조회는 `DataPipelineExecutionQueryService` |
-| 수집·정제의 동시 실행 차단 | [IngestExecutionLockInterceptor](../../../backend/src/main/java/com/toadzip/backend/ingest/pipeline/controller/IngestExecutionLockInterceptor.java)(개별 API)와 `DataPipelineExecutionService`(파이프라인)가 같은 [DataPipelineExecutionLock](../../../backend/src/main/java/com/toadzip/backend/ingest/pipeline/repository/DataPipelineExecutionLock.java)을 잡는다 |
+| 수집·정제의 동시 실행 차단 | [IngestExecutionLockInterceptor](../../../backend/src/main/java/com/toadzip/backend/ingest/pipeline/controller/IngestExecutionLockInterceptor.java)(개별 API)와 `DataPipelineExecutionService`(파이프라인)가 같은 [WriteOwnershipLock](../../../backend/src/main/java/com/toadzip/backend/writeownership/repository/WriteOwnershipLock.java)을 잡는다 |
 | 실패의 해결·재발 | [IngestFailure](../../../backend/src/main/java/com/toadzip/backend/ingest/failure/domain/IngestFailure.java)의 상태 전이, [IngestFailureReconciler](../../../backend/src/main/java/com/toadzip/backend/ingest/failure/domain/IngestFailureReconciler.java)의 일괄 조정 |
 | 위치 파일 적재 | [LocationSummaryImportService](../../../backend/src/main/java/com/toadzip/backend/ingest/location/service/LocationSummaryImportService.java) → `LocationSummaryFileParser`·`LocationSummaryStore` |
