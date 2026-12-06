@@ -1,4 +1,4 @@
-import type { parseDetailLocation } from './detailLocation.ts'
+import type { parseDetailLocation } from '../../explorer-location/detailLocation.ts'
 
 const DETAIL_RETURN_FOCUS_STACK_KEY = 'toadzipDetailReturnFocusStack'
 const LEGACY_DETAIL_ENTRY_KEY = 'toadzipDetailEntry'

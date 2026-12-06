@@ -1,9 +1,9 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { ComplexSearchFilters, PublicHousingRepository } from '../api/publicHousingRepository.ts'
+import type { ComplexSearchFilters, PublicHousingRepository } from '../../housing/publicHousingRepository.ts'
 import type { AppliedHousingMapResult } from '../map/useHousingMapResults.ts'
-import type { ViewportSnapshot } from '../map/viewportPolicy.ts'
-import type { ComplexPage, RawComplexListItem } from '../model/publicHousing.ts'
+import type { ViewportSnapshot } from '../../maps/viewportPolicy.ts'
+import type { ComplexPage, RawComplexListItem } from '../../housing/publicHousing.ts'
 import { useComplexResults } from './useComplexResults.ts'
 
 const VIEWPORT: ViewportSnapshot = {

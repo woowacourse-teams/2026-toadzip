@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { RegionBoundary } from './regionBoundary.ts'
-import type { RegionBoundaryRepository } from './regionBoundaryRepository.ts'
+import type { RegionBoundary } from '../../housing/regionBoundary.ts'
+import type { RegionBoundaryRepository } from '../../housing/regionBoundaryRepository.ts'
 
 type Status = 'idle' | 'loading' | 'ready' | 'error'
 interface BoundaryState {

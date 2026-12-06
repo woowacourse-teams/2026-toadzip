@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { Button } from '../../design-system/components/Button'
-import { attachmentErrorMessage, loadAnnouncementAttachment } from '../../public-housing/api/announcementAttachments'
-import type { PdfFocus } from '../../public-housing/components/PdfDocumentPreview'
+import { attachmentErrorMessage, loadAnnouncementAttachment } from '../../housing/announcementAttachments'
+import type { PdfFocus } from '../../public-housing/documents/PdfDocumentPreview'
 import { applyJsonUpdate, loadJsonWorkspace, previewJsonUpdate, type JsonPreview, type JsonUpdateInput, type JsonWorkspace } from '../announcement-json/api'
 import { correctionReflected, documentReflected } from './applySummary'
 import { ReviewSchedules } from './ReviewSchedules'
@@ -27,7 +27,7 @@ import { AdminIcon, NewWindowMark } from '../shared/AdminIcon'
 import { useConfirm } from '../shared/ConfirmDialog'
 
 const outdatedDraftNotice = '이전 방식의 임시저장이라 복원하지 않고 다시 시작합니다. 응답을 다시 검토하면 새로 임시저장합니다.'
-const PdfDocumentPreview = lazy(() => import('../../public-housing/components/PdfDocumentPreview'))
+const PdfDocumentPreview = lazy(() => import('../../public-housing/documents/PdfDocumentPreview'))
 type Phase = 'prepare' | 'review' | 'result'
 // attachmentId가 있으면 공고 첨부라 추출 때 서버가 같은 첨부를 받는다.
 type SelectedPdf = { url: string; name: string; file: Blob; attachmentId?: string }

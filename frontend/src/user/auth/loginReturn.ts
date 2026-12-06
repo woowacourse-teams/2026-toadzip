@@ -1,4 +1,4 @@
-import { explorerPagePath } from '../../public-housing/navigation/detailLocation'
+import { explorerPagePath } from '../../explorer-location/detailLocation'
 
 const STORAGE_KEY = 'toadzip:mobile-login-return'
 const MAX_AGE = 30 * 60 * 1000

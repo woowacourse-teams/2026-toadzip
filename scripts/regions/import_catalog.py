@@ -142,7 +142,7 @@ def build(source):
             output.write(header[0] + '\n')
             csv.writer(output, lineterminator='\n').writerows(data)
     (target / 'catalog-provenance.json').write_text(json.dumps(provenance, ensure_ascii=False, indent=2) + '\n')
-    frontend = ROOT / 'frontend/src/public-housing/regions/regionCatalog.json'
+    frontend = ROOT / 'frontend/src/housing/regionCatalog.json'
     frontend.write_text(json.dumps(dict(provinceOrder=PROVINCES, items=items), ensure_ascii=False, separators=(',', ':')) + '\n')
     print(f'{len(neighborhoods)} neighborhoods, {len(items)} total regions')
 

@@ -1,12 +1,12 @@
 import { StrictMode, useEffect } from 'react'
 import { act, render, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { HousingMapRepository } from '../api/housingMapRepository.ts'
+import type { HousingMapRepository } from '../../housing/housingMapRepository.ts'
 import type {
   HousingMapAggregateResult,
   HousingMapIndividualResult,
-} from '../model/housingMap.ts'
-import type { MapBounds } from '../model/publicHousing.ts'
+} from '../../housing/housingMap.ts'
+import type { MapBounds } from '../../housing/publicHousing.ts'
 import { useHousingMapResults } from './useHousingMapResults.ts'
 
 const bounds: MapBounds = {

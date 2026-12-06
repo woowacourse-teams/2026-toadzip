@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type {
   ComplexSearchFilters,
-} from '../api/publicHousingRepository.ts'
+} from '../../housing/publicHousingRepository.ts'
 import type {
   HousingMapQuery,
   HousingMapRepository,
   MapClusteringProfile,
-} from '../api/housingMapRepository.ts'
+} from '../../housing/housingMapRepository.ts'
 import {
   hasSearchFilters,
   searchFiltersSignature,
 } from '../filters/searchFilterLocation.ts'
-import type { HousingMapResult } from '../model/housingMap.ts'
+import type { HousingMapResult } from '../../housing/housingMap.ts'
 import {
   evaluateServerMapRequest,
   type ViewportSnapshot,
-} from './viewportPolicy.ts'
+} from '../../maps/viewportPolicy.ts'
 
 export type HousingMapRequestStatus =
   | 'idle'

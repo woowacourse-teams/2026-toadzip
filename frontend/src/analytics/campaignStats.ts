@@ -1,5 +1,5 @@
 import { campaignEntry, consumeCampaignEntry, consumeOrganicEntry, safeCampaignSource, type CampaignEntry } from './campaignAttribution'
-import { explorerPagePath } from '../public-housing/navigation/detailLocation'
+import { explorerPagePath } from '../explorer-location/detailLocation'
 
 const ACTIONS = new Set([
   'landing', 'page_view', 'view_complex', 'view_announcement', 'notification_inbox_viewed', 'notification_opened',

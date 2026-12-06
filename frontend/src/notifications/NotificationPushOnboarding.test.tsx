@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { NotificationPushOnboarding } from './NotificationPushOnboarding'
 import { NotificationPushContext } from './NotificationPushContext'
-import { InterestContext } from '../public-housing/interest/NotificationInterestContext'
+import { InterestContext } from './interest/NotificationInterestContext'
 import { createPushClient, type PushSdk } from './firebasePushClient'
 import type { PushDeviceState } from './pushDeviceRepository'
 

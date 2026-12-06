@@ -3,7 +3,7 @@ import { useLocation } from 'react-router'
 import { consentStore } from '../privacy/consentStore'
 import { captureProductEvent, captureWebPageView, createAnalyticsId, setProductPageActive } from './productAnalytics'
 import { useAnalyticsConsent } from './useAnalyticsConsent'
-import { explorerPagePath } from '../public-housing/navigation/detailLocation'
+import { explorerPagePath } from '../explorer-location/detailLocation'
 
 export function ProductAnalyticsBoundary() {
   // 상세 주소도 같은 지도 화면 방문으로 센다.

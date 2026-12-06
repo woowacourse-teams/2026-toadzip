@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button } from '../design-system/components/Button'
-import { useNotificationInterests } from '../public-housing/interest/NotificationInterestContext'
+import { useNotificationInterests } from './interest/NotificationInterestContext'
 import { NotificationDialog } from './NotificationDialog'
 import { useNotificationPush } from './NotificationPushContext'
 import { NotificationPushHelp } from './NotificationPushHelp'

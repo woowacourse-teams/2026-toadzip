@@ -1,4 +1,4 @@
-import type { ComplexSearchFilters } from '../api/publicHousingRepository.ts'
+import type { ComplexSearchFilters } from '../../housing/publicHousingRepository.ts'
 
 export type FilterTopic =
   | 'region'

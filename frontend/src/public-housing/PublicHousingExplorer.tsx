@@ -1,15 +1,15 @@
 import { clearMyPageReturnState, myPageReturnPath } from '../user/mypage/mypageNavigation'
-import { RequestError } from './components/RequestError'
+import { RequestError } from '../design-system/components/RequestError'
 import { MyPageView } from '../user/mypage/MyPageView'
 import { lastExplorerPath } from '../user/auth/loginReturn'
-import { useExplorerReturn } from './navigation/ExplorerReturnContext'
+import { useExplorerReturn } from '../explorer-location/ExplorerReturnContext'
 import { MobileInstallCard } from '../install/MobileInstall'
-import { useListMeasurement } from './analytics/useListMeasurement'
+import { useListMeasurement } from './results/useListMeasurement'
 import { captureProductEvent } from '../analytics/productAnalytics'
 import { useMarkerHoverAnalytics, type MarkerHoverAttribution } from '../analytics/markerHoverAnalytics'
-import { useProductDetailAnalytics } from './analytics/useProductDetailAnalytics'
-import { findCatalogRegion } from './model/publicHousingRegion'
-import { rentalTypeLabel } from './presentation/rentalTypeLabel.ts'
+import { useProductDetailAnalytics } from './detail/useProductDetailAnalytics'
+import { findCatalogRegion } from '../housing/publicHousingRegion'
+import { rentalTypeLabel } from '../housing/rentalTypeLabel.ts'
 import {
   clearDetailHistoryState,
   popDetailHistoryState,
@@ -19,10 +19,10 @@ import {
   withDetailHistoryState,
   type DetailReturnFocus,
 } from './navigation/detailHistory.ts'
-import { HousingDetailStatePanel, type DetailStatus } from './components/HousingDetailStatePanel.tsx'
-import { useDelayedLoadingView } from './components/useDelayedIndicator.ts'
-import { toHousingComplexCardData } from './presentation/complexPresentation.ts'
-import { MISSING_DATA_LABEL } from './presentation/missingData.ts'
+import { HousingDetailStatePanel, type DetailStatus } from './detail/HousingDetailStatePanel.tsx'
+import { useDelayedLoadingView } from './results/useDelayedIndicator.ts'
+import { toHousingComplexCardData } from './complexes/complexPresentation.ts'
+import { MISSING_DATA_LABEL } from '../housing/missingData.ts'
 import {
   useCallback,
   useEffect,
@@ -35,47 +35,47 @@ import { useNavigationType } from 'react-router'
 import { useExplorerLocation, useExplorerNavigate } from './navigation/useExplorerLocation.ts'
 import { useStreetView, type StreetViewController } from '../street-view/useStreetView'
 import { StreetViewPanel } from '../street-view/StreetViewPanel'
-import { isMobileViewport, useMobileViewport } from './components/useMobileViewport'
+import { isMobileViewport, useMobileViewport } from '../design-system/useMobileViewport'
 import { COMPLEX_MARKER_HEIGHT } from '../maps/naver/complexMarkerButton'
-import type { DetailEntryPoint } from './analytics/useProductDetailAnalytics'
+import type { DetailEntryPoint } from './detail/useProductDetailAnalytics'
 import NaverMap, {
   type NaverMapAggregateMarker,
   type NaverMapCameraTarget,
   type NaverMapMarker,
   type NaverMapProps,
 } from '../maps/naver/NaverMap.tsx'
-import { defaultPublicHousingRepository } from './api/defaultPublicHousingRepository.ts'
-import type { HousingMapRepository } from './api/housingMapRepository.ts'
+import { defaultPublicHousingRepository } from '../housing/defaultPublicHousingRepository.ts'
+import type { HousingMapRepository } from '../housing/housingMapRepository.ts'
 import {
   type PublicHousingRegionRepository,
   publicHousingRegionRepository,
-} from './api/publicHousingRegionRepository.ts'
+} from '../housing/publicHousingRegionRepository.ts'
 import {
   type AnnouncementSearchFilters,
   type ComplexSearchFilters,
   PublicHousingHttpError,
   type PublicHousingRepository,
-} from './api/publicHousingRepository.ts'
+} from '../housing/publicHousingRepository.ts'
 import {
   type AnnouncementResultsState,
   useAnnouncementResults,
 } from './announcements/useAnnouncementResults.ts'
-import { HousingAnnouncementDetailPanel } from './components/HousingAnnouncementDetailPanel.tsx'
-import { HousingAnnouncementCard } from './components/HousingAnnouncementCard.tsx'
+import { HousingAnnouncementDetailPanel } from './announcements/HousingAnnouncementDetailPanel.tsx'
+import { HousingAnnouncementCard } from './announcements/HousingAnnouncementCard.tsx'
 import {
   HousingComplexCard,
-} from './components/HousingComplexCard.tsx'
-import { HousingComplexDetailPanel } from './components/HousingComplexDetailPanel.tsx'
-import { HousingResultsPanel } from './components/HousingResultsPanel.tsx'
-import { HousingDetailOverlay } from './components/HousingDetailOverlay.tsx'
-import { HousingComplexSummarySheet } from './components/HousingComplexSummarySheet.tsx'
+} from './complexes/HousingComplexCard.tsx'
+import { HousingComplexDetailPanel } from './complexes/HousingComplexDetailPanel.tsx'
+import { HousingResultsPanel } from './results/HousingResultsPanel.tsx'
+import { HousingDetailOverlay } from './detail/HousingDetailOverlay.tsx'
+import { HousingComplexSummarySheet } from './complexes/HousingComplexSummarySheet.tsx'
 import { readRecentComplexPreview, withRecentComplexPreview } from './navigation/mobileDetailHistory.ts'
 import { ComplexFilterToolbar } from './filters/ComplexFilterToolbar.tsx'
 import { AnnouncementFilterPanel } from './filters/AnnouncementFilterPanel.tsx'
 import { ConditionListBanner } from './announcements/ConditionListBanner'
 import { AnnouncementPhaseTabs } from './announcements/AnnouncementPhaseTabs'
 import { useConditionListResults } from './announcements/useConditionListResults'
-import { listResultText } from './presentation/comparisonPresentation'
+import { listResultText } from './announcements/comparisonPresentation'
 import { useConditions } from '../user/conditions/ConditionsContext'
 import type { ListConditionResult } from '../user/conditions/conditionsModel'
 import { Button } from '../design-system/components/Button'
@@ -90,7 +90,7 @@ import {
   createBoundsSignature,
   evaluateServerMapRequest,
   type ViewportSnapshot,
-} from './map/viewportPolicy.ts'
+} from '../maps/viewportPolicy.ts'
 import { useHousingMapResults } from './map/useHousingMapResults.ts'
 import { useCurrentLocation } from './map/useCurrentLocation.ts'
 import { CurrentLocationControl } from './map/CurrentLocationControl.tsx'
@@ -99,26 +99,26 @@ import type {
   AnnouncementListItem,
   ComplexDetail,
   MapComplex,
-} from './model/publicHousing.ts'
-import type { HousingMapResult } from './model/housingMap.ts'
+} from '../housing/publicHousing.ts'
+import type { HousingMapResult } from '../housing/housingMap.ts'
 import {
   clearDetailQuery,
   parseDetailLocation,
   setAnnouncementIdQuery,
   setComplexIdQuery,
   toDetailPathLocation,
-} from './navigation/detailLocation.ts'
+} from '../explorer-location/detailLocation.ts'
 import {
   clearMapLocationQuery,
   parseMapLocation,
 } from './navigation/mapLocation.ts'
-import { toHousingAnnouncementDetailData } from './presentation/announcementDetailPresentation.ts'
-import { toHousingComplexDetailData } from './presentation/complexDetailPresentation.ts'
-import { toHousingAnnouncementCardData } from './presentation/announcementPresentation.ts'
+import { toHousingAnnouncementDetailData } from './announcements/announcementDetailPresentation.ts'
+import { toHousingComplexDetailData } from './complexes/complexDetailPresentation.ts'
+import { toHousingAnnouncementCardData } from './announcements/announcementPresentation.ts'
 import {
   presentComplexDetailMarker,
   presentMapComplexMarker,
-} from './presentation/mapMarkerPresentation.ts'
+} from '../maps/mapMarkerPresentation.ts'
 import { enrichRecentComplexes, readRecentComplexes, rememberComplex } from './navigation/recentComplexes.ts'
 import { IntegratedSearch } from './search/IntegratedSearch.tsx'
 import { useRegionComplexResults, type ComplexResultsState } from './complexes/useRegionComplexResults'
@@ -130,8 +130,8 @@ import {
   type SearchResultItem,
 } from './search/integratedSearchRepository.ts'
 import { parseRegionBoundaryCode, setRegionBoundaryCode } from './navigation/regionBoundaryLocation.ts'
-import { findRegionBoundaryMetadata, findRegionBoundaryName, regionBoundaryRepository } from './regions/regionBoundaryCatalog.ts'
-import type { RegionBoundaryRepository } from './regions/regionBoundaryRepository.ts'
+import { findRegionBoundaryMetadata, findRegionBoundaryName, regionBoundaryRepository } from '../housing/regionBoundaryCatalog.ts'
+import type { RegionBoundaryRepository } from '../housing/regionBoundaryRepository.ts'
 import { useRegionBoundary } from './regions/useRegionBoundary.ts'
 import { RegionBoundaryControl } from './regions/RegionBoundaryControl.tsx'
 

@@ -1,5 +1,5 @@
-import type { MapMarkerAmount } from '../../public-housing/presentation/mapMarkerPresentation.ts'
-import { MISSING_DATA_LABEL } from '../../public-housing/presentation/missingData.ts'
+import type { MapMarkerAmount } from '../mapMarkerPresentation.ts'
+import { MISSING_DATA_LABEL } from '../../housing/missingData.ts'
 import type { NaverMapComplexMarker } from './naverMapTypes.ts'
 
 export const COMPLEX_MARKER_ANCHOR_X = 16

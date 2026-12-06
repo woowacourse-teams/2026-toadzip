@@ -1,9 +1,9 @@
-import catalog from '../../public-housing/regions/regionCatalog.json'
+import catalog from '../../housing/regionCatalog.json'
 import {
   PUBLIC_HOUSING_PROVINCE_OPTIONS,
   districtRegionOptionsForProvince,
   type PublicHousingRegion,
-} from '../../public-housing/model/publicHousingRegion'
+} from '../../housing/publicHousingRegion'
 
 const regions: readonly PublicHousingRegion[] = catalog.items
 

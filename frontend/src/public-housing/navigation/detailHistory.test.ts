@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseDetailLocation } from './detailLocation.ts'
+import { parseDetailLocation } from '../../explorer-location/detailLocation.ts'
 import {
   clearDetailHistoryState,
   popDetailHistoryState,

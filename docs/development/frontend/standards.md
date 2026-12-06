@@ -40,6 +40,26 @@ Node.js 계약을 변경할 때는 같은 행의 두 정의를 함께 갱신한�
 - 비동기 화면은 실제 가능한 로딩, 빈 결과, 오류와 성공을 구분하며 실패를 빈 성공으로 위장하지 않는다.
 - 버튼과 입력은 의미 있는 HTML 요소와 접근 가능한 이름을 사용하고 키보드 동작을 보존한다.
 
+## 폴더 구조와 의존 방향
+
+`src/` 바로 아래 폴더는 기능 단위이고, import는 아래 표의 위에서 아래로만 향한다. 아래 계층은 위 계층을 import하지 않는다.
+
+| 계층 | 폴더 | 두는 것 |
+|---|---|---|
+| 화면 | `public-housing`, `admin`, `landing` | 탐색·관리자·랜딩 화면과 그 화면만 쓰는 상태 |
+| 회원 기능 | `user`, `notifications` | 로그인·내 조건·북마크·마이페이지, 알림함·푸시·관심 알림 신청(`notifications/interest`) |
+| 공용 데이터와 주소 | `housing`, `explorer-location` | 공고·단지·지역 모델과 API 저장소·값 표기, 탐색 화면 주소 규칙과 복귀 위치 |
+| 바닥 | `design-system`, `api` | 토큰과 다른 기능을 import하지 않는 공용 표시 컴포넌트(접수 상태 배지·요청 오류 포함)·`useMobileViewport`, API 기본 주소와 HTTP 오류 본문 해석 |
+
+- 여러 기능이 쓰는 모델·API·주소 규칙은 화면 폴더에 두지 않고 `housing`이나 `explorer-location`으로 내린다. `user`는 `public-housing`을 import하지 않는다.
+- 두 기능을 함께 보여 주는 화면과 그 테스트는 위 계층에 둔다. 예: 공고 상세의 내 조건 비교는 `public-housing/announcements`가 `user/conditions`를 가져다 쓴다.
+- `housing`은 화면 없이 데이터만 다룬다. 컴포넌트와 화면 상태는 넣지 않고, `api`와 `privacy/consentStore`만 import한다. 테스트 전용 데이터는 `src/test`에 둔다.
+- `public-housing` 바로 아래는 탐색 화면의 기능 영역으로만 나눈다(`announcements`, `complexes`, `detail`, `documents`, `results`, `filters`, `search`, `map`, `regions`, `navigation`, `onboarding`). `components`, `api`, `presentation`, `model` 같은 파일 종류 폴더는 만들지 않고, 컴포넌트·표시 변환·측정 훅을 그것을 쓰는 기능 폴더에 함께 둔다. 기능 영역 사이도 한 방향으로만 참조한다.
+- `analytics`, `privacy`, `install`, `feedback`, `maps`, `street-view`는 여러 화면이 가져다 쓰는 기능이다. 화면 폴더를 import하지 않는 것을 기준으로 한다. `maps`는 마커 표시 변환과 뷰포트 정책까지 갖고 `housing`만 참조한다.
+- 화면 폴더끼리는 `admin`이 `public-housing/documents`의 문서 미리보기를 가져다 쓰는 방향만 둔다.
+- 계약을 맞추는 테스트(`api/apiBaseUrl.test.ts`)는 위 계층 저장소를 불러올 수 있다.
+- 아직 양방향으로 남은 쌍은 `user`↔`notifications`, `street-view`↔`public-housing`, `user`↔`privacy`·`feedback`·`admin`, `install`↔`notifications`이다. 새 코드로 이 쌍의 역방향 참조를 늘리지 않는다.
+
 ## TypeScript와 외부 경계
 
 - `strict`와 기존 lint·build 검사를 유지한다.

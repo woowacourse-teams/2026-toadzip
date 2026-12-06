@@ -3,8 +3,8 @@ import { useConditions } from '../../user/conditions/ConditionsContext'
 import { ChevronRightIcon, CloseIcon, StatusMark } from '../../user/conditions/conditionIcons'
 import { bannerHiddenThisVisit, hideBannerThisVisit } from '../../user/conditions/conditionStorage'
 import type { ListConditionResult } from '../../user/conditions/conditionsModel'
-import { HouseCharacterIcon } from '../components/HouseCharacterIcon'
-import type { AnnouncementListItem } from '../model/publicHousing'
+import { HouseCharacterIcon } from './HouseCharacterIcon'
+import type { AnnouncementListItem } from '../../housing/publicHousing'
 import styles from './ConditionListBanner.module.css'
 
 export function ConditionListBanner({ items, results, loading = false, error = false, rechecking = false, onRetry, filtering, onToggleFilter }: {

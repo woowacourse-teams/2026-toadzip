@@ -1,6 +1,6 @@
-import { useExplorerReturn } from '../../public-housing/navigation/ExplorerReturnContext'
+import { useExplorerReturn } from '../../explorer-location/ExplorerReturnContext'
 import { useLocation, useNavigate } from 'react-router'
-import { useMobileViewport } from '../../public-housing/components/useMobileViewport'
+import { useMobileViewport } from '../../design-system/useMobileViewport'
 import { loginPageUrl, rememberLoginReturn } from '../auth/loginReturn'
 import { useRef, useState } from 'react'
 import { LoginModal } from '../auth/LoginModal'

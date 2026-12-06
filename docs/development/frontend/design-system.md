@@ -11,6 +11,9 @@ UI 작업 전에 이 문서에서 기존 사용처를 찾고, 해당 코드와 �
 | 주 행동 버튼 | [Button](../../../frontend/src/design-system/components/Button.tsx), [스타일](../../../frontend/src/design-system/components/Button.module.css), [테스트](../../../frontend/src/design-system/components/Button.test.tsx) |
 | 아이콘 버튼 | [IconButton](../../../frontend/src/design-system/components/IconButton.tsx), [스타일](../../../frontend/src/design-system/components/IconButton.module.css), [테스트](../../../frontend/src/design-system/components/IconButton.test.tsx) |
 | 켜짐·꺼짐 스위치 | [Switch](../../../frontend/src/design-system/components/Switch.tsx), [스타일](../../../frontend/src/design-system/components/Switch.module.css), [테스트](../../../frontend/src/design-system/components/Switch.test.tsx) |
+| 요청 오류와 재시도 | [RequestError](../../../frontend/src/design-system/components/RequestError.tsx) |
+| 접수 상태 배지 | [AnnouncementStatusBadge](../../../frontend/src/design-system/components/AnnouncementStatusBadge.tsx) |
+| 모바일 화면 판정 | [useMobileViewport](../../../frontend/src/design-system/useMobileViewport.ts) |
 | 앱·지도·목록 레이아웃 | [index.css](../../../frontend/src/index.css) |
 | 기능별 UI와 업무 표시 규칙 | 아래 서비스 패턴의 코드·테스트 |
 
@@ -214,11 +217,11 @@ import { IconButton } from '../design-system/components/IconButton'
 
 | 필요 | 재사용할 구현과 확인할 계약 |
 |---|---|
-| 단지 목록 | [HousingComplexCard](../../../frontend/src/public-housing/components/HousingComplexCard.tsx): 단지 선택과 대표 공고 열기는 독립 버튼. 이미지 실패·금액 0·긴 이름을 보존 |
-| 공고 목록 | [HousingAnnouncementCard](../../../frontend/src/public-housing/components/HousingAnnouncementCard.tsx): 상태/기관, 제목, 지역/유형, 기간, 공급/조회 순서 |
-| 접수 상태 표시 | [AnnouncementStatusBadge](../../../frontend/src/public-housing/components/AnnouncementStatusBadge.tsx): label·tone·countdown을 전달. 상태 판단은 호출자에서 수행 |
-| 상세 구역·항목/값·표·닫기 | [DetailPrimitives](../../../frontend/src/public-housing/components/DetailPrimitives.tsx): 기존 heading·dl·table·키보드 계약 유지. `DetailSection appearance="block"`은 회색 바탕 위 흰 섹션 블록, `DetailFacts appearance="list"`는 항목명 아래 값을 두는 이름/값 목록 |
-| 단지·공고 상세 | [HousingComplexDetailPanel](../../../frontend/src/public-housing/components/HousingComplexDetailPanel.tsx), [HousingAnnouncementDetailPanel](../../../frontend/src/public-housing/components/HousingAnnouncementDetailPanel.tsx): 제목 포커스, Escape, 내부 스크롤과 원문 이동 |
+| 단지 목록 | [HousingComplexCard](../../../frontend/src/public-housing/complexes/HousingComplexCard.tsx): 단지 선택과 대표 공고 열기는 독립 버튼. 이미지 실패·금액 0·긴 이름을 보존 |
+| 공고 목록 | [HousingAnnouncementCard](../../../frontend/src/public-housing/announcements/HousingAnnouncementCard.tsx): 상태/기관, 제목, 지역/유형, 기간, 공급/조회 순서 |
+| 접수 상태 표시 | [AnnouncementStatusBadge](../../../frontend/src/design-system/components/AnnouncementStatusBadge.tsx): label·tone·countdown을 전달. 상태 판단은 호출자에서 수행 |
+| 상세 구역·항목/값·표·닫기 | [DetailPrimitives](../../../frontend/src/public-housing/detail/DetailPrimitives.tsx): 기존 heading·dl·table·키보드 계약 유지. `DetailSection appearance="block"`은 회색 바탕 위 흰 섹션 블록, `DetailFacts appearance="list"`는 항목명 아래 값을 두는 이름/값 목록 |
+| 단지·공고 상세 | [HousingComplexDetailPanel](../../../frontend/src/public-housing/complexes/HousingComplexDetailPanel.tsx), [HousingAnnouncementDetailPanel](../../../frontend/src/public-housing/announcements/HousingAnnouncementDetailPanel.tsx): 제목 포커스, Escape, 내부 스크롤과 원문 이동 |
 | 통합 검색 | [IntegratedSearch](../../../frontend/src/public-housing/search/IntegratedSearch.tsx): 지역·단지·공고 결과, 로딩·빈 결과·부분 실패 구분. 결과가 없는 유형은 그룹을 숨기고 결과 아래 한 줄로 모으며, 공고 상태는 AnnouncementStatusBadge로 표시 |
 | 필터 | [ComplexFilterToolbar](../../../frontend/src/public-housing/filters/ComplexFilterToolbar.tsx), [AnnouncementFilterPanel](../../../frontend/src/public-housing/filters/AnnouncementFilterPanel.tsx): 모바일 선택 즉시 적용, 데스크톱의 기존 적용 방식, 초기화, 닫기·포커스 복귀 |
 | 금액·면적 범위 | [DualRangeFilter](../../../frontend/src/public-housing/filters/DualRangeFilter.tsx): 두 범위 입력, 키보드, 터치 영역, forced-colors 유지 |
@@ -265,10 +268,10 @@ import { IconButton } from '../design-system/components/IconButton'
 금액은 줄바꿈하지 않고 오른쪽 정렬한다. 선택 주택형의 기본 정보와 임대조건은 항목 표로 표시한다.
 단지 상세의 주택형 탭은 위쪽 모서리가 둥근 회색 바탕이며 선택 항목은 초록 바탕으로 표시한다. 탭 줄은 가로로 스크롤하며 키보드로 선택한 탭도 화면 안에 드러낸다. 선택 주택형 본문은 탭 아래 초록 테두리 상자 안에 둔다. 기본 임대조건은 보증금과 월 임대료를 각각 한 행으로 표시한다.
 
-금액은 [housingMoney](../../../frontend/src/public-housing/presentation/housingMoney.ts), 누락 표시는
-[missingData](../../../frontend/src/public-housing/presentation/missingData.ts), 상세 데이터 변환은
-[complexDetailPresentation](../../../frontend/src/public-housing/presentation/complexDetailPresentation.ts)와
-[announcementDetailPresentation](../../../frontend/src/public-housing/presentation/announcementDetailPresentation.ts)를 따른다.
+금액은 [housingMoney](../../../frontend/src/housing/housingMoney.ts), 누락 표시는
+[missingData](../../../frontend/src/housing/missingData.ts), 상세 데이터 변환은
+[complexDetailPresentation](../../../frontend/src/public-housing/complexes/complexDetailPresentation.ts)와
+[announcementDetailPresentation](../../../frontend/src/public-housing/announcements/announcementDetailPresentation.ts)를 따른다.
 0과 false를 누락으로 바꾸지 않고, 기존 단위·날짜·마감 계산을 시각 컴포넌트에서 다시 구현하지 않는다.
 미확인 자격이나 공급 규모를 추정하지 않으며 실제 공식 출처와 기준 시점을 유지한다.
 
@@ -337,7 +340,7 @@ AGENTS를 읽지 않는 도구에는 해당 도구의 저장소 진입 지침에
 
 | 영역 | 현재 상태 | 정리 기준 |
 |---|---|---|
-| 원시 색상 | [index.css](../../../frontend/src/index.css)에 hex 약 170개가 남아 있다. 모듈 중에는 [NotificationInterest](../../../frontend/src/public-housing/interest/NotificationInterest.module.css)가 독자적인 녹색 계열(`#277259`, `#263b33`, `#cbd9d0` 등)을 사용한다. | action·text·divider·surface 등 기존 역할 토큰으로 대응한다. 대응 역할이 없을 때만 토큰을 추가한다. |
+| 원시 색상 | [index.css](../../../frontend/src/index.css)에 hex 약 170개가 남아 있다. 모듈 중에는 [NotificationInterest](../../../frontend/src/notifications/interest/NotificationInterest.module.css)가 독자적인 녹색 계열(`#277259`, `#263b33`, `#cbd9d0` 등)을 사용한다. | action·text·divider·surface 등 기존 역할 토큰으로 대응한다. 대응 역할이 없을 때만 토큰을 추가한다. |
 | 정의되지 않은 변수 | `var(--text)`가 index.css의 로컬 mock 상태와 NotificationInterest에서 쓰이지만 정의가 없어 상속 색으로 렌더링된다. | `--ds-color-text`로 교체한다. |
 | 호환 별칭 | `--focus`·`--border`·`--muted`·`--brand`·`--brand-dark`·`--surface`가 아직 60곳 이상에서 쓰인다. | 수정하는 파일에서 `--ds-*`로 옮긴다. 일괄 치환은 값이 다른 `--muted`(→`muted-base`)를 확인한 뒤 진행한다. |
 | 모서리 | 토큰 2종 외에 6·8·10·12·16·20px와 `999px`·`50%`가 고정값으로 쓰인다. | 컨트롤 8px, 아이콘 컨트롤 6px, 카드·시트 12px, 모달 16~20px, 원형·알약 `999px`의 역할로 묶을 후보다. |

@@ -9,7 +9,7 @@ export { maskReplayAttribute } from './replayPrivacy'
 import { isProductEvent, sanitizeProductProperties, type ProductProperties, type SafeProperties } from './productEvents'
 import { captureCampaignStat } from './campaignStats'
 import { campaignEntry } from './campaignAttribution'
-import { explorerPagePath } from '../public-housing/navigation/detailLocation'
+import { explorerPagePath } from '../explorer-location/detailLocation'
 
 const EXCLUSION_KEY = 'toadzip.analytics.disabled'
 const DEDUPLICATION_KEY = 'toadzip.posthog.sent-actions.v1'

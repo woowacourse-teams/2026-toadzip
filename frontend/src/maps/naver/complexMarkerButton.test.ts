@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createComplexMarkerButton } from './complexMarkerButton.ts'
-import { presentMapComplexMarker } from '../../public-housing/presentation/mapMarkerPresentation.ts'
-import type { MapComplex } from '../../public-housing/model/publicHousing.ts'
+import { presentMapComplexMarker } from '../mapMarkerPresentation.ts'
+import type { MapComplex } from '../../housing/publicHousing.ts'
 
 function marker(applicationStatus: string | null = null) {
   const raw = {

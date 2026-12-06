@@ -2,8 +2,8 @@ import { setReplaySensitive } from '../../analytics/productAnalytics'
 import { useLayoutEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { NotificationInbox } from '../../notifications/NotificationInbox'
-import { useNotificationInterests } from '../../public-housing/interest/NotificationInterestContext'
-import { NotificationSettings } from '../../public-housing/interest/NotificationSettings'
+import { useNotificationInterests } from '../../notifications/interest/NotificationInterestContext'
+import { NotificationSettings } from '../../notifications/interest/NotificationSettings'
 import styles from './MemberMenuModal.module.css'
 
 export function MemberMenuModal({ view, onClose, returnFocusRef, children, inboxOnly = false }: {
