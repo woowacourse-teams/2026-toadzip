@@ -3,7 +3,7 @@ import { daegu, extractionOf, gwangjuLinked, savedSheet, scenario, sheetResponse
 import type { TargetGroup } from '../supply/targetGroups'
 import fixtures from './fixtures/scenarios.json'
 import { readExtraction, type Extraction } from './extraction'
-import { assembledSheet, assembleReview, chooseCellValue, complexGroups, complexKey, createReview, decideComplex, editCell, extractedBlockReason, foreignCharacters, housingTypePrice, needsComplex, pendingCell, pendingChanges, pendingItems, pendingJumpTarget, pendingSummary, rebaseReview,
+import { complexLinkWarnings, assembledSheet, assembleReview, chooseCellValue, complexGroups, complexKey, createReview, decideComplex, editCell, extractedBlockReason, foreignCharacters, housingTypePrice, needsComplex, pendingCell, pendingChanges, pendingItems, pendingJumpTarget, pendingSummary, rebaseReview,
   otherComplexes, remapSchedule, removedHousingTypes, ReviewError, serverFieldError, shownDateTime, targetName, validCellValue, type Review } from './review'
 
 const evidence = { reason: '공고문과 대조', sourceUrl: 'https://example.com/notice', sourcePage: '4' }
@@ -510,6 +510,22 @@ describe('공고 공급표 검토', () => {
     expect(linked.rows[0].existing).toBeNull()
     expect(linked.complexes['첨단H-1BL']).toMatchObject({ housingComplexId: 962, complexName: '첨단H-1BL', announcementComplexId: null, auto: true })
     expect(removedHousingTypes(linked, workspace).map(type => type.key)).toEqual(['row:22'])
+  })
+
+  it('단지 찾기가 공고문 주소로 찾은 단지와 지금 연결이 다르면 연결은 그대로 두고 알리며, 같거나 관리자가 고른 단지면 알리지 않는다', () => {
+    const { review: agreed, workspace, housing } = scenario('gwangju', undefined, undefined, gwangjuLinked())
+    expect(complexLinkWarnings(agreed)).toEqual([])
+    // 지금 공급표의 첨단H-2BL 주택형은 단지 960에 연결돼 있는데(기관 API 정제에서 온 연결), 공고문 주소로는 다른 단지(970)를 찾았다.
+    const current = structuredClone(workspace)
+    current.supply.sheet.housingTypes.forEach(type => { if (type.housingComplexId === 960) type.complexName = '첨단H-2BL' })
+    const resolutions = gwangjuLinked()
+    resolutions.complexes[1] = { ...resolutions.complexes[1], housingComplexId: 970, housingComplexName: '주소로 찾은 단지' }
+    const differs = createReview(agreed.extraction, current, housing, resolutions)
+    expect(differs.rows.slice(1, 3).map(row => row.existing?.housingComplexId)).toEqual([960, 960])
+    expect(complexLinkWarnings(differs)).toEqual(["첨단H-2BL: 공고문 주소로 찾은 단지는 '주소로 찾은 단지'인데 지금 연결은 '광주첨단H-2BL'입니다. 연결이 맞는지 확인하세요."])
+    // 관리자가 이 화면에서 고른 단지는 그 결정을 따른다.
+    const chosen = { ...agreed, complexes: { ...agreed.complexes, '첨단H-1BL': { ...agreed.complexes['첨단H-1BL'], housingComplexId: 980, housingComplexName: '고른 단지', chosen: true } } }
+    expect(complexLinkWarnings(chosen)).toEqual([])
   })
 
   it('확인 필요는 공급정보(단지 → 주택형 값 → 대상별 칸) 다음 일정 순서이고, 단지 확인은 단지 정하기로 옮긴다', () => {

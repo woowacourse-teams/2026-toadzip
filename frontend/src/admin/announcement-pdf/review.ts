@@ -299,6 +299,20 @@ function complexReviews(extraction: Extraction, workspace: JsonWorkspace, existi
   return result
 }
 /**
+ * 서버 단지 찾기가 공고문 주소로 정한 단지(LINKED)와 다른 단지에 저장될 PDF 단지의 경고. 지금 공급표·공고 단지의 연결은 기관 API 정제에서
+ * 온 것이라 틀렸을 수 있어 알리되, 이미 저장된 주택형을 다른 단지로 옮기지는 않는다. 관리자가 이 화면에서 고른 단지는 알리지 않는다.
+ */
+export function complexLinkWarnings(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'resolutions'>): string[] {
+  return (review.resolutions?.complexes ?? []).flatMap(resolution => {
+    if (resolution.outcome !== 'LINKED') return []
+    const key = complexKey(resolution.sheetName)
+    const others = review.extraction.sheet.housingTypes.flatMap((type, index) => complexKey(type.complexName) === key ? [complexFor(review, index)] : [])
+      .filter(complex => !complex.chosen && complex.housingComplexId != null && complex.housingComplexId !== resolution.housingComplexId)
+    const names = [...new Set(others.map(complex => `'${complex.housingComplexName ?? `단지 ${complex.housingComplexId}`}'`))]
+    return names.length ? [`${complexLabel(key)}: 공고문 주소로 찾은 단지는 '${resolution.housingComplexName}'인데 지금 연결은 ${names.join(', ')}입니다. 연결이 맞는지 확인하세요.`] : []
+  })
+}
+/**
  * 이 주택형이 저장될 단지. 지금 공급표의 같은 주택형이 단지에 연결돼 있으면 그 단지이고, 아니면 PDF 단지 이름으로 정한 단지다.
  * 단지 없는 지금 주택형은 정한 단지를 연결하되 공고 단지·소재지는 지금 값을 지킨다.
  */

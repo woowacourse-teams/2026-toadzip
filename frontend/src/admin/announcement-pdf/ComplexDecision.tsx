@@ -30,7 +30,8 @@ export function ComplexDecisions({ review, workspace, only, rentalType, onChange
 
 /**
  * 단지는 한 방향으로 정한다: 서버 단지 찾기 결과(공고문 주소) → 이름 검색 → 새 단지 등록. 단지 찾기가 정한 단지(LINKED)는 고르지 않아도
- * 이어져 있고, 고를 후보가 있으면(CHOOSE·CONFLICT) 그 단지들을 먼저 보이며, 등록된 단지가 없으면(NEW) 등록을 바로 연다.
+ * 이어져 있고, 고를 후보가 있으면(CHOOSE·CONFLICT) 그 단지들을 먼저 보이며, 주소로 찾았는데 등록된 단지가 없으면(NEW) 등록을 바로 연다.
+ * 찾을 주소가 없어 후보 없이 고르게 한 단지(CHOOSE)는 이름 검색 결과가 없을 때 등록을 연다.
  * 정한 뒤에는 '다른 단지로 바꾸기'로만 같은 단계를 다시 연다.
  */
 function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRentalType, onChange }: { groupKey: string; name: string; indexes: number[]; review: Review; workspace: JsonWorkspace; chosenRentalType?: string; onChange: (review: Review) => void }) {

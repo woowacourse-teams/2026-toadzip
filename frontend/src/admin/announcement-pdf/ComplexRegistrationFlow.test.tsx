@@ -132,6 +132,18 @@ it('고를 후보가 있으면 대신 고르지 않고 사유와 후보를 먼�
   expect(onChange).not.toHaveBeenCalled()
 })
 
+it('주소가 없어 후보 없이 고르게 한 단지는 등록부터 열지 않고 이름 검색으로 찾은 기존 단지를 보인다', async () => {
+  const { name, workspace, review } = resolved({ outcome: 'CHOOSE', housingComplexId: null, housingComplexName: null, candidates: [], agencyComplex: null, address: null,
+    reason: '공고문과 기관 자료에 단지 주소가 없어 주소로 찾지 못했습니다. 이름으로 찾으세요.' })
+  api.getManagementPage.mockResolvedValue({ items: [{ id: 5, name: '같은 이름 단지', subtitle: '서울특별시 중구 세종대로 1', provider: 'LH', rental: null }] })
+  render(<ComplexDecisions review={review} workspace={workspace} onChange={vi.fn()} />)
+  const group = await screen.findByRole('group', { name: `PDF 단지 ${name}` })
+  expect(within(group).getByText(/^공고문과 기관 자료에 단지 주소가 없어/)).toBeVisible()
+  expect(await within(group).findByText('같은 이름 단지')).toBeVisible()
+  expect(within(group).queryByRole('group', { name: '주택형 1 새 단지 등록' })).not.toBeInTheDocument()
+  expect(within(group).queryByRole('group', { name: '단지 찾기 후보' })).not.toBeInTheDocument()
+})
+
 it('등록된 단지가 없다고 나오면 이름 검색 결과가 있어도 공고문 개요 값으로 새 단지 등록을 바로 연다', async () => {
   const { name, workspace, review } = resolved({ outcome: 'NEW', housingComplexId: null, housingComplexName: null, candidates: [], agencyComplex: null, reason: '공고문 주소의 단지가 등록돼 있지 않습니다.' })
   api.getManagementPage.mockResolvedValue({ items: [{ id: 5, name: '같은 이름 단지', subtitle: '서울특별시 중구 세종대로 1', provider: 'LH', rental: null }] })
