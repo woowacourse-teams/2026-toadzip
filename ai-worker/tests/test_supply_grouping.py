@@ -153,6 +153,8 @@ def test_rent_rows_that_match_no_supply_row_and_tableless_next_page_are_warned()
         "원본 7쪽의 공급표를 표로 읽지 못해 공급행이 빠졌을 수 있습니다. 원본을 확인해 주세요.",
         "원본 13쪽 임대조건 행을 공급행과 잇지 못했습니다. 원본을 확인해 주세요.",
     ]
+    # 공급행·임대조건이 빠졌을 수 있는 판독 문제라 자동 공개를 보류한다.
+    assert all(checks.holds_publication(warning) for warning in result.warnings[:2])
     assert readable(result.sheet)["leaseTerms"] == [(40000000, 150000, ["26B/청년"])]
 
 

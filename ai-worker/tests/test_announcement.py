@@ -9,7 +9,7 @@ import pymupdf
 
 import pytest
 
-from ai_worker import announcement, claude, jev, publication, stage_prompts, tables
+from ai_worker import announcement, checks, claude, jev, publication, stage_prompts, tables
 from ai_worker.announcement import AnnouncementPdfExtractor
 from ai_worker.extraction import ATTEMPT_BUDGET, INCOMPLETE, PermanentError, TransientError
 from ai_worker.claude import Reply
@@ -911,6 +911,12 @@ def test_source_check_findings_reach_the_result_once():
         "공급표·임대조건표 쪽을 찾지 못해 전체 1쪽을 보냈습니다.",
         "이름을 확인하지 못한 주택형: 응답의 원문 표 행 ID가 입력 표와 일치하지 않음",
         "이름을 확인하지 못한 주택형 표기를 확인하지 못한 공급대상: 응답의 원문 표 행 ID가 입력 표와 일치하지 않음",
+        "announcement.name: 첨부한 쪽 범위를 벗어난 근거 쪽 번호(99)",
+        "complexes[0].address: 표·본문 단계의 값이 달라 미확인으로 남김",
+        "announcement.name: 첨부한 쪽 범위를 벗어난 근거 쪽 번호(99)",
+    ]
+    # 자동 공개를 보류하는 표시(PdfDefect)는 단계 경고를 모아 내보내는 동안에도 남는다. 원문 행 ID 불일치는 공급표 미확인으로 보류한다.
+    assert [warning for warning in result["warnings"] if checks.holds_publication(warning)] == [
         "announcement.name: 첨부한 쪽 범위를 벗어난 근거 쪽 번호(99)",
         "complexes[0].address: 표·본문 단계의 값이 달라 미확인으로 남김",
         "announcement.name: 첨부한 쪽 범위를 벗어난 근거 쪽 번호(99)",

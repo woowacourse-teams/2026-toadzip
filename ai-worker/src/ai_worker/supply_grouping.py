@@ -11,6 +11,7 @@ supply_assembly.assemble이 같은 검산을 거쳐 관리자 계약으로 조�
 import re
 from dataclasses import dataclass, field
 
+from ai_worker.checks import PdfDefect
 from ai_worker.supply_assembly import Draft, DraftCell, SharedCount
 from ai_worker.tables import (SupplyTable, increase_limit, source_row_id, supply_type_qualifier, table_column_headers,
                               with_supply_type_qualifier)
@@ -141,11 +142,12 @@ def group(tables: list[SupplyTable], row_values: dict[str, dict[str, str]],
 
     quantity_pages = {table.page for table in quantity_tables}
     supply_pages = {table.page for table in tables}
-    warnings = [
-        f"원본 {page}쪽의 공급표를 표로 읽지 못해 공급행이 빠졌을 수 있습니다. 원본을 확인해 주세요."
+    # 공급행이나 임대조건이 빠졌을 수 있다는 PDF 판독 문제라 자동 공개를 보류한다(checks.PdfDefect).
+    warnings: list[str] = [
+        PdfDefect(f"원본 {page}쪽의 공급표를 표로 읽지 못해 공급행이 빠졌을 수 있습니다. 원본을 확인해 주세요.")
         for page in tableless_pages if page - 1 in quantity_pages and page not in supply_pages
     ]
-    warnings += [f"원본 {page}쪽 임대조건 행을 공급행과 잇지 못했습니다. 원본을 확인해 주세요."
+    warnings += [PdfDefect(f"원본 {page}쪽 임대조건 행을 공급행과 잇지 못했습니다. 원본을 확인해 주세요.")
                  for page in _unique(unmatched_pages)]
     # 전환보증금 열이 전환 뒤 총액이면 대상마다 미확인을 쌓으면 다른 미확인이 묻힌다. 표 단위로 한 줄만 알린다(사용자 결정).
     total_pages = sorted({row.table.page for row in [*quantities, *rentals]
