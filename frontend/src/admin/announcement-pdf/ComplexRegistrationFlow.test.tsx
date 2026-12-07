@@ -124,7 +124,7 @@ it('고를 후보가 있으면 대신 고르지 않고 사유와 후보를 먼�
   render(<ComplexDecisions review={review} workspace={workspace} onChange={onChange} />)
   const group = await screen.findByRole('group', { name: `PDF 단지 ${name}` })
   expect(within(group).getByText(/^같은 주소의 단지가 여럿입니다\. 기존 단지를 고르거나/)).toBeVisible()
-  const nearby = within(group).getByRole('group', { name: '공고문 주소로 찾은 단지' })
+  const nearby = within(group).getByRole('group', { name: '단지 찾기 후보' })
   expect(within(nearby).getAllByRole('button').map(button => button.textContent)).toEqual(['세종 1동에 연결', '세종 2동에 연결'])
   expect(await within(group).findByText('일치하는 단지가 없습니다.')).toBeVisible()
   expect(within(group).queryByRole('group', { name: '주택형 1 새 단지 등록' })).not.toBeInTheDocument()

@@ -229,7 +229,7 @@ it('미확정 공고는 공고문 주소로 단지를 찾은 뒤 검토를 열�
   expect(matchingTypes.getMatchingHousingTypes).toHaveBeenCalledWith(3055, undefined)
 
   fireEvent.change(within(screen.getByRole('region', { name: '공개 전 확인' })).getByLabelText('공급 유형'), { target: { value: 'HAPPY_HOUSING' } })
-  expect(await screen.findByRole('group', { name: '공고문 주소로 찾은 단지' })).toBeVisible()
+  expect(await screen.findByRole('group', { name: '단지 찾기 후보' })).toBeVisible()
   expect(management.requestManagementApi).toHaveBeenLastCalledWith('/api/admin/announcements/29/supply-corrections/complex-resolutions', 'POST',
     { rentalType: 'HAPPY_HOUSING', overviews: [], sheetComplexNames: ['익산한스빌'] }, expect.any(AbortSignal))
   expect(screen.queryByText(/연결 단지:/)).not.toBeInTheDocument()

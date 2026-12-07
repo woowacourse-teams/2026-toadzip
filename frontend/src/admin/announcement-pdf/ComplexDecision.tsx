@@ -98,8 +98,8 @@ function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRen
       {!decided && <p className={styles.hint}>{`${resolution?.reason ? `${resolution.reason} ` : ''}기존 단지를 고르거나, 없으면 새 단지로 등록하세요. 고른 단지는 주택형 ${undecided.length}개에 함께 연결됩니다.`}</p>}
       {review.resolutions === null && <p className={styles.hint}>공고문 주소로 단지를 찾지 못했습니다. 이름으로 찾으세요.</p>}
       {/* 등록 폼은 고른 주소의 등록 단지를 따로 보이므로, 등록하는 동안에는 이 목록을 숨겨 같은 버튼이 두 번 나오지 않게 한다. */}
-      {!registrationOpen && candidates.length > 0 && <div className={styles.pending} data-tone="info" role="group" aria-label="공고문 주소로 찾은 단지">
-        <p><strong>공고문 주소로 찾은 단지</strong> · 하나를 고르세요</p>
+      {!registrationOpen && candidates.length > 0 && <div className={styles.pending} data-tone="info" role="group" aria-label="단지 찾기 후보">
+        <p><strong>단지 찾기 후보</strong> · 하나를 고르세요</p>
         <ul className={styles.existingComplexes}>{candidates.map(item => <li key={item.housingComplexId}>
           <span>{item.name}{item.roadAddress ? ` · ${item.roadAddress}` : ''}</span>
           {item.housingComplexId === decided?.housingComplexId
