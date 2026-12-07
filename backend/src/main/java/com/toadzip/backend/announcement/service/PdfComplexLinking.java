@@ -28,7 +28,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>fromPdf는 PDF 주소와 같은 곳의 단지, fromAgency는 짝지은 준비 단지 주소와 같은 곳의 단지와 그 준비 단지의 연결 단지다. 둘 다 있으면
  * 교집합(비면 CONFLICT), 한쪽만 있으면 그쪽을 후보로 한다. 후보가 하나면 LINKED, 여럿이면 이름이 같은 단지가 하나일 때만 LINKED이고 아니면
- * CHOOSE다. 후보가 없으면 다른 PDF 단지와 짝짓지 않은 준비 단지의 연결 단지를 후보로 CHOOSE하고, 그것도 없으면 NEW다. 찾을 주소가
+ * CHOOSE다. 다만 준비 단지를 주소 없이(PDF·준비 단지가 하나씩이라) 짝지었고 주소로 찾은 단지도 없으면, 준비 단지의 연결은 공고문으로 확인한
+ * 것이 아니므로 그 연결 단지를 후보로만 보이는 CHOOSE다. 후보가 없으면 다른 PDF 단지와 짝짓지 않은 준비 단지의 연결 단지를 후보로 CHOOSE하고, 그것도 없으면 NEW다. 찾을 주소가
  * 하나도 없었으면 등록된 단지가 없다고 말할 근거가 없으므로 NEW 대신 후보 없는 CHOOSE로 관리자가 이름으로 찾게 한다.
  */
 @Component
@@ -48,13 +49,16 @@ class PdfComplexLinking {
         return new ComplexResolutions(resolutions, pdf.missingFromSheet());
     }
 
+    /** pairedByAddress는 준비 단지를 PDF 주소로 짝지었는지다. */
     private record Pdf(PdfComplexes.Complex complex, List<HousingComplex> foundByAddress,
-            Optional<AgencyComplex> agency) { }
+            Optional<AgencyComplex> agency, boolean pairedByAddress) { }
 
     private Pdf pdf(PdfComplexes.Complex complex, RentalType rentalType, AgencyComplexPairing pairing) {
         List<HousingComplex> found = complex.address().map(address -> sameAddress.find(List.of(address), rentalType))
                 .orElse(List.of());
-        return new Pdf(complex, found, pairing.pair(complex, found));
+        var pair = pairing.pair(complex, found);
+        return new Pdf(complex, found, pair.map(AgencyComplexPairing.Pair::complex),
+                pair.map(AgencyComplexPairing.Pair::byAddress).orElse(false));
     }
 
     /** 어느 PDF 단지와도 짝짓지 않은 준비 단지에 이어진 단지. 주소로 찾지 못한 PDF 단지의 후보 힌트다. */
@@ -66,16 +70,21 @@ class PdfComplexLinking {
     }
 
     private ComplexResolution resolve(Pdf pdf, RentalType rentalType, List<HousingComplex> hints) {
-        List<HousingComplex> fromAgency = pdf.agency().map(complex -> fromAgency(complex, rentalType))
-                .orElse(List.of());
+        AgencyFound agencyFound = pdf.agency().map(complex -> fromAgency(complex, rentalType))
+                .orElse(AgencyFound.NONE);
+        List<HousingComplex> fromAgency = agencyFound.complexes();
         if (!pdf.foundByAddress().isEmpty() && !fromAgency.isEmpty()) {
             return both(pdf, fromAgency);
         }
         if (!pdf.foundByAddress().isEmpty()) {
             return choose(pdf, pdf.foundByAddress());
         }
-        if (!fromAgency.isEmpty()) {
+        if (agencyFound.byAddress() || (pdf.pairedByAddress() && !fromAgency.isEmpty())) {
             return choose(pdf, fromAgency);
+        }
+        if (!fromAgency.isEmpty()) {
+            return result(pdf, ComplexOutcome.CHOOSE, fromAgency, null,
+                    "주소로 단지를 찾지 못했습니다. 기관 자료에 이어져 있던 단지를 후보로 보이니 단지를 확인하세요.");
         }
         if (!hints.isEmpty()) {
             return result(pdf, ComplexOutcome.CHOOSE, hints, null,
@@ -93,17 +102,23 @@ class PdfComplexLinking {
                 || pdf.agency().map(AgencyComplex::getRoadAddress).filter(Objects::nonNull).isPresent();
     }
 
-    private List<HousingComplex> fromAgency(AgencyComplex agency, RentalType rentalType) {
+    /** 준비 단지 주소로 찾은 단지와 그 준비 단지의 연결 단지. byAddress는 준비 단지 주소로 찾은 단지가 하나라도 있었는지다. */
+    private record AgencyFound(List<HousingComplex> complexes, boolean byAddress) {
+        static final AgencyFound NONE = new AgencyFound(List.of(), false);
+    }
+
+    private AgencyFound fromAgency(AgencyComplex agency, RentalType rentalType) {
         Map<Long, HousingComplex> found = new LinkedHashMap<>();
         if (agency.getRoadAddress() != null) {
             sameAddress.find(List.of(agency.getRoadAddress()), rentalType)
                     .forEach(complex -> found.putIfAbsent(complex.getId(), complex));
         }
+        boolean byAddress = !found.isEmpty();
         HousingComplex linked = agency.linkedComplex();
         if (linked != null) {
             found.putIfAbsent(linked.getId(), linked);
         }
-        return List.copyOf(found.values());
+        return new AgencyFound(List.copyOf(found.values()), byAddress);
     }
 
     private ComplexResolution both(Pdf pdf, List<HousingComplex> fromAgency) {

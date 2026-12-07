@@ -12,7 +12,7 @@ import java.util.function.Predicate;
  * PDF 단지와 이 공고의 기관 준비 단지의 짝. 이름은 쓰지 않고 주소로만 짝짓는다. 앞 규칙부터 보고 하나로 정해지면 멈춘다.
  * (a) PDF 단지와 준비 단지가 각각 하나뿐이다. (b) PDF 주소와 준비 단지 주소의 도로명 키가 같다. (c) PDF 주소로 찾은 단지가 하나이고 그
  * 단지에 이어진 준비 단지가 하나다. (d) PDF 주소의 느슨한 키(도로명 숫자 제외)가 준비 단지 주소나 그 연결 단지 주소의 느슨한 키와
- * 같다. GH 공고문이 도로명 숫자를 빠뜨리는 것(`광주역로 14`↔`광주역8로 14`)을 흡수한다.
+ * 같다. GH 공고문이 도로명 숫자를 빠뜨리는 것(`광주역로 14`↔`광주역8로 14`)을 흡수한다. (a)만 주소 근거 없이 짝짓는다.
  */
 final class AgencyComplexPairing {
 
@@ -24,15 +24,21 @@ final class AgencyComplexPairing {
         this.pdfComplexCount = pdfComplexCount;
     }
 
+    /** 짝지은 준비 단지. byAddress는 PDF 주소로 짝지었는지((b)~(d))이고, 각각 하나뿐이어서 짝지었으면(a) false다. */
+    record Pair(AgencyComplex complex, boolean byAddress) { }
+
     /** foundByPdfAddress는 PDF 주소로 찾은 같은 곳 단지다. */
-    Optional<AgencyComplex> pair(PdfComplexes.Complex pdf, List<HousingComplex> foundByPdfAddress) {
-        if (pdfComplexCount == 1 && agencyComplexes.size() == 1) {
-            return Optional.of(agencyComplexes.getFirst());
-        }
+    Optional<Pair> pair(PdfComplexes.Complex pdf, List<HousingComplex> foundByPdfAddress) {
         Optional<RoadNumberAddress> pdfRoad = pdf.address().flatMap(RoadNumberAddress::parse);
-        return sole(agencyComplexes, agency -> pdfRoad.isPresent() && pdfRoad.equals(road(agency.getRoadAddress())))
+        Optional<AgencyComplex> byAddress = sole(agencyComplexes,
+                agency -> pdfRoad.isPresent() && pdfRoad.equals(road(agency.getRoadAddress())))
                 .or(() -> soleLinkedTo(foundByPdfAddress))
                 .or(() -> sole(agencyComplexes, agency -> pdfRoad.isPresent() && sameLooseKey(pdfRoad.get(), agency)));
+        if (pdfComplexCount == 1 && agencyComplexes.size() == 1) {
+            AgencyComplex only = agencyComplexes.getFirst();
+            return Optional.of(new Pair(only, byAddress.isPresent()));
+        }
+        return byAddress.map(agency -> new Pair(agency, true));
     }
 
     private Optional<AgencyComplex> soleLinkedTo(List<HousingComplex> found) {

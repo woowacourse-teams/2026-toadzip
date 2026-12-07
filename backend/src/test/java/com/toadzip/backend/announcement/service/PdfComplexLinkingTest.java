@@ -81,16 +81,45 @@ class PdfComplexLinkingTest {
     }
 
     @Test
-    void PDF_주소가_없어도_준비_단지가_하나뿐이면_준비_단지의_연결을_물려받고_이름은_개요_이름을_쓴다() {
+    void 주소_근거_없이_하나씩이라_짝지은_준비_단지의_연결은_정하지_않고_후보로만_보이고_이름은_개요_이름을_쓴다() {
         var linked = complex("연결 단지", "서울특별시 중구 다른로 1");
-        var agency = agency("기관 단지명", null, linked);
+        var noAddress = agency("기관 단지명", null, linked);
+        var elsewhere = agency("기관 단지명", "서울특별시 중구 기관로 9", linked);
+
+        var withoutPdfAddress = resolveOne("", "공고문 개요 이름", null, noAddress);
+        var pdfAddressFoundNothing = resolveOne("", "공고문 개요 이름", PDF_ADDRESS, elsewhere);
+
+        assertThat(List.of(withoutPdfAddress, pdfAddressFoundNothing)).allSatisfy(result -> {
+            assertThat(result.outcome()).isEqualTo(ComplexOutcome.CHOOSE);
+            assertThat(result.housingComplexId()).isNull();
+            assertThat(result.candidates()).extracting("housingComplexId").containsExactly(linked.getId());
+            assertThat(result.reason()).startsWith("주소로 단지를 찾지 못했습니다. 기관 자료에 이어져 있던 단지");
+            assertThat(result.name()).isEqualTo("공고문 개요 이름");
+        });
+        assertThat(withoutPdfAddress.agencyComplex().id()).isEqualTo(noAddress.getId());
+    }
+
+    @Test
+    void 하나씩인_준비_단지라도_PDF_주소가_그_준비_단지_주소와_같으면_연결을_물려받는다() {
+        var linked = complex("연결 단지", "서울특별시 중구 다른로 1");
+        var agency = agency("기관 단지명", PDF_ADDRESS, linked);
+
+        var result = resolveOne("단지", "단지", PDF_ADDRESS, agency);
+
+        assertThat(result.outcome()).isEqualTo(ComplexOutcome.LINKED);
+        assertThat(result.housingComplexId()).isEqualTo(linked.getId());
+    }
+
+    @Test
+    void 준비_단지_주소로_찾은_단지가_있으면_PDF_주소가_없어도_정한다() {
+        var registered = complex("등록 단지", "서울특별시 중구 기관로 9");
+        found("서울특별시 중구 기관로 9", registered);
+        var agency = agency("기관 단지명", "서울특별시 중구 기관로 9", null);
 
         var result = resolveOne("", "공고문 개요 이름", null, agency);
 
         assertThat(result.outcome()).isEqualTo(ComplexOutcome.LINKED);
-        assertThat(result.housingComplexId()).isEqualTo(linked.getId());
-        assertThat(result.name()).isEqualTo("공고문 개요 이름");
-        assertThat(result.agencyComplex().id()).isEqualTo(agency.getId());
+        assertThat(result.housingComplexId()).isEqualTo(registered.getId());
     }
 
     @Test
@@ -210,6 +239,17 @@ class PdfComplexLinkingTest {
         var result = resolveOne("광주역 단지", "광주역 단지", "광주광역시 북구 광주역로 14", other, agency);
 
         assertThat(result.agencyComplex().id()).isEqualTo(agency.getId());
+        assertThat(result.outcome()).isEqualTo(ComplexOutcome.LINKED);
+        assertThat(result.housingComplexId()).isEqualTo(linked.getId());
+    }
+
+    @Test
+    void 하나씩인_준비_단지가_지번_주소여도_연결_단지의_도로명_느슨한_키가_PDF_주소와_같으면_연결을_물려받는다() {
+        var linked = complex("광주역 단지", "광주광역시 북구 광주역8로 14");
+        var agency = agency("GH 단지", "광주광역시 북구 중흥동 123", linked);
+
+        var result = resolveOne("광주역 단지", "광주역 단지", "광주광역시 북구 광주역로 14", agency);
+
         assertThat(result.outcome()).isEqualTo(ComplexOutcome.LINKED);
         assertThat(result.housingComplexId()).isEqualTo(linked.getId());
     }
