@@ -15,6 +15,7 @@ import java.util.Optional;
  * 하나이며 그 개요에 맞는 단지명도 하나다. 이름만으로 단지를 찾지 않고, 여기서는 PDF 안의 짝만 정한다.
  * 이름이 같아도 주소가 없는 개요는 공급표 단지명을 되풀이한 것일 수 있어(워커는 이름이 다른 공급표 단지와 개요를 따로 낸다)
  * 주소가 있는 개요를 먼저 찾고, 끝까지 짝이 없는 단지명에만 쓴다.
+ * 이름이 빈 개요는 어느 단지인지 가리킬 수 없어 읽지 않는다(관리자 화면도 같은 개요를 버린다).
  */
 public final class PdfComplexes {
 
@@ -53,11 +54,12 @@ public final class PdfComplexes {
 
     public static PdfComplexes read(List<Overview> overviews, List<String> sheetNames) {
         List<String> names = sheetNames.stream().map(String::strip).distinct().toList();
+        List<Overview> named = overviews.stream().filter(overview -> !overview.name().isEmpty()).toList();
         Map<String, Overview> paired = new LinkedHashMap<>();
-        List<Overview> unpaired = new ArrayList<>(overviews);
+        List<Overview> unpaired = new ArrayList<>(named);
         Map<String, Overview> echoes = setAsideEchoes(names, unpaired);
         pairBySameName(names, unpaired, paired);
-        pairBlankNameWithOnlyOverview(names, overviews, unpaired, paired);
+        pairBlankNameWithOnlyOverview(names, named, unpaired, paired);
         pairByContainedName(names, unpaired, paired);
         echoes.forEach(paired::putIfAbsent);
         List<Complex> complexes = names.stream()

@@ -28,7 +28,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>fromPdf는 PDF 주소와 같은 곳의 단지, fromAgency는 짝지은 준비 단지 주소와 같은 곳의 단지와 그 준비 단지의 연결 단지다. 둘 다 있으면
  * 교집합(비면 CONFLICT), 한쪽만 있으면 그쪽을 후보로 한다. 후보가 하나면 LINKED, 여럿이면 이름이 같은 단지가 하나일 때만 LINKED이고 아니면
- * CHOOSE다. 후보가 없으면 다른 PDF 단지와 짝짓지 않은 준비 단지의 연결 단지를 후보로 CHOOSE하고, 그것도 없으면 NEW다.
+ * CHOOSE다. 후보가 없으면 다른 PDF 단지와 짝짓지 않은 준비 단지의 연결 단지를 후보로 CHOOSE하고, 그것도 없으면 NEW다. 찾을 주소가
+ * 하나도 없었으면 등록된 단지가 없다고 말할 근거가 없으므로 NEW 대신 후보 없는 CHOOSE로 관리자가 이름으로 찾게 한다.
  */
 @Component
 @RequiredArgsConstructor
@@ -80,7 +81,16 @@ class PdfComplexLinking {
             return result(pdf, ComplexOutcome.CHOOSE, hints, null,
                     "주소로 단지를 찾지 못했습니다. 기관 단지를 후보로 보이니 단지를 확인하세요.");
         }
+        if (!searchedByAddress(pdf)) {
+            return result(pdf, ComplexOutcome.CHOOSE, List.of(), null,
+                    "공고문과 기관 자료에 단지 주소가 없어 주소로 찾지 못했습니다. 이름으로 찾으세요.");
+        }
         return result(pdf, ComplexOutcome.NEW, List.of(), null, "등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
+    }
+
+    private static boolean searchedByAddress(Pdf pdf) {
+        return pdf.complex().address().isPresent()
+                || pdf.agency().map(AgencyComplex::getRoadAddress).filter(Objects::nonNull).isPresent();
     }
 
     private List<HousingComplex> fromAgency(AgencyComplex agency, RentalType rentalType) {

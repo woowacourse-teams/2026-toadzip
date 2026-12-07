@@ -923,7 +923,9 @@ class SupplyCorrectionIntegrationTest {
                 .andExpect(jsonPath("$.data.complexes[1].sheetName").value(""))
                 .andExpect(jsonPath("$.data.complexes[1].name").doesNotExist())
                 .andExpect(jsonPath("$.data.complexes[1].agencyComplex").doesNotExist())
-                .andExpect(jsonPath("$.data.complexes[1].outcome").value("NEW"))
+                // 찾을 주소가 없으니 새 단지라고 하지 않고 이름으로 찾게 한다.
+                .andExpect(jsonPath("$.data.complexes[1].outcome").value("CHOOSE"))
+                .andExpect(jsonPath("$.data.complexes[1].candidates").isEmpty())
                 .andExpect(jsonPath("$.data.missingFromSheet.length()").value(1))
                 .andExpect(jsonPath("$.data.missingFromSheet[0]").value("공급표에 없는 단지"));
         for (String bad : List.of("{\"overviews\":[],\"sheetComplexNames\":[],\"rentalType\":\"없는유형\"}",

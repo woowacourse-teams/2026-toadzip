@@ -100,4 +100,14 @@ class PdfComplexesTest {
 
         assertThat(pdf.missingFromSheet()).containsExactly("빠진 단지");
     }
+
+    @Test
+    void 이름이_빈_개요는_빈_공급표_단지명과도_짝짓지_않고_빠진_단지로도_내지_않는다() {
+        var pdf = PdfComplexes.read(List.of(overview(" ", "서울 중구 세종대로 7"), overview("가람", "서울 중구 세종대로 1")),
+                List.of("", "가람"));
+
+        assertThat(pairedName(pdf, "")).isEmpty();
+        assertThat(pairedName(pdf, "가람")).contains("가람");
+        assertThat(pdf.missingFromSheet()).isEmpty();
+    }
 }

@@ -174,6 +174,20 @@ class PdfComplexLinkingTest {
     }
 
     @Test
+    void 찾을_주소가_하나도_없으면_새_단지라고_하지_않고_이름으로_찾게_한다() {
+        var noAddress = agency("주소 없는 준비 단지", null, null);
+
+        var alone = resolveOne("단지", null, null);
+        var withAgency = resolveOne("주소 없는 준비 단지", null, null, noAddress);
+
+        assertThat(List.of(alone, withAgency)).allSatisfy(result -> {
+            assertThat(result.outcome()).isEqualTo(ComplexOutcome.CHOOSE);
+            assertThat(result.candidates()).isEmpty();
+            assertThat(result.reason()).startsWith("공고문과 기관 자료에 단지 주소가 없어");
+        });
+    }
+
+    @Test
     void GH_공고문_주소가_도로명_숫자를_빠뜨려도_느슨한_키로_준비_단지를_짝지어_준비_단지_주소로_정한다() {
         var registered = complex("광주역 단지", "광주광역시 북구 광주역8로 14");
         found("광주광역시 북구 광주역8로 14", registered);
