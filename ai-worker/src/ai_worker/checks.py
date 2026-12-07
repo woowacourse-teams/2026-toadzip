@@ -18,6 +18,16 @@ if TYPE_CHECKING:
 
 INVALID_CODE = MODEL_RESPONSE_INVALID
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+class PdfDefect(str):
+    """PDF 자체의 문제를 알리는 경고. 이 경고만 자동 공개를 보류한다(holds_publication).
+    LH·GH 공급 API와의 대조, 값 형태에 대한 권고, 처리 안내처럼 그 밖의 경고는 평범한 문자열이라 참고로만 남는다.
+    경고 문구를 바꿔도 분류가 따라가도록 문구가 아니라 만든 쪽이 표시한다. 문자열 연산을 거치면 표시가 사라지므로 경고를 가공하지 않는다."""
+
+
+def holds_publication(warning: str) -> bool:
+    return isinstance(warning, PdfDefect)
 # 정수(24, 39)는 흔한 주택형 이름이라 소수점이 있을 때만 면적으로 본다(화면의 areaOnlyTypeName과 같은 기준).
 _AREA_ONLY = re.compile(r"\d+\.\d+")
 _TARGET_NOTATION = re.compile(r"「|\s\(")
@@ -89,16 +99,16 @@ def _check_sheet_quotes(sheet: "SupplySheet", page_count: int, texts: list[str],
         label = sheet.label(cite.owner)
         page = cite.page
         if not isinstance(page, int) or isinstance(page, bool) or not 1 <= page <= page_count:
-            warnings.append(f"{label}: 첨부한 쪽 범위를 벗어난 근거 쪽 번호({page})")
+            warnings.append(PdfDefect(f"{label}: 첨부한 쪽 범위를 벗어난 근거 쪽 번호({page})"))
             continue
         missing = missing_words(_text(cite.quote), texts[page - 1])
         if missing:
-            warnings.append(f"{label}: 근거 인용문의 {', '.join(missing[:3])}이(가) {page}쪽 원문에 없음")
+            warnings.append(PdfDefect(f"{label}: 근거 인용문의 {', '.join(missing[:3])}이(가) {page}쪽 원문에 없음"))
     for shared in sheet.shared:
         page = shared.page
         if not isinstance(page, int) or isinstance(page, bool) or not 1 <= page <= page_count:
             names = ", ".join(sheet.label(owner) for owner in shared.owners)
-            warnings.append(f"공통 수량({names}): 첨부한 쪽 범위를 벗어난 근거 쪽 번호({page})")
+            warnings.append(PdfDefect(f"공통 수량({names}): 첨부한 쪽 범위를 벗어난 근거 쪽 번호({page})"))
 
 
 def _check_lh_type_names(sheet: "SupplySheet", lh_types: set[str], warnings: list[str]) -> None:
@@ -126,7 +136,7 @@ def remap_pages(items: list[dict], pages: list[int], warnings: list[str],
                 and (mapped is None or not _quoted_on(item, texts, mapped)):
             mapped = page
         if mapped is None:
-            warnings.append(f"{_label(item)}: 첨부한 쪽 범위를 벗어난 근거 쪽 번호({page})")
+            warnings.append(PdfDefect(f"{_label(item)}: 첨부한 쪽 범위를 벗어난 근거 쪽 번호({page})"))
             continue
         item["page"] = mapped
         remapped.append(item)
@@ -165,7 +175,7 @@ def _check_quotes(evidence: list[dict], texts: list[str], warnings: list[str]) -
         page = item["page"]
         missing = missing_words(_text(item.get("quote")), texts[page - 1])
         if missing:
-            warnings.append(f"{_label(item)}: 근거 인용문의 {', '.join(missing[:3])}이(가) {page}쪽 원문에 없음")
+            warnings.append(PdfDefect(f"{_label(item)}: 근거 인용문의 {', '.join(missing[:3])}이(가) {page}쪽 원문에 없음"))
 
 
 def _check_lh_counts(rows: list["Unit"], lh_rows: list["SourceSupplyRow"], warnings: list[str]) -> None:
@@ -250,7 +260,7 @@ def _check_target_count(sheet: "SupplySheet", rental_rows: int, warnings: list[s
     다른 검산에 걸리지 않으므로, 공급대상 수가 임대조건표 줄 수보다 적으면 경고한다."""
     targets = len(sheet.entries())
     if targets < rental_rows:
-        warnings.append(f"공급표: 공급대상 {targets}개가 임대조건표 {rental_rows}줄보다 적어 빠진 대상이 있을 수 있음")
+        warnings.append(PdfDefect(f"공급표: 공급대상 {targets}개가 임대조건표 {rental_rows}줄보다 적어 빠진 대상이 있을 수 있음"))
 
 
 _SUMMARY_WORDS = {"합계", "소계", "계", "총계"}
@@ -287,8 +297,8 @@ def missing_housing_types(sheet: dict, row_values: dict[str, dict[str, str]],
         if label not in seen:
             seen.add(label)
             page = row_id.split(":", 1)[0].removeprefix("P")
-            warnings.append(f"원본 {page}쪽 공급표의 주택형 {label}이(가) 추출 결과에 없어 "
-                            "저장하면 지금 공급표의 그 주택형이 지워질 수 있음")
+            warnings.append(PdfDefect(f"원본 {page}쪽 공급표의 주택형 {label}이(가) 추출 결과에 없어 "
+                                      "저장하면 지금 공급표의 그 주택형이 지워질 수 있음"))
     areas = {area_key(item.get("exclusiveArea")) for item in types} | {
         area_key(house.get("exclusiveArea")) for item in types for house in objects(item.get("houseTypes"))}
     for lh_row in lh_rows:
@@ -325,14 +335,14 @@ def _check_announcement(announcement: dict, warnings: list[str]) -> None:
     for field in _DATE_FIELDS:
         value = _text(announcement.get(field))
         if value and not _DATE.fullmatch(value):
-            warnings.append(f"announcement.{field}: 날짜 형식이 아님({value})")
+            warnings.append(PdfDefect(f"announcement.{field}: 날짜 형식이 아님({value})"))
 
 
 def _check_complexes(announcement: dict, complexes: list[dict], warnings: list[str]) -> None:
     title = _text(announcement.get("name"))
     for index, complex_ in enumerate(complexes):
         if title and title == _text(complex_.get("sourceComplexName")):
-            warnings.append(f"complexes[{index}].sourceComplexName: 단지명이 공고 제목 전체와 같음")
+            warnings.append(PdfDefect(f"complexes[{index}].sourceComplexName: 단지명이 공고 제목 전체와 같음"))
 
 
 def _check_unit(unit: "Unit", posted_date: str, lh_types: set[str], warnings: list[str]) -> None:
@@ -348,7 +358,7 @@ def _check_unit(unit: "Unit", posted_date: str, lh_types: set[str], warnings: li
     for entry in unit.entries:
         name = _text(entry.label)
         if _TARGET_NOTATION.search(name):
-            warnings.append(f"{label} 공급대상: 표기 규칙 위반({name})")
+            warnings.append(PdfDefect(f"{label} 공급대상: 표기 규칙 위반({name})"))
 
 
 def _label(item: dict) -> str:

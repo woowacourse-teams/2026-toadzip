@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
-from ai_worker import checks, jev, supply_assembly, supply_sources
+from ai_worker import checks, jev, supply_assembly
 
 DATES = {"applicationStartDate": "신청 접수 시작일", "applicationEndDate": "신청 접수 종료일",
          "winnerAnnouncementDate": "최종 당첨자 또는 예비입주자 발표일"}
@@ -65,8 +65,6 @@ QUESTIONS_PER_REQUEST = 40
 # 날짜의 절차를 물을 때 보일 표의 최대 글자 수. 일정표는 작다. 이보다 큰 표는 일정표가 아니다.
 MAX_TABLE_CHARS = 6000
 MAX_ROW_REASONS = 5
-# 처리 과정을 알리는 경고는 추출 결과의 결함이 아니다. 여기 없는 경고는 모두 보류 사유다.
-PROCESS_NOTES = {supply_sources.AMBIGUOUS_TABLE_NOTE}
 # 운영자에게 보일 미확인 항목 이름. 없는 경로는 경로 그대로 보인다.
 FIELDS = {"housingTypes[].complexName": "주택형의 단지명", "housingTypes[].name": "주택형 이름",
           "housingTypes[].exclusiveArea": "전용면적", "housingTypes[].commonArea": "공용면적",
@@ -204,8 +202,8 @@ def skipped_schedules(data, warnings):
 def held_by_extraction(data, texts, warnings):
     """Jev에 묻기 전에 추출 단계가 이미 알린 보류 사유."""
     sheet = data["supplySheet"]
-    reasons = [w for w in warnings if not w.startswith("신청자격") and w not in PROCESS_NOTES
-               and schedule_indices(w.partition(":")[0], 0) is None]
+    # 보류하는 경고는 PDF 자체의 문제(checks.PdfDefect)뿐이다. 일정 경로의 경고는 그 일정만 적용하지 않는다.
+    reasons = [w for w in warnings if checks.holds_publication(w) and schedule_indices(w.partition(":")[0], 0) is None]
     fields = [f for f in sheet.get("unresolvedFields", []) if f.get("reason") != supply_assembly.RESERVE_MISSING]
     # 단지 열이 없는 공급표(단지 하나만 모집하는 공고)는 모든 주택형의 단지명이 빈다. 서버가 공고에 연결된 단지 하나로 채우고,
     # 연결된 단지가 하나가 아니면 서버가 보류한다. 추출이 단지명을 냈는데 원문에서 확인되지 않아 비운 것은 단지 구분이 있는 표라 남긴다.
