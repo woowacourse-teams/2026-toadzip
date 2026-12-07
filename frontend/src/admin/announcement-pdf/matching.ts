@@ -1,6 +1,5 @@
 import type { JsonObject, JsonWorkspace } from '../announcement-json/api'
 import type { MatchingHousingType } from '../ingest/supplyMatchingApi'
-import type { AnnouncementComplex } from '../supply/supplyCorrectionApi'
 import { sameTypeName } from './areas'
 import { evidenceFor, text, type Extraction } from './extraction'
 
@@ -46,40 +45,9 @@ export function checkAnnouncement(extraction: Extraction, current: JsonObject): 
     { label: '공고일', pdf: pdfDate, current: currentDate, matches: !pdfDate || !currentDate || originalDate(pdfDate, current) ? null : pdfDate.slice(0, 10) === currentDate.slice(0, 10) },
   ]
 }
-export function sameComplex(left: unknown, right: unknown) {
-  const a = normalizedName(left), b = normalizedName(right)
-  return !!a && !!b && (a.includes(b) || b.includes(a))
-}
 /** 주택형 표기 비교용. 숫자 앞뒤의 0만 다른 표기(공고문 074.9900A ↔ LH 74.9900A)는 같다. */
 export function typeKey(value: unknown) {
   return normalizedName(value).replace(/\d+(?:\.\d+)?/g, number => String(Number(number)))
-}
-/** 블록 번호(A40BL·A-40·A40블록·(2)A48 → a40). 블록 표기가 없거나 서로 다른 블록이 섞이면 null. */
-export function blockKey(value: unknown) {
-  const matches = (text(value) ?? '').normalize('NFKC').toLowerCase().matchAll(/(?<![a-z])([a-z])-?(\d{1,3})(?=bl|블록|블럭|[^a-z0-9]|$)/g)
-  const keys = new Set([...matches].map(match => match[1] + String(Number(match[2]))))
-  return keys.size === 1 ? [...keys][0] : null
-}
-const addressKey = (value: unknown) => (text(value) ?? '').normalize('NFKC').replace(/\s+/g, '')
-/**
- * PDF 단지명이 가리키는 원천 단지명(공고 단지 이름). 이름이 포함 관계면 그 이름들이다.
- * 이름으로 찾지 못하면 공고문 블록 번호(동탄2 A40BL ↔ 화성동탄2A-40(공임리츠) A-40)와 공고문 단지 주소 ↔ 공고 단지 주소로 찾는다.
- * 둘 다 있으면 둘이 함께 가리키는 공고 단지여야 하고, 후보가 하나일 때만 정한다.
- * certain은 이름이나 블록 번호가 맞았는지다. 주소만 맞았으면 화면에서 대응을 확인하게 한다.
- */
-export function sourceComplexNames(extraction: Extraction, pdfName: string | null, names: string[], complexes: Pick<AnnouncementComplex, 'name' | 'roadAddress'>[] = []) {
-  const byName = names.filter(name => sameComplex(pdfName, name))
-  if (byName.length) return { names: byName, certain: true }
-  const block = blockKey(pdfName), address = addressKey(extraction.complexes.find(item => item.name === pdfName)?.address)
-  const byBlock = block ? names.filter(name => blockKey(name) === block) : []
-  const byAddress = address ? names.filter(name => addressKey(complexes.find(item => item.name === name)?.roadAddress) === address) : []
-  const matched = byBlock.length && byAddress.length ? byBlock.filter(name => byAddress.includes(name)) : byBlock.length ? byBlock : byAddress
-  // 블록 번호(A40)는 한 공고 안에서 단지를 가르는 번호라, 공고 단지 하나에만 맞으면 주소 표기가 달라도(지번·도로명) 그 단지다.
-  // 주소만 맞은 경우는 같은 주소에 단지가 여럿일 수 있어 확인하게 한다.
-  // 블록 번호를 뗀 PDF 이름의 나머지(동탄2)가 공고 단지 이름에도 있어야 한다. 여러 지구 공고에서 다른 지구의 같은 블록 번호에 붙지 않게.
-  const district = normalizedName((text(pdfName) ?? '').replace(/(?<![a-z])[a-z]-?\d{1,3}(?:bl|블록|블럭)?/gi, ''))
-  const sameDistrict = matched.length === 1 && (!district || normalizedName(matched[0]).includes(district))
-  return matched.length === 1 ? { names: matched, certain: byBlock.length > 0 && sameDistrict } : { names: [], certain: false }
 }
 export function normalizedName(value: unknown) {
   return (text(value) ?? '').normalize('NFKC').toLowerCase().replace(/형|[\s·,]/g, '')

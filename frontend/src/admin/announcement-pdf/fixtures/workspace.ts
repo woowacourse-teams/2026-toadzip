@@ -1,6 +1,7 @@
 import fixtures from './scenarios.json'
 import type { JsonWorkspace } from '../../announcement-json/api'
 import type { SupplySheet } from '../../supply/supplySheet'
+import type { ComplexResolutions } from '../../supply/supplyCorrectionApi'
 import { readExtraction, type Extraction } from '../extraction'
 import { createReview, pdfSheet, validCellValue } from '../review'
 import type { HousingCandidates } from '../matching'
@@ -51,15 +52,23 @@ export function workspaceOf(sheet: SupplySheet, { id = 29, events = [] as JsonWo
       sourceIdentifier: 'current-source', housingTypes: [], supplySheet: sheet, announcements: [], schedules: [], scheduleReviewed: false } }
 }
 
+/** 서버 단지 찾기가 공고문 주소로 단지를 정한 결과(LINKED). links는 공급표 단지명마다 [단지 ID, 단지 이름]이다. */
+export function linkedResolutions(links: Record<string, [number, string]>): ComplexResolutions {
+  return { missingFromSheet: [], complexes: Object.entries(links).map(([sheetName, [id, name]]) => ({ sheetName, name: sheetName, address: null, totalHouseholdCount: null, agencyComplex: null,
+    outcome: 'LINKED', housingComplexId: id, housingComplexName: name, candidates: [{ housingComplexId: id, name, roadAddress: null, renamable: true }], reason: null })) }
+}
+/** 광주 공고문 단지명(첨단H-1BL)은 지금 단지명(광주첨단H-1BL)과 다르다. 서버 단지 찾기가 공고문 주소로 지금 단지를 찾은 결과다. */
+export const gwangjuLinked = () => linkedResolutions({ '첨단H-1BL': [962, '광주첨단H-1BL'], '첨단H-2BL': [960, '광주첨단H-2BL'], '첨단H-3BL': [961, '광주첨단H-3BL'] })
 /**
  * 시나리오 공고. 지금 공급표는 시나리오의 저장된 행(rowsSheet)이고, sheet를 주면 그 공급표다.
  * hansville: 26A·26B가 일반 모집 170을 함께 쓴다(다른 주택형과 함께 쓰는 수). 지금 공급표는 단지 이름 없는 '아파트' 170 하나다.
+ * resolutions는 서버 단지 찾기 결과이고, 없으면 단지 찾기를 받지 않은 검토다.
  */
-export function scenario(name: keyof typeof fixtures, extraction: unknown = fixtures[name].extraction, sheet?: (extracted: Extraction) => SupplySheet) {
+export function scenario(name: keyof typeof fixtures, extraction: unknown = fixtures[name].extraction, sheet?: (extracted: Extraction) => SupplySheet, resolutions?: ComplexResolutions) {
   const fixture = fixtures[name], extracted = extractionOf(extraction)
   const workspace = workspaceOf(sheet ? sheet(extracted) : rowsSheet(fixture.rows as FixtureRow[]), { events: fixture.events.map(event => ({ id: event.id, data: event, complexName: event.complexName })) })
   const housing: HousingCandidates = Object.fromEntries(fixture.complexes.map(complex => [complex.id, complex.housingTypes]))
-  const review = createReview(extracted, workspace, housing)
+  const review = createReview(extracted, workspace, housing, resolutions)
   review.schedules.forEach(schedule => { schedule.include = schedule.cells.every(cell => validCellValue(cell.kind, cell.value) && !['notApplicable', 'unresolved'].includes(cell.state)) })
   return { review, workspace, housing, extraction: extracted }
 }

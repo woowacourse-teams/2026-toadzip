@@ -12,10 +12,10 @@ import { labels, rentals } from '../management/fields'
 import { useUnsavedChanges } from '../management/useUnsavedChanges'
 import { baseSheetChanges, draftBaseSheet, draftVersion, loadCorrectionDraft, type CorrectionDraft } from './correctionDraftApi'
 import { useCorrectionDraft, type DraftStatus } from './useCorrectionDraft'
-import { evidenceContext, evidenceQuery, readExtraction, type Evidence } from './extraction'
+import { evidenceContext, evidenceQuery, readExtraction, type Evidence, type Extraction } from './extraction'
 import { cancelExtraction, extractAnnouncementPdf, loadLatestExtraction, pdfFileProblem, pdfSha256, OtherPdfJobError, preferredPdf, rememberedJob, resumeExtraction, type ExtractionOptions, type ExtractionState, type PdfExtraction, type SavedExtraction } from './extractionApi'
 import { checkAnnouncement, type ComplexLabels, type HousingCandidates } from './matching'
-import { applicableCells, assembleReview, fieldNeeds, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, rowPendingItems, cellMatches, createReview, pendingChanges, pendingItems, rebaseReview, receptionCells, removedHousingTypes, upgradeDraftReview, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
+import { applicableCells, assembleReview, fieldNeeds, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, rowPendingItems, cellMatches, complexKey, createReview, pendingChanges, pendingItems, rebaseReview, receptionCells, removedHousingTypes, upgradeDraftReview, withResolutions, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
 import { ReviewCells } from './ReviewCells'
 import { ReviewReception } from './ReviewReception'
 import { ReviewSupply, SupplyStatus } from './ReviewSupply'
@@ -23,6 +23,7 @@ import { readExtractedEligibility } from './extractedEligibility'
 import { EligibilityDraftPanel } from './EligibilityDraftPanel'
 import { PdfSource, PreparationFooter, RequestPreparation } from './RequestPreparation'
 import styles from './PdfCorrection.module.css'
+import { resolveComplexes, type ComplexResolutions } from '../supply/supplyCorrectionApi'
 import { AdminIcon, NewWindowMark } from '../shared/AdminIcon'
 import { useConfirm } from '../shared/ConfirmDialog'
 
@@ -62,6 +63,23 @@ function validEvidenceUrl(value: string) {
 async function candidates(workspace: JsonWorkspace, signal?: AbortSignal): Promise<HousingCandidates> {
   const ids = [...new Set([...workspace.supply.sheet.housingTypes, ...workspace.supply.announcementComplexes].map(item => item.housingComplexId).filter(id => id !== null))]
   return Object.fromEntries(await Promise.all(ids.map(async id => [id, await getMatchingHousingTypes(id, signal)])))
+}
+/**
+ * 공고문 PDF 단지마다 서버 단지 찾기(자동 공개와 같은 규칙)를 받고, 찾은 단지의 주택타입 후보를 함께 받는다. 찾지 못하면 결과를 null로 두어
+ * 관리자가 단지 정하기에서 고르게 한다. rentalType은 관리자가 미확정 공고 공개에서 고른 공급유형이고, 비면 서버가 저장된 값을 쓴다.
+ */
+async function resolvedComplexes(id: string, extraction: Extraction, rentalType: string, housing: HousingCandidates, signal?: AbortSignal): Promise<{ resolutions: ComplexResolutions | null; housing: HousingCandidates }> {
+  try {
+    const resolutions = await resolveComplexes(id, { ...rentalType ? { rentalType } : {},
+      overviews: extraction.complexes.map(({ name, address, totalHouseholdCount }) => ({ name, address, totalHouseholdCount })),
+      sheetComplexNames: [...new Set(extraction.sheet.housingTypes.map(type => complexKey(type.complexName)))] }, signal)
+    const missing = [...new Set(resolutions.complexes.flatMap(item => item.housingComplexId !== null && !(item.housingComplexId in housing) ? [item.housingComplexId] : []))]
+    const fetched = Object.fromEntries(await Promise.all(missing.map(async complex => [complex, await getMatchingHousingTypes(complex, signal)])))
+    return { resolutions, housing: { ...housing, ...fetched } }
+  } catch (cause) {
+    if (signal?.aborted) throw cause
+    return { resolutions: null, housing }
+  }
 }
 /** 기준 단지는 단지 도메인(단지명 + 임대유형)으로 보여준다. 조회에 실패하면 공급표의 연결 단지명만 쓴다. */
 async function complexLabels(workspace: JsonWorkspace, signal?: AbortSignal): Promise<ComplexLabels> {
@@ -359,14 +377,33 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   // 복원한 초안처럼 추출 상태 없이 검토 중인 입력이 있으면, 같은 PDF·응답일 때 다시 추출하지 않고 그 입력으로 돌아간다.
   const resumable = Boolean(review && pdf && reviewedWith === `${pdf.url}\n${text}`)
   function change(next: Review) { setReview(next); setError('') }
-  function start() {
-    if (!parsed.ok || !workspace || !pdf) return
+  // 단지 찾기 결과를 받은 공급유형. 관리자가 공개 전 확인에서 공급유형을 바꾸면 단지를 다시 찾는다.
+  const rentalChoice = unconfirmed(workspace) ? release.rentalType : ''
+  const resolvedWith = useRef<string | null>(null)
+  async function start() {
+    if (!parsed.ok || !workspace || !pdf || busy) return
     if (review && reviewedWith === `${pdf.url}\n${text}`) { setPhase('review'); setError(''); return }
-        const next = createReview(parsed.value, workspace, housing)
+    setBusy(true)
+    const found = await resolvedComplexes(id, parsed.value, rentalChoice, housing).finally(() => setBusy(false))
+    resolvedWith.current = rentalChoice; setHousing(found.housing)
+    const next = createReview(parsed.value, workspace, found.housing, found.resolutions)
     setReview(next); setReviewedWith(`${pdf.url}\n${text}`); setReason(`${pdf.name} · AI 자동 추출 후 PDF와 대조`); setReasonInput(!validEvidenceUrl(sourceUrl.trim()))
     setSourcePage([...new Set(parsed.value.evidence.map(item => item.page))].sort((a, b) => a - b).join(', ').slice(0, 100))
     setPhase('review'); setSection('supply'); setFilter('all'); setError(''); setNotice('')
   }
+  // 공급유형이 바뀌었거나 단지 찾기 없이 만든 검토(임시저장본 복원)면 단지를 다시 찾는다. 관리자가 고른 단지는 그대로 둔다.
+  const reviewing = Boolean(review && workspace)
+  useEffect(() => {
+    if (!reviewing || resolvedWith.current === rentalChoice || !review || !workspace) return
+    const controller = new AbortController()
+    resolvedWith.current = rentalChoice
+    resolvedComplexes(id, review.extraction, rentalChoice, housing, controller.signal).then(found => {
+      setHousing(found.housing); setReview(current => current && withResolutions(current, workspace, found.resolutions, found.housing))
+    }, () => { if (resolvedWith.current === rentalChoice) resolvedWith.current = null })
+    return () => controller.abort()
+    // 검토의 다른 값이 바뀔 때마다 다시 찾지 않는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewing, rentalChoice])
   /**
    * 보정안을 만들어 서버 미리보기로 검증하고, 통과하면 무엇이 달라지는지 확인 창으로 물은 뒤 그 확인 토큰으로 저장한다.
    * 검증에서 막히면 저장하지 않고 문제 칸으로 옮기고, 확인 창에서 취소하면 저장하지 않는다.
@@ -437,8 +474,10 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     try {
       const latest = await loadJsonWorkspace(id), [nextHousing, names] = await Promise.all([candidates(latest), complexLabels(latest)])
       const reflected = uncertain && !unconfirmed(workspace) && lastInput.current !== null && !lastInput.current.publish && correctionReflected(lastInput.current.correction.sheet, latest.supply)
-      if (review) setReview(rebaseReview(review, latest, nextHousing))
-      setWorkspace(latest); setHousing(nextHousing); setComplexes(names); setBlocked(false); setUncertain(false); setPhase('review')
+      // 단지 찾기로 받은 주택타입 후보는 그대로 두고 지금 공급표 단지의 후보만 새로 받는다.
+      const merged = { ...housing, ...nextHousing }
+      if (review) setReview(rebaseReview(review, latest, merged))
+      setWorkspace(latest); setHousing(merged); setComplexes(names); setBlocked(false); setUncertain(false); setPhase('review')
       setNotice(reflected ? '최신 저장값에 이 보정이 이미 반영돼 있습니다. 다시 적용하지 마세요. 결과를 확인한 뒤 화면을 닫으세요.'
         : '최신 저장값을 불러왔습니다. 수동 입력은 유지했습니다. 달라진 기존 값과 선택 항목을 비교한 뒤 다시 적용하세요.')
     } catch (cause) { setError(cause instanceof Error ? cause.message : '최신값을 불러오지 못했습니다.') }
@@ -471,7 +510,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     {storedDraft && <DraftOffer draft={storedDraft} workspace={workspace} pdfHash={pdfHash} onRestore={restoreDraft} onDiscard={() => void discardDraft()} />}
     {phase === 'prepare' && <><div className={styles.mobileSwitch}><Button data-design-system aria-pressed={mobileView === 'pdf'} onClick={() => setMobileView('pdf')}>PDF 보기</Button><Button data-design-system aria-pressed={mobileView === 'review'} onClick={() => setMobileView('review')}>추출 보기</Button></div><div className={styles.workbench}>{pdfPane}
       <div className={styles.reviewPane} hidden={mobileView !== 'review'} data-pane="prepare"><RequestPreparation announcementName={workspace.detail.summary.name} pdf={pdf} extraction={extraction} onExtract={extract} onCancel={() => void cancelExtract()} parsed={parsed} checks={checks} saved={saved} samePdf={Boolean(saved && pdfHash && saved.pdfSha256 === pdfHash)} onLoadSaved={loadSaved} /></div>
-    </div><PreparationFooter ready={Boolean(pdf) && parsed.ok && (extraction.status === 'done' || resumable)} needsRepair={extraction.status === 'done' && !parsed.ok} status={extraction.status} onReview={start} /></>}
+    </div><PreparationFooter ready={Boolean(pdf) && parsed.ok && (extraction.status === 'done' || resumable) && !busy} needsRepair={extraction.status === 'done' && !parsed.ok} status={extraction.status} onReview={() => void start()} /></>}
     {active && review && <><div className={styles.mobileSwitch}><Button data-design-system aria-pressed={mobileView === 'pdf'} onClick={() => setMobileView('pdf')}>PDF 보기</Button><Button data-design-system aria-pressed={mobileView === 'review'} onClick={() => setMobileView('review')}>검토표 보기</Button></div><div className={styles.workbench} data-review>{pdfPane}
       <div ref={reviewPane} className={styles.reviewPane} hidden={mobileView !== 'review'} data-pane="review">
         {checks.some(check => check.matches === false) && <p className={styles.error}>PDF의 {checks.filter(check => check.matches === false).map(check => `${check.label}(${check.pdf})`).join('·')}이 현재 공고와 다릅니다. 이 공고의 PDF로 받은 응답인지 확인하세요.</p>}
@@ -490,7 +529,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
           {eligibilityOpen && <EligibilityDraftPanel announcementId={id} pdfSha256={pdfHash} onEvidence={item => evidence(item)} extracted={extractedEligibility}
             warnings={workerWarnings.filter(item => item.startsWith('신청자격'))} />}
           {!eligibilityOpen && <>
-          {section === 'supply' && <ReviewSupply warnings={workerWarnings} review={review} workspace={workspace} housing={housing} complexes={complexes} filter={filter} empty={empty} onChange={change} onEvidence={evidence} jump={jump} onJump={goTo} rentalType={unconfirmed(workspace) ? release.rentalType || undefined : undefined} />}
+          {section === 'supply' && <ReviewSupply warnings={[...workerWarnings, ...missingComplexWarnings(review)]} review={review} workspace={workspace} housing={housing} complexes={complexes} filter={filter} empty={empty} onChange={change} onEvidence={evidence} jump={jump} onJump={goTo} rentalType={unconfirmed(workspace) ? release.rentalType || undefined : undefined} />}
           {section === 'schedule' && <><h2>일정</h2><p>공고문 일정과 같은 지금 일정은 공고문 값으로 고치고, 같은 일정이 없으면 새로 더합니다.</p>{review.extraction.undatedSchedules.length > 0 && <p className={styles.hint}>날짜 없이 안내한 일정: {review.extraction.undatedSchedules.join(' · ')}</p>}<ReviewSchedules review={review} workspace={workspace} filter={filter} empty={empty} onChange={change} onEvidence={evidence} /></>}
           {section === 'reception' && <><h2>접수처·기본정보</h2><p>{unconfirmed(workspace) ? '미확정 공고는 접수 시작일·접수 종료일·당첨자 발표일을 모두 채워야 저장됩니다. 공급·모집 유형은 공개 전 확인에서 선택하세요.' : '임대유형·모집유형·기관·공고명은 현재값을 유지합니다.'} 접수처는 인터넷 접수와 현장 접수처를 따로 저장합니다. PDF 접수처는 접수 방식과 이름이 같은 기존 접수처와 대조하고(아니면 새 접수처로 더함), PDF에 없는 기존 접수처는 빼기를 고르면 지웁니다.</p>{visibleIn(receptionCells(review.reception)) && <h3>접수처</h3>}<ReviewReception review={review} workspace={workspace} needs={fieldNeed} filter={filter} onChange={change} onEvidence={evidence} />{visibleIn(review.metadata) && <h3>공고 기본 일정</h3>}<ReviewCells cells={review.metadata} scope="기본정보" needs={fieldNeed} filter={filter} onChange={metadata => change({ ...review, metadata })} onEvidence={evidence} />{!visibleIn(receptionCells(review.reception)) && !visibleIn(review.metadata) && <p className={styles.hint}>{empty}</p>}</>}
           </>}
@@ -585,6 +624,11 @@ function DraftOffer({ draft, workspace, pdfHash, onRestore, onDiscard }: { draft
 }
 
 /** GH·SH 원천으로 만든 공고는 관리자가 PDF 보정을 적용하기 전까지 사용자에게 보이지 않는다. */
+/** 공고문 단지 개요에는 주소가 있는데 공급표에 없는 단지. 공급표를 빠뜨렸을 수 있어 자동 공개도 보류한다. */
+function missingComplexWarnings(review: Review) {
+  const missing = review.resolutions?.missingFromSheet ?? []
+  return missing.length ? [`공고문 단지 개요의 ${missing.join(', ')} 단지가 공급표에 없습니다. 공급표에 빠진 단지가 있는지 확인하세요.`] : []
+}
 function unconfirmed(workspace: JsonWorkspace | null) {
   return workspace?.detail.summary.announcement?.releaseStatus === 'UNCONFIRMED'
 }

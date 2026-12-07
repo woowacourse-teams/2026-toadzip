@@ -24,7 +24,8 @@ const matchingTypes = vi.hoisted(() => ({ getMatchingHousingTypes: vi.fn() }))
 vi.mock('../ingest/supplyMatchingApi', () => matchingTypes)
 vi.mock('../../housing/announcementAttachments', () => ({ loadAnnouncementAttachment: async () => new Blob(), attachmentErrorMessage: () => 'PDF 열기 실패' }))
 vi.mock('../../public-housing/documents/PdfDocumentPreview', () => ({ default: ({ focus }: { focus: { page: number; query: string | string[] } | null }) => <p>PDF {focus?.page ?? 1}쪽 · 강조 {(Array.isArray(focus?.query) ? focus.query.join(' | ') : focus?.query) || '없음'}</p> }))
-vi.mock('../management/api', async original => ({ ...await original<typeof import('../management/api')>(),
+const management = vi.hoisted(() => ({ requestManagementApi: vi.fn() }))
+vi.mock('../management/api', async original => ({ ...await original<typeof import('../management/api')>(), ...management,
   getManagementPage: async () => ({ items: [{ id: 7, name: '검색 단지', subtitle: '주소 확인' }] }),
   getManagementDetail: async () => ({ data: { name: '익산한스빌', rentalType: 'NATIONAL_RENTAL', address: { pnu: '1114010100100010000' } } }) }))
 // 이 공고문을 이미 반영해 단지 3055에 연결된 공급표다. PDF 주택형 26A·26B가 지금 주택형과 짝지어진다.
@@ -36,6 +37,8 @@ beforeEach(() => {
   matchingTypes.getMatchingHousingTypes.mockImplementation(async (id: number) => fixtures.hansville.complexes.find(item => item.id === id)?.housingTypes ?? [])
   vi.stubGlobal('URL', class extends URL { static createObjectURL = () => 'blob:pdf'; static revokeObjectURL = vi.fn() })
   api.loadJsonWorkspace.mockResolvedValue(workspace)
+  // 단지 찾기 응답이 없으면 화면은 관리자가 단지를 고르게 한다.
+  management.requestManagementApi.mockResolvedValue(undefined)
   api.applyJsonUpdate.mockResolvedValue(workspace)
   api.previewJsonUpdate.mockResolvedValue(previewResult())
   extracts(JSON.stringify(fixtures.hansville.extraction))
@@ -78,6 +81,8 @@ async function review(start = true) {
   if (start) await startExtraction()
   await waitFor(() => expect(screen.getByRole('button', { name: '추출 결과 검토하기' })).toBeEnabled(), { timeout: 3000 })
   fireEvent.click(screen.getByRole('button', { name: '추출 결과 검토하기' }))
+  // 검토는 서버 단지 찾기를 받은 뒤에 열린다.
+  await waitFor(() => expect(screen.queryByRole('button', { name: '추출 결과 검토하기' })).not.toBeInTheDocument())
 }
 async function open(text = JSON.stringify(fixtures.hansville.extraction)) {
   extracts(text)
@@ -207,6 +212,27 @@ it('미확정 공고의 주택형이 단지에 연결되지 않아 공개가 거
   expect(eligibility.createEligibilityDraft).not.toHaveBeenCalled()
   expect(screen.queryByRole('heading', { name: '공고를 공개했습니다.' })).not.toBeInTheDocument()
   expect(within(screen.getByRole('region', { name: '공개 전 확인' })).getByLabelText('공급 유형')).toHaveValue('NATIONAL_RENTAL')
+})
+it('미확정 공고는 공고문 주소로 단지를 찾은 뒤 검토를 열고, 공급유형을 바꾸면 그 유형으로 단지를 다시 찾는다', async () => {
+  const base = unconfirmedWorkspace()
+  api.loadJsonWorkspace.mockResolvedValue({ ...base, supply: { ...base.supply, sheet: { housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] } } })
+  const found = { sheetName: '익산한스빌', name: '익산한스빌', address: null, totalHouseholdCount: null, agencyComplex: null }
+  management.requestManagementApi.mockImplementation(async (_path: string, _method: string, body: { rentalType?: string }) => ({ missingFromSheet: [], complexes: [body.rentalType === 'HAPPY_HOUSING'
+    ? { ...found, outcome: 'CHOOSE', housingComplexId: null, housingComplexName: null, reason: '같은 주소의 단지가 여럿입니다.',
+      candidates: [{ housingComplexId: 41, name: '한스빌 1단지', roadAddress: null, renamable: true }, { housingComplexId: 42, name: '한스빌 2단지', roadAddress: null, renamable: true }] }
+    : { ...found, outcome: 'LINKED', housingComplexId: 3055, housingComplexName: '익산한스빌', reason: null, candidates: [{ housingComplexId: 3055, name: '익산한스빌', roadAddress: null, renamable: true }] }] }))
+  await open()
+  expect(management.requestManagementApi).toHaveBeenCalledExactlyOnceWith('/api/admin/announcements/29/supply-corrections/complex-resolutions', 'POST',
+    { overviews: [], sheetComplexNames: ['익산한스빌'] }, undefined)
+  expect(await screen.findByText('연결 단지: 익산한스빌 · 공고문 주소로 찾아 연결했습니다.')).toBeVisible()
+  // 찾은 단지의 주택타입 후보도 받는다.
+  expect(matchingTypes.getMatchingHousingTypes).toHaveBeenCalledWith(3055, undefined)
+
+  fireEvent.change(within(screen.getByRole('region', { name: '공개 전 확인' })).getByLabelText('공급 유형'), { target: { value: 'HAPPY_HOUSING' } })
+  expect(await screen.findByRole('group', { name: '공고문 주소로 찾은 단지' })).toBeVisible()
+  expect(management.requestManagementApi).toHaveBeenLastCalledWith('/api/admin/announcements/29/supply-corrections/complex-resolutions', 'POST',
+    { rentalType: 'HAPPY_HOUSING', overviews: [], sheetComplexNames: ['익산한스빌'] }, expect.any(AbortSignal))
+  expect(screen.queryByText(/연결 단지:/)).not.toBeInTheDocument()
 })
 it('공개된 공고에는 공개 전 확인을 보이지 않는다', async () => {
   await open()

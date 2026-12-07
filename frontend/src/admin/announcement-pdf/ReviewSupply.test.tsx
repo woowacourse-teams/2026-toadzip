@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { expect, it, vi } from 'vitest'
 import { ReviewSupply } from './ReviewSupply'
-import { daegu, savedSheet, scenario, sheetResponse } from './fixtures/workspace'
+import { daegu, gwangjuLinked, savedSheet, scenario, sheetResponse } from './fixtures/workspace'
 import fixtures from './fixtures/scenarios.json'
 import type { Extraction } from './extraction'
 import { assembledSheet, decideComplex, pendingItems, type Review, type ReviewFilter } from './review'
@@ -389,7 +389,8 @@ it('같은 임대조건 칸의 공고문 값과 지금 값이 모두 같으면 �
 })
 
 it('줄이 많아 접혀 있는 주택형의 칸으로 옮기라는 요청이 오면 그 주택형의 대상별 줄을 펼쳐 그 칸을 보인다', () => {
-  const { review, workspace, housing } = scenario('gwangju')
+  // 단지를 정한 주택형만 접힌다. 광주 공고문 단지는 서버 단지 찾기가 주소로 지금 단지에 이었다.
+  const { review, workspace, housing } = scenario('gwangju', undefined, undefined, gwangjuLinked())
   const props = { review, workspace, housing, complexes: {}, filter: 'all' as ReviewFilter, empty: '', onChange: () => {}, onEvidence: () => {} }
   const { rerender } = render(<MemoryRouter><ReviewSupply {...props} /></MemoryRouter>)
   const closed = [...document.querySelectorAll('th[data-review-id^="row:"]')].find(header => header.querySelector('button[aria-label$="대상별 줄 펼치기"]'))!
