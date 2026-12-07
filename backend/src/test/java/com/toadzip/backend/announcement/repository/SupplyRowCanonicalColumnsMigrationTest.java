@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.toadzip.backend.quality.repository.SupplyReviewSql;
-import com.toadzip.backend.announcement.domain.AnnouncementHousingComplex;
 import com.toadzip.backend.global.config.PostgresTestDatabases;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -20,12 +19,25 @@ import org.junit.jupiter.api.Test;
 /**
  * V20261115_03이 공급행의 원천 시절 열을 지우면서 공개 화면이 보이던 주택형 이름·면적·단지 연결을 행의 정본 열로 그대로 옮기는지 본다.
  * 옮기기 전 공개 규칙: 이름은 공고 표시명 → 연결 주택타입명 → 원천 주택형명, 면적은 공고 면적을 고정했으면 공고 면적 아니면 연결
- * 주택타입 면적, 단지 연결은 공고 단지({@link AnnouncementHousingComplex#LINKS}).
+ * 주택타입 면적, 단지 연결은 공고 단지(그 시점의 AnnouncementHousingComplex.LINKS, 아래 LINKS_AT_20261115_03).
  */
 class SupplyRowCanonicalColumnsMigrationTest {
 
+    /** 이 이행 시점(준비 단지를 나누기 전)의 공개 연결 규칙. 지금의 LINKS는 이 시점에 없는 테이블을 읽으므로 그대로 둔다. */
+    private static final String LINKS_AT_20261115_03 = """
+            SELECT DISTINCT link.announcement_id, link.housing_complex_id
+            FROM announcement_complexes link
+            JOIN announcements link_announcement ON link_announcement.id = link.announcement_id
+            WHERE link.housing_complex_id IS NOT NULL
+              AND CASE WHEN link_announcement.supply_confirmed_at IS NULL THEN link.present_in_source
+                       AND (EXISTS (SELECT 1 FROM agency_supply_lines link_line WHERE link_line.announcement_complex_id = link.id)
+                            OR NOT EXISTS (SELECT 1 FROM agency_supply_lines link_line
+                                WHERE link_line.announcement_id = link.announcement_id))
+                   ELSE EXISTS (SELECT 1 FROM supply_rows link_row
+                       WHERE link_row.announcement_complex_id = link.id AND link_row.admin_excluded = false) END
+            """;
     private static final String PUBLIC_LINKS = "SELECT announcement_id || ' ' || housing_complex_id FROM ("
-            + AnnouncementHousingComplex.LINKS + ") link ORDER BY announcement_id, housing_complex_id";
+            + LINKS_AT_20261115_03 + ") link ORDER BY announcement_id, housing_complex_id";
 
     @Test
     void 공개_화면이_보이던_이름_면적_연결을_정본_열로_옮기고_원천_열을_지운다() throws Exception {

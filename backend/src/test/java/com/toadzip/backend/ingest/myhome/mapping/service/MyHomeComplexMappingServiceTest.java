@@ -1047,7 +1047,7 @@ class MyHomeComplexMappingServiceTest {
             HousingComplex complex,
             HousingType housingType
     ) {
-        AnnouncementComplex target = AnnouncementComplex.observe(announcement, complex.getName(), null, null);
+        AnnouncementComplex target = AnnouncementComplex.declare(announcement, complex.getName(), null, null);
         target.linkByAdmin(complex, "test", COLLECTED_AT);
         return SupplyRowSeed.create(
                 announcementComplexRepository.save(target),

@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.quality.domain.QualityResource;
 import com.toadzip.backend.quality.service.QualityComparisonService;
+import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.AgencySupplyLine;
 import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
@@ -605,6 +606,12 @@ class SupplyCorrectionIntegrationTest {
         assertThat(before.get("supplyConfirmed").asBoolean()).isFalse();
         // 정본이 없으니 작업실 공급표는 비어 있고, 준비 데이터는 원천 참고로만 보인다.
         assertThat(before.at("/sheet/housingTypes")).isEmpty();
+        // 준비 단지는 참고용으로만 보이고 정본 공고 단지는 아직 없다.
+        assertThat(before.at("/announcementComplexes")).isEmpty();
+        assertThat(before.at("/agencyComplexes")).singleElement().satisfies(agency -> {
+            assertThat(agency.get("linkMethod").asText()).isEqualTo("AUTO");
+            assertThat(agency.get("presentInSource").asBoolean()).isTrue();
+        });
 
         startFromStaging(id, before).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.supplyConfirmed").value(true))
@@ -627,24 +634,34 @@ class SupplyCorrectionIntegrationTest {
         // 준비 줄은 그대로 남아 다음 정제의 원천 참고가 된다.
         assertThat(jdbc.queryForObject("SELECT count(*) FROM agency_supply_lines WHERE announcement_id = ?",
                 Long.class, id)).isEqualTo(2);
+        // 준비 단지는 정본 공고 단지로 복사되고(이름·연결 단지·방법·작업자), 공급행은 그 정본 공고 단지를 가리킨다.
+        var agency = jdbc.queryForMap("SELECT id, source_complex_name, housing_complex_id, linked_at FROM agency_complexes"
+                + " WHERE announcement_id = ?", id);
+        var copied = jdbc.queryForMap("SELECT id, source_complex_name, housing_complex_id, link_method, linked_by, linked_at"
+                + " FROM announcement_complexes WHERE announcement_id = ?", id);
+        assertThat(copied).containsEntry("source_complex_name", agency.get("source_complex_name"))
+                .containsEntry("housing_complex_id", agency.get("housing_complex_id"))
+                .containsEntry("link_method", "AUTO").containsEntry("linked_by", "refiner")
+                .containsEntry("linked_at", agency.get("linked_at"));
+        assertThat(jdbc.queryForList("SELECT announcement_complex_id FROM supply_rows WHERE announcement_id = ?",
+                Long.class, id)).containsExactly(((Number) copied.get("id")).longValue());
+        // 준비 단지 자체는 그대로 남는다.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agency_complexes WHERE announcement_id = ?", Long.class, id))
+                .isOne();
     }
 
     @Test
-    void 확정_전_공고는_정제가_준비_데이터를_바꿔도_화면이_본_작업실_토큰으로_연결을_저장한다() throws Exception {
+    void 확정_전_공고는_정제가_준비_줄의_금액만_바꾸면_준비_데이터_토큰만_바뀌고_작업실_토큰은_그대로다() throws Exception {
         long staged = stagedAnnouncement();
         var seen = workspace(staged);
         jdbc.update("UPDATE agency_supply_lines SET monthly_rent = 20000 WHERE announcement_id = ?", staged);
         entities.clear();
 
-        var complex = seen.at("/announcementComplexes/0");
-        mvc.perform(post(root(staged) + "/announcement-complexes/" + complex.get("id").asLong() + "/link")
-                        .with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json")
-                        .content(json.writeValueAsString(json.createObjectNode()
-                                .put("snapshotToken", seen.get("snapshotToken").asText())
-                                .put("housingComplexId", complex.get("housingComplexId").asLong()))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.announcementComplexes[0].linkMethod").value("ADMIN"));
-        // 준비 데이터 토큰만 바뀐다.
-        assertThat(workspace(staged).get("stagingToken").asText()).isNotEqualTo(seen.get("stagingToken").asText());
+        var changed = workspace(staged);
+
+        // 보정·연결 저장은 정제가 준비 데이터를 고쳐도 거절하지 않도록 작업실 토큰은 그대로다.
+        assertThat(changed.get("snapshotToken").asText()).isEqualTo(seen.get("snapshotToken").asText());
+        assertThat(changed.get("stagingToken").asText()).isNotEqualTo(seen.get("stagingToken").asText());
     }
 
     @Test
@@ -958,7 +975,7 @@ class SupplyCorrectionIntegrationTest {
         var announcement = fixtures.announcement(); var complex = fixtures.complex("11140", "1114010100");
         entities.persist(HousingType.createFromMyHome(complex, UUID.randomUUID().toString(), "26A",
                 new BigDecimal("26.4673"), null));
-        var announcementComplex = AnnouncementComplex.observe(announcement, complex.getName(), null, null);
+        var announcementComplex = AgencyComplex.observe(announcement, complex.getName(), null, null);
         entities.persist(announcementComplex);
         announcementComplex.linkBySource(complex, ComplexLinkMethod.AUTO, "refiner", java.time.Instant.now());
         for (var line : List.of(new Object[] {"LH:1", 0, "26A(청년)", 5}, new Object[] {"LH:2", 1, "26A(고령자)", 3})) {

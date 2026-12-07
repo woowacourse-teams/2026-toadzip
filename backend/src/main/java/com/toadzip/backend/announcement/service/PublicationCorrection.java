@@ -141,22 +141,19 @@ class PublicationCorrection {
                 "기존 공급표가 있어 교체·삭제 검토가 필요합니다.");
         var rows = new ArrayList<SupplySheetInput.HousingType>();
         var seen = new HashSet<Long>();
-        var usedLinks = new HashSet<Long>();
+        var usedLinks = new HashSet<KnownComplex>();
         var housingTypes = array(sheet, "housingTypes");
         Optional<String> onlyComplex = onlyLinkedComplex(workspace, housingTypes);
         for (var row : housingTypes) {
             String pdfName = row.required("complexName").asString();
             String name = onlyComplex.orElse(pdfName);
-            var links = workspace.supply().announcementComplexes().stream().filter(c -> name.equals(c.name()))
-                    .toList();
+            var links = knownComplexes(workspace).stream().filter(c -> name.equals(c.name())).toList();
             require(links.size() <= 1, "공고 단지 후보가 여러 곳입니다: " + name);
-            Long linkId = null;
             Long complexId = null;
             String sourceAddress = null;
             if (!links.isEmpty()) {
-                linkId = links.getFirst().id();
                 complexId = links.getFirst().housingComplexId();
-                usedLinks.add(linkId);
+                usedLinks.add(links.getFirst());
                 sourceAddress = links.getFirst().roadAddress();
             }
             if (complexId == null) {
@@ -176,12 +173,11 @@ class PublicationCorrection {
                     "주택형·전용면적 연결 확인: " + name + " " + type);
             require(row.path("houseTypes").isEmpty(), "여러 세부 주택타입의 연결을 확인하세요: " + type);
             YearMonth month = yearMonth(row, "expectedMoveInMonth");
-            rows.add(new SupplySheetInput.HousingType(key(row, "key"), null, linkId, name,
+            rows.add(new SupplySheetInput.HousingType(key(row, "key"), null, null, name,
                     complexId, matches.getFirst().getId(), null, type, area, decimal(row, "supplyArea"),
                     month, null, null, rows.size()));
         }
-        boolean everyComplexUsed = workspace.supply().announcementComplexes().stream()
-                .allMatch(c -> usedLinks.contains(c.id()));
+        boolean everyComplexUsed = usedLinks.containsAll(knownComplexes(workspace));
         require(!rows.isEmpty() && everyComplexUsed, "공고 단지가 공급표에서 누락됐습니다.");
         var targets = new ArrayList<SupplySheetInput.Target>();
         for (var row : array(sheet, "targets")) {
@@ -204,6 +200,19 @@ class PublicationCorrection {
         return new SupplySheetInput(rows, targets, cells, quotas, leases);
     }
 
+    /** 공고가 이미 아는 단지: 기관 준비 단지와, 준비 단지에 없는 이름의 정본 공고 단지(관리자가 확정한 연결). */
+    private static List<KnownComplex> knownComplexes(Workspace workspace) {
+        var known = new ArrayList<KnownComplex>();
+        workspace.supply().agencyComplexes().forEach(c -> known.add(new KnownComplex(c.name(),
+                c.housingComplexId(), c.roadAddress())));
+        workspace.supply().announcementComplexes().stream()
+                .filter(c -> known.stream().noneMatch(agency -> agency.name().equals(c.name())))
+                .forEach(c -> known.add(new KnownComplex(c.name(), c.housingComplexId(), c.roadAddress())));
+        return known;
+    }
+
+    private record KnownComplex(String name, Long housingComplexId, String roadAddress) { }
+
     private static List<HousingTypeAreas.Announced> otherRows(List<JsonNode> housingTypes, JsonNode row,
             String pdfName) {
         return housingTypes.stream()
@@ -222,7 +231,7 @@ class PublicationCorrection {
         if (named || housingTypes.isEmpty()) {
             return Optional.empty();
         }
-        var linked = workspace.supply().announcementComplexes();
+        var linked = knownComplexes(workspace);
         require(linked.size() == 1, "공급표에 단지명이 없고 공고에 연결된 단지가 한 곳이 아닙니다(" + linked.size() + "곳).");
         return Optional.of(linked.getFirst().name());
     }

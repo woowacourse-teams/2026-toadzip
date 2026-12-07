@@ -3,7 +3,8 @@ package com.toadzip.backend.search.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementComplex;
+import com.toadzip.backend.announcement.domain.AgencyComplex;
+import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.domain.ApplicationScheduleState;
@@ -105,11 +106,11 @@ class InternalSearchRepositoryTest {
     }
 
     @Test
-    void 공고의_단지는_공고_단지_연결로_정해_공급행_없는_공고도_단지를_갖고_행을_모두_제외한_단지는_빠진다() {
+    void 확정_전_공고의_단지는_준비_단지_연결로_정하고_확정한_공고는_공급행을_모두_제외한_단지가_빠진다() {
         HousingComplex linkedOnly = persistComplex("연결만 있는 단지", "35.1", "129.0");
         Announcement withoutRows = persistAnnouncement(null, "ORIGINAL", "연결규칙 공급행없음", "links-no-rows");
-        AnnouncementComplex link = AnnouncementComplex.observe(withoutRows, "공고문 단지", null, null);
-        link.linkByAdmin(linkedOnly, "admin", Instant.parse("2026-08-01T00:00:00Z"));
+        AgencyComplex link = AgencyComplex.observe(withoutRows, "공고문 단지", null, null);
+        link.linkBySource(linkedOnly, ComplexLinkMethod.AUTO, "refiner", Instant.parse("2026-08-01T00:00:00Z"));
         entityManager.persist(link);
         HousingComplex excluded = persistComplex("제외된 단지", "36.1", "127.1");
         HousingComplex kept = persistComplex("남는 단지", "36.2", "127.2");

@@ -17,7 +17,7 @@ class SupplyRowSheetValuesTest {
     @Test
     void 공급표가_정한_신청형_이름과_면적이_주택형_값이다() {
         Announcement announcement = new Announcement();
-        AnnouncementComplex complex = AnnouncementComplex.observe(announcement, "평화주공1단지", null, null);
+        AnnouncementComplex complex = AnnouncementComplex.declare(announcement, "평화주공1단지", null, null);
         HousingComplex housing = mock(HousingComplex.class);
         HousingType type = type(housing);
 
@@ -33,7 +33,7 @@ class SupplyRowSheetValuesTest {
     @Test
     void 공급표가_면적을_주지_않으면_연결_주택타입의_면적을_주택형_면적으로_쓴다() {
         Announcement announcement = new Announcement();
-        AnnouncementComplex complex = AnnouncementComplex.observe(announcement, "평화주공1단지", null, null);
+        AnnouncementComplex complex = AnnouncementComplex.declare(announcement, "평화주공1단지", null, null);
         HousingComplex housing = mock(HousingComplex.class);
 
         SupplyRow linked = SupplyRow.createFromSheet(announcement, values("26", null, null), complex, housing,
@@ -49,7 +49,7 @@ class SupplyRowSheetValuesTest {
     @Test
     void 주택형은_이_공고의_공고_단지에만_든다() {
         Announcement announcement = new Announcement();
-        AnnouncementComplex other = AnnouncementComplex.observe(new Announcement(), "평화주공1단지", null, null);
+        AnnouncementComplex other = AnnouncementComplex.declare(new Announcement(), "평화주공1단지", null, null);
 
         assertThatThrownBy(() -> SupplyRow.createFromSheet(announcement, values("26", null, null), null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);

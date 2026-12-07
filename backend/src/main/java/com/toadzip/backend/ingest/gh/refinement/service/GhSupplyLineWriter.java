@@ -2,7 +2,7 @@ package com.toadzip.backend.ingest.gh.refinement.service;
 
 import com.toadzip.backend.announcement.domain.AgencySupplyLine;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementComplex;
+import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.repository.AgencySupplyLineStore;
 import com.toadzip.backend.housing.domain.AgencyCode;
@@ -23,7 +23,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * GH 지구의 주택형마다 기관 준비 줄 하나를 쓴다({@link AgencySupplyLineStore}). 줄 키는 `{공고 식별자}:{지구명}:{주택형 코드}`이고,
- * 단지는 지구의 공고 단지다(공고 단지가 고른 GH 제품 단지를 따라간다). 공고 공급표(정본)는 쓰지 않는다. PDF 보정이 이 줄을 공급행 틀로
+ * 단지는 지구의 준비 단지다(준비 단지가 고른 GH 제품 단지를 따라간다). 공고 공급표(정본)는 쓰지 않는다. PDF 보정이 이 줄을 공급행 틀로
  * 읽고, 정본을 확정한 뒤 원천 공급이 바뀌면 공급 재확인 대상으로 표시한다.
  */
 @Component
@@ -33,7 +33,7 @@ class GhSupplyLineWriter {
     private final AgencySupplyLineStore lines;
 
     /** 정본을 확정한 공고의 원천 공급이 바뀌어 공급 재확인이 새로 켜졌으면 true다. */
-    boolean write(Announcement announcement, String title, JsonNode districts, Map<String, AnnouncementComplex> complexes) {
+    boolean write(Announcement announcement, String title, JsonNode districts, Map<String, AgencyComplex> complexes) {
         List<Line> planned = planned(announcement.getSourceAnnouncementIdentifier(), category(title), districts,
                 complexes);
         lines.replace(announcement, AgencyCode.GH, planned.stream().map(Line::values).toList());
@@ -57,13 +57,13 @@ class GhSupplyLineWriter {
     }
 
     private List<Line> planned(String identifier, SupplyCategory category, JsonNode districts,
-            Map<String, AnnouncementComplex> complexes) {
+            Map<String, AgencyComplex> complexes) {
         List<Line> lines = new ArrayList<>();
         Set<String> keys = new HashSet<>();
         for (JsonNode district : districts) {
             String name = district.path("name").asText("").strip();
-            AnnouncementComplex announcementComplex = complexes.get(name);
-            if (announcementComplex == null) {
+            AgencyComplex agencyComplex = complexes.get(name);
+            if (agencyComplex == null) {
                 continue;
             }
             for (JsonNode housingType : district.path("housingTypes")) {
@@ -73,7 +73,7 @@ class GhSupplyLineWriter {
                 }
                 String key = uniqueKey(identifier + ":" + name + ":" + typeCode(housingType, typeName), keys);
                 lines.add(new Line(key, lines.size(), name, typeName, householdCount(housingType),
-                        exclusiveArea(housingType), category, announcementComplex));
+                        exclusiveArea(housingType), category, agencyComplex));
             }
         }
         return lines;
@@ -120,10 +120,10 @@ class GhSupplyLineWriter {
     }
 
     private record Line(String key, int order, String complexName, String typeName, Integer householdCount,
-            BigDecimal exclusiveArea, SupplyCategory category, AnnouncementComplex announcementComplex) {
+            BigDecimal exclusiveArea, SupplyCategory category, AgencyComplex agencyComplex) {
 
         AgencySupplyLine.Values values() {
-            return new AgencySupplyLine.Values(key, order, announcementComplex, complexName, typeName, exclusiveArea,
+            return new AgencySupplyLine.Values(key, order, agencyComplex, complexName, typeName, exclusiveArea,
                     null, null, householdCount, null, null, null, category);
         }
     }

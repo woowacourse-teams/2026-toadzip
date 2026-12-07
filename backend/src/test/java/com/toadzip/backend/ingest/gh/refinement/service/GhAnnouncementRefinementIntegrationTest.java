@@ -90,6 +90,9 @@ class GhAnnouncementRefinementIntegrationTest {
         assertThat(jdbc.queryForList("SELECT file_name FROM announcement_attachments WHERE announcement_id = ?",
                 String.class, announcement.getId())).containsExactly("모집공고문.pdf");
         assertThat(count("notification_outbox_events")).isEqualTo(outboxBefore);
+        // 정제는 기관 준비 단지만 만들고 정본 공고 단지는 만들지 않는다.
+        assertThat(count("agency_complexes WHERE announcement_id = " + announcement.getId())).isPositive();
+        assertThat(count("announcement_complexes WHERE announcement_id = " + announcement.getId())).isZero();
 
         long version = announcement.getVersion();
         var again = GhRefinementTestSupport.refineAll(refinement, sources);
@@ -275,7 +278,7 @@ class GhAnnouncementRefinementIntegrationTest {
         assertThat(GhRefinementTestSupport.refineAll(refinement, sources).failed()).isZero();
 
         assertThat(jdbc.queryForList("""
-                SELECT c.source_complex_name || ':' || c.present_in_source FROM announcement_complexes c
+                SELECT c.source_complex_name || ':' || c.present_in_source FROM agency_complexes c
                 JOIN announcements a ON a.id = c.announcement_id
                 WHERE a.source_announcement_identifier = 'GH:801' ORDER BY c.id
                 """, String.class)).containsExactly("다산 센트럴파크6단지:true", "안양관양 경기행복주택:false");
@@ -283,8 +286,8 @@ class GhAnnouncementRefinementIntegrationTest {
         assertThat(rows).extracting(row -> row.get("source_line_key"))
                 .containsExactly("GH:801:다산 센트럴파크6단지:33A", "GH:801:다산 센트럴파크6단지:46A");
         assertThat(rows).extracting(row -> row.get("household_count")).containsExactly(120, 30);
-        assertThat(rows).extracting(row -> row.get("announcement_complex_id")).containsOnly(jdbc.queryForObject("""
-                SELECT c.id FROM announcement_complexes c JOIN announcements a ON a.id = c.announcement_id
+        assertThat(rows).extracting(row -> row.get("agency_complex_id")).containsOnly(jdbc.queryForObject("""
+                SELECT c.id FROM agency_complexes c JOIN announcements a ON a.id = c.announcement_id
                 WHERE a.source_announcement_identifier = 'GH:801' AND c.source_complex_name = '다산 센트럴파크6단지'
                 """, Long.class));
     }
@@ -344,11 +347,11 @@ class GhAnnouncementRefinementIntegrationTest {
         assertThat(linked).containsEntry("다산 센트럴파크6단지", dasan);
         assertThat(linked).containsEntry("안양관양 경기행복주택", null);
         assertThat(jdbc.queryForObject("""
-                SELECT link_method FROM announcement_complexes c JOIN announcements a ON a.id = c.announcement_id
+                SELECT link_method FROM agency_complexes c JOIN announcements a ON a.id = c.announcement_id
                 WHERE a.source_announcement_identifier = 'GH:801' AND c.source_complex_name = '다산 센트럴파크6단지'
                 """, String.class)).isEqualTo("AUTO");
         assertThat(jdbc.queryForObject("""
-                SELECT total_household_count FROM announcement_complexes c JOIN announcements a ON a.id = c.announcement_id
+                SELECT total_household_count FROM agency_complexes c JOIN announcements a ON a.id = c.announcement_id
                 WHERE a.source_announcement_identifier = 'GH:801' AND c.source_complex_name = '다산 센트럴파크6단지'
                 """, Integer.class)).isNull();
     }
@@ -373,7 +376,7 @@ class GhAnnouncementRefinementIntegrationTest {
         GhRefinementTestSupport.refineAll(refinement, sources);
 
         assertThat(jdbc.queryForList("""
-                SELECT present_in_source FROM announcement_complexes c JOIN announcements a ON a.id = c.announcement_id
+                SELECT present_in_source FROM agency_complexes c JOIN announcements a ON a.id = c.announcement_id
                 WHERE a.source_announcement_identifier = 'GH:801'
                 """, Boolean.class)).containsOnly(true).hasSize(2);
     }
@@ -546,13 +549,13 @@ class GhAnnouncementRefinementIntegrationTest {
                 """);
     }
 
-    /** 공고의 기관 준비 줄을 표시 순서대로. 단지는 줄의 공고 단지가 고른 제품 단지다. */
+    /** 공고의 기관 준비 줄을 표시 순서대로. 단지는 줄의 준비 단지가 고른 제품 단지다. */
     private List<Map<String, Object>> lines(String identifier) {
         return jdbc.queryForList("""
                 SELECT l.id, l.source_line_key, l.housing_type_name, l.household_count, l.exclusive_area,
-                    l.announcement_complex_id, c.housing_complex_id
+                    l.agency_complex_id, c.housing_complex_id
                 FROM agency_supply_lines l JOIN announcements a ON a.id = l.announcement_id
-                LEFT JOIN announcement_complexes c ON c.id = l.announcement_complex_id
+                LEFT JOIN agency_complexes c ON c.id = l.agency_complex_id
                 WHERE a.source_announcement_identifier = ? ORDER BY l.display_order
                 """, identifier);
     }
@@ -580,7 +583,7 @@ class GhAnnouncementRefinementIntegrationTest {
     private Map<String, Long> linkedComplexes(String identifier) {
         Map<String, Long> linked = new LinkedHashMap<>();
         jdbc.query("""
-                SELECT c.source_complex_name, c.housing_complex_id FROM announcement_complexes c
+                SELECT c.source_complex_name, c.housing_complex_id FROM agency_complexes c
                 JOIN announcements a ON a.id = c.announcement_id WHERE a.source_announcement_identifier = ?
                 ORDER BY c.id
                 """, row -> {

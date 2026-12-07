@@ -8,6 +8,7 @@ import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.housing.dto.request.AdminSearch;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
+import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.announcement.repository.SupplyRowRepository;
@@ -52,6 +53,7 @@ public class AdminHousingComplexManagementService {
     private final SupplyRowRepository rows;
     private final AnnouncementHousingComplexRepository links;
     private final AnnouncementComplexRepository announcementComplexes;
+    private final AgencyComplexRepository agencyComplexes;
     private final AdminDataChangeRepository changes;
     private final RegionCodeResolver regions;
     private final ObjectMapper json;
@@ -62,7 +64,7 @@ public class AdminHousingComplexManagementService {
             SupplyRowRepository rows, AdminDataChangeRepository changes, RegionCodeResolver regions,
             ObjectMapper json, HousingComplexReviewRepository reviews, HousingTypeImpactService typeImpacts,
             ComplexSummaryQueryRepository adminQueries, Clock clock, AnnouncementHousingComplexRepository links,
-            AnnouncementComplexRepository announcementComplexes) {
+            AnnouncementComplexRepository announcementComplexes, AgencyComplexRepository agencyComplexes) {
         this.complexes = complexes;
         this.adminQueries = adminQueries;
         this.clock = clock;
@@ -70,6 +72,7 @@ public class AdminHousingComplexManagementService {
         this.rows = rows;
         this.links = links;
         this.announcementComplexes = announcementComplexes;
+        this.agencyComplexes = agencyComplexes;
         this.changes = changes;
         this.regions = regions;
         this.json = json;
@@ -150,7 +153,8 @@ public class AdminHousingComplexManagementService {
     public void trash(long id, long version, boolean restore, String actor) {
         var complex = complexes.findByIdForUpdate(id).orElseThrow(AdminHousingComplexNotFoundException::new);
         checkVersion(complex, version);
-        if (!restore && announcementComplexes.existsByHousingComplexIdAndAnnouncementAdminDeletedFalse(id)) {
+        if (!restore && (announcementComplexes.existsByHousingComplexIdAndAnnouncementAdminDeletedFalse(id)
+                || agencyComplexes.existsByHousingComplexIdAndAnnouncementAdminDeletedFalse(id))) {
             throw new AdminDataConflictException("연결된 공고가 있습니다. 공고 연결을 변경하거나 공고를 먼저 삭제해 주세요.");
         }
         String before = json.writeValueAsString(summary(complex));

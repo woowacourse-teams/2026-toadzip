@@ -240,6 +240,8 @@ class UnconfirmedAnnouncementIntegrationTest {
         var fixtures = new NotificationFixtures(entityManager, jdbc);
         Announcement announcement = unconfirmedWithValues();
         fixtures.link(announcement, fixtures.complex("11140", "1114010100"));
+        // 공급표(정본)가 있는 공고는 정본을 확정한 공고다. 공개 연결은 확정한 공고의 공급행 있는 공고 단지로 정한다.
+        jdbc.update("UPDATE announcements SET supply_confirmed_at = now() WHERE id = ?", announcement.getId());
         entityManager.clear();
         long id = announcement.getId();
         String identifier = announcement.getSourceAnnouncementIdentifier();

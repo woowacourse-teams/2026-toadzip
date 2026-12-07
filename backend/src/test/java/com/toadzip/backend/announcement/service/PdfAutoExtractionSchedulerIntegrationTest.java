@@ -20,6 +20,8 @@ import com.toadzip.backend.announcement.controller.PdfPublicationReviewControlle
 import com.toadzip.backend.announcement.controller.PdfPublicationReviewController.ReviewPage;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.domain.AgencyComplex;
+import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
@@ -33,6 +35,7 @@ import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.exception.AttachmentUnavailableException;
 import com.toadzip.backend.announcement.exception.AttachmentUnavailableException.Reason;
 import com.toadzip.backend.announcement.exception.PdfExtractionInProgressException;
+import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementScheduleRepository;
@@ -118,6 +121,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     @Autowired private AnnouncementRepository announcements;
     @Autowired private AnnouncementSearchRepository search;
     @Autowired private AnnouncementComplexRepository announcementComplexes;
+    @Autowired private AgencyComplexRepository agencyComplexes;
     @Autowired private JdbcClient jdbc;
     @Autowired private EntityManager entities;
     @Autowired private PlatformTransactionManager transactions;
@@ -599,8 +603,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         Candidate candidate = fixture.candidate();
         long id = candidate.notice().getId();
         List<String> names = List.of(candidate.complexName(), "다른 단지").subList(0, linked);
-        names.forEach(name -> announcementComplexes.saveAndFlush(
-                AnnouncementComplex.observe(candidate.notice(), name, null, null)));
+        names.forEach(name -> agencyComplexes.saveAndFlush(
+                AgencyComplex.observe(candidate.notice(), name, null, null)));
         ObjectNode tree = fixture.passedExtraction(candidate);
         tree.withObject("data").withObject("supplySheet").withArray("housingTypes")
                 .forEach(type -> ((ObjectNode) type).put("complexName", ""));
@@ -622,15 +626,21 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         } else {
             assertThat(filled).isEmpty();
         }
-        // 보류한 공고에 공고 단지를 새로 만들지 않는다.
-        assertThat(jdbc.sql("SELECT source_complex_name FROM announcement_complexes WHERE announcement_id = ?")
+        // 보류한 공고의 준비 단지는 그대로이고 정본 공고 단지를 새로 만들지 않는다.
+        assertThat(jdbc.sql("SELECT source_complex_name FROM agency_complexes WHERE announcement_id = ?")
                 .param(id).query(String.class).list()).containsExactlyInAnyOrderElementsOf(names);
+        assertThat(jdbc.sql("SELECT source_complex_name FROM announcement_complexes WHERE announcement_id = ?")
+                .param(id).query(String.class).list()).isEqualTo(linked == 1 ? List.of(candidate.complexName()) : List.of());
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void 공고_단지와_같은_주소의_기존_단지가_하나면_이름이_달라도_그_단지에_잇고_관리자가_고치지_않았으면_공고_단지명으로_바꾼다(
-            boolean adminModified) {
+    @CsvSource(delimiter = '|', textBlock = """
+            false | false
+            false | true
+            true  | true
+            """)
+    void 준비_단지와_같은_주소의_기존_단지가_하나면_이름이_달라도_그_단지에_잇고_준비_단지가_그_단지에_이어졌고_관리자가_고치지_않았으면_준비_단지명으로_바꾼다(
+            boolean adminModified, boolean agencyLinked) {
         Candidate candidate = fixture.candidate();
         String road = uniqueRoad();
         String announced = "공고 단지 " + road;
@@ -638,9 +648,14 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         if (adminModified) {
             jdbc.sql("UPDATE housing_complexes SET admin_modified = true WHERE id = ?").param(existing.getId()).update();
         }
-        // 기관 원천(공고 상세)이 주소와 함께 알려 준 공고 단지. 시도 표기와 괄호 동 이름이 달라도 같은 곳이다.
-        announcementComplexes.saveAndFlush(AnnouncementComplex.observe(candidate.notice(), announced,
-                "서울 중구 " + road + " 7(태평로1가)", null));
+        // 기관 원천(공고 상세)이 주소와 함께 알려 준 준비 단지. 시도 표기와 괄호 동 이름이 달라도 같은 곳이다.
+        // 이름의 근거는 그 단지에 이어진 준비 단지뿐이므로, 이어지지 않았으면 같은 곳이어서 잇더라도 이름은 바꾸지 않는다.
+        AgencyComplex agency = AgencyComplex.observe(candidate.notice(), announced,
+                "서울 중구 " + road + " 7(태평로1가)", null);
+        if (agencyLinked) {
+            agency.linkBySource(existing, ComplexLinkMethod.AUTO, "refiner", java.time.Instant.now());
+        }
+        agencyComplexes.saveAndFlush(agency);
         long job = fixture.succeededJob(candidate, extractionFor(candidate, announced, null));
 
         publication.process();
@@ -648,12 +663,13 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         assertThat(decisionsOf(job)).singleElement().satisfies(decision ->
                 assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo("PUBLISHED"));
         assertThat(linkedComplexIds(candidate.notice().getId())).containsExactly(existing.getId());
-        assertThat(complexName(existing.getId())).isEqualTo(adminModified ? "옛 단지 이름" : announced);
+        boolean renamed = agencyLinked && !adminModified;
+        assertThat(complexName(existing.getId())).isEqualTo(renamed ? announced : "옛 단지 이름");
         List<Map<String, Object>> renames = jdbc.sql("""
                 SELECT actor, before_value, after_value FROM admin_data_changes
                 WHERE resource_type = 'COMPLEX' AND resource_id = ? AND action = 'RENAME_FROM_ANNOUNCEMENT'
                 """).param(existing.getId()).query().listOfRows();
-        if (adminModified) {
+        if (!renamed) {
             assertThat(renames).isEmpty();
         } else {
             assertThat(renames).singleElement().satisfies(change -> {
@@ -675,7 +691,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         // 같은 주소의 단지와, 공급표 단지명과 이름이 같은 같은 기관 단지가 모두 하나씩 있다.
         HousingComplex nearby = complexAt("같은 곳 단지", "서울특별시 중구 " + road + " 7", "HAPPY_HOUSING");
         jdbc.sql("UPDATE housing_complexes SET provider = ? WHERE name = ?").params(agency, candidate.complexName()).update();
-        announcementComplexes.saveAndFlush(AnnouncementComplex.observe(candidate.notice(), candidate.complexName(),
+        agencyComplexes.saveAndFlush(AgencyComplex.observe(candidate.notice(), candidate.complexName(),
                 "서울특별시 중구 " + road + " 7", null));
         long job = fixture.succeededJob(candidate, extractionFor(candidate, candidate.complexName(), null));
 
@@ -697,7 +713,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
                 AgencyCode.SH, TODAY, "https://example.com/notice"));
         long complexId = jdbc.sql("SELECT id FROM housing_complexes WHERE name = ?").param(candidate.complexName())
                 .query(Long.class).single();
-        AnnouncementComplex confirmed = AnnouncementComplex.observe(candidate.notice(), candidate.complexName(), null, null);
+        AnnouncementComplex confirmed = AnnouncementComplex.declare(candidate.notice(), candidate.complexName(), null, null);
         confirmed.linkByAdmin(housingComplexes.findById(complexId).orElseThrow(), "admin", java.time.Instant.now());
         announcementComplexes.saveAndFlush(confirmed);
         long job = fixture.succeededJob(candidate, fixture.passedExtraction(candidate));
@@ -733,7 +749,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         String address = "서울특별시 중구 " + road + " 7";
         complexAt("같은 곳 다른 단지", address, "HAPPY_HOUSING");
         HousingComplex named = complexAt(announced, address, "HAPPY_HOUSING");
-        announcementComplexes.saveAndFlush(AnnouncementComplex.observe(candidate.notice(), announced, address, null));
+        agencyComplexes.saveAndFlush(AgencyComplex.observe(candidate.notice(), announced, address, null));
         long job = fixture.succeededJob(candidate, extractionFor(candidate, announced, null));
 
         publication.process();
@@ -770,7 +786,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
             }
             default -> { }
         }
-        announcementComplexes.saveAndFlush(AnnouncementComplex.observe(candidate.notice(), announced, address, null));
+        agencyComplexes.saveAndFlush(AgencyComplex.observe(candidate.notice(), announced, address, null));
         long job = fixture.succeededJob(candidate, extractionFor(candidate, announced, overview));
 
         publication.process();

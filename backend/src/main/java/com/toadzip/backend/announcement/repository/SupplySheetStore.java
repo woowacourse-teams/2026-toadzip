@@ -111,7 +111,7 @@ public class SupplySheetStore {
             result.put(type.key(), own.stream()
                     .filter(complex -> complex.getSourceComplexName().strip().equals(type.complexName())).findFirst()
                     .orElseGet(() -> created(own, announcementComplexes.save(
-                            AnnouncementComplex.observe(announcement, type.complexName(), null, null)))));
+                            AnnouncementComplex.declare(announcement, type.complexName(), null, null)))));
         }
         return result;
     }

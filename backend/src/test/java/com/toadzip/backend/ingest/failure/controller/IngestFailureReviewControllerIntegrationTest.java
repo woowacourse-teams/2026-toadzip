@@ -301,10 +301,10 @@ class IngestFailureReviewControllerIntegrationTest {
         long complexId = complex("complex", "연결 단지", false);
         // 공고문의 두 단지 중 '단지'만 제품 단지에 이어졌다. 공급행 셋 중 둘이 그 단지에 든다.
         jdbc.sql("""
-                INSERT INTO announcement_complexes (announcement_id, source_complex_name, present_in_source,
+                INSERT INTO announcement_complexes (announcement_id, source_complex_name,
                     housing_complex_id, link_method, created_at)
-                VALUES (:notice, '단지', true, :complex, 'ADMIN', CURRENT_TIMESTAMP),
-                       (:notice, '미연결 단지', true, NULL, NULL, CURRENT_TIMESTAMP)
+                VALUES (:notice, '단지', :complex, 'ADMIN', CURRENT_TIMESTAMP),
+                       (:notice, '미연결 단지', NULL, NULL, CURRENT_TIMESTAMP)
                 """).param("notice", notice).param("complex", complexId).update();
         jdbc.sql("""
                 INSERT INTO supply_rows (announcement_id, announcement_complex_id, display_order, housing_type_name,
@@ -315,6 +315,8 @@ class IngestFailureReviewControllerIntegrationTest {
                 JOIN announcement_complexes ac ON ac.announcement_id = :notice
                     AND ac.source_complex_name = row_value.complex_name
                 """).param("notice", notice).update();
+        // 공급행이 있는 공고는 정본을 확정한 공고이고, 확정한 공고의 단지 연결은 공급행이 있는 공고 단지로 센다.
+        jdbc.sql("UPDATE announcements SET supply_confirmed_at = now() WHERE id = :notice").param("notice", notice).update();
         jdbc.sql("""
                 INSERT INTO announcement_application_schedules (announcement_id, state, start_date, end_date,
                     source_url, source_page)

@@ -1,9 +1,9 @@
 package com.toadzip.backend.ingest.lh.refinement.service;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementComplex;
+import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
-import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository;
+import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
@@ -21,8 +21,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 공고 상세의 단지를 공고 단지로 맞추고, 새로 만든 공고 단지만 제품 단지에 연결한다. 이미 붙은 연결은 다시 계산하지 않는다.
- * 연결 순서: 정정공고는 원공고의 같은 이름 공고 단지 연결 → 주소 규칙 후보가 하나면 그 단지(AUTO) → 미연결.
+ * 공고 상세의 단지를 준비 단지로 맞추고, 새로 만든 준비 단지만 제품 단지에 연결한다. 이미 붙은 연결은 다시 계산하지 않는다.
+ * 연결 순서: 정정공고는 원공고의 같은 이름 준비 단지 연결 → 주소 규칙 후보가 하나면 그 단지(AUTO) → 미연결.
  */
 @Component
 @RequiredArgsConstructor
@@ -30,22 +30,22 @@ class LhAnnouncementComplexLinker {
 
     private static final String ACTOR = "LH 공고 정제";
 
-    private final AnnouncementComplexRepository announcementComplexes;
+    private final AgencyComplexRepository agencyComplexes;
     private final HousingComplexRepository housingComplexes;
     private final Clock clock;
 
-    /** 이 공고의 공고 단지를 이름 순서대로 돌려준다. 상세에 없지만 공급 원천에 나온 단지도 주소 없이 만든다. */
-    Map<String, AnnouncementComplex> observe(Announcement announcement, List<DetailComplex> detailComplexes,
+    /** 이 공고의 준비 단지를 이름 순서대로 돌려준다. 상세에 없지만 공급 원천에 나온 단지도 주소 없이 만든다. */
+    Map<String, AgencyComplex> observe(Announcement announcement, List<DetailComplex> detailComplexes,
             List<LhAnnouncementSupplySourceView> supplies, RentalType supplyType, LhComplexIndex index, Tally tally) {
-        Map<String, AnnouncementComplex> stored = announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement)
-                .stream().collect(Collectors.toMap(AnnouncementComplex::getSourceComplexName, Function.identity(),
+        Map<String, AgencyComplex> stored = agencyComplexes.findAllByAnnouncementOrderByIdAsc(announcement)
+                .stream().collect(Collectors.toMap(AgencyComplex::getSourceComplexName, Function.identity(),
                         (first, second) -> first, LinkedHashMap::new));
         Map<String, DetailComplex> observed = new LinkedHashMap<>();
         detailComplexes.forEach(complex -> observed.putIfAbsent(complex.name(), complex));
         supplies.forEach(row -> observed.putIfAbsent(row.getComplexLabel(), new DetailComplex(row.getComplexLabel(), null, null)));
-        Map<String, AnnouncementComplex> result = new LinkedHashMap<>();
+        Map<String, AgencyComplex> result = new LinkedHashMap<>();
         for (DetailComplex detail : observed.values()) {
-            AnnouncementComplex complex = stored.remove(detail.name());
+            AgencyComplex complex = stored.remove(detail.name());
             if (complex == null) {
                 result.put(detail.name(), create(announcement, detail, supplyType, index, tally));
                 continue;
@@ -53,7 +53,7 @@ class LhAnnouncementComplexLinker {
             if (complex.observeAgain(detail.roadAddress(), detail.totalHouseholdCount())) {
                 tally.updated++;
             }
-            // 원공고에 늦게 이어진 정정·취소공고는 아직 연결이 없는 공고 단지가 원공고의 단지 연결을 이어받는다.
+            // 원공고에 늦게 이어진 정정·취소공고는 아직 연결이 없는 준비 단지가 원공고의 준비 단지 연결을 이어받는다.
             if (complex.linkedComplex() == null) {
                 Optional<Long> inherited = inheritedComplexId(announcement, complex.getSourceComplexName());
                 if (inherited.isPresent() && linkTo(complex, inherited.get(), ComplexLinkMethod.AUTO)) {
@@ -70,16 +70,16 @@ class LhAnnouncementComplexLinker {
         return result;
     }
 
-    private AnnouncementComplex create(Announcement announcement, DetailComplex detail, RentalType supplyType,
+    private AgencyComplex create(Announcement announcement, DetailComplex detail, RentalType supplyType,
             LhComplexIndex index, Tally tally) {
-        AnnouncementComplex complex = announcementComplexes.save(AnnouncementComplex.observe(announcement,
+        AgencyComplex complex = agencyComplexes.save(AgencyComplex.observe(announcement,
                 detail.name(), detail.roadAddress(), detail.totalHouseholdCount()));
         tally.created++;
         link(complex, announcement, supplyType, index, tally);
         return complex;
     }
 
-    private void link(AnnouncementComplex complex, Announcement announcement, RentalType supplyType,
+    private void link(AgencyComplex complex, Announcement announcement, RentalType supplyType,
             LhComplexIndex index, Tally tally) {
         Optional<Long> inherited = inheritedComplexId(announcement, complex.getSourceComplexName());
         if (inherited.isPresent() && linkTo(complex, inherited.get(), ComplexLinkMethod.AUTO)) {
@@ -94,21 +94,21 @@ class LhAnnouncementComplexLinker {
         tally.unlinked++;
     }
 
-    private boolean linkTo(AnnouncementComplex complex, long housingComplexId, ComplexLinkMethod method) {
+    private boolean linkTo(AgencyComplex complex, long housingComplexId, ComplexLinkMethod method) {
         Optional<HousingComplex> target = housingComplexes.findById(housingComplexId)
                 .filter(found -> !found.isAdminDeleted());
         return target.isPresent() && complex.linkBySource(target.get(), method, ACTOR, clock.instant());
     }
 
-    /** 정정·취소공고는 원공고에서 같은 이름의 공고 단지가 붙은 단지를 이어받는다. */
+    /** 정정·취소공고는 원공고에서 같은 이름의 준비 단지가 붙은 단지를 이어받는다. */
     private Optional<Long> inheritedComplexId(Announcement announcement, String name) {
         Announcement previous = announcement.getPreviousAnnouncement();
         if (previous == null) {
             return Optional.empty();
         }
-        return announcementComplexes.findAllByAnnouncementOrderByIdAsc(previous).stream()
+        return agencyComplexes.findAllByAnnouncementOrderByIdAsc(previous).stream()
                 .filter(complex -> complex.getSourceComplexName().equals(name))
-                .map(AnnouncementComplex::linkedComplex).filter(Objects::nonNull)
+                .map(AgencyComplex::linkedComplex).filter(Objects::nonNull)
                 .map(HousingComplex::getId).findFirst();
     }
 

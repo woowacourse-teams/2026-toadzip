@@ -18,7 +18,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementComplex;
+import com.toadzip.backend.announcement.domain.AgencyComplex;
+import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyRow;
@@ -646,12 +647,12 @@ class HousingComplexApiIntegrationTest {
     }
 
     @Test
-    void 공급행이_없는_공고도_단지에_이어진_공고_단지로_단지_상세와_지도에_보인다() throws Exception {
+    void 공급행이_없는_확정_전_공고도_단지에_이어진_준비_단지로_단지_상세와_지도에_보인다() throws Exception {
         HousingComplex complex = persistComplex("공급행 없는 공고 단지", "36.000000", "127.000000");
         Announcement announcement = persistAnnouncement(null, "ORIGINAL", "no-rows", TODAY.minusDays(3),
                 TODAY.minusDays(1), TODAY.plusDays(3));
-        AnnouncementComplex link = AnnouncementComplex.observe(announcement, "공고문 단지", null, null);
-        link.linkByAdmin(complex, "admin", Instant.parse("2026-08-01T00:00:00Z"));
+        AgencyComplex link = AgencyComplex.observe(announcement, "공고문 단지", null, null);
+        link.linkBySource(complex, ComplexLinkMethod.AUTO, "refiner", Instant.parse("2026-08-01T00:00:00Z"));
         entityManager.persist(link);
         entityManager.flush();
 

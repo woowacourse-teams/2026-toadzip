@@ -16,7 +16,7 @@ public interface AgencySupplyLineRepository extends JpaRepository<AgencySupplyLi
     @Query("""
             SELECT line
             FROM AgencySupplyLine line
-            LEFT JOIN FETCH line.announcementComplex complex
+            LEFT JOIN FETCH line.agencyComplex complex
             LEFT JOIN FETCH complex.housingComplex
             WHERE line.announcement.id IN :announcementIds
             ORDER BY line.announcement.id ASC, line.displayOrder ASC, line.id ASC

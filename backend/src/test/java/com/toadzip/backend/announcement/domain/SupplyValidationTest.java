@@ -68,7 +68,7 @@ class SupplyValidationTest {
         if (owner == null) {
             owner = createAnnouncement();
         }
-        AnnouncementComplex complex = AnnouncementComplex.observe(owner, "원천 단지명", null, null);
+        AnnouncementComplex complex = AnnouncementComplex.declare(owner, "원천 단지명", null, null);
         var values = new SupplySheetDraft.HousingTypeRow("row", null, null, null, null, fields[0], fields[1], null,
                 null, expectedMoveInMonth, fields[2], supplyCategory, displayOrder);
         return SupplyRow.createFromSheet(announcement, values, complex, null, null);

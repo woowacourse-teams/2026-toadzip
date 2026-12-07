@@ -214,7 +214,7 @@ class BoardRevisionLinkingIntegrationTest {
                 END $$
                 """);
         try {
-            jdbc.execute("CREATE TRIGGER board_revision_fail_after_link BEFORE INSERT ON announcement_complexes "
+            jdbc.execute("CREATE TRIGGER board_revision_fail_after_link BEFORE INSERT ON agency_complexes "
                     + "FOR EACH ROW EXECUTE FUNCTION board_revision_fail_after_link()");
 
             var result = run(row("801", TITLE, "2026-07-10"), row("802", "[정정공고] " + TITLE, "2026-07-12"));
@@ -224,7 +224,7 @@ class BoardRevisionLinkingIntegrationTest {
             assertThat(previousOf("GH:802")).isNull();
         }
         finally {
-            jdbc.execute("DROP TRIGGER IF EXISTS board_revision_fail_after_link ON announcement_complexes");
+            jdbc.execute("DROP TRIGGER IF EXISTS board_revision_fail_after_link ON agency_complexes");
             jdbc.execute("DROP FUNCTION IF EXISTS board_revision_fail_after_link()");
         }
     }

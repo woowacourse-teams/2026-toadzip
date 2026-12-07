@@ -183,7 +183,7 @@ class AnnouncementComplexAdminLinks {
         String name = complexName.strip();
         var found = own.stream().filter(complex -> complex.getSourceComplexName().strip().equals(name)).findFirst();
         if (found.isPresent()) { return found.get(); }
-        var created = announcementComplexes.save(AnnouncementComplex.observe(announcement, name, null, null));
+        var created = announcementComplexes.save(AnnouncementComplex.declare(announcement, name, null, null));
         own.add(created);
         return created;
     }

@@ -19,9 +19,9 @@ import java.util.stream.Collectors;
  * 공고 하나의 기관 준비 줄을 공급표로 바꾼다. 공개·관리 조회의 준비 데이터 표시와 '준비 데이터로 정본 시작' 복사가 이 변환 하나를 쓴다.
  *
  * <ol>
- *   <li>공급행: LH 줄은 (공고 단지, 신청형 키 {@link HousingTypeNames#key})로 묶는다. LH는 같은 신청형을 신청자 묶음마다 여러 줄로
+ *   <li>공급행: LH 줄은 (준비 단지, 신청형 키 {@link HousingTypeNames#key})로 묶는다. LH는 같은 신청형을 신청자 묶음마다 여러 줄로
  *       준다("36형 일반(고령자)"·"36형 일반(청년)"). 형명이 빈 줄과 GH 줄은 줄마다 공급행이다. 공급행 형명은 줄 형명을 순서대로 잇는다.</li>
- *   <li>주택타입: 공고 단지의 연결 단지에서 {@link HousingTypeAreas#pick}(이름 우선, 같은 면적이 하나뿐일 때만)으로 임시로 고른다.
+ *   <li>주택타입: 준비 단지의 연결 단지에서 {@link HousingTypeAreas#pick}(이름 우선, 같은 면적이 하나뿐일 때만)으로 임시로 고른다.
  *       면적은 첫 줄 전용면적이다. 고른 주택타입이 있으면 그 이름·면적을, 없으면 줄 면적(전용·공급 각각 처음 값이 있는 줄)을 보이고
  *       정본으로 복사한다. 정본으로 복사하는 주택형(신청형) 이름은 원천 형명이다.</li>
  *   <li>대상: 줄마다 하나(신청 조건 '공고문 참조'). 대상 표기는 원천이 준 표기, 없으면 형명 끝의 신청자 표기다. 신청자 표기가 없으면 한
@@ -43,16 +43,17 @@ public final class AgencySupplySheet {
     }
 
     /**
-     * lines는 한 공고의 준비 줄이고, typesOf는 연결 단지의 주택타입이다. 공고 단지가 없거나 연결 단지가 없으면 주택타입을 고르지 않는다.
+     * lines는 한 공고의 준비 줄이고, typesOf는 연결 단지의 주택타입이다. 공고 준비 단지가 없거나 연결 단지가 없으면 주택타입을 고르지 않는다.
      */
     public static Converted convert(List<AgencySupplyLine> lines, Function<HousingComplex, List<HousingType>> typesOf) {
         List<SourceSupplySheet.Row> rows = new ArrayList<>();
         Map<String, SupplySheet.Row> display = new LinkedHashMap<>();
+        Map<String, AgencyComplex> agencyComplexes = new LinkedHashMap<>();
         int order = 0;
         for (List<AgencySupplyLine> members : groups(lines)) {
             AgencySupplyLine first = members.getFirst();
-            AnnouncementComplex announcementComplex = first.getAnnouncementComplex();
-            HousingComplex complex = announcementComplex == null ? null : announcementComplex.linkedComplex();
+            AgencyComplex agencyComplex = first.getAgencyComplex();
+            HousingComplex complex = agencyComplex == null ? null : agencyComplex.linkedComplex();
             BigDecimal area = firstArea(members, AgencySupplyLine::getExclusiveArea);
             HousingType type = complex == null ? null
                     : HousingTypeAreas.pick(typesOf.apply(complex), area, first.getHousingTypeName()).orElse(null);
@@ -62,18 +63,21 @@ public final class AgencySupplySheet {
             String joinedName = joinedTypeName(members);
             String displayName = type == null ? joinedName : type.getName();
             String key = "line:" + first.getId();
-            SupplySheetDraft.HousingTypeRow housingType = new SupplySheetDraft.HousingTypeRow(key, null,
-                    announcementComplex == null ? null : announcementComplex.getId(),
+            // 준비 단지 ID는 정본 공고 단지 ID가 아니므로 draft에 싣지 않는다. 정본 시작은 agencyComplexes로 공고 단지를 만든다.
+            SupplySheetDraft.HousingTypeRow housingType = new SupplySheetDraft.HousingTypeRow(key, null, null,
                     complex == null ? null : complex.getId(), type == null ? null : type.getId(), first.getComplexName(),
                     joinedName, exclusiveArea, supplyArea, first.getExpectedMoveInMonth(), null, first.getSupplyCategory(),
                     order++);
+            if (agencyComplex != null) {
+                agencyComplexes.put(key, agencyComplex);
+            }
             rows.add(new SourceSupplySheet.Row(housingType, false, totalCount(members), targets(members)));
             display.put(key, new SupplySheet.Row(first.getId(), first.getComplexName(), joinedName, displayName, complex,
                     type, first.getExpectedMoveInMonth(), first.getSupplyCategory(),
                     exclusiveArea, supplyArea, false));
         }
         SupplySheetDraft draft = SourceSupplySheet.draft(rows);
-        return new Converted(draft, SupplySheet.fromDraft(draft, display));
+        return new Converted(draft, SupplySheet.fromDraft(draft, display), agencyComplexes);
     }
 
     /** 묶음에서 처음 값이 있는 줄의 면적. */
@@ -95,8 +99,8 @@ public final class AgencySupplySheet {
         if (line.getAgency() != AgencyCode.LH || typeKey.isEmpty()) {
             return "line:" + line.getId();
         }
-        String complex = line.getAnnouncementComplex() == null ? "name:" + line.getComplexName()
-                : "complex:" + line.getAnnouncementComplex().getId();
+        String complex = line.getAgencyComplex() == null ? "name:" + line.getComplexName()
+                : "complex:" + line.getAgencyComplex().getId();
         return complex + "\u0000" + typeKey;
     }
 
@@ -145,7 +149,10 @@ public final class AgencySupplySheet {
         return !label.isEmpty() ? label : members.size() == 1 ? ALL : line.getHousingTypeName();
     }
 
-    /** 정본에 쓸 수 있는 공급표 draft와 같은 공급표의 읽기 모델. */
-    public record Converted(SupplySheetDraft draft, SupplySheet sheet) {
+    /**
+     * 정본에 쓸 수 있는 공급표 draft와 같은 공급표의 읽기 모델. agencyComplexes는 draft 주택형 key별로 그 줄이 가리킨 준비 단지다
+     * (준비 단지가 없는 줄의 key는 없다).
+     */
+    public record Converted(SupplySheetDraft draft, SupplySheet sheet, Map<String, AgencyComplex> agencyComplexes) {
     }
 }

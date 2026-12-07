@@ -109,9 +109,9 @@ public class AnnouncementSupplies {
         return sheets;
     }
 
-    /** 준비 줄의 공고 단지가 연결한 단지들의 주택타입을 한 번에 읽는다. */
+    /** 준비 줄의 준비 단지가 연결한 단지들의 주택타입을 한 번에 읽는다. */
     private Function<HousingComplex, List<HousingType>> typesOf(List<AgencySupplyLine> found) {
-        List<Long> complexIds = found.stream().map(AgencySupplyLine::getAnnouncementComplex).filter(Objects::nonNull)
+        List<Long> complexIds = found.stream().map(AgencySupplyLine::getAgencyComplex).filter(Objects::nonNull)
                 .map(complex -> complex.linkedComplex()).filter(Objects::nonNull).map(HousingComplex::getId)
                 .distinct().toList();
         Map<Long, List<HousingType>> byComplex = complexIds.isEmpty() ? Map.of()
