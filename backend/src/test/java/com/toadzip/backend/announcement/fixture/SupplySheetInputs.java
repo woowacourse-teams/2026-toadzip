@@ -35,7 +35,7 @@ public final class SupplySheetInputs {
                 view.quotas().stream().map(quota -> new SupplySheetInput.Quota(quota.kind(), quota.count(), quota.members()))
                         .toList(),
                 view.leaseTerms().stream().map(lease -> new SupplySheetInput.Lease(lease.rentalDeposit(), lease.monthlyRent(),
-                        lease.convertedDeposit(), lease.members())).toList());
+                        lease.convertedDeposit(), lease.members())).toList(), List.of());
     }
 
     public static SupplySheetInput.HousingType housingType(SupplySheetView.HousingType type) {
@@ -55,7 +55,7 @@ public final class SupplySheetInputs {
     public static SupplySheetInput withHousingType(SupplySheetInput input, String key,
             UnaryOperator<SupplySheetInput.HousingType> change) {
         return new SupplySheetInput(input.housingTypes().stream().map(type -> type.key().equals(key) ? change.apply(type) : type)
-                .toList(), input.targets(), input.cells(), input.quotas(), input.leaseTerms());
+                .toList(), input.targets(), input.cells(), input.quotas(), input.leaseTerms(), input.complexes());
     }
 
     public static SupplySheetInput.HousingType renamed(SupplySheetInput.HousingType type, String name) {
@@ -76,7 +76,7 @@ public final class SupplySheetInputs {
         List<SupplySheetInput.Quota> quotas = new ArrayList<>(input.quotas().stream().filter(quota -> quota.kind() != kind
                 || !quota.members().equals(List.of(members))).toList());
         quotas.add(new SupplySheetInput.Quota(kind, count, List.of(members)));
-        return new SupplySheetInput(input.housingTypes(), input.targets(), input.cells(), quotas, input.leaseTerms());
+        return new SupplySheetInput(input.housingTypes(), input.targets(), input.cells(), quotas, input.leaseTerms(), input.complexes());
     }
 
     /** 주택형과 그 칸·묶음 멤버를 뺀다. 멤버가 비는 묶음도 뺀다. */
@@ -90,14 +90,15 @@ public final class SupplySheetInputs {
                         .filter(quota -> !quota.members().isEmpty()).toList(),
                 input.leaseTerms().stream().map(lease -> new SupplySheetInput.Lease(lease.rentalDeposit(), lease.monthlyRent(),
                         lease.convertedDeposit(), lease.members().stream().filter(member -> !cellKeys.contains(member)).toList()))
-                        .filter(lease -> !lease.members().isEmpty()).toList());
+                        .filter(lease -> !lease.members().isEmpty()).toList(), input.complexes());
     }
 
     /** 주택형을 더한다. 공급대상 칸은 붙이지 않는다. */
     public static SupplySheetInput plus(SupplySheetInput input, SupplySheetInput.HousingType... types) {
         var housingTypes = new ArrayList<>(input.housingTypes());
         housingTypes.addAll(List.of(types));
-        return new SupplySheetInput(housingTypes, input.targets(), input.cells(), input.quotas(), input.leaseTerms());
+        return new SupplySheetInput(housingTypes, input.targets(), input.cells(), input.quotas(), input.leaseTerms(),
+                input.complexes());
     }
 
     /** 주택형에 공급대상 칸 하나와 그 칸만의 당첨 수를 더한다. 공급대상이 요청에 없으면 함께 더한다. */
@@ -109,6 +110,12 @@ public final class SupplySheetInputs {
         cells.add(new SupplySheetInput.Cell(cellKey, null, housingTypeKey, target.key(), 0));
         var quotas = new ArrayList<>(input.quotas());
         quotas.add(new SupplySheetInput.Quota(SupplyQuota.Kind.WINNER, winnerCount, List.of(cellKey)));
-        return new SupplySheetInput(input.housingTypes(), targets, cells, quotas, input.leaseTerms());
+        return new SupplySheetInput(input.housingTypes(), targets, cells, quotas, input.leaseTerms(), input.complexes());
+    }
+
+    /** PDF 단지 값을 바꾼다. */
+    public static SupplySheetInput withComplexes(SupplySheetInput input, SupplySheetInput.Complex... complexes) {
+        return new SupplySheetInput(input.housingTypes(), input.targets(), input.cells(), input.quotas(),
+                input.leaseTerms(), List.of(complexes));
     }
 }

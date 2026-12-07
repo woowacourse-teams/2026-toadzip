@@ -9,6 +9,8 @@ public interface AgencyComplexRepository extends JpaRepository<AgencyComplex, Lo
 
     List<AgencyComplex> findAllByAnnouncementOrderByIdAsc(Announcement announcement);
 
+    List<AgencyComplex> findAllByAnnouncementIdOrderByIdAsc(long announcementId);
+
     /** 휴지통이 아닌 공고에서 이 단지에 이어진 준비 단지. 단지 이름을 기관 단지명으로 맞출 때 공고마다 이름이 다른지 본다. */
     List<AgencyComplex> findAllByHousingComplexIdAndAnnouncementAdminDeletedFalse(long housingComplexId);
 

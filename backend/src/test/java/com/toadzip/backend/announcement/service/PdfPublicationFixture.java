@@ -56,12 +56,12 @@ class PdfPublicationFixture {
         this.json = json;
     }
 
-    /** 공고, 그 공고문 PDF 첨부, 공급표 주택형이 가리킬 단지 이름. */
-    record Candidate(Announcement notice, AnnouncementAttachment pdf, String complexName) { }
+    /** 공고, 그 공고문 PDF 첨부, 공급표 주택형이 가리킬 단지 이름과 그 단지의 도로명주소(공고문 단지 개요 주소). */
+    record Candidate(Announcement notice, AnnouncementAttachment pdf, String complexName, String address) { }
 
     /**
-     * 공급표를 연결할 단지·주택형이 있고 공고문 PDF 첨부가 붙은 미확정 LH 공고. 자동 공개는 LH 공고만 공고 단지를 주소·이름으로 잇는다
-     * (SH·GH는 관리자가 확정한다).
+     * 공급표를 연결할 단지·주택형이 있고 공고문 PDF 첨부가 붙은 미확정 LH 공고. 자동 공개는 LH 공고만 공고문 단지 개요 주소로 단지를
+     * 잇는다(SH·GH는 관리자가 확정한다).
      */
     Candidate candidate() {
         return candidate(Announcement.createUnconfirmed("LH:" + UUID.randomUUID(), "자동 공개 공고", AgencyCode.LH, TODAY,
@@ -71,7 +71,8 @@ class PdfPublicationFixture {
     /** 저장하지 않은 공고에 공급표를 연결할 단지·주택형과 공고문 PDF 첨부를 붙인다. 공고의 기관은 LH여야 이름으로 단지를 찾는다. */
     Candidate candidate(Announcement unsaved) {
         String complexName = "검증단지-" + UUID.randomUUID();
-        Address address = Address.create("서울 중구 세종대로", "1111010100100010000",
+        String road = "서울특별시 중구 검증" + UUID.randomUUID().toString().replaceAll("[^0-9]", "").substring(0, 8) + "로 1";
+        Address address = Address.create(road, "1111010100100010000",
                 "1111010100", "11", "11110", new BigDecimal("37.5"), new BigDecimal("126.9"));
         HousingComplex complex = complexes.saveAndFlush(HousingComplex.create(complexName,
                 UUID.randomUUID().toString(), "HAPPY_HOUSING", address, 10, "LH", TODAY, "INDIVIDUAL", "APARTMENT",
@@ -79,7 +80,8 @@ class PdfPublicationFixture {
         types.saveAndFlush(HousingType.createFromAnnouncement(complex, UUID.randomUUID().toString(),
                 "36A", new BigDecimal("36"), null, null));
         Announcement notice = announcements.saveAndFlush(unsaved);
-        return new Candidate(notice, attach(notice, "모집공고문.pdf", AttachmentType.ANNOUNCEMENT, 0), complexName);
+        return new Candidate(notice, attach(notice, "모집공고문.pdf", AttachmentType.ANNOUNCEMENT, 0), complexName,
+                road);
     }
 
     AnnouncementAttachment attach(Announcement announcement, String fileName, AttachmentType type, int order) {
@@ -88,8 +90,8 @@ class PdfPublicationFixture {
     }
 
     /**
-     * 워커가 원문 대조를 모두 통과시킨 추출 결과. 공급표는 주택형 36A 하나를 공급대상 '전체'로 5세대 모집하고, 신청자격은 확인되지
-     * 않았다.
+     * 워커가 원문 대조를 모두 통과시킨 추출 결과. 공고문 단지 개요는 후보 단지와 같은 이름·주소다. 공급표는 주택형 36A 하나를 공급대상
+     * '전체'로 5세대 모집하고, 신청자격은 확인되지 않았다.
      */
     ObjectNode passedExtraction(Candidate candidate) {
         ObjectNode tree = json.createObjectNode();
@@ -100,6 +102,8 @@ class PdfPublicationFixture {
                 .put("winnerAnnouncementDate", TODAY.plusDays(5).toString());
         data.putArray("schedules");
         data.putArray("receptionPlaces");
+        data.putArray("complexes").addObject().put("sourceComplexName", candidate.complexName())
+                .put("address", candidate.address()).put("totalHouseholdCount", 100);
         ObjectNode sheet = data.putObject("supplySheet");
         sheet.putArray("housingTypes").addObject().put("key", "h0").put("name", "36A")
                 .put("complexName", candidate.complexName()).put("exclusiveArea", 36);

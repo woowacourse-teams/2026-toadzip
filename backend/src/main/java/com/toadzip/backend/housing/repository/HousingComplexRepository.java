@@ -64,7 +64,7 @@ public interface HousingComplexRepository extends JpaRepository<HousingComplex, 
             SELECT complex
             FROM HousingComplex complex
             WHERE complex.adminDeleted = false AND complex.address.provinceCode = :provinceCode
-              AND complex.address.roadAddress LIKE CONCAT('%', :road, '%')
+              AND REPLACE(complex.address.roadAddress, ' ', '') LIKE CONCAT('%', :road, '%')
             ORDER BY complex.id
             """)
     List<HousingComplex> findAllActiveByRoadName(@Param("provinceCode") String provinceCode, @Param("road") String road);
@@ -73,7 +73,7 @@ public interface HousingComplexRepository extends JpaRepository<HousingComplex, 
     @Query("""
             SELECT complex
             FROM HousingComplex complex
-            WHERE complex.adminDeleted = false AND complex.address.roadAddress LIKE CONCAT('%', :road, '%')
+            WHERE complex.adminDeleted = false AND REPLACE(complex.address.roadAddress, ' ', '') LIKE CONCAT('%', :road, '%')
             ORDER BY complex.id
             """)
     List<HousingComplex> findAllActiveByRoad(@Param("road") String road);

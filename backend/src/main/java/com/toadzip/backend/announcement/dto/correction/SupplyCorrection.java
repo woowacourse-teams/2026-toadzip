@@ -1,11 +1,13 @@
 package com.toadzip.backend.announcement.dto.correction;
 
 import com.toadzip.backend.announcement.dto.request.RejectUnknownJsonFields;
+import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
@@ -34,8 +36,32 @@ public final class SupplyCorrection {
     /** 기관(LH·GH) 준비 단지. 화면이 참고하는 힌트이며 관리자가 연결을 바꾸지 않는다. linkMethod는 연결이 없으면(휴지통 단지 포함) null이다. */
     public record AgencyComplexView(long id, String name, String roadAddress, Long housingComplexId,
             String housingComplexName, String linkMethod, boolean presentInSource) { }
-    /** 공고 단지와 같은 곳(시도, 도로명, 건물번호, 공급유형)의 기존 단지. renamable이면 관리자가 고치거나 등록하지 않은 단지라 공고 단지명으로 바뀔 수 있다. */
-    public record SameAddressComplex(long housingComplexId, String name, String roadAddress, boolean renamable) { }
+    /**
+     * 공고문 PDF 단지의 단지 찾기 요청. rentalType이 없으면 저장된 공고 값이다. overviews는 공고문 단지 개요, sheetComplexNames는 공급표
+     * 주택형의 단지명(빈 문자열 포함)이다.
+     */
+    public record ComplexResolutionRequest(RentalType rentalType,
+            @NotNull @Size(max = 100) List<@NotNull @Valid ComplexOverview> overviews,
+            @NotNull @Size(max = 200) List<@NotNull @Size(max = 255) String> sheetComplexNames)
+            implements RejectUnknownJsonFields { }
+    public record ComplexOverview(@NotNull @Size(max = 255) String name, @Size(max = 500) String address,
+            @PositiveOrZero Integer totalHouseholdCount) implements RejectUnknownJsonFields { }
+    /** LINKED는 단지가 정해졌고, CHOOSE는 후보 가운데 관리자가 고르고, CONFLICT는 두 주소가 다른 단지를 가리키며, NEW는 등록된 단지가 없다. */
+    public enum ComplexOutcome { LINKED, CHOOSE, CONFLICT, NEW }
+    /** 같은 곳 후보 단지. renamable이면 관리자가 고치거나 등록하지 않은 단지라 공고 단지명으로 바뀔 수 있다. */
+    public record ComplexCandidate(long housingComplexId, String name, String roadAddress, boolean renamable) { }
+    /** PDF 단지와 짝지은 이 공고의 기관 준비 단지. */
+    public record PairedAgencyComplex(long id, String name, String roadAddress, Long housingComplexId,
+            String housingComplexName) { }
+    /**
+     * PDF 단지 하나의 단지 찾기 결과. name은 정본 공고 단지 이름(공급표 단지명, 비면 짝 개요 이름, 비면 짝 준비 단지 이름)이고 없으면 null이다.
+     * housingComplexId는 LINKED일 때의 단지이고, candidates는 LINKED면 그 하나다. reason은 LINKED가 아닐 때 운영자에게 보일 사유다.
+     */
+    public record ComplexResolution(String sheetName, String name, String address, Integer totalHouseholdCount,
+            PairedAgencyComplex agencyComplex, ComplexOutcome outcome, Long housingComplexId,
+            String housingComplexName, List<ComplexCandidate> candidates, String reason) { }
+    /** complexes는 요청 공급표 단지명(중복 없음) 순서이고, missingFromSheet은 주소가 있는데 공급표에 없는 개요 단지 이름이다. */
+    public record ComplexResolutions(List<ComplexResolution> complexes, List<String> missingFromSheet) { }
     public record ComplexLinkRequest(@NotBlank @Size(max = 200) String snapshotToken, @Positive long housingComplexId) { }
     /** 원천 공급 행 하나. householdCount는 원천의 이번 공급 수(정수가 아니면 null)다. */
     public record SourceReference(String complexLabel, String typeName, BigDecimal exclusiveArea, Integer householdCount) { }

@@ -61,6 +61,7 @@ class SupplySheetPlanner {
         unique(input.housingTypes().stream().map(SupplySheetInput.HousingType::key).toList(), "주택형");
         unique(input.targets().stream().map(SupplySheetInput.Target::key).toList(), "공급대상");
         unique(input.cells().stream().map(SupplySheetInput.Cell::key).toList(), "칸");
+        unique(input.complexes().stream().map(complex -> complex.name().strip()).toList(), "PDF 단지");
         var housingTypes = housingTypes(announcement, before, input.housingTypes(), protection);
         Map<String, Boolean> targetFlags = new HashMap<>();
         var targets = targets(announcement.getId(), before, input, protection, targetFlags);
