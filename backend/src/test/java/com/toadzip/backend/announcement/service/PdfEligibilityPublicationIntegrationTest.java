@@ -78,6 +78,10 @@ class PdfEligibilityPublicationIntegrationTest {
     void 신청자격까지_확인된_공고는_공개한_뒤_신청자격도_공개한다() {
         Candidate candidate = fixture.candidate();
         Announcement notice = candidate.notice();
+        // 운영의 공고는 정제가 원천 지문을 남긴다. 자동 공개가 그 지문을 확인한 것으로 두며 공고 버전이 한 번 더 올라도
+        // 신청자격 공개가 보는 버전과 어긋나지 않아야 한다.
+        jdbc.sql("UPDATE announcements SET source_fingerprint = 'collected-source' WHERE id = ?").param(notice.getId())
+                .update();
         long job = succeededJob(candidate);
 
         publication.process();

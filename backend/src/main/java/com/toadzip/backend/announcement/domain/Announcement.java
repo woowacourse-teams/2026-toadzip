@@ -80,7 +80,7 @@ public class Announcement {
     @Column(length = 64)
     private String sourceFingerprint;
 
-    /** 관리자가 원천 변경 확인을 마칠 때 본 원천 지문이다. 원천이 이 지문과 같으면 원천 검토 대상으로 다시 표시하지 않는다. */
+    /** 관리자가 원천 변경 확인을 마치거나 자동 공개가 공고문으로 값을 정할 때 본 원천 지문이다. 원천이 이 지문과 같으면 원천 검토 대상으로 다시 표시하지 않는다. */
     @Column(length = 64)
     private String sourceReviewAcknowledgedFingerprint;
 
@@ -530,8 +530,8 @@ public class Announcement {
     }
 
     /**
-     * 이번 정제가 본 기관 원천 값(기본 정보·LH 일정)을 지문으로 남긴다. 정제는 원천 값을 공고에 다 맞춘 뒤 마지막에 부른다. 관리자가
-     * 확인을 마친 원천과 같으면 갱신이 켠 원천 검토 표시를 다시 끈다. 이미 확인한 차이는 원천이 다시 바뀔 때까지 알리지 않는다.
+     * 이번 정제가 본 기관 원천 값(기본 정보·LH 일정)을 지문으로 남긴다. 정제는 원천 값을 공고에 다 맞춘 뒤 마지막에 부른다. 관리자나
+     * 자동 공개가 확인한 원천과 같으면 갱신이 켠 원천 검토 표시를 다시 끈다. 이미 확인한 차이는 원천이 다시 바뀔 때까지 알리지 않는다.
      */
     public void observeSourceValues(List<String> values) {
         sourceFingerprint = fingerprint(values);

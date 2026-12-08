@@ -1139,6 +1139,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         long id = candidate.notice().getId();
         change(id, "status = '" + status + "'");
         ObjectNode tree = fixture.passedExtraction(candidate);
+        // 신청자격이 자동 공개 대상이어도 공고일이 다른 정정공고의 신청자격은 검수로 남아야 한다.
+        tree.withObject("publicationReview").put("eligibilityPublishable", true);
         if (pdfPostedDate == null) {
             tree.withObject("data").withObject("announcement").putNull("postedDate");
         } else {
