@@ -124,3 +124,16 @@ def test_jev_column_judge_is_used_only_when_its_key_is_set(environment, monkeypa
     entry.main([])
 
     assert (extractors[0].column_judge is not None) is judged
+
+
+def test_each_stage_calls_the_model_named_for_it(monkeypatch):
+    # 단계별 모델을 바꿨는데 배선이 다른 단계의 모델로 부르면 측정한 정확도와 다른 구성이 운영에 나간다.
+    monkeypatch.setattr(entry, "STAGE_MODELS", {"supply": "supply-model", "notice": "shared-model",
+                                                "eligibility": "shared-model"})
+
+    extractor = entry.stage_extractor("test-key", None)
+
+    assert (extractor.model.model, extractor.notice_model.model, extractor.eligibility_model.model) == (
+        "supply-model", "shared-model", "shared-model")
+    assert extractor.notice_model is extractor.eligibility_model
+    assert extractor.column_judge is None
