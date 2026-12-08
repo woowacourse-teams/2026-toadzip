@@ -53,7 +53,7 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
         Announcement stored = repository.findById(reviewed.getId()).orElseThrow();
         stored.enrichFromLh("2015122300020856", "자동 원천 문구");
         writer.write(stored, new LhAnnouncementEnrichmentData(
-                "2015122300020856", "자동 원천 문구", List.of(), List.of()), null);
+                "2015122300020856", "자동 원천 문구", List.of(), List.of()));
         entityManager.flush();
         entityManager.clear();
 
@@ -92,8 +92,7 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
                 List.of(new LhAnnouncementEnrichmentMapper.LhScheduleData("LH:" + pan + ":event",
                         event.getScheduleType(), "자동 변경 접수", start.plusDays(1), end.plusDays(1), null)),
                 List.of(new LhAnnouncementEnrichmentMapper.LhAttachmentData("LH:" + pan + ":file",
-                        "자동 변경.pdf", attachment.getFileType(), "https://example.com/changed.pdf"))),
-                null);
+                        "자동 변경.pdf", attachment.getFileType(), "https://example.com/changed.pdf"))));
         entityManager.flush();
         assertThat(event.getName()).isEqualTo("공식 확인 접수");
         assertThat(attachment.getFileName()).isEqualTo("공식 확인.pdf");
@@ -101,8 +100,7 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
                 List.of(new LhAnnouncementEnrichmentMapper.LhScheduleData("LH:" + pan + ":replacement",
                         event.getScheduleType(), "다른 접수", start, end, null)),
                 List.of(new LhAnnouncementEnrichmentMapper.LhAttachmentData("LH:" + pan + ":replacement",
-                        "다른 자료.pdf", attachment.getFileType(), "https://example.com/other.pdf"))),
-                null);
+                        "다른 자료.pdf", attachment.getFileType(), "https://example.com/other.pdf"))));
         entityManager.flush(); entityManager.clear();
         assertThat(entityManager.find(AnnouncementSchedule.class, event.getId()))
                 .isNotNull().extracting(AnnouncementSchedule::getName).isEqualTo("공식 확인 접수");
@@ -115,8 +113,8 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
         var announcement = announcement("repeat");
         var data = scheduleAndAttachment("repeat-pan");
 
-        var first = writer.write(announcement, data, null);
-        var second = writer.write(announcement, data, null);
+        var first = writer.write(announcement, data);
+        var second = writer.write(announcement, data);
         entityManager.flush();
 
         assertThat(first.createdSchedules()).isOne();
@@ -130,15 +128,39 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
     @Test
     void LH_상세가_일정과_첨부를_주지_않으면_마지막_값을_남긴다() {
         var announcement = announcement("empty");
-        writer.write(announcement, scheduleAndAttachment("empty-pan"), null);
+        writer.write(announcement, scheduleAndAttachment("empty-pan"));
         entityManager.flush();
 
         writer.write(announcement, new LhAnnouncementEnrichmentData("empty-pan", null,
-                List.of(), List.of()), null);
+                List.of(), List.of()));
         entityManager.flush();
 
         assertThat(schedulesOf(announcement)).isOne();
         assertThat(attachmentsOf(announcement)).isOne();
+    }
+
+    @Test
+    void LH_상세에서_빠진_일정과_첨부는_지우고_새_값만_남긴다() {
+        var announcement = announcement("replaced");
+        String pan = "replaced-pan";
+        writer.write(announcement, scheduleAndAttachment(pan));
+        entityManager.flush();
+
+        var start = LocalDateTime.of(2026, 11, 1, 9, 0);
+        writer.write(announcement, new LhAnnouncementEnrichmentData(pan, null,
+                List.of(new LhAnnouncementEnrichmentMapper.LhScheduleData("LH:" + pan + ":new-event",
+                        ScheduleType.APPLICATION, "새 접수", start, start.plusDays(1), null)),
+                List.of(new LhAnnouncementEnrichmentMapper.LhAttachmentData("LH:" + pan + ":new-file",
+                        "새 공고.pdf", AttachmentType.ANNOUNCEMENT, "https://example.com/new.pdf"))));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(entityManager.createQuery(
+                        "SELECT s.name FROM AnnouncementSchedule s WHERE s.announcement.id = :id", String.class)
+                .setParameter("id", announcement.getId()).getResultList()).containsExactly("새 접수");
+        assertThat(entityManager.createQuery(
+                        "SELECT a.fileName FROM AnnouncementAttachment a WHERE a.announcement.id = :id", String.class)
+                .setParameter("id", announcement.getId()).getResultList()).containsExactly("새 공고.pdf");
     }
 
     private LhAnnouncementEnrichmentData scheduleAndAttachment(String pan) {
