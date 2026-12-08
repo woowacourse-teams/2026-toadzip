@@ -33,7 +33,7 @@ ELIGIBILITY = {"common": {"requirements": [REQUIREMENT, {"kind": "OTHER", "asWri
 
 def assessment(answers=None, collected=COLLECTED, notice=NOTICE, quotes=QUOTES, unresolved=(), rows=ROWS,
                eligibility=None, warnings=(), failing=(), judged=True, seconds=30, unresolved_data=(), tables=(SCHEDULE,),
-               complex_names=("단지",), eligibility_quotes=None, schedules=()):
+               complex_names=("단지",), eligibility_quotes=None, schedules=(), complexes=()):
     """answers는 질문 키 → 답(Noul은 확률, Choice는 (선택, 확률))이다. 없는 키는 통과하는 답을 받는다.
     eligibility_quotes는 신청자격 근거 경로 → 인용문이고, 없으면 ELIGIBILITY의 두 요건 인용이다."""
     evidence = [{"path": "announcement." + field, "page": 1, "quote": quote} for field, quote in quotes.items()]
@@ -43,7 +43,8 @@ def assessment(answers=None, collected=COLLECTED, notice=NOTICE, quotes=QUOTES, 
     sheet = {"housingTypes": [{"name": "36A", "complexName": name} for name in complex_names], "cells": [1], "quotas": [1],
              "unresolvedFields": list(unresolved), "evidence": [{"path": "housingTypes[0]", "page": 2, "quote": "36A\t12"}]}
     tree = {"data": {"announcement": dict(notice), "supplySheet": sheet, "schedules": list(schedules), "eligibility": eligibility,
-                     "unresolvedFields": list(unresolved_data)},
+                     "unresolvedFields": list(unresolved_data),
+                     "complexes": [{"sourceComplexName": name} for name in complexes]},
             "evidence": evidence}
     calls = []
 
@@ -232,10 +233,41 @@ def test_blank_complex_names_pass_only_when_the_table_has_no_complex_column_at_a
     assert single["reasons"] == []
     mixed, _ = assessment(unresolved=[field], complex_names=("", "가람단지"))
     assert mixed["reasons"] == [f"주택형의 단지명 1건 미확인: {NO_SOURCE_VALUE}"]
-    # 추출이 단지명을 냈는데 원문에서 확인되지 않아 비운 표는 단지 구분이 있는 표다.
-    unverified = "추출한 값이 같은 의미의 원문 표 열에서 확인되지 않음"
-    named, _ = assessment(unresolved=[field | {"reason": unverified}], complex_names=("", ""))
-    assert named["reasons"] == [f"주택형의 단지명 1건 미확인: {unverified}"]
+    # 공고문 단지가 여럿이면 서버가 빈 단지명을 한 단지로 채워 여러 단지의 주택형을 합칠 수 있다.
+    several, _ = assessment(unresolved=[field], complex_names=("", ""), complexes=("가람단지", "나래단지"))
+    assert several["reasons"] == [f"주택형의 단지명 1건 미확인: {NO_SOURCE_VALUE}"]
+
+
+def test_a_complex_name_the_table_cannot_confirm_passes_only_when_the_notice_has_at_most_one_complex():
+    """단지 하나만 모집하는 공고의 공급표에는 단지 열이 없다. 추출이 제목의 단지명이나 주택형(26)을 단지명으로 써 넣으면 원문 칸에서
+    확인되지 않아 비워진다(공주옥룡·인천부평·인천석남). 공고문 단지가 하나 이하면 서버가 공고 단지 하나로 채우므로 보류하지 않는다."""
+    unverified = {"path": "housingTypes[0].complexName", "reason": "추출한 값이 같은 의미의 원문 표 열에서 확인되지 않음"}
+    one, _ = assessment(unresolved=[unverified], complex_names=("", ""), complexes=("공주옥룡1",))
+    assert one["reasons"] == []
+    # 본문이 단지 개요를 뽑지 못하면 서버가 기관 준비 단지 하나로 잇고, 그것도 하나가 아니면 서버가 보류한다.
+    none, _ = assessment(unresolved=[unverified], complex_names=("", ""), complexes=())
+    assert none["reasons"] == []
+    # 공고문 단지가 여럿이면 단지 구분이 있는 표인데 단지명을 확인하지 못한 것이다.
+    several, _ = assessment(unresolved=[unverified], complex_names=("", ""), complexes=("전주 평화 1단지", "전주 평화 4단지"))
+    assert several["reasons"] == [f"주택형의 단지명 1건 미확인: {unverified['reason']}"]
+    # 다른 주택형의 단지명은 확인됐으면 단지 열이 있는 표다.
+    named, _ = assessment(unresolved=[unverified], complex_names=("", "공주옥룡1"), complexes=("공주옥룡1",))
+    assert named["reasons"] == [f"주택형의 단지명 1건 미확인: {unverified['reason']}"]
+
+
+def test_unconfirmed_optional_values_are_left_blank_without_holding_the_notice():
+    """건설호수·공용면적·공급면적·전환보증금은 확인하지 못하면 추출이 비운 채 공개한다(일정과 같은 방식).
+    전용면적·이름·모집 수처럼 공급표를 이루는 값과, 서버가 값과 상관없이 보류하는 세부 주택타입의 값은 그대로 보류한다."""
+    reason = "추출한 수치가 같은 의미의 원문 표 열에서 확인되지 않음"
+    optional = ["housingTypes[0].constructedHouseholdCount", "housingTypes[1].commonArea", "housingTypes[0].supplyArea",
+                "leaseTerms[3].convertedDeposit", "cells[4].convertedDeposit"]
+    decision, calls = assessment(unresolved=[{"path": path, "reason": reason} for path in optional])
+    assert decision["reasons"] == [] and calls
+    required = ["housingTypes[0].exclusiveArea", "housingTypes[0].name", "cells[0].winner", "leaseTerms[0].rentalDeposit",
+                "housingTypes[0].houseTypes[0].name", "housingTypes[2].houseTypes[1].exclusiveArea",
+                "housingTypes[2].houseTypes[0].commonArea"]
+    held, _ = assessment(unresolved=[{"path": path, "reason": reason} for path in required])
+    assert len(held["reasons"]) == len(required)
 
 
 RESERVE = {"path": "cells[0].reserve", "reason": RESERVE_MISSING}

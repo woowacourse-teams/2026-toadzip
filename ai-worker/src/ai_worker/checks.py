@@ -185,6 +185,7 @@ def _check_target_count(sheet: "SupplySheet", rental_rows: int, warnings: list[s
 
 
 _SUMMARY_WORDS = {"합계", "소계", "계", "총계"}
+_SUMMARY_ROW = re.compile(r"(?:합계|소계|총계)(?![가-힣])")
 # 주택형 칸 하나에 여러 형을 적거나(26A/26B) 공급표가 형을 이어 붙인 이름(49A·49B)을 낱낱의 형으로 나눈다.
 _TYPE_SEPARATORS = re.compile(r"[\s,，、/·ㆍ․‧•∙・]+")
 
@@ -193,16 +194,20 @@ def missing_housing_types(sheet: dict, row_values: dict[str, dict[str, str]]) ->
     """PDF 보정 저장은 공급표에 없는 주택형을 지우고 이름이 다른 주택형을 새로 만든다(PDF 주택형이 기준, 사용자 결정).
     그래서 PDF 공급표 칸에 있는 주택형이 결과에 빠지면 저장 전에 관리자가 알도록 경고한다. 값은 고치지 않는다.
     row_values는 수량표 데이터 행 ID마다 주택형·주택타입 칸(supply_grouping.type_cells)이고, 주택형 칸이 비어 있는 행은 같은 표의
-    윗행 주택형(세로 병합 칸)을 잇는다. 형 하나가 주택형 열(84)이나 주택타입 열(84A) 어느 이름으로든 결과에 있으면 빠진 것이 아니다."""
+    윗행 주택형(세로 병합 칸)을 잇는다. 형 하나가 주택형 열(84)이나 주택타입 열(84A) 어느 이름으로든 결과에 있으면 빠진 것이 아니다.
+    합계 행(칸이 붙어 '합 계 59A 59 19 20 573'으로 읽힌 것 포함)과 주택형 열 머리글 아래 단지명을 적은 행(전주 평화 공고의
+    '공급 형별' 칸의 '전주 평화 1단지', 결과의 단지명과 같다)은 주택형이 아니다."""
     types = objects(sheet.get("housingTypes"))
     named = [_text(value.get("name")) for item in types for value in (item, *objects(item.get("houseTypes")))]
     extracted = {token for name in named for token in (_type_key(name), *_type_tokens(name)) if token}
+    complexes = {_type_key(_text(item.get("complexName"))) for item in types} - {""}
     warnings, seen, current = [], set(), {}
     for row_id, values in row_values.items():
         table = row_id.rsplit(":", 1)[0]
         housing, house = _text(values.get("housingType")).strip(), _text(values.get("houseType")).strip()
         if housing:
-            if _type_key(housing) in _SUMMARY_WORDS or _type_key(housing) == "-":
+            key = _type_key(housing)
+            if key in _SUMMARY_WORDS or _SUMMARY_ROW.match(key) or key == "-" or key in complexes:
                 current.pop(table, None)
                 continue
             current[table] = housing

@@ -25,8 +25,8 @@ _AREA_CELL = re.compile(r"\d{2,3}\.\d{2,4}")
 _MONEY_CELL = re.compile(r"\d{1,3}(?:,\d{3})+")
 _AREA_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _HOUSE_TYPE_HEADER = re.compile(r"주택형|주택타입|신청형")
-# 단지명 열 머리글 낱말(블록·단지·지구). 후보가 아니다.
-_COMPLEX_HEADER = re.compile(r"블록|단지|지구")
+# 단지명 열 머리글 낱말(블록·단지·지구·모집 단지). 후보가 아니다.
+_COMPLEX_HEADER = re.compile(r"(?:모집)?(?:블록|단지|지구)")
 # 단지명이 아닌 첫 열 머리글
 _NOT_COMPLEX_HEADER = re.compile(r"유형|주택형|자격")
 _TABLE_HEADER = re.compile(r"단지명|공급형|주택형|공급대상|공급계층|청약구분|전용|임대조건|임대보증금|월임대료")
@@ -150,7 +150,8 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
     header_rows = rows[:min(row_index if row_index is not None else 6, 6)]
     fields = {
         # 리츠·통합공공임대 공급표는 단지명 대신 첫 열을 '블록'(동탄2 A40BL)이나 '단지'·'지구'로 둔다.
-        "complexName": lambda header: bool(re.search(r"단지명|^(?:블록|단지|지구)(?!.*(?:면적|형|호수))", header)),
+        # 영구임대 임대조건표는 '모집 단지'로 둔다(전주 평화). 이 열을 읽지 못하면 공급행의 단지명을 원문에서 확인하지 못한다.
+        "complexName": lambda header: bool(re.search(r"단지명|^(?:모집\s*)?(?:블록|단지|지구)(?!.*(?:면적|형|호수))", header)),
         "housingType": lambda header: bool(re.search(r"청약구분|주택형|공급유형", header)),
         # 공고의 주택형(신청형, 059.9000A)을 나눈 단지 주택타입(59A·59A1) 열
         "houseType": lambda header: bool(re.search(r"주택타입", header)),

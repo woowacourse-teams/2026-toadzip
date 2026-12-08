@@ -355,6 +355,20 @@ def test_block_column_is_the_complex_name():
     assert values["housingType"] == "074.9900A"
 
 
+def test_recruiting_complex_column_is_the_complex_name():
+    # 전주 평화 영구임대 임대조건표는 단지명 열 머리글을 '모집 단지'로 둔다. 이 칸을 읽어야 공급행의 단지명을 원문에서 확인한다.
+    rows = [
+        ["모집 단지", "공급 형별 (㎡)", "가군(생계·의료급여수급자 등)", None, "나군(일반 등)", None],
+        [None, None, "임대보증금(원)", "월 임대료 (원)", "임대보증금(원)", "월 임대료 (원)"],
+        ["전주 평화 1단지", "26.37", "2,603,000", "51,760", "4,431,000", "82,270"],
+    ]
+
+    values = tables.SupplyTable.of(2, 2, rows, None, False).rows[2].values
+
+    assert values["complexName"] == "전주 평화 1단지"
+    assert values["housingType"] == "26.37"
+
+
 def test_supply_type_header_followed_by_the_total_row_label_is_the_housing_type():
     # 대구연호 통합공공임대: 머리글 '공급형별' 아래 첫 줄이 '총계'라 머리글이 "공급형별총계"로 이어진다.
     rows = [
