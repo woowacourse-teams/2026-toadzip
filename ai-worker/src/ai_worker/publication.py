@@ -80,6 +80,11 @@ UNRESOLVED_HOLDS = ("announcement.", "receptionPlaces", "supplySheet")
 # 접수 기간과 당첨자 발표일은 일정 목록이 아니라 공고 날짜(announcement.)로 따로 확인한다.
 SCHEDULE = re.compile(r"(?:data\.)?schedules(?:\[(\d+|\*)])?(?![\w\[])")
 COMPLEX_NAME = re.compile(r"housingTypes\[\d+]\.complexName")
+# 비어도 공개하는 공급표 값. 원문에서 확인하지 못한 값은 추출이 이미 비웠으므로, 그 값만 빈 채로 공개한다(일정과 같은 방식).
+# 서버 자동 보정은 건설호수·공용면적을 적용하지 않고, 공급면적·전환보증금은 빈 값으로 적용한다. 서버가 이 값을 쓰게 바뀌면 여기도
+# 고친다. 세부 주택타입이 있는 주택형은 서버가 값과 상관없이 보류하므로 넘기지 않는다. 전용면적은 단지 주택타입을 잇는 값이라 보류한다.
+OPTIONAL_VALUE = re.compile(r"housingTypes\[\d+]\.(?:commonArea|supplyArea|constructedHouseholdCount)"
+                            r"|(?:leaseTerms|cells)\[\d+]\.convertedDeposit")
 
 
 @dataclass(frozen=True)
@@ -206,12 +211,13 @@ def held_by_extraction(data, texts, warnings):
     sheet = data["supplySheet"]
     # 보류하는 경고는 PDF 자체의 문제(checks.PdfDefect)뿐이다. 일정 경로의 경고는 그 일정만 적용하지 않는다.
     reasons = [w for w in warnings if checks.holds_publication(w) and schedule_indices(w.partition(":")[0], 0) is None]
-    fields = [f for f in sheet.get("unresolvedFields", []) if f.get("reason") != supply_assembly.RESERVE_MISSING]
-    # 단지 열이 없는 공급표(단지 하나만 모집하는 공고)는 모든 주택형의 단지명이 빈다. 서버가 공고에 연결된 단지 하나로 채우고,
-    # 연결된 단지가 하나가 아니면 서버가 보류한다. 추출이 단지명을 냈는데 원문에서 확인되지 않아 비운 것은 단지 구분이 있는 표라 남긴다.
-    if not any(row.get("complexName") for row in sheet.get("housingTypes", [])):
-        fields = [f for f in fields if not (COMPLEX_NAME.fullmatch(f.get("path") or "")
-                                            and f.get("reason") == supply_assembly.NO_SOURCE_VALUE)]
+    fields = [f for f in sheet.get("unresolvedFields", []) if f.get("reason") != supply_assembly.RESERVE_MISSING
+              and not OPTIONAL_VALUE.fullmatch(f.get("path") or "")]
+    # 단지 열이 없는 공급표(단지 하나만 모집하는 공고)는 모든 주택형의 단지명이 빈다. 원문에 그 열이 없어서든, 추출이 제목의 단지명이나
+    # 주택형을 단지명으로 써 넣었다가 원문 칸에서 확인되지 않아 비웠든(LH 표본 11건 중 3건) 같다. 서버는 빈 단지명을 공고 단지 하나로
+    # 채우는데, 공고문 단지가 여럿이면 여러 단지의 주택형이 한 단지로 합쳐질 수 있다. 그래서 공고문 단지가 하나 이하일 때만 넘긴다.
+    if not any(row.get("complexName") for row in sheet.get("housingTypes", [])) and len(data.get("complexes") or []) <= 1:
+        fields = [f for f in fields if not COMPLEX_NAME.fullmatch(f.get("path") or "")]
     reasons += unresolved(fields)
     reasons += unresolved([f for f in data.get("unresolvedFields", [])
                            if (f.get("path") or "").startswith(UNRESOLVED_HOLDS)])

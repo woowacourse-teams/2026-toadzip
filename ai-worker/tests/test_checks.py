@@ -336,6 +336,28 @@ def test_total_rows_and_cells_listing_several_types_are_not_missing_types():
     assert checks.missing_housing_types(sheet(("26A", 26.1, []), ("26B", 26.2, []), ("49A·49B", None, [])), rows) == []
 
 
+def test_a_total_row_read_as_one_joined_cell_is_not_a_missing_type():
+    # 대구대곡 공급표: 합계 행 칸들이 붙어 주택형 칸 하나로 읽혔다. '합 계'로 시작하는 칸은 합계 행이다.
+    rows = cells(("P3:T1:R2", "59A", None), ("P3:T1:R9", "합 계 59A 59 19 20 573", None), ("P3:T1:R10", "", None))
+
+    assert checks.missing_housing_types(sheet(("59A", 59.9, [])), rows) == []
+    # 합계로 시작하지 않는 이름은 그대로 센다(총계약면적처럼 낱말이 이어지는 칸 포함).
+    assert checks.missing_housing_types(sheet(("59A", 59.9, [])), cells(("P3:T1:R2", "총계약 84", None))) == [
+        "원본 3쪽 공급표의 주택형 총계약 84이(가) 추출 결과에 없어 저장하면 지금 공급표의 그 주택형이 지워질 수 있음"]
+
+
+def test_a_complex_name_written_in_the_housing_type_column_is_not_a_missing_type():
+    # 전주 평화 공고: '공급 형별' 열에 단지명을 적고 형은 전용면적(26.37)으로만 적었다. 결과의 단지명과 같은 칸은 형이 아니다.
+    extracted = {"housingTypes": [{"name": "26.37", "complexName": "전주 평화 1단지", "houseTypes": []},
+                                  {"name": "26.37", "complexName": "전주 평화 4단지", "houseTypes": []}]}
+    rows = cells(("P2:T1:R4", "전주 평화 1단지", None), ("P2:T1:R5", "", None), ("P2:T1:R6", "전주평화 4단지", None))
+
+    assert checks.missing_housing_types(extracted, rows) == []
+    # 단지명을 확인하지 못해 비운 결과에서는 그 칸을 형과 구별하지 못해 경고한다.
+    blank = {"housingTypes": [{"name": "26.37", "complexName": "", "houseTypes": []}]}
+    assert len(checks.missing_housing_types(blank, rows)) == 2
+
+
 def test_a_merged_cell_does_not_carry_over_to_another_table():
     rows = cells(("P6:T1:R2", "16A", None), ("P6:T2:R2", "", "36A"))
 
