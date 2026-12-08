@@ -519,8 +519,9 @@ def _unit_header_rows(page: str) -> list[list[re.Match]]:
 
 
 def _values_under(page: str, row: list[re.Match]) -> list[re.Match]:
-    """머리글 줄 바로 아래 첫 줄의 값들을 머리글 차례대로 돌려준다. 값이 머리글에서 멀거나, 머리글이 여럿인데 이어진 값의 수가
-    머리글 수와 다르면(값을 열 차례로 늘어놓은 글) 어느 값이 어느 열인지 알 수 없어 빈 목록이다."""
+    """머리글 줄 바로 아래 첫 줄의 값들을 머리글 차례대로 돌려준다. 값이 머리글에서 멀거나 이어진 값의 수가 머리글 수와 다르면
+    어느 값이 어느 열인지 알 수 없어 빈 목록이다. 값을 열 차례로 늘어놓은 글과, 머리글 사이에 각주표가 끼거나 한 머리글에만
+    단위가 있어 머리글 줄을 온전히 읽지 못한 표가 그렇다."""
     end = row[-1].end()
     first = _BARE_LIMIT.search(page, end)
     if first is None or first.start() - end > _ROW_LABEL_LENGTH:
@@ -528,8 +529,6 @@ def _values_under(page: str, row: list[re.Match]) -> list[re.Match]:
     values = [first]
     while following := _BARE_LIMIT.match(page, values[-1].end()):
         values.append(following)
-    if len(row) == 1:
-        return values[:1]
     return values if len(values) == len(row) else []
 
 

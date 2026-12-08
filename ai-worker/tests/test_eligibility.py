@@ -571,8 +571,17 @@ def test_header_units_are_not_used_when_the_values_cannot_be_placed_under_their_
         {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "4,542", "text": text},
     ], pages=["구 분\t총자산가액(만원)\t금융자산(만원)\t자동차가액(만원)\n기 본\t34,500 이하\t21,550 이하\t4,542 이하"])
 
+    text = "기 본 34,500 이하 4,542 이하"
+    # 머리글 사이에 각주표가 끼거나 한 머리글에만 단위가 있으면 머리글 줄이 온전하지 않아, 첫 값이 뒤 머리글의 값으로 읽히면 안 된다.
+    broken_rows = [_normalize([
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "34,500", "text": text},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500", "text": text},
+    ], pages=[header + "\n기 본\t34,500 이하\t4,542 이하"]) for header in (
+        "구 분\t총자산가액(만원)*\t자동차가액(만원)", "구 분\t총자산가액\t자동차가액(만원)")]
+
     assert [requirement["maximumKrw"] for requirement in _common(by_column)] == [None, None]
     assert [requirement["maximumKrw"] for requirement in _common(other_column)] == [None, 45_420_000]
+    assert [[requirement["maximumKrw"] for requirement in _common(result)] for result in broken_rows] == [[None, None]] * 2
 
 
 def test_a_bare_amount_without_a_unit_header_on_the_page_stays_unread():
