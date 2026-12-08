@@ -24,7 +24,7 @@ import org.hibernate.annotations.OnDeleteAction;
 
 /**
  * 기관(LH·GH) 공고 상세가 알려 준 준비 단지 하나. 정제가 기관 API 값으로 만들고 고치며, 공고문(PDF)으로 확정하는 공고 단지
- * ({@link AgencyComplex})와 다르다. 이름은 같은 공고 안에서만 키이고, 공고를 넘어서는 단지 식별은 연결한 제품 단지뿐이다.
+ * ({@link AnnouncementComplex})와 다르다. 이름은 같은 공고 안에서만 키이고, 공고를 넘어서는 단지 식별은 연결한 제품 단지뿐이다.
  * 원천에서 사라진 준비 단지는 지우지 않고 원천에 없음으로 둔다. 관리자는 준비 단지의 연결을 바꾸지 않는다.
  */
 @Getter

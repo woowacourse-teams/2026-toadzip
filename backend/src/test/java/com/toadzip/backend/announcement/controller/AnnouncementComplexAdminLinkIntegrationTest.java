@@ -307,6 +307,45 @@ class AnnouncementComplexAdminLinkIntegrationTest {
     }
 
     @Test
+    void 저장_요청의_PDF_단지_값은_새로_만드는_공고_단지에만_주소와_세대수로_들어가고_이미_있는_공고_단지는_바꾸지_않는다() throws Exception {
+        long id = announcement.getId();
+        var existingBefore = jdbc.queryForMap(
+                "SELECT road_address, total_household_count FROM announcement_complexes WHERE id = ?",
+                announcementComplex.getId());
+        var request = request(id);
+        addHousingType(request, "새 공고문 단지", "26B", chosen.getId());
+        var complexes = ((ObjectNode) request.get("sheet")).putArray("complexes");
+        complexes.addObject().put("name", " 새 공고문 단지").put("roadAddress", "서울특별시 중구 세종대로 110")
+                .put("totalHouseholdCount", 240);
+        complexes.addObject().put("name", announcementComplex().getSourceComplexName()).put("roadAddress", "바뀌면 안 되는 주소")
+                .put("totalHouseholdCount", 1);
+
+        apply(id, request, preview(id, request)).andExpect(status().isOk());
+
+        assertThat(jdbc.queryForList("""
+                SELECT road_address || ':' || total_household_count FROM announcement_complexes
+                WHERE announcement_id = ? AND source_complex_name = '새 공고문 단지'
+                """, String.class, id)).containsExactly("서울특별시 중구 세종대로 110:240");
+        assertThat(jdbc.queryForMap(
+                "SELECT road_address, total_household_count FROM announcement_complexes WHERE id = ?",
+                announcementComplex.getId())).isEqualTo(existingBefore);
+    }
+
+    @Test
+    void 저장_요청의_PDF_단지_이름이_겹치면_거절한다() throws Exception {
+        long id = announcement.getId();
+        var request = request(id);
+        var complexes = ((ObjectNode) request.get("sheet")).putArray("complexes");
+        complexes.addObject().put("name", "단지").put("totalHouseholdCount", 1);
+        complexes.addObject().put("name", " 단지 ").put("totalHouseholdCount", 2);
+
+        mvc.perform(post(root(id) + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType("application/json").content(json.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("PDF 단지 작업 키가 중복되었습니다")));
+    }
+
+    @Test
     void 같은_새_단지명의_주택형을_서로_다른_단지로_고르면_거절하고_공고_단지를_만들지_않는다() throws Exception {
         long id = announcement.getId();
         // 두 단지 모두 이 공고의 어느 공고 단지에도 이어지지 않아 두 주택형은 단지명으로 같은 새 공고 단지에 든다.

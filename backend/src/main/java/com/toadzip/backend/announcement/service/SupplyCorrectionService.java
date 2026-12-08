@@ -7,6 +7,7 @@ import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
+import com.toadzip.backend.announcement.domain.PdfComplexes;
 import com.toadzip.backend.announcement.domain.SupplyCorrectionRecord;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.dto.correction.SupplyCorrection;
@@ -22,7 +23,6 @@ import com.toadzip.backend.announcement.repository.SupplyRowRepository;
 import com.toadzip.backend.announcement.repository.SupplySheetStore;
 import com.toadzip.backend.announcement.repository.SupplySheetViewQueryRepository;
 import com.toadzip.backend.housing.domain.HousingType;
-import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import jakarta.persistence.EntityManager;
@@ -73,7 +73,7 @@ public class SupplyCorrectionService {
     private final AnnouncementSupplies supplies;
     private final AnnouncementAttachmentRepository attachments;
     private final EntityManager entities;
-    private final SameAddressComplexes sameAddress;
+    private final PdfComplexLinking complexLinking;
     private final ObjectMapper json;
 
     /**
@@ -191,18 +191,17 @@ public class SupplyCorrectionService {
     }
 
     /**
-     * PDF 보정 단지 정하기의 같은 곳 기존 단지. addresses는 공고문 단지 개요 주소와 원천 도로명주소다. rentalType은 화면이 보낸
-     * 공급유형으로, 화면은 관리자가 미확정 공고 공개에서 고른 공급유형이 있으면 그 값을, 없으면 저장된 공고 값을 보낸다. 보내지 않으면
-     * 저장된 공고 값이다. 후보가 하나면 화면이 관리자 선택 없이 잇는다. renamable은 관리자가 고치거나 등록하지 않은 단지인지다.
-     * 실제로 이름을 바꾸는지는 다른 공고의 단지명까지 보는 적용 미리보기가 정한다.
+     * 공고문 PDF 단지마다 어느 단지인지 찾는다(자동 공개와 같은 규칙, {@link PdfComplexLinking}). rentalType은 화면이 보낸 공급유형으로,
+     * 화면은 관리자가 미확정 공고 공개에서 고른 공급유형이 있으면 그 값을, 없으면 저장된 공고 값을 보낸다. 보내지 않으면 저장된 공고
+     * 값이다. 결과의 renamable은 관리자가 고치거나 등록하지 않은 단지인지다. 실제로 이름을 바꾸는지는 다른 공고의 단지명까지 보는 적용
+     * 미리보기가 정한다.
      */
-    public List<SupplyCorrection.SameAddressComplex> sameAddressComplexes(long id, List<String> addresses,
-            RentalType rentalType) {
+    public SupplyCorrection.ComplexResolutions resolveComplexes(long id, SupplyCorrection.ComplexResolutionRequest request) {
         var announcement = find(id);
-        var type = rentalType != null ? rentalType : announcement.getSupplyType();
-        return sameAddress.find(addresses, type).stream().map(complex -> new SupplyCorrection.SameAddressComplex(
-                complex.getId(), complex.getName(), complex.getAddress().getRoadAddress(),
-                complex.acceptsAnnouncementName())).toList();
+        var type = request.rentalType() != null ? request.rentalType() : announcement.getSupplyType();
+        var overviews = request.overviews().stream().map(overview -> new PdfComplexes.Overview(overview.name(),
+                overview.address(), overview.totalHouseholdCount())).toList();
+        return complexLinking.resolve(id, type, PdfComplexes.read(overviews, request.sheetComplexNames()));
     }
 
     /**
@@ -322,7 +321,7 @@ public class SupplyCorrectionService {
         rows.deleteAll(rows.findAllByAnnouncement(announcement).stream().filter(SupplyRow::isAdminExcluded).toList());
         rows.flush();
         var created = createTypes(plan.after(), request);
-        var announcementComplexIds = adminLinks.ensure(announcement, plan, actor);
+        var announcementComplexIds = adminLinks.ensure(announcement, plan, request.sheet().complexes(), actor);
         var saved = store.replace(announcement, plan.draft(created, announcementComplexIds));
         Map<String, SupplyRow> written = new LinkedHashMap<>();
         saved.housingTypes().forEach((key, rowId) -> written.put(key, rows.findById(rowId).orElseThrow()));

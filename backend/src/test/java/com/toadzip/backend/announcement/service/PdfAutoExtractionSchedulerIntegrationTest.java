@@ -22,7 +22,6 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
-import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.domain.AttachmentType;
@@ -36,7 +35,6 @@ import com.toadzip.backend.announcement.exception.AttachmentUnavailableException
 import com.toadzip.backend.announcement.exception.AttachmentUnavailableException.Reason;
 import com.toadzip.backend.announcement.exception.PdfExtractionInProgressException;
 import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
-import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementScheduleRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
@@ -120,7 +118,6 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     @Autowired private AnnouncementPdfExtractionService extractions;
     @Autowired private AnnouncementRepository announcements;
     @Autowired private AnnouncementSearchRepository search;
-    @Autowired private AnnouncementComplexRepository announcementComplexes;
     @Autowired private AgencyComplexRepository agencyComplexes;
     @Autowired private JdbcClient jdbc;
     @Autowired private EntityManager entities;
@@ -595,42 +592,39 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
-            1 | PUBLISHED | 공고 보정 완료
-            0 | REVIEW    | 공급표에 단지명이 없고 공고에 연결된 단지가 한 곳이 아닙니다(0곳).
-            2 | REVIEW    | 공급표에 단지명이 없고 공고에 연결된 단지가 한 곳이 아닙니다(2곳).
+            개요가 하나    | PUBLISHED | 공고문 개요 이름
+            개요가 없고 준비 단지가 하나 | PUBLISHED | 준비 단지 이름
+            개요도 준비 단지도 없음 | REVIEW | 정본 공고 단지 이름을 알 수 없습니다.
             """)
-    void 단지명이_없는_공급표는_공고에_연결된_단지가_한_곳일_때만_그_단지로_채운다(int linked, String outcome, String reason) {
+    void 단지명이_없는_공급표는_짝_개요_이름_없으면_짝_준비_단지_이름으로_정본_공고_단지를_만들고_둘_다_없으면_보류한다(String scenario, String outcome,
+            String expected) {
         Candidate candidate = fixture.candidate();
         long id = candidate.notice().getId();
-        List<String> names = List.of(candidate.complexName(), "다른 단지").subList(0, linked);
-        names.forEach(name -> agencyComplexes.saveAndFlush(
-                AgencyComplex.observe(candidate.notice(), name, null, null)));
         ObjectNode tree = fixture.passedExtraction(candidate);
         tree.withObject("data").withObject("supplySheet").withArray("housingTypes")
                 .forEach(type -> ((ObjectNode) type).put("complexName", ""));
+        var overviews = tree.withObject("data").putArray("complexes");
+        if (scenario.equals("개요가 하나")) {
+            overviews.addObject().put("sourceComplexName", "공고문 개요 이름").put("address", candidate.address())
+                    .put("totalHouseholdCount", 88);
+        }
+        if (scenario.equals("개요가 없고 준비 단지가 하나")) {
+            agencyComplexes.saveAndFlush(AgencyComplex.observe(candidate.notice(), "준비 단지 이름", candidate.address(), 55));
+        }
         long job = fixture.succeededJob(candidate, tree);
 
         publication.process();
 
         assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
             assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo(outcome);
-            assertThat(decision.get("reason").toString()).startsWith(reason);
+            if (outcome.equals("REVIEW")) {
+                assertThat(decision.get("reason").toString()).startsWith(expected);
+            }
         });
-        assertThat(published(candidate.notice())).isEqualTo(linked == 1);
-        List<String> filled = jdbc.sql("""
-                SELECT c.source_complex_name FROM supply_rows r
-                JOIN announcement_complexes c ON c.id = r.announcement_complex_id WHERE r.announcement_id = ?
-                """).param(id).query(String.class).list();
-        if (linked == 1) {
-            assertThat(filled).containsExactly(candidate.complexName());
-        } else {
-            assertThat(filled).isEmpty();
-        }
-        // 보류한 공고의 준비 단지는 그대로이고 정본 공고 단지를 새로 만들지 않는다.
-        assertThat(jdbc.sql("SELECT source_complex_name FROM agency_complexes WHERE announcement_id = ?")
-                .param(id).query(String.class).list()).containsExactlyInAnyOrderElementsOf(names);
-        assertThat(jdbc.sql("SELECT source_complex_name FROM announcement_complexes WHERE announcement_id = ?")
-                .param(id).query(String.class).list()).isEqualTo(linked == 1 ? List.of(candidate.complexName()) : List.of());
+        List<String> made = jdbc.sql("SELECT source_complex_name FROM announcement_complexes WHERE announcement_id = ?")
+                .param(id).query(String.class).list();
+        assertThat(made).isEqualTo(outcome.equals("PUBLISHED") ? List.of(expected) : List.of());
+        assertThat(published(candidate.notice())).isEqualTo(outcome.equals("PUBLISHED"));
     }
 
     @ParameterizedTest
@@ -684,13 +678,11 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"SH", "GH"})
-    void SH_GH_공고는_같은_주소나_같은_이름의_단지가_하나_있어도_잇지_않고_관리자_확정을_기다린다(String agency) {
+    void SH_GH_공고는_같은_주소의_단지가_하나_있어도_잇지_않고_규칙_제안을_사유에_적어_관리자_확정을_기다린다(String agency) {
         Candidate candidate = fixture.candidate(Announcement.createUnconfirmed(agency + ":" + UUID.randomUUID(),
                 "자동 공개 공고", AgencyCode.valueOf(agency), TODAY, "https://example.com/notice"));
         String road = uniqueRoad();
-        // 같은 주소의 단지와, 공급표 단지명과 이름이 같은 같은 기관 단지가 모두 하나씩 있다.
         HousingComplex nearby = complexAt("같은 곳 단지", "서울특별시 중구 " + road + " 7", "HAPPY_HOUSING");
-        jdbc.sql("UPDATE housing_complexes SET provider = ? WHERE name = ?").params(agency, candidate.complexName()).update();
         agencyComplexes.saveAndFlush(AgencyComplex.observe(candidate.notice(), candidate.complexName(),
                 "서울특별시 중구 " + road + " 7", null));
         long job = fixture.succeededJob(candidate, extractionFor(candidate, candidate.complexName(), null));
@@ -699,8 +691,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
         assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
             assertThat(decision.get("outcome")).isEqualTo("REVIEW");
-            assertThat(decision.get("reason"))
-                    .isEqualTo("SH·GH 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: " + candidate.complexName());
+            assertThat(decision.get("reason")).isEqualTo("SH·GH 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: "
+                    + candidate.complexName() + " · 규칙 제안: 같은 곳 단지(#" + nearby.getId() + ")");
         });
         assertThat(published(candidate.notice())).isFalse();
         assertThat(linkedComplexIds(candidate.notice().getId())).isEmpty();
@@ -708,21 +700,51 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     }
 
     @Test
-    void SH_공고도_관리자가_확정한_공고_단지_연결은_그대로_쓴다() {
+    void SH_공고는_단지를_찾지_못하면_찾지_못한_사유를_규칙_제안_자리에_적고_보류한다() {
         Candidate candidate = fixture.candidate(Announcement.createUnconfirmed("SH:" + UUID.randomUUID(), "자동 공개 공고",
                 AgencyCode.SH, TODAY, "https://example.com/notice"));
-        long complexId = jdbc.sql("SELECT id FROM housing_complexes WHERE name = ?").param(candidate.complexName())
-                .query(Long.class).single();
-        AnnouncementComplex confirmed = AnnouncementComplex.declare(candidate.notice(), candidate.complexName(), null, null);
-        confirmed.linkByAdmin(housingComplexes.findById(complexId).orElseThrow(), "admin", java.time.Instant.now());
-        announcementComplexes.saveAndFlush(confirmed);
-        long job = fixture.succeededJob(candidate, fixture.passedExtraction(candidate));
+        long job = fixture.succeededJob(candidate,
+                extractionFor(candidate, candidate.complexName(), "서울특별시 중구 " + uniqueRoad() + " 3"));
 
         publication.process();
 
-        assertThat(decisionsOf(job)).singleElement().satisfies(decision ->
-                assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo("PUBLISHED"));
-        assertThat(linkedComplexIds(candidate.notice().getId())).containsExactly(complexId);
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.get("outcome")).isEqualTo("REVIEW");
+            assertThat(decision.get("reason")).isEqualTo("SH·GH 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: "
+                    + candidate.complexName() + " · 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
+        });
+        assertThat(published(candidate.notice())).isFalse();
+    }
+
+    @Test
+    void GH_다단지_공고는_모든_단지의_규칙_제안을_사유에_적는다() {
+        Candidate candidate = fixture.candidate(Announcement.createUnconfirmed("GH:" + UUID.randomUUID(), "자동 공개 공고",
+                AgencyCode.GH, TODAY, "https://example.com/notice"));
+        String road = uniqueRoad();
+        HousingComplex nearby = complexAt("같은 곳 단지", "서울특별시 중구 " + road + " 1", "HAPPY_HOUSING");
+        ObjectNode tree = fixture.passedExtraction(candidate);
+        var data = tree.withObject("data");
+        var rows = data.withObject("supplySheet").withArray("housingTypes");
+        ((ObjectNode) rows.get(0)).put("complexName", "공고문 가").put("exclusiveArea", 36);
+        var cell = Map.of("housingType", "h1", "target", "t0");
+        rows.addObject().put("key", "h1").put("name", "36A").put("complexName", "공고문 나").put("exclusiveArea", 36);
+        data.withObject("supplySheet").withArray("cells").add(json.valueToTree(cell));
+        data.withObject("supplySheet").withArray("quotas").addObject().put("count", 3).put("kind", "WINNER")
+                .putArray("members").add(json.valueToTree(cell));
+        var overviews = data.putArray("complexes");
+        overviews.addObject().put("sourceComplexName", "공고문 가").put("address", "서울 중구 " + road + " 1");
+        overviews.addObject().put("sourceComplexName", "공고문 나").put("address", "서울 중구 " + road + " 3");
+        long job = fixture.succeededJob(candidate, tree);
+
+        publication.process();
+
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.get("outcome")).isEqualTo("REVIEW");
+            assertThat(decision.get("reason")).isEqualTo("SH·GH 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: "
+                    + "공고문 가 · 규칙 제안: 같은 곳 단지(#" + nearby.getId() + ") / "
+                    + "공고문 나 · 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
+        });
+        assertThat(published(candidate.notice())).isFalse();
     }
 
     @Test
@@ -761,13 +783,12 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
-            두 단지       | 같은 주소의 단지가 여러 곳입니다. 단지를 확인하세요: %s
-            동 단위       | 기관·단지명이 일치하는 단지 한 곳을 확인하세요: %s
-            다른 유형     | 기관·단지명이 일치하는 단지 한 곳을 확인하세요: %s
-            이름 다른 단지 | 같은 주소의 단지와 기관·단지명이 같은 단지가 다릅니다. 단지를 확인하세요: %s
-            주소 불일치   | 공고문 주소와 원천 주소가 서로 다른 단지를 가리킵니다. 단지를 확인하세요: %s
+            두 단지     | 같은 주소의 단지가 여러 곳입니다. 단지를 확인하세요.
+            동 단위     | 단지 주소로 찾아보지 못했습니다. 번지가 없거나 주소 검색을 쓸 수 없었습니다. 이름으로 찾으세요.
+            다른 유형   | 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.
+            주소 불일치 | 공고문 주소와 기관 주소가 서로 다른 단지를 가리킵니다. 단지를 확인하세요.
             """)
-    void 같은_주소_후보가_하나로_정해지지_않거나_이름_후보와_다르거나_두_주소가_다른_단지를_가리키면_잇지_않고_검수로_남긴다(
+    void 같은_주소_후보가_하나로_정해지지_않거나_찾지_못하거나_두_주소가_다른_단지를_가리키면_잇지_않고_검수로_남긴다(
             String scenario, String reason) {
         Candidate candidate = fixture.candidate();
         String road = uniqueRoad();
@@ -778,8 +799,6 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         String overview = null;
         switch (scenario) {
             case "두 단지" -> made.add(complexAt("같은 곳 다른 단지", address, "HAPPY_HOUSING"));
-            // 이름이 같은 단지는 다른 곳에 있다.
-            case "이름 다른 단지" -> made.add(complexAt(announced, "서울특별시 중구 " + road + " 99", "HAPPY_HOUSING"));
             case "주소 불일치" -> {
                 overview = "서울특별시 중구 " + road + " 9";
                 made.add(complexAt("옆 건물 단지", overview, "HAPPY_HOUSING"));
@@ -793,11 +812,82 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
         assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
             assertThat(decision.get("outcome")).isEqualTo("REVIEW");
-            assertThat(decision.get("reason")).isEqualTo(reason.formatted(announced));
+            assertThat(decision.get("reason")).isEqualTo(announced + ": " + reason);
         });
         assertThat(published(candidate.notice())).isFalse();
         assertThat(linkedComplexIds(candidate.notice().getId())).isEmpty();
         assertThat(made).allSatisfy(complex -> assertThat(complexName(complex.getId())).isEqualTo(complex.getName()));
+    }
+
+    @Test
+    void 공고문_단지명이_기관_단지명과_다르고_이름이_같은_단지가_다른_곳에_있어도_이름이_아니라_주소로_잇는다() {
+        Candidate candidate = fixture.candidate();
+        String road = uniqueRoad();
+        String announced = "공고문 표기 " + road;
+        HousingComplex atAddress = complexAt("등록된 이름", "서울특별시 중구 " + road + " 7", "HAPPY_HOUSING");
+        complexAt(announced, "서울특별시 중구 " + road + " 99", "HAPPY_HOUSING");
+        long job = fixture.succeededJob(candidate, extractionFor(candidate, announced, "서울 중구 " + road + " 7"));
+
+        publication.process();
+
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision ->
+                assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo("PUBLISHED"));
+        assertThat(linkedComplexIds(candidate.notice().getId())).containsExactly(atAddress.getId());
+    }
+
+    @Test
+    void 다단지_공고의_공고문_단지명이_기관_단지명과_달라도_주소로_잇고_기관_단지가_공급표에_안_쓰여도_보류하지_않는다() {
+        Candidate candidate = fixture.candidate();
+        String road = uniqueRoad();
+        HousingComplex first = complexAt("등록된 이름 가", "서울특별시 중구 " + road + " 1", "HAPPY_HOUSING");
+        HousingComplex second = complexAt("등록된 이름 나", "서울특별시 중구 " + road + " 3", "HAPPY_HOUSING");
+        // 기관이 알려 준 준비 단지는 셋인데 공급표에는 둘만 있고, 이름은 기관 단지명과 모두 다르다.
+        agencyComplexes.saveAndFlush(AgencyComplex.observe(candidate.notice(), "기관 가", "서울특별시 중구 " + road + " 1", null));
+        agencyComplexes.saveAndFlush(AgencyComplex.observe(candidate.notice(), "기관 나", "서울특별시 중구 " + road + " 3", null));
+        agencyComplexes.saveAndFlush(AgencyComplex.observe(candidate.notice(), "기관 다", "서울특별시 중구 " + road + " 5", null));
+        ObjectNode tree = fixture.passedExtraction(candidate);
+        var data = tree.withObject("data");
+        var rows = data.withObject("supplySheet").withArray("housingTypes");
+        ((ObjectNode) rows.get(0)).put("complexName", "공고문 가").put("exclusiveArea", 36);
+        var cell = Map.of("housingType", "h1", "target", "t0");
+        rows.addObject().put("key", "h1").put("name", "36A").put("complexName", "공고문 나").put("exclusiveArea", 36);
+        data.withObject("supplySheet").withArray("cells").add(json.valueToTree(cell));
+        data.withObject("supplySheet").withArray("quotas").addObject().put("count", 3).put("kind", "WINNER")
+                .putArray("members").add(json.valueToTree(cell));
+        var overviews = data.putArray("complexes");
+        overviews.addObject().put("sourceComplexName", "공고문 가").put("address", "서울 중구 " + road + " 1")
+                .put("totalHouseholdCount", 100);
+        overviews.addObject().put("sourceComplexName", "공고문 나").put("address", "서울 중구 " + road + " 3")
+                .put("totalHouseholdCount", 200);
+        long job = fixture.succeededJob(candidate, tree);
+
+        publication.process();
+
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision ->
+                assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo("PUBLISHED"));
+        assertThat(jdbc.sql("""
+                SELECT source_complex_name || ':' || housing_complex_id || ':' || road_address || ':' || total_household_count
+                FROM announcement_complexes WHERE announcement_id = ? ORDER BY source_complex_name
+                """).param(candidate.notice().getId()).query(String.class).list()).containsExactly(
+                        "공고문 가:" + first.getId() + ":서울 중구 " + road + " 1:100",
+                        "공고문 나:" + second.getId() + ":서울 중구 " + road + " 3:200");
+    }
+
+    @Test
+    void 주소가_있는_개요_단지가_공급표에_없으면_보류한다() {
+        Candidate candidate = fixture.candidate();
+        ObjectNode tree = fixture.passedExtraction(candidate);
+        tree.withObject("data").withArray("complexes").addObject().put("sourceComplexName", "공급표에 없는 단지")
+                .put("address", "서울특별시 중구 " + uniqueRoad() + " 5").putNull("totalHouseholdCount");
+        long job = fixture.succeededJob(candidate, tree);
+
+        publication.process();
+
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.get("outcome")).isEqualTo("REVIEW");
+            assertThat(decision.get("reason")).isEqualTo("공고문에는 있는데 공급표에 없는 단지가 있습니다: 공급표에 없는 단지");
+        });
+        assertThat(published(candidate.notice())).isFalse();
     }
 
     @Test
@@ -1248,7 +1338,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
     /**
      * 워커 계약 예시(result.example.json)의 추출 JSON과 공개 판정에 본문 단계가 늘 내는 날짜·접수처·일정을 더한 결과.
-     * 서버 단지·주택형에 이어지도록 주택형의 단지명·형명·전용면적만 이 공고 것으로 바꾼다.
+     * 서버 단지·주택형에 이어지도록 주택형의 단지명·형명·전용면적과 단지 개요(이름·주소)만 이 공고 것으로 바꾼다.
      */
     private ObjectNode workerResult(Candidate candidate) throws IOException {
         String example = json.readTree(Files.readString(WORKER_RESULT_EXAMPLE)).required("json").asString();
@@ -1265,6 +1355,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         data.putArray("unresolvedFields");
         ObjectNode type = (ObjectNode) data.withObject("supplySheet").withArray("housingTypes").get(0);
         type.put("complexName", candidate.complexName()).put("name", "36A").put("exclusiveArea", 36.0);
+        data.putArray("complexes").addObject().put("sourceComplexName", candidate.complexName())
+                .put("address", candidate.address()).put("totalHouseholdCount", 78);
         return tree;
     }
 
@@ -1284,13 +1376,17 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         return complex;
     }
 
-    /** 공급표 단지명이 complexName이고, overviewAddress가 있으면 공고문 단지 개요에 그 주소를 적은 통과 추출 결과. */
+    /**
+     * 공급표 단지명이 complexName이고, overviewAddress가 있으면 공고문 단지 개요에 그 주소를 적은(없으면 개요가 없는) 통과 추출 결과.
+     * 후보 단지의 기본 개요는 지운다.
+     */
     private ObjectNode extractionFor(Candidate candidate, String complexName, String overviewAddress) {
         ObjectNode tree = fixture.passedExtraction(candidate);
         ObjectNode data = tree.withObject("data");
         ((ObjectNode) data.withObject("supplySheet").withArray("housingTypes").get(0)).put("complexName", complexName);
+        var overviews = data.putArray("complexes");
         if (overviewAddress != null) {
-            data.putArray("complexes").addObject().put("sourceComplexName", complexName)
+            overviews.addObject().put("sourceComplexName", complexName)
                     .put("address", overviewAddress).putNull("totalHouseholdCount").putNull("parkingCount");
         }
         return tree;

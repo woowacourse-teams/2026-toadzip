@@ -51,20 +51,53 @@ const path = (id: string) => `/api/admin/announcements/${encodeURIComponent(id)}
 export async function loadSupplyWorkspace(id: string, signal?: AbortSignal): Promise<SupplyWorkspace> {
   return parseSupplyWorkspace(await requestManagementApi(path(id), 'GET', undefined, signal))
 }
-/** 공고 단지와 같은 곳(시도·도로명·건물번호·공급유형)의 기존 단지. renamable이면 적용할 때 공고의 단지명으로 이름을 바꿀 수 있다. */
-export type SameAddressComplex = { housingComplexId: number; name: string; roadAddress: string | null; renamable: boolean }
+/** 단지 찾기 후보. renamable이면 관리자가 고치거나 등록하지 않은 단지라 적용할 때 공고의 단지명으로 이름이 바뀔 수 있다. */
+export type ComplexCandidate = { housingComplexId: number; name: string; roadAddress: string | null; renamable: boolean }
+/** PDF 단지와 주소로 짝지은 이 공고의 기관(LH·GH) 준비 단지. name은 기관 원천이 알려 준 단지명이다. */
+export type PairedAgencyComplex = { id: number; name: string; roadAddress: string | null; housingComplexId: number | null; housingComplexName: string | null }
+/** LINKED는 단지가 정해졌고, CHOOSE는 후보 가운데 관리자가 고르고, CONFLICT는 두 주소가 다른 단지를 가리키며, NEW는 등록된 단지가 없다. */
+export type ComplexOutcome = 'LINKED' | 'CHOOSE' | 'CONFLICT' | 'NEW'
 /**
- * PDF 단지 정하기의 같은 곳 기존 단지. addresses는 공고문 단지 개요 주소와 원천 도로명주소(빈 값은 뺀다), rentalType은 화면에서 정한 공급유형이다.
- * 건물번호가 없는 주소(동 단위)로는 서버가 찾지 않는다. 후보가 하나면 화면이 관리자 선택 없이 잇는다.
+ * 공급표 단지명 하나의 단지 찾기 결과(자동 공개와 같은 규칙). name은 저장할 공고 단지 이름(공급표 단지명, 비면 짝지은 개요 이름)이고,
+ * address·totalHouseholdCount는 짝지은 공고문 개요 값이다. housingComplexId는 LINKED일 때만 있다. reason은 LINKED가 아닐 때의 사유다.
  */
-export async function findSameAddressComplexes(id: string, addresses: string[], rentalType: string, signal?: AbortSignal): Promise<SameAddressComplex[]> {
-  const params = new URLSearchParams(addresses.map(address => ['address', address]))
-  if (rentalType) params.set('rentalType', rentalType)
-  const value = await requestManagementApi(`${path(id)}/same-address-complexes?${params}`, 'GET', undefined, signal)
-  if (!Array.isArray(value)) invalid()
-  return value.filter(isRecord).filter(item => count(item.housingComplexId) && typeof item.name === 'string').map(item => ({
-    housingComplexId: item.housingComplexId as number, name: item.name as string,
-    roadAddress: typeof item.roadAddress === 'string' ? item.roadAddress : null, renamable: item.renamable === true }))
+export type ComplexResolution = { sheetName: string; name: string | null; address: string | null; totalHouseholdCount: number | null; agencyComplex: PairedAgencyComplex | null
+  outcome: ComplexOutcome; housingComplexId: number | null; housingComplexName: string | null; candidates: ComplexCandidate[]; reason: string | null }
+/** complexes는 요청한 공급표 단지명 순서(중복 없음)이고, missingFromSheet은 주소가 있는데 공급표에 없는 공고문 개요 단지 이름이다. */
+export type ComplexResolutions = { complexes: ComplexResolution[]; missingFromSheet: string[] }
+export type ComplexResolutionInput = { rentalType?: string; overviews: { name: string; address: string | null; totalHouseholdCount: number | null }[]; sheetComplexNames: string[] }
+const outcomes: unknown[] = ['LINKED', 'CHOOSE', 'CONFLICT', 'NEW']
+const nullableCount = (value: unknown) => value === null || count(value)
+function candidate(value: unknown): ComplexCandidate {
+  if (!isRecord(value) || !count(value.housingComplexId) || value.housingComplexId <= 0 || typeof value.name !== 'string' || !nullableText(value.roadAddress)
+    || typeof value.renamable !== 'boolean') invalid()
+  return { housingComplexId: value.housingComplexId, name: value.name, roadAddress: value.roadAddress as string | null, renamable: value.renamable }
+}
+function agencyComplex(value: unknown): PairedAgencyComplex | null {
+  if (value === null) return null
+  if (!isRecord(value) || !count(value.id) || typeof value.name !== 'string' || !nullableText(value.roadAddress) || !nullableId(value.housingComplexId)
+    || !nullableText(value.housingComplexName)) invalid()
+  return { id: value.id, name: value.name, roadAddress: value.roadAddress as string | null, housingComplexId: value.housingComplexId as number | null,
+    housingComplexName: value.housingComplexName as string | null }
+}
+function resolution(value: unknown): ComplexResolution {
+  if (!isRecord(value) || typeof value.sheetName !== 'string' || !nullableText(value.name) || !nullableText(value.address) || !nullableCount(value.totalHouseholdCount)
+    || !outcomes.includes(value.outcome) || !nullableId(value.housingComplexId) || !nullableText(value.housingComplexName) || !Array.isArray(value.candidates)
+    || !nullableText(value.reason) || value.outcome === 'LINKED' && value.housingComplexId === null) invalid()
+  return { sheetName: value.sheetName, name: value.name as string | null, address: value.address as string | null, totalHouseholdCount: value.totalHouseholdCount as number | null,
+    agencyComplex: agencyComplex(value.agencyComplex ?? null), outcome: value.outcome as ComplexOutcome, housingComplexId: value.housingComplexId as number | null,
+    housingComplexName: value.housingComplexName as string | null, candidates: value.candidates.map(candidate), reason: value.reason as string | null }
+}
+export function parseComplexResolutions(value: unknown): ComplexResolutions {
+  if (!isRecord(value) || !Array.isArray(value.complexes) || !texts(value.missingFromSheet)) invalid()
+  return { complexes: value.complexes.map(resolution), missingFromSheet: value.missingFromSheet }
+}
+/**
+ * 공고문 PDF 단지마다 어느 단지인지 찾는다. 서버가 자동 공개와 같은 규칙(공고문 주소)으로 정하므로 화면은 결과를 그대로 쓴다.
+ * rentalType은 관리자가 이 화면에서 고른 공급유형이고, 없으면 서버가 저장된 공고 값을 쓴다.
+ */
+export async function resolveComplexes(id: string, input: ComplexResolutionInput, signal?: AbortSignal): Promise<ComplexResolutions> {
+  return parseComplexResolutions(await requestManagementApi(`${path(id)}/complex-resolutions`, 'POST', input, signal))
 }
 /** 공고 단지 하나를 관리자가 정한 단지에 연결한다. 화면이 본 뒤 공급정보가 바뀌었으면 409(ADMIN_DATA_STALE)다. */
 export async function linkAnnouncementComplex(id: string, announcementComplexId: number, input: { snapshotToken: string; housingComplexId: number }): Promise<SupplyWorkspace> {

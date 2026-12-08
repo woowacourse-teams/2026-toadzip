@@ -6,6 +6,7 @@ import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.SupplyRow;
+import com.toadzip.backend.announcement.dto.correction.SupplySheetInput;
 import com.toadzip.backend.announcement.dto.correction.SupplySheetView;
 import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.repository.SupplyRowRepository;
@@ -116,15 +117,17 @@ class AnnouncementComplexAdminLinks {
      * 공고 단지가 없는 정본 행이 생기지 않게 저장할 주택형마다 공고 단지를 정한다. 공고 단지를 고르지 않은 주택형은 (공고, 단지명)의
      * 공고 단지를 찾거나 만든다. 주택형이 고른 단지가 있고 그 공고 단지가 아직 단지에 이어지지 않았으면 그 단지로 관리자 연결한다.
      * 이번 관리자 연결(plan.links)이 정하는 공고 단지는 {@link #apply}가 잇는다. 돌려주는 값은 주택형 key별 공고 단지 ID다. 고른 단지와
-     * 다른 단지에 이어진 공고 단지는 계획({@link SupplySheetPlanner})이 막는다.
+     * 다른 단지에 이어진 공고 단지는 계획({@link SupplySheetPlanner})이 막는다. 공고 단지를 새로 만들 때는 이름이 같은 PDF 단지(pdfComplexes)의
+     * 주소·세대수를 담는다. 이미 있는 공고 단지의 값은 바꾸지 않는다.
      */
-    Map<String, Long> ensure(Announcement announcement, SupplySheetPlan plan, String actor) {
+    Map<String, Long> ensure(Announcement announcement, SupplySheetPlan plan,
+            List<SupplySheetInput.Complex> pdfComplexes, String actor) {
         var own = new ArrayList<>(announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement));
         var planned = plan.links().stream().map(link -> link.target().getId()).collect(Collectors.toSet());
         Map<String, Long> result = new LinkedHashMap<>();
         for (var type : plan.after().housingTypes()) {
             var target = type.announcementComplexId() == null
-                    ? findOrCreate(announcement, own, type.complexName())
+                    ? findOrCreate(announcement, own, type.complexName(), pdfComplexes)
                     : own.stream().filter(complex -> complex.getId().equals(type.announcementComplexId())).findFirst()
                             .orElseThrow(() -> new IllegalArgumentException(type.name() + ": 이 공고의 공고 단지가 아닙니다."));
             if (type.housingComplexId() != null && target.linkedComplex() == null
@@ -168,7 +171,7 @@ class AnnouncementComplexAdminLinks {
      */
     AnnouncementComplex declare(Announcement announcement, String complexName, HousingComplex complex, String actor) {
         var target = findOrCreate(announcement,
-                new ArrayList<>(announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement)), complexName);
+                new ArrayList<>(announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement)), complexName, List.of());
         if (complex == null) { return target; }
         if (target.linkedComplex() != null && !target.linkedComplex().getId().equals(complex.getId())) {
             throw new IllegalArgumentException(complexName.strip() + ": 공고문의 한 단지에 속한 주택형은 같은 단지로 연결하세요.");
@@ -177,13 +180,17 @@ class AnnouncementComplexAdminLinks {
         return target;
     }
 
-    /** (공고, 단지명)의 공고 단지. 없으면 만들어 own에 더한다. */
+    /** (공고, 단지명)의 공고 단지. 없으면 이름이 같은 PDF 단지의 주소·세대수로 만들어 own에 더한다. */
     private AnnouncementComplex findOrCreate(Announcement announcement, List<AnnouncementComplex> own,
-            String complexName) {
+            String complexName, List<SupplySheetInput.Complex> pdfComplexes) {
         String name = complexName.strip();
         var found = own.stream().filter(complex -> complex.getSourceComplexName().strip().equals(name)).findFirst();
         if (found.isPresent()) { return found.get(); }
-        var created = announcementComplexes.save(AnnouncementComplex.declare(announcement, name, null, null));
+        var pdf = pdfComplexes.stream().filter(complex -> complex.name().strip().equals(name)).findFirst();
+        String roadAddress = pdf.map(SupplySheetInput.Complex::roadAddress).filter(address -> !address.isBlank())
+                .map(String::strip).orElse(null);
+        var created = announcementComplexes.save(AnnouncementComplex.declare(announcement, name, roadAddress,
+                pdf.map(SupplySheetInput.Complex::totalHouseholdCount).orElse(null)));
         own.add(created);
         return created;
     }

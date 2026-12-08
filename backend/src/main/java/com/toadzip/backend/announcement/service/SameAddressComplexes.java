@@ -37,23 +37,36 @@ class SameAddressComplexes {
     private final HousingComplexRepository complexes;
     private final JusoAddressClient juso;
 
+    /**
+     * 같은 곳에서 찾은 단지. searched는 주소 하나라도 한 곳(도로명 건물번호, 또는 주소 검색으로 찾은 필지 하나)으로 정해 찾아봤는지다.
+     * false면 등록된 단지가 없다고 말할 근거가 없다(주소 없음, 번지 없는 주소, 주소 검색 실패, 필지를 하나로 정하지 못함).
+     */
+    record Found(List<HousingComplex> complexes, boolean searched) {
+        static final Found NONE = new Found(List.of(), false);
+    }
+
     /** 후보가 정확히 하나일 때만 관리자 선택 없이 잇는다. 둘 이상이면 관리자가 고른다. */
-    List<HousingComplex> find(Collection<String> addresses, RentalType supplyType) {
+    Found find(Collection<String> addresses, RentalType supplyType) {
         Map<Long, HousingComplex> found = new LinkedHashMap<>();
-        addresses.stream().filter(Objects::nonNull).distinct().forEach(address -> {
+        boolean searched = false;
+        for (String address : addresses.stream().filter(Objects::nonNull).distinct().toList()) {
             Optional<RoadNumberAddress> road = RoadNumberAddress.parse(address);
             if (road.isPresent()) {
+                searched = true;
                 byRoad(road.get(), supplyType).forEach(complex -> found.putIfAbsent(complex.getId(), complex));
-                return;
+                continue;
             }
-            lotParcel(address).ifPresent(parcel -> {
-                complexes.findAllByPnu(parcel.pnu()).stream().filter(complex -> sameSupplyType(complex, supplyType))
-                        .forEach(complex -> found.putIfAbsent(complex.getId(), complex));
-                RoadNumberAddress.parse(parcel.roadAddress()).ifPresent(key -> byRoad(key, supplyType)
-                        .forEach(complex -> found.putIfAbsent(complex.getId(), complex)));
-            });
-        });
-        return List.copyOf(found.values());
+            Optional<JusoAddress> parcel = lotParcel(address);
+            if (parcel.isEmpty()) {
+                continue;
+            }
+            searched = true;
+            complexes.findAllByPnu(parcel.get().pnu()).stream().filter(complex -> sameSupplyType(complex, supplyType))
+                    .forEach(complex -> found.putIfAbsent(complex.getId(), complex));
+            RoadNumberAddress.parse(parcel.get().roadAddress()).ifPresent(key -> byRoad(key, supplyType)
+                    .forEach(complex -> found.putIfAbsent(complex.getId(), complex)));
+        }
+        return new Found(List.copyOf(found.values()), searched);
     }
 
     private List<HousingComplex> byRoad(RoadNumberAddress key, RentalType supplyType) {

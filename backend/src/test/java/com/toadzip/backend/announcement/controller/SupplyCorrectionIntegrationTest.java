@@ -842,7 +842,7 @@ class SupplyCorrectionIntegrationTest {
     }
 
     @Test
-    void 같은_주소_단지는_도로명_건물번호와_공급유형이_같은_휴지통_밖_단지를_한_번씩_주고_동_단위_주소로는_찾지_않는다() throws Exception {
+    void 단지_찾기는_PDF_개요_주소와_도로명_건물번호와_공급유형이_같은_휴지통_밖_단지를_후보로_주고_동_단위_주소로는_찾지_않는다() throws Exception {
         long id = new NotificationFixtures(entities, jdbc).announcement().getId(); // 국민임대 공고
         String road = "검증" + UUID.randomUUID().toString().replaceAll("[^0-9]", "").substring(0, 8) + "로";
         var same = complexAt("같은 곳 국민임대", "서울특별시 중구 " + road + " 7", "NATIONAL_RENTAL");
@@ -854,26 +854,94 @@ class SupplyCorrectionIntegrationTest {
         jdbc.update("UPDATE housing_complexes SET admin_deleted = true WHERE id = ?", trashed);
         entities.clear();
 
-        // 공고문 개요 주소와 원천 도로명주소가 같은 곳을 가리키면 한 번만 센다.
-        mvc.perform(get(root(id) + "/same-address-complexes").with(user("admin").roles("ADMIN"))
-                        .param("address", "서울 중구 " + road + " 7(태평로1가)", "서울특별시 중구 " + road + " 7"))
+        // 같은 곳 단지가 둘이고 이름으로도 하나를 고를 수 없으면 관리자가 고른다.
+        resolution(id, null, "서울 중구 " + road + " 7(태평로1가)")
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("CHOOSE"))
+                .andExpect(jsonPath("$.data.complexes[0].housingComplexId").doesNotExist())
+                .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(2))
+                .andExpect(jsonPath("$.data.complexes[0].candidates[0].housingComplexId").value(same))
+                .andExpect(jsonPath("$.data.complexes[0].candidates[0].renamable").value(true))
+                .andExpect(jsonPath("$.data.complexes[0].candidates[1].housingComplexId").value(modified))
+                .andExpect(jsonPath("$.data.complexes[0].candidates[1].renamable").value(false));
+        // 화면이 정한 공급유형이 저장된 공고 값보다 먼저다. 후보가 하나면 정해진다.
+        resolution(id, "HAPPY_HOUSING", "서울특별시 중구 " + road + " 7")
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("LINKED"))
+                .andExpect(jsonPath("$.data.complexes[0].housingComplexName").value("같은 곳 행복주택"))
+                .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(1));
+        // 동 단위 주소로는 한 곳을 정할 수 없어 찾지 않으므로, 새 단지라고 하지 않고 이름으로 찾게 한다.
+        resolution(id, null, "서울특별시 중구 태평로1가")
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("CHOOSE"))
+                .andExpect(jsonPath("$.data.complexes[0].reason").value(org.hamcrest.Matchers.startsWith("단지 주소로 찾아보지 못했습니다")))
+                .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0));
+        // 도로명 건물번호로 찾아봤는데 같은 곳 단지가 없으면 새 단지가 필요하다.
+        resolution(id, null, "서울특별시 중구 " + road + " 11")
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("NEW"))
+                .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0));
+    }
+
+    @Test
+    void 단지_찾기는_도로명과_번길_사이를_띄어_쓴_저장_주소와_붙여_쓴_공고문_주소를_같은_곳으로_찾는다() throws Exception {
+        long id = new NotificationFixtures(entities, jdbc).announcement().getId(); // 국민임대 공고
+        String road = "검증" + UUID.randomUUID().toString().replaceAll("[^0-9]", "").substring(0, 8) + "로";
+        var spaced = complexAt("띄어 쓴 단지", "서울특별시 중구 " + road + " 145번길 38", "NATIONAL_RENTAL");
+        complexAt("옆 건물 단지", "서울특별시 중구 " + road + " 145번길 36", "NATIONAL_RENTAL");
+        entities.clear();
+
+        resolution(id, null, "서울 중구 " + road + "145번길 38")
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("LINKED"))
+                .andExpect(jsonPath("$.data.complexes[0].housingComplexId").value(spaced));
+    }
+
+    @Test
+    void 단지_찾기_요청은_PDF_단지마다_이름_주소_짝_준비_단지와_공급표에_없는_개요를_응답한다() throws Exception {
+        var announcement = new NotificationFixtures(entities, jdbc).announcement();
+        long id = announcement.getId();
+        String road = "검증" + UUID.randomUUID().toString().replaceAll("[^0-9]", "").substring(0, 8) + "로";
+        var registered = complexAt("등록 단지", "서울특별시 중구 " + road + " 7", "NATIONAL_RENTAL");
+        var agency = AgencyComplex.observe(announcement, "기관 단지명", "서울특별시 중구 " + road + " 7", null);
+        entities.persist(agency);
+        agency.linkBySource(entities.find(com.toadzip.backend.housing.domain.HousingComplex.class, registered),
+                ComplexLinkMethod.AUTO, "refiner", java.time.Instant.now());
+        entities.flush();
+        entities.clear();
+        var request = json.createObjectNode();
+        var overviews = request.putArray("overviews");
+        overviews.addObject().put("name", "공고문 단지").put("address", "서울 중구 " + road + " 7").put("totalHouseholdCount", 120);
+        overviews.addObject().put("name", "공급표에 없는 단지").put("address", "서울 중구 다른" + road + " 1");
+        overviews.addObject().put("name", "주소 없는 단지");
+        request.putArray("sheetComplexNames").add("공고문 단지").add("공고문 단지").add("");
+
+        mvc.perform(post(root(id) + "/complex-resolutions").with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType("application/json").content(json.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(2))
-                .andExpect(jsonPath("$.data[0].housingComplexId").value(same))
-                .andExpect(jsonPath("$.data[0].renamable").value(true))
-                .andExpect(jsonPath("$.data[1].housingComplexId").value(modified))
-                .andExpect(jsonPath("$.data[1].renamable").value(false));
-        // 화면이 정한 공급유형이 저장된 공고 값보다 먼저다.
-        mvc.perform(get(root(id) + "/same-address-complexes").with(user("admin").roles("ADMIN"))
-                        .param("address", "서울특별시 중구 " + road + " 7").param("rentalType", "HAPPY_HOUSING"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].name").value("같은 곳 행복주택"));
-        mvc.perform(get(root(id) + "/same-address-complexes").with(user("admin").roles("ADMIN"))
-                        .param("address", "서울특별시 중구 태평로1가"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
-        mvc.perform(get(root(id) + "/same-address-complexes").with(user("admin").roles("ADMIN"))
-                        .param("address", "가", "나", "다"))
-                .andExpect(status().isBadRequest());
+                .andExpect(jsonPath("$.data.complexes.length()").value(2))
+                .andExpect(jsonPath("$.data.complexes[0].sheetName").value("공고문 단지"))
+                .andExpect(jsonPath("$.data.complexes[0].name").value("공고문 단지"))
+                .andExpect(jsonPath("$.data.complexes[0].address").value("서울 중구 " + road + " 7"))
+                .andExpect(jsonPath("$.data.complexes[0].totalHouseholdCount").value(120))
+                .andExpect(jsonPath("$.data.complexes[0].agencyComplex.id").value(agency.getId()))
+                .andExpect(jsonPath("$.data.complexes[0].agencyComplex.name").value("기관 단지명"))
+                .andExpect(jsonPath("$.data.complexes[0].agencyComplex.housingComplexId").value(registered))
+                .andExpect(jsonPath("$.data.complexes[0].agencyComplex.housingComplexName").value("등록 단지"))
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("LINKED"))
+                .andExpect(jsonPath("$.data.complexes[0].housingComplexId").value(registered))
+                .andExpect(jsonPath("$.data.complexes[0].reason").doesNotExist())
+                .andExpect(jsonPath("$.data.complexes[1].sheetName").value(""))
+                .andExpect(jsonPath("$.data.complexes[1].name").doesNotExist())
+                .andExpect(jsonPath("$.data.complexes[1].agencyComplex").doesNotExist())
+                // 찾을 주소가 없으니 새 단지라고 하지 않고 이름으로 찾게 한다.
+                .andExpect(jsonPath("$.data.complexes[1].outcome").value("CHOOSE"))
+                .andExpect(jsonPath("$.data.complexes[1].candidates").isEmpty())
+                .andExpect(jsonPath("$.data.missingFromSheet.length()").value(1))
+                .andExpect(jsonPath("$.data.missingFromSheet[0]").value("공급표에 없는 단지"));
+        for (String bad : List.of("{\"overviews\":[],\"sheetComplexNames\":[],\"rentalType\":\"없는유형\"}",
+                "{\"overviews\":[],\"sheetComplexNames\":[],\"unknown\":1}", "{\"overviews\":[]}")) {
+            mvc.perform(post(root(id) + "/complex-resolutions").with(user("admin").roles("ADMIN")).with(csrf())
+                    .contentType("application/json").content(bad)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(post(root(id) + "/complex-resolutions").with(user("admin").roles("ADMIN"))
+                .contentType("application/json").content("{\"overviews\":[],\"sheetComplexNames\":[]}"))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -892,24 +960,30 @@ class SupplyCorrectionIntegrationTest {
                 "서울특별시 중구 태평로1가 757-1", "1114010100", "111403100001", false, 387, 0, false, 757, 1);
         org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 757", 5)).thenReturn(List.of(nextLot, exact));
 
-        mvc.perform(get(root(id) + "/same-address-complexes").with(user("admin").roles("ADMIN"))
-                        .param("address", "서울특별시 중구 태평로1가 757"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(2))
-                .andExpect(jsonPath("$.data[0].housingComplexId").value(byParcel))
-                .andExpect(jsonPath("$.data[1].housingComplexId").value(byRoad));
+        resolution(id, null, "서울특별시 중구 태평로1가 757")
+                .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(2))
+                .andExpect(jsonPath("$.data.complexes[0].candidates[0].housingComplexId").value(byRoad))
+                .andExpect(jsonPath("$.data.complexes[0].candidates[1].housingComplexId").value(byParcel));
 
+        // 필지 하나를 찾았는데 그곳에 등록된 단지가 없으면 새 단지가 필요하다.
+        var emptyParcel = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 빈" + road + " 3",
+                "서울특별시 중구 태평로1가 763", "1114010100", "111403100002", false, 3, 0, false, 763, 0);
+        org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 763", 5)).thenReturn(List.of(emptyParcel));
+        resolution(id, null, "서울특별시 중구 태평로1가 763")
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("NEW"));
         // 적은 번지와 같은 필지가 없으면(757-1만 나옴) 찾지 않는다. 번지 없는 동 단위 주소는 검색하지 않는다.
+        // 한 곳을 정해 찾아보지 못했으니 새 단지라고 하지 않고 이름으로 찾게 한다(아래 모든 경우가 같다).
         org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 758", 5)).thenReturn(List.of(nextLot));
-        mvc.perform(get(root(id) + "/same-address-complexes").with(user("admin").roles("ADMIN"))
-                        .param("address", "서울특별시 중구 태평로1가 758"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
+        resolution(id, null, "서울특별시 중구 태평로1가 758")
+                .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0))
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("CHOOSE"));
         // 주소 검색을 쓸 수 없으면 찾지 않고 관리자가 고르게 둔다.
         org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 759", 5)).thenThrow(
                 new com.toadzip.backend.location.exception.AddressLookupException("주소 검색을 사용할 수 없습니다.", true));
-        mvc.perform(get(root(id) + "/same-address-complexes").with(user("admin").roles("ADMIN"))
-                        .param("address", "서울특별시 중구 태평로1가 759"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
+        resolution(id, null, "서울특별시 중구 태평로1가 759")
+                .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0))
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("CHOOSE"))
+                .andExpect(jsonPath("$.data.complexes[0].reason").value(org.hamcrest.Matchers.startsWith("단지 주소로 찾아보지 못했습니다")));
         // 같은 번지가 다른 동에도 있거나(필지 둘), 산 번지만 나오거나, 다른 동의 번지만 나오면 어느 곳인지 몰라 찾지 않는다.
         var otherDong = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 " + road + " 9",
                 "서울특별시 중구 태평로2가 760", "1114010200", "111403100001", false, 9, 0, false, 760, 0);
@@ -926,16 +1000,26 @@ class SupplyCorrectionIntegrationTest {
                 .thenThrow(new org.springframework.web.client.RestClientException("응답 형식 오류"));
         for (String address : List.of("서울특별시 중구 태평로1가 760", "서울특별시 중구 태평로1가 761", "서울특별시 중구 태평로1가 762",
                 "서울특별시 중구 태평로1가")) {
-            mvc.perform(get(root(id) + "/same-address-complexes").with(user("admin").roles("ADMIN")).param("address", address))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
+            resolution(id, null, address).andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0))
+                    .andExpect(jsonPath("$.data.complexes[0].outcome").value("CHOOSE"));
         }
         // 번지가 없거나(동 단위), 시도가 없거나, 블록 표기거나, 번지로 맞을 수 없는 숫자면 검색하지 않는다.
         for (String address : List.of("중구 태평로1가 757", "서울특별시 중구 태평로1가 3 블록", "서울특별시 중구 태평로1가 12345678901")) {
-            mvc.perform(get(root(id) + "/same-address-complexes").with(user("admin").roles("ADMIN")).param("address", address))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
+            resolution(id, null, address).andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0))
+                    .andExpect(jsonPath("$.data.complexes[0].outcome").value("CHOOSE"));
         }
-        org.mockito.Mockito.verify(juso, org.mockito.Mockito.times(6)).search(org.mockito.ArgumentMatchers.anyString(),
+        org.mockito.Mockito.verify(juso, org.mockito.Mockito.times(7)).search(org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    /** 공고문 개요 하나(주소만 있음)의 단지 찾기. rentalType이 null이면 저장된 공고 값이다. */
+    private ResultActions resolution(long id, String rentalType, String address) throws Exception {
+        var request = json.createObjectNode();
+        if (rentalType != null) { request.put("rentalType", rentalType); }
+        request.putArray("overviews").addObject().put("name", "단지").put("address", address);
+        request.putArray("sheetComplexNames").add("단지");
+        return mvc.perform(post(root(id) + "/complex-resolutions").with(user("admin").roles("ADMIN")).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(request))).andExpect(status().isOk());
     }
 
     private long complexAt(String name, String roadAddress, String supplyType) {

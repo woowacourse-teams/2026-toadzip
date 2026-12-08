@@ -31,7 +31,20 @@ public record SupplySheetInput(
         @NotNull @Size(max = 1000) List<@NotNull @Valid Target> targets,
         @NotNull @Size(max = 5000) List<@NotNull @Valid Cell> cells,
         @NotNull @Size(max = 5000) List<@NotNull @Valid Quota> quotas,
-        @NotNull @Size(max = 5000) List<@NotNull @Valid Lease> leaseTerms) implements RejectUnknownJsonFields {
+        @NotNull @Size(max = 5000) List<@NotNull @Valid Lease> leaseTerms,
+        @Size(max = 100) List<@NotNull @Valid Complex> complexes) implements RejectUnknownJsonFields {
+
+    public SupplySheetInput {
+        complexes = complexes == null ? List.of() : List.copyOf(complexes);
+    }
+
+    /**
+     * 공고문이 말한 단지(PDF 단지)의 값. 이 저장이 같은 이름의 공고 단지를 새로 만들 때 주소와 세대수로 쓴다. 이미 있는 공고 단지의
+     * 값은 바꾸지 않는다. 이름은 같은 요청 안에서 겹치지 않는다.
+     */
+    public record Complex(@NotBlank @Size(max = 255) String name, @Size(max = 500) String roadAddress,
+            @PositiveOrZero Integer totalHouseholdCount) implements RejectUnknownJsonFields {
+    }
 
     /** 연결한 단지에 이 저장에서 새로 만들 주택형. 기존 주택형(housingTypeId)과 함께 두지 않는다. */
     public record NewHousingType(@NotBlank @Size(max = 255) String name,

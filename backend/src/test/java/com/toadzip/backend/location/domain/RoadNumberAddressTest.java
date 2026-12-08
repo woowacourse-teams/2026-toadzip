@@ -35,4 +35,27 @@ class RoadNumberAddressTest {
         assertThat(RoadNumberAddress.parse("서울특별시 중구 세종대로23길 47"))
                 .contains(new RoadNumberAddress("서울", "세종대로23길", "47"));
     }
+
+    @Test
+    void 도로명과_번길_사이를_띄어_써도_같은_도로명으로_읽고_번길_숫자는_건물번호로_읽지_않는다() {
+        assertThat(RoadNumberAddress.parse("경기도 남양주시 다산중앙로 145번길 38"))
+                .contains(new RoadNumberAddress("경기", "다산중앙로145번길", "38"))
+                .isEqualTo(RoadNumberAddress.parse("경기 남양주시 다산중앙로145번길 38"));
+        assertThat(RoadNumberAddress.parse("서울특별시 중구 세종대로 23길 47"))
+                .contains(new RoadNumberAddress("서울", "세종대로23길", "47"));
+        // 건물번호 없이 길 이름까지만 적힌 주소는 키가 없다.
+        assertThat(RoadNumberAddress.parse("경기도 남양주시 다산중앙로 145번길")).isEmpty();
+    }
+
+    @Test
+    void 느슨한_키는_도로명_숫자를_빼고_건물번호가_같을_때만_같다() {
+        var exact = RoadNumberAddress.parse("광주광역시 북구 광주역8로 14").orElseThrow();
+        var missingDigit = RoadNumberAddress.parse("광주 북구 광주역로 14").orElseThrow();
+        assertThat(exact).isNotEqualTo(missingDigit);
+        assertThat(exact.looseKey()).isEqualTo(missingDigit.looseKey());
+
+        var first = RoadNumberAddress.parse("경기도 남양주시 다산중앙로 145번길 36").orElseThrow();
+        var second = RoadNumberAddress.parse("경기도 남양주시 다산중앙로 145번길 38").orElseThrow();
+        assertThat(first.looseKey()).isNotEqualTo(second.looseKey());
+    }
 }
