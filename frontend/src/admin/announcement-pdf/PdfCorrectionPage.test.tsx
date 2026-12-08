@@ -515,6 +515,26 @@ it('이전 결과가 다른 PDF에서 나왔으면 그렇다고 알린다', asyn
   expect(await screen.findByText(/지금 고른 PDF와 다른 파일에서 추출했습니다/)).toBeVisible()
   expect(screen.getByRole('button', { name: '이전 결과 불러오기' })).toBeEnabled()
 })
+it.each([
+  ['같은 PDF의 추출이 저장된 신청자격보다 새로우면 신청자격 탭이 적용하면 바뀔 내용을 받는다', EMPTY_PDF_SHA256, true],
+  ['다른 PDF의 추출이면 저장된 신청자격을 그대로 둔다', '0'.repeat(64), false],
+])('%s', async (_name, sha256, expected) => {
+  // 추출에 신청자격이 있어야 적용할 때 신청자격이 새로 만들어진다.
+  const saved = savedResult(sha256), extraction = fixtures.hansville.extraction as { data: object }
+  const json = JSON.stringify({ ...extraction, data: { ...extraction.data, eligibility: { common: { requirements: [], qualifications: [] }, targets: [], exclusions: [] } } })
+  extractor.loadLatestExtraction.mockResolvedValue({ ...saved, extraction: { ...saved.extraction, json } })
+  onTestFinished(() => { eligibility.loadEligibility.mockResolvedValue(null) })
+  eligibility.loadEligibility.mockResolvedValue({ id: 7, revision: 1, status: 'PUBLISHED', updatedAt: '2026-10-01T00:00:00Z',
+    content: { metadata: { referenceDate: '2026-09-30', reviewStatus: 'REVIEWED', scopeNote: null }, evidences: [], supplyUnits: [], paths: [], options: [], guidances: [], commonChecks: [], qualifications: [] } } as never)
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: '이전 결과 불러오기' }))
+  await review(false)
+  fireEvent.click(await screen.findByRole('tab', { name: '신청자격' }))
+  await screen.findByRole('button', { name: 'PDF 추출로 다시 반영' })
+  const previewed = () => management.requestManagementApi.mock.calls.some(call => String(call[0]).includes('from-extraction/preview'))
+  if (expected) await waitFor(() => expect(previewed()).toBe(true))
+  else expect(previewed()).toBe(false)
+})
 it('이전 결과를 불러오지 못해도 추출은 할 수 있다', async () => {
   extractor.loadLatestExtraction.mockRejectedValue(new ManagementError('요청을 처리하지 못했습니다.', 500))
   renderPage()

@@ -20,7 +20,8 @@ export type Content = {
   qualifications: { id: string; exactName: string; conditionsAsWritten: string; evidenceIds: string[] }[]
   [key: string]: unknown
 }
-export type RuleSet = { id: number; revision: number; status: string; content: Content }
+/** updatedAt은 이 신청자격이 마지막으로 저장된 시각이다. */
+export type RuleSet = { id: number; revision: number; status: string; updatedAt?: string; content: Content }
 
 const base = (id: string) => `/api/admin/announcements/${encodeURIComponent(id)}/basic-comparison-rule-set`
 const path = (id: string) => `${base(id)}/draft`
