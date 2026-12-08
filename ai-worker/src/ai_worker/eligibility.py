@@ -43,7 +43,14 @@ _LIMIT_SUFFIX = re.compile(r"(?:이하|미만|이내|까지)$")
 # 민법상 성년(만 19세)은 원문이 나이를 숫자로 적지 않는다.
 _ADULT = re.compile(r"(?<!미)성년")
 _PREVIOUS_YEAR = re.compile(r"전년도|전년|직전\s*연도|직전년도")
-_THIS_YEAR = re.compile(r"당해\s*연도|금년도|올해|해당\s*연도")
+_THIS_YEAR = re.compile(r"당해\s*[연년]도|금년도|올해|해당\s*[연년]도")
+# 원문이 소득 기준 연도를 붙여 적는 기준 낱말. 모델이 연도를 비우면 신청자격 쪽에서 이 낱말 앞뒤의 연도 표기를 찾는다.
+_STANDARD_WORDS = {"STANDARD_MEDIAN_INCOME": "중위소득", "URBAN_WORKER_MONTHLY_INCOME": "도시근로자"}
+# 기준 낱말 앞뒤로 연도를 찾는 거리(글자). '기준 중위소득 (보건복지부 고시 제2025-135호, 2026년 기준 금액)'의 연도까지 닿는다.
+_YEAR_REACH = 60
+# 원문의 연도 표기. 날짜('2026년 10월'), 출생 시점('2024년 이후 출생', '2001년생')과 고시 번호('제2025-135호')는 기준 연도가 아니다.
+_YEAR_IN_SOURCE = re.compile(
+    rf"(?<!\d)20\d{{2}}\s*년(?!\s*(?:\d+\s*월|생|이후|이전|부터|까지))|{_PREVIOUS_YEAR.pattern}|{_THIS_YEAR.pattern}")
 # 가구원 수별 비율만 적은 원문에서 기본 비율로 볼 수 있는 가장 작은 가구원 수('3인 이상')
 _BASE_HOUSEHOLD_SIZE = 3
 # 가산값 짝('1인 10%p')이 무엇의 수인지 알려 주는 앞쪽 낱말. 출산자녀 수 가산은 가구원 수 가산이 아니다.
@@ -377,6 +384,10 @@ def _requirement(item: dict, source: _Source, warnings: list[str], nested: bool)
     if kind == "FAMILY_TYPE":
         wanted = item.get("familyTypes") or []
         result["familyTypes"] = [value for value in FAMILY_TYPES if value in wanted]
+    if (kind == "INCOME" and not _text(item.get("year")).strip() and result["percent"] is not None
+            and page is not None and not found.unreadable and not found.unverified):
+        # 서버는 기준 연도가 없으면 소득 기준표를 찾지 못해 소득 요건을 판정에서 말없이 뺀다. 숫자가 남을 요건만 원문에서 연도를 찾는다.
+        result["incomeBaseYear"] = _source_year(result["incomeStandard"], source, label, warnings, found)
     if page is None:
         warnings.append(f"{label}: 근거 쪽에서 이 문구를 찾지 못해 판정에 쓰지 않고 목록으로만 남깁니다.")
     if found.unreadable or found.unverified or page is None:
@@ -517,9 +528,33 @@ def _number_in_text(value: object, text: str, found: _Numbers) -> int | None:
 
 
 def _income_year(written: object, posted_year: int | None, found: _Numbers) -> int | None:
+    """모델이 적은 기준 연도를 연도 숫자로 바꾼다. 비어 있으면 None이고, 원문에서 찾을지는 요건 정리(_requirement)가 정한다."""
     text = _text(written).strip()
     if not text:
         return None
+    year = _year_of(text, posted_year)
+    if year is None:
+        found.unreadable.append(f"정하지 못한 소득 기준 연도({text})")
+    return year
+
+
+def _source_year(standard: str | None, source: _Source, label: str, warnings: list[str], found: _Numbers) -> int | None:
+    """모델이 비운 기준 연도를 신청자격 쪽 원문에서 정한다. 하나로 정하면 근거를 경고로 남기고, 정하지 못하면 공고 게시 연도로
+    짐작하지 않고(공고마다 전년도·당해 연도 기준이 다르다) 숫자로 읽지 못한 값으로 둔다."""
+    if standard not in _STANDARD_WORDS:
+        found.unreadable.append("정하지 못한 소득 기준 종류")
+        return None
+    years = _source_years(_STANDARD_WORDS[standard], source)
+    if len(years) == 1:
+        [(year, (page, written))] = years.items()
+        warnings.append(f"{label}: 소득 기준 연도를 모델이 비워, 원문 p.{page}의 '{written}' 표기로 {year}년을 기준 연도로 정했습니다.")
+        return year
+    found.unreadable.append(f"원문에 여럿 적힌 소득 기준 연도({', '.join(f'{year}년' for year in sorted(years))})" if years
+                            else "원문에서 찾지 못한 소득 기준 연도")
+    return None
+
+
+def _year_of(text: str, posted_year: int | None) -> int | None:
     digits = re.search(r"(?<!\d)(20\d{2})(?!\d)", text)
     if digits:
         return int(digits.group(1))
@@ -527,8 +562,21 @@ def _income_year(written: object, posted_year: int | None, found: _Numbers) -> i
         return posted_year - 1
     if posted_year is not None and _THIS_YEAR.search(text):
         return posted_year
-    found.unreadable.append(f"정하지 못한 소득 기준 연도({text})")
     return None
+
+
+def _source_years(word: str, source: _Source) -> dict[int, tuple[int, str]]:
+    """신청자격 쪽에서 기준 낱말(word) 앞뒤에 적힌 연도 → 처음 찾은 (원본 쪽, 표기)."""
+    years: dict[int, tuple[int, str]] = {}
+    for page in source.pages:
+        text = _SPACES.sub(" ", source.texts.get(page, ""))
+        for match in re.finditer(word, text):
+            window = text[max(0, match.start() - _YEAR_REACH):match.end() + _YEAR_REACH]
+            for written in _YEAR_IN_SOURCE.finditer(window):
+                year = _year_of(written.group(), source.posted_year)
+                if year is not None:
+                    years.setdefault(year, (page, written.group()))
+    return years
 
 
 def _posted_year(posted_date: object) -> int | None:
