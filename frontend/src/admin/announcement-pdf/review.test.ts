@@ -266,35 +266,6 @@ describe('공고 공급표 검토', () => {
     expect(assembleReview(review, workspace, evidence).correction.sheet.housingTypes[0].name).toBe('26.37')
   })
 
-  it('면적만 적힌 표기가 기관 원천 주택형 이름에 있으면 시스템이 검증한 값이라 확인 없이 기본 선택하고, 없으면 확인 필요로 둔다', () => {
-    const extraction = structuredClone(fixtures.gongju.extraction)
-    extraction.data.supplySheet.housingTypes[0].name = '26.37'
-    const read = gongjuFirst(extraction)
-    const sourced = (typeName: string) => ({ ...read.workspace, supply: { ...read.workspace.supply, sourceReference: [{ complexLabel: '공주옥룡1', typeName: typeName, exclusiveArea: 26.37, householdCount: 10 }] } })
-    const verifiedWorkspace = sourced(' 26.37 ')
-    const verified = choose(createReview(read.extraction, verifiedWorkspace, read.housing), '공주옥룡1', 2467, read.housing[2467])
-    const name = cellOf(verified.rows[0].cells, 'name')
-    expect(name).toMatchObject({ state: 'new', selected: true, mode: 'extracted', value: '26.37' })
-    expect(name.extracted.state).toBe('new')
-    expect(name.note).not.toContain('면적만 적힌 표기')
-    // 사람이 아무것도 고르지 않아도 미해결이 없고 그대로 저장된다.
-    expect(pendingItems(verified)).toEqual([])
-    expect(assembleReview(verified, verifiedWorkspace, evidence).correction.sheet.housingTypes[0].name).toBe('26.37')
-    // 임시저장 복원·새 공급표 기준 재계산(rebaseReview)도 같은 규칙이다.
-    const rebased = rebaseReview(verified, verifiedWorkspace, read.housing)
-    expect(cellOf(rebased.rows[0].cells, 'name')).toMatchObject({ state: 'new', selected: true })
-
-    // 원천에 다른 이름만 있거나 원천이 없으면 지금처럼 확인 필요다.
-    const other = choose(createReview(read.extraction, sourced('26.50'), read.housing), '공주옥룡1', 2467, read.housing[2467])
-    expect(cellOf(other.rows[0].cells, 'name')).toMatchObject({ state: 'confirm', selected: false })
-    expect(pendingItems(other).map(item => item.id)).toContain('cell:housingTypes[0].name')
-    // 원천 이름이어도 근거가 없는 등 다른 확인 사유는 그대로다.
-    const bare = structuredClone(extraction)
-    bare.data.supplySheet.evidence = bare.data.supplySheet.evidence.filter(item => !item.path.startsWith('housingTypes[0]'))
-    const noEvidence = choose(createReview(extractionOf(bare), verifiedWorkspace, read.housing), '공주옥룡1', 2467, read.housing[2467])
-    expect(cellOf(noEvidence.rows[0].cells, 'name').state).toBe('confirm')
-  })
-
   it('면적만 적힌 표기는 전용면적이 같은 단지 주택타입이 하나뿐이면 그것에 잇고, 이름이 있는 표기는 면적이 같아도 잇지 않고 새로 만든다', () => {
     const only = { id: 8575, name: '26', exclusiveArea: 26.37, supplyArea: 39.84, householdCount: null }
     const first = (name: string, candidates: typeof only[]) => {

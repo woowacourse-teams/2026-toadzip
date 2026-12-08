@@ -197,7 +197,7 @@ export interface ComplexSupplyCondition {
   readonly convertibleDeposit: number | null
   /** 이 조건을 낸 공고의 게시일(YYYY-MM-DD). */
   readonly postedDate: string | null
-  /** 공고문으로 확정한 공급정보인지. false면 기관이 제공한 공고문 확인 전 정보다. */
+  /** 공고문으로 확정한 공고의 조건인지. 공고문 확인 전 공고는 공급정보가 없어 조건이 오지 않는다. */
   readonly supplyConfirmed: boolean
 }
 
@@ -224,7 +224,7 @@ export interface ComplexCurrentAnnouncement {
   readonly applicationEndAt: string | null
   readonly dDay: number | null
   readonly actualCompetitionRate: number | null
-  /** 공고문으로 확정한 공급정보인지. false면 기관이 제공한 공고문 확인 전 정보다. */
+  /** 공고문으로 확정한 공급정보인지. false면 공고문 확인 전이라 이 공고의 공급정보가 없다. */
   readonly supplyConfirmed: boolean
 }
 
@@ -274,7 +274,7 @@ export interface RawAnnouncementListItem {
   readonly actualCompetitionRate: number | null
   readonly predictedCompetitionRate: number | null
   readonly thumbnailImageUrl: string | null
-  /** false면 단지 수·공급 세대수는 공고문으로 확인하기 전 기관이 보낸 정보다. 이 필드가 없던 이전 API 응답을 위해 생략할 수 있다. */
+  /** false면 공고문 확인 전이라 공급 세대수가 없다. 이 필드가 없던 이전 API 응답을 위해 생략할 수 있다. */
   readonly supplyConfirmed?: boolean
 }
 
@@ -305,7 +305,7 @@ export interface AnnouncementListItem {
   readonly actualCompetitionRate: number | null
   readonly predictedCompetitionRate: number | null
   readonly thumbnailImageUrl: string | null
-  /** false면 단지 수·공급 세대수는 공고문으로 확인하기 전 기관이 보낸 정보다. 값이 없는 이전 응답은 확인한 정보로 본다. */
+  /** false면 공고문 확인 전이라 공급 세대수가 없다. 값이 없는 이전 응답은 확인한 정보로 본다. */
   readonly supplyConfirmed: boolean
   readonly raw: RawAnnouncementListItem
 }
@@ -454,7 +454,7 @@ export interface RawAnnouncementDetail {
   readonly attachments: readonly RawAnnouncementAttachment[]
   readonly supplyRows: readonly RawAnnouncementSupplyRow[]
   readonly competition: RawAnnouncementCompetition | null
-  /** false면 공급정보(단지·주택형·대상·세대수)는 공고문으로 확인하기 전 기관이 보낸 정보다. 이전 API 응답에는 없다. */
+  /** false면 공고문 확인 전이라 공급정보(주택형·대상·세대수)가 없다. 이전 API 응답에는 없다. */
   readonly supplyConfirmed?: boolean
 }
 
@@ -552,7 +552,7 @@ export interface AnnouncementDetail {
   readonly attachments: readonly AnnouncementAttachment[]
   readonly supplyRows: readonly AnnouncementSupplyRow[]
   readonly competition: AnnouncementCompetition | null
-  /** false면 공급정보는 공고문으로 확인하기 전 기관이 보낸 정보다. 값이 없는 이전 응답은 확인한 정보로 본다. */
+  /** false면 공고문 확인 전이라 공급정보가 없다. 값이 없는 이전 응답은 확인한 정보로 본다. */
   readonly supplyConfirmed: boolean
   /** 없으면 어느 탭에도 없는 것으로 본다. */
   readonly listPhase?: AnnouncementListPhase

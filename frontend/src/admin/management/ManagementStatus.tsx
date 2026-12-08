@@ -11,14 +11,14 @@ export function PublicationType({ summary }: { summary: ManagementSummary }) {
 
 const origins: Record<string, string> = { LH_SOURCE: '출처: LH 원천', ADMIN_ENTRY: '출처: 직접 등록', GH_SOURCE: '출처: GH 원천', SH_SOURCE: '출처: SH 원천', MYHOME_LEGACY: '출처: 마이홈(과거)' }
 const supplyStates = {
-  unconfirmed: { label: '공급정보: 공고문 확인 전', title: '공고문으로 확인한 공급표가 아직 없어 사용자 화면에 기관이 보낸 공급정보를 ‘공고문 확인 전 정보’로 보입니다. PDF 보정을 적용하거나 기관 제공 정보로 공급표를 시작하면 확정됩니다.' },
+  unconfirmed: { label: '공급정보: 공고문 확인 전', title: '공고문으로 확인한 공급표가 아직 없어 사용자 화면에 공급정보가 보이지 않습니다. PDF 보정을 적용하거나 공급정보를 직접 추가해 저장하면 확정됩니다.' },
   confirmed: { label: '공급정보: 공고문 확정', title: '공고 공급표가 있습니다. 기관 공고 정제는 이 공급표를 바꾸지 않습니다.' },
 }
-/** 기관이 공급정보를 보내는 공고(LH·GH)만 공급정보 확정 여부를 표시한다. */
+/** 기관 원천으로 만든 공고(LH·GH)만 공급정보 확정 여부를 표시한다. */
 const agencyOrigins = ['LH_SOURCE', 'GH_SOURCE']
 
 /**
- * 공고 출처와 공급정보 확정 여부. 사용자 화면이 기관이 보낸 확인 전 정보를 보이는 공고인지 구분하게 하고, 값이 없는 이전 응답은 표시하지 않는다.
+ * 공고 출처와 공급정보 확정 여부. 사용자 화면에 공급정보가 아직 보이지 않는 공고인지 구분하게 하고, 값이 없는 이전 응답은 표시하지 않는다.
  */
 export function AnnouncementOwnership({ summary }: { summary: ManagementSummary }) {
   const announcement = summary.announcement

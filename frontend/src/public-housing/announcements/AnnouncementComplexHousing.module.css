@@ -20,6 +20,12 @@
   font-weight: 700;
 }
 
+.unconfirmed a {
+  justify-self: start;
+  color: var(--ds-color-action);
+  text-underline-offset: 3px;
+}
+
 .chips {
   display: grid;
   gap: var(--ds-space-2);

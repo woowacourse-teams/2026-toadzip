@@ -111,7 +111,7 @@ export interface HousingAnnouncementDetailData {
   readonly applicationSchedules?: readonly AnnouncementApplicationSchedule[]
   readonly attachments: readonly HousingAnnouncementDetailAttachment[]
   readonly supplyRows: readonly HousingAnnouncementDetailSupplyRow[]
-  /** false면 공급정보는 공고문으로 확인하기 전 기관이 보낸 정보다. 없으면 확인한 정보로 본다. */
+  /** false면 공고문 확인 전이라 공급정보가 없다. 없으면 확인한 정보로 본다. */
   readonly supplyConfirmed?: boolean
 }
 
@@ -262,6 +262,9 @@ export function HousingAnnouncementDetailPanel({
             groups={groups}
             supplyHouseholdCount={detail.supplyHouseholdCount}
             supplyConfirmed={detail.supplyConfirmed !== false}
+            linkedComplexCount={detail.supplyComplexCount}
+            documentLinkUrl={detail.documentLinkUrl}
+            onDocumentLinkClick={(event) => captureSourceClick(detail, event.currentTarget)}
             onOpenComplex={onOpenComplex}
             onOpenFloorPlan={setFloorPlan}
           />
@@ -447,12 +450,6 @@ function NoticeIntro({
   )
 }
 
-/** 공고문으로 확인하기 전 세대수는 바뀔 수 있어 그렇다고 함께 적는다. 자세한 안내는 단지·주택형 영역에 있다. */
-function supplyCountLabel(detail: HousingAnnouncementDetailData) {
-  const count = formatNullableCount(detail.supplyHouseholdCount, '세대')
-  return detail.supplyConfirmed === false && detail.supplyHouseholdCount !== null ? `${count} · 공고문 확인 전` : count
-}
-
 function CoreInformation({ detail }: { detail: HousingAnnouncementDetailData }) {
   const audiences = detail.targets.map((target) => target.trim()).filter(Boolean)
   return (
@@ -461,7 +458,7 @@ function CoreInformation({ detail }: { detail: HousingAnnouncementDetailData }) 
         <DetailFact term="접수 시작" value={formatDate(detail.applicationStartAt)} />
         <DetailFact term="접수 마감" value={formatDate(detail.applicationEndAt)} />
         <DetailFact term="공급 단지" value={formatNullableCount(detail.supplyComplexCount, '개 단지')} />
-        <DetailFact term="공급 세대" value={supplyCountLabel(detail)} />
+        <DetailFact term="공급 세대" value={formatNullableCount(detail.supplyHouseholdCount, '세대')} />
         <DetailFact term="지역" value={regionLabel(detail.regionNames)} />
         <DetailFact term="공사" value={agencyLabel(detail)} />
         <DetailFact term="신청 대상" value={audiences.join(' · ') || MISSING_DATA_LABEL} wide />
@@ -618,10 +615,8 @@ function DocumentActions({ detail, hasAnnouncementFile, onOpenAttachments }: {
     <footer className={styles.documents}>
       <nav aria-label="공고문 바로가기">
         <button type="button" disabled={!hasAnnouncementFile} onClick={onOpenAttachments}>공고문 보기</button>
-        {sourceUrl && <a href={sourceUrl} target="_blank" rel="noreferrer" onClick={(event) => {
-          captureProductEvent('announcement_source_clicked', { announcement_id: detail.announcementId,
-            detail_visit_id: detailVisitId(event.currentTarget) })
-        }}>공고 사이트로 이동</a>}
+        {sourceUrl && <a href={sourceUrl} target="_blank" rel="noreferrer"
+          onClick={(event) => captureSourceClick(detail, event.currentTarget)}>공고 사이트로 이동</a>}
         {!sourceUrl && <DisabledLink>공고 사이트로 이동</DisabledLink>}
       </nav>
     </footer>
@@ -697,6 +692,12 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
   return (
     <a href={href} target="_blank" rel="noreferrer">{children}</a>
   )
+}
+
+/** 공고 원문 사이트로 나가는 링크를 눌렀을 때의 집계. 화면 아래 링크와 공고문 확인 중 안내의 링크가 함께 쓴다. */
+function captureSourceClick(detail: HousingAnnouncementDetailData, link: HTMLAnchorElement) {
+  captureProductEvent('announcement_source_clicked', { announcement_id: detail.announcementId,
+    detail_visit_id: detailVisitId(link) })
 }
 
 function DisabledLink({ children }: { children: ReactNode }) {

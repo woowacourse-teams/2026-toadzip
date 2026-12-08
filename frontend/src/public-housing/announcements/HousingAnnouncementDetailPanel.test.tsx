@@ -12,6 +12,7 @@ import {
   type RenderOptions,
 } from '@testing-library/react'
 import type { ReactElement } from 'react'
+import { captureProductEvent } from '../../analytics/productAnalytics'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -214,25 +215,66 @@ describe('HousingAnnouncementDetailPanel', () => {
       .toHaveAttribute('src', 'https://example.com/botdeul.jpg')
   })
 
-  it('공고문으로 확인하기 전 공급정보는 단지·주택형 위에 알리고 공급 세대에도 표시한다', () => {
-    render(<HousingAnnouncementDetailPanel detail={detail({ supplyConfirmed: false })} onClose={vi.fn()} />)
-    expect(screen.getByText('공고문 확인 전 정보')).toBeVisible()
-    expect(screen.getByText(/공고문과 다를 수 있어요\. 신청 전에 공고문을 꼭 확인해 주세요\./)).toBeVisible()
-    const core = screen.getByRole('heading', { name: '공고 핵심 정보' }).closest('section')!
-    expect(within(core).getByText('공급 세대').parentElement).toHaveTextContent('20세대 · 공고문 확인 전')
+  it('확인 중 안내의 공고 사이트 링크도 화면 아래 링크처럼 원문 이동을 집계한다', () => {
+    render(<HousingAnnouncementDetailPanel
+      detail={detail({ announcementId: '303', supplyConfirmed: false, supplyRows: [], supplyHouseholdCount: null })}
+      onClose={vi.fn()} />)
+    const housing = screen.getByRole('heading', { name: '단지·주택형' }).closest('section')!
+    // jsdom은 다른 주소로 가는 이동을 구현하지 않아 클릭의 기본 동작만 막는다.
+    housing.addEventListener('click', (event) => event.preventDefault())
+    vi.mocked(captureProductEvent).mockClear()
+    fireEvent.click(within(housing).getByRole('link', { name: '공고 사이트로 이동' }))
+    expect(captureProductEvent).toHaveBeenCalledTimes(1)
+    expect(captureProductEvent).toHaveBeenCalledWith('announcement_source_clicked',
+      expect.objectContaining({ announcement_id: '303' }))
   })
 
-  it.each([true, undefined])('공고문으로 확인한 공급정보(%s)에는 확인 전 표시를 하지 않는다', (supplyConfirmed) => {
+  it('공고문 확인 전이라 공급정보가 없으면 단지·주택형 대신 확인 중 안내와 공고 사이트 링크를 보인다', () => {
+    render(<HousingAnnouncementDetailPanel
+      detail={detail({ supplyConfirmed: false, supplyRows: [], supplyHouseholdCount: null })} onClose={vi.fn()} />)
+    const housing = screen.getByRole('heading', { name: '단지·주택형' }).closest('section')!
+    expect(within(housing).getByText('공고문을 확인하고 있어요')).toBeVisible()
+    expect(within(housing).getByText(
+      '세대수·주택형·임대조건은 공고문 확인이 끝나면 보여 드려요. 그 전에는 공고문에서 확인해 주세요.')).toBeVisible()
+    const link = within(housing).getByRole('link', { name: '공고 사이트로 이동' })
+    expect(link).toHaveAttribute('href', 'https://example.com/notice')
+    expect(link).toHaveAttribute('target', '_blank')
+    // 머리글 요약은 연결 단지 수만 보이고, 없는 세대수와 빈 단지 안내는 적지 않는다.
+    expect(within(housing).getByText('2개 단지')).toBeVisible()
+    expect(housing).not.toHaveTextContent('공급 세대수')
+    expect(housing).not.toHaveTextContent('단지 정보')
+    expect(within(housing).queryByRole('table')).not.toBeInTheDocument()
+    const core = screen.getByRole('heading', { name: '공고 핵심 정보' }).closest('section')!
+    expect(within(core).getByText('공급 세대').parentElement).toHaveTextContent(/^공급 세대공고문 확인$/)
+  })
+
+  it('공고문 확인 전 안내는 공고 사이트 주소가 없으면 링크를, 연결 단지가 없으면 단지 수를 빼고 보인다', () => {
+    render(<HousingAnnouncementDetailPanel onClose={vi.fn()} detail={detail({
+      supplyConfirmed: false, supplyRows: [], supplyHouseholdCount: null, supplyComplexCount: 0,
+      documentLinkUrl: 'javascript:alert(1)',
+    })} />)
+    const housing = screen.getByRole('heading', { name: '단지·주택형' }).closest('section')!
+    expect(within(housing).getByText('공고문을 확인하고 있어요')).toBeVisible()
+    expect(within(housing).queryByRole('link')).not.toBeInTheDocument()
+    expect(housing).not.toHaveTextContent('개 단지')
+  })
+
+  it.each([true, undefined])('공고문으로 확인한 공급정보(%s)는 단지·주택형 표를 보이고 확인 중 안내를 두지 않는다', (supplyConfirmed) => {
     render(<HousingAnnouncementDetailPanel detail={detail({ supplyConfirmed })} onClose={vi.fn()} />)
-    expect(screen.queryByText('공고문 확인 전 정보')).not.toBeInTheDocument()
-    const core = screen.getByRole('heading', { name: '공고 핵심 정보' }).closest('section')!
-    expect(within(core).getByText('공급 세대').parentElement).not.toHaveTextContent('공고문 확인 전')
+    const housing = screen.getByRole('heading', { name: '단지·주택형' }).closest('section')!
+    expect(within(housing).getByRole('table', { name: '새솔마을 주택형별 금액' })).toBeVisible()
+    expect(within(housing).getByText('2개 단지 · 20세대')).toBeVisible()
+    expect(housing).not.toHaveTextContent('공고문을 확인하고 있어요')
+    expect(within(housing).queryByRole('link', { name: '공고 사이트로 이동' })).not.toBeInTheDocument()
   })
 
-  it('확인 전이라도 공급 세대수를 모르면 세대수 옆에 덧붙이지 않는다', () => {
-    render(<HousingAnnouncementDetailPanel detail={detail({ supplyConfirmed: false, supplyHouseholdCount: null })} onClose={vi.fn()} />)
-    const core = screen.getByRole('heading', { name: '공고 핵심 정보' }).closest('section')!
-    expect(within(core).getByText('공급 세대').parentElement).not.toHaveTextContent('공고문 확인 전')
+  it('공고문으로 확인했는데 공급정보가 비어 있으면 확인 중 안내가 아니라 빈 단지 안내를 보인다', () => {
+    render(<HousingAnnouncementDetailPanel
+      detail={detail({ supplyConfirmed: true, supplyRows: [], supplyHouseholdCount: null })} onClose={vi.fn()} />)
+    const housing = screen.getByRole('heading', { name: '단지·주택형' }).closest('section')!
+    expect(within(housing).getByText('단지 정보: 공고문 확인')).toBeVisible()
+    expect(within(housing).getByText('0개 단지 · 공급 세대수: 공고문 확인')).toBeVisible()
+    expect(housing).not.toHaveTextContent('공고문을 확인하고 있어요')
   })
 
   it('신청 대상을 핵심 정보의 한 행으로 표시하고 공백 대상은 제외한다', () => {
@@ -1325,6 +1367,10 @@ function legacySchedule(
   return { scheduleId: 'application', type: 'APPLICATION', typeLabel: '접수', name: null,
     startAt: '2026-09-28T10:00:00', endAt: '2026-09-28T16:10:00', ...overrides }
 }
+
+vi.mock('../../analytics/productAnalytics', async (original) => ({
+  ...await original<typeof import('../../analytics/productAnalytics')>(), captureProductEvent: vi.fn(),
+}))
 
 vi.mock('../../privacy/usePrivacy', () => {
   const notices = [{ key: 'NOTIFICATION_NOTICE', version: 'notification-2026-10-09-v1' }]

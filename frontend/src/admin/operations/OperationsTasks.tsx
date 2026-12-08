@@ -9,7 +9,7 @@ import { useOperationsQuery } from './useOperationsQuery'
 import styles from './OperationsHome.module.css'
 
 /** 사람이 손대야 넘어가는 단계다. 추출 전·대기·확정은 기다리거나 끝난 단계라 강조하지 않는다. */
-const actionStages = new Set<string>(['PDF_MISSING', 'EXTRACTION_FAILED', 'REVIEW_PENDING', 'RECHECK_REQUIRED'])
+const actionStages = new Set<string>(['PDF_MISSING', 'EXTRACTION_FAILED', 'REVIEW_PENDING'])
 
 export function OperationsTasks({ revision }: { revision: number }) {
   const tasks = useOperationsQuery(loadTasksOverview, revision)
