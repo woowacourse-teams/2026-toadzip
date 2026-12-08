@@ -49,8 +49,8 @@ def check() -> None:
 
 
 def stage_extractor(anthropic_key: str, typesafe_key: str | None) -> AnnouncementPdfExtractor:
-    """추출 단계마다 STAGE_MODELS가 정한 모델로 부르는 추출기. 같은 모델을 쓰는 단계는 연결 하나를 함께 쓴다."""
-    clients = {name: Claude(anthropic_key, model=name) for name in set(STAGE_MODELS.values())}
+    """추출 단계마다 STAGE_MODELS가 정한 모델·effort로 부르는 추출기. 둘이 같은 단계는 연결 하나를 함께 쓴다."""
+    clients = {stage: Claude(anthropic_key, model=stage[0], effort=stage[1]) for stage in set(STAGE_MODELS.values())}
     return AnnouncementPdfExtractor(clients[STAGE_MODELS["supply"]], Jev(typesafe_key) if typesafe_key else None,
                                     notice_model=clients[STAGE_MODELS["notice"]],
                                     eligibility_model=clients[STAGE_MODELS["eligibility"]])
