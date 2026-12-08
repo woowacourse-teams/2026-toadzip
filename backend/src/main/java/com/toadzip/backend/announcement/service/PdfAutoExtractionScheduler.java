@@ -111,15 +111,40 @@ public class PdfAutoExtractionScheduler {
         }
     }
 
-    /** PDF 보정 화면(extractionApi.ts preferredPdf)과 같이 공고문 종류, 이름에 공고문·모집공고가 든 첨부, 첫 PDF 순서로 고른다. */
+    /**
+     * PDF 보정 화면(extractionApi.ts preferredPdf)과 같은 순서로 고른다: 공고문 종류 중 이름에 공고문·모집공고가 든 본 공고문, 공고문
+     * 종류인 본 공고문, 공고문 종류인 요약본, 이름에 공고문·모집공고가 든 첨부, 첫 PDF. SH는 접수결과표까지 모든 첨부가 공고문 종류로
+     * 들어와 이름을 먼저 보고, 요약본은 본 공고문보다 내용이 적어 뒤로 둔다.
+     */
     static Optional<AnnouncementAttachment> preferredPdf(List<AnnouncementAttachment> attachments) {
-        List<AnnouncementAttachment> pdfs = attachments.stream()
-                .filter(attachment -> PDF.matcher(attachment.getFileName()).find())
+        List<AnnouncementAttachment> pdfs = pdfs(attachments);
+        List<AnnouncementAttachment> notices = pdfs.stream()
+                .filter(attachment -> attachment.getFileType() == AttachmentType.ANNOUNCEMENT)
                 .toList();
-        return pdfs.stream().filter(attachment -> attachment.getFileType() == AttachmentType.ANNOUNCEMENT).findFirst()
-                .or(() -> pdfs.stream().filter(attachment -> NOTICE_NAME.matcher(attachment.getFileName()).find())
-                        .findFirst())
+        return notices.stream().filter(attachment -> noticeName(attachment) && !summary(attachment)).findFirst()
+                .or(() -> notices.stream().filter(attachment -> !summary(attachment)).findFirst())
+                .or(() -> notices.stream().findFirst())
+                .or(() -> pdfs.stream().filter(PdfAutoExtractionScheduler::noticeName).findFirst())
                 .or(() -> pdfs.stream().findFirst());
+    }
+
+    /** 요약본을 뺀 공고문 종류 PDF가 둘 이상이다. LH가 단지마다 공고문을 따로 붙인 공고로, 하나만 읽으면 나머지 단지가 빠진다. */
+    static boolean hasSeveralNotices(List<AnnouncementAttachment> attachments) {
+        return pdfs(attachments).stream()
+                .filter(attachment -> attachment.getFileType() == AttachmentType.ANNOUNCEMENT && !summary(attachment))
+                .count() > 1;
+    }
+
+    private static List<AnnouncementAttachment> pdfs(List<AnnouncementAttachment> attachments) {
+        return attachments.stream().filter(attachment -> PDF.matcher(attachment.getFileName()).find()).toList();
+    }
+
+    private static boolean noticeName(AnnouncementAttachment attachment) {
+        return NOTICE_NAME.matcher(attachment.getFileName()).find();
+    }
+
+    private static boolean summary(AnnouncementAttachment attachment) {
+        return attachment.getFileName().contains("요약");
     }
 
     private boolean enqueue(long announcementId, AnnouncementAttachment attachment) {
