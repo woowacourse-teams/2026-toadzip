@@ -515,24 +515,64 @@ def test_asset_and_car_amounts_written_on_one_line_are_not_swapped():
     assert "금액(4,563만원)" in reasons and "금액(34,500만원)" in reasons
 
 
-def test_amounts_whose_unit_is_only_in_the_table_header_are_read_by_their_column():
-    """GH 국민임대 자산표는 단위를 머리글('총자산가액(만원)')에만 적고 칸에는 '34,500 이하'만 적는다. 모델은 칸의 숫자만 답한다.
-    머리글 바로 다음 값들에서 그 요건 머리글과 같은 자리의 숫자만 머리글 단위로 읽는다. 열이 뒤바뀐 금액과 가산 줄의 금액은 비운다."""
+# GH 국민임대 자산표. 워커는 근거 쪽 글을 PDF 원문 순서 글과 읽는 순서 글(표는 줄마다 탭) 두 벌로 이어 붙여 대조한다.
+_UNIT_HEADER_TABLE = ("구 분\n총자산가액(만원)\n자동차가액(만원)\n기 본\n34,500 이하\n4,542 이하\n"
+                      "1명(110%)\n37,900 이하\n1명(110%)\n4,996 이하")
+_UNIT_HEADER_TABLE_LINES = ("구 분\t총자산가액(만원)\t자동차가액(만원)\n기 본\t34,500 이하\t4,542 이하\n"
+                            "1명(110%)\t37,900 이하\t1명(110%)\t4,996 이하")
+# 값을 열 차례로 늘어놓은 글. 머리글 다음 값들의 차례가 열의 차례가 아니다.
+_UNIT_HEADER_TABLE_BY_COLUMN = ("구 분\n기 본\n1명(110%)\n총자산가액(만원)\n자동차가액(만원)\n"
+                                "34,500 이하\n37,900 이하\n4,542 이하\n4,996 이하")
+
+
+@pytest.mark.parametrize("page", [
+    _UNIT_HEADER_TABLE,
+    _UNIT_HEADER_TABLE + "\n" + _UNIT_HEADER_TABLE_LINES,
+    # 표 앞 문장에 같은 머리글 낱말이 있어도 열의 자리가 밀리지 않는다.
+    "※ 자동차가액(만원)은 차량기준가액으로 산정합니다.\n" + _UNIT_HEADER_TABLE,
+    # 원문 순서 글이 값을 열 차례로 늘어놓아도 읽는 순서 글의 표로 읽고, 열 차례 글의 다른 줄 값은 받지 않는다.
+    _UNIT_HEADER_TABLE_BY_COLUMN + "\n" + _UNIT_HEADER_TABLE_LINES,
+])
+def test_amounts_whose_unit_is_only_in_the_table_header_are_read_by_their_column(page):
+    """GH 국민임대 자산표는 단위를 머리글('총자산가액(만원)')에만 적고 칸에는 '34,500 이하'만 적는다. 모델은 칸의 숫자만 답하거나
+    머리글 단위를 붙여 답한다. 머리글 줄 바로 아래 값들에서 그 요건 머리글과 같은 자리의 숫자만 머리글 단위로 읽는다.
+    열이 뒤바뀐 금액, 가산 줄의 금액, 머리글과 다른 단위를 붙인 금액은 비운다."""
     text = "기 본 34,500 이하 4,542 이하"
-    page = "구 분\n총자산가액(만원)\n자동차가액(만원)\n기 본\n34,500 이하\n4,542 이하\n1명(110%)\n37,900 이하\n1명(110%)\n4,996 이하"
+    bonus = "1명(110%) 37,900 이하"
 
     result = _normalize([
         {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500", "text": text},
         {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "4,542 이하", "text": text},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500만원", "text": text},
         {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "4,542", "text": text},
         {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "34,500", "text": text},
-        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "37,900", "text": "1명(110%) 37,900 이하"},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "37,900", "text": bonus},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "37,900", "text": bonus},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500원", "text": text},
     ], pages=[page])
 
-    assets, car, swapped_assets, swapped_car, bonus_row = _common(result)
-    assert (assets["maximumKrw"], car["maximumKrw"]) == (345_000_000, 45_420_000)
-    assert (swapped_assets["maximumKrw"], swapped_car["maximumKrw"], bonus_row["maximumKrw"]) == (None, None, None)
-    assert sum("원 단위로 읽지 못한 금액 표기" in warning for warning in result.warnings) == 3
+    assets, car, with_unit, *rejected = _common(result)
+    assert (assets["maximumKrw"], car["maximumKrw"], with_unit["maximumKrw"]) == (345_000_000, 45_420_000, 345_000_000)
+    assert [requirement["maximumKrw"] for requirement in rejected] == [None] * 5
+    assert sum("원 단위로 읽지 못한 금액 표기" in warning for warning in result.warnings) == 4
+    assert any("문구에 없는 금액(34,500원)" in warning for warning in _unverified(result))
+
+
+def test_header_units_are_not_used_when_the_values_cannot_be_placed_under_their_headers():
+    """값을 열 차례로 늘어놓은 글만 있으면 머리글 다음 값이 어느 열인지 알 수 없다. 다른 금액 열('금융자산(만원)')은 열로 세되
+    그 값은 총자산으로 읽지 않는다."""
+    by_column = _normalize([
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500", "text": "34,500 이하"},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "37,900", "text": "37,900 이하"},
+    ], pages=[_UNIT_HEADER_TABLE_BY_COLUMN])
+    text = "기 본 34,500 이하 21,550 이하 4,542 이하"
+    other_column = _normalize([
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "21,550", "text": text},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "4,542", "text": text},
+    ], pages=["구 분\t총자산가액(만원)\t금융자산(만원)\t자동차가액(만원)\n기 본\t34,500 이하\t21,550 이하\t4,542 이하"])
+
+    assert [requirement["maximumKrw"] for requirement in _common(by_column)] == [None, None]
+    assert [requirement["maximumKrw"] for requirement in _common(other_column)] == [None, 45_420_000]
 
 
 def test_a_bare_amount_without_a_unit_header_on_the_page_stays_unread():

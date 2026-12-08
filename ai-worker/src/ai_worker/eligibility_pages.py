@@ -19,7 +19,9 @@ _ELIGIBILITY_TITLE = re.compile(r"^(?:신청자격|입주자격(?!검증)|입주
 _JOINT_TITLE = re.compile(r"신청자격|입주자격(?!검증)")
 _JOINT_TITLE_LENGTH = 20
 # pages의 절 제목 낱말에 없지만 신청자격 절 바로 뒤에 자주 오는 절
-_OTHER_TITLE = re.compile(r"^(?:모집일정|신청일정|사회보장정보시스템)")
+_OTHER_TITLE = re.compile(r"^(?:모집일정|신청일정)")
+# 마침표 없는 제목을 쓰는 GH 공고에서 신청자격 절 바로 뒤에 오는 절. 마침표 꼴 공고는 이 낱말로 시작하는 번호 항목이 신청자격 절 안에 있다.
+_OTHER_TITLE_WITHOUT_PERIOD = re.compile(r"^사회보장정보시스템")
 # 고른 절 사이에 낀 쪽이 이만큼 이하면 함께 읽는다(신청자격과 선정방법 사이의 소득·자산 기준표 절).
 _MAX_GAP = 3
 # 사이에 낀 쪽이 제출서류 절이면 읽지 않는다. 자격 요건이 없고 서류 표가 길다.
@@ -70,8 +72,8 @@ def read(document: pymupdf.Document, texts: list[str], selected: pages.PromptPag
 
 def section_pages(texts: list[str]) -> list[int]:
     """신청자격 절이 걸친 원본 쪽 번호. 절은 제목 쪽부터 다음 절 제목이나 서식 쪽 앞까지다. 절 제목이 없으면 빈 목록이다.
-    '3. 신청자격' 꼴 제목이 없을 때만 마침표 없는 제목(' 4  신 청 자 격')으로 다시 찾는다. 표 칸의 '1 단지', '2 계약'이
-    절 제목으로 읽혀 마침표 꼴 공고의 절이 중간에 끊기지 않게 하려는 것이다."""
+    '3. 신청자격' 꼴 제목이 없을 때만 마침표 없는 제목(' 4  신 청 자 격')으로 다시 찾는다. 표 칸과 번호 목록의
+    '1 단지', '2 입주대상자 발표'도 같은 꼴이라, 마침표 없는 제목은 자격 절 제목만 절의 시작으로 보고 그 절보다 번호가 큰 제목만 끝으로 본다."""
     return _section_pages(texts, without_period=False) or _section_pages(texts, without_period=True)
 
 
@@ -79,19 +81,28 @@ def _section_pages(texts: list[str], without_period: bool) -> list[int]:
     chosen: set[int] = set()
     documents: set[int] = set()
     opened: int | None = None
+    opened_number = 0
     documents_from: int | None = None
     for index, text in enumerate(texts):
         if not pages.is_body_page(text):
             opened = _close(chosen, opened, index - 1)
             continue
-        for title, continued in pages.numbered_headings(text, across_columns=True, without_period=without_period):
-            wanted = bool(_ELIGIBILITY_TITLE.match(title)) or _is_joint_title(title)
-            if not wanted and not pages.is_section_title(title) and not _OTHER_TITLE.match(title):
+        for heading in pages.numbered_headings(text, across_columns=True, without_period=without_period):
+            title = heading.title
+            if without_period:
+                wanted = _is_joint_title(title)
+                other = bool(_OTHER_TITLE_WITHOUT_PERIOD.match(title))
+                if opened is not None and heading.number <= opened_number:
+                    continue
+            else:
+                wanted = bool(_ELIGIBILITY_TITLE.match(title)) or _is_joint_title(title)
+                other = False
+            if not wanted and not other and not pages.is_section_title(title) and not _OTHER_TITLE.match(title):
                 continue
             # 다음 절 제목 위에 앞 절의 마지막 문단이 남아 있으면 그 쪽까지 읽는다.
-            opened = _close(chosen, opened, index if wanted or continued else index - 1)
+            opened = _close(chosen, opened, index if wanted or heading.continued else index - 1)
             if wanted:
-                opened = index
+                opened, opened_number = index, heading.number
             if documents_from is not None:
                 documents.update(range(documents_from, index))
             documents_from = index if _DOCUMENTS_TITLE.match(title) else None

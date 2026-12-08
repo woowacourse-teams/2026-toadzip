@@ -41,8 +41,12 @@ _AMOUNT_IN_TEXT = re.compile(
     r"(?<![\d,억백만천])(?:\d[\d,]*억)?(?:\d[\d,]*백만)?(?:\d[\d,]*만)?(?:\d[\d,]*천)?(?:\d[\d,]*)?원")
 _LIMIT_SUFFIX = re.compile(r"(?:이하|미만|이내|까지)$")
 # 금액 열의 단위를 표 머리글에만 적은 표('총자산가액(만원)', '자동차가액(만원)'). 칸에는 '34,500 이하'처럼 숫자만 있다.
-_UNIT_HEADER = re.compile(r"(총자산|자산|자동차|차량)[가-힣]{0,4}\((백만원|만원|천원|원)\)")
+# 머리글 줄은 '금융자산(만원)'처럼 다른 금액 열도 함께 세어야 값의 자리가 맞는다. 어느 요건의 열인지는 머리글 끝의 낱말로 가린다.
+_UNIT_COLUMN = re.compile(r"([가-힣·]{1,20})\((백만원|만원|천원|원)\)")
+_UNIT_COLUMN_KIND = re.compile(r"(총자산|자동차)[가-힣]{0,4}$")
 _BARE_LIMIT = re.compile(r"(?<![\d,.])(\d[\d,]*)(?:이하|미만)")
+# 머리글 줄과 그 아래 첫 값 사이에 올 수 있는 줄 이름('기본')의 길이
+_ROW_LABEL_LENGTH = 6
 # 민법상 성년(만 19세)은 원문이 나이를 숫자로 적지 않는다.
 _ADULT = re.compile(r"(?<!미)성년")
 _PREVIOUS_YEAR = re.compile(r"전년도|전년|직전\s*연도|직전년도")
@@ -467,17 +471,19 @@ def amount_krw(written: str) -> int | None:
 
 def _amount_in_text(written: str, text: str, page_text: str, words: tuple[str, ...], found: _Numbers) -> int | None:
     """금액은 표기가 아니라 값으로 대조한다(24,500만원 = 245,000,000원). 공고문이 빈칸 양식처럼 '( 24,500 )만원'으로 적어도 같은 금액이다.
+    단위가 표 머리글에만 있는 금액은 머리글 단위로 읽는다(_header_unit_amount).
     문구에 금액이 둘 이상이면('총자산 …원 및 자동차 …원 이하') words(그 요건의 낱말) 바로 뒤 금액이어야 맞는 것으로 본다.
     page_text(근거 쪽 글)에서 그 표기가 더 큰 금액의 일부('3억 3,700만원'의 '3,700만원')면 맞는 것으로 보지 않는다.
     맞지 않아도 읽은 금액을 돌려주고 확인하지 못한 이유를 남긴다."""
     if not written:
         return None
+    value = _header_unit_amount(written, text, page_text, words)
+    if value is not None:
+        return value
     value = amount_krw(written)
     if value is None:
-        value = _header_unit_amount(written, text, page_text, words)
-        if value is None:
-            found.unreadable.append(f"원 단위로 읽지 못한 금액 표기({written})")
-        return value
+        found.unreadable.append(f"원 단위로 읽지 못한 금액 표기({written})")
+        return None
     problem = _amount_problem(value, text, page_text, words)
     if problem:
         found.unverified.append(f"{problem}({written})")
@@ -485,25 +491,46 @@ def _amount_in_text(written: str, text: str, page_text: str, words: tuple[str, .
 
 
 def _header_unit_amount(written: str, text: str, page_text: str, words: tuple[str, ...]) -> int | None:
-    """단위가 표 머리글에만 있는 금액('총자산가액(만원)' 아래 '34,500 이하')을 원으로 바꾼다. 숫자만 적힌 written이 문구에 있고,
-    근거 쪽에서 머리글 바로 다음 값들 가운데 그 요건 머리글과 같은 자리의 숫자일 때만 돌려준다. 총자산과 자동차 열이 뒤바뀐 금액과
-    가산 줄의 금액은 받지 않는다."""
-    number = _LIMIT_SUFFIX.sub("", re.sub(r"\s", "", written))
-    if not re.fullmatch(r"\d[\d,]*", number) or not re.search(rf"(?<![\d,.]){re.escape(number)}(?![\d,.])", re.sub(r"\s", "", text)):
+    """단위가 표 머리글에만 있는 금액('총자산가액(만원)' 아래 '34,500 이하')을 원으로 바꾼다. written의 숫자가 문구에 있고,
+    근거 쪽에서 머리글 줄 바로 아래 값들 가운데 그 요건 머리글과 같은 자리의 숫자일 때만 돌려준다. 총자산과 자동차 열이 뒤바뀐 금액과
+    가산 줄의 금액은 받지 않는다. 모델이 단위를 붙여 답했으면('34,500만원') 그 단위가 머리글 단위와 같아야 한다."""
+    match = re.fullmatch(r"(\d[\d,]*)(백만원|만원|천원|원)?", _LIMIT_SUFFIX.sub("", re.sub(r"\s", "", written)))
+    if not match or not re.search(rf"(?<![\d,.]){re.escape(match[1])}(?![\d,.])", re.sub(r"\s", "", text)):
         return None
+    number, unit = match.groups()
     page = checks.compact_text(page_text)
-    headers = list(_UNIT_HEADER.finditer(page))
-    for header in headers:
-        values = list(_BARE_LIMIT.finditer(page, header.end()))
-        if header[1] not in words or not values:
-            continue
-        earlier = list(_BARE_LIMIT.finditer(page, 0, header.start()))
-        # 같은 표 머리글 줄에 나란한 금액 열들. 그 차례가 다음 값들의 차례다.
-        row = [other for other in headers if (earlier[-1].end() if earlier else 0) <= other.start() < values[0].start()]
-        column = row.index(header)
-        if column < len(values) and values[column][1] == number:
-            return amount_krw(number + header[2])
+    for row in _unit_header_rows(page):
+        for column, value in zip(row, _values_under(page, row)):
+            kind = _UNIT_COLUMN_KIND.search(column[1])
+            if kind and kind[1] in words and value[1] == number and unit in (None, column[2]):
+                return amount_krw(number + column[2])
     return None
+
+
+def _unit_header_rows(page: str) -> list[list[re.Match]]:
+    """공백을 뺀 쪽 글에서 단위가 붙은 머리글이 사이에 다른 글 없이 이어진 묶음들. 한 묶음이 표의 머리글 한 줄이다."""
+    rows: list[list[re.Match]] = []
+    for column in _UNIT_COLUMN.finditer(page):
+        if rows and rows[-1][-1].end() == column.start():
+            rows[-1].append(column)
+        else:
+            rows.append([column])
+    return rows
+
+
+def _values_under(page: str, row: list[re.Match]) -> list[re.Match]:
+    """머리글 줄 바로 아래 첫 줄의 값들을 머리글 차례대로 돌려준다. 값이 머리글에서 멀거나, 머리글이 여럿인데 이어진 값의 수가
+    머리글 수와 다르면(값을 열 차례로 늘어놓은 글) 어느 값이 어느 열인지 알 수 없어 빈 목록이다."""
+    end = row[-1].end()
+    first = _BARE_LIMIT.search(page, end)
+    if first is None or first.start() - end > _ROW_LABEL_LENGTH:
+        return []
+    values = [first]
+    while following := _BARE_LIMIT.match(page, values[-1].end()):
+        values.append(following)
+    if len(row) == 1:
+        return values[:1]
+    return values if len(values) == len(row) else []
 
 
 def _amount_problem(value: int, text: str, page_text: str, words: tuple[str, ...]) -> str | None:
