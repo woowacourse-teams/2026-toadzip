@@ -1074,6 +1074,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         // 수집한 날짜는 접수 TODAY~TODAY+2, 발표 TODAY+5다. 공고문은 세 날짜가 모두 다르다.
         Candidate collected = fixture.candidate(collectedNotice(RentalType.HAPPY_HOUSING, RecruitmentType.NEW));
         long id = collected.notice().getId();
+        change(id, "source_fingerprint = 'collected-source'");
         ObjectNode tree = fixture.passedExtraction(collected);
         tree.withObject("data").withObject("announcement")
                 .put("applicationStartDate", TODAY.plusDays(1).toString())
@@ -1099,6 +1100,31 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         }
         assertThat(notice.isSupplyConfirmed()).isEqualTo(mode.equals("APPLY"));
         assertThat(notice.getPostedDate()).isEqualTo(TODAY);
+        // 공고문 날짜로 바꾼 차이는 확인한 원천으로 남겨, 같은 기관 값으로 다시 정제해도 원천 검토로 알리지 않는다.
+        assertThat(jdbc.sql("SELECT source_review_acknowledged_fingerprint FROM announcements WHERE id = ?").param(id)
+                .query(String.class).optional()).isEqualTo(
+                        mode.equals("APPLY") ? Optional.of("collected-source") : Optional.<String>empty());
+    }
+
+    @Test
+    void 정정공고는_수집한_접수_날짜와_PDF_날짜가_다르면_보류하고_수집한_날짜를_그대로_둔다() {
+        // 정정공고는 공고일로 같은 공고문인지 견주지 못해, 원공고문을 다시 붙인 정정공고의 옛 날짜가 정정된 날짜를 덮을 수 있다.
+        Candidate collected = fixture.candidate(collectedNotice(RentalType.HAPPY_HOUSING, RecruitmentType.NEW));
+        long id = collected.notice().getId();
+        change(id, "status = 'CORRECTION'");
+        ObjectNode tree = fixture.passedExtraction(collected);
+        tree.withObject("data").withObject("announcement").put("applicationEndDate", TODAY.plusDays(4).toString());
+        long job = fixture.succeededJob(collected, tree);
+
+        publication.process();
+
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.get("outcome")).isEqualTo("REVIEW");
+            assertThat(decision.get("reason")).isEqualTo("기존 값과 PDF가 다릅니다: applicationEndDate");
+        });
+        Announcement notice = announcements.findById(id).orElseThrow();
+        assertThat(notice.getApplicationEndDate()).isEqualTo(TODAY.plusDays(2));
+        assertThat(notice.isSupplyConfirmed()).isFalse();
     }
 
     @ParameterizedTest
@@ -1126,6 +1152,12 @@ class PdfAutoExtractionSchedulerIntegrationTest {
             assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo(outcome);
             if (outcome.equals("REVIEW")) {
                 assertThat(decision.get("reason")).isEqualTo("수집한 공고일과 PDF 모집공고일이 다릅니다.");
+            }
+            // 공고일이 다른 정정공고는 공고만 공개하고, 공고일로 계산하는 신청자격은 기준일을 확인하게 남긴다.
+            if (status.equals("CORRECTION")) {
+                assertThat(decision.get("eligibility_status")).isEqualTo("REVIEW");
+                assertThat(decision.get("reason")).isEqualTo("공고 보정 완료 · 정정공고의 공고일이 공고문의 모집공고일과 "
+                        + "다릅니다. 신청자격 기준일을 확인하세요.");
             }
         });
         Announcement notice = announcements.findById(id).orElseThrow();

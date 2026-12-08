@@ -72,6 +72,26 @@ class AnnouncementSourceUpdateTest {
     }
 
     @Test
+    void 자동_공개가_공고문으로_값을_정한_뒤에는_같은_원천과의_차이로_원천_확인을_남기지_않고_원천이_바뀌면_켠다() {
+        Announcement announcement = announcement("기존 공고명");
+        announcement.observeSourceValues(List.of("접수 8월 10일"));
+        announcement.acknowledgeSourceAsOfNotice();
+        announcement.confirmSupply();
+
+        // 정제는 기관 값이 저장값과 다르면 원천 확인을 켠 뒤 마지막에 원천 지문을 남긴다.
+        assertThat(announcement.updateFromLh(changedValues())).isFalse();
+        assertThat(announcement.isSourceReviewRequired()).isTrue();
+        announcement.observeSourceValues(List.of("접수 8월 10일"));
+
+        assertThat(announcement.isSourceReviewRequired()).isFalse();
+
+        announcement.updateFromLh(changedValues());
+        announcement.observeSourceValues(List.of("접수 8월 12일"));
+
+        assertThat(announcement.isSourceReviewRequired()).isTrue();
+    }
+
+    @Test
     void 관리자가_확인한_원천과_같은_원천이면_정제가_켠_원천_확인을_다시_끄고_원천이_바뀌면_다시_켠다() {
         Announcement announcement = announcement("기존 공고명");
         announcement.confirmSupply();

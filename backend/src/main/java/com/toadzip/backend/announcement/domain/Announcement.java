@@ -556,6 +556,14 @@ public class Announcement {
         adminUpdatedAt = java.time.Instant.now();
     }
 
+    /**
+     * 자동 공개가 공고문으로 값을 정했다. 그때 기관 값과 달라진 것(공고문 날짜로 바꾼 접수·발표일)은 공고문으로 확인한 차이라, 기관
+     * 원천이 다시 바뀔 때까지 원천 검토로 알리지 않는다.
+     */
+    public void acknowledgeSourceAsOfNotice() {
+        sourceReviewAcknowledgedFingerprint = sourceFingerprint;
+    }
+
     private static String fingerprint(List<String> values) {
         String joined = String.join("\u001e", values.stream().map(value -> Objects.toString(value, "")).toList());
         try {
