@@ -67,7 +67,8 @@
 .error p, .notice p { margin:0 0 var(--ds-space-2); }
 .dismissible { display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3); padding-block:var(--ds-space-1); }
 .page .dismissible p { margin:0; }
-:global(.admin-layout):has(.page[data-focused=true]) { grid-template-columns:minmax(0,1fr); }
+:global(.admin-layout):has(.page[data-focused=true]) { grid-template-columns:minmax(0,1fr); grid-template-areas:"brand" "main"; }
+:global(.admin-layout):has(.page[data-focused=true]) :global(.admin-header) { background:transparent; }
 :global(.admin-layout):has(.page[data-focused=true]) > :global(.admin-navigation), :global(.admin-layout):has(.page[data-focused=true]) :global(.admin-header) button[aria-controls] { display:none; }
 :global(.admin-layout) :global(.admin-content):has(> .page[data-focused=true]) { max-width:none; padding:var(--ds-space-4) var(--ds-space-5) 0; }
 .page[data-focused=true] { display:flex; flex-direction:column; height:calc(100dvh - 90px); min-height:550px; }

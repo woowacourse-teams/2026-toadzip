@@ -1,7 +1,7 @@
 import { ListFilters } from '../shared/ListFilters'
 import { applicationStatusFilters, attentionReasons, processingStages } from './listFilterLabels'
 import { ListPagination } from './ListPagination'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getManagementDetail, getManagementPage, managementResourcePath, requestManagementApi } from './api'
 import type { ManagementPage, ManagementResource } from './managementContract'
@@ -13,7 +13,7 @@ import { verificationStatuses } from './complexVerificationContract'
 import { verificationStatusLabels } from './complexVerificationPresentation'
 import { useConfirm } from '../shared/ConfirmDialog'
 
-export function ManagementList({ resource, embedded = false, compact = false, refresh = 0 }: { resource: ManagementResource; embedded?: boolean; compact?: boolean; refresh?: number }) {
+export function ManagementList({ resource, embedded = false, compact = false, refresh = 0, action }: { resource: ManagementResource; embedded?: boolean; compact?: boolean; refresh?: number; action?: ReactNode }) {
   const [params, setParams] = useSearchParams()
   const [loaded, setLoaded] = useState<{ query: string; filters: string; page: ManagementPage } | null>(null)
   const [failure, setFailure] = useState<{ query: string; message: string } | null>(null)
@@ -151,7 +151,12 @@ export function ManagementList({ resource, embedded = false, compact = false, re
     {error ? <div role="alert" className="admin-alert"><p>{error}</p><button onClick={() => setAttempt(value => value + 1)}>다시 불러오기</button></div> : null}
     <div className={styles.results} aria-busy={pending}>
       {pending ? <p role="status" className={page ? styles.loading : undefined}>목록을 불러오는 중…</p> : null}
-      {page ? <><p className={`ingest-meta ${styles.resultCount}`}>등록일 최신순 · 총 {page.totalElements.toLocaleString('ko-KR')}건</p>{!compact && checked.size > 0 && <div className={styles.bulkBar} data-active={checked.size > 0 || undefined}>
+      {/* 건수 줄 오른쪽에 화면이 준 동작(추가 버튼)을 둔다. 휴지통에는 추가할 수 없어 숨긴다. */}
+      {page || (action && !trashView) ? <div className={styles.resultBar}>
+        {page ? <p className={`ingest-meta ${styles.resultCount}`}>등록일 최신순 · 총 {page.totalElements.toLocaleString('ko-KR')}건</p> : null}
+        {trashView ? null : action}
+      </div> : null}
+      {page ? <>{!compact && checked.size > 0 && <div className={styles.bulkBar} data-active={checked.size > 0 || undefined}>
           <span>{checked.size}개 선택</span>
           <button type="button" className={trashView ? 'admin-tonal' : 'admin-danger'} disabled={!checked.size || bulkBusy} onClick={() => void bulk()}>{bulkBusy ? '처리 중…' : trashView ? '선택 복구' : '선택 삭제'}</button>
         </div>}

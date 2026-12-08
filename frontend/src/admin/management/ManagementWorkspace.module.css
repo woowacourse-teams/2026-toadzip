@@ -21,7 +21,7 @@
 /* 전체 목록은 남은 화면 높이를 채워 표만 스크롤한다. 필터를 펼쳐 내용이 더 길면 표 최소 높이(240px)를 지키고 아래로 늘어난다.
    표 높이를 0에서 키워 행 수만큼 늘어나지 않게 한다. */
 @media (min-width: 701px) {
-  .workspace:has(> .body:not(.withEditor)) { display: flex; flex-direction: column; height: max(560px, calc(100dvh - 148px)); }
+  .workspace:has(> .body:not(.withEditor)) { display: flex; flex-direction: column; height: max(560px, calc(100dvh - var(--admin-content-top, 14px) - 76px)); }
   .body:not(.withEditor),
   .body:not(.withEditor) > .listPane,
   .body:not(.withEditor) > .listPane > :global(.management-page),
