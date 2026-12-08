@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import com.toadzip.backend.announcement.domain.PdfExtractionInput;
 import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrection;
 import com.toadzip.backend.announcement.dto.correction.SupplyCorrection;
 import com.toadzip.backend.announcement.dto.correction.SupplySheetInput;
@@ -28,7 +27,6 @@ import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDeta
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceSnapshot;
 import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
-import com.toadzip.backend.ingest.lh.refinement.domain.LhSourceIdentifier;
 import com.toadzip.backend.ingest.lh.refinement.service.LhScheduleAttachmentWriter;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
@@ -56,8 +54,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * LH 공고 정제로 만든 공고의 공급표 보정. LH 공급 원천 행은 저장하지 않고 작업실의 검산용 참고(sourceReference)로만 보이며, PDF 보정은
- * 원천 행 수와 상관없이 공급표의 주택형·칸·모집수를 고친다.
+ * LH 공고 정제로 만든 공고의 공급표 보정. LH 공급 원천 행은 공급표에 쓰지 않고, 관리자가 공고문으로 쓴 공급표의 주택형·칸·모집수를
+ * 보정이 고친다. 정본을 확정한 공고는 재정제가 공급표와 기본 정보를 덮지 않는다.
  */
 @SpringBootTest(properties = "spring.main.web-application-type=servlet")
 @ActiveProfiles("test")
@@ -81,7 +79,6 @@ class LhSupplyAreaCorrectionIntegrationTest {
     @Autowired private HousingTypeRepository types;
     @Autowired private AnnouncementRepository announcements;
     @Autowired private JdbcClient jdbc;
-    @Autowired private PdfExtractionInputs extractionInputs;
     @Autowired private ObjectMapper json;
     @MockitoSpyBean private NotificationOutboxRepository outbox;
     @MockitoSpyBean private LhScheduleAttachmentWriter scheduleWriter;
@@ -120,20 +117,14 @@ class LhSupplyAreaCorrectionIntegrationTest {
     }
 
     @Test
-    void LH가_신청자_묶음마다_나눈_세_줄은_주택형_하나의_공급대상_칸이_되고_PDF_보정은_칸_모집수만_고친다() throws Exception {
-        var type36 = types.save(HousingType.createFromMyHome(complex, "complex-747:36", "36A", new BigDecimal("36.8500"), null));
-        long id = refinedAnnouncement(supply("36A형(고령자)", "36.8500", "62"), supply("36A형(신혼부부·한부모가족)", "36.85", "388"),
-                supply("36A형(청년)", "36.8500", "116"));
+    void PDF_보정은_공급대상_칸의_모집수만_고치고_주택형과_공급대상과_칸은_같은_개체로_둔다() throws Exception {
+        types.save(HousingType.createFromMyHome(complex, "complex-747:36", "36A", new BigDecimal("36.8500"), null));
+        long id = announcementWithSheet(cell("36A형", "36.85", "고령자", 62), cell("36A형", "36.85", "신혼부부·한부모가족", 388),
+                cell("36A형", "36.85", "청년", 116));
         var workspace = jsonCorrections.workspace(id);
         var sheet = workspace.supply().sheet();
-        assertThat(sheet.housingTypes()).singleElement()
-                .satisfies(type -> assertThat(type.housingTypeId()).isEqualTo(type36.getId()));
         assertThat(winners(sheet)).containsExactlyInAnyOrderEntriesOf(Map.of("고령자", 62, "신혼부부·한부모가족", 388, "청년", 116));
-        // 원천 행은 저장하지 않고 검산용으로만 보인다.
-        assertThat(workspace.supply().sourceReference()).extracting(SupplyCorrection.SourceReference::typeName,
-                SupplyCorrection.SourceReference::householdCount)
-                .containsExactly(tuple("36A형(고령자)", 62), tuple("36A형(신혼부부·한부모가족)", 388), tuple("36A형(청년)", 116));
-        // 공고문이 고령자 모집수를 60으로 적었다. 원천 합(566)과 달라도 칸 모집수로 저장한다.
+        // 공고문이 고령자 모집수를 60으로 적었다.
         var input = SupplySheetInputs.withQuota(SupplySheetInputs.of(sheet), SupplyQuota.Kind.WINNER, 60, cellKey(sheet, "고령자"));
         var request = jsonRequest(workspace, input);
 
@@ -152,8 +143,9 @@ class LhSupplyAreaCorrectionIntegrationTest {
     }
 
     @Test
-    void 같은_주택타입을_가리키는_신청형이_다른_LH_행은_신청형마다_주택형이고_같은_신청형의_새_주택형은_거절한다() {
-        long id = refinedAnnouncement(supply("059.9100A", "59.9100", "25"), supply("059.9100C(주거약자)", "59.9100", "4"));
+    void 같은_주택타입을_가리키는_신청형이_다른_주택형은_신청형마다_두고_같은_신청형의_새_주택형은_거절한다() {
+        long id = announcementWithSheet(cell("059.9100A", "59.91", "전체", 25),
+                cell("059.9100C(주거약자)", "59.91", "전체", 4));
         var workspace = supplyCorrections.workspace(id);
         var sheet = workspace.sheet();
         assertThat(sheet.housingTypes()).extracting(SupplySheetView.HousingType::name, SupplySheetView.HousingType::housingTypeId)
@@ -177,7 +169,7 @@ class LhSupplyAreaCorrectionIntegrationTest {
 
     @Test
     void 주택형을_정하지_않고_전용면적만_준_새_주택형은_서버가_같은_면적_주택형을_고르거나_새로_만든다() {
-        long id = refinedAnnouncement(supply("059.9100A", "59.9100", "25"));
+        long id = announcementWithSheet(cell("059.9100A", "59.91", "전체", 25));
         var workspace = supplyCorrections.workspace(id);
         var base = workspace.sheet().housingTypes().getFirst();
         // 둘째 자리까지 같으면 같은 주택형이다(59.931 → 59.93).
@@ -208,8 +200,8 @@ class LhSupplyAreaCorrectionIntegrationTest {
     }
 
     @Test
-    void 주택형이_없던_LH_주택형에_PDF_면적을_주면_새_주택형을_만들어_연결하고_연결을_끊은_요청은_다시_채우지_않는다() {
-        long id = refinedAnnouncement(supply("084.9600A", "84.9600", "7"));
+    void 주택타입이_없던_주택형에_PDF_면적을_주면_새_주택타입을_만들어_연결하고_연결을_끊은_요청은_다시_채우지_않는다() {
+        long id = announcementWithSheet(cell("084.9600A", null, "전체", 7));
         var workspace = supplyCorrections.workspace(id);
         var type = workspace.sheet().housingTypes().getFirst();
         assertThat(type.housingTypeId()).isNull();
@@ -230,29 +222,8 @@ class LhSupplyAreaCorrectionIntegrationTest {
     }
 
     @Test
-    void PDF_추출_입력은_작업실과_같은_LH_공급_원천_행을_담는다() {
-        long id = refinedAnnouncement(supply("공공임대", "", "240"), supply("059.9300B", "59.9300", "15"));
-        // 공고목록 조건과 다른 요청으로 나중에 받은 공급 원천은 정제와 작업실이 쓰지 않으므로 추출 입력에도 담지 않는다.
-        lhStorage.replaceSupplies(PAN_ID, new LhAnnouncementRequest(PAN_ID, "03", "06", "10", "064").requestDescription(),
-                List.of(LhSourceViews.supply(0, PAN_ID, supply("다른 요청", "84.0000", "9"))));
-
-        var input = extractionInputs.read(id);
-
-        String firstRow = LhSourceIdentifier.supply(PAN_ID, 0);
-        String second = LhSourceIdentifier.supply(PAN_ID, 1);
-        assertThat(input.sourceSupplyRows()).extracting(PdfExtractionInput.SourceSupplyRow::source,
-                PdfExtractionInput.SourceSupplyRow::rowIdentifier, PdfExtractionInput.SourceSupplyRow::typeName,
-                PdfExtractionInput.SourceSupplyRow::suppliedUnitCount)
-                .containsExactly(tuple("LH", firstRow, "공공임대", "240"), tuple("LH", second, "059.9300B", "15"));
-        assertThat(supplyCorrections.workspace(id).sourceReference()).extracting(SupplyCorrection.SourceReference::typeName,
-                SupplyCorrection.SourceReference::exclusiveArea, SupplyCorrection.SourceReference::householdCount)
-                .containsExactly(tuple("공공임대", null, 240), tuple("059.9300B", new BigDecimal("59.93"), 15));
-        assertThat(extractionInputs.read(-1L).sourceSupplyRows()).isEmpty();
-    }
-
-    @Test
     void 같은_작업_번호_재전송은_다시_저장하지_않고_PDF_보정한_공고는_LH_재정제가_공급표를_바꾸지_않는다() {
-        long id = refinedAnnouncement(supply("059.9100A", "59.9100", "25"));
+        long id = announcementWithSheet(cell("059.9100A", "59.91", "전체", 25));
         var workspace = supplyCorrections.workspace(id);
         var sheet = workspace.sheet();
         var type = sheet.housingTypes().getFirst();
@@ -296,7 +267,6 @@ class LhSupplyAreaCorrectionIntegrationTest {
         assertThat(schedules(id)).isEqualTo(schedules);
         assertThat(after.isSourceReviewRequired()).isTrue();
         assertThat(supplyCorrections.workspace(id).sheet()).isEqualTo(saved);
-        assertThat(after.isSupplyRecheckRequired()).isTrue();
     }
 
     @Test
@@ -352,18 +322,28 @@ class LhSupplyAreaCorrectionIntegrationTest {
     }
 
     @Test
-    void 관리자가_원천_변경_확인을_마친_LH_공고는_접수처_연락처만_바뀌어도_다시_표시한다() throws Exception {
+    void PDF로_확정한_LH_공고는_LH_상세에_접수처가_생기거나_바뀌어도_접수처를_저장하지_않고_원천_확인을_켜지_않는다()
+            throws Exception {
         long id = confirmedAnnouncement();
+        List<String> places = receptionPlaces(id);
+
         details(PAN_ID, 20, null, "1600-1004");
         refinement.refineAll();
-        acknowledge(id);
-        refinement.refineAll();
+
         assertThat(announcements.findById(id).orElseThrow().isSourceReviewRequired()).isFalse();
 
         details(PAN_ID, 20, null, "1600-1005");
         refinement.refineAll();
 
-        assertThat(announcements.findById(id).orElseThrow().isSourceReviewRequired()).isTrue();
+        assertThat(announcements.findById(id).orElseThrow().isSourceReviewRequired()).isFalse();
+        assertThat(receptionPlaces(id)).isEqualTo(places);
+    }
+
+    private List<String> receptionPlaces(long announcementId) {
+        return jdbc.sql("""
+                SELECT name || ' ' || COALESCE(contact, '') FROM announcement_reception_places
+                WHERE announcement_id = ? ORDER BY 1
+                """).param(announcementId).query(String.class).list();
     }
 
     private void acknowledge(long id) {
@@ -372,7 +352,7 @@ class LhSupplyAreaCorrectionIntegrationTest {
 
     /** 기본 정보는 고치지 않고 공고문 보정만 적용해 정본을 확정한 LH 공고다. */
     private long confirmedAnnouncement() throws Exception {
-        long id = refinedAnnouncement(supply("059.9100A", "59.9100", "25"));
+        long id = announcementWithSheet(cell("059.9100A", "59.91", "전체", 25));
         var workspace = jsonCorrections.workspace(id);
         var request = jsonRequest(workspace, SupplySheetInputs.of(workspace.supply().sheet()));
         jsonCorrections.apply(id, new AnnouncementJsonCorrection.Apply(request,
@@ -429,17 +409,48 @@ class LhSupplyAreaCorrectionIntegrationTest {
                 .collect(Collectors.toMap(quota -> cellLabels.get(quota.members().getFirst()), SupplySheetView.Quota::count));
     }
 
-    private long refinedAnnouncement(LhAnnouncementSupplySourceSnapshot... rows) {
+    /** 공급표 칸 하나: 주택형(신청형) 이름과 전용면적(모르면 null), 공급대상 표기, 그 칸의 모집수. */
+    private record SheetCell(String typeName, String area, String target, int count) {
+    }
+
+    private static SheetCell cell(String typeName, String area, String target, int count) {
+        return new SheetCell(typeName, area, target, count);
+    }
+
+    /**
+     * LH 정제로 만든 공고에 관리자가 작업실에서 공고문의 공급표(정본)를 처음 쓴다. 정제는 공급표를 쓰지 않으므로 보정할 공급표는 이렇게
+     * 생긴다. 같은 주택형 이름의 칸은 한 주택형에 든다.
+     */
+    private long announcementWithSheet(SheetCell... cells) {
         publish(PAN_ID);
         details(PAN_ID);
-        supplies(rows);
+        supplies(supply("059.9100A", "59.9100", "25"));
         refinement.refineAll();
         long id = announcements.findAllByLhPanIdOrderByIdAsc(PAN_ID).getFirst().getId();
-        // 정제는 준비 줄만 쓴다. 보정은 준비 데이터로 시작한 공고 공급표(정본)를 고친다.
         var workspace = supplyCorrections.workspace(id);
-        supplyCorrections.startFromStaging(id,
-                new SupplyCorrection.StartFromStaging(workspace.snapshotToken(), workspace.stagingToken()), "operator");
+        assertThat(workspace.sheet().housingTypes()).isEmpty();
+        SupplySheetInput sheet = SupplySheetInputs.of(workspace.sheet());
+        List<String> typeNames = new ArrayList<>();
+        for (int index = 0; index < cells.length; index++) {
+            SheetCell cell = cells[index];
+            String typeKey = "new:type:" + cell.typeName();
+            if (!typeNames.contains(cell.typeName())) {
+                typeNames.add(cell.typeName());
+                sheet = SupplySheetInputs.plus(sheet, SupplySheetInputs.newHousingType(typeKey, null, COMPLEX_NAME,
+                        complex.getId(), cell.typeName(), area(cell), typeNames.size() - 1));
+            }
+            sheet = SupplySheetInputs.plusCell(sheet, "new:cell:" + index, typeKey, new SupplySheetInput.Target(
+                    "new:target:" + cell.target(), null, cell.target(), null, null, index), cell.count());
+        }
+        applySupply(id, request(workspace, sheet));
         return id;
+    }
+
+    private static BigDecimal area(SheetCell cell) {
+        if (cell.area() == null) {
+            return null;
+        }
+        return new BigDecimal(cell.area());
     }
 
     private boolean supplyConfirmed(long id) {

@@ -43,16 +43,6 @@ public final class SupplySheetDraft {
         return housingTypes;
     }
 
-    /** 주택형 key별로 공고 단지 ID를 정한 같은 공급표. 정한 key가 아닌 주택형은 그대로다. */
-    public SupplySheetDraft withAnnouncementComplexIds(Map<String, Long> announcementComplexIds) {
-        return of(housingTypes.stream().map(type -> announcementComplexIds.containsKey(type.key())
-                ? new HousingTypeRow(type.key(), type.supplyRowId(), announcementComplexIds.get(type.key()),
-                        type.housingComplexId(), type.housingTypeId(), type.complexName(), type.typeName(),
-                        type.exclusiveArea(), type.supplyArea(), type.expectedMoveInMonth(), type.supplyPnu(),
-                        type.supplyCategory(), type.displayOrder())
-                : type).toList(), targets, cells, quotas, leases);
-    }
-
     public List<Target> targets() {
         return targets;
     }

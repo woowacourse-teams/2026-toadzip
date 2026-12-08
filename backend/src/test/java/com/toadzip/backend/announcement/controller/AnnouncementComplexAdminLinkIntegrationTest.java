@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
@@ -38,6 +37,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -363,13 +363,14 @@ class AnnouncementComplexAdminLinkIntegrationTest {
                 Long.class, id)).isOne();
     }
 
-    /** 준비 데이터로 정본을 시작할 때처럼 준비 단지의 연결을 물려받은 정본 공고 단지. */
+    /** 예전 자동·이관 연결이 남아 있는 정본 공고 단지. 지금은 관리자 연결만 새로 생기므로 저장된 상태를 직접 만든다. */
     private static AnnouncementComplex linkedAnnouncementComplex(Announcement announcement, String name, String address,
             HousingComplex linked, ComplexLinkMethod method, String actor, Instant at) {
-        var agency = AgencyComplex.observe(announcement, name, address, null);
-        agency.linkBySource(linked, method, actor, at);
         var complex = AnnouncementComplex.declare(announcement, name, address, null);
-        complex.inheritLink(agency);
+        ReflectionTestUtils.setField(complex, "housingComplex", linked);
+        ReflectionTestUtils.setField(complex, "linkMethod", method);
+        ReflectionTestUtils.setField(complex, "linkedBy", actor);
+        ReflectionTestUtils.setField(complex, "linkedAt", at);
         return complex;
     }
 

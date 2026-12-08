@@ -437,7 +437,6 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
-            differentEndDate     | 기존 값과 PDF가 다릅니다: applicationEndDate
             existingSupplyRows   | 기존 공급표가 있어 교체·삭제 검토가 필요합니다.
             versionRaised        | 공고·원천이 변경되었거나 이미 검토 중입니다.
             adminModified        | 공고·원천이 변경되었거나 이미 검토 중입니다.
@@ -451,10 +450,6 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     void 이미_값이_있거나_작업_뒤에_바뀐_공고는_보류하고_기존_값을_그대로_둔다(String scenario, String reason) {
         Candidate candidate = fixture.candidate();
         long id = candidate.notice().getId();
-        if (scenario.equals("differentEndDate")) {
-            jdbc.sql("UPDATE announcements SET application_end_date = ? WHERE id = ?")
-                    .params(TODAY.plusDays(3), id).update();
-        }
         if (scenario.equals("existingSupplyRows")) {
             unconfirmedSupplyRow(candidate);
         }
@@ -1068,6 +1063,76 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         assertThat(decisionsOf(job)).singleElement().satisfies(decision ->
                 assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo("PUBLISHED"));
         assertThat(scheduleRows(id)).extracting(row -> row.get("name")).containsExactly("계약 체결", "입주");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            APPLY  | CONFIRMED
+            SHADOW | WOULD_CONFIRM
+            """)
+    void 수집한_접수_발표_날짜가_PDF와_달라도_보류하지_않고_적용할_때_PDF_날짜로_바꾼다(String mode, String outcome) {
+        // 수집한 날짜는 접수 TODAY~TODAY+2, 발표 TODAY+5다. 공고문은 세 날짜가 모두 다르다.
+        Candidate collected = fixture.candidate(collectedNotice(RentalType.HAPPY_HOUSING, RecruitmentType.NEW));
+        long id = collected.notice().getId();
+        ObjectNode tree = fixture.passedExtraction(collected);
+        tree.withObject("data").withObject("announcement")
+                .put("applicationStartDate", TODAY.plusDays(1).toString())
+                .put("applicationEndDate", TODAY.plusDays(4).toString())
+                .put("winnerAnnouncementDate", TODAY.plusDays(9).toString());
+        long job = fixture.succeededJob(collected, tree);
+        if (mode.equals("SHADOW")) {
+            jdbc.sql("UPDATE ai_jobs SET input=jsonb_set(input, '{publication,mode}', '\"SHADOW\"') WHERE id=?")
+                    .param(job).update();
+        }
+
+        publication.process();
+
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision ->
+                assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo(outcome));
+        Announcement notice = announcements.findById(id).orElseThrow();
+        List<LocalDate> dates = List.of(notice.getApplicationStartDate(), notice.getApplicationEndDate(),
+                notice.getWinnerAnnouncementDate());
+        if (mode.equals("APPLY")) {
+            assertThat(dates).containsExactly(TODAY.plusDays(1), TODAY.plusDays(4), TODAY.plusDays(9));
+        } else {
+            assertThat(dates).containsExactly(TODAY, TODAY.plusDays(2), TODAY.plusDays(5));
+        }
+        assertThat(notice.isSupplyConfirmed()).isEqualTo(mode.equals("APPLY"));
+        assertThat(notice.getPostedDate()).isEqualTo(TODAY);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "없음", textBlock = """
+            ORIGINAL   | 다름 | REVIEW
+            CORRECTION | 다름 | PUBLISHED
+            ORIGINAL   | 없음 | PUBLISHED
+            """)
+    void 원공고만_PDF_모집공고일이_수집한_공고일과_다르면_보류하고_정정공고이거나_PDF에_공고일이_없으면_수집한_공고일_그대로_공개한다(
+            String status, String pdfPostedDate, String outcome) {
+        Candidate candidate = fixture.candidate();
+        long id = candidate.notice().getId();
+        change(id, "status = '" + status + "'");
+        ObjectNode tree = fixture.passedExtraction(candidate);
+        if (pdfPostedDate == null) {
+            tree.withObject("data").withObject("announcement").putNull("postedDate");
+        } else {
+            tree.withObject("data").withObject("announcement").put("postedDate", TODAY.minusDays(7).toString());
+        }
+        long job = fixture.succeededJob(candidate, tree);
+
+        publication.process();
+
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo(outcome);
+            if (outcome.equals("REVIEW")) {
+                assertThat(decision.get("reason")).isEqualTo("수집한 공고일과 PDF 모집공고일이 다릅니다.");
+            }
+        });
+        Announcement notice = announcements.findById(id).orElseThrow();
+        assertThat(notice.isPublished()).isEqualTo(outcome.equals("PUBLISHED"));
+        assertThat(notice.isSupplyConfirmed()).isEqualTo(outcome.equals("PUBLISHED"));
+        // 공고일은 어느 경우에도 공고문 값으로 바꾸지 않는다.
+        assertThat(notice.getPostedDate()).isEqualTo(TODAY);
     }
 
     @Test

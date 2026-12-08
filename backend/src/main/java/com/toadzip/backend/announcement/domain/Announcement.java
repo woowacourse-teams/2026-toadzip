@@ -159,21 +159,10 @@ public class Announcement {
     private String lhPanId;
 
     /**
-     * 공고 공급표(정본)를 관리자가 처음 쓴 시각(PDF 보정·작업실 적용, 등록, JSON 등록, 준비 데이터로 정본 시작). 비어 있으면 공개·관리
-     * 조회는 기관 준비 데이터(agency_supply_lines)를 보인다. 한번 세우면 정본 행을 다 지워도 준비 데이터로 돌아가지 않는다.
+     * 공고 공급표(정본)를 처음 쓴 시각(PDF 보정·자동 공개·작업실 적용, 등록, JSON 등록). 비어 있으면 공급정보가 없는 공고다(기관 API의
+     * 공급 값은 쓰지 않는다). 한번 세우면 정본 행을 다 지워도 확정 전으로 돌아가지 않는다.
      */
     private java.time.Instant supplyConfirmedAt;
-
-    /** 마지막 정제가 본 LH·GH 공급 원천 지문. 정본을 확정한 뒤 원천이 바뀌었는지 판단하는 기준이다. 한 공고는 한 기관 원천만 가진다. */
-    @Column(length = 64)
-    private String lhSupplyFingerprint;
-
-    @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
-    private boolean supplyRecheckRequired;
-
-    @Column(nullable = false)
-    private boolean lhReceptionPlaceOwned;
 
     @Column(nullable = false, updatable = false)
     private long viewCount;
@@ -409,78 +398,6 @@ public class Announcement {
         return true;
     }
 
-    public boolean updateFromMyHome(
-            String previousSourceAnnouncementIdentifier,
-            Announcement previousAnnouncement,
-            String name,
-            AnnouncementPublicationType status,
-            RentalType supplyType,
-            RecruitmentType recruitmentType,
-            AgencyCode provider,
-            LocalDate postedDate,
-            LocalDate applicationStartDate,
-            LocalDate applicationEndDate,
-            LocalDate winnerAnnouncementDate,
-            String originalUrl,
-            List<ReceptionPlace> receptionPlaces
-    ) {
-        if (applicationScheduleReviewed) {
-            applicationStartDate = this.applicationStartDate;
-            applicationEndDate = this.applicationEndDate;
-        }
-        if (lhPanIdReviewed && provider != AgencyCode.LH) {
-            throw new IllegalArgumentException("확인된 LH 공고의 기관을 바꿀 수 없습니다.");
-        }
-        if (revisionEvidenceUrl != null) {
-            previousSourceAnnouncementIdentifier = this.previousSourceAnnouncementIdentifier;
-            previousAnnouncement = this.previousAnnouncement;
-            if (status != AnnouncementPublicationType.CANCELLATION) {
-                status = this.status;
-            }
-        }
-        boolean remainsLh = provider == AgencyCode.LH;
-        boolean preserveLhCorrection = remainsLh && lhPanId != null;
-        boolean preserveLhReceptionPlace = remainsLh && lhReceptionPlaceOwned;
-        String ownedCorrectionReason = preserveLhCorrection ? correctionCancellationReason : null;
-        List<ReceptionPlace> ownedReceptionPlaces = preserveLhReceptionPlace ? this.receptionPlaces : receptionPlaces;
-        Announcement incoming = new Announcement(
-                sourceAnnouncementIdentifier,
-                previousSourceAnnouncementIdentifier,
-                previousAnnouncement,
-                name,
-                status,
-                supplyType,
-                recruitmentType,
-                provider,
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                winnerAnnouncementDate,
-                originalUrl,
-                ownedCorrectionReason,
-                viewCount,
-                actualCompetitionRate,
-                predictedCompetitionRate,
-                ownedReceptionPlaces
-        );
-        boolean releasesLhEnrichment = !remainsLh && (lhPanId != null || lhReceptionPlaceOwned);
-        if (adminModified || adminDeleted) {
-            if (adminModified && !hasSameSourceValues(incoming)) {
-                sourceReviewRequired = true;
-            }
-            return false;
-        }
-        if (hasSameSourceValues(incoming) && !releasesLhEnrichment) {
-            return false;
-        }
-        applySourceValues(incoming);
-        if (releasesLhEnrichment) {
-            lhPanId = null;
-            lhReceptionPlaceOwned = false;
-        }
-        return true;
-    }
-
     public AnnouncementOrigin origin() {
         return AnnouncementOrigin.of(sourceAnnouncementIdentifier, lhPanId);
     }
@@ -494,21 +411,6 @@ public class Announcement {
 
     public boolean isSupplyConfirmed() {
         return supplyConfirmedAt != null;
-    }
-
-    /**
-     * 매 정제가 이번 기관(LH·GH) 원천 공급의 지문을 받는다. 정본을 확정하기 전에는 준비 데이터가 원천을 따르므로 기준만 바꾼다. 확정한
-     * 뒤 기준과 다르면 공급 재확인 대상으로 표시하고 기준을 이번 지문으로 바꾼다. 기준이 없던 공고는 이번 지문을 기준으로 남긴다.
-     * 재확인이 새로 켜졌을 때 true다.
-     */
-    public boolean observeAgencySupply(String fingerprint) {
-        String previous = lhSupplyFingerprint;
-        lhSupplyFingerprint = fingerprint;
-        if (!isSupplyConfirmed() || previous == null || previous.equals(fingerprint) || supplyRecheckRequired) {
-            return false;
-        }
-        supplyRecheckRequired = true;
-        return true;
     }
 
     /** LH 공고목록·상세로 새 공고를 만든다. 원천 공고 식별자는 LH 공고 ID로 정하고 공급정보는 LH 원천 소유다. */
@@ -685,23 +587,16 @@ public class Announcement {
         return source;
     }
 
-    /**
-     * 관리자가 공급정보를 보고 저장했다. 재확인 표시를 끈다(정본 확정은 공급표 쓰기가 한다). 기준 지문은 마지막 정제가 남긴 지문을
-     * 그대로 둔다. 저장 전에 새로 수집된 원천 변경도 다음 정제가 재확인으로 알린다.
-     */
+    /** 관리자가 공급정보를 보고 저장했다(정본 확정은 공급표 쓰기가 한다). */
     public void recordAdminSupplyChange() {
-        supplyRecheckRequired = false;
         adminUpdatedAt = java.time.Instant.now();
     }
 
     /**
-     * 관리자가 공고문(PDF)으로 공고를 확인했다. 확정한 공고는 공급정보도 확인한 것이라 재확인 표시를 끈다. 확정 전 공고는 확정하지
-     * 않는다: 공급표를 쓰지 않은 확인으로 빈 정본을 확정하면 공개 화면의 준비 데이터가 사라진다. 공급표를 쓰면 쓰기가 확정한다.
+     * 관리자가 공고문(PDF)으로 공고를 확인했다. 확정 전 공고는 확정하지 않는다: 공급표를 쓰지 않은 확인으로 빈 정본을 확정하면
+     * 공고문으로 확인한 공급이 없는데도 확정된 공고가 된다. 공급표를 쓰면 쓰기가 확정한다.
      */
     public void recordAdminDocumentReview() {
-        if (isSupplyConfirmed()) {
-            supplyRecheckRequired = false;
-        }
         adminUpdatedAt = java.time.Instant.now();
     }
 
@@ -770,10 +665,6 @@ public class Announcement {
         return true;
     }
 
-    private boolean containsReceptionPlaces(List<ReceptionPlace> incoming) {
-        return incoming.stream().allMatch(place -> receptionPlaces.stream().anyMatch(stored -> stored.isSameSourcePlace(place)));
-    }
-
     /** 관리되는 목록을 바꾸지 않고 내용만 갈아 끼운다(Hibernate가 추적하는 컬렉션을 유지한다). */
     private void replaceReceptionPlaces(List<ReceptionPlace> incoming) {
         if (incoming == receptionPlaces) {
@@ -802,19 +693,11 @@ public class Announcement {
     }
 
     /**
-     * LH 상세로 정정 사유와 접수처를 보강한다. 원천 접수처가 비어 있으면 저장된 접수처를 그대로 둔다. 관리자가 고치거나 정본을 확정한
-     * 공고는 접수처를 덮지 않고, 원천 접수처가 다르면 원천 검토 대상으로 표시한다. 관리자가 고칠 수 없는 정정 사유는 정본만 확정한
-     * 공고에서 계속 원천을 따른다.
+     * LH 상세로 LH 공고 ID와 정정 사유를 보강한다. 접수처는 공고문 PDF에서만 읽으므로 LH가 준 접수처는 쓰지 않는다. 관리자가 고칠 수 없는
+     * 정정 사유는 정본만 확정한 공고에서 계속 원천을 따른다. 값을 바꿨으면 true다.
      */
-    public boolean enrichFromLh(String panId, String correctionReason, List<ReceptionPlace> receptionPlaces) {
-        receptionPlaces = receptionPlaces == null ? List.of() : receptionPlaces;
-        boolean sourceHasReception = !receptionPlaces.isEmpty();
+    public boolean enrichFromLh(String panId, String correctionReason) {
         if (keepsBasicInfo() || adminDeleted) {
-            // 관리자는 LH가 준 접수처 곁에 공고문의 다른 접수처(인터넷 접수 등)를 더하거나 안내 문구를 붙일 수 있다.
-            // LH 접수처가 목록에 그대로 있으면(안내 문구는 빼고 비교) 원천 변경이 아니다.
-            if (keepsBasicInfo() && !adminDeleted && sourceHasReception && !containsReceptionPlaces(receptionPlaces)) {
-                sourceReviewRequired = true;
-            }
             return followsSourceCorrectionReason(correctionReason);
         }
         if (lhPanIdReviewed && !Objects.equals(lhPanId, panId)) {
@@ -826,18 +709,11 @@ public class Announcement {
         String ownedCorrectionReason = correctionReason == null
                 ? correctionCancellationReason
                 : correctionReason;
-        List<ReceptionPlace> ownedReceptionPlaces = sourceHasReception ? receptionPlaces : this.receptionPlaces;
-        boolean ownsReceptionPlace = sourceHasReception || lhReceptionPlaceOwned;
-        if (Objects.equals(lhPanId, panId)
-                && Objects.equals(correctionCancellationReason, ownedCorrectionReason)
-                && hasSameReceptionPlaces(ownedReceptionPlaces)
-                && lhReceptionPlaceOwned == ownsReceptionPlace) {
+        if (Objects.equals(lhPanId, panId) && Objects.equals(correctionCancellationReason, ownedCorrectionReason)) {
             return false;
         }
         lhPanId = panId;
         correctionCancellationReason = ownedCorrectionReason;
-        replaceReceptionPlaces(ownedReceptionPlaces);
-        lhReceptionPlaceOwned = ownsReceptionPlace;
         return true;
     }
 

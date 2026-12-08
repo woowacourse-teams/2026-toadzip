@@ -2,7 +2,6 @@ package com.toadzip.backend.ingest.gh.refinement.service;
 
 import com.toadzip.backend.ingest.refinement.domain.BoardRefinementOutcome;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
@@ -15,7 +14,6 @@ import com.toadzip.backend.ingest.refinement.service.SourceAttachmentWriter;
 import com.toadzip.backend.ingest.refinement.service.SourceAttachmentWriter.SourceAttachment;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -25,8 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * GH 원천 하나를 미확정 공고로 정제한다. 식별자는 원천 키(`GH:{공고 번호}`)다. 공개는 관리자가 PDF 보정에서 요청할 때만 하므로
  * 정제는 공개하지 않고 새 공고 알림도 쌓지 않는다. 공고문 PDF는 원천 첨부 식별자로 한 번만 붙이고, 첨부를 못 읽은 원천은 이미 붙인
- * 첨부를 그대로 둔다. 지구는 준비 단지로 맞추고 GH 제품 단지를 미리 고르며 주택형마다 기관 준비 줄을 쓴다. 지구를 못 읽은 원천은
- * 준비 단지와 준비 줄을 그대로 둔다.
+ * 첨부를 그대로 둔다. 지구는 준비 단지로 맞추고 GH 제품 단지를 미리 고른다. 원천 주택형은 옮기지 않는다(공급정보는 공고문 PDF에서만
+ * 읽는다). 지구를 못 읽은 원천은 준비 단지를 그대로 둔다.
  */
 @Component
 @RequiredArgsConstructor
@@ -37,7 +35,6 @@ class GhAnnouncementRefiner {
     private final AnnouncementRepository announcements;
     private final SourceAttachmentWriter attachmentWriter;
     private final GhAnnouncementComplexLinker complexLinker;
-    private final GhSupplyLineWriter supplyLineWriter;
     private final BoardRevisionLinker revisionLinker;
 
     BoardRefinementOutcome refine(GhAnnouncementSource source, GhComplexIndex index, BoardRefinementAttempt attempt) {
@@ -68,10 +65,7 @@ class GhAnnouncementRefiner {
         attempt.recordLink(link);
         if (source.getDistricts() != null) {
             JsonNode districts = JSON.readTree(source.getDistricts());
-            Map<String, AgencyComplex> complexes = complexLinker.observe(announcement, districts, supplyType, index);
-            if (supplyLineWriter.write(announcement, source.getTitle(), districts, complexes)) {
-                attempt.requireSupplyRecheck();
-            }
+            complexLinker.observe(announcement, districts, supplyType, index);
         }
         if (source.getAttachments() != null) {
             attachmentWriter.write(announcement, attachments(JSON.readTree(source.getAttachments())));

@@ -1,16 +1,11 @@
 package com.toadzip.backend.ingest.lh.refinement.service;
 
-import com.toadzip.backend.announcement.domain.AgencySupplyLine;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementNameClassification;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.LhAnnouncementValues;
-import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.ScheduleType;
-import com.toadzip.backend.announcement.repository.AgencySupplyLineStore;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
-import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
@@ -20,26 +15,18 @@ import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupp
 import com.toadzip.backend.ingest.lh.collection.supply.repository.LhAnnouncementSupplySourceReader;
 import com.toadzip.backend.ingest.lh.refinement.domain.LhRentalTypes;
 import com.toadzip.backend.ingest.lh.refinement.domain.LhRevisionName;
-import com.toadzip.backend.ingest.domain.SourceArea;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
-import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport.SupplyCounts;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementComplexLinker.DetailComplex;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementEnrichmentMapper.LhAnnouncementEnrichmentData;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementEnrichmentMapper.LhScheduleData;
-import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementEnrichmentMapper.LhSupplyData;
 import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
-import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -69,7 +56,6 @@ class LhAnnouncementRefiner {
     private final LhAnnouncementEnrichmentMapper mapper;
     private final LhScheduleAttachmentWriter scheduleWriter;
     private final LhAnnouncementComplexLinker complexLinker;
-    private final AgencySupplyLineStore supplyLines;
     private final NotificationOutboxRepository notificationOutbox;
     private final Clock clock;
     private final EntityManager entityManager;
@@ -89,7 +75,7 @@ class LhAnnouncementRefiner {
         if (supplyType.isEmpty()) {
             return Outcome.SUPPLY_TYPE_UNKNOWN;
         }
-        LhAnnouncementEnrichmentData data = mapper.map(request.panId(), details, supplies);
+        LhAnnouncementEnrichmentData data = mapper.map(request.panId(), details);
         List<Announcement> samePan = announcements.findAllByLhPanIdOrderByIdAsc(request.panId());
         // 관리자 PDF 보정과 같은 공고를 동시에 쓰지 않도록 이어받을 공고를 잠그고 그 상태로 다시 판단한다.
         Optional<Announcement> existing = samePan.stream().filter(found -> !found.isAdminDeleted()).findFirst()
@@ -107,19 +93,13 @@ class LhAnnouncementRefiner {
         }
         Announcement announcement = existing.map(found -> adopt(found, values.get(), tally))
                 .orElseGet(() -> create(request.panId(), values.get(), tally));
-        // LH 상세는 접수처를 한 곳만 준다.
-        announcement.enrichFromLh(request.panId(), data.correctionReason(),
-                data.receptionPlace() == null ? List.of() : List.of(data.receptionPlace()));
+        announcement.enrichFromLh(request.panId(), data.correctionReason());
         scheduleWriter.write(announcement, data, null);
         announcement.observeSourceValues(sourceValues(catalog, supplyType.get(), data));
         linkRevision(announcement, tally);
-        Map<String, AgencyComplex> complexes = complexLinker.observe(announcement, detailComplexes(details),
-                supplies, supplyType.get(), index, tally.complexes);
-        tally.supplies.add(supplyLines.replace(announcement, AgencyCode.LH, stagingLines(announcement, supplies, data,
-                complexes)));
-        if (announcement.observeAgencySupply(fingerprint(List.copyOf(complexes.keySet()), supplies))) {
-            tally.recheckRequired++;
-        }
+        // LH 공급 원천은 준비 단지의 이름을 얻는 데만 쓴다. 세대수·주택형·금액은 공고문 PDF에서만 읽는다.
+        complexLinker.observe(announcement, detailComplexes(details), supplies, supplyType.get(), index,
+                tally.complexes);
         if (existing.isPresent()) {
             return Outcome.ADOPTED;
         }
@@ -231,36 +211,12 @@ class LhAnnouncementRefiner {
         if (data.schedules().stream().noneMatch(schedule -> schedule.type() == ScheduleType.APPLICATION)) {
             parts.add(String.valueOf(catalog.closingLocalDate().orElse(null)));
         }
-        ReceptionPlace place = data.receptionPlace();
-        if (place != null) {
-            parts.add(String.join("\u001f", place.getName(), String.valueOf(place.getMethod()), place.getAddress(),
-                    place.getContact(), place.getUrl(), place.getGuidance()));
-        }
         data.schedules().stream()
                 .map(schedule -> String.join("\u001f", String.valueOf(schedule.type()), schedule.name(),
                         String.valueOf(schedule.startAt()), String.valueOf(schedule.endAt()), schedule.complexName()))
                 .sorted()
                 .forEach(parts::add);
         return parts;
-    }
-
-    /** 재확인 기준 지문: 준비 단지 순서와 각 행의 주택형명·대표 면적·공급면적·모집수·보증금·임대료 원문. */
-    private String fingerprint(List<String> complexNames, List<LhAnnouncementSupplySourceView> supplies) {
-        List<Object> parts = new ArrayList<>(complexNames);
-        for (LhAnnouncementSupplySourceView row : supplies) {
-            parts.add(String.join("\u001f", Objects.toString(row.getComplexLabel(), ""),
-                    Objects.toString(row.getTypeName(), ""), Objects.toString(row.getExclusiveArea(), ""),
-                    Objects.toString(row.getSupplyArea(), ""), Objects.toString(row.getSuppliedUnitCount(), ""),
-                    Objects.toString(row.getDepositText(), ""), Objects.toString(row.getMonthlyRentText(), "")));
-        }
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(String.join("\u001e", parts.stream().map(String::valueOf).toList())
-                            .getBytes(StandardCharsets.UTF_8)));
-        }
-        catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 
     /** 같은 단지의 상세 행 중 주소·세대수가 있는 첫 값을 쓴다. 상세 행의 일부만 주소를 가진다. */
@@ -287,62 +243,6 @@ class LhAnnouncementRefiner {
         return Integer.valueOf(value.strip());
     }
 
-    /**
-     * LH 공급 원천 줄 그대로의 준비 줄. 줄 키는 LH 공급 원천 식별자, 단지는 원천 단지명의 준비 단지다. 대상 표기는 두지 않는다(공급표로 바꿀
-     * 때 형명으로 정한다). 정본은 쓰지 않는다.
-     */
-    private static List<AgencySupplyLine.Values> stagingLines(Announcement announcement,
-            List<LhAnnouncementSupplySourceView> supplies, LhAnnouncementEnrichmentData data,
-            Map<String, AgencyComplex> complexes) {
-        List<AgencySupplyLine.Values> lines = new ArrayList<>();
-        for (int index = 0; index < supplies.size(); index++) {
-            LhAnnouncementSupplySourceView source = supplies.get(index);
-            LhSupplyData supply = data.supplies().get(index);
-            lines.add(new AgencySupplyLine.Values(supply.sourceIdentifier(), index,
-                    complexes.get(source.getComplexLabel()), source.getComplexLabel(), source.getTypeName(),
-                    area(source.getExclusiveArea()), area(source.getSupplyArea()), null,
-                    supply.supplyHouseholdCount(), supply.rentalDeposit(), supply.monthlyRent(),
-                    supply.expectedMoveInMonth(), AnnouncementNameClassification.supplyCategory(announcement.getName())));
-        }
-        return lines;
-    }
-
-    private static BigDecimal area(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        try {
-            return SourceArea.normalized(new BigDecimal(value.strip()));
-        }
-        catch (NumberFormatException unreadable) {
-            return null;
-        }
-    }
-
-    /** 준비 줄 변경 수를 공고마다 더한다. */
-    static final class SupplyTally {
-
-        private int created;
-        private int updated;
-        private int deleted;
-
-        void add(AgencySupplyLineStore.Counts counts) {
-            created += counts.created();
-            updated += counts.updated();
-            deleted += counts.deleted();
-        }
-
-        void add(SupplyTally other) {
-            created += other.created;
-            updated += other.updated;
-            deleted += other.deleted;
-        }
-
-        SupplyCounts toCounts() {
-            return new SupplyCounts(created, updated, deleted);
-        }
-    }
-
     enum Outcome {
         CREATED,
         ADOPTED,
@@ -365,13 +265,11 @@ class LhAnnouncementRefiner {
             adopted += other.adopted;
             updated += other.updated;
             other.held.forEach((reason, count) -> held.merge(reason, count, Integer::sum));
-            recheckRequired += other.recheckRequired;
             revisionsLinked += other.revisionsLinked;
             linkedRevisionPanIds.addAll(other.linkedRevisionPanIds);
             unlinkedRevisionPanIds.removeAll(other.linkedRevisionPanIds);
             unlinkedRevisionPanIds.addAll(other.unlinkedRevisionPanIds);
             complexes.add(other.complexes);
-            supplies.add(other.supplies);
         }
 
         /** 만든 공고는 정제하면서 세므로 여기서는 이어받은 공고와 보류 이유만 센다. */
@@ -390,30 +288,25 @@ class LhAnnouncementRefiner {
         /** 실행 끝 재연결의 결과를 합친다. 처음 정제에서 센 공고(만든·이어받은·보류)는 다시 세지 않는다. */
         void addRelinked(Tally other, Set<String> retriedPanIds) {
             updated += other.updated;
-            recheckRequired += other.recheckRequired;
             revisionsLinked += other.revisionsLinked;
             unlinkedRevisionPanIds.removeAll(retriedPanIds);
             unlinkedRevisionPanIds.addAll(other.unlinkedRevisionPanIds);
             complexes.add(other.complexes);
-            supplies.add(other.supplies);
         }
 
         LhAnnouncementRefinementReport toReport(int targetCount, int failedCount) {
             return new LhAnnouncementRefinementReport(targetCount, created, adopted, updated, held, failedCount,
-                    recheckRequired, revisionsLinked, unlinkedRevisionPanIds.size(), complexes.toCounts(),
-                    supplies.toCounts());
+                    revisionsLinked, unlinkedRevisionPanIds.size(), complexes.toCounts());
         }
 
         private int created;
         private int adopted;
         private int updated;
         private final Map<String, Integer> held = new TreeMap<>();
-        private int recheckRequired;
         private int revisionsLinked;
         private final Set<String> linkedRevisionPanIds = new LinkedHashSet<>();
         /** 원공고를 하나로 정하지 못한 정정·취소공고의 LH 공고 ID. 실행 끝에서 다시 잇는다. */
         private final Set<String> unlinkedRevisionPanIds = new LinkedHashSet<>();
         private final LhAnnouncementComplexLinker.Tally complexes = new LhAnnouncementComplexLinker.Tally();
-        private final SupplyTally supplies = new SupplyTally();
     }
 }

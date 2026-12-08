@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 단지 상세의 현재 공고 공급(주택타입별 공급조건, 공고별 공급대상). 공고 공급은 공급 읽기 입구({@link AnnouncementSupplies})로 읽는다:
- * 확정한 공고는 정본, 확정 전 공고는 준비 데이터다. 공급조건은 이 단지 주택타입에 이어진 공급행의 금액 있는 칸이고, 공급대상은 이 단지
+ * 확정한 공고는 정본이고, 확정 전 공고는 공급이 없다. 공급조건은 이 단지 주택타입에 이어진 공급행의 금액 있는 칸이고, 공급대상은 이 단지
  * 공급행의 '전체'가 아닌 대상을 공고마다 표기별 한 번씩이다. 호출하는 쪽의 트랜잭션 안에서 쓴다.
  */
 @Component
@@ -71,7 +71,7 @@ class ComplexCurrentSupplies {
         return new Result(List.copyOf(conditions), List.copyOf(targets), Set.copyOf(unconfirmed));
     }
 
-    /** unconfirmedAnnouncementIds는 공고문으로 확정하기 전이라 준비 데이터를 보인 공고다. */
+    /** unconfirmedAnnouncementIds는 공고문으로 확정하기 전이라 공급조건과 공급대상이 없는 공고다. */
     record Result(List<CurrentSupplyConditionRow> conditions, List<CurrentAnnouncementTargetRow> targets,
                   Set<Long> unconfirmedAnnouncementIds) {
     }

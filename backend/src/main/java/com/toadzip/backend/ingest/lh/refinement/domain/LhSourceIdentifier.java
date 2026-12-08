@@ -16,10 +16,6 @@ public final class LhSourceIdentifier {
         return PREFIX + panId + ":" + datasetType + ":" + sourceOrder;
     }
 
-    public static String supply(String panId, Integer sourceOrder) {
-        return source(panId, "SUPPLY", sourceOrder);
-    }
-
     public static boolean isLhSourceOfAny(String identifier, Collection<String> panIds) {
         return identifier != null && panIds.stream().anyMatch(panId -> identifier.startsWith(PREFIX + panId + ":"));
     }

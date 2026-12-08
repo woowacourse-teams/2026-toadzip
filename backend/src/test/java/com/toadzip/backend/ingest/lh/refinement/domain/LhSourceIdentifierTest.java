@@ -10,7 +10,6 @@ class LhSourceIdentifierTest {
     @Test
     void LH_원천_식별자는_공고_종류_순번_순서로_만든다() {
         assertThat(LhSourceIdentifier.source("PAN-1", "SCHEDULE", 2)).isEqualTo("LH:PAN-1:SCHEDULE:2");
-        assertThat(LhSourceIdentifier.supply("PAN-1", 0)).isEqualTo("LH:PAN-1:SUPPLY:0");
     }
 
     @Test

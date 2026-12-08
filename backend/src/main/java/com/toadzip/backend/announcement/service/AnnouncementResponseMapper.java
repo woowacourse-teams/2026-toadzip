@@ -57,7 +57,7 @@ final class AnnouncementResponseMapper {
 
     /**
      * linkedComplexes는 공고별 연결 단지(공고↔단지 연결 규칙)다. 지역·단지 수·대표 이미지는 연결 단지로 정한다. supplies는 공고별 공급
-     * ({@link AnnouncementSupplies})이고, 정본을 확정하기 전 공고는 준비 데이터를 같은 모양으로 보인다.
+     * ({@link AnnouncementSupplies})이고, 정본을 확정하기 전 공고는 공급이 비어 있다.
      */
     List<AnnouncementListItemResponse> toListItemResponses(
             List<Announcement> announcements,

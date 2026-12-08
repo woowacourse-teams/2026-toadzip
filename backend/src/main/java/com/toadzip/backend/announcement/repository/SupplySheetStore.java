@@ -42,8 +42,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>JDBC로 쓰므로 같은 영속성 컨텍스트에 이미 읽어 둔 공급표 엔티티(공급대상·칸·묶음·임대조건)는 낡는다. 쓴 뒤 공급표를 다시 읽으려면 영속성 컨텍스트를 비우고 읽는다.
  *
- * <p>공급표를 쓰면 공고의 정본이 확정된다({@link Announcement#confirmSupply}). 그 뒤 공개·관리 조회는 기관 준비 데이터 대신 이 공급표를
- * 읽는다. 공급표를 쓰는 곳은 관리자 등록·JSON 등록·작업실·PDF 보정 적용·'준비 데이터로 정본 시작'이고, 정제는 쓰지 않는다.
+ * <p>공급표를 쓰면 공고의 정본이 확정된다({@link Announcement#confirmSupply}). 공개·관리 조회는 확정한 공고에서만 이 공급표를 읽는다.
+ * 공급표를 쓰는 곳은 관리자 등록·JSON 등록·작업실·PDF 보정 적용이고, 정제는 쓰지 않는다.
  *
  * <p>{@code @Repository}의 예외 변환을 받지 않게 {@code @Component}로 둔다. 다른 공고의 공급행 거부는 IllegalArgumentException 그대로 전한다.
  */

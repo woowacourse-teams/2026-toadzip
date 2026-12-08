@@ -51,9 +51,9 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
         entityManager.clear();
 
         Announcement stored = repository.findById(reviewed.getId()).orElseThrow();
-        stored.enrichFromLh("2015122300020856", "자동 원천 문구", null);
+        stored.enrichFromLh("2015122300020856", "자동 원천 문구");
         writer.write(stored, new LhAnnouncementEnrichmentData(
-                "2015122300020856", "자동 원천 문구", null, List.of(), List.of(), List.of(), false), null);
+                "2015122300020856", "자동 원천 문구", List.of(), List.of()), null);
         entityManager.flush();
         entityManager.clear();
 
@@ -88,20 +88,20 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
         event.reviseByAdmin(event.getScheduleType(), "공식 확인 접수", start, end);
         attachment.reviseByAdmin("공식 확인.pdf", attachment.getFileType(), "https://example.com/confirmed.pdf");
         entityManager.persist(event); entityManager.persist(attachment); entityManager.flush();
-        writer.write(announcement, new LhAnnouncementEnrichmentData(pan, null, null,
+        writer.write(announcement, new LhAnnouncementEnrichmentData(pan, null,
                 List.of(new LhAnnouncementEnrichmentMapper.LhScheduleData("LH:" + pan + ":event",
                         event.getScheduleType(), "자동 변경 접수", start.plusDays(1), end.plusDays(1), null)),
                 List.of(new LhAnnouncementEnrichmentMapper.LhAttachmentData("LH:" + pan + ":file",
-                        "자동 변경.pdf", attachment.getFileType(), "https://example.com/changed.pdf")), List.of(), false),
+                        "자동 변경.pdf", attachment.getFileType(), "https://example.com/changed.pdf"))),
                 null);
         entityManager.flush();
         assertThat(event.getName()).isEqualTo("공식 확인 접수");
         assertThat(attachment.getFileName()).isEqualTo("공식 확인.pdf");
-        writer.write(announcement, new LhAnnouncementEnrichmentData(pan, null, null,
+        writer.write(announcement, new LhAnnouncementEnrichmentData(pan, null,
                 List.of(new LhAnnouncementEnrichmentMapper.LhScheduleData("LH:" + pan + ":replacement",
                         event.getScheduleType(), "다른 접수", start, end, null)),
                 List.of(new LhAnnouncementEnrichmentMapper.LhAttachmentData("LH:" + pan + ":replacement",
-                        "다른 자료.pdf", attachment.getFileType(), "https://example.com/other.pdf")), List.of(), false),
+                        "다른 자료.pdf", attachment.getFileType(), "https://example.com/other.pdf"))),
                 null);
         entityManager.flush(); entityManager.clear();
         assertThat(entityManager.find(AnnouncementSchedule.class, event.getId()))
@@ -133,8 +133,8 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
         writer.write(announcement, scheduleAndAttachment("empty-pan"), null);
         entityManager.flush();
 
-        writer.write(announcement, new LhAnnouncementEnrichmentData("empty-pan", null, null,
-                List.of(), List.of(), List.of(), false), null);
+        writer.write(announcement, new LhAnnouncementEnrichmentData("empty-pan", null,
+                List.of(), List.of()), null);
         entityManager.flush();
 
         assertThat(schedulesOf(announcement)).isOne();
@@ -143,12 +143,11 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
 
     private LhAnnouncementEnrichmentData scheduleAndAttachment(String pan) {
         var start = LocalDateTime.of(2026, 10, 20, 9, 0);
-        return new LhAnnouncementEnrichmentData(pan, null, null,
+        return new LhAnnouncementEnrichmentData(pan, null,
                 List.of(new LhAnnouncementEnrichmentMapper.LhScheduleData("LH:" + pan + ":event",
                         ScheduleType.APPLICATION, "접수", start, start.plusDays(1), null)),
                 List.of(new LhAnnouncementEnrichmentMapper.LhAttachmentData("LH:" + pan + ":file",
-                        "공고.pdf", AttachmentType.ANNOUNCEMENT, "https://example.com/notice.pdf")),
-                List.of(), false);
+                        "공고.pdf", AttachmentType.ANNOUNCEMENT, "https://example.com/notice.pdf")));
     }
 
     private long schedulesOf(Announcement announcement) {

@@ -1,10 +1,8 @@
 package com.toadzip.backend.ingest.lh.refinement.service;
 
 import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailureReason;
-import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
-import java.time.YearMonth;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -15,8 +13,6 @@ class LhAnnouncementValueParser {
             "^(20\\d{2})([./-])(\\d{1,2})\\2(\\d{1,2})\\.?(?:\\s+(\\d{1,2})(?::|시\\s*)(\\d{2})(?:분)?)?$"
     );
     private static final Pattern COMPACT_DATE = Pattern.compile("^(20\\d{2})(\\d{2})(\\d{2})$");
-    private static final Pattern YEAR_MONTH = Pattern.compile("((?:19|20)\\d{2})\\D*(\\d{1,2})");
-    private static final Pattern UNSIGNED_INTEGER = Pattern.compile("(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)");
 
     List<LocalDateTime> dateTimes(String value, String fieldName) {
         if (value == null) {
@@ -83,57 +79,6 @@ class LhAnnouncementValueParser {
         }
     }
 
-    YearMonth yearMonth(String value, String fieldName) {
-        if (unavailable(value)) {
-            return null;
-        }
-        Matcher matcher = YEAR_MONTH.matcher(value);
-        if (!matcher.find()) {
-            throw invalid(fieldName + " 형식이 올바르지 않습니다.");
-        }
-        try {
-            return YearMonth.of(Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2)));
-        }
-        catch (DateTimeException | NumberFormatException exception) {
-            throw invalid(fieldName + " 형식이 올바르지 않습니다.");
-        }
-    }
-
-    Integer integer(String value, String fieldName) {
-        if (numericUnavailable(value)) {
-            return null;
-        }
-        String digits = integerDigits(value, fieldName);
-        try {
-            return Integer.valueOf(digits);
-        }
-        catch (NumberFormatException exception) {
-            throw invalid(fieldName + " 형식이 올바르지 않습니다.");
-        }
-    }
-
-    BigDecimal amount(String value, String fieldName) {
-        if (numericUnavailable(value)) {
-            return null;
-        }
-        BigDecimal amount = new BigDecimal(integerDigits(value, fieldName));
-        try {
-            amount.longValueExact();
-            return amount;
-        }
-        catch (ArithmeticException exception) {
-            throw invalid(fieldName + " 형식이 올바르지 않습니다.");
-        }
-    }
-
-    private String integerDigits(String value, String fieldName) {
-        String normalized = value.strip();
-        if (!UNSIGNED_INTEGER.matcher(normalized).matches()) {
-            throw invalid(fieldName + " 형식이 올바르지 않습니다.");
-        }
-        return normalized.replace(",", "");
-    }
-
     boolean blank(String value) {
         return value == null || value.isBlank();
     }
@@ -146,14 +91,6 @@ class LhAnnouncementValueParser {
         return normalized.startsWith("2999")
                 || normalized.startsWith("9999")
                 || unavailableMarker(normalized);
-    }
-
-    private boolean numericUnavailable(String value) {
-        if (blank(value)) {
-            return true;
-        }
-        String normalized = value.replaceAll("\\s+", "").strip();
-        return unavailableMarker(normalized);
     }
 
     private boolean unavailableMarker(String normalized) {

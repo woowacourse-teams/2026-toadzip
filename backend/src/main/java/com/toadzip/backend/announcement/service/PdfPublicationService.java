@@ -64,6 +64,12 @@ class PdfPublicationService {
      * 넘기면 검수로 넘긴다. 미룬 작업이 계속 앞자리를 차지하면 뒤의 작업을 판정하지 못한다.
      */
     private static final Duration RETRY_WINDOW = Duration.ofHours(1);
+    /**
+     * 접수 시작·종료일과 당첨자 발표일. 수집한 날짜가 있어도 공고문 날짜로 바꾼다. 워커는 공고문 날짜가 수집한 날짜와 다르면 그 날짜가
+     * 그 절차의 날짜인지 원문에 물어 확인한 것만 통과시킨다(ai-worker/contract/README.md).
+     */
+    private static final Set<String> PDF_DATES = Set.of("applicationStartDate", "applicationEndDate",
+            "winnerAnnouncementDate");
     /** 수집한 값이 '기타'면 아직 분류하지 못한 것으로 보는 기본정보 항목과 그 값. */
     private static final Map<String, String> UNCLASSIFIED_TYPES = Map.of(
             "rentalType", RentalType.ETC.name(), "recruitmentType", RecruitmentType.ETC.name());
@@ -73,7 +79,6 @@ class PdfPublicationService {
     private final AnnouncementRepository announcements;
     private final AnnouncementAttachmentRepository attachments;
     private final AnnouncementAttachmentService documents;
-    private final PdfExtractionInputs inputs;
     private final AnnouncementJsonCorrectionService corrections;
     private final PublicationCorrection proposals;
     private final EligibilityRuleSetService rules;
@@ -86,7 +91,7 @@ class PdfPublicationService {
 
     PdfPublicationService(PdfPublicationDecisions decisions, PdfExtractionJobRepository jobs,
             AnnouncementRepository announcements, AnnouncementAttachmentRepository attachments,
-            AnnouncementAttachmentService documents, PdfExtractionInputs inputs,
+            AnnouncementAttachmentService documents,
             AnnouncementJsonCorrectionService corrections, PublicationCorrection proposals,
             EligibilityRuleSetService rules, EligibilityExtractionDraftService eligibility, ObjectMapper json,
             Validator validator, Clock clock, PlatformTransactionManager transactionManager,
@@ -96,7 +101,6 @@ class PdfPublicationService {
         this.announcements = announcements;
         this.attachments = attachments;
         this.documents = documents;
-        this.inputs = inputs;
         this.corrections = corrections;
         this.proposals = proposals;
         this.rules = rules;
@@ -205,7 +209,12 @@ class PdfPublicationService {
                 && !announcement.isSourceReviewRequired() && !announcement.isSupplyConfirmed()
                 && announcement.getStatus() != AnnouncementPublicationType.CANCELLATION,
                 "공고·원천이 변경되었거나 이미 검토 중입니다.");
-        require(input.sourceSupplyRows().equals(inputs.read(id).sourceSupplyRows()), "기관 공급 원천이 달라졌습니다.");
+        // 공고일은 수집한 값을 그대로 둔다. 원공고인데 공고문의 모집공고일이 수집한 공고일과 다르면 다른 공고의 공고문일 수 있어 보류한다.
+        // 정정공고는 수집한 공고일이 정정을 낸 날이라 공고문의 모집공고일과 다를 수 있고, 공고문에 모집공고일이 없으면 견줄 값이 없다.
+        String pdfPostedDate = tree.path("data").path("announcement").path("postedDate").asString(null);
+        require(announcement.getStatus() == AnnouncementPublicationType.CORRECTION || pdfPostedDate == null
+                || pdfPostedDate.equals(String.valueOf(announcement.getPostedDate())),
+                "수집한 공고일과 PDF 모집공고일이 다릅니다.");
         List<AnnouncementAttachment> files = attachments.findAllByAnnouncementIdIn(List.of(id));
         // 트랜잭션 밖에서 받은 첨부가 지금도 이 공고의 공고문인지 본다.
         AnnouncementAttachment pdf = PdfAutoExtractionScheduler.preferredPdf(files)
@@ -227,7 +236,7 @@ class PdfPublicationService {
         boolean previouslyPublished = announcement.isPublished();
         require(preview.publishes() || previouslyPublished, "공고를 공개할 수 없습니다.");
         for (Change field : preview.fields()) {
-            require(fillsEmpty(field), "기존 값과 PDF가 다릅니다: " + field.field());
+            require(PDF_DATES.contains(field.field()) || fillsEmpty(field), "기존 값과 PDF가 다릅니다: " + field.field());
         }
         if (mode != PublicationMode.APPLY || snapshot.mode() != mode) {
             decisions.record(jobId, outcome(previouslyPublished, "WOULD_CONFIRM", "WOULD_PUBLISH"),
@@ -247,7 +256,7 @@ class PdfPublicationService {
 
     /**
      * 자동 보정은 비어 있는 값만 채우고 이미 있는 값은 바꾸지 않는다. 수집한 유형 '기타'는 기관 분류에 맞는 유형이 없었다는 뜻이라
-     * 빈 값처럼 워커가 원문으로 확인한 유형으로 바꾼다.
+     * 빈 값처럼 워커가 원문으로 확인한 유형으로 바꾼다. 접수·발표 날짜({@link #PDF_DATES})는 이 규칙을 따르지 않는다.
      */
     private static boolean fillsEmpty(Change field) {
         if (field.before() == null) {

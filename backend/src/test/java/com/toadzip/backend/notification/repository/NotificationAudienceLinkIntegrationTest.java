@@ -3,12 +3,9 @@ package com.toadzip.backend.notification.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.domain.AgencyComplex;
-import com.toadzip.backend.announcement.domain.AgencySupplyLine;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
-import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.notification.domain.NotificationAudienceSnapshot.ComplexTarget;
@@ -45,27 +42,26 @@ class NotificationAudienceLinkIntegrationTest {
     }
 
     @Test
-    void 확정_전_공고는_정본_공고_단지를_연결로_보지_않고_원천에서_빠진_준비_단지와_다른_준비_줄의_준비_단지도_뺀다() {
+    void 확정_전_공고는_원천에_있는_준비_단지를_모두_잇고_정본_공고_단지와_원천에서_빠진_준비_단지는_뺀다() {
         var fixtures = new NotificationFixtures(entities, jdbc);
         Announcement announcement = fixtures.announcement();
         HousingComplex canonicalOnly = fixtures.complex("11140", "1114010100");
         HousingComplex absent = fixtures.complex("11140", "1114010200");
-        HousingComplex withoutLine = fixtures.complex("11140", "1114010300");
-        HousingComplex withLine = fixtures.complex("11140", "1114010400");
+        HousingComplex first = fixtures.complex("11140", "1114010300");
+        HousingComplex second = fixtures.complex("11140", "1114010400");
         var canonical = AnnouncementComplex.declare(announcement, "정본 단지", null, null);
         canonical.linkByAdmin(canonicalOnly, "admin", Instant.parse("2026-10-01T00:00:00Z"));
         entities.persist(canonical);
         var gone = agency(announcement, "빠진 단지", absent);
         gone.markAbsentFromSource();
-        agency(announcement, "줄 없는 단지", withoutLine);
-        var lined = agency(announcement, "줄 있는 단지", withLine);
-        entities.persist(AgencySupplyLine.create(announcement, AgencyCode.LH, new AgencySupplyLine.Values("LH:1", 0,
-                lined, "줄 있는 단지", "36A", null, null, null, 3, null, null, null, SupplyCategory.NEW_SUPPLY)));
+        agency(announcement, "원천 단지 1", first);
+        agency(announcement, "원천 단지 2", second);
+        // 단지에 잇지 못한 준비 단지는 연결이 아니다.
+        entities.persist(AgencyComplex.observe(announcement, "미연결 단지", null, null));
         entities.flush();
 
-        // 공고에 준비 줄이 있으면 그 줄이 가리키는 준비 단지만 연결이다.
         assertThat(audiences.snapshot(announcement.getId(), "제목").complexes()).extracting(ComplexTarget::id)
-                .containsExactly(withLine.getId());
+                .containsExactlyInAnyOrder(first.getId(), second.getId());
     }
 
     @Test

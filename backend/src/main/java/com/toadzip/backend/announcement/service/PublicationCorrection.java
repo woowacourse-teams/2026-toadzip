@@ -75,8 +75,6 @@ class PublicationCorrection {
                 judged(RecruitmentType.class, review, "recruitmentType", "모집유형 판정값을 확인할 수 없습니다."),
                 current.agencyCode(), current.postedDate(), date(notice, "applicationStartDate"),
                 date(notice, "applicationEndDate"), date(notice, "winnerAnnouncementDate"));
-        require(current.postedDate() != null && current.postedDate().equals(date(notice, "postedDate")),
-                "수집한 공고일과 PDF 모집공고일이 다릅니다.");
         require(!metadata.applicationEndDate().isBefore(metadata.applicationStartDate())
                 && !metadata.winnerAnnouncementDate().isBefore(metadata.applicationEndDate()),
                 "신청·발표 날짜 순서를 확인하세요.");

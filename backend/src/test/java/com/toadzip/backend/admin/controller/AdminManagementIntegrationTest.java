@@ -292,7 +292,7 @@ class AdminManagementIntegrationTest {
         mvc.perform(delete("/api/admin/housing-complexes/" + complexId).param("version", "0")
                         .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict());
         var announcement = entityManager.find(SupplyRow.class, rowId).getAnnouncement();
-        assertThat(announcement.enrichFromLh("new-pan", "수집 이유", null)).isFalse();
+        assertThat(announcement.enrichFromLh("new-pan", "수집 이유")).isFalse();
     }
 
     @Test

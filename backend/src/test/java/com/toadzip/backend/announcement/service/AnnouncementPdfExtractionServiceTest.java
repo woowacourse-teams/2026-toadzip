@@ -26,6 +26,7 @@ import com.toadzip.backend.announcement.exception.InvalidAnnouncementPdfExceptio
 import com.toadzip.backend.announcement.exception.PdfExtractionInProgressException;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.PdfExtractionJobRepository;
+import com.toadzip.backend.housing.domain.RentalType;
 import java.nio.ByteBuffer;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -51,8 +52,7 @@ class AnnouncementPdfExtractionServiceTest {
             {"json":"{}","pages":[1],"totalPages":9,"warnings":[],
             "usage":{"promptTokens":1,"outputTokens":2,"thinkingTokens":null}}
             """;
-    private static final PdfExtractionInput INPUT = new PdfExtractionInput(
-            List.of(new PdfExtractionInput.SourceSupplyRow("LH", 0, "LH:P:SUPPLY:0", "부평", "16A", "16.37", "27.6", "78", "78")));
+    private static final PdfExtractionInput INPUT = new PdfExtractionInput(RentalType.HAPPY_HOUSING, null);
 
     private final AnnouncementRepository announcements = mock(AnnouncementRepository.class);
     private final PdfExtractionJobRepository jobs = mock(PdfExtractionJobRepository.class);

@@ -52,7 +52,6 @@ public class GhAnnouncementRefinementService {
         private final SourceRefinementRun<BoardRefinementOutcome> run;
         private final BoardRevisionTally revisions = new BoardRevisionTally();
         private GhComplexIndex index;
-        private int supplyRecheckRequired;
         /** 지금 정제 중인 원천의 집계. 커밋된 뒤에만 실행 집계에 합친다. */
         private BoardRefinementAttempt attempt;
 
@@ -74,12 +73,7 @@ public class GhAnnouncementRefinementService {
             }, GhAnnouncementSource::getSourceKey, source -> {
                 attempt = new BoardRefinementAttempt();
                 return refiner.refine(source, index, attempt);
-            }, (source, outcome) -> {
-                revisions.commit(source.getSourceKey(), attempt);
-                if (attempt.supplyRecheckRequired()) {
-                    supplyRecheckRequired++;
-                }
-            });
+            }, (source, outcome) -> revisions.commit(source.getSourceKey(), attempt));
         }
 
         /** 수집이 예외로 멈췄을 때 그때까지 정제하며 본 실패를 실패 목록에 남긴다. */
@@ -106,7 +100,7 @@ public class GhAnnouncementRefinementService {
         public GhAnnouncementRefinementReport report() {
             return new GhAnnouncementRefinementReport(run.targetCount(), run.count(BoardRefinementOutcome.CREATED),
                     run.count(BoardRefinementOutcome.UPDATED), run.count(BoardRefinementOutcome.UNCHANGED), run.count(BoardRefinementOutcome.REVIEW_REQUIRED),
-                    run.count(BoardRefinementOutcome.TRASHED), supplyRecheckRequired, revisions.linked(), revisions.unlinked(),
+                    run.count(BoardRefinementOutcome.TRASHED), revisions.linked(), revisions.unlinked(),
                     run.failedCount(), run.failures());
         }
     }

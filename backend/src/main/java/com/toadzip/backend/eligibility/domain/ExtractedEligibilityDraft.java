@@ -124,8 +124,7 @@ public final class ExtractedEligibilityDraft {
     public record Document(String fileName, String downloadUrl, int pageCount, String sha256) {}
 
     /**
-     * 관리자가 빼지 않은 공급행 하나. key는 신청 단위 ID(unit-{key})의 끝으로, 정본은 공급행 ID, 정본을 확정하기 전 준비 데이터는
-     * 'line-{준비 줄 ID}'다(두 ID가 같은 수여도 다른 단위로 남는다). targets는 그 행의 공급대상이다.
+     * 관리자가 빼지 않은 공급행 하나. key는 신청 단위 ID(unit-{key})의 끝으로 정본 공급행 ID다. targets는 그 행의 공급대상이다.
      */
     public record Unit(
             String key,
@@ -149,7 +148,7 @@ public final class ExtractedEligibilityDraft {
 
     /**
      * 공급행의 공급대상 하나. (표기, 신청 조건)이 공고 안의 대상 자연 키({@link AnnouncementSupplyTarget#key})다. groups는 공급대상
-     * 분류다(기관 준비 데이터는 분류가 없다).
+     * 분류다.
      */
     public record Target(String label, String applicationCondition, List<SupplyTargetGroup> groups,
             Integer supplyHouseholdCount) {
@@ -426,7 +425,7 @@ public final class ExtractedEligibilityDraft {
     /**
      * 경로가 이 공급대상을 가리키는지. 워커가 이은 공급표 대상 키 가운데 하나라도 이 공고 공급표에 있으면 (표기, 신청 조건) 자연 키가
      * 같은 대상만 가리킨다. 같은 표기라도 신청 조건이 다르면 다른 대상이다. 키가 없거나 어느 키도 공급표에 없는 경로는 대상 이름으로
-     * 맞춘다: 이전 워커의 추출, 확정 전 준비 데이터(신청 조건이 '공고문 참조'), 보정에서 관리자가 표기·조건을 고친 대상이 그렇다.
+     * 맞춘다: 이전 워커의 추출, 보정에서 관리자가 표기·조건을 고친 대상이 그렇다.
      * 이름이 공급표의 어느 대상과도 맞지 않으면 분류({@link SupplyTargetGroup#linked})로 맞춘다(공급표 '신혼부부 예비신혼부부
      * 한부모가족' ↔ 경로 '신혼부부'). 이름이 맞는 대상이 있으면 분류로 넓히지 않는다(청년 소득(○) 경로를 청년 소득(×)에 잇지 않는다).
      * 이름·분류로 맞출 때도 다른 경로가 키로 가리킨 대상은 그 경로의 대상이라 잇지 않는다. 키 일부만 공급표에 있는 경로는 남은 키의

@@ -14,11 +14,9 @@ public record LhAnnouncementRefinementReport(
         int updatedAnnouncementCount,
         Map<String, Integer> heldAnnouncementCounts,
         int failedAnnouncementCount,
-        int recheckRequiredAnnouncementCount,
         int linkedRevisionCount,
         int unlinkedRevisionCount,
-        ComplexCounts agencyComplexes,
-        SupplyCounts supplyLines
+        ComplexCounts agencyComplexes
 ) implements IngestStepReport {
 
     @Override
@@ -32,9 +30,5 @@ public record LhAnnouncementRefinementReport(
     }
 
     public record ComplexCounts(int created, int updated, int absent, int inherited, int auto, int unlinked) {
-    }
-
-    /** 기관 준비 줄(agency_supply_lines)을 만든·고친·지운 수. 정제는 공고 공급표(정본)를 쓰지 않는다. */
-    public record SupplyCounts(int created, int updated, int deleted) {
     }
 }

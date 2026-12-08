@@ -1,48 +1,29 @@
 package com.toadzip.backend.ingest.lh.refinement.service;
 
 import com.toadzip.backend.announcement.domain.AttachmentType;
-import com.toadzip.backend.announcement.domain.ReceptionMethod;
-import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.ScheduleType;
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
 import com.toadzip.backend.ingest.lh.refinement.domain.LhSourceIdentifier;
-import com.toadzip.backend.ingest.domain.SupplyNameNormalizer;
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 @Component
 public class LhAnnouncementEnrichmentMapper {
 
-    private static final int MAX_RECEPTION_NAME_LENGTH = 255;
-    private static final int MAX_RECEPTION_GUIDANCE_LENGTH = 1000;
-    private static final String RECEPTION_NAME_FALLBACK = "LH 접수처";
-    private static final Pattern RECEPTION_DETAIL_PREFIX = Pattern.compile("^(?:\\s*\\([^)]*\\)|[\\s,·])+");
-    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
-
     private final LhAnnouncementValueParser parser = new LhAnnouncementValueParser();
 
     public LhAnnouncementEnrichmentData map(
             String panId,
-            List<LhAnnouncementDetailSourceView> details,
-            List<LhAnnouncementSupplySourceView> supplies
+            List<LhAnnouncementDetailSourceView> details
     ) {
         List<LhScheduleData> schedules = new ArrayList<>();
         List<LhAttachmentData> attachments = new ArrayList<>();
-        List<LhComplexData> complexes = new ArrayList<>();
         String correctionReason = null;
-        ReceptionPlace receptionPlace = null;
         for (LhAnnouncementDetailSourceView detail : details) {
             if ("ETC_INFO".equals(detail.getDatasetType()) && detail.getCorrectionReason() != null) {
                 correctionReason = detail.getCorrectionReason();
-            }
-            if ("RECEPTION".equals(detail.getDatasetType()) && receptionPlace == null) {
-                receptionPlace = receptionOf(detail);
             }
             if ("SCHEDULE".equals(detail.getDatasetType())) {
                 schedules.addAll(schedulesOf(panId, detail));
@@ -50,71 +31,8 @@ public class LhAnnouncementEnrichmentMapper {
             if ("ANNOUNCEMENT_FILE".equals(detail.getDatasetType())) {
                 attachments.add(attachmentOf(panId, detail));
             }
-            if ("COMPLEX".equals(detail.getDatasetType())) {
-                complexes.add(new LhComplexData(detail.getComplexName(), detail.getExpectedMoveInYearMonth()));
-            }
         }
-        return new LhAnnouncementEnrichmentData(
-                panId, correctionReason, receptionPlace, schedules, attachments,
-                supplies.stream()
-                        .map(source -> supplyOf(panId, source, expectedMoveInMonthOf(source, complexes)))
-                        .toList(),
-                false
-        );
-    }
-
-    private YearMonth expectedMoveInMonthOf(
-            LhAnnouncementSupplySourceView supply,
-            List<LhComplexData> complexes
-    ) {
-        List<LhComplexData> matches = complexes.stream()
-                .filter(complex -> sameComplex(complex.name(), supply.getComplexLabel()))
-                .toList();
-        if (matches.size() == 1) {
-            return parser.yearMonth(matches.getFirst().expectedMoveInYearMonth(), "입주예정월");
-        }
-        return null;
-    }
-
-    private boolean sameComplex(String left, String right) {
-        return SupplyNameNormalizer.sameComplex(left, right);
-    }
-
-    /** LH 접수처 행에는 접수처 이름이 없다. 안내문은 이름이 아니라 안내 문구로 둔다. */
-    private ReceptionPlace receptionOf(LhAnnouncementDetailSourceView detail) {
-        String address = joined(detail.getReceptionAddress(), detail.getReceptionDetailAddress());
-        String guidance = textWithin(oneLine(detail.getReceptionGuidance()), MAX_RECEPTION_GUIDANCE_LENGTH);
-        return ReceptionPlace.create(receptionNameOf(detail.getReceptionDetailAddress()), ReceptionMethod.VISIT, address,
-                detail.getPhone(), null, guidance);
-    }
-
-    /**
-     * 상세주소가 장소 이름(관리사무소, LH 하남권주거복지지사)이면 그 이름을 쓴다. 상세주소는 주소 괄호 꼬리('(서정동,○○타워)')로
-     * 시작하기도 해서 앞 괄호·구두점을 떼고, 남는 것이 없으면 지금까지 쓰던 'LH 접수처'로 둔다(관리자가 고친 공고의 원천 변경 확인이 이름이 바뀌었다고 켜지지 않게).
-     */
-    private String receptionNameOf(String detailAddress) {
-        if (parser.blank(detailAddress)) {
-            return RECEPTION_NAME_FALLBACK;
-        }
-        String name = RECEPTION_DETAIL_PREFIX.matcher(detailAddress).replaceFirst("").strip();
-        if (name.isEmpty() || name.length() > MAX_RECEPTION_NAME_LENGTH) {
-            return RECEPTION_NAME_FALLBACK;
-        }
-        return name;
-    }
-
-    private String oneLine(String value) {
-        if (value == null) {
-            return null;
-        }
-        return WHITESPACE.matcher(value).replaceAll(" ").strip();
-    }
-
-    private String textWithin(String value, int maximumLength) {
-        if (value == null || value.length() > maximumLength) {
-            return null;
-        }
-        return value;
+        return new LhAnnouncementEnrichmentData(panId, correctionReason, schedules, attachments);
     }
 
     private List<LhScheduleData> schedulesOf(String panId, LhAnnouncementDetailSourceView source) {
@@ -252,21 +170,6 @@ public class LhAnnouncementEnrichmentMapper {
         return AttachmentType.REFERENCE;
     }
 
-    private LhSupplyData supplyOf(String panId, LhAnnouncementSupplySourceView source, YearMonth expectedMoveInMonth) {
-        if (parser.blank(source.getComplexLabel()) || parser.blank(source.getTypeName())) {
-            throw parser.invalid("LH 공급 원본의 단지명 또는 주택형명이 없습니다.");
-        }
-        return new LhSupplyData(
-                LhSourceIdentifier.supply(panId, source.getSourceOrder()), source.getComplexLabel(),
-                source.getTypeName(),
-                expectedMoveInMonth,
-                parser.integer(source.getTotalUnitCount(), "전체 세대수"),
-                parser.integer(source.getSuppliedUnitCount(), "공급 세대수"),
-                parser.amount(source.getDepositText(), "임대보증금"),
-                parser.amount(source.getMonthlyRentText(), "월 임대료")
-        );
-    }
-
     private String identifier(String panId, String datasetType, Integer sourceOrder, String suffix) {
         String identifier = LhSourceIdentifier.source(panId, datasetType, sourceOrder);
         if (suffix == null) {
@@ -275,24 +178,11 @@ public class LhAnnouncementEnrichmentMapper {
         return identifier + ":" + suffix;
     }
 
-    private String joined(String first, String second) {
-        if (parser.blank(first)) {
-            return second;
-        }
-        if (parser.blank(second)) {
-            return first;
-        }
-        return first + " " + second;
-    }
-
     public record LhAnnouncementEnrichmentData(
             String panId,
             String correctionReason,
-            ReceptionPlace receptionPlace,
             List<LhScheduleData> schedules,
-            List<LhAttachmentData> attachments,
-            List<LhSupplyData> supplies,
-            boolean verifiedEmptySupply
+            List<LhAttachmentData> attachments
     ) {
     }
 
@@ -309,18 +199,4 @@ public class LhAnnouncementEnrichmentMapper {
     public record LhAttachmentData(String sourceIdentifier, String name, AttachmentType type, String url) {
     }
 
-    private record LhComplexData(String name, String expectedMoveInYearMonth) {
-    }
-
-    public record LhSupplyData(
-            String sourceIdentifier,
-            String complexName,
-            String housingTypeName,
-            YearMonth expectedMoveInMonth,
-            Integer totalHouseholdCount,
-            Integer supplyHouseholdCount,
-            BigDecimal rentalDeposit,
-            BigDecimal monthlyRent
-    ) {
-    }
 }

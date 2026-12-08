@@ -31,12 +31,7 @@ class PdfExtractionContractTest {
 
     @Test
     void 작업_입력_스냅숏은_계약_예시와_같은_JSON으로_쓰고_다시_읽는다() throws Exception {
-        var input = new PdfExtractionInput(
-                List.of(new PdfExtractionInput.SourceSupplyRow("LH", 0, "LH:2015122300018207:SUPPLY:0", "인천부평(도시재생뉴딜) 행복주택",
-                        "16A(대학생/청년)", "16.37", "27.6384", "78", "78"),
-                        new PdfExtractionInput.SourceSupplyRow("GH", 1, "GH:801:다산 센트럴파크6단지:36A", "다산 센트럴파크6단지",
-                                "36A 청년", "36.8", "", "60", "")),
-                RentalType.HAPPY_HOUSING,
+        var input = new PdfExtractionInput(RentalType.HAPPY_HOUSING,
                 new PdfExtractionInput.Publication(3301, 4, "인천부평 행복주택 입주자 모집",
                         PdfExtractionInput.PublicationMode.SHADOW, RentalType.HAPPY_HOUSING, RecruitmentType.NEW,
                         LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 5), null));
@@ -56,6 +51,24 @@ class PdfExtractionContractTest {
         assertThat(mapper.readValue(queued, PdfExtractionInput.class).publication()).isEqualTo(
                 new PdfExtractionInput.Publication(3301, 4, "공고", PdfExtractionInput.PublicationMode.APPLY,
                         null, null, null, null, null));
+    }
+
+    @Test
+    void 기관_공급_원천_행이_든_이전_입력도_그_행을_버리고_읽는다() throws Exception {
+        // 공급 원천 행을 입력에서 빼기 전에 넣은 작업이 큐에 남아 있다. 모르는 필드에 엄격한 설정에서도 읽어야 한다.
+        var strict = JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+        String queued = """
+                {"sourceSupplyRows": [{"source": "LH", "order": 0, "rowIdentifier": "LH:2015122300018207:SUPPLY:0",
+                    "complexLabel": "인천부평(도시재생뉴딜) 행복주택", "typeName": "16A(대학생/청년)", "exclusiveArea": "16.37",
+                    "supplyArea": "27.6384", "suppliedUnitCount": "78", "totalUnitCount": "78"}],
+                 "rentalType": "HAPPY_HOUSING",
+                 "publication": {"attachmentId": 3301, "announcementVersion": 4, "title": "공고", "mode": "APPLY",
+                    "applicationEndDate": "2026-11-05"}}
+                """;
+
+        assertThat(strict.readValue(queued, PdfExtractionInput.class)).isEqualTo(new PdfExtractionInput(
+                RentalType.HAPPY_HOUSING, new PdfExtractionInput.Publication(3301, 4, "공고",
+                        PdfExtractionInput.PublicationMode.APPLY, null, null, null, LocalDate.of(2026, 11, 5), null)));
     }
 
     @Test

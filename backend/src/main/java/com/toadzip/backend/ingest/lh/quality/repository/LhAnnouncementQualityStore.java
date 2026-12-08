@@ -28,7 +28,7 @@ public class LhAnnouncementQualityStore {
         this.jdbc = jdbc;
     }
 
-    /** connection·amounts는 공급 읽기 입구로 센 공고 공급행 값이다(정본 또는 준비 데이터). */
+    /** connection·amounts는 공급 읽기 입구로 센 공고 공급행 값이다(확정한 공고의 정본. 확정 전 공고는 공급행이 없다). */
     public LhAnnouncementQualityResponse snapshot(Instant observedAt, Connection connection, Coverage amounts,
             CollectionCoverage supplyCollectionCoverage, CollectionCoverage detailCollectionCoverage,
             Set<String> unlinkedCatalogSourceKeys) {

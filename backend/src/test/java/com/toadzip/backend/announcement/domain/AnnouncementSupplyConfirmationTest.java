@@ -34,32 +34,15 @@ class AnnouncementSupplyConfirmationTest {
     }
 
     @Test
-    void 확정한_뒤에만_원천_지문_변경이_재확인을_켠다() {
-        Announcement staged = announcement("21026");
-        staged.observeAgencySupply("a");
-        assertThat(staged.observeAgencySupply("b")).isFalse();
-        assertThat(staged.isSupplyRecheckRequired()).isFalse();
-
-        Announcement confirmed = announcement("21027");
-        confirmed.observeAgencySupply("a");
-        confirmed.confirmSupply();
-        assertThat(confirmed.observeAgencySupply("a")).isFalse();
-        assertThat(confirmed.observeAgencySupply("b")).isTrue();
-        assertThat(confirmed.isSupplyRecheckRequired()).isTrue();
-        confirmed.recordAdminDocumentReview();
-        assertThat(confirmed.isSupplyRecheckRequired()).isFalse();
-    }
-
-    @Test
     void 출처는_LH_공고_ID_관리자_식별자_순서로_정하고_나머지는_과거_마이홈_공고다() {
         Announcement myHome = announcement("21026");
         assertThat(myHome.origin()).isEqualTo(AnnouncementOrigin.MYHOME_LEGACY);
-        myHome.enrichFromLh("P1", null, null);
+        myHome.enrichFromLh("P1", null);
         assertThat(myHome.origin()).isEqualTo(AnnouncementOrigin.LH_SOURCE);
 
         Announcement admin = announcement("ADMIN_ENTRY-ANNOUNCEMENT-a");
         assertThat(admin.origin()).isEqualTo(AnnouncementOrigin.ADMIN_ENTRY);
-        admin.enrichFromLh("P2", null, null);
+        admin.enrichFromLh("P2", null);
         assertThat(admin.origin()).isEqualTo(AnnouncementOrigin.LH_SOURCE);
     }
 
