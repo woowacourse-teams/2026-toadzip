@@ -28,7 +28,7 @@ flowchart LR
 
 자동 공개(`PDF_PUBLICATION_MODE=APPLY`)는 관리자 적용 없이 같은 변환으로 신청자격을 공개한다. 다른 점은 워커가 원문 대조로
 뜻을 확인하지 못한 요건(`publicationReview.unconfirmedRequirements`)을 판정하지 않고 근거와 함께 '공고문에서 확인할 자격'
-목록으로 두는 것뿐이다. 판정 기준과 검수로 남기는 경우는 [JEV 자동 보정과 검수함](../admin/review-api.md#jev-자동-보정과-검수함)이 원본이다.
+목록으로 두는 것뿐이다. 신청자격은 공고 적용과 한 트랜잭션에서 공개하고, 함께 공개할 수 없으면 공고도 보류한다. 판정 기준과 검수로 남기는 경우는 [JEV 자동 보정과 검수함](../admin/review-api.md#jev-자동-보정과-검수함)이 원본이다.
 
 ## 책임 나누기
 

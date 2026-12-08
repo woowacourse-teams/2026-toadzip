@@ -3,19 +3,17 @@ package com.toadzip.backend.announcement.service;
 import static com.toadzip.backend.announcement.service.PdfPublicationFixture.file;
 import static com.toadzip.backend.announcement.service.PdfPublicationFixture.pdf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.PdfExtractionInput.PublicationMode;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.PdfPublicationDecisions;
 import com.toadzip.backend.announcement.repository.external.AnnouncementAttachmentClient;
 import com.toadzip.backend.announcement.service.PdfPublicationFixture.Candidate;
-import com.toadzip.backend.eligibility.dto.EligibilityRequests.DraftFromExtraction;
-import com.toadzip.backend.eligibility.service.EligibilityExtractionDraftService;
 import com.toadzip.backend.global.config.PostgresTestDatabases;
 import java.io.IOException;
 import java.util.List;
@@ -30,7 +28,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
@@ -41,7 +38,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 자동 공개한 공고의 신청자격 자동 공개. 신청자격 저장·공개가 JDBC 전용 테이블과 함수를 쓰므로 실제 Flyway 스키마에서 확인한다.
+ * 자동 공개는 공고와 신청자격을 한 트랜잭션에서 함께 공개한다. 신청자격 저장·공개가 JDBC 전용 테이블과 함수를 쓰므로 실제 Flyway 스키마에서 확인한다.
  */
 @SpringBootTest(properties = {
         "spring.jpa.hibernate.ddl-auto=validate",
@@ -57,9 +54,7 @@ import tools.jackson.databind.node.ObjectNode;
 class PdfEligibilityPublicationIntegrationTest {
 
     @Autowired private PdfPublicationScheduler publication;
-    @Autowired private PdfPublicationService service;
     @Autowired private PdfPublicationFixture fixture;
-    @Autowired private EligibilityExtractionDraftService eligibilityDrafts;
     @Autowired private AnnouncementRepository announcements;
     @Autowired private ObjectMapper json;
     @Autowired private JdbcClient jdbc;
@@ -75,7 +70,7 @@ class PdfEligibilityPublicationIntegrationTest {
     }
 
     @Test
-    void 신청자격까지_확인된_공고는_공개한_뒤_신청자격도_공개한다() {
+    void 신청자격까지_확인된_공고는_공고와_신청자격을_함께_공개한다() {
         Candidate candidate = fixture.candidate();
         Announcement notice = candidate.notice();
         // 운영의 공고는 정제가 원천 지문을 남긴다. 자동 공개가 그 지문을 확인한 것으로 두며 공고 버전이 한 번 더 올라도
@@ -119,41 +114,22 @@ class PdfEligibilityPublicationIntegrationTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
-    void 운영자가_먼저_공개한_신청자격이_있으면_자동으로_바꾸지_않고_검수로_남긴다() {
+    void 운영자가_먼저_만든_신청자격이_있으면_공고도_공개하지_않고_검수로_남긴다() {
         Candidate candidate = fixture.candidate();
         Announcement notice = candidate.notice();
         long job = succeededJob(candidate);
-        service.process(job, PublicationMode.APPLY);
-        String sha256 = jdbc.sql("SELECT pdf_sha256 FROM ai_jobs WHERE id = ?").param(job).query(String.class).single();
-        eligibilityDrafts.create(notice.getId(), new DraftFromExtraction(sha256, null, 0L));
+        jdbc.sql("INSERT INTO basic_comparison_rule_sets(announcement_id, content) VALUES (?, '{}')")
+                .param(notice.getId()).update();
         List<Map<String, Object>> before = ruleSets(notice);
 
         publication.process();
 
-        assertThat(decisionOf(job)).containsEntry("outcome", "PUBLISHED")
-                .containsEntry("eligibility_status", "REVIEW")
-                .containsEntry("reason", "공고 보정 완료 · 기존 신청자격 검토본이 있습니다.");
+        assertThat(decisionOf(job)).containsEntry("outcome", "REVIEW").containsEntry("eligibility_status", null)
+                .containsEntry("reason", "기존 신청자격 검토본이 있습니다.");
+        assertThat(announcements.findById(notice.getId()).orElseThrow().isPublished()).isFalse();
         assertThat(before).singleElement()
-                .satisfies(ruleSet -> assertThat(ruleSet.get("status")).isEqualTo("PUBLISHED"));
+                .satisfies(ruleSet -> assertThat(ruleSet.get("status")).isEqualTo("DRAFT"));
         assertThat(ruleSets(notice)).isEqualTo(before);
-    }
-
-    @Test
-    @WithMockUser(roles = "ADMIN")
-    void 공개한_뒤_공고가_바뀌면_신청자격을_공개하지_않고_검수로_남긴다() {
-        Candidate candidate = fixture.candidate();
-        Announcement notice = candidate.notice();
-        long job = succeededJob(candidate);
-        service.process(job, PublicationMode.APPLY);
-        jdbc.sql("UPDATE announcements SET version = version + 1 WHERE id = ?").param(notice.getId()).update();
-
-        publication.process();
-
-        assertThat(decisionOf(job)).containsEntry("outcome", "PUBLISHED")
-                .containsEntry("eligibility_status", "REVIEW")
-                .containsEntry("reason", "공고 보정 완료 · 공고 또는 추출이 변경되었습니다.");
-        assertThat(ruleSets(notice)).isEmpty();
     }
 
     @Test
@@ -213,7 +189,7 @@ class PdfEligibilityPublicationIntegrationTest {
     }
 
     @Test
-    void 신청자격_초안을_만들지_못한_내부_사유는_검수함에_보이지_않는다() {
+    void 신청자격을_만들지_못하면_공고_적용까지_되돌려_공고도_공개하지_않고_내부_사유는_검수함에_보이지_않는다() {
         Candidate candidate = fixture.candidate();
         Announcement notice = candidate.notice();
         ObjectNode tree = verifiedExtraction(candidate);
@@ -223,31 +199,36 @@ class PdfEligibilityPublicationIntegrationTest {
 
         publication.process();
 
-        assertThat(decisionOf(job)).containsEntry("outcome", "PUBLISHED")
-                .containsEntry("eligibility_status", "REVIEW")
-                .containsEntry("reason", "공고 보정 완료 · 신청자격 조건과 대상 연결을 확인하세요.");
+        assertThat(decisionOf(job)).containsEntry("outcome", "REVIEW").containsEntry("eligibility_status", null)
+                .containsEntry("reason", "신청자격을 함께 공개하지 못했습니다. 신청자격 조건과 대상 연결을 확인하세요.");
+        Announcement stored = announcements.findById(notice.getId()).orElseThrow();
+        assertThat(stored.isPublished()).isFalse();
+        assertThat(stored.isSupplyConfirmed()).isFalse();
+        assertThat(count("announcement_supply_targets", notice)).isZero();
+        assertThat(count("notification_outbox_events", notice)).isZero();
         assertThat(ruleSets(notice)).isEmpty();
     }
 
     @Test
-    void 신청자격_공개_중_일시_오류는_검수로_넘기지_않고_되돌린_뒤_다음_실행에서_공개한다() {
+    void 공개_기록_중_일시_오류면_공고와_신청자격을_함께_되돌리고_다음_실행에서_함께_공개한다() {
         Candidate candidate = fixture.candidate();
         Announcement notice = candidate.notice();
         long job = succeededJob(candidate);
-        // 신청자격을 저장·공개한 뒤 같은 트랜잭션에서 결과를 기록하는 첫 호출이 잠금 대기 초과로 실패한다.
+        // 공고를 적용하고 신청자격을 저장·공개한 뒤 같은 트랜잭션에서 결과를 기록하는 첫 호출이 잠금 대기 초과로 실패한다.
         doThrow(new CannotAcquireLockException("lock timeout")).doCallRealMethod()
-                .when(decisions).finishEligibility(eq(job), eq("PUBLISHED"), anyString());
+                .when(decisions).record(eq(job), eq("PUBLISHED"), anyString(), anyLong(), eq("PUBLISHED"));
 
         publication.process();
 
-        assertThat(decisionOf(job)).containsEntry("outcome", "PUBLISHED")
-                .containsEntry("eligibility_status", "PENDING").containsEntry("reason", "공개 기준 통과");
+        assertThat(decisions(job)).isEmpty();
+        assertThat(announcements.findById(notice.getId()).orElseThrow().isPublished()).isFalse();
         assertThat(ruleSets(notice)).isEmpty();
 
         publication.process();
 
         assertThat(decisionOf(job)).containsEntry("outcome", "PUBLISHED")
                 .containsEntry("eligibility_status", "PUBLISHED").containsEntry("reason", "공고와 신청자격 공개 완료");
+        assertThat(announcements.findById(notice.getId()).orElseThrow().isPublished()).isTrue();
         assertThat(ruleSets(notice)).singleElement()
                 .satisfies(ruleSet -> assertThat(ruleSet.get("status")).isEqualTo("PUBLISHED"));
     }
@@ -276,6 +257,15 @@ class PdfEligibilityPublicationIntegrationTest {
                 .put("quote", "무주택세대구성원");
         tree.withObject("publicationReview").put("eligibilityPublishable", true).putArray("unconfirmedRequirements");
         return tree;
+    }
+
+    private List<Map<String, Object>> decisions(long job) {
+        return jdbc.sql("SELECT outcome FROM pdf_publication_decisions WHERE job_id=?").param(job).query().listOfRows();
+    }
+
+    private long count(String table, Announcement notice) {
+        return jdbc.sql("SELECT count(*) FROM " + table + " WHERE announcement_id = ?").param(notice.getId())
+                .query(Long.class).single();
     }
 
     private Map<String, Object> decisionOf(long job) {

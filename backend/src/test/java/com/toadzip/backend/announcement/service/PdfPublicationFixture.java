@@ -91,7 +91,7 @@ class PdfPublicationFixture {
 
     /**
      * 워커가 원문 대조를 모두 통과시킨 추출 결과. 공고문 단지 개요는 후보 단지와 같은 이름·주소다. 공급표는 주택형 36A 하나를 공급대상
-     * '전체'로 5세대 모집하고, 신청자격은 확인되지 않았다.
+     * '전체'로 5세대 모집하고, 워커가 신청자격을 공개해도 된다고 판정했다(신청자격 추출이 없는 경우는 테스트가 끈다).
      */
     ObjectNode passedExtraction(Candidate candidate) {
         ObjectNode tree = json.createObjectNode();
@@ -114,7 +114,7 @@ class PdfPublicationFixture {
                 .add(json.valueToTree(cell));
         sheet.putArray("leaseTerms");
         ObjectNode review = tree.putObject("publicationReview").put("policy", 1)
-                .put("rentalType", "HAPPY_HOUSING").put("recruitmentType", "NEW").put("eligibilityPublishable", false);
+                .put("rentalType", "HAPPY_HOUSING").put("recruitmentType", "NEW").put("eligibilityPublishable", true);
         review.putArray("reasons");
         review.putArray("unconfirmedRequirements");
         review.putObject("evidence");

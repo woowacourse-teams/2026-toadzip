@@ -23,6 +23,8 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.PdfExtractionJobRepository;
 import com.toadzip.backend.announcement.repository.PdfPublicationDecisions;
 import com.toadzip.backend.eligibility.dto.EligibilityRequests.DraftFromExtraction;
+import com.toadzip.backend.eligibility.dto.EligibilityResponses.ExtractionDraft;
+import com.toadzip.backend.eligibility.exception.EligibilityConflictException;
 import com.toadzip.backend.eligibility.service.EligibilityExtractionDraftService;
 import com.toadzip.backend.eligibility.service.EligibilityRuleSetService;
 import com.toadzip.backend.housing.domain.RentalType;
@@ -51,7 +53,6 @@ import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionException;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -173,7 +174,7 @@ class PdfPublicationService {
 
     /**
      * 잠금 대기 초과·교착·직렬화 실패·낙관적 잠금 충돌처럼 다시 하면 풀리는 DB 실패로 판정하지 못한 작업인지. 이런 작업은 결정을
-     * 남기지 않고 다음 주기에 다시 판정한다. 재시도 기간을 넘긴 작업은 해당하지 않는다. 신청자격 공개의 실패에도 같은 기준을 쓴다.
+     * 남기지 않고 다음 주기에 다시 판정한다. 재시도 기간을 넘긴 작업은 해당하지 않는다.
      */
     public boolean retriesNextCycle(long jobId, RuntimeException failure) {
         boolean momentary = failure instanceof TransientDataAccessException
@@ -249,27 +250,48 @@ class PdfPublicationService {
             require(!correction && PDF_DATES.contains(field.field()) || fillsEmpty(field),
                     "기존 값과 PDF가 다릅니다: " + field.field());
         }
+        // 신청자격은 공고와 한 트랜잭션에서 함께 공개한다. 함께 공개할 수 없는 공고는 공고도 보류해, 운영자가 보정을 적용할 때
+        // 함께 공개한다(공고 보정이 보류된 공고와 같은 규칙). 원문으로 뜻을 확인하지 못한 요건은 목록으로 내릴 뿐 막지 않는다.
+        // 신청자격의 나이·기간은 공고의 공고일로 계산한다. 정정공고는 수집한 공고일이 정정을 낸 날이라 공고문의 모집공고일과
+        // 다르면 기준일이 어긋나므로 사람이 기준일을 확인하게 남긴다.
+        require(samePostedDate, "정정공고의 공고일이 공고문의 모집공고일과 다릅니다. 신청자격 기준일을 확인하세요.");
+        require(tree.path("publicationReview").path("eligibilityPublishable").booleanValue(false),
+                "신청자격을 추출하지 못했습니다. 신청자격을 확인하세요.");
+        require(rules.draft(id) == null && rules.published(id) == null, "기존 신청자격 검토본이 있습니다.");
         if (mode != PublicationMode.APPLY || snapshot.mode() != mode) {
             decisions.record(jobId, outcome(previouslyPublished, "WOULD_CONFIRM", "WOULD_PUBLISH"),
                     "공개 기준 통과 · 모의 판정", null, null);
             return;
         }
         corrections.apply(id, new Apply(request, preview.confirmationToken()), PdfPublicationScheduler.ACTOR);
-        String outcome = outcome(previouslyPublished, "CONFIRMED", "PUBLISHED");
-        // 신청자격의 나이·기간은 공고의 공고일로 계산한다. 정정공고는 수집한 공고일이 정정을 낸 날이라 공고문의 모집공고일과
-        // 다르면 기준일이 어긋나므로, 공고만 공개하고 신청자격은 사람이 기준일을 확인하게 남긴다.
-        if (!samePostedDate) {
-            decisions.record(jobId, outcome, "공고 보정 완료 · 정정공고의 공고일이 공고문의 모집공고일과 다릅니다. "
-                    + "신청자격 기준일을 확인하세요.", announcement.getVersion(), "REVIEW");
-            return;
+        // 신청자격 작성은 공급대상과 공고 공개 상태를 DB에서 다시 읽으므로 적용한 공고를 먼저 반영한다.
+        announcements.flush();
+        Set<String> unconfirmed = unconfirmedRequirements(tree);
+        ExtractionDraft eligibilityDraft = publishEligibility(id, job, unconfirmed);
+        List<String> reasons = new ArrayList<>(List.of("공고와 신청자격 공개 완료"));
+        if (!unconfirmed.isEmpty()) {
+            reasons.add("원문으로 뜻을 확인하지 못한 요건 " + unconfirmed.size() + "개는 판정하지 않고 공고문에서 확인할 자격으로 보임");
         }
-        // 원문으로 뜻을 확인하지 못한 요건은 신청자격 공개를 막지 않는다. 신청자격 추출이 없을 때만 남긴다.
-        if (tree.path("publicationReview").path("eligibilityPublishable").booleanValue(false)) {
-            decisions.record(jobId, outcome, "공개 기준 통과", announcement.getVersion(), "PENDING");
-            return;
+        // 경로 연결 안내(대상 구분 없는 공급행에 모든 경로를 이음, 공통 요건만 담은 경로 등)는 판정을 넓히는 쪽이라 공개를 막지 않고
+        // 판정 기록에만 남긴다.
+        reasons.addAll(eligibilityDraft.notices());
+        decisions.record(jobId, outcome(previouslyPublished, "CONFIRMED", "PUBLISHED"), String.join(" · ", reasons),
+                announcement.getVersion(), "PUBLISHED");
+    }
+
+    /**
+     * 공고와 같은 트랜잭션에서 신청자격을 만들어 공개한다. 만들거나 공개하지 못하면 보류해 공고 적용까지 함께 되돌린다. 신청자격
+     * 서비스의 거절 문구는 관리자 화면용이라 검수함에는 보이지 않고 원인으로만 남는다.
+     */
+    private ExtractionDraft publishEligibility(long id, PdfExtractionJob job, Set<String> unconfirmed) {
+        ExtractionDraft draft;
+        try {
+            draft = eligibility.create(id, new DraftFromExtraction(job.getPdfSha256(), null, 0L), unconfirmed);
+        } catch (EligibilityConflictException rejected) {
+            throw new PublicationHold("신청자격을 함께 공개하지 못했습니다. 신청자격 조건과 대상 연결을 확인하세요.", rejected);
         }
-        decisions.record(jobId, outcome, "공고 보정 완료 · 신청자격을 추출하지 못했습니다. 신청자격을 확인하세요.",
-                announcement.getVersion(), "REVIEW");
+        require(draft.published(), "공고가 공개 중인 최신 공고가 아니라 신청자격을 공개하지 못했습니다.");
+        return draft;
     }
 
     /**
@@ -299,34 +321,8 @@ class PdfPublicationService {
         return published;
     }
 
-    @Transactional
-    public void publishEligibility(long jobId) {
-        var version = decisions.claimEligibility(jobId);
-        if (version.isEmpty()) {
-            return;
-        }
-        var job = jobs.findById(jobId).orElseThrow();
-        long id = job.getAnnouncementId();
-        var notice = announcements.findByIdForUpdate(id).orElseThrow();
-        require(notice.isPublished() && !notice.isAdminDeleted() && notice.getVersion() == version.get()
-                && decisions.isLatest(jobId, id), "공고 또는 추출이 변경되었습니다.");
-        require(rules.draft(id) == null && rules.published(id) == null, "기존 신청자격 검토본이 있습니다.");
-        Set<String> unconfirmed = unconfirmedRequirements(job);
-        var result = eligibility.create(id, new DraftFromExtraction(job.getPdfSha256(), null, 0L), unconfirmed);
-        // 작성·공개·투영까지 같은 트랜잭션이다. 경로 연결 안내(대상 구분 없는 공급행에 모든 경로를 이음, 공통 요건만 담은 경로 등)는
-        // 판정을 넓히는 쪽이라 공개를 막지 않고 판정 기록에만 남긴다.
-        require(result.published(), "공고가 공개 중인 최신 공고가 아니라 신청자격을 공개하지 못했습니다.");
-        List<String> reasons = new ArrayList<>(List.of("공고와 신청자격 공개 완료"));
-        if (!unconfirmed.isEmpty()) {
-            reasons.add("원문으로 뜻을 확인하지 못한 요건 " + unconfirmed.size() + "개는 판정하지 않고 공고문에서 확인할 자격으로 보임");
-        }
-        reasons.addAll(result.notices());
-        decisions.finishEligibility(jobId, "PUBLISHED", String.join(" · ", reasons));
-    }
-
     /** 워커가 원문 대조로 뜻을 확인하지 못했다고 남긴 요건의 근거 경로. 판정 기록(publicationReview)에도 그대로 남는다. */
-    private Set<String> unconfirmedRequirements(PdfExtractionJob job) {
-        JsonNode tree = json.readTree(json.readTree(job.getResult()).required("json").asString());
+    private static Set<String> unconfirmedRequirements(JsonNode tree) {
         return PublicationCorrection.array(tree.path("publicationReview"), "unconfirmedRequirements").stream()
                 .map(JsonNode::asString).collect(Collectors.toUnmodifiableSet());
     }
