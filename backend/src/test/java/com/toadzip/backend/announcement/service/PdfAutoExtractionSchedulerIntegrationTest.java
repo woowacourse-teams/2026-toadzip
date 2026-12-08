@@ -1084,6 +1084,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     void 신청자격이_저장만_되고_공개되지_않으면_공고_적용까지_되돌려_보류한다() {
         Candidate candidate = fixture.candidate();
         long id = candidate.notice().getId();
+        change(id, "source_fingerprint = 'collected-source'");
         doReturn(new ExtractionDraft(null, false, List.of())).when(eligibilityDrafts)
                 .create(anyLong(), any(DraftFromExtraction.class), anySet());
         long job = fixture.succeededJob(candidate, fixture.passedExtraction(candidate));
@@ -1098,6 +1099,9 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         assertThat(announcements.findById(id).orElseThrow().isSupplyConfirmed()).isFalse();
         assertThat(count("announcement_supply_targets", id)).isZero();
         assertThat(count("notification_outbox_events", id)).isZero();
+        // 판정 처음에 남긴 원천 확인 지문도 함께 되돌려져, 보류된 공고의 기관 값 변경은 다음 정제에서 원천 검토로 알린다.
+        assertThat(jdbc.sql("SELECT source_review_acknowledged_fingerprint FROM announcements WHERE id = ?").param(id)
+                .query(String.class).optional()).isEmpty();
     }
 
     @Test
