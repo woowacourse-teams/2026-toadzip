@@ -21,7 +21,7 @@ import psycopg
 from ai_worker import jobs
 from ai_worker.announcement import AnnouncementPdfExtractor
 from ai_worker.jev import Jev
-from ai_worker.claude import Claude
+from ai_worker.claude import STAGE_MODELS, Claude
 from ai_worker.worker import run
 
 log = logging.getLogger("ai_worker")
@@ -62,8 +62,10 @@ def main(argv: list[str]) -> None:
     typesafe_key = os.environ.get("TYPESAFE_API_KEY")
     if not typesafe_key:
         log.warning("TYPESAFE_API_KEY가 없어 공급표를 늘 모델 단계로 처리합니다.")
-    extractor = AnnouncementPdfExtractor(Claude(os.environ["ANTHROPIC_API_KEY"]),
-                                         Jev(typesafe_key) if typesafe_key else None)
+    clients = {name: Claude(os.environ["ANTHROPIC_API_KEY"], model=name) for name in set(STAGE_MODELS.values())}
+    extractor = AnnouncementPdfExtractor(clients[STAGE_MODELS["supply"]], Jev(typesafe_key) if typesafe_key else None,
+                                         notice_model=clients[STAGE_MODELS["notice"]],
+                                         eligibility_model=clients[STAGE_MODELS["eligibility"]])
 
     stop = threading.Event()
 

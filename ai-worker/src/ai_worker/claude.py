@@ -20,6 +20,8 @@ log = logging.getLogger(__name__)
 
 BASE_URL = "https://api.anthropic.com/v1"
 MODEL = "claude-sonnet-5-5"
+# 추출 단계마다 쓰는 모델. 단계의 모델을 바꾸면 대표 PDF로 그 단계의 정확도를 다시 잰다.
+STAGE_MODELS = {"supply": MODEL, "notice": MODEL, "eligibility": MODEL}
 API_VERSION = "2026-10-21"
 MAX_TOKENS = 64000
 CONNECT_TIMEOUT = 10
@@ -35,10 +37,11 @@ class Reply:
 
 class Claude:
     def __init__(self, api_key: str, base_url: str = BASE_URL, transport: httpx.BaseTransport | None = None,
-                 effort: str = "medium"):
+                 effort: str = "medium", model: str = MODEL):
         if effort not in {"low", "medium", "high", "xhigh", "max"}:
             raise ValueError("지원하지 않는 Claude effort입니다.")
         self.effort = effort
+        self.model = model
         self.client = httpx.Client(
             base_url=base_url,
             headers={"x-api-key": api_key, "anthropic-version": API_VERSION},
@@ -63,7 +66,7 @@ class Claude:
 
     def call(self, content: str, deadline: float) -> Reply:
         body = {
-            "model": MODEL,
+            "model": self.model,
             "max_tokens": MAX_TOKENS,
             "output_config": {"effort": self.effort},
             "messages": [{"role": "user", "content": blocks(content)}],
