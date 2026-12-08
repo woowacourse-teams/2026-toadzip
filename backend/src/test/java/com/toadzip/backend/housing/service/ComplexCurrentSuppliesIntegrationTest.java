@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.toadzip.backend.announcement.domain.AgencySupplyLine;
+import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
@@ -142,12 +143,12 @@ class ComplexCurrentSuppliesIntegrationTest {
         HousingComplex complex = persistComplex("준비 단지");
         HousingType type = persistHousingType(complex, "36A", "36.12");
         Announcement staged = persistAnnouncement(null, "ORIGINAL", "staged", TODAY, TODAY, TODAY.plusDays(2));
-        AnnouncementComplex announcementComplex = AnnouncementComplex.observe(staged, "준비 단지", null, null);
-        entityManager.persist(announcementComplex);
-        announcementComplex.linkBySource(complex, ComplexLinkMethod.AUTO,
+        AgencyComplex agencyComplex = AgencyComplex.observe(staged, "준비 단지", null, null);
+        entityManager.persist(agencyComplex);
+        agencyComplex.linkBySource(complex, ComplexLinkMethod.AUTO,
                 "test", Instant.parse("2026-01-01T00:00:00Z"));
-        line(staged, announcementComplex, "LH:1", 0, "36A(청년)", "36.12", 5, "1000", "10");
-        line(staged, announcementComplex, "LH:2", 1, "36A(고령자)", "36.12", 3, "900", "9");
+        line(staged, agencyComplex, "LH:1", 0, "36A(청년)", "36.12", 5, "1000", "10");
+        line(staged, agencyComplex, "LH:2", 1, "36A(고령자)", "36.12", 3, "900", "9");
         entityManager.flush();
 
         ComplexCurrentSupplies.Result result = read(complex);
@@ -169,7 +170,7 @@ class ComplexCurrentSuppliesIntegrationTest {
         return currentSupplies.read(complex.getId(), repository.findCurrentAnnouncements(complex.getId(), TODAY));
     }
 
-    private void line(Announcement announcement, AnnouncementComplex complex, String key, int order, String typeName,
+    private void line(Announcement announcement, AgencyComplex complex, String key, int order, String typeName,
             String area, int count, String deposit, String rent) {
         entityManager.persist(AgencySupplyLine.create(announcement, AgencyCode.LH, new AgencySupplyLine.Values(key, order,
                 complex, complex.getSourceComplexName(), typeName, new BigDecimal(area), null, null, count,

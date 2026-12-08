@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
@@ -79,8 +80,8 @@ class AnnouncementComplexAdminLinkIntegrationTest {
         var autoType = type(autoComplex, "26", "26.4673");
         chosenType = type(chosen, "26A", "26.4673");
         type(chosen, "36", "36.9100");
-        announcementComplex = AnnouncementComplex.observe(announcement, "화성 리츠", "경기도 화성시 리츠로 1", null);
-        announcementComplex.linkBySource(autoComplex, ComplexLinkMethod.AUTO, "refinement", AUTO_LINKED_AT);
+        announcementComplex = linkedAnnouncementComplex(announcement, "화성 리츠", "경기도 화성시 리츠로 1", autoComplex,
+                ComplexLinkMethod.AUTO, "refinement", AUTO_LINKED_AT);
         entities.persist(announcementComplex);
         linkedRow = row(autoType, 0);
         emptyRow = row(null, 1);
@@ -208,9 +209,9 @@ class AnnouncementComplexAdminLinkIntegrationTest {
 
     @Test
     void 손대지_않은_다른_공고_단지와_제외한_행은_연결_판정에_넣지_않는다() throws Exception {
-        var other = AnnouncementComplex.observe(entities.find(Announcement.class, announcement.getId()), "다른 단지", null, null);
-        other.linkBySource(entities.find(HousingComplex.class, autoComplex.getId()), ComplexLinkMethod.MIGRATED,
-                "migration", Instant.now());
+        var other = linkedAnnouncementComplex(entities.find(Announcement.class, announcement.getId()), "다른 단지", null,
+                entities.find(HousingComplex.class, autoComplex.getId()), ComplexLinkMethod.MIGRATED, "migration",
+                Instant.now());
         entities.persist(other);
         var otherRow = row(null, 2, other);
         var staleRow = row(null, 3, announcementComplex());
@@ -274,8 +275,8 @@ class AnnouncementComplexAdminLinkIntegrationTest {
 
     @Test
     void 새_주택형은_그_단지에_연결된_공고_단지가_둘이어도_같은_이름의_공고_단지에_든다() throws Exception {
-        var other = AnnouncementComplex.observe(entities.find(Announcement.class, announcement.getId()), "다른 단지", null, null);
-        other.linkBySource(entities.find(HousingComplex.class, autoComplex.getId()), ComplexLinkMethod.AUTO, "refinement",
+        var other = linkedAnnouncementComplex(entities.find(Announcement.class, announcement.getId()), "다른 단지", null,
+                entities.find(HousingComplex.class, autoComplex.getId()), ComplexLinkMethod.AUTO, "refinement",
                 Instant.now());
         entities.persist(other);
         entities.flush(); entities.clear();
@@ -323,15 +324,14 @@ class AnnouncementComplexAdminLinkIntegrationTest {
                 Long.class, id)).isOne();
     }
 
-    @Test
-    void 관리자_연결은_정제가_다시_계산하지_않는다() {
-        var stored = entities.find(AnnouncementComplex.class, announcementComplex.getId());
-        stored.linkByAdmin(entities.find(HousingComplex.class, chosen.getId()), "admin", Instant.now());
-
-        assertThat(stored.linkBySource(entities.find(HousingComplex.class, autoComplex.getId()),
-                ComplexLinkMethod.AUTO, "refinement", Instant.now())).isFalse();
-        assertThat(stored.getLinkMethod()).isEqualTo(ComplexLinkMethod.ADMIN);
-        assertThat(stored.getHousingComplex().getId()).isEqualTo(chosen.getId());
+    /** 준비 데이터로 정본을 시작할 때처럼 준비 단지의 연결을 물려받은 정본 공고 단지. */
+    private static AnnouncementComplex linkedAnnouncementComplex(Announcement announcement, String name, String address,
+            HousingComplex linked, ComplexLinkMethod method, String actor, Instant at) {
+        var agency = AgencyComplex.observe(announcement, name, address, null);
+        agency.linkBySource(linked, method, actor, at);
+        var complex = AnnouncementComplex.declare(announcement, name, address, null);
+        complex.inheritLink(agency);
+        return complex;
     }
 
     private HousingType type(HousingComplex complex, String name, String area) {

@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * GH 공고 단지 미리 고르기(AUTO)의 후보. 휴지통이 아닌 GH 제품 단지 중 PNU의 지번이 지구 소재지와 같고 도로명 주소에 소재지의 시군구가
+ * GH 준비 단지 미리 고르기(AUTO)의 후보. 휴지통이 아닌 GH 제품 단지 중 PNU의 지번이 지구 소재지와 같고 도로명 주소에 소재지의 시군구가
  * 들어 있으며 공급유형이 같은 단지가 정확히 하나일 때만 고른다. 정제 한 번에 한 번 만든다.
  */
 final class GhComplexIndex {

@@ -13,11 +13,11 @@ public class MyHomeComplexMergeStore {
 
     /**
      * 대표 단지로 옮기고 되돌릴 때 원래 단지로 돌려놓는 제품 테이블. 잠금·스냅숏·이전·복구가 이 목록을 함께 쓴다. 공고 공급행은 단지를
-     * 공고 단지로만 가리키므로 공고 단지를 옮기면 따라간다.
+     * 공고 단지로만 가리키므로 공고 단지를 옮기면 따라가고, 기관 준비 단지(agency_complexes)도 단지를 직접 가리키므로 함께 옮긴다.
      */
     private static final List<String> REFERENCE_TABLES = List.of(
             "housing_types", "favorite_housing_complexes", "announcement_application_schedules",
-            "announcement_complexes"
+            "announcement_complexes", "agency_complexes"
     );
     /** 관리자가 단지에 남긴 기록. 있으면 일반 통합을 막고, 분할 단지 흡수에서는 대표 단지로 옮긴다. */
     private static final List<String> ADMIN_RECORD_TABLES = List.of(
@@ -99,7 +99,8 @@ public class MyHomeComplexMergeStore {
     public boolean sameState(String left, String right) {
         right = withoutSupplyRowSnapshot(right);
         left = withCompatibleHousingTypeSnapshot(left, right);
-        left = withCompatibleAnnouncementComplexSnapshot(left, right);
+        left = withCompatibleAnnouncementComplexSnapshot(left, right, "announcement_complexes");
+        left = withCompatibleAnnouncementComplexSnapshot(left, right, "agency_complexes");
         if (!hasRentalPriceSnapshot(right)) {
             return jdbc.sql("""
                     SELECT jsonb_set(CAST(:left AS jsonb), '{complexes}', COALESCE((
@@ -119,12 +120,13 @@ public class MyHomeComplexMergeStore {
                 .param("state", expected).query(String.class).single();
     }
 
-    /** 공고 단지는 LH 공고 정제와 함께 생겼다. 그 전에 저장한 스냅숏과 비교할 때는 현재 상태에서도 뺀다. */
-    private String withCompatibleAnnouncementComplexSnapshot(String current, String expected) {
+    /** 공고 단지와 준비 단지는 뒤늦게 생겼다. 그 전에 저장한 스냅숏과 비교할 때는 현재 상태에서도 뺀다. */
+    private String withCompatibleAnnouncementComplexSnapshot(String current, String expected, String table) {
         return jdbc.sql("""
-                SELECT (CASE WHEN jsonb_exists(CAST(:expected AS jsonb), 'announcement_complexes') THEN CAST(:current AS jsonb)
-                    ELSE CAST(:current AS jsonb) - 'announcement_complexes' END)::text
-                """).param("current", current).param("expected", expected).query(String.class).single();
+                SELECT (CASE WHEN jsonb_exists(CAST(:expected AS jsonb), :table) THEN CAST(:current AS jsonb)
+                    ELSE CAST(:current AS jsonb) - CAST(:table AS text) END)::text
+                """).param("current", current).param("expected", expected).param("table", table)
+                .query(String.class).single();
     }
 
     private String withCompatibleHousingTypeSnapshot(String current, String expected) {

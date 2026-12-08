@@ -17,7 +17,7 @@ public record LhAnnouncementRefinementReport(
         int recheckRequiredAnnouncementCount,
         int linkedRevisionCount,
         int unlinkedRevisionCount,
-        ComplexCounts announcementComplexes,
+        ComplexCounts agencyComplexes,
         SupplyCounts supplyLines
 ) implements IngestStepReport {
 

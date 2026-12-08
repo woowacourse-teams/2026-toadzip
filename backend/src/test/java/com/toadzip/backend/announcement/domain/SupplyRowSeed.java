@@ -34,7 +34,7 @@ public final class SupplyRowSeed {
     public static SupplyRow create(Announcement announcement, HousingComplex housing, HousingType type,
             int displayOrder, String complexName, String typeName, String supplyPnu, YearMonth expectedMoveInMonth,
             SupplyCategory supplyCategory) {
-        AnnouncementComplex complex = AnnouncementComplex.observe(announcement, complexName.strip(), null, null);
+        AnnouncementComplex complex = AnnouncementComplex.declare(announcement, complexName.strip(), null, null);
         link(complex, housing);
         return row(announcement, complex, housing, type, displayOrder, typeName, supplyPnu, expectedMoveInMonth,
                 supplyCategory);
@@ -83,7 +83,7 @@ public final class SupplyRowSeed {
                 .setParameter("name", name).getResultList();
         AnnouncementComplex complex;
         if (stored.isEmpty()) {
-            complex = AnnouncementComplex.observe(announcement, name, null, null);
+            complex = AnnouncementComplex.declare(announcement, name, null, null);
             entities.persist(complex);
         } else {
             complex = stored.getFirst();

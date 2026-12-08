@@ -439,8 +439,8 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
                 VALUES (?, 0, ?, 'ANNOUNCEMENT', 'https://apply.lh.or.kr/notice.pdf')
                 """, announcement, FILE);
         Long complex = jdbc.queryForObject("""
-                INSERT INTO announcement_complexes (announcement_id, source_complex_name, present_in_source, created_at)
-                VALUES (?, '인천석남', true, CURRENT_TIMESTAMP) RETURNING id
+                INSERT INTO announcement_complexes (announcement_id, source_complex_name, created_at)
+                VALUES (?, '인천석남', CURRENT_TIMESTAMP) RETURNING id
                 """, Long.class, announcement);
         Long row = jdbc.queryForObject("""
                 INSERT INTO supply_rows (announcement_id, announcement_complex_id, display_order, housing_type_name,

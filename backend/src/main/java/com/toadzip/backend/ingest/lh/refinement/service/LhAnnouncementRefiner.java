@@ -2,7 +2,7 @@ package com.toadzip.backend.ingest.lh.refinement.service;
 
 import com.toadzip.backend.announcement.domain.AgencySupplyLine;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementComplex;
+import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementNameClassification;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.LhAnnouncementValues;
@@ -113,7 +113,7 @@ class LhAnnouncementRefiner {
         scheduleWriter.write(announcement, data, null);
         announcement.observeSourceValues(sourceValues(catalog, supplyType.get(), data));
         linkRevision(announcement, tally);
-        Map<String, AnnouncementComplex> complexes = complexLinker.observe(announcement, detailComplexes(details),
+        Map<String, AgencyComplex> complexes = complexLinker.observe(announcement, detailComplexes(details),
                 supplies, supplyType.get(), index, tally.complexes);
         tally.supplies.add(supplyLines.replace(announcement, AgencyCode.LH, stagingLines(announcement, supplies, data,
                 complexes)));
@@ -244,7 +244,7 @@ class LhAnnouncementRefiner {
         return parts;
     }
 
-    /** 재확인 기준 지문: 공고 단지 순서와 각 행의 주택형명·대표 면적·공급면적·모집수·보증금·임대료 원문. */
+    /** 재확인 기준 지문: 준비 단지 순서와 각 행의 주택형명·대표 면적·공급면적·모집수·보증금·임대료 원문. */
     private String fingerprint(List<String> complexNames, List<LhAnnouncementSupplySourceView> supplies) {
         List<Object> parts = new ArrayList<>(complexNames);
         for (LhAnnouncementSupplySourceView row : supplies) {
@@ -288,12 +288,12 @@ class LhAnnouncementRefiner {
     }
 
     /**
-     * LH 공급 원천 줄 그대로의 준비 줄. 줄 키는 LH 공급 원천 식별자, 단지는 원천 단지명의 공고 단지다. 대상 표기는 두지 않는다(공급표로 바꿀
+     * LH 공급 원천 줄 그대로의 준비 줄. 줄 키는 LH 공급 원천 식별자, 단지는 원천 단지명의 준비 단지다. 대상 표기는 두지 않는다(공급표로 바꿀
      * 때 형명으로 정한다). 정본은 쓰지 않는다.
      */
     private static List<AgencySupplyLine.Values> stagingLines(Announcement announcement,
             List<LhAnnouncementSupplySourceView> supplies, LhAnnouncementEnrichmentData data,
-            Map<String, AnnouncementComplex> complexes) {
+            Map<String, AgencyComplex> complexes) {
         List<AgencySupplyLine.Values> lines = new ArrayList<>();
         for (int index = 0; index < supplies.size(); index++) {
             LhAnnouncementSupplySourceView source = supplies.get(index);

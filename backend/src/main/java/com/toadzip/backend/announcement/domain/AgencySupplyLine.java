@@ -26,7 +26,7 @@ import org.hibernate.annotations.OnDeleteAction;
 
 /**
  * 기관(LH·GH) 원천이 준 공급 한 줄(준비 데이터). 정제가 원천 그대로 다시 쓰고 관리자는 고치지 않는다. 공고 공급표(정본)를 확정하기 전
- * 공개·관리 조회가 이 줄을 공급표로 바꿔 보인다({@link AgencySupplySheet}). 단지는 공고 단지로만 얻고 주택타입 연결은 두지 않는다.
+ * 공개·관리 조회가 이 줄을 공급표로 바꿔 보인다({@link AgencySupplySheet}). 단지는 준비 단지로만 얻고 주택타입 연결은 두지 않는다.
  */
 @Getter
 @Entity
@@ -45,9 +45,9 @@ public class AgencySupplyLine {
     private Announcement announcement;
 
     @ManyToOne(fetch = LAZY)
-    @JoinColumn(name = "announcement_complex_id")
+    @JoinColumn(name = "agency_complex_id")
     @OnDelete(action = OnDeleteAction.SET_NULL)
-    private AnnouncementComplex announcementComplex;
+    private AgencyComplex agencyComplex;
 
     @Enumerated(STRING)
     @Column(nullable = false, length = 10)
@@ -108,8 +108,8 @@ public class AgencySupplyLine {
         if (!sourceLineKey.equals(values.sourceLineKey())) {
             throw new IllegalArgumentException("다른 원천 줄의 값이다: " + values.sourceLineKey());
         }
-        Long complexId = values.announcementComplex() == null ? null : values.announcementComplex().getId();
-        Long storedComplexId = announcementComplex == null ? null : announcementComplex.getId();
+        Long complexId = values.agencyComplex() == null ? null : values.agencyComplex().getId();
+        Long storedComplexId = agencyComplex == null ? null : agencyComplex.getId();
         boolean same = Objects.equals(storedComplexId, complexId) && displayOrder == values.displayOrder()
                 && values.complexName().equals(complexName) && values.housingTypeName().equals(housingTypeName)
                 && sameNumber(exclusiveArea, values.exclusiveArea()) && sameNumber(supplyArea, values.supplyArea())
@@ -121,7 +121,7 @@ public class AgencySupplyLine {
         if (same) {
             return false;
         }
-        announcementComplex = values.announcementComplex();
+        agencyComplex = values.agencyComplex();
         displayOrder = values.displayOrder();
         complexName = values.complexName();
         housingTypeName = values.housingTypeName();
@@ -145,7 +145,7 @@ public class AgencySupplyLine {
     }
 
     /** 원천 한 줄의 값. 원천 줄 키는 공고 안에서 하나다. 수·면적·금액은 모르면 null이다. */
-    public record Values(String sourceLineKey, int displayOrder, AnnouncementComplex announcementComplex,
+    public record Values(String sourceLineKey, int displayOrder, AgencyComplex agencyComplex,
             String complexName, String housingTypeName, BigDecimal exclusiveArea, BigDecimal supplyArea,
             String targetLabel, Integer householdCount, BigDecimal rentalDeposit, BigDecimal monthlyRent,
             YearMonth expectedMoveInMonth, SupplyCategory supplyCategory) {

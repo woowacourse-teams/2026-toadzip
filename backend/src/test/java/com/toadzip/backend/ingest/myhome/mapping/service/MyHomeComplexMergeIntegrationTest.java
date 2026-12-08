@@ -244,9 +244,9 @@ class MyHomeComplexMergeIntegrationTest {
             assertThat(complex.getImageUrl()).isEqualTo("manual-image");
             assertThat(complex.getRecentOneYearMoveOutCount()).isEqualTo(2);
         });
-        // 공고 공급행은 공고 단지로만 단지를 가리키므로 공고 단지를 따라 옮겨진다.
+        // 공고 공급행은 공고 단지로만 단지를 가리키므로 공고 단지를 따라 옮겨지고, 기관 준비 단지도 함께 옮겨진다.
         for (String table : List.of("housing_types", "favorite_housing_complexes",
-                "announcement_application_schedules", "announcement_complexes")) {
+                "announcement_application_schedules", "announcement_complexes", "agency_complexes")) {
             assertThat(jdbc.sql("SELECT DISTINCT housing_complex_id FROM " + table)
                     .query(Long.class).list()).containsExactly(ids.getFirst());
         }
@@ -321,15 +321,16 @@ class MyHomeComplexMergeIntegrationTest {
         addReferences();
         jdbc.sql("DELETE FROM supply_rows").update();
         jdbc.sql("DELETE FROM announcement_complexes").update();
+        jdbc.sql("DELETE FROM agency_complexes").update();
         List<String> before = productState();
         JsonNode merged = merge();
         // LH 공고 정제 전에 저장한 스냅숏에는 공고 단지가 없고, 공급행이 단지를 직접 가리키던 때라 공급행이 들어 있다.
         jdbc.sql("""
                 UPDATE myhome_complex_merges
-                SET before_state = before_state - 'announcement_complexes'
+                SET before_state = before_state - 'announcement_complexes' - 'agency_complexes'
                         || jsonb_build_object('supply_rows', jsonb_build_array(jsonb_build_object('id', 1,
                             'housing_complex_id', (before_state->'complexes'->0->>'id')::bigint))),
-                    after_state = after_state - 'announcement_complexes'
+                    after_state = after_state - 'announcement_complexes' - 'agency_complexes'
                         || jsonb_build_object('supply_rows', jsonb_build_array(jsonb_build_object('id', 1,
                             'housing_complex_id', (after_state->'complexes'->0->>'id')::bigint)))
                 """).update();
@@ -789,7 +790,8 @@ class MyHomeComplexMergeIntegrationTest {
     private List<String> productState() {
         List<String> snapshots = new ArrayList<>();
         for (String table : List.of("housing_complexes", "housing_types", "supply_rows",
-                "favorite_housing_complexes", "announcement_application_schedules", "announcement_complexes")) {
+                "favorite_housing_complexes", "announcement_application_schedules", "announcement_complexes",
+                "agency_complexes")) {
             snapshots.add(jdbc.sql(
                     "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY id), '[]')::text FROM " + table + " t")
                     .query(String.class).single());
@@ -807,7 +809,7 @@ class MyHomeComplexMergeIntegrationTest {
         for (long id : ids) {
             HousingComplex complex = complexes.findById(id).orElseThrow();
             HousingType type = housingTypes.findAllByHousingComplex(complex).getFirst();
-            AnnouncementComplex supplyComplex = AnnouncementComplex.observe(announcement, "공급 단지 " + id, null,
+            AnnouncementComplex supplyComplex = AnnouncementComplex.declare(announcement, "공급 단지 " + id, null,
                     null);
             supplyComplex.linkByAdmin(complex, "test", COLLECTED_AT);
             supplies.save(SupplyRowSeed.create(announcementComplexes.save(supplyComplex), type, 1, type.getName(),
@@ -818,11 +820,15 @@ class MyHomeComplexMergeIntegrationTest {
                     "https://apply.lh.or.kr/notice.pdf", 1));
             jdbc.sql("INSERT INTO favorite_housing_complexes (user_id, housing_complex_id, created_at)"
                     + " VALUES (?, ?, TIMESTAMP '2026-09-01 00:00:00')").params(user.getId(), id).update();
-            // LH 공고 정제가 이 단지에 연결한 공고 단지도 통합과 복구를 따라간다.
-            jdbc.sql("INSERT INTO announcement_complexes (announcement_id, source_complex_name, present_in_source,"
+            // 공고 단지와 LH 공고 정제가 이 단지에 연결한 기관 준비 단지도 통합과 복구를 따라간다.
+            jdbc.sql("INSERT INTO announcement_complexes (announcement_id, source_complex_name,"
+                    + " housing_complex_id, link_method, linked_by, created_at)"
+                    + " VALUES (?, ?, ?, 'AUTO', 'LH 공고 정제', TIMESTAMP '2026-09-01 00:00:00')")
+                    .params(announcement.getId(), "공고 단지 " + id, id).update();
+            jdbc.sql("INSERT INTO agency_complexes (announcement_id, source_complex_name, present_in_source,"
                     + " housing_complex_id, link_method, linked_by, created_at)"
                     + " VALUES (?, ?, true, ?, 'AUTO', 'LH 공고 정제', TIMESTAMP '2026-09-01 00:00:00')")
-                    .params(announcement.getId(), "공고 단지 " + id, id).update();
+                    .params(announcement.getId(), "준비 단지 " + id, id).update();
         }
     }
 

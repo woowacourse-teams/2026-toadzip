@@ -65,7 +65,7 @@ class SupplySheetStoreIntegrationTest {
         type55 = HousingType.createFromMyHome(housing, UUID.randomUUID().toString(), "55A", new BigDecimal("55.1200"),
                 null);
         entities.persist(type55);
-        happyComplex = AnnouncementComplex.observe(announcement, "행복단지", null, null);
+        happyComplex = AnnouncementComplex.declare(announcement, "행복단지", null, null);
         entities.persist(happyComplex);
         entities.flush();
     }

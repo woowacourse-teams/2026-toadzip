@@ -13,7 +13,7 @@ import static org.mockito.Mockito.verify;
 
 import com.toadzip.backend.datachange.exception.AdminDataStaleException;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementComplex;
+import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementOrigin;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
@@ -31,7 +31,7 @@ import com.toadzip.backend.announcement.service.AnnouncementSupplies;
 import com.toadzip.backend.announcement.dto.correction.SupplyCorrection;
 import com.toadzip.backend.announcement.dto.correction.SupplySheetView;
 import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
-import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository;
+import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.SupplyRowRepository;
 import com.toadzip.backend.announcement.repository.SupplySheetViewQueryRepository;
@@ -104,7 +104,7 @@ class LhAnnouncementRefinementIntegrationTest {
     @Autowired private HousingComplexRepository complexes;
     @Autowired private HousingTypeRepository types;
     @Autowired private AnnouncementRepository announcements;
-    @Autowired private AnnouncementComplexRepository announcementComplexes;
+    @Autowired private AgencyComplexRepository agencyComplexes;
     @Autowired private SupplyRowRepository supplyRows;
     @Autowired private SupplySheetViewQueryRepository sheetViews;
     @Autowired private AnnouncementQueryService publicAnnouncements;
@@ -159,18 +159,21 @@ class LhAnnouncementRefinementIntegrationTest {
             assertThat(announcement.getSupplyType()).isEqualTo(RentalType.HAPPY_HOUSING);
             assertThat(announcement.getProvider()).isEqualTo(AgencyCode.LH);
             assertThat(announcement.getLhSupplyFingerprint()).isNotBlank();
-            AnnouncementComplex announcementComplex = announcementComplexes
+            AgencyComplex agencyComplex = agencyComplexes
                     .findAllByAnnouncementOrderByIdAsc(announcement).getFirst();
-            assertThat(announcementComplex.getLinkMethod()).isEqualTo(ComplexLinkMethod.AUTO);
-            assertThat(announcementComplex.linkedComplex().getId()).isEqualTo(complex.getId());
+            assertThat(agencyComplex.getLinkMethod()).isEqualTo(ComplexLinkMethod.AUTO);
+            assertThat(agencyComplex.linkedComplex().getId()).isEqualTo(complex.getId());
             // 정제는 공고 공급표(정본)를 쓰지 않는다.
             assertThat(supplyRows.findAllByAnnouncement(announcement)).isEmpty();
+            // 정제는 기관 준비 단지만 만들고 정본 공고 단지는 만들지 않는다.
+            assertThat(jdbc.sql("SELECT count(*) FROM announcement_complexes WHERE announcement_id = :id")
+                    .param("id", announcement.getId()).query(Long.class).single()).isZero();
             assertThat(lines(announcement.getId())).extracting(AgencySupplyLine::getSourceLineKey,
                     AgencySupplyLine::getHousingTypeName, AgencySupplyLine::getHouseholdCount,
-                    line -> line.getAnnouncementComplex().getId()).containsExactly(
-                    tuple(LhSourceIdentifier.supply("P1", 0), "59A(청년)", 10, announcementComplex.getId()),
-                    tuple(LhSourceIdentifier.supply("P1", 1), "46A", 3, announcementComplex.getId()),
-                    tuple(LhSourceIdentifier.supply("P1", 2), "59A(고령자)", 4, announcementComplex.getId()));
+                    line -> line.getAgencyComplex().getId()).containsExactly(
+                    tuple(LhSourceIdentifier.supply("P1", 0), "59A(청년)", 10, agencyComplex.getId()),
+                    tuple(LhSourceIdentifier.supply("P1", 1), "46A", 3, agencyComplex.getId()),
+                    tuple(LhSourceIdentifier.supply("P1", 2), "59A(고령자)", 4, agencyComplex.getId()));
             return announcement.getId();
         });
         // 신청자 표기만 다른 LH 두 줄(59A(청년)·59A(고령자))은 같은 신청형이라 공급행 하나와 그 아래 대상 둘이 된다.
@@ -200,8 +203,8 @@ class LhAnnouncementRefinementIntegrationTest {
         assertThat(again.createdAnnouncementCount()).isZero();
         assertThat(again.updatedAnnouncementCount()).isZero();
         assertThat(again.supplyLines()).isEqualTo(new LhAnnouncementRefinementReport.SupplyCounts(0, 0, 0));
-        assertThat(again.announcementComplexes().created()).isZero();
-        assertThat(again.announcementComplexes().updated()).isZero();
+        assertThat(again.agencyComplexes().created()).isZero();
+        assertThat(again.agencyComplexes().updated()).isZero();
         assertThat(lineIds(id)).isEqualTo(lineIds);
         // 공개 상세는 준비 데이터를 공고문 확인 전 정보(supplyConfirmed false)로 보인다.
         AnnouncementDetailResponse detail = publicDetail(id);
@@ -389,7 +392,7 @@ class LhAnnouncementRefinementIntegrationTest {
 
         long id = computeInTransaction(() -> {
             Announcement announcement = announcements.findAllByLhPanIdOrderByIdAsc("P1").getFirst();
-            assertThat(announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement)).singleElement()
+            assertThat(agencyComplexes.findAllByAnnouncementOrderByIdAsc(announcement)).singleElement()
                     .satisfies(found -> assertThat(found.getHousingComplex()).isNull());
             return announcement.getId();
         });
@@ -484,14 +487,14 @@ class LhAnnouncementRefinementIntegrationTest {
         LhAnnouncementRefinementReport report = refinement.refineAll();
 
         assertThat(report.linkedRevisionCount()).isOne();
-        assertThat(report.announcementComplexes().inherited()).isOne();
+        assertThat(report.agencyComplexes().inherited()).isOne();
         // 정정공고는 새 공고로 알리지 않는다. 원공고 하나만 알린다.
         verify(outbox, times(1)).appendNewAnnouncement(any(Announcement.class));
         inTransaction(() -> {
             Announcement revision = announcements.findAllByLhPanIdOrderByIdAsc("P0").getFirst();
             assertThat(revision.getStatus()).isEqualTo(AnnouncementPublicationType.CORRECTION);
             assertThat(revision.getPreviousAnnouncement().getLhPanId()).isEqualTo("P1");
-            assertThat(announcementComplexes.findAllByAnnouncementOrderByIdAsc(revision)).singleElement()
+            assertThat(agencyComplexes.findAllByAnnouncementOrderByIdAsc(revision)).singleElement()
                     .satisfies(found -> assertThat(found.linkedComplex().getId()).isEqualTo(complex.getId()));
         });
     }
@@ -519,7 +522,7 @@ class LhAnnouncementRefinementIntegrationTest {
         // 다시 정제한 정정공고를 공고 수로 두 번 세지 않는다.
         assertThat(report.targetCount()).isEqualTo(2);
         assertThat(report.createdAnnouncementCount()).isEqualTo(2);
-        assertThat(report.announcementComplexes().inherited()).isOne();
+        assertThat(report.agencyComplexes().inherited()).isOne();
         verify(outbox, times(1)).appendNewAnnouncement(any(Announcement.class));
         inTransaction(() -> assertThat(announcements.findAllByLhPanIdOrderByIdAsc("P0").getFirst()
                 .getPreviousAnnouncement().getLhPanId()).isEqualTo("P1"));
@@ -590,8 +593,8 @@ class LhAnnouncementRefinementIntegrationTest {
             long id = announcements.findAllByLhPanIdOrderByIdAsc("P1").getFirst().getId();
             var before = supplyCorrections.workspace(id);
             assertThat(before.sourceReference()).extracting(SupplyCorrection.SourceReference::typeName).containsExactly("59A");
-            // 공고 단지 이름이 원천 단지명이다. 화면은 이 주소로 PDF 단지를 공고 단지에 대응한다.
-            assertThat(before.announcementComplexes()).singleElement().satisfies(view -> {
+            // 준비 단지 이름이 원천 단지명이다. 화면은 이 주소로 PDF 단지를 준비 단지에 대응한다.
+            assertThat(before.agencyComplexes()).singleElement().satisfies(view -> {
                 assertThat(view.name()).isEqualTo("동탄 행복주택 단지");
                 assertThat(view.roadAddress()).isEqualTo(ADDRESS);
             });
@@ -607,8 +610,8 @@ class LhAnnouncementRefinementIntegrationTest {
             // 원천 참고 줄도 토큰에 들어가 원천이 바뀌기 전에 본 작업실로는 저장하지 못한다.
             assertThat(workspace.snapshotToken()).isNotEqualTo(before.snapshotToken());
             // 원천 참고 줄은 정보일 뿐이다. 새 주택형을 추가하는 미리보기는 원천 줄을 경고하지 않는다.
-            var announcementComplex = workspace.announcementComplexes().getFirst();
-            var added = SupplySheetInputs.newHousingType("new:84", announcementComplex.id(), announcementComplex.name(),
+            var agencyComplex = workspace.agencyComplexes().getFirst();
+            var added = SupplySheetInputs.newHousingType("new:84", null, agencyComplex.name(),
                     null, "84A", null, 9);
             var request = new SupplyCorrection.Request(UUID.randomUUID(), workspace.snapshotToken(), "공고문 확인",
                     "https://example.com/notice", null, SupplySheetInputs.plus(SupplySheetInputs.of(workspace.sheet()), added));
@@ -621,74 +624,31 @@ class LhAnnouncementRefinementIntegrationTest {
 
     @Test
     @WithMockUser(username = "operator", roles = "ADMIN")
-    void 관리자가_자동_연결된_공고_단지를_다른_단지로_바꾸면_준비_데이터가_새_단지_주택타입을_보이고_정제가_되돌리지_않는다() throws Exception {
+    void 준비_단지는_작업실에_참고로만_보이고_관리자_연결_변경은_준비_단지_ID를_거절한다() throws Exception {
         publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
         details("P1", "동탄 행복주택 단지", ADDRESS);
-        supplies("P1", supply("동탄 행복주택 단지", "59A", "59.9800", "10", "30000000", "200000"),
-                supply("동탄 행복주택 단지", "84A", "84.9600", "2", "40000000", "300000"));
-        publish("P2", "다른 행복주택 입주자 모집", today().minusDays(1));
-        details("P2", "다른 행복주택 단지", "경기도 화성시 동탄대로 900");
-        supplies("P2", supply("다른 행복주택 단지", "59A", "59.9800", "5", "30000000", "200000"));
+        supplies("P1", supply("동탄 행복주택 단지", "59A", "59.9800", "10", "30000000", "200000"));
         refinement.refineAll();
         HousingComplex other = complex("동탄 행복주택 2단지", "complex-2", "경기도 화성시 동탄대로 200", "HAPPY_HOUSING");
-        HousingType other59 = types.save(HousingType.createFromMyHome(other, "complex-2:59", "59A", new BigDecimal("59.9800"), null));
-        HousingType other84 = types.save(HousingType.createFromMyHome(other, "complex-2:84", "84A", new BigDecimal("84.9600"), null));
         boolean comparisonTables = ensureComparisonTables();
         try {
             long id = announcements.findAllByLhPanIdOrderByIdAsc("P1").getFirst().getId();
             var before = supplyCorrections.workspace(id);
-            var view = before.announcementComplexes().getFirst();
+            // 정제가 만든 단지는 준비 단지이고, 정본 공고 단지는 공고문으로 확정할 때 생긴다.
+            assertThat(before.announcementComplexes()).isEmpty();
+            var view = before.agencyComplexes().getFirst();
             assertThat(view.linkMethod()).isEqualTo("AUTO");
             assertThat(view.housingComplexId()).isEqualTo(complex.getId());
-
-            // 같은 단지로 확인만 해도 관리자 연결이 된다. 같은 면적 주택타입이 둘이 되어도 이름이 같은 주택타입을 고른다.
-            types.save(HousingType.createFromMyHome(complex, "complex-1:59B", "59B", new BigDecimal("59.9800"), null));
-            var confirmed = supplyCorrections.linkAnnouncementComplex(id, view.id(),
-                    new SupplyCorrection.ComplexLinkRequest(before.snapshotToken(), complex.getId()), "operator");
-            assertThat(confirmed.announcementComplexes().getFirst().linkMethod()).isEqualTo("ADMIN");
-            assertThat(staged(id)).first().asString().contains("|59A|" + area59.getId() + "|");
-            // 연결이 바뀌었으므로 확인 전에 받은 토큰으로는 더 바꾸지 못한다.
-            assertThatThrownBy(() -> supplyCorrections.linkAnnouncementComplex(id, view.id(),
-                    new SupplyCorrection.ComplexLinkRequest(before.snapshotToken(), other.getId()), "operator")).isInstanceOf(AdminDataStaleException.class);
-            HousingComplex trashed = complex("휴지통 단지", "complex-3", "경기도 화성시 동탄대로 300", "HAPPY_HOUSING");
-            jdbc.sql("UPDATE housing_complexes SET admin_deleted = true WHERE id = :id").param("id", trashed.getId()).update();
-            assertThatThrownBy(() -> supplyCorrections.linkAnnouncementComplex(id, view.id(),
-                    new SupplyCorrection.ComplexLinkRequest(confirmed.snapshotToken(), trashed.getId()), "operator"))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("휴지통");
+            assertThat(view.presentInSource()).isTrue();
 
             assertThatThrownBy(() -> supplyCorrections.linkAnnouncementComplex(id, view.id(),
-                    new SupplyCorrection.ComplexLinkRequest("stale", other.getId()), "operator")).isInstanceOf(AdminDataStaleException.class);
-            var after = supplyCorrections.linkAnnouncementComplex(id, view.id(),
-                    new SupplyCorrection.ComplexLinkRequest(confirmed.snapshotToken(), other.getId()), "operator");
-
-            assertThat(after.announcementComplexes().getFirst()).satisfies(changed -> {
-                assertThat(changed.linkMethod()).isEqualTo("ADMIN");
-                assertThat(changed.housingComplexId()).isEqualTo(other.getId());
-                assertThat(changed.housingComplexName()).isEqualTo("동탄 행복주택 2단지");
-            });
-            // 준비 데이터는 읽을 때 연결 단지의 주택타입을 고르므로 옮길 공급행 없이 새 단지 주택타입을 보인다.
-            assertThat(staged(id)).extracting(row -> row.split("\\|")[3])
-                    .containsExactly(String.valueOf(other59.getId()), String.valueOf(other84.getId()));
-            // 확인 한 번, 변경 한 번. 변경 이력에는 이전·이후 단지가 남는다.
-            var history = jdbc.sql("SELECT before_value, after_value FROM admin_data_changes WHERE action = 'LINK_BY_ADMIN' AND actor = 'operator' "
-                    + "ORDER BY id").query((rs, index) -> List.of(rs.getString(1), rs.getString(2))).list();
-            assertThat(history).hasSize(2);
-            assertThat(history.get(1).get(0)).contains("\"housingComplexId\":" + complex.getId());
-            assertThat(history.get(1).get(1)).contains("\"housingComplexId\":" + other.getId());
-            // 연결만 바꿨으므로 정본은 확정하지 않고, 다시 정제해도 관리자 연결이 유지된다.
-            assertThat(announcements.findById(id).orElseThrow().isSupplyConfirmed()).isFalse();
-            refinement.refineAll();
-            assertThat(supplyCorrections.workspace(id).announcementComplexes().getFirst().housingComplexId())
-                    .isEqualTo(other.getId());
-            assertThat(staged(id)).extracting(row -> row.split("\\|")[3])
-                    .containsExactly(String.valueOf(other59.getId()), String.valueOf(other84.getId()));
-
-            long foreign = announcementComplexes.findAll().stream().filter(item -> !item.getAnnouncement().getId().equals(id))
-                    .findFirst().orElseThrow().getId();
-            var latest = supplyCorrections.workspace(id).snapshotToken();
-            assertThatThrownBy(() -> supplyCorrections.linkAnnouncementComplex(id, foreign,
-                    new SupplyCorrection.ComplexLinkRequest(latest, complex.getId()), "operator"))
+                    new SupplyCorrection.ComplexLinkRequest(before.snapshotToken(), other.getId()), "operator"))
                     .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("이 공고의 공고 단지가 아닙니다");
+
+            var after = supplyCorrections.workspace(id);
+            assertThat(after.agencyComplexes().getFirst().linkMethod()).isEqualTo("AUTO");
+            assertThat(after.agencyComplexes().getFirst().housingComplexId()).isEqualTo(complex.getId());
+            assertThat(announcements.findById(id).orElseThrow().isSupplyConfirmed()).isFalse();
         } finally {
             if (comparisonTables) { jdbc.sql("DROP TABLE admin_comparison_checks, admin_comparison_sources").update(); }
         }

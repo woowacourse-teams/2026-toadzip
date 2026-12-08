@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.toadzip.backend.announcement.domain.AgencySupplyLine;
+import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
@@ -144,6 +145,14 @@ class AnnouncementJsonCorrectionIntegrationTest {
                 """, String.class)).containsOnly("PENDING").hasSize(2);
     }
 
+    private void agencyComplex(long announcementId, String name, String address, boolean presentInSource,
+            long housingComplexId) {
+        jdbc.update("""
+                INSERT INTO agency_complexes (announcement_id, source_complex_name, road_address, present_in_source,
+                    housing_complex_id, link_method) VALUES (?, ?, ?, ?, ?, 'AUTO')
+                """, announcementId, name, address, presentInSource, housingComplexId);
+    }
+
     @Test
     void 바뀐_것이_없는_PDF_보정은_거절하지_않고_값은_그대로_둔_채_공고문으로_확인한_것으로_남긴다() throws Exception {
         var announcement = fixture();
@@ -179,36 +188,25 @@ class AnnouncementJsonCorrectionIntegrationTest {
             다른 공고 원천에서 빠짐 | 세종 국민임대
             한 공고 두 이름         | 알림 테스트 단지
             """)
-    void PDF_보정은_연결한_단지_이름을_기관이_알려_준_공고_단지명이_하나일_때만_바꾸고_관리자가_정한_이름은_두다(
+    void PDF_보정은_연결한_단지_이름을_기관이_알려_준_준비_단지명이_하나일_때만_바꾸고_관리자가_정한_이름은_두다(
             String scenario, String expected) throws Exception {
         long id = linkedRow();
         long complexId = jdbc.queryForObject("SELECT housing_complex_id FROM announcement_complexes WHERE announcement_id = ?",
                 Long.class, id);
         String address = "서울특별시 중구 세종대로 110";
         if (scenario.equals("한 공고 두 이름")) {
-            // 같은 공고의 다른 공고 단지도 이 단지를 가리키고 기관 원천 단지명이 다르다.
-            var complex = entities.find(HousingComplex.class, complexId);
-            var row = SupplyRowSeed.create(entities, entities.find(Announcement.class, id), complex, type(complex, "36A", "36.0000"),
-                    1, "세종 국민임대 2단지", "36A", "1114010100100010000", null, SupplyCategory.NEW_SUPPLY);
-            entities.persist(row);
-            new SupplySheetSeed(entities).target(row, "일반", "공고문 확인", 5, null, new BigDecimal("100000000"),
-                    new BigDecimal("200000"), null, 0);
-            entities.flush();
-            jdbc.update("UPDATE announcement_complexes SET road_address = ? WHERE announcement_id = ?", address, id);
+            // 같은 공고의 다른 준비 단지도 이 단지를 가리키고 기관 원천 단지명이 다르다.
+            agencyComplex(id, "세종 국민임대 2단지", address, true, complexId);
         }
-        // 기관 원천이 알려 준 공고 단지는 주소가 있다. 주소가 없으면 공급표 단지명으로 만든 공고 단지다.
-        jdbc.update("UPDATE announcement_complexes SET source_complex_name = '세종 국민임대', road_address = ?"
-                + " WHERE announcement_id = ? AND source_complex_name = '알림 테스트 단지'", scenario.equals("주소 없음") ? null : address, id);
+        // 기관 원천이 알려 준 준비 단지는 주소가 있다. 주소가 없으면 공급 원천에만 나온 단지다.
+        agencyComplex(id, "세종 국민임대", scenario.equals("주소 없음") ? null : address, true, complexId);
         switch (scenario) {
             case "관리자 수정" -> jdbc.update("UPDATE housing_complexes SET admin_modified = true WHERE id = ?", complexId);
             case "관리자 등록" -> jdbc.update("UPDATE housing_complexes SET source_complex_identifier = ? WHERE id = ?",
                     HousingComplex.ADMIN_SOURCE_PREFIX + UUID.randomUUID(), complexId);
             case "다른 공고 다른 이름", "다른 공고 같은 이름", "다른 공고 원천에서 빠짐" -> {
                 long other = new NotificationFixtures(entities, jdbc).announcement().getId();
-                jdbc.update("""
-                        INSERT INTO announcement_complexes (announcement_id, source_complex_name, road_address, present_in_source,
-                            housing_complex_id, link_method) VALUES (?, ?, ?, ?, ?, 'AUTO')
-                        """, other, scenario.equals("다른 공고 같은 이름") ? "세종 국민임대" : "세종 행복주택", address,
+                agencyComplex(other, scenario.equals("다른 공고 같은 이름") ? "세종 국민임대" : "세종 행복주택", address,
                         !scenario.equals("다른 공고 원천에서 빠짐"), complexId);
             }
             default -> { }
@@ -238,7 +236,7 @@ class AnnouncementJsonCorrectionIntegrationTest {
     @Test
     void 확정_전_공고는_공급표_없이_기본정보만_적용하거나_변경_없음을_확인해도_확정하지_않고_준비_데이터를_보인다() throws Exception {
         var announcement = new NotificationFixtures(entities, jdbc).announcement();
-        var complex = AnnouncementComplex.observe(announcement, "행복단지", null, null);
+        var complex = AgencyComplex.observe(announcement, "행복단지", null, null);
         entities.persist(complex);
         entities.persist(AgencySupplyLine.create(announcement, AgencyCode.LH, new AgencySupplyLine.Values("LH:1", 0,
                 complex, "행복단지", "26A", null, null, null, 7, null, null, null, SupplyCategory.NEW_SUPPLY)));

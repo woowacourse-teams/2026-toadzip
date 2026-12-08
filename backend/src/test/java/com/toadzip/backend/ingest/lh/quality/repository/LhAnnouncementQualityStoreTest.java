@@ -90,8 +90,8 @@ class LhAnnouncementQualityStoreTest {
                 RETURNING id
                 """).query(Long.class).single();
         long complexId = jdbc.sql("""
-                INSERT INTO announcement_complexes (announcement_id, source_complex_name, present_in_source, created_at)
-                VALUES (:announcementId, '단지', true, CURRENT_TIMESTAMP)
+                INSERT INTO announcement_complexes (announcement_id, source_complex_name, created_at)
+                VALUES (:announcementId, '단지', CURRENT_TIMESTAMP)
                 RETURNING id
                 """).param("announcementId", announcementId).query(Long.class).single();
         long linkedRow = row(announcementId, complexId, "36A");

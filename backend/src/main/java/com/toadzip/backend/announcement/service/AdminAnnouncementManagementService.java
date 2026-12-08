@@ -19,6 +19,7 @@ import com.toadzip.backend.announcement.dto.response.AnnouncementAttachmentRespo
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.repository.AnnouncementApplicationScheduleRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
+import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementProcessingStageSql;
@@ -42,6 +43,7 @@ public class AdminAnnouncementManagementService {
     private final Clock clock;
     private final AnnouncementRepository announcements;
     private final AnnouncementComplexRepository announcementComplexes;
+    private final AgencyComplexRepository agencyComplexes;
     private final AdminDataChangeRepository changes;
     private final ObjectMapper json;
     private final AnnouncementApplicationScheduleRepository schedules;
@@ -49,12 +51,13 @@ public class AdminAnnouncementManagementService {
     private final SupplySheetViewQueryRepository sheets;
 
     public AdminAnnouncementManagementService(AnnouncementRepository announcements,
-            AnnouncementComplexRepository announcementComplexes,
+            AnnouncementComplexRepository announcementComplexes, AgencyComplexRepository agencyComplexes,
             AdminDataChangeRepository changes, ObjectMapper json, AnnouncementApplicationScheduleRepository schedules,
             AnnouncementAttachmentRepository attachments, AnnouncementSearchRepository adminQueries, Clock clock,
             SupplySheetViewQueryRepository sheets) {
         this.announcements = announcements;
         this.announcementComplexes = announcementComplexes;
+        this.agencyComplexes = agencyComplexes;
         this.adminQueries = adminQueries;
         this.clock = clock;
         this.changes = changes;
@@ -126,7 +129,8 @@ public class AdminAnnouncementManagementService {
                 && announcement.getPreviousAnnouncement().isAdminDeleted()) {
             throw new AdminDataConflictException("이전 공고를 먼저 복구해 주세요.");
         }
-        if (restore && announcementComplexes.existsByAnnouncementIdAndHousingComplexAdminDeletedTrue(id)) {
+        if (restore && (announcementComplexes.existsByAnnouncementIdAndHousingComplexAdminDeletedTrue(id)
+                || agencyComplexes.existsByAnnouncementIdAndHousingComplexAdminDeletedTrue(id))) {
             throw new AdminDataConflictException("연결된 단지를 먼저 복구해 주세요.");
         }
         String before = json.writeValueAsString(summary(announcement));

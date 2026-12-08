@@ -4,13 +4,16 @@ import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.exception.AdminDataStaleException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
+import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.SupplyCorrectionRecord;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.dto.correction.SupplyCorrection;
 import com.toadzip.backend.announcement.dto.correction.SupplySheetView;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.repository.AgencySupplyLineRepository;
+import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
@@ -65,6 +68,7 @@ public class SupplyCorrectionService {
     private final AdminDataChangeRepository changes;
     private final AnnouncementComplexAdminLinks adminLinks;
     private final AnnouncementComplexRepository announcementComplexes;
+    private final AgencyComplexRepository agencyComplexes;
     private final AgencySupplyLineRepository agencyLines;
     private final AnnouncementSupplies supplies;
     private final AnnouncementAttachmentRepository attachments;
@@ -82,6 +86,7 @@ public class SupplyCorrectionService {
         var announcement = find(id);
         var sheet = sheetViews.read(id);
         var complexViews = announcementComplexes(announcement, sheet);
+        var agencyViews = agencyComplexes(announcement);
         var sourceReference = sourceReference(announcement);
         var names = sheet.housingTypes().stream().map(SupplySheetView.HousingType::name).distinct().toList();
         List<String> warnings = new ArrayList<>();
@@ -90,8 +95,8 @@ public class SupplyCorrectionService {
         var draft = announcement.isSupplyConfirmed() || hasPdf(announcement) ? null : supplies.staging(announcement).draft();
         var stagingToken = draft == null ? null
                 : hash(List.of(draft.housingTypes(), draft.targets(), draft.cells(), draft.quotas(), draft.leases()));
-        return new SupplyCorrection.Workspace(hash(List.of(sheet, complexViews, sourceReference,
-                announcement.isSupplyConfirmed())), stagingToken, announcement.getVersion(), sheet, complexViews, names,
+        return new SupplyCorrection.Workspace(hash(List.of(sheet, complexViews, agencyViews, sourceReference,
+                announcement.isSupplyConfirmed())), stagingToken, announcement.getVersion(), sheet, complexViews, agencyViews, names,
                 sourceReference, List.copyOf(warnings), announcement.isSupplyConfirmed());
     }
 
@@ -109,6 +114,15 @@ public class SupplyCorrectionService {
             return new SupplyCorrection.AnnouncementComplexView(complex.getId(), complex.getSourceComplexName(),
                     complex.getRoadAddress(), linked == null ? null : linked.getId(), linked == null ? null : linked.getName(),
                     linked == null ? null : complex.getLinkMethod().name(), rowCount);
+        }).toList();
+    }
+
+    private List<SupplyCorrection.AgencyComplexView> agencyComplexes(Announcement announcement) {
+        return agencyComplexes.findAllByAnnouncementOrderByIdAsc(announcement).stream().map(complex -> {
+            var linked = complex.linkedComplex();
+            return new SupplyCorrection.AgencyComplexView(complex.getId(), complex.getSourceComplexName(),
+                    complex.getRoadAddress(), linked == null ? null : linked.getId(), linked == null ? null : linked.getName(),
+                    linked == null ? null : complex.getLinkMethod().name(), complex.isPresentInSource());
         }).toList();
     }
 
@@ -146,7 +160,8 @@ public class SupplyCorrectionService {
         if (staging.draft().housingTypes().isEmpty()) {
             throw new IllegalArgumentException("준비 데이터가 없는 공고입니다. 공급정보를 직접 입력하세요.");
         }
-        store.replace(announcement, staging.draft());
+        store.replace(announcement, staging.draft().withAnnouncementComplexIds(declareAnnouncementComplexes(announcement,
+                staging.agencyComplexes())));
         announcement.recordAdminSupplyChange();
         announcements.flush();
         var after = workspace(id);
@@ -154,6 +169,25 @@ public class SupplyCorrectionService {
                 json.writeValueAsString(Map.of("sheet", current.sheet())),
                 json.writeValueAsString(Map.of("sheet", after.sheet()))));
         return after;
+    }
+
+    /**
+     * 준비 단지를 정본 공고 단지로 복사한다(이름·주소·세대수와 연결 단지·방법·작업자·시각). 같은 이름의 공고 단지가 이미 있으면 그것을 쓴다.
+     * 돌려주는 값은 주택형 key별 공고 단지 ID다.
+     */
+    private Map<String, Long> declareAnnouncementComplexes(Announcement announcement,
+            Map<String, AgencyComplex> agencyByKey) {
+        Map<String, AnnouncementComplex> byName = new HashMap<>();
+        announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement)
+                .forEach(complex -> byName.put(complex.getSourceComplexName(), complex));
+        Map<String, Long> result = new LinkedHashMap<>();
+        agencyByKey.forEach((key, agency) -> result.put(key, byName.computeIfAbsent(agency.getSourceComplexName(), name -> {
+            var declared = AnnouncementComplex.declare(announcement, name, agency.getRoadAddress(),
+                    agency.getTotalHouseholdCount());
+            declared.inheritLink(agency);
+            return announcementComplexes.save(declared);
+        }).getId()));
+        return result;
     }
 
     /**

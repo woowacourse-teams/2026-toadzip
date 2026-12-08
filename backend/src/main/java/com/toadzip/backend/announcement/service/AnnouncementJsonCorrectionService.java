@@ -194,7 +194,7 @@ public class AnnouncementJsonCorrectionService {
         }
         // 공고문과 지금 값이 같으면 거절하지 않고 '변경 없음'으로 끝낸다. 적용도 아무것도 쓰지 않는다(사용자 결정).
         // 공고에 연결한 기존 단지의 이름을 공고의 단지명으로 맞춘다. 공고 값과 같은지 확인한 보정도 이름이 다르면 바꾼다.
-        var renames = complexNames.plan(find(id), planned);
+        var renames = complexNames.plan(planned);
         boolean unchanged = !publishes && fieldChanges.isEmpty() && supply == null && eventChanges.isEmpty()
                 && attachmentChanges.isEmpty() && typeChanges.isEmpty() && renames.isEmpty()
                 && !housingTypes.advancesObservation(postedDate, supplyPlan, request.housingTypeValues());

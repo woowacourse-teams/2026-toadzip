@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.domain.AgencySupplyLine;
 import com.toadzip.backend.announcement.domain.AgencySupplySheet;
+import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.LeaseTerms;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.SourceSupplySheet;
@@ -45,7 +45,7 @@ class AnnouncementSuppliesIntegrationTest {
     @Test
     void 확정_전_공고는_준비_줄을_LH_신청형으로_묶어_공급표로_보인다() {
         Announcement staged = announcement();
-        AnnouncementComplex complex = complex(staged, "행복단지");
+        AgencyComplex complex = complex(staged, "행복단지");
         line(staged, complex, "LH:1", 0, "26A(청년)", 5, "1000", "10");
         line(staged, complex, "LH:2", 1, "26A(고령자)", 3, null, null);
         line(staged, complex, "LH:3", 2, "36A", 7, null, null);
@@ -69,7 +69,7 @@ class AnnouncementSuppliesIntegrationTest {
     void 국민임대에서_같은_형에_신청자_표기가_없는_줄과_있는_줄이_있으면_표기_없는_줄은_일반_대상이다() {
         // LH 314 공고처럼 '29'와 '29(주거약자)'가 함께 오면 표기 없는 줄은 일반공급이다. 형 이름 '29'를 신청 대상으로 보이지 않는다.
         Announcement staged = announcement("국민임대");
-        AnnouncementComplex complex = complex(staged, "행복단지");
+        AgencyComplex complex = complex(staged, "행복단지");
         line(staged, complex, "LH:1", 0, "29", 50, null, null);
         line(staged, complex, "LH:2", 1, "29(주거약자)", 30, null, null);
 
@@ -83,7 +83,7 @@ class AnnouncementSuppliesIntegrationTest {
     void 일반공급이_없는_공급유형의_표기_없는_줄은_일반이_아니라_함께_온_표기의_나머지다() {
         // 신혼희망타운 행복주택의 '55'는 신혼부부 공급이다. '일반'이라 부르면 신청자격이 대상 확인 없이 공통 요건으로 판정한다.
         Announcement staged = announcement("행복주택");
-        AnnouncementComplex complex = complex(staged, "희망단지");
+        AgencyComplex complex = complex(staged, "희망단지");
         line(staged, complex, "LH:1", 0, "55", 40, null, null);
         line(staged, complex, "LH:2", 1, "55(주거약자)", 10, null, null);
 
@@ -97,7 +97,7 @@ class AnnouncementSuppliesIntegrationTest {
     void 함께_온_표기가_둘_이상이면_표기_없는_줄은_다른_대상_이름을_품지_않은_그_밖의_대상이다() {
         // '고령자·주거약자 외'로 이으면 신청자격이 '·'로 나눠 이 줄을 '고령자' 경로에 잇는다.
         Announcement staged = announcement("행복주택");
-        AnnouncementComplex complex = complex(staged, "희망단지");
+        AgencyComplex complex = complex(staged, "희망단지");
         line(staged, complex, "LH:1", 0, "55", 40, null, null);
         line(staged, complex, "LH:2", 1, "55(고령자)", 10, null, null);
         line(staged, complex, "LH:3", 2, "55(주거약자)", 10, null, null);
@@ -111,7 +111,7 @@ class AnnouncementSuppliesIntegrationTest {
     @Test
     void 표기_없는_줄이_여럿이면_서로_가를_수_있게_형명_원문을_쓴다() {
         Announcement staged = announcement("국민임대");
-        AnnouncementComplex complex = complex(staged, "행복단지");
+        AgencyComplex complex = complex(staged, "행복단지");
         line(staged, complex, "LH:1", 0, "29", 50, null, null);
         line(staged, complex, "LH:2", 1, "29형", 20, null, null);
         line(staged, complex, "LH:3", 2, "29(주거약자)", 30, null, null);
@@ -125,7 +125,7 @@ class AnnouncementSuppliesIntegrationTest {
     @Test
     void 주택타입을_고르지_못한_준비_공급행은_줄_면적을_보이고_정본_복사본에도_싣는다() {
         Announcement staged = announcement();
-        AnnouncementComplex complex = complex(staged, "영구임대단지");
+        AgencyComplex complex = complex(staged, "영구임대단지");
         entities.persist(AgencySupplyLine.create(staged, AgencyCode.LH, new AgencySupplyLine.Values("LH:1", 0, complex,
                 complex.getSourceComplexName(), "39.9300", null, null, null, 4, null, null, null,
                 SupplyCategory.NEW_SUPPLY)));
@@ -144,12 +144,15 @@ class AnnouncementSuppliesIntegrationTest {
         SupplySheetDraft.HousingTypeRow copied = staging.draft().housingTypes().getFirst();
         assertThat(copied.exclusiveArea()).isEqualByComparingTo("26.37");
         assertThat(copied.supplyArea()).isEqualByComparingTo("39.93");
+        // 준비 단지 ID는 정본 공고 단지 ID가 아니므로 draft에 싣지 않고, 정본 시작이 쓸 준비 단지는 따로 돌려준다.
+        assertThat(copied.announcementComplexId()).isNull();
+        assertThat(staging.agencyComplexes()).containsOnlyKeys(copied.key());
     }
 
     @Test
     void 확정한_공고는_준비_줄이_있어도_정본_값을_보인다() {
         Announcement confirmed = announcement();
-        AnnouncementComplex complex = complex(confirmed, "행복단지");
+        AgencyComplex complex = complex(confirmed, "행복단지");
         line(confirmed, complex, "LH:1", 0, "26A(청년)", 5, "1000", "10");
         SupplyRow row = SupplyRowSeed.create(entities, confirmed, null, null, 0, "행복단지", "26A", null, null,
                 SupplyCategory.NEW_SUPPLY);
@@ -169,7 +172,7 @@ class AnnouncementSuppliesIntegrationTest {
     @Test
     void 정본_행을_모두_지운_확정_공고는_준비_줄로_돌아가지_않고_빈_공급표다() {
         Announcement emptied = announcement();
-        AnnouncementComplex complex = complex(emptied, "행복단지");
+        AgencyComplex complex = complex(emptied, "행복단지");
         line(emptied, complex, "LH:1", 0, "26A(청년)", 5, "1000", "10");
         SupplyRow row = SupplyRowSeed.create(entities, emptied, null, null, 0, "행복단지", "26A", null, null,
                 SupplyCategory.NEW_SUPPLY);
@@ -219,13 +222,13 @@ class AnnouncementSuppliesIntegrationTest {
         return supplies.read(entities.find(Announcement.class, announcement.getId()));
     }
 
-    private AnnouncementComplex complex(Announcement announcement, String name) {
-        AnnouncementComplex complex = AnnouncementComplex.observe(announcement, name, null, null);
+    private AgencyComplex complex(Announcement announcement, String name) {
+        AgencyComplex complex = AgencyComplex.observe(announcement, name, null, null);
         entities.persist(complex);
         return complex;
     }
 
-    private void line(Announcement announcement, AnnouncementComplex complex, String key, int order, String typeName,
+    private void line(Announcement announcement, AgencyComplex complex, String key, int order, String typeName,
             Integer count, String deposit, String rent) {
         entities.persist(AgencySupplyLine.create(announcement, AgencyCode.LH, new AgencySupplyLine.Values(key, order,
                 complex, complex.getSourceComplexName(), typeName, null, null, null, count,

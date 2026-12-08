@@ -212,7 +212,7 @@ public class LhAnnouncementRefinementService {
         }
     }
 
-    /** 같은 공고일이면 원공고를 먼저 정제해 정정·취소공고가 원공고와 그 공고 단지 연결을 찾게 한다. */
+    /** 같은 공고일이면 원공고를 먼저 정제해 정정·취소공고가 원공고와 그 준비 단지 연결을 찾게 한다. */
     private static boolean isRevision(LhAnnouncementCatalogSourceView view) {
         String name = view.getAnnouncementName();
         return name != null && new LhRevisionName(name).isRevision();
