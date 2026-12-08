@@ -64,6 +64,12 @@ class PdfPublicationService {
      * 넘기면 검수로 넘긴다. 미룬 작업이 계속 앞자리를 차지하면 뒤의 작업을 판정하지 못한다.
      */
     private static final Duration RETRY_WINDOW = Duration.ofHours(1);
+    /**
+     * 접수 시작·종료일과 당첨자 발표일. 수집한 날짜가 있어도 공고문 날짜로 바꾼다. 워커는 공고문 날짜가 수집한 날짜와 다르면 그 날짜가
+     * 그 절차의 날짜인지 원문에 물어 확인한 것만 통과시킨다(ai-worker/contract/README.md).
+     */
+    private static final Set<String> PDF_DATES = Set.of("applicationStartDate", "applicationEndDate",
+            "winnerAnnouncementDate");
     /** 수집한 값이 '기타'면 아직 분류하지 못한 것으로 보는 기본정보 항목과 그 값. */
     private static final Map<String, String> UNCLASSIFIED_TYPES = Map.of(
             "rentalType", RentalType.ETC.name(), "recruitmentType", RecruitmentType.ETC.name());
@@ -73,7 +79,6 @@ class PdfPublicationService {
     private final AnnouncementRepository announcements;
     private final AnnouncementAttachmentRepository attachments;
     private final AnnouncementAttachmentService documents;
-    private final PdfExtractionInputs inputs;
     private final AnnouncementJsonCorrectionService corrections;
     private final PublicationCorrection proposals;
     private final EligibilityRuleSetService rules;
@@ -86,7 +91,7 @@ class PdfPublicationService {
 
     PdfPublicationService(PdfPublicationDecisions decisions, PdfExtractionJobRepository jobs,
             AnnouncementRepository announcements, AnnouncementAttachmentRepository attachments,
-            AnnouncementAttachmentService documents, PdfExtractionInputs inputs,
+            AnnouncementAttachmentService documents,
             AnnouncementJsonCorrectionService corrections, PublicationCorrection proposals,
             EligibilityRuleSetService rules, EligibilityExtractionDraftService eligibility, ObjectMapper json,
             Validator validator, Clock clock, PlatformTransactionManager transactionManager,
@@ -96,7 +101,6 @@ class PdfPublicationService {
         this.announcements = announcements;
         this.attachments = attachments;
         this.documents = documents;
-        this.inputs = inputs;
         this.corrections = corrections;
         this.proposals = proposals;
         this.rules = rules;
@@ -205,7 +209,20 @@ class PdfPublicationService {
                 && !announcement.isSourceReviewRequired() && !announcement.isSupplyConfirmed()
                 && announcement.getStatus() != AnnouncementPublicationType.CANCELLATION,
                 "공고·원천이 변경되었거나 이미 검토 중입니다.");
-        require(input.sourceSupplyRows().equals(inputs.read(id).sourceSupplyRows()), "기관 공급 원천이 달라졌습니다.");
+        // 공고문 날짜로 바꾼 접수·발표일은 기관 값과 다른 채로 남는다. 공고문으로 확인한 차이라 다음 정제가 원천 검토로 다시 알리지
+        // 않게 지금 원천을 확인한 것으로 둔다. 보류되면 함께 되돌려진다. 작업실 스냅숏은 공고 버전을 담으므로, 작업실을 읽는
+        // 도중에 이 변경이 반영되어 버전이 달라지지 않게 읽기 전에 반영해 둔다.
+        if (mode == PublicationMode.APPLY && snapshot.mode() == mode) {
+            announcement.acknowledgeSourceAsOfNotice();
+            announcements.flush();
+        }
+        // 공고일은 수집한 값을 그대로 둔다. 원공고인데 공고문의 모집공고일이 수집한 공고일과 다르면 다른 공고의 공고문일 수 있어 보류한다.
+        // 정정공고는 수집한 공고일이 정정을 낸 날이라 공고문의 모집공고일과 다를 수 있고, 공고문에 모집공고일이 없으면 견줄 값이 없다.
+        String pdfPostedDate = tree.path("data").path("announcement").path("postedDate").asString(null);
+        boolean correction = announcement.getStatus() == AnnouncementPublicationType.CORRECTION;
+        boolean samePostedDate = pdfPostedDate == null
+                || pdfPostedDate.equals(String.valueOf(announcement.getPostedDate()));
+        require(correction || samePostedDate, "수집한 공고일과 PDF 모집공고일이 다릅니다.");
         List<AnnouncementAttachment> files = attachments.findAllByAnnouncementIdIn(List.of(id));
         // 트랜잭션 밖에서 받은 첨부가 지금도 이 공고의 공고문인지 본다.
         AnnouncementAttachment pdf = PdfAutoExtractionScheduler.preferredPdf(files)
@@ -226,8 +243,11 @@ class PdfPublicationService {
         Preview preview = corrections.preview(id, request);
         boolean previouslyPublished = announcement.isPublished();
         require(preview.publishes() || previouslyPublished, "공고를 공개할 수 없습니다.");
+        // 정정공고는 공고일로 같은 공고문인지 견주지 못한다. 원공고문을 다시 붙인 정정공고면 공고문의 옛 날짜가 기관이 정정한
+        // 날짜를 덮게 되므로, 정정공고의 날짜는 다른 기본정보처럼 비어 있을 때만 채우고 다르면 보류한다.
         for (Change field : preview.fields()) {
-            require(fillsEmpty(field), "기존 값과 PDF가 다릅니다: " + field.field());
+            require(!correction && PDF_DATES.contains(field.field()) || fillsEmpty(field),
+                    "기존 값과 PDF가 다릅니다: " + field.field());
         }
         if (mode != PublicationMode.APPLY || snapshot.mode() != mode) {
             decisions.record(jobId, outcome(previouslyPublished, "WOULD_CONFIRM", "WOULD_PUBLISH"),
@@ -236,6 +256,13 @@ class PdfPublicationService {
         }
         corrections.apply(id, new Apply(request, preview.confirmationToken()), PdfPublicationScheduler.ACTOR);
         String outcome = outcome(previouslyPublished, "CONFIRMED", "PUBLISHED");
+        // 신청자격의 나이·기간은 공고의 공고일로 계산한다. 정정공고는 수집한 공고일이 정정을 낸 날이라 공고문의 모집공고일과
+        // 다르면 기준일이 어긋나므로, 공고만 공개하고 신청자격은 사람이 기준일을 확인하게 남긴다.
+        if (!samePostedDate) {
+            decisions.record(jobId, outcome, "공고 보정 완료 · 정정공고의 공고일이 공고문의 모집공고일과 다릅니다. "
+                    + "신청자격 기준일을 확인하세요.", announcement.getVersion(), "REVIEW");
+            return;
+        }
         // 원문으로 뜻을 확인하지 못한 요건은 신청자격 공개를 막지 않는다. 신청자격 추출이 없을 때만 남긴다.
         if (tree.path("publicationReview").path("eligibilityPublishable").booleanValue(false)) {
             decisions.record(jobId, outcome, "공개 기준 통과", announcement.getVersion(), "PENDING");
@@ -247,7 +274,7 @@ class PdfPublicationService {
 
     /**
      * 자동 보정은 비어 있는 값만 채우고 이미 있는 값은 바꾸지 않는다. 수집한 유형 '기타'는 기관 분류에 맞는 유형이 없었다는 뜻이라
-     * 빈 값처럼 워커가 원문으로 확인한 유형으로 바꾼다.
+     * 빈 값처럼 워커가 원문으로 확인한 유형으로 바꾼다. 접수·발표 날짜({@link #PDF_DATES})는 이 규칙을 따르지 않는다.
      */
     private static boolean fillsEmpty(Change field) {
         if (field.before() == null) {

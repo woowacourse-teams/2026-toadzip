@@ -34,8 +34,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * PDF 보정 화면의 최신 추출 결과(AI 신청자격)와 지금 공급(확정한 공고는 정본, 확정 전 공고는 기관 준비 데이터)으로 신청자격을 만들어
- * 곧바로 공개한다.
+ * PDF 보정 화면의 최신 추출 결과(AI 신청자격)와 지금 공급(확정한 공고의 정본. 확정 전 공고는 공급이 없어 만들지 못한다)으로 신청자격을
+ * 만들어 곧바로 공개한다.
  * 저장·공개는 관리자 초안 저장·공개(EligibilityRuleSetService)를 그대로 타서 검증·잠금·관계형 투영을 함께 한다.
  */
 @Service

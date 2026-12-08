@@ -5,7 +5,9 @@ Jev에 "추출 결과가 다 맞는가"는 묻지 않는다. 그렇게 넓게 �
 사람이 한눈에 답할 수 있는 좁은 판단만 묻는다: 이 문서가 모집공고인가, 이 날짜는 어느 절차의 날짜인가,
 추출이 인용하지 않은 이 표 행이 모집 행인가, 이 인용문을 만족하는 사람이 이 요건(사람이 읽는 문장)도 만족하는가.
 값 대조(날짜 표현, 인용 여부, 요건의 숫자)는 코드가 한다.
-수집 때 가진 값(collected)과 같은 날짜는 두 원천이 일치한 것이라 Jev에 묻지 않는다. 수집한 유형은 PDF와 대조하지 않고 그대로 쓴다.
+수집 때 가진 값(collected)과 같은 날짜는 두 원천이 일치한 것이라 Jev에 묻지 않는다. 수집값이 없거나 PDF 날짜와 다르면
+PDF 날짜가 그 절차의 날짜인지 Jev에 묻고, 통과하면 서버가 PDF 날짜를 쓴다(기관 API 날짜보다 공고문이 정본이다).
+수집한 유형은 PDF와 대조하지 않고 그대로 쓴다.
 일정·접수처도 Jev에 묻지 않는다. 추출 단계의 인용 확인과 미확인 표시만 본다.
 """
 import re
@@ -133,7 +135,7 @@ def assess(tree, source, warnings, judge, deadline, collected):
     data = tree["data"]
     notice = data["announcement"]
     cites, reasons = date_citations(tree, source.texts)
-    reasons = held_by_extraction(data, source.texts, warnings) + reasons + disagreements(notice, collected)
+    reasons = held_by_extraction(data, source.texts, warnings) + reasons
     # 예비자만 뽑는 공고로 수집됐으면 예비자 수가 곧 모집 수다. 유형을 모르면 Jev에 물은 뒤에 정한다.
     if collected.get("recruitmentType") not in (None, "NEW"):
         reasons += missing_reserve(data["supplySheet"])
@@ -148,7 +150,7 @@ def assess(tree, source, warnings, judge, deadline, collected):
     if not collected.get("recruitmentType") and review["answers"].get("recruitmentType", {}).get("choice") != "NEW":
         reasons += missing_reserve(data["supplySheet"])
     for field in DATES:
-        if not collected.get(field):
+        if collected.get(field) != notice[field]:
             reasons += asker.ask(date_check(field, date.fromisoformat(notice[field]), cites[field], source))
     reasons += supply_reasons(asker, data["supplySheet"], source.rows)
     if reasons:
@@ -259,12 +261,6 @@ def written_date(text, value):
                  if found.group(1) is None or int(found.group(1)) == value.year % 100), None)
 
 
-def disagreements(notice, collected):
-    """기관이 수집 때 준 날짜와 PDF 날짜가 다르면 어느 쪽이 맞는지 사람이 본다."""
-    return [f"{label}: 수집한 값 {collected[field]}와 PDF의 {notice.get(field)}가 다릅니다."
-            for field, label in DATES.items() if collected.get(field) and notice.get(field) not in (None, collected[field])]
-
-
 def kind_check(collected, texts):
     """공고 성격. 앞 두 쪽이면 제목과 모집 내용이 드러난다.
     수집한 제목과 같은 공고인지는 묻지 않는다. 블록 이름이 비슷한 다른 단지의 공고문을 Jev가 같은 공고라 답했다(0.85)."""
@@ -302,7 +298,7 @@ def kind_check(collected, texts):
 
 
 def date_check(field, value, cite, source):
-    """수집값이 없는 날짜가 그 절차의 날짜인지, 그 날짜가 든 일정표를 보이고 묻는다.
+    """수집값이 없거나 수집값과 다른 PDF 날짜가 그 절차의 날짜인지, 그 날짜가 든 일정표를 보이고 묻는다.
     표로 읽지 못한 일정은 묻지 않는다. 쪽 글은 표 칸 순서가 섞여 사람도 날짜와 절차를 짝짓지 못한다
     (그렇게 물었을 때 발표일을 계약일이라고 0.96으로 답했다)."""
     needle = checks.compact_text(cite["written"])

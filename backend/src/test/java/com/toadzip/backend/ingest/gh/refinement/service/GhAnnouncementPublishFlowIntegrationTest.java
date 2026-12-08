@@ -24,7 +24,6 @@ import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollection
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -94,97 +93,52 @@ class GhAnnouncementPublishFlowIntegrationTest {
     }
 
     @Test
-    void 관리자가_고쳐_연결하고_정본을_시작해_공개를_요청한_GH_공고만_공개되고_그_뒤_재정제는_정본을_덮지_않는다() throws Exception {
+    void 관리자가_공고문으로_공급표를_쓰고_단지를_골라_공개를_요청한_GH_공고만_공개되고_그_뒤_재정제는_정본을_덮지_않는다() throws Exception {
         long wrong = complex("잘못 고른 다산 단지");
         collect(ROW);
         owned(ownership, () -> GhRefinementTestSupport.refineAll(refinement, sources));
         long id = announcementId();
-        assertThat(lines(id)).extracting(row -> row.get("housing_complex_id")).containsOnly(wrong);
-        // 정제는 준비 단지만 만든다. 정본 공고 단지는 정본을 시작할 때 준비 단지를 복사해 만든다.
-        assertThat(lines(id)).extracting(row -> row.get("agency_complex_id")).containsOnly(dasanAgencyComplexId(id));
-        assertThat(lines(id)).extracting(row -> row.get("supply_category")).containsOnly("RESUPPLY");
+        // 정제는 준비 단지만 만들어 제품 단지를 미리 고른다. 공급표(정본)와 정본 공고 단지는 공고문으로 확정할 때 생긴다.
+        assertThat(agencyComplexLink(id)).isEqualTo(wrong);
         assertThat(canonical(id)).isEmpty();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM announcement_complexes WHERE announcement_id = ?",
                 Long.class, id)).isZero();
+        assertThat(data("/api/admin/announcements/" + id + "/supply-corrections").path("supplyConfirmed").asBoolean())
+                .isFalse();
+        assertThat(releaseStatus(id)).isEqualTo("UNCONFIRMED");
 
-        // 확정 전에는 원천이 바뀌어도 준비 줄이 원천을 따르고 재확인 대상이 아니다.
-        changeSourceSupplyCount("120", "90");
-        assertThat(owned(ownership, () -> GhRefinementTestSupport.refineAll(refinement, sources)).supplyRecheckRequired()).isZero();
-        assertThat(lines(id)).extracting(row -> row.get("household_count")).containsExactly(90, 60);
-        assertThat(lines(id)).extracting(row -> row.get("housing_complex_id")).containsOnly(wrong);
-        assertThat(supplyRecheckRequired(id)).isFalse();
-
-        // 준비 데이터로 정본 시작은 공고문 PDF가 없는 공고만 한다(PDF가 있으면 PDF로 보정한다).
-        jdbc.update("DELETE FROM announcement_attachments WHERE announcement_id = ?", id);
-        var started = data("/api/admin/announcements/" + id + "/supply-corrections");
-        mvc.perform(post("/api/admin/announcements/" + id + "/supply-corrections/start-from-staging")
-                        .with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content(json.createObjectNode().put("snapshotToken", started.path("snapshotToken").asText())
-                                .put("stagingToken", started.path("stagingToken").asText()).toString()))
-                .andExpect(status().isOk());
-        assertThat(canonical(id)).extracting(row -> row.get("winner_count")).containsExactly(90, 60);
-        long canonicalComplex = dasanComplexId(id);
-        assertThat(canonical(id)).extracting(row -> row.get("announcement_complex_id")).containsOnly(canonicalComplex);
-        // 복사한 정본 공고 단지는 준비 단지의 연결(자동 연결한 잘못 고른 단지)을 물려받는다.
-        assertThat(jdbc.queryForMap("SELECT housing_complex_id, link_method FROM announcement_complexes WHERE id = ?",
-                canonicalComplex)).containsEntry("housing_complex_id", wrong).containsEntry("link_method", "AUTO");
-
-        // 관리자는 정본 공고 단지의 연결을 고친다. 준비 단지는 그대로다.
+        // 관리자는 공고문(PDF) 보정에서 공급표를 쓰고 단지를 고른다. 준비 단지의 자동 연결은 그대로다.
         long right = complex("관리자가 고른 다산 단지");
-        var workspace = data("/api/admin/announcements/" + id + "/supply-corrections");
-        var link = json.createObjectNode().put("snapshotToken", workspace.path("snapshotToken").asText())
-                .put("housingComplexId", right);
-        mvc.perform(post("/api/admin/announcements/" + id + "/supply-corrections/announcement-complexes/"
-                        + canonicalComplex + "/link").with(user("admin").roles("ADMIN")).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content(link.toString()))
-                .andExpect(status().isOk());
-        assertThat(jdbc.queryForMap("SELECT housing_complex_id, link_method FROM announcement_complexes WHERE id = ?",
-                canonicalComplex)).containsEntry("housing_complex_id", right).containsEntry("link_method", "ADMIN");
-        assertThat(lines(id)).extracting(row -> row.get("housing_complex_id")).containsOnly(wrong);
-
         var correction = request(id);
+        var sheet = (ObjectNode) correction.path("correction").path("sheet");
+        sheet.withArray("housingTypes").addObject().put("key", "new:33a").put("complexName", "다산 센트럴파크6단지")
+                .put("housingComplexId", right).put("name", "33A").put("category", "RESUPPLY").put("displayOrder", 0);
+        sheet.withArray("targets").addObject().put("key", "new:general").put("label", "일반").put("displayOrder", 0);
+        sheet.withArray("cells").addObject().put("key", "new:cell").put("housingType", "new:33a")
+                .put("target", "new:general").put("displayOrder", 0);
+        sheet.withArray("quotas").addObject().put("kind", "WINNER").put("count", 90).putArray("members")
+                .add("new:cell");
         correction.withArray("fields").add("rentalType").add("recruitmentType").add("applicationStartDate")
                 .add("applicationEndDate").add("winnerAnnouncementDate");
         correction.put("publish", true);
         apply(id, correction);
         assertThat(releaseStatus(id)).isEqualTo("PUBLISHED");
-        assertThat(supplyRecheckRequired(id)).isFalse();
+        assertThat(canonical(id)).extracting(row -> row.get("winner_count")).containsExactly(90);
+        assertThat(jdbc.queryForObject("SELECT housing_complex_id FROM announcement_complexes WHERE id = ?",
+                Long.class, dasanComplexId(id))).isEqualTo(right);
+        assertThat(agencyComplexLink(id)).isEqualTo(wrong);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM notification_outbox_events WHERE source_identifier = 'GH:801'",
                 Long.class)).isOne();
 
         collect(new Row("801", ROW.supplyType(), "[정정] " + ROW.title(), ROW.postedDate()));
-        // 다시 수집하면 지구 원천이 수집 응답(120)으로 돌아온다. 그 값을 바꿔 확정한 정본과 다르게 한다.
+        // 기관 원천의 공급 수가 달라져도 정제는 확정한 정본을 쓰지 않는다.
         changeSourceSupplyCount("120", "80");
         owned(ownership, () -> GhRefinementTestSupport.refineAll(refinement, sources));
         assertThat(jdbc.queryForObject("SELECT name FROM announcements WHERE id = ?", String.class, id))
                 .isEqualTo(ROW.title());
         assertThat(jdbc.queryForObject("SELECT source_review_required FROM announcements WHERE id = ?",
                 Boolean.class, id)).isTrue();
-        assertThat(canonical(id)).extracting(row -> row.get("winner_count")).containsExactly(90, 60);
-        assertThat(lines(id)).extracting(row -> row.get("household_count")).containsExactly(80, 60);
-        assertThat(supplyRecheckRequired(id)).isTrue();
-    }
-
-    @Test
-    void GH_공고_작업실은_수집한_단지별_주택형_줄을_검산_참고로_내보낸다() throws Exception {
-        collect(ROW);
-        owned(ownership, () -> GhRefinementTestSupport.refineAll(refinement, sources));
-        long id = announcementId();
-
-        var workspace = data("/api/admin/announcements/" + id + "/supply-corrections");
-
-        // 작업실은 정본에서 시작한다. 확정 전 공고는 정본이 비어 있고 준비 줄은 검산 참고로만 보인다.
-        assertThat(workspace.path("supplyConfirmed").asBoolean()).isFalse();
-        assertThat(workspace.path("sheet").path("housingTypes")).isEmpty();
-        var references = new ArrayList<List<String>>();
-        workspace.path("sourceReference").forEach(reference -> references.add(List.of(
-                reference.path("complexLabel").asText(), reference.path("typeName").asText(),
-                reference.path("exclusiveArea").asText(), reference.path("householdCount").asText())));
-        assertThat(references).hasSize(2);
-        assertThat(references.get(0)).containsExactly("다산 센트럴파크6단지", references.get(0).get(1), "33.71", "120");
-        assertThat(references.get(0).get(1)).contains("33A");
-        assertThat(references.get(1)).containsExactly("다산 센트럴파크6단지", references.get(1).get(1), "36.8", "60");
-        assertThat(references.get(1).get(1)).contains("36A");
+        assertThat(canonical(id)).extracting(row -> row.get("winner_count")).containsExactly(90);
     }
 
     private long complex(String name) {
@@ -215,9 +169,11 @@ class GhAnnouncementPublishFlowIntegrationTest {
                 Long.class);
     }
 
-    private long dasanAgencyComplexId(long id) {
+    /** 정제가 다산 준비 단지에 고른 제품 단지. */
+    private long agencyComplexLink(long id) {
         return jdbc.queryForObject("""
-                SELECT id FROM agency_complexes WHERE announcement_id = ? AND source_complex_name = '다산 센트럴파크6단지'
+                SELECT housing_complex_id FROM agency_complexes
+                WHERE announcement_id = ? AND source_complex_name = '다산 센트럴파크6단지'
                 """, Long.class, id);
     }
 
@@ -236,19 +192,6 @@ class GhAnnouncementPublishFlowIntegrationTest {
                         WHERE m.supply_quota_id = q.id AND c.supply_row_id = r.id))::int AS winner_count
                 FROM supply_rows r WHERE r.announcement_id = ? ORDER BY r.display_order
                 """, id);
-    }
-
-    /** 기관 준비 줄. 단지는 줄의 준비 단지가 고른 제품 단지다. */
-    private List<Map<String, Object>> lines(long id) {
-        return jdbc.queryForList("""
-                SELECT c.housing_complex_id, l.agency_complex_id, l.household_count, l.supply_category
-                FROM agency_supply_lines l LEFT JOIN agency_complexes c ON c.id = l.agency_complex_id
-                WHERE l.announcement_id = ? ORDER BY l.display_order
-                """, id);
-    }
-
-    private boolean supplyRecheckRequired(long id) {
-        return jdbc.queryForObject("SELECT supply_recheck_required FROM announcements WHERE id = ?", Boolean.class, id);
     }
 
     private String releaseStatus(long id) {

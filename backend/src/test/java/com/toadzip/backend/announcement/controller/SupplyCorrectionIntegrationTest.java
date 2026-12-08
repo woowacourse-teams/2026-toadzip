@@ -12,7 +12,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.toadzip.backend.quality.domain.QualityResource;
 import com.toadzip.backend.quality.service.QualityComparisonService;
 import com.toadzip.backend.announcement.domain.AgencyComplex;
-import com.toadzip.backend.announcement.domain.AgencySupplyLine;
 import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
@@ -22,7 +21,6 @@ import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.domain.SupplySheetSeed;
 import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
-import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
@@ -600,109 +598,19 @@ class SupplyCorrectionIntegrationTest {
     }
 
     @Test
-    void 준비_데이터로_정본_시작은_준비_줄을_공고_공급표로_복사해_확정하고_이력을_남긴다() throws Exception {
-        long id = stagedAnnouncement();
-        var before = workspace(id);
-        assertThat(before.get("supplyConfirmed").asBoolean()).isFalse();
-        // 정본이 없으니 작업실 공급표는 비어 있고, 준비 데이터는 원천 참고로만 보인다.
-        assertThat(before.at("/sheet/housingTypes")).isEmpty();
+    void 확정_전_공고의_작업실은_공급표가_비어_있고_준비_단지를_참고로_보인다() throws Exception {
+        long id = unconfirmedAnnouncement();
+
+        var workspace = workspace(id);
+
+        assertThat(workspace.get("supplyConfirmed").asBoolean()).isFalse();
+        assertThat(workspace.at("/sheet/housingTypes")).isEmpty();
         // 준비 단지는 참고용으로만 보이고 정본 공고 단지는 아직 없다.
-        assertThat(before.at("/announcementComplexes")).isEmpty();
-        assertThat(before.at("/agencyComplexes")).singleElement().satisfies(agency -> {
+        assertThat(workspace.at("/announcementComplexes")).isEmpty();
+        assertThat(workspace.at("/agencyComplexes")).singleElement().satisfies(agency -> {
             assertThat(agency.get("linkMethod").asText()).isEqualTo("AUTO");
             assertThat(agency.get("presentInSource").asBoolean()).isTrue();
         });
-
-        startFromStaging(id, before).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.supplyConfirmed").value(true))
-                // 주택형(신청형) 이름은 원천 형명이다. 단지 주택타입 이름(26A)을 쓰지 않는다.
-                .andExpect(jsonPath("$.data.sheet.housingTypes[0].name").value("26A(청년) · 26A(고령자)"))
-                .andExpect(jsonPath("$.data.sheet.targets[0].label").value("청년"))
-                .andExpect(jsonPath("$.data.sheet.targets[1].label").value("고령자"));
-        entities.flush(); entities.clear();
-
-        assertThat(supplyConfirmed(id)).isTrue();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM supply_rows WHERE announcement_id = ?", Long.class, id))
-                .isEqualTo(1);
-        // 준비 줄의 세대수·금액이 정본 모집수·임대조건으로 복사된다.
-        assertThat(jdbc.queryForList("SELECT household_count FROM supply_quotas WHERE announcement_id = ? AND kind = 'WINNER'"
-                + " ORDER BY household_count", Integer.class, id)).containsExactly(3, 5);
-        assertThat(jdbc.queryForList("SELECT rental_deposit::bigint || '/' || monthly_rent::bigint FROM lease_terms"
-                + " WHERE announcement_id = ?", String.class, id)).containsOnly("1000000/10000");
-        assertThat(jdbc.queryForList("SELECT action FROM admin_data_changes WHERE resource_id = ?", String.class, id))
-                .containsExactly("START_SUPPLY_FROM_STAGING");
-        // 준비 줄은 그대로 남아 다음 정제의 원천 참고가 된다.
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agency_supply_lines WHERE announcement_id = ?",
-                Long.class, id)).isEqualTo(2);
-        // 준비 단지는 정본 공고 단지로 복사되고(이름·연결 단지·방법·작업자), 공급행은 그 정본 공고 단지를 가리킨다.
-        var agency = jdbc.queryForMap("SELECT id, source_complex_name, housing_complex_id, linked_at FROM agency_complexes"
-                + " WHERE announcement_id = ?", id);
-        var copied = jdbc.queryForMap("SELECT id, source_complex_name, housing_complex_id, link_method, linked_by, linked_at"
-                + " FROM announcement_complexes WHERE announcement_id = ?", id);
-        assertThat(copied).containsEntry("source_complex_name", agency.get("source_complex_name"))
-                .containsEntry("housing_complex_id", agency.get("housing_complex_id"))
-                .containsEntry("link_method", "AUTO").containsEntry("linked_by", "refiner")
-                .containsEntry("linked_at", agency.get("linked_at"));
-        assertThat(jdbc.queryForList("SELECT announcement_complex_id FROM supply_rows WHERE announcement_id = ?",
-                Long.class, id)).containsExactly(((Number) copied.get("id")).longValue());
-        // 준비 단지 자체는 그대로 남는다.
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agency_complexes WHERE announcement_id = ?", Long.class, id))
-                .isOne();
-    }
-
-    @Test
-    void 확정_전_공고는_정제가_준비_줄의_금액만_바꾸면_준비_데이터_토큰만_바뀌고_작업실_토큰은_그대로다() throws Exception {
-        long staged = stagedAnnouncement();
-        var seen = workspace(staged);
-        jdbc.update("UPDATE agency_supply_lines SET monthly_rent = 20000 WHERE announcement_id = ?", staged);
-        entities.clear();
-
-        var changed = workspace(staged);
-
-        // 보정·연결 저장은 정제가 준비 데이터를 고쳐도 거절하지 않도록 작업실 토큰은 그대로다.
-        assertThat(changed.get("snapshotToken").asText()).isEqualTo(seen.get("snapshotToken").asText());
-        assertThat(changed.get("stagingToken").asText()).isNotEqualTo(seen.get("stagingToken").asText());
-    }
-
-    @Test
-    void 공고문_PDF가_있는_공고는_준비_데이터로_정본을_시작하지_않고_PDF로_보정하게_한다() throws Exception {
-        long staged = stagedAnnouncement();
-        var announcement = entities.find(com.toadzip.backend.announcement.domain.Announcement.class, staged);
-        // PDF가 아닌 첨부는 공고문으로 보지 않는다.
-        entities.persist(com.toadzip.backend.announcement.domain.AnnouncementAttachment.create(announcement, "신청서.hwp",
-                com.toadzip.backend.announcement.domain.AttachmentType.ANNOUNCEMENT, "https://example.com/a.hwp", 0));
-        entities.flush();
-        var seen = workspace(staged);
-        assertThat(seen.get("stagingToken").isNull()).isFalse();
-
-        entities.persist(com.toadzip.backend.announcement.domain.AnnouncementAttachment.create(announcement, "공고문.PDF",
-                com.toadzip.backend.announcement.domain.AttachmentType.ANNOUNCEMENT, "https://example.com/a.pdf", 1));
-        entities.flush();
-
-        assertThat(workspace(staged).get("stagingToken").isNull()).isTrue();
-        startFromStaging(staged, workspace(staged).get("snapshotToken").asText(), seen.get("stagingToken").asText())
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ADMIN_DATA_CONFLICT"));
-        assertThat(supplyConfirmed(staged)).isFalse();
-    }
-
-    @Test
-    void 준비_데이터로_정본_시작은_이미_확정했거나_화면이_낡았거나_준비_데이터가_없으면_거절한다() throws Exception {
-        long staged = stagedAnnouncement();
-        var seen = workspace(staged);
-        startFromStaging(staged, "stale", seen.get("stagingToken").asText()).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ADMIN_DATA_STALE"));
-        // 화면이 본 뒤 정제가 준비 줄의 금액만 바꿔도(원천 참고에 보이지 않는 값) 낡은 화면으로 시작하지 못한다.
-        jdbc.update("UPDATE agency_supply_lines SET monthly_rent = 20000 WHERE announcement_id = ?", staged);
-        entities.clear();
-        startFromStaging(staged, seen).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ADMIN_DATA_STALE"));
-        startFromStaging(staged, workspace(staged)).andExpect(status().isOk());
-        startFromStaging(staged, workspace(staged).get("snapshotToken").asText(), "confirmed")
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ADMIN_DATA_CONFLICT"));
-
-        var empty = new NotificationFixtures(entities, jdbc).announcement();
-        startFromStaging(empty.getId(), workspace(empty.getId())).andExpect(status().isBadRequest());
-        assertThat(supplyConfirmed(empty.getId())).isFalse();
     }
 
     @Test
@@ -1053,32 +961,14 @@ class SupplyCorrectionIntegrationTest {
                 Boolean.class, id);
     }
 
-    /** 정본이 없는 LH 공고와 단지에 이어진 공고 단지 하나, 그 공고 단지의 준비 줄 둘(같은 신청형의 청년·고령자). */
-    private long stagedAnnouncement() {
+    /** 정본이 없는 공고와 단지에 이어진 준비 단지 하나. */
+    private long unconfirmedAnnouncement() {
         var fixtures = new NotificationFixtures(entities, jdbc);
         var announcement = fixtures.announcement(); var complex = fixtures.complex("11140", "1114010100");
-        entities.persist(HousingType.createFromMyHome(complex, UUID.randomUUID().toString(), "26A",
-                new BigDecimal("26.4673"), null));
-        var announcementComplex = AgencyComplex.observe(announcement, complex.getName(), null, null);
-        entities.persist(announcementComplex);
-        announcementComplex.linkBySource(complex, ComplexLinkMethod.AUTO, "refiner", java.time.Instant.now());
-        for (var line : List.of(new Object[] {"LH:1", 0, "26A(청년)", 5}, new Object[] {"LH:2", 1, "26A(고령자)", 3})) {
-            entities.persist(AgencySupplyLine.create(announcement, AgencyCode.LH, new AgencySupplyLine.Values(
-                    (String) line[0], (int) line[1], announcementComplex, complex.getName(), (String) line[2],
-                    new BigDecimal("26.4673"), null, null, (Integer) line[3], new BigDecimal("1000000"),
-                    new BigDecimal("10000"), null, SupplyCategory.NEW_SUPPLY)));
-        }
+        var agencyComplex = AgencyComplex.observe(announcement, complex.getName(), null, null);
+        entities.persist(agencyComplex);
+        agencyComplex.linkBySource(complex, ComplexLinkMethod.AUTO, "refiner", java.time.Instant.now());
         entities.flush();
         return announcement.getId();
-    }
-
-    private ResultActions startFromStaging(long id, JsonNode workspace) throws Exception {
-        return startFromStaging(id, workspace.get("snapshotToken").asText(), workspace.get("stagingToken").asText());
-    }
-
-    private ResultActions startFromStaging(long id, String snapshotToken, String stagingToken) throws Exception {
-        return mvc.perform(post(root(id) + "/start-from-staging").with(user("admin").roles("ADMIN")).with(csrf())
-                .contentType("application/json").content(json.writeValueAsString(json.createObjectNode()
-                        .put("snapshotToken", snapshotToken).put("stagingToken", stagingToken))));
     }
 }

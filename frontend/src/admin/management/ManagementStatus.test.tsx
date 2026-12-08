@@ -11,10 +11,10 @@ const summary: ManagementSummary = {
     winnerAnnouncementDate: '2026-11-01', publicationType: 'ORIGINAL', origin: 'LH_SOURCE', supplyOwner: 'LH_SOURCE' },
 }
 
-it('기관 공고는 공급표를 공고문으로 확정했는지 알려 사용자 화면이 확인 전 정보를 보이는 공고인지 구분하게 한다', () => {
+it('기관 공고는 공급표를 공고문으로 확정했는지 알려 사용자 화면에 공급정보가 아직 보이지 않는 공고인지 구분하게 한다', () => {
   const { rerender } = render(<AnnouncementOwnership summary={{ ...summary, announcement: { ...summary.announcement!, supplyConfirmed: false } }} />)
   expect(screen.getByText('출처: LH 원천')).toBeInTheDocument()
-  expect(screen.getByText('공급정보: 공고문 확인 전')).toHaveAttribute('title', expect.stringContaining('기관 제공 정보로 공급표를 시작하면 확정됩니다'))
+  expect(screen.getByText('공급정보: 공고문 확인 전')).toHaveAttribute('title', expect.stringContaining('사용자 화면에 공급정보가 보이지 않습니다. PDF 보정을 적용하거나 공급정보를 직접 추가해 저장하면 확정됩니다.'))
   rerender(<AnnouncementOwnership summary={{ ...summary, announcement: { ...summary.announcement!, origin: 'GH_SOURCE', supplyConfirmed: true } }} />)
   expect(screen.getByText('출처: GH 원천')).toBeInTheDocument()
   expect(screen.getByText('공급정보: 공고문 확정')).toBeInTheDocument()

@@ -1,6 +1,5 @@
 package com.toadzip.backend.admin.controller;
 
-import com.toadzip.backend.announcement.domain.AgencySupplyLine;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
@@ -109,30 +108,27 @@ class AdminOperationsControllerIntegrationTest {
         var unconfirmed = Announcement.createUnconfirmed("preview-unconfirmed", "미확정", AgencyCode.SH,
                 LocalDate.now(clock), "https://example.com/notice");
         entities.persist(unconfirmed);
-        announcement("공급정보 없는 공고");
+        // 공고문으로 확정했는데 공급행이 없는 공고만 공급 없음이다. 확정 전 공고는 공급이 없는 것이 정상이다.
+        announcement("확정했는데 공급정보 없는 공고").confirmSupply();
         entities.flush();
 
         mockMvc.perform(get("/api/admin/operations/announcements").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.attention").value(2))
                 .andExpect(jsonPath("$.data.reasons.SCHEDULE_MISSING").value(1))
-                .andExpect(jsonPath("$.data.reasons.SUPPLY_MISSING").value(2))
+                .andExpect(jsonPath("$.data.reasons.SUPPLY_MISSING").value(1))
                 .andExpect(jsonPath("$.data.reasons.UNCONFIRMED").value(1))
                 .andExpect(jsonPath("$.data.statuses.UNKNOWN").value(1))
                 .andExpect(jsonPath("$.data.statuses.APPLYING").value(1));
     }
 
     @Test
-    void 공급_없음은_확정_전_공고는_준비_줄로_확정한_공고는_제외하지_않은_정본_행으로_판단한다() throws Exception {
-        var staged = announcement("확정 전 준비 줄 있음");
-        entities.persist(AgencySupplyLine.create(staged, AgencyCode.LH, new AgencySupplyLine.Values("LH:1", 0, null,
-                "단지", "36A", null, null, null, 4, null, null, null, SupplyCategory.NEW_SUPPLY)));
-        announcement("확정 전 준비 줄 없음");
+    void 공급_없음은_확정_전_공고는_세지_않고_확정한_공고에_제외하지_않은_정본_행이_없을_때만_센다() throws Exception {
+        announcement("확정 전");
+        announcement("확정 후 공급행 없음").confirmSupply();
         var emptied = announcement("확정 후 모두 제외");
         supply(emptied, complex("LH"));
-        // 확정한 공고는 준비 줄이 남아 있어도 정본만 본다.
-        entities.persist(AgencySupplyLine.create(emptied, AgencyCode.LH, new AgencySupplyLine.Values("LH:2", 0, null,
-                "단지", "36A", null, null, null, 4, null, null, null, SupplyCategory.NEW_SUPPLY)));
+        supply(announcement("확정 후 공급 있음"), complex("LH"));
         entities.flush();
         jdbc.sql("UPDATE supply_rows SET admin_excluded = true WHERE announcement_id = :id")
                 .param("id", emptied.getId()).update();
@@ -144,7 +140,7 @@ class AdminOperationsControllerIntegrationTest {
                         .with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[*].name", org.hamcrest.Matchers.containsInAnyOrder(
-                        "확정 전 준비 줄 없음", "확정 후 모두 제외")));
+                        "확정 후 공급행 없음", "확정 후 모두 제외")));
     }
 
     @Test
@@ -166,7 +162,8 @@ class AdminOperationsControllerIntegrationTest {
         mockMvc.perform(get("/api/admin/announcements").param("attention", "ANY")
                         .with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1))
-                .andExpect(jsonPath("$.data.items[0].announcement.attentionReasons.length()").value(3));
+                .andExpect(jsonPath("$.data.items[0].announcement.attentionReasons",
+                        org.hamcrest.Matchers.containsInAnyOrder("SCHEDULE_MISSING", "UNCONFIRMED")));
     }
 
     @Test
@@ -338,7 +335,6 @@ class AdminOperationsControllerIntegrationTest {
         schedule(review, today.minusDays(3), today);
         var confirmed = announcement("확정");
         job(confirmed, "FAILED");
-        var recheck = announcement("재확인 필요");
         // 마감일이 어제면 마감이라 집계에서 빠지지만 목록 단계 필터에는 남는다.
         var closed = attach(announcement("마감된 검토 대기"), "공고문.pdf");
         job(closed, "SUCCEEDED");
@@ -346,10 +342,8 @@ class AdminOperationsControllerIntegrationTest {
         var deleted = announcement("휴지통 PDF 없음");
         var cancelled = announcement("공고취소 PDF 없음");
         entities.flush();
-        jdbc.sql("UPDATE announcements SET supply_confirmed_at = now() WHERE id IN (:ids)")
-                .param("ids", List.of(confirmed.getId(), recheck.getId())).update();
-        jdbc.sql("UPDATE announcements SET supply_recheck_required = true WHERE id = :id")
-                .param("id", recheck.getId()).update();
+        jdbc.sql("UPDATE announcements SET supply_confirmed_at = now() WHERE id = :id")
+                .param("id", confirmed.getId()).update();
         jdbc.sql("UPDATE announcements SET admin_deleted = true WHERE id = :id").param("id", deleted.getId()).update();
         jdbc.sql("UPDATE announcements SET status = 'CANCELLATION' WHERE id = :id")
                 .param("id", cancelled.getId()).update();
@@ -357,13 +351,12 @@ class AdminOperationsControllerIntegrationTest {
 
         String tasks = mockMvc.perform(get("/api/admin/operations/tasks").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.stages.length()").value(7))
+                .andExpect(jsonPath("$.data.stages.length()").value(6))
                 .andReturn().getResponse().getContentAsString();
         var expected = Map.of("PDF_MISSING", List.of("PDF 없음", "PDF 없음 압축"),
                 "NOT_EXTRACTED", List.of("추출 전", "추출 전 내려받기 주소"),
                 "EXTRACTING", List.of("추출 중"), "EXTRACTION_FAILED", List.of("추출 실패"),
-                "REVIEW_PENDING", List.of("검토 대기 마감일 당일"), "CONFIRMED", List.of("확정"),
-                "RECHECK_REQUIRED", List.of("재확인 필요"));
+                "REVIEW_PENDING", List.of("검토 대기 마감일 당일"), "CONFIRMED", List.of("확정"));
         for (var stage : expected.entrySet()) {
             int count = JsonPath.read(tasks, "$.data.stages." + stage.getKey());
             assertThat(count).as(stage.getKey()).isEqualTo(stage.getValue().size());

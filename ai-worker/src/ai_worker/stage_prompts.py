@@ -1,5 +1,5 @@
 """추출 단계별 프롬프트를 만든다. 문구와 응답 스키마는 prompts/ 폴더의 파일이 원본이다.
-본문 단계에는 관리자 스키마에서 그 단계가 맡은 필드만 남겨 보내고, 신청자격 단계에는 신청자격 절의 쪽과 그 지시만 보내며, LH 공고의 공급 단계에는 LH 공급 API 행을 참고 목록으로 함께 보낸다.
+본문 단계에는 관리자 스키마에서 그 단계가 맡은 필드만 남겨 보내고, 신청자격 단계에는 신청자격 절의 쪽과 그 지시만 보낸다.
 모델·문구·쪽 입력을 바꾸면 대표 PDF로 정확도를 다시 확인한다.
 """
 
@@ -8,7 +8,6 @@ from importlib.resources import files
 
 from ai_worker import pages
 from ai_worker.eligibility_pages import EligibilityPages
-from ai_worker.source_frame import SourceSupplyRow
 
 _PROMPTS = files("ai_worker") / "prompts"
 
@@ -22,7 +21,6 @@ _SUPPLY_INSTRUCTIONS = _prompt_text("announcement-pdf-supply-extraction.txt")
 _SCHEMA = json.loads(_prompt_text("announcement-pdf-extraction-schema.json"))
 _TEXT_PREFACE = _prompt_text("text-preface.txt")
 _SCHEMA_SUFFIX = _prompt_text("schema-suffix.txt")
-_LH_FRAME = _prompt_text("lh-frame.txt")
 _ELIGIBILITY_INSTRUCTIONS = _prompt_text("announcement-pdf-eligibility.txt")
 
 # 단계마다 공고와 상관없이 글자 하나 다르지 않은 앞부분. 모델 호출은 이 부분을 캐시해 다음 공고가 싸게 읽는다.
@@ -58,17 +56,8 @@ def _project_complex_schema(schema: dict, fields: tuple[str, ...]) -> dict:
     return item
 
 
-def supply_prompt(rows: list[SourceSupplyRow], selected: pages.PromptPages) -> str:
-    lh_frame = ""
-    if rows:
-        # 번호를 붙이면 모델이 목록 줄마다 공급행을 만들거나 번호로 맞추려 해서 참고 목록으로만 준다.
-        frame = "\n".join(
-            f"- 단지={row.complex_label} | 주택형={row.type_name} | 전용={row.exclusive_area} | 공급={row.supply_area} "
-            f"| 모집수={row.supplied_unit_count}"
-            for row in rows
-        )
-        lh_frame = _LH_FRAME + "\n[LH 공급 API 행]\n" + frame + "\n\n"
-    return _SUPPLY_HEAD + lh_frame + "\n\n" + selected.supply_text
+def supply_prompt(selected: pages.PromptPages) -> str:
+    return _SUPPLY_HEAD + "\n\n" + selected.supply_text
 
 
 def notice_prompt(selected: pages.PromptPages) -> str:

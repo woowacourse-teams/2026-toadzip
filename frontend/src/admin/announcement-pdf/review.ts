@@ -124,7 +124,7 @@ const numberKey = (value: unknown) => typeof value === 'string' ? value.trim().r
  * 근거만 대신 찾을 경로다(미확인·해당 없음은 찾지 않는다).
  */
 function cells(extraction: Extraction, prefix: string, specs: FieldSpec[], source: JsonObject, before: JsonObject = {},
-  { lookup, evidenceFallback, sourceTypeNames }: { lookup?: (field: string, path: string) => string[]; evidenceFallback?: (field: string) => string[]; sourceTypeNames?: Set<string> } = {}): Cell[] {
+  { lookup, evidenceFallback }: { lookup?: (field: string, path: string) => string[]; evidenceFallback?: (field: string) => string[] } = {}): Cell[] {
   return specs.map(([field, label, kind, target = field]) => {
     const path = `${prefix}.${field}`, value = normalized(kind, source[field]), previous = normalized(kind, before[target])
     const paths = lookup ? lookup(field, path) : [path]
@@ -137,8 +137,7 @@ function cells(extraction: Extraction, prefix: string, specs: FieldSpec[], sourc
     const informational = unresolvedNote && evidence !== null && value !== null && validCellValue(kind, value) ? unresolvedNote : null
     const missing = informational ? null : unresolvedNote
     const typeName = field === 'name' && prefix.startsWith('housingTypes[')
-    // 면적만 적힌 표기라도 기관 원천 주택형 이름에 그대로 있으면 시스템이 검증한 값이라 사람이 대조하지 않는다.
-    const areaOnly = typeName && areaOnlyTypeName(value) && !(typeof value === 'string' && sourceTypeNames?.has(value.trim()))
+    const areaOnly = typeName && areaOnlyTypeName(value)
     // 주택형 표기는 숫자 앞뒤의 0만 다르면(074.9900A ↔ 74.9900A) 같은 표기로 보고 기존 표기를 유지한다.
     const sameValue = JSON.stringify(value) === JSON.stringify(previous) || typeName && numberKey(value) === numberKey(previous)
     let state: Cell['state'] = unused || kind === 'housingType' && value === null ? 'notApplicable' : missing || value === null ? 'unresolved' : !validCellValue(kind, value) ? 'invalid' : sameValue ? 'same' : previous === null ? 'new' : 'changed'
@@ -149,10 +148,10 @@ function cells(extraction: Extraction, prefix: string, specs: FieldSpec[], sourc
     const quotes = extraction.evidence.filter(item => item.path === prefix || item.path.startsWith(`${prefix}.`)).map(item => compact(item.quote))
     const unquoted = typeName && typeof value === 'string' && evidence !== null && [prefix, path].includes(evidence.path)
       && !value.split('·').every(part => quotes.some(quote => quote.includes(typeCore(part))))
-    // 원천 이름에 없는 면적만 적힌 표기(26.34)는 공고문이 그렇게 적었는지, 모델이 면적을 형명 자리에 넣었는지 사람이 대조해 고른다.
+    // 면적만 적힌 표기(26.34)는 공고문이 그렇게 적었는지, 모델이 면적을 형명 자리에 넣었는지 사람이 대조해 고른다.
     if (['changed', 'new'].includes(state) && (!evidence || moreDetailed || foreign || unquoted || informational || areaOnly)) state = 'confirm'
     const note = (kind === 'housingType' && value === null ? previous === null ? autoTypeNote : keepTypeNote : undefined) ?? (informational ? `참고: ${informational.reason}` : undefined) ?? unused?.reason ?? (areaOnly && state === 'confirm' ? areaOnlyNote : undefined)
-      ?? (foreign && ['confirm'].includes(state) ? `한자·외국 문자(${foreign})가 섞여 있습니다. 원문과 대조해 직접 수정하세요.` : undefined) ?? missing?.reason ?? (value === null && state === 'unresolved' && previous === null && blankFields.has(field) ? absentNote : moreDetailed ? '현재값이 더 자세합니다.' : !evidence ? '이 항목의 PDF 근거를 직접 확인하세요.' : unquoted && state === 'confirm' ? `PDF 근거 인용에 '${String(value)}'가 없습니다. LH 주택형 이름일 수 있으니 공급 표 표기와 대조하세요.` : '')
+      ?? (foreign && ['confirm'].includes(state) ? `한자·외국 문자(${foreign})가 섞여 있습니다. 원문과 대조해 직접 수정하세요.` : undefined) ?? missing?.reason ?? (value === null && state === 'unresolved' && previous === null && blankFields.has(field) ? absentNote : moreDetailed ? '현재값이 더 자세합니다.' : !evidence ? '이 항목의 PDF 근거를 직접 확인하세요.' : unquoted && state === 'confirm' ? `PDF 근거 인용에 '${String(value)}'가 없습니다. 공급 표 표기와 대조하세요.` : '')
     const selected = state === 'changed' || state === 'new'
     return { path, field, label, kind, before: previous, value, selected, edited: false, reviewed: false, mode: selected ? 'extracted' : 'keep', extracted: { value, state, note }, locked: false, note, state, evidence }
   })
@@ -347,8 +346,7 @@ function rowReview(extraction: Extraction, index: number, workspace: JsonWorkspa
   const before: JsonObject = existing ? { name: existing.name, exclusiveArea: existing.exclusiveArea, supplyArea: existing.supplyArea, expectedMoveInMonth: existing.expectedMoveInMonth,
     count: housingTypeCount(sheet, existing.key), housingTypeId: existing.housingTypeId } : {}
   const typeValues = cells(extraction, prefix, typeFields, values, before, {
-    lookup: (field, path) => field === 'count' && whole ? [`quotas[${pdfIndex(whole.key)}].count`, path] : [path],
-    sourceTypeNames: new Set(workspace.supply.sourceReference.map(item => item.typeName.trim())) })
+    lookup: (field, path) => field === 'count' && whole ? [`quotas[${pdfIndex(whole.key)}].count`, path] : [path] })
     .map(cell => cell.field === 'count' && cell.value === null && acrossTypes ? notApplicable(cell, acrossTypesNote)
       : cell.field === 'count' && singleTarget ? notApplicable(cell, singleTargetNote)
       : protect(cell, cell.field === 'count' ? Boolean(existingWhole?.adminModified) : Boolean(existing?.adminModified)))

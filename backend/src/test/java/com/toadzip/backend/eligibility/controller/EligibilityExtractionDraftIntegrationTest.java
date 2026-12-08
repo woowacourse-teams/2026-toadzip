@@ -210,63 +210,41 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
     }
 
     @Test
-    void 정본을_확정하기_전_공고는_기관_준비_데이터의_공급행으로_신청_단위를_만든다() throws Exception {
+    void 정본을_확정하기_전_공고는_신청_단위가_없어_초안을_만들지_않는다() throws Exception {
         long announcement = notice(true);
-        // 정본 없이 LH 준비 줄만 있는 확정 전 공고. 신청자격 경로가 없는 추출이라 공고 전체 경로 하나가 모든 대상에 이어진다.
-        jdbc.update("DELETE FROM supply_rows WHERE announcement_id = ?", announcement);
+        // 공급행이 저장돼 있어도 공고문으로 확정하기 전에는 공급으로 읽지 않는다. 이을 공급대상이 없어 초안을 거절한다.
         jdbc.update("UPDATE announcements SET supply_confirmed_at = NULL WHERE id = ?", announcement);
-        Long line = jdbc.queryForObject("""
-                INSERT INTO agency_supply_lines (announcement_id, agency, source_line_key, display_order, complex_name,
-                    housing_type_name, household_count, supply_category)
-                VALUES (?, 'LH', 'LH:1', 0, '행복단지', '26A(청년)', 5, 'NEW_SUPPLY') RETURNING id
-                """, Long.class, announcement);
-        jdbc.update("""
-                INSERT INTO agency_supply_lines (announcement_id, agency, source_line_key, display_order, complex_name,
-                    housing_type_name, household_count, supply_category)
-                VALUES (?, 'LH', 'LH:2', 1, '행복단지', '26A(고령자)', 3, 'NEW_SUPPLY')
-                """, announcement);
-        replaceExtraction(announcement, Map.of("targets", List.of()), List.of());
+        entities.clear();
 
-        JsonNode content = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk()))
-                .path("ruleSet").path("content");
+        rejected(announcement, SHA, "공급대상과 이어지는 신청자격 경로가 없어");
 
-        assertThat(texts(content.path("supplyUnits"), "id")).containsExactly("unit-line-" + line);
-        assertThat(texts(content.path("supplyUnits"), "label")).containsExactly("행복단지 26A(청년) · 26A(고령자)");
-        assertThat(texts(content.path("options"), "recruitmentStatus")).containsExactly("RECRUITING");
-        assertThat(texts(content.path("options").get(0).path("supplyTargets"), "label")).containsExactly("청년", "고령자");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM basic_comparison_rule_sets WHERE announcement_id = ?",
+                Long.class, announcement)).isZero();
     }
 
     @Test
-    void 확정_전_준비_데이터에는_워커가_이은_대상_키가_없어도_대상_이름으로_경로를_잇는다() throws Exception {
+    void 관리자가_신청_조건을_고쳐_워커가_이은_대상_키가_공급표에_없어도_대상_이름으로_경로를_잇는다() throws Exception {
         long announcement = notice(true);
-        // 준비 데이터 대상의 신청 조건은 '공고문 참조'라, 공고문에서 읽은 조건이 붙은 키와는 같을 수 없다.
-        jdbc.update("DELETE FROM supply_rows WHERE announcement_id = ?", announcement);
-        jdbc.update("UPDATE announcements SET supply_confirmed_at = NULL WHERE id = ?", announcement);
-        Long line = jdbc.queryForObject("""
-                INSERT INTO agency_supply_lines (announcement_id, agency, source_line_key, display_order, complex_name,
-                    housing_type_name, household_count, supply_category)
-                VALUES (?, 'LH', 'LH:1', 0, '행복단지', '26A(청년)', 5, 'NEW_SUPPLY') RETURNING id
-                """, Long.class, announcement);
-        jdbc.update("""
-                INSERT INTO agency_supply_lines (announcement_id, agency, source_line_key, display_order, complex_name,
-                    housing_type_name, household_count, supply_category)
-                VALUES (?, 'LH', 'LH:2', 1, '행복단지', '26A(고령자)', 3, 'NEW_SUPPLY')
-                """, announcement);
+        // 보정에서 관리자가 신청 조건을 고친 대상은, 공고문에서 읽은 조건이 붙은 워커의 키와 같을 수 없다.
+        jdbc.update("UPDATE announcement_supply_targets SET application_condition = '소득 있음'"
+                + " WHERE announcement_id = ? AND label = '청년'", announcement);
         replaceExtraction(announcement, Map.of("targets", List.of(route("청년", List.of("t0"), "eligibility.targets[0]"))),
                 List.of(Map.of("key", "t0", "label", "청년", "applicationCondition", "무주택 미혼 청년")));
+        long row = jdbc.queryForObject("SELECT id FROM supply_rows WHERE announcement_id = ? AND display_order = 0",
+                Long.class, announcement);
 
-        JsonNode content = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk()))
-                .path("ruleSet").path("content");
+        JsonNode created = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk()));
 
-        // 고령자는 이 경로가 가리키지 않아 공통 요건 경로를 따로 받는다.
-        assertThat(texts(content.path("paths"), "label")).containsExactly("청년", "고령자");
-        assertThat(texts(content.path("options"), "pathId")).containsExactly("path-1", "path-2");
-        assertThat(texts(content.path("options"), "supplyUnitId")).containsOnly("unit-line-" + line);
+        JsonNode content = created.path("ruleSet").path("content");
+        assertThat(texts(content.path("paths"), "label")).containsExactly("청년");
+        assertThat(texts(content.path("options"), "pathId")).containsExactly("path-1");
+        assertThat(texts(content.path("options"), "supplyUnitId")).containsExactly("unit-" + row);
         assertThat(content.path("options").get(0).path("supplyTargets")).hasSize(1);
         assertThat(content.path("options").get(0).path("supplyTargets").get(0).path("label").asString())
                 .isEqualTo("청년");
         assertThat(content.path("options").get(0).path("supplyTargets").get(0).path("applicationCondition")
-                .asString()).isEqualTo("공고문 참조");
+                .asString()).isEqualTo("소득 있음");
+        assertThat(texts(created.path("notices"))).noneMatch(notice -> notice.contains("잇지 못한"));
     }
 
     @Test

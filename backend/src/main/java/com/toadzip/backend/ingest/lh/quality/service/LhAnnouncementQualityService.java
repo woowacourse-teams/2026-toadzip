@@ -74,8 +74,7 @@ public class LhAnnouncementQualityService {
     }
 
     /**
-     * 공고 공급행(정본 또는 준비 데이터를 공급표로 바꾼 행)의 단지·주택타입 연결 수. 공급행에는 미연결 사유를 두지 않아 미연결 행은 모두
-     * '미연결 사유 없음'이다.
+     * 공고 공급행(확정한 공고의 정본)의 단지·주택타입 연결 수. 공급행에는 미연결 사유를 두지 않아 미연결 행은 모두 '미연결 사유 없음'이다.
      */
     private static Connection connection(List<SupplySheet> sheets) {
         long total = 0;

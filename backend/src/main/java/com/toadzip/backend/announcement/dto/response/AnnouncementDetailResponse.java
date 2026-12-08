@@ -8,7 +8,7 @@ import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
 import java.util.List;
 
-/** supplyConfirmed가 false면 공급정보(공급행·대상·모집수)는 공고문으로 확인하기 전의 기관 준비 데이터다. */
+/** supplyConfirmed가 false면 공고문으로 확인하기 전이라 공급정보(공급행·대상·모집수)가 비어 있다. */
 public record AnnouncementDetailResponse(
         long announcementId,
         AnnouncementPublicationType publicationType,

@@ -78,17 +78,6 @@ public class AnnouncementComplex {
         return complex;
     }
 
-    /** 준비 단지의 연결(방법·작업자·시각 포함)을 그대로 물려받는다(준비 데이터로 정본 시작). 연결이 없거나 휴지통 단지면 아무것도 하지 않는다. */
-    public void inheritLink(AgencyComplex agency) {
-        if (agency.linkedComplex() == null) {
-            return;
-        }
-        housingComplex = agency.getHousingComplex();
-        linkMethod = agency.getLinkMethod();
-        linkedBy = agency.getLinkedBy();
-        linkedAt = agency.getLinkedAt();
-    }
-
     /**
      * PDF·공급 보정에서 관리자가 정한 단지로 연결한다. 자동·이관 연결과 같은 단지여도 관리자가 확인했으므로 관리자 연결이 된다.
      * 바뀐 것이 있으면 true다.

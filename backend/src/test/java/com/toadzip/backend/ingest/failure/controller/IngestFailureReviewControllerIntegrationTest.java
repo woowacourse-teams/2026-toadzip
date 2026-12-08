@@ -553,10 +553,10 @@ class IngestFailureReviewControllerIntegrationTest {
                 INSERT INTO announcements (source_announcement_identifier, name, status, previous_announcement_id,
                     supply_type, recruitment_type, provider, posted_date, application_start_date, application_end_date,
                     winner_announcement_date, original_url, application_schedule_reviewed, lh_pan_id_reviewed,
-                    lh_reception_place_owned, view_count)
+                    view_count)
                 VALUES (:identifier, '모집 공고', :status, :previous, 'HAPPY_HOUSING', 'NEW', 'LH',
                     '2026-01-01', '2026-01-01', '2026-01-02', '2026-01-03', 'https://official.test',
-                    FALSE, FALSE, FALSE, 0) RETURNING id
+                    FALSE, FALSE, 0) RETURNING id
                 """).param("identifier", identifier).param("status", status).param("previous", previousId)
                 .query(Long.class).single();
     }

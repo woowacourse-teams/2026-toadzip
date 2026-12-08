@@ -4,18 +4,14 @@ import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.exception.AdminDataStaleException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
-import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.PdfComplexes;
 import com.toadzip.backend.announcement.domain.SupplyCorrectionRecord;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.dto.correction.SupplyCorrection;
 import com.toadzip.backend.announcement.dto.correction.SupplySheetView;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
-import com.toadzip.backend.announcement.repository.AgencySupplyLineRepository;
 import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
-import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.SupplyCorrectionRecordRepository;
@@ -34,7 +30,6 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
@@ -69,41 +64,23 @@ public class SupplyCorrectionService {
     private final AnnouncementComplexAdminLinks adminLinks;
     private final AnnouncementComplexRepository announcementComplexes;
     private final AgencyComplexRepository agencyComplexes;
-    private final AgencySupplyLineRepository agencyLines;
-    private final AnnouncementSupplies supplies;
-    private final AnnouncementAttachmentRepository attachments;
     private final EntityManager entities;
     private final PdfComplexLinking complexLinking;
     private final ObjectMapper json;
 
-    /**
-     * 작업실. snapshotToken은 공급표·공고 단지 연결·원천 참고 행을 덮어, 화면이 본 뒤 그중 하나가 바뀌면 저장을 거절한다.
-     * stagingToken은 확정 전 공고에서 '준비 데이터로 정본 시작'이 복사할 공급표(금액·대상·고른 주택타입 포함)를 덮는다. 정제가 준비
-     * 데이터를 고쳐도 보정·연결 저장은 거절하지 않도록 두 토큰을 나눈다. 확정된 공고와 공고문 PDF가 있는 공고(PDF로 보정한다)는
-     * stagingToken이 null이다.
-     */
+    /** 작업실. snapshotToken은 공급표·공고 단지와 준비 단지 연결을 덮어, 화면이 본 뒤 그중 하나가 바뀌면 저장을 거절한다. */
     public SupplyCorrection.Workspace workspace(long id) {
         var announcement = find(id);
         var sheet = sheetViews.read(id);
         var complexViews = announcementComplexes(announcement, sheet);
         var agencyViews = agencyComplexes(announcement);
-        var sourceReference = sourceReference(announcement);
         var names = sheet.housingTypes().stream().map(SupplySheetView.HousingType::name).distinct().toList();
         List<String> warnings = new ArrayList<>();
         sheet.housingTypes().stream().filter(type -> type.category() == null).forEach(type ->
                 warnings.add(type.complexName() + " · " + type.name() + ": 공급 구분이 없습니다. 저장하려면 정해 주세요."));
-        var draft = announcement.isSupplyConfirmed() || hasPdf(announcement) ? null : supplies.staging(announcement).draft();
-        var stagingToken = draft == null ? null
-                : hash(List.of(draft.housingTypes(), draft.targets(), draft.cells(), draft.quotas(), draft.leases()));
-        return new SupplyCorrection.Workspace(hash(List.of(sheet, complexViews, agencyViews, sourceReference,
-                announcement.isSupplyConfirmed())), stagingToken, announcement.getVersion(), sheet, complexViews, agencyViews, names,
-                sourceReference, List.copyOf(warnings), announcement.isSupplyConfirmed());
-    }
-
-    /** 공고문 PDF가 있으면 정본은 PDF 보정으로만 만든다. 기관 준비 데이터 복사는 PDF 없는 공고의 대안이다. */
-    private boolean hasPdf(Announcement announcement) {
-        return attachments.findAllByAnnouncement(announcement).stream()
-                .anyMatch(attachment -> attachment.getFileName().toLowerCase(Locale.ROOT).endsWith(".pdf"));
+        return new SupplyCorrection.Workspace(hash(List.of(sheet, complexViews, agencyViews,
+                announcement.isSupplyConfirmed())), announcement.getVersion(), sheet, complexViews, agencyViews, names,
+                List.copyOf(warnings), announcement.isSupplyConfirmed());
     }
 
     private List<SupplyCorrection.AnnouncementComplexView> announcementComplexes(Announcement announcement, SupplySheetView sheet) {
@@ -124,70 +101,6 @@ public class SupplyCorrectionService {
                     complex.getRoadAddress(), linked == null ? null : linked.getId(), linked == null ? null : linked.getName(),
                     linked == null ? null : complex.getLinkMethod().name(), complex.isPresentInSource());
         }).toList();
-    }
-
-    /**
-     * 기관(LH·GH) 준비 줄. 저장하지 않고 화면이 수량을 검산할 때만 쓴다. 준비 줄이 없는 공고(SH·등록 공고)는 비어 있다.
-     */
-    private List<SupplyCorrection.SourceReference> sourceReference(Announcement announcement) {
-        return agencyLines.findAllByAnnouncementIdIn(List.of(announcement.getId())).stream()
-                .map(line -> new SupplyCorrection.SourceReference(line.getComplexName(), line.getHousingTypeName(),
-                        line.getExclusiveArea() == null ? null : SupplySheetViewQueryRepository.area(line.getExclusiveArea()),
-                        line.getHouseholdCount()))
-                .toList();
-    }
-
-    /**
-     * 정본을 확정하지 않은 공고의 기관 준비 줄을 그대로 정본 공급표로 쓰고 확정한다. 정본은 PDF 보정·작업실 적용·등록으로만 생기므로,
-     * 공고문 PDF가 없는 공고가 준비 데이터에서 정본을 시작할 때 쓴다. 화면이 본 뒤 공급정보가 바뀌었으면 거절한다.
-     */
-    @Transactional
-    public SupplyCorrection.Workspace startFromStaging(long id, SupplyCorrection.StartFromStaging request, String actor) {
-        var announcement = announcements.findByIdForUpdate(id).orElseThrow(AnnouncementNotFoundException::new);
-        if (announcement.isAdminDeleted()) { throw new AdminDataConflictException("공고를 복구한 뒤 보정하세요."); }
-        if (announcement.isSupplyConfirmed()) {
-            throw new AdminDataConflictException("이미 공고 공급표가 있습니다. 공급정보 보정으로 고치세요.");
-        }
-        if (hasPdf(announcement)) {
-            throw new AdminDataConflictException("공고문 PDF가 있는 공고입니다. PDF로 보정하세요.");
-        }
-        var current = workspace(id);
-        if (!current.snapshotToken().equals(request.snapshotToken())
-                || !request.stagingToken().equals(current.stagingToken())) {
-            throw new AdminDataStaleException("공급정보가 바뀌었습니다. 최신 값을 다시 불러온 뒤 시작하세요.");
-        }
-        var staging = supplies.staging(announcement);
-        if (staging.draft().housingTypes().isEmpty()) {
-            throw new IllegalArgumentException("준비 데이터가 없는 공고입니다. 공급정보를 직접 입력하세요.");
-        }
-        store.replace(announcement, staging.draft().withAnnouncementComplexIds(declareAnnouncementComplexes(announcement,
-                staging.agencyComplexes())));
-        announcement.recordAdminSupplyChange();
-        announcements.flush();
-        var after = workspace(id);
-        changes.save(new AdminDataChange("ANNOUNCEMENT", id, "START_SUPPLY_FROM_STAGING", actor,
-                json.writeValueAsString(Map.of("sheet", current.sheet())),
-                json.writeValueAsString(Map.of("sheet", after.sheet()))));
-        return after;
-    }
-
-    /**
-     * 준비 단지를 정본 공고 단지로 복사한다(이름·주소·세대수와 연결 단지·방법·작업자·시각). 같은 이름의 공고 단지가 이미 있으면 그것을 쓴다.
-     * 돌려주는 값은 주택형 key별 공고 단지 ID다.
-     */
-    private Map<String, Long> declareAnnouncementComplexes(Announcement announcement,
-            Map<String, AgencyComplex> agencyByKey) {
-        Map<String, AnnouncementComplex> byName = new HashMap<>();
-        announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement)
-                .forEach(complex -> byName.put(complex.getSourceComplexName(), complex));
-        Map<String, Long> result = new LinkedHashMap<>();
-        agencyByKey.forEach((key, agency) -> result.put(key, byName.computeIfAbsent(agency.getSourceComplexName(), name -> {
-            var declared = AnnouncementComplex.declare(announcement, name, agency.getRoadAddress(),
-                    agency.getTotalHouseholdCount());
-            declared.inheritLink(agency);
-            return announcementComplexes.save(declared);
-        }).getId()));
-        return result;
     }
 
     /**

@@ -186,7 +186,7 @@ public record EligibilityContent(
 
     /**
      * 공고 공급대상을 가리키는 자연 키(표기, 신청 조건). 공고 공급표는 공고 안에서 이 둘이 같은 대상을 하나로 두고 대상 ID를 이 키로
-     * 유지하므로(공급표를 다시 써도 같다), 정본 대상 ID를 갖지 않는 확정 전 준비 데이터의 대상도 같은 방식으로 가리킨다.
+     * 유지한다(공급표를 다시 써도 같다).
      */
     public record SupplyTarget(String label, String applicationCondition) {}
 

@@ -112,13 +112,12 @@ def _check_numbers(owner: Unit | Entry, row_ids: set[str], selected: pages.Promp
 @dataclass(frozen=True)
 class Headings:
     """단지명 열 없이 블록 제목(■ 광주선운2 A-1블록) 아래 표를 둔 공고의 단지명 대조. above는 행 ID → 같은 쪽에서 그 표 위에
-    있는 글, names는 대조할 단지명 후보(모델 응답 단지명과 LH 공급행의 단지명)다. 모델은 표 위 제목을 보지 못하고 LH 행에서
-    단지명을 얻으므로, LH 단지명을 후보에 넣어야 모든 행에 한 블록 이름을 붙인 응답을 거를 수 있다."""
+    있는 글, names는 대조할 단지명 후보(초안의 단지명)다."""
 
     above: dict[str, str]
     names: tuple[str, ...]
-    # 표 위 글들에서 찾히는 서로 다른 후보가 둘 이상인지. 후보가 하나뿐이면(LH 행이 없거나 LH 단지명이 제목과 글자가 다른데
-    # 모델이 모든 행에 한 블록 이름을 붙인 경우) 가장 가까운지 가릴 수 없어 대조하지 않는다. 같은 블록의 두 표기
+    # 표 위 글들에서 찾히는 서로 다른 후보가 둘 이상인지. 후보가 하나뿐이면(모든 행에 한 블록 이름을 붙인 초안) 가장
+    # 가까운지 가릴 수 없어 대조하지 않는다. 같은 블록의 두 표기
     # (A-1블록 ⊂ 광주선운2 A-1블록)는 하나로 센다.
     usable: bool = field(init=False, default=False)
 

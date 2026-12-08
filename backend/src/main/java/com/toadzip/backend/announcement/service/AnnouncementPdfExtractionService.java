@@ -88,8 +88,8 @@ public class AnnouncementPdfExtractionService {
         PdfExtractionInput input = inputs.read(announcementId);
         PdfExtractionJob saved = save(PdfExtractionJob.requestedByAdmin(announcementId, admin, source,
                 objectMapper.writeValueAsString(input), clock.instant()));
-        log.info("event=announcement.pdf_extraction.requested announcementId={} jobId={} sourceSupplyRows={}",
-                announcementId, saved.getId(), input.sourceSupplyRows().size());
+        log.info("event=announcement.pdf_extraction.requested announcementId={} jobId={}", announcementId,
+                saved.getId());
         return response(PdfExtractionJobView.of(saved));
     }
 

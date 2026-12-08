@@ -3,7 +3,6 @@ package com.toadzip.backend.announcement.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.housing.domain.HousingComplex;
 import java.time.Instant;
@@ -59,30 +58,5 @@ class AgencyComplexTest {
         assertThat(AgencyComplex.observe(new Announcement(), "행복단지", "주소", null).namedBySource()).isTrue();
         assertThat(AgencyComplex.observe(new Announcement(), "행복단지", null, null).namedBySource()).isFalse();
         assertThat(AgencyComplex.observe(new Announcement(), "행복단지", " ", null).namedBySource()).isFalse();
-    }
-
-    @Test
-    void 정본_공고_단지는_준비_단지의_연결_방법과_작업자와_시각을_그대로_물려받고_휴지통_단지는_잇지_않는다() {
-        AgencyComplex agency = AgencyComplex.observe(new Announcement(), "행복단지", "주소", 10);
-        HousingComplex linked = mock(HousingComplex.class);
-        agency.linkBySource(linked, ComplexLinkMethod.MIGRATED, "이관", AT);
-
-        AnnouncementComplex canonical = AnnouncementComplex.declare(new Announcement(), "행복단지", "주소", 10);
-        canonical.inheritLink(agency);
-
-        assertThat(canonical.getHousingComplex()).isSameAs(linked);
-        assertThat(canonical.getLinkMethod()).isEqualTo(ComplexLinkMethod.MIGRATED);
-        assertThat(canonical.getLinkedBy()).isEqualTo("이관");
-        assertThat(canonical.getLinkedAt()).isEqualTo(AT);
-
-        HousingComplex trashed = mock(HousingComplex.class);
-        when(trashed.isAdminDeleted()).thenReturn(true);
-        AgencyComplex trashedAgency = AgencyComplex.observe(new Announcement(), "다른 단지", "주소", null);
-        trashedAgency.linkBySource(trashed, ComplexLinkMethod.AUTO, "정제", AT);
-        AnnouncementComplex notLinked = AnnouncementComplex.declare(new Announcement(), "다른 단지", "주소", null);
-        notLinked.inheritLink(trashedAgency);
-
-        assertThat(notLinked.getHousingComplex()).isNull();
-        assertThat(notLinked.getLinkMethod()).isNull();
     }
 }

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type MouseEvent } from 'react'
 import type { AnnouncementSupplyTarget, SharedTargetCount } from '../../housing/publicHousing.ts'
 import type { HousingAnnouncementSupplyComplexGroup } from './announcementDetailPresentation.ts'
 import { formatHousingArea as formatArea, type AreaUnit } from '../../housing/housingArea'
@@ -22,8 +22,14 @@ interface AnnouncementComplexHousingProps {
   readonly onToggleAreaUnit: () => void
   readonly groups: readonly HousingAnnouncementSupplyComplexGroup[]
   readonly supplyHouseholdCount: number | null
-  /** false면 공고문으로 확인하기 전 기관이 보낸 공급정보라 안내를 붙인다. */
+  /** false면 공고문 확인 전이라 공급정보가 없다. 단지·주택형 대신 확인 중 안내를 보인다. */
   readonly supplyConfirmed?: boolean
+  /** 공고에 연결된 단지 수. 공고문 확인 전에는 주택형이 없어 이 수만 보인다. */
+  readonly linkedComplexCount: number
+  /** 공고 원문 주소. 공고문 확인 전 안내에서 원문을 여는 데 쓴다. */
+  readonly documentLinkUrl: string | null
+  /** 안내의 원문 링크를 눌렀을 때. 원문 이동 집계를 화면 아래 링크와 같이 남기는 데 쓴다. */
+  readonly onDocumentLinkClick: (event: MouseEvent<HTMLAnchorElement>) => void
   readonly onOpenComplex?: (complexId: string) => void
   readonly onOpenFloorPlan: (selection: FloorPlanSelection) => void
 }
@@ -35,6 +41,9 @@ export function AnnouncementComplexHousing({
   groups,
   supplyHouseholdCount,
   supplyConfirmed = true,
+  linkedComplexCount,
+  documentLinkUrl,
+  onDocumentLinkClick,
   onOpenComplex,
   onOpenFloorPlan,
 }: AnnouncementComplexHousingProps) {
@@ -45,20 +54,27 @@ export function AnnouncementComplexHousing({
   const available = cards.filter(({ rows }) => chosen === null || rows.length > 0)
   // 대상을 고르면 신청할 수 있는 단지를 먼저 보이고, 각 묶음 안에서는 공고 순서를 지킨다.
   const ordered = chosen === null ? cards : [...available, ...cards.filter((card) => !available.includes(card))]
+  const pending = !supplyConfirmed && groups.length === 0
+  const documentUrl = toHttpUrl(documentLinkUrl)
 
   return (
     <DetailSection appearance="block"
       title="단지·주택형"
       actions={groups.length > 0 ? <AreaUnitToggle unit={areaUnit} onToggle={onToggleAreaUnit} /> : undefined}
-      aside={`${groups.length.toLocaleString('ko-KR')}개 단지 · ${supplyHouseholdSummary(supplyHouseholdCount)}`}
+      aside={pending
+        ? linkedComplexCount > 0 ? `${linkedComplexCount.toLocaleString('ko-KR')}개 단지` : undefined
+        : `${groups.length.toLocaleString('ko-KR')}개 단지 · ${supplyHouseholdSummary(supplyHouseholdCount)}`}
     >
-      {!supplyConfirmed && groups.length > 0 && (
+      {pending && (
         <p className={styles.unconfirmed}>
-          <strong>공고문 확인 전 정보</strong>
-          <span>공고문으로 확인하기 전 기관이 제공한 정보라 공고문과 다를 수 있어요. 신청 전에 공고문을 꼭 확인해 주세요.</span>
+          <strong>공고문을 확인하고 있어요</strong>
+          <span>세대수·주택형·임대조건은 공고문 확인이 끝나면 보여 드려요. 그 전에는 공고문에서 확인해 주세요.</span>
+          {documentUrl && (
+            <a href={documentUrl} target="_blank" rel="noreferrer" onClick={onDocumentLinkClick}>공고 사이트로 이동</a>
+          )}
         </p>
       )}
-      {groups.length === 0 && <p className={styles.empty}>단지 정보: {MISSING_DATA_LABEL}</p>}
+      {!pending && groups.length === 0 && <p className={styles.empty}>단지 정보: {MISSING_DATA_LABEL}</p>}
       {targetNames.length > 1 && (
         <TargetChips names={targetNames} chosen={chosen} onChoose={setTarget} />
       )}

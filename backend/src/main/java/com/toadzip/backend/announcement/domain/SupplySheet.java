@@ -14,12 +14,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 공고 하나의 공급표(공급행·칸·수량 묶음·임대조건)를 읽는 쪽이 같은 규칙으로 수를 세게 하는 읽기 모델이다. 정본(공고 공급표 엔티티,
- * {@link #of})과 기관 준비 데이터를 공급표로 바꾼 것({@link #fromDraft})이 같은 모양이다.
+ * 공고 하나의 공급표(공급행·칸·수량 묶음·임대조건)를 읽는 쪽이 같은 규칙으로 수를 세게 하는 읽기 모델이다. 정본(공고 공급표 엔티티)을
+ * {@link #of}로 읽는다.
  *
  * <ul>
  *   <li>공급행 모집수는 멤버가 모두 그 행의 칸인 묶음의 합이다.</li>
@@ -77,33 +76,6 @@ public final class SupplySheet {
                         quota.getMembers().stream().map(SupplyRowTarget::getId).collect(Collectors.toSet()))).toList(),
                 leases.stream().map(lease -> new Lease(lease.amounts(),
                         lease.getMembers().stream().map(SupplyRowTarget::getId).collect(Collectors.toSet()))).toList());
-    }
-
-    /**
-     * 저장하지 않은 공급표 draft를 읽기 모델로 바꾼다. 공급행은 rows가 draft 주택형 키별로 준 보이는 값이고, 칸·묶음 ID는 이 공급표 안에서만
-     * 쓰는 1부터의 순번이다. 화면이 그 공급표 안의 열쇠로만 쓰고, 공개 응답 계약이 양수를 요구한다.
-     */
-    public static SupplySheet fromDraft(SupplySheetDraft draft, Map<String, Row> rows) {
-        Map<String, SupplySheetDraft.Target> targets = draft.targets().stream()
-                .collect(Collectors.toMap(SupplySheetDraft.Target::key, Function.identity()));
-        Map<String, Long> cellIds = new HashMap<>();
-        List<Cell> cells = new ArrayList<>();
-        for (SupplySheetDraft.Cell cell : draft.cells()) {
-            long id = cells.size() + 1L;
-            cellIds.put(cell.key(), id);
-            SupplySheetDraft.Target target = targets.get(cell.targetKey());
-            cells.add(new Cell(id, rows.get(cell.housingTypeKey()).id(), target.label(), target.applicationCondition(),
-                    target.groups(), cell.displayOrder(), target.displayOrder()));
-        }
-        List<Quota> quotas = new ArrayList<>();
-        for (SupplySheetDraft.Quota quota : draft.quotas()) {
-            quotas.add(new Quota(quotas.size() + 1L, quota.kind(), quota.count(),
-                    quota.cellKeys().stream().map(cellIds::get).collect(Collectors.toSet())));
-        }
-        List<Lease> leases = draft.leases().stream().map(lease -> new Lease(lease.amounts(),
-                lease.cellKeys().stream().map(cellIds::get).collect(Collectors.toSet()))).toList();
-        return new SupplySheet(draft.housingTypes().stream().map(type -> rows.get(type.key())).toList(), cells, quotas,
-                leases);
     }
 
     public static SupplySheet empty() {
@@ -204,16 +176,15 @@ public final class SupplySheet {
     }
 
     /**
-     * 보이는 공급행 하나. 이름·면적은 화면에 보일 값이다. 정본은 공고 단지 이름과 행의 신청형 이름·면적이고, 준비 데이터는 원천 형명과
-     * 임시로 고른 주택타입 값이다({@link AgencySupplySheet}). 원천 단지명·형명은 공개 응답의 원문 칸이다. 단지는 공고 단지가 이은
-     * 단지다(공고↔단지 연결은 공고 단지로 정한다).
+     * 보이는 공급행 하나. 이름·면적은 화면에 보일 값으로, 공고 단지 이름과 행의 신청형 이름·면적이다. 원천 단지명·형명은 공개 응답의
+     * 원문 칸이다. 단지는 공고 단지가 이은 단지다(공고↔단지 연결은 공고 단지로 정한다).
      */
     public record Row(long id, String sourceComplexName, String sourceHousingTypeName, String displayTypeName,
             HousingComplex complex, HousingType housingType, YearMonth expectedMoveInMonth,
             SupplyCategory supplyCategory, BigDecimal exclusiveArea, BigDecimal supplyArea, boolean adminModified) {
     }
 
-    /** 공급표 칸: 이 공급행의 이 공급대상. groups는 공급대상 분류다(기관 준비 데이터는 분류가 없다). */
+    /** 공급표 칸: 이 공급행의 이 공급대상. groups는 공급대상 분류다. */
     public record Cell(long id, long rowId, String label, String applicationCondition, List<SupplyTargetGroup> groups,
             int displayOrder, int targetOrder) {
 

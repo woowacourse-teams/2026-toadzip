@@ -1,7 +1,7 @@
 """공고 공급표(data.supplySheet)의 안쪽 모델과 출력.
 
 조립(supply_assembly)이 원문 칸과 대조한 값을 모집 단위(Unit)와 그 공급대상(Entry), 여러 칸이 함께 쓰는 수량(Shared)으로 둔다.
-merge·checks·source_frame은 이 모델 위에서 신청 조건·검산·GH 틀 식별자를 다루고, 마지막에 emit이 공고문 표의 칸 단위 그대로
+merge·checks는 이 모델 위에서 신청 조건·검산을 다루고, 마지막에 emit이 공고문 표의 칸 단위 그대로
 내보낸다: 주택형(housingTypes), 공급대상(targets), 주택형×공급대상 칸(cells), 수량 칸 하나가 묶음 하나인 수량 묶음
 (quotas: WINNER·RESERVE), 금액 칸 한 세트인 임대조건(leaseTerms). 미확인·근거는 단위·대상·주택형에 달려 있다가 출력할 때
 공급표 경로가 된다. 서버가 원천 공급정보로 공급표를 만드는 규칙(SourceSupplySheet)도 같은 모양이다.
@@ -43,7 +43,7 @@ class Unit:
     """모집 단위: 모집수를 정하는 주택형과 그 공급대상들. 보통 주택형 하나이고, 모집 칸 하나를 함께 쓰는 주택형들은
     주택형 여럿(parts)인 단위 하나다. name은 단위 표기로, 주택형이 여럿이면 공통 형명(49)이다. values는 모집수(TOTAL)·면적
     (AREA_FIELDS)·입주 예정 연월(expectedMoveInMonth)이다. house_types는 주택형 하나가 묶은 단지 주택타입(84 = 84A·84B)의
-    이름과 면적, source_row는 GH 공급행 틀 행 식별자다. place는 이름이 같은 다른 단위와 경고에서 가릴 원문 자리(원본 2쪽 표 1의 4행)로,
+    이름과 면적이다. place는 이름이 같은 다른 단위와 경고에서 가릴 원문 자리(원본 2쪽 표 1의 4행)로,
     이름이 겹칠 때만 있다."""
 
     complex_name: object
@@ -52,7 +52,6 @@ class Unit:
     entries: list[Entry] = field(default_factory=list)
     house_types: list[dict] = field(default_factory=list)
     parts: list[HousingType] = field(default_factory=list)
-    source_row: str | None = None
     place: str | None = None
 
     def areas(self) -> list[object]:
@@ -187,8 +186,7 @@ class _Emit:
     def _housing_types(self, unit: Unit) -> None:
         # 모집 칸을 함께 쓰는 주택형(49A·49B·49C)은 주택형마다 하나다. 함께 쓰는 수는 멤버가 여럿인 수량 묶음이 담는다.
         # 주택형 하나가 단지 주택타입 여럿을 묶으면(84 = 84A·84B) 주택형은 하나이고 주택타입은 면적 목록으로 둔다.
-        common = {"complexName": unit.complex_name, "expectedMoveInMonth": unit.values.get("expectedMoveInMonth"),
-                  "sourceRow": unit.source_row}
+        common = {"complexName": unit.complex_name, "expectedMoveInMonth": unit.values.get("expectedMoveInMonth")}
         if unit.parts:
             keys = []
             for part in unit.parts:
@@ -203,8 +201,7 @@ class _Emit:
     def _add_type(self, common: dict, name: object, areas: dict, house_types: list[dict]) -> int:
         self.housing_types.append({"key": f"h{len(self.housing_types)}", "complexName": common["complexName"],
                                    "name": name, **{field_name: areas.get(field_name) for field_name in AREA_FIELDS},
-                                   "expectedMoveInMonth": common["expectedMoveInMonth"],
-                                   "sourceRow": common["sourceRow"], "houseTypes": house_types})
+                                   "expectedMoveInMonth": common["expectedMoveInMonth"], "houseTypes": house_types})
         return len(self.housing_types) - 1
 
     def _target(self, label: str, condition: str) -> int:

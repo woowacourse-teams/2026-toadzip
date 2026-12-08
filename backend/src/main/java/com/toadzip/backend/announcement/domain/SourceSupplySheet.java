@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 공급행마다 대상 목록과 모집수를 가진 원천·등록 공급(LH·GH 정제, 관리자 등록, JSON 등록)을 공급표 draft로 바꾼다.
+ * 공급행마다 대상 목록과 모집수를 가진 등록 공급(관리자 등록, JSON 등록)을 공급표 draft로 바꾼다.
  * 옛 대상 테이블을 공급표로 다시 만들던 규칙(V20261113_02 supply_sheet_rebuild)과 같은 공급표가 나온다.
  *
  * <ol>
@@ -28,7 +28,7 @@ import java.util.Set;
  *   <li>임대조건: 금액이 하나라도 있는 칸마다 하나. 금액이 같아도 합치지 않는다.</li>
  * </ol>
  *
- * <p>주택형 값(관리자 등록·JSON 등록, 기관 준비 데이터 {@link AgencySupplySheet})은 draft 주택형 값을 그대로 받는다.
+ * <p>주택형 값(관리자 등록·JSON 등록)은 draft 주택형 값을 그대로 받는다.
  */
 public final class SourceSupplySheet {
 

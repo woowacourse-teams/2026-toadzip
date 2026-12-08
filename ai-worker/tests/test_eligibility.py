@@ -117,8 +117,8 @@ def test_final_percents_by_household_size_without_a_base_use_the_largest_size_as
     text = "가구원수별 가구당 월평균소득 1인 120%, 2인 110%, 3인 이상 100% 이하"
     sizes = [{"size": 1, "percent": 120}, {"size": 2, "percent": 110}, {"size": 3, "percent": 100}]
 
-    result = _normalize([{"kind": "INCOME", "scope": "HOUSEHOLD", "text": text, "percentBySize": sizes},
-                         {"kind": "INCOME", "scope": "HOUSEHOLD", "text": text, "percentBySize": sizes[:2]}])
+    result = _normalize([{"kind": "INCOME", "scope": "HOUSEHOLD", "year": "전년도", "text": text, "percentBySize": sizes},
+                         {"kind": "INCOME", "scope": "HOUSEHOLD", "year": "전년도", "text": text, "percentBySize": sizes[:2]}])
 
     with_base, without_base = _common(result)
     assert (with_base["percent"], with_base["householdSizeExtraPercent"]) == (
@@ -127,7 +127,8 @@ def test_final_percents_by_household_size_without_a_base_use_the_largest_size_as
     assert [warning for warning in result.warnings if "기본 소득 비율이 없는 가구원 수별 비율" in warning]
 
 
-@pytest.mark.parametrize("written, expected", [("전년도", 2025), ("2026년", 2026), ("당해연도", 2026), ("최근", None)])
+@pytest.mark.parametrize("written, expected", [
+    ("전년도", 2025), ("2026년", 2026), ("당해연도", 2026), ("당해년도", 2026), ("최근", None)])
 def test_income_base_year_is_resolved_from_the_posted_date(written, expected):
     [income] = _common(_normalize([{"kind": "INCOME", "year": written, "text": "소득"}]))
 
@@ -474,7 +475,7 @@ def test_household_size_extras_written_as_added_points_on_another_eligibility_pa
 def test_household_size_extra_written_with_the_word_household_is_accepted_without_a_label():
     """'가구원수별 가산비율 : 1인 가구 20%p'처럼 짝 안에 '가구'가 적힌 표기도 가구원 수 가산이다."""
     [income] = _common(_normalize([
-        {"kind": "INCOME", "scope": "HOUSEHOLD", "percent": 70, "extraBySize": [{"size": 1, "extra": 20}],
+        {"kind": "INCOME", "scope": "HOUSEHOLD", "year": "전년도", "percent": 70, "extraBySize": [{"size": 1, "extra": 20}],
          "text": "월평균소득의 70% 이하", "page": 2},
     ], pages=["가산비율 : 1인 가구 20%p, 2인 가구 10%p", "월평균소득의 70% 이하"]))
 
@@ -485,7 +486,7 @@ def test_base_percent_taken_from_percents_by_size_must_be_in_the_requirement_tex
     """기본 비율은 주 숫자라 요건 문구 안에 있어야 한다. 같은 쪽의 다른 대상 비율(100%)로 맞춰지면 70% 대상이 100%로 판정될 수 있어
     숫자 확인 필요로 알린다."""
     result = _normalize([
-        {"kind": "INCOME", "scope": "HOUSEHOLD", "text": "가구원수별 가구당 월평균소득 기준 이하",
+        {"kind": "INCOME", "scope": "HOUSEHOLD", "year": "전년도", "text": "가구원수별 가구당 월평균소득 기준 이하",
          "percentBySize": [{"size": 1, "percent": 120}, {"size": 2, "percent": 110}, {"size": 3, "percent": 100}]},
     ], pages=["가구원수별 가구당 월평균소득 기준 이하\n청년: 100% 이하 (1인 120%, 2인 110%)\n고령자: 70% (1인 90%, 2인 80%)"])
 
@@ -601,8 +602,8 @@ def test_household_size_extra_written_in_an_income_table_header_is_accepted():
     """장기전세 소득 기준표는 가구원 수 가산을 머리글에 '1인가구(20%p↑)'처럼 괄호로 적는다(탑석센트럴자이 실측: 70%+20%p를
     원문에 없는 90%로 보고 숫자 확인 필요를 냈다)."""
     result = _normalize([
-        {"kind": "INCOME", "scope": "HOUSEHOLD", "percent": 70, "extraBySize": [{"size": 1, "extra": 20}, {"size": 2, "extra": 10}],
-         "text": "월평균소득 70% 이하까지 신청가능", "page": 1},
+        {"kind": "INCOME", "scope": "HOUSEHOLD", "year": "전년도", "percent": 70,
+         "extraBySize": [{"size": 1, "extra": 20}, {"size": 2, "extra": 10}], "text": "월평균소득 70% 이하까지 신청가능", "page": 1},
     ], pages=["월평균소득 70% 이하까지 신청가능\n가구원수 월평균소득기준 (70%)\n1인가구(20%p↑) 3,432,027원 이하\n2인가구(10%p↑) 4,693,016원 이하"])
 
     assert _common(result)[0]["householdSizeExtraPercent"] == [
@@ -684,3 +685,68 @@ def test_same_kind_requirements_are_not_folded_without_a_single_base_or_across_s
     assert len(_common(two_bases)) == 2
     assert len(_common(scopes)) == 2
     assert not any("가산 기준" in warning for warning in [*two_bases.warnings, *scopes.warnings])
+
+
+_MEDIAN_INCOME = {"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "STANDARD_MEDIAN_INCOME", "percent": 150,
+                  "text": "소득기준 : 기준 중위소득의 150% 이하"}
+
+
+def test_income_base_year_left_empty_by_the_model_is_taken_from_the_source_with_its_basis():
+    """모델이 소득 기준 연도를 비우면(Haiku 실측: a1-att161) 서버가 소득 기준표를 찾지 못해 소득 요건을 판정에서 말없이 뺀다.
+    신청자격 쪽 원문에서 기준 낱말 앞뒤의 연도를 찾아 채우고 어디서 정했는지 알린다. 고시 번호, 날짜와 출생 시점의 연도는 기준 연도가 아니다."""
+    result = _normalize([_MEDIAN_INCOME], pages=[
+        "소득기준 : 기준 중위소득의 150% 이하\n"
+        "• 가구원수별 기준 중위소득 (보건복지부 고시 제2025-135호, 2026년 기준 금액) [단위 : 원/월]\n"
+        "• 2024년 이후 출생한 자녀 • 2025년 1월 1일 이후 출생한 자녀"])
+
+    [income] = _common(result)
+    assert (income["incomeBaseYear"], income["percent"]) == (2026, 150)
+    assert result.warnings == ["신청자격 요건 '소득기준 : 기준 중위소득의 150% 이하'(소득): 소득 기준 연도를 모델이 비워, "
+                               "원문 p.11의 '2026년' 표기로 2026년을 기준 연도로 정했습니다."]
+
+
+def test_relative_income_base_year_in_the_source_is_resolved_from_the_posted_date():
+    """'전년도 도시근로자 가구원수별 월평균소득'처럼 원문이 상대 연도로 적으면 모집공고일 연도로 바꾼다."""
+    [income] = _common(_normalize([
+        {"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "URBAN_WORKER_MONTHLY_INCOME", "percent": 70,
+         "text": "월평균소득 70% 이하"},
+    ], pages=["월평균소득 70% 이하\n전년도 도시근로자 가구원수별 가구당 월평균소득"]))
+
+    assert income["incomeBaseYear"] == 2025
+
+
+@pytest.mark.parametrize("requirement, page, reason", [
+    (_MEDIAN_INCOME, "소득기준 : 기준 중위소득의 150% 이하", "원문에서 찾지 못한 소득 기준 연도"),
+    (_MEDIAN_INCOME, "소득기준 : 기준 중위소득의 150% 이하\n2025년 기준 중위소득\n2026년 기준 중위소득",
+     "원문에 여럿 적힌 소득 기준 연도(2025년, 2026년)"),
+    # 기준 종류를 모르면 어느 낱말 곁의 연도를 볼지 정할 수 없다. 서버도 기준 종류 없이는 기준표를 찾지 못한다.
+    ({key: value for key, value in _MEDIAN_INCOME.items() if key != "standard"},
+     "소득기준 : 기준 중위소득의 150% 이하\n2026년 기준 중위소득", "정하지 못한 소득 기준 종류"),
+])
+def test_income_base_year_not_settled_by_the_source_clears_the_numbers_with_a_warning(requirement, page, reason):
+    """원문에서도 연도를 하나로 정하지 못하면 짐작하지 않는다(공고에 따라 전년도·당해 연도 기준이 다르다). 숫자를 비워 목록으로 두고
+    경고로 알린다. 비율을 남기면 서버가 연도 없는 소득 요건을 말없이 빼 소득 조건 없이 판정한다."""
+    result = _normalize([requirement], pages=[page])
+
+    [income] = _common(result)
+    assert (income["incomeBaseYear"], income["percent"]) == (None, None)
+    assert result.warnings == [f"신청자격 요건 '소득기준 : 기준 중위소득의 150% 이하'(소득): 숫자를 읽지 못해 판정하지 않고 목록으로 남깁니다({reason})."]
+
+
+def test_income_requirement_without_a_percent_does_not_need_a_base_year():
+    """비율이 없는 소득 요건은 판정에 쓰이지 않아 기준 연도를 찾지도, 경고하지도 않는다."""
+    result = _normalize([{"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "STANDARD_MEDIAN_INCOME", "text": "소득 기준 충족"}])
+
+    assert _common(result)[0]["incomeBaseYear"] is None
+    assert result.warnings == []
+
+
+def test_income_whose_numbers_are_cleared_anyway_keeps_its_own_warning_without_a_base_year_lookup():
+    """비율이 원문과 맞지 않아 어차피 숫자를 비우는 요건은 기준 연도를 원문에서 찾지 않는다. 연도를 정했다는 경고나 연도 사유가
+    원래 이유(숫자 확인 필요)를 가리면 관리자가 엉뚱한 곳을 고친다."""
+    result = _normalize([{**_MEDIAN_INCOME, "extraBySize": [{"size": 1, "extra": 50}]}],
+                        pages=["소득기준 : 기준 중위소득의 150% 이하\n2026년 기준 중위소득"])
+
+    [income] = _common(result)
+    assert (income["incomeBaseYear"], income["percent"]) == (None, None)
+    assert len(result.warnings) == 1 and "원문 쪽에 없는 가구원 수별 소득 비율" in _unverified(result)[0]

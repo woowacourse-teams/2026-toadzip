@@ -83,10 +83,10 @@ class LhAnnouncementQualityStoreTest {
                     (application_end_date, application_start_date, name, original_url, posted_date,
                      provider, recruitment_type, source_announcement_identifier, status, supply_type,
                      view_count, winner_announcement_date, application_schedule_reviewed, lh_pan_id_reviewed,
-                     lh_reception_place_owned, supply_confirmed_at)
+                     supply_confirmed_at)
                 VALUES (DATE '2026-10-02', DATE '2026-10-01', '품질 확인 공고', 'https://apply.lh.or.kr',
                         DATE '2026-09-28', 'LH', 'NEW', 'quality-test-announcement', 'ORIGINAL',
-                        'PERMANENT_RENTAL', 0, DATE '2026-10-10', true, false, false, CURRENT_TIMESTAMP)
+                        'PERMANENT_RENTAL', 0, DATE '2026-10-10', true, false, CURRENT_TIMESTAMP)
                 RETURNING id
                 """).query(Long.class).single();
         long complexId = jdbc.sql("""

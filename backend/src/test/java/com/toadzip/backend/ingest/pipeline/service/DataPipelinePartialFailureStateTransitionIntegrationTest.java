@@ -495,17 +495,15 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
 
     private LhAnnouncementRefinementReport lhRefinementReport() {
         return new LhAnnouncementRefinementReport(
-                1, 1, 0, 0, Map.of(), 0, 0, 1, 0,
-                new LhAnnouncementRefinementReport.ComplexCounts(1, 0, 0, 0, 1, 0),
-                new LhAnnouncementRefinementReport.SupplyCounts(1, 0, 0)
+                1, 1, 0, 0, Map.of(), 0, 1, 0,
+                new LhAnnouncementRefinementReport.ComplexCounts(1, 0, 0, 0, 1, 0)
         );
     }
 
     private LhAnnouncementRefinementReport failedLhRefinementReport(int failedCount) {
         return new LhAnnouncementRefinementReport(
-                failedCount, 0, 0, 0, Map.of(), failedCount, 0, 0, 0,
-                new LhAnnouncementRefinementReport.ComplexCounts(0, 0, 0, 0, 0, 0),
-                new LhAnnouncementRefinementReport.SupplyCounts(0, 0, 0)
+                failedCount, 0, 0, 0, Map.of(), failedCount, 0, 0,
+                new LhAnnouncementRefinementReport.ComplexCounts(0, 0, 0, 0, 0, 0)
         );
     }
 

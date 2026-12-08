@@ -32,7 +32,7 @@ beforeEach(() => {
     { agency: 'GH', lastSuccessAt: asOf, latestStartedAt: asOf, latestStatus: 'COMPLETED' },
   ], asOf })
   vi.mocked(loadUserOverview).mockImplementation(async days => userOverview(days))
-  vi.mocked(loadTasksOverview).mockResolvedValue({ stages: { PDF_MISSING: 1, NOT_EXTRACTED: 46, EXTRACTING: 2, EXTRACTION_FAILED: 3, REVIEW_PENDING: 4, CONFIRMED: 8, RECHECK_REQUIRED: 0 },
+  vi.mocked(loadTasksOverview).mockResolvedValue({ stages: { PDF_MISSING: 1, NOT_EXTRACTED: 46, EXTRACTING: 2, EXTRACTION_FAILED: 3, REVIEW_PENDING: 4, CONFIRMED: 8 },
     queue: { waiting: 2, running: 1, oldestWaitSeconds: 754, recentFailed: 5 }, unresolvedFailures: 7, asOf })
   vi.mocked(listFeedback).mockResolvedValue(page)
   vi.mocked(listDeliveries).mockImplementation(async params => ({ ...page, totalElements: params.get('status') === 'FAILED' ? 2 : 4 }))
@@ -60,7 +60,7 @@ it('처리할 일은 마감 전 공고 단계별 수를 같은 범위의 공고 
   expect(stages.getByRole('link', { name: '추출 실패 3' })).toHaveAttribute('href', '/admin/announcements?applicationStatus=OPEN&stage=EXTRACTION_FAILED')
   expect(stages.getByRole('link', { name: '검토 대기 4' })).toHaveAttribute('data-action', 'true')
   expect(stages.getByRole('link', { name: '추출 전 46' })).not.toHaveAttribute('data-action')
-  expect(stages.getAllByRole('link')).toHaveLength(7)
+  expect(stages.getAllByRole('link')).toHaveLength(6)
   expect(within(tasks).getByText('AI 추출 대기').parentElement).toHaveTextContent('처리 중 1 · 가장 오래 기다림 12분 · 최근 24시간 실패 5')
   expect(within(tasks).getByRole('link', { name: '미해결 공고 문제 7' })).toHaveAttribute('href', '/admin/failures?domain=announcement&category=all')
   expect(within(tasks).getByRole('link', { name: '단지 문제 보기' })).toHaveAttribute('href', '/admin/failures?domain=complex&category=all')

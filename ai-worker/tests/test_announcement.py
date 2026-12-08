@@ -1,7 +1,6 @@
 import json
 import time
 from datetime import date
-from importlib.resources import files
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -18,7 +17,6 @@ from conftest import (COVER, sheet_answer, ELIGIBILITY_STAGE, EMPTY_ELIGIBILITY,
                       FakeJudge, FakeModel, contract_example, readable,
                       grid_page, text_pdf, two_quantity_tables_pdf)
 
-LH_FRAME = (files("ai_worker") / "prompts" / "lh-frame.txt").read_text(encoding="utf-8")
 def pdf(*texts: str) -> bytes:
     document = pymupdf.open()
     for text in texts:
@@ -68,6 +66,18 @@ def test_every_stage_prompt_starts_with_its_cached_fixed_head():
                   for prompt in prompts) == [0, 1, 2]
 
 
+def test_each_stage_is_sent_to_the_model_given_for_it():
+    supply, notice, eligibility = FakeModel(), FakeModel(), FakeModel()
+
+    AnnouncementPdfExtractor(supply, notice_model=notice, eligibility_model=eligibility).extract(
+        job(pdf(COVER, NOTICE, SUPPLY, RENT)))
+
+    supply_head, notice_head, eligibility_head = stage_prompts.FIXED_HEADS
+    assert [len(model.prompts + model.eligibility_prompts) for model in (supply, notice, eligibility)] == [1, 1, 1]
+    assert supply.prompts[0].startswith(supply_head) and notice.prompts[0].startswith(notice_head)
+    assert eligibility.eligibility_prompts[0].startswith(eligibility_head)
+
+
 def test_version_is_stable_and_changes_with_column_judge():
     without_judge = AnnouncementPdfExtractor(FakeModel()).version
 
@@ -88,9 +98,9 @@ def test_result_has_contract_keys_and_original_page_numbers():
     assert {key: value for key, value in tree["data"].items()
             if key not in ("supplyRows", "unresolvedFields", "eligibility", "supplySheet")} == {
         key: value for key, value in EXTRACTION["data"].items() if key != "supplyRows"}
-    # 원천 행이 없는 공고는 sourceRow가 비어 있다. 대상 구분이 없는 주택형은 '전체' 칸 하나다.
+    # 대상 구분이 없는 주택형은 '전체' 칸 하나다.
     sheet = tree["data"]["supplySheet"]
-    assert [(item["key"], item["name"], item["sourceRow"]) for item in sheet["housingTypes"]] == [("h0", None, None)]
+    assert [(item["key"], item["name"]) for item in sheet["housingTypes"]] == [("h0", None)]
     assert sheet["cells"] == [{"housingType": "h0", "target": "t0"}]
     assert sheet["targets"] == [{"key": "t0", "label": "전체", "applicationCondition": None, "groups": []}]
     assert sheet["quotas"] == []
@@ -127,74 +137,24 @@ def unresolved(result) -> set[str]:
     return {item["path"] for item in supply_sheet(result)["unresolvedFields"]}
 
 
-def test_lh_rows_are_sent_as_reference_list_and_do_not_fill_source_row():
-    model = FakeModel()
-    job_input = contract_example("input.example.json")
-
-    result = AnnouncementPdfExtractor(model).extract(job(pdf(COVER, SUPPLY, RENT), job_input))
-
-    prompt = stage_prompt(model, "supply")
-    assert LH_FRAME in prompt
-    assert ("[LH 공급 API 행]\n- 단지=인천부평(도시재생뉴딜) 행복주택 | 주택형=16A(대학생/청년) | 전용=16.37 | 공급=27.6384 "
-            "| 모집수=78") in prompt
-    assert "lhSourceRow" not in prompt
-    assert [item["sourceRow"] for item in supply_sheet(result)["housingTypes"]] == [None]
-    assert any("LH API" in warning for warning in result["warnings"]) is False
-
-
-def test_unverified_lh_count_is_cleared_before_comparison():
-    job_input = {"sourceSupplyRows": [{"source": "LH", "typeName": "16A", "exclusiveArea": "16.37", "supplyArea": "27.6", "suppliedUnitCount": "80"}]}
-
-    result = AnnouncementPdfExtractor(FakeModel()).extract(job(pdf(COVER, SUPPLY, RENT), job_input))
-
-    # 구조화된 행 ID가 없으므로 이름과 수량을 추출 확정값으로 남기지 않는다.
-    assert supply_sheet(result)["quotas"] == []
-    assert [item["name"] for item in supply_sheet(result)["housingTypes"]] == [None]
-    assert {"housingTypes[0].name", "cells[0].winner"} <= unresolved(result)
-    assert not any("모집수 합계 80와 다름" in warning for warning in result["warnings"])
-
-
 def split_row(housing_type, count, constructed, subtypes=()):
     return {"complexReference": {"sourceComplexName": "대구테크노폴리스4"}, "sourceHousingTypeName": housing_type,
             "totalSupplyHouseholdCount": count, "constructedHouseholdCount": constructed,
             "subtypes": list(subtypes), "targets": [{"target": "일반", "supplyHouseholdCount": None}]}
 
 
-MERGED = "LH:P747:SUPPLY:0"
-MERGED_LH_INPUT = {"sourceSupplyRows": [{"source": "LH", "order": 0, "rowIdentifier": MERGED, "complexLabel": "대구테크노폴리스4", "typeName": "51", "exclusiveArea": "",
-                                     "supplyArea": "", "suppliedUnitCount": "240", "totalUnitCount": "719"}]}
-
-
-def test_pdf_rows_stand_on_their_own_when_lh_merges_housing_types():
-    # LH는 모집 240 한 행만 보내고, 공급 표는 주택형마다 행을 둔다. 공급행은 PDF가 정하고 LH 행 식별자를 채우지 않는다.
+def test_pdf_rows_stand_on_their_own_when_the_table_has_a_row_per_housing_type():
+    # 공급 표는 주택형마다 행을 둔다. 공급행은 PDF가 정한다.
     extraction = dict(EXTRACTION, data=dict(EXTRACTION["data"], supplyRows=[
         split_row("051.9800A", 200, 468), split_row("059.9100A", 25, 183), split_row("059.9300B", 15, 68)]), evidence=[])
     model = FakeModel(json.dumps(extraction, ensure_ascii=False))
 
-    result = AnnouncementPdfExtractor(model).extract(job(pdf(COVER, SUPPLY, RENT), MERGED_LH_INPUT))
+    result = AnnouncementPdfExtractor(model).extract(job(pdf(COVER, SUPPLY, RENT)))
 
-    assert "[LH 공급 API 행]\n- 단지=대구테크노폴리스4 | 주택형=51 | 전용= | 공급= | 모집수=240" in stage_prompt(model, "supply")
     sheet = supply_sheet(result)
-    assert [(item["name"], item["sourceRow"]) for item in sheet["housingTypes"]] == [(None, None)] * 3
+    assert [item["name"] for item in sheet["housingTypes"]] == [None] * 3
     assert sheet["quotas"] == []
     assert any("같은 의미의 원문 표 열에서 확인되지 않음" in item["reason"] for item in sheet["unresolvedFields"])
-    # 면적이 없는 LH 행은 맞댈 수 없어 조용히 넘긴다. LH 행 1줄과 PDF 공급행 3개가 달라도 오류가 아니다.
-    assert not any("LH API" in warning for warning in result["warnings"])
-
-
-def test_a_stray_lh_row_number_from_the_model_is_not_kept():
-    # 모델이 예전처럼 LH 목록 번호를 써도 결과 공급행에 LH 행 식별자를 채우지 않는다.
-    job_input = {"sourceSupplyRows": [
-        {"source": "LH", "order": 1, "rowIdentifier": "LH:P:SUPPLY:1", "typeName": "51", "exclusiveArea": "", "supplyArea": "", "suppliedUnitCount": "200"}]}
-    compact = {"data": {"rows": [{"rowIds": ["P2:T1:R2"], "complexName": "Sample Complex", "housingType": "16A",
-                                  "target": "청년", "lhSourceRow": 1, "sourceRow": 1}]}, "sharedCounts": []}
-    notice = {"data": {"announcement": {}, "receptionPlaces": [], "complexes": [], "schedules": [], "unresolvedFields": []},
-              "notApplicable": [], "evidence": []}
-
-    result = AnnouncementPdfExtractor(StageReplyModel(compact, notice)).extract(job(pdf(COVER, SUPPLY, RENT), job_input))
-
-    [housing_type] = supply_sheet(result)["housingTypes"]
-    assert (housing_type["name"], housing_type["sourceRow"]) == ("16A", None)
 
 
 def test_a_housing_type_the_model_left_out_is_warned_before_saving():
@@ -219,23 +179,12 @@ def test_shared_count_for_several_types_stays_one_row_without_warning():
                       evidence=[])
 
     result = AnnouncementPdfExtractor(FakeModel(json.dumps(extraction, ensure_ascii=False))).extract(
-        job(pdf(COVER, SUPPLY, RENT), MERGED_LH_INPUT))
+        job(pdf(COVER, SUPPLY, RENT)))
 
     [housing_type] = supply_sheet(result)["housingTypes"]
-    assert (housing_type["sourceRow"], len(housing_type["houseTypes"])) == (None, 2)
+    assert len(housing_type["houseTypes"]) == 2
     assert supply_sheet(result)["quotas"] == []
     assert "cells[0].winner" in unresolved(result)
-    assert not any("LH API" in warning for warning in result["warnings"])
-
-
-def test_without_lh_rows_frame_is_not_sent():
-    model = FakeModel()
-
-    AnnouncementPdfExtractor(model).extract(job(pdf(COVER, SUPPLY, RENT), {"sourceSupplyRows": []}))
-
-    prompt = stage_prompt(model, "supply")
-    assert LH_FRAME not in prompt
-    assert "[LH 공급 API 행]" not in prompt
 
 
 def test_whole_document_is_sent_with_warning_when_tables_are_not_found():
@@ -463,8 +412,7 @@ def test_two_stage_extract_merges_fields_and_validates_row_ids_against_original_
         "notice": json.dumps(notice, ensure_ascii=False),
     })
 
-    job_input = {"sourceSupplyRows": [{"source": "LH", "typeName": "26A", "exclusiveArea": "26", "supplyArea": "", "suppliedUnitCount": "80"}]}
-    result = AnnouncementPdfExtractor(model).extract(job(structured_table_pdf(), job_input))
+    result = AnnouncementPdfExtractor(model).extract(job(structured_table_pdf()))
 
     tree = json.loads(result["json"])
     assert len(model.prompts) == 2
@@ -476,8 +424,6 @@ def test_two_stage_extract_merges_fields_and_validates_row_ids_against_original_
     }]
     assert readable(tree["data"]["supplySheet"]) == {
         "cells": ["26A/청년"], "quotas": [("WINNER", 20, ["26A/청년"])], "leaseTerms": [(46920000, 178670, ["26A/청년"])]}
-    # PDF 공급행에 전용면적이 없어 LH 모집수와 맞대지 않는다.
-    assert not any("LH API" in warning for warning in result["warnings"])
     assert not any("원문 표 행 ID" in warning or "지정한 원문 표 행" in warning for warning in result["warnings"])
 
 
@@ -516,36 +462,23 @@ def area_table_pdf():
     return document.tobytes()
 
 
-def test_lh_rows_keep_the_code_path_and_are_checked_by_area_against_the_pdf_row():
-    # LH가 같은 전용면적을 신청자 구분으로 두 줄(12+10) 보내도 공급행은 PDF 한 행이고, 모집수 합계만 맞대 경고한다.
+def test_code_path_reads_the_area_table_without_the_supply_model():
     model = FakeModel()
-    job_input = {"sourceSupplyRows": [
-        {"source": "LH", "order": 0, "rowIdentifier": "LH:P:SUPPLY:0", "complexLabel": "Test", "typeName": "26A(우선)",
-         "exclusiveArea": "26.3700", "supplyArea": "", "suppliedUnitCount": "12", "totalUnitCount": ""},
-        {"source": "LH", "order": 1, "rowIdentifier": "LH:P:SUPPLY:1", "complexLabel": "Test", "typeName": "26A(일반)",
-         "exclusiveArea": "26.37", "supplyArea": "", "suppliedUnitCount": "10", "totalUnitCount": ""}]}
 
-    result = AnnouncementPdfExtractor(model, FakeJudge()).extract(job(area_table_pdf(), job_input))
+    result = AnnouncementPdfExtractor(model, FakeJudge()).extract(job(area_table_pdf()))
 
     assert len(model.prompts) == 1 and "[추출 단계: 공고 본문]" in model.prompts[0]
     [housing_type] = supply_sheet(result)["housingTypes"]
-    assert (housing_type["name"], housing_type["exclusiveArea"], housing_type["sourceRow"]) == ("26A", 26.37, None)
+    assert (housing_type["name"], housing_type["exclusiveArea"]) == ("26A", 26.37)
     assert readable(supply_sheet(result))["quotas"] == [("WINNER", 20, ["26A/청년"])]
-    assert [warning for warning in result["warnings"] if "LH API" in warning] == [
-        "Test 26A 모집수: 같은 전용면적(26.37) LH API 공급행 2줄의 모집수 합계 22와 다름(20)"]
 
 
-def test_one_pdf_row_written_once_per_lh_row_comes_out_once(monkeypatch):
-    # 사천벌리1: 공급표 머리글(공급형별·계약면적 > 전용)을 읽지 못해 주택형을 확인하지 못하면, 모델이 LH 행마다 같은 표 행을
-    # 따로 쓴 항목(LH 이름 26A를 옮긴 것 포함)이 공급행 두 개로 나왔다. 같은 표 행의 같은 주택형은 공급행 하나다.
+def test_one_pdf_row_written_twice_by_the_model_comes_out_once(monkeypatch):
+    # 사천벌리1: 공급표 머리글(공급형별·계약면적 > 전용)을 읽지 못해 주택형을 확인하지 못하면, 모델이 같은 표 행을
+    # 따로 쓴 항목(26과 26A)이 공급행 두 개로 나왔다. 같은 표 행의 같은 주택형은 공급행 하나다.
     from test_tables import SACHEON_SUPPLY_CELLS
     monkeypatch.setattr(tables, "detected_tables", lambda page: (
         [tables.DetectedTable(SACHEON_SUPPLY_CELLS, tuple(page.rect))] if page.number == 1 else [], False))
-    job_input = {"sourceSupplyRows": [
-        {"source": "LH", "order": 0, "rowIdentifier": "LH:P:SUPPLY:0", "complexLabel": "사천벌리1", "typeName": "26A",
-         "exclusiveArea": "26.37", "supplyArea": "", "suppliedUnitCount": "60", "totalUnitCount": ""},
-        {"source": "LH", "order": 1, "rowIdentifier": "LH:P:SUPPLY:1", "complexLabel": "사천벌리1", "typeName": "26",
-         "exclusiveArea": "26.37", "supplyArea": "", "suppliedUnitCount": "50", "totalUnitCount": ""}]}
     supply = {"data": {"rows": [
         {"rowIds": ["P2:T1:R4"], "housingType": "26", "target": "가군", "exclusiveArea": 26.37},
         {"rowIds": ["P2:T1:R4"], "housingType": "26A", "target": "나군", "exclusiveArea": 26.37},
@@ -553,11 +486,11 @@ def test_one_pdf_row_written_once_per_lh_row_comes_out_once(monkeypatch):
     notice = {"data": {"announcement": {}, "receptionPlaces": [], "complexes": [], "schedules": [], "unresolvedFields": []},
               "notApplicable": [], "evidence": []}
 
-    result = AnnouncementPdfExtractor(StageReplyModel(supply, notice)).extract(job(text_pdf(COVER, SUPPLY), job_input))
+    result = AnnouncementPdfExtractor(StageReplyModel(supply, notice)).extract(job(text_pdf(COVER, SUPPLY)))
 
     sheet = supply_sheet(result)
     [housing_type] = sheet["housingTypes"]
-    assert (housing_type["name"], housing_type["exclusiveArea"], housing_type["sourceRow"]) == ("26", 26.37, None)
+    assert (housing_type["name"], housing_type["exclusiveArea"]) == ("26", 26.37)
     # 이 공급표에는 공급대상 열이 없어 대상 이름은 미확인(빈 표기)이고, 같은 칸에 든 두 항목은 칸 하나다.
     assert [(item["label"], item["applicationCondition"]) for item in sheet["targets"]] == [("", None)]
     assert len(sheet["cells"]) == 1 and "targets[0].label" in unresolved(result)
@@ -648,42 +581,6 @@ def test_eligibility_route_carries_the_keys_of_every_supply_target_with_the_same
     linked = [(item["supplyTarget"], [keys[key] for key in item["supplyTargetKeys"]]) for item in data["eligibility"]["targets"]]
     assert linked == [("가군", ["가군", "가군"]), ("다군", [])]
     assert len(set(data["eligibility"]["targets"][0]["supplyTargetKeys"])) == 2
-
-
-def test_gh_frame_rows_keep_the_code_path_and_link_the_grouped_row_by_district_and_type():
-    model = FakeModel()
-    job_input = {"sourceSupplyRows": [
-        {"source": "GH", "order": 0, "rowIdentifier": "GH:9:Test:26A", "complexLabel": "Test", "typeName": "26A 청년",
-         "exclusiveArea": "", "supplyArea": "", "suppliedUnitCount": "20", "totalUnitCount": ""},
-        {"source": "GH", "order": 1, "rowIdentifier": "GH:9:Test:36A", "complexLabel": "Test", "typeName": "36A",
-         "exclusiveArea": "", "supplyArea": "", "suppliedUnitCount": "5", "totalUnitCount": ""}]}
-
-    result = AnnouncementPdfExtractor(model, FakeJudge()).extract(job(structured_table_pdf(), job_input))
-
-    assert len(model.prompts) == 1 and "[추출 단계: 공고 본문]" in model.prompts[0]
-    assert [item["sourceRow"] for item in supply_sheet(result)["housingTypes"]] == ["GH:9:Test:26A"]
-    assert "PDF에서 찾지 못한 GH 공급행 틀 1개: Test 36A" in result["warnings"]
-    assert not any("LH API" in warning for warning in result["warnings"])
-
-
-def test_gh_frame_is_not_sent_to_the_supply_model_and_a_model_row_number_is_not_kept():
-    # Jev가 수량 열을 확인하지 못해 공급표를 모델이 읽어도 GH 틀은 프롬프트에 넣지 않고 코드가 맞춘다.
-    supply = {"data": {"complexes": [], "unresolvedFields": [], "supplyRows": [{
-        "complexReference": {"sourceComplexName": "Test"}, "sourceHousingTypeName": "26A",
-        "totalSupplyHouseholdCount": 20, "subtypes": [], "targets": [{"target": "청년"}]}]},
-        "sharedCounts": [], "notApplicable": [], "evidence": [],
-        "sourceRows": [{"path": "supplyRows[0]", "rowIds": ["P1:T1:R2"]},
-                       {"path": "supplyRows[0].targets[0]", "rowIds": ["P1:T1:R2"]}]}
-    model = FakeModel(stage_contents={"supply": json.dumps(supply, ensure_ascii=False)})
-    job_input = {"sourceSupplyRows": [
-        {"source": "GH", "order": 0, "rowIdentifier": "GH:9:Test:26A", "complexLabel": "Test", "typeName": "26A 청년",
-         "exclusiveArea": "", "supplyArea": "", "suppliedUnitCount": "20", "totalUnitCount": ""}]}
-
-    result = AnnouncementPdfExtractor(model, FakeJudge(choice="existing_waitlist")).extract(job(structured_table_pdf(), job_input))
-
-    assert "[LH 공급 API 행]" not in stage_prompt(model, "supply")
-    assert [item["sourceRow"] for item in supply_sheet(result)["housingTypes"]] == ["GH:9:Test:26A"]
-    assert not any("LH API" in warning or "GH 공급행 틀" in warning for warning in result["warnings"])
 
 
 def test_supply_table_continued_without_header_and_a_tableless_next_page_reach_the_result():
@@ -985,28 +882,22 @@ def test_two_different_addresses_for_one_complex_in_the_supply_table_stay_unreso
                for item in tree["data"]["unresolvedFields"])
 
 
-@pytest.mark.parametrize("names, lh_labels, first_confirmed", [
+@pytest.mark.parametrize("names, first_confirmed", [
     # 모델이 블록마다 다른 이름을 냈다. 표 위 가장 가까운 제목이라 확인되고 공급행이 따로 남는다.
-    (("광주선운2 A-1블록", "광주선운2 A-3블록"), (), True),
-    # 모델이 두 행 모두 A-1블록으로 냈다. LH 단지명에 A-3블록이 있어 A-3블록 표의 행은 확인되지 않는다.
-    (("광주선운2 A-1블록", "광주선운2 A-1블록"), ("광주선운2 A-1블록", "광주선운2 A-3블록"), False),
-    # LH 행도 없이 한 이름만 냈다. 표 위에서 찾히는 후보가 하나뿐이라 가장 가까운지 가릴 수 없어 제목 대조를 하지 않는다.
-    (("광주선운2 A-1블록", "광주선운2 A-1블록"), (), False),
-    # 한 행에만 이름을 냈다. LH 단지명이 후보로 들어와야(작업 입력 → 공급 단계 → 조립) 가장 가까운 제목임을 가린다.
-    (("광주선운2 A-1블록", ""), ("광주선운2 A-1블록", "광주선운2 A-3블록"), True),
-    (("광주선운2 A-1블록", ""), (), False),
+    (("광주선운2 A-1블록", "광주선운2 A-3블록"), True),
+    # 모델이 두 행 모두 A-1블록으로 냈다. 초안의 단지명이 하나뿐이라 후보가 하나라서 제목 대조를 하지 않는다.
+    (("광주선운2 A-1블록", "광주선운2 A-1블록"), False),
+    # 한 행에만 이름을 냈다. 이때도 후보가 하나뿐이라 제목 대조를 하지 않는다.
+    (("광주선운2 A-1블록", ""), False),
 ])
-def test_block_heading_complex_names_are_checked_against_the_nearest_heading(names, lh_labels, first_confirmed):
+def test_block_heading_complex_names_are_checked_against_the_nearest_heading(names, first_confirmed):
     from test_pages import block_heading_tables_pdf
     rows = [{"rowIds": [row_id], "complexName": name, "housingType": "55B-1", "target": "신혼부부", "reserveCount": 20}
             for row_id, name in zip(("P1:T1:R2", "P1:T2:R2"), names)]
     notice = {"data": {"announcement": {}, "receptionPlaces": [], "complexes": [], "schedules": [], "unresolvedFields": []}}
-    job_input = {"sourceSupplyRows": [{"source": "LH", "order": index, "complexLabel": label, "typeName": "55B-1",
-                                       "exclusiveArea": "", "supplyArea": "", "suppliedUnitCount": "20"}
-                                      for index, label in enumerate(lh_labels)]}
 
     result = AnnouncementPdfExtractor(StageReplyModel({"data": {"rows": rows}, "sharedCounts": []}, notice)).extract(
-        job(block_heading_tables_pdf(), job_input))
+        job(block_heading_tables_pdf()))
 
     sheet = supply_sheet(result)
     assert ("housingTypes[0].complexName" not in unresolved(result)) is first_confirmed

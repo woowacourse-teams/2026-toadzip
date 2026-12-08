@@ -1,10 +1,8 @@
 package com.toadzip.backend.housing.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.toadzip.backend.announcement.domain.AgencySupplyLine;
 import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
@@ -17,7 +15,6 @@ import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.domain.SupplyRowTarget;
 import com.toadzip.backend.announcement.domain.SupplySheetSeed;
 import com.toadzip.backend.housing.domain.Address;
-import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
@@ -37,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 단지 상세의 현재 공고 공급조건·공급대상. 현재 공고는 단지 상세 현재 공고 목록이고, 공고 공급은 공급 읽기 입구로 읽는다: 확정한 공고는
- * 공고 공급표(정본), 확정 전 공고는 기관 준비 줄이다.
+ * 공고 공급표(정본)이고, 확정 전 공고는 보일 공급이 없다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -139,28 +136,22 @@ class ComplexCurrentSuppliesIntegrationTest {
     }
 
     @Test
-    void 확정_전_공고는_준비_줄로_공급조건과_대상을_보인다() {
+    void 확정_전_공고는_준비_단지로_이어져_현재_공고에_들지만_공급조건과_대상은_보이지_않는다() {
         HousingComplex complex = persistComplex("준비 단지");
-        HousingType type = persistHousingType(complex, "36A", "36.12");
-        Announcement staged = persistAnnouncement(null, "ORIGINAL", "staged", TODAY, TODAY, TODAY.plusDays(2));
-        AgencyComplex agencyComplex = AgencyComplex.observe(staged, "준비 단지", null, null);
+        persistHousingType(complex, "36A", "36.12");
+        Announcement unconfirmed = persistAnnouncement(null, "ORIGINAL", "unconfirmed", TODAY, TODAY,
+                TODAY.plusDays(2));
+        AgencyComplex agencyComplex = AgencyComplex.observe(unconfirmed, "준비 단지", null, null);
         entityManager.persist(agencyComplex);
         agencyComplex.linkBySource(complex, ComplexLinkMethod.AUTO,
                 "test", Instant.parse("2026-01-01T00:00:00Z"));
-        line(staged, agencyComplex, "LH:1", 0, "36A(청년)", "36.12", 5, "1000", "10");
-        line(staged, agencyComplex, "LH:2", 1, "36A(고령자)", "36.12", 3, "900", "9");
         entityManager.flush();
 
         ComplexCurrentSupplies.Result result = read(complex);
 
-        assertThat(result.conditions()).extracting(CurrentSupplyConditionRow::housingTypeId,
-                        CurrentSupplyConditionRow::target, row -> row.deposit().stripTrailingZeros().toPlainString())
-                .containsExactly(tuple(type.getId(), "청년", "1000"),
-                        tuple(type.getId(), "고령자", "900"));
-        assertThat(result.targets()).extracting(CurrentAnnouncementTargetRow::target).containsExactly("청년", "고령자");
-        assertThat(staged.isSupplyConfirmed()).isFalse();
-        assertThat(result.conditions()).extracting(CurrentSupplyConditionRow::supplyConfirmed).containsOnly(false);
-        assertThat(result.unconfirmedAnnouncementIds()).containsExactly(staged.getId());
+        assertThat(result.conditions()).isEmpty();
+        assertThat(result.targets()).isEmpty();
+        assertThat(result.unconfirmedAnnouncementIds()).containsExactly(unconfirmed.getId());
     }
 
     /** 저장한 값을 DB에서 다시 읽는다(금액 scale 등 운영 조회와 같은 값). */
@@ -168,13 +159,6 @@ class ComplexCurrentSuppliesIntegrationTest {
         entityManager.flush();
         entityManager.clear();
         return currentSupplies.read(complex.getId(), repository.findCurrentAnnouncements(complex.getId(), TODAY));
-    }
-
-    private void line(Announcement announcement, AgencyComplex complex, String key, int order, String typeName,
-            String area, int count, String deposit, String rent) {
-        entityManager.persist(AgencySupplyLine.create(announcement, AgencyCode.LH, new AgencySupplyLine.Values(key, order,
-                complex, complex.getSourceComplexName(), typeName, new BigDecimal(area), null, null, count,
-                new BigDecimal(deposit), new BigDecimal(rent), null, SupplyCategory.NEW_SUPPLY)));
     }
 
     private CurrentSupplyConditionRow condition(Announcement announcement, SupplyRow supplyRow,

@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * 공고가 공고문 PDF 처리 흐름의 어디에 있는지 저장하지 않고 계산한다. 운영 홈 집계와 관리 목록 필터가 이 식 하나를 쓴다.
  *
- * <p>위에서부터 처음 맞는 단계다. 공급표를 확정한 공고는 확정(원천 공급이 바뀌었으면 재확인 필요)이고 추출 기록을 보지 않는다.
+ * <p>위에서부터 처음 맞는 단계다. 공급표를 확정한 공고는 확정이고 추출 기록을 보지 않는다.
  * 확정 전 공고는 마지막 추출 작업의 상태로 정한다(진행 중인 작업은 공고마다 하나뿐이라 진행 중이면 마지막 작업이다). 추출한 적이
  * 없으면 PDF 보정 화면이 고를 수 있는 PDF 첨부가 있는지로 추출 전과 PDF 없음을 나눈다.
  */
@@ -16,9 +16,8 @@ public final class AnnouncementProcessingStageSql {
     public static final String EXTRACTION_FAILED = "EXTRACTION_FAILED";
     public static final String REVIEW_PENDING = "REVIEW_PENDING";
     public static final String CONFIRMED = "CONFIRMED";
-    public static final String RECHECK_REQUIRED = "RECHECK_REQUIRED";
     public static final List<String> STAGES = List.of(PDF_MISSING, NOT_EXTRACTED, EXTRACTING,
-            EXTRACTION_FAILED, REVIEW_PENDING, CONFIRMED, RECHECK_REQUIRED);
+            EXTRACTION_FAILED, REVIEW_PENDING, CONFIRMED);
 
     private AnnouncementProcessingStageSql() { }
 
@@ -40,8 +39,7 @@ public final class AnnouncementProcessingStageSql {
     /** {@link #joins}를 붙인 alias 공고 행의 단계 코드다. */
     public static String stage(String alias) {
         return """
-                (CASE WHEN %1$s.supply_confirmed_at IS NOT NULL AND %1$s.supply_recheck_required THEN 'RECHECK_REQUIRED'
-                  WHEN %1$s.supply_confirmed_at IS NOT NULL THEN 'CONFIRMED'
+                (CASE WHEN %1$s.supply_confirmed_at IS NOT NULL THEN 'CONFIRMED'
                   WHEN stage_job.status IN ('PENDING', 'RETRY', 'RUNNING') THEN 'EXTRACTING'
                   WHEN stage_job.status = 'SUCCEEDED' THEN 'REVIEW_PENDING'
                   WHEN stage_job.status = 'FAILED' THEN 'EXTRACTION_FAILED'
