@@ -1,6 +1,7 @@
 package com.toadzip.backend.announcement.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -32,6 +33,11 @@ class PdfComplexLinkingTest {
     private final PdfComplexLinking linking = new PdfComplexLinking(agencyRepository, sameAddress);
     private long nextId = 1;
 
+    {
+        // 따로 정하지 않은 주소는 한 곳으로 정해 찾아봤지만 단지가 없는 주소다.
+        when(sameAddress.find(any(), any())).thenReturn(new SameAddressComplexes.Found(List.of(), true));
+    }
+
     private HousingComplex complex(String name, String roadAddress) {
         var address = Address.create(roadAddress, "1111010100100010000", "1111010100", "11", "11110",
                 new BigDecimal("37.5"), new BigDecimal("126.9"));
@@ -51,7 +57,7 @@ class PdfComplexLinkingTest {
     }
 
     private void found(String address, HousingComplex... complexes) {
-        when(sameAddress.find(List.of(address), TYPE)).thenReturn(List.of(complexes));
+        when(sameAddress.find(List.of(address), TYPE)).thenReturn(new SameAddressComplexes.Found(List.of(complexes), true));
     }
 
     private ComplexResolution resolveOne(String sheetName, String overviewName, String address,
@@ -214,6 +220,32 @@ class PdfComplexLinkingTest {
             assertThat(result.candidates()).isEmpty();
             assertThat(result.reason()).startsWith("공고문과 기관 자료에 단지 주소가 없어");
         });
+    }
+
+    @Test
+    void 주소가_있어도_한_곳으로_정해_찾아보지_못했으면_새_단지라고_하지_않고_이름으로_찾게_한다() {
+        String lot = "서울특별시 중구 태평로1가";
+        when(sameAddress.find(List.of(lot), TYPE)).thenReturn(SameAddressComplexes.Found.NONE);
+        var unsearchedAgency = agency("기관 단지", "서울특별시 중구 태평로2가", null);
+        when(sameAddress.find(List.of("서울특별시 중구 태평로2가"), TYPE)).thenReturn(SameAddressComplexes.Found.NONE);
+        found("서울특별시 중구 기관로 9");
+        var searchedAgency = agency("기관 단지", "서울특별시 중구 기관로 9", null);
+        found(PDF_ADDRESS);
+
+        var alone = resolveOne("단지", "단지", lot);
+        var withUnsearchedAgency = resolveOne("단지", "단지", lot, unsearchedAgency);
+        var withSearchedAgency = resolveOne("단지", "단지", lot, searchedAgency);
+        var onlyAgencySearched = resolveOne("단지", null, null, searchedAgency);
+        var onlyPdfSearched = resolveOne("단지", "단지", PDF_ADDRESS, unsearchedAgency);
+
+        assertThat(List.of(alone, withUnsearchedAgency)).allSatisfy(result -> {
+            assertThat(result.outcome()).isEqualTo(ComplexOutcome.CHOOSE);
+            assertThat(result.candidates()).isEmpty();
+            assertThat(result.reason()).startsWith("단지 주소로 찾아보지 못했습니다");
+        });
+        // PDF 주소든 짝지은 준비 단지 주소든 한쪽이라도 한 곳을 정해 찾아봤으면 새 단지가 필요하다.
+        assertThat(List.of(withSearchedAgency, onlyAgencySearched, onlyPdfSearched))
+                .allSatisfy(result -> assertThat(result.outcome()).isEqualTo(ComplexOutcome.NEW));
     }
 
     @Test

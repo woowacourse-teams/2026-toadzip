@@ -784,7 +784,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             두 단지     | 같은 주소의 단지가 여러 곳입니다. 단지를 확인하세요.
-            동 단위     | 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.
+            동 단위     | 단지 주소로 찾아보지 못했습니다. 번지가 없거나 주소 검색을 쓸 수 없었습니다. 이름으로 찾으세요.
             다른 유형   | 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.
             주소 불일치 | 공고문 주소와 기관 주소가 서로 다른 단지를 가리킵니다. 단지를 확인하세요.
             """)
