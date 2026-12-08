@@ -59,23 +59,21 @@ class Draft:
     shared: list[SharedCount]
 
 
-def assemble(draft: Draft, selected: pages.PromptPages,
-             source_names=()) -> tuple[dict, SupplySheet, list[str]]:
+def assemble(draft: Draft, selected: pages.PromptPages) -> tuple[dict, SupplySheet, list[str]]:
     """칸 초안을 표 셀 근거에 맞춰 공급표 모델로 조립한다. 단지와 그 미확인·근거는 관리자 계약 tree로, 원문 대조 검산의 경고를
-    함께 돌려준다.
-    source_names는 LH 공급행의 단지명이다. 표 위 블록 제목과 단지명을 대조할 때 후보로 쓴다(Headings)."""
-    return _Assembly(draft, selected, source_names).build()
+    함께 돌려준다."""
+    return _Assembly(draft, selected).build()
 
 
 class _Assembly:
     """조립 중인 공급표. 단위·대상마다 원문 행과 원문 칸에서 정한 값을 곁에 두고, 미확인·근거는 그 단위·대상에 바로 단다."""
 
-    def __init__(self, draft: Draft, selected: pages.PromptPages, source_names):
+    def __init__(self, draft: Draft, selected: pages.PromptPages):
         self.draft = draft
         self.selected = selected
         self.per_house_type_tables = _per_house_type_tables(draft.cells, selected)
         self.headings = Headings(selected.supply_row_headings, tuple(
-            name for name in (*(item.complex_name for item in draft.cells), *source_names) if isinstance(name, str)))
+            item.complex_name for item in draft.cells if isinstance(item.complex_name, str)))
         self.units: list[Unit] = []
         # 단위·대상의 값이 적힌 원문 표 행
         self.rows: dict[Unit | Entry, set[str]] = {}

@@ -2,7 +2,7 @@
 
 공급표 구조를 코드가 확신하면(supply_grouping) 숫자를 셀에서 직접 읽고 공급 단계 모델 호출을 생략한다(CodeSupply).
 정규식이 고른 수량 열의 뜻을 Jev가 확인하지 못하면 공급 단계를 모델에 맡긴다(ModelSupply).
-LH 공급 API 행은 공급행을 정하지 않는 참고 자료라 어느 경로를 쓸지에 영향을 주지 않는다. 모델 단계에만 참고 목록으로 준다.
+어느 쪽이든 공급행은 공고문 PDF에서만 읽는다. 기관 공급 API 행은 쓰지 않는다.
 """
 
 import logging
@@ -13,7 +13,6 @@ from typing import Protocol
 
 from ai_worker import checks, jev, pages, stage_prompts, supply_answer, supply_grouping
 from ai_worker.claude import Reply
-from ai_worker.source_frame import SourceSupplyRow
 from ai_worker.supply_assembly import assemble
 from ai_worker.supply_sheet import SupplySheet
 
@@ -47,27 +46,24 @@ class Supply:
 class CodeSupply:
     """코드가 표 셀에서 묶은 공급행. 모델을 부르지 않는다."""
 
-    def __init__(self, grouped: supply_grouping.Grouped, selected: pages.PromptPages, source_names: list[str]):
+    def __init__(self, grouped: supply_grouping.Grouped, selected: pages.PromptPages):
         self._grouped = grouped
         self._selected = replace(selected, supply_row_values=grouped.row_values)
-        self._source_names = source_names
 
     def wait(self) -> None:
         """기다릴 모델 호출이 없다."""
 
     def read(self) -> Supply:
-        tree, sheet, source_warnings = assemble(self._grouped.draft, self._selected, self._source_names)
+        tree, sheet, source_warnings = assemble(self._grouped.draft, self._selected)
         return Supply(tree, sheet, [*self._grouped.warnings, *source_warnings], [], "code")
 
 
 class ModelSupply:
     """공급 단계 모델 호출. 만들 때 호출을 보내 본문 단계 호출과 같은 마감 안에서 병렬로 돈다."""
 
-    def __init__(self, model: Model, rows: list[SourceSupplyRow], selected: pages.PromptPages, deadline: float,
-                 pool: Executor):
+    def __init__(self, model: Model, selected: pages.PromptPages, deadline: float, pool: Executor):
         self._selected = selected
-        self._source_names = [row.complex_label for row in rows]
-        self._future = pool.submit(model.chat, stage_prompts.supply_prompt(rows, selected), deadline)
+        self._future = pool.submit(model.chat, stage_prompts.supply_prompt(selected), deadline)
 
     def wait(self) -> None:
         """호출 오류(일시 오류 포함)를 응답 형식 오류보다 먼저, 본문 단계 호출 오류보다도 먼저 알린다."""
@@ -83,7 +79,7 @@ class ModelSupply:
             warnings.append("표 셀 구조를 분리하지 못해 일부 쪽 텍스트를 공급 단계에도 전달했습니다.")
         if selected.ambiguous_supply_tables:
             warnings.append(AMBIGUOUS_TABLE_NOTE)
-        tree, sheet, source_warnings = assemble(draft, selected, self._source_names)
+        tree, sheet, source_warnings = assemble(draft, selected)
         return Supply(tree, sheet, [*warnings, *source_warnings], [reply.usage], "model")
 
 
@@ -92,14 +88,12 @@ class SupplyPlan:
     start에서 Jev로 수량 열의 뜻을 확인해 CodeSupply나 ModelSupply를 돌려준다.
     first_pages는 공고 앞 쪽 원문이다(예비자만 모집하는 공고인지 본다)."""
 
-    def __init__(self, model: Model, column_judge: ColumnJudge | None, rows: list[SourceSupplyRow],
-                 selected: pages.PromptPages, first_pages: list[str]):
+    def __init__(self, model: Model, column_judge: ColumnJudge | None, selected: pages.PromptPages,
+                 first_pages: list[str]):
         self._model = model
         self._column_judge = column_judge
-        self._rows = rows
         self._selected = selected
         self._first_pages = first_pages
-        # 공급행은 PDF 표가 정한다. LH 행(rows)이 있어도 코드 경로를 먼저 보고, 모델 단계로 갈 때만 참고 목록으로 준다.
         self._grouped = supply_grouping.group(
             selected.supply_tables, selected.supply_row_values, selected.tableless_supply_pages)
 
@@ -107,8 +101,8 @@ class SupplyPlan:
         """본문 단계 호출을 보낸 뒤에 부른다. Jev 확인은 본문 단계 호출과 겹쳐 돈다.
         cutoff는 Jev에 물을 수 있는 마지막 시각, deadline은 모델 호출 마감이다."""
         if self._grouped and _counts_confirmed(self._column_judge, self._grouped, self._first_pages, cutoff):
-            return CodeSupply(self._grouped, self._selected, [row.complex_label for row in self._rows])
-        return ModelSupply(self._model, self._rows, self._selected, deadline, pool)
+            return CodeSupply(self._grouped, self._selected)
+        return ModelSupply(self._model, self._selected, deadline, pool)
 
 
 def _counts_confirmed(column_judge: ColumnJudge | None, grouped: supply_grouping.Grouped, first_pages: list[str],

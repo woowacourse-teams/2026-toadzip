@@ -2,7 +2,6 @@
 
 from ai_worker import checks, merge, pages
 from ai_worker.eligibility import Extracted
-from ai_worker.source_frame import SourceFrame, SourceSupplyRow
 from ai_worker.supply_sheet import Entry, Finding, SupplySheet, Unit
 from conftest import model_stage, model_supply, readable
 from test_supply_assembly import SHARED_COUNT_TABLE, table_pages
@@ -148,9 +147,8 @@ def test_result_keeps_only_the_supply_sheet_and_paths_outside_it():
     assert {item["path"] for item in result.sheet["evidence"]} >= {"housingTypes[0]", "cells[0]"}
 
 
-def test_types_sharing_one_count_stay_one_unit_through_merge_review_and_gh_linking():
-    # 경계: 모집 칸을 함께 쓰는 49A·49B·49C는 조립부터 내보낼 때까지 모집 단위 하나다. 합친 단지명, LH 검산(주택형마다 면적),
-    # GH 틀(49형 한 줄) 잇기가 그 단위 위에서 일어나고, 내보낼 때 주택형마다 나뉜 자리에 같은 값이 실린다.
+def test_types_sharing_one_count_stay_one_unit_through_merge_and_review():
+    # 경계: 모집 칸을 함께 쓰는 49A·49B·49C는 조립부터 내보낼 때까지 모집 단위 하나다. 합친 단지명, 검산이 그 단위 위에서 일어나고, 내보낼 때 주택형마다 나뉜 자리에 같은 값이 실린다.
     table = [[*row, header] for row, header in zip(SHARED_COUNT_TABLE, ("임대보증금(원)", None, "1,000", None, None))]
     selected = table_pages(table, page=2)
     supply = model_stage(selected, answer(
@@ -163,21 +161,13 @@ def test_types_sharing_one_count_stay_one_unit_through_merge_review_and_gh_linki
               "notApplicable": [], "evidence": []}
     tree, _ = merge.merge(supply.tree, supply.sheet, notice, Extracted(
         {"common": {}, "exclusions": [], "targets": [{"target": "전체", "supplyTarget": "전체"}]}))
-    lh_rows = [SourceSupplyRow("LH", None, "탑석센트럴자이", "49A", "49.9285", "", "30"),
-               SourceSupplyRow("LH", None, "탑석센트럴자이", "49B", "49.9091", "", "30")]
-    frame = SourceFrame.read({"sourceSupplyRows": [
-        {"source": "GH", "rowIdentifier": "GH:845:탑석센트럴자이:49형", "complexLabel": "탑석센트럴자이", "typeName": "49형",
-         "exclusiveArea": "", "supplyArea": "", "suppliedUnitCount": ""}]})
-
     page_text = "\n".join(selected.supply_row_text.values())
-    warnings = checks.review(tree, supply.sheet, [1, 2], ["", page_text], lh_rows, 0)
-    warnings += frame.link(supply.sheet)
+    warnings = checks.review(tree, supply.sheet, [1, 2], ["", page_text], 0)
     sheet = supply.sheet.emit(tree["data"]["eligibility"])
 
-    assert warnings == [
-        "탑석 센트럴 자이 49 모집수: 같은 전용면적(49.93, 49.91, 49.94) LH API 공급행 2줄의 모집수 합계 60와 다름(70)"]
-    assert [(item["complexName"], item["name"], item["sourceRow"]) for item in sheet["housingTypes"]] == [
-        ("탑석 센트럴 자이", name, "GH:845:탑석센트럴자이:49형") for name in ("49A", "49B", "49C")]
+    assert warnings == []
+    assert [(item["complexName"], item["name"]) for item in sheet["housingTypes"]] == [
+        ("탑석 센트럴 자이", name) for name in ("49A", "49B", "49C")]
     every = ["49A/전체", "49B/전체", "49C/전체"]
     assert readable(sheet) == {"cells": every, "quotas": [("WINNER", 70, every), ("RESERVE", 56, every)],
                                "leaseTerms": [(1000, None, every)]}

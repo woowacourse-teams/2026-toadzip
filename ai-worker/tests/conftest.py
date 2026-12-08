@@ -15,7 +15,6 @@ from testcontainers.community.postgres import PostgresContainer
 
 from ai_worker import checks, jev, supply_grouping, supply_sources
 from ai_worker.claude import Reply
-from ai_worker.source_frame import SourceSupplyRow
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MIGRATION_DIR = REPO_ROOT / "backend/src/main/resources/db/migration"
@@ -422,32 +421,31 @@ def _finished(supply) -> Supplied:
     return Supplied(tree, supply.warnings)
 
 
-def model_stage(selected, answer, source_names=()) -> supply_sources.Supply:
+def model_stage(selected, answer) -> supply_sources.Supply:
     """공급 단계 모델이 answer(공급표 모양 답)로 답했을 때의 공급 단계 결과(공급표 모델을 내보내기 전)."""
-    lh_rows = [SourceSupplyRow("LH", None, name, "", "", "", "") for name in source_names]
     with ThreadPoolExecutor(max_workers=1) as pool:
-        return supply_sources.ModelSupply(_AnswerModel(answer), lh_rows, selected, time.monotonic() + 60, pool).read()
+        return supply_sources.ModelSupply(_AnswerModel(answer), selected, time.monotonic() + 60, pool).read()
 
 
-def model_supply(selected, answer=None, *, rows=(), shared=(), source_names=()) -> Supplied:
+def model_supply(selected, answer=None, *, rows=(), shared=()) -> Supplied:
     """공급 단계 모델이 answer(공급표 모양 답)로 답했을 때의 공급 단계 결과. rows·shared는 옛 짧은 공급행 목록 모양으로 적은
-    테스트 입력이고 sheet_answer가 공급표 모양 답으로 바꾼다. source_names는 LH 공급행의 단지명이다."""
+    테스트 입력이고 sheet_answer가 공급표 모양 답으로 바꾼다."""
     if answer is None:
         answer = sheet_answer({"data": {"rows": list(rows)}, "sharedCounts": list(shared)})
-    return _finished(model_stage(selected, answer, source_names))
+    return _finished(model_stage(selected, answer))
 
 
-def code_stage(selected, source_names=()) -> supply_sources.Supply | None:
+def code_stage(selected) -> supply_sources.Supply | None:
     """코드가 표 셀에서 공급표를 읽었을 때의 공급 단계 결과(공급표 모델을 내보내기 전). 코드가 표를 읽지 못하면 None이다."""
     grouped = supply_grouping.group(selected.supply_tables, selected.supply_row_values, selected.tableless_supply_pages)
     if grouped is None:
         return None
-    return supply_sources.CodeSupply(grouped, selected, list(source_names)).read()
+    return supply_sources.CodeSupply(grouped, selected).read()
 
 
-def code_supply(selected, source_names=()) -> Supplied | None:
+def code_supply(selected) -> Supplied | None:
     """코드가 표 셀에서 공급표를 읽었을 때의 공급 단계 결과. 코드가 표를 읽지 못하면 None이다."""
-    supply = code_stage(selected, source_names)
+    supply = code_stage(selected)
     return None if supply is None else _finished(supply)
 
 

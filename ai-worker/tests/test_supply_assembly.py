@@ -5,13 +5,12 @@ import dataclasses
 
 import pytest
 
-from ai_worker import checks, pages, supply_assembly, supply_grouping, tables
-from ai_worker.source_frame import SourceSupplyRow
+from ai_worker import checks, pages, supply_assembly, tables
 from conftest import evidence_at, model_stage, model_supply, readable, sheet_answer
 
 
-def supplied(selected, *rows, shared=(), source_names=()):
-    return model_supply(selected, rows=rows, shared=shared, source_names=source_names)
+def supplied(selected, *rows, shared=()):
+    return model_supply(selected, rows=rows, shared=shared)
 
 
 def test_model_rows_are_checked_against_cell_values_and_become_one_housing_type_with_target_cells():
@@ -112,13 +111,12 @@ def test_complex_names_from_block_headings_keep_same_type_rows_of_two_blocks_apa
     assert [count for _, count, _ in readable(result.sheet)["quotas"]] == [20, 20]
     assert result.unresolved() == set()
 
-    # 모델이 두 블록 행을 모두 A-1블록으로 내도 원천(LH) 단지명에 A-3블록이 있으면 A-3블록 표 행의 A-1블록은 확인되지 않는다.
-    mislabeled = supplied(selected, *rows("광주선운2 A-1블록"), source_names=["광주선운2 A-1블록", "광주선운2 A-3블록"])
+    # 모델이 두 블록 행을 모두 A-1블록으로 내면 초안의 단지명이 하나뿐이라 표 위 블록 제목과 대조하지 않는다.
+    # 단지명은 확인되지 않아 비고 같은 형이라 한 주택형으로 묶이며, 화면이 확인을 요구하게 미확인으로 남는다.
+    one_name = supplied(selected, *rows("광주선운2 A-1블록"))
 
-    # 같은 이름·같은 형이라 한 주택형으로 묶이고(기존 동작), 단지명은 미확인으로 남아 화면이 확인을 요구한다.
-    assert [(item["complexName"], item["name"]) for item in mislabeled.sheet["housingTypes"]] == [
-        ("광주선운2 A-1블록", "55B-1")]
-    assert "housingTypes[0].complexName" in mislabeled.unresolved()
+    assert [(item["complexName"], item["name"]) for item in one_name.sheet["housingTypes"]] == [("", "55B-1")]
+    assert "housingTypes[0].complexName" in one_name.unresolved()
 
 
 def test_target_removes_extraction_whitespace_around_parentheses():
@@ -1310,7 +1308,7 @@ def test_units_with_the_same_name_are_told_apart_in_warnings_by_their_first_sour
              "recruitmentCount": 4},
         ]}}))
         supply.tree["data"]["announcement"] = {}
-        warnings = checks.review(supply.tree, supply.sheet, [1, 2], ["", ""], [], 0)
+        warnings = checks.review(supply.tree, supply.sheet, [1, 2], ["", ""], 0)
         return [warning for warning in warnings if "면적 숫자만" in warning]
 
     expected = ["26.37(원본 2쪽 표 1의 2행) 주택형 이름: 면적 숫자만 있음(26.37)",
@@ -1331,15 +1329,6 @@ def several_tables_pages(*tables_):
         supply_row_subtypes={row.id: row.subtypes for row in rows if row.subtypes}, supply_tables=list(tables_))
 
 
-def lh_warnings(supply, lh_rows, selected):
-    """공급 단계 결과를 LH 공급행과 맞댄 경고(모집수 합계, 빠진 주택형)."""
-    supply.tree["data"]["announcement"] = {}
-    warnings = checks.review(supply.tree, supply.sheet, [1, 2, 3, 4, 5], [""] * 5, lh_rows, 0)
-    sheet = supply.sheet.emit(None)
-    warnings += checks.missing_housing_types(sheet, supply_grouping.type_cells(selected.supply_tables), lh_rows)
-    return [warning for warning in warnings if "LH" in warning]
-
-
 # 인천논현4 1블록 창업지원주택 공급표. 25B/B1 (주거약자용) 행의 면적 칸은 25A/A1 행과 세로로 병합된 칸이다.
 NONHYEON_SUPPLY = [
     ["공급 형별", "공급대상", "건설호수", "금회 모집호수", "세대당 계약면적(㎡)", None, None, None, None, "구조 및 난방"],
@@ -1353,8 +1342,7 @@ NONHYEON_SUPPLY = [
 
 @pytest.mark.parametrize("model_area", [{"exclusiveArea": 25.77, "commonArea": 11.96}, {}])
 def test_type_row_under_a_merged_area_cell_has_the_area_of_the_row_above(model_area):
-    # 모델이 25B/B1 행만 가리키면 그 행의 면적 칸은 비어 있어(병합) 25.77이 확인되지 않았다. 면적이 비면 LH의 25.77 두 줄
-    # (49 + 5)이 25A/A1의 49와만 맞대져 모집수가 다르다는 경고가 났다.
+    # 모델이 25B/B1 행만 가리키면 그 행의 면적 칸은 비어 있어(병합) 25.77이 확인되지 않았다.
     selected = table_pages(NONHYEON_SUPPLY, page=4)
     rows = [{"rowIds": ["P4:T1:R4"], "housingType": "25A/A1", "target": "청년 창업인", "totalSupplyHouseholdCount": 49,
              "exclusiveArea": 25.77, "commonArea": 11.96, "constructedHouseholdCount": 194},
@@ -1362,7 +1350,6 @@ def test_type_row_under_a_merged_area_cell_has_the_area_of_the_row_above(model_a
              "totalSupplyHouseholdCount": 5, "constructedHouseholdCount": 20, **model_area},
             {"rowIds": ["P4:T1:R6"], "housingType": "44A", "target": "청년 창업인", "totalSupplyHouseholdCount": 1,
              "exclusiveArea": 44.51}]
-    supply = model_stage(selected, sheet_answer({"data": {"rows": rows}}))
     result = model_supply(selected, rows=rows)
 
     assert [(item["name"], item["exclusiveArea"], item["commonArea"]) for item in result.sheet["housingTypes"]] == [
@@ -1370,10 +1357,6 @@ def test_type_row_under_a_merged_area_cell_has_the_area_of_the_row_above(model_a
     assert not [path for path in result.unresolved() if "Area" in path]
     # 윗행을 근거 행에 넣지 않아 윗행의 모집수(49)가 25B/B1의 수로 확인되지 않는다.
     assert [count for _, count, _ in readable(result.sheet)["quotas"]] == [49, 5, 1]
-    lh_rows = [SourceSupplyRow("LH", None, "인천논현4 1블록", "25A/A1 창업인", "25.77", "37.73", "49"),
-               SourceSupplyRow("LH", None, "인천논현4 1블록", "25B/B1 창업인(주거약자용)", "25.77", "37.73", "5"),
-               SourceSupplyRow("LH", None, "인천논현4 1블록", "44A/A1 창업인", "44.51", "65.1674", "1")]
-    assert lh_warnings(supply, lh_rows, selected) == []
 
 
 def test_merged_area_cell_is_not_inherited_from_a_row_of_another_complex():
@@ -1402,11 +1385,9 @@ DANGSU_SUPPLY = [
     [{"name": "26B", "exclusiveArea": 26.70, "commonArea": 14.3445}, {"name": "26C", "exclusiveArea": 26.71}], []])
 def test_house_types_written_with_slashes_in_one_type_cell_take_their_areas_in_order(model_house_types):
     # 세부 타입 26C는 칸에 'C'로만 적혀 있고 면적 칸은 두 값을 함께 적어, 모델이 낸 세부 타입이 모두 미확인이었다.
-    # 세부 타입도 단위 면적도 없으니 LH '26B/26C(전용 26.70)'와 맞는 주택형이 없다는 경고가 났다.
     selected = table_pages(DANGSU_SUPPLY, page=4)
     rows = [{"rowIds": ["P4:T1:R5"], "complexName": "수원 당수 2단지", "housingType": "26B/C",
              "target": "대학생, 청년, 주거급여 수급자", "totalSupplyHouseholdCount": 17, "subtypes": model_house_types}]
-    supply = model_stage(selected, sheet_answer({"data": {"rows": rows}}))
     result = model_supply(selected, rows=rows)
 
     [housing_type] = result.sheet["housingTypes"]
@@ -1414,10 +1395,6 @@ def test_house_types_written_with_slashes_in_one_type_cell_take_their_areas_in_o
         ("26B", 26.70, 14.3445), ("26C", 26.71, 13.9885)]
     assert housing_type["exclusiveArea"] == 26.70
     assert not [path for path in result.unresolved() if "housingTypes" in path]
-    lh_rows = [SourceSupplyRow("LH", None, "수원당수 A-2블록 행복주택", "26B/26C(대학생,청년, 주거급여수급자)", "26.7",
-                               "41.0445", "34")]
-    # LH 모집수(34)는 PDF(17)의 두 배라 모집수 경고는 남는다(실제 공고는 단지가 둘이라 LH 단지와 잇지 못해 이 경고도 없다).
-    assert [warning for warning in lh_warnings(supply, lh_rows, selected) if "모집수" not in warning] == []
 
 
 @pytest.mark.parametrize("model_area, confirmed", [(26.70, True), (26.71, False)])

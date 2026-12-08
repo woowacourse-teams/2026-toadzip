@@ -8,7 +8,6 @@ from ai_worker import eligibility as extraction
 from ai_worker import jev
 from ai_worker import publication as policy
 from ai_worker.jev import Meaning
-from ai_worker.source_frame import SourceSupplyRow
 from ai_worker.supply_assembly import NO_SOURCE_VALUE, RESERVE_MISSING
 from ai_worker.supply_sources import AMBIGUOUS_TABLE_NOTE
 from conftest import contract_example
@@ -163,9 +162,17 @@ def test_date_outside_any_schedule_table_is_held_without_asking_about_it():
                                       " · 1쪽 신청접수 '26.11.03.(화) 10:00")
 
 
-def test_pdf_date_differing_from_the_collected_date_is_held_without_model_calls():
+def test_pdf_date_differing_from_the_collected_date_is_asked_and_approved_when_it_is_that_steps_date():
+    """기관 API 날짜와 공고문 날짜가 다르면 공고문 날짜를 원문에 묻는다. 그 절차의 날짜면 보류하지 않는다(서버가 PDF 날짜를 쓴다)."""
     decision, calls = assessment(collected=COLLECTED | {"applicationEndDate": "2026-11-06"})
-    assert decision["reasons"] == ["신청 접수 종료일: 수집한 값 2026-11-06와 PDF의 2026-11-05가 다릅니다."] and not calls
+    assert decision["reasons"] == [] and set(policy.DATES) & set(asked(calls)) == {"applicationEndDate"}
+    assert decision["answers"]["applicationEndDate"]["choice"] == "application"
+
+
+def test_pdf_date_differing_from_the_collected_date_is_held_when_it_is_another_steps_date():
+    decision, _ = assessment({"applicationEndDate": ("document_submission", 0.99)},
+                             collected=COLLECTED | {"applicationEndDate": "2026-11-06"})
+    assert decision["reasons"] == ["신청 접수 종료일 2026-11-05이 어느 절차의 날짜인지 원문 확인 필요 · 1쪽 ~ 11.05.(목)"]
 
 
 @pytest.mark.parametrize("quotes", [
@@ -197,22 +204,19 @@ def test_missing_date_holds_without_model_calls():
 
 
 def test_unverified_supply_holds_without_model_calls():
-    missing_type = checks.missing_housing_types({"housingTypes": []}, {"P3:T1:R2": {"housingType": "36B"}}, [])
+    missing_type = checks.missing_housing_types({"housingTypes": []}, {"P3:T1:R2": {"housingType": "36B"}})
     for kwargs in [{"unresolved": [{"path": "quotas[0]", "reason": "원문 불일치"}]}, {"warnings": missing_type}]:
         decision, calls = assessment(**kwargs)
         assert decision["reasons"] and not calls
 
 
-def test_quote_not_on_its_page_holds_but_comparison_with_the_lh_api_and_unclassified_warnings_do_not():
+def test_quote_not_on_its_page_holds_but_unclassified_warnings_do_not():
     warnings = []
     checks.remap_pages([{"path": "receptionPlaces[0]", "page": 9, "quote": "x"}], [1, 2, 3], warnings)
     assert assessment(warnings=warnings)[0]["reasons"] == warnings
 
-    lh_row = SourceSupplyRow("LH", None, "단지", "36A", "36.00", "", "")
-    lh_warnings = checks.missing_housing_types({"housingTypes": [{"name": "84"}]}, {}, [lh_row])
-    lh_warnings += ["LH 모집수 합계와 다름(3)", "앞으로 생길 분류 안 된 경고"]
-    assert len(lh_warnings) == 3
-    decision, _ = assessment(warnings=lh_warnings)
+    unclassified = ["분류 안 된 경고", "앞으로 생길 분류 안 된 경고"]
+    decision, _ = assessment(warnings=unclassified)
     assert decision["reasons"] == []
 
 
