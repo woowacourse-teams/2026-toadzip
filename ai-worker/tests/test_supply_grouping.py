@@ -1,5 +1,7 @@
 """코드가 표 셀에서 공급표를 읽는 경로. 쪽 표 → data.supplySheet(+경고·미확인 경로)로 확인한다."""
 
+import pytest
+
 from ai_worker import checks, merge, pages, supply_grouping
 from ai_worker.eligibility import Extracted
 from ai_worker.tables import SupplyTable
@@ -499,27 +501,46 @@ def test_code_grouped_housing_type_row_gets_house_types_from_its_house_type_colu
         ("59A", 59.98, 21.5309), ("59A1", 59.98, 21.5309), ("59C", 59.99, 21.5345)]
 
 
-def test_target_recruitment_count_is_winners_plus_reserves_of_the_same_rows():
-    # 모집수는 입주자(당첨자)와 예비자를 합한 수다(사용자 결정). 코드 경로도 당첨자 수만 쓰지 않는다.
+def test_target_recruitment_count_is_the_winners_and_reserves_stay_apart():
+    # 모집수는 입주자(당첨자) 수이고 예비자는 넣지 않는다(사용자 결정). 코드 경로도 같다.
     header = [["단지명", "청약구분", "공급대상", "당첨자 수", "예비자", "주거전용", "주거공용"]]
     result = read(table(4, [["Alpha", "26A", "청년", "5", "15", "26.1", "13.0"]], header=header))
 
-    assert readable(result.sheet)["quotas"] == [("WINNER", 20, ["26A/청년"]), ("RESERVE", 15, ["26A/청년"])]
+    assert readable(result.sheet)["quotas"] == [("WINNER", 5, ["26A/청년"]), ("RESERVE", 15, ["26A/청년"])]
     assert result.unresolved() == set()
 
-    # 예비자 칸만 두 대상에 병합되면 대상별 모집수를 정할 수 없다.
+    # 예비자 칸만 두 대상에 병합되어도 대상별 모집수는 각자의 당첨자 칸이고, 예비자 15는 두 대상이 함께 쓴다.
     result = read(table(4, [["Alpha", "26A", "청년", "5", "15", "26.1", "13.0"],
                             [None, None, "신혼부부", "4", None, None, None]], header=header))
-    assert not [quota for quota in readable(result.sheet)["quotas"] if quota[0] == "WINNER" and len(quota[2]) == 1]
-    assert {"cells[0].winner", "cells[1].winner"} <= result.unresolved()
+    assert readable(result.sheet)["quotas"] == [("RESERVE", 15, ["26A/청년", "26A/신혼부부"]), ("WINNER", 5, ["26A/청년"]),
+                                                ("WINNER", 4, ["26A/신혼부부"])]
+    assert result.unresolved() == set()
+
+
+@pytest.mark.parametrize("header, cells, expected", [
+    # 계·입주자·예비자: 계(43)는 합이라 모집수가 아니다.
+    (["단지명", "청약구분", "공급대상", "모집호수 계", "입주자", "예비자", "주거전용", "주거공용"],
+     ["Alpha", "26A", "청년", "43", "2", "41", "26.1", "13.0"], (2, 41)),
+    # 입주자 열 없이 계·예비자: 모집수는 계에서 예비자를 뺀 입주자 수다.
+    (["단지명", "청약구분", "공급대상", "모집호수 계", "예비자", "주거전용", "주거공용"],
+     ["Alpha", "26A", "청년", "43", "41", "26.1", "13.0"], (2, 41)),
+    # 입주자가 모두 0인 표는 예비자만 모집하는 표라 예비자 수가 모집수다.
+    (["단지명", "청약구분", "공급대상", "모집호수 계", "입주자", "예비자", "주거전용", "주거공용"],
+     ["Alpha", "26A", "청년", "13", "0", "13", "26.1", "13.0"], (13, 13)),
+])
+def test_code_path_recruitment_count_is_the_entrants_for_each_count_column_layout(header, cells, expected):
+    result = read(table(4, [cells], header=[header]))
+
+    assert readable(result.sheet)["quotas"] == [("WINNER", expected[0], ["26A/청년"]), ("RESERVE", expected[1], ["26A/청년"])]
+    assert result.unresolved() == set()
 
 
 def test_recruitment_column_beside_a_separate_reserve_column_is_entrants():
-    # 모집호수(하위 열 없음) | 예비자: 모집호수는 입주자 수이고 모집수는 둘의 합이다(사용자 결정).
+    # 모집호수(하위 열 없음) | 예비자: 모집호수는 입주자 수이고 그것이 모집수다. 예비자는 따로 둔다(사용자 결정).
     header = [["단지명", "청약구분", "공급대상", "모집호수", "예비자", "주거전용", "주거공용"]]
     result = read(table(4, [["Alpha", "26A", "청년", "2", "41", "26.1", "13.0"]], header=header))
 
-    assert readable(result.sheet)["quotas"] == [("WINNER", 43, ["26A/청년"]), ("RESERVE", 41, ["26A/청년"])]
+    assert readable(result.sheet)["quotas"] == [("WINNER", 2, ["26A/청년"]), ("RESERVE", 41, ["26A/청년"])]
     assert result.unresolved() == set()
 
 

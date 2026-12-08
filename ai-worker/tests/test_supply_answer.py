@@ -42,7 +42,7 @@ def test_each_cell_of_a_housing_type_is_one_target_cell_with_its_label_and_condi
 
 def test_a_count_of_one_cell_stays_its_own_and_a_merged_count_of_several_targets_is_one_quota_of_them():
     # 청년·신혼부부가 세로 병합된 당첨자 칸 하나(30)와 예비자 칸 하나(20)를 함께 쓰고, 고령자는 자기 칸(2)이 있다.
-    # 모집수(WINNER)는 당첨자와 예비자의 합이다.
+    # 모집수(WINNER)는 당첨자 수이고 예비자는 따로다.
     selected = table_pages([["단지명", "주택형", "공급대상", "당첨자 수", "예비자"],
                             ["Test", "24A", "청년", "30", "20"],
                             [None, None, "신혼부부", None, None],
@@ -51,13 +51,13 @@ def test_a_count_of_one_cell_stays_its_own_and_a_merged_count_of_several_targets
 
     result = model_supply(selected, answer(
         [housing_type("h1", "24A", ["P4:T1:R2", "P4:T1:R3", "P4:T1:R4"], "t1", "t3", "t2")], targets,
-        [{"kind": "WINNER", "count": 50, "members": [["h1", "t1"], ["h1", "t3"]], "rowIds": ["P4:T1:R2"]},
+        [{"kind": "WINNER", "count": 30, "members": [["h1", "t1"], ["h1", "t3"]], "rowIds": ["P4:T1:R2"]},
          {"kind": "WINNER", "count": 2, "members": [["h1", "t2"]], "rowIds": ["P4:T1:R4"]},
          {"kind": "RESERVE", "count": 20, "members": [["h1", "t1"], ["h1", "t3"]], "rowIds": ["P4:T1:R2"]}]))
 
     # 수는 한 번만 싣는다. 대상마다 복제하지 않는다.
     assert readable(result.sheet)["quotas"] == [
-        ("WINNER", 50, ["24A/청년", "24A/신혼부부"]),
+        ("WINNER", 30, ["24A/청년", "24A/신혼부부"]),
         ("RESERVE", 20, ["24A/청년", "24A/신혼부부"]),
         ("WINNER", 2, ["24A/고령자"])]
 

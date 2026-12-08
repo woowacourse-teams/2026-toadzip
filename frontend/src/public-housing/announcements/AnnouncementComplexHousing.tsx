@@ -8,6 +8,7 @@ import { toHttpUrl } from '../../housing/httpUrl.ts'
 import { AreaUnitToggle } from '../detail/AreaUnitToggle'
 import { DetailSection } from '../detail/DetailPrimitives.tsx'
 import type { HousingAnnouncementDetailSupplyRow } from './HousingAnnouncementDetailPanel.tsx'
+import { supplyCountLabel } from './supplyCountLabel'
 import styles from './AnnouncementComplexHousing.module.css'
 
 export interface FloorPlanSelection {
@@ -22,6 +23,8 @@ interface AnnouncementComplexHousingProps {
   readonly onToggleAreaUnit: () => void
   readonly groups: readonly HousingAnnouncementSupplyComplexGroup[]
   readonly supplyHouseholdCount: number | null
+  /** 예비입주자만 모집하는 공고. 모집수가 곧 예비입주자 수라 '공급 N세대' 대신 '예비입주자 N명'만 보인다. */
+  readonly waitlistOnly?: boolean
   /** false면 공고문 확인 전이라 공급정보가 없다. 단지·주택형 대신 확인 중 안내를 보인다. */
   readonly supplyConfirmed?: boolean
   /** 공고에 연결된 단지 수. 공고문 확인 전에는 주택형이 없어 이 수만 보인다. */
@@ -40,6 +43,7 @@ export function AnnouncementComplexHousing({
   onToggleAreaUnit,
   groups,
   supplyHouseholdCount,
+  waitlistOnly = false,
   supplyConfirmed = true,
   linkedComplexCount,
   documentLinkUrl,
@@ -63,7 +67,7 @@ export function AnnouncementComplexHousing({
       actions={groups.length > 0 ? <AreaUnitToggle unit={areaUnit} onToggle={onToggleAreaUnit} /> : undefined}
       aside={pending
         ? linkedComplexCount > 0 ? `${linkedComplexCount.toLocaleString('ko-KR')}개 단지` : undefined
-        : `${groups.length.toLocaleString('ko-KR')}개 단지 · ${supplyHouseholdSummary(supplyHouseholdCount)}`}
+        : `${groups.length.toLocaleString('ko-KR')}개 단지 · ${supplyHouseholdSummary(supplyHouseholdCount, waitlistOnly)}`}
     >
       {pending && (
         <p className={styles.unconfirmed}>
@@ -81,7 +85,7 @@ export function AnnouncementComplexHousing({
       {groups.length > 0 && (
         <ul className={styles.cards}>
           {ordered.map(({ group, rows }) => (
-            <ComplexCard key={group.key} group={group} rows={rows} areaUnit={areaUnit} chosen={chosen}
+            <ComplexCard key={group.key} group={group} rows={rows} areaUnit={areaUnit} chosen={chosen} waitlistOnly={waitlistOnly}
               initiallyOpen={groups.length === 1} onOpenComplex={onOpenComplex} onOpenFloorPlan={onOpenFloorPlan} />
           ))}
         </ul>
@@ -111,8 +115,9 @@ function TargetChips({ names, chosen, onChoose }: {
   )
 }
 
-function ComplexCard({ group, rows, areaUnit, chosen, initiallyOpen, onOpenComplex, onOpenFloorPlan }: {
+function ComplexCard({ group, rows, areaUnit, chosen, waitlistOnly, initiallyOpen, onOpenComplex, onOpenFloorPlan }: {
   group: HousingAnnouncementSupplyComplexGroup
+  waitlistOnly: boolean
   rows: readonly PickedRow[]
   areaUnit: AreaUnit
   chosen: string | null
@@ -136,7 +141,7 @@ function ComplexCard({ group, rows, areaUnit, chosen, initiallyOpen, onOpenCompl
           {group.supplyHouseholdCount !== null && (
             <span className={styles.countTile}>
               <b>{group.supplyHouseholdCount.toLocaleString('ko-KR')}</b>
-              <span>세대</span>
+              <span>{waitlistOnly ? '예비입주자' : '공급 세대'}</span>
             </span>
           )}
           <h4>{group.name}</h4>
@@ -157,7 +162,7 @@ function ComplexCard({ group, rows, areaUnit, chosen, initiallyOpen, onOpenCompl
             <thead>
               <tr>
                 <th scope="col">면적</th>
-                <th scope="col">세대</th>
+                <th scope="col">{waitlistOnly ? '예비입주자' : '공급'}</th>
                 <th scope="col">보증금</th>
                 <th scope="col">월 임대료</th>
               </tr>
@@ -198,7 +203,7 @@ function ComplexCard({ group, rows, areaUnit, chosen, initiallyOpen, onOpenCompl
         <div id={detailId} className={styles.detail} hidden={!open}>
           {open && group.rows.map((row) => (
             <HousingTypeDetail key={row.supplyRowId} complexName={group.name} row={row} areaUnit={areaUnit}
-              chosen={chosen} onOpenFloorPlan={onOpenFloorPlan} />
+              chosen={chosen} waitlistOnly={waitlistOnly} onOpenFloorPlan={onOpenFloorPlan} />
           ))}
         </div>
       </article>
@@ -231,8 +236,9 @@ function formatRentInTable(value: number) {
   return `${(value / 10_000).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}만원`
 }
 
-function HousingTypeDetail({ complexName, row, areaUnit, chosen, onOpenFloorPlan }: {
+function HousingTypeDetail({ complexName, row, areaUnit, chosen, waitlistOnly, onOpenFloorPlan }: {
   complexName: string
+  waitlistOnly: boolean
   row: HousingAnnouncementDetailSupplyRow
   areaUnit: AreaUnit
   chosen: string | null
@@ -251,7 +257,7 @@ function HousingTypeDetail({ complexName, row, areaUnit, chosen, onOpenFloorPlan
       <header>
         <div>
           <strong>{formatArea(exclusiveArea(row), areaUnit)} <span>{name} · {row.supplyTypeLabel}</span></strong>
-          <span>{row.sharedRecruitment ? '공통 합계 · 개별 미확정' : formatCount(row.totalSupplyHouseholdCount, '세대')}</span>
+          <span>{row.sharedRecruitment ? '공통 합계 · 개별 미확정' : countLabel(row.totalSupplyHouseholdCount, waitlistOnly)}</span>
         </div>
         {(twoDimensionalUrl || threeDimensionalUrl) && (
           <button type="button" aria-label={`${complexName} ${name} 평면도 보기`}
@@ -282,7 +288,7 @@ function HousingTypeDetail({ complexName, row, areaUnit, chosen, onOpenFloorPlan
                 <span aria-label={`보증금 ${formatHousingMoneyReadable(target.deposit)}`}>{formatHousingMoneyReadable(target.deposit)}</span>
                 <span aria-label={`월 임대료 ${formatHousingMoneyReadable(target.monthlyRent)}`}>{formatHousingMoneyReadable(target.monthlyRent)}</span>
               </div>
-              <TargetMeta target={target} />
+              <TargetMeta target={target} waitlistOnly={waitlistOnly} />
             </li>
           ))}
         </ul>
@@ -339,15 +345,19 @@ function visibleTargets(row: HousingAnnouncementDetailSupplyRow) {
   ))
 }
 
-function TargetMeta({ target }: { target: AnnouncementSupplyTarget }) {
-  const parts = [
-    labeledCount('공급', target.supplyHouseholdCount, target.sharedSupplyHouseholdCount, '세대', target.target),
-    labeledCount('예비자', target.waitlistCount, target.sharedWaitlistCount, '명', target.target),
-  ].filter((part) => part !== null)
+/** 대상별 수. 예비입주자만 모집하는 공고는 모집수와 예비입주자 수가 같은 수라 예비입주자 수 하나만 보인다. */
+function TargetMeta({ target, waitlistOnly }: { target: AnnouncementSupplyTarget, waitlistOnly: boolean }) {
+  const reserve = target.waitlistCount != null || target.sharedWaitlistCount != null
+    ? labeledCount('예비입주자', target.waitlistCount, target.sharedWaitlistCount, '명', target.target)
+    : null
+  const parts = (waitlistOnly
+    ? [reserve ?? labeledCount('예비입주자', target.supplyHouseholdCount, target.sharedSupplyHouseholdCount, '명', target.target)]
+    : [labeledCount('공급', target.supplyHouseholdCount, target.sharedSupplyHouseholdCount, '세대', target.target), reserve]
+  ).filter((part) => part !== null)
   return parts.length > 0 ? <p className={styles.targetMeta}>{parts.join(' · ')}</p> : null
 }
 
-/** 다른 대상과 함께 쓰는 수는 대상마다 나누지 않고 '예비자 공통 20명 · 청년(소득 있음)과 함께'로 보인다. */
+/** 다른 대상과 함께 쓰는 수는 대상마다 나누지 않고 '예비입주자 공통 20명 · 청년(소득 있음)과 함께'로 보인다. */
 function labeledCount(label: string, own: number | null, shared: SharedTargetCount | null | undefined, unit: string, self: string | null) {
   if (shared) {
     const others = shared.targets.filter((name) => name !== self)
@@ -373,8 +383,13 @@ function formatCount(value: number | null, unit: string) {
   return value === null ? MISSING_DATA_LABEL : `${value.toLocaleString('ko-KR')}${unit}`
 }
 
-function supplyHouseholdSummary(value: number | null) {
-  return value === null ? `공급 세대수: ${MISSING_DATA_LABEL}` : formatCount(value, '세대')
+function countLabel(value: number | null, waitlistOnly: boolean) {
+  return value === null ? MISSING_DATA_LABEL : supplyCountLabel(value, waitlistOnly)
+}
+
+function supplyHouseholdSummary(value: number | null, waitlistOnly: boolean) {
+  if (value === null) return `${waitlistOnly ? '예비입주자 수' : '공급 세대수'}: ${MISSING_DATA_LABEL}`
+  return supplyCountLabel(value, waitlistOnly)
 }
 
 function formatYearMonth(value: string) {

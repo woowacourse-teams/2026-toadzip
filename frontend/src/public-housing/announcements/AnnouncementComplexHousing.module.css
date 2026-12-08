@@ -124,7 +124,8 @@
 .countTile {
   display: flex;
   flex: none;
-  width: 52px;
+  min-width: 52px;
+  padding: 0 6px;
   height: 52px;
   align-items: center;
   justify-content: center;

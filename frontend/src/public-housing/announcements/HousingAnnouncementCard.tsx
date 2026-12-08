@@ -1,3 +1,4 @@
+import { supplyCountLabel } from './supplyCountLabel'
 import { MISSING_DATA_LABEL } from '../../housing/missingData.ts'
 import { AnnouncementStatusBadge } from '../../design-system/components/AnnouncementStatusBadge'
 import styles from './HousingAnnouncementCard.module.css'
@@ -21,6 +22,8 @@ export interface HousingAnnouncementCardData {
   readonly winnerAnnouncementAt?: string | null
   readonly viewCount: number | null
   readonly supplyHouseholdCount: number | null
+  /** 예비입주자만 모집하는 공고. 모집수를 '예비입주자 N명'으로 보인다. */
+  readonly waitlistOnly?: boolean
 }
 
 export interface HousingAnnouncementCardProps {
@@ -219,7 +222,7 @@ function AnnouncementFooter({
   announcement: HousingAnnouncementCardData
 }) {
   const recruitmentType = displayText(announcement.recruitmentTypeLabel)
-  const supply = supplyLabel(announcement.supplyHouseholdCount)
+  const supply = supplyLabel(announcement.supplyHouseholdCount, announcement.waitlistOnly === true)
   const viewCount = viewCountLabel(announcement.viewCount)
   const bothMissing = recruitmentType === MISSING_DATA_LABEL && supply === MISSING_DATA_LABEL
 
@@ -354,11 +357,11 @@ function parseDate(value: string | null): DateParts | null {
   return { isoDate: value, year, month, day }
 }
 
-function supplyLabel(value: number | null) {
+function supplyLabel(value: number | null, waitlistOnly: boolean) {
   if (value === null || !Number.isInteger(value) || value < 0) {
     return MISSING_DATA_LABEL
   }
-  return `공급 ${value.toLocaleString('ko-KR')}세대`
+  return supplyCountLabel(value, waitlistOnly)
 }
 
 function viewCountLabel(value: number | null) {

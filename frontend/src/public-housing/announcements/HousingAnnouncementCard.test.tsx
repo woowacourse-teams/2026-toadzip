@@ -186,15 +186,27 @@ describe('HousingAnnouncementCard', () => {
     expect(card).not.toHaveTextContent('인천광역시')
   })
 
-  it('모집유형과 무관하게 supplyHouseholdCount만 공급 세대수로 표시한다', () => {
+  it('supplyHouseholdCount를 공급 세대수로 표시한다', () => {
     const { card } = renderCard(announcementWith({
-      recruitmentTypeLabel: '예비',
+      recruitmentTypeLabel: '신규',
       supplyHouseholdCount: 1_234,
     }))
     const footer = requiredRow(card, 'footer')
 
-    expect(footer).toHaveTextContent('예비 · 공급 1,234세대')
+    expect(footer).toHaveTextContent('신규 · 공급 1,234세대')
     expect(footer).not.toHaveTextContent(/모집 호수|모집 예비자 수/)
+  })
+
+  it('예비입주자만 모집하는 공고는 모집수를 예비입주자 수로 표시한다', () => {
+    const { card } = renderCard(announcementWith({
+      recruitmentTypeLabel: '예비',
+      supplyHouseholdCount: 1_234,
+      waitlistOnly: true,
+    }))
+    const footer = requiredRow(card, 'footer')
+
+    expect(footer).toHaveTextContent('예비 · 예비입주자 1,234명')
+    expect(footer).not.toHaveTextContent('공급')
   })
 
   it('공고문 확인 전이라 공급 세대수가 없는 공고는 모집유형 옆에 공고문 확인만 보인다', () => {
