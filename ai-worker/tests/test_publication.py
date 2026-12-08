@@ -3,10 +3,12 @@ import time
 
 import pytest
 
+from ai_worker import checks
 from ai_worker import eligibility as extraction
 from ai_worker import jev
 from ai_worker import publication as policy
 from ai_worker.jev import Meaning
+from ai_worker.source_frame import SourceSupplyRow
 from ai_worker.supply_assembly import NO_SOURCE_VALUE, RESERVE_MISSING
 from ai_worker.supply_sources import AMBIGUOUS_TABLE_NOTE
 from conftest import contract_example
@@ -195,10 +197,23 @@ def test_missing_date_holds_without_model_calls():
 
 
 def test_unverified_supply_holds_without_model_calls():
-    for kwargs in [{"unresolved": [{"path": "quotas[0]", "reason": "원문 불일치"}]},
-                   {"warnings": ["원본 3쪽 공급표의 주택형 36B이(가) 추출 결과에 없음"]}]:
+    missing_type = checks.missing_housing_types({"housingTypes": []}, {"P3:T1:R2": {"housingType": "36B"}}, [])
+    for kwargs in [{"unresolved": [{"path": "quotas[0]", "reason": "원문 불일치"}]}, {"warnings": missing_type}]:
         decision, calls = assessment(**kwargs)
         assert decision["reasons"] and not calls
+
+
+def test_quote_not_on_its_page_holds_but_comparison_with_the_lh_api_and_unclassified_warnings_do_not():
+    warnings = []
+    checks.remap_pages([{"path": "receptionPlaces[0]", "page": 9, "quote": "x"}], [1, 2, 3], warnings)
+    assert assessment(warnings=warnings)[0]["reasons"] == warnings
+
+    lh_row = SourceSupplyRow("LH", None, "단지", "36A", "36.00", "", "")
+    lh_warnings = checks.missing_housing_types({"housingTypes": [{"name": "84"}]}, {}, [lh_row])
+    lh_warnings += ["LH 모집수 합계와 다름(3)", "앞으로 생길 분류 안 된 경고"]
+    assert len(lh_warnings) == 3
+    decision, _ = assessment(warnings=lh_warnings)
+    assert decision["reasons"] == []
 
 
 def test_repeated_unresolved_fields_become_one_readable_reason():
@@ -269,7 +284,10 @@ def test_schedule_whose_quote_is_not_on_its_page_is_left_out_but_other_quotes_st
     warning = "schedules[1]: 근거 인용문의 2026.12.28이(가) 9쪽 원문에 없음"
     schedule, _ = assessment(warnings=["data." + warning], schedules=PDF_SCHEDULES)
     assert schedule["reasons"] == [] and schedule["skippedSchedules"] == [1]
-    place_warning = "receptionPlaces[0]: 근거 인용문의 LH청약플러스이(가) 9쪽 원문에 없음"
+    found = []
+    checks._check_quotes([{"path": "receptionPlaces[0]", "page": 1, "quote": "LH청약플러스"}], PAGES, found)
+    place_warning = found[0]
+    assert place_warning.startswith("receptionPlaces[0]: 근거 인용문의")
     place, calls = assessment(warnings=[warning, place_warning], schedules=PDF_SCHEDULES)
     assert place["reasons"] == [place_warning] and not calls
 
