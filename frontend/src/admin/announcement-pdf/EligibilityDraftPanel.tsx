@@ -22,10 +22,13 @@ const RECRUITMENT: Record<string, string> = { RECRUITING: '모집', UNKNOWN: '�
  * 반영하지 않은 적용(신청자격 없이 공개)이면 null이고, 적용 결과 화면이 아니면 넘기지 않는다. 적용 결과 화면에서는 아직 신청자격이 없어도 반영 버튼을 둔다.
  * extracted는 보정 적용 전 탭이 넘기는, PDF에서 이미 뽑은 신청자격이다(없으면 null). 아직 신청자격이 없는 동안 서버 변환 미리보기를 보이고,
  * 미리보기를 받지 못하면 뽑은 내용을 그대로 보인다. 신청자격은 저장된 공급행에 경로를 이어 만들므로 적용 전에는 만들기 버튼을 두지 않는다.
+ * extractedAt은 지금 열린 PDF를 마지막으로 추출한 시각이다. 저장된 신청자격이 그보다 먼저 저장된 것이면 보정을 적용할 때 새 추출로 바뀌므로,
+ * 다른 탭처럼 바뀔 내용(서버 변환 미리보기)을 보이고 고치는 버튼은 두지 않는다. 미리보기를 받지 못하면 저장된 신청자격을 그대로 보이며 알린다.
+ * 추출 뒤에 직접 고치거나 공개해 저장 시각이 새로워진 신청자격은 가려내지 못한다.
  * warnings는 워커가 신청자격을 읽으며 남긴 경고('숫자 확인 필요' 등)다. 이전 워커는 숫자가 원문과 맞지 않아도 판정에 썼으므로, 요건 문구가 같은 조건·목록 곁에
  * 어떻게 확인했는지와 함께 보이고, 어디에도 붙지 않은 경고만 위에 모은다. warnings가 없으면(적용 결과 화면) 숫자 대조 결과는 말하지 않는다.
  */
-export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, applied, extracted, warnings, pdfActions = true }: { announcementId: string; pdfSha256: string | null; onEvidence?: (item: Evidence) => void; applied?: AppliedEligibility | null; extracted?: ExtractedEligibility | null; warnings?: string[]; pdfActions?: boolean }) {
+export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, applied, extracted, extractedAt, warnings, pdfActions = true }: { announcementId: string; pdfSha256: string | null; onEvidence?: (item: Evidence) => void; applied?: AppliedEligibility | null; extracted?: ExtractedEligibility | null; extractedAt?: string | null; warnings?: string[]; pdfActions?: boolean }) {
   const [current, setCurrent] = useState<RuleSet | null>(null)
   const [editing, setEditing] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -35,8 +38,12 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
   const [notices, setNotices] = useState<string[]>([])
   const [preview, setPreview] = useState<{ content: Content | null; error: string | null } | null>(null)
   const [confirm, confirmDialog] = useConfirm()
+  // 이 화면에서 다시 반영한 추출. 추출 시각이 브라우저 시계에서 온 경우에도 다시 반영한 뒤에는 바뀔 내용으로 보지 않는다.
+  const [reflectedAt, setReflectedAt] = useState<string | null>(null)
   const afterApply = applied !== undefined
-  const previewing = loaded && !current && !afterApply && !!extracted && !!pdfSha256
+  const newer = pdfActions && !afterApply && !!current?.updatedAt && !!extractedAt && extractedAt !== reflectedAt
+    && Date.parse(current.updatedAt) < Date.parse(extractedAt)
+  const previewing = loaded && (!current || newer) && !afterApply && !!extracted && !!pdfSha256
 
   useEffect(() => {
     if (!previewing) return
@@ -86,7 +93,7 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
     setNotices([])
     void run(async () => {
       const created = await createEligibilityDraft(announcementId, sha256, base)
-      setCurrent(created.ruleSet); setNotices(created.notices)
+      setCurrent(created.ruleSet); setNotices(created.notices); setReflectedAt(extractedAt ?? null)
       return created.published ? '신청자격을 사용자 화면에 반영했습니다.' : '신청자격을 저장했습니다.'
     })
   }
@@ -106,8 +113,9 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
     }, scopeId)
   }
 
-  const content = current?.content
-  const shown = content ?? preview?.content ?? null
+  const upcoming = newer && previewing ? preview?.content ?? null : null
+  const content = upcoming ? undefined : current?.content
+  const shown = upcoming ?? content ?? preview?.content ?? null
   // 조건·목록 문구에 붙은 경고는 그 곁에 보인다. 신청자격·미리보기가 없으면 뽑은 요건 문구에 붙인다.
   const targets = shown ? [...shown.commonChecks, ...shown.paths.flatMap(item => item.checks)].map(checkTarget)
     .concat(shown.guidances.flatMap(item => item.items).map(itemTarget))
@@ -129,15 +137,18 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
   }
   return <section aria-labelledby="eligibility-draft-title">
     <h2 id="eligibility-draft-title">신청자격</h2>
-    {current && !live && <div className={`${styles.warningNote} ${layout.pending}`}>
+    {upcoming && <p><strong>보정 내용을 적용하면 아래 조건으로 신청자격이 바뀝니다.</strong>{live ? ' 적용하기 전까지 사용자 화면에는 이전 신청자격이 나갑니다.' : ''}</p>}
+    {current && !upcoming && !live && <div className={`${styles.warningNote} ${layout.pending}`}>
       <p className={layout.pendingLine}><strong>아직 사용자 화면에 반영되지 않은 신청자격입니다.</strong> 사용자에게는 아래 내용이 나가지 않고, 이전에 반영한 신청자격이 있으면 그것이 나갑니다.</p>
       <p className={layout.pendingLine}>공고가 공개 전이면 공고를 공개한 뒤 보정을 다시 적용하면 반영됩니다. 공개된 공고라면 &lsquo;직접 수정&rsquo;으로 저장하거나 &lsquo;PDF로 보정&rsquo;을 다시 적용하면 반영을 다시 시도하고, 반영하지 못하면 이유를 알려 줍니다.</p>
     </div>}
-    {current && live && <p>사용자 화면에 나가는 신청자격입니다. 잘못 읽힌 조건만 &lsquo;판정에서 빼기&rsquo;(공고문에서 확인할 자격으로 내려가고, 그 신청 경로는 &lsquo;지원 가능&rsquo;으로 확정하지 않습니다)나 &lsquo;직접 수정&rsquo;으로 고칩니다.</p>}
+    {current && !upcoming && live && <p>사용자 화면에 나가는 신청자격입니다. 잘못 읽힌 조건만 &lsquo;판정에서 빼기&rsquo;(공고문에서 확인할 자격으로 내려가고, 그 신청 경로는 &lsquo;지원 가능&rsquo;으로 확정하지 않습니다)나 &lsquo;직접 수정&rsquo;으로 고칩니다.</p>}
     <div className={styles.actions}>
-      {current && <Button variant="secondary" onClick={() => { setMessage(null); setEditing(true) }} disabled={busy}>직접 수정</Button>}
+      {current && !upcoming && <Button variant="secondary" onClick={() => { setMessage(null); setEditing(true) }} disabled={busy}>직접 수정</Button>}
       {pdfActions && (current || afterApply) && <Button onClick={() => void create()} disabled={busy || !loaded || !pdfSha256}>{current ? 'PDF 추출로 다시 반영' : '신청자격 반영하기'}</Button>}
     </div>
+    {newer && !upcoming && preview?.error && <p role="alert" className={styles.warningNote}>{`보정 내용을 적용하면 신청자격이 새 PDF 추출로 바뀌는데, 바뀔 내용을 불러오지 못해 지금 저장된 신청자격을 보입니다. ${preview.error}`}</p>}
+    {upcoming && <Converted content={upcoming} warnings={warnings} numbers={numbers} onEvidence={onEvidence} />}
     {pdfActions && !pdfSha256 && <p className={styles.hint}>PDF를 열면 신청자격을 반영할 수 있습니다.</p>}
     {message && !scoped && <Message message={message} />}
     {notices.length > 0 && <div className={styles.warningNote}><p><strong>확인할 점</strong></p><ul>{notices.map(item => <li key={item}>{item}</li>)}</ul></div>}

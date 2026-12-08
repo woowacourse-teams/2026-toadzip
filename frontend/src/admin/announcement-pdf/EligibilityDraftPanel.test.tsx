@@ -315,6 +315,55 @@ describe('EligibilityDraftPanel', () => {
     expect(api.apply).not.toHaveBeenCalled()
   })
 
+  /** 저장된 신청자격(청년 경로)과 구별되도록 새 추출 미리보기에는 소득 조건이 든 '신혼부부' 경로를 둔다. */
+  function reextracted() {
+    const base = content()
+    const extracted = readExtractedEligibility(JSON.stringify({ data: { eligibility: { common: { requirements: [], qualifications: [] }, targets: [], exclusions: [] } }, evidence: [] }))
+    return { extracted, upcoming: { ...base, paths: [{ ...base.paths[0], label: '신혼부부' }] } }
+  }
+
+  it('신청자격을 저장한 뒤에 PDF를 다시 추출했으면 적용하면 바뀔 새 추출 내용을 보이고, 다시 반영하면 저장된 신청자격을 보인다', async () => {
+    const { extracted, upcoming } = reextracted()
+    api.load.mockResolvedValue({ ...live(), updatedAt: '2026-12-01T00:00:00Z' })
+    api.preview.mockResolvedValue(upcoming)
+    // 추출 시각이 서버보다 빠른 브라우저 시계에서 왔어도(다시 만든 신청자격의 저장 시각이 더 이름) 다시 반영한 뒤에는 저장된 것을 보인다.
+    api.create.mockResolvedValue({ ruleSet: { ...live(content('REVIEWED'), 2), updatedAt: '2026-12-08T23:59:00Z' }, published: true, notices: [] })
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} extracted={extracted} extractedAt="2026-12-09T00:00:00Z" warnings={[]} />)
+
+    expect(await screen.findByText('보정 내용을 적용하면 아래 조건으로 신청자격이 바뀝니다.')).toBeInTheDocument()
+    expect(screen.getByText(/적용하기 전까지 사용자 화면에는 이전 신청자격이 나갑니다/)).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '신혼부부' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '청년' })).toBeNull()
+    // 바뀔 내용은 읽기 전용이다. 저장된 옛 신청자격을 고치는 버튼을 두지 않는다.
+    expect(screen.queryByRole('button', { name: '직접 수정' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /판정에서 빼기/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'PDF 추출로 다시 반영' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '다시 반영' }))
+    expect(await screen.findByRole('region', { name: '청년' })).toBeInTheDocument()
+    expect(screen.queryByText('보정 내용을 적용하면 아래 조건으로 신청자격이 바뀝니다.')).toBeNull()
+    expect(screen.getByRole('button', { name: '직접 수정' })).toBeInTheDocument()
+  })
+
+  it('추출한 뒤에 저장한 신청자격이면 저장된 것을 보이고 미리보기를 받지 않는다', async () => {
+    const { extracted } = reextracted()
+    api.load.mockResolvedValue({ ...live(), updatedAt: '2026-12-09T01:00:00Z' })
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} extracted={extracted} extractedAt="2026-12-09T00:00:00Z" warnings={[]} />)
+    expect(await screen.findByRole('region', { name: '청년' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '직접 수정' })).toBeInTheDocument()
+    expect(api.preview).not.toHaveBeenCalled()
+  })
+
+  it('바뀔 내용을 불러오지 못하면 저장된 신청자격을 보이며 그렇다고 알린다', async () => {
+    const { extracted } = reextracted()
+    api.load.mockResolvedValue({ ...live(), updatedAt: '2026-12-01T00:00:00Z' })
+    api.preview.mockRejectedValue(new Error('서버 오류'))
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} extracted={extracted} extractedAt="2026-12-09T00:00:00Z" warnings={[]} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('바뀔 내용을 불러오지 못해 지금 저장된 신청자격을 보입니다. 서버 오류')
+    expect(screen.getByRole('region', { name: '청년' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '직접 수정' })).toBeInTheDocument()
+  })
+
   it('이미 있는 신청자격을 PDF로 다시 만들기 전에 확인을 받고, 취소하면 요청하지 않는다', async () => {
     api.load.mockResolvedValue(live())
     render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} />)

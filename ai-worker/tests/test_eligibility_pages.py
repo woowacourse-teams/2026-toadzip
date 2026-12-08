@@ -1,5 +1,6 @@
 import re
 import time
+from types import SimpleNamespace
 
 import pymupdf
 import pytest
@@ -34,6 +35,21 @@ BODY = "가구원수별 가구당 월평균소득 기준"
     (["2. 신청자격" + " " * 40 + "3. 신청서류\n무주택세대구성원", BODY, "4. 입주자 선정 방법", "5. 유의사항"], [1, 3]),
     # 두 쪽을 모아 찍은 공고는 오른쪽 쪽의 절 제목이 왼쪽 쪽 글과 같은 줄에 있다.
     ([ELIGIBILITY + "\n주거약자용 주택공급" + " " * 60 + "3. 신청서류", BODY, "4. 입주자 선정 방법", "5. 유의사항"], [1, 3]),
+    # GH 공고는 절 제목을 번호 뒤 마침표 없이 글자를 띄워 적는다. 소득·자산 산정방법 절 앞에서 끝나고, 그 제목 위에 남은 문단의 쪽까지 읽는다.
+    (["표지", " 4  신 청 자 격\n성년자인 무주택세대구성원으로서 유형별 소득, 자산 보유기준을 충족하는 자", BODY,
+      "가산 비율 인정 시 유의 사항\n 5  사회보장정보시스템을 통한 소득 및 자산 산정방법", BODY, " 9  서류제출대상자 발표 및 서류제출"],
+     [2, 3, 4]),
+    # 마침표 꼴 신청자격 절이 있는 공고에서는 마침표 없는 번호 줄(표 칸의 '1 단지')이 절을 끊지 않는다.
+    ([ELIGIBILITY, " 1  단지 내 주택 소유 여부\n" + BODY, "5. 유의사항"], [1, 2]),
+    # GH 공고의 신청자격 절 안에서 번호가 그 절보다 크지 않은 번호 줄(' 1  무주택세대구성원')은 절을 끊지 않는다.
+    ([" 4  신 청 자 격\n유형별 소득, 자산 보유기준을 충족하는 자", " 1  무주택세대구성원 요건\n" + BODY, BODY,
+      " 5  사회보장정보시스템을 통한 소득 및 자산 산정방법"], [1, 2, 3]),
+    # 마침표 없는 번호 줄은 자격 절 제목만 절의 시작이다. 일정 표의 ' 2  입주대상자 발표'는 신청자격 절이 아니다.
+    (["표지", " 1  서류제출대상자 발표\n 2  입주대상자 발표\n 3  계약 체결", BODY], []),
+    # 마침표 꼴 공고는 신청자격 절 안의 번호 항목이 '사회보장정보시스템'으로 시작해도 절이 끊기지 않는다.
+    ([ELIGIBILITY, "2. 사회보장정보시스템으로 조회한 소득이 기준 이하인 자\n" + BODY, "5. 유의사항"], [1, 2]),
+    # '입주자격검증 절차'는 자격을 확인하는 절차를 적은 절이라 읽지 않는다.
+    ([ELIGIBILITY, "3. 신청방법 및 일정", "4. 입주자격검증 절차 및 소명\n소명 기한 안내", "5. 유의사항"], [1]),
     # 서식 쪽은 절을 끝낸다.
     ([ELIGIBILITY, "[별지 제1호서식] 입주신청서", BODY], [1]),
     # 목차의 항목은 절 제목이 아니다. 신청자격 절 제목이 없으면 빈 목록이다.
@@ -129,6 +145,34 @@ def test_a_table_on_a_page_outside_the_notice_stage_is_detected_and_placed_once(
     assert result.pages == [1, 2]
     assert re.search(r"가구원수\t+월평균소득\t+비고\n1인\t+3,482,964원\t+70%", result.page_texts[1])
     assert result.page_texts[1].count("3,482,964원") == 1
+
+
+@pytest.mark.parametrize("cells, expected", [
+    # 표 인식기가 자동차가액 열을 놓쳤다. 칸 글에 없는 값이 표 상자 안에 있으므로 줄 글 그대로 읽는다.
+    ([(30, 100, 190, 140), (190, 100, 400, 140)], "자산기준\n기본\n34,500 이하\n4,542 이하\n유의사항"),
+    # 모든 글자가 칸 안에 있으면 칸을 탭으로 나눈 표로 읽는다.
+    ([(30, 100, 190, 140), (190, 100, 400, 140), (400, 100, 560, 140)],
+     "자산기준\n[표 1]\n기본\t34,500 이하\t4,542 이하\n유의사항"),
+])
+def test_a_table_whose_cells_miss_some_of_its_text_is_read_as_lines(monkeypatch, cells, expected):
+    """칸 글만 실으면 놓친 칸의 값(자산표의 자동차가액)이 모델 입력에서 사라진다."""
+    document, texts = _document(
+        [(40, 60, "2. 신청자격")],
+        [(40, 60, "자산기준"), (40, 120, "기본"), (200, 120, "34,500 이하"), (420, 120, "4,542 이하"), (40, 200, "유의사항")])
+
+    class AssetTable:
+        bbox = (30, 100, 560, 140)
+        rows = [SimpleNamespace(cells=cells)]
+
+        def extract(self):
+            return [["기본", "34,500 이하", "4,542 이하"][:len(cells)]]
+
+    monkeypatch.setattr(pymupdf.Page, "find_tables",
+                        lambda page, **options: SimpleNamespace(tables=[AssetTable()] if page.number == 1 else []))
+
+    result = _read(document, texts, _selected(notice_pages=[1]))
+
+    assert result.page_texts[1] == expected
 
 
 def test_without_an_eligibility_heading_the_notice_stage_pages_are_read():

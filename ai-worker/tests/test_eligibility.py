@@ -515,6 +515,85 @@ def test_asset_and_car_amounts_written_on_one_line_are_not_swapped():
     assert "금액(4,563만원)" in reasons and "금액(34,500만원)" in reasons
 
 
+# GH 국민임대 자산표. 워커는 근거 쪽 글을 PDF 원문 순서 글과 읽는 순서 글(표는 줄마다 탭) 두 벌로 이어 붙여 대조한다.
+_UNIT_HEADER_TABLE = ("구 분\n총자산가액(만원)\n자동차가액(만원)\n기 본\n34,500 이하\n4,542 이하\n"
+                      "1명(110%)\n37,900 이하\n1명(110%)\n4,996 이하")
+_UNIT_HEADER_TABLE_LINES = ("구 분\t총자산가액(만원)\t자동차가액(만원)\n기 본\t34,500 이하\t4,542 이하\n"
+                            "1명(110%)\t37,900 이하\t1명(110%)\t4,996 이하")
+# 값을 열 차례로 늘어놓은 글. 머리글 다음 값들의 차례가 열의 차례가 아니다.
+_UNIT_HEADER_TABLE_BY_COLUMN = ("구 분\n기 본\n1명(110%)\n총자산가액(만원)\n자동차가액(만원)\n"
+                                "34,500 이하\n37,900 이하\n4,542 이하\n4,996 이하")
+
+
+@pytest.mark.parametrize("page", [
+    _UNIT_HEADER_TABLE,
+    _UNIT_HEADER_TABLE + "\n" + _UNIT_HEADER_TABLE_LINES,
+    # 표 앞 문장에 같은 머리글 낱말이 있어도 열의 자리가 밀리지 않는다.
+    "※ 자동차가액(만원)은 차량기준가액으로 산정합니다.\n" + _UNIT_HEADER_TABLE,
+    # 원문 순서 글이 값을 열 차례로 늘어놓아도 읽는 순서 글의 표로 읽고, 열 차례 글의 다른 줄 값은 받지 않는다.
+    _UNIT_HEADER_TABLE_BY_COLUMN + "\n" + _UNIT_HEADER_TABLE_LINES,
+])
+def test_amounts_whose_unit_is_only_in_the_table_header_are_read_by_their_column(page):
+    """GH 국민임대 자산표는 단위를 머리글('총자산가액(만원)')에만 적고 칸에는 '34,500 이하'만 적는다. 모델은 칸의 숫자만 답하거나
+    머리글 단위를 붙여 답한다. 머리글 줄 바로 아래 값들에서 그 요건 머리글과 같은 자리의 숫자만 머리글 단위로 읽는다.
+    열이 뒤바뀐 금액, 가산 줄의 금액, 머리글과 다른 단위를 붙인 금액은 비운다."""
+    text = "기 본 34,500 이하 4,542 이하"
+    bonus = "1명(110%) 37,900 이하"
+
+    result = _normalize([
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500", "text": text},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "4,542 이하", "text": text},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500만원", "text": text},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "4,542", "text": text},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "34,500", "text": text},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "37,900", "text": bonus},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "37,900", "text": bonus},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500원", "text": text},
+    ], pages=[page])
+
+    assets, car, with_unit, *rejected = _common(result)
+    assert (assets["maximumKrw"], car["maximumKrw"], with_unit["maximumKrw"]) == (345_000_000, 45_420_000, 345_000_000)
+    assert [requirement["maximumKrw"] for requirement in rejected] == [None] * 5
+    assert sum("원 단위로 읽지 못한 금액 표기" in warning for warning in result.warnings) == 4
+    assert any("문구에 없는 금액(34,500원)" in warning for warning in _unverified(result))
+
+
+def test_header_units_are_not_used_when_the_values_cannot_be_placed_under_their_headers():
+    """값을 열 차례로 늘어놓은 글만 있으면 머리글 다음 값이 어느 열인지 알 수 없다. 다른 금액 열('금융자산(만원)')은 열로 세되
+    그 값은 총자산으로 읽지 않는다."""
+    by_column = _normalize([
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500", "text": "34,500 이하"},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "37,900", "text": "37,900 이하"},
+    ], pages=[_UNIT_HEADER_TABLE_BY_COLUMN])
+    text = "기 본 34,500 이하 21,550 이하 4,542 이하"
+    other_column = _normalize([
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "21,550", "text": text},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "4,542", "text": text},
+    ], pages=["구 분\t총자산가액(만원)\t금융자산(만원)\t자동차가액(만원)\n기 본\t34,500 이하\t21,550 이하\t4,542 이하"])
+
+    text = "기 본 34,500 이하 4,542 이하"
+    # 머리글 사이에 각주표가 끼거나 한 머리글에만 단위가 있으면 머리글 줄이 온전하지 않아, 첫 값이 뒤 머리글의 값으로 읽히면 안 된다.
+    broken_rows = [_normalize([
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "34,500", "text": text},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500", "text": text},
+    ], pages=[header + "\n기 본\t34,500 이하\t4,542 이하"]) for header in (
+        "구 분\t총자산가액(만원)*\t자동차가액(만원)", "구 분\t총자산가액\t자동차가액(만원)")]
+
+    assert [requirement["maximumKrw"] for requirement in _common(by_column)] == [None, None]
+    assert [requirement["maximumKrw"] for requirement in _common(other_column)] == [None, 45_420_000]
+    assert [[requirement["maximumKrw"] for requirement in _common(result)] for result in broken_rows] == [[None, None]] * 2
+
+
+def test_a_bare_amount_without_a_unit_header_on_the_page_stays_unread():
+    """머리글에 단위가 없는 쪽의 숫자만 적힌 금액은 단위를 짐작하지 않는다."""
+    text = "총자산가액 34,500 이하"
+
+    result = _normalize([{"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500", "text": text}], pages=[text])
+
+    assert _common(result)[0]["maximumKrw"] is None
+    assert any("원 단위로 읽지 못한 금액 표기(34,500)" in warning for warning in result.warnings)
+
+
 def test_assets_written_in_millions_on_the_national_rental_form_become_a_checked_limit():
     """국민임대 표준 양식의 '( 345 )백만원'은 값으로 대조해 원문과 맞는 금액이다. 경고 없이 판정 기준이 된다."""
     text = "세대구성원 전원이 보유하고 있는 총자산가액 합산기준 ( 345 )백만원 이하"
@@ -609,6 +688,210 @@ def test_household_size_extra_written_in_an_income_table_header_is_accepted():
     assert _common(result)[0]["householdSizeExtraPercent"] == [
         {"householdSize": 1, "percent": 20}, {"householdSize": 2, "percent": 10}]
     assert _unverified(result) == []
+
+
+_SAMCHEOK_INCOME_TEXT = "2025년도 도시근로자 가구원수별 가구당 월평균 소득(원) 가구원수 70% 80% 90%"
+_SAMCHEOK_INCOME_PAGE = (
+    "소득 가구원수 2025년도 도시근로자 가구원수별 가구당 월평균 소득(원) 70% 80% 90% 참고사항\n"
+    "1인 2,669,354 3,050,690 3,432,027\n2인 4,106,389 4,693,016 5,279,643\n3인 5,717,900 6,534,743 7,351,586\n"
+    "• 소득기준 가산\n - 가구원 수 가산항목 및 비율 : 1인 가구 20%p 가산, 2인 가구 10%p 가산\n"
+    " - 출산자녀 수 가산항목 및 비율 : 출산자녀 2인 이상 20%p 가산, 출산자녀 1인 10%p 가산\n")
+
+
+def _samcheok_income(percent, page=_SAMCHEOK_INCOME_PAGE, text=_SAMCHEOK_INCOME_TEXT, **rest):
+    """삼척·정선 국민임대 상시모집의 소득 요건을 모델이 옮긴 모양. 기준표 머리글이 요건 문구이고 가산은 표 아래에 적혀 있다."""
+    return _normalize([{"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "URBAN_WORKER_MONTHLY_INCOME", "year": "2025년도",
+                        "percent": percent, "extraBySize": [{"size": 1, "extra": 20}, {"size": 2, "extra": 10}], "text": text,
+                        **rest}], pages=[page])
+
+
+def test_base_percent_taken_from_the_largest_column_of_an_income_table_header_becomes_the_lowest_column():
+    """삼척·정선 국민임대 실측: Haiku가 머리글 '70% 80% 90%'에서 기본 비율을 90%로 옮기고 1인 20%p·2인 10%p 가산을 붙였다.
+    그대로 두면 1인 가구가 110%까지 충족으로 나온다. 90%는 문구에 있는 숫자라 숫자 대조로는 걸러지지 않으므로, 머리글의 비율이
+    '70%와 거기에 가구원 수 가산을 더한 비율'뿐인 것을 근거로 기본을 70%로 바로잡고 그렇게 했다고 알린다."""
+    result = _samcheok_income(90)
+
+    [income] = _common(result)
+    assert (income["percent"], income["householdSizeExtraPercent"]) == (
+        70, [{"householdSize": 1, "percent": 20}, {"householdSize": 2, "percent": 10}])
+    assert _unverified(result) == []
+    assert any("기본 소득 비율을 90%로 옮겼지만" in warning and "70%로 바로잡았습니다" in warning for warning in result.warnings)
+
+
+def test_base_percent_already_the_lowest_column_of_an_income_table_header_is_kept_without_a_warning():
+    result = _samcheok_income(70)
+
+    assert _common(result)[0]["percent"] == 70
+    assert not any("바로잡았습니다" in warning for warning in result.warnings)
+
+
+@pytest.mark.parametrize("page, text, percent", [
+    # 가구원 수 가산이 원문에 없다(출산자녀 가산뿐). 머리글의 세 비율이 가구원 수별 비율이라는 근거가 없다.
+    (_SAMCHEOK_INCOME_PAGE.replace(" - 가구원 수 가산항목 및 비율 : 1인 가구 20%p 가산, 2인 가구 10%p 가산\n", ""), _SAMCHEOK_INCOME_TEXT, None),
+    # 문구에 가산으로 설명되지 않는 비율(100%)이 더 있다. 머리글이 기본과 가산 뒤 비율만으로 이루어지지 않았다.
+    (_SAMCHEOK_INCOME_PAGE.replace("70% 80% 90%", "70% 80% 90% 100%"), _SAMCHEOK_INCOME_TEXT + " 100%", 90),
+])
+def test_base_percent_is_not_moved_when_the_listed_percents_are_not_explained_by_household_size_extras(page, text, percent):
+    """바로잡는 근거가 모자라면 모델이 옮긴 기본 비율(90%)을 70%로 바꾸지 않는다. 가산 뒤 비율(110%·100%)이 원문과 맞는지는
+    앞선 숫자 대조가 그대로 가려, 가구원 수 가산이 원문에 없으면 숫자를 비우고 숫자 확인 필요로 알린다."""
+    result = _samcheok_income(90, page=page, text=text)
+
+    [income] = _common(result)
+    assert income["percent"] == percent
+    assert bool(_unverified(result)) == (percent is None)
+    assert not any("바로잡았습니다" in warning for warning in result.warnings)
+
+
+def test_zero_household_size_extra_does_not_stop_the_base_percent_from_becoming_the_lowest_column():
+    """모델이 3인 가구 가산 0을 함께 내도(기본 비율과 같아 뜻이 없는 항목) 머리글 보정은 그대로 한다."""
+    result = _samcheok_income(90, extraBySize=[{"size": 1, "extra": 20}, {"size": 2, "extra": 10}, {"size": 3, "extra": 0}])
+
+    [income] = _common(result)
+    assert (income["percent"], income["householdSizeExtraPercent"]) == (
+        70, [{"householdSize": 1, "percent": 20}, {"householdSize": 2, "percent": 10}])
+
+
+def test_two_income_limits_that_differ_by_the_only_household_size_extra_are_not_read_as_a_base_and_its_extra():
+    """국민임대는 '70% 이하, 전용 50㎡ 미만은 50% 이하 우선공급'처럼 서로 다른 두 기준을 한 문장에 적는다. 모델이 1인 가구
+    가산(20%p) 하나만 옮기면 두 비율이 가산값만큼 떨어져 있을 뿐인데, 이를 '기본 50% + 가산'으로 읽으면 3인 이상 가구가 50%로
+    판정돼 받을 수 있는 사람이 미충족이 된다. 가산값이 하나뿐이면 기본 비율을 바꾸지 않는다."""
+    result = _normalize([
+        {"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "URBAN_WORKER_MONTHLY_INCOME", "year": "2025년도", "percent": 70,
+         "extraBySize": [{"size": 1, "extra": 20}],
+         "text": "월평균소득의 70% 이하인 사람(전용면적 50㎡ 미만은 50% 이하인 사람에게 우선공급)"},
+    ], pages=["월평균소득의 70% 이하인 사람(전용면적 50㎡ 미만은 50% 이하인 사람에게 우선공급)\n"
+              "가구원 수 가산항목 및 비율 : 1인 가구 20%p 가산"])
+
+    [income] = _common(result)
+    assert (income["percent"], income["householdSizeExtraPercent"]) == (70, [{"householdSize": 1, "percent": 20}])
+    assert not any("바로잡았습니다" in warning for warning in result.warnings)
+
+
+def test_base_percent_is_not_moved_when_the_model_gave_final_percents_by_household_size():
+    """모델이 가구원 수별 최종 비율(percentBySize)을 냈으면 그 값은 기본 비율과 무관하게 원문과 대조한 최종값이다. 기본만 바꾸면
+    가산이 다시 계산돼 달라지므로 머리글 보정을 하지 않는다."""
+    result = _samcheok_income(90, percentBySize=[{"size": 1, "percent": 90}])
+
+    assert _common(result)[0]["percent"] == 90
+    assert not any("바로잡았습니다" in warning for warning in result.warnings)
+
+
+_WANJU_INCOME_TEXT = ("해당 세대의(주택공급신청자가 세대원인 경우 주택공급신청자 본인 기준) 월평균소득이 전년도 도시근로자"
+                      " 가구원수별 가구당 월평균소득의 100% 이하")
+_WANJU_CAR_TEXT = "총자산요건 배제 (단, 해당세대가 보유하고 있는 총 자산 중 자동차가액은 4,542만원 이하 일 것)"
+_WANJU_YOUTH_PAGE = (
+    "② 혼인 중이 아닐 것\n"
+    "③ 소득요건 배제\n"
+    "[일반요건 : 해당 세대의(주택공급신청자가 세대원인 경우 주택공급신청자 본인 기준) 월평균소득이 전년도 도시근로자\n"
+    "가구원수별 가구당 월평균소득의 100% 이하(단, 가구원수가 1인인 경우에는 120%, 2인인 경우에는 110% 이하일 것)]\n"
+    "[표 1]\n세대주인 청년 (세대기준)\t1인\t4,576,036원 이하\t120%\t소득요건 배제\n"
+    "④ 총자산요건 배제 (단, 해당세대가 보유하고 있는 총 자산 중 자동차가액은 4,542만원 이하 일 것)\n"
+    "(일반요건: 해당세대가 보유하고 있는 총 자산가액 합산기준이 25,100만원 이하이고, 총 자산 중 자동차가액이 4,542만원 이하 일 것)\n"
+    "⑤ 본인 입주 전까지 주택청약종합저축(청약저축 포함) 가입사실을 증명할 수 있을 것\n")
+
+
+def _general_income(text=_WANJU_INCOME_TEXT):
+    return {"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "URBAN_WORKER_MONTHLY_INCOME", "year": "전년도", "percent": 100,
+            "text": text}
+
+
+def _waived_warnings(result):
+    return [warning for warning in result.warnings if "일반요건 문구를 옮긴" in warning]
+
+
+def test_income_requirement_taken_from_the_general_rule_bracket_of_a_waived_item_is_dropped_from_its_routes():
+    """완주 행복주택 실측: '③ 소득요건 배제' 아래 참고로 적힌 '[일반요건 : … 100% 이하 …]'를 모델이 소득 요건으로 옮겨 청년 계층의
+    세대원 경로에 붙였다. 그대로 두면 소득요건을 배제한 모집에서 소득 100%를 넘는 신청자가 미충족으로 나온다. 문구와 숫자가 모두
+    원문에 있어 숫자 대조로는 걸러지지 않으므로, 배제한 항목의 일반요건 괄호 안 문구인 것을 근거로 요건을 빼고 알린다.
+    배제하지 않은 자동차가액은 남고, 요건을 뺀 경로에 판단 보류가 생기지 않는다."""
+    result = _normalize([
+        {"kind": "FAMILY_TYPE", "familyTypes": ["UNMARRIED"], "text": "혼인 중이 아닐 것"},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "4,542만원", "text": _WANJU_CAR_TEXT},
+        {**_general_income(), "scope": "APPLICANT", "percentBySize": [{"size": 1, "percent": 120}, {"size": 2, "percent": 110}]},
+    ], routes=[{"name": "청년(세대주인 청년)", "supplyTarget": "청년", "requires": ["r1", "r2"]},
+               {"name": "청년(세대원)", "supplyTarget": "청년", "requires": ["r1", "r2", "r3"]}], pages=[_WANJU_YOUTH_PAGE])
+
+    family, car = _common(result)
+    assert (family["kind"], car["kind"], car["maximumKrw"]) == ("FAMILY_TYPE", "CAR_VALUE", 45_420_000)
+    assert [target["requirements"] for target in result.data["targets"]] == [[], []]
+    assert result.warnings == ["신청자격: 이번 모집에 적용하지 않는다고 적은 기준의 일반요건 문구를 옮긴 소득 요건을 뺐습니다"
+                               "('해당 세대의(주택공급신청자가 세대원인 경우 주택공급신청자 본인 기준) 월…')."]
+
+
+@pytest.mark.parametrize("page, assets_text, amount", [
+    (_WANJU_YOUTH_PAGE, "해당세대가 보유하고 있는 총 자산가액 합산기준이 25,100만원 이하", "25,100만원"),
+    # 괄호 안에 다른 괄호가 들어 있고 배제 문장과 일반요건 괄호 사이에 단서가 여러 줄 있다(익산 행복주택 신혼부부 계층).
+    ("④ 총자산요건 배제 (단, 해당세대가 보유하고 있는 총 자산 중 자동차가액은 4,542만원 이하 일 것)\n"
+     "* 가산 적용 : 출산자녀 2인 이상 20% 가산(5,451만원 이하), 출산자녀 1인 10% 가산(4,996만원 이하)\n"
+     "(단, 주택공급 신청자 또는 동 배우자와 같은 세대별 주민등록표에 등재되어 있는 경우에 한함, 이하 동일)\n"
+     "(일반요건: 해당세대(예비신혼부부는 혼인으로 구성될 세대)가 보유하고 있는 총 자산가액 합산기준이 34,500만원\n"
+     "이하이고, 총 자산 중 자동차가액이 4,542만원 이하 일 것)\n⑤ 본인 또는 배우자 중 1인이 입주 전까지 주택청약종합저축",
+     "보유하고 있는 총 자산가액 합산기준이 34,500만원 이하", "34,500만원"),
+])
+def test_assets_requirement_in_the_general_rule_bracket_is_dropped_but_the_car_value_written_there_is_kept(page, assets_text, amount):
+    """'총자산요건 배제 (단, 자동차가액은 4,542만원 이하)'는 총자산만 배제하고 자동차가액은 남긴다. 일반요건 괄호에는 둘이 함께
+    적혀 있어, 모델이 자동차가액 문구를 괄호 안에서 옮겨도 자동차가액 요건은 빼지 않는다."""
+    result = _normalize([
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": amount, "text": assets_text},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "4,542만원", "text": "총 자산 중 자동차가액이 4,542만원 이하 일 것"},
+    ], pages=[page])
+
+    [car] = _common(result)
+    assert (car["kind"], car["maximumKrw"]) == ("CAR_VALUE", 45_420_000)
+    assert len(_waived_warnings(result)) == 1 and "자산 요건" in _waived_warnings(result)[0]
+
+
+def test_general_rule_bracket_on_the_page_after_its_waived_item_is_still_read_as_waived():
+    """익산 행복주택 청년 계층: '③ 소득요건 배제'가 쪽 끝에, '[일반요건 : …]'이 다음 쪽 머리에 있다. 쪽 글에는 같은 내용이 두 번
+    (쪽 전체 글과 모델이 본 글) 들어 있어, 다음 쪽의 두 번째 괄호 앞에는 배제 문장이 아니라 그 쪽의 끝이 온다."""
+    first = "② 혼인 중이 아닐 것\n③ 소득요건 배제\n- 8 -"
+    second = ("[일반요건 : 해당 세대의(주택공급신청자가 세대원인 경우 주택공급신청자 본인 기준) 월평균소득이 전년도 도시근로자\n"
+              "가구원수별 가구당 월평균소득의 100% 이하(단, 가구원수가 1인인 경우에는 120%, 2인인 경우에는 110% 이하일 것)]\n"
+              "[표 1]\n④ 총자산요건 배제\n- 9 -")
+    result = _normalize([_general_income()], pages=[f"{first}\n{first}", f"{second}\n{second}"])
+
+    assert _common(result) == []
+    assert len(_waived_warnings(result)) == 1
+
+
+_GENERAL_INCOME_SENTENCE = "해당 세대의 월평균소득이 전년도 도시근로자 가구원수별 가구당 월평균소득의 100% 이하"
+
+
+@pytest.mark.parametrize("page, requirement", [
+    # 항목 머리가 그 기준을 배제한다고 적지 않았다. 괄호 안 문구가 이번 모집의 요건일 수 있다.
+    (f"③ 소득요건\n[일반요건 : {_GENERAL_INCOME_SENTENCE}]\n④ 혼인 중이 아닐 것", _general_income(_GENERAL_INCOME_SENTENCE)),
+    # 소득을 배제한 항목의 괄호다. 자산까지 배제했다는 근거가 아니다.
+    ("③ 소득요건 배제\n[일반요건 : 월평균소득의 100% 이하이고 총 자산가액 합산기준이 25,100만원 이하]\n④ 혼인 중이 아닐 것",
+     {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "25,100만원", "text": "총 자산가액 합산기준이 25,100만원 이하"}),
+    # 같은 문구가 괄호 밖에도 요건으로 적혀 있다(소득을 배제하지 않은 다른 계층). 모델이 어느 쪽을 옮겼는지 알 수 없다.
+    (f"③ 소득요건 배제\n[일반요건 : {_GENERAL_INCOME_SENTENCE}]\n■ 고령자 계층\n① {_GENERAL_INCOME_SENTENCE}",
+     _general_income(_GENERAL_INCOME_SENTENCE)),
+    # 일반요건 괄호가 다음 번호 항목 전에 닫히지 않았다. 어디까지가 일반요건인지 알 수 없다.
+    ("④ 총자산요건 배제\n(일반요건: 해당세대가 보유하고 있는 총 자산가액 합산기준이 25,100만원 이하이고\n⑤ 혼인 중이 아닐 것",
+     {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "25,100만원", "text": "총 자산가액 합산기준이 25,100만원 이하"}),
+])
+def test_requirement_is_kept_when_its_text_is_not_only_inside_the_general_rule_bracket_of_an_item_waiving_that_kind(page, requirement):
+    """빼는 근거가 모자라면 요건을 그대로 판정에 쓴다. 뺀 요건은 판정을 넓히므로 배제가 원문으로 확인될 때만 뺀다."""
+    result = _normalize([requirement], pages=[page])
+
+    [kept] = _common(result)
+    assert kept["kind"] == requirement["kind"]
+    assert (kept.get("percent"), kept.get("maximumKrw")) == ((100, None) if kept["kind"] == "INCOME" else (None, 251_000_000))
+    assert _waived_warnings(result) == []
+
+
+def test_general_rule_requirement_that_is_an_option_of_another_requirement_is_not_dropped():
+    """선택 요건(ANY_OF)의 선택지를 빼면 남은 선택지만으로 판정된다. 선택지로 쓰인 요건은 건드리지 않는다."""
+    result = _normalize([
+        {"kind": "ANY_OF", "text": "아래 중 하나에 해당하는 자", "options": ["r2", "r3"]},
+        _general_income(_GENERAL_INCOME_SENTENCE),
+        {"kind": "OTHER", "text": "소득이 있는 업무에 종사중인 자"},
+    ], routes=[{"name": "청년", "supplyTarget": "청년", "requires": ["r1"]}],
+        pages=[f"아래 중 하나에 해당하는 자\n소득이 있는 업무에 종사중인 자\n③ 소득요건 배제\n[일반요건 : {_GENERAL_INCOME_SENTENCE}]"])
+
+    [any_of] = result.data["targets"][0]["requirements"]
+    assert [option["kind"] for option in any_of["options"]] == ["INCOME", "OTHER"]
+    assert _waived_warnings(result) == []
 
 
 _TAPSEOK_INCOME_PAGE = (
