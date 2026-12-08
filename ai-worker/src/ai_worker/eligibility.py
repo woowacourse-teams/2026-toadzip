@@ -73,6 +73,11 @@ _AMOUNT_WORDS = {"ASSETS": ("총자산", "자산"), "CAR_VALUE": ("자동차", "
 # 소득 기준표 제목에 붙는 출산가구 표시('월평균 소득(‘23년 3월 28일 이후 출생한 자녀가 있는 가구)'). 자산 표에도 같은 말이 있어
 # 소득 낱말 바로 뒤 괄호 안에 있을 때만 소득의 출산자녀 가산으로 본다.
 _CHILDBIRTH_INCOME = re.compile(r"월평균\s*소득\s*\([^)]{0,40}?(?:출생|출산)한?\s*자녀가?\s*있는\s*가구")
+# 완화 모집 공고가 참고로 적는 일반요건 괄호('[일반요건 : …]', '(일반요건: …)')와 그 괄호가 달린 번호 항목(① ② … 또는 ➀ ➁ …).
+# 항목 머리가 그 기준을 배제한다고 적었으면 괄호 안 문구는 이번 모집의 요건이 아니다. 모두 공백을 뺀 글에서 찾는다.
+_GENERAL_RULE = re.compile(r"[\[(]일반요건:")
+_ITEM_MARK = re.compile(r"[①-⑳➀-➉]")
+_WAIVED = {"INCOME": "소득요건배제", "ASSETS": "자산요건배제"}
 # 판정에 쓸 요건을 잃은 자리에 두는 판단 보류 요건(kind UNRESOLVED). 서버는 세세한 요건(OTHER)은 판정을 막지 않는 목록으로만
 # 보이지만, 이 요건은 판정을 막는다. 요건을 그냥 빼거나 목록으로 돌리면 남은 요건만으로 지원 가능이 된다.
 UNRESOLVED = "UNRESOLVED"
@@ -98,6 +103,7 @@ def normalize(reply: dict, posted_date: object, source_pages: list[int], page_te
         return failed("AI 모델 응답의 신청자격 형식이 맞지 않습니다.")
     source = _Source(source_pages, page_texts, _posted_year(posted_date))
     warnings: list[str] = []
+    reply = _without_waived_general_rules(reply, source, warnings)
     answer = _Answer(reply, source, warnings)
     written = _routes(reply)
     routes = _recruited(written, reply.get("rankLimit"), source, warnings)
@@ -180,6 +186,19 @@ class _Source:
                     return True
         return False
 
+    def only_in_waived_general_rule(self, kind: str, text: str) -> bool:
+        """text가 신청자격 쪽에서 일반요건 괄호 안에만 적혀 있고, 그 괄호 가운데 그 기준(kind)을 배제한다고 적은 번호 항목에 달린 것이
+        있는지. '③ 소득요건 배제' 아래 '[일반요건 : … 100% 이하 …]'의 문구가 그렇다. 괄호 밖에도 같은 문구가 있거나, 문구가 원문에
+        이어진 글로 없으면 아니다.
+        항목 머리와 괄호가 쪽을 넘겨 적히기도 해서 신청자격 쪽을 이어 붙여 본다. 쪽 글에는 같은 내용이 두 번(쪽 전체 글과 모델이 본 글)
+        들어 있어, 쪽을 넘긴 괄호는 그중 한 번만 머리 바로 뒤에 온다. 그래서 문구가 있는 괄호가 모두 배제 항목의 것이기까지는 요구하지 않는다."""
+        needle = checks.compact_text(text)
+        whole = "".join(checks.compact_text(self.texts.get(page, "")) for page in self.pages)
+        rules = _general_rules(whole, _WAIVED[kind])
+        found = [match.start() for match in re.finditer(re.escape(needle), whole)] if needle else []
+        waived = [next((waived for start, end, waived in rules if start <= at and at + len(needle) <= end), None) for at in found]
+        return None not in waived and any(waived)
+
 
 @dataclass(frozen=True)
 class _Route:
@@ -197,6 +216,57 @@ def _routes(reply: dict) -> list[_Route]:
                    _names(item.get("requires")), _names(item.get("anyOfQualifications")),
                    _limited(item.get("summary")) or None)
             for item in checks.objects(reply.get("routes"))]
+
+
+def _without_waived_general_rules(reply: dict, source: _Source, warnings: list[str]) -> dict:
+    """완화 모집 공고는 '③ 소득요건 배제' 아래에 '[일반요건 : … 100% 이하 …]'처럼 이번에 적용하지 않는 일반요건을 참고로 적는다.
+    모델이 그 괄호 안 문구를 요건으로 옮기기도 한다(완주 행복주택 실측: 소득요건을 배제한 청년 계층의 경로에 소득 100% 요건이 붙어,
+    받을 수 있는 사람이 미충족으로 판정됐다. 문구도 숫자도 원문에 있어 대조로는 걸러지지 않는다). 문구가 그런 괄호 안에만 있는
+    소득·자산 요건은 응답에서 빼고 경로가 가리키지 않게 한 뒤 뺀 것을 알린다.
+    자동차가액은 빼지 않는다. 같은 괄호에 적혀 있어도 '총자산요건 배제(단, 자동차가액은 … 이하)'로 남긴 기준이다.
+    다른 요건의 선택지(ANY_OF의 options)는 빼면 남은 선택지만으로 판정돼 건드리지 않는다."""
+    requirements = checks.objects(reply["requirements"])
+    options = {name for item in requirements if item.get("kind") == "ANY_OF" for name in _names(item.get("options"))}
+    kept, waived = [], set()
+    for item in requirements:
+        kind, text = item.get("kind"), _limited(item.get("text"))
+        if kind in _WAIVED and item.get("id") not in options and source.only_in_waived_general_rule(kind, text):
+            waived.add(item.get("id"))
+            warnings.append(f"신청자격: 이번 모집에 적용하지 않는다고 적은 기준의 일반요건 문구를 옮긴 {_KIND_NAMES[kind]} 요건을"
+                            f" 뺐습니다('{_short(text)}').")
+        else:
+            kept.append(item)
+    if not waived:
+        return reply
+    routes = [{**route, "requires": [name for name in _names(route.get("requires")) if name not in waived]}
+              for route in checks.objects(reply["routes"])]
+    return {**reply, "requirements": kept, "routes": routes}
+
+
+def _general_rules(whole: str, waived: str) -> list[tuple[int, int, bool]]:
+    """공백을 뺀 글 whole의 일반요건 괄호마다 (시작, 끝, 그 괄호가 달린 번호 항목의 머리에 waived('소득요건배제')가 적혀 있는지).
+    괄호가 다음 번호 항목 전에 닫히지 않으면 어디까지가 일반요건인지 알 수 없어 세지 않는다."""
+    rules = []
+    for opened in _GENERAL_RULE.finditer(whole):
+        marks = [mark.start() for mark in _ITEM_MARK.finditer(whole, 0, opened.start())]
+        following = _ITEM_MARK.search(whole, opened.end())
+        end = _bracket_end(whole, opened.start(), following.start() if following else len(whole))
+        if end is not None:
+            rules.append((opened.start(), end, bool(marks) and waived in whole[marks[-1]:opened.start()]))
+    return rules
+
+
+def _bracket_end(text: str, start: int, limit: int) -> int | None:
+    """start에서 열린 괄호가 닫힌 바로 뒤 자리. limit 전에 닫히지 않으면 None이다. 둥근 괄호는 안에 든 괄호의 짝을 센다."""
+    if text[start] == "[":
+        closed = text.find("]", start, limit)
+        return closed + 1 if closed >= 0 else None
+    depth = 0
+    for index in range(start, limit):
+        depth += {"(": 1, ")": -1}.get(text[index], 0)
+        if depth == 0:
+            return index + 1
+    return None
 
 
 def _recruited(routes: list[_Route], limit: object, source: _Source, warnings: list[str]) -> list[_Route]:

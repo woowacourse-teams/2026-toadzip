@@ -776,6 +776,124 @@ def test_base_percent_is_not_moved_when_the_model_gave_final_percents_by_househo
     assert not any("바로잡았습니다" in warning for warning in result.warnings)
 
 
+_WANJU_INCOME_TEXT = ("해당 세대의(주택공급신청자가 세대원인 경우 주택공급신청자 본인 기준) 월평균소득이 전년도 도시근로자"
+                      " 가구원수별 가구당 월평균소득의 100% 이하")
+_WANJU_CAR_TEXT = "총자산요건 배제 (단, 해당세대가 보유하고 있는 총 자산 중 자동차가액은 4,542만원 이하 일 것)"
+_WANJU_YOUTH_PAGE = (
+    "② 혼인 중이 아닐 것\n"
+    "③ 소득요건 배제\n"
+    "[일반요건 : 해당 세대의(주택공급신청자가 세대원인 경우 주택공급신청자 본인 기준) 월평균소득이 전년도 도시근로자\n"
+    "가구원수별 가구당 월평균소득의 100% 이하(단, 가구원수가 1인인 경우에는 120%, 2인인 경우에는 110% 이하일 것)]\n"
+    "[표 1]\n세대주인 청년 (세대기준)\t1인\t4,576,036원 이하\t120%\t소득요건 배제\n"
+    "④ 총자산요건 배제 (단, 해당세대가 보유하고 있는 총 자산 중 자동차가액은 4,542만원 이하 일 것)\n"
+    "(일반요건: 해당세대가 보유하고 있는 총 자산가액 합산기준이 25,100만원 이하이고, 총 자산 중 자동차가액이 4,542만원 이하 일 것)\n"
+    "⑤ 본인 입주 전까지 주택청약종합저축(청약저축 포함) 가입사실을 증명할 수 있을 것\n")
+
+
+def _general_income(text=_WANJU_INCOME_TEXT):
+    return {"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "URBAN_WORKER_MONTHLY_INCOME", "year": "전년도", "percent": 100,
+            "text": text}
+
+
+def _waived_warnings(result):
+    return [warning for warning in result.warnings if "일반요건 문구를 옮긴" in warning]
+
+
+def test_income_requirement_taken_from_the_general_rule_bracket_of_a_waived_item_is_dropped_from_its_routes():
+    """완주 행복주택 실측: '③ 소득요건 배제' 아래 참고로 적힌 '[일반요건 : … 100% 이하 …]'를 모델이 소득 요건으로 옮겨 청년 계층의
+    세대원 경로에 붙였다. 그대로 두면 소득요건을 배제한 모집에서 소득 100%를 넘는 신청자가 미충족으로 나온다. 문구와 숫자가 모두
+    원문에 있어 숫자 대조로는 걸러지지 않으므로, 배제한 항목의 일반요건 괄호 안 문구인 것을 근거로 요건을 빼고 알린다.
+    배제하지 않은 자동차가액은 남고, 요건을 뺀 경로에 판단 보류가 생기지 않는다."""
+    result = _normalize([
+        {"kind": "FAMILY_TYPE", "familyTypes": ["UNMARRIED"], "text": "혼인 중이 아닐 것"},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "4,542만원", "text": _WANJU_CAR_TEXT},
+        {**_general_income(), "scope": "APPLICANT", "percentBySize": [{"size": 1, "percent": 120}, {"size": 2, "percent": 110}]},
+    ], routes=[{"name": "청년(세대주인 청년)", "supplyTarget": "청년", "requires": ["r1", "r2"]},
+               {"name": "청년(세대원)", "supplyTarget": "청년", "requires": ["r1", "r2", "r3"]}], pages=[_WANJU_YOUTH_PAGE])
+
+    family, car = _common(result)
+    assert (family["kind"], car["kind"], car["maximumKrw"]) == ("FAMILY_TYPE", "CAR_VALUE", 45_420_000)
+    assert [target["requirements"] for target in result.data["targets"]] == [[], []]
+    assert result.warnings == ["신청자격: 이번 모집에 적용하지 않는다고 적은 기준의 일반요건 문구를 옮긴 소득 요건을 뺐습니다"
+                               "('해당 세대의(주택공급신청자가 세대원인 경우 주택공급신청자 본인 기준) 월…')."]
+
+
+@pytest.mark.parametrize("page, assets_text, amount", [
+    (_WANJU_YOUTH_PAGE, "해당세대가 보유하고 있는 총 자산가액 합산기준이 25,100만원 이하", "25,100만원"),
+    # 괄호 안에 다른 괄호가 들어 있고 배제 문장과 일반요건 괄호 사이에 단서가 여러 줄 있다(익산 행복주택 신혼부부 계층).
+    ("④ 총자산요건 배제 (단, 해당세대가 보유하고 있는 총 자산 중 자동차가액은 4,542만원 이하 일 것)\n"
+     "* 가산 적용 : 출산자녀 2인 이상 20% 가산(5,451만원 이하), 출산자녀 1인 10% 가산(4,996만원 이하)\n"
+     "(단, 주택공급 신청자 또는 동 배우자와 같은 세대별 주민등록표에 등재되어 있는 경우에 한함, 이하 동일)\n"
+     "(일반요건: 해당세대(예비신혼부부는 혼인으로 구성될 세대)가 보유하고 있는 총 자산가액 합산기준이 34,500만원\n"
+     "이하이고, 총 자산 중 자동차가액이 4,542만원 이하 일 것)\n⑤ 본인 또는 배우자 중 1인이 입주 전까지 주택청약종합저축",
+     "보유하고 있는 총 자산가액 합산기준이 34,500만원 이하", "34,500만원"),
+])
+def test_assets_requirement_in_the_general_rule_bracket_is_dropped_but_the_car_value_written_there_is_kept(page, assets_text, amount):
+    """'총자산요건 배제 (단, 자동차가액은 4,542만원 이하)'는 총자산만 배제하고 자동차가액은 남긴다. 일반요건 괄호에는 둘이 함께
+    적혀 있어, 모델이 자동차가액 문구를 괄호 안에서 옮겨도 자동차가액 요건은 빼지 않는다."""
+    result = _normalize([
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": amount, "text": assets_text},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "4,542만원", "text": "총 자산 중 자동차가액이 4,542만원 이하 일 것"},
+    ], pages=[page])
+
+    [car] = _common(result)
+    assert (car["kind"], car["maximumKrw"]) == ("CAR_VALUE", 45_420_000)
+    assert len(_waived_warnings(result)) == 1 and "자산 요건" in _waived_warnings(result)[0]
+
+
+def test_general_rule_bracket_on_the_page_after_its_waived_item_is_still_read_as_waived():
+    """익산 행복주택 청년 계층: '③ 소득요건 배제'가 쪽 끝에, '[일반요건 : …]'이 다음 쪽 머리에 있다. 쪽 글에는 같은 내용이 두 번
+    (쪽 전체 글과 모델이 본 글) 들어 있어, 다음 쪽의 두 번째 괄호 앞에는 배제 문장이 아니라 그 쪽의 끝이 온다."""
+    first = "② 혼인 중이 아닐 것\n③ 소득요건 배제\n- 8 -"
+    second = ("[일반요건 : 해당 세대의(주택공급신청자가 세대원인 경우 주택공급신청자 본인 기준) 월평균소득이 전년도 도시근로자\n"
+              "가구원수별 가구당 월평균소득의 100% 이하(단, 가구원수가 1인인 경우에는 120%, 2인인 경우에는 110% 이하일 것)]\n"
+              "[표 1]\n④ 총자산요건 배제\n- 9 -")
+    result = _normalize([_general_income()], pages=[f"{first}\n{first}", f"{second}\n{second}"])
+
+    assert _common(result) == []
+    assert len(_waived_warnings(result)) == 1
+
+
+_GENERAL_INCOME_SENTENCE = "해당 세대의 월평균소득이 전년도 도시근로자 가구원수별 가구당 월평균소득의 100% 이하"
+
+
+@pytest.mark.parametrize("page, requirement", [
+    # 항목 머리가 그 기준을 배제한다고 적지 않았다. 괄호 안 문구가 이번 모집의 요건일 수 있다.
+    (f"③ 소득요건\n[일반요건 : {_GENERAL_INCOME_SENTENCE}]\n④ 혼인 중이 아닐 것", _general_income(_GENERAL_INCOME_SENTENCE)),
+    # 소득을 배제한 항목의 괄호다. 자산까지 배제했다는 근거가 아니다.
+    ("③ 소득요건 배제\n[일반요건 : 월평균소득의 100% 이하이고 총 자산가액 합산기준이 25,100만원 이하]\n④ 혼인 중이 아닐 것",
+     {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "25,100만원", "text": "총 자산가액 합산기준이 25,100만원 이하"}),
+    # 같은 문구가 괄호 밖에도 요건으로 적혀 있다(소득을 배제하지 않은 다른 계층). 모델이 어느 쪽을 옮겼는지 알 수 없다.
+    (f"③ 소득요건 배제\n[일반요건 : {_GENERAL_INCOME_SENTENCE}]\n■ 고령자 계층\n① {_GENERAL_INCOME_SENTENCE}",
+     _general_income(_GENERAL_INCOME_SENTENCE)),
+    # 일반요건 괄호가 다음 번호 항목 전에 닫히지 않았다. 어디까지가 일반요건인지 알 수 없다.
+    ("④ 총자산요건 배제\n(일반요건: 해당세대가 보유하고 있는 총 자산가액 합산기준이 25,100만원 이하이고\n⑤ 혼인 중이 아닐 것",
+     {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "25,100만원", "text": "총 자산가액 합산기준이 25,100만원 이하"}),
+])
+def test_requirement_is_kept_when_its_text_is_not_only_inside_the_general_rule_bracket_of_an_item_waiving_that_kind(page, requirement):
+    """빼는 근거가 모자라면 요건을 그대로 판정에 쓴다. 뺀 요건은 판정을 넓히므로 배제가 원문으로 확인될 때만 뺀다."""
+    result = _normalize([requirement], pages=[page])
+
+    [kept] = _common(result)
+    assert kept["kind"] == requirement["kind"]
+    assert (kept.get("percent"), kept.get("maximumKrw")) == ((100, None) if kept["kind"] == "INCOME" else (None, 251_000_000))
+    assert _waived_warnings(result) == []
+
+
+def test_general_rule_requirement_that_is_an_option_of_another_requirement_is_not_dropped():
+    """선택 요건(ANY_OF)의 선택지를 빼면 남은 선택지만으로 판정된다. 선택지로 쓰인 요건은 건드리지 않는다."""
+    result = _normalize([
+        {"kind": "ANY_OF", "text": "아래 중 하나에 해당하는 자", "options": ["r2", "r3"]},
+        _general_income(_GENERAL_INCOME_SENTENCE),
+        {"kind": "OTHER", "text": "소득이 있는 업무에 종사중인 자"},
+    ], routes=[{"name": "청년", "supplyTarget": "청년", "requires": ["r1"]}],
+        pages=[f"아래 중 하나에 해당하는 자\n소득이 있는 업무에 종사중인 자\n③ 소득요건 배제\n[일반요건 : {_GENERAL_INCOME_SENTENCE}]"])
+
+    [any_of] = result.data["targets"][0]["requirements"]
+    assert [option["kind"] for option in any_of["options"]] == ["INCOME", "OTHER"]
+    assert _waived_warnings(result) == []
+
+
 _TAPSEOK_INCOME_PAGE = (
     "• 자산기준 가산 - 출산자녀 수 가산 항목 및 비율 : 출산자녀 2인 이상 20% 가산, 출산자녀 1인 10% 가산\n"
     "월평균소득 70% 이하까지 신청가능\n"
