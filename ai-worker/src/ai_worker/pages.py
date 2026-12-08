@@ -25,6 +25,8 @@ _FORM_PREFIXES = ("[별지", "[붙임", "[서식")
 _HEADING = re.compile(r"(?m)^\s*\d{1,2}\.\s*([가-힣][^\n]{0,100})")
 # 가로 한 장에 두 쪽을 모아 찍은 공고는 오른쪽 쪽의 제목이 왼쪽 쪽 글과 같은 줄에 넓은 공백을 두고 이어진다. 제목은 넓은 공백 앞에서 끝난다.
 _HEADING_ACROSS_COLUMNS = re.compile(r"(?m)(?:^\s*|[ \t]{8,})\d{1,2}\.\s*([가-힣](?:(?![ \t]{8,})[^\n]){0,100})")
+# GH 공고는 절 제목을 ' 4  신 청 자 격'처럼 번호 뒤에 마침표 없이 적는다. 표 칸의 '1 인', '2 순위'도 같은 꼴이라 줄 맨 앞에서만 읽는다.
+_HEADING_WITHOUT_PERIOD = re.compile(r"(?m)^[ \t]*\d{1,2}[ \t]+([가-힣][^\n]{0,100})")
 _SECTION_TITLE = re.compile(
     r"^(?:공급대상|공급계획|임대대상|임대조건|신청자격|입주자격|입주자선정|공급일정|신청방법|"
     r"신청서류|제출서류|서류|예비입주자|당첨자|계약|무주택|유의사항|기타|문의처|임대센터|단지|거주기간)"
@@ -154,13 +156,15 @@ def _section_heading(text: str) -> tuple[bool, bool] | None:
     return None
 
 
-def numbered_headings(text: str, across_columns: bool = False) -> list[tuple[str, bool]]:
+def numbered_headings(text: str, across_columns: bool = False, without_period: bool = False) -> list[tuple[str, bool]]:
     """쪽에서 '3. 신청자격'처럼 번호로 시작하는 줄의 제목(공백 없이)과 그 줄 앞에 다른 글이 있는지를 순서대로 돌려준다.
     목차 항목은 절이 아니라 뺀다. 본문의 번호 목록도 들어 있으므로 절인지는 제목 낱말로 가린다.
-    across_columns이면 줄 가운데에서 넓은 공백 뒤에 시작하는 제목(모아 찍은 쪽의 오른쪽 쪽 제목)도 읽는다."""
+    across_columns이면 줄 가운데에서 넓은 공백 뒤에 시작하는 제목(모아 찍은 쪽의 오른쪽 쪽 제목)도 읽는다.
+    without_period이면 번호 뒤에 마침표가 없는 줄('4  신 청 자 격')도 읽는다."""
     collapsed = _REPEATED.sub(r"\1", text)
+    patterns = [_HEADING_ACROSS_COLUMNS if across_columns else _HEADING] + ([_HEADING_WITHOUT_PERIOD] if without_period else [])
     headings = []
-    for match in (_HEADING_ACROSS_COLUMNS if across_columns else _HEADING).finditer(collapsed):
+    for match in sorted((match for pattern in patterns for match in pattern.finditer(collapsed)), key=lambda found: found.start()):
         if re.search(r"[·.]{5,}", match[1]):
             continue
         prefix = _LEADING_PAGE_NUMBER.sub("", _PageText.of(collapsed[:match.start()]).compact, count=1)

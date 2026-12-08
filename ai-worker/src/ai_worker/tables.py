@@ -138,6 +138,8 @@ class DetectedTable:
     bbox: tuple[float, float, float, float]
     supply: bool = False
     ambiguous: bool = False
+    # 표 상자 안의 글자가 모두 칸에 들어 있는지. 표 인식기가 칸을 놓치면(병합으로 본 자리, 잡지 못한 열) 그 글자는 cells에 없다.
+    complete: bool = True
 
 
 def _table_field_columns(rows: list[list[str | None]], row_index: int | None = None) -> dict[str, int]:
@@ -561,6 +563,8 @@ class NoticeTable:
 
     bbox: tuple[float, float, float, float]
     text: str
+    # DetectedTable.complete와 같다. False면 text에 표 안 글자가 일부 빠져 있다.
+    complete: bool = True
 
 
 @dataclass(frozen=True)
@@ -602,7 +606,7 @@ def page_tables(page: pymupdf.Page, page_number: int, previous: SupplyContinuati
     return PageTables(
         failed=failed,
         table_boxes=[table.bbox for table in detected],
-        notice_tables=[NoticeTable(table.bbox, _render_table(table.cells, index))
+        notice_tables=[NoticeTable(table.bbox, _render_table(table.cells, index), table.complete)
                        for index, table in enumerate(detected, 1) if not table.supply or table.ambiguous],
         supply_tables=supply_tables,
         complex_candidates=candidates,
@@ -628,7 +632,19 @@ def detected_tables(page: pymupdf.Page) -> tuple[list[DetectedTable], bool]:
 
 
 def _detected(page: pymupdf.Page, table) -> DetectedTable:
-    return DetectedTable(_table_cells(page, table), tuple(getattr(table, "bbox", page.rect)))
+    bbox = tuple(getattr(table, "bbox", page.rect))
+    return DetectedTable(_table_cells(page, table), bbox, complete=_holds_all_text(page, table, bbox))
+
+
+def _holds_all_text(page: pymupdf.Page, table, bbox: tuple[float, float, float, float]) -> bool:
+    """표 상자 안의 낱말이 모두 어느 칸 안에 있는지."""
+    box = pymupdf.Rect(bbox)
+    cells = [pymupdf.Rect(rect) for row in table.rows for rect in row.cells if rect is not None]
+    for word in page.get_text("words"):
+        center = pymupdf.Point((word[0] + word[2]) / 2, (word[1] + word[3]) / 2)
+        if box.contains(center) and not any(cell.contains(center) for cell in cells):
+            return False
+    return True
 
 
 def _looks_like_supply_grid(cells: list[list[str | None]]) -> bool:
@@ -655,7 +671,7 @@ def _mark_supply_tables(tables: list[DetectedTable], page_number: int,
         )
         wide_data = columns >= 5 and (area_values >= 2 or money_values >= 3)
         supply = explicit or continued or wide_data
-        marked.append(DetectedTable(table.cells, table.bbox, supply, wide_data and not explicit and not continued))
+        marked.append(replace(table, supply=supply, ambiguous=wide_data and not explicit and not continued))
     return marked
 
 

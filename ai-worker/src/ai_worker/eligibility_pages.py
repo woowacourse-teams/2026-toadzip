@@ -13,12 +13,13 @@ import pymupdf
 from ai_worker import pages, tables
 
 # 신청할 수 있는 사람을 적는 절. 영구임대·국민임대는 '입주자 선정방법'의 순위 표가 신청 가능한 사람(가~타목)을 나열한다.
-_ELIGIBILITY_TITLE = re.compile(r"^(?:신청자격|입주자격|입주대상|신청대상|입주자선정|선정기준|선정방법)")
+# '입주자격검증 절차 및 소명'은 자격을 확인하는 절차를 적은 절이라 신청자격 절로 보지 않는다.
+_ELIGIBILITY_TITLE = re.compile(r"^(?:신청자격|입주자격(?!검증)|입주대상|신청대상|입주자선정|선정기준|선정방법)")
 # 다른 절 이름과 함께 적힌 신청자격 절 제목('공급대상 및 신청자격'). 문장으로 이어지는 번호 항목과 가리려고 짧은 제목만 본다.
-_JOINT_TITLE = re.compile(r"신청자격|입주자격")
+_JOINT_TITLE = re.compile(r"신청자격|입주자격(?!검증)")
 _JOINT_TITLE_LENGTH = 20
 # pages의 절 제목 낱말에 없지만 신청자격 절 바로 뒤에 자주 오는 절
-_OTHER_TITLE = re.compile(r"^(?:모집일정|신청일정)")
+_OTHER_TITLE = re.compile(r"^(?:모집일정|신청일정|사회보장정보시스템)")
 # 고른 절 사이에 낀 쪽이 이만큼 이하면 함께 읽는다(신청자격과 선정방법 사이의 소득·자산 기준표 절).
 _MAX_GAP = 3
 # 사이에 낀 쪽이 제출서류 절이면 읽지 않는다. 자격 요건이 없고 서류 표가 길다.
@@ -68,7 +69,13 @@ def read(document: pymupdf.Document, texts: list[str], selected: pages.PromptPag
 
 
 def section_pages(texts: list[str]) -> list[int]:
-    """신청자격 절이 걸친 원본 쪽 번호. 절은 제목 쪽부터 다음 절 제목이나 서식 쪽 앞까지다. 절 제목이 없으면 빈 목록이다."""
+    """신청자격 절이 걸친 원본 쪽 번호. 절은 제목 쪽부터 다음 절 제목이나 서식 쪽 앞까지다. 절 제목이 없으면 빈 목록이다.
+    '3. 신청자격' 꼴 제목이 없을 때만 마침표 없는 제목(' 4  신 청 자 격')으로 다시 찾는다. 표 칸의 '1 단지', '2 계약'이
+    절 제목으로 읽혀 마침표 꼴 공고의 절이 중간에 끊기지 않게 하려는 것이다."""
+    return _section_pages(texts, without_period=False) or _section_pages(texts, without_period=True)
+
+
+def _section_pages(texts: list[str], without_period: bool) -> list[int]:
     chosen: set[int] = set()
     documents: set[int] = set()
     opened: int | None = None
@@ -77,7 +84,7 @@ def section_pages(texts: list[str]) -> list[int]:
         if not pages.is_body_page(text):
             opened = _close(chosen, opened, index - 1)
             continue
-        for title, continued in pages.numbered_headings(text, across_columns=True):
+        for title, continued in pages.numbered_headings(text, across_columns=True, without_period=without_period):
             wanted = bool(_ELIGIBILITY_TITLE.match(title)) or _is_joint_title(title)
             if not wanted and not pages.is_section_title(title) and not _OTHER_TITLE.match(title):
                 continue
@@ -112,8 +119,10 @@ def _close(chosen: set[int], opened: int | None, last: int) -> None:
 
 def _reading_order_text(page: pymupdf.Page, found: tables.PageTables) -> str:
     """표 밖 줄과 본문에 딸린 표를 제자리에 둔다. 공급표는 공급 단계가 읽으므로 뺀다.
+    칸에 담기지 않은 글자가 있는 표는 칸 글로 바꾸면 그 글자(자산표의 자동차가액 열)가 사라지므로 줄 글 그대로 둔다.
     가로 쪽에서 가운데를 가로지르는 줄이 없고 양쪽에 글이 있으면 두 쪽을 모아 찍은 것으로 보고 왼쪽 단을 먼저 읽는다."""
-    boxes = [pymupdf.Rect(box) for box in found.table_boxes]
+    torn = {table.bbox for table in found.notice_tables if not table.complete}
+    boxes = [pymupdf.Rect(box) for box in found.table_boxes if box not in torn]
     lines: dict[tuple[int, int], list[tuple[int, float, float, float, str]]] = {}
     for word in page.get_text("words", sort=True):
         x0, y0, x1, y1, value, block, line, word_index = word[:8]
@@ -124,7 +133,7 @@ def _reading_order_text(page: pymupdf.Page, found: tables.PageTables) -> str:
     items = [(min(word[1] for word in words), min(word[2] for word in words), max(word[3] for word in words),
               " ".join(word[4] for word in sorted(words)))
              for words in lines.values()]
-    items += [(table.bbox[0], table.bbox[1], table.bbox[2], table.text) for table in found.notice_tables]
+    items += [(table.bbox[0], table.bbox[1], table.bbox[2], table.text) for table in found.notice_tables if table.complete]
     middle = page.rect.width / 2
     two_up = (page.rect.width > page.rect.height
               and not any(left < middle - _GUTTER and right > middle + _GUTTER for left, _, right, _ in items)
