@@ -53,8 +53,7 @@
   background: var(--ds-color-surface);
 }
 
-.admin-brand,
-.admin-header-account {
+.admin-brand {
   display: flex;
   gap: 12px;
   align-items: center;
@@ -469,7 +468,6 @@
 @media (max-width: 600px) {
   .admin-header { flex-wrap: wrap; gap: 12px; }
   .admin-brand { flex-basis: 100%; }
-  .admin-header-account { width: 100%; justify-content: space-between; }
   .admin-header button { white-space: nowrap; flex-shrink: 0; }
 }
 }

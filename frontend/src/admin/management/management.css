@@ -1,7 +1,6 @@
 
 .admin-layout { min-height:100vh; display:grid; grid-template-columns:210px minmax(0,1fr); grid-template-rows:auto 1fr; background:var(--ds-color-surface-subtle); color:var(--ds-color-text); }
 .admin-header {grid-column:1/-1; padding:16px 28px; min-height:64px;}
-.admin-layout-error {grid-column:1/-1;}
 .admin-navigation {display:flex; flex-direction:column; gap:32px; padding:28px 16px; background:var(--ds-color-surface); border-right:1px solid var(--ds-color-divider); border-bottom:0; overflow:visible;}
 .admin-nav-group {display:flex; flex-direction:column; gap:8px;}
 .admin-nav-group>span {padding:0 12px 8px; color:var(--ds-color-label); font-size:var(--admin-text-label); font-weight:var(--admin-weight-strong);}

@@ -1,7 +1,8 @@
 .filters { margin-block: var(--ds-space-4) var(--ds-space-6); min-width: 0; }
 .row, .more { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ds-space-3); }
 .row { margin: 0; padding: 0; border: 0; background: transparent; }
-.filters .search { position: relative; flex: 1 1 240px; max-width: 460px; min-width: 180px; }
+/* 검색창은 옆 선택 상자들과 한 줄에 같은 높이로 두고, 폭은 검색어 한 줄이 들어갈 만큼만 쓴다. */
+.filters .search { position: relative; flex: 0 1 280px; max-width: 280px; min-width: 180px; }
 /* 작업공간의 입력 규칙(.workspace input, 같은 우선순위·뒤에 불러옴)보다 앞서야 아이콘 자리 여백과 작은 글씨가 남는다. 선택 상자·포커스 테두리도 같다. */
 .filters[class] .search input { width: 100%; height: var(--admin-control-height); padding: 0 44px 0 16px; border: 1px solid var(--ds-color-border-base); border-radius: var(--admin-radius-control); background: var(--ds-color-surface); font-size: var(--admin-text-meta); }
 .filters .search button { position: absolute; right: 2px; top: 2px; width: var(--admin-control-height-sm); height: var(--admin-control-height-sm); min-height: 0; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--ds-color-muted); }

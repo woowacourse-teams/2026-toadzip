@@ -1,7 +1,9 @@
 /* 검색과 보관 탭은 페이지에 놓고 결과 표만 흰 표면으로 구분한다. */
 .page { --admin-list-inset: 24px; min-width: 0; container-type: inline-size; box-sizing: border-box; padding: 0 0 16px; background: transparent; }
 .results { position: relative; min-width: 0; }
-.results .resultCount { margin: 0 0 12px; font-size: var(--admin-text-label); color: var(--ds-color-muted); }
+.resultBar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.resultBar > :last-child:not(p) { margin-left: auto; }
+.results .resultCount { margin: 0; font-size: var(--admin-text-label); color: var(--ds-color-muted); }
 .loading { position: absolute; top: 0; right: 0; z-index: 4; margin: 0; padding: 8px 12px; background: var(--ds-color-surface); color: var(--ds-color-label); border: 1px solid var(--ds-color-divider); border-radius: var(--admin-radius-control); font-size: var(--admin-text-meta); }
 .scroll { --name-width: 280px; max-width: none; max-height: 65vh; overflow: auto; margin-inline: 0; border: 0; border-top: 1px solid var(--ds-color-divider); border-bottom: 1px solid var(--ds-color-divider); border-radius: 0; background: var(--ds-color-surface); scrollbar-color: var(--ds-color-border-base) var(--ds-color-surface-subtle); scrollbar-width: thin; }
 .fixedHeight { min-height: 260px; }

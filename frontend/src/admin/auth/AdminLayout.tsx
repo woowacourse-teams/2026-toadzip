@@ -21,7 +21,7 @@ function MenuIcon({ kind }: { kind: AdminIconName }) {
 }
 
 export function AdminLayout() {
-  const { logout, session } = useAdminAuth()
+  const { logout } = useAdminAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const menuId = useId()
@@ -74,12 +74,7 @@ export function AdminLayout() {
           <AdminIcon name={menuOpen ? 'close' : 'menu'} size={18} />
           메뉴
         </button>
-        <div className="admin-header-account">
-          <span title={session?.loginIdentifier}>{session?.loginIdentifier}</span>
-          <button onClick={handleLogout} type="button">로그아웃</button>
-        </div>
       </header>
-      {error ? <p className="form-error admin-layout-error" role="alert">{error}</p> : null}
       <nav id={menuId} className="admin-navigation" aria-label="관리자 메뉴" data-open={menuOpen}
         onKeyDown={event => { if (event.key === 'Escape' && menuOpen) { setMenuOpen(false); menuButton.current?.focus() } }}>
         <div className="admin-nav-group"><span>매일 하는 작업</span>
@@ -87,10 +82,18 @@ export function AdminLayout() {
         </div>
         <details className={styles.navTools} {...groupProps('source')}><summary>수집·원천 도구<AdminIcon name="chevronDown" size={16} className={styles.navChevron} /></summary><div className="admin-nav-group">{sourceLinks.map(([path, label]) => <NavLink key={path} to={path} aria-label={label}><MenuIcon kind={extraIcons[label]} /><span className={styles.menuLabel}>{label}</span></NavLink>)}</div></details>
         <details className={styles.navTools} {...groupProps('member')}><summary>회원·알림<AdminIcon name="chevronDown" size={16} className={styles.navChevron} /></summary><div className="admin-nav-group">{memberLinks.map(([path, label]) => <NavLink key={path} to={path} aria-label={label}><MenuIcon kind={extraIcons[label]} /><span className={styles.menuLabel}>{label}</span></NavLink>)}</div></details>
+        {/* 계정과 로그아웃은 메뉴 맨 아래에 둔다. 본문 위에 머리 띠를 따로 두지 않아 본문이 화면 위에서 바로 시작한다. */}
+        <div className={styles.account}>
+          <button className={styles.logoutButton} onClick={handleLogout} type="button" aria-label="로그아웃" title="로그아웃">
+            <AdminIcon name="logout" size={16} />
+            <span className={styles.logoutLabel}>로그아웃</span>
+          </button>
+        </div>
       </nav>
       {/* 모바일 서랍 메뉴 뒤 배경. 누르면 메뉴를 닫는다(키보드는 Escape로 닫는다). */}
       {menuOpen ? <div className={styles.backdrop} aria-hidden="true" onClick={() => { setMenuOpen(false); menuButton.current?.focus() }} /> : null}
       <main className="admin-content" id="admin-main">
+        {error ? <p className="form-error admin-layout-error" role="alert">{error}</p> : null}
         <FailureReturnLink />
         <Outlet />
         <UnsavedChangesDialog />
