@@ -152,7 +152,7 @@ it('등록된 단지가 없다고 나오면 이름 검색 결과가 있어도 �
   const group = await screen.findByRole('group', { name: `PDF 단지 ${name}` })
   const registration = within(group).getByRole('group', { name: '주택형 1 새 단지 등록' })
   expect(within(registration).getByDisplayValue(name)).toBeVisible()
-  expect(within(registration).getByDisplayValue('300')).toBeVisible()
+  expect(within(registration).getByLabelText('전체 세대수')).toHaveValue(300)
   expect(await within(group).findByText('같은 이름 단지')).toBeVisible()
 })
 

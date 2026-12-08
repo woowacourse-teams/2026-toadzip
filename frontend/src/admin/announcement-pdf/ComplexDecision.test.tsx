@@ -79,7 +79,7 @@ it('단지명 열이 없는 공급표는 PDF 단지 개요가 하나뿐이면 �
 
   expect(await screen.findByText(/인천광역시 미추홀구 학익동 757 · 주택형/)).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: '찾는 단지가 없으면 새 단지 등록' }))
-  expect(screen.getByLabelText('주소(도로명 또는 지번)')).toHaveValue('인천광역시 미추홀구 학익동 757')
+  expect(screen.getByLabelText('주소 검색')).toHaveValue('인천광역시 미추홀구 학익동 757')
   expect(screen.getByLabelText('전체 세대수')).toHaveValue(1581)
   expect(screen.getByLabelText('단지명')).toHaveValue('학익 SK VIEW')
 })
