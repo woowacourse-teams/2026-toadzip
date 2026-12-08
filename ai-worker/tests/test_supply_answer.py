@@ -1,6 +1,6 @@
 """공급 단계 모델이 공급표 모양(주택형·공급대상·수량 칸·금액 칸)으로 답하면 쪽 표와 대조해 공급표가 되는 규칙."""
 
-from ai_worker import pages
+from ai_worker import checks, pages
 from conftest import model_supply, readable
 from test_supply_assembly import table_pages
 
@@ -143,6 +143,8 @@ def test_a_member_naming_nothing_in_the_answer_is_dropped_with_a_warning():
         "공급 단계 응답 quotas[1]의 멤버 ['h8']가 가리키는 주택형·공급대상이 없어 그 멤버를 뺐습니다.",
         "공급 단계 응답 quotas[1]의 종류(kind)나 멤버를 읽지 못해 그 수량을 뺐습니다.",
         "공급 단계 응답 quotas[2]의 종류(kind)나 멤버를 읽지 못해 그 수량을 뺐습니다."]
+    # 모델 답을 읽지 못해 주택형·수량을 뺐으니 모집 수가 빠졌을 수 있어 자동 공개를 보류한다.
+    assert all(checks.holds_publication(warning) for warning in result.warnings[:5])
 
 
 def test_a_housing_type_without_targets_is_one_everyone_cell_and_keeps_its_count():

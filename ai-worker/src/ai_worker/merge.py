@@ -206,7 +206,7 @@ def _merge_complexes(sheet: SupplySheet, supply: list[dict], notice: list[dict])
                         conflicted_fields.add(field)
                         reason = "표·본문 단계의 값이 달라 미확인으로 남김"
                         unresolved.append({"path": f"complexes[{index}].{field}", "reason": reason})
-                        warnings.append(f"complexes[{index}].{field}: {reason}")
+                        warnings.append(checks.PdfDefect(f"complexes[{index}].{field}: {reason}"))
                     elif record[field] is None:
                         record[field] = value
         merged.append(record)

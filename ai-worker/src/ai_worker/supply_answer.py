@@ -29,7 +29,7 @@ class _Draft:
         self.items: list[DraftCell] = []
         self.cell_at: dict[tuple[str, str | None], int] = {}
         self.warnings: list[str] = [
-            f"공급 단계 응답 housingTypes[{at}]에 key가 없어 그 주택형을 뺐습니다."
+            checks.PdfDefect(f"공급 단계 응답 housingTypes[{at}]에 key가 없어 그 주택형을 뺐습니다.")
             for at, value in enumerate(checks.objects(data.get("housingTypes"))) if not _key(value)]
 
     def build(self) -> tuple[Draft, list[str]]:
@@ -54,7 +54,7 @@ class _Draft:
         cells = []
         members = value.get("members")
         if not isinstance(members, list):
-            self.warnings.append(f"공급 단계 응답 {name}[{at}]의 members가 목록이 아니라 그 값을 뺐습니다.")
+            self.warnings.append(checks.PdfDefect(f"공급 단계 응답 {name}[{at}]의 members가 목록이 아니라 그 값을 뺐습니다."))
             members = []
         for member in members:
             pair = (*member, None)[:2] if isinstance(member, list) and len(member) in (1, 2) \
@@ -62,7 +62,7 @@ class _Draft:
             if pair and pair[0] in self.type_keys and (pair[1] is None or pair[1] in self.targets):
                 cells.append(pair)
             else:
-                self.warnings.append(f"공급 단계 응답 {name}[{at}]의 멤버 {member}가 가리키는 주택형·공급대상이 없어 그 멤버를 뺐습니다.")
+                self.warnings.append(checks.PdfDefect(f"공급 단계 응답 {name}[{at}]의 멤버 {member}가 가리키는 주택형·공급대상이 없어 그 멤버를 뺐습니다."))
         return cells
 
     def _expand(self, cells: list[tuple[str, str | None]]) -> list[tuple[str, str | None]]:
@@ -120,7 +120,7 @@ class _Draft:
     def _quota(self, at: int, quota: dict, cells: list[tuple[str, str | None]], by_type: bool) -> list[SharedCount]:
         kind, count, row_ids = quota.get("kind"), quota.get("count"), _row_ids(quota)
         if not isinstance(kind, str) or kind not in _CELL_FIELDS or not cells:
-            self.warnings.append(f"공급 단계 응답 quotas[{at}]의 종류(kind)나 멤버를 읽지 못해 그 수량을 뺐습니다.")
+            self.warnings.append(checks.PdfDefect(f"공급 단계 응답 quotas[{at}]의 종류(kind)나 멤버를 읽지 못해 그 수량을 뺐습니다."))
             return []
         types = list(dict.fromkeys(owner for owner, _ in cells))
         whole_types = all(self._type_cells(key) <= set(cells) for key in types)

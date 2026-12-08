@@ -467,3 +467,54 @@ def test_an_lh_type_with_no_matching_name_or_area_is_warned_once():
 def test_a_trailing_note_in_parentheses_does_not_make_a_type_missing():
     # 공급표가 31AS (주거약자용)으로 적고 결과가 31AS로 냈다. 화면도 끝 괄호를 떼고 주택형을 짝짓는다.
     assert checks.missing_housing_types(sheet(("31AS", 31.96, [])), cells(("P4:T1:R2", "31AS (주거약자용)", None)), []) == []
+
+
+def held(warnings):
+    return [warning for warning in warnings if checks.holds_publication(warning)]
+
+
+def test_only_pdf_defects_among_the_review_warnings_hold_publication():
+    case = response(
+        announcement={"name": "사천벌리1 영구임대주택 예비입주자 모집", "postedDate": "2026-10-16",
+                      "applicationStartDate": "2026-10-28T09:00:00", "applicationEndDate": "2026-10-30",
+                      "winnerAnnouncementDate": "2027-01-22"},
+        complexes=[{"sourceComplexName": "사천벌리1 영구임대주택 예비입주자 모집"}],
+        rows=[row("26.37", 13.5, 39.87, "2025-06", "「가」군", complex_name="사천벌리1")],
+        cites=[(0, 1, "26.37 20")], shared=[([0], 20, 0, "20")],
+        evidence=[{"path": "receptionPlaces[0]", "page": 7, "quote": "x"}],
+    )
+
+    warnings = review(case, pages=[1], texts=["26.37 13.5"], rental_rows=2)
+
+    assert sorted(held(warnings)) == sorted([
+        "사천벌리1 26.37: 근거 인용문의 20이(가) 1쪽 원문에 없음",
+        "공통 수량(사천벌리1 26.37): 첨부한 쪽 범위를 벗어난 근거 쪽 번호(0)",
+        "receptionPlaces[0]: 첨부한 쪽 범위를 벗어난 근거 쪽 번호(7)",
+        "공급표: 공급대상 1개가 임대조건표 2줄보다 적어 빠진 대상이 있을 수 있음",
+        "announcement.applicationStartDate: 날짜 형식이 아님(2026-10-28T09:00:00)",
+        "complexes[0].sourceComplexName: 단지명이 공고 제목 전체와 같음",
+        "사천벌리1 26.37 공급대상: 표기 규칙 위반(「가」군)",
+    ])
+    # 면적 숫자만 있는 이름, 공용·공급면적 중복, 이른 입주 연월은 경고로만 남는다.
+    assert len(warnings) == len(held(warnings)) + 3
+
+
+def test_lh_comparison_warnings_do_not_hold_publication():
+    case = response(rows=[row(housing_type="24A", count=10), row(housing_type="30", count=5, area=30.0)],
+                    cites=[(0, 1, "24 24.72 10")])
+    lh_rows = [lh("24A", "24.72", "12"), lh("39", "39.00", "")]
+
+    warnings = review(case, texts=["24 24.72 10"] + [""] * 9, lh_rows=lh_rows)
+    warnings += checks.missing_housing_types({"housingTypes": [{"name": "24A", "exclusiveArea": 24.72}]}, {}, lh_rows)
+
+    assert any("LH" in warning for warning in warnings)
+    assert held(warnings) == []
+
+
+def test_missing_source_table_housing_type_holds_but_the_lh_one_does_not():
+    warnings = checks.missing_housing_types(
+        {"housingTypes": [{"name": "29", "exclusiveArea": 29.39}]},
+        {"P3:T1:R2": {"housingType": "37"}}, [lh("44A", "44.10")])
+
+    assert len(warnings) == 2
+    assert [checks.holds_publication(warning) for warning in warnings] == [True, False]
