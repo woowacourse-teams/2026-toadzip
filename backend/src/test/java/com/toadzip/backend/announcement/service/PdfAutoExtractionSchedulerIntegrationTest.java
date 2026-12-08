@@ -47,6 +47,7 @@ import com.toadzip.backend.announcement.repository.external.AnnouncementAttachme
 import com.toadzip.backend.announcement.service.PdfPublicationFixture.Candidate;
 import com.toadzip.backend.eligibility.dto.EligibilityRequests.DraftFromExtraction;
 import com.toadzip.backend.eligibility.dto.EligibilityResponses.ExtractionDraft;
+import com.toadzip.backend.eligibility.exception.EligibilityDraftUnavailableException;
 import com.toadzip.backend.eligibility.service.EligibilityExtractionDraftService;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.Address;
@@ -1028,6 +1029,37 @@ class PdfAutoExtractionSchedulerIntegrationTest {
             assertThat(decision.get("reason")).isEqualTo("공고와 신청자격 공개 완료");
         });
         verify(eligibilityDrafts).create(eq(candidate.notice().getId()), any(DraftFromExtraction.class), anySet());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"extractionMissing", "draftRejected"})
+    void 이미_공개된_공고는_신청자격을_함께_공개하지_못해도_공급표를_확정하고_신청자격만_검수로_남긴다(String scenario) {
+        Candidate candidate = fixture.candidate();
+        long id = candidate.notice().getId();
+        change(id, "release_status = 'PUBLISHED'");
+        ObjectNode tree = fixture.passedExtraction(candidate);
+        if (scenario.equals("extractionMissing")) {
+            tree.withObject("publicationReview").put("eligibilityPublishable", false);
+        } else {
+            doThrow(new EligibilityDraftUnavailableException("관리자 화면용 거절 문구")).when(eligibilityDrafts)
+                    .create(anyLong(), any(DraftFromExtraction.class), anySet());
+        }
+        long job = fixture.succeededJob(candidate, tree);
+
+        publication.process();
+
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.get("outcome")).isEqualTo("CONFIRMED");
+            assertThat(decision.get("eligibility_status")).isEqualTo("REVIEW");
+            assertThat(decision.get("reason")).isEqualTo(scenario.equals("extractionMissing")
+                    ? "공고 보정 완료 · 신청자격을 추출하지 못했습니다. 신청자격을 확인하세요."
+                    : "공고 보정 완료 · 신청자격을 함께 공개하지 못했습니다. 신청자격 조건과 대상 연결을 확인하세요.");
+        });
+        Announcement notice = announcements.findById(id).orElseThrow();
+        assertThat(notice.isSupplyConfirmed()).isTrue();
+        assertThat(published(notice)).isTrue();
+        assertThat(jdbc.sql("SELECT household_count FROM supply_quotas WHERE announcement_id = ?").param(id)
+                .query(Integer.class).list()).containsExactly(5);
     }
 
     @Test

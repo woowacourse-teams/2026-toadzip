@@ -2,6 +2,7 @@ package com.toadzip.backend.announcement.controller;
 
 import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrection;
+import com.toadzip.backend.announcement.service.AnnouncementCorrectionApplyService;
 import com.toadzip.backend.announcement.service.AnnouncementJsonCorrectionService;
 import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/announcements/{id}/json-corrections")
 public class AnnouncementJsonCorrectionController {
     private final AnnouncementJsonCorrectionService service;
+    private final AnnouncementCorrectionApplyService applies;
     private final WriteOwnershipService ownership;
 
     @GetMapping
@@ -35,10 +37,10 @@ public class AnnouncementJsonCorrectionController {
     }
 
     @PostMapping
-    public ApiResponse<AnnouncementJsonCorrection.Workspace> apply(@PathVariable long id,
+    public ApiResponse<AnnouncementJsonCorrection.Applied> apply(@PathVariable long id,
             @Valid @RequestBody AnnouncementJsonCorrection.Apply request, Principal principal) {
         try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(service.apply(id, request, principal.getName()));
+            return new ApiResponse<>(applies.apply(id, request, principal.getName()));
         }
     }
 }

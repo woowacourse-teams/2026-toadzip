@@ -137,7 +137,13 @@ class PdfPublicationService {
         }
         require(downloaded.get().equals(job.getPdfSha256()), "공고문 PDF 내용이 변경되었습니다.");
         try (var lease = acquireOwnership()) {
-            transactions.executeWithoutResult(status -> decide(job, input, tree, mode));
+            try {
+                transactions.executeWithoutResult(status -> decide(job, input, tree, mode, null));
+            } catch (EligibilityUnavailable unavailable) {
+                // 이미 공개된 공고라 신청자격을 만들지 못한 것만으로 공급표 확정까지 막지 않는다. 되돌린 판정을 신청자격 없이 다시 한다.
+                log.warn("event=pdf.publication.eligibility_skipped jobId={}", jobId, unavailable);
+                transactions.executeWithoutResult(status -> decide(job, input, tree, mode, unavailable.getMessage()));
+            }
         }
     }
 
@@ -197,7 +203,13 @@ class PdfPublicationService {
         return sinceCompleted.compareTo(RETRY_WINDOW) <= 0;
     }
 
-    private void decide(PdfExtractionJob job, PdfExtractionInput input, JsonNode tree, PublicationMode mode) {
+    /**
+     * 신청자격은 공고와 한 트랜잭션에서 함께 공개한다. 아직 공개 전인 공고는 신청자격을 함께 공개할 수 없으면 공고도 보류한다. 이미 공개된
+     * 공고는 보류해도 함께 공개되지 않으므로 공급표 확정은 진행하고 신청자격만 검수로 남긴다(사용자 결정: 확정은 진행).
+     * eligibilitySkipped가 있으면 신청자격을 만들지 않고 그 사유로 남긴다. 이미 공개된 공고에서 신청자격 작성이 거절된 뒤 다시 판정할 때 쓴다.
+     */
+    private void decide(PdfExtractionJob job, PdfExtractionInput input, JsonNode tree, PublicationMode mode,
+            String eligibilitySkipped) {
         long jobId = job.getId();
         if (!decisions.claim(jobId)) {
             return;
@@ -250,14 +262,13 @@ class PdfPublicationService {
             require(!correction && PDF_DATES.contains(field.field()) || fillsEmpty(field),
                     "기존 값과 PDF가 다릅니다: " + field.field());
         }
-        // 신청자격은 공고와 한 트랜잭션에서 함께 공개한다. 함께 공개할 수 없는 공고는 공고도 보류해, 운영자가 보정을 적용할 때
-        // 함께 공개한다(공고 보정이 보류된 공고와 같은 규칙). 원문으로 뜻을 확인하지 못한 요건은 목록으로 내릴 뿐 막지 않는다.
-        // 신청자격의 나이·기간은 공고의 공고일로 계산한다. 정정공고는 수집한 공고일이 정정을 낸 날이라 공고문의 모집공고일과
-        // 다르면 기준일이 어긋나므로 사람이 기준일을 확인하게 남긴다.
-        require(samePostedDate, "정정공고의 공고일이 공고문의 모집공고일과 다릅니다. 신청자격 기준일을 확인하세요.");
-        require(tree.path("publicationReview").path("eligibilityPublishable").booleanValue(false),
-                "신청자격을 추출하지 못했습니다. 신청자격을 확인하세요.");
-        require(rules.draft(id) == null && rules.published(id) == null, "기존 신청자격 검토본이 있습니다.");
+        // 함께 공개할 수 없는 미공개 공고는 공고도 보류해, 운영자가 보정을 적용할 때 함께 공개한다(공고 보정이 보류된 공고와 같은
+        // 규칙). 원문으로 뜻을 확인하지 못한 요건은 목록으로 내릴 뿐 막지 않는다. 이미 공개된 공고는 공급표를 확정하고 신청자격만 검수로
+        // 남긴다. 관리자 PDF 보정도 같은 규칙을 따른다(AnnouncementCorrectionApplyService).
+        String eligibilityBlocker = eligibilitySkipped != null
+                ? eligibilitySkipped
+                : eligibilityBlocker(id, tree, samePostedDate);
+        require(eligibilityBlocker == null || previouslyPublished, eligibilityBlocker);
         if (mode != PublicationMode.APPLY || snapshot.mode() != mode) {
             decisions.record(jobId, outcome(previouslyPublished, "WOULD_CONFIRM", "WOULD_PUBLISH"),
                     "공개 기준 통과 · 모의 판정", null, null);
@@ -266,8 +277,13 @@ class PdfPublicationService {
         corrections.apply(id, new Apply(request, preview.confirmationToken()), PdfPublicationScheduler.ACTOR);
         // 신청자격 작성은 공급대상과 공고 공개 상태를 DB에서 다시 읽으므로 적용한 공고를 먼저 반영한다.
         announcements.flush();
+        if (eligibilityBlocker != null) {
+            decisions.record(jobId, "CONFIRMED", "공고 보정 완료 · " + eligibilityBlocker, announcement.getVersion(),
+                    "REVIEW");
+            return;
+        }
         Set<String> unconfirmed = unconfirmedRequirements(tree);
-        ExtractionDraft eligibilityDraft = publishEligibility(id, job, unconfirmed);
+        ExtractionDraft eligibilityDraft = publishEligibility(id, job, unconfirmed, previouslyPublished);
         List<String> reasons = new ArrayList<>(List.of("공고와 신청자격 공개 완료"));
         if (!unconfirmed.isEmpty()) {
             reasons.add("원문으로 뜻을 확인하지 못한 요건 " + unconfirmed.size() + "개는 판정하지 않고 공고문에서 확인할 자격으로 보임");
@@ -280,18 +296,55 @@ class PdfPublicationService {
     }
 
     /**
-     * 공고와 같은 트랜잭션에서 신청자격을 만들어 공개한다. 만들거나 공개하지 못하면 보류해 공고 적용까지 함께 되돌린다. 신청자격
-     * 서비스의 거절 문구는 관리자 화면용이라 검수함에는 보이지 않고 원인으로만 남는다.
+     * 신청자격을 공고와 함께 공개할 수 없는 사유. 없으면 null이다. 신청자격의 나이·기간은 공고의 공고일로 계산한다. 정정공고는 수집한
+     * 공고일이 정정을 낸 날이라 공고문의 모집공고일과 다르면 기준일이 어긋나므로 사람이 기준일을 확인하게 남긴다. 운영자가 만든
+     * 신청자격은 자동으로 바꾸지 않는다.
      */
-    private ExtractionDraft publishEligibility(long id, PdfExtractionJob job, Set<String> unconfirmed) {
+    private String eligibilityBlocker(long id, JsonNode tree, boolean samePostedDate) {
+        if (!samePostedDate) {
+            return "정정공고의 공고일이 공고문의 모집공고일과 다릅니다. 신청자격 기준일을 확인하세요.";
+        }
+        if (!tree.path("publicationReview").path("eligibilityPublishable").booleanValue(false)) {
+            return "신청자격을 추출하지 못했습니다. 신청자격을 확인하세요.";
+        }
+        if (rules.draft(id) != null || rules.published(id) != null) {
+            return "기존 신청자격 검토본이 있습니다.";
+        }
+        return null;
+    }
+
+    /**
+     * 공고와 같은 트랜잭션에서 신청자격을 만들어 공개한다. 만들거나 공개하지 못하면 보류해 공고 적용까지 함께 되돌린다. 이미 공개된
+     * 공고면 신청자격 없이 다시 판정하도록 EligibilityUnavailable로 알린다. 신청자격 서비스의 거절 문구는 관리자 화면용이라 검수함에는
+     * 보이지 않고 원인으로만 남는다.
+     */
+    private ExtractionDraft publishEligibility(long id, PdfExtractionJob job, Set<String> unconfirmed,
+            boolean previouslyPublished) {
         ExtractionDraft draft;
         try {
             draft = eligibility.create(id, new DraftFromExtraction(job.getPdfSha256(), null, 0L), unconfirmed);
         } catch (EligibilityConflictException rejected) {
-            throw new PublicationHold("신청자격을 함께 공개하지 못했습니다. 신청자격 조건과 대상 연결을 확인하세요.", rejected);
+            throw unavailable("신청자격을 함께 공개하지 못했습니다. 신청자격 조건과 대상 연결을 확인하세요.", rejected,
+                    previouslyPublished);
         }
-        require(draft.published(), "공고가 공개 중인 최신 공고가 아니라 신청자격을 공개하지 못했습니다.");
+        if (!draft.published()) {
+            throw unavailable("공고가 공개 중인 최신 공고가 아니라 신청자격을 공개하지 못했습니다.", null, previouslyPublished);
+        }
         return draft;
+    }
+
+    private static PublicationHold unavailable(String reason, Throwable cause, boolean previouslyPublished) {
+        if (previouslyPublished) {
+            return new EligibilityUnavailable(reason, cause);
+        }
+        return new PublicationHold(reason, cause);
+    }
+
+    /** 이미 공개된 공고에서 신청자격을 만들지 못했다. 공고 적용은 되돌려졌고 신청자격 없이 다시 판정한다. */
+    private static final class EligibilityUnavailable extends PublicationHold {
+        EligibilityUnavailable(String reason, Throwable cause) {
+            super(reason, cause);
+        }
     }
 
     /**

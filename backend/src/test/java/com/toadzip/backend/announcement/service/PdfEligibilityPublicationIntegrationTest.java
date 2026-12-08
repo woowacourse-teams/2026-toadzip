@@ -8,31 +8,46 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrection.Applied;
+import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrection.Apply;
+import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrection.Request;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.PdfPublicationDecisions;
 import com.toadzip.backend.announcement.repository.external.AnnouncementAttachmentClient;
 import com.toadzip.backend.announcement.service.PdfPublicationFixture.Candidate;
 import com.toadzip.backend.global.config.PostgresTestDatabases;
 import java.io.IOException;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -45,9 +60,11 @@ import tools.jackson.databind.node.ObjectNode;
         "spring.flyway.enabled=true",
         "announcement.auto-run.enabled=true",
         "announcement.pdf-publication.mode=APPLY",
-        "announcement.pdf-auto-extraction.initial-delay=PT24H"
+        "announcement.pdf-auto-extraction.initial-delay=PT24H",
+        "spring.main.web-application-type=servlet"
 })
 @ActiveProfiles("test")
+@AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ContextConfiguration(initializers = PdfEligibilityPublicationIntegrationTest.SchemaInitializer.class)
 @Import(PdfPublicationFixture.class)
@@ -55,9 +72,13 @@ class PdfEligibilityPublicationIntegrationTest {
 
     @Autowired private PdfPublicationScheduler publication;
     @Autowired private PdfPublicationFixture fixture;
+    @Autowired private AnnouncementCorrectionApplyService applies;
+    @Autowired private AnnouncementJsonCorrectionService corrections;
+    @Autowired private PublicationCorrection proposals;
     @Autowired private AnnouncementRepository announcements;
     @Autowired private ObjectMapper json;
     @Autowired private JdbcClient jdbc;
+    @Autowired private MockMvc mvc;
     @MockitoBean private AnnouncementAttachmentClient client;
     /** 신청자격 공개 중의 실제 DB 호출 지점에서 일시 오류를 일으키는 데 쓴다. */
     @MockitoSpyBean private PdfPublicationDecisions decisions;
@@ -129,6 +150,31 @@ class PdfEligibilityPublicationIntegrationTest {
         assertThat(announcements.findById(notice.getId()).orElseThrow().isPublished()).isFalse();
         assertThat(before).singleElement()
                 .satisfies(ruleSet -> assertThat(ruleSet.get("status")).isEqualTo("DRAFT"));
+        assertThat(ruleSets(notice)).isEqualTo(before);
+    }
+
+    @Test
+    void 이미_공개된_공고에_운영자가_공개한_신청자격이_있으면_공급표는_확정하고_신청자격은_바꾸지_않는다() {
+        Candidate candidate = fixture.candidate();
+        Announcement notice = candidate.notice();
+        // 운영 스키마는 공개 공고에 접수·발표일과 유형을 요구한다. 수집이 채운 값으로 공개된 공고를 흉내 낸다.
+        jdbc.sql("""
+                UPDATE announcements SET release_status = 'PUBLISHED', application_start_date = current_date,
+                  application_end_date = current_date + 2, winner_announcement_date = current_date + 5,
+                  supply_type = 'HAPPY_HOUSING', recruitment_type = 'NEW' WHERE id = ?
+                """).param(notice.getId()).update();
+        jdbc.sql("""
+                INSERT INTO basic_comparison_rule_sets(announcement_id, status, version, content, published_at)
+                VALUES (?, 'PUBLISHED', 1, '{}', now())
+                """).param(notice.getId()).update();
+        long job = succeededJob(candidate);
+        List<Map<String, Object>> before = ruleSets(notice);
+
+        publication.process();
+
+        assertThat(decisionOf(job)).containsEntry("outcome", "CONFIRMED").containsEntry("eligibility_status", "REVIEW")
+                .containsEntry("reason", "공고 보정 완료 · 기존 신청자격 검토본이 있습니다.");
+        assertThat(announcements.findById(notice.getId()).orElseThrow().isSupplyConfirmed()).isTrue();
         assertThat(ruleSets(notice)).isEqualTo(before);
     }
 
@@ -231,6 +277,161 @@ class PdfEligibilityPublicationIntegrationTest {
         assertThat(announcements.findById(notice.getId()).orElseThrow().isPublished()).isTrue();
         assertThat(ruleSets(notice)).singleElement()
                 .satisfies(ruleSet -> assertThat(ruleSet.get("status")).isEqualTo("PUBLISHED"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void 관리자_PDF_보정으로_공개하면_신청자격도_같은_요청에서_함께_공개한다() {
+        Candidate candidate = fixture.candidate();
+        Announcement notice = candidate.notice();
+        long job = succeededJob(candidate);
+
+        Applied applied = applies.apply(notice.getId(), manualApply(job, verifiedExtraction(candidate), false), "admin");
+
+        assertThat(applied.eligibility()).isNotNull()
+                .satisfies(result -> assertThat(result.published()).isTrue());
+        assertThat(announcements.findById(notice.getId()).orElseThrow().isPublished()).isTrue();
+        assertThat(ruleSets(notice)).singleElement()
+                .satisfies(ruleSet -> assertThat(ruleSet.get("status")).isEqualTo("PUBLISHED"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void 관리자_PDF_보정으로_공개할_때_공개_전에_저장해_둔_신청자격_초안이_있으면_그_초안을_다시_만들어_함께_공개한다() {
+        Candidate candidate = fixture.candidate();
+        Announcement notice = candidate.notice();
+        long job = succeededJob(candidate);
+        // 공개 전 보정 적용은 신청자격을 저장만 한다. 그 뒤 공개하는 보정이 이 초안의 버전으로 덮어써야 충돌하지 않는다.
+        long draftId = jdbc.sql("""
+                INSERT INTO basic_comparison_rule_sets(announcement_id, revision, content) VALUES (?, 3, '{}') RETURNING id
+                """).param(notice.getId()).query(Long.class).single();
+
+        Applied applied = applies.apply(notice.getId(), manualApply(job, verifiedExtraction(candidate), false), "admin");
+
+        assertThat(applied.eligibility()).isNotNull()
+                .satisfies(result -> assertThat(result.published()).isTrue());
+        assertThat(announcements.findById(notice.getId()).orElseThrow().isPublished()).isTrue();
+        assertThat(ruleSets(notice)).singleElement().satisfies(ruleSet -> {
+            assertThat(ruleSet.get("id")).isEqualTo(draftId);
+            assertThat(ruleSet.get("status")).isEqualTo("PUBLISHED");
+            assertThat(ruleSet.get("content")).isNotEqualTo("{}");
+        });
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void 관리자_PDF_보정에서_신청자격을_만들지_못하면_공개하지_않고_관리자가_고르면_신청자격_없이_공개한다() throws Exception {
+        Candidate candidate = fixture.candidate();
+        Announcement notice = candidate.notice();
+        ObjectNode tree = verifiedExtraction(candidate);
+        tree.withObject("data").remove("eligibility");
+        long job = fixture.succeededJob(candidate, tree);
+        Apply together = manualApply(job, tree, false);
+
+        // 관리자 화면이 받는 HTTP 계약: 409와 오류 코드로 '신청자격 없이 공개'를 고르게 한다.
+        send(notice, together).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ANNOUNCEMENT_ELIGIBILITY_UNAVAILABLE"));
+
+        Announcement held = announcements.findById(notice.getId()).orElseThrow();
+        assertThat(held.isPublished()).isFalse();
+        assertThat(held.isSupplyConfirmed()).isFalse();
+        assertThat(count("announcement_supply_targets", notice)).isZero();
+        assertThat(count("notification_outbox_events", notice)).isZero();
+        assertThat(ruleSets(notice)).isEmpty();
+
+        // 같은 미리보기 확인 토큰으로 신청자격 없이 공개를 골라 다시 적용한다.
+        send(notice, new Apply(together.request(), together.confirmationToken(), together.eligibilityPdfSha256(), true))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.eligibility").isEmpty());
+
+        assertThat(announcements.findById(notice.getId()).orElseThrow().isPublished()).isTrue();
+        assertThat(ruleSets(notice)).isEmpty();
+    }
+
+    /**
+     * 이미 공개된 공고의 보정은 공급표를 남기고 신청자격 실패만 알린다(사용자 결정: 확인 후 신청자격 없이 공개). 화면을 연 사이 자동 공개가
+     * 공고를 공개해 미확정일 때처럼 공개 요청(publish)이 오더라도 같다.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @WithMockUser(roles = "ADMIN")
+    void 이미_공개된_공고의_관리자_PDF_보정은_신청자격을_만들지_못해도_공급표를_적용하고_이유만_알린다(boolean publishRequested) {
+        Candidate candidate = fixture.candidate();
+        Announcement notice = candidate.notice();
+        markPublished(notice);
+        ObjectNode tree = verifiedExtraction(candidate);
+        tree.withObject("data").remove("eligibility");
+        long job = fixture.succeededJob(candidate, tree);
+
+        Applied applied = applies.apply(notice.getId(), manualApply(job, tree, false, publishRequested), "admin");
+
+        assertThat(applied.eligibility()).isNotNull().satisfies(result -> {
+            assertThat(result.published()).isFalse();
+            assertThat(result.error()).isNotBlank();
+        });
+        assertThat(announcements.findById(notice.getId()).orElseThrow().isSupplyConfirmed()).isTrue();
+        assertThat(count("announcement_supply_targets", notice)).isPositive();
+        assertThat(ruleSets(notice)).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void 이미_공개된_공고의_관리자_PDF_보정은_공개된_신청자격을_적용한_공급정보로_다시_만들어_공개한다() {
+        Candidate candidate = fixture.candidate();
+        Announcement notice = candidate.notice();
+        markPublished(notice);
+        jdbc.sql("""
+                INSERT INTO basic_comparison_rule_sets(announcement_id, status, version, content, published_at)
+                VALUES (?, 'PUBLISHED', 1, '{}', now())
+                """).param(notice.getId()).update();
+        long job = succeededJob(candidate);
+
+        Applied applied = applies.apply(notice.getId(), manualApply(job, verifiedExtraction(candidate), false, false), "admin");
+
+        assertThat(applied.eligibility()).isNotNull().satisfies(result -> assertThat(result.published()).isTrue());
+        assertThat(ruleSets(notice)).filteredOn(ruleSet -> "PUBLISHED".equals(ruleSet.get("status"))).singleElement()
+                .satisfies(ruleSet -> assertThat(ruleSet.get("content")).isNotEqualTo("{}"));
+    }
+
+    /** 운영 스키마는 공개 공고에 접수·발표일과 유형을 요구한다. 수집이 채운 값으로 공개된 공고를 흉내 낸다. */
+    private void markPublished(Announcement notice) {
+        jdbc.sql("""
+                UPDATE announcements SET release_status = 'PUBLISHED', application_start_date = current_date,
+                  application_end_date = current_date + 2, winner_announcement_date = current_date + 5,
+                  supply_type = 'HAPPY_HOUSING', recruitment_type = 'NEW' WHERE id = ?
+                """).param(notice.getId()).update();
+    }
+
+    /** 화면처럼 HTTP로 미리보기해 받은 확인 토큰으로 같은 요청 JSON을 적용한다. */
+    private ResultActions send(Announcement notice, Apply apply) throws Exception {
+        String path = "/api/admin/announcements/" + notice.getId() + "/json-corrections";
+        String request = json.writeValueAsString(apply.request());
+        String token = json.readTree(mvc.perform(post(path + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType("application/json").content(request))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .path("data").path("confirmationToken").asString();
+        ObjectNode body = json.createObjectNode().put("confirmationToken", token)
+                .put("eligibilityPdfSha256", apply.eligibilityPdfSha256());
+        body.set("request", json.readTree(request));
+        if (apply.publishWithoutEligibility()) { body.put("publishWithoutEligibility", true); }
+        return mvc.perform(post(path).with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(body)));
+    }
+
+    /** 관리자 화면이 보내는 것처럼 추출 결과로 만든 보정 요청과 미리보기 확인 토큰, 연 공고문의 PDF 해시. */
+    private Apply manualApply(long job, ObjectNode tree, boolean withoutEligibility) {
+        return manualApply(job, tree, withoutEligibility, true);
+    }
+
+    /** publish는 화면이 미확정 공고에만 보내는 공개 요청이다. */
+    private Apply manualApply(long job, ObjectNode tree, boolean withoutEligibility, boolean publish) {
+        Map<String, Object> row = jdbc.sql("SELECT announcement_id, pdf_sha256 FROM ai_jobs WHERE id = ?").param(job)
+                .query().singleRow();
+        long id = ((Number) row.get("announcement_id")).longValue();
+        Request prepared = proposals.prepare(corrections.workspace(id), tree, OffsetDateTime.now(), job);
+        Request request = new Request(prepared.snapshotToken(), prepared.document(), prepared.fields(), prepared.schedules(),
+                prepared.attachments(), prepared.correction(), prepared.housingTypeValues(), publish);
+        return new Apply(request, corrections.preview(id, request).confirmationToken(), (String) row.get("pdf_sha256"),
+                withoutEligibility);
     }
 
     /** 방금 끝난 서버 추출 작업. 워커가 원문 대조를 모두 통과시켰고 신청자격도 확인했다. */

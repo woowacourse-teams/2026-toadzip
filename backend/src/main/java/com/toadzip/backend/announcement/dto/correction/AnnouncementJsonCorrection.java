@@ -5,10 +5,12 @@ import com.toadzip.backend.announcement.dto.request.AdminAnnouncementImportReque
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementImportRequest.ScheduleRequest;
 import com.toadzip.backend.announcement.dto.request.RejectUnknownJsonFields;
 import com.toadzip.backend.announcement.dto.response.AdminAnnouncementDetail;
+import com.toadzip.backend.eligibility.dto.EligibilityResponses.ExtractionDraft;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -59,7 +61,39 @@ public final class AnnouncementJsonCorrection {
     /** 저장하면 바뀌는 주택형 값. housingTypeId가 없으면 이 저장에서 새로 만드는 주택형이다. */
     public record HousingTypeChange(String rowKey, Long housingTypeId, String typeName, TypeValues before,
             TypeValues after) { }
-    public record Apply(@NotNull @Valid Request request, @NotBlank @Size(max = 64) String confirmationToken) { }
+    /**
+     * eligibilityPdfSha256은 신청자격을 만들 PDF 추출(관리자가 연 공고문)이다. 있으면 적용과 함께 신청자격을 반영한다.
+     * publishWithoutEligibility는 신청자격을 함께 공개하지 못한다는 안내를 본 관리자가 공고만 공개하겠다고 고른 것이다.
+     * 확인 토큰은 request만 보므로 이 두 값을 바꿔 다시 적용해도 미리보기를 다시 받지 않는다.
+     */
+    public record Apply(@NotNull @Valid Request request, @NotBlank @Size(max = 64) String confirmationToken,
+            @Pattern(regexp = "[a-fA-F0-9]{64}") String eligibilityPdfSha256, Boolean publishWithoutEligibility) {
+        public Apply {
+            if (publishWithoutEligibility == null) { publishWithoutEligibility = false; }
+        }
+
+        public Apply(Request request, String confirmationToken) {
+            this(request, confirmationToken, null, false);
+        }
+    }
+    /** 보정과 함께 반영한 신청자격. published면 사용자 화면에 반영됐고, error면 신청자격을 만들지 못한 이유다. */
+    public record EligibilityResult(boolean published, List<String> notices, String error) {
+        public static EligibilityResult of(ExtractionDraft draft) {
+            return new EligibilityResult(draft.published(), draft.notices(), null);
+        }
+
+        public static EligibilityResult failed(String error) {
+            return new EligibilityResult(false, List.of(), error);
+        }
+    }
+    /** 적용한 뒤의 작업실(Workspace와 같은 모양)과 함께 반영한 신청자격. 신청자격을 반영하지 않은 보정이면 eligibility는 null이다. */
+    public record Applied(String snapshotToken, AdminAnnouncementDetail detail, SupplyCorrection.Workspace supply,
+            List<Event> events, EligibilityResult eligibility) {
+        public static Applied of(Workspace workspace, EligibilityResult eligibility) {
+            return new Applied(workspace.snapshotToken(), workspace.detail(), workspace.supply(), workspace.events(),
+                    eligibility);
+        }
+    }
     public record Change(String field, Object before, Object after) { }
     public record EventChange(int inputIndex, Long existingId, ScheduleRequest before, ScheduleRequest after) { }
     public record AttachmentChange(int inputIndex, Long existingId, AttachmentRequest before, AttachmentRequest after) { }
