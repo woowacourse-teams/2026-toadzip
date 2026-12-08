@@ -64,6 +64,7 @@ it('주소 검색을 쓸 수 없으면 서버 문구와 함께 직접 입력을 
   search(form, '부평동')
   expect(await within(form).findByRole('alert')).toHaveTextContent('주소 검색을 사용할 수 없습니다. 주소·좌표를 직접 입력하세요.')
   expect(within(form).getByRole('group', { name: '주소 직접 입력' })).toBeInTheDocument()
+  expect(within(form).getByLabelText('주소(도로명 또는 지번)')).toHaveValue('부평동')
   expect(within(form).getByLabelText('PNU')).toBeEnabled()
 })
 
@@ -363,7 +364,10 @@ it('주소 검색에 없고 PNU도 모르면 적은 주소의 읍면동을 지�
   const { form, onCreated } = renderForm()
   search(form, '전남광주통합특별시 고흥군 도양읍 용정리 1164-1')
   expect(await within(form).findByText(/검색 결과가 없습니다/)).toBeInTheDocument()
-  fillAddress(form, '전남광주통합특별시 고흥군 도양읍 용정리 1164-1')
+  // 검색한 주소가 주소 칸에 채워지고, 다시 적지 않아도 그 주소로 읍면동을 찾는다.
+  expect(within(form).getByLabelText('주소(도로명 또는 지번)')).toHaveValue('전남광주통합특별시 고흥군 도양읍 용정리 1164-1')
+  fireEvent.change(within(form).getByLabelText('위도'), { target: { value: '34.5429' } })
+  fireEvent.change(within(form).getByLabelText('경도'), { target: { value: '127.139039' } })
   expect(await within(form).findByText('읍면동: 전남광주통합특별시 고흥군 도양읍')).toBeInTheDocument()
   expect(within(form).getByText('적은 주소에서 찾았습니다.')).toBeInTheDocument()
   expect(regions.publicHousingRegionRepository.search).toHaveBeenCalledWith('전남광주통합특별시 고흥군 도양읍', expect.anything())
@@ -530,7 +534,7 @@ it('읍면동 다시 고르기를 누르면 고른 읍면동을 비우고 등록
   expect(within(form).getByRole('button', { name: '단지 등록하고 연결' })).toBeDisabled()
 })
 
-it('검색 결과가 없으면 검색한 주소를 직접 입력 칸에 채우고, 후보 목록만 있을 때는 결과를 고르라고 안내한다', async () => {
+it('후보 목록에서 직접 입력으로 넘어가면 검색어를 주소 칸에 채우고, 이미 적은 주소는 다시 검색해 결과가 없어도 덮어쓰지 않는다', async () => {
   lookup.lookupAddresses.mockResolvedValueOnce([{ roadAddress: '전남광주통합특별시 고흥군 도양읍 거금로 58', jibunAddress: '전남광주통합특별시 고흥군 도양읍 용정리 1415', pnu: '1274025321114150000',
     legalDongCode: '1274025321', provinceCode: '12', cityCountyDistrictCode: '12740', latitude: 34.5, longitude: 127.1 }, { roadAddress: '전남광주통합특별시 고흥군 도양읍 고흥로 11', jibunAddress: '전남광주통합특별시 고흥군 도양읍 용정리 1092', pnu: '1274025321110920000',
     legalDongCode: '1274025321', provinceCode: '12', cityCountyDistrictCode: '12740', latitude: 34.5, longitude: 127.1 }]).mockResolvedValueOnce([])
@@ -538,6 +542,16 @@ it('검색 결과가 없으면 검색한 주소를 직접 입력 칸에 채우�
   search(form, '전남광주통합특별시 고흥군 도양읍 용정리')
   await within(form).findByRole('list', { name: '주소 검색 결과' })
   expect(within(form).getByText('주소 검색 결과를 고르거나 직접 입력하세요.')).toBeInTheDocument()
-  search(form, '전남광주통합특별시 고흥군 도양읍 용정리 1164-1')
-  expect(await within(form).findByLabelText('주소(도로명 또는 지번)')).toHaveValue('전남광주통합특별시 고흥군 도양읍 용정리 1164-1')
+  fireEvent.click(within(form).getByRole('button', { name: '목록에 없으면 직접 입력' }))
+  const address = within(form).getByLabelText('주소(도로명 또는 지번)')
+  expect(address).toHaveValue('전남광주통합특별시 고흥군 도양읍 용정리')
+  fireEvent.change(address, { target: { value: '전남광주통합특별시 고흥군 도양읍 용정리 1164-1' } })
+  fireEvent.click(within(form).getByRole('button', { name: '검색' }))
+  expect(await within(form).findByText(/검색 결과가 없습니다/)).toBeInTheDocument()
+  expect(within(form).getByLabelText('주소(도로명 또는 지번)')).toHaveValue('전남광주통합특별시 고흥군 도양읍 용정리 1164-1')
+})
+
+it('검색하기 전에는 주소를 검색하라고 안내한다', () => {
+  const { form } = renderForm()
+  expect(within(form).getByText('주소를 검색해 고르거나 직접 입력하세요.')).toBeInTheDocument()
 })

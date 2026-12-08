@@ -74,7 +74,7 @@ export function NewComplexRegistration({ index, defaultName, defaultAddress = ''
   const addressCodes = PNU.test(pnu) ? { legalDongCode: pnu.slice(0, 10), provinceCode: pnu.slice(0, 2), cityCountyDistrictCode: pnu.slice(0, 5) } : regionCodes
   const codes: RegionCodes | null = addressCodes ?? (neighborhood && { legalDongCode: neighborhood.regionCode,
     provinceCode: neighborhood.regionCode.slice(0, 2), cityCountyDistrictCode: neighborhood.regionCode.slice(0, 5) })
-  const problem = !values.name.trim() ? '단지명을 입력하세요.' : !type ? '공급유형을 고르세요.' : !manual && !addressStatus ? '주소 검색 결과를 고르거나 직접 입력하세요.' : !values.address.trim() ? '주소를 검색해 고르거나 직접 입력하세요.' : pnu && !PNU.test(pnu) ? 'PNU는 19자리 숫자로 입력하거나 비워 두세요.'
+  const problem = !values.name.trim() ? '단지명을 입력하세요.' : !type ? '공급유형을 고르세요.' : !manual && !addressStatus ? (candidates?.length ? '주소 검색 결과를 고르거나 직접 입력하세요.' : '주소를 검색해 고르거나 직접 입력하세요.') : !values.address.trim() ? '주소를 검색해 고르거나 직접 입력하세요.' : pnu && !PNU.test(pnu) ? 'PNU는 19자리 숫자로 입력하거나 비워 두세요.'
     : !codes ? '읍면동을 고르세요.'
     : !values.latitude || !values.longitude ? '위도·경도를 입력하세요.'
     : !Number.isFinite(Number(values.latitude)) || Math.abs(Number(values.latitude)) > 90 || !Number.isFinite(Number(values.longitude)) || Math.abs(Number(values.longitude)) > 180 ? '위도·경도 범위를 확인하세요.'
@@ -171,7 +171,7 @@ export function NewComplexRegistration({ index, defaultName, defaultAddress = ''
         {candidate.latitude === null && <span>좌표 없음 · 직접 입력</span>}
       </button></li>)}
     </ul> : <p className={styles.hint}>검색 결과가 없습니다. 지번 주소로 다시 검색하거나 직접 입력하세요.</p>)}
-    {candidates && candidates.length > 0 && !manual && <Button data-design-system className={styles.secondaryButton} onClick={() => setManual(true)}>목록에 없으면 직접 입력</Button>}
+    {candidates && candidates.length > 0 && !manual && <Button data-design-system className={styles.secondaryButton} onClick={() => enterManually(keyword.trim())}>목록에 없으면 직접 입력</Button>}
     {addressStatus && <div role="status" className={styles.addressStatus}><strong>{values.address}</strong><span>{addressStatus}</span>
       {!manual && <Button data-design-system className={styles.secondaryButton} onClick={() => setManual(true)}>주소 직접 고치기</Button>}</div>}
     {existing.length > 0 && <div className={styles.pending} role="group" aria-label="같은 주소의 등록된 단지">
