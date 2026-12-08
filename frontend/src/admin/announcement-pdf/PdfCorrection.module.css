@@ -219,13 +219,15 @@
 .registrationGrid .fullWidth { grid-column:1 / -1; }
 .addressStatus { display:grid; gap:var(--ds-space-1); padding:var(--ds-space-3); background:var(--ds-color-action-soft); overflow-wrap:anywhere; font-size:var(--admin-text-meta); }
 .addressStatus span { color:var(--ds-color-action); }
+.addressStatus > button { justify-self:start; }
+.neighborhoodPicker { display:grid; gap:var(--ds-space-2); }
 .existingComplexes { display:grid; gap:var(--ds-space-2); width:100%; margin:0; padding:0; list-style:none; }
 .existingComplexes li { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--ds-space-2); overflow-wrap:anywhere; }
 @container (max-width:420px) { .registrationGrid { grid-template-columns:minmax(0,1fr); } }
 .addressSearch { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--ds-space-2); align-items:end; }
 .addressCandidates { display:grid; margin:0; padding:0; list-style:none; border:1px solid var(--ds-color-divider); border-radius:var(--admin-radius-control); }
 .addressCandidates li + li { border-top:1px solid var(--ds-color-divider); }
-.addressCandidates button { display:grid; gap:2px; width:100%; padding:var(--ds-space-2) var(--ds-space-3); border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.addressCandidates button { display:grid; justify-content:start; justify-items:start; gap:2px; width:100%; padding:var(--ds-space-2) var(--ds-space-3); border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
 .addressCandidates button:hover, .addressCandidates button:focus-visible { background:var(--ds-color-control-hover); }
 .addressCandidates span { font-size:var(--admin-text-meta); color:var(--pdf-quiet-text); }
 
