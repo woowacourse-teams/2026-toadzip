@@ -8,6 +8,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -43,6 +45,10 @@ import com.toadzip.backend.announcement.repository.PdfPublicationDecisions;
 import com.toadzip.backend.announcement.repository.PdfPublicationDecisions.ReviewItem;
 import com.toadzip.backend.announcement.repository.external.AnnouncementAttachmentClient;
 import com.toadzip.backend.announcement.service.PdfPublicationFixture.Candidate;
+import com.toadzip.backend.eligibility.dto.EligibilityRequests.DraftFromExtraction;
+import com.toadzip.backend.eligibility.dto.EligibilityResponses.ExtractionDraft;
+import com.toadzip.backend.eligibility.exception.EligibilityDraftUnavailableException;
+import com.toadzip.backend.eligibility.service.EligibilityExtractionDraftService;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -127,6 +133,11 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     @Autowired private WriteOwnershipService ownership;
     @Autowired private HousingComplexRepository housingComplexes;
     @MockitoBean private AnnouncementAttachmentClient client;
+    /**
+     * 신청자격 작성·공개는 운영 스키마의 JDBC 전용 테이블과 함수가 필요해 PdfEligibilityPublicationIntegrationTest가 실제로 확인한다.
+     * 여기서는 공고 적용을 보므로 신청자격은 공개된 것으로 돌려준다.
+     */
+    @MockitoBean private EligibilityExtractionDraftService eligibilityDrafts;
     /** 스파이는 판정 중의 실제 DB 호출 지점에서 일시 오류나 동시 변경을 일으키는 데 쓴다. */
     @MockitoSpyBean private PdfPublicationDecisions decisions;
     @MockitoSpyBean private PdfExtractionJobRepository jobs;
@@ -141,6 +152,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         jdbc.sql("TRUNCATE ai_jobs, announcements CASCADE").update();
         attachmentPdf = pdf(1);
         doAnswer(invocation -> file(attachmentPdf)).when(client).read(anyString());
+        doReturn(new ExtractionDraft(null, true, List.of())).when(eligibilityDrafts)
+                .create(anyLong(), any(DraftFromExtraction.class), anySet());
     }
 
     @Test
@@ -921,13 +934,25 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         Candidate eligibilityLeft = fixture.candidate();
         long eligibilityLeftJob = fixture.succeededJob(eligibilityLeft, fixture.passedExtraction(eligibilityLeft));
         Candidate eligibilityPublished = fixture.candidate();
-        fixture.succeededJob(eligibilityPublished, fixture.passedExtraction(eligibilityPublished));
+        long eligibilityPublishedJob = fixture.succeededJob(eligibilityPublished,
+                fixture.passedExtraction(eligibilityPublished));
+        Candidate pendingAfterMigration = fixture.candidate();
+        long pendingAfterMigrationJob = fixture.succeededJob(pendingAfterMigration,
+                fixture.passedExtraction(pendingAfterMigration));
         Candidate replaced = fixture.candidate();
         fixture.succeededJob(replaced, heldExtraction(replaced));
         Candidate confirmed = fixture.candidate();
         fixture.succeededJob(confirmed, heldExtraction(confirmed));
 
         publication.process();
+        // 공고만 공개하고 신청자격을 따로 기다리던 예전 결정(PENDING)은 마이그레이션이 신청자격 검수로 옮긴다.
+        jdbc.sql("UPDATE pdf_publication_decisions SET eligibility_status = 'PENDING' WHERE job_id IN (?, ?)")
+                .params(eligibilityLeftJob, eligibilityPublishedJob).update();
+        jdbc.sql(Files.readString(Path.of(
+                "src/main/resources/db/migration/V20261208_03__eligibility_published_with_announcement.sql"))).update();
+        // 배포 중 마이그레이션 뒤에 이전 버전이 남긴 대기 결정은 처리하는 곳이 없어 그대로 신청자격 검수로 보인다.
+        jdbc.sql("UPDATE pdf_publication_decisions SET eligibility_status = 'PENDING', reason = '공개 기준 통과' WHERE job_id = ?")
+                .param(pendingAfterMigrationJob).update();
         // 운영자가 신청자격을 공개했거나, 다른 PDF로 다시 추출했거나, 공급을 직접 확정한 공고는 더 볼 것이 없다.
         jdbc.sql("""
                 INSERT INTO basic_comparison_rule_sets(announcement_id, status, version, content, published_at)
@@ -940,11 +965,13 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
         assertThat(page.items()).extracting(ReviewItem::jobId, ReviewItem::announcementId, ReviewItem::eligibilityOnly)
                 .containsExactly(
+                        tuple(pendingAfterMigrationJob, pendingAfterMigration.notice().getId(), true),
                         tuple(eligibilityLeftJob, eligibilityLeft.notice().getId(), true),
                         tuple(shadowJob, shadow.notice().getId(), false),
                         tuple(heldJob, held.notice().getId(), false));
         assertThat(page.items()).extracting(ReviewItem::reason).containsExactly(
-                "공고 보정 완료 · 신청자격을 추출하지 못했습니다. 신청자격을 확인하세요.",
+                "공개 기준 통과",
+                "공고 보정 완료 · 신청자격을 함께 공개하지 못했습니다. 신청자격 조건과 대상 연결을 확인하세요.",
                 "공개 기준 통과 · 모의 판정", "7쪽 일정 예외");
         assertThat(page.nextBefore()).isNull();
     }
@@ -971,31 +998,110 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     }
 
     @Test
+    void 신청자격을_추출하지_못한_공고는_공고도_공개하지_않고_검수로_남긴다() {
+        Candidate candidate = fixture.candidate();
+        ObjectNode tree = fixture.passedExtraction(candidate);
+        tree.withObject("publicationReview").put("eligibilityPublishable", false);
+        long job = fixture.succeededJob(candidate, tree);
+
+        publication.process();
+
+        assertThat(published(candidate.notice())).isFalse();
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.get("outcome")).isEqualTo("REVIEW");
+            assertThat(decision.get("eligibility_status")).isNull();
+            assertThat(decision.get("reason")).isEqualTo("신청자격을 추출하지 못했습니다. 신청자격을 확인하세요.");
+        });
+    }
+
+    @Test
     @WithMockUser(roles = "ADMIN")
-    void 신청자격이_확인되지_않으면_공고만_공개하고_신청자격은_검수로_남긴다() {
+    void 신청자격까지_확인된_공고는_공고와_신청자격을_함께_공개한다() {
         Candidate candidate = fixture.candidate();
         long job = fixture.succeededJob(candidate, fixture.passedExtraction(candidate));
 
         service.process(job, PublicationMode.APPLY);
 
         assertThat(published(candidate.notice())).isTrue();
-        assertThat(decisionsOf(job)).singleElement()
-                .satisfies(decision -> assertThat(decision.get("eligibility_status")).isEqualTo("REVIEW"));
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.get("outcome")).isEqualTo("PUBLISHED");
+            assertThat(decision.get("eligibility_status")).isEqualTo("PUBLISHED");
+            assertThat(decision.get("reason")).isEqualTo("공고와 신청자격 공개 완료");
+        });
+        verify(eligibilityDrafts).create(eq(candidate.notice().getId()), any(DraftFromExtraction.class), anySet());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"extractionMissing", "draftRejected"})
+    void 이미_공개된_공고는_신청자격을_함께_공개하지_못해도_공급표를_확정하고_신청자격만_검수로_남긴다(String scenario) {
+        Candidate candidate = fixture.candidate();
+        long id = candidate.notice().getId();
+        change(id, "release_status = 'PUBLISHED'");
+        ObjectNode tree = fixture.passedExtraction(candidate);
+        if (scenario.equals("extractionMissing")) {
+            tree.withObject("publicationReview").put("eligibilityPublishable", false);
+        } else {
+            doThrow(new EligibilityDraftUnavailableException("관리자 화면용 거절 문구")).when(eligibilityDrafts)
+                    .create(anyLong(), any(DraftFromExtraction.class), anySet());
+        }
+        long job = fixture.succeededJob(candidate, tree);
+
+        publication.process();
+
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.get("outcome")).isEqualTo("CONFIRMED");
+            assertThat(decision.get("eligibility_status")).isEqualTo("REVIEW");
+            assertThat(decision.get("reason")).isEqualTo(scenario.equals("extractionMissing")
+                    ? "공고 보정 완료 · 신청자격을 추출하지 못했습니다. 신청자격을 확인하세요."
+                    : "공고 보정 완료 · 신청자격을 함께 공개하지 못했습니다. 신청자격 조건과 대상 연결을 확인하세요.");
+        });
+        Announcement notice = announcements.findById(id).orElseThrow();
+        assertThat(notice.isSupplyConfirmed()).isTrue();
+        assertThat(published(notice)).isTrue();
+        assertThat(jdbc.sql("SELECT household_count FROM supply_quotas WHERE announcement_id = ?").param(id)
+                .query(Integer.class).list()).containsExactly(5);
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
-    void 신청자격까지_확인된_공고는_공개하고_신청자격_자동_공개를_기다린다() {
+    void 모의_판정도_신청자격을_함께_공개할_수_없으면_공개하지_않을_공고로_남긴다() {
         Candidate candidate = fixture.candidate();
         ObjectNode tree = fixture.passedExtraction(candidate);
-        tree.withObject("publicationReview").put("eligibilityPublishable", true);
+        tree.withObject("publicationReview").put("eligibilityPublishable", false);
         long job = fixture.succeededJob(candidate, tree);
+        jdbc.sql("UPDATE ai_jobs SET input=jsonb_set(input, '{publication,mode}', '\"SHADOW\"') WHERE id=?")
+                .param(job).update();
 
-        service.process(job, PublicationMode.APPLY);
+        publication.process();
 
-        assertThat(published(candidate.notice())).isTrue();
-        assertThat(decisionsOf(job)).singleElement()
-                .satisfies(decision -> assertThat(decision.get("eligibility_status")).isEqualTo("PENDING"));
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.get("outcome")).isEqualTo("REVIEW");
+            assertThat(decision.get("reason")).isEqualTo("신청자격을 추출하지 못했습니다. 신청자격을 확인하세요.");
+        });
+        assertThat(published(candidate.notice())).isFalse();
+    }
+
+    @Test
+    void 신청자격이_저장만_되고_공개되지_않으면_공고_적용까지_되돌려_보류한다() {
+        Candidate candidate = fixture.candidate();
+        long id = candidate.notice().getId();
+        change(id, "source_fingerprint = 'collected-source'");
+        doReturn(new ExtractionDraft(null, false, List.of())).when(eligibilityDrafts)
+                .create(anyLong(), any(DraftFromExtraction.class), anySet());
+        long job = fixture.succeededJob(candidate, fixture.passedExtraction(candidate));
+
+        publication.process();
+
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.get("outcome")).isEqualTo("REVIEW");
+            assertThat(decision.get("reason")).isEqualTo("공고가 공개 중인 최신 공고가 아니라 신청자격을 공개하지 못했습니다.");
+        });
+        assertThat(published(candidate.notice())).isFalse();
+        assertThat(announcements.findById(id).orElseThrow().isSupplyConfirmed()).isFalse();
+        assertThat(count("announcement_supply_targets", id)).isZero();
+        assertThat(count("notification_outbox_events", id)).isZero();
+        // 판정 처음에 남긴 원천 확인 지문도 함께 되돌려져, 보류된 공고의 기관 값 변경은 다음 정제에서 원천 검토로 알린다.
+        assertThat(jdbc.sql("SELECT source_review_acknowledged_fingerprint FROM announcements WHERE id = ?").param(id)
+                .query(String.class).optional()).isEmpty();
     }
 
     @Test
@@ -1130,17 +1236,15 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', nullValues = "없음", textBlock = """
             ORIGINAL   | 다름 | REVIEW
-            CORRECTION | 다름 | PUBLISHED
+            CORRECTION | 다름 | REVIEW
             ORIGINAL   | 없음 | PUBLISHED
             """)
-    void 원공고만_PDF_모집공고일이_수집한_공고일과_다르면_보류하고_정정공고이거나_PDF에_공고일이_없으면_수집한_공고일_그대로_공개한다(
+    void PDF_모집공고일이_수집한_공고일과_다르면_보류하고_PDF에_공고일이_없으면_수집한_공고일_그대로_공개한다(
             String status, String pdfPostedDate, String outcome) {
         Candidate candidate = fixture.candidate();
         long id = candidate.notice().getId();
         change(id, "status = '" + status + "'");
         ObjectNode tree = fixture.passedExtraction(candidate);
-        // 신청자격이 자동 공개 대상이어도 공고일이 다른 정정공고의 신청자격은 검수로 남아야 한다.
-        tree.withObject("publicationReview").put("eligibilityPublishable", true);
         if (pdfPostedDate == null) {
             tree.withObject("data").withObject("announcement").putNull("postedDate");
         } else {
@@ -1152,14 +1256,13 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
         assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
             assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo(outcome);
-            if (outcome.equals("REVIEW")) {
+            if (outcome.equals("REVIEW") && status.equals("ORIGINAL")) {
                 assertThat(decision.get("reason")).isEqualTo("수집한 공고일과 PDF 모집공고일이 다릅니다.");
             }
-            // 공고일이 다른 정정공고는 공고만 공개하고, 공고일로 계산하는 신청자격은 기준일을 확인하게 남긴다.
+            // 정정공고는 공고일이 달라도 같은 공고문일 수 있지만, 공고일로 계산하는 신청자격을 함께 공개할 수 없어 공고도 보류한다.
             if (status.equals("CORRECTION")) {
-                assertThat(decision.get("eligibility_status")).isEqualTo("REVIEW");
-                assertThat(decision.get("reason")).isEqualTo("공고 보정 완료 · 정정공고의 공고일이 공고문의 모집공고일과 "
-                        + "다릅니다. 신청자격 기준일을 확인하세요.");
+                assertThat(decision.get("reason")).isEqualTo("정정공고의 공고일이 공고문의 모집공고일과 다릅니다. "
+                        + "신청자격 기준일을 확인하세요.");
             }
         });
         Announcement notice = announcements.findById(id).orElseThrow();

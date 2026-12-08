@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * LH 상세 원천의 일정·첨부를 공고에 맞춘다. 원천 식별자가 같으면 고치고 없으면 만든다. 원천에 남지 않은 보강의
- * 값은 지우되, 원천이 비면 같은 LH 공고의 마지막 정상값을 남기고 연결이 바뀐 이전 LH 공고의 값만 지운다.
+ * 값은 지우되, 원천이 비면 마지막 정상값을 남긴다.
  * 정본을 확정한 공고의 일정은 바꾸지 않고, 원천 일정이 다르면 공고를 원천 검토 대상으로 표시한다.
  */
 @Component
@@ -29,24 +29,17 @@ public class LhScheduleAttachmentWriter {
     private final AnnouncementScheduleRepository scheduleRepository;
     private final AnnouncementAttachmentRepository attachmentRepository;
 
-    public Result write(Announcement announcement, LhAnnouncementEnrichmentData data, String previousPanId) {
+    public Result write(Announcement announcement, LhAnnouncementEnrichmentData data) {
         Count schedules = writeSchedules(announcement, data.schedules(),
-                replacedPanIds(data.schedules(), data.panId(), previousPanId));
+                replacedPanIds(data.schedules(), data.panId()));
         Count attachments = writeAttachments(announcement, data.attachments(),
-                replacedPanIds(data.attachments(), data.panId(), previousPanId));
+                replacedPanIds(data.attachments(), data.panId()));
         return new Result(schedules.created(), schedules.updated(), attachments.created(), attachments.updated());
     }
 
-    /** 원천에 남지 않은 보강의 값을 지울 LH 공고들이다. */
-    private static Set<String> replacedPanIds(Collection<?> sources, String panId, String previousPanId) {
-        Set<String> panIds = new HashSet<>();
-        if (!sources.isEmpty()) {
-            panIds.add(panId);
-        }
-        if (previousPanId != null && (!sources.isEmpty() || !previousPanId.equals(panId))) {
-            panIds.add(previousPanId);
-        }
-        return panIds;
+    /** 원천에 남지 않은 보강의 값을 지울 LH 공고들이다. 원천이 비면 지우지 않는다. */
+    private static Set<String> replacedPanIds(Collection<?> sources, String panId) {
+        return sources.isEmpty() ? Set.of() : Set.of(panId);
     }
 
     private Count writeSchedules(Announcement announcement, List<LhScheduleData> sources, Set<String> replacedPanIds) {

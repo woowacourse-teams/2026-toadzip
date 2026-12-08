@@ -248,7 +248,7 @@ class LhAnnouncementRefinementIntegrationTest {
         details("P2", "실패할 단지", ADDRESS);
         supplies("P2", supply("실패할 단지", "59A", "59.9800", "10", "30000000", "200000"));
         doThrow(new IllegalStateException("주입한 실패")).when(scheduleWriter)
-                .write(argThat(announcement -> announcement.getName().equals("실패할 공고")), any(), any());
+                .write(argThat(announcement -> announcement.getName().equals("실패할 공고")), any());
         publish("P3", "원천 없는 공고", today().minusDays(1));
 
         LhAnnouncementRefinementReport report = refinement.refineAll();

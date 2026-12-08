@@ -1,7 +1,6 @@
 package com.toadzip.backend.announcement.repository;
 
 import java.util.List;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -39,34 +38,21 @@ public class PdfPublicationDecisions {
                 """).params(job, outcome, reason, version, eligibility).update();
     }
 
-    public List<Long> awaitingEligibility() {
-        return jdbc.sql("SELECT job_id FROM pdf_publication_decisions WHERE eligibility_status = 'PENDING' ORDER BY job_id LIMIT 10")
-                .query(Long.class).list();
-    }
-
-    public Optional<Long> claimEligibility(long job) {
-        return jdbc.sql("""
-                SELECT published_version FROM pdf_publication_decisions WHERE job_id = ?
-                  AND eligibility_status = 'PENDING' FOR UPDATE SKIP LOCKED
-                """).param(job).query(Long.class).optional();
-    }
-
-    public void finishEligibility(long job, String status, String reason) {
-        jdbc.sql("UPDATE pdf_publication_decisions SET eligibility_status=?, reason=? WHERE job_id=? AND eligibility_status='PENDING'")
-                .params(status, reason, job).update();
-    }
-
     public record ReviewItem(long jobId, long announcementId, String name, String reason, boolean eligibilityOnly) {}
 
+    /**
+     * 신청자격 검수(eligibility_only)는 공고만 공개되고 신청자격이 남은 예전 결정이다. 지금은 공고와 신청자격을 함께 공개해 새로 생기지
+     * 않는다. PENDING은 따로 공개하던 이전 버전이 남긴 대기 결정으로, 처리하는 곳이 없어 REVIEW와 같이 보인다(배포 중 이전 버전이 쓴 것 포함).
+     */
     public List<ReviewItem> reviewQueue(long before) {
         return jdbc.sql("""
                 SELECT d.job_id, a.id AS announcement_id, a.name, d.reason,
-                       d.eligibility_status = 'REVIEW' AS eligibility_only
+                       d.eligibility_status IN ('REVIEW', 'PENDING') AS eligibility_only
                 FROM pdf_publication_decisions d
                 JOIN ai_jobs j ON j.id = d.job_id JOIN announcements a ON a.id = j.announcement_id
                 WHERE d.job_id < ? AND NOT a.admin_deleted
                   AND ((d.outcome IN ('REVIEW', 'WOULD_PUBLISH', 'WOULD_CONFIRM') AND a.supply_confirmed_at IS NULL)
-                    OR (d.eligibility_status = 'REVIEW' AND NOT EXISTS
+                    OR (d.eligibility_status IN ('REVIEW', 'PENDING') AND NOT EXISTS
                       (SELECT 1 FROM basic_comparison_rule_sets r WHERE r.announcement_id=a.id AND r.status='PUBLISHED')))
                   AND NOT EXISTS (SELECT 1 FROM ai_jobs newer WHERE newer.announcement_id=a.id AND newer.id>j.id)
                 ORDER BY d.job_id DESC LIMIT 21

@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { Button } from '../../design-system/components/Button'
 import { attachmentErrorMessage, loadAnnouncementAttachment } from '../../housing/announcementAttachments'
 import type { PdfFocus } from '../../public-housing/documents/PdfDocumentPreview'
-import { applyJsonUpdate, loadJsonWorkspace, previewJsonUpdate, type JsonPreview, type JsonUpdateInput, type JsonWorkspace } from '../announcement-json/api'
+import { applyJsonUpdate, loadJsonWorkspace, previewJsonUpdate, type AppliedEligibility, type JsonPreview, type JsonUpdateInput, type JsonWorkspace } from '../announcement-json/api'
 import { correctionReflected, documentReflected } from './applySummary'
 import { ReviewSchedules } from './ReviewSchedules'
 import { getMatchingHousingTypes } from '../ingest/supplyMatchingApi'
@@ -112,6 +112,8 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [attempt, setAttempt] = useState(0)
   const [blocked, setBlocked] = useState(false), [uncertain, setUncertain] = useState(false)
   const [release, setRelease] = useState<ReleaseChoice>({ rentalType: '', recruitmentType: '' }), [published, setPublished] = useState(false), [unchanged, setUnchanged] = useState(false)
+  // 보정과 함께 서버가 반영한 신청자격 결과. 관리자가 신청자격 없이 공개를 골랐으면 withoutEligibility다.
+  const [appliedEligibility, setAppliedEligibility] = useState<AppliedEligibility | null>(null), [withoutEligibility, setWithoutEligibility] = useState(false)
   const [attachmentId, setAttachmentId] = useState('')
   const [attachmentPdf, setPdf] = useState<SelectedPdf | null>(null), [pdfError, setPdfError] = useState('')
   // 첨부파일이 없는 기관 공고는 관리자가 원문에서 받은 PDF를 직접 골라 같은 흐름으로 쓴다.
@@ -424,18 +426,31 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     if (!confirmed) { setBusy(false); return }
     await save(input, preview)
   }
-  /** 미리보기가 돌려준 확인 토큰으로 저장한다. 서버는 미리보기 뒤 값이 바뀌었으면 저장하지 않는다. */
-  async function save(input: JsonUpdateInput, preview: JsonPreview) {
+  /**
+   * 미리보기가 돌려준 확인 토큰으로 저장한다. 서버는 미리보기 뒤 값이 바뀌었으면 저장하지 않는다. 열린 PDF가 있으면 그 추출로 신청자격도 같은 요청에서 반영한다.
+   * 공개하는 보정은 신청자격을 함께 공개하지 못하면 서버가 공고도 공개하지 않는다. 그 이유를 보이고, 관리자가 고르면 같은 확인 토큰으로 신청자격 없이 공개한다.
+   * PDF 해시를 아직 얻지 못했으면 서버가 신청자격을 만들 수 없으므로 보내기 전에 같은 확인을 받는다.
+   */
+  async function save(input: JsonUpdateInput, preview: JsonPreview, skipEligibility = false) {
     lastInput.current = input
     try {
-      const latest = await applyJsonUpdate(id, input, preview.confirmationToken)
-      finishApplied(latest, preview)
+      // 화면을 연 사이 자동 공개됐을 수 있어 요청 값이 아니라 적용 직전 미리보기의 공개 여부를 본다.
+      if (preview.publishes && !pdfHash && !skipEligibility) {
+        if (await confirmWithoutEligibility('공고문 PDF를 읽지 못해 신청자격을 함께 만들 수 없습니다.')) await save(input, preview, true)
+        return
+      }
+      const latest = await applyJsonUpdate(id, input, preview.confirmationToken, skipEligibility ? { publishWithoutEligibility: true } : pdfHash ? { eligibilityPdfSha256: pdfHash } : {})
+      finishApplied(latest, preview, latest.eligibility); setWithoutEligibility(skipEligibility)
     } catch (cause) {
+      if (cause instanceof ManagementError && cause.status === 409 && cause.code === 'ANNOUNCEMENT_ELIGIBILITY_UNAVAILABLE') {
+        if (await confirmWithoutEligibility(cause.message)) await save(input, preview, true)
+        return
+      }
       // 스냅숏 충돌도 같은 409를 쓴다. 공개 요청은 공개 여부를 공급표·문서로 확인할 수 없어 반영됐다고 보지 않고 재비교한다.
       if (cause instanceof ManagementError && cause.status === 409 && cause.code === 'ADMIN_DATA_CONFLICT') {
         try {
           const latest = await loadJsonWorkspace(id)
-          if (!input.publish && correctionReflected(input.correction.sheet, latest.supply) && documentReflected(input, latest)) { finishApplied(latest, preview); setNotice('이 보정은 이미 반영돼 있습니다. 같은 요청을 다시 저장하지 않았습니다.'); return }
+          if (!input.publish && correctionReflected(input.correction.sheet, latest.supply) && documentReflected(input, latest)) { finishApplied(latest, preview, null); setNotice('이 보정은 이미 반영돼 있습니다. 같은 요청을 다시 저장하지 않았습니다.'); return }
           setError(input.publish
             ? '현재값이 바뀌었거나 같은 보정 요청을 이미 처리했다는 응답을 받았습니다. 공개 요청이 반영됐는지 확인하지 못했습니다. 입력을 유지하고 최신값의 공급정보·기본정보·공개 상태를 비교하세요.'
             : '같은 보정 요청을 이미 처리했다는 응답을 받았지만 저장된 공급정보·기본정보·일정이 이 화면의 변경과 다릅니다. 이 변경은 반영되지 않았습니다. 최신값을 불러와 비교한 뒤 다시 적용하세요.')
@@ -445,7 +460,16 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
       fail(cause, true, input)
     } finally { setBusy(false) }
   }
-  function finishApplied(latest: JsonWorkspace, preview: JsonPreview) {
+  /** 신청자격 없이 공고만 공개할지 묻는다. 고르지 않으면 공개하지 않은 이유를 남기고 검토 화면에 둔다. */
+  async function confirmWithoutEligibility(reason: string) {
+    const skip = await confirm({ title: '신청자격 없이 공고를 공개할까요?',
+      body: <><p>{`신청자격을 함께 공개하지 못해 공고를 공개하지 않았습니다. ${reason}`}</p><p>신청자격 없이 공개하면 사용자는 이 공고의 신청자격 판정을 볼 수 없습니다. 공개한 뒤 적용 결과 화면에서 신청자격을 다시 반영할 수 있습니다.</p></>,
+      confirmLabel: '신청자격 없이 공개', tone: 'danger' })
+    if (!skip) { setError(`신청자격을 함께 공개하지 못해 공고를 공개하지 않았습니다. ${reason}`); setMobileView('review') }
+    return skip
+  }
+  function finishApplied(latest: JsonWorkspace, preview: JsonPreview, eligibility: AppliedEligibility | null) {
+    setAppliedEligibility(eligibility); setWithoutEligibility(false)
     setTypeResult({ housingTypes: preview.housingTypes, housingTypeWarnings: preview.housingTypeWarnings }); setPublished(Boolean(preview.publishes)); setUnchanged(Boolean(preview.unchanged)); setWorkspace(latest); setPhase('result'); setText(''); setBlocked(false); setUncertain(false)
     // 복원하지 않은 임시저장본은 적용한 보정보다 오래된 것이라 적용 결과에서 복원을 권하지 않는다. 지우지는 않아 다음에 열면 다시 고를 수 있다.
     setNotice(''); setRestoredNote(''); setStoredDraft(null); setDraftChecked(true)
@@ -542,13 +566,13 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
       <footer className={styles.footer}><div><strong>{changes.length}개 값 반영</strong><span>{changeSummary(changes)} · 선택하지 않은 값은 유지합니다.</span>{removedCount > 0 && <span className={styles.removalNote}>{`저장하면 주택형 ${removedCount}개를 지웁니다.`}</span>}</div><div className={styles.actions}><Button data-design-system className={styles.secondaryButton} disabled={!draftChecked || drafts.status.state === 'saving' || drafts.status.state === 'conflict'} onClick={() => void drafts.saveNow()}>임시저장</Button>{pending.length > 0 ? <Button data-design-system className={styles.pendingButton} onClick={nextPending}>{`미해결 ${pending.length}개`}<AdminIcon name="chevronDown" /></Button> : <span className={styles.pendingDone}>확인 필요 없음</span>}{checkCount > 0 && <Button data-design-system className={styles.pendingButton} onClick={() => goTo('notices')}>{`검산 경고 ${checkCount}건`}</Button>}<Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => { setPhase('prepare'); setError('') }}>응답 준비로 돌아가기</Button><Button data-design-system disabled={busy || blocked || Boolean(reasonProblem)} onClick={() => void apply()}>{busy ? '적용 중…' : '보정 내용 적용'}</Button></div></footer>
     </>}
     {phase === 'result' && unchanged && <section className={styles.result}><h2>저장할 변경이 없습니다.</h2><p>PDF와 지금 값이 같아 값은 그대로 두고, 공고문으로 확인한 것으로 남겼습니다.{failureReturn ? ' 이 공고의 미해결 오류를 해결로 바꿨습니다.' : ''}</p><div className={styles.actions}><Link to={back}>공고 상세로 돌아가기</Link>{failureReturn && <Link to={failureReturn}>실패 검토로 돌아가기</Link>}</div></section>}
-    {phase === 'result' && !unchanged && <section className={styles.result}><h2>{published ? '공고를 공개했습니다.' : '공고 보정을 적용했습니다.'}</h2><p>{unconfirmed(workspace) ? '선택한 변경을 저장했습니다. 이 공고는 아직 미확정이라 사용자에게 보이지 않습니다. 보정을 다시 적용하면 공개됩니다.' : published ? '사용자에게 공개했고 신규 공고 알림을 보냅니다. 공개 화면에서 공고와 단지의 현재 공급정보를 확인하세요.' : '선택한 변경을 저장했습니다. 공개 화면에서 공고와 단지의 현재 공급정보를 확인하세요.'}</p><p>보정 저장은 공고 전체 검토 완료와 다릅니다.{failureReturn ? ` ${Number.isSafeInteger(failureCount) && failureCount > 0 ? `이 공고의 오류 ${failureCount}건을 포함해 이 공고의 미해결 오류를` : '이 공고의 미해결 오류를'} 해결로 바꿨습니다.` : ''}</p><div className={styles.actions}><Link to={`/announcements/${id}`} target="_blank" rel="noreferrer">공개 공고 확인<NewWindowMark /></Link><Link to={`/admin/announcements/${id}?${supplyParams}`}>저장된 공급정보 확인</Link><Link to={`/admin/announcements/${id}?${historyParams}`}>출처·수정 이력 보기</Link>{failureReturn && <Link to={failureReturn}>실패 검토로 돌아가기</Link>}</div>
+    {phase === 'result' && !unchanged && <section className={styles.result}><h2>{published ? '공고를 공개했습니다.' : '공고 보정을 적용했습니다.'}</h2><p>{unconfirmed(workspace) ? '선택한 변경을 저장했습니다. 이 공고는 아직 미확정이라 사용자에게 보이지 않습니다. 보정을 다시 적용하면 공개됩니다.' : published ? '사용자에게 공개했고 신규 공고 알림을 보냅니다. 공개 화면에서 공고와 단지의 현재 공급정보를 확인하세요.' : '선택한 변경을 저장했습니다. 공개 화면에서 공고와 단지의 현재 공급정보를 확인하세요.'}</p>{withoutEligibility && <p className={styles.warningNote}>신청자격 없이 공개했습니다. 아래 신청자격에서 &lsquo;신청자격 반영하기&rsquo;로 다시 반영할 수 있습니다.</p>}<p>보정 저장은 공고 전체 검토 완료와 다릅니다.{failureReturn ? ` ${Number.isSafeInteger(failureCount) && failureCount > 0 ? `이 공고의 오류 ${failureCount}건을 포함해 이 공고의 미해결 오류를` : '이 공고의 미해결 오류를'} 해결로 바꿨습니다.` : ''}</p><div className={styles.actions}><Link to={`/announcements/${id}`} target="_blank" rel="noreferrer">공개 공고 확인<NewWindowMark /></Link><Link to={`/admin/announcements/${id}?${supplyParams}`}>저장된 공급정보 확인</Link><Link to={`/admin/announcements/${id}?${historyParams}`}>출처·수정 이력 보기</Link>{failureReturn && <Link to={failureReturn}>실패 검토로 돌아가기</Link>}</div>
       {(typeResult.housingTypes.length > 0 || typeResult.housingTypeWarnings.length > 0) && <section className={styles.renames} aria-labelledby="housing-type-result-title"><h3 id="housing-type-result-title">공고로 갱신한 주택타입</h3><p className={styles.hint}>주택형에 연결한 주택타입의 이름·공급면적·세대수(건설호수)를 이번 공고 값으로 맞췄습니다. 관리자가 직접 고친 값과 더 최근 공고의 값은 유지합니다.</p>
         {typeResult.housingTypes.length > 0 && <ul>{typeResult.housingTypes.map(item => <li key={`${item.rowKey}:${item.housingTypeId ?? item.after.name}`}>{item.housingTypeId === null ? `새 주택타입 「${item.after.name}」` : `#${item.housingTypeId} 「${item.typeName}」`} → {typeValuesLabel(item.after)}</li>)}</ul>}
         {typeResult.housingTypeWarnings.length > 0 && <ul aria-label="유지한 주택타입 값">{typeResult.housingTypeWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</section>}
     </section>}
     {/* 공급정보를 적용한 바로 뒤가 신청자격 초안을 만들 때라, 적용 결과 아래에 신청자격 패널을 둔다. */}
-    {phase === 'result' && <section className={styles.result}><EligibilityDraftPanel announcementId={id} pdfSha256={pdfHash} autoCreate /></section>}
+    {phase === 'result' && <section className={styles.result}><EligibilityDraftPanel announcementId={id} pdfSha256={pdfHash} applied={appliedEligibility} /></section>}
     {confirmDialog}
   </section>
 }

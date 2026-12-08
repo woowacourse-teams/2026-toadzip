@@ -48,6 +48,19 @@ export async function previewJsonUpdate(id: string, input: JsonUpdateInput): Pro
   const supply = result.supply === null ? null : parseSupplyPreview(result.supply)
   return { ...result, supply, housingTypes, housingTypeWarnings } as JsonPreview
 }
-export async function applyJsonUpdate(id: string, request: JsonUpdateInput, confirmationToken: string) {
-  return workspace(await requestManagementApi(path(id), 'POST', { request, confirmationToken }))
+/** 보정과 함께 반영한 신청자격. error면 보정은 적용했지만 신청자격을 만들지 못한 이유다. */
+export type AppliedEligibility = { published: boolean; notices: string[]; error: string | null }
+/**
+ * eligibilityPdfSha256를 주면 서버가 그 PDF 추출로 신청자격도 함께 반영한다. 공개하는 보정은 신청자격을 함께 공개하지 못하면 공고도 공개하지 않고
+ * 409 `ANNOUNCEMENT_ELIGIBILITY_UNAVAILABLE`로 거절하며, publishWithoutEligibility면 신청자격 없이 공고만 공개한다.
+ */
+export async function applyJsonUpdate(id: string, request: JsonUpdateInput, confirmationToken: string, options: { eligibilityPdfSha256?: string; publishWithoutEligibility?: boolean } = {}) {
+  const value = await requestManagementApi(path(id), 'POST', { request, confirmationToken, ...options })
+  return { ...workspace(value), eligibility: isRecord(value) ? appliedEligibility(value.eligibility) : null }
+}
+function appliedEligibility(value: unknown): AppliedEligibility | null {
+  if (value === null || value === undefined) return null
+  if (!isRecord(value) || typeof value.published !== 'boolean' || !Array.isArray(value.notices) || !value.notices.every(item => typeof item === 'string')
+    || (value.error !== null && typeof value.error !== 'string')) invalid()
+  return { published: value.published, notices: value.notices as string[], error: value.error as string | null }
 }

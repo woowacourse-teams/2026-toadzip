@@ -10,6 +10,7 @@ import com.toadzip.backend.announcement.exception.InvalidAnnouncementCursorExcep
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementPdfException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
 import com.toadzip.backend.announcement.exception.InvalidRegionCodeException;
+import com.toadzip.backend.announcement.exception.AnnouncementEligibilityUnavailableException;
 import com.toadzip.backend.announcement.exception.PdfExtractionInProgressException;
 import com.toadzip.backend.announcement.exception.PdfExtractionJobNotFoundException;
 import com.toadzip.backend.global.exception.ErrorResponse;
@@ -38,6 +39,7 @@ public class AnnouncementExceptionAdvice {
     private static final String ANNOUNCEMENT_IMPORT_DUPLICATED = "ANNOUNCEMENT_IMPORT_DUPLICATED";
     private static final String ANNOUNCEMENT_PDF_INVALID = "ANNOUNCEMENT_PDF_INVALID";
     private static final String PDF_EXTRACTION_IN_PROGRESS = "ANNOUNCEMENT_PDF_EXTRACTION_IN_PROGRESS";
+    private static final String ELIGIBILITY_UNAVAILABLE = "ANNOUNCEMENT_ELIGIBILITY_UNAVAILABLE";
     private static final String PDF_EXTRACTION_JOB_NOT_FOUND = "ANNOUNCEMENT_PDF_EXTRACTION_JOB_NOT_FOUND";
     private static final String CORRECTION_DRAFT_CONFLICT = "ANNOUNCEMENT_CORRECTION_DRAFT_CONFLICT";
     private static final String CORRECTION_DRAFT_TOO_LARGE = "ANNOUNCEMENT_CORRECTION_DRAFT_TOO_LARGE";
@@ -76,6 +78,16 @@ public class AnnouncementExceptionAdvice {
             HttpServletRequest request
     ) {
         return badRequest(ANNOUNCEMENT_PDF_INVALID, exception.getMessage(), request);
+    }
+
+    /** 화면은 이 코드를 받으면 이유를 보이고 신청자격 없이 공개할지 묻는다. */
+    @ExceptionHandler(AnnouncementEligibilityUnavailableException.class)
+    public ResponseEntity<ErrorResponse> handleEligibilityUnavailable(
+            AnnouncementEligibilityUnavailableException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponse response = new ErrorResponse(ELIGIBILITY_UNAVAILABLE, exception.getMessage(), traceIdOf(request));
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
 
     @ExceptionHandler(PdfExtractionInProgressException.class)

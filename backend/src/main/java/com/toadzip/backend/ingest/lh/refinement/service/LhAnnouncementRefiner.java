@@ -94,7 +94,7 @@ class LhAnnouncementRefiner {
         Announcement announcement = existing.map(found -> adopt(found, values.get(), tally))
                 .orElseGet(() -> create(request.panId(), values.get(), tally));
         announcement.enrichFromLh(request.panId(), data.correctionReason());
-        scheduleWriter.write(announcement, data, null);
+        scheduleWriter.write(announcement, data);
         announcement.observeSourceValues(sourceValues(catalog, supplyType.get(), data));
         linkRevision(announcement, tally);
         // LH 공급 원천은 준비 단지의 이름을 얻는 데만 쓴다. 세대수·주택형·금액은 공고문 PDF에서만 읽는다.

@@ -104,7 +104,7 @@ guidance의 대상은 `ANNOUNCEMENT`, `PATH`, `UNIT`, `OPTION`이다. OPTION 대
 
 ## AI 추출 초안
 
-전체 흐름과 설계 원칙은 [공고 PDF 신청자격 추출](extraction.md)에 있다. PDF 보정 화면은 보정 적용이 끝나면 이 API를 바로 불러 신청자격을 곧바로 공개한다. 적용 전에는 `GET /draft/from-extraction/preview?pdfSha256=`이 같은 변환 결과(`EligibilityContent`)를 저장 없이 돌려준다. 공급행이 아직 없어 '미리보기' 공급단위 하나에 모든 경로를 잇는다. 추출이 없거나 PDF가 다르면 409다. `/draft/from-extraction`은 PDF 보정 화면이 본 PDF(`pdfSha256`)가 최신 성공 추출과 같을 때만 만든다. 추출한 PDF가 공고 첨부에 있어야 원문 주소를 쓸 수 있고, 기준일은 모집공고일이다. 추출 결과 형식은 [워커 계약](../../../ai-worker/contract/README.md)의 `data.eligibility`다.
+전체 흐름과 설계 원칙은 [공고 PDF 신청자격 추출](extraction.md)에 있다. PDF 보정의 보정 적용은 서버가 같은 요청에서 이 작성을 함께 해 신청자격을 곧바로 공개한다. 화면은 적용 결과에서 'PDF 추출로 다시 반영'·'신청자격 반영하기'를 누를 때 이 API를 부른다. 적용 전에는 `GET /draft/from-extraction/preview?pdfSha256=`이 같은 변환 결과(`EligibilityContent`)를 저장 없이 돌려준다. 공급행이 아직 없어 '미리보기' 공급단위 하나에 모든 경로를 잇는다. 추출이 없거나 PDF가 다르면 409다. `/draft/from-extraction`은 PDF 보정 화면이 본 PDF(`pdfSha256`)가 최신 성공 추출과 같을 때만 만든다. 추출한 PDF가 공고 첨부에 있어야 원문 주소를 쓸 수 있고, 기준일은 모집공고일이다. 추출 결과 형식은 [워커 계약](../../../ai-worker/contract/README.md)의 `data.eligibility`다.
 
 | 추출 결과 | 초안 |
 |---|---|

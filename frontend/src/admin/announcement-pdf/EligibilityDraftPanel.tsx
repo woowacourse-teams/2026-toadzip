@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '../../design-system/components/Button'
+import type { AppliedEligibility } from '../announcement-json/api'
 import type { Evidence } from './extraction'
 import type { ExtractedEligibility } from './extractedEligibility'
 import { EligibilityEditor } from './EligibilityEditor'
@@ -11,19 +12,20 @@ import { useConfirm } from '../shared/ConfirmDialog'
 const RECRUITMENT: Record<string, string> = { RECRUITING: '모집', UNKNOWN: '모집수 미확인', UPCOMING: '모집 예정', NOT_RECRUITING: '모집 안 함', CANCELLED: '취소' }
 
 /**
- * PDF 보정의 신청자격 탭. 보정을 적용하면 최신 추출의 AI 신청자격과 적용한 공급행으로 신청자격을 만들어 곧바로 사용자에게 반영하고(공고가
- * 공개 전이면 저장만 한다), 잘못 읽힌 조건은 지우지 않고 '판정에서 빼기'로 공고문에서 확인할 자격으로 옮겨 곧바로 반영한다.
+ * PDF 보정의 신청자격 탭. 보정을 적용하면 서버가 같은 요청에서 최신 추출의 AI 신청자격과 적용한 공급행으로 신청자격을 만들어 곧바로 사용자에게
+ * 반영하고(공고가 공개 전이면 저장만 한다), 잘못 읽힌 조건은 지우지 않고 '판정에서 빼기'로 공고문에서 확인할 자격으로 옮겨 곧바로 반영한다.
  * '직접 수정'을 누르면 탭 이름·조건 값·공고문에서 확인할 자격을 고쳐 곧바로 반영할 수 있다(EligibilityEditor).
  *
  * pdfActions가 false면(관리자 공고 상세의 신청자격 탭) PDF로 다시 반영하는 버튼과 PDF 안내를 두지 않는다.
  * onEvidence가 없으면(PDF 창이 없는 적용 결과 화면) 근거 버튼을 두지 않는다.
- * autoCreate면(보정 적용 직후) 누르지 않아도 최신 PDF 추출로 신청자격을 다시 만들어 반영한다. 적용한 공급행이 바뀌었을 수 있어 이미 있는 것도 바꾼다.
+ * applied는 보정 적용 결과 화면이 넘기는, 서버가 보정과 함께 반영한 신청자격 결과다(그 결과를 알리고 지금 신청자격을 보인다). 서버가 신청자격을
+ * 반영하지 않은 적용(신청자격 없이 공개)이면 null이고, 적용 결과 화면이 아니면 넘기지 않는다. 적용 결과 화면에서는 아직 신청자격이 없어도 반영 버튼을 둔다.
  * extracted는 보정 적용 전 탭이 넘기는, PDF에서 이미 뽑은 신청자격이다(없으면 null). 아직 신청자격이 없는 동안 서버 변환 미리보기를 보이고,
  * 미리보기를 받지 못하면 뽑은 내용을 그대로 보인다. 신청자격은 저장된 공급행에 경로를 이어 만들므로 적용 전에는 만들기 버튼을 두지 않는다.
  * warnings는 워커가 신청자격을 읽으며 남긴 경고('숫자 확인 필요' 등)다. 이전 워커는 숫자가 원문과 맞지 않아도 판정에 썼으므로, 요건 문구가 같은 조건·목록 곁에
  * 어떻게 확인했는지와 함께 보이고, 어디에도 붙지 않은 경고만 위에 모은다. warnings가 없으면(적용 결과 화면) 숫자 대조 결과는 말하지 않는다.
  */
-export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, autoCreate = false, extracted, warnings, pdfActions = true }: { announcementId: string; pdfSha256: string | null; onEvidence?: (item: Evidence) => void; autoCreate?: boolean; extracted?: ExtractedEligibility | null; warnings?: string[]; pdfActions?: boolean }) {
+export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, applied, extracted, warnings, pdfActions = true }: { announcementId: string; pdfSha256: string | null; onEvidence?: (item: Evidence) => void; applied?: AppliedEligibility | null; extracted?: ExtractedEligibility | null; warnings?: string[]; pdfActions?: boolean }) {
   const [current, setCurrent] = useState<RuleSet | null>(null)
   const [editing, setEditing] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -33,7 +35,8 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
   const [notices, setNotices] = useState<string[]>([])
   const [preview, setPreview] = useState<{ content: Content | null; error: string | null } | null>(null)
   const [confirm, confirmDialog] = useConfirm()
-  const previewing = loaded && !current && !autoCreate && !!extracted && !!pdfSha256
+  const afterApply = applied !== undefined
+  const previewing = loaded && !current && !afterApply && !!extracted && !!pdfSha256
 
   useEffect(() => {
     if (!previewing) return
@@ -47,12 +50,19 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
   useEffect(() => {
     const controller = new AbortController()
     loadEligibility(announcementId, controller.signal)
-      .then(value => { setCurrent(value); setLoaded(true); if (autoCreate && pdfSha256) make(pdfSha256, value) })
+      .then(value => { setCurrent(value); setLoaded(true) })
       .catch(error => { if (!controller.signal.aborted) { setMessage({ kind: 'error', text: errorText(error) }); setLoaded(true) } })
     return () => controller.abort()
-    // 적용 결과 화면은 공고와 PDF가 바뀌지 않는다. 자동 반영은 첫 조회 때 한 번만 한다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [announcementId])
+
+  // 적용 결과는 화면을 연 동안 바뀌지 않는다. 처음 한 번만 알린다.
+  useEffect(() => {
+    if (!applied) return
+    setNotices(applied.notices)
+    setMessage(applied.error ? { kind: 'error', text: `보정은 적용했지만 신청자격을 반영하지 못했습니다. ${applied.error}` }
+      : { kind: 'notice', text: applied.published ? '신청자격을 사용자 화면에 반영했습니다.' : '신청자격을 저장했습니다.' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   async function run(action: () => Promise<string>, scope?: string) {
     setBusy(true); setMessage(null)
@@ -126,13 +136,13 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
     {current && live && <p>사용자 화면에 나가는 신청자격입니다. 잘못 읽힌 조건만 &lsquo;판정에서 빼기&rsquo;(공고문에서 확인할 자격으로 내려가고, 그 신청 경로는 &lsquo;지원 가능&rsquo;으로 확정하지 않습니다)나 &lsquo;직접 수정&rsquo;으로 고칩니다.</p>}
     <div className={styles.actions}>
       {current && <Button variant="secondary" onClick={() => { setMessage(null); setEditing(true) }} disabled={busy}>직접 수정</Button>}
-      {pdfActions && (current || autoCreate) && <Button onClick={() => void create()} disabled={busy || !loaded || !pdfSha256}>{current ? 'PDF 추출로 다시 반영' : '신청자격 반영하기'}</Button>}
+      {pdfActions && (current || afterApply) && <Button onClick={() => void create()} disabled={busy || !loaded || !pdfSha256}>{current ? 'PDF 추출로 다시 반영' : '신청자격 반영하기'}</Button>}
     </div>
     {pdfActions && !pdfSha256 && <p className={styles.hint}>PDF를 열면 신청자격을 반영할 수 있습니다.</p>}
     {message && !scoped && <Message message={message} />}
     {notices.length > 0 && <div className={styles.warningNote}><p><strong>확인할 점</strong></p><ul>{notices.map(item => <li key={item}>{item}</li>)}</ul></div>}
     {loose.length > 0 && <div className={styles.warningNote}><p><strong>PDF에서 읽으며 확인할 점</strong></p><ul>{loose.map(item => <li key={item}>{item}</li>)}</ul></div>}
-    {loaded && !current && !autoCreate && (extracted && preview?.content
+    {loaded && !current && !afterApply && (extracted && preview?.content
       ? <>
         <p>보정 내용을 적용하면 아래 조건과 저장된 공급정보로 신청자격이 만들어져 사용자 화면에 곧바로 반영됩니다.</p>
         <Converted content={preview.content} warnings={warnings} numbers={numbers} onEvidence={onEvidence} />
@@ -153,7 +163,7 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
         {extracted.exclusions.length > 0 && <><h3>신청 제한</h3><ul>{extracted.exclusions.map((item, index) => <li key={index}><strong>{item.title}</strong> {item.body}</li>)}</ul></>}
       </>
       : <p className={styles.hint}>{extracted === null ? '이 PDF 추출 결과에는 신청자격이 없습니다. PDF를 다시 추출해 주세요.' : pdfActions ? '아직 신청자격이 없습니다.' : '아직 신청자격이 없습니다. \'PDF로 보정\'에서 PDF를 추출하고 보정을 적용하면 만들어집니다.'}</p>)}
-    {loaded && !current && autoCreate && !message && !busy && <p className={styles.hint}>아직 신청자격이 없습니다.</p>}
+    {loaded && !current && afterApply && !message && !busy && <p className={styles.hint}>아직 신청자격이 없습니다.</p>}
     {content && <>
       <p className={styles.hint}>{`${live ? '사용자 화면에 반영됨' : '사용자 화면에 반영 전'} · 기준일 ${content.metadata.referenceDate}`}</p>
       <Scope title="모든 신청자에게 적용" scopeId="common" checks={content.commonChecks} content={content} warnings={warnings} numbers={numbers} busy={busy}
