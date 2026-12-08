@@ -179,6 +179,25 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         });
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            1순위 접수결과 및 2순위 접수단지.pdf | 입주자 모집공고.pdf          | ANNOUNCEMENT | 입주자 모집공고.pdf
+            공고문요약.pdf                      | 최초 입주자 모집공고(안).pdf | ANNOUNCEMENT | 최초 입주자 모집공고(안).pdf
+            (요약)모집공고.pdf                  | 입주자 안내.pdf              | ANNOUNCEMENT | 입주자 안내.pdf
+            (요약)모집공고.pdf                  | 모집공고문.pdf               | REFERENCE    | (요약)모집공고.pdf
+            """)
+    void 공고문_종류가_여럿이면_이름이_모집공고인_본_공고문으로_서버_작업을_넣고_요약본은_뒤로_둔다(String first, String second,
+            AttachmentType secondType, String chosen) {
+        // SH는 접수결과표까지 모든 첨부가 공고문 종류로 들어온다.
+        Announcement open = announcement(TODAY.plusDays(5));
+        fixture.attach(open, first, AttachmentType.ANNOUNCEMENT, 0);
+        fixture.attach(open, second, secondType, 1);
+
+        scheduler.enqueueDue();
+
+        assertThat(jobs()).singleElement().satisfies(job -> assertThat(job.get("file_name")).isEqualTo(chosen));
+    }
+
     @Test
     void 진행_중인_서버_작업이_상한이면_더_넣지_않고_추출한_공고는_다시_넣지_않는다() {
         for (int index = 0; index < 3; index++) {
@@ -705,6 +724,41 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         assertThat(published(candidate.notice())).isFalse();
         assertThat(linkedComplexIds(candidate.notice().getId())).isEmpty();
         assertThat(complexName(nearby.getId())).isEqualTo("같은 곳 단지");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"lhOtherNotice", "lhSummary", "lhOtherKind", "shOtherNotice"})
+    void LH_공고에_요약본이_아닌_공고문_PDF가_여럿이면_고른_공고문에_없는_단지가_빠지지_않게_자동_공개를_보류한다(String scenario) {
+        Candidate candidate = scenario.startsWith("sh")
+                ? fixture.candidate(Announcement.createUnconfirmed("SH:" + UUID.randomUUID(), "자동 공개 공고",
+                        AgencyCode.SH, TODAY, "https://example.com/notice"))
+                : fixture.candidate();
+        switch (scenario) {
+            case "lhSummary" -> fixture.attach(candidate.notice(), "(요약)모집공고.pdf", AttachmentType.ANNOUNCEMENT, 1);
+            case "lhOtherKind" -> fixture.attach(candidate.notice(), "B블록 모집공고문.pdf", AttachmentType.REFERENCE, 1);
+            default -> fixture.attach(candidate.notice(), "B블록 모집공고문.pdf", AttachmentType.ANNOUNCEMENT, 1);
+        }
+        long job = fixture.succeededJob(candidate, scenario.startsWith("sh")
+                ? extractionFor(candidate, candidate.complexName(), "서울특별시 중구 " + uniqueRoad() + " 3")
+                : fixture.passedExtraction(candidate));
+
+        publication.process();
+
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            switch (scenario) {
+                case "lhOtherNotice" -> {
+                    assertThat(decision.get("outcome")).isEqualTo("REVIEW");
+                    assertThat(decision.get("reason")).isEqualTo("공고문 PDF가 여럿입니다. 고른 공고문에 없는 단지가 있는지 확인하세요.");
+                }
+                // SH·GH는 모든 첨부가 공고문 종류라 여기서 막지 않고, 단지 확정 보류 사유에 규칙 제안을 남긴다.
+                case "shOtherNotice" -> {
+                    assertThat(decision.get("outcome")).isEqualTo("REVIEW");
+                    assertThat((String) decision.get("reason")).startsWith("SH·GH 공고의 단지는 관리자가 확정합니다.");
+                }
+                default -> assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo("PUBLISHED");
+            }
+        });
+        assertThat(published(candidate.notice())).isEqualTo(scenario.equals("lhSummary") || scenario.equals("lhOtherKind"));
     }
 
     @Test
