@@ -40,6 +40,9 @@ _AMOUNT = re.compile(r"(?:(\d+)억)?(?:(\d+)백만)?(?:(\d+)만)?(?:(\d+)천)?(\
 _AMOUNT_IN_TEXT = re.compile(
     r"(?<![\d,억백만천])(?:\d[\d,]*억)?(?:\d[\d,]*백만)?(?:\d[\d,]*만)?(?:\d[\d,]*천)?(?:\d[\d,]*)?원")
 _LIMIT_SUFFIX = re.compile(r"(?:이하|미만|이내|까지)$")
+# 금액 열의 단위를 표 머리글에만 적은 표('총자산가액(만원)', '자동차가액(만원)'). 칸에는 '34,500 이하'처럼 숫자만 있다.
+_UNIT_HEADER = re.compile(r"(총자산|자산|자동차|차량)[가-힣]{0,4}\((백만원|만원|천원|원)\)")
+_BARE_LIMIT = re.compile(r"(?<![\d,.])(\d[\d,]*)(?:이하|미만)")
 # 민법상 성년(만 19세)은 원문이 나이를 숫자로 적지 않는다.
 _ADULT = re.compile(r"(?<!미)성년")
 _PREVIOUS_YEAR = re.compile(r"전년도|전년|직전\s*연도|직전년도")
@@ -471,12 +474,36 @@ def _amount_in_text(written: str, text: str, page_text: str, words: tuple[str, .
         return None
     value = amount_krw(written)
     if value is None:
-        found.unreadable.append(f"원 단위로 읽지 못한 금액 표기({written})")
-        return None
+        value = _header_unit_amount(written, text, page_text, words)
+        if value is None:
+            found.unreadable.append(f"원 단위로 읽지 못한 금액 표기({written})")
+        return value
     problem = _amount_problem(value, text, page_text, words)
     if problem:
         found.unverified.append(f"{problem}({written})")
     return value
+
+
+def _header_unit_amount(written: str, text: str, page_text: str, words: tuple[str, ...]) -> int | None:
+    """단위가 표 머리글에만 있는 금액('총자산가액(만원)' 아래 '34,500 이하')을 원으로 바꾼다. 숫자만 적힌 written이 문구에 있고,
+    근거 쪽에서 머리글 바로 다음 값들 가운데 그 요건 머리글과 같은 자리의 숫자일 때만 돌려준다. 총자산과 자동차 열이 뒤바뀐 금액과
+    가산 줄의 금액은 받지 않는다."""
+    number = _LIMIT_SUFFIX.sub("", re.sub(r"\s", "", written))
+    if not re.fullmatch(r"\d[\d,]*", number) or not re.search(rf"(?<![\d,.]){re.escape(number)}(?![\d,.])", re.sub(r"\s", "", text)):
+        return None
+    page = checks.compact_text(page_text)
+    headers = list(_UNIT_HEADER.finditer(page))
+    for header in headers:
+        values = list(_BARE_LIMIT.finditer(page, header.end()))
+        if header[1] not in words or not values:
+            continue
+        earlier = list(_BARE_LIMIT.finditer(page, 0, header.start()))
+        # 같은 표 머리글 줄에 나란한 금액 열들. 그 차례가 다음 값들의 차례다.
+        row = [other for other in headers if (earlier[-1].end() if earlier else 0) <= other.start() < values[0].start()]
+        column = row.index(header)
+        if column < len(values) and values[column][1] == number:
+            return amount_krw(number + header[2])
+    return None
 
 
 def _amount_problem(value: int, text: str, page_text: str, words: tuple[str, ...]) -> str | None:

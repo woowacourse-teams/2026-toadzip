@@ -515,6 +515,36 @@ def test_asset_and_car_amounts_written_on_one_line_are_not_swapped():
     assert "금액(4,563만원)" in reasons and "금액(34,500만원)" in reasons
 
 
+def test_amounts_whose_unit_is_only_in_the_table_header_are_read_by_their_column():
+    """GH 국민임대 자산표는 단위를 머리글('총자산가액(만원)')에만 적고 칸에는 '34,500 이하'만 적는다. 모델은 칸의 숫자만 답한다.
+    머리글 바로 다음 값들에서 그 요건 머리글과 같은 자리의 숫자만 머리글 단위로 읽는다. 열이 뒤바뀐 금액과 가산 줄의 금액은 비운다."""
+    text = "기 본 34,500 이하 4,542 이하"
+    page = "구 분\n총자산가액(만원)\n자동차가액(만원)\n기 본\n34,500 이하\n4,542 이하\n1명(110%)\n37,900 이하\n1명(110%)\n4,996 이하"
+
+    result = _normalize([
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500", "text": text},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "4,542 이하", "text": text},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "4,542", "text": text},
+        {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "34,500", "text": text},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "37,900", "text": "1명(110%) 37,900 이하"},
+    ], pages=[page])
+
+    assets, car, swapped_assets, swapped_car, bonus_row = _common(result)
+    assert (assets["maximumKrw"], car["maximumKrw"]) == (345_000_000, 45_420_000)
+    assert (swapped_assets["maximumKrw"], swapped_car["maximumKrw"], bonus_row["maximumKrw"]) == (None, None, None)
+    assert sum("원 단위로 읽지 못한 금액 표기" in warning for warning in result.warnings) == 3
+
+
+def test_a_bare_amount_without_a_unit_header_on_the_page_stays_unread():
+    """머리글에 단위가 없는 쪽의 숫자만 적힌 금액은 단위를 짐작하지 않는다."""
+    text = "총자산가액 34,500 이하"
+
+    result = _normalize([{"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500", "text": text}], pages=[text])
+
+    assert _common(result)[0]["maximumKrw"] is None
+    assert any("원 단위로 읽지 못한 금액 표기(34,500)" in warning for warning in result.warnings)
+
+
 def test_assets_written_in_millions_on_the_national_rental_form_become_a_checked_limit():
     """국민임대 표준 양식의 '( 345 )백만원'은 값으로 대조해 원문과 맞는 금액이다. 경고 없이 판정 기준이 된다."""
     text = "세대구성원 전원이 보유하고 있는 총자산가액 합산기준 ( 345 )백만원 이하"
