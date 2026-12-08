@@ -63,6 +63,8 @@ _BASE_HOUSEHOLD_SIZE = 3
 # 가산값 짝('1인 10%p')이 무엇의 수인지 알려 주는 앞쪽 낱말. 출산자녀 수 가산은 가구원 수 가산이 아니다.
 _EXTRA_LABEL = re.compile(r"세대원|가구원|자녀|출산|출생")
 _EXTRA_LABEL_REACH = 80
+# 요건 문구에 단위와 함께 적힌 비율. 가산값('20%p', '20%포인트')은 비율이 아니다.
+_LISTED_PERCENT = re.compile(r"(?<!\d)(\d{1,3})\s*(?:%|퍼센트)(?![pP]|\s*포인트)")
 # 모집 순위 한정 문구에 적힌 순위 숫자('1순위', '1·2순위', '1순위 및 2순위')와 한정하는 말
 _RANKS_WRITTEN = re.compile(r"\d(?:\s*(?:[·ㆍ,/~]|및|와|과|또는)\s*\d)*\s*순위")
 _RANK_LIMITING = re.compile(r"에\s*한\s*(?:합니다|하여|하며|함|해|정)|만\s*(?:을\s*)?(?:신청|모집|접수|공급|받)")
@@ -368,7 +370,8 @@ def _requirement(item: dict, source: _Source, warnings: list[str], nested: bool)
     if kind == "INCOME":
         result["incomeStandard"] = item.get("standard") if item.get("standard") in INCOME_STANDARDS else None
         result["incomeBaseYear"] = _income_year(item.get("year"), source.posted_year, found)
-        result["percent"], result["householdSizeExtraPercent"] = _income_percents(item, text, page_text, source, found)
+        result["percent"], result["householdSizeExtraPercent"] = _income_percents(item, text, page_text, source, found,
+                                                                                 label, warnings)
     if kind in ("INCOME", "ASSETS", "CAR_VALUE"):
         result["adjustments"] = [
             {"kind": adjustment["kind"], "asWritten": _limited(adjustment.get("text"))}
@@ -431,12 +434,13 @@ class _Numbers:
     unverified: list[str] = field(default_factory=list)
 
 
-def _income_percents(item: dict, text: str, page_text: str, source: _Source,
-                     found: _Numbers) -> tuple[int | None, list[dict]]:
+def _income_percents(item: dict, text: str, page_text: str, source: _Source, found: _Numbers,
+                     label: str, warnings: list[str]) -> tuple[int | None, list[dict]]:
     """기본 비율과 가구원 수별 가산(기본 비율에 더하는 값)을 돌려준다. 모델은 원문 방식대로 최종 비율(percentBySize)이나
     가산값(extraBySize)을 낸다. 기본 비율 없이 가구원 수별 최종 비율만 있으면 가장 큰 가구원 수('3인 이상')의 비율을 기본으로 본다.
     기본 비율은 text에, 가구원 수별 최종 비율은 text나 근거 쪽 글에 단위와 함께 있어야 한다. 가산값은 최종 비율 대신 신청자격 쪽 어디든
-    '가구원 수 + 가산값' 짝('1인 20%p')으로 적혀 있어도 된다(요건 문장과 기준표가 다른 쪽에 있는 공고)."""
+    '가구원 수 + 가산값' 짝('1인 20%p')으로 적혀 있어도 된다(요건 문장과 기준표가 다른 쪽에 있는 공고).
+    문구가 비율이 나란한 기준표 머리글이면 모델이 옮긴 기본 비율을 _lowest_listed_base로 다시 맞추고 바로잡은 것을 알린다."""
     finals = {entry["size"]: entry["percent"] for entry in checks.objects(item.get("percentBySize"))
               if _whole(entry.get("size")) and entry["size"] >= 1 and _whole(entry.get("percent"))}
     extras = {entry["size"]: entry["extra"] for entry in checks.objects(item.get("extraBySize"))
@@ -450,12 +454,34 @@ def _income_percents(item: dict, text: str, page_text: str, source: _Source,
         if finals or extras:
             found.unreadable.append("기본 소득 비율이 없는 가구원 수별 비율")
         return None, []
+    lowest = _lowest_listed_base(base, extras, finals, text, source)
+    if lowest != base:
+        warnings.append(f"{label}: 모델이 기본 소득 비율을 {base}%로 옮겼지만, 문구의 비율이 {lowest}%와 거기에 가구원 수 가산을 더한"
+                        f" 비율뿐이라 기본 비율을 {lowest}%로 바로잡았습니다.")
+        base = lowest
     by_size = {**{size: base + extra for size, extra in extras.items()}, **finals}
     for size, final in by_size.items():
         added = size not in finals and source.states_size_extra(size, extras[size])
         if not added and not _contains_percent(final, text, page_text):
             found.unverified.append(f"원문 쪽에 없는 가구원 수별 소득 비율({size}인 {final}%)")
     return base, [{"householdSize": size, "percent": final - base} for size, final in sorted(by_size.items()) if final != base]
+
+
+def _lowest_listed_base(base: int, extras: dict[int, int], finals: dict[int, int], text: str, source: _Source) -> int:
+    """요건 문구가 비율이 나란히 적힌 기준표 머리글('가구원수 70% 80% 90%')이면 모델이 큰 비율을 기본으로 옮기기도 한다(삼척·정선
+    국민임대 실측: 기본 90%에 1인 20%p·2인 10%p 가산을 붙여 1인 가구가 110%로 판정됐다. 90%는 문구에 있어 숫자 대조로는 걸러지지
+    않는다). 문구의 비율이 '가장 작은 비율'과 '거기에 가구원 수 가산을 더한 비율'로만 이루어져 있고 그 가산이 모두 원문에 가구원 수
+    가산으로 적혀 있으면 가장 작은 비율이 기본이다. 그 밖에는 모델이 옮긴 기본 비율을 그대로 돌려준다.
+    가산값이 하나뿐이면 맞추지 않는다. '70% 이하, 전용 50㎡ 미만은 50% 이하 우선공급'처럼 서로 다른 두 기준이 가산값만큼 떨어져
+    있을 뿐이어도 맞아떨어져, 맞게 옮긴 기본 70%가 50%로 낮아진다."""
+    added = {size: extra for size, extra in extras.items() if extra != 0}  # 0 가산은 기본 비율과 같아 뜻이 없다.
+    listed = {int(value) for value in _LISTED_PERCENT.findall(text)}
+    if finals or len(set(added.values())) < 2 or min(added.values()) < 0 or base == min(listed, default=base):
+        return base
+    lowest = min(listed)
+    if listed != {lowest} | {lowest + extra for extra in added.values()}:
+        return base
+    return lowest if all(source.states_size_extra(size, extra) for size, extra in added.items()) else base
 
 
 def amount_krw(written: str) -> int | None:

@@ -690,6 +690,92 @@ def test_household_size_extra_written_in_an_income_table_header_is_accepted():
     assert _unverified(result) == []
 
 
+_SAMCHEOK_INCOME_TEXT = "2025년도 도시근로자 가구원수별 가구당 월평균 소득(원) 가구원수 70% 80% 90%"
+_SAMCHEOK_INCOME_PAGE = (
+    "소득 가구원수 2025년도 도시근로자 가구원수별 가구당 월평균 소득(원) 70% 80% 90% 참고사항\n"
+    "1인 2,669,354 3,050,690 3,432,027\n2인 4,106,389 4,693,016 5,279,643\n3인 5,717,900 6,534,743 7,351,586\n"
+    "• 소득기준 가산\n - 가구원 수 가산항목 및 비율 : 1인 가구 20%p 가산, 2인 가구 10%p 가산\n"
+    " - 출산자녀 수 가산항목 및 비율 : 출산자녀 2인 이상 20%p 가산, 출산자녀 1인 10%p 가산\n")
+
+
+def _samcheok_income(percent, page=_SAMCHEOK_INCOME_PAGE, text=_SAMCHEOK_INCOME_TEXT, **rest):
+    """삼척·정선 국민임대 상시모집의 소득 요건을 모델이 옮긴 모양. 기준표 머리글이 요건 문구이고 가산은 표 아래에 적혀 있다."""
+    return _normalize([{"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "URBAN_WORKER_MONTHLY_INCOME", "year": "2025년도",
+                        "percent": percent, "extraBySize": [{"size": 1, "extra": 20}, {"size": 2, "extra": 10}], "text": text,
+                        **rest}], pages=[page])
+
+
+def test_base_percent_taken_from_the_largest_column_of_an_income_table_header_becomes_the_lowest_column():
+    """삼척·정선 국민임대 실측: Haiku가 머리글 '70% 80% 90%'에서 기본 비율을 90%로 옮기고 1인 20%p·2인 10%p 가산을 붙였다.
+    그대로 두면 1인 가구가 110%까지 충족으로 나온다. 90%는 문구에 있는 숫자라 숫자 대조로는 걸러지지 않으므로, 머리글의 비율이
+    '70%와 거기에 가구원 수 가산을 더한 비율'뿐인 것을 근거로 기본을 70%로 바로잡고 그렇게 했다고 알린다."""
+    result = _samcheok_income(90)
+
+    [income] = _common(result)
+    assert (income["percent"], income["householdSizeExtraPercent"]) == (
+        70, [{"householdSize": 1, "percent": 20}, {"householdSize": 2, "percent": 10}])
+    assert _unverified(result) == []
+    assert any("기본 소득 비율을 90%로 옮겼지만" in warning and "70%로 바로잡았습니다" in warning for warning in result.warnings)
+
+
+def test_base_percent_already_the_lowest_column_of_an_income_table_header_is_kept_without_a_warning():
+    result = _samcheok_income(70)
+
+    assert _common(result)[0]["percent"] == 70
+    assert not any("바로잡았습니다" in warning for warning in result.warnings)
+
+
+@pytest.mark.parametrize("page, text, percent", [
+    # 가구원 수 가산이 원문에 없다(출산자녀 가산뿐). 머리글의 세 비율이 가구원 수별 비율이라는 근거가 없다.
+    (_SAMCHEOK_INCOME_PAGE.replace(" - 가구원 수 가산항목 및 비율 : 1인 가구 20%p 가산, 2인 가구 10%p 가산\n", ""), _SAMCHEOK_INCOME_TEXT, None),
+    # 문구에 가산으로 설명되지 않는 비율(100%)이 더 있다. 머리글이 기본과 가산 뒤 비율만으로 이루어지지 않았다.
+    (_SAMCHEOK_INCOME_PAGE.replace("70% 80% 90%", "70% 80% 90% 100%"), _SAMCHEOK_INCOME_TEXT + " 100%", 90),
+])
+def test_base_percent_is_not_moved_when_the_listed_percents_are_not_explained_by_household_size_extras(page, text, percent):
+    """바로잡는 근거가 모자라면 모델이 옮긴 기본 비율(90%)을 70%로 바꾸지 않는다. 가산 뒤 비율(110%·100%)이 원문과 맞는지는
+    앞선 숫자 대조가 그대로 가려, 가구원 수 가산이 원문에 없으면 숫자를 비우고 숫자 확인 필요로 알린다."""
+    result = _samcheok_income(90, page=page, text=text)
+
+    [income] = _common(result)
+    assert income["percent"] == percent
+    assert bool(_unverified(result)) == (percent is None)
+    assert not any("바로잡았습니다" in warning for warning in result.warnings)
+
+
+def test_zero_household_size_extra_does_not_stop_the_base_percent_from_becoming_the_lowest_column():
+    """모델이 3인 가구 가산 0을 함께 내도(기본 비율과 같아 뜻이 없는 항목) 머리글 보정은 그대로 한다."""
+    result = _samcheok_income(90, extraBySize=[{"size": 1, "extra": 20}, {"size": 2, "extra": 10}, {"size": 3, "extra": 0}])
+
+    [income] = _common(result)
+    assert (income["percent"], income["householdSizeExtraPercent"]) == (
+        70, [{"householdSize": 1, "percent": 20}, {"householdSize": 2, "percent": 10}])
+
+
+def test_two_income_limits_that_differ_by_the_only_household_size_extra_are_not_read_as_a_base_and_its_extra():
+    """국민임대는 '70% 이하, 전용 50㎡ 미만은 50% 이하 우선공급'처럼 서로 다른 두 기준을 한 문장에 적는다. 모델이 1인 가구
+    가산(20%p) 하나만 옮기면 두 비율이 가산값만큼 떨어져 있을 뿐인데, 이를 '기본 50% + 가산'으로 읽으면 3인 이상 가구가 50%로
+    판정돼 받을 수 있는 사람이 미충족이 된다. 가산값이 하나뿐이면 기본 비율을 바꾸지 않는다."""
+    result = _normalize([
+        {"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "URBAN_WORKER_MONTHLY_INCOME", "year": "2025년도", "percent": 70,
+         "extraBySize": [{"size": 1, "extra": 20}],
+         "text": "월평균소득의 70% 이하인 사람(전용면적 50㎡ 미만은 50% 이하인 사람에게 우선공급)"},
+    ], pages=["월평균소득의 70% 이하인 사람(전용면적 50㎡ 미만은 50% 이하인 사람에게 우선공급)\n"
+              "가구원 수 가산항목 및 비율 : 1인 가구 20%p 가산"])
+
+    [income] = _common(result)
+    assert (income["percent"], income["householdSizeExtraPercent"]) == (70, [{"householdSize": 1, "percent": 20}])
+    assert not any("바로잡았습니다" in warning for warning in result.warnings)
+
+
+def test_base_percent_is_not_moved_when_the_model_gave_final_percents_by_household_size():
+    """모델이 가구원 수별 최종 비율(percentBySize)을 냈으면 그 값은 기본 비율과 무관하게 원문과 대조한 최종값이다. 기본만 바꾸면
+    가산이 다시 계산돼 달라지므로 머리글 보정을 하지 않는다."""
+    result = _samcheok_income(90, percentBySize=[{"size": 1, "percent": 90}])
+
+    assert _common(result)[0]["percent"] == 90
+    assert not any("바로잡았습니다" in warning for warning in result.warnings)
+
+
 _TAPSEOK_INCOME_PAGE = (
     "• 자산기준 가산 - 출산자녀 수 가산 항목 및 비율 : 출산자녀 2인 이상 20% 가산, 출산자녀 1인 10% 가산\n"
     "월평균소득 70% 이하까지 신청가능\n"
