@@ -38,6 +38,7 @@ describe('toHousingAnnouncementCardData', () => {
       supplyHouseholdCount: 0,
       title: '행복주택 모집 공고',
       viewCount: 0,
+      waitlistOnly: true,
     })
     expect(result).not.toHaveProperty('supplyComplexCount')
     expect(result).not.toHaveProperty('predictedCompetitionRate')

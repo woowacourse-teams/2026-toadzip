@@ -70,7 +70,8 @@ class _Assembly:
 
     def __init__(self, draft: Draft, selected: pages.PromptPages):
         self.draft = draft
-        self.selected = selected
+        self.selected = _reserve_only_view(selected)
+        selected = self.selected
         self.per_house_type_tables = _per_house_type_tables(draft.cells, selected)
         self.headings = Headings(selected.supply_row_headings, tuple(
             item.complex_name for item in draft.cells if isinstance(item.complex_name, str)))
@@ -357,7 +358,8 @@ class _Assembly:
 
     def _joined_counts(self, unit: Unit) -> None:
         """묶은 단위의 수량은 열마다 그 행들이 가진 칸(병합 칸은 한 번)의 합이다. 당첨자는 주택형 행마다, 예비자는 세 행에 병합된
-        표(49A 5·49B 4·49C 3, 예비자 56)면 모집수는 12 + 56 = 68이다. 읽지 못한 칸이 있는 열은 합하지 않는다.
+        표(49A 5·49B 4·49C 3, 예비자 56)면 모집수는 당첨자 합 12, 예비자 수는 56이다(모집수에 예비자를 넣지 않는다, 사용자 결정).
+        예비자만 모집하는 표는 예비자 합이 모집수다(reserve_only_table). 읽지 못한 칸이 있는 열은 합하지 않는다.
         모델이 낸 값은 바꾸지 않고, 합은 원문 칸 하나에 없어 원문 대조가 확인된 값으로 보게 둔다."""
         selected = self.selected
         row_ids = sorted(self.rows[unit])
@@ -373,7 +375,8 @@ class _Assembly:
             values = [count_or_dash(selected.supply_row_values.get(row_id, {}).get(field)) for row_id in starts]
             if starts <= self.rows[unit] and all(value is not None for value in values):
                 sums[field] = str(sum(values))
-        recruited, reserve = recruitment_count(sums), count_cell(sums.get("reserveCount"))
+        reserve = count_cell(sums.get("reserveCount"))
+        recruited = reserve if reserve_only_table(table) else recruitment_count(sums)
         if recruited is None:
             return
         unit.values.setdefault(TOTAL, recruited)
@@ -391,8 +394,8 @@ class _Assembly:
 
     def _counts_from_source_cells(self, unit: Unit) -> None:
         """모델이 모집수·예비자 수를 빠뜨린 단위는 그 단위가 가리키는 원문 표의 수량 행이 하나로 정해지면 그 칸을 쓴다.
-        모집수는 입주자와 예비자를 합한 수다(사용자 결정). 모집호수 칸(입주자·예비자를 나눈 표의 '계')이 있으면 그 값,
-        없으면 당첨자 칸과 예비자 칸의 합, 공급호수를 우선·일반 공급으로 나눈 표는 두 칸의 합이다. 예비자만 모집하는 표는 예비자 수다.
+        모집수는 입주자(당첨자) 수이고 예비자는 넣지 않는다(사용자 결정, source_check.recruitment_count). 예비자만 모집하는 표는
+        예비자 수다(_recruited).
         다른 단위도 가리키는 수량 칸은 여러 단위의 공통 수량이라 채우지 않는다(나누거나 복제하지 않는다).
         대상이 여럿이면 수량 행 하나를 모든 대상의 공통 수량으로 두고(가군·나군), 대상마다 수량 행이 있으면 대상별로 읽는다
         (_target_counts). 모델이 낸 값은 뒤의 원문 대조에 맡기되, 공통 수량으로 둔 대상들의 값은 공통 수량이 대신해 비운다.
@@ -415,20 +418,22 @@ class _Assembly:
             return
         cells = selected.supply_row_values[row_id]
         recruited, reserve = _recruited(row_id, selected), count_cell(cells.get("reserveCount"))
-        if recruited is not None and recruitment_count(cells) is None:
-            # 예비자만 모집하는 표의 모집수는 원문 칸 하나와 같지 않아 원문 대조가 이 값을 확인된 값으로 보게 한다.
+        if recruited is not None and recruitment_count(cells) != recruited:
+            # 예비자만 모집하는 표의 모집수는 그 행의 당첨자 칸과 같지 않아 원문 대조가 이 값을 확인된 값으로 보게 한다.
             self._confirm(unit, **{TOTAL: recruited})
-        if recruited is not None and TOTAL not in unit.values:
+        if recruited is not None and (TOTAL not in unit.values or _copied_entrant_zero(unit.values[TOTAL], row_id, selected)):
             unit.values[TOTAL] = recruited
         if len(unit.entries) != 1:
             if unit.entries:
                 self._share_row_counts(unit, row_id, span, recruited, reserve)
             return
         entry = unit.entries[0]
-        if entry.values["supplyHouseholdCount"] is None and recruited is not None:
+        if recruited is not None and (entry.values["supplyHouseholdCount"] is None
+                                      or _copied_entrant_zero(entry.values["supplyHouseholdCount"], row_id, selected)):
             entry.values["supplyHouseholdCount"] = recruited
-            if recruitment_count(cells) is None:
-                self._confirm(entry, supplyHouseholdCount=recruited)
+        if recruited is not None and recruitment_count(cells) != recruited:
+            # 예비자만 모집하는 표: 모델이 낸 같은 수도 원문 대조가 확인된 값으로 보게 한다.
+            self._confirm(entry, supplyHouseholdCount=recruited)
         if entry.values["reserveCount"] is None and reserve is not None:
             entry.values["reserveCount"] = reserve
             self.rows[entry].add(row_id)
@@ -466,7 +471,8 @@ class _Assembly:
         모집수 칸이 여러 대상 행에 걸쳐 병합되어 있으면(대학생·청년의 일반 공급 28) 그 칸을 나누지 않고, 그 칸을 함께 쓰는 대상들을
         한 공통 모집수로 둔다. 공통 모집수는 그 대상들의 자기 칸과 함께 쓰는 칸의 합이다(5 + 23 + 28 = 56, 사용자 결정).
         단위 모집수는 모든 칸의 합이다. 대상과 수량 행을 하나씩 맞추지 못하거나, 다른 단위 행이 섞이거나, 읽지 못한 칸이 있으면 정하지 않는다.
-        모집호수(계) 열이나 우선·일반 공급 열이 있는 표만 본다. 당첨자·예비자로 나눈 표는 예비자 수를 대상별로 정해야 해 다루지 않는다."""
+        모집호수 열이나 우선·일반 공급 열이 있는 표만 본다. 당첨자·예비자로 나눈 표는 예비자 수를 대상별로 정해야 하고 그 표의
+        모집호수 '계'는 둘의 합이라 다루지 않는다. 예비자만 모집하는 표(입주자가 모두 0)는 대상별 예비자 수가 대상별 모집수다."""
         selected = self.selected
         entries = unit.entries
         # 같은 이름의 대상 여럿(청년 소득(×)·소득(○) 금액 구간)은 공급표의 대상 행 하나를 함께 쓴다. 그 행의 수는 그 대상들의 공통 수량이다.
@@ -488,7 +494,9 @@ class _Assembly:
                 or any(_table_of(row_id, selected) is not table for row_id in count_rows) \
                 or any(set(count_rows) & self.rows[other] for other in self.units if other is not unit):
             return
-        if TOTAL in table.columns:
+        if reserve_only_table(table):
+            fields = ("reserveCount",)  # 예비자만 모집하는 표: 대상별 모집수는 대상별 예비자 수다.
+        elif TOTAL in table.columns and "supplyHouseholdCount" not in table.columns and "reserveCount" not in table.columns:
             fields = (TOTAL,)
         elif "priorityCount" in table.columns and "generalCount" in table.columns:
             fields = ("priorityCount", "generalCount")
@@ -519,7 +527,9 @@ class _Assembly:
             count = sum(own_counts[at] for at in component) + sum(value for value, _ in shared)
             if len(component) == 1:
                 entry = entries[next(iter(component))]
-                if entry.values["supplyHouseholdCount"] is None:
+                # 예비자만 모집하는 표에서 모델이 옮긴 입주자 칸(0)은 대상별 예비자 수로 바꾼다.
+                if entry.values["supplyHouseholdCount"] is None \
+                        or (fields == ("reserveCount",) and entry.values["supplyHouseholdCount"] == 0):
                     entry.values["supplyHouseholdCount"] = count
                 self._confirm(entry, supplyHouseholdCount=count)
                 continue
@@ -564,12 +574,13 @@ class _Assembly:
         if all(count is not None for count in reserves):
             counts["reserveCount"] = sum(reserves)
         block_counts.update(counts)
-        if TOTAL not in unit.values:
+        if TOTAL not in unit.values or _copied_entrant_zero(unit.values[TOTAL], rows[0], selected):
             unit.values[TOTAL] = counts[TOTAL]
         if len(unit.entries) != 1:
             return
         entry = unit.entries[0]
-        if entry.values["supplyHouseholdCount"] is None:
+        if entry.values["supplyHouseholdCount"] is None \
+                or _copied_entrant_zero(entry.values["supplyHouseholdCount"], rows[0], selected):
             entry.values["supplyHouseholdCount"] = counts["supplyHouseholdCount"]
         if entry.values["reserveCount"] is None and "reserveCount" in counts:
             entry.values["reserveCount"] = counts["reserveCount"]
@@ -605,8 +616,14 @@ class _Assembly:
                     start, end = _column_span(table, ids.index(row_id), table.columns[field])
                     if set(ids[start:end + 1]) <= self.rows[entry]:
                         continue
-                    self._confirm(entry, **{name: None for name in ("supplyHouseholdCount", "reserveCount")
-                                            if name not in confirmed})
+                    # 모집수는 당첨자 칸에서 읽어 예비자 칸만 병합되면 예비자 수만 정하지 못한다. 당첨자 열 없이 모집호수 '계'만
+                    # 있는 표는 계에서 예비자를 빼 모집수를 정하므로(recruitment_count) 예비자 칸이 병합되면 모집수도 정하지 못한다.
+                    sum_only = TOTAL in table.columns and "supplyHouseholdCount" not in table.columns
+                    if field == TOTAL and "reserveCount" in table.columns and not sum_only:
+                        continue  # 당첨자·예비자를 나눈 표의 계는 모집수를 정하는 데 쓰지 않는다.
+                    affected = ("supplyHouseholdCount",) if field != "reserveCount" \
+                        else ("supplyHouseholdCount", "reserveCount") if sum_only else ("reserveCount",)
+                    self._confirm(entry, **{name: None for name in affected if name not in confirmed})
 
     def _area_from_source_cells(self, unit: Unit) -> None:
         """모델이 전용면적을 빠뜨린 단위는 그 단위가 가리키는 원문 표 칸의 전용면적이 하나로 정해지면 그 값을 쓴다.
@@ -916,21 +933,50 @@ def _per_house_type_tables(items: list[DraftCell], selected: pages.PromptPages) 
 
 
 def _recruited(row_id: str, selected: pages.PromptPages) -> int | None:
-    """원문 행의 모집수(recruitment_count). 입주자 열 없이 '금회 모집 예비자'만 적은 표(예비입주자 모집 공고)는 입주자가 0이라
-    예비자 수가 모집수다. 모집 열을 읽지 못한 표(공급호수 등)에서 예비자 수만 모집수로 잡지 않게, 표에 다른 수량 열이 없고
-    예비자 열 머리글에 '모집'이 있을 때만 그렇게 본다."""
+    """원문 행의 모집수(recruitment_count, 당첨자 수). 예비자만 모집하는 표(reserve_only_table)는 예비자 수가 모집수다
+    (사용자 결정: 예비입주자 모집 공고는 이번에 뽑는 예비자 수를 모집수로 두고, 화면은 '예비입주자 N명'으로만 보인다)."""
     cells = selected.supply_row_values.get(row_id, {})
-    recruited = recruitment_count(cells)
-    if recruited is not None:
-        return recruited
     table = _table_of(row_id, selected)
-    if table is None or "reserveCount" not in table.columns \
-            or any(field in table.columns for field in _SOURCE_COUNT_FIELDS if field != "reserveCount"):
-        return None
+    if table is not None and reserve_only_table(table):
+        return count_cell(cells.get("reserveCount"))
+    return recruitment_count(cells)
+
+
+def _reserve_only_view(selected: pages.PromptPages) -> pages.PromptPages:
+    """예비자만 모집하는 표(reserve_only_table)의 행은 모집수 칸을 예비자 칸으로 본다. 원문 대조(source_cell_matches)와 원문 칸
+    채움이 행 단위로 모집수를 읽으므로, 입주자 칸(0)이나 계 대신 예비자 수를 그 행의 모집수로 보게 한다. 표 행 값은 바꾸지 않고
+    복사해 둔다(reserve_only_table이 표 행 값으로 판단한다)."""
+    rows = {row.id: {**{key: value for key, value in row.values.items() if key != "totalSupplyHouseholdCount"},
+                     "supplyHouseholdCount": row.values["reserveCount"]}
+            for table in selected.supply_tables if reserve_only_table(table)
+            for row in table.rows if row.values.get("reserveCount") and row.id in selected.supply_row_values}
+    if not rows:
+        return selected
+    return replace(selected, supply_row_values={**selected.supply_row_values, **rows})
+
+
+def _copied_entrant_zero(value: object, row_id: str, selected: pages.PromptPages) -> bool:
+    """예비자만 모집하는 표에서 모델이 입주자 칸(모두 0)을 모집수로 옮긴 값인지. 그 값은 예비자 수로 바꾼다."""
+    table = _table_of(row_id, selected)
+    return value == 0 and table is not None and reserve_only_table(table)
+
+
+def reserve_only_table(table: "tables.SupplyTable") -> bool:
+    """예비자만 모집하는 표인지. 입주자 열 없이 '금회 모집 예비자'만 적은 표와, 입주자 열이 있지만 모든 행이 0인 표
+    (다산진건 데시앙: 모집호수 계 13 = 입주자 0 + 예비자 13)다. 모집 열을 읽지 못한 표(공급호수 등)에서 예비자 수만 모집수로
+    잡지 않게, 입주자 열이 없으면 다른 수량 열이 없고 예비자 열 머리글에 '모집'이 있을 때만 그렇게 본다."""
+    if "reserveCount" not in table.columns:
+        return False
+    rows = [row.values for row in table.rows]
+    if "supplyHouseholdCount" in table.columns:
+        # 머리글 행('입주자')은 수가 아니라 세지 않는다.
+        winners = [count for cells in rows if (count := count_cell(cells.get("supplyHouseholdCount"))) is not None]
+        return bool(winners) and all(count == 0 for count in winners) \
+            and any((count_cell(cells.get("reserveCount")) or 0) > 0 for cells in rows)
+    if any(field in table.columns for field in _SOURCE_COUNT_FIELDS if field != "reserveCount"):
+        return False
     headers = tables.table_column_headers(table.cells[:6], max(len(row) for row in table.cells))
-    if "모집" not in headers[table.columns["reserveCount"]]:
-        return None
-    return count_cell(cells.get("reserveCount"))
+    return "모집" in headers[table.columns["reserveCount"]]
 
 
 

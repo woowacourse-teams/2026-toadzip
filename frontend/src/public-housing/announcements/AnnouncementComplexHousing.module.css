@@ -124,7 +124,8 @@
 .countTile {
   display: flex;
   flex: none;
-  width: 52px;
+  min-width: 52px;
+  padding: 0 6px;
   height: 52px;
   align-items: center;
   justify-content: center;
@@ -198,11 +199,16 @@
   color: var(--ds-color-label);
   font-weight: 500;
   text-align: right;
+  white-space: nowrap;
 }
 
 .table thead th:nth-child(1) { width: 24%; }
 .table thead th:nth-child(2) { width: 12%; }
 .table thead th:nth-child(3) { width: 35%; }
+
+/* '예비입주자'는 '공급'보다 길어 그 열을 넓혀 한 줄로 둔다. */
+.table[data-waitlist] thead th:nth-child(2) { width: 22%; }
+.table[data-waitlist] thead th:nth-child(3) { width: 29%; }
 
 .table thead th:first-child {
   padding-left: 8px;

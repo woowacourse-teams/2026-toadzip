@@ -1,3 +1,4 @@
+import { isWaitlistOnly } from './supplyCountLabel'
 import { rentalTypeLabel } from '../../housing/rentalTypeLabel.ts'
 import { MISSING_DATA_LABEL } from '../../housing/missingData.ts'
 import type { HousingAnnouncementDetailAttachment } from '../documents/AnnouncementAttachments.tsx'
@@ -48,6 +49,7 @@ export function toHousingAnnouncementDetailData(
     applicationSchedules: detail.applicationSchedules ?? [],
     supplyComplexCount: detail.supplyComplexCount,
     supplyHouseholdCount: detail.supplyHouseholdCount,
+    waitlistOnly: isWaitlistOnly(detail.recruitmentType),
     supplyRows: detail.supplyRows.map(toSupplyRow),
     supplyConfirmed: detail.supplyConfirmed,
     targets: detail.targets,

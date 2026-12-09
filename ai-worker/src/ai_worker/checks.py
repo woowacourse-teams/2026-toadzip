@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 INVALID_CODE = MODEL_RESPONSE_INVALID
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_OBJECT_START = re.compile(r'\{\s*"')
 
 
 class PdfDefect(str):
@@ -44,8 +45,11 @@ _DATE_FIELDS = ("postedDate", "applicationStartDate", "applicationEndDate", "win
 
 def json_object(reply: str) -> dict:
     """응답 뒤에 글이 더 붙는 경우가 있어(평가의 Extra data 실패) 첫 JSON 객체만 읽는다.
+    모델이 지시와 달리 JSON 앞에 판단을 글로 먼저 쓰고 그 글에 `{h2, h3}`처럼 중괄호를 쓰기도 해서, 객체는 `{"`로 시작하는
+    곳부터 읽는다. 그런 곳이 없으면 첫 `{`부터 읽는다. JSON 자체가 깨진 응답은 지금처럼 오류로 끝나 다시 부를 수 있다.
     NaN·Infinity는 JSON이 아니어서 화면이 결과를 읽지 못하므로 받지 않는다."""
-    start = reply.find("{")
+    found = _OBJECT_START.search(reply)
+    start = found.start() if found else reply.find("{")
     if start < 0:
         raise PermanentError(INVALID_CODE, "AI 모델 응답에서 JSON을 찾지 못했습니다.")
     try:

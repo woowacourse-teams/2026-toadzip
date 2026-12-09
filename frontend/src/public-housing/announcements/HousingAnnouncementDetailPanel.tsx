@@ -105,6 +105,8 @@ export interface HousingAnnouncementDetailData {
   readonly targets: readonly string[]
   readonly supplyComplexCount: number
   readonly supplyHouseholdCount: number | null
+  /** 예비입주자만 모집하는 공고. 모집수를 '예비입주자 N명'으로 보인다. */
+  readonly waitlistOnly?: boolean
   readonly documentLinkUrl: string | null
   readonly receptionPlaces: readonly HousingAnnouncementDetailReceptionPlace[]
   readonly schedules: readonly HousingAnnouncementDetailSchedule[]
@@ -261,6 +263,7 @@ export function HousingAnnouncementDetailPanel({
             onToggleAreaUnit={toggleAreaUnit}
             groups={groups}
             supplyHouseholdCount={detail.supplyHouseholdCount}
+            waitlistOnly={detail.waitlistOnly === true}
             supplyConfirmed={detail.supplyConfirmed !== false}
             linkedComplexCount={detail.supplyComplexCount}
             documentLinkUrl={detail.documentLinkUrl}
@@ -458,7 +461,9 @@ function CoreInformation({ detail }: { detail: HousingAnnouncementDetailData }) 
         <DetailFact term="접수 시작" value={formatDate(detail.applicationStartAt)} />
         <DetailFact term="접수 마감" value={formatDate(detail.applicationEndAt)} />
         <DetailFact term="공급 단지" value={formatNullableCount(detail.supplyComplexCount, '개 단지')} />
-        <DetailFact term="공급 세대" value={formatNullableCount(detail.supplyHouseholdCount, '세대')} />
+        {detail.waitlistOnly
+          ? <DetailFact term="예비입주자" value={formatNullableCount(detail.supplyHouseholdCount, '명')} />
+          : <DetailFact term="공급 세대" value={formatNullableCount(detail.supplyHouseholdCount, '세대')} />}
         <DetailFact term="지역" value={regionLabel(detail.regionNames)} />
         <DetailFact term="공사" value={agencyLabel(detail)} />
         <DetailFact term="신청 대상" value={audiences.join(' · ') || MISSING_DATA_LABEL} wide />

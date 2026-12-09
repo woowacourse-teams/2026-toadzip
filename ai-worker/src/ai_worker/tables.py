@@ -160,7 +160,7 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
         # 공급대상 칸의 '예비신혼부부'는 예비자 수가 아니다(울산다운2 A-9블록: 데이터 행도 머리글 후보로 읽힌다).
         "reserveCount": lambda header: bool(re.search(r"예비(?!신혼|부부)(?:입주자)?", header))
             and not re.search(r"잔여|기존|현재|대기", header),
-        # 모집호수를 입주자·예비자로 나눈 표의 입주자 열도 당첨자 수다(예비입주자는 아니다). 모집수는 둘의 합이다(source_check).
+        # 모집호수를 입주자·예비자로 나눈 표의 입주자 열도 당첨자 수다(예비입주자는 아니다). 모집수는 이 당첨자 수다(source_check).
         # 예비당첨자 열은 예비자 수다(경주·영천 국민임대: 당첨자·예비당첨자 열이 나란히 있다).
         "supplyHouseholdCount": lambda header: bool(re.search(r"(?<!예비)당첨(?:자|인원|호수)|(?<!예비)입주자(?![가-힣])", header)),
         # 공급호수를 우선·일반 공급으로 나눈 표(행복주택)의 두 하위 열. 모집수는 둘의 합이다(source_check.recruitment_count).
@@ -221,8 +221,8 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
         indexes = _matching_columns(normalized_headers, lambda header: bool(_SUPPLY_COUNT_HEADER.fullmatch(header)))
         if len(indexes) == 1:
             columns["totalSupplyHouseholdCount"] = indexes[0]
-    # 하위 열 없는 모집호수 옆에 예비자 열이 따로 있으면 모집호수는 입주자(당첨자) 수다. 모집수는 둘의 합이라(사용자 결정)
-    # 당첨자 열로 두어 원문 대조·채움이 합을 쓰게 한다. 모집호수 계·합계 열은 이미 합이다.
+    # 하위 열 없는 모집호수 옆에 예비자 열이 따로 있으면 모집호수는 입주자(당첨자) 수다. 당첨자 열로 두어 원문 대조·채움이
+    # 모집수로 쓰게 한다. 모집호수 계·합계 열은 당첨자·예비자의 합이라 모집수가 아니다(source_check.recruitment_count).
     # 머리글 줄 뒤에 데이터 줄 글자가 이어 붙을 수 있어(모집호수계13) 끝이 아니라 포함으로 본다.
     total = columns.get("totalSupplyHouseholdCount")
     if total is not None and "reserveCount" in columns and "supplyHouseholdCount" not in columns \

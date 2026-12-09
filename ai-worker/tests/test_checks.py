@@ -220,8 +220,16 @@ def test_reads_first_json_object_and_ignores_trailing_text():
     assert checks.first_json_object("\n" + json.dumps(tree) + "\n{\"extra\": 1} 끝") == tree
 
 
+def test_reads_json_object_after_an_explanation_with_braces():
+    # 공급 단계 모델이 지시와 달리 JSON 앞에 판단을 글로 먼저 쓰고, 그 글에 중괄호를 쓰는 경우가 있다(동해천곡5 예비입주자 모집).
+    tree = response().tree
+    reply = "정리하면, 49.69 두 행 {h2, h3}이 수량 칸 하나를 함께 씁니다.\n\n" + json.dumps(tree, ensure_ascii=False)
+
+    assert checks.first_json_object(reply) == tree
+
+
 @pytest.mark.parametrize("reply", [
-    "```json", "{\"data\": ", "[1, 2]", "{\"result\": {}}", "{\"data\": []}", "{\"data\": {\"count\": NaN}}",
+    "```json", "{\"data\": ", "정리하면 {h2, h3}\n{\"data\": ", "[1, 2]", "{\"result\": {}}", "{\"data\": []}", "{\"data\": {\"count\": NaN}}",
 ])
 def test_reply_without_extraction_object_is_permanent_error(reply):
     with pytest.raises(PermanentError) as error:

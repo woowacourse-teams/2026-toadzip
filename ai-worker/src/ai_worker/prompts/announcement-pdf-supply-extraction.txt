@@ -13,12 +13,12 @@
 - complexName과 name은 PDF 표기에서 가져오세요. name은 `청약구분` 또는 표의 해당 주택형 열입니다. `주택구분`의 24·36 같은 숫자를 주택형 이름 대신 쓰지 마세요. 표에 `주택형`과 `주택타입` 열이 따로 있으면 주택타입 행마다 주택형을 만들 때는 name에 주택타입(84B)을, 주택형마다 만들 때는 주택형(84)을 씁니다.
 - 주택형 행 하나가 주택타입 여럿(26 A/B/C)을 한 줄에 적으면 주택형 하나로 두고 houseTypes에 각 name·exclusiveArea·commonArea·constructedHouseholdCount를 씁니다. 표에서 확인되지 않은 세부값은 생략합니다.
 - label은 `공급대상`·`공급계층` 표기를 그대로 씁니다. 구분이 없으면 `일반`입니다. `「가」군`은 `가군`으로 정리할 수 있습니다.
-- WINNER count는 이번 공고의 모집수입니다. 표가 입주자(당첨자) 수와 예비(입주)자 수를 따로 적으면 둘을 합한 수가 모집수이고, 표에 그 합인 `계` 칸이 있으면 그 값입니다. RESERVE count는 이번 공고의 새 예비자 모집수만 씁니다. 잔여·기존·대기 예비자 수는 어느 수에도 넣지 마세요.
+- WINNER count는 이번 공고의 모집수, 곧 입주자(당첨자) 수입니다. 표가 입주자(당첨자) 수와 예비(입주)자 수를 따로 적으면 입주자 수만 WINNER이고 예비자 수는 RESERVE입니다. 둘을 합한 `계` 칸은 WINNER로 쓰지 마세요. 예비자만 모집하는 표(입주자 열이 없거나 모두 0이고 이번에 모집하는 예비자 수만 있는 표)는 그 예비자 수가 WINNER이고 RESERVE도 같은 수입니다. RESERVE count는 이번 공고의 새 예비자 모집수만 씁니다. 잔여·기존·대기 예비자 수는 어느 수에도 넣지 마세요.
 - exclusiveArea는 주거전용, commonArea는 주거공용입니다. `그 밖의 공용면적`은 제외합니다. 공급면적만 별도로 있고 공용면적이 없을 때만 supplyArea를 씁니다.
 - rentalDeposit은 기본 임대보증금, monthlyRent는 기본 월임대료, convertedDeposit은 전환가능 보증금의 증액 한도입니다. 금액은 원 단위 정수로 쓰고 천원 단위 표는 1000을 곱합니다. 최대전환 조건을 기본 금액에 넣지 마세요.
 - constructedHouseholdCount는 표에 주택형별 건설호수가 명시된 경우만 씁니다. 단지 전체 세대수를 쓰지 마세요.
 - applicationCondition은 표에 적힌 자격 설명이 있을 때만 간단히 요약합니다. expectedMoveInMonth는 명시된 경우만 씁니다.
-- 수치 면적은 ㎡ 숫자로 씁니다. 모집수의 입주자·예비자 합 말고는 추정·계산·합산·복제하지 마세요.
+- 수치 면적은 ㎡ 숫자로 씁니다. 추정·계산·합산·복제하지 마세요.
 
 출력 모양 예시(24A·24B 청년이 모집 칸 하나를, 두 주택형의 청년·고령자가 예비 칸 하나를, 청년이 금액 칸 하나를 함께 쓰는 표):
 {"data":{"housingTypes":[{"key":"h1","rowIds":["P4:T1:R4"],"complexName":"다산역 A2","name":"24A","exclusiveArea":24.97,"commonArea":15.37,"targets":["t1","t2"]},{"key":"h2","rowIds":["P4:T1:R5"],"complexName":"다산역 A2","name":"24B","exclusiveArea":24.99,"commonArea":15.4,"targets":["t1","t2"]}],"targets":[{"key":"t1","label":"청년"},{"key":"t2","label":"고령자"}],"quotas":[{"kind":"WINNER","count":30,"members":[["h1","t1"],["h2","t1"]],"rowIds":["P4:T1:R4"]},{"kind":"WINNER","count":2,"members":[["h1","t2"]],"rowIds":["P4:T1:R4"]},{"kind":"WINNER","count":1,"members":[["h2","t2"]],"rowIds":["P4:T1:R5"]},{"kind":"RESERVE","count":20,"members":[["h1","t1"],["h1","t2"],["h2","t1"],["h2","t2"]],"rowIds":["P4:T1:R4"]}],"leaseTerms":[{"members":[["h1","t1"],["h2","t1"]],"rentalDeposit":15000000,"monthlyRent":80000,"rowIds":["P5:T1:R3"]}]}}

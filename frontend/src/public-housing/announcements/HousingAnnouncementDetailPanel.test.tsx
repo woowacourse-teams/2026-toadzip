@@ -259,11 +259,31 @@ describe('HousingAnnouncementDetailPanel', () => {
     expect(housing).not.toHaveTextContent('개 단지')
   })
 
+  it('예비입주자만 모집하는 공고는 모집수를 공급 세대 대신 예비입주자 수로 한 번만 보인다', () => {
+    render(<HousingAnnouncementDetailPanel detail={detail({ waitlistOnly: true })} onClose={vi.fn()} />)
+    expect(screen.getByText('예비입주자', { selector: 'dt' }).nextElementSibling).toHaveTextContent('20명')
+    expect(screen.queryByText('공급 세대', { selector: 'dt' })).not.toBeInTheDocument()
+
+    const housing = screen.getByRole('heading', { name: '단지·주택형' }).closest('section')!
+    expect(within(housing).getByText('2개 단지 · 예비입주자 20명')).toBeVisible()
+    const firstComplex = within(housing).getByRole('article', { name: '새솔마을 단지' })
+    const table = within(firstComplex).getByRole('table', { name: '새솔마을 주택형별 금액' })
+    expect(within(table).getAllByRole('columnheader').map((header) => header.textContent))
+      .toEqual(['면적', '예비입주자', '보증금', '월 임대료'])
+
+    fireEvent.click(within(firstComplex).getByRole('button', { name: /전체 대상 보기/ }))
+    const housingType = within(firstComplex).getByRole('article', { name: '새솔마을 36A 주택형' })
+    expect(housingType).toHaveTextContent('예비입주자 12명')
+    // 대상 줄은 예비입주자 수 하나만 보이고 같은 모집을 '공급 N세대'로 또 보이지 않는다.
+    expect(housingType).toHaveTextContent('예비입주자 30명')
+    expect(housingType).not.toHaveTextContent('공급 12세대')
+  })
+
   it.each([true, undefined])('공고문으로 확인한 공급정보(%s)는 단지·주택형 표를 보이고 확인 중 안내를 두지 않는다', (supplyConfirmed) => {
     render(<HousingAnnouncementDetailPanel detail={detail({ supplyConfirmed })} onClose={vi.fn()} />)
     const housing = screen.getByRole('heading', { name: '단지·주택형' }).closest('section')!
     expect(within(housing).getByRole('table', { name: '새솔마을 주택형별 금액' })).toBeVisible()
-    expect(within(housing).getByText('2개 단지 · 20세대')).toBeVisible()
+    expect(within(housing).getByText('2개 단지 · 공급 20세대')).toBeVisible()
     expect(housing).not.toHaveTextContent('공고문을 확인하고 있어요')
     expect(within(housing).queryByRole('link', { name: '공고 사이트로 이동' })).not.toBeInTheDocument()
   })
@@ -308,8 +328,8 @@ describe('HousingAnnouncementDetailPanel', () => {
       sharedSupplyHouseholdCount: null, sharedWaitlistCount: shared })
     render(<HousingAnnouncementDetailPanel detail={detail({ supplyRows: [supplyRow({ targets: [target('a', '청년(소득 없음)'), target('b', '청년(소득 있음)')] })] })} onClose={vi.fn()} />)
     const [withoutIncome, withIncome] = within(screen.getByRole('list', { name: '대상별 공급 조건' })).getAllByRole('listitem')
-    expect(withoutIncome).toHaveTextContent('예비자 공통 20명 · 청년(소득 있음)과 함께')
-    expect(withIncome).toHaveTextContent('예비자 공통 20명 · 청년(소득 없음)과 함께')
+    expect(withoutIncome).toHaveTextContent('예비입주자 공통 20명 · 청년(소득 있음)과 함께')
+    expect(withIncome).toHaveTextContent('예비입주자 공통 20명 · 청년(소득 없음)과 함께')
   })
 
   it('자격·요약·일정·주택형 링크로 상세 내부를 이동하고 직접 스크롤한 구역을 추적한다', () => {
@@ -752,7 +772,7 @@ describe('HousingAnnouncementDetailPanel', () => {
     fireEvent.click(within(firstComplex).getByRole('button', { name: /전체 대상 보기/ }))
     const firstHousingType = within(firstComplex).getByRole('article', { name: '새솔마을 36A 주택형' })
     expect(within(firstHousingType).queryByText(/평면도/)).not.toBeInTheDocument()
-    expect(firstHousingType).toHaveTextContent('공급 12세대 · 예비자 30명')
+    expect(firstHousingType).toHaveTextContent('공급 12세대 · 예비입주자 30명')
     // 신청자격 원문은 내 조건 비교에서 다루므로 주택형 행에는 보이지 않는다.
     expect(firstHousingType).not.toHaveTextContent('무주택 세대구성원')
 
@@ -1107,11 +1127,11 @@ describe('HousingAnnouncementDetailPanel', () => {
     expect(screen.queryByText(/연결됨/)).not.toBeInTheDocument()
   })
 
-  it('주택형 표는 면적·세대·보증금·월 임대료 열과 면적 행머리로 읽힌다', () => {
+  it('주택형 표는 면적·공급·보증금·월 임대료 열과 면적 행머리로 읽힌다', () => {
     renderPanel()
     const table = screen.getByRole('table', { name: '새솔마을 주택형별 금액' })
     expect(within(table).getAllByRole('columnheader').map((header) => header.textContent))
-      .toEqual(['면적', '세대', '보증금', '월 임대료'])
+      .toEqual(['면적', '공급', '보증금', '월 임대료'])
     const rowHeader = within(table).getByRole('rowheader', { name: /36.2㎡/ })
     expect(rowHeader).toHaveAttribute('scope', 'row')
     expect(rowHeader).toHaveTextContent('36A')
