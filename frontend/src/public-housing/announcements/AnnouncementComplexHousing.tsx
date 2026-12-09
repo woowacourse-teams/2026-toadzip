@@ -157,7 +157,7 @@ function ComplexCard({ group, rows, areaUnit, chosen, waitlistOnly, initiallyOpe
         {unavailable ? (
           <p className={styles.unavailable}>‘{chosen}’은(는) 이 단지에 신청할 수 없어요</p>
         ) : (
-          <table className={styles.table}>
+          <table className={styles.table} data-waitlist={waitlistOnly || undefined}>
             <caption>{group.name} 주택형별 금액</caption>
             <thead>
               <tr>
