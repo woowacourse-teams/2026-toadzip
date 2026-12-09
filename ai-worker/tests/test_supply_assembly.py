@@ -632,6 +632,30 @@ def test_house_types_of_a_housing_type_row_come_from_its_house_type_column_inste
     assert not [path for path in unresolved if ".houseTypes" in path]
 
 
+def test_housing_type_named_by_its_house_type_cell_keeps_a_name_when_the_table_heads_that_column_as_housing_kind():
+    # 부천시 행복주택: 공급형별(16) 옆 '주택 유형' 열에 주택타입(16A)을 적는다. 모델이 주택유형 표기를 이름으로 내도 주택형 이름이
+    # 비워지지 않고, 공급형별이 주택형 이름, 주택유형이 세부 주택타입이 된다(공고에서는 묶고 단지 주택타입에서는 나눔).
+    cells = [
+        ["공급 형별", "공급 대상", "예비자 모집 호수", "주택 유형", "주거 전용", "임대보증금(천원)"],
+        ["16", "청년 계층", "30", "16A", "16.75", "26,856"],
+        ["36", "신혼부부", "60", "36A", "36.14", "69,624"],
+        [None, None, None, "36B", None, None],
+    ]
+    rows = tables.SupplyTable.of(2, 1, cells, None, False).rows
+    selected = dataclasses.replace(
+        house_type_pages(), supply_pages=[2], supply_row_ids=frozenset(row.id for row in rows),
+        supply_row_text={row.id: row.text for row in rows}, supply_row_values={row.id: row.values for row in rows},
+        supply_row_subtypes={row.id: row.subtypes for row in rows if row.subtypes})
+
+    result = supplied(selected,
+                      {"complexName": "", "target": "청년 계층", "rowIds": ["P2:T1:R2"], "housingType": "16A"},
+                      {"complexName": "", "target": "신혼부부", "rowIds": ["P2:T1:R3", "P2:T1:R4"], "housingType": "36"})
+
+    assert [(item["name"], [house["name"] for house in item["houseTypes"]]) for item in result.sheet["housingTypes"]] == [
+        ("16", ["16A"]), ("36", ["36A", "36B"])]
+    assert not [path for path in result.unresolved() if path.endswith(".name")]
+
+
 def test_housing_type_with_one_house_type_still_gets_that_house_type_and_keeps_its_area_from_the_source_cell():
     housing_type, _ = one_type(house_type_pages(), rowIds=["P3:T1:R2"], housingType="049.7600A")
 

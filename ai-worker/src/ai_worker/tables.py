@@ -24,11 +24,15 @@ _LONE_AREA = re.compile(r"(?<![\d.])\d{2,3}\.\d{2,4}(?![\d.])")  # 날짜(2026.1
 _AREA_CELL = re.compile(r"\d{2,3}\.\d{2,4}")
 _MONEY_CELL = re.compile(r"\d{1,3}(?:,\d{3})+")
 _AREA_NUMBER = re.compile(r"\d+(?:\.\d+)?")
-_HOUSE_TYPE_HEADER = re.compile(r"주택형|주택타입|신청형")
+_HOUSE_TYPE_HEADER = re.compile(r"주택형|주택타입|신청형|주택유형|공급형")
 # 단지명 열 머리글 낱말(블록·단지·지구·모집 단지). 후보가 아니다.
 _COMPLEX_HEADER = re.compile(r"(?:모집)?(?:블록|단지|지구)")
 # 단지명이 아닌 첫 열 머리글
 _NOT_COMPLEX_HEADER = re.compile(r"유형|주택형|자격")
+# 주택타입 표기: 형 번호에 타입 글자가 붙는다(16A·36B·84A1·59A-1). 타입 글자 없이 형 번호만 적은 칸(44)도 있다.
+_HOUSE_TYPE_CODE = re.compile(r"\d{2,3}(?:[A-Za-z][A-Za-z0-9-]{0,3})?")
+# 단지명 열 역할을 읽지 못한 표에서 첫 열을 단지명으로 볼 수 있는 머리글(단지명·주택명·모집 단지·블록·지구)
+_FIRST_COLUMN_COMPLEX_HEADER = re.compile(r"단지|블록|지구|주택명")
 _TABLE_HEADER = re.compile(r"단지명|공급형|주택형|공급대상|공급계층|청약구분|전용|임대조건|임대보증금|월임대료")
 # 머리글 줄 뒤에 데이터 줄 글자(26·31)가 이어 붙을 수 있어 앞에서부터 보고, 뒤에 한글 낱말이 붙은 "공급형별 임대보증금" 같은 열은 뺀다.
 # 다만 합계 줄 표기(총계·합계·계)가 머리글에 이어 붙은 "공급형별총계"는 주택형 열이다(대구연호 통합공공임대).
@@ -98,6 +102,8 @@ class SupplyTable:
     header_found: bool = True
     # 표 바로 위에 적은 금액 단위((단위: 천원)). 머리글에 단위가 없는 금액 열의 단위다.
     money_unit: str | None = None
+    # 같은 쪽에서 표 바로 위에 적힌 글(줄마다 한 줄). 단지명 열이 없는 표는 단지·블록 이름을 여기 제목에 적는다(■ 광주선운2 A-1블록).
+    title: str = ""
 
     @classmethod
     def of(cls, page: int, number: int, cells: list[list[str | None]], inherited_columns: dict[str, int] | None,
@@ -244,7 +250,28 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
     detail = _target_detail_column(header_rows, columns)
     if detail is not None:
         columns["targetDetail"] = detail
+    house_type = _house_type_code_column(rows, columns)
+    if house_type is not None:
+        columns["houseType"] = house_type
     return columns
+
+
+def _house_type_code_column(rows: list[list[str | None]], columns: dict[str, int]) -> int | None:
+    """주택타입 열을 '주택 유형'으로 적은 표(부천시 행복주택: 공급형별 16 | 주택유형 16A, 36 | 36A·36B)의 그 열. 이 열을 읽지
+    못하면 주택타입 표기(16A)로 낸 주택형 이름이 주택형 열(16)과 달라 원문에서 확인되지 않는다. '주택 유형' 머리글은 임대유형
+    (국민임대·행복주택)을 적는 열에도 쓰여, 머리글 아래 값이 모두 주택타입 표기(16A·44·84A1)이고 타입 글자가 붙은 값이 하나라도
+    있을 때만 본다. 형 번호만 적은 열(주택형 26A·26B 옆의 26)은 주택타입이 아니고, 한 칸에 여러 표기를 쌓은 열(36A 36B)은
+    칸 하나가 주택타입 하나가 아니라서 읽지 않는다."""
+    if "housingType" not in columns or "houseType" in columns:
+        return None
+    found = []
+    for column in range(max((len(row) for row in rows), default=0)):
+        named = [cell.strip() for cell in ((_cell(row, column) or "") for row in rows) if cell.strip()]
+        if column not in columns.values() and named and _compact(named[0]) == "주택유형" \
+                and all(_HOUSE_TYPE_CODE.fullmatch(cell) for cell in named[1:]) \
+                and any(not cell.isdigit() for cell in named[1:]):
+            found.append(column)
+    return found[0] if len(found) == 1 else None
 
 
 def _conversion_limit_columns(rows: list[list[str | None]], headers: list[str], indexes: list[int]) -> list[int]:
@@ -687,11 +714,13 @@ def source_row_id(page_number: int, table_number: int, row_number: int) -> str:
 def _complex_name_candidates(cells: list[list[str | None]], columns: dict[str, int]) -> list[str]:
     """단지명 열의 값. 단지명 열 역할을 읽지 못한 표는 첫 열을 본다('모집 단지'처럼 역할 규칙에 없는 머리글도 있다). 다만 첫 열이
     다른 역할(주택형 등)이거나 머리글이 주택유형·신청자격이면 단지명 열이 아니다(블록 제목형 표는 단지명이 표 위 제목에, 단지 한 곳 공고
-    학익 SK VIEW는 표 밖 건설위치에 있고 첫 열이 주택유형이다)."""
+    학익 SK VIEW는 표 밖 건설위치에 있고 첫 열이 주택유형이다). 첫 열 머리글이 단지를 가리키지 않는 표도 아니다. 공급표로 잡힌
+    소득 기준표·일정표·구간별 임대조건표의 첫 열(구분·가구원수·구간)을 후보로 넘기면 본문 단계가 단지 개요를 만들지 않는다."""
     column = columns.get("complexName")
     if column is None:
         header = next((cell for row in cells for cell in row[:1] if cell and cell.strip()), "")
-        if 0 in columns.values() or _NOT_COMPLEX_HEADER.search(_compact(header)):
+        if 0 in columns.values() or _NOT_COMPLEX_HEADER.search(_compact(header)) \
+                or not _FIRST_COLUMN_COMPLEX_HEADER.search(_compact(header)):
             return []
         column = 0
     candidates = []
