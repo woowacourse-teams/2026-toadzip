@@ -275,6 +275,32 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
     }
 
     @Test
+    void 모집수가_0이어도_예비자를_모집하는_대상은_선택지에_잇는다() throws Exception {
+        // 예비입주자 모집 공고에 모집수 0과 예비자 수가 저장된 경우. 예비자로 신청할 수 있는 대상이라 거절하지 않는다.
+        long announcement = notice(true);
+        long row = jdbc.queryForObject("SELECT id FROM supply_rows WHERE announcement_id = ?", Long.class, announcement);
+        jdbc.update("UPDATE supply_quotas SET household_count = 0 WHERE announcement_id = ? AND kind = 'WINNER'",
+                announcement);
+        Long youthCell = jdbc.queryForObject("""
+                SELECT c.id FROM supply_row_targets c JOIN announcement_supply_targets t ON t.id = c.supply_target_id
+                WHERE c.supply_row_id = ? AND t.label = '청년'
+                """, Long.class, row);
+        Long reserve = jdbc.queryForObject("""
+                INSERT INTO supply_quotas (announcement_id, kind, household_count, admin_modified)
+                VALUES (?, 'RESERVE', 50, false) RETURNING id
+                """, Long.class, announcement);
+        jdbc.update("INSERT INTO supply_quota_members (supply_quota_id, supply_row_target_id) VALUES (?, ?)",
+                reserve, youthCell);
+
+        JsonNode content = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk()))
+                .path("ruleSet").path("content");
+
+        assertThat(texts(content.path("paths"), "label")).containsExactly("청년");
+        assertThat(texts(content.path("options"), "supplyUnitId")).containsExactly("unit-" + row);
+        assertThat(texts(content.path("options"), "recruitmentStatus")).containsExactly("RECRUITING");
+    }
+
+    @Test
     void 자동_판정할_조건이_하나도_없어도_직접_확인으로_초안을_남긴다() throws Exception {
         // 공통 요건을 하나도 자동 판정할 수 없으면 모두 직접 확인 안내가 되고, 경로는 신청 가능으로 확정되지 않는다.
         long nothingJudgeable = notice(true);
