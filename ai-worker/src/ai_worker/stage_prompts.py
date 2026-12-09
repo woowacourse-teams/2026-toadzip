@@ -6,7 +6,7 @@
 import json
 from importlib.resources import files
 
-from ai_worker import pages
+from ai_worker import pages, supply_grouping, tables
 from ai_worker.eligibility_pages import EligibilityPages
 
 _PROMPTS = files("ai_worker") / "prompts"
@@ -22,6 +22,7 @@ _SCHEMA = json.loads(_prompt_text("announcement-pdf-extraction-schema.json"))
 _TEXT_PREFACE = _prompt_text("text-preface.txt")
 _SCHEMA_SUFFIX = _prompt_text("schema-suffix.txt")
 _ELIGIBILITY_INSTRUCTIONS = _prompt_text("announcement-pdf-eligibility.txt")
+_SUPPLY_TITLES = _prompt_text("announcement-pdf-supply-titles.txt")
 
 # 단계마다 공고와 상관없이 글자 하나 다르지 않은 앞부분. 모델 호출은 이 부분을 캐시해 다음 공고가 싸게 읽는다.
 _SUPPLY_HEAD = _TEXT_PREFACE + "[추출 단계: 공급 표]\n" + _SUPPLY_INSTRUCTIONS
@@ -57,7 +58,18 @@ def _project_complex_schema(schema: dict, fields: tuple[str, ...]) -> dict:
 
 
 def supply_prompt(selected: pages.PromptPages) -> str:
-    return _SUPPLY_HEAD + "\n\n" + selected.supply_text
+    return _SUPPLY_HEAD + "\n\n" + _table_titles(selected.supply_tables) + selected.supply_text
+
+
+def _table_titles(supply_tables: list[tables.SupplyTable]) -> str:
+    """단지마다 표를 따로 두고 단지·블록 이름을 표 위 제목에 적은 공고에만 붙는 머리글. 표 행에는 단지명이 없어 표 위 글을 주지
+    않으면 모델이 단지를 가릴 수 없고, 같은 이름의 주택형이 한 단지로 합쳐진다(부천시 행복주택 5개 단지). 그 밖의 공고에는 붙지 않아
+    공통 지시문과 표 입력이 그대로다."""
+    titled = supply_grouping.tables_titled_apart(supply_tables)
+    if not titled:
+        return ""
+    lines = [f"- [표 {table.number} / 원본 {table.page}쪽] {' / '.join(table.title.splitlines())}" for table in titled]
+    return _SUPPLY_TITLES + "\n".join(lines) + "\n\n"
 
 
 def notice_prompt(selected: pages.PromptPages) -> str:

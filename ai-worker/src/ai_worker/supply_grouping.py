@@ -79,8 +79,31 @@ class Grouped:
     count_columns: list[tuple[SupplyTable, int, dict[str, int]]]
 
 
+def tables_titled_apart(tables: list[SupplyTable]) -> list[SupplyTable]:
+    """단지명 열 없이 서로 다른 제목 아래 놓인 수량표(제 머리글에서 주택형·수량 열을 읽은 확실한 공급표)가 둘 이상이면, 표 위 글로
+    단지를 가려야 할 표(단지명 열 없이 제 머리글에서 주택형과 수량·면적·금액 열을 읽은 확실한 공급표)를 돌려준다. 아니면 빈 목록이다.
+    단지마다 표를 따로 두고 단지·블록 이름을 표 위 제목에 적은 공고의 모양이다(부천시 행복주택 5개 단지, 광주선운2 A-1·A-3블록).
+    제목이 단지 이름인지는 코드가 알 수 없다. 그래서 코드는 이런 표를 한 단지로 묶지 않고(group), 공급 단계 모델에는 이 표들의
+    표 위 글을 함께 준다(stage_prompts). 같은 제목 아래의 수량표와, 머리글 없이 앞 표의 열 역할을 물려받은 표(다음 쪽에 이어진 표는
+    표 위 글이 쪽 머리말·안내 문장이다)는 서로 다른 제목으로 세지 않는다.
+    주택형 행에 단지명 칸이 있는 확실한 공급표가 하나라도 있는 공고는 아니다. 수량표는 제목 아래 따로 두고 임대조건표에는 단지명
+    칸을 둔 공고(대구 수목원 호정포레스트)는 그 칸이 단지를 가린다. 표 위 글까지 주면 모델이 제목 표기(대구대곡 수목원 호정포레스트)를
+    써서 칸의 표기(수목원 호정포레스트)와 어긋나 단지명이 비워진다. 주택형 열이 없는 단지 총괄표(단지명·위치·세대수)는 주택형 행의
+    단지를 가리지 못하므로 세지 않는다."""
+    if any(not table.ambiguous and "complexName" in table.columns and "housingType" in table.columns for table in tables):
+        return []
+    unnamed = [table for table in tables if table.title and table.header_found and not table.ambiguous
+               and "housingType" in table.columns and "complexName" not in table.columns]
+    if len({table.title for table in unnamed if any(name in table.columns for name in _COUNT_FIELDS)}) < 2:
+        return []
+    return [table for table in unnamed
+            if any(name in table.columns for name in (*_COUNT_FIELDS, *_AREA_FIELDS, *_RENT_FIELDS))]
+
+
 def group(tables: list[SupplyTable], row_values: dict[str, dict[str, str]],
           tableless_pages: list[int]) -> Grouped | None:
+    if tables_titled_apart(tables):
+        return None  # 같은 이름의 주택형이 단지마다 있을 수 있다. 표 위 글을 읽는 모델 단계로 넘긴다.
     quantity_tables, rental_tables = [], []
     for table in tables:
         columns = table.columns

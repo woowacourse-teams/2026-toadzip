@@ -1,5 +1,7 @@
 """코드가 표 셀에서 공급표를 읽는 경로. 쪽 표 → data.supplySheet(+경고·미확인 경로)로 확인한다."""
 
+from dataclasses import replace
+
 import pytest
 
 from ai_worker import checks, merge, pages, supply_grouping
@@ -225,6 +227,47 @@ def test_tables_the_code_cannot_place_are_left_to_the_model():
     # 공급 열이 없는 불확실한 표(소득 기준표)는 무시하고 나머지를 코드로 묶는다.
     income = table(17, [["1 인", "4,576,036 원 이하"]], header=[["가구원수", "기준"]], ambiguous=True)
     assert not left_to_the_model(quantity, income)
+
+
+def test_quantity_tables_without_a_complex_column_under_different_titles_are_left_to_the_model():
+    # 같은 판단(supply_grouping.tables_titled_apart)으로 공급 단계 지시문에 표 위 글 머리글이 붙는다(test_pages).
+    header = [["청약구분", "공급대상", "모집호수 예비자", "주거전용", "주거공용"]]
+
+    def titled(page, title):
+        return replace(table(page, [["16A", "청년", "30", "16.75", "8.96"]], header=header), title=title)
+
+    # 단지마다 제목 아래 표를 따로 둔 공고(부천시 행복주택)는 같은 16A가 단지마다 있다. 한 단지로 묶으면 다른 단지의 값이 섞인다.
+    assert left_to_the_model(titled(2, "■ 부천옥길 행복주택 : 양지로 151"), titled(3, "■ 부천상동 행복주택 : 부일로 232"))
+    # 제목 없이 다음 쪽에 이어진 표, 같은 제목 아래의 표는 코드로 묶는다.
+    assert not left_to_the_model(titled(2, "■ 임대대상 및 임대조건"), titled(3, ""))
+    assert not left_to_the_model(titled(2, "■ 임대대상 및 임대조건"), titled(3, "■ 임대대상 및 임대조건"))
+    # 머리글 없이 다음 쪽에 이어진 표는 표 위 글이 쪽 머리말이나 안내 문장이다. 다른 제목으로 세지 않는다.
+    first = titled(2, "■ 임대대상 및 임대조건")
+    continued = replace(table(3, [["26A", "청년", "10", "26.75", "12.10"]], inherit=first), title="- 3 -")
+    assert not left_to_the_model(first, continued)
+    # 수량표는 제목 아래 따로 두고 임대조건표에는 단지명 칸을 둔 공고(대구 수목원 호정포레스트)는 그 칸이 단지를 가린다.
+    # 표 위 글까지 주면 모델이 제목 표기를 써서 칸의 표기와 어긋난다.
+    named_rent = replace(table(4, [["수목원 호정포레스트", "16A", "청년", None, "56,780", "260,240"]], header=RENT_HEADER), title="■ 임대조건")
+    apart = [titled(2, "■ 대구대곡 수목원 호정포레스트 : 1,124세대"), titled(3, "■ 대구대곡 수목원 풍경그린 : 395세대")]
+    assert supply_grouping.tables_titled_apart(apart) == apart
+    assert supply_grouping.tables_titled_apart([*apart, named_rent]) == []
+    # 주택형 열이 없는 단지 총괄표(단지명·세대수)와 공급표인지 불확실한 표의 단지명 열은 주택형 행의 단지를 가리지 못한다.
+    overview = replace(table(1, [["수목원 호정포레스트", "1,124"]], header=[["단지명", "건설호수"]]), title="■ 단지 개요")
+    assert "complexName" in overview.columns and "housingType" not in overview.columns
+    assert supply_grouping.tables_titled_apart([overview, *apart, replace(named_rent, ambiguous=True)]) == apart
+    # 단지명 열이 있는 표는 그 칸이 단지를 가리므로 제목이 달라도 코드로 묶는다.
+    named = [replace(table(page, [[name, "16A", "청년", "30", "16.75", "8.96"]]), title=title)
+             for page, name, title in ((2, "Alpha", "가. 1차 모집"), (3, "Beta", "나. 2차 모집"))]
+    assert not left_to_the_model(*named)
+    # 공급표인지 불확실한 표와 수량 열이 없는 임대조건표의 제목은 세지 않는다(수량표 하나와 임대조건표 하나인 단지 한 곳 공고).
+    uncertain = replace(table(17, [["2인", "청년", "30", "16.75", "8.96"]], header=header, ambiguous=True), title="《 소득 기준 》")
+    rent = replace(table(4, [["Alpha", "16A", "청년", None, "56,780", "260,240"]], header=RENT_HEADER), title="■ 임대조건")
+    assert supply_grouping.tables_titled_apart([titled(2, "■ 공급대상"), uncertain, rent]) == []
+    # 서로 다른 제목 아래 수량표가 둘이면 그 수량표와, 같은 모양의 임대조건표까지 표 위 글로 단지를 가릴 표다. 불확실한 표는 뺀다.
+    unnamed_rent = replace(table(4, [["16A", "청년", "56,780", "260,240"]],
+                                 header=[["청약구분", "공급대상", "임대보증금(천원)", "월임대료(원)"]]), title="■ 부천옥길 임대조건")
+    apart = [titled(2, "■ 부천옥길 행복주택"), unnamed_rent, uncertain, titled(3, "■ 부천상동 행복주택")]
+    assert supply_grouping.tables_titled_apart(apart) == [apart[0], apart[1], apart[3]]
 
 
 def test_rent_table_continued_on_next_page_keeps_the_header_unit():

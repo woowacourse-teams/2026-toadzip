@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from ai_worker import tables
+from ai_worker import source_check, tables
 from conftest import RENT_CELLS
 
 
@@ -522,6 +522,40 @@ def test_subtype_common_and_supply_areas_come_from_its_own_area_row():
     assert table.rows[4].subtypes == (tables.TableSubtype("74A", 74.97, 26.9119, 101.8819),)
 
 
+def test_house_type_column_headed_as_housing_kind_is_read_when_its_cells_are_type_codes():
+    # 부천시 행복주택: 공급형별(16) 옆에 주택타입을 '주택 유형'(16A, 36A·36B)으로 적는다. 이 열을 읽지 못하면 모델이 주택유형
+    # 표기로 낸 주택형 이름이 공급형별 열과 달라 원문에서 확인되지 않고 비워진다.
+    rows = [
+        ["공급 형별", "공급 대상", "예비자 모집 호수", "주택 유형", "주거 전용", "임대보증금(천원)"],
+        ["16", "청년 계층", "30", "16A", "16.75", "26,856"],
+        ["36", "신혼부부", "60", "36A", "36.14", "69,624"],
+        [None, None, None, "36B", None, None],
+        ["44", "신혼부부", "10", "44", "44.98", "122,860"],
+    ]
+
+    table = tables.SupplyTable.of(2, 1, rows, None, False)
+
+    assert (table.columns["housingType"], table.columns["houseType"]) == (0, 3)
+    assert table.rows[2].subtypes == (tables.TableSubtype("36A", 36.14, None, None), tables.TableSubtype("36B", 36.14, None, None))
+    # 주택타입 하나만 가리키는 행에서는 그 주택타입 표기도 주택형 이름으로 받는다. 둘을 가리키면 공급형별 표기만 받는다.
+    values = {row.id: row.values for row in table.rows}
+    assert source_check.source_texts("housingType", ["P2:T1:R2"], values) == ["16", "16A"]
+    assert source_check.source_texts("housingType", ["P2:T1:R3", "P2:T1:R4"], values) == ["36"]
+    # '주택 유형' 열에 임대유형을 적은 표는 주택타입 열이 아니다.
+    kinds = [["주택형", "주택 유형", "주거 전용", "예비자"], ["26A", "행복주택", "26.77", "10"], ["36A", "국민임대", "36.96", "5"]]
+    assert "houseType" not in tables.SupplyTable.of(2, 1, kinds, None, False).columns
+    # 형 번호만 적은 열은 주택타입이 아니다. 주택형 칸에 묶어 적은 세부 타입(26B/C)을 그대로 읽는다.
+    numbers = [["주택형", "주택 유형", "주거 전용", "예비자"], ["26A", "26", "26.77", "10"], ["26B/C", "26", "26.70/ 26.71", "5"]]
+    numbered = tables.SupplyTable.of(2, 1, numbers, None, False)
+    assert "houseType" not in numbered.columns and [subtype.name for subtype in numbered.rows[2].subtypes] == ["26B", "26C"]
+    # 한 칸에 여러 표기를 쌓은 열은 칸 하나가 주택타입 하나가 아니다.
+    stacked = [rows[0], rows[1], ["36", "신혼부부", "60", "36A\n36B", "36.14", "69,624"]]
+    assert "houseType" not in tables.SupplyTable.of(2, 1, stacked, None, False).columns
+    # 머리글을 다시 적고 병합된 주택타입 행(36B)으로 시작하는 다음 쪽 표는 앞 쪽 공급형별에 이어진 표다.
+    continued = tables.SupplyTable.of(3, 1, [rows[0], [None, None, None, "36B", None, None], rows[1]], None, False)
+    assert continued.columns["houseType"] == 3 and continued.continues_subtypes
+
+
 def test_housing_type_with_a_house_type_whose_area_is_blank_has_no_subtypes():
     rows = [
         ["주택형", "주택타입", "주거전용", "예비자"],
@@ -650,3 +684,18 @@ def test_complex_candidates_come_only_from_the_complex_name_column():
     # 일정표가 공급표로 잡혀도 첫 열 머리글이 신청자격이면 단지명이 아니다(학익 SK VIEW 4쪽).
     schedule = [["신청자격", "신청접수", "당첨자 발표"], ["당해 사업지구 철거민·세입자", "26.12.01", "27.01.13"]]
     assert tables._complex_name_candidates(schedule, {"supplyHouseholdCount": 1}) == []
+    # 첫 열 머리글이 단지명 역할 규칙에 없어도 단지를 가리키면 첫 열을 본다(다산메트로3단지 임대조건표의 '주택명').
+    named = [["주택명", "주 택 형", "임대보증금"], ["다산 메트로3단지", "59", "10,000"]]
+    assert tables._complex_name_candidates(named, {"housingType": 1, "rentalDeposit": 2}) == ["다산 메트로3단지"]
+
+
+def test_first_column_under_a_header_that_does_not_name_a_complex_gives_no_complex_candidates(monkeypatch):
+    # 부천시 행복주택: 공급표로 잡힌 소득 기준표·청약 절차 표의 첫 열이 단지명 후보로 넘어가 본문 단계가 단지 개요를 만들지 않았다.
+    income = [["가구원수", "일반 신혼부부", None, "맞벌이 신혼부부", None],
+              ["2인", "5,416,000", "6,499,000", "6,499,000", "7,583,000"],
+              ["3인", "7,198,000", "8,638,000", "8,638,000", "10,077,000"]]
+    steps = [["1단계", "주택형 선택", "2단계"], ["지구(블록) 선택", "26A", "신청서 작성"]]
+    # 구간별 임대조건표는 머리글에 임대조건이 있어 공급표로 확실히 잡히고 금액 열도 읽힌다. 그래도 첫 열 '구간'은 단지가 아니다.
+    brackets = [["구간", "임대보증금", "월임대료"], ["1구간", "10,000,000", "100,000"], ["2구간", "20,000,000", "200,000"]]
+    found = found_on_page(monkeypatch, income, steps, brackets)
+    assert len(found.supply_tables) == 3 and found.complex_candidates == []

@@ -2,7 +2,7 @@
 
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import NamedTuple
 
 import pymupdf
@@ -14,6 +14,8 @@ UNREADABLE_CODE = "PDF_UNREADABLE"
 _UNREADABLE_MESSAGE = "PDF를 읽지 못했습니다. 손상되었거나 암호가 걸린 파일인지 확인해 주세요."
 _EMPTY_MESSAGE = "쪽이 없는 PDF입니다."
 _SLOW_CODE = "PDF_TOO_SLOW"
+# 쪽을 넘어 이어진 공급표의 단지 제목을 찾으려고 앞 쪽에서 가져오는 글의 길이. 가까운 글만 남긴다.
+_EARLIER_PAGES_CHARS = 20_000
 _SLOW_MESSAGE = "PDF 쪽을 읽는 데 시간이 너무 오래 걸려 추출하지 못했습니다."
 
 # 굵은 제목이 "공공공용용용"처럼 같은 글자가 겹쳐 추출되는 경우를 한 글자로 줄인다.
@@ -251,7 +253,8 @@ class PromptPages:
     # 표를 찾지 못했지만 공급표 같은 본문이 있는 쪽. 선이 없는 표의 행이 빠졌을 수 있다.
     tableless_supply_pages: list[int] = field(default_factory=list)
     # 공급표 행마다 같은 쪽에서 그 표 위에 있는 글. 단지명 열 없이 블록 제목(■ 광주선운2 A-1블록) 아래 표를 둔 공고에서
-    # 모델이 낸 단지명을 표 위의 가장 가까운 제목과 대조한다(source_check).
+    # 모델이 낸 단지명을 표 위의 가장 가까운 제목과 대조한다(source_check). 단지명 열도 표 위 글도 없는 표는 바로 앞까지
+    # 이어진 공급표 쪽들의 글이 앞에 붙는다(쪽을 넘어 이어진 표의 제목은 앞 쪽에 있다).
     supply_row_headings: dict[str, str] = field(default_factory=dict)
     # 고른 쪽마다의 표 인식 결과. 신청자격 단계가 같은 쪽의 표를 다시 찾지 않게 넘긴다(표 찾기가 쪽마다 1초 안팎).
     page_tables: dict[int, tables.PageTables] = field(default_factory=dict)
@@ -272,9 +275,13 @@ def prompt_pages(document: pymupdf.Document, pages: list[int], deadline: float) 
     previous_supply: tables.SupplyContinuation | None = None
     ambiguous_table = False
     page_tables = {}
+    # 바로 앞까지 이어진 공급표 쪽들의 글과 그 마지막 쪽
+    earlier_pages, earlier_page = "", None
 
     for number in pages:
         page = document[number - 1]
+        if earlier_page != number - 1:
+            earlier_pages = ""
         text = page.get_text("text")
         found = page_tables[number] = tables.page_tables(page, number, previous_supply)
         if found.failed:
@@ -298,13 +305,18 @@ def prompt_pages(document: pymupdf.Document, pages: list[int], deadline: float) 
                 supply_pages.append(number)
                 supply_parts.append(f"[첨부 {len(supply_pages)}쪽 / 원본 {number}쪽]")
             for table in found.supply_tables:
-                table = table.with_money_unit(_unit_above(page, found.table_boxes[table.number - 1]))
+                box = found.table_boxes[table.number - 1]
+                table = replace(table.with_money_unit(_unit_above(page, box)), title=_title_above(page, box, found.table_boxes))
                 if table.continues_subtypes and supply_tables and supply_tables[-1].columns == table.columns:
                     # 쪽을 넘은 신청형은 앞 표에서 주택타입 일부만 읽혔다. 일부만 내면 화면이 N개 중 일부 타입만 잇는다.
                     supply_row_subtypes.pop(supply_tables[-1].last_housing_type_row_id(), None)
                 supply_parts.append(f"[표 {table.number} / 원본 {number}쪽]")
                 supply_tables.append(table)
-                heading = _text_above(page, found.table_boxes[table.number - 1])
+                heading = _text_above(page, box)
+                if "complexName" not in table.columns and not table.title:
+                    # 표 위에 글이 없는 표만 앞 쪽에서 이어진 표로 본다. 제 제목이 있는 표에까지 앞 쪽 글을 붙이면, 그 표의
+                    # 행에 앞 쪽 단지명을 붙인 틀린 값이 '가장 가까운 제목'으로 확인된다.
+                    heading = earlier_pages + heading
                 for row in table.rows:
                     supply_row_headings[row.id] = heading
                     supply_row_ids.add(row.id)
@@ -316,6 +328,8 @@ def prompt_pages(document: pymupdf.Document, pages: list[int], deadline: float) 
                         supply_row_subtypes[row.id] = row.subtypes
                     supply_parts.append(f"[{row.id}] {row.text}")
             candidates.extend(found.complex_candidates)
+            earlier_pages = (earlier_pages + page.get_text("text", sort=True) + "\n")[-_EARLIER_PAGES_CHARS:]
+            earlier_page = number
         previous_supply = found.continuation
         rental |= found.rental_keys
         check_deadline(deadline)
@@ -361,6 +375,16 @@ def prompt_pages(document: pymupdf.Document, pages: list[int], deadline: float) 
 def _text_above(page: pymupdf.Page, box: tuple[float, float, float, float]) -> str:
     """같은 쪽에서 표 위쪽(쪽 맨 위부터 표 윗변까지)의 글. 앞 표의 칸 글자도 들어간다."""
     return page.get_text("text", clip=pymupdf.Rect(page.rect.x0, page.rect.y0, page.rect.x1, box[1]), sort=True)
+
+
+def _title_above(page: pymupdf.Page, box: tuple[float, float, float, float],
+                 boxes: list[tuple[float, float, float, float]]) -> str:
+    """표 바로 위 글의 마지막 세 줄. 같은 쪽에서 위쪽 가장 가까운 표의 아랫변(없으면 쪽 맨 위)부터 이 표 윗변까지만 읽어
+    다른 표의 칸 글자는 들어가지 않는다. 제목과 표 사이에 소제목·단위 줄이 끼는 공고가 있어 세 줄을 본다."""
+    top = max((other[3] for other in boxes if other[3] <= box[1]), default=page.rect.y0)
+    above = page.get_text("text", clip=pymupdf.Rect(page.rect.x0, top, page.rect.x1, box[1]), sort=True)
+    lines = [_WHITESPACE.sub(" ", line).strip() for line in above.splitlines()]
+    return "\n".join([line for line in lines if line][-3:])
 
 
 _UNIT_CAPTION = re.compile(r"단위\s*[:：]?\s*(천원|만원|원)")

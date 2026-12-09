@@ -3,7 +3,7 @@ import time
 import pymupdf
 import pytest
 
-from ai_worker import pages, tables, stage_prompts
+from ai_worker import pages, source_check, stage_prompts, supply_grouping, tables
 from ai_worker.extraction import PermanentError
 from conftest import COVER, NOTICE, RENT, RENT_CELLS, SUPPLY, text_pdf as pdf
 
@@ -157,10 +157,12 @@ def table_pdf():
     return document.tobytes()
 
 
-def alternative_supply_table_pdf():
+def alternative_supply_table_pdf(heading: str | None = None):
     document = pymupdf.open()
     page = document.new_page()
     xs, ys = [20, 120, 220, 320, 420, 520], [20, 50, 80]
+    if heading:
+        page.insert_text((20, 14), heading, fontname="korea", fontsize=8)
     for x in xs:
         page.draw_line((x, ys[0]), (x, ys[-1]))
     for y in ys:
@@ -174,22 +176,47 @@ def alternative_supply_table_pdf():
     return document.tobytes()
 
 
+A1_HEADING, A3_HEADING = "■ 광주선운2 A-1블록 (총 336세대)", "■ 광주선운2 A-3블록 (총 147세대)"
+
+
+def draw_block_table(page, top, heading=None, below_heading=None):
+    """단지명 열이 없는 공급표를 top 높이에 그린다. heading이 있으면 표 위에 블록 제목을, below_heading이 있으면 제목과 표 사이에
+    한 줄을 더 적는다."""
+    xs = [20, 120, 240, 340, 440, 560]
+    if heading:
+        page.insert_text((20, top - (28 if below_heading else 14)), heading, fontname="korea", fontsize=8)
+    if below_heading:
+        page.insert_text((20, top - 14), below_heading, fontname="korea", fontsize=8)
+    ys = [top, top + 30, top + 60]
+    for x in xs:
+        page.draw_line((x, ys[0]), (x, ys[-1]))
+    for y in ys:
+        page.draw_line((xs[0], y), (xs[-1], y))
+    for row_index, row in enumerate([["공급형별", "공급대상", "금회모집 예비자수", "임대보증금(천원)", "월임대료(원)"],
+                                      ["55B-1", "신혼부부", "20", "67,400", "342,610"]]):
+        for column, value in enumerate(row):
+            page.insert_text((xs[column] + 3, ys[row_index] + 18), value, fontname="korea", fontsize=7)
+
+
 def block_heading_tables_pdf():
     """블록 제목 아래 공급표를 두고, 그 아래 다른 블록 제목과 공급표를 둔 쪽(광주선운2 A-1·A-3블록)."""
     document = pymupdf.open()
     page = document.new_page()
-    xs = [20, 120, 240, 340, 440, 560]
-    for heading, top in (("■ 광주선운2 A-1블록 (총 336세대)", 60), ("■ 광주선운2 A-3블록 (총 147세대)", 220)):
-        page.insert_text((20, top - 14), heading, fontname="korea", fontsize=8)
-        ys = [top, top + 30, top + 60]
-        for x in xs:
-            page.draw_line((x, ys[0]), (x, ys[-1]))
-        for y in ys:
-            page.draw_line((xs[0], y), (xs[-1], y))
-        for row_index, row in enumerate([["공급형별", "공급대상", "금회모집 예비자수", "임대보증금(천원)", "월임대료(원)"],
-                                          ["55B-1", "신혼부부", "20", "67,400", "342,610"]]):
-            for column, value in enumerate(row):
-                page.insert_text((xs[column] + 3, ys[row_index] + 18), value, fontname="korea", fontsize=7)
+    draw_block_table(page, 60, A1_HEADING)
+    draw_block_table(page, 220, A3_HEADING)
+    return document.tobytes()
+
+
+def block_tables_across_pages_pdf(between: str | None = None):
+    """A-1블록 제목과 표가 있는 쪽, 그다음 쪽에 제목 없이 이어진 A-1블록 표와 A-3블록 제목·표.
+    between이 있으면 두 쪽 사이에 표 없는 글 쪽이 낀다."""
+    document = pymupdf.open()
+    draw_block_table(document.new_page(), 60, A1_HEADING)
+    if between:
+        document.new_page().insert_text((20, 60), between, fontname="korea", fontsize=8)
+    page = document.new_page()
+    draw_block_table(page, 60)
+    draw_block_table(page, 220, A3_HEADING)
     return document.tobytes()
 
 
@@ -202,6 +229,95 @@ def test_each_supply_row_remembers_the_text_above_its_table_on_the_page():
     assert "광주선운2 A-1블록" in above_first and "A-3블록" not in above_first
     # 아래 표 위의 글에는 두 제목이 다 있고, 표에 가까운 제목이 뒤에 온다(source_check.nearest_heading이 고른다).
     assert above_second.index("A-1블록") < above_second.index("A-3블록")
+
+
+def test_supply_stage_is_given_the_titles_above_tables_set_apart_under_different_titles():
+    with pages.open_pdf(block_heading_tables_pdf()) as document:
+        split = pages.prompt_pages(document, [1], later())
+
+    # 표 행에는 단지명이 없어 표 위 글을 주지 않으면 모델이 단지를 가릴 수 없다. 표 입력 앞 머리글에 표마다 준다.
+    # 아래 표의 표 위 글은 위 표 아랫변부터라 위 표의 제목과 칸 글자가 섞이지 않는다.
+    prompt = stage_prompts.supply_prompt(split)
+    assert (f"- [표 1 / 원본 1쪽] {A1_HEADING}\n- [표 2 / 원본 1쪽] {A3_HEADING}\n\n" + split.supply_text) in prompt
+    # 표 번호는 표 입력의 표 머리와 같은 표기다. 공통 지시문(캐시하는 앞부분)과 표 입력은 다른 공고와 같다.
+    assert "[표 2 / 원본 1쪽]\n\n[P1:T2:R1]" in split.supply_text and "표 위 글" not in split.supply_text
+    assert prompt.startswith(stage_prompts.FIXED_HEADS[0] + "\n\n[표 위 글]\n")
+    # 단지명이 표 밖 제목에 있으면 본문 단계에 '단지명 열 없음'을 알려 건설위치로 단지 개요를 만들게 한다.
+    assert split.complex_candidates == []
+    assert "(후보 없음: 공급 표에 단지명 열이 없음)" in stage_prompts.notice_prompt(split)
+    # 제목이 단지 이름인지는 코드가 알 수 없다. 같은 주택형(55B-1)을 한 단지로 묶지 않고 모델 단계로 넘긴다.
+    assert supply_grouping.group(split.supply_tables, split.supply_row_values, split.tableless_supply_pages) is None
+
+
+def test_block_title_is_given_even_when_other_lines_sit_between_it_and_the_table():
+    # 부천시 행복주택은 단지 제목과 표 사이에 구조·난방 줄이 있고, 단위 줄을 끼우는 공고도 있다. 표 바로 윗줄만 읽으면 단지 이름이 빠진다.
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((20, 30), "2. 임대대상 및 임대조건", fontname="korea", fontsize=8)
+    page.insert_text((20, 44), "가. 공급대상", fontname="korea", fontsize=8)
+    page.insert_text((20, 58), "아래 표를 확인하시기 바랍니다.", fontname="korea", fontsize=8)
+    draw_block_table(page, 100, A1_HEADING, "(단위: 천원, 원)")
+    draw_block_table(page, 240, A3_HEADING, "철근콘크리트 구조, 개별난방")
+    with pages.open_pdf(document.tobytes()) as opened:
+        split = pages.prompt_pages(opened, [1], later())
+
+    # 표 위 글은 표에 가까운 세 줄까지, 적힌 순서대로 준다.
+    assert (f"- [표 1 / 원본 1쪽] 아래 표를 확인하시기 바랍니다. / {A1_HEADING} / (단위: 천원, 원)\n"
+            f"- [표 2 / 원본 1쪽] {A3_HEADING} / 철근콘크리트 구조, 개별난방\n\n") in stage_prompts.supply_prompt(split)
+
+
+def test_other_notices_are_sent_to_the_supply_stage_without_the_text_above_their_tables():
+    def prompt(pdf, numbers):
+        with pages.open_pdf(pdf) as document:
+            split = pages.prompt_pages(document, numbers, later())
+        return split, stage_prompts.supply_prompt(split)
+
+    # 단지명 칸이 단지를 가리는 표: 표 위 글까지 주면 모델이 표 제목을 단지명으로 읽을 수 있다.
+    split, named = prompt(alternative_supply_table_pdf(heading="2. 임대대상 및 임대조건"), [1])
+    assert [table.title for table in split.supply_tables] == ["2. 임대대상 및 임대조건"]
+    assert "단지A" in split.complex_candidates
+    assert named == stage_prompts.FIXED_HEADS[0] + "\n\n" + split.supply_text
+    # 제목 아래 표와 다음 쪽에 제목 없이 이어진 표뿐인 공고(단지 한 곳): 서로 다른 제목이 둘이 아니다.
+    document = pymupdf.open()
+    draw_block_table(document.new_page(), 60, A1_HEADING)
+    draw_block_table(document.new_page(), 60)
+    split, continued = prompt(document.tobytes(), [1, 2])
+    assert [table.title for table in split.supply_tables] == [A1_HEADING, ""]
+    assert continued == stage_prompts.FIXED_HEADS[0] + "\n\n" + split.supply_text
+
+
+def test_a_table_continued_on_the_next_page_is_checked_against_the_block_title_on_the_page_before():
+    names = ("광주선운2 A-1블록", "광주선운2 A-3블록")
+
+    def nearest(pdf, numbers):
+        with pages.open_pdf(pdf) as document:
+            split = pages.prompt_pages(document, numbers, later())
+        return [[name for name in names if source_check.nearest_heading(
+            name, split.supply_row_headings[table.rows[1].id], names)] for table in split.supply_tables]
+
+    # 둘째 쪽 첫 표는 제목 없이 이어진 A-1블록 표다. 앞 쪽 글이 없으면 그 행의 단지명을 확인할 수 없어 비워진다.
+    assert nearest(block_tables_across_pages_pdf(), [1, 2]) == [[names[0]], [names[0]], [names[1]]]
+    # 공급표가 없는 쪽이 사이에 끼면 이어진 표가 아니라서 앞 쪽 제목으로 확인하지 않는다.
+    assert nearest(block_tables_across_pages_pdf(between="3. 신청자격"), [1, 2, 3]) == [[names[0]], [], [names[1]]]
+
+
+def test_a_block_name_from_the_page_before_is_not_confirmed_for_a_table_under_its_own_title():
+    # 쪽마다 제목과 표를 둔 단지 세 곳. 모델이 둘째 단지 이름을 내지 않고 그 표의 행에 첫 단지 이름을 붙였다.
+    document = pymupdf.open()
+    for heading in (A1_HEADING, "■ 광주선운2 A-2블록 (총 200세대)", A3_HEADING):
+        draw_block_table(document.new_page(), 60, heading)
+    draw_block_table(document.new_page(), 60)
+    with pages.open_pdf(document.tobytes()) as opened:
+        split = pages.prompt_pages(opened, [1, 2, 3, 4], later())
+    headings = source_check.Headings(split.supply_row_headings, ("광주선운2 A-1블록", "광주선운2 A-3블록"))
+
+    def confirmed(name):
+        return [headings.confirms(name, [table.rows[1].id], split.supply_row_values) for table in split.supply_tables]
+
+    # 앞 쪽 글은 표 위에 글이 없는 이어진 표(넷째 쪽)에만 붙는다. 둘째 쪽 표는 제 제목의 이름만 받으므로 첫 단지 이름은 비워진다.
+    assert headings.usable
+    assert confirmed("광주선운2 A-1블록") == [True, False, False, False]
+    assert confirmed("광주선운2 A-3블록") == [False, False, True, True]
 
 
 def test_real_table_keeps_decimal_amount_units_and_merged_cells():
