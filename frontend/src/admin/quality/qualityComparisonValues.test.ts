@@ -11,7 +11,7 @@ it('단지 전체 세대수를 주택형 세대수로 옮기지 않고 0인 주�
 })
 it('금액의 단위와 최소 금액 범위를 추정해 원 단위로 자동 변환하지 않는다', () => {
   const amount = qualitySourceValue({ ...field, name: 'rentalDeposit', type: undefined, money: true },
-    { ...source, category: 'LH_ANNOUNCEMENT_SUPPLY' }, { deposit_text: '999999999999999999' })
+    { ...source, category: 'MYHOME_ANNOUNCEMENT' }, { rent_gtn: '999999999999999999' })
   expect(amount.raw).toContain('999999999999999999')
   expect(amount.value).toBeUndefined()
 })
@@ -29,6 +29,6 @@ it('미지원·값 없음·직접 대조를 구분하고 금액을 같은 값으
   expect(qualitySourceValue(field, lh, {}).availability).toBe('missing')
   expect(qualityComparisonStatus(field, [lh], 10)).toBe('unavailable')
   const money = { ...field, name: 'rentalDeposit', type: undefined, money: true }
-  const amount = { ...source, category: 'LH_ANNOUNCEMENT_SUPPLY' as const, rows: [{ id: 1, name: '행', collectedAt: null, raw: { deposit_text: '1000000' } }] }
+  const amount = { ...source, category: 'MYHOME_ANNOUNCEMENT' as const, rows: [{ id: 1, name: '행', collectedAt: null, raw: { rent_gtn: '1000000' } }] }
   expect(qualityComparisonStatus(money, [amount], '1000000')).toBe('manual')
 })

@@ -62,7 +62,6 @@ const fieldLabels: Record<SourceCategory, Record<string, string>> = {
     reception_guidance: '접수 안내', kind: '첨부 종류', name: '첨부파일명', url: '첨부파일 URL',
     attachment_complex_name: '첨부 대상 단지명', correction_reason: '정정 사유', etc_contents: '기타 내용',
   },
-  LH_ANNOUNCEMENT_SUPPLY: {},
   SH_ANNOUNCEMENT: {
     seq: '게시글 식별자', title: '게시글 제목', department: '담당부서', registered_date: '등록일',
     original_url: '게시글 원문 URL', list_url: '수집 목록 URL',
@@ -130,11 +129,6 @@ export const sourcePresentation: Record<SourceCategory, {
     provider: '한국토지주택공사 · LH', documentationUrl: 'https://www.data.go.kr/data/15057999/openapi.do',
     firstFields: ['dataset_type', 'complex_name', 'application_begin_date', 'application_end_date',
       'winner_announcement_date', 'address', 'name', 'url'],
-  },
-  LH_ANNOUNCEMENT_SUPPLY: {
-    provider: '한국토지주택공사 · LH', documentationUrl: 'https://www.data.go.kr/data/15056765/openapi.do',
-    firstFields: ['complex_label', 'type_name', 'exclusive_area', 'supply_area',
-      'deposit_text', 'monthly_rent_text', 'supplied_unit_count', 'total_unit_count', 'pan_id'],
   },
 }
 
