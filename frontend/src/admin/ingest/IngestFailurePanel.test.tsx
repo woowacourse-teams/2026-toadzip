@@ -193,15 +193,6 @@ it('관리자가 공고 보정으로 해결한 오류는 해결한 관리자를 
   await waitFor(() => expect(screen.getByRole('heading',{name:/오류 기록 해결됨 .* 관리자 root가 공고 보정으로 해결/})).toBeVisible())
 })
 
-it('LH 보강 실패에서는 같은 공고 번호로 상세·공급 원천을 각각 확인한다', async () => {
-  fetchFailures.mockResolvedValue(page([{...row,category:'enrichment',source:'LH_ANNOUNCEMENT',raw:{panId:'PAN-7'}}]))
-  render(<IngestFailurePanel initialCategory="enrichment" executionId={null} />, {wrapper:MemoryRouter})
-  fireEvent.click(await screen.findByRole('button',{name:`확인·처리: ${row.target}`}))
-  const dialog=within(screen.getByRole('dialog'))
-  expectReturnLink(dialog.getByRole('link',{name:'LH 상세 원천'}), '/admin/sources?category=LH_ANNOUNCEMENT_DETAIL&keyword=PAN-7', 'enrichment:1')
-  expectReturnLink(dialog.getByRole('link',{name:'LH 공급 원천'}), '/admin/sources?category=LH_ANNOUNCEMENT_SUPPLY&keyword=PAN-7', 'enrichment:1')
-})
-
 it('기관 공고 정제 실패는 분류·원인과 다시 수집할 안내를 보이고 그 기관 원천으로 잇는다', async () => {
   const sh:FailureReview = {...row,id:5,category:'refinement',source:'SH_ANNOUNCEMENT',sourceKey:'SH:101',
     reason:'SOURCE_REFINEMENT_FAILED',detail:'원천 정제를 완료하지 못했습니다. 원인: IllegalStateException',
@@ -276,14 +267,14 @@ it('단계가 바뀌면 이전 행을 숨기고 취소한 응답을 버린다', 
   fetchFailures.mockResolvedValueOnce(page()).mockReturnValueOnce(pending).mockResolvedValueOnce(page([{...row,name:'최종 공고'}]))
   render(<IngestFailurePanel initialCategory="announcement" executionId={null} />, {wrapper:MemoryRouter})
   await screen.findByRole('table')
-  fireEvent.change(screen.getByLabelText('문제 단계'),{target:{value:'enrichment'}})
+  fireEvent.change(screen.getByLabelText('문제 단계'),{target:{value:'refinement'}})
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
   expect(screen.queryByText(row.target)).not.toBeInTheDocument()
   await waitFor(()=>expect(fetchFailures).toHaveBeenCalledTimes(2))
   fireEvent.change(screen.getByLabelText('문제 단계'),{target:{value:'collection'}})
   expect(await screen.findByText('최종 공고')).toBeVisible()
-  await act(async()=>complete(page([{...row,name:'취소된 보강 응답'}])))
-  expect(screen.queryByText('취소된 보강 응답')).not.toBeInTheDocument()
+  await act(async()=>complete(page([{...row,name:'취소된 이전 응답'}])))
+  expect(screen.queryByText('취소된 이전 응답')).not.toBeInTheDocument()
 })
 
 it('현재 페이지의 같은 공고 주택형 오류를 묶고 원래 필터로 돌아갈 주소를 보존한다', async () => {
@@ -292,7 +283,7 @@ it('현재 페이지의 같은 공고 주택형 오류를 묶고 원래 필터�
     applicationStartDate:null,applicationEndDate:null,applicationScheduleReviewed:false,
     publicDetailAvailable:true,publicListEligible:true,listExclusionReasons:[] }
   const eligible = {...row,reason:'AMBIGUOUS_HOUSING_TYPE',productLinkStatus:'EXISTS' as const,product}
-  fetchFailures.mockResolvedValue(page([eligible,{...eligible,id:2,category:'enrichment',reason:'HOUSING_TYPE_NOT_FOUND'},
+  fetchFailures.mockResolvedValue(page([eligible,{...eligible,id:2,reason:'HOUSING_TYPE_NOT_FOUND'},
     {...eligible,id:3,reason:'COMPLEX_NOT_FOUND'}, {...eligible,id:4,product:{...product,id:40,deleted:true}},
     {...eligible,id:5,status:'RESOLVED'}, {...eligible,id:6,product:null,productLinkStatus:'NOT_FOUND'}]))
   render(<MemoryRouter initialEntries={['/admin/failures?domain=announcement&category=all&keyword=한스빌']}><IngestFailurePanel domain="announcement" executionId={null}/></MemoryRouter>)

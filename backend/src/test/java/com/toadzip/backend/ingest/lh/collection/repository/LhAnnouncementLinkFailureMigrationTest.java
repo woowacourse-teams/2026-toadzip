@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.toadzip.backend.MigrationSqlSection;
-import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailureReason;
 import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailureReason;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -61,9 +60,6 @@ class LhAnnouncementLinkFailureMigrationTest {
                 assertLegacyFailure(statement, "lh_announcement_enrichment_failures");
                 for (MyHomeAnnouncementMappingFailureReason reason : MyHomeAnnouncementMappingFailureReason.values()) {
                     insertReason(connection, "myhome_announcement_mapping_failures", reason.name());
-                }
-                for (LhAnnouncementEnrichmentFailureReason reason : LhAnnouncementEnrichmentFailureReason.values()) {
-                    insertReason(connection, "lh_announcement_enrichment_failures", reason.name());
                 }
                 for (String table : TABLES) {
                     assertThatThrownBy(() -> insertReason(connection, table, "UNKNOWN_REASON"))

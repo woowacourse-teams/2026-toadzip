@@ -96,18 +96,9 @@ export type LhAnnouncementQuality = {
   }
   amounts: LhQualityCoverage
   schedules: { total: number; reviewed: number; withApplicationSchedule: number }
-  supplyCollection: LhQualityCollectionCoverage
   detailCollection: LhQualityCollectionCoverage
   unlinkedLhLeaseCatalogCount: number
   unlinkedLhCandidates: readonly { panId: string; sourceKey: string; changedAt: string }[]
-  preservedSourceRequestCount: number
-  preservedReasons: Record<string, number>
-  heldRequests: readonly {
-    requestDescription: string
-    reason: string
-    lastOccurredAt: string
-    proposedFingerprint: string | null
-  }[]
 }
 
 export async function getLhAnnouncementQuality(): Promise<LhAnnouncementQuality> {
@@ -120,29 +111,9 @@ export async function getLhAnnouncementQuality(): Promise<LhAnnouncementQuality>
   return body
 }
 
-export async function applyVerifiedLhSupplyReplacement(panId: string, request: {
-  requestDescription: string
-  proposedFingerprint: string
-  evidenceUrl: string
-  reason: string
-}): Promise<void> {
-  const csrfToken = await requestCsrfToken()
-  const response = await fetch(
-    `${apiBaseUrl}/api/admin/ingest/lh/announcements/supplies/${encodeURIComponent(panId)}/verified-replacement`,
-    {
-      method: 'POST', credentials: 'include',
-      headers: { 'Content-Type': 'application/json', [csrfToken.headerName]: csrfToken.token },
-      body: JSON.stringify(request),
-    },
-  )
-  const body = await readJson(response)
-  if (!response.ok) throw apiError(response.status, body)
-}
-
 function isLhAnnouncementQuality(value: unknown): value is LhAnnouncementQuality {
   if (!isRecord(value) || !isRecord(value.connection) || !isRecord(value.amounts)
-    || !isRecord(value.schedules) || !isRecord(value.supplyCollection)
-    || !isRecord(value.detailCollection) || !Array.isArray(value.heldRequests)
+    || !isRecord(value.schedules) || !isRecord(value.detailCollection)
     || !Array.isArray(value.unlinkedLhCandidates)) return false
   const count = (input: unknown) => typeof input === 'number' && Number.isSafeInteger(input) && input >= 0
   const counts = (input: unknown) => isRecord(input) && Object.values(input).every(count)
@@ -155,16 +126,11 @@ function isLhAnnouncementQuality(value: unknown): value is LhAnnouncementQuality
     && count(value.amounts.total) && count(value.amounts.fulfilled)
     && count(value.schedules.total) && count(value.schedules.reviewed)
     && count(value.schedules.withApplicationSchedule)
-    && collectionCoverage(value.supplyCollection) && collectionCoverage(value.detailCollection)
-    && count(value.unlinkedLhLeaseCatalogCount) && count(value.preservedSourceRequestCount)
+    && collectionCoverage(value.detailCollection)
+    && count(value.unlinkedLhLeaseCatalogCount)
     && value.unlinkedLhCandidates.every((candidate) => isRecord(candidate)
       && typeof candidate.panId === 'string' && typeof candidate.sourceKey === 'string'
       && typeof candidate.changedAt === 'string')
-    && counts(value.preservedReasons)
-    && value.heldRequests.every((held) => isRecord(held)
-      && typeof held.requestDescription === 'string' && typeof held.reason === 'string'
-      && typeof held.lastOccurredAt === 'string'
-      && (held.proposedFingerprint === null || typeof held.proposedFingerprint === 'string'))
 }
 
 export type LocationSummaryImportReport = {
@@ -200,7 +166,6 @@ export class DataPipelineApiError extends Error {
   }
 }
 
-export type LhRefreshSource = 'supplies' | 'details'
 export type ExternalDataCollectionReport = {
   operation: string
   storedRowCount: number
@@ -210,20 +175,6 @@ export type ExternalDataCollectionReport = {
   rateLimitedRequestCount: number
   successfulRequestCount: number
   selectionFailedRequestCount: number
-}
-
-export async function refreshLhAnnouncement(
-  source: LhRefreshSource, panId: string,
-): Promise<ExternalDataCollectionReport> {
-  const csrfToken = await requestCsrfToken()
-  const response = await fetch(
-    `${apiBaseUrl}/api/admin/ingest/lh/announcements/${source}/${encodeURIComponent(panId)}/refresh`,
-    { method: 'POST', credentials: 'include', headers: { [csrfToken.headerName]: csrfToken.token } },
-  )
-  const body = await readJson(response)
-  if (!response.ok) throw apiError(response.status, body)
-  if (!isExternalDataCollectionReport(body)) throw new Error('LH 재조회 응답 형식이 올바르지 않습니다.')
-  return body
 }
 
 export function isExternalDataCollectionReport(value: unknown): value is ExternalDataCollectionReport {
@@ -666,7 +617,6 @@ export const failureCategories = {
   collection: { label: '외부 API 수집', path: 'external-data-failures' },
   complex: { label: '단지 정제', path: 'myhome/complex-mappings/failures' },
   announcement: { label: '공고 정제', path: 'myhome/announcement-mappings/failures' },
-  enrichment: { label: 'LH 공고 보강', path: 'lh/announcement-enrichments/failures' },
   // LH·SH·GH 공고 정제 실패는 실패 검토 API로만 읽는다.
   refinement: { label: '기관 공고 정제', path: null },
 } as const

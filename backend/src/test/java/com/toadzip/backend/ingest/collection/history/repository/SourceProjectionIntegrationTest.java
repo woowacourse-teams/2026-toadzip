@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.ingest.lh.collection.detail.repository.LhAnnouncementDetailSourceReader;
 import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
-import com.toadzip.backend.ingest.lh.collection.supply.repository.LhAnnouncementSupplySourceReader;
 import com.toadzip.backend.ingest.myhome.collection.announcement.repository.MyHomeAnnouncementSourceReader;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -19,15 +18,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 @DataJpaTest(showSql = false)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({MyHomeAnnouncementSourceReader.class, LhAnnouncementSupplySourceReader.class,
-        LhAnnouncementDetailSourceReader.class})
+@Import({MyHomeAnnouncementSourceReader.class, LhAnnouncementDetailSourceReader.class})
 @ActiveProfiles("test")
 @Transactional
 class SourceProjectionIntegrationTest {
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private MyHomeAnnouncementSourceReader announcements;
-    @Autowired private LhAnnouncementSupplySourceReader supplies;
     @Autowired private LhAnnouncementDetailSourceReader details;
 
     @Test
@@ -86,13 +83,13 @@ class SourceProjectionIntegrationTest {
         String current = query + "&COLLECTION_VERSION=7";
         String oldHash = LhAnnouncementQuery.requestHashOf(old);
         String hash = LhAnnouncementQuery.requestHashOf(current);
-        UUID record = record("LH_ANNOUNCEMENT_SUPPLY", "SUCCESS");
+        UUID record = record("LH_ANNOUNCEMENT_DETAIL", "SUCCESS");
         jdbc.update("INSERT INTO lh_announcement_query_sources(version, source, pan_id, query_hash, request_hash, "
                 + "request_description, collected_at, verified_empty, last_collection_record_id) "
-                + "VALUES (0, 'LH_ANNOUNCEMENT_SUPPLY', 'PROJECTION-PAN', ?, ?, ?, now(), true, ?)",
+                + "VALUES (0, 'LH_ANNOUNCEMENT_DETAIL', 'PROJECTION-PAN', ?, ?, ?, now(), true, ?)",
                 LhAnnouncementQuery.requestHashOf(query), hash, current, record);
 
-        assertThat(supplies.findAllByPanIdAndRequestHashOrderBySourceOrderAsc("PROJECTION-PAN", oldHash)).isEmpty();
+        assertThat(details.findAllByPanIdAndRequestHashOrderBySourceOrderAsc("PROJECTION-PAN", oldHash)).isEmpty();
     }
 
     @Test

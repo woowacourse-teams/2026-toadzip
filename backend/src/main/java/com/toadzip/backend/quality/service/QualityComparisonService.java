@@ -158,7 +158,7 @@ public class QualityComparisonService {
         List<Source> result = new ArrayList<>();
         for (var category : List.of(IngestSourceCategory.MYHOME_ANNOUNCEMENT,
                 IngestSourceCategory.LH_ANNOUNCEMENT_CATALOG, IngestSourceCategory.LH_ANNOUNCEMENT_DETAIL,
-                IngestSourceCategory.LH_ANNOUNCEMENT_SUPPLY, IngestSourceCategory.SH_ANNOUNCEMENT)) {
+                IngestSourceCategory.SH_ANNOUNCEMENT)) {
             for (var key : comparisons.automaticAnnouncementKeys(category,
                     announcement.getSourceAnnouncementIdentifier(), panId)) {
                 result.add(new Source(category, key, true, "공고 식별자로 연결된 원천",

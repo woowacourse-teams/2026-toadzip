@@ -51,11 +51,6 @@ class LhBundleListenerFailureIntegrationTest {
     void 묶음_후처리가_실패하면_새_묶음을_시작하지_않고_예외를_올린다() {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
         catalogStore.store(List.of(entry("P-1", today), entry("P-2", today), entry("P-3", today)));
-        when(externalRepository.supply(any())).thenReturn(json("""
-                [{"resHeader":[{"SS_CODE":"Y"}]},
-                 {"dsList01":[{"SBD_LGO_NM":"단지","HTY_NNA":"59A","DDO_AR":"59.9800","SPL_AR":"80.0000",
-                   "HSH_CNT":"100","NOW_HSH_CNT":"10","LS_GMY":"30000000","MM_RFE":"200000"}]}]
-                """));
         when(externalRepository.detail(any())).thenReturn(json("""
                 [{"resHeader":[{"SS_CODE":"Y"}]},
                  {"dsSbd":[{"LCC_NT_NM":"단지","LGDN_ADR":"경기도 화성시 동탄대로 900","HSH_CNT":"100"}]}]

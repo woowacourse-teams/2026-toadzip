@@ -35,10 +35,10 @@ Spring은 생성자 주입으로 객체를 연결한다. `DataPipelineRunner.run
 ## 공고 수집·정제를 따라가는 순서
 
 MyHome은 `MyHomeAnnouncementCollectionService.collect()` → `PagedSourceCollector.collectAndReport()` → `MyHomeAnnouncementCollector.store()` → `MyHomeAnnouncementStorageService.complete()`을 읽는다.
-페이지로 받는 원천(마이홈 단지·공고, LH 임대·공고 목록)의 `*Collector`는 `PagedSource`로 페이지 조회·검증·저장 방법만 정한다. 재시도, 수집 이력, 실행 확인과 실패 기록은 `PagedSourceCollector`가 맡는다. 수집 이력 하나의 생명주기(실행 확인 → 요청 생성 → 이력 시작 → 수집 → 저장 직전 소유권 재확인, 실패 시 이력 실패 마감)는 `SourceCollectionAttempt`가 맡고, `PagedSourceCollector`와 LH 공급·상세의 `LhAnnouncementQueryCollector`가 함께 쓴다. 페이지 응답 검증 실패와 저장된 원천과의 충돌(`CollectedSourceConflictException`, 마이홈 단지의 지역 충돌)은 마지막 페이지의 외부 호출 실패로 기록하고 다른 요청을 계속한다. 응답 검증을 마친 뒤 저장하다 난 그 밖의 오류는 내부 오류로 실행을 실패시키며 외부 수집 실패로 기록하지 않는다.
+페이지로 받는 원천(마이홈 단지·공고, LH 임대·공고 목록)의 `*Collector`는 `PagedSource`로 페이지 조회·검증·저장 방법만 정한다. 재시도, 수집 이력, 실행 확인과 실패 기록은 `PagedSourceCollector`가 맡는다. 수집 이력 하나의 생명주기(실행 확인 → 요청 생성 → 이력 시작 → 수집 → 저장 직전 소유권 재확인, 실패 시 이력 실패 마감)는 `SourceCollectionAttempt`가 맡고, `PagedSourceCollector`와 LH 상세의 `LhAnnouncementQueryCollector`가 함께 쓴다. 페이지 응답 검증 실패와 저장된 원천과의 충돌(`CollectedSourceConflictException`, 마이홈 단지의 지역 충돌)은 마지막 페이지의 외부 호출 실패로 기록하고 다른 요청을 계속한다. 응답 검증을 마친 뒤 저장하다 난 그 밖의 오류는 내부 오류로 실행을 실패시키며 외부 수집 실패로 기록하지 않는다.
 7개 공급유형별 모든 페이지가 유효할 때 원천과 성공 기록을 함께 저장한다. 전체 유형 성공 후 `MyHomeAnnouncementLifecycleService.completeRun()`으로 미조회를 판정한다. 호출 제한은 남은 유형을 중단한다.
 
-LH 공급·상세는 [LhAnnouncementExternalCollectionService](../../../backend/src/main/java/com/toadzip/backend/ingest/lh/collection/service/LhAnnouncementExternalCollectionService.java)의 `collect()`에서 시작한다.
+LH 상세는 [LhAnnouncementExternalCollectionService](../../../backend/src/main/java/com/toadzip/backend/ingest/lh/collection/service/LhAnnouncementExternalCollectionService.java)의 `collect()`에서 시작한다.
 `collectAnnouncements()` → `collectBatch()`에서 대상을 고르고 `LhAnnouncementSharedRequestCollector.collect()`에서 병렬 실행과 결과를 회수한다.
 요청 하나는 `LhAnnouncementCandidateCollector.collect()` → `LhAnnouncementQueryCollector.collect()` → `LhAnnouncementStorageService.completeSupply()/completeDetail()`에서 조회·검증·저장을 처리한다.
 장애 차단기가 요청 전에 거절하면 `ExternalDataRequestRejectedException`(LH는 `LhAnnouncementUnavailableException`)으로 끝나고, 재시도와 호출 수 집계에서 빠진다. 호출 한도로 닫힌 차단기의 거절은 그 요청의 실패로 보고하고, 장애로 닫힌 차단기의 거절은 실행을 `FAILED`로 끝낸다.
@@ -46,7 +46,7 @@ LH 공급·상세는 [LhAnnouncementExternalCollectionService](../../../backend/
 
 마이홈 단지 전국 수집(`MyHomeComplexCollectionService`)도 지역을 병렬로 수집하지만, 두 병렬 흐름은 실패와 호출 제한을 다루는 방식이 달라 공통화하지 않는다.
 
-| 상황 | 마이홈 단지 지역 수집 | LH 공급·상세 요청 |
+| 상황 | 마이홈 단지 지역 수집 | LH 상세 요청 |
 |---|---|---|
 | 작업 실패 | 실행 중인 지역 작업을 중단(`shutdownNow`)한다. 중지 요청 예외면 끝날 때까지 기다린다 | 새 요청만 시작하지 않고 실행 중인 요청은 끝까지 회수한다 |
 | 호출 제한 | 공유 신호로 실행 중인 지역의 다음 페이지 호출까지 막는다 | 새 요청만 시작하지 않는다 |
@@ -63,13 +63,13 @@ LH·GH 정제와 관리자 보정은 모두 공고 공급표 쓰기(`SupplySheet
 
 ## LH 공고 목록 단독 수집
 
-`POST /api/admin/ingest/lh/announcements/catalog`는 목록 원천만 갱신한다. 공급·상세 조회와 제품 공고 생성·정제는 실행하지 않는다. 전체 페이지 검증 후 건설임대 행만 한 번에 저장하며, 조회 범위 밖의 기존 행과 조회·검증 실패 시의 기존 원천을 보존한다.
+`POST /api/admin/ingest/lh/announcements/catalog`는 목록 원천만 갱신한다. 상세 조회와 제품 공고 생성·정제는 실행하지 않는다. 전체 페이지 검증 후 건설임대 행만 한 번에 저장하며, 조회 범위 밖의 기존 행과 조회·검증 실패 시의 기존 원천을 보존한다.
 
 목록의 `sourceKey`로 신규·기존을 구분한다. 기존 행은 현재 목록에서 빠졌다 다시 나타나거나 공고 ID·조회 코드·공고명·상태·공고일·게시일·마감일·URL이 달라지면 `changedAt`을 갱신한다. `RNUM`·`ALL_CNT` 같은 페이지 메타데이터 변경은 제외한다. 완료 응답은 저장한 건설임대 행 수이며 신규·변경·동일 건수는 로그와 `ingest.announcement.catalog.rows`에서 확인한다.
 
 ## 실제 재조회와 저장 원천 재사용
 
-관리자가 수집을 실행하면 대상 LH 공급·상세를 실제 조회한다. 목록 내용이 같아도 공급·상세가 같다는 보장이 없으므로 관리자 실행과 전체 실행은 TTL로 호출을 생략하지 않는다. LH 자동 최근분 실행만 공급·상세를 받아 정제까지 마친 뒤 목록 행이 바뀌지 않은 공고를 건너뛴다. 정제 단독 실행은 저장된 원천만 읽으며 외부 호출을 하지 않는다.
+관리자가 수집을 실행하면 대상 LH 상세를 실제 조회한다. 목록 내용이 같아도 상세가 같다는 보장이 없으므로 관리자 실행과 전체 실행은 TTL로 호출을 생략하지 않는다. LH 자동 최근분 실행만 상세를 받아 정제까지 마친 뒤 목록 행이 바뀌지 않은 공고를 건너뛴다. 정제 단독 실행은 저장된 원천만 읽으며 외부 호출을 하지 않는다.
 
 | 조건 | 처리 |
 |---|---|
@@ -80,20 +80,20 @@ LH·GH 정제와 관리자 보정은 모두 공고 공급표 쓰기(`SupplySheet
 | 기존과 같은 응답 | 검증 후 원천의 실제 수집 시각 갱신, 새 성공 수집 기록 저장 |
 | 새 응답 실패·불완전 | 기존 성공 원천·성공 시각·연결 보존, 새 실패 수집 기록 저장 |
 
-종료 후 30일 기준은 수집 대상의 범위를 정하는 운영 정책이며 공식 갱신 주기가 아니다. LH 자동 실행은 3시간마다 최근분(종료 후 3일, `LH_ANNOUNCEMENT_INCREMENTAL_ENDED_WINDOW`) 중 정제를 마친 뒤 목록 행이 바뀌었거나 아직 마치지 못한 공고만 받고, 마지막 전체 성공에서 7일이 지나면 한 번 30일 기준 전체로 받는다. 목록(최근 2년)은 두 범위 모두 전부 받는다. 응답 검증·빈 응답 보호·공급행 누락 승인 규칙은 모든 재조회에 적용한다.
+종료 후 30일 기준은 수집 대상의 범위를 정하는 운영 정책이며 공식 갱신 주기가 아니다. LH 자동 실행은 3시간마다 최근분(종료 후 3일, `LH_ANNOUNCEMENT_INCREMENTAL_ENDED_WINDOW`) 중 정제를 마친 뒤 목록 행이 바뀌었거나 아직 마치지 못한 공고만 받고, 마지막 전체 성공에서 7일이 지나면 한 번 30일 기준 전체로 받는다. 목록(최근 2년)은 두 범위 모두 전부 받는다. 응답 검증·빈 응답 보호 규칙은 모든 재조회에 적용한다.
 
-LH 공급·상세는 TTL로 호출을 생략하지 않으며 TTL 환경 설정을 사용하지 않는다.
+LH 상세는 TTL로 호출을 생략하지 않으며 TTL 환경 설정을 사용하지 않는다.
 
 기관마다 상세를 다시 받는 규칙은 하나다. 목록 값이 바뀌었거나, 일부만 읽었거나 실패가 열려 있거나, 마지막 수집 뒤 기관별 기한이 지났으면 다시 받는다. SH·GH 게시판은 한 수집기(`BoardSourceCollector`)가 이 판단을 맡는다.
 
 | 기관 | 기한 | 다시 받지 않는 글 |
 |---|---|---|
-| LH | 0일 | 없음. 수집 대상의 공급·상세를 실행마다 받는다. |
+| LH | 0일 | 없음. 수집 대상의 상세를 실행마다 받는다. |
 | SH·GH | 7일(`ingest.board-announcement.refetch-after`) | 목록 값이 저장값과 같고 다 읽었으며 열린 실패가 없고 마지막 수집이 7일 안인 글. 목록 값은 SH 제목·등록일, GH 제목·게시일이다. |
 
 기관이 목록에 드러내지 않고 상세나 첨부를 고쳐도 SH·GH는 7일 안에 따라잡는다. 기관별 세부 조건은 [SH 공고 수집·정제](executions.md#sh-공고-수집정제)와 [GH 공고 수집](executions.md#gh-공고-수집)을 따른다.
 
-기관 수집은 발견한 상세 요청을 외부 호출 전에 `pending_collection_targets`에 보존한다. SH·GH는 페이지에서 발견한 요청, LH는 공급·상세별 후보를 보존하며, 원천 저장 성공 뒤에만 제거한다. 실패·미시도 요청은 다음 기관 수집에서 현재 목록의 신규 요청과 함께 처리한다. 현재 목록에서 사라지거나 조회 기간 밖으로 이동해도 보존된 입력으로 다시 요청한다. 같은 요청이 현재 목록에 있으면 최신 입력을 우선한다. 공고별 강제 갱신은 지정한 공고만 처리한다.
+기관 수집은 발견한 상세 요청을 외부 호출 전에 `pending_collection_targets`에 보존한다. SH·GH는 페이지에서 발견한 요청, LH는 상세 후보를 보존하며, 원천 저장 성공 뒤에만 제거한다. 실패·미시도 요청은 다음 기관 수집에서 현재 목록의 신규 요청과 함께 처리한다. 현재 목록에서 사라지거나 조회 기간 밖으로 이동해도 보존된 입력으로 다시 요청한다. 같은 요청이 현재 목록에 있으면 최신 입력을 우선한다. 공고별 강제 갱신은 지정한 공고만 처리한다.
 
 이 저장소는 성공 이력이나 별도 작업 큐가 아니다. 실행 잠금·중단·요청 간격과 호출 상한은 기존 파이프라인을 따른다. 원천 저장 후 미완료 표시를 지우기 전에 중단되면 다음 실행에서 멱등 재수집한다. 도입 전에 이미 목록에서 사라진 실패는 요청 입력이 없어 자동 복원하지 못하며, 목록을 다시 확인해 대상을 확보해야 한다.
 

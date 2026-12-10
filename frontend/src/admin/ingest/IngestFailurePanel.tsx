@@ -19,10 +19,9 @@ type Props = {
 
 export function IngestFailurePanel({ domain: selectedDomain, initialCategory, executionId, refreshToken = 0,
   retryDisabled = false, runError = '', onPendingCount }: Props) {
-  const domain = selectedDomain ?? (initialCategory === 'announcement' || initialCategory === 'enrichment'
-    || initialCategory === 'refinement' ? 'announcement' : 'complex')
+  const domain = selectedDomain ?? (initialCategory === 'announcement' || initialCategory === 'refinement' ? 'announcement' : 'complex')
   const [params, setParams] = useSearchParams()
-  const allowed: (FailureCategory | 'all')[] = domain === 'complex' ? ['all','collection','complex'] : ['all','collection','announcement','enrichment','refinement']
+  const allowed: (FailureCategory | 'all')[] = domain === 'complex' ? ['all','collection','complex'] : ['all','collection','announcement','refinement']
   const rawCategory = params.get('category') ?? initialCategory ?? 'all'
   const category = allowed.includes(rawCategory as FailureCategory | 'all') ? rawCategory as FailureCategory | 'all' : 'all'
   const rawStatus = params.get('status') ?? 'PENDING'
@@ -45,7 +44,7 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
   const selectionKey = params.get('failure') ?? ''
   const [selectionCategory, selectionIdText] = selectionKey.split(':')
   const selectionId = Number(selectionIdText)
-  const validSelection = ['collection', 'complex', 'announcement', 'enrichment', 'refinement'].includes(selectionCategory)
+  const validSelection = ['collection', 'complex', 'announcement', 'refinement'].includes(selectionCategory)
     && allowed.includes(selectionCategory as FailureCategory)
     && /^[1-9][0-9]*$/.test(selectionIdText ?? '') && Number.isSafeInteger(selectionId)
     && selectionKey === `${selectionCategory}:${selectionIdText}`
@@ -214,8 +213,7 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
           {selected.product ? <Link className="admin-tonal" to={follow(`/admin/${selected.product.resourceType}/${selected.product.id}`)}>{label} 확인·수정</Link> : null}
           <RecoveryLinks row={selected} follow={follow}/>
           {selected.category === 'collection' && <Link className="admin-tonal" to={follow(`/admin/ingest/${domain === 'complex' ? 'complexes#complex' : 'announcements#announcement'}-pipelines`)}>API 키 입력·원천 수집</Link>}
-          <Link to={follow(sourceLocation(selected))}>{selected.category === 'enrichment' ? 'LH 상세 원천' : '원천 데이터'}</Link>
-          {selected.category === 'enrichment' && <Link to={follow(sourceLocation(selected, true))}>LH 공급 원천</Link>}
+          <Link to={follow(sourceLocation(selected))}>원천 데이터</Link>
         </div>
         {runError ? <p role="alert">{runError}</p> : null}
         <div className={styles.dialogResult}>
@@ -231,7 +229,7 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
 }
 
 function canCorrectPdf(row: FailureReview) {
-  return (row.category === 'announcement' || row.category === 'enrichment') && row.status === 'PENDING'
+  return row.category === 'announcement' && row.status === 'PENDING'
     && ['AMBIGUOUS_HOUSING_TYPE', 'HOUSING_TYPE_NOT_FOUND'].includes(row.reason)
     && row.product?.resourceType === 'announcements' && !row.product.deleted
 }
@@ -337,13 +335,11 @@ function nextAction(row:FailureReview) {
   if (/LH_.*SOURCE|LH_COLLECTION/.test(row.reason)) return '연결된 LH 원천을 다시 수집한 뒤 정제하세요.'
   return '원천 값과 등록 데이터를 비교하고, 수정하거나 원천을 갱신한 뒤 정제하세요.'
 }
-function sourceLocation(row:FailureReview, supply = false) {
+function sourceLocation(row:FailureReview) {
   const category=row.category === 'collection' ? row.source ?? 'MYHOME_COMPLEX'
-    : row.category === 'enrichment' ? supply ? 'LH_ANNOUNCEMENT_SUPPLY' : 'LH_ANNOUNCEMENT_DETAIL'
     : row.category === 'refinement' ? row.source === 'LH_ANNOUNCEMENT' ? 'LH_ANNOUNCEMENT_CATALOG' : row.source ?? 'SH_ANNOUNCEMENT'
     : ({complex:'MYHOME_COMPLEX',announcement:'MYHOME_ANNOUNCEMENT'} as const)[row.category]
-  const keyword=row.category === 'enrichment' || (row.category === 'refinement' && typeof row.raw.panId === 'string')
-    ? typeof row.raw.panId === 'string' ? row.raw.panId : ''
+  const keyword=row.category === 'refinement' && typeof row.raw.panId === 'string' ? row.raw.panId
     : typeof row.raw.sourceAnnouncementIdentifier === 'string' ? row.raw.sourceAnnouncementIdentifier
     : typeof row.raw.sourceComplexIdentifier === 'string' ? row.raw.sourceComplexIdentifier.split(':')[0]
     : typeof row.raw.complexName === 'string' ? row.raw.complexName : ''

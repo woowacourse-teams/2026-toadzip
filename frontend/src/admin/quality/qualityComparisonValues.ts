@@ -10,8 +10,6 @@ const fields: Record<string, Record<string, string>> = {
     supplyPnu: 'pnu', totalSupplyHouseholdCount: 'sum_suply_co',
     rentalDeposit: 'rent_gtn', monthlyRent: 'mt_rntchrg' },
   LH_ANNOUNCEMENT_CATALOG: { name: 'PAN_NM' },
-  LH_ANNOUNCEMENT_SUPPLY: {
-    exclusiveArea: 'exclusive_area', supplyHouseholdCount: 'supplied_unit_count', rentalDeposit: 'deposit_text', monthlyRent: 'monthly_rent_text' },
   SH_ANNOUNCEMENT: { name: 'title' },
 }
 export function qualitySourceValue(field: ReviewField, source: QualitySource, raw: Record<string, JsonValue>) {

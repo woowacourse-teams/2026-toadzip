@@ -25,7 +25,7 @@ import org.springframework.test.context.ActiveProfiles;
 class LhAnnouncementCollectionProgressStoreTest {
 
     private static final Instant COMPLETED_AT = Instant.parse("2026-08-25T10:00:00Z");
-    private static final ExternalDataSource SUPPLY = ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY;
+    private static final ExternalDataSource DETAIL = ExternalDataSource.LH_ANNOUNCEMENT_DETAIL;
     private static final String REQUEST = "PAN_ID=100&SPL_INF_TP_CD=063&COLLECTION_VERSION=6";
 
     @Autowired private LhAnnouncementCollectionLinkRepository linkRepository;
@@ -34,35 +34,35 @@ class LhAnnouncementCollectionProgressStoreTest {
 
     @Test
     void 같은_요청을_공유하는_공고의_연결을_구분한다() {
-        store().save(SUPPLY, "announcement-100", REQUEST, "100");
-        store().save(SUPPLY, "announcement-101", REQUEST, "100");
+        store().save(DETAIL, "announcement-100", REQUEST, "100");
+        store().save(DETAIL, "announcement-101", REQUEST, "100");
         assertThat(linkRepository.findAll()).hasSize(2).allSatisfy(link ->
                 assertThat(link.matches(REQUEST, "100")).isTrue());
     }
 
     @Test
     void 재수집_성공은_같은_공고_연결의_완료_시각만_갱신한다() {
-        store().save(SUPPLY, "announcement-100", REQUEST, "100");
+        store().save(DETAIL, "announcement-100", REQUEST, "100");
         Instant refreshed = COMPLETED_AT.plusSeconds(60);
-        store(refreshed).save(SUPPLY, "announcement-100", REQUEST, "100");
+        store(refreshed).save(DETAIL, "announcement-100", REQUEST, "100");
         assertThat(linkRepository.findAll()).singleElement().satisfies(link ->
                 assertThat(link.getCompletedAt()).isEqualTo(refreshed));
     }
 
     @Test
     void 다른_요청에_대한_연결은_현재_요청과_일치하지_않는다() {
-        store().save(SUPPLY, "announcement-100", REQUEST, "100");
+        store().save(DETAIL, "announcement-100", REQUEST, "100");
         assertThat(linkRepository.findAll()).singleElement().satisfies(link ->
                 assertThat(link.matches("PAN_ID=200&SPL_INF_TP_CD=063", "200")).isFalse());
     }
 
     @Test
     void 연결만_있으면_실제_원천의_최신성을_확인하지_않는다() {
-        store().save(SUPPLY, "source", REQUEST, "100");
+        store().save(DETAIL, "source", REQUEST, "100");
         assertThat(hasCollectedAt(REQUEST)).isFalse();
         Instant collected = COMPLETED_AT.minusSeconds(7200);
         canonical(REQUEST, collected);
-        assertThat(collectedAtReader.find(SUPPLY, List.of(hash(REQUEST))))
+        assertThat(collectedAtReader.find(DETAIL, List.of(hash(REQUEST))))
                 .containsEntry(hash(REQUEST), collected);
     }
 
@@ -82,8 +82,8 @@ class LhAnnouncementCollectionProgressStoreTest {
     @Test
     void 다른_공고에_연결해도_성공_원천의_수집_시각은_보존한다() {
         canonical(REQUEST, COMPLETED_AT);
-        store(COMPLETED_AT.plusSeconds(60)).save(SUPPLY, "another", REQUEST, "100");
-        assertThat(collectedAtReader.find(SUPPLY, List.of(hash(REQUEST))))
+        store(COMPLETED_AT.plusSeconds(60)).save(DETAIL, "another", REQUEST, "100");
+        assertThat(collectedAtReader.find(DETAIL, List.of(hash(REQUEST))))
                 .containsEntry(hash(REQUEST), COMPLETED_AT);
     }
 
@@ -95,19 +95,19 @@ class LhAnnouncementCollectionProgressStoreTest {
     }
 
     private boolean hasCollectedAt(String request) {
-        return collectedAtReader.find(SUPPLY, List.of(hash(request))).containsKey(hash(request));
+        return collectedAtReader.find(DETAIL, List.of(hash(request))).containsKey(hash(request));
     }
 
     private UUID canonical(String request, Instant at) {
         var id = UUID.randomUUID();
         jdbc.sql("INSERT INTO source_collection_records "
                         + "(id, version, source, started_at, finished_at, status, stored_row_count) "
-                        + "VALUES (:id, 0, 'LH_ANNOUNCEMENT_SUPPLY', :time, :time, 'SUCCESS', 0)")
+                        + "VALUES (:id, 0, 'LH_ANNOUNCEMENT_DETAIL', :time, :time, 'SUCCESS', 0)")
                 .param("id", id).param("time", Timestamp.from(at)).update();
         jdbc.sql("INSERT INTO lh_announcement_query_sources "
                         + "(version, source, pan_id, query_hash, request_hash, request_description, collected_at, "
                         + "verified_empty, last_collection_record_id) VALUES "
-                        + "(0, 'LH_ANNOUNCEMENT_SUPPLY', '100', :query, :hash, :request, :time, true, :id)")
+                        + "(0, 'LH_ANNOUNCEMENT_DETAIL', '100', :query, :hash, :request, :time, true, :id)")
                 .param("query", hash(request.replaceFirst("&COLLECTION_VERSION=[0-9]+$", "")))
                 .param("hash", hash(request)).param("request", request).param("time", Timestamp.from(at))
                 .param("id", id).update();

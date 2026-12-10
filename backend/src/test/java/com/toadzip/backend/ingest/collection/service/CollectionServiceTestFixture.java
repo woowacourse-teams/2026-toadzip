@@ -40,9 +40,6 @@ import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCata
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQueryApiRepository;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementQueryCollector;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementStorageService;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceSnapshot;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
-import com.toadzip.backend.ingest.lh.collection.supply.repository.LhSupplyResponseParser;
 import com.toadzip.backend.ingest.myhome.collection.announcement.domain.MyHomeAnnouncementSourceSnapshot;
 import com.toadzip.backend.ingest.myhome.collection.announcement.domain.MyHomeAnnouncementSupplyType;
 import com.toadzip.backend.ingest.myhome.collection.announcement.dto.MyHomeAnnouncementCollectedResponse;
@@ -223,21 +220,9 @@ public final class CollectionServiceTestFixture {
             MeterRegistry meters
     ) {
         var api = mock(LhAnnouncementQueryApiRepository.class);
-        lenient().when(api.supply(any())).thenAnswer(
-                invocation -> external.fetchSupply(oldQuery(invocation.getArgument(0))));
         lenient().when(api.detail(any())).thenAnswer(
                 invocation -> external.fetchDetail(oldQuery(invocation.getArgument(0))));
         var storage = mock(LhAnnouncementStorageService.class);
-        lenient().doAnswer(invocation -> {
-            var request = invocation.<LhAnnouncementCollectionRequest>getArgument(1);
-            List<LhAnnouncementSupplySourceSnapshot> rows = invocation.getArgument(3);
-            var sources = IntStream.range(0, rows.size()).mapToObj(index -> LhAnnouncementSupplySourceView.read(
-                    null, index, request.query().panId(), request.requestHash(),
-                    invocation.getArgument(2), rows.get(index))).toList();
-            int count = fixtures.replaceSupplies(request.query().panId(), request.description(), sources);
-            storedCounts.put(invocation.getArgument(0), count);
-            return null;
-        }).when(storage).completeSupply(any(), any(), any(), any());
         lenient().doAnswer(invocation -> {
             var request = invocation.<LhAnnouncementCollectionRequest>getArgument(1);
             List<LhAnnouncementDetailSourceSnapshot> rows = invocation.getArgument(3);
@@ -249,7 +234,6 @@ public final class CollectionServiceTestFixture {
             return null;
         }).when(storage).completeDetail(any(), any(), any(), any());
         return new LhAnnouncementQueryCollector(api,
-                new LhSupplyResponseParser(),
                 new LhDetailResponseParser(), storage, records, retry, meters, CLOCK);
     }
 

@@ -158,8 +158,6 @@ class DataPipelineRunnerTest {
     void 성공한_단계의_실행_보고서를_완료_이력으로_전달한다() {
         ExternalDataCollectionReport report = collectionReport("lh-announcement-catalog-result");
         when(lhAnnouncementCatalogCollectionService.collect()).thenReturn(report);
-        when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY))
-                .thenReturn(collectionReport("lh-announcement-supply"));
         when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL))
                 .thenReturn(collectionReport("lh-announcement-detail"));
 
@@ -193,9 +191,9 @@ class DataPipelineRunnerTest {
 
         assertThat(completedSteps()).containsExactly(
                 completed(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG, reports.get(0)),
-                completed(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES, reports.get(1)),
-                completed(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS, reports.get(2))
+                completed(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS, reports.get(1))
         );
+        verify(collectionService, never()).collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
         verify(myHomeComplexCollectionService, never()).collect(any());
     }
 
@@ -333,45 +331,7 @@ class DataPipelineRunnerTest {
     }
 
     @Test
-    void LH_공급에서_호출_제한에_도달하면_상세는_외부_호출_없이_건너뛴다() {
-        when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY)).thenReturn(
-                new ExternalDataCollectionReport("lh-announcement-supply", 0, 1, 1, 0, 1));
-
-        runner.run(DataPipelineType.ANNOUNCEMENT_COLLECTION, executionId);
-
-        verify(collectionService, never()).collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL);
-        verify(executionStateService).skipStep(
-                eq(executionId), eq(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS), any(), eq("{}")
-        );
-    }
-
-    @Test
-    void LH_공급에_호출_제한과_일반_오류가_함께_있으면_부분_실패를_기록하고_상세를_건너뛴다() {
-        ExternalDataCollectionReport mixedFailure = new ExternalDataCollectionReport(
-                "lh-announcement-supply", 0, 2, 2, 0, 1
-        );
-        when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY)).thenReturn(mixedFailure);
-        org.mockito.Mockito.lenient().when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL))
-                .thenReturn(collectionReport("lh-announcement-detail"));
-
-        assertThatThrownBy(() -> runner.run(DataPipelineType.ANNOUNCEMENT_COLLECTION, executionId))
-                .isInstanceOf(DataPipelinePartialFailureException.class)
-                .extracting("step")
-                .isEqualTo(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES);
-
-        verify(executionStateService).recordPartialFailure(
-                executionId,
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES,
-                resultAdapter.adapt(mixedFailure).serverResponse()
-        );
-        verify(collectionService, never()).collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL);
-        verify(executionStateService).skipStep(
-                eq(executionId), eq(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS), any(), eq("{}")
-        );
-    }
-
-    @Test
-    void LH_공고목록이_호출_제한이면_목록을_건너뛰고_공급과_상세도_외부_호출_없이_건너뛴다() {
+    void LH_공고목록이_호출_제한이면_목록을_건너뛰고_상세도_외부_호출_없이_건너뛴다() {
         ExternalDataCollectionReport rateLimited = new ExternalDataCollectionReport(
                 "lh-announcement-catalog",
                 0,
@@ -438,10 +398,8 @@ class DataPipelineRunnerTest {
     void 앞_단계가_일부_실패하고_뒤_단계의_요청이_모두_실패하면_첫_실패_단계로_대상_전부_실패를_알린다() {
         when(lhAnnouncementCatalogCollectionService.collect())
                 .thenReturn(new ExternalDataCollectionReport("lh-announcement-catalog", 5, 1, 4));
-        when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY))
-                .thenReturn(new ExternalDataCollectionReport("lh-announcement-supply", 0, 3, 3));
         when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL))
-                .thenReturn(collectionReport("lh-announcement-detail"));
+                .thenReturn(new ExternalDataCollectionReport("lh-announcement-detail", 0, 3, 3));
 
         assertThatThrownBy(() -> runner.run(DataPipelineType.ANNOUNCEMENT_COLLECTION, executionId))
                 .isInstanceOfSatisfying(DataPipelinePartialFailureException.class, exception -> {
@@ -451,12 +409,10 @@ class DataPipelineRunnerTest {
     }
 
     @Test
-    void LH_공고목록이_일부_실패해도_LH_공급과_상세_수집을_실행한다() {
+    void LH_공고목록이_일부_실패해도_LH_상세_수집을_실행한다() {
         ExternalDataCollectionReport partialFailure = new ExternalDataCollectionReport(
                 "lh-announcement-catalog", 0, 2, 4);
         when(lhAnnouncementCatalogCollectionService.collect()).thenReturn(partialFailure);
-        when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY))
-                .thenReturn(collectionReport("lh-announcement-supply"));
         when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL))
                 .thenReturn(collectionReport("lh-announcement-detail"));
 
@@ -468,7 +424,6 @@ class DataPipelineRunnerTest {
                 DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG,
                 resultAdapter.adapt(partialFailure).serverResponse()
         );
-        verify(collectionService).collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
         verify(collectionService).collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL);
     }
 
@@ -476,8 +431,6 @@ class DataPipelineRunnerTest {
     void 여러_단계가_부분_실패해도_모두_실행하고_최초_실패를_대표로_반환한다() {
         when(lhAnnouncementCatalogCollectionService.collect())
                 .thenReturn(new ExternalDataCollectionReport("lh-announcement-catalog", 0, 1, 1));
-        when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY))
-                .thenReturn(new ExternalDataCollectionReport("lh-announcement-supply", 0, 1, 1));
         when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL))
                 .thenReturn(new ExternalDataCollectionReport("lh-announcement-detail", 0, 1, 1));
 
@@ -491,7 +444,6 @@ class DataPipelineRunnerTest {
                 collectionService
         );
         order.verify(lhAnnouncementCatalogCollectionService).collect();
-        order.verify(collectionService).collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
         order.verify(collectionService).collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL);
     }
 
@@ -572,8 +524,7 @@ class DataPipelineRunnerTest {
     void 공고_통합_실행은_TTL_생략만_있으면_수집_묶음을_정제한다() {
         DataPipelineType type = DataPipelineType.fromPathValue("announcement-sync");
         when(lhAnnouncementCatalogCollectionService.collect()).thenReturn(collectionReport("lh-announcement-catalog"));
-        var run = givenBundleCollection(
-                new ExternalDataCollectionReport("lh-announcement-supply", 0, 0, 0, 3, 0), collectionReport("lh-announcement-detail"));
+        var run = givenBundleCollection(new ExternalDataCollectionReport("lh-announcement-detail", 0, 0, 0, 3, 0));
 
         runner.run(type, executionId);
 
@@ -591,7 +542,7 @@ class DataPipelineRunnerTest {
         DataPipelineType type = DataPipelineType.fromPathValue("announcement-sync");
         when(lhAnnouncementCatalogCollectionService.collect())
                 .thenReturn(new ExternalDataCollectionReport("lh-announcement-catalog", 1, 1, 1));
-        givenBundleCollection(collectionReport("lh-announcement-supply"), collectionReport("lh-announcement-detail"));
+        givenBundleCollection(collectionReport("lh-announcement-detail"));
 
         assertThatThrownBy(() -> runner.run(type, executionId))
                 .isInstanceOf(DataPipelinePartialFailureException.class)
@@ -645,13 +596,12 @@ class DataPipelineRunnerTest {
     }
 
     /** 단계 순서대로 각 단계 서비스가 돌려줄 보고서를 정하고 그 보고서를 같은 순서로 돌려준다. */
-    private LhAnnouncementRefinementService.Run givenBundleCollection(
-            ExternalDataCollectionReport supply, ExternalDataCollectionReport detail) {
+    private LhAnnouncementRefinementService.Run givenBundleCollection(ExternalDataCollectionReport detail) {
         var run = mock(LhAnnouncementRefinementService.Run.class);
         when(run.report()).thenReturn(lhRefinementReport(Map.of(), 0));
         when(lhAnnouncementRefinementService.begin()).thenReturn(run);
         when(collectionService.collectBundles(any()))
-                .thenReturn(new LhAnnouncementSharedRequestCollector.BundleReport(supply, detail));
+                .thenReturn(new LhAnnouncementSharedRequestCollector.BundleReport(detail));
         return run;
     }
 
@@ -664,12 +614,10 @@ class DataPipelineRunnerTest {
     }
 
     private List<IngestStepReport> givenSuccessfulAnnouncementCollectionReports() {
-        var lhSupplies = collectionReport("lh-announcement-supply");
         var lhDetails = collectionReport("lh-announcement-detail");
-        when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY)).thenReturn(lhSupplies);
         when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL)).thenReturn(lhDetails);
         // LH 공고목록 보고서는 setUp에서 정한다.
-        return List.of(collectionReport("lh-announcement-catalog"), lhSupplies, lhDetails);
+        return List.of(collectionReport("lh-announcement-catalog"), lhDetails);
     }
 
     private List<IngestStepReport> givenSuccessfulComplexRefinementReports() {

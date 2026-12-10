@@ -1,6 +1,5 @@
 package com.toadzip.backend.ingest.lh.refinement.service;
 
-import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailureReason;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -102,9 +101,6 @@ class LhAnnouncementValueParser {
     }
 
     LhAnnouncementEnrichmentRejectedException invalid(String detail) {
-        return new LhAnnouncementEnrichmentRejectedException(
-                LhAnnouncementEnrichmentFailureReason.INVALID_VALUE,
-                detail
-        );
+        return new LhAnnouncementEnrichmentRejectedException(detail);
     }
 }

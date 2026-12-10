@@ -25,8 +25,6 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnn
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceSnapshot;
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceSnapshot;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
 import com.toadzip.backend.ingest.lh.refinement.service.LhScheduleAttachmentWriter;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
@@ -242,7 +240,6 @@ class LhSupplyAreaCorrectionIntegrationTest {
         assertThat(again.changeId()).isEqualTo(first.changeId());
         assertThat(supplyCorrections.workspace(id).sheet()).isEqualTo(saved);
         assertThat(saved.housingTypes()).extracting(SupplySheetView.HousingType::name).containsExactly("59A");
-        supplies(supply("059.9100A", "59.9100", "26"), supply("059.9300B", "59.9300", "15"));
         refinement.refineAll();
         assertThat(supplyCorrections.workspace(id).sheet()).isEqualTo(saved);
         assertThat(supplyConfirmed(id)).isTrue();
@@ -258,7 +255,6 @@ class LhSupplyAreaCorrectionIntegrationTest {
 
         publish(PAN_ID, "[정정] 대구시 달서구·달성군 10년 공공임대리츠 예비입주자 모집");
         details(PAN_ID, 30, null);
-        supplies(supply("059.9100A", "59.9100", "26"));
         refinement.refineAll();
 
         var after = announcements.findById(id).orElseThrow();
@@ -424,7 +420,6 @@ class LhSupplyAreaCorrectionIntegrationTest {
     private long announcementWithSheet(SheetCell... cells) {
         publish(PAN_ID);
         details(PAN_ID);
-        supplies(supply("059.9100A", "59.9100", "25"));
         refinement.refineAll();
         long id = announcements.findAllByLhPanIdOrderByIdAsc(PAN_ID).getFirst().getId();
         var workspace = supplyCorrections.workspace(id);
@@ -500,22 +495,6 @@ class LhSupplyAreaCorrectionIntegrationTest {
                     null, null, null)));
         }
         lhStorage.replaceDetails(panId, request(panId).requestDescription(), views);
-    }
-
-    private void supplies(LhAnnouncementSupplySourceSnapshot... rows) {
-        supplies(PAN_ID, rows);
-    }
-
-    private void supplies(String panId, LhAnnouncementSupplySourceSnapshot... rows) {
-        List<LhAnnouncementSupplySourceView> views = new ArrayList<>();
-        for (int index = 0; index < rows.length; index++) {
-            views.add(LhSourceViews.supply(index, panId, rows[index]));
-        }
-        lhStorage.replaceSupplies(panId, request(panId).requestDescription(), views);
-    }
-
-    private LhAnnouncementSupplySourceSnapshot supply(String typeName, String area, String count) {
-        return new LhAnnouncementSupplySourceSnapshot(COMPLEX_NAME, typeName, area, "", "1000", count, "30000000", "200000");
     }
 
     private LhAnnouncementRequest request(String panId) {

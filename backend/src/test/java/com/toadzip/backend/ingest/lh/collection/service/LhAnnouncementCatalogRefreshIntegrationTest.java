@@ -87,15 +87,14 @@ class LhAnnouncementCatalogRefreshIntegrationTest {
     @BeforeEach
     void setUp() {
         jdbc.sql("DELETE FROM pending_collection_targets").update();
-        jdbc.sql("DELETE FROM lh_announcement_supply_rows").update();
         jdbc.sql("DELETE FROM lh_announcement_detail_rows").update();
         jdbc.sql("DELETE FROM lh_announcement_query_parameters").update();
         jdbc.sql("DELETE FROM lh_announcement_query_sources").update();
         jdbc.sql("DELETE FROM source_collection_record_parameters WHERE record_id IN "
                 + "(SELECT id FROM source_collection_records WHERE source IN "
-                + "('LH_ANNOUNCEMENT_SUPPLY', 'LH_ANNOUNCEMENT_DETAIL'))").update();
+                + "('LH_ANNOUNCEMENT_DETAIL'))").update();
         jdbc.sql("DELETE FROM source_collection_records WHERE source IN "
-                + "('LH_ANNOUNCEMENT_SUPPLY', 'LH_ANNOUNCEMENT_DETAIL')").update();
+                + "('LH_ANNOUNCEMENT_DETAIL')").update();
         links.deleteAllInBatch();
         details.deleteAllInBatch();
         failures.deleteAllInBatch();

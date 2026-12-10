@@ -47,7 +47,7 @@ class DataPipelineExecutionRepositoryTest {
                 DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG,
                 "{\"collectedSourceRowCount\":3}"
         );
-        latestExecution.startStep(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES);
+        latestExecution.startStep(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS);
         executionRepository.saveAndFlush(latestExecution);
         entityManager.clear();
 
@@ -58,7 +58,7 @@ class DataPipelineExecutionRepositoryTest {
         assertThat(found.getExecutionId()).isEqualTo(latestExecution.getExecutionId());
         assertThat(found.getStatus()).isEqualTo(DataPipelineExecutionStatus.RUNNING);
         assertThat(found.getCurrentStep())
-                .isEqualTo(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES);
+                .isEqualTo(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS);
         assertThat(found.getCompletedSteps())
                 .containsExactly(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG);
         assertThat(found.getCompletedStepResults()).singleElement().satisfies(result -> {
@@ -211,11 +211,11 @@ class DataPipelineExecutionRepositoryTest {
         executionStateService.startStepAfterPartialFailure(
                 executionId,
                 DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG,
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES
+                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS
         );
         executionStateService.recordPartialFailure(
                 executionId,
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES,
+                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS,
                 "{\"failedRequestCount\":2}"
         );
 
@@ -229,7 +229,7 @@ class DataPipelineExecutionRepositoryTest {
                                 "{\"failedPageCount\":1}"
                         ),
                         org.assertj.core.groups.Tuple.tuple(
-                                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES,
+                                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS,
                                 "{\"failedRequestCount\":2}"
                         )
                 );

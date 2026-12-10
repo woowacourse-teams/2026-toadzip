@@ -42,10 +42,10 @@ public class IngestFailureReviewQueryRepository {
                     AND (CAST(:executionId AS uuid) IS NULL OR last_execution_id = :executionId)
                     AND (CAST(:failureId AS bigint) IS NULL OR id = :failureId)
             ), source_bundle_keys AS MATERIALIZED (
-                SELECT DISTINCT category IN ('announcement', 'enrichment') AS announcement_key,
+                SELECT DISTINCT category = 'announcement' AS announcement_key,
                     CASE WHEN source_key ~ '^[0-9]{1,4}:' THEN substr(source_key, strpos(source_key, ':') + 1,
                         split_part(source_key, ':', 1)::int) END AS bundle_key
-                FROM scoped_failures WHERE category IN ('complex', 'announcement', 'enrichment')
+                FROM scoped_failures WHERE category IN ('complex', 'announcement')
             ), complex_sources AS MATERIALIZED (
                 SELECT DISTINCT ON (source.source_key) source.source_key, source.name
                 FROM (%s) source
@@ -68,7 +68,7 @@ public class IngestFailureReviewQueryRepository {
                     JOIN myhome_announcement_source_bundles b ON b.id = r.source_id
                     WHERE b.pblanc_id IN (SELECT bundle_key FROM source_bundle_keys WHERE announcement_key)
                 ) AND source.source_key IN (
-                    SELECT source_key FROM scoped_failures WHERE category IN ('announcement', 'enrichment')
+                    SELECT source_key FROM scoped_failures WHERE category = 'announcement'
                 )
                 ORDER BY source.source_key, (source.raw_payload::jsonb ->> 'active')::boolean DESC NULLS LAST,
                          source.collected_at DESC NULLS LAST, source.id DESC
@@ -78,7 +78,7 @@ public class IngestFailureReviewQueryRepository {
                 LEFT JOIN complex_sources complex_source ON failure.category = 'complex'
                     AND complex_source.source_key = failure.source_key
                 LEFT JOIN announcement_sources announcement_source
-                    ON failure.category IN ('announcement', 'enrichment')
+                    ON failure.category = 'announcement'
                     AND announcement_source.source_key = failure.source_key
             ), filtered AS (
                 SELECT failure.* FROM named_failures failure
@@ -100,7 +100,7 @@ public class IngestFailureReviewQueryRepository {
                     )
                     OR EXISTS (
                         SELECT 1 FROM announcements announcement
-                        WHERE failure.category IN ('announcement', 'enrichment', 'refinement')
+                        WHERE failure.category IN ('announcement', 'refinement')
                             AND announcement.source_announcement_identifier = failure.source_announcement_identifier
                             AND announcement.name ILIKE :pattern ESCAPE '!'
                     )
@@ -168,7 +168,7 @@ public class IngestFailureReviewQueryRepository {
                 AND (complex.id = link.housing_complex_id
                     OR (link.housing_complex_id IS NULL
                         AND complex.source_complex_identifier = failure.source_complex_identifier))
-            LEFT JOIN announcements announcement ON failure.category IN ('announcement', 'enrichment', 'refinement')
+            LEFT JOIN announcements announcement ON failure.category IN ('announcement', 'refinement')
                 AND NULLIF(BTRIM(failure.source_announcement_identifier), '') IS NOT NULL
                 AND announcement.source_announcement_identifier = failure.source_announcement_identifier
             LEFT JOIN LATERAL (
@@ -241,10 +241,6 @@ public class IngestFailureReviewQueryRepository {
                         "NULL::text", "reason", "detail", "last_resolved_at", "last_resolved_execution_id",
                         "last_resolved_by",
                         "jsonb_build_object('sourceHouseSerialNumber', source_house_serial_number)"),
-                new FailureQuery("lh_announcement_enrichment_failures", "enrichment", "'announcement'",
-                        "'LH_ANNOUNCEMENT'", "source_key", "NULL::text", "source_announcement_identifier",
-                        "NULL::text", "reason", "detail", "last_resolved_at", "last_resolved_execution_id",
-                        "last_resolved_by", "jsonb_build_object('panId', pan_id)"),
                 // LH 공고 ID 하나에 정정공고까지 공고가 여럿일 수 있어 가장 최근 공고로 잇는다.
                 new FailureQuery("announcement_refinement_failures", "refinement", "'announcement'",
                         "provider || '_ANNOUNCEMENT'", "source_key", "NULL::text", """

@@ -9,15 +9,6 @@ import com.toadzip.backend.ingest.lh.collection.detail.repository.LhAnnouncement
 import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuerySource;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementCollectionRequest;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQuerySourceRepository;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.HeldLhSupplyReplacement;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplyRow;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceSnapshot;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhSupplySnapshot;
-import com.toadzip.backend.ingest.lh.collection.supply.repository.LhAnnouncementSupplyRowRepository;
-import com.toadzip.backend.ingest.lh.collection.supply.repository.VerifiedLhSupplyReplacementStore;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.EmptyLhSupplyReplacementException;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.IncompleteLhSupplyReplacementException;
 import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import java.time.Clock;
 import java.time.Instant;
@@ -36,44 +27,13 @@ public class LhAnnouncementStorageService {
 
     private final LhAnnouncementQuerySourceRepository sources;
 
-    private final LhAnnouncementSupplyRowRepository supplies;
-
     private final LhAnnouncementDetailRowRepository details;
 
     private final SourceCollectionRecordService records;
 
-    private final VerifiedLhSupplyReplacementStore approvals;
-
-
     private final WriteOwnershipGuard ownership;
 
     private final Clock clock;
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public int completeSupply(
-            UUID id, LhAnnouncementCollectionRequest request, Instant collectedAt,
-            List<LhAnnouncementSupplySourceSnapshot> snapshots
-    ) {
-        requireTime(request, collectedAt);
-        requireSource(request, CollectionSource.LH_ANNOUNCEMENT_SUPPLY);
-        ownership.verifyWrite();
-        SourceCollectionRecord record = records.requireRunning(id, request);
-        List<LhAnnouncementSupplySourceSnapshot> rows = List.copyOf(snapshots);
-        rows.forEach(LhAnnouncementSupplySourceSnapshot::validateIdentity);
-        LhAnnouncementQuerySource source = findSource(request);
-        boolean verifiedEmpty = requireCompleteSupply(source, request, rows);
-        source.replace(request.source(), request.query(), request.requestHash(), request.description(),
-                request.parameters(), collectedAt.truncatedTo(ChronoUnit.MICROS), verifiedEmpty, record);
-        sources.saveAndFlush(source);
-        supplies.deleteRows(source.getId());
-        List<LhAnnouncementSupplyRow> replacements = new ArrayList<>();
-        for (int index = 0; index < rows.size(); index++) {
-            replacements.add(LhAnnouncementSupplyRow.from(source, index, rows.get(index)));
-        }
-        supplies.saveAllAndFlush(replacements);
-        records.complete(id, request, rows.size());
-        return rows.size();
-    }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public int completeDetail(
@@ -108,37 +68,6 @@ public class LhAnnouncementStorageService {
     private LhAnnouncementQuerySource findSource(LhAnnouncementCollectionRequest request) {
         return sources.findBySourceAndQueryHash(request.source(), request.query().identityHash())
                 .orElseGet(() -> LhAnnouncementQuerySource.create(request.source(), request.query()));
-    }
-
-    private boolean requireCompleteSupply(
-            LhAnnouncementQuerySource source, LhAnnouncementCollectionRequest request,
-            List<LhAnnouncementSupplySourceSnapshot> rows
-    ) {
-        List<LhAnnouncementSupplySourceView> previous = List.of();
-        if (source.getId() != null) {
-            previous = supplies.findAllBySourceIdOrderBySourceOrderAsc(source.getId()).stream()
-                    .map(row -> LhAnnouncementSupplySourceView.of(row, source))
-                    .toList();
-        }
-        boolean previousVerifiedEmpty = source.isVerifiedEmpty();
-        List<LhAnnouncementSupplySourceView> current = new ArrayList<>();
-        for (int index = 0; index < rows.size(); index++) {
-            current.add(LhAnnouncementSupplySourceView.read(null, index, request.query().panId(),
-                    request.requestHash(), null, rows.get(index)));
-        }
-        long missing = LhSupplySnapshot.missingRowCount(previous, current);
-        if (missing == 0) {
-            return rows.isEmpty() && previousVerifiedEmpty;
-        }
-        String fingerprint = LhSupplySnapshot.fingerprint(current);
-        if (approvals.consume(request.requestHash(), fingerprint)) {
-            return rows.isEmpty();
-        }
-        if (rows.isEmpty()) {
-            throw new EmptyLhSupplyReplacementException();
-        }
-        throw new IncompleteLhSupplyReplacementException(
-                HeldLhSupplyReplacement.incompleteReason(missing, fingerprint));
     }
 
     private void requireTime(LhAnnouncementCollectionRequest request, Instant collectedAt) {

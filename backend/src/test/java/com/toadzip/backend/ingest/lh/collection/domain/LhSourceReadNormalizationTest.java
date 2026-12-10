@@ -6,8 +6,6 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnn
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.domain.LhCatalogSourceSnapshot;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.domain.LhLeaseCatalogSourceView;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceSnapshot;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
@@ -34,20 +32,6 @@ class LhSourceReadNormalizationTest {
                 " ", "", "", "", "");
 
         assertThat(withNull.normalized()).isEqualTo(withBlank.normalized());
-    }
-
-    @Test
-    void 저장된_LH_공급행을_읽으면_값의_앞뒤_공백을_정리한다() {
-        var source = LhAnnouncementSupplySourceView.read(1L, 2, " PAN-1 ", "hash", COLLECTED_AT,
-                new LhAnnouncementSupplySourceSnapshot(" 행복단지 ", " 26A ", " 26.01 ", null, " 10 ", " 5 ",
-                        " 1,000 ", null));
-
-        assertThat(source.getPanId()).isEqualTo("PAN-1");
-        assertThat(source.getComplexLabel()).isEqualTo("행복단지");
-        assertThat(source.getTypeName()).isEqualTo("26A");
-        assertThat(source.getExclusiveArea()).isEqualTo("26.01");
-        assertThat(source.getSuppliedUnitCount()).isEqualTo("5");
-        assertThat(source.getDepositText()).isEqualTo("1,000");
     }
 
     @Test

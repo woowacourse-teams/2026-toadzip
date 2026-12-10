@@ -33,8 +33,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -92,15 +90,14 @@ class LhAnnouncementCollectionQueryCountTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.sql("DELETE FROM lh_announcement_supply_rows").update();
         jdbc.sql("DELETE FROM lh_announcement_detail_rows").update();
         jdbc.sql("DELETE FROM lh_announcement_query_parameters").update();
         jdbc.sql("DELETE FROM lh_announcement_query_sources").update();
         jdbc.sql("DELETE FROM source_collection_record_parameters WHERE record_id IN "
                 + "(SELECT id FROM source_collection_records WHERE source IN "
-                + "('LH_ANNOUNCEMENT_SUPPLY', 'LH_ANNOUNCEMENT_DETAIL'))").update();
+                + "('LH_ANNOUNCEMENT_DETAIL'))").update();
         jdbc.sql("DELETE FROM source_collection_records WHERE source IN "
-                + "('LH_ANNOUNCEMENT_SUPPLY', 'LH_ANNOUNCEMENT_DETAIL')").update();
+                + "('LH_ANNOUNCEMENT_DETAIL')").update();
         failures.deleteAllInBatch();
         links.deleteAllInBatch();
         catalog.deleteAllInBatch();
@@ -149,35 +146,28 @@ class LhAnnouncementCollectionQueryCountTest {
         verify(external, times(2)).detail(any());
     }
 
-    @ParameterizedTest
-    @EnumSource(value = ExternalDataSource.class, names = {"LH_ANNOUNCEMENT_SUPPLY", "LH_ANNOUNCEMENT_DETAIL"})
-    void 성공_직후_재실행_실패는_성공_원천과_기록을_보존한다(ExternalDataSource target) {
+    @Test
+    void 성공_직후_재실행_실패는_성공_원천과_기록을_보존한다() {
         prepareCache(1);
         when(external.detail(any())).thenReturn(response());
-        when(external.supply(any())).thenReturn(response());
-        assertThat(service.collect(target).successfulRequestCount()).isOne();
+        assertThat(service.collect(DETAIL).successfulRequestCount()).isOne();
         when(clock.instant()).thenReturn(NOW.plusSeconds(1));
         org.mockito.Mockito.reset(external);
-        if (target == DETAIL) {
-            when(external.detail(any())).thenThrow(new ExternalDataRequestException("재조회 실패"));
-        }
-        if (target == ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY) {
-            when(external.supply(any())).thenThrow(new ExternalDataRequestException("재조회 실패"));
-        }
+        when(external.detail(any())).thenThrow(new ExternalDataRequestException("재조회 실패"));
 
-        var failed = service.collect(target);
+        var failed = service.collect(DETAIL);
 
         assertThat(failed.externalApiCallCount()).isOne();
         assertThat(failed.failedRequestCount()).isOne();
         assertThat(recordCount("SUCCESS")).isOne();
         assertThat(recordCount("FAILED")).isOne();
         assertThat(jdbc.sql("SELECT collected_at FROM lh_announcement_query_sources WHERE source = :source")
-                .param("source", target.name()).query(Instant.class).single()).isEqualTo(NOW);
+                .param("source", DETAIL.name()).query(Instant.class).single()).isEqualTo(NOW);
     }
 
     private long recordCount(String status) {
         long count = jdbc.sql("SELECT COUNT(*) FROM source_collection_records WHERE status = :status "
-                + "AND source IN ('LH_ANNOUNCEMENT_SUPPLY', 'LH_ANNOUNCEMENT_DETAIL')")
+                + "AND source IN ('LH_ANNOUNCEMENT_DETAIL')")
                 .param("status", status).query(Long.class).single();
         if (status.equals("SUCCESS")) {
             return count - baselineSuccessCount;

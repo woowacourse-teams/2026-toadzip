@@ -1,6 +1,5 @@
 package com.toadzip.backend.ingest.failure.repository;
 
-import static com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailureReason.ANNOUNCEMENT_NOT_FOUND;
 import static com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailureReason.INVALID_SOURCE;
 import static com.toadzip.backend.ingest.failure.domain.IngestFailureStatus.PENDING;
 import static com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailureReason.COMPLEX_NOT_FOUND;
@@ -11,10 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailure;
 import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailure;
-import com.toadzip.backend.ingest.lh.enrichment.repository.LhAnnouncementEnrichmentFailureRepository;
-import com.toadzip.backend.ingest.lh.enrichment.repository.LhAnnouncementEnrichmentFailureStore;
 import com.toadzip.backend.ingest.lh.enrichment.repository.LhHouseholdEnrichmentFailureRepository;
 import com.toadzip.backend.ingest.lh.enrichment.repository.LhHouseholdEnrichmentFailureStore;
 import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailure;
@@ -45,25 +41,6 @@ class IngestFailureStoreQueryScopeTest {
 
         store.reconcileAfterRun(List.of(MyHomeAnnouncementMappingFailure.create(
                 "source-key", "announcement-id", 1, COMPLEX_NOT_FOUND, "실패", OCCURRED_AT
-        )), null);
-
-        verify(repository).findAllByStatus(PENDING);
-        verify(repository).findAllBySourceKeyIn(List.of("source-key"));
-        verify(repository, never()).findAll();
-    }
-
-    @Test
-    void LH_공고_실패_조정은_현재_실패와_이번_실행의_원천만_조회한다() {
-        LhAnnouncementEnrichmentFailureRepository repository = mock(
-                LhAnnouncementEnrichmentFailureRepository.class
-        );
-        when(repository.findAllByStatus(PENDING)).thenReturn(List.of());
-        when(repository.findAllBySourceKeyIn(anyCollection())).thenReturn(List.of());
-        var store = new LhAnnouncementEnrichmentFailureStore(repository, CLOCK);
-
-        store.reconcileAfterRun(List.of(LhAnnouncementEnrichmentFailure.create(
-                "source-key", "announcement-id", "pan-id", ANNOUNCEMENT_NOT_FOUND,
-                "실패", OCCURRED_AT
         )), null);
 
         verify(repository).findAllByStatus(PENDING);
