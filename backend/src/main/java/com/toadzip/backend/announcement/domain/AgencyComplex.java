@@ -126,7 +126,7 @@ public class AgencyComplex {
 
     /**
      * 기관 원천(LH·GH 공고 상세)이 주소와 함께 알려 준 준비 단지인지. 이런 준비 단지의 이름은 기관이 공고에 적은 단지명이다.
-     * 공급 원천에만 나온 LH 단지는 주소가 없다.
+     * 지난 공급 원천에만 나온 LH 단지는 주소가 없다.
      */
     public boolean namedBySource() {
         return roadAddress != null && !roadAddress.isBlank();

@@ -17,8 +17,6 @@ import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementCollectionRequest;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.domain.LhLeaseCatalogSourceView;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementStorageService;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceSnapshot;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
 import com.toadzip.backend.ingest.myhome.collection.announcement.domain.projection.MyHomeAnnouncementSourceView;
 import com.toadzip.backend.ingest.myhome.collection.complex.domain.projection.MyHomeComplexSourceView;
 import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailure;
@@ -260,7 +258,6 @@ class LocalProfileSchemaPersistenceTest {
                 var managedTypes = applicationContext.getBean(EntityManagerFactory.class).getMetamodel().getEntities()
                         .stream().map(entity -> entity.getJavaType()).toList();
                 assertFalse(managedTypes.contains(LhAnnouncementDetailSourceView.class));
-                assertFalse(managedTypes.contains(LhAnnouncementSupplySourceView.class));
                 assertFalse(managedTypes.contains(LhLeaseCatalogSourceView.class));
                 assertFalse(managedTypes.contains(LhAnnouncementCatalogSourceView.class));
                 assertFalse(managedTypes.contains(MyHomeComplexSourceView.class));
@@ -268,24 +265,18 @@ class LocalProfileSchemaPersistenceTest {
                 var query = new LhAnnouncementQuery("legacy-pan", "03", "06", "07", "062");
                 var detailRequest = new LhAnnouncementCollectionRequest(null, CollectionSource.LH_ANNOUNCEMENT_DETAIL,
                         query, 6, Instant.now().minusSeconds(1));
-                var supplyRequest = new LhAnnouncementCollectionRequest(null, CollectionSource.LH_ANNOUNCEMENT_SUPPLY,
-                        query, 6, Instant.now().minusSeconds(1));
                 var records = applicationContext.getBean(SourceCollectionRecordService.class);
                 var storage = applicationContext.getBean(LhAnnouncementStorageService.class);
                 JsonNode detailResponse = JsonMapper.builder().build().readTree(
                         "[{\"dsEtcInfo\":[{\"CRC_RSN\":\"재수집\"}]}]");
                 storage.completeDetail(records.start(detailRequest), detailRequest, Instant.now(),
                         new LhDetailResponseParser().parse(detailResponse));
-                storage.completeSupply(records.start(supplyRequest), supplyRequest, Instant.now(), List.of(
-                        new LhAnnouncementSupplySourceSnapshot(
-                                "재수집 단지", "46A", "46.8", "67.0", "100", "20", null, null)));
                 assertEquals(1,
                         countRequestRows(connection, "lh_announcement_detail_rows", detailRequest.requestHash()));
-                assertEquals(1,
-                        countRequestRows(connection, "lh_announcement_supply_rows", supplyRequest.requestHash()));
                 assertTrue(history.next());
                 assertEquals("BASELINE:20260922.00," + versionedMigrationHistory(), history.getString(1));
                 assertEquals(1, countColumn(connection, "verified_lh_supply_replacements", "evidence_url"));
+                assertEquals(1, countColumn(connection, "lh_announcement_supply_rows", "source_id"));
                 assertEquals(0, countColumn(connection, "supply_rows", "total_supply_household_count"));
                 assertEquals(1, countColumn(connection, "admin_announcement_imports", "original_json"));
                 assertEquals(1, countColumn(connection, "notification_interest_events", "event_id"));
@@ -309,8 +300,6 @@ class LocalProfileSchemaPersistenceTest {
                 assertEquals(1, countColumn(connection, "lh_announcement_supply_source", "request_hash"));
                 assertEquals("UNIQUE (source_id, source_order)",
                         constraintDefinition(connection, "lh_announcement_detail_rows_source_id_source_order_key"));
-                assertEquals("UNIQUE (source_id, source_order)",
-                        constraintDefinition(connection, "lh_announcement_supply_rows_source_id_source_order_key"));
             }
         }
         finally {

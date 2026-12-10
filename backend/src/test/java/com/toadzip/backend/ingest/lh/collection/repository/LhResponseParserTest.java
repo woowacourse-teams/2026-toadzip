@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceSnapshot;
 import com.toadzip.backend.ingest.lh.collection.detail.repository.LhDetailResponseParser;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceSnapshot;
-import com.toadzip.backend.ingest.lh.collection.supply.repository.LhSupplyResponseParser;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -19,19 +17,6 @@ class LhResponseParserTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     private final LhDetailResponseParser detail = new LhDetailResponseParser();
-
-    @Test
-    void preservesPublicRentalSupplyFieldNamesAndRawValues() {
-        var root = mapper.readTree("""
-                [{"dsList01":[],"dsList02":[{"BZDT_NM":" 단지 ","HTY_NM":" 59형 ",
-                  "RSDN_DDO_AR":"59.000000000","SPL_AR":"070","TOT_HSH_CNT":"0100",
-                  "SIL_HSH_CNT":"020","LS_GMY":" 12,345 ","MM_RFE":" 00300 "}]}]
-                """);
-
-        assertThat(new LhSupplyResponseParser().parse("060", root))
-                .containsExactly(new LhAnnouncementSupplySourceSnapshot(
-                        " 단지 ", " 59형 ", "59.000000000", "070", "0100", "020", " 12,345 ", " 00300 "));
-    }
 
     @Test
     void preservesSixDetailDatasetsAndAllScheduleFields() {

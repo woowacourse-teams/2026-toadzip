@@ -26,7 +26,6 @@ import com.toadzip.backend.ingest.collection.fixture.repository.LhAnnouncementEx
 import com.toadzip.backend.ingest.collection.fixture.repository.LhStorageFixtures;
 import com.toadzip.backend.ingest.collection.pending.PendingCollectionTargets;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
-import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
 import com.toadzip.backend.ingest.failure.service.ExternalDataFailureRecorder;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
@@ -37,10 +36,6 @@ import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectionProgressStore;
 import com.toadzip.backend.ingest.lh.collection.repository.external.LhAnnouncementCircuitBreaker;
 import com.toadzip.backend.ingest.lh.collection.repository.external.LhAnnouncementUnavailableException;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.EmptyLhSupplyReplacementException;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.HeldLhSupplyReplacement;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.IncompleteLhSupplyReplacementException;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionMonitor;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
@@ -68,8 +63,6 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -146,22 +139,6 @@ class LhAnnouncementExternalCollectionServiceTest {
         assertThat(request.getValue()).isEqualTo(new LhAnnouncementRequest("300", "03", "06", "07", "062"));
         assertThat(report.failedRequestCount()).isZero();
         verify(progressStore).save(any(), eq("lh-catalog:03:06:07:300"), any(), eq("300"));
-    }
-
-    @Test
-    void 공고목록_요청_하나만_다시_조회하고_목록에_없는_요청은_거절한다() {
-        source(catalogAnnouncement("300", "07", "062"), catalogAnnouncement("400", "07", "062"));
-        when(externalRepository.fetchDetail(any())).thenReturn(detailResponse());
-        String target = new LhAnnouncementRequest("300", "03", "06", "07", "062").requestDescription();
-
-        service.refreshCatalogTarget(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, target);
-
-        ArgumentCaptor<LhAnnouncementRequest> request = ArgumentCaptor.forClass(LhAnnouncementRequest.class);
-        verify(externalRepository).fetchDetail(request.capture());
-        assertThat(request.getValue().panId()).isEqualTo("300");
-        assertThatThrownBy(() -> service.refreshCatalogTarget(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL,
-                new LhAnnouncementRequest("999", "03", "06", "07", "062").requestDescription()))
-                .isInstanceOf(InvalidIngestRequestException.class);
     }
 
     @Test
@@ -562,9 +539,7 @@ class LhAnnouncementExternalCollectionServiceTest {
         ExternalDataCollectionReport result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL);
 
         verify(sourceStore).replaceDetails(eq("100"), eq(announcementRequestDescription()), any());
-        verify(sourceStore, never()).replaceSupplies(any(), any(), any());
         verify(externalRepository).fetchDetail(any());
-        verify(externalRepository, never()).fetchSupply(any());
         assertThat(result.storedRowCount()).isOne();
         assertThat(result.successfulRequestCount()).isOne();
         assertThat(result.failedRequestCount()).isZero();
@@ -622,82 +597,6 @@ class LhAnnouncementExternalCollectionServiceTest {
     }
 
     @Test
-    void LH_공급_수집은_공급_행만_저장한다() {
-        source(announcementSource());
-        when(externalRepository.fetchSupply(any())).thenReturn(supplyResponse());
-        when(sourceStore.replaceSupplies(eq("100"), any(), any())).thenReturn(1);
-
-        ExternalDataCollectionReport result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
-
-        verify(sourceStore).replaceSupplies(eq("100"), eq(announcementRequestDescription()), any());
-        verify(sourceStore, never()).replaceDetails(any(), any(), any());
-        verify(externalRepository).fetchSupply(any());
-        verify(externalRepository, never()).fetchDetail(any());
-        assertThat(result.storedRowCount()).isOne();
-        assertThat(result.failedRequestCount()).isZero();
-    }
-
-    @Test
-    void LH_공급이_100건을_초과해도_응답_전체를_한_번에_저장한다() {
-        source(announcementSource());
-        when(externalRepository.fetchSupply(any())).thenReturn(supplyResponse(0, 101));
-        when(sourceStore.replaceSupplies(eq("100"), any(), any())).thenReturn(101);
-
-        ExternalDataCollectionReport result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
-
-        ArgumentCaptor<List<LhAnnouncementSupplySourceView>> sources = ArgumentCaptor.captor();
-        verify(externalRepository).fetchSupply(any());
-        verify(sourceStore).replaceSupplies(eq("100"), any(), sources.capture());
-        assertThat(sources.getValue()).hasSize(101);
-        assertThat(sources.getValue()).extracting(LhAnnouncementSupplySourceView::getSourceOrder)
-                .containsExactlyElementsOf(IntStream.range(0, 101).boxed().toList());
-        assertThat(result.storedRowCount()).isEqualTo(101);
-        assertThat(result.externalApiCallCount()).isOne();
-    }
-
-    @Test
-    void 공급이_정확히_100건이어도_추가_요청_없이_전체를_저장한다() {
-        source(announcementSource());
-        when(externalRepository.fetchSupply(any())).thenReturn(supplyResponse(0, 100));
-        when(sourceStore.replaceSupplies(eq("100"), any(), any())).thenReturn(100);
-
-        ExternalDataCollectionReport result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
-
-        ArgumentCaptor<List<LhAnnouncementSupplySourceView>> sources = ArgumentCaptor.captor();
-        verify(sourceStore).replaceSupplies(eq("100"), any(), sources.capture());
-        assertThat(sources.getValue()).hasSize(100);
-        assertThat(result.failedRequestCount()).isZero();
-        assertThat(result.storedRowCount()).isEqualTo(100);
-        assertThat(result.externalApiCallCount()).isOne();
-        verify(progressStore).save(any(), any(), any(), any());
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void 빈_응답이나_부분_교체_거절은_같은_요청을_공유하는_공고의_성공_연결도_갱신하지_않는다(boolean empty) {
-        source(announcementSource("a", "100"));
-        RuntimeException failure = new EmptyLhSupplyReplacementException();
-        JsonNode fetched = response("[{\"dsList01\":[]}]");
-        if (!empty) {
-            failure = new IncompleteLhSupplyReplacementException(HeldLhSupplyReplacement.incompleteReason(1, "a".repeat(64)));
-            fetched = supplyResponse();
-        }
-        when(externalRepository.fetchSupply(any())).thenReturn(fetched);
-        when(sourceStore.replaceSupplies(eq("100"), any(), any()))
-                .thenThrow(failure);
-
-        ExternalDataCollectionReport result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
-
-        assertThat(result.failedRequestCount()).isOne();
-        assertThat(result.successfulRequestCount()).isZero();
-        assertThat(result.storedRowCount()).isZero();
-        assertThat(result.externalApiCallCount()).isOne();
-        verify(progressStore, never()).save(any(), any(), any(), any());
-        verify(failureRecorder).record(any(), any(), eq(failure), any(), any());
-        verify(failureRecorder, never()).resolve(any(), any());
-    }
-
-    @Test
     void 빈_상세_교체를_거절하면_성공_연결을_갱신하지_않는다() {
         source(announcementSource("a", "100"));
         EmptyLhDetailReplacementException failure = new EmptyLhDetailReplacementException();
@@ -714,27 +613,12 @@ class LhAnnouncementExternalCollectionServiceTest {
     }
 
     @Test
-    void LH_공급_저장_DB_실패는_빈_응답_실패로_처리하지_않는다() {
+    void LH_상세_단일_요청이_실패하면_기존_원천과_완료_체크포인트를_보존한다() {
         source(announcementSource());
-        when(externalRepository.fetchSupply(any())).thenReturn(supplyResponse());
-        when(sourceStore.replaceSupplies(eq("100"), any(), any()))
-                .thenThrow(new IllegalStateException("DB 저장 실패"));
+        when(externalRepository.fetchDetail(any()))
+                .thenThrow(ExternalDataRequestException.retryable("LH 상세 조회 실패"));
 
-        assertThatThrownBy(() -> service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("DB 저장 실패");
-
-        verify(failureRecorder, never()).record(any(), any(), any(), any(), any());
-        verify(progressStore, never()).save(any(), any(), any(), any());
-    }
-
-    @Test
-    void LH_공급_단일_요청이_실패하면_기존_원천과_완료_체크포인트를_보존한다() {
-        source(announcementSource());
-        when(externalRepository.fetchSupply(any()))
-                .thenThrow(ExternalDataRequestException.retryable("LH 공급 조회 실패"));
-
-        ExternalDataCollectionReport result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
+        ExternalDataCollectionReport result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL);
 
         ArgumentCaptor<RuntimeException> failure = ArgumentCaptor.captor();
         verify(failureRecorder).record(any(), any(), failure.capture(), any(), any());
@@ -745,8 +629,8 @@ class LhAnnouncementExternalCollectionServiceTest {
                     assertThat(exception.getAttemptCount()).isEqualTo(3);
                 }
         );
-        verify(externalRepository, times(3)).fetchSupply(any());
-        verify(sourceStore, never()).replaceSupplies(any(), any(), any());
+        verify(externalRepository, times(3)).fetchDetail(any());
+        verify(sourceStore, never()).replaceDetails(any(), any(), any());
         verify(progressStore, never()).save(any(), any(), any(), any());
         assertThat(result.failedRequestCount()).isOne();
         assertThat(result.externalApiCallCount()).isEqualTo(3);
@@ -755,17 +639,17 @@ class LhAnnouncementExternalCollectionServiceTest {
     @Test
     void 요청_실패_기록을_해결하지_못하면_완료_처리도_실패한다() {
         source(announcementSource());
-        when(externalRepository.fetchSupply(any())).thenReturn(supplyResponse());
-        when(sourceStore.replaceSupplies(eq("100"), any(), any())).thenReturn(1);
+        when(externalRepository.fetchDetail(any())).thenReturn(detailResponse());
+        when(sourceStore.replaceDetails(eq("100"), any(), any())).thenReturn(1);
         doThrow(new IllegalStateException("실패 기록 갱신 실패"))
                 .when(failureRecorder)
-                .resolve(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY, announcementRequestDescription());
+                .resolve(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, announcementRequestDescription());
 
-        assertThatThrownBy(() -> service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY))
+        assertThatThrownBy(() -> service.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("실패 기록 갱신 실패");
 
-        verify(sourceStore).replaceSupplies(eq("100"), any(), any());
+        verify(sourceStore).replaceDetails(eq("100"), any(), any());
         verify(progressStore).save(any(), any(), any(), any());
     }
 
@@ -800,69 +684,6 @@ class LhAnnouncementExternalCollectionServiceTest {
     }
 
     @Test
-    void LH_공급_응답에_공급_dataset이_없으면_기존_snapshot과_체크포인트를_보존한다() {
-        source(announcementSource());
-        when(externalRepository.fetchSupply(any())).thenReturn(response("[{\"resHeader\":[{\"SS_CODE\":\"Y\"}]}]"));
-
-        ExternalDataCollectionReport result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
-
-        verify(sourceStore, never()).replaceSupplies(any(), any(), any());
-        verify(progressStore, never()).save(any(), any(), any(), any());
-        assertThat(result.storedRowCount()).isZero();
-        assertThat(result.failedRequestCount()).isOne();
-    }
-
-    @Test
-    void 공공임대_응답에_dsList02가_없으면_기존_공급_원천과_체크포인트를_보존한다() {
-        source(publicRentalAnnouncementSource());
-        when(externalRepository.fetchSupply(any())).thenReturn(response("""
-                [{"dsList01":[{"SBD_LGO_NM":"다른 유형 단지","HTY_NNA":"46형"}]}]
-                """));
-
-        ExternalDataCollectionReport result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
-
-        verify(sourceStore, never()).replaceSupplies(any(), any(), any());
-        verify(progressStore, never()).save(any(), any(), any(), any());
-        assertThat(result.failedRequestCount()).isOne();
-    }
-
-    @Test
-    void 표준_임대_공급행의_주택형이_없으면_기존_공급_원천과_체크포인트를_보존한다() {
-        source(announcementSource());
-        when(externalRepository.fetchSupply(any())).thenReturn(response("""
-                [{"dsList01":[{"SBD_LGO_NM":"가 단지"}]}]
-                """));
-
-        ExternalDataCollectionReport result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
-
-        verify(sourceStore, never()).replaceSupplies(any(), any(), any());
-        verify(progressStore, never()).save(any(), any(), any(), any());
-        assertThat(result.failedRequestCount()).isOne();
-    }
-
-    @Test
-    void 공공임대_dsList02의_공급행을_원천에_저장한다() {
-        source(publicRentalAnnouncementSource());
-        when(externalRepository.fetchSupply(any())).thenReturn(response("""
-                [{"dsList01":[],"dsList02":[{"BZDT_NM":"가 단지","HTY_NM":"46형",
-                 "RSDN_DDO_AR":"46.8","SPL_AR":"67.0","TOT_HSH_CNT":"100",
-                 "SIL_HSH_CNT":"20","LS_GMY":"10000000","MM_RFE":"200000"}]}]
-                """));
-        when(sourceStore.replaceSupplies(eq("100"), any(), any())).thenReturn(1);
-
-        ExternalDataCollectionReport result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
-
-        ArgumentCaptor<List<LhAnnouncementSupplySourceView>> supplies = ArgumentCaptor.captor();
-        verify(sourceStore).replaceSupplies(eq("100"), any(), supplies.capture());
-        assertThat(supplies.getValue()).singleElement().satisfies(supply -> {
-            assertThat(supply.getComplexLabel()).isEqualTo("가 단지");
-            assertThat(supply.getSuppliedUnitCount()).isEqualTo("20");
-            assertThat(supply.getMonthlyRentText()).isEqualTo("200000");
-        });
-        assertThat(result.storedRowCount()).isOne();
-    }
-
-    @Test
     void LH_상세_dataset_타입이_잘못되면_기존_snapshot과_체크포인트를_보존한다() {
         source(announcementSource());
         when(externalRepository.fetchDetail(any()))
@@ -871,18 +692,6 @@ class LhAnnouncementExternalCollectionServiceTest {
         ExternalDataCollectionReport result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL);
 
         verify(sourceStore, never()).replaceDetails(any(), any(), any());
-        verify(progressStore, never()).save(any(), any(), any(), any());
-        assertThat(result.failedRequestCount()).isOne();
-    }
-
-    @Test
-    void LH_공급_dataset_타입이_잘못되면_기존_snapshot과_체크포인트를_보존한다() {
-        source(announcementSource());
-        when(externalRepository.fetchSupply(any())).thenReturn(response("[{\"dsList01\":1}]"));
-
-        ExternalDataCollectionReport result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
-
-        verify(sourceStore, never()).replaceSupplies(any(), any(), any());
         verify(progressStore, never()).save(any(), any(), any(), any());
         assertThat(result.failedRequestCount()).isOne();
     }
@@ -902,45 +711,17 @@ class LhAnnouncementExternalCollectionServiceTest {
     }
 
     @Test
-    void 상세_API_실패는_공급_API_수집을_막지_않는다() {
-        source(announcementSource());
-        when(externalRepository.fetchDetail(any())).thenThrow(new ExternalDataRequestException("상세 조회 실패"));
-        when(externalRepository.fetchSupply(any())).thenReturn(supplyResponse());
-        when(sourceStore.replaceSupplies(eq("100"), any(), any())).thenReturn(1);
-
-        ExternalDataCollectionReport detail = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL);
-        ExternalDataCollectionReport supply = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
-
-        assertThat(detail.failedRequestCount()).isOne();
-        assertThat(supply.storedRowCount()).isOne();
-    }
-
-    @Test
     void 일반_수집은_동일한_응답도_실행마다_조회하고_저장한다() {
         source(announcementSource());
-        when(externalRepository.fetchSupply(any())).thenReturn(supplyResponse());
-        when(sourceStore.replaceSupplies(eq("100"), any(), any())).thenReturn(1);
+        when(externalRepository.fetchDetail(any())).thenReturn(detailResponse());
+        when(sourceStore.replaceDetails(eq("100"), any(), any())).thenReturn(1);
 
-        assertThat(service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY).externalApiCallCount()).isOne();
-        assertThat(service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY).externalApiCallCount()).isOne();
+        assertThat(service.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL).externalApiCallCount()).isOne();
+        assertThat(service.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL).externalApiCallCount()).isOne();
 
-        verify(externalRepository, times(2)).fetchSupply(any());
-        verify(sourceStore, times(2)).replaceSupplies(eq("100"), any(), any());
+        verify(externalRepository, times(2)).fetchDetail(any());
+        verify(sourceStore, times(2)).replaceDetails(eq("100"), any(), any());
         verify(progressStore, times(2)).save(any(), any(), any(), any());
-    }
-
-    @Test
-    void 일반_수집에_성공하면_현재_요청의_완료와_연결을_갱신한다() {
-        source(announcementSource());
-        when(externalRepository.fetchSupply(any())).thenReturn(supplyResponse());
-        when(sourceStore.replaceSupplies(eq("100"), any(), any())).thenReturn(1);
-
-        var result = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
-
-        verify(externalRepository).fetchSupply(any());
-        verify(progressStore).save(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY,
-                key("100"), announcementRequestDescription(), "100");
-        assertThat(result.externalApiCallCount()).isOne();
     }
 
     @Test
@@ -985,8 +766,11 @@ class LhAnnouncementExternalCollectionServiceTest {
     }
 
     @Test
-    void LH_상세나_공급이_아닌_API는_거절한다() {
+    void LH_상세가_아닌_API는_거절한다() {
         assertThatThrownBy(() -> service.collect(ExternalDataSource.MYHOME_ANNOUNCEMENT))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("LH 공고 API가 아닙니다.");
+        assertThatThrownBy(() -> service.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("LH 공고 API가 아닙니다.");
     }
@@ -1049,11 +833,6 @@ class LhAnnouncementExternalCollectionServiceTest {
         return catalogAnnouncement(panId, "06", "063");
     }
 
-    private LhAnnouncementCatalogSourceView publicRentalAnnouncementSource() {
-        return LhSourceViews.announcementCatalog(NOW, new LhAnnouncementCatalogSnapshot(
-                "100", "03", "06", "06", "060", "공고", "공고중", "", "", "", "", ""));
-    }
-
     private LhAnnouncementCatalogSourceView ended(LhAnnouncementCatalogSourceView source, String closingDate) {
         return LhSourceViews.announcementCatalog(NOW, new LhAnnouncementCatalogSnapshot(
                 source.getPanId(), source.getConnectionSystemDivisionCode(), source.getUpperAnnouncementTypeCode(),
@@ -1069,11 +848,6 @@ class LhAnnouncementExternalCollectionServiceTest {
     private JsonNode detailResponse() {
         return response("[{\"resHeader\":[{\"SS_CODE\":\"Y\"}]},"
                 + "{\"dsEtcInfo\":[{\"CRC_RSN\":\"정정\"}]}]");
-    }
-
-    private JsonNode supplyResponse() {
-        return response("[{\"resHeader\":[{\"SS_CODE\":\"Y\"}]},"
-                + "{\"dsList01\":[{\"SBD_LGO_NM\":\"행복주택\",\"HTY_NNA\":\"46A\"}]}]");
     }
 
     private JsonNode detailResponse(int start, int count) {
@@ -1092,13 +866,6 @@ class LhAnnouncementExternalCollectionServiceTest {
                 .collect(Collectors.joining(","));
         return response("[{\"resHeader\":[{\"SS_CODE\":\"Y\"}]},{\"dsSbd\":[" + complexes
                 + "]},{\"dsAhflInfo\":[" + attachments + "]}]");
-    }
-
-    private JsonNode supplyResponse(int start, int count) {
-        String rows = IntStream.range(start, start + count)
-                .mapToObj(index -> "{\"SBD_LGO_NM\":\"단지-" + index + "\",\"HTY_NNA\":\"46A\"}")
-                .collect(Collectors.joining(","));
-        return response("[{\"resHeader\":[{\"SS_CODE\":\"Y\"}]},{\"dsList01\":[" + rows + "]}]");
     }
 
     private JsonNode response(String payload) {

@@ -85,7 +85,6 @@ public enum DataPipelineType {
             );
             case ANNOUNCEMENT_COLLECTION -> List.of(
                     DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG,
-                    DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES,
                     DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS
             );
             case ANNOUNCEMENT_REFINEMENT -> List.of(DataPipelineStep.MAP_LH_ANNOUNCEMENTS);

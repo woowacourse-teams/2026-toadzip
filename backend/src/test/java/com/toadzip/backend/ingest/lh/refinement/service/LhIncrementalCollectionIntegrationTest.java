@@ -61,11 +61,6 @@ class LhIncrementalCollectionIntegrationTest {
                 TRUNCATE lh_announcement_catalog_entries, lh_announcement_query_sources,
                     lh_announcement_collection_links, pending_collection_targets, announcements CASCADE
                 """).update();
-        when(externalRepository.supply(any())).thenReturn(json("""
-                [{"resHeader":[{"SS_CODE":"Y"}]},
-                 {"dsList01":[{"SBD_LGO_NM":"단지","HTY_NNA":"59A","DDO_AR":"59.9800","SPL_AR":"80.0000",
-                   "HSH_CNT":"100","NOW_HSH_CNT":"10","LS_GMY":"30000000","MM_RFE":"200000"}]}]
-                """));
         when(externalRepository.detail(any())).thenReturn(detailResponse());
     }
 
@@ -73,14 +68,12 @@ class LhIncrementalCollectionIntegrationTest {
     void 증분_수집은_정제까지_마친_뒤_목록_행이_바뀌지_않은_공고를_다시_받지_않는다() {
         catalogStore.store(List.of(entry("P-1", "공고중"), entry("P-2", "공고중")));
         collectAndRefine(DataPipelineCollectionScope.INCREMENTAL);
-        verify(externalRepository, times(2)).supply(any());
         verify(externalRepository, times(2)).detail(any());
 
         clearInvocations(externalRepository);
         catalogStore.store(List.of(entry("P-1", "공고중"), entry("P-2", "공고중")));
         collectAndRefine(DataPipelineCollectionScope.INCREMENTAL);
 
-        verify(externalRepository, never()).supply(any());
         verify(externalRepository, never()).detail(any());
     }
 
@@ -93,8 +86,6 @@ class LhIncrementalCollectionIntegrationTest {
         catalogStore.store(List.of(entry("P-1", "공고중"), entry("P-2", "정정공고중")));
         collectAndRefine(DataPipelineCollectionScope.INCREMENTAL);
 
-        verify(externalRepository, times(1)).supply(any());
-        verify(externalRepository).supply(argThatPanId("P-2"));
         verify(externalRepository, times(1)).detail(any());
         verify(externalRepository).detail(argThatPanId("P-2"));
     }
@@ -111,8 +102,7 @@ class LhIncrementalCollectionIntegrationTest {
         catalogStore.store(List.of(entry("P-1", "공고중"), entry("P-2", "공고중")));
         collectAndRefine(DataPipelineCollectionScope.INCREMENTAL);
 
-        verify(externalRepository, times(1)).supply(any());
-        verify(externalRepository).supply(argThatPanId("P-1"));
+        verify(externalRepository, times(1)).detail(any());
         verify(externalRepository).detail(argThatPanId("P-1"));
     }
 
@@ -158,7 +148,6 @@ class LhIncrementalCollectionIntegrationTest {
         catalogStore.store(List.of(entry("P-1", "공고중"), entry("P-2", "공고중")));
         collectAndRefine(DataPipelineCollectionScope.INCREMENTAL);
 
-        verify(externalRepository, times(2)).supply(any());
         verify(externalRepository, times(2)).detail(any());
     }
 
@@ -171,14 +160,13 @@ class LhIncrementalCollectionIntegrationTest {
         catalogStore.store(List.of(entry("P-1", "공고중"), entry("P-2", "공고중")));
         collectAndRefine(DataPipelineCollectionScope.FULL);
 
-        verify(externalRepository, times(2)).supply(any());
         verify(externalRepository, times(2)).detail(any());
 
         clearInvocations(externalRepository);
         catalogStore.store(List.of(entry("P-1", "공고중"), entry("P-2", "공고중")));
         collectAndRefine(DataPipelineCollectionScope.INCREMENTAL);
 
-        verify(externalRepository, never()).supply(any());
+        verify(externalRepository, never()).detail(any());
     }
 
     /** 자동 실행의 LH 공고 갱신처럼 묶음을 받을 때마다 정제한다. 받다 실패한 묶음은 실행을 멈추지 않고 대기로 남는다. */

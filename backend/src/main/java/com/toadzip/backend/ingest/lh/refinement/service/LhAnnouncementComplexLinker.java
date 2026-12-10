@@ -7,7 +7,6 @@ import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport.ComplexCounts;
 import java.time.Clock;
 import java.util.LinkedHashMap;
@@ -34,15 +33,14 @@ class LhAnnouncementComplexLinker {
     private final HousingComplexRepository housingComplexes;
     private final Clock clock;
 
-    /** 이 공고의 준비 단지를 이름 순서대로 돌려준다. 상세에 없지만 공급 원천에 나온 단지도 주소 없이 만든다. */
+    /** 이 공고의 준비 단지를 이름 순서대로 돌려준다. */
     Map<String, AgencyComplex> observe(Announcement announcement, List<DetailComplex> detailComplexes,
-            List<LhAnnouncementSupplySourceView> supplies, RentalType supplyType, LhComplexIndex index, Tally tally) {
+            RentalType supplyType, LhComplexIndex index, Tally tally) {
         Map<String, AgencyComplex> stored = agencyComplexes.findAllByAnnouncementOrderByIdAsc(announcement)
                 .stream().collect(Collectors.toMap(AgencyComplex::getSourceComplexName, Function.identity(),
                         (first, second) -> first, LinkedHashMap::new));
         Map<String, DetailComplex> observed = new LinkedHashMap<>();
         detailComplexes.forEach(complex -> observed.putIfAbsent(complex.name(), complex));
-        supplies.forEach(row -> observed.putIfAbsent(row.getComplexLabel(), new DetailComplex(row.getComplexLabel(), null, null)));
         Map<String, AgencyComplex> result = new LinkedHashMap<>();
         for (DetailComplex detail : observed.values()) {
             AgencyComplex complex = stored.remove(detail.name());

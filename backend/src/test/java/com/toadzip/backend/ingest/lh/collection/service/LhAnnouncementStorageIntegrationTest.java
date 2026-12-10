@@ -21,30 +21,19 @@ import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQueryAp
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQuerySourceRepository;
 import com.toadzip.backend.ingest.lh.collection.repository.external.LhAnnouncementCircuitBreaker;
 import com.toadzip.backend.ingest.lh.collection.repository.external.LhResponseStatusValidator;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplyRow;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceSnapshot;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhSupplySnapshot;
-import com.toadzip.backend.ingest.lh.collection.supply.repository.LhAnnouncementSupplyRowRepository;
-import com.toadzip.backend.ingest.lh.collection.supply.repository.LhAnnouncementSupplySourceReader;
-import com.toadzip.backend.ingest.lh.collection.supply.repository.LhSupplyResponseParser;
-import com.toadzip.backend.ingest.lh.collection.supply.repository.VerifiedLhSupplyReplacementStore;
 import com.toadzip.backend.ingest.collection.repository.external.DataGoKrOpenApiClient;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.collection.service.CollectionServiceTestFixture;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallCounter;
 import com.toadzip.backend.ingest.collection.service.ExternalDataRetryExecutor;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallFailureException;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.IncompleteLhSupplyReplacementException;
 import com.toadzip.backend.writeownership.repository.WriteOwnershipRepository;
 import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -88,9 +77,8 @@ import tools.jackson.databind.json.JsonMapper;
 @ContextConfiguration(classes = LhAnnouncementStorageIntegrationTest.JpaConfiguration.class,
         initializers = LhAnnouncementStorageIntegrationTest.SchemaInitializer.class)
 @Import({LhAnnouncementQueryCollector.class, LhAnnouncementStorageService.class, SourceCollectionRecordService.class,
-        LhAnnouncementQueryApiRepository.class, LhSupplyResponseParser.class, LhDetailResponseParser.class,
-        VerifiedLhSupplyReplacementStore.class, WriteOwnershipGuard.class,
-        WriteOwnershipRepository.class, LhAnnouncementSupplySourceReader.class})
+        LhAnnouncementQueryApiRepository.class, LhDetailResponseParser.class, WriteOwnershipGuard.class,
+        WriteOwnershipRepository.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -98,8 +86,6 @@ class LhAnnouncementStorageIntegrationTest {
 
 
     private static final Instant STARTED_AT = Instant.parse("2026-10-04T00:00:00Z");
-
-    private static final Instant COLLECTED_AT = STARTED_AT.plusSeconds(1);
 
     private static final Instant NOW = STARTED_AT.plusSeconds(30);
 
@@ -109,25 +95,10 @@ class LhAnnouncementStorageIntegrationTest {
     private LhAnnouncementQueryCollector collector;
 
     @Autowired
-    private LhAnnouncementStorageService storage;
-
-    @Autowired
-    private SourceCollectionRecordService history;
-
-    @Autowired
     private LhAnnouncementQuerySourceRepository sources;
 
     @Autowired
-    private LhAnnouncementSupplyRowRepository supplies;
-
-    @Autowired
-    private LhAnnouncementSupplySourceReader supplyReader;
-
-    @Autowired
     private LhAnnouncementDetailRowRepository details;
-
-    @Autowired
-    private VerifiedLhSupplyReplacementStore approvals;
 
     @Autowired
     private SourceCollectionRecordRepository records;
@@ -147,11 +118,9 @@ class LhAnnouncementStorageIntegrationTest {
     @BeforeEach
     void clearStorage() {
         http.reset();
-        jdbc.update("DELETE FROM lh_announcement_supply_rows");
         jdbc.update("DELETE FROM lh_announcement_detail_rows");
         jdbc.update("DELETE FROM lh_announcement_query_parameters");
         jdbc.update("DELETE FROM lh_announcement_query_sources");
-        jdbc.update("DELETE FROM verified_lh_supply_replacements");
         jdbc.update("DELETE FROM source_collection_record_parameters");
         jdbc.update("DELETE FROM source_collection_records");
         jdbc.update("UPDATE ingest_execution_ownership SET owner_id = NULL, generation = 0 WHERE id = 1");
@@ -163,88 +132,23 @@ class LhAnnouncementStorageIntegrationTest {
     }
 
     @Test
-    void preservesRawSupplyRowsAndDuplicatesWithRequestAndSuccessfulRecord() {
-        var request = request(CollectionSource.LH_ANNOUNCEMENT_SUPPLY, "PAN-A", "050", 6);
-        var row = supply(" 단지 ", " 형 1 ");
-        expect(request, "dsList01", List.of(supplyWire(row), supplyWire(row)));
-
-        int stored = collect(request);
-
-        assertThat(stored).isEqualTo(2);
-        assertThat(records.findAll()).singleElement().satisfies(record -> {
-            assertThat(view()).singleElement().satisfies(source -> {
-                assertThat(source.supplies()).containsExactly(row, row);
-                assertThat(source.collectedAt()).isEqualTo(NOW);
-                assertThat(source.requestHash()).isEqualTo(request.requestHash());
-                assertThat(source.recordId()).isEqualTo(record.getId());
-            });
-            assertThat(record.getStatus()).isEqualTo(CollectionStatus.SUCCESS);
-            assertThat(record.getStoredRowCount()).isEqualTo(2);
-        });
-        Map<String, String> parameters = new TransactionTemplate(transactionManager).execute(status ->
-                Map.copyOf(records.findAll().getFirst().getRequestParameters()));
-        assertThat(parameters).containsEntry("COLLECTION_VERSION", "6").containsEntry("PAN_ID", "PAN-A");
-        assertThat(supplyReader.findAllByPanIdAndRequestHashOrderBySourceOrderAsc("PAN-A", request.requestHash()))
-                .hasSize(2).allSatisfy(source -> {
-                    assertThat(source.getPanId()).isEqualTo("PAN-A");
-                    assertThat(source.getRequestHash()).isEqualTo(request.requestHash());
-                    assertThat(source.getComplexLabel()).isEqualTo("단지");
-                });
-    }
-
-    @Test
-    void supplyRowsMissingAtTheSameTotalCountAreHeld() {
-        var request = request(CollectionSource.LH_ANNOUNCEMENT_SUPPLY, "PAN-A", "050", 6);
-        seedSupply(request, supply("단지", "A"), supply("단지", "B"));
-        var previous = view();
-        expect(request, "dsList01", List.of(supplyWire(supply("단지", "A")), supplyWire(supply("단지", "C"))));
-
-        assertThatThrownBy(() -> collect(request))
-                .isInstanceOf(IncompleteLhSupplyReplacementException.class)
-                .hasMessage("LH 공급 수집 결과에 기존 공급행 1건이 누락되어 원천을 교체하지 않습니다. proposedFingerprint="
-                        + fingerprint(request, supply("단지", "A"), supply("단지", "C")));
-
-        assertThat(view()).isEqualTo(previous);
-        assertFailed();
-    }
-
-    @Test
-    void parserVersionDoesNotChangeExternalIdentityOrBypassPreviousSupplyProtection() {
-        var previousRequest = request(CollectionSource.LH_ANNOUNCEMENT_SUPPLY, "PAN-A", "050", 5);
-        seedSupply(previousRequest, supply("단지", "A"), supply("단지", "B"));
-        var previous = view();
-        var request = request(CollectionSource.LH_ANNOUNCEMENT_SUPPLY, "PAN-A", "050", 6);
-        expect(request, "dsList01", List.of(supplyWire(supply("단지", "A"))));
-
-        assertThatThrownBy(() -> collect(request))
-                .isInstanceOf(IncompleteLhSupplyReplacementException.class);
-
-        assertThat(view()).isEqualTo(previous);
-        assertFailed();
-    }
-
-    @Test
     void samePanWithDifferentQueryConditionsCreatesIndependentSource() {
-        var first = request(CollectionSource.LH_ANNOUNCEMENT_SUPPLY, "PAN-A", "050", 6);
-        var second = request(CollectionSource.LH_ANNOUNCEMENT_SUPPLY, "PAN-A", "060", 6);
-        seedSupply(first, supply("A", "59"));
-        seedSupply(second, supply("B", "84"));
+        seedDetail(request(CollectionSource.LH_ANNOUNCEMENT_DETAIL, "PAN-A", "050", 6), "A");
+        seedDetail(request(CollectionSource.LH_ANNOUNCEMENT_DETAIL, "PAN-A", "060", 6), "B");
 
         assertThat(view()).hasSize(2).extracting(SourceView::queryHash).doesNotHaveDuplicates();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"panId", "dataset", "duplicate", "objectAmount"})
-    void malformedSupplyResponsePreservesSuccessfulSource(String invalid) {
-        var request = request(CollectionSource.LH_ANNOUNCEMENT_SUPPLY, "PAN-A", "050", 6);
-        seedSupply(request, supply("단지", "A"));
+    @ValueSource(strings = {"panId", "duplicate"})
+    void malformedDetailResponsePreservesSuccessfulSource(String invalid) {
+        var request = request(CollectionSource.LH_ANNOUNCEMENT_DETAIL, "PAN-A", "050", 6);
+        seedDetail(request, "단지");
         var previous = view();
-        String payload = payload(request, "dsList01", List.of(supplyWire(supply("단지", "A"))));
+        String payload = payload(request, "dsSbd", List.of(Map.of("LCC_NT_NM", "단지")));
         payload = switch (invalid) {
             case "panId" -> payload.replace("\"PAN_ID\":\"PAN-A\"", "\"PAN_ID\":\"PAN-B\"");
-            case "dataset" -> payload.replace("\"dsList01\"", "\"unknown\"");
-            case "duplicate" -> payload.replace("{\"resHeader\"", "{\"dsList01\":[]},{\"resHeader\"");
-            case "objectAmount" -> payload.replace("\"RFE\":\" 00300 \"", "\"RFE\":{}");
+            case "duplicate" -> payload.replace("{\"resHeader\"", "{\"dsSbd\":[]},{\"resHeader\"");
             default -> throw new IllegalArgumentException(invalid);
         };
         expectPayload(request, payload);
@@ -254,77 +158,6 @@ class LhAnnouncementStorageIntegrationTest {
 
         assertThat(view()).isEqualTo(previous);
         assertFailed();
-    }
-
-    @Test
-    void verifiedFingerprintAllowsReductionAndKeepsOriginalIncomingFields() {
-        var request = request(CollectionSource.LH_ANNOUNCEMENT_SUPPLY, "PAN-A", "050", 6);
-        seedSupply(request, supply("단지", "A"), supply("단지", "B"));
-        var incoming = supply(" 단지 ", " A ");
-        long approvalId = approve(request, incoming);
-        expect(request, "dsList01", List.of(supplyWire(incoming)));
-
-        collect(request);
-
-        assertThat(view()).singleElement().satisfies(source -> assertThat(source.supplies()).containsExactly(incoming));
-        assertThat(consumed(approvalId)).isNotNull();
-    }
-
-    @Test
-    void unmatchedApprovalCannotReplaceSourceOrBeConsumed() {
-        var request = request(CollectionSource.LH_ANNOUNCEMENT_SUPPLY, "PAN-A", "050", 6);
-        seedSupply(request, supply("단지", "A"), supply("단지", "B"));
-        var previous = view();
-        long approvalId = approve(request, supply("단지", "A"));
-        expect(request, "dsList01", List.of(supplyWire(supply("단지", "C"))));
-
-        assertThatThrownBy(() -> collect(request))
-                .isInstanceOf(IncompleteLhSupplyReplacementException.class);
-
-        assertThat(view()).isEqualTo(previous);
-        assertThat(consumed(approvalId)).isNull();
-        assertFailed();
-    }
-
-    @Test
-    void successRecordFailureRollsBackApprovalConsumptionAndSource() {
-        var request = request(CollectionSource.LH_ANNOUNCEMENT_SUPPLY, "PAN-A", "050", 6);
-        seedSupply(request, supply("단지", "A"), supply("단지", "B"));
-        var previous = view();
-        long approvalId = approve(request, supply("단지", "A"));
-        jdbc.execute("ALTER TABLE source_collection_records ADD CONSTRAINT test_reject_success "
-                + "CHECK (status <> 'SUCCESS' OR stored_row_count <> 1)");
-        try {
-            expect(request, "dsList01", List.of(supplyWire(supply("단지", "A"))));
-
-            assertThatThrownBy(() -> collect(request)).isInstanceOf(RuntimeException.class);
-
-            assertThat(view()).isEqualTo(previous);
-            assertThat(consumed(approvalId)).isNull();
-            assertFailed();
-        } finally {
-            jdbc.execute("ALTER TABLE source_collection_records DROP CONSTRAINT test_reject_success");
-        }
-    }
-
-    @Test
-    void verifiedEmptyBaselineSurvivesParserVersionChange() {
-        var request = request(CollectionSource.LH_ANNOUNCEMENT_SUPPLY, "PAN-A", "050", 6);
-        seedSupply(request, supply("단지", "A"));
-        approve(request);
-        expect(request, "dsList01", List.of());
-        collect(request);
-        http.reset();
-        var upgraded = request(CollectionSource.LH_ANNOUNCEMENT_SUPPLY, "PAN-A", "050", 7);
-        expect(upgraded, "dsList01", List.of());
-
-        collect(upgraded);
-
-        assertThat(view()).singleElement().satisfies(source -> {
-            assertThat(source.supplies()).isEmpty();
-            assertThat(source.verifiedEmpty()).isTrue();
-            assertThat(source.requestHash()).isEqualTo(upgraded.requestHash());
-        });
     }
 
     @Test
@@ -367,29 +200,10 @@ class LhAnnouncementStorageIntegrationTest {
                 new LhAnnouncementQuery(panId, "01", "06", "10", supplyType), version, STARTED_AT);
     }
 
-    private void seedSupply(LhAnnouncementCollectionRequest request, LhAnnouncementSupplySourceSnapshot... snapshots) {
-        UUID id = history.start(request);
-        storage.completeSupply(id, request, COLLECTED_AT, List.of(snapshots));
-    }
-
-    private long approve(LhAnnouncementCollectionRequest request, LhAnnouncementSupplySourceSnapshot... snapshots) {
-        return approvals.approve(request.requestHash(), fingerprint(request, snapshots),
-                "https://apply.lh.or.kr/evidence", "공식 근거 확인", "test-admin");
-    }
-
-    private String fingerprint(
-            LhAnnouncementCollectionRequest request, LhAnnouncementSupplySourceSnapshot... snapshots) {
-        List<LhAnnouncementSupplySourceView> views = new ArrayList<>();
-        for (int index = 0; index < snapshots.length; index++) {
-            views.add(LhAnnouncementSupplySourceView.read(null, index, request.query().panId(),
-                    request.requestHash(), null, snapshots[index]));
-        }
-        return LhSupplySnapshot.fingerprint(views);
-    }
-
-    private Timestamp consumed(long id) {
-        return jdbc.queryForObject("SELECT consumed_at FROM verified_lh_supply_replacements WHERE id = ?",
-                Timestamp.class, id);
+    private void seedDetail(LhAnnouncementCollectionRequest request, String complexName) {
+        expect(request, "dsSbd", List.of(Map.of("LCC_NT_NM", complexName)));
+        collect(request);
+        http.reset();
     }
 
     private List<SourceView> view() {
@@ -398,8 +212,6 @@ class LhAnnouncementStorageIntegrationTest {
                 .map(source -> new SourceView(source.getId(), source.getVersion(), source.getQueryHash(),
                         source.getRequestHash(), source.getCollectedAt(), source.isVerifiedEmpty(),
                         source.getLastCollectionRecord().getId(),
-                        supplies.findAllBySourceIdOrderBySourceOrderAsc(source.getId()).stream()
-                                .map(LhAnnouncementSupplyRow::snapshot).toList(),
                         details.findAllBySourceIdOrderBySourceOrderAsc(source.getId()).stream()
                                 .map(LhAnnouncementDetailRow::snapshot).toList())).toList());
     }
@@ -425,30 +237,17 @@ class LhAnnouncementStorageIntegrationTest {
                 Map.of(dataset, rows), Map.of("resHeader", List.of(Map.of("SS_CODE", "Y")))));
     }
 
-    private Map<String, String> supplyWire(LhAnnouncementSupplySourceSnapshot row) {
-        return Map.of("SBD_LGO_NM", row.complexLabel(), "HTY_NNA", row.typeName(),
-                "DDO_AR", row.exclusiveArea(), "SPL_AR", row.supplyArea(), "HSH_CNT", row.totalUnitCount(),
-                "NOW_HSH_CNT", row.suppliedUnitCount(), "LS_GMY", row.depositText(), "RFE", row.monthlyRentText());
-    }
-
-    private LhAnnouncementSupplySourceSnapshot supply(String complexName, String typeName) {
-        return new LhAnnouncementSupplySourceSnapshot(complexName, typeName, "59.123456789000",
-                "70.000", "0100", "020", " 12,345 ", " 00300 ");
-    }
-
     private record SourceView(
             Long id, long version, String queryHash, String requestHash, Instant collectedAt, boolean verifiedEmpty,
-            UUID recordId, List<LhAnnouncementSupplySourceSnapshot> supplies,
-            List<LhAnnouncementDetailSourceSnapshot> details
+            UUID recordId, List<LhAnnouncementDetailSourceSnapshot> details
     ) {
     }
 
     @Configuration(proxyBeanMethods = false)
-    @EntityScan(basePackageClasses = {LhAnnouncementQuerySource.class, LhAnnouncementSupplyRow.class,
-            LhAnnouncementDetailRow.class, SourceCollectionRecord.class})
+    @EntityScan(basePackageClasses = {LhAnnouncementQuerySource.class, LhAnnouncementDetailRow.class,
+            SourceCollectionRecord.class})
     @EnableJpaRepositories(basePackageClasses = {LhAnnouncementQuerySourceRepository.class,
-            LhAnnouncementSupplyRowRepository.class, LhAnnouncementDetailRowRepository.class,
-            SourceCollectionRecordRepository.class})
+            LhAnnouncementDetailRowRepository.class, SourceCollectionRecordRepository.class})
     static class JpaConfiguration {
 
         @Bean

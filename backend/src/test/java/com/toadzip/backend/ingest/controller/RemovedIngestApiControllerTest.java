@@ -5,6 +5,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
+import com.toadzip.backend.ingest.lh.collection.controller.LhAnnouncementCollectionController;
+import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
 import com.toadzip.backend.ingest.myhome.mapping.controller.AnnouncementSupplyMatchingController;
 import com.toadzip.backend.ingest.myhome.mapping.controller.MyHomeAnnouncementMappingController;
 import com.toadzip.backend.ingest.myhome.mapping.controller.MyHomeComplexMappingController;
@@ -24,7 +27,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest({MyHomeComplexMappingController.class, MyHomeAnnouncementMappingController.class,
-        DataPipelineController.class,
+        DataPipelineController.class, LhAnnouncementCollectionController.class,
         AnnouncementSupplyMatchingController.class})
 @AutoConfigureMockMvc(addFilters = false)
 class RemovedIngestApiControllerTest {
@@ -47,11 +50,18 @@ class RemovedIngestApiControllerTest {
     @MockitoBean
     private AnnouncementSupplyCandidateService candidates;
 
+    @MockitoBean
+    private LhAnnouncementExternalCollectionService lhCollectionService;
+
+    @MockitoBean
+    private LhAnnouncementCatalogCollectionService lhCatalogCollectionService;
+
     @ParameterizedTest
     @ValueSource(strings = {
+            "/api/admin/ingest/lh/announcements/supplies",
             "/api/admin/ingest/myhome/complex-mappings/failures",
             "/api/admin/ingest/myhome/announcement-mappings/failures",
-            "/api/admin/ingest/lh/announcement-enrichments/failures",
+            "/api/admin/ingest/lh/announcement-enrichments/failures/page",
             "/api/admin/ingest/announcement-supply-matches/21026",
             "/api/admin/ingest/announcement-supply-matches/21026/lh-links"
     })
@@ -70,11 +80,13 @@ class RemovedIngestApiControllerTest {
             "/api/admin/ingest/announcement-supply-matches/21026/exclusion, 404",
             "/api/admin/ingest/announcement-supply-matches/21026/split, 404",
             "/api/admin/ingest/announcement-supply-matches/21026/lh-links, 404",
+            "/api/admin/ingest/lh/announcements/supplies, 404",
+            "/api/admin/ingest/lh/announcements/supplies/21026/verified-replacement, 404",
             "/api/admin/ingest/announcement-supply-matches/21026/lh-links/release, 404"
     })
     void 지원을_종료한_마이홈_공고_정제와_그_보정_API는_제공하지_않는다(String path, int expected) throws Exception {
         mockMvc.perform(post(path)).andExpect(status().is(expected));
 
-        verifyNoInteractions(announcementMappingService, executionService, candidates);
+        verifyNoInteractions(announcementMappingService, executionService, candidates, lhCollectionService);
     }
 }

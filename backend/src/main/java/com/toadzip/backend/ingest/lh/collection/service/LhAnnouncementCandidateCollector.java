@@ -8,9 +8,7 @@ import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver.Candidate;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallCounter;
 import com.toadzip.backend.ingest.collection.service.ExternalDataRateLimit;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.EmptyLhSupplyReplacementException;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallFailureException;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.IncompleteLhSupplyReplacementException;
 import com.toadzip.backend.ingest.lh.collection.repository.external.LhAnnouncementUnavailableException;
 import com.toadzip.backend.ingest.failure.service.ExternalDataFailureRecorder;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
@@ -38,9 +36,7 @@ public class LhAnnouncementCandidateCollector {
         try {
             storedRowCount = collectAndStore(targetSource, request, callCounter);
         }
-        catch (ExternalDataCallFailureException | EmptyLhDetailReplacementException
-                | EmptyLhSupplyReplacementException
-                | IncompleteLhSupplyReplacementException exception) {
+        catch (ExternalDataCallFailureException | EmptyLhDetailReplacementException exception) {
             return failedReport(targetSource, request, exception, callCounter);
         }
         catch (LhAnnouncementUnavailableException exception) {

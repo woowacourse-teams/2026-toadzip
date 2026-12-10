@@ -51,7 +51,7 @@ class LhOnlyAnnouncementSyncIntegrationTest {
     @BeforeEach
     void setUp() {
         jdbc.sql("""
-                TRUNCATE announcements, lh_announcement_catalog_entries, lh_announcement_query_sources,
+                TRUNCATE announcements, lh_announcement_catalog_entries, lh_announcement_query_sources, pending_collection_targets,
                     admin_data_changes, notification_outbox_events CASCADE
                 """).update();
     }
@@ -63,11 +63,6 @@ class LhOnlyAnnouncementSyncIntegrationTest {
                 "LH 전용 행복주택 입주자 모집", "공고중", today.format(CATALOG_DATE), today.format(CATALOG_DATE),
                 today.plusDays(10).format(CATALOG_DATE), "https://apply.lh.or.kr/P-LH-ONLY", ""), "{}")));
         when(catalogCollection.collect()).thenReturn(new ExternalDataCollectionReport("lh-announcement-catalog", 1, 0, 1));
-        when(lhApi.supply(any())).thenReturn(json("""
-                [{"resHeader":[{"SS_CODE":"Y"}]},
-                 {"dsList01":[{"SBD_LGO_NM":"LH 전용 단지","HTY_NNA":"59A","DDO_AR":"59.9800","SPL_AR":"80.0000",
-                   "HSH_CNT":"100","NOW_HSH_CNT":"10","LS_GMY":"30000000","MM_RFE":"200000"}]}]
-                """));
         when(lhApi.detail(any())).thenReturn(json("""
                 [{"resHeader":[{"SS_CODE":"Y"}]},
                  {"dsSbd":[{"LCC_NT_NM":"LH 전용 단지","LGDN_ADR":"경기도 화성시 동탄대로 900","HSH_CNT":"100"}]},
@@ -95,25 +90,27 @@ class LhOnlyAnnouncementSyncIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM myhome_announcement_source_rows")).isEqualTo(myHomeRows);
         assertThat(count("SELECT COUNT(*) FROM source_collection_records WHERE source = 'MYHOME_ANNOUNCEMENT'"))
                 .isEqualTo(myHomeRecords);
+        // LH 공급 API는 부르지 않으므로 공급 수집 기록이 생기지 않는다.
+        assertThat(count("SELECT COUNT(*) FROM source_collection_records WHERE source = 'LH_ANNOUNCEMENT_SUPPLY'"))
+                .isZero();
     }
 
     @Test
-    void 한_묶음의_공급이_호출_제한이면_그_묶음은_정제하지_않고_앞서_끝난_묶음만_정제한다() {
+    void 한_묶음의_상세가_호출_제한이면_그_묶음은_정제하지_않고_앞서_끝난_묶음만_정제한다() {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
         // 목록 수집은 실행 시작 뒤에 일어나므로 공고목록의 변경 시각은 이번 실행 안이다.
         when(catalogCollection.collect()).thenAnswer(invocation -> {
             catalog.store(List.of(entry("P-A", "A 행복주택 입주자 모집", today), entry("P-B", "B 행복주택 입주자 모집", today)));
             return new ExternalDataCollectionReport("lh-announcement-catalog", 2, 0, 2);
         });
-        when(lhApi.supply(any())).thenAnswer(invocation -> {
+        when(lhApi.detail(any())).thenAnswer(invocation -> {
             if (invocation.<com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery>getArgument(0)
                     .panId().equals("P-B")) {
                 throw new com.toadzip.backend.ingest.lh.collection.repository.external.LhAnnouncementUnavailableException(
                         "호출 제한", true);
             }
-            return supplyJson();
+            return detailJson(today);
         });
-        when(lhApi.detail(any())).thenReturn(detailJson(today));
         AtomicReference<Runnable> task = new AtomicReference<>();
         doAnswer(invocation -> {
             task.set(invocation.getArgument(0));
@@ -125,7 +122,7 @@ class LhOnlyAnnouncementSyncIntegrationTest {
 
         var result = query.find(accepted.executionId());
         assertThat(result.status()).isEqualTo(DataPipelineExecutionStatus.COMPLETED_WITH_SKIPS);
-        // 공급을 못 받은 묶음은 정제 대상에도 넣지 않는다.
+        // 상세를 못 받은 묶음은 정제 대상에도 넣지 않는다.
         assertThat(result.skippedSteps().getFirst().serverResponse().toString()).contains("targetCount=1");
         assertThat(announcements.findAllByLhPanIdOrderByIdAsc("P-A")).hasSize(1);
         assertThat(announcements.findAllByLhPanIdOrderByIdAsc("P-B")).isEmpty();
@@ -133,13 +130,12 @@ class LhOnlyAnnouncementSyncIntegrationTest {
     }
 
     @Test
-    void 공급은_받았지만_상세를_못_받은_묶음은_정제하지_않고_대기로_남긴다() {
+    void 상세를_못_받은_묶음은_정제하지_않고_대기로_남긴다() {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
         when(catalogCollection.collect()).thenAnswer(invocation -> {
             catalog.store(List.of(entry("P-A", "A 행복주택 입주자 모집", today), entry("P-B", "B 행복주택 입주자 모집", today)));
             return new ExternalDataCollectionReport("lh-announcement-catalog", 2, 0, 2);
         });
-        when(lhApi.supply(any())).thenReturn(supplyJson());
         when(lhApi.detail(any())).thenAnswer(invocation -> {
             if (invocation.<com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery>getArgument(0)
                     .panId().equals("P-B")) {
@@ -169,7 +165,6 @@ class LhOnlyAnnouncementSyncIntegrationTest {
             catalog.store(List.of(entry("P-A", "A 행복주택 입주자 모집", today)));
             return new ExternalDataCollectionReport("lh-announcement-catalog", 1, 0, 1);
         });
-        when(lhApi.supply(any())).thenReturn(supplyJson());
         when(lhApi.detail(any())).thenReturn(detailJson(today));
         // 수집 후보를 고를 때의 조회는 그대로 두고, 정제 서비스가 읽을 때만 실패시킨다.
         doAnswer(invocation -> {
@@ -192,7 +187,7 @@ class LhOnlyAnnouncementSyncIntegrationTest {
         var result = query.find(accepted.executionId());
         assertThat(result.status()).isEqualTo(DataPipelineExecutionStatus.FAILED);
         assertThat(result.failure().serverResponse()).as(String.valueOf(result.failure())).isNotNull();
-        assertThat(result.failure().serverResponse().toString()).contains("lh-announcement-supply", "lh-announcement-detail", "failedAnnouncementCount=1");
+        assertThat(result.failure().serverResponse().toString()).contains("lh-announcement-detail", "failedAnnouncementCount=1");
         assertThat(count("SELECT COUNT(*) FROM lh_announcement_query_sources")).isPositive();
         assertThat(announcements.findAllByLhPanIdOrderByIdAsc("P-A")).isEmpty();
     }
@@ -205,7 +200,6 @@ class LhOnlyAnnouncementSyncIntegrationTest {
                     endedEntry("P-OLD", "오래전 끝난 행복주택 입주자 모집", today.minusDays(400))));
             return new ExternalDataCollectionReport("lh-announcement-catalog", 2, 0, 2);
         });
-        when(lhApi.supply(any())).thenReturn(supplyJson());
         when(lhApi.detail(any())).thenReturn(detailJson(today));
         AtomicReference<Runnable> task = new AtomicReference<>();
         doAnswer(invocation -> {
@@ -232,14 +226,6 @@ class LhOnlyAnnouncementSyncIntegrationTest {
         return new Entry(new LhAnnouncementCatalogSnapshot(panId, "03", "06", "10", "063", name, "공고중",
                 today.format(CATALOG_DATE), today.format(CATALOG_DATE), today.plusDays(10).format(CATALOG_DATE),
                 "https://apply.lh.or.kr/" + panId, ""), "{}");
-    }
-
-    private tools.jackson.databind.JsonNode supplyJson() {
-        return json("""
-                [{"resHeader":[{"SS_CODE":"Y"}]},
-                 {"dsList01":[{"SBD_LGO_NM":"LH 단지","HTY_NNA":"59A","DDO_AR":"59.9800","SPL_AR":"80.0000",
-                   "HSH_CNT":"100","NOW_HSH_CNT":"10","LS_GMY":"30000000","MM_RFE":"200000"}]}]
-                """);
     }
 
     private tools.jackson.databind.JsonNode detailJson(LocalDate today) {

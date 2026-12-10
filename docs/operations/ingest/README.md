@@ -8,7 +8,7 @@
 |---|---|
 | [실행 제어](execution-controls.md) | 실행 키·중지·잠금과 수동 복구 조건 |
 | [수집 성능·계측](collection-performance.md) | 외부 호출·동시성·장애 차단과 메트릭 확인 |
-| [LH 품질 점검](lh-quality.md) | 공급 감소·누락 진단과 확인된 감소의 승인 |
+| [LH 품질 점검](lh-quality.md) | 요청 성공률·정보 충족률과 누락 진단 |
 | [주소 좌표 적재](location-import.md) | 위치정보요약DB 업로드와 단지 주소 일치분 선별 적재 |
 
 ## 관련 문서
