@@ -96,18 +96,9 @@ export type LhAnnouncementQuality = {
   }
   amounts: LhQualityCoverage
   schedules: { total: number; reviewed: number; withApplicationSchedule: number }
-  supplyCollection: LhQualityCollectionCoverage
   detailCollection: LhQualityCollectionCoverage
   unlinkedLhLeaseCatalogCount: number
   unlinkedLhCandidates: readonly { panId: string; sourceKey: string; changedAt: string }[]
-  preservedSourceRequestCount: number
-  preservedReasons: Record<string, number>
-  heldRequests: readonly {
-    requestDescription: string
-    reason: string
-    lastOccurredAt: string
-    proposedFingerprint: string | null
-  }[]
 }
 
 export async function getLhAnnouncementQuality(): Promise<LhAnnouncementQuality> {
@@ -120,29 +111,9 @@ export async function getLhAnnouncementQuality(): Promise<LhAnnouncementQuality>
   return body
 }
 
-export async function applyVerifiedLhSupplyReplacement(panId: string, request: {
-  requestDescription: string
-  proposedFingerprint: string
-  evidenceUrl: string
-  reason: string
-}): Promise<void> {
-  const csrfToken = await requestCsrfToken()
-  const response = await fetch(
-    `${apiBaseUrl}/api/admin/ingest/lh/announcements/supplies/${encodeURIComponent(panId)}/verified-replacement`,
-    {
-      method: 'POST', credentials: 'include',
-      headers: { 'Content-Type': 'application/json', [csrfToken.headerName]: csrfToken.token },
-      body: JSON.stringify(request),
-    },
-  )
-  const body = await readJson(response)
-  if (!response.ok) throw apiError(response.status, body)
-}
-
 function isLhAnnouncementQuality(value: unknown): value is LhAnnouncementQuality {
   if (!isRecord(value) || !isRecord(value.connection) || !isRecord(value.amounts)
-    || !isRecord(value.schedules) || !isRecord(value.supplyCollection)
-    || !isRecord(value.detailCollection) || !Array.isArray(value.heldRequests)
+    || !isRecord(value.schedules) || !isRecord(value.detailCollection)
     || !Array.isArray(value.unlinkedLhCandidates)) return false
   const count = (input: unknown) => typeof input === 'number' && Number.isSafeInteger(input) && input >= 0
   const counts = (input: unknown) => isRecord(input) && Object.values(input).every(count)
@@ -155,16 +126,11 @@ function isLhAnnouncementQuality(value: unknown): value is LhAnnouncementQuality
     && count(value.amounts.total) && count(value.amounts.fulfilled)
     && count(value.schedules.total) && count(value.schedules.reviewed)
     && count(value.schedules.withApplicationSchedule)
-    && collectionCoverage(value.supplyCollection) && collectionCoverage(value.detailCollection)
-    && count(value.unlinkedLhLeaseCatalogCount) && count(value.preservedSourceRequestCount)
+    && collectionCoverage(value.detailCollection)
+    && count(value.unlinkedLhLeaseCatalogCount)
     && value.unlinkedLhCandidates.every((candidate) => isRecord(candidate)
       && typeof candidate.panId === 'string' && typeof candidate.sourceKey === 'string'
       && typeof candidate.changedAt === 'string')
-    && counts(value.preservedReasons)
-    && value.heldRequests.every((held) => isRecord(held)
-      && typeof held.requestDescription === 'string' && typeof held.reason === 'string'
-      && typeof held.lastOccurredAt === 'string'
-      && (held.proposedFingerprint === null || typeof held.proposedFingerprint === 'string'))
 }
 
 export type LocationSummaryImportReport = {

@@ -9,13 +9,9 @@ public record LhAnnouncementQualityResponse(
         Connection connection,
         Coverage amounts,
         Schedule schedules,
-        CollectionCoverage supplyCollection,
         CollectionCoverage detailCollection,
         long unlinkedLhLeaseCatalogCount,
-        List<UnlinkedLhCandidate> unlinkedLhCandidates,
-        long preservedSourceRequestCount,
-        Map<String, Long> preservedReasons,
-        List<HeldRequest> heldRequests
+        List<UnlinkedLhCandidate> unlinkedLhCandidates
 ) {
 
     public record Coverage(long total, long fulfilled) {
@@ -29,10 +25,6 @@ public record LhAnnouncementQualityResponse(
     }
 
     public record CollectionCoverage(long totalRequests, long collectedRequests, Instant latestCollectedAt) {
-    }
-
-    public record HeldRequest(String requestDescription, String reason, Instant lastOccurredAt,
-                              String proposedFingerprint) {
     }
 
     public record UnlinkedLhCandidate(String panId, String sourceKey, Instant changedAt) {

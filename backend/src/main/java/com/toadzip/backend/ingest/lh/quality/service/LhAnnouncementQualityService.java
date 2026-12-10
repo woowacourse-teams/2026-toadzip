@@ -17,7 +17,6 @@ import com.toadzip.backend.ingest.lh.quality.repository.LhAnnouncementQualitySto
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -57,9 +56,7 @@ public class LhAnnouncementQualityService {
         List<Candidate> targets = candidateResolver.resolveCatalogTargets();
         Set<String> requestHashes = targets.stream()
                 .map(candidate -> candidate.request().requestHash()).collect(Collectors.toSet());
-        Set<String> linkedKeys = new HashSet<>();
-        linkedKeys.addAll(linkedKeys(targets, ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY));
-        linkedKeys.addAll(linkedKeys(targets, ExternalDataSource.LH_ANNOUNCEMENT_DETAIL));
+        Set<String> linkedKeys = linkedKeys(targets, ExternalDataSource.LH_ANNOUNCEMENT_DETAIL);
         Set<String> unlinkedCatalogSourceKeys = targets.stream()
                 .map(Candidate::sourceAnnouncementKey)
                 .filter(key -> !linkedKeys.contains(key))
@@ -68,7 +65,6 @@ public class LhAnnouncementQualityService {
         List<SupplySheet> sheets = supplies.read(announcements.findAllByProviderAndAdminDeletedFalse(AgencyCode.LH))
                 .values().stream().map(AnnouncementSupplies.AnnouncementSupply::sheet).toList();
         return store.snapshot(now, connection(sheets), amounts(sheets),
-                collectionCoverage(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY, requestHashes),
                 collectionCoverage(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, requestHashes),
                 unlinkedCatalogSourceKeys);
     }

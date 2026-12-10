@@ -132,10 +132,11 @@ it('검색·분류를 URL에 보존하고 페이지 이동 후 새 조회에서 
   expect(fetchSources).toHaveBeenLastCalledWith('MYHOME_ANNOUNCEMENT', '두꺼비', 0, expect.any(AbortSignal))
   fireEvent.click(screen.getByRole('button', { name: /^다음$/ }))
   await waitFor(() => expect(fetchSources).toHaveBeenLastCalledWith('MYHOME_ANNOUNCEMENT', '두꺼비', 1, expect.any(AbortSignal)))
-  fireEvent.click(screen.getByRole('tab', { name: 'LH 공고 공급' }))
-  fireEvent.change(screen.getByLabelText('이름·원천 식별자'), { target: { value: '  공급  ' } })
+  expect(screen.queryByRole('tab', { name: 'LH 공고 공급' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('tab', { name: 'LH 공고 상세' }))
+  fireEvent.change(screen.getByLabelText('이름·원천 식별자'), { target: { value: '  상세  ' } })
   fireEvent.click(screen.getByRole('button', { name: /^조회$/ }))
-  await waitFor(() => expect(fetchSources).toHaveBeenLastCalledWith('LH_ANNOUNCEMENT_SUPPLY', '공급', 0, expect.any(AbortSignal)))
+  await waitFor(() => expect(fetchSources).toHaveBeenLastCalledWith('LH_ANNOUNCEMENT_DETAIL', '상세', 0, expect.any(AbortSignal)))
 })
 
 it.each(['페이지 이동', '새로고침'])('%s 중 표와 스크롤 위치를 유지하고 새 결과로 바꾼다', async action => {
@@ -202,7 +203,7 @@ it.each(['분류', '검색어'])('%s 변경 후 새 조회 중에는 이전 원�
 it('원천별 탭을 키보드로 이동하고 선택한 분류를 조회한다', async () => {
   renderPage()
   await screen.findByText('두꺼비 단지')
-  expect(screen.getAllByRole('tab')).toHaveLength(8)
+  expect(screen.getAllByRole('tab')).toHaveLength(7)
   const first = screen.getByRole('tab', { name: '마이홈 단지' })
   expect(first).toHaveAttribute('aria-selected', 'true')
   fireEvent.keyDown(first, { key: 'ArrowRight' })

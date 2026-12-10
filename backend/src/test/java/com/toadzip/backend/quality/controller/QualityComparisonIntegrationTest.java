@@ -123,7 +123,7 @@ class QualityComparisonIntegrationTest {
         mvc.perform(get(root(id))).andExpect(status().isUnauthorized());
         var snapshot = detail(id, "type:" + type.getId());
         var body = json.writeValueAsString(Map.of("target", "type:" + type.getId(),
-                "snapshotToken", snapshot.get("snapshotToken").asText(), "category", "LH_ANNOUNCEMENT_SUPPLY",
+                "snapshotToken", snapshot.get("snapshotToken").asText(), "category", "LH_ANNOUNCEMENT_DETAIL",
                 "sourceKey", "wrong", "evidenceNote", "분류 검증"));
         mvc.perform(post(root(id) + "/sources").with(user("admin").roles("ADMIN"))
                 .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
