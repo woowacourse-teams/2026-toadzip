@@ -95,36 +95,6 @@ public class LhAnnouncementExternalCollectionService {
                 remaining.stream().map(Candidate::panId).collect(Collectors.toSet()));
     }
 
-    /** 최신 공고목록에 있는 LH 공고(panId)의 요청을 종료 정책과 관계없이 다시 받는다. */
-    public ExternalDataCollectionReport refresh(ExternalDataSource targetSource, String panId) {
-        IngestExecutionScope.requireHeld();
-        validateTargetSource(targetSource);
-        if (panId == null || panId.isBlank()) {
-            throw new InvalidIngestRequestException("LH 공고 ID는 필수입니다.");
-        }
-        String target = panId.strip();
-        log.info("{} 강제 갱신을 시작합니다: panId={}", targetSource.operation(), target);
-        List<Candidate> candidates = measurePreparation(targetSource, true,
-                () -> candidateResolver.resolveCatalogRequests().stream()
-                        .filter(candidate -> candidate.panId().equals(target))
-                        .toList());
-        if (candidates.isEmpty()) {
-            throw new InvalidIngestRequestException("최신 LH 공고목록에서 공고를 찾을 수 없습니다: panId=" + target);
-        }
-        ExternalDataCollectionReport report = collectCandidates(targetSource, candidates, true);
-        log.info(
-                "{} 강제 갱신을 완료했습니다: panId={}, storedRowCount={}, failedRequestCount={}, "
-                        + "externalApiCallCount={}, skippedRequestCount={}",
-                targetSource.operation(),
-                target,
-                report.storedRowCount(),
-                report.failedRequestCount(),
-                report.externalApiCallCount(),
-                report.skippedRequestCount()
-        );
-        return report;
-    }
-
     /** 공고목록에서 정한 수집 요청 하나를 다시 받는다. 공급 감소 보류를 승인한 뒤에 쓴다. */
     public ExternalDataCollectionReport refreshCatalogTarget(ExternalDataSource targetSource, String requestDescription) {
         IngestExecutionScope.requireHeld();

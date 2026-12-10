@@ -3,7 +3,7 @@ package com.toadzip.backend.ingest.lh.collection.controller;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -127,19 +127,13 @@ class LhAnnouncementCollectionControllerTest {
     }
 
     @Test
-    void LH_공고_ID로_LH_상세와_공급을_강제_갱신한다() throws Exception {
-        when(collectionService.refresh(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, "2026000123"))
-                .thenReturn(new ExternalDataCollectionReport("lh-announcement-detail", 1, 0, 1));
-        when(collectionService.refresh(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY, "2026000123"))
-                .thenReturn(new ExternalDataCollectionReport("lh-announcement-supply", 2, 0, 1));
-
+    void 공고_한_건의_LH_강제_갱신_API는_제공하지_않는다() throws Exception {
         mockMvc.perform(post("/api/admin/ingest/lh/announcements/details/2026000123/refresh"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.externalApiCallCount").value(1));
-
+                .andExpect(status().isNotFound());
         mockMvc.perform(post("/api/admin/ingest/lh/announcements/supplies/2026000123/refresh"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.externalApiCallCount").value(1));
+                .andExpect(status().isNotFound());
+
+        verifyNoInteractions(collectionService);
     }
 
     @Test
@@ -180,7 +174,6 @@ class LhAnnouncementCollectionControllerTest {
                                  "evidenceUrl":"https://apply.lh.or.kr/notice","reason":"철회 공고 확인"}
                                 """))
                 .andExpect(status().isOk());
-        verify(collectionService, never()).refresh(any(), any());
         // 화면은 encodeURIComponent로 `LH%3A100`을 보낸다.
         mockMvc.perform(post(URI.create("/api/admin/ingest/lh/announcements/supplies/LH%3A100/verified-replacement"))
                         .principal(() -> "operator")

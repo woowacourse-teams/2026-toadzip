@@ -97,31 +97,6 @@ describe('관리자 데이터 수집·정제 API', () => {
       'http://localhost:8080/api/admin/ingest/pipelines/executions/run%201', { credentials: 'include' },
     )
   })
-  it.each(['supplies', 'details'] as const)('%s 강제 재조회는 공고 ID, 세션과 CSRF를 전달한다', async (source) => {
-    const report = refreshReport()
-    const fetchMock = prepareFetch(report)
-    const { refreshLhAnnouncement } = await import('./api.ts')
-    await expect(refreshLhAnnouncement(source, 'myhome 1')).resolves.toEqual(report)
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      `http://localhost:8080/api/admin/ingest/lh/announcements/${source}/myhome%201/refresh`,
-      { method: 'POST', credentials: 'include', headers: { 'X-CUSTOM-CSRF': 'csrf-token' } },
-    )
-  })
-
-  it('강제 재조회 부분 실패 보고서를 오류 응답에 보존한다', async () => {
-    const report = { ...refreshReport(), failedRequestCount: 1 }
-    prepareFetch(report, 502)
-    const { refreshLhAnnouncement, DataPipelineApiError } = await import('./api.ts')
-    const error = await refreshLhAnnouncement('supplies', 'myhome-1').catch((cause) => cause)
-    expect(error).toBeInstanceOf(DataPipelineApiError)
-    expect(error).toMatchObject({ status: 502, serverResponse: report })
-  })
-
-  it('강제 재조회 결과의 잘못된 수치를 성공으로 반환하지 않는다', async () => {
-    prepareFetch({ ...refreshReport(), externalApiCallCount: -1 })
-    const { refreshLhAnnouncement } = await import('./api.ts')
-    await expect(refreshLhAnnouncement('details', 'myhome-1')).rejects.toThrow('재조회 응답 형식')
-  })
   it.each([
     ['COMPLEX_SYNC', 'complex-sync'], ['ANNOUNCEMENT_SYNC', 'announcement-sync'],
     ['SH_ANNOUNCEMENT_COLLECTION', 'sh-announcement-collection'],
@@ -356,12 +331,6 @@ it('실행 접수 정보가 빠지면 성공으로 표시하지 않는다', asyn
   const { registerReadyComplexes } = await import('./api.ts')
   await expect(registerReadyComplexes()).rejects.toThrow()
 })
-
-function refreshReport() {
-  return { operation: 'lh-announcement-supply', storedRowCount: 2, failedRequestCount: 0,
-    externalApiCallCount: 1, skippedRequestCount: 0, rateLimitedRequestCount: 0,
-    successfulRequestCount: 1, selectionFailedRequestCount: 0 }
-}
 
 function prepareFetch(data: unknown, status = 202) {
   vi.stubEnv('DEV', true)

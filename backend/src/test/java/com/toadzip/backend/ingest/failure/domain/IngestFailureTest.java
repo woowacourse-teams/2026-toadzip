@@ -5,8 +5,6 @@ import static com.toadzip.backend.ingest.failure.domain.IngestFailureStatus.RESO
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailure;
-import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailureReason;
 import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailure;
 import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailureReason;
 import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailure;
@@ -104,13 +102,6 @@ class IngestFailureTest {
                         MyHomeAnnouncementMappingFailure.create("other-source", "new", 2,
                                 MyHomeAnnouncementMappingFailureReason.COMPLEX_NOT_FOUND, "새 실패", OBSERVED_AT),
                         new String[]{"sourceAnnouncementIdentifier", "sourceHouseSerialNumber"}, new Object[]{"new", 2}
-                ),
-                Arguments.of(
-                        LhAnnouncementEnrichmentFailure.create("source", "old", "old-pan",
-                                LhAnnouncementEnrichmentFailureReason.INVALID_VALUE, "첫 실패", FIRST_AT),
-                        LhAnnouncementEnrichmentFailure.create("other-source", "new", "new-pan",
-                                LhAnnouncementEnrichmentFailureReason.ANNOUNCEMENT_NOT_FOUND, "새 실패", OBSERVED_AT),
-                        new String[]{"sourceAnnouncementIdentifier", "panId"}, new Object[]{"new", "new-pan"}
                 ),
                 Arguments.of(
                         LhHouseholdEnrichmentFailure.create("source", "서울", "국민임대", "old",
