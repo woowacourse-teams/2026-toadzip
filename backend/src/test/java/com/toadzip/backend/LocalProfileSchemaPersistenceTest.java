@@ -125,7 +125,7 @@ class LocalProfileSchemaPersistenceTest {
                                 "admin_announcement_imports", "original_json")),
                         () -> assertEquals(1, countColumn(connection,
                                 "lh_announcement_detail_source", "request_hash")),
-                        () -> assertEquals(1, countColumn(connection,
+                        () -> assertEquals(0, countColumn(connection,
                                 "lh_announcement_supply_source", "request_hash")),
                         () -> assertEquals(1, countColumn(connection,
                                 "lh_announcement_catalog_source", "present_in_latest_catalog"))
@@ -275,8 +275,8 @@ class LocalProfileSchemaPersistenceTest {
                         countRequestRows(connection, "lh_announcement_detail_rows", detailRequest.requestHash()));
                 assertTrue(history.next());
                 assertEquals("BASELINE:20260922.00," + versionedMigrationHistory(), history.getString(1));
-                assertEquals(1, countColumn(connection, "verified_lh_supply_replacements", "evidence_url"));
-                assertEquals(1, countColumn(connection, "lh_announcement_supply_rows", "source_id"));
+                assertEquals(0, countColumn(connection, "verified_lh_supply_replacements", "evidence_url"));
+                assertEquals(0, countColumn(connection, "lh_announcement_supply_rows", "source_id"));
                 assertEquals(0, countColumn(connection, "supply_rows", "total_supply_household_count"));
                 assertEquals(1, countColumn(connection, "admin_announcement_imports", "original_json"));
                 assertEquals(1, countColumn(connection, "notification_interest_events", "event_id"));
@@ -297,7 +297,7 @@ class LocalProfileSchemaPersistenceTest {
                 assertEquals(1, countColumn(connection, "supply_rows", "housing_type_name"));
                 assertEquals(1, countColumn(connection, "lh_announcement_detail_source", "request_hash"));
                 assertEquals(1, countColumn(connection, "lh_announcement_detail_rows", "winner_announcement_date"));
-                assertEquals(1, countColumn(connection, "lh_announcement_supply_source", "request_hash"));
+                assertEquals(0, countColumn(connection, "lh_announcement_supply_source", "request_hash"));
                 assertEquals("UNIQUE (source_id, source_order)",
                         constraintDefinition(connection, "lh_announcement_detail_rows_source_id_source_order_key"));
             }

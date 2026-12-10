@@ -78,8 +78,6 @@ public final class IngestSourceRows {
             case LH_ANNOUNCEMENT_DETAIL -> lhQuery(category, "lh_announcement_detail",
                     "CONCAT(q.pan_id, ':', q.request_hash, ':', r.dataset_type, ':', r.source_order)",
                     "COALESCE(r.complex_name, r.name, q.pan_id)");
-            case LH_ANNOUNCEMENT_SUPPLY -> lhQuery(category, "lh_announcement_supply",
-                    "CONCAT(q.pan_id, ':', q.request_hash, ':', r.source_order)", "r.complex_label");
         };
     }
 
