@@ -67,7 +67,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
     @MockitoBean private LhAnnouncementQueryApiRepository lhApi;
 
     private final AtomicReference<Runnable> task = new AtomicReference<>();
-    private final Set<String> suppliedPanIds = ConcurrentHashMap.newKeySet();
+    private final Set<String> detailedPanIds = ConcurrentHashMap.newKeySet();
 
     @BeforeEach
     void setUp() {
@@ -86,16 +86,12 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
                     entry("P-ENDED", today.minusDays(10))));
             return new ExternalDataCollectionReport("lh-announcement-catalog", 3, 0, 3);
         });
-        when(lhApi.supply(any())).thenAnswer(invocation -> {
-            suppliedPanIds.add(invocation.<LhAnnouncementQuery>getArgument(0).panId());
+        when(lhApi.detail(any())).thenAnswer(invocation -> {
+            detailedPanIds.add(invocation.<LhAnnouncementQuery>getArgument(0).panId());
             return json("""
-                    [{"resHeader":[{"SS_CODE":"Y"}]},{"dsList01":[{"SBD_LGO_NM":"LH 단지","HTY_NNA":"59A",
-                      "DDO_AR":"59.9800","SPL_AR":"80.0000","HSH_CNT":"100","NOW_HSH_CNT":"10"}]}]
+                    [{"resHeader":[{"SS_CODE":"Y"}]},{"dsSbd":[{"LCC_NT_NM":"LH 단지","HSH_CNT":"100"}]}]
                     """);
         });
-        when(lhApi.detail(any())).thenReturn(json("""
-                [{"resHeader":[{"SS_CODE":"Y"}]},{"dsSbd":[{"LCC_NT_NM":"LH 단지","HSH_CNT":"100"}]}]
-                """));
     }
 
     /** 같은 DB를 쓰는 다른 테스트 컨텍스트가 환경 변수 기본값을 읽도록 행을 남기지 않는다. */
@@ -144,7 +140,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
         assertThat(started.getScheduledAt()).isNotNull();
         assertThat(started.getCollectionScope().name()).isEqualTo("INCREMENTAL");
         task.get().run();
-        assertThat(suppliedPanIds).containsExactlyInAnyOrder("P-OPEN", "P-JUST-CLOSED");
+        assertThat(detailedPanIds).containsExactlyInAnyOrder("P-OPEN", "P-JUST-CLOSED");
         assertThat(latest(DataPipelineType.ANNOUNCEMENT_SYNC).getStatus().isSuccessful()).isTrue();
     }
 
@@ -157,7 +153,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
 
         assertThat(latest(DataPipelineType.ANNOUNCEMENT_SYNC).getCollectionScope().name()).isEqualTo("FULL");
         task.get().run();
-        assertThat(suppliedPanIds).containsExactlyInAnyOrder("P-OPEN", "P-JUST-CLOSED", "P-ENDED");
+        assertThat(detailedPanIds).containsExactlyInAnyOrder("P-OPEN", "P-JUST-CLOSED", "P-ENDED");
     }
 
     @Test

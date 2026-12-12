@@ -13,8 +13,8 @@ public record LhAnnouncementCollectionRequest(
 ) implements SourceCollectionRequest {
 
     public LhAnnouncementCollectionRequest {
-        if (source != CollectionSource.LH_ANNOUNCEMENT_SUPPLY && source != CollectionSource.LH_ANNOUNCEMENT_DETAIL
-                || query == null || collectionVersion < 1 || startedAt == null) {
+        if (source != CollectionSource.LH_ANNOUNCEMENT_DETAIL || query == null || collectionVersion < 1
+                || startedAt == null) {
             throw new IllegalArgumentException("LH 공고 수집 조건이 올바르지 않습니다.");
         }
         startedAt = startedAt.truncatedTo(ChronoUnit.MICROS);

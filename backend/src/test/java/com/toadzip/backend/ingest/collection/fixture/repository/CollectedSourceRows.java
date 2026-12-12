@@ -84,7 +84,7 @@ public class CollectedSourceRows {
     public void clear() {
         entities.clear();
         for (String table : List.of("myhome_announcement_source_rows", "myhome_complex_source_rows",
-                "lh_lease_catalog_source_rows", "lh_announcement_supply_rows", "lh_announcement_detail_rows",
+                "lh_lease_catalog_source_rows", "lh_announcement_detail_rows",
                 "lh_announcement_query_parameters", "myhome_announcement_source_bundles",
                 "myhome_complex_source_bundles", "myhome_complex_source_regions", "lh_lease_catalog_source_bundles",
                 "lh_announcement_catalog_entries", "lh_announcement_query_sources", "lh_announcement_collection_links",
@@ -159,7 +159,6 @@ public class CollectedSourceRows {
                     .params(values.get("collected_at"), record("LH_LEASE_CATALOG")).query(Long.class).single();
         }
         String source = "LH_ANNOUNCEMENT_DETAIL";
-        if (table.equals("lh_announcement_supply_rows")) { source = "LH_ANNOUNCEMENT_SUPPLY"; }
         String pan = (String) values.remove("pan_id");
         String hash = (String) values.remove("request_hash");
         var query = new LhAnnouncementQuery(pan, "03", "06", "07", "062");

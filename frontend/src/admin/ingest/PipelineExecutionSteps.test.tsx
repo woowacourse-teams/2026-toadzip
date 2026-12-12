@@ -89,6 +89,14 @@ describe('v2 공통 단계 표시', () => {
     ])
   })
 
+  it('공급 수집 없이 끝난 공고 수집 이력은 목록과 상세 두 단계만 보여 준다', () => {
+    show(execution({ type: 'ANNOUNCEMENT_COLLECTION', status: 'COMPLETED', currentStepName: null, totalStepCount: 2,
+      completedSteps: ['LH 공고 목록 수집', 'LH 공고 상세 원본 수집'] }))
+    expect(within(screen.getByRole('list', { name: '실행 단계' })).getAllByRole('button').map(item => item.getAttribute('aria-label'))).toEqual([
+      'LH 공고 목록 수집 성공', 'LH 공고 상세 원본 수집 성공',
+    ])
+  })
+
   it('옛 정제 단계로 끝난 지난 공고 정제 이력은 기록된 옛 단계 이름으로 보여 준다', () => {
     show(execution({ type: 'ANNOUNCEMENT_REFINEMENT', status: 'COMPLETED_WARNINGS', currentStepName: null,
       completedSteps: ['마이홈 공고 정제', 'LH 공고 상세·공급 정보 보강'],

@@ -57,10 +57,10 @@ class LhAnnouncementCollectionProgressTransactionTest {
         );
         doThrow(new IllegalStateException("실패 기록 갱신 실패"))
                 .when(failureRecorder)
-                .resolve(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY, candidate.requestDescription());
+                .resolve(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, candidate.requestDescription());
 
         assertThatThrownBy(() -> progressManager.recordLinked(
-                ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY, candidate
+                ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, candidate
         ))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("실패 기록 갱신 실패");

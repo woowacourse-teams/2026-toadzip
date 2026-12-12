@@ -73,8 +73,7 @@ public class LhAnnouncementQuerySource {
     private SourceCollectionRecord lastCollectionRecord;
 
     public static LhAnnouncementQuerySource create(CollectionSource collectionSource, LhAnnouncementQuery query) {
-        if (collectionSource != CollectionSource.LH_ANNOUNCEMENT_SUPPLY
-                && collectionSource != CollectionSource.LH_ANNOUNCEMENT_DETAIL || query == null) {
+        if (collectionSource != CollectionSource.LH_ANNOUNCEMENT_DETAIL || query == null) {
             throw new IllegalArgumentException("LH 공고 수집 조건이 올바르지 않습니다.");
         }
         LhAnnouncementQuerySource source = new LhAnnouncementQuerySource();

@@ -11,8 +11,6 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnn
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
 import com.toadzip.backend.ingest.lh.collection.detail.repository.LhAnnouncementDetailSourceReader;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
-import com.toadzip.backend.ingest.lh.collection.supply.repository.LhAnnouncementSupplySourceReader;
 import com.toadzip.backend.ingest.lh.refinement.domain.LhRentalTypes;
 import com.toadzip.backend.ingest.lh.refinement.domain.LhRevisionName;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
@@ -40,7 +38,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * LH 공고목록·공급·상세로 공고 하나를 정제한다. 같은 LH 공고 ID의 휴지통이 아닌 가장 작은 ID 공고를 이어받고, 없으면 `LH:{공고 ID}`로 만든다.
+ * LH 공고목록·상세로 공고 하나를 정제한다. 같은 LH 공고 ID의 휴지통이 아닌 가장 작은 ID 공고를 이어받고, 없으면 `LH:{공고 ID}`로 만든다.
  * 관리자가 고친 공고 값과 확정한 접수 기간은 덮지 않는다. 단지·주택형은 만들거나 바꾸지 않는다. 공고일이 7일 넘게 지난 새 공고는 알리지 않는다.
  */
 @Component
@@ -51,7 +49,6 @@ class LhAnnouncementRefiner {
     private static final int LATE_ARRIVAL_DAYS = 7;
 
     private final AnnouncementRepository announcements;
-    private final LhAnnouncementSupplySourceReader supplySources;
     private final LhAnnouncementDetailSourceReader detailSources;
     private final LhAnnouncementEnrichmentMapper mapper;
     private final LhScheduleAttachmentWriter scheduleWriter;
@@ -68,8 +65,6 @@ class LhAnnouncementRefiner {
         if (details.isEmpty()) {
             return Outcome.SOURCES_MISSING;
         }
-        List<LhAnnouncementSupplySourceView> supplies = supplySources.findAllByPanIdAndRequestHashOrderBySourceOrderAsc(
-                request.panId(), requestHash);
         Optional<RentalType> supplyType = LhRentalTypes.productType(catalog.getAnnouncementTypeCode(),
                 catalog.getSupplyInfoTypeCode());
         if (supplyType.isEmpty()) {
@@ -97,8 +92,8 @@ class LhAnnouncementRefiner {
         scheduleWriter.write(announcement, data);
         announcement.observeSourceValues(sourceValues(catalog, supplyType.get(), data));
         linkRevision(announcement, tally);
-        // LH 공급 원천은 준비 단지의 이름을 얻는 데만 쓴다. 세대수·주택형·금액은 공고문 PDF에서만 읽는다.
-        complexLinker.observe(announcement, detailComplexes(details), supplies, supplyType.get(), index,
+        // 세대수·주택형·금액은 공고문 PDF에서만 읽는다.
+        complexLinker.observe(announcement, detailComplexes(details), supplyType.get(), index,
                 tally.complexes);
         if (existing.isPresent()) {
             return Outcome.ADOPTED;
@@ -252,7 +247,7 @@ class LhAnnouncementRefiner {
         WINNER_DATE_MISSING,
         TRASHED;
 
-        /** 상세·공급 원천이 아직 채워지지 않아 공고를 만들지 못했으면, 다시 받으면 달라질 수 있다. */
+        /** 상세 원천이 아직 채워지지 않아 공고를 만들지 못했으면, 다시 받으면 달라질 수 있다. */
         boolean waitsForSources() {
             return this == SOURCES_MISSING || this == VALUES_MISSING || this == WINNER_DATE_MISSING;
         }

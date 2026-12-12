@@ -17,6 +17,7 @@ import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+// 공급 수집은 지웠지만 테이블은 다음 마이그레이션에서 지운다. 그때까지 테스트 스키마(ddl-auto)에도 표를 두려고 매핑만 남긴다.
 @Getter
 @Entity
 @Table(name = "lh_announcement_supply_rows", uniqueConstraints = @UniqueConstraint(
@@ -60,34 +61,4 @@ public class LhAnnouncementSupplyRow {
 
     @Column(columnDefinition = "text")
     private String monthlyRentText;
-
-    public static LhAnnouncementSupplyRow from(
-            LhAnnouncementQuerySource source, int order, LhAnnouncementSupplySourceSnapshot snapshot
-    ) {
-        LhAnnouncementSupplyRow row = new LhAnnouncementSupplyRow();
-        row.source = source;
-        row.sourceOrder = order;
-        row.collectedAt = source.getCollectedAt();
-        row.complexLabel = snapshot.complexLabel();
-        row.typeName = snapshot.typeName();
-        row.exclusiveArea = snapshot.exclusiveArea();
-        row.supplyArea = snapshot.supplyArea();
-        row.totalUnitCount = snapshot.totalUnitCount();
-        row.suppliedUnitCount = snapshot.suppliedUnitCount();
-        row.depositText = snapshot.depositText();
-        row.monthlyRentText = snapshot.monthlyRentText();
-        return row;
-    }
-
-    public LhAnnouncementSupplySourceSnapshot snapshot() {
-        return new LhAnnouncementSupplySourceSnapshot(
-                complexLabel,
-                typeName,
-                exclusiveArea,
-                supplyArea,
-                totalUnitCount,
-                suppliedUnitCount,
-                depositText,
-                monthlyRentText);
-    }
 }

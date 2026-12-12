@@ -73,9 +73,6 @@ class DataPipelineStepExecutor {
             case COLLECT_LH_ANNOUNCEMENT_CATALOG -> resultAdapter.adapt(
                     lhAnnouncementCatalogCollectionService.collect()
             );
-            case COLLECT_LH_ANNOUNCEMENT_SUPPLIES -> resultAdapter.adapt(
-                    collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY)
-            );
             case COLLECT_LH_ANNOUNCEMENT_DETAILS -> resultAdapter.adapt(
                     collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL)
             );
@@ -83,7 +80,8 @@ class DataPipelineStepExecutor {
             case ENRICH_LH_HOUSING_TYPE_HOUSEHOLDS -> resultAdapter.adapt(
                     householdEnrichmentService.enrichAll()
             );
-            case COLLECT_MYHOME_ANNOUNCEMENTS, MAP_MYHOME_ANNOUNCEMENTS, ENRICH_LH_ANNOUNCEMENTS,
+            case COLLECT_MYHOME_ANNOUNCEMENTS, COLLECT_LH_ANNOUNCEMENT_SUPPLIES, MAP_MYHOME_ANNOUNCEMENTS,
+                 ENRICH_LH_ANNOUNCEMENTS,
                  COLLECT_SH_ANNOUNCEMENTS, MAP_SH_ANNOUNCEMENTS, COLLECT_GH_ANNOUNCEMENTS, MAP_GH_ANNOUNCEMENTS -> throw new IllegalStateException(
                     "지원을 종료한 단계는 실행하지 않습니다: " + step
             );
@@ -97,9 +95,9 @@ class DataPipelineStepExecutor {
         var collection = collecting(() -> collectionService.collectBundles(refinement::refineBundle),
                 refinement::abandon);
         refinement.finish(executionStartedAt(), collection.selectedPanIds(),
-                collection.supply().failedRequestCount() + collection.detail().failedRequestCount() == 0);
+                collection.detail().failedRequestCount() == 0);
         return resultAdapter.adapt(new LhCollectionRefinementReport(
-                collection.supply(), collection.detail(), refinement.report(),
+                collection.detail(), refinement.report(),
                 !IngestExecutionScope.isIncrementalCollection()));
     }
 

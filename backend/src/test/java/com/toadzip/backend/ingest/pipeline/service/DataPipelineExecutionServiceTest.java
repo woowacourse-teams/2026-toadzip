@@ -344,10 +344,10 @@ class DataPipelineExecutionServiceTest {
         assertThat(started.scheduledAt()).isNull();
         assertThat(started.upstreamExecutionId()).isNull();
         assertThat(status.status()).isEqualTo(DataPipelineExecutionStatus.COMPLETED);
-        assertThat(status.completedSteps()).hasSize(3);
+        assertThat(status.completedSteps()).hasSize(2);
         verify(lease).close();
-        verify(executionStateService, times(3)).startStep(any(), any());
-        verify(executionStateService, times(3)).completeStep(any(), any(), any());
+        verify(executionStateService, times(2)).startStep(any(), any());
+        verify(executionStateService, times(2)).completeStep(any(), any(), any());
         verify(executionStateService).complete(any(), any());
     }
 
@@ -520,12 +520,6 @@ class DataPipelineExecutionServiceTest {
                     "외부 API 호출 제한에 도달해 이 단계를 건너뛰었습니다.",
                     serverResponse
             );
-            executionStateService.startStep(executionId, DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES);
-            executionStateService.completeStep(
-                    executionId,
-                    DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES,
-                    "{\"collectedSourceRowCount\":1}"
-            );
             executionStateService.startStep(executionId, DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS);
             executionStateService.completeStep(
                     executionId,
@@ -539,8 +533,8 @@ class DataPipelineExecutionServiceTest {
         var status = query.findLatest(DataPipelineType.ANNOUNCEMENT_COLLECTION);
 
         assertThat(status.status()).isEqualTo(DataPipelineExecutionStatus.COMPLETED_WITH_SKIPS);
-        assertThat(status.completedSteps()).hasSize(2);
-        assertThat(status.completedStepResults()).hasSize(2);
+        assertThat(status.completedSteps()).hasSize(1);
+        assertThat(status.completedStepResults()).hasSize(1);
         assertThat(status.completedStepResults().getFirst().report())
                 .isEqualTo(Map.of("collectedSourceRowCount", 1));
         assertThat(status.skippedSteps()).singleElement().satisfies(skipped -> {

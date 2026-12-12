@@ -111,7 +111,7 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
 
         assertThat(response.currentStepName()).isEqualTo("마이홈 공고 수집");
         assertThat(response.currentStepIndex()).isZero();
-        assertThat(response.totalStepCount()).isEqualTo(3);
+        assertThat(response.totalStepCount()).isEqualTo(2);
         assertThat(response.failure().stepName()).isEqualTo("마이홈 공고 수집");
     }
 
@@ -211,9 +211,6 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
         when(catalogService.collect()).thenReturn(
                 new ExternalDataCollectionReport("lh-announcement-catalog", 2, 1, 3)
         );
-        when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY)).thenReturn(
-                ExternalDataCollectionReport.empty("lh-announcement-supply")
-        );
         when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL)).thenReturn(
                 ExternalDataCollectionReport.empty("lh-announcement-detail")
         );
@@ -232,10 +229,8 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
         assertThat(execution.getFailureServerResponse())
                 .contains("\"failedRequestCount\":1");
         assertThat(execution.getCompletedSteps()).containsExactly(
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES,
                 DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS
         );
-        verify(collectionService).collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
         verify(collectionService).collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL);
         verify(lease).close();
     }
@@ -248,10 +243,6 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
         when(catalogService.collect()).thenReturn(
                 new ExternalDataCollectionReport("lh-announcement-catalog", 0, 1, 1),
                 ExternalDataCollectionReport.empty("lh-announcement-catalog")
-        );
-        when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY)).thenReturn(
-                new ExternalDataCollectionReport("lh-announcement-supply", 0, 1, 1),
-                ExternalDataCollectionReport.empty("lh-announcement-supply")
         );
         when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL)).thenReturn(
                 new ExternalDataCollectionReport("lh-announcement-detail", 0, 1, 1),
@@ -269,7 +260,6 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
         assertThat(first.getFailedStep()).isEqualTo(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG);
         assertThat(first.getPartiallyFailedSteps()).extracting("step").containsExactly(
                 DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG,
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES,
                 DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS
         );
         assertThat(first.getCompletedSteps()).isEmpty();
@@ -292,7 +282,6 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
         when(run.report()).thenReturn(lhRefinementReport());
         when(refinementService.begin()).thenReturn(run);
         when(collectionService.collectBundles(any())).thenReturn(new LhAnnouncementSharedRequestCollector.BundleReport(
-                ExternalDataCollectionReport.empty("lh-announcement-supply"),
                 new ExternalDataCollectionReport("lh-announcement-detail", 1, 1, 1)));
         var service = service(runner(catalogService, collectionService, refinementService),
                 mock(WriteOwnershipLock.Lease.class));
@@ -329,7 +318,6 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
         when(run.report()).thenReturn(failedLhRefinementReport(failedCount));
         when(refinementService.begin()).thenReturn(run);
         when(collectionService.collectBundles(any())).thenReturn(new LhAnnouncementSharedRequestCollector.BundleReport(
-                ExternalDataCollectionReport.empty("lh-announcement-supply"),
                 ExternalDataCollectionReport.empty("lh-announcement-detail")));
         var service = service(runner(successfulCatalogService(), collectionService, refinementService),
                 mock(WriteOwnershipLock.Lease.class));
