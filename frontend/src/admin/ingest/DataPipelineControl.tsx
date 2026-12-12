@@ -351,9 +351,9 @@ export function DataPipelineControl({ domain, history, onShowHistory }: {
     </>}
   </section>
   {history}
-  {/* LH 공급 감소 보류 승인은 이 메뉴에서만 할 수 있어 지우지 않고 맨 아래에 접어 둔다. */}
+  {/* LH 데이터 품질은 자주 보는 화면이 아니라 맨 아래에 접어 둔다. */}
   {!activeType && <details className={workflow.quality} open={qualityOpen} onToggle={event => setQualityOpen(event.currentTarget.open)}>
-    <summary>LH 데이터 품질·공급 감소 보류 확인<AdminIcon name="chevronDown" size={16} className={workflow.qualityChevron} /></summary>
+    <summary>LH 데이터 품질<AdminIcon name="chevronDown" size={16} className={workflow.qualityChevron} /></summary>
     {qualityOpen && <LhAnnouncementQualityPanel collectionExecution={latestCollectionExecution(
       pipelineStates.ANNOUNCEMENT_SYNC.execution, pipelineStates.ANNOUNCEMENT_COLLECTION.execution)} />}
   </details>}

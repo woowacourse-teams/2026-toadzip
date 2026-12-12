@@ -1,10 +1,8 @@
 package com.toadzip.backend.ingest.lh.quality.repository;
 
-import com.toadzip.backend.ingest.lh.collection.supply.domain.HeldLhSupplyReplacement;
 import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.CollectionCoverage;
 import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.Connection;
 import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.Coverage;
-import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.HeldRequest;
 import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.Schedule;
 import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.UnlinkedLhCandidate;
 import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse;
@@ -12,9 +10,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -30,20 +26,15 @@ public class LhAnnouncementQualityStore {
 
     /** connection·amounts는 공급 읽기 입구로 센 공고 공급행 값이다(확정한 공고의 정본. 확정 전 공고는 공급행이 없다). */
     public LhAnnouncementQualityResponse snapshot(Instant observedAt, Connection connection, Coverage amounts,
-            CollectionCoverage supplyCollectionCoverage, CollectionCoverage detailCollectionCoverage,
-            Set<String> unlinkedCatalogSourceKeys) {
+            CollectionCoverage detailCollectionCoverage, Set<String> unlinkedCatalogSourceKeys) {
         return new LhAnnouncementQualityResponse(
                 observedAt,
                 connection,
                 amounts,
                 schedules(),
-                supplyCollectionCoverage,
                 detailCollectionCoverage,
                 unlinkedCatalogSourceKeys.size(),
-                unlinkedLhCandidates(unlinkedCatalogSourceKeys),
-                preservedSourceRequestCount(),
-                preservedReasons(),
-                heldRequests()
+                unlinkedLhCandidates(unlinkedCatalogSourceKeys)
         );
     }
 
@@ -75,47 +66,6 @@ public class LhAnnouncementQualityStore {
                 .query((result, index) -> new UnlinkedLhCandidate(
                         result.getString("pan_id"), result.getString("source_key"), instant(result, "changed_at")
                 )).list();
-    }
-
-    private long preservedSourceRequestCount() {
-        return jdbc.sql("""
-                SELECT COUNT(*) FROM external_data_collection_failures failure
-                WHERE failure.source = 'LH_ANNOUNCEMENT_SUPPLY' AND failure.status = 'PENDING'
-                  AND failure.error_type IN (:errorTypes)
-                """).param("errorTypes", HeldLhSupplyReplacement.errorTypes()).query(Long.class).single();
-    }
-
-    private Map<String, Long> preservedReasons() {
-        Map<String, Long> reasons = new LinkedHashMap<>();
-        jdbc.sql("""
-                SELECT failure.error_type, COUNT(*) AS request_count
-                FROM external_data_collection_failures failure
-                WHERE failure.source = 'LH_ANNOUNCEMENT_SUPPLY' AND failure.status = 'PENDING'
-                  AND failure.error_type IN (:errorTypes)
-                GROUP BY failure.error_type ORDER BY failure.error_type
-                """).param("errorTypes", HeldLhSupplyReplacement.errorTypes()).query((result, index) -> {
-            reasons.put(result.getString("error_type"), result.getLong("request_count"));
-            return true;
-        }).list();
-        return reasons;
-    }
-
-    private List<HeldRequest> heldRequests() {
-        return jdbc.sql("""
-                SELECT request_description, reason, error_type, last_occurred_at
-                FROM external_data_collection_failures
-                WHERE source = 'LH_ANNOUNCEMENT_SUPPLY' AND status = 'PENDING'
-                  AND error_type IN (:errorTypes)
-                ORDER BY last_occurred_at DESC, id DESC LIMIT 50
-                """).param("errorTypes", HeldLhSupplyReplacement.errorTypes()).query((result, index) -> new HeldRequest(
-                result.getString("request_description"), result.getString("reason"),
-                instant(result, "last_occurred_at"), fingerprint(result)
-        )).list();
-    }
-
-    private String fingerprint(ResultSet result) throws SQLException {
-        return HeldLhSupplyReplacement.proposedFingerprint(result.getString("error_type"), result.getString("reason"))
-                .orElse(null);
     }
 
     private Instant instant(ResultSet result, String column) throws SQLException {
