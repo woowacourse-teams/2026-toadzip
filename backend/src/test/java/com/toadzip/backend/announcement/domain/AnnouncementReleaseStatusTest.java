@@ -3,10 +3,14 @@ package com.toadzip.backend.announcement.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class AnnouncementReleaseStatusTest {
 
@@ -46,6 +50,22 @@ class AnnouncementReleaseStatusTest {
         assertThat(announcement.isPublished()).isFalse();
     }
 
+    /**
+     * 공개 요건 다섯 값 중 하나만 빠져도 공개하지 못한다. 미확정 공고는 모집유형을 늘 비운 채 들어오고 관리자 저장은 다섯 값을 한꺼번에 채우므로
+     * 도메인 경로로는 하나만 빈 공고를 만들 수 없다. 그래서 요건 판단 자체를 보려고 채운 공고에서 값 하나를 직접 비운다.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"applicationStartDate", "applicationEndDate", "winnerAnnouncementDate", "supplyType",
+            "recruitmentType"})
+    void 공개_요건_중_하나만_빠져도_공개하지_못한다(String missing) {
+        Announcement announcement = unconfirmed();
+        announcement.reviseByAdmin(revision());
+        ReflectionTestUtils.setField(announcement, missing, null);
+
+        assertThat(announcement.hasPublishRequirements()).isFalse();
+        assertThatThrownBy(announcement::publish).isInstanceOf(IllegalStateException.class);
+    }
+
     @Test
     void 공개된_공고의_관리자_보정은_공개_상태를_바꾸지_않는다() {
         Announcement published = revision();
@@ -61,9 +81,15 @@ class AnnouncementReleaseStatusTest {
     }
 
     private Announcement revision() {
-        return Announcement.create("SH:1", null, null, "SH 공고", AnnouncementPublicationType.ORIGINAL,
-                RentalType.HAPPY_HOUSING, RecruitmentType.NEW, AgencyCode.SH, LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14), LocalDate.of(2026, 9, 1),
-                "https://example.com/sh/1", null, 0L, null);
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("SH:1")
+                .name("SH 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .provider(AgencyCode.SH)
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/sh/1")
+                .build();
     }
 }
