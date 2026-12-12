@@ -2,8 +2,8 @@ package com.toadzip.backend.ingest.failure.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailure;
-import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailureReason;
+import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailure;
+import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailureReason;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -85,10 +85,10 @@ class IngestFailureReconcilerTest {
         assertThat(created).isEmpty();
     }
 
-    private LhAnnouncementEnrichmentFailure failure(String detail) {
-        return LhAnnouncementEnrichmentFailure.create(
-                "source-1", "announcement-1", "pan-1",
-                LhAnnouncementEnrichmentFailureReason.INVALID_VALUE, detail, NOW
+    private MyHomeAnnouncementMappingFailure failure(String detail) {
+        return MyHomeAnnouncementMappingFailure.create(
+                "source-1", "announcement-1", 1,
+                MyHomeAnnouncementMappingFailureReason.INVALID_VALUE, detail, NOW
         );
     }
 }

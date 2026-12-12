@@ -1,6 +1,5 @@
 package com.toadzip.backend.ingest.failure.repository;
 
-import static com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailureReason.ANNOUNCEMENT_NOT_FOUND;
 import static com.toadzip.backend.ingest.failure.domain.IngestFailureStatus.PENDING;
 import static com.toadzip.backend.ingest.failure.domain.IngestFailureStatus.RESOLVED;
 import static com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailureReason.COMPLEX_NOT_FOUND;
@@ -10,9 +9,6 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.toadzip.backend.global.config.ClockConfig;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
-import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailure;
-import com.toadzip.backend.ingest.lh.enrichment.repository.LhAnnouncementEnrichmentFailureRepository;
-import com.toadzip.backend.ingest.lh.enrichment.repository.LhAnnouncementEnrichmentFailureStore;
 import com.toadzip.backend.ingest.lh.enrichment.repository.LhHouseholdEnrichmentFailureRepository;
 import com.toadzip.backend.ingest.failure.domain.ExternalDataCollectionFailure;
 import com.toadzip.backend.ingest.failure.domain.ExternalDataFailureStatus;
@@ -39,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 @DataJpaTest(showSql = false)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({ExternalDataFailureStore.class, MyHomeAnnouncementMappingFailureStore.class,
-        MyHomeComplexMappingFailureStore.class, LhAnnouncementEnrichmentFailureStore.class, ClockConfig.class})
+        MyHomeComplexMappingFailureStore.class, ClockConfig.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ActiveProfiles("test")
 class IngestFailureLifecycleIntegrationTest {
@@ -57,12 +53,6 @@ class IngestFailureLifecycleIntegrationTest {
     private MyHomeComplexMappingFailureRepository complexRepository;
 
     @Autowired
-    private LhAnnouncementEnrichmentFailureStore enrichmentStore;
-
-    @Autowired
-    private LhAnnouncementEnrichmentFailureRepository enrichmentRepository;
-
-    @Autowired
     private ExternalDataFailureStore externalFailureStore;
 
     @Autowired
@@ -75,7 +65,6 @@ class IngestFailureLifecycleIntegrationTest {
     void setUp() {
         externalFailureRepository.deleteAllInBatch();
         householdFailureRepository.deleteAllInBatch();
-        enrichmentRepository.deleteAllInBatch();
         announcementRepository.deleteAllInBatch();
         complexRepository.deleteAllInBatch();
     }
@@ -195,21 +184,6 @@ class IngestFailureLifecycleIntegrationTest {
                 .extracting(MyHomeComplexMappingFailure::getSourceComplexIdentifier,
                         MyHomeComplexMappingFailure::getStatus)
                 .containsExactlyInAnyOrder(tuple("complex-a", PENDING), tuple("complex-b", PENDING));
-    }
-
-    @Test
-    void LH_보강_실패가_다음_실행에서_사라지면_이력을_삭제하지_않고_해결한다() {
-        enrichmentStore.reconcileAfterRun(List.of(LhAnnouncementEnrichmentFailure.create(
-                "source-key", "announcement-id", "pan-id", ANNOUNCEMENT_NOT_FOUND,
-                "공고 없음", Instant.parse("2026-09-19T00:00:00Z")
-        )), null);
-
-        enrichmentStore.reconcileAfterRun(List.of(), null);
-
-        assertThat(enrichmentRepository.findAll()).singleElement().satisfies(failure -> {
-            assertThat(failure.getStatus()).isEqualTo(RESOLVED);
-            assertThat(failure.getLastResolvedAt()).isNotNull();
-        });
     }
 
     private MyHomeAnnouncementMappingFailure announcementFailure(

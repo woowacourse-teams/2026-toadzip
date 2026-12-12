@@ -21,11 +21,8 @@ import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupp
 import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
 import com.toadzip.backend.ingest.myhome.collection.announcement.domain.projection.MyHomeAnnouncementSourceView;
 import com.toadzip.backend.ingest.myhome.collection.complex.domain.projection.MyHomeComplexSourceView;
-import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailure;
-import com.toadzip.backend.ingest.lh.enrichment.domain.LhAnnouncementEnrichmentFailureReason;
 import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailure;
 import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailureReason;
-import com.toadzip.backend.ingest.lh.enrichment.repository.LhAnnouncementEnrichmentFailureRepository;
 import com.toadzip.backend.ingest.lh.enrichment.repository.LhHouseholdEnrichmentFailureRepository;
 import com.toadzip.backend.ingest.failure.domain.IngestFailure;
 import com.toadzip.backend.ingest.failure.domain.IngestFailureStatus;
@@ -154,12 +151,6 @@ class LocalProfileSchemaPersistenceTest {
                 "announcement", "announcement-id", 1, MyHomeAnnouncementMappingFailureReason.INVALID_VALUE,
                 "실패", occurredAt
         ), () -> announcementRepository.findAllByStatusOrderBySourceKeyAscIdAsc(
-                IngestFailureStatus.PENDING, PageRequest.of(0, 10)));
-        var enrichmentRepository = context.getBean(LhAnnouncementEnrichmentFailureRepository.class);
-        verifyFailurePersistence(enrichmentRepository, LhAnnouncementEnrichmentFailure.create(
-                "enrichment", "announcement-id", "pan-id", LhAnnouncementEnrichmentFailureReason.INVALID_VALUE,
-                "실패", occurredAt
-        ), () -> enrichmentRepository.findAllByStatusOrderBySourceKeyAscIdAsc(
                 IngestFailureStatus.PENDING, PageRequest.of(0, 10)));
         var householdRepository = context.getBean(LhHouseholdEnrichmentFailureRepository.class);
         verifyFailurePersistence(householdRepository, LhHouseholdEnrichmentFailure.create(

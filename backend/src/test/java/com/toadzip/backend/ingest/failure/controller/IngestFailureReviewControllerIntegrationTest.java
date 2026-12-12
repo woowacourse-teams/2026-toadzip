@@ -123,8 +123,6 @@ class IngestFailureReviewControllerIntegrationTest {
                 "COMPLEX_NOT_FOUND");
         stageFailure("myhome_announcement_mapping_failures", "announcement", "source_announcement_identifier",
                 "announcement", "COMPLEX_NOT_FOUND");
-        stageFailure("lh_announcement_enrichment_failures", "enrichment", "source_announcement_identifier",
-                "enrichment", "ANNOUNCEMENT_NOT_FOUND");
 
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN"))
                         .param("domain", "complex").param("status", "ALL").param("size", "2"))
@@ -138,7 +136,7 @@ class IngestFailureReviewControllerIntegrationTest {
                         .param("size", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items").isEmpty())
-                .andExpect(jsonPath("$.data.totalElements").value(6))
+                .andExpect(jsonPath("$.data.totalElements").value(5))
                 .andExpect(jsonPath("$.data.totalPages").value(3))
                 .andExpect(jsonPath("$.data.hasNext").value(false));
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN"))
@@ -148,6 +146,9 @@ class IngestFailureReviewControllerIntegrationTest {
                 .andExpect(jsonPath("$.data.totalElements").value(1));
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN"))
                         .param("domain", "complex").param("category", "household"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN"))
+                        .param("domain", "announcement").param("category", "enrichment"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -326,13 +327,13 @@ class IngestFailureReviewControllerIntegrationTest {
                 INSERT INTO announcement_attachments (announcement_id, display_order, file_name, file_type, file_url)
                 VALUES (:notice, 1, '공고문', 'ANNOUNCEMENT', 'https://official.test/notice.pdf')
                 """).param("notice", notice).update();
-        stageFailure("lh_announcement_enrichment_failures", "key", "source_announcement_identifier", "notice",
-                "ANNOUNCEMENT_NOT_FOUND");
+        stageFailure("myhome_announcement_mapping_failures", "key", "source_announcement_identifier", "notice",
+                "COMPLEX_NOT_FOUND");
 
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "announcement"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(1))
-                .andExpect(jsonPath("$.data.items[0].source").value("LH_ANNOUNCEMENT"))
+                .andExpect(jsonPath("$.data.items[0].source").value("MYHOME_ANNOUNCEMENT"))
                 .andExpect(jsonPath("$.data.items[0].product.linkedComplexCount").value(1))
                 .andExpect(jsonPath("$.data.items[0].product.supplyRowCount").value(3))
                 .andExpect(jsonPath("$.data.items[0].product.applicationScheduleCount").value(1))

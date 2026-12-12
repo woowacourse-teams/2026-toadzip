@@ -44,16 +44,6 @@ public class LhAnnouncementCollectionController {
         return responseOf(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY));
     }
 
-    @PostMapping("/details/{panId}/refresh")
-    public ResponseEntity<ExternalDataCollectionReport> refreshDetails(@PathVariable String panId) {
-        return responseOf(collectionService.refresh(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, panId));
-    }
-
-    @PostMapping("/supplies/{panId}/refresh")
-    public ResponseEntity<ExternalDataCollectionReport> refreshSupplies(@PathVariable String panId) {
-        return responseOf(collectionService.refresh(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY, panId));
-    }
-
     @PostMapping("/supplies/{panId}/verified-replacement")
     public ResponseEntity<ExternalDataCollectionReport> approveSupplyReplacement(
             @PathVariable String panId,

@@ -5,8 +5,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.toadzip.backend.ingest.lh.enrichment.controller.LhAnnouncementEnrichmentController;
-import com.toadzip.backend.ingest.lh.enrichment.service.LhAnnouncementEnrichmentService;
 import com.toadzip.backend.ingest.myhome.mapping.controller.AnnouncementSupplyMatchingController;
 import com.toadzip.backend.ingest.myhome.mapping.controller.MyHomeAnnouncementMappingController;
 import com.toadzip.backend.ingest.myhome.mapping.controller.MyHomeComplexMappingController;
@@ -26,7 +24,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest({MyHomeComplexMappingController.class, MyHomeAnnouncementMappingController.class,
-        LhAnnouncementEnrichmentController.class, DataPipelineController.class,
+        DataPipelineController.class,
         AnnouncementSupplyMatchingController.class})
 @AutoConfigureMockMvc(addFilters = false)
 class RemovedIngestApiControllerTest {
@@ -39,9 +37,6 @@ class RemovedIngestApiControllerTest {
 
     @MockitoBean
     private MyHomeAnnouncementMappingService announcementMappingService;
-
-    @MockitoBean
-    private LhAnnouncementEnrichmentService enrichmentService;
 
     @MockitoBean
     private DataPipelineExecutionService executionService;
@@ -80,6 +75,6 @@ class RemovedIngestApiControllerTest {
     void 지원을_종료한_마이홈_공고_정제와_그_보정_API는_제공하지_않는다(String path, int expected) throws Exception {
         mockMvc.perform(post(path)).andExpect(status().is(expected));
 
-        verifyNoInteractions(announcementMappingService, enrichmentService, executionService, candidates);
+        verifyNoInteractions(announcementMappingService, executionService, candidates);
     }
 }

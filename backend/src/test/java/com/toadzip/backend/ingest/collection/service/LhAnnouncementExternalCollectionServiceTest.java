@@ -1020,39 +1020,6 @@ class LhAnnouncementExternalCollectionServiceTest {
         verify(externalRepository, times(2)).fetchDetail(any());
     }
 
-    @Test
-    void 강제_갱신은_종료_정책_밖의_LH_공고도_공고_ID로_다시_조회한다() {
-        source(ended(announcementSource("old", "100"), "2026.08.01"), announcementSource("other", "200"));
-        when(externalRepository.fetchDetail(any())).thenReturn(detailResponse());
-        when(sourceStore.replaceDetails(eq("100"), any(), any())).thenReturn(1);
-
-        ExternalDataCollectionReport result = service.refresh(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, " 100 ");
-
-        ArgumentCaptor<LhAnnouncementRequest> request = ArgumentCaptor.forClass(LhAnnouncementRequest.class);
-        verify(externalRepository).fetchDetail(request.capture());
-        assertThat(request.getValue().panId()).isEqualTo("100");
-        verify(progressStore).save(eq(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL), eq(key("100")), any(), eq("100"));
-        assertThat(result.externalApiCallCount()).isOne();
-        assertMetricCount("candidates", "forced", 1);
-        assertMetricCount("requests", "forced", 1);
-        assertThat(preparationTimer("forced").count()).isOne();
-        assertThat(meterRegistry.find("ingest.announcement.prepare").tag("mode", "scheduled").timers()).isEmpty();
-    }
-
-    @Test
-    void 공고목록에_없는_LH_공고는_강제_갱신하지_않는다() {
-        source(announcementSource("other", "200"));
-
-        assertThatThrownBy(() -> service.refresh(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, "missing"))
-                .isInstanceOf(InvalidIngestRequestException.class)
-                .hasMessage("최신 LH 공고목록에서 공고를 찾을 수 없습니다: panId=missing");
-        assertThatThrownBy(() -> service.refresh(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, " "))
-                .isInstanceOf(InvalidIngestRequestException.class)
-                .hasMessage("LH 공고 ID는 필수입니다.");
-
-        verify(externalRepository, never()).fetchDetail(any());
-    }
-
     private void assertMetricCount(String name, String mode, int count) {
         assertThat(meterRegistry.get("ingest.announcement." + name)
                 .tags("source", "LH_ANNOUNCEMENT_DETAIL", "mode", mode, "result", "refresh")
