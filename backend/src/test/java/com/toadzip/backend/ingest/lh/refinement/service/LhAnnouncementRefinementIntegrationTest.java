@@ -2,6 +2,7 @@ package com.toadzip.backend.ingest.lh.refinement.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
@@ -208,6 +209,23 @@ class LhAnnouncementRefinementIntegrationTest {
         refinement.refineAll();
 
         assertThat(linkedComplexIds(id)).doesNotContain(complex.getId());
+    }
+
+    @Test
+    void 공급_수집이_상세에_없는_이름으로_만들어_둔_준비_단지는_다시_정제하면_원천에_없는_단지가_된다() {
+        publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
+        details("P1", "동탄 행복주택 단지", ADDRESS);
+        refinement.refineAll();
+        // 공급 수집을 지우기 전에는 공급 원천에만 나온 단지명도 주소 없는 준비 단지로 만들었다.
+        inTransaction(() -> agencyComplexes.save(AgencyComplex.observe(
+                announcements.findAllByLhPanIdOrderByIdAsc("P1").getFirst(), "공급 원천에만 있던 단지", null, null)));
+
+        assertThat(refinement.refineAll().failedAnnouncementCount()).isZero();
+
+        inTransaction(() -> assertThat(agencyComplexes.findAllByAnnouncementOrderByIdAsc(
+                        announcements.findAllByLhPanIdOrderByIdAsc("P1").getFirst()))
+                .extracting(AgencyComplex::getSourceComplexName, AgencyComplex::isPresentInSource)
+                .containsExactly(tuple("동탄 행복주택 단지", true), tuple("공급 원천에만 있던 단지", false)));
     }
 
     @Test

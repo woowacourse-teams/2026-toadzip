@@ -52,7 +52,7 @@ public class LhAnnouncementCollectionCandidateResolver {
 
     /**
      * 증분 수집 대상. 종료 정책 안의 공고 중 묶음 수집·정제를 마친 뒤 목록 행(이름·상태·공고일·마감일 등)이 바뀌었거나 아직
-     * 마치지 못한 공고다. 목록 행이 그대로인 채 공급·상세만 바뀐 공고는 주 1회 전체 수집이 받는다.
+     * 마치지 못한 공고다. 목록 행이 그대로인 채 상세만 바뀐 공고는 주 1회 전체 수집이 받는다.
      */
     public List<Candidate> resolveIncrementalTargets() {
         List<LhAnnouncementCatalogSourceView> targets = catalogRepository.findAllPresentRentalHousingAnnouncements()

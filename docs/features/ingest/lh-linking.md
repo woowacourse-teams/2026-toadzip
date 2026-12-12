@@ -118,7 +118,7 @@ LH 보강을 시도한다. 보강에 실패해도 확인된 공고·공급행은
 공고 공급정보의 정본이 공고문 PDF 공급표가 되어 LH 공급 API(`LH_ANNOUNCEMENT_SUPPLY`) 수집과 공급 감소 보류·승인을 지웠다. 공급 원천 테이블(`lh_announcement_supply_rows`, `verified_lh_supply_replacements`, 옛 `lh_announcement_supply_source`)은 읽거나 쓰는 코드 없이 데이터만 남아 있다.
 `POST /api/admin/ingest/lh/announcements/supplies`와 `.../supplies/{panId}/verified-replacement`는 404다.
 지난 수집 기록·실패 기록·실행 이력이 읽는 열거 값(`LH_ANNOUNCEMENT_SUPPLY`, `COLLECT_LH_ANNOUNCEMENT_SUPPLIES`)은 남기고 단계는 실행하지 않는다.
-이 원천에만 나오던 단지명은 더 이상 준비 단지로 만들지 않는다. 이미 만든 준비 단지는 그대로 둔다.
+이 원천에만 나오던 단지명은 더 이상 준비 단지로 만들지 않는다. 이미 만든 준비 단지는 지우지 않지만, 그 공고를 다시 정제하면 상세에 없는 단지라 원천에 없는 단지가 된다. 그래서 확정 전 공고의 연결과 PDF 단지 찾기 힌트에 쓰지 않는다.
 
 ## 연결 복구와 재정제
 

@@ -61,6 +61,7 @@ class RemovedIngestApiControllerTest {
             "/api/admin/ingest/lh/announcements/supplies",
             "/api/admin/ingest/myhome/complex-mappings/failures",
             "/api/admin/ingest/myhome/announcement-mappings/failures",
+            "/api/admin/ingest/lh/announcement-enrichments/failures",
             "/api/admin/ingest/lh/announcement-enrichments/failures/page",
             "/api/admin/ingest/announcement-supply-matches/21026",
             "/api/admin/ingest/announcement-supply-matches/21026/lh-links"
