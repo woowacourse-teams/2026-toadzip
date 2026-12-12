@@ -44,7 +44,6 @@ public class IngestSourceQueryService {
             case MYHOME_ANNOUNCEMENT -> endpoint(myHomeAnnouncementBaseUrl, "rsdtRcritNtcList");
             case LH_ANNOUNCEMENT_CATALOG -> endpoint(lhBaseUrl, "lhLeaseNoticeInfo1/lhLeaseNoticeInfo1");
             case LH_ANNOUNCEMENT_DETAIL -> endpoint(lhBaseUrl, "lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1");
-            case LH_ANNOUNCEMENT_SUPPLY -> endpoint(lhBaseUrl, "lhLeaseNoticeSplInfo1/getLeaseNoticeSplInfo1");
         };
     }
 
