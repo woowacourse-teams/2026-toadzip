@@ -6,9 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -58,11 +61,11 @@ class SeoPageQueryRepositoryTest {
         Announcement cancelled = persistAnnouncement(null, "ORIGINAL", "cancelled");
         Announcement cancellation = persistAnnouncement(cancelled, "CANCELLATION", "cancellation");
         Announcement deleted = persistAnnouncement(null, "ORIGINAL", "deleted");
-        Announcement unconfirmed = persistAnnouncement(null, "ORIGINAL", "unconfirmed");
+        entityManager.persist(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("source-unconfirmed").name("공고 unconfirmed")
+                .postedDate(TODAY).originalUrl("https://example.com/announcements/unconfirmed").unconfirmed().build());
+        deleted.moveToTrash();
         entityManager.flush();
-        markDeleted("announcements", deleted.getId());
-        entityManager.createNativeQuery("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = :id")
-                .setParameter("id", unconfirmed.getId()).executeUpdate();
 
         List<Long> listed = repository.findListedAnnouncements().stream().map(SeoSitemapEntry::id).toList();
 
@@ -114,10 +117,17 @@ class SeoPageQueryRepositoryTest {
         if (previous != null) {
             previousSourceIdentifier = previous.getSourceAnnouncementIdentifier();
         }
-        Announcement announcement = Announcement.create("source-" + suffix, previousSourceIdentifier, previous,
-                "공고 " + suffix, status, "행복주택", "신규모집", "LH", TODAY, TODAY, TODAY.plusDays(2),
-                TODAY.plusMonths(1), "https://example.com/announcements/" + suffix, null, 0, null, null,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)));
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("source-" + suffix)
+                .revisionOf(previous, previousSourceIdentifier, AnnouncementPublicationType.fromStoredValue(status))
+                .name("공고 " + suffix)
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(TODAY)
+                .applicationPeriod(TODAY, TODAY.plusDays(2))
+                .winnerAnnouncementDate(TODAY.plusMonths(1))
+                .originalUrl("https://example.com/announcements/" + suffix)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)))
+                .build();
         entityManager.persist(announcement);
         return announcement;
     }

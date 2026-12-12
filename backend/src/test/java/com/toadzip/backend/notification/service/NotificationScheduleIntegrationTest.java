@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.domain.ScheduleType;
+import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.notification.NotificationFixtures;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
@@ -100,7 +101,8 @@ class NotificationScheduleIntegrationTest {
     @Test
     void 검수된_접수는_확정된_일정만_알리고_기존_요약일정과_조건부일정을_제외한다() {
         rawSchedule(ScheduleType.APPLICATION);
-        jdbc.update("UPDATE announcements SET application_schedule_reviewed=true WHERE id=?", announcement.getId());
+        AnnouncementStateChanges.confirmCurrentApplicationPeriod(announcement);
+        entities.flush();
         for (var state : ApplicationScheduleState.values()) {
             entities.persist(AnnouncementApplicationSchedule.verified(announcement, null, "1순위", state,
                     state == ApplicationScheduleState.CONDITIONAL ? "선순위 미달 시" : null,
@@ -177,10 +179,9 @@ class NotificationScheduleIntegrationTest {
 
     @Test
     void 직접_입력한_접수_일정이_있으면_공고의_접수_기간으로는_알리지_않는다() {
-        jdbc.update("""
-                UPDATE announcements SET supply_confirmed_at=now(), application_schedule_reviewed=true,
-                    application_start_date='2026-10-14', application_end_date='2026-10-16' WHERE id=?
-                """, announcement.getId());
+        announcement.confirmSupply();
+        announcement.confirmApplicationPeriod(LocalDate.of(2026, 10, 14), LocalDate.of(2026, 10, 16));
+        entities.flush();
         entities.persist(AnnouncementApplicationSchedule.verified(announcement, null, "1순위",
                 ApplicationScheduleState.CONFIRMED, null, LocalDate.of(2026, 10, 20), LocalDate.of(2026, 10, 21),
                 null, null, "https://example.com/verified.pdf", null));
@@ -315,7 +316,8 @@ class NotificationScheduleIntegrationTest {
             rawSchedule(type);
             return;
         }
-        jdbc.update("UPDATE announcements SET application_schedule_reviewed=true WHERE id=?", announcement.getId());
+        AnnouncementStateChanges.confirmCurrentApplicationPeriod(announcement);
+        entities.flush();
         entities.persist(AnnouncementApplicationSchedule.verified(announcement, null, "1순위",
                 ApplicationScheduleState.CONFIRMED, null, LocalDate.of(2026, 10, 14),
                 LocalDate.of(2026, 10, 14), java.time.LocalTime.of(10, 0), java.time.LocalTime.of(17, 0),

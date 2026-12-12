@@ -11,13 +11,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.AttachmentType;
-import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.domain.TemporaryAttachment;
 import com.toadzip.backend.announcement.exception.AttachmentUnavailableException;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.external.AnnouncementAttachmentClient;
-import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.nio.ByteBuffer;
@@ -50,11 +48,15 @@ class AnnouncementAttachmentIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        announcement = Announcement.create(UUID.randomUUID().toString(), null, null, "첨부 테스트",
-                AnnouncementPublicationType.ORIGINAL, RentalType.HAPPY_HOUSING, RecruitmentType.NEW,
-                AgencyCode.LH, LocalDate.of(2026, 9, 28), LocalDate.of(2026, 9, 29),
-                LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 10),
-                "https://apply.lh.or.kr/notice", null, 0, null, null, null);
+        announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier(UUID.randomUUID().toString())
+                .name("첨부 테스트")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(LocalDate.of(2026, 9, 28))
+                .applicationPeriod(LocalDate.of(2026, 9, 29), LocalDate.of(2026, 10, 1))
+                .winnerAnnouncementDate(LocalDate.of(2026, 10, 10))
+                .originalUrl("https://apply.lh.or.kr/notice")
+                .build();
         entityManager.persist(announcement);
         attachment = AnnouncementAttachment.create(announcement, "공고문.pdf", AttachmentType.ANNOUNCEMENT, SOURCE, 0);
         entityManager.persist(attachment);
@@ -99,9 +101,11 @@ class AnnouncementAttachmentIntegrationTest {
 
     @Test
     void 미확정_공고의_첨부는_공개_경로로_볼_수_없고_관리자만_PDF로_미리본다() throws Exception {
+        announcement = AnnouncementFixture.announcement().unconfirmed().build();
+        entityManager.persist(announcement);
+        attachment = AnnouncementAttachment.create(announcement, "공고문.pdf", AttachmentType.ANNOUNCEMENT, SOURCE, 0);
+        entityManager.persist(attachment);
         entityManager.flush();
-        entityManager.createNativeQuery("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = :id")
-                .setParameter("id", announcement.getId()).executeUpdate();
         entityManager.clear();
         String adminPath = "/api/admin/announcements/{id}/attachments/{attachmentId}/content";
 

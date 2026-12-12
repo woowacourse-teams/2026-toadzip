@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
 import com.toadzip.backend.housing.domain.Address;
@@ -32,6 +34,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(IngestExecutionExtension.class)
 @SpringBootTest(properties = {"ingest.gh.request-interval=0s", "ingest.gh.lookback-days=0"})
@@ -47,6 +51,7 @@ class GhAnnouncementRefinementIntegrationTest {
     @Autowired private ExternalDataCollectionFailureRepository failures;
     @Autowired private AnnouncementRepository announcements;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private AdminAnnouncementManagementService management;
     @Autowired private HousingComplexRepository complexes;
     @MockitoBean private GhAnnouncementExternalRepository externalRepository;
@@ -120,10 +125,8 @@ class GhAnnouncementRefinementIntegrationTest {
     void 관리자가_고친_공급유형은_게시판_값으로_덮지_않고_원천_확인이_필요하다고_표시한다() {
         collect(ROW);
         GhRefinementTestSupport.refineAll(refinement, sources);
-        jdbc.update("""
-                UPDATE announcements SET supply_type = 'HAPPY_HOUSING', admin_modified = true
-                WHERE source_announcement_identifier = 'GH:801'
-                """);
+        states().applyBySource("GH:801",
+                AnnouncementStateChanges.revisedByAdmin(fixture -> fixture.supplyType(RentalType.HAPPY_HOUSING)));
 
         var report = GhRefinementTestSupport.refineAll(refinement, sources);
 
@@ -206,7 +209,7 @@ class GhAnnouncementRefinementIntegrationTest {
     void 공개_전이라도_관리자가_고친_공고는_정정된_제목으로_덮지_않는다() {
         collect(ROW);
         GhRefinementTestSupport.refineAll(refinement, sources);
-        jdbc.update("UPDATE announcements SET admin_modified = true WHERE source_announcement_identifier = 'GH:801'");
+        states().applyBySource("GH:801", AnnouncementStateChanges.revisedByAdmin(fixture -> fixture));
 
         collect(new Row("801", ROW.supplyType(), "[정정] " + ROW.title(), ROW.postedDate()));
         GhRefinementTestSupport.refineAll(refinement, sources);
@@ -287,7 +290,7 @@ class GhAnnouncementRefinementIntegrationTest {
     void 휴지통에_넣은_공고는_다시_만들거나_바꾸지_않는다() {
         collect(ROW);
         GhRefinementTestSupport.refineAll(refinement, sources);
-        jdbc.update("UPDATE announcements SET admin_deleted = true WHERE source_announcement_identifier = 'GH:801'");
+        states().applyBySource("GH:801", Announcement::moveToTrash);
 
         collect(new Row("801", ROW.supplyType(), "[정정] " + ROW.title(), ROW.postedDate()));
         var report = GhRefinementTestSupport.refineAll(refinement, sources);
@@ -425,8 +428,7 @@ class GhAnnouncementRefinementIntegrationTest {
     }
 
     private void confirmSupply(String identifier) {
-        jdbc.update("UPDATE announcements SET supply_confirmed_at = now() WHERE source_announcement_identifier = ?",
-                identifier);
+        states().applyBySource(identifier, Announcement::confirmSupply);
     }
 
     private long complex(String name, String roadAddress, String pnu, String provider, String supplyType) {
@@ -461,5 +463,9 @@ class GhAnnouncementRefinementIntegrationTest {
 
     private long count(String tableAndCondition) {
         return jdbc.queryForObject("SELECT count(*) FROM " + tableAndCondition, Long.class);
+    }
+
+    private AnnouncementStateChanges states() {
+        return new AnnouncementStateChanges(announcements, new TransactionTemplate(transactionManager));
     }
 }

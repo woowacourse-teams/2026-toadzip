@@ -3,6 +3,8 @@ package com.toadzip.backend.announcement.domain;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import org.junit.jupiter.api.Test;
@@ -75,24 +77,17 @@ class SupplyValidationTest {
     }
 
     private Announcement createAnnouncement() {
-        return Announcement.create(
-                "source-announcement-id",
-                null,
-                null,
-                "행복주택 모집공고",
-                "원공고",
-                "행복주택",
-                "신규모집",
-                "LH",
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/1",
-                null,
-                0L,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", "https://apply.lh.or.kr"))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("source-announcement-id")
+                .name("행복주택 모집공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/1")
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private String[] validSupplyRowStringFields() {

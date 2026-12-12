@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
+import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.domain.LeaseTerms;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
@@ -14,9 +15,11 @@ import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.domain.SupplyRowTarget;
 import com.toadzip.backend.announcement.domain.SupplySheetSeed;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import com.toadzip.backend.housing.repository.CurrentAnnouncementTargetRow;
 import com.toadzip.backend.housing.repository.CurrentSupplyConditionRow;
@@ -189,11 +192,16 @@ class ComplexCurrentSuppliesIntegrationTest {
 
     private Announcement persistAnnouncement(Announcement previous, String status, String suffix,
             LocalDate postedDate, LocalDate applicationStartDate, LocalDate applicationEndDate) {
-        Announcement announcement = Announcement.create("source-" + suffix,
-                previous == null ? null : previous.getSourceAnnouncementIdentifier(), previous, "공고 " + suffix,
-                status, "행복주택", "신규모집", "LH", postedDate, applicationStartDate, applicationEndDate,
-                applicationEndDate.plusMonths(1), "https://example.com/announcements/" + suffix, null, 0, null, null,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)));
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("source-" + suffix)
+                .revisionOf(previous, previous == null ? null : previous.getSourceAnnouncementIdentifier(),
+                        AnnouncementPublicationType.fromStoredValue(status))
+                .name("공고 " + suffix).supplyType(RentalType.HAPPY_HOUSING).postedDate(postedDate)
+                .applicationPeriod(applicationStartDate, applicationEndDate)
+                .winnerAnnouncementDate(applicationEndDate.plusMonths(1))
+                .originalUrl("https://example.com/announcements/" + suffix)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)))
+                .build();
         entityManager.persist(announcement);
         return announcement;
     }

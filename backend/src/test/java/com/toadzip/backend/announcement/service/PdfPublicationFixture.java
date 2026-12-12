@@ -4,12 +4,14 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.TemporaryAttachment;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import java.io.ByteArrayOutputStream;
@@ -66,6 +68,19 @@ class PdfPublicationFixture {
     Candidate candidate() {
         return candidate(Announcement.createUnconfirmed("LH:" + UUID.randomUUID(), "자동 공개 공고", AgencyCode.LH, TODAY,
                 "https://example.com/notice"));
+    }
+
+    /** 수집이 접수·발표일과 유형을 채워 이미 공개한 LH 공고로 {@link #candidate()}와 같은 후보를 만든다. */
+    Candidate publishedCandidate() {
+        return candidate(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("LH:" + UUID.randomUUID())
+                .name("자동 공개 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(TODAY)
+                .applicationPeriod(TODAY, TODAY.plusDays(2))
+                .winnerAnnouncementDate(TODAY.plusDays(5))
+                .originalUrl("https://example.com/notice")
+                .build());
     }
 
     /** 저장하지 않은 공고에 공급표를 연결할 단지·주택형과 공고문 PDF 첨부를 붙인다. 공고의 기관은 LH여야 이름으로 단지를 찾는다. */

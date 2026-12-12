@@ -1,5 +1,6 @@
 package com.toadzip.backend.interest.controller;
 
+import static com.toadzip.backend.announcement.fixture.AnnouncementFixture.announcement;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -8,6 +9,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
+import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.RentalType;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.annotation.Propagation;
 import java.util.concurrent.Executors;
@@ -108,10 +112,11 @@ class BookmarkIntegrationTest {
         jdbc.update("INSERT INTO favorite_housing_complexes(user_id, housing_complex_id, created_at) "
                 + "VALUES (?, ?, TIMESTAMP '2026-01-01 00:00:00')", owner.getId(), complex.getId());
         jdbc.update("UPDATE housing_complexes SET admin_deleted = true WHERE id = ?", complex.getId());
-        Announcement announcement = announcements.save(Announcement.create("bookmark-announcement", null, null,
-                "종료 공고", "원공고", "행복주택", "신규모집", "LH", LocalDate.of(2020, 1, 1),
-                LocalDate.of(2020, 1, 2), LocalDate.of(2020, 1, 3), LocalDate.of(2020, 1, 4),
-                "https://example.com/notice", null, 0L, null));
+        Announcement announcement = announcements.save(announcement()
+                .sourceAnnouncementIdentifier("bookmark-announcement").name("종료 공고")
+                .supplyType(RentalType.HAPPY_HOUSING).provider(AgencyCode.LH).postedDate(LocalDate.of(2020, 1, 1))
+                .applicationPeriod(LocalDate.of(2020, 1, 2), LocalDate.of(2020, 1, 3))
+                .winnerAnnouncementDate(LocalDate.of(2020, 1, 4)).originalUrl("https://example.com/notice").build());
         mvc.perform(put("/api/v1/bookmarks/me/ANNOUNCEMENT/" + announcement.getId())
                         .with(user(owner.getId().toString()).roles("USER")).with(csrf()))
                 .andExpect(status().isNoContent());
@@ -121,7 +126,8 @@ class BookmarkIntegrationTest {
         mvc.perform(put("/api/v1/bookmarks/me/COMPLEX/" + complex.getId())
                         .with(user(owner.getId().toString()).roles("USER")).with(csrf()))
                 .andExpect(status().isNotFound());
-        jdbc.update("UPDATE announcements SET application_schedule_reviewed = true WHERE id = ?", announcement.getId());
+        AnnouncementStateChanges.confirmCurrentApplicationPeriod(announcement);
+        announcements.saveAndFlush(announcement);
         mvc.perform(get("/api/v1/bookmarks/me").with(user(owner.getId().toString()).roles("USER")))
                 .andExpect(jsonPath("$.items[0].applicationStartDate").isEmpty())
                 .andExpect(jsonPath("$.items[0].applicationEndDate").isEmpty());

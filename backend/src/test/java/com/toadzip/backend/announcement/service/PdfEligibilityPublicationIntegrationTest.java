@@ -155,14 +155,8 @@ class PdfEligibilityPublicationIntegrationTest {
 
     @Test
     void 이미_공개된_공고에_운영자가_공개한_신청자격이_있으면_공급표는_확정하고_신청자격은_바꾸지_않는다() {
-        Candidate candidate = fixture.candidate();
+        Candidate candidate = fixture.publishedCandidate();
         Announcement notice = candidate.notice();
-        // 운영 스키마는 공개 공고에 접수·발표일과 유형을 요구한다. 수집이 채운 값으로 공개된 공고를 흉내 낸다.
-        jdbc.sql("""
-                UPDATE announcements SET release_status = 'PUBLISHED', application_start_date = current_date,
-                  application_end_date = current_date + 2, winner_announcement_date = current_date + 5,
-                  supply_type = 'HAPPY_HOUSING', recruitment_type = 'NEW' WHERE id = ?
-                """).param(notice.getId()).update();
         jdbc.sql("""
                 INSERT INTO basic_comparison_rule_sets(announcement_id, status, version, content, published_at)
                 VALUES (?, 'PUBLISHED', 1, '{}', now())
@@ -355,9 +349,8 @@ class PdfEligibilityPublicationIntegrationTest {
     @ValueSource(booleans = {false, true})
     @WithMockUser(roles = "ADMIN")
     void 이미_공개된_공고의_관리자_PDF_보정은_신청자격을_만들지_못해도_공급표를_적용하고_이유만_알린다(boolean publishRequested) {
-        Candidate candidate = fixture.candidate();
+        Candidate candidate = fixture.publishedCandidate();
         Announcement notice = candidate.notice();
-        markPublished(notice);
         ObjectNode tree = verifiedExtraction(candidate);
         tree.withObject("data").remove("eligibility");
         long job = fixture.succeededJob(candidate, tree);
@@ -376,9 +369,8 @@ class PdfEligibilityPublicationIntegrationTest {
     @Test
     @WithMockUser(roles = "ADMIN")
     void 이미_공개된_공고의_관리자_PDF_보정은_공개된_신청자격을_적용한_공급정보로_다시_만들어_공개한다() {
-        Candidate candidate = fixture.candidate();
+        Candidate candidate = fixture.publishedCandidate();
         Announcement notice = candidate.notice();
-        markPublished(notice);
         jdbc.sql("""
                 INSERT INTO basic_comparison_rule_sets(announcement_id, status, version, content, published_at)
                 VALUES (?, 'PUBLISHED', 1, '{}', now())
@@ -390,15 +382,6 @@ class PdfEligibilityPublicationIntegrationTest {
         assertThat(applied.eligibility()).isNotNull().satisfies(result -> assertThat(result.published()).isTrue());
         assertThat(ruleSets(notice)).filteredOn(ruleSet -> "PUBLISHED".equals(ruleSet.get("status"))).singleElement()
                 .satisfies(ruleSet -> assertThat(ruleSet.get("content")).isNotEqualTo("{}"));
-    }
-
-    /** 운영 스키마는 공개 공고에 접수·발표일과 유형을 요구한다. 수집이 채운 값으로 공개된 공고를 흉내 낸다. */
-    private void markPublished(Announcement notice) {
-        jdbc.sql("""
-                UPDATE announcements SET release_status = 'PUBLISHED', application_start_date = current_date,
-                  application_end_date = current_date + 2, winner_announcement_date = current_date + 5,
-                  supply_type = 'HAPPY_HOUSING', recruitment_type = 'NEW' WHERE id = ?
-                """).param(notice.getId()).update();
     }
 
     /** 화면처럼 HTTP로 미리보기해 받은 확인 토큰으로 같은 요청 JSON을 적용한다. */

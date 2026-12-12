@@ -8,14 +8,12 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.AttachmentType;
-import com.toadzip.backend.announcement.domain.RecruitmentType;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.PdfExtractionJobRepository;
 import com.toadzip.backend.announcement.repository.PdfPublicationDecisions;
 import com.toadzip.backend.announcement.repository.external.AnnouncementAttachmentClient;
-import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
@@ -72,10 +70,15 @@ class AutoRunSettingOverrideIntegrationTest {
 
     @Test
     void 환경_변수가_켜짐이어도_관리자가_끄면_작업을_넣지_않는다() {
-        Announcement notice = announcements.saveAndFlush(Announcement.create(UUID.randomUUID().toString(), null, null,
-                "자동 추출 공고", AnnouncementPublicationType.ORIGINAL, RentalType.HAPPY_HOUSING, RecruitmentType.NEW,
-                AgencyCode.LH, TODAY.minusDays(5), TODAY, TODAY.plusDays(5), TODAY.plusDays(15),
-                "https://apply.lh.or.kr/notice", null, 0, null, null, null));
+        Announcement notice = announcements.saveAndFlush(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier(UUID.randomUUID().toString())
+                .name("자동 추출 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(TODAY.minusDays(5))
+                .applicationPeriod(TODAY, TODAY.plusDays(5))
+                .winnerAnnouncementDate(TODAY.plusDays(15))
+                .originalUrl("https://apply.lh.or.kr/notice")
+                .build());
         fixture.attach(notice, "공고문.pdf", AttachmentType.ANNOUNCEMENT, 0);
         assertThat(settings.enabled()).isTrue();
 

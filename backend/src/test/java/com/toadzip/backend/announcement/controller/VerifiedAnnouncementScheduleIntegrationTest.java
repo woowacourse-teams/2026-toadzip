@@ -21,11 +21,11 @@ import com.toadzip.backend.announcement.dto.request.VerifiedApplicationSchedules
 import com.toadzip.backend.announcement.dto.request.VerifiedApplicationSchedulesRequest.Schedule;
 import com.toadzip.backend.announcement.dto.request.VerifiedLhRevisionRequest;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.service.VerifiedApplicationScheduleService;
 import com.toadzip.backend.announcement.service.VerifiedLhRevisionService;
 import com.toadzip.backend.housing.domain.Address;
-import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
@@ -399,13 +399,15 @@ class VerifiedAnnouncementScheduleIntegrationTest {
     }
 
     Announcement announcement(String panId) {
-        return announcements.saveAndFlush(Announcement.create(
-                "review:" + panId, null, null, "공식 공고문 검토", AnnouncementPublicationType.ORIGINAL,
-                RentalType.NATIONAL_RENTAL, RecruitmentType.WAITLIST, AgencyCode.LH,
-                LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 21), LocalDate.of(2026, 12, 31),
-                LocalDate.of(2026, 12, 31),
-                "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=" + panId,
-                null, 0, null));
+        return announcements.saveAndFlush(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("review:" + panId)
+                .name("공식 공고문 검토")
+                .recruitmentType(RecruitmentType.WAITLIST)
+                .postedDate(LocalDate.of(2026, 9, 1))
+                .applicationPeriod(LocalDate.of(2026, 9, 21), LocalDate.of(2026, 12, 31))
+                .winnerAnnouncementDate(LocalDate.of(2026, 12, 31))
+                .originalUrl("https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=" + panId)
+                .build());
     }
 
     @TestConfiguration(proxyBeanMethods = false)
