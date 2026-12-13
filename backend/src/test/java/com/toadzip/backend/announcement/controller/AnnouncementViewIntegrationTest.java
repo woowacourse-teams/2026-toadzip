@@ -181,7 +181,7 @@ class AnnouncementViewIntegrationTest {
 
         record(unconfirmedId, UUID.randomUUID().toString()).andExpect(status().isNotFound());
 
-        assertEquals(0, count());
+        assertEquals(0, count(unconfirmedId));
     }
 
     @Test
@@ -229,7 +229,11 @@ class AnnouncementViewIntegrationTest {
     }
 
     private long count() {
-        return jdbc.queryForObject("SELECT view_count FROM announcements WHERE id = ?", Long.class, announcementId);
+        return count(announcementId);
+    }
+
+    private long count(long id) {
+        return jdbc.queryForObject("SELECT view_count FROM announcements WHERE id = ?", Long.class, id);
     }
 
     private void concurrently(Callable<?> request) throws Exception {

@@ -173,8 +173,15 @@ public final class AnnouncementFixture {
         return this;
     }
 
+    private Announcement initialAnnouncement() {
+        if (unconfirmed) {
+            return unconfirmedAnnouncement();
+        }
+        return publishedAnnouncement();
+    }
+
     public Announcement build() {
-        Announcement announcement = unconfirmed ? unconfirmedAnnouncement() : publishedAnnouncement();
+        Announcement announcement = initialAnnouncement();
         if (adminRevised) {
             announcement.reviseByAdmin(publishedAnnouncement());
         }
