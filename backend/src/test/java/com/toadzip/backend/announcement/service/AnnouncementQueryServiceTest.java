@@ -45,6 +45,7 @@ import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
 import com.toadzip.backend.announcement.exception.InvalidRegionCodeException;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementApplicationScheduleRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementHousingComplexRepository;
@@ -825,33 +826,29 @@ class AnnouncementQueryServiceTest {
     }
 
     private Announcement typeNameAnnouncement(RentalType supplyType) {
-        return withId(Announcement.create(
-                "type-name-applicants", null, null, "형명 표기 공고", AnnouncementPublicationType.ORIGINAL,
-                supplyType, RecruitmentType.WAITLIST, AgencyCode.LH, LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 10), LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/type-name-applicants", null, 0L, null));
+        return withId(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("type-name-applicants")
+                .name("형명 표기 공고")
+                .supplyType(supplyType)
+                .recruitmentType(RecruitmentType.WAITLIST)
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 10))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/type-name-applicants")
+                .build());
     }
 
     @Test
     void 접수처가_없는_공고_상세는_빈_접수처_목록을_반환한다() {
-        Announcement announcement = withId(Announcement.create(
-                "without-reception-place",
-                null,
-                null,
-                "접수처 없는 공고",
-                AnnouncementPublicationType.ORIGINAL,
-                RentalType.HAPPY_HOUSING,
-                RecruitmentType.NEW,
-                AgencyCode.LH,
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/without-reception-place",
-                null,
-                0L,
-                null
-        ));
+        Announcement announcement = withId(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("without-reception-place")
+                .name("접수처 없는 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 10))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/without-reception-place")
+                .build());
         when(announcementRepository.findDetailById(announcement.getId())).thenReturn(Optional.of(announcement));
 
         AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(announcement.getId());
@@ -909,32 +906,22 @@ class AnnouncementQueryServiceTest {
             long viewCount,
             String reason
     ) {
-        return Announcement.create(
-                sourceIdentifier,
-                previousSourceIdentifier,
-                previousAnnouncement,
-                sourceIdentifier + " 공고",
-                publicationType,
-                RentalType.HAPPY_HOUSING,
-                RecruitmentType.NEW,
-                AgencyCode.LH,
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/" + sourceIdentifier,
-                reason,
-                viewCount,
-                actualCompetitionRate,
-                predictedCompetitionRate,
-                List.of(ReceptionPlace.create(
-                        "LH 청약센터",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
+                .name(sourceIdentifier + " 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(postedDate)
+                .applicationPeriod(applicationStartDate, applicationEndDate)
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .correctionCancellationReason(reason)
+                .viewCount(viewCount)
+                .actualCompetitionRate(actualCompetitionRate)
+                .predictedCompetitionRate(predictedCompetitionRate)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private HousingComplex createComplex(

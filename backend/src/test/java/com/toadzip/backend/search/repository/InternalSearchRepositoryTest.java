@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AgencyComplex;
+import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
@@ -14,6 +15,7 @@ import com.toadzip.backend.announcement.domain.ScheduleType;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -247,24 +249,16 @@ class InternalSearchRepositoryTest {
 
     private Announcement persistAnnouncement(String name, String suffix, LocalDate postedDate,
             LocalDate applicationEndDate, LocalDate winnerAnnouncementDate) {
-        Announcement announcement = Announcement.create(
-                "source-" + suffix,
-                null,
-                null,
-                name,
-                "ORIGINAL",
-                "행복주택",
-                "신규모집",
-                "LH",
-                postedDate,
-                applicationEndDate.minusDays(5),
-                applicationEndDate,
-                winnerAnnouncementDate,
-                "https://example.com/" + suffix,
-                null,
-                0,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, null, null))
-        );
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("source-" + suffix)
+                .name(name)
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(postedDate)
+                .applicationPeriod(applicationEndDate.minusDays(5), applicationEndDate)
+                .winnerAnnouncementDate(winnerAnnouncementDate)
+                .originalUrl("https://example.com/" + suffix)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, null, null)))
+                .build();
         entityManager.persist(announcement);
         return announcement;
     }
@@ -314,24 +308,18 @@ class InternalSearchRepositoryTest {
             String name,
             String suffix
     ) {
-        Announcement announcement = Announcement.create(
-                "source-" + suffix,
-                previous == null ? null : previous.getSourceAnnouncementIdentifier(),
-                previous,
-                name,
-                status,
-                "행복주택",
-                "신규모집",
-                "LH",
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 20),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/" + suffix,
-                null,
-                0,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, null, null))
-        );
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("source-" + suffix)
+                .revisionOf(previous, previous == null ? null : previous.getSourceAnnouncementIdentifier(),
+                        AnnouncementPublicationType.fromStoredValue(status))
+                .name(name)
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 20))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/" + suffix)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, null, null)))
+                .build();
         entityManager.persist(announcement);
         return announcement;
     }

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementOrigin;
+import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
 import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailureRepository;
@@ -26,6 +27,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(IngestExecutionExtension.class)
 @SpringBootTest(properties = {"ingest.sh.request-interval=0s", "ingest.sh.lookback-days=0"})
@@ -47,6 +50,7 @@ class ShAnnouncementRefinementIntegrationTest {
     @Autowired private ExternalDataCollectionFailureRepository failures;
     @Autowired private AnnouncementRepository announcements;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private AdminAnnouncementManagementService management;
     @MockitoBean private ShAnnouncementExternalRepository externalRepository;
 
@@ -110,7 +114,7 @@ class ShAnnouncementRefinementIntegrationTest {
         collect();
         setBody(SCHEDULE);
         ShRefinementTestSupport.refineAll(refinement, sources);
-        jdbc.update("UPDATE announcements SET admin_modified = true WHERE source_announcement_identifier = 'SH:100'");
+        states().applyBySource("SH:100", AnnouncementStateChanges.revisedByAdmin(fixture -> fixture));
 
         setBody(SCHEDULE.replace("2027.01.29.", "2027.02.05."));
         jdbc.update("UPDATE sh_announcement_source SET title = '[정정] 주택 입주자 모집' WHERE seq = '100'");
@@ -126,8 +130,7 @@ class ShAnnouncementRefinementIntegrationTest {
         collect();
         setBody(SCHEDULE);
         ShRefinementTestSupport.refineAll(refinement, sources);
-        jdbc.update("UPDATE announcements SET supply_confirmed_at = now() WHERE source_announcement_identifier = ?",
-                "SH:100");
+        states().applyBySource("SH:100", Announcement::confirmSupply);
         assertThat(sh100().isSupplyConfirmed()).isTrue();
         assertThat(sh100().isAdminModified()).isFalse();
         assertThat(sh100().isSourceReviewRequired()).isFalse();
@@ -146,8 +149,7 @@ class ShAnnouncementRefinementIntegrationTest {
         collect();
         setBody(SCHEDULE);
         ShRefinementTestSupport.refineAll(refinement, sources);
-        jdbc.update("UPDATE announcements SET supply_confirmed_at = now() WHERE source_announcement_identifier = ?",
-                "SH:100");
+        states().applyBySource("SH:100", Announcement::confirmSupply);
         jdbc.update("UPDATE sh_announcement_source SET title = '[정정] 주택 입주자 모집' WHERE seq = '100'");
         ShRefinementTestSupport.refineAll(refinement, sources);
         assertThat(sh100().isSourceReviewRequired()).isTrue();
@@ -169,10 +171,7 @@ class ShAnnouncementRefinementIntegrationTest {
         collect();
         setBody(SCHEDULE);
         ShRefinementTestSupport.refineAll(refinement, sources);
-        jdbc.update("""
-                UPDATE announcements SET application_schedule_reviewed = true
-                WHERE source_announcement_identifier = 'SH:100'
-                """);
+        states().applyBySource("SH:100", AnnouncementStateChanges::confirmCurrentApplicationPeriod);
         setBody(SCHEDULE.replace("2026. 9. 9.(수)", "2026. 9. 1.(화)"));
         ShRefinementTestSupport.refineAll(refinement, sources);
         assertThat(sh100().getApplicationStartDate()).isEqualTo(LocalDate.of(2026, 9, 9));
@@ -210,7 +209,7 @@ class ShAnnouncementRefinementIntegrationTest {
     void 휴지통에_넣은_공고는_다시_만들거나_바꾸지_않는다() {
         collect();
         ShRefinementTestSupport.refineAll(refinement, sources);
-        jdbc.update("UPDATE announcements SET admin_deleted = true WHERE source_announcement_identifier = 'SH:100'");
+        states().applyBySource("SH:100", Announcement::moveToTrash);
         setBody(SCHEDULE);
 
         assertThat(ShRefinementTestSupport.refineAll(refinement, sources).created()).isZero();
@@ -253,5 +252,9 @@ class ShAnnouncementRefinementIntegrationTest {
 
     private long count(String tableAndCondition) {
         return jdbc.queryForObject("SELECT count(*) FROM " + tableAndCondition, Long.class);
+    }
+
+    private AnnouncementStateChanges states() {
+        return new AnnouncementStateChanges(announcements, new TransactionTemplate(transactionManager));
     }
 }

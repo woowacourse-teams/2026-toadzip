@@ -3,7 +3,8 @@ package com.toadzip.backend.announcement.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.announcement.domain.RecruitmentType;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
 import java.util.List;
@@ -128,24 +129,15 @@ class AnnouncementSourceUpdateTest {
     }
 
     private Announcement announcement(String name, List<ReceptionPlace> places) {
-        return Announcement.create(
-                "source-announcement-id",
-                null,
-                null,
-                name,
-                AnnouncementPublicationType.ORIGINAL,
-                RentalType.NATIONAL_RENTAL,
-                RecruitmentType.NEW,
-                AgencyCode.LH,
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/1",
-                null,
-                0L,
-                places
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("source-announcement-id")
+                .name(name)
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/1")
+                .receptionPlaces(places)
+                .build();
     }
 
     private ReceptionPlace receptionPlace() {

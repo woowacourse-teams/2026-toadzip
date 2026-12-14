@@ -6,6 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
+import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures.Row;
 import com.toadzip.backend.ingest.collection.fixture.ShAnnouncementFixtures;
@@ -25,6 +28,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 게시판 정정공고를 원공고에 잇는 규칙을 GH 실행 전체로 확인한다. SH는 같은 연결기를 다른 이름 규칙으로 쓴다. */
 @SpringBootTest(properties = {"ingest.gh.request-interval=0s", "ingest.gh.lookback-days=0",
@@ -36,6 +41,8 @@ class BoardRevisionLinkingIntegrationTest {
     @Autowired private DataPipelineExecutionService service;
     @Autowired private DataPipelineExecutionQueryService query;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private AnnouncementRepository announcements;
+    @Autowired private PlatformTransactionManager transactionManager;
     @MockitoBean private GhAnnouncementExternalRepository external;
     @MockitoBean private ShAnnouncementExternalRepository shExternal;
     @MockitoBean(name = "dataPipelineExecutor") private Executor executor;
@@ -143,7 +150,8 @@ class BoardRevisionLinkingIntegrationTest {
     @Test
     void 휴지통_원공고는_잇지_않는다() {
         run(row("801", TITLE, "2026-07-10"));
-        jdbc.update("UPDATE announcements SET admin_deleted = true WHERE source_announcement_identifier = 'GH:801'");
+        new AnnouncementStateChanges(announcements, new TransactionTemplate(transactionManager))
+                .applyBySource("GH:801", Announcement::moveToTrash);
 
         run(row("801", TITLE, "2026-07-10"), row("802", "[정정공고] " + TITLE, "2026-07-12"));
 

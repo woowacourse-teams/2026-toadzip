@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -32,6 +34,7 @@ class FeedbackControllerIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcClient jdbc;
+    @Autowired private AnnouncementRepository announcements;
     @Autowired private ObjectMapper objectMapper;
 
     @Test
@@ -140,8 +143,8 @@ class FeedbackControllerIntegrationTest {
     void 보던_사이_삭제된_단지나_공개되지_않은_공고도_대상으로_접수하고_이름을_보인다() throws Exception {
         long deletedComplex = complex("철거 예정 단지");
         jdbc.sql("UPDATE housing_complexes SET admin_deleted = true WHERE id = :id").param("id", deletedComplex).update();
-        long unpublished = announcement("공개 전 공고");
-        jdbc.sql("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = :id").param("id", unpublished).update();
+        long unpublished = announcements.saveAndFlush(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("FEEDBACK-공개 전 공고").name("공개 전 공고").unconfirmed().build()).getId();
         submitTarget("단지가 사라졌어요", "COMPLEX", deletedComplex).andExpect(status().isCreated());
         submitTarget("공고가 안 보여요", "ANNOUNCEMENT", unpublished).andExpect(status().isCreated());
 

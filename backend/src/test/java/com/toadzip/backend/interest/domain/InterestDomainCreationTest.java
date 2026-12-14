@@ -1,5 +1,6 @@
 package com.toadzip.backend.interest.domain;
 
+import static com.toadzip.backend.announcement.fixture.AnnouncementFixture.announcement;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -7,6 +8,7 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.user.domain.User;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
@@ -91,24 +93,16 @@ class InterestDomainCreationTest {
     }
 
     private Announcement createAnnouncement() {
-        return Announcement.create(
-                "source-announcement-id",
-                null,
-                null,
-                "행복주택 모집공고",
-                "원공고",
-                "행복주택",
-                "신규모집",
-                "LH",
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/1",
-                null,
-                0L,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null))
-        );
+        return announcement()
+                .sourceAnnouncementIdentifier("source-announcement-id")
+                .name("행복주택 모집공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/1")
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)))
+                .build();
     }
 
     private HousingComplex createHousingComplex() {

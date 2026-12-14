@@ -11,9 +11,8 @@ import com.toadzip.backend.announcement.domain.ApplicationScheduleState;
 import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.domain.ScheduleType;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
-import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementEnrichmentMapper.LhAnnouncementEnrichmentData;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
@@ -66,11 +65,12 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
     }
 
     private Announcement announcement(String identifier) {
-        return repository.saveAndFlush(Announcement.create("reviewed:" + identifier, null, null,
-                "보강 테스트", AnnouncementPublicationType.ORIGINAL, RentalType.NATIONAL_RENTAL,
-                RecruitmentType.WAITLIST, AgencyCode.LH, LocalDate.of(2026, 9, 1),
-                LocalDate.of(2026, 9, 21), LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 31),
-                "https://apply.lh.or.kr/notice", null, 0L, null));
+        return repository.saveAndFlush(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("reviewed:" + identifier).name("보강 테스트")
+                .recruitmentType(RecruitmentType.WAITLIST).postedDate(LocalDate.of(2026, 9, 1))
+                .applicationPeriod(LocalDate.of(2026, 9, 21), LocalDate.of(2026, 12, 31))
+                .winnerAnnouncementDate(LocalDate.of(2026, 12, 31)).originalUrl("https://apply.lh.or.kr/notice")
+                .build());
     }
 
     @Test

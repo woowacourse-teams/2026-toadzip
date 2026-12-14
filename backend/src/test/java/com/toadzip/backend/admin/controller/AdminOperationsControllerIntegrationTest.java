@@ -2,14 +2,14 @@ package com.toadzip.backend.admin.controller;
 
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.PdfExtractionJob;
 import com.toadzip.backend.announcement.domain.PdfExtractionSource;
-import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -193,9 +193,8 @@ class AdminOperationsControllerIntegrationTest {
                         com.toadzip.backend.announcement.domain.ApplicationScheduleState.CONDITIONAL,
                         "잔여 세대", LocalDate.now(clock), LocalDate.now(clock).plusDays(1), null, null,
                         "https://example.com/notice", null));
+                AnnouncementStateChanges.confirmCurrentApplicationPeriod(notice);
                 entities.flush();
-                jdbc.sql("UPDATE announcements SET application_schedule_reviewed = true WHERE id = :id")
-                        .param("id", notice.getId()).update();
             }
         }
         entities.persist(Announcement.createUnconfirmed("filter-overlap", "미확정", AgencyCode.SH,
@@ -341,10 +340,9 @@ class AdminOperationsControllerIntegrationTest {
         schedule(closed, today.minusDays(3), today.minusDays(1));
         var deleted = announcement("휴지통 PDF 없음");
         var cancelled = announcement("공고취소 PDF 없음");
+        confirmed.confirmSupply();
+        deleted.moveToTrash();
         entities.flush();
-        jdbc.sql("UPDATE announcements SET supply_confirmed_at = now() WHERE id = :id")
-                .param("id", confirmed.getId()).update();
-        jdbc.sql("UPDATE announcements SET admin_deleted = true WHERE id = :id").param("id", deleted.getId()).update();
         jdbc.sql("UPDATE announcements SET status = 'CANCELLATION' WHERE id = :id")
                 .param("id", cancelled.getId()).update();
         entities.clear();
@@ -420,10 +418,11 @@ class AdminOperationsControllerIntegrationTest {
 
     private Announcement announcement(String name) {
         LocalDate today = LocalDate.now(clock);
-        var announcement = Announcement.create(UUID.randomUUID().toString(), null, null, name,
-                AnnouncementPublicationType.ORIGINAL, RentalType.HAPPY_HOUSING, RecruitmentType.NEW,
-                AgencyCode.LH, today, today.minusDays(1), today.plusDays(1), today.plusDays(2),
-                "https://example.com/notice", null, 0, null);
+        var announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier(UUID.randomUUID().toString()).name(name)
+                .supplyType(RentalType.HAPPY_HOUSING).postedDate(today)
+                .applicationPeriod(today.minusDays(1), today.plusDays(1)).winnerAnnouncementDate(today.plusDays(2))
+                .originalUrl("https://example.com/notice").build();
         entities.persist(announcement);
         return announcement;
     }

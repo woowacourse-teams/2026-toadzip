@@ -5,14 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -310,26 +313,18 @@ class ComplexDetailQueryRepositoryTest {
         if (previous != null) {
             previousSourceIdentifier = previous.getSourceAnnouncementIdentifier();
         }
-        Announcement announcement = Announcement.create(
-                "source-" + suffix,
-                previousSourceIdentifier,
-                previous,
-                "공고 " + suffix,
-                status,
-                "행복주택",
-                "신규모집",
-                "LH",
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                applicationEndDate.plusMonths(1),
-                "https://example.com/announcements/" + suffix,
-                null,
-                0,
-                actualCompetitionRate,
-                null,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null))
-        );
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("source-" + suffix)
+                .revisionOf(previous, previousSourceIdentifier, AnnouncementPublicationType.fromStoredValue(status))
+                .name("공고 " + suffix)
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(postedDate)
+                .applicationPeriod(applicationStartDate, applicationEndDate)
+                .winnerAnnouncementDate(applicationEndDate.plusMonths(1))
+                .originalUrl("https://example.com/announcements/" + suffix)
+                .actualCompetitionRate(actualCompetitionRate)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)))
+                .build();
         entityManager.persist(announcement);
         return announcement;
     }

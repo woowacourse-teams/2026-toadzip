@@ -9,6 +9,8 @@ import com.toadzip.backend.announcement.domain.SourceSupplySheet;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -142,10 +144,16 @@ class SourceSupplySheetParityTest {
     private Announcement announcement() {
         String suffix = UUID.randomUUID().toString();
         LocalDate today = LocalDate.of(2026, 11, 14);
-        Announcement announcement = Announcement.create("source-" + suffix, null, null, "공고 " + suffix, "ORIGINAL",
-                "행복주택", "신규모집", "LH", today, today, today.plusDays(3), today.plusMonths(1),
-                "https://example.com/announcements/" + suffix, null, 0, null, null,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)));
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("source-" + suffix)
+                .name("공고 " + suffix)
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(today)
+                .applicationPeriod(today, today.plusDays(3))
+                .winnerAnnouncementDate(today.plusMonths(1))
+                .originalUrl("https://example.com/announcements/" + suffix)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)))
+                .build();
         entities.persist(announcement);
         return announcement;
     }

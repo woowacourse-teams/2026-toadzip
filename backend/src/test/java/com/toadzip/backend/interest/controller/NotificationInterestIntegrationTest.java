@@ -1,5 +1,6 @@
 package com.toadzip.backend.interest.controller;
 
+import static com.toadzip.backend.announcement.fixture.AnnouncementFixture.announcement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -10,7 +11,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.interest.domain.NotificationTargetType;
 import com.toadzip.backend.interest.repository.NotificationSubscriptionRepository;
 import java.sql.Timestamp;
@@ -154,10 +158,11 @@ class NotificationInterestIntegrationTest {
     @Test
     void 미확정_공고는_알림을_신청할_수_없다() throws Exception {
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul"));
-        Announcement announcement = announcements.saveAndFlush(Announcement.create(
-                "notification-unconfirmed", null, null, "미확정 공고", "원공고", "행복주택", "신규모집", "SH",
-                today, today, today.plusDays(2), today.plusDays(10), "https://example.com/notice", null, 0L, null));
-        jdbc.update("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
+        Announcement announcement = announcements.saveAndFlush(announcement()
+                .sourceAnnouncementIdentifier("notification-unconfirmed").name("미확정 공고")
+                .supplyType(RentalType.HAPPY_HOUSING).provider(AgencyCode.SH).postedDate(today)
+                .applicationPeriod(today, today.plusDays(2)).winnerAnnouncementDate(today.plusDays(10))
+                .originalUrl("https://example.com/notice").unconfirmed().build());
         String body = request("CONFIRMED", 0).replace("\"targetType\":\"REGION\",\"targetId\":\"11\"",
                 "\"targetType\":\"ANNOUNCEMENT\",\"targetId\":\"" + announcement.getId() + "\"");
 
@@ -172,10 +177,11 @@ class NotificationInterestIntegrationTest {
     @Test
     void 북마크하지_않은_공고_알림도_접수상태와_일정을_조회한다() throws Exception {
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul"));
-        Announcement announcement = announcements.saveAndFlush(Announcement.create(
-                "notification-status", null, null, "알림 공고", "원공고", "행복주택", "신규모집", "LH",
-                today.minusDays(3), today.minusDays(1), today.plusDays(2), today.plusDays(10),
-                "https://example.com/notice", null, 0L, null));
+        Announcement announcement = announcements.saveAndFlush(announcement()
+                .sourceAnnouncementIdentifier("notification-status").name("알림 공고")
+                .supplyType(RentalType.HAPPY_HOUSING).provider(AgencyCode.LH).postedDate(today.minusDays(3))
+                .applicationPeriod(today.minusDays(1), today.plusDays(2)).winnerAnnouncementDate(today.plusDays(10))
+                .originalUrl("https://example.com/notice").build());
         subscriptions.activateForMember(MEMBER, NotificationTargetType.ANNOUNCEMENT,
                 announcement.getId().toString(), clock.instant());
         subscriptions.activateForMember(MEMBER, NotificationTargetType.REGION, "11", clock.instant());
@@ -187,8 +193,8 @@ class NotificationInterestIntegrationTest {
                 .andExpect(jsonPath("$.targets[0].applicationEndDate").value(today.plusDays(2).toString()))
                 .andExpect(jsonPath("$.targets[1].status").isEmpty());
 
-        jdbc.update("UPDATE announcements SET application_schedule_reviewed = true WHERE id = ?",
-                announcement.getId());
+        AnnouncementStateChanges.confirmCurrentApplicationPeriod(announcement);
+        announcements.saveAndFlush(announcement);
         mockMvc.perform(get(ENDPOINT).with(user(Long.toString(MEMBER)).roles("USER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.targets[0].status").value("CLOSED"))

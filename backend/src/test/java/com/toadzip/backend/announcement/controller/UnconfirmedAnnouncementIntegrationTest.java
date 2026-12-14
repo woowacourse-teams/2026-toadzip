@@ -15,10 +15,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AttachmentType;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
 import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import com.toadzip.backend.interest.domain.BookmarkType;
 import com.toadzip.backend.interest.repository.BookmarkRepository;
@@ -75,9 +77,16 @@ class UnconfirmedAnnouncementIntegrationTest {
     @Test
     void 값을_모두_가진_공고도_미확정이면_공개_상세와_북마크에서_숨긴다() throws Exception {
         LocalDate date = LocalDate.of(2026, 11, 2);
-        Announcement announcement = announcements.saveAndFlush(Announcement.create("SH:900002", null, null,
-                "SH 값이 있는 미확정 공고", "원공고", "행복주택", "신규모집", "SH", date, date, date.plusDays(4),
-                date.plusDays(30), "https://example.com/sh/900002", null, 0L, null));
+        Announcement announcement = announcements.saveAndFlush(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("SH:900002")
+                .name("SH 값이 있는 미확정 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .provider(AgencyCode.SH)
+                .postedDate(date)
+                .applicationPeriod(date, date.plusDays(4))
+                .winnerAnnouncementDate(date.plusDays(30))
+                .originalUrl("https://example.com/sh/900002")
+                .build());
         jdbc.update("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
         entityManager.clear();
 
@@ -124,9 +133,15 @@ class UnconfirmedAnnouncementIntegrationTest {
         Announcement unconfirmed = announcements.saveAndFlush(Announcement.createUnconfirmed("GH:900010",
                 "GH 미확정 공고", AgencyCode.GH, LocalDate.of(2026, 11, 2), "https://example.com/gh/900010"));
         LocalDate date = LocalDate.of(2026, 11, 2);
-        Announcement published = announcements.saveAndFlush(Announcement.create("LH:900011", null, null,
-                "LH 공개 공고", "원공고", "행복주택", "신규모집", "LH", date, date, date.plusDays(4),
-                date.plusDays(30), "https://example.com/lh/900011", null, 0L, null));
+        Announcement published = announcements.saveAndFlush(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("LH:900011")
+                .name("LH 공개 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(date)
+                .applicationPeriod(date, date.plusDays(4))
+                .winnerAnnouncementDate(date.plusDays(30))
+                .originalUrl("https://example.com/lh/900011")
+                .build());
         entityManager.clear();
 
         mvc.perform(get("/api/admin/announcements").param("unconfirmed", "true").param("size", "100")
@@ -241,7 +256,8 @@ class UnconfirmedAnnouncementIntegrationTest {
         Announcement announcement = unconfirmedWithValues();
         fixtures.link(announcement, fixtures.complex("11140", "1114010100"));
         // 공급표(정본)가 있는 공고는 정본을 확정한 공고다. 공개 연결은 확정한 공고의 공급행 있는 공고 단지로 정한다.
-        jdbc.update("UPDATE announcements SET supply_confirmed_at = now() WHERE id = ?", announcement.getId());
+        announcements.findById(announcement.getId()).orElseThrow().confirmSupply();
+        announcements.flush();
         entityManager.clear();
         long id = announcement.getId();
         String identifier = announcement.getSourceAnnouncementIdentifier();

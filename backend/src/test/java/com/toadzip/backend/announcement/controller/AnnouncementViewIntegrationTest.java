@@ -9,9 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.RecruitmentType;
-import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
+import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
@@ -56,6 +56,7 @@ class AnnouncementViewIntegrationTest {
     @Autowired private EntityManager entityManager;
     @Autowired private TransactionTemplate transactions;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private AnnouncementRepository announcements;
     @Autowired private ViewClock clock;
     @Autowired private PrivacyNoticeCatalog notices;
     private long memberId;
@@ -176,18 +177,18 @@ class AnnouncementViewIntegrationTest {
 
     @Test
     void 미확정_공고는_집계하지_않는다() throws Exception {
-        jdbc.update("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = ?", announcementId);
+        long unconfirmedId = createAnnouncement(AnnouncementFixture.announcement().unconfirmed());
 
-        record(announcementId, UUID.randomUUID().toString()).andExpect(status().isNotFound());
+        record(unconfirmedId, UUID.randomUUID().toString()).andExpect(status().isNotFound());
 
-        assertEquals(0, count());
+        assertEquals(0, count(unconfirmedId));
     }
 
     @Test
     void 없는_공고와_삭제된_공고는_집계하지_않는다() throws Exception {
         String viewer = UUID.randomUUID().toString();
         record(Long.MAX_VALUE, viewer).andExpect(status().isNotFound());
-        jdbc.update("UPDATE announcements SET admin_deleted = true WHERE id = ?", announcementId);
+        new AnnouncementStateChanges(announcements, transactions).apply(announcementId, Announcement::moveToTrash);
         record(announcementId, viewer).andExpect(status().isNotFound());
         assertEquals(0, count());
     }
@@ -228,7 +229,11 @@ class AnnouncementViewIntegrationTest {
     }
 
     private long count() {
-        return jdbc.queryForObject("SELECT view_count FROM announcements WHERE id = ?", Long.class, announcementId);
+        return count(announcementId);
+    }
+
+    private long count(long id) {
+        return jdbc.queryForObject("SELECT view_count FROM announcements WHERE id = ?", Long.class, id);
     }
 
     private void concurrently(Callable<?> request) throws Exception {
@@ -256,13 +261,20 @@ class AnnouncementViewIntegrationTest {
     }
 
     private long createAnnouncement() {
+        return createAnnouncement(AnnouncementFixture.announcement());
+    }
+
+    private long createAnnouncement(AnnouncementFixture fixture) {
         Long id = transactions.execute(transaction -> {
-            Announcement announcement = Announcement.create(
-                    UUID.randomUUID().toString(), null, null, "조회 테스트",
-                    AnnouncementPublicationType.ORIGINAL, RentalType.HAPPY_HOUSING, RecruitmentType.NEW,
-                    AgencyCode.LH, LocalDate.of(2026, 9, 28), LocalDate.of(2026, 9, 29),
-                    LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 10),
-                    "https://example.com/notice", null, 0, null, null, null);
+            Announcement announcement = fixture
+                    .sourceAnnouncementIdentifier(UUID.randomUUID().toString())
+                    .name("조회 테스트")
+                    .supplyType(RentalType.HAPPY_HOUSING)
+                    .postedDate(LocalDate.of(2026, 9, 28))
+                    .applicationPeriod(LocalDate.of(2026, 9, 29), LocalDate.of(2026, 10, 1))
+                    .winnerAnnouncementDate(LocalDate.of(2026, 10, 10))
+                    .originalUrl("https://example.com/notice")
+                    .build();
             entityManager.persist(announcement);
             return announcement.getId();
         });

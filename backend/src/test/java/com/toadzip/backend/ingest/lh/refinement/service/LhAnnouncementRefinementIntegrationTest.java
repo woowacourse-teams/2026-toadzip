@@ -16,7 +16,6 @@ import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementOrigin;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
-import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyQuota;
 import com.toadzip.backend.announcement.domain.SupplyRow;
@@ -24,6 +23,7 @@ import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.domain.SupplySheet;
 import com.toadzip.backend.announcement.domain.SupplySheetSeed;
 import com.toadzip.backend.announcement.domain.AnnouncementHousingComplex;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.service.AnnouncementSupplies;
 import com.toadzip.backend.announcement.dto.correction.SupplyCorrection;
 import com.toadzip.backend.announcement.dto.correction.SupplySheetView;
@@ -284,11 +284,10 @@ class LhAnnouncementRefinementIntegrationTest {
     @Test
     void 같은_LH_공고_ID의_기존_공고를_ID_그대로_이어받고_준비_단지를_만든다() {
         Long existingId = computeInTransaction(() -> {
-            Announcement existing = announcements.save(Announcement.create("21026", null, null, "마이홈 공고",
-                    AnnouncementPublicationType.ORIGINAL, RentalType.HAPPY_HOUSING,
-                    RecruitmentType.NEW, AgencyCode.LH, today().minusDays(30),
-                    today().minusDays(20), today().minusDays(10), today().plusDays(10), "https://example.com/a", null,
-                    0L, null));
+            Announcement existing = announcements.save(AnnouncementFixture.announcement()
+                    .sourceAnnouncementIdentifier("21026").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
+                    .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
+                    .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
             existing.enrichFromLh("P1", null);
             return existing.getId();
         });
@@ -311,11 +310,10 @@ class LhAnnouncementRefinementIntegrationTest {
     @Test
     void 정본을_확정한_공고는_LH_정제를_다시_해도_공급표를_바꾸지_않는다() {
         Long existingId = computeInTransaction(() -> {
-            Announcement existing = announcements.save(Announcement.create("21026", null, null, "마이홈 공고",
-                    AnnouncementPublicationType.ORIGINAL, RentalType.HAPPY_HOUSING,
-                    RecruitmentType.NEW, AgencyCode.LH, today().minusDays(30),
-                    today().minusDays(20), today().minusDays(10), today().plusDays(10), "https://example.com/a", null,
-                    0L, null));
+            Announcement existing = announcements.save(AnnouncementFixture.announcement()
+                    .sourceAnnouncementIdentifier("21026").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
+                    .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
+                    .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
             existing.enrichFromLh("P1", null);
             existing.recordAdminSupplyChange();
             SupplyRow corrected = SupplyRowSeed.create(entities, existing, complex, area59, 0, "동탄 행복주택", "공고문 59",
@@ -433,11 +431,10 @@ class LhAnnouncementRefinementIntegrationTest {
     @Test
     void 관리자가_휴지통에_넣은_LH_공고는_되살리거나_새로_만들지_않는다() {
         computeInTransaction(() -> {
-            Announcement trashed = announcements.save(Announcement.create("21026", null, null, "마이홈 공고",
-                    AnnouncementPublicationType.ORIGINAL, RentalType.HAPPY_HOUSING,
-                    RecruitmentType.NEW, AgencyCode.LH, today().minusDays(30),
-                    today().minusDays(20), today().minusDays(10), today().plusDays(10), "https://example.com/a", null,
-                    0L, null));
+            Announcement trashed = announcements.save(AnnouncementFixture.announcement()
+                    .sourceAnnouncementIdentifier("21026").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
+                    .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
+                    .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
             trashed.enrichFromLh("P1", null);
             trashed.moveToTrash();
             return trashed.getId();
@@ -617,7 +614,7 @@ class LhAnnouncementRefinementIntegrationTest {
     }
 
     private AnnouncementDetailResponse publicDetail(long announcementId) {
-        jdbc.sql("UPDATE announcements SET release_status = 'PUBLISHED' WHERE id = ?").param(announcementId).update();
+        inTransaction(() -> announcements.findById(announcementId).orElseThrow().publish());
         return publicAnnouncements.getAnnouncement(announcementId);
     }
 

@@ -22,12 +22,14 @@ import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementApplicationScheduleRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.SupplyRowRepository;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -800,11 +802,13 @@ class MyHomeComplexMergeIntegrationTest {
     }
 
     private void addReferences() {
-        Announcement announcement = announcements.save(Announcement.create(
-                "merge-announcement", null, null, "통합 확인 공고", "원공고", "행복주택", "신규모집", "LH",
-                LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 10), LocalDate.of(2026, 9, 14),
-                LocalDate.of(2026, 10, 1), "https://apply.lh.or.kr/announcement", null, 0L,
-                List.of(ReceptionPlace.create("마이홈", "인터넷", null, "1600-1004", "https://apply.lh.or.kr"))));
+        Announcement announcement = announcements.save(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("merge-announcement").name("통합 확인 공고")
+                .supplyType(RentalType.HAPPY_HOUSING).postedDate(LocalDate.of(2026, 9, 1))
+                .applicationPeriod(LocalDate.of(2026, 9, 10), LocalDate.of(2026, 9, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 10, 1)).originalUrl("https://apply.lh.or.kr/announcement")
+                .receptionPlaces(List.of(ReceptionPlace.create("마이홈", "인터넷", null, "1600-1004", "https://apply.lh.or.kr")))
+                .build());
         User user = users.save(User.create("merge-test-user", LocalDateTime.of(2026, 9, 1, 0, 0)));
         for (long id : ids) {
             HousingComplex complex = complexes.findById(id).orElseThrow();

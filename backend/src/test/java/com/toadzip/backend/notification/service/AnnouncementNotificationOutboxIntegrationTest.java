@@ -1,13 +1,9 @@
 package com.toadzip.backend.notification.service;
 
+import static com.toadzip.backend.announcement.fixture.AnnouncementFixture.announcement;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.RecruitmentType;
-import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -31,15 +27,11 @@ class AnnouncementNotificationOutboxIntegrationTest {
     @Test
     void 꺼진_생성기는_후보_공고도_발행하지_않는다() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            var announcement = Announcement.create(
-                    "disabled-probe", null, null, "새 공고",
-                    AnnouncementPublicationType.ORIGINAL,
-                    RentalType.NATIONAL_RENTAL,
-                    RecruitmentType.NEW,
-                    AgencyCode.LH,
-                    LocalDate.of(2026, 10, 13), LocalDate.of(2026, 10, 15),
-                    LocalDate.of(2026, 10, 20), LocalDate.of(2026, 11, 1),
-                    "https://example.com/notice", null, 0L, null);
+            var announcement = announcement().sourceAnnouncementIdentifier("disabled-probe").name("새 공고")
+                    .postedDate(LocalDate.of(2026, 10, 13))
+                    .applicationPeriod(LocalDate.of(2026, 10, 15), LocalDate.of(2026, 10, 20))
+                    .winnerAnnouncementDate(LocalDate.of(2026, 11, 1)).originalUrl("https://example.com/notice")
+                    .build();
             ReflectionTestUtils.setField(announcement, "id", 101L);
             ReflectionTestUtils.setField(announcement, "createdAt", Instant.now());
             assertThat(outbox.appendNewAnnouncement(announcement)).isFalse();

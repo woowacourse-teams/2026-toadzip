@@ -1,16 +1,13 @@
 package com.toadzip.backend.notification;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.domain.SupplySheetSeed;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.Address;
-import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
-import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -24,9 +21,9 @@ public record NotificationFixtures(EntityManager entities, JdbcTemplate jdbc) {
 
     public Announcement announcement() {
         LocalDate date = LocalDate.of(2026, 10, 13);
-        var announcement = Announcement.create(UUID.randomUUID().toString(), null, null, "관심 단지 새 공고",
-                AnnouncementPublicationType.ORIGINAL, RentalType.NATIONAL_RENTAL, RecruitmentType.NEW, AgencyCode.LH,
-                date, date, date.plusDays(7), date.plusDays(30), "https://example.com/notice", null, 0L, null);
+        var announcement = AnnouncementFixture.announcement().sourceAnnouncementIdentifier(UUID.randomUUID().toString())
+                .name("관심 단지 새 공고").postedDate(date).applicationPeriod(date, date.plusDays(7))
+                .winnerAnnouncementDate(date.plusDays(30)).originalUrl("https://example.com/notice").build();
         entities.persist(announcement);
         entities.flush();
         return announcement;

@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.repository.UserRepository;
 import java.time.LocalDateTime;
@@ -41,6 +42,7 @@ class IngestFailureReviewControllerIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcClient jdbc;
+    @Autowired private AnnouncementRepository announcements;
 
     @ParameterizedTest
     @CsvSource({"complex, 3:123-1:-1:-1:-1:-1:", "announcement, 6:notice1:1"})
@@ -317,7 +319,8 @@ class IngestFailureReviewControllerIntegrationTest {
                     AND ac.source_complex_name = row_value.complex_name
                 """).param("notice", notice).update();
         // 공급행이 있는 공고는 정본을 확정한 공고이고, 확정한 공고의 단지 연결은 공급행이 있는 공고 단지로 센다.
-        jdbc.sql("UPDATE announcements SET supply_confirmed_at = now() WHERE id = :notice").param("notice", notice).update();
+        announcements.findById(notice).orElseThrow().confirmSupply();
+        announcements.flush();
         jdbc.sql("""
                 INSERT INTO announcement_application_schedules (announcement_id, state, start_date, end_date,
                     source_url, source_page)
@@ -386,7 +389,8 @@ class IngestFailureReviewControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].product.publicListEligible").value(false))
                 .andExpect(jsonPath("$.data.items[0].product.listExclusionReasons[0]").value("HAS_SUCCESSOR"));
-        jdbc.sql("UPDATE announcements SET admin_deleted = TRUE WHERE id = :id").param("id", successor).update();
+        announcements.findById(successor).orElseThrow().moveToTrash();
+        announcements.flush();
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "announcement"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].product.publicListEligible").value(true));

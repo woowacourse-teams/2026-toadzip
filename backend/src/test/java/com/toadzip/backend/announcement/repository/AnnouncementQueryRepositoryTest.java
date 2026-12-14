@@ -20,6 +20,7 @@ import com.toadzip.backend.announcement.domain.ScheduleType;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -998,30 +999,18 @@ class AnnouncementQueryRepositoryTest {
             AnnouncementPublicationType publicationType,
             LocalDate postedDate
     ) {
-        return Announcement.create(
-                sourceIdentifier,
-                previousSourceIdentifier,
-                previousAnnouncement,
-                sourceIdentifier + " 공고",
-                publicationType,
-                RentalType.HAPPY_HOUSING,
-                RecruitmentType.NEW,
-                AgencyCode.LH,
-                postedDate,
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/" + sourceIdentifier,
-                null,
-                0L,
-                List.of(ReceptionPlace.create(
-                        "LH 청약센터",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
+                .name(sourceIdentifier + " 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(postedDate)
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private Announcement createAnnouncement(
@@ -1030,30 +1019,17 @@ class AnnouncementQueryRepositoryTest {
             LocalDate applicationStartDate,
             LocalDate applicationEndDate
     ) {
-        return Announcement.create(
-                sourceIdentifier,
-                null,
-                null,
-                sourceIdentifier + " 공고",
-                AnnouncementPublicationType.ORIGINAL,
-                RentalType.HAPPY_HOUSING,
-                RecruitmentType.NEW,
-                AgencyCode.LH,
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/" + sourceIdentifier,
-                null,
-                0L,
-                List.of(ReceptionPlace.create(
-                        "LH 청약센터",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .name(sourceIdentifier + " 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(postedDate)
+                .applicationPeriod(applicationStartDate, applicationEndDate)
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private Announcement createAnnouncement(
@@ -1067,58 +1043,35 @@ class AnnouncementQueryRepositoryTest {
             RecruitmentType recruitmentType,
             AgencyCode agencyCode
     ) {
-        return Announcement.create(
-                sourceIdentifier,
-                previousSourceIdentifier,
-                previousAnnouncement,
-                name,
-                publicationType,
-                rentalType,
-                recruitmentType,
-                agencyCode,
-                postedDate,
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/" + sourceIdentifier,
-                null,
-                0L,
-                List.of(ReceptionPlace.create(
-                        "LH 청약센터",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
+                .name(name)
+                .supplyType(rentalType)
+                .recruitmentType(recruitmentType)
+                .provider(agencyCode)
+                .postedDate(postedDate)
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private Announcement closedAnnouncement(String sourceIdentifier, LocalDate applicationEndDate,
             LocalDate winnerAnnouncementDate) {
-        return Announcement.create(
-                sourceIdentifier,
-                null,
-                null,
-                sourceIdentifier + " 공고",
-                AnnouncementPublicationType.ORIGINAL,
-                RentalType.HAPPY_HOUSING,
-                RecruitmentType.NEW,
-                AgencyCode.LH,
-                applicationEndDate.minusDays(10),
-                applicationEndDate.minusDays(3),
-                applicationEndDate,
-                winnerAnnouncementDate,
-                "https://example.com/announcements/" + sourceIdentifier,
-                null,
-                0L,
-                List.of(ReceptionPlace.create(
-                        "LH 청약센터",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .name(sourceIdentifier + " 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(applicationEndDate.minusDays(10))
+                .applicationPeriod(applicationEndDate.minusDays(3), applicationEndDate)
+                .winnerAnnouncementDate(winnerAnnouncementDate)
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private List<Long> ids(List<Announcement> announcements) {

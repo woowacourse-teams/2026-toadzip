@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.notification.domain.NotificationRecipient;
 import com.toadzip.backend.notification.repository.UserNotificationRepository;
@@ -119,8 +120,10 @@ class NotificationApiIntegrationTest {
 
     @Test
     void 만료항목은_제외하고_삭제된_공고는_제목을_보존한다() throws Exception {
-        jdbc.update("UPDATE announcements SET admin_deleted=true WHERE id="
-                + "(SELECT announcement_id FROM user_notifications WHERE id=?)", first);
+        long announcementId = jdbc.queryForObject("SELECT announcement_id FROM user_notifications WHERE id=?",
+                Long.class, first);
+        entities.find(Announcement.class, announcementId).moveToTrash();
+        entities.flush();
         mvc.perform(get(ENDPOINT).with(user("101").roles("USER")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].targetAvailable").value(false))
                 .andExpect(jsonPath("$.items[0].title").value("관심 단지 새 공고"));

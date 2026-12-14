@@ -19,17 +19,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AgencyComplex;
+import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
+import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.domain.SupplySheetSeed;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.ComplexSort;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
+import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -1548,26 +1553,20 @@ class HousingComplexApiIntegrationTest {
         if (previous != null) {
             previousSourceIdentifier = previous.getSourceAnnouncementIdentifier();
         }
-        Announcement announcement = Announcement.create(
-                "source-" + suffix,
-                previousSourceIdentifier,
-                previous,
-                "공고 " + suffix,
-                status,
-                supplyType,
-                recruitmentType,
-                provider,
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                applicationEndDate.plusMonths(1),
-                "https://example.com/announcements/" + suffix,
-                null,
-                0,
-                actualCompetitionRate,
-                null,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null))
-        );
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("source-" + suffix)
+                .revisionOf(previous, previousSourceIdentifier, AnnouncementPublicationType.fromStoredValue(status))
+                .name("공고 " + suffix)
+                .supplyType(RentalType.fromStoredValue(supplyType))
+                .recruitmentType(RecruitmentType.fromStoredValue(recruitmentType))
+                .provider(AgencyCode.fromStoredValue(provider))
+                .postedDate(postedDate)
+                .applicationPeriod(applicationStartDate, applicationEndDate)
+                .winnerAnnouncementDate(applicationEndDate.plusMonths(1))
+                .originalUrl("https://example.com/announcements/" + suffix)
+                .actualCompetitionRate(actualCompetitionRate)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)))
+                .build();
         entityManager.persist(announcement);
         return announcement;
     }

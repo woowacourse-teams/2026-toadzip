@@ -13,6 +13,7 @@ import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.SupplyRowRepository;
@@ -1022,24 +1023,15 @@ class MyHomeComplexMappingServiceTest {
     }
 
     private Announcement announcement() {
-        return Announcement.create(
-                "announcement-1",
-                null,
-                null,
-                "테스트 공고",
-                "원공고",
-                "국민임대",
-                "신규모집",
-                "LH",
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/1",
-                null,
-                0L,
-                List.of(ReceptionPlace.create("마이홈", "인터넷", null, "1600-1004", "https://example.com"))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("announcement-1")
+                .name("테스트 공고")
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/1")
+                .receptionPlaces(List.of(ReceptionPlace.create("마이홈", "인터넷", null, "1600-1004", "https://example.com")))
+                .build();
     }
 
     private SupplyRow supplyRow(

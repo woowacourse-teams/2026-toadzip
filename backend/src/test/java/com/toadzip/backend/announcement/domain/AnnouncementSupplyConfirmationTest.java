@@ -2,8 +2,7 @@ package com.toadzip.backend.announcement.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
@@ -54,9 +53,13 @@ class AnnouncementSupplyConfirmationTest {
     }
 
     private Announcement announcement(String identifier) {
-        return Announcement.create(identifier, null, null, "공고", AnnouncementPublicationType.ORIGINAL,
-                RentalType.NATIONAL_RENTAL, RecruitmentType.NEW, AgencyCode.LH, LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14), LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/1", null, 0L, null);
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier(identifier)
+                .name("공고")
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/1")
+                .build();
     }
 }

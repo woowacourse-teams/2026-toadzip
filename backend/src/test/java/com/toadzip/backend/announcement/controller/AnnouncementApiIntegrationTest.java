@@ -26,6 +26,7 @@ import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.domain.SupplySheetSeed;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -885,32 +886,21 @@ class AnnouncementApiIntegrationTest {
             BigDecimal actualCompetitionRate,
             String correctionReason
     ) {
-        return Announcement.create(
-                sourceIdentifier,
-                previousSourceIdentifier,
-                previousAnnouncement,
-                sourceIdentifier + " 공고",
-                publicationType,
-                RentalType.HAPPY_HOUSING,
-                RecruitmentType.NEW,
-                AgencyCode.LH,
-                postedDate,
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 12),
-                LocalDate.of(2026, 8, 20),
-                "https://example.com/announcements/" + sourceIdentifier,
-                correctionReason,
-                3L,
-                actualCompetitionRate,
-                null,
-                List.of(ReceptionPlace.create(
-                        "LH 청약센터",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
+                .name(sourceIdentifier + " 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(postedDate)
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 12))
+                .winnerAnnouncementDate(LocalDate.of(2026, 8, 20))
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .correctionCancellationReason(correctionReason)
+                .viewCount(3L)
+                .actualCompetitionRate(actualCompetitionRate)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private Announcement createSearchAnnouncement(
@@ -926,30 +916,20 @@ class AnnouncementApiIntegrationTest {
             LocalDate applicationStartDate,
             LocalDate applicationEndDate
     ) {
-        return Announcement.create(
-                sourceIdentifier,
-                previousSourceIdentifier,
-                previousAnnouncement,
-                name,
-                publicationType,
-                rentalType,
-                recruitmentType,
-                agencyCode,
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                LocalDate.of(2026, 8, 20),
-                "https://example.com/announcements/" + sourceIdentifier,
-                null,
-                0L,
-                List.of(ReceptionPlace.create(
-                        "검색 접수처",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
+                .name(name)
+                .supplyType(rentalType)
+                .recruitmentType(recruitmentType)
+                .provider(agencyCode)
+                .postedDate(postedDate)
+                .applicationPeriod(applicationStartDate, applicationEndDate)
+                .winnerAnnouncementDate(LocalDate.of(2026, 8, 20))
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .receptionPlaces(List.of(ReceptionPlace.create("검색 접수처", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private HousingComplex createHousingComplex() {

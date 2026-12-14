@@ -9,12 +9,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.eligibility.BasicComparisonFixtures;
 import com.toadzip.backend.eligibility.domain.EligibilityContent;
 import com.toadzip.backend.eligibility.domain.EligibilityProfile;
 import com.toadzip.backend.eligibility.domain.ProfileField;
 import com.toadzip.backend.eligibility.dto.EligibilityRequests.SaveProfile;
 
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -275,11 +277,9 @@ class BasicComparisonQueryIntegrationTest extends EligibilityIntegrationSupport 
     void 검토된_접수일정을_우선하며_조건부_접수만_있으면_집계하지_않는다() throws Exception {
         long announcement = published(BasicComparisonFixtures.sacheon());
         save(USER, 0, BasicComparisonFixtures.b());
-        jdbc.update(
-                "UPDATE announcements SET application_schedule_reviewed = true,"
-                    + " application_start_date = '2026-01-01', application_end_date = '2026-01-02'"
-                    + " WHERE id = ?",
-                announcement);
+        entities.find(Announcement.class, announcement)
+                .confirmApplicationPeriod(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 2));
+        entities.flush();
         jdbc.update(
                 """
                 INSERT INTO announcement_application_schedules
