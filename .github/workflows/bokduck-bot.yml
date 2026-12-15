@@ -39,7 +39,7 @@ concurrency:
 
 env:
   BOKDUCK_ENGINE_REPOSITORY: toadzip/bokduck-bot
-  BOKDUCK_ENGINE_SHA: "844fbe30d3d2344c42ef2cbe6de87f856d42f764"
+  BOKDUCK_ENGINE_SHA: "78aa66731daf3664df61aa7aa0b49569a969847d"
   BOKDUCK_BOT_LOGIN: ${{ vars.BOKDUCK_APP_ID != '' && 'bokduck-bot[bot]' || 'github-actions[bot]' }}
 
 jobs:
