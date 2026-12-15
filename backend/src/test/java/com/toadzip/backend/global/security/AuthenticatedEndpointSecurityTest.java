@@ -1,4 +1,4 @@
-package com.toadzip.backend.admin.configuration;
+package com.toadzip.backend.global.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -24,15 +24,18 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
- * 로그인 없이 부른 요청을 API마다 거절하는지(401·403) 받는지 고정한다. 보안 설정을 바꾸거나(등록하지 않은 경로를 거부로) 로그인 사용자 주입을
- * 바꿔도 닫힌 API는 닫히고 열린 API는 열려 있어야 한다. 보안 설정은 지금 등록하지 않은 경로를 열어 두므로(`anyRequest().permitAll()`),
- * 로그인 사용자를 받는 새 API를 경로 규칙에 등록하지 않으면 여기서 잡힌다.
+ * 로그인 없이 부른 요청을 API마다 거절하는지(401·403) 받는지 고정한다. 보안 설정이나 로그인 사용자 주입을 바꿔도 닫힌 API는 닫히고
+ * 열린 API는 열려 있어야 한다. 보안 설정은 지금 등록하지 않은 경로를 열어 두므로(`anyRequest().permitAll()`), 로그인 사용자를 받는
+ * 새 API를 경로 규칙에 등록하지 않으면 여기서 잡힌다. 기본값을 거부로 바꾸면 없는 경로의 응답이 바뀌므로 그 기록 테스트의 기대값도
+ * 함께 고친다.
  */
 @SpringBootTest(properties = "spring.main.web-application-type=servlet")
 @AutoConfigureMockMvc
@@ -81,21 +84,20 @@ class AuthenticatedEndpointSecurityTest {
 
     @Autowired private MockMvc mvc;
     @Autowired @Qualifier("requestMappingHandlerMapping") private RequestMappingHandlerMapping mappings;
+    @Autowired private PlatformTransactionManager transactionManager;
 
     private final List<Call> calls = new ArrayList<>();
 
+    /**
+     * 로그인 없이 열린 쓰기 API(예: 본문 없는 비회원 분석 준비 POST)도 실제로 실행되므로 한 트랜잭션에서 부르고 되돌린다.
+     * MockMvc는 같은 스레드에서 핸들러를 실행하므로 핸들러 트랜잭션이 여기에 합류한다.
+     */
     @BeforeAll
-    void callEveryApiWithoutLogin() throws Exception {
-        for (var entry : mappings.getHandlerMethods().entrySet()) {
-            HandlerMethod handler = entry.getValue();
-            String key = handler.getBeanType().getSimpleName() + "#" + handler.getMethod().getName();
-            for (String path : paths(entry.getKey())) {
-                for (HttpMethod method : methods(entry.getKey())) {
-                    int status = mvc.perform(request(method, path).with(csrf())).andReturn().getResponse().getStatus();
-                    calls.add(new Call(key, method + " " + path, status, takesLoginUser(handler)));
-                }
-            }
-        }
+    void callEveryApiWithoutLogin() {
+        new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+            mappings.getHandlerMethods().forEach(this::callWithoutLogin);
+            transaction.setRollbackOnly();
+        });
     }
 
     @Test
@@ -141,11 +143,33 @@ class AuthenticatedEndpointSecurityTest {
         assertThat(takingLoginUser).containsAll(OPTIONAL_LOGIN.keySet());
     }
 
+    /**
+     * 현재 기본값(`anyRequest().permitAll()`)의 기록이다. 등록하지 않은 경로를 거부로 바꾸면 401이 되므로, 그 변경에서 기대값을
+     * 401로 고친다.
+     */
     @Test
-    void 없는_경로는_로그인_없이_불러도_찾을_수_없음으로_답한다() throws Exception {
+    void 기본값이_허용인_지금은_없는_경로를_로그인_없이_부르면_찾을_수_없음으로_답한다() throws Exception {
         int status = mvc.perform(get("/api/v1/does-not-exist")).andReturn().getResponse().getStatus();
 
         assertThat(status).isEqualTo(404);
+    }
+
+    private void callWithoutLogin(RequestMappingInfo mapping, HandlerMethod handler) {
+        String key = handler.getBeanType().getSimpleName() + "#" + handler.getMethod().getName();
+        for (String path : paths(mapping)) {
+            for (HttpMethod method : methods(mapping)) {
+                int status = statusWithoutLogin(method, path);
+                calls.add(new Call(key, method + " " + path, status, takesLoginUser(handler)));
+            }
+        }
+    }
+
+    private int statusWithoutLogin(HttpMethod method, String path) {
+        try {
+            return mvc.perform(request(method, path).with(csrf())).andReturn().getResponse().getStatus();
+        } catch (Exception exception) {
+            throw new IllegalStateException(method + " " + path + " 요청을 보내지 못했습니다.", exception);
+        }
     }
 
     private boolean takesLoginUser(HandlerMethod handler) {
