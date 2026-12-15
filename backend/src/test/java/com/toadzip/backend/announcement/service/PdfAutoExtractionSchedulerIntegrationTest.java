@@ -24,7 +24,6 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.PdfExtractionInput.PublicationMode;
@@ -36,6 +35,8 @@ import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.exception.AttachmentUnavailableException;
 import com.toadzip.backend.announcement.exception.AttachmentUnavailableException.Reason;
 import com.toadzip.backend.announcement.exception.PdfExtractionInProgressException;
+import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementScheduleRepository;
@@ -164,8 +165,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         fixture.attach(announcement(TODAY.minusDays(10)), "공고문.pdf", AttachmentType.ANNOUNCEMENT, 0);
         Announcement confirmed = announcement(TODAY.plusDays(5));
         fixture.attach(confirmed, "공고문.pdf", AttachmentType.ANNOUNCEMENT, 0);
-        jdbc.sql("UPDATE announcements SET supply_confirmed_at = now() WHERE id = :id")
-                .param("id", confirmed.getId()).update();
+        stateChanges().apply(confirmed.getId(), Announcement::confirmSupply);
         fixture.attach(announcement(TODAY.plusDays(5)), "공고문.hwp", AttachmentType.ANNOUNCEMENT, 0);
 
         scheduler.enqueueDue();
@@ -473,6 +473,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
             versionRaised        | 공고·원천이 변경되었거나 이미 검토 중입니다.
             adminModified        | 공고·원천이 변경되었거나 이미 검토 중입니다.
             supplyConfirmed      | 공고·원천이 변경되었거나 이미 검토 중입니다.
+            adminDeleted         |
+            sourceReviewRequired | 공고·원천이 변경되었거나 이미 검토 중입니다.
             cancelled            | 공고·원천이 변경되었거나 이미 검토 중입니다.
             correctionOnlyPdf    | 정정·취소 첨부를 확인하세요.
             correctionCancelled  | 정정·취소 첨부를 확인하세요.
@@ -488,8 +490,14 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         long job = fixture.succeededJob(candidate, fixture.passedExtraction(candidate));
         switch (scenario) {
             case "versionRaised" -> change(id, "version = version + 1");
+            // 아래 상태들은 공고 버전을 올리지 않고 컬럼만 바꾼다. 도메인 메서드로 바꾸면 버전이 올라 versionRaised와 같은 이유로
+            // 보류되므로, 보류 조건 하나하나가 따로 지켜지는지 볼 수 없다.
             case "adminModified" -> change(id, "admin_modified = true");
             case "supplyConfirmed" -> change(id, "supply_confirmed_at = now()");
+            // 휴지통 공고는 지금 공고문 PDF를 다시 받는 단계에서 먼저 보류돼 그 단계의 사유가 붙는다. 이 사유는 검사 순서가 낳은
+            // 부수 결과라 고정하지 않고(사유 칸을 비움) 보류·값 유지·알림 없음만 본다.
+            case "adminDeleted" -> change(id, "admin_deleted = true");
+            case "sourceReviewRequired" -> change(id, "source_review_required = true");
             case "cancelled" -> change(id, "status = 'CANCELLATION'");
             case "correctionOnlyPdf" -> {
                 // 정정공고에 공고문 종류 PDF가 없어 정정 내역 문서를 추출한 경우다. 정정 내역만으로는 공고를 채우지 않는다.
@@ -513,9 +521,13 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         publication.process();
         publication.process();
 
+        // 사유를 고정하지 않는 행은 휴지통뿐이다. 다른 행이 사유를 빠뜨려 검증이 조용히 약해지지 않게 막는다.
+        assertThat(reason == null).isEqualTo(scenario.equals("adminDeleted"));
         assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
             assertThat(decision.get("outcome")).isEqualTo("REVIEW");
-            assertThat(decision.get("reason")).isEqualTo(reason);
+            if (reason != null) {
+                assertThat(decision.get("reason")).isEqualTo(reason);
+            }
         });
         assertThat(published(candidate.notice())).isFalse();
         assertThat(announcementRow(id)).isEqualTo(before);
@@ -1561,9 +1573,16 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
     /** 유형과 날짜를 수집해 이미 공개한 공고(저장 전). 날짜는 통과한 추출 결과의 날짜와 같다. */
     private static Announcement collectedNotice(RentalType rentalType, RecruitmentType recruitmentType) {
-        return Announcement.create("LH:" + UUID.randomUUID(), null, null, "수집값이 있는 공고",
-                AnnouncementPublicationType.ORIGINAL, rentalType, recruitmentType, AgencyCode.LH,
-                TODAY, TODAY, TODAY.plusDays(2), TODAY.plusDays(5), "https://example.com/notice", null, 0, null);
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("LH:" + UUID.randomUUID())
+                .name("수집값이 있는 공고")
+                .supplyType(rentalType)
+                .recruitmentType(recruitmentType)
+                .postedDate(TODAY)
+                .applicationPeriod(TODAY, TODAY.plusDays(2))
+                .winnerAnnouncementDate(TODAY.plusDays(5))
+                .originalUrl("https://example.com/notice")
+                .build();
     }
 
     /** 수집한 일정처럼 시각 없이 날짜만 있는 기존 일정. */
@@ -1690,6 +1709,10 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         return jdbc.sql("SELECT * FROM announcements WHERE id = ?").param(id).query().singleRow();
     }
 
+    private AnnouncementStateChanges stateChanges() {
+        return new AnnouncementStateChanges(announcements, new TransactionTemplate(transactions));
+    }
+
     private void change(long announcementId, String assignment) {
         jdbc.sql("UPDATE announcements SET " + assignment + " WHERE id = ?").param(announcementId).update();
     }
@@ -1704,9 +1727,14 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     }
 
     private Announcement announcement(LocalDate applicationEnd) {
-        return announcements.saveAndFlush(Announcement.create(UUID.randomUUID().toString(), null, null, "자동 추출 공고",
-                AnnouncementPublicationType.ORIGINAL, RentalType.HAPPY_HOUSING, RecruitmentType.NEW, AgencyCode.LH,
-                applicationEnd.minusDays(10), applicationEnd.minusDays(5), applicationEnd, applicationEnd.plusDays(10),
-                "https://apply.lh.or.kr/notice", null, 0, null, null, null));
+        return announcements.saveAndFlush(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier(UUID.randomUUID().toString())
+                .name("자동 추출 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(applicationEnd.minusDays(10))
+                .applicationPeriod(applicationEnd.minusDays(5), applicationEnd)
+                .winnerAnnouncementDate(applicationEnd.plusDays(10))
+                .originalUrl("https://apply.lh.or.kr/notice")
+                .build());
     }
 }
