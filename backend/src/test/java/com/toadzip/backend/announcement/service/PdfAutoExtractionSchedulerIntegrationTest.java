@@ -473,7 +473,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
             versionRaised        | 공고·원천이 변경되었거나 이미 검토 중입니다.
             adminModified        | 공고·원천이 변경되었거나 이미 검토 중입니다.
             supplyConfirmed      | 공고·원천이 변경되었거나 이미 검토 중입니다.
-            adminDeleted         | 공고문 PDF를 다시 받지 못했습니다. 첨부를 확인하세요.
+            adminDeleted         |
             sourceReviewRequired | 공고·원천이 변경되었거나 이미 검토 중입니다.
             cancelled            | 공고·원천이 변경되었거나 이미 검토 중입니다.
             correctionOnlyPdf    | 정정·취소 첨부를 확인하세요.
@@ -494,7 +494,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
             // 보류되므로, 보류 조건 하나하나가 따로 지켜지는지 볼 수 없다.
             case "adminModified" -> change(id, "admin_modified = true");
             case "supplyConfirmed" -> change(id, "supply_confirmed_at = now()");
-            // 휴지통 공고는 공고문 PDF를 다시 받는 단계에서 먼저 보류된다.
+            // 휴지통 공고는 지금 공고문 PDF를 다시 받는 단계에서 먼저 보류돼 그 단계의 사유가 붙는다. 이 사유는 검사 순서가 낳은
+            // 부수 결과라 고정하지 않고(사유 칸을 비움) 보류·값 유지·알림 없음만 본다.
             case "adminDeleted" -> change(id, "admin_deleted = true");
             case "sourceReviewRequired" -> change(id, "source_review_required = true");
             case "cancelled" -> change(id, "status = 'CANCELLATION'");
@@ -520,9 +521,13 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         publication.process();
         publication.process();
 
+        // 사유를 고정하지 않는 행은 휴지통뿐이다. 다른 행이 사유를 빠뜨려 검증이 조용히 약해지지 않게 막는다.
+        assertThat(reason == null).isEqualTo(scenario.equals("adminDeleted"));
         assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
             assertThat(decision.get("outcome")).isEqualTo("REVIEW");
-            assertThat(decision.get("reason")).isEqualTo(reason);
+            if (reason != null) {
+                assertThat(decision.get("reason")).isEqualTo(reason);
+            }
         });
         assertThat(published(candidate.notice())).isFalse();
         assertThat(announcementRow(id)).isEqualTo(before);
