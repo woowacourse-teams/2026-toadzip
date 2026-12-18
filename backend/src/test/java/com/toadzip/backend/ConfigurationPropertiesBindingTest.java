@@ -134,6 +134,41 @@ class ConfigurationPropertiesBindingTest {
                 .hasStackTraceContaining("on field '" + field + "'"));
     }
 
+    /** 문자열이 아닌 필수 키는 빈 값이면 null로 묶여 검증에 걸린다. 공개 모드는 예전 @Value가 null로 기동시키던 것을 이제 기동 단계에서 막는다. */
+    static Stream<Arguments> blankRejectedKeys() {
+        return Stream.of(
+                Arguments.of("announcement.pdf-publication.mode", "pdfPublication"),
+                Arguments.of("announcement.pdf-auto-extraction.max-in-flight", "pdfAutoExtraction"),
+                Arguments.of("announcement.auto-run.enabled", "autoRun"),
+                Arguments.of("ingest.auto-collection.interval", "interval"),
+                Arguments.of("ingest.auto-collection.full-collection-interval", "fullCollectionInterval"),
+                Arguments.of("ingest.lh-announcement-recent-ended-window", "lhAnnouncementRecentEndedWindow"),
+                Arguments.of("ingest.lh-announcement-incremental-ended-window", "lhAnnouncementIncrementalEndedWindow"),
+                Arguments.of("ingest.lh-announcement-catalog-window", "lhAnnouncementCatalogWindow"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("blankRejectedKeys")
+    void 문자열이_아닌_필수_키를_빈_값으로_두면_기동이_실패한다(String key, String field) {
+        runner.withPropertyValues(REQUIRED).withPropertyValues(key + "=").run(context -> assertThat(context)
+                .getFailure().hasStackTraceContaining("on field '" + field + "'"));
+    }
+
+    @Test
+    void 문자열_필수_키는_예전처럼_빈_값으로_기동한다() {
+        runner.withPropertyValues(REQUIRED).withPropertyValues(
+                "ingest.base-url.myhome-complex=", "ingest.base-url.myhome-announcement=", "ingest.base-url.lh=",
+                "app.user.oauth.success-url=", "app.user.oauth.failure-url="
+        ).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(ExternalDataIngestProperties.class).baseUrl())
+                    .isEqualTo(new ExternalDataIngestProperties.BaseUrl("", "", ""));
+            SocialOAuthProperties oauth = context.getBean(SocialOAuthProperties.class);
+            assertThat(oauth.successUrl()).isEmpty();
+            assertThat(oauth.failureUrl()).isEmpty();
+        });
+    }
+
     @Configuration(proxyBeanMethods = false)
     @EnableConfigurationProperties({ExternalDataIngestProperties.class, LhAnnouncementWindowProperties.class,
             IngestAutoCollectionProperties.class, BoardAnnouncementProperties.class, GhCollectionProperties.class,
