@@ -5,6 +5,7 @@ import com.toadzip.backend.datachange.dto.AdminChangeResponse;
 import com.toadzip.backend.housing.dto.response.AdminDataSummary;
 import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.housing.dto.request.AdminSearch;
+import com.toadzip.backend.announcement.domain.AnnouncementProcessingStage;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementCreateRequest;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateRequest;
 import com.toadzip.backend.announcement.dto.response.AdminAnnouncementCreateResponse;
@@ -63,7 +64,9 @@ public class AdminAnnouncementController {
             @RequestParam(defaultValue = "")
             @Pattern(regexp = "|ANY|SCHEDULE_MISSING|SUPPLY_MISSING|UNCONFIRMED",
                     message = "허용하지 않는 확인 필요 조건입니다.") String attention,
-            @RequestParam(defaultValue = "") String stage) {
+            @RequestParam(defaultValue = "")
+            @Pattern(regexp = AnnouncementProcessingStage.FILTER_PATTERN,
+                    message = "허용하지 않는 처리 단계입니다.") String stage) {
         return new ApiResponse<>(service.search(search, complexId, applicationStatus, attention, stage));
     }
 

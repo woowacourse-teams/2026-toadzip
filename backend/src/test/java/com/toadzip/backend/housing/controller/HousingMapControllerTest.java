@@ -17,6 +17,7 @@ import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.MapClusteringProfile;
+import com.toadzip.backend.housing.domain.MapClusteringStage;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.dto.response.AgencyResponse;
@@ -337,6 +338,14 @@ class HousingMapControllerTest {
                         .value("목록 값은 비어 있을 수 없습니다."));
 
         verifyNoInteractions(queryService);
+    }
+
+    @Test
+    void 직전_단계_상한은_마지막_지도_단계_번호와_같다() {
+        // HousingMapController의 previousResolvedStage @Max 값이다. 단계가 늘면 상한도 함께 고친다.
+        MapClusteringStage[] stages = MapClusteringStage.values();
+
+        assertEquals(4, stages[stages.length - 1].number());
     }
 
     @Test

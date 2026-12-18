@@ -393,7 +393,11 @@ class AdminOperationsControllerIntegrationTest {
                 .andExpect(jsonPath("$.data.items[*].name", containsInAnyOrder(
                         "검토 대기 마감일 당일", "마감된 검토 대기")));
         mockMvc.perform(get("/api/admin/announcements").param("stage", "DONE")
-                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest());
+                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("stage"))
+                .andExpect(jsonPath("$.errors[0].reason").value("허용하지 않는 처리 단계입니다."));
     }
 
     @Test
