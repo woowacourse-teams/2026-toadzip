@@ -34,13 +34,7 @@ public class AnnouncementSupplyCandidateService {
 
     /** 원천 PNU가 오면 이름이 달라도 같은 필지의 단지를 후보에 넣는다. 원천 단지명과 등록 단지명이 다른 본 단지를 놓치지 않기 위해서다. */
     public List<ComplexOption> complexes(String query, String pnu) {
-        if (query == null || query.isBlank() || query.length() > 100) {
-            throw new InvalidIngestRequestException("단지 이름 또는 주소를 1~100자로 입력해 주세요.");
-        }
         String parcel = pnu == null ? "" : pnu.strip();
-        if (!parcel.isEmpty() && !parcel.matches("\\d{1,30}")) {
-            throw new InvalidIngestRequestException("PNU는 숫자로 입력해 주세요.");
-        }
         String keyword = query.strip().toLowerCase(Locale.ROOT)
                 .replace("!", "!!").replace("%", "!%").replace("_", "!_");
         var merged = new LinkedHashMap<Long, HousingComplex>();

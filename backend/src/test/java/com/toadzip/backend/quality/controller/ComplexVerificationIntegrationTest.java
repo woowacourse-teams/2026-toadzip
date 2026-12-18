@@ -35,6 +35,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -185,6 +187,51 @@ class ComplexVerificationIntegrationTest {
         mvc.perform(post(path(id) + "/reviews").with(user(member.getId().toString()).roles("USER")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(emptyFields)))
                 .andExpect(status().isForbidden());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "javascript:alert(1)", "ftp://example.com/a", "http://user@example.com/", "http://user:pw@example.com/",
+            "https:///", "http://한글.com/", "http://exa mple.com/", "https://example.com/a b",
+            "https://example.com/a\u3000b", "http://example.com/%zz"
+    })
+    void 허용하지_않는_근거_URL은_field와_reason이_있는_VALIDATION_FAILED로_거부한다(String evidenceUrl) throws Exception {
+        long id = createComplex();
+        var body = new LinkedHashMap<>(request(data(id), List.of("NAME"), "VERIFIED"));
+        body.put("evidenceUrl", evidenceUrl);
+
+        save(id, body).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("evidenceUrl"))
+                .andExpect(jsonPath("$.errors[0].reason").value("근거 URL은 올바른 HTTP 또는 HTTPS 주소여야 합니다."));
+        assertThat(data(id).get("history").size()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://example.com/a?b=1", "HTTP://EXAMPLE.COM:8080/path#frag", "http://localhost", "",
+            "https://namu.wiki/w/서울", "https://example.com/a?q=한글", "http://[::1]/", "https://example.com/a%20b"
+    })
+    void 허용하는_근거_URL은_저장한다(String evidenceUrl) throws Exception {
+        long id = createComplex();
+        var body = new LinkedHashMap<>(request(data(id), List.of("NAME"), "VERIFIED"));
+        body.put("evidenceUrl", evidenceUrl);
+
+        save(id, body).andExpect(status().isOk());
+    }
+
+    @Test
+    void 중복된_확인_항목은_field가_있는_VALIDATION_FAILED로_거부한다() throws Exception {
+        long id = createComplex();
+
+        save(id, request(data(id), List.of("NAME", "NAME"), "VERIFIED"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("fields"))
+                .andExpect(jsonPath("$.errors[0].reason").value("확인 항목을 중복 선택할 수 없습니다."));
+        assertThat(data(id).get("history").size()).isZero();
     }
 
     private long createComplex() {

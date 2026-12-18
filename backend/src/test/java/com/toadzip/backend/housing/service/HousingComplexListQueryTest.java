@@ -42,7 +42,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -265,17 +264,6 @@ class HousingComplexListQueryTest {
         verifyNoInteractions(repository);
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {0, 51})
-    void 최종_목록_API의_size가_범위를_벗어나면_repository_호출_전에_거부한다(int size) {
-        assertThrows(
-                InvalidComplexRequestException.class,
-                () -> service.getComplexes(baseSearchRequest(), ComplexSort.LATEST_ANNOUNCEMENT, null, size)
-        );
-
-        verifyNoInteractions(repository);
-    }
-
     @Test
     void 검색조건이_잘못되면_커서보다_먼저_검색요청_오류를_반환한다() {
         HousingComplexSearchRequest request = requestWithKeyword("   ");
@@ -465,15 +453,6 @@ class HousingComplexListQueryTest {
                 () -> assertEquals(List.of(10L), ids(response)),
                 () -> assertFalse(response.hasNext()),
                 () -> assertNull(response.nextCursor())
-        );
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {0, 51})
-    void size가_1부터_50_사이가_아니면_요청을_거부한다(int size) {
-        assertThrows(
-                InvalidComplexRequestException.class,
-                () -> service.getComplexes(baseSearchRequest(), ComplexSort.LATEST_ANNOUNCEMENT, null, size)
         );
     }
 
@@ -685,27 +664,13 @@ class HousingComplexListQueryTest {
         return Stream.of(
                 Arguments.of("request null", null),
                 Arguments.of("blank keyword", requestWithKeyword("   ")),
-                Arguments.of("negative deposit", requestWithAmounts(-1L, null, null, null, null, null)),
-                Arguments.of("negative monthly rent", requestWithAmounts(null, null, -1L, null, null, null)),
-                Arguments.of("negative exclusive area",
-                        requestWithAmounts(null, null, null, null, new BigDecimal("-0.01"), null)),
                 Arguments.of("deposit minimum greater than maximum",
                         requestWithAmounts(2L, 1L, null, null, null, null)),
                 Arguments.of("monthly rent minimum greater than maximum",
                         requestWithAmounts(null, null, 2L, 1L, null, null)),
                 Arguments.of("area minimum greater than maximum",
                         requestWithAmounts(null, null, null, null, new BigDecimal("2"), new BigDecimal("1"))),
-                Arguments.of("year below lower bound", requestWithYears(0, null)),
-                Arguments.of("year above upper bound", requestWithYears(null, 10_000)),
-                Arguments.of("year from greater than to", requestWithYears(2027, 2026)),
-                Arguments.of("rental type null element", requestWithLists(
-                        Arrays.asList(RentalType.HAPPY_HOUSING, null), null, null, null)),
-                Arguments.of("application status null element", requestWithLists(
-                        null, Arrays.asList(ApplicationStatus.APPLYING, null), null, null)),
-                Arguments.of("agency null element", requestWithLists(
-                        null, null, Arrays.asList(AgencyCode.LH, null), null)),
-                Arguments.of("recruitment type null element", requestWithLists(
-                        null, null, null, Arrays.asList(RecruitmentType.NEW, null)))
+                Arguments.of("year from greater than to", requestWithYears(2027, 2026))
         );
     }
 
@@ -809,21 +774,6 @@ class HousingComplexListQueryTest {
                 base.minMonthlyRent(), base.maxMonthlyRent(), base.minExclusiveArea(), base.maxExclusiveArea(),
                 builtYearFrom, builtYearTo, base.hasElevator(),
                 base.southWestLat(), base.southWestLng(), base.northEastLat(), base.northEastLng()
-        );
-    }
-
-    private static HousingComplexSearchRequest requestWithLists(
-            List<RentalType> rentalTypes,
-            List<ApplicationStatus> applicationStatuses,
-            List<AgencyCode> agencyCodes,
-            List<RecruitmentType> recruitmentTypes
-    ) {
-        HousingComplexSearchRequest base = baseSearchRequest();
-        return request(
-                base.keyword(), base.regionCode(), rentalTypes, applicationStatuses, agencyCodes, recruitmentTypes,
-                base.minDeposit(), base.maxDeposit(), base.minMonthlyRent(), base.maxMonthlyRent(),
-                base.minExclusiveArea(), base.maxExclusiveArea(), base.builtYearFrom(), base.builtYearTo(),
-                base.hasElevator(), base.southWestLat(), base.southWestLng(), base.northEastLat(), base.northEastLng()
         );
     }
 

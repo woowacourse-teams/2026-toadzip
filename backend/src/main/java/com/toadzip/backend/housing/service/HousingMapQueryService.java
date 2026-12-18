@@ -6,7 +6,6 @@ import com.toadzip.backend.housing.domain.MapClusteringProfile;
 import com.toadzip.backend.housing.domain.MapClusteringZoomPolicy;
 import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.dto.response.HousingMapResponse;
-import com.toadzip.backend.housing.exception.InvalidComplexRequestException;
 import com.toadzip.backend.housing.repository.HousingComplexFilterCondition;
 import com.toadzip.backend.housing.repository.MapClusteringZoomPolicyRepository;
 import java.math.BigDecimal;
@@ -59,26 +58,14 @@ public class HousingMapQueryService {
             BigDecimal zoom,
             Integer previousResolvedStage
     ) {
-        requireZoom(zoom);
         return policy.resolveStage(zoom, previousStage(previousResolvedStage));
-    }
-
-    private void requireZoom(BigDecimal zoom) {
-        if (zoom != null && zoom.signum() >= 0) {
-            return;
-        }
-        throw new InvalidComplexRequestException();
     }
 
     private MapClusteringStage previousStage(Integer stage) {
         if (stage == null) {
             return null;
         }
-        try {
-            return MapClusteringStage.fromNumber(stage);
-        } catch (IllegalArgumentException exception) {
-            throw new InvalidComplexRequestException();
-        }
+        return MapClusteringStage.fromNumber(stage);
     }
 
     private HousingMapResponse response(

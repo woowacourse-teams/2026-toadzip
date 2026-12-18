@@ -4,6 +4,7 @@ import com.toadzip.backend.housing.dto.request.AdminSearch;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.domain.AnnouncementHousingComplex;
+import com.toadzip.backend.announcement.domain.AnnouncementProcessingStage;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.AnnouncementReleaseStatus;
 import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
@@ -176,7 +177,7 @@ public class AnnouncementSearchRepository {
         List<Tuple> rows = entityManager.createNativeQuery(OPEN_STAGE_COUNTS_SQL, Tuple.class)
                 .setParameter("today", today).getResultList();
         Map<String, Long> counts = new LinkedHashMap<>();
-        AnnouncementProcessingStageSql.STAGES.forEach(stage -> counts.put(stage, 0L));
+        AnnouncementProcessingStage.VALUES.forEach(stage -> counts.put(stage, 0L));
         rows.forEach(row -> counts.put(row.get("stage", String.class), aggregateCount(row, "count")));
         return counts;
     }

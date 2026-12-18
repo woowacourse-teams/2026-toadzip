@@ -7,6 +7,8 @@ import com.toadzip.backend.announcement.dto.response.AnnouncementListResponse;
 import com.toadzip.backend.announcement.service.AnnouncementQueryService;
 import com.toadzip.backend.global.response.ApiResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -29,7 +31,9 @@ public class AnnouncementController {
     public ApiResponse<AnnouncementListResponse> getAnnouncements(
             @Valid @ModelAttribute AnnouncementSearchRequest request,
             @RequestParam(name = "cursor", required = false) String cursor,
-            @RequestParam(name = "size", defaultValue = "20") int size,
+            @RequestParam(name = "size", defaultValue = "20")
+            @Min(value = 1, message = "1 이상이어야 합니다.")
+            @Max(value = 50, message = "50 이하여야 합니다.") int size,
             @RequestParam(name = "sort", defaultValue = "LATEST") AnnouncementSort sort
     ) {
         if (sort == AnnouncementSort.LATEST_ASC) {

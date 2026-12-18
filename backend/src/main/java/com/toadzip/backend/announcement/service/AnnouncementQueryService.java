@@ -43,8 +43,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class AnnouncementQueryService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-    private static final int MINIMUM_PAGE_SIZE = 1;
-    private static final int MAXIMUM_PAGE_SIZE = 50;
     // 프론트 공고 목록의 `모집 중` 탭이 요청하는 상태. 조건부 접수는 그 탭에 보이지 않는다.
     private static final Set<ApplicationStatus> RECRUITING_STATUSES =
             Set.of(ApplicationStatus.BEFORE_APPLICATION, ApplicationStatus.APPLYING);
@@ -103,7 +101,6 @@ public class AnnouncementQueryService {
 
     private AnnouncementListResponse getLegacyAnnouncements(AnnouncementSearchRequest request, String cursor, int size,
             AnnouncementSort sort) {
-        validateSize(size);
         LocalDate today = currentSeoulDate();
         AnnouncementSearchCondition condition = searchCondition(request, today);
         AnnouncementCursorCodec.AnnouncementCursor decodedCursor = decodeCursor(cursor, sort);
@@ -128,7 +125,6 @@ public class AnnouncementQueryService {
 
     private AnnouncementListResponse getSortedAnnouncements(AnnouncementSearchRequest request, String cursor,
             int size, AnnouncementSort sort) {
-        validateSize(size);
         LocalDate today = currentSeoulDate();
         Integer priority = null;
         LocalDate sortDate = null;
@@ -211,12 +207,6 @@ public class AnnouncementQueryService {
     private static AnnouncementSearchCondition statusCondition(Set<ApplicationStatus> statuses, LocalDate today) {
         return new AnnouncementSearchCondition(null, Set.of(), Set.of(), statuses, Set.of(), Set.of(), Set.of(),
                 null, null, today);
-    }
-
-    private void validateSize(int size) {
-        if (size < MINIMUM_PAGE_SIZE || size > MAXIMUM_PAGE_SIZE) {
-            throw new InvalidAnnouncementRequestException();
-        }
     }
 
     private LocalDate currentSeoulDate() {

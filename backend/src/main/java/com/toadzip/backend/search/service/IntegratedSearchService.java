@@ -374,9 +374,6 @@ public class IntegratedSearchService {
         }
         boolean preview = request.type() == null && (request.preview() == null || request.preview());
         int page = Objects.requireNonNullElse(request.page(), 0);
-        if (page < 0 || page > MAX_PAGE) {
-            throw new InvalidSearchRequestException("페이지는 0부터 100 사이여야 합니다.");
-        }
         int size = requestSize(request);
         Set<RentalType> rentalTypes = immutableSet(request.rentalTypes());
         Set<ApplicationStatus> statuses = immutableSet(request.applicationStatuses());
@@ -391,19 +388,12 @@ public class IntegratedSearchService {
             }
             return PAGE_SIZE;
         }
-        int size = Objects.requireNonNullElse(request.size(), TYPE_PAGE_SIZE);
-        if (size < 1 || size > PAGE_SIZE) {
-            throw new InvalidSearchRequestException("유형별 검색 크기는 1부터 20 사이여야 합니다.");
-        }
-        return size;
+        return Objects.requireNonNullElse(request.size(), TYPE_PAGE_SIZE);
     }
 
     private <T> Set<T> immutableSet(List<T> values) {
         if (values == null || values.isEmpty()) {
             return Set.of();
-        }
-        if (values.stream().anyMatch(Objects::isNull)) {
-            throw new InvalidSearchRequestException("검색 필터가 올바르지 않습니다.");
         }
         return Set.copyOf(values);
     }

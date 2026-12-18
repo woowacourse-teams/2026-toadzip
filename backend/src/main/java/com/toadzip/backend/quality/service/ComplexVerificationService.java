@@ -15,7 +15,6 @@ import com.toadzip.backend.housing.repository.HousingComplexReviewRepository;
 import com.toadzip.backend.ingest.myhome.collection.complex.repository.MyHomeComplexSourceReader;
 import com.toadzip.backend.ingest.myhome.mapping.repository.MyHomeComplexLinkRepository;
 import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeComplexSourceCode;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -25,9 +24,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -71,9 +68,6 @@ public class ComplexVerificationService {
         if (complex.getVersion() != request.version() || latestId != request.reviewId()
                 || !current.snapshotToken().equals(request.snapshotToken())) {
             throw new AdminDataConflictException("단지 정보 또는 검토 기록이 변경되었습니다. 새로 조회해 주세요.");
-        }
-        if (request.fields().stream().distinct().count() != request.fields().size()) {
-            throw new IllegalArgumentException("확인 항목을 중복 선택할 수 없습니다.");
         }
         Map<String, Object> checked = new LinkedHashMap<>();
         request.fields().stream().sorted().forEach(field -> checked.put(field.name(),
@@ -150,12 +144,6 @@ public class ComplexVerificationService {
     private String evidenceUrl(String value) {
         if (value == null || value.isBlank()) {
             return null;
-        }
-        URI uri = URI.create(value);
-        if (uri.getHost() == null || uri.getUserInfo() != null
-                || !List.of("http", "https").contains(Objects.toString(uri.getScheme(), "").toLowerCase(
-                        Locale.ROOT))) {
-            throw new IllegalArgumentException("근거 URL은 올바른 HTTP 또는 HTTPS 주소여야 합니다.");
         }
         return value;
     }

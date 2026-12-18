@@ -16,6 +16,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -229,6 +230,29 @@ class GlobalExceptionAdviceTest {
                 .andExpect(jsonPath("$.traceId").isNotEmpty())
                 .andExpect(content().string(not(containsString("database unavailable"))));
     }
+    @Test
+    void 제약_파라미터와_함께_받은_ModelAttribute의_검증_실패는_DTO_필드_경로로_반환한다() throws Exception {
+        mockMvc.perform(get("/test/errors/binding-with-parameter")
+                        .param("size", "0")
+                        .param("page", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(2))
+                .andExpect(jsonPath("$.errors[?(@.field == 'size')].reason").value("1 이상이어야 합니다."))
+                .andExpect(jsonPath("$.errors[?(@.field == 'page')].reason").value("0 이상이어야 합니다."));
+    }
+
+    @Test
+    void 제약_파라미터와_함께_받은_ModelAttribute의_변환_실패는_내부_타입_정보_없이_반환한다() throws Exception {
+        mockMvc.perform(get("/test/errors/binding-with-parameter")
+                        .param("size", "not-an-int"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("size"))
+                .andExpect(jsonPath("$.errors[0].reason").value("형식이 올바르지 않습니다."))
+                .andExpect(content().string(not(containsString("java."))));
+    }
 
     @RestController
     @RequestMapping("/test/errors")
@@ -244,6 +268,11 @@ class GlobalExceptionAdviceTest {
 
         @GetMapping("/binding")
         void bind(@Valid @ModelAttribute BindingRequest request) {
+        }
+
+        @GetMapping("/binding-with-parameter")
+        void bindWithParameter(@Valid @ModelAttribute PageRequest request,
+                @RequestParam(defaultValue = "0") @Min(value = 0, message = "0 이상이어야 합니다.") int page) {
         }
 
         @GetMapping("/business")
@@ -269,6 +298,9 @@ class GlobalExceptionAdviceTest {
     }
 
     record BindingRequest(Long amount) {
+    }
+
+    record PageRequest(@Min(value = 1, message = "1 이상이어야 합니다.") Integer size) {
     }
 
     enum TestErrorCode implements ErrorCode {

@@ -401,30 +401,6 @@ class AnnouncementQueryServiceTest {
     }
 
     @Test
-    void 잘못된_목록_크기는_저장소_접근_전에_거부한다() {
-        AnnouncementRepository announcementRepository = mock(AnnouncementRepository.class);
-        AnnouncementSearchRepository announcementSearchRepository = mock(AnnouncementSearchRepository.class);
-        AnnouncementResponseMapper announcementResponseMapper = mock(AnnouncementResponseMapper.class);
-        AnnouncementQueryService service = new AnnouncementQueryService(
-                announcementRepository,
-                mock(AnnouncementApplicationScheduleRepository.class),
-                announcementSearchRepository,
-                mock(AnnouncementScheduleRepository.class),
-                mock(AnnouncementAttachmentRepository.class),
-                mock(AnnouncementHousingComplexRepository.class),
-                mock(AnnouncementSupplies.class),
-                announcementResponseMapper,
-                new AnnouncementCursorCodec(),
-                fixedClock(),
-                mock(RegionCodeResolver.class)
-        );
-
-        assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(noFilters(), null, 0));
-        assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(noFilters(), null, 51));
-        verifyNoInteractions(announcementRepository, announcementSearchRepository, announcementResponseMapper);
-    }
-
-    @Test
     void 검색_요청의_교차_검증은_저장소_검색_전에_수행한다() {
         AnnouncementSearchRepository announcementSearchRepository = mock(AnnouncementSearchRepository.class);
         RegionCodeResolver regionCodeResolver = mock(RegionCodeResolver.class);

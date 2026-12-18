@@ -70,9 +70,6 @@ public class QualityComparisonService {
         lock(resource, id);
         var before = checked(resource, id, request.target(), request.snapshotToken());
         var target = targets.target(before.detail(), request.target());
-        if (request.values().isEmpty()) {
-            throw new IllegalArgumentException("수정할 항목을 선택해 주세요.");
-        }
         targets.update(resource, id, request.target(), target, request.values(), actor);
         var after = detail(resource, id, request.target());
         var current = new LinkedHashMap<>(targets.target(after.detail(), request.target()).current());

@@ -177,6 +177,28 @@ class DataPipelineControllerTest {
         verify(executionQuery).history(2, 20);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"sh", "COMPLEX", ""})
+    void 알_수_없는_이력_구분은_field가_있는_VALIDATION_FAILED를_반환한다(String domain) throws Exception {
+        mockMvc.perform(get("/api/admin/ingest/pipelines/history").param("domain", domain))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("domain"))
+                .andExpect(jsonPath("$.errors[0].reason").value("단지 또는 공고를 선택해 주세요."));
+
+        verifyNoInteractions(executionQuery);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"complex", "announcement"})
+    void 허용한_이력_구분은_통과한다(String domain) throws Exception {
+        mockMvc.perform(get("/api/admin/ingest/pipelines/history").param("domain", domain))
+                .andExpect(status().isOk());
+
+        verify(executionQuery).history(0, 20, domain);
+    }
+
     @Test
     void 존재하지_않는_실행_ID는_404를_반환한다() throws Exception {
         UUID executionId = UUID.randomUUID();

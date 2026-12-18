@@ -26,10 +26,6 @@ public class NotificationPushDeviceService {
     @Transactional
     public NotificationPushDeviceResponse register(long userId, UUID installation, NotificationPushDeviceRequest request) {
         verifyUser(userId, request.expectedUserId());
-        if (request.fid() == null || request.fid().isBlank() || request.fid().length() > 512
-                || request.fid().codePoints().anyMatch(Character::isWhitespace)) {
-            throw new InvalidNotificationRequestException();
-        }
         repository.lockRegistration(installation, request.fid());
         var existing = repository.find(installation);
         Long expected = parseVersion(request.expectedBindingVersion());

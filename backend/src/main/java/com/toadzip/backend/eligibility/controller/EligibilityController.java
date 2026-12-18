@@ -6,6 +6,9 @@ import com.toadzip.backend.eligibility.dto.EligibilityProcessingResponses.Progre
 import com.toadzip.backend.eligibility.service.EligibilityQueryService;
 import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.global.security.LoginUser;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -32,7 +35,10 @@ public class EligibilityController {
 
     @GetMapping("/api/v2/eligibility/discoveries")
     public ResponseEntity<ApiResponse<Discoveries>> discoveries(@LoginUser long userId,
-            @RequestParam(defaultValue = "0") long afterAnnouncementId, @RequestParam(defaultValue = "25") int limit) {
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "0 이상이어야 합니다.") long afterAnnouncementId,
+            @RequestParam(defaultValue = "25")
+            @Min(value = 1, message = "1 이상이어야 합니다.")
+            @Max(value = 100, message = "100 이하여야 합니다.") int limit) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new ApiResponse<>(
                 queries.discoveries(userId, afterAnnouncementId, limit)));
     }
@@ -53,7 +59,8 @@ public class EligibilityController {
 
     @GetMapping("/api/v2/eligibility/announcements")
     public ResponseEntity<ApiResponse<List<EligibilityDetail>>> details(@LoginUser long userId,
-            @RequestParam List<Long> announcementIds, @RequestParam(required = false) String region) {
+            @RequestParam @Size(min = 1, max = 100, message = "공고 ID는 1개 이상 100개 이하로 보내 주세요.")
+            List<Long> announcementIds, @RequestParam(required = false) String region) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new ApiResponse<>(
                 queries.details(userId, announcementIds, region)));
     }
