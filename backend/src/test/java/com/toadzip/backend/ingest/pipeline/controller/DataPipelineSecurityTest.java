@@ -42,7 +42,7 @@ import org.springframework.test.web.servlet.MockMvc;
         JsonAuthenticationEntryPoint.class, JsonAccessDeniedHandler.class, SecurityErrorResponseWriter.class})
 class DataPipelineSecurityTest {
 
-    private static final String ENDPOINT = "/api/admin/ingest/pipelines/complex-collection";
+    private static final String ENDPOINT = "/api/admin/ingest/pipelines/announcement-collection";
     private static final String STOP_ENDPOINT = "/api/admin/ingest/pipelines/executions/{id}/stop";
     private static final String BODY = "{\"serviceKey\":\"runtime-test-key\"}";
 
@@ -130,8 +130,7 @@ class DataPipelineSecurityTest {
 
     @ParameterizedTest
     @CsvSource({
-            "complex-collection, COMPLEX_COLLECTION", "announcement-collection, ANNOUNCEMENT_COLLECTION",
-            "announcement-sync, ANNOUNCEMENT_SYNC"
+            "announcement-collection, ANNOUNCEMENT_COLLECTION", "announcement-sync, ANNOUNCEMENT_SYNC"
     })
     void 관리자가_CSRF와_함께_본문으로_키를_보내면_키를_쓰거나_되돌리지_않고_거절한다(
             String pathValue, DataPipelineType type
@@ -150,7 +149,7 @@ class DataPipelineSecurityTest {
     void 관리자의_본문_없는_요청은_서버_수집_키로_접수한다() throws Exception {
         mockMvc.perform(post(ENDPOINT).with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isAccepted());
-        verify(service).start(DataPipelineType.COMPLEX_COLLECTION);
+        verify(service).start(DataPipelineType.ANNOUNCEMENT_COLLECTION);
     }
 
     @Test

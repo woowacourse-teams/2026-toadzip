@@ -27,7 +27,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * 행정안전부 도로명주소 개발자센터의 도로명주소 검색 API와 좌표제공 API를 단건으로 부른다.
- * 대량 정제는 위치정보요약DB(ZIP)를 쓰고, 이 클라이언트는 관리자가 주소 하나를 찾을 때만 쓴다.
+ * 관리자가 주소 하나를 찾을 때만 쓴다.
  */
 @Slf4j
 @Component

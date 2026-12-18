@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import com.toadzip.backend.housing.domain.HousingType.AnnouncementValues;
+import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
@@ -19,13 +20,12 @@ class HousingTypeTest {
     private static final Instant POSTED = Instant.parse("2026-10-12T15:00:00Z");
 
     @Test
-    void 관리자_수정_주택형은_마이홈_재정제와_LH_보강이_덮어쓰지_않는다() {
-        HousingType type = HousingType.createFromMyHome(
-                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null);
+    void 관리자_수정_주택형은_세대수_보강이_덮어쓰지_않는다() {
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null, null);
         type.reviseByAdmin("59B", new BigDecimal("59.1234"), 0);
 
-        assertFalse(type.updateFromMyHome("source-type", "원천 이름", new BigDecimal("46"), null));
-        assertFalse(type.enrichHouseholdCountFromLh(100));
+        assertFalse(type.enrichHouseholdCount(100));
         assertAll(
                 () -> assertEquals("59B", type.getName()),
                 () -> assertEquals(new BigDecimal("59.1234"), type.getExclusiveArea()),
@@ -36,19 +36,19 @@ class HousingTypeTest {
 
     @Test
     void 관리자_수정_주택형의_미확인_세대수는_null을_유지한다() {
-        HousingType type = HousingType.createFromMyHome(
-                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null);
-        type.enrichHouseholdCountFromLh(100);
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null, null);
+        type.enrichHouseholdCount(100);
         type.reviseByAdmin("46A", new BigDecimal("46.8"), null);
 
-        assertFalse(type.enrichHouseholdCountFromLh(100));
+        assertFalse(type.enrichHouseholdCount(100));
         assertNull(type.getTotalHouseholdCount());
     }
 
     @Test
     void 관리자_주택형_수정은_이름과_면적과_세대수의_불변식을_지킨다() {
-        HousingType type = HousingType.createFromMyHome(
-                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null);
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null, null);
         assertThrows(IllegalArgumentException.class, () -> type.reviseByAdmin(" ", BigDecimal.ONE, 1));
         assertThrows(IllegalArgumentException.class, () -> type.reviseByAdmin("59B", null, 1));
         assertThrows(IllegalArgumentException.class, () -> type.reviseByAdmin("59B", new BigDecimal("-1"), 1));
@@ -59,8 +59,8 @@ class HousingTypeTest {
 
     @Test
     void 관리자_주택형_수정은_실제로_바꾼_필드만_공고로부터_보호한다() {
-        HousingType type = HousingType.createFromMyHome(
-                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null);
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null, null);
         type.reviseByAdmin("46A", new BigDecimal("46.8"), 12);
 
         assertFalse(type.isNameAdminModified());
@@ -75,11 +75,10 @@ class HousingTypeTest {
 
     @Test
     void 공고의_기본_임대조건은_공고일과_공고문_출처로_갱신하고_더_이른_공고나_빈_값은_지금_값을_둔다() {
-        HousingType type = HousingType.createFromMyHome(
-                createHousingComplex(), "source-type", "24", new BigDecimal("24.72"), null);
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "24", new BigDecimal("24.72"), null, null);
         Instant myhome = Instant.parse("2026-10-20T00:00:00Z");
-        type.updateBasicRentalCondition(new MyHomeRentalCondition(7_900_000L, 150_000L, myhome));
-        assertEquals("MYHOME", type.getRentalConditionSource());
+        LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(7_900_000L, 150_000L, myhome));
 
         assertTrue(type.observeAnnouncement(new AnnouncementValues(null, null, null, 8_100_000L, 156_230L), POSTED));
         assertAll(
@@ -92,18 +91,12 @@ class HousingTypeTest {
         assertEquals(8_100_000L, type.getBasicRentalCondition().deposit());
         assertThrows(IllegalArgumentException.class,
                 () -> type.observeAnnouncement(new AnnouncementValues(null, null, null, -1L, 0L), POSTED.plusSeconds(172_800)));
-        // 마이홈 단지 정제가 다시 돌아도 공고 값으로 바꾼 조건은 덮지 않는다.
-        assertFalse(type.updateBasicRentalCondition(new MyHomeRentalCondition(7_900_000L, 150_000L, myhome.plusSeconds(60))));
-        assertAll(
-                () -> assertEquals(8_100_000L, type.getBasicRentalCondition().deposit()),
-                () -> assertEquals("ANNOUNCEMENT", type.getRentalConditionSource())
-        );
     }
 
     @Test
     void 더_늦은_공고가_같은_기본_금액을_다시_내면_공고문_조건의_날짜를_그_공고일로_갱신한다() {
-        HousingType type = HousingType.createFromMyHome(
-                createHousingComplex(), "source-type", "24", new BigDecimal("24.72"), null);
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "24", new BigDecimal("24.72"), null, null);
         type.observeAnnouncement(new AnnouncementValues(null, null, null, 8_100_000L, 156_230L), POSTED);
         Instant later = POSTED.plusSeconds(86_400);
 
@@ -124,10 +117,10 @@ class HousingTypeTest {
 
     @Test
     void 마이홈_기본_임대조건은_같은_금액의_공고로_출처와_날짜를_바꾸지_않는다() {
-        HousingType type = HousingType.createFromMyHome(
-                createHousingComplex(), "source-type", "24", new BigDecimal("24.72"), null);
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "24", new BigDecimal("24.72"), null, null);
         Instant myhome = Instant.parse("2026-10-20T00:00:00Z");
-        type.updateBasicRentalCondition(new MyHomeRentalCondition(7_900_000L, 150_000L, myhome));
+        LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(7_900_000L, 150_000L, myhome));
 
         assertFalse(type.observeAnnouncement(new AnnouncementValues(null, null, null, 7_900_000L, 150_000L), POSTED));
         assertAll(
@@ -138,8 +131,8 @@ class HousingTypeTest {
 
     @Test
     void 관리자가_이름을_바꾸면_공고가_이름을_덮지_않고_세대수는_갱신한다() {
-        HousingType type = HousingType.createFromMyHome(
-                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null);
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null, null);
         type.reviseByAdmin("46 A형", new BigDecimal("46.8"), null);
 
         assertTrue(type.observeAnnouncement(new AnnouncementValues("46A", null, 30), POSTED));
@@ -179,8 +172,8 @@ class HousingTypeTest {
 
     @Test
     void 더_이른_공고는_값을_되돌리지_않고_같은_날_공고는_다시_반영한다() {
-        HousingType type = HousingType.createFromMyHome(
-                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null);
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null, null);
         assertTrue(type.observeAnnouncement(new AnnouncementValues("46A", null, 30), POSTED));
 
         assertFalse(type.observeAnnouncement(new AnnouncementValues("46B", null, 10), POSTED.minusSeconds(86400)));
@@ -197,8 +190,8 @@ class HousingTypeTest {
 
     @Test
     void 같은_공고_값은_바뀐_것이_없고_음수_공고_값은_받지_않는다() {
-        HousingType type = HousingType.createFromMyHome(
-                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), new BigDecimal("65.1"));
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), new BigDecimal("65.1"), null);
         type.observeAnnouncement(new AnnouncementValues("46A", new BigDecimal("65.10"), 30), POSTED);
 
         assertFalse(type.observeAnnouncement(new AnnouncementValues("46A", new BigDecimal("65.1"), 30), POSTED));
@@ -209,44 +202,44 @@ class HousingTypeTest {
     }
 
     @Test
-    void LH_주택형_세대수만_보강하고_같은_값은_변경하지_않는다() {
-        HousingType housingType = HousingType.createFromMyHome(
+    void 주택형_세대수만_보강하고_같은_값은_변경하지_않는다() {
+        HousingType housingType = HousingType.createFromAnnouncement(
                 createHousingComplex(),
                 "source-housing-type-id",
                 "46A",
                 new BigDecimal("46.8000"),
-                null
+                null, null
         );
 
-        assertTrue(housingType.enrichHouseholdCountFromLh(125));
+        assertTrue(housingType.enrichHouseholdCount(125));
         assertEquals(125, housingType.getTotalHouseholdCount());
-        assertFalse(housingType.enrichHouseholdCountFromLh(125));
+        assertFalse(housingType.enrichHouseholdCount(125));
     }
 
     @Test
-    void LH_주택형_세대수는_음수로_보강할_수_없다() {
-        HousingType housingType = HousingType.createFromMyHome(
+    void 주택형_세대수는_음수로_보강할_수_없다() {
+        HousingType housingType = HousingType.createFromAnnouncement(
                 createHousingComplex(),
                 "source-housing-type-id",
                 "46A",
                 new BigDecimal("46.8000"),
-                null
+                null, null
         );
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> housingType.enrichHouseholdCountFromLh(-1)
+                () -> housingType.enrichHouseholdCount(-1)
         );
     }
 
     @Test
     void 마이홈에_없는_주택형_정보는_미확정으로_생성한다() {
-        HousingType housingType = HousingType.createFromMyHome(
+        HousingType housingType = HousingType.createFromAnnouncement(
                 createHousingComplex(),
                 "source-housing-type-id",
                 "46A",
                 new BigDecimal("46.8000"),
-                new BigDecimal("67.0000")
+                new BigDecimal("67.0000"), null
         );
 
         assertAll(

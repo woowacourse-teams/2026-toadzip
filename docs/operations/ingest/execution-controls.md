@@ -136,7 +136,7 @@ LH 공급 API 수집도 끝냈다. 공급표는 공고문 PDF가 정한다([LH �
 - `POST /api/admin/ingest/pipelines/{type}`은 본문을 받지 않는다. 본문을 보내면(예전 화면의 `{ "serviceKey": "..." }` 포함)
   값을 쓰거나 응답에 되돌리지 않고 HTTP 400 `INVALID_INGEST_REQUEST`로 거절한다. 키를 입력하던 낡은 화면이
   조용히 서버 키로 실행되지 않고 실패하게 하려는 것이다.
-- `complex-collection`, `announcement-collection`, `announcement-sync`는 서버 키가 비어 있으면 잠금과 실행 기록 전에
+- `announcement-collection`, `announcement-sync`는 서버 키가 비어 있으면 잠금과 실행 기록 전에
   HTTP 503 `INGEST_SERVICE_KEY_MISSING`으로 거절한다. 정제와 SH 수집은 키 없이 실행한다.
 - `GET /api/admin/ingest/pipelines/readiness`는 `{ "serviceKeyConfigured": true|false }`만 돌려준다. 화면은
   `false`이면 "서버 수집 키 미설정"을 알리고 공공데이터포털 수집 버튼을 막는다. 조회에 실패하면 막지 않는다.

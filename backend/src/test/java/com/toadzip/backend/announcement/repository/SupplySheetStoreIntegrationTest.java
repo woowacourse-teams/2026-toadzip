@@ -63,8 +63,8 @@ class SupplySheetStoreIntegrationTest {
         fixtures = new NotificationFixtures(entities, jdbc);
         announcement = fixtures.announcement();
         housing = fixtures.complex("11140", "1114010100");
-        type55 = HousingType.createFromMyHome(housing, UUID.randomUUID().toString(), "55A", new BigDecimal("55.1200"),
-                null);
+        type55 = HousingType.createFromAnnouncement(housing, UUID.randomUUID().toString(), "55A", new BigDecimal("55.1200"),
+                null, null);
         entities.persist(type55);
         happyComplex = AnnouncementComplex.declare(announcement, "행복단지", null, null);
         entities.persist(happyComplex);

@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.stream.Stream;
 
 public enum DataPipelineType {
-    COMPLEX_COLLECTION("complex-collection", Domain.COMPLEX, true, false, null),
-    COMPLEX_REGISTRATION("complex-registration", Domain.COMPLEX, false, false, null),
+    COMPLEX_COLLECTION("complex-collection", Domain.COMPLEX, true, false, Retirement.MYHOME_COMPLEX),
+    COMPLEX_REGISTRATION("complex-registration", Domain.COMPLEX, false, false, Retirement.MYHOME_COMPLEX),
     COMPLEX_REFINEMENT("complex-refinement", Domain.COMPLEX, false, false, Retirement.COMPLEX_REFINEMENT),
     ANNOUNCEMENT_COLLECTION("announcement-collection", Domain.ANNOUNCEMENT, true, false, null),
     ANNOUNCEMENT_REFINEMENT("announcement-refinement", Domain.ANNOUNCEMENT, false, false, null),
@@ -78,7 +78,6 @@ public enum DataPipelineType {
                     DataPipelineStep.COLLECT_MYHOME_COMPLEXES,
                     DataPipelineStep.COLLECT_LH_LEASE_CATALOG
             );
-            // 새 단지 주소의 좌표가 필요하면 관리자가 위치정보요약DB ZIP을 별도 업로드한다.
             case COMPLEX_REFINEMENT -> List.of(
                     DataPipelineStep.MAP_MYHOME_COMPLEXES,
                     DataPipelineStep.ENRICH_LH_HOUSING_TYPE_HOUSEHOLDS

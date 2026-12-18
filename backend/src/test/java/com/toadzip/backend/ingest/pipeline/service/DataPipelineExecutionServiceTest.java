@@ -38,8 +38,6 @@ import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepos
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -48,7 +46,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -148,8 +145,23 @@ class DataPipelineExecutionServiceTest {
     }
 
     @ParameterizedTest
+    @EnumSource(value = DataPipelineType.class, names = {"COMPLEX_COLLECTION", "COMPLEX_REGISTRATION"})
+    void 지원을_종료한_마이홈_단지_수집과_신규_등록은_수집_키_확인과_잠금_전에_거절한다(DataPipelineType type) {
+        service = serviceWith(Runnable::run, " ");
+
+        assertThatThrownBy(() -> service.start(type))
+                .isInstanceOf(RetiredIngestOperationException.class)
+                .hasMessage("마이홈 단지 수집·신규 단지 등록과 위치정보 적재는 지원을 종료했습니다. "
+                        + "단지·주택형은 공고와 PDF 보정으로만 바뀝니다.");
+
+        verify(executionLock, never()).tryAcquire(any(UUID.class));
+        verify(executionStateService, never()).create(any(), any(), any());
+        verify(runner, never()).run(any(), any());
+    }
+
+    @ParameterizedTest
     @EnumSource(value = DataPipelineType.class, names = {
-            "COMPLEX_COLLECTION", "ANNOUNCEMENT_COLLECTION", "ANNOUNCEMENT_SYNC"
+            "ANNOUNCEMENT_COLLECTION", "ANNOUNCEMENT_SYNC"
     })
     void 서버_수집_키가_없으면_외부_수집은_잠금과_실행_기록_전에_키_설정을_안내하며_거절한다(DataPipelineType type) {
         service = serviceWith(Runnable::run, " ");
@@ -231,9 +243,9 @@ class DataPipelineExecutionServiceTest {
         doAnswer(invocation -> {
             throw new IllegalStateException("수집 실패");
         }).when(runner).run(any(), any());
-        service.start(DataPipelineType.COMPLEX_COLLECTION);
+        service.start(DataPipelineType.ANNOUNCEMENT_COLLECTION);
 
-        var status = query.findLatest(DataPipelineType.COMPLEX_COLLECTION);
+        var status = query.findLatest(DataPipelineType.ANNOUNCEMENT_COLLECTION);
         assertThat(status.status()).isEqualTo(DataPipelineExecutionStatus.FAILED);
         // 내부 오류 메시지는 SQL·값이 섞일 수 있어 화면에 남기지 않고 예외 종류만 남긴다.
         assertThat(status.failure().cause()).isEqualTo("INTERNAL");
@@ -251,9 +263,9 @@ class DataPipelineExecutionServiceTest {
                     "GH 목록 응답을 읽지 못했습니다: /list?serviceKey=secret-value&page=1"));
         }).when(runner).run(any(), any());
 
-        service.start(DataPipelineType.COMPLEX_COLLECTION);
+        service.start(DataPipelineType.ANNOUNCEMENT_COLLECTION);
 
-        var failure = query.findLatest(DataPipelineType.COMPLEX_COLLECTION).failure();
+        var failure = query.findLatest(DataPipelineType.ANNOUNCEMENT_COLLECTION).failure();
         assertThat(failure.cause()).isEqualTo("TRANSIENT");
         assertThat(failure.detail()).isEqualTo("GH 목록 응답을 읽지 못했습니다: /list?serviceKey=[REDACTED]&page=1");
     }
@@ -639,78 +651,6 @@ class DataPipelineExecutionServiceTest {
 
         assertThat(status.status()).isEqualTo(DataPipelineExecutionStatus.RUNNING);
         verify(executionStateService, never()).recoverInterruptedBefore(any(), any(), any());
-    }
-
-    @Test
-    void 신규_단지_등록은_작업_완료를_기다리지_않고_접수하고_작업_종료까지_소유권과_실행자를_유지한다() {
-        configureStoredExecution();
-        when(executionLock.tryAcquire(any(UUID.class))).thenReturn(Optional.of(lease));
-        AtomicReference<Runnable> queued = new AtomicReference<>();
-        service = serviceWith(queued::set, null);
-
-        var accepted = service.start(DataPipelineType.COMPLEX_REGISTRATION, "local-admin");
-
-        assertThat(accepted.status()).isEqualTo(DataPipelineExecutionStatus.RUNNING);
-        assertThat(accepted.type()).isEqualTo(DataPipelineType.COMPLEX_REGISTRATION);
-        verify(runner, never()).registerComplexes(any(), any());
-        verify(lease, never()).close();
-        doAnswer(invocation -> {
-            assertThat(IngestExecutionScope.current()).contains(lease);
-            return null;
-        }).when(runner).registerComplexes(accepted.executionId(), "local-admin");
-        queued.get().run();
-        verify(runner).registerComplexes(accepted.executionId(), "local-admin");
-        verify(executionStateService).complete(eq(accepted.executionId()), any());
-        verify(lease).close();
-        verify(heartbeatTask).cancel(false);
-    }
-
-    @Test
-    void 재처리는_선택한_식별자와_실행자를_작업_스레드로_전달하고_전체_등록을_호출하지_않는다() {
-        configureStoredExecution();
-        when(executionLock.tryAcquire(any(UUID.class))).thenReturn(Optional.of(lease));
-        AtomicReference<Runnable> queued = new AtomicReference<>();
-        service = serviceWith(queued::set, null);
-        var identifiers = new ArrayList<>(List.of("2:HAPPY_HOUSING", "1:HAPPY_HOUSING", "1:HAPPY_HOUSING"));
-
-        var accepted = service.retryComplexRegistration(identifiers, "retry-admin");
-        identifiers.clear();
-        verify(lease, never()).close();
-        doAnswer(invocation -> {
-            assertThat(IngestExecutionScope.current()).contains(lease);
-            return null;
-        }).when(runner).retryComplexes(accepted.executionId(), "retry-admin",
-                List.of("1:HAPPY_HOUSING", "2:HAPPY_HOUSING"));
-        queued.get().run();
-
-        verify(runner).retryComplexes(accepted.executionId(), "retry-admin",
-                List.of("1:HAPPY_HOUSING", "2:HAPPY_HOUSING"));
-        verify(runner, never()).registerComplexes(any(), any());
-        verify(executionStateService).complete(eq(accepted.executionId()), any());
-        verify(lease).close();
-    }
-
-    @Test
-    void 재처리는_이백곳을_초과해도_하나의_실행으로_전달한다() {
-        configureStoredExecution();
-        when(executionLock.tryAcquire(any(UUID.class))).thenReturn(Optional.of(lease));
-        AtomicReference<Runnable> queued = new AtomicReference<>();
-        service = serviceWith(queued::set, null);
-        var identifiers = IntStream.rangeClosed(1, 201)
-                .mapToObj(id -> id + ":HAPPY_HOUSING").toList();
-
-        var accepted = service.retryComplexRegistration(identifiers, "retry-admin");
-        queued.get().run();
-
-        verify(runner).retryComplexes(accepted.executionId(), "retry-admin", identifiers.stream().sorted().toList());
-    }
-
-    @Test
-    void 재처리_만곳_초과는_실행_잠금_전에_거부한다() {
-        var identifiers = Collections.nCopies(10001, "1:HAPPY_HOUSING");
-        assertThatThrownBy(() -> service.retryComplexRegistration(identifiers, "admin"))
-                .isInstanceOf(InvalidIngestRequestException.class);
-        verify(executionLock, never()).tryAcquire(any());
     }
 
     private void configureStoredExecution() {

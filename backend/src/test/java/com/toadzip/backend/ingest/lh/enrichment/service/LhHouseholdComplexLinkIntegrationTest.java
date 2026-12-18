@@ -66,8 +66,8 @@ class LhHouseholdComplexLinkIntegrationTest {
                     lh_household_complex_links, admin_data_changes CASCADE
                 """).update();
         complex = complex("대전관저5(05,국민,GB) 1단지", "complex-742");
-        types.save(HousingType.createFromMyHome(complex, "complex-742:21", "21", new BigDecimal("21.9700"), null));
-        types.save(HousingType.createFromMyHome(complex, "complex-742:26", "26", new BigDecimal("26.9000"), null));
+        types.save(HousingType.createFromAnnouncement(complex, "complex-742:21", "21", new BigDecimal("21.9700"), null, null));
+        types.save(HousingType.createFromAnnouncement(complex, "complex-742:26", "26", new BigDecimal("26.9000"), null, null));
         lhSources.saveAll(List.of(lh(0, "21.97", "60"), lh(1, "26.9", "180")));
     }
 
@@ -194,10 +194,10 @@ class LhHouseholdComplexLinkIntegrationTest {
     }
 
     private HousingComplex complex(String name, String identifier) {
-        return complexes.save(HousingComplex.createFromMyHome(name, identifier, RentalType.PERMANENT_RENTAL,
+        return complexes.save(HousingComplex.create(name, identifier, RentalType.PERMANENT_RENTAL,
                 Address.create(ADDRESS, PNU, PNU.substring(0, 10), "30", "30170",
                         new BigDecimal("36.3"), new BigDecimal("127.3")),
-                240, AgencyCode.LH, null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 100));
+                240, AgencyCode.LH, null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 100, null, null));
     }
 
     private LhLeaseCatalogSourceView lh(int order, String area, String count) {

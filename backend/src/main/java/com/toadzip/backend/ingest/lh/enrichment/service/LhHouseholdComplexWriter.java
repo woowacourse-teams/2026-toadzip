@@ -132,7 +132,7 @@ class LhHouseholdComplexWriter {
                 unmatchedCount++;
                 continue;
             }
-            if (matches.getFirst().enrichHouseholdCountFromLh(source.totalHouseholdCount())) {
+            if (matches.getFirst().enrichHouseholdCount(source.totalHouseholdCount())) {
                 updatedCount++;
                 continue;
             }

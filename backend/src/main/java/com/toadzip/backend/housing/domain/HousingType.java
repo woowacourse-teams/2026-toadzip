@@ -158,7 +158,7 @@ public class HousingType {
         );
     }
 
-    public static HousingType createFromMyHome(
+    private static HousingType createWithSource(
             HousingComplex housingComplex,
             String sourceHousingTypeIdentifier,
             String name,
@@ -187,7 +187,7 @@ public class HousingType {
             BigDecimal supplyArea,
             Integer householdCount
     ) {
-        var type = createFromMyHome(housingComplex, sourceHousingTypeIdentifier, name, exclusiveArea, supplyArea);
+        var type = createWithSource(housingComplex, sourceHousingTypeIdentifier, name, exclusiveArea, supplyArea);
         type.reviseByAdmin(name, exclusiveArea, householdCount);
         type.nameAdminModified = true;
         type.householdCountAdminModified = householdCount != null;
@@ -205,7 +205,7 @@ public class HousingType {
             BigDecimal supplyArea,
             Integer householdCount
     ) {
-        var type = createFromMyHome(housingComplex, sourceHousingTypeIdentifier, name, exclusiveArea, supplyArea);
+        var type = createWithSource(housingComplex, sourceHousingTypeIdentifier, name, exclusiveArea, supplyArea);
         if (householdCount != null) {
             type.validateNonNegative(householdCount, "전체 세대수");
         }
@@ -220,47 +220,9 @@ public class HousingType {
         return sourceHousingTypeIdentifier.startsWith(ADMIN_SOURCE_PREFIX);
     }
 
-    /**
-     * 관리자가 만든 주택형을 같은 마이홈 주택형으로 이어받는다. 이후 정제가 원천 식별자로 이 주택형을 찾고,
-     * 이름·면적은 관리자가 정한 값을 유지하며 비어 있는 공급면적만 채운다.
-     */
-    public void adoptMyHomeSource(String sourceHousingTypeIdentifier, BigDecimal supplyArea) {
-        validateNotBlankStatic(sourceHousingTypeIdentifier, "원천 주택형 식별자");
-        validateNonNegativeIfPresent(supplyArea, "공급면적");
-        this.sourceHousingTypeIdentifier = sourceHousingTypeIdentifier;
-        if (this.supplyArea == null && supplyArea != null) {
-            this.supplyArea = area(supplyArea);
-        }
-    }
-
-    public boolean updateFromMyHome(
-            String sourceHousingTypeIdentifier,
-            String name,
-            BigDecimal exclusiveArea,
-            BigDecimal supplyArea
-    ) {
-        validateNotBlankStatic(sourceHousingTypeIdentifier, "원천 주택형 식별자");
-        validateNotBlank(name, "주택형명");
-        validateRequiredAmount(exclusiveArea, "전용면적");
-        validateNonNegativeIfPresent(supplyArea, "공급면적");
-        if (adminModified) {
-            return false;
-        }
-        if (this.sourceHousingTypeIdentifier.equals(sourceHousingTypeIdentifier)
-                && this.name.equals(name)
-                && this.exclusiveArea.compareTo(exclusiveArea) == 0
-                && sameAmount(this.supplyArea, supplyArea)) {
-            return false;
-        }
-        this.sourceHousingTypeIdentifier = sourceHousingTypeIdentifier;
-        this.name = name;
-        this.exclusiveArea = area(exclusiveArea);
-        this.supplyArea = area(supplyArea);
-        return true;
-    }
-
-    public boolean enrichHouseholdCountFromLh(int totalHouseholdCount) {
-        validateNonNegative(totalHouseholdCount, "LH 주택형 세대수");
+    /** 원천이 알려 준 주택형 세대수로 채운다. 관리자가 고친 주택형은 덮지 않는다. 바뀌었으면 true다. */
+    public boolean enrichHouseholdCount(int totalHouseholdCount) {
+        validateNonNegative(totalHouseholdCount, "주택형 세대수");
         if (adminModified) {
             return false;
         }
@@ -377,21 +339,6 @@ public class HousingType {
                 && (announcementObservedAt == null || !postedAt.isBefore(announcementObservedAt));
     }
 
-    /**
-     * 마이홈 단지 정제가 기본 임대조건을 채운다. PDF 보정이 공고 값으로 바꾼 조건은 덮지 않는다.
-     * 최초 수집 뒤 주택형 정보는 공고로만 바꾸기로 했고, 덮으면 정제와 PDF 보정이 값을 번갈아 뒤집는다.
-     */
-    public boolean updateBasicRentalCondition(MyHomeRentalCondition condition) {
-        if ("ANNOUNCEMENT".equals(rentalConditionSource)) {
-            return false;
-        }
-        if (Objects.equals(basicRentalCondition, condition)) {
-            return false;
-        }
-        basicRentalCondition = condition;
-        rentalConditionSource = condition == null ? null : "MYHOME";
-        return true;
-    }
 
     public boolean isDuplex() {
         return Boolean.TRUE.equals(duplex);
@@ -399,13 +346,6 @@ public class HousingType {
 
     public boolean hasSupplementalInformation() {
         return totalHouseholdCount != null || floorPlanUrl != null || duplex != null || maintenanceFee != null;
-    }
-
-    private static boolean sameAmount(BigDecimal left, BigDecimal right) {
-        if (left == null || right == null) {
-            return left == right;
-        }
-        return left.compareTo(right) == 0;
     }
 
     private static void validateNotBlankStatic(String value, String fieldName) {

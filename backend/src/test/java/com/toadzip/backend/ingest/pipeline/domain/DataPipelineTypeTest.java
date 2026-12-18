@@ -30,7 +30,7 @@ class DataPipelineTypeTest {
 
     @ParameterizedTest
     @EnumSource(value = DataPipelineType.class, names = {
-            "COMPLEX_COLLECTION", "ANNOUNCEMENT_COLLECTION", "ANNOUNCEMENT_REFINEMENT", "ANNOUNCEMENT_SYNC",
+            "ANNOUNCEMENT_COLLECTION", "ANNOUNCEMENT_REFINEMENT", "ANNOUNCEMENT_SYNC",
             "SH_ANNOUNCEMENT_COLLECTION", "GH_ANNOUNCEMENT_COLLECTION"
     })
     void 실행할_수_있는_유형은_거절하지_않는다(DataPipelineType type) {
@@ -43,6 +43,15 @@ class DataPipelineTypeTest {
         assertThatThrownBy(type::rejectIfRetired)
                 .isInstanceOf(RetiredIngestOperationException.class)
                 .hasMessage("단지 정제는 지원을 종료했습니다. 단지·주택형은 공고와 PDF 보정으로만 바뀝니다.");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DataPipelineType.class, names = {"COMPLEX_COLLECTION", "COMPLEX_REGISTRATION"})
+    void 지원을_종료한_마이홈_단지_수집과_신규_등록은_마이홈_단지_종료_안내로_거절한다(DataPipelineType type) {
+        assertThatThrownBy(type::rejectIfRetired)
+                .isInstanceOf(RetiredIngestOperationException.class)
+                .hasMessage("마이홈 단지 수집·신규 단지 등록과 위치정보 적재는 지원을 종료했습니다. "
+                        + "단지·주택형은 공고와 PDF 보정으로만 바뀝니다.");
     }
 
     @Test

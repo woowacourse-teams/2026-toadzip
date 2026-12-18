@@ -7,10 +7,7 @@ import { type AddressCandidate, type RegisteredComplex, lookupAddresses } from '
 import { type Neighborhood, NeighborhoodPicker } from './NeighborhoodPicker'
 import styles from './PdfCorrection.module.css'
 
-/** 수집한 마이홈 공고의 단지 정보. 공고문 개요에 없는 값을 채우고, 난방·주택유형은 그대로 함께 저장한다. 주차대수와 좌표는 마이홈에도 없다. */
-export type MyHomeComplexOverview = { name: string | null; address: string | null; pnu: string | null; households: number | null; heating: string | null; building: string | null }
 type Props = { index: number; defaultName: string; defaultAddress?: string; defaultHouseholds?: number | null; defaultParking?: number | null
-  myhome?: MyHomeComplexOverview
   /** LH 원천행의 PNU. 같은 필지로 등록해야 다음 정제에서 원천행이 이 단지를 찾는다. */
   defaultPnu?: string
   /** 공고의 공급유형. 원천이 주지 않아 비어 있으면(SH 등) 운영자가 이 폼에서 고른다. */
@@ -22,8 +19,6 @@ type RegionCodes = Pick<AddressCandidate, 'legalDongCode' | 'provinceCode' | 'ci
 /** 서버는 좌표를 소수 여섯 자리(약 0.1m)까지 받는다. 주소 검색 좌표는 여덟 자리라 맞춰 보낸다. */
 const coordinate = (value: number) => Math.round(value * 1e6) / 1e6
 const rentalLabel = (value: string | null) => rentalTypeOptions.find(option => option.value === value)?.label ?? null
-const heatingTypes: Record<string, 'INDIVIDUAL' | 'CENTRAL' | 'DISTRICT'> = { 개별난방: 'INDIVIDUAL', 중앙난방: 'CENTRAL', 지역난방: 'DISTRICT' }
-const buildingTypes: Record<string, 'APARTMENT' | 'OFFICETEL'> = { 아파트: 'APARTMENT', 오피스텔: 'OFFICETEL' }
 const fieldLabels: Record<string, string> = { 'address.latitude': '위도', 'address.longitude': '경도', 'address.pnu': 'PNU', 'address.roadAddress': '주소',
   totalHouseholdCount: '전체 세대수', totalParkingCount: '주차대수', name: '단지명', completionDate: '준공일' }
 
@@ -34,14 +29,12 @@ const fieldLabels: Record<string, string> = { 'address.latitude': '위도', 'add
  * 채워지고, 검색을 쓸 수 없으면 직접 입력한다. 지번을 모르면 PNU는 비워 두고, 그때 행정구역 코드는 고른 검색 결과에서 얻는다.
  * 주소 검색에 잡히지 않는 주소(새 행정구역 이름 등)는 지역 목록에서 읍면동을 골라 그 코드로 등록한다.
  */
-export function NewComplexRegistration({ index, defaultName, defaultAddress = '', defaultHouseholds = null, defaultParking = null, defaultPnu = '', myhome, rentalType, agencyCode, onCreated, onSelectExisting }: Props) {
-  const households = defaultHouseholds ?? myhome?.households ?? null, initialAddress = defaultAddress || myhome?.address || ''
-  // 원천행(LH)·마이홈이 알려 준 필지. 주소 검색 후보가 같은 법정동이면 이 필지를 유지해야 원천행이 이 단지를 찾는다.
-  const sourcePnu = PNU.test(defaultPnu) ? defaultPnu : PNU.test(myhome?.pnu ?? '') ? myhome!.pnu! : ''
+export function NewComplexRegistration({ index, defaultName, defaultAddress = '', defaultHouseholds = null, defaultParking = null, defaultPnu = '', rentalType, agencyCode, onCreated, onSelectExisting }: Props) {
+  const households = defaultHouseholds, initialAddress = defaultAddress
+  // 원천행(LH)이 알려 준 필지. 주소 검색 후보가 같은 법정동이면 이 필지를 유지해야 원천행이 이 단지를 찾는다.
+  const sourcePnu = PNU.test(defaultPnu) ? defaultPnu : ''
   const [values, setValues] = useState({ name: defaultName, address: initialAddress, pnu: sourcePnu, latitude: '', longitude: '',
     households: households === null ? '' : String(households), parking: defaultParking === null ? '' : String(defaultParking), completionDate: '' })
-  const heatingType = myhome?.heating ? heatingTypes[myhome.heating] ?? 'ETC' : null
-  const buildingType = myhome?.building ? buildingTypes[myhome.building] ?? 'ETC' : null
   const lookupRequest = useRef<AbortController | null>(null)
   // 주소·좌표를 직접 적는다. 검색 결과가 없거나 검색을 쓸 수 없거나 고른 주소에 좌표가 없을 때 켠다.
   const [manual, setManual] = useState(false)
@@ -140,7 +133,7 @@ export function NewComplexRegistration({ index, defaultName, defaultAddress = ''
       const created = await createHousingComplex({ name: values.name.trim(), rentalType: type, agencyCode,
         address: { roadAddress: values.address.trim(), pnu: pnu || null, ...codes!, latitude: coordinate(Number(values.latitude)), longitude: coordinate(Number(values.longitude)) },
         totalHouseholdCount: values.households === '' ? null : Number(values.households), totalParkingCount: values.parking === '' ? null : Number(values.parking), completionDate: values.completionDate || null,
-        heatingType, buildingType, corridorType: null, hasElevator: null, overviewImageUrl: null, moveOutCountLastYear: null })
+        heatingType: null, buildingType: null, corridorType: null, hasElevator: null, overviewImageUrl: null, moveOutCountLastYear: null })
       onCreated({ id: created.housingComplexId, name: created.name })
     } catch (cause) {
       // 서버가 항목별 사유를 주면 어느 칸이 틀렸는지 함께 보여 준다.
@@ -155,7 +148,6 @@ export function NewComplexRegistration({ index, defaultName, defaultAddress = ''
     <label>단지명<input value={values.name} maxLength={255} onChange={set('name')} /></label>
     {/* 공급유형은 공고 값을 쓴다. 원천에 유형이 없는 공고(SH)처럼 비어 있을 때만 여기서 고른다. */}
     {!rentalType && <label>공급유형<select value={type} onChange={event => setType(event.target.value)}><option value="">선택하세요</option>{rentals.map(item => <option key={item} value={item}>{labels[item] ?? item}</option>)}</select></label>}
-    {myhome && (heatingType || buildingType) && <p className={styles.hint}>{`마이홈 공고 정보로 ${[myhome.heating, myhome.building].filter(Boolean).join(' · ')}을(를) 함께 저장합니다. 주차대수는 마이홈에도 없어 모르면 비워 두세요.`}</p>}
     <div className={styles.addressSearch}>
       <label>주소 검색<input value={keyword} maxLength={200} placeholder="공고문 단지 주소" onChange={event => {
           lookupRequest.current?.abort(); setSearching(false); setKeyword(event.target.value); setAddressStatus(''); setRegionCodes(null); setNeighborhood(null); setManual(false); setCandidates(null); setSearchError(''); clearExisting()

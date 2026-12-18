@@ -48,7 +48,7 @@ class IngestExecutionLockInterceptorTest {
     @Test
     void 다른_작업이_실행_중이면_개별_ingest_POST를_거부한다() {
         when(executionLock.tryAcquire()).thenReturn(Optional.empty());
-        MockHttpServletRequest request = request("POST", "/api/admin/ingest/myhome/complexes");
+        MockHttpServletRequest request = request("POST", "/api/admin/ingest/lh/lease-catalog");
 
         assertThatThrownBy(() -> interceptor.preHandle(request, response(), new Object()))
                 .isInstanceOf(WriteOwnershipUnavailableException.class)
@@ -65,23 +65,6 @@ class IngestExecutionLockInterceptorTest {
         assertThat(interceptor.preHandle(request, response(), new Object())).isTrue();
 
         verify(executionLock, never()).tryAcquire();
-    }
-
-    @Test
-    void 비동기_등록_접수는_서비스가_잠금을_소유하고_다른_등록_변경은_요청_잠금을_유지한다() {
-        var registration = request("POST", "/api/admin/ingest/myhome/initial-registration/register");
-        assertThat(interceptor.preHandle(registration, response(), new Object())).isTrue();
-        interceptor.afterCompletion(registration, response(), new Object(), null);
-        var retry = request("POST", "/api/admin/ingest/myhome/initial-registration/retry");
-        assertThat(interceptor.preHandle(retry, response(), new Object())).isTrue();
-        interceptor.afterCompletion(retry, response(), new Object(), null);
-        verify(executionLock, never()).tryAcquire();
-        when(executionLock.tryAcquire()).thenReturn(Optional.of(lease));
-        var refresh = request("POST", "/api/admin/ingest/myhome/initial-registration/refresh");
-        assertThat(interceptor.preHandle(refresh, response(), new Object())).isTrue();
-        interceptor.afterCompletion(refresh, response(), new Object(), null);
-        verify(executionLock).tryAcquire();
-        verify(lease).close();
     }
 
     private MockHttpServletRequest request(String method, String path) {

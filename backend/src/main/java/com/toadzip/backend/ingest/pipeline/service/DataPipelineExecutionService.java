@@ -3,7 +3,6 @@ package com.toadzip.backend.ingest.pipeline.service;
 import com.toadzip.backend.ingest.collection.configuration.ExternalDataIngestProperties;
 import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
 import com.toadzip.backend.ingest.exception.IngestServiceKeyMissingException;
-import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
 import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.ingest.lh.collection.repository.external.LhAnnouncementUnavailableException;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineCollectionScope;
@@ -17,7 +16,6 @@ import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
-import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledFuture;
 import lombok.extern.slf4j.Slf4j;
@@ -77,19 +75,7 @@ public class DataPipelineExecutionService {
 
     /** 공공데이터포털을 호출하는 실행은 서버의 수집 키가 없으면 실행 기록을 만들기 전에 거절한다. */
     public DataPipelineExecutionResponse start(DataPipelineType type) {
-        return start(type, "SYSTEM");
-    }
-
-    public DataPipelineExecutionResponse start(DataPipelineType type, String actor) {
-        return start(type, actor, List.of());
-    }
-
-    public DataPipelineExecutionResponse retryComplexRegistration(List<String> identifiers, String actor) {
-        if (identifiers == null || identifiers.isEmpty() || identifiers.size() > 10000) {
-            throw new InvalidIngestRequestException(
-                    "재처리할 단지를 1~10000곳 선택하세요.");
-        }
-        return start(DataPipelineType.COMPLEX_REGISTRATION, actor, identifiers.stream().distinct().sorted().toList());
+        return start(type, Launch.MANUAL);
     }
 
     /**
@@ -100,16 +86,10 @@ public class DataPipelineExecutionService {
     public DataPipelineExecutionResponse startScheduled(
             DataPipelineType type, Instant scheduledAt, DataPipelineCollectionScope collectionScope
     ) {
-        return start(type, "SYSTEM", List.of(), new Launch(scheduledAt, collectionScope));
+        return start(type, new Launch(scheduledAt, collectionScope));
     }
 
-    private DataPipelineExecutionResponse start(DataPipelineType type, String actor, List<String> identifiers) {
-        return start(type, actor, identifiers, Launch.MANUAL);
-    }
-
-    private DataPipelineExecutionResponse start(
-            DataPipelineType type, String actor, List<String> identifiers, Launch launch
-    ) {
+    private DataPipelineExecutionResponse start(DataPipelineType type, Launch launch) {
         type.rejectIfRetired();
         if (type.requiresServiceKey() && !ingestProperties.hasServiceKey()) {
             throw new IngestServiceKeyMissingException();
@@ -140,7 +120,7 @@ public class DataPipelineExecutionService {
         try {
             String traceId = MDC.get("traceId");
             executor.execute(() -> execute(
-                    executionId, type, lease, heartbeatTask, traceId, actor, identifiers, launch.collectionScope()));
+                    executionId, type, lease, heartbeatTask, traceId, launch.collectionScope()));
         }
         catch (RuntimeException exception) {
             heartbeatTask.cancel(false);
@@ -161,8 +141,6 @@ public class DataPipelineExecutionService {
             WriteOwnershipLock.Lease lease,
             ScheduledFuture<?> heartbeatTask,
             String traceId,
-            String actor,
-            List<String> identifiers,
             DataPipelineCollectionScope collectionScope
     ) {
         String previousTraceId = MDC.get("traceId");
@@ -172,7 +150,7 @@ public class DataPipelineExecutionService {
         var monitor = new DataPipelineExecutionMonitor(executionId, executionStateService, clock);
         try (lease; var ignored = IngestExecutionScope.open(executionId, lease, monitor, collectionScope)) {
             lease.verifyHeld();
-            runAndRecordOutcome(executionId, type, actor, identifiers);
+            runAndRecordOutcome(executionId, type);
         }
         catch (WriteOwnershipLostException exception) {
             failures.recordAtCurrentStep(executionId, type, exception.getMessage(), DataPipelineFailureCause.TRANSIENT,
@@ -212,28 +190,15 @@ public class DataPipelineExecutionService {
         }
     }
 
-    private void runAndRecordOutcome(UUID executionId, DataPipelineType type, String actor, List<String> identifiers) {
+    private void runAndRecordOutcome(UUID executionId, DataPipelineType type) {
         try {
-            if (type == DataPipelineType.COMPLEX_REGISTRATION) {
-                registerComplexes(executionId, actor, identifiers);
-            }
-            if (type != DataPipelineType.COMPLEX_REGISTRATION) {
-                runner.run(type, executionId);
-            }
+            runner.run(type, executionId);
         }
         catch (DataPipelineStoppedException exception) {
             executionStateService.stop(executionId, Instant.now(clock));
             return;
         }
         executionStateService.complete(executionId, Instant.now(clock));
-    }
-
-    private void registerComplexes(UUID executionId, String actor, List<String> identifiers) {
-        if (identifiers.isEmpty()) {
-            runner.registerComplexes(executionId, actor);
-            return;
-        }
-        runner.retryComplexes(executionId, actor, identifiers);
     }
 
     private DataPipelineExecution create(UUID executionId, DataPipelineType type, Instant startedAt, Launch launch) {

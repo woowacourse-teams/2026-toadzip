@@ -73,7 +73,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         var fixtures = new NotificationFixtures(entities, jdbc);
         announcement = fixtures.announcement();
         complex = fixtures.complex("11140", "1114010100");
-        type = HousingType.createFromMyHome(complex, "source-36", "36", new BigDecimal("36.91"), new BigDecimal("50.1"));
+        type = HousingType.createFromAnnouncement(complex, "source-36", "36", new BigDecimal("36.91"), new BigDecimal("50.1"), null);
         entities.persist(type);
         row = SupplyRowSeed.create(entities, announcement, complex, type, 0, "알림 테스트 단지", "36A",
                 null, null, SupplyCategory.NEW_SUPPLY);
@@ -177,7 +177,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
     @Test
     void 공고_값의_이름이_같은_단지의_다른_주택형_이름이면_이름은_바꾸지_않고_나머지는_반영한다() throws Exception {
         // 단지 주택타입은 이름으로 나누므로 이름을 바꿔 같은 이름 주택형이 둘이 되지 않게 한다.
-        entities.persist(HousingType.createFromMyHome(complex, "source-36b", "36B", new BigDecimal("36.91"), null));
+        entities.persist(HousingType.createFromAnnouncement(complex, "source-36b", "36B", new BigDecimal("36.91"), null, null));
         entities.flush();
         var request = request();
         value(request, "row:" + row.getId(), "36b형", null, 120);
@@ -413,7 +413,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
 
     @Test
     void 같은_이름_주택형이_있거나_휴지통에_있으면_새로_만들지_않는다() throws Exception {
-        var trashed = HousingType.createFromMyHome(complex, "source-59", "59", new BigDecimal("59.9"), null);
+        var trashed = HousingType.createFromAnnouncement(complex, "source-59", "59", new BigDecimal("59.9"), null, null);
         entities.persist(trashed);
         trashed.moveToTrash();
         entities.flush();
@@ -437,7 +437,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
 
     @Test
     void 공급표의_주택형마다_공고_값을_따로_반영하고_새로_만드는_주택형에도_반영한다() throws Exception {
-        var joint = HousingType.createFromMyHome(complex, "source-46", "46", new BigDecimal("46.5"), null);
+        var joint = HousingType.createFromAnnouncement(complex, "source-46", "46", new BigDecimal("46.5"), null, null);
         entities.persist(joint); entities.flush();
         var request = request();
         addType(request, "new:46", "46A", 1).put("housingTypeId", joint.getId());

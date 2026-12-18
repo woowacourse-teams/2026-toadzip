@@ -35,7 +35,6 @@ import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
 import com.toadzip.backend.ingest.exception.RetiredIngestOperationException;
 import com.toadzip.backend.ingest.failure.exception.IngestFailureReviewNotFoundException;
 import com.toadzip.backend.ingest.lh.collection.repository.external.LhAnnouncementUnavailableException;
-import com.toadzip.backend.ingest.myhome.mapping.exception.ComplexMergeConflictException;
 import com.toadzip.backend.interest.exception.BookmarkTargetUnavailableException;
 import com.toadzip.backend.interest.exception.BookmarkUserMissingException;
 import com.toadzip.backend.interest.exception.InvalidNotificationInterestException;
@@ -109,8 +108,6 @@ class ApiErrorContractTest {
                 contract(AnnouncementNotFoundException::new, 404, "ANNOUNCEMENT_NOT_FOUND", "모집 공고를 찾을 수 없습니다."),
                 contract(BookmarkTargetUnavailableException::new, 404, "BOOKMARK_TARGET_UNAVAILABLE", SAME_AS_EXCEPTION),
                 contract(BookmarkUserMissingException::new, 401, "UNAUTHORIZED", SAME_AS_EXCEPTION),
-                contract(() -> new ComplexMergeConflictException("통합 보류"), 409, "COMPLEX_MERGE_CONFLICT",
-                        SAME_AS_EXCEPTION),
                 contract(CorrectionDraftTooLargeException::new, 413, "ANNOUNCEMENT_CORRECTION_DRAFT_TOO_LARGE",
                         SAME_AS_EXCEPTION),
                 contract(() -> new DataPipelineExecutionNotFoundException("실행 없음"), 404,

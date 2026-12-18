@@ -88,6 +88,6 @@ class LhAnnouncementCollectionProgressManagerTest {
 
     private Candidate candidate() {
         LhAnnouncementRequest request = new LhAnnouncementRequest("100", "03", "06", "48", "063");
-        return new Candidate("announcement-1", "myhomeAnnouncementSourceId=1", request);
+        return new Candidate("announcement-1", "myhomeAnnouncementSourceId=1", request, null, null);
     }
 }

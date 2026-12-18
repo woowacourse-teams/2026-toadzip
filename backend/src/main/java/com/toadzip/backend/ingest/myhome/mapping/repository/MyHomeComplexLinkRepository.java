@@ -7,8 +7,4 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface MyHomeComplexLinkRepository extends JpaRepository<MyHomeComplexLink, String> {
 
     List<MyHomeComplexLink> findAllByHousingComplexId(long complexId);
-
-    List<MyHomeComplexLink> findAllByMergeIdIsNotNull();
-
-    List<MyHomeComplexLink> findAllBySourceComplexIdentifierStartingWithAndMergeIdIsNotNull(String prefix);
 }

@@ -205,27 +205,6 @@ class AdminManagementIntegrationTest {
     }
 
     @Test
-    void 관리자_수정과_삭제_상태를_재정제가_덮어쓰지_않는다() throws Exception {
-        long id = createComplex();
-        String path = "/api/admin/housing-complexes/" + id;
-        var data = (ObjectNode) getData(path).get("data");
-        data.put("name", "확인된 단지명");
-        mvc.perform(put(path).with(user("admin").roles("ADMIN")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(data.toString())).andExpect(status().isOk());
-        var complex = complexes.findById(id).orElseThrow();
-        complex.moveToTrash(FIXED_NOW);
-        boolean updated = complex.updateFromMyHome("원천 단지명", complex.getSupplyType(), complex.getAddress(),
-                10, complex.getProvider(), complex.getCompletionDate(), complex.getHeatingType(),
-                complex.getHousingType(), complex.getCorridorType(), complex.getElevatorInstalled(), 10);
-        entityManager.flush(); entityManager.clear();
-        var persisted = complexes.findById(id).orElseThrow();
-        assertThat(updated).isFalse();
-        assertThat(persisted.getName()).isEqualTo("확인된 단지명");
-        assertThat(persisted.isAdminDeleted()).isTrue();
-        assertThat(persisted.isSourceReviewRequired()).isTrue();
-    }
-
-    @Test
     void 일반사용자와_CSRF_없는_수정은_거부한다() throws Exception {
         mvc.perform(get("/api/admin/housing-complexes")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/housing-complexes").with(user(memberId()).roles("USER")))
@@ -617,7 +596,7 @@ class AdminManagementIntegrationTest {
     void 주택형_이름_수정과_복구는_같은_이름_주택형을_단지에_둘_만들지_않고_같은_면적은_막지_않는다() throws Exception {
         long id = createComplex();
         long first = createHousingType(id);
-        var second = HousingType.createFromMyHome(complexes.findById(id).orElseThrow(), "TYPE-59-" + id, "59A", new BigDecimal("59.5"), null);
+        var second = HousingType.createFromAnnouncement(complexes.findById(id).orElseThrow(), "TYPE-59-" + id, "59A", new BigDecimal("59.5"), null, null);
         entityManager.persist(second);
         entityManager.flush();
         String path = "/api/admin/housing-complexes/" + id;
@@ -643,7 +622,7 @@ class AdminManagementIntegrationTest {
                 .andExpect(jsonPath("$.message").value(Matchers.containsString("휴지통에 같은 이름")));
 
         // 휴지통 주택형과 같은 이름의 주택형이 그사이 생겼으면 복구하지 않는다.
-        var legacy = HousingType.createFromMyHome(complexes.findById(id).orElseThrow(), "TYPE-46A2-" + id, "46A", new BigDecimal("46.9"), null);
+        var legacy = HousingType.createFromAnnouncement(complexes.findById(id).orElseThrow(), "TYPE-46A2-" + id, "46A", new BigDecimal("46.9"), null, null);
         entityManager.persist(legacy);
         entityManager.flush();
         mvc.perform(post(path + "/housing-types/" + first + "/restore").param("version", String.valueOf(getData(path).get("data").get("version").asLong()))
@@ -651,7 +630,7 @@ class AdminManagementIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(Matchers.containsString("복구할 수 없습니다")));
         // 면적만 바꿔 숫자 형명이 다른 주택형과 같은 집이 되면(046.9700A를 46.9로 고치면 46.9의 46A와 같음) 막는다.
-        var coded = HousingType.createFromMyHome(complexes.findById(id).orElseThrow(), "TYPE-CODED-" + id, "046.9700A", new BigDecimal("46.97"), null);
+        var coded = HousingType.createFromAnnouncement(complexes.findById(id).orElseThrow(), "TYPE-CODED-" + id, "046.9700A", new BigDecimal("46.97"), null, null);
         entityManager.persist(coded);
         entityManager.flush();
         mvc.perform(put(path + "/housing-types/" + coded.getId()).with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -679,9 +658,9 @@ class AdminManagementIntegrationTest {
     }
 
     private long createHousingType(long complexId) {
-        var type = HousingType.createFromMyHome(
+        var type = HousingType.createFromAnnouncement(
                 complexes.findById(complexId).orElseThrow(), "TYPE-" + complexId,
-                "46A", new BigDecimal("46.8"), null);
+                "46A", new BigDecimal("46.8"), null, null);
         entityManager.persist(type);
         entityManager.flush();
         return type.getId();

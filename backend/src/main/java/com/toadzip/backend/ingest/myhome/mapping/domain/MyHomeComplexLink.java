@@ -45,13 +45,4 @@ public class MyHomeComplexLink {
     public static MyHomeComplexLink connect(String sourceComplexIdentifier, HousingComplex complex) {
         return new MyHomeComplexLink(sourceComplexIdentifier, complex);
     }
-
-    public void verifyAndConnect(HousingComplex representative, UUID mergeId, int householdCount) {
-        if (mergeId == null || representative == null || householdCount <= 0 || this.mergeId != null) {
-            throw new IllegalArgumentException("이미 통합했거나 유효하지 않은 원천 연결입니다.");
-        }
-        housingComplex = representative;
-        this.mergeId = mergeId;
-        approvedHouseholdCount = householdCount;
-    }
 }
