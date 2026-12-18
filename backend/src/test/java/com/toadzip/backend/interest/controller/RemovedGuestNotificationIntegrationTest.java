@@ -36,11 +36,12 @@ class RemovedGuestNotificationIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    /** 등록하지 않은 경로라 보안 기본값이 핸들러에 닿기 전에 거절한다. */
     @Test
     void 비회원_취소_접수_경로는_제거된다() throws Exception {
         mockMvc.perform(post("/api/v1/notification-guest-cancellations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"guest@example.test\"}"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import java.util.List;
 
 class BasicComparisonCutoverIntegrationTest extends EligibilityIntegrationSupport {
+    /** 핸들러가 없는 옛 사용자 경로는 보안 기본값이 거절하고, 관리자 경로는 관리자 권한을 통과한 뒤 찾을 수 없음으로 답한다. */
     @Test
     void 구_입력_비교_요약_관리자_API는_더이상_실행하지_않는다() throws Exception {
         for (String path :
@@ -23,7 +24,7 @@ class BasicComparisonCutoverIntegrationTest extends EligibilityIntegrationSuppor
                         "/api/v1/eligibility/summary",
                         "/api/v1/announcements/1/eligibility")) {
             mvc.perform(get(path).with(user(Long.toString(USER)).roles("USER")))
-                    .andExpect(status().isNotFound());
+                    .andExpect(status().isForbidden());
         }
         mvc.perform(
                         put("/api/v1/me/eligibility-profile")
@@ -31,7 +32,7 @@ class BasicComparisonCutoverIntegrationTest extends EligibilityIntegrationSuppor
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"expectedVersion\":0,\"facts\":{}}"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
         mvc.perform(
                         get("/api/admin/announcements/1/eligibility-rule-set/draft")
                                 .with(user("admin").roles("ADMIN")))

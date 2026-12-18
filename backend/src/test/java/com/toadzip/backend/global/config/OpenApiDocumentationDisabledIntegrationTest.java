@@ -26,6 +26,13 @@ class OpenApiDocumentationDisabledIntegrationTest {
     }
 
     @Test
+    void 기본_설정은_YAML_OpenAPI_문서를_노출하지_않는다() throws Exception {
+        HttpResponse<String> response = TestHttpClient.get(port, "/v3/api-docs.yaml");
+
+        assertEquals(404, response.statusCode());
+    }
+
+    @Test
     void 기본_설정은_Swagger_UI를_노출하지_않는다() throws Exception {
         HttpResponse<String> response = TestHttpClient.get(port, "/swagger-ui/index.html");
 

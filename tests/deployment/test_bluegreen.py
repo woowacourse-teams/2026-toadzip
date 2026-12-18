@@ -230,6 +230,23 @@ class DeploymentTests(unittest.TestCase):
         with self.assertRaisesRegex(module.DeploymentError, "Could not verify requests"):
             self.runner.verify_route(self.service + "-blue")
 
+    def test_route_probe_accepts_default_deny_only_for_backend_with_target_log(self):
+        def request(path):
+            self.runner.probe[self.service + "-blue"] = path
+            return 401, b'{"code":"AUTHENTICATION_REQUIRED"}'
+        self.runner.request = request
+        if self.service == "backend":
+            self.runner.verify_route(self.service + "-blue")
+        else:
+            with self.assertRaisesRegex(module.DeploymentError, "Could not verify requests"):
+                self.runner.verify_route(self.service + "-blue")
+
+    def test_route_probe_rejects_default_deny_without_target_log(self):
+        self.runner.probe.clear()
+        self.runner.request = lambda path: (401, b"")
+        with self.assertRaisesRegex(module.DeploymentError, "Could not verify requests"):
+            self.runner.verify_route(self.service + "-blue")
+
     def test_route_probe_rejects_spa_success_even_with_target_log(self):
         def request(path):
             self.runner.probe[self.service + "-blue"] = path
