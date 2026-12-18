@@ -5,7 +5,7 @@ import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrectio
 import com.toadzip.backend.announcement.service.AnnouncementCorrectionApplyService;
 import com.toadzip.backend.announcement.service.AnnouncementJsonCorrectionService;
 import com.toadzip.backend.global.response.ApiResponse;
-import com.toadzip.backend.writeownership.service.WriteOwnershipService;
+import com.toadzip.backend.writeownership.controller.WriteLocked;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class AnnouncementJsonCorrectionController {
     private final AnnouncementJsonCorrectionService service;
     private final AnnouncementCorrectionApplyService applies;
-    private final WriteOwnershipService ownership;
 
     @GetMapping
     public ApiResponse<AnnouncementJsonCorrection.Workspace> workspace(@PathVariable long id) {
@@ -37,10 +36,9 @@ public class AnnouncementJsonCorrectionController {
     }
 
     @PostMapping
+    @WriteLocked
     public ApiResponse<AnnouncementJsonCorrection.Applied> apply(@PathVariable long id,
             @Valid @RequestBody AnnouncementJsonCorrection.Apply request, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(applies.apply(id, request, principal.getName()));
-        }
+        return new ApiResponse<>(applies.apply(id, request, principal.getName()));
     }
 }

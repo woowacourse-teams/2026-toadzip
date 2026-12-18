@@ -9,7 +9,7 @@ import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateReque
 import com.toadzip.backend.announcement.dto.response.AdminAnnouncementDetail;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
 import com.toadzip.backend.global.response.ApiResponse;
-import com.toadzip.backend.writeownership.service.WriteOwnershipService;
+import com.toadzip.backend.writeownership.controller.WriteLocked;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import java.security.Principal;
@@ -31,10 +31,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/announcements")
 public class AdminAnnouncementManagementController {
     private final AdminAnnouncementManagementService service;
-    private final WriteOwnershipService ownership;
-    public AdminAnnouncementManagementController(AdminAnnouncementManagementService service, WriteOwnershipService ownership) {
+    public AdminAnnouncementManagementController(AdminAnnouncementManagementService service) {
         this.service = service;
-        this.ownership = ownership;
     }
 
     @GetMapping
@@ -52,38 +50,34 @@ public class AdminAnnouncementManagementController {
     }
 
     @PutMapping("/{id}")
+    @WriteLocked
     public ApiResponse<AdminAnnouncementDetail> update(@PathVariable long id,
             @Valid @RequestBody AdminAnnouncementUpdateRequest request, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(service.update(id, request, principal.getName()));
-        }
+        return new ApiResponse<>(service.update(id, request, principal.getName()));
     }
 
     @DeleteMapping("/{id}")
+    @WriteLocked
     public ResponseEntity<Void> trash(@PathVariable long id, @RequestParam @Min(0) long version,
             Principal principal) {
-        try (var lease = ownership.acquire()) {
-            service.trash(id, version, false, principal.getName());
-            return ResponseEntity.noContent().build();
-        }
+        service.trash(id, version, false, principal.getName());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/restore")
+    @WriteLocked
     public ResponseEntity<Void> restore(@PathVariable long id, @RequestParam @Min(0) long version,
             Principal principal) {
-        try (var lease = ownership.acquire()) {
-            service.trash(id, version, true, principal.getName());
-            return ResponseEntity.noContent().build();
-        }
+        service.trash(id, version, true, principal.getName());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/source-review/acknowledge")
+    @WriteLocked
     public ResponseEntity<Void> acknowledgeSourceReview(@PathVariable long id, @RequestParam @Min(0) long version,
             Principal principal) {
-        try (var lease = ownership.acquire()) {
-            service.acknowledgeSourceReview(id, version, principal.getName());
-            return ResponseEntity.noContent().build();
-        }
+        service.acknowledgeSourceReview(id, version, principal.getName());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}/changes")
