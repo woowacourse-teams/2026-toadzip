@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.collection.configuration;
 
+import org.springframework.web.client.RestClient;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -41,7 +42,7 @@ class LhAnnouncementHttpTimeoutTest {
                     new ExternalDataIngestProperties.BaseUrl("", "",
                             "http://127.0.0.1:" + server.getAddress().getPort()));
             var client = new ExternalDataIngestConfiguration().lhAnnouncementOpenApiClient(
-                    JsonMapper.builder().build(), properties,
+                    RestClient.builder(), JsonMapper.builder().build(), properties,
                     new LhAnnouncementClientProperties(8, Duration.ofSeconds(1), Duration.ofMillis(100)),
                     new LhResponseStatusValidator());
             var request = executor.submit(() -> assertThatThrownBy(
