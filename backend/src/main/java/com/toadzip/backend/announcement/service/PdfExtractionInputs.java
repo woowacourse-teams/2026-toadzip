@@ -1,11 +1,11 @@
 package com.toadzip.backend.announcement.service;
 
+import com.toadzip.backend.announcement.configuration.AnnouncementAutomationProperties;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.PdfExtractionInput;
 import com.toadzip.backend.announcement.domain.PdfExtractionInput.Publication;
 import com.toadzip.backend.announcement.domain.PdfExtractionInput.PublicationMode;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,9 +16,9 @@ class PdfExtractionInputs {
     private final PublicationMode mode;
 
     PdfExtractionInputs(AnnouncementRepository announcements,
-            @Value("${announcement.pdf-publication.mode}") PublicationMode mode) {
+            AnnouncementAutomationProperties properties) {
         this.announcements = announcements;
-        this.mode = mode;
+        this.mode = properties.pdfPublication().mode();
     }
 
     @Transactional(readOnly = true)

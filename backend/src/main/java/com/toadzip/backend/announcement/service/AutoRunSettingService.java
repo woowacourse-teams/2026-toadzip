@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.service;
 
+import com.toadzip.backend.announcement.configuration.AnnouncementAutomationProperties;
 import com.toadzip.backend.announcement.domain.AutoRunSetting;
 import com.toadzip.backend.announcement.domain.PdfExtractionInput.PublicationMode;
 import com.toadzip.backend.announcement.domain.PdfExtractionJob;
@@ -13,7 +14,6 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,17 +40,15 @@ public class AutoRunSettingService {
             AnnouncementSearchRepository announcements,
             PdfExtractionJobRepository jobs,
             Clock clock,
-            @Value("${announcement.auto-run.enabled}") boolean defaultEnabled,
-            @Value("${announcement.pdf-publication.mode}") PublicationMode publicationMode,
-            @Value("${announcement.pdf-auto-extraction.max-in-flight}") int maxInFlight
+            AnnouncementAutomationProperties properties
     ) {
         this.settings = settings;
         this.announcements = announcements;
         this.jobs = jobs;
         this.clock = clock;
-        this.defaultEnabled = defaultEnabled;
-        this.publicationMode = publicationMode;
-        this.maxInFlight = maxInFlight;
+        this.defaultEnabled = properties.autoRun().enabled();
+        this.publicationMode = properties.pdfPublication().mode();
+        this.maxInFlight = properties.pdfAutoExtraction().maxInFlight();
     }
 
     public boolean enabled() {

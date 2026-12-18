@@ -1,11 +1,11 @@
 package com.toadzip.backend.ingest.source.service;
 
+import com.toadzip.backend.ingest.collection.configuration.ExternalDataIngestProperties;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.source.dto.IngestSourceCategory;
 import com.toadzip.backend.ingest.source.dto.IngestSourcePageResponse;
 import com.toadzip.backend.ingest.source.repository.IngestSourceQueryRepository;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -20,14 +20,12 @@ public class IngestSourceQueryService {
 
     public IngestSourceQueryService(
             IngestSourceQueryRepository repository,
-            @Value("${ingest.base-url.myhome-complex}") String myHomeComplexBaseUrl,
-            @Value("${ingest.base-url.myhome-announcement}") String myHomeAnnouncementBaseUrl,
-            @Value("${ingest.base-url.lh}") String lhBaseUrl
+            ExternalDataIngestProperties properties
     ) {
         this.repository = repository;
-        this.myHomeComplexBaseUrl = myHomeComplexBaseUrl;
-        this.myHomeAnnouncementBaseUrl = myHomeAnnouncementBaseUrl;
-        this.lhBaseUrl = lhBaseUrl;
+        this.myHomeComplexBaseUrl = properties.baseUrl().myhomeComplex();
+        this.myHomeAnnouncementBaseUrl = properties.baseUrl().myhomeAnnouncement();
+        this.lhBaseUrl = properties.baseUrl().lh();
     }
 
     @Transactional(readOnly = true)
