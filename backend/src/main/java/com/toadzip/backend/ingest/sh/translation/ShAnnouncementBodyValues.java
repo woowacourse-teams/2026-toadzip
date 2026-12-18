@@ -1,4 +1,4 @@
-package com.toadzip.backend.ingest.sh.refinement.dto;
+package com.toadzip.backend.ingest.sh.translation;
 
 import java.time.LocalDate;
 

@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -80,7 +81,7 @@ class AnnouncementSourceObservationTest {
         Map<Field, Object> before = snapshot(announcement);
 
         boolean result = announcement.observeSource(new AgencyAnnouncementSnapshot(null, null, null, null, null,
-                null, null));
+                null, null, List.of()));
 
         assertThat(result).isFalse();
         assertThat(snapshot(announcement)).isEqualTo(before);
@@ -92,7 +93,7 @@ class AnnouncementSourceObservationTest {
         Announcement announcement = build(State.UNTOUCHED);
 
         boolean result = announcement.observeSource(new AgencyAnnouncementSnapshot(null, null, null, null, null,
-                new AgencyAnnouncementSnapshot.Schedule(SOURCE_END, SOURCE_START, SOURCE_WINNER), null));
+                new AgencyAnnouncementSnapshot.Schedule(SOURCE_END, SOURCE_START, SOURCE_WINNER), null, List.of()));
 
         assertThat(result).isTrue();
         assertThat(announcement.getApplicationStartDate()).isNull();
@@ -132,7 +133,7 @@ class AnnouncementSourceObservationTest {
         Announcement announcement = build(state);
 
         announcement.observeSource(new AgencyAnnouncementSnapshot(null, null, null, null, null, null,
-                "원천 정정 사유"));
+                "원천 정정 사유", List.of()));
 
         assertThat("원천 정정 사유".equals(announcement.getCorrectionCancellationReason())).isEqualTo(follows);
         assertThat(announcement.isSourceReviewRequired()).isFalse();
@@ -152,7 +153,7 @@ class AnnouncementSourceObservationTest {
                 announcement.getPostedDate(), announcement.getOriginalUrl(), announcement.getSupplyType(),
                 announcement.getRecruitmentType(), new AgencyAnnouncementSnapshot.Schedule(
                         announcement.getApplicationStartDate(), announcement.getApplicationEndDate(),
-                        announcement.getWinnerAnnouncementDate()), null));
+                        announcement.getWinnerAnnouncementDate()), null, List.of()));
 
         assertThat(result).isFalse();
         assertThat(announcement.isSourceReviewRequired()).isFalse();
@@ -171,7 +172,7 @@ class AnnouncementSourceObservationTest {
         boolean result = announcement.observeSource(new AgencyAnnouncementSnapshot(announcement.getName(),
                 announcement.getPostedDate(), announcement.getOriginalUrl(), announcement.getSupplyType(),
                 announcement.getRecruitmentType(), new AgencyAnnouncementSnapshot.Schedule(SOURCE_START, SOURCE_END,
-                announcement.getWinnerAnnouncementDate()), null));
+                announcement.getWinnerAnnouncementDate()), null, List.of()));
 
         assertThat(result).isFalse();
         assertThat(announcement.getApplicationStartDate()).isEqualTo(start);
@@ -181,7 +182,7 @@ class AnnouncementSourceObservationTest {
     private static AgencyAnnouncementSnapshot source() {
         return new AgencyAnnouncementSnapshot(SOURCE_NAME, SOURCE_POSTED, SOURCE_URL, SOURCE_SUPPLY_TYPE,
                 SOURCE_RECRUITMENT_TYPE, new AgencyAnnouncementSnapshot.Schedule(SOURCE_START, SOURCE_END,
-                SOURCE_WINNER), null);
+                SOURCE_WINNER), null, List.of());
     }
 
     private static Announcement build(State state) {

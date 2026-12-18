@@ -1,0 +1,65 @@
+package com.toadzip.backend.ingest.gh.translation;
+
+import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
+import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
+import com.toadzip.backend.ingest.refinement.service.SourceAttachmentWriter.SourceAttachment;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * GH 공고를 공고 값으로 번역한다. 원천만 보고 기존 공고 값을 넣지 않으며, 원천에 없는 값은 null(모름)이다. GH 게시판은 일정·모집유형·
+ * 정정 사유를 주지 않는다. 원천 주택형은 옮기지 않는다(공급정보는 공고문 PDF에서만 읽는다).
+ */
+@Component
+public class GhAnnouncementTranslator {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    public GhAnnouncementTranslation translate(GhAnnouncementSource source) {
+        RentalType supplyType = rentalType(source.getSupplyType());
+        AgencyAnnouncementSnapshot snapshot = new AgencyAnnouncementSnapshot(source.getTitle(), source.getPostedDate(),
+                source.getOriginalUrl(), supplyType, null, null, null,
+                List.of(String.valueOf(source.getTitle()), String.valueOf(source.getPostedDate()),
+                        String.valueOf(source.getOriginalUrl()), String.valueOf(supplyType)));
+        return new GhAnnouncementTranslation(snapshot,
+                source.getDistricts() == null ? null : districts(JSON.readTree(source.getDistricts())),
+                source.getAttachments() == null ? null : attachments(JSON.readTree(source.getAttachments())));
+    }
+
+    /** 수집이 저장한 공급유형 값. 모르는 값이면 null이다. */
+    private static RentalType rentalType(String stored) {
+        if (stored == null) {
+            return null;
+        }
+        try {
+            return RentalType.fromStoredValue(stored);
+        }
+        catch (IllegalArgumentException unknown) {
+            return null;
+        }
+    }
+
+    private static List<GhDistrict> districts(JsonNode sourceDistricts) {
+        List<GhDistrict> districts = new ArrayList<>();
+        for (JsonNode district : sourceDistricts) {
+            String name = district.path("name").asText("").strip();
+            if (!name.isEmpty()) {
+                districts.add(new GhDistrict(name, district.path("address").asText(null)));
+            }
+        }
+        return districts;
+    }
+
+    private static List<SourceAttachment> attachments(JsonNode sourceAttachments) {
+        List<SourceAttachment> files = new ArrayList<>();
+        for (JsonNode file : sourceAttachments) {
+            files.add(new SourceAttachment(file.path("atchFileSn").asText() + ":" + file.path("atchFileDtlSn").asText(),
+                    file.path("fileName").asText(), file.path("downloadUrl").asText()));
+        }
+        return files;
+    }
+}

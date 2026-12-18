@@ -1,4 +1,4 @@
-package com.toadzip.backend.ingest.lh.refinement.service;
+package com.toadzip.backend.ingest.lh.translation;
 
 import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.ScheduleType;

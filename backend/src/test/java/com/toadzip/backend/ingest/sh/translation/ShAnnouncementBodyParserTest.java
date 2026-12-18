@@ -1,8 +1,7 @@
-package com.toadzip.backend.ingest.sh.refinement.service;
+package com.toadzip.backend.ingest.sh.translation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.toadzip.backend.ingest.sh.refinement.dto.ShAnnouncementBodyValues;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 

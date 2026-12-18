@@ -426,12 +426,20 @@ public class Announcement {
      * 기관 원천 값을 관찰한다. 규칙은 기관마다 같다. 휴지통 공고는 바꾸지 않는다. 원천을 따르는 상태(미확정)면 원천이 알려 준 기본정보·유형을
      * 따르고, 일정을 주는 원천이면 일정 전체를 따른다(못 읽은 값은 비운다). 관리자가 일정을 확인했으면 일정은 지키고 다르면 원천 검토로 알린다.
      * 확정 상태면 덮지 않고 원천이 알려 준 값이 다르면 원천 검토로 알린다. 정정 사유는 상태와 관계없이 관리자가 고치지 않고 정정 증빙으로 정하지
-     * 않았으면 원천을 따른다. 값을 바꿨으면 true다(정정 사유는 세지 않는다).
+     * 않았으면 원천을 따른다. 마지막에 원천 지문을 남겨, 관리자나 자동 공개가 확인한 원천과 같으면 원천 검토 표시를 다시 끈다. 원천이 주는
+     * 다른 행(LH 일정 행)의 차이는 이 호출 전에 {@link #requireSourceReview}로 남겨야 같은 지문 확인이 함께 적용된다. 값을 바꿨으면 true다(정정
+     * 사유는 세지 않는다).
      */
     public boolean observeSource(AgencyAnnouncementSnapshot source) {
         if (adminDeleted) {
             return false;
         }
+        boolean changed = followSource(source);
+        sourceObservation.observe(source.fingerprintValues());
+        return changed;
+    }
+
+    private boolean followSource(AgencyAnnouncementSnapshot source) {
         followCorrectionReason(source.correctionReason());
         Set<BasicInfoField> differing = differingKnownBasicInfo(source);
         boolean scheduleDiffers = source.schedule() != null && schedule().differsFromKnown(source.schedule());
@@ -563,14 +571,6 @@ public class Announcement {
         if (!adminDeleted) {
             sourceObservation.requireReview();
         }
-    }
-
-    /**
-     * 이번 정제가 본 기관 원천 값(기본 정보·LH 일정)을 지문으로 남긴다. 정제는 원천 값을 공고에 다 맞춘 뒤 마지막에 부른다. 관리자나
-     * 자동 공개가 확인한 원천과 같으면 갱신이 켠 원천 검토 표시를 다시 끈다. 이미 확인한 차이는 원천이 다시 바뀔 때까지 알리지 않는다.
-     */
-    public void observeSourceValues(List<String> values) {
-        sourceObservation.observe(values);
     }
 
     // ---- 보정: 관리자·공고문 확정 ----

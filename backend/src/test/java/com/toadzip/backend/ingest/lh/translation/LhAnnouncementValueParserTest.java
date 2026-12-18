@@ -1,4 +1,4 @@
-package com.toadzip.backend.ingest.lh.refinement.service;
+package com.toadzip.backend.ingest.lh.translation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

@@ -1,0 +1,76 @@
+package com.toadzip.backend.ingest.lh.translation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.ingest.collection.fixture.LhAnnouncementDetailFixtures;
+import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
+import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
+import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
+import java.io.IOException;
+import java.io.InputStream;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+class LhAnnouncementTranslatorTest {
+
+    private static final String PAN_ID = "100";
+
+    private final LhAnnouncementTranslator translator = new LhAnnouncementTranslator(
+            new LhAnnouncementEnrichmentMapper());
+
+    @Test
+    void 접수_일정이_있으면_접수_종료일을_일정에서_읽고_공고목록_마감일은_지문에_넣지_않는다() throws IOException {
+        List<LhAnnouncementDetailSourceView> details = details();
+
+        LhAnnouncementTranslation closingOn20 = translator.translate(catalog("임대 모집", "2026.10.20"), details)
+                .orElseThrow();
+        LhAnnouncementTranslation closingOn25 = translator.translate(catalog("임대 모집", "2026.10.25"), details)
+                .orElseThrow();
+
+        assertThat(closingOn20.snapshot().schedule().applicationEndDate()).isEqualTo(LocalDate.of(2026, 9, 29));
+        assertThat(closingOn20.snapshot().fingerprintValues()).isEqualTo(closingOn25.snapshot().fingerprintValues());
+    }
+
+    @Test
+    void 접수_일정이_없으면_시작일을_몰라_접수_기간은_비우고_공고목록_마감일은_지문에_넣는다() {
+        LhAnnouncementTranslation closingOn20 = translator.translate(catalog("임대 모집", "2026.10.20"), List.of())
+                .orElseThrow();
+        LhAnnouncementTranslation closingOn25 = translator.translate(catalog("임대 모집", "2026.10.25"), List.of())
+                .orElseThrow();
+
+        assertThat(closingOn20.snapshot().schedule().applicationStartDate()).isNull();
+        assertThat(closingOn20.snapshot().schedule().applicationEndDate()).isNull();
+        assertThat(closingOn20.snapshot().fingerprintValues()).isNotEqualTo(closingOn25.snapshot().fingerprintValues());
+    }
+
+    @Test
+    void 원천이_주지_않은_공고명은_모르는_값으로_남기고_공급유형을_정할_수_없는_원천은_번역하지_않는다() {
+        LhAnnouncementTranslation blankName = translator.translate(catalog(" ", "2026.10.20"), List.of())
+                .orElseThrow();
+
+        assertThat(blankName.snapshot().name()).isNull();
+        assertThat(blankName.snapshot().recruitmentType()).isNull();
+        assertThat(blankName.snapshot().supplyType()).isEqualTo(RentalType.NATIONAL_RENTAL);
+        assertThat(translator.translate(catalog("임대 모집", "2026.10.20", "99"), List.of())).isEmpty();
+    }
+
+    private static LhAnnouncementCatalogSourceView catalog(String name, String closingDate) {
+        return catalog(name, closingDate, "07");
+    }
+
+    private static LhAnnouncementCatalogSourceView catalog(String name, String closingDate, String typeCode) {
+        return LhAnnouncementCatalogSourceView.read(1L, Instant.EPOCH, Instant.EPOCH, true,
+                new LhAnnouncementCatalogSnapshot(PAN_ID, "03", "06", typeCode, "062", name, "공고중", "2026.09.01",
+                        "2026.09.01", closingDate, "https://apply.lh.or.kr/" + PAN_ID, null));
+    }
+
+    private List<LhAnnouncementDetailSourceView> details() throws IOException {
+        try (InputStream input = getClass().getResourceAsStream("/ingest/lh/detail-062-excerpt.json")) {
+            return LhAnnouncementDetailFixtures.sources(PAN_ID, JsonMapper.builder().build().readTree(input));
+        }
+    }
+}

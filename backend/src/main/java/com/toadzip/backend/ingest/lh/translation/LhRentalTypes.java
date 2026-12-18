@@ -1,4 +1,4 @@
-package com.toadzip.backend.ingest.lh.refinement.domain;
+package com.toadzip.backend.ingest.lh.translation;
 
 import com.toadzip.backend.housing.domain.RentalType;
 import java.util.Optional;

@@ -307,7 +307,7 @@ class VerifiedAnnouncementScheduleIntegrationTest {
         assertThat(correction.observeSource(new AgencyAnnouncementSnapshot("재수집 공고", LocalDate.of(2026, 9, 1),
                 correction.getOriginalUrl(), RentalType.NATIONAL_RENTAL, RecruitmentType.WAITLIST,
                 new AgencyAnnouncementSnapshot.Schedule(LocalDate.of(2026, 9, 21), LocalDate.of(2026, 12, 31),
-                        LocalDate.of(2026, 12, 31)), null))).isFalse();
+                        LocalDate.of(2026, 12, 31)), null, List.of()))).isFalse();
         assertThat(correction.isSourceReviewRequired()).isTrue();
         entityManager.flush();
         entityManager.clear();

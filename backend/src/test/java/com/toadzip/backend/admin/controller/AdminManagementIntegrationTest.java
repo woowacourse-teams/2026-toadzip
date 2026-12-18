@@ -278,7 +278,7 @@ class AdminManagementIntegrationTest {
                         .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict());
         var announcement = entityManager.find(SupplyRow.class, rowId).getAnnouncement();
         assertThat(announcement.observeSource(new AgencyAnnouncementSnapshot("수집 공고명", null, null, null, null,
-                null, "수집 이유"))).isFalse();
+                null, "수집 이유", List.of()))).isFalse();
     }
 
     @Test
