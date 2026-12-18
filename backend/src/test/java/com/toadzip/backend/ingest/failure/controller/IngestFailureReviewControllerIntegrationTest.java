@@ -355,10 +355,10 @@ class IngestFailureReviewControllerIntegrationTest {
         long lhCorrection = announcement("LH-correction", "CORRECTION", lhOriginal);
         jdbc.sql("UPDATE announcements SET followed_source_key = 'LH:2026000123' WHERE id IN (:ids)")
                 .param("ids", List.of(lhOriginal, lhCorrection)).update();
-        refinementFailure("SH", "SH:101", "SH:101", null, "SOURCE_REFINEMENT_FAILED", "2026-10-02T03:00:00Z");
-        refinementFailure("LH", "01:06:10:2026000123", null, "2026000123", "SOURCE_REFINEMENT_FAILED",
+        refinementFailure("SH", "SH:101", "SH:101", "SOURCE_REFINEMENT_FAILED", "2026-10-02T03:00:00Z");
+        refinementFailure("LH", "01:06:10:2026000123", "LH:2026000123", "SOURCE_REFINEMENT_FAILED",
                 "2026-10-02T02:00:00Z");
-        refinementFailure("GH", "GH 페이지 7", null, null, "SOURCE_LOOKUP_FAILED", "2026-10-02T01:00:00Z");
+        refinementFailure("GH", "GH 페이지 7", null, "SOURCE_LOOKUP_FAILED", "2026-10-02T01:00:00Z");
 
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN"))
                         .param("domain", "announcement").param("category", "refinement"))
@@ -522,15 +522,15 @@ class IngestFailureReviewControllerIntegrationTest {
                 """).param("source", source).param("status", status).update();
     }
 
-    private void refinementFailure(String provider, String key, String identifier, String panId, String reason,
+    private void refinementFailure(String provider, String key, String sourceAnnouncementKey, String reason,
             String occurredAt) {
         jdbc.sql("""
-                INSERT INTO announcement_refinement_failures (provider, source_key, source_announcement_identifier,
-                    pan_id, reason, detail, status, occurred_at, last_occurred_at, occurrence_count, recurrence_count)
-                VALUES (:provider, :key, :identifier, :panId, :reason, '원천 정제를 완료하지 못했습니다.', 'PENDING',
+                INSERT INTO announcement_refinement_failures (provider, source_key, source_announcement_key,
+                    reason, detail, status, occurred_at, last_occurred_at, occurrence_count, recurrence_count)
+                VALUES (:provider, :key, :sourceAnnouncementKey, :reason, '원천 정제를 완료하지 못했습니다.', 'PENDING',
                     CAST(:at AS timestamptz), CAST(:at AS timestamptz), 1, 0)
-                """).param("provider", provider).param("key", key).param("identifier", identifier)
-                .param("panId", panId).param("reason", reason).param("at", occurredAt).update();
+                """).param("provider", provider).param("key", key).param("sourceAnnouncementKey", sourceAnnouncementKey)
+                .param("reason", reason).param("at", occurredAt).update();
     }
 
     private void stageFailure(String table, String key, String identifierColumn, String identifier, String reason) {

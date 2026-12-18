@@ -253,20 +253,20 @@ class LhAnnouncementRefinementIntegrationTest {
                 0, 0,
                 new LhAnnouncementRefinementReport.ComplexCounts(1, 0, 0, 0, 1, 0)));
         assertThat(announcements.findAllFollowingLhPan("P2")).isEmpty();
-        assertThat(refinementFailures()).containsExactly(Map.of("pan_id", "P2",
+        assertThat(refinementFailures()).containsExactly(Map.of("source_announcement_key", "LH:P2",
                 "reason", "SOURCE_REFINEMENT_FAILED", "status", "PENDING"));
 
         reset(scheduleWriter);
         refinement.refineAll();
 
         assertThat(announcements.findAllFollowingLhPan("P2")).hasSize(1);
-        assertThat(refinementFailures()).containsExactly(Map.of("pan_id", "P2",
+        assertThat(refinementFailures()).containsExactly(Map.of("source_announcement_key", "LH:P2",
                 "reason", "SOURCE_REFINEMENT_FAILED", "status", "RESOLVED"));
     }
 
     private List<Map<String, Object>> refinementFailures() {
         return jdbc.sql("""
-                SELECT pan_id, reason, status FROM announcement_refinement_failures WHERE provider = 'LH'
+                SELECT source_announcement_key, reason, status FROM announcement_refinement_failures WHERE provider = 'LH'
                 """).query().listOfRows();
     }
 

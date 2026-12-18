@@ -241,15 +241,20 @@ public class IngestFailureReviewQueryRepository {
                         "NULL::text", "reason", "detail", "last_resolved_at", "last_resolved_execution_id",
                         "last_resolved_by",
                         "jsonb_build_object('sourceHouseSerialNumber', source_house_serial_number)"),
-                // LH 공고 ID 하나에 정정공고까지 공고가 여럿일 수 있어 가장 최근 공고로 잇는다.
+                // LH 공고 ID 하나에 정정공고까지 공고가 여럿일 수 있어 그 원천을 따르는 가장 최근 공고로 잇는다. SH·GH 원천 키는 그 원천이
+                // 만든 공고의 원천 식별자와 같다.
                 new FailureQuery("announcement_refinement_failures", "refinement", "'announcement'",
                         "provider || '_ANNOUNCEMENT'", "source_key", "NULL::text", """
-                        COALESCE(source_announcement_identifier, (
+                        CASE WHEN provider = 'LH' THEN (
                             SELECT latest.source_announcement_identifier FROM announcements latest
-                            WHERE latest.followed_source_key = 'LH:' || announcement_refinement_failures.pan_id
-                            ORDER BY latest.id DESC LIMIT 1))
+                            WHERE latest.followed_source_key = announcement_refinement_failures.source_announcement_key
+                            ORDER BY latest.id DESC LIMIT 1)
+                        ELSE source_announcement_key END
                         """, "NULL::text", "reason", "detail", "last_resolved_at", "last_resolved_execution_id",
-                        "last_resolved_by", "jsonb_build_object('panId', pan_id)")
+                        "last_resolved_by", """
+                        jsonb_build_object('panId', CASE WHEN provider = 'LH'
+                            THEN substring(source_announcement_key FROM 4) END)
+                        """)
         );
     }
 

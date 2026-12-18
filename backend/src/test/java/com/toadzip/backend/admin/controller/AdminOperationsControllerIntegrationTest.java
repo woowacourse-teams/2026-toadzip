@@ -407,12 +407,12 @@ class AdminOperationsControllerIntegrationTest {
         job(announcement("최근 실패"), "FAILED");
         entities.flush();
         jdbc.sql("""
-                INSERT INTO announcement_refinement_failures (provider, source_key, source_announcement_identifier,
+                INSERT INTO announcement_refinement_failures (provider, source_key, source_announcement_key,
                     reason, detail, status, occurred_at, last_occurred_at, occurrence_count, recurrence_count)
                 VALUES ('SH', 'SH:1', 'SH:1', 'SOURCE_REFINEMENT_FAILED', '정제 실패', :status, now(), now(), 1, 0)
                 """).param("status", "PENDING").update();
         jdbc.sql("""
-                INSERT INTO announcement_refinement_failures (provider, source_key, source_announcement_identifier,
+                INSERT INTO announcement_refinement_failures (provider, source_key, source_announcement_key,
                     reason, detail, status, occurred_at, last_occurred_at, occurrence_count, recurrence_count)
                 VALUES ('SH', 'SH:2', 'SH:2', 'SOURCE_REFINEMENT_FAILED', '정제 실패', :status, now(), now(), 1, 0)
                 """).param("status", "RESOLVED").update();

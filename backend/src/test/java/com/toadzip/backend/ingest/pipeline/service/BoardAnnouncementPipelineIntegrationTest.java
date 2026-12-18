@@ -237,10 +237,10 @@ class BoardAnnouncementPipelineIntegrationTest {
             assertThat(jdbc.queryForObject("SELECT release_status FROM announcements", String.class))
                     .isEqualTo("UNCONFIRMED");
             assertThat(count("announcement_attachments")).isOne();
-            assertThat(jdbc.queryForMap("SELECT provider, source_key, source_announcement_identifier, reason, status, "
+            assertThat(jdbc.queryForMap("SELECT provider, source_key, source_announcement_key, reason, status, "
                     + "last_execution_id FROM announcement_refinement_failures"))
                     .containsEntry("provider", agency(type)).containsEntry("source_key", rejected)
-                    .containsEntry("source_announcement_identifier", rejected)
+                    .containsEntry("source_announcement_key", rejected)
                     .containsEntry("reason", "SOURCE_REFINEMENT_FAILED").containsEntry("status", "PENDING")
                     .containsEntry("last_execution_id", accepted.executionId());
         }
