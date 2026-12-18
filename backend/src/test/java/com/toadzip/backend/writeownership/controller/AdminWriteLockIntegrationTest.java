@@ -134,7 +134,7 @@ class AdminWriteLockIntegrationTest {
             Map.entry("LhLeaseCatalogCollectionController#collect",
                     "IngestExecutionLockInterceptor가 /api/admin/ingest/** POST에서 잠금을 잡는다"),
             Map.entry("LocationSummaryImportController#importMatches",
-                    "지원을 종료해 종료 안내만 응답하고 데이터를 쓰지 않는다"),
+                    "IngestExecutionLockInterceptor가 /api/admin/ingest/** POST에서 잠금을 잡는다. 지원을 종료해 데이터는 쓰지 않는다"),
             Map.entry("MyHomeAnnouncementCollectionController#collect",
                     "IngestExecutionLockInterceptor가 /api/admin/ingest/** POST에서 잠금을 잡는다"),
             Map.entry("MyHomeComplexMappingController#mapAll",
