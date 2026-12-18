@@ -44,6 +44,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
@@ -68,20 +69,22 @@ class AdminWriteLockIntegrationTest {
     private static final Set<RequestMethod> WRITE_METHODS =
             Set.of(RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE);
 
-    /** 컨트롤러 본문이 acquire()를 부르지 않는 관리자 쓰기 핸들러와 그 이유. */
+    /** @WriteLocked를 붙이지 않은 관리자 쓰기 핸들러와 그 이유. */
     private static final Map<String, String> NO_LOCK_REQUIRED = Map.ofEntries(
             Map.entry("AdminAnnouncementController#registerAnnouncement",
-                    "새 공고 등록은 본문에서 잠금을 잡지 않는다"),
+                    "새 공고 행을 만들고 고른 단지는 findByIdForUpdate로 잠근다. 정제와 같은 단지에 같은 이름 주택형을 "
+                            + "함께 만드는 경쟁은 4-1 주택형 이름 불변식 회수 때 다시 본다"),
             Map.entry("AdminAnnouncementImportController#validate",
                     "읽기 검증만 하고 저장하지 않는다"),
             Map.entry("AdminAnnouncementImportController#register",
-                    "새 공고 등록은 본문에서 잠금을 잡지 않는다"),
+                    "새 공고 행을 만들고 고른 단지는 findByIdForUpdate로 잠근다. 정제와 같은 단지에 같은 이름 주택형을 "
+                            + "함께 만드는 경쟁은 4-1 주택형 이름 불변식 회수 때 다시 본다"),
             Map.entry("AdminAuthenticationController#logout",
                     "세션 로그아웃으로 수집 데이터와 무관"),
             Map.entry("AdminFeedbackController#process",
                     "사용자 피드백 처리로 수집 데이터와 무관"),
             Map.entry("AdminHousingComplexController#registerHousingComplex",
-                    "새 단지 등록은 본문에서 잠금을 잡지 않는다"),
+                    "새 단지 행만 만들고 기존 수집 데이터는 고치지 않는다"),
             Map.entry("AdminUserManagementController#grantAdmin",
                     "사용자 권한 변경으로 수집 데이터와 무관"),
             Map.entry("AdminUserManagementController#revokeAdmin",
@@ -89,11 +92,11 @@ class AdminWriteLockIntegrationTest {
             Map.entry("AnnouncementJsonCorrectionController#preview",
                     "미리보기만 하고 저장하지 않는다"),
             Map.entry("AnnouncementPdfExtractionController#request",
-                    "추출 작업 요청 저장만 하며 공고 데이터는 바꾸지 않는다"),
+                    "추출 작업 행만 만든다. 공고에 반영하는 PdfPublicationService가 쓰기 잠금을 직접 잡는다"),
             Map.entry("AnnouncementPdfExtractionController#requestAttachment",
-                    "추출 작업 요청 저장만 하며 공고 데이터는 바꾸지 않는다"),
+                    "추출 작업 행만 만든다. 공고에 반영하는 PdfPublicationService가 쓰기 잠금을 직접 잡는다"),
             Map.entry("AnnouncementPdfExtractionController#cancel",
-                    "추출 작업 취소만 하며 공고 데이터는 바꾸지 않는다"),
+                    "추출 작업 행만 바꾼다. 공고에 반영하는 PdfPublicationService가 쓰기 잠금을 직접 잡는다"),
             Map.entry("AutoRunSettingController#change",
                     "자동 실행 운영 설정으로 수집 데이터와 무관"),
             Map.entry("CorrectionDraftController#save",
@@ -103,17 +106,17 @@ class AdminWriteLockIntegrationTest {
             Map.entry("DataPipelineController#start",
                     "DataPipelineExecutionService가 실행 잠금을 직접 잡는다"),
             Map.entry("DataPipelineController#stop",
-                    "중지 요청만 기록하며 잠금을 잡지 않는다(판단 애매)"),
+                    "수집·정제가 잠금을 쥔 실행 중에 불러야 하므로 잠그지 않고 중지 요청만 기록한다"),
             Map.entry("EligibilityRuleSetController#save",
-                    "자격 규칙 초안 저장으로 수집 데이터와 분리(판단 애매)"),
+                    "신청자격 규칙 테이블만 쓰고 공고 계보 행 잠금과 초안 FOR UPDATE·버전 확인으로 동시 수정을 막는다"),
             Map.entry("EligibilityRuleSetController#copy",
-                    "자격 규칙 초안 복사로 수집 데이터와 분리(판단 애매)"),
+                    "신청자격 규칙 테이블만 쓰고 공고 계보 행 잠금과 초안 FOR UPDATE로 동시 수정을 막는다"),
             Map.entry("EligibilityRuleSetController#fromExtraction",
-                    "추출 결과로 규칙 초안만 만든다(판단 애매)"),
+                    "추출 결과로 신청자격 규칙을 저장하고 공개할 수 있으면 공개한다. save·publish와 같은 행 잠금을 쓴다"),
             Map.entry("EligibilityRuleSetController#validate",
                     "검증만 하고 저장하지 않는다"),
             Map.entry("EligibilityRuleSetController#publish",
-                    "자격 규칙 게시로 수집 데이터와 분리(판단 애매)"),
+                    "신청자격 규칙 테이블만 쓰고 공고 계보 행을 잠근 뒤 공개 가능 여부와 초안 버전을 다시 확인한다"),
             Map.entry("LhAnnouncementCollectionController#collectCatalog",
                     "IngestExecutionLockInterceptor가 /api/admin/ingest/** POST에서 잠금을 잡는다"),
             Map.entry("LhAnnouncementCollectionController#collectDetails",
@@ -218,18 +221,38 @@ class AdminWriteLockIntegrationTest {
     }
 
     @Test
+    void 요청_검증에_실패한_관리자_쓰기_API는_잠금을_잡기_전에_400으로_거부한다() throws Exception {
+        String path = "/api/admin/housing-complexes/" + ids.complex() + "?version=-1";
+        long generation = ownershipGeneration();
+
+        mvc.perform(admin(request(HttpMethod.DELETE, path)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        assertThat(ownershipGeneration()).as("검증에 실패한 요청은 잠금을 잡지 않는다").isEqualTo(generation);
+
+        try (var held = lock.tryAcquire().orElseThrow()) {
+            mvc.perform(admin(request(HttpMethod.DELETE, path)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        }
+    }
+
+    @Test
     void 모든_관리자_쓰기_핸들러는_잠금_엔드포인트이거나_잠금이_필요_없는_예외로_하나만_분류된다() {
         Set<String> locked = writeEndpoints().map(arguments -> (String) arguments.get()[1])
                 .collect(Collectors.toCollection(TreeSet::new));
         Set<String> writeHandlers = new TreeSet<>();
+        Set<String> annotated = new TreeSet<>();
         handlerMapping.getHandlerMethods().forEach((mapping, handler) -> {
+            if (handler.hasMethodAnnotation(WriteLocked.class)) {
+                annotated.add(handlerName(handler));
+            }
             var methods = mapping.getMethodsCondition().getMethods();
             boolean admin = mapping.getPathPatternsCondition() != null
                     && mapping.getPathPatternsCondition().getPatternValues().stream()
                             .anyMatch(path -> path.startsWith("/api/admin/"));
             if (admin && methods.stream().anyMatch(WRITE_METHODS::contains)) {
-                writeHandlers.add(ClassUtils.getUserClass(handler.getBeanType()).getSimpleName()
-                        + "#" + handler.getMethod().getName());
+                writeHandlers.add(handlerName(handler));
             }
         });
 
@@ -238,6 +261,11 @@ class AdminWriteLockIntegrationTest {
         assertThat(writeHandlers).as("새 관리자 쓰기 API는 잠금 목록이나 예외 목록에 분류해야 한다")
                 .containsExactlyInAnyOrderElementsOf(
                         Stream.concat(locked.stream(), NO_LOCK_REQUIRED.keySet().stream()).toList());
+        assertThat(annotated).as("@WriteLocked를 붙인 핸들러는 잠금 목록과 같아야 한다").isEqualTo(locked);
+    }
+
+    private static String handlerName(HandlerMethod handler) {
+        return ClassUtils.getUserClass(handler.getBeanType()).getSimpleName() + "#" + handler.getMethod().getName();
     }
 
     private static MockHttpServletRequestBuilder admin(MockHttpServletRequestBuilder builder) {
@@ -360,7 +388,8 @@ class AdminWriteLockIntegrationTest {
                         ids -> comparison(ids) + "/checks",
                         ids -> comparisonCheck(),
                         STALE),
-                endpoint("품질 비교 단지 기존 확인", "QualityComparisonController#checkComplex", HttpMethod.POST,
+                endpoint("품질 비교 단지 기존 확인", "LegacyComplexComparisonCheckController#checkComplex",
+                        HttpMethod.POST,
                         ids -> comparison(ids) + "/checks/legacy",
                         ids -> comparisonCheck(),
                         STALE),

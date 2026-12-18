@@ -14,7 +14,7 @@ import com.toadzip.backend.housing.dto.response.AdminHousingComplexDetail;
 import com.toadzip.backend.housing.dto.response.HousingTypeImpact;
 import com.toadzip.backend.housing.service.AdminHousingComplexManagementService;
 import com.toadzip.backend.housing.service.HousingTypeImpactService;
-import com.toadzip.backend.writeownership.service.WriteOwnershipService;
+import com.toadzip.backend.writeownership.controller.WriteLocked;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import java.security.Principal;
@@ -36,12 +36,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/housing-complexes")
 public class AdminHousingComplexManagementController {
     private final AdminHousingComplexManagementService service;
-    private final WriteOwnershipService ownership;
     private final HousingTypeImpactService typeImpacts;
     public AdminHousingComplexManagementController(AdminHousingComplexManagementService service,
-            WriteOwnershipService ownership, HousingTypeImpactService typeImpacts) {
+            HousingTypeImpactService typeImpacts) {
         this.service = service;
-        this.ownership = ownership;
         this.typeImpacts = typeImpacts;
     }
 
@@ -59,20 +57,18 @@ public class AdminHousingComplexManagementController {
     }
 
     @PutMapping("/{id}")
+    @WriteLocked
     public ApiResponse<AdminHousingComplexDetail> update(@PathVariable long id,
             @Valid @RequestBody AdminHousingComplexUpdateRequest request, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(service.update(id, request, principal.getName()));
-        }
+        return new ApiResponse<>(service.update(id, request, principal.getName()));
     }
 
     @DeleteMapping("/{id}")
+    @WriteLocked
     public ResponseEntity<Void> trash(@PathVariable long id, @RequestParam @Min(0) long version,
             Principal principal) {
-        try (var lease = ownership.acquire()) {
-            service.trash(id, version, false, principal.getName());
-            return ResponseEntity.noContent().build();
-        }
+        service.trash(id, version, false, principal.getName());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}/housing-types/{typeId}/impact")
@@ -82,46 +78,41 @@ public class AdminHousingComplexManagementController {
     }
 
     @PostMapping("/{id}/housing-types")
+    @WriteLocked
     public ApiResponse<AdminHousingComplexDetail> createHousingType(@PathVariable long id,
             @Valid @RequestBody AdminHousingTypeCreateRequest request,
             Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(service.createHousingType(id, request, principal.getName()));
-        }
+        return new ApiResponse<>(service.createHousingType(id, request, principal.getName()));
     }
 
     @PutMapping("/{id}/housing-types/{typeId}")
+    @WriteLocked
     public ApiResponse<AdminHousingComplexDetail> updateHousingType(@PathVariable long id,
             @PathVariable long typeId, @Valid @RequestBody AdminHousingTypeUpdateRequest request,
             Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(service.updateHousingType(id, typeId, request, principal.getName()));
-        }
+        return new ApiResponse<>(service.updateHousingType(id, typeId, request, principal.getName()));
     }
 
     @DeleteMapping("/{id}/housing-types/{typeId}")
+    @WriteLocked
     public ApiResponse<AdminHousingComplexDetail> trashHousingType(@PathVariable long id, @PathVariable long typeId,
             @RequestParam @Min(0) long version, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(service.trashHousingType(id, typeId, version, false, principal.getName()));
-        }
+        return new ApiResponse<>(service.trashHousingType(id, typeId, version, false, principal.getName()));
     }
 
     @PostMapping("/{id}/housing-types/{typeId}/restore")
+    @WriteLocked
     public ApiResponse<AdminHousingComplexDetail> restoreHousingType(@PathVariable long id, @PathVariable long typeId,
             @RequestParam @Min(0) long version, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(service.trashHousingType(id, typeId, version, true, principal.getName()));
-        }
+        return new ApiResponse<>(service.trashHousingType(id, typeId, version, true, principal.getName()));
     }
 
     @PostMapping("/{id}/restore")
+    @WriteLocked
     public ResponseEntity<Void> restore(@PathVariable long id, @RequestParam @Min(0) long version,
             Principal principal) {
-        try (var lease = ownership.acquire()) {
-            service.trash(id, version, true, principal.getName());
-            return ResponseEntity.noContent().build();
-        }
+        service.trash(id, version, true, principal.getName());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}/changes")

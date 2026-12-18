@@ -6,7 +6,7 @@ import com.toadzip.backend.quality.dto.ComplexComparisonLinkRequest;
 import com.toadzip.backend.quality.dto.ComplexComparisonUpdateRequest;
 import com.toadzip.backend.quality.dto.ComplexComparisonResponse;
 import com.toadzip.backend.quality.service.ComplexComparisonService;
-import com.toadzip.backend.writeownership.service.WriteOwnershipService;
+import com.toadzip.backend.writeownership.controller.WriteLocked;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -23,12 +23,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/housing-complexes/{id}/verification/comparison")
 public class AdminComplexComparisonController {
     private final ComplexComparisonService comparison;
-    private final WriteOwnershipService ownership;
 
-    public AdminComplexComparisonController(ComplexComparisonService comparison,
-            WriteOwnershipService ownership) {
+    public AdminComplexComparisonController(ComplexComparisonService comparison) {
         this.comparison = comparison;
-        this.ownership = ownership;
     }
 
     @GetMapping
@@ -37,26 +34,23 @@ public class AdminComplexComparisonController {
     }
 
     @PutMapping
+    @WriteLocked
     public ApiResponse<ComplexComparisonResponse> update(@PathVariable long id,
             @Valid @RequestBody ComplexComparisonUpdateRequest request, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(comparison.update(id, request, principal.getName()));
-        }
+        return new ApiResponse<>(comparison.update(id, request, principal.getName()));
     }
 
     @PostMapping("/sources")
+    @WriteLocked
     public ApiResponse<ComplexComparisonResponse> link(@PathVariable long id,
             @Valid @RequestBody ComplexComparisonLinkRequest request, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(comparison.link(id, request, principal.getName()));
-        }
+        return new ApiResponse<>(comparison.link(id, request, principal.getName()));
     }
 
     @DeleteMapping("/sources")
+    @WriteLocked
     public ApiResponse<ComplexComparisonResponse> unlink(@PathVariable long id,
             @Valid @RequestBody ComplexComparisonLinkRequest request, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(comparison.unlink(id, request, principal.getName()));
-        }
+        return new ApiResponse<>(comparison.unlink(id, request, principal.getName()));
     }
 }

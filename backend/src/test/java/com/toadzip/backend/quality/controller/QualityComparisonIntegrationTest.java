@@ -77,6 +77,14 @@ class QualityComparisonIntegrationTest {
     }
 
     @Test
+    void 단지_기본_비교_확인은_단지가_아닌_대상_경로에_없다() throws Exception {
+        mvc.perform(post("/api/admin/quality/ANNOUNCEMENT/1/comparison/checks/legacy")
+                        .with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void 주택형만_선택_수정하고_이후_오래된_요청은_거부한다() throws Exception {
         var type = type();
         long id = type.getHousingComplex().getId();
