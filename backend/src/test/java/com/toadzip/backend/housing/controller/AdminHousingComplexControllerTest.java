@@ -53,6 +53,18 @@ class AdminHousingComplexControllerTest {
     }
 
     @Test
+    void 등록_중_IllegalArgumentException은_관리_API처럼_INVALID_REQUEST를_반환한다() throws Exception {
+        when(registrationService.register(any())).thenThrow(new IllegalArgumentException("잘못된 값"));
+
+        mockMvc.perform(post(ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validRequest()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("잘못된 값"));
+    }
+
+    @Test
     void 숫자_범위_위반은_검증_오류를_반환한다() throws Exception {
         mockMvc.perform(post(ENDPOINT)
                         .contentType(MediaType.APPLICATION_JSON)

@@ -64,6 +64,19 @@ class AdminAnnouncementControllerTest {
     }
 
     @Test
+    void 등록_중_IllegalArgumentException은_관리_API처럼_INVALID_REQUEST를_반환한다() throws Exception {
+        when(registrationService.register(any(), eq("admin"))).thenThrow(new IllegalArgumentException("잘못된 값"));
+
+        mockMvc.perform(post(ENDPOINT)
+                        .principal(() -> "admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validRequest()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("잘못된 값"));
+    }
+
+    @Test
     void 필수값_공백_문자열_길이_URL_숫자를_검증한다() throws Exception {
         String invalidRequest = validRequest()
                 .replace("2026년 행복주택 입주자 모집", "가".repeat(256))
