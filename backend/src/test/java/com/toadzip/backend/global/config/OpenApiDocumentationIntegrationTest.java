@@ -104,6 +104,7 @@ class OpenApiDocumentationIntegrationTest {
 
         assertEquals(200, response.statusCode());
         assertTrue(response.body().contains("/api/health"));
+        assertEquals(200, TestHttpClient.head(port, "/v3/api-docs.yaml"));
     }
 
     @Test

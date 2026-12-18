@@ -4,6 +4,7 @@ import com.toadzip.backend.user.domain.AdminRole;
 import com.toadzip.backend.global.security.JsonAccessDeniedHandler;
 import com.toadzip.backend.global.security.JsonAuthenticationEntryPoint;
 import com.toadzip.backend.global.security.SecurityErrorResponseWriter;
+import com.toadzip.backend.global.security.UnregisteredApiAuthorizationManager;
 import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
 import com.toadzip.backend.user.configuration.SocialUserSessionFilter;
 import com.toadzip.backend.user.configuration.SocialAuthorizationRequestRepository;
@@ -13,8 +14,10 @@ import com.toadzip.backend.user.service.SocialLoginFailureHandler;
 import com.toadzip.backend.user.service.SocialLoginSuccessHandler;
 import jakarta.servlet.DispatcherType;
 import java.util.List;
+import java.util.Set;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
@@ -36,6 +39,7 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepo
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 @Configuration
 @EnableWebSecurity
@@ -44,15 +48,12 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class AdminSecurityConfiguration {
 
     /**
-     * 로그인 없이 읽는 사용자 API. 여기와 아래 역할 규칙에 없는 경로는 모두 거절한다. 경로는 컨트롤러 매핑과 같은 모양으로 적는다
-     * (끝의 `*`는 빈 세그먼트에도 맞으므로 경로 변수를 쓴다).
+     * 로그인 없이 읽는(GET·HEAD) 사용자 API의 매핑 패턴. 컨트롤러 매핑 문자열과 똑같이 적고, MVC가 고른 매핑과 비교한다. 여기와 아래
+     * 역할 규칙에 없는 API는 거절한다. 소셜 로그인 시작·콜백은 인가 전에 OAuth2 필터가 처리하므로 여기에 없다.
      */
-    private static final String[] PUBLIC_GET_PATHS = {
+    private static final Set<String> PUBLIC_GET_PATTERNS = Set.of(
             "/api/health",
             "/api/auth/csrf",
-            "/api/admin/auth/csrf",
-            "/api/auth/oauth2/authorization/{registrationId}",
-            "/api/auth/oauth2/callback/{registrationId}",
             "/api/v1/announcements",
             "/api/v1/announcements/{announcementId}",
             "/api/v1/announcements/{announcementId}/attachments/{attachmentId}/content",
@@ -71,17 +72,17 @@ public class AdminSecurityConfiguration {
             "/api/v1/privacy/notices/current",
             "/api/v1/privacy/notices/{key}/{version}",
             "/api/v1/privacy/analytics-context"
-    };
+    );
 
-    /** 로그인 없이 보내는 사용자 기록 API. 비회원 신호를 모으거나 비회원만 부른다. */
-    private static final String[] PUBLIC_POST_PATHS = {
+    /** 로그인 없이 보내는 사용자 기록 API의 매핑 패턴. 비회원 신호를 모으거나 비회원만 부른다. */
+    private static final Set<String> PUBLIC_POST_PATTERNS = Set.of(
             "/api/v1/announcements/{announcementId}/views",
             "/api/v1/notification-interest-events",
             "/api/v1/street-view/events",
             "/api/v1/feedback",
             "/api/v1/privacy/analytics/guest-context",
             "/api/v1/privacy/analytics/guest"
-    };
+    );
 
     /** springdoc이 켜진 프로필(local)에서만 응답하고, 꺼진 프로필에서는 열어도 찾을 수 없음으로 답한다. */
     private static final String[] API_DOCUMENT_PATHS = {"/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**"};
@@ -101,7 +102,8 @@ public class AdminSecurityConfiguration {
             UserRepository users,
             SecurityErrorResponseWriter errors,
             PrivacyNoticeCatalog notices,
-            Clock clock
+            Clock clock,
+            @Qualifier("requestMappingHandlerMapping") ObjectProvider<RequestMappingHandlerMapping> mappings
     ) throws Exception {
         http
                 .cors(Customizer.withDefaults())
@@ -114,12 +116,10 @@ public class AdminSecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         // 허용된 요청이 실패해 오류 화면으로 넘어갈 때 원래 상태 코드를 401로 가리지 않는다.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        // 관리 포트의 배포 헬스체크와 메트릭 수집
+                        // 관리 포트는 배포 헬스체크와 메트릭 수집만 열고, 앞으로 노출할 다른 actuator는 등록해야 열린다.
                         .requestMatchers(EndpointRequest.to("health", "prometheus")).permitAll()
-                        .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATHS).permitAll()
-                        // Spring MVC가 GET 매핑으로 받는 HEAD(링크 미리보기·SEO 점검)도 같은 공개 경로에서 연다.
-                        .requestMatchers(HttpMethod.HEAD, PUBLIC_GET_PATHS).permitAll()
-                        .requestMatchers(HttpMethod.POST, PUBLIC_POST_PATHS).permitAll()
+                        .requestMatchers(EndpointRequest.toAnyEndpoint()).denyAll()
+                        .requestMatchers(HttpMethod.GET, "/api/admin/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.GET, API_DOCUMENT_PATHS).permitAll()
                         .requestMatchers(HttpMethod.HEAD, API_DOCUMENT_PATHS).permitAll()
                         .requestMatchers("/api/admin/**").hasRole(AdminRole.ADMIN.name())
@@ -131,8 +131,9 @@ public class AdminSecurityConfiguration {
                         .requestMatchers("/api/v1/notification-subscriptions/**", "/api/v1/bookmarks/**").hasRole("USER")
                         .requestMatchers("/api/v1/notifications", "/api/v1/notifications/**",
                                 "/api/v1/notification-push-devices", "/api/v1/notification-push-devices/**").hasRole("USER")
-                        // 등록하지 않은 새 API는 로그인 여부와 상관없이 닫힌다.
-                        .anyRequest().denyAll()
+                        // 공개 API만 열고, 등록하지 않은 새 API는 로그인 여부와 상관없이 닫으며, 컨트롤러가 없는 경로는 404로 답한다.
+                        .anyRequest().access(new UnregisteredApiAuthorizationManager(
+                                mappings::getObject, PUBLIC_GET_PATTERNS, PUBLIC_POST_PATTERNS))
                 )
                 .exceptionHandling(exceptionHandling -> exceptionHandling
                         .authenticationEntryPoint(jsonAuthenticationEntryPoint)

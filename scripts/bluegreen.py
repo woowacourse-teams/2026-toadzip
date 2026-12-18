@@ -257,9 +257,6 @@ class Deployment:
         # SPA fallbacks log /index.html as $uri, hiding the unique request path.
         # Use a frontend-owned static route; /assets/ is served by Edge itself.
         prefix = "/api/edge-probe-" if self.service == "backend" else "/region-boundaries/edge-probe-"
-        # 백엔드는 등록하지 않은 경로를 보안 기본값으로 거절(401)하고, 그 이전 버전은 찾을 수 없음(404)으로 답한다.
-        # 전환·복구 상대가 어느 버전이든 같은 확인을 쓰도록 둘 다 받되, 대상 컨테이너 로그는 반드시 확인한다.
-        expected = (401, 404) if self.service == "backend" else (404,)
         probe = prefix + uuid.uuid4().hex
         status = None
         request_failure = None
@@ -273,7 +270,7 @@ class Deployment:
                 request_failure = failure
                 time.sleep(0.5)
                 continue
-            if status in expected:
+            if status == 404:
                 logs = docker("logs", "--since", since, "--tail", "100", target)
                 if probe in logs:
                     if self.service == "backend":
@@ -282,7 +279,7 @@ class Deployment:
             time.sleep(0.5)
         raise DeploymentError(
             f"Could not verify requests reaching the selected {self.service} "
-            f"(probe={probe}, last_status={status}, expected={'/'.join(map(str, expected))} with target log)"
+            f"(probe={probe}, last_status={status}, expected=404 with target log)"
         ) from request_failure
 
     def verify_metrics(self, target):

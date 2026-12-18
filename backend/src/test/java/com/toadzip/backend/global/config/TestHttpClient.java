@@ -21,4 +21,13 @@ final class TestHttpClient {
 
         return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
     }
+
+    static int head(int port, String path) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + port + path))
+                .method("HEAD", HttpRequest.BodyPublishers.noBody())
+                .build();
+
+        return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
 }

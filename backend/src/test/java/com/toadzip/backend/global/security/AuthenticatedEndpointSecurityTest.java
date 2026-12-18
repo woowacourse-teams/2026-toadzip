@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -42,7 +44,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 /**
  * 로그인 없이 부른 요청을 API마다 거절하는지(401·403) 받는지 고정한다. 보안 설정이나 로그인 사용자 주입을 바꿔도 닫힌 API는 닫히고
- * 열린 API는 열려 있어야 한다. 보안 설정은 등록하지 않은 경로를 거절하므로(`anyRequest().denyAll()`), 새 API를 공개 경로나 역할 규칙에
+ * 열린 API는 열려 있어야 한다. 보안 설정은 컨트롤러가 받는데 공개 경로나 역할 규칙에 등록하지 않은 API를 거절하므로, 새 API를
  * 등록하지 않으면 로그인 없이 거절되어 아래 사용자 API 목록 검사에서 잡힌다.
  */
 @SpringBootTest(properties = "spring.main.web-application-type=servlet")
@@ -181,37 +183,53 @@ class AuthenticatedEndpointSecurityTest {
         assertThat(takingLoginUser).containsAll(OPTIONAL_LOGIN.keySet());
     }
 
+    /**
+     * 공개 여부는 MVC가 고른 경로 패턴과 메서드로 판정하므로, 같은 메서드·패턴을 요청 값이나 헤더 조건으로 나눠 쓰는 핸들러가 생기면
+     * 새 핸들러도 함께 공개될 수 있다. 그런 매핑이 생기면 보안 판정을 핸들러 단위로 넓힐지 먼저 정해야 한다. 공개될 수 없는 오류 화면은
+     * 응답 형식으로 두 핸들러를 나눠 쓰므로 뺀다.
+     */
     @Test
-    void 등록하지_않은_경로는_로그인_없이_부르면_로그인이_필요하다고_답한다() {
-        assertThat(status(get("/api/v1/does-not-exist"))).isEqualTo(401);
-        assertThat(status(post("/api/v1/does-not-exist").with(csrf()))).isEqualTo(401);
+    void 같은_메서드와_경로_패턴을_두_핸들러가_나눠_쓰지_않는다() {
+        Map<String, Set<String>> handlersByRoute = new TreeMap<>();
+        mappings.getHandlerMethods().forEach((mapping, handler) -> {
+            String key = handler.getBeanType().getSimpleName() + "#" + handler.getMethod().getName();
+            if (DENIED_FOR_EVERYONE.contains(key)) {
+                return;
+            }
+            for (String pattern : mapping.getPatternValues()) {
+                for (HttpMethod method : methods(mapping)) {
+                    handlersByRoute.computeIfAbsent(method + " " + pattern, route -> new TreeSet<>()).add(key);
+                }
+            }
+        });
+
+        assertThat(handlersByRoute).as("같은 메서드·패턴을 나눠 쓰는 핸들러")
+                .allSatisfy((route, handlers) -> assertThat(handlers).as(route).hasSize(1));
     }
 
     /** 세션 필터가 회원을 DB에서 다시 확인하므로 실제 회원을 저장해 부르고, 끝나면 되돌린다. */
     @Test
-    void 등록하지_않은_경로는_회원이나_관리자로_로그인해도_거절한다() {
+    void 없는_경로는_로그인_여부와_상관없이_찾을_수_없음으로_답한다() {
+        assertThat(status(get("/api/v1/does-not-exist"))).isEqualTo(404);
+        assertThat(status(post("/api/v1/does-not-exist").with(csrf()))).isEqualTo(404);
         new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
-            User member = users.save(User.create("default-deny-member", LocalDateTime.now()));
-            User admin = User.create("default-deny-admin", LocalDateTime.now());
-            admin.grantAdmin();
-            users.save(admin);
-            String memberId = member.getId().toString();
+            String memberId = users.save(User.create("unknown-path-member", LocalDateTime.now())).getId().toString();
 
-            assertThat(status(get("/api/v1/does-not-exist").with(user(memberId).roles("USER")))).isEqualTo(403);
-            assertThat(status(post("/api/v1/does-not-exist").with(user(memberId).roles("USER")).with(csrf())))
-                    .isEqualTo(403);
-            assertThat(status(get("/api/v1/does-not-exist").with(user(admin.getId().toString()).roles("USER", "ADMIN"))))
-                    .isEqualTo(403);
+            assertThat(status(get("/api/v1/does-not-exist").with(user(memberId).roles("USER")))).isEqualTo(404);
             transaction.setRollbackOnly();
         });
     }
 
-    /** 공개 경로는 HTTP 메서드까지 정해 연다. 같은 경로에 다른 메서드를 새로 받아도 저절로 열리지 않는다. */
+    /**
+     * 공개 경로를 받지 않는 메서드로 부르면 핸들러가 실행되지 않으므로 지금처럼 허용하지 않는 메서드(405)로 답하고, 일반 OPTIONS는 Allow로
+     * 답한다. 같은 경로에 새 메서드 핸들러를 등록 없이 만들면 닫히는지는 {@link UnregisteredApiSecurityTest}가 본다.
+     */
     @Test
-    void 공개_경로라도_허용하지_않은_메서드는_로그인_없이_거절한다() {
-        assertThat(status(delete("/api/v1/regions").with(csrf()))).isEqualTo(401);
-        assertThat(status(post("/api/v1/complexes/1").with(csrf()))).isEqualTo(401);
-        assertThat(status(get("/api/v1/feedback"))).isEqualTo(401);
+    void 공개_경로를_받지_않는_메서드로_부르면_허용하지_않는_메서드라고_답한다() {
+        assertThat(status(delete("/api/v1/regions").with(csrf()))).isEqualTo(405);
+        assertThat(status(post("/api/v1/complexes/1").with(csrf()))).isEqualTo(405);
+        assertThat(status(get("/api/v1/feedback"))).isEqualTo(405);
+        assertThat(status(options("/api/v1/regions"))).isEqualTo(200);
     }
 
     @Test
@@ -220,33 +238,12 @@ class AuthenticatedEndpointSecurityTest {
         assertThat(status(head("/api/v1/regions").param("keyword", "seoul"))).isEqualTo(200);
     }
 
-    /** 공개 경로는 실제 매핑 모양대로만 연다. 같은 접두어 아래 새 API를 만들어도 등록하지 않으면 열리지 않는다. */
+    /** API가 아닌 경로는 따로 열지 않지만 받는 컨트롤러가 없으므로 찾을 수 없음으로 답한다. 기본 로그인 화면도 만들지 않는다. */
     @Test
-    void 공개_경로와_접두어가_같아도_등록하지_않은_경로는_로그인_없이_거절한다() {
-        assertThat(status(get("/api/v1/seo/pages/internal/preview"))).isEqualTo(401);
-        assertThat(status(get("/api/v1/seo/pages/complexes/1/preview"))).isEqualTo(401);
-        assertThat(status(get("/api/v1/seo/sitemaps/private"))).isEqualTo(401);
-        assertThat(status(get("/api/auth/oauth2/internal"))).isEqualTo(401);
-        assertThat(status(get("/api/auth/oauth2/authorization/kakao/extra"))).isEqualTo(401);
-        assertThat(status(get("/api/v1/complexes/"))).isEqualTo(401);
-        assertThat(status(get("/api/v1/seo/pages/complexes/"))).isEqualTo(401);
-        assertThat(status(get("/api/v1/seo/pages/regions/11/"))).isEqualTo(401);
-        assertThat(status(post("/api/v1/announcements//views").with(csrf()))).isEqualTo(401);
-    }
-
-    /** springdoc 문서 경로는 GET과 HEAD 모두 열고, 꺼진 프로필에서는 찾을 수 없음으로 답한다. */
-    @Test
-    void API_문서_경로는_HEAD로_불러도_거절하지_않는다() {
-        assertThat(status(head("/v3/api-docs.yaml"))).isEqualTo(404);
-        assertThat(status(head("/v3/api-docs"))).isEqualTo(404);
-    }
-
-    /** API가 아닌 경로는 따로 열지 않는다. 기본 로그인 화면도 만들지 않으므로 거절된다. */
-    @Test
-    void API가_아닌_루트_파비콘_로그인_화면은_로그인_없이_거절한다() {
-        assertThat(status(get("/"))).isEqualTo(401);
-        assertThat(status(get("/favicon.ico"))).isEqualTo(401);
-        assertThat(status(get("/login"))).isEqualTo(401);
+    void API가_아닌_루트_파비콘_로그인_화면은_찾을_수_없음으로_답한다() {
+        assertThat(status(get("/"))).isEqualTo(404);
+        assertThat(status(get("/favicon.ico"))).isEqualTo(404);
+        assertThat(status(get("/login"))).isEqualTo(404);
     }
 
     private int status(MockHttpServletRequestBuilder request) {

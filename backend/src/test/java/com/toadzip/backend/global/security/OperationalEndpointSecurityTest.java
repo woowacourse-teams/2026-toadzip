@@ -37,11 +37,17 @@ class OperationalEndpointSecurityTest {
         assertThat(get(managementPort, "/actuator/prometheus", "*/*").statusCode()).isEqualTo(200);
     }
 
-    /** 관리 포트를 따로 쓰므로 actuator 허용은 메인 포트에서 아무것도 열지 않는다. */
+    /** 관리 포트에서도 등록하지 않은 actuator 응답(엔드포인트 목록)은 닫는다. */
     @Test
-    void 메인_포트의_actuator_경로는_로그인_없이_거절한다() throws Exception {
-        assertThat(get(port, "/actuator/health", "*/*").statusCode()).isEqualTo(401);
-        assertThat(get(port, "/actuator/prometheus", "*/*").statusCode()).isEqualTo(401);
+    void 관리_포트의_다른_actuator_경로는_로그인_없이_거절한다() throws Exception {
+        assertThat(get(managementPort, "/actuator", "*/*").statusCode()).isEqualTo(401);
+    }
+
+    /** 관리 포트를 따로 쓰므로 메인 포트에는 actuator가 없다. */
+    @Test
+    void 메인_포트는_actuator를_제공하지_않는다() throws Exception {
+        assertThat(get(port, "/actuator/health", "*/*").statusCode()).isEqualTo(404);
+        assertThat(get(port, "/actuator/prometheus", "*/*").statusCode()).isEqualTo(404);
     }
 
     @Test
