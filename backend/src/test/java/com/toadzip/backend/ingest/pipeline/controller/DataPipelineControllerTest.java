@@ -1,5 +1,7 @@
 package com.toadzip.backend.ingest.pipeline.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -21,6 +23,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -59,7 +62,7 @@ class DataPipelineControllerTest {
     private DataPipelineExecutionQueryService executionQuery;
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {
+    @ValueSource(strings = {
             "{\"serviceKey\":\"stale-client-test-key\"}", "{}", "{\"serviceKey\":null}"
     })
     void 수집_실행_본문은_키를_쓰거나_되돌리지_않고_거절한다(String body) throws Exception {
@@ -70,7 +73,7 @@ class DataPipelineControllerTest {
                 .andExpect(jsonPath("$.message").value(
                         "수집 실행은 요청 본문을 받지 않습니다. 공공데이터포털 수집 키는 서버 설정으로만 사용합니다."))
                 .andReturn();
-        org.assertj.core.api.Assertions.assertThat(result.getResponse().getContentAsString())
+        assertThat(result.getResponse().getContentAsString())
                 .doesNotContain("stale-client-test-key");
         verifyNoInteractions(executionService);
     }
@@ -83,11 +86,11 @@ class DataPipelineControllerTest {
         mockMvc.perform(post("/api/admin/ingest/pipelines/announcement-sync"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("INGEST_SERVICE_KEY_MISSING"))
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("DATA_GO_KR_SERVICE_KEY")));
+                .andExpect(jsonPath("$.message").value(containsString("DATA_GO_KR_SERVICE_KEY")));
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    @ValueSource(booleans = {true, false})
     void 준비_상태는_서버_수집_키_설정_여부만_돌려준다(boolean configured) throws Exception {
         when(executionService.readiness()).thenReturn(new DataPipelineReadinessResponse(configured));
 

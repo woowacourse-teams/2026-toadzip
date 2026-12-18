@@ -20,11 +20,13 @@ import jakarta.persistence.Tuple;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import java.sql.Date;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -34,6 +36,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.hibernate.query.criteria.JpaExpression;
 import org.springframework.data.domain.Page;
@@ -154,7 +157,7 @@ public class AnnouncementSearchRepository {
     private LocalDate date(Object value) {
         if (value == null) { return null; }
         if (value instanceof LocalDate date) { return date; }
-        return ((java.sql.Date) value).toLocalDate();
+        return ((Date) value).toLocalDate();
     }
 
     public AdminCounts countForAdmin(LocalDate today) {
@@ -336,7 +339,7 @@ public class AnnouncementSearchRepository {
         }
         if (hasValues(condition.regionCodes())) {
             Join<AnnouncementApplicationSchedule, HousingComplex> complex = schedule.join(
-                    "housingComplex", jakarta.persistence.criteria.JoinType.LEFT);
+                    "housingComplex", JoinType.LEFT);
             predicates.add(builder.or(builder.isNull(schedule.get("housingComplex")),
                     regionPredicate(builder, complex, condition.regionCodes())));
         }
@@ -625,7 +628,7 @@ public class AnnouncementSearchRepository {
         }
         if (hasValues(condition.regionCodes())) {
             Join<AnnouncementApplicationSchedule, HousingComplex> complex = schedule.join(
-                    "housingComplex", jakarta.persistence.criteria.JoinType.LEFT);
+                    "housingComplex", JoinType.LEFT);
             predicates.add(builder.or(builder.isNull(schedule.get("housingComplex")),
                     regionPredicate(builder, complex, condition.regionCodes())));
         }
@@ -684,7 +687,7 @@ public class AnnouncementSearchRepository {
     ) {
         Set<String> storedValues = values.stream()
                 .flatMap(value -> value.storedValues().stream())
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .collect(Collectors.toUnmodifiableSet());
         JpaExpression<T> expression = (JpaExpression<T>) path;
         return criteriaBuilder.cast(expression, String.class).in(storedValues);
     }

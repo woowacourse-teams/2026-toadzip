@@ -3,6 +3,8 @@ package com.toadzip.backend.announcement.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -50,8 +52,8 @@ class AnnouncementJsonCorrectionRollbackIntegrationTest {
 
     @Test
     void 공급정보_저장_후_이력이_실패하면_기본정보와_일정까지_전부_롤백한다() throws Exception {
-        org.mockito.Mockito.when(ownership.acquire()).thenAnswer(call ->
-                org.mockito.Mockito.mock(WriteOwnershipService.Execution.class));
+        when(ownership.acquire()).thenAnswer(call ->
+                mock(WriteOwnershipService.Execution.class));
         announcementId = new TransactionTemplate(transactions).execute(status -> {
             var fixtures = new NotificationFixtures(entities, jdbc);
             var announcement = fixtures.announcement(); fixtures.link(announcement, null);

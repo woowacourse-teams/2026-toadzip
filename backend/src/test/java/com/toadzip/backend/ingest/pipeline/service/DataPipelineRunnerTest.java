@@ -3,11 +3,13 @@ package com.toadzip.backend.ingest.pipeline.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -91,7 +93,7 @@ class DataPipelineRunnerTest {
     private DataPipelineRunner runner;
 
     private final ShAnnouncementCollectionService shAnnouncementCollectionService =
-            org.mockito.Mockito.mock(ShAnnouncementCollectionService.class);
+            mock(ShAnnouncementCollectionService.class);
     private final GhAnnouncementCollectionService ghAnnouncementCollectionService =
             mock(GhAnnouncementCollectionService.class);
     private final ShAnnouncementRefinementService shAnnouncementRefinementService =
@@ -104,7 +106,7 @@ class DataPipelineRunnerTest {
 
     @BeforeEach
     void setUp() {
-        org.mockito.Mockito.lenient().when(lhAnnouncementCatalogCollectionService.collect())
+        lenient().when(lhAnnouncementCatalogCollectionService.collect())
                 .thenReturn(collectionReport("lh-announcement-catalog"));
         resultAdapter = new DataPipelineStepResultAdapter(JsonMapper.builder().build());
         runner = new DataPipelineRunner(
@@ -139,7 +141,7 @@ class DataPipelineRunnerTest {
                 .isInstanceOf(DataPipelinePartialFailureException.class);
         verify(registration).register("admin");
         verify(executionStateService).recordPartialFailure(eq(id), eq(DataPipelineStep.REGISTER_MYHOME_COMPLEXES),
-                org.mockito.ArgumentMatchers.contains("targetCount"));
+                contains("targetCount"));
     }
 
     @Test

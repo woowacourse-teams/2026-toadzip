@@ -5,6 +5,7 @@ import com.toadzip.backend.announcement.repository.ApplicationScheduleSql;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -173,7 +174,7 @@ public class ComplexDetailQueryRepository {
         );
     }
 
-    private java.time.Instant readInstant(ResultSet resultSet, String column) throws SQLException {
+    private Instant readInstant(ResultSet resultSet, String column) throws SQLException {
         var timestamp = resultSet.getTimestamp(column);
         if (timestamp == null) {
             return null;
@@ -191,7 +192,7 @@ public class ComplexDetailQueryRepository {
                 resultSet.getObject("application_end_date", LocalDate.class),
                 resultSet.getBigDecimal("actual_competition_rate"),
                 resultSet.getString("application_status"),
-                resultSet.getObject("confirmed_application_end_date", java.time.LocalDate.class)
+                resultSet.getObject("confirmed_application_end_date", LocalDate.class)
         );
     }
 

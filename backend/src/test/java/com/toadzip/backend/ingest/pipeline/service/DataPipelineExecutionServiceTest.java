@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -36,6 +38,8 @@ import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepos
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,6 +48,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -587,9 +592,9 @@ class DataPipelineExecutionServiceTest {
 
         verify(executionStateService).fail(
                 any(),
-                org.mockito.ArgumentMatchers.isNull(),
+                isNull(),
                 any(),
-                org.mockito.ArgumentMatchers.isNull(),
+                isNull(),
                 any(),
                 any(),
                 any()
@@ -674,7 +679,7 @@ class DataPipelineExecutionServiceTest {
         when(executionLock.tryAcquire(any(UUID.class))).thenReturn(Optional.of(lease));
         AtomicReference<Runnable> queued = new AtomicReference<>();
         service = serviceWith(queued::set, null);
-        var identifiers = new java.util.ArrayList<>(List.of("2:HAPPY_HOUSING", "1:HAPPY_HOUSING", "1:HAPPY_HOUSING"));
+        var identifiers = new ArrayList<>(List.of("2:HAPPY_HOUSING", "1:HAPPY_HOUSING", "1:HAPPY_HOUSING"));
 
         var accepted = service.retryComplexRegistration(identifiers, "retry-admin");
         identifiers.clear();
@@ -699,7 +704,7 @@ class DataPipelineExecutionServiceTest {
         when(executionLock.tryAcquire(any(UUID.class))).thenReturn(Optional.of(lease));
         AtomicReference<Runnable> queued = new AtomicReference<>();
         service = serviceWith(queued::set, null);
-        var identifiers = java.util.stream.IntStream.rangeClosed(1, 201)
+        var identifiers = IntStream.rangeClosed(1, 201)
                 .mapToObj(id -> id + ":HAPPY_HOUSING").toList();
 
         var accepted = service.retryComplexRegistration(identifiers, "retry-admin");
@@ -710,7 +715,7 @@ class DataPipelineExecutionServiceTest {
 
     @Test
     void 재처리_만곳_초과는_실행_잠금_전에_거부한다() {
-        var identifiers = java.util.Collections.nCopies(10001, "1:HAPPY_HOUSING");
+        var identifiers = Collections.nCopies(10001, "1:HAPPY_HOUSING");
         assertThatThrownBy(() -> service.retryComplexRegistration(identifiers, "admin"))
                 .isInstanceOf(InvalidIngestRequestException.class);
         verify(executionLock, never()).tryAcquire(any());
@@ -773,11 +778,11 @@ class DataPipelineExecutionServiceTest {
             return null;
         }).when(executionStateService).fail(
                 any(),
-                org.mockito.ArgumentMatchers.nullable(DataPipelineStep.class),
+                nullable(DataPipelineStep.class),
                 any(),
-                org.mockito.ArgumentMatchers.nullable(String.class),
+                nullable(String.class),
                 any(),
-                org.mockito.ArgumentMatchers.nullable(String.class),
+                nullable(String.class),
                 any()
         );
         lenient().when(executionStateService.findCurrentStep(any())).thenAnswer(

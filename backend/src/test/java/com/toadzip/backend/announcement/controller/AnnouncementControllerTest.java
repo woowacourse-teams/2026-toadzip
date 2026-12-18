@@ -1,7 +1,10 @@
 package com.toadzip.backend.announcement.controller;
 
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -99,9 +102,9 @@ class AnnouncementControllerTest {
     @Test
     void 목록_검색_쿼리와_반복_enum_값을_서비스로_전달한다() throws Exception {
         when(announcementQueryService.getAnnouncements(
-                org.mockito.ArgumentMatchers.any(AnnouncementSearchRequest.class),
-                org.mockito.ArgumentMatchers.eq("cursor-value"),
-                org.mockito.ArgumentMatchers.eq(15)
+                any(AnnouncementSearchRequest.class),
+                eq("cursor-value"),
+                eq(15)
         )).thenReturn(listResponse());
 
         mockMvc.perform(get("/api/v1/announcements")
@@ -123,8 +126,8 @@ class AnnouncementControllerTest {
         );
         verify(announcementQueryService).getAnnouncements(
                 requestCaptor.capture(),
-                org.mockito.ArgumentMatchers.eq("cursor-value"),
-                org.mockito.ArgumentMatchers.eq(15)
+                eq("cursor-value"),
+                eq(15)
         );
         AnnouncementSearchRequest request = requestCaptor.getValue();
         assertEquals("행복주택", request.keyword());
@@ -342,7 +345,7 @@ class AnnouncementControllerTest {
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.errors.length()").value(1))
-                .andExpect(jsonPath("$.errors[0].field").value(org.hamcrest.Matchers.startsWith(field)))
+                .andExpect(jsonPath("$.errors[0].field").value(startsWith(field)))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();

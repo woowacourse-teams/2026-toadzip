@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.SQLException;
+import java.util.List;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,7 +35,7 @@ class AnnouncementChildProtectionMigrationTest {
                 sql.execute("INSERT INTO announcement_attachments VALUES(2)");
                 ScriptUtils.executeSqlScript(connection, new ClassPathResource(
                         "db/migration/V20261019_09__protect_admin_announcement_documents.sql"));
-                for (var table : java.util.List.of("announcement_schedules", "announcement_attachments")) {
+                for (var table : List.of("announcement_schedules", "announcement_attachments")) {
                     try (var values = sql.executeQuery("SELECT admin_modified FROM " + table)) {
                         assertThat(values.next()).isTrue();
                         assertThat(values.getBoolean(1)).isFalse();

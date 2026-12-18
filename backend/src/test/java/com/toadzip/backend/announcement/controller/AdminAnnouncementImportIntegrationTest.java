@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.controller;
 
+import static org.hamcrest.Matchers.hasItems;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -13,6 +14,7 @@ import com.toadzip.backend.announcement.repository.AnnouncementAttachmentReposit
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementScheduleRepository;
 import com.toadzip.backend.announcement.repository.SupplyRowRepository;
+import com.toadzip.backend.announcement.service.AnnouncementQueryService;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -59,7 +61,7 @@ class AdminAnnouncementImportIntegrationTest {
     private AnnouncementScheduleRepository scheduleRepository;
 
     @Autowired
-    private com.toadzip.backend.announcement.service.AnnouncementQueryService announcementQueries;
+    private AnnouncementQueryService announcementQueries;
 
     @Autowired
     private AnnouncementAttachmentRepository attachmentRepository;
@@ -73,7 +75,7 @@ class AdminAnnouncementImportIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    @Autowired private org.springframework.jdbc.core.JdbcTemplate notificationJdbc;
+    @Autowired private JdbcTemplate notificationJdbc;
 
     @BeforeEach
     void cleanDatabase() {
@@ -136,7 +138,7 @@ class AdminAnnouncementImportIntegrationTest {
         assertEquals(1, notificationJdbc.queryForObject("SELECT count(*) FROM notification_outbox_events",
                 Integer.class));
         // 접수처를 한 곳만 받던 예전 JSON의 receptionPlace는 첫 접수처로 저장한다.
-        assertEquals(java.util.List.of("0|LH 청약플러스|ONLINE|1600-1004"), notificationJdbc.queryForList(
+        assertEquals(List.of("0|LH 청약플러스|ONLINE|1600-1004"), notificationJdbc.queryForList(
                 "SELECT display_order || '|' || name || '|' || method || '|' || contact FROM announcement_reception_places",
                 String.class));
         // 대상 모집수(10)가 공급행 모집수(20)보다 적으면 나머지 10은 공급행의 칸('청년'과 더한 '전체')이 함께 쓴다.
@@ -144,7 +146,7 @@ class AdminAnnouncementImportIntegrationTest {
         var detail = announcementQueries.getAnnouncement(announcementId);
         assertEquals(20, detail.supplyRows().getFirst().totalSupplyHouseholdCount());
         // '전체' 칸은 대상이 아니라 보이지 않고, 나머지 10은 청년 몫으로 읽히지 않고 공급행 모집수(20)에만 든다.
-        assertEquals(java.util.List.of("청년|공고문 참조|10|5|10000000|200000|null"),
+        assertEquals(List.of("청년|공고문 참조|10|5|10000000|200000|null"),
                 detail.supplyRows().getFirst().targets().stream().map(target -> String.join("|", target.target(),
                         target.applicationCondition(), String.valueOf(target.supplyHouseholdCount()),
                         String.valueOf(target.waitlistCount()), String.valueOf(target.deposit()),
@@ -183,9 +185,9 @@ class AdminAnnouncementImportIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(importData))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.supplyRows[0].candidates[*].housingComplexId",
-                        org.hamcrest.Matchers.hasItems(first.getId().intValue(), second.getId().intValue())))
+                        hasItems(first.getId().intValue(), second.getId().intValue())))
                 .andExpect(jsonPath("$.data.supplyRows[1].candidates[*].housingComplexId",
-                        org.hamcrest.Matchers.hasItems(first.getId().intValue(), second.getId().intValue())));
+                        hasItems(first.getId().intValue(), second.getId().intValue())));
 
         mockMvc.perform(post(ENDPOINT).with(user("admin").roles("ADMIN")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)

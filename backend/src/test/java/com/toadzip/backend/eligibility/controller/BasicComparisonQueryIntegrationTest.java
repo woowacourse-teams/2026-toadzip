@@ -1,6 +1,8 @@
 package com.toadzip.backend.eligibility.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -47,12 +49,12 @@ class BasicComparisonQueryIntegrationTest extends EligibilityIntegrationSupport 
                                         jsonPath(
                                                         "$.data.result.options[0].checks[?(@.id =="
                                                             + " 'income')].reading.comparedValues.providedValue")
-                                                .value(org.hamcrest.Matchers.contains(3000000)))
+                                                .value(contains(3000000)))
                                 .andExpect(
                                         jsonPath(
                                                         "$.data.result.options[0].checks[?(@.id =="
                                                             + " 'income')].reading.comparedValues.comparisonLimit")
-                                                .value(org.hamcrest.Matchers.contains(3519762)))
+                                                .value(contains(3519762)))
                                 .andExpect(jsonPath("$.data.result.quantities[2].value").value(110))
                                 .andExpect(jsonPath("$.data.result.rentOffers.length()").value(2))
                                 .andExpect(
@@ -82,10 +84,10 @@ class BasicComparisonQueryIntegrationTest extends EligibilityIntegrationSupport 
                         jsonPath(
                                         "$.data.result.options[0].checks[?(@.id =="
                                                 + " 'income')].reading.status")
-                                .value(org.hamcrest.Matchers.contains("NOT_SATISFIED")))
+                                .value(contains("NOT_SATISFIED")))
                 .andExpect(
                         jsonPath("$.data.result.directChecks[?(@.kind == 'OTHER_ROUTE')].id")
-                                .value(org.hamcrest.Matchers.contains("other")));
+                                .value(contains("other")));
         summary(USER).andExpect(jsonPath("$.data.generalBasicMatchedCount").value(0));
         save(
                 USER,
@@ -113,7 +115,7 @@ class BasicComparisonQueryIntegrationTest extends EligibilityIntegrationSupport 
                                                         "$.data.result.options[0].checks[?(@.id =="
                                                                 + " 'income')].reading.status")
                                                 .value(
-                                                        org.hamcrest.Matchers.contains(
+                                                        contains(
                                                                 "SATISFIED"))));
         for (var missing : data.path("result").path("options").get(0).path("missingInputs")) {
             assertThat(missing.path("optional").asBoolean()).isTrue();
@@ -137,7 +139,7 @@ class BasicComparisonQueryIntegrationTest extends EligibilityIntegrationSupport 
                         jsonPath(
                                         "$.data.result.directChecks[?(@.kind =="
                                                 + " 'REQUIRED_QUALIFICATION')].id")
-                                .value(org.hamcrest.Matchers.contains("qualification")))
+                                .value(contains("qualification")))
                 .andExpect(jsonPath("$.data.result.directChecks[0].items.length()").value(9));
         summary(USER)
                 .andExpect(jsonPath("$.data.generalBasicMatchedCount").value(0))
@@ -158,7 +160,7 @@ class BasicComparisonQueryIntegrationTest extends EligibilityIntegrationSupport 
                                 .value("REQUIRED_QUALIFICATION"))
                 .andExpect(
                         jsonPath("$.data.result.directChecks[0].title")
-                                .value(org.hamcrest.Matchers.containsString("일반인은 청약할 수 없습니다")));
+                                .value(containsString("일반인은 청약할 수 없습니다")));
         summary(USER)
                 .andExpect(jsonPath("$.data.generalBasicMatchedCount").value(0))
                 .andExpect(jsonPath("$.data.requiredQualificationNoticeCount").value(1));
@@ -174,12 +176,12 @@ class BasicComparisonQueryIntegrationTest extends EligibilityIntegrationSupport 
                         jsonPath(
                                         "$.data.result.directChecks[?(@.kind =="
                                                 + " 'PRIORITY_OPPORTUNITY')].id")
-                                .value(org.hamcrest.Matchers.contains("priority")))
+                                .value(contains("priority")))
                 .andExpect(
                         jsonPath(
                                         "$.data.result.options[0].checks[?(@.id =="
                                             + " 'income')].reading.comparedValues.comparisonLimit")
-                                .value(org.hamcrest.Matchers.contains(6718867)));
+                                .value(contains(6718867)));
         summary(USER).andExpect(jsonPath("$.data.generalBasicMatchedCount").value(1));
     }
 
@@ -227,7 +229,7 @@ class BasicComparisonQueryIntegrationTest extends EligibilityIntegrationSupport 
                         jsonPath(
                                         "$.data.result.options[0].checks[?(@.id =="
                                                 + " 'income')].reading.status")
-                                .value(org.hamcrest.Matchers.contains("DIRECT_CHECK_REQUIRED")));
+                                .value(contains("DIRECT_CHECK_REQUIRED")));
         summary(USER).andExpect(jsonPath("$.data.generalBasicMatchedCount").value(0));
     }
 

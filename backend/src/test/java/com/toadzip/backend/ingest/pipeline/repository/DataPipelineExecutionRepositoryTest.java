@@ -1,6 +1,7 @@
 package com.toadzip.backend.ingest.pipeline.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecution;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
@@ -224,11 +225,11 @@ class DataPipelineExecutionRepositoryTest {
         assertThat(found.getPartiallyFailedSteps())
                 .extracting(result -> result.getStep(), result -> result.getReport())
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(
+                        tuple(
                                 DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG,
                                 "{\"failedPageCount\":1}"
                         ),
-                        org.assertj.core.groups.Tuple.tuple(
+                        tuple(
                                 DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS,
                                 "{\"failedRequestCount\":2}"
                         )

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -118,7 +119,7 @@ class EligibilityStructureStorageIntegrationTest extends EligibilityIntegrationS
         }
     }
 
-    private org.springframework.test.web.servlet.ResultActions save(long announcement, ObjectNode content)
+    private ResultActions save(long announcement, ObjectNode content)
             throws Exception {
         return mvc.perform(put(admin(announcement))
                 .with(user("admin").roles("ADMIN")).with(csrf())

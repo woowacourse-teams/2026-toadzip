@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -141,7 +142,7 @@ class LhAnnouncementConcurrentCollectionIntegrationTest {
         assertThat(meterRegistry.get("ingest.announcement.requests")
                 .tags("source", "LH_ANNOUNCEMENT_DETAIL", "mode", "scheduled", "result", "refresh")
                 .counter().count()).isEqualTo(4);
-        verify(externalRepository, org.mockito.Mockito.times(2)).detail(any());
+        verify(externalRepository, times(2)).detail(any());
     }
 
     @Test

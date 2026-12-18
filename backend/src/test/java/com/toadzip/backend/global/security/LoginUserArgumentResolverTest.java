@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
@@ -82,7 +83,7 @@ class LoginUserArgumentResolverTest {
     private static MockHttpServletRequest loggedIn(String name, String... authorities) {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setUserPrincipal(UsernamePasswordAuthenticationToken.authenticated(name, null,
-                java.util.Arrays.stream(authorities).map(SimpleGrantedAuthority::new).toList()));
+                Arrays.stream(authorities).map(SimpleGrantedAuthority::new).toList()));
         return request;
     }
 

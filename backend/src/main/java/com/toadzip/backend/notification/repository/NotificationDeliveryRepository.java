@@ -4,6 +4,8 @@ import com.toadzip.backend.notification.domain.ClaimedNotificationDelivery;
 import com.toadzip.backend.notification.domain.NotificationAudienceSnapshot;
 import com.toadzip.backend.notification.domain.NotificationRetryPolicy;
 import com.toadzip.backend.notification.domain.NotificationSendResult;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.Optional;
@@ -96,7 +98,7 @@ public class NotificationDeliveryRepository {
                 JOIN notification_outbox_events e ON e.id=n.event_id JOIN notification_push_devices p ON p.id=d.device_id
             """;
 
-    private Candidate candidate(java.sql.ResultSet row, int index) throws java.sql.SQLException {
+    private Candidate candidate(ResultSet row, int index) throws SQLException {
         NotificationContent content = null;
         if (row.getString("content") != null) {
             content = json.readValue(row.getString("content"), NotificationContent.class);

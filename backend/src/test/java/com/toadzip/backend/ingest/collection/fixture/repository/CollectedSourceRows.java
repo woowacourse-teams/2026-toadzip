@@ -1,6 +1,7 @@
 package com.toadzip.backend.ingest.collection.fixture.repository;
 
 import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
+import jakarta.annotation.PostConstruct;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -19,6 +20,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
 import org.springframework.stereotype.Component;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Transactional;
 
 /** 정제 테스트용 현행 원천 행 시드. 수집 검증 규칙은 실제 Storage integration test에서 검증한다. */
 @Component
@@ -29,7 +31,7 @@ public class CollectedSourceRows {
     private final NamedParameterJdbcTemplate namedJdbc;
     private final EntityManager entities;
 
-    @jakarta.annotation.PostConstruct
+    @PostConstruct
     void prepareControlTables() {
         // JPA는 Entity 테이블만 생성하므로 JDBC 전용 제어 테이블을 테스트에서 보충한다.
         jdbc.sql("CREATE TABLE IF NOT EXISTS myhome_announcement_lifecycle_runs "
@@ -80,7 +82,7 @@ public class CollectedSourceRows {
         return source;
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     public void clear() {
         entities.clear();
         for (String table : List.of("myhome_announcement_source_rows", "myhome_complex_source_rows",

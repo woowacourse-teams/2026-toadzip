@@ -40,7 +40,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -697,13 +699,13 @@ class HousingComplexListQueryTest {
                 Arguments.of("year above upper bound", requestWithYears(null, 10_000)),
                 Arguments.of("year from greater than to", requestWithYears(2027, 2026)),
                 Arguments.of("rental type null element", requestWithLists(
-                        java.util.Arrays.asList(RentalType.HAPPY_HOUSING, null), null, null, null)),
+                        Arrays.asList(RentalType.HAPPY_HOUSING, null), null, null, null)),
                 Arguments.of("application status null element", requestWithLists(
-                        null, java.util.Arrays.asList(ApplicationStatus.APPLYING, null), null, null)),
+                        null, Arrays.asList(ApplicationStatus.APPLYING, null), null, null)),
                 Arguments.of("agency null element", requestWithLists(
-                        null, null, java.util.Arrays.asList(AgencyCode.LH, null), null)),
+                        null, null, Arrays.asList(AgencyCode.LH, null), null)),
                 Arguments.of("recruitment type null element", requestWithLists(
-                        null, null, null, java.util.Arrays.asList(RecruitmentType.NEW, null)))
+                        null, null, null, Arrays.asList(RecruitmentType.NEW, null)))
         );
     }
 
@@ -912,10 +914,10 @@ class HousingComplexListQueryTest {
     }
 
     private String fixtureStatus(LocalDate start, LocalDate end) {
-        if (LocalDate.now(CLOCK.withZone(java.time.ZoneId.of("Asia/Seoul"))).isBefore(start)) {
+        if (LocalDate.now(CLOCK.withZone(ZoneId.of("Asia/Seoul"))).isBefore(start)) {
             return "BEFORE_APPLICATION";
         }
-        if (LocalDate.now(CLOCK.withZone(java.time.ZoneId.of("Asia/Seoul"))).isAfter(end)) {
+        if (LocalDate.now(CLOCK.withZone(ZoneId.of("Asia/Seoul"))).isAfter(end)) {
             return "CLOSED";
         }
         return "APPLYING";

@@ -16,6 +16,7 @@ import com.toadzip.backend.ingest.myhome.mapping.domain.InitialRegistrationTarge
 import com.toadzip.backend.ingest.myhome.mapping.repository.InitialRegistrationProductStore.Product;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -112,7 +113,7 @@ class MyHomeInitialRegistrationAssessment {
             return existing(candidates.getFirst());
         }
         String ids = candidates.stream().limit(10).map(product -> Long.toString(product.id()))
-                .collect(java.util.stream.Collectors.joining(", "));
+                .collect(Collectors.joining(", "));
         return new Assessment(INFORMATION_REQUIRED,
                 "관리자 확인 필요: 같은 단지일 수 있는 기존 후보 " + candidates.size() + "곳. 단지 ID: " + ids, null);
     }

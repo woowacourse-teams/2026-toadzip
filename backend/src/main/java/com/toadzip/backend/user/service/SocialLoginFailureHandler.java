@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.stereotype.Component;
@@ -25,7 +26,7 @@ public class SocialLoginFailureHandler implements AuthenticationFailureHandler {
     public void onAuthenticationFailure(
             HttpServletRequest request,
             HttpServletResponse response,
-            org.springframework.security.core.AuthenticationException exception
+            AuthenticationException exception
     ) throws IOException {
         LOGGER.warn("event=user.login.failed phase=provider reason={}", exception.getClass().getSimpleName());
         response.sendRedirect(failureUrl);

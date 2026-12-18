@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import com.toadzip.backend.region.repository.RegionSearchResult;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -174,7 +175,7 @@ public class NotificationAudienceRepository {
         if (code.length() == 5) {
             return regions.resolve(code.substring(0, 2), code).orElse("관심 지역");
         }
-        return regions.equivalentProvinceCodes(code).stream().flatMap(java.util.Set::stream)
+        return regions.equivalentProvinceCodes(code).stream().flatMap(Set::stream)
                 .filter(regionNames::containsKey).map(regionNames::get).findFirst().orElse("관심 지역");
     }
 

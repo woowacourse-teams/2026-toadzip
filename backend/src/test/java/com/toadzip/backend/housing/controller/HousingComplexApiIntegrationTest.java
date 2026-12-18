@@ -51,6 +51,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -346,7 +347,7 @@ class HousingComplexApiIntegrationTest {
         );
         Set<Long> sentinelIds = fullFilterSentinels.values().stream()
                 .map(HousingComplex::getId)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
 
         assertEquals(expectedIds, new HashSet<>(listIds));
         assertEquals(expectedIds, new HashSet<>(mapIds));

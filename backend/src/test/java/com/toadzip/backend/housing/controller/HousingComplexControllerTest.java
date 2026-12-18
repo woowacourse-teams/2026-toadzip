@@ -3,6 +3,7 @@ package com.toadzip.backend.housing.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -473,7 +474,7 @@ class HousingComplexControllerTest {
                 .andExpect(jsonPath("$.data.address.latitude").value(37.500000))
                 .andExpect(jsonPath("$.data.address.longitude").value(126.900000))
                 .andExpect(jsonPath("$.data.images[0]").value("https://example.com/complex.png"))
-                .andExpect(jsonPath("$.data.overviewImageUrl").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.overviewImageUrl").value(nullValue()))
                 .andExpect(jsonPath("$.data.housingTypes[0].keys()", containsInAnyOrder(
                         "housingTypeId",
                         "name",

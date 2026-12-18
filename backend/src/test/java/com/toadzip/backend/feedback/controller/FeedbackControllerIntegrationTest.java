@@ -21,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
@@ -201,13 +202,13 @@ class FeedbackControllerIntegrationTest {
         assertThat(jdbc.sql("SELECT COUNT(*) FROM feedback").query(Long.class).single()).isZero();
     }
 
-    private org.springframework.test.web.servlet.ResultActions submitTarget(String content, String resource, long id)
+    private ResultActions submitTarget(String content, String resource, long id)
             throws Exception {
         return mockMvc.perform(post(ENDPOINT).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new TargetSubmission(content, resource, id))));
     }
 
-    private long idOf(org.springframework.test.web.servlet.ResultActions result) throws Exception {
+    private long idOf(ResultActions result) throws Exception {
         return objectMapper.readTree(result.andReturn().getResponse().getContentAsString()).at("/data/id").asLong();
     }
 

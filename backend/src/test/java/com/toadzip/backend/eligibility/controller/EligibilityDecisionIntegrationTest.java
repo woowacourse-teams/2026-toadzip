@@ -10,16 +10,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.toadzip.backend.eligibility.BasicComparisonFixtures;
 import com.toadzip.backend.eligibility.EligibilityFixtures;
 import com.toadzip.backend.eligibility.domain.EligibilityProfile;
+import com.toadzip.backend.eligibility.domain.EligibilityWork;
 import com.toadzip.backend.eligibility.domain.FamilyDetailsState;
 import com.toadzip.backend.eligibility.domain.InputValue;
 import com.toadzip.backend.eligibility.domain.ProfileField;
+import com.toadzip.backend.eligibility.service.EligibilityRecheckWorker;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 class EligibilityDecisionIntegrationTest extends EligibilityIntegrationSupport {
-    @org.springframework.beans.factory.annotation.Autowired
-    com.toadzip.backend.eligibility.service.EligibilityRecheckWorker worker;
+    @Autowired
+    EligibilityRecheckWorker worker;
 
     @Test
     void D05_수집_조건을_충족하면_지원_가능과_미수집_제한을_함께_반환한다() throws Exception {
@@ -125,13 +130,13 @@ class EligibilityDecisionIntegrationTest extends EligibilityIntegrationSupport {
                 ProfileField.BIRTH_DATE, InputValue.provided("1997-01-10"),
                 ProfileField.FAMILY_TYPE, InputValue.provided("UNMARRIED"))));
         for (int index = 0; index < 4; index++) {
-            worker.runOnce(com.toadzip.backend.eligibility.domain.EligibilityWork.Kind.NOTICE);
+            worker.runOnce(EligibilityWork.Kind.NOTICE);
         }
         var member = user(Long.toString(USER)).roles("USER");
         List<Long> requested = List.of(original, correction, original, other);
 
         var batch = response(mvc.perform(get(BATCH).param("announcementIds",
-                        requested.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")))
+                        requested.stream().map(String::valueOf).collect(Collectors.joining(",")))
                 .with(member)).andExpect(status().isOk()));
 
         assertThat(batch.size()).isEqualTo(4);
@@ -154,8 +159,8 @@ class EligibilityDecisionIntegrationTest extends EligibilityIntegrationSupport {
                         .with(user("admin").roles("ADMIN")))
                 .andExpect(status().isForbidden());
         mvc.perform(get(BATCH).param("announcementIds", "").with(member)).andExpect(status().isBadRequest());
-        String tooMany = java.util.stream.LongStream.rangeClosed(1, 101).mapToObj(Long::toString)
-                .collect(java.util.stream.Collectors.joining(","));
+        String tooMany = LongStream.rangeClosed(1, 101).mapToObj(Long::toString)
+                .collect(Collectors.joining(","));
         mvc.perform(get(BATCH).param("announcementIds", tooMany).with(member)).andExpect(status().isBadRequest());
         mvc.perform(get(BATCH).param("announcementIds", announcement + "," + Long.MAX_VALUE).with(member))
                 .andExpect(status().isNotFound());
@@ -177,7 +182,7 @@ class EligibilityDecisionIntegrationTest extends EligibilityIntegrationSupport {
     }
 
     private void completeProfile() {
-        assertThat(worker.runOnce(com.toadzip.backend.eligibility.domain.EligibilityWork.Kind.PROFILE)).isTrue();
+        assertThat(worker.runOnce(EligibilityWork.Kind.PROFILE)).isTrue();
     }
 
 }

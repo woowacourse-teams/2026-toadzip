@@ -11,6 +11,7 @@ import com.toadzip.backend.housing.dto.request.AdminHousingTypeUpdateRequest;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexDetail;
 import com.toadzip.backend.housing.service.AdminHousingComplexManagementService;
 import jakarta.validation.Validator;
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -90,7 +91,7 @@ public class QualityTargetService {
                 .map(SupplySheetView.Quota::count).findFirst().orElse(null);
     }
 
-    private static String text(java.math.BigDecimal value) {
+    private static String text(BigDecimal value) {
         return value == null ? null : value.toPlainString();
     }
 

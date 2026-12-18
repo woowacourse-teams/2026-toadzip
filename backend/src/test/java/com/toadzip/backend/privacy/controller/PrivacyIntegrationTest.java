@@ -30,9 +30,11 @@ import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.Cookie;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.Executors;
 import java.util.concurrent.CountDownLatch;
@@ -52,6 +54,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -484,7 +487,7 @@ class PrivacyIntegrationTest {
                         Timestamp.class).toInstant());
                 assertEquals(1.0, meters.get("privacy.retention.overdue.count").tag("job", "consent").gauge().value());
                 Instant effectiveDeadline = notices.analyticsScopeEffectiveAt().plusSeconds(90L * 86400);
-                assertEquals((double) java.time.Duration.between(effectiveDeadline, clock.instant()).toSeconds(),
+                assertEquals((double) Duration.between(effectiveDeadline, clock.instant()).toSeconds(),
                         meters.get("privacy.retention.oldest.overdue.seconds").tag("job", "consent").gauge().value());
                 assertEquals((double) clock.instant().getEpochSecond(),
                         meters.get("privacy.retention.last.success.seconds").tag("job", "consent").gauge().value());
@@ -514,7 +517,7 @@ class PrivacyIntegrationTest {
 
     private void await(CountDownLatch latch) {
         try {
-            if (!latch.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("Timed out waiting for test transaction");
             }
         } catch (InterruptedException exception) {
@@ -568,7 +571,7 @@ class PrivacyIntegrationTest {
                 revision, action, notice, scope, "FIRST_VISIT"));
     }
 
-    private org.springframework.test.web.servlet.ResultActions submit(String body) throws Exception {
+    private ResultActions submit(String body) throws Exception {
         return mvc.perform(post(MEMBER_ENDPOINT).with(user(Long.toString(MEMBER))).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
     }

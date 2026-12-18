@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.pipeline.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -24,6 +25,7 @@ import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
 import com.toadzip.backend.user.repository.UserRepository;
 import com.toadzip.backend.user.service.SocialLoginFailureHandler;
 import com.toadzip.backend.user.service.SocialLoginSuccessHandler;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,7 +59,7 @@ class DataPipelineSecurityTest {
     private PrivacyNoticeCatalog notices;
 
     private String existingMemberId() {
-        when(users.findAdminById(1L)).thenReturn(java.util.Optional.of(false));
+        when(users.findAdminById(1L)).thenReturn(Optional.of(false));
         return "1";
     }
 
@@ -139,7 +141,7 @@ class DataPipelineSecurityTest {
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INGEST_REQUEST")).andReturn();
-        org.assertj.core.api.Assertions.assertThat(result.getResponse().getContentAsString())
+        assertThat(result.getResponse().getContentAsString())
                 .doesNotContain("runtime-test-key");
         verifyNoInteractions(service);
     }

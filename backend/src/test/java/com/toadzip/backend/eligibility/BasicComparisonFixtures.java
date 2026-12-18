@@ -5,7 +5,9 @@ import static com.toadzip.backend.eligibility.domain.ProfileField.*;
 
 import com.toadzip.backend.eligibility.domain.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -103,7 +105,7 @@ public final class BasicComparisonFixtures {
                                                 "사천벌리1",
                                                 "26",
                                                 "영구임대",
-                                                new java.math.BigDecimal("26.37"),
+                                                new BigDecimal("26.37"),
                                                 null,
                                                 null)))),
                 content.paths(),
@@ -114,21 +116,21 @@ public final class BasicComparisonFixtures {
                                 "built",
                                 "건설 세대수",
                                 QuantityKind.CONSTRUCTED,
-                                new java.math.BigDecimal("298"),
+                                new BigDecimal("298"),
                                 List.of("unit"),
                                 List.of("source")),
                         new Quantity(
                                 "vacant",
                                 "현재 공가",
                                 QuantityKind.VACANT,
-                                new java.math.BigDecimal("77"),
+                                new BigDecimal("77"),
                                 List.of("unit"),
                                 List.of("source")),
                         new Quantity(
                                 "recruit",
                                 "금회 모집 예비자",
                                 QuantityKind.WAITLIST_RECRUITED,
-                                new java.math.BigDecimal("110"),
+                                new BigDecimal("110"),
                                 List.of("unit"),
                                 List.of("source"))),
                 List.of(
@@ -161,8 +163,8 @@ public final class BasicComparisonFixtures {
                                 "apply",
                                 "현장 신청",
                                 "신청 구분별 지정일 확인, 선순위 초과 시 후순위 미접수",
-                                java.time.OffsetDateTime.parse("2026-10-28T09:00:00+09:00"),
-                                java.time.OffsetDateTime.parse("2026-10-30T18:00:00+09:00"),
+                                OffsetDateTime.parse("2026-10-28T09:00:00+09:00"),
+                                OffsetDateTime.parse("2026-10-30T18:00:00+09:00"),
                                 "거주지 관할 읍·면·동 주민센터; 점심 12~13시 제외",
                                 null,
                                 List.of("unit"),

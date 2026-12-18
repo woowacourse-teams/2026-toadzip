@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -33,6 +34,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -118,7 +120,7 @@ class AdminAnnouncementRegistrationIntegrationTest {
         assertAnnouncement(announcement);
         assertSupplyRow(supplyRow, announcementId, housingComplex.getId());
         // 대상 구분 없는 모집수(20)는 공급표의 '전체' 칸 하나가 갖는다. 등록이 공급표를 직접 쓴다.
-        assertEquals(java.util.List.of("전체:WINNER:20"), notificationJdbc.queryForList("""
+        assertEquals(List.of("전체:WINNER:20"), notificationJdbc.queryForList("""
                 SELECT t.label || ':' || q.kind || ':' || q.household_count
                 FROM supply_rows r
                 JOIN supply_row_targets c ON c.supply_row_id = r.id
@@ -148,7 +150,7 @@ class AdminAnnouncementRegistrationIntegrationTest {
         entityManager.clear();
 
         // 등록 요청에는 공고 단지가 없다. 행의 단지명으로 공고 단지를 만들고 관리자가 고른 단지에 잇는다.
-        assertEquals(java.util.List.of("원문 두꺼비 행복주택:" + housingComplex.getId() + ":ADMIN:admin"),
+        assertEquals(List.of("원문 두꺼비 행복주택:" + housingComplex.getId() + ":ADMIN:admin"),
                 notificationJdbc.queryForList("""
                         SELECT ac.source_complex_name || ':' || ac.housing_complex_id || ':' || ac.link_method || ':'
                             || ac.linked_by
@@ -210,7 +212,7 @@ class AdminAnnouncementRegistrationIntegrationTest {
         HousingComplex complex = housingComplexRepository.save(createHousingComplex());
         NotificationOutboxRepository target =
                 AopTestUtils.getUltimateTargetObject(outbox);
-        org.mockito.Mockito.doAnswer(invocation -> {
+        doAnswer(invocation -> {
             invocation.callRealMethod();
             throw new IllegalStateException("after-outbox-probe");
         }).when(target).appendNewAnnouncement(any(Announcement.class));

@@ -17,6 +17,7 @@ import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementExterna
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementSourceRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -119,7 +120,7 @@ class ShAnnouncementCollectionIntegrationTest {
         assertThat(service.collect().skippedRequestCount()).isOne();
     }
 
-    private java.util.List<?> pending() {
+    private List<?> pending() {
         return failures.findAllBySourceAndRequestDescriptionAndStatus(
                 ExternalDataSource.SH_ANNOUNCEMENT, "seq=100", ExternalDataFailureStatus.PENDING);
     }

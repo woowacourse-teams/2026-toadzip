@@ -27,8 +27,10 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @SpringBootTest(properties = {"spring.main.web-application-type=servlet", "street-view.events.burst=1000",
         "street-view.events.requests-per-second=2000"})
@@ -67,19 +69,19 @@ class StreetViewEventIntegrationTest {
         String body = start();
         send(body).andExpect(status().isNoContent());
         var event = mapper.readTree(body).deepCopy();
-        ((tools.jackson.databind.node.ObjectNode) event).put("complexId", aliasId);
+        ((ObjectNode) event).put("complexId", aliasId);
         send(mapper.writeValueAsString(event)).andExpect(status().isNoContent());
-        ((tools.jackson.databind.node.ObjectNode) event).put("complexId", complex(jdbc));
+        ((ObjectNode) event).put("complexId", complex(jdbc));
         send(mapper.writeValueAsString(event)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("STREET_VIEW_EVENT_ATTEMPT_CONFLICT"));
-        ((tools.jackson.databind.node.ObjectNode) event).put("complexId", complexId).put("policyRevision", 43);
+        ((ObjectNode) event).put("complexId", complexId).put("policyRevision", 43);
         send(mapper.writeValueAsString(event)).andExpect(status().isConflict());
     }
 
     @Test
     void 없는_단지와_삭제한_단지를_보고할_수_없다() throws Exception {
         String body = start();
-        var event = (tools.jackson.databind.node.ObjectNode) mapper.readTree(body);
+        var event = (ObjectNode) mapper.readTree(body);
         event.put("complexId", Long.MAX_VALUE);
         send(mapper.writeValueAsString(event)).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMPLEX_NOT_FOUND"));
@@ -94,7 +96,7 @@ class StreetViewEventIntegrationTest {
             "type|null", "phase|null", "durationMs|null", "complexId|null", "policyRevision|null",
             "attemptId|null", "rawError|\"private-value\""}, delimiter = '|')
     void 잘못된_타입과_범위_추가_필드를_거부한다(String field, String value) throws Exception {
-        var event = (tools.jackson.databind.node.ObjectNode) mapper.readTree(start());
+        var event = (ObjectNode) mapper.readTree(start());
         event.set(field, mapper.readTree(value));
         send(mapper.writeValueAsString(event)).andExpect(status().isBadRequest());
     }
@@ -124,7 +126,7 @@ class StreetViewEventIntegrationTest {
         double before = failureCount();
         long timersBefore = failureTimers();
         try {
-            var event = (tools.jackson.databind.node.ObjectNode) mapper.readTree(start());
+            var event = (ObjectNode) mapper.readTree(start());
             event.put("type", "FAILED").put("phase", "SDK").put("reasonCode", "SDK_AUTH_FAILED").put("durationMs", 125);
             String failed = mapper.writeValueAsString(event);
             send(failed).andExpect(status().isNoContent());
@@ -157,7 +159,7 @@ class StreetViewEventIntegrationTest {
                 .mapToLong(timer -> timer.count()).sum();
     }
 
-    private org.springframework.test.web.servlet.ResultActions send(String body) throws Exception {
+    private ResultActions send(String body) throws Exception {
         return mockMvc.perform(post(ENDPOINT).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 

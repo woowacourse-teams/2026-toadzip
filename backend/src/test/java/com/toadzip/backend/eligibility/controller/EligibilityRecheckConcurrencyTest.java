@@ -11,6 +11,7 @@ import com.toadzip.backend.eligibility.repository.EligibilityResultRepository;
 import com.toadzip.backend.eligibility.service.EligibilityRecheckTransactions;
 import com.toadzip.backend.eligibility.service.EligibilityRecheckWorker;
 import com.toadzip.backend.eligibility.service.EligibilitySnapshotService;
+import java.sql.SQLException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -19,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.node.ObjectNode;
 
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class EligibilityRecheckConcurrencyTest extends EligibilityIntegrationSupport {
@@ -42,7 +44,7 @@ class EligibilityRecheckConcurrencyTest extends EligibilityIntegrationSupport {
                     return true;
                 }));
                 assertThatThrownBy(() -> referencing.get(5, TimeUnit.SECONDS))
-                        .hasRootCauseInstanceOf(java.sql.SQLException.class)
+                        .hasRootCauseInstanceOf(SQLException.class)
                         .hasStackTraceContaining("lock timeout");
                 return true;
             });
@@ -70,7 +72,7 @@ class EligibilityRecheckConcurrencyTest extends EligibilityIntegrationSupport {
                             + " WHERE table_id = ?", standard);
                 }));
                 assertThatThrownBy(() -> mutation.get(5, TimeUnit.SECONDS))
-                        .hasRootCauseInstanceOf(java.sql.SQLException.class)
+                        .hasRootCauseInstanceOf(SQLException.class)
                         .hasStackTraceContaining("lock timeout");
                 return true;
             });
@@ -96,7 +98,7 @@ class EligibilityRecheckConcurrencyTest extends EligibilityIntegrationSupport {
     private String standardReference(long standard) throws Exception {
         var content = json.valueToTree(EligibilityFixtures.d05());
         for (var parent : content.findParents("standardTableId")) {
-            ((tools.jackson.databind.node.ObjectNode) parent).put("standardTableId", standard);
+            ((ObjectNode) parent).put("standardTableId", standard);
         }
         return json.writeValueAsString(content);
     }

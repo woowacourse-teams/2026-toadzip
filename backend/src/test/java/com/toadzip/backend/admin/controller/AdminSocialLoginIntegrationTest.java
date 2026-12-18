@@ -1,6 +1,7 @@
 package com.toadzip.backend.admin.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
@@ -25,8 +26,14 @@ import com.toadzip.backend.user.domain.SocialAuthorizationContext;
 import com.toadzip.backend.user.service.SocialLoginSuccessHandler;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +56,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -94,7 +102,7 @@ class AdminSocialLoginIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    private final java.util.List<Long> createdUsers = new java.util.ArrayList<>();
+    private final List<Long> createdUsers = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -135,7 +143,7 @@ class AdminSocialLoginIntegrationTest {
         // 관리자도 같은 계정의 사용자 기능을 그대로 쓴다.
         mockMvc.perform(get("/api/auth/me").session(session)).andExpect(status().isOk());
         assertThat(changesOf(userId)).extracting(AdminDataChange::getAction, AdminDataChange::getActor)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("GRANT_ADMIN", Long.toString(userIdOf(actor))));
+                .containsExactly(tuple("GRANT_ADMIN", Long.toString(userIdOf(actor))));
 
         // 이미 관리자면 기록을 더 남기지 않는다.
         mockMvc.perform(grant(userId).session(actor)).andExpect(status().isOk());
@@ -158,7 +166,7 @@ class AdminSocialLoginIntegrationTest {
         mockMvc.perform(get("/api/admin/users/" + targetId).session(target)).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/auth/me").session(target)).andExpect(status().isOk());
         assertThat(changesOf(targetId)).extracting(AdminDataChange::getAction, AdminDataChange::getActor)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("REVOKE_ADMIN", Long.toString(userIdOf(actor))));
+                .containsExactly(tuple("REVOKE_ADMIN", Long.toString(userIdOf(actor))));
     }
 
     @Test
@@ -181,18 +189,18 @@ class AdminSocialLoginIntegrationTest {
         MockHttpSession secondAdmin = adminSocialLogin();
         long first = userIdOf(firstAdmin);
         long second = userIdOf(secondAdmin);
-        var requests = java.util.List.of(revoke(first).session(secondAdmin), revoke(second).session(firstAdmin));
-        var start = new java.util.concurrent.CountDownLatch(1);
-        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var requests = List.of(revoke(first).session(secondAdmin), revoke(second).session(firstAdmin));
+        var start = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(2);
         try {
             var results = requests.stream().map(request -> pool.submit(() -> {
                 start.await();
                 return mockMvc.perform(request).andReturn().getResponse().getStatus();
             })).toList();
             start.countDown();
-            java.util.List<Integer> statuses = new java.util.ArrayList<>();
+            List<Integer> statuses = new ArrayList<>();
             for (var result : results) {
-                statuses.add(result.get(30, java.util.concurrent.TimeUnit.SECONDS));
+                statuses.add(result.get(30, TimeUnit.SECONDS));
             }
             assertThat(statuses).containsExactlyInAnyOrder(200, 403);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE admin = true AND id IN (?, ?)",
@@ -208,18 +216,18 @@ class AdminSocialLoginIntegrationTest {
         MockHttpSession actor = adminSocialLogin();
         // 회원 번호가 행위자보다 작아야 소셜 경로가 회원 행부터 잠근다.
         assertThat(member).isLessThan(userIdOf(actor));
-        var requests = java.util.List.of(revoke(member).session(actor), revoke(member).session(adminSocialLogin()));
-        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var requests = List.of(revoke(member).session(actor), revoke(member).session(adminSocialLogin()));
+        var pool = Executors.newFixedThreadPool(2);
         try {
             for (int round = 0; round < 20; round++) {
-                var roundStart = new java.util.concurrent.CountDownLatch(1);
+                var roundStart = new CountDownLatch(1);
                 var results = requests.stream().map(request -> pool.submit(() -> {
                     roundStart.await();
                     return mockMvc.perform(request).andReturn().getResponse().getStatus();
                 })).toList();
                 roundStart.countDown();
                 for (var result : results) {
-                    assertThat(result.get(30, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(200);
+                    assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(200);
                 }
             }
         } finally {
@@ -319,7 +327,7 @@ class AdminSocialLoginIntegrationTest {
         return session;
     }
 
-    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder grant(long userId)
+    private MockHttpServletRequestBuilder grant(long userId)
             throws Exception {
         CsrfFixture csrfFixture = issueCsrfToken();
         return put("/api/admin/users/" + userId + "/admin")
@@ -327,7 +335,7 @@ class AdminSocialLoginIntegrationTest {
                 .header(csrfFixture.headerName(), csrfFixture.token());
     }
 
-    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder revoke(long userId)
+    private MockHttpServletRequestBuilder revoke(long userId)
             throws Exception {
         CsrfFixture csrfFixture = issueCsrfToken();
         return delete("/api/admin/users/" + userId + "/admin")
@@ -335,10 +343,10 @@ class AdminSocialLoginIntegrationTest {
                 .header(csrfFixture.headerName(), csrfFixture.token());
     }
 
-    private java.util.List<AdminDataChange> changesOf(long userId) {
+    private List<AdminDataChange> changesOf(long userId) {
         return dataChanges.findAll().stream()
                 .filter(change -> change.getResourceType().equals("USER") && change.getResourceId() == userId)
-                .sorted(java.util.Comparator.comparing(AdminDataChange::getId))
+                .sorted(Comparator.comparing(AdminDataChange::getId))
                 .toList();
     }
 
@@ -354,7 +362,7 @@ class AdminSocialLoginIntegrationTest {
         return Long.parseLong(contextOf(session).getAuthentication().getName());
     }
 
-    private static java.util.List<String> authoritiesOf(MockHttpSession session) {
+    private static List<String> authoritiesOf(MockHttpSession session) {
         return contextOf(session).getAuthentication().getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority).toList();
     }
@@ -392,7 +400,7 @@ class AdminSocialLoginIntegrationTest {
         assertThat(auditLog.getRequestTraceId()).isNotBlank();
     }
 
-    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder logout(MockHttpSession session)
+    private MockHttpServletRequestBuilder logout(MockHttpSession session)
             throws Exception {
         CsrfFixture csrfFixture = issueCsrfToken();
         return post("/api/auth/logout").session(session)

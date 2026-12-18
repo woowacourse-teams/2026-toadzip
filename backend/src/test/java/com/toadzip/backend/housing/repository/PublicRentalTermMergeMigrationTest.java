@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import javax.sql.DataSource;
@@ -64,7 +65,7 @@ class PublicRentalTermMergeMigrationTest {
         }
     }
 
-    private List<String> rows(java.sql.Statement statement, String sql) throws SQLException {
+    private List<String> rows(Statement statement, String sql) throws SQLException {
         List<String> values = new ArrayList<>();
         try (var result = statement.executeQuery(sql)) {
             while (result.next()) {

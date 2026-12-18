@@ -9,14 +9,18 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
+import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
+import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQueryApiRepository;
+import com.toadzip.backend.ingest.lh.collection.repository.external.LhAnnouncementUnavailableException;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
@@ -29,6 +33,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogSourceReader;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(properties = "ingest.service-key=test-service-key")
@@ -104,9 +109,9 @@ class LhOnlyAnnouncementSyncIntegrationTest {
             return new ExternalDataCollectionReport("lh-announcement-catalog", 2, 0, 2);
         });
         when(lhApi.detail(any())).thenAnswer(invocation -> {
-            if (invocation.<com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery>getArgument(0)
+            if (invocation.<LhAnnouncementQuery>getArgument(0)
                     .panId().equals("P-B")) {
-                throw new com.toadzip.backend.ingest.lh.collection.repository.external.LhAnnouncementUnavailableException(
+                throw new LhAnnouncementUnavailableException(
                         "호출 제한", true);
             }
             return detailJson(today);
@@ -137,9 +142,9 @@ class LhOnlyAnnouncementSyncIntegrationTest {
             return new ExternalDataCollectionReport("lh-announcement-catalog", 2, 0, 2);
         });
         when(lhApi.detail(any())).thenAnswer(invocation -> {
-            if (invocation.<com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery>getArgument(0)
+            if (invocation.<LhAnnouncementQuery>getArgument(0)
                     .panId().equals("P-B")) {
-                throw new com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException("상세 실패");
+                throw new ExternalDataRequestException("상세 실패");
             }
             return detailJson(today);
         });
@@ -168,7 +173,7 @@ class LhOnlyAnnouncementSyncIntegrationTest {
         when(lhApi.detail(any())).thenReturn(detailJson(today));
         // 수집 후보를 고를 때의 조회는 그대로 두고, 정제 서비스가 읽을 때만 실패시킨다.
         doAnswer(invocation -> {
-            boolean fromRefinement = java.util.Arrays.stream(Thread.currentThread().getStackTrace())
+            boolean fromRefinement = Arrays.stream(Thread.currentThread().getStackTrace())
                     .anyMatch(frame -> frame.getClassName().contains("LhAnnouncementRefinementService"));
             if (fromRefinement) {
                 throw new IllegalStateException("조회 실패");
@@ -228,7 +233,7 @@ class LhOnlyAnnouncementSyncIntegrationTest {
                 "https://apply.lh.or.kr/" + panId, ""), "{}");
     }
 
-    private tools.jackson.databind.JsonNode detailJson(LocalDate today) {
+    private JsonNode detailJson(LocalDate today) {
         return json("""
                 [{"resHeader":[{"SS_CODE":"Y"}]},
                  {"dsSbd":[{"LCC_NT_NM":"LH 단지","LGDN_ADR":"경기도 화성시 동탄대로 900","HSH_CNT":"100"}]},
@@ -242,7 +247,7 @@ class LhOnlyAnnouncementSyncIntegrationTest {
         return jdbc.sql(sql).query(Long.class).single();
     }
 
-    private tools.jackson.databind.JsonNode json(String payload) {
+    private JsonNode json(String payload) {
         return JsonMapper.builder().build().readTree(payload);
     }
 }

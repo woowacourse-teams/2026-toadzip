@@ -1,5 +1,6 @@
 package com.toadzip.backend.eligibility.domain;
 
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +40,7 @@ public record RuleReading(
      * 사람이라 직접 확인으로 보이지만 판정을 막지 않는다. 근거로 기본 기준과 비교한 값(base)을 그대로 싣는다.
      */
     public static RuleReading notApplied(RuleReading base) {
-        Map<String, Object> values = new java.util.HashMap<>(base.comparedValues);
+        Map<String, Object> values = new HashMap<>(base.comparedValues);
         values.put("reason", NOT_APPLIED);
         return new RuleReading(Status.DIRECT_CHECK_REQUIRED, Set.of(), values);
     }

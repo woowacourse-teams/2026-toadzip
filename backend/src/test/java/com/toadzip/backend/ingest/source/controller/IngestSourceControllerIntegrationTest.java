@@ -38,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class IngestSourceControllerIntegrationTest {
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private UserRepository privacyPermissionUsers;
 
     private String privacyPermissionMemberId() {

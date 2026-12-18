@@ -3,6 +3,7 @@ package com.toadzip.backend.announcement.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.announcement.domain.ReceptionMethod;
@@ -139,7 +140,7 @@ class AdminAnnouncementImportValidationServiceTest {
             assertThat(match.candidates()).isEmpty();
             assertThat(match.suggestedHousingComplexId()).isNull();
         });
-        org.mockito.Mockito.verifyNoInteractions(housingComplexRepository);
+        verifyNoInteractions(housingComplexRepository);
     }
 
     private AdminAnnouncementImportRequest validRequest(List<UnresolvedFieldRequest> unresolvedFields) {

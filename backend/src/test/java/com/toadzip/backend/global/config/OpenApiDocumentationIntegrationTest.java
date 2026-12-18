@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -291,7 +292,7 @@ class OpenApiDocumentationIntegrationTest {
     private Set<String> parameterNames(List<Map<String, Object>> parameters) {
         return parameters.stream()
                 .map(parameter -> (String) parameter.get("name"))
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private Map<String, Object> queryParameter(String document, String path, String parameterName) {

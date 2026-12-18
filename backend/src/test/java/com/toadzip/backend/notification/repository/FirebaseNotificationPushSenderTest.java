@@ -21,6 +21,7 @@ import com.toadzip.backend.notification.domain.NotificationSendResult.Status;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -101,8 +102,8 @@ class FirebaseNotificationPushSenderTest {
 
     @Test
     void 일정_푸시는_다음날_배달되지_않도록_한국시간_자정까지_TTL을_줄인다() throws Exception {
-        var reminder = new ScheduleReminder(20, "CONTRACT", "계약", java.time.LocalDate.parse("2026-10-14"),
-                java.time.LocalDate.parse("2026-10-14"), null, null, null, null,
+        var reminder = new ScheduleReminder(20, "CONTRACT", "계약", LocalDate.parse("2026-10-14"),
+                LocalDate.parse("2026-10-14"), null, null, null, null,
                 "https://example.com/notice", null, "START_END", now);
         when(messaging.sendAsync(any(Message.class))).thenReturn(ApiFutures.immediateFuture("message"));
         sender(Duration.ofSeconds(30)).send(withContent(1, 20, NotificationContent.reminder(reminder)));

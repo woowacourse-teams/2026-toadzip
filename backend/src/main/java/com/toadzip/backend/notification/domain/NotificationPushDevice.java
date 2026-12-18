@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.ColumnDefault;
 
 @Entity
 @Table(name = "notification_push_devices", uniqueConstraints = @UniqueConstraint(columnNames = "fid"))
@@ -27,7 +28,7 @@ public class NotificationPushDevice {
     @Column(name = "enabled", nullable = false)
     private boolean enabled;
 
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     @Column(name = "resume_after_login", nullable = false)
     private boolean resumeAfterLogin;
 

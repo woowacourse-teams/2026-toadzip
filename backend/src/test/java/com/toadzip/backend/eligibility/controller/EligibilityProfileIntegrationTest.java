@@ -1,6 +1,7 @@
 package com.toadzip.backend.eligibility.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -73,12 +74,12 @@ class EligibilityProfileIntegrationTest extends EligibilityIntegrationSupport {
                                         jsonPath(
                                                         "$.data.fields[?(@.code =="
                                                             + " 'HOUSEHOLD_MONTHLY_INCOME')].optional")
-                                                .value(org.hamcrest.Matchers.contains(false)))
+                                                .value(contains(false)))
                                 .andExpect(
                                         jsonPath(
                                                         "$.data.fields[?(@.code =="
                                                             + " 'FAMILY_TOTAL_ASSETS')].optional")
-                                                .value(org.hamcrest.Matchers.contains(true))));
+                                                .value(contains(true))));
         assertThat(data.toString())
                 .doesNotContain(
                         "SUPPORTED_SINGLE_PARENT_FAMILY",
@@ -229,10 +230,10 @@ class EligibilityProfileIntegrationTest extends EligibilityIntegrationSupport {
                 .andExpect(status().isOk())
                 .andExpect(
                         jsonPath("$.data[?(@.kind == 'STANDARD_MEDIAN_INCOME')].baseYear")
-                                .value(org.hamcrest.Matchers.contains(2026)))
+                                .value(contains(2026)))
                 .andExpect(
                         jsonPath("$.data[?(@.kind == 'STANDARD_MEDIAN_INCOME')].amounts.2")
-                                .value(org.hamcrest.Matchers.contains(4199292)));
+                                .value(contains(4199292)));
     }
 
     @Test

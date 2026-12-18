@@ -3,6 +3,7 @@ package com.toadzip.backend.ingest.lh.collection.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -152,7 +153,7 @@ class LhAnnouncementCollectionQueryCountTest {
         when(external.detail(any())).thenReturn(response());
         assertThat(service.collect(DETAIL).successfulRequestCount()).isOne();
         when(clock.instant()).thenReturn(NOW.plusSeconds(1));
-        org.mockito.Mockito.reset(external);
+        reset(external);
         when(external.detail(any())).thenThrow(new ExternalDataRequestException("재조회 실패"));
 
         var failed = service.collect(DETAIL);

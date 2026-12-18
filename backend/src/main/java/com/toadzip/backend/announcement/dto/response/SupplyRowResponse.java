@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.toadzip.backend.announcement.domain.SupplyType;
 import java.time.YearMonth;
 import java.math.BigDecimal;
@@ -16,7 +17,7 @@ public record SupplyRowResponse(
         SupplyType supplyType,
         Integer totalSupplyHouseholdCount,
         List<SupplyTargetResponse> targets,
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        @JsonInclude(JsonInclude.Include.NON_NULL)
         SharedRecruitment sharedRecruitment,
         BigDecimal exclusiveArea,
         BigDecimal supplyArea,

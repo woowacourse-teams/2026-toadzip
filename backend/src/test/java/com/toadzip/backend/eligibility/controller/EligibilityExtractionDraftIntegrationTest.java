@@ -113,7 +113,7 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
         long announcement = notice(true);
         jdbc.update("UPDATE announcement_supply_targets SET label = '신혼부부·한부모' WHERE announcement_id = ?"
                 + " AND display_order = 0", announcement);
-        List<Map<String, Object>> targets = new java.util.ArrayList<>();
+        List<Map<String, Object>> targets = new ArrayList<>();
         for (String route : List.of("신혼부부", "예비신혼부부", "한부모가족")) {
             targets.add(Map.of("target", route, "supplyTarget", "신혼부부·한부모가족", "supplyTargets", List.of(),
                     "requirements", List.of(Map.of("kind", "OTHER", "asWritten", "입주 전까지 청약통장 가입")),

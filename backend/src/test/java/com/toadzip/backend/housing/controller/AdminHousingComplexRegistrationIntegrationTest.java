@@ -228,7 +228,7 @@ class AdminHousingComplexRegistrationIntegrationTest {
     @Test
     void 비관리자는_단지를_저장할_수_없다() throws Exception {
         long memberId = users.saveAndFlush(User.create(
-                "authorization-test:" + java.util.UUID.randomUUID(), LocalDateTime.now())).getId();
+                "authorization-test:" + UUID.randomUUID(), LocalDateTime.now())).getId();
         mockMvc.perform(post(ENDPOINT)
                         .with(user(Long.toString(memberId)).roles("USER"))
                         .with(csrf())

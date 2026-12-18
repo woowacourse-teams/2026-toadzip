@@ -22,6 +22,7 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -160,7 +161,7 @@ class AnnouncementAttachmentClientTest {
     @Test
     void 네트워크_오류는_파일_불러오기_실패로_반환한다() {
         when(http.sendAsync(any(), ArgumentMatchers.<HttpResponse.BodyHandler<TemporaryAttachment>>any()))
-                .thenReturn(CompletableFuture.failedFuture(new java.io.IOException("connection failed")));
+                .thenReturn(CompletableFuture.failedFuture(new IOException("connection failed")));
         assertEquals(Reason.UPSTREAM_FAILURE,
                 assertThrows(AttachmentUnavailableException.class, () -> client.read(SOURCE)).reason());
     }
@@ -168,7 +169,7 @@ class AnnouncementAttachmentClientTest {
     @Test
     void 전송이_끝날_때까지_슬롯을_유지하고_닫으면_재사용한다() throws Exception {
         respond(200, Map.of(), new byte[] {1});
-        var files = new java.util.ArrayList<TemporaryAttachment>();
+        var files = new ArrayList<TemporaryAttachment>();
         try {
             for (int index = 0; index < 4; index++) {
                 files.add(client.read(SOURCE));
@@ -206,7 +207,7 @@ class AnnouncementAttachmentClientTest {
 
     @Test
     void 시간초과_후_늦게_도착한_본문은_임시파일을_되살리지_않는다() {
-        var subscribers = new java.util.ArrayList<HttpResponse.BodySubscriber<TemporaryAttachment>>();
+        var subscribers = new ArrayList<HttpResponse.BodySubscriber<TemporaryAttachment>>();
         when(http.sendAsync(any(), ArgumentMatchers.<HttpResponse.BodyHandler<TemporaryAttachment>>any()))
                 .thenAnswer(invocation -> {
                     HttpResponse.BodyHandler<TemporaryAttachment> handler = invocation.getArgument(1);

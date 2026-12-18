@@ -3,6 +3,7 @@ package com.toadzip.backend.search.domain;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 public record SearchMatch(String normalizedQuery, List<String> tokens) {
 
@@ -41,7 +42,7 @@ public record SearchMatch(String normalizedQuery, List<String> tokens) {
 
     private List<String> normalizedFields(String... fields) {
         return Arrays.stream(fields)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .map(field -> field.toLowerCase(Locale.ROOT))
                 .toList();
     }

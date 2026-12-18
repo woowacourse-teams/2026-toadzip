@@ -2,6 +2,8 @@ package com.toadzip.backend.announcement.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -71,8 +73,8 @@ class AnnouncementComplexAdminLinkIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        org.mockito.Mockito.when(ownership.acquire()).thenAnswer(call ->
-                org.mockito.Mockito.mock(WriteOwnershipService.Execution.class));
+        when(ownership.acquire()).thenAnswer(call ->
+                mock(WriteOwnershipService.Execution.class));
         var fixtures = new NotificationFixtures(entities, jdbc);
         announcement = fixtures.announcement();
         autoComplex = fixtures.complex("11140", "1114010100");
