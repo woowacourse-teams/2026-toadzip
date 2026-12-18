@@ -6,7 +6,6 @@ import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.domain.SourceAttachment;
-import com.toadzip.backend.ingest.refinement.domain.BoardRefinementOutcome;
 import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
 import com.toadzip.backend.ingest.refinement.service.RevisionLinker.LinkResult;
 import jakarta.persistence.EntityManager;
@@ -119,29 +118,6 @@ public class AgencyAnnouncementRefiner {
 
         private static Result held(Kind kind) {
             return new Result(kind, null, false, false, null);
-        }
-
-        /**
-         * SH·GH 게시판 정제 결과로 나누고, 정정 연결을 시도했으면 그 결과를 attempt에 남긴다. 게시판 원천은 공고명·게시일·원문 URL을
-         * 반드시 저장하므로 값이 빠진 원천은 정제 실패로 본다.
-         */
-        public BoardRefinementOutcome toBoardOutcome(BoardRefinementAttempt attempt) {
-            return switch (kind) {
-                case TRASHED -> BoardRefinementOutcome.TRASHED;
-                case VALUES_MISSING -> throw new IllegalArgumentException("공고명·게시일·원문 URL이 없는 게시판 원천입니다.");
-                case CREATED -> {
-                    attempt.recordLink(link);
-                    yield BoardRefinementOutcome.CREATED;
-                }
-                case ADOPTED -> {
-                    attempt.recordLink(link);
-                    if (changed || link == LinkResult.LINKED) {
-                        yield BoardRefinementOutcome.UPDATED;
-                    }
-                    yield reviewNewlyRequired ? BoardRefinementOutcome.REVIEW_REQUIRED
-                            : BoardRefinementOutcome.UNCHANGED;
-                }
-            };
         }
     }
 

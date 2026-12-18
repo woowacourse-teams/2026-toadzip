@@ -26,7 +26,7 @@ class ShAnnouncementRefiner {
 
     BoardRefinementOutcome refine(ShAnnouncementSource source, BoardRefinementAttempt attempt) {
         ShAnnouncementTranslation translation = translator.translate(source);
-        return refiner.refine(Source.board(SourceKey.parse(source.getSourceKey()), AgencyCode.SH,
-                translation.snapshot(), translation.attachments(), RevisionRule.SH)).toBoardOutcome(attempt);
+        return attempt.outcomeOf(refiner.refine(Source.board(SourceKey.parse(source.getSourceKey()), AgencyCode.SH,
+                translation.snapshot(), translation.attachments(), RevisionRule.SH)));
     }
 }
