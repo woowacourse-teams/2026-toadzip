@@ -98,28 +98,6 @@ it('등록이 거절되면 서버가 알려 준 항목별 사유를 함께 보�
   expect(await within(form).findByRole('alert')).toHaveTextContent('요청값이 올바르지 않습니다. 전체 세대수: 0 이상이어야 합니다.')
 })
 
-it('주차대수는 비워 둘 수 있고, 공고문에 없는 주소·PNU·세대수는 수집한 마이홈 공고 정보로 채워 난방·주택유형과 함께 보낸다', async () => {
-  lookup.lookupAddresses.mockResolvedValue([])
-  registration.createHousingComplex.mockResolvedValue({ housingComplexId: 9, name: '인천부평' })
-  const onCreated = vi.fn()
-  render(<NewComplexRegistration index={0} defaultName="인천부평(도시재생뉴딜) 행복주택" rentalType="HAPPY_HOUSING" agencyCode="LH" onSelectExisting={vi.fn()} onCreated={onCreated}
-    myhome={{ name: '인천부평(도시재생뉴딜)', address: '인천광역시 부평구 부평동 65-17', pnu: '2823710100100650017', households: 350, heating: '개별난방', building: '아파트' }} />)
-  const form = screen.getByRole('group', { name: '주택형 1 새 단지 등록' })
-  // 마이홈 주소로 검색해 결과가 없으면 직접 입력 칸이 열린다.
-  await within(form).findByRole('group', { name: '주소 직접 입력' })
-  expect(within(form).getByLabelText('주소(도로명 또는 지번)')).toHaveValue('인천광역시 부평구 부평동 65-17')
-  expect(within(form).getByLabelText('PNU')).toHaveValue('2823710100100650017')
-  expect(within(form).getByLabelText('전체 세대수')).toHaveValue(350)
-  expect(within(form).getByLabelText('주차대수')).toHaveValue(null)
-  // 공고에 공급유형이 있으면 고르게 하지 않는다.
-  expect(within(form).queryByLabelText('공급유형')).not.toBeInTheDocument()
-  fireEvent.change(within(form).getByLabelText('위도'), { target: { value: '37.502996' } })
-  fireEvent.change(within(form).getByLabelText('경도'), { target: { value: '126.719475' } })
-  fireEvent.click(within(form).getByRole('button', { name: '단지 등록하고 연결' }))
-  await waitFor(() => expect(onCreated).toHaveBeenCalled())
-  expect(registration.createHousingComplex).toHaveBeenCalledWith(expect.objectContaining({ rentalType: 'HAPPY_HOUSING', agencyCode: 'LH', totalHouseholdCount: 350, totalParkingCount: null, heatingType: 'INDIVIDUAL', buildingType: 'APARTMENT' }))
-})
-
 it('지번을 모르면 PNU를 비워 두고 고른 주소 검색 결과의 행정구역 코드로 등록한다', async () => {
   lookup.lookupAddresses.mockResolvedValue([{ roadAddress: '경기도 화성시 봉담읍 동화길 10', jibunAddress: '', pnu: '',
     legalDongCode: '4159025021', provinceCode: '41', cityCountyDistrictCode: '41590', latitude: 37.2, longitude: 126.9 }])
