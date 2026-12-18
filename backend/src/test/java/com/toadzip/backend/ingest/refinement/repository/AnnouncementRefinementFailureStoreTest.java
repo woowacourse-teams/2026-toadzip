@@ -128,9 +128,9 @@ class AnnouncementRefinementFailureStoreTest {
         store.reconcile(AgencyCode.SH, Set.of("SH:9"), List.of(failure(AgencyCode.SH, "SH:9")), UUID.randomUUID());
 
         assertThat(repository.findAll()).extracting(failure -> failure.getSourceKey(),
-                        failure -> failure.getSourceAnnouncementIdentifier(), failure -> failure.getPanId())
-                .containsExactlyInAnyOrder(tuple(LH_KEY, null, "2026000123"),
-                        tuple("LH 묶음 2026000124", null, null), tuple("SH:9", "SH:9", null));
+                        failure -> failure.getSourceAnnouncementKey())
+                .containsExactlyInAnyOrder(tuple(LH_KEY, "LH:2026000123"),
+                        tuple("LH 묶음 2026000124", null), tuple("SH:9", "SH:9"));
     }
 
     private static AnnouncementRefinementFailure failure(AgencyCode provider, String sourceKey) {

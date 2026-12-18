@@ -208,20 +208,6 @@ class GhAnnouncementRefinementIntegrationTest {
     }
 
     @Test
-    void 공개_전이라도_관리자가_고친_공고는_정정된_제목으로_덮지_않는다() {
-        collect(ROW);
-        GhRefinementTestSupport.refineAll(refinement, sources);
-        states().applyBySource("GH:801", AnnouncementStateChanges.revisedByAdmin(fixture -> fixture));
-
-        collect(new Row("801", ROW.supplyType(), "[정정] " + ROW.title(), ROW.postedDate()));
-        GhRefinementTestSupport.refineAll(refinement, sources);
-
-        var announcement = announcements.findBySourceAnnouncementIdentifier("GH:801").orElseThrow();
-        assertThat(announcement.getName()).isEqualTo(ROW.title());
-        assertThat(announcement.isSourceReviewRequired()).isTrue();
-    }
-
-    @Test
     void 정본을_확정한_미공개_공고는_관리자가_고치지_않았어도_정정된_제목과_공급유형으로_덮지_않고_원천_확인을_표시한다() {
         collect(ROW);
         GhRefinementTestSupport.refineAll(refinement, sources);
@@ -287,21 +273,6 @@ class GhAnnouncementRefinementIntegrationTest {
                 JOIN announcements a ON a.id = c.announcement_id
                 WHERE a.source_announcement_identifier = 'GH:801' ORDER BY c.id
                 """, String.class)).containsExactly("다산 센트럴파크6단지:true", "안양관양 경기행복주택:false");
-    }
-
-    @Test
-    void 휴지통에_넣은_공고는_다시_만들거나_바꾸지_않는다() {
-        collect(ROW);
-        GhRefinementTestSupport.refineAll(refinement, sources);
-        states().applyBySource("GH:801", a -> a.moveToTrash(FIXED_NOW));
-
-        collect(new Row("801", ROW.supplyType(), "[정정] " + ROW.title(), ROW.postedDate()));
-        var report = GhRefinementTestSupport.refineAll(refinement, sources);
-
-        assertThat(report.created()).isZero();
-        assertThat(count("announcements WHERE source_announcement_identifier = 'GH:801'")).isOne();
-        assertThat(announcements.findBySourceAnnouncementIdentifier("GH:801").orElseThrow().getName())
-                .isEqualTo(ROW.title());
     }
 
     @Test

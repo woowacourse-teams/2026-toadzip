@@ -1,6 +1,6 @@
 package com.toadzip.backend.ingest.refinement.service;
 
-import com.toadzip.backend.ingest.refinement.service.BoardRevisionLinker.LinkResult;
+import com.toadzip.backend.ingest.refinement.service.RevisionLinker.LinkResult;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;

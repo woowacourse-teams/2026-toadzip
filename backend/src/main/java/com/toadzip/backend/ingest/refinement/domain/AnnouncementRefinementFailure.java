@@ -2,6 +2,7 @@ package com.toadzip.backend.ingest.refinement.domain;
 
 import static lombok.AccessLevel.PROTECTED;
 
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.failure.domain.IngestFailure;
 import jakarta.persistence.Column;
@@ -28,11 +29,11 @@ public class AnnouncementRefinementFailure extends IngestFailure<AnnouncementRef
     @Column(nullable = false, length = 10)
     private AgencyCode provider;
 
-    /** SH·GH 원천 정제 실패의 공고 원천 식별자. 정제가 만든 공고와 같은 값이다. */
-    private String sourceAnnouncementIdentifier;
-
-    /** LH 원천 정제 실패의 공고 ID. */
-    private String panId;
+    /**
+     * 정제하지 못한 원천 공고의 원천 키({@code LH:공고ID}, {@code SH:seq}, {@code GH:pbancNo}). 그 원천을 따르는 공고를 찾는 키다. 원천을
+     * 읽지 못한 실패는 비어 있다.
+     */
+    private String sourceAnnouncementKey;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
@@ -43,12 +44,17 @@ public class AnnouncementRefinementFailure extends IngestFailure<AnnouncementRef
         super(sourceKey, reason, detail, occurredAt);
         this.provider = provider;
         this.reason = reason;
-        if (reason == AnnouncementRefinementFailureReason.SOURCE_REFINEMENT_FAILED && provider == AgencyCode.LH) {
-            panId = sourceKey.substring(sourceKey.lastIndexOf(':') + 1);
+        if (reason == AnnouncementRefinementFailureReason.SOURCE_REFINEMENT_FAILED) {
+            sourceAnnouncementKey = sourceAnnouncementKey(provider, sourceKey);
         }
-        else if (reason == AnnouncementRefinementFailureReason.SOURCE_REFINEMENT_FAILED) {
-            sourceAnnouncementIdentifier = sourceKey;
+    }
+
+    /** LH 실패의 키는 공고목록 원천 키라 끝의 공고 ID로 원천 키를 만들고, SH·GH 실패의 키는 그대로 원천 키다. */
+    private static String sourceAnnouncementKey(AgencyCode provider, String sourceKey) {
+        if (provider == AgencyCode.LH) {
+            return SourceKey.lh(sourceKey.substring(sourceKey.lastIndexOf(':') + 1)).value();
         }
+        return sourceKey;
     }
 
     public static AnnouncementRefinementFailure observed(AgencyCode provider, String sourceKey,
@@ -61,7 +67,6 @@ public class AnnouncementRefinementFailure extends IngestFailure<AnnouncementRef
 
     @Override
     protected void updateObservedDetails(AnnouncementRefinementFailure observed) {
-        sourceAnnouncementIdentifier = observed.sourceAnnouncementIdentifier;
-        panId = observed.panId;
+        sourceAnnouncementKey = observed.sourceAnnouncementKey;
     }
 }

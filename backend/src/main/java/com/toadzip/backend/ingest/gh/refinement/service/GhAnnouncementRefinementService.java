@@ -7,8 +7,8 @@ import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
 import com.toadzip.backend.ingest.gh.refinement.dto.GhAnnouncementRefinementReport;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
-import com.toadzip.backend.ingest.refinement.domain.BoardRevisionName;
-import com.toadzip.backend.ingest.refinement.service.BoardRevisionLinker;
+import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
+import com.toadzip.backend.ingest.refinement.service.RevisionLinker;
 import com.toadzip.backend.ingest.refinement.service.BoardRefinementAttempt;
 import com.toadzip.backend.ingest.refinement.service.BoardRevisionTally;
 import com.toadzip.backend.ingest.refinement.service.SourceRefinementRun;
@@ -29,11 +29,11 @@ public class GhAnnouncementRefinementService {
     private final HousingComplexRepository housingComplexes;
     private final GhAnnouncementRefiner refiner;
     private final SourceRefinementRunner runner;
-    private final BoardRevisionLinker revisionLinker;
+    private final RevisionLinker revisionLinker;
 
     public GhAnnouncementRefinementService(GhAnnouncementSourceRepository sources,
             HousingComplexRepository housingComplexes, GhAnnouncementRefiner refiner, SourceRefinementRunner runner,
-            BoardRevisionLinker revisionLinker) {
+            RevisionLinker revisionLinker) {
         this.revisionLinker = revisionLinker;
         this.sources = sources;
         this.housingComplexes = housingComplexes;
@@ -86,7 +86,7 @@ public class GhAnnouncementRefinementService {
          * everyRequestRead는 수집이 모든 요청을 실패 없이 읽었는지다.
          */
         public void finish(boolean everyRequestRead) {
-            revisionLinker.relinkUnlinked(run, revisions, BoardRevisionName::gh);
+            revisionLinker.relinkUnlinked(run, revisions, RevisionRule.GH);
             run.recordFailures(everyRequestRead);
         }
 

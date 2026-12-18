@@ -253,20 +253,20 @@ class LhAnnouncementRefinementIntegrationTest {
                 0, 0,
                 new LhAnnouncementRefinementReport.ComplexCounts(1, 0, 0, 0, 1, 0)));
         assertThat(announcements.findAllFollowingLhPan("P2")).isEmpty();
-        assertThat(refinementFailures()).containsExactly(Map.of("pan_id", "P2",
+        assertThat(refinementFailures()).containsExactly(Map.of("source_announcement_key", "LH:P2",
                 "reason", "SOURCE_REFINEMENT_FAILED", "status", "PENDING"));
 
         reset(scheduleWriter);
         refinement.refineAll();
 
         assertThat(announcements.findAllFollowingLhPan("P2")).hasSize(1);
-        assertThat(refinementFailures()).containsExactly(Map.of("pan_id", "P2",
+        assertThat(refinementFailures()).containsExactly(Map.of("source_announcement_key", "LH:P2",
                 "reason", "SOURCE_REFINEMENT_FAILED", "status", "RESOLVED"));
     }
 
     private List<Map<String, Object>> refinementFailures() {
         return jdbc.sql("""
-                SELECT pan_id, reason, status FROM announcement_refinement_failures WHERE provider = 'LH'
+                SELECT source_announcement_key, reason, status FROM announcement_refinement_failures WHERE provider = 'LH'
                 """).query().listOfRows();
     }
 
@@ -376,6 +376,21 @@ class LhAnnouncementRefinementIntegrationTest {
             assertThat(agencyComplexes.findAllByAnnouncementOrderByIdAsc(revision)).singleElement()
                     .satisfies(found -> assertThat(found.linkedComplex().getId()).isEqualTo(complex.getId()));
         });
+    }
+
+    /** 게시판(SH·GH)은 정정공고보다 90일 넘게 이른 원공고를 잇지 않지만 LH는 기간 제한 없이 LH 원천을 따르는 공고에서 찾는다. */
+    @Test
+    void 정정공고는_90일보다_오래된_LH_원공고에도_잇는다() {
+        publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(200));
+        details("P1", "동탄 행복주택 단지", ADDRESS);
+        publish("P2", "[정정공고] 동탄 행복주택 입주자 모집", today().minusDays(1));
+        details("P2", "동탄 행복주택 단지", ADDRESS);
+
+        LhAnnouncementRefinementReport report = refinement.refineAll();
+
+        assertThat(report.linkedRevisionCount()).isOne();
+        inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P2").getFirst().getPreviousAnnouncement()
+                .followedSource()).isEqualTo(SourceKey.lh("P1")));
     }
 
     @Test

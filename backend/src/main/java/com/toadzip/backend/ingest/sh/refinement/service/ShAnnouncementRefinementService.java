@@ -3,8 +3,8 @@ package com.toadzip.backend.ingest.sh.refinement.service;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.refinement.domain.BoardRefinementOutcome;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
-import com.toadzip.backend.ingest.refinement.domain.BoardRevisionName;
-import com.toadzip.backend.ingest.refinement.service.BoardRevisionLinker;
+import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
+import com.toadzip.backend.ingest.refinement.service.RevisionLinker;
 import com.toadzip.backend.ingest.refinement.service.BoardRefinementAttempt;
 import com.toadzip.backend.ingest.refinement.service.BoardRevisionTally;
 import com.toadzip.backend.ingest.refinement.service.SourceRefinementRun;
@@ -27,10 +27,10 @@ public class ShAnnouncementRefinementService {
     private final ShAnnouncementSourceRepository sources;
     private final ShAnnouncementRefiner refiner;
     private final SourceRefinementRunner runner;
-    private final BoardRevisionLinker revisionLinker;
+    private final RevisionLinker revisionLinker;
 
     public ShAnnouncementRefinementService(ShAnnouncementSourceRepository sources, ShAnnouncementRefiner refiner,
-            SourceRefinementRunner runner, BoardRevisionLinker revisionLinker) {
+            SourceRefinementRunner runner, RevisionLinker revisionLinker) {
         this.sources = sources;
         this.refiner = refiner;
         this.runner = runner;
@@ -76,7 +76,7 @@ public class ShAnnouncementRefinementService {
          * everyRequestRead는 수집이 모든 요청을 실패 없이 읽었는지다.
          */
         public void finish(boolean everyRequestRead) {
-            revisionLinker.relinkUnlinked(run, revisions, BoardRevisionName::sh);
+            revisionLinker.relinkUnlinked(run, revisions, RevisionRule.SH);
             run.recordFailures(everyRequestRead);
         }
 

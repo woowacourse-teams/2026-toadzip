@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
-import com.toadzip.backend.ingest.refinement.service.BoardRevisionLinker;
+import com.toadzip.backend.ingest.refinement.service.RevisionLinker;
 import com.toadzip.backend.ingest.refinement.service.SourceRefinementRunner;
 import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSource;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementSourceRepository;
@@ -37,7 +37,7 @@ class ShAnnouncementRefinementOwnershipTest {
         doThrow(new WriteOwnershipLostException()).when(guard).verifyWrite();
         var service = new ShAnnouncementRefinementService(sources, refiner,
                 new SourceRefinementRunner(mock(PlatformTransactionManager.class), guard,
-                        mock(AnnouncementRefinementFailureStore.class), Clock.systemUTC()), mock(BoardRevisionLinker.class));
+                        mock(AnnouncementRefinementFailureStore.class), Clock.systemUTC()), mock(RevisionLinker.class));
 
         assertThatThrownBy(() -> service.begin().refinePage(List.of("1", "2", "3"))).isInstanceOf(WriteOwnershipLostException.class);
 
