@@ -18,7 +18,7 @@ import com.toadzip.backend.ingest.collection.history.service.SourceCollectionRec
 import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
 import com.toadzip.backend.ingest.exception.RetiredIngestOperationException;
 import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
-import com.toadzip.backend.ingest.gh.refinement.service.GhAnnouncementRefinementService;
+import com.toadzip.backend.ingest.gh.refinement.service.GhAnnouncementRefiner;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
@@ -34,7 +34,9 @@ import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
-import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefinementService;
+import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefiner;
+import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
+import com.toadzip.backend.ingest.pipeline.job.DataPipelineJobsFixture;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
@@ -339,19 +341,19 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
             LhHousingTypeHouseholdEnrichmentService enrichmentService
     ) {
         return new DataPipelineRunner(
-                new DataPipelineStepExecutor(
+                new DataPipelineStepExecutor(DataPipelineJobsFixture.jobs(
                         leaseCatalogService,
                         mock(LhAnnouncementCatalogCollectionService.class),
                         mock(LhAnnouncementExternalCollectionService.class),
                         enrichmentService,
                         mock(LhAnnouncementRefinementService.class),
-                        new DataPipelineStepResultAdapter(JsonMapper.builder().build()),
                         mock(ShAnnouncementCollectionService.class),
                         mock(GhAnnouncementCollectionService.class),
-                        mock(ShAnnouncementRefinementService.class),
-                        mock(GhAnnouncementRefinementService.class),
+                        mock(ShAnnouncementRefiner.class),
+                        mock(GhAnnouncementRefiner.class),
+                        mock(BoardAnnouncementRefinementService.class),
                         mock(DataPipelineExecutionRepository.class)
-                ),
+                ), new DataPipelineStepResultAdapter(JsonMapper.builder().build())),
                 executionStateService,
                 new SimpleMeterRegistry()
         );
@@ -370,19 +372,19 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
             LhAnnouncementRefinementService refinementService
     ) {
         return new DataPipelineRunner(
-                new DataPipelineStepExecutor(
+                new DataPipelineStepExecutor(DataPipelineJobsFixture.jobs(
                         mock(LhLeaseCatalogCollectionService.class),
                         catalogService,
                         collectionService,
                         mock(LhHousingTypeHouseholdEnrichmentService.class),
                         refinementService,
-                        new DataPipelineStepResultAdapter(JsonMapper.builder().build()),
                         mock(ShAnnouncementCollectionService.class),
                         mock(GhAnnouncementCollectionService.class),
-                        mock(ShAnnouncementRefinementService.class),
-                        mock(GhAnnouncementRefinementService.class),
+                        mock(ShAnnouncementRefiner.class),
+                        mock(GhAnnouncementRefiner.class),
+                        mock(BoardAnnouncementRefinementService.class),
                         mock(DataPipelineExecutionRepository.class)
-                ),
+                ), new DataPipelineStepResultAdapter(JsonMapper.builder().build())),
                 executionStateService,
                 new SimpleMeterRegistry()
         );

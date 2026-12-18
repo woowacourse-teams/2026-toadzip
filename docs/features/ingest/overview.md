@@ -6,7 +6,7 @@
 ## 시작할 파일 두 개
 
 1. [DataPipelineType](../../../backend/src/main/java/com/toadzip/backend/ingest/pipeline/domain/DataPipelineType.java)의 `steps()`: 독립·통합 작업의 단계와 순서.
-2. [DataPipelineStepExecutor](../../../backend/src/main/java/com/toadzip/backend/ingest/pipeline/service/DataPipelineStepExecutor.java)의 `execute()`: 단계별로 실제 호출하는 서비스.
+2. [DataPipelineJobConfiguration](../../../backend/src/main/java/com/toadzip/backend/ingest/pipeline/job/DataPipelineJobConfiguration.java): 단계별로 실제 호출하는 서비스. 단계마다 `DataPipelineJob` 빈이 하나 있고(LH 공고 수집·정제는 `LhAnnouncementCollectionRefinementJob`), `DataPipelineStepExecutor`는 단계로 job을 골라 부르기만 한다. 지원을 종료한 단계(`DataPipelineStep.isRetired()`)에는 job이 없고, 실행하는 단계의 job이 빠지거나 겹치면 애플리케이션이 뜨지 않는다. 새 게시판 기관은 수집·번역과 `BoardSource`를 만드는 정제기, job 빈 하나를 더한다.
 
 Spring은 생성자 주입으로 객체를 연결한다. `DataPipelineRunner.run()`에서 단계 실행 → `DataPipelineExecutionStateService` 결과 저장을 따라간다. 단계별 부분 실패·호출 제한·중단 확인은 `DataPipelineRunner`, 실행 전체의 시작·완료·실패·잠금은 `DataPipelineExecutionService`, 끝나지 못한 실행 복구는 `DataPipelineExecutionRecovery`, 이력·상태 조회는 `DataPipelineExecutionQueryService`가 맡는다. 실행 ID·잠금 lease·진행 모니터는 `IngestExecutionScope`가 스레드 범위로 보관한다. 공공데이터포털 수집 키는 서버 설정만 쓰며 실행마다 넘기지 않는다. `verifyCanContinue()`가 실행 소유권과 중지 요청을 확인하고, `propagate()`가 작업 스레드에 이 맥락과 로그 MDC를 넘긴다. 중단된 파이프라인 복구는 같은 실행의 진행 중 수집 기록도 실패로 마감하며 성공 원천을 보존한다.
 

@@ -1,5 +1,8 @@
 package com.toadzip.backend.ingest.pipeline.domain;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 public enum DataPipelineStep {
     // 지원을 종료한 SH·GH 공고 수집·정제 두 단계다. 지난 실행 이력을 읽도록 남긴다.
     COLLECT_SH_ANNOUNCEMENTS("SH 공고 원천 수집", Kind.COLLECTION),
@@ -22,12 +25,24 @@ public enum DataPipelineStep {
     COLLECT_REFINE_GH_ANNOUNCEMENTS("GH 공고 수집·정제", Kind.COLLECTION),
     COLLECT_REFINE_LH_ANNOUNCEMENTS("LH 공고 수집·정제", Kind.LH_ANNOUNCEMENT_COLLECTION);
 
+    /** 지원을 종료해 실행하지 않는 단계. 지난 실행 이력을 읽도록 값만 남긴다. */
+    private static final Set<DataPipelineStep> RETIRED = EnumSet.of(
+            COLLECT_MYHOME_COMPLEXES, MAP_MYHOME_COMPLEXES, REGISTER_MYHOME_COMPLEXES,
+            COLLECT_MYHOME_ANNOUNCEMENTS, COLLECT_LH_ANNOUNCEMENT_SUPPLIES, MAP_MYHOME_ANNOUNCEMENTS,
+            ENRICH_LH_ANNOUNCEMENTS,
+            COLLECT_SH_ANNOUNCEMENTS, MAP_SH_ANNOUNCEMENTS, COLLECT_GH_ANNOUNCEMENTS, MAP_GH_ANNOUNCEMENTS
+    );
+
     private final String displayName;
     private final Kind kind;
 
     DataPipelineStep(String displayName, Kind kind) {
         this.displayName = displayName;
         this.kind = kind;
+    }
+
+    public boolean isRetired() {
+        return RETIRED.contains(this);
     }
 
     public boolean isCollection() {

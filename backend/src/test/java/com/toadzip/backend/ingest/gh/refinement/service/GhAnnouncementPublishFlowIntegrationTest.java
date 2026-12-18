@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.gh.refinement.service;
 
+import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
 import static com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard.RENTAL_HOUSE;
 import static com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension.owned;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,7 +72,8 @@ class GhAnnouncementPublishFlowIntegrationTest {
     @Autowired private ObjectMapper json;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private WriteOwnershipService ownership;
-    @Autowired private GhAnnouncementRefinementService refinement;
+    @Autowired private BoardAnnouncementRefinementService refinement;
+    @Autowired private GhAnnouncementRefiner refiner;
     @Autowired private GhAnnouncementCollectionService collection;
     @Autowired private GhAnnouncementSourceRepository sources;
     @Autowired private ExternalDataCollectionFailureRepository failures;
@@ -105,7 +107,7 @@ class GhAnnouncementPublishFlowIntegrationTest {
     void 관리자가_공고문으로_공급표를_쓰고_단지를_골라_공개를_요청한_GH_공고만_공개되고_그_뒤_재정제는_정본을_덮지_않는다() throws Exception {
         long wrong = complex("잘못 고른 다산 단지");
         collect(ROW);
-        owned(ownership, () -> GhRefinementTestSupport.refineAll(refinement, sources));
+        owned(ownership, () -> GhRefinementTestSupport.refineAll(refinement, refiner, sources));
         long id = announcementId();
         // 정제는 준비 단지만 만들어 제품 단지를 미리 고른다. 공급표(정본)와 정본 공고 단지는 공고문으로 확정할 때 생긴다.
         assertThat(agencyComplexLink(id)).isEqualTo(wrong);
@@ -130,7 +132,7 @@ class GhAnnouncementPublishFlowIntegrationTest {
         collect(new Row("801", ROW.supplyType(), "[정정] " + ROW.title(), ROW.postedDate()));
         // 기관 원천의 공급 수가 달라져도 정제는 확정한 정본을 쓰지 않는다.
         changeSourceSupplyCount("120", "80");
-        owned(ownership, () -> GhRefinementTestSupport.refineAll(refinement, sources));
+        owned(ownership, () -> GhRefinementTestSupport.refineAll(refinement, refiner, sources));
         assertThat(jdbc.queryForObject("SELECT name FROM announcements WHERE id = ?", String.class, id))
                 .isEqualTo(ROW.title());
         assertThat(jdbc.queryForObject("SELECT source_review_required FROM announcements WHERE id = ?",
@@ -202,7 +204,7 @@ class GhAnnouncementPublishFlowIntegrationTest {
     @Test
     void 공개한_트랜잭션이_새_공고_알림을_쌓은_뒤_실패하면_공개와_알림이_함께_되돌아간다() throws Exception {
         collect(ROW);
-        owned(ownership, () -> GhRefinementTestSupport.refineAll(refinement, sources));
+        owned(ownership, () -> GhRefinementTestSupport.refineAll(refinement, refiner, sources));
         long id = announcementId();
         long right = complex("관리자가 고른 다산 단지");
         NotificationOutboxRepository target = AopTestUtils.getUltimateTargetObject(outbox);
