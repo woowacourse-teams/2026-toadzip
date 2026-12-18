@@ -192,7 +192,8 @@ class ComplexVerificationIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "javascript:alert(1)", "ftp://example.com/a", "http://user@example.com/", "http://user:pw@example.com/",
-            "https:///", "http://한글.com/", "http://exa mple.com/", "https://example.com/a b"
+            "https:///", "http://한글.com/", "http://exa mple.com/", "https://example.com/a b",
+            "https://example.com/a\u3000b", "http://example.com/%zz"
     })
     void 허용하지_않는_근거_URL은_field와_reason이_있는_VALIDATION_FAILED로_거부한다(String evidenceUrl) throws Exception {
         long id = createComplex();
@@ -208,7 +209,10 @@ class ComplexVerificationIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"https://example.com/a?b=1", "HTTP://EXAMPLE.COM:8080/path#frag", "http://localhost", ""})
+    @ValueSource(strings = {
+            "https://example.com/a?b=1", "HTTP://EXAMPLE.COM:8080/path#frag", "http://localhost", "",
+            "https://namu.wiki/w/서울", "https://example.com/a?q=한글", "http://[::1]/", "https://example.com/a%20b"
+    })
     void 허용하는_근거_URL은_저장한다(String evidenceUrl) throws Exception {
         long id = createComplex();
         var body = new LinkedHashMap<>(request(data(id), List.of("NAME"), "VERIFIED"));

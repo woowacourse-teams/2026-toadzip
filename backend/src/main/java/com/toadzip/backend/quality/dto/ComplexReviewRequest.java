@@ -20,8 +20,10 @@ public record ComplexReviewRequest(
         List<@NotNull ComplexVerificationField> fields,
         @NotNull ComplexReviewOutcome outcome,
         @Size(max = 2048)
-        @Pattern(regexp = "(?i)^(?:https?://[a-z0-9.\\-]+(?::\\d+)?"
-                + "(?:[/?#][A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%]*)?)?$",
+        // 호스트는 영숫자·점·하이픈 또는 IPv6, userinfo는 받지 않는다. 경로·쿼리는 URI 허용 문자와
+        // 공백·제어 문자가 아닌 비ASCII 문자(한글 경로 등)를 받고, % 뒤에는 16진수 두 자리가 와야 한다.
+        @Pattern(regexp = "(?i)^(?:https?://(?:[a-z0-9.\\-]+|\\[[0-9a-f:.]+\\])(?::\\d+)?"
+                + "(?:[/?#](?:[a-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=]|%[0-9a-f]{2}|[^\\x00-\\x7F\\p{Z}\\p{Cc}])*)?)?$",
                 message = "근거 URL은 올바른 HTTP 또는 HTTPS 주소여야 합니다.")
         String evidenceUrl,
         @NotBlank @Size(max = 2000) String evidenceNote
