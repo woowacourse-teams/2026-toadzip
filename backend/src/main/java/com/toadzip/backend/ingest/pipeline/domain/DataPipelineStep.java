@@ -4,7 +4,7 @@ import java.util.EnumSet;
 import java.util.Set;
 
 public enum DataPipelineStep {
-    // 지원을 종료한 SH·GH 공고 수집·정제 두 단계다. 지난 실행 이력을 읽도록 남긴다.
+    // 지원을 종료한 단계도 지난 실행 이력을 읽도록 값을 남긴다. 어느 단계가 종료됐는지는 RETIRED 목록이 정한다.
     COLLECT_SH_ANNOUNCEMENTS("SH 공고 원천 수집", Kind.COLLECTION),
     COLLECT_GH_ANNOUNCEMENTS("GH 공고 원천 수집", Kind.COLLECTION),
     COLLECT_MYHOME_COMPLEXES("마이홈 단지 수집", Kind.COLLECTION),
