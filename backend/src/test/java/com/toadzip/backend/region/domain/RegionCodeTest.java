@@ -30,6 +30,13 @@ class RegionCodeTest {
     }
 
     @Test
+    void 끝_두_자리가_00이_아닌_10자리_코드만_읍면동_아래_리_단위다() {
+        assertThat(RegionCode.of("4159025321").isBelowNeighborhood()).isTrue();
+        assertThat(RegionCode.of("4159025300").isBelowNeighborhood()).isFalse();
+        assertThat(RegionCode.of("41590").isBelowNeighborhood()).isFalse();
+    }
+
+    @Test
     void 시군구는_시군구_코드가_같은_주소만_포함한다() {
         RegionCode district = RegionCode.of("41590");
 

@@ -158,8 +158,7 @@ final class HousingComplexSearchRequestNormalizer {
         if (regionCode == null) {
             return new RegionSelection(null, Set.of());
         }
-        // 읍면동은 리 단위가 아닌 코드(끝 두 자리 00)만 고를 수 있다.
-        if (RegionCode.of(regionCode).isNeighborhood() && !regionCode.endsWith("00")) {
+        if (RegionCode.of(regionCode).isBelowNeighborhood()) {
             throw new InvalidRegionCodeException();
         }
         return filterSelection(regionCode);

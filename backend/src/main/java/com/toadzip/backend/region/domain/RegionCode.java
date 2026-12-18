@@ -16,6 +16,7 @@ public record RegionCode(String value) {
     private static final Pattern FORMAT = Pattern.compile("[0-9]{2}|[0-9]{5}|[0-9]{10}");
     private static final int NEIGHBORHOOD_LENGTH = 10;
     private static final int NEIGHBORHOOD_PREFIX_LENGTH = 8;
+    private static final String NEIGHBORHOOD_SUFFIX = "00";
 
     public RegionCode {
         if (value == null || !FORMAT.matcher(value).matches()) {
@@ -50,6 +51,11 @@ public record RegionCode(String value) {
 
     public boolean isNeighborhood() {
         return value.length() == NEIGHBORHOOD_LENGTH;
+    }
+
+    /** 읍면동 아래 리까지 적힌 코드(끝 두 자리가 00이 아님)인지. 지역 선택은 읍면동까지만 받는다. */
+    public boolean isBelowNeighborhood() {
+        return isNeighborhood() && !value.endsWith(NEIGHBORHOOD_SUFFIX);
     }
 
     /** 이 지역이 주어진 법정동 코드·시군구 코드의 주소를 포함하는지. 읍면동이 아니면 시군구 코드가 같아야 한다. */

@@ -17,8 +17,10 @@ class MyHomeAgencyNameTest {
             "' LH서울 ', LH",
             "한국토지주택공사, LH",
             "SH공사, SH",
+            "' SH공사 ', SH",
             "서울주택도시공사, SH",
             "경기주택도시공사, GH",
+            "' 경기주택도시공사 ', GH",
             "인천도시공사, ETC",
             "경남개발공사, ETC"
     })

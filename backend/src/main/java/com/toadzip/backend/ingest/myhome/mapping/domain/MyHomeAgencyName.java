@@ -26,10 +26,10 @@ public final class MyHomeAgencyName {
         if (normalized.toUpperCase(Locale.ROOT).startsWith(LH_PREFIX) || LH_FULL_NAME.equals(normalized)) {
             return AgencyCode.LH;
         }
-        if (SH_NAMES.contains(name)) {
+        if (SH_NAMES.contains(normalized)) {
             return AgencyCode.SH;
         }
-        if (GH_FULL_NAME.equals(name)) {
+        if (GH_FULL_NAME.equals(normalized)) {
             return AgencyCode.GH;
         }
         return AgencyCode.ETC;
