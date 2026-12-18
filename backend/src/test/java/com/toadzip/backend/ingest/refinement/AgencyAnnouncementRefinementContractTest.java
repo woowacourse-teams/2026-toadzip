@@ -20,7 +20,7 @@ import com.toadzip.backend.ingest.collection.fixture.repository.LhStorageFixture
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
 import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
-import com.toadzip.backend.ingest.gh.refinement.service.GhAnnouncementRefinementService;
+import com.toadzip.backend.ingest.gh.refinement.service.GhAnnouncementRefiner;
 import com.toadzip.backend.ingest.gh.refinement.service.GhRefinementTestSupport;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceSnapshot;
@@ -30,7 +30,8 @@ import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementSourceRepository;
 import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
-import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefinementService;
+import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefiner;
+import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
 import com.toadzip.backend.ingest.sh.refinement.service.ShRefinementTestSupport;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -69,10 +70,11 @@ class AgencyAnnouncementRefinementContractTest {
     @Autowired private LhAnnouncementRefinementService lhRefinement;
     @Autowired private LhCatalogStorageFixtures lhCatalog;
     @Autowired private LhStorageFixtures lhStorage;
-    @Autowired private ShAnnouncementRefinementService shRefinement;
+    @Autowired private ShAnnouncementRefiner shRefiner;
+    @Autowired private BoardAnnouncementRefinementService boardRefinement;
     @Autowired private ShAnnouncementCollectionService shCollection;
     @Autowired private ShAnnouncementSourceRepository shSources;
-    @Autowired private GhAnnouncementRefinementService ghRefinement;
+    @Autowired private GhAnnouncementRefiner ghRefiner;
     @Autowired private GhAnnouncementCollectionService ghCollection;
     @Autowired private GhAnnouncementSourceRepository ghSources;
     @MockitoBean private ShAnnouncementExternalRepository shExternal;
@@ -298,7 +300,7 @@ class AgencyAnnouncementRefinementContractTest {
 
         @Override
         public void refine() {
-            assertThat(ShRefinementTestSupport.refineAll(shRefinement, shSources).failed()).isZero();
+            assertThat(ShRefinementTestSupport.refineAll(boardRefinement, shRefiner, shSources).failed()).isZero();
         }
 
         @Override
@@ -326,7 +328,7 @@ class AgencyAnnouncementRefinementContractTest {
 
         @Override
         public void refine() {
-            assertThat(GhRefinementTestSupport.refineAll(ghRefinement, ghSources).failed()).isZero();
+            assertThat(GhRefinementTestSupport.refineAll(boardRefinement, ghRefiner, ghSources).failed()).isZero();
         }
 
         @Override

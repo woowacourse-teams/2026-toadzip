@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * {@link DataPipelineType#steps()}에 정의된 순서로 수집·정제 서비스를 실행한다.
- * 단계마다 부를 서비스는 {@link DataPipelineStepExecutor}가 정하고, 여기서는 건너뛰기·호출 제한·단계 상태 기록을 맡는다.
+ * 단계마다 할 일은 그 단계의 job이 갖고({@link DataPipelineStepExecutor}가 골라 부른다), 여기서는 건너뛰기·호출 제한·단계 상태 기록을 맡는다.
  * 실행 잠금·중단·복구는 {@link DataPipelineExecutionService}가 담당한다.
  */
 @Slf4j

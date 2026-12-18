@@ -8,9 +8,8 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAn
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
 import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
-import com.toadzip.backend.ingest.gh.refinement.service.GhAnnouncementRefinementService;
 import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
-import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefinementService;
+import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
 import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
 import java.lang.reflect.InvocationTargetException;
@@ -31,8 +30,7 @@ class IngestEntryPointOwnershipTest {
                 Arguments.of(LhAnnouncementExternalCollectionService.class, "collect", 1),
                 Arguments.of(ShAnnouncementCollectionService.class, "collect", 0),
                 Arguments.of(GhAnnouncementCollectionService.class, "collect", 0),
-                Arguments.of(GhAnnouncementRefinementService.class, "begin", 0),
-                Arguments.of(ShAnnouncementRefinementService.class, "begin", 0),
+                Arguments.of(BoardAnnouncementRefinementService.class, "begin", 1),
                 Arguments.of(LhHousingTypeHouseholdEnrichmentService.class, "enrichAll", 0),
                 Arguments.of(LhAnnouncementRefinementService.class, "refineAll", 0)
         );

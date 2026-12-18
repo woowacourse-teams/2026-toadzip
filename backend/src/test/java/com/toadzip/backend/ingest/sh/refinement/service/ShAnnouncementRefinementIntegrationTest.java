@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.sh.refinement.service;
 
+import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
 import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.ingest.collection.fixture.ShAnnouncementFixtures.detail;
 import static com.toadzip.backend.ingest.collection.fixture.ShAnnouncementFixtures.mainList;
@@ -44,7 +45,8 @@ class ShAnnouncementRefinementIntegrationTest {
             ■ 당첨자발표: 2027.01.29.(금) 예정
             """;
 
-    @Autowired private ShAnnouncementRefinementService refinement;
+    @Autowired private BoardAnnouncementRefinementService refinement;
+    @Autowired private ShAnnouncementRefiner refiner;
     @Autowired private ShAnnouncementCollectionService collection;
     @Autowired private ShAnnouncementSourceRepository sources;
     @Autowired private ShAnnouncementStore store;
@@ -69,7 +71,7 @@ class ShAnnouncementRefinementIntegrationTest {
         collect();
         long outboxBefore = count("notification_outbox_events");
 
-        assertThat(ShRefinementTestSupport.refineAll(refinement, sources).created()).isOne();
+        assertThat(ShRefinementTestSupport.refineAll(refinement, refiner, sources).created()).isOne();
 
         Announcement announcement = sh100();
         assertThat(announcement.getReleaseStatus().name()).isEqualTo("UNCONFIRMED");
@@ -85,7 +87,7 @@ class ShAnnouncementRefinementIntegrationTest {
         assertThat(count("notification_outbox_events")).isEqualTo(outboxBefore);
 
         long version = announcement.getVersion();
-        var again = ShRefinementTestSupport.refineAll(refinement, sources);
+        var again = ShRefinementTestSupport.refineAll(refinement, refiner, sources);
         assertThat(again.created() + again.updated()).isZero();
         assertThat(sh100().getVersion()).isEqualTo(version);
     }
@@ -95,17 +97,17 @@ class ShAnnouncementRefinementIntegrationTest {
         collect();
         setBody(SCHEDULE);
 
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
         assertThat(sh100().getApplicationStartDate()).isEqualTo(LocalDate.of(2026, 9, 9));
         assertThat(sh100().getApplicationEndDate()).isEqualTo(LocalDate.of(2026, 9, 11));
         assertThat(sh100().getWinnerAnnouncementDate()).isEqualTo(LocalDate.of(2027, 1, 29));
 
         setBody(SCHEDULE.replace("2027.01.29.", "2027.02.05."));
-        assertThat(ShRefinementTestSupport.refineAll(refinement, sources).updated()).isOne();
+        assertThat(ShRefinementTestSupport.refineAll(refinement, refiner, sources).updated()).isOne();
         assertThat(sh100().getWinnerAnnouncementDate()).isEqualTo(LocalDate.of(2027, 2, 5));
 
         setBody(SCHEDULE.replace("■ 당첨자발표: 2027.01.29.(금) 예정\n", ""));
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
         assertThat(sh100().getWinnerAnnouncementDate()).isNull();
         assertThat(sh100().getApplicationStartDate()).isEqualTo(LocalDate.of(2026, 9, 9));
     }
@@ -114,12 +116,12 @@ class ShAnnouncementRefinementIntegrationTest {
     void 관리자가_고친_공고는_본문_일정과_제목으로_덮지_않고_원천_확인이_필요하다고_표시한다() {
         collect();
         setBody(SCHEDULE);
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
         states().applyBySource("SH:100", AnnouncementStateChanges.revisedByAdmin(fixture -> fixture));
 
         setBody(SCHEDULE.replace("2027.01.29.", "2027.02.05."));
         jdbc.update("UPDATE sh_announcement_source SET title = '[정정] 주택 입주자 모집' WHERE seq = '100'");
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
 
         assertThat(sh100().getWinnerAnnouncementDate()).isEqualTo(LocalDate.of(2027, 1, 29));
         assertThat(sh100().getName()).isEqualTo("주택 입주자 모집");
@@ -130,7 +132,7 @@ class ShAnnouncementRefinementIntegrationTest {
     void 정본을_확정한_미공개_공고는_관리자가_고치지_않았어도_본문_일정과_제목으로_덮지_않고_원천_확인을_표시한다() {
         collect();
         setBody(SCHEDULE);
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
         states().applyBySource("SH:100", a -> a.confirmSupply(FIXED_NOW));
         assertThat(sh100().isSupplyConfirmed()).isTrue();
         assertThat(sh100().isAdminModified()).isFalse();
@@ -138,7 +140,7 @@ class ShAnnouncementRefinementIntegrationTest {
 
         setBody(SCHEDULE.replace("2027.01.29.", "2027.02.05."));
         jdbc.update("UPDATE sh_announcement_source SET title = '[정정] 주택 입주자 모집' WHERE seq = '100'");
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
 
         assertThat(sh100().getWinnerAnnouncementDate()).isEqualTo(LocalDate.of(2027, 1, 29));
         assertThat(sh100().getName()).isEqualTo("주택 입주자 모집");
@@ -149,19 +151,19 @@ class ShAnnouncementRefinementIntegrationTest {
     void 관리자가_원천_변경_확인을_마치면_같은_SH_원천으로는_다시_표시하지_않고_본문_일정이_바뀌면_다시_표시한다() {
         collect();
         setBody(SCHEDULE);
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
         states().applyBySource("SH:100", a -> a.confirmSupply(FIXED_NOW));
         jdbc.update("UPDATE sh_announcement_source SET title = '[정정] 주택 입주자 모집' WHERE seq = '100'");
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
         assertThat(sh100().isSourceReviewRequired()).isTrue();
 
         management.acknowledgeSourceReview(sh100().getId(), sh100().getVersion(), "operator");
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
 
         assertThat(sh100().isSourceReviewRequired()).isFalse();
 
         setBody(SCHEDULE.replace("2027.01.29.", "2027.02.05."));
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
 
         assertThat(sh100().getWinnerAnnouncementDate()).isEqualTo(LocalDate.of(2027, 1, 29));
         assertThat(sh100().isSourceReviewRequired()).isTrue();
@@ -171,10 +173,10 @@ class ShAnnouncementRefinementIntegrationTest {
     void 관리자가_일정을_확인한_공고나_공개된_공고는_본문_일정으로_덮지_않는다() {
         collect();
         setBody(SCHEDULE);
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
         states().applyBySource("SH:100", AnnouncementStateChanges::confirmCurrentApplicationPeriod);
         setBody(SCHEDULE.replace("2026. 9. 9.(수)", "2026. 9. 1.(화)"));
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
         assertThat(sh100().getApplicationStartDate()).isEqualTo(LocalDate.of(2026, 9, 9));
         assertThat(sh100().isSourceReviewRequired()).isTrue();
 
@@ -184,7 +186,7 @@ class ShAnnouncementRefinementIntegrationTest {
                     supply_type = 'HAPPY_HOUSING', recruitment_type = 'NEW'
                 WHERE source_announcement_identifier = 'SH:100'
                 """);
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
         assertThat(sh100().getApplicationStartDate()).isEqualTo(LocalDate.of(2026, 9, 9));
         assertThat(sh100().isSourceReviewRequired()).isTrue();
     }
@@ -193,14 +195,14 @@ class ShAnnouncementRefinementIntegrationTest {
     void 공개된_공고의_본문에서_일정을_못_읽으면_원천_확인이_필요하다고_보지_않는다() {
         collect();
         setBody(SCHEDULE);
-        ShRefinementTestSupport.refineAll(refinement, sources);
+        ShRefinementTestSupport.refineAll(refinement, refiner, sources);
         jdbc.update("""
                 UPDATE announcements SET lifecycle_state = 'CONFIRMED', supply_type = 'HAPPY_HOUSING',
                     recruitment_type = 'NEW' WHERE source_announcement_identifier = 'SH:100'
                 """);
 
         setBody("입주자 모집 안내");
-        assertThat(ShRefinementTestSupport.refineAll(refinement, sources).reviewRequired()).isZero();
+        assertThat(ShRefinementTestSupport.refineAll(refinement, refiner, sources).reviewRequired()).isZero();
 
         assertThat(sh100().isSourceReviewRequired()).isFalse();
         assertThat(sh100().getWinnerAnnouncementDate()).isEqualTo(LocalDate.of(2027, 1, 29));
@@ -214,7 +216,7 @@ class ShAnnouncementRefinementIntegrationTest {
                 SCHEDULE, "[]"));
         jdbc.update("UPDATE sh_announcement_source SET attachments = 'not json' WHERE seq = '100'");
 
-        var report = ShRefinementTestSupport.refineAll(refinement, sources);
+        var report = ShRefinementTestSupport.refineAll(refinement, refiner, sources);
 
         assertThat(report.failed()).isOne();
         assertThat(report.created()).isOne();

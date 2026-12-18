@@ -19,10 +19,7 @@ import static org.mockito.Mockito.when;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.domain.IngestStepReport;
-import com.toadzip.backend.ingest.lh.enrichment.dto.LhHousingTypeHouseholdEnrichmentReport;
 import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
-import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
-import com.toadzip.backend.ingest.gh.refinement.service.GhAnnouncementRefinementService;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
@@ -36,8 +33,10 @@ import com.toadzip.backend.writeownership.repository.WriteOwnershipLock.Lease;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
-import com.toadzip.backend.ingest.sh.refinement.dto.ShAnnouncementRefinementReport;
-import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefinementService;
+import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefiner;
+import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
+import com.toadzip.backend.ingest.refinement.dto.BoardRefinementReport;
+import com.toadzip.backend.ingest.pipeline.job.DataPipelineTestJobs;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Map;
@@ -81,10 +80,8 @@ class DataPipelineRunnerTest {
 
     private final ShAnnouncementCollectionService shAnnouncementCollectionService =
             mock(ShAnnouncementCollectionService.class);
-    private final GhAnnouncementCollectionService ghAnnouncementCollectionService =
-            mock(GhAnnouncementCollectionService.class);
-    private final ShAnnouncementRefinementService shAnnouncementRefinementService =
-            mock(ShAnnouncementRefinementService.class);
+    private final BoardAnnouncementRefinementService boardRefinementService =
+            mock(BoardAnnouncementRefinementService.class);
 
     private DataPipelineStepResultAdapter resultAdapter;
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
@@ -95,19 +92,17 @@ class DataPipelineRunnerTest {
                 .thenReturn(collectionReport("lh-announcement-catalog"));
         resultAdapter = new DataPipelineStepResultAdapter(JsonMapper.builder().build());
         runner = new DataPipelineRunner(
-                new DataPipelineStepExecutor(
-                        lhLeaseCatalogCollectionService,
-                        lhAnnouncementCatalogCollectionService,
-                        collectionService,
-                        householdEnrichmentService,
-                        lhAnnouncementRefinementService,
-                        resultAdapter,
-                        shAnnouncementCollectionService,
-                        ghAnnouncementCollectionService,
-                        shAnnouncementRefinementService,
-                        mock(GhAnnouncementRefinementService.class),
-                        mock(DataPipelineExecutionRepository.class)
-                ),
+                new DataPipelineStepExecutor(DataPipelineTestJobs.withPlaceholders(
+                        DataPipelineTestJobs.lhLeaseCatalog(lhLeaseCatalogCollectionService),
+                        DataPipelineTestJobs.lhAnnouncementCatalog(lhAnnouncementCatalogCollectionService),
+                        DataPipelineTestJobs.lhAnnouncementDetail(collectionService),
+                        DataPipelineTestJobs.lhHousingTypeHousehold(householdEnrichmentService),
+                        DataPipelineTestJobs.lhAnnouncementRefinement(lhAnnouncementRefinementService),
+                        DataPipelineTestJobs.lhAnnouncementCollectionRefinement(collectionService, lhAnnouncementRefinementService,
+                                mock(DataPipelineExecutionRepository.class)),
+                        DataPipelineTestJobs.shAnnouncement(shAnnouncementCollectionService, mock(ShAnnouncementRefiner.class),
+                                boardRefinementService)
+                ), resultAdapter),
                 executionStateService,
                 meterRegistry
         );
@@ -248,9 +243,9 @@ class DataPipelineRunnerTest {
     void 게시판_수집이_저장한_글이_없으면_성공한_요청이_있고_실패가_한_건뿐일_때만_일부_실패로_알린다(
             int successfulRequestCount, int failedRequestCount, DataPipelineFailureCause cause
     ) {
-        var refinement = mock(ShAnnouncementRefinementService.Run.class);
-        when(shAnnouncementRefinementService.begin()).thenReturn(refinement);
-        when(refinement.report()).thenReturn(new ShAnnouncementRefinementReport(12, 0, 0, 12, 0, 0, 0, 0, 0, List.of()));
+        BoardAnnouncementRefinementService.Run<Object> refinement = mock(BoardAnnouncementRefinementService.Run.class);
+        when(boardRefinementService.begin(any())).thenReturn(refinement);
+        when(refinement.report()).thenReturn(new BoardRefinementReport(12, 0, 0, 12, 0, 0, 0, 0, 0, List.of()));
         when(shAnnouncementCollectionService.collect(any())).thenReturn(new ExternalDataCollectionReport(
                 "sh-announcement", 0, failedRequestCount, successfulRequestCount + failedRequestCount, 12, 0,
                 successfulRequestCount));
