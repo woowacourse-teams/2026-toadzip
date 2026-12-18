@@ -2,6 +2,7 @@ package com.toadzip.backend.admin.controller;
 
 import com.toadzip.backend.admin.dto.AdminSessionResponse;
 import com.toadzip.backend.admin.dto.CsrfTokenResponse;
+import com.toadzip.backend.global.security.LoginUser;
 import com.toadzip.backend.user.service.SocialUserService;
 import com.toadzip.backend.user.service.UserLogout;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,8 +31,8 @@ public class AdminAuthenticationController {
     }
 
     @GetMapping("/me")
-    public AdminSessionResponse currentAdmin(Authentication authentication) {
-        return AdminSessionResponse.from(socialUserService.loginIdentifierOf(Long.valueOf(authentication.getName())));
+    public AdminSessionResponse currentAdmin(@LoginUser long userId) {
+        return AdminSessionResponse.from(socialUserService.loginIdentifierOf(userId));
     }
 
     @PostMapping("/logout")

@@ -9,7 +9,6 @@ import com.toadzip.backend.user.exception.SelfAdminRevokeException;
 import com.toadzip.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,8 +42,7 @@ public class AdminUserRoleService {
      * 자신이 아직 관리자인지 다시 확인해, 두 관리자가 동시에 서로의 권한을 빼 관리자가 모두 사라지는 일을 막는다.
      */
     @Transactional
-    public void revoke(long userId, Authentication actor) {
-        long actorId = Long.parseLong(actor.getName());
+    public void revoke(long userId, long actorId) {
         if (actorId == userId) {
             throw new SelfAdminRevokeException();
         }
@@ -63,7 +61,7 @@ public class AdminUserRoleService {
             return;
         }
         user.revokeAdmin();
-        changes.save(new AdminDataChange(RESOURCE, userId, "REVOKE_ADMIN", actor.getName(),
+        changes.save(new AdminDataChange(RESOURCE, userId, "REVOKE_ADMIN", Long.toString(actorId),
                 "{\"admin\":true}", "{\"admin\":false}"));
     }
 

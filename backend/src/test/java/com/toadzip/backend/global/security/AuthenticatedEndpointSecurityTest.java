@@ -176,7 +176,8 @@ class AuthenticatedEndpointSecurityTest {
         return Arrays.stream(handler.getMethodParameters()).anyMatch(parameter ->
                 Authentication.class.isAssignableFrom(parameter.getParameterType())
                         || Principal.class.isAssignableFrom(parameter.getParameterType())
-                        || parameter.hasParameterAnnotation(AuthenticationPrincipal.class));
+                        || parameter.hasParameterAnnotation(AuthenticationPrincipal.class)
+                        || parameter.hasParameterAnnotation(LoginUser.class));
     }
 
     private static List<String> paths(RequestMappingInfo info) {

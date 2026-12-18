@@ -4,9 +4,9 @@ import com.toadzip.backend.eligibility.dto.EligibilityResponses.BasicComparisonD
 import com.toadzip.backend.eligibility.dto.EligibilityResponses.BasicComparisonSummary;
 import com.toadzip.backend.eligibility.service.BasicComparisonQueryService;
 import com.toadzip.backend.global.response.ApiResponse;
+import com.toadzip.backend.global.security.LoginUser;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,17 +24,13 @@ public class BasicComparisonController {
 
     @GetMapping("/announcements/{announcementId}/basic-comparison")
     public ResponseEntity<ApiResponse<BasicComparisonDetail>> detail(
-            Authentication authentication, @PathVariable long announcementId) {
-        return privateResponse(queries.detail(userId(authentication), announcementId));
+            @LoginUser long userId, @PathVariable long announcementId) {
+        return privateResponse(queries.detail(userId, announcementId));
     }
 
     @GetMapping("/eligibility/summary")
-    public ResponseEntity<ApiResponse<BasicComparisonSummary>> summary(Authentication authentication) {
-        return privateResponse(queries.summary(userId(authentication)));
-    }
-
-    private long userId(Authentication authentication) {
-        return Long.parseLong(authentication.getName());
+    public ResponseEntity<ApiResponse<BasicComparisonSummary>> summary(@LoginUser long userId) {
+        return privateResponse(queries.summary(userId));
     }
 
     private <T> ResponseEntity<ApiResponse<T>> privateResponse(T data) {

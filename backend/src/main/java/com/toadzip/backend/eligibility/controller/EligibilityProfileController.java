@@ -6,10 +6,10 @@ import com.toadzip.backend.eligibility.dto.EligibilityResponses.Profile;
 import com.toadzip.backend.eligibility.repository.EligibilityJsonCodec;
 import com.toadzip.backend.eligibility.service.EligibilityProfileService;
 import com.toadzip.backend.global.response.ApiResponse;
+import com.toadzip.backend.global.security.LoginUser;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -32,24 +32,20 @@ public class EligibilityProfileController {
     }
 
     @GetMapping("/me/eligibility-profile")
-    public ResponseEntity<ApiResponse<Profile>> profile(Authentication authentication) {
-        return privateResponse(profiles.find(userId(authentication)));
+    public ResponseEntity<ApiResponse<Profile>> profile(@LoginUser long userId) {
+        return privateResponse(profiles.find(userId));
     }
 
     @PutMapping("/me/eligibility-profile")
     public ResponseEntity<ApiResponse<Profile>> saveProfile(
-            Authentication authentication, @RequestBody JsonNode request) {
+            @LoginUser long userId, @RequestBody JsonNode request) {
         return privateResponse(
-                profiles.save(userId(authentication), codec.request(request, SaveProfile.class)));
+                profiles.save(userId, codec.request(request, SaveProfile.class)));
     }
 
     @GetMapping("/eligibility/input-catalog")
     public ResponseEntity<ApiResponse<Catalog>> catalog() {
         return privateResponse(profiles.catalog());
-    }
-
-    private long userId(Authentication authentication) {
-        return Long.parseLong(authentication.getName());
     }
 
     private <T> ResponseEntity<ApiResponse<T>> privateResponse(T data) {

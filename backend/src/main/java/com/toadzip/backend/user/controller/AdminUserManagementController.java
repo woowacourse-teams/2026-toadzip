@@ -2,6 +2,7 @@ package com.toadzip.backend.user.controller;
 
 import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.global.response.ApiResponse;
+import com.toadzip.backend.global.security.LoginUser;
 import com.toadzip.backend.user.dto.AdminUserProvider;
 import com.toadzip.backend.user.dto.AdminUserSummary;
 import com.toadzip.backend.user.service.AdminUserQueryService;
@@ -52,8 +53,8 @@ public class AdminUserManagementController {
     }
 
     @DeleteMapping("/{id}/admin")
-    public ApiResponse<AdminUserSummary> revokeAdmin(@PathVariable long id, Authentication actor) {
-        roles.revoke(id, actor);
+    public ApiResponse<AdminUserSummary> revokeAdmin(@PathVariable long id, @LoginUser long actorId) {
+        roles.revoke(id, actorId);
         return new ApiResponse<>(service.detail(id));
     }
 }
