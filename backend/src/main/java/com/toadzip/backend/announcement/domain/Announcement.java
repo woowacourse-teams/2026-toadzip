@@ -322,6 +322,11 @@ public class Announcement {
         return lifecycle.isPublic();
     }
 
+    /** 원천 값을 따르는 상태인지. 따르지 않는 공고는 원천이 공고 값과 그에 딸린 행(일정 등)을 덮지 않고 다르면 원천 확인을 켠다. */
+    public boolean followsSource() {
+        return lifecycle.followsSource();
+    }
+
     /** 저장소의 공개 상태 칸(`release_status`)과 같은 값. 수명주기에서 계산한다. */
     public AnnouncementReleaseStatus getReleaseStatus() {
         return lifecycle.releaseStatus();
@@ -438,7 +443,7 @@ public class Announcement {
             return false;
         }
         followCorrectionReason(source.correctionReason());
-        if (!lifecycle.followsSource()) {
+        if (!followsSource()) {
             if (differsFromKnown(source)) {
                 sourceObservation.requireReview();
             }

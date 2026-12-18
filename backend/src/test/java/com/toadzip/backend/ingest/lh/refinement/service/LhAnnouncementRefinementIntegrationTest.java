@@ -73,6 +73,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
@@ -291,10 +292,9 @@ class LhAnnouncementRefinementIntegrationTest {
     void 같은_LH_공고_ID의_기존_공고를_ID_그대로_이어받고_준비_단지를_만든다() {
         Long existingId = computeInTransaction(() -> {
             Announcement existing = announcements.save(AnnouncementFixture.announcement()
-                    .sourceAnnouncementIdentifier("LH:21026").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
+                    .sourceAnnouncementIdentifier("LH:P1").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
                     .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
                     .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
-            AnnouncementFixture.followLh(existing, "P1");
             return existing.getId();
         });
         publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(30));
@@ -317,10 +317,9 @@ class LhAnnouncementRefinementIntegrationTest {
     void 정본을_확정한_공고는_LH_정제를_다시_해도_공급표를_바꾸지_않는다() {
         Long existingId = computeInTransaction(() -> {
             Announcement existing = announcements.save(AnnouncementFixture.announcement()
-                    .sourceAnnouncementIdentifier("LH:21026").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
+                    .sourceAnnouncementIdentifier("LH:P1").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
                     .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
                     .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
-            AnnouncementFixture.followLh(existing, "P1");
             existing.recordAdminSupplyChange(FIXED_NOW);
             SupplyRow corrected = SupplyRowSeed.create(entities, existing, complex, area59, 0, "동탄 행복주택", "공고문 59",
                     "1111010100100010000", null, SupplyCategory.NEW_SUPPLY);
@@ -438,10 +437,9 @@ class LhAnnouncementRefinementIntegrationTest {
     void 관리자가_휴지통에_넣은_LH_공고는_되살리거나_새로_만들지_않는다() {
         computeInTransaction(() -> {
             Announcement trashed = announcements.save(AnnouncementFixture.announcement()
-                    .sourceAnnouncementIdentifier("LH:21026").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
+                    .sourceAnnouncementIdentifier("LH:P1").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
                     .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
                     .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
-            AnnouncementFixture.followLh(trashed, "P1");
             trashed.moveToTrash(FIXED_NOW);
             return trashed.getId();
         });
@@ -533,6 +531,44 @@ class LhAnnouncementRefinementIntegrationTest {
             assertThat(reviewed.getApplicationStartDate()).isEqualTo(today().plusDays(1));
             assertThat(reviewed.isSourceReviewRequired()).isFalse();
         });
+    }
+
+    /**
+     * 확정(공개된 LH 공고가 마이그레이션으로 옮겨진 상태)과 확정 대기 공고는 원천 일정이 바뀌어도 공고 접수 기간과 일정 행을 함께 지키고 원천
+     * 확인을 켠다. 공고 날짜만 지키고 일정 행은 원천을 따르면 상세 화면의 일정이 공고 접수 기간과 어긋난다.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"CONFIRMED", "CONFIRMED_PENDING"})
+    void 확정_공고는_원천_일정이_바뀌어도_접수_기간과_일정_행을_지키고_원천_확인을_켠다(String lifecycle) {
+        publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
+        details("P1", "동탄 행복주택 단지", ADDRESS);
+        refinement.refineAll();
+        jdbc.sql("""
+                UPDATE announcements SET lifecycle_state = :lifecycle,
+                    supply_type = coalesce(supply_type, 'HAPPY_HOUSING'), recruitment_type = coalesce(recruitment_type, 'NEW')
+                WHERE followed_source_key = 'LH:P1'
+                """).param("lifecycle", lifecycle).update();
+        long id = jdbc.sql("SELECT id FROM announcements WHERE followed_source_key = 'LH:P1'").query(Long.class)
+                .single();
+        List<String> rowsBefore = scheduleRows(id);
+        assertThat(rowsBefore).isNotEmpty();
+
+        details("P1", "동탄 행복주택 단지", ADDRESS, today().plusDays(2).format(COMPACT_DATE));
+        assertThat(refinement.refineAll().failedAnnouncementCount()).isZero();
+
+        inTransaction(() -> {
+            Announcement announcement = announcements.findById(id).orElseThrow();
+            assertThat(announcement.getApplicationStartDate()).isEqualTo(today().plusDays(1));
+            assertThat(announcement.isSourceReviewRequired()).isTrue();
+        });
+        assertThat(scheduleRows(id)).isEqualTo(rowsBefore);
+    }
+
+    private List<String> scheduleRows(long announcementId) {
+        return jdbc.sql("""
+                SELECT name || '|' || coalesce(start_at::text, '-') || '|' || coalesce(end_at::text, '-')
+                FROM announcement_schedules WHERE announcement_id = :id ORDER BY display_order, id
+                """).param("id", announcementId).query(String.class).list();
     }
 
     private void publish(String panId, String name, LocalDate noticeDate) {

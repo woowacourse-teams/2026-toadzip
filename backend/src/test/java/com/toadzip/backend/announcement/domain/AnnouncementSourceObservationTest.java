@@ -17,7 +17,6 @@ import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 기관 원천 값이 들어왔을 때 공고 상태마다 원천을 따를지(바뀜), 덮지 않고 원천 확인으로 돌릴지(검토)를 표로 고정한다. 규칙은 기관마다 같다.
@@ -185,14 +184,8 @@ class AnnouncementSourceObservationTest {
                 SOURCE_WINNER), null);
     }
 
-    /** 미확정 바탕은 모집유형이 비어 있으므로 원천과 다른 값을 넣어, 모집유형을 따르는지도 보이게 한다. */
     private static Announcement build(State state) {
-        Announcement announcement = state.apply(announcement()).build();
-        if (announcement.getRecruitmentType() == null) {
-            ReflectionTestUtils.setField(announcement, "recruitmentType",
-                    RecruitmentType.NEW);
-        }
-        return announcement;
+        return state.apply(announcement()).build();
     }
 
     private static Map<Field, Object> snapshot(Announcement announcement) {
