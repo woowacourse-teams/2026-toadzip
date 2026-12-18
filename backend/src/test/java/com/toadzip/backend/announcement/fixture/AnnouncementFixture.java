@@ -1,6 +1,8 @@
 package com.toadzip.backend.announcement.fixture;
 
 import static com.toadzip.backend.TestInstants.FIXED_NOW;
+
+import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
@@ -201,8 +203,9 @@ public final class AnnouncementFixture {
     private Announcement unconfirmedAnnouncement() {
         Announcement announcement = Announcement.createUnconfirmed(sourceAnnouncementIdentifier, name, provider,
                 postedDate, originalUrl);
-        announcement.observeSourceSchedule(applicationStartDate, applicationEndDate, winnerAnnouncementDate);
-        announcement.observeSourceSupplyType(supplyType);
+        announcement.observeSource(new AgencyAnnouncementSnapshot(null, null, null, supplyType, recruitmentType,
+                new AgencyAnnouncementSnapshot.Schedule(applicationStartDate, applicationEndDate, winnerAnnouncementDate),
+                null));
         return announcement;
     }
 

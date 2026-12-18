@@ -1,6 +1,5 @@
 package com.toadzip.backend.interest.service;
 
-import com.toadzip.backend.announcement.domain.AnnouncementReleaseStatus;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.interest.domain.NotificationEventType;
@@ -124,7 +123,7 @@ public class NotificationSettingsService {
             if (type == NotificationTargetType.COMPLEX) {
                 return complexes.existsById(numericId);
             }
-            return announcements.existsByIdAndReleaseStatus(numericId, AnnouncementReleaseStatus.PUBLISHED);
+            return announcements.existsPublishedById(numericId);
         } catch (NumberFormatException exception) {
             throw new InvalidNotificationInterestException();
         }

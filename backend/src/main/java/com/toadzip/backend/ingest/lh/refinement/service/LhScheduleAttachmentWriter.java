@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 /**
  * LH 상세 원천의 일정·첨부를 공고에 맞춘다. 원천 식별자가 같으면 고치고 없으면 만든다. 원천에 남지 않은 보강의
  * 값은 지우되, 원천이 비면 마지막 정상값을 남긴다.
- * 정본을 확정한 공고의 일정은 바꾸지 않고, 원천 일정이 다르면 공고를 원천 검토 대상으로 표시한다.
+ * 원천을 따르지 않는 공고(확정 대기·확정)의 일정은 바꾸지 않고, 원천 일정이 다르면 공고를 원천 검토 대상으로 표시한다.
  */
 @Component
 @RequiredArgsConstructor
@@ -50,7 +50,7 @@ public class LhScheduleAttachmentWriter {
                 stored.put(schedule.getSourceScheduleIdentifier(), schedule);
             }
         }
-        if (announcement.isSupplyConfirmed()) {
+        if (!announcement.followsSource()) {
             if (schedulesDiffer(storedSchedules, stored, sources, replacedPanIds)) {
                 announcement.requireSourceReview();
             }

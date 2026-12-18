@@ -100,7 +100,7 @@ class InternalSearchRepositoryTest {
         entityManager.persist(unconfirmed);
         persistSupplyRow(unconfirmed, complex);
         entityManager.flush();
-        entityManager.createNativeQuery("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = :id")
+        entityManager.createNativeQuery("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = :id")
                 .setParameter("id", correction.getId()).executeUpdate();
 
         var results = repository.findAnnouncements(condition("서울 대기", Set.of()), 20);

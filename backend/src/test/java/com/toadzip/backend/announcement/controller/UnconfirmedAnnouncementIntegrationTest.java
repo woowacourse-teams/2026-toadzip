@@ -47,6 +47,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -88,7 +89,7 @@ class UnconfirmedAnnouncementIntegrationTest {
                 .winnerAnnouncementDate(date.plusDays(30))
                 .originalUrl("https://example.com/sh/900002")
                 .build());
-        jdbc.update("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
+        jdbc.update("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
         entityManager.clear();
 
         mvc.perform(get("/api/v1/announcements/" + announcement.getId())).andExpect(status().isNotFound());
@@ -286,7 +287,7 @@ class UnconfirmedAnnouncementIntegrationTest {
 
     private Announcement unconfirmedWithValues() {
         Announcement announcement = new NotificationFixtures(entityManager, jdbc).announcement();
-        jdbc.update("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
+        jdbc.update("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
         entityManager.clear();
         return announcement;
     }
@@ -342,7 +343,12 @@ class UnconfirmedAnnouncementIntegrationTest {
         return jdbc.queryForObject("SELECT release_status FROM announcements WHERE id = ?", String.class, id);
     }
 
+    /**
+     * 커밋했을 때 쌓여 있을 새 공고 알림 수. 새 공고 알림은 공개한 트랜잭션이 커밋되기 직전에 쌓이는데 테스트 트랜잭션은 롤백되므로, 세기 전에
+     * 커밋 직전 단계만 실행한다.
+     */
     private long outboxCount(String sourceIdentifier) {
+        TransactionSynchronizationUtils.triggerBeforeCommit(false);
         return jdbc.queryForObject("SELECT count(*) FROM notification_outbox_events WHERE source_identifier = ?",
                 Long.class, sourceIdentifier);
     }

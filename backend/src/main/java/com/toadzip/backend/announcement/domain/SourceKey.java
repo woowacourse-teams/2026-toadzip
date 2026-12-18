@@ -66,4 +66,9 @@ public record SourceKey(Kind kind, String id) {
     public String value() {
         return kind.prefix + id;
     }
+
+    /** 이 키가 그 종류의 원천이면 원천 안의 ID, 아니면 null이다. */
+    public String idOf(Kind expected) {
+        return kind == expected ? id : null;
+    }
 }

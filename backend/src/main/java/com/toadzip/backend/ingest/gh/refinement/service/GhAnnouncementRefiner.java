@@ -1,7 +1,9 @@
 package com.toadzip.backend.ingest.gh.refinement.service;
 
 import com.toadzip.backend.ingest.refinement.domain.BoardRefinementOutcome;
+import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
@@ -43,21 +45,22 @@ class GhAnnouncementRefiner {
         if (existing.isPresent() && existing.get().isAdminDeleted()) {
             return BoardRefinementOutcome.TRASHED;
         }
+        Optional<RentalType> supplyType = GhComplexIndex.rentalType(source.getSupplyType());
+        // GH 게시판은 일정·모집유형·정정 사유를 주지 않는다.
+        AgencyAnnouncementSnapshot snapshot = new AgencyAnnouncementSnapshot(source.getTitle(), source.getPostedDate(),
+                source.getOriginalUrl(), supplyType.orElse(null), null, null, null);
         BoardRefinementOutcome outcome = BoardRefinementOutcome.CREATED;
         Announcement announcement;
         if (existing.isEmpty()) {
-            announcement = announcements.save(Announcement.createUnconfirmed(source.getSourceKey(), source.getTitle(),
-                    AgencyCode.GH, source.getPostedDate(), source.getOriginalUrl()));
+            announcement = announcements.save(Announcement.createFromSource(SourceKey.parse(source.getSourceKey()),
+                    AgencyCode.GH, snapshot));
         }
         else {
             announcement = existing.get();
             outcome = BoardRefinementOutcome.UNCHANGED;
         }
-        Optional<RentalType> supplyType = GhComplexIndex.rentalType(source.getSupplyType());
         boolean reviewBefore = announcement.isSourceReviewRequired();
-        boolean changed = announcement.updateFromAgencySource(source.getTitle(), source.getPostedDate(),
-                source.getOriginalUrl());
-        changed |= announcement.observeSourceSupplyType(supplyType.orElse(null));
+        boolean changed = announcement.observeSource(snapshot);
         announcement.observeSourceValues(List.of(String.valueOf(source.getTitle()),
                 String.valueOf(source.getPostedDate()), String.valueOf(source.getOriginalUrl()),
                 String.valueOf(supplyType.orElse(null))));

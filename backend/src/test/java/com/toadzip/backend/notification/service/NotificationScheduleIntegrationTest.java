@@ -220,7 +220,7 @@ class NotificationScheduleIntegrationTest {
     @Test
     void 공급정보를_확정했어도_미확정_공고의_접수_기간은_알리지_않는다() {
         jdbc.update("""
-                UPDATE announcements SET supply_confirmed_at=now(), release_status='UNCONFIRMED',
+                UPDATE announcements SET supply_confirmed_at=now(), lifecycle_state = 'UNCONFIRMED',
                     application_start_date='2026-10-14', application_end_date='2026-10-16' WHERE id=?
                 """, announcement.getId());
 
@@ -231,7 +231,7 @@ class NotificationScheduleIntegrationTest {
     void 미확정_공고의_일정은_알리지_않는다() {
         schedule(ScheduleType.APPLICATION);
         schedule(ScheduleType.DOCUMENT_SUBMISSION);
-        jdbc.update("UPDATE announcements SET release_status='UNCONFIRMED' WHERE id=?", announcement.getId());
+        jdbc.update("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id=?", announcement.getId());
 
         assertThat(schedules.publishDue(NOW)).isZero();
     }
@@ -241,7 +241,7 @@ class NotificationScheduleIntegrationTest {
         schedule(ScheduleType.APPLICATION);
         schedule(ScheduleType.DOCUMENT_SUBMISSION);
         Announcement correction = fixtures.announcement();
-        jdbc.update("UPDATE announcements SET release_status='UNCONFIRMED', previous_announcement_id=? WHERE id=?",
+        jdbc.update("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED', previous_announcement_id=? WHERE id=?",
                 announcement.getId(), correction.getId());
 
         assertThat(schedules.publishDue(NOW)).isEqualTo(2);

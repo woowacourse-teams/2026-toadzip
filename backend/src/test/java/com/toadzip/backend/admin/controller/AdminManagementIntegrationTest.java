@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AttachmentType;
@@ -276,7 +277,8 @@ class AdminManagementIntegrationTest {
         mvc.perform(delete("/api/admin/housing-complexes/" + complexId).param("version", "0")
                         .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict());
         var announcement = entityManager.find(SupplyRow.class, rowId).getAnnouncement();
-        assertThat(announcement.enrichFromLh("new-pan", "수집 이유")).isFalse();
+        assertThat(announcement.observeSource(new AgencyAnnouncementSnapshot("수집 공고명", null, null, null, null,
+                null, "수집 이유"))).isFalse();
     }
 
     @Test

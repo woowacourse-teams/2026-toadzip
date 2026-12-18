@@ -1,5 +1,6 @@
 package com.toadzip.backend.quality.service;
 
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.exception.AdminDataStaleException;
@@ -23,6 +24,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -148,10 +150,7 @@ public class QualityComparisonService {
                             List.of(source.data()))).distinct().toList();
         }
         var announcement = announcements.findById(id).orElseThrow();
-        String panId = "";
-        if (announcement.getLhPanId() != null) {
-            panId = announcement.getLhPanId();
-        }
+        String panId = Objects.requireNonNullElse(announcement.followedSource().idOf(SourceKey.Kind.LH), "");
         List<Source> result = new ArrayList<>();
         for (var category : List.of(IngestSourceCategory.MYHOME_ANNOUNCEMENT,
                 IngestSourceCategory.LH_ANNOUNCEMENT_CATALOG, IngestSourceCategory.LH_ANNOUNCEMENT_DETAIL,

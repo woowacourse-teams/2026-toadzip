@@ -1,11 +1,13 @@
 package com.toadzip.backend.ingest.lh.refinement.service;
 
+import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementNameClassification;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.LhAnnouncementValues;
 import com.toadzip.backend.announcement.domain.ScheduleType;
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
@@ -17,10 +19,8 @@ import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementRepo
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementComplexLinker.DetailComplex;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementEnrichmentMapper.LhAnnouncementEnrichmentData;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementEnrichmentMapper.LhScheduleData;
-import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
-import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -39,22 +39,19 @@ import org.springframework.stereotype.Component;
 
 /**
  * LH 공고목록·상세로 공고 하나를 정제한다. 같은 LH 공고 ID의 휴지통이 아닌 가장 작은 ID 공고를 이어받고, 없으면 `LH:{공고 ID}`로 만든다.
- * 관리자가 고친 공고 값과 확정한 접수 기간은 덮지 않는다. 단지·주택형은 만들거나 바꾸지 않는다. 공고일이 7일 넘게 지난 새 공고는 알리지 않는다.
+ * 새 공고는 미확정으로 만들고, 원천 값 반영은 기관 공통 규칙({@link Announcement#observeSource})을 따른다. 단지·주택형은 만들거나 바꾸지 않는다.
  */
 @Component
 @RequiredArgsConstructor
 class LhAnnouncementRefiner {
 
     private static final String COMPLEX_DATASET = "COMPLEX";
-    private static final int LATE_ARRIVAL_DAYS = 7;
 
     private final AnnouncementRepository announcements;
     private final LhAnnouncementDetailSourceReader detailSources;
     private final LhAnnouncementEnrichmentMapper mapper;
     private final LhScheduleAttachmentWriter scheduleWriter;
     private final LhAnnouncementComplexLinker complexLinker;
-    private final NotificationOutboxRepository notificationOutbox;
-    private final Clock clock;
     private final EntityManager entityManager;
 
     Outcome refine(LhAnnouncementCatalogSourceView catalog, LhComplexIndex index, Tally tally) {
@@ -71,7 +68,7 @@ class LhAnnouncementRefiner {
             return Outcome.SUPPLY_TYPE_UNKNOWN;
         }
         LhAnnouncementEnrichmentData data = mapper.map(request.panId(), details);
-        List<Announcement> samePan = announcements.findAllByLhPanIdOrderByIdAsc(request.panId());
+        List<Announcement> samePan = announcements.findAllFollowingLhPan(request.panId());
         // 관리자 PDF 보정과 같은 공고를 동시에 쓰지 않도록 이어받을 공고를 잠그고 그 상태로 다시 판단한다.
         Optional<Announcement> existing = samePan.stream().filter(found -> !found.isAdminDeleted()).findFirst()
                 .map(this::lockedLatest)
@@ -79,16 +76,12 @@ class LhAnnouncementRefiner {
         if (existing.isEmpty() && !samePan.isEmpty()) {
             return Outcome.TRASHED;
         }
-        Optional<LhAnnouncementValues> values = values(catalog, data, supplyType.get(), existing);
-        if (values.isEmpty()) {
+        AgencyAnnouncementSnapshot snapshot = snapshot(catalog, data, supplyType.get());
+        if (existing.isEmpty() && !identifies(snapshot)) {
             return Outcome.VALUES_MISSING;
         }
-        if (existing.isEmpty() && values.get().winnerAnnouncementDate() == null) {
-            return Outcome.WINNER_DATE_MISSING;
-        }
-        Announcement announcement = existing.map(found -> adopt(found, values.get(), tally))
-                .orElseGet(() -> create(request.panId(), values.get(), tally));
-        announcement.enrichFromLh(request.panId(), data.correctionReason());
+        Announcement announcement = existing.map(found -> adopt(found, snapshot, tally))
+                .orElseGet(() -> create(request.panId(), snapshot, tally));
         scheduleWriter.write(announcement, data);
         announcement.observeSourceValues(sourceValues(catalog, supplyType.get(), data));
         linkRevision(announcement, tally);
@@ -101,22 +94,24 @@ class LhAnnouncementRefiner {
         return Outcome.CREATED;
     }
 
-    private Announcement create(String panId, LhAnnouncementValues values, Tally tally) {
-        Announcement announcement = announcements.save(Announcement.createFromLh(panId, values));
-        // 정정·취소공고는 원공고를 찾지 못해도 새 공고로 알리지 않는다.
-        if (!new LhRevisionName(values.name()).isRevision()
-                && !values.postedDate().isBefore(LocalDate.now(clock).minusDays(LATE_ARRIVAL_DAYS))) {
-            notificationOutbox.appendNewAnnouncement(announcement);
-        }
+    /** 새 공고는 다른 기관처럼 미확정으로 만든다. 새 공고 알림은 보정·자동 공개로 공개할 때 나간다. */
+    private Announcement create(String panId, AgencyAnnouncementSnapshot snapshot, Tally tally) {
+        Announcement announcement = announcements.save(
+                Announcement.createFromSource(SourceKey.lh(panId), AgencyCode.LH, snapshot));
         tally.created++;
         return announcement;
     }
 
-    private Announcement adopt(Announcement announcement, LhAnnouncementValues values, Tally tally) {
-        if (announcement.updateFromLh(values)) {
+    private Announcement adopt(Announcement announcement, AgencyAnnouncementSnapshot snapshot, Tally tally) {
+        if (announcement.observeSource(snapshot)) {
             tally.updated++;
         }
         return announcement;
+    }
+
+    /** 공고명·게시일·원문 URL이 있어야 새 공고를 만들 수 있다. */
+    private static boolean identifies(AgencyAnnouncementSnapshot snapshot) {
+        return snapshot.name() != null && snapshot.postedDate() != null && snapshot.originalUrl() != null;
     }
 
     /** 앞서 읽은 엔티티는 잠금 조회가 상태를 새로 읽지 않으므로 잠그면서 DB 값으로 다시 읽는다. */
@@ -125,25 +120,18 @@ class LhAnnouncementRefiner {
         return announcement;
     }
 
-    /** 원천에 없는 값은 이미 있는 공고 값을 쓴다. 새 공고의 당첨자 발표일이 없으면 비워 두고 만들 때 보류한다. */
-    private Optional<LhAnnouncementValues> values(LhAnnouncementCatalogSourceView catalog, LhAnnouncementEnrichmentData data,
-            RentalType supplyType, Optional<Announcement> existing) {
-        Optional<String> name = Optional.ofNullable(catalog.getAnnouncementName()).filter(text -> !text.isBlank())
-                .or(() -> existing.map(Announcement::getName));
-        Optional<LocalDate> posted = catalog.noticeLocalDate().or(() -> existing.map(Announcement::getPostedDate));
-        Optional<String> url = Optional.ofNullable(catalog.getDetailUrl()).filter(text -> !text.isBlank())
-                .or(() -> existing.map(Announcement::getOriginalUrl));
-        Optional<LocalDate> start = applicationDate(data, LhScheduleData::startAt, Comparator.naturalOrder())
-                .or(() -> existing.map(Announcement::getApplicationStartDate));
-        Optional<LocalDate> end = applicationDate(data, this::endOf, Comparator.reverseOrder())
-                .or(catalog::closingLocalDate).or(() -> existing.map(Announcement::getApplicationEndDate));
-        if (name.isEmpty() || posted.isEmpty() || url.isEmpty() || start.isEmpty() || end.isEmpty()
-                || end.get().isBefore(start.get())) {
-            return Optional.empty();
-        }
-        return Optional.of(new LhAnnouncementValues(name.get(), supplyType,
-                AnnouncementNameClassification.recruitmentType(name.get()), posted.get(), start.get(), end.get(),
-                winnerDate(data).orElse(null), url.get()));
+    /** LH 공고목록·상세가 알려 준 값. 원천에 없는 값은 null(모름)로 두고 기존 공고 값으로 채우지 않는다. */
+    private AgencyAnnouncementSnapshot snapshot(LhAnnouncementCatalogSourceView catalog,
+            LhAnnouncementEnrichmentData data, RentalType supplyType) {
+        String name = Optional.ofNullable(catalog.getAnnouncementName()).filter(text -> !text.isBlank()).orElse(null);
+        String url = Optional.ofNullable(catalog.getDetailUrl()).filter(text -> !text.isBlank()).orElse(null);
+        LocalDate start = applicationDate(data, LhScheduleData::startAt, Comparator.naturalOrder()).orElse(null);
+        LocalDate end = applicationDate(data, this::endOf, Comparator.reverseOrder())
+                .or(catalog::closingLocalDate).orElse(null);
+        return new AgencyAnnouncementSnapshot(name, catalog.noticeLocalDate().orElse(null), url, supplyType,
+                name == null ? null : AnnouncementNameClassification.recruitmentType(name),
+                new AgencyAnnouncementSnapshot.Schedule(start, end, winnerDate(data).orElse(null)),
+                data.correctionReason());
     }
 
     private Optional<LocalDate> applicationDate(LhAnnouncementEnrichmentData data,
@@ -183,12 +171,12 @@ class LhAnnouncementRefiner {
         List<Announcement> newest = candidates.stream()
                 .filter(candidate -> latest.filter(candidate.getPostedDate()::equals).isPresent()).toList();
         if (newest.size() != 1) {
-            tally.unlinkedRevisionPanIds.add(revision.getLhPanId());
+            tally.unlinkedRevisionPanIds.add(revision.followedSource().idOf(SourceKey.Kind.LH));
             return;
         }
         if (revision.linkRevision(newest.getFirst(), type.get())) {
             tally.revisionsLinked++;
-            tally.linkedRevisionPanIds.add(revision.getLhPanId());
+            tally.linkedRevisionPanIds.add(revision.followedSource().idOf(SourceKey.Kind.LH));
         }
     }
 
@@ -244,12 +232,11 @@ class LhAnnouncementRefiner {
         SOURCES_MISSING,
         SUPPLY_TYPE_UNKNOWN,
         VALUES_MISSING,
-        WINNER_DATE_MISSING,
         TRASHED;
 
         /** 상세 원천이 아직 채워지지 않아 공고를 만들지 못했으면, 다시 받으면 달라질 수 있다. */
         boolean waitsForSources() {
-            return this == SOURCES_MISSING || this == VALUES_MISSING || this == WINNER_DATE_MISSING;
+            return this == SOURCES_MISSING || this == VALUES_MISSING;
         }
     }
 

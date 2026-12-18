@@ -7,9 +7,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.LhAnnouncementValues;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.domain.ApplicationScheduleState;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
@@ -303,10 +303,12 @@ class VerifiedAnnouncementScheduleIntegrationTest {
         revisionService.link(correction.getId(), revision(previous, "2015122300020856"));
         scheduleService.replace(correction.getId(), new VerifiedApplicationSchedulesRequest(List.of(
                 schedule(null, ApplicationScheduleState.CONFIRMED, 15))));
-        // LH 재수집은 공고 상태와 이전 공고를 주지 않고, 확인한 접수 기간은 원천 값으로 덮지 않는다.
-        assertThat(correction.updateFromLh(new LhAnnouncementValues("재수집 공고", RentalType.NATIONAL_RENTAL,
-                RecruitmentType.WAITLIST, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 21),
-                LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 31), correction.getOriginalUrl()))).isTrue();
+        // LH 재수집은 공고 상태와 이전 공고를 주지 않고, 확정한 공고와 확인한 접수 기간은 원천 값으로 덮지 않고 원천 확인으로 알린다.
+        assertThat(correction.observeSource(new AgencyAnnouncementSnapshot("재수집 공고", LocalDate.of(2026, 9, 1),
+                correction.getOriginalUrl(), RentalType.NATIONAL_RENTAL, RecruitmentType.WAITLIST,
+                new AgencyAnnouncementSnapshot.Schedule(LocalDate.of(2026, 9, 21), LocalDate.of(2026, 12, 31),
+                        LocalDate.of(2026, 12, 31)), null))).isFalse();
+        assertThat(correction.isSourceReviewRequired()).isTrue();
         entityManager.flush();
         entityManager.clear();
 

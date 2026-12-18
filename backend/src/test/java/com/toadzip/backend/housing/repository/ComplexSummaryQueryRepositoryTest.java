@@ -395,7 +395,7 @@ class ComplexSummaryQueryRepositoryTest {
     }
 
     private void markUnconfirmed(Announcement announcement) {
-        entityManager.createNativeQuery("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = :id")
+        entityManager.createNativeQuery("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = :id")
                 .setParameter("id", announcement.getId()).executeUpdate();
         entityManager.clear();
     }

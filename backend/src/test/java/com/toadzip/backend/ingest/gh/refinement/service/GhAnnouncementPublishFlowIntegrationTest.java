@@ -4,6 +4,7 @@ import static com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoar
 import static com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension.owned;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -11,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
@@ -23,6 +25,7 @@ import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailu
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
 import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
+import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -40,9 +43,12 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.context.jdbc.Sql.ExecutionPhase;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -71,6 +77,7 @@ class GhAnnouncementPublishFlowIntegrationTest {
     @Autowired private ExternalDataCollectionFailureRepository failures;
     @Autowired private HousingComplexRepository complexes;
     @MockitoBean private GhAnnouncementExternalRepository externalRepository;
+    @MockitoSpyBean private NotificationOutboxRepository outbox;
 
     @BeforeEach
     void housingTypeDetails() {
@@ -111,19 +118,7 @@ class GhAnnouncementPublishFlowIntegrationTest {
 
         // 관리자는 공고문(PDF) 보정에서 공급표를 쓰고 단지를 고른다. 준비 단지의 자동 연결은 그대로다.
         long right = complex("관리자가 고른 다산 단지");
-        var correction = request(id);
-        var sheet = (ObjectNode) correction.path("correction").path("sheet");
-        sheet.withArray("housingTypes").addObject().put("key", "new:33a").put("complexName", "다산 센트럴파크6단지")
-                .put("housingComplexId", right).put("name", "33A").put("category", "RESUPPLY").put("displayOrder", 0);
-        sheet.withArray("targets").addObject().put("key", "new:general").put("label", "일반").put("displayOrder", 0);
-        sheet.withArray("cells").addObject().put("key", "new:cell").put("housingType", "new:33a")
-                .put("target", "new:general").put("displayOrder", 0);
-        sheet.withArray("quotas").addObject().put("kind", "WINNER").put("count", 90).putArray("members")
-                .add("new:cell");
-        correction.withArray("fields").add("rentalType").add("recruitmentType").add("applicationStartDate")
-                .add("applicationEndDate").add("winnerAnnouncementDate");
-        correction.put("publish", true);
-        apply(id, correction);
+        apply(id, publishRequest(id, right));
         assertThat(releaseStatus(id)).isEqualTo("PUBLISHED");
         assertThat(canonical(id)).extracting(row -> row.get("winner_count")).containsExactly(90);
         assertThat(jdbc.queryForObject("SELECT housing_complex_id FROM announcement_complexes WHERE id = ?",
@@ -200,6 +195,47 @@ class GhAnnouncementPublishFlowIntegrationTest {
         return jdbc.queryForObject("SELECT release_status FROM announcements WHERE id = ?", String.class, id);
     }
 
+    /**
+     * 새 공고 알림은 공개한 트랜잭션 안에서 쌓인다. 알림을 쌓은 뒤 같은 트랜잭션이 실패하면 공개도 알림도 남지 않아야 한다. 공개가 커밋된 뒤
+     * 알림을 따로 쌓으면 공개만 남는다.
+     */
+    @Test
+    void 공개한_트랜잭션이_새_공고_알림을_쌓은_뒤_실패하면_공개와_알림이_함께_되돌아간다() throws Exception {
+        collect(ROW);
+        owned(ownership, () -> GhRefinementTestSupport.refineAll(refinement, sources));
+        long id = announcementId();
+        long right = complex("관리자가 고른 다산 단지");
+        NotificationOutboxRepository target = AopTestUtils.getUltimateTargetObject(outbox);
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            throw new IllegalStateException("after-outbox-probe");
+        }).when(target).appendNewAnnouncement(any(Announcement.class));
+
+        submit(id, publishRequest(id, right)).andExpect(status().isInternalServerError());
+
+        assertThat(releaseStatus(id)).isEqualTo("UNCONFIRMED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM notification_outbox_events WHERE source_identifier = 'GH:801'",
+                Long.class)).isZero();
+    }
+
+    /** 공고문 공급표를 쓰고 단지를 골라 공개를 요청하는 보정. */
+    private ObjectNode publishRequest(long id, long complexId) throws Exception {
+        var correction = request(id);
+        var sheet = (ObjectNode) correction.path("correction").path("sheet");
+        sheet.withArray("housingTypes").addObject().put("key", "new:33a").put("complexName", "다산 센트럴파크6단지")
+                .put("housingComplexId", complexId).put("name", "33A").put("category", "RESUPPLY")
+                .put("displayOrder", 0);
+        sheet.withArray("targets").addObject().put("key", "new:general").put("label", "일반").put("displayOrder", 0);
+        sheet.withArray("cells").addObject().put("key", "new:cell").put("housingType", "new:33a")
+                .put("target", "new:general").put("displayOrder", 0);
+        sheet.withArray("quotas").addObject().put("kind", "WINNER").put("count", 90).putArray("members")
+                .add("new:cell");
+        correction.withArray("fields").add("rentalType").add("recruitmentType").add("applicationStartDate")
+                .add("applicationEndDate").add("winnerAnnouncementDate");
+        correction.put("publish", true);
+        return correction;
+    }
+
     private ObjectNode request(long id) throws Exception {
         var state = data("/api/admin/announcements/" + id + "/json-corrections");
         var document = (ObjectNode) json.readTree(new ClassPathResource("announcement/import-v1-valid.json")
@@ -221,6 +257,11 @@ class GhAnnouncementPublishFlowIntegrationTest {
     }
 
     private void apply(long id, ObjectNode request) throws Exception {
+        submit(id, request).andExpect(status().isOk());
+    }
+
+    /** 미리보기로 확인 토큰을 받아 보정을 적용한다. */
+    private ResultActions submit(long id, ObjectNode request) throws Exception {
         String token = json.readTree(mvc.perform(post("/api/admin/announcements/" + id + "/json-corrections/preview")
                         .with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(request.toString())).andExpect(status().isOk()).andReturn().getResponse()
@@ -228,9 +269,9 @@ class GhAnnouncementPublishFlowIntegrationTest {
         var body = json.createObjectNode();
         body.set("request", request);
         body.put("confirmationToken", token);
-        mvc.perform(post("/api/admin/announcements/" + id + "/json-corrections").with(user("admin").roles("ADMIN"))
-                .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body.toString()))
-                .andExpect(status().isOk());
+        return mvc.perform(post("/api/admin/announcements/" + id + "/json-corrections")
+                .with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.toString()));
     }
 
     private JsonNode data(String path) throws Exception {

@@ -56,9 +56,10 @@ class AnnouncementSupplyConfirmationTest {
     }
 
     @Test
-    void LH_공고_ID가_붙으면_처음_만든_원천과_관계없이_LH_원천_공고다() {
+    void 공식_근거로_LH_공고를_따르게_되면_처음_만든_원천과_관계없이_LH_원천_공고다() {
         Announcement admin = announcement("ADMIN_ENTRY-ANNOUNCEMENT-a");
-        admin.enrichFromLh("P2", null);
+        admin.confirmSourceRevision(announcement("LH:P1"), SourceKey.lh("P1"), SourceKey.lh("P2"),
+                "https://apply.lh.or.kr/notice", "정정");
         assertThat(admin.origin()).isEqualTo(AnnouncementOrigin.LH_SOURCE);
     }
 

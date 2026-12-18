@@ -17,7 +17,7 @@ public interface AnnouncementAttachmentRepository extends JpaRepository<Announce
             FROM AnnouncementAttachment a
             WHERE a.id = :attachmentId AND a.announcement.id = :announcementId
               AND a.announcement.adminDeleted = false
-              AND a.announcement.releaseStatus = com.toadzip.backend.announcement.domain.AnnouncementReleaseStatus.PUBLISHED
+              AND a.announcement.lifecycle = com.toadzip.backend.announcement.domain.AnnouncementLifecycle.CONFIRMED
             """)
     Optional<AttachmentSource> findPublicSource(
             @Param("announcementId") long announcementId,

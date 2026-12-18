@@ -1,17 +1,20 @@
 package com.toadzip.backend.announcement.domain;
 
 import static jakarta.persistence.FetchType.LAZY;
+import static lombok.AccessLevel.NONE;
 import static lombok.AccessLevel.PROTECTED;
 
 import com.toadzip.backend.global.persistence.LegacyEnumVarcharJdbcType;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.AgencyCodeConverter;
+import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.domain.RentalTypeConverter;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
@@ -27,20 +30,19 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.GeneratedColumn;
 import org.hibernate.annotations.JdbcType;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
@@ -68,49 +70,40 @@ public class Announcement {
     @ColumnDefault("0")
     private long version;
 
-    @Column(nullable = false)
-    @ColumnDefault("false")
-    private boolean adminModified;
+    /** 수명주기. 관리자 등록 공고는 확정·공개로 만들고, 기관 원천 공고는 미확정으로 들어온다. */
+    @Enumerated(EnumType.STRING)
+    @ColumnDefault("'CONFIRMED'")
+    @Column(name = "lifecycle_state", nullable = false, length = 20)
+    private AnnouncementLifecycle lifecycle = AnnouncementLifecycle.CONFIRMED;
 
+    /**
+     * 네이티브 조회가 읽는 공개 상태 칸. DB가 수명주기에서 계산해 넣으므로 엔티티는 쓰지도 읽지도 않고, 값은 {@link #getReleaseStatus()}가
+     * 수명주기에서 바로 계산한다. 엔티티에서 스키마를 만드는 테스트도 같은 계산 칸을 갖게 여기 둔다.
+     */
+    @GeneratedColumn("CASE WHEN lifecycle_state = 'CONFIRMED' THEN 'PUBLISHED' ELSE 'UNCONFIRMED' END")
+    @Column(name = "release_status", length = 20)
+    @Getter(NONE)
+    private String releaseStatusColumn;
+
+    /** 휴지통. 수명주기 위에 덮는 표시라 상태를 바꾸지 않고, 그동안 기관 원천은 이 공고를 바꾸지 않는다. */
     @Column(nullable = false)
     @ColumnDefault("false")
     private boolean adminDeleted;
 
-    @Column(nullable = false)
-    @ColumnDefault("false")
-    private boolean sourceReviewRequired;
+    @Embedded
+    @Getter(NONE)
+    private AdminCorrection adminCorrection = AdminCorrection.none();
 
-    /** 마지막 정제가 본 기관 원천(기본 정보·LH 일정)의 지문이다. */
-    @Column(length = 64)
-    private String sourceFingerprint;
-
-    /** 관리자가 원천 변경 확인을 마치거나 자동 공개가 공고문으로 값을 정할 때 본 원천 지문이다. 원천이 이 지문과 같으면 원천 검토 대상으로 다시 표시하지 않는다. */
-    @Column(length = 64)
-    private String sourceReviewAcknowledgedFingerprint;
-
-    private Instant adminUpdatedAt;
-
-    public void moveToTrash(Instant now) {
-        adminDeleted = true;
-        adminUpdatedAt = now;
-    }
-
-    public void restore(Instant now) {
-        adminDeleted = false;
-        adminUpdatedAt = now;
-    }
-
-
-    @Column(nullable = false)
-    private boolean applicationScheduleReviewed;
+    @Embedded
+    @Getter(NONE)
+    private SourceObservation sourceObservation = SourceObservation.none();
 
     @Column(length = 2000)
     private String revisionEvidenceUrl;
 
-    private String previousLhPanId;
-
-    @Column(nullable = false)
-    private boolean lhPanIdReviewed;
+    @Embedded
+    @Getter(NONE)
+    private FollowedSource followedSource;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -149,24 +142,15 @@ public class Announcement {
     @Column(nullable = false)
     private LocalDate postedDate;
 
-    private LocalDate applicationStartDate;
-
-    private LocalDate applicationEndDate;
-
-    private LocalDate winnerAnnouncementDate;
+    /** 세 칸이 모두 비면 JPA가 null로 읽는다. {@link #schedule()}로 읽는다. */
+    @Embedded
+    @Getter(NONE)
+    private ApplicationSchedule applicationSchedule = ApplicationSchedule.empty();
 
     @Column(nullable = false)
     private String originalUrl;
 
     private String correctionCancellationReason;
-
-    private String lhPanId;
-
-    /**
-     * 공고 공급표(정본)를 처음 쓴 시각(PDF 보정·자동 공개·작업실 적용, 등록, JSON 등록). 비어 있으면 공급정보가 없는 공고다(기관 API의
-     * 공급 값은 쓰지 않는다). 한번 세우면 정본 행을 다 지워도 확정 전으로 돌아가지 않는다.
-     */
-    private Instant supplyConfirmedAt;
 
     @Column(nullable = false, updatable = false)
     private long viewCount;
@@ -182,11 +166,6 @@ public class Announcement {
     @CollectionTable(name = "announcement_reception_places", joinColumns = @JoinColumn(name = "announcement_id"))
     @OrderColumn(name = "display_order")
     private List<ReceptionPlace> receptionPlaces = new ArrayList<>();
-
-    @Enumerated(EnumType.STRING)
-    @ColumnDefault("'PUBLISHED'")
-    @Column(nullable = false, length = 20)
-    private AnnouncementReleaseStatus releaseStatus = AnnouncementReleaseStatus.PUBLISHED;
 
     private Announcement(
             String sourceAnnouncementIdentifier,
@@ -217,15 +196,14 @@ public class Announcement {
         validateRequired(recruitmentType, "모집유형");
         validateRequired(provider, "공급기관");
         validateRequired(postedDate, "게시일");
-        validateRequired(applicationStartDate, "접수 시작일");
-        validateRequired(applicationEndDate, "접수 종료일");
-        validateApplicationPeriod(applicationStartDate, applicationEndDate);
-        validateRequired(winnerAnnouncementDate, "당첨자 발표일");
+        ApplicationSchedule schedule = ApplicationSchedule.complete(applicationStartDate, applicationEndDate,
+                winnerAnnouncementDate);
         validateNotBlank(originalUrl, "원문 URL");
         validateNonNegative(viewCount, "조회수");
         validateNonNegativeIfPresent(actualCompetitionRate, "실제 경쟁률");
         validateNonNegativeIfPresent(predictedCompetitionRate, "예상 경쟁률");
         this.sourceAnnouncementIdentifier = sourceAnnouncementIdentifier;
+        this.followedSource = FollowedSource.of(SourceKey.parse(sourceAnnouncementIdentifier));
         this.previousSourceAnnouncementIdentifier = previousSourceAnnouncementIdentifier;
         this.previousAnnouncement = previousAnnouncement;
         this.name = name;
@@ -234,9 +212,7 @@ public class Announcement {
         this.recruitmentType = recruitmentType;
         this.provider = provider;
         this.postedDate = postedDate;
-        this.applicationStartDate = applicationStartDate;
-        this.applicationEndDate = applicationEndDate;
-        this.winnerAnnouncementDate = winnerAnnouncementDate;
+        this.applicationSchedule = schedule;
         this.originalUrl = originalUrl;
         this.correctionCancellationReason = correctionCancellationReason;
         this.viewCount = viewCount;
@@ -245,78 +221,9 @@ public class Announcement {
         this.receptionPlaces = receptionPlaces == null ? new ArrayList<>() : new ArrayList<>(receptionPlaces);
     }
 
-    /** 접수처 목록(공고문 순서). 바꾸려면 원천 갱신이나 {@link #reviseByAdmin}을 쓴다. */
+    /** 접수처 목록(공고문 순서). 바꾸려면 {@link #reviseByAdmin}을 쓴다. */
     public List<ReceptionPlace> getReceptionPlaces() {
         return List.copyOf(receptionPlaces);
-    }
-
-    public void confirmApplicationPeriod(LocalDate start, LocalDate end) {
-        if (start == null || end == null || end.isBefore(start)) {
-            throw new IllegalArgumentException("접수 기간이 올바르지 않습니다.");
-        }
-        applicationStartDate = start;
-        applicationEndDate = end;
-        applicationScheduleReviewed = true;
-    }
-
-    public void confirmLhRevision(Announcement previous, String previousPanId, String correctedPanId,
-            String evidenceUrl, String reason) {
-        if (previous == null || previous == this || previousPanId == null || correctedPanId == null
-                || previousPanId.equals(correctedPanId) || evidenceUrl == null || evidenceUrl.isBlank()) {
-            throw new IllegalArgumentException("정정 공고 연결과 공식 근거가 필요합니다.");
-        }
-        previous.confirmLhPanId(previousPanId);
-        confirmLhPanId(correctedPanId);
-        previousAnnouncement = previous;
-        previousSourceAnnouncementIdentifier = previous.getSourceAnnouncementIdentifier();
-        previousLhPanId = previousPanId;
-        revisionEvidenceUrl = evidenceUrl;
-        correctionCancellationReason = reason;
-        status = AnnouncementPublicationType.CORRECTION;
-    }
-
-    /**
-     * LH 공고목록과 SH·GH 게시판에는 정정·취소공고와 원공고를 잇는 값이 없어 정제가 공고명으로 찾은 원공고에 잇는다. 이미 이어졌거나
-     * 관리자가 손댄 공고는 바꾸지 않는다. 원공고가 LH 공고가 아니면 이전 LH 공고 ID는 비어 있다.
-     */
-    public boolean linkRevision(Announcement previous, AnnouncementPublicationType revisionType) {
-        if (revisionType == AnnouncementPublicationType.ORIGINAL || previous == null || previous == this) {
-            throw new IllegalArgumentException("정정·취소공고는 다른 이전 공고에만 이을 수 있습니다.");
-        }
-        if (previousAnnouncement != null || adminModified || adminDeleted) {
-            return false;
-        }
-        if (previous.descendsFrom(this)) {
-            throw new IllegalArgumentException("이 공고를 거쳐 이어진 공고를 이전 공고로 이으면 순환이 됩니다.");
-        }
-        status = revisionType;
-        previousAnnouncement = previous;
-        previousSourceAnnouncementIdentifier = previous.getSourceAnnouncementIdentifier();
-        previousLhPanId = previous.getLhPanId();
-        return true;
-    }
-
-    /**
-     * 이전 공고를 따라 올라가다 ancestor를 만나면 참이다. 이런 공고를 ancestor의 이전 공고로 고르면 서로를 가리키는 순환이 된다.
-     * 이전 공고는 지연 로딩 프록시라 식별자로 비교하고, 이미 저장된 순환이 있어도 끝나도록 지나온 공고를 기억한다.
-     */
-    public boolean descendsFrom(Announcement ancestor) {
-        Set<Long> visited = new HashSet<>();
-        for (Announcement current = previousAnnouncement; current != null && visited.add(current.getId());
-                current = current.getPreviousAnnouncement()) {
-            if (current.getId().equals(ancestor.getId())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void confirmLhPanId(String panId) {
-        if (lhPanIdReviewed && !Objects.equals(lhPanId, panId)) {
-            throw new IllegalArgumentException("확인된 LH 공고 원천을 바꿀 수 없습니다.");
-        }
-        lhPanId = panId;
-        lhPanIdReviewed = true;
     }
 
     public static Announcement create(
@@ -360,186 +267,301 @@ public class Announcement {
     }
 
     /**
-     * 원천에서 일정·유형을 다 읽지 못한 공고를 미확정으로 만든다. 원천이 읽은 일정 후보는 {@link #observeSourceSchedule}로 채운다.
-     * 사용자에게 보이지 않고, 관리자가 PDF 보정에서 단지를 확인하고 필수값을 채워 공개를 요청하면 공개된다.
+     * 원천에서 식별값만 읽은 공고를 미확정으로 만든다. 사용자에게 보이지 않고, 관리자가 PDF 보정에서 단지를 확인하고 필수값을 채워 공개를
+     * 요청하거나 자동 공개가 공고문으로 값을 정하면 공개된다.
      */
     public static Announcement createUnconfirmed(String sourceAnnouncementIdentifier, String name, AgencyCode provider,
             LocalDate postedDate, String originalUrl) {
         Announcement announcement = new Announcement();
         announcement.validateNotBlank(sourceAnnouncementIdentifier, "원천 공고 식별자");
-        SourceKey.parse(sourceAnnouncementIdentifier);
+        SourceKey key = SourceKey.parse(sourceAnnouncementIdentifier);
         announcement.validateNotBlank(name, "공고명");
         announcement.validateRequired(provider, "공급기관");
         announcement.validateRequired(postedDate, "게시일");
         announcement.validateNotBlank(originalUrl, "원문 URL");
         announcement.sourceAnnouncementIdentifier = sourceAnnouncementIdentifier;
+        announcement.followedSource = FollowedSource.of(key);
         announcement.name = name;
         announcement.status = AnnouncementPublicationType.ORIGINAL;
         announcement.provider = provider;
         announcement.postedDate = postedDate;
         announcement.originalUrl = originalUrl;
-        announcement.releaseStatus = AnnouncementReleaseStatus.UNCONFIRMED;
+        announcement.lifecycle = AnnouncementLifecycle.UNCONFIRMED;
         return announcement;
     }
 
+    /** 기관 원천으로 새 공고를 미확정으로 만들고 원천 값을 채운다. 기관과 관계없이 같은 규칙이고, 처음 만든 원천을 따른다. */
+    public static Announcement createFromSource(SourceKey key, AgencyCode provider,
+            AgencyAnnouncementSnapshot source) {
+        Announcement announcement = createUnconfirmed(key.value(), source.name(), provider, source.postedDate(),
+                source.originalUrl());
+        announcement.observeSource(source);
+        return announcement;
+    }
+
+    // ---- 공고 자체: 수명주기와 공개 ----
+
     public boolean isPublished() {
-        return releaseStatus == AnnouncementReleaseStatus.PUBLISHED;
+        return lifecycle.isPublic();
+    }
+
+    /** 원천 값을 따르는 상태인지. 따르지 않는 공고는 원천이 공고 값과 그에 딸린 행(일정 등)을 덮지 않고 다르면 원천 확인을 켠다. */
+    public boolean followsSource() {
+        return lifecycle.followsSource();
+    }
+
+    /** 저장소의 공개 상태 칸(`release_status`)과 같은 값. 수명주기에서 계산한다. */
+    public AnnouncementReleaseStatus getReleaseStatus() {
+        return lifecycle.releaseStatus();
     }
 
     /** 공개 공고가 반드시 가져야 하는 접수·발표 일정과 공급·모집유형을 모두 가졌는지 본다. */
     public boolean hasPublishRequirements() {
-        return applicationStartDate != null && applicationEndDate != null && winnerAnnouncementDate != null
-                && supplyType != null && recruitmentType != null;
+        return schedule().isComplete() && supplyType != null && recruitmentType != null;
     }
 
-    /** 관리자가 단지를 확인한 미확정 공고를 공개한다. 이번에 공개됐으면 true다. */
-    public boolean publish() {
+    /**
+     * 공개는 관리자가 단지를 확인했다는 뜻이라 휴지통이 아닌 단지가 하나는 이어져 있어야 한다. 보정 미리보기는 이을 단지로, 공개는 이은
+     * 단지로 같은 판단을 한다.
+     */
+    public static boolean confirmsComplex(Collection<HousingComplex> linkedComplexes) {
+        return linkedComplexes.stream().anyMatch(complex -> !complex.isAdminDeleted());
+    }
+
+    /** 단지를 확인한 공고를 공개한다. 공개는 곧 확정이다. 이번에 공개됐으면 true다. */
+    public boolean publish(Collection<HousingComplex> linkedComplexes) {
         if (isPublished()) {
             return false;
         }
         if (!hasPublishRequirements()) {
             throw new IllegalStateException("접수·발표 일정과 공급·모집유형을 모두 채운 뒤 공개할 수 있습니다.");
         }
-        releaseStatus = AnnouncementReleaseStatus.PUBLISHED;
+        if (!confirmsComplex(linkedComplexes)) {
+            throw new IllegalStateException("공개하려면 주택형을 삭제되지 않은 단지에 연결해야 합니다.");
+        }
+        lifecycle = lifecycle.published();
         return true;
+    }
+
+    /**
+     * 자동 공개가 공고문으로 값을 정해도 되는 공고다. 사람이 값을 정하지 않았고(관리자 수정·정본 확정 없음) 휴지통이 아니며, 확인할 원천 변경이
+     * 없고 취소공고가 아니어야 한다. 이미 공개된 공고도 이 조건이면 자동 확정한다.
+     */
+    public boolean allowsAutoPublication() {
+        return adminCorrection.isUntouched() && !adminDeleted && !sourceObservation.isReviewRequired()
+                && status != AnnouncementPublicationType.CANCELLATION;
     }
 
     public SourceKey sourceKey() {
         return SourceKey.parse(sourceAnnouncementIdentifier);
     }
 
-    /** 공고 값의 출처. LH 공고 ID가 붙은 공고는 처음 만든 원천과 관계없이 LH 공고 정제가 이어받는 LH 원천 공고다. */
+    /** 지금 따르는 원천. */
+    public SourceKey followedSource() {
+        return followedSource.key();
+    }
+
+    /** 이전 공고가 따르던 원천. 이전 공고를 잇지 않았으면 null이다. */
+    public SourceKey previousFollowedSource() {
+        return followedSource.previousKey();
+    }
+
+    public LocalDate getApplicationStartDate() {
+        return schedule().getApplicationStartDate();
+    }
+
+    public LocalDate getApplicationEndDate() {
+        return schedule().getApplicationEndDate();
+    }
+
+    public LocalDate getWinnerAnnouncementDate() {
+        return schedule().getWinnerAnnouncementDate();
+    }
+
+    /** 세 날짜가 모두 빈 공고는 JPA가 일정을 null로 읽으므로 빈 일정으로 바꿔 둔다. */
+    private ApplicationSchedule schedule() {
+        if (applicationSchedule == null) {
+            applicationSchedule = ApplicationSchedule.empty();
+        }
+        return applicationSchedule;
+    }
+
+    /** 공고 값의 출처. 처음 만든 원천과 관계없이 지금 따르는 원천이다. */
     public AnnouncementOrigin origin() {
-        if (lhPanId != null) {
-            return AnnouncementOrigin.of(SourceKey.lh(lhPanId));
-        }
-        return AnnouncementOrigin.of(sourceKey());
-    }
-
-    /** 공고 공급표(정본)가 쓰였음을 남긴다. 이미 확정한 공고는 처음 확정한 시각을 지킨다. */
-    public void confirmSupply(Instant now) {
-        if (supplyConfirmedAt == null) {
-            supplyConfirmedAt = now;
-        }
-    }
-
-    public boolean isSupplyConfirmed() {
-        return supplyConfirmedAt != null;
-    }
-
-    /** LH 공고목록·상세로 새 공고를 만든다. 원천 공고 식별자는 LH 공고 ID로 정하고 공급정보는 LH 원천 소유다. */
-    public static Announcement createFromLh(String panId, LhAnnouncementValues values) {
-        Announcement announcement = new Announcement(SourceKey.lh(panId).value(), null, null, values.name(),
-                AnnouncementPublicationType.ORIGINAL, values.supplyType(), values.recruitmentType(), AgencyCode.LH,
-                values.postedDate(), values.applicationStartDate(), values.applicationEndDate(),
-                values.winnerAnnouncementDate(), values.originalUrl(), null, 0, null, null, null);
-        announcement.lhPanId = panId;
-        return announcement;
+        return AnnouncementOrigin.of(followedSource());
     }
 
     /**
-     * LH 값으로 공고를 갱신한다. 관리자가 고치거나 정본을 확정한 공고는 덮지 않고 원천 값이 다르면 원천 검토 대상으로 표시한다. 휴지통
-     * 공고는 바꾸지 않는다.
-     * 관리자가 확정한 접수 기간·정정 연결·공고 상태와 원천에 없는 당첨자 발표일은 그대로 둔다.
+     * 이전 공고를 따라 올라가다 ancestor를 만나면 참이다. 이런 공고를 ancestor의 이전 공고로 고르면 서로를 가리키는 순환이 된다.
+     * 이전 공고는 지연 로딩 프록시라 식별자로 비교하고, 이미 저장된 순환이 있어도 끝나도록 지나온 공고를 기억한다.
      */
-    public boolean updateFromLh(LhAnnouncementValues values) {
-        Announcement incoming = new Announcement(sourceAnnouncementIdentifier, previousSourceAnnouncementIdentifier,
-                previousAnnouncement, values.name(), status, values.supplyType(), values.recruitmentType(),
-                AgencyCode.LH, values.postedDate(), unlessReviewed(values.applicationStartDate(), applicationStartDate),
-                unlessReviewed(values.applicationEndDate(), applicationEndDate),
-                Objects.requireNonNullElse(values.winnerAnnouncementDate(), winnerAnnouncementDate),
-                values.originalUrl(), correctionCancellationReason, viewCount, actualCompetitionRate,
-                predictedCompetitionRate, receptionPlaces);
-        if (keepsBasicInfo() && !adminDeleted && !hasSameSourceValues(incoming)) {
-            sourceReviewRequired = true;
+    public boolean descendsFrom(Announcement ancestor) {
+        Set<Long> visited = new HashSet<>();
+        for (Announcement current = previousAnnouncement; current != null && visited.add(current.getId());
+                current = current.getPreviousAnnouncement()) {
+            if (current.getId().equals(ancestor.getId())) {
+                return true;
+            }
         }
-        if (keepsBasicInfo() || adminDeleted || hasSameSourceValues(incoming)) {
+        return false;
+    }
+
+    public void moveToTrash(Instant now) {
+        adminDeleted = true;
+        adminCorrection.recordAdminChange(now);
+    }
+
+    public void restore(Instant now) {
+        adminDeleted = false;
+        adminCorrection.recordAdminChange(now);
+    }
+
+    // ---- 정제: 원천 관찰 ----
+
+    public boolean isSourceReviewRequired() {
+        return sourceObservation.isReviewRequired();
+    }
+
+    /**
+     * 기관 원천 값을 관찰한다. 규칙은 기관마다 같다. 휴지통 공고는 바꾸지 않는다. 원천을 따르는 상태(미확정)면 원천이 알려 준 기본정보·유형을
+     * 따르고, 일정을 주는 원천이면 일정 전체를 따른다(못 읽은 값은 비운다). 관리자가 일정을 확인했으면 일정은 지키고 다르면 원천 검토로 알린다.
+     * 확정 상태면 덮지 않고 원천이 알려 준 값이 다르면 원천 검토로 알린다. 정정 사유는 상태와 관계없이 관리자가 고치지 않고 정정 증빙으로 정하지
+     * 않았으면 원천을 따른다. 값을 바꿨으면 true다(정정 사유는 세지 않는다).
+     */
+    public boolean observeSource(AgencyAnnouncementSnapshot source) {
+        if (adminDeleted) {
             return false;
         }
-        applySourceValues(incoming);
+        followCorrectionReason(source.correctionReason());
+        Set<BasicInfoField> differing = differingKnownBasicInfo(source);
+        boolean scheduleDiffers = source.schedule() != null && schedule().differsFromKnown(source.schedule());
+        if (!followsSource()) {
+            if (!differing.isEmpty() || scheduleDiffers) {
+                sourceObservation.requireReview();
+            }
+            return false;
+        }
+        differing.forEach(field -> field.follow(this, source));
+        boolean scheduleChanged = followSchedule(source.schedule(), scheduleDiffers);
+        return scheduleChanged || !differing.isEmpty();
+    }
+
+    /** 원천이 알려 준(null·빈 값이 아닌) 기본정보 가운데 지금 값과 다른 칸. 원천이 모르는 값은 사람이 정한 값과 다르다고 보지 않는다. */
+    private Set<BasicInfoField> differingKnownBasicInfo(AgencyAnnouncementSnapshot source) {
+        Set<BasicInfoField> differing = EnumSet.noneOf(BasicInfoField.class);
+        for (BasicInfoField field : BasicInfoField.values()) {
+            if (field.differs(this, source)) {
+                differing.add(field);
+            }
+        }
+        return differing;
+    }
+
+    /** 일정을 주는 원천이면 일정을 묶음째 따른다. 관리자가 확인한 일정은 지키고 원천이 알려 준 날짜가 다르면 원천 확인을 켠다. */
+    private boolean followSchedule(AgencyAnnouncementSnapshot.Schedule source, boolean differsFromKnown) {
+        if (source == null) {
+            return false;
+        }
+        if (adminCorrection.protectsSchedule()) {
+            if (differsFromKnown) {
+                sourceObservation.requireReview();
+            }
+            return false;
+        }
+        return schedule().follow(source);
+    }
+
+    /** 원천이 주는 기본정보 칸. 칸마다 원천이 그 값을 알려 줬는지, 지금 값과 다른지, 따를 때 어떻게 바꾸는지를 한곳에 둔다. */
+    private enum BasicInfoField {
+        NAME {
+            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                return known(source.name()) && !source.name().equals(announcement.name);
+            }
+
+            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                announcement.name = source.name();
+            }
+        },
+        POSTED_DATE {
+            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                return source.postedDate() != null && !source.postedDate().equals(announcement.postedDate);
+            }
+
+            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                announcement.postedDate = source.postedDate();
+            }
+        },
+        ORIGINAL_URL {
+            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                return known(source.originalUrl()) && !source.originalUrl().equals(announcement.originalUrl);
+            }
+
+            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                announcement.originalUrl = source.originalUrl();
+            }
+        },
+        SUPPLY_TYPE {
+            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                return source.supplyType() != null && source.supplyType() != announcement.supplyType;
+            }
+
+            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                announcement.supplyType = source.supplyType();
+            }
+        },
+        RECRUITMENT_TYPE {
+            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                return source.recruitmentType() != null && source.recruitmentType() != announcement.recruitmentType;
+            }
+
+            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                announcement.recruitmentType = source.recruitmentType();
+            }
+        };
+
+        abstract boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source);
+
+        abstract void follow(Announcement announcement, AgencyAnnouncementSnapshot source);
+    }
+
+    private static boolean known(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    /** 관리자가 고칠 수 없는 정정 사유는 관리자가 기본정보를 고치지 않고 정정 증빙으로 정하지 않았으면 원천이 준 값을 따른다. */
+    private void followCorrectionReason(String sourceCorrectionReason) {
+        if (sourceCorrectionReason == null || !adminCorrection.followsSourceCorrectionReason()
+                || revisionEvidenceUrl != null) {
+            return;
+        }
+        correctionCancellationReason = sourceCorrectionReason;
+    }
+
+    /**
+     * LH 공고목록과 SH·GH 게시판에는 정정·취소공고와 원공고를 잇는 값이 없어 정제가 공고명으로 찾은 원공고에 잇는다. 이미 이어졌거나
+     * 관리자가 기본정보를 고쳤거나 휴지통인 공고는 바꾸지 않는다. 원공고가 LH 공고가 아니면 이전 LH 공고 ID는 비어 있다.
+     */
+    public boolean linkRevision(Announcement previous, AnnouncementPublicationType revisionType) {
+        if (revisionType == AnnouncementPublicationType.ORIGINAL || previous == null || previous == this) {
+            throw new IllegalArgumentException("정정·취소공고는 다른 이전 공고에만 이을 수 있습니다.");
+        }
+        if (previousAnnouncement != null || !adminCorrection.allowsAutoRevisionLink() || adminDeleted) {
+            return false;
+        }
+        if (previous.descendsFrom(this)) {
+            throw new IllegalArgumentException("이 공고를 거쳐 이어진 공고를 이전 공고로 이으면 순환이 됩니다.");
+        }
+        status = revisionType;
+        previousAnnouncement = previous;
+        previousSourceAnnouncementIdentifier = previous.getSourceAnnouncementIdentifier();
+        followedSource.recordPrevious(previous.followedSource());
         return true;
     }
 
-    /**
-     * GH·SH 원천 값으로 미확정 공고의 공고명·게시일·원문 URL을 맞춘다. 공개됐거나 관리자가 고치거나 정본을 확정한 공고는 덮지 않고, 원천 값이
-     * 다르면 원천 검토 대상으로 표시한다. 휴지통 공고는 바꾸지 않는다. 값을 바꿨으면 true다.
-     */
-    public boolean updateFromAgencySource(String name, LocalDate postedDate, String originalUrl) {
-        validateNotBlank(name, "공고명");
-        validateRequired(postedDate, "게시일");
-        validateNotBlank(originalUrl, "원문 URL");
-        boolean same = this.name.equals(name) && this.postedDate.equals(postedDate)
-                && this.originalUrl.equals(originalUrl);
-        if (same || adminDeleted) {
-            return false;
-        }
-        if (keepsBasicInfo() || isPublished()) {
-            sourceReviewRequired = true;
-            return false;
-        }
-        this.name = name;
-        this.postedDate = postedDate;
-        this.originalUrl = originalUrl;
-        return true;
-    }
-
-    /**
-     * 원천 본문에서 읽은 접수기간·당첨자 발표일 후보를 미확정 공고에 채운다. 관리자가 고치거나 일정을 확인하기 전까지는 원천이 이 값을
-     * 가지므로 원천을 따라 바꾸고(읽지 못한 값은 비운다), 그 뒤나 공개됐거나 정본을 확정한 공고는 덮지 않고 원천이 읽은 값이 다르면 원천 검토 대상으로
-     * 표시한다. 휴지통 공고는 바꾸지 않는다. 시작일이 종료일보다 늦은 기간은 버린다. 값을 바꿨으면 true다.
-     */
-    public boolean observeSourceSchedule(LocalDate startDate, LocalDate endDate, LocalDate winnerDate) {
-        if (startDate == null || endDate == null || endDate.isBefore(startDate)) {
-            startDate = null;
-            endDate = null;
-        }
-        boolean same = Objects.equals(applicationStartDate, startDate) && Objects.equals(applicationEndDate, endDate)
-                && Objects.equals(winnerAnnouncementDate, winnerDate);
-        if (same || adminDeleted) {
-            return false;
-        }
-        if (keepsBasicInfo() || applicationScheduleReviewed || isPublished()) {
-            // 원천이 읽지 못한 값은 관리자가 채운 값과 다르다고 보지 않는다.
-            boolean readDifferently = startDate != null && !startDate.equals(applicationStartDate)
-                    || endDate != null && !endDate.equals(applicationEndDate)
-                    || winnerDate != null && !winnerDate.equals(winnerAnnouncementDate);
-            sourceReviewRequired = sourceReviewRequired || readDifferently;
-            return false;
-        }
-        applicationStartDate = startDate;
-        applicationEndDate = endDate;
-        winnerAnnouncementDate = winnerDate;
-        return true;
-    }
-
-    /**
-     * 기관 게시판이 준 공급유형을 미확정 공고에 채운다. 관리자가 고치기 전까지는 원천을 따르고, 그 뒤나 공개됐거나 정본을 확정한 공고는 덮지 않고
-     * 원천 값이 다르면 원천 검토 대상으로 표시한다. 원천 유형을 알 수 없으면(null) 있던 값을 지우지 않는다. 값을 바꿨으면 true다.
-     */
-    public boolean observeSourceSupplyType(RentalType sourceSupplyType) {
-        if (sourceSupplyType == null || sourceSupplyType == supplyType || adminDeleted) {
-            return false;
-        }
-        if (keepsBasicInfo() || isPublished()) {
-            sourceReviewRequired = true;
-            return false;
-        }
-        supplyType = sourceSupplyType;
-        return true;
-    }
-
-    /**
-     * 기관 원천이 기본 정보(공고명·유형·게시일·일정·원문 URL·접수처 등)를 더는 덮지 않는 공고다. 관리자가 고쳤거나, 공고문으로 정본을
-     * 확정해 관리자가 공고문과 대조한 공고다. 원천 값이 달라지면 덮지 않고 원천 검토 대상으로 알린다.
-     */
-    private boolean keepsBasicInfo() {
-        return adminModified || isSupplyConfirmed();
-    }
-
-    /** 정본을 확정해 원천이 바꾸지 않는 행(LH 일정 등)이 원천과 달라졌음을 남긴다. 휴지통 공고는 표시하지 않는다. */
+    /** 원천이 바꾸지 않는 행(확정 공고의 LH 일정 등)이 원천과 달라졌음을 남긴다. 휴지통 공고는 표시하지 않는다. */
     public void requireSourceReview() {
         if (!adminDeleted) {
-            sourceReviewRequired = true;
+            sourceObservation.requireReview();
         }
     }
 
@@ -548,10 +570,60 @@ public class Announcement {
      * 자동 공개가 확인한 원천과 같으면 갱신이 켠 원천 검토 표시를 다시 끈다. 이미 확인한 차이는 원천이 다시 바뀔 때까지 알리지 않는다.
      */
     public void observeSourceValues(List<String> values) {
-        sourceFingerprint = fingerprint(values);
-        if (sourceFingerprint.equals(sourceReviewAcknowledgedFingerprint)) {
-            sourceReviewRequired = false;
+        sourceObservation.observe(values);
+    }
+
+    // ---- 보정: 관리자·공고문 확정 ----
+
+    public boolean isAdminModified() {
+        return adminCorrection.isAdminModified();
+    }
+
+    public Instant getAdminUpdatedAt() {
+        return adminCorrection.getAdminUpdatedAt();
+    }
+
+    public boolean isApplicationScheduleReviewed() {
+        return adminCorrection.isApplicationScheduleReviewed();
+    }
+
+    public Instant getSupplyConfirmedAt() {
+        return adminCorrection.getSupplyConfirmedAt();
+    }
+
+    public boolean isSupplyConfirmed() {
+        return adminCorrection.isSupplyConfirmed();
+    }
+
+    /** 공고 공급표(정본)가 쓰였음을 남긴다. 정본을 쓴 공고는 확정 상태가 된다. 이미 확정한 공고는 처음 확정한 시각을 지킨다. */
+    public void confirmSupply(Instant now) {
+        adminCorrection.confirmSupply(now);
+        lifecycle = lifecycle.confirmed();
+    }
+
+    public void confirmApplicationPeriod(LocalDate start, LocalDate end) {
+        schedule().confirmPeriod(start, end);
+        adminCorrection.confirmApplicationSchedule();
+    }
+
+    /**
+     * 공식 근거로 이 공고가 previous의 정정공고이고, 두 공고가 각각 previousSource·correctedSource 원천 공고를 따른다고 확인한다. 확인한
+     * 원천은 정제가 다른 원천으로 바꾸지 않는다.
+     */
+    public void confirmSourceRevision(Announcement previous, SourceKey previousSource, SourceKey correctedSource,
+            String evidenceUrl, String reason) {
+        if (previous == null || previous == this || previousSource == null || correctedSource == null
+                || previousSource.equals(correctedSource) || evidenceUrl == null || evidenceUrl.isBlank()) {
+            throw new IllegalArgumentException("정정 공고 연결과 공식 근거가 필요합니다.");
         }
+        previous.followedSource.confirm(previousSource);
+        followedSource.confirm(correctedSource);
+        previousAnnouncement = previous;
+        previousSourceAnnouncementIdentifier = previous.getSourceAnnouncementIdentifier();
+        followedSource.recordPrevious(previousSource);
+        revisionEvidenceUrl = evidenceUrl;
+        correctionCancellationReason = reason;
+        status = AnnouncementPublicationType.CORRECTION;
     }
 
     /**
@@ -562,12 +634,8 @@ public class Announcement {
         if (adminDeleted) {
             throw new IllegalStateException("휴지통에서 복구한 뒤 확인해 주세요.");
         }
-        if (!sourceReviewRequired) {
-            throw new IllegalStateException("확인할 원천 변경이 없습니다.");
-        }
-        sourceReviewAcknowledgedFingerprint = sourceFingerprint;
-        sourceReviewRequired = false;
-        adminUpdatedAt = now;
+        sourceObservation.acknowledge();
+        adminCorrection.recordAdminChange(now);
     }
 
     /**
@@ -575,43 +643,12 @@ public class Announcement {
      * 원천이 다시 바뀔 때까지 원천 검토로 알리지 않는다.
      */
     public void acknowledgeSourceAsOfNotice() {
-        sourceReviewAcknowledgedFingerprint = sourceFingerprint;
-    }
-
-    private static String fingerprint(List<String> values) {
-        String joined = String.join("\u001e", values.stream().map(value -> Objects.toString(value, "")).toList());
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(joined.getBytes(StandardCharsets.UTF_8)));
-        }
-        catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
-    }
-
-    /**
-     * 관리자가 고치지 않은 확정 공고의 정정 사유를 원천 값으로 맞춘다. 정정 증빙으로 사유를 확정했거나 원천이 사유를 주지 않으면 그대로
-     * 둔다. 값을 바꿨으면 true다.
-     */
-    private boolean followsSourceCorrectionReason(String sourceCorrectionReason) {
-        if (adminModified || adminDeleted || revisionEvidenceUrl != null || sourceCorrectionReason == null
-                || sourceCorrectionReason.equals(correctionCancellationReason)) {
-            return false;
-        }
-        correctionCancellationReason = sourceCorrectionReason;
-        return true;
-    }
-
-    private LocalDate unlessReviewed(LocalDate source, LocalDate current) {
-        if (applicationScheduleReviewed) {
-            return current;
-        }
-        return source;
+        sourceObservation.acknowledgeAsOfNotice();
     }
 
     /** 관리자가 공급정보를 보고 저장했다(정본 확정은 공급표 쓰기가 한다). */
     public void recordAdminSupplyChange(Instant now) {
-        adminUpdatedAt = now;
+        adminCorrection.recordAdminChange(now);
     }
 
     /**
@@ -619,28 +656,30 @@ public class Announcement {
      * 공고문으로 확인한 공급이 없는데도 확정된 공고가 된다. 공급표를 쓰면 쓰기가 확정한다.
      */
     public void recordAdminDocumentReview(Instant now) {
-        adminUpdatedAt = now;
+        adminCorrection.recordAdminChange(now);
     }
 
     /** 접수 일정은 공급정보가 아니므로 공급 확정을 바꾸지 않는다. */
     public void recordAdminScheduleChange(Instant now) {
-        adminUpdatedAt = now;
+        adminCorrection.recordAdminChange(now);
     }
 
     public void validateAdminRevision(Announcement incoming) {
         if (adminDeleted) {
             throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");
         }
-        if (lhPanIdReviewed && incoming.provider != provider) {
+        if (followedSource.isConfirmed() && incoming.provider != provider) {
             throw new IllegalArgumentException("원천 확인된 공고의 공급기관은 변경할 수 없습니다.");
         }
-        if (applicationScheduleReviewed && (!applicationStartDate.equals(incoming.applicationStartDate)
-                || !applicationEndDate.equals(incoming.applicationEndDate))) {
+        if (adminCorrection.protectsSchedule() && !schedule().samePeriodAs(incoming.schedule())) {
             throw new IllegalArgumentException("검증된 접수 일정은 일정 관리에서 수정해 주세요.");
         }
     }
 
-    /** 관리자 보정 값으로 기본정보를 바꾼다. 미확정 공고의 공개는 단지를 확인한 PDF 보정에서 {@link #publish()}로 한다. */
+    /**
+     * 관리자 보정 값으로 기본정보를 바꾼다. 고친 공고는 확정 상태가 되어 원천이 더는 덮지 않는다. 미확정 공고의 공개는 단지를 확인한 PDF
+     * 보정에서 {@link #publish}로 한다.
+     */
     public void reviseByAdmin(Announcement incoming, Instant now) {
         validateAdminRevision(incoming);
         name = incoming.name;
@@ -648,43 +687,12 @@ public class Announcement {
         recruitmentType = incoming.recruitmentType;
         provider = incoming.provider;
         postedDate = incoming.postedDate;
-        applicationStartDate = incoming.applicationStartDate;
-        applicationEndDate = incoming.applicationEndDate;
-        winnerAnnouncementDate = incoming.winnerAnnouncementDate;
+        schedule().replaceWith(incoming.schedule());
         originalUrl = incoming.originalUrl;
         replaceReceptionPlaces(incoming.receptionPlaces);
-        adminModified = true;
-        sourceReviewRequired = false;
-        adminUpdatedAt = now;
-    }
-
-    private boolean hasSameSourceValues(Announcement incoming) {
-        return Objects.equals(previousSourceAnnouncementIdentifier, incoming.previousSourceAnnouncementIdentifier)
-                && Objects.equals(previousAnnouncement, incoming.previousAnnouncement)
-                && name.equals(incoming.name)
-                && status == incoming.status
-                && supplyType == incoming.supplyType
-                && recruitmentType == incoming.recruitmentType
-                && provider == incoming.provider
-                && postedDate.equals(incoming.postedDate)
-                && Objects.equals(applicationStartDate, incoming.applicationStartDate)
-                && Objects.equals(applicationEndDate, incoming.applicationEndDate)
-                && Objects.equals(winnerAnnouncementDate, incoming.winnerAnnouncementDate)
-                && originalUrl.equals(incoming.originalUrl)
-                && Objects.equals(correctionCancellationReason, incoming.correctionCancellationReason)
-                && hasSameReceptionPlaces(incoming.receptionPlaces);
-    }
-
-    private boolean hasSameReceptionPlaces(List<ReceptionPlace> incoming) {
-        if (receptionPlaces.size() != incoming.size()) {
-            return false;
-        }
-        for (int index = 0; index < incoming.size(); index++) {
-            if (!receptionPlaces.get(index).hasSameValues(incoming.get(index))) {
-                return false;
-            }
-        }
-        return true;
+        adminCorrection.reviseBasicInfo(now);
+        sourceObservation.clearReview();
+        lifecycle = lifecycle.confirmed();
     }
 
     /** 관리되는 목록을 바꾸지 않고 내용만 갈아 끼운다(Hibernate가 추적하는 컬렉션을 유지한다). */
@@ -695,48 +703,6 @@ public class Announcement {
         List<ReceptionPlace> copy = List.copyOf(incoming);
         receptionPlaces.clear();
         receptionPlaces.addAll(copy);
-    }
-
-    private void applySourceValues(Announcement incoming) {
-        previousSourceAnnouncementIdentifier = incoming.previousSourceAnnouncementIdentifier;
-        previousAnnouncement = incoming.previousAnnouncement;
-        name = incoming.name;
-        status = incoming.status;
-        supplyType = incoming.supplyType;
-        recruitmentType = incoming.recruitmentType;
-        provider = incoming.provider;
-        postedDate = incoming.postedDate;
-        applicationStartDate = incoming.applicationStartDate;
-        applicationEndDate = incoming.applicationEndDate;
-        winnerAnnouncementDate = incoming.winnerAnnouncementDate;
-        originalUrl = incoming.originalUrl;
-        correctionCancellationReason = incoming.correctionCancellationReason;
-        replaceReceptionPlaces(incoming.receptionPlaces);
-    }
-
-    /**
-     * LH 상세로 LH 공고 ID와 정정 사유를 보강한다. 접수처는 공고문 PDF에서만 읽으므로 LH가 준 접수처는 쓰지 않는다. 관리자가 고칠 수 없는
-     * 정정 사유는 정본만 확정한 공고에서 계속 원천을 따른다. 값을 바꿨으면 true다.
-     */
-    public boolean enrichFromLh(String panId, String correctionReason) {
-        if (keepsBasicInfo() || adminDeleted) {
-            return followsSourceCorrectionReason(correctionReason);
-        }
-        if (lhPanIdReviewed && !Objects.equals(lhPanId, panId)) {
-            throw new IllegalArgumentException("확인된 LH 공고의 원천을 바꿀 수 없습니다.");
-        }
-        if (revisionEvidenceUrl != null) {
-            correctionReason = correctionCancellationReason;
-        }
-        String ownedCorrectionReason = correctionReason == null
-                ? correctionCancellationReason
-                : correctionReason;
-        if (Objects.equals(lhPanId, panId) && Objects.equals(correctionCancellationReason, ownedCorrectionReason)) {
-            return false;
-        }
-        lhPanId = panId;
-        correctionCancellationReason = ownedCorrectionReason;
-        return true;
     }
 
     public static Announcement create(
@@ -897,9 +863,4 @@ public class Announcement {
         }
     }
 
-    private void validateApplicationPeriod(LocalDate startDate, LocalDate endDate) {
-        if (endDate.isBefore(startDate)) {
-            throw new IllegalArgumentException("접수 종료일은 접수 시작일보다 빠를 수 없다.");
-        }
-    }
 }

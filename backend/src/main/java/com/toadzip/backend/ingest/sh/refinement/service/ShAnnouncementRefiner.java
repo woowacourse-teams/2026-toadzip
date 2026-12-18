@@ -1,7 +1,9 @@
 package com.toadzip.backend.ingest.sh.refinement.service;
 
 import com.toadzip.backend.ingest.refinement.domain.BoardRefinementOutcome;
+import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.refinement.domain.BoardRevisionName;
@@ -42,28 +44,31 @@ class ShAnnouncementRefiner {
         if (existing.isPresent() && existing.get().isAdminDeleted()) {
             return BoardRefinementOutcome.TRASHED;
         }
+        List<String> sourceValues = new ArrayList<>(List.of(String.valueOf(source.getTitle()),
+                String.valueOf(source.getRegisteredDate()), String.valueOf(source.getOriginalUrl())));
+        // SH 게시판은 본문이 있을 때만 일정을 읽고, 공급유형·모집유형·정정 사유는 주지 않는다.
+        AgencyAnnouncementSnapshot.Schedule schedule = null;
+        if (source.getBodyText() != null) {
+            ShAnnouncementBodyValues values = bodyParser.parse(source.getBodyText());
+            schedule = new AgencyAnnouncementSnapshot.Schedule(values.applicationStartDate(),
+                    values.applicationEndDate(), values.winnerAnnouncementDate());
+            sourceValues.addAll(List.of(String.valueOf(values.applicationStartDate()),
+                    String.valueOf(values.applicationEndDate()), String.valueOf(values.winnerAnnouncementDate())));
+        }
+        AgencyAnnouncementSnapshot snapshot = new AgencyAnnouncementSnapshot(source.getTitle(),
+                source.getRegisteredDate(), source.getOriginalUrl(), null, null, schedule, null);
         BoardRefinementOutcome outcome = BoardRefinementOutcome.CREATED;
         Announcement announcement;
         if (existing.isEmpty()) {
-            announcement = announcements.save(Announcement.createUnconfirmed(source.getSourceKey(), source.getTitle(),
-                    AgencyCode.SH, source.getRegisteredDate(), source.getOriginalUrl()));
+            announcement = announcements.save(Announcement.createFromSource(SourceKey.parse(source.getSourceKey()),
+                    AgencyCode.SH, snapshot));
         }
         else {
             announcement = existing.get();
             outcome = BoardRefinementOutcome.UNCHANGED;
         }
         boolean reviewBefore = announcement.isSourceReviewRequired();
-        boolean changed = announcement.updateFromAgencySource(source.getTitle(), source.getRegisteredDate(),
-                source.getOriginalUrl());
-        List<String> sourceValues = new ArrayList<>(List.of(String.valueOf(source.getTitle()),
-                String.valueOf(source.getRegisteredDate()), String.valueOf(source.getOriginalUrl())));
-        if (source.getBodyText() != null) {
-            ShAnnouncementBodyValues values = bodyParser.parse(source.getBodyText());
-            changed |= announcement.observeSourceSchedule(values.applicationStartDate(), values.applicationEndDate(),
-                    values.winnerAnnouncementDate());
-            sourceValues.addAll(List.of(String.valueOf(values.applicationStartDate()),
-                    String.valueOf(values.applicationEndDate()), String.valueOf(values.winnerAnnouncementDate())));
-        }
+        boolean changed = announcement.observeSource(snapshot);
         announcement.observeSourceValues(sourceValues);
         if (source.getAttachments() != null) {
             attachmentWriter.write(announcement, attachments(JSON.readTree(source.getAttachments())));

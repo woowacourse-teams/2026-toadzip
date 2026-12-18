@@ -6,7 +6,9 @@ import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.domain.AnnouncementHousingComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
+import com.toadzip.backend.announcement.domain.AnnouncementPublished;
 import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrection.Apply;
 import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrection.AttachmentChange;
@@ -29,7 +31,6 @@ import com.toadzip.backend.announcement.repository.AnnouncementScheduleRepositor
 import com.toadzip.backend.announcement.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementSourceFailures;
-import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
 import jakarta.validation.Validator;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -40,6 +41,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -70,7 +72,7 @@ public class AnnouncementJsonCorrectionService {
     private final List<AnnouncementSourceFailures> sourceFailures;
     private final ObjectMapper json;
     private final Validator validator;
-    private final NotificationOutboxRepository notificationOutbox;
+    private final ApplicationEventPublisher events;
     private final AnnouncementHousingComplexRepository links;
     private final HousingComplexRepository complexes;
     private final AnnouncementComplexNames complexNames;
@@ -366,32 +368,24 @@ public class AnnouncementJsonCorrectionService {
         return kept + "미확정 공고입니다. 공개를 요청하지 않았으므로 적용해도 사용자에게 보이지 않습니다.";
     }
 
-    /**
-     * 공개는 관리자가 단지를 확인했다는 뜻이므로, 남는 주택형 중 삭제되지 않은 단지에 연결된 주택형이 있어야 한다.
-     * 저장한 뒤의 같은 판단은 {@link #linkedToComplex}가 하므로 규칙을 바꾸면 둘을 함께 고친다.
-     */
+    /** 남는 주택형이 이을 단지로 공개 조건({@link Announcement#confirmsComplex})을 미리 본다. */
     private void verifyLinkedToComplex(SupplySheetView planned) {
         var complexIds = planned.housingTypes().stream().map(SupplySheetView.HousingType::housingComplexId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
-        boolean linked = complexes.findAllById(complexIds).stream().anyMatch(complex -> !complex.isAdminDeleted());
-        if (!linked) {
+        if (!Announcement.confirmsComplex(complexes.findAllById(complexIds))) {
             throw new IllegalArgumentException("공개하려면 주택형을 삭제되지 않은 단지에 연결해야 합니다.");
         }
     }
 
     /** 공개와 새 공고 알림 적재는 여기서만 함께 일어난다. 적용한 결과로 다시 확인해 미리보기와 어긋나면 저장하지 않는다. */
     private void publish(Announcement announcement) {
-        if (!linkedToComplex(announcement)) {
+        var linked = links.findAllByAnnouncementId(announcement.getId()).stream()
+                .map(AnnouncementHousingComplex::getHousingComplex).toList();
+        if (!Announcement.confirmsComplex(linked)) {
             throw new AdminDataConflictException("단지 연결이 미리보기와 달라졌습니다. 다시 미리보기 하세요.");
         }
-        announcement.publish();
-        notificationOutbox.appendNewAnnouncement(announcement);
-    }
-
-    /** 저장된 공급행으로 하는 {@link #verifyLinkedToComplex}와 같은 판단이다. */
-    private boolean linkedToComplex(Announcement announcement) {
-        return links.findAllByAnnouncementId(announcement.getId()).stream()
-                .anyMatch(link -> !link.getHousingComplex().isAdminDeleted());
+        announcement.publish(linked);
+        events.publishEvent(new AnnouncementPublished(announcement));
     }
 
     private void writeEvents(Announcement announcement, List<EventChange> planned) {

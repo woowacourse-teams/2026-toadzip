@@ -353,7 +353,7 @@ class IngestFailureReviewControllerIntegrationTest {
         long sh = announcement("SH:101", "ORIGINAL", null);
         long lhOriginal = announcement("LH-original", "ORIGINAL", null);
         long lhCorrection = announcement("LH-correction", "CORRECTION", lhOriginal);
-        jdbc.sql("UPDATE announcements SET lh_pan_id = '2026000123' WHERE id IN (:ids)")
+        jdbc.sql("UPDATE announcements SET followed_source_key = 'LH:2026000123' WHERE id IN (:ids)")
                 .param("ids", List.of(lhOriginal, lhCorrection)).update();
         refinementFailure("SH", "SH:101", "SH:101", null, "SOURCE_REFINEMENT_FAILED", "2026-10-02T03:00:00Z");
         refinementFailure("LH", "01:06:10:2026000123", null, "2026000123", "SOURCE_REFINEMENT_FAILED",
@@ -558,11 +558,11 @@ class IngestFailureReviewControllerIntegrationTest {
         return jdbc.sql("""
                 INSERT INTO announcements (source_announcement_identifier, name, status, previous_announcement_id,
                     supply_type, recruitment_type, provider, posted_date, application_start_date, application_end_date,
-                    winner_announcement_date, original_url, application_schedule_reviewed, lh_pan_id_reviewed,
-                    view_count)
+                    winner_announcement_date, original_url, application_schedule_reviewed, followed_source_confirmed,
+                    view_count, followed_source_key)
                 VALUES (:identifier, '모집 공고', :status, :previous, 'HAPPY_HOUSING', 'NEW', 'LH',
                     '2026-01-01', '2026-01-01', '2026-01-02', '2026-01-03', 'https://official.test',
-                    FALSE, FALSE, 0) RETURNING id
+                    FALSE, FALSE, 0, :identifier) RETURNING id
                 """).param("identifier", identifier).param("status", status).param("previous", previousId)
                 .query(Long.class).single();
     }
