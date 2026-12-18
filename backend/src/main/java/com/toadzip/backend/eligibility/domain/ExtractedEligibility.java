@@ -12,10 +12,12 @@ import java.util.Map;
  * evidencePath는 같은 추출 결과의 근거 목록(evidence)에서 이 항목의 근거를 찾는 경로다.
  */
 public record ExtractedEligibility(
-        Group common, List<Route> routes, List<Exclusion> exclusions, Map<String, Quote> quotes) {
+        Group common, List<Route> routes, List<Exclusion> exclusions, Map<String, Quote> quotes,
+        List<UnknownKind> unknownKinds) {
     public ExtractedEligibility {
         routes = EligibilityContent.immutable(routes);
         exclusions = EligibilityContent.immutable(exclusions);
+        unknownKinds = EligibilityContent.immutable(unknownKinds);
         // 근거 ID 순서와 '묶음의 첫 근거'가 실행마다 같도록 원래 순서를 지킨다.
         quotes = Collections.unmodifiableMap(new LinkedHashMap<>(quotes));
     }
@@ -128,4 +130,7 @@ public record ExtractedEligibility(
     public record Exclusion(String title, String body, String evidencePath) {}
 
     public record Quote(int page, String quote) {}
+
+    /** 계약에 없어 UNKNOWN으로 읽은 요건·가산 종류의 원래 표기와, 추출 결과에서 그 값이 있던 자리. */
+    public record UnknownKind(String written, String path) {}
 }

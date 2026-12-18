@@ -3,6 +3,8 @@ package com.toadzip.backend.eligibility.service;
 import com.toadzip.backend.announcement.dto.response.SavedAnnouncementPdfExtraction;
 import com.toadzip.backend.announcement.service.AnnouncementPdfExtractionService;
 import com.toadzip.backend.eligibility.domain.EligibilityContent;
+import com.toadzip.backend.eligibility.domain.ExtractedEligibility;
+import com.toadzip.backend.eligibility.domain.ExtractedEligibility.UnknownKind;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.Document;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.Source;
@@ -29,6 +31,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @PreAuthorize("hasRole('ADMIN')")
 public class EligibilityExtractionDraftService {
+    private static final Logger log = LoggerFactory.getLogger(EligibilityExtractionDraftService.class);
+    private static final int MAX_LOGGED_KIND = 64;
     private final AnnouncementPdfExtractionService extractions;
     private final ExtractedEligibilityReader reader;
     private final EligibilityDraftSourceRepository sources;
@@ -85,9 +91,10 @@ public class EligibilityExtractionDraftService {
                         "추출한 PDF(" + latest.fileName() + ")가 공고 첨부에 없어 원문 주소를 알 수 없습니다. 공고 첨부의 PDF로 추출해 주세요."));
         LocalDate referenceDate = sources.postedDate(announcementId).orElseThrow(() ->
                 new EligibilityDraftUnavailableException("모집공고일이 없어 신청자격 기준일을 정할 수 없습니다. 공고 정보를 먼저 채워 주세요."));
-        ExtractedEligibilityDraft.Draft draft = ExtractedEligibilityDraft.build(source(latest, url, referenceDate,
+        Source source = source(latest, url, referenceDate,
                 draftUnits.units(announcementId).stream().map(this::normalized).toList(),
-                path -> !unconfirmedRequirements.contains(path)));
+                path -> !unconfirmedRequirements.contains(path));
+        ExtractedEligibilityDraft.Draft draft = ExtractedEligibilityDraft.build(source);
         try {
             RuleSet saved = ruleSets.save(announcementId,
                     new SaveDraft(request.expectedDraftId(), request.expectedRevision(), draft.content()));
@@ -95,9 +102,11 @@ public class EligibilityExtractionDraftService {
             if (!ruleSets.publishable(announcementId)) {
                 List<String> notices = new ArrayList<>(draft.notices());
                 notices.add("공고가 아직 공개 전이라 신청자격은 저장만 했습니다. 공고를 공개한 뒤 보정을 다시 적용하면 사용자에게 반영됩니다.");
+                warnUnknownKinds(announcementId, source.eligibility());
                 return new ExtractionDraft(saved, false, List.copyOf(notices));
             }
             RuleSet published = ruleSets.publish(announcementId, new DraftVersion(saved.id(), saved.revision()));
+            warnUnknownKinds(announcementId, source.eligibility());
             return new ExtractionDraft(published, true, draft.notices());
         } catch (InvalidEligibilityException invalid) {
             // 작성 규칙을 통과하지 못한 초안은 저장·공개하지 않는다. 관리자가 할 일을 이유와 함께 알린다.
@@ -115,6 +124,23 @@ public class EligibilityExtractionDraftService {
         return ExtractedEligibilityDraft.preview(source(latest,
                 sources.attachmentUrl(announcementId, latest.fileName()).orElse(null),
                 sources.postedDate(announcementId).orElse(null), List.of(), path -> true));
+    }
+
+    /**
+     * 계약에 없는 종류의 요건·가산은 판정에서 빠진다. 어느 공고에서 얼마나 빠지는지 셀 수 있게, 초안을 저장할 때 한 번 남긴다.
+     * 저장하지 않는 미리보기에서는 남기지 않는다.
+     */
+    private static void warnUnknownKinds(long announcementId, ExtractedEligibility eligibility) {
+        for (UnknownKind unknown : eligibility.unknownKinds()) {
+            log.warn("event=eligibility.extraction.unknown_kind announcementId={} kind={} path={}", announcementId,
+                    loggable(unknown.written()), unknown.path());
+        }
+    }
+
+    /** 모델이 쓴 값이라 줄바꿈 같은 제어 문자를 지우고 길이를 줄여 기록한다. */
+    static String loggable(String written) {
+        String cleaned = written.replaceAll("\\p{Cntrl}", " ");
+        return cleaned.length() <= MAX_LOGGED_KIND ? cleaned : cleaned.substring(0, MAX_LOGGED_KIND);
     }
 
     private SavedAnnouncementPdfExtraction latest(long announcementId, String pdfSha256) {

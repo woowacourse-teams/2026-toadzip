@@ -9,11 +9,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.toadzip.backend.eligibility.service.EligibilityExtractionDraftService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
@@ -323,6 +329,33 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
                 }
             }
             assertThat(direct).as("경로 %s의 직접 확인", id).isTrue();
+        }
+    }
+
+    @Test
+    void 계약에_없는_종류의_요건은_초안을_저장할_때만_공고와_함께_기록한다() throws Exception {
+        long announcement = notice(true);
+        jdbc.update("UPDATE ai_jobs SET result = jsonb_set(result, '{json}', to_jsonb(replace(result->>'json',"
+                + " '\"kind\":\"NO_HOUSE\"', '\"kind\":\"PET_OWNER\"'))) WHERE announcement_id = ?", announcement);
+        Logger logger = (Logger) LoggerFactory.getLogger(EligibilityExtractionDraftService.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            // 저장하지 않는 미리보기는 몇 번을 열어도 기록하지 않는다.
+            mvc.perform(get(admin(announcement) + "/from-extraction/preview").param("pdfSha256", SHA)
+                    .with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
+            assertThat(logs.list).isEmpty();
+
+            fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk());
+
+            assertThat(logs.list).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(event.getFormattedMessage()).isEqualTo("event=eligibility.extraction.unknown_kind"
+                        + " announcementId=" + announcement + " kind=PET_OWNER path=eligibility.common.requirements[0]");
+            });
+        } finally {
+            logger.detachAppender(logs);
         }
     }
 

@@ -26,4 +26,12 @@ class EligibilityExtractionDraftServiceTest {
         assertThat(EligibilityExtractionDraftService.regionCodes(CATALOG, "중구")).isEmpty();
         assertThat(EligibilityExtractionDraftService.regionCodes(CATALOG, "서울특별시 중구")).containsExactly("11140");
     }
+
+    @Test
+    void 기록하는_종류_이름은_제어_문자를_지우고_길이를_줄인다() {
+        String logged = EligibilityExtractionDraftService.loggable("A\nforged line " + "x".repeat(200));
+
+        assertThat(logged).startsWith("A forged line").doesNotContain("\n").hasSize(64);
+        assertThat(EligibilityExtractionDraftService.loggable("PET_OWNER")).isEqualTo("PET_OWNER");
+    }
 }

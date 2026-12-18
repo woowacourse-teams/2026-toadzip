@@ -944,7 +944,7 @@ class ExtractedEligibilityDraftTest {
     /** 주어진 경로와, 그 경로 대상을 모두 담은 공급행 하나로 만든 초안. 공통 요건은 기본 픽스처와 같다. */
     private static EligibilityContent draft(Map<String, Quote> quotes, List<Route> routes, List<Target> targets) {
         Source base = source(quotes, null, List.of());
-        ExtractedEligibility eligibility = new ExtractedEligibility(base.eligibility().common(), routes, List.of(), quotes);
+        ExtractedEligibility eligibility = new ExtractedEligibility(base.eligibility().common(), routes, List.of(), quotes, List.of());
         List<Unit> units = List.of(new Unit("1", "인천석남", "21A", new BigDecimal("21.00"), 10L, 20L, "행복주택",
                 List.of("28237"), targets));
         EligibilityContent content = ExtractedEligibilityDraft.build(new Source(base.referenceDate(), base.document(), units,
@@ -956,7 +956,7 @@ class ExtractedEligibilityDraftTest {
     /** 주어진 경로와 공급행들로 만든 초안. 공통 요건은 기본 픽스처와 같다. */
     private static EligibilityContent draft(Map<String, Quote> quotes, List<Route> routes, Collection<Unit> units) {
         Source base = source(quotes, null, List.of());
-        ExtractedEligibility eligibility = new ExtractedEligibility(base.eligibility().common(), routes, List.of(), quotes);
+        ExtractedEligibility eligibility = new ExtractedEligibility(base.eligibility().common(), routes, List.of(), quotes, List.of());
         EligibilityContent content = ExtractedEligibilityDraft.build(new Source(base.referenceDate(), base.document(),
                 List.copyOf(units), eligibility, base.incomeTables(), base.regionCodes())).content();
         validate(content);
@@ -988,7 +988,7 @@ class ExtractedEligibilityDraftTest {
                         new Qualification("주거급여 수급자", "「주거급여법」", "수급권자 또는 수급자", WELFARE + ".qualifications[0]"),
                         new Qualification("생계급여 수급자", null, "수급자", WELFARE + ".qualifications[1]")))),
                 new Route("사라진 대상", List.of(), new Group(MISSING, List.of(), List.of())));
-        ExtractedEligibility eligibility = new ExtractedEligibility(common, routes, List.of(), quotes);
+        ExtractedEligibility eligibility = new ExtractedEligibility(common, routes, List.of(), quotes, List.of());
         List<Unit> units = customUnits != null ? customUnits : List.of(
                 new Unit("1", "인천석남", "21A", new BigDecimal("21.00"), 10L, 20L, "행복주택", List.of("28237"), List.of(
                         new Target("청년", 10), new Target("신혼부부·한부모가족", 5), new Target("주거급여  수급자", 3))),

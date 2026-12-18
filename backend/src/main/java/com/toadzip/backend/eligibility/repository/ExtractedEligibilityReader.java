@@ -12,6 +12,7 @@ import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Quote;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Requirement;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.RequirementKind;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Route;
+import com.toadzip.backend.eligibility.domain.ExtractedEligibility.UnknownKind;
 import com.toadzip.backend.eligibility.exception.EligibilityDraftUnavailableException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -19,8 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -32,9 +31,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 public class ExtractedEligibilityReader {
-    private static final Logger log = LoggerFactory.getLogger(ExtractedEligibilityReader.class);
     private static final int MAX_TARGET_TEXT = 255;
-    private static final int MAX_LOGGED_KIND = 64;
     private final ObjectMapper json;
 
     public ExtractedEligibilityReader(ObjectMapper json) {
@@ -53,6 +50,7 @@ public class ExtractedEligibilityReader {
             throw new EligibilityDraftUnavailableException(
                     "이 추출 결과에는 신청자격이 없습니다. 신청자격 추출을 지원하는 워커로 PDF를 다시 추출해 주세요.");
         }
+        List<UnknownKind> unknownKinds = new ArrayList<>();
         List<Route> routes = new ArrayList<>();
         Map<String, SupplyTarget> sheetTargets = sheetTargets(tree.path("data").path("supplySheet").path("targets"));
         JsonNode targets = eligibility.path("targets");
@@ -62,7 +60,7 @@ public class ExtractedEligibilityReader {
                     texts(target.path("supplyTargetKeys")).stream().map(sheetTargets::get).filter(Objects::nonNull)
                             .distinct().toList(),
                     SupplyTargetGroup.known(texts(target.path("groups"))),
-                    group(target, "eligibility.targets[" + index + "]")));
+                    group(target, "eligibility.targets[" + index + "]", unknownKinds)));
         }
         List<Exclusion> exclusions = new ArrayList<>();
         JsonNode items = eligibility.path("exclusions");
@@ -70,15 +68,15 @@ public class ExtractedEligibilityReader {
             exclusions.add(new Exclusion(text(items.get(index), "title"), text(items.get(index), "body"),
                     "eligibility.exclusions[" + index + "]"));
         }
-        return new ExtractedEligibility(group(eligibility.path("common"), "eligibility.common"), routes, exclusions,
-                quotes(tree.path("evidence")));
+        return new ExtractedEligibility(group(eligibility.path("common"), "eligibility.common", unknownKinds), routes,
+                exclusions, quotes(tree.path("evidence")), unknownKinds);
     }
 
-    private static Group group(JsonNode node, String path) {
+    private static Group group(JsonNode node, String path, List<UnknownKind> unknownKinds) {
         List<Requirement> requirements = new ArrayList<>();
         JsonNode items = node.path("requirements");
         for (int index = 0; index < items.size(); index++) {
-            requirements.add(requirement(items.get(index), path + ".requirements[" + index + "]"));
+            requirements.add(requirement(items.get(index), path + ".requirements[" + index + "]", unknownKinds));
         }
         List<Qualification> qualifications = new ArrayList<>();
         JsonNode values = node.path("qualifications");
@@ -101,7 +99,7 @@ public class ExtractedEligibilityReader {
         return result;
     }
 
-    private static Requirement requirement(JsonNode node, String path) {
+    private static Requirement requirement(JsonNode node, String path, List<UnknownKind> unknownKinds) {
         Map<Long, Integer> extra = new LinkedHashMap<>();
         for (JsonNode item : node.path("householdSizeExtraPercent")) {
             if (item.path("householdSize").isIntegralNumber() && item.path("percent").isIntegralNumber()
@@ -110,46 +108,43 @@ public class ExtractedEligibilityReader {
             }
         }
         List<Adjustment> adjustments = new ArrayList<>();
-        for (JsonNode item : node.path("adjustments")) {
-            Optional.ofNullable(text(item, "kind"))
-                    .ifPresent(kind -> adjustments.add(new Adjustment(adjustmentKind(kind, path), text(item, "asWritten"))));
+        JsonNode added = node.path("adjustments");
+        for (int index = 0; index < added.size(); index++) {
+            JsonNode item = added.get(index);
+            String at = path + ".adjustments[" + index + "]";
+            Optional.ofNullable(text(item, "kind")).ifPresent(kind -> adjustments.add(
+                    new Adjustment(adjustmentKind(kind, at, unknownKinds), text(item, "asWritten"))));
         }
         List<Requirement> options = new ArrayList<>();
         JsonNode values = node.path("options");
         for (int index = 0; index < values.size(); index++) {
-            options.add(requirement(values.get(index), path + ".options[" + index + "]"));
+            options.add(requirement(values.get(index), path + ".options[" + index + "]", unknownKinds));
         }
-        return new Requirement(requirementKind(text(node, "kind"), path), text(node, "scope"),
+        return new Requirement(requirementKind(text(node, "kind"), path, unknownKinds), text(node, "scope"),
                 integer(node, "minimum"), integer(node, "maximum"), integer(node, "minimumMonths"),
                 text(node, "incomeStandard"), integer(node, "incomeBaseYear"), integer(node, "percent"), extra, adjustments,
                 node.path("maximumKrw").isIntegralNumber() ? node.path("maximumKrw").asLong() : null,
                 texts(node.path("regions")), texts(node.path("familyTypes")), options, text(node, "asWritten"), path);
     }
 
-    /** 종류가 없으면 기타(OTHER)다. 계약에 없는 종류는 UNKNOWN으로 두고, 얼마나 들어오는지 셀 수 있게 기록한다. */
-    private static RequirementKind requirementKind(String written, String path) {
+    /** 종류가 없으면 기타(OTHER)다. 계약에 없는 종류는 UNKNOWN으로 두고, 원래 표기와 자리를 결과에 남긴다. */
+    private static RequirementKind requirementKind(String written, String path, List<UnknownKind> unknownKinds) {
         if (written == null) {
             return RequirementKind.OTHER;
         }
         RequirementKind kind = RequirementKind.of(written);
         if (kind == RequirementKind.UNKNOWN) {
-            log.warn("Unknown eligibility requirement kind: kind={}, path={}", loggable(written), path);
+            unknownKinds.add(new UnknownKind(written, path));
         }
         return kind;
     }
 
-    private static AdjustmentKind adjustmentKind(String written, String path) {
+    private static AdjustmentKind adjustmentKind(String written, String path, List<UnknownKind> unknownKinds) {
         AdjustmentKind kind = AdjustmentKind.of(written);
         if (kind == AdjustmentKind.UNKNOWN) {
-            log.warn("Unknown eligibility adjustment kind: kind={}, path={}", loggable(written), path);
+            unknownKinds.add(new UnknownKind(written, path));
         }
         return kind;
-    }
-
-    /** 모델이 쓴 값이라 줄바꿈 같은 제어 문자를 지우고 길이를 줄여 기록한다. */
-    private static String loggable(String written) {
-        String cleaned = written.replaceAll("\\p{Cntrl}", " ");
-        return cleaned.length() <= MAX_LOGGED_KIND ? cleaned : cleaned.substring(0, MAX_LOGGED_KIND);
     }
 
     private static Map<String, Quote> quotes(JsonNode evidence) {
