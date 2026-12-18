@@ -26,12 +26,15 @@ import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
+import com.toadzip.backend.ingest.pipeline.job.DataPipelineJob;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -50,6 +53,7 @@ class GhAnnouncementRefinementIntegrationTest {
 
     @Autowired private BoardAnnouncementRefinementService refinement;
     @Autowired private GhAnnouncementRefiner refiner;
+    @Autowired private List<DataPipelineJob> jobs;
     @Autowired private GhAnnouncementCollectionService collection;
     @Autowired private GhAnnouncementSourceRepository sources;
     @Autowired private ExternalDataCollectionFailureRepository failures;
@@ -324,6 +328,24 @@ class GhAnnouncementRefinementIntegrationTest {
                 SELECT total_household_count FROM agency_complexes c JOIN announcements a ON a.id = c.announcement_id
                 WHERE a.source_announcement_identifier = 'GH:801' AND c.source_complex_name = '다산 센트럴파크6단지'
                 """, Integer.class)).isNull();
+    }
+
+    @Test
+    void 파이프라인_GH_실행은_실행마다_단지_색인을_새로_만들어_앞_실행_뒤에_등록한_단지도_고른다() {
+        DataPipelineJob job = jobs.stream()
+                .filter(candidate -> candidate.step() == DataPipelineStep.COLLECT_REFINE_GH_ANNOUNCEMENTS)
+                .findFirst().orElseThrow();
+        collect(ROW);
+        job.run();
+        assertThat(linkedComplexes("GH:801")).containsEntry("다산 센트럴파크6단지", null);
+
+        long dasan = complex("다산 센트럴파크 6단지", "경기도 남양주시 다산순환로 20", "4136010100161070000", "GH",
+                "NATIONAL_RENTAL");
+        collect(ROW, new Row("803", "국민임대", "다산 국민임대주택 추가 예비입주자 모집공고", "2026-07-12"));
+        job.run();
+
+        // 미리 고르기는 새로 만든 준비 단지에만 하므로 두 번째 실행에서 새로 들어온 공고로 확인한다.
+        assertThat(linkedComplexes("GH:803")).containsEntry("다산 센트럴파크6단지", dasan);
     }
 
     @Test
