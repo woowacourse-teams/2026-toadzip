@@ -6,6 +6,7 @@ import static lombok.AccessLevel.PROTECTED;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
@@ -19,8 +20,11 @@ import java.time.Instant;
 import java.util.Objects;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 /**
  * 기관(LH·GH) 공고 상세가 알려 준 준비 단지 하나. 정제가 기관 API 값으로 만들고 고치며, 공고문(PDF)으로 확정하는 공고 단지
@@ -32,7 +36,7 @@ import org.hibernate.annotations.OnDeleteAction;
 @Table(name = "agency_complexes", uniqueConstraints = @UniqueConstraint(
         name = "uk_agency_complexes_name", columnNames = {"announcement_id", "source_complex_name"}))
 @NoArgsConstructor(access = PROTECTED)
-@jakarta.persistence.EntityListeners(org.springframework.data.jpa.domain.support.AuditingEntityListener.class)
+@EntityListeners(AuditingEntityListener.class)
 public class AgencyComplex {
 
     @Id
@@ -53,7 +57,7 @@ public class AgencyComplex {
     private Integer totalHouseholdCount;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("true")
+    @ColumnDefault("true")
     private boolean presentInSource;
 
     @ManyToOne(fetch = LAZY)
@@ -68,9 +72,9 @@ public class AgencyComplex {
 
     private Instant linkedAt;
 
-    @org.springframework.data.annotation.CreatedDate
+    @CreatedDate
     @Column(nullable = false, updatable = false)
-    @org.hibernate.annotations.ColumnDefault("CURRENT_TIMESTAMP")
+    @ColumnDefault("CURRENT_TIMESTAMP")
     private Instant createdAt;
 
     public static AgencyComplex observe(Announcement announcement, String name, String roadAddress,

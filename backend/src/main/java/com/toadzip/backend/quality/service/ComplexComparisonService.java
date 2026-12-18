@@ -38,6 +38,7 @@ import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
@@ -138,7 +139,7 @@ public class ComplexComparisonService {
         complexes.flush();
         var after = response(complex);
         Map<String, Object> recorded = new LinkedHashMap<>(json.convertValue(after.current(),
-                new tools.jackson.core.type.TypeReference<Map<String, Object>>() { }));
+                new TypeReference<Map<String, Object>>() { }));
         recorded.put("comparisonEvidence", Map.of("note", request.evidenceNote(), "sources", before.sources()));
         record(id, "UPDATE_COMPARED", actor, before.current(), recorded);
         return after;

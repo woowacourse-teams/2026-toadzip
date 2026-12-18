@@ -18,6 +18,7 @@ import com.toadzip.backend.notification.repository.UserNotificationRepository;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -183,7 +184,7 @@ class NotificationApiIntegrationTest {
         mvc.perform(post(ENDPOINT + "/delete").with(user("101").roles("USER"))
                         .contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isForbidden());
         long foreign = notification(102);
-        for (String invalid : java.util.List.of("{}", "{\"ids\":[]}", "{\"ids\":[\"-1\"]}",
+        for (String invalid : List.of("{}", "{\"ids\":[]}", "{\"ids\":[\"-1\"]}",
                 "{\"ids\":[\"1\"],\"deleteThrough\":\"1\"}")) {
             mvc.perform(post(ENDPOINT + "/delete").with(user("101").roles("USER")).with(csrf())
                             .contentType(MediaType.APPLICATION_JSON).content(invalid)).andExpect(status().isBadRequest());
@@ -216,6 +217,6 @@ class NotificationApiIntegrationTest {
         fixtures.link(announcement, fixtures.complex("11140", "1114010100"));
         long eventId = fixtures.event(announcement);
         return notifications.insertAllIfAbsent(eventId, announcement.getId(), announcement.getName(),
-                java.util.List.of(new NotificationRecipient(userId, null)), NOW).getFirst();
+                List.of(new NotificationRecipient(userId, null)), NOW).getFirst();
     }
 }

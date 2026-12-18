@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.notification.NotificationFixtures;
 import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -103,7 +104,7 @@ class NotificationMaterializationIntegrationTest {
         fixtures.subscribe(115, "REGION", "11", NOW.minusSeconds(60));
         fixtures.subscribe(116, "REGION", "26", NOW.minusSeconds(60));
         jdbc.update("UPDATE notification_subscriptions SET active=false WHERE user_id=114");
-        jdbc.update("UPDATE notification_subscriptions SET expires_at=? WHERE user_id=115", java.sql.Timestamp.from(NOW));
+        jdbc.update("UPDATE notification_subscriptions SET expires_at=? WHERE user_id=115", Timestamp.from(NOW));
         assertThat(service.materializeNextPage(NOW, 200)).isEqualTo(2);
         assertThat(jdbc.queryForList("SELECT user_id FROM user_notifications ORDER BY user_id", Long.class))
                 .containsExactly(111L, 112L);

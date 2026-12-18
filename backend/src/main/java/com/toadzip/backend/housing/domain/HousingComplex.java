@@ -5,14 +5,21 @@ import static lombok.AccessLevel.PROTECTED;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Objects;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Getter
 @Entity
@@ -24,38 +31,38 @@ import lombok.NoArgsConstructor;
         )
 )
 @NoArgsConstructor(access = PROTECTED)
-@jakarta.persistence.EntityListeners(org.springframework.data.jpa.domain.support.AuditingEntityListener.class)
+@EntityListeners(AuditingEntityListener.class)
 public class HousingComplex {
 
-    @org.springframework.data.annotation.CreatedDate
+    @CreatedDate
     @Column(updatable = false)
-    @org.hibernate.annotations.ColumnDefault("CURRENT_TIMESTAMP")
-    private java.time.Instant createdAt;
+    @ColumnDefault("CURRENT_TIMESTAMP")
+    private Instant createdAt;
 
-    @jakarta.persistence.Version
-    @org.hibernate.annotations.ColumnDefault("0")
+    @Version
+    @ColumnDefault("0")
     private long version;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean adminModified;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean adminDeleted;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean sourceReviewRequired;
 
-    private java.time.Instant adminUpdatedAt;
+    private Instant adminUpdatedAt;
 
-    public void moveToTrash(java.time.Instant now) {
+    public void moveToTrash(Instant now) {
         adminDeleted = true;
         adminUpdatedAt = now;
     }
 
-    public void restore(java.time.Instant now) {
+    public void restore(Instant now) {
         adminDeleted = false;
         adminUpdatedAt = now;
     }
@@ -305,7 +312,7 @@ public class HousingComplex {
         return changed;
     }
 
-    public void reviseByAdmin(HousingComplex incoming, java.time.Instant now) {
+    public void reviseByAdmin(HousingComplex incoming, Instant now) {
         if (adminDeleted) {
             throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");
         }
@@ -325,7 +332,7 @@ public class HousingComplex {
         recentOneYearMoveOutCount = moveOutCount;
     }
 
-    public void noteHousingTypeRevisionByAdmin(java.time.Instant now) {
+    public void noteHousingTypeRevisionByAdmin(Instant now) {
         if (adminDeleted) {
             throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");
         }
@@ -333,7 +340,7 @@ public class HousingComplex {
     }
 
     public boolean updateRentalPriceRange(RentalPriceRange incoming) {
-        if (java.util.Objects.equals(rentalPriceRange, incoming)) {
+        if (Objects.equals(rentalPriceRange, incoming)) {
             return false;
         }
         rentalPriceRange = incoming;
@@ -344,14 +351,14 @@ public class HousingComplex {
         return name.equals(incoming.name)
                 && supplyType.equals(incoming.supplyType)
                 && address.hasSameValues(incoming.address)
-                && java.util.Objects.equals(totalHouseholdCount, incoming.totalHouseholdCount)
+                && Objects.equals(totalHouseholdCount, incoming.totalHouseholdCount)
                 && provider.equals(incoming.provider)
-                && java.util.Objects.equals(completionDate, incoming.completionDate)
-                && java.util.Objects.equals(heatingType, incoming.heatingType)
-                && java.util.Objects.equals(housingType, incoming.housingType)
-                && java.util.Objects.equals(corridorType, incoming.corridorType)
-                && java.util.Objects.equals(elevatorInstalled, incoming.elevatorInstalled)
-                && java.util.Objects.equals(parkingSpaceCount, incoming.parkingSpaceCount);
+                && Objects.equals(completionDate, incoming.completionDate)
+                && Objects.equals(heatingType, incoming.heatingType)
+                && Objects.equals(housingType, incoming.housingType)
+                && Objects.equals(corridorType, incoming.corridorType)
+                && Objects.equals(elevatorInstalled, incoming.elevatorInstalled)
+                && Objects.equals(parkingSpaceCount, incoming.parkingSpaceCount);
     }
 
     private void applyMyHomeValues(HousingComplex incoming) {

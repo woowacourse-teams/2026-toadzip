@@ -2,7 +2,9 @@ package com.toadzip.backend.admin.controller;
 
 import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.domain.ApplicationScheduleState;
 import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.PdfExtractionJob;
 import com.toadzip.backend.announcement.domain.PdfExtractionSource;
@@ -25,9 +27,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -140,7 +144,7 @@ class AdminOperationsControllerIntegrationTest {
         mockMvc.perform(get("/api/admin/announcements").param("attention", "SUPPLY_MISSING")
                         .with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items[*].name", org.hamcrest.Matchers.containsInAnyOrder(
+                .andExpect(jsonPath("$.data.items[*].name", Matchers.containsInAnyOrder(
                         "확정 후 공급행 없음", "확정 후 모두 제외")));
     }
 
@@ -164,7 +168,7 @@ class AdminOperationsControllerIntegrationTest {
                         .with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1))
                 .andExpect(jsonPath("$.data.items[0].announcement.attentionReasons",
-                        org.hamcrest.Matchers.containsInAnyOrder("SCHEDULE_MISSING", "UNCONFIRMED")));
+                        Matchers.containsInAnyOrder("SCHEDULE_MISSING", "UNCONFIRMED")));
     }
 
     @Test
@@ -189,9 +193,9 @@ class AdminOperationsControllerIntegrationTest {
                         .param("id", notice.getId()).update();
             }
             if (index == 4) {
-                entities.persist(com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule.verified(
+                entities.persist(AnnouncementApplicationSchedule.verified(
                         notice, null, null,
-                        com.toadzip.backend.announcement.domain.ApplicationScheduleState.CONDITIONAL,
+                        ApplicationScheduleState.CONDITIONAL,
                         "잔여 세대", LocalDate.now(clock), LocalDate.now(clock).plusDays(1), null, null,
                         "https://example.com/notice", null));
                 AnnouncementStateChanges.confirmCurrentApplicationPeriod(notice);
@@ -204,17 +208,17 @@ class AdminOperationsControllerIntegrationTest {
         entities.clear();
         String overview = mockMvc.perform(get("/api/admin/operations/announcements")
                 .with(user("admin").roles("ADMIN"))).andReturn().getResponse().getContentAsString();
-        for (String state : java.util.List.of("BEFORE_APPLICATION", "APPLYING", "CLOSED", "CONDITIONAL",
+        for (String state : List.of("BEFORE_APPLICATION", "APPLYING", "CLOSED", "CONDITIONAL",
                 "CANCELLED", "UNKNOWN")) {
-            int expected = com.jayway.jsonpath.JsonPath.read(overview, "$.data.statuses." + state);
+            int expected = JsonPath.read(overview, "$.data.statuses." + state);
             mockMvc.perform(get("/api/admin/announcements").param("applicationStatus", state)
                     .with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.totalElements").value(expected));
         }
-        for (String reason : java.util.List.of("ANY", "SCHEDULE_MISSING", "SUPPLY_MISSING", "UNCONFIRMED")) {
+        for (String reason : List.of("ANY", "SCHEDULE_MISSING", "SUPPLY_MISSING", "UNCONFIRMED")) {
             String path = "$.data.reasons." + reason;
             if (reason.equals("ANY")) { path = "$.data.attention"; }
-            int expected = com.jayway.jsonpath.JsonPath.read(overview, path);
+            int expected = JsonPath.read(overview, path);
             mockMvc.perform(get("/api/admin/announcements").param("attention", reason)
                     .with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.totalElements").value(expected));
@@ -292,13 +296,13 @@ class AdminOperationsControllerIntegrationTest {
         mockMvc.perform(get("/api/admin/operations/collections").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.sources[?(@.agency=='LH')].lastSuccessAt")
-                        .value(org.hamcrest.Matchers.contains("2026-11-06T01:00:00Z")))
+                        .value(Matchers.contains("2026-11-06T01:00:00Z")))
                 .andExpect(jsonPath("$.data.sources[?(@.agency=='LH')].latestStatus")
-                        .value(org.hamcrest.Matchers.contains("FAILED")))
+                        .value(Matchers.contains("FAILED")))
                 .andExpect(jsonPath("$.data.sources[?(@.agency=='SH')].lastSuccessAt")
-                        .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())))
+                        .value(Matchers.contains(Matchers.nullValue())))
                 .andExpect(jsonPath("$.data.sources[?(@.agency=='SH')].latestStatus")
-                        .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())));
+                        .value(Matchers.contains(Matchers.nullValue())));
     }
 
     @Test
@@ -309,9 +313,9 @@ class AdminOperationsControllerIntegrationTest {
         mockMvc.perform(get("/api/admin/operations/collections").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.sources[?(@.agency=='LH')].latestStatus")
-                        .value(org.hamcrest.Matchers.contains("COMPLETED")))
+                        .value(Matchers.contains("COMPLETED")))
                 .andExpect(jsonPath("$.data.sources[?(@.agency=='LH')].lastSuccessAt")
-                        .value(org.hamcrest.Matchers.contains("2026-11-06T01:00:00Z")));
+                        .value(Matchers.contains("2026-11-06T01:00:00Z")));
     }
 
     @Test
@@ -467,7 +471,7 @@ class AdminOperationsControllerIntegrationTest {
         entities.persist(execution);
         entities.flush();
         jdbc.sql("UPDATE data_pipeline_executions SET status = :status, finished_at = :at WHERE id = :id")
-                .param("status", status).param("at", Instant.parse(at).atOffset(java.time.ZoneOffset.UTC))
+                .param("status", status).param("at", Instant.parse(at).atOffset(ZoneOffset.UTC))
                 .param("id", execution.getId()).update();
     }
 

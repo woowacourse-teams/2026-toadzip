@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class IngestFailureReviewControllerIntegrationTest {
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private UserRepository privacyPermissionUsers;
 
     private String privacyPermissionMemberId() {

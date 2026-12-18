@@ -347,7 +347,7 @@ public class AnnouncementJsonCorrectionService {
         var errors = validator.validate(value);
         if (!errors.isEmpty()) {
             throw new IllegalArgumentException(errors.stream().map(error -> error.getPropertyPath() + ": "
-                    + error.getMessage()).sorted().collect(java.util.stream.Collectors.joining(" / ")));
+                    + error.getMessage()).sorted().collect(Collectors.joining(" / ")));
         }
     }
 

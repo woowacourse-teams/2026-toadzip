@@ -13,14 +13,19 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures.Row;
 import com.toadzip.backend.ingest.collection.fixture.ShAnnouncementFixtures;
+import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementExternalRepository;
+import com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -73,7 +78,7 @@ class BoardRevisionLinkingIntegrationTest {
     @Test
     void 원공고가_뒤_페이지에서_나중에_정제돼도_실행_끝에서_정정공고를_잇는다() {
         // 첫 페이지의 정정공고를 정제할 때는 원공고가 아직 없고, 둘째 페이지의 원공고가 정제된 뒤 마무리에서 잇는다.
-        List<Row> first = new java.util.ArrayList<>();
+        List<Row> first = new ArrayList<>();
         first.add(row("802", "[정정공고] " + TITLE, "2026-07-12"));
         for (int index = 0; index < 9; index++) {
             first.add(row("81" + index, "다른 공고 " + index, "2026-07-11"));
@@ -172,7 +177,7 @@ class BoardRevisionLinkingIntegrationTest {
 
     @Test
     void SH는_뒤_정정_표시로_정정공고를_알아보고_원공고에_잇는다() {
-        var list = org.jsoup.Jsoup.parse(ShAnnouncementFixtures.mainList());
+        var list = Jsoup.parse(ShAnnouncementFixtures.mainList());
         var template = list.selectFirst("#listTb tbody > tr").clone();
         list.selectFirst("#listTb tbody").empty();
         for (String[] post : new String[][] {{"100", "주택 입주자 모집", "2026-10-08"},
@@ -194,14 +199,14 @@ class BoardRevisionLinkingIntegrationTest {
 
     @Test
     void 호출_제한으로_수집이_멈춘_뒤에도_이미_정제한_정정공고를_마무리에서_잇는다() {
-        List<Row> first = new java.util.ArrayList<>();
+        List<Row> first = new ArrayList<>();
         first.add(row("802", "[정정공고] " + TITLE, "2026-07-12"));
         for (int index = 0; index < 9; index++) {
             first.add(row("81" + index, "다른 공고 " + index, "2026-07-11"));
         }
         // 둘째 페이지 목록은 받았지만 원공고 상세에서 429가 나므로 원공고는 정제되지 않는다. 그래도 마무리는 예외 없이 돈다.
         when(external.fetchDetail(RENTAL_HOUSE, "801", "01"))
-                .thenThrow(com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException.rateLimited("호출 제한"));
+                .thenThrow(ExternalDataRequestException.rateLimited("호출 제한"));
         var accepted = runPagesWithoutDetails(first, List.of(row("801", TITLE, "2026-07-10")));
 
         assertThat(accepted.status()).isEqualTo(DataPipelineExecutionStatus.COMPLETED_WITH_SKIPS);
@@ -245,12 +250,12 @@ class BoardRevisionLinkingIntegrationTest {
         assertThat(previousOf("GH:802")).isNull();
     }
 
-    private com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse run(Row... rows) {
+    private DataPipelineExecutionResponse run(Row... rows) {
         return runPages(List.of(rows), List.of());
     }
 
     /** 목록이 한 페이지(10건)보다 길면 첫 페이지 뒤 나머지는 둘째 페이지에 있다. */
-    private com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse runPages(List<Row> first, List<Row> second) {
+    private DataPipelineExecutionResponse runPages(List<Row> first, List<Row> second) {
         int total = first.size() + second.size();
         when(external.fetchList(RENTAL_HOUSE, 1))
                 .thenReturn(GhAnnouncementFixtures.list(RENTAL_HOUSE, 1, total, first.toArray(Row[]::new)));
@@ -258,7 +263,7 @@ class BoardRevisionLinkingIntegrationTest {
             when(external.fetchList(RENTAL_HOUSE, 2))
                     .thenReturn(GhAnnouncementFixtures.list(RENTAL_HOUSE, 2, total, second.toArray(Row[]::new)));
         }
-        for (Row row : java.util.stream.Stream.concat(first.stream(), second.stream()).toList()) {
+        for (Row row : Stream.concat(first.stream(), second.stream()).toList()) {
             when(external.fetchDetail(RENTAL_HOUSE, row.pbancNo(), "01"))
                     .thenReturn(GhAnnouncementFixtures.detail(RENTAL_HOUSE, row));
         }
@@ -267,7 +272,7 @@ class BoardRevisionLinkingIntegrationTest {
         return query.find(accepted.executionId());
     }
 
-    private com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse runPagesWithoutDetails(
+    private DataPipelineExecutionResponse runPagesWithoutDetails(
             List<Row> first, List<Row> second) {
         int total = first.size() + second.size();
         when(external.fetchList(RENTAL_HOUSE, 1))

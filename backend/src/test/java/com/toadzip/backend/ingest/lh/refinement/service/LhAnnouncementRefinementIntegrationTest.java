@@ -54,14 +54,19 @@ import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
+import jakarta.persistence.EntityManager;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -104,7 +109,7 @@ class LhAnnouncementRefinementIntegrationTest {
     @Autowired private TransactionTemplate transactions;
     @Autowired private JdbcClient jdbc;
     @Autowired private AnnouncementSupplies supplies;
-    @Autowired private jakarta.persistence.EntityManager entities;
+    @Autowired private EntityManager entities;
     @MockitoSpyBean private NotificationOutboxRepository outbox;
     @MockitoSpyBean private LhScheduleAttachmentWriter scheduleWriter;
 
@@ -386,7 +391,7 @@ class LhAnnouncementRefinementIntegrationTest {
         inTransaction(() -> assertThat(announcements.findAllByLhPanIdOrderByIdAsc("P0").getFirst()
                 .getPreviousAnnouncement()).isNull());
         run.refineBundle(List.of("P1"), List.of(sourceKeyOf("P1")));
-        run.finish(java.time.Instant.MAX, List.of("P0", "P1"), true);
+        run.finish(Instant.MAX, List.of("P0", "P1"), true);
 
         var report = run.report();
         assertThat(report.linkedRevisionCount()).isOne();
@@ -413,7 +418,7 @@ class LhAnnouncementRefinementIntegrationTest {
         run.refineBundle(List.of(first), List.of(sourceKeyOf(first)));
         run.refineBundle(List.of(second), List.of(sourceKeyOf(second)));
         // 마무리는 이어지지 않은 정정공고를 다시 잇는다. 자기를 이전 공고로 둔 공고를 고르면 순환이 된다.
-        run.finish(java.time.Instant.MAX, List.of(first, second), true);
+        run.finish(Instant.MAX, List.of(first, second), true);
         refinement.refineAll();
 
         inTransaction(() -> {
@@ -577,8 +582,8 @@ class LhAnnouncementRefinementIntegrationTest {
                 jdbc.sql(new String(new ClassPathResource("db/migration/V20261016_01__quality_comparison_workflow.sql")
                         .getInputStream().readAllBytes(), StandardCharsets.UTF_8)).update();
             }
-            catch (java.io.IOException failure) {
-                throw new java.io.UncheckedIOException(failure);
+            catch (IOException failure) {
+                throw new UncheckedIOException(failure);
             }
         }
         return missing;
@@ -600,7 +605,7 @@ class LhAnnouncementRefinementIntegrationTest {
                             quotas(sheet, cell),
                             sheet.lease(cell).map(lease -> lease.amounts().rentalDeposit().toBigInteger() + ":"
                                     + lease.amounts().monthlyRent().toBigInteger()).orElse("")))
-                            .collect(java.util.stream.Collectors.joining(",")))).toList();
+                            .collect(Collectors.joining(",")))).toList();
         });
     }
 

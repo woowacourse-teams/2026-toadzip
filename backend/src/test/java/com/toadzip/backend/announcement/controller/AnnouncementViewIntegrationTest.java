@@ -16,16 +16,19 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -77,9 +80,9 @@ class AnnouncementViewIntegrationTest {
                     decided_at,expires_at,created_at,updated_at)
                 VALUES (?,?,'GRANTED',1,?,?,?, ?,?,?)
                 """, UUID.randomUUID(), memberId, notices.currentVersion("ANALYTICS_NOTICE"),
-                notices.requiredAnalyticsScope(), java.sql.Timestamp.from(clock.instant()),
-                java.sql.Timestamp.from(clock.instant().plusSeconds(86400 * 10)),
-                java.sql.Timestamp.from(clock.instant()), java.sql.Timestamp.from(clock.instant()));
+                notices.requiredAnalyticsScope(), Timestamp.from(clock.instant()),
+                Timestamp.from(clock.instant().plusSeconds(86400 * 10)),
+                Timestamp.from(clock.instant()), Timestamp.from(clock.instant()));
     }
 
     @AfterEach
@@ -110,7 +113,7 @@ class AnnouncementViewIntegrationTest {
         switch (state) {
             case "MISSING" -> jdbc.update("DELETE FROM privacy_analytics_consents WHERE user_id = ?", memberId);
             case "EXPIRED" -> jdbc.update("UPDATE privacy_analytics_consents SET expires_at = ? WHERE user_id = ?",
-                    java.sql.Timestamp.from(clock.instant()), memberId);
+                    Timestamp.from(clock.instant()), memberId);
             case "OLD_SCOPE" -> jdbc.update("""
                     UPDATE privacy_analytics_consents SET notice_version = 'analytics-2026-10-09-v1',
                         scope_version = 'analytics-scope-1' WHERE user_id = ?
@@ -208,7 +211,7 @@ class AnnouncementViewIntegrationTest {
     void 대문자_UUID도_같은_브라우저로_집계한다() throws Exception {
         String viewer = "abcdefab-cdef-4abc-8def-abcdefabcdef";
         record(announcementId, viewer).andExpect(status().isOk());
-        record(announcementId, viewer.toUpperCase(java.util.Locale.ROOT)).andExpect(status().isOk());
+        record(announcementId, viewer.toUpperCase(Locale.ROOT)).andExpect(status().isOk());
         assertEquals(1, count());
     }
 
@@ -251,7 +254,7 @@ class AnnouncementViewIntegrationTest {
         try (var executor = Executors.newFixedThreadPool(12)) {
             CountDownLatch ready = new CountDownLatch(12);
             CountDownLatch start = new CountDownLatch(1);
-            List<java.util.concurrent.Future<?>> results = new ArrayList<>();
+            List<Future<?>> results = new ArrayList<>();
             for (int index = 0; index < 12; index++) {
                 results.add(executor.submit(() -> {
                     ready.countDown();

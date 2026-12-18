@@ -14,8 +14,11 @@ import com.toadzip.backend.announcement.domain.ScheduleType;
 import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.notification.NotificationFixtures;
 import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.stream.IntStream;
 import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
@@ -139,7 +142,7 @@ class NotificationScheduleIntegrationTest {
         schedule(ScheduleType.CONTRACT);
         var reminder = scheduleRepository.due(NOW).getFirst();
         assertThat(scheduleRepository.isCurrent(reminder, NOW)).isTrue();
-        assertThat(scheduleRepository.isCurrent(reminder, java.time.Instant.parse("2026-10-13T15:00:00Z"))).isFalse();
+        assertThat(scheduleRepository.isCurrent(reminder, Instant.parse("2026-10-13T15:00:00Z"))).isFalse();
         jdbc.update("UPDATE announcement_schedules SET end_at='2026-10-14 18:00:00' WHERE announcement_id=?", announcement.getId());
         assertThat(scheduleRepository.isCurrent(reminder, NOW)).isFalse();
     }
@@ -304,7 +307,7 @@ class NotificationScheduleIntegrationTest {
                      next_attempt_at,recipient_cursor)
                 SELECT 'SCHEDULE_REMINDER:test-' || n,?,'schedule:test',?,'COMPLETED',0,?,0
                 FROM generate_series(0,1000) n
-                """, announcement.getId(), java.sql.Timestamp.from(NOW), java.sql.Timestamp.from(NOW));
+                """, announcement.getId(), Timestamp.from(NOW), Timestamp.from(NOW));
         var keys = IntStream.range(0, 1002).mapToObj(index -> "SCHEDULE_REMINDER:test-" + index).toList();
 
         assertThat(outbox.existingEventKeys(keys)).hasSize(1001)
@@ -321,7 +324,7 @@ class NotificationScheduleIntegrationTest {
         entities.flush();
         entities.persist(AnnouncementApplicationSchedule.verified(announcement, null, "1순위",
                 ApplicationScheduleState.CONFIRMED, null, LocalDate.of(2026, 10, 14),
-                LocalDate.of(2026, 10, 14), java.time.LocalTime.of(10, 0), java.time.LocalTime.of(17, 0),
+                LocalDate.of(2026, 10, 14), LocalTime.of(10, 0), LocalTime.of(17, 0),
                 "https://example.com/notice", 1));
         entities.flush();
     }
