@@ -234,11 +234,13 @@ class ApiErrorContractTest {
     }
 
     @Test
-    void 관리_API의_잘못된_인자는_400으로_그_밖은_500으로_응답한다() throws Exception {
+    void 관리_API의_잘못된_인자는_400으로_그_밖은_500으로_응답하고_도메인_예외는_자기_코드를_유지한다() throws Exception {
         perform(() -> new IllegalArgumentException("수정값을 확인해 주세요."), "/test/management", 400, "INVALID_REQUEST",
                 SAME_AS_EXCEPTION);
         perform(() -> new IllegalArgumentException("내부 오류"), "/test/contract", 500, "INTERNAL_SERVER_ERROR",
                 "서버 내부 오류가 발생했습니다.");
+        perform(() -> new InvalidEligibilityException("형식 오류"), "/test/management", 400, "BASIC_COMPARISON_INVALID",
+                SAME_AS_EXCEPTION);
     }
 
     private ResultActions perform(Supplier<RuntimeException> exception, String path, int status, String code,

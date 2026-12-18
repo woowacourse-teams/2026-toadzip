@@ -92,11 +92,17 @@ public class GlobalExceptionAdvice {
         return validationFailed(List.of(error), request);
     }
 
+    /** 요청 DTO가 역직렬화 중에 던진 도메인 예외는 JSON 예외에 감싸여 오므로, 원인을 찾아 그 예외의 오류 코드로 응답한다. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(
             HttpMessageNotReadableException exception,
             HttpServletRequest request
     ) {
+        for (Throwable cause = exception.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof BusinessException business) {
+                return handleBusiness(business, request);
+            }
+        }
         return response(
                 HttpStatus.BAD_REQUEST,
                 INVALID_REQUEST,

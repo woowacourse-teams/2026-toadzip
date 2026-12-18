@@ -106,7 +106,8 @@ class NotificationInterestIntegrationTest {
             String body = request("CONFIRMED", 0).replace("\"eventType\"", "\"" + field + "\":null,\"eventType\"");
             mockMvc.perform(post(ENDPOINT).with(user(Long.toString(MEMBER)).roles("USER")).with(csrf())
                             .contentType(MediaType.APPLICATION_JSON).content(body))
-                    .andExpect(status().isBadRequest());
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_NOTIFICATION_INTEREST"));
         }
     }
 
