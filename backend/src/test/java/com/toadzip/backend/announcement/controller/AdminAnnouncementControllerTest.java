@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.announcement.dto.response.AdminAnnouncementCreateResponse;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
+import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
 import com.toadzip.backend.announcement.service.AdminAnnouncementRegistrationService;
 import com.toadzip.backend.global.exception.GlobalExceptionAdvice;
 import com.toadzip.backend.housing.controller.HousingComplexExceptionAdvice;
@@ -38,6 +39,9 @@ class AdminAnnouncementControllerTest {
 
     @MockitoBean
     private AdminAnnouncementRegistrationService registrationService;
+
+    @MockitoBean
+    private AdminAnnouncementManagementService managementService;
 
     @Test
     void 관리자_공고_등록은_201과_생성_ID를_반환한다() throws Exception {

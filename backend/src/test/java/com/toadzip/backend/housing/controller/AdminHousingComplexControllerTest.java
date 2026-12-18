@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.global.exception.GlobalExceptionAdvice;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexCreateResponse;
+import com.toadzip.backend.housing.service.AdminHousingComplexManagementService;
 import com.toadzip.backend.housing.service.AdminHousingComplexRegistrationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +31,9 @@ class AdminHousingComplexControllerTest {
 
     @MockitoBean
     private AdminHousingComplexRegistrationService registrationService;
+
+    @MockitoBean
+    private AdminHousingComplexManagementService managementService;
 
     @Test
     void 관리자_단지_등록은_201과_data_응답을_반환한다() throws Exception {
