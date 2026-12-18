@@ -4,7 +4,6 @@ import com.toadzip.backend.announcement.dto.response.SavedAnnouncementPdfExtract
 import com.toadzip.backend.announcement.service.AnnouncementPdfExtractionService;
 import com.toadzip.backend.eligibility.domain.EligibilityContent;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility;
-import com.toadzip.backend.eligibility.domain.ExtractedEligibility.UnknownKind;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.Document;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.Source;
@@ -36,6 +35,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * PDF 보정 화면의 최신 추출 결과(AI 신청자격)와 지금 공급(확정한 공고의 정본. 확정 전 공고는 공급이 없어 만들지 못한다)으로 신청자격을
@@ -98,15 +99,14 @@ public class EligibilityExtractionDraftService {
         try {
             RuleSet saved = ruleSets.save(announcementId,
                     new SaveDraft(request.expectedDraftId(), request.expectedRevision(), draft.content()));
+            warnUnknownKinds(announcementId, source.eligibility());
             // 보정을 적용하면 신청자격도 곧바로 사용자에게 반영한다(사용자 결정). 공고가 아직 공개 전이면 저장만 한다.
             if (!ruleSets.publishable(announcementId)) {
                 List<String> notices = new ArrayList<>(draft.notices());
                 notices.add("공고가 아직 공개 전이라 신청자격은 저장만 했습니다. 공고를 공개한 뒤 보정을 다시 적용하면 사용자에게 반영됩니다.");
-                warnUnknownKinds(announcementId, source.eligibility());
                 return new ExtractionDraft(saved, false, List.copyOf(notices));
             }
             RuleSet published = ruleSets.publish(announcementId, new DraftVersion(saved.id(), saved.revision()));
-            warnUnknownKinds(announcementId, source.eligibility());
             return new ExtractionDraft(published, true, draft.notices());
         } catch (InvalidEligibilityException invalid) {
             // 작성 규칙을 통과하지 못한 초안은 저장·공개하지 않는다. 관리자가 할 일을 이유와 함께 알린다.
@@ -127,14 +127,27 @@ public class EligibilityExtractionDraftService {
     }
 
     /**
-     * 계약에 없는 종류의 요건·가산은 판정에서 빠진다. 어느 공고에서 얼마나 빠지는지 셀 수 있게, 초안을 저장할 때 한 번 남긴다.
+     * 계약에 없는 종류의 요건·가산은 판정에서 빠진다. 어느 공고에서 얼마나 빠지는지 셀 수 있게 초안 저장마다 한 번 남긴다.
+     * 이 저장은 공고 보정·자동 공개의 트랜잭션 안에서도 불리고 그쪽이 되돌릴 수 있으므로, 커밋된 뒤에 남긴다.
      * 저장하지 않는 미리보기에서는 남기지 않는다.
      */
-    private static void warnUnknownKinds(long announcementId, ExtractedEligibility eligibility) {
-        for (UnknownKind unknown : eligibility.unknownKinds()) {
-            log.warn("event=eligibility.extraction.unknown_kind announcementId={} kind={} path={}", announcementId,
-                    loggable(unknown.written()), unknown.path());
+    static void warnUnknownKinds(long announcementId, ExtractedEligibility eligibility) {
+        if (eligibility.unknownKinds().isEmpty()) {
+            return;
         }
+        Runnable warn = () -> eligibility.unknownKinds().forEach(unknown -> log.warn(
+                "event=eligibility.extraction.unknown_kind announcementId={} kind={} path={}", announcementId,
+                loggable(unknown.written()), unknown.path()));
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            warn.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                warn.run();
+            }
+        });
     }
 
     /** 모델이 쓴 값이라 줄바꿈 같은 제어 문자를 지우고 길이를 줄여 기록한다. */

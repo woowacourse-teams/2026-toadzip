@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 import tools.jackson.databind.JsonNode;
 
 /** PDF 보정 화면의 최신 추출(AI 신청자격)과 적용한 공급행으로 신청자격 초안을 만드는 관리자 API. 실제 Flyway 스키마에서 확인한다. */
@@ -333,7 +334,7 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
     }
 
     @Test
-    void 계약에_없는_종류의_요건은_초안을_저장할_때만_공고와_함께_기록한다() throws Exception {
+    void 계약에_없는_종류의_요건은_초안_저장이_커밋된_뒤에만_공고와_함께_기록한다() throws Exception {
         long announcement = notice(true);
         jdbc.update("UPDATE ai_jobs SET result = jsonb_set(result, '{json}', to_jsonb(replace(result->>'json',"
                 + " '\"kind\":\"NO_HOUSE\"', '\"kind\":\"PET_OWNER\"'))) WHERE announcement_id = ?", announcement);
@@ -345,10 +346,15 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
             // 저장하지 않는 미리보기는 몇 번을 열어도 기록하지 않는다.
             mvc.perform(get(admin(announcement) + "/from-extraction/preview").param("pdfSha256", SHA)
                     .with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
+            TransactionSynchronizationUtils.triggerAfterCommit();
             assertThat(logs.list).isEmpty();
 
             fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk());
 
+            // 저장했어도 커밋 전에는 기록하지 않는다. 바깥(공고 보정·자동 공개)이 되돌리면 저장되지 않은 것이기 때문이다.
+            assertThat(logs.list).isEmpty();
+            // 테스트 트랜잭션은 커밋하지 않으므로 커밋 뒤에 하기로 등록된 일을 직접 실행한다.
+            TransactionSynchronizationUtils.triggerAfterCommit();
             assertThat(logs.list).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.WARN);
                 assertThat(event.getFormattedMessage()).isEqualTo("event=eligibility.extraction.unknown_kind"
