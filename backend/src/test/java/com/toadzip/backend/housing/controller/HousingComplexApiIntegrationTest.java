@@ -1147,6 +1147,7 @@ class HousingComplexApiIntegrationTest {
         return List.of(
                 errorCase("공백 regionCode", null, true, "regionCode", " "),
                 errorCase("형식 오류 regionCode", null, true, "regionCode", "111"),
+                errorCase("리 단위 10자리 regionCode", null, true, "regionCode", "1114010121"),
                 errorCase("미등록 2자리 regionCode", null, true, "regionCode", "99"),
                 errorCase("미등록 5자리 regionCode", null, true, "regionCode", "99999"),
                 errorCase("region이 cursor보다 우선", null, true, "regionCode", "99999", "cursor", "bad!")
@@ -1444,7 +1445,7 @@ class HousingComplexApiIntegrationTest {
         HousingComplex complex = HousingComplex.create(
                 name,
                 "source-" + name,
-                supplyType,
+                RentalType.fromStoredValue(supplyType),
                 Address.create(
                         roadAddress,
                         districtCode + "101001000100000",
@@ -1455,7 +1456,7 @@ class HousingComplexApiIntegrationTest {
                         new BigDecimal(longitude)
                 ),
                 100,
-                provider,
+                AgencyCode.fromStoredValue(provider),
                 completionDate,
                 "개별난방",
                 "아파트",
@@ -1554,7 +1555,7 @@ class HousingComplexApiIntegrationTest {
             previousSourceIdentifier = previous.getSourceAnnouncementIdentifier();
         }
         Announcement announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-" + suffix)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
                 .revisionOf(previous, previousSourceIdentifier, AnnouncementPublicationType.fromStoredValue(status))
                 .name("공고 " + suffix)
                 .supplyType(RentalType.fromStoredValue(supplyType))

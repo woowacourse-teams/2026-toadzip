@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.quality.domain.QualityResource;
 import com.toadzip.backend.quality.service.QualityComparisonService;
 import com.toadzip.backend.announcement.domain.AgencyComplex;
@@ -936,9 +938,9 @@ class SupplyCorrectionIntegrationTest {
 
     private long complexAt(String name, String roadAddress, String supplyType, String pnu) {
         var complex = com.toadzip.backend.housing.domain.HousingComplex.create(name, UUID.randomUUID().toString(),
-                supplyType, com.toadzip.backend.housing.domain.Address.create(roadAddress, pnu, "1114010100", "11",
+                RentalType.fromStoredValue(supplyType), com.toadzip.backend.housing.domain.Address.create(roadAddress, pnu, "1114010100", "11",
                         "11140", new BigDecimal("37.5"), new BigDecimal("126.9")),
-                10, "LH", LocalDate.of(2020, 1, 1), "INDIVIDUAL", "APARTMENT", "STAIR", true, 10, null, 0);
+                10, AgencyCode.LH, LocalDate.of(2020, 1, 1), "INDIVIDUAL", "APARTMENT", "STAIR", true, 10, null, 0);
         entities.persist(complex);
         entities.flush();
         return complex.getId();

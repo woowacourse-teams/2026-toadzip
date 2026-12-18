@@ -225,7 +225,7 @@ class SupplySheetReadTest {
         String suffix = UUID.randomUUID().toString();
         LocalDate today = LocalDate.of(2026, 11, 14);
         Announcement announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-" + suffix)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
                 .name("공고 " + suffix)
                 .supplyType(RentalType.HAPPY_HOUSING)
                 .postedDate(today)

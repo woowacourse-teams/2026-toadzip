@@ -5,10 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.toadzip.backend.global.config.ClockConfig;
 import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.MapClusteringGroupKey;
 import com.toadzip.backend.housing.domain.MapClusteringRegionAssignment;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.region.domain.RegionCode;
 import com.toadzip.backend.region.repository.CsvRegionCodeResolver;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -92,10 +94,10 @@ class MapClusteringAggregateQueryRepositoryTest {
         HousingComplex complex = HousingComplex.create(
                 name,
                 "source-" + name,
-                supplyType,
+                RentalType.fromStoredValue(supplyType),
                 address(cityCountyDistrictCode, latitude, longitude),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 1, 1),
                 null,
                 null,
@@ -139,7 +141,7 @@ class MapClusteringAggregateQueryRepositoryTest {
         return new HousingComplexFilterCondition(
                 null,
                 null,
-                regionCodes,
+                RegionCode.setOf(regionCodes),
                 rentalTypes,
                 Set.of(),
                 Set.of(),

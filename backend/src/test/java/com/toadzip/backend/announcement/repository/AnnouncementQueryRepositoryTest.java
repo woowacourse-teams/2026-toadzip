@@ -28,6 +28,7 @@ import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.region.domain.RegionCode;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceContext;
@@ -1002,7 +1003,7 @@ class AnnouncementQueryRepositoryTest {
             LocalDate postedDate
     ) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
                 .name(sourceIdentifier + " 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
@@ -1022,7 +1023,7 @@ class AnnouncementQueryRepositoryTest {
             LocalDate applicationEndDate
     ) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .name(sourceIdentifier + " 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
                 .postedDate(postedDate)
@@ -1046,7 +1047,7 @@ class AnnouncementQueryRepositoryTest {
             AgencyCode agencyCode
     ) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
                 .name(name)
                 .supplyType(rentalType)
@@ -1064,7 +1065,7 @@ class AnnouncementQueryRepositoryTest {
     private Announcement closedAnnouncement(String sourceIdentifier, LocalDate applicationEndDate,
             LocalDate winnerAnnouncementDate) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .name(sourceIdentifier + " 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
                 .postedDate(applicationEndDate.minusDays(10))
@@ -1224,7 +1225,7 @@ class AnnouncementQueryRepositoryTest {
     private AnnouncementSearchCondition withRegionCodes(Set<String> regionCodes) {
         return new AnnouncementSearchCondition(
                 null,
-                regionCodes,
+                RegionCode.setOf(regionCodes),
                 null,
                 null,
                 null,
@@ -1274,7 +1275,7 @@ class AnnouncementQueryRepositoryTest {
         return HousingComplex.create(
                 "조회 단지",
                 sourceComplexIdentifier,
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         "1114010100100010000",
@@ -1285,7 +1286,7 @@ class AnnouncementQueryRepositoryTest {
                         new BigDecimal("126.9780")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "개별난방",
                 "아파트",

@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
+import com.toadzip.backend.global.config.RestClientConfiguration;
 import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementClientProperties;
 import com.toadzip.backend.ingest.lh.collection.repository.external.LhResponseStatusValidator;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
+import io.micrometer.observation.ObservationRegistry;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
@@ -41,6 +43,7 @@ class LhAnnouncementHttpTimeoutTest {
                     new ExternalDataIngestProperties.BaseUrl("", "",
                             "http://127.0.0.1:" + server.getAddress().getPort()));
             var client = new ExternalDataIngestConfiguration().lhAnnouncementOpenApiClient(
+                    new RestClientConfiguration().restClientBuilder(ObservationRegistry.NOOP),
                     JsonMapper.builder().build(), properties,
                     new LhAnnouncementClientProperties(8, Duration.ofSeconds(1), Duration.ofMillis(100)),
                     new LhResponseStatusValidator());

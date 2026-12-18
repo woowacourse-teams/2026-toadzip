@@ -44,7 +44,8 @@ import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
-import com.toadzip.backend.announcement.exception.InvalidRegionCodeException;
+import com.toadzip.backend.region.domain.RegionCode;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementApplicationScheduleRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
@@ -528,7 +529,7 @@ class AnnouncementQueryServiceTest {
         );
         AnnouncementSearchCondition condition = conditionCaptor.getValue();
         assertEquals("행복", condition.keyword());
-        assertEquals(Set.of("11140", "11000"), condition.regionCodes());
+        assertEquals(RegionCode.setOf(Set.of("11140", "11000")), condition.regionCodes());
         assertEquals(Set.of(RentalType.HAPPY_HOUSING), condition.rentalTypes());
         assertEquals(LocalDate.of(2026, 8, 10), condition.today());
         assertEquals(condition.today(), mapperTodayCaptor.getValue());
@@ -827,7 +828,7 @@ class AnnouncementQueryServiceTest {
 
     private Announcement typeNameAnnouncement(RentalType supplyType) {
         return withId(AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("type-name-applicants")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-type-name-applicants")
                 .name("형명 표기 공고")
                 .supplyType(supplyType)
                 .recruitmentType(RecruitmentType.WAITLIST)
@@ -841,7 +842,7 @@ class AnnouncementQueryServiceTest {
     @Test
     void 접수처가_없는_공고_상세는_빈_접수처_목록을_반환한다() {
         Announcement announcement = withId(AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("without-reception-place")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-without-reception-place")
                 .name("접수처 없는 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
                 .postedDate(LocalDate.of(2026, 8, 1))
@@ -907,7 +908,7 @@ class AnnouncementQueryServiceTest {
             String reason
     ) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
                 .name(sourceIdentifier + " 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
@@ -934,7 +935,7 @@ class AnnouncementQueryServiceTest {
         return HousingComplex.create(
                 name,
                 sourceIdentifier,
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         roadAddress(provinceCode),
                         districtCode + "10100100010000",
@@ -945,7 +946,7 @@ class AnnouncementQueryServiceTest {
                         new BigDecimal("126.978000")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "개별난방",
                 "아파트",

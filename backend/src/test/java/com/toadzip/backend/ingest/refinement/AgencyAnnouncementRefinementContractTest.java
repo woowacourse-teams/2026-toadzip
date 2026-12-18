@@ -243,7 +243,7 @@ class AgencyAnnouncementRefinementContractTest {
 
         @Override
         public String identifier() {
-            return Announcement.LH_SOURCE_IDENTIFIER_PREFIX + PAN_ID;
+            return "LH:" + PAN_ID;
         }
     }
 

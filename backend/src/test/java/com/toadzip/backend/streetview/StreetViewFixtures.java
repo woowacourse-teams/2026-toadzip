@@ -12,7 +12,7 @@ public final class StreetViewFixtures {
                 INSERT INTO housing_complexes (source_complex_identifier, name, admin_deleted, supply_type, provider,
                     road_address, pnu, legal_dong_code, province_code, city_county_district_code, latitude, longitude,
                     total_household_count, parking_space_count)
-                VALUES (:identifier, '어바니엘 위드 더 스타일 충정로', false, '행복주택', 'LH',
+                VALUES (:identifier, '어바니엘 위드 더 스타일 충정로', false, 'HAPPY_HOUSING', 'LH',
                     '서울특별시 서대문구 경기대로 26-26', 'pnu', '11110', '11', '110',
                     37.561443, 126.962715, 10, 10) RETURNING id
                 """).param("identifier", "STREET-VIEW-" + UUID.randomUUID()).query(Long.class).single();

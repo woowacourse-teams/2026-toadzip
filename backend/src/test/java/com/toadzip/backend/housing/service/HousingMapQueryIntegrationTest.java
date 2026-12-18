@@ -7,9 +7,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.dto.response.AgencyResponse;
 import com.toadzip.backend.housing.dto.response.HousingMapAggregateNodeResponse;
@@ -174,8 +176,8 @@ class HousingMapQueryIntegrationTest {
             String longitude
     ) {
         HousingComplex complex = HousingComplex.create(
-                name, "source-" + name, "행복주택", address(regionCode, latitude, longitude),
-                100, "LH", LocalDate.of(2020, 1, 1), null, null, null,
+                name, "source-" + name, RentalType.HAPPY_HOUSING, address(regionCode, latitude, longitude),
+                100, AgencyCode.LH, LocalDate.of(2020, 1, 1), null, null, null,
                 true, 50, null, null
         );
         entityManager.persist(complex);

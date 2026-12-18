@@ -1,10 +1,11 @@
 package com.toadzip.backend.ingest.lh.collection.service;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogSourceReader;
-import com.toadzip.backend.ingest.lh.collection.domain.LhProviderPolicy;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.myhome.collection.announcement.domain.projection.MyHomeAnnouncementSourceView;
+import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAgencyName;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -133,7 +134,7 @@ public class LhAnnouncementCollectionCandidateResolver {
     }
 
     private boolean isLhProvider(MyHomeAnnouncementSourceView source) {
-        return LhProviderPolicy.isLh(source.getSuplyInsttNm());
+        return MyHomeAgencyName.agencyOf(source.getSuplyInsttNm()) == AgencyCode.LH;
     }
 
     private Optional<LhAnnouncementRequest> requestOf(MyHomeAnnouncementSourceView source) {

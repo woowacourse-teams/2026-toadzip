@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.quality.domain.QualityResource;
 import com.toadzip.backend.quality.repository.QualityComparisonRepository;
 import com.toadzip.backend.housing.domain.Address;
@@ -488,9 +490,9 @@ class QualityComparisonIntegrationTest {
 
     private HousingType type() {
         var complex = complexes.saveAndFlush(HousingComplex.createFromMyHome("주택형 비교", "manual:" + UUID.randomUUID(),
-                "HAPPY_HOUSING", Address.create("서울특별시 중구 세종대로 110", "1114010300100010000",
+                RentalType.HAPPY_HOUSING, Address.create("서울특별시 중구 세종대로 110", "1114010300100010000",
                         "1114010300", "11", "11140", new BigDecimal("37.5665"), new BigDecimal("126.978")),
-                120, "LH", null, null, null, null, null, 0));
+                120, AgencyCode.LH, null, null, null, null, null, 0));
         return types.saveAndFlush(HousingType.createFromMyHome(complex, "manual:" + UUID.randomUUID(),
                 "26A", new BigDecimal("26.1234"), null));
     }

@@ -12,6 +12,7 @@ import com.toadzip.backend.announcement.dto.correction.SupplyCorrection.ComplexO
 import com.toadzip.backend.announcement.dto.correction.SupplyCorrection.ComplexResolution;
 import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.math.BigDecimal;
@@ -41,7 +42,7 @@ class PdfComplexLinkingTest {
     private HousingComplex complex(String name, String roadAddress) {
         var address = Address.create(roadAddress, "1111010100100010000", "1111010100", "11", "11110",
                 new BigDecimal("37.5"), new BigDecimal("126.9"));
-        var complex = HousingComplex.create(name, UUID.randomUUID().toString(), "HAPPY_HOUSING", address, 10, "LH",
+        var complex = HousingComplex.create(name, UUID.randomUUID().toString(), RentalType.HAPPY_HOUSING, address, 10, AgencyCode.LH,
                 LocalDate.now(), "INDIVIDUAL", "APARTMENT", "STAIR", true, 10, null, 0);
         ReflectionTestUtils.setField(complex, "id", nextId++);
         return complex;

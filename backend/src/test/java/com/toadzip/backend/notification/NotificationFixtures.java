@@ -7,7 +7,9 @@ import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.domain.SupplySheetSeed;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -21,7 +23,7 @@ public record NotificationFixtures(EntityManager entities, JdbcTemplate jdbc) {
 
     public Announcement announcement() {
         LocalDate date = LocalDate.of(2026, 10, 13);
-        var announcement = AnnouncementFixture.announcement().sourceAnnouncementIdentifier(UUID.randomUUID().toString())
+        var announcement = AnnouncementFixture.announcement().sourceAnnouncementIdentifier("ADMIN_ENTRY-ANNOUNCEMENT-" + UUID.randomUUID())
                 .name("관심 단지 새 공고").postedDate(date).applicationPeriod(date, date.plusDays(7))
                 .winnerAnnouncementDate(date.plusDays(30)).originalUrl("https://example.com/notice").build();
         entities.persist(announcement);
@@ -30,10 +32,10 @@ public record NotificationFixtures(EntityManager entities, JdbcTemplate jdbc) {
     }
 
     public HousingComplex complex(String district, String legalDong) {
-        var complex = HousingComplex.create("알림 테스트 단지", UUID.randomUUID().toString(), "NATIONAL_RENTAL",
+        var complex = HousingComplex.create("알림 테스트 단지", UUID.randomUUID().toString(), RentalType.NATIONAL_RENTAL,
                 Address.create("서울특별시 중구 세종대로 110", legalDong + "100010000", legalDong,
                         district.substring(0, 2), district, new BigDecimal("37.566500"), new BigDecimal("126.978000")),
-                100, "LH", LocalDate.of(2020, 6, 30), "INDIVIDUAL", "APARTMENT", "STAIR", true, 80, null, 0);
+                100, AgencyCode.LH, LocalDate.of(2020, 6, 30), "INDIVIDUAL", "APARTMENT", "STAIR", true, 80, null, 0);
         entities.persist(complex);
         entities.flush();
         return complex;

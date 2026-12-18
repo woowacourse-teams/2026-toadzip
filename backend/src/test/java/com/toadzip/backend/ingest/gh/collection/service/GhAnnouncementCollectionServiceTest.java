@@ -1,5 +1,7 @@
 package com.toadzip.backend.ingest.gh.collection.service;
 
+import com.toadzip.backend.ingest.collection.configuration.GhCollectionProperties;
+import com.toadzip.backend.ingest.collection.configuration.BoardAnnouncementProperties;
 import static com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard.RENTAL_HOUSE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -300,8 +302,9 @@ class GhAnnouncementCollectionServiceTest {
                 new GhAnnouncementBoardSource(externalRepository, new GhAnnouncementListParser(),
                         new GhAnnouncementHtmlParser(), store, new GhHousingTypeDetails()),
                 new BoardSourceCollector(CollectionServiceTestFixture.retryWithoutDelay(), failures,
-                        Clock.fixed(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC), mock(PendingCollectionTargets.class), Duration.ofDays(7)),
-                days, Duration.ZERO);
+                        Clock.fixed(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC), mock(PendingCollectionTargets.class),
+                        new BoardAnnouncementProperties(Duration.ofDays(7))),
+                new GhCollectionProperties(days, Duration.ZERO));
     }
 
     private Row row(int pbancNo, String postedDate) {

@@ -504,7 +504,7 @@ class MyHomeComplexMergeIntegrationTest {
         sources.save(source(31713154L, 1, "51", "51.5017", "18.8617", "국민임대"));
         assertThat(owned(ownership, mapping::mapAll).failedSourceRowCount()).isZero();
         assertThat(complexes.findAll()).extracting(HousingComplex::getSupplyType)
-                .containsExactlyInAnyOrder("HAPPY_HOUSING", "NATIONAL_RENTAL");
+                .containsExactlyInAnyOrder(RentalType.HAPPY_HOUSING, RentalType.NATIONAL_RENTAL);
     }
 
     @Test
@@ -803,7 +803,7 @@ class MyHomeComplexMergeIntegrationTest {
 
     private void addReferences() {
         Announcement announcement = announcements.save(AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("merge-announcement").name("통합 확인 공고")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-merge-announcement").name("통합 확인 공고")
                 .supplyType(RentalType.HAPPY_HOUSING).postedDate(LocalDate.of(2026, 9, 1))
                 .applicationPeriod(LocalDate.of(2026, 9, 10), LocalDate.of(2026, 9, 14))
                 .winnerAnnouncementDate(LocalDate.of(2026, 10, 1)).originalUrl("https://apply.lh.or.kr/announcement")

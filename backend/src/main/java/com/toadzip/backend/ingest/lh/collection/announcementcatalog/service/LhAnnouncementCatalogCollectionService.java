@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.lh.collection.announcementcatalog.service;
 
+import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementWindowProperties;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.dto.LhAnnouncementCatalogCollectionRequest;
 import com.toadzip.backend.ingest.collection.paging.service.PagedSourceCollector;
@@ -7,7 +8,6 @@ import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.Period;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -25,8 +25,9 @@ public class LhAnnouncementCatalogCollectionService {
             LhAnnouncementCatalogCollector collector,
             PagedSourceCollector pagedCollector,
             Clock clock,
-            @Value("${ingest.lh-announcement-catalog-window}") Period window
+            LhAnnouncementWindowProperties properties
     ) {
+        Period window = properties.lhAnnouncementCatalogWindow();
         if (window == null || window.isNegative() || window.isZero()) {
             throw new IllegalArgumentException("LH 공고 목록 조회 기간은 양수여야 합니다.");
         }

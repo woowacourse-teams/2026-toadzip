@@ -1,9 +1,11 @@
 package com.toadzip.backend.housing.repository;
 
+import com.toadzip.backend.region.domain.RegionCode;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.stream.Collectors;
@@ -167,15 +169,15 @@ final class HousingComplexFilterPredicateBuilder {
         addActiveAnnouncementFilter(condition, sql, parameters);
     }
 
-    private void addRegionFilter(Set<String> codes, StringBuilder sql, Map<String, Object> parameters) {
-        if (codes.stream().anyMatch(code -> code.length() == 10)) {
-            Set<String> prefixes = codes.stream().map(code -> code.substring(0, 8)).collect(Collectors.toSet());
-            addCollectionFilter(prefixes,
+    private void addRegionFilter(Set<RegionCode> codes, StringBuilder sql, Map<String, Object> parameters) {
+        Optional<Set<String>> prefixes = RegionCode.neighborhoodPrefixes(codes);
+        if (prefixes.isPresent()) {
+            addCollectionFilter(prefixes.get(),
                     " AND SUBSTRING(housing_complex.legal_dong_code, 1, 8) IN (:neighborhoodPrefixes)",
                     "neighborhoodPrefixes", sql, parameters);
             return;
         }
-        addCollectionFilter(codes, DISTRICT_FILTER, "districtCodes", sql, parameters);
+        addCollectionFilter(RegionCode.values(codes), DISTRICT_FILTER, "districtCodes", sql, parameters);
     }
 
     private void addActiveAnnouncementFilter(

@@ -71,7 +71,7 @@ class AutoRunSettingOverrideIntegrationTest {
     @Test
     void 환경_변수가_켜짐이어도_관리자가_끄면_작업을_넣지_않는다() {
         Announcement notice = announcements.saveAndFlush(AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(UUID.randomUUID().toString())
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-ANNOUNCEMENT-" + UUID.randomUUID())
                 .name("자동 추출 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
                 .postedDate(TODAY.minusDays(5))

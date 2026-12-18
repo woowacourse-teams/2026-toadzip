@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.lh.refinement.service;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.location.domain.RoadNumberAddress;
@@ -15,22 +16,17 @@ import java.util.Optional;
  */
 final class LhComplexIndex {
 
-    private static final String LH_PROVIDER = "LH";
-
     private final Map<Key, List<Long>> complexIds = new HashMap<>();
 
     static LhComplexIndex of(List<HousingComplex> complexes) {
         LhComplexIndex index = new LhComplexIndex();
         for (HousingComplex complex : complexes) {
-            if (complex.isAdminDeleted() || !LH_PROVIDER.equals(complex.getProvider()) || complex.getAddress() == null) {
+            if (complex.isAdminDeleted() || complex.getProvider() != AgencyCode.LH || complex.getAddress() == null) {
                 continue;
             }
-            Optional<RentalType> type = rentalType(complex.getSupplyType());
-            Optional<RoadNumberAddress> address = RoadNumberAddress.parse(complex.getAddress().getRoadAddress());
-            if (type.isPresent() && address.isPresent()) {
-                index.complexIds.computeIfAbsent(new Key(address.get(), type.get()), ignored -> new ArrayList<>())
-                        .add(complex.getId());
-            }
+            RoadNumberAddress.parse(complex.getAddress().getRoadAddress()).ifPresent(address -> index.complexIds
+                    .computeIfAbsent(new Key(address, complex.getSupplyType()), ignored -> new ArrayList<>())
+                    .add(complex.getId()));
         }
         return index;
     }
@@ -41,18 +37,6 @@ final class LhComplexIndex {
                 .map(address -> complexIds.getOrDefault(new Key(address, supplyType), List.of()))
                 .filter(candidates -> candidates.size() == 1)
                 .map(List::getFirst);
-    }
-
-    private static Optional<RentalType> rentalType(String stored) {
-        if (stored == null) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.ofNullable(RentalType.fromStoredValue(stored));
-        }
-        catch (IllegalArgumentException unknown) {
-            return Optional.empty();
-        }
     }
 
     private record Key(RoadNumberAddress address, RentalType supplyType) {

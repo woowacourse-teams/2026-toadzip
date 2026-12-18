@@ -1,6 +1,8 @@
 package com.toadzip.backend.housing.repository;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
@@ -10,7 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface HousingComplexRepository extends JpaRepository<HousingComplex, Long> {
-    List<HousingComplex> findByNameAndProviderInAndAdminDeletedFalse(String name, List<String> providers);
+    List<HousingComplex> findByNameAndProviderInAndAdminDeletedFalse(String name, List<AgencyCode> providers);
 
     /**
      * 단지명은 공백·'-'와 블록 접미어(BL·블록·블럭)를 빼고도 비교한다. 공고문은 "동탄2 A63BL", 단지는 "화성동탄2 A63블록"처럼
@@ -48,7 +50,7 @@ public interface HousingComplexRepository extends JpaRepository<HousingComplex, 
             """)
     List<HousingComplex> findAllByPnuAndSupplyType(
             @Param("pnu") String pnu,
-            @Param("supplyType") String supplyType
+            @Param("supplyType") RentalType supplyType
     );
 
     @Query("""

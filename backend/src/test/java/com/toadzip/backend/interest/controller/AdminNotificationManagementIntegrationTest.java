@@ -147,7 +147,7 @@ class AdminNotificationManagementIntegrationTest {
                 INSERT INTO housing_complexes (source_complex_identifier, name, admin_deleted, supply_type, provider,
                     road_address, pnu, legal_dong_code, province_code, city_county_district_code, latitude, longitude,
                     total_household_count, parking_space_count)
-                VALUES ('ADMIN-NOTIFICATION-FIXTURE', '신청 단지', false, '행복주택', 'LH',
+                VALUES ('ADMIN-NOTIFICATION-FIXTURE', '신청 단지', false, 'HAPPY_HOUSING', 'LH',
                     '서울특별시 서대문구', 'pnu', '11110', '11', '110', 37.56, 126.96, 10, 10) RETURNING id
                 """).query(Long.class).single();
         long member = member("google:leading-zero", null);

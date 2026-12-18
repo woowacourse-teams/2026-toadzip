@@ -12,8 +12,10 @@ import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.global.config.ClockConfig;
 import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import com.toadzip.backend.ingest.collection.fixture.MyHomeSourceViews;
@@ -265,9 +267,9 @@ class MyHomeInitialRegistrationIntegrationTest {
     @Test
     void 관리자_보완_주소에_기존_PDF_단지가_있으면_다른_원천값이어도_생성을_보류한다() {
         complexes.saveAndFlush(HousingComplex.createFromMyHome("PDF 단지", "ADMIN_ENTRY-HOUSING-COMPLEX-address",
-                "PERMANENT_RENTAL", Address.create(ADDRESS, null, "3017011300", "30", "30170",
+                RentalType.PERMANENT_RENTAL, Address.create(ADDRESS, null, "3017011300", "30", "30170",
                         new BigDecimal("36.35"), new BigDecimal("127.38")),
-                100, "LH", null, null, null, null, null, 100));
+                100, AgencyCode.LH, null, null, null, null, null, 100));
         var target = InitialRegistrationTarget.create("123:PERMANENT_RENTAL");
         target.assess("원천 단지", null, InitialRegistrationStatus.READY, "보완됨", null, Instant.EPOCH);
         target.prepareLocation(InitialRegistrationLocation.prepared(null, ADDRESS,
@@ -438,9 +440,9 @@ class MyHomeInitialRegistrationIntegrationTest {
     }
 
     private HousingComplex existing(String identifier) {
-        return complexes.saveAndFlush(HousingComplex.createFromMyHome("테스트123", identifier, "PERMANENT_RENTAL",
+        return complexes.saveAndFlush(HousingComplex.createFromMyHome("테스트123", identifier, RentalType.PERMANENT_RENTAL,
                 Address.create(ADDRESS, PNU, "3017011300", "30", "30170", new BigDecimal("36.35"),
-                        new BigDecimal("127.38")), 777, "LH", null, null, null, null, null, 100));
+                        new BigDecimal("127.38")), 777, AgencyCode.LH, null, null, null, null, null, 100));
     }
 
     private void rows(List<MyHomeComplexSourceView> rows) {

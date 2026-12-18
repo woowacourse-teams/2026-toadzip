@@ -21,6 +21,7 @@ import com.toadzip.backend.housing.domain.MapCoordinate;
 import com.toadzip.backend.housing.repository.HousingComplexFilterCondition;
 import com.toadzip.backend.housing.repository.MapClusteringAggregateQueryRepository;
 import com.toadzip.backend.housing.repository.MapClusteringRegionCountRow;
+import com.toadzip.backend.region.domain.RegionCode;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -200,7 +201,7 @@ class MapClusteringAggregateNodeQueryTest {
 
     private static HousingComplexFilterCondition filters(Set<String> regionCodes) {
         return new HousingComplexFilterCondition(
-                null, null, regionCodes, Set.of(), Set.of(), Set.of(), Set.of(),
+                null, null, RegionCode.setOf(regionCodes), Set.of(), Set.of(), Set.of(), Set.of(),
                 null, null, null, null, null, null, null, null, null, null,
                 LocalDate.of(2026, 9, 3)
         );

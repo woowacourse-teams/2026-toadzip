@@ -144,7 +144,7 @@ class FeedbackControllerIntegrationTest {
         long deletedComplex = complex("철거 예정 단지");
         jdbc.sql("UPDATE housing_complexes SET admin_deleted = true WHERE id = :id").param("id", deletedComplex).update();
         long unpublished = announcements.saveAndFlush(AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("FEEDBACK-공개 전 공고").name("공개 전 공고").unconfirmed().build()).getId();
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-FEEDBACK-공개 전 공고").name("공개 전 공고").unconfirmed().build()).getId();
         submitTarget("단지가 사라졌어요", "COMPLEX", deletedComplex).andExpect(status().isCreated());
         submitTarget("공고가 안 보여요", "ANNOUNCEMENT", unpublished).andExpect(status().isCreated());
 
@@ -216,7 +216,7 @@ class FeedbackControllerIntegrationTest {
                 INSERT INTO housing_complexes (source_complex_identifier, name, admin_deleted, supply_type, provider,
                     road_address, pnu, legal_dong_code, province_code, city_county_district_code, latitude, longitude,
                     total_household_count, parking_space_count)
-                VALUES (:identifier, :name, false, '행복주택', 'LH',
+                VALUES (:identifier, :name, false, 'HAPPY_HOUSING', 'LH',
                     '서울특별시 서대문구', 'pnu', '11110', '11', '110', 37.56, 126.96, 10, 10) RETURNING id
                 """).param("identifier", "FEEDBACK-" + name).param("name", name).query(Long.class).single();
     }

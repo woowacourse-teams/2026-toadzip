@@ -27,7 +27,8 @@ import com.toadzip.backend.housing.dto.response.HousingComplexListResponse;
 import com.toadzip.backend.housing.exception.InvalidComplexCursorException;
 import com.toadzip.backend.housing.exception.InvalidComplexRequestException;
 import com.toadzip.backend.housing.exception.InvalidMapBoundsException;
-import com.toadzip.backend.housing.exception.InvalidRegionCodeException;
+import com.toadzip.backend.region.domain.RegionCode;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor;
 import com.toadzip.backend.housing.repository.ComplexSummaryQueryRepository;
 import com.toadzip.backend.housing.repository.ComplexSummaryRow;
@@ -118,7 +119,7 @@ class HousingComplexListQueryTest {
                 ArgumentCaptor.forClass(HousingComplexSearchCondition.class);
         verify(repository).findPage(captor.capture(), eq(ComplexSort.LATEST_ANNOUNCEMENT), isNull(), eq(21));
         assertNull(captor.getValue().bounds());
-        assertEquals(Set.of("11110", "11140"), captor.getValue().filters().regionCodes());
+        assertEquals(RegionCode.setOf(Set.of("11110", "11140")), captor.getValue().filters().regionCodes());
         assertTrue(response.items().isEmpty());
         assertEquals(24L, response.totalCount());
         verify(repository).count(captor.getValue());
@@ -159,7 +160,7 @@ class HousingComplexListQueryTest {
                 () -> assertEquals(BOUNDS, condition.bounds()),
                 () -> assertEquals("행복 단지", filters.keyword()),
                 () -> assertNull(filters.provinceCode()),
-                () -> assertEquals(Set.of("11110", "11140"), filters.regionCodes()),
+                () -> assertEquals(RegionCode.setOf(Set.of("11110", "11140")), filters.regionCodes()),
                 () -> assertEquals(Set.of(RentalType.HAPPY_HOUSING, RentalType.NATIONAL_RENTAL),
                         filters.rentalTypes()),
                 () -> assertEquals(Set.of(ApplicationStatus.APPLYING, ApplicationStatus.CLOSED),
@@ -200,7 +201,7 @@ class HousingComplexListQueryTest {
         assertAll(
                 () -> assertNull(conditionCaptor.getValue().filters().provinceCode()),
                 () -> assertEquals(
-                        Set.of("12110", "12210", "29110", "46110"),
+                        RegionCode.setOf(Set.of("12110", "12210", "29110", "46110")),
                         conditionCaptor.getValue().filters().regionCodes()
                 )
         );
@@ -222,7 +223,7 @@ class HousingComplexListQueryTest {
         );
         assertAll(
                 () -> assertNull(conditionCaptor.getValue().filters().provinceCode()),
-                () -> assertEquals(Set.of("12210", "29110"),
+                () -> assertEquals(RegionCode.setOf(Set.of("12210", "29110")),
                         conditionCaptor.getValue().filters().regionCodes())
         );
     }
@@ -243,7 +244,7 @@ class HousingComplexListQueryTest {
         );
         assertAll(
                 () -> assertNull(conditionCaptor.getValue().filters().provinceCode()),
-                () -> assertEquals(Set.of("41110", "41111", "41113"),
+                () -> assertEquals(RegionCode.setOf(Set.of("41110", "41111", "41113")),
                         conditionCaptor.getValue().filters().regionCodes())
         );
     }
@@ -291,6 +292,18 @@ class HousingComplexListQueryTest {
         assertThrows(
                 InvalidRegionCodeException.class,
                 () -> service.getComplexes(request, ComplexSort.LATEST_ANNOUNCEMENT, null, 20)
+        );
+
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void 읍면동_아래_리_단위_코드는_지역_목록에_있어도_고를_수_없다() {
+        when(regionCodeResolver.filterCodes("1114010121")).thenReturn(Optional.of(Set.of("1114010121")));
+
+        assertThrows(
+                InvalidRegionCodeException.class,
+                () -> service.getComplexes(requestWithRegion("1114010121"), ComplexSort.LATEST_ANNOUNCEMENT, null, 20)
         );
 
         verifyNoInteractions(repository);

@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.pipeline.service;
 
+import com.toadzip.backend.ingest.collection.configuration.IngestAutoCollectionProperties;
 import com.toadzip.backend.announcement.service.AutoRunSettingService;
 import com.toadzip.backend.global.config.SchedulingConfig;
 import com.toadzip.backend.ingest.collection.configuration.ExternalDataIngestProperties;
@@ -17,7 +18,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -53,15 +53,14 @@ public class AnnouncementAutoCollectionScheduler {
             ExternalDataIngestProperties ingestProperties,
             Clock clock,
             MeterRegistry registry,
-            @Value("${ingest.auto-collection.interval}") Duration interval,
-            @Value("${ingest.auto-collection.full-collection-interval}") Duration fullCollectionInterval
+            IngestAutoCollectionProperties autoCollection
     ) {
         this.settings = settings;
         this.executions = executions;
         this.history = history;
         this.ingestProperties = ingestProperties;
         this.clock = clock;
-        this.policy = new AutoCollectionPolicy(interval, fullCollectionInterval);
+        this.policy = new AutoCollectionPolicy(autoCollection.interval(), autoCollection.fullCollectionInterval());
         TYPES.forEach(type -> registerGauges(registry, type));
     }
 

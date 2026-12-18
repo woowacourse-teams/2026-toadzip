@@ -1,7 +1,6 @@
 package com.toadzip.backend.location.service;
 
 import com.toadzip.backend.housing.domain.HousingComplex;
-import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.location.domain.AddressKeywordMatch;
 import com.toadzip.backend.location.domain.JusoAddress;
@@ -67,7 +66,7 @@ public class AddressLookupService {
                         && RoadNumberAddress.parse(complex.getAddress().getRoadAddress()).equals(Optional.of(road)))
                 .forEach(complex -> found.putIfAbsent(complex.getId(), complex)));
         return found.values().stream().map(complex -> new RegisteredComplex(complex.getId(), complex.getName(),
-                complex.getAddress() == null ? null : complex.getAddress().getRoadAddress(), rentalType(complex.getSupplyType()))).toList();
+                complex.getAddress() == null ? null : complex.getAddress().getRoadAddress(), complex.getSupplyType().name())).toList();
     }
 
     /**
@@ -77,14 +76,6 @@ public class AddressLookupService {
     private static boolean sameCity(String cityCountyDistrictCode, JusoAddress address) {
         return cityCountyDistrictCode != null && cityCountyDistrictCode.length() >= 4
                 && address.legalDongCode().startsWith(cityCountyDistrictCode.substring(0, 4));
-    }
-
-    private static String rentalType(String stored) {
-        try {
-            return stored == null ? null : RentalType.fromStoredValue(stored).name();
-        } catch (IllegalArgumentException unknown) {
-            return null;
-        }
     }
 
     /** 좌표는 선택값이라 변환에 실패한 후보도 좌표 없이 돌려준다. 주소는 개인정보일 수 있어 남기지 않는다. */

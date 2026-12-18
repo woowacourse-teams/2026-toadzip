@@ -8,7 +8,7 @@ import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.AddressRequest;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexCreateResponse;
-import com.toadzip.backend.housing.exception.InvalidRegionCodeException;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 
@@ -57,10 +57,10 @@ public class AdminHousingComplexRegistrationService {
         return HousingComplex.create(
                 request.name(),
                 identifierGenerator.generate(),
-                request.rentalType().name(),
+                request.rentalType(),
                 address,
                 request.totalHouseholdCount(),
-                request.agencyCode().name(),
+                request.agencyCode(),
                 request.completionDate(),
                 name(request.heatingType()),
                 name(request.buildingType()),

@@ -207,7 +207,7 @@ class ComplexDetailQueryRepositoryTest {
                 "11",
                 "11140",
                 "서울특별시 중구 세종대로 110",
-                "행복주택",
+                "HAPPY_HOUSING",
                 "LH",
                 new BigDecimal("37.500000"),
                 new BigDecimal("126.900000"),
@@ -227,7 +227,7 @@ class ComplexDetailQueryRepositoryTest {
         HousingComplex complex = HousingComplex.create(
                 name,
                 "source-" + name,
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         "1114010100100010000",
@@ -238,7 +238,7 @@ class ComplexDetailQueryRepositoryTest {
                         new BigDecimal("126.900000")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 1, 1),
                 "개별난방",
                 "아파트",
@@ -316,7 +316,7 @@ class ComplexDetailQueryRepositoryTest {
             previousSourceIdentifier = previous.getSourceAnnouncementIdentifier();
         }
         Announcement announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-" + suffix)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
                 .revisionOf(previous, previousSourceIdentifier, AnnouncementPublicationType.fromStoredValue(status))
                 .name("공고 " + suffix)
                 .supplyType(RentalType.HAPPY_HOUSING)

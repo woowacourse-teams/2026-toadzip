@@ -28,6 +28,7 @@ import com.toadzip.backend.housing.domain.MapBounds;
 import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
 import com.toadzip.backend.housing.domain.RentalPriceRange;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.region.domain.RegionCode;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -1515,7 +1516,7 @@ class ComplexSummaryQueryRepositoryTest {
         HousingComplex complex = HousingComplex.create(
                 name,
                 "source-" + name,
-                supplyType,
+                RentalType.fromStoredValue(supplyType),
                 Address.create(
                         roadAddress,
                         "1114010100100010000",
@@ -1526,7 +1527,7 @@ class ComplexSummaryQueryRepositoryTest {
                         new BigDecimal(longitude)
                 ),
                 100,
-                provider,
+                AgencyCode.fromStoredValue(provider),
                 completionDate,
                 "개별난방",
                 "아파트",
@@ -1822,7 +1823,7 @@ class ComplexSummaryQueryRepositoryTest {
             previousSourceIdentifier = "source-original";
         }
         Announcement announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-" + suffix)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier,
                         AnnouncementPublicationType.fromStoredValue(status))
                 .name("공고 " + suffix)
@@ -1883,7 +1884,7 @@ class ComplexSummaryQueryRepositoryTest {
             previousSourceIdentifier = "source-original";
         }
         Announcement announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-" + suffix)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier,
                         AnnouncementPublicationType.fromStoredValue(status))
                 .name("공고 " + suffix)
@@ -2069,7 +2070,7 @@ class ComplexSummaryQueryRepositoryTest {
                 new HousingComplexFilterCondition(
                         keyword,
                         provinceCode,
-                        regionCodes,
+                        RegionCode.setOf(regionCodes),
                         rentalTypes,
                         Set.of(),
                         agencyCodes,

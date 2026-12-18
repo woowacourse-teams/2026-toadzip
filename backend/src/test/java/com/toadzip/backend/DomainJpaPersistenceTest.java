@@ -165,16 +165,16 @@ class DomainJpaPersistenceTest {
                 null,
                 null,
                 null,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "원공고"
         );
         entityManager.persist(originalAnnouncement);
 
         Announcement firstCorrectedAnnouncement = createAnnouncement(
                 originalAnnouncement,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "접수일 변경",
-                "source-announcement-id-2",
+                "ADMIN_ENTRY-source-announcement-id-2",
                 "정정공고"
         );
         entityManager.persist(firstCorrectedAnnouncement);
@@ -182,9 +182,9 @@ class DomainJpaPersistenceTest {
 
         Announcement secondCorrectedAnnouncement = createAnnouncement(
                 originalAnnouncement,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "발표일 변경",
-                "source-announcement-id-3",
+                "ADMIN_ENTRY-source-announcement-id-3",
                 "정정공고"
         );
 
@@ -217,16 +217,16 @@ class DomainJpaPersistenceTest {
                 null,
                 null,
                 null,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "원공고"
         );
         entityManager.persist(originalAnnouncement);
 
         Announcement correctedAnnouncement = createAnnouncement(
                 originalAnnouncement,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "접수일 변경",
-                "source-announcement-id-2",
+                "ADMIN_ENTRY-source-announcement-id-2",
                 "정정공고"
         );
         entityManager.persist(correctedAnnouncement);
@@ -336,7 +336,7 @@ class DomainJpaPersistenceTest {
                         foundCorrectedAnnouncement.getPreviousAnnouncement().getId()
                 ),
                 () -> assertEquals(
-                        "source-announcement-id-1",
+                        "ADMIN_ENTRY-source-announcement-id-1",
                         foundCorrectedAnnouncement.getPreviousSourceAnnouncementIdentifier()
                 ),
                 () -> assertEquals(housingComplex.getId(),
@@ -360,7 +360,7 @@ class DomainJpaPersistenceTest {
     @Test
     void 공고_코드는_정식값으로_저장하고_명시된_기존값과_null_공급값을_읽는다() {
         Announcement announcement = Announcement.create(
-                "source-announcement-id-legacy",
+                "ADMIN_ENTRY-source-announcement-id-legacy",
                 null,
                 null,
                 "행복주택 모집공고",
@@ -492,7 +492,7 @@ class DomainJpaPersistenceTest {
                 null,
                 null,
                 null,
-                "invalid-enum-source",
+                "ADMIN_ENTRY-invalid-enum-source",
                 "원공고"
         );
         entityManager.persist(announcement);
@@ -568,11 +568,48 @@ class DomainJpaPersistenceTest {
         );
     }
 
+    @Test
+    void 단지의_공급기관과_공급유형은_옛_표기도_읽고_모르는_값이면_실패한다() {
+        HousingComplex complex = createHousingComplex();
+        entityManager.persist(complex);
+        entityManager.flush();
+        // 운영 스키마(Flyway)에는 이 두 컬럼의 CHECK가 없다. 테스트 스키마가 만든 제약만 이 트랜잭션에서 걷어 낸다.
+        entityManager.createNativeQuery("""
+                ALTER TABLE housing_complexes
+                    DROP CONSTRAINT IF EXISTS housing_complexes_supply_type_check,
+                    DROP CONSTRAINT IF EXISTS housing_complexes_provider_check
+                """).executeUpdate();
+
+        storeRawAgencyAndRentalType(complex.getId(), "한국토지주택공사", "5년임대");
+        HousingComplex legacy = entityManager.find(HousingComplex.class, complex.getId());
+        assertAll(
+                () -> assertEquals(AgencyCode.LH, legacy.getProvider()),
+                () -> assertEquals(RentalType.PUBLIC_RENTAL, legacy.getSupplyType())
+        );
+
+        storeRawAgencyAndRentalType(complex.getId(), "LH", "모르는유형");
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> entityManager.find(HousingComplex.class, complex.getId()));
+        Throwable rootCause = thrown;
+        while (rootCause.getCause() != null) {
+            rootCause = rootCause.getCause();
+        }
+        assertEquals("알 수 없는 임대유형 코드다.", rootCause.getMessage());
+    }
+
+    private void storeRawAgencyAndRentalType(Long complexId, String provider, String supplyType) {
+        entityManager.createNativeQuery(
+                        "UPDATE housing_complexes SET provider = :provider, supply_type = :supplyType WHERE id = :id")
+                .setParameter("provider", provider).setParameter("supplyType", supplyType)
+                .setParameter("id", complexId).executeUpdate();
+        entityManager.clear();
+    }
+
     private HousingComplex createHousingComplex() {
         return HousingComplex.create(
                 "두꺼비 행복주택",
                 "source-complex-id",
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         "1114010100100010000",
@@ -583,7 +620,7 @@ class DomainJpaPersistenceTest {
                         new BigDecimal("126.9780")
                 ),
                 500,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "개별난방",
                 "아파트",

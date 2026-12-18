@@ -168,7 +168,7 @@ class NotificationInterestIntegrationTest {
     void 미확정_공고는_알림을_신청할_수_없다() throws Exception {
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul"));
         Announcement announcement = announcements.saveAndFlush(announcement()
-                .sourceAnnouncementIdentifier("notification-unconfirmed").name("미확정 공고")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-notification-unconfirmed").name("미확정 공고")
                 .supplyType(RentalType.HAPPY_HOUSING).provider(AgencyCode.SH).postedDate(today)
                 .applicationPeriod(today, today.plusDays(2)).winnerAnnouncementDate(today.plusDays(10))
                 .originalUrl("https://example.com/notice").unconfirmed().build());
@@ -187,7 +187,7 @@ class NotificationInterestIntegrationTest {
     void 북마크하지_않은_공고_알림도_접수상태와_일정을_조회한다() throws Exception {
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul"));
         Announcement announcement = announcements.saveAndFlush(announcement()
-                .sourceAnnouncementIdentifier("notification-status").name("알림 공고")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-notification-status").name("알림 공고")
                 .supplyType(RentalType.HAPPY_HOUSING).provider(AgencyCode.LH).postedDate(today.minusDays(3))
                 .applicationPeriod(today.minusDays(1), today.plusDays(2)).winnerAnnouncementDate(today.plusDays(10))
                 .originalUrl("https://example.com/notice").build());

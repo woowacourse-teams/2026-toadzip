@@ -1,4 +1,4 @@
-package com.toadzip.backend.housing.exception;
+package com.toadzip.backend.region.exception;
 
 public class InvalidRegionCodeException extends RuntimeException {
 

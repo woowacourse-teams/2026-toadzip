@@ -1,5 +1,6 @@
 package com.toadzip.backend.search.repository;
 
+import com.toadzip.backend.search.configuration.NaverSearchProperties;
 import com.toadzip.backend.housing.domain.MapCoordinate;
 import com.toadzip.backend.search.domain.LocationSearchType;
 import com.toadzip.backend.search.exception.LocationSearchUnavailableException;
@@ -14,7 +15,6 @@ import java.util.stream.StreamSupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Repository;
@@ -41,16 +41,11 @@ public class NaverLocationSearchRepository {
     private final String mapsApiKey;
 
     @Autowired
-    public NaverLocationSearchRepository(
-            RestClient.Builder clientBuilder,
-            @Value("${app.search.naver-client-id:}") String searchClientId,
-            @Value("${app.search.naver-client-secret:}") String searchClientSecret,
-            @Value("${app.search.naver-maps-api-key-id:}") String mapsApiKeyId,
-            @Value("${app.search.naver-maps-api-key:}") String mapsApiKey
-    ) {
+    public NaverLocationSearchRepository(RestClient.Builder clientBuilder, NaverSearchProperties properties) {
         this(createClient(clientBuilder, "https://openapi.naver.com"),
                 createClient(clientBuilder, "https://maps.apigw.ntruss.com"),
-                searchClientId, searchClientSecret, mapsApiKeyId, mapsApiKey);
+                properties.naverClientId(), properties.naverClientSecret(),
+                properties.naverMapsApiKeyId(), properties.naverMapsApiKey());
     }
 
     NaverLocationSearchRepository(RestClient searchClient, RestClient mapsClient,

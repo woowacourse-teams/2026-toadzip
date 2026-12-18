@@ -11,7 +11,9 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import jakarta.persistence.EntityManager;
 import java.util.UUID;
@@ -76,8 +78,8 @@ class AdminHousingComplexRegistrationIntegrationTest {
         assertAll(
                 () -> assertThat(sourceIdentifier).startsWith("ADMIN_ENTRY-HOUSING-COMPLEX-"),
                 () -> assertEquals(uuidText, UUID.fromString(uuidText).toString()),
-                () -> assertEquals("HAPPY_HOUSING", saved.getSupplyType()),
-                () -> assertEquals("LH", saved.getProvider()),
+                () -> assertEquals(RentalType.HAPPY_HOUSING, saved.getSupplyType()),
+                () -> assertEquals(AgencyCode.LH, saved.getProvider()),
                 () -> assertEquals(0, saved.getTotalHouseholdCount()),
                 () -> assertEquals(0, saved.getParkingSpaceCount()),
                 () -> assertEquals("37.566500", saved.getAddress().getLatitude().toPlainString()),

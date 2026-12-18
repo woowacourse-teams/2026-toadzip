@@ -90,7 +90,7 @@ class PdfPublicationFixture {
         Address address = Address.create(road, "1111010100100010000",
                 "1111010100", "11", "11110", new BigDecimal("37.5"), new BigDecimal("126.9"));
         HousingComplex complex = complexes.saveAndFlush(HousingComplex.create(complexName,
-                UUID.randomUUID().toString(), "HAPPY_HOUSING", address, 10, "LH", TODAY, "INDIVIDUAL", "APARTMENT",
+                UUID.randomUUID().toString(), RentalType.HAPPY_HOUSING, address, 10, AgencyCode.LH, TODAY, "INDIVIDUAL", "APARTMENT",
                 "STAIR", true, 10, null, 0));
         types.saveAndFlush(HousingType.createFromAnnouncement(complex, UUID.randomUUID().toString(),
                 "36A", new BigDecimal("36"), null, null));

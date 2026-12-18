@@ -64,7 +64,7 @@ class AdminAnnouncementImportValidationServiceTest {
         HousingComplex complex = complex("두꺼비 행복주택", "COMPLEX-1", 1L);
         when(housingComplexRepository.findAllByPnuAndSupplyType(
                 "1114010100100010000",
-                "HAPPY_HOUSING"
+                RentalType.HAPPY_HOUSING
         )).thenReturn(List.of(complex));
 
         AdminAnnouncementImportValidationResponse response = service.validate(validRequest(List.of()));
@@ -80,7 +80,7 @@ class AdminAnnouncementImportValidationServiceTest {
     void 후보가_복수면_관리자_선택을_요구한다() {
         when(housingComplexRepository.findAllByPnuAndSupplyType(
                 "1114010100100010000",
-                "HAPPY_HOUSING"
+                RentalType.HAPPY_HOUSING
         )).thenReturn(List.of(
                 complex("다른 이름", "COMPLEX-2", 2L),
                 complex("두꺼비 행복주택", "COMPLEX-1", 1L)
@@ -100,7 +100,7 @@ class AdminAnnouncementImportValidationServiceTest {
     void 미확정값이_있으면_검토_결과는_반환하지만_등록을_차단한다() {
         when(housingComplexRepository.findAllByPnuAndSupplyType(
                 "1114010100100010000",
-                "HAPPY_HOUSING"
+                RentalType.HAPPY_HOUSING
         )).thenReturn(List.of(complex("두꺼비 행복주택", "COMPLEX-1", 1L)));
         List<UnresolvedFieldRequest> unresolved = List.of(
                 new UnresolvedFieldRequest("$.supplyRows[0].expectedMoveInMonth", "원문에서 확인할 수 없음")
@@ -116,7 +116,7 @@ class AdminAnnouncementImportValidationServiceTest {
     void 같은_원문_URL의_기존_공고가_있으면_중복으로_차단한다() {
         when(housingComplexRepository.findAllByPnuAndSupplyType(
                 "1114010100100010000",
-                "HAPPY_HOUSING"
+                RentalType.HAPPY_HOUSING
         )).thenReturn(List.of(complex("두꺼비 행복주택", "COMPLEX-1", 1L)));
         when(announcementRepository.existsByOriginalUrl("https://example.com/announcement"))
                 .thenReturn(true);
@@ -191,7 +191,7 @@ class AdminAnnouncementImportValidationServiceTest {
         HousingComplex complex = HousingComplex.create(
                 name,
                 identifier,
-                "HAPPY_HOUSING",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         "1114010100100010000",
@@ -202,7 +202,7 @@ class AdminAnnouncementImportValidationServiceTest {
                         new BigDecimal("126.978000")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 null,
                 null,

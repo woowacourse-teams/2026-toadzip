@@ -20,7 +20,7 @@ public final class AnnouncementFixture {
 
     private static final AtomicLong SEQUENCE = new AtomicLong();
 
-    private String sourceAnnouncementIdentifier = "fixture-announcement-" + SEQUENCE.incrementAndGet();
+    private String sourceAnnouncementIdentifier = "ADMIN_ENTRY-ANNOUNCEMENT-fixture-" + SEQUENCE.incrementAndGet();
     private String previousSourceAnnouncementIdentifier;
     private Announcement previousAnnouncement;
     private String name = "테스트 공고";

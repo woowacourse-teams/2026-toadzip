@@ -21,7 +21,9 @@ import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.SupplyRowRepository;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
 import com.toadzip.backend.user.domain.User;
@@ -309,7 +311,7 @@ class AdminAnnouncementRegistrationIntegrationTest {
         return HousingComplex.create(
                 "두꺼비 행복주택",
                 "ADMIN_ENTRY-HOUSING-COMPLEX-123e4567-e89b-12d3-a456-426614174000",
-                "HAPPY_HOUSING",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         "1114010100100010000",
@@ -320,7 +322,7 @@ class AdminAnnouncementRegistrationIntegrationTest {
                         new BigDecimal("126.978000")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "INDIVIDUAL",
                 "APARTMENT",

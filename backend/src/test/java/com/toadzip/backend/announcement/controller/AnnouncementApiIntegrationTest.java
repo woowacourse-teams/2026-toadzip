@@ -887,7 +887,7 @@ class AnnouncementApiIntegrationTest {
             String correctionReason
     ) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
                 .name(sourceIdentifier + " 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
@@ -917,7 +917,7 @@ class AnnouncementApiIntegrationTest {
             LocalDate applicationEndDate
     ) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
                 .name(name)
                 .supplyType(rentalType)
@@ -940,7 +940,7 @@ class AnnouncementApiIntegrationTest {
         return HousingComplex.create(
                 "서울 행복주택",
                 sourceIdentifier,
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         "1114010100100010000",
@@ -951,7 +951,7 @@ class AnnouncementApiIntegrationTest {
                         new BigDecimal("126.978000")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "개별난방",
                 "아파트",

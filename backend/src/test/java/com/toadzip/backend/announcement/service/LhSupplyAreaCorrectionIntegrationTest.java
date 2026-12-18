@@ -13,8 +13,10 @@ import com.toadzip.backend.announcement.domain.SupplyQuota;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementImportRequest;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import com.toadzip.backend.ingest.collection.fixture.LhSourceViews;
@@ -100,10 +102,10 @@ class LhSupplyAreaCorrectionIntegrationTest {
             jdbc.sql(new String(new ClassPathResource("db/migration/V20261016_01__quality_comparison_workflow.sql")
                     .getInputStream().readAllBytes(), StandardCharsets.UTF_8)).update();
         }
-        complex = complexes.save(HousingComplex.createFromMyHome(COMPLEX_NAME, "complex-747", "HAPPY_HOUSING",
+        complex = complexes.save(HousingComplex.createFromMyHome(COMPLEX_NAME, "complex-747", RentalType.HAPPY_HOUSING,
                 Address.create(ADDRESS, "2771025021100010000", "2771025021", "27", "27710",
                         new BigDecimal("35.69"), new BigDecimal("128.45")),
-                1000, "LH", null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 80));
+                1000, AgencyCode.LH, null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 80));
         type5198 = types.save(HousingType.createFromMyHome(complex, "complex-747:51", "051.9800A", new BigDecimal("51.9800"), null));
         type5991 = types.save(HousingType.createFromMyHome(complex, "complex-747:5991", "059.9100A", new BigDecimal("59.9100"), null));
         type5993 = types.save(HousingType.createFromMyHome(complex, "complex-747:5993", "059.9300B", new BigDecimal("59.9300"), null));

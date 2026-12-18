@@ -113,7 +113,7 @@ class BookmarkIntegrationTest {
                 + "VALUES (?, ?, TIMESTAMP '2026-01-01 00:00:00')", owner.getId(), complex.getId());
         jdbc.update("UPDATE housing_complexes SET admin_deleted = true WHERE id = ?", complex.getId());
         Announcement announcement = announcements.save(announcement()
-                .sourceAnnouncementIdentifier("bookmark-announcement").name("종료 공고")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-bookmark-announcement").name("종료 공고")
                 .supplyType(RentalType.HAPPY_HOUSING).provider(AgencyCode.LH).postedDate(LocalDate.of(2020, 1, 1))
                 .applicationPeriod(LocalDate.of(2020, 1, 2), LocalDate.of(2020, 1, 3))
                 .winnerAnnouncementDate(LocalDate.of(2020, 1, 4)).originalUrl("https://example.com/notice").build());
@@ -178,9 +178,9 @@ class BookmarkIntegrationTest {
     }
 
     private HousingComplex complex() {
-        return complexes.save(HousingComplex.create("북마크 단지", "bookmark-" + java.util.UUID.randomUUID(), "행복주택",
+        return complexes.save(HousingComplex.create("북마크 단지", "bookmark-" + java.util.UUID.randomUUID(), RentalType.HAPPY_HOUSING,
                 Address.create("서울 중구 세종대로 110", "1114010100100010000", "1114010100", "11", "11140",
                         new BigDecimal("37.5"), new BigDecimal("126.9")),
-                100, "LH", LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, null));
+                100, AgencyCode.LH, LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, null));
     }
 }

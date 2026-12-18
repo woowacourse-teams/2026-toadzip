@@ -56,7 +56,7 @@ final class MapClusteringAggregateNodeQuery {
             HousingComplexFilterCondition filters
     ) {
         Set<String> districtCodes = filters.regionCodes().stream()
-                .map(code -> code.substring(0, 5))
+                .map(code -> code.value().substring(0, 5))
                 .collect(Collectors.toUnmodifiableSet());
         return pointPolicyRepository.current().candidates(
                 policy.groupsAt(stage, districtCodes), bounds

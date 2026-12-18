@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.collection.service;
 
+import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementWindowProperties;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doAnswer;
@@ -210,7 +211,8 @@ public final class CollectionServiceTestFixture {
                     result.storedRowCount(), result.newRowCount(), result.changedRowCount());
         });
         return new LhAnnouncementCatalogCollectionService(new LhAnnouncementCatalogCollector(api, storage, meters),
-                new PagedSourceCollector(records, retry, failures, CLOCK), CLOCK, CATALOG_WINDOW);
+                new PagedSourceCollector(records, retry, failures, CLOCK), CLOCK,
+                new LhAnnouncementWindowProperties(Period.ofDays(30), Period.ofDays(3), CATALOG_WINDOW));
     }
 
     public LhAnnouncementQueryCollector query(

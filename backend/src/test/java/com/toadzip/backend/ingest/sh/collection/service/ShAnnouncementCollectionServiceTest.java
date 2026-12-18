@@ -1,5 +1,7 @@
 package com.toadzip.backend.ingest.sh.collection.service;
 
+import com.toadzip.backend.ingest.collection.configuration.ShCollectionProperties;
+import com.toadzip.backend.ingest.collection.configuration.BoardAnnouncementProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -351,8 +353,9 @@ class ShAnnouncementCollectionServiceTest {
         return new ShAnnouncementCollectionService(
                 new ShAnnouncementBoardSource(externalRepository, new ShAnnouncementListParser(), detailParser, store),
                 new BoardSourceCollector(CollectionServiceTestFixture.retryWithoutDelay(), failures,
-                        Clock.fixed(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC), mock(PendingCollectionTargets.class), Duration.ofDays(7)),
-                days, Duration.ZERO);
+                        Clock.fixed(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC), mock(PendingCollectionTargets.class),
+                        new BoardAnnouncementProperties(Duration.ofDays(7))),
+                new ShCollectionProperties(days, Duration.ZERO));
     }
 
     private String list(int page, int total, Integer... recentIds) {

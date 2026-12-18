@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.service;
 
+import com.toadzip.backend.announcement.configuration.AnnouncementAutomationProperties;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.announcement.domain.PdfExtractionInput.PublicationMode;
 import com.toadzip.backend.announcement.repository.PdfPublicationDecisions;
@@ -7,7 +8,6 @@ import com.toadzip.backend.global.config.SchedulingConfig;
 import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -23,10 +23,10 @@ class PdfPublicationScheduler {
     private final PublicationMode mode;
 
     PdfPublicationScheduler(PdfPublicationDecisions decisions, PdfPublicationService service,
-            @Value("${announcement.pdf-publication.mode}") PublicationMode mode) {
+            AnnouncementAutomationProperties properties) {
         this.decisions = decisions;
         this.service = service;
-        this.mode = mode;
+        this.mode = properties.pdfPublication().mode();
     }
 
     @Scheduled(fixedDelayString = "${announcement.pdf-auto-extraction.check-interval}",

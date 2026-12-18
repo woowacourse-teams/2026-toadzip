@@ -26,6 +26,7 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.service.VerifiedApplicationScheduleService;
 import com.toadzip.backend.announcement.service.VerifiedLhRevisionService;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
@@ -387,9 +388,9 @@ class VerifiedAnnouncementScheduleIntegrationTest {
 
     private HousingComplex complex(Announcement announcement, String regionCode) {
         HousingComplex complex = HousingComplex.create("공식 일정 단지 " + regionCode, "review:" + regionCode,
-                "국민임대", Address.create("주소", "1114010100100010000", "1114010100", "11", regionCode,
+                RentalType.NATIONAL_RENTAL, Address.create("주소", "1114010100100010000", "1114010100", "11", regionCode,
                         new BigDecimal("37.5"), new BigDecimal("127.0")),
-                100, "LH", LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, null);
+                100, AgencyCode.LH, LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, null);
         entityManager.persist(complex);
         entityManager.persist(SupplyRowSeed.create(entityManager, announcement, complex,
                 null, 0, complex.getName(), "주택형", "1114010100100010000", null,
@@ -400,7 +401,7 @@ class VerifiedAnnouncementScheduleIntegrationTest {
 
     Announcement announcement(String panId) {
         return announcements.saveAndFlush(AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("review:" + panId)
+                .sourceAnnouncementIdentifier("LH:" + panId)
                 .name("공식 공고문 검토")
                 .recruitmentType(RecruitmentType.WAITLIST)
                 .postedDate(LocalDate.of(2026, 9, 1))

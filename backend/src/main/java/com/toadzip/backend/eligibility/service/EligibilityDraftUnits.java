@@ -77,6 +77,6 @@ class EligibilityDraftUnits {
         if (announcement.getSupplyType() != null) {
             return announcement.getSupplyType().legacyStoredValue();
         }
-        return complex.map(HousingComplex::getSupplyType).orElse(null);
+        return complex.map(found -> found.getSupplyType().name()).orElse(null);
     }
 }
