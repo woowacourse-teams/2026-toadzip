@@ -325,6 +325,21 @@ class HousingMapControllerTest {
     }
 
     @Test
+    void 검색_조건_DTO의_제약_위반은_DTO_필드_경로로_반환한다() throws Exception {
+        mockMvc.perform(validRequest("10.10", "2")
+                        .param("minDeposit", "-1")
+                        .param("agencyCodes", "LH", ""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(2))
+                .andExpect(jsonPath("$.errors[?(@.field == 'minDeposit')].reason").value("0 이상이어야 합니다."))
+                .andExpect(jsonPath("$.errors[?(@.field == 'agencyCodes[1]')].reason")
+                        .value("목록 값은 비어 있을 수 없습니다."));
+
+        verifyNoInteractions(queryService);
+    }
+
+    @Test
     void zoom이_없으면_400을_반환한다() throws Exception {
         mockMvc.perform(get("/api/v2/complexes/map")
                         .param("southWestLat", "37.0")
