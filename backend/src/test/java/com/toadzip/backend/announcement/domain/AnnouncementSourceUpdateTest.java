@@ -86,19 +86,15 @@ class AnnouncementSourceUpdateTest {
     @Test
     void 자동_공개가_공고문으로_값을_정한_뒤에는_같은_원천과의_차이로_원천_확인을_남기지_않고_원천이_바뀌면_켠다() {
         Announcement announcement = announcement("기존 공고명");
-        announcement.observeSourceValues(List.of("접수 8월 10일"));
+        announcement.observeSource(fingerprintOnly("접수 8월 10일"));
         announcement.acknowledgeSourceAsOfNotice();
         announcement.confirmSupply(FIXED_NOW);
 
-        // 정제는 기관 값이 저장값과 다르면 원천 확인을 켠 뒤 마지막에 원천 지문을 남긴다.
-        assertThat(announcement.observeSource(changedSnapshot())).isFalse();
-        assertThat(announcement.isSourceReviewRequired()).isTrue();
-        announcement.observeSourceValues(List.of("접수 8월 10일"));
-
+        // 기관 값이 저장값과 달라 켠 원천 확인도 같은 관찰에서 남긴 지문이 확인한 원천과 같으면 다시 끈다.
+        assertThat(announcement.observeSource(changedSnapshot("접수 8월 10일"))).isFalse();
         assertThat(announcement.isSourceReviewRequired()).isFalse();
 
-        announcement.observeSource(changedSnapshot());
-        announcement.observeSourceValues(List.of("접수 8월 12일"));
+        announcement.observeSource(changedSnapshot("접수 8월 12일"));
 
         assertThat(announcement.isSourceReviewRequired()).isTrue();
     }
@@ -108,16 +104,17 @@ class AnnouncementSourceUpdateTest {
         Announcement announcement = announcement("기존 공고명");
         announcement.confirmSupply(FIXED_NOW);
         announcement.requireSourceReview();
-        announcement.observeSourceValues(List.of("접수 8월 10일"));
+        announcement.observeSource(fingerprintOnly("접수 8월 10일"));
 
+        // 원천이 바꾸지 않는 행(LH 일정 행)의 차이는 원천 관찰 전에 남기고, 관찰이 남긴 지문으로 함께 판단한다.
         announcement.acknowledgeSourceReview(FIXED_NOW);
         announcement.requireSourceReview();
-        announcement.observeSourceValues(List.of("접수 8월 10일"));
+        announcement.observeSource(fingerprintOnly("접수 8월 10일"));
 
         assertThat(announcement.isSourceReviewRequired()).isFalse();
 
         announcement.requireSourceReview();
-        announcement.observeSourceValues(List.of("접수 8월 12일"));
+        announcement.observeSource(fingerprintOnly("접수 8월 12일"));
 
         assertThat(announcement.isSourceReviewRequired()).isTrue();
     }
@@ -130,14 +127,23 @@ class AnnouncementSourceUpdateTest {
     }
 
     private static AgencyAnnouncementSnapshot changedSnapshot() {
+        return changedSnapshot("변경 원천");
+    }
+
+    private static AgencyAnnouncementSnapshot changedSnapshot(String fingerprint) {
         return new AgencyAnnouncementSnapshot("변경 공고명", LocalDate.of(2026, 8, 2),
                 "https://example.com/announcements/changed", RentalType.NATIONAL_RENTAL, RecruitmentType.WAITLIST,
                 new AgencyAnnouncementSnapshot.Schedule(LocalDate.of(2026, 8, 11), LocalDate.of(2026, 8, 15),
-                        LocalDate.of(2026, 9, 2)), null);
+                        LocalDate.of(2026, 9, 2)), null, List.of(fingerprint));
+    }
+
+    /** 공고 값은 아무것도 알려 주지 않고 원천 지문만 남기는 관찰. */
+    private static AgencyAnnouncementSnapshot fingerprintOnly(String fingerprint) {
+        return new AgencyAnnouncementSnapshot(null, null, null, null, null, null, null, List.of(fingerprint));
     }
 
     private static AgencyAnnouncementSnapshot reasonOnly(String reason) {
-        return new AgencyAnnouncementSnapshot(null, null, null, null, null, null, reason);
+        return new AgencyAnnouncementSnapshot(null, null, null, null, null, null, reason, List.of());
     }
 
     private Announcement unconfirmed() {

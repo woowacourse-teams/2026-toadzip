@@ -15,7 +15,7 @@ import com.toadzip.backend.announcement.domain.ScheduleType;
 import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
-import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementEnrichmentMapper.LhAnnouncementEnrichmentData;
+import com.toadzip.backend.ingest.lh.translation.LhAnnouncementEnrichmentMapper.LhAnnouncementEnrichmentData;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -25,7 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
-import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementEnrichmentMapper;
+import com.toadzip.backend.ingest.lh.translation.LhAnnouncementEnrichmentMapper;
 import com.toadzip.backend.ingest.lh.refinement.service.LhScheduleAttachmentWriter;
 
 @SpringBootTest
@@ -52,7 +52,7 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
         entityManager.clear();
 
         Announcement stored = repository.findById(reviewed.getId()).orElseThrow();
-        stored.observeSource(new AgencyAnnouncementSnapshot(null, null, null, null, null, null, "자동 원천 문구"));
+        stored.observeSource(new AgencyAnnouncementSnapshot(null, null, null, null, null, null, "자동 원천 문구", List.of()));
         writer.write(stored, new LhAnnouncementEnrichmentData(
                 "2015122300020856", "자동 원천 문구", List.of(), List.of()));
         entityManager.flush();

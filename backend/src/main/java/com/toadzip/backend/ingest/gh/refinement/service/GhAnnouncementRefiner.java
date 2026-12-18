@@ -6,36 +6,31 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
+import com.toadzip.backend.ingest.gh.translation.GhAnnouncementTranslation;
+import com.toadzip.backend.ingest.gh.translation.GhAnnouncementTranslator;
 import com.toadzip.backend.ingest.refinement.domain.BoardRevisionName;
 import com.toadzip.backend.ingest.refinement.service.BoardRevisionLinker;
 import com.toadzip.backend.ingest.refinement.service.BoardRevisionLinker.LinkResult;
 import com.toadzip.backend.ingest.refinement.service.BoardRefinementAttempt;
 import com.toadzip.backend.ingest.refinement.service.SourceAttachmentWriter;
-import com.toadzip.backend.ingest.refinement.service.SourceAttachmentWriter.SourceAttachment;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
- * GH 원천 하나를 미확정 공고로 정제한다. 식별자는 원천 키(`GH:{공고 번호}`)다. 공개는 관리자가 PDF 보정에서 요청할 때만 하므로
- * 정제는 공개하지 않고 새 공고 알림도 쌓지 않는다. 공고문 PDF는 원천 첨부 식별자로 한 번만 붙이고, 첨부를 못 읽은 원천은 이미 붙인
- * 첨부를 그대로 둔다. 지구는 준비 단지로 맞추고 GH 제품 단지를 미리 고른다. 원천 주택형은 옮기지 않는다(공급정보는 공고문 PDF에서만
- * 읽는다). 지구를 못 읽은 원천은 준비 단지를 그대로 둔다.
+ * GH 원천 하나를 미확정 공고로 정제한다. 식별자는 원천 키(`GH:{공고 번호}`)다. 원천 값은 {@link GhAnnouncementTranslator}가 읽는다. 공개는
+ * 관리자가 PDF 보정에서 요청할 때만 하므로 정제는 공개하지 않고 새 공고 알림도 쌓지 않는다. 공고문 PDF는 원천 첨부 식별자로 한 번만 붙이고,
+ * 첨부를 못 읽은 원천은 이미 붙인 첨부를 그대로 둔다. 지구는 준비 단지로 맞추고 GH 제품 단지를 미리 고른다. 지구를 못 읽은 원천은 준비 단지를
+ * 그대로 둔다.
  */
 @Component
 @RequiredArgsConstructor
 class GhAnnouncementRefiner {
 
-    private static final JsonMapper JSON = JsonMapper.builder().build();
-
     private final AnnouncementRepository announcements;
     private final SourceAttachmentWriter attachmentWriter;
+    private final GhAnnouncementTranslator translator;
     private final GhAnnouncementComplexLinker complexLinker;
     private final BoardRevisionLinker revisionLinker;
 
@@ -45,10 +40,8 @@ class GhAnnouncementRefiner {
         if (existing.isPresent() && existing.get().isAdminDeleted()) {
             return BoardRefinementOutcome.TRASHED;
         }
-        Optional<RentalType> supplyType = GhComplexIndex.rentalType(source.getSupplyType());
-        // GH 게시판은 일정·모집유형·정정 사유를 주지 않는다.
-        AgencyAnnouncementSnapshot snapshot = new AgencyAnnouncementSnapshot(source.getTitle(), source.getPostedDate(),
-                source.getOriginalUrl(), supplyType.orElse(null), null, null, null);
+        GhAnnouncementTranslation translation = translator.translate(source);
+        AgencyAnnouncementSnapshot snapshot = translation.snapshot();
         BoardRefinementOutcome outcome = BoardRefinementOutcome.CREATED;
         Announcement announcement;
         if (existing.isEmpty()) {
@@ -61,17 +54,14 @@ class GhAnnouncementRefiner {
         }
         boolean reviewBefore = announcement.isSourceReviewRequired();
         boolean changed = announcement.observeSource(snapshot);
-        announcement.observeSourceValues(List.of(String.valueOf(source.getTitle()),
-                String.valueOf(source.getPostedDate()), String.valueOf(source.getOriginalUrl()),
-                String.valueOf(supplyType.orElse(null))));
         LinkResult link = revisionLinker.link(announcement, BoardRevisionName::gh);
         attempt.recordLink(link);
-        if (source.getDistricts() != null) {
-            JsonNode districts = JSON.readTree(source.getDistricts());
-            complexLinker.observe(announcement, districts, supplyType, index);
+        if (translation.districts() != null) {
+            complexLinker.observe(announcement, translation.districts(), Optional.ofNullable(snapshot.supplyType()),
+                    index);
         }
-        if (source.getAttachments() != null) {
-            attachmentWriter.write(announcement, attachments(JSON.readTree(source.getAttachments())));
+        if (translation.attachments() != null) {
+            attachmentWriter.write(announcement, translation.attachments());
         }
         return outcome(outcome, changed || link == LinkResult.LINKED, !reviewBefore && announcement.isSourceReviewRequired());
     }
@@ -88,14 +78,4 @@ class GhAnnouncementRefiner {
         }
         return BoardRefinementOutcome.UNCHANGED;
     }
-
-    private static List<SourceAttachment> attachments(JsonNode sourceAttachments) {
-        List<SourceAttachment> files = new ArrayList<>();
-        for (JsonNode file : sourceAttachments) {
-            files.add(new SourceAttachment(file.path("atchFileSn").asText() + ":" + file.path("atchFileDtlSn").asText(),
-                    file.path("fileName").asText(), file.path("downloadUrl").asText()));
-        }
-        return files;
-    }
-
 }

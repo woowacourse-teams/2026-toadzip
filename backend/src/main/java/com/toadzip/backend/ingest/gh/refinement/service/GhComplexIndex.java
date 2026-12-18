@@ -40,18 +40,6 @@ final class GhComplexIndex {
         return Optional.of(matched.getFirst());
     }
 
-    static Optional<RentalType> rentalType(String stored) {
-        if (stored == null) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(RentalType.fromStoredValue(stored));
-        }
-        catch (IllegalArgumentException unknown) {
-            return Optional.empty();
-        }
-    }
-
     private record Candidate(long complexId, String pnu, String roadAddress, RentalType supplyType) {
     }
 }

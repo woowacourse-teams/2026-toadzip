@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -41,7 +42,7 @@ class AnnouncementRevisionLinkTest {
                 new AgencyAnnouncementSnapshot("[정정공고] 동탄 행복주택 입주자 모집", LocalDate.of(2026, 11, 1),
                         "https://apply.lh.or.kr/" + panId, RentalType.HAPPY_HOUSING, RecruitmentType.NEW,
                         new AgencyAnnouncementSnapshot.Schedule(LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 5),
-                                LocalDate.of(2026, 11, 20)), null));
+                                LocalDate.of(2026, 11, 20)), null, List.of()));
         ReflectionTestUtils.setField(announcement, "id", id);
         return announcement;
     }

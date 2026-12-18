@@ -267,7 +267,7 @@ class GhAnnouncementRefinementIntegrationTest {
     }
 
     @Test
-    void 같은_이름의_지구가_두_번_나와도_한_준비_단지로_보고_원천에서_빠진_지구는_표시한다() {
+    void 같은_이름의_지구가_두_번_나와도_한_준비_단지로_보고_이름이_빈_지구는_건너뛰며_원천에서_빠진_지구는_표시한다() {
         collect(ROW);
         GhRefinementTestSupport.refineAll(refinement, sources);
         jdbc.update("""
@@ -276,7 +276,8 @@ class GhAnnouncementRefinementIntegrationTest {
                 [{"name":"다산 센트럴파크6단지","address":"경기도 남양주시 다산동 6107",
                   "housingTypes":[{"houseTypeCode":"33A","name":"33A","supplyCount":"120"}]},
                  {"name":"다산 센트럴파크6단지","address":"경기도 남양주시 다산동 6107",
-                  "housingTypes":[{"houseTypeCode":"46A","name":"46A","supplyCount":"30"}]}]
+                  "housingTypes":[{"houseTypeCode":"46A","name":"46A","supplyCount":"30"}]},
+                 {"name":"  ","address":"경기도 남양주시 다산동 6108","housingTypes":[]}]
                 """);
 
         assertThat(GhRefinementTestSupport.refineAll(refinement, sources).failed()).isZero();

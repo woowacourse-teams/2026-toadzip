@@ -205,7 +205,7 @@ public final class AnnouncementFixture {
                 postedDate, originalUrl);
         announcement.observeSource(new AgencyAnnouncementSnapshot(null, null, null, supplyType, recruitmentType,
                 new AgencyAnnouncementSnapshot.Schedule(applicationStartDate, applicationEndDate, winnerAnnouncementDate),
-                null));
+                null, List.of()));
         return announcement;
     }
 

@@ -8,6 +8,7 @@ import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport.ComplexCounts;
+import com.toadzip.backend.ingest.lh.translation.LhDetailComplex;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,15 +35,15 @@ class LhAnnouncementComplexLinker {
     private final Clock clock;
 
     /** 이 공고의 준비 단지를 이름 순서대로 돌려준다. */
-    Map<String, AgencyComplex> observe(Announcement announcement, List<DetailComplex> detailComplexes,
+    Map<String, AgencyComplex> observe(Announcement announcement, List<LhDetailComplex> detailComplexes,
             RentalType supplyType, LhComplexIndex index, Tally tally) {
         Map<String, AgencyComplex> stored = agencyComplexes.findAllByAnnouncementOrderByIdAsc(announcement)
                 .stream().collect(Collectors.toMap(AgencyComplex::getSourceComplexName, Function.identity(),
                         (first, second) -> first, LinkedHashMap::new));
-        Map<String, DetailComplex> observed = new LinkedHashMap<>();
+        Map<String, LhDetailComplex> observed = new LinkedHashMap<>();
         detailComplexes.forEach(complex -> observed.putIfAbsent(complex.name(), complex));
         Map<String, AgencyComplex> result = new LinkedHashMap<>();
-        for (DetailComplex detail : observed.values()) {
+        for (LhDetailComplex detail : observed.values()) {
             AgencyComplex complex = stored.remove(detail.name());
             if (complex == null) {
                 result.put(detail.name(), create(announcement, detail, supplyType, index, tally));
@@ -68,7 +69,7 @@ class LhAnnouncementComplexLinker {
         return result;
     }
 
-    private AgencyComplex create(Announcement announcement, DetailComplex detail, RentalType supplyType,
+    private AgencyComplex create(Announcement announcement, LhDetailComplex detail, RentalType supplyType,
             LhComplexIndex index, Tally tally) {
         AgencyComplex complex = agencyComplexes.save(AgencyComplex.observe(announcement,
                 detail.name(), detail.roadAddress(), detail.totalHouseholdCount()));
@@ -108,9 +109,6 @@ class LhAnnouncementComplexLinker {
                 .filter(complex -> complex.getSourceComplexName().equals(name))
                 .map(AgencyComplex::linkedComplex).filter(Objects::nonNull)
                 .map(HousingComplex::getId).findFirst();
-    }
-
-    record DetailComplex(String name, String roadAddress, Integer totalHouseholdCount) {
     }
 
     static final class Tally {

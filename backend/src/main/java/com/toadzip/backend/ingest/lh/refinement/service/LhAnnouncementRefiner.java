@@ -2,38 +2,28 @@ package com.toadzip.backend.ingest.lh.refinement.service;
 
 import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementNameClassification;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.ScheduleType;
 import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
 import com.toadzip.backend.ingest.lh.collection.detail.repository.LhAnnouncementDetailSourceReader;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
-import com.toadzip.backend.ingest.lh.refinement.domain.LhRentalTypes;
 import com.toadzip.backend.ingest.lh.refinement.domain.LhRevisionName;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
-import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementComplexLinker.DetailComplex;
-import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementEnrichmentMapper.LhAnnouncementEnrichmentData;
-import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementEnrichmentMapper.LhScheduleData;
+import com.toadzip.backend.ingest.lh.translation.LhAnnouncementTranslation;
+import com.toadzip.backend.ingest.lh.translation.LhAnnouncementTranslator;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -45,29 +35,25 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class LhAnnouncementRefiner {
 
-    private static final String COMPLEX_DATASET = "COMPLEX";
-
     private final AnnouncementRepository announcements;
     private final LhAnnouncementDetailSourceReader detailSources;
-    private final LhAnnouncementEnrichmentMapper mapper;
+    private final LhAnnouncementTranslator translator;
     private final LhScheduleAttachmentWriter scheduleWriter;
     private final LhAnnouncementComplexLinker complexLinker;
     private final EntityManager entityManager;
 
     Outcome refine(LhAnnouncementCatalogSourceView catalog, LhComplexIndex index, Tally tally) {
         LhAnnouncementRequest request = LhAnnouncementRequest.from(catalog);
-        String requestHash = request.requestHash();
         List<LhAnnouncementDetailSourceView> details = detailSources.findAllByPanIdAndRequestHashOrderBySourceOrderAsc(
-                request.panId(), requestHash);
+                request.panId(), request.requestHash());
         if (details.isEmpty()) {
             return Outcome.SOURCES_MISSING;
         }
-        Optional<RentalType> supplyType = LhRentalTypes.productType(catalog.getAnnouncementTypeCode(),
-                catalog.getSupplyInfoTypeCode());
-        if (supplyType.isEmpty()) {
+        Optional<LhAnnouncementTranslation> translated = translator.translate(catalog, details);
+        if (translated.isEmpty()) {
             return Outcome.SUPPLY_TYPE_UNKNOWN;
         }
-        LhAnnouncementEnrichmentData data = mapper.map(request.panId(), details);
+        LhAnnouncementTranslation translation = translated.get();
         List<Announcement> samePan = announcements.findAllFollowingLhPan(request.panId());
         // 관리자 PDF 보정과 같은 공고를 동시에 쓰지 않도록 이어받을 공고를 잠그고 그 상태로 다시 판단한다.
         Optional<Announcement> existing = samePan.stream().filter(found -> !found.isAdminDeleted()).findFirst()
@@ -76,17 +62,15 @@ class LhAnnouncementRefiner {
         if (existing.isEmpty() && !samePan.isEmpty()) {
             return Outcome.TRASHED;
         }
-        AgencyAnnouncementSnapshot snapshot = snapshot(catalog, data, supplyType.get());
+        AgencyAnnouncementSnapshot snapshot = translation.snapshot();
         if (existing.isEmpty() && !identifies(snapshot)) {
             return Outcome.VALUES_MISSING;
         }
-        Announcement announcement = existing.map(found -> adopt(found, snapshot, tally))
-                .orElseGet(() -> create(request.panId(), snapshot, tally));
-        scheduleWriter.write(announcement, data);
-        announcement.observeSourceValues(sourceValues(catalog, supplyType.get(), data));
+        Announcement announcement = existing.map(found -> adopt(found, translation, tally))
+                .orElseGet(() -> create(request.panId(), translation, tally));
         linkRevision(announcement, tally);
         // 세대수·주택형·금액은 공고문 PDF에서만 읽는다.
-        complexLinker.observe(announcement, detailComplexes(details), supplyType.get(), index,
+        complexLinker.observe(announcement, translation.complexes(), snapshot.supplyType(), index,
                 tally.complexes);
         if (existing.isPresent()) {
             return Outcome.ADOPTED;
@@ -95,15 +79,21 @@ class LhAnnouncementRefiner {
     }
 
     /** 새 공고는 다른 기관처럼 미확정으로 만든다. 새 공고 알림은 보정·자동 공개로 공개할 때 나간다. */
-    private Announcement create(String panId, AgencyAnnouncementSnapshot snapshot, Tally tally) {
+    private Announcement create(String panId, LhAnnouncementTranslation translation, Tally tally) {
         Announcement announcement = announcements.save(
-                Announcement.createFromSource(SourceKey.lh(panId), AgencyCode.LH, snapshot));
+                Announcement.createFromSource(SourceKey.lh(panId), AgencyCode.LH, translation.snapshot()));
+        scheduleWriter.write(announcement, translation.rows());
         tally.created++;
         return announcement;
     }
 
-    private Announcement adopt(Announcement announcement, AgencyAnnouncementSnapshot snapshot, Tally tally) {
-        if (announcement.observeSource(snapshot)) {
+    /**
+     * 일정 행을 먼저 맞춘다. 원천을 따르지 않는 공고의 일정 행 차이는 원천 검토로 남기고, 이어서 {@link Announcement#observeSource}가
+     * 지문을 남기며 이미 확인한 원천이면 그 표시를 함께 끈다.
+     */
+    private Announcement adopt(Announcement announcement, LhAnnouncementTranslation translation, Tally tally) {
+        scheduleWriter.write(announcement, translation.rows());
+        if (announcement.observeSource(translation.snapshot())) {
             tally.updated++;
         }
         return announcement;
@@ -118,36 +108,6 @@ class LhAnnouncementRefiner {
     private Announcement lockedLatest(Announcement announcement) {
         entityManager.refresh(announcement, LockModeType.PESSIMISTIC_WRITE);
         return announcement;
-    }
-
-    /** LH 공고목록·상세가 알려 준 값. 원천에 없는 값은 null(모름)로 두고 기존 공고 값으로 채우지 않는다. */
-    private AgencyAnnouncementSnapshot snapshot(LhAnnouncementCatalogSourceView catalog,
-            LhAnnouncementEnrichmentData data, RentalType supplyType) {
-        String name = Optional.ofNullable(catalog.getAnnouncementName()).filter(text -> !text.isBlank()).orElse(null);
-        String url = Optional.ofNullable(catalog.getDetailUrl()).filter(text -> !text.isBlank()).orElse(null);
-        LocalDate start = applicationDate(data, LhScheduleData::startAt, Comparator.naturalOrder()).orElse(null);
-        LocalDate end = applicationDate(data, this::endOf, Comparator.reverseOrder())
-                .or(catalog::closingLocalDate).orElse(null);
-        return new AgencyAnnouncementSnapshot(name, catalog.noticeLocalDate().orElse(null), url, supplyType,
-                name == null ? null : AnnouncementNameClassification.recruitmentType(name),
-                new AgencyAnnouncementSnapshot.Schedule(start, end, winnerDate(data).orElse(null)),
-                data.correctionReason());
-    }
-
-    private Optional<LocalDate> applicationDate(LhAnnouncementEnrichmentData data,
-            Function<LhScheduleData, LocalDateTime> date, Comparator<LocalDate> order) {
-        return data.schedules().stream().filter(schedule -> schedule.type() == ScheduleType.APPLICATION)
-                .map(date).filter(Objects::nonNull).map(LocalDateTime::toLocalDate).min(order);
-    }
-
-    private LocalDateTime endOf(LhScheduleData schedule) {
-        return Objects.requireNonNullElse(schedule.endAt(), schedule.startAt());
-    }
-
-    private Optional<LocalDate> winnerDate(LhAnnouncementEnrichmentData data) {
-        return data.schedules().stream().filter(schedule -> schedule.type() == ScheduleType.WINNER_ANNOUNCEMENT)
-                .map(LhScheduleData::startAt).filter(Objects::nonNull).map(LocalDateTime::toLocalDate)
-                .min(Comparator.naturalOrder());
     }
 
     /**
@@ -178,52 +138,6 @@ class LhAnnouncementRefiner {
             tally.revisionsLinked++;
             tally.linkedRevisionPanIds.add(revision.followedSource().idOf(SourceKey.Kind.LH));
         }
-    }
-
-    /**
-     * 공고가 지키는 LH 원천 값이다. 원천에 없어 공고 값으로 채운 값은 넣지 않아, 관리자가 공고 값을 고쳐도 원천 지문은 그대로다. 일정은 원천
-     * 순서·식별자를 빼고 값만 정렬해, 순서만 바뀐 일정은 같은 원천으로 본다.
-     */
-    private static List<String> sourceValues(LhAnnouncementCatalogSourceView catalog, RentalType supplyType,
-            LhAnnouncementEnrichmentData data) {
-        List<String> parts = new ArrayList<>();
-        parts.add(String.join("\u001f", String.valueOf(catalog.getAnnouncementName()),
-                String.valueOf(catalog.noticeLocalDate().orElse(null)), String.valueOf(catalog.getDetailUrl()),
-                String.valueOf(supplyType)));
-        // 마감일은 접수 일정이 없을 때만 접수 종료일로 쓰므로 그때만 원천 값이다.
-        if (data.schedules().stream().noneMatch(schedule -> schedule.type() == ScheduleType.APPLICATION)) {
-            parts.add(String.valueOf(catalog.closingLocalDate().orElse(null)));
-        }
-        data.schedules().stream()
-                .map(schedule -> String.join("\u001f", String.valueOf(schedule.type()), schedule.name(),
-                        String.valueOf(schedule.startAt()), String.valueOf(schedule.endAt()), schedule.complexName()))
-                .sorted()
-                .forEach(parts::add);
-        return parts;
-    }
-
-    /** 같은 단지의 상세 행 중 주소·세대수가 있는 첫 값을 쓴다. 상세 행의 일부만 주소를 가진다. */
-    private List<DetailComplex> detailComplexes(List<LhAnnouncementDetailSourceView> details) {
-        Map<String, DetailComplex> complexes = new LinkedHashMap<>();
-        for (LhAnnouncementDetailSourceView row : details) {
-            if (!COMPLEX_DATASET.equals(row.getDatasetType()) || row.getComplexName() == null
-                    || row.getComplexName().isBlank()) {
-                continue;
-            }
-            Integer total = count(row.getTotalUnitCount());
-            complexes.merge(row.getComplexName(), new DetailComplex(row.getComplexName(), row.getAddress(), total),
-                    (first, second) -> new DetailComplex(first.name(),
-                            Objects.requireNonNullElse(first.roadAddress(), second.roadAddress()),
-                            Objects.requireNonNullElse(first.totalHouseholdCount(), second.totalHouseholdCount())));
-        }
-        return List.copyOf(complexes.values());
-    }
-
-    private static Integer count(String value) {
-        if (value == null || !value.strip().matches("[0-9]{1,9}")) {
-            return null;
-        }
-        return Integer.valueOf(value.strip());
     }
 
     enum Outcome {

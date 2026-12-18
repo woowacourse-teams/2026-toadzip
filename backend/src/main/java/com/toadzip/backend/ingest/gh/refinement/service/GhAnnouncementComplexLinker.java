@@ -7,15 +7,16 @@ import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.ingest.gh.refinement.domain.GhLotAddress;
+import com.toadzip.backend.ingest.gh.translation.GhDistrict;
 import java.time.Clock;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
 
 /**
  * GH 지구를 준비 단지로 맞추고, 새로 만든 준비 단지만 제품 단지 하나를 미리 고른다(AUTO). 이미 붙은 연결은 다시 계산하지 않는다.
@@ -32,21 +33,16 @@ class GhAnnouncementComplexLinker {
     private final Clock clock;
 
     /**
-     * 이 공고의 준비 단지를 지구 순서대로 돌려준다. 같은 이름의 지구는 처음 나온 소재지로 한 준비 단지로 보고, 이름이 빈 지구는 건너뛴다.
+     * 이 공고의 준비 단지를 지구 순서대로 돌려준다. 같은 이름의 지구는 처음 나온 소재지로 한 준비 단지로 본다.
      * 원천에서 빠진 지구의 준비 단지는 빠진 것으로 표시한다.
      */
-    Map<String, AgencyComplex> observe(Announcement announcement, JsonNode districts,
+    Map<String, AgencyComplex> observe(Announcement announcement, List<GhDistrict> districts,
             Optional<RentalType> supplyType, GhComplexIndex index) {
         Map<String, AgencyComplex> stored = agencyComplexes.findAllByAnnouncementOrderByIdAsc(announcement)
                 .stream().collect(Collectors.toMap(AgencyComplex::getSourceComplexName, Function.identity(),
                         (first, second) -> first, LinkedHashMap::new));
         Map<String, String> observed = new LinkedHashMap<>();
-        for (JsonNode district : districts) {
-            String name = district.path("name").asText("").strip();
-            if (!name.isEmpty()) {
-                observed.putIfAbsent(name, district.path("address").asText(null));
-            }
-        }
+        districts.forEach(district -> observed.putIfAbsent(district.name(), district.address()));
         Map<String, AgencyComplex> result = new LinkedHashMap<>();
         for (Map.Entry<String, String> district : observed.entrySet()) {
             String name = district.getKey();
