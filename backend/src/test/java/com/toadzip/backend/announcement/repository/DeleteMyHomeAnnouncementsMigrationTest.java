@@ -44,6 +44,16 @@ class DeleteMyHomeAnnouncementsMigrationTest {
                             .containsExactly("3");
                     assertThat(rows(query, "SELECT target_id FROM notification_subscriptions ORDER BY target_id"))
                             .containsExactly("3", "COMPLEX-1");
+                    // 삭제를 막는 외래 키와 외래 키 없는 참조: 지운 공고 1의 행만 지우고 공고 3의 행은 남긴다.
+                    for (String table : List.of("supply_rows", "announcement_complexes", "favorite_announcements",
+                            "user_notifications", "notification_outbox_events", "admin_announcement_imports",
+                            "admin_supply_corrections", "admin_supply_reviews", "announcement_application_schedules",
+                            "announcement_schedules")) {
+                        assertThat(rows(query, "SELECT announcement_id::text FROM " + table))
+                                .as(table).containsExactly("3");
+                    }
+                    assertThat(rows(query, "SELECT user_id || '|' || resolved_announcement_id"
+                            + " FROM comparison_latest_results")).containsExactly("2|3");
                     // 알림 관심 이벤트는 지난 기록이라 지운 공고의 것도 남는다.
                     assertThat(rows(query, "SELECT target_id FROM notification_interest_events ORDER BY target_id"))
                             .containsExactly("1", "3");
@@ -56,7 +66,9 @@ class DeleteMyHomeAnnouncementsMigrationTest {
 
     /**
      * 공고 1: 마이홈(숫자 식별자, LH 공고 ID 있음). 2: 1을 이전 공고로 가리키는 LH 정정공고. 3: LH, 4: 접두사 뒤가 공백뿐인 식별자,
-     * 5: GH, 6: 관리자 등록. 1·3에 첨부와 공고 알림 구독, 관심 이벤트를 단다. 단지 구독은 공고와 무관하다.
+     * 5: GH, 6: 관리자 등록. 1·3에 마이그레이션이 먼저 지우는 하위 행(공급 행과 그 공고 단지, 첨부, 일정, 즐겨찾기, 관리자 보정 기록,
+     * 알림과 발송 대기, 공고 알림 구독)과 관심 이벤트를 하나씩 단다. 공고 3의 자격 판정 결과는 회원 1은 공고 1을, 회원 2는 공고 3을 최신
+     * 공고로 가리킨다. 단지 구독은 공고와 무관하다.
      */
     private static void seed(Statement seed) throws SQLException {
         seed.execute("""
@@ -83,7 +95,19 @@ class DeleteMyHomeAnnouncementsMigrationTest {
                 """);
         seed.execute("""
                 INSERT INTO users (id, login_identifier, created_at, email)
-                VALUES (1, 'myhome-migration', now(), 'fixture@example.invalid')
+                VALUES (1, 'myhome-migration', now(), 'fixture@example.invalid'),
+                    (2, 'myhome-migration-2', now(), 'fixture2@example.invalid')
+                """);
+        for (int id : new int[] {1, 3}) {
+            seedChildren(seed, id);
+        }
+        seed.execute("INSERT INTO comparison_notice_rechecks (announcement_id) VALUES (3) ON CONFLICT DO NOTHING");
+        seed.execute("""
+                INSERT INTO comparison_latest_results (user_id, announcement_id, resolved_announcement_id,
+                    profile_version, notice_generation, availability, application_status, evaluator_version, status,
+                    evaluated_at)
+                VALUES (1, 3, 1, 0, 1, 'AVAILABLE', 'CLOSED', 'eligibility-2', 'NOT_EVALUATED', now()),
+                    (2, 3, 3, 0, 1, 'AVAILABLE', 'CLOSED', 'eligibility-2', 'NOT_EVALUATED', now())
                 """);
         seed.execute("""
                 INSERT INTO notification_subscriptions (user_id, target_type, target_id, active, updated_at,
@@ -100,6 +124,37 @@ class DeleteMyHomeAnnouncementsMigrationTest {
                     ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000002',
                         'CONFIRMED', 'ANNOUNCEMENT_DETAIL', 'ANNOUNCEMENT', '3', now(), 'UNKNOWN')
                 """);
+    }
+
+    /** 마이그레이션이 공고보다 먼저 지우는 하위 행을 공고마다 하나씩 단다. 행 번호는 공고 번호로 맞춘다. */
+    private static void seedChildren(Statement seed, int id) throws SQLException {
+        seed.execute(("""
+                INSERT INTO announcement_complexes (id, announcement_id, source_complex_name) VALUES (%1$d, %1$d, '단지');
+                INSERT INTO supply_rows (id, display_order, supply_category, announcement_id, housing_type_name,
+                    announcement_complex_id) VALUES (%1$d, 0, 'NEW_SUPPLY', %1$d, '26A', %1$d);
+                INSERT INTO favorite_announcements (id, created_at, announcement_id, user_id) VALUES (%1$d, now(), %1$d, 1);
+                INSERT INTO notification_outbox_events (id, event_key, announcement_id, source_identifier, occurred_at,
+                    status, next_attempt_at) VALUES (%1$d, 'ANNOUNCEMENT_CREATED:%1$d', %1$d, 'source', now(), 'COMPLETED',
+                    now());
+                INSERT INTO user_notifications (id, user_id, event_id, announcement_id, title, created_at, expires_at)
+                VALUES (%1$d, 1, %1$d, %1$d, '새 공고', now(), now() + interval '30 days');
+                INSERT INTO admin_announcement_imports (id, schema_version, original_url, json_hash, original_json,
+                    registered_by, registered_at, announcement_id)
+                VALUES (%1$d, '1', 'https://example.com/import/%1$d', 'hash%1$d', '{}', 'admin', now(), %1$d);
+                INSERT INTO admin_data_changes (id, resource_type, resource_id, action, actor, occurred_at, before_value,
+                    after_value) VALUES (%1$d, 'ANNOUNCEMENT', %1$d, 'UPDATE', 'admin', now(), '{}', '{}');
+                INSERT INTO admin_supply_corrections (id, operation_id, announcement_id, request_hash, change_id,
+                    applied_version) VALUES (%1$d, gen_random_uuid(), %1$d, 'hash', %1$d, 1);
+                INSERT INTO admin_supply_reviews (id, announcement_id, target, outcome, checked_values, evidence, note,
+                    source_url, actor) VALUES (%1$d, %1$d, 'SUPPLY', 'VERIFIED', '{}', '{}', '확인', 'https://example.com',
+                    'admin');
+                INSERT INTO announcement_application_schedules (id, announcement_id, state, start_date, end_date,
+                    source_url) VALUES (%1$d, %1$d, 'CONFIRMED', DATE '2026-12-01', DATE '2026-12-05',
+                    'https://example.com');
+                INSERT INTO announcement_schedules (id, display_order, end_at, name, schedule_type, start_at,
+                    announcement_id) VALUES (%1$d, 0, TIMESTAMP '2026-12-05 18:00', '접수', 'APPLICATION',
+                    TIMESTAMP '2026-12-01 09:00', %1$d);
+                """).formatted(id));
     }
 
     private static List<String> rows(Statement query, String sql) throws SQLException {
