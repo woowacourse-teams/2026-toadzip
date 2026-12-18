@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +53,8 @@ class AnnouncementSupplyConfirmationTest {
     void 알려진_원천_키가_아닌_식별자로는_공고를_만들_수_없다() {
         assertThatThrownBy(() -> announcement("21026")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> announcement("GHX801")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Announcement.createUnconfirmed("21026", "공고", AgencyCode.SH, LocalDate.of(2026, 8, 1),
+                "https://example.com/announcements/1")).isInstanceOf(IllegalArgumentException.class);
     }
 
     private Announcement announcement(String identifier) {
