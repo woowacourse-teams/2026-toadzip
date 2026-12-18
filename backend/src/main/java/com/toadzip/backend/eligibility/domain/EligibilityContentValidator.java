@@ -254,8 +254,8 @@ public final class EligibilityContentValidator {
                             || fieldRule.field() == ProfileField.PARENTS_MONTHLY_INCOME
                             || fieldRule.field() == ProfileField.MARRIAGE_EVENT
                             || fieldRule.field() == ProfileField.YOUNGEST_CHILD
-                            || fieldRule.field().flow() != ProfileField.Flow.ALWAYS
-                                    && fieldRule.field().flow() != ProfileField.Flow.OPTIONAL_FAMILY;
+                            || (fieldRule.field().flow() != ProfileField.Flow.ALWAYS
+                                    && fieldRule.field().flow() != ProfileField.Flow.OPTIONAL_FAMILY);
         };
     }
 
