@@ -15,9 +15,12 @@ import com.toadzip.backend.search.configuration.NaverSearchProperties;
 import com.toadzip.backend.user.configuration.SocialOAuthProperties;
 import java.time.Duration;
 import java.time.Period;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -105,13 +108,30 @@ class ConfigurationPropertiesBindingTest {
         });
     }
 
+    /** 필수 키마다, 그 키가 빠졌을 때 검증 오류가 찍히는 레코드 필드. 하위 묶음에 키가 하나뿐이면 묶음 자체가 비어 상위 필드에 찍힌다. */
+    static Stream<Arguments> requiredKeys() {
+        return Stream.of(
+                Arguments.of(0, "baseUrl.myhomeComplex"), Arguments.of(1, "baseUrl.myhomeAnnouncement"),
+                Arguments.of(2, "baseUrl.lh"), Arguments.of(3, "lhAnnouncementRecentEndedWindow"),
+                Arguments.of(4, "lhAnnouncementIncrementalEndedWindow"), Arguments.of(5, "lhAnnouncementCatalogWindow"),
+                Arguments.of(6, "interval"), Arguments.of(7, "fullCollectionInterval"),
+                Arguments.of(8, "autoRun"), Arguments.of(9, "pdfPublication"), Arguments.of(10, "pdfAutoExtraction"),
+                Arguments.of(11, "successUrl"), Arguments.of(12, "failureUrl"));
+    }
+
+    @Test
+    void 필수_키_누락_검증은_필수_키를_빠짐없이_다룬다() {
+        assertThat(requiredKeys()).hasSize(REQUIRED.length);
+    }
+
     @ParameterizedTest
-    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12})
-    void 필수_키가_하나라도_빠지면_기동이_실패한다(int missing) {
-        String[] properties = java.util.stream.IntStream.range(0, REQUIRED.length).filter(index -> index != missing)
+    @MethodSource("requiredKeys")
+    void 필수_키가_하나라도_빠지면_그_키_때문에_기동이_실패한다(int missing, String field) {
+        String[] properties = IntStream.range(0, REQUIRED.length).filter(index -> index != missing)
                 .mapToObj(index -> REQUIRED[index]).toArray(String[]::new);
 
-        runner.withPropertyValues(properties).run(context -> assertThat(context).hasFailed());
+        runner.withPropertyValues(properties).run(context -> assertThat(context).getFailure()
+                .hasStackTraceContaining("on field '" + field + "'"));
     }
 
     @Configuration(proxyBeanMethods = false)
