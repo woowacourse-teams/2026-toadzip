@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping(path = "/api/v1/announcements", produces = MediaType.APPLICATION_JSON_VALUE)
+@RequestMapping(path = "/api/v1/announcements/{announcementId}/views", produces = MediaType.APPLICATION_JSON_VALUE)
 public class AnnouncementViewController {
 
     private final AnnouncementViewService service;
@@ -30,7 +30,7 @@ public class AnnouncementViewController {
         this.privacyCookie = privacyCookie;
     }
 
-    @PostMapping("/{announcementId}/views")
+    @PostMapping
     public ResponseEntity<ApiResponse<AnnouncementViewResponse>> recordView(
             @PathVariable long announcementId, @Valid @RequestBody AnnouncementViewRequest request,
             @LoginUser(required = false) Long userId, HttpServletRequest servletRequest

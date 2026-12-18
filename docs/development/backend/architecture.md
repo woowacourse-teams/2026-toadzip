@@ -110,6 +110,9 @@ admin → quality → ingest → announcement → location → housing → datac
 ## 구조 선택 기준
 
 - 비즈니스 규칙은 Controller나 Repository가 아니라 Domain에 둔다.
+- Controller는 역할이 아니라 리소스 경로 하나에 하나를 둔다. 같은 기본 경로를 여러 Controller가 나눠 갖지 않고, 하위 리소스(`/{id}/pdf-extractions` 등)는 별도 Controller로 둔다.
+- Service는 유스케이스 흐름을 조율하고 상태·불변식 검사는 Domain에 맡긴다.
+- 규칙을 옮겨 Entity가 커지면 관련 상태 묶음을 값 객체나 하위 객체로 떼고, 옮긴 규칙은 그 객체가 갖는다.
 - 인터페이스는 대체 구현이나 테스트 경계가 실제로 필요할 때만 만든다.
 
 ## 변경 게이트

@@ -320,50 +320,50 @@ class AdminWriteLockIntegrationTest {
         String complexes = "/api/admin/housing-complexes/";
         String announcements = "/api/admin/announcements/";
         return Stream.of(
-                // AdminHousingComplexManagementController
-                endpoint("단지 수정", "AdminHousingComplexManagementController#update", HttpMethod.PUT,
+                // AdminHousingComplexController · AdminHousingTypeController
+                endpoint("단지 수정", "AdminHousingComplexController#update", HttpMethod.PUT,
                         ids -> complexes + ids.complex(),
                         ids -> complexUpdate(ids.version()),
                         CONFLICT),
-                endpoint("단지 휴지통", "AdminHousingComplexManagementController#trash", HttpMethod.DELETE,
+                endpoint("단지 휴지통", "AdminHousingComplexController#trash", HttpMethod.DELETE,
                         ids -> complexes + ids.complex() + "?version=" + ids.version(),
                         null,
                         CONFLICT),
-                endpoint("주택형 추가", "AdminHousingComplexManagementController#createHousingType", HttpMethod.POST,
+                endpoint("주택형 추가", "AdminHousingTypeController#createHousingType", HttpMethod.POST,
                         ids -> complexes + ids.complex() + "/housing-types",
                         ids -> housingType(ids.version()),
                         CONFLICT),
-                endpoint("주택형 수정", "AdminHousingComplexManagementController#updateHousingType", HttpMethod.PUT,
+                endpoint("주택형 수정", "AdminHousingTypeController#updateHousingType", HttpMethod.PUT,
                         ids -> complexes + ids.complex() + "/housing-types/" + ids.type(),
                         ids -> housingType(ids.version()),
                         CONFLICT),
-                endpoint("주택형 휴지통", "AdminHousingComplexManagementController#trashHousingType", HttpMethod.DELETE,
+                endpoint("주택형 휴지통", "AdminHousingTypeController#trashHousingType", HttpMethod.DELETE,
                         ids -> complexes + ids.complex() + "/housing-types/" + ids.type() + "?version=" + ids.version(),
                         null,
                         CONFLICT),
-                endpoint("주택형 복원", "AdminHousingComplexManagementController#restoreHousingType", HttpMethod.POST,
+                endpoint("주택형 복원", "AdminHousingTypeController#restoreHousingType", HttpMethod.POST,
                         ids -> complexes + ids.complex() + "/housing-types/" + ids.type()
                                 + "/restore?version=" + ids.version(),
                         null,
                         CONFLICT),
-                endpoint("단지 복원", "AdminHousingComplexManagementController#restore", HttpMethod.POST,
+                endpoint("단지 복원", "AdminHousingComplexController#restore", HttpMethod.POST,
                         ids -> complexes + ids.complex() + "/restore?version=" + ids.version(),
                         null,
                         CONFLICT),
-                // AdminAnnouncementManagementController
-                endpoint("공고 수정", "AdminAnnouncementManagementController#update", HttpMethod.PUT,
+                // AdminAnnouncementController
+                endpoint("공고 수정", "AdminAnnouncementController#update", HttpMethod.PUT,
                         ids -> announcements + ids.announcement(),
                         ids -> announcementUpdate(ids.version()),
                         CONFLICT),
-                endpoint("공고 휴지통", "AdminAnnouncementManagementController#trash", HttpMethod.DELETE,
+                endpoint("공고 휴지통", "AdminAnnouncementController#trash", HttpMethod.DELETE,
                         ids -> announcements + ids.announcement() + "?version=" + ids.version(),
                         null,
                         CONFLICT),
-                endpoint("공고 복원", "AdminAnnouncementManagementController#restore", HttpMethod.POST,
+                endpoint("공고 복원", "AdminAnnouncementController#restore", HttpMethod.POST,
                         ids -> announcements + ids.announcement() + "/restore?version=" + ids.version(),
                         null,
                         CONFLICT),
-                endpoint("공고 원천 변경 확인", "AdminAnnouncementManagementController#acknowledgeSourceReview",
+                endpoint("공고 원천 변경 확인", "AdminAnnouncementController#acknowledgeSourceReview",
                         HttpMethod.POST,
                         ids -> announcements + ids.announcement()
                                 + "/source-review/acknowledge?version=" + ids.version(),
@@ -441,14 +441,15 @@ class AdminWriteLockIntegrationTest {
                                  "attachments":[],"correction":%s},"confirmationToken":"x"}"""
                                 .formatted(importDocument(), supplyCorrection()),
                         CONFLICT),
-                // VerifiedAnnouncementController
-                endpoint("확인 접수 일정 교체", "VerifiedAnnouncementController#replaceSchedules", HttpMethod.PUT,
+                // AnnouncementApplicationScheduleController · AnnouncementRevisionController
+                endpoint("확인 접수 일정 교체", "AnnouncementApplicationScheduleController#replaceSchedules",
+                        HttpMethod.PUT,
                         ids -> announcements + ids.announcement() + "/application-schedules?version=" + ids.version(),
                         ids -> """
                                 {"schedules":[{"state":"CONFIRMED","startDate":"2026-09-14","endDate":"2026-09-16",
                                  "sourceUrl":"https://apply.lh.or.kr/lhapply/lhFile.do?fileid=68429633"}]}""",
                         CONFLICT),
-                endpoint("LH 정정 공고 연결", "VerifiedAnnouncementController#linkRevision", HttpMethod.PUT,
+                endpoint("LH 정정 공고 연결", "AnnouncementRevisionController#linkRevision", HttpMethod.PUT,
                         ids -> announcements + ids.announcement() + "/revision",
                         ids -> """
                                 {"previousAnnouncementId":%d,"previousPanId":"2015122300020681",

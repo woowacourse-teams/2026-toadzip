@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.announcement.dto.response.AdminAnnouncementCreateResponse;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
+import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
 import com.toadzip.backend.announcement.service.AdminAnnouncementRegistrationService;
 import com.toadzip.backend.global.exception.GlobalExceptionAdvice;
 import com.toadzip.backend.housing.exception.AdminHousingComplexNotFoundException;
@@ -34,6 +35,9 @@ class AdminAnnouncementControllerTest {
     @MockitoBean
     private AdminAnnouncementRegistrationService registrationService;
 
+    @MockitoBean
+    private AdminAnnouncementManagementService managementService;
+
     @Test
     void 관리자_공고_등록은_201과_생성_ID를_반환한다() throws Exception {
         when(registrationService.register(any(), eq("admin"))).thenReturn(new AdminAnnouncementCreateResponse(
@@ -52,6 +56,19 @@ class AdminAnnouncementControllerTest {
                 .andExpect(jsonPath("$.data.supplyRowId").value(31))
                 .andExpect(jsonPath("$.data.housingComplexId").value(11))
                 .andExpect(jsonPath("$.data.name").value("2026년 행복주택 입주자 모집"));
+    }
+
+    @Test
+    void 등록_중_IllegalArgumentException은_관리_API처럼_INVALID_REQUEST를_반환한다() throws Exception {
+        when(registrationService.register(any(), eq("admin"))).thenThrow(new IllegalArgumentException("잘못된 값"));
+
+        mockMvc.perform(post(ENDPOINT)
+                        .principal(() -> "admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validRequest()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("잘못된 값"));
     }
 
     @Test
