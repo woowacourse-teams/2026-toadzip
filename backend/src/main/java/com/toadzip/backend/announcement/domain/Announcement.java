@@ -52,9 +52,6 @@ import org.hibernate.annotations.JdbcType;
 @NoArgsConstructor(access = PROTECTED)
 public class Announcement {
 
-    /** LH 공고 정제가 새로 만든 공고의 원천 식별자 접두사. */
-    public static final String LH_SOURCE_IDENTIFIER_PREFIX = "LH:";
-
     @org.hibernate.annotations.CreationTimestamp
     @Column(updatable = false)
     @org.hibernate.annotations.ColumnDefault("CURRENT_TIMESTAMP")
@@ -398,8 +395,12 @@ public class Announcement {
         return true;
     }
 
+    public SourceKey sourceKey() {
+        return SourceKey.parse(sourceAnnouncementIdentifier);
+    }
+
     public AnnouncementOrigin origin() {
-        return AnnouncementOrigin.of(sourceAnnouncementIdentifier, lhPanId);
+        return AnnouncementOrigin.of(sourceKey(), lhPanId);
     }
 
     /** 공고 공급표(정본)가 쓰였음을 남긴다. 이미 확정한 공고는 처음 확정한 시각을 지킨다. */
@@ -415,7 +416,7 @@ public class Announcement {
 
     /** LH 공고목록·상세로 새 공고를 만든다. 원천 공고 식별자는 LH 공고 ID로 정하고 공급정보는 LH 원천 소유다. */
     public static Announcement createFromLh(String panId, LhAnnouncementValues values) {
-        Announcement announcement = new Announcement(LH_SOURCE_IDENTIFIER_PREFIX + panId, null, null, values.name(),
+        Announcement announcement = new Announcement(SourceKey.lh(panId).value(), null, null, values.name(),
                 AnnouncementPublicationType.ORIGINAL, values.supplyType(), values.recruitmentType(), AgencyCode.LH,
                 values.postedDate(), values.applicationStartDate(), values.applicationEndDate(),
                 values.winnerAnnouncementDate(), values.originalUrl(), null, 0, null, null, null);

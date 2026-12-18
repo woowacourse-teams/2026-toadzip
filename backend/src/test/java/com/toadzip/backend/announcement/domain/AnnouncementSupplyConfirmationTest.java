@@ -52,6 +52,11 @@ class AnnouncementSupplyConfirmationTest {
         assertThat(announcement("GHX801").origin()).isEqualTo(AnnouncementOrigin.MYHOME_LEGACY);
     }
 
+    @Test
+    void LH_원천_식별자여도_LH_공고_ID가_없으면_과거_마이홈_공고다() {
+        assertThat(announcement("LH:2026000123").origin()).isEqualTo(AnnouncementOrigin.MYHOME_LEGACY);
+    }
+
     private Announcement announcement(String identifier) {
         return AnnouncementFixture.announcement()
                 .sourceAnnouncementIdentifier(identifier)
