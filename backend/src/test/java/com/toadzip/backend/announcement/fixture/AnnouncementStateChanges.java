@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.fixture;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import java.util.function.Consumer;
@@ -57,7 +58,7 @@ public final class AnnouncementStateChanges {
             if (announcement.getWinnerAnnouncementDate() != null) {
                 incoming.winnerAnnouncementDate(announcement.getWinnerAnnouncementDate());
             }
-            announcement.reviseByAdmin(change.apply(incoming).build());
+            announcement.reviseByAdmin(change.apply(incoming).build(), FIXED_NOW);
         };
     }
 

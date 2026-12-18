@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.service;
 
+import java.time.Clock;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
@@ -37,13 +38,16 @@ public class AdminAnnouncementRegistrationService {
 
     private final AnnouncementComplexAdminLinks announcementComplexes;
 
+    private final Clock clock;
+
     public AdminAnnouncementRegistrationService(
             AnnouncementRepository announcementRepository,
             HousingComplexRepository housingComplexRepository,
             AdminAnnouncementSourceIdentifierGenerator identifierGenerator,
             NotificationOutboxRepository notificationOutbox,
             SupplySheetStore supplySheets,
-            AnnouncementComplexAdminLinks announcementComplexes
+            AnnouncementComplexAdminLinks announcementComplexes,
+            Clock clock
     ) {
         this.announcementRepository = announcementRepository;
         this.housingComplexRepository = housingComplexRepository;
@@ -51,6 +55,7 @@ public class AdminAnnouncementRegistrationService {
         this.notificationOutbox = notificationOutbox;
         this.supplySheets = supplySheets;
         this.announcementComplexes = announcementComplexes;
+        this.clock = clock;
     }
 
     /** 공급행은 (공고, 단지명)의 공고 단지에 들고, 그 공고 단지는 고른 단지로 관리자 연결한다. */
@@ -60,7 +65,7 @@ public class AdminAnnouncementRegistrationService {
         HousingComplex housingComplex = findHousingComplex(request.housingComplexId());
         Announcement created = createAnnouncement(request);
         // 등록은 공고 공급표(정본)를 쓴다. 저장 전에 확정해 등록 직후 버전이 0으로 남게 한다.
-        created.confirmSupply();
+        created.confirmSupply(clock.instant());
         Announcement announcement = announcementRepository.save(created);
         AnnouncementComplex complex = announcementComplexes.declare(announcement,
                 request.supplyRow().sourceComplexName(), housingComplex, actor);

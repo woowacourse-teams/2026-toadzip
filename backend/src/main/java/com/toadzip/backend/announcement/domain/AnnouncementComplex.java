@@ -6,6 +6,7 @@ import static lombok.AccessLevel.PROTECTED;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
@@ -19,6 +20,9 @@ import java.time.Instant;
 import java.util.Objects;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 /**
  * 공고문 공급표(정본)가 가리키는 공고 단지 하나. 이름은 같은 공고 안에서만 키이고, 공고를 넘어서는 단지 식별은 연결한 제품 단지뿐이다.
@@ -29,6 +33,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "announcement_complexes", uniqueConstraints = @UniqueConstraint(
         name = "uk_announcement_complexes_name", columnNames = {"announcement_id", "source_complex_name"}))
 @NoArgsConstructor(access = PROTECTED)
+@EntityListeners(AuditingEntityListener.class)
 public class AnnouncementComplex {
 
     @Id
@@ -59,9 +64,9 @@ public class AnnouncementComplex {
 
     private Instant linkedAt;
 
-    @org.hibernate.annotations.CreationTimestamp
+    @CreatedDate
     @Column(nullable = false, updatable = false)
-    @org.hibernate.annotations.ColumnDefault("CURRENT_TIMESTAMP")
+    @ColumnDefault("CURRENT_TIMESTAMP")
     private Instant createdAt;
 
     /** 공고문 공급표(정본)가 가리킬 공고 단지. 이름이 필요하고 주소·세대수는 모르면 null이다. */

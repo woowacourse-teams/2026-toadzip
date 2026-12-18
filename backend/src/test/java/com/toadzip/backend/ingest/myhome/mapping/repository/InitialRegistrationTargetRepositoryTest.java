@@ -2,6 +2,8 @@ package com.toadzip.backend.ingest.myhome.mapping.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.global.config.ClockConfig;
+import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.location.domain.RoadAddressGeocodingFailureReason;
@@ -27,7 +29,7 @@ import org.springframework.test.context.ActiveProfiles;
 @DataJpaTest(showSql = false)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
-@Import(InitialRegistrationProductStore.class)
+@Import({ClockConfig.class, JpaAuditingConfig.class, InitialRegistrationProductStore.class})
 class InitialRegistrationTargetRepositoryTest {
 
     private static final Instant NOW = Instant.parse("2026-11-04T00:00:00Z");

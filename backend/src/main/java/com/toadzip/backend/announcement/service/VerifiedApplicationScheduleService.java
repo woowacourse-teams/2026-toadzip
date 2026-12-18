@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.service;
 
+import java.time.Clock;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
@@ -30,16 +31,18 @@ public class VerifiedApplicationScheduleService {
     private final AnnouncementHousingComplexRepository links;
     private final AdminDataChangeRepository changes;
     private final ObjectMapper json;
+    private final Clock clock;
 
     public VerifiedApplicationScheduleService(AnnouncementRepository announcementRepository,
             AnnouncementApplicationScheduleRepository scheduleRepository, AnnouncementHousingComplexRepository links,
             AdminDataChangeRepository changes,
-            ObjectMapper json) {
+            ObjectMapper json, Clock clock) {
         this.announcementRepository = announcementRepository;
         this.scheduleRepository = scheduleRepository;
         this.links = links;
         this.changes = changes;
         this.json = json;
+        this.clock = clock;
     }
 
     @Transactional
@@ -80,7 +83,7 @@ public class VerifiedApplicationScheduleService {
         scheduleRepository.deleteAll(scheduleRepository.findAllByAnnouncementIdIn(List.of(announcementId)));
         scheduleRepository.saveAll(schedules);
         announcement.confirmApplicationPeriod(start, end);
-        announcement.recordAdminScheduleChange();
+        announcement.recordAdminScheduleChange(clock.instant());
         changes.save(new AdminDataChange("ANNOUNCEMENT", announcementId,
                 "UPDATE_SCHEDULE", actor, json.writeValueAsString(previous), json.writeValueAsString(request.schedules())));
     }

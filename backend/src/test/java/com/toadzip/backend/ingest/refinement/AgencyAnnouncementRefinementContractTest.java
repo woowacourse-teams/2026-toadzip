@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.refinement;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.ingest.collection.fixture.ShAnnouncementFixtures.detail;
 import static com.toadzip.backend.ingest.collection.fixture.ShAnnouncementFixtures.mainList;
 import static com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard.RENTAL_HOUSE;
@@ -128,7 +129,7 @@ class AgencyAnnouncementRefinementContractTest {
     void 정본을_확정한_공고는_원천_공고명으로_덮지_않고_원천_확인이_필요하다고_표시한다(Agency agency) {
         AgencySource source = source(agency);
         source.arrive(ORIGINAL_NAME);
-        states.applyBySource(source.identifier(), Announcement::confirmSupply);
+        states.applyBySource(source.identifier(), a -> a.confirmSupply(FIXED_NOW));
 
         source.renameAtSource(RENAMED_AT_SOURCE);
         source.refine();
@@ -143,10 +144,10 @@ class AgencyAnnouncementRefinementContractTest {
     void 관리자가_확인한_원천이_그대로면_원천_확인을_다시_표시하지_않는다(Agency agency) {
         AgencySource source = source(agency);
         source.arrive(ORIGINAL_NAME);
-        states.applyBySource(source.identifier(), Announcement::confirmSupply);
+        states.applyBySource(source.identifier(), a -> a.confirmSupply(FIXED_NOW));
         source.renameAtSource(RENAMED_AT_SOURCE);
         source.refine();
-        states.applyBySource(source.identifier(), Announcement::acknowledgeSourceReview);
+        states.applyBySource(source.identifier(), a -> a.acknowledgeSourceReview(FIXED_NOW));
 
         source.refine();
 
@@ -160,7 +161,7 @@ class AgencyAnnouncementRefinementContractTest {
     void 휴지통에_넣은_공고는_원천이_바뀌어도_되살리거나_고치지_않고_원천_확인도_표시하지_않는다(Agency agency) {
         AgencySource source = source(agency);
         source.arrive(ORIGINAL_NAME);
-        states.applyBySource(source.identifier(), Announcement::moveToTrash);
+        states.applyBySource(source.identifier(), a -> a.moveToTrash(FIXED_NOW));
 
         source.renameAtSource(RENAMED_AT_SOURCE);
         source.refine();

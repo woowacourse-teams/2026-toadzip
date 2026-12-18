@@ -9,15 +9,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
+import com.toadzip.backend.global.config.ClockConfig;
+import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import com.toadzip.backend.ingest.collection.fixture.MyHomeSourceViews;
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
 import com.toadzip.backend.ingest.myhome.collection.complex.domain.MyHomeComplexSourceSnapshot;
 import com.toadzip.backend.ingest.myhome.collection.complex.domain.projection.MyHomeComplexSourceView;
 import com.toadzip.backend.ingest.myhome.collection.complex.repository.MyHomeComplexSourceReader;
+import com.toadzip.backend.ingest.myhome.mapping.dto.InitialRegistrationFailuresResponse;
+import com.toadzip.backend.ingest.myhome.mapping.dto.InitialRegistrationInformationRequest;
+import com.toadzip.backend.ingest.myhome.mapping.dto.InitialRegistrationRunResponse;
+import com.toadzip.backend.ingest.myhome.mapping.repository.InitialRegistrationFailureRepository;
 import com.toadzip.backend.location.domain.GeocodedRoadAddress;
 import com.toadzip.backend.location.service.RoadAddressGeocodingService;
 import com.toadzip.backend.ingest.myhome.mapping.controller.MyHomeInitialRegistrationController;
@@ -43,12 +50,20 @@ import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -67,7 +82,7 @@ import tools.jackson.databind.ObjectMapper;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({MyHomeInitialRegistrationExecutionService.class, MyHomeInitialRegistrationWriter.class,
+@Import({ClockConfig.class, JpaAuditingConfig.class, MyHomeInitialRegistrationExecutionService.class, MyHomeInitialRegistrationWriter.class,
         MyHomeInitialRegistrationService.class, MyHomeInitialRegistrationAssessment.class,
         MyHomeComplexSourceMapper.class, InitialRegistrationProductStore.class,
         InitialRegistrationInputs.class, MyHomeInitialRegistrationSupplementService.class,
@@ -83,7 +98,7 @@ class MyHomeInitialRegistrationIntegrationTest {
     @Autowired private MyHomeInitialRegistrationService preparation;
     @Autowired private MyHomeInitialRegistrationWriter writer;
     @Autowired private MyHomeInitialRegistrationSupplementService supplements;
-    @Autowired private com.toadzip.backend.ingest.myhome.mapping.repository.InitialRegistrationFailureRepository failures;
+    @Autowired private InitialRegistrationFailureRepository failures;
     @Autowired private HousingComplexRepository complexes;
     @Autowired private HousingTypeRepository types;
     @Autowired private MyHomeComplexLinkRepository links;
@@ -123,11 +138,11 @@ class MyHomeInitialRegistrationIntegrationTest {
     @Test
     void 등록_HTTP_접수_후_작업_스레드의_실제_쓰기_검증기를_통과해_단지와_주택형을_저장한다() throws Exception {
         rows(List.of(source(123, "26A"), source(123, "26B")));
-        var scheduler = org.mockito.Mockito.mock(
+        var scheduler = Mockito.mock(
                 DataPipelineExecutionService.class);
-        var queued = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.Callable<
-                com.toadzip.backend.ingest.myhome.mapping.dto.InitialRegistrationRunResponse>>();
-        org.mockito.Mockito.when(scheduler.start(
+        var queued = new AtomicReference<Callable<
+                InitialRegistrationRunResponse>>();
+        Mockito.when(scheduler.start(
                 DataPipelineType.COMPLEX_REGISTRATION, "admin"))
                 .thenAnswer(invocation -> {
                     String actor = invocation.getArgument(1);
@@ -152,10 +167,10 @@ class MyHomeInitialRegistrationIntegrationTest {
     @Test
     void 단지_사이에서_중지하면_완료한_단지는_남고_다음_단지는_등록하지_않는다() {
         rows(List.of(source(123, "26A"), source(124, "26A")));
-        var state = org.mockito.Mockito.mock(
+        var state = Mockito.mock(
                 DataPipelineExecutionStateService.class);
         var id = UUID.randomUUID();
-        org.mockito.Mockito.when(state.isStopRequested(id)).thenReturn(false, true);
+        Mockito.when(state.isStopRequested(id)).thenReturn(false, true);
         var monitor = new DataPipelineExecutionMonitor(id, state,
                 Clock.systemUTC());
         try (var scope = IngestExecutionScope.open(IngestExecutionScope.current().orElseThrow(), monitor)) {
@@ -271,16 +286,16 @@ class MyHomeInitialRegistrationIntegrationTest {
     void 저장_요청이_겹쳐도_대상_행_잠금으로_한_번만_생성한다() throws Exception {
         ready(123);
         rows(List.of(source(123, "26A")));
-        var barrier = new java.util.concurrent.CyclicBarrier(2);
-        java.util.concurrent.Callable<InitialRegistrationStatus> register = IngestExecutionScope.propagate(() -> {
-            barrier.await(10, java.util.concurrent.TimeUnit.SECONDS);
+        var barrier = new CyclicBarrier(2);
+        Callable<InitialRegistrationStatus> register = IngestExecutionScope.propagate(() -> {
+            barrier.await(10, TimeUnit.SECONDS);
             return writer.register("123:PERMANENT_RENTAL", "admin");
         });
         try (var executor = Executors.newFixedThreadPool(2)) {
             var first = executor.submit(register);
             var second = executor.submit(register);
-            assertThat(first.get(30, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(InitialRegistrationStatus.COMPLETED);
-            assertThat(second.get(30, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(InitialRegistrationStatus.COMPLETED);
+            assertThat(first.get(30, TimeUnit.SECONDS)).isEqualTo(InitialRegistrationStatus.COMPLETED);
+            assertThat(second.get(30, TimeUnit.SECONDS)).isEqualTo(InitialRegistrationStatus.COMPLETED);
         }
         assertThat(complexes.count()).isEqualTo(1);
         assertThat(types.count()).isEqualTo(1);
@@ -319,7 +334,7 @@ class MyHomeInitialRegistrationIntegrationTest {
     @Test
     void 여러_페이지에서_선택한_이백곳_초과_대상을_모두_재평가한다() {
         rows(List.of());
-        var identifiers = java.util.stream.LongStream.rangeClosed(1, 201)
+        var identifiers = LongStream.rangeClosed(1, 201)
                 .mapToObj(id -> id + ":PERMANENT_RENTAL").toList();
         for (long id = 1; id <= 201; id++) {
             ready(id);
@@ -342,7 +357,7 @@ class MyHomeInitialRegistrationIntegrationTest {
 
         assertThat(result.counts().get(InitialRegistrationStatus.INFORMATION_REQUIRED)).isEqualTo(1);
         assertThat(supplements.failures("123:PERMANENT_RENTAL", 0).failures())
-                .extracting(com.toadzip.backend.ingest.myhome.mapping.dto.InitialRegistrationFailuresResponse.Failure::detail)
+                .extracting(InitialRegistrationFailuresResponse.Failure::detail)
                 .singleElement().asString().contains("재처리 보류", "주택형명");
         assertThat(complexes.count()).isZero();
     }
@@ -379,7 +394,7 @@ class MyHomeInitialRegistrationIntegrationTest {
         assertThat(links.count()).isZero();
         assertThat(changes.count()).isZero();
         assertThat(supplements.failures("123:PERMANENT_RENTAL", 0).failures())
-                .extracting(com.toadzip.backend.ingest.myhome.mapping.dto.InitialRegistrationFailuresResponse.Failure::actor)
+                .extracting(InitialRegistrationFailuresResponse.Failure::actor)
                 .containsExactly("retry-admin", "first-admin");
     }
 
@@ -389,9 +404,9 @@ class MyHomeInitialRegistrationIntegrationTest {
         rows(List.of(source));
         preparation.refresh();
         var information = supplements.find("123:PERMANENT_RENTAL");
-        supplements.supplement(new com.toadzip.backend.ingest.myhome.mapping.dto.InitialRegistrationInformationRequest(
+        supplements.supplement(new InitialRegistrationInformationRequest(
                 "123:PERMANENT_RENTAL", information.fingerprint(), null,
-                java.util.Map.of(source.getSourceKey(), "26A"), "공식 공고문 3쪽"), "admin");
+                Map.of(source.getSourceKey(), "26A"), "공식 공고문 3쪽"), "admin");
         assertThat(targets.findById("123:PERMANENT_RENTAL").orElseThrow().getStatus())
                 .isEqualTo(InitialRegistrationStatus.READY);
 
@@ -407,13 +422,13 @@ class MyHomeInitialRegistrationIntegrationTest {
         rows(List.of(source));
         preparation.refresh();
         var information = supplements.find("123:PERMANENT_RENTAL");
-        var request = new com.toadzip.backend.ingest.myhome.mapping.dto.InitialRegistrationInformationRequest(
+        var request = new InitialRegistrationInformationRequest(
                 "123:PERMANENT_RENTAL", information.fingerprint(), null,
-                java.util.Map.of(source.getSourceKey(), "26A"), "공식 공고문 3쪽");
+                Map.of(source.getSourceKey(), "26A"), "공식 공고문 3쪽");
         supplements.supplement(request, "admin");
         rows(List.of(sourceAt(123, null, ADDRESS, PNU, "변경된 단지명")));
         assertThatThrownBy(() -> supplements.supplement(request, "admin"))
-                .isInstanceOf(com.toadzip.backend.ingest.exception.InvalidIngestRequestException.class)
+                .isInstanceOf(InvalidIngestRequestException.class)
                 .hasMessageContaining("변경");
         execution.retry("admin", List.of("123:PERMANENT_RENTAL"));
         assertThat(complexes.count()).isZero();
@@ -431,7 +446,7 @@ class MyHomeInitialRegistrationIntegrationTest {
     private void rows(List<MyHomeComplexSourceView> rows) {
         when(sources.findAll()).thenReturn(rows);
         doAnswer(invocation -> {
-            java.util.Collection<Long> ids = invocation.getArgument(0);
+            Collection<Long> ids = invocation.getArgument(0);
             return rows.stream().filter(row -> ids.contains(row.getHsmpSn())).toList();
         }).when(sources).findAllByHsmpSnIn(any());
     }

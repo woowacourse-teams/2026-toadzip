@@ -3,6 +3,7 @@ package com.toadzip.backend.quality.domain;
 import static lombok.AccessLevel.PROTECTED;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -10,11 +11,14 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Getter
 @Entity
 @Table(name = "admin_supply_reviews")
 @NoArgsConstructor(access = PROTECTED)
+@EntityListeners(AuditingEntityListener.class)
 public class SupplyReviewRecord {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
     @Column(nullable = false) private long announcementId;
@@ -26,7 +30,7 @@ public class SupplyReviewRecord {
     @Column(nullable = false, length = 2048) private String sourceUrl;
     @Column(length = 100) private String sourcePage;
     @Column(nullable = false) private String actor;
-    @Column(nullable = false) private Instant reviewedAt;
+    @CreatedDate @Column(nullable = false) private Instant reviewedAt;
 
     public SupplyReviewRecord(long announcementId, String target, String outcome, String values,
             String evidence, String note, String sourceUrl, String sourcePage, String actor) {
@@ -39,6 +43,5 @@ public class SupplyReviewRecord {
         this.sourceUrl = sourceUrl;
         this.sourcePage = sourcePage;
         this.actor = actor;
-        this.reviewedAt = Instant.now();
     }
 }

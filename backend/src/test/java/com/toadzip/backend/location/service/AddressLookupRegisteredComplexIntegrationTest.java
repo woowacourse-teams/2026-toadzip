@@ -1,5 +1,6 @@
 package com.toadzip.backend.location.service;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -46,7 +47,7 @@ class AddressLookupRegisteredComplexIntegrationTest {
         save("다른 번호", "경기도 화성시 동탄대로1길 960", "4159711100109160000");
         save("같은 도 다른 시", "경기도 수원시 장안구 동탄대로1길 96", "4111112900100010000");
         HousingComplex trashed = save("휴지통", "경기도 화성시 동탄대로1길 96", "4159711100109170000");
-        trashed.moveToTrash();
+        trashed.moveToTrash(FIXED_NOW);
         complexes.save(trashed);
         when(client.search("동탄대로1길 96", 5)).thenReturn(List.of(DONGTAN));
         when(client.coordinate(any())).thenReturn(Optional.empty());

@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.gh.refinement.service;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard.RENTAL_HOUSE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -290,7 +291,7 @@ class GhAnnouncementRefinementIntegrationTest {
     void 휴지통에_넣은_공고는_다시_만들거나_바꾸지_않는다() {
         collect(ROW);
         GhRefinementTestSupport.refineAll(refinement, sources);
-        states().applyBySource("GH:801", Announcement::moveToTrash);
+        states().applyBySource("GH:801", a -> a.moveToTrash(FIXED_NOW));
 
         collect(new Row("801", ROW.supplyType(), "[정정] " + ROW.title(), ROW.postedDate()));
         var report = GhRefinementTestSupport.refineAll(refinement, sources);
@@ -428,7 +429,7 @@ class GhAnnouncementRefinementIntegrationTest {
     }
 
     private void confirmSupply(String identifier) {
-        states().applyBySource(identifier, Announcement::confirmSupply);
+        states().applyBySource(identifier, a -> a.confirmSupply(FIXED_NOW));
     }
 
     private long complex(String name, String roadAddress, String pnu, String provider, String supplyType) {

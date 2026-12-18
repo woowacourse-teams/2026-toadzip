@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.fixture;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
@@ -183,16 +184,16 @@ public final class AnnouncementFixture {
     public Announcement build() {
         Announcement announcement = initialAnnouncement();
         if (adminRevised) {
-            announcement.reviseByAdmin(publishedAnnouncement());
+            announcement.reviseByAdmin(publishedAnnouncement(), FIXED_NOW);
         }
         if (applicationPeriodConfirmed) {
             announcement.confirmApplicationPeriod(applicationStartDate, applicationEndDate);
         }
         if (supplyConfirmed) {
-            announcement.confirmSupply();
+            announcement.confirmSupply(FIXED_NOW);
         }
         if (trashed) {
-            announcement.moveToTrash();
+            announcement.moveToTrash(FIXED_NOW);
         }
         return announcement;
     }

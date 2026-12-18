@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.service;
 
+import java.time.Clock;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
@@ -44,12 +45,14 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 public class AnnouncementHousingTypeWriter {
+
     private static final ZoneId POSTED_DATE_ZONE = ZoneId.of("Asia/Seoul");
 
     private final HousingTypeRepository types;
     private final HousingComplexRepository complexes;
     private final AdminDataChangeRepository changes;
     private final ObjectMapper json;
+    private final Clock clock;
 
     /**
      * 저장하면 바뀌는 주택형 값. plan은 저장할 공급표이고, 공고 값은 단지 주택형을 정한 공고 주택형에만 받는다.
@@ -113,7 +116,7 @@ public class AnnouncementHousingTypeWriter {
             String before = json.writeValueAsString(data(announcement, postedDate, type));
             if (!type.observeAnnouncement(target.getValue(), postedAt)) { continue; }
             var complex = locked.get(type.getHousingComplex().getId());
-            complex.noteHousingTypeRevisionByAdmin();
+            complex.noteHousingTypeRevisionByAdmin(clock.instant());
             types.flush();
             changes.save(new AdminDataChange("COMPLEX", complex.getId(), "UPDATE_HOUSING_TYPE_FROM_PDF",
                     actor, before, json.writeValueAsString(data(announcement, postedDate, type))));

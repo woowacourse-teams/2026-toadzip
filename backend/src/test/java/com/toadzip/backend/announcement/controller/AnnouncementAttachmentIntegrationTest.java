@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.controller;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -24,6 +25,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -93,7 +95,7 @@ class AnnouncementAttachmentIntegrationTest {
 
     @Test
     void 삭제된_공고의_첨부파일은_다운로드할_수_없다() throws Exception {
-        announcement.moveToTrash();
+        announcement.moveToTrash(FIXED_NOW);
         entityManager.flush();
         mockMvc.perform(request().param("download", "true")).andExpect(status().isNotFound());
         verifyNoInteractions(client);
@@ -125,14 +127,14 @@ class AnnouncementAttachmentIntegrationTest {
 
     @Test
     void 외부_파일_오류는_성공한_파일로_위장하지_않는다() throws Exception {
-        org.mockito.Mockito.doThrow(new AttachmentUnavailableException(
+        Mockito.doThrow(new AttachmentUnavailableException(
                 AttachmentUnavailableException.Reason.UPSTREAM_FAILURE)).when(client).read(SOURCE);
         mockMvc.perform(request()).andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.code").value("ATTACHMENT_UPSTREAM_FAILURE"));
     }
 
     private void stub(byte[] bytes) {
-        org.mockito.Mockito.doAnswer(invocation -> {
+        Mockito.doAnswer(invocation -> {
             var file = new TemporaryAttachment(() -> {});
             file.append(ByteBuffer.wrap(bytes));
             return file;

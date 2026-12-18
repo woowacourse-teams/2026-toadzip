@@ -1,5 +1,6 @@
 package com.toadzip.backend.housing.domain;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -19,10 +20,11 @@ class HousingComplexTest {
     void 미확인_세대수는_나중에_보완하거나_다시_비울_수_있다() {
         HousingComplex complex = createHousingComplex(validStringFields(), createAddress(), null, null, 0, 0);
         assertEquals(null, complex.getTotalHouseholdCount());
-        complex.reviseByAdmin(createHousingComplex(validStringFields(), createAddress(), 500, null, 0, 0));
+        complex.reviseByAdmin(createHousingComplex(validStringFields(), createAddress(), 500, null, 0, 0), FIXED_NOW);
         assertEquals(500, complex.getTotalHouseholdCount());
-        complex.reviseByAdmin(createHousingComplex(validStringFields(), createAddress(), null, null, 0, 0));
+        complex.reviseByAdmin(createHousingComplex(validStringFields(), createAddress(), null, null, 0, 0), FIXED_NOW);
         assertEquals(null, complex.getTotalHouseholdCount());
+        assertEquals(FIXED_NOW, complex.getAdminUpdatedAt());
     }
 
     @Test
