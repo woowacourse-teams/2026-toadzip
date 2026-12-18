@@ -89,6 +89,8 @@ class EligibilityExtractionDraftServiceTest {
         String logged = EligibilityExtractionDraftService.loggable("A\nforged line " + "x".repeat(200));
 
         assertThat(logged).startsWith("A forged line").doesNotContain("\n").hasSize(64);
+        // 유니코드 줄 구분자(NEL, LS, PS)도 로그 한 줄을 가르지 못한다.
+        assertThat(EligibilityExtractionDraftService.loggable("A\u0085B\u2028C\u2029D\r\nE")).isEqualTo("A B C D  E");
         assertThat(EligibilityExtractionDraftService.loggable("PET_OWNER")).isEqualTo("PET_OWNER");
     }
 

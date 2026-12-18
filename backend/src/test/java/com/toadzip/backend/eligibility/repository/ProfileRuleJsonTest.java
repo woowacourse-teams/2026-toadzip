@@ -108,6 +108,10 @@ class ProfileRuleJsonTest {
         "{\"operator\":\"AGE_RANGE\",\"field\":\"BIRTH_DATE\",\"minimum\":19}",
         "{\"operator\":\"MONEY_CEILING\",\"field\":\"APPLICANT_ASSETS\"}",
         "{\"operator\":\"INCOME_CEILING\",\"field\":\"HOUSEHOLD_MONTHLY_INCOME\"}",
+        "{\"operator\":\"NUMBER_RANGE\",\"field\":\"CHILDREN_COUNT_INCLUDING_FETUS\",\"maximum\":3}",
+        "{\"operator\":\"DAYS_FROM_REFERENCE\",\"minimum\":0,\"maximum\":30}",
+        "{\"operator\":\"REGION_IN\",\"regions\":[\"1100000000\"]}",
+        "{\"operator\":\"MONEY_CEILING\",\"maximum\":100}",
         // 모르는 연산과 모르는 칸.
         "{\"operator\":\"BETWEEN\",\"field\":\"BIRTH_DATE\",\"minimum\":19,\"maximum\":39}",
         "{\"operator\":\"EQUALS\",\"field\":\"FAMILY_TYPE\",\"expected\":\"UNMARRIED\",\"note\":\"x\"}"

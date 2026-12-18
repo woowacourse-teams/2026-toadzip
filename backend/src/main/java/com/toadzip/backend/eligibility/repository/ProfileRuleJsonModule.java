@@ -77,7 +77,20 @@ public class ProfileRuleJsonModule extends SimpleModule {
             };
         }
 
-        /** 빈 칸이 있어 조건을 만들 수 없으면 NullPointerException이다. */
+        /** 연산이 쓰는 칸이 모두 차 있는지. 목록 칸(regions, children)은 없으면 빈 목록이다. */
+        boolean filled() {
+            return operator != null && switch (operator) {
+                case ALL, ANY -> true;
+                case EQUALS -> field != null && expected != null;
+                case AGE_RANGE, NUMBER_RANGE, DAYS_FROM_REFERENCE, MONTHS_SINCE ->
+                        field != null && minimum != null && maximum != null;
+                case REGION_IN -> field != null;
+                case MONEY_CEILING -> field != null && maximum != null;
+                case INCOME_CEILING -> field != null && incomeLimit != null;
+            };
+        }
+
+        /** 칸이 모두 찬(filled) 모양만 조건으로 만든다. */
         ProfileRule rule() {
             return switch (operator) {
                 case ALL -> new Combination(Combination.Kind.ALL, children);
@@ -119,12 +132,10 @@ public class ProfileRuleJsonModule extends SimpleModule {
         @Override
         public ProfileRule deserialize(JsonParser parser, DeserializationContext context) {
             Flat flat = context.readValue(parser, Flat.class);
-            ProfileRule rule;
-            try {
-                rule = flat.rule();
-            } catch (NullPointerException exception) {
+            if (!flat.filled()) {
                 return context.reportInputMismatch(ProfileRule.class, "판정 조건에 필요한 값이 비어 있습니다.");
             }
+            ProfileRule rule = flat.rule();
             // 만든 조건을 다시 펼친 모양이 받은 모양과 다르면, 이 연산이 쓰지 않는 칸에 값이 실려 온 것이다. 조용히 버리지 않는다.
             if (!Flat.of(rule).equals(flat)) {
                 return context.reportInputMismatch(ProfileRule.class, "판정 조건의 연산이 쓰지 않는 값이 있습니다.");

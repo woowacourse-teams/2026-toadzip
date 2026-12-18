@@ -150,9 +150,9 @@ public class EligibilityExtractionDraftService {
         });
     }
 
-    /** 모델이 쓴 값이라 줄바꿈 같은 제어 문자를 지우고 길이를 줄여 기록한다. */
+    /** 모델이 쓴 값이라 로그 한 줄을 가르지 못하게 제어 문자와 유니코드 줄·문단 구분자를 지우고 길이를 줄여 기록한다. */
     static String loggable(String written) {
-        String cleaned = written.replaceAll("\\p{Cntrl}", " ");
+        String cleaned = written.replaceAll("[\\p{Cc}\\p{Zl}\\p{Zp}]", " ");
         return cleaned.length() <= MAX_LOGGED_KIND ? cleaned : cleaned.substring(0, MAX_LOGGED_KIND);
     }
 

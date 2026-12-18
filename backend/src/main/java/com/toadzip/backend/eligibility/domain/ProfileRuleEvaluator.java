@@ -105,7 +105,8 @@ public final class ProfileRuleEvaluator {
         return switch (rule) {
             case Equals equals -> equality(equals, value);
             case Range range when value instanceof Long number -> range(range, number);
-            default -> throw new IllegalStateException("검증되지 않은 비교 연산입니다.");
+            case Range _, RegionIn _, MoneyCeiling _, IncomeCeiling _ ->
+                    throw new IllegalStateException("검증되지 않은 비교 연산입니다.");
         };
     }
 

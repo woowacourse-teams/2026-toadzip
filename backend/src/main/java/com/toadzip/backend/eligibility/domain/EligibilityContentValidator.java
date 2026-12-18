@@ -272,7 +272,7 @@ public final class EligibilityContentValidator {
                     require(regions.isKnown(region), "알 수 없는 기준 지역입니다.");
                 }
             }
-            case ProfileRule.FieldRule other -> { }
+            case ProfileRule.Equals _, ProfileRule.Range _, ProfileRule.MoneyCeiling _, ProfileRule.IncomeCeiling _ -> { }
         }
     }
 

@@ -27,6 +27,7 @@ import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Requirement;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.RequirementKind;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Route;
 import com.toadzip.backend.eligibility.domain.ProfileRule.Combination;
+import com.toadzip.backend.eligibility.domain.ProfileRule.Equals;
 import com.toadzip.backend.eligibility.domain.ProfileRule.FieldRule;
 import com.toadzip.backend.eligibility.domain.ProfileRule.IncomeCeiling;
 import com.toadzip.backend.eligibility.domain.ProfileRule.IncomeLimit;
@@ -870,7 +871,8 @@ public final class ExtractedEligibilityDraft {
             }
             case MoneyCeiling money -> new MoneyCeiling(money.field(),
                     Math.ceilDiv(money.maximum() * (100 + percent), 100L * 10_000) * 10_000);
-            default -> throw new IllegalStateException("금액·소득 기준만 가산으로 높일 수 있습니다.");
+            case Combination _, Equals _, Range _, RegionIn _ ->
+                    throw new IllegalStateException("금액·소득 기준만 가산으로 높일 수 있습니다.");
         };
     }
 
