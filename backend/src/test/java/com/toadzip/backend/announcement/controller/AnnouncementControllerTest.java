@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -35,7 +36,6 @@ import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementCursorException;
-import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
 import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.announcement.service.AnnouncementQueryService;
 import com.toadzip.backend.housing.domain.AgencyCode;
@@ -46,6 +46,9 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -169,25 +172,29 @@ class AnnouncementControllerTest {
         verify(announcementQueryService).getAnnouncement(42L);
     }
 
-    @Test
-    void size_허용범위_밖의_값은_고정된_INVALID_REQUEST로_반환한다() throws Exception {
-        when(announcementQueryService.getAnnouncements(noFilters(), null, 0))
-                .thenThrow(new InvalidAnnouncementRequestException());
-        when(announcementQueryService.getAnnouncements(noFilters(), null, 51))
-                .thenThrow(new InvalidAnnouncementRequestException());
+    @ParameterizedTest
+    @CsvSource({"0,1 이상이어야 합니다.", "51,50 이하여야 합니다."})
+    void size_허용범위_밖의_값은_field가_있는_VALIDATION_FAILED로_반환한다(String size, String reason) throws Exception {
+        mockMvc.perform(get("/api/v1/announcements").param("size", size))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("요청값이 올바르지 않습니다."))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("size"))
+                .andExpect(jsonPath("$.errors[0].reason").value(reason));
 
-        assertError(
-                mockMvc.perform(get("/api/v1/announcements").param("size", "0")),
-                400,
-                "INVALID_REQUEST",
-                "요청 값을 확인해 주세요."
-        );
-        assertError(
-                mockMvc.perform(get("/api/v1/announcements").param("size", "51")),
-                400,
-                "INVALID_REQUEST",
-                "요청 값을 확인해 주세요."
-        );
+        verifyNoInteractions(announcementQueryService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 50})
+    void size_허용_끝값은_통과한다(int size) throws Exception {
+        when(announcementQueryService.getAnnouncements(noFilters(), null, size)).thenReturn(listResponse());
+
+        mockMvc.perform(get("/api/v1/announcements").param("size", String.valueOf(size)))
+                .andExpect(status().isOk());
+
+        verify(announcementQueryService).getAnnouncements(noFilters(), null, size);
     }
 
     @Test

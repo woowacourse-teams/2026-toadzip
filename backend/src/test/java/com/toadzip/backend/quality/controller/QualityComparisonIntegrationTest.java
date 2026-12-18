@@ -130,6 +130,23 @@ class QualityComparisonIntegrationTest {
     }
 
     @Test
+    void 수정할_값이_비어_있으면_field가_있는_VALIDATION_FAILED로_거부한다() throws Exception {
+        var type = type();
+        long id = type.getHousingComplex().getId();
+        var before = detail(id, "type:" + type.getId());
+        mvc.perform(put(root(id)).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "target", "type:" + type.getId(),
+                                "snapshotToken", before.get("snapshotToken").asText(),
+                                "values", Map.of(), "evidenceNote", "빈 값 거부"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("values"))
+                .andExpect(jsonPath("$.errors[0].reason").value("수정할 항목을 선택해 주세요."));
+    }
+
+    @Test
     void 권한_CSRF_근거와_원천의_분류를_검증한다() throws Exception {
         var type = type();
         long id = type.getHousingComplex().getId();

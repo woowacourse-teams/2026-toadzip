@@ -7,7 +7,6 @@ import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.streetview.domain.StreetViewPolicy;
 import com.toadzip.backend.streetview.dto.StreetViewPolicyResponse;
 import com.toadzip.backend.streetview.dto.StreetViewPolicyUpdateRequest;
-import com.toadzip.backend.streetview.exception.InvalidStreetViewRequestException;
 import com.toadzip.backend.streetview.exception.StreetViewPolicyUnavailableException;
 import com.toadzip.backend.streetview.repository.StreetViewPolicyRepository;
 import java.time.Clock;
@@ -58,9 +57,6 @@ public class StreetViewPolicyService {
     }
 
     public List<AdminChangeResponse> history(int page) {
-        if (page < 0) {
-            throw new InvalidStreetViewRequestException("page", "페이지는 0 이상이어야 합니다.");
-        }
         return changes.findByResourceTypeAndResourceIdOrderByIdDesc(RESOURCE_TYPE, StreetViewPolicy.POLICY_ID,
                 PageRequest.of(page, 20)).stream().map(AdminChangeResponse::from).toList();
     }

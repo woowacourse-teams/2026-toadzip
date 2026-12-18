@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import jakarta.servlet.http.Cookie;
 import java.sql.Timestamp;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -262,6 +263,20 @@ class NotificationPushDeviceIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request(101, null).replace("}", ",\"platform\":\"raw user agent\"}")))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void FID에_공백_문자가_있으면_field가_있는_VALIDATION_FAILED로_거절한다() throws Exception {
+        for (String fid : List.of("a b", "a\\tb", "a\\u2003b")) {
+            mvc.perform(post(ENDPOINT).with(user("101").roles("USER")).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(request(101, null).replace("fixture-installation", fid)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors.length()").value(1))
+                    .andExpect(jsonPath("$.errors[0].field").value("fid"))
+                    .andExpect(jsonPath("$.errors[0].reason").value("공백 문자를 포함할 수 없습니다."));
+        }
     }
 
     private Cookie register(long userId, MockHttpSession session, Cookie cookie, String version) throws Exception {

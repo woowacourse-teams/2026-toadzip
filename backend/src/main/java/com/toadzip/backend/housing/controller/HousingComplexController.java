@@ -1,6 +1,8 @@
 package com.toadzip.backend.housing.controller;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -31,7 +33,9 @@ public class HousingComplexController {
             @Valid @ParameterObject @ModelAttribute HousingComplexSearchRequest request,
             @RequestParam(defaultValue = "LATEST_ANNOUNCEMENT") ComplexSort sort,
             @RequestParam(required = false) String cursor,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20")
+            @Min(value = 1, message = "1 이상이어야 합니다.")
+            @Max(value = 50, message = "50 이하여야 합니다.") int size
     ) {
         return new ApiResponse<>(queryService.getComplexes(request, sort, cursor, size));
     }

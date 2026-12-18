@@ -15,6 +15,7 @@ import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.writeownership.controller.WriteLocked;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import java.security.Principal;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -56,8 +57,12 @@ public class AdminAnnouncementController {
     @GetMapping
     public ApiResponse<AdminPage<AdminDataSummary>> search(@Valid @ModelAttribute AdminSearch search,
             @RequestParam(defaultValue = "0") @Min(0) long complexId,
-            @RequestParam(defaultValue = "") String applicationStatus,
-            @RequestParam(defaultValue = "") String attention,
+            @RequestParam(defaultValue = "")
+            @Pattern(regexp = "|OPEN|BEFORE_APPLICATION|APPLYING|CLOSED|CONDITIONAL|CANCELLED|UNKNOWN",
+                    message = "허용하지 않는 신청 상태입니다.") String applicationStatus,
+            @RequestParam(defaultValue = "")
+            @Pattern(regexp = "|ANY|SCHEDULE_MISSING|SUPPLY_MISSING|UNCONFIRMED",
+                    message = "허용하지 않는 확인 필요 조건입니다.") String attention,
             @RequestParam(defaultValue = "") String stage) {
         return new ApiResponse<>(service.search(search, complexId, applicationStatus, attention, stage));
     }

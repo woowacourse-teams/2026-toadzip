@@ -324,6 +324,28 @@ class EligibilityRecheckIntegrationTest extends EligibilityIntegrationSupport {
                 .with(user(Long.toString(USER)).roles("USER"))).andExpect(status().isOk());
     }
 
+    @Test
+    void 새_지원가능_안내_조회의_커서와_개수_범위를_field가_있는_VALIDATION_FAILED로_검증한다() throws Exception {
+        String[][] rejected = {
+                {"limit", "0", "1 이상이어야 합니다."}, {"limit", "101", "100 이하여야 합니다."},
+                {"afterAnnouncementId", "-1", "0 이상이어야 합니다."}
+        };
+        for (String[] each : rejected) {
+            mvc.perform(get("/api/v2/eligibility/discoveries").param(each[0], each[1])
+                            .with(user(Long.toString(USER)).roles("USER")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors.length()").value(1))
+                    .andExpect(jsonPath("$.errors[0].field").value(each[0]))
+                    .andExpect(jsonPath("$.errors[0].reason").value(each[2]));
+        }
+        for (String[] accepted : new String[][] {{"limit", "1"}, {"limit", "100"}, {"afterAnnouncementId", "0"}}) {
+            mvc.perform(get("/api/v2/eligibility/discoveries").param(accepted[0], accepted[1])
+                            .with(user(Long.toString(USER)).roles("USER")))
+                    .andExpect(status().isOk());
+        }
+    }
+
     private ResultActions discoveries() throws Exception {
         return mvc.perform(get("/api/v2/eligibility/discoveries").with(user(Long.toString(USER)).roles("USER")))
                 .andExpect(status().isOk());

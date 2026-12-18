@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -24,12 +25,14 @@ import com.toadzip.backend.housing.dto.response.HousingMapIndividualNodeResponse
 import com.toadzip.backend.housing.dto.response.HousingMapNodeResponse;
 import com.toadzip.backend.housing.dto.response.HousingMapRepresentation;
 import com.toadzip.backend.housing.dto.response.HousingMapResponse;
-import com.toadzip.backend.housing.exception.InvalidComplexRequestException;
 import com.toadzip.backend.housing.exception.InvalidMapBoundsException;
 import com.toadzip.backend.housing.service.HousingMapQueryService;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -275,13 +278,50 @@ class HousingMapControllerTest {
     }
 
     @Test
-    void 음수_zoom은_INVALID_REQUEST를_반환한다() throws Exception {
-        when(queryService.getMap(any(), eq(decimal("-0.01")), eq(2), eq(MapClusteringProfile.DEFAULT)))
-                .thenThrow(new InvalidComplexRequestException());
-
+    void 음수_zoom은_field가_있는_VALIDATION_FAILED를_반환한다() throws Exception {
         mockMvc.perform(validRequest("-0.01", "2"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("요청값이 올바르지 않습니다."))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("zoom"))
+                .andExpect(jsonPath("$.errors[0].reason").value("0 이상이어야 합니다."));
+
+        verifyNoInteractions(queryService);
+    }
+
+    @Test
+    void zoom_0은_통과한다() throws Exception {
+        mockMvc.perform(validRequest("0", "2"))
+                .andExpect(status().isOk());
+
+        verify(queryService).getMap(any(), eq(decimal("0")), eq(2), eq(MapClusteringProfile.DEFAULT));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,1 이상이어야 합니다.", "5,4 이하여야 합니다."})
+    void 범위를_벗어난_직전_단계는_field가_있는_VALIDATION_FAILED를_반환한다(String stage, String reason)
+            throws Exception {
+        mockMvc.perform(validRequest("10.10", stage))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("요청값이 올바르지 않습니다."))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("previousResolvedStage"))
+                .andExpect(jsonPath("$.errors[0].reason").value(reason));
+
+        verifyNoInteractions(queryService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "4"})
+    void 직전_단계_허용_끝값은_통과한다(String stage) throws Exception {
+        mockMvc.perform(validRequest("10.10", stage))
+                .andExpect(status().isOk());
+
+        verify(queryService).getMap(
+                any(), eq(decimal("10.10")), eq(Integer.valueOf(stage)), eq(MapClusteringProfile.DEFAULT)
+        );
     }
 
     @Test

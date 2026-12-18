@@ -9,6 +9,8 @@ import com.toadzip.backend.notification.dto.NotificationUnreadCountResponse;
 import com.toadzip.backend.notification.service.NotificationQueryService;
 import com.toadzip.backend.notification.service.NotificationReadService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -30,7 +32,9 @@ public class NotificationController {
 
     @GetMapping
     public ResponseEntity<NotificationPageResponse> list(@LoginUser long userId,
-            @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "20")
+            @Min(value = 1, message = "1 이상이어야 합니다.")
+            @Max(value = 50, message = "50 이하여야 합니다.") int size) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(queries.findForUser(userId, cursor, size));
     }

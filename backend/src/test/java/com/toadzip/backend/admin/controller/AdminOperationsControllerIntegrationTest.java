@@ -224,7 +224,17 @@ class AdminOperationsControllerIntegrationTest {
                     .andExpect(jsonPath("$.data.totalElements").value(expected));
         }
         mockMvc.perform(get("/api/admin/announcements").param("applicationStatus", "INVALID")
-                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest());
+                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("applicationStatus"))
+                .andExpect(jsonPath("$.errors[0].reason").value("허용하지 않는 신청 상태입니다."));
+        mockMvc.perform(get("/api/admin/announcements").param("attention", "INVALID")
+                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("attention"))
+                .andExpect(jsonPath("$.errors[0].reason").value("허용하지 않는 확인 필요 조건입니다."));
     }
 
     @Test
