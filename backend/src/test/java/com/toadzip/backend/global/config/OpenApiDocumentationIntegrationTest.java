@@ -99,6 +99,15 @@ class OpenApiDocumentationIntegrationTest {
     }
 
     @Test
+    void 로컬_프로필은_YAML_OpenAPI_문서를_제공한다() throws Exception {
+        HttpResponse<String> response = TestHttpClient.get(port, "/v3/api-docs.yaml");
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("/api/health"));
+        assertEquals(200, TestHttpClient.head(port, "/v3/api-docs.yaml"));
+    }
+
+    @Test
     void 로컬_프로필은_Swagger_UI를_제공한다() throws Exception {
         HttpResponse<String> response = TestHttpClient.get(port, "/swagger-ui/index.html");
 

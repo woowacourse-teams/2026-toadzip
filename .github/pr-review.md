@@ -6,7 +6,7 @@
 - ① 정확성: 경계·회귀·실패 경로, 테스트가 공개 경계에서 결과를 검증하는지(mock이 대상 동작을 대체하면 빠진 테스트).
 - ② 단일 책임: 메서드 10줄·클래스 50줄은 '검토 신호'일 뿐. 지적은 서로 다른 변경 이유 두 개와 그 변경 비용을 적을 때만.
 - ③ 아키텍처: docs/development/backend/architecture.md의 금지 규칙표·패키지 순서(admin→quality→ingest→announcement→location→housing→datachange·writeownership→global)·알려진 예외를 근거 줄과 함께. 과잉: 구현 하나짜리 인터페이스, 두 번째 사용처 없는 global, 전달만 하는 계층.
-- 심각도: P1=데이터·권한·기존 API 파손 / P2=빠진 테스트, 구체적 비용이 있는 구조 / P3=선택(인라인 금지).
+- 심각도: P1=데이터·권한·기존 API 파손 / P2=빠진 테스트, 구체적 비용이 있는 구조 / P3=선택 제안(diff hunk 안의 줄에만, 최대 3개).
 - ai-worker(Python)도 백엔드와 같은 설계 기준.
 
 ## 경로별 근거 문서
