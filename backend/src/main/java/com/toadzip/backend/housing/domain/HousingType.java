@@ -241,7 +241,7 @@ public class HousingType {
         return value == null ? null : value.setScale(4, RoundingMode.HALF_UP);
     }
 
-    /** 관리자 판단을 원천 재수집이 되돌리지 않도록 관리자 수정으로 함께 표시한다. */
+    /** 복구한 뒤에도 LH 세대수 보강이 관리자 판단을 되돌리지 않도록 관리자 수정으로 함께 표시한다. */
     public void moveToTrash() {
         adminDeleted = true;
         adminModified = true;

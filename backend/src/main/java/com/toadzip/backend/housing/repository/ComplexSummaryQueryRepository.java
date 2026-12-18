@@ -21,7 +21,6 @@ public class ComplexSummaryQueryRepository {
     private static final String ADMIN_COUNTS_SQL = """
             SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE %s) AS recruiting,
                 COUNT(*) FILTER (WHERE h.latitude IS NULL OR h.longitude IS NULL) AS missing_coordinates,
-                COUNT(*) FILTER (WHERE h.source_review_required) AS review_required,
                 COUNT(*) FILTER (WHERE h.provider IN ('LH', '한국토지주택공사')) AS lh,
                 COUNT(*) FILTER (WHERE h.provider IN ('SH', '서울주택도시공사')) AS sh,
                 COUNT(*) FILTER (WHERE h.provider IN ('GH', '경기주택도시공사')) AS gh
@@ -88,10 +87,11 @@ public class ComplexSummaryQueryRepository {
         return jdbcClient.sql(query.sql()).params(query.parameters()).query(Long.class).single();
     }
 
+    /** 단지는 원천 갱신이 없어 원천 검토 필요 단지는 늘 0이다. 응답 필드는 관리자 화면 호환을 위해 둔다. */
     public AdminCounts countForAdmin(LocalDate today) {
         return jdbcClient.sql(ADMIN_COUNTS_SQL).param("today", today).query((row, index) -> new AdminCounts(
                 row.getLong("total"), row.getLong("recruiting"), row.getLong("missing_coordinates"),
-                row.getLong("review_required"), row.getLong("lh"), row.getLong("sh"), row.getLong("gh"))).single();
+                0L, row.getLong("lh"), row.getLong("sh"), row.getLong("gh"))).single();
     }
 
     private ComplexSummaryRow mapRow(ResultSet resultSet, int rowNumber) throws SQLException {
