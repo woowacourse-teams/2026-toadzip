@@ -1147,6 +1147,7 @@ class HousingComplexApiIntegrationTest {
         return List.of(
                 errorCase("공백 regionCode", null, true, "regionCode", " "),
                 errorCase("형식 오류 regionCode", null, true, "regionCode", "111"),
+                errorCase("리 단위 10자리 regionCode", null, true, "regionCode", "1114010121"),
                 errorCase("미등록 2자리 regionCode", null, true, "regionCode", "99"),
                 errorCase("미등록 5자리 regionCode", null, true, "regionCode", "99999"),
                 errorCase("region이 cursor보다 우선", null, true, "regionCode", "99999", "cursor", "bad!")

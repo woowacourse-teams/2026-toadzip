@@ -35,7 +35,10 @@ public record RegionCode(String value) {
         return codes.stream().map(RegionCode::value).collect(Collectors.toUnmodifiableSet());
     }
 
-    /** 읍면동 코드가 하나라도 있으면 그 코드들의 법정동 앞 8자리. 없으면 시군구 코드로 비교해야 하므로 비어 있다. */
+    /**
+     * 읍면동 코드가 하나라도 있으면 그 코드들의 법정동 앞 8자리. 없으면 시군구 코드로 비교해야 하므로 비어 있다.
+     * 선택한 지역을 푼 집합은 읍면동만이거나 시군구만이다. 둘이 섞이면 시군구 코드는 여기서 빠진다.
+     */
     public static Optional<Set<String>> neighborhoodPrefixes(Collection<RegionCode> codes) {
         Set<String> prefixes = codes.stream().filter(RegionCode::isNeighborhood)
                 .map(RegionCode::neighborhoodPrefix).collect(Collectors.toUnmodifiableSet());

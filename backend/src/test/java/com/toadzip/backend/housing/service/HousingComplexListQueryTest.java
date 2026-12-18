@@ -298,6 +298,18 @@ class HousingComplexListQueryTest {
     }
 
     @Test
+    void 읍면동_아래_리_단위_코드는_지역_목록에_있어도_고를_수_없다() {
+        when(regionCodeResolver.filterCodes("1114010121")).thenReturn(Optional.of(Set.of("1114010121")));
+
+        assertThrows(
+                InvalidRegionCodeException.class,
+                () -> service.getComplexes(requestWithRegion("1114010121"), ComplexSort.LATEST_ANNOUNCEMENT, null, 20)
+        );
+
+        verifyNoInteractions(repository);
+    }
+
+    @Test
     void 잘못된_지역은_커서보다_먼저_지역_오류를_반환한다() {
         assertThrows(
                 InvalidRegionCodeException.class,
