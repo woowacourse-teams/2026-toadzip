@@ -45,57 +45,26 @@ public final class BasicComparisonFixtures {
                                             10474348L)));
 
     public static ProfileRule equal(ProfileField field, String expected) {
-        return new ProfileRule(
-                ProfileRule.Operator.EQUALS, field, expected, null, null, List.of(), null, List.of());
+        return new ProfileRule.Equals(field, expected);
     }
 
     public static ProfileRule amount(ProfileField field, long maximum) {
-        return new ProfileRule(
-                ProfileRule.Operator.MONEY_CEILING,
-                field,
-                null,
-                null,
-                maximum,
-                List.of(),
-                null,
-                List.of());
+        return new ProfileRule.MoneyCeiling(field, maximum);
     }
 
     public static ProfileRule age(ProfileField field, long minimum, long maximum) {
-        return new ProfileRule(
-                ProfileRule.Operator.AGE_RANGE,
-                field,
-                null,
-                minimum,
-                maximum,
-                List.of(),
-                null,
-                List.of());
+        return new ProfileRule.Range(ProfileRule.Range.Kind.AGE, field, minimum, maximum);
     }
 
     public static ProfileRule region(String region) {
-        return new ProfileRule(
-                ProfileRule.Operator.REGION_IN,
-                RESIDENCE_REGION,
-                null,
-                null,
-                null,
-                List.of(region),
-                null,
-                List.of());
+        return new ProfileRule.RegionIn(RESIDENCE_REGION, List.of(region));
     }
 
     public static ProfileRule income(long table, int percentage) {
-        return new ProfileRule(
-                ProfileRule.Operator.INCOME_CEILING,
+        return new ProfileRule.IncomeCeiling(
                 HOUSEHOLD_MONTHLY_INCOME,
-                null,
-                null,
-                null,
-                List.of(),
                 new ProfileRule.IncomeLimit(
-                        table, percentage, Map.of(1L, 20, 2L, 10), REGISTERED_FAMILY_COUNT, null),
-                List.of());
+                        table, percentage, Map.of(1L, 20, 2L, 10), REGISTERED_FAMILY_COUNT, null));
     }
 
     public static ProfileCheck check(String id, ProfileRule rule) {

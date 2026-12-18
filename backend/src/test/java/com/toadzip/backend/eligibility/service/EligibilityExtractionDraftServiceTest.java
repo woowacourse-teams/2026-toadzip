@@ -2,9 +2,23 @@ package com.toadzip.backend.eligibility.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.toadzip.backend.eligibility.domain.ExtractedEligibility;
+import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Group;
+import com.toadzip.backend.eligibility.domain.ExtractedEligibility.UnknownKind;
 import com.toadzip.backend.region.repository.RegionSearchResult;
 import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class EligibilityExtractionDraftServiceTest {
     private static final List<RegionSearchResult> CATALOG = List.of(
@@ -15,6 +29,25 @@ class EligibilityExtractionDraftServiceTest {
             new RegionSearchResult("41463", "경기도", "용인시 기흥구", "경기도 용인시 기흥구"),
             new RegionSearchResult("44150", "충청남도", "공주시", "충청남도 공주시"),
             new RegionSearchResult("4415010100", "충청남도", "공주시", "충청남도 공주시 반죽동"));
+    private static final ExtractedEligibility UNKNOWN_KINDS = new ExtractedEligibility(
+            new Group("eligibility.common", List.of(), List.of()), List.of(), List.of(), Map.of(), List.of(
+                    new UnknownKind("PET_OWNER", "eligibility.common.requirements[1]"),
+                    new UnknownKind("VETERAN", "eligibility.common.requirements[0].adjustments[1]")));
+
+    private final Logger logger = (Logger) LoggerFactory.getLogger(EligibilityExtractionDraftService.class);
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+    private final TransactionTemplate transaction = new TransactionTemplate(new NothingToStore());
+
+    @BeforeEach
+    void attach() {
+        logs.start();
+        logger.addAppender(logs);
+    }
+
+    @AfterEach
+    void detach() {
+        logger.detachAppender(logs);
+    }
 
     @Test
     void 공고의_지역_이름은_시도_시군구_코드로_바꾸고_어느_곳인지_모를_이름은_비운다() {
@@ -25,5 +58,56 @@ class EligibilityExtractionDraftServiceTest {
         // 시·도 없이 쓴 중구는 서울·부산 어느 곳인지 알 수 없어 직접 확인으로 둔다.
         assertThat(EligibilityExtractionDraftService.regionCodes(CATALOG, "중구")).isEmpty();
         assertThat(EligibilityExtractionDraftService.regionCodes(CATALOG, "서울특별시 중구")).containsExactly("11140");
+    }
+
+    @Test
+    void 계약에_없는_종류는_저장이_커밋된_뒤에_종류마다_한_줄_기록한다() {
+        transaction.executeWithoutResult(status -> {
+            EligibilityExtractionDraftService.warnUnknownKinds(7L, UNKNOWN_KINDS);
+            assertThat(logs.list).isEmpty();
+        });
+
+        assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage).containsExactly(
+                "event=eligibility.extraction.unknown_kind announcementId=7 kind=PET_OWNER"
+                        + " path=eligibility.common.requirements[1]",
+                "event=eligibility.extraction.unknown_kind announcementId=7 kind=VETERAN"
+                        + " path=eligibility.common.requirements[0].adjustments[1]");
+    }
+
+    @Test
+    void 저장이_되돌려지면_계약에_없는_종류를_기록하지_않는다() {
+        transaction.executeWithoutResult(status -> {
+            EligibilityExtractionDraftService.warnUnknownKinds(7L, UNKNOWN_KINDS);
+            status.setRollbackOnly();
+        });
+
+        assertThat(logs.list).isEmpty();
+    }
+
+    @Test
+    void 기록하는_종류_이름은_제어_문자를_지우고_길이를_줄인다() {
+        String logged = EligibilityExtractionDraftService.loggable("A\nforged line " + "x".repeat(200));
+
+        assertThat(logged).startsWith("A forged line").doesNotContain("\n").hasSize(64);
+        // 유니코드 줄 구분자(NEL, LS, PS)도 로그 한 줄을 가르지 못한다.
+        assertThat(EligibilityExtractionDraftService.loggable("A\u0085B\u2028C\u2029D\r\nE")).isEqualTo("A B C D  E");
+        assertThat(EligibilityExtractionDraftService.loggable("PET_OWNER")).isEqualTo("PET_OWNER");
+    }
+
+    /** 저장소 없이 커밋·되돌리기 시점만 만드는 트랜잭션 관리자. */
+    private static class NothingToStore extends AbstractPlatformTransactionManager {
+        @Override
+        protected Object doGetTransaction() {
+            return new Object();
+        }
+
+        @Override
+        protected void doBegin(Object transaction, TransactionDefinition definition) {}
+
+        @Override
+        protected void doCommit(DefaultTransactionStatus status) {}
+
+        @Override
+        protected void doRollback(DefaultTransactionStatus status) {}
     }
 }

@@ -32,10 +32,12 @@ import com.toadzip.backend.eligibility.domain.EligibilityEvaluator;
 import com.toadzip.backend.eligibility.domain.EligibilityProfile;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Adjustment;
+import com.toadzip.backend.eligibility.domain.ExtractedEligibility.AdjustmentKind;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Group;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Qualification;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Quote;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Requirement;
+import com.toadzip.backend.eligibility.domain.ExtractedEligibility.RequirementKind;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Route;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.Document;
@@ -44,6 +46,7 @@ import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.Target;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.Unit;
 import com.toadzip.backend.eligibility.domain.InputValue;
 import com.toadzip.backend.eligibility.domain.ProfileField;
+import com.toadzip.backend.eligibility.domain.ProfileRule;
 import com.toadzip.backend.eligibility.domain.RegionMembership;
 import com.toadzip.backend.eligibility.exception.EligibilityDraftUnavailableException;
 import java.math.BigDecimal;
@@ -118,7 +121,7 @@ class ExtractedEligibilityDraftTest {
     void 워커가_판정에_쓸_요건을_잃었다고_표시한_요건은_지원_가능으로_확정하지_않는다() {
         // 경로를 나누지 못한 공고의 경로별 요건(19~39세, 65세 이상)이나 모델이 빠뜨린 요건 자리다. 목록으로 돌리면
         // 남은 공통 조건만으로 50세도 지원 가능이 된다.
-        EligibilityContent content = draft(evidence(), List.of(requirement("UNRESOLVED", null, null,
+        EligibilityContent content = draft(evidence(), List.of(requirement(RequirementKind.UNRESOLVED, null, null,
                 "신청 대상마다 다른 요건이 있습니다. 공고문에서 신청자격을 확인해 주세요.")));
 
         assertThat(youth(content, b())).isEqualTo(Status.UNDETERMINED);
@@ -131,7 +134,7 @@ class ExtractedEligibilityDraftTest {
     void 이전_워커가_빠진_요건_자리에_둔_OTHER_문구도_지원_가능으로_확정하지_않는다() {
         // UNRESOLVED 전의 워커는 같은 자리에 이 문구를 OTHER로 두었다. 다시 추출하지 않은 결과로 초안을 만들어도 목록으로 새면 안 된다.
         String earlier = "모델 응답에서 빠진 요건이 있습니다. 공고문에서 신청자격을 확인해 주세요.";
-        EligibilityContent content = draft(evidence(), List.of(requirement("OTHER", null, null, earlier)));
+        EligibilityContent content = draft(evidence(), List.of(requirement(RequirementKind.OTHER, null, null, earlier)));
 
         assertThat(youth(content, b())).isEqualTo(Status.UNDETERMINED);
         assertThat(guidance(content, "direct-path-1").items()).containsExactly(earlier);
@@ -151,7 +154,7 @@ class ExtractedEligibilityDraftTest {
 
     @Test
     void 입력으로_판정할_수_없는_세세한_요건은_목록으로만_보이고_판정을_막지_않는다() {
-        EligibilityContent content = draft(evidence(), List.of(requirement("OTHER", null, YOUTH + ".requirements[1]",
+        EligibilityContent content = draft(evidence(), List.of(requirement(RequirementKind.OTHER, null, YOUTH + ".requirements[1]",
                 "같은 세대별 주민등록표상에 세대원으로 등재되어 있을 것")));
 
         EligibilityDecision.OptionDecision youth = option(content, b(), "청년");
@@ -164,9 +167,43 @@ class ExtractedEligibilityDraftTest {
     }
 
     @Test
+    void 계약에_없는_종류의_요건은_판정을_막지_않고_목록으로만_보인다() {
+        // 워커가 서버가 모르는 종류를 보내도 받을 사람을 떨어뜨리지 않는다. 기타(OTHER) 요건과 같은 자리에 원문만 보인다.
+        EligibilityContent content = draft(evidence(), List.of(requirement(RequirementKind.UNKNOWN, null,
+                YOUTH + ".requirements[1]", "반려동물을 기르는 자")));
+
+        EligibilityDecision.OptionDecision youth = option(content, b(), "청년");
+        assertThat(youth.status()).isEqualTo(Status.ELIGIBLE);
+        assertThat(youth.directCheckGuidanceIds()).isEmpty();
+        assertThat(guidance(content, "list-path-1").items()).containsExactly("반려동물을 기르는 자");
+    }
+
+    @Test
+    void 계약에_없는_종류의_요건에_원문이_없으면_기타_요건처럼_적는다() {
+        // 원문 없는 기타 요건은 종류 이름(OTHER)이 문구다. 서버만 아는 이름(UNKNOWN)이 화면에 보이지 않게 같은 이름을 쓴다.
+        EligibilityContent content = draft(evidence(), List.of(requirement(RequirementKind.UNKNOWN, null,
+                YOUTH + ".requirements[1]", null)));
+
+        assertThat(guidance(content, "list-path-1").items()).containsExactly("OTHER");
+    }
+
+    @Test
+    void 계약에_없는_종류의_가산은_기본_기준으로_판정하고_그_밖의_가산으로_알린다() {
+        Requirement assets = new Requirement(RequirementKind.ASSETS, "HOUSEHOLD", null, null, null, null, null, null,
+                Map.of(), List.of(new Adjustment(AdjustmentKind.UNKNOWN, "국가유공자 10% 가산")), 345_000_000L, List.of(),
+                List.of(), List.of(), "총자산 34,500만원 이하", YOUTH + ".requirements[1]");
+        EligibilityContent content = draft(evidence(), List.of(assets));
+
+        assertThat(content.paths().getFirst().checks()).extracting(EligibilityContent.ProfileCheck::rule)
+                .contains(new ProfileRule.MoneyCeiling(ProfileField.FAMILY_TOTAL_ASSETS, 345_000_000L));
+        assertThat(guidance(content, "list-path-1").items())
+                .containsExactly("그 밖의 가구는 자산 기준이 더 높아요. 얼마나 높은지는 공고문에서 확인해 주세요.");
+    }
+
+    @Test
     void 원문에서_찾지_못한_요건은_입력으로_판정할_조건이어도_목록으로만_둔다() {
         // 근거 쪽에서 문구를 찾지 못해 근거가 없는 자산 요건이다(evidence()에 requirements[2] 인용이 없다).
-        Requirement unquoted = new Requirement("ASSETS", "HOUSEHOLD", null, null, null, null, null, null, Map.of(),
+        Requirement unquoted = new Requirement(RequirementKind.ASSETS, "HOUSEHOLD", null, null, null, null, null, null, Map.of(),
                 List.of(), 345_000_000L, List.of(), List.of(), List.of(), "총자산 34,500만원 이하", YOUTH + ".requirements[2]");
         EligibilityContent content = draft(evidence(), List.of(unquoted));
 
@@ -184,8 +221,8 @@ class ExtractedEligibilityDraftTest {
         quotes.put(YOUTH + ".requirements[2]", new Quote(3, "원문 " + YOUTH + ".requirements[2]"));
         // 공통 조건(세대 무주택)과 겹치지 않게 본인 무주택으로 둔다.
         EligibilityContent content = draft(quotes, List.of(
-                requirement("NO_HOUSE", "APPLICANT", YOUTH + ".requirements[1]", "공고일 현재 무주택자"),
-                requirement("NO_HOUSE", "APPLICANT", YOUTH + ".requirements[2]", "입주 시까지 무주택자 유지")));
+                requirement(RequirementKind.NO_HOUSE, "APPLICANT", YOUTH + ".requirements[1]", "공고일 현재 무주택자"),
+                requirement(RequirementKind.NO_HOUSE, "APPLICANT", YOUTH + ".requirements[2]", "입주 시까지 무주택자 유지")));
 
         List<EligibilityContent.ProfileCheck> checks = content.paths().getFirst().checks();
         assertThat(checks).extracting(EligibilityContent.ProfileCheck::label)
@@ -197,7 +234,7 @@ class ExtractedEligibilityDraftTest {
     @Test
     void 공통_조건과_판정이_같은_경로_요건은_경로에_다시_두지_않는다() {
         EligibilityContent content = draft(evidence(), List.of(
-                requirement("NO_HOUSE", "HOUSEHOLD", YOUTH + ".requirements[1]", "무주택세대구성원 유지")));
+                requirement(RequirementKind.NO_HOUSE, "HOUSEHOLD", YOUTH + ".requirements[1]", "무주택세대구성원 유지")));
 
         assertThat(content.commonChecks()).extracting(EligibilityContent.ProfileCheck::label).contains("무주택세대구성원");
         assertThat(content.paths().getFirst().checks()).extracting(EligibilityContent.ProfileCheck::label)
@@ -212,15 +249,15 @@ class ExtractedEligibilityDraftTest {
         for (int index = 1; index <= 4; index++) {
             quotes.put(YOUTH + ".requirements[" + index + "]", new Quote(3, "원문 " + YOUTH + ".requirements[" + index + "]"));
         }
-        Requirement keepNoHouse = requirement("NO_HOUSE", "HOUSEHOLD", YOUTH + ".requirements[1]",
+        Requirement keepNoHouse = requirement(RequirementKind.NO_HOUSE, "HOUSEHOLD", YOUTH + ".requirements[1]",
                 "입주자모집공고일로부터 입주 시까지 무주택세대구성원을 유지해야 하며");
         // 314처럼 출산자녀 가산이 붙은 자동차가액이다. 가산을 넣은 조건은 선택 조건이 되지만 문구는 기본 기준으로 쓴다.
-        Requirement car = new Requirement("CAR_VALUE", "HOUSEHOLD", null, null, null, null, null, null, Map.of(),
-                List.of(new Adjustment("CHILDBIRTH", "출산자녀 2인 이상 20%p 가산, 출산자녀 1인 10%p 가산")),
+        Requirement car = new Requirement(RequirementKind.CAR_VALUE, "HOUSEHOLD", null, null, null, null, null, null, Map.of(),
+                List.of(new Adjustment(AdjustmentKind.CHILDBIRTH, "출산자녀 2인 이상 20%p 가산, 출산자녀 1인 10%p 가산")),
                 45_420_000L, List.of(), List.of(), List.of(),
                 "자동차가액 세대구성원 전원이 보유하고 있는 개별 자동차가액 ( 4,542 )만원 이하", YOUTH + ".requirements[2]");
-        Requirement foreigner = requirement("OTHER", null, YOUTH + ".requirements[3]", "외국인은 신청 불가합니다.");
-        Requirement minor = requirement("OTHER", null, YOUTH + ".requirements[4]",
+        Requirement foreigner = requirement(RequirementKind.OTHER, null, YOUTH + ".requirements[3]", "외국인은 신청 불가합니다.");
+        Requirement minor = requirement(RequirementKind.OTHER, null, YOUTH + ".requirements[4]",
                 "아래의 어느 하나에 해당하는 경우에는 미성년자도 공급 신청 가능합니다.");
         Source base = source(quotes, null, List.of(keepNoHouse, car, foreigner, minor));
         Set<String> unconfirmed = Set.of(YOUTH + ".requirements[1]", YOUTH + ".requirements[2]");
@@ -242,20 +279,20 @@ class ExtractedEligibilityDraftTest {
         for (int index = 1; index <= 4; index++) {
             quotes.put(YOUTH + ".requirements[" + index + "]", new Quote(3, "원문 " + YOUTH + ".requirements[" + index + "]"));
         }
-        Requirement judgedHouse = requirement("NO_HOUSE", "APPLICANT", YOUTH + ".requirements[1]", "공고일 현재 무주택자");
-        Requirement keepHouse = requirement("NO_HOUSE", "APPLICANT", YOUTH + ".requirements[2]", "입주 시까지 무주택 유지");
+        Requirement judgedHouse = requirement(RequirementKind.NO_HOUSE, "APPLICANT", YOUTH + ".requirements[1]", "공고일 현재 무주택자");
+        Requirement keepHouse = requirement(RequirementKind.NO_HOUSE, "APPLICANT", YOUTH + ".requirements[2]", "입주 시까지 무주택 유지");
         // 추출 금액(5,000만원)이 원문(4,542만원)과 다르다. 확인하지 못한 값을 깔끔한 문장으로 바꿔 보이지 않는다.
-        Requirement wrongCar = new Requirement("CAR_VALUE", "HOUSEHOLD", null, null, null, null, null, null, Map.of(), List.of(),
+        Requirement wrongCar = new Requirement(RequirementKind.CAR_VALUE, "HOUSEHOLD", null, null, null, null, null, null, Map.of(), List.of(),
                 50_000_000L, List.of(), List.of(), List.of(), "자동차가액 4,542만원 이하", YOUTH + ".requirements[3]");
-        Requirement restricting = requirement("OTHER", null, YOUTH + ".requirements[4]",
+        Requirement restricting = requirement(RequirementKind.OTHER, null, YOUTH + ".requirements[4]",
                 "다음 각 호의 어느 하나에 해당하는 자는 신청할 수 없습니다.");
         // 가산이 붙은 금액은 기본 기준이라 더 높은 기준을 받는 가구를 함께 적는다. 2,450만원의 450은 450만원과 맞추지 않는다.
         quotes.put(YOUTH + ".requirements[5]", new Quote(3, "원문 " + YOUTH + ".requirements[5]"));
         quotes.put(YOUTH + ".requirements[6]", new Quote(3, "원문 " + YOUTH + ".requirements[6]"));
-        Requirement raisedAssets = new Requirement("ASSETS", "HOUSEHOLD", null, null, null, null, null, null, Map.of(),
-                List.of(new Adjustment("DISABILITY", "장애인 가구 10% 가산")), 345_000_000L, List.of(), List.of(), List.of(),
+        Requirement raisedAssets = new Requirement(RequirementKind.ASSETS, "HOUSEHOLD", null, null, null, null, null, null, Map.of(),
+                List.of(new Adjustment(AdjustmentKind.DISABILITY, "장애인 가구 10% 가산")), 345_000_000L, List.of(), List.of(), List.of(),
                 "총자산 34,500만원 이하", YOUTH + ".requirements[5]");
-        Requirement partialAmount = new Requirement("CAR_VALUE", "APPLICANT", null, null, null, null, null, null, Map.of(),
+        Requirement partialAmount = new Requirement(RequirementKind.CAR_VALUE, "APPLICANT", null, null, null, null, null, null, Map.of(),
                 List.of(), 4_500_000L, List.of(), List.of(), List.of(), "자동차가액 2,450만원 이하", YOUTH + ".requirements[6]");
         Source base = source(quotes, null, List.of(judgedHouse, keepHouse, wrongCar, restricting, raisedAssets, partialAmount));
         Set<String> unconfirmed = Set.of(YOUTH + ".requirements[2]", YOUTH + ".requirements[3]",
@@ -310,11 +347,11 @@ class ExtractedEligibilityDraftTest {
     void 자동_공개에서_확인하지_못한_선택_요건은_선택지_전체를_판정하지_않고_목록으로_둔다() {
         // 워커는 선택지를 하나씩 묻고, 하나라도 확인하지 못하면 선택 요건(부모) 경로를 낸다.
         String anyOf = YOUTH + ".requirements[1]";
-        Requirement marriedOrChild = new Requirement("ANY_OF", null, null, null, null, null, null, null, Map.of(),
+        Requirement marriedOrChild = new Requirement(RequirementKind.ANY_OF, null, null, null, null, null, null, null, Map.of(),
                 List.of(), null, List.of(), List.of(), List.of(
-                        new Requirement("MARRIAGE_PERIOD", null, null, 7, null, null, null, null, Map.of(), List.of(), null,
+                        new Requirement(RequirementKind.MARRIAGE_PERIOD, null, null, 7, null, null, null, null, Map.of(), List.of(), null,
                                 List.of(), List.of(), List.of(), "혼인기간 7년 이내", anyOf + ".options[0]"),
-                        new Requirement("AGE", "YOUNGEST_CHILD", null, 6, null, null, null, null, Map.of(), List.of(), null,
+                        new Requirement(RequirementKind.AGE, "YOUNGEST_CHILD", null, 6, null, null, null, null, Map.of(), List.of(), null,
                                 List.of(), List.of(), List.of(), "6세 이하 자녀를 둔 자", anyOf + ".options[1]")),
                 "혼인기간 7년 이내 또는 6세 이하 자녀를 둔 자", anyOf);
         Source base = source(evidence(), null, List.of(marriedOrChild));
@@ -332,8 +369,8 @@ class ExtractedEligibilityDraftTest {
 
     @Test
     void 알아볼_입력이_없는_가산은_기본_기준으로_판정하고_가산을_목록에_알린다() {
-        EligibilityContent content = draft(evidence(), List.of(new Requirement("INCOME", "HOUSEHOLD", null, null, null,
-                "URBAN_WORKER_MONTHLY_INCOME", 2025, 100, Map.of(), List.of(new Adjustment("DISABILITY", null)), null, List.of(), List.of(),
+        EligibilityContent content = draft(evidence(), List.of(new Requirement(RequirementKind.INCOME, "HOUSEHOLD", null, null, null,
+                "URBAN_WORKER_MONTHLY_INCOME", 2025, 100, Map.of(), List.of(new Adjustment(AdjustmentKind.DISABILITY, null)), null, List.of(), List.of(),
                 List.of(), "월평균소득 100% 이하(장애인 120%)", YOUTH + ".requirements[1]")));
 
         // 2인 기본 상한 5,866,270원 기준으로 판정한다. 장애인 가산 대상은 목록의 안내로 확인한다.
@@ -368,8 +405,8 @@ class ExtractedEligibilityDraftTest {
 
     @Test
     void 출산자녀_가산_비율은_소득_기준에_퍼센트포인트로_더한다() {
-        EligibilityContent content = draft(evidence(), List.of(new Requirement("INCOME", "HOUSEHOLD", null, null, null,
-                "URBAN_WORKER_MONTHLY_INCOME", 2025, 100, Map.of(2L, 10), List.of(new Adjustment("CHILDBIRTH",
+        EligibilityContent content = draft(evidence(), List.of(new Requirement(RequirementKind.INCOME, "HOUSEHOLD", null, null, null,
+                "URBAN_WORKER_MONTHLY_INCOME", 2025, 100, Map.of(2L, 10), List.of(new Adjustment(AdjustmentKind.CHILDBIRTH,
                         "출산자녀 수 가산항목 및 비율 : 출산자녀 2인 이상 20% 가산, 출산자녀 1인 10% 가산")), null, List.of(),
                 List.of(), List.of(), "월평균소득 100% 이하", YOUTH + ".requirements[1]")));
         EligibilityProfile oneBirth = withChildren(b(), 1L, LocalDate.of(2025, 1, 1));
@@ -907,7 +944,7 @@ class ExtractedEligibilityDraftTest {
     /** 주어진 경로와, 그 경로 대상을 모두 담은 공급행 하나로 만든 초안. 공통 요건은 기본 픽스처와 같다. */
     private static EligibilityContent draft(Map<String, Quote> quotes, List<Route> routes, List<Target> targets) {
         Source base = source(quotes, null, List.of());
-        ExtractedEligibility eligibility = new ExtractedEligibility(base.eligibility().common(), routes, List.of(), quotes);
+        ExtractedEligibility eligibility = new ExtractedEligibility(base.eligibility().common(), routes, List.of(), quotes, List.of());
         List<Unit> units = List.of(new Unit("1", "인천석남", "21A", new BigDecimal("21.00"), 10L, 20L, "행복주택",
                 List.of("28237"), targets));
         EligibilityContent content = ExtractedEligibilityDraft.build(new Source(base.referenceDate(), base.document(), units,
@@ -919,7 +956,7 @@ class ExtractedEligibilityDraftTest {
     /** 주어진 경로와 공급행들로 만든 초안. 공통 요건은 기본 픽스처와 같다. */
     private static EligibilityContent draft(Map<String, Quote> quotes, List<Route> routes, Collection<Unit> units) {
         Source base = source(quotes, null, List.of());
-        ExtractedEligibility eligibility = new ExtractedEligibility(base.eligibility().common(), routes, List.of(), quotes);
+        ExtractedEligibility eligibility = new ExtractedEligibility(base.eligibility().common(), routes, List.of(), quotes, List.of());
         EligibilityContent content = ExtractedEligibilityDraft.build(new Source(base.referenceDate(), base.document(),
                 List.copyOf(units), eligibility, base.incomeTables(), base.regionCodes())).content();
         validate(content);
@@ -937,21 +974,21 @@ class ExtractedEligibilityDraftTest {
 
     private static Source source(Map<String, Quote> quotes, List<Unit> customUnits, List<Requirement> youthExtra) {
         Group common = new Group(COMMON, List.of(
-                requirement("NO_HOUSE", "HOUSEHOLD", COMMON + ".requirements[0]", "무주택세대구성원"),
+                requirement(RequirementKind.NO_HOUSE, "HOUSEHOLD", COMMON + ".requirements[0]", "무주택세대구성원"),
                 income(COMMON + ".requirements[1]")), List.of());
         List<Route> routes = List.of(
                 new Route("청년", List.of("청년"), new Group(YOUTH, Stream.concat(
                         Stream.of(age(YOUTH + ".requirements[0]")), youthExtra.stream()).toList(), List.of())),
                 new Route("신혼부부", List.of("신혼부부·한부모가족"), new Group(COUPLE, List.of(
                         family(COUPLE + ".requirements[0]"),
-                        requirement("OTHER", null, COUPLE + ".requirements[1]", "입주 전까지 주택청약종합저축 가입"),
-                        requirement("ASSETS", "HOUSEHOLD", COUPLE + ".requirements[2]", "총자산 34,500만원 이하")),
+                        requirement(RequirementKind.OTHER, null, COUPLE + ".requirements[1]", "입주 전까지 주택청약종합저축 가입"),
+                        requirement(RequirementKind.ASSETS, "HOUSEHOLD", COUPLE + ".requirements[2]", "총자산 34,500만원 이하")),
                         List.of())),
                 new Route("주거급여수급자", List.of("주거급여 수급자"), new Group(WELFARE, List.of(), List.of(
                         new Qualification("주거급여 수급자", "「주거급여법」", "수급권자 또는 수급자", WELFARE + ".qualifications[0]"),
                         new Qualification("생계급여 수급자", null, "수급자", WELFARE + ".qualifications[1]")))),
                 new Route("사라진 대상", List.of(), new Group(MISSING, List.of(), List.of())));
-        ExtractedEligibility eligibility = new ExtractedEligibility(common, routes, List.of(), quotes);
+        ExtractedEligibility eligibility = new ExtractedEligibility(common, routes, List.of(), quotes, List.of());
         List<Unit> units = customUnits != null ? customUnits : List.of(
                 new Unit("1", "인천석남", "21A", new BigDecimal("21.00"), 10L, 20L, "행복주택", List.of("28237"), List.of(
                         new Target("청년", 10), new Target("신혼부부·한부모가족", 5), new Target("주거급여  수급자", 3))),
@@ -978,24 +1015,24 @@ class ExtractedEligibilityDraftTest {
         return new EligibilityProfile(profile.familyDetailsState(), values);
     }
 
-    private static Requirement requirement(String kind, String scope, String path, String asWritten) {
+    private static Requirement requirement(RequirementKind kind, String scope, String path, String asWritten) {
         return new Requirement(kind, scope, null, null, null, null, null, null, Map.of(), List.of(), null, List.of(),
                 List.of(), List.of(), asWritten, path);
     }
 
     private static Requirement age(String path) {
-        return new Requirement("AGE", "APPLICANT", 19, 39, null, null, null, null, Map.of(), List.of(), null, List.of(),
+        return new Requirement(RequirementKind.AGE, "APPLICANT", 19, 39, null, null, null, null, Map.of(), List.of(), null, List.of(),
                 List.of(), List.of(), "만 19세 이상 39세 이하", path);
     }
 
     private static Requirement family(String path) {
-        return new Requirement("FAMILY_TYPE", null, null, null, null, null, null, null, Map.of(), List.of(), null,
+        return new Requirement(RequirementKind.FAMILY_TYPE, null, null, null, null, null, null, null, Map.of(), List.of(), null,
                 List.of(), List.of("COUPLE_OR_ENGAGED"), List.of(), "혼인 중인 자", path);
     }
 
     private static Requirement carValue(String adjustment) {
-        return new Requirement("CAR_VALUE", "HOUSEHOLD", null, null, null, null, null, null, Map.of(),
-                List.of(new Adjustment("CHILDBIRTH", adjustment)), 45_420_000L, List.of(), List.of(), List.of(),
+        return new Requirement(RequirementKind.CAR_VALUE, "HOUSEHOLD", null, null, null, null, null, null, Map.of(),
+                List.of(new Adjustment(AdjustmentKind.CHILDBIRTH, adjustment)), 45_420_000L, List.of(), List.of(), List.of(),
                 "세대구성원 전원이 보유하고 있는 개별 자동차가액 ( 4,542 )만원 이하", YOUTH + ".requirements[1]");
     }
 
@@ -1013,20 +1050,20 @@ class ExtractedEligibilityDraftTest {
     }
 
     private static List<Requirement> dualIncome(Map<Long, Integer> sizeExtra, String... asWritten) {
-        List<Adjustment> adjustments = Arrays.stream(asWritten).map(text -> new Adjustment("DUAL_INCOME", text)).toList();
-        return List.of(new Requirement("INCOME", "HOUSEHOLD", null, null, null, "URBAN_WORKER_MONTHLY_INCOME", 2025, 100,
+        List<Adjustment> adjustments = Arrays.stream(asWritten).map(text -> new Adjustment(AdjustmentKind.DUAL_INCOME, text)).toList();
+        return List.of(new Requirement(RequirementKind.INCOME, "HOUSEHOLD", null, null, null, "URBAN_WORKER_MONTHLY_INCOME", 2025, 100,
                 sizeExtra, adjustments, null, List.of(), List.of(), List.of(), "월평균소득 100% 이하(맞벌이 120%)",
                 YOUTH + ".requirements[1]"));
     }
 
     private static List<Requirement> applicantIncome() {
-        return List.of(new Requirement("INCOME", "APPLICANT", null, null, null, "URBAN_WORKER_MONTHLY_INCOME", 2025, 100,
+        return List.of(new Requirement(RequirementKind.INCOME, "APPLICANT", null, null, null, "URBAN_WORKER_MONTHLY_INCOME", 2025, 100,
                 Map.of(), List.of(), null, List.of(), List.of(), List.of(), "본인 월평균소득 100% 이하", YOUTH + ".requirements[1]"));
     }
 
     private static Requirement income(String path) {
-        return new Requirement("INCOME", "HOUSEHOLD", null, null, null, "URBAN_WORKER_MONTHLY_INCOME", 2025, 100,
-                Map.of(1L, 20, 2L, 10), List.of(new Adjustment("CHILDBIRTH", null)), null, List.of(), List.of(), List.of(),
+        return new Requirement(RequirementKind.INCOME, "HOUSEHOLD", null, null, null, "URBAN_WORKER_MONTHLY_INCOME", 2025, 100,
+                Map.of(1L, 20, 2L, 10), List.of(new Adjustment(AdjustmentKind.CHILDBIRTH, null)), null, List.of(), List.of(), List.of(),
                 "전년도 도시근로자 가구원수별 월평균소득 100% 이하", path);
     }
 }

@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 class EligibilityJsonCodecTest {
-    private final EligibilityJsonCodec codec = new EligibilityJsonCodec(JsonMapper.builder().build(), null);
+    private final EligibilityJsonCodec codec = new EligibilityJsonCodec(
+            JsonMapper.builder().addModule(new ProfileRuleJsonModule()).build(), null);
 
     @Test
     void 신청_전_확인_안내_필드가_생기기_전에_저장한_판정_결과도_읽는다() {

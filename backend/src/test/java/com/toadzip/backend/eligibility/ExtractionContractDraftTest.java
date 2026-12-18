@@ -50,17 +50,19 @@ class ExtractionContractDraftTest {
                 Map.of("URBAN_WORKER_MONTHLY_INCOME:2025", 1L), name -> List.of())).content();
 
         List<ProfileRule> common = content.commonChecks().stream().map(EligibilityContent.ProfileCheck::rule).toList();
-        assertThat(common).extracting(ProfileRule::operator).containsExactly(
-                ProfileRule.Operator.EQUALS, ProfileRule.Operator.ANY, ProfileRule.Operator.MONEY_CEILING);
+        assertThat(common).hasSize(3);
+        assertThat(common.getFirst()).isEqualTo(new ProfileRule.Equals(ProfileField.FAMILY_OWNS_HOUSE, "false"));
         // 출산자녀 가산: 기본 상한 이하이거나, 가산을 받을 수 있는 사람(자녀·임신이 있는 한부모·부부)이면 충족이다.
-        ProfileRule income = common.get(1).children().getFirst();
-        assertThat(income.operator()).isEqualTo(ProfileRule.Operator.INCOME_CEILING);
-        assertThat(income.incomeLimit().standardTableId()).isEqualTo(1L);
-        assertThat(income.incomeLimit().percent()).isEqualTo(100);
-        assertThat(income.incomeLimit().sizeExtraPercent()).isEqualTo(Map.of(1L, 20, 2L, 10));
-        assertThat(common.get(2).maximum()).isEqualTo(337_000_000L);
-        ProfileRule age = content.paths().getFirst().checks().getFirst().rule();
-        assertThat(List.of(age.field(), age.minimum(), age.maximum())).containsExactly(ProfileField.BIRTH_DATE, 19L, 39L);
+        assertThat(common.get(1)).isInstanceOfSatisfying(ProfileRule.Combination.class, any -> {
+            assertThat(any.kind()).isEqualTo(ProfileRule.Combination.Kind.ANY);
+            assertThat(any.children().getFirst()).isEqualTo(new ProfileRule.IncomeCeiling(
+                    ProfileField.HOUSEHOLD_MONTHLY_INCOME, new ProfileRule.IncomeLimit(1L, 100, Map.of(1L, 20, 2L, 10),
+                            ProfileField.REGISTERED_FAMILY_COUNT, null)));
+        });
+        assertThat(common.get(2))
+                .isEqualTo(new ProfileRule.MoneyCeiling(ProfileField.FAMILY_TOTAL_ASSETS, 337_000_000L));
+        assertThat(content.paths().getFirst().checks().getFirst().rule())
+                .isEqualTo(new ProfileRule.Range(ProfileRule.Range.Kind.AGE, ProfileField.BIRTH_DATE, 19L, 39L));
         assertThat(content.guidances()).extracting(EligibilityContent.Guidance::kind)
                 .contains(EligibilityContent.GuidanceKind.APPLICATION_EXCLUSION);
         // 입력으로 판정할 수 없는 청약통장 요건은 판정을 막지 않는 목록으로만 보인다.
@@ -90,8 +92,8 @@ class ExtractionContractDraftTest {
                 .content();
 
         // 청년 경로의 미혼 요건(가족 형태)은 판정 조건에서 빠지고 나이만 남는다.
-        assertThat(content.paths().getFirst().checks()).extracting(check -> check.rule().field())
-                .containsExactly(ProfileField.BIRTH_DATE);
+        assertThat(content.paths().getFirst().checks()).extracting(EligibilityContent.ProfileCheck::rule)
+                .containsExactly(new ProfileRule.Range(ProfileRule.Range.Kind.AGE, ProfileField.BIRTH_DATE, 19L, 39L));
         EligibilityContent.Guidance listed = content.guidances().stream()
                 .filter(guidance -> guidance.id().equals("list-path-1")).findFirst().orElseThrow();
         assertThat(listed.items()).containsExactlyInAnyOrder("가족 형태: 혼인 중이 아닐 것", "입주 전까지 주택청약종합저축 가입");
