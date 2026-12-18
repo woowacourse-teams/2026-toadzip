@@ -57,13 +57,13 @@ public class LhHouseholdComplexLink {
     }
 
     public void confirm(long housingComplexId, String sourceFingerprint, String targetFingerprint, String sourceUrl,
-            String reason, String actor) {
+            String reason, String actor, Instant now) {
         this.housingComplexId = housingComplexId;
         this.sourceFingerprint = sourceFingerprint;
         this.targetFingerprint = targetFingerprint;
         this.sourceUrl = sourceUrl;
         this.reason = reason;
         this.actor = actor;
-        this.updatedAt = Instant.now();
+        this.updatedAt = now;
     }
 }

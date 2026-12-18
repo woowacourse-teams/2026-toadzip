@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.domain;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -33,7 +34,7 @@ class AnnouncementSourceUpdateTest {
     @Test
     void 정본을_확정한_공고는_LH_원천_값이_달라도_덮지_않고_원천_확인을_켠다() {
         Announcement announcement = announcement("기존 공고명");
-        announcement.confirmSupply();
+        announcement.confirmSupply(FIXED_NOW);
 
         assertThat(announcement.updateFromLh(changedValues())).isFalse();
 
@@ -62,7 +63,7 @@ class AnnouncementSourceUpdateTest {
     @Test
     void 정본만_확정한_공고의_정정_사유는_관리자가_고칠_수_없으므로_원천_확인_없이_원천을_따른다() {
         Announcement announcement = announcement("기존 공고명");
-        announcement.confirmSupply();
+        announcement.confirmSupply(FIXED_NOW);
 
         assertThat(announcement.enrichFromLh("PAN-1", null)).isFalse();
         assertThat(announcement.isSourceReviewRequired()).isFalse();
@@ -77,7 +78,7 @@ class AnnouncementSourceUpdateTest {
         Announcement announcement = announcement("기존 공고명");
         announcement.observeSourceValues(List.of("접수 8월 10일"));
         announcement.acknowledgeSourceAsOfNotice();
-        announcement.confirmSupply();
+        announcement.confirmSupply(FIXED_NOW);
 
         // 정제는 기관 값이 저장값과 다르면 원천 확인을 켠 뒤 마지막에 원천 지문을 남긴다.
         assertThat(announcement.updateFromLh(changedValues())).isFalse();
@@ -95,11 +96,11 @@ class AnnouncementSourceUpdateTest {
     @Test
     void 관리자가_확인한_원천과_같은_원천이면_정제가_켠_원천_확인을_다시_끄고_원천이_바뀌면_다시_켠다() {
         Announcement announcement = announcement("기존 공고명");
-        announcement.confirmSupply();
+        announcement.confirmSupply(FIXED_NOW);
         announcement.requireSourceReview();
         announcement.observeSourceValues(List.of("접수 8월 10일"));
 
-        announcement.acknowledgeSourceReview();
+        announcement.acknowledgeSourceReview(FIXED_NOW);
         announcement.requireSourceReview();
         announcement.observeSourceValues(List.of("접수 8월 10일"));
 
@@ -115,7 +116,7 @@ class AnnouncementSourceUpdateTest {
     void 확인할_원천_변경이_없으면_원천_확인_완료를_거절한다() {
         Announcement announcement = announcement("기존 공고명");
 
-        assertThatThrownBy(announcement::acknowledgeSourceReview).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> announcement.acknowledgeSourceReview(FIXED_NOW)).isInstanceOf(IllegalStateException.class);
     }
 
     private static LhAnnouncementValues changedValues() {

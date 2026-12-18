@@ -11,6 +11,8 @@ import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.global.config.ClockConfig;
+import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -32,7 +34,7 @@ import org.springframework.test.context.ActiveProfiles;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
-@Import(ComplexDetailQueryRepository.class)
+@Import({ClockConfig.class, JpaAuditingConfig.class, ComplexDetailQueryRepository.class})
 class ComplexDetailQueryRepositoryTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 27);

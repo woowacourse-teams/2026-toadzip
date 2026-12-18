@@ -18,6 +18,8 @@ RUN ./gradlew bootJar --no-daemon && \
 
 FROM eclipse-temurin:25-jre
 
+ENV TZ=Asia/Seoul
+
 RUN apt-get update && \
     apt-get install --no-install-recommends -y curl && \
     rm -rf /var/lib/apt/lists/*

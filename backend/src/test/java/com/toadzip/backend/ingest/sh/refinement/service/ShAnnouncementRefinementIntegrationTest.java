@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.sh.refinement.service;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.ingest.collection.fixture.ShAnnouncementFixtures.detail;
 import static com.toadzip.backend.ingest.collection.fixture.ShAnnouncementFixtures.mainList;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -130,7 +131,7 @@ class ShAnnouncementRefinementIntegrationTest {
         collect();
         setBody(SCHEDULE);
         ShRefinementTestSupport.refineAll(refinement, sources);
-        states().applyBySource("SH:100", Announcement::confirmSupply);
+        states().applyBySource("SH:100", a -> a.confirmSupply(FIXED_NOW));
         assertThat(sh100().isSupplyConfirmed()).isTrue();
         assertThat(sh100().isAdminModified()).isFalse();
         assertThat(sh100().isSourceReviewRequired()).isFalse();
@@ -149,7 +150,7 @@ class ShAnnouncementRefinementIntegrationTest {
         collect();
         setBody(SCHEDULE);
         ShRefinementTestSupport.refineAll(refinement, sources);
-        states().applyBySource("SH:100", Announcement::confirmSupply);
+        states().applyBySource("SH:100", a -> a.confirmSupply(FIXED_NOW));
         jdbc.update("UPDATE sh_announcement_source SET title = '[정정] 주택 입주자 모집' WHERE seq = '100'");
         ShRefinementTestSupport.refineAll(refinement, sources);
         assertThat(sh100().isSourceReviewRequired()).isTrue();
@@ -209,7 +210,7 @@ class ShAnnouncementRefinementIntegrationTest {
     void 휴지통에_넣은_공고는_다시_만들거나_바꾸지_않는다() {
         collect();
         ShRefinementTestSupport.refineAll(refinement, sources);
-        states().applyBySource("SH:100", Announcement::moveToTrash);
+        states().applyBySource("SH:100", a -> a.moveToTrash(FIXED_NOW));
         setBody(SCHEDULE);
 
         assertThat(ShRefinementTestSupport.refineAll(refinement, sources).created()).isZero();

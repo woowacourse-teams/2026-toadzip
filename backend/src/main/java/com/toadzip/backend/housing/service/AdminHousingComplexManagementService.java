@@ -142,7 +142,7 @@ public class AdminHousingComplexManagementService {
                 request.agencyCode().name(), request.completionDate(), request.heatingType(), request.buildingType(),
                 request.corridorType(), request.hasElevator(), request.totalParkingCount(),
                 request.overviewImageUrl(), request.moveOutCountLastYear());
-        complex.reviseByAdmin(incoming);
+        complex.reviseByAdmin(incoming, clock.instant());
         complexes.flush();
         changes.save(new AdminDataChange("COMPLEX", id, "UPDATE", actor, before,
                 auditedData(data(complex), request.documentEvidence())));
@@ -158,8 +158,8 @@ public class AdminHousingComplexManagementService {
             throw new AdminDataConflictException("연결된 공고가 있습니다. 공고 연결을 변경하거나 공고를 먼저 삭제해 주세요.");
         }
         String before = json.writeValueAsString(summary(complex));
-        if (restore) { complex.restore(); }
-        if (!restore) { complex.moveToTrash(); }
+        if (restore) { complex.restore(clock.instant()); }
+        if (!restore) { complex.moveToTrash(clock.instant()); }
         complexes.flush();
         String action = "DELETE";
         if (restore) { action = "RESTORE"; }
@@ -192,7 +192,7 @@ public class AdminHousingComplexManagementService {
         typeImpacts.check(id, typeId, request.impactToken(), areaChanged);
         String before = json.writeValueAsString(housingTypeData(type));
         type.reviseByAdmin(request.name(), request.exclusiveArea(), request.householdCount());
-        complex.noteHousingTypeRevisionByAdmin();
+        complex.noteHousingTypeRevisionByAdmin(clock.instant());
         complexes.flush();
         changes.save(new AdminDataChange("COMPLEX", id, "UPDATE_HOUSING_TYPE", actor, before,
                 auditedData(housingTypeData(type), request.documentEvidence())));
@@ -216,7 +216,7 @@ public class AdminHousingComplexManagementService {
                 : HousingType.createByAdmin(complex, identifier, name, request.exclusiveArea(), request.supplyArea(),
                         request.householdCount());
         types.save(type);
-        complex.noteHousingTypeRevisionByAdmin();
+        complex.noteHousingTypeRevisionByAdmin(clock.instant());
         complexes.flush();
         changes.save(new AdminDataChange("COMPLEX", id, "CREATE_HOUSING_TYPE", actor, "{}",
                 auditedData(housingTypeData(type), request.documentEvidence())));
@@ -241,7 +241,7 @@ public class AdminHousingComplexManagementService {
         String before = json.writeValueAsString(housingTypeData(type));
         if (restore) { type.restore(); }
         if (!restore) { type.moveToTrash(); }
-        complex.noteHousingTypeRevisionByAdmin();
+        complex.noteHousingTypeRevisionByAdmin(clock.instant());
         complexes.flush();
         String action = "DELETE_HOUSING_TYPE";
         if (restore) { action = "RESTORE_HOUSING_TYPE"; }

@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.lh.refinement.service;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -53,14 +54,19 @@ import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
+import jakarta.persistence.EntityManager;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -103,7 +109,7 @@ class LhAnnouncementRefinementIntegrationTest {
     @Autowired private TransactionTemplate transactions;
     @Autowired private JdbcClient jdbc;
     @Autowired private AnnouncementSupplies supplies;
-    @Autowired private jakarta.persistence.EntityManager entities;
+    @Autowired private EntityManager entities;
     @MockitoSpyBean private NotificationOutboxRepository outbox;
     @MockitoSpyBean private LhScheduleAttachmentWriter scheduleWriter;
 
@@ -315,7 +321,7 @@ class LhAnnouncementRefinementIntegrationTest {
                     .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
                     .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
             existing.enrichFromLh("P1", null);
-            existing.recordAdminSupplyChange();
+            existing.recordAdminSupplyChange(FIXED_NOW);
             SupplyRow corrected = SupplyRowSeed.create(entities, existing, complex, area59, 0, "동탄 행복주택", "공고문 59",
                     "1111010100100010000", null, SupplyCategory.NEW_SUPPLY);
             ReflectionTestUtils.setField(corrected, "adminModified", true);
@@ -334,7 +340,7 @@ class LhAnnouncementRefinementIntegrationTest {
 
         assertThat(sheetRows(existingId)).isEqualTo(documentSheet);
         // 확정한 공고의 이름·일정이 LH와 달라 켜진 원천 확인을 관리자가 확인해 둔다.
-        inTransaction(() -> announcements.findById(existingId).orElseThrow().acknowledgeSourceReview());
+        inTransaction(() -> announcements.findById(existingId).orElseThrow().acknowledgeSourceReview(FIXED_NOW));
 
         assertThat(refinement.refineAll().failedAnnouncementCount()).isZero();
 
@@ -385,7 +391,7 @@ class LhAnnouncementRefinementIntegrationTest {
         inTransaction(() -> assertThat(announcements.findAllByLhPanIdOrderByIdAsc("P0").getFirst()
                 .getPreviousAnnouncement()).isNull());
         run.refineBundle(List.of("P1"), List.of(sourceKeyOf("P1")));
-        run.finish(java.time.Instant.MAX, List.of("P0", "P1"), true);
+        run.finish(Instant.MAX, List.of("P0", "P1"), true);
 
         var report = run.report();
         assertThat(report.linkedRevisionCount()).isOne();
@@ -412,7 +418,7 @@ class LhAnnouncementRefinementIntegrationTest {
         run.refineBundle(List.of(first), List.of(sourceKeyOf(first)));
         run.refineBundle(List.of(second), List.of(sourceKeyOf(second)));
         // 마무리는 이어지지 않은 정정공고를 다시 잇는다. 자기를 이전 공고로 둔 공고를 고르면 순환이 된다.
-        run.finish(java.time.Instant.MAX, List.of(first, second), true);
+        run.finish(Instant.MAX, List.of(first, second), true);
         refinement.refineAll();
 
         inTransaction(() -> {
@@ -436,7 +442,7 @@ class LhAnnouncementRefinementIntegrationTest {
                     .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
                     .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
             trashed.enrichFromLh("P1", null);
-            trashed.moveToTrash();
+            trashed.moveToTrash(FIXED_NOW);
             return trashed.getId();
         });
         publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
@@ -576,8 +582,8 @@ class LhAnnouncementRefinementIntegrationTest {
                 jdbc.sql(new String(new ClassPathResource("db/migration/V20261016_01__quality_comparison_workflow.sql")
                         .getInputStream().readAllBytes(), StandardCharsets.UTF_8)).update();
             }
-            catch (java.io.IOException failure) {
-                throw new java.io.UncheckedIOException(failure);
+            catch (IOException failure) {
+                throw new UncheckedIOException(failure);
             }
         }
         return missing;
@@ -599,7 +605,7 @@ class LhAnnouncementRefinementIntegrationTest {
                             quotas(sheet, cell),
                             sheet.lease(cell).map(lease -> lease.amounts().rentalDeposit().toBigInteger() + ":"
                                     + lease.amounts().monthlyRent().toBigInteger()).orElse("")))
-                            .collect(java.util.stream.Collectors.joining(",")))).toList();
+                            .collect(Collectors.joining(",")))).toList();
         });
     }
 

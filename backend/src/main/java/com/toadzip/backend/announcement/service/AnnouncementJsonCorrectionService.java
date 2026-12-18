@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.service;
 
+import java.time.Clock;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
@@ -52,6 +53,7 @@ import tools.jackson.databind.node.ObjectNode;
 @PreAuthorize("hasRole('ADMIN')")
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class AnnouncementJsonCorrectionService {
+
     /** 접수처는 목록 전체를 한 항목으로 바꾼다. 화면이 지금 접수처에 고른 PDF 값을 합친 목록을 보낸다. */
     private static final String RECEPTION_PLACES = "receptionPlaces";
     private static final Set<String> FIELDS = Set.of("name", "rentalType", "recruitmentType", "agencyCode",
@@ -72,6 +74,7 @@ public class AnnouncementJsonCorrectionService {
     private final AnnouncementHousingComplexRepository links;
     private final HousingComplexRepository complexes;
     private final AnnouncementComplexNames complexNames;
+    private final Clock clock;
 
     public Workspace workspace(long id) {
         find(id);
@@ -110,10 +113,10 @@ public class AnnouncementJsonCorrectionService {
             housingTypes.apply(announcement, plan.metadata().postedDate(), plan.supply(), request.housingTypeValues(), written, actor);
         }
         if (!plan.preview().fields().isEmpty()) {
-            announcement.reviseByAdmin(incoming(announcement, plan.metadata()));
+            announcement.reviseByAdmin(incoming(announcement, plan.metadata()), clock.instant());
         }
         complexNames.apply(plan.renames(), id, actor);
-        announcement.recordAdminDocumentReview();
+        announcement.recordAdminDocumentReview(clock.instant());
         writeEvents(announcement, plan.preview().schedules());
         writeAttachments(announcement, plan.preview().attachments());
         if (plan.preview().publishes()) {
@@ -145,7 +148,7 @@ public class AnnouncementJsonCorrectionService {
      * 확정 전 공고는 공급표가 비어 있어 같다고 확인해도 확정하지 않는다(공급정보는 계속 비어 보인다).
      */
     private Workspace confirmUnchanged(Announcement announcement, long id, Prepared plan, Request request, String actor) {
-        announcement.recordAdminDocumentReview();
+        announcement.recordAdminDocumentReview(clock.instant());
         announcements.flush();
         var after = workspace(id);
         var audit = new LinkedHashMap<String, Object>();
@@ -344,7 +347,7 @@ public class AnnouncementJsonCorrectionService {
         var errors = validator.validate(value);
         if (!errors.isEmpty()) {
             throw new IllegalArgumentException(errors.stream().map(error -> error.getPropertyPath() + ": "
-                    + error.getMessage()).sorted().collect(java.util.stream.Collectors.joining(" / ")));
+                    + error.getMessage()).sorted().collect(Collectors.joining(" / ")));
         }
     }
 

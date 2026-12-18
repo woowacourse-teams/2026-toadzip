@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.failure.controller;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -28,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class IngestFailureReviewControllerIntegrationTest {
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private UserRepository privacyPermissionUsers;
 
     private String privacyPermissionMemberId() {
@@ -319,7 +320,7 @@ class IngestFailureReviewControllerIntegrationTest {
                     AND ac.source_complex_name = row_value.complex_name
                 """).param("notice", notice).update();
         // 공급행이 있는 공고는 정본을 확정한 공고이고, 확정한 공고의 단지 연결은 공급행이 있는 공고 단지로 센다.
-        announcements.findById(notice).orElseThrow().confirmSupply();
+        announcements.findById(notice).orElseThrow().confirmSupply(FIXED_NOW);
         announcements.flush();
         jdbc.sql("""
                 INSERT INTO announcement_application_schedules (announcement_id, state, start_date, end_date,
@@ -389,7 +390,7 @@ class IngestFailureReviewControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].product.publicListEligible").value(false))
                 .andExpect(jsonPath("$.data.items[0].product.listExclusionReasons[0]").value("HAS_SUCCESSOR"));
-        announcements.findById(successor).orElseThrow().moveToTrash();
+        announcements.findById(successor).orElseThrow().moveToTrash(FIXED_NOW);
         announcements.flush();
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "announcement"))
                 .andExpect(status().isOk())

@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.controller;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.mock;
@@ -256,7 +257,7 @@ class UnconfirmedAnnouncementIntegrationTest {
         Announcement announcement = unconfirmedWithValues();
         fixtures.link(announcement, fixtures.complex("11140", "1114010100"));
         // 공급표(정본)가 있는 공고는 정본을 확정한 공고다. 공개 연결은 확정한 공고의 공급행 있는 공고 단지로 정한다.
-        announcements.findById(announcement.getId()).orElseThrow().confirmSupply();
+        announcements.findById(announcement.getId()).orElseThrow().confirmSupply(FIXED_NOW);
         announcements.flush();
         entityManager.clear();
         long id = announcement.getId();

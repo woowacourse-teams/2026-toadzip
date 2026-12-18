@@ -1,5 +1,6 @@
 package com.toadzip.backend.admin.controller;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -21,12 +22,16 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -48,12 +53,12 @@ class AdminManagementIntegrationTest {
         return memberRepository.saveAndFlush(member).getId().toString();
     }
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    @MockitoBean
     private WriteOwnershipService ownership;
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void isolateOwnershipFromTestTransaction() {
-        org.mockito.Mockito.when(ownership.acquire()).thenAnswer(invocation -> org.mockito.Mockito.mock(
+        Mockito.when(ownership.acquire()).thenAnswer(invocation -> Mockito.mock(
                 WriteOwnershipService.Execution.class));
     }
 
@@ -208,7 +213,7 @@ class AdminManagementIntegrationTest {
         mvc.perform(put(path).with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(data.toString())).andExpect(status().isOk());
         var complex = complexes.findById(id).orElseThrow();
-        complex.moveToTrash();
+        complex.moveToTrash(FIXED_NOW);
         boolean updated = complex.updateFromMyHome("원천 단지명", complex.getSupplyType(), complex.getAddress(),
                 10, complex.getProvider(), complex.getCompletionDate(), complex.getHeatingType(),
                 complex.getHousingType(), complex.getCorridorType(), complex.getElevatorInstalled(), 10);
@@ -467,8 +472,8 @@ class AdminManagementIntegrationTest {
                 .andExpect(status().isConflict());
         mvc.perform(get(path + "/changes").with(user("admin").roles("ADMIN")))
                 .andExpect(jsonPath("$.data[0].action").value("UPDATE_HOUSING_TYPE"))
-                .andExpect(jsonPath("$.data[0].beforeValue").value(org.hamcrest.Matchers.containsString("46A")))
-                .andExpect(jsonPath("$.data[0].afterValue").value(org.hamcrest.Matchers.containsString("59B")));
+                .andExpect(jsonPath("$.data[0].beforeValue").value(Matchers.containsString("46A")))
+                .andExpect(jsonPath("$.data[0].afterValue").value(Matchers.containsString("59B")));
     }
 
     @Test
@@ -494,7 +499,7 @@ class AdminManagementIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body.replace(String.valueOf(version), String.valueOf(next))
                                 .replace("16A", "16 a")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("이 단지에 같은 이름")));
+                .andExpect(jsonPath("$.message").value(Matchers.containsString("이 단지에 같은 이름")));
         // 단지 주택타입은 공고문 표기 이름으로 나누므로 같은 전용면적이어도 이름이 다르면 추가한다(59B-1·59D-1).
         mvc.perform(post(path + "/housing-types").with(user("admin").roles("ADMIN")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(body.replace(String.valueOf(version), String.valueOf(next))
@@ -628,14 +633,14 @@ class AdminManagementIntegrationTest {
         mvc.perform(put(secondPath).with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body.formatted(getData(path).get("data").get("version").asLong(), "46A형", "46.8")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("이 단지에 같은 이름")));
+                .andExpect(jsonPath("$.message").value(Matchers.containsString("이 단지에 같은 이름")));
 
         mvc.perform(delete(path + "/housing-types/" + first).param("version", String.valueOf(getData(path).get("data").get("version").asLong()))
                 .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isOk());
         mvc.perform(put(secondPath).with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body.formatted(getData(path).get("data").get("version").asLong(), "46A", "46.8")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("휴지통에 같은 이름")));
+                .andExpect(jsonPath("$.message").value(Matchers.containsString("휴지통에 같은 이름")));
 
         // 휴지통 주택형과 같은 이름의 주택형이 그사이 생겼으면 복구하지 않는다.
         var legacy = HousingType.createFromMyHome(complexes.findById(id).orElseThrow(), "TYPE-46A2-" + id, "46A", new BigDecimal("46.9"), null);
@@ -644,7 +649,7 @@ class AdminManagementIntegrationTest {
         mvc.perform(post(path + "/housing-types/" + first + "/restore").param("version", String.valueOf(getData(path).get("data").get("version").asLong()))
                         .with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("복구할 수 없습니다")));
+                .andExpect(jsonPath("$.message").value(Matchers.containsString("복구할 수 없습니다")));
         // 면적만 바꿔 숫자 형명이 다른 주택형과 같은 집이 되면(046.9700A를 46.9로 고치면 46.9의 46A와 같음) 막는다.
         var coded = HousingType.createFromMyHome(complexes.findById(id).orElseThrow(), "TYPE-CODED-" + id, "046.9700A", new BigDecimal("46.97"), null);
         entityManager.persist(coded);
@@ -652,7 +657,7 @@ class AdminManagementIntegrationTest {
         mvc.perform(put(path + "/housing-types/" + coded.getId()).with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body.formatted(getData(path).get("data").get("version").asLong(), "046.9700A", "46.9")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("같은 이름")));
+                .andExpect(jsonPath("$.message").value(Matchers.containsString("같은 이름")));
         // 이름·면적을 바꾸지 않는 수정(세대수)은 같은 이름 주택형이 겹친 기존 단지에서도 막지 않는다.
         mvc.perform(put(path + "/housing-types/" + legacy.getId()).with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body.formatted(getData(path).get("data").get("version").asLong(), "46A", "46.9").replace("\"householdCount\": null", "\"householdCount\": 12")))

@@ -73,7 +73,7 @@ public class LhHouseholdTargetDecisionService {
         String before = json.writeValueAsString(savedDecision(saved, context));
         saved.confirm(decision, chosen, fingerprints.sourcesFingerprint(context.group()),
                 fingerprints.decisionTargetFingerprint(context.complex(), context.housingTypes()),
-                request.reason().strip(), actor);
+                request.reason().strip(), actor, clock.instant());
         decisions.saveAndFlush(saved);
         changes.save(new AdminDataChange(RESOURCE, saved.getId(), "SAVE_LH_HOUSEHOLD_DECISION", actor, before,
                 json.writeValueAsString(Map.of("complexId", context.complex().getId(),

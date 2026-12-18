@@ -63,7 +63,7 @@ public class LhHouseholdTargetDecision {
     }
 
     public void confirm(Decision decision, String chosenSourceKey, String sourcesFingerprint,
-            String targetFingerprint, String reason, String actor) {
+            String targetFingerprint, String reason, String actor, Instant now) {
         if ((decision == Decision.USE_SOURCE) != (chosenSourceKey != null)) {
             throw new IllegalArgumentException("묶음을 쓰는 결정에만 선택한 묶음이 필요합니다.");
         }
@@ -73,6 +73,6 @@ public class LhHouseholdTargetDecision {
         this.targetFingerprint = targetFingerprint;
         this.reason = reason;
         this.actor = actor;
-        this.updatedAt = Instant.now();
+        this.updatedAt = now;
     }
 }

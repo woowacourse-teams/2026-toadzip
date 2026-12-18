@@ -111,7 +111,7 @@ public class AdminAnnouncementManagementService {
                 request.name(), AnnouncementPublicationType.ORIGINAL, request.rentalType(), request.recruitmentType(),
                 request.agencyCode(), request.postedDate(), request.applicationStartDate(), request.applicationEndDate(),
                 request.winnerAnnouncementDate(), request.originalUrl(), null, 0, request.places());
-        announcement.reviseByAdmin(incoming);
+        announcement.reviseByAdmin(incoming, clock.instant());
         announcements.flush();
         changes.save(new AdminDataChange("ANNOUNCEMENT", id, "UPDATE", actor, before,
                 auditedData(data(announcement), request.documentEvidence())));
@@ -135,8 +135,8 @@ public class AdminAnnouncementManagementService {
         }
         String before = json.writeValueAsString(summary(announcement));
         String action = "DELETE";
-        if (restore) { announcement.restore(); action = "RESTORE"; }
-        if (!restore) { announcement.moveToTrash(); }
+        if (restore) { announcement.restore(clock.instant()); action = "RESTORE"; }
+        if (!restore) { announcement.moveToTrash(clock.instant()); }
         announcements.flush();
         changes.save(new AdminDataChange("ANNOUNCEMENT", id, action, actor, before,
                 json.writeValueAsString(summary(announcement))));
@@ -154,7 +154,7 @@ public class AdminAnnouncementManagementService {
             throw new AdminDataConflictException("확인할 원천 변경이 없습니다.");
         }
         String before = json.writeValueAsString(summary(announcement));
-        announcement.acknowledgeSourceReview();
+        announcement.acknowledgeSourceReview(clock.instant());
         announcements.flush();
         changes.save(new AdminDataChange("ANNOUNCEMENT", id, "SOURCE_REVIEW_ACKNOWLEDGE", actor, before,
                 json.writeValueAsString(summary(announcement))));

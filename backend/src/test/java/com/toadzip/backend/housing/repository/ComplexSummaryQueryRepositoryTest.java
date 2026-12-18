@@ -1,5 +1,6 @@
 package com.toadzip.backend.housing.repository;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -16,6 +17,8 @@ import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.domain.SupplySheetSeed;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.global.config.ClockConfig;
+import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.ComplexSort;
@@ -48,7 +51,7 @@ import org.springframework.test.context.ActiveProfiles;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
-@Import({
+@Import({ClockConfig.class, JpaAuditingConfig.class,
         ComplexSummaryQueryRepository.class,
         ComplexSummarySqlBuilder.class,
         HousingComplexFilterPredicateBuilder.class
@@ -79,7 +82,7 @@ class ComplexSummaryQueryRepositoryTest {
             setBasicPrice(persistHousingType(complex, "20A", "20"), 10_000_000L, 100_000L);
             setBasicPrice(persistHousingType(complex, "60A", "60"), 50_000_000L, 500_000L);
         }
-        persistComplex("삭제 단지", "37.500000", "126.900000").moveToTrash();
+        persistComplex("삭제 단지", "37.500000", "126.900000").moveToTrash(FIXED_NOW);
         persistComplex("영역 밖 단지", "36.000000", "127.000000");
         entityManager.flush();
         MapBounds expandedBounds = MapBounds.of(new BigDecimal("37.4"), new BigDecimal("126.8"),
@@ -165,7 +168,7 @@ class ComplexSummaryQueryRepositoryTest {
         persistBasicPriceRange(outside, new RentalPriceRange(1L, 999_999_999L, 1L, 999_999L));
         HousingComplex deleted = persistComplex("삭제 단지", "37.500000", "126.900000");
         persistBasicPriceRange(deleted, new RentalPriceRange(1L, 999_999_999L, 1L, 999_999L));
-        deleted.moveToTrash();
+        deleted.moveToTrash(FIXED_NOW);
         entityManager.flush();
         List<Long> expectedIds = List.of(southWest.getId(), northEast.getId(), withoutTypes.getId());
         List<ComplexSummaryRow> expected = repository.findPage(
@@ -195,7 +198,7 @@ class ComplexSummaryQueryRepositoryTest {
     void 좌표_범위가_없으면_삭제되지_않은_모든_단지를_조회한다() {
         HousingComplex inside = persistComplex("서울 단지", "37.500000", "126.900000");
         HousingComplex outside = persistComplex("서울 밖 단지", "35.000000", "129.000000");
-        persistComplex("삭제 단지", "37.500000", "126.900000").moveToTrash();
+        persistComplex("삭제 단지", "37.500000", "126.900000").moveToTrash(FIXED_NOW);
         entityManager.flush();
 
         assertEquals(List.of(inside.getId(), outside.getId()), ids(repository.findAll(noFilters(null))));

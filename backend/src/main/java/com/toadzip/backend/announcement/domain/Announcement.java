@@ -13,6 +13,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
@@ -24,10 +25,12 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -37,7 +40,10 @@ import java.util.Objects;
 import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcType;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Getter
 @Entity
@@ -50,27 +56,28 @@ import org.hibernate.annotations.JdbcType;
         )
 )
 @NoArgsConstructor(access = PROTECTED)
+@EntityListeners(AuditingEntityListener.class)
 public class Announcement {
 
-    @org.hibernate.annotations.CreationTimestamp
+    @CreatedDate
     @Column(updatable = false)
-    @org.hibernate.annotations.ColumnDefault("CURRENT_TIMESTAMP")
-    private java.time.Instant createdAt;
+    @ColumnDefault("CURRENT_TIMESTAMP")
+    private Instant createdAt;
 
-    @jakarta.persistence.Version
-    @org.hibernate.annotations.ColumnDefault("0")
+    @Version
+    @ColumnDefault("0")
     private long version;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean adminModified;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean adminDeleted;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean sourceReviewRequired;
 
     /** 마지막 정제가 본 기관 원천(기본 정보·LH 일정)의 지문이다. */
@@ -81,16 +88,16 @@ public class Announcement {
     @Column(length = 64)
     private String sourceReviewAcknowledgedFingerprint;
 
-    private java.time.Instant adminUpdatedAt;
+    private Instant adminUpdatedAt;
 
-    public void moveToTrash() {
+    public void moveToTrash(Instant now) {
         adminDeleted = true;
-        adminUpdatedAt = java.time.Instant.now();
+        adminUpdatedAt = now;
     }
 
-    public void restore() {
+    public void restore(Instant now) {
         adminDeleted = false;
-        adminUpdatedAt = java.time.Instant.now();
+        adminUpdatedAt = now;
     }
 
 
@@ -159,7 +166,7 @@ public class Announcement {
      * 공고 공급표(정본)를 처음 쓴 시각(PDF 보정·자동 공개·작업실 적용, 등록, JSON 등록). 비어 있으면 공급정보가 없는 공고다(기관 API의
      * 공급 값은 쓰지 않는다). 한번 세우면 정본 행을 다 지워도 확정 전으로 돌아가지 않는다.
      */
-    private java.time.Instant supplyConfirmedAt;
+    private Instant supplyConfirmedAt;
 
     @Column(nullable = false, updatable = false)
     private long viewCount;
@@ -177,7 +184,7 @@ public class Announcement {
     private List<ReceptionPlace> receptionPlaces = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
-    @org.hibernate.annotations.ColumnDefault("'PUBLISHED'")
+    @ColumnDefault("'PUBLISHED'")
     @Column(nullable = false, length = 20)
     private AnnouncementReleaseStatus releaseStatus = AnnouncementReleaseStatus.PUBLISHED;
 
@@ -410,9 +417,9 @@ public class Announcement {
     }
 
     /** 공고 공급표(정본)가 쓰였음을 남긴다. 이미 확정한 공고는 처음 확정한 시각을 지킨다. */
-    public void confirmSupply() {
+    public void confirmSupply(Instant now) {
         if (supplyConfirmedAt == null) {
-            supplyConfirmedAt = java.time.Instant.now();
+            supplyConfirmedAt = now;
         }
     }
 
@@ -551,7 +558,7 @@ public class Announcement {
      * 관리자가 원천 변경을 확인했다. 지금 원천 값과의 차이는 원천이 다시 바뀔 때까지 알리지 않는다. 확인할 원천 변경이 없거나 휴지통
      * 공고면 거절한다.
      */
-    public void acknowledgeSourceReview() {
+    public void acknowledgeSourceReview(Instant now) {
         if (adminDeleted) {
             throw new IllegalStateException("휴지통에서 복구한 뒤 확인해 주세요.");
         }
@@ -560,7 +567,7 @@ public class Announcement {
         }
         sourceReviewAcknowledgedFingerprint = sourceFingerprint;
         sourceReviewRequired = false;
-        adminUpdatedAt = java.time.Instant.now();
+        adminUpdatedAt = now;
     }
 
     /**
@@ -603,21 +610,21 @@ public class Announcement {
     }
 
     /** 관리자가 공급정보를 보고 저장했다(정본 확정은 공급표 쓰기가 한다). */
-    public void recordAdminSupplyChange() {
-        adminUpdatedAt = java.time.Instant.now();
+    public void recordAdminSupplyChange(Instant now) {
+        adminUpdatedAt = now;
     }
 
     /**
      * 관리자가 공고문(PDF)으로 공고를 확인했다. 확정 전 공고는 확정하지 않는다: 공급표를 쓰지 않은 확인으로 빈 정본을 확정하면
      * 공고문으로 확인한 공급이 없는데도 확정된 공고가 된다. 공급표를 쓰면 쓰기가 확정한다.
      */
-    public void recordAdminDocumentReview() {
-        adminUpdatedAt = java.time.Instant.now();
+    public void recordAdminDocumentReview(Instant now) {
+        adminUpdatedAt = now;
     }
 
     /** 접수 일정은 공급정보가 아니므로 공급 확정을 바꾸지 않는다. */
-    public void recordAdminScheduleChange() {
-        adminUpdatedAt = java.time.Instant.now();
+    public void recordAdminScheduleChange(Instant now) {
+        adminUpdatedAt = now;
     }
 
     public void validateAdminRevision(Announcement incoming) {
@@ -634,7 +641,7 @@ public class Announcement {
     }
 
     /** 관리자 보정 값으로 기본정보를 바꾼다. 미확정 공고의 공개는 단지를 확인한 PDF 보정에서 {@link #publish()}로 한다. */
-    public void reviseByAdmin(Announcement incoming) {
+    public void reviseByAdmin(Announcement incoming, Instant now) {
         validateAdminRevision(incoming);
         name = incoming.name;
         supplyType = incoming.supplyType;
@@ -648,7 +655,7 @@ public class Announcement {
         replaceReceptionPlaces(incoming.receptionPlaces);
         adminModified = true;
         sourceReviewRequired = false;
-        adminUpdatedAt = java.time.Instant.now();
+        adminUpdatedAt = now;
     }
 
     private boolean hasSameSourceValues(Announcement incoming) {
