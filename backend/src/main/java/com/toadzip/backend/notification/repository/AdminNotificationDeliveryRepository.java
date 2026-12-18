@@ -4,6 +4,7 @@ import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.notification.dto.AdminNotificationDelivery;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -40,8 +41,8 @@ public class AdminNotificationDeliveryRepository {
     }
 
     private JdbcClient.StatementSpec query(String sql, Long userId, Long announcementId, String state, String keyword) {
-        return jdbc.sql(sql).param("userId", userId, java.sql.Types.BIGINT)
-                .param("announcementId", announcementId, java.sql.Types.BIGINT).param("state", state).param("keyword", "%" + keyword.strip().replace("!", "!!")
+        return jdbc.sql(sql).param("userId", userId, Types.BIGINT)
+                .param("announcementId", announcementId, Types.BIGINT).param("state", state).param("keyword", "%" + keyword.strip().replace("!", "!!")
                         .replace("%", "!%").replace("_", "!_") + "%");
     }
 

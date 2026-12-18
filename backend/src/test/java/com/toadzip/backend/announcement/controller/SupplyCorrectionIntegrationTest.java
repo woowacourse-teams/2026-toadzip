@@ -2,6 +2,13 @@ package com.toadzip.backend.announcement.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.startsWith;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -9,8 +16,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.location.domain.JusoAddress;
+import com.toadzip.backend.location.exception.AddressLookupException;
+import com.toadzip.backend.location.repository.external.JusoAddressClient;
 import com.toadzip.backend.quality.domain.QualityResource;
 import com.toadzip.backend.quality.service.QualityComparisonService;
 import com.toadzip.backend.announcement.domain.AgencyComplex;
@@ -29,10 +41,12 @@ import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import com.toadzip.backend.notification.NotificationFixtures;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,6 +63,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -70,12 +85,12 @@ class SupplyCorrectionIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private QualityComparisonService comparisons;
     @MockitoBean private WriteOwnershipService ownership;
-    @MockitoBean private com.toadzip.backend.location.repository.external.JusoAddressClient juso;
+    @MockitoBean private JusoAddressClient juso;
 
     @BeforeEach
     void lease() {
-        org.mockito.Mockito.when(ownership.acquire()).thenAnswer(call ->
-                org.mockito.Mockito.mock(WriteOwnershipService.Execution.class));
+        when(ownership.acquire()).thenAnswer(call ->
+                mock(WriteOwnershipService.Execution.class));
     }
 
     @Test
@@ -528,7 +543,7 @@ class SupplyCorrectionIntegrationTest {
     void 수집_정제가_실행_중이면_공급_검토_기록을_INGEST_ALREADY_RUNNING_충돌로_거부하고_저장하지_않는다() throws Exception {
         var row = fixture(); long id = row.getAnnouncement().getId();
         var review = reviewRequest(id, "row:" + row.getId(), "householdCount");
-        org.mockito.Mockito.when(ownership.acquire()).thenThrow(new WriteOwnershipUnavailableException("다른 데이터 수집·정제 작업이 이미 실행 중입니다."));
+        when(ownership.acquire()).thenThrow(new WriteOwnershipUnavailableException("다른 데이터 수집·정제 작업이 이미 실행 중입니다."));
 
         mvc.perform(post(root(id) + "/reviews").with(user("reviewer").roles("ADMIN")).with(csrf())
                         .contentType("application/json").content(json.writeValueAsString(review)))
@@ -702,7 +717,7 @@ class SupplyCorrectionIntegrationTest {
         }
     }
 
-    private static void removeIf(ArrayNode array, java.util.function.Predicate<JsonNode> remove) {
+    private static void removeIf(ArrayNode array, Predicate<JsonNode> remove) {
         for (int index = array.size() - 1; index >= 0; index--) {
             if (remove.test(array.get(index))) { array.remove(index); }
         }
@@ -781,7 +796,7 @@ class SupplyCorrectionIntegrationTest {
         // 동 단위 주소로는 한 곳을 정할 수 없어 찾지 않으므로, 새 단지라고 하지 않고 이름으로 찾게 한다.
         resolution(id, null, "서울특별시 중구 태평로1가")
                 .andExpect(jsonPath("$.data.complexes[0].outcome").value("CHOOSE"))
-                .andExpect(jsonPath("$.data.complexes[0].reason").value(org.hamcrest.Matchers.startsWith("단지 주소로 찾아보지 못했습니다")))
+                .andExpect(jsonPath("$.data.complexes[0].reason").value(startsWith("단지 주소로 찾아보지 못했습니다")))
                 .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0));
         // 도로명 건물번호로 찾아봤는데 같은 곳 단지가 없으면 새 단지가 필요하다.
         resolution(id, null, "서울특별시 중구 " + road + " 11")
@@ -810,8 +825,8 @@ class SupplyCorrectionIntegrationTest {
         var registered = complexAt("등록 단지", "서울특별시 중구 " + road + " 7", "NATIONAL_RENTAL");
         var agency = AgencyComplex.observe(announcement, "기관 단지명", "서울특별시 중구 " + road + " 7", null);
         entities.persist(agency);
-        agency.linkBySource(entities.find(com.toadzip.backend.housing.domain.HousingComplex.class, registered),
-                ComplexLinkMethod.AUTO, "refiner", java.time.Instant.now());
+        agency.linkBySource(entities.find(HousingComplex.class, registered),
+                ComplexLinkMethod.AUTO, "refiner", Instant.now());
         entities.flush();
         entities.clear();
         var request = json.createObjectNode();
@@ -864,11 +879,11 @@ class SupplyCorrectionIntegrationTest {
         var byParcel = complexAt("필지만 같은 단지", "서울특별시 중구 다른" + road + " 1", "NATIONAL_RENTAL", parcel);
         complexAt("같은 필지 행복주택", "서울특별시 중구 " + road + " 385", "HAPPY_HOUSING", parcel);
         entities.clear();
-        var exact = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 " + road + " 385",
+        var exact = new JusoAddress("서울특별시 중구 " + road + " 385",
                 "서울특별시 중구 태평로1가 757", "1114010100", "111403100001", false, 385, 0, false, 757, 0);
-        var nextLot = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 " + road + " 387",
+        var nextLot = new JusoAddress("서울특별시 중구 " + road + " 387",
                 "서울특별시 중구 태평로1가 757-1", "1114010100", "111403100001", false, 387, 0, false, 757, 1);
-        org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 757", 5)).thenReturn(List.of(nextLot, exact));
+        when(juso.search("서울특별시 중구 태평로1가 757", 5)).thenReturn(List.of(nextLot, exact));
 
         resolution(id, null, "서울특별시 중구 태평로1가 757")
                 .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(2))
@@ -876,38 +891,38 @@ class SupplyCorrectionIntegrationTest {
                 .andExpect(jsonPath("$.data.complexes[0].candidates[1].housingComplexId").value(byParcel));
 
         // 필지 하나를 찾았는데 그곳에 등록된 단지가 없으면 새 단지가 필요하다.
-        var emptyParcel = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 빈" + road + " 3",
+        var emptyParcel = new JusoAddress("서울특별시 중구 빈" + road + " 3",
                 "서울특별시 중구 태평로1가 763", "1114010100", "111403100002", false, 3, 0, false, 763, 0);
-        org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 763", 5)).thenReturn(List.of(emptyParcel));
+        when(juso.search("서울특별시 중구 태평로1가 763", 5)).thenReturn(List.of(emptyParcel));
         resolution(id, null, "서울특별시 중구 태평로1가 763")
                 .andExpect(jsonPath("$.data.complexes[0].outcome").value("NEW"));
         // 적은 번지와 같은 필지가 없으면(757-1만 나옴) 찾지 않는다. 번지 없는 동 단위 주소는 검색하지 않는다.
         // 한 곳을 정해 찾아보지 못했으니 새 단지라고 하지 않고 이름으로 찾게 한다(아래 모든 경우가 같다).
-        org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 758", 5)).thenReturn(List.of(nextLot));
+        when(juso.search("서울특별시 중구 태평로1가 758", 5)).thenReturn(List.of(nextLot));
         resolution(id, null, "서울특별시 중구 태평로1가 758")
                 .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0))
                 .andExpect(jsonPath("$.data.complexes[0].outcome").value("CHOOSE"));
         // 주소 검색을 쓸 수 없으면 찾지 않고 관리자가 고르게 둔다.
-        org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 759", 5)).thenThrow(
-                new com.toadzip.backend.location.exception.AddressLookupException("주소 검색을 사용할 수 없습니다.", true));
+        when(juso.search("서울특별시 중구 태평로1가 759", 5)).thenThrow(
+                new AddressLookupException("주소 검색을 사용할 수 없습니다.", true));
         resolution(id, null, "서울특별시 중구 태평로1가 759")
                 .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0))
                 .andExpect(jsonPath("$.data.complexes[0].outcome").value("CHOOSE"))
-                .andExpect(jsonPath("$.data.complexes[0].reason").value(org.hamcrest.Matchers.startsWith("단지 주소로 찾아보지 못했습니다")));
+                .andExpect(jsonPath("$.data.complexes[0].reason").value(startsWith("단지 주소로 찾아보지 못했습니다")));
         // 같은 번지가 다른 동에도 있거나(필지 둘), 산 번지만 나오거나, 다른 동의 번지만 나오면 어느 곳인지 몰라 찾지 않는다.
-        var otherDong = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 " + road + " 9",
+        var otherDong = new JusoAddress("서울특별시 중구 " + road + " 9",
                 "서울특별시 중구 태평로2가 760", "1114010200", "111403100001", false, 9, 0, false, 760, 0);
-        var mountain = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 " + road + " 385",
+        var mountain = new JusoAddress("서울특별시 중구 " + road + " 385",
                 "서울특별시 중구 태평로1가 산 760", "1114010100", "111403100001", false, 385, 0, true, 760, 0);
-        var sameLotOtherDong = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 " + road + " 385",
+        var sameLotOtherDong = new JusoAddress("서울특별시 중구 " + road + " 385",
                 "서울특별시 중구 태평로1가 761", "1114010100", "111403100001", false, 385, 0, false, 761, 0);
-        var sameLotOtherDong2 = new com.toadzip.backend.location.domain.JusoAddress("서울특별시 중구 " + road + " 1",
+        var sameLotOtherDong2 = new JusoAddress("서울특별시 중구 " + road + " 1",
                 "서울특별시 중구 태평로1가 761", "1114010300", "111403100001", false, 1, 0, false, 761, 0);
-        org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 760", 5)).thenReturn(List.of(otherDong, mountain));
-        org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 761", 5)).thenReturn(List.of(sameLotOtherDong, sameLotOtherDong2));
+        when(juso.search("서울특별시 중구 태평로1가 760", 5)).thenReturn(List.of(otherDong, mountain));
+        when(juso.search("서울특별시 중구 태평로1가 761", 5)).thenReturn(List.of(sameLotOtherDong, sameLotOtherDong2));
         // 점검 중 응답처럼 클라이언트가 감싸지 않는 실패도 찾지 않음으로 끝난다.
-        org.mockito.Mockito.when(juso.search("서울특별시 중구 태평로1가 762", 5))
-                .thenThrow(new org.springframework.web.client.RestClientException("응답 형식 오류"));
+        when(juso.search("서울특별시 중구 태평로1가 762", 5))
+                .thenThrow(new RestClientException("응답 형식 오류"));
         for (String address : List.of("서울특별시 중구 태평로1가 760", "서울특별시 중구 태평로1가 761", "서울특별시 중구 태평로1가 762",
                 "서울특별시 중구 태평로1가")) {
             resolution(id, null, address).andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0))
@@ -918,8 +933,8 @@ class SupplyCorrectionIntegrationTest {
             resolution(id, null, address).andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0))
                     .andExpect(jsonPath("$.data.complexes[0].outcome").value("CHOOSE"));
         }
-        org.mockito.Mockito.verify(juso, org.mockito.Mockito.times(7)).search(org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.anyInt());
+        verify(juso, times(7)).search(anyString(),
+                anyInt());
     }
 
     /** 공고문 개요 하나(주소만 있음)의 단지 찾기. rentalType이 null이면 저장된 공고 값이다. */
@@ -937,8 +952,8 @@ class SupplyCorrectionIntegrationTest {
     }
 
     private long complexAt(String name, String roadAddress, String supplyType, String pnu) {
-        var complex = com.toadzip.backend.housing.domain.HousingComplex.create(name, UUID.randomUUID().toString(),
-                RentalType.fromStoredValue(supplyType), com.toadzip.backend.housing.domain.Address.create(roadAddress, pnu, "1114010100", "11",
+        var complex = HousingComplex.create(name, UUID.randomUUID().toString(),
+                RentalType.fromStoredValue(supplyType), Address.create(roadAddress, pnu, "1114010100", "11",
                         "11140", new BigDecimal("37.5"), new BigDecimal("126.9")),
                 10, AgencyCode.LH, LocalDate.of(2020, 1, 1), "INDIVIDUAL", "APARTMENT", "STAIR", true, 10, null, 0);
         entities.persist(complex);
@@ -969,7 +984,7 @@ class SupplyCorrectionIntegrationTest {
         var announcement = fixtures.announcement(); var complex = fixtures.complex("11140", "1114010100");
         var agencyComplex = AgencyComplex.observe(announcement, complex.getName(), null, null);
         entities.persist(agencyComplex);
-        agencyComplex.linkBySource(complex, ComplexLinkMethod.AUTO, "refiner", java.time.Instant.now());
+        agencyComplex.linkBySource(complex, ComplexLinkMethod.AUTO, "refiner", Instant.now());
         entities.flush();
         return announcement.getId();
     }

@@ -22,6 +22,7 @@ import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementExterna
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
@@ -296,7 +297,7 @@ class BoardAnnouncementPipelineIntegrationTest {
         }
     }
 
-    private void assertLookupFailureKeepsCollection(DataPipelineType type, java.util.UUID executionId) {
+    private void assertLookupFailureKeepsCollection(DataPipelineType type, UUID executionId) {
         var result = query.find(executionId);
 
         assertThat(result.status()).isEqualTo(DataPipelineExecutionStatus.FAILED);

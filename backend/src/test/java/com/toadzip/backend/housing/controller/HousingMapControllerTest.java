@@ -38,6 +38,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @WebMvcTest(HousingMapController.class)
 @AutoConfigureMockMvc(addFilters = false)
@@ -364,7 +365,7 @@ class HousingMapControllerTest {
         );
     }
 
-    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder validRequest(
+    private static MockHttpServletRequestBuilder validRequest(
             String zoom,
             String previousResolvedStage
     ) {

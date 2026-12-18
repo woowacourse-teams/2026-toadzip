@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.myhome.collection.complex.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -43,8 +44,8 @@ class MyHomeComplexCollectionControllerTest {
 
         ArgumentCaptor<MyHomeComplexCollectionCommand> request = ArgumentCaptor.captor();
         verify(collectionService).collect(request.capture());
-        org.assertj.core.api.Assertions.assertThat(request.getValue().pageSize()).isEqualTo(500);
-        org.assertj.core.api.Assertions.assertThat(request.getValue().maxPages()).isEqualTo(1_000);
+        assertThat(request.getValue().pageSize()).isEqualTo(500);
+        assertThat(request.getValue().maxPages()).isEqualTo(1_000);
     }
 
     @Test

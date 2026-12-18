@@ -21,6 +21,7 @@ import java.time.YearMonth;
 import java.util.Objects;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 
 /**
  * 공고 공급표(정본)의 주택형(신청형) 한 줄. 공고 단지에 들고, 이름·전용·공급면적은 공고문 값이다. 단지는 공고 단지가 이은 단지이고
@@ -71,11 +72,11 @@ public class SupplyRow {
     private int displayOrder;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean adminExcluded;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean adminModified;
 
     private SupplyRow(Announcement announcement) {

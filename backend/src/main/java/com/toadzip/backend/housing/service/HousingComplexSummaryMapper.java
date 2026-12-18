@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -30,7 +31,7 @@ public class HousingComplexSummaryMapper {
     }
 
     HousingComplexSummaryMapper(HousingComplexCodeMapper codeMapper) {
-        this(codeMapper, (provinceCode, cityCountyDistrictCode) -> java.util.Optional.empty());
+        this(codeMapper, (provinceCode, cityCountyDistrictCode) -> Optional.empty());
     }
 
     public HousingComplexMapItemResponse toMapItem(ComplexSummaryRow row) {

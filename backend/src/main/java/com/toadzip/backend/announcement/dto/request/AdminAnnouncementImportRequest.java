@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.ReceptionMethod;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
@@ -107,9 +108,9 @@ public record AdminAnnouncementImportRequest(
             Integer totalSupplyHouseholdCount,
             @NotNull(message = "필수 값입니다.") @Size(max = 100, message = "100개 이하여야 합니다.")
             List<@NotNull(message = "필수 값입니다.") @Valid SupplyTargetRequest> targets,
-            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            @JsonInclude(JsonInclude.Include.NON_NULL)
             @PositiveOrZero @Digits(integer = 6, fraction = 4) BigDecimal exclusiveArea,
-            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            @JsonInclude(JsonInclude.Include.NON_NULL)
             @PositiveOrZero @Digits(integer = 6, fraction = 4) BigDecimal supplyArea
     ) implements RejectUnknownJsonFields {
         public SupplyRowRequest(ComplexReferenceRequest complexReference, String sourceHousingTypeName,

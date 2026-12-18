@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,7 +43,7 @@ class HousingMapQueryServiceTest {
     @BeforeEach
     void setUp() {
         HousingComplexSearchRequestNormalizer normalizer =
-                new HousingComplexSearchRequestNormalizer((province, district) -> java.util.Optional.empty(), CLOCK);
+                new HousingComplexSearchRequestNormalizer((province, district) -> Optional.empty(), CLOCK);
         CsvMapClusteringZoomPolicyRepository zoomRepository =
                 new CsvMapClusteringZoomPolicyRepository(
                         new ClassPathResource("map-clustering/stage-transitions.csv"),

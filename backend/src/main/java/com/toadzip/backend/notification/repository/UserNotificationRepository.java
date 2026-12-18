@@ -4,6 +4,7 @@ import com.toadzip.backend.announcement.repository.AnnouncementComplexLinkSql;
 import com.toadzip.backend.notification.domain.NotificationCursor;
 import com.toadzip.backend.notification.domain.NotificationContent;
 import com.toadzip.backend.notification.domain.NotificationRecipient;
+import java.util.Objects;
 import tools.jackson.databind.ObjectMapper;
 import com.toadzip.backend.notification.dto.NotificationPageResponse;
 import com.toadzip.backend.notification.dto.NotificationPageResponse.Item;
@@ -109,7 +110,7 @@ public class UserNotificationRepository {
                     }
                     return new InboxRow(item, row.getLong("read_through"), row.getLong("total_count"));
                 });
-        var items = new ArrayList<>(rows.stream().map(InboxRow::item).filter(java.util.Objects::nonNull).toList());
+        var items = new ArrayList<>(rows.stream().map(InboxRow::item).filter(Objects::nonNull).toList());
         String nextCursor = null;
         if (items.size() > size) {
             items.removeLast();

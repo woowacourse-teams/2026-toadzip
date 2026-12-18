@@ -2,6 +2,7 @@ package com.toadzip.backend.notification.configuration;
 
 import com.toadzip.backend.notification.repository.NotificationMaintenanceRepository;
 import com.toadzip.backend.notification.service.NotificationMaintenanceService;
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.Map;
@@ -25,7 +26,7 @@ public class NotificationMaintenanceJob {
         this.repository = repository;
         this.clock = clock;
         values.forEach((queue, gauges) -> gauges.forEach((name, value) ->
-                io.micrometer.core.instrument.Gauge.builder("notification.queue." + name, value, AtomicLong::doubleValue)
+                Gauge.builder("notification.queue." + name, value, AtomicLong::doubleValue)
                         .tag("queue", queue).register(registry)));
     }
 

@@ -5,6 +5,7 @@ import com.toadzip.backend.ingest.myhome.mapping.domain.InitialRegistrationStatu
 import com.toadzip.backend.ingest.myhome.mapping.dto.InitialRegistrationRunResponse;
 import com.toadzip.backend.ingest.myhome.mapping.repository.InitialRegistrationTargetRepository;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
@@ -35,7 +36,7 @@ public class MyHomeInitialRegistrationExecutionService {
         IngestExecutionScope.requireHeld();
         var selected = targets.findAllById(identifiers).stream()
                 .filter(target -> !target.isCompleted() && target.getStatus() != InitialRegistrationStatus.EXISTING)
-                .sorted(java.util.Comparator.comparing(InitialRegistrationTarget::getSourceComplexIdentifier)).toList();
+                .sorted(Comparator.comparing(InitialRegistrationTarget::getSourceComplexIdentifier)).toList();
         return process(actor, selected, true);
     }
 

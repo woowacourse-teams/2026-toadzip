@@ -11,7 +11,9 @@ import com.toadzip.backend.notification.repository.NotificationAudienceRepositor
 import com.toadzip.backend.notification.repository.NotificationDeliveryRepository;
 import com.toadzip.backend.notification.repository.NotificationPushSender;
 import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -89,7 +91,7 @@ class NotificationRegionBatchIntegrationTest {
         announcement(NOW);
         announcement(NOW.plusSeconds(20));
         assertThat(service(NOW.plusSeconds(60), value -> new NotificationSendResult(Status.RETRYABLE, null, "UNAVAILABLE", NOW.plusSeconds(300))).deliverAvailable(20)).isOne();
-        jdbc.update("UPDATE user_notifications SET deleted_at=? WHERE user_id=? AND id=(SELECT min(id) FROM user_notifications WHERE user_id=?)", java.sql.Timestamp.from(NOW), USER, USER);
+        jdbc.update("UPDATE user_notifications SET deleted_at=? WHERE user_id=? AND id=(SELECT min(id) FROM user_notifications WHERE user_id=?)", Timestamp.from(NOW), USER, USER);
         var sent = new AtomicInteger();
         assertThat(service(NOW.plusSeconds(330), value -> { sent.incrementAndGet(); return accepted(); }).deliverAvailable(20)).isOne();
         assertThat(sent).hasValue(1);
@@ -137,8 +139,8 @@ class NotificationRegionBatchIntegrationTest {
         announcement(NOW);
         announcement(NOW.plusSeconds(20));
         var transaction = new TransactionTemplate(manager);
-        var first = transaction.execute(status -> deliveries.claimNext(NOW.plusSeconds(60), java.time.Duration.ofSeconds(120))).orElseThrow();
-        var recovered = transaction.execute(status -> deliveries.claimNext(NOW.plusSeconds(180), java.time.Duration.ofSeconds(120))).orElseThrow();
+        var first = transaction.execute(status -> deliveries.claimNext(NOW.plusSeconds(60), Duration.ofSeconds(120))).orElseThrow();
+        var recovered = transaction.execute(status -> deliveries.claimNext(NOW.plusSeconds(180), Duration.ofSeconds(120))).orElseThrow();
         assertThat(first.members()).hasSize(2);
         assertThat(recovered.members()).hasSize(2);
         assertThat(recovered.groupId()).isEqualTo(first.groupId());
@@ -159,7 +161,7 @@ class NotificationRegionBatchIntegrationTest {
             announcements.add(a.getId()); complexes.add(c.getId());
             f.link(a, c);
             long event = f.event(a);
-            jdbc.update("UPDATE notification_outbox_events SET occurred_at=?,next_attempt_at=? WHERE id=?", java.sql.Timestamp.from(now), java.sql.Timestamp.from(now), event);
+            jdbc.update("UPDATE notification_outbox_events SET occurred_at=?,next_attempt_at=? WHERE id=?", Timestamp.from(now), Timestamp.from(now), event);
         });
         materialization.materializeNextPage(now, 200);
     }

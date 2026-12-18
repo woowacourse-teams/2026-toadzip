@@ -12,6 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.annotation.Propagation;
 import java.util.concurrent.Executors;
@@ -61,7 +64,7 @@ class BookmarkIntegrationTest {
     @Test
     void 잘못된_유형과_식별자를_거부한다() throws Exception {
         User member = users.save(User.create("bookmark-invalid", LocalDateTime.now()));
-        for (String path : java.util.List.of("REGION/1", "COMPLEX/0", "COMPLEX/no", "COMPLEX/-1")) {
+        for (String path : List.of("REGION/1", "COMPLEX/0", "COMPLEX/no", "COMPLEX/-1")) {
             mvc.perform(put("/api/v1/bookmarks/me/" + path).with(user(member.getId().toString()).roles("USER")).with(csrf()))
                     .andExpect(status().isBadRequest());
         }
@@ -157,7 +160,7 @@ class BookmarkIntegrationTest {
         HousingComplex complex = complex();
         var executor = Executors.newFixedThreadPool(4);
         try {
-            var calls = java.util.stream.IntStream.range(0, 8).mapToObj(index ->
+            var calls = IntStream.range(0, 8).mapToObj(index ->
                     executor.submit(() -> {
                         mvc.perform(put("/api/v1/bookmarks/me/COMPLEX/" + complex.getId())
                                         .with(user(owner.getId().toString()).roles("USER")).with(csrf()))
@@ -178,7 +181,7 @@ class BookmarkIntegrationTest {
     }
 
     private HousingComplex complex() {
-        return complexes.save(HousingComplex.create("북마크 단지", "bookmark-" + java.util.UUID.randomUUID(), RentalType.HAPPY_HOUSING,
+        return complexes.save(HousingComplex.create("북마크 단지", "bookmark-" + UUID.randomUUID(), RentalType.HAPPY_HOUSING,
                 Address.create("서울 중구 세종대로 110", "1114010100100010000", "1114010100", "11", "11140",
                         new BigDecimal("37.5"), new BigDecimal("126.9")),
                 100, AgencyCode.LH, LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, null));

@@ -26,6 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.ObjectMapper;
 
 @ExtendWith(MockitoExtension.class)
 class MyHomeInitialRegistrationAssessmentTest {
@@ -41,7 +42,7 @@ class MyHomeInitialRegistrationAssessmentTest {
     @BeforeEach
     void setUp() {
         assessment = new MyHomeInitialRegistrationAssessment(new MyHomeComplexSourceMapper(), geocoding,
-                new InitialRegistrationInputs(new tools.jackson.databind.ObjectMapper()));
+                new InitialRegistrationInputs(new ObjectMapper()));
     }
 
     @Test

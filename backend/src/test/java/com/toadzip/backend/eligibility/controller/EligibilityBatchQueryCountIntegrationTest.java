@@ -16,6 +16,7 @@ import com.toadzip.backend.eligibility.domain.InputValue;
 import com.toadzip.backend.eligibility.domain.ProfileField;
 import com.toadzip.backend.eligibility.service.EligibilityRecheckWorker;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.util.ArrayList;
@@ -103,7 +104,7 @@ class EligibilityBatchQueryCountIntegrationTest extends EligibilityIntegrationSu
                     });
         }
 
-        private static Object invoke(Object target, java.lang.reflect.Method method, Object[] args)
+        private static Object invoke(Object target, Method method, Object[] args)
                 throws Throwable {
             try {
                 return method.invoke(target, args);

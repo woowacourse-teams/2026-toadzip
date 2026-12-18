@@ -9,8 +9,10 @@ import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.search.domain.SearchType;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -165,7 +167,7 @@ public class InternalSearchRepository {
     private Map<String, Object> baseParameters(IntegratedSearchCondition condition) {
         Map<String, Object> parameters = new HashMap<>();
         parameters.put("today", condition.today());
-        parameters.put("exactQuery", condition.match().normalizedQuery().toLowerCase(java.util.Locale.ROOT));
+        parameters.put("exactQuery", condition.match().normalizedQuery().toLowerCase(Locale.ROOT));
         parameters.put("prefixQuery", prefixLike(condition.match().normalizedQuery()));
         return parameters;
     }
@@ -294,7 +296,7 @@ public class InternalSearchRepository {
                 resultSet.getString("region_names"),
                 resultSet.getBigDecimal("latitude"),
                 resultSet.getBigDecimal("longitude"),
-                resultSet.getObject("posted_date", java.time.LocalDate.class),
+                resultSet.getObject("posted_date", LocalDate.class),
                 resultSet.getString("application_status"),
                 null,
                 resultSet.getInt("announcement_phase") == PAST_ANNOUNCEMENT_PHASE
@@ -336,7 +338,7 @@ public class InternalSearchRepository {
     }
 
     private String prefixLike(String query) {
-        return query.toLowerCase(java.util.Locale.ROOT)
+        return query.toLowerCase(Locale.ROOT)
                 .replace("\\", "\\\\")
                 .replace("%", "\\%")
                 .replace("_", "\\_") + "%";

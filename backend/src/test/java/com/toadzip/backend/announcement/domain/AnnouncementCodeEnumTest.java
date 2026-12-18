@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import org.junit.jupiter.api.Test;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 class AnnouncementCodeEnumTest {
 
@@ -60,11 +62,11 @@ class AnnouncementCodeEnumTest {
 
     @Test
     void 요청_본문의_합치기_전_공공임대_코드도_공공임대로_읽고_모르는_코드는_거절한다() {
-        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        var json = JsonMapper.builder().build();
 
         assertEquals(RentalType.PUBLIC_RENTAL, json.readValue("\"PUBLIC_RENTAL_10Y\"", RentalType.class));
         assertEquals(RentalType.PUBLIC_RENTAL, json.readValue("\"PUBLIC_RENTAL\"", RentalType.class));
-        org.junit.jupiter.api.Assertions.assertThrows(tools.jackson.core.JacksonException.class,
+        assertThrows(JacksonException.class,
                 () -> json.readValue("\"PUBLIC_RENTAL_6Y\"", RentalType.class));
     }
 

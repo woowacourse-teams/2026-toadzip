@@ -1,6 +1,8 @@
 package com.toadzip.backend.quality.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -62,7 +64,7 @@ class ComplexVerificationIntegrationTest {
 
     @BeforeEach
     void isolatePipelineLock() {
-        org.mockito.Mockito.when(ownership.acquire()).thenAnswer(invocation -> org.mockito.Mockito.mock(
+        when(ownership.acquire()).thenAnswer(invocation -> mock(
                 WriteOwnershipService.Execution.class));
     }
 
@@ -82,7 +84,7 @@ class ComplexVerificationIntegrationTest {
     void 수집_정제가_실행_중이면_단지_검토를_INGEST_ALREADY_RUNNING_충돌로_거부하고_저장하지_않는다() throws Exception {
         long id = createComplex();
         var review = request(data(id), List.of("NAME"), "VERIFIED");
-        org.mockito.Mockito.when(ownership.acquire()).thenThrow(new WriteOwnershipUnavailableException("다른 데이터 수집·정제 작업이 이미 실행 중입니다."));
+        when(ownership.acquire()).thenThrow(new WriteOwnershipUnavailableException("다른 데이터 수집·정제 작업이 이미 실행 중입니다."));
 
         save(id, review).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INGEST_ALREADY_RUNNING"));

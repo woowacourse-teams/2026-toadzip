@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcType;
 
 @Getter
@@ -55,7 +56,7 @@ public class AnnouncementSchedule {
     private String complexName;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean adminModified;
 
     private AnnouncementSchedule(

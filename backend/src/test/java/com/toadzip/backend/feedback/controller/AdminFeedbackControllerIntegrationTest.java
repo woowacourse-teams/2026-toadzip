@@ -1,5 +1,6 @@
 package com.toadzip.backend.feedback.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -10,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.repository.UserRepository;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -115,7 +118,7 @@ class AdminFeedbackControllerIntegrationTest {
     @Test
     void 일반_회원은_의견을_조회하지_못한다() throws Exception {
         long memberId = users.saveAndFlush(User.create(
-                "authorization-test:" + java.util.UUID.randomUUID(), LocalDateTime.now())).getId();
+                "authorization-test:" + UUID.randomUUID(), LocalDateTime.now())).getId();
         mockMvc.perform(get(ENDPOINT).with(user(Long.toString(memberId)).roles("USER"))).andExpect(status().isForbidden());
     }
 
@@ -155,7 +158,7 @@ class AdminFeedbackControllerIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(0));
         mockMvc.perform(put(ENDPOINT + "/" + id).with(user("operator").roles("ADMIN")).with(csrf())
                         .contentType("application/json").content(body)).andExpect(status().isConflict());
-        org.assertj.core.api.Assertions.assertThat(jdbc.sql("SELECT count(*) FROM admin_data_changes "
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_data_changes "
                 + "WHERE resource_type='FEEDBACK' AND resource_id=:id").param("id", id)
                 .query(Long.class).single()).isEqualTo(1);
     }
@@ -163,7 +166,7 @@ class AdminFeedbackControllerIntegrationTest {
     @Test
     void 완료나_보류에는_결과와_이유가_필요하고_실패는_상태를_바꾸지_않는다() throws Exception {
         long id = feedback("처리할 의견", "2026-10-07T10:00:00Z");
-        for (String state : java.util.List.of("DONE", "ON_HOLD")) {
+        for (String state : List.of("DONE", "ON_HOLD")) {
             mockMvc.perform(put(ENDPOINT + "/" + id).with(user("operator").roles("ADMIN")).with(csrf())
                             .contentType("application/json").content("""
                                     {"version":0,"status":"%s","note":"", "relatedResource":""}
@@ -245,7 +248,7 @@ class AdminFeedbackControllerIntegrationTest {
     void 상태별_건수는_관리자만_조회하고_검색어_길이를_제한한다() throws Exception {
         mockMvc.perform(get(ENDPOINT + "/counts")).andExpect(status().isUnauthorized());
         long memberId = users.saveAndFlush(User.create(
-                "authorization-test:" + java.util.UUID.randomUUID(), LocalDateTime.now())).getId();
+                "authorization-test:" + UUID.randomUUID(), LocalDateTime.now())).getId();
         mockMvc.perform(get(ENDPOINT + "/counts").with(user(Long.toString(memberId)).roles("USER")))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get(ENDPOINT + "/counts").with(user("admin").roles("ADMIN")).param("keyword", "가".repeat(201)))
@@ -268,7 +271,7 @@ class AdminFeedbackControllerIntegrationTest {
                 .andExpect(jsonPath("$.data.relatedResource").value("ANNOUNCEMENT"))
                 .andExpect(jsonPath("$.data.relatedId").value(77))
                 .andExpect(jsonPath("$.data.relatedName").value((Object) null));
-        org.assertj.core.api.Assertions.assertThat(jdbc.sql(
+        assertThat(jdbc.sql(
                 "SELECT related_resource || ':' || related_id FROM feedback WHERE id = :id")
                 .param("id", id).query(String.class).single()).isEqualTo("ANNOUNCEMENT:77");
     }

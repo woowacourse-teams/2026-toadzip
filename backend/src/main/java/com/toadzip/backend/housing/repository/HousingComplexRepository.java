@@ -6,6 +6,8 @@ import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -32,9 +34,9 @@ public interface HousingComplexRepository extends JpaRepository<HousingComplex, 
 
     @Query(value = "SELECT c.*" + ADMIN_SEARCH_FROM + " ORDER BY c.created_at DESC NULLS LAST, c.id DESC",
             countQuery = "SELECT count(*)" + ADMIN_SEARCH_FROM, nativeQuery = true)
-    org.springframework.data.domain.Page<HousingComplex> searchAdmin(String keyword, String identifier, String provider, String providerLegacy,
+    Page<HousingComplex> searchAdmin(String keyword, String identifier, String provider, String providerLegacy,
             String rental, String rentalLegacy, String region, boolean deleted, boolean review, String verification,
-            org.springframework.data.domain.Pageable pageable);
+            Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT complex FROM HousingComplex complex WHERE complex.id = :id")

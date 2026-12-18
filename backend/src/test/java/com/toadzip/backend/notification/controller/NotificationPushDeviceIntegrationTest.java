@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.http.Cookie;
+import java.sql.Timestamp;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -91,7 +93,7 @@ class NotificationPushDeviceIntegrationTest {
     void 로그아웃은_서버에서_현재_세션의_기기를_끊는다() throws Exception {
         MockHttpSession session = new MockHttpSession();
         Cookie cookie = register(101, session, null, null);
-        var otherDevice = java.util.UUID.randomUUID();
+        var otherDevice = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO notification_push_devices(id,user_id,fid,binding_version,enabled,
                     consented_at,registered_at,last_seen_at) VALUES(?,101,'other-installation',1,true,now(),now(),now())
@@ -100,7 +102,7 @@ class NotificationPushDeviceIntegrationTest {
                         .with(user("101").roles("USER")).with(csrf()))
                 .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT enabled FROM notification_push_devices WHERE id=?",
-                Boolean.class, java.util.UUID.fromString(cookie.getValue()))).isFalse();
+                Boolean.class, UUID.fromString(cookie.getValue()))).isFalse();
         assertThat(jdbc.queryForObject("SELECT enabled FROM notification_push_devices WHERE id=?",
                 Boolean.class, otherDevice)).isTrue();
     }
@@ -195,7 +197,7 @@ class NotificationPushDeviceIntegrationTest {
                 INSERT INTO notification_push_devices(id,user_id,fid,binding_version,enabled,
                     consented_at,registered_at,last_seen_at)
                 VALUES(?,102,'private-other-fid',1,true,now(),now(),now())
-                """, java.util.UUID.randomUUID());
+                """, UUID.randomUUID());
         mvc.perform(get(ENDPOINT).cookie(cookie).with(user("101").roles("USER")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].current").value(true))
@@ -215,7 +217,7 @@ class NotificationPushDeviceIntegrationTest {
         mvc.perform(get(ENDPOINT).with(user("101").roles("USER")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].current").value(false))
                 .andExpect(jsonPath("$[0].resumeAfterLogin").value(true));
-        var lastSeen = jdbc.queryForObject("SELECT last_seen_at FROM notification_push_devices", java.sql.Timestamp.class);
+        var lastSeen = jdbc.queryForObject("SELECT last_seen_at FROM notification_push_devices", Timestamp.class);
         mvc.perform(delete(ENDPOINT + "/" + cookie.getValue()).with(user("101").roles("USER")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"expectedUserId\":\"101\",\"bindingVersion\":\"2\"}"))
@@ -224,7 +226,7 @@ class NotificationPushDeviceIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false))
                 .andExpect(jsonPath("$.knownForUser").value(true))
                 .andExpect(jsonPath("$.resumeAfterLogin").value(false));
-        assertThat(jdbc.queryForObject("SELECT last_seen_at FROM notification_push_devices", java.sql.Timestamp.class))
+        assertThat(jdbc.queryForObject("SELECT last_seen_at FROM notification_push_devices", Timestamp.class))
                 .isEqualTo(lastSeen);
         mvc.perform(post(ENDPOINT).cookie(cookie).with(user("101").roles("USER")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(request(101, "2")))

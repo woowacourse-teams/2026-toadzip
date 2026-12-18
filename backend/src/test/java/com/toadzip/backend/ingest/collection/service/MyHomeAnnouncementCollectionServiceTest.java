@@ -3,6 +3,7 @@ package com.toadzip.backend.ingest.collection.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -65,7 +66,7 @@ class MyHomeAnnouncementCollectionServiceTest {
 
     @Test
     void 페이지를_확대해도_7개_공급유형의_모든_원천_행을_동일하게_저장한다() {
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+        when(externalRepository.fetch(any(), any(), anyInt())).thenAnswer(invocation -> {
             MyHomeAnnouncementSupplyType supplyType = invocation.getArgument(0);
             MyHomeAnnouncementCollectionCommand request = invocation.getArgument(1);
             int page = invocation.getArgument(2);
@@ -96,7 +97,7 @@ class MyHomeAnnouncementCollectionServiceTest {
     @DisplayName("공급유형별 API 데이터를 조회하고 페이지 API 데이터를 저장한다")
     void storesAnnouncementApiDataPages() {
         MyHomeAnnouncementCollectionCommand request = new MyHomeAnnouncementCollectionCommand(2, 10);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+        when(externalRepository.fetch(any(), any(), anyInt())).thenAnswer(invocation -> {
             MyHomeAnnouncementSupplyType supplyType = invocation.getArgument(0);
             if (supplyType == MyHomeAnnouncementSupplyType.HAPPY_HOUSE) {
                 return response("[{\"pblancId\":\"1\",\"houseSn\":1}]");
@@ -108,7 +109,7 @@ class MyHomeAnnouncementCollectionServiceTest {
 
         ArgumentCaptor<MyHomeAnnouncementCollectionRequest> runIds = ArgumentCaptor.captor();
         ArgumentCaptor<MyHomeAnnouncementCollectedResponse> snapshots = ArgumentCaptor.captor();
-        verify(storage, org.mockito.Mockito.times(MyHomeAnnouncementSupplyType.values().length)).complete(any(), runIds.capture(), snapshots.capture());
+        verify(storage, times(MyHomeAnnouncementSupplyType.values().length)).complete(any(), runIds.capture(), snapshots.capture());
         var runId = runIds.getAllValues().getFirst().executionId();
         assertThat(runIds.getAllValues()).extracting(MyHomeAnnouncementCollectionRequest::executionId).containsOnly(runId);
         verify(lifecycle).completeRun(runId);
@@ -128,12 +129,12 @@ class MyHomeAnnouncementCollectionServiceTest {
     @DisplayName("공급유형 조회 실패는 실패 이력 기록 대상으로 전달한다")
     void reportsAnnouncementApiDataFailure() {
         MyHomeAnnouncementCollectionCommand request = new MyHomeAnnouncementCollectionCommand(2, 10);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(externalRepository.fetch(any(), any(), anyInt()))
                 .thenThrow(new ExternalDataRequestException("조회 실패"));
 
         var result = service.collect(request);
 
-        verify(failureRecorder, org.mockito.Mockito.times(MyHomeAnnouncementSupplyType.values().length))
+        verify(failureRecorder, times(MyHomeAnnouncementSupplyType.values().length))
                 .record(any(), any(), any(), any(), any());
         verify(lifecycle, never()).completeRun(any());
         verify(failureRecorder, never()).resolveStartingWith(any(), any());
@@ -145,7 +146,7 @@ class MyHomeAnnouncementCollectionServiceTest {
     @DisplayName("일부 공급유형 조회가 실패하면 미조회 공고를 판정하지 않는다")
     void skipsLifecycleCompletionWhenAnySupplyTypeFails() {
         MyHomeAnnouncementCollectionCommand request = new MyHomeAnnouncementCollectionCommand(2, 10);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+        when(externalRepository.fetch(any(), any(), anyInt())).thenAnswer(invocation -> {
             MyHomeAnnouncementSupplyType supplyType = invocation.getArgument(0);
             if (supplyType == MyHomeAnnouncementSupplyType.PERMANENT_RENTAL) {
                 throw new ExternalDataRequestException("영구임대 조회 실패");
@@ -165,7 +166,7 @@ class MyHomeAnnouncementCollectionServiceTest {
         MyHomeAnnouncementCollectionCommand request = new MyHomeAnnouncementCollectionCommand(2, 10);
         String payload = "{\"response\":{\"header\":{\"resultCode\":\"00\"}}}";
         JsonNode invalidResponse = JsonMapper.builder().build().readTree(payload);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(externalRepository.fetch(any(), any(), anyInt()))
                 .thenReturn(invalidResponse);
 
         var result = service.collect(request);
@@ -179,7 +180,7 @@ class MyHomeAnnouncementCollectionServiceTest {
     @DisplayName("식별자 없는 공고 항목이 있으면 해당 공급유형 저장과 전체 미조회 판정을 보류한다")
     void preservesSourcesWhenAnnouncementIdentifierIsMissing() {
         MyHomeAnnouncementCollectionCommand request = new MyHomeAnnouncementCollectionCommand(2, 10);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+        when(externalRepository.fetch(any(), any(), anyInt())).thenAnswer(invocation -> {
             MyHomeAnnouncementSupplyType supplyType = invocation.getArgument(0);
             if (supplyType == MyHomeAnnouncementSupplyType.HAPPY_HOUSE) {
                 return responseWithTotalCount("[{},{}]", 2);
@@ -198,7 +199,7 @@ class MyHomeAnnouncementCollectionServiceTest {
     @DisplayName("주택 일련번호가 없으면 공급유형 저장과 전체 미조회 판정을 보류한다")
     void preservesSourcesWhenHouseSerialNumberIsMissing() {
         MyHomeAnnouncementCollectionCommand request = new MyHomeAnnouncementCollectionCommand(2, 10);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+        when(externalRepository.fetch(any(), any(), anyInt())).thenAnswer(invocation -> {
             MyHomeAnnouncementSupplyType supplyType = invocation.getArgument(0);
             if (supplyType == MyHomeAnnouncementSupplyType.HAPPY_HOUSE) {
                 return responseWithTotalCount("[{\"pblancId\":\"A-1\"},{\"pblancId\":\"A-1\"}]", 2);
@@ -219,7 +220,7 @@ class MyHomeAnnouncementCollectionServiceTest {
     @DisplayName("서로 다른 페이지의 같은 주택 행도 원천 응답 그대로 저장한다")
     void keepsRawAnnouncementRowsRepeatedAcrossDifferentPages() {
         MyHomeAnnouncementCollectionCommand request = new MyHomeAnnouncementCollectionCommand(2, 10);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+        when(externalRepository.fetch(any(), any(), anyInt())).thenAnswer(invocation -> {
             MyHomeAnnouncementSupplyType supplyType = invocation.getArgument(0);
             int page = invocation.getArgument(2);
             if (supplyType != MyHomeAnnouncementSupplyType.HAPPY_HOUSE) {
@@ -251,7 +252,7 @@ class MyHomeAnnouncementCollectionServiceTest {
     )
     void rejectsPrematureNoDataResponseAfterPartialCollection() {
         MyHomeAnnouncementCollectionCommand request = new MyHomeAnnouncementCollectionCommand(1, 10);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+        when(externalRepository.fetch(any(), any(), anyInt())).thenAnswer(invocation -> {
             MyHomeAnnouncementSupplyType supplyType = invocation.getArgument(0);
             int page = invocation.getArgument(2);
             if (supplyType != MyHomeAnnouncementSupplyType.HAPPY_HOUSE) {
@@ -276,7 +277,7 @@ class MyHomeAnnouncementCollectionServiceTest {
     )
     void rejectsPrematureEmptyResponseAfterPartialCollection() {
         MyHomeAnnouncementCollectionCommand request = new MyHomeAnnouncementCollectionCommand(1, 10);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+        when(externalRepository.fetch(any(), any(), anyInt())).thenAnswer(invocation -> {
             MyHomeAnnouncementSupplyType supplyType = invocation.getArgument(0);
             int page = invocation.getArgument(2);
             if (supplyType != MyHomeAnnouncementSupplyType.HAPPY_HOUSE) {
@@ -301,7 +302,7 @@ class MyHomeAnnouncementCollectionServiceTest {
     )
     void rejectsChangedTotalCountBetweenPages() {
         MyHomeAnnouncementCollectionCommand request = new MyHomeAnnouncementCollectionCommand(1, 10);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+        when(externalRepository.fetch(any(), any(), anyInt())).thenAnswer(invocation -> {
             MyHomeAnnouncementSupplyType supplyType = invocation.getArgument(0);
             int page = invocation.getArgument(2);
             if (supplyType != MyHomeAnnouncementSupplyType.HAPPY_HOUSE) {
@@ -324,7 +325,7 @@ class MyHomeAnnouncementCollectionServiceTest {
     @DisplayName("후속 페이지 파싱 실패는 실제 페이지와 시도 횟수로 기록하고 성공 처리하지 않는다")
     void recordsActualAnnouncementParseFailurePageAndAttemptCount() {
         MyHomeAnnouncementCollectionCommand request = new MyHomeAnnouncementCollectionCommand(1, 10);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(externalRepository.fetch(any(), any(), anyInt()))
                 .thenAnswer(invocation -> {
                     MyHomeAnnouncementSupplyType supplyType = invocation.getArgument(0);
                     int page = invocation.getArgument(2);
@@ -359,7 +360,7 @@ class MyHomeAnnouncementCollectionServiceTest {
     @DisplayName("후속 페이지 totalCount 불일치는 실제 페이지와 시도 횟수로 기록한다")
     void recordsActualAnnouncementTotalCountFailurePageAndAttemptCount() {
         MyHomeAnnouncementCollectionCommand request = new MyHomeAnnouncementCollectionCommand(1, 10);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(externalRepository.fetch(any(), any(), anyInt()))
                 .thenAnswer(invocation -> {
                     MyHomeAnnouncementSupplyType supplyType = invocation.getArgument(0);
                     int page = invocation.getArgument(2);
@@ -395,7 +396,7 @@ class MyHomeAnnouncementCollectionServiceTest {
     void stopsRemainingSupplyTypesAfterRateLimit() {
         MyHomeAnnouncementCollectionCommand request =
                 new MyHomeAnnouncementCollectionCommand(2, 10);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(externalRepository.fetch(any(), any(), anyInt()))
                 .thenThrow(ExternalDataRequestException.rateLimited(
                         "resultCode=22, 일일 요청 한도 초과",
                         null,
@@ -405,7 +406,7 @@ class MyHomeAnnouncementCollectionServiceTest {
         var result = service.collect(request);
 
         assertThat(result.rateLimitedRequestCount()).isOne();
-        verify(externalRepository, times(1)).fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(externalRepository, times(1)).fetch(any(), any(), anyInt());
         verify(lifecycle, never()).completeRun(any());
     }
 
@@ -413,7 +414,7 @@ class MyHomeAnnouncementCollectionServiceTest {
     @DisplayName("마이홈 공고 저장 실패는 외부 API 실패로 기록하지 않는다")
     void propagatesAnnouncementStoreFailure() {
         MyHomeAnnouncementCollectionCommand request = new MyHomeAnnouncementCollectionCommand(2, 10);
-        when(externalRepository.fetch(any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(externalRepository.fetch(any(), any(), anyInt()))
                 .thenReturn(response("[]"));
         doThrow(new IllegalStateException("DB 저장 실패")).when(storage).complete(any(), any(), any());
 

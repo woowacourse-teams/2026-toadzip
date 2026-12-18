@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -128,7 +129,7 @@ class AdminNotificationInsightsIntegrationTest {
     @Test
     void 집계_API의_관리자_권한과_입력_범위를_검사한다() throws Exception {
         long ordinaryMember = member("google:insights-permission");
-        for (String path : java.util.List.of("/targets", "/trend")) {
+        for (String path : List.of("/targets", "/trend")) {
             mvc.perform(get(ENDPOINT + path)).andExpect(status().isUnauthorized());
             mvc.perform(get(ENDPOINT + path).with(user(Long.toString(ordinaryMember)).roles("USER")))
                     .andExpect(status().isForbidden());

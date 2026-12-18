@@ -20,6 +20,8 @@ import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -406,12 +408,12 @@ class SupplySheetPlanner {
         return members.stream().sorted().collect(Collectors.joining(","));
     }
 
-    private static List<SupplySheetView.HousingType> sorted(java.util.Collection<SupplySheetView.HousingType> types) {
+    private static List<SupplySheetView.HousingType> sorted(Collection<SupplySheetView.HousingType> types) {
         return types.stream().sorted(Comparator.comparingInt(SupplySheetView.HousingType::displayOrder)).toList();
     }
 
-    private static List<SupplySheetView.Cell> sortedCells(java.util.Collection<SupplySheetView.Cell> cells,
-            java.util.Collection<SupplySheetView.HousingType> types) {
+    private static List<SupplySheetView.Cell> sortedCells(Collection<SupplySheetView.Cell> cells,
+            Collection<SupplySheetView.HousingType> types) {
         Map<String, Integer> order = new HashMap<>();
         sorted(types).forEach(type -> order.put(type.key(), order.size()));
         return cells.stream().sorted(Comparator.comparing((SupplySheetView.Cell cell) -> order.get(cell.housingType()))
@@ -504,7 +506,7 @@ class SupplySheetPlanner {
         value.put("cells", sheet.cells().stream().sorted(Comparator.comparing(SupplySheetView.Cell::key)).toList());
         value.put("quotas", sheet.quotas().stream().map(quota -> List.of(quota.kind(), quota.count(), memberKey(quota.members()),
                 quota.adminModified())).sorted(Comparator.comparing(Object::toString)).toList());
-        value.put("leases", sheet.leaseTerms().stream().map(lease -> java.util.Arrays.asList(String.valueOf(lease.rentalDeposit()),
+        value.put("leases", sheet.leaseTerms().stream().map(lease -> Arrays.asList(String.valueOf(lease.rentalDeposit()),
                 String.valueOf(lease.monthlyRent()), String.valueOf(lease.convertedDeposit()), memberKey(lease.members()),
                 lease.adminModified())).sorted(Comparator.comparing(Object::toString)).toList());
         return json.valueToTree(value);

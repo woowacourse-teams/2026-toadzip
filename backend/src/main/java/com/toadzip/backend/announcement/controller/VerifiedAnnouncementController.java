@@ -7,11 +7,14 @@ import com.toadzip.backend.announcement.service.VerifiedLhRevisionService;
 import com.toadzip.backend.writeownership.controller.WriteLocked;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import java.security.Principal;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -32,8 +35,8 @@ public class VerifiedAnnouncementController {
     @WriteLocked
     public ResponseEntity<Void> replaceSchedules(@PathVariable long announcementId,
             @Valid @RequestBody VerifiedApplicationSchedulesRequest request,
-            @org.springframework.web.bind.annotation.RequestParam(required = false)
-            @jakarta.validation.constraints.Min(0) Long version, java.security.Principal principal) {
+            @RequestParam(required = false)
+            @Min(0) Long version, Principal principal) {
         scheduleService.replace(announcementId, request, version, principal.getName());
         return ResponseEntity.noContent().build();
     }

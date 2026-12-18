@@ -113,12 +113,12 @@ public class ComplexSummaryQueryRepository {
                 resultSet.getBigDecimal("monthly_rent_max"),
                 resultSet.getObject("announcement_id", Long.class),
                 resultSet.getString("publication_type"),
-                resultSet.getObject("posted_date", java.time.LocalDate.class),
-                resultSet.getObject("application_start_date", java.time.LocalDate.class),
-                resultSet.getObject("application_end_date", java.time.LocalDate.class),
-                resultSet.getObject("completion_date", java.time.LocalDate.class),
+                resultSet.getObject("posted_date", LocalDate.class),
+                resultSet.getObject("application_start_date", LocalDate.class),
+                resultSet.getObject("application_end_date", LocalDate.class),
+                resultSet.getObject("completion_date", LocalDate.class),
                 resultSet.getString("application_status"),
-                resultSet.getObject("confirmed_application_end_date", java.time.LocalDate.class)
+                resultSet.getObject("confirmed_application_end_date", LocalDate.class)
         );
     }
 

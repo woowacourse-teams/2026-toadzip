@@ -735,7 +735,7 @@ class LhAnnouncementExternalCollectionServiceTest {
         ExternalDataCollectionReport failed = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL);
         ExternalDataCollectionReport retried = service.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL);
 
-        verify(externalRepository, org.mockito.Mockito.times(2)).fetchDetail(any());
+        verify(externalRepository, times(2)).fetchDetail(any());
         verify(progressStore).save(
                 eq(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL),
                 eq(key("100")),

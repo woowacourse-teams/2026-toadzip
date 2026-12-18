@@ -1,6 +1,8 @@
 package com.toadzip.backend.quality.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -57,7 +59,7 @@ class ComplexComparisonIntegrationTest {
 
     @BeforeEach
     void pipelineLease() {
-        org.mockito.Mockito.when(ownership.acquire()).thenAnswer(invocation -> org.mockito.Mockito.mock(
+        when(ownership.acquire()).thenAnswer(invocation -> mock(
                 WriteOwnershipService.Execution.class));
     }
 
@@ -81,7 +83,7 @@ class ComplexComparisonIntegrationTest {
     void 수집_정제가_실행_중이면_단지_수정을_INGEST_ALREADY_RUNNING_충돌로_거부한다() throws Exception {
         long id = complex();
         JsonNode before = comparison(id);
-        org.mockito.Mockito.when(ownership.acquire()).thenThrow(
+        when(ownership.acquire()).thenThrow(
                 new WriteOwnershipUnavailableException("다른 데이터 수집·정제 작업이 이미 실행 중입니다."));
         var data = before.get("current").deepCopy();
         ((ObjectNode) data).put("totalHouseholdCount", 120);

@@ -21,9 +21,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.data.domain.PageRequest;
@@ -117,7 +119,7 @@ public class ComplexVerificationService {
         long sourceId = Long.parseLong(identifier.substring(0, identifier.indexOf(':')));
         sources.findAllByHsmpSnIn(List.of(sourceId)).stream()
                 .filter(row -> MyHomeComplexSourceCode.of(row.getSuplyTyNm()).filter(rentalCode::equals).isPresent())
-                .sorted(java.util.Comparator.comparing(row -> row.getId()))
+                .sorted(Comparator.comparing(row -> row.getId()))
                 .forEach(row -> result.add(new Source(identifier, row.getHsmpNm(), row.getRnAdres(),
                         row.getPnu(), row.getInsttNm(), row.getSuplyTyNm(), row.getHshldCo(), row.getStyleNm(),
                         row.getSuplyPrvuseAr(), row.getCollectedAt())));
@@ -152,7 +154,7 @@ public class ComplexVerificationService {
         URI uri = URI.create(value);
         if (uri.getHost() == null || uri.getUserInfo() != null
                 || !List.of("http", "https").contains(Objects.toString(uri.getScheme(), "").toLowerCase(
-                        java.util.Locale.ROOT))) {
+                        Locale.ROOT))) {
             throw new IllegalArgumentException("근거 URL은 올바른 HTTP 또는 HTTPS 주소여야 합니다.");
         }
         return value;

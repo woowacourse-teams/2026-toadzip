@@ -24,6 +24,7 @@ import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -68,7 +69,7 @@ class NotificationInterestServiceTest {
 
     @Test
     void 공개_이벤트는_신청과_취소를_받지_않는다() {
-        for (NotificationEventType type : java.util.List.of(
+        for (NotificationEventType type : List.of(
                 NotificationEventType.CONFIRMED, NotificationEventType.CANCELLED)) {
             assertThrows(InvalidNotificationInterestException.class,
                     () -> service().record(request(type), 1L, null));

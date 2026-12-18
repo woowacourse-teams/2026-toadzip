@@ -137,7 +137,7 @@ class MyHomeComplexStorageIntegrationTest {
     private static final Instant FINISHED_AT = STARTED_AT.plusSeconds(30);
     private static final UUID EXECUTION_ID = UUID.fromString("bb0c73c1-1d56-4818-b44b-291d0e01dd31");
 
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    @MockitoSpyBean
     private MyHomeRegionCatalog regions;
 
     @Autowired
@@ -221,7 +221,7 @@ class MyHomeComplexStorageIntegrationTest {
     void administratorParallelRegionsStoreIndependentlyWithOneSharedExecutionId() {
         var seoul = regions.find("11", "680");
         var busan = regions.find("26", "110");
-        org.mockito.Mockito.doReturn(List.of(seoul, busan)).when(regions).findAll();
+        doReturn(List.of(seoul, busan)).when(regions).findAll();
         String busanUrl = apiUrl(1).replace("brtcCode=11&signguCode=680", "brtcCode=26&signguCode=110");
         httpServer.expect(ExpectedCount.times(2), request ->
                 assertThat(request.getURI().toString()).isIn(apiUrl(1), busanUrl)).andRespond(request -> {

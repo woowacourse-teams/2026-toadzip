@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
@@ -69,6 +71,7 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -243,7 +246,7 @@ class AnnouncementQueryServiceTest {
                 withId(createSupplyRow(applying, null, null, "all-null", 0)),
                 withId(createSupplyRow(beforeApplication, null, null, "known-zero", 0))
         );
-        List<Integer> counts = java.util.Arrays.asList(null, 0, 7, 3, null, null, null, 0);
+        List<Integer> counts = Arrays.asList(null, 0, 7, 3, null, null, null, 0);
         for (int index = 0; index < supplyRows.size(); index++) {
             sheet.row(supplyRows.get(index), counts.get(index));
         }
@@ -479,20 +482,20 @@ class AnnouncementQueryServiceTest {
         AnnouncementResponseMapper announcementResponseMapper = mock(AnnouncementResponseMapper.class);
         when(regionCodeResolver.filterCodes("11140")).thenReturn(Optional.of(Set.of("11140", "11000")));
         when(announcementSearchRepository.findSortedLeaves(
-                org.mockito.ArgumentMatchers.any(AnnouncementSearchCondition.class),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.eq(2), eq(AnnouncementSort.LATEST)
+                any(AnnouncementSearchCondition.class),
+                isNull(),
+                isNull(),
+                isNull(),
+                isNull(),
+                eq(2), eq(AnnouncementSort.LATEST)
         )).thenReturn(sortedRows(List.of(first, second)));
         when(announcementResponseMapper.toListItemResponses(
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.anyMap(),
-                org.mockito.ArgumentMatchers.anyMap(),
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.any(LocalDate.class)
+                anyList(),
+                anyMap(),
+                anyMap(),
+                anyList(),
+                anyList(),
+                any(LocalDate.class)
         )).thenReturn(List.of());
         AnnouncementQueryService service = searchService(
                 announcementSearchRepository, regionCodeResolver, announcementResponseMapper
@@ -513,18 +516,18 @@ class AnnouncementQueryServiceTest {
         ArgumentCaptor<LocalDate> mapperTodayCaptor = ArgumentCaptor.forClass(LocalDate.class);
         verify(announcementSearchRepository).findSortedLeaves(
                 conditionCaptor.capture(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.eq(2), eq(AnnouncementSort.LATEST)
+                isNull(),
+                isNull(),
+                isNull(),
+                isNull(),
+                eq(2), eq(AnnouncementSort.LATEST)
         );
         verify(announcementResponseMapper).toListItemResponses(
-                org.mockito.ArgumentMatchers.eq(List.of(first)),
-                org.mockito.ArgumentMatchers.eq(java.util.Map.of()),
-                org.mockito.ArgumentMatchers.eq(java.util.Map.of()),
-                org.mockito.ArgumentMatchers.eq(List.of()),
-                org.mockito.ArgumentMatchers.eq(List.of()),
+                eq(List.of(first)),
+                eq(Map.of()),
+                eq(Map.of()),
+                eq(List.of()),
+                eq(List.of()),
                 mapperTodayCaptor.capture()
         );
         AnnouncementSearchCondition condition = conditionCaptor.getValue();

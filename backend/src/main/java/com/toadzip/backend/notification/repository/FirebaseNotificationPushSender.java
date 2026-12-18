@@ -13,11 +13,14 @@ import com.toadzip.backend.notification.domain.NotificationSendResult;
 import com.toadzip.backend.notification.domain.NotificationSendResult.Status;
 import java.net.URI;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -47,8 +50,8 @@ public class FirebaseNotificationPushSender implements NotificationPushSender {
         Instant expires = delivery.members().stream().map(member -> member.occurredAt().plus(Duration.ofHours(24)))
                 .min(Instant::compareTo).orElseThrow();
         if (delivery.content() != null && delivery.content().schedule() != null) {
-            var dayEnd = delivery.content().schedule().dueAt().atZone(java.time.ZoneId.of("Asia/Seoul"))
-                    .toLocalDate().plusDays(1).atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant();
+            var dayEnd = delivery.content().schedule().dueAt().atZone(ZoneId.of("Asia/Seoul"))
+                    .toLocalDate().plusDays(1).atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant();
             if (dayEnd.isBefore(expires)) {
                 expires = dayEnd;
             }
@@ -136,7 +139,7 @@ public class FirebaseNotificationPushSender implements NotificationPushSender {
             return null;
         }
         Object value = exception.getHttpResponse().getHeaders().entrySet().stream()
-                .filter(entry -> entry.getKey().equalsIgnoreCase("Retry-After")).map(java.util.Map.Entry::getValue)
+                .filter(entry -> entry.getKey().equalsIgnoreCase("Retry-After")).map(Map.Entry::getValue)
                 .findFirst().orElse(null);
         if (value instanceof List<?> values && !values.isEmpty()) {
             value = values.getFirst();
@@ -150,7 +153,7 @@ public class FirebaseNotificationPushSender implements NotificationPushSender {
         } catch (NumberFormatException exceptionIgnored) {
             try {
                 return ZonedDateTime.parse(header, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
-            } catch (java.time.DateTimeException invalidDate) {
+            } catch (DateTimeException invalidDate) {
                 return null;
             }
         }

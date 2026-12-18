@@ -14,6 +14,7 @@ import com.toadzip.backend.ingest.myhome.mapping.repository.InitialRegistrationF
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
 import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashMap;
@@ -76,11 +77,11 @@ public class MyHomeInitialRegistrationSupplementService {
         }
         target.supplementInformation(new InitialRegistrationInformation(fingerprint, complexName, names,
                 request.evidence().strip(), actor, clock.instant()));
-        var addresses = new java.util.ArrayList<>(rows.stream().map(MyHomeComplexSourceView::getRnAdres).toList());
+        var addresses = new ArrayList<>(rows.stream().map(MyHomeComplexSourceView::getRnAdres).toList());
         if (target.getLocation() != null) {
             addresses.add(target.getLocation().getAddress());
         }
-        var candidateNames = new java.util.ArrayList<>(rows.stream().map(MyHomeComplexSourceView::getHsmpNm).toList());
+        var candidateNames = new ArrayList<>(rows.stream().map(MyHomeComplexSourceView::getHsmpNm).toList());
         candidateNames.add(complexName);
         var index = new InitialRegistrationProductIndex(products.findRegistrationCandidates(
                 request.sourceComplexIdentifier(), rows.stream().map(MyHomeComplexSourceView::getPnu).toList(),

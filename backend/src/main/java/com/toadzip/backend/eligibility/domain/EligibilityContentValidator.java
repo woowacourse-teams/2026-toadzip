@@ -3,6 +3,8 @@ package com.toadzip.backend.eligibility.domain;
 import static com.toadzip.backend.eligibility.domain.ProfileRuleValidator.require;
 import static com.toadzip.backend.eligibility.domain.EligibilityContent.*;
 
+import com.toadzip.backend.eligibility.exception.InvalidEligibilityException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.HashMap;
@@ -334,7 +336,7 @@ public final class EligibilityContentValidator {
                     "물량이 올바르지 않습니다.");
             if (quantity.kind() == QuantityKind.PERCENT) {
                 require(
-                        quantity.value().compareTo(java.math.BigDecimal.valueOf(100)) <= 0,
+                        quantity.value().compareTo(BigDecimal.valueOf(100)) <= 0,
                         "비율은 100 이하여야 합니다.");
             }
             if (quantity.kind() != QuantityKind.PERCENT) {
@@ -432,7 +434,7 @@ public final class EligibilityContentValidator {
                             && uri.getUserInfo() == null,
                     "HTTP 원문 URL이 필요합니다.");
         } catch (URISyntaxException exception) {
-            throw new com.toadzip.backend.eligibility.exception.InvalidEligibilityException(
+            throw new InvalidEligibilityException(
                     "URL 형식이 올바르지 않습니다.");
         }
     }

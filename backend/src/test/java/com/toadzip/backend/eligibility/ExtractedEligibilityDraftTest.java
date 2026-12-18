@@ -735,8 +735,8 @@ class ExtractedEligibilityDraftTest {
         assertThat(built.content().options()).filteredOn(option -> option.pathId().equals("path-1"))
                 .extracting(EligibilityContent.ApplicationOption::supplyUnitId,
                         EligibilityContent.ApplicationOption::recruitmentStatus)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("unit-1", RecruitmentStatus.RECRUITING),
-                        org.assertj.core.groups.Tuple.tuple("unit-2", RecruitmentStatus.UNKNOWN));
+                .containsExactly(tuple("unit-1", RecruitmentStatus.RECRUITING),
+                        tuple("unit-2", RecruitmentStatus.UNKNOWN));
         assertThat(built.notices()).containsExactly(
                 "공급대상 구분이 없는 공급행 2개에는 모든 신청자격 경로를 이었습니다. 경로마다 신청할 수 있는 공급행이 맞는지 확인해 주세요.");
         assertThat(youth(built.content(), b())).isEqualTo(Status.ELIGIBLE);
@@ -759,9 +759,9 @@ class ExtractedEligibilityDraftTest {
         assertThat(built.content().options()).filteredOn(option -> option.pathId().equals("path-1"))
                 .extracting(EligibilityContent.ApplicationOption::supplyUnitId,
                         EligibilityContent.ApplicationOption::recruitmentStatus)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("unit-1", RecruitmentStatus.RECRUITING),
-                        org.assertj.core.groups.Tuple.tuple("unit-2", RecruitmentStatus.RECRUITING),
-                        org.assertj.core.groups.Tuple.tuple("unit-3", RecruitmentStatus.UNKNOWN));
+                .containsExactly(tuple("unit-1", RecruitmentStatus.RECRUITING),
+                        tuple("unit-2", RecruitmentStatus.RECRUITING),
+                        tuple("unit-3", RecruitmentStatus.UNKNOWN));
     }
 
     @Test

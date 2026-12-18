@@ -1,6 +1,8 @@
 package com.toadzip.backend.quality.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -48,6 +50,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -58,7 +61,7 @@ import tools.jackson.databind.node.ObjectNode;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional
-@org.springframework.test.context.jdbc.Sql("/db/migration/V20261016_01__quality_comparison_workflow.sql")
+@Sql("/db/migration/V20261016_01__quality_comparison_workflow.sql")
 class QualityComparisonIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper json;
@@ -74,7 +77,7 @@ class QualityComparisonIntegrationTest {
 
     @BeforeEach
     void lease() {
-        org.mockito.Mockito.when(ownership.acquire()).thenAnswer(invocation -> org.mockito.Mockito.mock(
+        when(ownership.acquire()).thenAnswer(invocation -> mock(
                 WriteOwnershipService.Execution.class));
     }
 

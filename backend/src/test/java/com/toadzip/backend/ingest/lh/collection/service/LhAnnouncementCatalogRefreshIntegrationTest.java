@@ -32,6 +32,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -226,7 +227,7 @@ class LhAnnouncementCatalogRefreshIntegrationTest {
 
     private void observeAgain(Instant now, String status, String... panIds) {
         when(clock.instant()).thenReturn(now);
-        catalogStore.store(java.util.Arrays.stream(panIds).map(panId -> entry(panId, status)).toList());
+        catalogStore.store(Arrays.stream(panIds).map(panId -> entry(panId, status)).toList());
     }
 
     private Entry entry(String panId, String status) {

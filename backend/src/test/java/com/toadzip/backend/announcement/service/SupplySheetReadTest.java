@@ -21,6 +21,7 @@ import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -202,7 +203,7 @@ class SupplySheetReadTest {
         var supply = supplies.read(entities.find(Announcement.class, announcement.getId()));
         assertThat(supply.confirmed()).isTrue();
         assertThat(supply.sheet().rows()).extracting(SupplySheet.Row::id)
-                .containsExactly(java.util.Arrays.stream(rows).map(SupplyRow::getId).toArray(Long[]::new));
+                .containsExactly(Arrays.stream(rows).map(SupplyRow::getId).toArray(Long[]::new));
         return supply.sheet();
     }
 

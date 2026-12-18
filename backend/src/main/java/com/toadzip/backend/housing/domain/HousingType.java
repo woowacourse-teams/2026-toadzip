@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.Objects;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.SQLRestriction;
 
 @Getter
@@ -70,21 +71,21 @@ public class HousingType {
     private BigDecimal maintenanceFee;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean adminModified;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean adminDeleted;
 
     /** 관리자가 직접 바꾼 이름. 공고가 덮지 않는다. */
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean nameAdminModified;
 
     /** 관리자가 직접 바꾼 세대수. 공고가 덮지 않는다. */
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean householdCountAdminModified;
 
     /** 마지막으로 값을 반영한 공고의 게시 시각. 이보다 이른 공고는 값을 되돌리지 않는다. */

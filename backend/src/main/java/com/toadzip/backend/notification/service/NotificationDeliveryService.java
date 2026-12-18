@@ -9,6 +9,7 @@ import com.toadzip.backend.notification.repository.NotificationDeliveryRepositor
 import com.toadzip.backend.notification.repository.NotificationPushSender;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -54,7 +55,7 @@ public class NotificationDeliveryService {
 
     private void deliver(ClaimedNotificationDelivery delivery) {
         var valid = transactions.execute(status -> {
-            var members = new java.util.ArrayList<ClaimedNotificationDelivery>();
+            var members = new ArrayList<ClaimedNotificationDelivery>();
             for (var member : delivery.members()) {
                 var skipped = validate(member);
                 if (skipped != null) {

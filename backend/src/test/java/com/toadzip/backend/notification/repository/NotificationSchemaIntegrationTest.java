@@ -13,6 +13,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
+import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.Test;
 
 class NotificationSchemaIntegrationTest {
@@ -44,7 +45,7 @@ class NotificationSchemaIntegrationTest {
         Flyway migration = Flyway.configure().dataSource(url(database), USER, PASSWORD).load();
         migration.migrate();
         migration.validate();
-        var configuration = new org.hibernate.cfg.Configuration()
+        var configuration = new Configuration()
                 .addAnnotatedClass(NotificationOutboxEvent.class)
                 .addAnnotatedClass(UserNotification.class)
                 .addAnnotatedClass(NotificationPushDevice.class)

@@ -16,6 +16,7 @@ import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionService;
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,7 @@ class MyHomeInitialRegistrationControllerTest {
 
     @Test
     void 여러_페이지에서_선택한_이백곳_초과_대상을_접수한다() throws Exception {
-        String identifiers = String.join(",", java.util.Collections.nCopies(201, "\"123:PERMANENT_RENTAL\""));
+        String identifiers = String.join(",", Collections.nCopies(201, "\"123:PERMANENT_RENTAL\""));
         mvc.perform(post("/api/admin/ingest/myhome/initial-registration/retry")
                         .principal(() -> "admin").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"sourceComplexIdentifiers\":[" + identifiers + "]}"))
@@ -62,7 +63,7 @@ class MyHomeInitialRegistrationControllerTest {
 
     @Test
     void 재처리_대상이_만곳을_초과하면_거절한다() throws Exception {
-        String identifiers = String.join(",", java.util.Collections.nCopies(10001, "\"123:PERMANENT_RENTAL\""));
+        String identifiers = String.join(",", Collections.nCopies(10001, "\"123:PERMANENT_RENTAL\""));
         mvc.perform(post("/api/admin/ingest/myhome/initial-registration/retry")
                         .principal(() -> "admin").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"sourceComplexIdentifiers\":[" + identifiers + "]}"))

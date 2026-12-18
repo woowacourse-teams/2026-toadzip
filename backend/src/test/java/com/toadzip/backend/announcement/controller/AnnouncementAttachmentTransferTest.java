@@ -2,6 +2,9 @@ package com.toadzip.backend.announcement.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -40,9 +43,9 @@ class AnnouncementAttachmentTransferTest {
             HttpServletResponse response = mock(HttpServletResponse.class);
             ServletOutputStream output = mock(ServletOutputStream.class);
             when(response.getOutputStream()).thenReturn(output);
-            org.mockito.Mockito.doThrow(new IOException("client disconnected"))
-                    .when(output).write(org.mockito.ArgumentMatchers.any(byte[].class),
-                            org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+            doThrow(new IOException("client disconnected"))
+                    .when(output).write(any(byte[].class),
+                            anyInt(), anyInt());
             assertThrows(IOException.class, () -> controller(file).read(1, 2, true, response));
             assertEquals(1, released.get());
             assertThrows(IOException.class, file::prefix);

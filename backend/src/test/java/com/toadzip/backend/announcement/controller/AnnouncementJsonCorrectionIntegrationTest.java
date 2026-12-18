@@ -1,6 +1,9 @@
 package com.toadzip.backend.announcement.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -26,9 +29,13 @@ import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import com.toadzip.backend.notification.NotificationFixtures;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
+import java.sql.ResultSet;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,8 +71,8 @@ class AnnouncementJsonCorrectionIntegrationTest {
 
     @BeforeEach
     void lease() {
-        org.mockito.Mockito.when(ownership.acquire()).thenAnswer(call ->
-                org.mockito.Mockito.mock(WriteOwnershipService.Execution.class));
+        when(ownership.acquire()).thenAnswer(call ->
+                mock(WriteOwnershipService.Execution.class));
     }
 
     @Test
@@ -457,7 +464,7 @@ class AnnouncementJsonCorrectionIntegrationTest {
                         .with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json")
                         .content(request.toString()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("rows")));
+                .andExpect(jsonPath("$.message").value(containsString("rows")));
     }
 
     /** 칸마다 kind 수를 따로 둔다. 그 kind의 옛 묶음은 뺀다. */
@@ -490,7 +497,7 @@ class AnnouncementJsonCorrectionIntegrationTest {
     }
 
     private static List<String> keys(JsonNode items, String field) {
-        var result = new java.util.ArrayList<String>();
+        var result = new ArrayList<String>();
         items.forEach(item -> result.add(field == null ? item.asText() : item.get(field).asText()));
         return result;
     }
@@ -500,10 +507,10 @@ class AnnouncementJsonCorrectionIntegrationTest {
                 Integer.class, id);
     }
 
-    private java.util.Map<String, Long> targetIds(long id) {
-        var ids = new java.util.LinkedHashMap<String, Long>();
+    private Map<String, Long> targetIds(long id) {
+        var ids = new LinkedHashMap<String, Long>();
         jdbc.query("SELECT label, id FROM announcement_supply_targets WHERE announcement_id = ? ORDER BY display_order",
-                (java.sql.ResultSet result) -> { ids.put(result.getString(1), result.getLong(2)); }, id);
+                (ResultSet result) -> { ids.put(result.getString(1), result.getLong(2)); }, id);
         return ids;
     }
 
@@ -693,7 +700,7 @@ class AnnouncementJsonCorrectionIntegrationTest {
         mvc.perform(post("/api/admin/announcements/" + id + "/json-corrections/preview")
                 .with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json")
                 .content(legacy.toString())).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("receptionPlaces")));
+                .andExpect(jsonPath("$.message").value(containsString("receptionPlaces")));
     }
 
     @Test

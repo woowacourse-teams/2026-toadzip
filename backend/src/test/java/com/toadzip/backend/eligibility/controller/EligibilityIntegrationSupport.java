@@ -29,6 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -99,7 +100,7 @@ abstract class EligibilityIntegrationSupport {
                         .andExpect(status().isOk()));
     }
 
-    org.springframework.test.web.servlet.ResultActions publish(long announcement, JsonNode draft)
+    ResultActions publish(long announcement, JsonNode draft)
             throws Exception {
         return mvc.perform(
                 post(admin(announcement) + "/publish")
@@ -115,7 +116,7 @@ abstract class EligibilityIntegrationSupport {
                                                 draft.path("revision").asLong()))));
     }
 
-    JsonNode response(org.springframework.test.web.servlet.ResultActions action) throws Exception {
+    JsonNode response(ResultActions action) throws Exception {
         return json.readTree(action.andReturn().getResponse().getContentAsString()).path("data");
     }
 

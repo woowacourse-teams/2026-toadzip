@@ -2,6 +2,9 @@ package com.toadzip.backend.announcement.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.hamcrest.Matchers.containsString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -65,8 +68,8 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        org.mockito.Mockito.when(ownership.acquire()).thenAnswer(call ->
-                org.mockito.Mockito.mock(WriteOwnershipService.Execution.class));
+        when(ownership.acquire()).thenAnswer(call ->
+                mock(WriteOwnershipService.Execution.class));
         var fixtures = new NotificationFixtures(entities, jdbc);
         announcement = fixtures.announcement();
         complex = fixtures.complex("11140", "1114010100");
@@ -132,7 +135,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         mvc.perform(post(root() + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(request.toString()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("기본 보증금과 월 임대료는 함께")));
+                .andExpect(jsonPath("$.message").value(containsString("기본 보증금과 월 임대료는 함께")));
     }
 
     @Test
@@ -379,7 +382,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         mvc.perform(post(root() + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(request.toString()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("휴지통 단지의 주택형")));
+                .andExpect(jsonPath("$.message").value(containsString("휴지통 단지의 주택형")));
     }
 
     @Test
@@ -397,7 +400,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
     @Test
     void 공급표에서_뺀_주택형에는_공고_값을_반영하지_않는다() throws Exception {
         var request = request();
-        for (var name : java.util.List.of("housingTypes", "targets", "cells", "quotas", "leaseTerms")) {
+        for (var name : List.of("housingTypes", "targets", "cells", "quotas", "leaseTerms")) {
             sheet(request).withArray(name).removeAll();
         }
         value(request, "row:" + row.getId(), "36A", null, 120);
@@ -405,7 +408,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         mvc.perform(post(root() + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(request.toString()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("주택형이 없거나 중복")));
+                .andExpect(jsonPath("$.message").value(containsString("주택형이 없거나 중복")));
     }
 
     @Test
@@ -422,14 +425,14 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         mvc.perform(post(root() + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(request.toString()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("휴지통에 있습니다")));
+                .andExpect(jsonPath("$.message").value(containsString("휴지통에 있습니다")));
 
         // 이름이 같은 주택형(36)이 단지에 있으면 면적이 달라도 새로 만들지 않는다.
         ((ObjectNode) input.get("newHousingType")).put("name", "36형").put("exclusiveArea", new BigDecimal("36.9500"));
         mvc.perform(post(root() + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(request.toString()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("이 단지에 있습니다")));
+                .andExpect(jsonPath("$.message").value(containsString("이 단지에 있습니다")));
     }
 
     @Test
@@ -480,7 +483,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         mvc.perform(post(root() + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(request.toString()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("주택형이 없거나 중복")));
+                .andExpect(jsonPath("$.message").value(containsString("주택형이 없거나 중복")));
 
         var duplicate = request();
         value(duplicate, "row:" + row.getId(), "36A", null, 120);
@@ -488,7 +491,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         mvc.perform(post(root() + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(duplicate.toString()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("중복")));
+                .andExpect(jsonPath("$.message").value(containsString("중복")));
     }
 
     private ObjectNode sheet(ObjectNode request) {

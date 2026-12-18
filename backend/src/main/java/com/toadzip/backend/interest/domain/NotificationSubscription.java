@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import org.hibernate.annotations.ColumnDefault;
 
 @Entity
 @Table(name = "notification_subscriptions", uniqueConstraints = @UniqueConstraint(name = "uk_notification_subscription_target",
@@ -37,7 +38,7 @@ public class NotificationSubscription {
     private Instant updatedAt;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("CURRENT_TIMESTAMP")
+    @ColumnDefault("CURRENT_TIMESTAMP")
     private Instant activatedAt;
 
     @Column(nullable = false)

@@ -3,6 +3,7 @@ package com.toadzip.backend.announcement.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -117,7 +118,7 @@ class AnnouncementReceptionPlacesMigrationTest {
     /** DO 블록($$)이 있어 문장을 나누지 않고 PostgreSQL 드라이버에 한 번에 보낸다. */
     private String migration() throws Exception {
         try (var input = new ClassPathResource("db/migration/V20261107_04__announcement_reception_places.sql").getInputStream()) {
-            return new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 }

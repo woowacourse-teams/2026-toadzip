@@ -94,7 +94,7 @@ import tools.jackson.databind.ObjectMapper;
 @ActiveProfiles("test")
 class MyHomeComplexMergeIntegrationTest {
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private UserRepository privacyPermissionUsers;
 
     private String privacyPermissionMemberId() {

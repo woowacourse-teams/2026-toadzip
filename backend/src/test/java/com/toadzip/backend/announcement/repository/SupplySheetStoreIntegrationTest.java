@@ -29,6 +29,7 @@ import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -317,7 +318,7 @@ class SupplySheetStoreIntegrationTest {
                 SELECT q.id || ':' || q.kind || ':' || q.household_count || ':' || m.supply_row_target_id
                 FROM supply_quotas q JOIN supply_quota_members m ON m.supply_quota_id = q.id
                 WHERE q.announcement_id = ? ORDER BY q.id, m.supply_row_target_id""");
-        return java.util.stream.Stream.concat(cells.stream(), members.stream()).toList();
+        return Stream.concat(cells.stream(), members.stream()).toList();
     }
 
     private List<String> rows(String sql) {

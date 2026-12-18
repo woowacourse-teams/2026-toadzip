@@ -23,6 +23,8 @@ import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
 import com.toadzip.backend.user.repository.UserRepository;
 import com.toadzip.backend.user.service.SocialLoginFailureHandler;
 import com.toadzip.backend.user.service.SocialLoginSuccessHandler;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -41,11 +43,11 @@ class MyHomeInitialRegistrationSecurityTest {
 
     @Test
     void 재처리와_정보_보완은_관리자와_CSRF가_필요하다() throws Exception {
-        for (String operation : java.util.List.of("retry", "information")) {
+        for (String operation : List.of("retry", "information")) {
             mvc.perform(post(PATH + "/" + operation).with(user("admin").roles("ADMIN"))
                             .contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isForbidden());
-            when(users.findAdminById(1L)).thenReturn(java.util.Optional.of(false));
+            when(users.findAdminById(1L)).thenReturn(Optional.of(false));
             mvc.perform(post(PATH + "/" + operation).with(user("1").roles("USER")).with(csrf())
                             .contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isForbidden());
@@ -55,7 +57,7 @@ class MyHomeInitialRegistrationSecurityTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"sourceComplexIdentifiers\":[\"123:PERMANENT_RENTAL\"]}"))
                 .andExpect(status().isAccepted());
-        verify(execution).retryComplexRegistration(java.util.List.of("123:PERMANENT_RENTAL"), "admin");
+        verify(execution).retryComplexRegistration(List.of("123:PERMANENT_RENTAL"), "admin");
     }
     @Autowired private MockMvc mvc;
     @MockitoBean private MyHomeInitialRegistrationService service;
@@ -69,7 +71,7 @@ class MyHomeInitialRegistrationSecurityTest {
     void 등록은_관리자와_CSRF가_필요하다() throws Exception {
         mvc.perform(post(PATH + "/register").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isForbidden());
-        when(users.findAdminById(1L)).thenReturn(java.util.Optional.of(false));
+        when(users.findAdminById(1L)).thenReturn(Optional.of(false));
         mvc.perform(post(PATH + "/register").with(user("1").roles("USER")).with(csrf()))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(execution);
@@ -86,7 +88,7 @@ class MyHomeInitialRegistrationSecurityTest {
 
     @Test
     void 일반_사용자는_상태를_갱신할_수_없다() throws Exception {
-        when(users.findAdminById(1L)).thenReturn(java.util.Optional.of(false));
+        when(users.findAdminById(1L)).thenReturn(Optional.of(false));
         mvc.perform(post(PATH + "/refresh").with(user("1").roles("USER")).with(csrf()))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(service);
@@ -109,7 +111,7 @@ class MyHomeInitialRegistrationSecurityTest {
 
     @Test
     void 일반_사용자는_주소_좌표를_보완할_수_없다() throws Exception {
-        when(users.findAdminById(1L)).thenReturn(java.util.Optional.of(false));
+        when(users.findAdminById(1L)).thenReturn(Optional.of(false));
         mvc.perform(post(PATH + "/locations").with(user("1").roles("USER")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isForbidden());

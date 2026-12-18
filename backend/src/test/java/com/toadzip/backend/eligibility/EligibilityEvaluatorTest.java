@@ -7,6 +7,7 @@ import static com.toadzip.backend.eligibility.domain.ProfileField.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.eligibility.domain.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.List;
@@ -37,7 +38,7 @@ class EligibilityEvaluatorTest {
         assertThat(first.id()).isEqualTo("assets");
         assertThat(first.reading().comparedValues()).containsEntry("providedValue", 300000000L)
                 .containsEntry("operator", "LTE").containsEntry("fieldLabel", FAMILY_TOTAL_ASSETS.label())
-                .containsEntry("comparisonLimit", new java.math.BigDecimal("245000000"));
+                .containsEntry("comparisonLimit", new BigDecimal("245000000"));
     }
 
     @Test
