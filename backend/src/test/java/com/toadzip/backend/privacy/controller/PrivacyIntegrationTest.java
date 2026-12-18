@@ -25,6 +25,7 @@ import com.toadzip.backend.privacy.repository.ConsentEventRepository;
 import com.toadzip.backend.privacy.repository.AnalyticsConsentRepository;
 import com.toadzip.backend.privacy.repository.PrivacyRetentionRepository;
 import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
+import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.Cookie;
@@ -373,7 +374,7 @@ class PrivacyIntegrationTest {
             }
             holder.get();
             ExecutionException failure = assertThrows(ExecutionException.class, choice::get);
-            assertEquals("PRIVACY_CONTEXT_REQUIRED", ((PrivacyException) failure.getCause()).getCode());
+            assertEquals(PrivacyErrorCode.PRIVACY_CONTEXT_REQUIRED, ((PrivacyException) failure.getCause()).errorCode());
             assertEquals(0, count("privacy_analytics_consent_events"));
         } finally {
             release.countDown();
@@ -510,7 +511,7 @@ class PrivacyIntegrationTest {
             service.chooseMember(MEMBER, request(UUID.randomUUID(), 0, action));
             return 1;
         } catch (PrivacyException exception) {
-            assertEquals("PRIVACY_REVISION_CONFLICT", exception.getCode());
+            assertEquals(PrivacyErrorCode.PRIVACY_REVISION_CONFLICT, exception.errorCode());
             return 0;
         }
     }

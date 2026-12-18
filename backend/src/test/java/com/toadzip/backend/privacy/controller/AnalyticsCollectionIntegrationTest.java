@@ -19,6 +19,7 @@ import com.toadzip.backend.interest.domain.NotificationTargetType;
 import com.toadzip.backend.interest.dto.NotificationInterestRequest;
 import com.toadzip.backend.interest.service.NotificationInterestService;
 import com.toadzip.backend.privacy.dto.PrivacyChoiceRequest;
+import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import com.toadzip.backend.privacy.repository.AnalyticsConsentRepository;
 import com.toadzip.backend.privacy.service.AnalyticsConsentService;
@@ -242,7 +243,7 @@ class AnalyticsCollectionIntegrationTest {
                 withdrawal.get(10, TimeUnit.SECONDS);
                 ExecutionException failure = assertThrows(ExecutionException.class,
                         () -> collection.get(10, TimeUnit.SECONDS));
-                assertEquals("ANALYTICS_CONSENT_REQUIRED", ((PrivacyException) failure.getCause()).getCode());
+                assertEquals(PrivacyErrorCode.ANALYTICS_CONSENT_REQUIRED, ((PrivacyException) failure.getCause()).errorCode());
                 assertEquals(0, stored(request));
                 assertFalse(choices.context(MEMBER, null).collectionAllowed());
             } finally {
@@ -283,7 +284,7 @@ class AnalyticsCollectionIntegrationTest {
                 assertEquals(1, stored(first));
                 PrivacyException failure = assertThrows(PrivacyException.class,
                         () -> observations.record(later, MEMBER, null));
-                assertEquals("ANALYTICS_CONSENT_REQUIRED", failure.getCode());
+                assertEquals(PrivacyErrorCode.ANALYTICS_CONSENT_REQUIRED, failure.errorCode());
                 assertEquals(0, stored(later));
                 assertFalse(choices.context(MEMBER, null).collectionAllowed());
             } finally {

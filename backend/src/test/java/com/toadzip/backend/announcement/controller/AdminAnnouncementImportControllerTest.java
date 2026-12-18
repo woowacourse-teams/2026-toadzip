@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(AdminAnnouncementImportController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import({AnnouncementExceptionAdvice.class, GlobalExceptionAdvice.class})
+@Import(GlobalExceptionAdvice.class)
 class AdminAnnouncementImportControllerTest {
 
     private static final String VALIDATE_ENDPOINT = "/api/admin/announcement-imports/validate";

@@ -8,8 +8,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import com.jayway.jsonpath.JsonPath;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.repository.UserRepository;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -98,6 +100,18 @@ class UnregisteredApiSecurityTest {
         });
     }
 
+    /** 관리자 API가 아니면 관리자 로그인·권한을 요구하는 문구를 보이지 않는다. 관리자 경로 문구는 관리자 인증 테스트가 본다. */
+    @Test
+    void 관리자_API가_아닌_거절은_관리자를_요구하지_않는_문구로_답한다() {
+        new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+            String memberId = users.save(User.create("unregistered-api-message", LocalDateTime.now())).getId().toString();
+
+            assertThat(message(get(UNDER_COMPLEXES))).isEqualTo("로그인이 필요합니다.");
+            assertThat(message(get(UNDER_COMPLEXES).with(user(memberId).roles("USER")))).isEqualTo("권한이 필요합니다.");
+            transaction.setRollbackOnly();
+        });
+    }
+
     @Test
     void 받는_컨트롤러가_없는_경로는_찾을_수_없음으로_답한다() {
         assertThat(status(get("/api/v1/complexes/1/unregistered/more"))).isEqualTo(404);
@@ -107,6 +121,15 @@ class UnregisteredApiSecurityTest {
     private int status(MockHttpServletRequestBuilder request) {
         try {
             return mvc.perform(request).andReturn().getResponse().getStatus();
+        } catch (Exception exception) {
+            throw new IllegalStateException("요청을 보내지 못했습니다.", exception);
+        }
+    }
+
+    private String message(MockHttpServletRequestBuilder request) {
+        try {
+            String body = mvc.perform(request).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            return JsonPath.read(body, "$.message");
         } catch (Exception exception) {
             throw new IllegalStateException("요청을 보내지 못했습니다.", exception);
         }

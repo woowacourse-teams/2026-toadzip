@@ -101,6 +101,15 @@ class StreetViewEventIntegrationTest {
         send(mapper.writeValueAsString(event)).andExpect(status().isBadRequest());
     }
 
+    @Test
+    void 정의되지_않은_필드는_어느_필드가_틀렸는지_검증_오류로_알린다() throws Exception {
+        var event = (ObjectNode) mapper.readTree(start());
+        event.put("rawError", "private-value");
+        send(mapper.writeValueAsString(event)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("event"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "{", "null", "{}"})
     void 비어_있거나_깨진_본문을_거부한다(String body) throws Exception {

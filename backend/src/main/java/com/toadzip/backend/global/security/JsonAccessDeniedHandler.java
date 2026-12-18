@@ -35,9 +35,9 @@ public class JsonAccessDeniedHandler implements AccessDeniedHandler {
         if (exception instanceof CsrfException) {
             return "요청 보안 토큰이 유효하지 않습니다.";
         }
-        if (request.getRequestURI().startsWith("/api/auth/")) {
-            return "사용자 권한이 필요합니다.";
+        if (request.getRequestURI().startsWith("/api/admin/")) {
+            return "관리자 권한이 필요합니다.";
         }
-        return "관리자 권한이 필요합니다.";
+        return "권한이 필요합니다.";
     }
 }

@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.test.web.servlet.MockMvc;
@@ -182,6 +183,24 @@ class GlobalExceptionAdviceTest {
     }
 
     @Test
+    void 도메인_예외는_오류코드의_상태와_code로_응답하고_WARN으로_기록한다() throws Exception {
+        mockMvc.perform(get("/test/errors/business"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEST_CONFLICT"))
+                .andExpect(jsonPath("$.message").value("이미 처리된 요청입니다."));
+
+        assertThat(appender.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage())
+                    .contains("event=http.request.rejected")
+                    .contains("errorCode=TEST_CONFLICT")
+                    .contains("uri=/test/errors/business")
+                    .contains("status=409");
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+    }
+
+    @Test
     void 예상하지_못한_예외는_오류코드와_스택트레이스를_ERROR로_기록한다() throws Exception {
         mockMvc.perform(get("/test/errors/unexpected"))
                 .andExpect(status().isInternalServerError());
@@ -227,6 +246,11 @@ class GlobalExceptionAdviceTest {
         void bind(@Valid @ModelAttribute BindingRequest request) {
         }
 
+        @GetMapping("/business")
+        void failWithBusinessRule() {
+            throw new TestBusinessException();
+        }
+
         @GetMapping("/unexpected")
         void failUnexpectedly() {
             throw new IllegalStateException("database password must not be exposed");
@@ -245,5 +269,20 @@ class GlobalExceptionAdviceTest {
     }
 
     record BindingRequest(Long amount) {
+    }
+
+    enum TestErrorCode implements ErrorCode {
+        TEST_CONFLICT;
+
+        @Override
+        public HttpStatus status() {
+            return HttpStatus.CONFLICT;
+        }
+    }
+
+    static class TestBusinessException extends BusinessException {
+        TestBusinessException() {
+            super(TestErrorCode.TEST_CONFLICT, "이미 처리된 요청입니다.");
+        }
     }
 }

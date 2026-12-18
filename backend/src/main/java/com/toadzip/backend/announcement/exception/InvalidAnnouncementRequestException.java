@@ -1,8 +1,10 @@
 package com.toadzip.backend.announcement.exception;
 
-public class InvalidAnnouncementRequestException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class InvalidAnnouncementRequestException extends BusinessException {
 
     public InvalidAnnouncementRequestException() {
-        super("요청 값을 확인해 주세요.");
+        super(AnnouncementErrorCode.INVALID_REQUEST, "요청 값을 확인해 주세요.");
     }
 }

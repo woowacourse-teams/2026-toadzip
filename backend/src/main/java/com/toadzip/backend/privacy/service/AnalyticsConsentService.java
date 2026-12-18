@@ -11,6 +11,7 @@ import com.toadzip.backend.privacy.domain.PrivacyRetentionPolicy;
 import com.toadzip.backend.privacy.dto.AnalyticsContextResponse;
 import com.toadzip.backend.privacy.dto.PrivacyChoiceRequest;
 import com.toadzip.backend.privacy.dto.PrivacyChoiceResponse;
+import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import com.toadzip.backend.privacy.repository.AnalyticsConsentRepository;
 import com.toadzip.backend.privacy.repository.ConsentEventRepository;
@@ -41,7 +42,7 @@ public class AnalyticsConsentService {
         Instant now = clock.instant();
         if (userId != null) {
             if (!consents.memberExists(userId)) {
-                throw new PrivacyException("UNAUTHORIZED", "로그인이 필요합니다.");
+                throw new PrivacyException(PrivacyErrorCode.UNAUTHORIZED, "로그인이 필요합니다.");
             }
             return response(userId, consents.findMember(userId, false).orElse(null), now);
         }
@@ -71,7 +72,7 @@ public class AnalyticsConsentService {
     public PrivacyChoiceResponse chooseMember(long userId, PrivacyChoiceRequest request) {
         ConsentCommand command = command(request);
         if (!Long.toString(userId).equals(command.expectedUserId()) || command.contextId() != null) {
-            throw new PrivacyException("PRIVACY_SUBJECT_CHANGED", "선택을 적용할 계정이 변경되었습니다.");
+            throw new PrivacyException(PrivacyErrorCode.PRIVACY_SUBJECT_CHANGED, "선택을 적용할 계정이 변경되었습니다.");
         }
         consents.lockMember(userId);
         Instant now = clock.instant();
@@ -84,13 +85,13 @@ public class AnalyticsConsentService {
     public PrivacyChoiceResponse chooseGuest(String token, PrivacyChoiceRequest request) {
         ConsentCommand command = command(request);
         AnalyticsConsent consent = consents.findGuest(token, true)
-                .orElseThrow(() -> new PrivacyException("PRIVACY_CONTEXT_REQUIRED", "브라우저 선택을 다시 준비해 주세요."));
+                .orElseThrow(() -> new PrivacyException(PrivacyErrorCode.PRIVACY_CONTEXT_REQUIRED, "브라우저 선택을 다시 준비해 주세요."));
         Instant now = clock.instant();
         if (consent.isExpired(now)) {
-            throw new PrivacyException("PRIVACY_CONTEXT_REQUIRED", "브라우저 선택을 다시 준비해 주세요.");
+            throw new PrivacyException(PrivacyErrorCode.PRIVACY_CONTEXT_REQUIRED, "브라우저 선택을 다시 준비해 주세요.");
         }
         if (!consent.getId().equals(command.contextId()) || command.expectedUserId() != null) {
-            throw new PrivacyException("PRIVACY_SUBJECT_CHANGED", "선택을 적용할 브라우저가 변경되었습니다.");
+            throw new PrivacyException(PrivacyErrorCode.PRIVACY_SUBJECT_CHANGED, "선택을 적용할 브라우저가 변경되었습니다.");
         }
         return choose(null, consent, command, now);
     }
@@ -99,7 +100,7 @@ public class AnalyticsConsentService {
         ConsentReceipt receipt = events.find(consent.getId(), command.commandId()).orElse(null);
         if (receipt != null) {
             if (!receipt.fingerprint().equals(command.fingerprint())) {
-                throw new PrivacyException("PRIVACY_COMMAND_CONFLICT", "동일한 요청 식별자로 다른 선택을 보낼 수 없습니다.");
+                throw new PrivacyException(PrivacyErrorCode.PRIVACY_COMMAND_CONFLICT, "동일한 요청 식별자로 다른 선택을 보낼 수 없습니다.");
             }
             return choiceResponse(receipt, userId, consent, now);
         }
@@ -122,7 +123,7 @@ public class AnalyticsConsentService {
         }
         if (!notices.isCurrentVersion("ANALYTICS_NOTICE", command.noticeVersion())
                 || !notices.requiredAnalyticsScope().equals(command.scopeVersion())) {
-            throw new PrivacyException("PRIVACY_NOTICE_CHANGED", "안내가 변경되었습니다. 최신 내용을 확인해 주세요.");
+            throw new PrivacyException(PrivacyErrorCode.PRIVACY_NOTICE_CHANGED, "안내가 변경되었습니다. 최신 내용을 확인해 주세요.");
         }
     }
 
@@ -141,7 +142,7 @@ public class AnalyticsConsentService {
                     request.expectedRevision(), ConsentAction.valueOf(request.action()), request.noticeVersion(),
                     request.scopeVersion(), ConsentSource.valueOf(request.source()));
         } catch (IllegalArgumentException | NullPointerException exception) {
-            throw new PrivacyException("INVALID_PRIVACY_CHOICE", "선택 요청값이 올바르지 않습니다.");
+            throw new PrivacyException(PrivacyErrorCode.INVALID_PRIVACY_CHOICE, "선택 요청값이 올바르지 않습니다.");
         }
     }
 

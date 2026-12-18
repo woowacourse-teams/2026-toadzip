@@ -1,8 +1,10 @@
 package com.toadzip.backend.housing.exception;
 
-public class InvalidComplexCursorException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class InvalidComplexCursorException extends BusinessException {
 
     public InvalidComplexCursorException() {
-        super("단지 조회 커서가 올바르지 않습니다.");
+        super(HousingErrorCode.INVALID_CURSOR, "단지 조회 커서가 올바르지 않습니다.");
     }
 }

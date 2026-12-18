@@ -1,9 +1,11 @@
 package com.toadzip.backend.ingest.exception;
 
-public class RetiredIngestOperationException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class RetiredIngestOperationException extends BusinessException {
 
     private RetiredIngestOperationException(String message) {
-        super(message);
+        super(IngestErrorCode.INGEST_OPERATION_RETIRED, message);
     }
 
     public static RetiredIngestOperationException complexRefinement() {

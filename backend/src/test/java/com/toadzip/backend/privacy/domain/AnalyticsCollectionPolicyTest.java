@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import java.time.Instant;
 import java.util.UUID;
@@ -56,7 +57,7 @@ class AnalyticsCollectionPolicyTest {
         assertFalse(policy.isAllowed(consent, SCOPE, now));
         PrivacyException failure = assertThrows(PrivacyException.class,
                 () -> policy.requireAllowed(consent, SCOPE, now));
-        assertEquals("ANALYTICS_CONSENT_REQUIRED", failure.getCode());
+        assertEquals(PrivacyErrorCode.ANALYTICS_CONSENT_REQUIRED, failure.errorCode());
     }
 
     private AnalyticsConsent consent(ConsentDecision decision, String scope, Instant expiresAt) {

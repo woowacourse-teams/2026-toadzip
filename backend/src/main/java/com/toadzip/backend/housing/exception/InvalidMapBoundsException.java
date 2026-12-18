@@ -1,8 +1,10 @@
 package com.toadzip.backend.housing.exception;
 
-public class InvalidMapBoundsException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class InvalidMapBoundsException extends BusinessException {
 
     public InvalidMapBoundsException() {
-        super("지도 범위 좌표가 올바르지 않습니다.");
+        super(HousingErrorCode.INVALID_MAP_BOUNDS, "지도 범위 좌표가 올바르지 않습니다.");
     }
 }

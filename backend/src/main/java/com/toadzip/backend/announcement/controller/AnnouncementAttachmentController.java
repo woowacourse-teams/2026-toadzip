@@ -1,21 +1,13 @@
 package com.toadzip.backend.announcement.controller;
 
 import com.toadzip.backend.announcement.dto.response.AttachmentContent;
-import com.toadzip.backend.announcement.exception.AttachmentUnavailableException;
 import com.toadzip.backend.announcement.service.AnnouncementAttachmentService;
-import com.toadzip.backend.global.exception.ErrorResponse;
-import com.toadzip.backend.global.exception.RequestTraceIdResolver;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -66,27 +58,5 @@ public class AnnouncementAttachmentController {
             response.setContentLengthLong(file.size());
             file.transferTo(response.getOutputStream());
         }
-    }
-
-    @ExceptionHandler(AttachmentUnavailableException.class)
-    public ResponseEntity<ErrorResponse> unavailable(
-            AttachmentUnavailableException exception,
-            HttpServletRequest request
-    ) {
-        return response(exception, request);
-    }
-
-    /** 첨부를 받다 실패했을 때의 응답. PDF 추출 작업이 첨부를 받을 때도 같은 응답을 쓴다. */
-    static ResponseEntity<ErrorResponse> response(AttachmentUnavailableException exception, HttpServletRequest request) {
-        HttpStatus status = switch (exception.reason()) {
-            case NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case UNSUPPORTED_SOURCE, NOT_PDF -> HttpStatus.UNPROCESSABLE_CONTENT;
-            case TOO_LARGE -> HttpStatus.PAYLOAD_TOO_LARGE;
-            case BUSY -> HttpStatus.SERVICE_UNAVAILABLE;
-            case UPSTREAM_FAILURE -> HttpStatus.BAD_GATEWAY;
-        };
-        return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
-                .body(new ErrorResponse("ATTACHMENT_" + exception.reason().name(),
-                        "첨부파일을 불러오지 못했습니다.", RequestTraceIdResolver.resolve(request)));
     }
 }

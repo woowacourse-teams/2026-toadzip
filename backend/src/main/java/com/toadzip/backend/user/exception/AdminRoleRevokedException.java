@@ -1,10 +1,10 @@
 package com.toadzip.backend.user.exception;
 
-import org.springframework.security.access.AccessDeniedException;
+import com.toadzip.backend.global.exception.BusinessException;
 
-public class AdminRoleRevokedException extends AccessDeniedException {
+public class AdminRoleRevokedException extends BusinessException {
 
     public AdminRoleRevokedException() {
-        super("관리자 권한이 필요합니다.");
+        super(UserErrorCode.ACCESS_DENIED, "관리자 권한이 필요합니다.");
     }
 }

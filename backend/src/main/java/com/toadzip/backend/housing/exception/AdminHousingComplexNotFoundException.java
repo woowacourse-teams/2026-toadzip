@@ -1,8 +1,10 @@
 package com.toadzip.backend.housing.exception;
 
-public class AdminHousingComplexNotFoundException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class AdminHousingComplexNotFoundException extends BusinessException {
 
     public AdminHousingComplexNotFoundException() {
-        super("단지를 찾을 수 없습니다.");
+        super(HousingErrorCode.HOUSING_COMPLEX_NOT_FOUND, "단지를 찾을 수 없습니다.");
     }
 }

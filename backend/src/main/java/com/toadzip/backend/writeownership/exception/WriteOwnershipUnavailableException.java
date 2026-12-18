@@ -1,8 +1,10 @@
 package com.toadzip.backend.writeownership.exception;
 
-public class WriteOwnershipUnavailableException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class WriteOwnershipUnavailableException extends BusinessException {
 
     public WriteOwnershipUnavailableException(String message) {
-        super(message);
+        super(WriteOwnershipErrorCode.INGEST_ALREADY_RUNNING, message);
     }
 }

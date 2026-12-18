@@ -1,8 +1,10 @@
 package com.toadzip.backend.interest.exception;
 
-public class InvalidNotificationInterestException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class InvalidNotificationInterestException extends BusinessException {
 
     public InvalidNotificationInterestException() {
-        super("알림 수요 수집 대상이 올바르지 않습니다.");
+        super(InterestErrorCode.INVALID_NOTIFICATION_INTEREST, "알림 수요 수집 대상이 올바르지 않습니다.");
     }
 }
