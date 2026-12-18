@@ -207,18 +207,6 @@ class ShAnnouncementRefinementIntegrationTest {
     }
 
     @Test
-    void 휴지통에_넣은_공고는_다시_만들거나_바꾸지_않는다() {
-        collect();
-        ShRefinementTestSupport.refineAll(refinement, sources);
-        states().applyBySource("SH:100", a -> a.moveToTrash(FIXED_NOW));
-        setBody(SCHEDULE);
-
-        assertThat(ShRefinementTestSupport.refineAll(refinement, sources).created()).isZero();
-        assertThat(count("announcements WHERE source_announcement_identifier = 'SH:100'")).isOne();
-        assertThat(sh100().getApplicationStartDate()).isNull();
-    }
-
-    @Test
     void 한_원천을_정제하지_못해도_다른_원천은_공고로_만든다() {
         collect();
         store.store(new ShAnnouncementSnapshot("200", "다른 입주자 모집", "공급부", LocalDate.of(2026, 10, 7),

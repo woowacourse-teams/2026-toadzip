@@ -3,7 +3,7 @@ package com.toadzip.backend.ingest.gh.translation;
 import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
-import com.toadzip.backend.ingest.refinement.service.SourceAttachmentWriter.SourceAttachment;
+import com.toadzip.backend.ingest.refinement.domain.SourceAttachment;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Component;

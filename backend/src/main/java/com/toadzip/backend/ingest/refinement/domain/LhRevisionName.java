@@ -1,4 +1,4 @@
-package com.toadzip.backend.ingest.lh.refinement.domain;
+package com.toadzip.backend.ingest.refinement.domain;
 
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import java.util.Objects;

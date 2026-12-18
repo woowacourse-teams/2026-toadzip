@@ -7,7 +7,7 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.L
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogSourceReader;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver.Candidate;
-import com.toadzip.backend.ingest.lh.refinement.domain.LhRevisionName;
+import com.toadzip.backend.ingest.refinement.domain.LhRevisionName;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefiner.Outcome;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefiner.Tally;

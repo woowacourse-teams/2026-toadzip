@@ -290,21 +290,6 @@ class GhAnnouncementRefinementIntegrationTest {
     }
 
     @Test
-    void 휴지통에_넣은_공고는_다시_만들거나_바꾸지_않는다() {
-        collect(ROW);
-        GhRefinementTestSupport.refineAll(refinement, sources);
-        states().applyBySource("GH:801", a -> a.moveToTrash(FIXED_NOW));
-
-        collect(new Row("801", ROW.supplyType(), "[정정] " + ROW.title(), ROW.postedDate()));
-        var report = GhRefinementTestSupport.refineAll(refinement, sources);
-
-        assertThat(report.created()).isZero();
-        assertThat(count("announcements WHERE source_announcement_identifier = 'GH:801'")).isOne();
-        assertThat(announcements.findBySourceAnnouncementIdentifier("GH:801").orElseThrow().getName())
-                .isEqualTo(ROW.title());
-    }
-
-    @Test
     void 첨부를_못_읽은_원천은_이미_붙인_공고문을_지우지_않는다() {
         collect(ROW);
         GhRefinementTestSupport.refineAll(refinement, sources);

@@ -4,6 +4,7 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
+import com.toadzip.backend.ingest.refinement.domain.SourceAttachment;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,8 +43,5 @@ public class SourceAttachmentWriter {
             }
             order++;
         }
-    }
-
-    public record SourceAttachment(String identifier, String fileName, String url) {
     }
 }
