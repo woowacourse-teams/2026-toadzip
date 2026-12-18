@@ -2,6 +2,7 @@ package com.toadzip.backend.announcement.service;
 
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.dto.request.VerifiedLhRevisionRequest;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
@@ -57,13 +58,15 @@ public class VerifiedLhRevisionService {
                 && !correction.getPreviousAnnouncement().getId().equals(previous.getId())) {
             throw new InvalidAnnouncementRequestException();
         }
-        correction.confirmLhRevision(previous, request.previousPanId(), request.correctedPanId(),
+        correction.confirmSourceRevision(previous, SourceKey.lh(request.previousPanId()),
+                SourceKey.lh(request.correctedPanId()),
                 request.evidenceUrl(), request.reason());
     }
 
     private boolean matchesPan(Announcement announcement, String panId) {
-        if (announcement.getLhPanId() != null) {
-            return announcement.getLhPanId().equals(panId);
+        String followedPanId = announcement.followedSource().idOf(SourceKey.Kind.LH);
+        if (followedPanId != null) {
+            return followedPanId.equals(panId);
         }
         if (!officialLhUrl(announcement.getOriginalUrl())) {
             return false;

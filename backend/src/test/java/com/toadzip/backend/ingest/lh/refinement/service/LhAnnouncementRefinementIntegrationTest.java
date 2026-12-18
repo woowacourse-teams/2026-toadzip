@@ -17,6 +17,7 @@ import com.toadzip.backend.announcement.domain.AgencyComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementOrigin;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
 import com.toadzip.backend.announcement.domain.SupplyQuota;
 import com.toadzip.backend.announcement.domain.SupplyRow;
@@ -371,7 +372,7 @@ class LhAnnouncementRefinementIntegrationTest {
         inTransaction(() -> {
             Announcement revision = announcements.findAllFollowingLhPan("P0").getFirst();
             assertThat(revision.getStatus()).isEqualTo(AnnouncementPublicationType.CORRECTION);
-            assertThat(revision.getPreviousAnnouncement().getLhPanId()).isEqualTo("P1");
+            assertThat(revision.getPreviousAnnouncement().followedSource()).isEqualTo(SourceKey.lh("P1"));
             assertThat(agencyComplexes.findAllByAnnouncementOrderByIdAsc(revision)).singleElement()
                     .satisfies(found -> assertThat(found.linkedComplex().getId()).isEqualTo(complex.getId()));
         });
@@ -401,7 +402,7 @@ class LhAnnouncementRefinementIntegrationTest {
         assertThat(report.agencyComplexes().inherited()).isOne();
         verify(outbox, never()).appendNewAnnouncement(any(Announcement.class));
         inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P0").getFirst()
-                .getPreviousAnnouncement().getLhPanId()).isEqualTo("P1"));
+                .getPreviousAnnouncement().followedSource()).isEqualTo(SourceKey.lh("P1")));
     }
 
     @ParameterizedTest

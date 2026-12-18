@@ -36,25 +36,29 @@ public interface AnnouncementRepository extends JpaRepository<Announcement, Long
     List<Announcement> findAllByProviderAndAdminDeletedFalse(AgencyCode provider);
 
     /** 같은 원천 키를 따르는 공고. 휴지통이 아닌 가장 작은 ID가 그 원천의 정제를 이어받는다. */
-    List<Announcement> findAllByFollowedSourceKeyOrderByIdAsc(String followedSourceKey);
+    @Query("""
+            SELECT announcement FROM Announcement announcement
+            WHERE announcement.followedSource.key = :followedSourceKey ORDER BY announcement.id
+            """)
+    List<Announcement> findAllFollowing(@Param("followedSourceKey") String followedSourceKey);
 
     /** 같은 LH 공고를 따르는 공고. 휴지통이 아닌 가장 작은 ID가 LH 공고 정제를 이어받는다. */
     default List<Announcement> findAllFollowingLhPan(String panId) {
-        return findAllByFollowedSourceKeyOrderByIdAsc(SourceKey.lh(panId).value());
+        return findAllFollowing(SourceKey.lh(panId).value());
     }
 
     /** 정정·취소공고가 이을 수 있는 이전 LH 공고 후보. 휴지통 공고와 자신, 늦게 올라온 공고, 이미 휴지통이 아닌 LH 공고가 이은 공고는 뺀다. */
     @Query("""
             SELECT announcement
             FROM Announcement announcement
-            WHERE announcement.followedSourceKey LIKE 'LH:%'
+            WHERE announcement.followedSource.key LIKE 'LH:%'
               AND announcement.adminDeleted = false
               AND announcement.id <> :excludedId
               AND announcement.postedDate <= :postedTo
               AND NOT EXISTS (
                   SELECT 1 FROM Announcement successor
                   WHERE successor.previousAnnouncement = announcement
-                    AND successor.followedSourceKey LIKE 'LH:%' AND successor.adminDeleted = false)
+                    AND successor.followedSource.key LIKE 'LH:%' AND successor.adminDeleted = false)
             """)
     List<Announcement> findLhLinkableOriginals(@Param("excludedId") Long excludedId,
             @Param("postedTo") LocalDate postedTo);

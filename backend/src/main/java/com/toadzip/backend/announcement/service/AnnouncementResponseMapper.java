@@ -3,6 +3,7 @@ package com.toadzip.backend.announcement.service;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.ApplicantLabels;
 import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.dto.response.ApplicationScheduleResponse;
 import com.toadzip.backend.announcement.dto.response.LhRevisionResponse;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
@@ -198,8 +199,10 @@ final class AnnouncementResponseMapper {
         if (announcement.getRevisionEvidenceUrl() == null) {
             return null;
         }
+        SourceKey previousSource = announcement.previousFollowedSource();
         return new LhRevisionResponse(announcement.getPreviousAnnouncement().getId(),
-                announcement.getPreviousLhPanId(), announcement.getLhPanId(), announcement.getRevisionEvidenceUrl());
+                previousSource == null ? null : previousSource.idOf(SourceKey.Kind.LH),
+                announcement.followedSource().idOf(SourceKey.Kind.LH), announcement.getRevisionEvidenceUrl());
     }
 
     private AgencyResponse agencyResponse(AgencyCode agencyCode) {

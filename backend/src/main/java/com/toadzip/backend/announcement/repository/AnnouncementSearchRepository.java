@@ -251,7 +251,7 @@ public class AnnouncementSearchRepository {
         DeadlineExpressions order = deadlineExpressions(builder, query, announcement, condition);
         if (closedRecent) {
             // 확인된 접수 일정이 있어도 공고의 접수 종료일은 가장 늦은 일정 종료일로 맞춰져 있다.
-            order = new DeadlineExpressions(order.priority(), announcement.get("applicationEndDate"));
+            order = new DeadlineExpressions(order.priority(), scheduleDate(announcement, "applicationEndDate"));
         }
         if (cursorPriority != null && byPublication) {
             Predicate laterDeadline = builder.or(builder.greaterThan(order.priority(), cursorPriority),
@@ -302,8 +302,8 @@ public class AnnouncementSearchRepository {
         Expression<LocalDate> currentEnd = minimumScheduleDate(builder, query, announcement, condition, null, false);
         Expression<LocalDate> futureStart = minimumScheduleDate(builder, query, announcement, condition, null, true);
         Predicate reviewed = builder.isTrue(scheduleReviewed(announcement));
-        Predicate upcoming = builder.greaterThan(announcement.get("applicationStartDate"), today);
-        Predicate active = builder.greaterThanOrEqualTo(announcement.get("applicationEndDate"), today);
+        Predicate upcoming = builder.greaterThan(scheduleDate(announcement, "applicationStartDate"), today);
+        Predicate active = builder.greaterThanOrEqualTo(scheduleDate(announcement, "applicationEndDate"), today);
         Expression<Integer> reviewedPriority = builder.<Integer>selectCase()
                 .when(builder.isNotNull(confirmedEnd), 0).when(builder.isNotNull(currentEnd), 1)
                 .when(builder.isNotNull(futureStart), 2).otherwise(3);
@@ -312,8 +312,8 @@ public class AnnouncementSearchRepository {
         Expression<LocalDate> reviewedDate = builder.<LocalDate>coalesce()
                 .value(confirmedEnd).value(currentEnd).value(futureStart).value(today);
         Expression<LocalDate> legacyDate = builder.<LocalDate>selectCase()
-                .when(upcoming, announcement.<LocalDate>get("applicationStartDate"))
-                .when(active, announcement.<LocalDate>get("applicationEndDate")).otherwise(today);
+                .when(upcoming, scheduleDate(announcement, "applicationStartDate"))
+                .when(active, scheduleDate(announcement, "applicationEndDate")).otherwise(today);
         return new DeadlineExpressions(builder.<Integer>selectCase().when(reviewed, reviewedPriority)
                 .otherwise(legacyPriority), builder.<LocalDate>selectCase().when(reviewed, reviewedDate)
                 .otherwise(legacyDate));
@@ -529,14 +529,14 @@ public class AnnouncementSearchRepository {
     ) {
         Predicate legacy = switch (applicationStatus) {
             case BEFORE_APPLICATION -> criteriaBuilder.greaterThan(
-                    announcement.get("applicationStartDate"),
+                    scheduleDate(announcement, "applicationStartDate"),
                     today
             );
             case APPLYING -> criteriaBuilder.and(
-                    criteriaBuilder.lessThanOrEqualTo(announcement.get("applicationStartDate"), today),
-                    criteriaBuilder.greaterThanOrEqualTo(announcement.get("applicationEndDate"), today)
+                    criteriaBuilder.lessThanOrEqualTo(scheduleDate(announcement, "applicationStartDate"), today),
+                    criteriaBuilder.greaterThanOrEqualTo(scheduleDate(announcement, "applicationEndDate"), today)
             );
-            case CLOSED -> criteriaBuilder.lessThan(announcement.get("applicationEndDate"), today);
+            case CLOSED -> criteriaBuilder.lessThan(scheduleDate(announcement, "applicationEndDate"), today);
             case CANCELLED, CONDITIONAL -> criteriaBuilder.disjunction();
         };
         Predicate confirmed = scheduleExists(criteriaBuilder, query, announcement, condition,
@@ -572,8 +572,8 @@ public class AnnouncementSearchRepository {
         laterSchedule.select(schedule.get("id")).where(
                 builder.equal(schedule.get("announcement"), announcement),
                 builder.greaterThanOrEqualTo(schedule.get("endAt"), cutoff.atStartOfDay()));
-        return builder.or(builder.greaterThanOrEqualTo(announcement.get("applicationEndDate"), cutoff),
-                builder.greaterThanOrEqualTo(announcement.get("winnerAnnouncementDate"), cutoff),
+        return builder.or(builder.greaterThanOrEqualTo(scheduleDate(announcement, "applicationEndDate"), cutoff),
+                builder.greaterThanOrEqualTo(scheduleDate(announcement, "winnerAnnouncementDate"), cutoff),
                 builder.exists(laterSchedule));
     }
 
@@ -590,11 +590,11 @@ public class AnnouncementSearchRepository {
         List<Predicate> legacy = new ArrayList<>();
         if (condition.applicationFrom() != null) {
             legacy.add(criteriaBuilder.greaterThanOrEqualTo(
-                    announcement.get("applicationEndDate"), condition.applicationFrom()));
+                    scheduleDate(announcement, "applicationEndDate"), condition.applicationFrom()));
         }
         if (condition.applicationTo() != null) {
             legacy.add(criteriaBuilder.lessThanOrEqualTo(
-                    announcement.get("applicationStartDate"), condition.applicationTo()));
+                    scheduleDate(announcement, "applicationStartDate"), condition.applicationTo()));
         }
         predicates.add(criteriaBuilder.or(
                 criteriaBuilder.and(criteriaBuilder.isFalse(scheduleReviewed(announcement)),
@@ -699,5 +699,10 @@ public class AnnouncementSearchRepository {
 
     public record AdminCounts(long upcoming, long applying, long closed, long conditional, long cancelled,
             long unknown, long attention, long scheduleMissing, long supplyMissing, long unconfirmed) {
+    }
+
+    /** 공고의 대표 접수 일정 날짜(applicationStartDate·applicationEndDate·winnerAnnouncementDate). */
+    private static Path<LocalDate> scheduleDate(Path<?> announcement, String field) {
+        return announcement.get("applicationSchedule").get(field);
     }
 }

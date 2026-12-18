@@ -80,15 +80,17 @@ class AnnouncementReleaseStatusTest {
     /**
      * 모집유형이 아닌 공개 요건 값 하나만 빠져도 공개하지 못한다. 모집유형만 빠진 공고는 위 도메인 경로로 만든다. 나머지는 도메인 경로로 만들
      * 수 없다: 원천 경로는 모집유형을 늘 비우고, 관리자 저장과 공개 공고 생성은 다섯 값을 모두 요구한다. 그래서 요건 판단 자체를 보려고 채운
-     * 공고에서 값 하나를 리플렉션으로 직접 비운다. 이 테스트는 엔티티 필드 이름에 묶여 있으므로 일정·유형 필드를 값 객체로 옮기거나 이름을
-     * 바꾸면 아래 필드 이름도 함께 고친다.
+     * 공고에서 값 하나를 리플렉션으로 직접 비운다. 이 테스트는 엔티티 필드 이름에 묶여 있다(일정 날짜는 값 객체
+     * {@code applicationSchedule} 안에 있다). 필드를 옮기거나 이름을 바꾸면 아래도 함께 고친다.
      */
     @ParameterizedTest
     @ValueSource(strings = {"applicationStartDate", "applicationEndDate", "winnerAnnouncementDate", "supplyType"})
     void 공개_요건_중_하나만_빠져도_공개하지_못한다(String missing) {
         Announcement announcement = unconfirmed();
         announcement.reviseByAdmin(revision(), FIXED_NOW);
-        ReflectionTestUtils.setField(announcement, missing, null);
+        Object holder = missing.equals("supplyType") ? announcement
+                : ReflectionTestUtils.getField(announcement, "applicationSchedule");
+        ReflectionTestUtils.setField(holder, missing, null);
 
         assertThat(announcement.hasPublishRequirements()).isFalse();
         assertThatThrownBy(() -> announcement.publish(liveComplex())).isInstanceOf(IllegalStateException.class);

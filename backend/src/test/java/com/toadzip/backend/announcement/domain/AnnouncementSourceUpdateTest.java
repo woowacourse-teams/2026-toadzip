@@ -64,7 +64,7 @@ class AnnouncementSourceUpdateTest {
 
         assertThat(announcement.getLifecycle()).isEqualTo(AnnouncementLifecycle.UNCONFIRMED);
         assertThat(announcement.isPublished()).isFalse();
-        assertThat(announcement.getLhPanId()).isEqualTo("PAN-1");
+        assertThat(announcement.followedSource()).isEqualTo(SourceKey.lh("PAN-1"));
         assertThat(announcement.origin()).isEqualTo(AnnouncementOrigin.LH_SOURCE);
         assertThat(announcement.getName()).isEqualTo("변경 공고명");
         assertThat(announcement.getWinnerAnnouncementDate()).isEqualTo(LocalDate.of(2026, 9, 2));

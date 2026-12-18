@@ -61,6 +61,21 @@ public class AdminCorrection {
         return !adminModified && !isSupplyConfirmed();
     }
 
+    /** 원천 정정 사유를 따르는지. 관리자가 기본정보를 고친 공고는 관리자 값을 지킨다. */
+    boolean followsSourceCorrectionReason() {
+        return !adminModified;
+    }
+
+    /** 정제가 공고명으로 찾은 원공고에 자동으로 이어도 되는지. 관리자가 기본정보를 고친 공고는 관리자 판단을 지킨다. */
+    boolean allowsAutoRevisionLink() {
+        return !adminModified;
+    }
+
+    /** 접수 일정을 지키는지. 관리자가 확인한 일정은 원천과 관리자 기본정보 수정이 바꾸지 않는다. */
+    boolean protectsSchedule() {
+        return applicationScheduleReviewed;
+    }
+
     void recordAdminChange(Instant now) {
         adminUpdatedAt = now;
     }

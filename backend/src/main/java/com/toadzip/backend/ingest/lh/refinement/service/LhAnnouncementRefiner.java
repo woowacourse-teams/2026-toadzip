@@ -171,12 +171,12 @@ class LhAnnouncementRefiner {
         List<Announcement> newest = candidates.stream()
                 .filter(candidate -> latest.filter(candidate.getPostedDate()::equals).isPresent()).toList();
         if (newest.size() != 1) {
-            tally.unlinkedRevisionPanIds.add(revision.getLhPanId());
+            tally.unlinkedRevisionPanIds.add(revision.followedSource().idOf(SourceKey.Kind.LH));
             return;
         }
         if (revision.linkRevision(newest.getFirst(), type.get())) {
             tally.revisionsLinked++;
-            tally.linkedRevisionPanIds.add(revision.getLhPanId());
+            tally.linkedRevisionPanIds.add(revision.followedSource().idOf(SourceKey.Kind.LH));
         }
     }
 
