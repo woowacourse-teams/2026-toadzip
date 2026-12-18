@@ -1,6 +1,7 @@
 package com.toadzip.backend.eligibility.domain;
 
 import com.toadzip.backend.announcement.domain.SupplyTargetGroup;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,8 +53,49 @@ public record ExtractedEligibility(
         }
     }
 
+    /**
+     * 요건 종류(ai-worker/contract의 닫힌 목록). UNRESOLVED는 워커가 판정에 쓸 요건을 잃은 자리에 둔다.
+     * UNKNOWN은 계약에 없는 값을 받았을 때 서버가 두는 종류로, OTHER처럼 판정을 막지 않는 목록으로 간다.
+     */
+    public enum RequirementKind {
+        AGE,
+        NO_HOUSE,
+        INCOME,
+        ASSETS,
+        CAR_VALUE,
+        NO_CAR,
+        RESIDENCE,
+        MARRIAGE_PERIOD,
+        FAMILY_TYPE,
+        UNIVERSITY_STUDENT,
+        JOB_SEEKER,
+        ANY_OF,
+        OTHER,
+        UNRESOLVED,
+        UNKNOWN;
+
+        /** 계약에 없는 값은 UNKNOWN이다. */
+        public static RequirementKind of(String written) {
+            return Arrays.stream(values()).filter(kind -> kind.name().equals(written)).findFirst().orElse(UNKNOWN);
+        }
+    }
+
+    /** 가산 종류(ai-worker/contract의 닫힌 목록). UNKNOWN은 계약에 없는 값을 받았을 때 서버가 두는 종류로, OTHER처럼 다룬다. */
+    public enum AdjustmentKind {
+        CHILDBIRTH,
+        DUAL_INCOME,
+        DISABILITY,
+        OTHER,
+        UNKNOWN;
+
+        /** 계약에 없는 값은 UNKNOWN이다. */
+        public static AdjustmentKind of(String written) {
+            return Arrays.stream(values()).filter(kind -> kind.name().equals(written)).findFirst().orElse(UNKNOWN);
+        }
+    }
+
     public record Requirement(
-            String kind,
+            RequirementKind kind,
             String scope,
             Integer minimum,
             Integer maximum,
@@ -79,7 +121,7 @@ public record ExtractedEligibility(
     }
 
     /** 출산자녀·맞벌이·장애인 등 가산. asWritten은 가산 원문(예: "출산자녀 2인 이상 20% 가산, 출산자녀 1인 10% 가산")이며 없을 수 있다. */
-    public record Adjustment(String kind, String asWritten) {}
+    public record Adjustment(AdjustmentKind kind, String asWritten) {}
 
     public record Qualification(String exactName, String legalBasis, String conditionsAsWritten, String evidencePath) {}
 

@@ -4,11 +4,13 @@ import com.toadzip.backend.announcement.domain.SupplyTargetGroup;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.SupplyTarget;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Adjustment;
+import com.toadzip.backend.eligibility.domain.ExtractedEligibility.AdjustmentKind;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Exclusion;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Group;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Qualification;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Quote;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Requirement;
+import com.toadzip.backend.eligibility.domain.ExtractedEligibility.RequirementKind;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Route;
 import com.toadzip.backend.eligibility.exception.EligibilityDraftUnavailableException;
 import java.util.ArrayList;
@@ -17,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -28,7 +32,9 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 public class ExtractedEligibilityReader {
+    private static final Logger log = LoggerFactory.getLogger(ExtractedEligibilityReader.class);
     private static final int MAX_TARGET_TEXT = 255;
+    private static final int MAX_LOGGED_KIND = 64;
     private final ObjectMapper json;
 
     public ExtractedEligibilityReader(ObjectMapper json) {
@@ -105,18 +111,45 @@ public class ExtractedEligibilityReader {
         }
         List<Adjustment> adjustments = new ArrayList<>();
         for (JsonNode item : node.path("adjustments")) {
-            Optional.ofNullable(text(item, "kind")).ifPresent(kind -> adjustments.add(new Adjustment(kind, text(item, "asWritten"))));
+            Optional.ofNullable(text(item, "kind"))
+                    .ifPresent(kind -> adjustments.add(new Adjustment(adjustmentKind(kind, path), text(item, "asWritten"))));
         }
         List<Requirement> options = new ArrayList<>();
         JsonNode values = node.path("options");
         for (int index = 0; index < values.size(); index++) {
             options.add(requirement(values.get(index), path + ".options[" + index + "]"));
         }
-        return new Requirement(Optional.ofNullable(text(node, "kind")).orElse("OTHER"), text(node, "scope"),
+        return new Requirement(requirementKind(text(node, "kind"), path), text(node, "scope"),
                 integer(node, "minimum"), integer(node, "maximum"), integer(node, "minimumMonths"),
                 text(node, "incomeStandard"), integer(node, "incomeBaseYear"), integer(node, "percent"), extra, adjustments,
                 node.path("maximumKrw").isIntegralNumber() ? node.path("maximumKrw").asLong() : null,
                 texts(node.path("regions")), texts(node.path("familyTypes")), options, text(node, "asWritten"), path);
+    }
+
+    /** 종류가 없으면 기타(OTHER)다. 계약에 없는 종류는 UNKNOWN으로 두고, 얼마나 들어오는지 셀 수 있게 기록한다. */
+    private static RequirementKind requirementKind(String written, String path) {
+        if (written == null) {
+            return RequirementKind.OTHER;
+        }
+        RequirementKind kind = RequirementKind.of(written);
+        if (kind == RequirementKind.UNKNOWN) {
+            log.warn("Unknown eligibility requirement kind: kind={}, path={}", loggable(written), path);
+        }
+        return kind;
+    }
+
+    private static AdjustmentKind adjustmentKind(String written, String path) {
+        AdjustmentKind kind = AdjustmentKind.of(written);
+        if (kind == AdjustmentKind.UNKNOWN) {
+            log.warn("Unknown eligibility adjustment kind: kind={}, path={}", loggable(written), path);
+        }
+        return kind;
+    }
+
+    /** 모델이 쓴 값이라 줄바꿈 같은 제어 문자를 지우고 길이를 줄여 기록한다. */
+    private static String loggable(String written) {
+        String cleaned = written.replaceAll("\\p{Cntrl}", " ");
+        return cleaned.length() <= MAX_LOGGED_KIND ? cleaned : cleaned.substring(0, MAX_LOGGED_KIND);
     }
 
     private static Map<String, Quote> quotes(JsonNode evidence) {

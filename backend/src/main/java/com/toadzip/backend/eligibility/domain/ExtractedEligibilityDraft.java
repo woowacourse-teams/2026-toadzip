@@ -21,8 +21,10 @@ import com.toadzip.backend.eligibility.domain.EligibilityContent.SupplyTarget;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.SupplyUnit;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.TargetScope;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Adjustment;
+import com.toadzip.backend.eligibility.domain.ExtractedEligibility.AdjustmentKind;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Group;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Requirement;
+import com.toadzip.backend.eligibility.domain.ExtractedEligibility.RequirementKind;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Route;
 import com.toadzip.backend.eligibility.domain.ProfileRule.IncomeLimit;
 import com.toadzip.backend.eligibility.domain.ProfileRule.Operator;
@@ -70,18 +72,17 @@ public final class ExtractedEligibilityDraft {
     private static final String EVERYONE = "전체";
     /** 별도 신청자격 없이 공통 요건만 갖추면 되는 대상 표기(공백을 뗀 값). */
     private static final Set<String> GENERAL_TARGETS = Set.of("일반", "일반공급", "일반공급대상");
-    /** 워커가 판정에 쓸 요건을 잃은 자리에 둔 요건 종류. 판정을 막는 직접 확인으로 둔다. */
-    private static final String UNRESOLVED = "UNRESOLVED";
     /** UNRESOLVED 전의 워커가 같은 자리에 OTHER로 둔 문구. 다시 추출하지 않은 결과도 목록으로 새지 않게 판정을 막는다. */
     /**
      * 요건 종류 이름(워커 eligibility.py의 _KIND_NAMES와 같다). 관리자 화면은 워커 경고를 문구와 이 이름으로 요건에 붙이므로,
      * 자산·자동차처럼 같은 원문 문구를 쓰는 요건의 목록 항목은 이 이름을 앞에 붙여 서로 구분한다.
      */
-    private static final Map<String, String> KIND_NAMES = Map.ofEntries(Map.entry("AGE", "나이"),
-            Map.entry("NO_HOUSE", "무주택"), Map.entry("INCOME", "소득"), Map.entry("ASSETS", "자산"),
-            Map.entry("CAR_VALUE", "자동차가액"), Map.entry("NO_CAR", "자동차 미보유"), Map.entry("RESIDENCE", "거주"),
-            Map.entry("MARRIAGE_PERIOD", "혼인기간"), Map.entry("FAMILY_TYPE", "가족 형태"),
-            Map.entry("UNIVERSITY_STUDENT", "대학생"), Map.entry("JOB_SEEKER", "취업준비생"));
+    private static final Map<RequirementKind, String> KIND_NAMES = Map.ofEntries(Map.entry(RequirementKind.AGE, "나이"),
+            Map.entry(RequirementKind.NO_HOUSE, "무주택"), Map.entry(RequirementKind.INCOME, "소득"),
+            Map.entry(RequirementKind.ASSETS, "자산"), Map.entry(RequirementKind.CAR_VALUE, "자동차가액"),
+            Map.entry(RequirementKind.NO_CAR, "자동차 미보유"), Map.entry(RequirementKind.RESIDENCE, "거주"),
+            Map.entry(RequirementKind.MARRIAGE_PERIOD, "혼인기간"), Map.entry(RequirementKind.FAMILY_TYPE, "가족 형태"),
+            Map.entry(RequirementKind.UNIVERSITY_STUDENT, "대학생"), Map.entry(RequirementKind.JOB_SEEKER, "취업준비생"));
 
     /** 공공임대 출산가구 가산의 출산자녀 기준일. 이날 이후 출산한 미성년자녀(태아 포함)를 출산자녀로 센다. */
     private static final LocalDate CHILDBIRTH_SINCE = LocalDate.of(2023, 3, 28);
@@ -601,7 +602,7 @@ public final class ExtractedEligibilityDraft {
         String prefix = "'" + displayName(firstText(route.name(), "이름 없는 신청 대상")) + "' 대상 · ";
         for (Requirement requirement : route.group().requirements()) {
             common.list(prefix + listedText(requirement, rule(requirement).orElse(null),
-                            firstText(requirement.asWritten(), requirement.kind())),
+                            firstText(requirement.asWritten(), writtenKind(requirement))),
                     evidenceIds.get(requirement.evidencePath()));
         }
         for (ExtractedEligibility.Qualification qualification : route.group().qualifications()) {
@@ -617,10 +618,11 @@ public final class ExtractedEligibilityDraft {
         List<ProfileCheck> checks = new ArrayList<>();
         List<Unjudged> unjudged = new ArrayList<>();
         for (Requirement requirement : requirements) {
-            String text = firstText(requirement.asWritten(), requirement.kind());
+            String text = firstText(requirement.asWritten(), writtenKind(requirement));
             String evidence = evidenceIds.get(requirement.evidencePath());
-            if (UNRESOLVED.equals(requirement.kind())
-                    || "OTHER".equals(requirement.kind()) && EARLIER_UNRESOLVED_TEXTS.contains(requirement.asWritten())) {
+            // 워커가 판정에 쓸 요건을 잃은 자리(UNRESOLVED)는 판정을 막는 직접 확인으로 둔다.
+            if (requirement.kind() == RequirementKind.UNRESOLVED || requirement.kind() == RequirementKind.OTHER
+                    && EARLIER_UNRESOLVED_TEXTS.contains(requirement.asWritten())) {
                 scope.direct.add(text);
                 continue;
             }
@@ -729,10 +731,10 @@ public final class ExtractedEligibilityDraft {
 
     private static String adjustmentNames(List<Adjustment> adjustments) {
         List<String> names = adjustments.stream().map(adjustment -> switch (adjustment.kind()) {
-            case "CHILDBIRTH" -> "출산자녀";
-            case "DUAL_INCOME" -> "맞벌이";
-            case "DISABILITY" -> "장애인 등";
-            default -> "그 밖의";
+            case CHILDBIRTH -> "출산자녀";
+            case DUAL_INCOME -> "맞벌이";
+            case DISABILITY -> "장애인 등";
+            case OTHER, UNKNOWN -> "그 밖의";
         }).distinct().toList();
         return String.join("·", names);
     }
@@ -747,7 +749,7 @@ public final class ExtractedEligibilityDraft {
     private ProfileRule withAdjustments(ProfileRule rule, List<Adjustment> adjustments, List<Adjustment> uncomputed) {
         List<ProfileRule> alternatives = new ArrayList<>(List.of(rule));
         for (Adjustment adjustment : adjustments) {
-            if ("CHILDBIRTH".equals(adjustment.kind())) {
+            if (adjustment.kind() == AdjustmentKind.CHILDBIRTH) {
                 List<ProfileRule> tiers = childbirthTiers(rule, adjustment.asWritten());
                 if (!tiers.isEmpty()) {
                     alternatives.addAll(tiers);
@@ -756,7 +758,7 @@ public final class ExtractedEligibilityDraft {
                 alternatives.add(group(Operator.ALL, List.of(group(Operator.ANY, List.of(
                         equal(ProfileField.FAMILY_TYPE, "SINGLE_PARENT"), equal(ProfileField.FAMILY_TYPE, "COUPLE_OR_ENGAGED"))),
                         equal(ProfileField.HAS_CHILDREN_OR_PREGNANCY, "true"))));
-            } else if ("DUAL_INCOME".equals(adjustment.kind())) {
+            } else if (adjustment.kind() == AdjustmentKind.DUAL_INCOME) {
                 Optional<Integer> extra = dualIncomeExtra(rule, adjustment.asWritten());
                 List<ProfileRule> dual = new ArrayList<>(List.of(equal(ProfileField.FAMILY_TYPE, "COUPLE_OR_ENGAGED"),
                         equal(ProfileField.IS_DUAL_INCOME, "true")));
@@ -868,26 +870,27 @@ public final class ExtractedEligibilityDraft {
         boolean household = "HOUSEHOLD".equals(scope);
         boolean applicant = "APPLICANT".equals(scope);
         return switch (requirement.kind()) {
-            case "AGE" -> age(requirement);
-            case "NO_HOUSE" -> household ? Optional.of(equal(ProfileField.FAMILY_OWNS_HOUSE, "false"))
+            case AGE -> age(requirement);
+            case NO_HOUSE -> household ? Optional.of(equal(ProfileField.FAMILY_OWNS_HOUSE, "false"))
                     : applicant ? Optional.of(equal(ProfileField.APPLICANT_OWNS_HOUSE, "false")) : Optional.empty();
-            case "NO_CAR" -> household ? Optional.of(equal(ProfileField.FAMILY_OWNS_CAR, "false"))
+            case NO_CAR -> household ? Optional.of(equal(ProfileField.FAMILY_OWNS_CAR, "false"))
                     : applicant ? Optional.of(equal(ProfileField.APPLICANT_OWNS_CAR, "false")) : Optional.empty();
-            case "ASSETS" -> money(requirement, household ? ProfileField.FAMILY_TOTAL_ASSETS
+            case ASSETS -> money(requirement, household ? ProfileField.FAMILY_TOTAL_ASSETS
                     : applicant ? ProfileField.APPLICANT_ASSETS : null);
-            case "CAR_VALUE" -> money(requirement, household ? ProfileField.FAMILY_CAR_VALUE
+            case CAR_VALUE -> money(requirement, household ? ProfileField.FAMILY_CAR_VALUE
                     : applicant ? ProfileField.APPLICANT_CAR_VALUE : null);
             // 본인 소득 기준이 몇 인 가구 금액인지 추출 결과에 없어, 등본 가족 수로 판정하지 않고 목록으로 보인다.
-            case "INCOME" -> income(requirement, household ? ProfileField.HOUSEHOLD_MONTHLY_INCOME : null);
-            case "RESIDENCE" -> residence(requirement);
-            case "MARRIAGE_PERIOD" -> requirement.maximum() == null ? Optional.empty()
+            case INCOME -> income(requirement, household ? ProfileField.HOUSEHOLD_MONTHLY_INCOME : null);
+            case RESIDENCE -> residence(requirement);
+            case MARRIAGE_PERIOD -> requirement.maximum() == null ? Optional.empty()
                     : Optional.of(range(Operator.MONTHS_SINCE, ProfileField.MARRIAGE_EVENT, 0L,
                             Math.min(requirement.maximum() * 12L, MAXIMUM_MONTHS)));
-            case "FAMILY_TYPE" -> familyType(requirement.familyTypes());
-            case "UNIVERSITY_STUDENT" -> Optional.of(equal(ProfileField.IS_UNIVERSITY_STUDENT, "true"));
-            case "JOB_SEEKER" -> Optional.of(equal(ProfileField.IS_JOB_SEEKER, "true"));
-            case "ANY_OF" -> anyOf(requirement.options());
-            default -> Optional.empty();
+            case FAMILY_TYPE -> familyType(requirement.familyTypes());
+            case UNIVERSITY_STUDENT -> Optional.of(equal(ProfileField.IS_UNIVERSITY_STUDENT, "true"));
+            case JOB_SEEKER -> Optional.of(equal(ProfileField.IS_JOB_SEEKER, "true"));
+            case ANY_OF -> anyOf(requirement.options());
+            // 조건으로 바꾸지 않는 종류다. 계약에 없는 종류(UNKNOWN)도 받을 사람을 떨어뜨리지 않게 판정에서 뺀다.
+            case OTHER, UNRESOLVED, UNKNOWN -> Optional.empty();
         };
     }
 
@@ -1042,6 +1045,11 @@ public final class ExtractedEligibilityDraft {
 
     private static List<String> nonBlank(String... values) {
         return Arrays.stream(values).filter(value -> value != null && !value.isBlank()).toList();
+    }
+
+    /** 원문이 없는 요건의 문구로 쓰는 종류 이름. 계약에 없는 종류는 기타(OTHER)로 적는다. */
+    private static String writtenKind(Requirement requirement) {
+        return requirement.kind() == RequirementKind.UNKNOWN ? RequirementKind.OTHER.name() : requirement.kind().name();
     }
 
     private static String firstText(String value, String fallback) {
