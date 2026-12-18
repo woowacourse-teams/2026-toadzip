@@ -296,11 +296,12 @@ public class AdminHousingComplexManagementService {
         return summary(complex, reviews.currentStatuses(List.of(complex.getId())).getFirst());
     }
 
+    /** 단지는 원천 갱신이 없어 원천 검토가 생기지 않으므로 reviewRequired는 늘 false다. */
     private AdminDataSummary summary(HousingComplex complex, HousingComplexReviewRepository.ReviewStatus status) {
         return new AdminDataSummary(complex.getId(), complex.getName(), complex.getAddress().getRoadAddress(),
                 complex.getProvider().name(),
                 complex.getSupplyType().name(), complex.isAdminDeleted(),
-                complex.isAdminModified(), complex.isSourceReviewRequired(), complex.getAdminUpdatedAt(),
+                complex.isAdminModified(), false, complex.getAdminUpdatedAt(),
                 new AdminDataSummary.ComplexSummary(complex.getSourceComplexIdentifier(), complex.getCompletionDate(),
                         complex.getTotalHouseholdCount(), complex.getParkingSpaceCount(), complex.getHeatingType(),
                         complex.getHousingType(), complex.getCorridorType(), complex.getElevatorInstalled(),

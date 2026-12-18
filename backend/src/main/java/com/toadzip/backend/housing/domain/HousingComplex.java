@@ -52,10 +52,6 @@ public class HousingComplex {
     @ColumnDefault("false")
     private boolean adminDeleted;
 
-    @Column(nullable = false)
-    @ColumnDefault("false")
-    private boolean sourceReviewRequired;
-
     private Instant adminUpdatedAt;
 
     public void moveToTrash(Instant now) {
@@ -232,7 +228,6 @@ public class HousingComplex {
         imageUrl = incoming.imageUrl;
         recentOneYearMoveOutCount = incoming.recentOneYearMoveOutCount;
         adminModified = true;
-        sourceReviewRequired = false;
         adminUpdatedAt = now;
     }
 

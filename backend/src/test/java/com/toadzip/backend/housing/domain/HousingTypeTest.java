@@ -35,6 +35,17 @@ class HousingTypeTest {
     }
 
     @Test
+    void 휴지통에서_복구한_주택형은_세대수_보강이_덮어쓰지_않는다() {
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null, 30);
+        type.moveToTrash();
+        type.restore();
+
+        assertFalse(type.enrichHouseholdCount(100));
+        assertEquals(30, type.getTotalHouseholdCount());
+    }
+
+    @Test
     void 관리자_수정_주택형의_미확인_세대수는_null을_유지한다() {
         HousingType type = HousingType.createFromAnnouncement(
                 createHousingComplex(), "source-type", "46A", new BigDecimal("46.8"), null, null);

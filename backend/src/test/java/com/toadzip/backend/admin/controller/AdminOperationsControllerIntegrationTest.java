@@ -95,14 +95,13 @@ class AdminOperationsControllerIntegrationTest {
         entities.flush();
         jdbc.sql("UPDATE housing_complexes SET admin_deleted = true WHERE id = :id")
                 .param("id", deleted.getId()).update();
-        jdbc.sql("UPDATE housing_complexes SET source_review_required = true WHERE id = :id")
-                .param("id", complex.getId()).update();
 
         mockMvc.perform(get("/api/admin/operations/complexes").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(2))
                 .andExpect(jsonPath("$.data.recruiting").value(1))
-                .andExpect(jsonPath("$.data.reviewRequired").value(1))
+                // 단지는 원천 갱신이 없어 원천 검토 필요 단지가 생기지 않는다.
+                .andExpect(jsonPath("$.data.reviewRequired").value(0))
                 .andExpect(jsonPath("$.data.agencies.LH").value(1))
                 .andExpect(jsonPath("$.data.agencies.SH").value(1))
                 .andExpect(jsonPath("$.data.agencies.GH").value(0));
@@ -274,6 +273,19 @@ class AdminOperationsControllerIntegrationTest {
         mockMvc.perform(get("/api/admin/housing-complexes").param("missingCoordinates", "true")
                 .with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(0));
+    }
+
+    @Test
+    void 단지는_원천_검토가_없어_원천_검토_목록이_0건이고_목록은_검토_필요로_표시하지_않는다() throws Exception {
+        complex("LH");
+        entities.flush();
+        mockMvc.perform(get("/api/admin/housing-complexes").param("review", "true")
+                .with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(0));
+        mockMvc.perform(get("/api/admin/housing-complexes")
+                .with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].reviewRequired").value(false));
     }
 
     @Test
