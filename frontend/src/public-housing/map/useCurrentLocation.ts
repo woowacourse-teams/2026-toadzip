@@ -11,6 +11,15 @@ const UNAVAILABLE_MESSAGE = '이 환경에서는 위치를 사용할 수 없어�
 const FAILED_MESSAGE = '현재 위치를 확인하지 못했어요. 다시 시도하거나 지역을 검색해 주세요.'
 const DENIED_MESSAGE = '위치 사용이 차단되어 있어요. 브라우저 설정에서 허용하거나 지역을 검색해 주세요.'
 
+async function hasLocationPermission(): Promise<boolean> {
+  try {
+    const permission = await navigator.permissions?.query({ name: 'geolocation' })
+    return permission?.state === 'granted'
+  } catch {
+    return false
+  }
+}
+
 export function useCurrentLocation(
   autoEnabled: boolean,
   onLocated: (center: MapCenter) => void,
@@ -71,10 +80,12 @@ export function useCurrentLocation(
   useEffect(() => {
     if (!autoEnabled || automaticStarted.current) return
     let cancelled = false
-    // Defer until the welcome dialog has closed; StrictMode's discarded effect
-    // must not trigger a second browser permission request.
-    queueMicrotask(() => {
-      if (!cancelled && !automaticStarted.current) locate(false)
+    // StrictMode에서 폐기된 effect는 권한을 조회하지 않는다.
+    queueMicrotask(async () => {
+      if (cancelled || automaticStarted.current) return
+      const granted = await hasLocationPermission()
+      // 권한 확인 중 사용자가 지도를 조작하거나 직접 위치를 요청했을 수 있다.
+      if (granted && !cancelled && !automaticStarted.current) locate(false)
     })
     return () => { cancelled = true }
   }, [autoEnabled, locate])
