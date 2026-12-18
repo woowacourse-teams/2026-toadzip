@@ -4,7 +4,7 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
-import com.toadzip.backend.ingest.refinement.domain.SourceAttachment;
+import com.toadzip.backend.ingest.domain.SourceAttachment;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
