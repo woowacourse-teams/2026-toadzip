@@ -7,7 +7,7 @@ import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSnapshot;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
-import com.toadzip.backend.ingest.refinement.service.SourceAttachmentWriter.SourceAttachment;
+import com.toadzip.backend.ingest.domain.SourceAttachment;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;

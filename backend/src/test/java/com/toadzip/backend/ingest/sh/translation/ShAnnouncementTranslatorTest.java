@@ -3,7 +3,7 @@ package com.toadzip.backend.ingest.sh.translation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
-import com.toadzip.backend.ingest.refinement.service.SourceAttachmentWriter.SourceAttachment;
+import com.toadzip.backend.ingest.domain.SourceAttachment;
 import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSnapshot;
 import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSource;
 import java.time.Instant;
