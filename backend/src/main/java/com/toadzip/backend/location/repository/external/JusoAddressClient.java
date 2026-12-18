@@ -1,5 +1,6 @@
 package com.toadzip.backend.location.repository.external;
 
+import com.toadzip.backend.location.configuration.JusoProperties;
 import com.toadzip.backend.location.domain.JusoAddress;
 import com.toadzip.backend.location.domain.UtmKCoordinate;
 import com.toadzip.backend.location.exception.AddressLookupException;
@@ -15,7 +16,6 @@ import java.util.function.Function;
 import java.util.stream.StreamSupport;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -42,12 +42,8 @@ public class JusoAddressClient {
     private final String coordinateKey;
 
     @Autowired
-    public JusoAddressClient(
-            RestClient.Builder clientBuilder,
-            @Value("${app.location.juso-search-api-key:}") String searchKey,
-            @Value("${app.location.juso-coordinate-api-key:}") String coordinateKey
-    ) {
-        this(createClient(clientBuilder), searchKey, coordinateKey);
+    public JusoAddressClient(RestClient.Builder clientBuilder, JusoProperties properties) {
+        this(createClient(clientBuilder), properties.jusoSearchApiKey(), properties.jusoCoordinateApiKey());
     }
 
     JusoAddressClient(RestClient client, String searchKey, String coordinateKey) {

@@ -1,5 +1,6 @@
 package com.toadzip.backend.user.service;
 
+import com.toadzip.backend.user.configuration.SocialOAuthProperties;
 import com.toadzip.backend.notification.service.NotificationPushDeviceService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,14 +24,15 @@ import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
-import org.springframework.test.util.ReflectionTestUtils;
 
 class SocialLoginFailureHandlerTest {
 
+    private static final SocialOAuthProperties OAUTH =
+            new SocialOAuthProperties(null, null, null, "/explore", "/login?login=failed");
+
     @Test
     void 공급자_인증_실패는_기존_세션을_유지한다() throws Exception {
-        SocialLoginFailureHandler handler = new SocialLoginFailureHandler();
-        ReflectionTestUtils.setField(handler, "failureUrl", "/login?login=failed");
+        SocialLoginFailureHandler handler = new SocialLoginFailureHandler(OAUTH);
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpSession session = new MockHttpSession();
         SecurityContext existingContext = SecurityContextHolder.createEmptyContext();
@@ -52,14 +54,13 @@ class SocialLoginFailureHandlerTest {
     @Test
     void 계정_처리_실패도_기존_세션을_유지한다() throws Exception {
         SecurityContextRepository repository = new SocialSessionContextRepository();
-        SocialLoginFailureHandler failureHandler = new SocialLoginFailureHandler();
-        ReflectionTestUtils.setField(failureHandler, "failureUrl", "/login?login=failed");
+        SocialLoginFailureHandler failureHandler = new SocialLoginFailureHandler(OAUTH);
         SocialUserService userService = mock(SocialUserService.class);
         when(userService.findOrCreate("kakao", "123", null, null))
                 .thenThrow(new IllegalStateException("database unavailable"));
         SocialLoginSuccessHandler successHandler = new SocialLoginSuccessHandler(
                 userService, repository, failureHandler, mock(NotificationPushDeviceService.class),
-                mock(AdminAuthenticationAuditService.class));
+                mock(AdminAuthenticationAuditService.class), OAUTH);
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpSession session = new MockHttpSession();
         SecurityContext existingContext = SecurityContextHolder.createEmptyContext();

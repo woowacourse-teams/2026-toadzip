@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.collection.service;
 
+import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementWindowProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -115,8 +116,7 @@ class LhAnnouncementExternalCollectionServiceTest {
                         meterRegistry), failureRecorder, progressManager);
         LhAnnouncementCollectionPolicy collectionPolicy = new LhAnnouncementCollectionPolicy(
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                Period.ofDays(30),
-                Period.ofDays(3)
+                new LhAnnouncementWindowProperties(Period.ofDays(30), Period.ofDays(3), Period.ofYears(2))
         );
         return new LhAnnouncementExternalCollectionService(
                 new LhAnnouncementCollectionCandidateResolver(catalogRepository, collectionPolicy),

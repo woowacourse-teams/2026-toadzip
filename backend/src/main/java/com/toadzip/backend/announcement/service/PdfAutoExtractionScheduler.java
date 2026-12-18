@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.service;
 
+import com.toadzip.backend.announcement.configuration.AnnouncementAutomationProperties;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.PdfExtractionJob;
@@ -23,7 +24,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -66,8 +66,9 @@ public class PdfAutoExtractionScheduler {
             AnnouncementSearchRepository announcements,
             AnnouncementAttachmentRepository attachments,
             Clock clock,
-            @Value("${announcement.pdf-auto-extraction.max-in-flight}") int maxInFlight
+            AnnouncementAutomationProperties properties
     ) {
+        int maxInFlight = properties.pdfAutoExtraction().maxInFlight();
         if (maxInFlight <= 0) {
             throw new IllegalArgumentException("announcement.pdf-auto-extraction.max-in-flight는 1 이상이어야 합니다.");
         }

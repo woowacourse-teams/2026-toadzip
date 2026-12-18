@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.lh.collection.service;
 
+import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementWindowProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -30,7 +31,8 @@ class LhAnnouncementCollectionCandidateResolverTest {
     private static final Instant NOW = Instant.parse("2026-09-26T00:00:00Z");
 
     private final LhAnnouncementCollectionCandidateResolver resolver = new LhAnnouncementCollectionCandidateResolver(
-            catalogRepository, new LhAnnouncementCollectionPolicy(Clock.fixed(NOW, ZoneOffset.UTC), Period.ofDays(30), Period.ofDays(3)));
+            catalogRepository, new LhAnnouncementCollectionPolicy(Clock.fixed(NOW, ZoneOffset.UTC),
+                    new LhAnnouncementWindowProperties(Period.ofDays(30), Period.ofDays(3), Period.ofYears(2))));
 
     @Test
     void 공고목록의_임대주택_공고를_목록의_조회코드로_수집_후보로_만든다() {

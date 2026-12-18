@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.collection.board.service;
 
+import com.toadzip.backend.ingest.collection.configuration.BoardAnnouncementProperties;
 import com.toadzip.backend.ingest.collection.board.dto.BoardDetail;
 import com.toadzip.backend.ingest.collection.board.dto.BoardEntry;
 import com.toadzip.backend.ingest.collection.board.dto.BoardPage;
@@ -22,7 +23,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -47,8 +47,9 @@ public class BoardSourceCollector {
     /** refetchAfter는 목록 값이 그대로여도 상세를 다시 받는 기한이다. 기관이 목록에 드러내지 않고 고친 상세를 따라잡는다. */
     public BoardSourceCollector(
             ExternalDataRetryExecutor retryExecutor, ExternalDataFailureRecorder failureRecorder, Clock clock, PendingCollectionTargets pending,
-            @Value("${ingest.board-announcement.refetch-after:7d}") Duration refetchAfter
+            BoardAnnouncementProperties properties
     ) {
+        Duration refetchAfter = properties.refetchAfter();
         if (refetchAfter.isNegative()) {
             throw new IllegalArgumentException("게시판 공고 재수집 기한은 음수일 수 없습니다.");
         }
