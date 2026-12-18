@@ -17,7 +17,7 @@
 응답은 `data.announcements`, `data.complexes`, `data.regions`에 유형별 결과를 담는다.
 일부 유형만 실패하면 성공 결과를 유지하고 `data.failures`에 실패 유형과 재시도 메시지를 담는다.
 같은 일치도의 공고는 공고중·접수중, 접수마감, 과거 공고 순이고 과거 공고는 `pastAnnouncement: true`다. 기준은 [접수마감 공고](../announcements/closed-announcements.md)를 따른다.
-잘못된 검색 요청은 `400 INVALID_SEARCH_REQUEST`를 반환한다.
+검색어가 올바르지 않거나 전체 검색의 `size`가 1~20 안에서 20이 아니면 `400 INVALID_SEARCH_REQUEST`를 반환한다. `page`·`size` 범위(1~20 밖의 `size` 포함)와 필터 목록의 빈 값은 `400 VALIDATION_FAILED`와 `errors`의 `field`·`reason`으로 반환한다.
 
 ## 지역 단지 조회
 

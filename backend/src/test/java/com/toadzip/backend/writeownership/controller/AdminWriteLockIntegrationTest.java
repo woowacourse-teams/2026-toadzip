@@ -355,7 +355,7 @@ class AdminWriteLockIntegrationTest {
                 endpoint("품질 비교 수정", "QualityComparisonController#update", HttpMethod.PUT,
                         ids -> comparison(ids),
                         ids -> """
-                                {"target":"basic","snapshotToken":"%s","values":{},"evidenceNote":"확인"}"""
+                                {"target":"basic","snapshotToken":"%s","values":{"name":"변경"},"evidenceNote":"확인"}"""
                                 .formatted(TOKEN),
                         STALE),
                 endpoint("품질 비교 원천 연결", "QualityComparisonController#link", HttpMethod.POST,

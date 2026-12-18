@@ -2,6 +2,7 @@ package com.toadzip.backend.quality.dto;
 
 import com.toadzip.backend.ingest.source.dto.IngestSourceCategory;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -16,7 +17,8 @@ public final class QualityComparisonRequest {
 
     public record Update(@NotBlank @Pattern(regexp = TARGET) String target,
             @NotBlank @Pattern(regexp = SNAPSHOT_TOKEN) String snapshotToken,
-            @NotNull Map<String, Object> values, @NotBlank @Size(max = 2000) String evidenceNote) { }
+            @NotEmpty(message = "수정할 항목을 선택해 주세요.") Map<String, Object> values,
+            @NotBlank @Size(max = 2000) String evidenceNote) { }
 
     public record Link(@NotBlank @Pattern(regexp = TARGET) String target,
             @NotBlank @Pattern(regexp = SNAPSHOT_TOKEN) String snapshotToken,

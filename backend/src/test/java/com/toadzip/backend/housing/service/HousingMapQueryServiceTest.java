@@ -1,11 +1,8 @@
 package com.toadzip.backend.housing.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.housing.domain.MapClusteringStage;
@@ -13,7 +10,6 @@ import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.dto.response.HousingMapAggregateNodeResponse;
 import com.toadzip.backend.housing.dto.response.HousingMapRepresentation;
 import com.toadzip.backend.housing.dto.response.HousingMapResponse;
-import com.toadzip.backend.housing.exception.InvalidComplexRequestException;
 import com.toadzip.backend.housing.repository.CsvMapClusteringZoomPolicyRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -68,26 +64,6 @@ class HousingMapQueryServiceTest {
         assertEquals("2026-10-07-v2", response.policyVersion());
         assertEquals("2026-07-01", response.regionDatasetVersion());
         assertEquals(List.of(node), response.nodes());
-    }
-
-    @Test
-    void 범위를_벗어난_직전_단계를_repository_호출_전에_거부한다() {
-        assertThrows(
-                InvalidComplexRequestException.class,
-                () -> service.getMap(request(), decimal("10.10"), 5)
-        );
-
-        verify(responseFactory, never()).create(any(), any(), any(), any());
-    }
-
-    @Test
-    void 음수_zoom을_repository_호출_전에_거부한다() {
-        assertThrows(
-                InvalidComplexRequestException.class,
-                () -> service.getMap(request(), decimal("-0.01"), null)
-        );
-
-        verify(responseFactory, never()).create(any(), any(), any(), any());
     }
 
     private static HousingComplexSearchRequest request() {

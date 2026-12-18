@@ -158,10 +158,19 @@ class EligibilityDecisionIntegrationTest extends EligibilityIntegrationSupport {
         mvc.perform(get(BATCH).param("announcementIds", Long.toString(announcement))
                         .with(user("admin").roles("ADMIN")))
                 .andExpect(status().isForbidden());
-        mvc.perform(get(BATCH).param("announcementIds", "").with(member)).andExpect(status().isBadRequest());
         String tooMany = LongStream.rangeClosed(1, 101).mapToObj(Long::toString)
                 .collect(Collectors.joining(","));
-        mvc.perform(get(BATCH).param("announcementIds", tooMany).with(member)).andExpect(status().isBadRequest());
+        for (String invalid : List.of("", tooMany)) {
+            mvc.perform(get(BATCH).param("announcementIds", invalid).with(member))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors.length()").value(1))
+                    .andExpect(jsonPath("$.errors[0].field").value("announcementIds"))
+                    .andExpect(jsonPath("$.errors[0].reason").value("공고 ID는 1개 이상 100개 이하로 보내 주세요."));
+        }
+        String maximum = LongStream.rangeClosed(Long.MAX_VALUE - 99, Long.MAX_VALUE).mapToObj(Long::toString)
+                .collect(Collectors.joining(","));
+        mvc.perform(get(BATCH).param("announcementIds", maximum).with(member)).andExpect(status().isNotFound());
         mvc.perform(get(BATCH).param("announcementIds", announcement + "," + Long.MAX_VALUE).with(member))
                 .andExpect(status().isNotFound());
         mvc.perform(get(BATCH).param("announcementIds", Long.toString(announcement)).param("region", "unknown")

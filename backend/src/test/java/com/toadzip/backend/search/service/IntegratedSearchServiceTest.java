@@ -169,14 +169,6 @@ class IntegratedSearchServiceTest {
     }
 
     @Test
-    void 과도한_페이지_요청을_거부한다() {
-        assertThrows(
-                InvalidSearchRequestException.class,
-                () -> service.search(fullRequest("서울", Integer.MAX_VALUE))
-        );
-    }
-
-    @Test
     void 유형별_검색은_선택한_유형만_다섯개씩_조회하고_마지막_페이지를_알린다() {
         List<SearchSourceItem> complexes = IntStream.rangeClosed(1, 7)
                 .mapToObj(index -> item(SearchType.COMPLEX, String.valueOf(index), "서울 단지 " + index))
@@ -286,11 +278,7 @@ class IntegratedSearchServiceTest {
     }
 
     @Test
-    void 잘못된_유형별_페이지_크기와_기존_전체_검색_크기_변경은_거부한다() {
-        assertThrows(InvalidSearchRequestException.class,
-                () -> service.search(typedRequest("서울", SearchType.REGION, 0, 0)));
-        assertThrows(InvalidSearchRequestException.class,
-                () -> service.search(typedRequest("서울", SearchType.REGION, 0, 21)));
+    void 기존_전체_검색_크기_변경은_거부한다() {
         assertThrows(InvalidSearchRequestException.class,
                 () -> service.search(typedRequest("서울", null, 0, 5)));
     }
@@ -320,8 +308,6 @@ class IntegratedSearchServiceTest {
         assertEquals(5, response.complexes().size());
         assertEquals("501", response.complexes().getFirst().id());
         assertFalse(response.hasNext());
-        assertThrows(InvalidSearchRequestException.class,
-                () -> service.search(typedRequest("서울", SearchType.COMPLEX, 101, 5)));
     }
 
     @Test

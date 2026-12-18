@@ -237,14 +237,6 @@ class DataPipelineExecutionServiceTest {
     }
 
     @Test
-    void 알_수_없는_이력_구분은_조회_전에_거부한다() {
-        assertThatThrownBy(() -> query.history(0, 20, "sh"))
-                .isInstanceOf(InvalidIngestRequestException.class)
-                .hasMessage("단지 또는 공고를 선택해 주세요.");
-        verify(executionRepository, never()).findByTypeIn(any(), any());
-    }
-
-    @Test
     void 비동기_수집이_실패하면_실패로_기록하고_잠금을_푼다() {
         configureStoredExecution();
         when(executionLock.tryAcquire(any(UUID.class))).thenReturn(Optional.of(lease));

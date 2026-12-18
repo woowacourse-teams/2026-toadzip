@@ -127,8 +127,14 @@ class StreetViewPolicyIntegrationTest {
                 .andExpect(jsonPath("$.data[0].actor").value("operator"));
         assertThat(jdbc.sql("SELECT count(*) FROM admin_data_changes WHERE resource_type = 'STREET_VIEW_POLICY'")
                 .query(Long.class).single()).isEqualTo(2);
+        mockMvc.perform(get(POLICY + "/changes?page=0").with(user("operator").roles("ADMIN")))
+                .andExpect(status().isOk());
         mockMvc.perform(get(POLICY + "/changes?page=-1").with(user("operator").roles("ADMIN")))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("page"))
+                .andExpect(jsonPath("$.errors[0].reason").value("페이지는 0 이상이어야 합니다."));
     }
 
     @Test

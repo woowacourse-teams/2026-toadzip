@@ -6,7 +6,6 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -58,7 +57,6 @@ final class HousingComplexSearchRequestNormalizer {
         requireRequest(request);
         String keyword = normalizedKeyword(request.keyword());
         FilterCollections collections = normalizedCollections(request);
-        requireNonNegativeValues(request);
         requireAscendingValues(request);
         requireValidYears(request);
         RegionSelection region = regionSelection(request.regionCode());
@@ -88,15 +86,6 @@ final class HousingComplexSearchRequestNormalizer {
         );
     }
 
-    private void requireNonNegativeValues(HousingComplexSearchRequest request) {
-        requireNonNegative(request.minDeposit());
-        requireNonNegative(request.maxDeposit());
-        requireNonNegative(request.minMonthlyRent());
-        requireNonNegative(request.maxMonthlyRent());
-        requireNonNegative(request.minExclusiveArea());
-        requireNonNegative(request.maxExclusiveArea());
-    }
-
     private void requireAscendingValues(HousingComplexSearchRequest request) {
         requireAscending(request.minDeposit(), request.maxDeposit());
         requireAscending(request.minMonthlyRent(), request.maxMonthlyRent());
@@ -104,8 +93,6 @@ final class HousingComplexSearchRequestNormalizer {
     }
 
     private void requireValidYears(HousingComplexSearchRequest request) {
-        requireValidYear(request.builtYearFrom());
-        requireValidYear(request.builtYearTo());
         requireAscending(request.builtYearFrom(), request.builtYearTo());
     }
 
@@ -124,32 +111,11 @@ final class HousingComplexSearchRequestNormalizer {
         if (values == null || values.isEmpty()) {
             return Set.of();
         }
-        if (values.stream().anyMatch(Objects::isNull)) {
-            throw new InvalidComplexRequestException();
-        }
         return Set.copyOf(values);
-    }
-
-    private void requireNonNegative(Long value) {
-        if (value != null && value < 0) {
-            throw new InvalidComplexRequestException();
-        }
-    }
-
-    private void requireNonNegative(BigDecimal value) {
-        if (value != null && value.signum() < 0) {
-            throw new InvalidComplexRequestException();
-        }
     }
 
     private <T extends Comparable<T>> void requireAscending(T minimum, T maximum) {
         if (minimum != null && maximum != null && minimum.compareTo(maximum) > 0) {
-            throw new InvalidComplexRequestException();
-        }
-    }
-
-    private void requireValidYear(Integer year) {
-        if (year != null && (year < 1 || year > 9999)) {
             throw new InvalidComplexRequestException();
         }
     }

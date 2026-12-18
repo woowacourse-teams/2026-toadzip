@@ -113,11 +113,47 @@ class NotificationApiIntegrationTest {
                 .andExpect(jsonPath("$.nextCursor").isEmpty());
         mvc.perform(get(ENDPOINT).param("cursor", "invalid").with(user("101").roles("USER")))
                 .andExpect(status().isBadRequest());
-        mvc.perform(get(ENDPOINT).param("size", "-1").with(user("101").roles("USER")))
-                .andExpect(status().isBadRequest());
         mvc.perform(post(ENDPOINT + "/read-all").with(user("101").roles("USER")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"readThrough\":\"9223372036854775807\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 목록_size_허용_끝값은_통과하고_바깥값은_field가_있는_VALIDATION_FAILED로_거절한다() throws Exception {
+        for (String size : List.of("1", "50")) {
+            mvc.perform(get(ENDPOINT).param("size", size).with(user("101").roles("USER")))
+                    .andExpect(status().isOk());
+        }
+        String[][] rejected = {{"0", "1 이상이어야 합니다."}, {"-1", "1 이상이어야 합니다."}, {"51", "50 이하여야 합니다."}};
+        for (String[] each : rejected) {
+            mvc.perform(get(ENDPOINT).param("size", each[0]).with(user("101").roles("USER")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.message").value("요청값이 올바르지 않습니다."))
+                    .andExpect(jsonPath("$.errors.length()").value(1))
+                    .andExpect(jsonPath("$.errors[0].field").value("size"))
+                    .andExpect(jsonPath("$.errors[0].reason").value(each[1]));
+        }
+    }
+
+    @Test
+    void 삭제_요청의_ID_형식과_빈_ids는_field가_있는_VALIDATION_FAILED로_거절한다() throws Exception {
+        String[][] rejected = {
+                {"{\"ids\":[]}", "ids"},
+                {"{\"ids\":[\"-1\"]}", "ids[0]"},
+                {"{\"ids\":[\"0\"]}", "ids[0]"},
+                {"{\"ids\":[null]}", "ids[0]"},
+                {"{\"deleteThrough\":\"01\"}", "deleteThrough"},
+                {"{\"deleteThrough\":\"1\",\"excludedIds\":[\"x\"]}", "excludedIds[0]"}
+        };
+        for (String[] each : rejected) {
+            mvc.perform(post(ENDPOINT + "/delete").with(user("101").roles("USER")).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON).content(each[0]))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors.length()").value(1))
+                    .andExpect(jsonPath("$.errors[0].field").value(each[1]));
+        }
     }
 
     @Test

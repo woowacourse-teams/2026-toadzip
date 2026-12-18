@@ -424,6 +424,25 @@ class HousingComplexApiIntegrationTest {
     }
 
     @ParameterizedTest(name = "{0}")
+    @MethodSource("constraintViolationCases")
+    void 제약을_어긴_검색값은_field와_reason이_있는_VALIDATION_FAILED로_반환한다(ConstraintCase constraintCase)
+            throws Exception {
+        MockHttpServletRequestBuilder request = get("/api/v1/complexes");
+        addDefaultBounds(request);
+        for (int index = 0; index < constraintCase.parameterPairs().size(); index += 2) {
+            request.param(constraintCase.parameterPairs().get(index), constraintCase.parameterPairs().get(index + 1));
+        }
+
+        mockMvc.perform(request)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("요청값이 올바르지 않습니다."))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value(constraintCase.field()))
+                .andExpect(jsonPath("$.errors[0].reason").value(constraintCase.reason()));
+    }
+
+    @ParameterizedTest(name = "{0}")
     @MethodSource("invalidRegionCases")
     void 잘못된_지역_코드는_정확한_INVALID_REGION_CODE_계약으로_반환한다(HttpErrorCase errorCase)
             throws Exception {
@@ -1125,8 +1144,6 @@ class HousingComplexApiIntegrationTest {
     private static List<Arguments> invalidRequestCases() {
         return List.of(
                 errorCase("공백 keyword", null, true, "keyword", "   "),
-                errorCase("음수 금액", null, true, "minDeposit", "-1"),
-                errorCase("음수 면적", null, true, "minExclusiveArea", "-0.01"),
                 errorCase("역전 금액 범위", null, true, "minDeposit", "2", "maxDeposit", "1"),
                 errorCase(
                         "역전 월 임대료 범위",
@@ -1138,11 +1155,34 @@ class HousingComplexApiIntegrationTest {
                         "1"
                 ),
                 errorCase("역전 면적 범위", null, true, "minExclusiveArea", "2", "maxExclusiveArea", "1"),
-                errorCase("범위 밖 year", null, true, "builtYearFrom", "0"),
                 errorCase("역전 year 범위", null, true, "builtYearFrom", "2021", "builtYearTo", "2020"),
-                errorCase("빈 enum 요소", null, true, "agencyCodes", "LH", "agencyCodes", ""),
                 errorCase("filter가 cursor보다 우선", null, true, "keyword", " ", "cursor", "bad!")
         );
+    }
+
+    private static List<Arguments> constraintViolationCases() {
+        return List.of(
+                constraintCase("음수 보증금", "minDeposit", "0 이상이어야 합니다.", "minDeposit", "-1"),
+                constraintCase("음수 월 임대료", "maxMonthlyRent", "0 이상이어야 합니다.", "maxMonthlyRent", "-1"),
+                constraintCase("음수 면적", "minExclusiveArea", "0 이상이어야 합니다.", "minExclusiveArea", "-0.01"),
+                constraintCase("범위 밖 year 0", "builtYearFrom", "1 이상이어야 합니다.", "builtYearFrom", "0"),
+                constraintCase("범위 밖 year 10000", "builtYearTo", "9999 이하여야 합니다.", "builtYearTo", "10000"),
+                constraintCase("빈 enum 요소", "agencyCodes[1]", "목록 값은 비어 있을 수 없습니다.",
+                        "agencyCodes", "LH", "agencyCodes", ""),
+                constraintCase("범위 밖 size 0", "size", "1 이상이어야 합니다.", "size", "0"),
+                constraintCase("범위 밖 size 51", "size", "50 이하여야 합니다.", "size", "51")
+        );
+    }
+
+    private static Arguments constraintCase(String name, String field, String reason, String... parameterPairs) {
+        return Arguments.of(new ConstraintCase(name, field, reason, List.of(parameterPairs)));
+    }
+
+    private record ConstraintCase(String name, String field, String reason, List<String> parameterPairs) {
+        @Override
+        public String toString() {
+            return name;
+        }
     }
 
     private static List<Arguments> invalidRegionCases() {

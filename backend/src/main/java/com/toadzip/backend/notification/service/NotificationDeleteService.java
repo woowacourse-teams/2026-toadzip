@@ -32,7 +32,7 @@ public class NotificationDeleteService {
             repository.deleteThrough(userId, bound, excluded, clock.instant());
             return;
         }
-        if (request.excludedIds() != null || request.ids().isEmpty() || request.ids().size() > 1000) {
+        if (request.excludedIds() != null) {
             throw new InvalidNotificationRequestException();
         }
         var ids = request.ids().stream().map(this::parseId).distinct().toList();
@@ -45,9 +45,6 @@ public class NotificationDeleteService {
     private List<Long> exclusions(NotificationDeleteRequest request, long bound) {
         if (request.excludedIds() == null) {
             return List.of();
-        }
-        if (request.excludedIds().size() > 1000) {
-            throw new InvalidNotificationRequestException();
         }
         var ids = request.excludedIds().stream().map(this::parseId).distinct().toList();
         if (ids.stream().anyMatch(id -> id > bound)) {
@@ -64,9 +61,6 @@ public class NotificationDeleteService {
 
     private long parseId(String value) {
         try {
-            if (value == null || !value.matches("[1-9][0-9]{0,18}")) {
-                throw new InvalidNotificationRequestException();
-            }
             return Long.parseLong(value);
         } catch (NumberFormatException exception) {
             throw new InvalidNotificationRequestException();

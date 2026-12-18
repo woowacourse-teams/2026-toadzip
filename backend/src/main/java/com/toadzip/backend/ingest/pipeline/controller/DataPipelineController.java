@@ -8,6 +8,7 @@ import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionQuerySer
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -63,7 +64,8 @@ public class DataPipelineController {
     public ResponseEntity<List<DataPipelineExecutionResponse>> history(
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
-            @RequestParam(required = false) String domain
+            @RequestParam(required = false)
+            @Pattern(regexp = "complex|announcement", message = "단지 또는 공고를 선택해 주세요.") String domain
     ) {
         if (domain != null) {
             return ResponseEntity.ok(executionQuery.history(page, size, domain));

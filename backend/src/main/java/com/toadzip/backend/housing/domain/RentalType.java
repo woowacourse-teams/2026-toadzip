@@ -2,6 +2,7 @@ package com.toadzip.backend.housing.domain;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
+import java.util.Arrays;
 
 public enum RentalType implements LegacyStoredValue {
     HAPPY_HOUSING("행복주택"),
@@ -41,7 +42,11 @@ public enum RentalType implements LegacyStoredValue {
     public static RentalType fromCode(String code) {
         return switch (code) {
             case "PUBLIC_RENTAL_5Y", "PUBLIC_RENTAL_10Y" -> PUBLIC_RENTAL;
-            default -> valueOf(code);
+            default -> Arrays.stream(values())
+                    .filter(type -> type.name().equals(code))
+                    .findFirst()
+                    // 관리 API는 이 문구를 응답에 그대로 쓰므로 내부 클래스 이름이 나가지 않게 한다.
+                    .orElseThrow(() -> new IllegalArgumentException("알 수 없는 공급유형 코드입니다."));
         };
     }
 

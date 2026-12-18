@@ -22,7 +22,6 @@ import com.toadzip.backend.announcement.repository.AnnouncementAttachmentReposit
 import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
-import com.toadzip.backend.announcement.repository.AnnouncementProcessingStageSql;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
 import com.toadzip.backend.announcement.repository.SupplySheetViewQueryRepository;
 import java.time.Clock;
@@ -73,12 +72,6 @@ public class AdminAnnouncementManagementService {
 
     public AdminPage<AdminDataSummary> search(AdminSearch search, long complexId, String applicationStatus,
             String attention, String stage) {
-        if (!List.of("", "OPEN", "BEFORE_APPLICATION", "APPLYING", "CLOSED", "CONDITIONAL", "CANCELLED", "UNKNOWN")
-                .contains(applicationStatus)
-                || !List.of("", "ANY", "SCHEDULE_MISSING", "SUPPLY_MISSING", "UNCONFIRMED").contains(attention)
-                || !(stage.isEmpty() || AnnouncementProcessingStageSql.STAGES.contains(stage))) {
-            throw new IllegalArgumentException("조회 조건이 올바르지 않습니다.");
-        }
         LocalDate today = clock.instant().atZone(ZoneId.of("Asia/Seoul")).toLocalDate();
         var page = adminQueries.searchAdmin(search, complexId, applicationStatus, attention, stage, today);
         var statuses = adminQueries.adminStatuses(page.stream().map(Announcement::getId).toList(), today).stream()
