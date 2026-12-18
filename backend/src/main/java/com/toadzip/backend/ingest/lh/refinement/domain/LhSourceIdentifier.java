@@ -16,7 +16,10 @@ public final class LhSourceIdentifier {
     }
 
     public static boolean isLhSourceOfAny(String identifier, Collection<String> panIds) {
-        return identifier != null && panIds.stream().anyMatch(panId -> identifier.startsWith(rowPrefix(panId)));
+        // 소유 여부를 묻는 판정이라 빈 LH 공고 ID는 키를 만들지 않고 건너뛴다.
+        return identifier != null && panIds.stream()
+                .filter(panId -> panId != null && !panId.isBlank())
+                .anyMatch(panId -> identifier.startsWith(rowPrefix(panId)));
     }
 
     private static String rowPrefix(String panId) {
