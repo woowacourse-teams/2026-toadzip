@@ -378,6 +378,21 @@ class LhAnnouncementRefinementIntegrationTest {
         });
     }
 
+    /** 게시판(SH·GH)은 정정공고보다 90일 넘게 이른 원공고를 잇지 않지만 LH는 기간 제한 없이 LH 원천을 따르는 공고에서 찾는다. */
+    @Test
+    void 정정공고는_90일보다_오래된_LH_원공고에도_잇는다() {
+        publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(200));
+        details("P1", "동탄 행복주택 단지", ADDRESS);
+        publish("P2", "[정정공고] 동탄 행복주택 입주자 모집", today().minusDays(1));
+        details("P2", "동탄 행복주택 단지", ADDRESS);
+
+        LhAnnouncementRefinementReport report = refinement.refineAll();
+
+        assertThat(report.linkedRevisionCount()).isOne();
+        inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P2").getFirst().getPreviousAnnouncement()
+                .followedSource()).isEqualTo(SourceKey.lh("P1")));
+    }
+
     @Test
     void 정정공고_묶음이_원공고_묶음보다_먼저_끝나도_마무리에서_원공고에_잇고_공고_단지_연결을_이어받는다() {
         publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(5));
