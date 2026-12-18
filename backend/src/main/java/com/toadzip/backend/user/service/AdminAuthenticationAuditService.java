@@ -4,7 +4,6 @@ import com.toadzip.backend.user.domain.AdminAuthenticationAuditAction;
 import com.toadzip.backend.user.domain.AdminAuthenticationAuditLog;
 import com.toadzip.backend.user.domain.AdminAuthenticationAuditResult;
 import com.toadzip.backend.user.repository.AdminAuthenticationAuditLogRepository;
-import java.time.Clock;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -15,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminAuthenticationAuditService {
 
     private final AdminAuthenticationAuditLogRepository auditLogRepository;
-    private final Clock clock;
 
     @Transactional
     public void recordLoginSuccess(String loginIdentifier, String requestTraceId) {
@@ -48,7 +46,7 @@ public class AdminAuthenticationAuditService {
                 result,
                 loginIdentifier,
                 requestTraceId,
-                LocalDateTime.now(clock)
+                LocalDateTime.now()
         );
         auditLogRepository.save(auditLog);
     }
