@@ -7,6 +7,7 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.math.BigDecimal;
@@ -203,7 +204,7 @@ public final class AnnouncementFixture {
 
     /** 공고가 LH 공고 정제가 이어받는 LH 원천 공고가 되게 LH 공고 ID를 붙인다(관리자 정정 확인 없이 원천 연결만 맞춘다). */
     public static Announcement followLh(Announcement announcement, String panId) {
-        ReflectionTestUtils.setField(announcement, "lhPanId", panId);
+        ReflectionTestUtils.setField(announcement, "followedSourceKey", SourceKey.lh(panId).value());
         return announcement;
     }
 

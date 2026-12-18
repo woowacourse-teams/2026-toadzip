@@ -423,7 +423,7 @@ class LhSupplyAreaCorrectionIntegrationTest {
         publish(PAN_ID);
         details(PAN_ID);
         refinement.refineAll();
-        long id = announcements.findAllByLhPanIdOrderByIdAsc(PAN_ID).getFirst().getId();
+        long id = announcements.findAllFollowingLhPan(PAN_ID).getFirst().getId();
         var workspace = supplyCorrections.workspace(id);
         assertThat(workspace.sheet().housingTypes()).isEmpty();
         SupplySheetInput sheet = SupplySheetInputs.of(workspace.sheet());

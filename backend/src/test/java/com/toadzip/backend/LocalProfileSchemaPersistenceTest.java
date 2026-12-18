@@ -280,7 +280,7 @@ class LocalProfileSchemaPersistenceTest {
                 assertEquals(1, countColumn(connection, "notification_interest_events", "event_id"));
                 assertEquals(0, countColumn(connection, "announcements", "lh_reception_place_owned"));
                 assertEquals(1, countColumn(connection, "announcements", "application_schedule_reviewed"));
-                assertEquals(1, countColumn(connection, "announcements", "lh_pan_id_reviewed"));
+                assertEquals(1, countColumn(connection, "announcements", "followed_source_confirmed"));
                 assertEquals(1, countColumn(connection, "ingest_execution_ownership", "generation"));
                 assertEquals(1, countColumn(connection, "ingest_execution_ownership", "owner_id"));
                 assertEquals(1, countColumn(connection, "data_pipeline_executions", "stop_requested"));

@@ -246,7 +246,7 @@ public class IngestFailureReviewQueryRepository {
                         "provider || '_ANNOUNCEMENT'", "source_key", "NULL::text", """
                         COALESCE(source_announcement_identifier, (
                             SELECT latest.source_announcement_identifier FROM announcements latest
-                            WHERE latest.lh_pan_id = announcement_refinement_failures.pan_id
+                            WHERE latest.followed_source_key = 'LH:' || announcement_refinement_failures.pan_id
                             ORDER BY latest.id DESC LIMIT 1))
                         """, "NULL::text", "reason", "detail", "last_resolved_at", "last_resolved_execution_id",
                         "last_resolved_by", "jsonb_build_object('panId', pan_id)")

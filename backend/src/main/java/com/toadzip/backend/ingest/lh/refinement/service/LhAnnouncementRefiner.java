@@ -68,7 +68,7 @@ class LhAnnouncementRefiner {
             return Outcome.SUPPLY_TYPE_UNKNOWN;
         }
         LhAnnouncementEnrichmentData data = mapper.map(request.panId(), details);
-        List<Announcement> samePan = announcements.findAllByLhPanIdOrderByIdAsc(request.panId());
+        List<Announcement> samePan = announcements.findAllFollowingLhPan(request.panId());
         // 관리자 PDF 보정과 같은 공고를 동시에 쓰지 않도록 이어받을 공고를 잠그고 그 상태로 다시 판단한다.
         Optional<Announcement> existing = samePan.stream().filter(found -> !found.isAdminDeleted()).findFirst()
                 .map(this::lockedLatest)

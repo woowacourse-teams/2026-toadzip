@@ -100,10 +100,14 @@ public class Announcement {
     @Column(length = 2000)
     private String revisionEvidenceUrl;
 
-    private String previousLhPanId;
+    /** 이전 공고가 따르던 원천 키. 정정·취소공고를 이을 때 이전 공고의 원천을 남긴다. */
+    @Getter(NONE)
+    private String previousFollowedSourceKey;
 
+    /** 따르는 원천을 공식 근거로 확인했는지. 확인한 원천은 다른 원천으로 바꿀 수 없다. */
     @Column(nullable = false)
-    private boolean lhPanIdReviewed;
+    @Getter(NONE)
+    private boolean followedSourceConfirmed;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -153,7 +157,13 @@ public class Announcement {
 
     private String correctionCancellationReason;
 
-    private String lhPanId;
+    /**
+     * 이 공고가 따르는 원천 키. 처음 만든 원천 키로 시작하고, LH 정정공고 확인처럼 공식 근거로 다른 원천 공고를 따르게 되면 바뀐다. 같은 원천 키를
+     * 따르는 공고 가운데 휴지통이 아닌 가장 작은 ID가 그 원천의 정제를 이어받는다.
+     */
+    @Column(nullable = false)
+    @Getter(NONE)
+    private String followedSourceKey;
 
     @Column(nullable = false, updatable = false)
     private long viewCount;
@@ -208,6 +218,7 @@ public class Announcement {
         validateNonNegativeIfPresent(actualCompetitionRate, "실제 경쟁률");
         validateNonNegativeIfPresent(predictedCompetitionRate, "예상 경쟁률");
         this.sourceAnnouncementIdentifier = sourceAnnouncementIdentifier;
+        this.followedSourceKey = sourceAnnouncementIdentifier;
         this.previousSourceAnnouncementIdentifier = previousSourceAnnouncementIdentifier;
         this.previousAnnouncement = previousAnnouncement;
         this.name = name;
@@ -286,6 +297,7 @@ public class Announcement {
         announcement.validateRequired(postedDate, "게시일");
         announcement.validateNotBlank(originalUrl, "원문 URL");
         announcement.sourceAnnouncementIdentifier = sourceAnnouncementIdentifier;
+        announcement.followedSourceKey = sourceAnnouncementIdentifier;
         announcement.name = name;
         announcement.status = AnnouncementPublicationType.ORIGINAL;
         announcement.provider = provider;
@@ -295,17 +307,11 @@ public class Announcement {
         return announcement;
     }
 
-    /**
-     * 기관 원천으로 새 공고를 미확정으로 만들고 원천 값을 채운다. 기관과 관계없이 같은 규칙이다. LH 원천 공고는 LH 공고 ID를 함께 남겨 LH 공고
-     * 정제가 이어받는다.
-     */
+    /** 기관 원천으로 새 공고를 미확정으로 만들고 원천 값을 채운다. 기관과 관계없이 같은 규칙이고, 처음 만든 원천을 따른다. */
     public static Announcement createFromSource(SourceKey key, AgencyCode provider,
             AgencyAnnouncementSnapshot source) {
         Announcement announcement = createUnconfirmed(key.value(), source.name(), provider, source.postedDate(),
                 source.originalUrl());
-        if (key.kind() == SourceKey.Kind.LH) {
-            announcement.lhPanId = key.id();
-        }
         announcement.observeSource(source);
         return announcement;
     }
@@ -363,12 +369,31 @@ public class Announcement {
         return SourceKey.parse(sourceAnnouncementIdentifier);
     }
 
-    /** 공고 값의 출처. LH 공고 ID가 붙은 공고는 처음 만든 원천과 관계없이 LH 공고 정제가 이어받는 LH 원천 공고다. */
-    public AnnouncementOrigin origin() {
-        if (lhPanId != null) {
-            return AnnouncementOrigin.of(SourceKey.lh(lhPanId));
+    public SourceKey followedSource() {
+        return SourceKey.parse(followedSourceKey);
+    }
+
+    /** 따르는 원천이 LH 공고면 그 LH 공고 ID, 아니면 null이다. */
+    public String getLhPanId() {
+        return lhPanIdOf(followedSourceKey);
+    }
+
+    /** 이전 공고가 따르던 원천이 LH 공고면 그 LH 공고 ID, 아니면 null이다. */
+    public String getPreviousLhPanId() {
+        return lhPanIdOf(previousFollowedSourceKey);
+    }
+
+    private static String lhPanIdOf(String sourceKey) {
+        if (sourceKey == null) {
+            return null;
         }
-        return AnnouncementOrigin.of(sourceKey());
+        SourceKey key = SourceKey.parse(sourceKey);
+        return key.kind() == SourceKey.Kind.LH ? key.id() : null;
+    }
+
+    /** 공고 값의 출처. 처음 만든 원천과 관계없이 지금 따르는 원천이다. */
+    public AnnouncementOrigin origin() {
+        return AnnouncementOrigin.of(followedSource());
     }
 
     /**
@@ -519,7 +544,7 @@ public class Announcement {
         status = revisionType;
         previousAnnouncement = previous;
         previousSourceAnnouncementIdentifier = previous.getSourceAnnouncementIdentifier();
-        previousLhPanId = previous.getLhPanId();
+        previousFollowedSourceKey = previous.followedSourceKey;
         return true;
     }
 
@@ -581,22 +606,22 @@ public class Announcement {
                 || previousPanId.equals(correctedPanId) || evidenceUrl == null || evidenceUrl.isBlank()) {
             throw new IllegalArgumentException("정정 공고 연결과 공식 근거가 필요합니다.");
         }
-        previous.confirmLhPanId(previousPanId);
-        confirmLhPanId(correctedPanId);
+        previous.confirmFollowedSource(SourceKey.lh(previousPanId));
+        confirmFollowedSource(SourceKey.lh(correctedPanId));
         previousAnnouncement = previous;
         previousSourceAnnouncementIdentifier = previous.getSourceAnnouncementIdentifier();
-        previousLhPanId = previousPanId;
+        previousFollowedSourceKey = SourceKey.lh(previousPanId).value();
         revisionEvidenceUrl = evidenceUrl;
         correctionCancellationReason = reason;
         status = AnnouncementPublicationType.CORRECTION;
     }
 
-    private void confirmLhPanId(String panId) {
-        if (lhPanIdReviewed && !Objects.equals(lhPanId, panId)) {
+    private void confirmFollowedSource(SourceKey source) {
+        if (followedSourceConfirmed && !followedSourceKey.equals(source.value())) {
             throw new IllegalArgumentException("확인된 LH 공고 원천을 바꿀 수 없습니다.");
         }
-        lhPanId = panId;
-        lhPanIdReviewed = true;
+        followedSourceKey = source.value();
+        followedSourceConfirmed = true;
     }
 
     /**
@@ -641,7 +666,7 @@ public class Announcement {
         if (adminDeleted) {
             throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");
         }
-        if (lhPanIdReviewed && incoming.provider != provider) {
+        if (followedSourceConfirmed && incoming.provider != provider) {
             throw new IllegalArgumentException("원천 확인된 공고의 공급기관은 변경할 수 없습니다.");
         }
         if (adminCorrection.isApplicationScheduleReviewed() && (!applicationStartDate.equals(incoming.applicationStartDate)

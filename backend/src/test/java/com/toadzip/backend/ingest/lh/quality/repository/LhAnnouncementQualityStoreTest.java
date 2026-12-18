@@ -70,11 +70,12 @@ class LhAnnouncementQualityStoreTest {
                 INSERT INTO announcements
                     (application_end_date, application_start_date, name, original_url, posted_date,
                      provider, recruitment_type, source_announcement_identifier, status, supply_type,
-                     view_count, winner_announcement_date, application_schedule_reviewed, lh_pan_id_reviewed,
-                     supply_confirmed_at)
+                     view_count, winner_announcement_date, application_schedule_reviewed, followed_source_confirmed,
+                     supply_confirmed_at, followed_source_key)
                 VALUES (DATE '2026-10-02', DATE '2026-10-01', '품질 확인 공고', 'https://apply.lh.or.kr',
                         DATE '2026-09-28', 'LH', 'NEW', 'quality-test-announcement', 'ORIGINAL',
-                        'PERMANENT_RENTAL', 0, DATE '2026-10-10', true, false, CURRENT_TIMESTAMP)
+                        'PERMANENT_RENTAL', 0, DATE '2026-10-10', true, false, CURRENT_TIMESTAMP,
+                        'quality-test-announcement')
                 RETURNING id
                 """).query(Long.class).single();
         long complexId = jdbc.sql("""
