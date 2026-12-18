@@ -15,8 +15,6 @@ import com.toadzip.backend.ingest.collection.configuration.ExternalDataIngestPro
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.collection.history.service.SourceCollectionRecoveryService;
-import com.toadzip.backend.ingest.myhome.collection.complex.service.MyHomeComplexCollectionService;
-import com.toadzip.backend.ingest.lh.enrichment.dto.LhHousingTypeHouseholdEnrichmentReport;
 import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
 import com.toadzip.backend.ingest.exception.RetiredIngestOperationException;
 import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
@@ -27,9 +25,6 @@ import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCo
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementSharedRequestCollector;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
-import com.toadzip.backend.ingest.myhome.mapping.dto.MyHomeComplexMappingReport;
-import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeComplexMappingService;
-import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeInitialRegistrationExecutionService;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineCollectionScope;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
@@ -115,83 +110,15 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
         assertThat(response.failure().stepName()).isEqualTo("마이홈 공고 수집");
     }
 
-    @Test
-    void 행별_누락이_있어도_후속_단계를_실행하고_주의_상태로_완료한다() {
-        MyHomeComplexMappingService mappingService = mock(MyHomeComplexMappingService.class);
-        LhHousingTypeHouseholdEnrichmentService enrichmentService =
-                mock(LhHousingTypeHouseholdEnrichmentService.class);
-        when(mappingService.mapAll()).thenReturn(MyHomeComplexMappingReport.failedRows(1));
-        when(enrichmentService.enrichAll()).thenReturn(
-                LhHousingTypeHouseholdEnrichmentReport.matched(1, 0, 0)
-        );
-        runRetiredComplexRefinement(runner(mappingService, enrichmentService));
-
-        var execution = executionRepository
-                .findFirstByTypeOrderByIdDesc(DataPipelineType.COMPLEX_REFINEMENT)
-                .orElseThrow();
-        assertThat(execution.getStatus()).isEqualTo(DataPipelineExecutionStatus.COMPLETED_WARNINGS);
-        assertThat(execution.getFailedStep()).isNull();
-        assertThat(execution.getPartiallyFailedSteps()).singleElement().satisfies(warning -> {
-            assertThat(warning.getStep()).isEqualTo(DataPipelineStep.MAP_MYHOME_COMPLEXES);
-            assertThat(warning.getReport()).contains("\"failedSourceRowCount\":1");
-        });
-        assertThat(execution.getCompletedSteps())
-                .containsExactly(DataPipelineStep.MAP_MYHOME_COMPLEXES,
-                        DataPipelineStep.ENRICH_LH_HOUSING_TYPE_HOUSEHOLDS);
-        verify(enrichmentService).enrichAll();
-    }
-
-    @Test
-    void LH_주택형만_매칭되지_않아도_완료_주의_상태와_보고서를_저장한다() {
-        MyHomeComplexMappingService mappingService = mock(MyHomeComplexMappingService.class);
-        LhHousingTypeHouseholdEnrichmentService enrichmentService =
-                mock(LhHousingTypeHouseholdEnrichmentService.class);
-        when(mappingService.mapAll()).thenReturn(MyHomeComplexMappingReport.failedRows(0));
-        when(enrichmentService.enrichAll()).thenReturn(
-                LhHousingTypeHouseholdEnrichmentReport.matched(0, 0, 1)
-        );
-        runRetiredComplexRefinement(runner(mappingService, enrichmentService));
-
-        var execution = executionRepository
-                .findFirstByTypeOrderByIdDesc(DataPipelineType.COMPLEX_REFINEMENT)
-                .orElseThrow();
-        assertThat(execution.getStatus()).isEqualTo(DataPipelineExecutionStatus.COMPLETED_WARNINGS);
-        assertThat(execution.getPartiallyFailedSteps()).singleElement().satisfies(warning -> {
-            assertThat(warning.getStep())
-                    .isEqualTo(DataPipelineStep.ENRICH_LH_HOUSING_TYPE_HOUSEHOLDS);
-            assertThat(warning.getReport()).contains("\"unmatchedHousingTypeCount\":1");
-        });
-    }
-
-    @Test
-    void 단지_정제의_운영_실패는_후속_단계를_실행한_뒤_FAILED로_종료한다() {
-        MyHomeComplexMappingService mappingService = mock(MyHomeComplexMappingService.class);
-        LhHousingTypeHouseholdEnrichmentService enrichmentService =
-                mock(LhHousingTypeHouseholdEnrichmentService.class);
-        when(mappingService.mapAll()).thenReturn(MyHomeComplexMappingReport.operationalFailedRows(1));
-        when(enrichmentService.enrichAll()).thenReturn(
-                LhHousingTypeHouseholdEnrichmentReport.matched(1, 0, 0)
-        );
-        runRetiredComplexRefinement(runner(mappingService, enrichmentService));
-
-        var execution = executionRepository
-                .findFirstByTypeOrderByIdDesc(DataPipelineType.COMPLEX_REFINEMENT)
-                .orElseThrow();
-        assertThat(execution.getStatus()).isEqualTo(DataPipelineExecutionStatus.FAILED);
-        assertThat(execution.getFailedStep()).isEqualTo(DataPipelineStep.MAP_MYHOME_COMPLEXES);
-        assertThat(execution.getCompletedSteps())
-                .containsExactly(DataPipelineStep.ENRICH_LH_HOUSING_TYPE_HOUSEHOLDS);
-        verify(enrichmentService).enrichAll();
-    }
-
     @ParameterizedTest
-    @EnumSource(value = DataPipelineType.class, names = {"COMPLEX_REFINEMENT", "COMPLEX_SYNC"})
-    void 지원을_종료한_단지_정제는_시작을_거절하고_실행_기록을_남기지_않는다(DataPipelineType type) {
-        MyHomeComplexMappingService mappingService = mock(MyHomeComplexMappingService.class);
+    @EnumSource(value = DataPipelineType.class,
+            names = {"COMPLEX_COLLECTION", "COMPLEX_REGISTRATION", "COMPLEX_REFINEMENT", "COMPLEX_SYNC"})
+    void 지원을_종료한_단지_수집_정제_등록은_시작을_거절하고_실행_기록을_남기지_않는다(DataPipelineType type) {
+        LhLeaseCatalogCollectionService leaseCatalogService = mock(LhLeaseCatalogCollectionService.class);
         LhHousingTypeHouseholdEnrichmentService enrichmentService =
                 mock(LhHousingTypeHouseholdEnrichmentService.class);
         DataPipelineExecutionService service = service(
-                runner(mappingService, enrichmentService),
+                runner(leaseCatalogService, enrichmentService),
                 mock(WriteOwnershipLock.Lease.class)
         );
 
@@ -200,7 +127,7 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
         assertThatThrownBy(() -> service.start(type)).isInstanceOf(RetiredIngestOperationException.class);
 
         assertThat(executionRepository.count()).isEqualTo(executionCount);
-        verifyNoInteractions(mappingService, enrichmentService);
+        verifyNoInteractions(leaseCatalogService, enrichmentService);
     }
 
     @Test
@@ -373,20 +300,6 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
     }
 
     // 단지 정제는 실행 시작을 거절한다. 코드를 지울 때까지 러너와 상태 저장을 직접 이어 단계별 상태 전이를 지킨다.
-    private void runRetiredComplexRefinement(DataPipelineRunner runner) {
-        UUID executionId = UUID.randomUUID();
-        executionStateService.create(executionId, DataPipelineType.COMPLEX_REFINEMENT, STARTED_AT);
-        try {
-            runner.run(DataPipelineType.COMPLEX_REFINEMENT, executionId);
-            executionStateService.complete(executionId, STARTED_AT.plusSeconds(1));
-        }
-        catch (DataPipelinePartialFailureException exception) {
-            new DataPipelineFailureRecorder(executionStateService, Clock.fixed(STARTED_AT, ZoneOffset.UTC)).record(
-                    executionId, DataPipelineType.COMPLEX_REFINEMENT, exception.getStep(),
-                    exception.getMessage(), exception.getServerResponse(), DataPipelineFailureCause.PARTIAL, null);
-        }
-    }
-
     private DataPipelineExecutionService service(
             DataPipelineRunner runner,
             WriteOwnershipLock.Lease lease
@@ -422,16 +335,14 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
     }
 
     private DataPipelineRunner runner(
-            MyHomeComplexMappingService mappingService,
+            LhLeaseCatalogCollectionService leaseCatalogService,
             LhHousingTypeHouseholdEnrichmentService enrichmentService
     ) {
         return new DataPipelineRunner(
                 new DataPipelineStepExecutor(
-                        mock(MyHomeComplexCollectionService.class),
-                        mock(LhLeaseCatalogCollectionService.class),
+                        leaseCatalogService,
                         mock(LhAnnouncementCatalogCollectionService.class),
                         mock(LhAnnouncementExternalCollectionService.class),
-                        mappingService,
                         enrichmentService,
                         mock(LhAnnouncementRefinementService.class),
                         new DataPipelineStepResultAdapter(JsonMapper.builder().build()),
@@ -439,8 +350,7 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
                         mock(GhAnnouncementCollectionService.class),
                         mock(ShAnnouncementRefinementService.class),
                         mock(GhAnnouncementRefinementService.class),
-                        mock(DataPipelineExecutionRepository.class),
-                        mock(MyHomeInitialRegistrationExecutionService.class)
+                        mock(DataPipelineExecutionRepository.class)
                 ),
                 executionStateService,
                 new SimpleMeterRegistry()
@@ -461,11 +371,9 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
     ) {
         return new DataPipelineRunner(
                 new DataPipelineStepExecutor(
-                        mock(MyHomeComplexCollectionService.class),
                         mock(LhLeaseCatalogCollectionService.class),
                         catalogService,
                         collectionService,
-                        mock(MyHomeComplexMappingService.class),
                         mock(LhHousingTypeHouseholdEnrichmentService.class),
                         refinementService,
                         new DataPipelineStepResultAdapter(JsonMapper.builder().build()),
@@ -473,8 +381,7 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
                         mock(GhAnnouncementCollectionService.class),
                         mock(ShAnnouncementRefinementService.class),
                         mock(GhAnnouncementRefinementService.class),
-                        mock(DataPipelineExecutionRepository.class),
-                        mock(MyHomeInitialRegistrationExecutionService.class)
+                        mock(DataPipelineExecutionRepository.class)
                 ),
                 executionStateService,
                 new SimpleMeterRegistry()

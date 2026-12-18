@@ -26,6 +26,7 @@ import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.MapBounds;
 import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
+import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
 import com.toadzip.backend.housing.domain.RentalPriceRange;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.region.domain.RegionCode;
@@ -108,7 +109,7 @@ class ComplexSummaryQueryRepositoryTest {
         HousingComplex complex = persistComplex("금액 기준 단지", "37.500000", "126.900000");
         complex.updateRentalPriceRange(new RentalPriceRange(1L, 1L, 1L, 1L));
         HousingType type = persistHousingType(complex, "36", "36.00");
-        type.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(
                 30_000_000L, 250_000L, Instant.parse("2026-10-07T00:00:00Z")));
         entityManager.flush();
 
@@ -126,9 +127,9 @@ class ComplexSummaryQueryRepositoryTest {
         complex.updateRentalPriceRange(new RentalPriceRange(10_000_000L, 50_000_000L, 100_000L, 500_000L));
         HousingType first = persistHousingType(complex, "36", "36.00");
         HousingType second = persistHousingType(complex, "49", "49.00");
-        first.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(first, new MyHomeRentalCondition(
                 10_000_000L, 500_000L, Instant.parse("2026-10-07T00:00:00Z")));
-        second.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(second, new MyHomeRentalCondition(
                 50_000_000L, 100_000L, Instant.parse("2026-10-07T00:00:00Z")));
         entityManager.flush();
 
@@ -1789,7 +1790,7 @@ class ComplexSummaryQueryRepositoryTest {
     }
 
     private void setBasicPrice(HousingType type, Long deposit, Long rent) {
-        type.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(
                 deposit, rent, Instant.parse("2026-10-07T00:00:00Z")));
     }
 

@@ -3,6 +3,7 @@ package com.toadzip.backend.ingest.controller;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
@@ -23,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.HttpMethod;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -89,5 +91,20 @@ class RemovedIngestApiControllerTest {
         mockMvc.perform(post(path)).andExpect(status().is(expected));
 
         verifyNoInteractions(announcementMappingService, executionService, candidates, lhCollectionService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "POST, /api/admin/ingest/myhome/complexes",
+            "GET, /api/admin/ingest/myhome/complex-merges/candidates",
+            "POST, /api/admin/ingest/myhome/complex-merges/preview",
+            "POST, /api/admin/ingest/myhome/complex-merges",
+            "GET, /api/admin/ingest/myhome/complex-merges/00000000-0000-0000-0000-000000000001",
+            "POST, /api/admin/ingest/myhome/complex-merges/00000000-0000-0000-0000-000000000001/revert"
+    })
+    void 지원을_종료한_마이홈_단지_수집과_단지_합치기_API는_제공하지_않는다(String method, String path) throws Exception {
+        mockMvc.perform(request(HttpMethod.valueOf(method), path)).andExpect(status().isNotFound());
+
+        verifyNoInteractions(complexMappingService, executionService);
     }
 }

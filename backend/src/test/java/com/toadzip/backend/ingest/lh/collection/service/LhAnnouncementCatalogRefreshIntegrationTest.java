@@ -7,15 +7,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
-import com.toadzip.backend.ingest.collection.fixture.MyHomeSourceViews;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhAnnouncementCatalogSourceFixtures;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhAnnouncementDetailSourceFixtures;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
-import com.toadzip.backend.ingest.collection.fixture.repository.MyHomeAnnouncementSourceFixtures;
 import com.toadzip.backend.ingest.collection.history.domain.CollectionSource;
-import com.toadzip.backend.ingest.myhome.collection.announcement.domain.MyHomeAnnouncementSourceSnapshot;
-import com.toadzip.backend.ingest.myhome.collection.announcement.domain.projection.MyHomeAnnouncementSourceView;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailureRepository;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
@@ -58,8 +54,6 @@ class LhAnnouncementCatalogRefreshIntegrationTest {
     @Autowired
     private LhAnnouncementExternalCollectionService service;
     @Autowired
-    private MyHomeAnnouncementSourceFixtures sources;
-    @Autowired
     private LhCatalogStorageFixtures catalogStore;
     @Autowired
     private LhAnnouncementCollectionCandidateResolver candidateResolver;
@@ -100,7 +94,6 @@ class LhAnnouncementCatalogRefreshIntegrationTest {
         details.deleteAllInBatch();
         failures.deleteAllInBatch();
         catalog.deleteAllInBatch();
-        sources.deleteAllInBatch();
         when(clock.getZone()).thenReturn(ZoneId.of("Asia/Seoul"));
         when(clock.instant()).thenReturn(FIRST);
         when(external.detail(any())).thenReturn(response());
@@ -143,28 +136,6 @@ class LhAnnouncementCatalogRefreshIntegrationTest {
         assertThat(service.collect(DETAIL).externalApiCallCount()).isOne();
         assertThat(querySources.findAll()).singleElement().satisfies(row ->
                 assertThat(row.getCollectedAt()).isEqualTo(changedAt));
-    }
-
-    @Test
-    void 조회_유형이_바뀐_경우_이전_목록_행은_후보_연결에_사용하지_않는다() {
-        MyHomeAnnouncementSourceView source = sources.save(source("100", 1, "20261030"));
-        catalogStore.store(List.of(entry("100", "공고중")));
-        assertThat(candidateResolver.resolve(source)).isInstanceOfSatisfying(Candidate.class, candidate ->
-                assertThat(candidate.catalogCollectedAt()).isEqualTo(FIRST)
-        );
-
-        when(clock.instant()).thenReturn(FIRST.plusSeconds(60));
-        catalogStore.store(List.of(new Entry(new LhAnnouncementCatalogSnapshot(
-                "100", "03", "06", "07", "062", "공고", "공고중", "", "", "20261030", "", ""
-        ), "{}")));
-
-        assertThat(candidateResolver.resolve(source)).isInstanceOfSatisfying(Candidate.class, candidate -> {
-            assertThat(candidate.catalogCollectedAt()).isNull();
-            assertThat(candidate.request().announcementTypeCode()).isEqualTo("06");
-        });
-        assertThat(catalog.findAllByPanIdInAndPresentInLatestCatalogTrue(List.of("100")))
-                .singleElement().satisfies(row -> assertThat(row.getAnnouncementTypeCode()).isEqualTo("07"));
-        assertThat(catalog.count()).isEqualTo(2);
     }
 
     @Test
@@ -233,18 +204,6 @@ class LhAnnouncementCatalogRefreshIntegrationTest {
     private Entry entry(String panId, String status) {
         return new Entry(new LhAnnouncementCatalogSnapshot(panId, "03", "06", "06", "063",
                 "공고", status, "", "", "2026.10.30", "", ""), "{}");
-    }
-
-    private MyHomeAnnouncementSourceView source(String panId, int houseSn, String endDate) {
-        String payload = """
-                {"pblancId":"%s","houseSn":%d,"suplyInsttNm":"한국토지주택공사","suplyTyNm":"행복주택",
-                 "endDe":"%s",
-                 "url":"https://apply.lh.or.kr/panDetail?panId=%s&ccrCnntSysDsCd=03&uppAisTpCd=06&aisTpCd=06"}
-                """.formatted(panId, houseSn, endDate, panId);
-        var source = MyHomeSourceViews.announcement(0,
-                JsonMapper.builder().build().readValue(payload, MyHomeAnnouncementSourceSnapshot.class));
-        source = MyHomeSourceViews.collectedAt(source, FIRST);
-        return source;
     }
 
     private JsonNode response() {

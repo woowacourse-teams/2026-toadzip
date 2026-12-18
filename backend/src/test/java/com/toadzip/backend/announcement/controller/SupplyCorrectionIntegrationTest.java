@@ -655,7 +655,7 @@ class SupplyCorrectionIntegrationTest {
     private SupplyRow fixture() {
         var fixtures = new NotificationFixtures(entities, jdbc);
         var announcement = fixtures.announcement(); var complex = fixtures.complex("11140", "1114010100");
-        var type = HousingType.createFromMyHome(complex, UUID.randomUUID().toString(), "26", new BigDecimal("26.4673"), null);
+        var type = HousingType.createFromAnnouncement(complex, UUID.randomUUID().toString(), "26", new BigDecimal("26.4673"), null, null);
         entities.persist(type);
         var row = SupplyRowSeed.create(entities, announcement, complex, type, 0, complex.getName(),
                 "26", "1114010100100010000", null, SupplyCategory.NEW_SUPPLY);
@@ -668,8 +668,8 @@ class SupplyCorrectionIntegrationTest {
 
     /** 같은 공고·단지의 둘째 주택형(36). */
     private SupplyRow second(SupplyRow first) {
-        var type = HousingType.createFromMyHome(first.getAnnouncementComplex().getHousingComplex(), UUID.randomUUID().toString(), "36",
-                new BigDecimal("36.9100"), null);
+        var type = HousingType.createFromAnnouncement(first.getAnnouncementComplex().getHousingComplex(), UUID.randomUUID().toString(), "36",
+                new BigDecimal("36.9100"), null, null);
         entities.persist(type);
         var row = SupplyRowSeed.create(entities, first.getAnnouncement(), first.getAnnouncementComplex().getHousingComplex(), type, 1,
                 first.getAnnouncementComplex().getSourceComplexName(), "36", "1114010100100010000", null, SupplyCategory.NEW_SUPPLY);

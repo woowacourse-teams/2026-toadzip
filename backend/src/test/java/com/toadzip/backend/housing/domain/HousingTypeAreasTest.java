@@ -81,7 +81,7 @@ class HousingTypeAreasTest {
     }
 
     private HousingType type(long id, String name, String area) {
-        HousingType type = HousingType.createFromMyHome(complex, "source-" + id, name, new BigDecimal(area), null);
+        HousingType type = HousingType.createFromAnnouncement(complex, "source-" + id, name, new BigDecimal(area), null, null);
         ReflectionTestUtils.setField(type, "id", id);
         return type;
     }

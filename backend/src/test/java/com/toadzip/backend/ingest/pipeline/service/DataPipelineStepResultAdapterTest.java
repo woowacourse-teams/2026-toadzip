@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.lh.enrichment.dto.LhHousingTypeHouseholdEnrichmentReport;
-import com.toadzip.backend.ingest.myhome.mapping.dto.MyHomeComplexMappingReport;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -22,14 +21,6 @@ class DataPipelineStepResultAdapterTest {
     }
 
     @Test
-    void 단지_정제는_운영_실패만_단계_실패이고_나머지_실패_행은_경고다() {
-        var result = adapter.adapt(new MyHomeComplexMappingReport(0, 0, 0, 0, 0, 0, 0, 5, 0, 2));
-
-        assertThat(result.failureCount()).isEqualTo(2);
-        assertThat(result.warningCount()).isEqualTo(3);
-    }
-
-    @Test
     void LH_세대수_보강의_실패는_단계를_멈추지_않는_경고다() {
         var household = adapter.adapt(new LhHousingTypeHouseholdEnrichmentReport(0, 0, 0, 0, 2, 3));
 
@@ -39,10 +30,10 @@ class DataPipelineStepResultAdapterTest {
 
     @Test
     void 저장하는_응답에는_보고서_필드만_있고_단계_계약_값은_없다() {
-        var result = adapter.adapt(new MyHomeComplexMappingReport(1, 0, 0, 0, 0, 0, 0, 4));
+        var result = adapter.adapt(new ExternalDataCollectionReport("LH", 3, 2, 5, 0, 1));
 
         assertThat(result.serverResponse())
-                .contains("\"failedSourceRowCount\":4")
+                .contains("\"failedRequestCount\":2")
                 .doesNotContain("stepFailureCount", "stepRateLimitedFailureCount", "stepWarningCount");
     }
 }

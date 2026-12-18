@@ -429,7 +429,7 @@ class SourceCollectionRecoveryIntegrationTest {
         UUID id = null;
         try {
             var result = pipelineService(new WriteOwnershipLock(dataSource))
-                    .start(DataPipelineType.COMPLEX_COLLECTION);
+                    .start(DataPipelineType.ANNOUNCEMENT_COLLECTION);
             id = result.executionId();
 
             assertThat(records.findById(orphan.getId()).orElseThrow().getStatus()).isEqualTo(CollectionStatus.FAILED);

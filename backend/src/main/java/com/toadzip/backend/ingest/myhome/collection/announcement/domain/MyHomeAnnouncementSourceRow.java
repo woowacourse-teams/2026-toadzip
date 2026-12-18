@@ -3,8 +3,6 @@ package com.toadzip.backend.ingest.myhome.collection.announcement.domain;
 import static jakarta.persistence.FetchType.LAZY;
 import static lombok.AccessLevel.PROTECTED;
 
-import com.toadzip.backend.ingest.collection.history.domain.CollectionSource;
-import com.toadzip.backend.ingest.collection.history.domain.CollectionStatus;
 import com.toadzip.backend.ingest.collection.history.domain.SourceCollectionRecord;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,6 +17,7 @@ import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+/** 지원을 종료한 마이홈 공고 수집이 남긴 원천 행. 원천·실패 조회 SQL이 읽는 테이블이라 매핑만 남긴다. */
 @Getter
 @Entity
 @Table(name = "myhome_announcement_source_rows", uniqueConstraints = @UniqueConstraint(
@@ -140,82 +139,4 @@ public class MyHomeAnnouncementSourceRow {
     private Long surlus;
 
     private Long mtRntchrg;
-
-    private MyHomeAnnouncementSourceRow(
-            MyHomeAnnouncementSource source, String supplyTypeCode, Instant collectedAt,
-            SourceCollectionRecord record, int sourceOrder, MyHomeAnnouncementSourceSnapshot snapshot
-    ) {
-        this.source = source;
-        requestSupplyTypeCode = supplyTypeCode;
-        this.collectedAt = collectedAt;
-        collectionRecord = record;
-        this.sourceOrder = sourceOrder;
-        lastSeenRunId = record.getId().toString();
-        if (record.getExecutionId() != null) {
-            lastSeenRunId = record.getExecutionId().toString();
-        }
-        pblancId = snapshot.pblancId();
-        houseSn = snapshot.houseSn();
-        sttusNm = snapshot.sttusNm();
-        pblancNm = snapshot.pblancNm();
-        suplyInsttNm = snapshot.suplyInsttNm();
-        houseTyNm = snapshot.houseTyNm();
-        suplyTyNm = snapshot.suplyTyNm();
-        beforePblancId = snapshot.beforePblancId();
-        rcritPblancDe = snapshot.rcritPblancDe();
-        przwnerPresnatnDe = snapshot.przwnerPresnatnDe();
-        beginDe = snapshot.beginDe();
-        endDe = snapshot.endDe();
-        refrnc = snapshot.refrnc();
-        url = snapshot.url();
-        pcUrl = snapshot.pcUrl();
-        mobileUrl = snapshot.mobileUrl();
-        hsmpNm = snapshot.hsmpNm();
-        brtcNm = snapshot.brtcNm();
-        signguNm = snapshot.signguNm();
-        fullAdres = snapshot.fullAdres();
-        rnCodeNm = snapshot.rnCodeNm();
-        refrnLegaldongNm = snapshot.refrnLegaldongNm();
-        pnu = snapshot.pnu();
-        heatMthdNm = snapshot.heatMthdNm();
-        totHshldCo = snapshot.totHshldCo();
-        sumSuplyCo = snapshot.sumSuplyCo();
-        rentGtn = snapshot.rentGtn();
-        enty = snapshot.enty();
-        surlus = snapshot.surlus();
-        mtRntchrg = snapshot.mtRntchrg();
-    }
-
-    public static MyHomeAnnouncementSourceRow from(
-            MyHomeAnnouncementSource source, String supplyTypeCode, Instant collectedAt,
-            SourceCollectionRecord record, int sourceOrder, MyHomeAnnouncementSourceSnapshot snapshot
-    ) {
-        if (!source.getPblancId().equals(snapshot.pblancId().strip())) {
-            throw new IllegalArgumentException("응답 행의 공고 식별자가 소속 원천과 다릅니다.");
-        }
-        if (record.getSource() != CollectionSource.MYHOME_ANNOUNCEMENT
-                || record.getStatus() == CollectionStatus.FAILED
-                || !supplyTypeCode.equals(record.getRequestParameters().get("suplyTy"))) {
-            throw new IllegalArgumentException("응답 행의 조회 조건과 수집 기록이 일치하지 않습니다.");
-        }
-        return new MyHomeAnnouncementSourceRow(source, supplyTypeCode, collectedAt, record, sourceOrder, snapshot);
-    }
-
-    public void markMissed() {
-        consecutiveMissCount++;
-        if (consecutiveMissCount >= 2) {
-            active = false;
-        }
-    }
-
-    public MyHomeAnnouncementSourceSnapshot snapshot() {
-        return new MyHomeAnnouncementSourceSnapshot(
-                pblancId, houseSn, sttusNm, pblancNm, suplyInsttNm,
-                houseTyNm, suplyTyNm, beforePblancId, rcritPblancDe, przwnerPresnatnDe,
-                beginDe, endDe, refrnc, url, pcUrl,
-                mobileUrl, hsmpNm, brtcNm, signguNm, fullAdres,
-                rnCodeNm, refrnLegaldongNm, pnu, heatMthdNm, totHshldCo,
-                sumSuplyCo, rentGtn, enty, surlus, mtRntchrg
-        );
-    }
 }

@@ -195,82 +195,6 @@ public class HousingComplex {
         );
     }
 
-    public static HousingComplex createFromMyHome(
-            String name,
-            String sourceComplexIdentifier,
-            RentalType supplyType,
-            Address address,
-            Integer totalHouseholdCount,
-            AgencyCode provider,
-            LocalDate completionDate,
-            String heatingType,
-            String housingType,
-            String corridorType,
-            Boolean elevatorInstalled,
-            int parkingSpaceCount
-    ) {
-        return new HousingComplex(
-                name,
-                sourceComplexIdentifier,
-                supplyType,
-                address,
-                totalHouseholdCount,
-                provider,
-                completionDate,
-                heatingType,
-                housingType,
-                corridorType,
-                elevatorInstalled,
-                parkingSpaceCount,
-                null,
-                null
-        );
-    }
-
-    public boolean updateFromMyHome(
-            String name,
-            RentalType supplyType,
-            Address address,
-            Integer totalHouseholdCount,
-            AgencyCode provider,
-            LocalDate completionDate,
-            String heatingType,
-            String housingType,
-            String corridorType,
-            Boolean elevatorInstalled,
-            int parkingSpaceCount
-    ) {
-        HousingComplex incoming = createFromMyHome(
-                name,
-                sourceComplexIdentifier,
-                supplyType,
-                address,
-                totalHouseholdCount,
-                provider,
-                completionDate,
-                heatingType,
-                housingType,
-                corridorType,
-                elevatorInstalled,
-                parkingSpaceCount
-        );
-        if (adminModified || adminDeleted) {
-            if (adminModified && !hasSameMyHomeValues(incoming)) {
-                sourceReviewRequired = true;
-            }
-            return false;
-        }
-        if (hasSameMyHomeValues(incoming)) {
-            return false;
-        }
-        applyMyHomeValues(incoming);
-        return true;
-    }
-
-    /**
-     * 관리자가 먼저 등록한 단지에 마이홈 단지가 연결되면, 관리자가 비워 둔 값만 마이홈 값으로 채운다.
-     * 단지명·주소·세대수처럼 관리자가 정한 값은 유지한다.
-     */
     /** 관리자가 직접 등록한 단지의 원천 식별자 접두어. 마이홈 원천이 없는 입주 전 단지가 여기에 해당한다. */
     public static final String ADMIN_SOURCE_PREFIX = "ADMIN_ENTRY-HOUSING-COMPLEX-";
 
@@ -300,26 +224,11 @@ public class HousingComplex {
         return true;
     }
 
-    public boolean fillBlanksFromMyHome(LocalDate completionDate, String heatingType, String housingType,
-            String corridorType, Boolean elevatorInstalled, Integer parkingSpaceCount) {
-        boolean changed = false;
-        if (this.completionDate == null && completionDate != null) { this.completionDate = completionDate; changed = true; }
-        if (this.heatingType == null && heatingType != null) { this.heatingType = heatingType; changed = true; }
-        if (this.housingType == null && housingType != null) { this.housingType = housingType; changed = true; }
-        if (this.corridorType == null && corridorType != null) { this.corridorType = corridorType; changed = true; }
-        if (this.elevatorInstalled == null && elevatorInstalled != null) { this.elevatorInstalled = elevatorInstalled; changed = true; }
-        if (this.parkingSpaceCount == null && parkingSpaceCount != null) {
-            validateNonNegative(parkingSpaceCount, "주차대수");
-            this.parkingSpaceCount = parkingSpaceCount; changed = true;
-        }
-        return changed;
-    }
-
     public void reviseByAdmin(HousingComplex incoming, Instant now) {
         if (adminDeleted) {
             throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");
         }
-        applyMyHomeValues(incoming);
+        applyValues(incoming);
         imageUrl = incoming.imageUrl;
         recentOneYearMoveOutCount = incoming.recentOneYearMoveOutCount;
         adminModified = true;
@@ -350,21 +259,7 @@ public class HousingComplex {
         return true;
     }
 
-    private boolean hasSameMyHomeValues(HousingComplex incoming) {
-        return name.equals(incoming.name)
-                && supplyType.equals(incoming.supplyType)
-                && address.hasSameValues(incoming.address)
-                && Objects.equals(totalHouseholdCount, incoming.totalHouseholdCount)
-                && provider.equals(incoming.provider)
-                && Objects.equals(completionDate, incoming.completionDate)
-                && Objects.equals(heatingType, incoming.heatingType)
-                && Objects.equals(housingType, incoming.housingType)
-                && Objects.equals(corridorType, incoming.corridorType)
-                && Objects.equals(elevatorInstalled, incoming.elevatorInstalled)
-                && Objects.equals(parkingSpaceCount, incoming.parkingSpaceCount);
-    }
-
-    private void applyMyHomeValues(HousingComplex incoming) {
+    private void applyValues(HousingComplex incoming) {
         name = incoming.name;
         supplyType = incoming.supplyType;
         address = incoming.address;
@@ -393,12 +288,6 @@ public class HousingComplex {
     private void validateNotBlankIfPresent(String value, String fieldName) {
         if (value != null && value.isBlank()) {
             throw new IllegalArgumentException(fieldName + "은 비어 있을 수 없다.");
-        }
-    }
-
-    private void validateNonNegative(int value, String fieldName) {
-        if (value < 0) {
-            throw new IllegalArgumentException(fieldName + "은 음수일 수 없다.");
         }
     }
 

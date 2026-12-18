@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,10 +36,5 @@ public class MyHomeComplexSourceReader {
             return List.of();
         }
         return project(sources.findAllByHsmpSnIn(identifiers));
-    }
-
-    public List<String> findDistinctRoadAddresses() {
-        return findAll().stream().map(MyHomeComplexSourceView::getRnAdres)
-                .filter(Objects::nonNull).distinct().toList();
     }
 }

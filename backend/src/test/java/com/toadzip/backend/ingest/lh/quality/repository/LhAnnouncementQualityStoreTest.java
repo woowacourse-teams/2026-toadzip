@@ -6,9 +6,7 @@ import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplySheetSeed;
 import com.toadzip.backend.announcement.service.AnnouncementSupplies;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
-import com.toadzip.backend.ingest.collection.fixture.MyHomeSourceViews;
 import com.toadzip.backend.ingest.collection.fixture.repository.CollectedSourceRows;
-import com.toadzip.backend.ingest.collection.fixture.repository.MyHomeAnnouncementSourceFixtures;
 import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementWindowProperties;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogSourceReader;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
@@ -16,9 +14,6 @@ import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollect
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectionProgressStore;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionPolicy;
-import com.toadzip.backend.ingest.myhome.collection.announcement.domain.MyHomeAnnouncementSourceSnapshot;
-import com.toadzip.backend.ingest.myhome.collection.announcement.domain.projection.MyHomeAnnouncementSourceView;
-import com.toadzip.backend.ingest.myhome.collection.announcement.repository.MyHomeAnnouncementSourceReader;
 import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse;
 import com.toadzip.backend.ingest.lh.quality.service.LhAnnouncementQualityService;
 import jakarta.persistence.EntityManager;
@@ -38,15 +33,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
-import tools.jackson.databind.json.JsonMapper;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 @EnableConfigurationProperties(LhAnnouncementWindowProperties.class)
 @Import({CollectedSourceRows.class,
-        MyHomeAnnouncementSourceFixtures.class,
-        MyHomeAnnouncementSourceReader.class,
         LhAnnouncementCatalogSourceReader.class,
         LhAnnouncementQualityStore.class, LhAnnouncementQualityService.class, AnnouncementSupplies.class,
         LhAnnouncementCollectedAtReader.class,
@@ -71,9 +63,6 @@ class LhAnnouncementQualityStoreTest {
 
     @Autowired
     private CollectedSourceRows fixtures;
-
-    @Autowired
-    private MyHomeAnnouncementSourceFixtures sources;
 
     @Test
     void 수집_기록과_제품_충족률을_서로_다른_분모로_집계한다() {
@@ -147,10 +136,8 @@ class LhAnnouncementQualityStoreTest {
 
     @Test
     void 지난_마이홈_공고_원천과_연결은_원천_확보와_조사_후보에_쓰지_않는다() {
-        source("myhome-only", "myhome-pan", null);
         checkpoint("myhome-pan", OBSERVED_AT.minusSeconds(600));
         catalog("catalog-pan", OBSERVED_AT.minusSeconds(86400));
-        source("myhome-linked", "catalog-pan", null);
         progressStore.save(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, "myhome-linked",
                 request("catalog-pan").requestDescription(), "catalog-pan");
 
@@ -247,22 +234,6 @@ class LhAnnouncementQualityStoreTest {
 
     private String catalogKey(String panId) {
         return LhAnnouncementCollectionCandidateResolver.CATALOG_SOURCE_PREFIX + sourceKey(panId);
-    }
-
-    private void source(String pblancId, String panId, String endDate) {
-        var values = new HashMap<String, Object>();
-        values.put("pblancId", pblancId);
-        values.put("houseSn", 1);
-        values.put("suplyInsttNm", "LH");
-        values.put("suplyTyNm", "국민임대");
-        values.put("url", "https://apply.lh.or.kr/notice?panId=" + panId
-                + "&ccrCnntSysDsCd=03&uppAisTpCd=06&aisTpCd=07");
-        values.put("endDe", endDate);
-        var snapshot = JsonMapper.builder().build().convertValue(values,
-                MyHomeAnnouncementSourceSnapshot.class);
-        var row = MyHomeSourceViews.announcement(0, snapshot);
-        row = MyHomeSourceViews.seen(row, "current", OBSERVED_AT);
-        sources.save(row);
     }
 
     private void checkpoint(String panId, Instant completedAt) {

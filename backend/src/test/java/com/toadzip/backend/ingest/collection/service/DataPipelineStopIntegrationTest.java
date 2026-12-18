@@ -5,8 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
-import com.toadzip.backend.ingest.myhome.collection.complex.dto.MyHomeComplexCollectionReport;
-import com.toadzip.backend.ingest.myhome.collection.complex.service.MyHomeComplexCollectionService;
+import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
+import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
@@ -41,7 +41,7 @@ class DataPipelineStopIntegrationTest {
     @Autowired private DataPipelineExecutionStateService stateService;
     @Autowired private WriteOwnershipLock executionLock;
     @Autowired private ExternalDataRetryExecutor retryExecutor;
-    @MockitoBean private MyHomeComplexCollectionService collectionService;
+    @MockitoBean private LhAnnouncementCatalogCollectionService collectionService;
     @MockitoBean(name = "dataPipelineExecutor") private Executor executor;
 
     @Test
@@ -56,20 +56,20 @@ class DataPipelineStopIntegrationTest {
             return null;
         }).when(executor).execute(any());
         doAnswer(invocation -> {
-            retryExecutor.execute(ExternalDataSource.MYHOME_COMPLEX, "pageNo=1", () -> {
+            retryExecutor.execute(ExternalDataSource.LH_ANNOUNCEMENT_CATALOG, "pageNo=1", () -> {
                 calls.incrementAndGet();
                 entered.countDown();
                 await(release);
                 firstFinished.set(true);
                 return "completed";
             }, new ExternalDataCallCounter());
-            retryExecutor.execute(ExternalDataSource.MYHOME_COMPLEX, "pageNo=2", () -> {
+            retryExecutor.execute(ExternalDataSource.LH_ANNOUNCEMENT_CATALOG, "pageNo=2", () -> {
                 calls.incrementAndGet();
                 return "must not run";
             }, new ExternalDataCallCounter());
-            return new MyHomeComplexCollectionReport("myhome-complex", 2, 0, 2);
-        }).when(collectionService).collect(any());
-        var accepted = service.start(DataPipelineType.COMPLEX_COLLECTION);
+            return new ExternalDataCollectionReport("lh-announcement-catalog", 2, 0, 2);
+        }).when(collectionService).collect();
+        var accepted = service.start(DataPipelineType.ANNOUNCEMENT_COLLECTION);
         try (var worker = Executors.newSingleThreadExecutor()) {
             var result = worker.submit(task.get());
             try {

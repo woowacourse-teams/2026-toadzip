@@ -1,8 +1,6 @@
 package com.toadzip.backend.ingest.pipeline.service;
 
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
-import com.toadzip.backend.ingest.myhome.collection.complex.dto.api.MyHomeComplexCollectionCommand;
-import com.toadzip.backend.ingest.myhome.collection.complex.service.MyHomeComplexCollectionService;
 import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
 import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
 import com.toadzip.backend.ingest.gh.refinement.service.GhAnnouncementRefinementService;
@@ -11,8 +9,6 @@ import com.toadzip.backend.ingest.lh.collection.leasecatalog.dto.api.LhLeaseCata
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
-import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeComplexMappingService;
-import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeInitialRegistrationExecutionService;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecution;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.dto.BoardCollectionRefinementReport;
@@ -21,7 +17,6 @@ import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepos
 import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
 import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefinementService;
 import java.time.Instant;
-import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -29,17 +24,15 @@ import org.springframework.stereotype.Component;
 
 /**
  * 파이프라인 단계마다 실행할 수집·정제 서비스와 그 입력을 정하고, 결과를 단계 결과 계약으로 바꾼다.
- * 지원을 종료한 마이홈 공고 수집·정제, LH 보강, SH·GH 수집·정제 분리 단계는 지난 실행 이력으로만 남아 실행하지 않는다.
+ * 지원을 종료한 마이홈 단지 수집·정제·등록, 마이홈 공고 수집·정제, LH 보강, SH·GH 수집·정제 분리 단계는 지난 실행 이력으로만 남아 실행하지 않는다.
  */
 @Component
 @RequiredArgsConstructor
 class DataPipelineStepExecutor {
 
-    private final MyHomeComplexCollectionService myHomeComplexCollectionService;
     private final LhLeaseCatalogCollectionService lhLeaseCatalogCollectionService;
     private final LhAnnouncementCatalogCollectionService lhAnnouncementCatalogCollectionService;
     private final LhAnnouncementExternalCollectionService collectionService;
-    private final MyHomeComplexMappingService myHomeComplexMappingService;
     private final LhHousingTypeHouseholdEnrichmentService householdEnrichmentService;
     private final LhAnnouncementRefinementService lhAnnouncementRefinementService;
     private final DataPipelineStepResultAdapter resultAdapter;
@@ -48,25 +41,12 @@ class DataPipelineStepExecutor {
     private final ShAnnouncementRefinementService shAnnouncementRefinementService;
     private final GhAnnouncementRefinementService ghAnnouncementRefinementService;
     private final DataPipelineExecutionRepository executions;
-    private final MyHomeInitialRegistrationExecutionService initialRegistration;
-
-    DataPipelineStepResult registerComplexes(String actor) {
-        return resultAdapter.adapt(initialRegistration.register(actor));
-    }
-
-    DataPipelineStepResult retryComplexes(String actor, List<String> identifiers) {
-        return resultAdapter.adapt(initialRegistration.retry(actor, identifiers));
-    }
 
     DataPipelineStepResult execute(DataPipelineStep step) {
         return switch (step) {
-            case REGISTER_MYHOME_COMPLEXES -> throw new IllegalStateException("신규 단지 등록에는 실행자가 필요합니다.");
             case COLLECT_REFINE_SH_ANNOUNCEMENTS -> collectAndRefineSh();
             case COLLECT_REFINE_GH_ANNOUNCEMENTS -> collectAndRefineGh();
             case COLLECT_REFINE_LH_ANNOUNCEMENTS -> collectAndRefineLh();
-            case COLLECT_MYHOME_COMPLEXES -> resultAdapter.adapt(myHomeComplexCollectionService.collect(
-                    MyHomeComplexCollectionCommand.allRegions(500, 1_000)
-            ));
             case COLLECT_LH_LEASE_CATALOG -> resultAdapter.adapt(lhLeaseCatalogCollectionService.collect(
                     new LhLeaseCatalogCollectionCommand(9_999, 1)
             ));
@@ -76,11 +56,11 @@ class DataPipelineStepExecutor {
             case COLLECT_LH_ANNOUNCEMENT_DETAILS -> resultAdapter.adapt(
                     collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL)
             );
-            case MAP_MYHOME_COMPLEXES -> resultAdapter.adapt(myHomeComplexMappingService.mapAll());
             case ENRICH_LH_HOUSING_TYPE_HOUSEHOLDS -> resultAdapter.adapt(
                     householdEnrichmentService.enrichAll()
             );
-            case COLLECT_MYHOME_ANNOUNCEMENTS, COLLECT_LH_ANNOUNCEMENT_SUPPLIES, MAP_MYHOME_ANNOUNCEMENTS,
+            case COLLECT_MYHOME_COMPLEXES, MAP_MYHOME_COMPLEXES, REGISTER_MYHOME_COMPLEXES,
+                 COLLECT_MYHOME_ANNOUNCEMENTS, COLLECT_LH_ANNOUNCEMENT_SUPPLIES, MAP_MYHOME_ANNOUNCEMENTS,
                  ENRICH_LH_ANNOUNCEMENTS,
                  COLLECT_SH_ANNOUNCEMENTS, MAP_SH_ANNOUNCEMENTS, COLLECT_GH_ANNOUNCEMENTS, MAP_GH_ANNOUNCEMENTS -> throw new IllegalStateException(
                     "지원을 종료한 단계는 실행하지 않습니다: " + step

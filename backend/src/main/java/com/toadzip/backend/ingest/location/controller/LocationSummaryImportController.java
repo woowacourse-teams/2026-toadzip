@@ -1,44 +1,18 @@
 package com.toadzip.backend.ingest.location.controller;
 
-import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
-import com.toadzip.backend.ingest.location.dto.LocationSummaryImportReport;
-import com.toadzip.backend.ingest.location.service.LocationSummaryImportService;
-import java.io.IOException;
-import java.io.InputStream;
-import org.springframework.http.MediaType;
+import com.toadzip.backend.ingest.exception.RetiredIngestOperationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
+/** 지원을 종료한 위치정보요약DB 적재. 관리자 화면이 아직 부르므로 경로를 남겨 종료 안내로 응답한다. */
 @RestController
 @RequestMapping("/api/admin/ingest/juso/location-summaries")
 public class LocationSummaryImportController {
 
-    private final LocationSummaryImportService importService;
-
-    public LocationSummaryImportController(LocationSummaryImportService importService) {
-        this.importService = importService;
-    }
-
-    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<LocationSummaryImportReport> importMatches(
-            @RequestParam("file") MultipartFile file
-    ) {
-        if (file == null || file.isEmpty()) {
-            throw new InvalidIngestRequestException("위치정보요약DB 월전체 ZIP은 필수입니다.");
-        }
-        try (InputStream input = file.getInputStream()) {
-            LocationSummaryImportReport report = importService.importMatches(
-                    file.getOriginalFilename(),
-                    input
-            );
-            return ResponseEntity.ok(report);
-        }
-        catch (IOException exception) {
-            throw new InvalidIngestRequestException("위치정보요약DB 월전체 ZIP을 읽지 못했습니다.", exception);
-        }
+    @PostMapping
+    public ResponseEntity<Void> importMatches() {
+        throw RetiredIngestOperationException.myHomeComplex();
     }
 }

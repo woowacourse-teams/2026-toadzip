@@ -237,19 +237,19 @@ class LhHousingTypeHouseholdEnrichmentServiceTest {
                 new BigDecimal("37.566206"),
                 new BigDecimal("126.977706")
         );
-        return complexRepository.save(HousingComplex.createFromMyHome(
+        return complexRepository.save(HousingComplex.create(
                 name, identifier, RentalType.fromStoredValue(supplyType), address, totalHouseholdCount, AgencyCode.LH, null,
-                "DISTRICT", "APARTMENT", "CORRIDOR", true, 80
+                "DISTRICT", "APARTMENT", "CORRIDOR", true, 80, null, null
         ));
     }
 
     private HousingType saveType(HousingComplex complex, String name, String area) {
-        return housingTypeRepository.save(HousingType.createFromMyHome(
+        return housingTypeRepository.save(HousingType.createFromAnnouncement(
                 complex,
                 complex.getSourceComplexIdentifier() + ":" + name,
                 name,
                 new BigDecimal(area),
-                null
+                null, null
         ));
     }
 

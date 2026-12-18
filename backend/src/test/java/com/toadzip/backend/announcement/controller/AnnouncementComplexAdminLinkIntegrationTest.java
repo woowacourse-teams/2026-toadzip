@@ -377,7 +377,7 @@ class AnnouncementComplexAdminLinkIntegrationTest {
     }
 
     private HousingType type(HousingComplex complex, String name, String area) {
-        var type = HousingType.createFromMyHome(complex, UUID.randomUUID().toString(), name, new BigDecimal(area), null);
+        var type = HousingType.createFromAnnouncement(complex, UUID.randomUUID().toString(), name, new BigDecimal(area), null, null);
         entities.persist(type);
         return type;
     }

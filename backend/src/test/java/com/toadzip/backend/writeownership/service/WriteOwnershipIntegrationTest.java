@@ -9,11 +9,9 @@ import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionService;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionStateService;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineRunner;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
-import com.toadzip.backend.ingest.collection.fixture.MyHomeSourceViews;
-import com.toadzip.backend.ingest.collection.fixture.repository.MyHomeAnnouncementSourceFixtures;
-import com.toadzip.backend.ingest.myhome.collection.announcement.domain.MyHomeAnnouncementSourceSnapshot;
-import com.toadzip.backend.ingest.myhome.collection.announcement.domain.projection.MyHomeAnnouncementSourceView;
-import com.toadzip.backend.ingest.myhome.collection.announcement.service.MyHomeAnnouncementLifecycleService;
+import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeComplexMappingFailure;
+import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeComplexMappingFailureReason;
+import com.toadzip.backend.ingest.myhome.mapping.repository.MyHomeComplexMappingFailureRepository;
 import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
@@ -36,6 +34,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest(properties = "ingest.service-key=test-service-key")
@@ -47,18 +46,15 @@ class WriteOwnershipIntegrationTest {
     @Autowired private DataPipelineExecutionService executionService;
     @Autowired private DataPipelineExecutionStateService executionStateService;
     @Autowired private DataPipelineExecutionRepository executionRepository;
-    @Autowired private MyHomeAnnouncementSourceFixtures sourceRepository;
-    @Autowired private MyHomeAnnouncementLifecycleService lifecycle;
+    @Autowired private MyHomeComplexMappingFailureRepository sourceRepository;
+    @Autowired private ProbeWriter probeWriter;
     @Autowired private PausingWriter pausingWriter;
     @MockitoBean private DataPipelineRunner runner;
     @MockitoBean(name = "dataPipelineExecutor") private Executor executor;
 
     @Test
     void 잠금_세션을_잃은_실행의_원천_변경을_거절하고_실패로_남긴다() {
-        MyHomeAnnouncementSourceView stored = sourceRepository.saveAndFlush(MyHomeSourceViews.announcement(0,
-                new MyHomeAnnouncementSourceSnapshot("OWNERSHIP", 1, null, null, null, null, null,
-                        null, null, null, null, null, null, null, null, null, null, null, null,
-                        null, null, null, null, null, null, null, null, null, null, null)));
+        long before = sourceRepository.count();
         doAnswer(invocation -> {
             invocation.<Runnable>getArgument(0).run();
             return null;
@@ -76,14 +72,14 @@ class WriteOwnershipIntegrationTest {
             assertThat(jdbc.queryForObject("select pg_terminate_backend(?, 5000)", Boolean.class, ownerPid)).isTrue();
             WriteOwnershipLock second = new WriteOwnershipLock(dataSource);
             try (var ignored = second.tryAcquire().orElseThrow()) {
-                lifecycle.completeRun(UUID.randomUUID());
+                probeWriter.write();
             }
             return null;
         }).when(runner).run(any(), any());
 
         var accepted = executionService.start(DataPipelineType.ANNOUNCEMENT_COLLECTION);
 
-        assertThat(sourceRepository.findById(stored.getId()).orElseThrow().getConsecutiveMissCount()).isZero();
+        assertThat(sourceRepository.count()).isEqualTo(before);
         assertThat(executionRepository.findByExecutionId(accepted.executionId()).orElseThrow().getStatus())
                 .isEqualTo(DataPipelineExecutionStatus.FAILED);
         assertThat(executionRepository.findByExecutionId(accepted.executionId()).orElseThrow().getFailureMessage())
@@ -98,7 +94,7 @@ class WriteOwnershipIntegrationTest {
             new JdbcTemplate(dataSource).update(
                     "update ingest_execution_ownership set generation = generation + 1 where id = 1");
 
-            assertThatThrownBy(() -> lifecycle.completeRun(UUID.randomUUID()))
+            assertThatThrownBy(() -> probeWriter.write())
                     .isInstanceOf(WriteOwnershipLostException.class);
         }
     }
@@ -198,7 +194,7 @@ class WriteOwnershipIntegrationTest {
         var secondLock = new WriteOwnershipLock(dataSource);
         try (var first = firstLock.tryAcquire().orElseThrow(); var ignored = IngestExecutionScope.open(first)) {
             var pending = IngestExecutionScope.propagate(() -> {
-                lifecycle.completeRun(UUID.randomUUID());
+                probeWriter.write();
                 return null;
             });
             terminateOwner();
@@ -226,24 +222,45 @@ class WriteOwnershipIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     static class ProbeConfiguration {
         @Bean
-        PausingWriter pausingWriter(MyHomeAnnouncementSourceFixtures repository) {
+        PausingWriter pausingWriter(MyHomeComplexMappingFailureRepository repository) {
             return new PausingWriter(repository);
+        }
+
+        @Bean
+        ProbeWriter probeWriter(MyHomeComplexMappingFailureRepository repository) {
+            return new ProbeWriter(repository);
         }
     }
 
-    static class PausingWriter {
-        private final MyHomeAnnouncementSourceFixtures repository;
+    /** 수집 실행이 원천 행을 쓰는 것처럼 새 트랜잭션에서 행 하나를 쓴다. 소유권 검사는 쓰기 트랜잭션 진입에서 한다. */
+    static class ProbeWriter {
+        private final MyHomeComplexMappingFailureRepository repository;
 
-        PausingWriter(MyHomeAnnouncementSourceFixtures repository) {
+        ProbeWriter(MyHomeComplexMappingFailureRepository repository) {
+            this.repository = repository;
+        }
+
+        @Transactional(propagation = Propagation.REQUIRES_NEW)
+        public void write() {
+            repository.saveAndFlush(probeRow());
+        }
+    }
+
+    private static MyHomeComplexMappingFailure probeRow() {
+        return MyHomeComplexMappingFailure.create(UUID.randomUUID().toString(), "ownership-probe",
+                MyHomeComplexMappingFailureReason.INVALID_VALUE, "소유권 확인", Instant.now());
+    }
+
+    static class PausingWriter {
+        private final MyHomeComplexMappingFailureRepository repository;
+
+        PausingWriter(MyHomeComplexMappingFailureRepository repository) {
             this.repository = repository;
         }
 
         @Transactional
         public void write(CountDownLatch entered, CountDownLatch release) throws InterruptedException {
-            repository.saveAndFlush(MyHomeSourceViews.announcement(0,
-                    new MyHomeAnnouncementSourceSnapshot(UUID.randomUUID().toString(), 1, null, null, null,
-                            null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                            null, null, null, null, null, null, null, null, null, null, null)));
+            repository.saveAndFlush(probeRow());
             entered.countDown();
             if (!release.await(10, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("테스트 쓰기 트랜잭션 종료 대기 시간 초과");

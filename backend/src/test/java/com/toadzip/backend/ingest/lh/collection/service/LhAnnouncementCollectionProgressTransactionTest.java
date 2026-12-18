@@ -53,7 +53,9 @@ class LhAnnouncementCollectionProgressTransactionTest {
         Candidate candidate = new Candidate(
                 "announcement-1",
                 "myhomeAnnouncementSourceId=1",
-                new LhAnnouncementRequest("PAN-1", "03", "06", "48", "063")
+                new LhAnnouncementRequest("PAN-1", "03", "06", "48", "063"),
+                null,
+                null
         );
         doThrow(new IllegalStateException("실패 기록 갱신 실패"))
                 .when(failureRecorder)

@@ -125,8 +125,8 @@ class LhAnnouncementRefinementIntegrationTest {
                     announcement_refinement_failures CASCADE
                 """).update();
         complex = complex("동탄 행복주택", "complex-1", ADDRESS, "HAPPY_HOUSING");
-        area59 = types.save(HousingType.createFromMyHome(complex, "complex-1:59", "59A", new BigDecimal("59.9800"), null));
-        types.save(HousingType.createFromMyHome(complex, "complex-1:84", "84A", new BigDecimal("84.9600"), null));
+        area59 = types.save(HousingType.createFromAnnouncement(complex, "complex-1:59", "59A", new BigDecimal("59.9800"), null, null));
+        types.save(HousingType.createFromAnnouncement(complex, "complex-1:84", "84A", new BigDecimal("84.9600"), null, null));
     }
 
     @Test
@@ -568,10 +568,10 @@ class LhAnnouncementRefinementIntegrationTest {
     }
 
     private HousingComplex complex(String name, String identifier, String roadAddress, String supplyType) {
-        return complexes.save(HousingComplex.createFromMyHome(name, identifier, RentalType.fromStoredValue(supplyType),
+        return complexes.save(HousingComplex.create(name, identifier, RentalType.fromStoredValue(supplyType),
                 Address.create(roadAddress, "4159010100100010000", "4159010100", "41", "41590",
                         new BigDecimal("37.2"), new BigDecimal("127.1")),
-                100, AgencyCode.LH, null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 80));
+                100, AgencyCode.LH, null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 80, null, null));
     }
 
     /** 공급 보정 작업실은 비교 검토 테이블을 읽는다. 이 테스트 스키마에는 없어 테스트 동안만 만든다. 만들었으면 true다. */

@@ -34,6 +34,7 @@ import com.toadzip.backend.housing.domain.ComplexSort;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
+import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -177,9 +178,9 @@ class HousingComplexApiIntegrationTest {
         );
 
         persistCorrectionChain(sameDateType);
-        firstInsideType.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(firstInsideType, new MyHomeRentalCondition(
                 10_000_000L, 100_000L, Instant.parse("2026-10-07T00:00:00Z")));
-        secondInsideType.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(secondInsideType, new MyHomeRentalCondition(
                 30_000_000L, 300_000L, Instant.parse("2026-10-07T00:00:00Z")));
         persistCancellationChain(boundaryType);
         persistEndedLeaf();
@@ -190,10 +191,10 @@ class HousingComplexApiIntegrationTest {
 
     @Test
     void 모집공고가_없어도_주택형_기본_금액과_수집시각을_반환한다() throws Exception {
-        HousingType type = HousingType.createFromMyHome(
+        HousingType type = HousingType.createFromAnnouncement(
                 outsideComplex, "8:3147381019:11110101001000100004:행복주택3:59A5:59.97-1:",
-                "59A", new BigDecimal("59.97"), null);
-        type.updateBasicRentalCondition(new MyHomeRentalCondition(
+                "59A", new BigDecimal("59.97"), null, null);
+        LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(
                 31_650_000L, 0L, Instant.parse("2026-10-05T10:40:16Z")));
         entityManager.persist(type);
         entityManager.flush();
@@ -214,10 +215,10 @@ class HousingComplexApiIntegrationTest {
 
     @Test
     void PDF_보정이_공고_값으로_바꾼_기본_금액은_출처를_공고문으로_마이홈_링크_없이_공고일과_함께_반환한다() throws Exception {
-        HousingType type = HousingType.createFromMyHome(
+        HousingType type = HousingType.createFromAnnouncement(
                 outsideComplex, "8:3147381019:11110101001000100004:행복주택3:59A5:59.97-1:",
-                "59A", new BigDecimal("59.97"), null);
-        type.updateBasicRentalCondition(new MyHomeRentalCondition(
+                "59A", new BigDecimal("59.97"), null, null);
+        LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(
                 31_650_000L, 0L, Instant.parse("2026-10-05T10:40:16Z")));
         type.observeAnnouncement(new HousingType.AnnouncementValues(null, null, null, 32_000_000L, 10_000L),
                 Instant.parse("2026-10-20T15:00:00Z"));
@@ -236,10 +237,10 @@ class HousingComplexApiIntegrationTest {
     @Test
     void 같은_단지의_주택형도_원래_마이홈_단지별_출처로_연결한다() throws Exception {
         for (String complexNumber : List.of("31473810", "31473811")) {
-            HousingType type = HousingType.createFromMyHome(outsideComplex,
+            HousingType type = HousingType.createFromAnnouncement(outsideComplex,
                     "8:" + complexNumber + "-1:4:국민임대3:59A5:59.97-1:",
-                    "59A", new BigDecimal("59.97"), null);
-            type.updateBasicRentalCondition(new MyHomeRentalCondition(
+                    "59A", new BigDecimal("59.97"), null, null);
+            LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(
                     10_000_000L, 100_000L, Instant.parse("2026-10-05T10:40:16Z")));
             entityManager.persist(type);
         }
@@ -257,7 +258,7 @@ class HousingComplexApiIntegrationTest {
 
     @Test
     void 단지_전체_세대수와_LH_주택형_세대수를_분리해_반환한다() throws Exception {
-        firstInsideType.enrichHouseholdCountFromLh(37);
+        firstInsideType.enrichHouseholdCount(37);
         entityManager.flush();
 
         mockMvc.perform(get("/api/v1/complexes/{id}", insideComplex.getId()))
@@ -922,7 +923,7 @@ class HousingComplexApiIntegrationTest {
         );
         SupplyRow supplyRow = persistSupplyRow(announcement, complex, housingType, suffix + "-row", 1);
         persistSupplyTarget(supplyRow, suffix + "-target", deposit, monthlyRent, null, 1);
-        housingType.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(housingType, new MyHomeRentalCondition(
                 Long.valueOf(deposit), Long.valueOf(monthlyRent), Instant.parse("2026-10-07T00:00:00Z")));
     }
 

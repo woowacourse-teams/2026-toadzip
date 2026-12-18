@@ -126,7 +126,7 @@ class LhHousingTypeHouseholdMatcherTest {
                 new BigDecimal("37.751853"),
                 new BigDecimal("128.876057")
         );
-        return HousingComplex.createFromMyHome(
+        return HousingComplex.create(
                 name,
                 name + ":" + supplyType,
                 RentalType.fromStoredValue(supplyType),
@@ -138,7 +138,7 @@ class LhHousingTypeHouseholdMatcherTest {
                 "APARTMENT",
                 "CORRIDOR",
                 true,
-                100
+                100, null, null
         );
     }
 }

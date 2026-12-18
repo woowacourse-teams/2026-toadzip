@@ -17,7 +17,6 @@ import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementCollectionRequest;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.domain.LhLeaseCatalogSourceView;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementStorageService;
-import com.toadzip.backend.ingest.myhome.collection.announcement.domain.projection.MyHomeAnnouncementSourceView;
 import com.toadzip.backend.ingest.myhome.collection.complex.domain.projection.MyHomeComplexSourceView;
 import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailure;
 import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailureReason;
@@ -261,7 +260,6 @@ class LocalProfileSchemaPersistenceTest {
                 assertFalse(managedTypes.contains(LhLeaseCatalogSourceView.class));
                 assertFalse(managedTypes.contains(LhAnnouncementCatalogSourceView.class));
                 assertFalse(managedTypes.contains(MyHomeComplexSourceView.class));
-                assertFalse(managedTypes.contains(MyHomeAnnouncementSourceView.class));
                 var query = new LhAnnouncementQuery("legacy-pan", "03", "06", "07", "062");
                 var detailRequest = new LhAnnouncementCollectionRequest(null, CollectionSource.LH_ANNOUNCEMENT_DETAIL,
                         query, 6, Instant.now().minusSeconds(1));

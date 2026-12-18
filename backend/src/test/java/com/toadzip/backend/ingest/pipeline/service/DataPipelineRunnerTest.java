@@ -18,8 +18,6 @@ import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
-import com.toadzip.backend.ingest.myhome.collection.complex.dto.MyHomeComplexCollectionReport;
-import com.toadzip.backend.ingest.myhome.collection.complex.service.MyHomeComplexCollectionService;
 import com.toadzip.backend.ingest.domain.IngestStepReport;
 import com.toadzip.backend.ingest.lh.enrichment.dto.LhHousingTypeHouseholdEnrichmentReport;
 import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
@@ -31,11 +29,6 @@ import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCo
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementSharedRequestCollector;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
-import com.toadzip.backend.ingest.myhome.mapping.domain.InitialRegistrationStatus;
-import com.toadzip.backend.ingest.myhome.mapping.dto.InitialRegistrationRunResponse;
-import com.toadzip.backend.ingest.myhome.mapping.dto.MyHomeComplexMappingReport;
-import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeComplexMappingService;
-import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeInitialRegistrationExecutionService;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
@@ -65,9 +58,6 @@ import tools.jackson.databind.json.JsonMapper;
 class DataPipelineRunnerTest {
 
     @Mock
-    private MyHomeComplexCollectionService myHomeComplexCollectionService;
-
-    @Mock
     private LhLeaseCatalogCollectionService lhLeaseCatalogCollectionService;
 
     @Mock
@@ -75,9 +65,6 @@ class DataPipelineRunnerTest {
 
     @Mock
     private LhAnnouncementExternalCollectionService collectionService;
-
-    @Mock
-    private MyHomeComplexMappingService myHomeComplexMappingService;
 
     @Mock
     private LhHousingTypeHouseholdEnrichmentService householdEnrichmentService;
@@ -99,8 +86,6 @@ class DataPipelineRunnerTest {
     private final ShAnnouncementRefinementService shAnnouncementRefinementService =
             mock(ShAnnouncementRefinementService.class);
 
-    private final MyHomeInitialRegistrationExecutionService registration =
-            mock(MyHomeInitialRegistrationExecutionService.class);
     private DataPipelineStepResultAdapter resultAdapter;
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 
@@ -111,11 +96,9 @@ class DataPipelineRunnerTest {
         resultAdapter = new DataPipelineStepResultAdapter(JsonMapper.builder().build());
         runner = new DataPipelineRunner(
                 new DataPipelineStepExecutor(
-                        myHomeComplexCollectionService,
                         lhLeaseCatalogCollectionService,
                         lhAnnouncementCatalogCollectionService,
                         collectionService,
-                        myHomeComplexMappingService,
                         householdEnrichmentService,
                         lhAnnouncementRefinementService,
                         resultAdapter,
@@ -123,25 +106,11 @@ class DataPipelineRunnerTest {
                         ghAnnouncementCollectionService,
                         shAnnouncementRefinementService,
                         mock(GhAnnouncementRefinementService.class),
-                        mock(DataPipelineExecutionRepository.class),
-                        registration
+                        mock(DataPipelineExecutionRepository.class)
                 ),
                 executionStateService,
                 meterRegistry
         );
-    }
-
-    @Test
-    void 신규_등록은_실행자를_전달하고_단지별_실패를_실행_결과에_남긴다() {
-        var id = UUID.randomUUID();
-        when(registration.register("admin")).thenReturn(new InitialRegistrationRunResponse(
-                Map.of(InitialRegistrationStatus.COMPLETED, 2L,
-                        InitialRegistrationStatus.FAILED, 1L), 3, 2));
-        assertThatThrownBy(() -> runner.registerComplexes(id, "admin"))
-                .isInstanceOf(DataPipelinePartialFailureException.class);
-        verify(registration).register("admin");
-        verify(executionStateService).recordPartialFailure(eq(id), eq(DataPipelineStep.REGISTER_MYHOME_COMPLEXES),
-                contains("targetCount"));
     }
 
     @Test
@@ -173,19 +142,6 @@ class DataPipelineRunnerTest {
     }
 
     @Test
-    void 단지_수집_단계를_의존_순서대로_실행한다() {
-        List<IngestStepReport> reports = givenSuccessfulComplexCollectionReports();
-
-        runner.run(DataPipelineType.COMPLEX_COLLECTION, executionId);
-
-        assertThat(completedSteps()).containsExactly(
-                completed(DataPipelineStep.COLLECT_MYHOME_COMPLEXES, reports.get(0)),
-                completed(DataPipelineStep.COLLECT_LH_LEASE_CATALOG, reports.get(1))
-        );
-        verifyNoInteractions(lhAnnouncementCatalogCollectionService, collectionService);
-    }
-
-    @Test
     void 공고_수집_단계를_의존_순서대로_실행한다() {
         List<IngestStepReport> reports = givenSuccessfulAnnouncementCollectionReports();
 
@@ -196,20 +152,6 @@ class DataPipelineRunnerTest {
                 completed(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS, reports.get(1))
         );
         verify(collectionService, never()).collect(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY);
-        verify(myHomeComplexCollectionService, never()).collect(any());
-    }
-
-    @Test
-    void 단지_정제_단계를_의존_순서대로_실행한다() {
-        List<IngestStepReport> reports = givenSuccessfulComplexRefinementReports();
-
-        runner.run(DataPipelineType.COMPLEX_REFINEMENT, executionId);
-
-        assertThat(completedSteps()).containsExactly(
-                completed(DataPipelineStep.MAP_MYHOME_COMPLEXES, reports.get(0)),
-                completed(DataPipelineStep.ENRICH_LH_HOUSING_TYPE_HOUSEHOLDS, reports.get(1))
-        );
-        verifyNoInteractions(lhAnnouncementRefinementService);
     }
 
     @Test
@@ -221,69 +163,6 @@ class DataPipelineRunnerTest {
         assertThat(completedSteps()).containsExactly(
                 completed(DataPipelineStep.MAP_LH_ANNOUNCEMENTS, reports.get(0))
         );
-        verify(myHomeComplexMappingService, never()).mapAll();
-    }
-
-    @Test
-    void 마지막_단계에_매칭되지_않은_행이_있어도_주의를_남기고_완료한다() {
-        when(myHomeComplexMappingService.mapAll()).thenReturn(complexMappingReport(0));
-        when(householdEnrichmentService.enrichAll())
-                .thenReturn(new LhHousingTypeHouseholdEnrichmentReport(1, 0, 0, 0, 1, 0));
-
-        runner.run(DataPipelineType.COMPLEX_REFINEMENT, executionId);
-
-        verify(executionStateService).completeStepWithWarnings(
-                eq(executionId),
-                eq(DataPipelineStep.ENRICH_LH_HOUSING_TYPE_HOUSEHOLDS),
-                any()
-        );
-        assertThat(meterRegistry.get("ingest.pipeline.step")
-                .tags("step", "ENRICH_LH_HOUSING_TYPE_HOUSEHOLDS", "result", "completed_with_warnings")
-                .timer().count()).isOne();
-    }
-
-    @Test
-    void LH_단지는_매칭됐지만_주택형이_누락되면_주의를_남긴다() {
-        when(myHomeComplexMappingService.mapAll()).thenReturn(complexMappingReport(0));
-        when(householdEnrichmentService.enrichAll())
-                .thenReturn(LhHousingTypeHouseholdEnrichmentReport.matched(0, 0, 1));
-
-        runner.run(DataPipelineType.COMPLEX_REFINEMENT, executionId);
-
-        verify(executionStateService).completeStepWithWarnings(
-                eq(executionId),
-                eq(DataPipelineStep.ENRICH_LH_HOUSING_TYPE_HOUSEHOLDS), any()
-        );
-    }
-
-    @Test
-    void 마이홈_수집이_일부_실패해도_뒤의_LH_수집을_실행한다() {
-        when(myHomeComplexCollectionService.collect(any()))
-                .thenReturn(new MyHomeComplexCollectionReport("myhome-complex", 10, 1, 20));
-        when(lhLeaseCatalogCollectionService.collect(any()))
-                .thenReturn(collectionReport("lh-lease-catalog"));
-
-        assertThatThrownBy(() -> runner.run(DataPipelineType.COMPLEX_COLLECTION, executionId))
-                .isInstanceOf(DataPipelinePartialFailureException.class)
-                .extracting("step")
-                .isEqualTo(DataPipelineStep.COLLECT_MYHOME_COMPLEXES);
-
-        verify(lhLeaseCatalogCollectionService).collect(any());
-    }
-
-    @Test
-    void 마이홈_단지_정제에_누락_행이_있어도_LH_세대수_보강을_실행한다() {
-        when(myHomeComplexMappingService.mapAll()).thenReturn(complexMappingReport(2));
-        when(householdEnrichmentService.enrichAll())
-                .thenReturn(new LhHousingTypeHouseholdEnrichmentReport(1, 1, 1, 0, 0, 0));
-
-        runner.run(DataPipelineType.COMPLEX_REFINEMENT, executionId);
-
-        verify(executionStateService).completeStepWithWarnings(
-                eq(executionId),
-                eq(DataPipelineStep.MAP_MYHOME_COMPLEXES), any()
-        );
-        verify(householdEnrichmentService).enrichAll();
     }
 
     @Test
@@ -315,21 +194,6 @@ class DataPipelineRunnerTest {
         assertThat(completedSteps()).containsExactly(completed(DataPipelineStep.MAP_LH_ANNOUNCEMENTS, held));
         verify(executionStateService, never()).recordPartialFailure(eq(executionId),
                 eq(DataPipelineStep.MAP_LH_ANNOUNCEMENTS), any());
-    }
-
-    @Test
-    void 단지_정제의_운영_실패는_누락과_달리_파이프라인을_실패로_종료한다() {
-        when(myHomeComplexMappingService.mapAll())
-                .thenReturn(MyHomeComplexMappingReport.operationalFailedRows(1));
-        when(householdEnrichmentService.enrichAll())
-                .thenReturn(LhHousingTypeHouseholdEnrichmentReport.empty(0));
-
-        assertThatThrownBy(() -> runner.run(DataPipelineType.COMPLEX_REFINEMENT, executionId))
-                .isInstanceOf(DataPipelinePartialFailureException.class)
-                .extracting("step")
-                .isEqualTo(DataPipelineStep.MAP_MYHOME_COMPLEXES);
-
-        verify(householdEnrichmentService).enrichAll();
     }
 
     @Test
@@ -451,16 +315,16 @@ class DataPipelineRunnerTest {
 
     @Test
     void 예상하지_못한_예외가_발생하면_이후_단계를_실행하지_않는다() {
-        when(myHomeComplexCollectionService.collect(any()))
+        when(lhAnnouncementCatalogCollectionService.collect())
                 .thenThrow(new IllegalStateException("DB 저장 실패"));
 
-        assertThatThrownBy(() -> runner.run(DataPipelineType.COMPLEX_COLLECTION, executionId))
+        assertThatThrownBy(() -> runner.run(DataPipelineType.ANNOUNCEMENT_COLLECTION, executionId))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("DB 저장 실패");
 
-        verify(lhLeaseCatalogCollectionService, never()).collect(any());
+        verify(collectionService, never()).collect(any());
         assertThat(meterRegistry.get("ingest.pipeline.step")
-                .tags("step", "COLLECT_MYHOME_COMPLEXES", "result", "failed").timer().count()).isOne();
+                .tags("step", "COLLECT_LH_ANNOUNCEMENT_CATALOG", "result", "failed").timer().count()).isOne();
     }
 
     @Test
@@ -470,12 +334,12 @@ class DataPipelineRunnerTest {
         doThrow(new WriteOwnershipLostException()).when(lease).verifyHeld();
 
         try (var ignored = IngestExecutionScope.open(lease, monitor)) {
-            assertThatThrownBy(() -> runner.run(DataPipelineType.COMPLEX_COLLECTION, executionId))
+            assertThatThrownBy(() -> runner.run(DataPipelineType.ANNOUNCEMENT_COLLECTION, executionId))
                     .isInstanceOf(WriteOwnershipLostException.class);
         }
 
         verifyNoInteractions(
-                monitor, executionStateService, myHomeComplexCollectionService, lhLeaseCatalogCollectionService
+                monitor, executionStateService, lhAnnouncementCatalogCollectionService, collectionService
         );
     }
 
@@ -484,42 +348,27 @@ class DataPipelineRunnerTest {
         Lease lease = mock(Lease.class);
         DataPipelineExecutionMonitor monitor = mock(DataPipelineExecutionMonitor.class);
         doNothing().doThrow(new DataPipelineStoppedException()).when(monitor).checkStopRequested();
-        MyHomeComplexCollectionReport report = new MyHomeComplexCollectionReport("myhome-complex", 1, 0, 1);
-        when(myHomeComplexCollectionService.collect(any())).thenReturn(report);
+        ExternalDataCollectionReport report = collectionReport("lh-announcement-catalog");
+        when(lhAnnouncementCatalogCollectionService.collect()).thenReturn(report);
 
         try (var ignored = IngestExecutionScope.open(lease, monitor)) {
-            assertThatThrownBy(() -> runner.run(DataPipelineType.COMPLEX_COLLECTION, executionId))
+            assertThatThrownBy(() -> runner.run(DataPipelineType.ANNOUNCEMENT_COLLECTION, executionId))
                     .isInstanceOf(DataPipelineStoppedException.class);
         }
 
-        InOrder order = inOrder(lease, monitor, executionStateService, myHomeComplexCollectionService);
+        InOrder order = inOrder(lease, monitor, executionStateService, lhAnnouncementCatalogCollectionService);
         order.verify(lease).verifyHeld();
         order.verify(monitor).checkStopRequested();
-        order.verify(executionStateService).startStep(executionId, DataPipelineStep.COLLECT_MYHOME_COMPLEXES);
-        order.verify(myHomeComplexCollectionService).collect(any());
+        order.verify(executionStateService).startStep(executionId, DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG);
+        order.verify(lhAnnouncementCatalogCollectionService).collect();
         order.verify(executionStateService).completeStep(
-                executionId, DataPipelineStep.COLLECT_MYHOME_COMPLEXES, resultAdapter.adapt(report).serverResponse()
+                executionId, DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG,
+                resultAdapter.adapt(report).serverResponse()
         );
         order.verify(lease).verifyHeld();
         order.verify(monitor).checkStopRequested();
-        verify(executionStateService, never()).startStep(executionId, DataPipelineStep.COLLECT_LH_LEASE_CATALOG);
-        verifyNoInteractions(lhLeaseCatalogCollectionService);
-    }
-
-    @Test
-    void 단지_통합_실행은_수집_뒤_정제와_보강까지_순서대로_실행한다() {
-        DataPipelineType type = DataPipelineType.fromPathValue("complex-sync");
-        givenSuccessfulComplexCollectionReports();
-        givenSuccessfulComplexRefinementReports();
-
-        runner.run(type, executionId);
-
-        InOrder order = inOrder(myHomeComplexCollectionService, lhLeaseCatalogCollectionService,
-                myHomeComplexMappingService, householdEnrichmentService);
-        order.verify(myHomeComplexCollectionService).collect(any());
-        order.verify(lhLeaseCatalogCollectionService).collect(any());
-        order.verify(myHomeComplexMappingService).mapAll();
-        order.verify(householdEnrichmentService).enrichAll();
+        verify(executionStateService, never()).startStep(executionId, DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS);
+        verifyNoInteractions(collectionService);
     }
 
     @Test
@@ -569,32 +418,18 @@ class DataPipelineRunnerTest {
 
     @Test
     void 수집_직후_중지_요청은_통합_실행의_정제_시작_전에_반영된다() {
-        DataPipelineType type = DataPipelineType.fromPathValue("complex-sync");
-        givenSuccessfulComplexCollectionReports();
+        DataPipelineType type = DataPipelineType.fromPathValue("announcement-sync");
         Lease lease = mock(Lease.class);
         DataPipelineExecutionMonitor monitor = mock(DataPipelineExecutionMonitor.class);
-        doNothing().doNothing().doThrow(new DataPipelineStoppedException()).when(monitor).checkStopRequested();
+        doNothing().doThrow(new DataPipelineStoppedException()).when(monitor).checkStopRequested();
 
         try (var ignored = IngestExecutionScope.open(lease, monitor)) {
             assertThatThrownBy(() -> runner.run(type, executionId))
                     .isInstanceOf(DataPipelineStoppedException.class);
         }
 
-        verifyNoInteractions(myHomeComplexMappingService, householdEnrichmentService);
-        verify(executionStateService, never()).startStep(executionId, DataPipelineStep.MAP_MYHOME_COMPLEXES);
-    }
-
-    @Test
-    void 통합_실행의_정제_운영_실패는_기존처럼_보강_후_실패로_종료한다() {
-        givenSuccessfulComplexCollectionReports();
-        when(myHomeComplexMappingService.mapAll()).thenReturn(MyHomeComplexMappingReport.operationalFailedRows(1));
-        when(householdEnrichmentService.enrichAll()).thenReturn(LhHousingTypeHouseholdEnrichmentReport.empty(0));
-
-        assertThatThrownBy(() -> runner.run(DataPipelineType.COMPLEX_SYNC, executionId))
-                .isInstanceOf(DataPipelinePartialFailureException.class)
-                .extracting("step").isEqualTo(DataPipelineStep.MAP_MYHOME_COMPLEXES);
-
-        verify(householdEnrichmentService).enrichAll();
+        verifyNoInteractions(lhAnnouncementRefinementService, collectionService);
+        verify(executionStateService, never()).startStep(executionId, DataPipelineStep.COLLECT_REFINE_LH_ANNOUNCEMENTS);
     }
 
     /** 단계 순서대로 각 단계 서비스가 돌려줄 보고서를 정하고 그 보고서를 같은 순서로 돌려준다. */
@@ -607,27 +442,11 @@ class DataPipelineRunnerTest {
         return run;
     }
 
-    private List<IngestStepReport> givenSuccessfulComplexCollectionReports() {
-        var myHomeComplexes = new MyHomeComplexCollectionReport("myhome-complex", 1, 0, 1);
-        var lhLeaseCatalog = collectionReport("lh-lease-catalog");
-        when(myHomeComplexCollectionService.collect(any())).thenReturn(myHomeComplexes);
-        when(lhLeaseCatalogCollectionService.collect(any())).thenReturn(lhLeaseCatalog);
-        return List.of(myHomeComplexes, lhLeaseCatalog);
-    }
-
     private List<IngestStepReport> givenSuccessfulAnnouncementCollectionReports() {
         var lhDetails = collectionReport("lh-announcement-detail");
         when(collectionService.collect(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL)).thenReturn(lhDetails);
         // LH 공고목록 보고서는 setUp에서 정한다.
         return List.of(collectionReport("lh-announcement-catalog"), lhDetails);
-    }
-
-    private List<IngestStepReport> givenSuccessfulComplexRefinementReports() {
-        var myHomeComplexes = complexMappingReport(0);
-        var households = new LhHousingTypeHouseholdEnrichmentReport(1, 1, 1, 0, 0, 0);
-        when(myHomeComplexMappingService.mapAll()).thenReturn(myHomeComplexes);
-        when(householdEnrichmentService.enrichAll()).thenReturn(households);
-        return List.of(myHomeComplexes, households);
     }
 
     private List<IngestStepReport> givenSuccessfulAnnouncementRefinementReports() {
@@ -671,7 +490,4 @@ class DataPipelineRunnerTest {
         return new ExternalDataCollectionReport(operation, 1, 0, 1);
     }
 
-    private MyHomeComplexMappingReport complexMappingReport(int failedCount) {
-        return new MyHomeComplexMappingReport(1, 0, 0, 1, 0, 0, 0, failedCount);
-    }
 }

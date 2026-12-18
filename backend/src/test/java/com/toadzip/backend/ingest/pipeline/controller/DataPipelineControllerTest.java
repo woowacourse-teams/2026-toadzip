@@ -102,7 +102,6 @@ class DataPipelineControllerTest {
 
     @ParameterizedTest
     @CsvSource({
-            "complex-collection, COMPLEX_COLLECTION",
             "announcement-collection, ANNOUNCEMENT_COLLECTION",
             "announcement-refinement, ANNOUNCEMENT_REFINEMENT",
             "announcement-sync, ANNOUNCEMENT_SYNC"

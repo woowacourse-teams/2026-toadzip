@@ -3,7 +3,6 @@ package com.toadzip.backend.ingest.collection.configuration;
 import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementClientProperties;
 import com.toadzip.backend.ingest.lh.collection.repository.external.LhResponseStatusValidator;
 import com.toadzip.backend.ingest.collection.repository.external.DataGoKrOpenApiClient;
-import com.toadzip.backend.ingest.myhome.collection.repository.external.MyHomeResponseStatusValidator;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.http.HttpClient;
@@ -45,40 +44,6 @@ public class ExternalDataIngestConfiguration {
         requestFactory.setConnectTimeout(Duration.ofSeconds(10));
         requestFactory.setReadTimeout(Duration.ofSeconds(30));
         return clientBuilder.clone().requestFactory(requestFactory).build();
-    }
-
-    @Bean("myHomeComplexOpenApiClient")
-    DataGoKrOpenApiClient myHomeComplexOpenApiClient(
-            RestClient externalDataRestClient,
-            ObjectMapper objectMapper,
-            ExternalDataIngestProperties properties,
-            MyHomeResponseStatusValidator responseStatusValidator
-    ) {
-        return new DataGoKrOpenApiClient(
-                externalDataRestClient,
-                objectMapper,
-                properties.baseUrl().myhomeComplex(),
-                properties.serviceKey(),
-                "마이홈 단지",
-                responseStatusValidator
-        );
-    }
-
-    @Bean("myHomeAnnouncementOpenApiClient")
-    DataGoKrOpenApiClient myHomeAnnouncementOpenApiClient(
-            RestClient externalDataRestClient,
-            ObjectMapper objectMapper,
-            ExternalDataIngestProperties properties,
-            MyHomeResponseStatusValidator responseStatusValidator
-    ) {
-        return new DataGoKrOpenApiClient(
-                externalDataRestClient,
-                objectMapper,
-                properties.baseUrl().myhomeAnnouncement(),
-                properties.serviceKey(),
-                "마이홈 공고",
-                responseStatusValidator
-        );
     }
 
     @Bean("lhAnnouncementOpenApiClient")
