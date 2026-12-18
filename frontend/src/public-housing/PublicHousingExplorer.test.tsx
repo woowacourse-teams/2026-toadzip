@@ -245,6 +245,8 @@ afterEach(() => {
 describe('PublicHousingExplorer', () => {
   describe('현재 위치 지도', () => {
     const originalGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation')
+    const originalPermissions = Object.getOwnPropertyDescriptor(navigator, 'permissions')
+    const queryPermission = vi.fn<() => Promise<{ state: PermissionState }>>()
     let success: PositionCallback
     let failure: PositionErrorCallback | null
     const getCurrentPosition = vi.fn<Geolocation['getCurrentPosition']>()
@@ -255,6 +257,10 @@ describe('PublicHousingExplorer', () => {
     }
 
     beforeEach(() => {
+      queryPermission.mockReset().mockResolvedValue({ state: 'granted' })
+      Object.defineProperty(navigator, 'permissions', {
+        configurable: true, value: { query: queryPermission },
+      })
       getCurrentPosition.mockReset().mockImplementation((onSuccess, onFailure) => {
         success = onSuccess
         failure = onFailure ?? null
@@ -264,11 +270,58 @@ describe('PublicHousingExplorer', () => {
       })
     })
     afterEach(() => {
+      if (originalPermissions) Object.defineProperty(navigator, 'permissions', originalPermissions)
+      else Reflect.deleteProperty(navigator, 'permissions')
       if (originalGeolocation) Object.defineProperty(navigator, 'geolocation', originalGeolocation)
       else Reflect.deleteProperty(navigator, 'geolocation')
     })
 
-    it('일반 접속에서 현재 위치로 이동하고 이동한 지도 범위의 주택을 조회한다', async () => {
+    it.each(['prompt', 'denied'] as const)('권한이 %s이면 서울시청을 표시하고 버튼을 누를 때만 위치를 요청한다', async state => {
+      queryPermission.mockResolvedValue({ state })
+      renderExplorer(createRepository(), '/explore')
+      await act(async () => {})
+      expect(getCurrentPosition).not.toHaveBeenCalled()
+      expect(screen.getByText('카메라 37.5666103,126.9783882')).toBeVisible()
+      expect(screen.queryByText(/위치 사용이 차단/)).not.toBeInTheDocument()
+      expect(screen.getByRole('searchbox')).toBeEnabled()
+
+      fireEvent.click(screen.getByRole('button', { name: '현재 위치로 이동' }))
+      expect(getCurrentPosition).toHaveBeenCalledOnce()
+      if (state === 'prompt') {
+        act(() => success(position))
+        expect(screen.getByText('카메라 35.18,129.07')).toBeVisible()
+      } else {
+        act(() => failure?.({ code: 1, message: 'denied', PERMISSION_DENIED: 1,
+          POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }))
+        expect(screen.getByText('카메라 37.5666103,126.9783882')).toBeVisible()
+        expect(screen.getByRole('button', { name: '설정 방법' })).toBeVisible()
+        expect(screen.getByRole('searchbox')).toBeEnabled()
+      }
+    })
+
+    it('권한을 확인하는 동안 지도를 움직이면 뒤늦게 허용 상태를 받아도 위치를 조회하지 않는다', async () => {
+      const permission = createDeferred<{ state: PermissionState }>()
+      queryPermission.mockReturnValue(permission.promise)
+      renderExplorer(createRepository(), '/explore')
+      await waitFor(() => expect(queryPermission).toHaveBeenCalledWith({ name: 'geolocation' }))
+      fireEvent.click(screen.getByRole('button', { name: '지도 직접 조작' }))
+      await act(async () => permission.resolve({ state: 'granted' }))
+      expect(getCurrentPosition).not.toHaveBeenCalled()
+    })
+
+    it('권한 확인 중 버튼으로 이동을 마치면 뒤늦은 허용 응답으로 다시 조회하지 않는다', async () => {
+      const permission = createDeferred<{ state: PermissionState }>()
+      queryPermission.mockReturnValue(permission.promise)
+      renderExplorer(createRepository(), '/explore')
+      await waitFor(() => expect(queryPermission).toHaveBeenCalledOnce())
+      fireEvent.click(screen.getByRole('button', { name: '현재 위치로 이동' }))
+      act(() => success(position))
+      await act(async () => permission.resolve({ state: 'granted' }))
+      expect(getCurrentPosition).toHaveBeenCalledOnce()
+      expect(screen.getByText('카메라 35.18,129.07')).toBeVisible()
+    })
+
+    it('위치 권한이 허용된 일반 접속에서 현재 위치로 이동하고 이동한 지도 범위의 주택을 조회한다', async () => {
       const repository = createRepository()
       renderExplorer(repository, '/?source=shared#map')
       await waitFor(() => expect(getCurrentPosition).toHaveBeenCalledOnce())
