@@ -4,9 +4,9 @@ import com.toadzip.backend.housing.dto.request.AdminSearch;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.domain.AnnouncementHousingComplex;
+import com.toadzip.backend.announcement.domain.AnnouncementLifecycle;
 import com.toadzip.backend.announcement.domain.AnnouncementProcessingStage;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.AnnouncementReleaseStatus;
 import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.domain.ApplicationScheduleState;
@@ -301,7 +301,7 @@ public class AnnouncementSearchRepository {
                 ApplicationScheduleState.CONFIRMED, false);
         Expression<LocalDate> currentEnd = minimumScheduleDate(builder, query, announcement, condition, null, false);
         Expression<LocalDate> futureStart = minimumScheduleDate(builder, query, announcement, condition, null, true);
-        Predicate reviewed = builder.isTrue(announcement.get("applicationScheduleReviewed"));
+        Predicate reviewed = builder.isTrue(scheduleReviewed(announcement));
         Predicate upcoming = builder.greaterThan(announcement.get("applicationStartDate"), today);
         Predicate active = builder.greaterThanOrEqualTo(announcement.get("applicationEndDate"), today);
         Expression<Integer> reviewedPriority = builder.<Integer>selectCase()
@@ -391,7 +391,7 @@ public class AnnouncementSearchRepository {
             List<Predicate> predicates
     ) {
         predicates.add(criteriaBuilder.isFalse(announcement.get("adminDeleted")));
-        predicates.add(criteriaBuilder.equal(announcement.get("releaseStatus"), AnnouncementReleaseStatus.PUBLISHED));
+        predicates.add(criteriaBuilder.equal(announcement.get("lifecycle"), AnnouncementLifecycle.CONFIRMED));
         predicates.add(storedValueIn(
                 criteriaBuilder,
                 announcement.get("status"),
@@ -411,7 +411,7 @@ public class AnnouncementSearchRepository {
         successorQuery.select(successor.get("id"))
                 .where(criteriaBuilder.equal(successor.get("previousAnnouncement"), announcement),
                         criteriaBuilder.isFalse(successor.get("adminDeleted")),
-                        criteriaBuilder.equal(successor.get("releaseStatus"), AnnouncementReleaseStatus.PUBLISHED));
+                        criteriaBuilder.equal(successor.get("lifecycle"), AnnouncementLifecycle.CONFIRMED));
         predicates.add(criteriaBuilder.not(criteriaBuilder.exists(successorQuery)));
     }
 
@@ -553,8 +553,8 @@ public class AnnouncementSearchRepository {
             case CANCELLED -> criteriaBuilder.disjunction();
         };
         Predicate status = criteriaBuilder.or(
-                criteriaBuilder.and(criteriaBuilder.isFalse(announcement.get("applicationScheduleReviewed")), legacy),
-                criteriaBuilder.and(criteriaBuilder.isTrue(announcement.get("applicationScheduleReviewed")), reviewed)
+                criteriaBuilder.and(criteriaBuilder.isFalse(scheduleReviewed(announcement)), legacy),
+                criteriaBuilder.and(criteriaBuilder.isTrue(scheduleReviewed(announcement)), reviewed)
         );
         if (applicationStatus != ApplicationStatus.CLOSED) {
             return status;
@@ -597,12 +597,16 @@ public class AnnouncementSearchRepository {
                     announcement.get("applicationStartDate"), condition.applicationTo()));
         }
         predicates.add(criteriaBuilder.or(
-                criteriaBuilder.and(criteriaBuilder.isFalse(announcement.get("applicationScheduleReviewed")),
+                criteriaBuilder.and(criteriaBuilder.isFalse(scheduleReviewed(announcement)),
                         criteriaBuilder.and(legacy.toArray(Predicate[]::new))),
-                criteriaBuilder.and(criteriaBuilder.isTrue(announcement.get("applicationScheduleReviewed")),
+                criteriaBuilder.and(criteriaBuilder.isTrue(scheduleReviewed(announcement)),
                         scheduleExists(criteriaBuilder, query, announcement, condition, null,
                                 condition.applicationFrom(), condition.applicationTo(), false))
         ));
+    }
+
+    private static Path<Boolean> scheduleReviewed(Root<Announcement> announcement) {
+        return announcement.get("adminCorrection").get("applicationScheduleReviewed");
     }
 
     private Predicate scheduleExists(

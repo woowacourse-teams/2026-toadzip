@@ -104,8 +104,8 @@ class AgencyAnnouncementRefinementContractTest {
         Announcement announcement = announcement(source);
         assertThat(announcement.getName()).isEqualTo(RENAMED_AT_SOURCE);
         assertThat(announcement.isSourceReviewRequired()).isFalse();
-        // LH는 도착하자마자 공개되고, 공개된 뒤에도 손대지 않았으면 원천을 따른다. SH·GH는 미확정으로 들어온다.
-        assertThat(announcement.isPublished()).isEqualTo(agency == Agency.LH);
+        // 모든 기관이 미확정으로 들어오고, 손대지 않은 동안 원천을 따른다.
+        assertThat(announcement.isPublished()).isFalse();
     }
 
     @ParameterizedTest

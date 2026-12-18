@@ -107,19 +107,18 @@ class LhIncrementalCollectionIntegrationTest {
     }
 
     @Test
-    void 상세가_덜_채워져_공고를_만들지_못한_공고는_목록_행이_그대로여도_다음_증분_수집이_다시_받는다() {
+    void 당첨자_발표일이_없는_상세도_미확정_공고로_만들고_목록_행이_그대로면_다음_증분_수집이_다시_받지_않는다() {
         catalogStore.store(List.of(entry("P-1", "공고중"), entry("P-2", "공고중")));
         when(externalRepository.detail(argThatPanId("P-1"))).thenReturn(detailResponseWithoutWinnerDate());
         collectAndRefine(DataPipelineCollectionScope.INCREMENTAL);
-        assertThat(announcementCount("P-1")).isZero();
+        assertThat(announcementCount("P-1")).isOne();
 
         clearInvocations(externalRepository);
         when(externalRepository.detail(argThatPanId("P-1"))).thenReturn(detailResponse());
         catalogStore.store(List.of(entry("P-1", "공고중"), entry("P-2", "공고중")));
         collectAndRefine(DataPipelineCollectionScope.INCREMENTAL);
 
-        verify(externalRepository, times(1)).detail(any());
-        verify(externalRepository).detail(argThatPanId("P-1"));
+        verify(externalRepository, never()).detail(any());
         assertThat(announcementCount("P-1")).isOne();
     }
 

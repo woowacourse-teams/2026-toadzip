@@ -1,6 +1,8 @@
 package com.toadzip.backend.announcement.fixture;
 
 import static com.toadzip.backend.TestInstants.FIXED_NOW;
+
+import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
@@ -11,6 +13,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 테스트용 공고를 만든다. 필요한 값만 바꾸고 나머지는 기본값을 쓴다. 휴지통·관리자 수정·정본 확정·미확정 같은 상태는 컬럼을 직접 고치지 않고
@@ -198,11 +201,18 @@ public final class AnnouncementFixture {
         return announcement;
     }
 
+    /** 공고가 LH 공고 정제가 이어받는 LH 원천 공고가 되게 LH 공고 ID를 붙인다(관리자 정정 확인 없이 원천 연결만 맞춘다). */
+    public static Announcement followLh(Announcement announcement, String panId) {
+        ReflectionTestUtils.setField(announcement, "lhPanId", panId);
+        return announcement;
+    }
+
     private Announcement unconfirmedAnnouncement() {
         Announcement announcement = Announcement.createUnconfirmed(sourceAnnouncementIdentifier, name, provider,
                 postedDate, originalUrl);
-        announcement.observeSourceSchedule(applicationStartDate, applicationEndDate, winnerAnnouncementDate);
-        announcement.observeSourceSupplyType(supplyType);
+        announcement.observeSource(new AgencyAnnouncementSnapshot(null, null, null, supplyType, null,
+                new AgencyAnnouncementSnapshot.Schedule(applicationStartDate, applicationEndDate, winnerAnnouncementDate),
+                null));
         return announcement;
     }
 

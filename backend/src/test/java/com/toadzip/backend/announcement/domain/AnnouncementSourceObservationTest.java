@@ -14,13 +14,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 기관 원천 값이 들어왔을 때 공고 상태마다 원천을 따를지(바뀜), 덮지 않고 원천 확인으로 돌릴지(검토)를 표로 고정한다. 값 출처 정책으로 갱신
- * 메서드를 하나로 합칠 때 이 표가 그대로여야 한다. 바뀜은 갱신 메서드가 맡은 원천 필드를 모두 원천 값으로 바꾸고 지키는 필드만 그대로 둔
- * 것이고, 바뀌지 않음은 원천 필드가 하나도 바뀌지 않은 것이다. 필드 하나만 보면 필드별로 덮어쓰는 회귀를 놓친다.
+ * 기관 원천 값이 들어왔을 때 공고 상태마다 원천을 따를지(바뀜), 덮지 않고 원천 확인으로 돌릴지(검토)를 표로 고정한다. 규칙은 기관마다 같다.
+ * 바뀜은 원천이 알려 준 필드를 모두 원천 값으로 바꾸고 지키는 필드만 그대로 둔 것이고, 바뀌지 않음은 원천 필드가 하나도 바뀌지 않은 것이다.
+ * 필드 하나만 보면 필드별로 덮어쓰는 회귀를 놓친다.
  */
 class AnnouncementSourceObservationTest {
 
@@ -33,114 +35,69 @@ class AnnouncementSourceObservationTest {
     private static final LocalDate SOURCE_WINNER = LocalDate.of(2027, 1, 15);
     private static final String SOURCE_URL = "https://apply.lh.or.kr/source";
 
-    private static final Set<Field> LH_FIELDS = EnumSet.of(Field.NAME, Field.SUPPLY_TYPE, Field.RECRUITMENT_TYPE,
-            Field.POSTED_DATE, Field.APPLICATION_START, Field.APPLICATION_END, Field.WINNER_DATE, Field.ORIGINAL_URL);
-    private static final Set<Field> AGENCY_BASIC_FIELDS = EnumSet.of(Field.NAME, Field.POSTED_DATE,
-            Field.ORIGINAL_URL);
-    private static final Set<Field> SCHEDULE_FIELDS = EnumSet.of(Field.APPLICATION_START, Field.APPLICATION_END,
-            Field.WINNER_DATE);
-    private static final Set<Field> SUPPLY_TYPE_FIELDS = EnumSet.of(Field.SUPPLY_TYPE);
+    private static final Set<Field> SOURCE_FIELDS = EnumSet.of(Field.NAME, Field.SUPPLY_TYPE,
+            Field.RECRUITMENT_TYPE, Field.POSTED_DATE, Field.APPLICATION_START, Field.APPLICATION_END,
+            Field.WINNER_DATE, Field.ORIGINAL_URL);
 
     /**
-     * LH 공고는 공개 상태로 들어오므로 공개 공고를 바탕으로 상태를 얹는다. 지키는 필드는 바뀜일 때 원천을 따르지 않는 필드다. LH 갱신이 늘
-     * 그대로 두는 공고 상태·정정 연결·정정 사유가 기본값으로 덮이는 회귀도 보이도록, 바탕은 정정 사유가 있는 정정공고로 한다.
+     * 기관 원천 공고는 미확정으로 들어오므로 미확정 공고를 바탕으로 상태를 얹는다. 지키는 필드는 바뀜일 때 원천을 따르지 않는 필드다.
+     * 확정 상태는 관리자가 고쳤거나(확정 대기) 정본을 확정했거나(확정 대기) 공개된(확정) 공고다.
      */
     @ParameterizedTest(name = "{0}: 바뀜={1}, 검토={2}, 지키는 필드=[{3}]")
     @CsvSource({
-            // 손대지 않았으면 공개됐어도 LH 원천을 따른다.
             "UNTOUCHED,          true,  false,",
+            // 일정을 확인한 공고는 일정 전체를 지키고, 원천 일정이 다르면 원천 확인을 켠다.
+            "SCHEDULE_REVIEWED,  true,  true,  APPLICATION_START APPLICATION_END WINNER_DATE",
             "ADMIN_REVISED,      false, true,",
             "SUPPLY_CONFIRMED,   false, true,",
-            // 접수 기간만 지키고 나머지는 원천을 따른다.
-            "SCHEDULE_REVIEWED,  true,  false, APPLICATION_START APPLICATION_END",
+            "PUBLISHED,          false, true,",
             "TRASHED,            false, false,"
     })
-    void LH_원천_값(State state, boolean changed, boolean review, String kept) {
-        Announcement original = announcement().build();
-        Announcement announcement = state.apply(announcement()
-                .revisionOf(original, original.getSourceAnnouncementIdentifier(),
-                        AnnouncementPublicationType.CORRECTION)
-                .correctionCancellationReason("기존 정정 사유")).build();
-        Map<Field, Object> before = snapshotBeforeSource(announcement, LH_FIELDS);
+    void 원천_값(State state, boolean changed, boolean review, String kept) {
+        Announcement announcement = build(state);
+        Map<Field, Object> before = snapshotBeforeSource(announcement);
         Instant adminUpdatedBefore = announcement.getAdminUpdatedAt();
+        AnnouncementLifecycle lifecycleBefore = announcement.getLifecycle();
 
-        boolean result = announcement.updateFromLh(new LhAnnouncementValues(SOURCE_NAME, SOURCE_SUPPLY_TYPE,
-                SOURCE_RECRUITMENT_TYPE, SOURCE_POSTED, SOURCE_START, SOURCE_END, SOURCE_WINNER, SOURCE_URL));
+        boolean result = announcement.observeSource(source());
 
         assertThat(result).isEqualTo(changed);
-        assertThat(snapshot(announcement)).isEqualTo(expectedAfter(before, changed, LH_FIELDS, fields(kept)));
+        assertThat(snapshot(announcement)).isEqualTo(expectedAfter(before, changed, fields(kept)));
         assertThat(announcement.isSourceReviewRequired()).isEqualTo(review);
         assertThat(announcement.getAdminUpdatedAt()).isEqualTo(adminUpdatedBefore);
+        assertThat(announcement.getLifecycle()).isEqualTo(lifecycleBefore);
     }
 
-    /** SH·GH 공고는 미확정으로 들어오므로 미확정 공고를 바탕으로 상태를 얹고, 공개된 공고는 손대지 않은 공개 공고로 본다. */
-    @ParameterizedTest(name = "{0} {1}: 바뀜={2}, 검토={3}")
+    /** 원천이 모르는(null) 값은 따르는 공고에서도 지우지 않고, 확정 공고와 다르다고 보지도 않는다. 일정은 원천이 주는 묶음째 따른다. */
+    @ParameterizedTest(name = "{0}: 검토={1}")
     @CsvSource({
-            "UNCONFIRMED, UNTOUCHED,          true,  false",
-            "PUBLISHED,   UNTOUCHED,          false, true",
-            "UNCONFIRMED, ADMIN_REVISED,      false, true",
-            "UNCONFIRMED, SUPPLY_CONFIRMED,   false, true",
-            // 접수 기간 확인은 공고명·게시일·원문 URL을 지키지 않는다.
-            "UNCONFIRMED, SCHEDULE_REVIEWED,  true,  false",
-            "UNCONFIRMED, TRASHED,            false, false"
+            "UNTOUCHED,        false",
+            "ADMIN_REVISED,    false",
+            "PUBLISHED,        false"
     })
-    void SH_GH_원천_기본정보(Base base, State state, boolean changed, boolean review) {
-        Announcement announcement = build(base, state);
-        Map<Field, Object> before = snapshotBeforeSource(announcement, AGENCY_BASIC_FIELDS);
-        Instant adminUpdatedBefore = announcement.getAdminUpdatedAt();
+    void 원천이_모르는_값은_지우지도_다르다고_보지도_않는다(State state, boolean review) {
+        Announcement announcement = build(state);
+        Map<Field, Object> before = snapshot(announcement);
 
-        boolean result = announcement.updateFromAgencySource(SOURCE_NAME, SOURCE_POSTED, SOURCE_URL);
+        boolean result = announcement.observeSource(new AgencyAnnouncementSnapshot(null, null, null, null, null,
+                null, null));
 
-        assertThat(result).isEqualTo(changed);
-        assertThat(snapshot(announcement)).isEqualTo(expectedAfter(before, changed, AGENCY_BASIC_FIELDS, Set.of()));
+        assertThat(result).isFalse();
+        assertThat(snapshot(announcement)).isEqualTo(before);
         assertThat(announcement.isSourceReviewRequired()).isEqualTo(review);
-        assertThat(announcement.getAdminUpdatedAt()).isEqualTo(adminUpdatedBefore);
     }
 
-    @ParameterizedTest(name = "{0} {1}: 바뀜={2}, 검토={3}")
-    @CsvSource({
-            "UNCONFIRMED, UNTOUCHED,          true,  false",
-            "PUBLISHED,   UNTOUCHED,          false, true",
-            "UNCONFIRMED, ADMIN_REVISED,      false, true",
-            "UNCONFIRMED, SUPPLY_CONFIRMED,   false, true",
-            // SH·GH는 접수 기간을 확인하면 당첨자 발표일까지 일정 전체를 지킨다.
-            "UNCONFIRMED, SCHEDULE_REVIEWED,  false, true",
-            "UNCONFIRMED, TRASHED,            false, false"
-    })
-    void SH_GH_원천_일정(Base base, State state, boolean changed, boolean review) {
-        Announcement announcement = build(base, state);
-        Map<Field, Object> before = snapshotBeforeSource(announcement, SCHEDULE_FIELDS);
-        Instant adminUpdatedBefore = announcement.getAdminUpdatedAt();
+    @Test
+    void 원천을_따르는_공고는_원천이_읽지_못한_일정을_비우고_시작이_종료보다_늦은_기간은_읽지_못한_것으로_본다() {
+        Announcement announcement = build(State.UNTOUCHED);
 
-        boolean result = announcement.observeSourceSchedule(SOURCE_START, SOURCE_END, SOURCE_WINNER);
+        boolean result = announcement.observeSource(new AgencyAnnouncementSnapshot(null, null, null, null, null,
+                new AgencyAnnouncementSnapshot.Schedule(SOURCE_END, SOURCE_START, SOURCE_WINNER), null));
 
-        assertThat(result).isEqualTo(changed);
-        assertThat(snapshot(announcement)).isEqualTo(expectedAfter(before, changed, SCHEDULE_FIELDS, Set.of()));
-        assertThat(announcement.isSourceReviewRequired()).isEqualTo(review);
-        assertThat(announcement.getAdminUpdatedAt()).isEqualTo(adminUpdatedBefore);
-    }
-
-    @ParameterizedTest(name = "{0} {1}: 바뀜={2}, 검토={3}")
-    @CsvSource({
-            "UNCONFIRMED, UNTOUCHED,          true,  false",
-            "PUBLISHED,   UNTOUCHED,          false, true",
-            "UNCONFIRMED, ADMIN_REVISED,      false, true",
-            "UNCONFIRMED, SUPPLY_CONFIRMED,   false, true",
-            // 접수 기간 확인은 공급유형을 지키지 않는다.
-            "UNCONFIRMED, SCHEDULE_REVIEWED,  true,  false",
-            "UNCONFIRMED, TRASHED,            false, false"
-    })
-    void SH_GH_원천_공급유형(Base base, State state, boolean changed, boolean review) {
-        Announcement announcement = build(base, state);
-        Map<Field, Object> before = snapshotBeforeSource(announcement, SUPPLY_TYPE_FIELDS);
-        Instant adminUpdatedBefore = announcement.getAdminUpdatedAt();
-
-        boolean result = announcement.observeSourceSupplyType(SOURCE_SUPPLY_TYPE);
-
-        assertThat(result).isEqualTo(changed);
-        assertThat(snapshot(announcement)).isEqualTo(expectedAfter(before, changed, SUPPLY_TYPE_FIELDS, Set.of()));
-        assertThat(announcement.isSourceReviewRequired()).isEqualTo(review);
-        assertThat(announcement.getAdminUpdatedAt()).isEqualTo(adminUpdatedBefore);
+        assertThat(result).isTrue();
+        assertThat(announcement.getApplicationStartDate()).isNull();
+        assertThat(announcement.getApplicationEndDate()).isNull();
+        assertThat(announcement.getWinnerAnnouncementDate()).isEqualTo(SOURCE_WINNER);
     }
 
     /** 정정·취소공고를 원공고에 잇는 것은 관리자가 고치거나 휴지통에 넣은 공고만 건너뛴다. 정본 확정은 막지 않는다. */
@@ -150,64 +107,70 @@ class AnnouncementSourceObservationTest {
             "ADMIN_REVISED,      false",
             "SUPPLY_CONFIRMED,   true",
             "SCHEDULE_REVIEWED,  true",
+            "PUBLISHED,          true",
             "TRASHED,            false"
     })
     void 정정공고_연결(State state, boolean linked) {
         Announcement original = announcement().build();
-        Announcement revision = build(Base.PUBLISHED, state);
+        Announcement revision = build(state);
 
         assertThat(revision.linkRevision(original, AnnouncementPublicationType.CORRECTION)).isEqualTo(linked);
         assertThat(revision.getPreviousAnnouncement() == original).isEqualTo(linked);
     }
 
-    /** LH 상세의 정정 사유는 관리자가 고칠 수 없는 값이라 정본만 확정한 공고에서도 원천을 따른다. */
+    /** 원천 정정 사유는 관리자가 고칠 수 없는 값이라 관리자가 기본정보를 고친 공고와 휴지통 공고만 빼고 원천을 따른다. */
     @ParameterizedTest(name = "{0}: 정정 사유를 따름={1}")
     @CsvSource({
             "UNTOUCHED,          true",
             "ADMIN_REVISED,      false",
             "SUPPLY_CONFIRMED,   true",
             "SCHEDULE_REVIEWED,  true",
+            "PUBLISHED,          true",
             "TRASHED,            false"
     })
-    void LH_정정_사유(State state, boolean follows) {
-        Announcement announcement = build(Base.PUBLISHED, state);
+    void 원천_정정_사유(State state, boolean follows) {
+        Announcement announcement = build(state);
 
-        announcement.enrichFromLh("P1", "원천 정정 사유");
+        announcement.observeSource(new AgencyAnnouncementSnapshot(null, null, null, null, null, null,
+                "원천 정정 사유"));
 
         assertThat("원천 정정 사유".equals(announcement.getCorrectionCancellationReason())).isEqualTo(follows);
+        assertThat(announcement.isSourceReviewRequired()).isFalse();
     }
 
     /**
      * 원천이 지금 값과 같은 값을 주면 보호된 공고라도 원천 확인을 켜지 않는다. 같은지 비교하지 않고 보호 상태면 늘 표시하면, 정제할 때마다
      * 관리자가 고치거나 정본을 확정한 공고가 모두 검토 대상이 된다.
      */
-    @ParameterizedTest(name = "{0} / {1} {2}")
-    @CsvSource({
-            "LH_VALUES,     PUBLISHED,   UNTOUCHED",
-            "LH_VALUES,     PUBLISHED,   ADMIN_REVISED",
-            "LH_VALUES,     PUBLISHED,   SUPPLY_CONFIRMED",
-            "AGENCY_NAME,   PUBLISHED,   UNTOUCHED",
-            "AGENCY_NAME,   UNCONFIRMED, ADMIN_REVISED",
-            "AGENCY_NAME,   UNCONFIRMED, SUPPLY_CONFIRMED",
-            "SCHEDULE,      PUBLISHED,   UNTOUCHED",
-            "SCHEDULE,      UNCONFIRMED, ADMIN_REVISED",
-            "SCHEDULE,      UNCONFIRMED, SUPPLY_CONFIRMED",
-            "SCHEDULE,      UNCONFIRMED, SCHEDULE_REVIEWED",
-            "SUPPLY_TYPE,   PUBLISHED,   UNTOUCHED",
-            "SUPPLY_TYPE,   UNCONFIRMED, ADMIN_REVISED",
-            "SUPPLY_TYPE,   UNCONFIRMED, SUPPLY_CONFIRMED"
-    })
-    void 원천이_지금_값과_같으면_바꾸지도_원천_확인을_켜지도_않는다(SameSource method, Base base, State state) {
-        Announcement announcement = build(base, state);
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"UNTOUCHED", "SCHEDULE_REVIEWED", "ADMIN_REVISED", "SUPPLY_CONFIRMED", "PUBLISHED"})
+    void 원천이_지금_값과_같으면_바꾸지도_원천_확인을_켜지도_않는다(State state) {
+        Announcement announcement = build(state);
 
-        boolean result = method.observe(announcement);
+        boolean result = announcement.observeSource(new AgencyAnnouncementSnapshot(announcement.getName(),
+                announcement.getPostedDate(), announcement.getOriginalUrl(), announcement.getSupplyType(),
+                announcement.getRecruitmentType(), new AgencyAnnouncementSnapshot.Schedule(
+                        announcement.getApplicationStartDate(), announcement.getApplicationEndDate(),
+                        announcement.getWinnerAnnouncementDate()), null));
 
         assertThat(result).isFalse();
         assertThat(announcement.isSourceReviewRequired()).isFalse();
     }
 
-    private static Announcement build(Base base, State state) {
-        return state.apply(base.apply(announcement())).build();
+    private static AgencyAnnouncementSnapshot source() {
+        return new AgencyAnnouncementSnapshot(SOURCE_NAME, SOURCE_POSTED, SOURCE_URL, SOURCE_SUPPLY_TYPE,
+                SOURCE_RECRUITMENT_TYPE, new AgencyAnnouncementSnapshot.Schedule(SOURCE_START, SOURCE_END,
+                SOURCE_WINNER), null);
+    }
+
+    /** 미확정 바탕은 모집유형이 비어 있으므로 원천과 다른 값을 넣어, 모집유형을 따르는지도 보이게 한다. */
+    private static Announcement build(State state) {
+        Announcement announcement = state.apply(announcement()).build();
+        if (announcement.getRecruitmentType() == null) {
+            ReflectionTestUtils.setField(announcement, "recruitmentType",
+                    RecruitmentType.NEW);
+        }
+        return announcement;
     }
 
     private static Map<Field, Object> snapshot(Announcement announcement) {
@@ -219,22 +182,21 @@ class AnnouncementSourceObservationTest {
     }
 
     /** 갱신 전 값을 떠 두고, 갱신 대상 필드가 원천 값과 이미 같아 바뀜을 가려내지 못하는 데이터가 아닌지 먼저 확인한다. */
-    private static Map<Field, Object> snapshotBeforeSource(Announcement announcement, Set<Field> targets) {
+    private static Map<Field, Object> snapshotBeforeSource(Announcement announcement) {
         Map<Field, Object> before = snapshot(announcement);
-        for (Field field : targets) {
+        for (Field field : SOURCE_FIELDS) {
             assertThat(before.get(field)).as("%s 갱신 전 값", field).isNotEqualTo(field.source);
         }
         return before;
     }
 
     /** 바뀜이면 대상 필드 중 지키는 필드만 빼고 원천 값이 되고, 그 밖의 필드는 모두 갱신 전 값 그대로다. */
-    private static Map<Field, Object> expectedAfter(Map<Field, Object> before, boolean changed, Set<Field> targets,
-            Set<Field> kept) {
+    private static Map<Field, Object> expectedAfter(Map<Field, Object> before, boolean changed, Set<Field> kept) {
         Map<Field, Object> expected = new EnumMap<>(before);
         if (!changed) {
             return expected;
         }
-        for (Field field : targets) {
+        for (Field field : SOURCE_FIELDS) {
             if (!kept.contains(field)) {
                 expected.put(field, field.source);
             }
@@ -251,10 +213,7 @@ class AnnouncementSourceObservationTest {
         return fields;
     }
 
-    /**
-     * 원천 갱신 전후로 비교하는 공고 필드와 이 테스트가 원천 값으로 넣는 값이다. 원천 값이 없는(null) 필드는 어떤 원천 갱신도 바꾸면 안 되는
-     * 필드다.
-     */
+    /** 원천 반영 전후로 비교하는 공고 필드와 원천 값이다. 원천 값이 없는(null) 필드는 원천 반영이 바꾸면 안 되는 필드다. */
     enum Field {
         NAME(Announcement::getName, SOURCE_NAME),
         SUPPLY_TYPE(Announcement::getSupplyType, SOURCE_SUPPLY_TYPE),
@@ -282,63 +241,14 @@ class AnnouncementSourceObservationTest {
         }
     }
 
-    enum SameSource {
-        LH_VALUES {
-            @Override
-            boolean observe(Announcement announcement) {
-                return announcement.updateFromLh(new LhAnnouncementValues(announcement.getName(),
-                        announcement.getSupplyType(), announcement.getRecruitmentType(), announcement.getPostedDate(),
-                        announcement.getApplicationStartDate(), announcement.getApplicationEndDate(),
-                        announcement.getWinnerAnnouncementDate(), announcement.getOriginalUrl()));
-            }
-        },
-        AGENCY_NAME {
-            @Override
-            boolean observe(Announcement announcement) {
-                return announcement.updateFromAgencySource(announcement.getName(), announcement.getPostedDate(),
-                        announcement.getOriginalUrl());
-            }
-        },
-        SCHEDULE {
-            @Override
-            boolean observe(Announcement announcement) {
-                return announcement.observeSourceSchedule(announcement.getApplicationStartDate(),
-                        announcement.getApplicationEndDate(), announcement.getWinnerAnnouncementDate());
-            }
-        },
-        SUPPLY_TYPE {
-            @Override
-            boolean observe(Announcement announcement) {
-                return announcement.observeSourceSupplyType(announcement.getSupplyType());
-            }
-        };
-
-        abstract boolean observe(Announcement announcement);
-    }
-
-    /** 바탕 공고: LH처럼 공개 상태로 들어왔는지, SH·GH처럼 미확정으로 들어왔는지. */
-    enum Base {
-        PUBLISHED(fixture -> fixture),
-        UNCONFIRMED(AnnouncementFixture::unconfirmed);
-
-        private final UnaryOperator<AnnouncementFixture> change;
-
-        Base(UnaryOperator<AnnouncementFixture> change) {
-            this.change = change;
-        }
-
-        AnnouncementFixture apply(AnnouncementFixture fixture) {
-            return change.apply(fixture);
-        }
-    }
-
-    /** 바탕 공고에 얹는 보호 상태. */
+    /** 공고 상태. 공개(확정)만 공개 공고로 만들고 나머지는 원천처럼 미확정으로 들어온 공고에 얹는다. */
     enum State {
-        UNTOUCHED(fixture -> fixture),
-        ADMIN_REVISED(AnnouncementFixture::adminRevised),
-        SUPPLY_CONFIRMED(AnnouncementFixture::supplyConfirmed),
-        SCHEDULE_REVIEWED(AnnouncementFixture::applicationPeriodConfirmed),
-        TRASHED(AnnouncementFixture::trashed);
+        UNTOUCHED(AnnouncementFixture::unconfirmed),
+        SCHEDULE_REVIEWED(fixture -> fixture.unconfirmed().applicationPeriodConfirmed()),
+        ADMIN_REVISED(fixture -> fixture.unconfirmed().adminRevised()),
+        SUPPLY_CONFIRMED(fixture -> fixture.unconfirmed().supplyConfirmed()),
+        PUBLISHED(fixture -> fixture),
+        TRASHED(fixture -> fixture.unconfirmed().trashed());
 
         private final UnaryOperator<AnnouncementFixture> change;
 

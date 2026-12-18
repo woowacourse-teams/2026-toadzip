@@ -2,6 +2,7 @@ package com.toadzip.backend.ingest.lh.enrichment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
@@ -50,7 +51,7 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
         entityManager.clear();
 
         Announcement stored = repository.findById(reviewed.getId()).orElseThrow();
-        stored.enrichFromLh("2015122300020856", "자동 원천 문구");
+        stored.observeSource(new AgencyAnnouncementSnapshot(null, null, null, null, null, null, "자동 원천 문구"));
         writer.write(stored, new LhAnnouncementEnrichmentData(
                 "2015122300020856", "자동 원천 문구", List.of(), List.of()));
         entityManager.flush();

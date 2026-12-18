@@ -1,7 +1,7 @@
 package com.toadzip.backend.announcement.repository;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementReleaseStatus;
+import com.toadzip.backend.announcement.domain.AnnouncementLifecycle;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
@@ -73,7 +73,12 @@ public interface AnnouncementRepository extends JpaRepository<Announcement, Long
 
     boolean existsByOriginalUrl(String originalUrl);
 
-    boolean existsByIdAndReleaseStatus(long id, AnnouncementReleaseStatus releaseStatus);
+    boolean existsByIdAndLifecycle(long id, AnnouncementLifecycle lifecycle);
+
+    /** 사용자에게 보이는(확정·공개) 공고인지. */
+    default boolean existsPublishedById(long id) {
+        return existsByIdAndLifecycle(id, AnnouncementLifecycle.CONFIRMED);
+    }
 
     boolean existsByPreviousAnnouncementAndAdminDeletedFalse(Announcement previousAnnouncement);
 

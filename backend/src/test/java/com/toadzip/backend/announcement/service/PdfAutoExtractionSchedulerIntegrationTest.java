@@ -352,7 +352,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         Candidate candidate = fixture.candidate();
         Announcement notice = candidate.notice();
         if (scenario.equals("published")) {
-            jdbc.sql("UPDATE announcements SET release_status='PUBLISHED' WHERE id=?").param(notice.getId()).update();
+            jdbc.sql("UPDATE announcements SET lifecycle_state = 'CONFIRMED' WHERE id=?").param(notice.getId()).update();
         }
         ObjectNode tree = fixture.passedExtraction(candidate);
         if (scenario.equals("conflict")) {
@@ -1104,7 +1104,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     void 이미_공개된_공고는_신청자격을_함께_공개하지_못해도_공급표를_확정하고_신청자격만_검수로_남긴다(String scenario) {
         Candidate candidate = fixture.candidate();
         long id = candidate.notice().getId();
-        change(id, "release_status = 'PUBLISHED'");
+        change(id, "lifecycle_state = 'CONFIRMED'");
         ObjectNode tree = fixture.passedExtraction(candidate);
         if (scenario.equals("extractionMissing")) {
             tree.withObject("publicationReview").put("eligibilityPublishable", false);

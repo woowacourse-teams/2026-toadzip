@@ -4,8 +4,8 @@ import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
 import java.util.List;
@@ -14,29 +14,29 @@ import org.junit.jupiter.api.Test;
 class AnnouncementSourceUpdateTest {
 
     @Test
-    void LH_원천에서_바뀐_공고_정보를_갱신하고_같은_값이면_갱신하지_않으며_접수처는_그대로_둔다() {
-        ReceptionPlace place = receptionPlace();
-        Announcement announcement = announcement("기존 공고명", List.of(place));
-        LhAnnouncementValues changed = changedValues();
+    void 미확정_공고는_원천에서_바뀐_공고_정보를_따르고_같은_값이면_갱신하지_않으며_접수처는_그대로_둔다() {
+        Announcement announcement = unconfirmed();
+        List<ReceptionPlace> places = announcement.getReceptionPlaces();
+        AgencyAnnouncementSnapshot changed = changedSnapshot();
 
-        assertThat(announcement.updateFromLh(changed)).isTrue();
+        assertThat(announcement.observeSource(changed)).isTrue();
 
         assertThat(announcement.getName()).isEqualTo("변경 공고명");
         assertThat(announcement.getRecruitmentType()).isEqualTo(RecruitmentType.WAITLIST);
         assertThat(announcement.getPostedDate()).isEqualTo(LocalDate.of(2026, 8, 2));
         assertThat(announcement.getApplicationEndDate()).isEqualTo(LocalDate.of(2026, 8, 15));
         assertThat(announcement.getOriginalUrl()).isEqualTo("https://example.com/announcements/changed");
-        assertThat(announcement.getReceptionPlaces()).containsExactly(place);
-        assertThat(announcement.updateFromLh(changed)).isFalse();
+        assertThat(announcement.getReceptionPlaces()).isEqualTo(places);
+        assertThat(announcement.observeSource(changed)).isFalse();
         assertThat(announcement.isSourceReviewRequired()).isFalse();
     }
 
     @Test
-    void 정본을_확정한_공고는_LH_원천_값이_달라도_덮지_않고_원천_확인을_켠다() {
+    void 정본을_확정한_공고는_원천_값이_달라도_덮지_않고_원천_확인을_켠다() {
         Announcement announcement = announcement("기존 공고명");
         announcement.confirmSupply(FIXED_NOW);
 
-        assertThat(announcement.updateFromLh(changedValues())).isFalse();
+        assertThat(announcement.observeSource(changedSnapshot())).isFalse();
 
         assertThat(announcement.getName()).isEqualTo("기존 공고명");
         assertThat(announcement.getApplicationEndDate()).isEqualTo(LocalDate.of(2026, 8, 14));
@@ -44,20 +44,30 @@ class AnnouncementSourceUpdateTest {
     }
 
     @Test
-    void LH_보강은_LH_공고_ID와_정정_사유만_채우고_접수처는_그대로_둔다() {
+    void 원천_정정_사유를_따르고_원천이_사유를_주지_않으면_있던_사유를_두며_접수처는_그대로_둔다() {
         ReceptionPlace online = receptionPlace();
         ReceptionPlace visit = ReceptionPlace.create("견본주택", ReceptionMethod.VISIT, "서울시 1", null, null);
         Announcement announcement = announcement("기존 공고명", List.of(online, visit));
 
-        assertThat(announcement.enrichFromLh("PAN-1", "접수 기간 정정")).isTrue();
+        announcement.observeSource(reasonOnly("접수 기간 정정"));
 
-        assertThat(announcement.getLhPanId()).isEqualTo("PAN-1");
         assertThat(announcement.getCorrectionCancellationReason()).isEqualTo("접수 기간 정정");
         assertThat(announcement.getReceptionPlaces()).containsExactly(online, visit);
-        // 같은 값으로 다시 보강하면 바꾸지 않고, LH가 사유를 주지 않으면 있던 사유를 둔다.
-        assertThat(announcement.enrichFromLh("PAN-1", "접수 기간 정정")).isFalse();
-        assertThat(announcement.enrichFromLh("PAN-1", null)).isFalse();
+        announcement.observeSource(reasonOnly(null));
         assertThat(announcement.getCorrectionCancellationReason()).isEqualTo("접수 기간 정정");
+    }
+
+    @Test
+    void LH_원천으로_만든_공고는_미확정이고_LH_공고_ID를_남긴다() {
+        Announcement announcement = Announcement.createFromSource(SourceKey.lh("PAN-1"), AgencyCode.LH,
+                changedSnapshot());
+
+        assertThat(announcement.getLifecycle()).isEqualTo(AnnouncementLifecycle.UNCONFIRMED);
+        assertThat(announcement.isPublished()).isFalse();
+        assertThat(announcement.getLhPanId()).isEqualTo("PAN-1");
+        assertThat(announcement.origin()).isEqualTo(AnnouncementOrigin.LH_SOURCE);
+        assertThat(announcement.getName()).isEqualTo("변경 공고명");
+        assertThat(announcement.getWinnerAnnouncementDate()).isEqualTo(LocalDate.of(2026, 9, 2));
     }
 
     @Test
@@ -65,10 +75,10 @@ class AnnouncementSourceUpdateTest {
         Announcement announcement = announcement("기존 공고명");
         announcement.confirmSupply(FIXED_NOW);
 
-        assertThat(announcement.enrichFromLh("PAN-1", null)).isFalse();
+        assertThat(announcement.observeSource(reasonOnly(null))).isFalse();
         assertThat(announcement.isSourceReviewRequired()).isFalse();
 
-        assertThat(announcement.enrichFromLh("PAN-1", "접수 기간 정정")).isTrue();
+        announcement.observeSource(reasonOnly("접수 기간 정정"));
         assertThat(announcement.getCorrectionCancellationReason()).isEqualTo("접수 기간 정정");
         assertThat(announcement.isSourceReviewRequired()).isFalse();
     }
@@ -81,13 +91,13 @@ class AnnouncementSourceUpdateTest {
         announcement.confirmSupply(FIXED_NOW);
 
         // 정제는 기관 값이 저장값과 다르면 원천 확인을 켠 뒤 마지막에 원천 지문을 남긴다.
-        assertThat(announcement.updateFromLh(changedValues())).isFalse();
+        assertThat(announcement.observeSource(changedSnapshot())).isFalse();
         assertThat(announcement.isSourceReviewRequired()).isTrue();
         announcement.observeSourceValues(List.of("접수 8월 10일"));
 
         assertThat(announcement.isSourceReviewRequired()).isFalse();
 
-        announcement.updateFromLh(changedValues());
+        announcement.observeSource(changedSnapshot());
         announcement.observeSourceValues(List.of("접수 8월 12일"));
 
         assertThat(announcement.isSourceReviewRequired()).isTrue();
@@ -119,10 +129,27 @@ class AnnouncementSourceUpdateTest {
         assertThatThrownBy(() -> announcement.acknowledgeSourceReview(FIXED_NOW)).isInstanceOf(IllegalStateException.class);
     }
 
-    private static LhAnnouncementValues changedValues() {
-        return new LhAnnouncementValues("변경 공고명", RentalType.NATIONAL_RENTAL, RecruitmentType.WAITLIST,
-                LocalDate.of(2026, 8, 2), LocalDate.of(2026, 8, 11), LocalDate.of(2026, 8, 15),
-                LocalDate.of(2026, 9, 2), "https://example.com/announcements/changed");
+    private static AgencyAnnouncementSnapshot changedSnapshot() {
+        return new AgencyAnnouncementSnapshot("변경 공고명", LocalDate.of(2026, 8, 2),
+                "https://example.com/announcements/changed", RentalType.NATIONAL_RENTAL, RecruitmentType.WAITLIST,
+                new AgencyAnnouncementSnapshot.Schedule(LocalDate.of(2026, 8, 11), LocalDate.of(2026, 8, 15),
+                        LocalDate.of(2026, 9, 2)), null);
+    }
+
+    private static AgencyAnnouncementSnapshot reasonOnly(String reason) {
+        return new AgencyAnnouncementSnapshot(null, null, null, null, null, null, reason);
+    }
+
+    private Announcement unconfirmed() {
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("SH:1")
+                .name("기존 공고명")
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/1")
+                .unconfirmed()
+                .build();
     }
 
     private Announcement announcement(String name) {

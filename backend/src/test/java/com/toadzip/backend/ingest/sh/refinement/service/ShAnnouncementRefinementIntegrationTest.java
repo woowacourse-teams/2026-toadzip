@@ -180,7 +180,7 @@ class ShAnnouncementRefinementIntegrationTest {
 
         jdbc.update("""
                 UPDATE announcements SET application_schedule_reviewed = false, source_review_required = false,
-                    release_status = 'PUBLISHED',
+                    lifecycle_state = 'CONFIRMED',
                     supply_type = 'HAPPY_HOUSING', recruitment_type = 'NEW'
                 WHERE source_announcement_identifier = 'SH:100'
                 """);
@@ -195,7 +195,7 @@ class ShAnnouncementRefinementIntegrationTest {
         setBody(SCHEDULE);
         ShRefinementTestSupport.refineAll(refinement, sources);
         jdbc.update("""
-                UPDATE announcements SET release_status = 'PUBLISHED', supply_type = 'HAPPY_HOUSING',
+                UPDATE announcements SET lifecycle_state = 'CONFIRMED', supply_type = 'HAPPY_HOUSING',
                     recruitment_type = 'NEW' WHERE source_announcement_identifier = 'SH:100'
                 """);
 

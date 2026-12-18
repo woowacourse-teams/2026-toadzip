@@ -191,7 +191,7 @@ class ComplexDetailQueryRepositoryTest {
         entityManager.persist(unconfirmed);
         persistSupplyRow(unconfirmed, complex, housingType, "unconfirmed-row", 1);
         entityManager.flush();
-        entityManager.createNativeQuery("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = :id")
+        entityManager.createNativeQuery("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = :id")
                 .setParameter("id", correction.getId()).executeUpdate();
 
         List<CurrentAnnouncementRow> rows = repository.findCurrentAnnouncements(complex.getId(), TODAY);

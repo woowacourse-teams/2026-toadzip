@@ -80,7 +80,7 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
     @Test
     void 공개_전_공고는_저장만_하고_그_이유를_알린다() throws Exception {
         long announcement = notice(true);
-        jdbc.update("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = ?", announcement);
+        jdbc.update("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = ?", announcement);
 
         JsonNode created = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk()));
 
@@ -96,7 +96,7 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
     void 초안이_있으면_그_초안의_버전으로만_다시_만든다() throws Exception {
         // 공개 전 공고는 초안으로 남으므로, 다시 적용할 때 그 초안의 버전을 맞춰야 한다.
         long announcement = notice(true);
-        jdbc.update("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = ?", announcement);
+        jdbc.update("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = ?", announcement);
         JsonNode first = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk())).path("ruleSet");
 
         fromExtraction(announcement, SHA, null, 0).andExpect(status().isConflict());

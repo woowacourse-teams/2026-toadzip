@@ -88,7 +88,7 @@ class UnconfirmedAnnouncementIntegrationTest {
                 .winnerAnnouncementDate(date.plusDays(30))
                 .originalUrl("https://example.com/sh/900002")
                 .build());
-        jdbc.update("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
+        jdbc.update("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
         entityManager.clear();
 
         mvc.perform(get("/api/v1/announcements/" + announcement.getId())).andExpect(status().isNotFound());
@@ -286,7 +286,7 @@ class UnconfirmedAnnouncementIntegrationTest {
 
     private Announcement unconfirmedWithValues() {
         Announcement announcement = new NotificationFixtures(entityManager, jdbc).announcement();
-        jdbc.update("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
+        jdbc.update("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
         entityManager.clear();
         return announcement;
     }

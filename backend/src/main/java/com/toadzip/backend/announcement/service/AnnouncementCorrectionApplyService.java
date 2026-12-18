@@ -5,7 +5,6 @@ import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrectio
 import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrection.EligibilityResult;
 import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrection.Workspace;
 import com.toadzip.backend.announcement.exception.AnnouncementEligibilityUnavailableException;
-import com.toadzip.backend.announcement.domain.AnnouncementReleaseStatus;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.eligibility.dto.EligibilityRequests.DraftFromExtraction;
 import com.toadzip.backend.eligibility.dto.EligibilityResponses.ExtractionDraft;
@@ -79,7 +78,7 @@ public class AnnouncementCorrectionApplyService {
 
     /** 엔티티를 올리지 않고 묻는다. 올리면 보정 적용의 잠금 조회가 이 읽기 때의 공고 상태를 그대로 쓸 수 있다. */
     private boolean published(long id) {
-        return announcements.existsByIdAndReleaseStatus(id, AnnouncementReleaseStatus.PUBLISHED);
+        return announcements.existsPublishedById(id);
     }
 
     /** 최신 PDF 추출로 신청자격을 만들어 반영한다. 적용한 공급행이 바뀌었을 수 있어 이미 있는 초안도 바꾼다. */

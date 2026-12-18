@@ -58,7 +58,7 @@ class AnnouncementSupplyConfirmationTest {
     @Test
     void LH_공고_ID가_붙으면_처음_만든_원천과_관계없이_LH_원천_공고다() {
         Announcement admin = announcement("ADMIN_ENTRY-ANNOUNCEMENT-a");
-        admin.enrichFromLh("P2", null);
+        AnnouncementFixture.followLh(admin, "P2");
         assertThat(admin.origin()).isEqualTo(AnnouncementOrigin.LH_SOURCE);
     }
 

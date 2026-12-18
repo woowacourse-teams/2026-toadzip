@@ -3,6 +3,7 @@ package com.toadzip.backend.announcement.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
@@ -36,10 +37,11 @@ class AnnouncementRevisionLinkTest {
     }
 
     private Announcement revision(long id, String panId) {
-        Announcement announcement = Announcement.createFromLh(panId, new LhAnnouncementValues(
-                "[정정공고] 동탄 행복주택 입주자 모집", RentalType.HAPPY_HOUSING, RecruitmentType.NEW,
-                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 5),
-                LocalDate.of(2026, 11, 20), "https://apply.lh.or.kr/" + panId));
+        Announcement announcement = Announcement.createFromSource(SourceKey.lh(panId), AgencyCode.LH,
+                new AgencyAnnouncementSnapshot("[정정공고] 동탄 행복주택 입주자 모집", LocalDate.of(2026, 11, 1),
+                        "https://apply.lh.or.kr/" + panId, RentalType.HAPPY_HOUSING, RecruitmentType.NEW,
+                        new AgencyAnnouncementSnapshot.Schedule(LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 5),
+                                LocalDate.of(2026, 11, 20)), null));
         ReflectionTestUtils.setField(announcement, "id", id);
         return announcement;
     }

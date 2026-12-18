@@ -143,7 +143,7 @@ class GhAnnouncementRefinementIntegrationTest {
         collect(ROW);
         GhRefinementTestSupport.refineAll(refinement, sources);
         jdbc.update("""
-                UPDATE announcements SET release_status = 'PUBLISHED', supply_type = 'HAPPY_HOUSING',
+                UPDATE announcements SET lifecycle_state = 'CONFIRMED', supply_type = 'HAPPY_HOUSING',
                     recruitment_type = 'NEW', application_start_date = DATE '2026-07-20',
                     application_end_date = DATE '2026-07-22', winner_announcement_date = DATE '2026-09-01'
                 WHERE source_announcement_identifier = 'GH:801'
@@ -191,7 +191,7 @@ class GhAnnouncementRefinementIntegrationTest {
         GhRefinementTestSupport.refineAll(refinement, sources);
         // 필드를 고치지 않고 공개만 한 공고(관리자 수정 표시 없음)도 정제가 덮지 않아야 한다.
         jdbc.update("""
-                UPDATE announcements SET release_status = 'PUBLISHED', supply_type = 'NATIONAL_RENTAL',
+                UPDATE announcements SET lifecycle_state = 'CONFIRMED', supply_type = 'NATIONAL_RENTAL',
                     recruitment_type = 'NEW', application_start_date = DATE '2026-07-20',
                     application_end_date = DATE '2026-07-22', winner_announcement_date = DATE '2026-09-01'
                 WHERE source_announcement_identifier = 'GH:801'
