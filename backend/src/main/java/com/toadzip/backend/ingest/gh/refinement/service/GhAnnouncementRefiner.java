@@ -64,7 +64,7 @@ public class GhAnnouncementRefiner {
         GhAnnouncementTranslation translation = translator.translate(source);
         Result result = refiner.refine(Source.board(SourceKey.parse(source.getSourceKey()), AgencyCode.GH,
                 translation.snapshot(), translation.attachments(), RevisionRule.GH));
-        BoardRefinementOutcome outcome = result.toBoardOutcome(attempt);
+        BoardRefinementOutcome outcome = attempt.outcomeOf(result);
         if (result.announcement() != null && translation.districts() != null) {
             complexLinker.observe(result.announcement(), translation.districts(),
                     Optional.ofNullable(translation.snapshot().supplyType()), index);
