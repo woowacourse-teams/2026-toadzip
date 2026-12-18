@@ -49,6 +49,20 @@ class LhAnnouncementTranslatorTest {
         assertThat(closingOn20.snapshot().fingerprintValues()).isNotEqualTo(closingOn25.snapshot().fingerprintValues());
     }
 
+    /** 저장된 원천 지문과 같아야 하므로 구분자·항목 순서·일정 행 정렬을 값으로 고정한다. 바뀌면 모든 LH 공고의 원천 확인이 다시 켜진다. */
+    @Test
+    void 이미_저장된_원천_지문과_같은_값을_만든다() throws IOException {
+        LhAnnouncementTranslation translation = translator.translate(catalog("임대 모집", "2026.10.20"), details())
+                .orElseThrow();
+
+        assertThat(translation.snapshot().fingerprintValues()).containsExactly(
+                "임대 모집\u001f2026-09-01\u001fhttps://apply.lh.or.kr/100\u001fNATIONAL_RENTAL",
+                "APPLICATION\u001f접수\u001f2026-09-29T00:00\u001f2026-09-29T00:00\u001fnull",
+                "DOCUMENT_SUBMISSION\u001f서류제출\u001f2026-10-13T00:00\u001f2026-10-16T00:00\u001fnull",
+                "ETC\u001f서류제출 대상자 발표\u001f2026-10-13T00:00\u001f2026-10-13T00:00\u001fnull",
+                "WINNER_ANNOUNCEMENT\u001f당첨자 발표\u001f2027-01-15T00:00\u001f2027-01-15T00:00\u001fnull");
+    }
+
     @Test
     void 공고_값에_쓰지_않는_일정_행만_바뀌어도_지문이_달라진다() throws IOException {
         LhAnnouncementTranslation before = translator.translate(catalog("임대 모집", "2026.10.20"), details())
