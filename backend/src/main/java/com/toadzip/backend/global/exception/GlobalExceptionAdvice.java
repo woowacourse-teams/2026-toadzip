@@ -153,7 +153,10 @@ public class GlobalExceptionAdvice {
         return ResponseEntity.status(errorCode.status()).headers(exception.headers()).body(errorResponse);
     }
 
-    /** 관리자 데이터를 다른 화면이 먼저 바꿨다. 다시 조회하면 풀리는 충돌이라 규칙 위반(ADMIN_DATA_CONFLICT)과 code를 나눈다. */
+    /**
+     * 관리자 데이터를 다른 화면이 먼저 바꿨다. 다시 조회하면 풀리는 충돌이라 규칙 위반(ADMIN_DATA_CONFLICT)과 code를 나눈다.
+     * code는 DataChangeErrorCode.ADMIN_DATA_STALE과 같아야 한다. 화면이 두 경로를 같은 충돌로 안내한다.
+     */
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<ErrorResponse> handleOptimisticLockingFailure(
             ObjectOptimisticLockingFailureException exception,
