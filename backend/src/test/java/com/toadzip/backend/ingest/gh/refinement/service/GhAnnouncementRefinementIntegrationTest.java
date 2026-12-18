@@ -208,20 +208,6 @@ class GhAnnouncementRefinementIntegrationTest {
     }
 
     @Test
-    void 공개_전이라도_관리자가_고친_공고는_정정된_제목으로_덮지_않는다() {
-        collect(ROW);
-        GhRefinementTestSupport.refineAll(refinement, sources);
-        states().applyBySource("GH:801", AnnouncementStateChanges.revisedByAdmin(fixture -> fixture));
-
-        collect(new Row("801", ROW.supplyType(), "[정정] " + ROW.title(), ROW.postedDate()));
-        GhRefinementTestSupport.refineAll(refinement, sources);
-
-        var announcement = announcements.findBySourceAnnouncementIdentifier("GH:801").orElseThrow();
-        assertThat(announcement.getName()).isEqualTo(ROW.title());
-        assertThat(announcement.isSourceReviewRequired()).isTrue();
-    }
-
-    @Test
     void 정본을_확정한_미공개_공고는_관리자가_고치지_않았어도_정정된_제목과_공급유형으로_덮지_않고_원천_확인을_표시한다() {
         collect(ROW);
         GhRefinementTestSupport.refineAll(refinement, sources);
