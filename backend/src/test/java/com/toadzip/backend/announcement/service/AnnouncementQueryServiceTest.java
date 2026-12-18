@@ -827,7 +827,7 @@ class AnnouncementQueryServiceTest {
 
     private Announcement typeNameAnnouncement(RentalType supplyType) {
         return withId(AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("type-name-applicants")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-type-name-applicants")
                 .name("형명 표기 공고")
                 .supplyType(supplyType)
                 .recruitmentType(RecruitmentType.WAITLIST)
@@ -841,7 +841,7 @@ class AnnouncementQueryServiceTest {
     @Test
     void 접수처가_없는_공고_상세는_빈_접수처_목록을_반환한다() {
         Announcement announcement = withId(AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("without-reception-place")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-without-reception-place")
                 .name("접수처 없는 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
                 .postedDate(LocalDate.of(2026, 8, 1))
@@ -907,7 +907,7 @@ class AnnouncementQueryServiceTest {
             String reason
     ) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
                 .name(sourceIdentifier + " 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)

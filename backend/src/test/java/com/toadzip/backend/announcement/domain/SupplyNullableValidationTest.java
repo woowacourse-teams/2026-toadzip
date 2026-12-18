@@ -84,7 +84,7 @@ class SupplyNullableValidationTest {
 
     private Announcement createAnnouncement(BigDecimal actualCompetitionRate, BigDecimal predictedCompetitionRate) {
         return Announcement.create(
-                "source-announcement-id",
+                "ADMIN_ENTRY-source-announcement-id",
                 null,
                 null,
                 "행복주택 모집공고",

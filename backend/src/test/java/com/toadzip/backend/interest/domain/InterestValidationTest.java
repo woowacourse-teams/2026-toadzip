@@ -104,7 +104,7 @@ class InterestValidationTest {
 
     private Announcement createAnnouncement() {
         return announcement()
-                .sourceAnnouncementIdentifier("source-announcement-id")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-announcement-id")
                 .name("행복주택 모집공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
                 .postedDate(LocalDate.of(2026, 8, 1))

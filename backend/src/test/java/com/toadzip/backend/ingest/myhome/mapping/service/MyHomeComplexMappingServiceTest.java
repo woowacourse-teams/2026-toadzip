@@ -1024,7 +1024,7 @@ class MyHomeComplexMappingServiceTest {
 
     private Announcement announcement() {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("announcement-1")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-announcement-1")
                 .name("테스트 공고")
                 .postedDate(LocalDate.of(2026, 8, 1))
                 .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))

@@ -252,7 +252,7 @@ class InternalSearchRepositoryTest {
     private Announcement persistAnnouncement(String name, String suffix, LocalDate postedDate,
             LocalDate applicationEndDate, LocalDate winnerAnnouncementDate) {
         Announcement announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-" + suffix)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
                 .name(name)
                 .supplyType(RentalType.HAPPY_HOUSING)
                 .postedDate(postedDate)
@@ -311,7 +311,7 @@ class InternalSearchRepositoryTest {
             String suffix
     ) {
         Announcement announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-" + suffix)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
                 .revisionOf(previous, previous == null ? null : previous.getSourceAnnouncementIdentifier(),
                         AnnouncementPublicationType.fromStoredValue(status))
                 .name(name)

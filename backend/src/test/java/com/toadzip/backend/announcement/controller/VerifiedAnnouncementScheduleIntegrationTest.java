@@ -400,7 +400,7 @@ class VerifiedAnnouncementScheduleIntegrationTest {
 
     Announcement announcement(String panId) {
         return announcements.saveAndFlush(AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("review:" + panId)
+                .sourceAnnouncementIdentifier("LH:" + panId)
                 .name("공식 공고문 검토")
                 .recruitmentType(RecruitmentType.WAITLIST)
                 .postedDate(LocalDate.of(2026, 9, 1))

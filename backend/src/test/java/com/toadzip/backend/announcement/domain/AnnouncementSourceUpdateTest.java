@@ -131,7 +131,7 @@ class AnnouncementSourceUpdateTest {
 
     private Announcement announcement(String name, List<ReceptionPlace> places) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-announcement-id")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-announcement-id")
                 .name(name)
                 .postedDate(LocalDate.of(2026, 8, 1))
                 .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))

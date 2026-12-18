@@ -166,7 +166,7 @@ class AnnouncementValidationTest {
 
     private String[] validStringFields() {
         return new String[]{
-                "source-announcement-id",
+                "ADMIN_ENTRY-source-announcement-id",
                 "행복주택 모집공고",
                 "원공고",
                 "행복주택",

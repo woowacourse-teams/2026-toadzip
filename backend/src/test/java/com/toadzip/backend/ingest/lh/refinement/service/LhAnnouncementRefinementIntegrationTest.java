@@ -291,7 +291,7 @@ class LhAnnouncementRefinementIntegrationTest {
     void 같은_LH_공고_ID의_기존_공고를_ID_그대로_이어받고_준비_단지를_만든다() {
         Long existingId = computeInTransaction(() -> {
             Announcement existing = announcements.save(AnnouncementFixture.announcement()
-                    .sourceAnnouncementIdentifier("21026").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
+                    .sourceAnnouncementIdentifier("LH:21026").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
                     .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
                     .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
             existing.enrichFromLh("P1", null);
@@ -317,7 +317,7 @@ class LhAnnouncementRefinementIntegrationTest {
     void 정본을_확정한_공고는_LH_정제를_다시_해도_공급표를_바꾸지_않는다() {
         Long existingId = computeInTransaction(() -> {
             Announcement existing = announcements.save(AnnouncementFixture.announcement()
-                    .sourceAnnouncementIdentifier("21026").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
+                    .sourceAnnouncementIdentifier("LH:21026").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
                     .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
                     .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
             existing.enrichFromLh("P1", null);
@@ -438,7 +438,7 @@ class LhAnnouncementRefinementIntegrationTest {
     void 관리자가_휴지통에_넣은_LH_공고는_되살리거나_새로_만들지_않는다() {
         computeInTransaction(() -> {
             Announcement trashed = announcements.save(AnnouncementFixture.announcement()
-                    .sourceAnnouncementIdentifier("21026").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
+                    .sourceAnnouncementIdentifier("LH:21026").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
                     .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
                     .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
             trashed.enrichFromLh("P1", null);

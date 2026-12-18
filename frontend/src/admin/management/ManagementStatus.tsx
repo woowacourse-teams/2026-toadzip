@@ -9,7 +9,7 @@ export function PublicationType({ summary }: { summary: ManagementSummary }) {
   return <span>{publication[type]}</span>
 }
 
-const origins: Record<string, string> = { LH_SOURCE: '출처: LH 원천', ADMIN_ENTRY: '출처: 직접 등록', GH_SOURCE: '출처: GH 원천', SH_SOURCE: '출처: SH 원천', MYHOME_LEGACY: '출처: 마이홈(과거)' }
+const origins: Record<string, string> = { LH_SOURCE: '출처: LH 원천', ADMIN_ENTRY: '출처: 직접 등록', GH_SOURCE: '출처: GH 원천', SH_SOURCE: '출처: SH 원천' }
 const supplyStates = {
   unconfirmed: { label: '공급정보: 공고문 확인 전', title: '공고문으로 확인한 공급표가 아직 없어 사용자 화면에 공급정보가 보이지 않습니다. PDF 보정을 적용하거나 공급정보를 직접 추가해 저장하면 확정됩니다.' },
   confirmed: { label: '공급정보: 공고문 확정', title: '공고 공급표가 있습니다. 기관 공고 정제는 이 공급표를 바꾸지 않습니다.' },

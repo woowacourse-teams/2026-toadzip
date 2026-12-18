@@ -887,7 +887,7 @@ class AnnouncementApiIntegrationTest {
             String correctionReason
     ) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
                 .name(sourceIdentifier + " 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
@@ -917,7 +917,7 @@ class AnnouncementApiIntegrationTest {
             LocalDate applicationEndDate
     ) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
                 .name(name)
                 .supplyType(rentalType)

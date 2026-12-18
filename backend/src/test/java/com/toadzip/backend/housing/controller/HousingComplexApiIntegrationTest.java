@@ -1554,7 +1554,7 @@ class HousingComplexApiIntegrationTest {
             previousSourceIdentifier = previous.getSourceAnnouncementIdentifier();
         }
         Announcement announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-" + suffix)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
                 .revisionOf(previous, previousSourceIdentifier, AnnouncementPublicationType.fromStoredValue(status))
                 .name("공고 " + suffix)
                 .supplyType(RentalType.fromStoredValue(supplyType))

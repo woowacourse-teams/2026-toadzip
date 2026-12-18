@@ -59,9 +59,6 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @EntityListeners(AuditingEntityListener.class)
 public class Announcement {
 
-    /** LH 공고 정제가 새로 만든 공고의 원천 식별자 접두사. */
-    public static final String LH_SOURCE_IDENTIFIER_PREFIX = "LH:";
-
     @CreatedDate
     @Column(updatable = false)
     @ColumnDefault("CURRENT_TIMESTAMP")
@@ -212,6 +209,7 @@ public class Announcement {
             List<ReceptionPlace> receptionPlaces
     ) {
         validateNotBlank(sourceAnnouncementIdentifier, "원천 공고 식별자");
+        SourceKey.parse(sourceAnnouncementIdentifier);
         validateNotBlank(name, "공고명");
         validateRequired(status, "공고 상태");
         validateRevisionLink(status, previousAnnouncement);
@@ -369,6 +367,7 @@ public class Announcement {
             LocalDate postedDate, String originalUrl) {
         Announcement announcement = new Announcement();
         announcement.validateNotBlank(sourceAnnouncementIdentifier, "원천 공고 식별자");
+        SourceKey.parse(sourceAnnouncementIdentifier);
         announcement.validateNotBlank(name, "공고명");
         announcement.validateRequired(provider, "공급기관");
         announcement.validateRequired(postedDate, "게시일");
@@ -405,8 +404,16 @@ public class Announcement {
         return true;
     }
 
+    public SourceKey sourceKey() {
+        return SourceKey.parse(sourceAnnouncementIdentifier);
+    }
+
+    /** 공고 값의 출처. LH 공고 ID가 붙은 공고는 처음 만든 원천과 관계없이 LH 공고 정제가 이어받는 LH 원천 공고다. */
     public AnnouncementOrigin origin() {
-        return AnnouncementOrigin.of(sourceAnnouncementIdentifier, lhPanId);
+        if (lhPanId != null) {
+            return AnnouncementOrigin.of(SourceKey.lh(lhPanId));
+        }
+        return AnnouncementOrigin.of(sourceKey());
     }
 
     /** 공고 공급표(정본)가 쓰였음을 남긴다. 이미 확정한 공고는 처음 확정한 시각을 지킨다. */
@@ -422,7 +429,7 @@ public class Announcement {
 
     /** LH 공고목록·상세로 새 공고를 만든다. 원천 공고 식별자는 LH 공고 ID로 정하고 공급정보는 LH 원천 소유다. */
     public static Announcement createFromLh(String panId, LhAnnouncementValues values) {
-        Announcement announcement = new Announcement(LH_SOURCE_IDENTIFIER_PREFIX + panId, null, null, values.name(),
+        Announcement announcement = new Announcement(SourceKey.lh(panId).value(), null, null, values.name(),
                 AnnouncementPublicationType.ORIGINAL, values.supplyType(), values.recruitmentType(), AgencyCode.LH,
                 values.postedDate(), values.applicationStartDate(), values.applicationEndDate(),
                 values.winnerAnnouncementDate(), values.originalUrl(), null, 0, null, null, null);

@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.gh.collection.domain;
 
+import com.toadzip.backend.announcement.domain.SourceKey;
 import java.time.LocalDate;
 
 /** 구획(districts·reception·notice·otherNotes·attachments)이 null이면 이번 수집에서 읽지 못해 저장값을 덮지 않는다. */
@@ -25,6 +26,6 @@ public record GhAnnouncementSnapshot(
     }
 
     public String sourceKey() {
-        return "GH:" + pbancNo;
+        return SourceKey.gh(pbancNo).value();
     }
 }

@@ -165,16 +165,16 @@ class DomainJpaPersistenceTest {
                 null,
                 null,
                 null,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "원공고"
         );
         entityManager.persist(originalAnnouncement);
 
         Announcement firstCorrectedAnnouncement = createAnnouncement(
                 originalAnnouncement,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "접수일 변경",
-                "source-announcement-id-2",
+                "ADMIN_ENTRY-source-announcement-id-2",
                 "정정공고"
         );
         entityManager.persist(firstCorrectedAnnouncement);
@@ -182,9 +182,9 @@ class DomainJpaPersistenceTest {
 
         Announcement secondCorrectedAnnouncement = createAnnouncement(
                 originalAnnouncement,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "발표일 변경",
-                "source-announcement-id-3",
+                "ADMIN_ENTRY-source-announcement-id-3",
                 "정정공고"
         );
 
@@ -217,16 +217,16 @@ class DomainJpaPersistenceTest {
                 null,
                 null,
                 null,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "원공고"
         );
         entityManager.persist(originalAnnouncement);
 
         Announcement correctedAnnouncement = createAnnouncement(
                 originalAnnouncement,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "접수일 변경",
-                "source-announcement-id-2",
+                "ADMIN_ENTRY-source-announcement-id-2",
                 "정정공고"
         );
         entityManager.persist(correctedAnnouncement);
@@ -336,7 +336,7 @@ class DomainJpaPersistenceTest {
                         foundCorrectedAnnouncement.getPreviousAnnouncement().getId()
                 ),
                 () -> assertEquals(
-                        "source-announcement-id-1",
+                        "ADMIN_ENTRY-source-announcement-id-1",
                         foundCorrectedAnnouncement.getPreviousSourceAnnouncementIdentifier()
                 ),
                 () -> assertEquals(housingComplex.getId(),
@@ -360,7 +360,7 @@ class DomainJpaPersistenceTest {
     @Test
     void 공고_코드는_정식값으로_저장하고_명시된_기존값과_null_공급값을_읽는다() {
         Announcement announcement = Announcement.create(
-                "source-announcement-id-legacy",
+                "ADMIN_ENTRY-source-announcement-id-legacy",
                 null,
                 null,
                 "행복주택 모집공고",
@@ -492,7 +492,7 @@ class DomainJpaPersistenceTest {
                 null,
                 null,
                 null,
-                "invalid-enum-source",
+                "ADMIN_ENTRY-invalid-enum-source",
                 "원공고"
         );
         entityManager.persist(announcement);

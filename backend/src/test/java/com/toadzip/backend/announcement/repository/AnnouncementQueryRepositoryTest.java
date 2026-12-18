@@ -1002,7 +1002,7 @@ class AnnouncementQueryRepositoryTest {
             LocalDate postedDate
     ) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
                 .name(sourceIdentifier + " 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
@@ -1022,7 +1022,7 @@ class AnnouncementQueryRepositoryTest {
             LocalDate applicationEndDate
     ) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .name(sourceIdentifier + " 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
                 .postedDate(postedDate)
@@ -1046,7 +1046,7 @@ class AnnouncementQueryRepositoryTest {
             AgencyCode agencyCode
     ) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
                 .name(name)
                 .supplyType(rentalType)
@@ -1064,7 +1064,7 @@ class AnnouncementQueryRepositoryTest {
     private Announcement closedAnnouncement(String sourceIdentifier, LocalDate applicationEndDate,
             LocalDate winnerAnnouncementDate) {
         return AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(sourceIdentifier)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
                 .name(sourceIdentifier + " 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
                 .postedDate(applicationEndDate.minusDays(10))

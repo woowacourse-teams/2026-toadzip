@@ -65,7 +65,7 @@ class SeoPageQueryRepositoryTest {
         Announcement cancellation = persistAnnouncement(cancelled, "CANCELLATION", "cancellation");
         Announcement deleted = persistAnnouncement(null, "ORIGINAL", "deleted");
         entityManager.persist(AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-unconfirmed").name("공고 unconfirmed")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-unconfirmed").name("공고 unconfirmed")
                 .postedDate(TODAY).originalUrl("https://example.com/announcements/unconfirmed").unconfirmed().build());
         deleted.moveToTrash(FIXED_NOW);
         entityManager.flush();
@@ -121,7 +121,7 @@ class SeoPageQueryRepositoryTest {
             previousSourceIdentifier = previous.getSourceAnnouncementIdentifier();
         }
         Announcement announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-" + suffix)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
                 .revisionOf(previous, previousSourceIdentifier, AnnouncementPublicationType.fromStoredValue(status))
                 .name("공고 " + suffix)
                 .supplyType(RentalType.HAPPY_HOUSING)
