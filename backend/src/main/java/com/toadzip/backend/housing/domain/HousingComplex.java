@@ -236,14 +236,6 @@ public class HousingComplex {
         adminUpdatedAt = now;
     }
 
-    public void adoptVerifiedMerge(Integer householdCount, String imageUrl, Integer moveOutCount) {
-        validateNonNegativeIfPresent(householdCount, "확인된 전체 세대수");
-        validateNonNegativeIfPresent(moveOutCount, "최근 1년 퇴거자 수");
-        totalHouseholdCount = householdCount;
-        this.imageUrl = imageUrl;
-        recentOneYearMoveOutCount = moveOutCount;
-    }
-
     public void noteHousingTypeRevisionByAdmin(Instant now) {
         if (adminDeleted) {
             throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");

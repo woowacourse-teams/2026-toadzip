@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class LhAnnouncementCollectionCandidateResolver {
 
-    /** 공고목록에서 정한 수집 후보의 진행 키 접두사. 마이홈 공고 ID와 겹치지 않는다. */
+    /** 공고목록에서 정한 수집 후보의 진행 키 접두사. */
     public static final String CATALOG_SOURCE_PREFIX = "lh-catalog:";
 
     private final LhAnnouncementCatalogSourceReader catalogRepository;

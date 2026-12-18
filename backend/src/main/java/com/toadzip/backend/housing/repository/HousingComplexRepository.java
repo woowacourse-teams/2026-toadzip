@@ -42,8 +42,6 @@ public interface HousingComplexRepository extends JpaRepository<HousingComplex, 
     @Query("SELECT complex FROM HousingComplex complex WHERE complex.id = :id")
     Optional<HousingComplex> findByIdForUpdate(@Param("id") long id);
 
-    Optional<HousingComplex> findBySourceComplexIdentifier(String sourceComplexIdentifier);
-
     @Query("""
             SELECT complex
             FROM HousingComplex complex
