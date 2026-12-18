@@ -6,6 +6,7 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
+import com.toadzip.backend.announcement.domain.AnnouncementPublished;
 import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.domain.LeaseTerms;
 import com.toadzip.backend.announcement.domain.SourceSupplySheet;
@@ -36,8 +37,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
-import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,7 +48,7 @@ public class AdminAnnouncementImportRegistrationService {
     private final AdminAnnouncementImportValidationService validationService;
     private final AdminAnnouncementImportJson importJson;
     private final AdminAnnouncementImportRepository importRepository;
-    private final NotificationOutboxRepository notificationOutbox;
+    private final ApplicationEventPublisher events;
 
     private final AnnouncementRepository announcementRepository;
     private final SupplySheetStore supplySheets;
@@ -68,7 +69,7 @@ public class AdminAnnouncementImportRegistrationService {
             AnnouncementAttachmentRepository attachmentRepository,
             HousingComplexRepository housingComplexRepository,
             AdminAnnouncementSourceIdentifierGenerator identifierGenerator,
-            NotificationOutboxRepository notificationOutbox,
+            ApplicationEventPublisher events,
             AnnouncementComplexAdminLinks announcementComplexes,
             Clock clock
     ) {
@@ -82,7 +83,7 @@ public class AdminAnnouncementImportRegistrationService {
         this.housingComplexRepository = housingComplexRepository;
         this.announcementComplexes = announcementComplexes;
         this.identifierGenerator = identifierGenerator;
-        this.notificationOutbox = notificationOutbox;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -115,7 +116,7 @@ public class AdminAnnouncementImportRegistrationService {
                 announcement
         );
         announcementRepository.flush();
-        notificationOutbox.appendNewAnnouncement(announcement);
+        events.publishEvent(new AnnouncementPublished(announcement));
         return new AdminAnnouncementImportCreateResponse(
                 history.getId(),
                 announcement.getId(),

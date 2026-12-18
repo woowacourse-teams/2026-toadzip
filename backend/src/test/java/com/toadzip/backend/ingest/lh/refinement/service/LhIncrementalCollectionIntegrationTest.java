@@ -184,8 +184,8 @@ class LhIncrementalCollectionIntegrationTest {
     }
 
     private int announcementCount(String panId) {
-        return jdbc.sql("SELECT count(*) FROM announcements WHERE lh_pan_id = ?").param(panId).query(Integer.class)
-                .single();
+        return jdbc.sql("SELECT count(*) FROM announcements WHERE followed_source_key = ?").param("LH:" + panId)
+                .query(Integer.class).single();
     }
 
     private static LhAnnouncementQuery argThatPanId(String panId) {

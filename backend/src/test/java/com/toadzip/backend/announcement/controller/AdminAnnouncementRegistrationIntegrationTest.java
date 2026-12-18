@@ -49,6 +49,7 @@ import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -128,6 +129,8 @@ class AdminAnnouncementRegistrationIntegrationTest {
                 JOIN supply_quota_members m ON m.supply_row_target_id = c.id
                 JOIN supply_quotas q ON q.id = m.supply_quota_id
                 WHERE r.announcement_id = ?""", String.class, announcementId));
+        // 새 공고 알림은 커밋 직전에 쌓인다. 테스트 트랜잭션은 롤백되므로 커밋 직전 단계만 실행하고 센다.
+        TransactionSynchronizationUtils.triggerBeforeCommit(false);
         assertEquals(1, notificationJdbc.queryForObject("SELECT count(*) FROM notification_outbox_events",
                 Integer.class));
     }

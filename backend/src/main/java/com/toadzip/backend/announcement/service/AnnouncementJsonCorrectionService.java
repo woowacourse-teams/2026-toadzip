@@ -8,6 +8,7 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AnnouncementHousingComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
+import com.toadzip.backend.announcement.domain.AnnouncementPublished;
 import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrection.Apply;
 import com.toadzip.backend.announcement.dto.correction.AnnouncementJsonCorrection.AttachmentChange;
@@ -30,7 +31,6 @@ import com.toadzip.backend.announcement.repository.AnnouncementScheduleRepositor
 import com.toadzip.backend.announcement.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementSourceFailures;
-import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
 import jakarta.validation.Validator;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -41,6 +41,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -71,7 +72,7 @@ public class AnnouncementJsonCorrectionService {
     private final List<AnnouncementSourceFailures> sourceFailures;
     private final ObjectMapper json;
     private final Validator validator;
-    private final NotificationOutboxRepository notificationOutbox;
+    private final ApplicationEventPublisher events;
     private final AnnouncementHousingComplexRepository links;
     private final HousingComplexRepository complexes;
     private final AnnouncementComplexNames complexNames;
@@ -384,7 +385,7 @@ public class AnnouncementJsonCorrectionService {
             throw new AdminDataConflictException("단지 연결이 미리보기와 달라졌습니다. 다시 미리보기 하세요.");
         }
         announcement.publish(linked);
-        notificationOutbox.appendNewAnnouncement(announcement);
+        events.publishEvent(new AnnouncementPublished(announcement));
     }
 
     private void writeEvents(Announcement announcement, List<EventChange> planned) {

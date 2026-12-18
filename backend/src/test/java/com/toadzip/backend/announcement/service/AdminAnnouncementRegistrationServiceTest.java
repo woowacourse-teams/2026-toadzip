@@ -32,7 +32,6 @@ import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.exception.AdminHousingComplexNotFoundException;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
-import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -43,6 +42,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 class AdminAnnouncementRegistrationServiceTest {
 
@@ -62,7 +62,7 @@ class AdminAnnouncementRegistrationServiceTest {
             announcementRepository,
             housingComplexRepository,
             identifierGenerator,
-            mock(NotificationOutboxRepository.class),
+            mock(ApplicationEventPublisher.class),
             supplySheets,
             announcementComplexes,
             Clock.fixed(FIXED_NOW, ZoneOffset.UTC)
