@@ -51,6 +51,7 @@ class AnnouncementSourceObservationTest {
             "ADMIN_REVISED,      false, true,",
             "SUPPLY_CONFIRMED,   false, true,",
             "PUBLISHED,          false, true,",
+            "PUBLISHED_SCHEDULE_REVIEWED, false, true,",
             "TRASHED,            false, false,"
     })
     void 원천_값(State state, boolean changed, boolean review, String kept) {
@@ -143,7 +144,8 @@ class AnnouncementSourceObservationTest {
      * 관리자가 고치거나 정본을 확정한 공고가 모두 검토 대상이 된다.
      */
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"UNTOUCHED", "SCHEDULE_REVIEWED", "ADMIN_REVISED", "SUPPLY_CONFIRMED", "PUBLISHED"})
+    @CsvSource({"UNTOUCHED", "SCHEDULE_REVIEWED", "ADMIN_REVISED", "SUPPLY_CONFIRMED", "PUBLISHED",
+            "PUBLISHED_SCHEDULE_REVIEWED"})
     void 원천이_지금_값과_같으면_바꾸지도_원천_확인을_켜지도_않는다(State state) {
         Announcement announcement = build(state);
 
@@ -155,6 +157,26 @@ class AnnouncementSourceObservationTest {
 
         assertThat(result).isFalse();
         assertThat(announcement.isSourceReviewRequired()).isFalse();
+    }
+
+    /**
+     * 원천 확인은 일정을 확인했는지와 관계없이 원천 일정이 다르면 켠다(기관 공통). 기본정보는 그대로이고 일정만 다른 원천으로, 확정 공고와 일정을
+     * 확인한 미확정 공고 모두 일정을 지키고 원천 확인을 켜는지 본다.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"SCHEDULE_REVIEWED", "PUBLISHED", "PUBLISHED_SCHEDULE_REVIEWED"})
+    void 원천_일정만_달라도_일정을_지키고_원천_확인을_켠다(State state) {
+        Announcement announcement = build(state);
+        LocalDate start = announcement.getApplicationStartDate();
+
+        boolean result = announcement.observeSource(new AgencyAnnouncementSnapshot(announcement.getName(),
+                announcement.getPostedDate(), announcement.getOriginalUrl(), announcement.getSupplyType(),
+                announcement.getRecruitmentType(), new AgencyAnnouncementSnapshot.Schedule(SOURCE_START, SOURCE_END,
+                announcement.getWinnerAnnouncementDate()), null));
+
+        assertThat(result).isFalse();
+        assertThat(announcement.getApplicationStartDate()).isEqualTo(start);
+        assertThat(announcement.isSourceReviewRequired()).isTrue();
     }
 
     private static AgencyAnnouncementSnapshot source() {
@@ -248,6 +270,7 @@ class AnnouncementSourceObservationTest {
         ADMIN_REVISED(fixture -> fixture.unconfirmed().adminRevised()),
         SUPPLY_CONFIRMED(fixture -> fixture.unconfirmed().supplyConfirmed()),
         PUBLISHED(fixture -> fixture),
+        PUBLISHED_SCHEDULE_REVIEWED(AnnouncementFixture::applicationPeriodConfirmed),
         TRASHED(fixture -> fixture.unconfirmed().trashed());
 
         private final UnaryOperator<AnnouncementFixture> change;

@@ -46,12 +46,20 @@ class AnnouncementLifecycleMigrationTest {
                             "2|UNCONFIRMED|UNCONFIRMED|GH:801|-|false",
                             "3|CONFIRMED_PENDING|UNCONFIRMED|SH:9|-|false",
                             "4|CONFIRMED_PENDING|UNCONFIRMED|GH:802|-|false",
-                            "5|CONFIRMED|PUBLISHED|LH:2026000500|LH:2026000100|true");
+                            "5|CONFIRMED|PUBLISHED|LH:2026000500|LH:2026000100|true",
+                            "6|CONFIRMED|PUBLISHED|GH:803|-|false",
+                            "7|CONFIRMED|PUBLISHED|SH:10|-|false",
+                            "8|CONFIRMED_PENDING|UNCONFIRMED|SH:11|-|false");
 
-                    // 공개 상태는 수명주기에서 계산된다.
-                    query.execute("UPDATE announcements SET lifecycle_state = 'CONFIRMED_PENDING' WHERE id = 1");
-                    assertThat(rows(query, "SELECT release_status FROM announcements WHERE id = 1"))
-                            .containsExactly("UNCONFIRMED");
+                    // 공개 상태는 수명주기에서 계산되고, 비교 공고 재확인은 공개 여부가 바뀐 전이에서만 쌓인다.
+                    String generations = "SELECT announcement_id || ':' || generation FROM comparison_notice_rechecks"
+                            + " WHERE announcement_id IN (2, 6) ORDER BY announcement_id";
+                    List<String> before = rows(query, generations);
+                    assertThat(before).containsExactly("2:1", "6:1");
+                    query.execute("UPDATE announcements SET lifecycle_state = 'CONFIRMED_PENDING' WHERE id IN (2, 6)");
+                    assertThat(rows(query, "SELECT id || ':' || release_status FROM announcements WHERE id IN (2, 6)"
+                            + " ORDER BY id")).containsExactly("2:UNCONFIRMED", "6:UNCONFIRMED");
+                    assertThat(rows(query, generations)).containsExactly("2:1", "6:2");
                 }
             } finally {
                 statement.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
@@ -61,7 +69,8 @@ class AnnouncementLifecycleMigrationTest {
 
     /**
      * 공고 1: 공개된 손대지 않은 LH. 2: 미확정 GH. 3: 관리자가 고친 미확정 SH. 4: 공급표를 확정한 미확정 GH. 5: 1을 이전 공고로 공식
-     * 확인한 공개 LH 정정공고.
+     * 확인한 공개 LH 정정공고. 6: 관리자가 고친 공개 GH. 7: 공급표를 확정한 공개 SH. 8: 관리자가 고치고 공급표도 확정한 미확정 SH. 넣을 때
+     * 비교 공고 재확인 트리거가 각 원공고의 재확인 행을 1세대로 만든다.
      */
     private static void seed(Statement seed) throws SQLException {
         seed.execute("""
@@ -81,7 +90,15 @@ class AnnouncementLifecycleMigrationTest {
                         'UNCONFIRMED', false, NULL, NULL, false, NULL, now(), NULL, NULL, NULL, NULL, NULL),
                     (5, '공고 5', 'https://example.com/5', DATE '2026-09-05', 'LH', 'LH:2026000500', 'CORRECTION', 0,
                         'PUBLISHED', false, '2026000500', '2026000100', true, 1, NULL,
-                        DATE '2026-09-10', DATE '2026-09-12', DATE '2026-10-01', 'HAPPY_HOUSING', 'NEW');
+                        DATE '2026-09-10', DATE '2026-09-12', DATE '2026-10-01', 'HAPPY_HOUSING', 'NEW'),
+                    (6, '공고 6', 'https://example.com/6', DATE '2026-09-01', 'GH', 'GH:803', 'ORIGINAL', 0,
+                        'PUBLISHED', true, NULL, NULL, false, NULL, NULL,
+                        DATE '2026-09-10', DATE '2026-09-12', DATE '2026-10-01', 'HAPPY_HOUSING', 'NEW'),
+                    (7, '공고 7', 'https://example.com/7', DATE '2026-09-01', 'SH', 'SH:10', 'ORIGINAL', 0,
+                        'PUBLISHED', false, NULL, NULL, false, NULL, now(),
+                        DATE '2026-09-10', DATE '2026-09-12', DATE '2026-10-01', 'HAPPY_HOUSING', 'NEW'),
+                    (8, '공고 8', 'https://example.com/8', DATE '2026-09-01', 'SH', 'SH:11', 'ORIGINAL', 0,
+                        'UNCONFIRMED', true, NULL, NULL, false, NULL, now(), NULL, NULL, NULL, NULL, NULL);
                 """);
     }
 

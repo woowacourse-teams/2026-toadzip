@@ -139,6 +139,36 @@ class AgencyAnnouncementRefinementContractTest {
         assertThat(announcement.isSourceReviewRequired()).isTrue();
     }
 
+    /**
+     * 공개(확정)만 된 공고도 사람이 확인한 값이라 원천 공고명으로 덮지 않는다. 공개에 필요한 값 가운데 원천이 주지 않은 것만 채워, 원천 확인
+     * 표시가 공고명 차이에서만 나오게 한다.
+     */
+    @ParameterizedTest
+    @EnumSource(Agency.class)
+    void 공개됐지만_관리자_수정과_정본_확정이_없는_공고는_원천_공고명으로_덮지_않고_원천_확인이_필요하다고_표시한다(Agency agency) {
+        AgencySource source = source(agency);
+        source.arrive(ORIGINAL_NAME);
+        jdbc.sql("""
+                UPDATE announcements SET lifecycle_state = 'CONFIRMED',
+                    application_start_date = coalesce(application_start_date, DATE '2026-12-01'),
+                    application_end_date = coalesce(application_end_date, DATE '2026-12-05'),
+                    winner_announcement_date = coalesce(winner_announcement_date, DATE '2027-01-15'),
+                    supply_type = coalesce(supply_type, 'HAPPY_HOUSING'),
+                    recruitment_type = coalesce(recruitment_type, 'NEW')
+                WHERE source_announcement_identifier = :identifier
+                """).param("identifier", source.identifier()).update();
+
+        source.renameAtSource(RENAMED_AT_SOURCE);
+        source.refine();
+
+        Announcement announcement = announcement(source);
+        assertThat(announcement.isPublished()).isTrue();
+        assertThat(announcement.isAdminModified()).isFalse();
+        assertThat(announcement.isSupplyConfirmed()).isFalse();
+        assertThat(announcement.getName()).isEqualTo(ORIGINAL_NAME);
+        assertThat(announcement.isSourceReviewRequired()).isTrue();
+    }
+
     @ParameterizedTest
     @EnumSource(Agency.class)
     void 관리자가_확인한_원천이_그대로면_원천_확인을_다시_표시하지_않는다(Agency agency) {
