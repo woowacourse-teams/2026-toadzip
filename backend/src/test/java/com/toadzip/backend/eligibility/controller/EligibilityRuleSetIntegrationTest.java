@@ -124,6 +124,12 @@ class EligibilityRuleSetIntegrationTest extends EligibilityIntegrationSupport {
         ObjectNode unsupported = (ObjectNode) json.valueToTree(BasicComparisonFixtures.sacheon());
         unsupported.putArray("selectionRules").add("rank");
         rejectContent(announcement, unsupported);
+        // 연산이 쓰지 않는 칸에 값이 실린 판정 조건은 그 값을 버리고 저장하지 않는다.
+        ObjectNode stray = (ObjectNode) json.valueToTree(BasicComparisonFixtures.sacheon());
+        ObjectNode equality = (ObjectNode) stray.findParents("operator").stream()
+                .filter(rule -> rule.path("operator").asString().equals("EQUALS")).findFirst().orElseThrow();
+        equality.put("minimum", 1);
+        rejectContent(announcement, stray);
         assertThat(count(announcement, "DRAFT")).isZero();
     }
 

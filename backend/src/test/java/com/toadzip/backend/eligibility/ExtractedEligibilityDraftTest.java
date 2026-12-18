@@ -46,6 +46,7 @@ import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.Target;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.Unit;
 import com.toadzip.backend.eligibility.domain.InputValue;
 import com.toadzip.backend.eligibility.domain.ProfileField;
+import com.toadzip.backend.eligibility.domain.ProfileRule;
 import com.toadzip.backend.eligibility.domain.RegionMembership;
 import com.toadzip.backend.eligibility.exception.EligibilityDraftUnavailableException;
 import java.math.BigDecimal;
@@ -175,6 +176,28 @@ class ExtractedEligibilityDraftTest {
         assertThat(youth.status()).isEqualTo(Status.ELIGIBLE);
         assertThat(youth.directCheckGuidanceIds()).isEmpty();
         assertThat(guidance(content, "list-path-1").items()).containsExactly("반려동물을 기르는 자");
+    }
+
+    @Test
+    void 계약에_없는_종류의_요건에_원문이_없으면_기타_요건처럼_적는다() {
+        // 원문 없는 기타 요건은 종류 이름(OTHER)이 문구다. 서버만 아는 이름(UNKNOWN)이 화면에 보이지 않게 같은 이름을 쓴다.
+        EligibilityContent content = draft(evidence(), List.of(requirement(RequirementKind.UNKNOWN, null,
+                YOUTH + ".requirements[1]", null)));
+
+        assertThat(guidance(content, "list-path-1").items()).containsExactly("OTHER");
+    }
+
+    @Test
+    void 계약에_없는_종류의_가산은_기본_기준으로_판정하고_그_밖의_가산으로_알린다() {
+        Requirement assets = new Requirement(RequirementKind.ASSETS, "HOUSEHOLD", null, null, null, null, null, null,
+                Map.of(), List.of(new Adjustment(AdjustmentKind.UNKNOWN, "국가유공자 10% 가산")), 345_000_000L, List.of(),
+                List.of(), List.of(), "총자산 34,500만원 이하", YOUTH + ".requirements[1]");
+        EligibilityContent content = draft(evidence(), List.of(assets));
+
+        assertThat(content.paths().getFirst().checks()).extracting(EligibilityContent.ProfileCheck::rule)
+                .contains(new ProfileRule.MoneyCeiling(ProfileField.FAMILY_TOTAL_ASSETS, 345_000_000L));
+        assertThat(guidance(content, "list-path-1").items())
+                .containsExactly("그 밖의 가구는 자산 기준이 더 높아요. 얼마나 높은지는 공고문에서 확인해 주세요.");
     }
 
     @Test

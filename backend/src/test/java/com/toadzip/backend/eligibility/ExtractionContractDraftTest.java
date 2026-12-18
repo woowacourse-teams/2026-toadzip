@@ -50,7 +50,8 @@ class ExtractionContractDraftTest {
                 Map.of("URBAN_WORKER_MONTHLY_INCOME:2025", 1L), name -> List.of())).content();
 
         List<ProfileRule> common = content.commonChecks().stream().map(EligibilityContent.ProfileCheck::rule).toList();
-        assertThat(common.getFirst()).isInstanceOf(ProfileRule.Equals.class);
+        assertThat(common).hasSize(3);
+        assertThat(common.getFirst()).isEqualTo(new ProfileRule.Equals(ProfileField.FAMILY_OWNS_HOUSE, "false"));
         // 출산자녀 가산: 기본 상한 이하이거나, 가산을 받을 수 있는 사람(자녀·임신이 있는 한부모·부부)이면 충족이다.
         assertThat(common.get(1)).isInstanceOfSatisfying(ProfileRule.Combination.class, any -> {
             assertThat(any.kind()).isEqualTo(ProfileRule.Combination.Kind.ANY);
