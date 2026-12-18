@@ -44,7 +44,8 @@ import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
-import com.toadzip.backend.announcement.exception.InvalidRegionCodeException;
+import com.toadzip.backend.region.domain.RegionCode;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementApplicationScheduleRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
@@ -528,7 +529,7 @@ class AnnouncementQueryServiceTest {
         );
         AnnouncementSearchCondition condition = conditionCaptor.getValue();
         assertEquals("행복", condition.keyword());
-        assertEquals(Set.of("11140", "11000"), condition.regionCodes());
+        assertEquals(RegionCode.setOf(Set.of("11140", "11000")), condition.regionCodes());
         assertEquals(Set.of(RentalType.HAPPY_HOUSING), condition.rentalTypes());
         assertEquals(LocalDate.of(2026, 8, 10), condition.today());
         assertEquals(condition.today(), mapperTodayCaptor.getValue());

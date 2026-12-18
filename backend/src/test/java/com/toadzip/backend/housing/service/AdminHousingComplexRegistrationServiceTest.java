@@ -18,7 +18,7 @@ import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.CorridorType;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.HeatingType;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexCreateResponse;
-import com.toadzip.backend.housing.exception.InvalidRegionCodeException;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 import java.math.BigDecimal;

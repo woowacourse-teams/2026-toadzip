@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.region.domain.RegionCode;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -81,7 +82,7 @@ class HousingComplexSearchRequestNormalizerTest {
         assertAll(
                 () -> assertEquals("행복 단지", filters.keyword()),
                 () -> assertNull(filters.provinceCode()),
-                () -> assertEquals(Set.of("12210", "29110"), filters.regionCodes()),
+                () -> assertEquals(RegionCode.setOf(Set.of("12210", "29110")), filters.regionCodes()),
                 () -> assertEquals(Set.of(RentalType.HAPPY_HOUSING, RentalType.NATIONAL_RENTAL),
                         filters.rentalTypes()),
                 () -> assertEquals(Set.of(ApplicationStatus.APPLYING, ApplicationStatus.CLOSED),

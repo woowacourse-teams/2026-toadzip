@@ -1,6 +1,7 @@
 package com.toadzip.backend.region.repository;
 
 import com.toadzip.backend.housing.domain.MapCoordinate;
+import com.toadzip.backend.region.domain.RegionCode;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -32,7 +33,7 @@ public class NeighborhoodCoordinateRepository {
                 WHERE admin_deleted = false AND SUBSTRING(legal_dong_code, 1, 8) IN (:prefixes)
                 HAVING COUNT(*) > 0
                 """)
-                .param("prefixes", codes.orElseThrow().stream().map(value -> value.substring(0, 8)).toList())
+                .param("prefixes", RegionCode.neighborhoodPrefixes(RegionCode.setOf(codes.orElseThrow())).orElseThrow())
                 .query((row, index) -> new MapCoordinate(row.getBigDecimal("latitude"), row.getBigDecimal("longitude")))
                 .optional();
     }

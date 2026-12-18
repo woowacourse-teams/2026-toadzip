@@ -10,6 +10,7 @@ import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.MapClusteringGroupKey;
 import com.toadzip.backend.housing.domain.MapClusteringRegionAssignment;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.region.domain.RegionCode;
 import com.toadzip.backend.region.repository.CsvRegionCodeResolver;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -140,7 +141,7 @@ class MapClusteringAggregateQueryRepositoryTest {
         return new HousingComplexFilterCondition(
                 null,
                 null,
-                regionCodes,
+                RegionCode.setOf(regionCodes),
                 rentalTypes,
                 Set.of(),
                 Set.of(),

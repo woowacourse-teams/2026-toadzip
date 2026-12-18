@@ -1,5 +1,6 @@
 package com.toadzip.backend.housing.service;
 
+import com.toadzip.backend.region.domain.RegionCode;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -16,7 +17,7 @@ import com.toadzip.backend.housing.domain.MapBounds;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.exception.InvalidComplexRequestException;
-import com.toadzip.backend.housing.exception.InvalidRegionCodeException;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.housing.repository.HousingComplexFilterCondition;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 
@@ -157,18 +158,15 @@ final class HousingComplexSearchRequestNormalizer {
         if (regionCode == null) {
             return new RegionSelection(null, Set.of());
         }
-        if (regionCode.isBlank()) {
+        // 읍면동은 리 단위가 아닌 코드(끝 두 자리 00)만 고를 수 있다.
+        if (RegionCode.of(regionCode).isNeighborhood() && !regionCode.endsWith("00")) {
             throw new InvalidRegionCodeException();
         }
-        if (regionCode.matches("[0-9]{2}") || regionCode.matches("[0-9]{5}")
-                || regionCode.matches("[0-9]{8}00")) {
-            return filterSelection(regionCode);
-        }
-        throw new InvalidRegionCodeException();
+        return filterSelection(regionCode);
     }
 
     private RegionSelection filterSelection(String regionCode) {
-        Set<String> regionCodes = regionCodeResolver.filterCodes(regionCode)
+        Set<RegionCode> regionCodes = regionCodeResolver.filterCodes(regionCode).map(RegionCode::setOf)
                 .orElseThrow(InvalidRegionCodeException::new);
         return new RegionSelection(null, regionCodes);
     }
@@ -198,7 +196,7 @@ final class HousingComplexSearchRequestNormalizer {
     ) {
     }
 
-    private record RegionSelection(String provinceCode, Set<String> regionCodes) {
+    private record RegionSelection(String provinceCode, Set<RegionCode> regionCodes) {
 
         private RegionSelection {
             regionCodes = Set.copyOf(regionCodes);

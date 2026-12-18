@@ -19,7 +19,8 @@ import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.dto.response.HousingMapIndividualNodeResponse;
 import com.toadzip.backend.housing.dto.response.HousingMapResponse;
 import com.toadzip.backend.housing.dto.response.HousingMapRepresentation;
-import com.toadzip.backend.housing.exception.InvalidRegionCodeException;
+import com.toadzip.backend.region.domain.RegionCode;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.housing.repository.ComplexSummaryQueryRepository;
 import com.toadzip.backend.housing.repository.ComplexSummaryRow;
 import com.toadzip.backend.housing.repository.CsvMapClusteringZoomPolicyRepository;
@@ -105,7 +106,7 @@ class HousingComplexMapQueryTest {
                 () -> assertEquals(BOUNDS, condition.bounds()),
                 () -> assertEquals("행복 단지", filters.keyword()),
                 () -> assertNull(filters.provinceCode()),
-                () -> assertEquals(Set.of("12210", "29110"), filters.regionCodes()),
+                () -> assertEquals(RegionCode.setOf(Set.of("12210", "29110")), filters.regionCodes()),
                 () -> assertEquals(Set.of(RentalType.HAPPY_HOUSING, RentalType.NATIONAL_RENTAL),
                         filters.rentalTypes()),
                 () -> assertEquals(Set.of(ApplicationStatus.APPLYING, ApplicationStatus.CLOSED),
@@ -140,7 +141,7 @@ class HousingComplexMapQueryTest {
         assertAll(
                 () -> assertNull(condition.filters().provinceCode()),
                 () -> assertEquals(
-                        Set.of("12110", "12210", "29110", "46110"),
+                        RegionCode.setOf(Set.of("12110", "12210", "29110", "46110")),
                         condition.filters().regionCodes()
                 )
         );
@@ -169,7 +170,7 @@ class HousingComplexMapQueryTest {
         assertAll(
                 () -> assertNull(condition.filters().provinceCode()),
                 () -> assertEquals(
-                        Set.of("41110", "41111", "41113"),
+                        RegionCode.setOf(Set.of("41110", "41111", "41113")),
                         condition.filters().regionCodes()
                 )
         );

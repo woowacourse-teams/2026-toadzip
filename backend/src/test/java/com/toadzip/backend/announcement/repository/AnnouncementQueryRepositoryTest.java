@@ -28,6 +28,7 @@ import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.region.domain.RegionCode;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceContext;
@@ -1224,7 +1225,7 @@ class AnnouncementQueryRepositoryTest {
     private AnnouncementSearchCondition withRegionCodes(Set<String> regionCodes) {
         return new AnnouncementSearchCondition(
                 null,
-                regionCodes,
+                RegionCode.setOf(regionCodes),
                 null,
                 null,
                 null,

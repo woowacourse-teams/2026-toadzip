@@ -28,6 +28,7 @@ import com.toadzip.backend.housing.domain.MapBounds;
 import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
 import com.toadzip.backend.housing.domain.RentalPriceRange;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.region.domain.RegionCode;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -2069,7 +2070,7 @@ class ComplexSummaryQueryRepositoryTest {
                 new HousingComplexFilterCondition(
                         keyword,
                         provinceCode,
-                        regionCodes,
+                        RegionCode.setOf(regionCodes),
                         rentalTypes,
                         Set.of(),
                         agencyCodes,

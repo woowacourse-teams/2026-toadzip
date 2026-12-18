@@ -13,6 +13,7 @@ import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.ClosedAnnouncementFollowUp;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.region.domain.RegionCode;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import jakarta.persistence.Tuple;
@@ -31,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.hibernate.query.criteria.JpaExpression;
@@ -654,12 +656,12 @@ public class AnnouncementSearchRepository {
     }
 
     private Predicate regionPredicate(HibernateCriteriaBuilder builder, Path<HousingComplex> complex,
-            Set<String> codes) {
-        if (codes.stream().anyMatch(code -> code.length() == 10)) {
-            var prefixes = codes.stream().map(code -> code.substring(0, 8)).toList();
-            return builder.substring(complex.get("address").get("legalDongCode"), 1, 8).in(prefixes);
+            Set<RegionCode> codes) {
+        Optional<Set<String>> prefixes = RegionCode.neighborhoodPrefixes(codes);
+        if (prefixes.isPresent()) {
+            return builder.substring(complex.get("address").get("legalDongCode"), 1, 8).in(prefixes.get());
         }
-        return complex.get("address").get("cityCountyDistrictCode").in(codes);
+        return complex.get("address").get("cityCountyDistrictCode").in(RegionCode.values(codes));
     }
 
     private boolean hasValues(Collection<?> values) {

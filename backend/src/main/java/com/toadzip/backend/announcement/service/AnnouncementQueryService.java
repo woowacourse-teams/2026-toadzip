@@ -14,7 +14,8 @@ import com.toadzip.backend.announcement.dto.response.AnnouncementListItemRespons
 import com.toadzip.backend.announcement.dto.response.AnnouncementListResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
-import com.toadzip.backend.announcement.exception.InvalidRegionCodeException;
+import com.toadzip.backend.region.domain.RegionCode;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.announcement.repository.AnnouncementApplicationScheduleRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementDeadlineRow;
@@ -267,18 +268,12 @@ public class AnnouncementQueryService {
         }
     }
 
-    private boolean matchesRegion(Set<String> codes, Address address) {
-        return codes.stream().anyMatch(code -> matchesRegionCode(code, address));
+    private boolean matchesRegion(Set<RegionCode> codes, Address address) {
+        return codes.stream().anyMatch(code ->
+                code.contains(address.getLegalDongCode(), address.getCityCountyDistrictCode()));
     }
 
-    private boolean matchesRegionCode(String code, Address address) {
-        if (code.length() == 10) {
-            return address.getLegalDongCode().startsWith(code.substring(0, 8));
-        }
-        return code.equals(address.getCityCountyDistrictCode());
-    }
-
-    private Set<String> regionCodes(String regionCode) {
+    private Set<RegionCode> regionCodes(String regionCode) {
         if (regionCode == null) {
             return Set.of();
         }
@@ -286,7 +281,7 @@ public class AnnouncementQueryService {
         if (normalizedRegionCode.isEmpty()) {
             throw new InvalidRegionCodeException();
         }
-        return regionCodeResolver.filterCodes(normalizedRegionCode)
+        return regionCodeResolver.filterCodes(normalizedRegionCode).map(RegionCode::setOf)
                 .orElseThrow(InvalidRegionCodeException::new);
     }
 
