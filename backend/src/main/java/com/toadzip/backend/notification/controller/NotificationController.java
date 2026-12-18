@@ -1,5 +1,6 @@
 package com.toadzip.backend.notification.controller;
 
+import com.toadzip.backend.global.security.LoginUser;
 import com.toadzip.backend.notification.dto.NotificationPageResponse;
 import com.toadzip.backend.notification.dto.NotificationDeleteRequest;
 import com.toadzip.backend.notification.service.NotificationDeleteService;
@@ -11,7 +12,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,32 +29,32 @@ public class NotificationController {
     private final NotificationDeleteService deletes;
 
     @GetMapping
-    public ResponseEntity<NotificationPageResponse> list(Authentication authentication,
+    public ResponseEntity<NotificationPageResponse> list(@LoginUser long userId,
             @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(queries.findForUser(Long.parseLong(authentication.getName()), cursor, size));
+                .body(queries.findForUser(userId, cursor, size));
     }
 
     @GetMapping("/unread-count")
-    public ResponseEntity<NotificationUnreadCountResponse> count(Authentication authentication) {
+    public ResponseEntity<NotificationUnreadCountResponse> count(@LoginUser long userId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(queries.countUnread(Long.parseLong(authentication.getName())));
+                .body(queries.countUnread(userId));
     }
 
     @PostMapping("/{id}/read")
-    public ResponseEntity<Void> read(Authentication authentication, @PathVariable long id) {
-        reads.markRead(Long.parseLong(authentication.getName()), id);
+    public ResponseEntity<Void> read(@LoginUser long userId, @PathVariable long id) {
+        reads.markRead(userId, id);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     @PostMapping("/read-all")
-    public ResponseEntity<Void> readAll(Authentication authentication, @Valid @RequestBody NotificationReadAllRequest request) {
-        reads.markAllRead(Long.parseLong(authentication.getName()), request.readThrough());
+    public ResponseEntity<Void> readAll(@LoginUser long userId, @Valid @RequestBody NotificationReadAllRequest request) {
+        reads.markAllRead(userId, request.readThrough());
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
     @PostMapping("/delete")
-    public ResponseEntity<Void> delete(Authentication authentication, @Valid @RequestBody NotificationDeleteRequest request) {
-        deletes.delete(Long.parseLong(authentication.getName()), request);
+    public ResponseEntity<Void> delete(@LoginUser long userId, @Valid @RequestBody NotificationDeleteRequest request) {
+        deletes.delete(userId, request);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 }

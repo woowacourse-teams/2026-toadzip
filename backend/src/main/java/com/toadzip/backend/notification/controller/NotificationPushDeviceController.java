@@ -1,5 +1,6 @@
 package com.toadzip.backend.notification.controller;
 
+import com.toadzip.backend.global.security.LoginUser;
 import com.toadzip.backend.notification.dto.NotificationDeviceBinding;
 import com.toadzip.backend.notification.dto.NotificationPushDeviceRequest;
 import com.toadzip.backend.notification.dto.NotificationPushDeviceResponse;
@@ -16,7 +17,6 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,7 +40,7 @@ public class NotificationPushDeviceController {
     }
 
     @PostMapping
-    public ResponseEntity<NotificationPushDeviceResponse> register(Authentication authentication,
+    public ResponseEntity<NotificationPushDeviceResponse> register(@LoginUser long userId,
             @CookieValue(name = "notification-device", required = false) UUID installation,
             @Valid @RequestBody NotificationPushDeviceRequest body, HttpServletRequest request) {
         UUID id = installation;
@@ -48,7 +48,6 @@ public class NotificationPushDeviceController {
             id = UUID.randomUUID();
         }
         var session = request.getSession();
-        long userId = Long.parseLong(authentication.getName());
         synchronized (WebUtils.getSessionMutex(session)) {
             session.getAttribute(NotificationDeviceBinding.SESSION_ATTRIBUTE);
             var result = service.register(userId, id, body);
@@ -62,9 +61,8 @@ public class NotificationPushDeviceController {
     }
 
     @GetMapping("/current")
-    public ResponseEntity<NotificationPushDeviceResponse> current(Authentication authentication,
+    public ResponseEntity<NotificationPushDeviceResponse> current(@LoginUser long userId,
             @CookieValue(name = "notification-device", required = false) UUID installation, HttpServletRequest request) {
-        long userId = Long.parseLong(authentication.getName());
         var session = request.getSession();
         synchronized (WebUtils.getSessionMutex(session)) {
             var existing = session.getAttribute(NotificationDeviceBinding.SESSION_ATTRIBUTE);
@@ -78,24 +76,24 @@ public class NotificationPushDeviceController {
     }
 
     @GetMapping
-    public ResponseEntity<List<NotificationPushDeviceSummaryResponse>> devices(Authentication authentication,
+    public ResponseEntity<List<NotificationPushDeviceSummaryResponse>> devices(@LoginUser long userId,
             @CookieValue(name = "notification-device", required = false) UUID installation) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(service.devices(Long.parseLong(authentication.getName()), installation));
+                .body(service.devices(userId, installation));
     }
 
     @DeleteMapping("/{deviceId}")
-    public ResponseEntity<Void> disableDevice(Authentication authentication, @PathVariable UUID deviceId,
+    public ResponseEntity<Void> disableDevice(@LoginUser long userId, @PathVariable UUID deviceId,
             @Valid @RequestBody NotificationPushDisableRequest body) {
-        service.disable(Long.parseLong(authentication.getName()), deviceId, body);
+        service.disable(userId, deviceId, body);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     @DeleteMapping("/current")
-    public ResponseEntity<Void> disable(Authentication authentication,
+    public ResponseEntity<Void> disable(@LoginUser long userId,
             @CookieValue(name = "notification-device", required = false) UUID installation,
             @Valid @RequestBody NotificationPushDisableRequest body) {
-        service.disable(Long.parseLong(authentication.getName()), installation, body);
+        service.disable(userId, installation, body);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 }

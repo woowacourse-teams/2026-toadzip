@@ -22,6 +22,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.toadzip.backend.global.exception.ErrorResponse.ValidationError;
+import com.toadzip.backend.global.security.LoginUserException;
 
 @Order(Ordered.LOWEST_PRECEDENCE)
 @RestControllerAdvice
@@ -138,6 +139,11 @@ public class GlobalExceptionAdvice {
                 "요청한 리소스를 찾을 수 없습니다.",
                 request
         );
+    }
+
+    @ExceptionHandler(LoginUserException.class)
+    public ResponseEntity<ErrorResponse> handleLoginUser(LoginUserException exception, HttpServletRequest request) {
+        return response(exception.getStatus(), exception.getCode(), exception.getMessage(), request);
     }
 
     @ExceptionHandler(Exception.class)

@@ -1,5 +1,6 @@
 package com.toadzip.backend.user.controller;
 
+import com.toadzip.backend.global.security.LoginUser;
 import com.toadzip.backend.notification.dto.NotificationDeviceBinding;
 import com.toadzip.backend.notification.service.NotificationPushDeviceService;
 import com.toadzip.backend.user.dto.CsrfTokenResponse;
@@ -36,9 +37,8 @@ public class UserAuthenticationController {
     }
 
     @GetMapping("/me")
-    public UserSessionResponse currentUser(Authentication authentication, HttpServletRequest request,
+    public UserSessionResponse currentUser(@LoginUser long id, HttpServletRequest request,
             @CookieValue(name = "notification-device", required = false) UUID installation) {
-        Long id = Long.valueOf(authentication.getName());
         var session = request.getSession();
         synchronized (WebUtils.getSessionMutex(session)) {
             if (session.getAttribute(NotificationDeviceBinding.SESSION_ATTRIBUTE) == null && installation != null) {

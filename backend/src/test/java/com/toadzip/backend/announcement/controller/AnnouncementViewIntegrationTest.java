@@ -176,6 +176,16 @@ class AnnouncementViewIntegrationTest {
     }
 
     @Test
+    void 회원이_아닌_로그인은_비회원으로_집계하지_않고_거절한다() throws Exception {
+        mockMvc.perform(post("/api/v1/announcements/{id}/views", announcementId)
+                        .with(user("scheduler").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"viewerId\":\"" + UUID.randomUUID() + "\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        assertEquals(0, count());
+    }
+
+    @Test
     void 미확정_공고는_집계하지_않는다() throws Exception {
         long unconfirmedId = createAnnouncement(AnnouncementFixture.announcement().unconfirmed());
 

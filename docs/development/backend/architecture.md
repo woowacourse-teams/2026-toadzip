@@ -105,6 +105,7 @@ admin → quality → ingest → announcement → location → housing → datac
 - 두 번째 실제 사용처가 생기기 전에는 기능 패키지에 둔다.
 - 기능 이름이나 정책을 알아야 하는 코드는 `global`에 두지 않는다.
 - 시간, ID와 외부 클라이언트는 소유 기능에 우선 배치한다.
+- Controller는 로그인한 회원 번호를 `@LoginUser long userId`로 받고 `Authentication` 이름을 직접 숫자로 바꾸지 않는다. 비회원도 부르는 API는 `@LoginUser(required = false) Long userId`로 받아 비회원이면 `null`을 쓴다. 회원(`ROLE_USER`)이 아닌 로그인은 비회원으로 넘기지 않고 403 `FORBIDDEN`으로 거절한다.
 
 ## 구조 선택 기준
 

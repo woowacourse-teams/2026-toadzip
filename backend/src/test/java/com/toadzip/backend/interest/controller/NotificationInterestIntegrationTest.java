@@ -136,6 +136,15 @@ class NotificationInterestIntegrationTest {
     }
 
     @Test
+    void 회원이_아닌_로그인의_관심_신호는_비회원으로_기록하지_않고_거절한다() throws Exception {
+        mockMvc.perform(post("/api/v1/notification-interest-events").with(user("scheduler").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(observation("CLICKED")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM privacy_notification_events", Integer.class));
+    }
+
+    @Test
     void 미동의_분석과_비회원_신청을_차단한다() throws Exception {
         for (String type : List.of("CLICKED", "EXPOSED", "DECLINED")) {
             mockMvc.perform(post("/api/v1/notification-interest-events").with(csrf())
