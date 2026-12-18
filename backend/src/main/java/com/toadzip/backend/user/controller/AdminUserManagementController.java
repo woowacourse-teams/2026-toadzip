@@ -10,7 +10,6 @@ import com.toadzip.backend.user.service.AdminUserRoleService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,8 +46,8 @@ public class AdminUserManagementController {
     }
 
     @PutMapping("/{id}/admin")
-    public ApiResponse<AdminUserSummary> grantAdmin(@PathVariable long id, Authentication actor) {
-        roles.grant(id, actor.getName());
+    public ApiResponse<AdminUserSummary> grantAdmin(@PathVariable long id, @LoginUser long actorId) {
+        roles.grant(id, actorId);
         return new ApiResponse<>(service.detail(id));
     }
 

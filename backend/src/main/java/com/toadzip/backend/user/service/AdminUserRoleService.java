@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 관리자 화면에서 카카오·구글 회원의 관리자 권한을 주고 뺀다. 바뀐 경우에만 admin_data_changes에 남긴다.
- * actor는 다른 관리자 작업과 같이 소셜 회원 번호이다.
+ * 요청자는 소셜 회원 번호(actorId)로 받고, 변경 이력에는 다른 관리자 작업과 같이 그 번호를 문자열로 남긴다.
  */
 @Service
 @RequiredArgsConstructor
@@ -27,13 +27,13 @@ public class AdminUserRoleService {
     private final AdminDataChangeRepository changes;
 
     @Transactional
-    public void grant(long userId, String actor) {
+    public void grant(long userId, long actorId) {
         User user = lockedUser(userId);
         if (user.isAdmin()) {
             return;
         }
         user.grantAdmin();
-        changes.save(new AdminDataChange(RESOURCE, userId, "GRANT_ADMIN", actor,
+        changes.save(new AdminDataChange(RESOURCE, userId, "GRANT_ADMIN", Long.toString(actorId),
                 "{\"admin\":false}", "{\"admin\":true}"));
     }
 
