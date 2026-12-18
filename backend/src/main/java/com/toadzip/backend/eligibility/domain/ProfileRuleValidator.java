@@ -1,5 +1,11 @@
 package com.toadzip.backend.eligibility.domain;
 
+import com.toadzip.backend.eligibility.domain.ProfileRule.Combination;
+import com.toadzip.backend.eligibility.domain.ProfileRule.Equals;
+import com.toadzip.backend.eligibility.domain.ProfileRule.IncomeCeiling;
+import com.toadzip.backend.eligibility.domain.ProfileRule.MoneyCeiling;
+import com.toadzip.backend.eligibility.domain.ProfileRule.Range;
+import com.toadzip.backend.eligibility.domain.ProfileRule.RegionIn;
 import com.toadzip.backend.eligibility.exception.InvalidEligibilityException;
 
 import java.util.Set;
@@ -16,96 +22,32 @@ public final class ProfileRuleValidator {
     }
 
     private void validate(ProfileRule rule, int depth, NodeBudget count) {
-        require(rule != null && rule.operator() != null, "기본 조건의 연산이 필요합니다.");
+        require(rule != null, "기본 조건의 연산이 필요합니다.");
         require(depth <= 8 && count.next() <= 256, "기본 조건의 크기 또는 깊이를 초과했습니다.");
-        if (rule.operator() == ProfileRule.Operator.ALL
-                || rule.operator() == ProfileRule.Operator.ANY) {
-            require(
-                    !rule.children().isEmpty() && rule.children().size() <= 32,
-                    "조건 조합은 비어 있을 수 없습니다.");
-            require(
-                    rule.field() == null
-                            && rule.expected() == null
-                            && rule.minimum() == null
-                            && rule.maximum() == null
-                            && rule.regions().isEmpty()
-                            && rule.incomeLimit() == null,
-                    "조건 조합에 개별 비교 설정을 섞을 수 없습니다.");
-            for (ProfileRule child : rule.children()) {
-                validate(child, depth + 1, count);
-            }
-            return;
-        }
-        require(rule.field() != null && rule.children().isEmpty(), "현재 입력 항목으로만 비교해야 합니다.");
-        validateFields(rule);
-        switch (rule.operator()) {
-            case EQUALS -> equality(rule);
-            case AGE_RANGE -> {
+        switch (rule) {
+            case Combination combination -> {
                 require(
-                        Set.of(ProfileField.BIRTH_DATE, ProfileField.YOUNGEST_CHILD)
-                                .contains(rule.field()),
-                        "나이 비교 항목이 아닙니다.");
-                range(rule, 150);
+                        !combination.children().isEmpty() && combination.children().size() <= 32,
+                        "조건 조합은 비어 있을 수 없습니다.");
+                for (ProfileRule child : combination.children()) {
+                    validate(child, depth + 1, count);
+                }
             }
-            case NUMBER_RANGE -> {
-                require(Set.of(ProfileField.Type.COUNT, ProfileField.Type.MONTHS).contains(rule.field().type()),
-                        "인원 또는 거주기간만 수치 범위로 비교합니다.");
-                range(rule, 1800);
-            }
-            case DAYS_FROM_REFERENCE -> {
-                require(rule.field() == ProfileField.CURRENT_LEASE_END_DATE, "계약 종료일 비교 항목이 아닙니다.");
-                require(rule.minimum() != null && rule.maximum() != null
-                                && rule.minimum() >= -36525 && rule.maximum() <= 36525
-                                && rule.minimum() <= rule.maximum(), "기준일 전후 일수 범위가 올바르지 않습니다.");
-            }
-            case MONTHS_SINCE -> {
-                require(rule.field() == ProfileField.MARRIAGE_EVENT, "혼인신고일만 혼인기간으로 비교합니다.");
-                range(rule, 1800);
-            }
-            case REGION_IN ->
+            case Equals equals -> equality(equals);
+            case Range range -> range(range);
+            case RegionIn regionIn ->
                     require(
-                            rule.field() == ProfileField.RESIDENCE_REGION
-                                    && !rule.regions().isEmpty(),
+                            regionIn.field() == ProfileField.RESIDENCE_REGION && !regionIn.regions().isEmpty(),
                             "거주지역 목록이 필요합니다.");
-            case MONEY_CEILING ->
+            case MoneyCeiling ceiling ->
                     require(
-                            rule.field().type() == ProfileField.Type.MONEY
-                                    && rule.maximum() != null
-                                    && rule.maximum() >= 0,
+                            ceiling.field().type() == ProfileField.Type.MONEY && ceiling.maximum() >= 0,
                             "금액 상한이 필요합니다.");
-            case INCOME_CEILING -> income(rule);
-            default -> throw new InvalidEligibilityException("지원하지 않는 기본 비교입니다.");
+            case IncomeCeiling ceiling -> income(ceiling);
         }
     }
 
-    private void validateFields(ProfileRule rule) {
-        require(
-                (rule.operator() == ProfileRule.Operator.EQUALS) == (rule.expected() != null),
-                "일치 비교 설정이 올바르지 않습니다.");
-        require(
-                rule.operator() == ProfileRule.Operator.REGION_IN || rule.regions().isEmpty(),
-                "지역 설정이 다른 조건에 있습니다.");
-        require(
-                (rule.operator() == ProfileRule.Operator.INCOME_CEILING)
-                        == (rule.incomeLimit() != null),
-                "소득표 설정이 올바르지 않습니다.");
-        if (!Set.of(ProfileRule.Operator.AGE_RANGE, ProfileRule.Operator.MONTHS_SINCE,
-                        ProfileRule.Operator.NUMBER_RANGE, ProfileRule.Operator.DAYS_FROM_REFERENCE)
-                .contains(rule.operator())) {
-            require(rule.minimum() == null, "이 비교는 하한을 사용하지 않습니다.");
-        }
-        if (!Set.of(
-                        ProfileRule.Operator.AGE_RANGE,
-                        ProfileRule.Operator.MONTHS_SINCE,
-                        ProfileRule.Operator.MONEY_CEILING,
-                        ProfileRule.Operator.NUMBER_RANGE,
-                        ProfileRule.Operator.DAYS_FROM_REFERENCE)
-                .contains(rule.operator())) {
-            require(rule.maximum() == null, "이 비교는 고정 상한을 사용하지 않습니다.");
-        }
-    }
-
-    private void equality(ProfileRule rule) {
+    private void equality(Equals rule) {
         if (rule.field().type() == ProfileField.Type.BOOLEAN) {
             require(Set.of("true", "false").contains(rule.expected()), "불리언 기준이 올바르지 않습니다.");
             return;
@@ -123,17 +65,41 @@ public final class ProfileRuleValidator {
                 "일치 비교에 지원하지 않는 입력입니다.");
     }
 
-    private void range(ProfileRule rule, long limit) {
+    private void range(Range rule) {
+        switch (rule.kind()) {
+            case AGE -> {
+                require(
+                        Set.of(ProfileField.BIRTH_DATE, ProfileField.YOUNGEST_CHILD)
+                                .contains(rule.field()),
+                        "나이 비교 항목이 아닙니다.");
+                bounds(rule, 150);
+            }
+            case NUMBER -> {
+                require(Set.of(ProfileField.Type.COUNT, ProfileField.Type.MONTHS).contains(rule.field().type()),
+                        "인원 또는 거주기간만 수치 범위로 비교합니다.");
+                bounds(rule, 1800);
+            }
+            case DAYS_FROM_REFERENCE -> {
+                require(rule.field() == ProfileField.CURRENT_LEASE_END_DATE, "계약 종료일 비교 항목이 아닙니다.");
+                require(rule.minimum() >= -36525 && rule.maximum() <= 36525
+                                && rule.minimum() <= rule.maximum(), "기준일 전후 일수 범위가 올바르지 않습니다.");
+            }
+            case MONTHS_SINCE -> {
+                require(rule.field() == ProfileField.MARRIAGE_EVENT, "혼인신고일만 혼인기간으로 비교합니다.");
+                bounds(rule, 1800);
+            }
+        }
+    }
+
+    private void bounds(Range rule, long limit) {
         require(
-                rule.minimum() != null
-                        && rule.maximum() != null
-                        && rule.minimum() >= 0
+                rule.minimum() >= 0
                         && rule.maximum() >= rule.minimum()
                         && rule.maximum() <= limit,
                 "기간 범위가 올바르지 않습니다.");
     }
 
-    private void income(ProfileRule rule) {
+    private void income(IncomeCeiling rule) {
         require(
                 Set.of(
                                 ProfileField.APPLICANT_MONTHLY_INCOME,
@@ -141,7 +107,7 @@ public final class ProfileRuleValidator {
                                 ProfileField.PARENTS_MONTHLY_INCOME)
                         .contains(rule.field()),
                 "소득 입력만 소득표와 비교할 수 있습니다.");
-        var limit = rule.incomeLimit();
+        var limit = rule.limit();
         require(standardIds.contains(limit.standardTableId()), "소득 기준표를 찾을 수 없습니다.");
         require(limit.percent() > 0 && limit.percent() <= 1000, "소득 비율이 올바르지 않습니다.");
         require(

@@ -98,22 +98,13 @@ class EligibilityProfileTest {
     }
 
     private static ProfileRule marriedWithin(long minimum, long maximum) {
-        return new ProfileRule(ProfileRule.Operator.MONTHS_SINCE, MARRIAGE_EVENT, null, minimum, maximum,
-                List.of(), null, List.of());
+        return new ProfileRule.Range(ProfileRule.Range.Kind.MONTHS_SINCE, MARRIAGE_EVENT, minimum, maximum);
     }
 
     @Test
     void 혼인기간_경계는_개월_버림으로_하루를_더_허용하지_않는다() {
         ProfileRule rule =
-                new ProfileRule(
-                        ProfileRule.Operator.MONTHS_SINCE,
-                        MARRIAGE_EVENT,
-                        null,
-                        0L,
-                        84L,
-                        List.of(),
-                        null,
-                        List.of());
+                new ProfileRule.Range(ProfileRule.Range.Kind.MONTHS_SINCE, MARRIAGE_EVENT, 0L, 84L);
         var atLimit = with(b(), MARRIAGE_EVENT, new DateEvent("REGISTERED", TODAY.minusYears(7)));
         var over =
                 with(

@@ -246,27 +246,33 @@ public final class EligibilityContentValidator {
 
     /** 자동 판정에 한계가 있어 직접 확인 안내(REQUIRED_CHECK)를 함께 연결해야 하는 조건이다. AI 추출 초안 변환도 같은 기준을 쓴다. */
     static boolean needsFallback(ProfileRule rule) {
-        if (rule.operator() == ProfileRule.Operator.INCOME_CEILING
-                || rule.field() == ProfileField.PARENTS_MONTHLY_INCOME
-                || rule.field() == ProfileField.MARRIAGE_EVENT
-                || rule.field() == ProfileField.YOUNGEST_CHILD) {
-            return true;
-        }
-        if (rule.field() != null
-                && rule.field().flow() != ProfileField.Flow.ALWAYS
-                && rule.field().flow() != ProfileField.Flow.OPTIONAL_FAMILY) {
-            return true;
-        }
-        return rule.children().stream().anyMatch(EligibilityContentValidator::needsFallback);
+        return switch (rule) {
+            case ProfileRule.Combination combination ->
+                    combination.children().stream().anyMatch(EligibilityContentValidator::needsFallback);
+            case ProfileRule.FieldRule fieldRule ->
+                    fieldRule instanceof ProfileRule.IncomeCeiling
+                            || fieldRule.field() == ProfileField.PARENTS_MONTHLY_INCOME
+                            || fieldRule.field() == ProfileField.MARRIAGE_EVENT
+                            || fieldRule.field() == ProfileField.YOUNGEST_CHILD
+                            || fieldRule.field().flow() != ProfileField.Flow.ALWAYS
+                                    && fieldRule.field().flow() != ProfileField.Flow.OPTIONAL_FAMILY;
+        };
     }
 
     private void rule(ProfileRule rule) {
         rules.validate(rule);
-        for (String region : rule.regions()) {
-            require(regions.isKnown(region), "알 수 없는 기준 지역입니다.");
-        }
-        for (ProfileRule child : rule.children()) {
-            rule(child);
+        knownRegions(rule);
+    }
+
+    private void knownRegions(ProfileRule rule) {
+        switch (rule) {
+            case ProfileRule.Combination combination -> combination.children().forEach(this::knownRegions);
+            case ProfileRule.RegionIn regionIn -> {
+                for (String region : regionIn.regions()) {
+                    require(regions.isKnown(region), "알 수 없는 기준 지역입니다.");
+                }
+            }
+            case ProfileRule.FieldRule other -> { }
         }
     }
 

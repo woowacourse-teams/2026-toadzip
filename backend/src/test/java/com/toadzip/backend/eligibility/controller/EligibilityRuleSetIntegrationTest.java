@@ -50,6 +50,10 @@ class EligibilityRuleSetIntegrationTest extends EligibilityIntegrationSupport {
                         jsonPath("$.data.content.schedules[0].targetAsWritten")
                                 .value("신청 구분별 지정일 확인, 선순위 초과 시 후순위 미접수"));
         JsonNode copied = copy(announcement);
+        // 화면이 읽는 판정 조건은 연산 이름과 여덟 칸을 모두 실은 평면 모양이다.
+        assertThat(copied.path("content").findValue("rule").propertyNames())
+                .containsExactly("operator", "field", "expected", "minimum", "maximum", "regions", "incomeLimit",
+                        "children");
         assertThat(json.treeToValue(copied.path("content"), EligibilityContent.class))
                 .usingRecursiveComparison()
                 .withComparatorForType(
