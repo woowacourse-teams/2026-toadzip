@@ -1645,9 +1645,9 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     /** 이 주소에 있는 단지와 그 주택형 36A(전용 36). */
     private HousingComplex complexAt(String name, String roadAddress, String supplyType) {
         HousingComplex complex = housingComplexes.saveAndFlush(HousingComplex.create(name,
-                UUID.randomUUID().toString(), supplyType, Address.create(roadAddress, null, "1114010100", "11",
+                UUID.randomUUID().toString(), RentalType.fromStoredValue(supplyType), Address.create(roadAddress, null, "1114010100", "11",
                         "11140", new BigDecimal("37.5"), new BigDecimal("126.9")),
-                10, "LH", TODAY, "INDIVIDUAL", "APARTMENT", "STAIR", true, 10, null, 0));
+                10, AgencyCode.LH, TODAY, "INDIVIDUAL", "APARTMENT", "STAIR", true, 10, null, 0));
         housingTypes.saveAndFlush(HousingType.createFromAnnouncement(complex, UUID.randomUUID().toString(), "36A",
                 new BigDecimal("36"), null, null));
         return complex;

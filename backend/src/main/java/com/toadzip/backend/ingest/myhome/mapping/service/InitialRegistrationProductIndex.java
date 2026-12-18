@@ -1,5 +1,7 @@
 package com.toadzip.backend.ingest.myhome.mapping.service;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.myhome.collection.complex.domain.projection.MyHomeComplexSourceView;
 import com.toadzip.backend.location.domain.NormalizedRoadAddress;
 import com.toadzip.backend.ingest.myhome.mapping.repository.InitialRegistrationProductStore.Link;
@@ -53,8 +55,10 @@ final class InitialRegistrationProductIndex {
         return List.copyOf(result);
     }
 
-    boolean same(Product product, List<MyHomeComplexSourceView> sources, String supplyType, String provider) {
-        return !product.deleted() && product.supplyType().equals(supplyType) && product.provider().equals(provider)
+    boolean same(Product product, List<MyHomeComplexSourceView> sources, RentalType supplyType,
+            AgencyCode provider) {
+        return !product.deleted() && product.supplyType().equals(supplyType.name())
+                && product.provider().equals(provider.name())
                 && sources.stream().allMatch(source -> Objects.equals(product.name(), source.getHsmpNm())
                 && address(product.roadAddress()).equals(address(source.getRnAdres()))
                 && Objects.equals(product.pnu(), source.getPnu()));

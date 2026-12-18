@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.location.domain.JusoAddress;
 import com.toadzip.backend.location.dto.RegisteredComplex;
@@ -75,9 +77,9 @@ class AddressLookupRegisteredComplexIntegrationTest {
     }
 
     private HousingComplex save(String name, String roadAddress, String pnu) {
-        return complexes.save(HousingComplex.create(name, "lookup-" + UUID.randomUUID(), "PUBLIC_RENTAL",
+        return complexes.save(HousingComplex.create(name, "lookup-" + UUID.randomUUID(), RentalType.PUBLIC_RENTAL,
                 Address.create(roadAddress, pnu, pnu.substring(0, 10), pnu.substring(0, 2), pnu.substring(0, 5),
                         new BigDecimal("37.2"), new BigDecimal("127.07")),
-                null, "LH", LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, null));
+                null, AgencyCode.LH, LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, null));
     }
 }

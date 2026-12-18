@@ -10,8 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import com.toadzip.backend.ingest.collection.fixture.LhSourceViews;
@@ -66,10 +68,10 @@ class LhHouseholdTargetDecisionIntegrationTest {
                     lh_household_complex_links, lh_household_target_decisions, admin_data_changes CASCADE
                 """).update();
         order = 0;
-        complex = complexes.save(HousingComplex.createFromMyHome("남해평리 휴먼시아", "complex-2918", "NATIONAL_RENTAL",
+        complex = complexes.save(HousingComplex.createFromMyHome("남해평리 휴먼시아", "complex-2918", RentalType.NATIONAL_RENTAL,
                 Address.create("경상남도 남해군 남해읍 평리로 30", PNU, PNU.substring(0, 10), "48", "48840",
                         new BigDecimal("34.8"), new BigDecimal("127.9")),
-                353, "LH", null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 100));
+                353, AgencyCode.LH, null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 100));
         for (String area : AREAS) {
             types.save(HousingType.createFromMyHome(complex, "complex-2918:" + area, area.split("\\.")[0],
                     new BigDecimal(area), null));

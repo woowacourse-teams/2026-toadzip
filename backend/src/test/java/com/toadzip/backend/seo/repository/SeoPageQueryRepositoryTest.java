@@ -13,6 +13,7 @@ import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.global.config.ClockConfig;
 import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
@@ -43,8 +44,8 @@ class SeoPageQueryRepositoryTest {
 
     @Test
     void 사이트맵_단지는_관리자가_지우지_않은_단지만_ID_순으로_조회한다() {
-        HousingComplex visible = persistComplex("공개 단지", "행복주택", "11140");
-        HousingComplex deleted = persistComplex("삭제 단지", "행복주택", "11140");
+        HousingComplex visible = persistComplex("공개 단지", RentalType.HAPPY_HOUSING, "11140");
+        HousingComplex deleted = persistComplex("삭제 단지", RentalType.HAPPY_HOUSING, "11140");
         entityManager.flush();
         markDeleted("housing_complexes", deleted.getId());
 
@@ -84,19 +85,18 @@ class SeoPageQueryRepositoryTest {
 
     @Test
     void 지역_단지_수는_시군구와_저장된_공급유형별로_센다() {
-        persistComplex("중구 행복 1", "행복주택", "11140");
-        persistComplex("중구 행복 2", "HAPPY_HOUSING", "11140");
-        persistComplex("중구 국민", "국민임대", "11140");
-        HousingComplex deleted = persistComplex("삭제 단지", "국민임대", "11140");
+        persistComplex("중구 행복 1", RentalType.HAPPY_HOUSING, "11140");
+        persistComplex("중구 행복 2", RentalType.HAPPY_HOUSING, "11140");
+        persistComplex("중구 국민", RentalType.NATIONAL_RENTAL, "11140");
+        HousingComplex deleted = persistComplex("삭제 단지", RentalType.NATIONAL_RENTAL, "11140");
         entityManager.flush();
         markDeleted("housing_complexes", deleted.getId());
 
         List<SeoRegionCount> counts = repository.findRegionCounts();
 
         assertEquals(
-                List.of(new SeoRegionCount("11", "11140", "HAPPY_HOUSING", 1),
-                        new SeoRegionCount("11", "11140", "국민임대", 1),
-                        new SeoRegionCount("11", "11140", "행복주택", 1)),
+                List.of(new SeoRegionCount("11", "11140", "HAPPY_HOUSING", 2),
+                        new SeoRegionCount("11", "11140", "NATIONAL_RENTAL", 1)),
                 counts.stream().sorted(Comparator.comparing(SeoRegionCount::storedRentalType)).toList());
     }
 
@@ -105,12 +105,12 @@ class SeoPageQueryRepositoryTest {
                 .setParameter("id", id).executeUpdate();
     }
 
-    private HousingComplex persistComplex(String name, String rentalType, String districtCode) {
+    private HousingComplex persistComplex(String name, RentalType rentalType, String districtCode) {
         HousingComplex complex = HousingComplex.create(name, "source-" + name, rentalType,
                 Address.create("서울특별시 중구 세종대로 110", "1114010100100010000", "1114010100",
                         districtCode.substring(0, 2), districtCode,
                         new BigDecimal("37.500000"), new BigDecimal("126.900000")),
-                100, "LH", LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, 7);
+                100, AgencyCode.LH, LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, 7);
         entityManager.persist(complex);
         return complex;
     }

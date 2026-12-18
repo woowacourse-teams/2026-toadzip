@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doAnswer;
 
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.response.HousingComplexDetailResponse;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import jakarta.persistence.EntityManager;
@@ -87,7 +89,7 @@ class HousingComplexDetailSnapshotIntegrationTest {
             HousingComplex complex = HousingComplex.create(
                     ORIGINAL_COMPLEX_NAME,
                     "snapshot-complex",
-                    "행복주택",
+                    RentalType.HAPPY_HOUSING,
                     Address.create(
                             "서울특별시 중구 세종대로 110",
                             "1114010100100010000",
@@ -98,7 +100,7 @@ class HousingComplexDetailSnapshotIntegrationTest {
                             new BigDecimal("126.900000")
                     ),
                     100,
-                    "LH",
+                    AgencyCode.LH,
                     LocalDate.of(2020, 1, 1),
                     "개별난방",
                     "아파트",

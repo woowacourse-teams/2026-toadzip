@@ -568,10 +568,10 @@ class LhAnnouncementRefinementIntegrationTest {
     }
 
     private HousingComplex complex(String name, String identifier, String roadAddress, String supplyType) {
-        return complexes.save(HousingComplex.createFromMyHome(name, identifier, supplyType,
+        return complexes.save(HousingComplex.createFromMyHome(name, identifier, RentalType.fromStoredValue(supplyType),
                 Address.create(roadAddress, "4159010100100010000", "4159010100", "41", "41590",
                         new BigDecimal("37.2"), new BigDecimal("127.1")),
-                100, "LH", null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 80));
+                100, AgencyCode.LH, null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 80));
     }
 
     /** 공급 보정 작업실은 비교 검토 테이블을 읽는다. 이 테스트 스키마에는 없어 테스트 동안만 만든다. 만들었으면 true다. */

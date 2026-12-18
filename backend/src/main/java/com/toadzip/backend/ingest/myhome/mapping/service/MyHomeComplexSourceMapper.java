@@ -1,8 +1,10 @@
 package com.toadzip.backend.ingest.myhome.mapping.service;
 
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.myhome.collection.complex.domain.projection.MyHomeComplexSourceView;
 import com.toadzip.backend.ingest.domain.SourceArea;
 import com.toadzip.backend.location.domain.GeocodedRoadAddress;
@@ -34,7 +36,7 @@ public class MyHomeComplexSourceMapper {
             String preparedAddress, InitialRegistrationInformation information) {
         String name = parser.requiredText(sources, source -> supplemented(source.getHsmpNm(),
                 complexName(information)), "단지명");
-        String supplyType = classification.supplyType(
+        RentalType supplyType = classification.supplyType(
                 parser.requiredText(sources, MyHomeComplexSourceView::getSuplyTyNm, "공급유형")
         );
         String roadAddress = preparedAddress;
@@ -54,7 +56,7 @@ public class MyHomeComplexSourceMapper {
                 MyHomeComplexSourceView::getHshldCo,
                 "전체 세대수"
         );
-        String provider = classification.provider(
+        AgencyCode provider = classification.provider(
                 parser.requiredText(sources, MyHomeComplexSourceView::getInsttNm, "공급기관")
         );
         LocalDate completionDate = parser.optionalDate(
@@ -174,10 +176,10 @@ public class MyHomeComplexSourceMapper {
     record MyHomeComplexMappingData(
             String sourceComplexIdentifier,
             String name,
-            String supplyType,
+            RentalType supplyType,
             MyHomeAddressMappingData address,
             int totalHouseholdCount,
-            String provider,
+            AgencyCode provider,
             LocalDate completionDate,
             String heatingType,
             String housingType,
@@ -213,8 +215,8 @@ public class MyHomeComplexSourceMapper {
         }
 
         boolean matchesVerifiedProduct(HousingComplex product) {
-            return name.equals(product.getName()) && provider.equals(product.getProvider())
-                    && supplyType.equals(product.getSupplyType())
+            return name.equals(product.getName()) && provider == product.getProvider()
+                    && supplyType == product.getSupplyType()
                     && address.pnu().equals(product.getAddress().getPnu())
                     && address.provinceCode().equals(product.getAddress().getProvinceCode())
                     && address.cityCountyDistrictCode().equals(product.getAddress().getCityCountyDistrictCode())
@@ -231,8 +233,8 @@ public class MyHomeComplexSourceMapper {
 
     record SplitComplexKey(
             String name,
-            String supplyType,
-            String provider,
+            RentalType supplyType,
+            AgencyCode provider,
             String pnu,
             String provinceCode,
             String cityCountyDistrictCode,

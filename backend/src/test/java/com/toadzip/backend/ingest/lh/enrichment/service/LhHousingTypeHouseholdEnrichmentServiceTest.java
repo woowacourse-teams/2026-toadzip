@@ -3,8 +3,10 @@ package com.toadzip.backend.ingest.lh.enrichment.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import com.toadzip.backend.ingest.collection.fixture.LhSourceViews;
@@ -74,7 +76,7 @@ class LhHousingTypeHouseholdEnrichmentServiceTest {
                 .isEqualTo(50);
         assertThat(complexRepository.findById(complex.getId()).orElseThrow()).satisfies(stored -> {
             assertThat(stored.getName()).isEqualTo("동삼2");
-            assertThat(stored.getSupplyType()).isEqualTo("NATIONAL_RENTAL");
+            assertThat(stored.getSupplyType()).isEqualTo(RentalType.NATIONAL_RENTAL);
             assertThat(stored.getTotalHouseholdCount()).isEqualTo(120);
             assertThat(stored.getSourceComplexIdentifier()).isEqualTo("100:NATIONAL_RENTAL");
         });
@@ -92,7 +94,7 @@ class LhHousingTypeHouseholdEnrichmentServiceTest {
         assertThat(housingTypeRepository.findById(type.getId()).orElseThrow().getTotalHouseholdCount())
                 .isEqualTo(100);
         assertThat(complexRepository.findById(complex.getId()).orElseThrow().getSupplyType())
-                .isEqualTo("PUBLIC_RENTAL");
+                .isEqualTo(RentalType.PUBLIC_RENTAL);
     }
 
     @Test
@@ -236,7 +238,7 @@ class LhHousingTypeHouseholdEnrichmentServiceTest {
                 new BigDecimal("126.977706")
         );
         return complexRepository.save(HousingComplex.createFromMyHome(
-                name, identifier, supplyType, address, totalHouseholdCount, "LH", null,
+                name, identifier, RentalType.fromStoredValue(supplyType), address, totalHouseholdCount, AgencyCode.LH, null,
                 "DISTRICT", "APARTMENT", "CORRIDOR", true, 80
         ));
     }

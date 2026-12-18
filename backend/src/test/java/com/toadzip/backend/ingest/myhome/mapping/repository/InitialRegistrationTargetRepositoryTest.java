@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.toadzip.backend.global.config.ClockConfig;
 import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.location.domain.RoadAddressGeocodingFailureReason;
 import com.toadzip.backend.ingest.myhome.mapping.domain.InitialRegistrationLocation;
 import com.toadzip.backend.ingest.myhome.mapping.domain.InitialRegistrationStatus;
@@ -123,9 +125,9 @@ class InitialRegistrationTargetRepositoryTest {
     void 괄호가_여러_개인_준비_주소도_기존_단지_후보를_누락하지_않는다() {
         String address = "서울특별시 종로구 테스트로 1 (동명) (단지명)";
         var complex = HousingComplex.createFromMyHome("PDF 등록", "ADMIN_ENTRY-HOUSING-COMPLEX-address",
-                "HAPPY_HOUSING", Address.create(address, null, "1111010100", "11", "11110",
+                RentalType.HAPPY_HOUSING, Address.create(address, null, "1111010100", "11", "11110",
                         new BigDecimal("37.5"), new BigDecimal("127")),
-                100, "LH", null, null, null, null, null, 100);
+                100, AgencyCode.LH, null, null, null, null, null, 100);
         entityManager.persist(complex);
         entityManager.flush();
 
@@ -136,9 +138,9 @@ class InitialRegistrationTargetRepositoryTest {
 
     @Test
     void 제품과_연결_기록은_실제_서비스_테이블에서_읽는다() {
-        var complex = HousingComplex.createFromMyHome("등록 단지", "123:HAPPY_HOUSING", "HAPPY_HOUSING",
+        var complex = HousingComplex.createFromMyHome("등록 단지", "123:HAPPY_HOUSING", RentalType.HAPPY_HOUSING,
                 Address.create("서울특별시 종로구 테스트로 1", "1111010100100010000", "1111010100", "11", "11110",
-                        new BigDecimal("37.5"), new BigDecimal("127")), 100, "LH", null, null, null, null, null, 100);
+                        new BigDecimal("37.5"), new BigDecimal("127")), 100, AgencyCode.LH, null, null, null, null, null, 100);
         entityManager.persist(complex);
         entityManager.persist(MyHomeComplexLink.connect("456:HAPPY_HOUSING", complex));
         entityManager.flush();

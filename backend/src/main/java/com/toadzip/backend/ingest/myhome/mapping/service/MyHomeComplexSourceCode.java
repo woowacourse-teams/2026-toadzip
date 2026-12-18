@@ -36,7 +36,7 @@ public final class MyHomeComplexSourceCode {
     }
 
     /** 원천 코드의 제품 공급유형. */
-    static String productType(String code) {
-        return RentalType.fromStoredValue(code).name();
+    static RentalType productType(String code) {
+        return RentalType.fromStoredValue(code);
     }
 }

@@ -10,8 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import com.toadzip.backend.ingest.collection.fixture.LhSourceViews;
@@ -192,10 +194,10 @@ class LhHouseholdComplexLinkIntegrationTest {
     }
 
     private HousingComplex complex(String name, String identifier) {
-        return complexes.save(HousingComplex.createFromMyHome(name, identifier, "PERMANENT_RENTAL",
+        return complexes.save(HousingComplex.createFromMyHome(name, identifier, RentalType.PERMANENT_RENTAL,
                 Address.create(ADDRESS, PNU, PNU.substring(0, 10), "30", "30170",
                         new BigDecimal("36.3"), new BigDecimal("127.3")),
-                240, "LH", null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 100));
+                240, AgencyCode.LH, null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 100));
     }
 
     private LhLeaseCatalogSourceView lh(int order, String area, String count) {

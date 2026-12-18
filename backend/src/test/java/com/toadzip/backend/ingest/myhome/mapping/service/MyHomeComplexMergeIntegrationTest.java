@@ -504,7 +504,7 @@ class MyHomeComplexMergeIntegrationTest {
         sources.save(source(31713154L, 1, "51", "51.5017", "18.8617", "국민임대"));
         assertThat(owned(ownership, mapping::mapAll).failedSourceRowCount()).isZero();
         assertThat(complexes.findAll()).extracting(HousingComplex::getSupplyType)
-                .containsExactlyInAnyOrder("HAPPY_HOUSING", "NATIONAL_RENTAL");
+                .containsExactlyInAnyOrder(RentalType.HAPPY_HOUSING, RentalType.NATIONAL_RENTAL);
     }
 
     @Test

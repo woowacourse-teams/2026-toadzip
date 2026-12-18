@@ -5,6 +5,8 @@ import static com.toadzip.backend.ingest.myhome.mapping.domain.InitialRegistrati
 import static com.toadzip.backend.ingest.myhome.mapping.domain.InitialRegistrationStatus.LOCATION_REQUIRED;
 import static com.toadzip.backend.ingest.myhome.mapping.domain.InitialRegistrationStatus.READY;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.myhome.collection.complex.domain.projection.MyHomeComplexSourceView;
 import com.toadzip.backend.location.exception.RoadAddressGeocodingException;
 import com.toadzip.backend.location.service.RoadAddressGeocodingService;
@@ -119,9 +121,9 @@ class MyHomeInitialRegistrationAssessment {
             InitialRegistrationProductIndex index) {
         try {
             MyHomeComplexValueParser parser = new MyHomeComplexValueParser();
-            String supplyType = classification.supplyType(
+            RentalType supplyType = classification.supplyType(
                     parser.requiredText(sources, MyHomeComplexSourceView::getSuplyTyNm, "공급유형"));
-            String provider = classification.provider(
+            AgencyCode provider = classification.provider(
                     parser.requiredText(sources, MyHomeComplexSourceView::getInsttNm, "공급기관"));
             return index.same(product, sources, supplyType, provider);
         }

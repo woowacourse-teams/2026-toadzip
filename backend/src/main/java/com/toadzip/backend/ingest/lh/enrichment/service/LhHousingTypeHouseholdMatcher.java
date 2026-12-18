@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.lh.enrichment.service;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.ingest.domain.SupplyNameNormalizer;
 import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdSourceMapper.LhHousingTypeHouseholdSource;
@@ -72,12 +73,12 @@ public class LhHousingTypeHouseholdMatcher {
     Map<MatchKey, List<HousingComplex>> index(List<HousingComplex> complexes) {
         Map<MatchKey, List<HousingComplex>> indexed = new HashMap<>();
         for (HousingComplex complex : complexes) {
-            if (!"LH".equals(complex.getProvider()) || complex.getTotalHouseholdCount() == null) {
+            if (complex.getProvider() != AgencyCode.LH || complex.getTotalHouseholdCount() == null) {
                 continue;
             }
-            MatchKey key = new MatchKey(complex.getSupplyType(), complex.getTotalHouseholdCount());
+            MatchKey key = new MatchKey(complex.getSupplyType().name(), complex.getTotalHouseholdCount());
             indexed.computeIfAbsent(key, ignored -> new ArrayList<>()).add(complex);
-            if (PUBLIC_RENTAL_TYPES.contains(complex.getSupplyType())) {
+            if (PUBLIC_RENTAL_TYPES.contains(complex.getSupplyType().name())) {
                 MatchKey publicRentalKey = new MatchKey(ANY_PUBLIC_RENTAL, complex.getTotalHouseholdCount());
                 indexed.computeIfAbsent(publicRentalKey, ignored -> new ArrayList<>()).add(complex);
             }
@@ -116,10 +117,10 @@ public class LhHousingTypeHouseholdMatcher {
     }
 
     public boolean hasExactIdentity(HousingComplex complex, String name, String region, String supplyType) {
-        return "LH".equals(complex.getProvider())
+        return complex.getProvider() == AgencyCode.LH
                 && LhCatalogNames.normalized(complex.getName()).equals(LhCatalogNames.normalized(name))
                 && regionMatches(complex, region)
-                && complex.getSupplyType().equals(sourceSupplyType(supplyType));
+                && complex.getSupplyType().name().equals(sourceSupplyType(supplyType));
     }
 
     private List<HousingComplex> bestNameMatches(

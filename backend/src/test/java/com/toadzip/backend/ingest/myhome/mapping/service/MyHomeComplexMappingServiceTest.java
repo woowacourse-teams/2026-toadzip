@@ -18,8 +18,10 @@ import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.SupplyRowRepository;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import com.toadzip.backend.ingest.collection.fixture.MyHomeSourceViews;
@@ -143,9 +145,9 @@ class MyHomeComplexMappingServiceTest {
     @Test
     void 마이홈의_면적_숫자_형명은_같은_면적_관리자_주택타입이_여럿이어도_이름_형식만_다른_같은_집을_이어받고_새로_만들지_않는다() {
         var admin = complexRepository.save(HousingComplex.create("관리자 등록 단지", HousingComplex.ADMIN_SOURCE_PREFIX + "test",
-                "NATIONAL_RENTAL", Address.create("서울특별시 종로구 테스트로 1",
+                RentalType.NATIONAL_RENTAL, Address.create("서울특별시 종로구 테스트로 1",
                         "1111010100100010000", "1111010100", "11", "11110", new BigDecimal("37.5"), new BigDecimal("126.9")),
-                350, "LH", null, null, null, null, null, null, null, null));
+                350, AgencyCode.LH, null, null, null, null, null, null, null, null));
         // PDF 보정은 같은 면적의 단지 주택타입 59A·59A1·59C를 따로 만든다.
         var a = housingTypeRepository.save(HousingType.createFromMyHome(admin, HousingType.ADMIN_SOURCE_PREFIX + "59A", "59A", new BigDecimal("59.9100"), null));
         housingTypeRepository.save(HousingType.createFromMyHome(admin, HousingType.ADMIN_SOURCE_PREFIX + "59A1", "59A1", new BigDecimal("59.9100"), null));
@@ -163,9 +165,9 @@ class MyHomeComplexMappingServiceTest {
     @Test
     void 마이홈에_없던_관리자_등록_단지는_마이홈_단지가_생기면_새로_만들지_않고_연결해_비워_둔_값만_채운다() {
         var admin = complexRepository.save(HousingComplex.create("관리자 등록 단지", HousingComplex.ADMIN_SOURCE_PREFIX + "test",
-                "NATIONAL_RENTAL", Address.create("서울특별시 종로구 테스트로 1",
+                RentalType.NATIONAL_RENTAL, Address.create("서울특별시 종로구 테스트로 1",
                         "1111010100100010000", "1111010100", "11", "11110", new BigDecimal("37.5"), new BigDecimal("126.9")),
-                350, "LH", null, null, null, null, null, null, null, null));
+                350, AgencyCode.LH, null, null, null, null, null, null, null, null));
         var adminType = housingTypeRepository.save(HousingType.createFromMyHome(admin,
                 HousingType.ADMIN_SOURCE_PREFIX + "46A", "46A", new BigDecimal("46.8000"), null));
         sourceRepository.saveAll(List.of(source("46A", "46.8000", "20.2000"), source("59A", "59.9500", "24.1000")));
@@ -243,8 +245,8 @@ class MyHomeComplexMappingServiceTest {
         assertThat(report.failedSourceRowCount()).isZero();
         assertThat(complexRepository.findAll()).singleElement().satisfies(complex -> {
             assertThat(complex.getSourceComplexIdentifier()).isEqualTo("123:NATIONAL_RENTAL");
-            assertThat(complex.getSupplyType()).isEqualTo("NATIONAL_RENTAL");
-            assertThat(complex.getProvider()).isEqualTo("SH");
+            assertThat(complex.getSupplyType()).isEqualTo(RentalType.NATIONAL_RENTAL);
+            assertThat(complex.getProvider()).isEqualTo(AgencyCode.SH);
             assertThat(complex.getAddress().getLegalDongCode()).isEqualTo("1111010100");
             assertThat(complex.getAddress().getCityCountyDistrictCode()).isEqualTo("11110");
             assertThat(complex.getAddress().getLatitude()).isEqualByComparingTo("37.566206");
@@ -430,7 +432,7 @@ class MyHomeComplexMappingServiceTest {
         assertThat(report.unchangedHousingTypeCount()).isOne();
         assertThat(complexRepository.findAll()).singleElement().satisfies(complex -> {
             assertThat(complex.getId()).isEqualTo(complexId);
-            assertThat(complex.getProvider()).isEqualTo("GH");
+            assertThat(complex.getProvider()).isEqualTo(AgencyCode.GH);
         });
     }
 

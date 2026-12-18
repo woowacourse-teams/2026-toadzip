@@ -146,7 +146,7 @@ public class AdminAnnouncementImportValidationService {
         // 신규 등록은 PNU로만 단지 후보를 찾는다. PNU가 없으면 후보 없음으로 두어 등록을 막는다.
         List<HousingComplex> complexes = supplyRow.complexReference().pnu() == null ? List.of()
                 : housingComplexRepository.findAllByPnuAndSupplyType(supplyRow.complexReference().pnu(),
-                        request.announcement().rentalType().name());
+                        request.announcement().rentalType());
         List<ImportComplexCandidateResponse> candidates = complexes.stream()
                 .sorted(candidateComparator(sourceName))
                 .map(this::candidateOf)
@@ -173,8 +173,8 @@ public class AdminAnnouncementImportValidationService {
                 complex.getId(),
                 complex.getName(),
                 complex.getAddress().getRoadAddress(),
-                complex.getSupplyType(),
-                complex.getProvider()
+                complex.getSupplyType().name(),
+                complex.getProvider().name()
         );
     }
 

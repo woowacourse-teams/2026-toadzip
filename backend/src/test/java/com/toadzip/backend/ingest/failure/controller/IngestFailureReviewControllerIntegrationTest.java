@@ -548,7 +548,7 @@ class IngestFailureReviewControllerIntegrationTest {
                 INSERT INTO housing_complexes (source_complex_identifier, name, admin_deleted, supply_type, provider,
                     road_address, pnu, legal_dong_code, province_code, city_county_district_code, latitude, longitude,
                     total_household_count, parking_space_count)
-                VALUES (:identifier, :name, :deleted, '행복주택', 'LH', '서울', 'pnu', '11110', '11', '110',
+                VALUES (:identifier, :name, :deleted, 'HAPPY_HOUSING', 'LH', '서울', 'pnu', '11110', '11', '110',
                     37.5, 127.0, 10, 10) RETURNING id
                 """).param("identifier", identifier).param("name", name).param("deleted", deleted)
                 .query(Long.class).single();

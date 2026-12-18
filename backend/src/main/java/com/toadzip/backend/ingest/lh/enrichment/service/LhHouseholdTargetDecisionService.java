@@ -162,7 +162,7 @@ public class LhHouseholdTargetDecisionService {
             decision = savedDecision(context.decision(), context);
         }
         return new LhHouseholdTargetDecisionView(context.failureId(), token(context),
-                new LhHouseholdTargetDecisionView.Complex(complex.getId(), complex.getName(), complex.getSupplyType(),
+                new LhHouseholdTargetDecisionView.Complex(complex.getId(), complex.getName(), complex.getSupplyType().name(),
                         complex.getTotalHouseholdCount(), complex.getAddress().getRoadAddress(), housingTypes),
                 groups, identical, context.group().size() > 1 && !identical, decision);
     }

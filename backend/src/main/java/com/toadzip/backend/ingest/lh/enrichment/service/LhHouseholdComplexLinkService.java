@@ -203,7 +203,7 @@ public class LhHouseholdComplexLinkService {
     private Candidate candidate(HousingComplex complex) {
         var areas = types.findAllByHousingComplex(complex).stream().map(HousingType::getExclusiveArea)
                 .sorted().toList();
-        return new Candidate(complex.getId(), complex.getName(), complex.getSupplyType(),
+        return new Candidate(complex.getId(), complex.getName(), complex.getSupplyType().name(),
                 complex.getTotalHouseholdCount(), complex.getAddress().getRoadAddress(), areas);
     }
 

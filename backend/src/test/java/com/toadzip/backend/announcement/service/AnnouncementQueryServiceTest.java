@@ -44,7 +44,8 @@ import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
-import com.toadzip.backend.announcement.exception.InvalidRegionCodeException;
+import com.toadzip.backend.region.domain.RegionCode;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementApplicationScheduleRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
@@ -528,7 +529,7 @@ class AnnouncementQueryServiceTest {
         );
         AnnouncementSearchCondition condition = conditionCaptor.getValue();
         assertEquals("행복", condition.keyword());
-        assertEquals(Set.of("11140", "11000"), condition.regionCodes());
+        assertEquals(RegionCode.setOf(Set.of("11140", "11000")), condition.regionCodes());
         assertEquals(Set.of(RentalType.HAPPY_HOUSING), condition.rentalTypes());
         assertEquals(LocalDate.of(2026, 8, 10), condition.today());
         assertEquals(condition.today(), mapperTodayCaptor.getValue());
@@ -934,7 +935,7 @@ class AnnouncementQueryServiceTest {
         return HousingComplex.create(
                 name,
                 sourceIdentifier,
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         roadAddress(provinceCode),
                         districtCode + "10100100010000",
@@ -945,7 +946,7 @@ class AnnouncementQueryServiceTest {
                         new BigDecimal("126.978000")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "개별난방",
                 "아파트",

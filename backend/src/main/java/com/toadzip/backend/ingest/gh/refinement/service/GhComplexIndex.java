@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.gh.refinement.service;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.gh.refinement.domain.GhLotAddress;
@@ -12,8 +13,6 @@ import java.util.Optional;
  */
 final class GhComplexIndex {
 
-    private static final String GH_PROVIDER = "GH";
-
     private final List<Candidate> candidates;
 
     private GhComplexIndex(List<Candidate> candidates) {
@@ -22,11 +21,10 @@ final class GhComplexIndex {
 
     static GhComplexIndex of(List<HousingComplex> complexes) {
         return new GhComplexIndex(complexes.stream()
-                .filter(complex -> !complex.isAdminDeleted() && GH_PROVIDER.equals(complex.getProvider())
+                .filter(complex -> !complex.isAdminDeleted() && complex.getProvider() == AgencyCode.GH
                         && complex.getAddress() != null)
-                .flatMap(complex -> rentalType(complex.getSupplyType()).stream()
-                        .map(type -> new Candidate(complex.getId(), complex.getAddress().getPnu(),
-                                complex.getAddress().getRoadAddress(), type)))
+                .map(complex -> new Candidate(complex.getId(), complex.getAddress().getPnu(),
+                        complex.getAddress().getRoadAddress(), complex.getSupplyType()))
                 .toList());
     }
 

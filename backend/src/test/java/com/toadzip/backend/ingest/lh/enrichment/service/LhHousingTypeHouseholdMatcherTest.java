@@ -3,7 +3,9 @@ package com.toadzip.backend.ingest.lh.enrichment.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdSourceMapper.LhHousingTypeHouseholdSource;
 import java.math.BigDecimal;
 import java.util.List;
@@ -127,10 +129,10 @@ class LhHousingTypeHouseholdMatcherTest {
         return HousingComplex.createFromMyHome(
                 name,
                 name + ":" + supplyType,
-                supplyType,
+                RentalType.fromStoredValue(supplyType),
                 address,
                 householdCount,
-                "LH",
+                AgencyCode.LH,
                 null,
                 "DISTRICT",
                 "APARTMENT",

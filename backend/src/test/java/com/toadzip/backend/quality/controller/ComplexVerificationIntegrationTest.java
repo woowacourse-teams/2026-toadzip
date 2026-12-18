@@ -9,7 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.ingest.collection.fixture.MyHomeSourceViews;
 import com.toadzip.backend.ingest.collection.fixture.repository.MyHomeComplexSourceFixtures;
@@ -185,9 +187,9 @@ class ComplexVerificationIntegrationTest {
 
     private long createComplex() {
         return complexes.saveAndFlush(HousingComplex.createFromMyHome("검증 단지", "admin:" + UUID.randomUUID(),
-                "HAPPY_HOUSING", Address.create("서울특별시 중구 세종대로 110", "1114010100100010000",
+                RentalType.HAPPY_HOUSING, Address.create("서울특별시 중구 세종대로 110", "1114010100100010000",
                         "1114010100", "11", "11140", new BigDecimal("37.566500"), new BigDecimal("126.978000")),
-                0, "LH", null, null, null, null, null, 0)).getId();
+                0, AgencyCode.LH, null, null, null, null, null, 0)).getId();
     }
 
     private MyHomeComplexSourceView source(

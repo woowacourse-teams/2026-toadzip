@@ -4,6 +4,7 @@ import com.toadzip.backend.announcement.repository.AnnouncementComplexLinkSql;
 import com.toadzip.backend.notification.domain.NotificationAudienceSnapshot;
 import com.toadzip.backend.notification.domain.NotificationContent;
 import com.toadzip.backend.notification.domain.NotificationRecipient;
+import com.toadzip.backend.region.domain.RegionCode;
 import com.toadzip.backend.region.repository.RegionSearchRepository;
 import com.toadzip.backend.notification.domain.NotificationAudienceSnapshot.ComplexTarget;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
@@ -75,7 +76,8 @@ public class NotificationAudienceRepository {
                     SELECT DISTINCT target_id FROM notification_subscriptions
                     WHERE target_type='REGION' AND target_id>? AND active ORDER BY target_id LIMIT 200
                     """, String.class, after);
-            candidates.stream().filter(code -> regions.filterCodes(code).map(snapshot::matchesRegion).orElse(false))
+            candidates.stream().filter(code -> regions.filterCodes(code).map(RegionCode::setOf)
+                            .map(snapshot::matchesRegion).orElse(false))
                     .forEach(matchingRegions::add);
             if (candidates.size() < 200) {
                 return new NotificationAudienceSnapshot(title, complexes, matchingRegions);

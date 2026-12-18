@@ -40,7 +40,7 @@ class LhHouseholdComplexLinks {
     }
 
     String targetFingerprint(HousingComplex complex) {
-        return hash(complex.getId(), complex.getSupplyType(), complex.getTotalHouseholdCount(),
+        return hash(complex.getId(), complex.getSupplyType().name(), complex.getTotalHouseholdCount(),
                 complex.getAddress().getRoadAddress(), complex.isAdminDeleted());
     }
 
