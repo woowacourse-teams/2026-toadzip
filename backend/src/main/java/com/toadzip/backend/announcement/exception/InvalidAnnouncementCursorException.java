@@ -1,8 +1,10 @@
 package com.toadzip.backend.announcement.exception;
 
-public class InvalidAnnouncementCursorException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class InvalidAnnouncementCursorException extends BusinessException {
 
     public InvalidAnnouncementCursorException() {
-        super("공고 커서가 올바르지 않습니다.");
+        super(AnnouncementErrorCode.INVALID_CURSOR, "커서 값을 확인해 주세요.");
     }
 }

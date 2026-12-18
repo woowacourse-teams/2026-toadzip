@@ -1,8 +1,10 @@
 package com.toadzip.backend.announcement.exception;
 
-public class AnnouncementImportDuplicatedException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class AnnouncementImportDuplicatedException extends BusinessException {
 
     public AnnouncementImportDuplicatedException() {
-        super("이미 등록된 공고 가져오기 요청입니다.");
+        super(AnnouncementErrorCode.ANNOUNCEMENT_IMPORT_DUPLICATED, "이미 등록된 공고 가져오기 요청입니다.");
     }
 }

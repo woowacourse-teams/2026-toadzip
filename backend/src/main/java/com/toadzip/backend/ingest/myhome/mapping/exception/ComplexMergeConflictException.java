@@ -1,8 +1,11 @@
 package com.toadzip.backend.ingest.myhome.mapping.exception;
 
-public class ComplexMergeConflictException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+import com.toadzip.backend.ingest.exception.IngestErrorCode;
+
+public class ComplexMergeConflictException extends BusinessException {
 
     public ComplexMergeConflictException(String message) {
-        super(message);
+        super(IngestErrorCode.COMPLEX_MERGE_CONFLICT, message);
     }
 }

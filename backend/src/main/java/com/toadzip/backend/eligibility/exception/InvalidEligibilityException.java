@@ -1,7 +1,9 @@
 package com.toadzip.backend.eligibility.exception;
 
-public class InvalidEligibilityException extends IllegalArgumentException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class InvalidEligibilityException extends BusinessException {
     public InvalidEligibilityException(String message) {
-        super(message);
+        super(EligibilityErrorCode.BASIC_COMPARISON_INVALID, message);
     }
 }

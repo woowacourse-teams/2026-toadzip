@@ -5,6 +5,7 @@ import com.toadzip.backend.privacy.dto.AnalyticsContextResponse;
 import com.toadzip.backend.privacy.dto.PrivacyChoiceRequest;
 import com.toadzip.backend.privacy.dto.PrivacyChoiceResponse;
 import com.toadzip.backend.privacy.dto.PrivacyNoticeResponse;
+import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import com.toadzip.backend.privacy.service.AnalyticsConsentService;
 import com.toadzip.backend.privacy.service.PrivacyNoticeService;
@@ -78,7 +79,7 @@ public class PrivacyController {
 
     private void requireGuest(Long userId) {
         if (userId != null) {
-            throw new PrivacyException("FORBIDDEN", "로그인 상태에서는 회원의 선택을 변경해 주세요.");
+            throw new PrivacyException(PrivacyErrorCode.FORBIDDEN, "로그인 상태에서는 회원의 선택을 변경해 주세요.");
         }
     }
 }

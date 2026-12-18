@@ -11,7 +11,6 @@ import com.toadzip.backend.announcement.dto.response.AdminAnnouncementCreateResp
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
 import com.toadzip.backend.announcement.service.AdminAnnouncementRegistrationService;
 import com.toadzip.backend.global.exception.GlobalExceptionAdvice;
-import com.toadzip.backend.housing.controller.HousingComplexExceptionAdvice;
 import com.toadzip.backend.housing.exception.AdminHousingComplexNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,11 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(AdminAnnouncementController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import({
-        AnnouncementExceptionAdvice.class,
-        HousingComplexExceptionAdvice.class,
-        GlobalExceptionAdvice.class
-})
+@Import(GlobalExceptionAdvice.class)
 class AdminAnnouncementControllerTest {
 
     private static final String ENDPOINT = "/api/admin/announcements";

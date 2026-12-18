@@ -43,14 +43,14 @@ class LoginUserArgumentResolverTest {
     void 로그인_필수인데_로그인하지_않았으면_인증_필요로_거절한다() {
         assertThatThrownBy(() -> resolve("required", new MockHttpServletRequest()))
                 .isInstanceOfSatisfying(LoginUserException.class,
-                        exception -> assertThat(exception.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED));
+                        exception -> assertThat(exception.errorCode().status()).isEqualTo(HttpStatus.UNAUTHORIZED));
     }
 
     @Test
     void 로그인_선택이어도_회원이_아닌_로그인은_비회원으로_넘기지_않고_거절한다() {
         assertThatThrownBy(() -> resolve("optional", loggedIn("scheduler", "ROLE_ADMIN")))
                 .isInstanceOfSatisfying(LoginUserException.class,
-                        exception -> assertThat(exception.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+                        exception -> assertThat(exception.errorCode().status()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
@@ -58,7 +58,7 @@ class LoginUserArgumentResolverTest {
         for (String name : List.of("abc", "0", "-1")) {
             assertThatThrownBy(() -> resolve("required", loggedIn(name, "ROLE_USER")))
                     .isInstanceOfSatisfying(LoginUserException.class,
-                            exception -> assertThat(exception.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+                            exception -> assertThat(exception.errorCode().status()).isEqualTo(HttpStatus.FORBIDDEN));
         }
     }
 

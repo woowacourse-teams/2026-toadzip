@@ -1,7 +1,15 @@
 package com.toadzip.backend.notification.exception;
 
-public class InvalidNotificationRequestException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+import org.springframework.http.HttpHeaders;
+
+public class InvalidNotificationRequestException extends BusinessException {
     public InvalidNotificationRequestException() {
-        super("알림 요청을 확인해 주세요.");
+        super(NotificationErrorCode.INVALID_NOTIFICATION_REQUEST, "알림 요청을 확인해 주세요.");
+    }
+
+    @Override
+    public HttpHeaders headers() {
+        return noStoreHeaders();
     }
 }

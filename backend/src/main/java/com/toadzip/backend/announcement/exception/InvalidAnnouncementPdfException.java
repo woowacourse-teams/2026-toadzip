@@ -1,12 +1,14 @@
 package com.toadzip.backend.announcement.exception;
 
-public class InvalidAnnouncementPdfException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class InvalidAnnouncementPdfException extends BusinessException {
 
     public InvalidAnnouncementPdfException(String message) {
-        super(message);
+        super(AnnouncementErrorCode.ANNOUNCEMENT_PDF_INVALID, message);
     }
 
     public InvalidAnnouncementPdfException(String message, Throwable cause) {
-        super(message, cause);
+        super(AnnouncementErrorCode.ANNOUNCEMENT_PDF_INVALID, message, cause);
     }
 }

@@ -8,6 +8,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.method.ParameterValidationResult;
@@ -22,8 +23,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.toadzip.backend.global.exception.ErrorResponse.ValidationError;
-import com.toadzip.backend.global.security.LoginUserException;
 
+// Exception까지 잡는 마지막 처리기다. 범위를 좁혀 먼저 처리할 Advice(AdminManagementValidationAdvice)가 앞서도록 가장 뒤에 둔다.
 @Order(Ordered.LOWEST_PRECEDENCE)
 @RestControllerAdvice
 public class GlobalExceptionAdvice {
@@ -41,6 +42,8 @@ public class GlobalExceptionAdvice {
     private static final String RESOURCE_NOT_FOUND = "RESOURCE_NOT_FOUND";
 
     private static final String INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR";
+
+    private static final String ADMIN_DATA_STALE = "ADMIN_DATA_STALE";
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleMethodArgumentNotValid(
@@ -141,9 +144,22 @@ public class GlobalExceptionAdvice {
         );
     }
 
-    @ExceptionHandler(LoginUserException.class)
-    public ResponseEntity<ErrorResponse> handleLoginUser(LoginUserException exception, HttpServletRequest request) {
-        return response(exception.getStatus(), exception.getCode(), exception.getMessage(), request);
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ErrorResponse> handleBusiness(BusinessException exception, HttpServletRequest request) {
+        ErrorCode errorCode = exception.errorCode();
+        logExpectedException(errorCode.status(), errorCode.name(), request);
+        ErrorResponse errorResponse = new ErrorResponse(errorCode.name(), exception.getMessage(),
+                RequestTraceIdResolver.resolve(request), exception.errors());
+        return ResponseEntity.status(errorCode.status()).headers(exception.headers()).body(errorResponse);
+    }
+
+    /** 관리자 데이터를 다른 화면이 먼저 바꿨다. 다시 조회하면 풀리는 충돌이라 규칙 위반(ADMIN_DATA_CONFLICT)과 code를 나눈다. */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleOptimisticLockingFailure(
+            ObjectOptimisticLockingFailureException exception,
+            HttpServletRequest request
+    ) {
+        return response(HttpStatus.CONFLICT, ADMIN_DATA_STALE, "데이터가 변경되었습니다. 새로 조회한 뒤 다시 시도해 주세요.", request);
     }
 
     @ExceptionHandler(Exception.class)

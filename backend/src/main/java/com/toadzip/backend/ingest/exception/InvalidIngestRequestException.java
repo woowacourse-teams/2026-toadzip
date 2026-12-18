@@ -1,12 +1,14 @@
 package com.toadzip.backend.ingest.exception;
 
-public class InvalidIngestRequestException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class InvalidIngestRequestException extends BusinessException {
 
     public InvalidIngestRequestException(String message) {
-        super(message);
+        super(IngestErrorCode.INVALID_INGEST_REQUEST, message);
     }
 
     public InvalidIngestRequestException(String message, Throwable cause) {
-        super(message, cause);
+        super(IngestErrorCode.INVALID_INGEST_REQUEST, message, cause);
     }
 }

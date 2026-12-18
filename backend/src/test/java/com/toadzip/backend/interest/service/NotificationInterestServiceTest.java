@@ -18,6 +18,7 @@ import com.toadzip.backend.privacy.repository.PrivacyNotificationEventRepository
 import com.toadzip.backend.privacy.domain.AnalyticsCollectionPolicy;
 import com.toadzip.backend.privacy.domain.AnalyticsConsent;
 import com.toadzip.backend.privacy.domain.ConsentDecision;
+import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import com.toadzip.backend.privacy.repository.AnalyticsConsentRepository;
 import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
@@ -97,7 +98,7 @@ class NotificationInterestServiceTest {
         PrivacyException failure = assertThrows(PrivacyException.class,
                 () -> service.record(request(NotificationEventType.CLICKED), 1L, null));
 
-        assertEquals("ANALYTICS_CONSENT_REQUIRED", failure.getCode());
+        assertEquals(PrivacyErrorCode.ANALYTICS_CONSENT_REQUIRED, failure.errorCode());
         verify(repository, never()).record(any());
     }
 

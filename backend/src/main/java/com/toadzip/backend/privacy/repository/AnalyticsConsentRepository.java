@@ -3,6 +3,7 @@ package com.toadzip.backend.privacy.repository;
 import com.toadzip.backend.privacy.domain.AnalyticsConsent;
 import com.toadzip.backend.privacy.domain.ConsentDecision;
 import com.toadzip.backend.privacy.domain.PrivacyHash;
+import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -23,7 +24,7 @@ public class AnalyticsConsentRepository {
     public void lockMember(long userId) {
         if (jdbcTemplate.query("SELECT id FROM users WHERE id = ? FOR UPDATE",
                 (row, number) -> row.getLong(1), userId).isEmpty()) {
-            throw new PrivacyException("UNAUTHORIZED", "로그인이 필요합니다.");
+            throw new PrivacyException(PrivacyErrorCode.UNAUTHORIZED, "로그인이 필요합니다.");
         }
     }
 

@@ -1,8 +1,10 @@
 package com.toadzip.backend.search.exception;
 
-public class InvalidSearchRequestException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class InvalidSearchRequestException extends BusinessException {
 
     public InvalidSearchRequestException(String message) {
-        super(message);
+        super(SearchErrorCode.INVALID_SEARCH_REQUEST, message);
     }
 }

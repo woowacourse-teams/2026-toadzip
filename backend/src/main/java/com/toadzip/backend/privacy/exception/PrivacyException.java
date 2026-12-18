@@ -1,15 +1,16 @@
 package com.toadzip.backend.privacy.exception;
 
-public class PrivacyException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+import org.springframework.http.HttpHeaders;
 
-    private final String code;
+public class PrivacyException extends BusinessException {
 
-    public PrivacyException(String code, String message) {
-        super(message);
-        this.code = code;
+    public PrivacyException(PrivacyErrorCode errorCode, String message) {
+        super(errorCode, message);
     }
 
-    public String getCode() {
-        return code;
+    @Override
+    public HttpHeaders headers() {
+        return noStoreHeaders();
     }
 }

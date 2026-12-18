@@ -2,18 +2,13 @@ package com.toadzip.backend.announcement.controller;
 
 import com.toadzip.backend.announcement.dto.response.PdfExtractionJobResponse;
 import com.toadzip.backend.announcement.dto.response.SavedAnnouncementPdfExtraction;
-import com.toadzip.backend.announcement.exception.AttachmentUnavailableException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementPdfException;
 import com.toadzip.backend.announcement.service.AnnouncementPdfExtractionService;
-import com.toadzip.backend.global.exception.ErrorResponse;
 import com.toadzip.backend.global.response.ApiResponse;
-import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -81,14 +76,6 @@ public class AnnouncementPdfExtractionController {
     @GetMapping("/latest")
     public ApiResponse<SavedAnnouncementPdfExtraction> latest(@PathVariable long id) {
         return new ApiResponse<>(service.latest(id));
-    }
-
-    @ExceptionHandler(AttachmentUnavailableException.class)
-    public ResponseEntity<ErrorResponse> attachmentUnavailable(
-            AttachmentUnavailableException exception,
-            HttpServletRequest request
-    ) {
-        return AnnouncementAttachmentController.response(exception, request);
     }
 
     private static String fileNameOf(MultipartFile file) {

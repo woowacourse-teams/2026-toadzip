@@ -1,8 +1,10 @@
 package com.toadzip.backend.announcement.exception;
 
-public class InvalidAnnouncementImportException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class InvalidAnnouncementImportException extends BusinessException {
 
     public InvalidAnnouncementImportException() {
-        super("검토가 완료되지 않은 공고 가져오기 요청입니다.");
+        super(AnnouncementErrorCode.ANNOUNCEMENT_IMPORT_INVALID, "검토가 완료되지 않은 공고 가져오기 요청입니다.");
     }
 }

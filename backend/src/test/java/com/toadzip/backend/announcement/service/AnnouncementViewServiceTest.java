@@ -12,6 +12,7 @@ import com.toadzip.backend.announcement.repository.AnnouncementViewRepository;
 import com.toadzip.backend.privacy.domain.AnalyticsCollectionPolicy;
 import com.toadzip.backend.privacy.domain.AnalyticsConsent;
 import com.toadzip.backend.privacy.domain.ConsentDecision;
+import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import com.toadzip.backend.privacy.repository.AnalyticsConsentRepository;
 import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
@@ -46,7 +47,7 @@ class AnnouncementViewServiceTest {
         PrivacyException failure = assertThrows(PrivacyException.class,
                 () -> service.recordView(1L, UUID.randomUUID(), 1L, null));
 
-        assertEquals("ANALYTICS_CONSENT_REQUIRED", failure.getCode());
+        assertEquals(PrivacyErrorCode.ANALYTICS_CONSENT_REQUIRED, failure.errorCode());
         verify(views, never()).lockViewCount(anyLong());
         verify(views, never()).increment(anyLong());
     }

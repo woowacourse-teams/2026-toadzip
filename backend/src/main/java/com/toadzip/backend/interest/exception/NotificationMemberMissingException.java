@@ -1,8 +1,10 @@
 package com.toadzip.backend.interest.exception;
 
-public class NotificationMemberMissingException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class NotificationMemberMissingException extends BusinessException {
 
     public NotificationMemberMissingException() {
-        super("로그인이 필요합니다.");
+        super(InterestErrorCode.UNAUTHORIZED, "로그인이 필요합니다.");
     }
 }

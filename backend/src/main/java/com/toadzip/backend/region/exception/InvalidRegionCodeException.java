@@ -1,8 +1,10 @@
 package com.toadzip.backend.region.exception;
 
-public class InvalidRegionCodeException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class InvalidRegionCodeException extends BusinessException {
 
     public InvalidRegionCodeException() {
-        super("지역 코드를 확인해 주세요.");
+        super(RegionErrorCode.INVALID_REGION_CODE, "지역 코드를 확인해 주세요.");
     }
 }

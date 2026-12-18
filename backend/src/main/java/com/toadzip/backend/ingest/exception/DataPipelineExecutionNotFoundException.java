@@ -1,8 +1,10 @@
 package com.toadzip.backend.ingest.exception;
 
-public class DataPipelineExecutionNotFoundException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class DataPipelineExecutionNotFoundException extends BusinessException {
 
     public DataPipelineExecutionNotFoundException(String message) {
-        super(message);
+        super(IngestErrorCode.DATA_PIPELINE_EXECUTION_NOT_FOUND, message);
     }
 }

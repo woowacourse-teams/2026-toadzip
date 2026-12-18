@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.toadzip.backend.announcement.exception.AnnouncementEligibilityUnavailableException;
 import com.toadzip.backend.announcement.exception.AnnouncementImportDuplicatedException;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
+import com.toadzip.backend.announcement.exception.AttachmentUnavailableException;
 import com.toadzip.backend.announcement.exception.CorrectionDraftTooLargeException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementCursorException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementImportException;
@@ -44,6 +45,8 @@ import com.toadzip.backend.interest.exception.NotificationSettingsConflictExcept
 import com.toadzip.backend.notification.exception.InvalidNotificationRequestException;
 import com.toadzip.backend.notification.exception.NotificationDeviceConflictException;
 import com.toadzip.backend.notification.exception.NotificationNotFoundException;
+import com.toadzip.backend.location.exception.AddressLookupException;
+import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.search.exception.InvalidSearchRequestException;
@@ -135,6 +138,10 @@ class ApiErrorContractTest {
                 contract(InvalidRegionCodeException::new, 400, "INVALID_REGION_CODE", SAME_AS_EXCEPTION),
                 contract(() -> new InvalidSearchRequestException("검색어 오류"), 400, "INVALID_SEARCH_REQUEST",
                         SAME_AS_EXCEPTION),
+                contract(() -> new AddressLookupException("주소 API 키 없음", true), 503, "ADDRESS_LOOKUP_UNAVAILABLE",
+                        SAME_AS_EXCEPTION),
+                contract(() -> new AddressLookupException("검색어 오류", false), 400, "INVALID_ADDRESS_KEYWORD",
+                        SAME_AS_EXCEPTION),
                 contract(() -> new LhAnnouncementUnavailableException("LH 응답 없음"), 503, "LH_ANNOUNCEMENT_UNAVAILABLE",
                         SAME_AS_EXCEPTION),
                 contract(LocationSearchUnavailableException::new, 503, "LOCATION_SEARCH_UNAVAILABLE", SAME_AS_EXCEPTION),
@@ -168,16 +175,22 @@ class ApiErrorContractTest {
                 contract(NotificationDeviceConflictException::new, 409, "NOTIFICATION_DEVICE_CONFLICT",
                         SAME_AS_EXCEPTION),
                 contract(NotificationNotFoundException::new, 404, "NOTIFICATION_NOT_FOUND", SAME_AS_EXCEPTION),
-                privacy("INVALID_PRIVACY_CHOICE", 400),
-                privacy("UNAUTHORIZED", 401),
-                privacy("FORBIDDEN", 403),
-                privacy("ANALYTICS_CONSENT_REQUIRED", 403),
-                privacy("PRIVACY_NOTICE_NOT_FOUND", 404),
-                privacy("PRIVACY_COMMAND_CONFLICT", 409),
-                privacy("PRIVACY_CONTEXT_REQUIRED", 409),
-                privacy("PRIVACY_NOTICE_CHANGED", 409),
-                privacy("PRIVACY_REVISION_CONFLICT", 409),
-                privacy("PRIVACY_SUBJECT_CHANGED", 409)
+                attachment(AttachmentUnavailableException.Reason.NOT_FOUND, 404, "ATTACHMENT_NOT_FOUND"),
+                attachment(AttachmentUnavailableException.Reason.UNSUPPORTED_SOURCE, 422, "ATTACHMENT_UNSUPPORTED_SOURCE"),
+                attachment(AttachmentUnavailableException.Reason.NOT_PDF, 422, "ATTACHMENT_NOT_PDF"),
+                attachment(AttachmentUnavailableException.Reason.TOO_LARGE, 413, "ATTACHMENT_TOO_LARGE"),
+                attachment(AttachmentUnavailableException.Reason.BUSY, 503, "ATTACHMENT_BUSY"),
+                attachment(AttachmentUnavailableException.Reason.UPSTREAM_FAILURE, 502, "ATTACHMENT_UPSTREAM_FAILURE"),
+                privacy(PrivacyErrorCode.INVALID_PRIVACY_CHOICE, 400),
+                privacy(PrivacyErrorCode.UNAUTHORIZED, 401),
+                privacy(PrivacyErrorCode.FORBIDDEN, 403),
+                privacy(PrivacyErrorCode.ANALYTICS_CONSENT_REQUIRED, 403),
+                privacy(PrivacyErrorCode.PRIVACY_NOTICE_NOT_FOUND, 404),
+                privacy(PrivacyErrorCode.PRIVACY_COMMAND_CONFLICT, 409),
+                privacy(PrivacyErrorCode.PRIVACY_CONTEXT_REQUIRED, 409),
+                privacy(PrivacyErrorCode.PRIVACY_NOTICE_CHANGED, 409),
+                privacy(PrivacyErrorCode.PRIVACY_REVISION_CONFLICT, 409),
+                privacy(PrivacyErrorCode.PRIVACY_SUBJECT_CHANGED, 409)
         );
     }
 
@@ -213,7 +226,7 @@ class ApiErrorContractTest {
         FeedbackTargetNotFoundException feedback = new FeedbackTargetNotFoundException();
         perform(() -> feedback, "/test/contract", 400, "VALIDATION_FAILED", VALIDATION_MESSAGE)
                 .andExpect(jsonPath("$.errors[0].field").value("relatedId"))
-                .andExpect(jsonPath("$.errors[0].reason").value(feedback.getMessage()));
+                .andExpect(jsonPath("$.errors[0].reason").value("의견을 남길 공고나 단지를 찾을 수 없습니다."));
         perform(() -> new InvalidStreetViewRequestException("heading", "방향을 확인해 주세요."), "/test/contract", 400,
                 "VALIDATION_FAILED", VALIDATION_MESSAGE)
                 .andExpect(jsonPath("$.errors[0].field").value("heading"))
@@ -236,15 +249,20 @@ class ApiErrorContractTest {
         return mockMvc.perform(get(path))
                 .andExpect(status().is(status))
                 .andExpect(jsonPath("$.code").value(code))
-                .andExpect(jsonPath("$.message").value(expectedMessage));
+                .andExpect(jsonPath("$.message").value(expectedMessage))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 
     private static Arguments contract(Supplier<RuntimeException> exception, int status, String code, String message) {
         return Arguments.of(exception, status, code, message);
     }
 
-    private static Arguments privacy(String code, int status) {
-        return contract(() -> new PrivacyException(code, "개인정보 요청 오류"), status, code, SAME_AS_EXCEPTION);
+    private static Arguments attachment(AttachmentUnavailableException.Reason reason, int status, String code) {
+        return contract(() -> new AttachmentUnavailableException(reason), status, code, "첨부파일을 불러오지 못했습니다.");
+    }
+
+    private static Arguments privacy(PrivacyErrorCode code, int status) {
+        return contract(() -> new PrivacyException(code, "개인정보 요청 오류"), status, code.name(), SAME_AS_EXCEPTION);
     }
 
     @RestController
