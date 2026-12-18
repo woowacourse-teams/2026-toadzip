@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.global.exception.GlobalExceptionAdvice;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexCreateResponse;
+import com.toadzip.backend.housing.service.AdminHousingComplexManagementService;
 import com.toadzip.backend.housing.service.AdminHousingComplexRegistrationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +32,9 @@ class AdminHousingComplexControllerTest {
     @MockitoBean
     private AdminHousingComplexRegistrationService registrationService;
 
+    @MockitoBean
+    private AdminHousingComplexManagementService managementService;
+
     @Test
     void 관리자_단지_등록은_201과_data_응답을_반환한다() throws Exception {
         when(registrationService.register(any())).thenReturn(new AdminHousingComplexCreateResponse(
@@ -46,6 +50,18 @@ class AdminHousingComplexControllerTest {
                 .andExpect(jsonPath("$.data.housingComplexId").value(42))
                 .andExpect(jsonPath("$.data.name").value("두꺼비 행복주택"))
                 .andExpect(jsonPath("$.data.roadAddress").value("서울특별시 중구 세종대로 110"));
+    }
+
+    @Test
+    void 등록_중_IllegalArgumentException은_관리_API처럼_INVALID_REQUEST를_반환한다() throws Exception {
+        when(registrationService.register(any())).thenThrow(new IllegalArgumentException("잘못된 값"));
+
+        mockMvc.perform(post(ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validRequest()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("잘못된 값"));
     }
 
     @Test
