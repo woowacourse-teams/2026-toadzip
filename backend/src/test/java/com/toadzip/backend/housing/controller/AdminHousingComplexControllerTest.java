@@ -100,7 +100,8 @@ class AdminHousingComplexControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(validRequest().replace("HAPPY_HOUSING", "행복주택")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("알 수 없는 공급유형 코드입니다."));
     }
 
     @Test

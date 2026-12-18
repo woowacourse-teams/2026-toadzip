@@ -2,6 +2,7 @@ package com.toadzip.backend.global.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
@@ -11,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterErrors;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -65,11 +67,7 @@ public class GlobalExceptionAdvice {
     ) {
         List<ValidationError> errors = exception.getParameterValidationResults()
                 .stream()
-                .flatMap(result -> result.getResolvableErrors().stream()
-                        .map(error -> new ValidationError(
-                                parameterNameOf(result),
-                                publicReason(error.getDefaultMessage())
-                        )))
+                .flatMap(this::validationErrorsOf)
                 .toList();
         return validationFailed(errors, request);
     }
@@ -237,6 +235,19 @@ public class GlobalExceptionAdvice {
             return new ValidationError(error.getField(), "형식이 올바르지 않습니다.");
         }
         return new ValidationError(error.getField(), publicReason(error.getDefaultMessage()));
+    }
+
+    // 제약 붙은 파라미터와 함께 받은 @ModelAttribute·@RequestBody의 오류도 여기로 오므로, DTO 안의 필드 경로를 쓴다.
+    private Stream<ValidationError> validationErrorsOf(ParameterValidationResult result) {
+        if (result instanceof ParameterErrors errors) {
+            return Stream.concat(
+                    errors.getFieldErrors().stream().map(this::validationErrorOf),
+                    errors.getGlobalErrors().stream().map(error -> new ValidationError(
+                            parameterNameOf(result), publicReason(error.getDefaultMessage())))
+            );
+        }
+        return result.getResolvableErrors().stream()
+                .map(error -> new ValidationError(parameterNameOf(result), publicReason(error.getDefaultMessage())));
     }
 
     private String parameterNameOf(ParameterValidationResult result) {
