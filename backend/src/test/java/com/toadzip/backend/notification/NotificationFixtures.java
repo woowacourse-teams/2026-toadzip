@@ -21,7 +21,7 @@ public record NotificationFixtures(EntityManager entities, JdbcTemplate jdbc) {
 
     public Announcement announcement() {
         LocalDate date = LocalDate.of(2026, 10, 13);
-        var announcement = AnnouncementFixture.announcement().sourceAnnouncementIdentifier(UUID.randomUUID().toString())
+        var announcement = AnnouncementFixture.announcement().sourceAnnouncementIdentifier("ADMIN_ENTRY-ANNOUNCEMENT-" + UUID.randomUUID())
                 .name("관심 단지 새 공고").postedDate(date).applicationPeriod(date, date.plusDays(7))
                 .winnerAnnouncementDate(date.plusDays(30)).originalUrl("https://example.com/notice").build();
         entities.persist(announcement);

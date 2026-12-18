@@ -202,6 +202,7 @@ public class Announcement {
             List<ReceptionPlace> receptionPlaces
     ) {
         validateNotBlank(sourceAnnouncementIdentifier, "원천 공고 식별자");
+        SourceKey.parse(sourceAnnouncementIdentifier);
         validateNotBlank(name, "공고명");
         validateRequired(status, "공고 상태");
         validateRevisionLink(status, previousAnnouncement);
@@ -359,6 +360,7 @@ public class Announcement {
             LocalDate postedDate, String originalUrl) {
         Announcement announcement = new Announcement();
         announcement.validateNotBlank(sourceAnnouncementIdentifier, "원천 공고 식별자");
+        SourceKey.parse(sourceAnnouncementIdentifier);
         announcement.validateNotBlank(name, "공고명");
         announcement.validateRequired(provider, "공급기관");
         announcement.validateRequired(postedDate, "게시일");
@@ -399,8 +401,12 @@ public class Announcement {
         return SourceKey.parse(sourceAnnouncementIdentifier);
     }
 
+    /** 공고 값의 출처. LH 공고 ID가 붙은 공고는 처음 만든 원천과 관계없이 LH 공고 정제가 이어받는 LH 원천 공고다. */
     public AnnouncementOrigin origin() {
-        return AnnouncementOrigin.of(sourceKey(), lhPanId);
+        if (lhPanId != null) {
+            return AnnouncementOrigin.of(SourceKey.lh(lhPanId));
+        }
+        return AnnouncementOrigin.of(sourceKey());
     }
 
     /** 공고 공급표(정본)가 쓰였음을 남긴다. 이미 확정한 공고는 처음 확정한 시각을 지킨다. */

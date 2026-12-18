@@ -27,7 +27,7 @@ class AnnouncementNotificationOutboxIntegrationTest {
     @Test
     void 꺼진_생성기는_후보_공고도_발행하지_않는다() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            var announcement = announcement().sourceAnnouncementIdentifier("disabled-probe").name("새 공고")
+            var announcement = announcement().sourceAnnouncementIdentifier("ADMIN_ENTRY-disabled-probe").name("새 공고")
                     .postedDate(LocalDate.of(2026, 10, 13))
                     .applicationPeriod(LocalDate.of(2026, 10, 15), LocalDate.of(2026, 10, 20))
                     .winnerAnnouncementDate(LocalDate.of(2026, 11, 1)).originalUrl("https://example.com/notice")

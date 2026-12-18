@@ -66,7 +66,7 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
 
     private Announcement announcement(String identifier) {
         return repository.saveAndFlush(AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("reviewed:" + identifier).name("보강 테스트")
+                .sourceAnnouncementIdentifier("LH:" + identifier).name("보강 테스트")
                 .recruitmentType(RecruitmentType.WAITLIST).postedDate(LocalDate.of(2026, 9, 1))
                 .applicationPeriod(LocalDate.of(2026, 9, 21), LocalDate.of(2026, 12, 31))
                 .winnerAnnouncementDate(LocalDate.of(2026, 12, 31)).originalUrl("https://apply.lh.or.kr/notice")

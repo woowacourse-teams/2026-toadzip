@@ -1819,7 +1819,7 @@ class ComplexSummaryQueryRepositoryTest {
             previousSourceIdentifier = "source-original";
         }
         Announcement announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-" + suffix)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier,
                         AnnouncementPublicationType.fromStoredValue(status))
                 .name("공고 " + suffix)
@@ -1880,7 +1880,7 @@ class ComplexSummaryQueryRepositoryTest {
             previousSourceIdentifier = "source-original";
         }
         Announcement announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-" + suffix)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
                 .revisionOf(previousAnnouncement, previousSourceIdentifier,
                         AnnouncementPublicationType.fromStoredValue(status))
                 .name("공고 " + suffix)

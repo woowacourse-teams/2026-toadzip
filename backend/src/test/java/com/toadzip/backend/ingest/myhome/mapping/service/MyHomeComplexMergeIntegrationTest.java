@@ -803,7 +803,7 @@ class MyHomeComplexMergeIntegrationTest {
 
     private void addReferences() {
         Announcement announcement = announcements.save(AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("merge-announcement").name("통합 확인 공고")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-merge-announcement").name("통합 확인 공고")
                 .supplyType(RentalType.HAPPY_HOUSING).postedDate(LocalDate.of(2026, 9, 1))
                 .applicationPeriod(LocalDate.of(2026, 9, 10), LocalDate.of(2026, 9, 14))
                 .winnerAnnouncementDate(LocalDate.of(2026, 10, 1)).originalUrl("https://apply.lh.or.kr/announcement")

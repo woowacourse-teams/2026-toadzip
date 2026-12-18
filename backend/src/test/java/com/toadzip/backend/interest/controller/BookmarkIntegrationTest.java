@@ -113,7 +113,7 @@ class BookmarkIntegrationTest {
                 + "VALUES (?, ?, TIMESTAMP '2026-01-01 00:00:00')", owner.getId(), complex.getId());
         jdbc.update("UPDATE housing_complexes SET admin_deleted = true WHERE id = ?", complex.getId());
         Announcement announcement = announcements.save(announcement()
-                .sourceAnnouncementIdentifier("bookmark-announcement").name("종료 공고")
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-bookmark-announcement").name("종료 공고")
                 .supplyType(RentalType.HAPPY_HOUSING).provider(AgencyCode.LH).postedDate(LocalDate.of(2020, 1, 1))
                 .applicationPeriod(LocalDate.of(2020, 1, 2), LocalDate.of(2020, 1, 3))
                 .winnerAnnouncementDate(LocalDate.of(2020, 1, 4)).originalUrl("https://example.com/notice").build());

@@ -123,7 +123,7 @@ class AutoRunSettingIntegrationTest {
 
     private void openWithPdf() {
         Announcement notice = announcements.saveAndFlush(AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(UUID.randomUUID().toString())
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-ANNOUNCEMENT-" + UUID.randomUUID())
                 .name("자동 추출 공고")
                 .supplyType(RentalType.HAPPY_HOUSING)
                 .postedDate(TODAY.minusDays(5))

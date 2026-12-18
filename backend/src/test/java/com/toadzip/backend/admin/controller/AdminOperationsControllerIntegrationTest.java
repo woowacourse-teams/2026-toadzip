@@ -105,7 +105,7 @@ class AdminOperationsControllerIntegrationTest {
 
     @Test
     void 확인_필요_사유가_겹쳐도_전체는_공고를_중복_제거한다() throws Exception {
-        var unconfirmed = Announcement.createUnconfirmed("preview-unconfirmed", "미확정", AgencyCode.SH,
+        var unconfirmed = Announcement.createUnconfirmed("ADMIN_ENTRY-preview-unconfirmed", "미확정", AgencyCode.SH,
                 LocalDate.now(clock), "https://example.com/notice");
         entities.persist(unconfirmed);
         // 공고문으로 확정했는데 공급행이 없는 공고만 공급 없음이다. 확정 전 공고는 공급이 없는 것이 정상이다.
@@ -149,7 +149,7 @@ class AdminOperationsControllerIntegrationTest {
         var notice = announcement("모집 공고");
         supply(notice, complex);
         supply(notice, complex);
-        entities.persist(Announcement.createUnconfirmed("filter-unconfirmed", "미확정", AgencyCode.SH,
+        entities.persist(Announcement.createUnconfirmed("ADMIN_ENTRY-filter-unconfirmed", "미확정", AgencyCode.SH,
                 LocalDate.now(clock), "https://example.com/notice"));
         entities.flush();
         mockMvc.perform(get("/api/admin/housing-complexes").param("recruiting", "true")
@@ -197,7 +197,7 @@ class AdminOperationsControllerIntegrationTest {
                 entities.flush();
             }
         }
-        entities.persist(Announcement.createUnconfirmed("filter-overlap", "미확정", AgencyCode.SH,
+        entities.persist(Announcement.createUnconfirmed("ADMIN_ENTRY-filter-overlap", "미확정", AgencyCode.SH,
                 LocalDate.now(clock), "https://example.com/notice"));
         entities.flush();
         entities.clear();
@@ -419,7 +419,7 @@ class AdminOperationsControllerIntegrationTest {
     private Announcement announcement(String name) {
         LocalDate today = LocalDate.now(clock);
         var announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(UUID.randomUUID().toString()).name(name)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-ANNOUNCEMENT-" + UUID.randomUUID()).name(name)
                 .supplyType(RentalType.HAPPY_HOUSING).postedDate(today)
                 .applicationPeriod(today.minusDays(1), today.plusDays(1)).winnerAnnouncementDate(today.plusDays(2))
                 .originalUrl("https://example.com/notice").build();

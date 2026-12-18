@@ -31,10 +31,6 @@ it('기관이 공급정보를 보내지 않는 공고에는 공급정보 확정 
   expect(screen.getByText('출처: 직접 등록')).toBeInTheDocument()
   expect(screen.queryByText(/공급정보:/)).not.toBeInTheDocument()
   rerender(<AnnouncementOwnership summary={{ ...summary, announcement: { ...summary.announcement!,
-    origin: 'MYHOME_LEGACY', supplyOwner: 'LH_SOURCE', supplyConfirmed: false } }} />)
-  expect(screen.getByText('출처: 마이홈(과거)')).toBeInTheDocument()
-  expect(screen.queryByText(/공급정보:/)).not.toBeInTheDocument()
-  rerender(<AnnouncementOwnership summary={{ ...summary, announcement: { ...summary.announcement!,
     origin: 'SH_SOURCE', supplyOwner: 'LH_SOURCE', supplyConfirmed: false } }} />)
   expect(screen.getByText('출처: SH 원천')).toBeInTheDocument()
   expect(screen.queryByText(/공급정보:/)).not.toBeInTheDocument()

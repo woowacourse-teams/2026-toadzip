@@ -49,7 +49,7 @@ class AnnouncementAttachmentIntegrationTest {
     @BeforeEach
     void setUp() {
         announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier(UUID.randomUUID().toString())
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-ANNOUNCEMENT-" + UUID.randomUUID())
                 .name("첨부 테스트")
                 .supplyType(RentalType.HAPPY_HOUSING)
                 .postedDate(LocalDate.of(2026, 9, 28))

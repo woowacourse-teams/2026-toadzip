@@ -193,7 +193,7 @@ class ComplexCurrentSuppliesIntegrationTest {
     private Announcement persistAnnouncement(Announcement previous, String status, String suffix,
             LocalDate postedDate, LocalDate applicationStartDate, LocalDate applicationEndDate) {
         Announcement announcement = AnnouncementFixture.announcement()
-                .sourceAnnouncementIdentifier("source-" + suffix)
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
                 .revisionOf(previous, previous == null ? null : previous.getSourceAnnouncementIdentifier(),
                         AnnouncementPublicationType.fromStoredValue(status))
                 .name("공고 " + suffix).supplyType(RentalType.HAPPY_HOUSING).postedDate(postedDate)

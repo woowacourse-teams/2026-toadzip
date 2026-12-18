@@ -277,7 +277,7 @@ class AnnouncementViewIntegrationTest {
     private long createAnnouncement(AnnouncementFixture fixture) {
         Long id = transactions.execute(transaction -> {
             Announcement announcement = fixture
-                    .sourceAnnouncementIdentifier(UUID.randomUUID().toString())
+                    .sourceAnnouncementIdentifier("ADMIN_ENTRY-ANNOUNCEMENT-" + UUID.randomUUID())
                     .name("조회 테스트")
                     .supplyType(RentalType.HAPPY_HOUSING)
                     .postedDate(LocalDate.of(2026, 9, 28))
