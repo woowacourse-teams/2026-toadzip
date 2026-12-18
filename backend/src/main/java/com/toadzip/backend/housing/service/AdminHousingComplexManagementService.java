@@ -13,19 +13,17 @@ import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository
 import com.toadzip.backend.announcement.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.announcement.repository.SupplyRowRepository;
 import com.toadzip.backend.housing.domain.Address;
-import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.ComplexVerificationStatus;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeNames;
-import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.AddressRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexUpdateRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingTypeCreateRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingTypeUpdateRequest;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexDetail;
 import com.toadzip.backend.housing.exception.AdminHousingComplexNotFoundException;
-import com.toadzip.backend.housing.exception.InvalidRegionCodeException;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.housing.repository.ComplexSummaryQueryRepository;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingComplexReviewRepository;
@@ -136,10 +134,10 @@ public class AdminHousingComplexManagementService {
         }
         String before = json.writeValueAsString(data(complex));
         var incoming = HousingComplex.create(request.name(), complex.getSourceComplexIdentifier(),
-                request.rentalType().name(), Address.create(address.roadAddress(), address.pnu(),
+                request.rentalType(), Address.create(address.roadAddress(), address.pnu(),
                         address.legalDongCode(), address.provinceCode(), address.cityCountyDistrictCode(),
                         address.latitude(), address.longitude()), request.totalHouseholdCount(),
-                request.agencyCode().name(), request.completionDate(), request.heatingType(), request.buildingType(),
+                request.agencyCode(), request.completionDate(), request.heatingType(), request.buildingType(),
                 request.corridorType(), request.hasElevator(), request.totalParkingCount(),
                 request.overviewImageUrl(), request.moveOutCountLastYear());
         complex.reviseByAdmin(incoming, clock.instant());
@@ -300,8 +298,8 @@ public class AdminHousingComplexManagementService {
 
     private AdminDataSummary summary(HousingComplex complex, HousingComplexReviewRepository.ReviewStatus status) {
         return new AdminDataSummary(complex.getId(), complex.getName(), complex.getAddress().getRoadAddress(),
-                AgencyCode.fromStoredValue(complex.getProvider()).name(),
-                RentalType.fromStoredValue(complex.getSupplyType()).name(), complex.isAdminDeleted(),
+                complex.getProvider().name(),
+                complex.getSupplyType().name(), complex.isAdminDeleted(),
                 complex.isAdminModified(), complex.isSourceReviewRequired(), complex.getAdminUpdatedAt(),
                 new AdminDataSummary.ComplexSummary(complex.getSourceComplexIdentifier(), complex.getCompletionDate(),
                         complex.getTotalHouseholdCount(), complex.getParkingSpaceCount(), complex.getHeatingType(),
@@ -312,7 +310,7 @@ public class AdminHousingComplexManagementService {
     private AdminHousingComplexUpdateRequest data(HousingComplex complex) {
         var address = complex.getAddress();
         return new AdminHousingComplexUpdateRequest(complex.getVersion(), complex.getName(),
-                RentalType.fromStoredValue(complex.getSupplyType()), AgencyCode.fromStoredValue(complex.getProvider()),
+                complex.getSupplyType(), complex.getProvider(),
                 new AddressRequest(address.getRoadAddress(), address.getPnu(), address.getLegalDongCode(),
                         address.getProvinceCode(), address.getCityCountyDistrictCode(), address.getLatitude(),
                         address.getLongitude()), complex.getTotalHouseholdCount(), complex.getCompletionDate(),

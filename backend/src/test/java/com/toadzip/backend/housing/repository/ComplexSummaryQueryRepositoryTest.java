@@ -1515,7 +1515,7 @@ class ComplexSummaryQueryRepositoryTest {
         HousingComplex complex = HousingComplex.create(
                 name,
                 "source-" + name,
-                supplyType,
+                RentalType.fromStoredValue(supplyType),
                 Address.create(
                         roadAddress,
                         "1114010100100010000",
@@ -1526,7 +1526,7 @@ class ComplexSummaryQueryRepositoryTest {
                         new BigDecimal(longitude)
                 ),
                 100,
-                provider,
+                AgencyCode.fromStoredValue(provider),
                 completionDate,
                 "개별난방",
                 "아파트",

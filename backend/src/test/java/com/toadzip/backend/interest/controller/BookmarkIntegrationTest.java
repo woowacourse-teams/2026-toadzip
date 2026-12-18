@@ -178,9 +178,9 @@ class BookmarkIntegrationTest {
     }
 
     private HousingComplex complex() {
-        return complexes.save(HousingComplex.create("북마크 단지", "bookmark-" + java.util.UUID.randomUUID(), "행복주택",
+        return complexes.save(HousingComplex.create("북마크 단지", "bookmark-" + java.util.UUID.randomUUID(), RentalType.HAPPY_HOUSING,
                 Address.create("서울 중구 세종대로 110", "1114010100100010000", "1114010100", "11", "11140",
                         new BigDecimal("37.5"), new BigDecimal("126.9")),
-                100, "LH", LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, null));
+                100, AgencyCode.LH, LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, null));
     }
 }

@@ -572,7 +572,7 @@ class DomainJpaPersistenceTest {
         return HousingComplex.create(
                 "두꺼비 행복주택",
                 "source-complex-id",
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         "1114010100100010000",
@@ -583,7 +583,7 @@ class DomainJpaPersistenceTest {
                         new BigDecimal("126.9780")
                 ),
                 500,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "개별난방",
                 "아파트",

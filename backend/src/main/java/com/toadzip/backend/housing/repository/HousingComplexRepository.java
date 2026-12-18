@@ -1,6 +1,7 @@
 package com.toadzip.backend.housing.repository;
 
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
@@ -48,7 +49,7 @@ public interface HousingComplexRepository extends JpaRepository<HousingComplex, 
             """)
     List<HousingComplex> findAllByPnuAndSupplyType(
             @Param("pnu") String pnu,
-            @Param("supplyType") String supplyType
+            @Param("supplyType") RentalType supplyType
     );
 
     @Query("""

@@ -4,11 +4,9 @@ import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.housing.domain.Address;
-import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.quality.domain.ComplexComparisonLink;
 import com.toadzip.backend.quality.domain.ComplexComparisonSourceType;
 import com.toadzip.backend.housing.domain.HousingComplex;
-import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.AddressRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexUpdateRequest;
 import com.toadzip.backend.quality.dto.ComplexComparisonLinkRequest;
@@ -16,7 +14,7 @@ import com.toadzip.backend.quality.dto.ComplexComparisonUpdateRequest;
 import com.toadzip.backend.quality.dto.ComplexComparisonResponse;
 import com.toadzip.backend.quality.dto.ComplexComparisonResponse.Source;
 import com.toadzip.backend.housing.exception.AdminHousingComplexNotFoundException;
-import com.toadzip.backend.housing.exception.InvalidRegionCodeException;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.quality.repository.ComplexComparisonLinkRepository;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.ingest.myhome.collection.complex.repository.MyHomeComplexSourceReader;
@@ -130,10 +128,10 @@ public class ComplexComparisonService {
             throw new InvalidRegionCodeException();
         }
         complex.reviseByAdmin(HousingComplex.create(incoming.name(), complex.getSourceComplexIdentifier(),
-                incoming.rentalType().name(), Address.create(address.roadAddress(), address.pnu(),
+                incoming.rentalType(), Address.create(address.roadAddress(), address.pnu(),
                         address.legalDongCode(), address.provinceCode(), address.cityCountyDistrictCode(),
                         address.latitude(), address.longitude()), incoming.totalHouseholdCount(),
-                incoming.agencyCode().name(), incoming.completionDate(), incoming.heatingType(),
+                incoming.agencyCode(), incoming.completionDate(), incoming.heatingType(),
                 incoming.buildingType(), incoming.corridorType(), incoming.hasElevator(),
                 incoming.totalParkingCount(), incoming.overviewImageUrl(), incoming.moveOutCountLastYear()), clock.instant());
         complexes.flush();
@@ -217,7 +215,7 @@ public class ComplexComparisonService {
     private AdminHousingComplexUpdateRequest current(HousingComplex complex) {
         var address = complex.getAddress();
         return new AdminHousingComplexUpdateRequest(complex.getVersion(), complex.getName(),
-                RentalType.fromStoredValue(complex.getSupplyType()), AgencyCode.fromStoredValue(complex.getProvider()),
+                complex.getSupplyType(), complex.getProvider(),
                 new AddressRequest(address.getRoadAddress(), address.getPnu(), address.getLegalDongCode(),
                         address.getProvinceCode(), address.getCityCountyDistrictCode(),
                         address.getLatitude().stripTrailingZeros(), address.getLongitude().stripTrailingZeros()),

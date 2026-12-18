@@ -1444,7 +1444,7 @@ class HousingComplexApiIntegrationTest {
         HousingComplex complex = HousingComplex.create(
                 name,
                 "source-" + name,
-                supplyType,
+                RentalType.fromStoredValue(supplyType),
                 Address.create(
                         roadAddress,
                         districtCode + "101001000100000",
@@ -1455,7 +1455,7 @@ class HousingComplexApiIntegrationTest {
                         new BigDecimal(longitude)
                 ),
                 100,
-                provider,
+                AgencyCode.fromStoredValue(provider),
                 completionDate,
                 "개별난방",
                 "아파트",

@@ -57,10 +57,10 @@ public class AdminHousingComplexRegistrationService {
         return HousingComplex.create(
                 request.name(),
                 identifierGenerator.generate(),
-                request.rentalType().name(),
+                request.rentalType(),
                 address,
                 request.totalHouseholdCount(),
-                request.agencyCode().name(),
+                request.agencyCode(),
                 request.completionDate(),
                 name(request.heatingType()),
                 name(request.buildingType()),

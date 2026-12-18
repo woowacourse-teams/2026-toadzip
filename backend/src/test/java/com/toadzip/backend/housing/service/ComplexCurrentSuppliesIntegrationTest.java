@@ -17,6 +17,7 @@ import com.toadzip.backend.announcement.domain.SupplyRowTarget;
 import com.toadzip.backend.announcement.domain.SupplySheetSeed;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.RentalType;
@@ -175,10 +176,10 @@ class ComplexCurrentSuppliesIntegrationTest {
     }
 
     private HousingComplex persistComplex(String name) {
-        HousingComplex complex = HousingComplex.create(name, "source-" + name, "행복주택",
+        HousingComplex complex = HousingComplex.create(name, "source-" + name, RentalType.HAPPY_HOUSING,
                 Address.create("서울특별시 중구 세종대로 110", "1114010100100010000", "1114010100", "11", "11140",
                         new BigDecimal("37.500000"), new BigDecimal("126.900000")),
-                100, "LH", LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, 7);
+                100, AgencyCode.LH, LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, 7);
         entityManager.persist(complex);
         return complex;
     }

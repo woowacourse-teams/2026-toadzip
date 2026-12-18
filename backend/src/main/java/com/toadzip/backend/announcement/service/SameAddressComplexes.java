@@ -108,11 +108,6 @@ class SameAddressComplexes {
     }
 
     private static boolean sameSupplyType(HousingComplex complex, RentalType supplyType) {
-        try {
-            return supplyType != null && complex.getSupplyType() != null
-                    && RentalType.fromStoredValue(complex.getSupplyType()) == supplyType;
-        } catch (IllegalArgumentException unknown) {
-            return false;
-        }
+        return supplyType != null && complex.getSupplyType() == supplyType;
     }
 }

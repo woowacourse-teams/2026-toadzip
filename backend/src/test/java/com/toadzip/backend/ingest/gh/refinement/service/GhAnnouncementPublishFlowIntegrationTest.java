@@ -13,7 +13,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures.Row;
@@ -142,10 +144,10 @@ class GhAnnouncementPublishFlowIntegrationTest {
     }
 
     private long complex(String name) {
-        return complexes.saveAndFlush(HousingComplex.create(name, UUID.randomUUID().toString(), "NATIONAL_RENTAL",
+        return complexes.saveAndFlush(HousingComplex.create(name, UUID.randomUUID().toString(), RentalType.NATIONAL_RENTAL,
                 Address.create("경기도 남양주시 다산순환로 20", "4136010100161070000", "4136010100", "41", "41360",
                         new BigDecimal("37.600000"), new BigDecimal("127.150000")),
-                100, "GH", LocalDate.of(2020, 6, 30), "INDIVIDUAL", "APARTMENT", "STAIR", true, 80, null, 0)).getId();
+                100, AgencyCode.GH, LocalDate.of(2020, 6, 30), "INDIVIDUAL", "APARTMENT", "STAIR", true, 80, null, 0)).getId();
     }
 
     private void collect(Row row) {

@@ -60,7 +60,7 @@ public class AnnouncementSupplyCandidateService {
                                         value.getName(), value.getExclusiveArea()), Collectors.toList())));
         return found.stream()
                 .map(value -> new ComplexOption(value.getId(), value.getName(),
-                        value.getAddress().getRoadAddress(), value.getSupplyType(), value.getAddress().getPnu(),
+                        value.getAddress().getRoadAddress(), value.getSupplyType().name(), value.getAddress().getPnu(),
                         value.getTotalHouseholdCount(), typesByComplex.getOrDefault(value.getId(), List.of()))).toList();
     }
 

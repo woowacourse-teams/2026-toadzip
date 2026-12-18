@@ -14,7 +14,9 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementScheduleRepository;
 import com.toadzip.backend.announcement.repository.SupplyRowRepository;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -327,7 +329,7 @@ class AdminAnnouncementImportIntegrationTest {
         return HousingComplex.create(
                 name,
                 sourceIdentifier,
-                "HAPPY_HOUSING",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         pnu,
@@ -338,7 +340,7 @@ class AdminAnnouncementImportIntegrationTest {
                         new BigDecimal("126.978000")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "INDIVIDUAL",
                 "APARTMENT",

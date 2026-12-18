@@ -7,7 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -34,10 +36,10 @@ class SeoPageApiIntegrationTest {
 
     @Test
     void 단지_페이지와_지역_페이지와_사이트맵을_로그인_없이_받는다() throws Exception {
-        HousingComplex complex = HousingComplex.create("세종대로 행복주택", "seo-integration", "행복주택",
+        HousingComplex complex = HousingComplex.create("세종대로 행복주택", "seo-integration", RentalType.HAPPY_HOUSING,
                 Address.create("서울특별시 중구 세종대로 110", "1114010100100010000", "1114010100", "11", "11140",
                         new BigDecimal("37.500000"), new BigDecimal("126.900000")),
-                100, "LH", LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, 7);
+                100, AgencyCode.LH, LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, 7);
         entityManager.persist(complex);
         entityManager.flush();
 

@@ -11,6 +11,7 @@ import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
@@ -433,10 +434,10 @@ class GhAnnouncementRefinementIntegrationTest {
     }
 
     private long complex(String name, String roadAddress, String pnu, String provider, String supplyType) {
-        var complex = HousingComplex.create(name, UUID.randomUUID().toString(), supplyType,
+        var complex = HousingComplex.create(name, UUID.randomUUID().toString(), RentalType.fromStoredValue(supplyType),
                 Address.create(roadAddress, pnu, pnu.substring(0, 10), pnu.substring(0, 2), pnu.substring(0, 5),
                         new BigDecimal("37.600000"), new BigDecimal("127.150000")),
-                100, provider, LocalDate.of(2020, 6, 30), "INDIVIDUAL", "APARTMENT", "STAIR", true, 80, null, 0);
+                100, AgencyCode.fromStoredValue(provider), LocalDate.of(2020, 6, 30), "INDIVIDUAL", "APARTMENT", "STAIR", true, 80, null, 0);
         return complexes.saveAndFlush(complex).getId();
     }
 

@@ -1,6 +1,8 @@
 package com.toadzip.backend.ingest.myhome.mapping.service;
 
-import com.toadzip.backend.ingest.lh.collection.domain.LhProviderPolicy;
+import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAgencyName;
 import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeComplexMappingFailureReason;
 import java.util.Set;
 
@@ -12,21 +14,12 @@ class MyHomeComplexClassificationPolicy {
                 .orElseThrow(() -> invalid("지원하지 않는 건설임대 공급유형입니다: " + value));
     }
 
-    String supplyType(String value) {
+    RentalType supplyType(String value) {
         return MyHomeComplexSourceCode.productType(sourceCode(value));
     }
 
-    String provider(String value) {
-        if (LhProviderPolicy.isLh(value)) {
-            return "LH";
-        }
-        if (Set.of("SH공사", "서울주택도시공사").contains(value)) {
-            return "SH";
-        }
-        if (value.equals("경기주택도시공사")) {
-            return "GH";
-        }
-        return "ETC";
+    AgencyCode provider(String value) {
+        return MyHomeAgencyName.agencyOf(value);
     }
 
     String heatingType(String value) {

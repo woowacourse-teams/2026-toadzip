@@ -934,7 +934,7 @@ class AnnouncementQueryServiceTest {
         return HousingComplex.create(
                 name,
                 sourceIdentifier,
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         roadAddress(provinceCode),
                         districtCode + "10100100010000",
@@ -945,7 +945,7 @@ class AnnouncementQueryServiceTest {
                         new BigDecimal("126.978000")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "개별난방",
                 "아파트",

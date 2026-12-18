@@ -61,8 +61,8 @@ class AdminHousingComplexRegistrationServiceTest {
                         "ADMIN_ENTRY-HOUSING-COMPLEX-123e4567-e89b-12d3-a456-426614174000",
                         housingComplex.getSourceComplexIdentifier()
                 ),
-                () -> assertEquals("HAPPY_HOUSING", housingComplex.getSupplyType()),
-                () -> assertEquals("LH", housingComplex.getProvider()),
+                () -> assertEquals(RentalType.HAPPY_HOUSING, housingComplex.getSupplyType()),
+                () -> assertEquals(AgencyCode.LH, housingComplex.getProvider()),
                 () -> assertEquals("INDIVIDUAL", housingComplex.getHeatingType()),
                 () -> assertEquals("APARTMENT", housingComplex.getHousingType()),
                 () -> assertEquals("STAIR", housingComplex.getCorridorType())

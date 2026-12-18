@@ -3,6 +3,7 @@ package com.toadzip.backend.housing.domain;
 import static lombok.AccessLevel.PROTECTED;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
@@ -78,8 +79,9 @@ public class HousingComplex {
     @Column(nullable = false)
     private String sourceComplexIdentifier;
 
+    @Convert(converter = RentalTypeConverter.class)
     @Column(nullable = false)
-    private String supplyType;
+    private RentalType supplyType;
 
     @Embedded
     private Address address;
@@ -87,8 +89,9 @@ public class HousingComplex {
     // 공고에서 확인하지 못한 전체 세대수는 0과 구분해 비워 둔다.
     private Integer totalHouseholdCount;
 
+    @Convert(converter = AgencyCodeConverter.class)
     @Column(nullable = false)
-    private String provider;
+    private AgencyCode provider;
 
     @Column(nullable = true)
     private LocalDate completionDate;
@@ -118,10 +121,10 @@ public class HousingComplex {
     private HousingComplex(
             String name,
             String sourceComplexIdentifier,
-            String supplyType,
+            RentalType supplyType,
             Address address,
             Integer totalHouseholdCount,
-            String provider,
+            AgencyCode provider,
             LocalDate completionDate,
             String heatingType,
             String housingType,
@@ -133,10 +136,10 @@ public class HousingComplex {
     ) {
         validateNotBlank(name, "단지명");
         validateNotBlank(sourceComplexIdentifier, "원천 단지 식별자");
-        validateNotBlank(supplyType, "공급유형");
+        validateRequired(supplyType, "공급유형");
         validateRequired(address, "주소");
         validateNonNegativeIfPresent(totalHouseholdCount, "전체 세대수");
-        validateNotBlank(provider, "공급기관");
+        validateRequired(provider, "공급기관");
         validateNotBlankIfPresent(heatingType, "난방유형");
         validateNotBlankIfPresent(housingType, "주택유형");
         validateNotBlankIfPresent(corridorType, "복도유형");
@@ -161,10 +164,10 @@ public class HousingComplex {
     public static HousingComplex create(
             String name,
             String sourceComplexIdentifier,
-            String supplyType,
+            RentalType supplyType,
             Address address,
             Integer totalHouseholdCount,
-            String provider,
+            AgencyCode provider,
             LocalDate completionDate,
             String heatingType,
             String housingType,
@@ -195,10 +198,10 @@ public class HousingComplex {
     public static HousingComplex createFromMyHome(
             String name,
             String sourceComplexIdentifier,
-            String supplyType,
+            RentalType supplyType,
             Address address,
             Integer totalHouseholdCount,
-            String provider,
+            AgencyCode provider,
             LocalDate completionDate,
             String heatingType,
             String housingType,
@@ -226,10 +229,10 @@ public class HousingComplex {
 
     public boolean updateFromMyHome(
             String name,
-            String supplyType,
+            RentalType supplyType,
             Address address,
             Integer totalHouseholdCount,
-            String provider,
+            AgencyCode provider,
             LocalDate completionDate,
             String heatingType,
             String housingType,

@@ -415,8 +415,8 @@ class AdminOperationsControllerIntegrationTest {
     private HousingComplex complex(String provider) {
         var address = Address.create("테스트 도로 1", null, "1111010100", "11", "11110",
                 new BigDecimal("37.5"), new BigDecimal("127.0"));
-        var complex = HousingComplex.create("테스트 단지", UUID.randomUUID().toString(), "HAPPY_HOUSING", address,
-                10, provider, null, null, null, null, null, null, null, null);
+        var complex = HousingComplex.create("테스트 단지", UUID.randomUUID().toString(), RentalType.HAPPY_HOUSING, address,
+                10, AgencyCode.fromStoredValue(provider), null, null, null, null, null, null, null, null);
         entities.persist(complex);
         return complex;
     }

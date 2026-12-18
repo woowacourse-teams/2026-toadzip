@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.toadzip.backend.global.config.ClockConfig;
 import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.MapClusteringGroupKey;
 import com.toadzip.backend.housing.domain.MapClusteringRegionAssignment;
@@ -92,10 +93,10 @@ class MapClusteringAggregateQueryRepositoryTest {
         HousingComplex complex = HousingComplex.create(
                 name,
                 "source-" + name,
-                supplyType,
+                RentalType.fromStoredValue(supplyType),
                 address(cityCountyDistrictCode, latitude, longitude),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 1, 1),
                 null,
                 null,
