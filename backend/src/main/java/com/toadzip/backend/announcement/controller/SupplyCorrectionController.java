@@ -4,7 +4,7 @@ import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.announcement.dto.correction.SupplyCorrection;
 import com.toadzip.backend.announcement.service.SupplyCorrectionService;
 import com.toadzip.backend.global.response.ApiResponse;
-import com.toadzip.backend.writeownership.service.WriteOwnershipService;
+import com.toadzip.backend.writeownership.controller.WriteLocked;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/announcements/{id}/supply-corrections")
 public class SupplyCorrectionController {
     private final SupplyCorrectionService service;
-    private final WriteOwnershipService ownership;
 
     @GetMapping
     public ApiResponse<SupplyCorrection.Workspace> workspace(@PathVariable long id) {
@@ -43,18 +42,16 @@ public class SupplyCorrectionController {
 
     /** 공고 단지 하나의 연결 단지를 관리자가 바꾼다. 그 공고 단지의 공급행도 새 단지로 옮긴다. */
     @PostMapping("/announcement-complexes/{announcementComplexId}/link")
+    @WriteLocked
     public ApiResponse<SupplyCorrection.Workspace> linkAnnouncementComplex(@PathVariable long id, @PathVariable long announcementComplexId,
             @Valid @RequestBody SupplyCorrection.ComplexLinkRequest request, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(service.linkAnnouncementComplex(id, announcementComplexId, request, principal.getName()));
-        }
+        return new ApiResponse<>(service.linkAnnouncementComplex(id, announcementComplexId, request, principal.getName()));
     }
 
     @PostMapping
+    @WriteLocked
     public ApiResponse<SupplyCorrection.Applied> apply(@PathVariable long id,
             @Valid @RequestBody SupplyCorrection.Apply request, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(service.apply(id, request, principal.getName()));
-        }
+        return new ApiResponse<>(service.apply(id, request, principal.getName()));
     }
 }

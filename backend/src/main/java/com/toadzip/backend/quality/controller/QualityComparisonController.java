@@ -6,7 +6,7 @@ import com.toadzip.backend.quality.dto.QualityComparison;
 import com.toadzip.backend.quality.dto.QualityComparisonRequest;
 import com.toadzip.backend.quality.service.QualityComparisonService;
 import com.toadzip.backend.global.response.ApiResponse;
-import com.toadzip.backend.writeownership.service.WriteOwnershipService;
+import com.toadzip.backend.writeownership.controller.WriteLocked;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import java.security.Principal;
@@ -25,11 +25,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/quality/{resource}/{id}/comparison")
 public class QualityComparisonController {
     private final QualityComparisonService comparison;
-    private final WriteOwnershipService ownership;
 
-    public QualityComparisonController(QualityComparisonService comparison, WriteOwnershipService ownership) {
+    public QualityComparisonController(QualityComparisonService comparison) {
         this.comparison = comparison;
-        this.ownership = ownership;
     }
 
     @GetMapping
@@ -40,45 +38,30 @@ public class QualityComparisonController {
     }
 
     @PutMapping
+    @WriteLocked
     public ApiResponse<QualityComparison> update(@PathVariable QualityResource resource, @PathVariable long id,
             @Valid @RequestBody QualityComparisonRequest.Update request, Principal actor) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(comparison.update(resource, id, request, actor.getName()));
-        }
+        return new ApiResponse<>(comparison.update(resource, id, request, actor.getName()));
     }
 
     @PostMapping("/sources")
+    @WriteLocked
     public ApiResponse<QualityComparison> link(@PathVariable QualityResource resource, @PathVariable long id,
             @Valid @RequestBody QualityComparisonRequest.Link request, Principal actor) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(comparison.link(resource, id, request, actor.getName()));
-        }
+        return new ApiResponse<>(comparison.link(resource, id, request, actor.getName()));
     }
 
     @DeleteMapping("/sources")
+    @WriteLocked
     public ApiResponse<QualityComparison> unlink(@PathVariable QualityResource resource, @PathVariable long id,
             @Valid @RequestBody QualityComparisonRequest.Link request, Principal actor) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(comparison.unlink(resource, id, request, actor.getName()));
-        }
+        return new ApiResponse<>(comparison.unlink(resource, id, request, actor.getName()));
     }
 
     @PostMapping("/checks")
+    @WriteLocked
     public ApiResponse<QualityComparison> check(@PathVariable QualityResource resource, @PathVariable long id,
             @Valid @RequestBody QualityComparisonRequest.Check request, Principal actor) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(comparison.check(resource, id, request, actor.getName()));
-        }
-    }
-
-    @PostMapping("/checks/legacy")
-    public ApiResponse<QualityComparison> checkComplex(@PathVariable QualityResource resource, @PathVariable long id,
-            @Valid @RequestBody QualityComparisonRequest.Check request, Principal actor) {
-        if (resource != QualityResource.COMPLEX) {
-            throw new IllegalArgumentException("단지 기본 비교에서만 사용할 수 있습니다.");
-        }
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(comparison.checkComplex(id, request, actor.getName()));
-        }
+        return new ApiResponse<>(comparison.check(resource, id, request, actor.getName()));
     }
 }

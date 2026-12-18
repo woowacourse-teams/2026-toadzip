@@ -4,7 +4,7 @@ import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.quality.dto.SupplyReview;
 import com.toadzip.backend.quality.service.SupplyReviewService;
 import com.toadzip.backend.global.response.ApiResponse;
-import com.toadzip.backend.writeownership.service.WriteOwnershipService;
+import com.toadzip.backend.writeownership.controller.WriteLocked;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/announcements/{id}/supply-corrections/reviews")
 public class SupplyReviewController {
     private final SupplyReviewService reviews;
-    private final WriteOwnershipService ownership;
 
     @GetMapping
     public ApiResponse<SupplyReview.Overview> reviews(@PathVariable long id) {
@@ -29,10 +28,9 @@ public class SupplyReviewController {
     }
 
     @PostMapping
+    @WriteLocked
     public ApiResponse<SupplyReview.Overview> review(@PathVariable long id,
             @Valid @RequestBody SupplyReview.Request request, Principal principal) {
-        try (var lease = ownership.acquire()) {
-            return new ApiResponse<>(reviews.record(id, request, principal.getName()));
-        }
+        return new ApiResponse<>(reviews.record(id, request, principal.getName()));
     }
 }

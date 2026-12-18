@@ -1,11 +1,14 @@
 package com.toadzip.backend.writeownership.configuration;
 
+import com.toadzip.backend.writeownership.controller.WriteLocked;
 import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import java.lang.reflect.Method;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.springframework.aop.Advisor;
 import org.springframework.aop.support.DefaultPointcutAdvisor;
 import org.springframework.aop.support.StaticMethodMatcherPointcut;
+import org.springframework.aop.support.annotation.AnnotationMatchingPointcut;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.Bean;
@@ -45,6 +48,22 @@ public class WriteOwnershipConfiguration {
         };
         DefaultPointcutAdvisor advisor = new DefaultPointcutAdvisor(pointcut, interceptor);
         advisor.setOrder(Ordered.LOWEST_PRECEDENCE);
+        return advisor;
+    }
+
+    @Bean
+    @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+    public static Advisor writeLockedAdvisor(ObjectProvider<WriteOwnershipService> ownership) {
+        MethodInterceptor interceptor = invocation -> {
+            try (var lease = ownership.getObject().acquire()) {
+                return invocation.proceed();
+            }
+        };
+        DefaultPointcutAdvisor advisor = new DefaultPointcutAdvisor(
+                AnnotationMatchingPointcut.forMethodAnnotation(WriteLocked.class), interceptor);
+        // 소유권을 잡은 뒤에 트랜잭션을 열도록 transaction advice 바로 바깥에서 실행한다.
+        // 메서드 보안·검증 advice보다는 안쪽이라 권한·검증에 실패한 요청은 잠금을 잡지 않는다.
+        advisor.setOrder(Ordered.LOWEST_PRECEDENCE - 2);
         return advisor;
     }
 }
