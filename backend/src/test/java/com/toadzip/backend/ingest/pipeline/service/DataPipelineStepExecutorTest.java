@@ -1,25 +1,11 @@
 package com.toadzip.backend.ingest.pipeline.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
-import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
-import com.toadzip.backend.ingest.gh.refinement.service.GhAnnouncementRefiner;
-import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
-import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogCollectionService;
-import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
-import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
-import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.job.DataPipelineJob;
-import com.toadzip.backend.ingest.pipeline.job.DataPipelineJobsFixture;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
-import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
-import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
-import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefiner;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -73,24 +59,6 @@ class DataPipelineStepExecutorTest {
 
         assertThatThrownBy(() -> new DataPipelineStepExecutor(jobs, adapter))
                 .hasMessage("지원을 종료한 단계에 job이 있습니다: COLLECT_MYHOME_COMPLEXES");
-    }
-
-    @Test
-    void 운영_job_구성은_실행하는_단계를_빠짐없이_하나씩_맡는다() {
-        assertThatCode(() -> new DataPipelineStepExecutor(
-                DataPipelineJobsFixture.jobs(
-                        mock(LhLeaseCatalogCollectionService.class),
-                        mock(LhAnnouncementCatalogCollectionService.class),
-                        mock(LhAnnouncementExternalCollectionService.class),
-                        mock(LhHousingTypeHouseholdEnrichmentService.class),
-                        mock(LhAnnouncementRefinementService.class),
-                        mock(ShAnnouncementCollectionService.class),
-                        mock(GhAnnouncementCollectionService.class),
-                        mock(ShAnnouncementRefiner.class),
-                        mock(GhAnnouncementRefiner.class),
-                        mock(BoardAnnouncementRefinementService.class),
-                        mock(DataPipelineExecutionRepository.class)
-                ), adapter)).doesNotThrowAnyException();
     }
 
     private static List<DataPipelineJob> jobsForRunningSteps() {

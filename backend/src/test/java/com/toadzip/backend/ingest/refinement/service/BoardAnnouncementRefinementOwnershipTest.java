@@ -30,7 +30,8 @@ class BoardAnnouncementRefinementOwnershipTest {
         var guard = mock(WriteOwnershipGuard.class);
         doThrow(new WriteOwnershipLostException()).when(guard).verifyWrite();
         var refined = new ArrayList<String>();
-        var source = new BoardSource<String>(AgencyCode.SH, RevisionRule.SH, Function.identity(), keys -> keys,
+        var source = new BoardRefinementSource<String>(AgencyCode.SH, RevisionRule.SH, Function.identity(),
+                keys -> keys,
                 (target, attempt) -> {
                     refined.add(target);
                     return BoardRefinementOutcome.CREATED;

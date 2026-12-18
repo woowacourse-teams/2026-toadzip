@@ -13,7 +13,7 @@ import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner.Result;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner.Source;
 import com.toadzip.backend.ingest.refinement.service.BoardRefinementAttempt;
-import com.toadzip.backend.ingest.refinement.service.BoardSource;
+import com.toadzip.backend.ingest.refinement.service.BoardRefinementSource;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -36,9 +36,10 @@ public class GhAnnouncementRefiner {
     private final GhAnnouncementComplexLinker complexLinker;
 
     /** 실행마다 부른다. 단지 색인은 실행마다 새로 만든다. */
-    public BoardSource<GhAnnouncementSource> source() {
+    public BoardRefinementSource<GhAnnouncementSource> source() {
         RunComplexIndex run = new RunComplexIndex();
-        return new BoardSource<>(AgencyCode.GH, RevisionRule.GH, GhAnnouncementSource::getSourceKey, run::page,
+        return new BoardRefinementSource<>(AgencyCode.GH, RevisionRule.GH, GhAnnouncementSource::getSourceKey,
+                run::page,
                 (source, attempt) -> refine(source, run.index, attempt));
     }
 

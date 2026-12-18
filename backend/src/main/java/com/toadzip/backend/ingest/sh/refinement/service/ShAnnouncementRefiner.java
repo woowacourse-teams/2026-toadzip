@@ -7,7 +7,7 @@ import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner.Source;
 import com.toadzip.backend.ingest.refinement.service.BoardRefinementAttempt;
-import com.toadzip.backend.ingest.refinement.service.BoardSource;
+import com.toadzip.backend.ingest.refinement.service.BoardRefinementSource;
 import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSource;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementSourceRepository;
 import com.toadzip.backend.ingest.sh.translation.ShAnnouncementTranslation;
@@ -30,9 +30,9 @@ public class ShAnnouncementRefiner {
     private final ShAnnouncementTranslator translator;
     private final AgencyAnnouncementRefiner refiner;
 
-    public BoardSource<ShAnnouncementSource> source() {
-        return new BoardSource<>(AgencyCode.SH, RevisionRule.SH, ShAnnouncementSource::getSourceKey, this::page,
-                this::refine);
+    public BoardRefinementSource<ShAnnouncementSource> source() {
+        return new BoardRefinementSource<>(AgencyCode.SH, RevisionRule.SH, ShAnnouncementSource::getSourceKey,
+                this::page, this::refine);
     }
 
     private List<ShAnnouncementSource> page(List<String> seqs) {

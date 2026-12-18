@@ -19,10 +19,7 @@ import static org.mockito.Mockito.when;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.domain.IngestStepReport;
-import com.toadzip.backend.ingest.lh.enrichment.dto.LhHousingTypeHouseholdEnrichmentReport;
 import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
-import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
-import com.toadzip.backend.ingest.gh.refinement.service.GhAnnouncementRefiner;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
@@ -39,7 +36,7 @@ import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollection
 import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefiner;
 import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
 import com.toadzip.backend.ingest.refinement.dto.BoardRefinementReport;
-import com.toadzip.backend.ingest.pipeline.job.DataPipelineJobsFixture;
+import com.toadzip.backend.ingest.pipeline.job.DataPipelineTestJobs;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Map;
@@ -83,8 +80,6 @@ class DataPipelineRunnerTest {
 
     private final ShAnnouncementCollectionService shAnnouncementCollectionService =
             mock(ShAnnouncementCollectionService.class);
-    private final GhAnnouncementCollectionService ghAnnouncementCollectionService =
-            mock(GhAnnouncementCollectionService.class);
     private final BoardAnnouncementRefinementService boardRefinementService =
             mock(BoardAnnouncementRefinementService.class);
 
@@ -97,18 +92,16 @@ class DataPipelineRunnerTest {
                 .thenReturn(collectionReport("lh-announcement-catalog"));
         resultAdapter = new DataPipelineStepResultAdapter(JsonMapper.builder().build());
         runner = new DataPipelineRunner(
-                new DataPipelineStepExecutor(DataPipelineJobsFixture.jobs(
-                        lhLeaseCatalogCollectionService,
-                        lhAnnouncementCatalogCollectionService,
-                        collectionService,
-                        householdEnrichmentService,
-                        lhAnnouncementRefinementService,
-                        shAnnouncementCollectionService,
-                        ghAnnouncementCollectionService,
-                        mock(ShAnnouncementRefiner.class),
-                        mock(GhAnnouncementRefiner.class),
-                        boardRefinementService,
-                        mock(DataPipelineExecutionRepository.class)
+                new DataPipelineStepExecutor(DataPipelineTestJobs.withPlaceholders(
+                        DataPipelineTestJobs.lhLeaseCatalog(lhLeaseCatalogCollectionService),
+                        DataPipelineTestJobs.lhAnnouncementCatalog(lhAnnouncementCatalogCollectionService),
+                        DataPipelineTestJobs.lhAnnouncementDetail(collectionService),
+                        DataPipelineTestJobs.lhHousingTypeHousehold(householdEnrichmentService),
+                        DataPipelineTestJobs.lhAnnouncementRefinement(lhAnnouncementRefinementService),
+                        DataPipelineTestJobs.lhAnnouncementCollectionRefinement(collectionService, lhAnnouncementRefinementService,
+                                mock(DataPipelineExecutionRepository.class)),
+                        DataPipelineTestJobs.shAnnouncement(shAnnouncementCollectionService, mock(ShAnnouncementRefiner.class),
+                                boardRefinementService)
                 ), resultAdapter),
                 executionStateService,
                 meterRegistry

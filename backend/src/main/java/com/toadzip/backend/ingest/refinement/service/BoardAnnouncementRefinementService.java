@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 /**
  * 게시판 기관(SH·GH) 공고 정제. 수집이 목록 한 페이지를 처리할 때마다 그 페이지의 원천만 원천마다 한 트랜잭션에서 미확정 공고로 정제한다.
  * 같은 원천이면 두 번째 정제는 아무것도 바꾸지 않는다. 한 원천이 실패하면 그 원천만 되돌리고 다음 원천을 계속한다. 기관마다 다른 값은
- * {@link BoardSource}로 받는다.
+ * {@link BoardRefinementSource}로 받는다.
  */
 @Service
 public class BoardAnnouncementRefinementService {
@@ -23,7 +23,7 @@ public class BoardAnnouncementRefinementService {
     }
 
     /** 한 번의 실행에서 페이지마다 이어 정제하고 결과를 누적할 정제 실행을 시작한다. */
-    public <S> Run<S> begin(BoardSource<S> source) {
+    public <S> Run<S> begin(BoardRefinementSource<S> source) {
         IngestExecutionScope.requireHeld();
         return new Run<>(source,
                 runner.begin(source.agency().name() + " 공고 정제", source.agency(), BoardRefinementOutcome.class));
@@ -31,13 +31,13 @@ public class BoardAnnouncementRefinementService {
 
     public final class Run<S> {
 
-        private final BoardSource<S> source;
+        private final BoardRefinementSource<S> source;
         private final SourceRefinementRun<BoardRefinementOutcome> run;
         private final BoardRevisionTally revisions = new BoardRevisionTally();
         /** 지금 정제 중인 원천의 집계. 커밋된 뒤에만 실행 집계에 합친다. */
         private BoardRefinementAttempt attempt;
 
-        private Run(BoardSource<S> source, SourceRefinementRun<BoardRefinementOutcome> run) {
+        private Run(BoardRefinementSource<S> source, SourceRefinementRun<BoardRefinementOutcome> run) {
             this.source = source;
             this.run = run;
         }

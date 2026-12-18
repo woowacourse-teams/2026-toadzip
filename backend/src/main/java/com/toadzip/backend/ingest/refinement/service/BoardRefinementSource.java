@@ -14,7 +14,7 @@ import java.util.function.Function;
  * @param page 수집한 게시글 번호로 저장된 원천을 정제할 순서대로 읽는다. 저장된 원천이 없는 번호는 빠진다. 원천을 읽는 트랜잭션 안에서 부른다
  * @param refiner 원천 하나를 정제한다. 원천마다 한 트랜잭션 안에서 부른다
  */
-public record BoardSource<S>(
+public record BoardRefinementSource<S>(
         AgencyCode agency, RevisionRule revisionRule, Function<S, String> sourceKey,
         Function<List<String>, List<S>> page, BiFunction<S, BoardRefinementAttempt, BoardRefinementOutcome> refiner
 ) {
