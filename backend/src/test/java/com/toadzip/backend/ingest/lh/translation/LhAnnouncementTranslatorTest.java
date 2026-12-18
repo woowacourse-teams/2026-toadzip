@@ -13,7 +13,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class LhAnnouncementTranslatorTest {
 
@@ -48,6 +50,17 @@ class LhAnnouncementTranslatorTest {
     }
 
     @Test
+    void 공고_값에_쓰지_않는_일정_행만_바뀌어도_지문이_달라진다() throws IOException {
+        LhAnnouncementTranslation before = translator.translate(catalog("임대 모집", "2026.10.20"), details())
+                .orElseThrow();
+        LhAnnouncementTranslation documentTargetMoved = translator.translate(catalog("임대 모집", "2026.10.20"),
+                details("2026.10.14")).orElseThrow();
+
+        assertThat(documentTargetMoved.snapshot().schedule()).isEqualTo(before.snapshot().schedule());
+        assertThat(documentTargetMoved.snapshot().fingerprintValues()).isNotEqualTo(before.snapshot().fingerprintValues());
+    }
+
+    @Test
     void 원천이_주지_않은_공고명은_모르는_값으로_남기고_공급유형을_정할_수_없는_원천은_번역하지_않는다() {
         LhAnnouncementTranslation blankName = translator.translate(catalog(" ", "2026.10.20"), List.of())
                 .orElseThrow();
@@ -69,8 +82,17 @@ class LhAnnouncementTranslatorTest {
     }
 
     private List<LhAnnouncementDetailSourceView> details() throws IOException {
+        return details(null);
+    }
+
+    /** 실응답 발췌. 서류제출 대상자 발표일을 주면 그 날짜로 바꾼다. */
+    private List<LhAnnouncementDetailSourceView> details(String documentTargetDate) throws IOException {
         try (InputStream input = getClass().getResourceAsStream("/ingest/lh/detail-062-excerpt.json")) {
-            return LhAnnouncementDetailFixtures.sources(PAN_ID, JsonMapper.builder().build().readTree(input));
+            JsonNode response = JsonMapper.builder().build().readTree(input);
+            if (documentTargetDate != null) {
+                ((ObjectNode) response.get(1).get("dsSplScdl").get(0)).put("PPR_SBM_OPE_ANC_DT", documentTargetDate);
+            }
+            return LhAnnouncementDetailFixtures.sources(PAN_ID, response);
         }
     }
 }
