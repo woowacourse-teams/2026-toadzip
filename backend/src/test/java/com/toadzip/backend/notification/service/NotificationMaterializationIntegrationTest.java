@@ -1,5 +1,6 @@
 package com.toadzip.backend.notification.service;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.notification.NotificationFixtures.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -141,7 +142,7 @@ class NotificationMaterializationIntegrationTest {
     void 삭제된_공고는_건너뛴다() {
         var announcement = fixtures.announcement();
         fixtures.event(announcement);
-        announcement.moveToTrash();
+        announcement.moveToTrash(FIXED_NOW);
         entities.flush();
         service.materializeNextPage(NOW, 200);
         assertThat(jdbc.queryForObject("SELECT status FROM notification_outbox_events", String.class))

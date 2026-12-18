@@ -1,5 +1,6 @@
 package com.toadzip.backend.notification.controller;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.notification.NotificationFixtures.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -122,7 +123,7 @@ class NotificationApiIntegrationTest {
     void 만료항목은_제외하고_삭제된_공고는_제목을_보존한다() throws Exception {
         long announcementId = jdbc.queryForObject("SELECT announcement_id FROM user_notifications WHERE id=?",
                 Long.class, first);
-        entities.find(Announcement.class, announcementId).moveToTrash();
+        entities.find(Announcement.class, announcementId).moveToTrash(FIXED_NOW);
         entities.flush();
         mvc.perform(get(ENDPOINT).with(user("101").roles("USER")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].targetAvailable").value(false))

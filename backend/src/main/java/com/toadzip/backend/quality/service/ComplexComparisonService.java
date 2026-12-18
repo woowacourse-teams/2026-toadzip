@@ -134,7 +134,7 @@ public class ComplexComparisonService {
                         address.latitude(), address.longitude()), incoming.totalHouseholdCount(),
                 incoming.agencyCode().name(), incoming.completionDate(), incoming.heatingType(),
                 incoming.buildingType(), incoming.corridorType(), incoming.hasElevator(),
-                incoming.totalParkingCount(), incoming.overviewImageUrl(), incoming.moveOutCountLastYear()));
+                incoming.totalParkingCount(), incoming.overviewImageUrl(), incoming.moveOutCountLastYear()), clock.instant());
         complexes.flush();
         var after = response(complex);
         Map<String, Object> recorded = new LinkedHashMap<>(json.convertValue(after.current(),

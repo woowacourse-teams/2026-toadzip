@@ -24,9 +24,10 @@ import lombok.NoArgsConstructor;
         )
 )
 @NoArgsConstructor(access = PROTECTED)
+@jakarta.persistence.EntityListeners(org.springframework.data.jpa.domain.support.AuditingEntityListener.class)
 public class HousingComplex {
 
-    @org.hibernate.annotations.CreationTimestamp
+    @org.springframework.data.annotation.CreatedDate
     @Column(updatable = false)
     @org.hibernate.annotations.ColumnDefault("CURRENT_TIMESTAMP")
     private java.time.Instant createdAt;
@@ -49,14 +50,14 @@ public class HousingComplex {
 
     private java.time.Instant adminUpdatedAt;
 
-    public void moveToTrash() {
+    public void moveToTrash(java.time.Instant now) {
         adminDeleted = true;
-        adminUpdatedAt = java.time.Instant.now();
+        adminUpdatedAt = now;
     }
 
-    public void restore() {
+    public void restore(java.time.Instant now) {
         adminDeleted = false;
-        adminUpdatedAt = java.time.Instant.now();
+        adminUpdatedAt = now;
     }
 
 
@@ -304,7 +305,7 @@ public class HousingComplex {
         return changed;
     }
 
-    public void reviseByAdmin(HousingComplex incoming) {
+    public void reviseByAdmin(HousingComplex incoming, java.time.Instant now) {
         if (adminDeleted) {
             throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");
         }
@@ -313,7 +314,7 @@ public class HousingComplex {
         recentOneYearMoveOutCount = incoming.recentOneYearMoveOutCount;
         adminModified = true;
         sourceReviewRequired = false;
-        adminUpdatedAt = java.time.Instant.now();
+        adminUpdatedAt = now;
     }
 
     public void adoptVerifiedMerge(Integer householdCount, String imageUrl, Integer moveOutCount) {
@@ -324,11 +325,11 @@ public class HousingComplex {
         recentOneYearMoveOutCount = moveOutCount;
     }
 
-    public void noteHousingTypeRevisionByAdmin() {
+    public void noteHousingTypeRevisionByAdmin(java.time.Instant now) {
         if (adminDeleted) {
             throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");
         }
-        adminUpdatedAt = java.time.Instant.now();
+        adminUpdatedAt = now;
     }
 
     public boolean updateRentalPriceRange(RentalPriceRange incoming) {

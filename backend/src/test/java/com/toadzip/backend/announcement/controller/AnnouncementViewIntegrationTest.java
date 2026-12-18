@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.controller;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -198,7 +199,7 @@ class AnnouncementViewIntegrationTest {
     void 없는_공고와_삭제된_공고는_집계하지_않는다() throws Exception {
         String viewer = UUID.randomUUID().toString();
         record(Long.MAX_VALUE, viewer).andExpect(status().isNotFound());
-        new AnnouncementStateChanges(announcements, transactions).apply(announcementId, Announcement::moveToTrash);
+        new AnnouncementStateChanges(announcements, transactions).apply(announcementId, a -> a.moveToTrash(FIXED_NOW));
         record(announcementId, viewer).andExpect(status().isNotFound());
         assertEquals(0, count());
     }
@@ -216,7 +217,7 @@ class AnnouncementViewIntegrationTest {
         transactions.executeWithoutResult(transaction -> {
             Announcement stale = entityManager.find(Announcement.class, announcementId);
             jdbc.update("UPDATE announcements SET view_count = view_count + 1 WHERE id = ?", announcementId);
-            stale.moveToTrash();
+            stale.moveToTrash(FIXED_NOW);
             entityManager.flush();
         });
         assertEquals(1, count());

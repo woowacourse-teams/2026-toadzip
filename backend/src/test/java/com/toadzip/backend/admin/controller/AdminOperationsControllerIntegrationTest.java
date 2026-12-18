@@ -1,5 +1,6 @@
 package com.toadzip.backend.admin.controller;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AttachmentType;
@@ -109,7 +110,7 @@ class AdminOperationsControllerIntegrationTest {
                 LocalDate.now(clock), "https://example.com/notice");
         entities.persist(unconfirmed);
         // 공고문으로 확정했는데 공급행이 없는 공고만 공급 없음이다. 확정 전 공고는 공급이 없는 것이 정상이다.
-        announcement("확정했는데 공급정보 없는 공고").confirmSupply();
+        announcement("확정했는데 공급정보 없는 공고").confirmSupply(FIXED_NOW);
         entities.flush();
 
         mockMvc.perform(get("/api/admin/operations/announcements").with(user("admin").roles("ADMIN")))
@@ -125,7 +126,7 @@ class AdminOperationsControllerIntegrationTest {
     @Test
     void 공급_없음은_확정_전_공고는_세지_않고_확정한_공고에_제외하지_않은_정본_행이_없을_때만_센다() throws Exception {
         announcement("확정 전");
-        announcement("확정 후 공급행 없음").confirmSupply();
+        announcement("확정 후 공급행 없음").confirmSupply(FIXED_NOW);
         var emptied = announcement("확정 후 모두 제외");
         supply(emptied, complex("LH"));
         supply(announcement("확정 후 공급 있음"), complex("LH"));
@@ -340,8 +341,8 @@ class AdminOperationsControllerIntegrationTest {
         schedule(closed, today.minusDays(3), today.minusDays(1));
         var deleted = announcement("휴지통 PDF 없음");
         var cancelled = announcement("공고취소 PDF 없음");
-        confirmed.confirmSupply();
-        deleted.moveToTrash();
+        confirmed.confirmSupply(FIXED_NOW);
+        deleted.moveToTrash(FIXED_NOW);
         entities.flush();
         jdbc.sql("UPDATE announcements SET status = 'CANCELLATION' WHERE id = :id")
                 .param("id", cancelled.getId()).update();

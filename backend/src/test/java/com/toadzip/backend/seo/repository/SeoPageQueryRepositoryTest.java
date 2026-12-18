@@ -1,5 +1,6 @@
 package com.toadzip.backend.seo.repository;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -9,6 +10,8 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.global.config.ClockConfig;
+import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
@@ -27,7 +30,7 @@ import org.springframework.test.context.ActiveProfiles;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
-@Import(SeoPageQueryRepository.class)
+@Import({ClockConfig.class, JpaAuditingConfig.class, SeoPageQueryRepository.class})
 class SeoPageQueryRepositoryTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 10);
@@ -64,7 +67,7 @@ class SeoPageQueryRepositoryTest {
         entityManager.persist(AnnouncementFixture.announcement()
                 .sourceAnnouncementIdentifier("source-unconfirmed").name("공고 unconfirmed")
                 .postedDate(TODAY).originalUrl("https://example.com/announcements/unconfirmed").unconfirmed().build());
-        deleted.moveToTrash();
+        deleted.moveToTrash(FIXED_NOW);
         entityManager.flush();
 
         List<Long> listed = repository.findListedAnnouncements().stream().map(SeoSitemapEntry::id).toList();

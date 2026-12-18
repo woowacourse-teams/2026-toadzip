@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.repository;
 
+import java.time.Clock;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.SupplyRow;
@@ -51,6 +52,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class SupplySheetStore {
 
+    private final Clock clock;
+
     private final EntityManager entities;
     private final SupplyRowRepository supplyRows;
     private final AnnouncementComplexRepository announcementComplexes;
@@ -61,7 +64,7 @@ public class SupplySheetStore {
         long announcementId = announcement.getId();
         // 같은 공고를 함께 쓰면 자연 키로 찾지 못한 주택형이 두 번 생긴다. 공고 행을 잠가 차례로 쓴다.
         jdbc.sql("SELECT 1 FROM announcements WHERE id = ? FOR NO KEY UPDATE").param(announcementId).query().singleRow();
-        announcement.confirmSupply();
+        announcement.confirmSupply(clock.instant());
         Rows rows = writeRows(announcement, draft.housingTypes());
         entities.flush();
         Map<String, Long> targetIds = upsertTargets(announcementId, draft.targets());

@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
+import com.toadzip.backend.global.config.ClockConfig;
+import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
@@ -67,7 +69,7 @@ import tools.jackson.databind.ObjectMapper;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({MyHomeInitialRegistrationExecutionService.class, MyHomeInitialRegistrationWriter.class,
+@Import({ClockConfig.class, JpaAuditingConfig.class, MyHomeInitialRegistrationExecutionService.class, MyHomeInitialRegistrationWriter.class,
         MyHomeInitialRegistrationService.class, MyHomeInitialRegistrationAssessment.class,
         MyHomeComplexSourceMapper.class, InitialRegistrationProductStore.class,
         InitialRegistrationInputs.class, MyHomeInitialRegistrationSupplementService.class,

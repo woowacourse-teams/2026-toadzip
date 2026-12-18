@@ -29,6 +29,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "announcement_complexes", uniqueConstraints = @UniqueConstraint(
         name = "uk_announcement_complexes_name", columnNames = {"announcement_id", "source_complex_name"}))
 @NoArgsConstructor(access = PROTECTED)
+@jakarta.persistence.EntityListeners(org.springframework.data.jpa.domain.support.AuditingEntityListener.class)
 public class AnnouncementComplex {
 
     @Id
@@ -59,7 +60,7 @@ public class AnnouncementComplex {
 
     private Instant linkedAt;
 
-    @org.hibernate.annotations.CreationTimestamp
+    @org.springframework.data.annotation.CreatedDate
     @Column(nullable = false, updatable = false)
     @org.hibernate.annotations.ColumnDefault("CURRENT_TIMESTAMP")
     private Instant createdAt;

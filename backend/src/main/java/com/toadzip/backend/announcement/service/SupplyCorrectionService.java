@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.service;
 
+import java.time.Clock;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.exception.AdminDataStaleException;
@@ -52,6 +53,7 @@ import tools.jackson.databind.ObjectMapper;
 @PreAuthorize("hasRole('ADMIN')")
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class SupplyCorrectionService {
+
     private final AnnouncementRepository announcements;
     private final SupplyRowRepository rows;
     private final SupplySheetViewQueryRepository sheetViews;
@@ -67,6 +69,7 @@ public class SupplyCorrectionService {
     private final EntityManager entities;
     private final PdfComplexLinking complexLinking;
     private final ObjectMapper json;
+    private final Clock clock;
 
     /** 작업실. snapshotToken은 공급표·공고 단지와 준비 단지 연결을 덮어, 화면이 본 뒤 그중 하나가 바뀌면 저장을 거절한다. */
     public SupplyCorrection.Workspace workspace(long id) {
@@ -229,7 +232,7 @@ public class SupplyCorrectionService {
      */
     private Map<String, Long> write(Announcement announcement, SupplySheetPlan plan, SupplyCorrection.Request request,
             String actor) {
-        announcement.recordAdminSupplyChange();
+        announcement.recordAdminSupplyChange(clock.instant());
         announcements.flush();
         rows.deleteAll(rows.findAllByAnnouncement(announcement).stream().filter(SupplyRow::isAdminExcluded).toList());
         rows.flush();

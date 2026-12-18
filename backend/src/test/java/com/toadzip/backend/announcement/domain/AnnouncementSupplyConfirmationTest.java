@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.domain;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
@@ -17,19 +18,31 @@ class AnnouncementSupplyConfirmationTest {
     @Test
     void 정본_확정은_공급표_쓰기만_하고_관리자_저장_표시는_확정하지_않는다() {
         Announcement schedule = announcement("21026");
-        schedule.recordAdminScheduleChange();
+        schedule.recordAdminScheduleChange(FIXED_NOW);
         assertThat(schedule.isSupplyConfirmed()).isFalse();
-        assertThat(schedule.getAdminUpdatedAt()).isNotNull();
+        assertThat(schedule.getAdminUpdatedAt()).isEqualTo(FIXED_NOW);
 
         Announcement review = announcement("21028");
-        review.recordAdminDocumentReview();
+        review.recordAdminDocumentReview(FIXED_NOW);
         assertThat(review.isSupplyConfirmed()).isFalse();
+        assertThat(review.getAdminUpdatedAt()).isEqualTo(FIXED_NOW);
 
         // 공급정보 저장은 공급표 쓰기(SupplySheetStore.replace)가 확정한다. 저장 표시만으로는 확정하지 않는다.
         Announcement supply = announcement("21027");
-        supply.recordAdminSupplyChange();
+        supply.recordAdminSupplyChange(FIXED_NOW);
         assertThat(supply.isSupplyConfirmed()).isFalse();
-        assertThat(supply.getAdminUpdatedAt()).isNotNull();
+        assertThat(supply.getAdminUpdatedAt()).isEqualTo(FIXED_NOW);
+    }
+
+    @Test
+    void 공급표_확정은_넘긴_시각을_남기고_처음_확정한_시각을_지킨다() {
+        Announcement announcement = announcement("21026");
+
+        announcement.confirmSupply(FIXED_NOW);
+        announcement.confirmSupply(FIXED_NOW.plusSeconds(60));
+
+        assertThat(announcement.isSupplyConfirmed()).isTrue();
+        assertThat(announcement.getSupplyConfirmedAt()).isEqualTo(FIXED_NOW);
     }
 
     @Test

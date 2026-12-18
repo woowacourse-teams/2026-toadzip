@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.service;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -32,8 +33,10 @@ import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.exception.AdminHousingComplexNotFoundException;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -61,7 +64,8 @@ class AdminAnnouncementRegistrationServiceTest {
             identifierGenerator,
             mock(NotificationOutboxRepository.class),
             supplySheets,
-            announcementComplexes
+            announcementComplexes,
+            Clock.fixed(FIXED_NOW, ZoneOffset.UTC)
     );
 
     @BeforeEach

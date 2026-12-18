@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.lh.enrichment.service;
 
+import java.time.Clock;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
@@ -40,6 +41,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class LhHouseholdComplexLinkService {
+
     private static final String RESOURCE = "LH_HOUSEHOLD_LINK";
 
     private final LhHouseholdEnrichmentFailureRepository failures;
@@ -52,6 +54,7 @@ public class LhHouseholdComplexLinkService {
     private final LhHouseholdComplexLinks fingerprints;
     private final AdminDataChangeRepository changes;
     private final ObjectMapper json;
+    private final Clock clock;
 
     public View view(long failureId) {
         return view(context(failureId));
@@ -73,7 +76,7 @@ public class LhHouseholdComplexLinkService {
         }
         String before = json.writeValueAsString(savedLink(link, context.source()));
         link.confirm(target.getId(), fingerprints.sourceFingerprint(context.source()),
-                fingerprints.targetFingerprint(target), sourceUrl, request.reason().strip(), actor);
+                fingerprints.targetFingerprint(target), sourceUrl, request.reason().strip(), actor, clock.instant());
         links.saveAndFlush(link);
         changes.save(new AdminDataChange(RESOURCE, link.getId(), "SAVE_LH_HOUSEHOLD_LINK", actor, before,
                 json.writeValueAsString(Map.of("sourceKey", context.sourceKey(),

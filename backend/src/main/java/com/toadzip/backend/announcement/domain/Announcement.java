@@ -50,12 +50,13 @@ import org.hibernate.annotations.JdbcType;
         )
 )
 @NoArgsConstructor(access = PROTECTED)
+@jakarta.persistence.EntityListeners(org.springframework.data.jpa.domain.support.AuditingEntityListener.class)
 public class Announcement {
 
     /** LH 공고 정제가 새로 만든 공고의 원천 식별자 접두사. */
     public static final String LH_SOURCE_IDENTIFIER_PREFIX = "LH:";
 
-    @org.hibernate.annotations.CreationTimestamp
+    @org.springframework.data.annotation.CreatedDate
     @Column(updatable = false)
     @org.hibernate.annotations.ColumnDefault("CURRENT_TIMESTAMP")
     private java.time.Instant createdAt;
@@ -86,14 +87,14 @@ public class Announcement {
 
     private java.time.Instant adminUpdatedAt;
 
-    public void moveToTrash() {
+    public void moveToTrash(java.time.Instant now) {
         adminDeleted = true;
-        adminUpdatedAt = java.time.Instant.now();
+        adminUpdatedAt = now;
     }
 
-    public void restore() {
+    public void restore(java.time.Instant now) {
         adminDeleted = false;
-        adminUpdatedAt = java.time.Instant.now();
+        adminUpdatedAt = now;
     }
 
 
@@ -403,9 +404,9 @@ public class Announcement {
     }
 
     /** 공고 공급표(정본)가 쓰였음을 남긴다. 이미 확정한 공고는 처음 확정한 시각을 지킨다. */
-    public void confirmSupply() {
+    public void confirmSupply(java.time.Instant now) {
         if (supplyConfirmedAt == null) {
-            supplyConfirmedAt = java.time.Instant.now();
+            supplyConfirmedAt = now;
         }
     }
 
@@ -544,7 +545,7 @@ public class Announcement {
      * 관리자가 원천 변경을 확인했다. 지금 원천 값과의 차이는 원천이 다시 바뀔 때까지 알리지 않는다. 확인할 원천 변경이 없거나 휴지통
      * 공고면 거절한다.
      */
-    public void acknowledgeSourceReview() {
+    public void acknowledgeSourceReview(java.time.Instant now) {
         if (adminDeleted) {
             throw new IllegalStateException("휴지통에서 복구한 뒤 확인해 주세요.");
         }
@@ -553,7 +554,7 @@ public class Announcement {
         }
         sourceReviewAcknowledgedFingerprint = sourceFingerprint;
         sourceReviewRequired = false;
-        adminUpdatedAt = java.time.Instant.now();
+        adminUpdatedAt = now;
     }
 
     /**
@@ -596,21 +597,21 @@ public class Announcement {
     }
 
     /** 관리자가 공급정보를 보고 저장했다(정본 확정은 공급표 쓰기가 한다). */
-    public void recordAdminSupplyChange() {
-        adminUpdatedAt = java.time.Instant.now();
+    public void recordAdminSupplyChange(java.time.Instant now) {
+        adminUpdatedAt = now;
     }
 
     /**
      * 관리자가 공고문(PDF)으로 공고를 확인했다. 확정 전 공고는 확정하지 않는다: 공급표를 쓰지 않은 확인으로 빈 정본을 확정하면
      * 공고문으로 확인한 공급이 없는데도 확정된 공고가 된다. 공급표를 쓰면 쓰기가 확정한다.
      */
-    public void recordAdminDocumentReview() {
-        adminUpdatedAt = java.time.Instant.now();
+    public void recordAdminDocumentReview(java.time.Instant now) {
+        adminUpdatedAt = now;
     }
 
     /** 접수 일정은 공급정보가 아니므로 공급 확정을 바꾸지 않는다. */
-    public void recordAdminScheduleChange() {
-        adminUpdatedAt = java.time.Instant.now();
+    public void recordAdminScheduleChange(java.time.Instant now) {
+        adminUpdatedAt = now;
     }
 
     public void validateAdminRevision(Announcement incoming) {
@@ -627,7 +628,7 @@ public class Announcement {
     }
 
     /** 관리자 보정 값으로 기본정보를 바꾼다. 미확정 공고의 공개는 단지를 확인한 PDF 보정에서 {@link #publish()}로 한다. */
-    public void reviseByAdmin(Announcement incoming) {
+    public void reviseByAdmin(Announcement incoming, java.time.Instant now) {
         validateAdminRevision(incoming);
         name = incoming.name;
         supplyType = incoming.supplyType;
@@ -641,7 +642,7 @@ public class Announcement {
         replaceReceptionPlaces(incoming.receptionPlaces);
         adminModified = true;
         sourceReviewRequired = false;
-        adminUpdatedAt = java.time.Instant.now();
+        adminUpdatedAt = now;
     }
 
     private boolean hasSameSourceValues(Announcement incoming) {

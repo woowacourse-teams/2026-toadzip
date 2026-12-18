@@ -32,6 +32,7 @@ import org.hibernate.annotations.OnDeleteAction;
 @Table(name = "agency_complexes", uniqueConstraints = @UniqueConstraint(
         name = "uk_agency_complexes_name", columnNames = {"announcement_id", "source_complex_name"}))
 @NoArgsConstructor(access = PROTECTED)
+@jakarta.persistence.EntityListeners(org.springframework.data.jpa.domain.support.AuditingEntityListener.class)
 public class AgencyComplex {
 
     @Id
@@ -67,7 +68,7 @@ public class AgencyComplex {
 
     private Instant linkedAt;
 
-    @org.hibernate.annotations.CreationTimestamp
+    @org.springframework.data.annotation.CreatedDate
     @Column(nullable = false, updatable = false)
     @org.hibernate.annotations.ColumnDefault("CURRENT_TIMESTAMP")
     private Instant createdAt;

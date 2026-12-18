@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.service;
 
+import java.time.Clock;
 import com.toadzip.backend.announcement.domain.AdminAnnouncementImport;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
@@ -55,6 +56,7 @@ public class AdminAnnouncementImportRegistrationService {
     private final HousingComplexRepository housingComplexRepository;
     private final AdminAnnouncementSourceIdentifierGenerator identifierGenerator;
     private final AnnouncementComplexAdminLinks announcementComplexes;
+    private final Clock clock;
 
     public AdminAnnouncementImportRegistrationService(
             AdminAnnouncementImportValidationService validationService,
@@ -67,7 +69,8 @@ public class AdminAnnouncementImportRegistrationService {
             HousingComplexRepository housingComplexRepository,
             AdminAnnouncementSourceIdentifierGenerator identifierGenerator,
             NotificationOutboxRepository notificationOutbox,
-            AnnouncementComplexAdminLinks announcementComplexes
+            AnnouncementComplexAdminLinks announcementComplexes,
+            Clock clock
     ) {
         this.validationService = validationService;
         this.importJson = importJson;
@@ -80,6 +83,7 @@ public class AdminAnnouncementImportRegistrationService {
         this.announcementComplexes = announcementComplexes;
         this.identifierGenerator = identifierGenerator;
         this.notificationOutbox = notificationOutbox;
+        this.clock = clock;
     }
 
     @Transactional
@@ -96,7 +100,7 @@ public class AdminAnnouncementImportRegistrationService {
 
         Announcement created = createAnnouncement(request);
         // 등록은 공고 공급표(정본)를 쓴다. 저장 전에 확정해 등록 직후 버전이 0으로 남게 한다.
-        created.confirmSupply();
+        created.confirmSupply(clock.instant());
         Announcement announcement = announcementRepository.save(created);
         List<SupplySheetDraft.HousingTypeRow> housingTypes = housingTypes(request, announcement, selectedComplexes,
                 registeredBy);

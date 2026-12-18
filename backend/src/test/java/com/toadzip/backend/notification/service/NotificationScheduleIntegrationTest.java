@@ -1,5 +1,6 @@
 package com.toadzip.backend.notification.service;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.notification.NotificationFixtures.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -179,7 +180,7 @@ class NotificationScheduleIntegrationTest {
 
     @Test
     void 직접_입력한_접수_일정이_있으면_공고의_접수_기간으로는_알리지_않는다() {
-        announcement.confirmSupply();
+        announcement.confirmSupply(FIXED_NOW);
         announcement.confirmApplicationPeriod(LocalDate.of(2026, 10, 14), LocalDate.of(2026, 10, 16));
         entities.flush();
         entities.persist(AnnouncementApplicationSchedule.verified(announcement, null, "1순위",

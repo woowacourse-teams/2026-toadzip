@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.domain;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -31,7 +32,7 @@ class AnnouncementReleaseStatusTest {
     void 관리자가_필수값을_채워도_미확정_공고는_그대로_두고_공개는_따로_한_번만_한다() {
         Announcement announcement = unconfirmed();
 
-        announcement.reviseByAdmin(revision());
+        announcement.reviseByAdmin(revision(), FIXED_NOW);
         assertThat(announcement.isPublished()).isFalse();
         assertThat(announcement.getApplicationEndDate()).isEqualTo(LocalDate.of(2026, 8, 14));
         assertThat(announcement.hasPublishRequirements()).isTrue();
@@ -81,7 +82,7 @@ class AnnouncementReleaseStatusTest {
     @ValueSource(strings = {"applicationStartDate", "applicationEndDate", "winnerAnnouncementDate", "supplyType"})
     void 공개_요건_중_하나만_빠져도_공개하지_못한다(String missing) {
         Announcement announcement = unconfirmed();
-        announcement.reviseByAdmin(revision());
+        announcement.reviseByAdmin(revision(), FIXED_NOW);
         ReflectionTestUtils.setField(announcement, missing, null);
 
         assertThat(announcement.hasPublishRequirements()).isFalse();
@@ -92,7 +93,7 @@ class AnnouncementReleaseStatusTest {
     void 공개된_공고의_관리자_보정은_공개_상태를_바꾸지_않는다() {
         Announcement published = revision();
 
-        published.reviseByAdmin(revision());
+        published.reviseByAdmin(revision(), FIXED_NOW);
         assertThat(published.isPublished()).isTrue();
         assertThat(published.publish()).isFalse();
     }

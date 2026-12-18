@@ -2,6 +2,8 @@ package com.toadzip.backend.housing.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.toadzip.backend.global.config.ClockConfig;
+import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.MapClusteringGroupKey;
@@ -23,7 +25,7 @@ import org.springframework.test.context.ActiveProfiles;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
-@Import({
+@Import({ClockConfig.class, JpaAuditingConfig.class,
         MapClusteringAggregateQueryRepository.class,
         MapClusteringAggregateSqlBuilder.class,
         HousingComplexFilterPredicateBuilder.class,

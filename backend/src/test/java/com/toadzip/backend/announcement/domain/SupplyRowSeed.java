@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.domain;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import jakarta.persistence.EntityManager;
@@ -70,7 +71,7 @@ public final class SupplyRowSeed {
         SupplySheetDraft.HousingTypeRow values = new SupplySheetDraft.HousingTypeRow("seed", null, complex.getId(),
                 idOf(owner), idOf(type), complex.getSourceComplexName(), typeName, null, null, expectedMoveInMonth,
                 supplyPnu, supplyCategory, displayOrder);
-        announcement.confirmSupply();
+        announcement.confirmSupply(FIXED_NOW);
         return SupplyRow.createFromSheet(announcement, values, complex, owner, type);
     }
 

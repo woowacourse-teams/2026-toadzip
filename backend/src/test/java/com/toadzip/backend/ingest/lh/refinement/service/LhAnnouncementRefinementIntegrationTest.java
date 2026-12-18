@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.lh.refinement.service;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -315,7 +316,7 @@ class LhAnnouncementRefinementIntegrationTest {
                     .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
                     .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
             existing.enrichFromLh("P1", null);
-            existing.recordAdminSupplyChange();
+            existing.recordAdminSupplyChange(FIXED_NOW);
             SupplyRow corrected = SupplyRowSeed.create(entities, existing, complex, area59, 0, "동탄 행복주택", "공고문 59",
                     "1111010100100010000", null, SupplyCategory.NEW_SUPPLY);
             ReflectionTestUtils.setField(corrected, "adminModified", true);
@@ -334,7 +335,7 @@ class LhAnnouncementRefinementIntegrationTest {
 
         assertThat(sheetRows(existingId)).isEqualTo(documentSheet);
         // 확정한 공고의 이름·일정이 LH와 달라 켜진 원천 확인을 관리자가 확인해 둔다.
-        inTransaction(() -> announcements.findById(existingId).orElseThrow().acknowledgeSourceReview());
+        inTransaction(() -> announcements.findById(existingId).orElseThrow().acknowledgeSourceReview(FIXED_NOW));
 
         assertThat(refinement.refineAll().failedAnnouncementCount()).isZero();
 
@@ -436,7 +437,7 @@ class LhAnnouncementRefinementIntegrationTest {
                     .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
                     .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
             trashed.enrichFromLh("P1", null);
-            trashed.moveToTrash();
+            trashed.moveToTrash(FIXED_NOW);
             return trashed.getId();
         });
         publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));

@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.pipeline.service;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard.RENTAL_HOUSE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -151,7 +152,7 @@ class BoardRevisionLinkingIntegrationTest {
     void 휴지통_원공고는_잇지_않는다() {
         run(row("801", TITLE, "2026-07-10"));
         new AnnouncementStateChanges(announcements, new TransactionTemplate(transactionManager))
-                .applyBySource("GH:801", Announcement::moveToTrash);
+                .applyBySource("GH:801", a -> a.moveToTrash(FIXED_NOW));
 
         run(row("801", TITLE, "2026-07-10"), row("802", "[정정공고] " + TITLE, "2026-07-12"));
 

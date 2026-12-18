@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.service;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.announcement.service.PdfPublicationFixture.TODAY;
 import static com.toadzip.backend.announcement.service.PdfPublicationFixture.file;
 import static com.toadzip.backend.announcement.service.PdfPublicationFixture.pdf;
@@ -165,7 +166,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         fixture.attach(announcement(TODAY.minusDays(10)), "공고문.pdf", AttachmentType.ANNOUNCEMENT, 0);
         Announcement confirmed = announcement(TODAY.plusDays(5));
         fixture.attach(confirmed, "공고문.pdf", AttachmentType.ANNOUNCEMENT, 0);
-        stateChanges().apply(confirmed.getId(), Announcement::confirmSupply);
+        stateChanges().apply(confirmed.getId(), a -> a.confirmSupply(FIXED_NOW));
         fixture.attach(announcement(TODAY.plusDays(5)), "공고문.hwp", AttachmentType.ANNOUNCEMENT, 0);
 
         scheduler.enqueueDue();

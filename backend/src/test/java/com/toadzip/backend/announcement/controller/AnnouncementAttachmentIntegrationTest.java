@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.controller;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -93,7 +94,7 @@ class AnnouncementAttachmentIntegrationTest {
 
     @Test
     void 삭제된_공고의_첨부파일은_다운로드할_수_없다() throws Exception {
-        announcement.moveToTrash();
+        announcement.moveToTrash(FIXED_NOW);
         entityManager.flush();
         mockMvc.perform(request().param("download", "true")).andExpect(status().isNotFound());
         verifyNoInteractions(client);

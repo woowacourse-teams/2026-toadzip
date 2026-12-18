@@ -1,5 +1,6 @@
 package com.toadzip.backend.admin.controller;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -208,7 +209,7 @@ class AdminManagementIntegrationTest {
         mvc.perform(put(path).with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(data.toString())).andExpect(status().isOk());
         var complex = complexes.findById(id).orElseThrow();
-        complex.moveToTrash();
+        complex.moveToTrash(FIXED_NOW);
         boolean updated = complex.updateFromMyHome("원천 단지명", complex.getSupplyType(), complex.getAddress(),
                 10, complex.getProvider(), complex.getCompletionDate(), complex.getHeatingType(),
                 complex.getHousingType(), complex.getCorridorType(), complex.getElevatorInstalled(), 10);
