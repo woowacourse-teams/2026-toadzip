@@ -74,7 +74,7 @@ public class NotificationDeliveryRepository {
                     WHERE d.group_id=? AND (d.status IN ('PENDING','RETRY') OR (d.status='SENDING' AND d.lease_until<=?))
                     ORDER BY d.id FOR UPDATE OF d
                     """, this::candidate, group, Timestamp.from(now));
-        } else if (first.content() != null && first.content().targetType().equals("REGION")) {
+        } else if (first.targetsRegion()) {
             rows = jdbc.query(SELECT + """
                     WHERE d.group_id IS NULL AND d.status='PENDING' AND d.device_id=? AND d.device_binding_version=?
                         AND n.user_id=? AND n.created_at<=? AND n.content::jsonb->>'targetType'='REGION'

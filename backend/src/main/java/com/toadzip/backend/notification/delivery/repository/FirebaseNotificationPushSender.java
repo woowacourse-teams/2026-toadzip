@@ -84,7 +84,7 @@ public class FirebaseNotificationPushSender implements NotificationPushSender {
     private Message message(ClaimedNotificationDelivery delivery, long ttl) {
         return Message.builder().setFid(delivery.fid())
                 .setNotification(Notification.builder().setTitle("복덕방")
-                        .setBody(body(delivery)).build())
+                        .setBody(delivery.pushBody()).build())
                 .putData("notificationId", Long.toString(delivery.notificationId()))
                 .setWebpushConfig(WebpushConfig.builder().putHeader("TTL", Long.toString(ttl))
                         .setNotification(WebpushNotification.builder()
@@ -98,22 +98,6 @@ public class FirebaseNotificationPushSender implements NotificationPushSender {
             return "notification-group-" + delivery.groupId();
         }
         return "notification-" + delivery.notificationId();
-    }
-
-    private String body(ClaimedNotificationDelivery delivery) {
-        var content = delivery.content();
-        String message = "관심 단지에 새 공고가 올라왔어요.";
-        if (content != null) {
-            message = content.message();
-            if (content.targetType().equals("REGION")) {
-                long count = delivery.members().stream().map(ClaimedNotificationDelivery::announcementId).distinct().count();
-                message = content.targetName() + "에 새 공고가 올라왔어요.";
-                if (count > 1) {
-                    message = content.targetName() + "에 새 공고 " + count + "개가 올라왔어요.";
-                }
-            }
-        }
-        return message + " 알림 보관함에서 확인해 주세요.";
     }
 
     private NotificationSendResult failure(FirebaseMessagingException exception) {

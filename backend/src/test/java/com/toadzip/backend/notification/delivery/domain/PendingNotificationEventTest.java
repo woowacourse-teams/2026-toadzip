@@ -2,7 +2,9 @@ package com.toadzip.backend.notification.delivery.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.notification.domain.NotificationRecipient;
+import com.toadzip.backend.notification.domain.ReminderPhase;
 import com.toadzip.backend.notification.domain.ScheduleReminder;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -35,8 +37,8 @@ class PendingNotificationEventTest {
 
     @Test
     void 일정_알림은_제목과_일정만_담은_대상을_만든다() {
-        var reminder = new ScheduleReminder(1L, "APPLICATION", "청약 접수", LocalDate.of(2026, 10, 14),
-                LocalDate.of(2026, 10, 15), null, null, null, null, null, null, "START", OCCURRED_AT);
+        var reminder = new ScheduleReminder(1L, ScheduleType.APPLICATION, "청약 접수", LocalDate.of(2026, 10, 14),
+                LocalDate.of(2026, 10, 15), null, null, null, null, null, null, ReminderPhase.START, OCCURRED_AT);
         var stored = new NotificationAudienceSnapshot("옛 제목", List.of(), List.of(), reminder);
 
         assertThat(event(stored, null).scheduleSnapshot("새 제목"))

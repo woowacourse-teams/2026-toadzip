@@ -17,6 +17,7 @@ import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRepository;
 import com.toadzip.backend.notification.delivery.repository.NotificationScheduleRepository;
+import com.toadzip.backend.notification.domain.ReminderPhase;
 import com.toadzip.backend.notification.repository.UserNotificationRepository;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
@@ -129,11 +130,11 @@ class NotificationScheduleIntegrationTest {
         schedule(ScheduleType.CONTRACT);
         schedule(ScheduleType.WINNER_ANNOUNCEMENT);
         jdbc.update("UPDATE announcement_schedules SET end_at='2026-10-16 17:00:00' WHERE announcement_id=?", announcement.getId());
-        assertThat(scheduleRepository.due(NOW)).extracting(value -> value.phase()).containsOnly("START");
+        assertThat(scheduleRepository.due(NOW)).extracting(value -> value.phase()).containsOnly(ReminderPhase.START);
         assertThat(scheduleRepository.due(NOW.plusSeconds(2 * 86400)))
                 .singleElement().satisfies(value -> {
-                    assertThat(value.kind()).isEqualTo("CONTRACT");
-                    assertThat(value.phase()).isEqualTo("END");
+                    assertThat(value.kind()).isEqualTo(ScheduleType.CONTRACT);
+                    assertThat(value.phase()).isEqualTo(ReminderPhase.END);
                 });
     }
 
@@ -178,7 +179,7 @@ class NotificationScheduleIntegrationTest {
         assertThat(schedule.startTime()).isNull();
         assertThat(schedule.sourceUrl()).isEqualTo("https://example.com/notice");
         assertThat(scheduleRepository.due(NOW.plusSeconds(2 * 86400))).singleElement()
-                .satisfies(value -> assertThat(value.phase()).isEqualTo("END"));
+                .satisfies(value -> assertThat(value.phase()).isEqualTo(ReminderPhase.END));
     }
 
     @Test

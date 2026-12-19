@@ -29,4 +29,15 @@ public record ClaimedNotificationDelivery(long id, UUID leaseToken, long notific
         }
         return claimed(leaseToken, group, members);
     }
+
+    public boolean targetsRegion() {
+        return content != null && content.targetsRegion();
+    }
+
+    public String pushBody() {
+        if (content == null) {
+            return NotificationContent.defaultPushBody();
+        }
+        return content.pushBody(members().stream().map(ClaimedNotificationDelivery::announcementId).distinct().count());
+    }
 }

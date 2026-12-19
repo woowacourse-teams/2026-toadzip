@@ -14,9 +14,11 @@ import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.notification.delivery.domain.ClaimedNotificationDelivery;
 import com.toadzip.backend.notification.delivery.domain.NotificationSendResult.Status;
 import com.toadzip.backend.notification.domain.NotificationContent;
+import com.toadzip.backend.notification.domain.ReminderPhase;
 import com.toadzip.backend.notification.domain.ScheduleReminder;
 import java.time.Clock;
 import java.time.Duration;
@@ -102,9 +104,9 @@ class FirebaseNotificationPushSenderTest {
 
     @Test
     void 일정_푸시는_다음날_배달되지_않도록_한국시간_자정까지_TTL을_줄인다() throws Exception {
-        var reminder = new ScheduleReminder(20, "CONTRACT", "계약", LocalDate.parse("2026-10-14"),
+        var reminder = new ScheduleReminder(20, ScheduleType.CONTRACT, "계약", LocalDate.parse("2026-10-14"),
                 LocalDate.parse("2026-10-14"), null, null, null, null,
-                "https://example.com/notice", null, "START_END", now);
+                "https://example.com/notice", null, ReminderPhase.START_END, now);
         when(messaging.sendAsync(any(Message.class))).thenReturn(ApiFutures.immediateFuture("message"));
         sender(Duration.ofSeconds(30)).send(withContent(1, 20, NotificationContent.reminder(reminder)));
         var argument = ArgumentCaptor.forClass(Message.class);

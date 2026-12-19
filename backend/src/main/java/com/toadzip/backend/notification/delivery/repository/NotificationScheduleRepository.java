@@ -1,6 +1,7 @@
 package com.toadzip.backend.notification.delivery.repository;
 
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
+import com.toadzip.backend.notification.domain.ReminderPhase;
 import com.toadzip.backend.notification.domain.ScheduleReminder;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -99,31 +100,23 @@ public class NotificationScheduleRepository {
         List<ScheduleReminder> result = new ArrayList<>();
         Instant due = day.atTime(9, 0).atZone(SEOUL).toInstant();
         for (var row : rows) {
-            if (row.start().equals(tomorrow)) {
-                String phase = "START";
-                if (row.start().equals(row.end())) {
-                    phase = "START_END";
-                }
-                result.add(reminder(row, phase, due));
-            }
-            if (!row.kind().equals("WINNER_ANNOUNCEMENT") && !row.start().equals(row.end()) && row.end().equals(tomorrow)) {
-                result.add(reminder(row, "END", due));
-            }
+            ReminderPhase.dueOn(row.kind(), row.start(), row.end(), tomorrow)
+                    .forEach(phase -> result.add(reminder(row, phase, due)));
         }
         return result.stream().distinct().toList();
     }
 
     private ScheduleRow row(ResultSet row, int index) throws SQLException {
-        String kind = ScheduleType.fromStoredValue(row.getString("schedule_type")).name();
+        ScheduleType kind = ScheduleType.fromStoredValue(row.getString("schedule_type"));
         return new ScheduleRow(row.getLong("id"), kind, row.getString("name"), row.getObject("start_date", LocalDate.class),
                 row.getObject("end_date", LocalDate.class), row.getObject("start_time", LocalTime.class),
                 row.getObject("end_time", LocalTime.class), row.getString("scope"), row.getString("application_condition"),
                 row.getString("original_url"), row.getObject("source_page", Integer.class));
     }
-    private ScheduleReminder reminder(ScheduleRow row, String phase, Instant due) {
+    private ScheduleReminder reminder(ScheduleRow row, ReminderPhase phase, Instant due) {
         return new ScheduleReminder(row.announcementId(), row.kind(), row.name(), row.start(), row.end(),
                 row.startTime(), row.endTime(), row.scope(), row.condition(), row.url(), row.page(), phase, due);
     }
-    private record ScheduleRow(long announcementId, String kind, String name, LocalDate start, LocalDate end,
+    private record ScheduleRow(long announcementId, ScheduleType kind, String name, LocalDate start, LocalDate end,
             LocalTime startTime, LocalTime endTime, String scope, String condition, String url, Integer page) { }
 }

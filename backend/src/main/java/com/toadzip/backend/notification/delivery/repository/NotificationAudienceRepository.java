@@ -149,7 +149,7 @@ public class NotificationAudienceRepository {
 
     private NotificationContent announcementContent(String targetType, String targetId) {
         String name = "관심 단지";
-        if (targetType.equals("REGION")) {
+        if (NotificationContent.isRegionTarget(targetType)) {
             name = regionName(targetId);
         }
         return NotificationContent.announcement(targetType, targetId, name);

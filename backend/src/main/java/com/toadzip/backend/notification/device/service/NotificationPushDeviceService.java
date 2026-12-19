@@ -29,24 +29,16 @@ public class NotificationPushDeviceService {
         repository.lockRegistration(installation, request.fid());
         var existing = repository.find(installation);
         Long expected = parseVersion(request.expectedBindingVersion());
-        if (existing.isPresent() && !Long.valueOf(existing.get().bindingVersion()).equals(expected)) {
-            throw new NotificationDeviceConflictException();
-        }
-        if (existing.isEmpty() && expected != null || repository.hasOtherInstallation(installation, request.fid())) {
+        if (NotificationDeviceState.conflictsWith(existing, expected)
+                || repository.hasOtherInstallation(installation, request.fid())) {
             throw new NotificationDeviceConflictException();
         }
         Instant consentedAt = clock.instant();
-        long version = 1;
-        if (existing.isPresent()) {
-            var previous = existing.get();
-            version = Math.incrementExact(previous.bindingVersion());
-            if (previous.retainsBinding(userId, request.fid())) {
-                version = previous.bindingVersion();
-                consentedAt = previous.consentedAt();
-            }
-        }
-        var device = new NotificationDeviceState(installation, userId, request.fid(), version, true, consentedAt, false,
-                request.platform(), request.browser());
+        var device = existing
+                .map(previous -> previous.reregister(userId, request.fid(), consentedAt, request.platform(),
+                        request.browser()))
+                .orElseGet(() -> NotificationDeviceState.firstRegistration(installation, userId, request.fid(),
+                        consentedAt, request.platform(), request.browser()));
         repository.save(device, clock.instant());
         return response(device, userId);
     }
@@ -79,15 +71,9 @@ public class NotificationPushDeviceService {
         if (repository.disable(userId, installation, version)) {
             return;
         }
-        var current = repository.find(installation);
-        if (current.isPresent()) {
-            var device = current.get();
-            if (device.userId() == userId && !device.enabled() && !device.resumeAfterLogin()
-                    && (device.bindingVersion() == version || device.bindingVersion() - 1 == version)) {
-                return;
-            }
+        if (repository.find(installation).filter(device -> device.isDisabledBy(userId, version)).isEmpty()) {
+            throw new NotificationDeviceConflictException();
         }
-        throw new NotificationDeviceConflictException();
     }
 
     @Transactional
@@ -98,9 +84,8 @@ public class NotificationPushDeviceService {
     }
 
     private NotificationPushDeviceResponse response(NotificationDeviceState device, long userId) {
-        return new NotificationPushDeviceResponse(device.id().toString(), device.enabled() && device.userId() == userId,
-                Long.toString(device.bindingVersion()), device.resumeAfterLogin() && device.userId() == userId,
-                device.userId() == userId);
+        return new NotificationPushDeviceResponse(device.id().toString(), device.receivesFor(userId),
+                Long.toString(device.bindingVersion()), device.resumesAfterLoginFor(userId), device.isOwnedBy(userId));
     }
 
     private void verifyUser(long userId, String expected) {
