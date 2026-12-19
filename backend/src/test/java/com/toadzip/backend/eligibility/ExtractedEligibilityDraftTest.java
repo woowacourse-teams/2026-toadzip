@@ -61,6 +61,9 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /** AI 추출 신청자격으로 만든 초안을 실제 판정기에 넣어, 변환이 판정 결과를 넓히거나 좁히지 않는지 본다. */
 class ExtractedEligibilityDraftTest {
@@ -198,6 +201,34 @@ class ExtractedEligibilityDraftTest {
                 .contains(new ProfileRule.MoneyCeiling(ProfileField.FAMILY_TOTAL_ASSETS, 345_000_000L));
         assertThat(guidance(content, "list-path-1").items())
                 .containsExactly("그 밖의 가구는 자산 기준이 더 높아요. 얼마나 높은지는 공고문에서 확인해 주세요.");
+    }
+
+    static Stream<Arguments> listedRequirementTexts() {
+        return Stream.of(
+                Arguments.of(RequirementKind.ASSETS, "APPLICANT", 250_000_000L, "본인 총자산 25,000만원 이하",
+                        "본인 자산을 모두 합쳐 2억 5,000만원 이하"),
+                Arguments.of(RequirementKind.ASSETS, "HOUSEHOLD", 300_000_000L, "총자산 30,000만원 이하",
+                        "세대원 자산을 모두 합쳐 3억원 이하"),
+                Arguments.of(RequirementKind.CAR_VALUE, "APPLICANT", 37_080_000L, "자동차가액 3,708만원 이하",
+                        "본인이 가진 자동차 가액이 3,708만원 이하"),
+                Arguments.of(RequirementKind.CAR_VALUE, "HOUSEHOLD", 37_080_000L, "자동차가액 3,708만원 이하",
+                        "세대원이 가진 자동차 가액이 3,708만원 이하"),
+                Arguments.of(RequirementKind.NO_HOUSE, "APPLICANT", null, "본인이 무주택자일 것", "본인 무주택"),
+                Arguments.of(RequirementKind.NO_CAR, "HOUSEHOLD", null, "세대구성원 전원이 자동차를 소유하지 않을 것",
+                        "세대원 모두 자동차 없음"),
+                Arguments.of(RequirementKind.NO_CAR, "APPLICANT", null, "본인이 자동차를 소유하지 않을 것", "본인 자동차 없음"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("listedRequirementTexts")
+    void 목록으로_둔_무주택_자동차_자산_요건은_판정_조건을_짧은_문구로_쓴다(RequirementKind kind, String scope, Long maximumKrw,
+            String asWritten, String expected) {
+        // 근거 쪽에서 문구를 찾지 못한 요건이라 판정하지 않고 목록으로만 둔다(evidence()에 requirements[2] 인용이 없다).
+        Requirement unquoted = Requirement.of(kind, scope, null, null, null, null, null, null, Map.of(), List.of(),
+                maximumKrw, List.of(), List.of(), List.of(), asWritten, YOUTH + ".requirements[2]");
+        EligibilityContent content = draft(evidence(), List.of(unquoted));
+
+        assertThat(guidance(content, "list-path-1").items()).containsExactly(expected);
     }
 
     @Test
@@ -443,6 +474,21 @@ class ExtractedEligibilityDraftTest {
         assertThat(youth(content, with(parent, FAMILY_CAR_VALUE, 60_000_000L))).isEqualTo(Status.ELIGIBLE);
         assertThat(guidance(content, "list-path-1").items())
                 .containsExactly("출산자녀 가구는 자동차가액 기준이 더 높아요. 얼마나 높은지는 공고문에서 확인해 주세요.");
+    }
+
+    @Test
+    void 이름도_대상도_없는_경로는_잇지_못한_경로로_알리고_안내에_null을_쓰지_않는다() {
+        Route youth = new Route("청년", List.of("청년"), new Group(YOUTH, List.of(age(YOUTH + ".requirements[0]")), List.of()));
+        Route nameless = new Route(null, List.of(), new Group(YOUTH, List.of(), List.of()));
+        Source base = source(evidence(), null, List.of());
+        ExtractedEligibility eligibility = new ExtractedEligibility(base.eligibility().common(), List.of(youth, nameless),
+                List.of(), evidence(), List.of());
+        var built = ExtractedEligibilityDraft.build(new Source(base.referenceDate(), base.document(),
+                List.of(unit("1", new Target("청년", 10))), eligibility, base.incomeTables(), base.regionCodes()));
+        validate(built.content());
+
+        assertThat(built.content().paths()).extracting(EligibilityContent.EligibilityPath::label).containsExactly("청년");
+        assertThat(built.notices()).containsExactly("공급대상과 잇지 못한 신청자격 경로: 이름 없는 경로");
     }
 
     @Test

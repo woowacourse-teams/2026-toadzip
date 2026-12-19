@@ -57,13 +57,13 @@ final class RouteTargets {
         for (Route route : extractedRoutes) {
             boolean unkeyed = route.supplyTargets().isEmpty() && route.supplyTargetKeys().isEmpty();
             if (unkeyed && !anyOpen && route.name() == null) {
-                unmatched.add(route.name());
+                unmatched.add(noticeName(route));
                 continue;
             }
             // 워커가 대상을 맞추지 못한 경로는 대상 구분이 없는 행과 경로 이름이 맞는 대상에만 이어진다. 둘 다 없으면 빠진 연결을 알린다.
             if (unkeyed && anyDivided && units.stream().filter(unit -> !open(unit))
                     .flatMap(unit -> unit.targets().stream()).noneMatch(target -> wants(route, target))) {
-                openOnly.add(route.name());
+                openOnly.add(noticeName(route));
             }
             routes.add(route);
         }
@@ -74,6 +74,14 @@ final class RouteTargets {
                     new Group(common.evidencePath(), List.of(), common.qualifications())));
         }
         return new LinkedRoutes(List.copyOf(routes), unmatched, openOnly);
+    }
+
+    /** 검토 안내에 쓸 경로 이름. 이름 없이 추출된 경로도 안내에 'null'로 보이지 않게 한다. */
+    private static String noticeName(Route route) {
+        if (route.name() == null) {
+            return "이름 없는 경로";
+        }
+        return route.name();
     }
 
     /** 공급표가 대상을 나누지 않은 공급행. 신청자격을 갖춘 누구나 신청할 수 있는 행으로 본다. */
