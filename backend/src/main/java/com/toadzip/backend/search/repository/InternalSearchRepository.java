@@ -6,6 +6,7 @@ import com.toadzip.backend.announcement.schedule.domain.ClosedAnnouncementFollow
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.search.domain.SearchSourceItem;
 import com.toadzip.backend.search.domain.SearchType;
 import java.sql.ResultSet;
 import java.sql.SQLException;
