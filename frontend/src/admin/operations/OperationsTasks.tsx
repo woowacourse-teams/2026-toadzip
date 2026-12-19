@@ -22,14 +22,14 @@ export function OperationsTasks({ revision }: { revision: number }) {
       <Link to="/admin/announcements?applicationStatus=OPEN">공고 목록<AdminIcon name="chevronRight" /></Link></div>
     <div className={styles.panelBody}>
       <ol className={styles.stageList} aria-label="공고 처리 단계">{Object.keys(processingStages).map(stage => <li key={stage}>
-        <Link to={`/admin/announcements?applicationStatus=OPEN&stage=${stage}`} data-action={actionStages.has(stage) || undefined}
+        <Link to={`/admin/announcements?applicationStatus=OPEN&stage=${stage}`} data-action={actionStages.has(stage) && stages?.[stage] ? true : undefined}
           aria-label={`${processingStages[stage]} ${operationCount(stages?.[stage], tasks)}`}>
           <span>{processingStages[stage]}</span><strong>{operationCount(stages?.[stage], tasks)}</strong></Link></li>)}</ol>
       <div className={styles.taskRows}>
         <div><span>AI 추출 대기</span><strong>{operationCount(queue?.waiting, tasks)}</strong>
-          <small>처리 중 {operationCount(queue?.running, tasks)} · 가장 오래 기다림 {queue ? operationDuration(queue.oldestWaitSeconds) : '—'} · 최근 24시간 실패 {operationCount(queue?.recentFailed, tasks)}</small></div>
+          <small>처리 중 {operationCount(queue?.running, tasks)} · 최장 대기 {queue ? operationDuration(queue.oldestWaitSeconds) : '—'} · 최근 24시간 실패 {operationCount(queue?.recentFailed, tasks)}</small></div>
         <div><Link to="/admin/failures?domain=announcement&category=all" aria-label={`미해결 공고 문제 ${operationCount(tasks.data?.unresolvedFailures, tasks)}`}><span>미해결 공고 문제</span><strong>{operationCount(tasks.data?.unresolvedFailures, tasks)}</strong></Link>
-          <small>공고 수집·정제 실패만 셉니다. <Link to="/admin/failures?domain=complex&category=all">단지 문제 보기<AdminIcon name="chevronRight" /></Link></small></div>
+          <small><Link to="/admin/failures?domain=complex&category=all">단지 문제 보기<AdminIcon name="chevronRight" /></Link></small></div>
       </div>
       <PdfPublicationReviews key={revision} />
       <OperationsStatus query={tasks} /><CheckedAt value={tasks.data?.asOf ?? null} />

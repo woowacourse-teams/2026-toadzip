@@ -15,7 +15,8 @@ export function PdfPublicationReviews() {
   const load = useCallback((signal: AbortSignal) => loadPdfReviews(cursor, signal), [cursor])
   const query = useOperationsQuery(load, 0)
   const next = query.data?.nextBefore
-  return <section className={styles.pdfReviews} aria-label="자동 보정 검수함">
+  if (query.data?.items.length === 0 && history.length === 1 && next == null) return null
+  return <section className={query.pending && history.length === 1 ? styles.srOnly : styles.pdfReviews} aria-label="자동 보정 검수함">
     <h3>자동 보정 검수함</h3>
     <OperationsStatus query={query} />
     {query.data?.items.length === 0 && <p className={styles.message}>검토할 자동 보정 결과가 없습니다.</p>}

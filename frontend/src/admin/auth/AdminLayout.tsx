@@ -62,7 +62,7 @@ export function AdminLayout() {
       <header className="admin-header">
         <div className="admin-brand">
           <BrandLink to="/admin/operations" label="관리자 운영 홈으로" />
-          <span className="admin-brand-context">관리자 페이지</span>
+          <span className="admin-brand-context">관리자</span>
           {/* 메뉴 접기는 메뉴 폭과 같은 로고 줄 오른쪽 끝에 둔다. 메뉴 안에 따로 줄을 차지하지 않는다. */}
           <button type="button" className={styles.collapseButton} aria-label={collapsed ? '메뉴 펼치기' : '메뉴 접기'}
             title={collapsed ? '메뉴 펼치기' : '메뉴 접기'} aria-expanded={!collapsed} aria-controls={menuId} onClick={() => setCollapsed(value => !value)}>
@@ -70,14 +70,15 @@ export function AdminLayout() {
           </button>
         </div>
         <button className={styles.menuButton} ref={menuButton} type="button" aria-expanded={menuOpen}
-          aria-controls={menuId} onClick={() => setMenuOpen(value => !value)}>
+          aria-controls={menuId} onClick={() => setMenuOpen(value => !value)}
+          onKeyDown={event => { if (event.key === 'Escape') setMenuOpen(false) }}>
           <AdminIcon name={menuOpen ? 'close' : 'menu'} size={18} />
           메뉴
         </button>
       </header>
       <nav id={menuId} className="admin-navigation" aria-label="관리자 메뉴" data-open={menuOpen}
         onKeyDown={event => { if (event.key === 'Escape' && menuOpen) { setMenuOpen(false); menuButton.current?.focus() } }}>
-        <div className="admin-nav-group"><span>매일 하는 작업</span>
+        <div className="admin-nav-group">
           {workLinks.map(([path, label, icon]) => <NavLink key={path} to={path} aria-label={label}><MenuIcon kind={icon} /><span className={styles.menuLabel}>{label}</span></NavLink>)}
         </div>
         <details className={styles.navTools} {...groupProps('source')}><summary>수집·원천 도구<AdminIcon name="chevronDown" size={16} className={styles.navChevron} /></summary><div className="admin-nav-group">{sourceLinks.map(([path, label]) => <NavLink key={path} to={path} aria-label={label}><MenuIcon kind={extraIcons[label]} /><span className={styles.menuLabel}>{label}</span></NavLink>)}</div></details>

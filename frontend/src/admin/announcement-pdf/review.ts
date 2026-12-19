@@ -44,7 +44,7 @@ export type SharedReview = { quota: number; cell: Cell }
  * 정하지 못하면 단지 정하기에서 고른다. chosen은 관리자가 단지 정하기에서 고른 단지, auto는 단지 찾기 규칙이 공고문 주소로 정한 단지다.
  */
 export type ComplexReview = { announcementComplexId: number | null; complexName: string; housingComplexId: number | null; housingComplexName: string | null
-  supplyPnu: string | null; category: SheetHousingType['category']; chosen?: boolean; auto?: boolean }
+  supplyPnu: string | null; category: SheetHousingType['category']; chosen?: boolean; auto?: boolean; chosenFrom?: number | null }
 /**
  * PDF 주택형 하나의 검토. source는 PDF 주택형 순번이고 화면 순번과 같다. key는 저장할 주택형 키로, 지금 공급표의 같은 주택형이면
  * 그 키(row:{id}), 아니면 새 키(new:…)다. candidates는 저장할 단지의 주택타입이다.
@@ -151,7 +151,7 @@ function cells(extraction: Extraction, prefix: string, specs: FieldSpec[], sourc
     // 면적만 적힌 표기(26.34)는 공고문이 그렇게 적었는지, 모델이 면적을 형명 자리에 넣었는지 사람이 대조해 고른다.
     if (['changed', 'new'].includes(state) && (!evidence || moreDetailed || foreign || unquoted || informational || areaOnly)) state = 'confirm'
     const note = (kind === 'housingType' && value === null ? previous === null ? autoTypeNote : keepTypeNote : undefined) ?? (informational ? `참고: ${informational.reason}` : undefined) ?? unused?.reason ?? (areaOnly && state === 'confirm' ? areaOnlyNote : undefined)
-      ?? (foreign && ['confirm'].includes(state) ? `한자·외국 문자(${foreign})가 섞여 있습니다. 원문과 대조해 직접 수정하세요.` : undefined) ?? missing?.reason ?? (value === null && state === 'unresolved' && previous === null && blankFields.has(field) ? absentNote : moreDetailed ? '현재값이 더 자세합니다.' : !evidence ? '이 항목의 PDF 근거를 직접 확인하세요.' : unquoted && state === 'confirm' ? `PDF 근거 인용에 '${String(value)}'가 없습니다. 공급 표 표기와 대조하세요.` : '')
+      ?? (foreign && ['confirm'].includes(state) ? `한자·외국 문자(${foreign})가 섞여 있습니다. 원문과 대조해 직접 수정하세요.` : undefined) ?? missing?.reason ?? (value === null && state === 'unresolved' && previous === null && blankFields.has(field) ? absentNote : moreDetailed ? '현재값이 더 자세합니다.' : !evidence ? '이 항목의 PDF 근거를 직접 확인하세요.' : unquoted && state === 'confirm' ? `PDF 발췌문에 ‘${String(value)}’ 표기가 없습니다. 공급표와 비교해 이름을 선택하세요.` : '')
     const selected = state === 'changed' || state === 'new'
     return { path, field, label, kind, before: previous, value, selected, edited: false, reviewed: false, mode: selected ? 'extracted' : 'keep', extracted: { value, state, note }, locked: false, note, state, evidence }
   })
@@ -312,13 +312,17 @@ export function complexLinkWarnings(review: Pick<Review, 'extraction' | 'complex
   })
 }
 /**
- * 이 주택형이 저장될 단지. 지금 공급표의 같은 주택형이 단지에 연결돼 있으면 그 단지이고, 아니면 PDF 단지 이름으로 정한 단지다.
+ * 이 주택형이 저장될 단지. 관리자가 직접 바꾸기 전까지 기존 공급표의 연결을 우선한다.
  * 단지 없는 지금 주택형은 정한 단지를 연결하되 공고 단지·소재지는 지금 값을 지킨다.
  */
 export function complexFor(review: Pick<Review, 'extraction' | 'complexes' | 'rows'>, index: number): ComplexReview {
   const existing = review.rows[index]?.existing
-  if (existing?.housingComplexId != null) return complexOfType(existing)
   const decided = review.complexes[complexKey(review.extraction.sheet.housingTypes[index]?.complexName)]
+  if (existing?.housingComplexId != null) {
+    if (!decided?.chosen || existing.housingComplexId === decided.housingComplexId) return complexOfType(existing)
+    // 공고 안의 행과 공고 단지 식별자는 그대로 두고 연결 대상만 바꾼다.
+    return { ...decided, announcementComplexId: existing.announcementComplexId, complexName: existing.complexName, category: existing.category }
+  }
   if (!existing) return decided
   return { ...decided, announcementComplexId: existing.announcementComplexId ?? decided.announcementComplexId, complexName: existing.complexName || decided.complexName,
     supplyPnu: existing.supplyPnu ?? decided.supplyPnu, category: existing.category ?? decided.category }
@@ -456,10 +460,21 @@ export function createReview(extraction: Extraction, workspace: JsonWorkspace, h
  * 단지를 정한 뒤 그 단지의 주택형 검토에 주택타입 후보를 넣는다. 연결 주택타입 칸은 단지가 바뀌면 지금 선택을 버린다.
  */
 export function decideComplex(review: Review, key: string, complex: ComplexReview, candidates: MatchingHousingType[]): Review {
-  const next = { ...review, complexes: { ...review.complexes, [key]: complex } }
+  const current = review.complexes[key]
+  // 초안을 다시 열 때 그사이 다른 관리자가 바꾼 연결을 덮어쓰지 않는다.
+  const choice = complex.chosen ? { ...complex, chosenFrom: current.chosen ? current.chosenFrom : current.housingComplexId } : complex
+  const next = { ...review, complexes: { ...review.complexes, [key]: choice } }
   return { ...next, rows: review.rows.map((row, index) => {
-    if (complexKey(review.extraction.sheet.housingTypes[index].complexName) !== key || row.existing?.housingComplexId != null) return row
-    return { ...row, candidates, priceTarget: undefined, cells: row.cells.map(cell => cell.field === 'housingTypeId' ? { ...cell, ...cell.extracted, selected: false, mode: 'keep', edited: false, reviewed: false, input: undefined, manualInput: undefined } : cell) }
+    if (complexKey(review.extraction.sheet.housingTypes[index].complexName) !== key) return row
+    const id = complexFor(next, index).housingComplexId
+    if (id !== complex.housingComplexId) return row
+    if (id === complexFor(review, index).housingComplexId) return { ...row, candidates }
+    // 단지를 바꾼 뒤 '기존 값'으로 이전 단지의 주택타입이 넘어가지 않도록 기준값도 바꾼다.
+    const before = id === row.existing?.housingComplexId ? row.existing.housingTypeId : null
+    const note = before === null ? autoTypeNote : keepTypeNote
+    return { ...row, candidates, priceTarget: undefined, cells: row.cells.map(cell => cell.kind === 'housingType'
+      ? { ...cell, ...cell.extracted, before, note, extracted: { ...cell.extracted, note }, selected: false, mode: 'keep', edited: false, reviewed: false, input: undefined, manualInput: undefined }
+      : cell) }
   }) }
 }
 /**
@@ -761,10 +776,6 @@ export function complexGroups(review: Pick<Review, 'extraction'> & Partial<Pick<
   })
   return groups
 }
-/** 이 PDF 주택형이 든 단지 묶음 순번 */
-export function groupOf(review: Pick<Review, 'extraction'>, index: number) {
-  return complexGroups(review).findIndex(group => group.indexes.includes(index))
-}
 /** 확인 항목으로 옮길 곳. 단지 정하기 확인(row:i)은 단지 정하기로 옮긴다. 상태 배지와 하단 미해결 이동이 같이 쓴다. */
 export function pendingJumpTarget(id: string) { return id.startsWith('row:') ? 'complex' : id }
 /** 화면에 보이는 순서(공급정보 단지 묶음 → 일정 → 접수처·기본정보)로 남은 확인 항목을 돌려준다. */
@@ -788,16 +799,6 @@ export function pendingItems(review: Review, workspace?: JsonWorkspace, release?
   for (const path of needs.keys()) if (path.startsWith('release:')) items.push({ id: path, section: 'reception' })
   for (const cell of [...receptionCells(review.reception), ...review.metadata].filter(cell => pendingField(cell, needs))) items.push({ id: `cell:${cell.path}`, section: 'reception' })
   return items
-}
-/** 단지를 정해야 하는 PDF 단지 묶음. only가 있으면 그 주택형들(지금 보이는 단지)의 묶음만이다. */
-export function undecidedGroups(review: Review, only?: number[]) {
-  return complexGroups(review).filter(group => group.indexes.some(index => (!only || only.includes(index)) && needsComplex(review, index)))
-}
-/** index 주택형의 PDF 단지에 단지 정하기를 보이는지. 정할 주택형이 남았거나 이미 운영자가 단지를 고른 단지다. */
-export function showsComplexDecisions(review: Review, index: number) {
-  const group = complexGroups(review)[groupOf(review, index)] as ReturnType<typeof complexGroups>[number] | undefined
-  const complex = review.complexes[group?.key ?? '']
-  return group !== undefined && (undecidedGroups(review, group.indexes).length > 0 || Boolean(complex?.chosen || complex?.auto))
 }
 export function allCells(review: Review) {
   return [...review.metadata, ...review.reception.flatMap(entry => entry.cells), ...review.rows.flatMap(row => [...row.cells, ...row.targets.flatMap(target => target.cells)]),
@@ -846,6 +847,15 @@ export function pendingChanges(review: Review, workspace?: JsonWorkspace): Pendi
       // 뺀 기존 접수처는 저장하면 지워지므로 바뀌는 값으로 센다.
       const name = entry.cells.find(cell => cell.field === 'name')
       return entry.existing !== null && name ? [{ section: '접수처' as const, scope: receptionName(review, index), cell: { ...name, label: '접수처 삭제', value: null, selected: true, locked: false } }] : []
+    }),
+    ...complexGroups(review).flatMap(({ key, name }) => {
+      const choice = review.complexes[key]
+      if (choice.chosenFrom == null || choice.chosenFrom === choice.housingComplexId) return []
+      const value = choice.housingComplexId
+      const extracted = { value, state: 'changed' as const, note: '' }
+      const cell: Cell = { path: `complex:${key}`, field: 'housingComplexId', label: '연결 단지', kind: 'text', before: choice.chosenFrom,
+        ...extracted, extracted, selected: true, edited: true, reviewed: true, mode: 'manual', locked: false, evidence: null }
+      return list('공급정보', name, [cell])
     }),
     ...review.rows.flatMap((row, index) => {
       const scope = rowName(review, index)
@@ -1281,7 +1291,15 @@ export function remapSchedule(review: Review, index: number, ids: number[], work
 export function rebaseReview(previous: Review, workspace: JsonWorkspace, housing: HousingCandidates): Review {
   let next = createReview(previous.extraction, workspace, housing, previous.resolutions)
   for (const [key, complex] of Object.entries(previous.complexes)) {
-    if (complex.chosen && complex.housingComplexId !== null && next.complexes[key]?.housingComplexId === null) next = decideComplex(next, key, complex, housing[complex.housingComplexId] ?? previous.rows.find((_, index) => complexKey(previous.extraction.sheet.housingTypes[index].complexName) === key)?.candidates ?? [])
+    if (!complex.chosen || complex.housingComplexId === null) continue
+    const current = next.complexes[key]
+    const indexes = next.rows.flatMap((_, i) => complexKey(next.extraction.sheet.housingTypes[i].complexName) === key ? [i] : [])
+    if (!current || !indexes.length) continue
+    // 동시 수정으로 다른 단지에 연결됐다면 최신 연결을 우선한다.
+    if (indexes.some(i => previous.rows[i].existing?.housingComplexId !== next.rows[i].existing?.housingComplexId)) continue
+    if (current.housingComplexId !== (complex.chosenFrom ?? null)) continue
+    next = decideComplex(next, key, { ...complex, announcementComplexId: current.announcementComplexId, complexName: current.complexName || complex.complexName },
+      housing[complex.housingComplexId] ?? previous.rows[indexes[0]].candidates)
   }
   const oldCells = new Map(allCells(previous).map(cell => [cell.path, cell]))
   const retain = (cell: Cell): Cell => preserveCellChoice(cell, oldCells.get(cell.path))
@@ -1293,8 +1311,9 @@ export function rebaseReview(previous: Review, workspace: JsonWorkspace, housing
     include: previous.reception.find(old => identity(old) === identity(entry))?.include ?? entry.include }))
   next.rows = next.rows.map((row, index) => {
     const old = previous.rows[index]
-    const kept: RowReview = { ...row, cells: row.cells.map(retain), targets: row.targets.map(target => ({ ...target, cells: target.cells.map(retain) })) }
-    return old && linkedHousingTypeId(kept) === linkedHousingTypeId(old) ? { ...kept, priceTarget: old.priceTarget } : kept
+    const sameComplex = complexFor(previous, index).housingComplexId === complexFor(next, index).housingComplexId
+    const kept: RowReview = { ...row, cells: row.cells.map(cell => cell.kind === 'housingType' && !sameComplex ? cell : retain(cell)), targets: row.targets.map(target => ({ ...target, cells: target.cells.map(retain) })) }
+    return old && sameComplex && linkedHousingTypeId(kept) === linkedHousingTypeId(old) ? { ...kept, priceTarget: old.priceTarget } : kept
   })
   // 분류는 관리자가 이 화면에서 고친 것만 이어받는다. 고치지 않았으면 최신 공급표의 분류를 따른다.
   next.labels = next.labels.map(entry => {

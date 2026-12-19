@@ -44,10 +44,13 @@ it('메뉴를 펼치고 닫을 수 있으며 Escape로 닫으면 버튼으로 �
   fireEvent.keyDown(menu, { key: 'Escape' })
   expect(button).toHaveAttribute('aria-expanded', 'false')
   expect(button).toHaveFocus()
+  fireEvent.click(button)
+  fireEvent.keyDown(button, { key: 'Escape' })
+  expect(button).toHaveAttribute('aria-expanded', 'false')
 })
 it('모든 메뉴 링크에 아이콘과 접근 가능한 이름, 선택 상태를 남긴다', () => {
   setup()
-  expect(screen.getByText('관리자 페이지')).toBeVisible()
+  expect(screen.getByText('관리자')).toBeVisible()
   expect(screen.queryByText('공식 근거로 신뢰할 수 있는 정보를 만듭니다.')).not.toBeInTheDocument()
   const menu = screen.getByRole('navigation', { name: '관리자 메뉴' })
   const links = menu.querySelectorAll('a')
@@ -86,6 +89,8 @@ it('메뉴에서 다른 페이지로 이동하면 메뉴를 닫고 현재 페이
 it('로그아웃 실패는 알리고 다시 시도해 로그인 화면으로 이동할 수 있다', async () => {
   logout.mockRejectedValueOnce(new Error('로그아웃 연결 실패'))
   setup()
+  expect(screen.queryByText('test-admin')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '로그아웃' })).toHaveTextContent('로그아웃')
   fireEvent.click(screen.getByRole('button', { name: '로그아웃' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('로그아웃 연결 실패')
   fireEvent.click(screen.getByRole('button', { name: '로그아웃' }))

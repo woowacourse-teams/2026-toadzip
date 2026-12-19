@@ -116,8 +116,12 @@ export function ScheduleEditor({ value, id, onSaved, onBusyChange }: {value:Mana
       <section className={styles.collected} aria-labelledby="collected-schedules-title"><header className="admin-inline"><h3 id="collected-schedules-title">공고문·수집 일정 {groups.length}개</h3>
         {drafts.length > 0 && !value.summary.deleted && <button onClick={() => startEditing(drafts)}>이 일정으로 채워 입력</button>}</header>
         {eventsError ? <p role="alert">{eventsError}</p> : events === null ? <p role="status">불러오는 중…</p> : !events.length ? <p>수집되거나 PDF로 저장된 일정이 없습니다.</p>
-          : <ul>{groups.map(group => <li key={group.key}><strong>{label(group.first)}</strong> {String(group.first.data.name ?? '')} · {when(group.first.data.startAt)}{group.first.data.endAt && group.first.data.endAt !== group.first.data.startAt ? ` ~ ${when(group.first.data.endAt)}` : ''}
-            <span className={styles.complexes} title={group.complexes.join(', ')}> · {group.complexes.length > 1 ? `단지 ${group.complexes.length}곳` : group.complexes[0] ?? '공고 전체'}</span></li>)}</ul>}
+          : <ul>{groups.map(group => <li key={group.key}>
+            <strong>{label(group.first)}</strong>
+            <span>{String(group.first.data.name ?? '')}</span>
+            <span className={styles.range}>{when(group.first.data.startAt)}{group.first.data.endAt && group.first.data.endAt !== group.first.data.startAt ? ` ~ ${when(group.first.data.endAt)}` : ''}</span>
+            <span className={styles.complexes} title={group.complexes.join(', ')}>{group.complexes.length > 1 ? `단지 ${group.complexes.length}곳` : group.complexes[0] ?? '공고 전체'}</span>
+          </li>)}</ul>}
       </section>
     </> :
       <form ref={form} className={styles.form} onSubmit={event => {

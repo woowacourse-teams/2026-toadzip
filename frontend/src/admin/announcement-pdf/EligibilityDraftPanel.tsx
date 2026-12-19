@@ -135,18 +135,20 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
       }} />
     </section>
   }
-  return <section aria-labelledby="eligibility-draft-title">
-    <h2 id="eligibility-draft-title">신청자격</h2>
+  const actions = <div className={styles.actions}>
+    {current && !upcoming && <Button variant="secondary" onClick={() => { setMessage(null); setEditing(true) }} disabled={busy}>직접 수정</Button>}
+    {pdfActions && (current || afterApply) && <Button onClick={() => void create()} disabled={busy || !loaded || !pdfSha256}>{current ? 'PDF 추출로 다시 반영' : '신청자격 반영하기'}</Button>}
+  </div>
+  const title = <h2 id="eligibility-draft-title">신청자격</h2>
+  return <section className={pdfActions ? undefined : layout.detail} aria-labelledby="eligibility-draft-title">
+    {pdfActions ? title : <header className={layout.header}>{title}{actions}</header>}
     {upcoming && <p><strong>보정 내용을 적용하면 아래 조건으로 신청자격이 바뀝니다.</strong>{live ? ' 적용하기 전까지 사용자 화면에는 이전 신청자격이 나갑니다.' : ''}</p>}
     {current && !upcoming && !live && <div className={`${styles.warningNote} ${layout.pending}`}>
       <p className={layout.pendingLine}><strong>아직 사용자 화면에 반영되지 않은 신청자격입니다.</strong> 사용자에게는 아래 내용이 나가지 않고, 이전에 반영한 신청자격이 있으면 그것이 나갑니다.</p>
       <p className={layout.pendingLine}>공고가 공개 전이면 공고를 공개한 뒤 보정을 다시 적용하면 반영됩니다. 공개된 공고라면 &lsquo;직접 수정&rsquo;으로 저장하거나 &lsquo;PDF로 보정&rsquo;을 다시 적용하면 반영을 다시 시도하고, 반영하지 못하면 이유를 알려 줍니다.</p>
     </div>}
-    {current && !upcoming && live && <p>사용자 화면에 나가는 신청자격입니다. 잘못 읽힌 조건만 &lsquo;판정에서 빼기&rsquo;(공고문에서 확인할 자격으로 내려가고, 그 신청 경로는 &lsquo;지원 가능&rsquo;으로 확정하지 않습니다)나 &lsquo;직접 수정&rsquo;으로 고칩니다.</p>}
-    <div className={styles.actions}>
-      {current && !upcoming && <Button variant="secondary" onClick={() => { setMessage(null); setEditing(true) }} disabled={busy}>직접 수정</Button>}
-      {pdfActions && (current || afterApply) && <Button onClick={() => void create()} disabled={busy || !loaded || !pdfSha256}>{current ? 'PDF 추출로 다시 반영' : '신청자격 반영하기'}</Button>}
-    </div>
+    {pdfActions && current && !upcoming && live && <p>사용자 화면에 나가는 신청자격입니다. 잘못 읽힌 조건만 &lsquo;판정에서 빼기&rsquo;(공고문에서 확인할 자격으로 내려가고, 그 신청 경로는 &lsquo;지원 가능&rsquo;으로 확정하지 않습니다)나 &lsquo;직접 수정&rsquo;으로 고칩니다.</p>}
+    {pdfActions && actions}
     {newer && !upcoming && preview?.error && <p role="alert" className={styles.warningNote}>{`보정 내용을 적용하면 신청자격이 새 PDF 추출로 바뀌는데, 바뀔 내용을 불러오지 못해 지금 저장된 신청자격을 보입니다. ${preview.error}`}</p>}
     {upcoming && <Converted content={upcoming} warnings={warnings} numbers={numbers} onEvidence={onEvidence} />}
     {pdfActions && !pdfSha256 && <p className={styles.hint}>PDF를 열면 신청자격을 반영할 수 있습니다.</p>}
