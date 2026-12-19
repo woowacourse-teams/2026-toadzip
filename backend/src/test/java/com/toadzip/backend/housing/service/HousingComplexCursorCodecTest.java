@@ -13,8 +13,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import com.toadzip.backend.housing.domain.ComplexSort;
 import com.toadzip.backend.housing.exception.InvalidComplexCursorException;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor.DateValue;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor.DecimalValue;

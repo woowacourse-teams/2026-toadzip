@@ -2,9 +2,10 @@ package com.toadzip.backend.housing.repository;
 
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
 
-final class HousingComplexRepresentativeSql {
+/** 지도 집계 SQL(MapClusteringAggregateSqlBuilder)도 이 CTE 이름 representative와 단지 별칭 housing_complex에 문자열로 기댄다. */
+public final class HousingComplexRepresentativeSql {
 
-    static final String WITH_CLAUSE = """
+    public static final String WITH_CLAUSE = """
             WITH latest_leaf AS (
                 SELECT announcement.*
                 FROM announcements announcement
@@ -32,7 +33,7 @@ final class HousingComplexRepresentativeSql {
             )
             """.formatted(AnnouncementComplexLinkSql.LINKS);
 
-    static final String LEFT_JOIN = """
+    public static final String LEFT_JOIN = """
             LEFT JOIN representative ON representative.housing_complex_id = housing_complex.id
             """;
 

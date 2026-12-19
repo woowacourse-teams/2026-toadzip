@@ -170,11 +170,11 @@ public class AdminHousingComplexManagementService {
         if (type.isAdminDeleted()) {
             throw new AdminDataConflictException("휴지통에서 복구한 뒤 주택형을 수정해 주세요.");
         }
-        requireUniqueName(housingTypes(id).clashOfRevision(type, request.name(), request.exclusiveArea()));
-        boolean areaChanged = type.getExclusiveArea() == null || type.getExclusiveArea().compareTo(request.exclusiveArea()) != 0;
-        typeImpacts.check(id, typeId, request.impactToken(), areaChanged);
+        var housingTypes = housingTypes(id);
+        requireUniqueName(housingTypes.clashOfRevision(type, request.name(), request.exclusiveArea()));
+        typeImpacts.check(id, typeId, request.impactToken(), type.changesExclusiveArea(request.exclusiveArea()));
         var before = housingTypeData(type);
-        type.reviseByAdmin(request.name(), request.exclusiveArea(), request.householdCount());
+        housingTypes.revise(type, request.name(), request.exclusiveArea(), request.householdCount());
         complex.noteHousingTypeRevisionByAdmin(clock.instant());
         complexes.flush();
         history.record(id, "UPDATE_HOUSING_TYPE", actor, before, housingTypeData(type), request.documentEvidence());
@@ -213,11 +213,8 @@ public class AdminHousingComplexManagementService {
         if (!restore && rows.existsByHousingType(type)) {
             throw new AdminDataConflictException("이 주택형에 연결된 공급정보가 있습니다. 공고의 공급정보에서 연결을 바꾼 뒤 삭제해 주세요.");
         }
-        if (restore && housingTypes(id).blocksRestore(type)) {
-            throw new AdminDataConflictException("이 단지에 같은 이름의 주택형이 있어 복구할 수 없습니다. 그 주택형을 수정해 주세요.");
-        }
         var before = housingTypeData(type);
-        if (restore) { type.restore(); }
+        if (restore) { restoreHousingType(id, type); }
         if (!restore) { type.moveToTrash(); }
         complex.noteHousingTypeRevisionByAdmin(clock.instant());
         complexes.flush();
@@ -225,6 +222,14 @@ public class AdminHousingComplexManagementService {
         if (restore) { action = "RESTORE_HOUSING_TYPE"; }
         history.record(id, action, actor, before, housingTypeData(type));
         return detail(id);
+    }
+
+    private void restoreHousingType(long complexId, HousingType trashed) {
+        var housingTypes = housingTypes(complexId);
+        if (housingTypes.blocksRestore(trashed)) {
+            throw new AdminDataConflictException("이 단지에 같은 이름의 주택형이 있어 복구할 수 없습니다. 그 주택형을 수정해 주세요.");
+        }
+        housingTypes.restore(trashed);
     }
 
     /** 휴지통 주택형까지 포함한 단지 주택형. 이름 불변식은 휴지통 주택형도 본다. */

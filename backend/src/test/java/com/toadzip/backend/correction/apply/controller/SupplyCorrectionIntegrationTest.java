@@ -28,6 +28,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.ComplexHousingTypes;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.RentalType;
@@ -437,7 +438,9 @@ class SupplyCorrectionIntegrationTest {
         type(request, 0).put("housingComplexId", other.getAnnouncementComplex().getHousingComplex().getId())
                 .put("housingTypeId", other.getHousingType().getId());
         var preview = preview(id, request);
-        other.getHousingType().reviseByAdmin("바뀐 공통형명", new BigDecimal("29.1234"), null);
+        var otherType = other.getHousingType();
+        ComplexHousingTypes.ofIncludingTrash(List.of(otherType))
+                .revise(otherType, "바뀐 공통형명", new BigDecimal("29.1234"), null);
         entities.flush();
 
         apply(id, request, preview).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ADMIN_DATA_STALE"));

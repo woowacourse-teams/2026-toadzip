@@ -1,7 +1,7 @@
 package com.toadzip.backend.housing.fixture;
 
+import com.toadzip.backend.housing.domain.BasicRentalCondition;
 import com.toadzip.backend.housing.domain.HousingType;
-import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -13,7 +13,7 @@ public final class LegacyMyHomeRentalConditions {
     private LegacyMyHomeRentalConditions() {
     }
 
-    public static void apply(HousingType type, MyHomeRentalCondition condition) {
+    public static void apply(HousingType type, BasicRentalCondition condition) {
         ReflectionTestUtils.setField(type, "basicRentalCondition", condition);
         ReflectionTestUtils.setField(type, "rentalConditionSource", "MYHOME");
     }

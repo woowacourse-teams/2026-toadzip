@@ -2,6 +2,8 @@ package com.toadzip.backend.housing.domain;
 
 import static lombok.AccessLevel.PROTECTED;
 
+import com.toadzip.backend.housing.persistence.AgencyCodeConverter;
+import com.toadzip.backend.housing.persistence.RentalTypeConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
@@ -15,7 +17,6 @@ import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Objects;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
@@ -194,7 +195,7 @@ public class HousingComplex {
     /** 관리자가 직접 등록한 단지의 원천 식별자 접두어. 마이홈 원천이 없는 입주 전 단지가 여기에 해당한다. */
     public static final String ADMIN_SOURCE_PREFIX = "ADMIN_ENTRY-HOUSING-COMPLEX-";
 
-    public boolean isAdminRegistered() {
+    private boolean isAdminRegistered() {
         return sourceComplexIdentifier.startsWith(ADMIN_SOURCE_PREFIX);
     }
 
@@ -236,14 +237,6 @@ public class HousingComplex {
             throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");
         }
         adminUpdatedAt = now;
-    }
-
-    public boolean updateRentalPriceRange(RentalPriceRange incoming) {
-        if (Objects.equals(rentalPriceRange, incoming)) {
-            return false;
-        }
-        rentalPriceRange = incoming;
-        return true;
     }
 
     private void applyValues(HousingComplex incoming) {

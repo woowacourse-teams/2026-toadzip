@@ -16,7 +16,7 @@ import org.hibernate.annotations.OnDeleteAction;
 @Entity
 @Table(name = "housing_complex_aliases")
 @NoArgsConstructor(access = PROTECTED)
-public class HousingComplexAlias {
+class HousingComplexAlias {
 
     @Id
     private Long id;

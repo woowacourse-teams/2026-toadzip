@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Objects;
 
-import com.toadzip.backend.housing.domain.ComplexSort;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
 
 public record ComplexSummaryCursor(
         ComplexSort sort,

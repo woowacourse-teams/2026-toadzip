@@ -3,7 +3,7 @@ package com.toadzip.backend.housing.repository;
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 
-public final class ComplexRecruitingSql {
+final class ComplexRecruitingSql {
     private ComplexRecruitingSql() { }
 
     public static String predicate(String alias) {

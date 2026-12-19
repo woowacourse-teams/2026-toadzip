@@ -43,7 +43,7 @@ public final class ComplexHousingTypes {
      */
     public Optional<NameClash> clashOfRevision(HousingType revised, String name, BigDecimal exclusiveArea) {
         BigDecimal currentArea = revised.getExclusiveArea();
-        boolean areaChanged = currentArea == null || currentArea.compareTo(exclusiveArea) != 0;
+        boolean areaChanged = revised.changesExclusiveArea(exclusiveArea);
         if (!areaChanged && HousingTypeNames.sameType(revised.getName(), currentArea, name, exclusiveArea)) {
             return Optional.empty();
         }
@@ -65,6 +65,22 @@ public final class ComplexHousingTypes {
     /** 휴지통 주택형을 복구하면 휴지통 밖의 다른 주택형과 이름이 겹치는지. */
     public boolean blocksRestore(HousingType trashed) {
         return clash(trashed.getName(), trashed.getExclusiveArea(), trashed).filter(NameClash.ACTIVE::equals).isPresent();
+    }
+
+    /** 관리자가 주택형 하나를 고친다. 다른 주택형과 이름이 겹치면({@link #clashOfRevision}) 고치지 않고 거절한다. */
+    public void revise(HousingType type, String name, BigDecimal exclusiveArea, Integer householdCount) {
+        if (clashOfRevision(type, name, exclusiveArea).isPresent()) {
+            throw new IllegalStateException("단지에 같은 이름의 주택형이 있어 주택형을 고칠 수 없다.");
+        }
+        type.reviseByAdmin(name, exclusiveArea, householdCount);
+    }
+
+    /** 휴지통 주택형을 복구한다. 휴지통 밖의 다른 주택형과 이름이 겹치면({@link #blocksRestore}) 복구하지 않고 거절한다. */
+    public void restore(HousingType trashed) {
+        if (blocksRestore(trashed)) {
+            throw new IllegalStateException("단지에 같은 이름의 주택형이 있어 주택형을 복구할 수 없다.");
+        }
+        trashed.restore();
     }
 
     private Optional<NameClash> clash(String name, BigDecimal exclusiveArea, HousingType except) {

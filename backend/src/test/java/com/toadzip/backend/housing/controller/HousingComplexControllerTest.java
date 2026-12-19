@@ -35,7 +35,6 @@ import org.springframework.test.web.servlet.ResultMatcher;
 
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.housing.domain.ComplexSort;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.dto.response.AgencyResponse;
@@ -50,6 +49,7 @@ import com.toadzip.backend.housing.dto.response.RepresentativeAnnouncementRespon
 import com.toadzip.backend.housing.exception.HousingComplexNotFoundException;
 import com.toadzip.backend.housing.exception.InvalidComplexCursorException;
 import com.toadzip.backend.housing.exception.InvalidMapBoundsException;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
 import com.toadzip.backend.housing.service.HousingComplexQueryService;
 
 @WebMvcTest(HousingComplexController.class)

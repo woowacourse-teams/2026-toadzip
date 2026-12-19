@@ -12,16 +12,16 @@ import org.springframework.stereotype.Component;
 
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.housing.domain.MapBounds;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.exception.InvalidComplexRequestException;
+import com.toadzip.backend.housing.query.domain.MapBounds;
 import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.housing.repository.HousingComplexFilterCondition;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 
 @Component
-final class HousingComplexSearchRequestNormalizer {
+public final class HousingComplexSearchRequestNormalizer {
 
     private static final ZoneId SEOUL_ZONE = ZoneId.of("Asia/Seoul");
 
@@ -29,12 +29,12 @@ final class HousingComplexSearchRequestNormalizer {
 
     private final Clock clock;
 
-    HousingComplexSearchRequestNormalizer(RegionCodeResolver regionCodeResolver, Clock clock) {
+    public HousingComplexSearchRequestNormalizer(RegionCodeResolver regionCodeResolver, Clock clock) {
         this.regionCodeResolver = regionCodeResolver;
         this.clock = clock;
     }
 
-    MapBounds normalizeBounds(HousingComplexSearchRequest request) {
+    public MapBounds normalizeBounds(HousingComplexSearchRequest request) {
         requireRequest(request);
         return MapBounds.of(
                 request.southWestLat(), request.southWestLng(),
@@ -53,7 +53,7 @@ final class HousingComplexSearchRequestNormalizer {
         return normalizeBounds(request);
     }
 
-    HousingComplexFilterCondition normalizeFilters(HousingComplexSearchRequest request) {
+    public HousingComplexFilterCondition normalizeFilters(HousingComplexSearchRequest request) {
         requireRequest(request);
         String keyword = normalizedKeyword(request.keyword());
         FilterCollections collections = normalizedCollections(request);

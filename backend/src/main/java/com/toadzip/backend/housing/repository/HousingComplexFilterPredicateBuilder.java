@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 
 
 @Component
-final class HousingComplexFilterPredicateBuilder {
+public final class HousingComplexFilterPredicateBuilder {
 
     private static final String KEYWORD_FILTER = """
               AND (
@@ -132,7 +132,7 @@ final class HousingComplexFilterPredicateBuilder {
 
     private static final Map<ApplicationStatus, String> APPLICATION_STATUS_FILTERS = applicationStatusFilters();
 
-    HousingComplexFilterPredicate build(HousingComplexFilterCondition condition) {
+    public HousingComplexFilterPredicate build(HousingComplexFilterCondition condition) {
         StringBuilder sql = new StringBuilder();
         Map<String, Object> parameters = new HashMap<>();
         addKeywordFilter(condition, sql, parameters);

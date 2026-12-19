@@ -12,7 +12,13 @@ com.toadzip.backend
 │   ├── service
 │   ├── repository
 │   ├── domain
-│   └── dto
+│   ├── dto
+│   ├── map          지도 묶음(CSV 정책·집계 저장소와 지도 진입점). 핵심 housing은 map을 참조하지 않는다
+│   │   ├── controller
+│   │   └── ...
+│   ├── query
+│   │   └── domain   조회 전용 타입(정렬·지도 범위·D-day). announcement.query.domain과 같은 자리
+│   └── persistence  DB 변환기(AttributeConverter)
 ├── announcement
 │   ├── controller   공고 자체(공고·수명주기·조회)는 기능 바로 아래 계층에 둔다
 │   ├── domain
