@@ -12,7 +12,6 @@ export type FailureProduct = {
 }
 export type FailureReview = IngestFailure & {
   id: number; category: FailureCategory; recurrenceCount: number; lastResolvedAt: string | null
-  /** 관리자가 공고를 보정해 해결로 바꾼 경우의 관리자. 정제가 해결했으면 null이다. */
   productLinkStatus: 'EXISTS' | 'NOT_FOUND' | 'UNKNOWN'; product: FailureProduct | null
   /** 서비스 데이터나 원천에 적힌 대상 이름. 이름이 없어 원천 식별자만 아는 대상이면 null이다. */
   name: string | null
