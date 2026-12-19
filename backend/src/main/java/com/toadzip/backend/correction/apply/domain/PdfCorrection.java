@@ -89,13 +89,25 @@ public final class PdfCorrection {
     }
 
     /**
+     * 이 보정이 바꾸는 값. supply는 공급표가 바뀌는지이고, 나머지는 항목마다 바뀌는 기본정보·일정·첨부·주택형 값·단지명 목록이다.
+     * 바뀌는 값의 종류가 늘면 여기에 더해야 '변경 없음'으로 저장을 건너뛰지 않는다.
+     */
+    public record Changes(boolean supply, List<?> fields, List<?> schedules, List<?> attachments, List<?> housingTypes,
+            List<?> complexRenames) {
+
+        boolean any() {
+            return supply || !fields.isEmpty() || !schedules.isEmpty() || !attachments.isEmpty()
+                    || !housingTypes.isEmpty() || !complexRenames.isEmpty();
+        }
+    }
+
+    /**
      * 저장할 변경이 하나도 없는지. 공고문과 지금 값이 같으면 거절하지 않고 '변경 없음'으로 끝낸다(사용자 결정). 공개하는 보정은 변경이다.
      *
-     * @param valuesChange 공급표·기본정보·일정·첨부·주택형·단지명 가운데 바뀌는 값이 있는지
      * @param advancesObservation 값은 같아도 주택형에 반영한 공고 게시 시각을 앞으로 옮기는지
      */
-    public boolean unchanged(boolean valuesChange, boolean advancesObservation) {
-        return !publishes && !valuesChange && !advancesObservation;
+    public boolean unchanged(Changes changes, boolean advancesObservation) {
+        return !publishes && !changes.any() && !advancesObservation;
     }
 
     /**

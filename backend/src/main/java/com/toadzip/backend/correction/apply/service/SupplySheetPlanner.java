@@ -49,7 +49,8 @@ class SupplySheetPlanner {
         var after = sheet.after();
         rules.checkNewTypes(after.housingTypes(), typesIncludingTrash(after.housingTypes()));
         // 결과는 버린다. 공급표 쓰기(SupplySheetDraft.of)가 하는 칸·묶음·임대조건 참조 검증을 미리보기에서도 돌려 적용 때 거절될 입력을 먼저 막는다.
-        sheet.draft(Map.of(), Map.of());
+        new SupplySheetPlan(before, after, sheet.housingTypeKeys(), sheet.targetAdminModified(), List.of(), List.of(),
+                List.of(), false).draft(Map.of(), Map.of());
         boolean changed = !canonical(before).equals(canonical(after));
         var warnings = new ArrayList<>(rules.warnings(after, changed, scheduledComplexIds(announcement.getId())));
         var links = adminLinks.plan(announcement, before.housingTypes(), after.housingTypes(),

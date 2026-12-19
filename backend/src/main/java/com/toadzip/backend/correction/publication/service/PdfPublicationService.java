@@ -224,7 +224,7 @@ public class PdfPublicationService {
         List<AnnouncementAttachment> files = attachments.findAllByAnnouncementIdIn(List.of(id));
         check.verifyNotice(files, PdfAutoExtractionScheduler.preferredPdf(files),
                 PdfAutoExtractionScheduler.hasSeveralNotices(files), job.getFileName());
-        Request request = proposals.prepare(check, corrections.workspace(id), tree,
+        Request request = proposals.prepare(corrections.workspace(id), tree,
                 job.getCompletedAt().atOffset(ZoneOffset.UTC), jobId);
         require(validator.validate(request.correction()).isEmpty(), "공급표의 값·참조 형식을 확인하세요.");
         check.verifyApplicationOpen(request.document().announcement().applicationEndDate(),

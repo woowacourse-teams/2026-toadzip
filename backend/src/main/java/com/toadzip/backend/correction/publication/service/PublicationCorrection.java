@@ -1,5 +1,12 @@
 package com.toadzip.backend.correction.publication.service;
 
+import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.pickHousingType;
+import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifyComplexes;
+import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifyNoticeHousingTypes;
+import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifyScheduleOrder;
+import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifySupplyCounts;
+import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifySupplySheetEmpty;
+
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportRequest;
 import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportRequest.AnnouncementRequest;
@@ -17,7 +24,6 @@ import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Selec
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Workspace;
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
 import com.toadzip.backend.correction.apply.service.PdfComplexLinking;
-import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck;
 import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.NoticeComplex;
 import com.toadzip.backend.correction.publication.domain.PublicationHold;
 import com.toadzip.backend.housing.domain.HousingType;
@@ -59,9 +65,9 @@ class PublicationCorrection {
      * 워커가 쓴 추출 결과를 서버 보정 형식으로 읽는 경계다. 읽지 못한 값의 JDK·JSON 오류 문구는 운영자에게 보이지 않게 한다.
      * 단지·주택형을 찾는 조회의 DB 실패는 추출 결과의 문제가 아니므로 감싸지 않는다. 일시 오류면 다음 주기에 다시 판정한다.
      */
-    Request prepare(AutoPublicationCheck check, Workspace workspace, JsonNode tree, OffsetDateTime at, long jobId) {
+    Request prepare(Workspace workspace, JsonNode tree, OffsetDateTime at, long jobId) {
         try {
-            return read(check, workspace, tree, at, jobId);
+            return read(workspace, tree, at, jobId);
         } catch (PublicationHold | DataAccessException | TransactionException passed) {
             throw passed;
         } catch (RuntimeException unreadable) {
@@ -69,7 +75,7 @@ class PublicationCorrection {
         }
     }
 
-    private Request read(AutoPublicationCheck check, Workspace workspace, JsonNode tree, OffsetDateTime at, long jobId) {
+    private Request read(Workspace workspace, JsonNode tree, OffsetDateTime at, long jobId) {
         var current = workspace.detail().data();
         var review = tree.path("publicationReview");
         var data = tree.path("data");
@@ -79,7 +85,7 @@ class PublicationCorrection {
                 judged(RecruitmentType.class, review, "recruitmentType", "모집유형 판정값을 확인할 수 없습니다."),
                 current.agencyCode(), current.postedDate(), date(notice, "applicationStartDate"),
                 date(notice, "applicationEndDate"), date(notice, "winnerAnnouncementDate"));
-        check.verifyScheduleOrder(metadata.applicationStartDate(), metadata.applicationEndDate(),
+        verifyScheduleOrder(metadata.applicationStartDate(), metadata.applicationEndDate(),
                 metadata.winnerAnnouncementDate());
         List<ReceptionPlaceRequest> places = array(data, "receptionPlaces").stream()
                 .map(item -> json.treeToValue(item, ReceptionPlaceRequest.class)).toList();
@@ -92,7 +98,7 @@ class PublicationCorrection {
         var source = new SourceRequest(current.originalUrl(), "pdf-job-" + jobId, at);
         var document = new AdminAnnouncementImportRequest("admin-announcement-import/v1", source, metadata, places,
                 null, List.of(), schedules, List.of(), List.of());
-        var sheet = sheet(check, workspace, data, metadata.rentalType());
+        var sheet = sheet(workspace, data, metadata.rentalType());
         var correction = new SupplyCorrection.Request(UUID.randomUUID(), workspace.supply().snapshotToken(),
                 "JEV 원문 대조 통과 · PDF 추출 #" + jobId, current.originalUrl(), null, sheet);
         var fields = new ArrayList<>(List.of("applicationStartDate", "applicationEndDate", "winnerAnnouncementDate",
@@ -136,14 +142,13 @@ class PublicationCorrection {
         return comparableType && overlapping;
     }
 
-    private SupplySheetInput sheet(AutoPublicationCheck check, Workspace workspace, JsonNode data,
-            RentalType rentalType) {
+    private SupplySheetInput sheet(Workspace workspace, JsonNode data, RentalType rentalType) {
         var sheet = data.path("supplySheet");
-        check.verifySupplySheetEmpty(workspace.supply().supplyConfirmed(),
+        verifySupplySheetEmpty(workspace.supply().supplyConfirmed(),
                 !workspace.supply().sheet().housingTypes().isEmpty());
         var housingTypes = array(sheet, "housingTypes");
-        check.verifyNoticeHousingTypes(housingTypes.size());
-        var resolutions = pdfComplexes(check, workspace, data, housingTypes, rentalType);
+        verifyNoticeHousingTypes(housingTypes.size());
+        var resolutions = pdfComplexes(workspace, data, housingTypes, rentalType);
         var rows = new ArrayList<SupplySheetInput.HousingType>();
         var seen = new HashSet<Long>();
         for (var row : housingTypes) {
@@ -161,7 +166,7 @@ class PublicationCorrection {
                 matches = HousingTypeAreas.areaOnlyPick(complexTypes, type, area, otherRows(housingTypes, row, pdfName))
                         .stream().toList();
             }
-            long housingTypeId = check.pickHousingType(matches.stream().map(HousingType::getId).toList(), seen,
+            long housingTypeId = pickHousingType(matches.stream().map(HousingType::getId).toList(), seen,
                     !row.path("houseTypes").isEmpty(), name, type);
             YearMonth month = yearMonth(row, "expectedMoveInMonth");
             rows.add(new SupplySheetInput.HousingType(key(row, "key"), null, null, name,
@@ -182,7 +187,7 @@ class PublicationCorrection {
         var quotas = array(sheet, "quotas").stream().map(q -> new SupplySheetInput.Quota(
                 SupplyQuota.Kind.valueOf(q.required("kind").asString()), q.required("count").asInt(),
                 array(q, "members").stream().map(PublicationCorrection::cell).toList())).toList();
-        check.verifySupplyCounts(!cells.isEmpty(), !quotas.isEmpty());
+        verifySupplyCounts(!cells.isEmpty(), !quotas.isEmpty());
         var leases = array(sheet, "leaseTerms").stream().map(l -> new SupplySheetInput.Lease(
                 decimal(l, "rentalDeposit"), decimal(l, "monthlyRent"), decimal(l, "convertedDeposit"),
                 array(l, "members").stream().map(PublicationCorrection::cell).toList())).toList();
@@ -205,14 +210,14 @@ class PublicationCorrection {
     }
 
     /** 공급표 단지명(PDF 단지)별 단지 찾기 결과. 모든 단지가 하나로 정해져야 한다({@link AutoPublicationCheck#verifyComplexes}). */
-    private Map<String, SupplyCorrection.ComplexResolution> pdfComplexes(AutoPublicationCheck check,
-            Workspace workspace, JsonNode data, List<JsonNode> housingTypes, RentalType rentalType) {
+    private Map<String, SupplyCorrection.ComplexResolution> pdfComplexes(Workspace workspace, JsonNode data,
+            List<JsonNode> housingTypes, RentalType rentalType) {
         var overviews = data.path("complexes").valueStream().map(item -> new PdfComplexes.Overview(
                 item.path("sourceComplexName").asString(""), item.path("address").asString(null),
                 integer(item, "totalHouseholdCount"))).toList();
         var pdf = PdfComplexes.read(overviews, housingTypes.stream().map(PublicationCorrection::pdfName).toList());
         var found = complexLinking.resolve(workspace.detail().summary().id(), rentalType, pdf);
-        check.verifyComplexes(found.missingFromSheet(), found.complexes().stream()
+        verifyComplexes(found.missingFromSheet(), found.complexes().stream()
                 .map(resolution -> new NoticeComplex(resolution.name(),
                         resolution.outcome() == SupplyCorrection.ComplexOutcome.LINKED, resolution.reason()))
                 .toList());

@@ -228,7 +228,7 @@ public class Announcement {
         return List.copyOf(receptionPlaces);
     }
 
-    public static Announcement create(
+    static Announcement create(
             String sourceAnnouncementIdentifier,
             String previousSourceAnnouncementIdentifier,
             Announcement previousAnnouncement,
@@ -697,6 +697,10 @@ public class Announcement {
         receptionPlaces.addAll(copy);
     }
 
+    /**
+     * 모든 값을 정해 공고를 만든다. 운영 코드는 {@link #register}·{@link #createFromSource}로 만들고, 이 팩토리는 이전 공고·경쟁률처럼
+     * 다른 흐름이 정하는 값까지 한 번에 갖춘 공고가 필요한 테스트 픽스처가 쓴다.
+     */
     public static Announcement create(
             String sourceAnnouncementIdentifier,
             String previousSourceAnnouncementIdentifier,
@@ -739,7 +743,8 @@ public class Announcement {
         );
     }
 
-    public static Announcement create(
+    /** 저장 값 글자로 만든다. 같은 패키지의 검증 테스트가 기존 저장 값과 잘못된 값을 넣어 본다. */
+    static Announcement create(
             String sourceAnnouncementIdentifier,
             String previousSourceAnnouncementIdentifier,
             Announcement previousAnnouncement,
@@ -773,48 +778,6 @@ public class Announcement {
                 originalUrl,
                 correctionCancellationReason,
                 viewCount,
-                receptionPlaces
-        );
-    }
-
-    public static Announcement create(
-            String sourceAnnouncementIdentifier,
-            String previousSourceAnnouncementIdentifier,
-            Announcement previousAnnouncement,
-            String name,
-            String status,
-            String supplyType,
-            String recruitmentType,
-            String provider,
-            LocalDate postedDate,
-            LocalDate applicationStartDate,
-            LocalDate applicationEndDate,
-            LocalDate winnerAnnouncementDate,
-            String originalUrl,
-            String correctionCancellationReason,
-            long viewCount,
-            BigDecimal actualCompetitionRate,
-            BigDecimal predictedCompetitionRate,
-            List<ReceptionPlace> receptionPlaces
-    ) {
-        return create(
-                sourceAnnouncementIdentifier,
-                previousSourceAnnouncementIdentifier,
-                previousAnnouncement,
-                name,
-                AnnouncementPublicationType.fromStoredValue(status),
-                RentalType.fromStoredValue(supplyType),
-                RecruitmentType.fromStoredValue(recruitmentType),
-                AgencyCode.fromStoredValue(provider),
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                winnerAnnouncementDate,
-                originalUrl,
-                correctionCancellationReason,
-                viewCount,
-                actualCompetitionRate,
-                predictedCompetitionRate,
                 receptionPlaces
         );
     }

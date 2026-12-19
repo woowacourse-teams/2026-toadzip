@@ -71,8 +71,14 @@ final class SupplySheetRules {
         this.defaultCategory = AnnouncementNameClassification.supplyCategory(announcement.getName());
     }
 
-    /** 저장할 공급표. 경고·관리자 연결·연결 후보는 비어 있고 changed는 false다. */
-    SupplySheetPlan sheet(SupplySheetView before, SupplySheetInput input) {
+    /**
+     * 규칙이 정한 저장할 공급표. housingTypeKeys는 요청 주택형 key → after 주택형 key, targetAdminModified는 after 공급대상 key별
+     * 관리자 수정 표시다. 변경 여부·경고·관리자 연결은 저장값을 더 읽어 planner가 정하고 {@link SupplySheetPlan}으로 묶는다.
+     */
+    record Sheet(SupplySheetView after, Map<String, String> housingTypeKeys, Map<String, Boolean> targetAdminModified) {
+    }
+
+    Sheet sheet(SupplySheetView before, SupplySheetInput input) {
         unique(input.housingTypes().stream().map(SupplySheetInput.HousingType::key).toList(), "주택형");
         unique(input.targets().stream().map(SupplySheetInput.Target::key).toList(), "공급대상");
         unique(input.cells().stream().map(SupplySheetInput.Cell::key).toList(), "칸");
@@ -87,7 +93,7 @@ final class SupplySheetRules {
                 leases(before, input.leaseTerms(), cells));
         var housingTypeKeys = new LinkedHashMap<String, String>();
         housingTypes.forEach((key, type) -> housingTypeKeys.put(key, type.key()));
-        return new SupplySheetPlan(before, after, housingTypeKeys, targetFlags, List.of(), List.of(), List.of(), false);
+        return new Sheet(after, Map.copyOf(housingTypeKeys), Map.copyOf(targetFlags));
     }
 
     /**

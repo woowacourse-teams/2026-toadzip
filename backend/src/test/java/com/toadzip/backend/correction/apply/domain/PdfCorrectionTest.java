@@ -129,13 +129,22 @@ class PdfCorrectionTest {
     }
 
     @Test
-    void 바뀌는_값도_게시_시각_반영도_공개도_없을_때만_변경_없음이다() {
+    void 바뀌는_값이_한_종류라도_있거나_게시_시각을_옮기거나_공개하면_변경_없음이_아니다() {
         var correction = accepted(List.of(), false, false);
+        List<Object> one = List.of(new Object());
+        var none = new PdfCorrection.Changes(false, List.of(), List.of(), List.of(), List.of(), List.of());
 
-        assertThat(correction.unchanged(false, false)).isTrue();
-        assertThat(correction.unchanged(true, false)).isFalse();
-        assertThat(correction.unchanged(false, true)).isFalse();
-        assertThat(accepted(List.of(), true, false).unchanged(false, false)).isFalse();
+        assertThat(correction.unchanged(none, false)).isTrue();
+        assertThat(List.of(
+                new PdfCorrection.Changes(true, List.of(), List.of(), List.of(), List.of(), List.of()),
+                new PdfCorrection.Changes(false, one, List.of(), List.of(), List.of(), List.of()),
+                new PdfCorrection.Changes(false, List.of(), one, List.of(), List.of(), List.of()),
+                new PdfCorrection.Changes(false, List.of(), List.of(), one, List.of(), List.of()),
+                new PdfCorrection.Changes(false, List.of(), List.of(), List.of(), one, List.of()),
+                new PdfCorrection.Changes(false, List.of(), List.of(), List.of(), List.of(), one)))
+                .allSatisfy(changes -> assertThat(correction.unchanged(changes, false)).isFalse());
+        assertThat(correction.unchanged(none, true)).isFalse();
+        assertThat(accepted(List.of(), true, false).unchanged(none, false)).isFalse();
     }
 
     @Test
