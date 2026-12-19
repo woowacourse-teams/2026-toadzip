@@ -30,9 +30,9 @@
 | `POST /{id}/restore?version=...` | 복원 |
 | `GET /{id}/changes?page=...` | 변경 전후 값·작업자·시각 이력 |
 
-- 휴지통에 있는 공고·단지·주택형을 바꾸거나 연결 대상으로 쓰는 요청은 409 `ADMIN_DATA_TRASHED`로 거절한다. 휴지통 공고의 보정 화면 조회와 품질 비교도 같다. 복구한 뒤 다시 하면 된다. 공급표 보정에서 휴지통 주택형을 고르면 휴지통 주택형이 후보에서 빠져 있어 `ADMIN_DATA_CONFLICT`(찾을 수 없는 주택형)로 거절한다. 공고 복구는 이전 공고나 연결된 단지가 휴지통에 있으면 같은 코드로 거절한다. 원천 정제는 휴지통 공고를 거절하지 않고 건너뛴다.
+- 휴지통에 있는 공고·단지·주택형을 바꾸거나 연결 대상으로 쓰는 요청은 409 `ADMIN_DATA_TRASHED`로 거절한다. 휴지통 공고의 보정 화면 조회와 품질 비교도 같다. 복구한 뒤 다시 하면 된다. 공급표 보정에서 휴지통 주택형을 고르는 요청도 같다. 공고 복구는 이전 공고나 연결된 단지가 휴지통에 있으면 같은 코드로 거절한다. 원천 정제는 휴지통 공고를 거절하지 않고 건너뛴다.
 - 공고 상세(`GET /{id}`)의 `supplySheet`는 공고 공급표 보기(주택형·공급대상·칸·모집·예비 수 묶음·임대조건)다. 공급정보는 공고 수정(`PUT /{id}`)이 아니라 [공급정보 보정](review-api.md#공급정보-일괄-보정과-범위-검토)과 PDF 보정으로 고친다.
-- 단지의 `POST /{id}/housing-types`는 단지 `version`, `name`, `exclusiveArea`와 선택값 `supplyArea`, `householdCount`로 주택형을 추가한다. 같은 이름은 409로 거절한다. PDF 보정의 새 단지 등록처럼 공고문 값으로 만들 때는 `fromAnnouncement: true`를 보내 관리자 수정으로 보호하지 않는다.
+- 단지의 `POST /{id}/housing-types`는 단지 `version`, `name`, `exclusiveArea`와 선택값 `supplyArea`, `householdCount`로 주택형을 추가한다. 같은 이름은 409로 거절한다(주택형 수정·복구도 같다). PDF 보정의 새 단지 등록처럼 공고문 값으로 만들 때는 `fromAnnouncement: true`를 보내 관리자 수정으로 보호하지 않는다.
 - 단지의 `PUT /{id}/housing-types/{typeId}`는 단지 `version`, `name`, `exclusiveArea`, `householdCount`를 받는다. 면적은 소수점 네 자리까지, 세대수는 `null`(미확인)과 0을 구분한다.
 - 단지의 `DELETE /{id}/housing-types/{typeId}?version=...`과 `POST /{id}/housing-types/{typeId}/restore?version=...`은 주택형 하나를 휴지통으로 옮기거나 복구하고 단지 상세를 반환한다. 공고 주택형이 가리키는 주택타입의 휴지통 이동과, 같은 단지에 이름이 같은 주택타입이 있는 주택타입의 복구는 409로 거절한다. 휴지통 주택형은 기록을 보존하고 관리자 상세에만 `deleted: true`로 남으며 공개 상세·면적 필터·매칭 후보에서 빠진다. 마이홈 재정제는 같은 원천 주택형을 다시 만들지 않는다. `DELETE_HOUSING_TYPE`·`RESTORE_HOUSING_TYPE` 이력을 기록한다.
 - 공고 접수처는 `receptionPlaces` 목록(공고문 순서, 최대 20곳)이다. 접수처마다 접수처명·접수방식은 필수이고 주소·연락처·URL·안내 문구는 선택이다. 연락처는 미확인이면 `null`을 유지하며, 인터넷 접수처는 전화번호가 없을 수 있어 신규 등록에서도 요구하지 않는다. 공고 수정은 보낸 목록으로 접수처를 통째로 바꾸고, 빈 목록이면 접수처가 없는 공고가 된다.
