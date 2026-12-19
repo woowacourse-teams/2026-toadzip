@@ -591,7 +591,11 @@ class AdminManagementIntegrationTest {
         mvc.perform(get("/api/v1/complexes/" + id)).andExpect(jsonPath("$.data.housingTypes[0].name").value("46A"));
         mvc.perform(get(path + "/changes").with(user("admin").roles("ADMIN")))
                 .andExpect(jsonPath("$.data[0].action").value("RESTORE_HOUSING_TYPE"))
-                .andExpect(jsonPath("$.data[1].action").value("DELETE_HOUSING_TYPE"));
+                .andExpect(jsonPath("$.data[0].beforeValue").value(Matchers.containsString("\"deleted\":true")))
+                .andExpect(jsonPath("$.data[0].afterValue").value(Matchers.containsString("\"deleted\":false")))
+                .andExpect(jsonPath("$.data[1].action").value("DELETE_HOUSING_TYPE"))
+                .andExpect(jsonPath("$.data[1].beforeValue").value(Matchers.containsString("\"deleted\":false")))
+                .andExpect(jsonPath("$.data[1].afterValue").value(Matchers.containsString("\"deleted\":true")));
     }
 
     @Test
