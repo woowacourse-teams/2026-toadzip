@@ -280,6 +280,57 @@ class EligibilityProfileIntegrationTest extends EligibilityIntegrationSupport {
         }
     }
 
+    /** 입력값 JSON은 항목 타입마다 요청 모양 그대로 저장하고 돌려준다. 저장된 프로필과 화면이 이 모양을 쓴다. */
+    @Test
+    void 항목_타입마다_입력값을_요청_모양_그대로_저장하고_돌려준다() throws Exception {
+        String profile = """
+                {"familyDetailsState":"PROVIDED","facts":{
+                "BIRTH_DATE":{"state":"PROVIDED","value":"1989-01-10"},
+                "RESIDENCE_REGION":{"state":"PROVIDED","value":"48240"},
+                "CURRENT_REGION_RESIDENCE_MONTHS":{"state":"PROVIDED","value":24},
+                "CURRENT_LEASE_END_DATE":{"state":"NOT_APPLICABLE","value":null},
+                "IS_UNIVERSITY_STUDENT":{"state":"PROVIDED","value":false},
+                "IS_JOB_SEEKER":{"state":"PROVIDED","value":false},
+                "APPLICANT_OWNS_HOUSE":{"state":"PROVIDED","value":false},
+                "APPLICANT_OWNS_CAR":{"state":"PROVIDED","value":true},
+                "APPLICANT_CAR_VALUE":{"state":"PROVIDED","value":15000000},
+                "APPLICANT_ASSETS":{"state":"PROVIDED","value":60000000},
+                "APPLICANT_MONTHLY_INCOME":{"state":"PROVIDED","value":2000000},
+                "FAMILY_TYPE":{"state":"PROVIDED","value":"COUPLE_OR_ENGAGED"},
+                "REGISTERED_FAMILY_COUNT":{"state":"PROVIDED","value":3},
+                "HOUSEHOLD_MONTHLY_INCOME":{"state":"PROVIDED","value":3000000},
+                "IS_HOUSEHOLD_SEPARATED":{"state":"UNKNOWN","value":null},
+                "HAS_CHILDREN_OR_PREGNANCY":{"state":"PROVIDED","value":true},
+                "CHILDREN_COUNT_INCLUDING_FETUS":{"state":"PROVIDED","value":1},
+                "YOUNGEST_CHILD":{"state":"PROVIDED","value":{"kind":"EXPECTED","date":"2027-03-01"}},
+                "MARRIAGE_EVENT":{"state":"PROVIDED","value":{"kind":"REGISTERED","date":"2024-05-01"}},
+                "IS_DUAL_INCOME":{"state":"PROVIDED","value":true},
+                "FAMILY_OWNS_HOUSE":{"state":"PROVIDED","value":false},
+                "FAMILY_OWNS_CAR":{"state":"PROVIDED","value":true},
+                "FAMILY_CAR_VALUE":{"state":"PROVIDED","value":20000000},
+                "FAMILY_TOTAL_ASSETS":{"state":"PROVIDED","value":100000000},
+                "PARENTS_MONTHLY_INCOME":{"state":"UNKNOWN","value":null}}}""";
+        String request = "{\"expectedVersion\":0,\"inputContractVersion\":3,\"profile\":" + profile + "}";
+
+        String response = mvc.perform(
+                        put(PROFILE)
+                                .with(user(Long.toString(USER)).roles("USER"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(request))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        try {
+            String stored = jdbc.queryForObject(
+                    "SELECT profile::text FROM basic_comparison_profiles WHERE user_id = ?", String.class, USER);
+            assertThat(json.readTree(response).path("data").path("profile")).isEqualTo(json.readTree(profile));
+            assertThat(json.readTree(stored)).isEqualTo(json.readTree(profile));
+        } finally {
+            jdbc.update("DELETE FROM basic_comparison_profiles WHERE user_id = ?", USER);
+        }
+    }
+
     private ResultActions save(long member, long version, EligibilityProfile profile)
             throws Exception {
         return mvc.perform(
