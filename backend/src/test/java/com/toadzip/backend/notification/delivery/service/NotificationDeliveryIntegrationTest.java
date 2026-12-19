@@ -14,6 +14,7 @@ import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
@@ -88,6 +89,7 @@ class NotificationDeliveryIntegrationTest {
         };
         assertThat(service(sender).deliverAvailable(20)).isEqualTo(1);
         assertThat(status()).isEqualTo("SENT");
+        assertThat(finishedAt()).isEqualTo(NOW);
         assertThat(jdbc.queryForObject("SELECT read_at IS NULL FROM user_notifications WHERE event_id=?",
                 Boolean.class, eventId)).isTrue();
     }
@@ -97,6 +99,7 @@ class NotificationDeliveryIntegrationTest {
         service(delivery -> new NotificationSendResult(Status.RETRYABLE, null, "QUOTA_EXCEEDED", NOW.plusSeconds(300)))
                 .deliverAvailable(20);
         assertThat(status()).isEqualTo("RETRY");
+        assertThat(finishedAt()).isNull();
         assertThat(jdbc.queryForObject("SELECT next_attempt_at FROM notification_deliveries WHERE device_id=?",
                 Timestamp.class, deviceId).toInstant()).isEqualTo(NOW.plusSeconds(300));
         assertThat(jdbc.queryForObject("SELECT attempts FROM notification_deliveries WHERE device_id=?",
@@ -108,6 +111,7 @@ class NotificationDeliveryIntegrationTest {
         service(delivery -> new NotificationSendResult(Status.INVALID_REGISTRATION, null, "UNREGISTERED", null))
                 .deliverAvailable(20);
         assertThat(status()).isEqualTo("SKIPPED");
+        assertThat(finishedAt()).isEqualTo(NOW);
         assertThat(jdbc.queryForObject("SELECT enabled FROM notification_push_devices WHERE id=?", Boolean.class, deviceId))
                 .isFalse();
     }
@@ -117,6 +121,7 @@ class NotificationDeliveryIntegrationTest {
         jdbc.update("UPDATE notification_deliveries SET attempts=7 WHERE device_id=?", deviceId);
         service(delivery -> new NotificationSendResult(Status.RETRYABLE, null, "TIMEOUT", null)).deliverAvailable(20);
         assertThat(status()).isEqualTo("FAILED");
+        assertThat(finishedAt()).isEqualTo(NOW);
     }
 
     @Test
@@ -200,6 +205,7 @@ class NotificationDeliveryIntegrationTest {
         service(delivery -> new NotificationSendResult(Status.PERMANENT_FAILURE, null, "INVALID_ARGUMENT", null))
                 .deliverAvailable(20);
         assertThat(status()).isEqualTo("FAILED");
+        assertThat(finishedAt()).isEqualTo(NOW);
         assertThat(jdbc.queryForObject("SELECT enabled FROM notification_push_devices WHERE id=?", Boolean.class, deviceId))
                 .isTrue();
         jdbc.update("UPDATE notification_deliveries SET status='RETRY',next_attempt_at=? WHERE device_id=?",
@@ -252,5 +258,14 @@ class NotificationDeliveryIntegrationTest {
 
     private String status() {
         return jdbc.queryForObject("SELECT status FROM notification_deliveries WHERE device_id=?", String.class, deviceId);
+    }
+
+    private Instant finishedAt() {
+        Timestamp finishedAt = jdbc.queryForObject("SELECT finished_at FROM notification_deliveries WHERE device_id=?",
+                Timestamp.class, deviceId);
+        if (finishedAt == null) {
+            return null;
+        }
+        return finishedAt.toInstant();
     }
 }
