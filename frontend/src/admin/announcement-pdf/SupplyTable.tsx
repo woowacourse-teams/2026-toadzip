@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { fieldName, typeSummary } from './supplyView'
 import { AdminIcon } from '../shared/AdminIcon'
 import type { QuotaKind } from '../supply/supplySheet'
 import { orderedGroups, targetGroupLabels, targetGroups, toggledGroup, type TargetGroup } from '../supply/targetGroups'
@@ -43,7 +44,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
   const moneys = showConverted ? moneyFields : moneyFields.filter(([field]) => field !== 'convertedDeposit')
   const groups: Record<QuotaKind, CountGroup[]> = { WINNER: tableGroups(review, 'WINNER'), RESERVE: tableGroups(review, 'RESERVE') }
   const columns: Record<QuotaKind, CountBox[]> = { WINNER: countColumn(lines, groups.WINNER), RESERVE: countColumn(lines, groups.RESERVE) }
-  const typeName = (row: number) => sheet.housingTypes[row]?.name ?? '주택형 미확인'
+  const typeName = (row: number) => typeSummary(review, row).name
   const nameOf = (cell: number) => targetName(review, cell) || labelText(nameCell(review, cell)) || '이름 없는 대상'
   const where = (cell: number) => `${typeName(sheet.cells[cell].housingType)} ${nameOf(cell)}`
   const popKey = pop?.type === 'cell' ? pop.key : null
@@ -77,8 +78,13 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
   }
 
   function typeCell(row: number, span: number) {
-    const source = sheet.housingTypes[row], targets = review.rows[row].targets, items = rowPendingItems(pending, row)
-    const waiting = items.some(item => /^(cell|price):/.test(item.id)), needsComplex = items.some(item => item.id.startsWith('row:'))
+    const { area } = typeSummary(review, row), targets = review.rows[row].targets, items = rowPendingItems(pending, row)
+    const checks = review.rows[row].cells.filter(cell => items.some(item => item.id === `cell:${cell.path}`))
+    const actions = checks.map(cell => `${fieldName(cell)} ${cell.state === 'invalid' ? '수정' : '확인'}`)
+    if (items.some(item => item.id.startsWith('price:'))) actions.push('대표 가격 선택')
+    const waiting = actions.length > 0, needsComplex = items.some(item => item.id.startsWith('row:'))
+    const sourceCell = review.rows[row].cells.find(cell => cell.evidence && cell.evidence.path.startsWith(`housingTypes[${row}]`))
+    const evidence = sourceCell?.evidence
     const isOpen = open(row) || targets.length <= 1, shown = pop?.type === 'detail' && pop.row === row
     return <th scope="row" rowSpan={span} className={styles.stType} data-review-id={`row:${row}`} tabIndex={-1}>
       {targets.length > 1
@@ -86,8 +92,10 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
         : <strong className={styles.stTypeName}>{typeName(row)}</strong>}
       {/* 표에는 알아볼 만큼만 둔다. 공급면적·입주월·연결 주택타입은 '주택형 값'에서 본다. */}
       {/* 면적·새 주택형·주택형 값을 한 덩어리 보조 줄로 두어 주택형 칸이 대상 줄 높이를 늘리지 않게 한다. 낱말 중간에서는 꺾지 않는다. */}
-      <small><span>{source?.exclusiveArea != null ? `전용 ${source.exclusiveArea}㎡` : '면적 미확인'}</span>{!review.rows[row].existing && <span>{' · 새 주택형'}</span>}{' '}
-        <button type="button" data-st-keep className={styles.stTextButton} data-pending={waiting || undefined} aria-description={waiting ? '확인 필요' : undefined} aria-expanded={shown} onClick={() => onPop(shown ? null : { type: 'detail', row })}>{waiting ? '주택형 값 확인' : '주택형 값'}</button></small>
+      <small><span>{area != null ? `전용 ${area}㎡` : '면적 미확인'}</span>{!review.rows[row].existing && <span>{' · 새 주택형'}</span>}{' '}
+        <button type="button" data-st-keep className={styles.stTextButton} data-pending={waiting || undefined} title={waiting ? actions.join(' · ') : undefined} aria-expanded={shown} onClick={() => onPop(shown ? null : { type: 'detail', row })}>{waiting ? actions[0] + (actions.length > 1 ? ` 외 ${actions.length - 1}건` : '') : '주택형 값'}</button>
+        {evidence && <> · <button type="button" className={styles.stTextButton} aria-label={`PDF ${evidence.page}쪽 · ${typeName(row)} 근거`}
+          onClick={() => onEvidence(evidence, sourceCell)}>PDF {evidence.page}쪽</button></>}</small>
       {needsComplex && <small className={styles.stAlert}>단지를 정해야 저장됩니다</small>}
       {shown && <div className={styles.stDetail} data-st-keep ref={reveal}>{detail(row)}</div>}
     </th>
@@ -155,12 +163,12 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     </td>
   }
 
-  function caption(group: CountGroup, kind: QuotaKind, span: number) {
+  function caption(group: CountGroup, kind: QuotaKind) {
     const also = group.members.length === 1 ? groupsOf(groups[kind], group.members[0]).also : []
     if (also.length) return `함께 쓰는 ${groupNumber(review, also[0], groups[kind]).text || '?'}에도 포함`
     if (group.members.length === 1) return '이 칸만'
     const types = [...new Set(group.members.map(member => sheet.cells[member].housingType))].sort((left, right) => left - right)
-    if (types.length === 1) return span > 1 ? `대상 ${group.members.length}개 함께` : `${group.members.length}칸 함께`
+    if (types.length === 1) return `대상 ${group.members.length}개 합계`
     const names = [...new Set(types.map(typeName))]
     return `${names.length > 3 ? `${names[0]} 외 ${names.length - 1}` : names.join('·')} 함께`
   }
@@ -189,11 +197,11 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     const popover = popHere && <GroupPopover review={review} group={group} groups={groups[kind]} kind={kind} number={number.text} rows={allRows} typeName={typeName} nameOf={nameOf}
       onChange={(next, touched) => { onChange(next); onOpenRows(touched) }} onClose={() => onPop(null)} />
     if (box.type === 'link') return <td key={key} rowSpan={span} className={styles.stCount} data-shared>
-      <button type="button" data-st-keep className={styles.stLink} aria-expanded={popHere} aria-label={`${kindLabel[kind]} ${number.text || '수 없음'}, ${typeName(box.headRow)} 칸과 함께 씁니다. 함께 쓰는 칸 고치기`} onClick={openGroup}>
+      <button type="button" data-st-keep className={styles.stLink} aria-expanded={popHere} aria-label={`${kindLabel[kind]} ${number.text || '수 없음'}, ${typeName(box.headRow)} 칸과 함께 씁니다. ${kindLabel[kind]} 대상 묶기`} onClick={openGroup}>
         <small>{box.headRow === line.row ? '위 칸과 함께' : `${typeName(box.headRow)} 칸과 함께`}</small><strong>{number.text || '?'}</strong></button>{popover}</td>
     const waiting = number.cell ? pendingCell(number.cell) : groupCount(number.text) === null, noteKey = `group:${kind}:${group.id}`
     // 혼자 쓰는 수는 줄마다 같은 말을 되풀이하지 않게 화살표만 두고, 함께 쓰는 수만 누구와 함께인지 적는다.
-    const text = caption(group, kind, span), alone = text === '이 칸만'
+    const text = caption(group, kind), alone = text === '이 칸만'
     const shared = group.quota !== null && !group.edit ? review.shared.find(entry => entry.quota === group.quota) : undefined
     const choose = (next: Cell) => {
       if (!number.cell) return
@@ -206,7 +214,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
       <div className={styles.stCountBox}>
         <input className={styles.stNumber} inputMode="numeric" aria-label={`${typeName(line.row)} ${group.members.length > 1 ? `함께 쓰는 ${kindLabel[kind]} 수` : `${nameOf(group.members[0])} ${kindLabel[kind]} 수`}`} value={number.text} placeholder="수 적기"
           data-pending={waiting || undefined} onChange={event => onChange(setGroupNumber(review, group, digits(event.target.value)))} onFocus={() => focusCell(noteKey, number.cell)} />
-        <button type="button" data-st-keep className={styles.stCaption} aria-expanded={popHere} aria-label={`${text}. 함께 쓰는 칸 고치기`} title={alone ? '이 칸만 쓰는 수입니다. 다른 칸과 함께 쓰게 하려면 누르세요.' : undefined} onClick={openGroup}>{!alone && breakable(text)}<AdminIcon name="chevronDown" /></button>
+        <button type="button" data-st-keep className={styles.stCaption} aria-expanded={popHere} aria-label={`${text}. ${kindLabel[kind]} 대상 묶기`} title={`${kindLabel[kind]} 대상 묶기`} onClick={openGroup}>{!alone && breakable(text)}<AdminIcon name="chevronDown" /></button>
       </div>
       {note(noteKey, number.cell, null, choose)}{popover}</td>
   }
@@ -236,10 +244,7 @@ function MoneyInput({ label, value, pending, invalid, onChange, onFocus }: { lab
     onChange={event => onChange(event.target.value.replace(/[,\s]/g, ''))} onFocus={() => { setEditing(true); onFocus() }} onBlur={() => setEditing(false)} />
 }
 
-/**
- * 수 하나를 함께 쓰는 칸을 고르는 창. 주택형마다 한 줄로 대상 칸을 늘어놓고, 체크한 칸끼리 이 수를 함께 쓴다.
- * 공고문이 따로 적은 칸을 함께 쓰게 하려면 그 칸을 체크하고(다른 주택형은 '주택형 더하기'로 줄을 더한다), 함께 쓰지 않는 칸은 체크를 푼다.
- */
+/** 주택형 아래에서 공급대상을 고른다. 다른 주택형을 펼치는 것만으로는 모집 수가 바뀌지 않는다. */
 function GroupPopover({ review, group, groups, kind, number, rows, typeName, nameOf, onChange, onClose }: { review: Review; group: CountGroup; groups: CountGroup[]; kind: QuotaKind; number: string; rows: number[]
   typeName: (row: number) => string; nameOf: (cell: number) => string; onChange: (review: Review, touched: number[]) => void; onClose: () => void }) {
   const [added, setAdded] = useState<number[]>([])
@@ -249,20 +254,38 @@ function GroupPopover({ review, group, groups, kind, number, rows, typeName, nam
   const deciding = group.members.filter(cell => groupsOf(groups, cell).own?.id === group.id)
   const change = (cells: number[], on: boolean) => onChange(regroupCells(review, group, cells, on), [...new Set(cells.map(rowOf))])
   const others = rows.filter(row => !shown.includes(row) && review.rows[row].targets.length > 0)
-  return <div className={styles.stPop} data-side="left" data-st-keep ref={reveal} role="dialog" aria-label={`${kindLabel[kind]} 수를 함께 쓰는 칸`}>
-    <header><strong>{`${groupCount(number) === null ? '이 수를' : `${number}세대를`} 함께 쓰는 칸`}</strong><button type="button" className={styles.stTextButton} onClick={onClose}>닫기</button></header>
-    <p className={styles.hint}>체크한 칸끼리 수 하나를 함께 씁니다. 체크를 풀면 그 칸은 이 수를 함께 쓰지 않고, 표에서 수를 따로 적습니다.</p>
+  const title = `${kindLabel[kind]} 대상 묶기`
+  const count = groupCount(number)
+  return <div className={styles.stPop} data-side="left" data-st-keep ref={reveal} role="dialog" aria-label={title}>
+    <header><strong>{title}</strong><button type="button" className={styles.stTextButton} onClick={onClose}>닫기</button></header>
+    <p className={styles.groupTotal} aria-live="polite">
+      <span>대상 {group.members.length}개 선택</span>
+      <strong>{count === null ? (number ? '수량 확인 필요' : '수량 미입력') : `합계 ${count.toLocaleString('ko-KR')}세대`}</strong>
+    </p>
+    <p className={styles.hint}>{count === null ? '선택한 대상의 합계를 표에 입력하세요.' : '선택한 대상은 이 합계로 한 번만 집계합니다.'}</p>
     <div className={styles.stMatrix}>{shown.map(row => {
       const cells = review.rows[row].targets.map(target => target.cell), inside = cells.filter(cell => group.members.includes(cell))
-      const all = inside.length === cells.length, mine = cells.filter(cell => deciding.includes(cell))
-      return <div key={row} role="group" aria-label={`${typeName(row)} 칸`}>
-        <label className={styles.stMatrixRow}><input type="checkbox" checked={all} ref={element => { if (element) element.indeterminate = !all && inside.length > 0 }} disabled={all && mine.length === deciding.length}
-          onChange={event => change(cells, event.target.checked)} /><strong>{typeName(row)}</strong></label>
-        {cells.map(cell => <label key={cell}><input type="checkbox" checked={group.members.includes(cell)} disabled={deciding.length === 1 && deciding[0] === cell}
-          onChange={event => change([cell], event.target.checked)} />{nameOf(cell)}</label>)}
+      const all = inside.length === cells.length, canClear = deciding.some(cell => !cells.includes(cell))
+      return <div key={row} role="group" aria-label={typeName(row)}>
+        <header><strong>{typeName(row)}</strong>
+          {cells.length > 1 && (!all || canClear) && <button type="button" className={styles.stTextButton}
+            onClick={() => change(cells, !all)}>{all ? '전체 해제' : '전체 선택'}</button>}
+        </header>
+        {cells.map(cell => {
+          const last = deciding.length === 1 && deciding[0] === cell
+          return <label key={cell}>
+            <input type="checkbox" autoFocus={added.at(-1) === row && cell === cells[0]} checked={group.members.includes(cell)} disabled={last}
+              onChange={event => change([cell], event.target.checked)} />
+            {nameOf(cell)}
+            {last && <small>최소 1개</small>}
+          </label>
+        })}
       </div>
     })}</div>
-    {others.length > 0 && <label className={styles.stAddRow}>다른 주택형의 칸도 함께 쓰면<select value="" onChange={event => { if (event.target.value !== '') setAdded(current => [...current, Number(event.target.value)]) }}>
-      <option value="">주택형 더하기</option>{others.map(row => <option key={row} value={row}>{typeName(row)}</option>)}</select></label>}
+    {others.length > 0 && <select className={styles.stAddRow} aria-label="다른 주택형 추가" value="" onChange={event => {
+      const value = event.target.value
+      if (value !== '') setAdded(current => [...current, Number(value)])
+    }}>
+      <option value="">다른 주택형 추가</option>{others.map(row => <option key={row} value={row}>{typeName(row)}</option>)}</select>}
   </div>
 }

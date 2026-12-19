@@ -1,4 +1,17 @@
-import { cellMatches, labelOf, type Review, type ReviewFilter, type TargetReview } from './review'
+import { cellMatches, labelOf, savedValue, type Cell, type Review, type ReviewFilter, type TargetReview } from './review'
+
+export function fieldName(cell: Cell) {
+  return cell.field === 'name' ? '주택형명' : cell.label.replace(' (㎡)', '')
+}
+
+export function typeSummary(review: Review, index: number) {
+  const source = review.extraction.sheet.housingTypes[index]
+  const value = (field: string) => {
+    const cell = review.rows[index].cells.find(item => item.field === field)
+    return cell?.reviewed ? savedValue(cell) : null
+  }
+  return { name: String(value('name') ?? source.name ?? '주택형 미확인'), area: value('exclusiveArea') ?? source.exclusiveArea }
+}
 
 function targetMatches(review: Pick<Review, 'extraction' | 'labels'>, target: TargetReview, filter: ReviewFilter) {
   return filter === 'all' || [...target.cells, ...labelOf(review, target.cell)?.cells ?? []].some(cell => cellMatches(cell, filter))

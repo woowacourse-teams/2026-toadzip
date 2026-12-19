@@ -79,7 +79,8 @@ export function usePdfViewer(url: string, containerRef: RefObject<HTMLDivElement
       runtime.current = { viewer, events, linkService, findController: findController as unknown as { _dirtyMatch?: boolean } }
       events.on('pagesinit', () => {
         if (lifecycle.signal.aborted || !viewer) return
-        viewer.currentScaleValue = scaleRef.current
+        // 모바일에서 접힌 PDF 패널은 다시 보이는 순간에만 너비를 맞춘다.
+        if (container.clientWidth > 0) viewer.currentScaleValue = scaleRef.current
         setReady(true)
       })
       events.on('pagechanging', ({ pageNumber }: { pageNumber: number }) => {
@@ -108,7 +109,7 @@ export function usePdfViewer(url: string, containerRef: RefObject<HTMLDivElement
         const width = container.clientWidth
         if (width === lastWidth) return
         lastWidth = width
-        if (viewer && scaleRef.current === 'page-width') viewer.currentScaleValue = 'page-width'
+        if (width > 0 && viewer && scaleRef.current === 'page-width') viewer.currentScaleValue = 'page-width'
       })
       resize.observe(container)
       task = getDocument({ url, cMapUrl: `${assets}cmaps/`, cMapPacked: true,
@@ -188,5 +189,5 @@ export function usePdfViewer(url: string, containerRef: RefObject<HTMLDivElement
     }).catch(() => {})
   }, [outline, containerRef])
   const activeOutlineId = activePdfOutlineId(outline, location)
-  return { page, pages, ready, error, result, search, closeSearch, setScale, goToPage, outline, activeOutlineId, navigateOutline }
+  return { page, firstVisiblePage: location.pageNumber, pages, ready, error, result, search, closeSearch, setScale, goToPage, outline, activeOutlineId, navigateOutline }
 }

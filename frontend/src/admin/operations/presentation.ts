@@ -6,7 +6,7 @@ export function operationTime(value: string | null | undefined) {
 }
 
 export function operationCount(value: number | null | undefined, query: OperationsQuery<unknown>) {
-  if (query.pending) return '조회 중'
+  if (query.pending) return '…'
   if (query.error) return '조회 실패'
   return value == null ? '미집계' : value.toLocaleString('ko-KR')
 }

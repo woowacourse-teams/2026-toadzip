@@ -272,7 +272,9 @@ it('미확정 공고는 공고문 주소로 단지를 찾은 뒤 검토를 열�
   await open()
   expect(management.requestManagementApi).toHaveBeenCalledExactlyOnceWith('/api/admin/announcements/29/supply-corrections/complex-resolutions', 'POST',
     { overviews: [], sheetComplexNames: ['익산한스빌'] }, undefined)
-  expect(await screen.findByText('연결 단지: 익산한스빌 · 공고문 주소로 찾아 연결했습니다.')).toBeVisible()
+  const group = await screen.findByRole('group', { name: 'PDF 단지 익산한스빌' })
+  expect(within(group).getByText('익산한스빌', { selector: 'p' })).toBeVisible()
+  expect(within(group).getByText('자동 연결')).toBeVisible()
   // 찾은 단지의 주택타입 후보도 받는다.
   expect(matchingTypes.getMatchingHousingTypes).toHaveBeenCalledWith(3055, undefined)
 
@@ -280,7 +282,7 @@ it('미확정 공고는 공고문 주소로 단지를 찾은 뒤 검토를 열�
   expect(await screen.findByRole('group', { name: '단지 찾기 후보' })).toBeVisible()
   expect(management.requestManagementApi).toHaveBeenLastCalledWith('/api/admin/announcements/29/supply-corrections/complex-resolutions', 'POST',
     { rentalType: 'HAPPY_HOUSING', overviews: [], sheetComplexNames: ['익산한스빌'] }, expect.any(AbortSignal))
-  expect(screen.queryByText(/연결 단지:/)).not.toBeInTheDocument()
+  expect(within(group).queryByText('자동 연결')).not.toBeInTheDocument()
 })
 it('공개된 공고에는 공개 전 확인을 보이지 않는다', async () => {
   await open()
@@ -454,6 +456,29 @@ it('등록된 PDF를 자동으로 고르고 추출 버튼을 누를 때만 서�
   fireEvent.click(screen.getByRole('button', { name: '추출 보기' }))
   expect(await screen.findByText(/주택형 2개 · 대상별 칸 2개 · 일정 3개/)).toBeVisible()
   expect(screen.queryByRole('heading', { name: '공급정보' })).not.toBeInTheDocument()
+})
+it('준비 중 조절한 PDF 폭과 뷰어를 검토에서도 유지하고 기본 폭으로 되돌릴 수 있다', async () => {
+  renderPage()
+  const divider = await screen.findByRole('separator', { name: 'PDF 폭 조절' })
+  const viewer = document.querySelector('[data-pane=pdf]')
+  fireEvent.keyDown(divider, { key: 'ArrowRight' })
+  expect(divider).toHaveAttribute('aria-valuenow', '44')
+  await review()
+  expect(document.querySelector('[data-pane=pdf]')).toBe(viewer)
+  expect(screen.getByRole('separator', { name: 'PDF 폭 조절' })).toHaveAttribute('aria-valuenow', '44')
+  fireEvent.keyDown(divider, { key: 'Enter' })
+  expect(divider).toHaveAttribute('aria-valuenow', '42')
+})
+it('내 PC의 PDF에서 첨부 PDF로 돌아가면 공고에 첨부된 파일로 추출한다', async () => {
+  renderPage()
+  await screen.findByRole('button', { name: 'PDF에서 값 추출' })
+  showPdf()
+  fireEvent.change(screen.getByLabelText('내 PC에서 PDF 고르기'), { target: { files: [new File(['%PDF'], '다른 파일.pdf', { type: 'application/pdf' })] } })
+  fireEvent.click(screen.getByRole('button', { name: '첨부 PDF로 돌아가기' }))
+  expect(screen.getByRole('combobox', { name: '공고문 PDF' })).toHaveAccessibleDescription('공고문.pdf')
+  fireEvent.click(screen.getByRole('button', { name: '추출 보기' }))
+  await startExtraction()
+  await waitFor(() => expect(extractor.extractAnnouncementPdf).toHaveBeenCalledWith('29', expect.any(Blob), '공고문.pdf', expect.any(AbortSignal), expect.objectContaining({ attachmentId: '68' })))
 })
 it('추출 뒤 PDF를 바꾸면 이전 결과를 버리고 다시 추출하게 한다', async () => {
   renderPage()
@@ -641,12 +666,16 @@ it('실패 검토에서 열면 고칠 오류 사유를 먼저 보여 준다', as
 
 it('응답 준비로 돌아갔다 와도 같은 PDF·응답이면 검토하던 입력을 이어 간다', async () => {
   await open()
-  fireEvent.click(screen.getByRole('button', { name: '응답 준비로 돌아가기' }))
+  fireEvent.click(screen.getByRole('button', { name: 'PDF 다시 선택' }))
+  expect(screen.getByRole('combobox', { name: '공고문 PDF' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '추출 보기' }))
   // 같은 PDF로 돌아오면 다시 추출하지 않는다.
   fireEvent.click(await screen.findByRole('button', { name: '추출 결과 검토하기' }))
   await screen.findByRole('heading', { name: '공급정보' })
   expect(extractor.extractAnnouncementPdf).toHaveBeenCalledOnce()
-  fireEvent.click(screen.getByRole('button', { name: '응답 준비로 돌아가기' }))
+  fireEvent.click(screen.getByRole('button', { name: 'PDF 다시 선택' }))
+  expect(screen.getByRole('combobox', { name: '공고문 PDF' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '추출 보기' }))
   extracts(JSON.stringify({ ...fixtures.hansville.extraction }, null, 1))
   fireEvent.click(await screen.findByRole('button', { name: '다시 추출' }))
   await review(false)
@@ -784,7 +813,9 @@ it('복원한 초안으로 검토하다 응답 준비로 돌아가도 다시 추
   renderPage()
   fireEvent.click(within(await screen.findByRole('region', { name: '임시저장한 작업' })).getByRole('button', { name: '임시저장본 복원' }))
   await screen.findByRole('heading', { name: '공급정보' })
-  fireEvent.click(screen.getByRole('button', { name: '응답 준비로 돌아가기' }))
+  fireEvent.click(screen.getByRole('button', { name: 'PDF 다시 선택' }))
+  expect(screen.getByRole('combobox', { name: '공고문 PDF' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '추출 보기' }))
   fireEvent.click(await screen.findByRole('button', { name: '추출 결과 검토하기' }))
   await screen.findByRole('heading', { name: '공급정보' })
   openTypeValues(1)
@@ -956,8 +987,8 @@ it('단지를 정하지 않은 주택형 칸은 저장하려면 단지를 정해
   // 이 공고의 주택형은 모두 새로 더할 행이라 단지를 아직 정하지 않았다.
   for (const header of headers) expect(header).toHaveTextContent('단지를 정해야 저장됩니다')
   // 확인할 것이 남은 주택형만 버튼 이름으로 알린다.
-  expect(headers.map(header => within(header).getByRole('button', { name: /^주택형 값/ }).getAttribute('aria-label') ?? within(header).getByRole('button', { name: /^주택형 값/ }).textContent)).toEqual(
-    ['주택형 값', '주택형 값', '주택형 값 확인', '주택형 값', '주택형 값', '주택형 값', '주택형 값 확인'])
+  expect(headers.map(header => within(header).getByRole('button', { name: /^(주택형 값|주택형명 확인)/ }).getAttribute('aria-label') ?? within(header).getByRole('button', { name: /^(주택형 값|주택형명 확인)/ }).textContent)).toEqual(
+    ['주택형 값', '주택형 값', '주택형명 확인', '주택형 값', '주택형 값', '주택형 값', '주택형명 확인'])
   fireEvent.click(within(screen.getByRole('group', { name: '검토 항목 필터' })).getByRole('button', { name: /^확인 필요/ }))
   fireEvent.click(screen.getByRole('button', { name: /^미해결 \d+개/ }))
   // 단지 정하기는 확인 필요 필터에서도 보이므로 필터를 끄지 않는다.
@@ -1008,3 +1039,19 @@ it('미확정 공고의 필수값 누락은 미해결로 표시하고 해당 칸
   expect(api.previewJsonUpdate).not.toHaveBeenCalled()
 })
 
+
+it('제목을 편집 중에는 이전 값으로 공고를 적용하지 않고, 하단 저장은 새 이름으로 검토 초안을 저장한다', async () => {
+  await open()
+  openTypeValues(1)
+  const detail = within(screen.getByRole('region', { name: '주택형 1 값' }))
+  fireEvent.click(detail.getByRole('button', { name: /주택형명 수정$/ }))
+  fireEvent.change(detail.getByLabelText('주택형명'), { target: { value: '26A 보정' } })
+  fireEvent.click(screen.getByRole('button', { name: '보정 내용 적용' }))
+  expect(screen.getByText('편집 중인 주택형을 먼저 저장하거나 취소하세요.')).toBeVisible()
+  expect(api.previewJsonUpdate).not.toHaveBeenCalled()
+  fireEvent.click(detail.getByRole('button', { name: '저장' }))
+  await waitFor(() => expect(draftApi.saveCorrectionDraft).toHaveBeenCalled())
+  const row = draftApi.saveCorrectionDraft.mock.lastCall![1].payload.review.rows[0]
+  expect(row.cells).toContainEqual(expect.objectContaining({ field: 'name', value: '26A 보정', selected: true }))
+  expect(api.applyJsonUpdate).not.toHaveBeenCalled()
+})

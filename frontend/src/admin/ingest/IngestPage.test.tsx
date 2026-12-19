@@ -5,6 +5,9 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { IngestPage } from './IngestPage'
 import { getPipelineHistory } from './api'
 
+vi.mock('../operations/api', () => ({ loadAutoRun: vi.fn().mockResolvedValue({
+  enabled: false, updatedBy: null, publicationMode: 'OFF', notExtracted: 0, inFlight: 0, maxInFlight: 2,
+}) }))
 vi.mock('./DataPipelineControl', () => ({ DataPipelineControl: ({ history, onShowHistory }: { history?: ReactNode; onShowHistory?: () => void }) =>
   <><section aria-label="단계 작업">단지 작업{onShowHistory && <button onClick={onShowHistory}>실행 이력 보기</button>}</section>{history}</> }))
 vi.mock('./api', async original => ({ ...await original<typeof import('./api')>(), getPipelineHistory: vi.fn().mockResolvedValue([]) }))
@@ -12,6 +15,7 @@ beforeEach(() => vi.clearAllMocks())
 
 it('이력은 제목 옆 버튼으로만 열고 본문의 마지막 결과는 남겨 둔다', async () => {
   render(<MemoryRouter><IngestPage domain="complex" /></MemoryRouter>)
+  expect(screen.queryByRole('region', { name: '자동 수집·추출' })).not.toBeInTheDocument()
   expect(getPipelineHistory).not.toHaveBeenCalled()
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '실행 이력' }))
@@ -29,6 +33,7 @@ it('이력은 제목 옆 버튼으로만 열고 본문의 마지막 결과는 �
 it('공고 수집은 실행 이력을 창 없이 실행 작업 영역에 넘겨 바로 보인다', async () => {
   render(<MemoryRouter><IngestPage domain="announcement" /></MemoryRouter>)
   expect(await screen.findByText('실행 이력이 없습니다.')).toBeVisible()
+  expect(await screen.findByRole('switch', { name: '자동 수집·추출' })).not.toBeChecked()
   expect(getPipelineHistory).toHaveBeenCalledExactlyOnceWith(0, 'announcement')
   expect(screen.queryByRole('button', { name: '실행 이력' })).not.toBeInTheDocument()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

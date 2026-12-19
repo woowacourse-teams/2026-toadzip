@@ -38,8 +38,6 @@
 .management-detail-content li {text-wrap:pretty;}
 .admin-detail-section,.admin-supply {background:var(--ds-color-surface);border:0;border-radius:var(--admin-radius-card);box-shadow:var(--admin-shadow-card);margin:16px 0;padding:24px;}
 .admin-detail-section h2,.admin-supply h3 {font-size:var(--admin-text-heading);margin:0 0 16px;}
-.admin-detail-section > summary {cursor:pointer;font-size:var(--admin-text-heading);font-weight:var(--admin-weight-strong);}
-.admin-detail-section[open] > summary {margin-bottom:16px;}
 .admin-data-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 28px;margin:0;}
 .admin-data-grid dt {font-size:var(--admin-text-label);color:var(--ds-color-label);margin-bottom:8px;}
 .admin-data-grid dd {margin:0;font-size:var(--admin-text-body);overflow-wrap:anywhere;line-height:1.6;}

@@ -12,7 +12,7 @@ import { labels, rentals } from '../management/fields'
 import { useUnsavedChanges } from '../management/useUnsavedChanges'
 import { baseSheetChanges, draftBaseSheet, draftVersion, loadCorrectionDraft, type CorrectionDraft } from './correctionDraftApi'
 import { useCorrectionDraft, type DraftStatus } from './useCorrectionDraft'
-import { evidenceContext, evidenceQuery, readExtraction, type Evidence, type Extraction } from './extraction'
+import { evidenceContext, evidenceFor, evidenceQuery, readExtraction, type Evidence, type Extraction } from './extraction'
 import { cancelExtraction, extractAnnouncementPdf, loadLatestExtraction, pdfFileProblem, pdfSha256, OtherPdfJobError, preferredPdf, rememberedJob, resumeExtraction, type ExtractionOptions, type ExtractionState, type PdfExtraction, type SavedExtraction } from './extractionApi'
 import { checkAnnouncement, type ComplexLabels, type HousingCandidates } from './matching'
 import { applicableCells, assembleReview, fieldNeeds, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, rowPendingItems, cellMatches, complexKey, complexLinkWarnings, createReview, pendingChanges, pendingItems, rebaseReview, receptionCells, removedHousingTypes, upgradeDraftReview, withResolutions, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
@@ -22,6 +22,7 @@ import { ReviewSupply, SupplyStatus } from './ReviewSupply'
 import { readExtractedEligibility } from './extractedEligibility'
 import { EligibilityDraftPanel } from './EligibilityDraftPanel'
 import { PdfSource, PreparationFooter, RequestPreparation } from './RequestPreparation'
+import { PdfWorkbench } from './PdfWorkbench'
 import styles from './PdfCorrection.module.css'
 import { resolveComplexes, type ComplexResolutions } from '../supply/supplyCorrectionApi'
 import { AdminIcon, NewWindowMark } from '../shared/AdminIcon'
@@ -146,7 +147,6 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   const lastPending = useRef<string | null>(null)
   const [confirm, confirmDialog] = useConfirm()
   const reasonProblem = !reason.trim() ? '보정 이유를 입력하세요.' : !validEvidenceUrl(sourceUrl.trim()) ? '공식 근거 URL에 올바른 http 또는 https 주소를 입력하세요.' : ''
-  // 긴 응답을 입력마다 다시 읽지 않도록 검토 버튼을 누를 때만 읽는다.
   // 응답은 추출이 끝날 때만 바뀌므로 바로 읽어 추출 요약과 공고 일치 확인에 쓴다.
   const parsed = useMemo(() => readExtraction(text), [text])
   const extractedEligibility = useMemo(() => readExtractedEligibility(text), [text])
@@ -208,11 +208,14 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     return () => controller.abort()
   }, [id, workspace, draftChecked, storedDraft, drafts])
   const extractionId = extraction.status === 'done' ? extraction.result.jobId : undefined
+  const saveAfterChange = useRef(false)
   const workerWarnings = extraction.status === 'done' ? extraction.result.warnings : restoredWarnings
   useEffect(() => {
     if (!draftChecked || phase !== 'review' || !review || !workspace) return
     drafts.schedule({ baseSnapshotToken: workspace.snapshotToken, ...(pdfHash ? { pdfSha256: pdfHash } : {}), ...(extractionId ? { extractionId } : {}),
       payload: { version: draftVersion, text: text || restoredText.current, review, reason, sourceUrl, sourcePage, section, pdfName: pdf?.name ?? '', baseSheet: draftBaseSheet(workspace.supply.sheet), warnings: workerWarnings } })
+    // 주택형 저장은 직전 초안이 아닌 이번 검토표를 예약한 다음 바로 보낸다.
+    if (saveAfterChange.current) { saveAfterChange.current = false; void drafts.saveNow() }
     // 편집 내용이 바뀔 때만 저장을 예약한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [review, reason, sourceUrl, sourcePage, section, draftChecked, draftTick])
@@ -340,6 +343,12 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     if (filter !== 'pending') setFilter('all')
     // 단지 정하기 확인은 그 확인을 푸는 곳(단지 정하기)으로 간다. 상태 배지와 같은 규칙이다.
     const target = pendingJumpTarget(item.id)
+    // 두 패널이 함께 보일 때는 확인할 값과 그 근거를 나란히 보여 준다.
+    if (window.matchMedia?.('(min-width: 901px)').matches) {
+      const cell = target.startsWith('cell:') ? applicableCells(review).find(value => `cell:${value.path}` === target) : undefined
+      const source = target.startsWith('schedule:') ? evidenceFor(review.extraction.evidence, `schedules[${target.slice(9)}]`) : cell?.evidence
+      if (source) focusEvidence(source, cell)
+    }
     setSection(item.section); setEligibilityOpen(false); setMobileView('review'); setJump(previous => ({ id: target, nonce: (previous?.nonce ?? 0) + 1 }))
   }
   function chooseLocalPdf(file: File | undefined) {
@@ -350,14 +359,20 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     setFocus(null); setLocalPdf({ url: URL.createObjectURL(file), name: file.name, file })
   }
   function evidence(item: Evidence, cell?: Cell) {
+    focusEvidence(item, cell)
+    setMobileView('pdf')
+  }
+  function focusEvidence(item: Evidence, cell?: Cell) {
     const context = cell && review ? evidenceContext(review.extraction, cell.path) : []
-    setFocus(previous => ({ page: item.page, query: evidenceQuery(item.quote, cell ? cell.extracted.value : undefined, cell?.kind === 'money', context), context, quote: item.quote, nonce: (previous?.nonce ?? 0) + 1 })); setMobileView('pdf')
+    setFocus(previous => ({ page: item.page, query: evidenceQuery(item.quote, cell ? cell.extracted.value : undefined, cell?.kind === 'money', context), context, quote: item.quote, nonce: (previous?.nonce ?? 0) + 1 }))
   }
   /** 영역 탭이나 단지를 바꾸면 새 영역의 처음부터 보이게 검토 영역을 맨 위로 올린다. */
   function scrollReviewTop() { if (reviewPane.current) reviewPane.current.scrollTop = 0 }
   /** 대상을 검토 영역에 보이게 옮긴다. 위쪽 고정 막대(탭·필터)나 그 아래 붙은 공급표 열 머리에 가리면 그만큼 더 내려 바로 아래에 둔다. */
   function reveal(target: HTMLElement, block: 'start' | 'center') {
     target.scrollIntoView?.({ block })
+    // 주택형 안의 칸으로 이동할 때는 패널의 닫기와 저장도 검토 영역 안에 둔다.
+    target.closest(`.${styles.stDetail}`)?.scrollIntoView?.({ block: 'nearest' })
     const pane = reviewPane.current, top = pane?.querySelector<HTMLElement>('[data-review-top]')
     if (!pane || !top) return
     const head = target.closest('table')?.tHead?.rows[0]?.cells[0]
@@ -371,10 +386,16 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
       const height = top && getComputedStyle(top).position === 'sticky' ? top.offsetHeight : 0
       if (pane) pane.style.scrollPaddingTop = height ? `${height + 8}px` : ''
       // 공급표의 열 머리가 고정 막대 바로 아래에 붙도록 막대 높이를 알려 준다.
+      if (pane?.clientHeight) pane.style.setProperty('--review-body-height', `${pane.clientHeight - height}px`)
       pane?.style.setProperty('--review-top-height', `${height}px`)
     }
-    fit(); window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
+    fit()
+    const top = reviewPane.current?.querySelector('[data-review-top]')
+    if (!top || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(fit)
+    observer.observe(top)
+    if (reviewPane.current) observer.observe(reviewPane.current)
+    return () => observer.disconnect()
   })
   // 복원한 초안처럼 추출 상태 없이 검토 중인 입력이 있으면, 같은 PDF·응답일 때 다시 추출하지 않고 그 입력으로 돌아간다.
   const resumable = Boolean(review && pdf && reviewedWith === `${pdf.url}\n${text}`)
@@ -384,6 +405,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   const resolvedWith = useRef<string | null>(null)
   async function start() {
     if (!parsed.ok || !workspace || !pdf || busy) return
+    setMobileView('review')
     if (review && reviewedWith === `${pdf.url}\n${text}`) { setPhase('review'); setError(''); return }
     setBusy(true)
     const found = await resolvedComplexes(id, parsed.value, rentalChoice, housing).finally(() => setBusy(false))
@@ -412,6 +434,13 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
    */
   async function apply() {
     if (!review || !workspace || blocked || busy || reasonProblem) return
+    const editing = reviewPane.current?.querySelector<HTMLElement>('[data-editing=true] input')
+    if (editing) {
+      setMobileView('review')
+      editing.focus()
+      setError('편집 중인 주택형을 먼저 저장하거나 취소하세요.')
+      return
+    }
     setBusy(true); setError('')
     let input: JsonUpdateInput | undefined, preview: JsonPreview
     try {
@@ -491,7 +520,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   function goTo(target: string) {
     // 확인 필요 필터에서도 보이는 곳(남은 확인 항목·행·단지 정하기)으로 가면 필터를 유지하고, 아니면 전체로 연다.
     const visible = /^(row:|complex$)/.test(target) || Boolean(review && pendingItems(review, workspace ?? undefined, release).some(item => item.id === target))
-    setSection(reviewSection(target)); setEligibilityOpen(false); setFilter(current => current === 'pending' && visible ? current : 'all'); setJump(previous => ({ id: target, nonce: (previous?.nonce ?? 0) + 1 }))
+    setMobileView('review'); setSection(reviewSection(target)); setEligibilityOpen(false); setFilter(current => current === 'pending' && visible ? current : 'all'); setJump(previous => ({ id: target, nonce: (previous?.nonce ?? 0) + 1 }))
   }
   async function reload() {
     setBusy(true); setError('')
@@ -525,17 +554,39 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     onDragLeave: () => setDragging(false),
     onDrop: (event: DragEvent<HTMLElement>) => { event.preventDefault(); setDragging(false); chooseLocalPdf(event.dataTransfer.files[0]) },
   } : {}
-  const pdfPane = <section className={styles.pdfPane} aria-label="PDF 근거" hidden={focused && mobileView !== 'pdf'} data-pane="pdf" {...dropProps}><header>{phase === 'prepare' ? <PdfSource attachments={workspace.detail.attachments?.filter(item => /\.pdf(?:$|[?\s])/i.test(item.fileName)) ?? []} attachmentId={attachmentId} onAttachment={value => { setLocalPdf(null); setLocalPdfError(''); if (value !== attachmentId) { setPdf(null); setAttachmentId(value) } }} localPdf={Boolean(localPdf)} onLocalFile={chooseLocalPdf} pdf={pdf} pdfError={localPdfError || (localPdf ? '' : pdfError)} /> : <strong>{pdf?.name ?? '공고문 PDF'}</strong>}</header>{pdf ? <Suspense fallback={<p role="status">PDF 뷰어를 불러오는 중…</p>}><PdfDocumentPreview url={pdf.url} name={pdf.name} focus={focus} /></Suspense> : <p role={pdfError ? 'alert' : 'status'} className={styles.pdfEmpty}>{pdfError || 'PDF를 고르거나 여기에 끌어다 놓으세요.'}</p>}</section>
+  const pdfPane = <section className={styles.pdfPane} aria-label="PDF 근거" hidden={mobileView !== 'pdf'} data-pane="pdf" {...dropProps}>
+    <header>
+      {phase === 'prepare' ? <PdfSource attachments={workspace.detail.attachments?.filter(item => /\.pdf(?:$|[?\s])/i.test(item.fileName)) ?? []} attachmentId={attachmentId}
+        onAttachment={value => {
+          setLocalPdf(null); setLocalPdfError('')
+          if (value !== attachmentId) { setPdf(null); setAttachmentId(value) }
+        }}
+        localPdf={Boolean(localPdf)} onLocalFile={chooseLocalPdf} pdf={pdf} pdfError={localPdfError || (localPdf ? '' : pdfError)} /> : <>
+        <strong title={pdf?.name}>{pdf?.name ?? '공고문 PDF'}</strong>
+        {focus && pdf && <button type="button" className={styles.stTextButton} title={focus.quote}
+          onClick={() => setFocus({ ...focus, nonce: focus.nonce + 1 })}>근거 {focus.page}쪽으로</button>}
+      </>}
+    </header>
+    {pdf ? <Suspense fallback={<p role="status">PDF 뷰어를 불러오는 중…</p>}><PdfDocumentPreview url={pdf.url} name={pdf.name} focus={focus} /></Suspense> : <p role={pdfError ? 'alert' : 'status'} className={styles.pdfEmpty}>{pdfError || 'PDF를 고르거나 여기에 끌어다 놓으세요.'}</p>}
+  </section>
   return <section className={styles.page} data-focused={focused}>
-    <header className={styles.heading}><div><Link to={back}>공고 상세로 돌아가기</Link><h1 ref={heading} tabIndex={-1}>PDF로 공고 보정</h1><p>#{id} · {workspace.detail.summary.name}</p>{review && phase !== 'result' && <p className={styles.progress} aria-label="검토 진행">{`주택형 ${review.rows.filter((_, index) => !rowPendingItems(pending, index).length).length}/${review.rows.length} 확인 · 미해결 ${pending.length}개`}{' · '}<DraftState status={drafts.status} onRetry={() => void drafts.saveNow()} onReload={() => void reloadDraft()} />{restoredNote && <>{' · '}<span role="status" className={styles.draftState}>{restoredNote}</span></>}</p>}{phase !== 'result' && <FailureTargets rows={failureRows} />}</div><ol aria-label="보정 진행"><li aria-current={phase === 'prepare' ? 'step' : undefined}>요청 준비</li><li aria-current={phase === 'review' ? 'step' : undefined}>비교·보정</li><li aria-current={phase === 'result' ? 'step' : undefined}>적용 결과</li></ol></header>
+    <header className={styles.heading}>
+      <div><Link to={back} aria-label="공고 상세로 돌아가기"><AdminIcon name="arrowLeft" />공고 상세</Link>
+        <h1 ref={heading} tabIndex={-1}>PDF로 공고 보정</h1><p className={styles.title} title={workspace.detail.summary.name}>{workspace.detail.summary.name}</p>
+        {review && phase !== 'result' && <p className={styles.progress} aria-label="검토 진행">{`주택형 ${review.rows.filter((_, index) => !rowPendingItems(pending, index).length).length}/${review.rows.length} 확인`}{' · '}<DraftState status={drafts.status} onRetry={() => void drafts.saveNow()} onReload={() => void reloadDraft()} />{restoredNote && <>{' · '}<span role="status" className={styles.draftState}>{restoredNote}</span></>}</p>}{phase !== 'result' && <FailureTargets rows={failureRows} />}</div>
+      <ol aria-label="보정 진행"><li aria-current={phase === 'prepare' ? 'step' : undefined}>PDF 추출</li><li aria-current={phase === 'review' ? 'step' : undefined}>비교·보정</li><li aria-current={phase === 'result' ? 'step' : undefined}>적용 결과</li></ol></header>
     {error && <div role="alert" className={styles.error}><p>{error}</p>{blocked && <Button data-design-system onClick={() => void reload()} disabled={busy}>입력을 유지하고 최신값 비교</Button>}</div>}
     {notice && <div role="status" className={`${styles.notice} ${styles.dismissible}`}><p>{notice}</p><Button data-design-system className={styles.quietButton} onClick={() => setNotice('')}>알림 닫기</Button></div>}
     {draftError && <div role="alert" className={`${styles.error} ${styles.dismissible}`}><p>{draftError}</p><Button data-design-system className={styles.quietButton} onClick={() => setDraftError('')}>알림 닫기</Button></div>}
     {storedDraft && <DraftOffer draft={storedDraft} workspace={workspace} pdfHash={pdfHash} onRestore={restoreDraft} onDiscard={() => void discardDraft()} />}
-    {phase === 'prepare' && <><div className={styles.mobileSwitch}><Button data-design-system aria-pressed={mobileView === 'pdf'} onClick={() => setMobileView('pdf')}>PDF 보기</Button><Button data-design-system aria-pressed={mobileView === 'review'} onClick={() => setMobileView('review')}>추출 보기</Button></div><div className={styles.workbench}>{pdfPane}
-      <div className={styles.reviewPane} hidden={mobileView !== 'review'} data-pane="prepare"><RequestPreparation announcementName={workspace.detail.summary.name} pdf={pdf} extraction={extraction} onExtract={extract} onCancel={() => void cancelExtract()} parsed={parsed} checks={checks} saved={saved} samePdf={Boolean(saved && pdfHash && saved.pdfSha256 === pdfHash)} onLoadSaved={loadSaved} /></div>
-    </div><PreparationFooter ready={Boolean(pdf) && parsed.ok && (extraction.status === 'done' || resumable) && !busy} needsRepair={extraction.status === 'done' && !parsed.ok} status={extraction.status} onReview={() => void start()} /></>}
-    {active && review && <><div className={styles.mobileSwitch}><Button data-design-system aria-pressed={mobileView === 'pdf'} onClick={() => setMobileView('pdf')}>PDF 보기</Button><Button data-design-system aria-pressed={mobileView === 'review'} onClick={() => setMobileView('review')}>검토표 보기</Button></div><div className={styles.workbench} data-review>{pdfPane}
+    {focused && <>
+      <div className={styles.mobileSwitch}>
+        <Button data-design-system aria-pressed={mobileView === 'pdf'} onClick={() => setMobileView('pdf')}>PDF 보기</Button>
+        <Button data-design-system aria-pressed={mobileView === 'review'} onClick={() => setMobileView('review')}>{active ? '검토표 보기' : '추출 보기'}</Button>
+      </div>
+      <PdfWorkbench pdf={pdfPane}>
+      {phase === 'prepare' && <div className={styles.reviewPane} hidden={mobileView !== 'review'} data-pane="prepare"><RequestPreparation announcementName={workspace.detail.summary.name} pdf={pdf} extraction={extraction} onExtract={extract} onCancel={() => void cancelExtract()} parsed={parsed} checks={checks} saved={saved} samePdf={saved && pdfHash ? saved.pdfSha256 === pdfHash : null} onLoadSaved={loadSaved} /></div>}
+      {active && review &&
       <div ref={reviewPane} className={styles.reviewPane} hidden={mobileView !== 'review'} data-pane="review">
         {checks.some(check => check.matches === false) && <p className={styles.error}>PDF의 {checks.filter(check => check.matches === false).map(check => `${check.label}(${check.pdf})`).join('·')}이 현재 공고와 다릅니다. 이 공고의 PDF로 받은 응답인지 확인하세요.</p>}
         <div data-review-top className={styles.reviewTop}>
@@ -545,7 +596,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
               else { setEligibilityOpen(false); setSection(tab.key) }
               scrollReviewTop()
             }} />
-            <div className={styles.filters} role="group" aria-label="검토 항목 필터">{filterLabels.map(([key, label]) => <Button data-design-system key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}{key !== 'all' && ` ${key === 'pending' ? pending.length : counts[key]}`}</Button>)}</div>
+            {!eligibilityOpen && <div className={styles.filters} role="group" aria-label="검토 항목 필터">{filterLabels.map(([key, label]) => <Button data-design-system key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); scrollReviewTop() }}>{label}{key !== 'all' && ` ${key === 'pending' ? pending.length : counts[key]}`}</Button>)}</div>}
           </div>
           {!eligibilityOpen && section === 'supply' && <SupplyStatus review={review} pending={pending} onNext={nextPending} />}
         </div>
@@ -553,17 +604,21 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
           {eligibilityOpen && <EligibilityDraftPanel announcementId={id} pdfSha256={pdfHash} onEvidence={item => evidence(item)} extracted={extractedEligibility} extractedAt={saved && saved.pdfSha256 === pdfHash ? saved.createdAt : null}
             warnings={workerWarnings.filter(item => item.startsWith('신청자격'))} />}
           {!eligibilityOpen && <>
-          {section === 'supply' && <ReviewSupply warnings={[...workerWarnings, ...missingComplexWarnings(review), ...complexLinkWarnings(review)]} review={review} workspace={workspace} housing={housing} complexes={complexes} filter={filter} empty={empty} onChange={change} onEvidence={evidence} jump={jump} onJump={goTo} rentalType={unconfirmed(workspace) ? release.rentalType || undefined : undefined} />}
+          {section === 'supply' && <ReviewSupply onSave={next => { saveAfterChange.current = true; change({ ...next }) }} warnings={[...workerWarnings, ...missingComplexWarnings(review), ...complexLinkWarnings(review)]} review={review} workspace={workspace} housing={housing} complexes={complexes} filter={filter} empty={empty} onChange={change} onEvidence={evidence} jump={jump} onJump={goTo} rentalType={unconfirmed(workspace) ? release.rentalType || undefined : undefined} />}
           {section === 'schedule' && <><h2>일정</h2><p>공고문 일정과 같은 지금 일정은 공고문 값으로 고치고, 같은 일정이 없으면 새로 더합니다.</p>{review.extraction.undatedSchedules.length > 0 && <p className={styles.hint}>날짜 없이 안내한 일정: {review.extraction.undatedSchedules.join(' · ')}</p>}<ReviewSchedules review={review} workspace={workspace} filter={filter} empty={empty} onChange={change} onEvidence={evidence} /></>}
           {section === 'reception' && <><h2>접수처·기본정보</h2><p>{unconfirmed(workspace) ? '미확정 공고는 접수 시작일·접수 종료일·당첨자 발표일을 모두 채워야 저장됩니다. 공급·모집 유형은 공개 전 확인에서 선택하세요.' : '임대유형·모집유형·기관·공고명은 현재값을 유지합니다.'} 접수처는 인터넷 접수와 현장 접수처를 따로 저장합니다. PDF 접수처는 접수 방식과 이름이 같은 기존 접수처와 대조하고(아니면 새 접수처로 더함), PDF에 없는 기존 접수처는 빼기를 고르면 지웁니다.</p>{visibleIn(receptionCells(review.reception)) && <h3>접수처</h3>}<ReviewReception review={review} workspace={workspace} needs={fieldNeed} filter={filter} onChange={change} onEvidence={evidence} />{visibleIn(review.metadata) && <h3>공고 기본 일정</h3>}<ReviewCells cells={review.metadata} scope="기본정보" needs={fieldNeed} filter={filter} onChange={metadata => change({ ...review, metadata })} onEvidence={evidence} />{!visibleIn(receptionCells(review.reception)) && !visibleIn(review.metadata) && <p className={styles.hint}>{empty}</p>}</>}
           </>}
         </div></fieldset>
         {unconfirmed(workspace) && <ReleaseCheck value={release} current={{ rentalType: workspace!.detail.data.rentalType, recruitmentType: workspace!.detail.data.recruitmentType }} needs={fieldNeed} disabled={busy || blocked} onChange={setRelease} />}
-      </div></div>
+      </div>}
+      </PdfWorkbench>
+    </>}
+    {phase === 'prepare' && <PreparationFooter ready={Boolean(pdf) && parsed.ok && (extraction.status === 'done' || resumable) && !busy} needsRepair={extraction.status === 'done' && !parsed.ok} status={extraction.status} onReview={() => void start()} />}
+    {active && review && <>
       {/* 화면에서 하단 버튼 위에 놓이므로 문서 순서도 버튼 앞에 둬 Tab 이동이 보이는 순서를 따른다. */}
       {/* 근거는 추출할 때 자동으로 채운다. 원문 URL이 없을 때처럼 저장을 막는 값만 직접 입력하게 한다. */}
       {phase === 'review' && (reasonInput || reasonProblem) && <section className={styles.reason} aria-label="적용 근거 입력"><p role="status" className={styles.error}>{reasonProblem}</p><label>보정 이유<textarea value={reason} maxLength={2000} disabled={busy || blocked} onChange={event => { setReason(event.target.value) }} /></label><label>공식 근거 URL<input value={sourceUrl} maxLength={2048} disabled={busy || blocked} onChange={event => { setSourceUrl(event.target.value) }} /></label><label>근거 쪽<input value={sourcePage} maxLength={100} disabled={busy || blocked} onChange={event => { setSourcePage(event.target.value) }} /></label></section>}
-      <footer className={styles.footer}><div><strong>{changes.length}개 값 반영</strong><span>{changeSummary(changes)} · 선택하지 않은 값은 유지합니다.</span>{removedCount > 0 && <span className={styles.removalNote}>{`저장하면 주택형 ${removedCount}개를 지웁니다.`}</span>}</div><div className={styles.actions}><Button data-design-system className={styles.secondaryButton} disabled={!draftChecked || drafts.status.state === 'saving' || drafts.status.state === 'conflict'} onClick={() => void drafts.saveNow()}>임시저장</Button>{pending.length > 0 ? <Button data-design-system className={styles.pendingButton} onClick={nextPending}>{`미해결 ${pending.length}개`}<AdminIcon name="chevronDown" /></Button> : <span className={styles.pendingDone}>확인 필요 없음</span>}{checkCount > 0 && <Button data-design-system className={styles.pendingButton} onClick={() => goTo('notices')}>{`검산 경고 ${checkCount}건`}</Button>}<Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => { setPhase('prepare'); setError('') }}>응답 준비로 돌아가기</Button><Button data-design-system disabled={busy || blocked || Boolean(reasonProblem)} onClick={() => void apply()}>{busy ? '적용 중…' : '보정 내용 적용'}</Button></div></footer>
+      <footer className={styles.footer}><div><strong>{changes.length}개 값 반영</strong><span>{changeSummary(changes)}</span>{removedCount > 0 && <span className={styles.removalNote}>{`저장하면 주택형 ${removedCount}개를 지웁니다.`}</span>}</div><div className={styles.actions}><Button data-design-system className={styles.secondaryButton} disabled={!draftChecked || drafts.status.state === 'saving' || drafts.status.state === 'conflict'} onClick={() => void drafts.saveNow()}>임시저장</Button>{pending.length > 0 ? <Button data-design-system className={styles.pendingButton} onClick={nextPending}>{`미해결 ${pending.length}개`}<AdminIcon name="chevronDown" /></Button> : <span className={styles.pendingDone}>확인 필요 없음</span>}{checkCount > 0 && <Button data-design-system className={styles.pendingButton} onClick={() => goTo('notices')}>{`검산 경고 ${checkCount}건`}</Button>}<Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => { setPhase('prepare'); setMobileView('pdf'); setError('') }}>PDF 다시 선택</Button><Button data-design-system disabled={busy || blocked || Boolean(reasonProblem)} onClick={() => void apply()}>{busy ? '적용 중…' : '보정 내용 적용'}</Button></div></footer>
     </>}
     {phase === 'result' && unchanged && <section className={styles.result}><h2>저장할 변경이 없습니다.</h2><p>PDF와 지금 값이 같아 값은 그대로 두고, 공고문으로 확인한 것으로 남겼습니다.{failureReturn ? ' 이 공고의 미해결 오류를 해결로 바꿨습니다.' : ''}</p><div className={styles.actions}><Link to={back}>공고 상세로 돌아가기</Link>{failureReturn && <Link to={failureReturn}>실패 검토로 돌아가기</Link>}</div></section>}
     {phase === 'result' && !unchanged && <section className={styles.result}><h2>{published ? '공고를 공개했습니다.' : '공고 보정을 적용했습니다.'}</h2><p>{unconfirmed(workspace) ? '선택한 변경을 저장했습니다. 이 공고는 아직 미확정이라 사용자에게 보이지 않습니다. 보정을 다시 적용하면 공개됩니다.' : published ? '사용자에게 공개했고 신규 공고 알림을 보냅니다. 공개 화면에서 공고와 단지의 현재 공급정보를 확인하세요.' : '선택한 변경을 저장했습니다. 공개 화면에서 공고와 단지의 현재 공급정보를 확인하세요.'}</p>{withoutEligibility && <p className={styles.warningNote}>신청자격 없이 공개했습니다. 아래 신청자격에서 &lsquo;신청자격 반영하기&rsquo;로 다시 반영할 수 있습니다.</p>}<p>보정 저장은 공고 전체 검토 완료와 다릅니다.{failureReturn ? ` ${Number.isSafeInteger(failureCount) && failureCount > 0 ? `이 공고의 오류 ${failureCount}건을 포함해 이 공고의 미해결 오류를` : '이 공고의 미해결 오류를'} 해결로 바꿨습니다.` : ''}</p><div className={styles.actions}><Link to={`/announcements/${id}`} target="_blank" rel="noreferrer">공개 공고 확인<NewWindowMark /></Link><Link to={`/admin/announcements/${id}?${supplyParams}`}>저장된 공급정보 확인</Link><Link to={`/admin/announcements/${id}?${historyParams}`}>출처·수정 이력 보기</Link>{failureReturn && <Link to={failureReturn}>실패 검토로 돌아가기</Link>}</div>

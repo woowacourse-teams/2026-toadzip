@@ -32,7 +32,7 @@
 }
 
 /* 상세·추가 카드 */
-.editor { order: 1; display: flex; flex-direction: column; width: 100%; min-width: 0; scroll-margin-top: 80px; background: var(--ds-color-surface); border: 0; border-radius: var(--admin-radius-card); box-shadow: var(--admin-shadow-card); }
+.editor { --section-label: clamp(120px, 12cqi, 180px); order: 1; display: flex; flex-direction: column; width: 100%; min-width: 0; scroll-margin-top: 80px; background: var(--ds-color-surface); border: 0; border-radius: var(--admin-radius-card); box-shadow: var(--admin-shadow-card); }
 /* 상세를 열 때 화면 낭독기를 위해 상세 영역으로 포커스를 옮긴다. 영역 전체에 초록 테두리가 생기지 않게 컨테이너에는 포커스 테두리를 그리지 않는다. */
 .editor:focus, .editor:focus-visible { outline: none; }
 .editorBody > :global(.management-detail) { display: flex; flex-direction: column; }
@@ -84,7 +84,7 @@
 
 /* 상세 묶음은 모두 같은 행 모양으로 둔다: 왼쪽 열에 묶음 제목, 오른쪽에 같은 4열 격자. 묶음이 달라도 값 열이 세로로 맞는다. */
 .editor :global(.admin-detail-sections) { display: block; margin: 0; }
-.editor :global(.management-detail-content) :global(.admin-detail-section) { display: grid; grid-template-columns: 180px minmax(0, 1fr); column-gap: 32px; row-gap: 0; margin: 0; padding: 20px 0; border: 0; border-top: 1px solid var(--ds-color-divider); border-radius: 0; background: transparent; box-shadow: none; }
+.editor :global(.management-detail-content) :global(.admin-detail-section) { display: grid; grid-template-columns: var(--section-label) minmax(0, 1fr); column-gap: 24px; row-gap: 0; margin: 0; padding: 20px 0; border: 0; border-top: 1px solid var(--ds-color-divider); border-radius: 0; background: transparent; box-shadow: none; }
 .editor :global(.management-detail-content) :global(.admin-detail-section):first-child { border-top: 0; padding-top: 4px; }
 .editor :global(.management-detail-content) :global(.admin-detail-section) > :is(h2, header) { grid-column: 1; grid-row: 1 / span 20; align-self: start; margin: 0; padding: 0; background: transparent; border: 0; }
 .editor :global(.management-detail-content) :global(.admin-detail-section) > header { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -94,20 +94,49 @@
 .editor :global(.management-detail-content) :global(.admin-data-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 24px; margin-top: 0; }
 .editor :global(.management-detail-content) :global(.admin-data-grid) dt { font-size: var(--admin-text-meta); color: var(--ds-color-muted); margin-bottom: 2px; }
 .editor :global(.management-detail-content) :global(.admin-data-grid) dd { font-size: var(--admin-text-body); font-weight: var(--admin-weight-medium); line-height: 1.45; color: var(--ds-color-text); font-variant-numeric: tabular-nums; }
-/* 긴 값은 좁은 칸에서 여러 줄로 깨지지 않게 넓힌다. 이름은 한 줄 전체, 19자리 PNU·URL·원천 식별자는 두 칸을 쓴다. */
+.editor :global(.admin-detail-sections) :global(.admin-data-grid) > [data-field='address.roadAddress'] { grid-column: span 2; }
+.editor :global(.admin-detail-sections) :global(.admin-data-grid) > div { min-width: 0; }
+.editor :global(.admin-detail-sections) :global(.admin-detail-section) h3 + dl { margin-top: 8px; }
 .editor :global(.management-detail-content) :global(.admin-data-grid) > [data-field='name'] { grid-column: 1 / -1; }
-.editor :global(.management-detail-content) :global(.admin-data-grid) > :is([data-field='address.pnu'], [data-field='supplyPnu'], [data-field='originalUrl'], [data-field='receptionPlaces.url'], [data-field='sourceIdentifier']) { grid-column: span 2; }
+.editor :global(.management-detail-content) :global(.admin-data-grid) > :is([data-field='supplyPnu'], :global(.admin-data-wide), [data-field='receptionPlaces.url']) { grid-column: span 2; }
 .editor :global(.management-detail-content) :global(.admin-data-grid) > [data-field='receptionPlaces.guidance'] { grid-column: 1 / -1; }
 /* 긴 원문 URL은 한 줄로 줄여 세 줄을 차지하지 않게 한다. 주소 전체는 링크로 연다. */
 .editor :global(.management-detail-content) :global(.admin-data-grid) dd a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 900px) {
+  .editor :global(.admin-detail-sections) :global(.admin-data-grid) > [data-field='address.roadAddress'] { grid-column: 1 / -1; }
   .editor :global(.management-detail-content) :global(.admin-detail-section) { grid-template-columns: minmax(0, 1fr); }
   .editor :global(.management-detail-content) :global(.admin-detail-section) > :is(h2, header) { grid-row: auto; margin-bottom: 12px; }
   .editor :global(.management-detail-content) :global(.admin-detail-section) > :not(h2, header) { grid-column: 1; }
-  .editor :global(.management-detail-content) :global(.admin-data-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@container (max-width: 560px) {
+@container (max-width: 680px) {
   .editor :global(.management-detail-content) :global(.admin-data-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+}
+
+/* 상세 탭의 표와 비교 영역은 상위 카드의 여백을 공유한다. */
+.editor :global(.admin-history-sections) { grid-template-columns: minmax(0, 1fr); }
+.editor :global(.admin-history-sections) > :global(.admin-detail-section) { padding-bottom: 0; }
+.editor :global(.admin-history-sections) > section + section { border-top: 1px solid var(--ds-color-divider); padding-top: 16px; }
+.editor :global(.admin-history-sections) > section, .editor :global(.admin-history-sections) > details { min-width: 0; }
+.editor :global(.management-detail-content) > fieldset:global(.admin-verification-group),
+.editor :global(.admin-verification-review) > fieldset:global(.admin-verification-group) { margin: 0; padding: 0; border: 0; background: transparent; }
+.editor :is(:global(.admin-history-sections), :global(.admin-relations-section)) > :global(.admin-table-scroll) { box-shadow: none; border-radius: var(--admin-radius-control); }
+.editor :global(.admin-relations-section) > [role="region"]:not(:global(.admin-linked-announcement)) { min-height: 0; }
+.editor :global(.admin-relations-section):last-child { margin-bottom: 0; }
+.editor :global(.admin-relations-section) > :global(.admin-table-scroll) tr > :last-child { text-align: right; }
+.editor :global(.admin-relations-section) td > :global(.admin-inline) { justify-content: flex-end; }
+.editor :global(.admin-relations-section) th[scope="row"] { background: transparent; font-size: var(--admin-text-body); color: var(--ds-color-text); }
+@container (max-width: 600px) {
+  .editor :global(.admin-change-table) > tbody > tr:not(:global(.admin-change-detail)) {
+    display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 12px; border-bottom: 1px solid var(--ds-color-divider);
+    & > :is(th, td) { padding: 2px 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+    & > td:last-child { grid-column: 2; grid-row: 1 / span 3; padding-left: 8px; }
+  }
+  .editor :global(.admin-change-table) > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .editor :global(.admin-change-table) > tbody,
+  .editor :global(.admin-change-table) > tbody > :global(.admin-change-detail),
+  .editor :global(.admin-change-table) > tbody > :global(.admin-change-detail) > td { display: block; }
+  .editor :global(.admin-relations-section) :global(.admin-table) :is(th, td) { padding-inline: 6px; }
+  .editor :global(.admin-relations-section) :global(.admin-table) td:nth-child(2) { white-space: nowrap; }
 }
 
 /* 상세 안의 표·저장 줄·경고·전환 */
@@ -131,7 +160,7 @@
 /* 상세 안의 추가·수정 폼 */
 .editor :global(.registration-card) { padding: 0; border: 0; border-radius: 0; box-shadow: none; }
 .editor :global(.registration-card) > h2 { font-size: var(--admin-text-heading); margin-bottom: 20px; }
-.editor :global(.registration-form) { gap: 20px; }
+.editor :global(.registration-form) { gap: 0; }
 .editor :global(.management-page) fieldset, .editor :global(.registration-form) fieldset { min-width: 0; margin: 0 0 24px; padding: 16px; border: 1px solid var(--ds-color-divider); border-radius: var(--admin-radius-inner); background: var(--ds-color-surface-subtle); }
 .editor fieldset legend { padding: 0 6px; font-size: var(--admin-text-dense); font-weight: var(--admin-weight-strong); color: var(--ds-color-text); }
 .editor :global(.registration-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -140,12 +169,44 @@
 .editor :global(.registration-field):has([name="name"], [name="address.roadAddress"], [name="originalUrl"], [name="overviewImageUrl"], [name^="receptionPlaces["][name$="].address"], [name^="receptionPlaces["][name$="].guidance"], input[type="url"]) { grid-column: 1 / -1; }
 .editor :global(.registration-field) label { display: block; font-size: var(--admin-text-meta); font-weight: var(--admin-weight-strong); color: var(--ds-color-label); }
 .editor :global(.registration-field) :global(.admin-required) { color: var(--ds-color-action); font-size: var(--admin-text-label); }
-.editor :global(.registration-submit) { position: sticky; bottom: 12px; z-index: 4; width: 100%; background: var(--ds-color-action); border-color: var(--ds-color-action); border-radius: var(--admin-radius-control); min-height: var(--admin-control-height); }
+.editor :global(.admin-save-bar) button:is(:global(.admin-primary), :global(.registration-submit)) { color: var(--ds-color-on-brand); background: var(--ds-color-action); border-color: var(--ds-color-action); border-radius: var(--admin-radius-control); min-height: var(--admin-control-height); }
 
+/* 기본정보 수정과 신규 등록은 상세 보기와 같은 열을 쓴다. */
+.editor :is(:global(.management-basic-form), :global(.registration-form)) {
+  min-width: 0;
+  & fieldset { min-width: 0; max-width: none; border: 0; border-radius: 0; margin: 0; padding: 16px 0; background: transparent; }
+  & legend { padding: 0; font-size: var(--admin-text-body); }
+  & > fieldset + fieldset { border-top: 1px solid var(--ds-color-divider); }
+  & > fieldset > legend { float: left; width: var(--section-label); margin-left: calc(-1 * var(--section-label) - 24px); }
+  & > fieldset { padding-left: calc(var(--section-label) + 24px); }
+  & fieldset fieldset { padding: 12px 0; }
+  & fieldset fieldset > legend { margin-bottom: 8px; }
+  & fieldset fieldset > button { margin-top: 8px; }
+  & fieldset > p, & :global(.address-picker) { margin: 0 0 12px; font-size: var(--admin-text-meta); }
+  & :global(.registration-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 24px; }
+  & :global(.registration-field) { min-width: 0; align-content: start; gap: 4px; scroll-margin-bottom: 88px; }
+  & :global(.registration-field):has([name]) { grid-column: auto; }
+  & :global(.registration-field):has([name="name"], [name="originalUrl"], [name="overviewImageUrl"]) { grid-column: 1 / -1; }
+  & :global(.registration-field):has([name="address.roadAddress"], [name$=".address"], [name$=".guidance"]) { grid-column: span 2; }
+  & :is(input, select) { min-width: 0; scroll-margin-bottom: 88px; }
+  & > :global(.admin-save-bar) { margin-inline: -20px; padding: 12px 20px; }
+  @container (min-width: 901px) {
+    & :global(.registration-grid):has([name="address.pnu"]) { grid-template-columns: minmax(204px, 1fr) repeat(3, minmax(0, 1fr)); }
+  }
+  @container (max-width: 900px) {
+    & > fieldset { padding-left: 0; }
+    & > fieldset > legend { float: none; width: auto; margin: 0; padding-top: 12px; }
+    & :global(.registration-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container (max-width: 520px) {
+    & :global(.registration-grid) { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    & :global(.registration-grid) > :global(.registration-field):has(input, select) { grid-column: 1; }
+  }
+}
 @media (max-width: 700px) {
   .editorBody > :global(.admin-registration-page) { padding: 20px 16px; }
   .editor :global(.registration-grid) { grid-template-columns: minmax(0, 1fr); }
-  .editor :global(.admin-save-bar) { margin-inline: -16px; padding-inline: 16px; }
+  .editor :is(:global(.management-basic-form), :global(.registration-form)) > :global(.admin-save-bar), .editor :global(.admin-save-bar) { margin-inline: -16px; padding-inline: 16px; }
   /* 좁은 화면에서는 제목을 한 줄 전체로 두고 작업 버튼은 그 아래로 내린다. */
   .editor :global(.management-heading), .editor :global(.management-detail[data-resource='announcements'] .management-heading) { flex-direction: column; flex-wrap: wrap; padding: var(--ds-space-4); }
   .editor :global(.management-heading) > div:first-child, .editor :global(.management-detail[data-resource='announcements'] .management-heading) > div:first-child { flex: none; width: 100%; }

@@ -232,6 +232,18 @@ async function openBasicInformation() {
   return screen.findByLabelText('이름')
 }
 
+it('단지 상세와 수정에서 행정 코드를 펼치는 조작 없이 확인한다', async () => {
+  renderPage('/admin/complexes/7', false)
+  expect(await screen.findByText('1114010100100010000')).toBeVisible()
+  expect(screen.getByText('1114010100')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '수정' }))
+  const codes = within(screen.getByRole('group', { name: '행정 코드' }))
+  for (const label of ['PNU', '법정동 코드', '시·도 코드', '시·군·구 코드']) {
+    expect(codes.getByLabelText(label)).toBeVisible()
+  }
+  expect(codes.getByLabelText('PNU')).toHaveValue('1114010100100010000')
+})
+
 it('상세는 읽기 화면으로 열고 수정 버튼을 눌렀을 때만 편집 입력을 제공한다', async () => {
   renderPage('/admin/complexes/7')
   await screen.findByRole('button', { name: /^수정$/ })
