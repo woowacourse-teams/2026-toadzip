@@ -398,16 +398,20 @@ public class Announcement {
         return sourceObservation.observe(this, source, keptRowsDiffer);
     }
 
-    /** 원천 관찰이 고른 기본정보 칸을 원천 값으로 바꾼다. */
+    /**
+     * 원천 관찰이 고른 기본정보 칸을 원천 값으로 바꾼다. switch 식이라 칸을 더하면 여기 대입을 쓰기 전에는 컴파일되지 않는다(문이면
+     * 빠진 칸을 알리지 않아 차이는 찾고 값은 바꾸지 않게 된다).
+     */
     void followBasicInfo(Set<SourceObservation.BasicInfoField> fields, AgencyAnnouncementSnapshot source) {
         for (SourceObservation.BasicInfoField field : fields) {
-            switch (field) {
-                case NAME -> name = source.name();
-                case POSTED_DATE -> postedDate = source.postedDate();
-                case ORIGINAL_URL -> originalUrl = source.originalUrl();
-                case SUPPLY_TYPE -> supplyType = source.supplyType();
-                case RECRUITMENT_TYPE -> recruitmentType = source.recruitmentType();
-            }
+            Runnable follow = switch (field) {
+                case NAME -> () -> name = source.name();
+                case POSTED_DATE -> () -> postedDate = source.postedDate();
+                case ORIGINAL_URL -> () -> originalUrl = source.originalUrl();
+                case SUPPLY_TYPE -> () -> supplyType = source.supplyType();
+                case RECRUITMENT_TYPE -> () -> recruitmentType = source.recruitmentType();
+            };
+            follow.run();
         }
     }
 
