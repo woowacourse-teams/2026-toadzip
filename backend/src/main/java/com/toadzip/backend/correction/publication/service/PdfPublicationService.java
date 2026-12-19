@@ -252,7 +252,7 @@ public class PdfPublicationService {
         require(pdf.getId() == snapshot.attachmentId() && pdf.getFileName().equals(job.getFileName()),
                 "공고문 첨부가 변경되었습니다.");
         // LH가 단지마다 공고문을 따로 붙인 공고는 고른 PDF 하나에 없는 단지가 빠진 채 공개될 수 있어 운영자가 확인한다. SH·GH는
-        // 접수결과표까지 모든 첨부가 공고문 종류로 들어오고, 단지 확정 보류 사유에 규칙 제안을 남겨야 해 여기서 막지 않는다.
+        // 접수결과표까지 모든 첨부가 공고문 종류로 들어와 이 조건이 늘 참이 되므로 여기서 막지 않는다.
         require(announcement.getProvider() != AgencyCode.LH || !PdfAutoExtractionScheduler.hasSeveralNotices(files),
                 "공고문 PDF가 여럿입니다. 고른 공고문에 없는 단지가 있는지 확인하세요.");
         Request request = proposals.prepare(corrections.workspace(id), tree,

@@ -722,7 +722,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"SH", "GH"})
-    void SH_GH_공고는_같은_주소의_단지가_하나_있어도_잇지_않고_규칙_제안을_사유에_적어_관리자_확정을_기다린다(String agency) {
+    void SH_GH_공고도_LH와_같은_기준으로_같은_주소의_단지가_하나면_잇고_공개한다(String agency) {
         Candidate candidate = fixture.candidate(Announcement.createUnconfirmed(agency + ":" + UUID.randomUUID(),
                 "자동 공개 공고", AgencyCode.valueOf(agency), TODAY, "https://example.com/notice"));
         String road = uniqueRoad();
@@ -733,14 +733,10 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
         publication.process();
 
-        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
-            assertThat(decision.get("outcome")).isEqualTo("REVIEW");
-            assertThat(decision.get("reason")).isEqualTo(agency + " 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: "
-                    + candidate.complexName() + " · 규칙 제안: 같은 곳 단지(#" + nearby.getId() + ")");
-        });
-        assertThat(published(candidate.notice())).isFalse();
-        assertThat(linkedComplexIds(candidate.notice().getId())).isEmpty();
-        assertThat(complexName(nearby.getId())).isEqualTo("같은 곳 단지");
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision ->
+                assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo("PUBLISHED"));
+        assertThat(published(candidate.notice())).isTrue();
+        assertThat(linkedComplexIds(candidate.notice().getId())).containsExactly(nearby.getId());
     }
 
     @ParameterizedTest
@@ -767,10 +763,11 @@ class PdfAutoExtractionSchedulerIntegrationTest {
                     assertThat(decision.get("outcome")).isEqualTo("REVIEW");
                     assertThat(decision.get("reason")).isEqualTo("공고문 PDF가 여럿입니다. 고른 공고문에 없는 단지가 있는지 확인하세요.");
                 }
-                // SH·GH는 모든 첨부가 공고문 종류라 여기서 막지 않고, 단지 확정 보류 사유에 규칙 제안을 남긴다.
+                // SH·GH는 모든 첨부가 공고문 종류라 여기서 막지 않고, 단지를 찾지 못한 사유로 보류한다.
                 case "shOtherNotice" -> {
                     assertThat(decision.get("outcome")).isEqualTo("REVIEW");
-                    assertThat((String) decision.get("reason")).startsWith("SH 공고의 단지는 관리자가 확정합니다.");
+                    assertThat(decision.get("reason"))
+                            .isEqualTo(candidate.complexName() + ": 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
                 }
                 default -> assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo("PUBLISHED");
             }
@@ -779,7 +776,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     }
 
     @Test
-    void SH_공고는_단지를_찾지_못하면_찾지_못한_사유를_규칙_제안_자리에_적고_보류한다() {
+    void SH_공고도_단지를_찾지_못하면_LH와_같이_찾지_못한_단지와_사유를_적고_보류한다() {
         Candidate candidate = fixture.candidate(Announcement.createUnconfirmed("SH:" + UUID.randomUUID(), "자동 공개 공고",
                 AgencyCode.SH, TODAY, "https://example.com/notice"));
         long job = fixture.succeededJob(candidate,
@@ -789,18 +786,18 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
         assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
             assertThat(decision.get("outcome")).isEqualTo("REVIEW");
-            assertThat(decision.get("reason")).isEqualTo("SH 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: "
-                    + candidate.complexName() + " · 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
+            assertThat(decision.get("reason"))
+                    .isEqualTo(candidate.complexName() + ": 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
         });
         assertThat(published(candidate.notice())).isFalse();
     }
 
     @Test
-    void GH_다단지_공고는_모든_단지의_규칙_제안을_사유에_적는다() {
+    void GH_다단지_공고는_정해지지_않은_단지만_사유에_적고_보류한다() {
         Candidate candidate = fixture.candidate(Announcement.createUnconfirmed("GH:" + UUID.randomUUID(), "자동 공개 공고",
                 AgencyCode.GH, TODAY, "https://example.com/notice"));
         String road = uniqueRoad();
-        HousingComplex nearby = complexAt("같은 곳 단지", "서울특별시 중구 " + road + " 1", "HAPPY_HOUSING");
+        complexAt("같은 곳 단지", "서울특별시 중구 " + road + " 1", "HAPPY_HOUSING");
         ObjectNode tree = fixture.passedExtraction(candidate);
         var data = tree.withObject("data");
         var rows = data.withObject("supplySheet").withArray("housingTypes");
@@ -819,9 +816,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
         assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
             assertThat(decision.get("outcome")).isEqualTo("REVIEW");
-            assertThat(decision.get("reason")).isEqualTo("GH 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: "
-                    + "공고문 가 · 규칙 제안: 같은 곳 단지(#" + nearby.getId() + ") / "
-                    + "공고문 나 · 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
+            assertThat(decision.get("reason")).isEqualTo("공고문 나: 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
         });
         assertThat(published(candidate.notice())).isFalse();
     }
