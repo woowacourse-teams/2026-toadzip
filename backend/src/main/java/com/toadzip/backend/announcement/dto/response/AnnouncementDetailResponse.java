@@ -35,7 +35,7 @@ public record AnnouncementDetailResponse(
         List<SupplyRowResponse> supplyRows,
         CompetitionResponse competition,
         List<ApplicationScheduleResponse> applicationSchedules,
-        LhRevisionResponse revision,
+        AnnouncementRevisionResponse revision,
         boolean supplyConfirmed,
         AnnouncementListPhase listPhase
 ) {
@@ -63,7 +63,7 @@ public record AnnouncementDetailResponse(
             List<ReceptionPlaceResponse> receptionPlaces, List<AnnouncementScheduleResponse> schedules,
             List<AnnouncementAttachmentResponse> attachments, List<SupplyRowResponse> supplyRows,
             CompetitionResponse competition, List<ApplicationScheduleResponse> applicationSchedules,
-            LhRevisionResponse revision, boolean supplyConfirmed
+            AnnouncementRevisionResponse revision, boolean supplyConfirmed
     ) {
         this(announcementId, publicationType, correctionOrCancellationReason, applicationStatus, rentalType,
                 recruitmentType, title, regionNames, agency, publishedAt, applicationStartAt, applicationEndAt, dDay,

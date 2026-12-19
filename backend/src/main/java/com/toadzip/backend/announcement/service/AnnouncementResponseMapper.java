@@ -8,11 +8,11 @@ import com.toadzip.backend.announcement.dto.response.AgencyResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementAttachmentResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListItemResponse;
+import com.toadzip.backend.announcement.dto.response.AnnouncementRevisionResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementScheduleResponse;
 import com.toadzip.backend.announcement.dto.response.ApplicationScheduleResponse;
 import com.toadzip.backend.announcement.dto.response.CompetitionResponse;
 import com.toadzip.backend.announcement.dto.response.HousingTypeResponse;
-import com.toadzip.backend.announcement.dto.response.LhRevisionResponse;
 import com.toadzip.backend.announcement.dto.response.ReceptionPlaceResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyComplexResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
@@ -196,14 +196,14 @@ final class AnnouncementResponseMapper {
                 schedule.getStartTime(), schedule.getEndTime(), schedule.getSourceUrl(), schedule.getSourcePage());
     }
 
-    private LhRevisionResponse revisionResponse(Announcement announcement) {
+    private AnnouncementRevisionResponse revisionResponse(Announcement announcement) {
         if (announcement.getRevisionEvidenceUrl() == null) {
             return null;
         }
         SourceKey previousSource = announcement.previousFollowedSource();
-        return new LhRevisionResponse(announcement.getPreviousAnnouncement().getId(),
-                previousSource == null ? null : previousSource.idOf(AgencyCode.LH),
-                announcement.followedSource().idOf(AgencyCode.LH), announcement.getRevisionEvidenceUrl());
+        return new AnnouncementRevisionResponse(announcement.getPreviousAnnouncement().getId(),
+                previousSource == null ? null : previousSource.value(), announcement.followedSource().value(),
+                announcement.getRevisionEvidenceUrl());
     }
 
     private AgencyResponse agencyResponse(AgencyCode agencyCode) {
