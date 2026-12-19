@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
 import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportRequest;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
@@ -424,7 +426,7 @@ class LhSupplyAreaCorrectionIntegrationTest {
         publish(PAN_ID);
         details(PAN_ID);
         refinement.refineAll();
-        long id = announcements.findAllFollowingLhPan(PAN_ID).getFirst().getId();
+        long id = followingLhPan(PAN_ID).getFirst().getId();
         var workspace = supplyCorrections.workspace(id);
         assertThat(workspace.sheet().housingTypes()).isEmpty();
         SupplySheetInput sheet = SupplySheetInputs.of(workspace.sheet());
@@ -502,5 +504,10 @@ class LhSupplyAreaCorrectionIntegrationTest {
 
     private LhAnnouncementRequest request(String panId) {
         return new LhAnnouncementRequest(panId, "03", "06", "10", "063");
+    }
+
+    /** 그 LH 공고 ID를 원천 키로 따르는 공고. */
+    private List<Announcement> followingLhPan(String panId) {
+        return announcements.findAllFollowing(SourceKey.of(AgencyCode.LH, panId).value());
     }
 }

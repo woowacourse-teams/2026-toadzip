@@ -5,12 +5,16 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
+import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogSourceReader;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQueryApiRepository;
@@ -32,7 +36,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogSourceReader;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -90,7 +93,7 @@ class LhOnlyAnnouncementSyncIntegrationTest {
         assertThat(result.status()).isEqualTo(DataPipelineExecutionStatus.COMPLETED);
         assertThat(result.completedSteps()).containsExactly(
                 "LH 공고 목록 수집", "LH 공고 수집·정제");
-        assertThat(announcements.findAllFollowingLhPan("P-LH-ONLY")).singleElement().satisfies(announcement ->
+        assertThat(followingLhPan("P-LH-ONLY")).singleElement().satisfies(announcement ->
                 assertThat(announcement.getSourceAnnouncementIdentifier()).isEqualTo("LH:P-LH-ONLY"));
         assertThat(count("SELECT COUNT(*) FROM myhome_announcement_source_rows")).isEqualTo(myHomeRows);
         assertThat(count("SELECT COUNT(*) FROM source_collection_records WHERE source = 'MYHOME_ANNOUNCEMENT'"))
@@ -129,8 +132,8 @@ class LhOnlyAnnouncementSyncIntegrationTest {
         assertThat(result.status()).isEqualTo(DataPipelineExecutionStatus.COMPLETED_WITH_SKIPS);
         // 상세를 못 받은 묶음은 정제 대상에도 넣지 않는다.
         assertThat(result.skippedSteps().getFirst().serverResponse().toString()).contains("targetCount=1");
-        assertThat(announcements.findAllFollowingLhPan("P-A")).hasSize(1);
-        assertThat(announcements.findAllFollowingLhPan("P-B")).isEmpty();
+        assertThat(followingLhPan("P-A")).hasSize(1);
+        assertThat(followingLhPan("P-B")).isEmpty();
         assertThat(count("SELECT COUNT(*) FROM pending_collection_targets WHERE target_key LIKE '%P-B%'")).isPositive();
     }
 
@@ -158,8 +161,8 @@ class LhOnlyAnnouncementSyncIntegrationTest {
         task.get().run();
 
         assertThat(query.find(accepted.executionId()).status()).isEqualTo(DataPipelineExecutionStatus.FAILED);
-        assertThat(announcements.findAllFollowingLhPan("P-A")).hasSize(1);
-        assertThat(announcements.findAllFollowingLhPan("P-B")).isEmpty();
+        assertThat(followingLhPan("P-A")).hasSize(1);
+        assertThat(followingLhPan("P-B")).isEmpty();
         assertThat(count("SELECT COUNT(*) FROM pending_collection_targets WHERE target_key LIKE '%P-B%'")).isPositive();
     }
 
@@ -194,7 +197,7 @@ class LhOnlyAnnouncementSyncIntegrationTest {
         assertThat(result.failure().serverResponse()).as(String.valueOf(result.failure())).isNotNull();
         assertThat(result.failure().serverResponse().toString()).contains("lh-announcement-detail", "failed=1");
         assertThat(count("SELECT COUNT(*) FROM lh_announcement_query_sources")).isPositive();
-        assertThat(announcements.findAllFollowingLhPan("P-A")).isEmpty();
+        assertThat(followingLhPan("P-A")).isEmpty();
     }
 
     @Test
@@ -218,7 +221,7 @@ class LhOnlyAnnouncementSyncIntegrationTest {
         var result = query.find(accepted.executionId());
         // 묶음으로 수집한 P-A와, 수집 대상이 아니라 마무리에서 정제한 P-OLD가 정제 대상이다(P-OLD는 원천이 없어 보류).
         assertThat(result.completedStepResults().getLast().report().toString()).contains("targetCount=2");
-        assertThat(announcements.findAllFollowingLhPan("P-A")).hasSize(1);
+        assertThat(followingLhPan("P-A")).hasSize(1);
     }
 
     private Entry endedEntry(String panId, String name, LocalDate closing) {
@@ -249,5 +252,10 @@ class LhOnlyAnnouncementSyncIntegrationTest {
 
     private JsonNode json(String payload) {
         return JsonMapper.builder().build().readTree(payload);
+    }
+
+    /** 그 LH 공고 ID를 원천 키로 따르는 공고. */
+    private List<Announcement> followingLhPan(String panId) {
+        return announcements.findAllFollowing(SourceKey.of(AgencyCode.LH, panId).value());
     }
 }

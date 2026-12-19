@@ -297,7 +297,7 @@ public class Announcement {
             AgencyAnnouncementSnapshot source) {
         Announcement announcement = createUnconfirmed(key.value(), source.name(), provider, source.postedDate(),
                 source.originalUrl());
-        announcement.observeSource(source);
+        announcement.observeSource(source, false);
         return announcement;
     }
 
@@ -428,13 +428,16 @@ public class Announcement {
      * 기관 원천 값을 관찰한다. 규칙은 기관마다 같다. 휴지통 공고는 바꾸지 않는다. 원천을 따르는 상태(미확정)면 원천이 알려 준 기본정보·유형을
      * 따르고, 일정을 주는 원천이면 일정 전체를 따른다(못 읽은 값은 비운다). 관리자가 일정을 확인했으면 일정은 지키고 다르면 원천 검토로 알린다.
      * 확정 상태면 덮지 않고 원천이 알려 준 값이 다르면 원천 검토로 알린다. 정정 사유는 상태와 관계없이 관리자가 고치지 않고 정정 증빙으로 정하지
-     * 않았으면 원천을 따른다. 마지막에 원천 지문을 남겨, 관리자나 자동 공개가 확인한 원천과 같으면 원천 검토 표시를 다시 끈다. 원천이 주는
-     * 다른 행(LH 일정 행)의 차이는 이 호출 전에 {@link #requireSourceReview}로 남겨야 같은 지문 확인이 함께 적용된다. 값을 바꿨으면 true다(정정
-     * 사유는 세지 않는다).
+     * 않았으면 원천을 따른다. 원천이 공고에 딸린 행(일정 행 등)도 주는 기관이면 정제가 그 행을 먼저 맞추고, 원천을 따르지 않는 공고가 지키는
+     * 행이 원천과 달랐으면(keptRowsDiffer) 원천 검토로 알린다. 마지막에 원천 지문을 남겨, 관리자나 자동 공개가 확인한 원천과 같으면 원천 검토
+     * 표시를 다시 끈다. 값을 바꿨으면 true다(정정 사유는 세지 않는다).
      */
-    public boolean observeSource(AgencyAnnouncementSnapshot source) {
+    public boolean observeSource(AgencyAnnouncementSnapshot source, boolean keptRowsDiffer) {
         if (adminDeleted) {
             return false;
+        }
+        if (keptRowsDiffer) {
+            sourceObservation.requireReview();
         }
         boolean changed = followSource(source);
         sourceObservation.observe(source.fingerprintValues());
@@ -548,8 +551,8 @@ public class Announcement {
     }
 
     /**
-     * LH 공고목록과 SH·GH 게시판에는 정정·취소공고와 원공고를 잇는 값이 없어 정제가 공고명으로 찾은 원공고에 잇는다. 이미 이어졌거나
-     * 관리자가 기본정보를 고쳤거나 휴지통인 공고는 바꾸지 않는다. 원공고가 LH 공고가 아니면 이전 LH 공고 ID는 비어 있다.
+     * 기관 원천에는 정정·취소공고와 원공고를 잇는 값이 없어 정제가 공고명으로 찾은 원공고에 잇는다. 이미 이어졌거나 관리자가 기본정보를
+     * 고쳤거나 휴지통인 공고는 바꾸지 않는다. 이전 공고가 따르던 원천을 함께 남긴다.
      */
     public boolean linkRevision(Announcement previous, AnnouncementPublicationType revisionType) {
         if (revisionType == AnnouncementPublicationType.ORIGINAL || previous == null || previous == this) {
@@ -566,13 +569,6 @@ public class Announcement {
         previousSourceAnnouncementIdentifier = previous.getSourceAnnouncementIdentifier();
         followedSource.recordPrevious(previous.followedSource());
         return true;
-    }
-
-    /** 원천이 바꾸지 않는 행(확정 공고의 LH 일정 등)이 원천과 달라졌음을 남긴다. 휴지통 공고는 표시하지 않는다. */
-    public void requireSourceReview() {
-        if (!adminDeleted) {
-            sourceObservation.requireReview();
-        }
     }
 
     // ---- 보정: 관리자·공고문 확정 ----

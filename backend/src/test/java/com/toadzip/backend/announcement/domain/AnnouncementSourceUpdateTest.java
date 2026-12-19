@@ -19,7 +19,7 @@ class AnnouncementSourceUpdateTest {
         List<ReceptionPlace> places = announcement.getReceptionPlaces();
         AgencyAnnouncementSnapshot changed = changedSnapshot();
 
-        assertThat(announcement.observeSource(changed)).isTrue();
+        assertThat(announcement.observeSource(changed, false)).isTrue();
 
         assertThat(announcement.getName()).isEqualTo("변경 공고명");
         assertThat(announcement.getRecruitmentType()).isEqualTo(RecruitmentType.WAITLIST);
@@ -27,7 +27,7 @@ class AnnouncementSourceUpdateTest {
         assertThat(announcement.getApplicationEndDate()).isEqualTo(LocalDate.of(2026, 8, 15));
         assertThat(announcement.getOriginalUrl()).isEqualTo("https://example.com/announcements/changed");
         assertThat(announcement.getReceptionPlaces()).isEqualTo(places);
-        assertThat(announcement.observeSource(changed)).isFalse();
+        assertThat(announcement.observeSource(changed, false)).isFalse();
         assertThat(announcement.isSourceReviewRequired()).isFalse();
     }
 
@@ -36,7 +36,7 @@ class AnnouncementSourceUpdateTest {
         Announcement announcement = announcement("기존 공고명");
         announcement.confirmSupply(FIXED_NOW);
 
-        assertThat(announcement.observeSource(changedSnapshot())).isFalse();
+        assertThat(announcement.observeSource(changedSnapshot(), false)).isFalse();
 
         assertThat(announcement.getName()).isEqualTo("기존 공고명");
         assertThat(announcement.getApplicationEndDate()).isEqualTo(LocalDate.of(2026, 8, 14));
@@ -49,11 +49,11 @@ class AnnouncementSourceUpdateTest {
         ReceptionPlace visit = ReceptionPlace.create("견본주택", ReceptionMethod.VISIT, "서울시 1", null, null);
         Announcement announcement = announcement("기존 공고명", List.of(online, visit));
 
-        announcement.observeSource(reasonOnly("접수 기간 정정"));
+        announcement.observeSource(reasonOnly("접수 기간 정정"), false);
 
         assertThat(announcement.getCorrectionCancellationReason()).isEqualTo("접수 기간 정정");
         assertThat(announcement.getReceptionPlaces()).containsExactly(online, visit);
-        announcement.observeSource(reasonOnly(null));
+        announcement.observeSource(reasonOnly(null), false);
         assertThat(announcement.getCorrectionCancellationReason()).isEqualTo("접수 기간 정정");
     }
 
@@ -75,10 +75,10 @@ class AnnouncementSourceUpdateTest {
         Announcement announcement = announcement("기존 공고명");
         announcement.confirmSupply(FIXED_NOW);
 
-        assertThat(announcement.observeSource(reasonOnly(null))).isFalse();
+        assertThat(announcement.observeSource(reasonOnly(null), false)).isFalse();
         assertThat(announcement.isSourceReviewRequired()).isFalse();
 
-        announcement.observeSource(reasonOnly("접수 기간 정정"));
+        announcement.observeSource(reasonOnly("접수 기간 정정"), false);
         assertThat(announcement.getCorrectionCancellationReason()).isEqualTo("접수 기간 정정");
         assertThat(announcement.isSourceReviewRequired()).isFalse();
     }
@@ -86,15 +86,15 @@ class AnnouncementSourceUpdateTest {
     @Test
     void 자동_공개가_공고문으로_값을_정한_뒤에는_같은_원천과의_차이로_원천_확인을_남기지_않고_원천이_바뀌면_켠다() {
         Announcement announcement = announcement("기존 공고명");
-        announcement.observeSource(fingerprintOnly("접수 8월 10일"));
+        announcement.observeSource(fingerprintOnly("접수 8월 10일"), false);
         announcement.acknowledgeSourceAsOfNotice();
         announcement.confirmSupply(FIXED_NOW);
 
         // 기관 값이 저장값과 달라 켠 원천 확인도 같은 관찰에서 남긴 지문이 확인한 원천과 같으면 다시 끈다.
-        assertThat(announcement.observeSource(changedSnapshot("접수 8월 10일"))).isFalse();
+        assertThat(announcement.observeSource(changedSnapshot("접수 8월 10일"), false)).isFalse();
         assertThat(announcement.isSourceReviewRequired()).isFalse();
 
-        announcement.observeSource(changedSnapshot("접수 8월 12일"));
+        announcement.observeSource(changedSnapshot("접수 8월 12일"), false);
 
         assertThat(announcement.isSourceReviewRequired()).isTrue();
     }
@@ -103,18 +103,15 @@ class AnnouncementSourceUpdateTest {
     void 관리자가_확인한_원천과_같은_원천이면_정제가_켠_원천_확인을_다시_끄고_원천이_바뀌면_다시_켠다() {
         Announcement announcement = announcement("기존 공고명");
         announcement.confirmSupply(FIXED_NOW);
-        announcement.requireSourceReview();
-        announcement.observeSource(fingerprintOnly("접수 8월 10일"));
+        announcement.observeSource(fingerprintOnly("접수 8월 10일"), true);
 
-        // 원천이 바꾸지 않는 행(LH 일정 행)의 차이는 원천 관찰 전에 남기고, 관찰이 남긴 지문으로 함께 판단한다.
+        // 원천을 따르지 않는 공고가 지키는 행의 차이(keptRowsDiffer)도 관찰이 남긴 지문으로 함께 판단한다.
         announcement.acknowledgeSourceReview(FIXED_NOW);
-        announcement.requireSourceReview();
-        announcement.observeSource(fingerprintOnly("접수 8월 10일"));
+        announcement.observeSource(fingerprintOnly("접수 8월 10일"), true);
 
         assertThat(announcement.isSourceReviewRequired()).isFalse();
 
-        announcement.requireSourceReview();
-        announcement.observeSource(fingerprintOnly("접수 8월 12일"));
+        announcement.observeSource(fingerprintOnly("접수 8월 12일"), true);
 
         assertThat(announcement.isSourceReviewRequired()).isTrue();
     }

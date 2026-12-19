@@ -65,7 +65,7 @@ class AnnouncementReleaseStatusTest {
         Announcement announcement = unconfirmed();
         announcement.observeSource(new AgencyAnnouncementSnapshot(null, null, null, RentalType.HAPPY_HOUSING, null,
                 new AgencyAnnouncementSnapshot.Schedule(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14),
-                        LocalDate.of(2026, 9, 1)), null, List.of()));
+                        LocalDate.of(2026, 9, 1)), null, List.of()), false);
 
         assertThat(announcement.getApplicationStartDate()).isNotNull();
         assertThat(announcement.getApplicationEndDate()).isNotNull();
@@ -132,7 +132,8 @@ class AnnouncementReleaseStatusTest {
             default -> fixture.build();
         };
         if (state.equals("SOURCE_REVIEW")) {
-            announcement.requireSourceReview();
+            announcement.observeSource(new AgencyAnnouncementSnapshot(null, null, null, null, null, null, null,
+                    List.of()), true);
         }
 
         assertThat(announcement.allowsAutoPublication()).isEqualTo(allowed);

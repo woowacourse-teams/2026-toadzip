@@ -3,7 +3,6 @@ package com.toadzip.backend.announcement.repository;
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementLifecycle;
-import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
@@ -42,11 +41,6 @@ public interface AnnouncementRepository extends JpaRepository<Announcement, Long
             WHERE announcement.followedSource.key = :followedSourceKey ORDER BY announcement.id
             """)
     List<Announcement> findAllFollowing(@Param("followedSourceKey") String followedSourceKey);
-
-    /** 같은 LH 공고를 따르는 공고. 휴지통이 아닌 가장 작은 ID가 LH 공고 정제를 이어받는다. */
-    default List<Announcement> findAllFollowingLhPan(String panId) {
-        return findAllFollowing(SourceKey.of(AgencyCode.LH, panId).value());
-    }
 
     /**
      * 정정·취소공고가 이을 수 있는 같은 기관의 이전 공고 후보다. 휴지통 공고와 정정공고 자신, 정정공고보다 늦게 올라온 공고는 빼고, 이미

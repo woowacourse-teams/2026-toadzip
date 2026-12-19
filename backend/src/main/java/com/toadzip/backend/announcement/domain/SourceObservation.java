@@ -21,7 +21,7 @@ public class SourceObservation {
     @ColumnDefault("false")
     private boolean sourceReviewRequired;
 
-    /** 마지막 정제가 본 기관 원천(기본 정보·LH 일정)의 지문이다. */
+    /** 마지막 정제가 본 기관 원천(기본 정보·원천 행)의 지문이다. */
     @Column(length = 64)
     private String sourceFingerprint;
 

@@ -11,7 +11,7 @@ import java.util.List;
  *
  * @param schedule 원천이 일정을 읽는 기관이면 읽은 일정이고, 일정을 주지 않는 원천이면 null이다.
  * @param correctionReason 원천이 준 정정·취소 사유. 없으면 null이다.
- * @param fingerprintValues 원천 지문을 만드는 값. 이번 정제가 본 원천 값(스냅숏 밖 LH 일정 행 포함)이고, 공고 값으로 채운 값은 넣지 않는다.
+ * @param fingerprintValues 원천 지문을 만드는 값. 이번 정제가 본 원천 값(스냅숏 밖 원천 행 포함)이고, 공고 값으로 채운 값은 넣지 않는다.
  *     {@link Announcement#observeSource}가 원천 값을 반영한 뒤 지문으로 남긴다.
  */
 public record AgencyAnnouncementSnapshot(
