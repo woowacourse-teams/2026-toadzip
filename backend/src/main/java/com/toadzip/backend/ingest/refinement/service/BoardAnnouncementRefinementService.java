@@ -32,7 +32,7 @@ public class BoardAnnouncementRefinementService {
         IngestExecutionScope.requireHeld();
         // 게시판 원천의 키는 그대로 공고 원천 키다.
         return new Run<>(source, runner.begin(source.translator().agency(), source.sourceKey(),
-                UnaryOperator.identity(), () -> { }));
+                UnaryOperator.identity()));
     }
 
     public final class Run<S> {

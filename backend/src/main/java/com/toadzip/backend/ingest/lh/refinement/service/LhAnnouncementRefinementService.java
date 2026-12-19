@@ -80,13 +80,10 @@ public class LhAnnouncementRefinementService {
         private final LhAnnouncementComplexLinker.Tally complexes = new LhAnnouncementComplexLinker.Tally();
         private final Set<String> refinedPanIds = new HashSet<>();
         private LhComplexIndex index;
-        /** 지금 정제 중인 공고의 준비 단지 집계. 커밋된 뒤에만 실행 집계에 합친다. */
-        private LhAnnouncementComplexLinker.Tally attemptComplexes;
 
         private Run(boolean reportProgress) {
             AgencyRefinementRun<LhAnnouncementCatalogSourceView> started = runner.begin(AgencyCode.LH,
-                    LhAnnouncementCatalogSourceView::getSourceKey, LhAnnouncementRefinementService::announcementKey,
-                    () -> complexes.add(attemptComplexes));
+                    LhAnnouncementCatalogSourceView::getSourceKey, LhAnnouncementRefinementService::announcementKey);
             run = reportProgress ? started.reportingProgress() : started;
         }
 
@@ -179,7 +176,9 @@ public class LhAnnouncementRefinementService {
             if (index == null) {
                 index = LhComplexIndex.of(housingComplexes.findAll());
             }
-            attemptComplexes = new LhAnnouncementComplexLinker.Tally();
+            // 이 공고의 준비 단지 집계는 커밋된 뒤에만 실행 집계에 합친다.
+            LhAnnouncementComplexLinker.Tally attemptComplexes = new LhAnnouncementComplexLinker.Tally();
+            attempt.afterCommit(() -> complexes.add(attemptComplexes));
             return refiner.refine(target, index, attempt, attemptComplexes);
         }
 

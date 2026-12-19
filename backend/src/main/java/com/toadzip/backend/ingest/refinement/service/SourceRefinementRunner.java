@@ -35,12 +35,10 @@ public class SourceRefinementRunner {
      *
      * @param failureKey 실패 기록에 쓰는 원천 키
      * @param announcementKey 실패 기록의 원천 키에서 그 원천을 따르는 공고의 원천 키를 만든다
-     * @param committed 원천 하나의 정제가 커밋될 때마다 부른다. 커밋된 원천만 세는 기관 집계가 쓴다
      */
     public <S> AgencyRefinementRun<S> begin(AgencyCode agency, Function<S, String> failureKey,
-            UnaryOperator<String> announcementKey, Runnable committed) {
-        return new AgencyRefinementRun<>(
-                begin(agency.name() + " 공고 정제", agency, announcementKey), failureKey, committed);
+            UnaryOperator<String> announcementKey) {
+        return new AgencyRefinementRun<>(begin(agency.name() + " 공고 정제", agency, announcementKey), failureKey);
     }
 
     SourceRefinementRun begin(String label, AgencyCode provider, UnaryOperator<String> announcementKey) {

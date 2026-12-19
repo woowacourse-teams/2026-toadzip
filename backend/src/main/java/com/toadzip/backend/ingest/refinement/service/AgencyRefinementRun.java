@@ -22,16 +22,13 @@ public final class AgencyRefinementRun<S> {
 
     private final SourceRefinementRun run;
     private final Function<S, String> failureKey;
-    private final Runnable committed;
     private final RevisionTally revisions = new RevisionTally();
     /** 지금 정제 중인 원천의 집계. 커밋된 뒤에만 실행 집계에 합친다. */
     private RefinementAttempt attempt;
 
-    AgencyRefinementRun(SourceRefinementRun run, Function<S, String> failureKey,
-            Runnable committed) {
+    AgencyRefinementRun(SourceRefinementRun run, Function<S, String> failureKey) {
         this.run = run;
         this.failureKey = failureKey;
-        this.committed = committed;
     }
 
     /** 원천 하나를 마칠 때마다 실행 진행률에 알린다. 정제할 원천 수를 미리 알리는 전체 정제가 쓴다. */
@@ -75,7 +72,7 @@ public final class AgencyRefinementRun<S> {
 
     private void commit() {
         revisions.commit(attempt);
-        committed.run();
+        attempt.committed();
     }
 
     /** 이번 실행의 정제 실패를 실패 목록에 맞춘다. everyRequestRead는 수집이 모든 요청을 실패 없이 읽었는지다. */
