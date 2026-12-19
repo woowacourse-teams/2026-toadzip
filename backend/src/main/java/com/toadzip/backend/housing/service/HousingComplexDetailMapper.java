@@ -1,10 +1,10 @@
 package com.toadzip.backend.housing.service;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.dto.response.BasicRentalConditionResponse;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -207,14 +207,8 @@ public class HousingComplexDetailMapper {
     }
 
     private Integer dDay(CurrentAnnouncementRow row, LocalDate today) {
-        if (row.confirmedApplicationEndDate() == null || "CONDITIONAL".equals(row.applicationStatus())
-                || "CANCELLED".equals(row.applicationStatus()) || "CLOSED".equals(row.applicationStatus())) {
-            return null;
-        }
-        if ("BEFORE_APPLICATION".equals(row.applicationStatus())) {
-            return Math.toIntExact(ChronoUnit.DAYS.between(today, row.applicationStartAt()));
-        }
-        return Math.toIntExact(ChronoUnit.DAYS.between(today, row.confirmedApplicationEndDate()));
+        return ApplicationStatus.dDay(row.applicationStatus(), today, row.applicationStartAt(),
+                row.confirmedApplicationEndDate());
     }
 
     private Long toLongExact(BigDecimal value) {

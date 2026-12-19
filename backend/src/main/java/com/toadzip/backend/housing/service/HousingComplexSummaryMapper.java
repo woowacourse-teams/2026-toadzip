@@ -1,8 +1,9 @@
 package com.toadzip.backend.housing.service;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -97,15 +98,8 @@ public class HousingComplexSummaryMapper {
     }
 
     private Integer dDay(ComplexSummaryRow row, LocalDate today, String applicationStatus) {
-        LocalDate applicationEndDate = row.confirmedApplicationEndDate();
-        if (applicationEndDate == null || "CANCELLED".equals(applicationStatus)
-                || "CLOSED".equals(applicationStatus) || "CONDITIONAL".equals(applicationStatus)) {
-            return null;
-        }
-        if ("BEFORE_APPLICATION".equals(applicationStatus)) {
-            return Math.toIntExact(ChronoUnit.DAYS.between(today, row.applicationStartDate()));
-        }
-        return Math.toIntExact(ChronoUnit.DAYS.between(today, applicationEndDate));
+        return ApplicationStatus.dDay(applicationStatus, today, row.applicationStartDate(),
+                row.confirmedApplicationEndDate());
     }
 
     private Long toLongExact(BigDecimal value) {
