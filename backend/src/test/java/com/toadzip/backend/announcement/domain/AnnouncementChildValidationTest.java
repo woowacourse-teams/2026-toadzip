@@ -3,14 +3,16 @@ package com.toadzip.backend.announcement.domain;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import java.util.List;
 
 class AnnouncementChildValidationTest {
 

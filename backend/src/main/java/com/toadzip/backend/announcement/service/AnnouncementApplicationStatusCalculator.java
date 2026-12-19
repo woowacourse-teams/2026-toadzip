@@ -3,13 +3,13 @@ package com.toadzip.backend.announcement.service;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ApplicationStatus;
-import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
-import com.toadzip.backend.announcement.domain.ApplicationScheduleState;
-import java.util.List;
-import java.util.Comparator;
-import java.util.Optional;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 @Component

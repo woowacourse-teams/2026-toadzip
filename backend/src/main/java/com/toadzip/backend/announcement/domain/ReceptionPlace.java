@@ -2,6 +2,7 @@ package com.toadzip.backend.announcement.domain;
 
 import static lombok.AccessLevel.PROTECTED;
 
+import com.toadzip.backend.announcement.persistence.ReceptionMethodConverter;
 import com.toadzip.backend.global.persistence.LegacyEnumVarcharJdbcType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;

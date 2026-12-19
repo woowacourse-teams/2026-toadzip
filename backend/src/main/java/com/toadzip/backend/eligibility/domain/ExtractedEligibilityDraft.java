@@ -1,7 +1,7 @@
 package com.toadzip.backend.eligibility.domain;
 
-import com.toadzip.backend.announcement.domain.AnnouncementSupplyTarget;
-import com.toadzip.backend.announcement.domain.SupplyTargetGroup;
+import com.toadzip.backend.announcement.supply.domain.AnnouncementSupplyTarget;
+import com.toadzip.backend.announcement.supply.domain.SupplyTargetGroup;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.AccessMode;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.ApplicantKind;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.ApplicationOption;

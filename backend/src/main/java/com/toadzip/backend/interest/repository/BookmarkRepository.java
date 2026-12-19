@@ -1,6 +1,6 @@
 package com.toadzip.backend.interest.repository;
 
-import com.toadzip.backend.announcement.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 import com.toadzip.backend.interest.domain.BookmarkType;
 import com.toadzip.backend.interest.dto.BookmarkResponse;
 import java.time.LocalDate;

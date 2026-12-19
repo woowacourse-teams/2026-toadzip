@@ -1,9 +1,9 @@
 package com.toadzip.backend.ingest.lh.refinement.service;
 
+import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
+import com.toadzip.backend.announcement.complex.domain.ComplexLinkMethod;
+import com.toadzip.backend.announcement.complex.repository.AgencyComplexRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AgencyComplex;
-import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
-import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;

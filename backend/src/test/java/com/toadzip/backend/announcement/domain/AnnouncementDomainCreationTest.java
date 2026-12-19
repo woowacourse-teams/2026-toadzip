@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
@@ -13,10 +17,10 @@ import java.lang.reflect.Method;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import java.util.List;
 
 class AnnouncementDomainCreationTest {
 

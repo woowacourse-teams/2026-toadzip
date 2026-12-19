@@ -1,19 +1,20 @@
 package com.toadzip.backend.announcement.repository;
 
-import com.toadzip.backend.housing.dto.request.AdminSearch;
+import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
-import com.toadzip.backend.announcement.domain.AnnouncementHousingComplex;
 import com.toadzip.backend.announcement.domain.AnnouncementLifecycle;
 import com.toadzip.backend.announcement.domain.AnnouncementProcessingStage;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.domain.AnnouncementSort;
-import com.toadzip.backend.announcement.domain.ApplicationScheduleState;
 import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.ClosedAnnouncementFollowUp;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.dto.request.AdminSearch;
 import com.toadzip.backend.region.domain.RegionCode;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;

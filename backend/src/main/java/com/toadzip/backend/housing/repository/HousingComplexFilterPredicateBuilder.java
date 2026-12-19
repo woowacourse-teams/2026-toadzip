@@ -1,5 +1,9 @@
 package com.toadzip.backend.housing.repository;
 
+import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
+import com.toadzip.backend.announcement.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import com.toadzip.backend.region.domain.RegionCode;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -11,10 +15,6 @@ import java.util.StringJoiner;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
-import com.toadzip.backend.announcement.repository.AnnouncementComplexLinkSql;
-import com.toadzip.backend.announcement.repository.ApplicationScheduleSql;
-import com.toadzip.backend.global.persistence.LegacyStoredValue;
 
 @Component
 final class HousingComplexFilterPredicateBuilder {

@@ -2,8 +2,8 @@ package com.toadzip.backend;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.toadzip.backend.announcement.configuration.AnnouncementAutomationProperties;
-import com.toadzip.backend.announcement.domain.PdfExtractionInput.PublicationMode;
+import com.toadzip.backend.correction.automation.configuration.AnnouncementAutomationProperties;
+import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.PublicationMode;
 import com.toadzip.backend.ingest.collection.configuration.BoardAnnouncementProperties;
 import com.toadzip.backend.ingest.collection.configuration.ExternalDataIngestProperties;
 import com.toadzip.backend.ingest.collection.configuration.IngestAutoCollectionProperties;

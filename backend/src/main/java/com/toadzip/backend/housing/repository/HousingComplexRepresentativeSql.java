@@ -1,6 +1,6 @@
 package com.toadzip.backend.housing.repository;
 
-import com.toadzip.backend.announcement.repository.AnnouncementComplexLinkSql;
+import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
 
 final class HousingComplexRepresentativeSql {
 

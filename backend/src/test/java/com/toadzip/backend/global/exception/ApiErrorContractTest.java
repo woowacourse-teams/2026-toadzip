@@ -6,17 +6,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.toadzip.backend.announcement.exception.AnnouncementEligibilityUnavailableException;
-import com.toadzip.backend.announcement.exception.AnnouncementImportDuplicatedException;
+import com.toadzip.backend.announcement.attachment.exception.AttachmentUnavailableException;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
-import com.toadzip.backend.announcement.exception.AttachmentUnavailableException;
-import com.toadzip.backend.announcement.exception.CorrectionDraftTooLargeException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementCursorException;
-import com.toadzip.backend.announcement.exception.InvalidAnnouncementImportException;
-import com.toadzip.backend.announcement.exception.InvalidAnnouncementPdfException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
-import com.toadzip.backend.announcement.exception.PdfExtractionInProgressException;
-import com.toadzip.backend.announcement.exception.PdfExtractionJobNotFoundException;
+import com.toadzip.backend.announcement.registration.exception.AnnouncementImportDuplicatedException;
+import com.toadzip.backend.announcement.registration.exception.InvalidAnnouncementImportException;
+import com.toadzip.backend.correction.apply.exception.AnnouncementEligibilityUnavailableException;
+import com.toadzip.backend.correction.draft.exception.CorrectionDraftTooLargeException;
+import com.toadzip.backend.correction.extraction.exception.InvalidAnnouncementPdfException;
+import com.toadzip.backend.correction.extraction.exception.PdfExtractionInProgressException;
+import com.toadzip.backend.correction.extraction.exception.PdfExtractionJobNotFoundException;
 import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.exception.AdminDataStaleException;
@@ -41,10 +41,10 @@ import com.toadzip.backend.interest.exception.InvalidNotificationInterestExcepti
 import com.toadzip.backend.interest.exception.NotificationInterestConflictException;
 import com.toadzip.backend.interest.exception.NotificationMemberMissingException;
 import com.toadzip.backend.interest.exception.NotificationSettingsConflictException;
+import com.toadzip.backend.location.exception.AddressLookupException;
 import com.toadzip.backend.notification.exception.InvalidNotificationRequestException;
 import com.toadzip.backend.notification.exception.NotificationDeviceConflictException;
 import com.toadzip.backend.notification.exception.NotificationNotFoundException;
-import com.toadzip.backend.location.exception.AddressLookupException;
 import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import com.toadzip.backend.region.exception.InvalidRegionCodeException;

@@ -1,9 +1,9 @@
 package com.toadzip.backend.announcement.fixture;
 
-import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.announcement.domain.SupplyQuota;
-import com.toadzip.backend.announcement.dto.correction.SupplySheetInput;
-import com.toadzip.backend.announcement.dto.correction.SupplySheetView;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyQuota;
+import com.toadzip.backend.announcement.supply.dto.SupplySheetInput;
+import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;

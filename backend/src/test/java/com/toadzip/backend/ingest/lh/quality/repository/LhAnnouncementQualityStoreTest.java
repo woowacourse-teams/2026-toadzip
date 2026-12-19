@@ -2,13 +2,13 @@ package com.toadzip.backend.ingest.lh.quality.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.announcement.domain.SupplySheetSeed;
-import com.toadzip.backend.announcement.service.AnnouncementSupplies;
+import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
+import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.fixture.repository.CollectedSourceRows;
-import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementWindowProperties;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogSourceReader;
+import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementWindowProperties;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectedAtReader;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectionProgressStore;

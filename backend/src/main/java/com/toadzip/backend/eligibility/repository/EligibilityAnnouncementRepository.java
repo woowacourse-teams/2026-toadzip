@@ -1,11 +1,7 @@
 package com.toadzip.backend.eligibility.repository;
 
-import com.toadzip.backend.announcement.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 import com.toadzip.backend.eligibility.exception.EligibilityNotFoundException;
-
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Repository;
-
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -14,6 +10,10 @@ import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+
 
 @Repository
 public class EligibilityAnnouncementRepository {

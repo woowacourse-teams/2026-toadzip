@@ -2,8 +2,8 @@ package com.toadzip.backend.ingest.lh.translation;
 
 import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.AnnouncementNameClassification;
-import com.toadzip.backend.announcement.domain.ScheduleType;
 import com.toadzip.backend.announcement.domain.SourceKey;
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
@@ -12,8 +12,8 @@ import com.toadzip.backend.ingest.lh.translation.LhAnnouncementEnrichmentMapper.
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementEnrichmentMapper.LhScheduleData;
 import com.toadzip.backend.ingest.refinement.domain.AgencyAnnouncementTranslation;
 import com.toadzip.backend.ingest.refinement.domain.ComplexHint;
-import com.toadzip.backend.ingest.refinement.domain.RevisionRule.Marker;
 import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
+import com.toadzip.backend.ingest.refinement.domain.RevisionRule.Marker;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementTranslator;
 import java.time.LocalDate;
 import java.time.LocalDateTime;

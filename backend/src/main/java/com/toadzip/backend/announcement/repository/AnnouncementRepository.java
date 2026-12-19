@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.repository;
 
+import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementLifecycle;
 import com.toadzip.backend.announcement.domain.SourceKey;

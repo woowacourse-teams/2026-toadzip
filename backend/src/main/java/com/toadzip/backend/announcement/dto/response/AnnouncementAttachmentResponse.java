@@ -1,6 +1,6 @@
 package com.toadzip.backend.announcement.dto.response;
 
-import com.toadzip.backend.announcement.domain.AttachmentType;
+import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
 
 public record AnnouncementAttachmentResponse(
         long attachmentId,

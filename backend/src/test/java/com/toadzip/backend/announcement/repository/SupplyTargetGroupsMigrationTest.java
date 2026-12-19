@@ -3,7 +3,7 @@ package com.toadzip.backend.announcement.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.toadzip.backend.announcement.domain.SupplyTargetGroup;
+import com.toadzip.backend.announcement.supply.domain.SupplyTargetGroup;
 import com.toadzip.backend.global.config.PostgresTestDatabases;
 import java.nio.file.Files;
 import java.nio.file.Path;

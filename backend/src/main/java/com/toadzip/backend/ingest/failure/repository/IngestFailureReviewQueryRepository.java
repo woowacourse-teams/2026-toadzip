@@ -1,6 +1,6 @@
 package com.toadzip.backend.ingest.failure.repository;
 
-import com.toadzip.backend.announcement.repository.AnnouncementComplexLinkSql;
+import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
 import com.toadzip.backend.ingest.failure.dto.IngestFailureReviewPageResponse;
 import com.toadzip.backend.ingest.failure.dto.IngestFailureReviewPageResponse.Item;
 import com.toadzip.backend.ingest.failure.dto.IngestFailureReviewPageResponse.Product;

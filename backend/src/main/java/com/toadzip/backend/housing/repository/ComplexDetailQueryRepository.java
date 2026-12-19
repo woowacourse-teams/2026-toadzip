@@ -1,8 +1,7 @@
 package com.toadzip.backend.housing.repository;
 
-import com.toadzip.backend.announcement.repository.AnnouncementComplexLinkSql;
-import com.toadzip.backend.announcement.repository.ApplicationScheduleSql;
-
+import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -11,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+
 
 @Repository
 public class ComplexDetailQueryRepository {

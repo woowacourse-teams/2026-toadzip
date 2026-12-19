@@ -1,9 +1,9 @@
 package com.toadzip.backend.announcement.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.toadzip.backend.announcement.domain.SupplyType;
-import java.time.YearMonth;
+import com.toadzip.backend.announcement.supply.domain.SupplyType;
 import java.math.BigDecimal;
+import java.time.YearMonth;
 import java.util.List;
 
 public record SupplyRowResponse(

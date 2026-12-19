@@ -1,7 +1,7 @@
 package com.toadzip.backend.eligibility.service;
 
-import com.toadzip.backend.announcement.dto.response.SavedAnnouncementPdfExtraction;
-import com.toadzip.backend.announcement.service.AnnouncementPdfExtractionService;
+import com.toadzip.backend.correction.extraction.dto.SavedAnnouncementPdfExtraction;
+import com.toadzip.backend.correction.extraction.service.AnnouncementPdfExtractionService;
 import com.toadzip.backend.eligibility.domain.EligibilityContent;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft;

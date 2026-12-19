@@ -1,6 +1,6 @@
 package com.toadzip.backend.privacy.repository;
 
-import com.toadzip.backend.announcement.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 import com.toadzip.backend.interest.domain.NotificationInterestOutcome;
 import com.toadzip.backend.interest.domain.NotificationSettingCommand;
 import com.toadzip.backend.interest.domain.NotificationSettingReceipt;

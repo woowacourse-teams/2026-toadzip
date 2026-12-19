@@ -1,10 +1,10 @@
 package com.toadzip.backend.notification.repository;
 
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.notification.domain.ScheduleReminder;
 import java.sql.ResultSet;
-import java.sql.Timestamp;
-import com.toadzip.backend.announcement.domain.ScheduleType;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
