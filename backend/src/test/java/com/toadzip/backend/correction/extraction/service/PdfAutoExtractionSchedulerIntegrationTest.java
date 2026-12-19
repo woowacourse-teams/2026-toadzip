@@ -485,6 +485,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
             correctionCancelled  | 정정·취소 첨부를 확인하세요.
             correctionAttached   | 정정·취소 첨부를 확인하세요.
             cancellationAttached | 정정·취소 첨부를 확인하세요.
+            noticeRenamed        | 공고문 첨부가 변경되었습니다.
+            applicationClosed    | 접수가 마감되었습니다.
             """)
     void 이미_값이_있거나_작업_뒤에_바뀐_공고는_보류하고_기존_값을_그대로_둔다(String scenario, String reason) {
         Candidate candidate = fixture.candidate();
@@ -492,7 +494,13 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         if (scenario.equals("existingSupplyRows")) {
             unconfirmedSupplyRow(candidate);
         }
-        long job = fixture.succeededJob(candidate, fixture.passedExtraction(candidate));
+        ObjectNode tree = fixture.passedExtraction(candidate);
+        if (scenario.equals("applicationClosed")) {
+            // 공고문이 밝힌 접수 종료일이 이미 지났다. 공고 값이 아니라 공고문 값으로 마감을 본다.
+            tree.withObject("data").withObject("announcement").put("applicationStartDate", TODAY.minusDays(3).toString())
+                    .put("applicationEndDate", TODAY.minusDays(1).toString());
+        }
+        long job = fixture.succeededJob(candidate, tree);
         switch (scenario) {
             case "versionRaised" -> change(id, "version = version + 1");
             // 아래 상태들은 공고 버전을 올리지 않고 컬럼만 바꾼다. 도메인 메서드로 바꾸면 버전이 올라 versionRaised와 같은 이유로
@@ -518,6 +526,9 @@ class PdfAutoExtractionSchedulerIntegrationTest {
                     fixture.attach(candidate.notice(), "정정공고문.pdf", AttachmentType.CORRECTION, 1);
             case "cancellationAttached" ->
                     fixture.attach(candidate.notice(), "취소공고문.pdf", AttachmentType.CANCELLATION, 1);
+            // 추출한 뒤 기관이 고른 공고문 첨부의 파일을 바꿨다. 추출한 문서가 지금 공고문인지 알 수 없다.
+            case "noticeRenamed" -> jdbc.sql("UPDATE announcement_attachments SET file_name = '모집공고문_변경.pdf' "
+                    + "WHERE announcement_id = ?").param(id).update();
             default -> { }
         }
         Map<String, Object> before = announcementRow(id);
