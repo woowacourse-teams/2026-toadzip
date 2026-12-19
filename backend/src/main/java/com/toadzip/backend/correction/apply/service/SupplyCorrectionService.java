@@ -233,17 +233,19 @@ public class SupplyCorrectionService {
      */
     private Map<String, Long> write(Announcement announcement, SupplySheetPlan plan, SupplyCorrection.Request request,
             String actor) {
-        announcement.recordAdminSupplyChange(clock.instant());
+        announcement.recordAdminChange(clock.instant());
         announcements.flush();
         rows.deleteAll(rows.findAllByAnnouncement(announcement).stream().filter(SupplyRow::isAdminExcluded).toList());
         rows.flush();
         var created = createTypes(plan.after(), request);
-        var announcementComplexIds = adminLinks.ensure(announcement, plan, request.sheet().complexes(), actor);
+        var announcementComplexIds = adminLinks.ensure(announcement, plan.after().housingTypes(), plan.links(),
+                request.sheet().complexes(), actor);
         var saved = store.replace(announcement, plan.draft(created, announcementComplexIds));
         Map<String, SupplyRow> written = new LinkedHashMap<>();
         saved.housingTypes().forEach((key, rowId) -> written.put(key, rows.findById(rowId).orElseThrow()));
         adminLinks.apply(plan.links(), written, actor);
-        adminLinks.unlinkEmptied(announcement, plan, announcementComplexIds, actor);
+        adminLinks.unlinkEmptied(announcement, plan.before().housingTypes(), plan.after().housingTypes(),
+                announcementComplexIds, actor);
         announcements.flush();
         List<Long> modified = new ArrayList<>();
         List<Long> unmodified = new ArrayList<>();

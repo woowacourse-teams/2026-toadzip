@@ -120,7 +120,7 @@ public class AnnouncementJsonCorrectionService {
             announcement.reviseByAdmin(incoming(announcement, plan.metadata()), clock.instant());
         }
         complexNames.apply(plan.renames(), id, actor);
-        announcement.recordAdminDocumentReview(clock.instant());
+        announcement.recordAdminChange(clock.instant());
         writeEvents(announcement, plan.preview().schedules());
         writeAttachments(announcement, plan.preview().attachments());
         if (plan.preview().publishes()) {
@@ -152,7 +152,7 @@ public class AnnouncementJsonCorrectionService {
      * 확정 전 공고는 공급표가 비어 있어 같다고 확인해도 확정하지 않는다(공급정보는 계속 비어 보인다).
      */
     private Workspace confirmUnchanged(Announcement announcement, long id, Prepared plan, Request request, String actor) {
-        announcement.recordAdminDocumentReview(clock.instant());
+        announcement.recordAdminChange(clock.instant());
         announcements.flush();
         var after = workspace(id);
         var audit = new LinkedHashMap<String, Object>();

@@ -19,6 +19,7 @@ import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Reque
 import com.toadzip.backend.correction.apply.service.AnnouncementJsonCorrectionService;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.Publication;
+import com.toadzip.backend.correction.publication.domain.AutoPublicationRule;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.PublicationMode;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionJob;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionSource;
@@ -223,7 +224,7 @@ public class PdfPublicationService {
         Publication snapshot = input.publication();
         Announcement announcement = announcements.findByIdForUpdate(id).orElseThrow();
         require(decisions.isLatest(jobId, id) && announcement.getVersion() == snapshot.announcementVersion()
-                && announcement.allowsAutoPublication(),
+                && AutoPublicationRule.allows(announcement),
                 "공고·원천이 변경되었거나 이미 검토 중입니다.");
         // 공고문 날짜로 바꾼 접수·발표일은 기관 값과 다른 채로 남는다. 공고문으로 확인한 차이라 다음 정제가 원천 검토로 다시 알리지
         // 않게 지금 원천을 확인한 것으로 둔다. 보류되면 함께 되돌려진다. 작업실 스냅숏은 공고 버전을 담으므로, 작업실을 읽는

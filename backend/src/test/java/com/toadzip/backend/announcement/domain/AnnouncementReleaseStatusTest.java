@@ -111,34 +111,6 @@ class AnnouncementReleaseStatusTest {
         assertThat(announcement.isPublished()).isFalse();
     }
 
-    /** 자동 공개는 사람이 손대지 않고 확인할 원천 변경이 없는 원공고·정정공고만 공고문으로 값을 정한다. */
-    @ParameterizedTest(name = "{0}: 자동 공개 가능={1}")
-    @CsvSource({
-            "UNTOUCHED,        true",
-            "ADMIN_REVISED,    false",
-            "SUPPLY_CONFIRMED, false",
-            "TRASHED,          false",
-            "SOURCE_REVIEW,    false",
-            "CORRECTION,       true",
-            "CANCELLATION,     false"
-    })
-    void 자동_공개는_사람이_손대지_않고_원천_확인이_없는_취소공고_아닌_공고만_한다(String state, boolean allowed) {
-        AnnouncementFixture fixture = AnnouncementFixture.announcement().unconfirmed();
-        Announcement announcement = switch (state) {
-            case "ADMIN_REVISED" -> fixture.adminRevised().build();
-            case "SUPPLY_CONFIRMED" -> fixture.supplyConfirmed().build();
-            case "TRASHED" -> fixture.trashed().build();
-            case "CORRECTION", "CANCELLATION" -> revisionOf(AnnouncementPublicationType.valueOf(state));
-            default -> fixture.build();
-        };
-        if (state.equals("SOURCE_REVIEW")) {
-            announcement.observeSource(new AgencyAnnouncementSnapshot(null, null, null, null, null, null, null,
-                    List.of()), true);
-        }
-
-        assertThat(announcement.allowsAutoPublication()).isEqualTo(allowed);
-    }
-
     /** 사람이 값을 정하면(관리자 보정·정본 확정) 확정 대기가 되고, 공개하면 확정이다. 휴지통은 상태를 바꾸지 않아 복원하면 그대로다. */
     @Test
     void 수명주기는_보정과_정본_확정으로_확정_대기가_되고_공개로_확정이_되며_휴지통은_상태를_바꾸지_않는다() {

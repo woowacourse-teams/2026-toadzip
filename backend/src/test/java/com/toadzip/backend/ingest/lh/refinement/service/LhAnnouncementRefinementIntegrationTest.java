@@ -349,7 +349,7 @@ class LhAnnouncementRefinementIntegrationTest {
                     .sourceAnnouncementIdentifier("LH:P1").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
                     .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
                     .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
-            existing.recordAdminSupplyChange(FIXED_NOW);
+            existing.recordAdminChange(FIXED_NOW);
             SupplyRow corrected = SupplyRowSeed.create(entities, existing, complex, area59, 0, "동탄 행복주택", "공고문 59",
                     "1111010100100010000", null, SupplyCategory.NEW_SUPPLY);
             ReflectionTestUtils.setField(corrected, "adminModified", true);

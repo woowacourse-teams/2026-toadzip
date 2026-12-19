@@ -56,11 +56,6 @@ public class AdminCorrection {
         return supplyConfirmedAt != null;
     }
 
-    /** 사람이 값을 정하지 않았다(관리자 수정·정본 확정 없음). 자동 공개가 공고문으로 값을 정할 수 있는 공고다. */
-    boolean isUntouched() {
-        return !adminModified && !isSupplyConfirmed();
-    }
-
     /** 원천 정정 사유를 따르는지. 관리자가 기본정보를 고친 공고는 관리자 값을 지킨다. */
     boolean followsSourceCorrectionReason() {
         return !adminModified;

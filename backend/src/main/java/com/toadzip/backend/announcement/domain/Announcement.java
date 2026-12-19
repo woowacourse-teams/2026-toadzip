@@ -345,15 +345,6 @@ public class Announcement {
         return true;
     }
 
-    /**
-     * 자동 공개가 공고문으로 값을 정해도 되는 공고다. 사람이 값을 정하지 않았고(관리자 수정·정본 확정 없음) 휴지통이 아니며, 확인할 원천 변경이
-     * 없고 취소공고가 아니어야 한다. 이미 공개된 공고도 이 조건이면 자동 확정한다.
-     */
-    public boolean allowsAutoPublication() {
-        return adminCorrection.isUntouched() && !adminDeleted && !sourceObservation.isReviewRequired()
-                && status != AnnouncementPublicationType.CANCELLATION;
-    }
-
     public SourceKey sourceKey() {
         return SourceKey.parse(sourceAnnouncementIdentifier);
     }
@@ -644,21 +635,12 @@ public class Announcement {
         sourceObservation.acknowledgeAsOfNotice();
     }
 
-    /** 관리자가 공급정보를 보고 저장했다(정본 확정은 공급표 쓰기가 한다). */
-    public void recordAdminSupplyChange(Instant now) {
-        adminCorrection.recordAdminChange(now);
-    }
-
     /**
-     * 관리자가 공고문(PDF)으로 공고를 확인했다. 확정 전 공고는 확정하지 않는다: 공급표를 쓰지 않은 확인으로 빈 정본을 확정하면
-     * 공고문으로 확인한 공급이 없는데도 확정된 공고가 된다. 공급표를 쓰면 쓰기가 확정한다.
+     * 관리자가 공고를 보고 저장했다(공급정보, 공고문 확인, 접수 일정). 저장 시각만 남기고 확정하지 않는다. 공급 확정은 공급표 쓰기
+     * ({@link #confirmSupply})가, 기본정보 확정은 {@link #reviseByAdmin}이 한다. 공급표를 쓰지 않은 확인으로 확정하면 공고문으로 확인한
+     * 공급이 없는데도 확정된 공고가 된다.
      */
-    public void recordAdminDocumentReview(Instant now) {
-        adminCorrection.recordAdminChange(now);
-    }
-
-    /** 접수 일정은 공급정보가 아니므로 공급 확정을 바꾸지 않는다. */
-    public void recordAdminScheduleChange(Instant now) {
+    public void recordAdminChange(Instant now) {
         adminCorrection.recordAdminChange(now);
     }
 

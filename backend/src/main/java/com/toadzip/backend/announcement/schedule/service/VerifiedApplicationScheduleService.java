@@ -83,7 +83,7 @@ public class VerifiedApplicationScheduleService {
         scheduleRepository.deleteAll(scheduleRepository.findAllByAnnouncementIdIn(List.of(announcementId)));
         scheduleRepository.saveAll(schedules);
         announcement.confirmApplicationPeriod(start, end);
-        announcement.recordAdminScheduleChange(clock.instant());
+        announcement.recordAdminChange(clock.instant());
         changes.save(new AdminDataChange("ANNOUNCEMENT", announcementId,
                 "UPDATE_SCHEDULE", actor, json.writeValueAsString(previous), json.writeValueAsString(request.schedules())));
     }
