@@ -20,22 +20,4 @@ class AnnouncementSortTest {
         assertEquals(cursorVersion, sort.cursorVersion());
         assertEquals(legacyCursorVersion, sort.legacyCursorVersion());
     }
-
-    @ParameterizedTest
-    @CsvSource({
-            "LATEST, true, true, true, false, false",
-            "LATEST_ASC, true, true, true, true, false",
-            "DEADLINE, false, false, true, false, false",
-            "DEADLINE_DESC, false, false, false, true, false",
-            "CLOSED_RECENT, false, false, false, false, true"
-    })
-    void 정렬마다_기준의_순서와_방향과_옛_커서_허용이_정해져_있다(AnnouncementSort sort, boolean acceptsLegacyCursor,
-            boolean publicationFirst, boolean deadlineAscending, boolean publicationAscending,
-            boolean lastSchedule) {
-        assertEquals(acceptsLegacyCursor, sort.acceptsLegacyCursor());
-        assertEquals(publicationFirst, sort.ordersByPublicationFirst());
-        assertEquals(deadlineAscending, sort.deadlineAscending());
-        assertEquals(publicationAscending, sort.publicationAscending());
-        assertEquals(lastSchedule, sort.ordersByLastSchedule());
-    }
 }

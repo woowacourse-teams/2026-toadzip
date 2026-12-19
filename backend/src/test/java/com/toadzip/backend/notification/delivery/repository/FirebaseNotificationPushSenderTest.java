@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.google.api.core.ApiFutures;
@@ -17,6 +18,7 @@ import com.google.firebase.messaging.MessagingErrorCode;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.notification.delivery.domain.ClaimedNotificationDelivery;
 import com.toadzip.backend.notification.delivery.domain.NotificationSendResult.Status;
+import com.toadzip.backend.notification.delivery.domain.NotificationSendResult;
 import com.toadzip.backend.notification.domain.NotificationContent;
 import com.toadzip.backend.notification.domain.ReminderPhase;
 import com.toadzip.backend.notification.domain.ScheduleReminder;
@@ -113,6 +115,18 @@ class FirebaseNotificationPushSenderTest {
         verify(messaging).sendAsync(argument.capture());
         assertThat(GsonFactory.getDefaultInstance().toString(argument.getValue()))
                 .contains("내일 계약 일정이 있어요.", "\"TTL\":\"54000\"");
+    }
+
+    @Test
+    void 발송_창이_지난_알림은_FCM을_호출하지_않고_종료한다() {
+        var expired = new ClaimedNotificationDelivery(1, delivery.leaseToken(), 101, delivery.deviceId(), 1,
+                delivery.fid(), 10, 20, 1, now.minus(Duration.ofHours(24)), null, null, null, List.of());
+
+        var result = sender(Duration.ofSeconds(30)).send(expired);
+
+        assertThat(result).isEqualTo(new NotificationSendResult(Status.PERMANENT_FAILURE, null,
+                "RETRY_WINDOW_EXHAUSTED", null));
+        verifyNoInteractions(messaging);
     }
 
     private ClaimedNotificationDelivery withContent(long id, long announcementId, NotificationContent content) {

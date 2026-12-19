@@ -6,4 +6,9 @@ public record NotificationSendResult(Status status, String providerMessageId, St
     public enum Status {
         ACCEPTED, RETRYABLE, INVALID_REGISTRATION, PERMANENT_FAILURE, SKIPPED
     }
+
+    /** 발송할 수 있는 시간이 지나 더 보내지 않고 끝낸다. */
+    public static NotificationSendResult retryWindowExhausted() {
+        return new NotificationSendResult(Status.PERMANENT_FAILURE, null, "RETRY_WINDOW_EXHAUSTED", null);
+    }
 }

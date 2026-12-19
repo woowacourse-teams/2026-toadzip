@@ -9,7 +9,6 @@ import com.google.firebase.messaging.WebpushConfig;
 import com.google.firebase.messaging.WebpushFcmOptions;
 import com.google.firebase.messaging.WebpushNotification;
 import com.toadzip.backend.notification.delivery.domain.ClaimedNotificationDelivery;
-import com.toadzip.backend.notification.delivery.domain.NotificationDeliveryWindow;
 import com.toadzip.backend.notification.delivery.domain.NotificationSendResult.Status;
 import com.toadzip.backend.notification.delivery.domain.NotificationSendResult;
 import java.net.URI;
@@ -17,7 +16,6 @@ import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -48,20 +46,11 @@ public class FirebaseNotificationPushSender implements NotificationPushSender {
 
     @Override
     public NotificationSendResult send(ClaimedNotificationDelivery delivery) {
-        Instant expires = delivery.members().stream()
-                .map(member -> new NotificationDeliveryWindow(member.occurredAt()).closesAt())
-                .min(Instant::compareTo).orElseThrow();
-        if (delivery.content() != null && delivery.content().schedule() != null) {
-            var dayEnd = delivery.content().schedule().dueAt().atZone(ZoneId.of("Asia/Seoul"))
-                    .toLocalDate().plusDays(1).atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant();
-            if (dayEnd.isBefore(expires)) {
-                expires = dayEnd;
-            }
+        Instant now = clock.instant();
+        if (delivery.isExpiredAt(now)) {
+            return NotificationSendResult.retryWindowExhausted();
         }
-        long ttl = Duration.between(clock.instant(), expires).toSeconds();
-        if (ttl <= 0) {
-            return new NotificationSendResult(Status.PERMANENT_FAILURE, null, "RETRY_WINDOW_EXHAUSTED", null);
-        }
+        long ttl = Duration.between(now, delivery.expiresAt()).toSeconds();
         ApiFuture<String> pending = messaging.sendAsync(message(delivery, Math.min(ttl, 86400)));
         try {
             return new NotificationSendResult(Status.ACCEPTED,

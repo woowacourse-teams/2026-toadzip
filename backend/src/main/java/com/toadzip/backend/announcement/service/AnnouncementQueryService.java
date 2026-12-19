@@ -83,10 +83,6 @@ public class AnnouncementQueryService {
         this.regionCodeResolver = regionCodeResolver;
     }
 
-    public AnnouncementListResponse getAnnouncements(AnnouncementSearchRequest request, String cursor, int size) {
-        return getAnnouncements(request, cursor, size, AnnouncementSort.LATEST);
-    }
-
     public AnnouncementListResponse getAnnouncements(AnnouncementSearchRequest request, String cursor, int size,
             AnnouncementSort sort) {
         // In-flight requests using the old cursor finish with their original ID tie order.

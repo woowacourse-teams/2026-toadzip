@@ -6,6 +6,7 @@ import com.toadzip.backend.region.repository.RegionDisplayOrder;
 import com.toadzip.backend.region.repository.RegionSearchRepository;
 import com.toadzip.backend.region.repository.RegionSearchResult;
 import com.toadzip.backend.search.domain.IntegratedSearchQuery;
+import com.toadzip.backend.search.domain.RegionKeywordMatch;
 import com.toadzip.backend.search.domain.SearchMatch;
 import com.toadzip.backend.search.domain.SearchPage;
 import com.toadzip.backend.search.domain.SearchSourceItem;
@@ -21,14 +22,8 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -164,35 +159,18 @@ public class IntegratedSearchService {
     }
 
     private List<SearchSourceItem> matchingRegions(SearchMatch match) {
-        Set<String> matchingCodes = null;
-        Map<String, RegionSearchResult> regions =
-                new LinkedHashMap<>();
+        List<List<RegionSearchResult>> matchesByToken = new ArrayList<>();
         for (String token : match.tokens()) {
-            List<RegionSearchResult> matches =
-                    regionSearchRepository.findByKeyword(token);
-            Set<String> tokenCodes = matches.stream()
-                    .map(RegionSearchResult::regionCode)
-                    .collect(Collectors.toSet());
-            matches.forEach(region -> regions.put(region.regionCode(), region));
-            if (matchingCodes == null) {
-                matchingCodes = new HashSet<>(tokenCodes);
-            } else {
-                matchingCodes.retainAll(tokenCodes);
-            }
+            matchesByToken.add(regionSearchRepository.findByKeyword(token));
         }
-        if (matchingCodes == null) {
-            return List.of();
-        }
-        return matchingCodes.stream()
-                .map(regions::get)
-                .filter(Objects::nonNull)
+        return RegionKeywordMatch.matchingAllTokens(matchesByToken, RegionSearchResult::regionCode).stream()
                 .map(this::regionSource)
                 .toList();
     }
 
     private SearchSourceItem regionSource(RegionSearchResult region) {
         Optional<MapCoordinate> coordinate = Optional.empty();
-        if (region.regionCode().length() != 10) {
+        if (!RegionKeywordMatch.isNeighborhood(region.regionCode())) {
             coordinate = regionCoordinateRepository.findByRegionCode(region.regionCode());
         }
         return new SearchSourceItem(
@@ -239,7 +217,7 @@ public class IntegratedSearchService {
 
     private SearchResultItemResponse locateNeighborhood(SearchResultItemResponse item,
             List<SearchFailureResponse> failures) {
-        if (item.regionCode() == null || item.regionCode().length() != 10) {
+        if (item.regionCode() == null || !RegionKeywordMatch.isNeighborhood(item.regionCode())) {
             return item;
         }
         try {

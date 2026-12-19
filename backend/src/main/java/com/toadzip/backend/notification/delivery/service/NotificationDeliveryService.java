@@ -81,7 +81,7 @@ public class NotificationDeliveryService {
     private NotificationSendResult validate(ClaimedNotificationDelivery delivery) {
         var now = clock.instant();
         if (retry.isExhausted(delivery.attempts() - 1, delivery.occurredAt(), now)) {
-            return new NotificationSendResult(Status.PERMANENT_FAILURE, null, "RETRY_WINDOW_EXHAUSTED", null);
+            return NotificationSendResult.retryWindowExhausted();
         }
         if (!deliveries.hasCurrentBinding(delivery, now) || audience.visibleTitle(delivery.announcementId(), delivery.snapshot()).isEmpty()
                 || delivery.snapshot() == null
