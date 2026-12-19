@@ -97,8 +97,13 @@ function stepState(execution: DataPipelineExecution, step: Step): keyof typeof s
   return execution.status === 'RUNNING' || execution.status === 'IDLE' ? 'waiting' : 'unexecuted'
 }
 
+// 단지 실행에서 조회할 수 있는 오류는 외부 수집 실패뿐이라 수집 단계가 있는 실행에만 오류 조회를 둔다.
+function hasRunErrors(type: DataPipelineType, phase?: 'collection' | 'refinement') {
+  if (phase) return phase === 'collection'
+  return type === 'COMPLEX_COLLECTION' || type === 'COMPLEX_SYNC'
+}
 
-export { definitions as pipelineStepDefinitions, sequences as pipelineStepSequences, sequenceOf as pipelineStepSequenceOf, stepState as pipelineStepState, states as pipelineStepStates }
+export { definitions as pipelineStepDefinitions, sequences as pipelineStepSequences, sequenceOf as pipelineStepSequenceOf, stepState as pipelineStepState, states as pipelineStepStates, hasRunErrors }
 export type { Step }
 
 /** 실행 하나의 화면 상태. 마지막으로 확인한 실행과, 그 뒤 요청이 실패했을 때의 안내를 함께 둔다. */

@@ -31,7 +31,7 @@ describe('데이터 실행 이력', () => {
     }
     expect(within(detail).queryByText('대상 공고')).not.toBeInTheDocument()
   })
-  it('등록 실패 이력은 기존 오류 조회 대신 현재 등록 현황으로 안내한다', async () => {
+  it('등록 실패 이력은 실패 사유만 보이고 오류 조회나 지원을 종료한 등록 현황으로 잇지 않는다', async () => {
     getHistory.mockResolvedValue([execution({ type: 'COMPLEX_REGISTRATION', status: 'FAILED',
       failure: { stepName: '준비된 신규 단지 등록', message: '단지 저장 실패', serverResponse: null },
     })])
@@ -40,10 +40,8 @@ describe('데이터 실행 이력', () => {
     const detail = screen.getByRole('region', { name: '선택한 실행 상세' })
     expect(within(detail).getByRole('alert')).toHaveTextContent('단지 저장 실패')
     expect(within(detail).queryByRole('button', { name: '결과 오류 조회' })).not.toBeInTheDocument()
-    expect(within(detail).getByRole('link', { name: '현재 등록 현황 보기' }))
-      .toHaveAttribute('href', '/admin/ingest/complexes#complex-registration')
-    expect(detail).toHaveTextContent('현재 상태')
-    expect(detail).toHaveTextContent('상태 필터')
+    expect(within(detail).queryByRole('link')).not.toBeInTheDocument()
+    expect(detail).not.toHaveTextContent('현재 검토 상태')
     expect(getFailureReviews).not.toHaveBeenCalled()
   })
   it('스스로 시작한 공고 수집은 자동 표시와 받은 범위를 붙이고 관리자 실행에는 붙이지 않는다', async () => {
@@ -94,7 +92,7 @@ describe('데이터 실행 이력', () => {
     await screen.findAllByRole('button', { name: /상세 (펼치기|접기)/ })
     expect(getHistory.mock.calls).toEqual([[0, 'complex'], [1, 'complex'], [0, 'complex'], [0, 'complex']])
   })
-  it('단지 이력에서 과거 정제 결과와 해당 실행에 연결된 오류의 현재 상태를 조회한다', async () => {
+  it('단지 이력에서 과거 정제 결과를 보이고 더는 기록이 없는 정제 오류 조회는 두지 않는다', async () => {
     getHistory.mockResolvedValue([execution({ type: 'COMPLEX_REFINEMENT', completedStepResults: [
       { step: 'MAP_MYHOME_COMPLEXES', stepName: '마이홈 단지 정제', report: { createdComplexCount: 4, updatedComplexCount: 7, failedSourceCount: 2 } },
     ] })])
@@ -105,12 +103,20 @@ describe('데이터 실행 이력', () => {
     expect(within(detail).getByText('갱신 단지').nextSibling).toHaveTextContent('7')
     expect(within(detail).getByText('실패한 원천').nextSibling).toHaveTextContent('2')
     expect(screen.queryByRole('combobox', { name: '오류 종류' })).not.toBeInTheDocument()
+    expect(within(detail).queryByRole('button', { name: '결과 오류 조회' })).not.toBeInTheDocument()
+    expect(detail).not.toHaveTextContent('현재 검토 상태')
     expect(getFailureReviews).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: /실행 중지|정제 실행|수정|보정/ })).not.toBeInTheDocument()
+  })
+  it('단지 수집 이력에서는 해당 실행에 연결된 수집 오류의 현재 상태를 조회한다', async () => {
+    getHistory.mockResolvedValue([execution({ type: 'COMPLEX_COLLECTION' })])
+    render(<MemoryRouter><PipelineHistory domain="complex" readOnlyComplex /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: /상세 (펼치기|접기)/ }))
+    const detail = screen.getByRole('region', { name: '선택한 실행 상세' })
     expect(detail).toHaveTextContent('현재 검토 상태')
     fireEvent.click(within(detail).getByRole('button', { name: '결과 오류 조회' }))
     await screen.findByRole('region', { name: '결과 오류' })
-    expect(getFailureReviews).toHaveBeenCalledWith('complex', 'complex', 'ALL', 0, expect.any(AbortSignal), { executionId: 'run-1', keyword: '' })
-    expect(screen.queryByRole('button', { name: /실행 중지|정제 실행|수정|보정/ })).not.toBeInTheDocument()
+    expect(getFailureReviews).toHaveBeenCalledWith('complex', 'collection', 'ALL', 0, expect.any(AbortSignal), { executionId: 'run-1', keyword: '' })
   })
   it('공고 이력의 실행 상세는 이력 카드 뒤 별도 카드로 열어 단계별 성공·실패를 보이고 닫으면 누른 행으로 돌아간다', async () => {
     getHistory.mockResolvedValue([

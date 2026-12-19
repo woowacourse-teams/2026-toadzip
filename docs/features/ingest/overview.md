@@ -15,7 +15,6 @@ Spring은 생성자 주입으로 객체를 연결한다. `DataPipelineRunner.run
 | 작업 | 처리 순서와 첫 서비스 |
 |---|---|
 | 단지 수집 | [MyHomeComplexCollectionService](../../../backend/src/main/java/com/toadzip/backend/ingest/myhome/collection/complex/service/MyHomeComplexCollectionService.java) → LH 임대목록 수집 |
-| 단지 정제 | [MyHomeComplexMappingService](../../../backend/src/main/java/com/toadzip/backend/ingest/myhome/mapping/service/MyHomeComplexMappingService.java) → LH 세대수 보강 |
 | 공고 수집 | [MyHomeAnnouncementCollectionService](../../../backend/src/main/java/com/toadzip/backend/ingest/myhome/collection/announcement/service/MyHomeAnnouncementCollectionService.java) → LH 목록 → 공급 → 상세 수집 |
 | 공고 정제 | [LhAnnouncementRefinementService](../../../backend/src/main/java/com/toadzip/backend/ingest/lh/refinement/service/LhAnnouncementRefinementService.java) → LH 공고 정제 |
 
@@ -28,7 +27,7 @@ Spring은 생성자 주입으로 객체를 연결한다. `DataPipelineRunner.run
 단계마다 무엇을 실패·호출 제한 실패·경고로 셀지는 각 단계 보고서가 `IngestStepReport`로 정하고, 파이프라인은 그 수만 읽는다.
 
 마이홈 단지 수집·정제·신규 등록과 위치정보요약DB 업로드는 지원을 종료했다. 단지·주택형은 관리자 직접 등록과 공고 PDF 보정으로만 바뀐다.
-실패는 작업이 끝날 때 현재 원천과 대조해 갱신하며 이전 실패 이력은 보존한다. 정제·보강 실패의 전체 실행 후 대조·저장·미해결·이력 조회는 `IngestFailureStore`가 공통으로 맡는다. 원천별 Store는 대상 실패를 고르는 일만 더한다. 지원을 종료한 마이홈 공고 정제·LH 보강 Store는 지난 실패의 조회와 관리자 해결(`resolveByAdmin`)만 더하고, 단지 정제 Store는 공통 기능만 쓴다. 외부 수집 실패(`ExternalDataCollectionFailure`)는 출처와 조회 조건으로 같은 실패를 찾고 오류 유형이 다시 관찰될 때 바뀌므로 `IngestFailure`를 상속하지 않고, 요청 단위로 `ExternalDataFailureStore`·`ExternalDataFailureRecorder`가 관리한다.
+실패는 작업이 끝날 때 현재 원천과 대조해 갱신하며 이전 실패 이력은 보존한다. 정제·보강 실패의 전체 실행 후 대조·저장·미해결·이력 조회는 `IngestFailureStore`가 공통으로 맡는다. 원천별 Store는 대상 실패를 고르는 일만 더한다. 마이홈 단지·공고 정제 실패 기록은 없앴다. 외부 수집 실패(`ExternalDataCollectionFailure`)는 출처와 조회 조건으로 같은 실패를 찾고 오류 유형이 다시 관찰될 때 바뀌므로 `IngestFailure`를 상속하지 않고, 요청 단위로 `ExternalDataFailureStore`·`ExternalDataFailureRecorder`가 관리한다.
 단계별 후보 준비·배치 실행 API는 제공하지 않는다.
 
 ## 공고 수집·정제를 따라가는 순서
@@ -111,4 +110,3 @@ LH 상세는 TTL로 호출을 생략하지 않으며 TTL 환경 설정을 사용
 | 실행·중단·복구 | [DataPipelineExecutionService](../../../backend/src/main/java/com/toadzip/backend/ingest/pipeline/service/DataPipelineExecutionService.java) → `DataPipelineExecutionStateService`·실행 잠금, 복구는 `DataPipelineExecutionRecovery`, 조회는 `DataPipelineExecutionQueryService` |
 | 수집·정제의 동시 실행 차단 | [IngestExecutionLockInterceptor](../../../backend/src/main/java/com/toadzip/backend/ingest/pipeline/controller/IngestExecutionLockInterceptor.java)(개별 API)와 `DataPipelineExecutionService`(파이프라인)가 같은 [WriteOwnershipLock](../../../backend/src/main/java/com/toadzip/backend/writeownership/repository/WriteOwnershipLock.java)을 잡는다 |
 | 실패의 해결·재발 | [IngestFailure](../../../backend/src/main/java/com/toadzip/backend/ingest/failure/domain/IngestFailure.java)의 상태 전이, [IngestFailureReconciler](../../../backend/src/main/java/com/toadzip/backend/ingest/failure/domain/IngestFailureReconciler.java)의 일괄 조정 |
-| 위치 파일 적재 | [LocationSummaryImportService](../../../backend/src/main/java/com/toadzip/backend/ingest/location/service/LocationSummaryImportService.java) → `LocationSummaryFileParser`·`LocationSummaryStore` |

@@ -269,27 +269,6 @@
   white-space: pre-wrap;
 }
 
-.location-summary-file {
-  display: grid;
-  flex: 1;
-  gap: 8px;
-  color: var(--ds-color-label);
-  font-weight: var(--admin-weight-strong);
-}
-
-.location-summary-file input {
-  min-height: 44px;
-  padding: 8px;
-  border: 1px solid var(--ds-color-muted);
-  border-radius: var(--admin-radius-control);
-  background: var(--ds-color-surface);
-}
-
-.location-summary-file input:focus-visible {
-  border-color: var(--ds-color-action);
-  outline: 2px solid var(--ds-color-action);
-}
-
 .registration-form {
   display: grid;
   gap: 20px;

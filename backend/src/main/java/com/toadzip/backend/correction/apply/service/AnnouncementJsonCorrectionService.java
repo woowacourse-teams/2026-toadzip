@@ -13,7 +13,6 @@ import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImport
 import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportRequest.ScheduleRequest;
 import com.toadzip.backend.announcement.registration.service.AdminAnnouncementImportJson;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
-import com.toadzip.backend.announcement.repository.AnnouncementSourceFailures;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementScheduleRepository;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
@@ -64,7 +63,6 @@ public class AnnouncementJsonCorrectionService {
     private final SupplyCorrectionService supplies;
     private final AnnouncementHousingTypeWriter housingTypes;
     private final AdminAnnouncementImportJson importJson;
-    private final List<AnnouncementSourceFailures> sourceFailures;
     private final ObjectMapper json;
     private final Validator validator;
     private final ApplicationEventPublisher events;
@@ -133,7 +131,6 @@ public class AnnouncementJsonCorrectionService {
         if (supplyApply != null) {
             supplies.recordOperation(id, supplyApply, change.getId(), announcement.getVersion());
         }
-        resolveFailures(announcement.getSourceAnnouncementIdentifier(), actor);
         return after;
     }
 
@@ -153,14 +150,7 @@ public class AnnouncementJsonCorrectionService {
         audit.put("sourceUrl", request.correction().sourceUrl());
         changes.saveAndFlush(new AdminDataChange("ANNOUNCEMENT", id, "CONFIRM_FROM_PDF", actor,
                 json.writeValueAsString(Map.of("detail", plan.before().detail())), json.writeValueAsString(audit)));
-        resolveFailures(announcement.getSourceAnnouncementIdentifier(), actor);
         return after;
-    }
-
-    /** PDF 보정은 공고를 원문 기준으로 맞추므로 이 공고에 남은 정제·보강 실패를 해결한 관리자와 함께 해결로 바꾼다. */
-    private void resolveFailures(String identifier, String actor) {
-        if (identifier == null || identifier.isBlank()) { return; }
-        sourceFailures.forEach(failures -> failures.resolveByAdmin(identifier, actor));
     }
 
     private Prepared prepare(long id, Request request) {

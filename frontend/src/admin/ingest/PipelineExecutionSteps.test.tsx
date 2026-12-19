@@ -97,6 +97,14 @@ describe('v2 공통 단계 표시', () => {
     ])
   })
 
+  it('LH 공고 정제 단계의 실패 대상 링크는 그 실행의 정제 실패로 잇는다', () => {
+    show(execution({ type: 'ANNOUNCEMENT_REFINEMENT', status: 'COMPLETED_WARNINGS', currentStepName: null, totalStepCount: 1,
+      partiallyFailedSteps: [{ step: 'MAP_LH_ANNOUNCEMENTS', stepName: 'LH 공고 정제', report: { failedSourceCount: 2 } }] }))
+    fireEvent.click(screen.getByRole('button', { name: 'LH 공고 정제 부분 실패' }))
+    expect(within(screen.getByRole('region', { name: '단계 상세' })).getByRole('link', { name: '실패 대상 확인' }))
+      .toHaveAttribute('href', '/admin/failures?domain=announcement&category=refinement&executionId=run-1')
+  })
+
   it('옛 정제 단계로 끝난 지난 공고 정제 이력은 기록된 옛 단계 이름으로 보여 준다', () => {
     show(execution({ type: 'ANNOUNCEMENT_REFINEMENT', status: 'COMPLETED_WARNINGS', currentStepName: null,
       completedSteps: ['마이홈 공고 정제', 'LH 공고 상세·공급 정보 보강'],
@@ -186,13 +194,13 @@ describe('v2 공통 단계 표시', () => {
     expect(stop).not.toHaveBeenCalled()
   })
 
-  it('단지 수집·정제의 실제 네 단계와 정제 실패 대상 링크를 표시한다', () => {
+  it('단지 수집·정제의 실제 네 단계를 표시하고 지원을 끝낸 정제 단계에는 실패 대상 링크를 두지 않는다', () => {
     show(execution({ type: 'COMPLEX_SYNC', status: 'FAILED',
       failure: { stepName: '마이홈 단지 정제', message: '단지 매칭 실패', serverResponse: null } }))
     expect(screen.getByRole('list', { name: '실행 단계' }).children).toHaveLength(4)
     fireEvent.click(screen.getByRole('button', { name: /마이홈 단지 정제 실패/ }))
-    expect(screen.getByRole('link', { name: '실패 대상 확인' })).toHaveAttribute('href',
-      '/admin/failures?domain=complex&category=complex&executionId=run-1')
+    expect(within(screen.getByRole('region', { name: '단계 상세' })).getByText('단지 매칭 실패')).toBeVisible()
+    expect(screen.queryByRole('link', { name: '실패 대상 확인' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /실행 중지/ })).not.toBeInTheDocument()
   })
 })
@@ -230,8 +238,9 @@ it.each(['SH', 'GH'] as const)('%s 수집·정제의 정제 실패 원천은 해
   fireEvent.click(screen.getByRole('button', { name: `${agency} 공고 수집·정제 실패` }))
   expect(screen.getByRole('link', { name: `${agency}:100` })).toHaveAttribute('href',
     `/admin/sources?category=${agency}_ANNOUNCEMENT&keyword=${agency}%3A100`)
+  // 수집·정제 단계의 실패는 원천 요청 실패와 정제 실패 둘 다라 분류를 좁히지 않는다.
   expect(screen.getByRole('link', { name: '실패 대상 확인' })).toHaveAttribute('href',
-    '/admin/failures?domain=announcement&category=collection&executionId=run-1')
+    '/admin/failures?domain=announcement&category=all&executionId=run-1')
 })
 it.each(['SH', 'GH'] as const)('%s의 정제 연결 전 성공 이력은 수행했던 수집 한 단계만 보여 준다', agency => {
   show(execution({ type: `${agency}_ANNOUNCEMENT_COLLECTION`, status: 'COMPLETED', currentStepName: null,

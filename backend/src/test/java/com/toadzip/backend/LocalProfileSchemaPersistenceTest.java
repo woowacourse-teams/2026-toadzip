@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.toadzip.backend.global.config.PostgresTestDatabases;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhStorageFixtures;
 import com.toadzip.backend.ingest.collection.history.domain.CollectionSource;
 import com.toadzip.backend.ingest.collection.history.service.SourceCollectionRecordService;
@@ -23,12 +24,9 @@ import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFail
 import com.toadzip.backend.ingest.lh.enrichment.repository.LhHouseholdEnrichmentFailureRepository;
 import com.toadzip.backend.ingest.failure.domain.IngestFailure;
 import com.toadzip.backend.ingest.failure.domain.IngestFailureStatus;
-import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailure;
-import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailureReason;
-import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeComplexMappingFailure;
-import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeComplexMappingFailureReason;
-import com.toadzip.backend.ingest.myhome.mapping.repository.MyHomeAnnouncementMappingFailureRepository;
-import com.toadzip.backend.ingest.myhome.mapping.repository.MyHomeComplexMappingFailureRepository;
+import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailure;
+import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailureReason;
+import com.toadzip.backend.ingest.refinement.repository.AnnouncementRefinementFailureRepository;
 import jakarta.persistence.EntityManagerFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -138,16 +136,11 @@ class LocalProfileSchemaPersistenceTest {
 
     private void verifyFailurePersistence(ConfigurableApplicationContext context) {
         Instant occurredAt = Instant.parse("2026-09-29T00:00:00Z");
-        var complexRepository = context.getBean(MyHomeComplexMappingFailureRepository.class);
-        verifyFailurePersistence(complexRepository, MyHomeComplexMappingFailure.create(
-                "complex", "complex-id", MyHomeComplexMappingFailureReason.INVALID_VALUE, "실패", occurredAt
-        ), () -> complexRepository.findAllByStatusOrderBySourceKeyAscIdAsc(
-                IngestFailureStatus.PENDING, PageRequest.of(0, 10)));
-        var announcementRepository = context.getBean(MyHomeAnnouncementMappingFailureRepository.class);
-        verifyFailurePersistence(announcementRepository, MyHomeAnnouncementMappingFailure.create(
-                "announcement", "announcement-id", 1, MyHomeAnnouncementMappingFailureReason.INVALID_VALUE,
-                "실패", occurredAt
-        ), () -> announcementRepository.findAllByStatusOrderBySourceKeyAscIdAsc(
+        var refinementRepository = context.getBean(AnnouncementRefinementFailureRepository.class);
+        verifyFailurePersistence(refinementRepository, AnnouncementRefinementFailure.observed(
+                AgencyCode.LH, "refinement", "LH:announcement-id",
+                AnnouncementRefinementFailureReason.SOURCE_REFINEMENT_FAILED, "실패", occurredAt
+        ), () -> refinementRepository.findAllByStatusOrderBySourceKeyAscIdAsc(
                 IngestFailureStatus.PENDING, PageRequest.of(0, 10)));
         var householdRepository = context.getBean(LhHouseholdEnrichmentFailureRepository.class);
         verifyFailurePersistence(householdRepository, LhHouseholdEnrichmentFailure.create(

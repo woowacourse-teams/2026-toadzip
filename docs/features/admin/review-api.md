@@ -110,12 +110,12 @@ PDF 추출(`POST /api/admin/announcements/{id}/pdf-extractions`, 공고 첨부�
 
 - GET `/api/admin/announcements/{id}/json-corrections`: 공고 상세·공급 작업실·일반 일정과 전체 `snapshotToken`을 반환한다.
 - POST `/preview`: `{snapshotToken, document, fields, schedules, attachments, correction}`. `document`는 신규 등록과 같은 `admin-announcement-import/v1`이다. `fields`에는 적용할 기본정보 필드명과 접수처를 바꿀 때 `receptionPlaces`(문서의 목록으로 통째로 교체)를, 일정·첨부에는 `{inputIndex, existingId}`를 넣는다. `existingId: null`은 추가이며 기존 ID는 현재 공고 소속이어야 한다. `correction`은 위 [공급정보 보정](#보정-요청과-미리보기) 요청이다.
-- POST: `{request, confirmationToken}`. 관리자 인증·CSRF·수집 소유권과 공고 잠금 아래 동일 미리보기를 재검증하고 모든 변경과 `CORRECT_FROM_PDF` 이력을 한 트랜잭션으로 저장한다. 같은 트랜잭션에서 이 공고의 미해결 `myhome_announcement_mapping_failures`를 해결로 바꾸고 `last_resolved_by`에 보정한 관리자를 남긴다(`V20261026_01`). 정제가 해결한 실패는 이 값이 비어 있다. 원천 비교 스냅샷은 저장 전·후 한 번씩만 계산한다.
+- POST: `{request, confirmationToken}`. 관리자 인증·CSRF·수집 소유권과 공고 잠금 아래 동일 미리보기를 재검증하고 모든 변경과 `CORRECT_FROM_PDF` 이력을 한 트랜잭션으로 저장한다. 원천 비교 스냅샷은 저장 전·후 한 번씩만 계산한다.
 - POST에 `eligibilityPdfSha256`(선택, 64자리 16진수)을 함께 보내면 그 PDF의 최신 성공 추출로 신청자격도 같은 요청에서 반영하고, 응답에 `eligibility`(`published`, `notices`, `error`)를 더한다. 보내지 않으면(JSON 보정 화면) 신청자격을 건드리지 않고 `eligibility`는 null이다. 이미 있는 신청자격 초안은 그 버전으로 다시 만든다.
   - 아직 공개 전인 공고를 공개하는 보정(`publish: true`)은 보정 적용과 신청자격 작성·공개를 한 트랜잭션으로 묶는다. 신청자격을 함께 공개하지 못하면 보정 적용까지 되돌리고 409 `ANNOUNCEMENT_ELIGIBILITY_UNAVAILABLE`과 이유를 돌려준다. 관리자가 확인하고 `publishWithoutEligibility: true`로 같은 요청·확인 토큰을 다시 보내면 신청자격 없이 공고만 공개한다(사용자 결정: "확인 후 신청자격 없이 공개 (추천)"). 공개된 뒤 적용 결과 화면에서 신청자격을 다시 반영할 수 있다. 화면은 공고문 PDF 해시를 얻지 못했으면 보내기 전에 같은 확인을 받는다.
   - 공개하지 않는 보정(공개된 공고의 보정. 화면을 연 사이 자동 공개돼 `publish: true`가 와도 같다. 공개를 요청하지 않은 미확정 공고)은 보정을 먼저 저장하고 신청자격은 이어서 반영한다. 신청자격을 만들지 못해도 보정은 남기고 `eligibility.error`에 이유를 담는다. 미확정 공고면 신청자격은 저장만 한다(`published: false`).
 - 선택적 `housingTypeValues: [{rowKey, name, supplyArea, householdCount, basicDeposit, basicMonthlyRent}]`는 공고문에서 읽은 주택타입 값이다. `rowKey`는 `correction.sheet`의 주택형 키이고, 그 주택형이 고른 단지 주택타입(이 저장에서 새로 만드는 주택타입 포함)에 반영한다. 이름이 같은 단지의 다른 주택타입 이름과 같으면 이름만 반영하지 않고 `housingTypeWarnings`로 알린다. 같은 주택타입을 고른 주택형들이 한 필드에 서로 다른 값을 주면 그 필드는 지금 값을 유지하고 경고로 남긴다. 관리자가 직접 고친 필드와 더 최근 공고의 값은 덮지 않는다. 보증금과 월 임대료는 함께 보내야 한다.
-- 바꿀 항목이 하나도 없으면(공고문과 지금 값이 같은 요청) 거절하지 않고 미리보기 응답 `unchanged: true`를 준다. 이때 적용은 값을 쓰지 않고 공고문으로 확인한 것만 남긴다: 공급정보 주인을 공고문으로 바꾸고 재확인 표시를 지우며, 남은 정제·보강 실패를 해결로 바꾸고 `CONFIRM_FROM_PDF` 이력을 한 건 남긴다. 공급 보정 작업 번호는 기록하지 않는다. 관리자 공급정보 편집(`/supply-corrections`)은 지금처럼 바뀐 공급정보가 없으면 거절한다.
+- 바꿀 항목이 하나도 없으면(공고문과 지금 값이 같은 요청) 거절하지 않고 미리보기 응답 `unchanged: true`를 준다. 이때 적용은 값을 쓰지 않고 공고문으로 확인한 것만 남긴다: 공급정보 주인을 공고문으로 바꾸고 재확인 표시를 지우며, `CONFIRM_FROM_PDF` 이력을 한 건 남긴다. 수집·정제 실패 기록은 바꾸지 않는다. 공급 보정 작업 번호는 기록하지 않는다. 관리자 공급정보 편집(`/supply-corrections`)은 지금처럼 바뀐 공급정보가 없으면 거절한다.
 - 여러 칸이 함께 쓰는 모집·예비 수는 `correction.sheet.quotas`의 멤버가 여럿인 묶음 하나로 보낸다. 공개 상세의 공급 대상은 이를 `sharedSupplyHouseholdCount`·`sharedWaitlistCount: {count, targets}`(함께 쓰는 수와 대상 이름)로, 여러 주택형이 함께 쓰는 모집수는 주택형의 `sharedRecruitment {id, householdCount}`(`id`는 수 묶음 ID)로 보인다.
 - 이 경로는 관리자 화면의 PDF 보정만 사용한다. 공급표·기본정보·접수처·일정 변경을 이력 한 건에 남기며 별도의 `CORRECT_SUPPLY` 이력을 만들지 않는다. 공급 보정의 작업 번호는 이 이력에 연결해 같은 작업 번호의 재적용을 막는다. 이전에 저장된 `UPDATE_FROM_JSON` 이력과 함께 남은 `CORRECT_SUPPLY` 이력은 그대로 둔다.
 - 미확인·null 기본값과 확인되지 않은 일정·첨부는 선택 적용을 거절한다. 선택하지 않은 값과 하위 항목은 유지하며 생략으로 삭제하지 않는다. 기존 ID·원천 식별자·확인된 접수 일정은 유지한다. 공개된 공고에는 신규 알림을 만들지 않는다.
@@ -129,7 +129,7 @@ PDF 보정의 미확정 공고는 접수 시작일·접수 종료일·당첨자 
 ### PDF 보정 저장
 
 JSON 전체 갱신에서도 이 공급 보정과 기본정보·일정 변경은 함께 성공하거나 롤백한다.
-PDF 보정 저장은 범위 검토 완료를 만들지 않는다. 같은 트랜잭션에서 이 공고에 남은 마이홈 정제·LH 보강 실패를 저장한 관리자의 해결로 바꾸고, 공급정보 주인을 공고문으로 바꾼다.
+PDF 보정 저장은 범위 검토 완료를 만들지 않는다. 같은 트랜잭션에서 공급정보 주인을 공고문으로 바꾸며, 수집·정제 실패 기록은 바꾸지 않는다.
 LH·GH 공고 정제는 공고문 소유 공고의 공급표를 다시 만들지 않으므로 관리자가 저장한 단지·주택타입 연결이 그대로 남는다.
 
 ## 단지 기본정보 비교와 수정

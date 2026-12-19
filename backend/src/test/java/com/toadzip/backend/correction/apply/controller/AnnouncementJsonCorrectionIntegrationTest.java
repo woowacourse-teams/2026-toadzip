@@ -110,39 +110,6 @@ class AnnouncementJsonCorrectionIntegrationTest {
         apply(id, request, preview.path("confirmationToken").asText()).andExpect(status().isConflict());
     }
 
-    @Test
-    void PDF_보정을_저장하면_이_공고에_남은_정제_실패를_모두_해결로_바꾼다() throws Exception {
-        var announcement = fixture();
-        long id = announcement.getId();
-        String identifier = announcement.getSourceAnnouncementIdentifier();
-        for (var row : new String[][] {
-                {"myhome_announcement_mapping_failures", identifier + ":1", "HOUSING_TYPE_NOT_FOUND"},
-                {"myhome_announcement_mapping_failures", identifier + ":2", "AMBIGUOUS_HOUSING_TYPE"},
-                {"myhome_announcement_mapping_failures", "other:1", "HOUSING_TYPE_NOT_FOUND"},
-}) {
-            String owner = row[1].startsWith("other") ? "other" : identifier;
-            jdbc.update(("INSERT INTO %s (source_key, source_announcement_identifier, reason, detail, status, "
-                    + "occurred_at, last_occurred_at, occurrence_count, recurrence_count) "
-                    + "VALUES (?, ?, ?, '실패', 'PENDING', now(), now(), 1, 0)").formatted(row[0]),
-                    row[1], owner, row[2]);
-        }
-        var request = request(id);
-        ((ObjectNode) sheet(request).get("quotas").get(0)).put("count", 3);
-        apply(id, request, preview(id, request).path("confirmationToken").asText()).andExpect(status().isOk());
-        entities.flush();
-
-        assertThat(jdbc.queryForList("""
-                SELECT status FROM myhome_announcement_mapping_failures WHERE source_announcement_identifier = ?
-                """, String.class, identifier)).containsOnly("RESOLVED").hasSize(2);
-        assertThat(jdbc.queryForList("""
-                SELECT last_resolved_by FROM myhome_announcement_mapping_failures
-                WHERE source_announcement_identifier = ?
-                """, String.class, identifier)).containsOnly("admin").hasSize(2);
-        assertThat(jdbc.queryForList("""
-                SELECT status FROM myhome_announcement_mapping_failures WHERE source_announcement_identifier = 'other'
-                """, String.class)).containsOnly("PENDING").hasSize(1);
-    }
-
     private void agencyComplex(long announcementId, String name, String address, boolean presentInSource,
             long housingComplexId) {
         jdbc.update("""

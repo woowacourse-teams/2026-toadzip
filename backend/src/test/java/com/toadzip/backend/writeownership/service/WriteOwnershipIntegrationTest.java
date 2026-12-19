@@ -9,9 +9,9 @@ import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionService;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionStateService;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineRunner;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
-import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeComplexMappingFailure;
-import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeComplexMappingFailureReason;
-import com.toadzip.backend.ingest.myhome.mapping.repository.MyHomeComplexMappingFailureRepository;
+import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailure;
+import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailureReason;
+import com.toadzip.backend.ingest.lh.enrichment.repository.LhHouseholdEnrichmentFailureRepository;
 import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
@@ -46,7 +46,7 @@ class WriteOwnershipIntegrationTest {
     @Autowired private DataPipelineExecutionService executionService;
     @Autowired private DataPipelineExecutionStateService executionStateService;
     @Autowired private DataPipelineExecutionRepository executionRepository;
-    @Autowired private MyHomeComplexMappingFailureRepository sourceRepository;
+    @Autowired private LhHouseholdEnrichmentFailureRepository sourceRepository;
     @Autowired private ProbeWriter probeWriter;
     @Autowired private PausingWriter pausingWriter;
     @MockitoBean private DataPipelineRunner runner;
@@ -222,21 +222,21 @@ class WriteOwnershipIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     static class ProbeConfiguration {
         @Bean
-        PausingWriter pausingWriter(MyHomeComplexMappingFailureRepository repository) {
+        PausingWriter pausingWriter(LhHouseholdEnrichmentFailureRepository repository) {
             return new PausingWriter(repository);
         }
 
         @Bean
-        ProbeWriter probeWriter(MyHomeComplexMappingFailureRepository repository) {
+        ProbeWriter probeWriter(LhHouseholdEnrichmentFailureRepository repository) {
             return new ProbeWriter(repository);
         }
     }
 
     /** 수집 실행이 원천 행을 쓰는 것처럼 새 트랜잭션에서 행 하나를 쓴다. 소유권 검사는 쓰기 트랜잭션 진입에서 한다. */
     static class ProbeWriter {
-        private final MyHomeComplexMappingFailureRepository repository;
+        private final LhHouseholdEnrichmentFailureRepository repository;
 
-        ProbeWriter(MyHomeComplexMappingFailureRepository repository) {
+        ProbeWriter(LhHouseholdEnrichmentFailureRepository repository) {
             this.repository = repository;
         }
 
@@ -246,15 +246,15 @@ class WriteOwnershipIntegrationTest {
         }
     }
 
-    private static MyHomeComplexMappingFailure probeRow() {
-        return MyHomeComplexMappingFailure.create(UUID.randomUUID().toString(), "ownership-probe",
-                MyHomeComplexMappingFailureReason.INVALID_VALUE, "소유권 확인", Instant.now());
+    private static LhHouseholdEnrichmentFailure probeRow() {
+        return LhHouseholdEnrichmentFailure.create(UUID.randomUUID().toString(), "서울", "국민임대", "ownership-probe",
+                LhHouseholdEnrichmentFailureReason.INVALID_SOURCE, "소유권 확인", Instant.now());
     }
 
     static class PausingWriter {
-        private final MyHomeComplexMappingFailureRepository repository;
+        private final LhHouseholdEnrichmentFailureRepository repository;
 
-        PausingWriter(MyHomeComplexMappingFailureRepository repository) {
+        PausingWriter(LhHouseholdEnrichmentFailureRepository repository) {
             this.repository = repository;
         }
 

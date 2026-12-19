@@ -73,9 +73,7 @@
 .dialogResult p { margin: 0; }
 .dialogResult small { display: inline; margin: 0; }
 .dialog .dialogResult h4 { margin: 0; font-size: var(--admin-text-body, 15px); font-weight: var(--admin-weight-medium); line-height: 1.4; }
-.resolvedBy { display: block; margin-top: var(--ds-space-1); color: var(--ds-color-label); font-size: var(--admin-text-meta); }
 
-.pdfLink { display: block; margin-bottom: 4px; padding-inline: 8px; font-size: var(--admin-text-meta); font-weight: var(--admin-weight-medium); white-space: nowrap; }
 .tabs { border: 0; background: transparent; padding: 0; }
 .tabs button { display: inline-flex; align-items: center; margin-right: 24px; }
 .tabCount { margin-inline-start: 4px; }

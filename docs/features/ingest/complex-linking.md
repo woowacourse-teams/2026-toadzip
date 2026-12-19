@@ -156,8 +156,6 @@ LH 임대 목록에는 같은 단지가 이름만 다른 묶음으로 두 번 �
 - 원본 DB 덤프가 아닌 이슈 기반 최소 fixture다. 나머지 주택형·임대조건·참조는 검증용으로 구성한다.
 - 통합·재수집·보류·수동 값·4종 참조·별칭·목록·지도·복구·권한을 격리 PostgreSQL에서 검증한다.
 - `MyHomeComplexMergeIntegrationTest`의 원천은 참고 주소가 서로 달라 분할 원천 자동 묶음에서 빠지는 경우를 나타낸다.
-- `MyHomeComplexMappingServiceTest`: 분할 원천의 세대수 합산·주택형 합집합, 기존 단지 흡수와 참조·별칭 이전, 주소가 다른 원천 분리,
-  갈라진 묶음의 보류, 관리자 기록과 공급행 이전, 세대수 결정 충돌 보류를 검증한다.
 - `MyHomeComplexLinkMigrationTest`: 기존 ID backfill, 중복·외래키·승인값 제약을 검증한다.
 - `LocalProfileSchemaPersistenceTest`: 신규 DB 및 기존 baseline 이후 Flyway와 Hibernate validate를 검증한다.
 - 전체 실행·정리 기준은 [검증 기준](../../development/backend/testing.md)을 따른다.

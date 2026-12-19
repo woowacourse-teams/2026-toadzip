@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.toadzip.backend.MigrationSqlSection;
-import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailureReason;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -31,6 +30,13 @@ class LhAnnouncementLinkFailureMigrationTest {
             "myhome_announcement_mapping_failures", "lh_announcement_enrichment_failures"
     );
     private static final String MIGRATION = "V20260917_01__add_lh_link_failure_reasons.sql";
+    // 지원을 종료한 마이홈 공고 정제가 마지막까지 남기던 실패 사유. 그 테이블은 V20261219_04에서 지웠다.
+    private static final List<String> MYHOME_ANNOUNCEMENT_REASONS = List.of(
+            "LH_COLLECTION_REQUEST_UNSUPPORTED", "LH_COLLECTION_LINK_NOT_FOUND", "LH_COLLECTION_LINK_MISMATCH",
+            "LH_SUPPLY_SOURCE_NOT_FOUND", "MISSING_REQUIRED_VALUE", "INVALID_VALUE", "CONFLICTING_SOURCE_VALUE",
+            "PREVIOUS_ANNOUNCEMENT_NOT_FOUND", "CYCLIC_ANNOUNCEMENT_REVISION", "COMPLEX_NOT_FOUND",
+            "AMBIGUOUS_COMPLEX", "HOUSING_TYPE_NOT_FOUND", "AMBIGUOUS_HOUSING_TYPE", "MANUAL_MATCH_REVIEW_REQUIRED"
+    );
 
     @Autowired
     private DataSource dataSource;
@@ -58,8 +64,8 @@ class LhAnnouncementLinkFailureMigrationTest {
                 ScriptUtils.executeSqlScript(connection, supplyLinkReasons);
                 assertLegacyFailure(statement, "myhome_announcement_mapping_failures");
                 assertLegacyFailure(statement, "lh_announcement_enrichment_failures");
-                for (MyHomeAnnouncementMappingFailureReason reason : MyHomeAnnouncementMappingFailureReason.values()) {
-                    insertReason(connection, "myhome_announcement_mapping_failures", reason.name());
+                for (String reason : MYHOME_ANNOUNCEMENT_REASONS) {
+                    insertReason(connection, "myhome_announcement_mapping_failures", reason);
                 }
                 for (String table : TABLES) {
                     assertThatThrownBy(() -> insertReason(connection, table, "UNKNOWN_REASON"))
