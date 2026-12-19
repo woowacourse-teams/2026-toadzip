@@ -121,7 +121,7 @@ class ProfileRuleEvaluatorTest {
     @Test
     void 자동차가_없으면_차량_가격을_몰라도_차량_가격_상한을_충족한다() {
         EligibilityProfile noCar = new EligibilityProfile(FamilyDetailsState.PROVIDED, Map.of(
-                APPLICANT_OWNS_CAR, InputValue.provided(false), FAMILY_OWNS_CAR, InputValue.provided(false)));
+                APPLICANT_OWNS_CAR, InputValue.provided(APPLICANT_OWNS_CAR, false), FAMILY_OWNS_CAR, InputValue.provided(FAMILY_OWNS_CAR, false)));
 
         assertThat(read(noCar, new MoneyCeiling(APPLICANT_CAR_VALUE, 10_000_000))).isEqualTo(matched(true,
                 Map.of("field", APPLICANT_CAR_VALUE, "vehicleOwned", false)));
@@ -132,8 +132,8 @@ class ProfileRuleEvaluatorTest {
     @Test
     void 자녀가_없어_해당_없음인_자녀_수는_0명으로_보고_비교한다() {
         EligibilityProfile noChildren = new EligibilityProfile(FamilyDetailsState.NOT_STARTED, Map.of(
-                FAMILY_TYPE, InputValue.provided("COUPLE_OR_ENGAGED"),
-                HAS_CHILDREN_OR_PREGNANCY, InputValue.provided(false),
+                FAMILY_TYPE, InputValue.provided(FAMILY_TYPE, "COUPLE_OR_ENGAGED"),
+                HAS_CHILDREN_OR_PREGNANCY, InputValue.provided(HAS_CHILDREN_OR_PREGNANCY, false),
                 CHILDREN_COUNT_INCLUDING_FETUS, InputValue.notApplicable()));
 
         assertThat(read(noChildren, new Equals(CHILDREN_COUNT_INCLUDING_FETUS, "0"))).isEqualTo(matched(true,
@@ -320,7 +320,7 @@ class ProfileRuleEvaluatorTest {
 
     private static EligibilityProfile profile(Map<ProfileField, Object> provided) {
         Map<ProfileField, InputValue> facts = new EnumMap<>(ProfileField.class);
-        provided.forEach((field, value) -> facts.put(field, InputValue.provided(value)));
+        provided.forEach((field, value) -> facts.put(field, InputValue.provided(field, value)));
         return new EligibilityProfile(FamilyDetailsState.NOT_STARTED, facts);
     }
 

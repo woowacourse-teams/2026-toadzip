@@ -64,8 +64,8 @@ class EligibilityDecisionIntegrationTest extends EligibilityIntegrationSupport {
         publish(announcement, saveDraft(announcement, null, 0, EligibilityFixtures.d01()))
                 .andExpect(status().isOk());
         profile(new EligibilityProfile(FamilyDetailsState.NOT_STARTED, Map.of(
-                ProfileField.BIRTH_DATE, InputValue.provided("1997-01-10"),
-                ProfileField.FAMILY_TYPE, InputValue.provided("UNMARRIED"))));
+                ProfileField.BIRTH_DATE, InputValue.provided(ProfileField.BIRTH_DATE, "1997-01-10"),
+                ProfileField.FAMILY_TYPE, InputValue.provided(ProfileField.FAMILY_TYPE, "UNMARRIED"))));
         mvc.perform(get(path(announcement)).param("region", "41465")
                         .with(user(Long.toString(USER)).roles("USER")))
                 .andExpect(status().isOk())
@@ -99,8 +99,8 @@ class EligibilityDecisionIntegrationTest extends EligibilityIntegrationSupport {
                 .andExpect(status().isOk());
         long unstructured = announcement();
         profile(new EligibilityProfile(FamilyDetailsState.NOT_STARTED, Map.of(
-                ProfileField.BIRTH_DATE, InputValue.provided("1997-01-10"),
-                ProfileField.FAMILY_TYPE, InputValue.provided("UNMARRIED"))));
+                ProfileField.BIRTH_DATE, InputValue.provided(ProfileField.BIRTH_DATE, "1997-01-10"),
+                ProfileField.FAMILY_TYPE, InputValue.provided(ProfileField.FAMILY_TYPE, "UNMARRIED"))));
         var member = user(Long.toString(USER)).roles("USER");
 
         var batch = response(mvc.perform(get(BATCH).param("announcementIds", unstructured + "," + structured)
@@ -127,8 +127,8 @@ class EligibilityDecisionIntegrationTest extends EligibilityIntegrationSupport {
         jdbc.update("UPDATE announcements SET previous_announcement_id = ?, status = 'CORRECTION' WHERE id = ?",
                 original, correction);
         profile(new EligibilityProfile(FamilyDetailsState.NOT_STARTED, Map.of(
-                ProfileField.BIRTH_DATE, InputValue.provided("1997-01-10"),
-                ProfileField.FAMILY_TYPE, InputValue.provided("UNMARRIED"))));
+                ProfileField.BIRTH_DATE, InputValue.provided(ProfileField.BIRTH_DATE, "1997-01-10"),
+                ProfileField.FAMILY_TYPE, InputValue.provided(ProfileField.FAMILY_TYPE, "UNMARRIED"))));
         for (int index = 0; index < 4; index++) {
             worker.runOnce(EligibilityWork.Kind.NOTICE);
         }

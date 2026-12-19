@@ -1,6 +1,7 @@
 package com.toadzip.backend.eligibility.service;
 
 import com.toadzip.backend.eligibility.domain.EligibilityProfile;
+import com.toadzip.backend.eligibility.domain.InputValue;
 import com.toadzip.backend.eligibility.domain.FamilyDetailsState;
 import com.toadzip.backend.eligibility.domain.ProfileField;
 import com.toadzip.backend.eligibility.domain.ValueState;
@@ -56,8 +57,8 @@ public class EligibilityProfileService {
     public Profile save(long userId, SaveProfile request) {
         EligibilityProfile profile = request.profile();
         profile.validate(LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul"))));
-        Object residence = profile.value(ProfileField.RESIDENCE_REGION).value();
-        if (residence instanceof String code && !regions.isKnown(code)) {
+        InputValue residence = profile.value(ProfileField.RESIDENCE_REGION);
+        if (residence.hasValue() && !regions.isKnown(residence.value().code())) {
             throw new InvalidEligibilityException("지역 카탈로그에 등록된 거주지역 코드를 입력해 주세요.");
         }
         profiles.lockUser(userId);

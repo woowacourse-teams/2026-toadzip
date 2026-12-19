@@ -1,7 +1,5 @@
 package com.toadzip.backend.eligibility.domain;
 
-import static com.toadzip.backend.eligibility.domain.ProfileField.*;
-
 import com.toadzip.backend.eligibility.domain.ProfileRule.Combination;
 import com.toadzip.backend.eligibility.domain.ProfileRule.Equals;
 import com.toadzip.backend.eligibility.domain.ProfileRule.FieldRule;
@@ -16,6 +14,7 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 public final class ProfileRuleEvaluator {
@@ -53,33 +52,33 @@ public final class ProfileRuleEvaluator {
             return RuleReading.missing(access.dependencies());
         }
         InputValue input = profile.value(rule.field());
-        if (knownAbsentVehicle(rule)) {
+        if (rule instanceof MoneyCeiling && profile.absent(rule.field())) {
+            // 자동차가 없으면 차량 가격을 몰라도 차량 가격 상한을 충족한다.
             return RuleReading.matched(true, Map.of("field", rule.field(), "vehicleOwned", false));
         }
-        if (input.state() == ValueState.NOT_APPLICABLE
-                && rule.field() == CHILDREN_COUNT_INCLUDING_FETUS
-                && profile.provided(HAS_CHILDREN_OR_PREGNANCY, false)) {
-            return known(rule, 0L);
+        if (input.state() == ValueState.NOT_APPLICABLE && profile.absent(rule.field())
+                && rule.field().absentValue().isPresent()) {
+            return known(rule, rule.field().absentValue().get());
         }
         if (input.state() == ValueState.NOT_APPLICABLE) {
             return RuleReading.matched(false, Map.of("field", rule.field(), "inputState", input.state()));
         }
-        if (input.state() != ValueState.PROVIDED) {
+        if (!input.hasValue()) {
             return RuleReading.missing(Set.of(rule.field()));
         }
-        Object value = input.value();
+        FieldValue value = input.value();
         return switch (rule) {
             case Equals equals -> equality(equals, value);
             case Range range -> switch (range.kind()) {
                 case AGE -> age(range, value);
-                case NUMBER -> range(range, (Long) value);
-                case DAYS_FROM_REFERENCE -> range(range, ChronoUnit.DAYS.between(referenceDate, (LocalDate) value));
+                case NUMBER -> range(range, value.number());
+                case DAYS_FROM_REFERENCE -> range(range, ChronoUnit.DAYS.between(referenceDate, value.date()));
                 case MONTHS_SINCE -> months(range, value);
             };
-            case RegionIn regionIn -> region(regionIn, (String) value);
+            case RegionIn regionIn -> region(regionIn, value.code());
             case MoneyCeiling ceiling ->
-                    amount(ceiling.field(), (Long) value, BigDecimal.valueOf(ceiling.maximum()), Map.of());
-            case IncomeCeiling ceiling -> income(ceiling, (Long) value);
+                    amount(ceiling.field(), value.number(), BigDecimal.valueOf(ceiling.maximum()), Map.of());
+            case IncomeCeiling ceiling -> income(ceiling, value.number());
         };
     }
 
@@ -88,75 +87,56 @@ public final class ProfileRuleEvaluator {
      * 일반 사용자가 스스로 판단하는 수준이라 직접 확인으로 미루지 않는다. 그 밖의 값(부모 소득 등)은 직접 확인이다.
      */
     private RuleReading knownFromFamilyType(FieldRule rule) {
-        if (rule.field().flow() != ProfileField.Flow.WITH_FAMILY && rule.field().flow() != ProfileField.Flow.COUPLE) {
+        if (!rule.field().flow().impliesAbsence()) {
             return RuleReading.manual();
         }
-        if (rule.field().type() == ProfileField.Type.BOOLEAN) {
-            return known(rule, false);
-        }
-        if (rule.field() == CHILDREN_COUNT_INCLUDING_FETUS) {
-            return known(rule, 0L);
-        }
-        return RuleReading.matched(false, Map.of("field", rule.field(), "inputState", ValueState.NOT_APPLICABLE));
+        return rule.field().absentValue()
+                .map(value -> known(rule, value))
+                .orElseGet(() -> RuleReading.matched(false,
+                        Map.of("field", rule.field(), "inputState", ValueState.NOT_APPLICABLE)));
     }
 
-    /** 묻지 않았지만 값을 아는 입력(해당 없는 여부는 false, 없는 자녀는 0명)과 비교한다. */
-    private RuleReading known(FieldRule rule, Object value) {
+    /** 묻지 않았지만 값을 아는 입력(해당 없는 여부는 '아니요', 없는 자녀는 0명)과 비교한다. */
+    private RuleReading known(FieldRule rule, FieldValue value) {
         return switch (rule) {
             case Equals equals -> equality(equals, value);
-            case Range range when value instanceof Long number -> range(range, number);
-            case Range _, RegionIn _, MoneyCeiling _, IncomeCeiling _ ->
+            case Range range -> range(range, value.number());
+            case RegionIn _, MoneyCeiling _, IncomeCeiling _ ->
                     throw new IllegalStateException("검증되지 않은 비교 연산입니다.");
         };
     }
 
-    private boolean knownAbsentVehicle(FieldRule rule) {
-        if (!(rule instanceof MoneyCeiling)) {
-            return false;
-        }
-        if (rule.field() == APPLICANT_CAR_VALUE) {
-            return profile.provided(APPLICANT_OWNS_CAR, false);
-        }
-        if (rule.field() == FAMILY_CAR_VALUE) {
-            return profile.provided(FAMILY_OWNS_CAR, false);
-        }
-        return false;
-    }
-
-    private RuleReading equality(Equals rule, Object value) {
+    private RuleReading equality(Equals rule, FieldValue value) {
         return RuleReading.matched(
-                value.toString().equals(rule.expected()),
-                Map.of("field", rule.field(), "providedValue", value, "expected", rule.expected(), "operator", "EQ"));
+                value.text().equals(rule.expected()),
+                Map.of("field", rule.field(), "providedValue", value.raw(), "expected", rule.expected(),
+                        "operator", "EQ"));
     }
 
-    private RuleReading age(Range rule, Object value) {
+    private RuleReading age(Range rule, FieldValue value) {
         // 출산 예정이면 기준일에 막 태어난 아이(0세)로 본다. 일반 사용자가 '자녀 있음'으로 지원해 볼 수준이다.
-        if (value instanceof DateEvent event && !event.actual()) {
+        if (value.upcoming()) {
             return range(rule, 0L);
         }
-        LocalDate birth = actualDate(value);
-        if (birth == null) {
+        if (value.actualDate().isEmpty() || value.futureEventOn(referenceDate)) {
             return RuleReading.manual();
         }
-        if (birth.isAfter(referenceDate) && value instanceof DateEvent) {
-            return RuleReading.manual();
-        }
-        long years = Period.between(birth, referenceDate).getYears();
+        long years = Period.between(value.actualDate().get(), referenceDate).getYears();
         return range(rule, years);
     }
 
-    private RuleReading months(Range rule, Object value) {
+    private RuleReading months(Range rule, FieldValue value) {
         // 혼인 예정이면 기준일에 막 혼인한 것(0개월)으로 본다. 예비 신혼부부가 신혼부부로 지원해 볼 수준이다.
-        if (value instanceof DateEvent event && !event.actual()) {
+        if (value.upcoming()) {
             return RuleReading.matched(rule.minimum() <= 0 && rule.maximum() >= 0, Map.of(
-                    "field", rule.field(), "providedValue", event, "operator", "BETWEEN_INCLUSIVE",
+                    "field", rule.field(), "providedValue", value.raw(), "operator", "BETWEEN_INCLUSIVE",
                     "unit", "MONTHS", "comparedValue", 0L, "minimum", rule.minimum(), "maximum", rule.maximum(),
                     "referenceDate", referenceDate));
         }
-        LocalDate marriage = actualDate(value);
-        if (marriage == null) {
+        if (value.actualDate().isEmpty()) {
             return RuleReading.manual();
         }
+        LocalDate marriage = value.actualDate().get();
         if (marriage.isAfter(referenceDate)) {
             return RuleReading.manual();
         }
@@ -174,16 +154,6 @@ public final class ProfileRuleEvaluator {
                         earliest,
                         "latest",
                         latest));
-    }
-
-    private LocalDate actualDate(Object value) {
-        if (value instanceof LocalDate date) {
-            return date;
-        }
-        if (value instanceof DateEvent event && event.actual()) {
-            return event.date();
-        }
-        return null;
     }
 
     private RuleReading range(Range rule, long value) {
@@ -206,11 +176,11 @@ public final class ProfileRuleEvaluator {
     }
 
     private Object suppliedRangeValue(Range rule, long compared) {
-        Object value = profile.value(rule.field()).value();
-        if (value == null) {
+        InputValue input = profile.value(rule.field());
+        if (!input.hasValue()) {
             return compared;
         }
-        return value;
+        return input.value().raw();
     }
 
     private String comparisonUnit(Range rule) {
@@ -242,11 +212,11 @@ public final class ProfileRuleEvaluator {
         ProfileRule.IncomeLimit limit = rule.limit();
         Long familyCount = limit.fixedFamilyCount();
         if (limit.familyCountField() != null) {
-            InputValue input = profile.value(limit.familyCountField());
-            if (input.state() != ValueState.PROVIDED) {
+            Optional<Long> count = profile.number(limit.familyCountField());
+            if (count.isEmpty()) {
                 return RuleReading.missing(Set.of(limit.familyCountField()));
             }
-            familyCount = (Long) input.value();
+            familyCount = count.get();
         }
         IncomeStandard standard = standards.get(limit.standardTableId());
         if (standard == null) {

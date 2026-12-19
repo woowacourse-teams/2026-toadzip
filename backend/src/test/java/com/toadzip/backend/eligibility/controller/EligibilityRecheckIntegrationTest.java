@@ -284,9 +284,9 @@ class EligibilityRecheckIntegrationTest extends EligibilityIntegrationSupport {
         var profile = new EligibilityProfile(
                 FamilyDetailsState.NOT_STARTED, Map.of(
                         ProfileField.BIRTH_DATE,
-                        InputValue.provided("1997-01-10"),
+                        InputValue.provided(ProfileField.BIRTH_DATE, "1997-01-10"),
                         ProfileField.FAMILY_TYPE,
-                        InputValue.provided("UNMARRIED")));
+                        InputValue.provided(ProfileField.FAMILY_TYPE, "UNMARRIED")));
         mvc.perform(put("/api/v2/me/eligibility-profile").with(user(Long.toString(USER)).roles("USER"))
                         .with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(new SaveProfile(0L, 3, profile))))

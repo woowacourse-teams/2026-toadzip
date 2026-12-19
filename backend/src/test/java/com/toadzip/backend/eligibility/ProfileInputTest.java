@@ -9,6 +9,7 @@ import com.toadzip.backend.eligibility.domain.DateEvent;
 import com.toadzip.backend.eligibility.domain.EligibilityProfile;
 import com.toadzip.backend.eligibility.domain.EligibilityProfile.Access;
 import com.toadzip.backend.eligibility.domain.FamilyDetailsState;
+import com.toadzip.backend.eligibility.domain.FieldValue;
 import com.toadzip.backend.eligibility.domain.InputValue;
 import com.toadzip.backend.eligibility.domain.ProfileField;
 import com.toadzip.backend.eligibility.domain.ValueState;
@@ -33,23 +34,23 @@ class ProfileInputTest {
     @Test
     void 항목_타입마다_입력값을_정해진_타입으로_읽는다() {
         EligibilityProfile profile = new EligibilityProfile(FamilyDetailsState.PROVIDED, Map.of(
-                BIRTH_DATE, InputValue.provided("1989-01-10"),
-                CURRENT_LEASE_END_DATE, InputValue.provided(LocalDate.of(2027, 1, 1)),
-                RESIDENCE_REGION, InputValue.provided("4824000000"),
-                REGISTERED_FAMILY_COUNT, InputValue.provided(3),
-                FAMILY_TOTAL_ASSETS, InputValue.provided(10_000_000_000L),
-                IS_JOB_SEEKER, InputValue.provided(true),
-                FAMILY_TYPE, InputValue.provided("COUPLE_OR_ENGAGED"),
-                YOUNGEST_CHILD, InputValue.provided(Map.of("kind", "BORN", "date", "2020-01-01")),
-                MARRIAGE_EVENT, InputValue.provided(new DateEvent("PLANNED", LocalDate.of(2027, 5, 1)))));
+                BIRTH_DATE, InputValue.provided(BIRTH_DATE, "1989-01-10"),
+                CURRENT_LEASE_END_DATE, InputValue.provided(CURRENT_LEASE_END_DATE, LocalDate.of(2027, 1, 1)),
+                RESIDENCE_REGION, InputValue.provided(RESIDENCE_REGION, "4824000000"),
+                REGISTERED_FAMILY_COUNT, InputValue.provided(REGISTERED_FAMILY_COUNT, 3),
+                FAMILY_TOTAL_ASSETS, InputValue.provided(FAMILY_TOTAL_ASSETS, 10_000_000_000L),
+                IS_JOB_SEEKER, InputValue.provided(IS_JOB_SEEKER, true),
+                FAMILY_TYPE, InputValue.provided(FAMILY_TYPE, "COUPLE_OR_ENGAGED"),
+                YOUNGEST_CHILD, InputValue.provided(YOUNGEST_CHILD, Map.of("kind", "BORN", "date", "2020-01-01")),
+                MARRIAGE_EVENT, InputValue.provided(MARRIAGE_EVENT, new DateEvent("PLANNED", LocalDate.of(2027, 5, 1)))));
 
-        assertThat(profile.value(BIRTH_DATE)).isEqualTo(InputValue.provided(LocalDate.of(1989, 1, 10)));
-        assertThat(profile.value(CURRENT_LEASE_END_DATE)).isEqualTo(InputValue.provided(LocalDate.of(2027, 1, 1)));
-        assertThat(profile.value(RESIDENCE_REGION)).isEqualTo(InputValue.provided("4824000000"));
-        assertThat(profile.value(REGISTERED_FAMILY_COUNT)).isEqualTo(InputValue.provided(3L));
-        assertThat(profile.value(FAMILY_TOTAL_ASSETS)).isEqualTo(InputValue.provided(10_000_000_000L));
-        assertThat(profile.value(IS_JOB_SEEKER)).isEqualTo(InputValue.provided(true));
-        assertThat(profile.value(FAMILY_TYPE)).isEqualTo(InputValue.provided("COUPLE_OR_ENGAGED"));
+        assertThat(profile.value(BIRTH_DATE)).isEqualTo(InputValue.provided(new FieldValue.Day(LocalDate.of(1989, 1, 10))));
+        assertThat(profile.value(CURRENT_LEASE_END_DATE)).isEqualTo(InputValue.provided(new FieldValue.Day(LocalDate.of(2027, 1, 1))));
+        assertThat(profile.value(RESIDENCE_REGION)).isEqualTo(InputValue.provided(new FieldValue.Code("4824000000")));
+        assertThat(profile.value(REGISTERED_FAMILY_COUNT)).isEqualTo(InputValue.provided(new FieldValue.Number(3)));
+        assertThat(profile.value(FAMILY_TOTAL_ASSETS)).isEqualTo(InputValue.provided(new FieldValue.Number(10_000_000_000L)));
+        assertThat(profile.value(IS_JOB_SEEKER)).isEqualTo(InputValue.provided(new FieldValue.Flag(true)));
+        assertThat(profile.value(FAMILY_TYPE)).isEqualTo(InputValue.provided(new FieldValue.Code("COUPLE_OR_ENGAGED")));
         assertThat(profile.value(YOUNGEST_CHILD))
                 .isEqualTo(InputValue.provided(new DateEvent("BORN", LocalDate.of(2020, 1, 1))));
         assertThat(profile.value(MARRIAGE_EVENT))
@@ -82,7 +83,7 @@ class ProfileInputTest {
     @MethodSource("malformedValues")
     void 항목_타입에_맞지_않는_입력값은_받지_않는다(ProfileField field, Object value, String message) {
         assertThatThrownBy(() -> new EligibilityProfile(FamilyDetailsState.PROVIDED,
-                Map.of(field, InputValue.provided(value))))
+                Map.of(field, InputValue.provided(field, value))))
                 .isInstanceOf(InvalidEligibilityException.class)
                 .hasMessage(message);
     }
@@ -92,13 +93,13 @@ class ProfileInputTest {
         Map<ProfileField, InputValue> nullInput = new HashMap<>();
         nullInput.put(BIRTH_DATE, null);
 
-        assertThatThrownBy(() -> InputValue.provided(null)).hasMessage("입력 값과 상태가 일치하지 않습니다.");
-        assertThatThrownBy(() -> new InputValue(ValueState.UNKNOWN, 1))
+        assertThatThrownBy(() -> InputValue.provided(BIRTH_DATE, null)).hasMessage("입력 값과 상태가 일치하지 않습니다.");
+        assertThatThrownBy(() -> InputValue.read(BIRTH_DATE, ValueState.UNKNOWN, 1))
                 .hasMessage("입력 값과 상태가 일치하지 않습니다.");
         assertThatThrownBy(() -> new EligibilityProfile(FamilyDetailsState.PROVIDED, nullInput))
                 .hasMessage("입력 항목과 상태가 필요합니다.");
         assertThatThrownBy(() -> new EligibilityProfile(FamilyDetailsState.SKIPPED,
-                Map.of(FAMILY_OWNS_HOUSE, InputValue.provided(false))))
+                Map.of(FAMILY_OWNS_HOUSE, InputValue.provided(FAMILY_OWNS_HOUSE, false))))
                 .hasMessage("가족정보를 제공하려면 제공 상태를 선택해야 합니다.");
     }
 
@@ -193,11 +194,11 @@ class ProfileInputTest {
                 IS_HOUSEHOLD_SEPARATED, true, APPLICANT_MONTHLY_INCOME, 0);
 
         assertThat(profile(exception).access(PARENTS_MONTHLY_INCOME)).isEqualTo(Access.active());
-        assertThat(profile(with(exception, IS_UNIVERSITY_STUDENT, InputValue.provided(false)))
+        assertThat(profile(with(exception, IS_UNIVERSITY_STUDENT, InputValue.provided(IS_UNIVERSITY_STUDENT, false)))
                 .access(PARENTS_MONTHLY_INCOME)).isEqualTo(Access.notCollected());
-        assertThat(profile(with(exception, IS_HOUSEHOLD_SEPARATED, InputValue.provided(false)))
+        assertThat(profile(with(exception, IS_HOUSEHOLD_SEPARATED, InputValue.provided(IS_HOUSEHOLD_SEPARATED, false)))
                 .access(PARENTS_MONTHLY_INCOME)).isEqualTo(Access.notCollected());
-        assertThat(profile(with(exception, APPLICANT_MONTHLY_INCOME, InputValue.provided(1)))
+        assertThat(profile(with(exception, APPLICANT_MONTHLY_INCOME, InputValue.provided(APPLICANT_MONTHLY_INCOME, 1)))
                 .access(PARENTS_MONTHLY_INCOME)).isEqualTo(Access.notCollected());
         assertThat(profile(facts(FAMILY_TYPE, "SINGLE_PARENT")).access(PARENTS_MONTHLY_INCOME))
                 .isEqualTo(Access.notCollected());
@@ -214,7 +215,8 @@ class ProfileInputTest {
         Map<ProfileField, InputValue> facts = new LinkedHashMap<>();
         List<Object> pairs = List.of(fieldsAndValues);
         for (int index = 0; index < pairs.size(); index += 2) {
-            facts.put((ProfileField) pairs.get(index), InputValue.provided(pairs.get(index + 1)));
+            ProfileField field = (ProfileField) pairs.get(index);
+            facts.put(field, InputValue.provided(field, pairs.get(index + 1)));
         }
         return facts;
     }
