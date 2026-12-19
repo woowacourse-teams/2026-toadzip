@@ -121,7 +121,7 @@ export function FailureReviewPage() {
       {runNotice ? <p role="status" className={styles.runMessage}>{runNotice}</p> : null}
       {error || runFailure ? <div role="alert" className="admin-alert"><p>{error || runFailure}</p></div> : null}
       <div className="admin-list-card">
-        <IngestFailurePanel domain={domain} executionId={params.get('executionId')} refreshToken={refresh} retryDisabled={busy} runError={error} onPendingCount={setPendingCount} />
+        <IngestFailurePanel domain={domain} executionId={params.get('executionId')} refreshToken={refresh} runError={error} onPendingCount={setPendingCount} />
       </div>
     </div>
   </section>

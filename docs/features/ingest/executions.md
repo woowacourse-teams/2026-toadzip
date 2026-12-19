@@ -39,7 +39,7 @@
 - 수집·정제는 관리자 요청으로 시작한다. 공고 수집(LH `announcement-sync`, SH·GH 게시판 수집)은 운영 홈과 공고 수집 화면에서 공유하는 `자동 수집·추출` 스위치를 켜 두면 서버가 스스로도 시작한다([자동 실행](../../operations/ingest/execution-controls.md#자동-실행)). 서버 부팅과 장애 복구는 새 ingest 실행을 만들지 않는다.
 - 알림 보관 기간 정리는 공통 스케줄링으로 실행하는 별도 작업이다.
 - 관리자가 `POST /api/admin/ingest/pipelines/{type}`으로 본문 없이 직접 시작한다. 공공데이터포털 수집 키는 서버 설정만 쓴다([수집 키](../../operations/ingest/execution-controls.md#수집-키)). `announcement-sync`(화면 이름 LH 공고 갱신)는 하나의 실행 ID·잠금으로 LH 공고 수집 후 정제를 수행한다.
-- 마이홈 단지 수집·정제·신규 등록은 지원을 종료했다. 단지·주택형은 공고와 PDF 보정으로만 바뀐다. `complex-collection`·`complex-registration`·`complex-refinement`·`complex-sync` 시작, `POST /api/admin/ingest/myhome/complex-mappings`, LH 세대수 보강(`/api/admin/ingest/lh/housing-type-households`)의 실행·단지 연결·대상 결정 `POST`는 `410 INGEST_OPERATION_RETIRED`로 거절하고 실행을 만들지 않는다. 지난 실행 이력과 실패·비교 조회(`GET`)는 그대로 쓴다.
+- 마이홈 단지 수집·정제·신규 등록은 지원을 종료했다. 단지·주택형은 공고와 PDF 보정으로만 바뀐다. `complex-collection`·`complex-registration`·`complex-refinement`·`complex-sync` 시작, LH 세대수 보강(`/api/admin/ingest/lh/housing-type-households`)의 실행·단지 연결·대상 결정 `POST`는 `410 INGEST_OPERATION_RETIRED`로 거절하고 실행을 만들지 않는다. 지난 실행 이력과 비교 조회(`GET`)는 그대로 쓴다. 마이홈 단지·공고 정제 실패 기록 테이블과 그 조회 API(`/api/admin/ingest/myhome/complex-mappings`·`announcement-mappings`)·단지 정제 실행 경로는 없앴다(`V20261219_04`).
 - 통합 실행에서 수집 부분 실패가 있으면 수집 구간 뒤 `FAILED`로 끝내고 정제를 시작하지 않는다. 호출 제한만 있으면 정제 단계를 사유와 함께 건너뛰어 `COMPLETED_WITH_SKIPS`로 끝낸다.
 - 공고 통합 실행(`announcement-sync`)은 `LH 공고 목록 수집` 뒤 `LH 공고 수집·정제` 한 단계다. 후자는 최신 목록의 후보를 같은 조회 조건의 요청 묶음으로 나눠, 묶음마다 상세를 받은 뒤 그 묶음의 공고를 정제한다. 외부 호출만 병렬(공고 ID가 같은 요청은 동시에 실행하지 않음)이고 정제는 실행 스레드에서 묶음이 끝나는 순서대로 한다. 상세를 다 받지 못한 묶음은 정제하지 않고 이전 값을 유지하며 대기 상태로 남아 다음 실행이 이어받는다. 호출 제한이면 새 요청을 시작하지 않고 `COMPLETED_WITH_SKIPS`로 끝나며, 이미 끝난 묶음은 정제돼 있다. 실행 끝에는 이번 실행에서 목록 값이 바뀌었지만 묶음에서 정제하지 않은 공고(종료 정책 밖 공고)를 정제하고, 원공고를 찾지 못한 정정·취소공고를 다시 이어 재정제한다. 목록 수집이 호출 제한이면 수집·정제 단계는 건너뛴다. 공고 수집 단독 실행(`announcement-collection`, 정제 없음)과 전체 정제 단독 실행(`announcement-refinement`, 90일 밖 옛 원천 포함)은 그대로다. 이전 이력의 공급·상세·정제 세 단계도 그대로 읽을 수 있다. 공고 수집 단독 실행은 LH 공급 수집을 뺀 목록·상세 두 단계이고, 지난 실행의 공급 수집 단계(`COLLECT_LH_ANNOUNCEMENT_SUPPLIES`)는 이력으로만 읽는다.
 - 단지 화면 단계의 지원 종료는 [관리자 가이드](../admin/guide.md#단지-수집)를 따른다.
@@ -50,9 +50,8 @@
 ## 단지 화면의 결과와 오류 조회
 
 - 단계별로 독립 실행과 기존 `COMPLEX_SYNC` 중 시작 시각이 더 늦은 결과를 표시한다. 통합 실행이 진행 중이면 해당 실행을 우선한다.
-- 수집·정제의 결과 오류는 실행이 끝나거나 중지된 뒤 `GET /api/admin/ingest/failure-reviews`에 `domain=complex`, `status=ALL`, `executionId`와 선택한 분류를 전달해 조회한다. 검색어와 페이지도 서버 조회에 반영한다.
+- 단지 실행에서 조회할 수 있는 결과 오류는 외부 수집 실패뿐이다. 수집 단계가 있는 실행이 끝나거나 중지된 뒤 `GET /api/admin/ingest/failure-reviews`에 `domain=complex`, `category=collection`, `status=ALL`, `executionId`를 전달해 조회한다. 검색어와 페이지도 서버 조회에 반영한다. 정제·신규 등록 실행에는 오류 조회를 두지 않는다.
 - 오류 API는 해당 실행에서 마지막으로 발생한 오류의 현재 기록을 반환한다. 같은 오류가 이후 실행에서 재발하면 과거 실행 필터에서 빠질 수 있다. 실행 이력에는 개별 오류의 스냅샷을 제공하지 않는다.
-- `좌표 문제`는 API에 사유 필터가 없어 단지 정제 오류의 모든 페이지를 조회한 뒤 `GEOCODING` 사유를 분류한다. 한 페이지라도 조회에 실패하면 부분 결과를 성공이나 오류 없음으로 표시하지 않는다.
 - 실패 검토 API가 지원하지 않는 세대수 보강 오류 분류는 제공하지 않는다. 세대수 보강 결과는 단계별 보고서의 집계로 확인한다.
 - 기존 통합 실행은 현재 처리 중인 구간에 중지 버튼을 표시한다. 새 정제는 저장 원천 전체를 처리하는 별도 실행이며, 이전 실행의 재개가 아니다.
 

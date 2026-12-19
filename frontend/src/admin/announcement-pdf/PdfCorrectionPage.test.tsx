@@ -139,7 +139,7 @@ it('보정 내용 적용을 누르면 서버 검증 뒤 확인 창에서 실행�
   expect(screen.queryByRole('heading', { name: '적용할 변경' })).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: '실패 검토로 돌아가기' })).toHaveAttribute('href', '/admin/failures?domain=announcement')
   const result = screen.getByRole('heading', { name: '공고 보정을 적용했습니다.' }).closest('section')!
-  expect(result).toHaveTextContent('이 공고의 미해결 오류를 해결로 바꿨습니다.')
+  expect(result).not.toHaveTextContent('해결로 바꿨습니다')
   expect(screen.getByRole('link', { name: /공개 공고 확인/ })).toHaveAttribute('href', '/announcements/29')
   expect(screen.getByRole('link', { name: '저장된 공급정보 확인' }).getAttribute('href')).toContain('section=relations')
   expect(screen.getByRole('link', { name: '출처·수정 이력 보기' }).getAttribute('href')).toContain('section=history')
@@ -644,24 +644,17 @@ it('다른 공고의 PDF면 공고명·공고일이 다르다고 알리고 검�
   expect(await screen.findByText(/이 공고의 PDF로 받은 응답인지 확인하세요/)).toBeVisible()
 })
 
-it('실패 검토에서 연 보정도 결과에서 다시 정제를 실행하지 않고 해결한 오류만 알린다', async () => {
-  render(<MemoryRouter initialEntries={['/admin/announcements/29/pdf-correction?failureCount=2&failureReturnTo=%2Fadmin%2Ffailures']}><Routes><Route path="/admin/announcements/:id/pdf-correction" element={<PdfCorrectionPage />} /></Routes></MemoryRouter>)
+it('실패 검토에서 연 보정도 결과에서 다시 정제를 실행하지 않고 오류 기록을 해결했다고 하지 않는다', async () => {
+  render(<MemoryRouter initialEntries={['/admin/announcements/29/pdf-correction?failureReturnTo=%2Fadmin%2Ffailures']}><Routes><Route path="/admin/announcements/:id/pdf-correction" element={<PdfCorrectionPage />} /></Routes></MemoryRouter>)
   await review()
   await screen.findByRole('button', { name: '보정 내용 적용' })
   await applyCorrection()
   const result = (await screen.findByRole('heading', { name: '공고 보정을 적용했습니다.' })).closest('section')!
-  expect(result).toHaveTextContent('이 공고의 오류 2건을 포함해 이 공고의 미해결 오류를 해결로 바꿨습니다.')
+  expect(result).not.toHaveTextContent('해결로 바꿨습니다')
+  expect(within(result).getByRole('link', { name: '실패 검토로 돌아가기' })).toHaveAttribute('href', '/admin/failures')
   expect(result).not.toHaveTextContent('정제')
   expect(within(result).queryByRole('button')).not.toBeInTheDocument()
   expect(within(result).queryByRole('link', { name: /LH 행 연결/ })).not.toBeInTheDocument()
-})
-
-it('실패 검토에서 열면 고칠 오류 사유를 먼저 보여 준다', async () => {
-  render(<MemoryRouter initialEntries={['/admin/announcements/29/pdf-correction?failureCount=2&failureRow=AMBIGUOUS_HOUSING_TYPE%7C5%3A213951%3A1&failureRow=HOUSING_TYPE_NOT_FOUND%7C9%3A9%3A9&failureReturnTo=%2Fadmin%2Ffailures']}><Routes><Route path="/admin/announcements/:id/pdf-correction" element={<PdfCorrectionPage />} /></Routes></MemoryRouter>)
-  const note = await screen.findByRole('note', { name: '고칠 오류' })
-  expect(note).toHaveTextContent('같은 면적의 주택타입이 여러 개라 하나로 정하지 못했습니다')
-  expect(note).toHaveTextContent('맞는 주택타입을 찾지 못했습니다')
-  expect(screen.getByRole('link', { name: '공고 상세로 돌아가기' }).getAttribute('href')).not.toContain('failureRow')
 })
 
 it('응답 준비로 돌아갔다 와도 같은 PDF·응답이면 검토하던 입력을 이어 간다', async () => {

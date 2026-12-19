@@ -91,7 +91,7 @@ admin → quality → ingest → correction → announcement → location → ho
   확정 과정의 판단은 `correction`에 둔다. 판단은 `correction`의 도메인 객체로 옮겨 가는 중이며, 공급표 보정 계획(`SupplySheetPlanner`)과
   JSON 보정의 변경 비교·공개 판단은 아직 서비스 계층에 있다.
 - `announcement`와 `housing`은 `ingest`를 참조하지 않는다. 수집 쪽 데이터가 필요하면 필요한 쪽이 인터페이스를
-  정의하고 `ingest`가 구현한다(예: `AnnouncementSourceFailures`, `LhSourceSupplyRows`).
+  정의하고 `ingest`가 구현한다.
 - 등록값과 원천을 함께 봐야 하는 관리자 기능은 `quality`에 둔다.
 - 다른 기능은 `admin`을 참조하지 않는다. 여러 기능이 쓰는 관리자 공용 타입은 `datachange`나 `global`에 두고,
   공고·단지 관리자 목록이 함께 쓰는 검색 조건과 요약은 `housing.dto`에 둔다.

@@ -8,86 +8,6 @@ afterEach(() => {
 })
 
 describe('관리자 데이터 수집·정제 API', () => {
-  it('선택 재처리는 식별자 목록을 관리자 세션·CSRF와 함께 비동기로 접수한다', async () => {
-    const result = { ...execution('COMPLEX_REGISTRATION', 'RUNNING'), executionId: 'retry-1' }
-    const fetchMock = prepareFetch(result, 202)
-    const { retryInitialRegistration } = await import('./api.ts')
-    await expect(retryInitialRegistration(['1:HAPPY_HOUSING'])).resolves.toEqual(result)
-    expect(fetchMock).toHaveBeenLastCalledWith('http://localhost:8080/api/admin/ingest/myhome/initial-registration/retry', {
-      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CUSTOM-CSRF': 'csrf-token' },
-      body: JSON.stringify({ sourceComplexIdentifiers: ['1:HAPPY_HOUSING'] }),
-    })
-  })
-  it('정보 보완에는 현재 원천 지문과 근거를 함께 전송한다', async () => {
-    const fetchMock = prepareFetch(null, 204)
-    const request = { sourceComplexIdentifier: '1:HAPPY_HOUSING', fingerprint: 'a'.repeat(64), complexName: null,
-      housingTypeNames: { row: '26A' }, evidence: '공식 공고문 3쪽' }
-    const { supplementRegistrationInformation } = await import('./api.ts')
-    await supplementRegistrationInformation(request)
-    expect(fetchMock).toHaveBeenLastCalledWith('http://localhost:8080/api/admin/ingest/myhome/initial-registration/information', {
-      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CUSTOM-CSRF': 'csrf-token' },
-      body: JSON.stringify(request),
-    })
-  })
-  it('불완전한 보완 정보와 실패 이력 응답을 성공으로 처리하지 않는다', async () => {
-    const fetchMock = prepareFetch(null)
-    fetchMock.mockReset().mockResolvedValue(jsonResponse({ fingerprint: 'a'.repeat(64), housingTypes: [] }))
-    const { getRegistrationInformation, getRegistrationFailures } = await import('./api.ts')
-    await expect(getRegistrationInformation('1:HAPPY_HOUSING')).rejects.toThrow('응답 형식')
-    await expect(getRegistrationFailures('1:HAPPY_HOUSING', 0)).rejects.toThrow('응답 형식')
-  })
-  it('주소·좌표 보완은 원천 식별자와 새 주소·좌표를 CSRF와 함께 전달한다', async () => {
-    const fetchMock = prepareFetch(null, 204)
-    const { supplementInitialRegistrationLocation } = await import('./api.ts')
-    await supplementInitialRegistrationLocation('1:HAPPY_HOUSING', '서울특별시 종로구 테스트로 1', 37.5, 127)
-    expect(fetchMock).toHaveBeenLastCalledWith('http://localhost:8080/api/admin/ingest/myhome/initial-registration/locations', {
-      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CUSTOM-CSRF': 'csrf-token' },
-      body: JSON.stringify({ sourceComplexIdentifier: '1:HAPPY_HOUSING', address: '서울특별시 종로구 테스트로 1', latitude: 37.5, longitude: 127 }),
-    })
-  })
-  it('주소·좌표 실패 목록을 페이지와 세션으로 조회한다', async () => {
-    const result = { counts: { READY: 1, INVALID_ADDRESS: 1, ADDRESS_NOT_FOUND: 0, COORDINATE_NOT_FOUND: 0, COORDINATE_CONVERSION_ERROR: 0 },
-      targets: [], totalElements: 0, page: 1, totalPages: 2 }
-    const fetchMock = prepareFetch(result)
-    fetchMock.mockReset().mockResolvedValue(jsonResponse(result))
-    const { getLocationPreparation } = await import('./api.ts')
-    await expect(getLocationPreparation(1)).resolves.toEqual(result)
-    expect(fetchMock).toHaveBeenLastCalledWith('http://localhost:8080/api/admin/ingest/myhome/initial-registration/locations?page=1&size=20', { credentials: 'include' })
-  })
-  it('주소·좌표 사유별 집계가 불완전하면 성공으로 처리하지 않는다', async () => {
-    const fetchMock = prepareFetch(null)
-    fetchMock.mockReset().mockResolvedValue(jsonResponse({ counts: { READY: 1 }, targets: [], totalElements: 0, page: 0, totalPages: 0 }))
-    const { getLocationPreparation } = await import('./api.ts')
-    await expect(getLocationPreparation(0)).rejects.toThrow('주소·좌표 준비 응답 형식')
-  })
-  it.each([10, 20, 50, 100])('최초 등록 상태 필터와 페이지를 %d건씩 세션으로 조회한다', async size => {
-    const result = { counts: { EXISTING: 0, LOCATION_REQUIRED: 10, INFORMATION_REQUIRED: 0, READY: 0, FAILED: 0, COMPLETED: 90 },
-      targets: [], totalElements: 10, page: 1, totalPages: 2 }
-    const fetchMock = prepareFetch(result)
-    fetchMock.mockReset().mockResolvedValue(jsonResponse(result))
-    const { getInitialRegistration } = await import('./api.ts')
-    await expect(getInitialRegistration('LOCATION_REQUIRED', 1, size)).resolves.toEqual(result)
-    expect(fetchMock).toHaveBeenCalledWith(
-      `http://localhost:8080/api/admin/ingest/myhome/initial-registration?page=1&size=${size}&status=LOCATION_REQUIRED`,
-      { credentials: 'include' },
-    )
-  })
-  it('최초 등록 상태 재확인은 CSRF를 전달하며 204 빈 응답을 허용한다', async () => {
-    const fetchMock = prepareFetch(null, 204)
-    const { refreshInitialRegistration } = await import('./api.ts')
-    await expect(refreshInitialRegistration()).resolves.toBeUndefined()
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      'http://localhost:8080/api/admin/ingest/myhome/initial-registration/refresh',
-      { method: 'POST', credentials: 'include', headers: { 'X-CUSTOM-CSRF': 'csrf-token' } },
-    )
-  })
-  it('불완전하거나 음수인 상태 집계는 성공으로 읽지 않는다', async () => {
-    const fetchMock = prepareFetch(null)
-    fetchMock.mockReset().mockResolvedValue(jsonResponse({ counts: { COMPLETED: -1 }, targets: [],
-      totalElements: 0, page: 0, totalPages: 0 }))
-    const { getInitialRegistration } = await import('./api.ts')
-    await expect(getInitialRegistration('', 0, 20)).rejects.toThrow('단지 등록 현황 응답 형식')
-  })
   it('실행 ID로 접수한 실행의 상태를 조회한다', async () => {
     const fetchMock = prepareFetch(execution('ANNOUNCEMENT_REGISTRATION', 'RUNNING'))
     fetchMock.mockReset().mockResolvedValue(jsonResponse(execution('ANNOUNCEMENT_REGISTRATION', 'RUNNING')))
@@ -117,19 +37,6 @@ describe('관리자 데이터 수집·정제 API', () => {
     expect(fetchMock).toHaveBeenLastCalledWith(
       'http://localhost:8080/api/admin/ingest/pipelines/executions/run-1/stop',
       { method: 'POST', credentials: 'include', headers: { 'X-CUSTOM-CSRF': 'csrf-token' } },
-    )
-  })
-
-  it('실패 목록은 페이징 경로로 요청하고 잘못된 행 응답을 거절한다', async () => {
-    vi.stubEnv('DEV', true)
-    vi.stubEnv('VITE_API_BASE_URL', '')
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse([{ status: 'PENDING' }]))
-    vi.stubGlobal('fetch', fetchMock)
-    const { getIngestFailures } = await import('./api.ts')
-    await expect(getIngestFailures('complex', false, 2)).rejects.toThrow('실패 항목 응답 형식')
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      'http://localhost:8080/api/admin/ingest/myhome/complex-mappings/failures/page?page=2&size=20',
-      { credentials: 'include' },
     )
   })
 
@@ -229,51 +136,6 @@ describe('관리자 데이터 수집·정제 API', () => {
     )
   })
 
-  it('동적 CSRF 헤더와 세션 쿠키를 포함해 위치정보 ZIP을 업로드한다', async () => {
-    vi.stubEnv('DEV', true)
-    vi.stubEnv('VITE_API_BASE_URL', '')
-    const report = locationSummaryReport()
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse({ token: 'csrf-token', headerName: 'X-CSRF' }))
-      .mockResolvedValueOnce(jsonResponse(report))
-    vi.stubGlobal('fetch', fetchMock)
-    const { uploadLocationSummary } = await import('./api.ts')
-    const file = new File(['zip-content'], 'summary.zip', { type: 'application/zip' })
-
-    await expect(uploadLocationSummary(file)).resolves.toEqual(report)
-
-    const uploadRequest = fetchMock.mock.calls[1]
-    expect(uploadRequest?.[0]).toBe(
-      'http://localhost:8080/api/admin/ingest/juso/location-summaries',
-    )
-    expect(uploadRequest?.[1]).toMatchObject({
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'X-CSRF': 'csrf-token' },
-    })
-    const body = uploadRequest?.[1]?.body
-    expect(body).toBeInstanceOf(FormData)
-    expect((body as FormData).get('file')).toBe(file)
-  })
-
-  it('위치정보 ZIP 업로드 실패 응답을 보존한다', async () => {
-    vi.stubEnv('DEV', true)
-    vi.stubEnv('VITE_API_BASE_URL', '')
-    const errorBody = { code: 'INVALID_INGEST_REQUEST', message: '전국 월전체분이 아닙니다.' }
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse({ token: 'csrf-token', headerName: 'X-CSRF' }))
-      .mockResolvedValueOnce(jsonResponse(errorBody, 400))
-    vi.stubGlobal('fetch', fetchMock)
-    const { DataPipelineApiError, uploadLocationSummary } = await import('./api.ts')
-
-    const error = await uploadLocationSummary(new File(['bad'], 'partial.zip')).catch((caught) => caught)
-
-    expect(error).toBeInstanceOf(DataPipelineApiError)
-    expect(error).toMatchObject({ status: 400, message: '전국 월전체분이 아닙니다.' })
-  })
-
   it('중복 실행 오류의 서버 응답을 보존한다', async () => {
     vi.stubEnv('DEV', true)
     vi.stubEnv('VITE_API_BASE_URL', '')
@@ -295,21 +157,10 @@ describe('관리자 데이터 수집·정제 API', () => {
   })
 })
 
-it('준비된 신규 단지 등록은 CSRF를 보내고 즉시 실행 접수를 읽는다', async () => {
-  const data = { executionId: 'async-1', type: 'COMPLEX_REGISTRATION', status: 'RUNNING', currentStepName: null,
-    currentStepIndex: 0, totalStepCount: 1, completedSteps: [], skippedSteps: [], partiallyFailedSteps: [], failure: null }
-  const fetchMock = prepareFetch(data, 202)
-  const { registerReadyComplexes } = await import('./api.ts')
-  await expect(registerReadyComplexes()).resolves.toEqual(data)
-  expect(fetchMock).toHaveBeenLastCalledWith('http://localhost:8080/api/admin/ingest/myhome/initial-registration/register', {
-    method: 'POST', credentials: 'include', headers: { 'X-CUSTOM-CSRF': 'csrf-token' },
-  })
-})
-
 it('실행 접수 정보가 빠지면 성공으로 표시하지 않는다', async () => {
   prepareFetch({ counts: { COMPLETED: 2 }, targetCount: 2, uniqueAddressCount: 1 }, 202)
-  const { registerReadyComplexes } = await import('./api.ts')
-  await expect(registerReadyComplexes()).rejects.toThrow()
+  const { startDataPipeline } = await import('./api.ts')
+  await expect(startDataPipeline('COMPLEX_COLLECTION')).rejects.toThrow()
 })
 
 function prepareFetch(data: unknown, status = 202) {
@@ -349,20 +200,4 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     json: vi.fn().mockResolvedValue(body),
   } as unknown as Response
-}
-
-function locationSummaryReport() {
-  return {
-    sourceFileName: 'summary.zip',
-    textFileCount: 16,
-    scannedRowCount: 6_422_078,
-    targetRoadAddressCount: 3_500,
-    matchedRoadAddressCount: 3_420,
-    unmatchedRoadAddressCount: 80,
-    storedLocationCount: 3_600,
-    replacedRowCount: 0,
-    invalidatedMappingCandidateCount: 0,
-    preparedRoadAddressCount: 3_300,
-    provinceCodes: ['11', '26'],
-  }
 }

@@ -111,10 +111,10 @@ function LegacyIngestRedirect() {
   return <Navigate to={{ pathname: `/admin/ingest/${domain}`, search: params.toString(), hash }} replace />
 }
 
-// 주소 데이터 화면은 단지 수집의 2단계와 같은 화면이라 그 단계로 보낸다.
+// 주소 데이터 화면은 지원을 종료했다. 예전 주소는 단지 수집 화면으로 보낸다.
 function LegacyLocationsRedirect() {
   const { search } = useLocation()
-  return <Navigate to={{ pathname: '/admin/ingest/complexes', search, hash: '#complex-location' }} replace />
+  return <Navigate to={{ pathname: '/admin/ingest/complexes', search }} replace />
 }
 
 function AdminRoutes() {

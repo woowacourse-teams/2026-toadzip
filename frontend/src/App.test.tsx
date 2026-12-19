@@ -208,13 +208,12 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: '공고 수집', level: 1 })).toBeVisible()
   })
 
-  it('예전 주소 데이터 주소는 쿼리를 지킨 채 단지 수집의 주소·좌표 준비 단계로 연결한다', async () => {
+  it('예전 주소 데이터 주소는 쿼리를 지킨 채 단지 수집 화면으로 연결한다', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ loginIdentifier: 'admin', role: 'ADMIN' })))
     render(<MemoryRouter initialEntries={['/admin/locations?failureReturnTo=%2Fadmin%2Ffailures']}><App /><LocationProbe /></MemoryRouter>)
     expect(await screen.findByRole('heading', { name: '단지 수집', level: 1 })).toBeVisible()
     expect(screen.getByTestId('location')).toHaveTextContent('/admin/ingest/complexes?failureReturnTo=%2Fadmin%2Ffailures')
-    expect(screen.getByRole('tab', { name: '2 주소·좌표 준비' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('heading', { name: '주소·좌표 준비' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: '주소·좌표 준비' })).not.toBeInTheDocument()
   })
 
   it('기존 수집 v2 주소의 단지 탭을 통합 수집 화면으로 연결한다', async () => {

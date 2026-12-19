@@ -12,10 +12,6 @@ public class RetiredIngestOperationException extends BusinessException {
         return of(Retirement.COMPLEX_REFINEMENT);
     }
 
-    public static RetiredIngestOperationException myHomeComplex() {
-        return of(Retirement.MYHOME_COMPLEX);
-    }
-
     public static RetiredIngestOperationException myHomeAnnouncementRefinement() {
         return of(Retirement.MYHOME_ANNOUNCEMENT_REFINEMENT);
     }

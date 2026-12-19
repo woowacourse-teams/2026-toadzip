@@ -8,10 +8,10 @@ import { newWindowName } from '../../test/newWindowName'
 vi.mock('./failureReviewApi', () => ({getFailureReviews:vi.fn(), getFailureReview:vi.fn()}))
 const fetchFailures = vi.mocked(getFailureReviews)
 const row: FailureReview = {
-  id:1,category:'announcement',target:'공고 A · 공급행 3',sourceKey:'A:3',source:'MYHOME_ANNOUNCEMENT',
-  reason:'COMPLEX_NOT_FOUND',detail:'주소와 단지명에 일치하는 단지가 없습니다.',status:'PENDING',
-  occurredAt:'2026-09-26T03:00:00Z',occurrenceCount:2,recurrenceCount:0,lastResolvedAt:null,lastResolvedBy:null,
-  executionId:'run-1',raw:{},productLinkStatus:'UNKNOWN',product:null,name:'공고 A',identifier:'A',supplyRow:3,
+  id:1,category:'refinement',target:'공고 A',sourceKey:'SH:A',source:'SH_ANNOUNCEMENT',
+  reason:'SOURCE_REFINEMENT_FAILED',detail:'원천 정제를 완료하지 못했습니다.',status:'PENDING',
+  occurredAt:'2026-09-26T03:00:00Z',occurrenceCount:2,recurrenceCount:0,lastResolvedAt:null,
+  executionId:'run-1',raw:{},productLinkStatus:'UNKNOWN',product:null,name:'공고 A',identifier:'SH:A',
 }
 const page = (items:FailureReview[] = [row], number = 0):FailureReviewPageData =>
   ({items,page:number,totalElements:41,totalPages:3,hasNext:number<2})
@@ -27,21 +27,21 @@ beforeEach(() => {
 
 it('목록에서 대상·원인과 행을 가르는 세부 원인·발생 시각을 보여 주고 확인·처리 창에서 같은 기록을 연다', async () => {
   fetchFailures.mockResolvedValue(page())
-  render(<IngestFailurePanel initialCategory="announcement" executionId="run-1" />, {wrapper:MemoryRouter})
+  render(<IngestFailurePanel initialCategory="refinement" executionId="run-1" />, {wrapper:MemoryRouter})
   expect(await screen.findByText('공고 A')).toBeVisible()
   expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toEqual(['대상','원인','세부 원인','발생 시각','상태','확인·처리'])
   const cells = within(screen.getAllByRole('row')[1]).getAllByRole('cell').map(cell => cell.textContent)
-  expect(cells.slice(0,3)).toEqual(['연결할 단지를 찾지 못함', row.detail, '2026. 09. 26. 12:00'])
-  expect(screen.getByRole('rowheader')).toHaveTextContent('공고 A공고 정제 · 공급행 3')
+  expect(cells.slice(0,3)).toEqual(['원천을 공고로 만들지 못함', row.detail, '2026. 09. 26. 12:00'])
+  expect(screen.getByRole('rowheader')).toHaveTextContent('공고 A기관 공고 정제')
   expect(screen.getByText('총 41건 · 최근 발생순 · 실행 필터 적용')).toBeVisible()
   fireEvent.click(screen.getByRole('button',{name:`확인·처리: ${row.target}`}))
   expect(within(screen.getByRole('dialog')).getByText(text => text.includes(row.detail))).toBeVisible()
-  expect(fetchFailures).toHaveBeenCalledWith('announcement','announcement','PENDING',0,expect.any(AbortSignal), {keyword:'',executionId:'run-1'})
+  expect(fetchFailures).toHaveBeenCalledWith('announcement','refinement','PENDING',0,expect.any(AbortSignal), {keyword:'',executionId:'run-1'})
 })
 
 it('조회 실패를 빈 목록으로 표시하지 않고 재시도한다', async () => {
   fetchFailures.mockRejectedValueOnce(new Error('접속 실패')).mockResolvedValueOnce(page())
-  render(<IngestFailurePanel initialCategory="announcement" executionId={null} />, {wrapper:MemoryRouter})
+  render(<IngestFailurePanel initialCategory="refinement" executionId={null} />, {wrapper:MemoryRouter})
   expect(await screen.findByRole('alert')).toHaveTextContent('접속 실패')
   expect(screen.queryByText('해당 상태의 오류가 없습니다.')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button',{name:'다시 조회'}))
@@ -50,7 +50,7 @@ it('조회 실패를 빈 목록으로 표시하지 않고 재시도한다', asyn
 
 it('확인·처리 안에서 원문을 중첩 경로와 값의 표로 표시한다', async () => {
   fetchFailures.mockResolvedValue(page([{...row,raw:{request:{page:0,completed:false},originalUrl:'https://example.com/notice'}}]))
-  const {container}=render(<IngestFailurePanel initialCategory="announcement" executionId={null} />, {wrapper:MemoryRouter})
+  const {container}=render(<IngestFailurePanel initialCategory="refinement" executionId={null} />, {wrapper:MemoryRouter})
   fireEvent.click(await screen.findByRole('button',{name:`확인·처리: ${row.target}`}))
   const dialog=screen.getByRole('dialog',{name:'문제 확인·처리'})
   fireEvent.click(within(dialog).getByText('서비스 데이터·실패 기록 원문'))
@@ -65,10 +65,10 @@ it('확인·처리 안에서 원문을 중첩 경로와 값의 표로 표시한�
 
 it('페이지와 해결 이력을 조회하고 단계·상태를 바꾸면 첫 페이지로 돌아간다', async () => {
   fetchFailures.mockImplementation(async (_domain,_category,_status,number) => page([row],number))
-  render(<IngestFailurePanel initialCategory="announcement" executionId={null} />, {wrapper:MemoryRouter})
+  render(<IngestFailurePanel initialCategory="refinement" executionId={null} />, {wrapper:MemoryRouter})
   await screen.findByText('공고 A')
   fireEvent.click(screen.getByRole('button',{name:'다음'}))
-  await waitFor(() => expect(fetchFailures.mock.lastCall?.slice(0,4)).toEqual(['announcement','announcement','PENDING',1]))
+  await waitFor(() => expect(fetchFailures.mock.lastCall?.slice(0,4)).toEqual(['announcement','refinement','PENDING',1]))
   fireEvent.change(screen.getByLabelText('문제 단계'),{target:{value:'collection'}})
   await waitFor(() => expect(fetchFailures.mock.lastCall?.slice(0,4)).toEqual(['announcement','collection','PENDING',0]))
   fireEvent.change(screen.getByLabelText('처리 상태'),{target:{value:'RESOLVED'}})
@@ -89,58 +89,18 @@ it('수집 요청은 지역과 조치로 표시하고 원문은 상세에 보존
   expectReturnLink(within(screen.getByRole('dialog')).getByRole('link',{name:'API 키 입력·원천 수집'}), '/admin/ingest/complexes#complex-pipelines', 'collection:1')
 })
 
-it('좌표 오류에서 ZIP 업로드로 이동하고 좌표가 없는 원천의 한계를 안내한다', async () => {
-  fetchFailures.mockResolvedValue(page([{...row,category:'complex',reason:'GEOCODING_ERROR'}]))
-  render(<IngestFailurePanel domain="complex" executionId={null}/>, {wrapper:MemoryRouter})
-  fireEvent.click(await screen.findByRole('button',{name:`확인·처리: ${row.target}`}))
-  const dialog=within(screen.getByRole('dialog'))
-  expectReturnLink(dialog.getByRole('link',{name:'좌표 ZIP 업로드'}), '/admin/locations', 'complex:1')
-  expect(dialog.getByText(/좌표 ZIP을 업로드해도 일치하는 주소나 좌표가 없으면/)).toBeVisible()
-  expect(dialog.queryByRole('link',{name:'단지·주택형 확인'})).not.toBeInTheDocument()
-})
-
-it.each(['COMPLEX_NOT_FOUND','HOUSING_TYPE_NOT_FOUND'])('%s 오류의 단지명이 있으면 후보 검색으로 연결한다', async reason => {
-  fetchFailures.mockResolvedValue(page([{...row,reason,raw:{complexName:'가람 & 나래'}}]))
-  render(<IngestFailurePanel domain="announcement" executionId={null}/>, {wrapper:MemoryRouter})
-  fireEvent.click(await screen.findByRole('button',{name:`확인·처리: ${row.target}`}))
-  const dialog=within(screen.getByRole('dialog'))
-  expectReturnLink(dialog.getByRole('link',{name:'단지명으로 후보 검색'}), `/admin/complexes?keyword=${encodeURIComponent('가람 & 나래')}`, 'announcement:1')
-  expect(dialog.queryByRole('link',{name:'단지·주택형 확인'})).not.toBeInTheDocument()
-})
-
-it('공고의 연결 단지 정보가 없으면 단지·주택형 관리 목록으로 연결한다', async () => {
+it('공고 오류 상세는 고치기 전에 정제 재실행을 권하지 않는다', async () => {
   fetchFailures.mockResolvedValue(page())
-  render(<IngestFailurePanel domain="announcement" executionId={null}/>, {wrapper:MemoryRouter})
+  render(<IngestFailurePanel domain="announcement" executionId="run-1"/>, {wrapper:MemoryRouter})
   fireEvent.click(await screen.findByRole('button',{name:`확인·처리: ${row.target}`}))
-  expectReturnLink(within(screen.getByRole('dialog')).getByRole('link',{name:'단지·주택형 확인'}), '/admin/complexes', 'announcement:1')
-})
-
-it('연결된 단지가 있으면 같은 단지 관리 링크를 중복해서 만들지 않는다', async () => {
-  fetchFailures.mockResolvedValue(page([{...row,category:'complex',reason:'HOUSING_TYPE_NOT_FOUND',productLinkStatus:'EXISTS',
-    raw:{complexName:'가람'},product:{id:7,name:'가람',resourceType:'complexes',deleted:false,hasCoordinates:true,
-      housingTypeCount:0,linkedComplexCount:null,supplyRowCount:null,applicationScheduleCount:null,attachmentCount:null,
-      applicationStartDate:null,applicationEndDate:null,applicationScheduleReviewed:null,
-      publicDetailAvailable:true,publicListEligible:true,listExclusionReasons:[]}}]))
-  render(<IngestFailurePanel domain="complex" executionId={null}/>, {wrapper:MemoryRouter})
-  fireEvent.click(await screen.findByRole('button',{name:`확인·처리: ${row.target}`}))
-  const dialog=within(screen.getByRole('dialog'))
-  expectReturnLink(dialog.getByRole('link',{name:'단지 확인·수정'}), '/admin/complexes/7', 'complex:1')
-  expect(dialog.queryByRole('link',{name:'단지명으로 후보 검색'})).not.toBeInTheDocument()
-  expect(dialog.queryByRole('link',{name:'단지·주택형 확인'})).not.toBeInTheDocument()
-})
-
-it.each([['complex','단지'],['announcement','공고']] as const)('%s 오류 상세는 고치기 전에 정제 재실행을 권하지 않는다', async (domain,label) => {
-  fetchFailures.mockResolvedValue(page([{...row,category:domain}]))
-  render(<IngestFailurePanel domain={domain} executionId="run-1"/>, {wrapper:MemoryRouter})
-  fireEvent.click(await screen.findByRole('button',{name:`확인·처리: ${row.target}`}))
-  expect(within(screen.getByRole('dialog')).queryByRole('button',{name:`${label} 정제 다시 실행`})).not.toBeInTheDocument()
+  expect(within(screen.getByRole('dialog')).queryByRole('button',{name:'공고 정제 다시 실행'})).not.toBeInTheDocument()
 })
 
 it.each(['다음','새로고침'])('%s 응답 중 표와 가로·세로 스크롤 위치를 유지한다', async action => {
   let complete:(result:FailureReviewPageData)=>void=()=>{}
   const pending=new Promise<FailureReviewPageData>(resolve=>{complete=resolve})
   fetchFailures.mockResolvedValueOnce(page()).mockReturnValueOnce(pending)
-  render(<IngestFailurePanel initialCategory="announcement" executionId={null} />, {wrapper:MemoryRouter})
+  render(<IngestFailurePanel initialCategory="refinement" executionId={null} />, {wrapper:MemoryRouter})
   const table=await screen.findByRole('table',{name:'공고 오류 목록 · 1페이지'})
   const region=screen.getByRole('region',{name:'실패 목록 가로 스크롤'})
   region.scrollLeft=280;region.scrollTop=200
@@ -160,7 +120,7 @@ it.each(['다음','새로고침'])('%s 응답 중 표와 가로·세로 스크�
 
 it('빈 페이지에서도 표 영역과 이전 페이지 이동을 유지한다', async () => {
   fetchFailures.mockResolvedValueOnce(page()).mockResolvedValueOnce(page([],1))
-  render(<IngestFailurePanel initialCategory="announcement" executionId={null} />, {wrapper:MemoryRouter})
+  render(<IngestFailurePanel initialCategory="refinement" executionId={null} />, {wrapper:MemoryRouter})
   await screen.findByText('공고 A')
   const region=screen.getByRole('region',{name:'실패 목록 가로 스크롤'})
   fireEvent.click(screen.getByRole('button',{name:'다음'}))
@@ -172,25 +132,15 @@ it('빈 페이지에서도 표 영역과 이전 페이지 이동을 유지한다
 it('해결되어 미해결 목록에서 사라져도 처리창에서 개별 오류의 결과를 확인한다', async () => {
   fetchFailures.mockResolvedValueOnce(page()).mockResolvedValue({...page([],0),totalElements:0,totalPages:0,hasNext:false})
   vi.mocked(getFailureReview).mockResolvedValueOnce(row).mockResolvedValue({...row,status:'RESOLVED',lastResolvedAt:'2026-10-18T07:00:00Z'})
-  const {rerender}=render(<IngestFailurePanel initialCategory="announcement" executionId={null} />, {wrapper:MemoryRouter})
+  const {rerender}=render(<IngestFailurePanel initialCategory="refinement" executionId={null} />, {wrapper:MemoryRouter})
   fireEvent.click(await screen.findByRole('button',{name:`확인·처리: ${row.target}`}))
   expect(screen.getByRole('dialog')).toBeVisible()
   await waitFor(() => expect(screen.getByRole('button',{name:'다시 확인'})).toBeEnabled())
-  rerender(<IngestFailurePanel initialCategory="announcement" executionId={null} refreshToken={1}/>)
+  rerender(<IngestFailurePanel initialCategory="refinement" executionId={null} refreshToken={1}/>)
   await waitFor(()=>expect(within(screen.getByRole('dialog')).getAllByText('해결됨')).toHaveLength(2))
-  expect(getFailureReview).toHaveBeenLastCalledWith('announcement',1,expect.any(AbortSignal))
+  expect(getFailureReview).toHaveBeenLastCalledWith('refinement',1,expect.any(AbortSignal))
   fireEvent.click(screen.getByRole('button',{name:'닫기'}))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-})
-
-it('관리자가 공고 보정으로 해결한 오류는 해결한 관리자를 목록과 처리창에 보여 준다', async () => {
-  const resolved = {...row,status:'RESOLVED',lastResolvedAt:'2026-10-18T07:00:00Z',lastResolvedBy:'root'}
-  fetchFailures.mockResolvedValue(page([resolved]))
-  vi.mocked(getFailureReview).mockResolvedValue(resolved)
-  render(<IngestFailurePanel initialCategory="announcement" executionId={null} />, {wrapper:MemoryRouter})
-  expect(await screen.findByText('관리자 root가 공고 보정으로 해결')).toBeVisible()
-  fireEvent.click(screen.getByRole('button',{name:`확인·처리: ${row.target}`}))
-  await waitFor(() => expect(screen.getByRole('heading',{name:/오류 기록 해결됨 .* 관리자 root가 공고 보정으로 해결/})).toBeVisible())
 })
 
 it('기관 공고 정제 실패는 분류·원인과 다시 수집할 안내를 보이고 그 기관 원천으로 잇는다', async () => {
@@ -227,7 +177,7 @@ function expectReturnLink(link: HTMLElement, destination: string, failure: strin
 it('검색 조건과 페이지를 서버에 전달하고 직접 접근한 오류를 목록과 별개로 연다', async () => {
   fetchFailures.mockResolvedValue({...page([],2), totalElements:0,totalPages:0,hasNext:false})
   vi.mocked(getFailureReview).mockResolvedValue({...row, status:'RESOLVED'})
-  render(<MemoryRouter initialEntries={['/admin/failures?domain=announcement&keyword=한스빌&page=2&failure=announcement:1&result=1']}>
+  render(<MemoryRouter initialEntries={['/admin/failures?domain=announcement&keyword=한스빌&page=2&failure=refinement:1&result=1']}>
     <IngestFailurePanel domain="announcement" executionId={null}/></MemoryRouter>)
   // 제목이 먼저 보이고 포커스는 상세 조회 뒤 effect에서 옮겨지므로 포커스가 옮겨질 때까지 기다린다.
   const resultHeading = await screen.findByRole('heading', {name:/오류 기록/})
@@ -252,10 +202,10 @@ it('결과 재조회 실패 시 이전 상태를 최신으로 단정하지 않�
   expect(within(screen.getByRole('dialog')).getAllByText('해결됨')).toHaveLength(2)
 })
 
-it('다른 도메인의 오류 주소에서는 잘못된 정제 조치를 제공하지 않는다', async () => {
+it.each([['complex','refinement'],['announcement','announcement'],['complex','complex']] as const)('%s 도메인에 없는 %s 오류 주소에서는 잘못된 정제 조치를 제공하지 않는다', async (domain, category) => {
   fetchFailures.mockResolvedValue(page([]))
-  render(<MemoryRouter initialEntries={['/admin/failures?domain=complex&failure=announcement:1']}>
-    <IngestFailurePanel domain="complex" executionId={null}/></MemoryRouter>)
+  render(<MemoryRouter initialEntries={[`/admin/failures?domain=${domain}&failure=${category}:1`]}>
+    <IngestFailurePanel domain={domain} executionId={null}/></MemoryRouter>)
   expect(await screen.findByRole('alert')).toHaveTextContent('오류 상세 주소가 올바르지 않습니다.')
   expect(getFailureReview).not.toHaveBeenCalled()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -265,87 +215,63 @@ it('단계가 바뀌면 이전 행을 숨기고 취소한 응답을 버린다', 
   let complete:(result:FailureReviewPageData)=>void=()=>{}
   const pending=new Promise<FailureReviewPageData>(resolve=>{complete=resolve})
   fetchFailures.mockResolvedValueOnce(page()).mockReturnValueOnce(pending).mockResolvedValueOnce(page([{...row,name:'최종 공고'}]))
-  render(<IngestFailurePanel initialCategory="announcement" executionId={null} />, {wrapper:MemoryRouter})
+  render(<IngestFailurePanel initialCategory="refinement" executionId={null} />, {wrapper:MemoryRouter})
   await screen.findByRole('table')
-  fireEvent.change(screen.getByLabelText('문제 단계'),{target:{value:'refinement'}})
+  fireEvent.change(screen.getByLabelText('문제 단계'),{target:{value:'collection'}})
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
   expect(screen.queryByText(row.target)).not.toBeInTheDocument()
   await waitFor(()=>expect(fetchFailures).toHaveBeenCalledTimes(2))
-  fireEvent.change(screen.getByLabelText('문제 단계'),{target:{value:'collection'}})
+  fireEvent.change(screen.getByLabelText('문제 단계'),{target:{value:'all'}})
   expect(await screen.findByText('최종 공고')).toBeVisible()
   await act(async()=>complete(page([{...row,name:'취소된 이전 응답'}])))
   expect(screen.queryByText('취소된 이전 응답')).not.toBeInTheDocument()
 })
 
-it('현재 페이지의 같은 공고 주택형 오류를 묶고 원래 필터로 돌아갈 주소를 보존한다', async () => {
-  const product: NonNullable<FailureReview['product']> = { id:29,name:'한스빌',resourceType:'announcements',deleted:false,hasCoordinates:null,
-    housingTypeCount:null,linkedComplexCount:1,supplyRowCount:1,applicationScheduleCount:0,attachmentCount:2,
+it('연결된 공고가 있으면 공고 관리와 사용자 상세로 잇고 공급행·연결 단지 수를 보여 준다', async () => {
+  const product: NonNullable<FailureReview['product']> = { id:29,name:'한스빌',resourceType:'announcements',deleted:false,
+    linkedComplexCount:1,supplyRowCount:3,applicationScheduleCount:0,attachmentCount:2,
     applicationStartDate:null,applicationEndDate:null,applicationScheduleReviewed:false,
     publicDetailAvailable:true,publicListEligible:true,listExclusionReasons:[] }
-  const eligible = {...row,reason:'AMBIGUOUS_HOUSING_TYPE',productLinkStatus:'EXISTS' as const,product}
-  fetchFailures.mockResolvedValue(page([eligible,{...eligible,id:2,reason:'HOUSING_TYPE_NOT_FOUND'},
-    {...eligible,id:3,reason:'COMPLEX_NOT_FOUND'}, {...eligible,id:4,product:{...product,id:40,deleted:true}},
-    {...eligible,id:5,status:'RESOLVED'}, {...eligible,id:6,product:null,productLinkStatus:'NOT_FOUND'}]))
-  render(<MemoryRouter initialEntries={['/admin/failures?domain=announcement&category=all&keyword=한스빌']}><IngestFailurePanel domain="announcement" executionId={null}/></MemoryRouter>)
-  const link = await screen.findByRole('link', {name: 'PDF로 보정 · 2건'})
-  expect(screen.getAllByRole('link', {name: 'PDF로 보정 · 2건'})).toHaveLength(1)
-  expect(screen.getAllByRole('button', {name: /^확인·처리:/})).toHaveLength(6)
-  const url = new URL(link.getAttribute('href')!, 'http://localhost')
-  expect(url.pathname).toBe('/admin/announcements/29/pdf-correction')
-  const back = new URL(url.searchParams.get('failureReturnTo')!, 'http://localhost')
-  expect(back.searchParams.get('keyword')).toBe('한스빌')
-  expect(back.searchParams.get('failure')).toBe('announcement:1')
+  const linked = {...row,productLinkStatus:'EXISTS' as const,product,name:'한스빌',target:'한스빌'}
+  fetchFailures.mockResolvedValue(page([linked]))
+  render(<MemoryRouter initialEntries={['/admin/failures?domain=announcement&keyword=한스빌']}><IngestFailurePanel domain="announcement" executionId={null}/></MemoryRouter>)
+  expectReturnLink(await screen.findByRole('link', {name:'한스빌'}), '/admin/announcements/29', 'refinement:1')
+  fireEvent.click(screen.getByRole('button',{name:'확인·처리: 한스빌'}))
+  const dialog=within(screen.getByRole('dialog'))
+  expectReturnLink(dialog.getByRole('link',{name:'공고 확인·수정'}), '/admin/announcements/29', 'refinement:1')
+  expect(dialog.getByRole('link',{name:newWindowName('사용자 상세')})).toHaveAttribute('href', '/?announcementId=29')
+  expect(dialog.getByText('공급행 3개 · 연결 단지 1개')).toBeInTheDocument()
+  expect(dialog.queryByRole('link',{name:/PDF로 보정/})).not.toBeInTheDocument()
 })
 
-it('정제 직후 LH 보강이 단지를 찾지 못한 공고 정제 오류도 지원 종료한 LH 행 연결로 보내지 않는다', async () => {
-  fetchFailures.mockResolvedValue(page([{...row, reason:'INVALID_VALUE', raw:{sourceAnnouncementIdentifier:'21391'},
-    detail:'LH 보강 실패: COMPLEX_NOT_FOUND - LH 공급 원본과 일치하는 기존 공급 단지가 없습니다.'}]))
-  render(<IngestFailurePanel initialCategory="announcement" executionId={null} />, {wrapper:MemoryRouter})
-  fireEvent.click(await screen.findByRole('button',{name:`확인·처리: ${row.target}`}))
-  const workflow=within(within(screen.getByRole('dialog')).getByLabelText('처리 방법'))
-  expect(workflow.getByRole('link',{name:'원천 데이터'})).toBeVisible()
-  expect(workflow.queryByRole('link',{name:'LH 행 연결'})).not.toBeInTheDocument()
-})
-
-it('마이홈 원천의 단지 미발견은 상세 안의 복구 폼 대신 단지 후보 검색으로 연결한다', async () => {
-  fetchFailures.mockResolvedValue(page([{...row, raw:{sourceAnnouncementIdentifier:'21391', complexName:'대전중촌2'}}]))
-  render(<IngestFailurePanel initialCategory="announcement" executionId={null} />, {wrapper:MemoryRouter})
+it('기관 공고 정제 오류 상세는 원천 데이터만 잇고 정제 재실행이나 지원을 종료한 복구 링크를 주지 않는다', async () => {
+  fetchFailures.mockResolvedValue(page([{...row, raw:{sourceAnnouncementIdentifier:'SH:A'}}]))
+  render(<IngestFailurePanel initialCategory="refinement" executionId={null} />, {wrapper:MemoryRouter})
   fireEvent.click(await screen.findByRole('button',{name:`확인·처리: ${row.target}`}))
   const dialog=within(screen.getByRole('dialog'))
-  expectReturnLink(dialog.getByRole('link',{name:'단지명으로 후보 검색'}), `/admin/complexes?keyword=${encodeURIComponent('대전중촌2')}`, 'announcement:1')
-  expect(dialog.queryByRole('button',{name:/정제/})).not.toBeInTheDocument()
-  expect(dialog.queryByRole('link',{name:'LH 행 연결'})).not.toBeInTheDocument()
+  expect(within(dialog.getByLabelText('처리 방법')).getAllByRole('link').map(link => link.textContent)).toEqual(['원천 데이터'])
   expect(dialog.getAllByRole('button').map(button => button.textContent)).toEqual(['닫기','다시 확인'])
 })
 
 it('같은 대상이 이어지면 이름을 첫 줄에만 쓰고 세부 원인으로 행을 가른다', async () => {
-  const complex = {...row,category:'complex' as const,name:'두꺼비 단지',target:'두꺼비 단지',supplyRow:null,reason:'MISSING_REQUIRED_VALUE'}
+  const named = {...row,name:'두꺼비 공고',target:'두꺼비 공고'}
   fetchFailures.mockResolvedValue(page([
-    {...complex,id:1,detail:'주택형명 값이 없습니다.'}, {...complex,id:2,detail:'전용면적 값이 없습니다.'},
-    {...complex,id:3,name:'맹꽁이 단지',target:'맹꽁이 단지',detail:'주택형명 값이 없습니다.'}]))
-  render(<IngestFailurePanel domain="complex" executionId={null}/>, {wrapper:MemoryRouter})
-  await screen.findByText('맹꽁이 단지')
+    {...named,id:1,detail:'공고명 값이 없습니다.'}, {...named,id:2,detail:'공고일 값이 없습니다.'},
+    {...named,id:3,name:'맹꽁이 공고',target:'맹꽁이 공고',detail:'공고명 값이 없습니다.'}]))
+  render(<IngestFailurePanel domain="announcement" executionId={null}/>, {wrapper:MemoryRouter})
+  await screen.findByText('맹꽁이 공고')
   const headers = screen.getAllByRole('rowheader')
   // 이어지는 행은 화면에서 이름과 단계를 되풀이하지 않고, 보조 기술용 이름만 남긴다.
   expect(headers.map(header => header.querySelector(':scope > :not(.sr-only)')?.textContent ?? ''))
-    .toEqual(['두꺼비 단지','','맹꽁이 단지'])
-  expect(headers[1]).toHaveTextContent(/^두꺼비 단지$/)
+    .toEqual(['두꺼비 공고','','맹꽁이 공고'])
+  expect(headers[1]).toHaveTextContent(/^두꺼비 공고$/)
   expect(headers.map(header => header.closest('tr')!.hasAttribute('data-continues'))).toEqual([true,false,false])
-  expect(screen.getByText('전용면적 값이 없습니다.')).toBeVisible()
-  expect(screen.getAllByRole('button',{name:'확인·처리: 두꺼비 단지'})).toHaveLength(2)
-})
-
-it('같은 공고의 공급행이 이어지면 공급행 번호는 줄마다 남긴다', async () => {
-  fetchFailures.mockResolvedValue(page([row, {...row,id:2,target:'공고 A · 공급행 4',supplyRow:4}]))
-  render(<IngestFailurePanel domain="announcement" executionId={null}/>, {wrapper:MemoryRouter})
-  await screen.findByRole('table')
-  expect(screen.getAllByRole('rowheader').map(header => header.querySelector('small')?.textContent))
-    .toEqual(['공고 정제 · 공급행 3','공고 정제 · 공급행 4'])
-  expect(screen.getAllByText('공고 A').filter(element => !element.classList.contains('sr-only'))).toHaveLength(1)
+  expect(screen.getByText('공고일 값이 없습니다.')).toBeVisible()
+  expect(screen.getAllByRole('button',{name:'확인·처리: 두꺼비 공고'})).toHaveLength(2)
 })
 
 it('서비스 데이터에 연결되지 않은 기록은 이름이 같아도 원천이 다르면 합치거나 묶지 않는다', async () => {
-  const unlinked = {...row, product:null, name:'같은 제목 공고', identifier:'source-1', target:'같은 제목 공고', supplyRow:null}
+  const unlinked = {...row, product:null, name:'같은 제목 공고', identifier:'source-1', target:'같은 제목 공고'}
   fetchFailures.mockResolvedValue(page([unlinked, {...unlinked,id:2,identifier:'source-2'}]))
   render(<IngestFailurePanel domain="announcement" executionId={null}/>, {wrapper:MemoryRouter})
   await screen.findByRole('table')
@@ -363,12 +289,12 @@ it('대상·원인·세부 원인이 모두 같은 기록은 한 줄로 합쳐 �
   expect(within(screen.getAllByRole('row')[2]).queryByText(/같은 내용 외/)).not.toBeInTheDocument()
   expect(screen.getByText('총 41건 · 최근 발생순')).toBeVisible()
   fireEvent.click(screen.getAllByRole('button',{name:`확인·처리: ${row.target}`})[0])
-  await waitFor(() => expect(getFailureReview).toHaveBeenLastCalledWith('announcement',1,expect.any(AbortSignal)))
+  await waitFor(() => expect(getFailureReview).toHaveBeenLastCalledWith('refinement',1,expect.any(AbortSignal)))
 })
 
 it('이름이 없는 대상은 원천 식별자를 이름 자리에 쓰지 않고 보조 글자로 내린다', async () => {
   const identifier = '03:06:07:2015122300021066'
-  fetchFailures.mockResolvedValue(page([{...row,category:'refinement',name:null,identifier,target:identifier,supplyRow:null}]))
+  fetchFailures.mockResolvedValue(page([{...row,name:null,identifier,target:identifier}]))
   render(<IngestFailurePanel domain="announcement" executionId={null}/>, {wrapper:MemoryRouter})
   const header = await screen.findByRole('rowheader')
   expect(header.firstElementChild).toHaveTextContent(/^이름 없음$/)
