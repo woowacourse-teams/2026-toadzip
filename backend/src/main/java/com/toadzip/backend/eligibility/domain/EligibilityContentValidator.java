@@ -246,16 +246,16 @@ public final class EligibilityContentValidator {
                 "비교 한계 안내가 해당 선택지에 적용되지 않습니다.");
     }
 
-    /** 자동 판정에 한계가 있어 직접 확인 안내(REQUIRED_CHECK)를 함께 연결해야 하는 조건이다. AI 추출 초안 변환도 같은 기준을 쓴다. */
+    /**
+     * 자동 판정에 한계가 있어 직접 확인 안내(REQUIRED_CHECK)를 함께 연결해야 하는 조건이다. 소득 기준표 비교와, 가족 형태나 예외 흐름에
+     * 따라 묻는 항목(부모 소득, 혼인일, 막내 등)의 비교다. AI 추출 초안 변환도 같은 기준을 쓴다.
+     */
     static boolean needsFallback(ProfileRule rule) {
         return switch (rule) {
             case ProfileRule.Combination combination ->
                     combination.children().stream().anyMatch(EligibilityContentValidator::needsFallback);
             case ProfileRule.FieldRule fieldRule ->
                     fieldRule instanceof ProfileRule.IncomeCeiling
-                            || fieldRule.field() == ProfileField.PARENTS_MONTHLY_INCOME
-                            || fieldRule.field() == ProfileField.MARRIAGE_EVENT
-                            || fieldRule.field() == ProfileField.YOUNGEST_CHILD
                             || (fieldRule.field().flow() != ProfileField.Flow.ALWAYS
                                     && fieldRule.field().flow() != ProfileField.Flow.OPTIONAL_FAMILY);
         };

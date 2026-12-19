@@ -451,7 +451,7 @@ public final class BasicComparisonFixtures {
                         Map.entry(FAMILY_OWNS_HOUSE, false),
                         Map.entry(FAMILY_OWNS_CAR, false),
                         Map.entry(FAMILY_TOTAL_ASSETS, 100000000L));
-        supplied.forEach((field, value) -> values.put(field, InputValue.provided(value)));
+        supplied.forEach((field, value) -> values.put(field, InputValue.provided(field, value)));
         values.put(APPLICANT_CAR_VALUE, InputValue.notApplicable());
         values.put(FAMILY_CAR_VALUE, InputValue.notApplicable());
         values.put(YOUNGEST_CHILD, InputValue.notApplicable());
@@ -461,21 +461,21 @@ public final class BasicComparisonFixtures {
     public static EligibilityProfile with(
             EligibilityProfile profile, ProfileField field, Object value) {
         Map<ProfileField, InputValue> values = new EnumMap<>(profile.facts());
-        values.put(field, InputValue.provided(value));
+        values.put(field, InputValue.provided(field, value));
         return new EligibilityProfile(profile.familyDetailsState(), values);
     }
 
     public static EligibilityProfile singleParent() {
         Map<ProfileField, InputValue> values = new EnumMap<>(b().facts());
-        values.put(FAMILY_TYPE, InputValue.provided("SINGLE_PARENT"));
-        values.put(RESIDENCE_REGION, InputValue.provided("11110"));
+        values.put(FAMILY_TYPE, InputValue.provided(FAMILY_TYPE, "SINGLE_PARENT"));
+        values.put(RESIDENCE_REGION, InputValue.provided(RESIDENCE_REGION, "11110"));
         values.put(MARRIAGE_EVENT, InputValue.notApplicable());
         values.put(IS_DUAL_INCOME, InputValue.notApplicable());
-        values.put(HAS_CHILDREN_OR_PREGNANCY, InputValue.provided(true));
-        values.put(CHILDREN_COUNT_INCLUDING_FETUS, InputValue.provided(1L));
+        values.put(HAS_CHILDREN_OR_PREGNANCY, InputValue.provided(HAS_CHILDREN_OR_PREGNANCY, true));
+        values.put(CHILDREN_COUNT_INCLUDING_FETUS, InputValue.provided(CHILDREN_COUNT_INCLUDING_FETUS, 1L));
         values.put(
                 YOUNGEST_CHILD,
-                InputValue.provided(new DateEvent("BORN", LocalDate.of(2017, 3, 1))));
+                InputValue.provided(YOUNGEST_CHILD, new DateEvent("BORN", LocalDate.of(2017, 3, 1))));
         return new EligibilityProfile(FamilyDetailsState.PROVIDED, values);
     }
 

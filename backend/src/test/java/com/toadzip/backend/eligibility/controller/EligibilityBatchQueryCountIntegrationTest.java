@@ -49,8 +49,8 @@ class EligibilityBatchQueryCountIntegrationTest extends EligibilityIntegrationSu
         }
         jdbc.update("INSERT INTO basic_comparison_profiles (user_id, version, profile) VALUES (?, 1, ?::jsonb)",
                 USER, json.writeValueAsString(new EligibilityProfile(FamilyDetailsState.NOT_STARTED, Map.of(
-                        ProfileField.BIRTH_DATE, InputValue.provided("1997-01-10"),
-                        ProfileField.FAMILY_TYPE, InputValue.provided("UNMARRIED")))));
+                        ProfileField.BIRTH_DATE, InputValue.provided(ProfileField.BIRTH_DATE, "1997-01-10"),
+                        ProfileField.FAMILY_TYPE, InputValue.provided(ProfileField.FAMILY_TYPE, "UNMARRIED")))));
         assertThat(worker.runOnce(EligibilityWork.Kind.PROFILE)).isTrue();
         statements(announcements.subList(0, 1));
 

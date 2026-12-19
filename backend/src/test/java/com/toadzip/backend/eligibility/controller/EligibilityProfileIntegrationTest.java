@@ -175,10 +175,10 @@ class EligibilityProfileIntegrationTest extends EligibilityIntegrationSupport {
                                 BasicComparisonFixtures.b(), ProfileField.APPLICANT_OWNS_HOUSE, true))
                 .andExpect(status().isBadRequest());
         Map<ProfileField, InputValue> facts = new EnumMap<>(BasicComparisonFixtures.b().facts());
-        facts.put(ProfileField.APPLICANT_OWNS_CAR, InputValue.provided(true));
-        facts.put(ProfileField.APPLICANT_CAR_VALUE, InputValue.provided(20000000L));
-        facts.put(ProfileField.FAMILY_OWNS_CAR, InputValue.provided(true));
-        facts.put(ProfileField.FAMILY_CAR_VALUE, InputValue.provided(10000000L));
+        facts.put(ProfileField.APPLICANT_OWNS_CAR, InputValue.provided(ProfileField.APPLICANT_OWNS_CAR, true));
+        facts.put(ProfileField.APPLICANT_CAR_VALUE, InputValue.provided(ProfileField.APPLICANT_CAR_VALUE, 20000000L));
+        facts.put(ProfileField.FAMILY_OWNS_CAR, InputValue.provided(ProfileField.FAMILY_OWNS_CAR, true));
+        facts.put(ProfileField.FAMILY_CAR_VALUE, InputValue.provided(ProfileField.FAMILY_CAR_VALUE, 10000000L));
         save(USER, 0, new EligibilityProfile(FamilyDetailsState.PROVIDED, facts))
                 .andExpect(status().isBadRequest());
     }
@@ -209,11 +209,11 @@ class EligibilityProfileIntegrationTest extends EligibilityIntegrationSupport {
                                 3000000L))
                 .andExpect(status().isBadRequest());
         Map<ProfileField, InputValue> facts = new EnumMap<>(ProfileField.class);
-        facts.put(ProfileField.FAMILY_TYPE, InputValue.provided("UNMARRIED"));
-        facts.put(ProfileField.IS_UNIVERSITY_STUDENT, InputValue.provided(true));
-        facts.put(ProfileField.IS_HOUSEHOLD_SEPARATED, InputValue.provided(true));
-        facts.put(ProfileField.APPLICANT_MONTHLY_INCOME, InputValue.provided(0L));
-        facts.put(ProfileField.PARENTS_MONTHLY_INCOME, InputValue.provided(3000000L));
+        facts.put(ProfileField.FAMILY_TYPE, InputValue.provided(ProfileField.FAMILY_TYPE, "UNMARRIED"));
+        facts.put(ProfileField.IS_UNIVERSITY_STUDENT, InputValue.provided(ProfileField.IS_UNIVERSITY_STUDENT, true));
+        facts.put(ProfileField.IS_HOUSEHOLD_SEPARATED, InputValue.provided(ProfileField.IS_HOUSEHOLD_SEPARATED, true));
+        facts.put(ProfileField.APPLICANT_MONTHLY_INCOME, InputValue.provided(ProfileField.APPLICANT_MONTHLY_INCOME, 0L));
+        facts.put(ProfileField.PARENTS_MONTHLY_INCOME, InputValue.provided(ProfileField.PARENTS_MONTHLY_INCOME, 3000000L));
         save(USER, 0, new EligibilityProfile(FamilyDetailsState.NOT_STARTED, facts))
                 .andExpect(status().isOk())
                 .andExpect(

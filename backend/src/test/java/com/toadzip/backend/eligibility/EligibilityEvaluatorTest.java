@@ -30,7 +30,7 @@ class EligibilityEvaluatorTest {
     void D05_자산_미충족을_소득_미입력보다_먼저_보이고_숫자_근거를_반환한다() {
         var facts = new EnumMap<>(b().facts());
         facts.put(HOUSEHOLD_MONTHLY_INCOME, InputValue.unknown());
-        facts.put(FAMILY_TOTAL_ASSETS, InputValue.provided(300000000L));
+        facts.put(FAMILY_TOTAL_ASSETS, InputValue.provided(FAMILY_TOTAL_ASSETS, 300000000L));
         var result = evaluate(EligibilityFixtures.d05(), new EligibilityProfile(FamilyDetailsState.PROVIDED, facts));
         assertThat(result.status()).isEqualTo(INELIGIBLE);
         assertThat(result.options().getFirst().missingInputs()).containsExactly(HOUSEHOLD_MONTHLY_INCOME);
@@ -94,7 +94,7 @@ class EligibilityEvaluatorTest {
     @Test
     void D05_미혼은_묻지_않은_자녀를_없음으로_보고_기본_기준으로_판정한다() {
         var facts = new EnumMap<>(b().facts());
-        facts.put(FAMILY_TYPE, InputValue.provided("UNMARRIED"));
+        facts.put(FAMILY_TYPE, InputValue.provided(FAMILY_TYPE, "UNMARRIED"));
         List.of(HAS_CHILDREN_OR_PREGNANCY, CHILDREN_COUNT_INCLUDING_FETUS, YOUNGEST_CHILD, MARRIAGE_EVENT,
                 IS_DUAL_INCOME).forEach(facts::remove);
         var single = new EligibilityProfile(FamilyDetailsState.PROVIDED, facts);
@@ -261,7 +261,7 @@ class EligibilityEvaluatorTest {
 
     private EligibilityProfile youth() {
         return new EligibilityProfile(FamilyDetailsState.NOT_STARTED, Map.of(
-                BIRTH_DATE, InputValue.provided("1997-01-10"), FAMILY_TYPE, InputValue.provided("UNMARRIED")));
+                BIRTH_DATE, InputValue.provided(BIRTH_DATE, "1997-01-10"), FAMILY_TYPE, InputValue.provided(FAMILY_TYPE, "UNMARRIED")));
     }
 
     private EligibilityDecision evaluate(EligibilityContent content, EligibilityProfile profile) {
