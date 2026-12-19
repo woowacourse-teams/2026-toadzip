@@ -147,7 +147,7 @@ public final class ExtractedEligibilityDraft {
             return AnnouncementSupplyTarget.key(label, applicationCondition);
         }
 
-        private SupplyTarget reference() {
+        SupplyTarget reference() {
             return new SupplyTarget(label.strip(), applicationCondition.strip());
         }
 
@@ -206,9 +206,10 @@ public final class ExtractedEligibilityDraft {
             throw new EligibilityDraftUnavailableException("추출 결과에 신청자격 근거가 없어 초안을 만들 수 없습니다.");
         }
         String classification = evidences.getFirst().id();
-        List<String> unmatched = new ArrayList<>();
-        List<String> openOnly = new ArrayList<>();
-        List<Route> routes = routes(unmatched, openOnly);
+        RouteTargets.LinkedRoutes linked = routeTargets.routes(source.eligibility().common());
+        List<Route> routes = linked.routes();
+        List<String> unmatched = new ArrayList<>(linked.unmatched());
+        List<String> openOnly = new ArrayList<>(linked.openOnly());
         Scope common = new Scope("common", new GuidanceTarget(TargetScope.ANNOUNCEMENT, null, null),
                 source.eligibility().common().evidencePath());
         List<ProfileCheck> commonChecks = checks(source.eligibility().common().requirements(), common, List.of());
@@ -287,7 +288,7 @@ public final class ExtractedEligibilityDraft {
         exclusions();
         List<String> notices = new ArrayList<>();
         long open = source.units().stream().filter(unit -> usedUnits.contains(unitId(unit)))
-                .filter(ExtractedEligibilityDraft::open).count();
+                .filter(RouteTargets::open).count();
         if (open > 0 && !source.eligibility().routes().isEmpty()) {
             notices.add("공급대상 구분이 없는 공급행 " + open + "개에는 모든 신청자격 경로를 이었습니다. "
                     + "경로마다 신청할 수 있는 공급행이 맞는지 확인해 주세요.");
@@ -313,35 +314,6 @@ public final class ExtractedEligibilityDraft {
                 evidences, units, paths, options, guidances, List.of(), List.of(), List.of(), commonChecks,
                 usedQualifications(paths));
         return new Draft(content, List.copyOf(notices));
-    }
-
-    /** 경로가 없으면(공급대상 구분이 없는 공고) 공급표의 모든 대상을 잇는 경로 하나로 본다. */
-    private List<Route> routes(List<String> unmatched, List<String> openOnly) {
-        List<Route> routes = new ArrayList<>();
-        boolean anyOpen = source.units().stream().anyMatch(ExtractedEligibilityDraft::open);
-        boolean anyDivided = source.units().stream().anyMatch(unit -> !open(unit));
-        for (Route route : source.eligibility().routes()) {
-            if (route.supplyTargets().isEmpty() && route.supplyTargetKeys().isEmpty() && !anyOpen
-                    && route.name() == null) {
-                unmatched.add(route.name());
-                continue;
-            }
-            // 워커가 대상을 맞추지 못한 경로는 대상 구분이 없는 행과 경로 이름이 맞는 대상에만 이어진다. 둘 다 없으면 빠진 연결을 알린다.
-            if (route.supplyTargets().isEmpty() && route.supplyTargetKeys().isEmpty() && anyDivided
-                    && source.units().stream().filter(unit -> !open(unit)).flatMap(unit -> unit.targets().stream())
-                            .noneMatch(target -> routeTargets.wants(route, target))) {
-                openOnly.add(route.name());
-            }
-            routes.add(route);
-        }
-        if (source.eligibility().routes().isEmpty()) {
-            List<SupplyTarget> all = source.units().stream().flatMap(unit -> unit.targets().stream())
-                    .map(Target::reference).distinct().toList();
-            Group common = source.eligibility().common();
-            routes.add(new Route(null, List.of(), all,
-                    new Group(common.evidencePath(), List.of(), common.qualifications())));
-        }
-        return routes;
     }
 
     /** label은 사용자 탭에 보이는 짧은 이름, fullLabel은 같은 짧은 이름이 여러 경로에 생길 때 쓰는 '경로 · 자격' 이름이다. */
@@ -375,7 +347,7 @@ public final class ExtractedEligibilityDraft {
     private List<ApplicationOption> options(String pathId, Predicate<Target> wanted) {
         List<ApplicationOption> options = new ArrayList<>();
         for (Unit unit : source.units()) {
-            boolean open = open(unit);
+            boolean open = RouteTargets.open(unit);
             List<Target> matched = open ? unit.targets() : unit.targets().stream().filter(wanted).toList();
             if (matched.isEmpty() && !open) {
                 continue;
@@ -397,11 +369,6 @@ public final class ExtractedEligibilityDraft {
                     matched.stream().map(Target::reference).distinct().toList()));
         }
         return options;
-    }
-
-    /** 공급표가 대상을 나누지 않은 공급행. 신청자격을 갖춘 누구나 신청할 수 있는 행으로 본다. */
-    private static boolean open(Unit unit) {
-        return unit.targets().stream().allMatch(Target::everyone);
     }
 
     private SupplyUnit supplyUnit(Unit unit) {

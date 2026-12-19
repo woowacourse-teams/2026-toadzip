@@ -6,9 +6,11 @@ import static com.toadzip.backend.eligibility.domain.AnnouncementLabels.displayN
 import com.toadzip.backend.announcement.supply.domain.AnnouncementSupplyTarget;
 import com.toadzip.backend.announcement.supply.domain.SupplyTargetGroup;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.SupplyTarget;
+import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Group;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Route;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.Target;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.Unit;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -19,7 +21,7 @@ import java.util.regex.Pattern;
 
 /**
  * 신청자격 경로가 공고 공급표의 어느 공급대상을 가리키는지 판단한다. 워커가 이은 대상 키, 대상 이름, 공급대상 분류 순으로 맞추고,
- * 어느 경로도 가리키지 않는 공급대상을 찾는다.
+ * 초안에 둘 경로를 고르며, 어느 경로도 가리키지 않는 공급대상을 찾는다.
  */
 final class RouteTargets {
     /** 별도 신청자격 없이 공통 요건만 갖추면 되는 대상 표기(공백을 뗀 값). */
@@ -34,6 +36,49 @@ final class RouteTargets {
     RouteTargets(List<Unit> units, List<Route> extractedRoutes) {
         this.units = units;
         this.extractedRoutes = extractedRoutes;
+    }
+
+    /**
+     * 초안에 둘 경로와, 검토 안내에 알릴 경로 이름. unmatched는 어느 공급대상과도 잇지 못한 경로, openOnly는 대상 구분이 없는 행에만
+     * 이어지고 대상을 나눈 행에는 잇지 못한 경로다.
+     */
+    record LinkedRoutes(List<Route> routes, List<String> unmatched, List<String> openOnly) {}
+
+    /**
+     * 추출 결과의 경로를 초안에 둘 경로로 고른다. 경로가 없으면(공급대상 구분이 없는 공고) 공통 요건(common)의 자격만 담아 공급표의
+     * 모든 대상을 잇는 경로 하나로 본다.
+     */
+    LinkedRoutes routes(Group common) {
+        List<Route> routes = new ArrayList<>();
+        List<String> unmatched = new ArrayList<>();
+        List<String> openOnly = new ArrayList<>();
+        boolean anyOpen = units.stream().anyMatch(RouteTargets::open);
+        boolean anyDivided = units.stream().anyMatch(unit -> !open(unit));
+        for (Route route : extractedRoutes) {
+            boolean unkeyed = route.supplyTargets().isEmpty() && route.supplyTargetKeys().isEmpty();
+            if (unkeyed && !anyOpen && route.name() == null) {
+                unmatched.add(route.name());
+                continue;
+            }
+            // 워커가 대상을 맞추지 못한 경로는 대상 구분이 없는 행과 경로 이름이 맞는 대상에만 이어진다. 둘 다 없으면 빠진 연결을 알린다.
+            if (unkeyed && anyDivided && units.stream().filter(unit -> !open(unit))
+                    .flatMap(unit -> unit.targets().stream()).noneMatch(target -> wants(route, target))) {
+                openOnly.add(route.name());
+            }
+            routes.add(route);
+        }
+        if (extractedRoutes.isEmpty()) {
+            List<SupplyTarget> all = units.stream().flatMap(unit -> unit.targets().stream())
+                    .map(Target::reference).distinct().toList();
+            routes.add(new Route(null, List.of(), all,
+                    new Group(common.evidencePath(), List.of(), common.qualifications())));
+        }
+        return new LinkedRoutes(List.copyOf(routes), unmatched, openOnly);
+    }
+
+    /** 공급표가 대상을 나누지 않은 공급행. 신청자격을 갖춘 누구나 신청할 수 있는 행으로 본다. */
+    static boolean open(Unit unit) {
+        return unit.targets().stream().allMatch(Target::everyone);
     }
 
     /** 별도 신청자격 없이 공통 요건만 갖추면 되는 대상(표기 '일반' 등)인지. */
