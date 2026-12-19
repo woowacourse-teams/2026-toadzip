@@ -118,6 +118,36 @@ class AnnouncementJsonCorrectionIntegrationTest {
                 """, announcementId, name, address, presentInSource, housingComplexId);
     }
 
+    /** 고른 기본정보가 지금 값과 같으면 바뀐 항목이 없다. 글자·enum·날짜·접수처 목록을 모두 지금 값 그대로 골라 본다. */
+    @Test
+    void 지금_값과_같은_기본정보를_고르면_바뀐_항목이_없고_하나만_다르면_그_항목의_이전_값과_새_값을_보인다() throws Exception {
+        long id = fixture().getId();
+        var current = data("/api/admin/announcements/" + id + "/json-corrections").path("detail").path("data");
+        var request = request(id);
+        var document = (ObjectNode) request.get("document");
+        var notice = (ObjectNode) document.get("announcement");
+        var fields = List.of("name", "rentalType", "recruitmentType", "agencyCode", "postedDate", "applicationStartDate",
+                "applicationEndDate", "winnerAnnouncementDate");
+        fields.forEach(field -> notice.set(field, current.get(field)));
+        ((ObjectNode) document.get("source")).set("originalUrl", current.get("originalUrl"));
+        document.set("receptionPlaces", current.get("receptionPlaces"));
+        var selected = request.putArray("fields");
+        fields.forEach(selected::add);
+        selected.add("originalUrl").add("receptionPlaces");
+
+        var same = preview(id, request);
+        assertThat(same.path("fields")).isEmpty();
+        assertThat(same.path("unchanged").asBoolean()).isTrue();
+
+        notice.put("name", "공고문으로 고친 공고명");
+        var renamed = preview(id, request);
+        assertThat(renamed.path("unchanged").asBoolean()).isFalse();
+        assertThat(renamed.path("fields")).hasSize(1);
+        assertThat(renamed.at("/fields/0/field").asText()).isEqualTo("name");
+        assertThat(renamed.at("/fields/0/before")).isEqualTo(current.get("name"));
+        assertThat(renamed.at("/fields/0/after").asText()).isEqualTo("공고문으로 고친 공고명");
+    }
+
     @Test
     void 바뀐_것이_없는_PDF_보정은_거절하지_않고_값은_그대로_둔_채_공고문으로_확인한_것으로_남긴다() throws Exception {
         var announcement = fixture();

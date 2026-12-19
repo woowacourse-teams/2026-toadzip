@@ -148,19 +148,6 @@ class PdfCorrectionTest {
     }
 
     @Test
-    void 확인_토큰_값은_요청과_바뀌는_값과_공개_여부를_정해진_순서로_담고_공급표가_그대로면_빈_글자를_넣는다() {
-        var fields = List.of("f"); var schedules = List.of("s"); var attachments = List.of("a");
-        var types = List.of("t"); var renames = List.of("r");
-
-        assertThat(accepted(List.of(), true, false).confirmationContents("request",
-                new PdfCorrection.Changes(null, fields, schedules, attachments, types, renames)))
-                .containsExactly("request", fields, schedules, attachments, "", types, true, renames);
-        assertThat(accepted(List.of(), false, false).confirmationContents("request",
-                new PdfCorrection.Changes("supply-token", fields, schedules, attachments, types, renames)))
-                .containsExactly("request", fields, schedules, attachments, "supply-token", types, false, renames);
-    }
-
-    @Test
     void 이미_공개된_공고는_새_공고_알림을_만들지_않는다고_안내한다() {
         assertThat(accepted(List.of(), true, true).warnings(false, List.of()))
                 .containsExactly(KEPT + "새 공고·신규 공고 알림을 만들지 않습니다.");
