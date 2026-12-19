@@ -12,7 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.quality.domain.QualityResource;
@@ -477,7 +477,7 @@ class QualityComparisonIntegrationTest {
         entities.persist(GhAnnouncementSource.from(new GhAnnouncementSnapshot(GhAnnouncementBoard.RENTAL_HOUSE,
                 "900020", "01", "GH 비교 공고", "국민임대", "남양주시", posted, null, "접수중", url,
                 "https://example.com/gh/list", null, null, null, null, null), Instant.parse("2026-11-02T00:00:00Z")));
-        var announcement = Announcement.createUnconfirmed("GH:900020", "GH 비교 공고", AgencyCode.GH, posted, url);
+        var announcement = AnnouncementFixture.unconfirmed("GH:900020", "GH 비교 공고", AgencyCode.GH, posted, url);
         entities.persist(announcement);
         entities.flush();
 

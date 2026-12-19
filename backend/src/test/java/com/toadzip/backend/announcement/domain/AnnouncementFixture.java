@@ -48,6 +48,12 @@ public final class AnnouncementFixture {
         return new AnnouncementFixture();
     }
 
+    /** 원천에서 식별값만 읽고 일정·유형은 아직 없는 미확정 공고. */
+    public static Announcement unconfirmed(String sourceAnnouncementIdentifier, String name, AgencyCode provider,
+            LocalDate postedDate, String originalUrl) {
+        return Announcement.createUnconfirmed(sourceAnnouncementIdentifier, name, provider, postedDate, originalUrl);
+    }
+
     public AnnouncementFixture sourceAnnouncementIdentifier(String value) {
         sourceAnnouncementIdentifier = value;
         return this;

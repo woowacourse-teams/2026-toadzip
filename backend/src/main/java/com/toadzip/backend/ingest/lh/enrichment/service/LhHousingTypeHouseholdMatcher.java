@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 @Component
-public class LhHousingTypeHouseholdMatcher {
+class LhHousingTypeHouseholdMatcher {
 
     private static final Map<String, String> SUPPLY_TYPES = Map.ofEntries(
             Map.entry("행복주택", "HAPPY_HOUSING"),

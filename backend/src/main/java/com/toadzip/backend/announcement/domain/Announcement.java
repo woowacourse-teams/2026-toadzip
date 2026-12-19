@@ -2,6 +2,7 @@ package com.toadzip.backend.announcement.domain;
 
 import static jakarta.persistence.FetchType.LAZY;
 import static lombok.AccessLevel.NONE;
+import static lombok.AccessLevel.PACKAGE;
 import static lombok.AccessLevel.PROTECTED;
 
 import com.toadzip.backend.announcement.persistence.AnnouncementPublicationTypeConverter;
@@ -76,6 +77,7 @@ public class Announcement {
     @Enumerated(EnumType.STRING)
     @ColumnDefault("'CONFIRMED'")
     @Column(name = "lifecycle_state", nullable = false, length = 20)
+    @Getter(PACKAGE)
     private AnnouncementLifecycle lifecycle = AnnouncementLifecycle.CONFIRMED;
 
     /**
@@ -239,7 +241,7 @@ public class Announcement {
      * 원천에서 식별값만 읽은 공고를 미확정으로 만든다. 사용자에게 보이지 않고, 관리자가 PDF 보정에서 단지를 확인하고 필수값을 채워 공개를
      * 요청하거나 자동 공개가 공고문으로 값을 정하면 공개된다.
      */
-    public static Announcement createUnconfirmed(String sourceAnnouncementIdentifier, String name, AgencyCode provider,
+    static Announcement createUnconfirmed(String sourceAnnouncementIdentifier, String name, AgencyCode provider,
             LocalDate postedDate, String originalUrl) {
         Announcement announcement = new Announcement();
         validateNotBlank(sourceAnnouncementIdentifier, "원천 공고 식별자");
@@ -553,7 +555,7 @@ public class Announcement {
         return adminCorrection.isApplicationScheduleReviewed();
     }
 
-    public Instant getSupplyConfirmedAt() {
+    Instant getSupplyConfirmedAt() {
         return adminCorrection.getSupplyConfirmedAt();
     }
 
@@ -666,7 +668,7 @@ public class Announcement {
      * 모든 값을 정해 공고를 만든다. 운영 코드는 {@link #register}·{@link #createFromSource}로 만들고, 이 팩토리는 이전 공고·경쟁률처럼
      * 다른 흐름이 정하는 값까지 한 번에 갖춘 공고가 필요한 테스트 픽스처가 쓴다.
      */
-    public static Announcement create(
+    static Announcement create(
             String sourceAnnouncementIdentifier,
             String previousSourceAnnouncementIdentifier,
             Announcement previousAnnouncement,

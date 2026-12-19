@@ -1,5 +1,6 @@
 package com.toadzip.backend;
 
+import static com.toadzip.backend.announcement.domain.AnnouncementFixture.announcement;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -359,26 +360,23 @@ class DomainJpaPersistenceTest {
 
     @Test
     void 공고_코드는_정식값으로_저장하고_명시된_기존값과_null_공급값을_읽는다() {
-        Announcement announcement = Announcement.create(
-                "ADMIN_ENTRY-source-announcement-id-legacy",
-                null,
-                null,
-                "행복주택 모집공고",
-                AnnouncementPublicationType.fromStoredValue("원공고"),
-                RentalType.fromStoredValue("행복주택"),
-                RecruitmentType.fromStoredValue("신규모집"),
-                AgencyCode.fromStoredValue("LH"),
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/legacy",
-                null,
-                100L,
-                new BigDecimal("1.2500"),
-                new BigDecimal("2.5000"),
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", "https://apply.lh.or.kr"))
-        );
+        Announcement announcement = announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-announcement-id-legacy")
+                .name("행복주택 모집공고")
+                .status(AnnouncementPublicationType.fromStoredValue("원공고"))
+                .supplyType(RentalType.fromStoredValue("행복주택"))
+                .recruitmentType(RecruitmentType.fromStoredValue("신규모집"))
+                .provider(AgencyCode.fromStoredValue("LH"))
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/legacy")
+                .viewCount(100L)
+                .actualCompetitionRate(new BigDecimal("1.2500"))
+                .predictedCompetitionRate(new BigDecimal("2.5000"))
+                .receptionPlaces(List.of(
+                        ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", "https://apply.lh.or.kr")))
+                .build();
         entityManager.persist(announcement);
 
         SupplyRow supplyRow = SupplyRowSeed.create(entityManager,
@@ -652,32 +650,28 @@ class DomainJpaPersistenceTest {
             String sourceAnnouncementIdentifier,
             String status
     ) {
-        return Announcement.create(
-                sourceAnnouncementIdentifier,
-                previousSourceAnnouncementIdentifier,
-                previousAnnouncement,
-                "행복주택 모집공고",
-                AnnouncementPublicationType.fromStoredValue(status),
-                RentalType.fromStoredValue("행복주택"),
-                RecruitmentType.fromStoredValue("신규모집"),
-                AgencyCode.fromStoredValue("LH"),
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/" + sourceAnnouncementIdentifier,
-                correctionCancellationReason,
-                100L,
-                null,
-                null,
-                List.of(ReceptionPlace.create(
+        return announcement()
+                .sourceAnnouncementIdentifier(sourceAnnouncementIdentifier)
+                .revisionOf(previousAnnouncement, previousSourceAnnouncementIdentifier,
+                        AnnouncementPublicationType.fromStoredValue(status))
+                .name("행복주택 모집공고")
+                .supplyType(RentalType.fromStoredValue("행복주택"))
+                .recruitmentType(RecruitmentType.fromStoredValue("신규모집"))
+                .provider(AgencyCode.fromStoredValue("LH"))
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/" + sourceAnnouncementIdentifier)
+                .correctionCancellationReason(correctionCancellationReason)
+                .viewCount(100L)
+                .receptionPlaces(List.of(ReceptionPlace.create(
                         "LH 청약센터",
                         "인터넷",
                         null,
                         "1600-1004",
                         "https://apply.lh.or.kr"
-                ))
-        );
+                )))
+                .build();
     }
 
     private SupplyRow createSupplyRow(

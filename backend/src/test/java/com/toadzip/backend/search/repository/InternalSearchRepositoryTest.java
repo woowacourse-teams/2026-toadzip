@@ -123,7 +123,7 @@ class InternalSearchRepositoryTest {
         persistSupplyRow(original, complex);
         Announcement correction = persistAnnouncement(original, "CORRECTION", "서울 대기 정정공고", "correction");
         persistSupplyRow(correction, complex);
-        Announcement unconfirmed = Announcement.createUnconfirmed("SH:1", "서울 대기 SH 공고", AgencyCode.SH,
+        Announcement unconfirmed = AnnouncementFixture.unconfirmed("SH:1", "서울 대기 SH 공고", AgencyCode.SH,
                 LocalDate.of(2026, 8, 1), "https://example.com/sh/1");
         entityManager.persist(unconfirmed);
         persistSupplyRow(unconfirmed, complex);

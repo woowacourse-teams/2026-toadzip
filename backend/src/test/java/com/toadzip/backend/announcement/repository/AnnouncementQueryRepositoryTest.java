@@ -308,7 +308,7 @@ class AnnouncementQueryRepositoryTest {
                 AnnouncementPublicationType.CORRECTION,
                 LocalDate.of(2026, 8, 4)
         ));
-        Announcement unconfirmed = persist(Announcement.createUnconfirmed("SH:1", "미확정 공고", AgencyCode.SH,
+        Announcement unconfirmed = persist(AnnouncementFixture.unconfirmed("SH:1", "미확정 공고", AgencyCode.SH,
                 LocalDate.of(2026, 8, 6), "https://example.com/sh/1"));
         entityManager.flush();
         entityManager.createNativeQuery("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = :id")

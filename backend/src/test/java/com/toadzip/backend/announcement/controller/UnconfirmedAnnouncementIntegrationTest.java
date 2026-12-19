@@ -98,7 +98,7 @@ class UnconfirmedAnnouncementIntegrationTest {
 
     @Test
     void 미확정_공고는_관리자가_필수값을_채워_수정해도_공개하지_않고_관리자_PDF_추출은_공개_전에도_첨부를_읽는다() throws Exception {
-        Announcement unconfirmed = announcements.saveAndFlush(Announcement.createUnconfirmed("SH:900001",
+        Announcement unconfirmed = announcements.saveAndFlush(AnnouncementFixture.unconfirmed("SH:900001",
                 "SH 미확정 공고", AgencyCode.SH, LocalDate.of(2026, 11, 2), "https://example.com/sh/900001"));
         String publicPath = "/api/v1/announcements/" + unconfirmed.getId();
         String adminPath = "/api/admin/announcements/" + unconfirmed.getId();
@@ -132,7 +132,7 @@ class UnconfirmedAnnouncementIntegrationTest {
 
     @Test
     void 관리자_공고_목록은_미확정_공고만_골라_볼_수_있다() throws Exception {
-        Announcement unconfirmed = announcements.saveAndFlush(Announcement.createUnconfirmed("GH:900010",
+        Announcement unconfirmed = announcements.saveAndFlush(AnnouncementFixture.unconfirmed("GH:900010",
                 "GH 미확정 공고", AgencyCode.GH, LocalDate.of(2026, 11, 2), "https://example.com/gh/900010"));
         LocalDate date = LocalDate.of(2026, 11, 2);
         Announcement published = announcements.saveAndFlush(AnnouncementFixture.announcement()
@@ -227,7 +227,7 @@ class UnconfirmedAnnouncementIntegrationTest {
     @Test
     void 일정과_유형이_빈_미확정_공고는_필수값을_고르고_단지를_연결해_공개를_요청해야_공개한다() throws Exception {
         var fixtures = new NotificationFixtures(entityManager, jdbc);
-        Announcement announcement = announcements.saveAndFlush(Announcement.createUnconfirmed("SH:900003",
+        Announcement announcement = announcements.saveAndFlush(AnnouncementFixture.unconfirmed("SH:900003",
                 "SH 일정 없는 미확정 공고", AgencyCode.SH, LocalDate.of(2026, 11, 2), "https://example.com/sh/900003"));
         fixtures.link(announcement, null);
         var complex = fixtures.complex("11140", "1114010100");

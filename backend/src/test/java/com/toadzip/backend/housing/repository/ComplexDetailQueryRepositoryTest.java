@@ -186,7 +186,7 @@ class ComplexDetailQueryRepositoryTest {
                 original, "CORRECTION", "pending", TODAY, TODAY, TODAY.plusDays(3), null
         );
         persistSupplyRow(correction, complex, housingType, "pending-row", 1);
-        Announcement unconfirmed = Announcement.createUnconfirmed("SH:1", "미확정 공고", AgencyCode.SH,
+        Announcement unconfirmed = AnnouncementFixture.unconfirmed("SH:1", "미확정 공고", AgencyCode.SH,
                 TODAY, "https://example.com/sh/1");
         entityManager.persist(unconfirmed);
         persistSupplyRow(unconfirmed, complex, housingType, "unconfirmed-row", 1);

@@ -379,7 +379,7 @@ class ComplexSummaryQueryRepositoryTest {
         persistSupplyRow(original, corrected, null, "published-row", 1);
         persistSupplyRow(correction, corrected, null, "pending-row", 1);
         HousingComplex onlyUnconfirmed = persistComplex("미확정 단지", "37.510000", "126.910000");
-        Announcement unconfirmed = Announcement.createUnconfirmed("SH:1", "미확정 공고", AgencyCode.SH,
+        Announcement unconfirmed = AnnouncementFixture.unconfirmed("SH:1", "미확정 공고", AgencyCode.SH,
                 LocalDate.of(2026, 7, 3), "https://example.com/sh/1");
         entityManager.persist(unconfirmed);
         persistSupplyRow(unconfirmed, onlyUnconfirmed, null, "unconfirmed-row", 1);

@@ -67,7 +67,7 @@ public class PdfPublicationFixture {
      * 잇는다(SH·GH는 관리자가 확정한다).
      */
     public Candidate candidate() {
-        return candidate(Announcement.createUnconfirmed("LH:" + UUID.randomUUID(), "자동 공개 공고", AgencyCode.LH, TODAY,
+        return candidate(AnnouncementFixture.unconfirmed("LH:" + UUID.randomUUID(), "자동 공개 공고", AgencyCode.LH, TODAY,
                 "https://example.com/notice"));
     }
 
