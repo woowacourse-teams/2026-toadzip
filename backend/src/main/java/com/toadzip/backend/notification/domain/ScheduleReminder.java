@@ -7,11 +7,14 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.HexFormat;
 
 public record ScheduleReminder(long announcementId, ScheduleType kind, String name, LocalDate startDate,
         LocalDate endDate, LocalTime startTime, LocalTime endTime, String scope, String condition,
         String sourceUrl, Integer sourcePage, ReminderPhase phase, Instant dueAt) {
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
     public String key() {
         String value = String.join("|", Long.toString(announcementId), kind.name(), name, startDate.toString(),
                 endDate.toString(), String.valueOf(startTime), String.valueOf(endTime), String.valueOf(scope),
@@ -22,6 +25,11 @@ public record ScheduleReminder(long announcementId, ScheduleType kind, String na
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("일정 알림 키를 생성하지 못했습니다.", exception);
         }
+    }
+
+    /** 알림이 유효한 마지막 순간 바로 다음 시각. 알림 예정일(dueAt) 한국시간 자정부터는 지난 알림이다. */
+    public Instant validUntil() {
+        return dueAt.atZone(SEOUL).toLocalDate().plusDays(1).atStartOfDay(SEOUL).toInstant();
     }
 
     public String message() {

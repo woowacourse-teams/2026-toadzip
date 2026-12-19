@@ -37,10 +37,10 @@ public class NotificationScheduleRepository {
     }
 
     public boolean isCurrent(ScheduleReminder reminder, Instant now) {
-        LocalDate day = reminder.dueAt().atZone(SEOUL).toLocalDate();
-        if (!now.isBefore(day.plusDays(1).atStartOfDay(SEOUL).toInstant())) {
+        if (!now.isBefore(reminder.validUntil())) {
             return false;
         }
+        LocalDate day = reminder.dueAt().atZone(SEOUL).toLocalDate();
         return reminders(day, reminder.announcementId()).stream().anyMatch(current -> current.key().equals(reminder.key()));
     }
 

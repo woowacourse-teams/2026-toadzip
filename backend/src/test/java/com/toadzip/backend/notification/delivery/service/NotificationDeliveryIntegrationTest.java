@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.notification.delivery.domain.ClaimedNotificationDelivery;
+import com.toadzip.backend.notification.delivery.domain.NotificationRetryPolicy;
 import com.toadzip.backend.notification.delivery.domain.NotificationSendResult.Status;
 import com.toadzip.backend.notification.delivery.domain.NotificationSendResult;
 import com.toadzip.backend.notification.delivery.repository.NotificationAudienceRepository;
@@ -151,14 +152,14 @@ class NotificationDeliveryIntegrationTest {
                 Duration.ofSeconds(120))).orElseThrow();
         assertThat(recovered.leaseToken()).isNotEqualTo(first.leaseToken());
         var unregistered = new NotificationSendResult(Status.INVALID_REGISTRATION, null, "UNREGISTERED", null);
-        assertThat(transaction.<Boolean>execute(status -> deliveries.recordResult(first, unregistered, NOW.plusSeconds(121))))
+        assertThat(transaction.<Boolean>execute(status -> record(first, unregistered, NOW.plusSeconds(121))))
                 .isFalse();
         assertThat(jdbc.queryForObject("SELECT enabled FROM notification_push_devices WHERE id=?", Boolean.class, deviceId))
                 .isTrue();
         var accepted =new NotificationSendResult(Status.ACCEPTED, "projects/test/messages/recovery", null, null);
-        assertThat(transaction.<Boolean>execute(status -> deliveries.recordResult(first, accepted, NOW.plusSeconds(121))))
+        assertThat(transaction.<Boolean>execute(status -> record(first, accepted, NOW.plusSeconds(121))))
                 .isFalse();
-        assertThat(transaction.<Boolean>execute(status -> deliveries.recordResult(recovered, accepted, NOW.plusSeconds(121))))
+        assertThat(transaction.<Boolean>execute(status -> record(recovered, accepted, NOW.plusSeconds(121))))
                 .isTrue();
         assertThat(status()).isEqualTo("SENT");
     }
@@ -261,6 +262,11 @@ class NotificationDeliveryIntegrationTest {
         return new NotificationDeliveryService(deliveries, audience, sender, manager, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
+    private boolean record(ClaimedNotificationDelivery delivery, NotificationSendResult result, Instant now) {
+        var outcome = new NotificationRetryPolicy().outcome(delivery.attempts(), delivery.occurredAt(), result, now,
+                Duration.ZERO);
+        return deliveries.record(delivery, result, outcome);
+    }
     private String status() {
         return jdbc.queryForObject("SELECT status FROM notification_deliveries WHERE device_id=?", String.class, deviceId);
     }

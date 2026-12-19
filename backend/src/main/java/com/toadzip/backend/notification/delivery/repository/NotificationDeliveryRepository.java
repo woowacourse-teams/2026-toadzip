@@ -3,7 +3,6 @@ package com.toadzip.backend.notification.delivery.repository;
 import com.toadzip.backend.notification.delivery.domain.ClaimedNotificationDelivery;
 import com.toadzip.backend.notification.delivery.domain.NotificationAudienceSnapshot;
 import com.toadzip.backend.notification.delivery.domain.NotificationDeliveryOutcome;
-import com.toadzip.backend.notification.delivery.domain.NotificationRetryPolicy;
 import com.toadzip.backend.notification.delivery.domain.NotificationSendResult;
 import com.toadzip.backend.notification.device.repository.NotificationPushDeviceRepository;
 import java.sql.ResultSet;
@@ -14,7 +13,6 @@ import java.util.Optional;
 import java.util.List;
 import com.toadzip.backend.notification.domain.NotificationContent;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -29,7 +27,6 @@ public class NotificationDeliveryRepository {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final NotificationPushDeviceRepository devices;
-    private final NotificationRetryPolicy retry = new NotificationRetryPolicy();
 
     public int enqueueForCurrentDevices(List<Long> notificationIds, Instant now) {
         if (notificationIds.isEmpty()) {
@@ -125,21 +122,10 @@ public class NotificationDeliveryRepository {
                 delivery.notificationId(), Timestamp.from(now)));
     }
 
+    /** 서비스가 정한 결과 상태를 lease가 그대로인 작업에만 쓴다. 쓴 행이 있고 등록 해제 결과면 기기를 끈다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean recordResult(ClaimedNotificationDelivery delivery, NotificationSendResult result, Instant now) {
-        return recordResult(delivery, result, now, Duration.ofSeconds(ThreadLocalRandom.current().nextLong(16)));
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void recordResults(List<ClaimedNotificationDelivery> deliveries, NotificationSendResult result, Instant now) {
-        Duration jitter = Duration.ofSeconds(ThreadLocalRandom.current().nextLong(16));
-        for (var delivery : deliveries) {
-            recordResult(delivery, result, now, jitter);
-        }
-    }
-
-    private boolean recordResult(ClaimedNotificationDelivery delivery, NotificationSendResult result, Instant now, Duration jitter) {
-        NotificationDeliveryOutcome outcome = retry.outcome(delivery.attempts(), delivery.occurredAt(), result, now, jitter);
+    public boolean record(ClaimedNotificationDelivery delivery, NotificationSendResult result,
+            NotificationDeliveryOutcome outcome) {
         int updated = jdbc.update("""
                 UPDATE notification_deliveries SET status=?,next_attempt_at=?,lease_token=NULL,lease_until=NULL,
                     provider_message_id=?,last_error_code=?,finished_at=?

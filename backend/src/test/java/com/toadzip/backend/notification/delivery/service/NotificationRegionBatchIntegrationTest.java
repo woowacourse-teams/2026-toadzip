@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.notification.delivery.domain.ClaimedNotificationDelivery;
+import com.toadzip.backend.notification.delivery.domain.NotificationRetryPolicy;
 import com.toadzip.backend.notification.delivery.domain.NotificationSendResult.Status;
 import com.toadzip.backend.notification.delivery.domain.NotificationSendResult;
 import com.toadzip.backend.notification.delivery.repository.NotificationAudienceRepository;
@@ -145,9 +146,9 @@ class NotificationRegionBatchIntegrationTest {
         assertThat(recovered.members()).hasSize(2);
         assertThat(recovered.groupId()).isEqualTo(first.groupId());
         assertThat(recovered.leaseToken()).isNotEqualTo(first.leaseToken());
-        transaction.executeWithoutResult(status -> deliveries.recordResults(first.members(), accepted(), NOW.plusSeconds(181)));
+        transaction.executeWithoutResult(status -> first.members().forEach(member -> record(member, accepted(), NOW.plusSeconds(181))));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM notification_deliveries WHERE device_id=? AND status='SENT'", Long.class, device)).isZero();
-        transaction.executeWithoutResult(status -> deliveries.recordResults(recovered.members(), accepted(), NOW.plusSeconds(181)));
+        transaction.executeWithoutResult(status -> recovered.members().forEach(member -> record(member, accepted(), NOW.plusSeconds(181))));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM notification_deliveries WHERE device_id=? AND status='SENT'", Long.class, device)).isEqualTo(2);
     }
 
@@ -164,6 +165,11 @@ class NotificationRegionBatchIntegrationTest {
             jdbc.update("UPDATE notification_outbox_events SET occurred_at=?,next_attempt_at=? WHERE id=?", Timestamp.from(now), Timestamp.from(now), event);
         });
         materialization.materializeNextPage(now, 200);
+    }
+    private boolean record(ClaimedNotificationDelivery delivery, NotificationSendResult result, Instant now) {
+        var outcome = new NotificationRetryPolicy().outcome(delivery.attempts(), delivery.occurredAt(), result, now,
+                Duration.ZERO);
+        return deliveries.record(delivery, result, outcome);
     }
     private NotificationSendResult accepted() { return new NotificationSendResult(Status.ACCEPTED, "test/message", null, null); }
     private NotificationDeliveryService service(Instant now, NotificationPushSender sender) {

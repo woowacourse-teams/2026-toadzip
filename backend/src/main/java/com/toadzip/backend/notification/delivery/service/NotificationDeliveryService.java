@@ -9,7 +9,10 @@ import com.toadzip.backend.notification.delivery.repository.NotificationDelivery
 import com.toadzip.backend.notification.delivery.repository.NotificationPushSender;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -59,7 +62,7 @@ public class NotificationDeliveryService {
             for (var member : delivery.members()) {
                 var skipped = validate(member);
                 if (skipped != null) {
-                    deliveries.recordResult(member, skipped, clock.instant());
+                    record(List.of(member), skipped);
                     continue;
                 }
                 members.add(member);
@@ -71,10 +74,19 @@ public class NotificationDeliveryService {
         }
         NotificationSendResult result = sender.send(valid.getFirst().withMembers(valid));
         try {
-            transactions.executeWithoutResult(status -> deliveries.recordResults(valid, result, clock.instant()));
+            transactions.executeWithoutResult(status -> record(valid, result));
         } catch (RuntimeException exception) {
             log.error("notification_result_not_recorded deliveryId={} providerStatus={}", delivery.id(), result.status());
             throw exception;
+        }
+    }
+
+    /** 결과마다 기록할 상태를 정책으로 정한다. 함께 보낸 묶음은 재시도 지터 하나를 같이 쓴다. */
+    private void record(List<ClaimedNotificationDelivery> members, NotificationSendResult result) {
+        Instant now = clock.instant();
+        Duration jitter = Duration.ofSeconds(ThreadLocalRandom.current().nextLong(16));
+        for (var member : members) {
+            deliveries.record(member, result, retry.outcome(member.attempts(), member.occurredAt(), result, now, jitter));
         }
     }
 
