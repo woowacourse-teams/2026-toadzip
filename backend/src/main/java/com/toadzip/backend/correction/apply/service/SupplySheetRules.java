@@ -14,6 +14,8 @@ import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeAreas;
+import com.toadzip.backend.housing.domain.ComplexHousingTypes;
+import com.toadzip.backend.housing.domain.ComplexHousingTypes.NameClash;
 import com.toadzip.backend.housing.domain.HousingTypeNames;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -430,7 +432,7 @@ final class SupplySheetRules {
     }
 
     /**
-     * 새 주택형은 단지에 이름이 같은 주택형({@link HousingTypeNames#sameType})이 없을 때만 만든다. 있으면 그 주택형을 고르게 하고,
+     * 새 주택형은 단지에 이름이 같은 주택형({@link ComplexHousingTypes})이 없을 때만 만든다. 있으면 그 주택형을 고르게 하고,
      * 휴지통에 있으면 복구한 뒤 연결하게 한다. 한 저장에서 단지·이름이 같은 새 주택형은 하나만 만들므로 면적이 달라도 거절한다.
      * typesIncludingTrash는 새 주택형을 만들 단지별 주택형(휴지통 포함)이다.
      */
@@ -444,14 +446,13 @@ final class SupplySheetRules {
                 throw new IllegalArgumentException(type.name() + ": '" + input.name() + "' 새 주택형을 전용면적을 다르게 두 번 만들 수 없습니다. "
                         + "이름이나 면적을 맞추세요.");
             }
-            var same = typesIncludingTrash.getOrDefault(type.housingComplexId(), List.of()).stream()
-                    .filter(stored -> HousingTypeNames.sameType(stored.getName(), stored.getExclusiveArea(), input.name(),
-                            input.exclusiveArea())).toList();
+            var clash = ComplexHousingTypes.ofIncludingTrash(typesIncludingTrash.getOrDefault(type.housingComplexId(), List.of()))
+                    .clashOfNew(input.name(), input.exclusiveArea());
             String label = type.name() + ": '" + input.name() + "' 주택형이 ";
-            if (same.stream().anyMatch(stored -> !stored.isAdminDeleted())) {
+            if (clash.filter(NameClash.ACTIVE::equals).isPresent()) {
                 throw new IllegalArgumentException(label + "이 단지에 있습니다. 새로 만들지 말고 그 주택형을 선택하세요.");
             }
-            if (!same.isEmpty()) {
+            if (clash.isPresent()) {
                 throw new IllegalArgumentException(label + "휴지통에 있습니다. 단지 상세에서 복구한 뒤 연결하세요.");
             }
         }
