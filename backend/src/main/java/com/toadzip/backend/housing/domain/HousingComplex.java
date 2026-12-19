@@ -2,6 +2,8 @@ package com.toadzip.backend.housing.domain;
 
 import static lombok.AccessLevel.PROTECTED;
 
+import com.toadzip.backend.housing.persistence.AgencyCodeConverter;
+import com.toadzip.backend.housing.persistence.RentalTypeConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
