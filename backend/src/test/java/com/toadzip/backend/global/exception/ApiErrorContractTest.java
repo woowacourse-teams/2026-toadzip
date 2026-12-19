@@ -42,8 +42,8 @@ import com.toadzip.backend.interest.exception.NotificationInterestConflictExcept
 import com.toadzip.backend.interest.exception.NotificationMemberMissingException;
 import com.toadzip.backend.interest.exception.NotificationSettingsConflictException;
 import com.toadzip.backend.location.exception.AddressLookupException;
+import com.toadzip.backend.notification.device.exception.NotificationDeviceConflictException;
 import com.toadzip.backend.notification.exception.InvalidNotificationRequestException;
-import com.toadzip.backend.notification.exception.NotificationDeviceConflictException;
 import com.toadzip.backend.notification.exception.NotificationNotFoundException;
 import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;

@@ -54,7 +54,7 @@ import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDeta
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import com.toadzip.backend.ingest.refinement.dto.AnnouncementRefinementReport;
-import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
+import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRepository;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.io.UncheckedIOException;

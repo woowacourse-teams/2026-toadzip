@@ -7,12 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -25,8 +27,6 @@ import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComple
 import com.toadzip.backend.announcement.complex.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.AnnouncementSort;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.ReceptionMethod;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
@@ -39,11 +39,13 @@ import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.repository.AnnouncementDeadlineRow;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchCondition;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementApplicationScheduleRepository;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementScheduleRepository;
@@ -265,7 +267,7 @@ class AnnouncementQueryServiceTest {
         when(regionCodeResolver.resolve("11", "11140")).thenReturn(Optional.of("서울특별시 중구"));
         when(regionCodeResolver.resolve("26", "26110")).thenReturn(Optional.of("부산광역시 중구"));
 
-        AnnouncementListResponse response = announcementQueryService.getAnnouncements(noFilters(), null, 20);
+        AnnouncementListResponse response = announcementQueryService.getAnnouncements(noFilters(), null, 20, AnnouncementSort.LATEST);
 
         assertFalse(response.hasNext());
         assertNull(response.nextCursor());
@@ -382,9 +384,9 @@ class AnnouncementQueryServiceTest {
                 eq(second.getPostedDate()), eq(second.getId()), eq(2), eq(AnnouncementSort.LATEST)
         )).thenReturn(sortedRows(List.of(first)));
 
-        AnnouncementListResponse firstPage = announcementQueryService.getAnnouncements(noFilters(), null, 1);
+        AnnouncementListResponse firstPage = announcementQueryService.getAnnouncements(noFilters(), null, 1, AnnouncementSort.LATEST);
         AnnouncementListResponse secondPage = announcementQueryService.getAnnouncements(
-                noFilters(), firstPage.nextCursor(), 1
+                noFilters(), firstPage.nextCursor(), 1, AnnouncementSort.LATEST
         );
 
         assertTrue(firstPage.hasNext());
@@ -408,20 +410,20 @@ class AnnouncementQueryServiceTest {
         AnnouncementQueryService service = searchService(announcementSearchRepository, regionCodeResolver);
 
         assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(
-                requestWithPeriod(LocalDate.of(2026, 8, 31), LocalDate.of(2026, 8, 1)), null, 20
+                requestWithPeriod(LocalDate.of(2026, 8, 31), LocalDate.of(2026, 8, 1)), null, 20, AnnouncementSort.LATEST
         ));
         assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(
-                requestWithPublicationTypes(List.of(AnnouncementPublicationType.CANCELLATION)), null, 20
+                requestWithPublicationTypes(List.of(AnnouncementPublicationType.CANCELLATION)), null, 20, AnnouncementSort.LATEST
         ));
         assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(
-                requestWithApplicationStatuses(List.of(ApplicationStatus.CANCELLED)), null, 20
+                requestWithApplicationStatuses(List.of(ApplicationStatus.CANCELLED)), null, 20, AnnouncementSort.LATEST
         ));
         assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(
-                new AnnouncementSearchRequest("   ", null, null, null, null, null, null, null, null), null, 20
+                new AnnouncementSearchRequest("   ", null, null, null, null, null, null, null, null), null, 20, AnnouncementSort.LATEST
         ));
         when(regionCodeResolver.filterCodes("99999")).thenReturn(Optional.empty());
         assertThrows(InvalidRegionCodeException.class, () -> service.getAnnouncements(
-                requestWithRegion("99999"), null, 20
+                requestWithRegion("99999"), null, 20, AnnouncementSort.LATEST
         ));
 
         verifyNoInteractions(announcementSearchRepository);
@@ -438,7 +440,8 @@ class AnnouncementQueryServiceTest {
         assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(
                 new AnnouncementSearchRequest(null, null, null, null, null, agencyCodes, null, null, null),
                 null,
-                20
+                20,
+                AnnouncementSort.LATEST
         ));
 
         verifyNoInteractions(announcementSearchRepository);
@@ -484,7 +487,7 @@ class AnnouncementQueryServiceTest {
                         List.of(ApplicationStatus.APPLYING), List.of(AnnouncementPublicationType.ORIGINAL),
                         List.of(AgencyCode.LH), List.of(RecruitmentType.NEW),
                         LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31)
-                ), null, 1
+                ), null, 1, AnnouncementSort.LATEST
         );
 
         ArgumentCaptor<AnnouncementSearchCondition> conditionCaptor = ArgumentCaptor.forClass(
@@ -539,7 +542,7 @@ class AnnouncementQueryServiceTest {
                 .thenReturn(sortedRows(List.of(first, second)));
         when(announcementSearchRepository.countLatestLeaves(any(AnnouncementSearchCondition.class))).thenReturn(3L);
 
-        AnnouncementListResponse response = announcementQueryService.getAnnouncements(noFilters(), cursor, 1);
+        AnnouncementListResponse response = announcementQueryService.getAnnouncements(noFilters(), cursor, 1, AnnouncementSort.LATEST);
 
         ArgumentCaptor<AnnouncementSearchCondition> condition = ArgumentCaptor.forClass(
                 AnnouncementSearchCondition.class);
@@ -549,6 +552,33 @@ class AnnouncementQueryServiceTest {
         assertEquals(2, response.items().getFirst().dDay());
         assertEquals(asOf, announcementCursorCodec.decodeDeadline(response.nextCursor(),
                 AnnouncementSort.LATEST).asOf());
+    }
+
+    @Test
+    void 마감순은_옛_커서와_버전_문자열이_같아도_마감순_커서로_읽는다() {
+        LocalDate deadline = LocalDate.of(2026, 8, 11);
+        LocalDate posted = LocalDate.of(2026, 8, 5);
+        String cursor = announcementCursorCodec.encodeDeadline(LocalDate.of(2026, 8, 9), 0, deadline, posted,
+                999L, AnnouncementSort.DEADLINE);
+
+        announcementQueryService.getAnnouncements(noFilters(), cursor, 1, AnnouncementSort.DEADLINE);
+
+        verify(announcementSearchRepository).findSortedLeaves(any(AnnouncementSearchCondition.class), eq(0),
+                eq(deadline), eq(posted), eq(999L), eq(2), eq(AnnouncementSort.DEADLINE));
+        verify(announcementSearchRepository, never()).findLatestLeaves(any(), any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void 게시일_오름차순의_옛_커서는_옛_게시일_순서로_이어서_읽는다() {
+        LocalDate posted = LocalDate.of(2026, 8, 5);
+        String cursor = announcementCursorCodec.encode(posted, 42L, AnnouncementSort.LATEST_ASC);
+
+        announcementQueryService.getAnnouncements(noFilters(), cursor, 1, AnnouncementSort.LATEST_ASC);
+
+        verify(announcementSearchRepository).findLatestLeaves(any(AnnouncementSearchCondition.class), eq(posted),
+                eq(42L), eq(2), eq(AnnouncementSort.LATEST_ASC));
+        verify(announcementSearchRepository, never()).findSortedLeaves(any(), any(), any(), any(), any(), anyInt(),
+                any());
     }
 
     @Test

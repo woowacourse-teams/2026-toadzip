@@ -33,7 +33,7 @@ import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
 import com.toadzip.backend.ingest.lh.refinement.service.LhScheduleAttachmentWriter;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
-import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
+import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRepository;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;

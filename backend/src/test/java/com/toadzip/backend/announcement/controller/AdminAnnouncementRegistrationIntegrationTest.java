@@ -26,7 +26,7 @@ import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
-import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
+import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRepository;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.repository.UserRepository;
 import jakarta.persistence.EntityManager;

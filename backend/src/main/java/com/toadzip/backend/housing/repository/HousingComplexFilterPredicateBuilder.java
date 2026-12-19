@@ -1,7 +1,7 @@
 package com.toadzip.backend.housing.repository;
 
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import com.toadzip.backend.region.domain.RegionCode;

@@ -1,5 +1,6 @@
 package com.toadzip.backend.housing.service;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.region.domain.RegionCode;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -9,7 +10,6 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.MapBounds;

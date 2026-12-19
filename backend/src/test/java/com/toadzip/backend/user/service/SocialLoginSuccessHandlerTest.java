@@ -1,7 +1,7 @@
 package com.toadzip.backend.user.service;
 
+import com.toadzip.backend.notification.device.service.NotificationPushDeviceService;
 import com.toadzip.backend.user.configuration.SocialOAuthProperties;
-import com.toadzip.backend.notification.service.NotificationPushDeviceService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;

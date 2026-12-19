@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementCursorException;
-import com.toadzip.backend.announcement.domain.AnnouncementSort;
+import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.Base64;

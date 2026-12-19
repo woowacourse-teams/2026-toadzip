@@ -1,6 +1,6 @@
 package com.toadzip.backend.search.dto.request;
 
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.search.domain.SearchType;
 import io.swagger.v3.oas.annotations.Parameter;

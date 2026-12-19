@@ -1,8 +1,8 @@
 package com.toadzip.backend.user.controller;
 
 import com.toadzip.backend.global.security.LoginUser;
-import com.toadzip.backend.notification.dto.NotificationDeviceBinding;
-import com.toadzip.backend.notification.service.NotificationPushDeviceService;
+import com.toadzip.backend.notification.device.dto.NotificationDeviceBinding;
+import com.toadzip.backend.notification.device.service.NotificationPushDeviceService;
 import com.toadzip.backend.user.dto.CsrfTokenResponse;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.CookieValue;

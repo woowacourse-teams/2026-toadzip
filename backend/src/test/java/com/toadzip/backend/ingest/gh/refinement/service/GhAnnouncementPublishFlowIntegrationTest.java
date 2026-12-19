@@ -28,7 +28,7 @@ import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailu
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
 import com.toadzip.backend.ingest.refinement.service.BoardRefinementSource;
-import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
+import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRepository;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import java.math.BigDecimal;
 import java.time.LocalDate;

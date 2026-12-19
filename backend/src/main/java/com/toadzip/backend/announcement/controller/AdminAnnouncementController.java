@@ -1,10 +1,10 @@
 package com.toadzip.backend.announcement.controller;
 
-import com.toadzip.backend.announcement.domain.AnnouncementProcessingStage;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementCreateRequest;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateRequest;
 import com.toadzip.backend.announcement.dto.response.AdminAnnouncementCreateResponse;
 import com.toadzip.backend.announcement.dto.response.AdminAnnouncementDetail;
+import com.toadzip.backend.announcement.query.domain.AnnouncementProcessingStage;
 import com.toadzip.backend.announcement.registration.service.AdminAnnouncementRegistrationService;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
 import com.toadzip.backend.datachange.controller.AdminManagementApi;

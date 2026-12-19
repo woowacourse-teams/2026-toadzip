@@ -3,14 +3,14 @@ package com.toadzip.backend.announcement.repository;
 import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementLifecycle;
-import com.toadzip.backend.announcement.domain.AnnouncementProcessingStage;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.AnnouncementSort;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
-import com.toadzip.backend.announcement.domain.ClosedAnnouncementFollowUp;
+import com.toadzip.backend.announcement.query.domain.AnnouncementProcessingStage;
+import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.domain.ClosedAnnouncementFollowUp;
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -218,7 +218,7 @@ public class AnnouncementSearchRepository {
 
     public List<Announcement> findLatestLeaves(AnnouncementSearchCondition condition, LocalDate cursorPostedDate,
             Long cursorId, int limit, AnnouncementSort sort) {
-        boolean ascending = sort == AnnouncementSort.LATEST_ASC;
+        boolean ascending = sort.publicationAscending();
         HibernateCriteriaBuilder criteriaBuilder = (HibernateCriteriaBuilder) entityManager.getCriteriaBuilder();
         CriteriaQuery<Announcement> query = criteriaBuilder.createQuery(Announcement.class);
         Root<Announcement> announcement = query.from(Announcement.class);
@@ -241,16 +241,15 @@ public class AnnouncementSearchRepository {
             AnnouncementSearchCondition condition, Integer cursorPriority, LocalDate cursorSortDate,
             LocalDate cursorPostedDate, Long cursorId, int limit, AnnouncementSort sort
     ) {
-        boolean byPublication = sort == AnnouncementSort.LATEST || sort == AnnouncementSort.LATEST_ASC;
-        boolean closedRecent = sort == AnnouncementSort.CLOSED_RECENT;
-        boolean ascending = sort != AnnouncementSort.DEADLINE_DESC && !closedRecent;
-        boolean publicationAscending = sort == AnnouncementSort.LATEST_ASC || sort == AnnouncementSort.DEADLINE_DESC;
+        boolean byPublication = sort.ordersByPublicationFirst();
+        boolean ascending = sort.deadlineAscending();
+        boolean publicationAscending = sort.publicationAscending();
         HibernateCriteriaBuilder builder = (HibernateCriteriaBuilder) entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> query = builder.createTupleQuery();
         Root<Announcement> announcement = query.from(Announcement.class);
         List<Predicate> predicates = searchPredicates(builder, query, announcement, condition);
         DeadlineExpressions order = deadlineExpressions(builder, query, announcement, condition);
-        if (closedRecent) {
+        if (sort.ordersByLastSchedule()) {
             // 확인된 접수 일정이 있어도 공고의 접수 종료일은 가장 늦은 일정 종료일로 맞춰져 있다.
             order = new DeadlineExpressions(order.priority(), scheduleDate(announcement, "applicationEndDate"));
         }
