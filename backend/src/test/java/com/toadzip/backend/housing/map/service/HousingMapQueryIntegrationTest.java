@@ -8,9 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.BasicRentalCondition;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
-import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
 import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
@@ -188,7 +188,7 @@ class HousingMapQueryIntegrationTest {
     private void persistHousingType(HousingComplex complex, String name, String area, long deposit, long rent) {
         HousingType type = HousingType.create(
                 complex, name, decimal(area), null, 50, "https://example.com/floor-plan.png", false, null);
-        LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
                 deposit, rent, Instant.parse("2026-10-15T00:00:00Z")));
         entityManager.persist(type);
     }

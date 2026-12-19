@@ -30,9 +30,9 @@ import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.BasicRentalCondition;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
-import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
 import com.toadzip.backend.housing.query.domain.ComplexSort;
@@ -178,9 +178,9 @@ class HousingComplexApiIntegrationTest {
         );
 
         persistCorrectionChain(sameDateType);
-        LegacyMyHomeRentalConditions.apply(firstInsideType, new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(firstInsideType, new BasicRentalCondition(
                 10_000_000L, 100_000L, Instant.parse("2026-10-07T00:00:00Z")));
-        LegacyMyHomeRentalConditions.apply(secondInsideType, new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(secondInsideType, new BasicRentalCondition(
                 30_000_000L, 300_000L, Instant.parse("2026-10-07T00:00:00Z")));
         persistCancellationChain(boundaryType);
         persistEndedLeaf();
@@ -194,7 +194,7 @@ class HousingComplexApiIntegrationTest {
         HousingType type = HousingType.createFromAnnouncement(
                 outsideComplex, "8:3147381019:11110101001000100004:행복주택3:59A5:59.97-1:",
                 "59A", new BigDecimal("59.97"), null, null);
-        LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
                 31_650_000L, 0L, Instant.parse("2026-10-05T10:40:16Z")));
         entityManager.persist(type);
         entityManager.flush();
@@ -218,7 +218,7 @@ class HousingComplexApiIntegrationTest {
         HousingType type = HousingType.createFromAnnouncement(
                 outsideComplex, "8:3147381019:11110101001000100004:행복주택3:59A5:59.97-1:",
                 "59A", new BigDecimal("59.97"), null, null);
-        LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
                 31_650_000L, 0L, Instant.parse("2026-10-05T10:40:16Z")));
         type.observeAnnouncement(new HousingType.AnnouncementValues(null, null, null, 32_000_000L, 10_000L),
                 Instant.parse("2026-10-20T15:00:00Z"));
@@ -240,7 +240,7 @@ class HousingComplexApiIntegrationTest {
             HousingType type = HousingType.createFromAnnouncement(outsideComplex,
                     "8:" + complexNumber + "-1:4:국민임대3:59A5:59.97-1:",
                     "59A", new BigDecimal("59.97"), null, null);
-            LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(
+            LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
                     10_000_000L, 100_000L, Instant.parse("2026-10-05T10:40:16Z")));
             entityManager.persist(type);
         }
@@ -942,7 +942,7 @@ class HousingComplexApiIntegrationTest {
         );
         SupplyRow supplyRow = persistSupplyRow(announcement, complex, housingType, suffix + "-row", 1);
         persistSupplyTarget(supplyRow, suffix + "-target", deposit, monthlyRent, null, 1);
-        LegacyMyHomeRentalConditions.apply(housingType, new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(housingType, new BasicRentalCondition(
                 Long.valueOf(deposit), Long.valueOf(monthlyRent), Instant.parse("2026-10-07T00:00:00Z")));
     }
 

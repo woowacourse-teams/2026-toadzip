@@ -92,7 +92,7 @@ public class HousingType {
     private Instant announcementObservedAt;
 
     @Embedded
-    private MyHomeRentalCondition basicRentalCondition;
+    private BasicRentalCondition basicRentalCondition;
 
     /** 기본 임대조건을 채운 곳. 마이홈 단지 정제면 MYHOME, PDF 보정이 공고 값으로 바꿨으면 ANNOUNCEMENT다. */
     @Column(length = 20)
@@ -320,7 +320,7 @@ public class HousingType {
         if (!Objects.equals(next.basicDeposit(), current.basicDeposit())
                 || !Objects.equals(next.basicMonthlyRent(), current.basicMonthlyRent()) || reconfirmed) {
             // 공고 값으로 바꾸거나 다시 확인한 기본 임대조건의 날짜는 그 공고의 게시 시각이다.
-            basicRentalCondition = new MyHomeRentalCondition(next.basicDeposit(), next.basicMonthlyRent(), postedAt);
+            basicRentalCondition = new BasicRentalCondition(next.basicDeposit(), next.basicMonthlyRent(), postedAt);
             rentalConditionSource = "ANNOUNCEMENT";
         }
         return true;

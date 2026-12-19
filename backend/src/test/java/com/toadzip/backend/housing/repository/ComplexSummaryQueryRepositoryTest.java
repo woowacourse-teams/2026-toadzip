@@ -21,9 +21,9 @@ import com.toadzip.backend.global.config.ClockConfig;
 import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.BasicRentalCondition;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
-import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
 import com.toadzip.backend.housing.domain.RentalPriceRange;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
@@ -109,7 +109,7 @@ class ComplexSummaryQueryRepositoryTest {
         HousingComplex complex = persistComplex("금액 기준 단지", "37.500000", "126.900000");
         complex.updateRentalPriceRange(new RentalPriceRange(1L, 1L, 1L, 1L));
         HousingType type = persistHousingType(complex, "36", "36.00");
-        LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
                 30_000_000L, 250_000L, Instant.parse("2026-10-07T00:00:00Z")));
         entityManager.flush();
 
@@ -127,9 +127,9 @@ class ComplexSummaryQueryRepositoryTest {
         complex.updateRentalPriceRange(new RentalPriceRange(10_000_000L, 50_000_000L, 100_000L, 500_000L));
         HousingType first = persistHousingType(complex, "36", "36.00");
         HousingType second = persistHousingType(complex, "49", "49.00");
-        LegacyMyHomeRentalConditions.apply(first, new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(first, new BasicRentalCondition(
                 10_000_000L, 500_000L, Instant.parse("2026-10-07T00:00:00Z")));
-        LegacyMyHomeRentalConditions.apply(second, new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(second, new BasicRentalCondition(
                 50_000_000L, 100_000L, Instant.parse("2026-10-07T00:00:00Z")));
         entityManager.flush();
 
@@ -1790,7 +1790,7 @@ class ComplexSummaryQueryRepositoryTest {
     }
 
     private void setBasicPrice(HousingType type, Long deposit, Long rent) {
-        LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
                 deposit, rent, Instant.parse("2026-10-07T00:00:00Z")));
     }
 

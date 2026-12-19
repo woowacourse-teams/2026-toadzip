@@ -5,13 +5,13 @@ import jakarta.persistence.Embeddable;
 import java.time.Instant;
 
 @Embeddable
-public record MyHomeRentalCondition(
+public record BasicRentalCondition(
         @Column(name = "basic_deposit") Long deposit,
         @Column(name = "basic_monthly_rent") Long monthlyRent,
         @Column(name = "rental_condition_collected_at") Instant collectedAt
 ) {
 
-    public MyHomeRentalCondition {
+    public BasicRentalCondition {
         if ((deposit != null && deposit < 0) || (monthlyRent != null && monthlyRent < 0)) {
             throw new IllegalArgumentException("기본 임대금액은 음수일 수 없습니다.");
         }
