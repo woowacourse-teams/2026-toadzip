@@ -1,5 +1,4 @@
 .page { min-width: 0; }
-:global(.admin-content):has(> .page) { max-width: none; }
 .tabs { display: flex; overflow-x: auto; gap: var(--ds-space-1); margin-bottom: var(--ds-space-4); border-bottom: 1px solid var(--ds-color-divider); }
 .sourceInfo { margin-bottom: var(--ds-space-5); font-size: var(--admin-text-meta); color: var(--ds-color-label); }
 .sourceInfo p { display: flex; flex-wrap: wrap; gap: var(--ds-space-2) var(--ds-space-4); margin: var(--ds-space-2) 0; }

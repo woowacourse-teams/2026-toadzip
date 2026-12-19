@@ -68,6 +68,28 @@ function eventBus() {
 }
 
 describe('PDF 연속 열람과 검색', () => {
+  it('검토표로 전환해 가려진 PDF를 0 폭에 맞추지 않고 다시 보일 때 폭을 맞춘다', async () => {
+    let resize!: () => void
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resize = callback }
+      observe() {}
+      disconnect() {}
+    })
+    render(<PdfDocumentPreview url="blob:notice" name="공고문.pdf" />)
+    await ready()
+    const pane = screen.getByRole('region', { name: '공고문.pdf 문서' })
+    expect(sdk.scale).not.toHaveBeenCalled()
+    const width = vi.spyOn(pane, 'clientWidth', 'get').mockReturnValue(360)
+    resize()
+    expect(sdk.scale).toHaveBeenLastCalledWith('page-width')
+    width.mockReturnValue(0)
+    resize()
+    expect(sdk.scale).toHaveBeenCalledOnce()
+    width.mockReturnValue(420)
+    resize()
+    expect(sdk.scale).toHaveBeenCalledTimes(2)
+  })
+
   it('pagesinit은 성공이 아니며 오류 없는 실제 페이지 렌더만 노출 검증으로 전달한다', async () => {
     const telemetry = { requested: vi.fn(), rendered: vi.fn(), failed: vi.fn(), action: vi.fn() }
     render(<PdfDocumentPreview url="blob:notice" name="공고문.pdf" telemetry={telemetry} />)
@@ -304,6 +326,13 @@ it('근거의 지정 쪽만 강조하고 숫자가 다른 쪽에 있어도 이�
   const controller = sdk.options.mock.lastCall![0].findController
   expect(controller.match('170', '170', 4)).toEqual([])
   expect(controller.match('170', '170', 3)).toEqual([{ index: 0, length: 3 }])
+  act(() => {
+    eventBus().dispatch('pagechanging', { pageNumber: 5 })
+    eventBus().dispatch('updateviewarea', { location: { pageNumber: 4, top: 130 } })
+  })
+  expect(screen.getByText('4–5 / 32 페이지')).toBeVisible()
+  act(() => eventBus().dispatch('updateviewarea', { location: { pageNumber: 5, top: 790 } }))
+  expect(screen.getByText('5 / 32 페이지')).toBeVisible()
   rerender(<div><input aria-label="보정값" /><PdfDocumentPreview url="blob:notice" name="공고문.pdf" focus={{page:9,query:'',nonce:2}} /></div>)
   expect(sdk.page).toHaveBeenLastCalledWith(9)
   expect(sdk.dispatch).toHaveBeenLastCalledWith('find', expect.objectContaining({query:''}))

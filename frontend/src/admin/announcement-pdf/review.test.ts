@@ -560,6 +560,23 @@ describe('공고 공급표 검토', () => {
     expect(rebaseReview(edited, latest, housing).labels[0]).toMatchObject({ groups: ['GENERAL', 'HOUSING_VULNERABLE'], groupsEdited: true })
   })
 
+  it('초안의 연결을 바꾼 뒤 다른 관리자가 먼저 단지를 변경하면 새 연결과 그 주택타입을 유지한다', () => {
+    const { review } = scenario('hansville', undefined, hansvilleLinked)
+    const draft = choose(review, '익산한스빌', 700, [])
+    expect(pendingChanges(draft).filter(change => change.cell.field === 'housingComplexId')).toHaveLength(1)
+    const row = draft.rows[0]
+    row.cells = row.cells.map(cell => cell.kind === 'housingType' ? editCell(cell, '820') : cell)
+    row.priceTarget = 0
+    const { workspace } = scenario('hansville', undefined, extraction => {
+      const sheet = linked(701, '익산한스빌')(extraction)
+      sheet.housingTypes[0].housingTypeId = 930
+      return sheet
+    })
+    const restored = rebaseReview(draft, workspace, { 701: [] })
+    expect(restored.rows[0].priceTarget).toBeUndefined()
+    expect(assembledSheet(restored, workspace).housingTypes[0]).toMatchObject({ housingComplexId: 701, housingTypeId: 930 })
+  })
+
   it('최신 공급표로 다시 비교해도 단지 정하기에서 고른 단지와 칸 선택을 이어받는다', () => {
     const { review, workspace, housing } = scenario('hansville')
     const chosen = choose(review, '익산한스빌', 3055, housing[3055])

@@ -156,7 +156,7 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
     edit(removeHousingType(sheet, type.key)); if (expanded === type.key) setExpanded(null)
   }
   return <section className={styles.workspace} aria-label="공급정보 편집">
-    <div className={styles.toolbar}><p>공고 단지별 주택형의 모집수와 임대조건을 확인하세요. 공고문으로 다시 맞추려면 위 ‘PDF로 보정’을 쓰세요.</p><div className={styles.actions}>
+    <div className={styles.toolbar}><h2>단지별 공급정보</h2><div className={styles.actions}>
       <button type="button" disabled={busy || uncertain} onClick={addType}>직접 추가</button>
     </div></div>
     {notice && <p role="status">{notice}</p>}
@@ -219,7 +219,7 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
     {appliedWarnings.length > 0 && <details><summary>저장 후 확인할 항목 {appliedWarnings.length}개</summary><ul>{appliedWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}
     <SupplyReviewPanel key={applied ? `applied:${applied.changeId}` : 'review'} id={id} workspace={workspace} sourceUrl={sourceUrl} disabled={sheetDirty || busy || uncertain}
       onBusyChange={setBusy} onDirtyChange={setReviewDirty} evidence={applied?.evidence ?? null} pending={applied?.changed ?? []} />
-    <nav className={styles.actions} aria-label="공급정보 확인"><Link to={`/admin/announcements/${id}?section=history`}>출처·수정 이력</Link><span className={styles.hint}>탭 아래 ‘수정 이력’을 펼쳐 이 공고의 수정 이력을 볼 수 있습니다.</span><Link to={`/explore?announcementId=${id}`} target="_blank" rel="noreferrer">사용자 공고 화면 확인<NewWindowMark /></Link></nav>
+    <nav className={styles.actions} aria-label="공급정보 확인"><Link to={`/admin/announcements/${id}?section=history`}>출처·수정 이력</Link><Link to={`/explore?announcementId=${id}`} target="_blank" rel="noreferrer">사용자 공고 화면 확인<NewWindowMark /></Link></nav>
     {confirmDialog}{links.dialog}
   </section>
 }

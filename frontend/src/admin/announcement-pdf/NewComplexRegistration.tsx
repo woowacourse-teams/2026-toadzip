@@ -8,6 +8,7 @@ import { type Neighborhood, NeighborhoodPicker } from './NeighborhoodPicker'
 import styles from './PdfCorrection.module.css'
 
 type Props = { index: number; defaultName: string; defaultAddress?: string; defaultHouseholds?: number | null; defaultParking?: number | null
+  linking?: boolean; onCreatingChange?: (creating: boolean) => void
   /** LH 원천행의 PNU. 같은 필지로 등록해야 다음 정제에서 원천행이 이 단지를 찾는다. */
   defaultPnu?: string
   /** 공고의 공급유형. 원천이 주지 않아 비어 있으면(SH 등) 운영자가 이 폼에서 고른다. */
@@ -29,7 +30,7 @@ const fieldLabels: Record<string, string> = { 'address.latitude': '위도', 'add
  * 채워지고, 검색을 쓸 수 없으면 직접 입력한다. 지번을 모르면 PNU는 비워 두고, 그때 행정구역 코드는 고른 검색 결과에서 얻는다.
  * 주소 검색에 잡히지 않는 주소(새 행정구역 이름 등)는 지역 목록에서 읍면동을 골라 그 코드로 등록한다.
  */
-export function NewComplexRegistration({ index, defaultName, defaultAddress = '', defaultHouseholds = null, defaultParking = null, defaultPnu = '', rentalType, agencyCode, onCreated, onSelectExisting }: Props) {
+export function NewComplexRegistration({ linking, onCreatingChange, index, defaultName, defaultAddress = '', defaultHouseholds = null, defaultParking = null, defaultPnu = '', rentalType, agencyCode, onCreated, onSelectExisting }: Props) {
   const households = defaultHouseholds, initialAddress = defaultAddress
   // 원천행(LH)이 알려 준 필지. 주소 검색 후보가 같은 법정동이면 이 필지를 유지해야 원천행이 이 단지를 찾는다.
   const sourcePnu = PNU.test(defaultPnu) ? defaultPnu : ''
@@ -127,8 +128,8 @@ export function NewComplexRegistration({ index, defaultName, defaultAddress = ''
   }, [initialAddress, sourcePnu])
   useEffect(() => () => lookupRequest.current?.abort(), [])
   async function register() {
-    if (problem || busy) return
-    setBusy(true); setError('')
+    if (problem || busy || linking) return
+    setBusy(true); onCreatingChange?.(true); setError('')
     try {
       const created = await createHousingComplex({ name: values.name.trim(), rentalType: type, agencyCode,
         address: { roadAddress: values.address.trim(), pnu: pnu || null, ...codes!, latitude: coordinate(Number(values.latitude)), longitude: coordinate(Number(values.longitude)) },
@@ -140,11 +141,9 @@ export function NewComplexRegistration({ index, defaultName, defaultAddress = ''
       const fields = cause instanceof AdminRegistrationApiError ? Object.entries(cause.fieldErrors).map(([field, message]) => `${fieldLabels[field] ?? field}: ${message}`) : []
       setError([cause instanceof Error ? cause.message : '단지를 등록하지 못했습니다.', ...fields].join(' '))
     }
-    finally { setBusy(false) }
+    finally { setBusy(false); onCreatingChange?.(false) }
   }
-  return <fieldset className={styles.newComplex} disabled={busy} aria-label={`주택형 ${index + 1} 새 단지 등록`}>
-    <legend>새 단지로 등록</legend>
-    <p className={styles.hint}>주소를 확인한 뒤 등록하세요. 전체 세대수·주차대수·준공일은 몰라도 등록할 수 있습니다.</p>
+  return <fieldset className={styles.newComplex} disabled={busy || linking} aria-label={`주택형 ${index + 1} 새 단지 등록`}>
     <label>단지명<input value={values.name} maxLength={255} onChange={set('name')} /></label>
     {/* 공급유형은 공고 값을 쓴다. 원천에 유형이 없는 공고(SH)처럼 비어 있을 때만 여기서 고른다. */}
     {!rentalType && <label>공급유형<select value={type} onChange={event => setType(event.target.value)}><option value="">선택하세요</option>{rentals.map(item => <option key={item} value={item}>{labels[item] ?? item}</option>)}</select></label>}
@@ -189,7 +188,9 @@ export function NewComplexRegistration({ index, defaultName, defaultAddress = ''
       </div>
     </details>
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    <Button data-design-system className={existing.length ? styles.secondaryButton : undefined} disabled={Boolean(problem) || busy} title={problem || undefined} onClick={() => void register()}>{busy ? '등록하는 중…' : existing.length ? '다른 단지라 새로 등록하고 연결' : '단지 등록하고 연결'}</Button>
-    {problem && <p className={styles.hint}>{problem}</p>}
+    <div className={styles.registrationActions}>
+      {problem && <span className={styles.hint}>{problem}</span>}
+      <Button data-design-system className={existing.length ? styles.secondaryButton : undefined} disabled={Boolean(problem) || busy} title={problem || undefined} onClick={() => void register()}>{busy ? '등록하는 중…' : existing.length ? '다른 단지라 새로 등록하고 연결' : '단지 등록하고 연결'}</Button>
+    </div>
   </fieldset>
 }

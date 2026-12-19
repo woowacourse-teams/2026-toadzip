@@ -34,7 +34,9 @@ function PdfPreview({ url, name, telemetry, focus }: PdfPreviewProps) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [scale, setScale] = useState('page-width')
-  const { page, pages, ready, error, result, search, closeSearch, setScale: applyScale, goToPage, outline, activeOutlineId, navigateOutline } = usePdfViewer(url, containerRef, viewerRef, telemetry)
+  const { page, firstVisiblePage, pages, ready, error, result, search, closeSearch, setScale: applyScale, goToPage, outline, activeOutlineId, navigateOutline } = usePdfViewer(url, containerRef, viewerRef, telemetry)
+  // 근거가 쪽 하단에 있으면 PDF.js가 더 넓게 보이는 다음 쪽만 현재 쪽으로 알려 준다.
+  const pageLabel = focus?.page === firstVisiblePage && firstVisiblePage < page ? `${firstVisiblePage}–${page}` : page
 
   useEffect(() => {
     if (!ready || !focus) return
@@ -76,7 +78,7 @@ function PdfPreview({ url, name, telemetry, focus }: PdfPreviewProps) {
   return <div className={`${styles.document} ph-no-capture`} ref={rootRef}>
     <style>{scopedViewerStyles}</style>
     <div className={styles.controls} aria-label="PDF 도구">
-      <span>{pages > 0 ? `${page} / ${pages} 페이지` : 'PDF를 준비하는 중…'}</span>
+      <span>{pages > 0 ? `${pageLabel} / ${pages} 페이지` : 'PDF를 준비하는 중…'}</span>
       <label>크기 <select aria-label="PDF 크기" disabled={!ready} value={scale} onChange={(event) => {
         telemetry?.action('zoom')
         setScale(event.target.value)

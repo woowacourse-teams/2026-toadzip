@@ -27,7 +27,27 @@ function renderSupply(found: ReturnType<typeof scenario>, prepare: (review: Revi
 }
 const headerOf = (name: string) => screen.getAllByRole('rowheader').find(header => header.querySelector('strong')?.textContent === name)!
 /** 주택형 칸의 '주택형 값' 버튼을 눌러 그 주택형의 값 창을 연다. */
-const openDetail = (name: string) => fireEvent.click(within(headerOf(name)).getByRole('button', { name: /^주택형 값/ }))
+const openDetail = (name: string) => fireEvent.click(within(headerOf(name)).getByRole('button', { name: /^(주택형 값|주택형명 확인)/ }))
+
+it('단지 정하기에서 기존 연결도 변경할 수 있고 열기만 해서는 연결이 바뀌지 않는다', () => {
+  const { changed } = renderSupply(scenario('gwangju', undefined, undefined, gwangjuLinked()))
+  const list = within(screen.getByRole('region', { name: 'PDF 단지 정하기' }))
+  for (const [block, count] of [[1, 1], [2, 2], [3, 4]]) {
+    const group = list.getByRole('group', { name: `PDF 단지 첨단H-${block}BL` })
+    expect(group).toHaveTextContent(`광주첨단H-${block}BL`)
+    expect(group).toHaveTextContent(`주택형 ${count}개`)
+    expect(group).toHaveTextContent(block === 1 ? '자동 연결' : '기존 연결')
+    expect(within(group).getByRole('button', { name: '변경' })).toBeEnabled()
+  }
+  expect(changed).not.toHaveBeenCalled()
+})
+
+it('공급표의 주택형에서 대상별 줄을 열지 않고 해당 공고문 근거로 이동한다', () => {
+  const { evidence, changed } = renderSupply(scenario('gwangju'))
+  fireEvent.click(within(headerOf('39(창업인)')).getByRole('button', { name: 'PDF 2쪽 · 39(창업인) 근거' }))
+  expect(evidence).toHaveBeenCalledWith(expect.objectContaining({ path: 'housingTypes[0]', page: 2 }), expect.anything())
+  expect(changed).not.toHaveBeenCalled()
+})
 
 it('이전 PDF 보정에서 고른 단지 화면 가격은 확인 필요 필터에서도 주택형 값 창에 보이고, 지금 값 유지를 고르면 확인을 마친다', () => {
   // 26A는 단지 주택타입 10353에 연결돼 있고, 그 가격은 이전 PDF 보정에서 고른 공고문 값이다.
@@ -37,7 +57,7 @@ it('이전 PDF 보정에서 고른 단지 화면 가격은 확인 필요 필터�
   }, { filter: 'pending' })
   // 확인이 걸린 주택형만 보이고, 주택형 칸 버튼이 확인 수를 알린다.
   expect(screen.getAllByRole('rowheader').map(header => header.querySelector('strong')?.textContent)).toEqual(['26A'])
-  fireEvent.click(within(headerOf('26A')).getByRole('button', { name: '주택형 값 확인' }))
+  fireEvent.click(within(headerOf('26A')).getByRole('button', { name: '대표 가격 선택' }))
   const price = screen.getByRole('region', { name: '주택형 1 단지 화면에 보일 가격' })
   expect(within(price).getByText('확인 필요')).toBeInTheDocument()
   expect(within(price).getByRole('combobox', { name: '주택형 1 가격으로 쓸 대상' })).toHaveValue('')
@@ -88,7 +108,7 @@ it('공급정보는 PDF 단지마다 구역과 공급표 하나를 위아래로 
   fireEvent.click(within(within(screen.getByRole('table', { name: '첨단H-3BL 공급표' })).getAllByRole('rowheader')[0]).getByRole('button', { name: /^주택형 값/ }))
   expect(screen.queryByRole('region', { name: '주택형 1 값' })).not.toBeInTheDocument()
   expect(screen.getByRole('region', { name: '주택형 4 값' })).toBeVisible()
-  fireEvent.click(within(screen.getAllByRole('rowheader').find(header => header.querySelector('strong')?.textContent === '39(창업인)')!).getByRole('button', { name: /^주택형 값/ }))
+  openDetail('39 관리자')
   expect(screen.getByRole('textbox', { name: '주택형 1 주택형 수정' })).toHaveValue('39 관리자')
 })
 
@@ -208,7 +228,7 @@ it('다른 주택형과 함께 쓰는 모집 수는 표에서 이어진 줄의 �
   const { saved } = renderSupply(scenario('hansville', undefined, hansvilleLinked))
   const inputs = screen.getAllByRole('textbox', { name: /모집 수$/ })
   expect(inputs.map(input => [input.getAttribute('aria-label'), (input as HTMLInputElement).value])).toEqual([['26A 함께 쓰는 모집 수', '170']])
-  expect(screen.getByRole('button', { name: '26A·26B 함께. 함께 쓰는 칸 고치기' }).closest('td')).toHaveAttribute('rowspan', '2')
+  expect(screen.getByRole('button', { name: '26A·26B 함께. 모집 대상 묶기' }).closest('td')).toHaveAttribute('rowspan', '2')
   fireEvent.change(inputs[0], { target: { value: '150' } })
   expect(saved().quotas.map(quota => [quota.kind, quota.count, quota.members])).toEqual([['WINNER', 150, ['cell:1', 'cell:2']]])
 })
@@ -223,20 +243,27 @@ it('단지를 정하지 않은 주택형은 주택형 칸에 단지 정하기가
   expect(moved).toHaveBeenLastCalledWith('complex')
 })
 
-it('주택형 값에 확인할 것이 남으면 버튼이 배지 없이 \'주택형 값 확인\'으로 바뀌고, 누르면 그 확인 칸이 든 값 창을 연다', () => {
+it.each(['all', 'changed'] as const)('%s 필터에서 주택형의 첫 확인 항목과 남은 건수를 표시하고, 누르면 해당 값을 먼저 보여 준다', filter => {
   let first = ''
   renderSupply(scenario('hansville', undefined, hansvilleLinked), review => {
     const cells = review.rows[0].cells.filter(cell => !cell.locked && ['name', 'exclusiveArea'].includes(cell.field))
     for (const cell of cells) { cell.mode = 'extracted'; cell.reviewed = false; cell.state = 'confirm'; cell.extracted = { ...cell.extracted, state: 'confirm' } }
     first = cells[0].path
-  })
-  const button = within(headerOf('26A')).getByRole('button', { name: '주택형 값 확인' })
+    if (filter === 'changed') {
+      for (const row of review.rows) row.cells.find(cell => cell.field === 'supplyArea')!.extracted.state = 'changed'
+    }
+  }, { filter })
+  const button = within(headerOf('26A')).getByRole('button', { name: '주택형명 확인 외 1건' })
   expect(button).toHaveAttribute('data-pending', 'true')
   expect(within(headerOf('26B')).getByRole('button', { name: '주택형 값' })).not.toHaveAttribute('data-pending')
   fireEvent.click(button)
   const target = document.querySelector(`[data-review-id="cell:${first}"]`)
   expect(target).toHaveAttribute('data-pending', 'true')
-  expect(within(screen.getByRole('region', { name: '주택형 1 값' })).getByRole('group', { name: '주택형 1 주택형 반영 방법' })).toBeVisible()
+  const detail = within(screen.getByRole('region', { name: '주택형 1 값' }))
+  const choices = detail.getByRole('group', { name: '주택형 1 주택형 반영 방법' })
+  fireEvent.click(within(choices).getByRole('button', { name: '기존 값 사용' }))
+  expect(within(headerOf('26A')).getByRole('button', { name: '전용면적 확인' })).toBeVisible()
+  expect(detail.getByRole('group', { name: /전용면적.*반영 방법/ })).toBeVisible()
 })
 
 it('단지 주택타입 여럿을 함께 모집하는 PDF 주택형은 값 창에 묶은 주택타입을 보인다', () => {
@@ -312,17 +339,42 @@ it('한 공급대상의 이름 확인은 그 대상을 처음 쓰는 칸 하나�
   expect(saved().targets.map(target => target.label)).toContain('청년')
 })
 
+it('다른 주택형을 펼쳐도 대상은 자동 선택되지 않고, 모집 수가 비어 있으면 0으로 표시하지 않는다', () => {
+  const { changed } = renderSupply(scenario('gwangju', undefined, undefined, gwangjuLinked()))
+  const table = within(screen.getByRole('region', { name: '첨단H-2BL 공급정보' }))
+  const open = () => fireEvent.click(table.getByRole('button', { name: '대상 3개 합계. 모집 대상 묶기' }))
+  open()
+  const picker = screen.getByRole('dialog', { name: '모집 대상 묶기' })
+  const more = within(picker).getByRole('combobox', { name: '다른 주택형 추가' })
+  fireEvent.change(more, { target: { value: within(more).getByRole('option', { name: /36/ }).getAttribute('value') } })
+  const added = within(picker).getByRole('group', { name: /36/ })
+  expect(within(added).getAllByRole('checkbox')[0]).toHaveFocus()
+  expect(within(picker).getAllByRole('checkbox', { checked: true })).toHaveLength(3)
+  expect(picker).toHaveTextContent('합계 30세대')
+  expect(changed).not.toHaveBeenCalled()
+  fireEvent.click(within(picker).getByRole('button', { name: '닫기' }))
+  fireEvent.change(table.getByRole('textbox', { name: '16(대학생,청년) 함께 쓰는 모집 수' }), { target: { value: '' } })
+  open()
+  expect(screen.getByRole('dialog', { name: '모집 대상 묶기' })).toHaveTextContent('수량 미입력')
+})
+
 it('함께 쓰는 칸 창에서 한 주택형을 빼면 그 주택형은 수가 빈 칸으로 따로 서서 확인할 것이 되고, 도로 넣으면 공고문에서 읽은 묶음으로 저장한다', () => {
   const { latest, saved } = renderSupply(scenario('hansville', undefined, hansvilleLinked))
   const original = saved().quotas
-  fireEvent.click(screen.getByRole('button', { name: '26A·26B 함께. 함께 쓰는 칸 고치기' }))
-  const dialog = screen.getByRole('dialog', { name: '모집 수를 함께 쓰는 칸' })
-  fireEvent.click(within(within(dialog).getByRole('group', { name: '26B 칸' })).getAllByRole('checkbox')[0])
+  fireEvent.click(screen.getByRole('button', { name: '26A·26B 함께. 모집 대상 묶기' }))
+  const dialog = screen.getByRole('dialog', { name: '모집 대상 묶기' })
+  expect(dialog).toHaveTextContent('대상 2개 선택')
+  expect(dialog).toHaveTextContent('합계 170세대')
+  fireEvent.click(within(within(dialog).getByRole('group', { name: '26B' })).getByRole('checkbox'))
+  const updated = screen.getByRole('dialog', { name: '모집 대상 묶기' })
+  expect(updated).toHaveTextContent('대상 1개 선택')
+  expect(updated).toHaveTextContent('합계 170세대')
+  expect(within(within(updated).getByRole('group', { name: '26A' })).getByRole('checkbox')).toBeDisabled()
   const own = screen.getByRole('textbox', { name: /^26B .*모집 수$/ })
   expect(own).toHaveValue('')
   expect(own).toHaveAttribute('data-pending', 'true')
   expect(pendingItems(latest()).some(item => item.id.startsWith('target:1:'))).toBe(true)
-  fireEvent.click(within(within(screen.getByRole('dialog', { name: '모집 수를 함께 쓰는 칸' })).getByRole('group', { name: '26B 칸' })).getAllByRole('checkbox')[0])
+  fireEvent.click(within(within(updated).getByRole('group', { name: '26B' })).getByRole('checkbox'))
   expect(latest().regrouped).toEqual([])
   expect(saved().quotas).toEqual(original)
 })
@@ -452,4 +504,32 @@ it('공급대상이 하나인 주택형은 관리자가 고친 모집수를 표�
   // 주택형 값 창에는 같은 수를 다시 묻는 주택형 모집수 칸이 없다.
   openDetail(found.review.extraction.sheet.housingTypes[0].name ?? '')
   expect(screen.queryByRole('textbox', { name: /모집수 수정$/ })).not.toBeInTheDocument()
+})
+
+it('주택형 수정은 취소하면 버리고 저장할 때만 표와 공급표에 함께 반영한다', () => {
+  const { changed, saved } = renderSupply(scenario('hansville', undefined, hansvilleLinked))
+  openDetail('26A')
+  const edit = () => {
+    const panel = within(screen.getByRole('region', { name: '주택형 1 값' }))
+    fireEvent.click(panel.getByRole('button', { name: '26A 주택형명 수정' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(panel.getByLabelText('주택형명')).toHaveFocus()
+    return panel
+  }
+  const first = edit()
+  fireEvent.change(first.getByLabelText('주택형명'), { target: { value: '잘못된 이름' } })
+  fireEvent.click(first.getByRole('button', { name: '취소' }))
+  expect(changed).not.toHaveBeenCalled()
+  const form = edit()
+  const name = form.getByLabelText('주택형명')
+  expect(name).toHaveValue('26A')
+  fireEvent.change(name, { target: { value: ' ' } })
+  expect(form.getByRole('button', { name: '저장' })).toBeDisabled()
+  fireEvent.change(name, { target: { value: '26C' } })
+  fireEvent.change(form.getByLabelText(/전용면적/), { target: { value: '26.51' } })
+  fireEvent.change(form.getByRole('combobox', { name: '연결 주택타입' }), { target: { value: '10353' } })
+  fireEvent.click(form.getByRole('button', { name: '저장' }))
+  expect(screen.queryByRole('region', { name: '주택형 1 값' })).not.toBeInTheDocument()
+  expect(headerOf('26C')).toHaveTextContent('전용 26.51㎡')
+  expect(saved().housingTypes[0]).toMatchObject({ name: '26C', exclusiveArea: 26.51, housingTypeId: 10353 })
 })

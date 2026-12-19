@@ -13,3 +13,15 @@
 /* PDF 보정 화면 밖(공고 상세 탭)에서도 조용한 버튼이 되도록 여기서 정한다. */
 .check .exclude { flex:none; white-space:nowrap; background:transparent; color:var(--ds-color-action); box-shadow:none; border:0; padding:var(--ds-space-1) 0; min-height:var(--admin-control-height); font-size:var(--admin-text-meta); }
 .check .exclude:hover:not(:disabled) { background:transparent; color:var(--ds-color-text); }
+
+.detail .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.detail .header h2, .detail .header > div { margin: 0; }
+.detail > p { margin: 4px 0; color: var(--ds-color-label); font-size: var(--admin-text-meta); }
+.detail > section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--ds-color-divider); }
+.detail > section > h3 { font-size: var(--admin-text-body); margin-bottom: 4px; }
+.detail .checks { margin-bottom: 0; }
+.detail .check:last-child { border-bottom: 0; }
+@container (min-width: 901px) {
+  .detail > section { display: grid; grid-template-columns: var(--section-label) minmax(0, 1fr); column-gap: 24px; }
+  .detail > section > :not(h3) { grid-column: 2; margin-block: 0; }
+}

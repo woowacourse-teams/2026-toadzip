@@ -1,3 +1,4 @@
+import { AutoRunCard } from '../operations/AutoRunCard'
 import { DataPipelineControl } from './DataPipelineControl'
 import { PipelineHistory } from './PipelineHistory'
 import styles from './IngestWorkspace.module.css'
@@ -26,6 +27,7 @@ export function IngestPage({ domain }: { domain: 'complex' | 'announcement' }) {
       <h1>{domain === 'complex' ? '단지 수집' : '공고 수집'}</h1>
       {domain === 'complex' ? <button type="button" className={complexStyles.historyButton} onClick={openHistory}>실행 이력</button> : null}
     </header>
+    {domain === 'announcement' && <AutoRunCard />}
     <DataPipelineControl key={`control-${domain}`} domain={domain} onShowHistory={domain === 'complex' ? openHistory : undefined}
       history={domain === 'announcement' ? <PipelineHistory domain="announcement" /> : undefined} />
     {domain === 'complex' ? <dialog ref={dialog} className={complexStyles.historyDialog} aria-labelledby="complex-history-title"

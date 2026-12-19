@@ -114,6 +114,32 @@ export function HousingComplexRegistrationForm({
               name="address.roadAddress"
               required
             />
+            <RegistrationTextField
+              errors={fieldErrors}
+              label="위도"
+              max={90}
+              min={-90}
+              name="address.latitude"
+              required
+              step="0.000001"
+              type="number"
+            />
+            <RegistrationTextField
+              errors={fieldErrors}
+              label="경도"
+              max={180}
+              min={-180}
+              name="address.longitude"
+              required
+              step="0.000001"
+              type="number"
+            />
+          </div>
+        </fieldset>
+
+        <fieldset disabled={isSubmitting}>
+          <legend>행정 코드</legend>
+          <div className="registration-grid">
             <RegistrationTextField errors={fieldErrors} label="PNU" maxLength={255} name="address.pnu" required inputMode="numeric" placeholder="19자리 필지 번호" onChange={event => {
               const pnu = event.target.value.trim()
               if (!/^\d{19}$/.test(pnu)) return
@@ -143,26 +169,6 @@ export function HousingComplexRegistrationForm({
               maxLength={255}
               name="address.cityCountyDistrictCode"
               required
-            />
-            <RegistrationTextField
-              errors={fieldErrors}
-              label="위도"
-              max={90}
-              min={-90}
-              name="address.latitude"
-              required
-              step="0.000001"
-              type="number"
-            />
-            <RegistrationTextField
-              errors={fieldErrors}
-              label="경도"
-              max={180}
-              min={-180}
-              name="address.longitude"
-              required
-              step="0.000001"
-              type="number"
             />
           </div>
         </fieldset>
@@ -239,9 +245,11 @@ export function HousingComplexRegistrationForm({
         </fieldset>
 
         {error ? <RegistrationError fieldErrors={fieldErrors} message={error} /> : null}
-        <button className="registration-submit" disabled={isSubmitting} type="submit">
-          {isSubmitting ? '단지 저장 중…' : '단지 저장'}
-        </button>
+        <div className="admin-save-bar">
+          <button className="registration-submit" disabled={isSubmitting} type="submit">
+            {isSubmitting ? '단지 저장 중…' : '단지 저장'}
+          </button>
+        </div>
       </form>
     </section>
   )

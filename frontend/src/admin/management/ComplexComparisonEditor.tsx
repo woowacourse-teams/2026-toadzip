@@ -152,7 +152,7 @@ export function ComplexComparisonEditor({ id, version, deleted, onChanged, onBus
     </div>
   }
   return <section className={styles.panel} aria-label="DB 원천 비교·수정" aria-busy={busy}>
-    <header className={styles.heading}><div><h2>원천과 비교하고 바로 수정</h2><p>DB에 저장된 자료를 불러옵니다. 원천값의 적용 범위를 확인한 뒤 필요한 항목만 수정하세요.</p></div>
+    <header className={styles.heading}><h2>원천과 비교하고 바로 수정</h2>
       <button type="button" disabled={busy} onClick={() => void reload()}>비교 데이터 다시 조회</button></header>
     {error ? <div className={styles.error} role="alert">{error}{conflict ? <p>입력한 수정값은 유지됩니다. 메모해 둔 뒤 다시 조회해 주세요.</p> : null}</div> : null}
     {notice ? <p className={styles.notice} role="status">{notice}</p> : null}

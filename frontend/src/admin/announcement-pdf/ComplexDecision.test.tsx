@@ -35,7 +35,7 @@ it('단지 조회 응답을 기다리는 동안 고친 다른 값은 응답 완�
   await waitFor(() => expect(api.types).toHaveBeenCalled())
   fireEvent.click(screen.getByRole('button', { name: '다른 값 수정' }))
   await act(async () => finish([]))
-  expect(await screen.findByText(/연결 단지: 선택 단지/)).toBeVisible()
+  expect(await screen.findByText(/^선택 단지$/)).toBeVisible()
   expect(screen.getByLabelText('입력한 공고일')).toHaveTextContent('2026-10-01')
 })
 
@@ -55,16 +55,17 @@ it.each(['동일 단지', '다른 단지', '후보 갱신'])('%s 선택 후에�
   }
   render(<MemoryRouter><Harness /></MemoryRouter>)
   fireEvent.click(await screen.findByRole('button', { name: '단지 선택' }))
-  await screen.findByText(/연결 단지: 선택 단지/)
+  await screen.findByText(/^선택 단지$/)
   fireEvent.click(screen.getByRole('button', { name: '면적 직접 입력' }))
   if (mode === '후보 갱신') api.types.mockResolvedValue([{ id: 71, name: '26A', exclusiveArea: 26, supplyArea: null }])
-  // 정한 단지는 '다른 단지로 바꾸기'로만 다시 고른다.
-  fireEvent.click(screen.getByRole('button', { name: '다른 단지로 바꾸기' }))
+  // 정한 단지는 '변경'로만 다시 고른다.
+  fireEvent.click(screen.getByRole('button', { name: '변경' }))
   fireEvent.click(screen.getByRole('button', { name: mode === '다른 단지' ? '다른 단지 선택' : '단지 선택' }))
+  fireEvent.click(screen.getByRole('button', { name: '저장' }))
   await waitFor(() => expect(api.types).toHaveBeenCalledTimes(2))
   await act(async () => {})
   expect(screen.getByLabelText('입력한 면적')).toHaveTextContent('26.6')
-  expect(await screen.findByText(mode === '다른 단지' ? /연결 단지: 다른 단지/ : /연결 단지: 선택 단지/)).toBeVisible()
+  expect(await screen.findByText(mode === '다른 단지' ? /^다른 단지$/ : /^선택 단지$/)).toBeVisible()
 })
 
 it('단지명 열이 없는 공급표는 PDF 단지 개요가 하나뿐이면 그 주소·세대수로 새 단지 양식을 채운다', async () => {
@@ -77,8 +78,8 @@ it('단지명 열이 없는 공급표는 PDF 단지 개요가 하나뿐이면 �
     complexes: [{ name: '학익 SK VIEW', address: '인천광역시 미추홀구 학익동 757', totalHouseholdCount: 1581, parkingCount: null }] }, workspace, housing)
   render(<MemoryRouter><ComplexDecisions review={review} workspace={workspace} onChange={vi.fn()} /></MemoryRouter>)
 
-  expect(await screen.findByText(/인천광역시 미추홀구 학익동 757 · 주택형/)).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: '찾는 단지가 없으면 새 단지 등록' }))
+  expect(await screen.findByText(/인천광역시 미추홀구 학익동 757/)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '새 단지 등록' }))
   expect(screen.getByLabelText('주소 검색')).toHaveValue('인천광역시 미추홀구 학익동 757')
   expect(screen.getByLabelText('전체 세대수')).toHaveValue(1581)
   expect(screen.getByLabelText('단지명')).toHaveValue('학익 SK VIEW')
@@ -94,5 +95,5 @@ it('단지명이 빈 주택형은 PDF 단지 개요가 여럿이면 어느 단�
       { name: '나 단지', address: '서울특별시 종로구 세종대로 2', totalHouseholdCount: 200, parkingCount: null }] }, workspace, housing)
   render(<MemoryRouter><ComplexDecisions review={review} workspace={workspace} onChange={vi.fn()} /></MemoryRouter>)
 
-  expect(await screen.findByText(/주소 미확인 · 주택형/)).toBeVisible()
+  expect(await screen.findByText(/주소 미확인/)).toBeVisible()
 })

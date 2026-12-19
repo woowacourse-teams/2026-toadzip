@@ -154,12 +154,13 @@ export function ManagementList({ resource, embedded = false, compact = false, re
       {/* 건수 줄 오른쪽에 화면이 준 동작(추가 버튼)을 둔다. 휴지통에는 추가할 수 없어 숨긴다. */}
       {page || (action && !trashView) ? <div className={styles.resultBar}>
         {page ? <p className={`ingest-meta ${styles.resultCount}`}>등록일 최신순 · 총 {page.totalElements.toLocaleString('ko-KR')}건</p> : null}
+        {page && !compact && checked.size > 0 && <div className={styles.bulkBar}>
+          <span>{checked.size}개 선택</span>
+          <button type="button" className={trashView ? 'admin-tonal' : 'admin-danger'} disabled={bulkBusy} onClick={() => void bulk()}>{bulkBusy ? '처리 중…' : trashView ? '선택 복구' : '선택 삭제'}</button>
+        </div>}
         {trashView ? null : action}
       </div> : null}
-      {page ? <>{!compact && checked.size > 0 && <div className={styles.bulkBar} data-active={checked.size > 0 || undefined}>
-          <span>{checked.size}개 선택</span>
-          <button type="button" className={trashView ? 'admin-tonal' : 'admin-danger'} disabled={!checked.size || bulkBusy} onClick={() => void bulk()}>{bulkBusy ? '처리 중…' : trashView ? '선택 복구' : '선택 삭제'}</button>
-        </div>}
+      {page ? <>
         {bulkNotice && <p role="status">{bulkNotice}</p>}
         <ManagementSummaryTable items={page.items} resource={resource} returnTo={returnTo} inlineSearch={embedded ? search : undefined} compact={compact} fixedHeight
           selection={compact ? undefined : { ids: checked, disabled: bulkBusy, onChange: setChecked }} trash={trashView} />
