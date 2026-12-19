@@ -736,6 +736,10 @@ it('다른 탭이 더 최신 초안을 저장했으면 덮어쓰지 않고 알�
   fireEvent.click(screen.getByRole('button', { name: '임시저장' }))
   expect(await within(screen.getByLabelText('검토 진행')).findByRole('alert')).toHaveTextContent('다른 탭/세션에서 더 최신 초안이 저장됐습니다')
   const calls = draftApi.saveCorrectionDraft.mock.calls.length
+  openTypeValues(1)
+  const save = within(screen.getByRole('region', { name: '주택형 1 값' })).getByRole('button', { name: '저장' })
+  expect(save).toBeDisabled()
+  fireEvent.click(save)
   manual('주택형 1', '주택형')
   await new Promise(resolve => setTimeout(resolve, 1700))
   expect(draftApi.saveCorrectionDraft).toHaveBeenCalledTimes(calls)
@@ -1054,4 +1058,38 @@ it('제목을 편집 중에는 이전 값으로 공고를 적용하지 않고, �
   const row = draftApi.saveCorrectionDraft.mock.lastCall![1].payload.review.rows[0]
   expect(row.cells).toContainEqual(expect.objectContaining({ field: 'name', value: '26A 보정', selected: true }))
   expect(api.applyJsonUpdate).not.toHaveBeenCalled()
+})
+
+it('기존 초안을 선택하기 전의 주택형 저장 요청이 폐기 후 편집을 즉시 저장하지 않는다', async () => {
+  draftApi.loadCorrectionDraft.mockResolvedValue(storedDraft())
+  await open()
+  openTypeValues(1)
+  const detail = within(screen.getByRole('region', { name: '주택형 1 값' }))
+  const save = detail.getByRole('button', { name: '저장' })
+  fireEvent.click(save)
+  fireEvent.click(screen.getByRole('button', { name: '임시저장본 폐기' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: '임시저장' })).toBeEnabled())
+  manual('주택형 1', '주택형')
+  expect(draftApi.saveCorrectionDraft).not.toHaveBeenCalled()
+})
+
+it('임시저장 중에는 주택형 저장도 막고 저장이 끝나면 다시 허용한다', async () => {
+  let finish!: () => void
+  draftApi.saveCorrectionDraft.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ revision: 1, updatedAt: new Date().toISOString() })
+  }))
+  await open()
+  openTypeValues(1)
+  const save = within(screen.getByRole('region', { name: '주택형 1 값' })).getByRole('button', { name: '저장' })
+  fireEvent.click(screen.getByRole('button', { name: '임시저장' }))
+  expect(save).toBeDisabled()
+  const detail = within(screen.getByRole('region', { name: '주택형 1 값' }))
+  fireEvent.click(detail.getByRole('button', { name: /주택형명 수정$/ }))
+  const name = detail.getByLabelText('주택형명')
+  fireEvent.change(name, { target: { value: '26A 수정 중' } })
+  fireEvent.keyDown(name, { key: 'Enter' })
+  expect(name).toBeVisible()
+  expect(name).toHaveValue('26A 수정 중')
+  finish()
+  await waitFor(() => expect(save).toBeEnabled())
 })

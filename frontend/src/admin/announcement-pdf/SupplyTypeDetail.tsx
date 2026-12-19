@@ -15,9 +15,9 @@ import styles from './PdfCorrection.module.css'
  * 주택형 한 줄의 값(표기·면적·입주 예정월·모집수·연결 주택타입)과 단지 화면 가격. 표의 주택형 칸에서 열어 지금 값과 공고문 값을 견주어 고른다.
  * 대상별 수·금액은 표에서 바로 고치므로 여기에 두지 않는다.
  */
-export function SupplyTypeDetail({ review: current, index, workspace, housing, complexes, filter, onChange, onEvidence, onJump, onSave, onClose }: { review: Review; index: number; workspace: JsonWorkspace
+export function SupplyTypeDetail({ review: current, index, workspace, housing, complexes, filter, onChange, onEvidence, onJump, onSave, saveDisabled, onClose }: { review: Review; index: number; workspace: JsonWorkspace
   housing: HousingCandidates; complexes: ComplexLabels; filter: ReviewFilter; onChange: (review: Review) => void; onEvidence: (evidence: Evidence, cell?: Cell) => void
-  onJump?: (target: string) => void; onSave: (review: Review) => void; onClose: () => void }) {
+  onJump?: (target: string) => void; onSave: (review: Review) => void; saveDisabled?: boolean; onClose: () => void }) {
   // 주택타입 패널은 편집 상태를 갖지 않아 닫았다 열어도 고른 값이 그대로다.
   const [draft, setDraft] = useState<RowReview | null>(null)
   const title = useRef<HTMLButtonElement>(null)
@@ -46,7 +46,7 @@ export function SupplyTypeDetail({ review: current, index, workspace, housing, c
     requestAnimationFrame(() => title.current?.focus({ preventScroll: true }))
   }
   function save() {
-    if (invalid) return
+    if (saveDisabled || invalid) return
     onSave(review)
     onClose()
   }
@@ -99,7 +99,7 @@ export function SupplyTypeDetail({ review: current, index, workspace, housing, c
     <footer>
       {invalid && <span role="alert">{fieldName(invalid)} 입력값을 확인하세요.</span>}
       {draft && <Button data-design-system className={styles.secondaryButton} onClick={cancel}>취소</Button>}
-      <Button data-design-system disabled={!!invalid} onClick={save}>저장</Button>
+      <Button data-design-system disabled={saveDisabled || !!invalid} onClick={save}>저장</Button>
     </footer>
   </section>
 }

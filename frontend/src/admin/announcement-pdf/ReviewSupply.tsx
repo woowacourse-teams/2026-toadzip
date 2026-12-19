@@ -20,10 +20,11 @@ function popOfJump(id: string): TablePop {
   return match ? { type: 'detail', row: Number(match[1] ?? match[2]) } : null
 }
 
-export function ReviewSupply({ review, workspace, housing, complexes, filter, empty, onChange, onSave = onChange, onEvidence, warnings = [], jump = null, onJump, rentalType }: { warnings?: string[]
+export function ReviewSupply({ review, workspace, housing, complexes, filter, empty, onChange, onSave = onChange, saveDisabled, onEvidence, warnings = [], jump = null, onJump, rentalType }: { warnings?: string[]
   /** 관리자가 고른 공고의 공급유형(미확정 공고 공개). 단지 정하기의 같은 주소 단지와 새 단지 등록이 쓴다. */
   rentalType?: string
   onSave?: (review: Review) => void
+  saveDisabled?: boolean
   /** 검토 항목(data-review-id)으로 이동한다. 단지 정하기 안내가 쓴다. */
   onJump?: (target: string) => void
   /** 페이지가 옮기려는 검토 항목. 그 항목이 든 주택형을 펼치고 주택형 값 창을 연다. nonce가 커질 때마다 새 요청이다. */
@@ -114,7 +115,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
         <SupplyTable review={review} name={group.name} rows={rows} allRows={group.indexes} pending={pending} open={open} pop={pop} showReserve={showReserve} showConverted={showConverted}
           onToggle={row => commit(state => ({ ...state, pop: null, toggled: { ...state.toggled, [row]: !open(row) } }))} onPop={next => commit(state => ({ ...state, pop: next }))}
           onOpenRows={touched => commit(state => ({ ...state, toggled: { ...state.toggled, ...Object.fromEntries(touched.map(row => [row, true])) } }))} onChange={onChange} onEvidence={onEvidence}
-          detail={(row): ReactNode => <SupplyTypeDetail key={complexFor(review, row).housingComplexId} onSave={onSave} review={review} index={row} workspace={workspace} housing={housing} complexes={complexes} filter={filter}
+          detail={(row): ReactNode => <SupplyTypeDetail key={complexFor(review, row).housingComplexId} onSave={onSave} saveDisabled={saveDisabled} review={review} index={row} workspace={workspace} housing={housing} complexes={complexes} filter={filter}
             onChange={onChange} onEvidence={onEvidence} onJump={onJump} onClose={() => commit(state => ({ ...state, pop: null }))} />} />
       </section>
     })}
