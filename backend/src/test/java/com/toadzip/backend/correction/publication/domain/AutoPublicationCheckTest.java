@@ -386,13 +386,6 @@ class AutoPublicationCheckTest {
         }
 
         @Test
-        void 공고문_공급표에_주택형이나_칸_모집수가_없으면_보류한다() {
-            assertHeld(() -> AutoPublicationCheck.verifyNoticeHousingTypes(0), "공급표에 주택형이 없습니다.");
-            assertHeld(() -> AutoPublicationCheck.verifySupplyCounts(true, false), "공급대상·모집 수량이 없습니다.");
-            assertHeld(() -> AutoPublicationCheck.verifySupplyCounts(false, true), "공급대상·모집 수량이 없습니다.");
-        }
-
-        @Test
         void 주택형은_하나로만_정해지고_앞_주택형이_고른_것은_다시_고르지_않는다() {
             Set<Long> taken = new HashSet<>();
 

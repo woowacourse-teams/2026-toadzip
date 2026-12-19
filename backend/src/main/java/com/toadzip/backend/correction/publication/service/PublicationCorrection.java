@@ -2,9 +2,7 @@ package com.toadzip.backend.correction.publication.service;
 
 import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.pickHousingType;
 import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifyComplexes;
-import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifyNoticeHousingTypes;
 import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifyScheduleOrder;
-import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifySupplyCounts;
 import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifySupplySheetEmpty;
 
 import com.toadzip.backend.announcement.domain.RecruitmentType;
@@ -147,7 +145,7 @@ class PublicationCorrection {
         verifySupplySheetEmpty(workspace.supply().supplyConfirmed(),
                 !workspace.supply().sheet().housingTypes().isEmpty());
         var housingTypes = array(sheet, "housingTypes");
-        verifyNoticeHousingTypes(housingTypes.size());
+        require(!housingTypes.isEmpty(), "공급표에 주택형이 없습니다.");
         var resolutions = pdfComplexes(workspace, data, housingTypes, rentalType);
         var rows = new ArrayList<SupplySheetInput.HousingType>();
         var seen = new HashSet<Long>();
@@ -187,7 +185,7 @@ class PublicationCorrection {
         var quotas = array(sheet, "quotas").stream().map(q -> new SupplySheetInput.Quota(
                 SupplyQuota.Kind.valueOf(q.required("kind").asString()), q.required("count").asInt(),
                 array(q, "members").stream().map(PublicationCorrection::cell).toList())).toList();
-        verifySupplyCounts(!cells.isEmpty(), !quotas.isEmpty());
+        require(!cells.isEmpty() && !quotas.isEmpty(), "공급대상·모집 수량이 없습니다.");
         var leases = array(sheet, "leaseTerms").stream().map(l -> new SupplySheetInput.Lease(
                 decimal(l, "rentalDeposit"), decimal(l, "monthlyRent"), decimal(l, "convertedDeposit"),
                 array(l, "members").stream().map(PublicationCorrection::cell).toList())).toList();

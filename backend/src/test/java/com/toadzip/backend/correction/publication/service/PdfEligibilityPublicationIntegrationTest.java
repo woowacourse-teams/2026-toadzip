@@ -32,6 +32,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -420,6 +421,23 @@ class PdfEligibilityPublicationIntegrationTest {
     }
 
     /** 방금 끝난 서버 추출 작업. 워커가 원문 대조를 모두 통과시켰고 신청자격도 확인했다. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            housingTypes | 공급표에 주택형이 없습니다.
+            quotas       | 공급대상·모집 수량이 없습니다.
+            """)
+    void 공고문_공급표에_주택형이나_모집_수량이_없으면_공개하지_않고_사유를_남겨_검수로_넘긴다(String emptied, String reason) {
+        Candidate candidate = fixture.candidate();
+        ObjectNode tree = fixture.passedExtraction(candidate);
+        tree.withObject("data").withObject("supplySheet").putArray(emptied);
+        long job = fixture.succeededJob(candidate, tree);
+
+        publication.process();
+
+        assertThat(decisionOf(job)).containsEntry("outcome", "REVIEW").containsEntry("reason", reason);
+        assertThat(announcements.findById(candidate.notice().getId()).orElseThrow().isPublished()).isFalse();
+    }
+
     private long succeededJob(Candidate candidate) {
         return fixture.succeededJob(candidate, verifiedExtraction(candidate));
     }
