@@ -49,14 +49,16 @@ final class SupplySheetRules {
      * 규칙이 보는 저장값. complexes는 요청 주택형이 가리킨 단지(휴지통 포함), types는 요청이 고른 주택형과 complexTypes의 주택형(휴지통 제외),
      * complexTypes는 요청 단지별 주택형(휴지통 제외), targetAdminModified는 저장된 공급대상 ID별 관리자 수정 표시다. 없는 값은 맵에 없다.
      */
+    /** trashedTypes는 요청이 고른 주택형 가운데 휴지통에 있어 types에 없는 것이다. */
     record Stored(List<AnnouncementComplex> announcementComplexes, Map<Long, HousingComplex> complexes,
-            Map<Long, HousingType> types, Map<Long, List<HousingType>> complexTypes,
+            Map<Long, HousingType> types, Map<Long, HousingType> trashedTypes, Map<Long, List<HousingType>> complexTypes,
             Map<Long, Boolean> targetAdminModified) {
 
         Stored {
             announcementComplexes = List.copyOf(announcementComplexes);
             complexes = Map.copyOf(complexes);
             types = Map.copyOf(types);
+            trashedTypes = Map.copyOf(trashedTypes);
             complexTypes = Map.copyOf(complexTypes);
             targetAdminModified = Map.copyOf(targetAdminModified);
         }
@@ -438,6 +440,7 @@ final class SupplySheetRules {
      */
     void checkNewTypes(List<SupplySheetView.HousingType> planned, Map<Long, List<HousingType>> typesIncludingTrash) {
         Map<String, BigDecimal> areasByName = new HashMap<>();
+        Map<Long, List<SupplySheetInput.NewHousingType>> earlierByComplex = new HashMap<>();
         for (var type : planned) {
             var input = type.newHousingType();
             if (input == null) { continue; }
@@ -446,6 +449,15 @@ final class SupplySheetRules {
                 throw new IllegalArgumentException(type.name() + ": '" + input.name() + "' 새 주택형을 전용면적을 다르게 두 번 만들 수 없습니다. "
                         + "이름이나 면적을 맞추세요.");
             }
+            // 표기만 다른 같은 주택형("59A"와 "059.9300A")은 하나로 묶이지 않고 따로 만들어지므로, 둘째를 만들 때 이름 불변식에 걸리기 전에 막는다.
+            var earlier = earlierByComplex.computeIfAbsent(type.housingComplexId(), id -> new ArrayList<>());
+            var sameType = earlier.stream().filter(other -> !HousingTypeNames.key(other.name()).equals(HousingTypeNames.key(input.name()))
+                    && HousingTypeNames.sameType(other.name(), other.exclusiveArea(), input.name(), input.exclusiveArea())).findFirst();
+            if (sameType.isPresent()) {
+                throw new IllegalArgumentException(type.name() + ": '" + input.name() + "' 새 주택형은 함께 만드는 '"
+                        + sameType.get().name() + "'와 같은 주택형입니다. 이름 표기를 맞추세요.");
+            }
+            earlier.add(input);
             var clash = ComplexHousingTypes.ofIncludingTrash(typesIncludingTrash.getOrDefault(type.housingComplexId(), List.of()))
                     .clashOfNew(input.name(), input.exclusiveArea());
             String label = type.name() + ": '" + input.name() + "' 주택형이 ";
@@ -523,7 +535,11 @@ final class SupplySheetRules {
 
     private void existingType(long id, HousingComplex complex) {
         var type = stored.types().get(id);
-        if (type == null) { throw new AdminDataConflictException("연결할 주택형을 찾을 수 없습니다."); }
+        if (type == null) {
+            var trashed = stored.trashedTypes().get(id);
+            if (trashed != null) { trashed.requireOutOfTrash(); }
+            throw new AdminDataConflictException("연결할 주택형을 찾을 수 없습니다.");
+        }
         if (complex == null || !type.getHousingComplex().getId().equals(complex.getId())) {
             throw new IllegalArgumentException("선택한 단지에 속한 주택형을 선택하세요.");
         }

@@ -31,6 +31,7 @@ import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.ComplexHousingTypes;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.location.domain.JusoAddress;
 import com.toadzip.backend.location.exception.AddressLookupException;
@@ -397,11 +398,11 @@ class SupplyCorrectionIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM supply_rows WHERE announcement_id = ?", Long.class, id)).isOne();
     }
 
-    /** 휴지통 주택형은 고를 수 없고, 면적으로 주택형을 정할 때도 고르지 않는다. 새로 만들려 하면 복구하라고 거절한다. */
+    /** 휴지통 주택형은 휴지통 오류로 고를 수 없고, 면적으로 주택형을 정할 때도 고르지 않는다. 새로 만들려 하면 복구하라고 거절한다. */
     @Test
     void 휴지통_주택형은_고르거나_면적으로_자동_연결하지_않는다() throws Exception {
         var row = fixture(); long id = row.getAnnouncement().getId();
-        var trashed = HousingType.createFromAnnouncement(row.getAnnouncementComplex().getHousingComplex(),
+        var trashed = HousingTypeFixtures.createFromAnnouncement(row.getAnnouncementComplex().getHousingComplex(),
                 UUID.randomUUID().toString(), "40", new BigDecimal("40.5000"), null, null);
         entities.persist(trashed);
         trashed.moveToTrash();
@@ -412,7 +413,8 @@ class SupplyCorrectionIntegrationTest {
         mvc.perform(post(root(id) + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
                         .contentType("application/json").content(json.writeValueAsString(chosen)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(containsString("연결할 주택형을 찾을 수 없습니다.")));
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"))
+                .andExpect(jsonPath("$.message").value("40: 휴지통의 주택형입니다. 복구한 뒤 다시 시도해 주세요."));
 
         var byArea = request(id);
         sheet(byArea).withArray("housingTypes").add(type(byArea, 0).deepCopy().putNull("id").putNull("housingTypeId")
@@ -681,7 +683,7 @@ class SupplyCorrectionIntegrationTest {
     private SupplyRow fixture() {
         var fixtures = new NotificationFixtures(entities, jdbc);
         var announcement = fixtures.announcement(); var complex = fixtures.complex("11140", "1114010100");
-        var type = HousingType.createFromAnnouncement(complex, UUID.randomUUID().toString(), "26", new BigDecimal("26.4673"), null, null);
+        var type = HousingTypeFixtures.createFromAnnouncement(complex, UUID.randomUUID().toString(), "26", new BigDecimal("26.4673"), null, null);
         entities.persist(type);
         var row = SupplyRowSeed.create(entities, announcement, complex, type, 0, complex.getName(),
                 "26", "1114010100100010000", null, SupplyCategory.NEW_SUPPLY);
@@ -694,7 +696,7 @@ class SupplyCorrectionIntegrationTest {
 
     /** 같은 공고·단지의 둘째 주택형(36). */
     private SupplyRow second(SupplyRow first) {
-        var type = HousingType.createFromAnnouncement(first.getAnnouncementComplex().getHousingComplex(), UUID.randomUUID().toString(), "36",
+        var type = HousingTypeFixtures.createFromAnnouncement(first.getAnnouncementComplex().getHousingComplex(), UUID.randomUUID().toString(), "36",
                 new BigDecimal("36.9100"), null, null);
         entities.persist(type);
         var row = SupplyRowSeed.create(entities, first.getAnnouncement(), first.getAnnouncementComplex().getHousingComplex(), type, 1,

@@ -65,7 +65,7 @@ class SupplySheetPlanner {
 
     /**
      * 요청 주택형이 가리킨 단지(휴지통 포함, 이미 연결된 주택형은 휴지통 단지를 그대로 둘 수 있다)와 그 단지들의 주택형, 요청이 고른
-     * 주택형(휴지통 제외)을 한 번씩 모아 읽는다.
+     * 주택형(휴지통 제외, 휴지통 주택형은 따로)을 한 번씩 모아 읽는다.
      */
     private SupplySheetRules.Stored stored(Announcement announcement, SupplySheetInput input) {
         Set<Long> complexIds = input.housingTypes().stream().map(SupplySheetInput.HousingType::housingComplexId)
@@ -78,11 +78,15 @@ class SupplySheetPlanner {
                 : types.findAllByHousingComplexIdIn(complexIds);
         Map<Long, HousingType> typeById = new HashMap<>();
         types.findAllById(typeIds).forEach(type -> typeById.put(type.getId(), type));
+        // 휴지통 주택형은 위 읽기에 없다. 없는 주택형과 가려 휴지통 오류로 거절하도록 빠진 것만 휴지통까지 읽는다.
+        Map<Long, HousingType> trashedTypeById = new HashMap<>();
+        typeIds.stream().filter(id -> !typeById.containsKey(id)).forEach(id -> types.findIncludingTrashById(id)
+                .ifPresent(type -> trashedTypeById.put(id, type)));
         complexTypes.forEach(type -> typeById.put(type.getId(), type));
         var typesByComplex = complexTypes.stream()
                 .collect(Collectors.groupingBy(type -> type.getHousingComplex().getId()));
         return new SupplySheetRules.Stored(announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement),
-                complexById, typeById, typesByComplex, sheetViews.targetAdminModified(announcement.getId()));
+                complexById, typeById, trashedTypeById, typesByComplex, sheetViews.targetAdminModified(announcement.getId()));
     }
 
     /** 새 주택형을 만들 단지별 주택형(휴지통 포함). 새 주택형이 있는 단지만 읽는다. */

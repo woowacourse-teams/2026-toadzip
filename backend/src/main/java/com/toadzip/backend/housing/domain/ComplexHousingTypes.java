@@ -1,17 +1,22 @@
 package com.toadzip.backend.housing.domain;
 
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
  * 한 단지의 주택형과 이름 불변식. 단지 주택타입은 공고문 표기 이름으로 나누므로(59B-1과 59D-1은 면적이 같아도 다르다), 같은
  * 이름({@link HousingTypeNames#sameType}) 주택형은 단지에 하나만 둔다. 휴지통 주택형도 복구하면 겹치므로 함께 본다.
  *
- * <p>주택형을 만들거나 이름을 바꾸는 쓰기(관리자 주택형 추가·수정·복구, 공급표·PDF 보정, PDF 자동 공개)는 모두 쓰기 소유권 안에서만
- * 돌므로 이 판단과 저장 사이에 다른 요청이 같은 단지에 같은 이름 주택형을 끼워 넣지 않는다. 새 쓰기 경로도 쓰기 소유권 안에서 이 객체로
- * 확인한다. 다만 한 저장 안에서 여러 주택형 이름을 함께 바꾸는 PDF 반영은 서로의 새 이름을 보지 않는다(저장된 이름하고만 비교한다).
+ * <p>주택형을 만들고({@link #createByAdmin}, {@link #createFromAnnouncement}) 관리자가 고치고({@link #revise}) 복구하는
+ * ({@link #restore}) 일은 이 객체로만 한다. 공고 값으로 이름을 바꾸는 PDF 반영은 한 저장에서 바꾸는 이름을 모두 모아
+ * {@link #blockedRenames}로 판단한다. 이 쓰기들은 모두 쓰기 소유권 안에서만 돌므로 이 판단과 저장 사이에 다른 요청이 같은 단지에 같은
+ * 이름 주택형을 끼워 넣지 않는다. 새 쓰기 경로도 쓰기 소유권 안에서 이 객체로 한다.
  */
 public final class ComplexHousingTypes {
 
@@ -19,6 +24,34 @@ public final class ComplexHousingTypes {
     public enum NameClash {
         ACTIVE,
         TRASHED
+    }
+
+    /** 같은 저장에서 다른 주택형 이름과 겹쳐 이름을 바꾸지 않는 까닭. */
+    public enum RenameClash {
+        /** 휴지통 밖 다른 주택형의 지금 이름과 겹친다. */
+        STORED,
+        /** 같은 저장의 다른 주택형이 가질 수 있는 이름(지금 이름이나 바꾸려는 이름)과 겹친다. */
+        SAME_SAVE
+    }
+
+    /**
+     * 한 저장에서 공고 값으로 바꾸려는 주택형 이름. type은 이름을 바꿀 주택형이고, 이 저장에서 새로 만들어 아직 저장하지 않았으면
+     * null이다. currentName은 지금 이름(새 주택형은 만들 이름), name은 바꾸려는 이름(없으면 null)이다.
+     */
+    public record Rename(HousingType type, String currentName, BigDecimal exclusiveArea, String name) {
+
+        public static Rename of(HousingType type, String name) {
+            return new Rename(type, type.getName(), type.getExclusiveArea(), name);
+        }
+
+        /** 이 저장에서 currentName으로 새로 만들 주택형의 이름을 name으로 바꾼다. */
+        public static Rename ofNew(String currentName, BigDecimal exclusiveArea, String name) {
+            return new Rename(null, currentName, exclusiveArea, name);
+        }
+
+        private boolean renames() {
+            return name != null && !HousingTypeNames.sameType(name, exclusiveArea, currentName, exclusiveArea);
+        }
     }
 
     private final List<HousingType> types;
@@ -29,7 +62,49 @@ public final class ComplexHousingTypes {
 
     /** types는 한 단지의 휴지통을 포함한 주택형이다. 휴지통 주택형이 빠지면 {@link NameClash#TRASHED}를 알 수 없다. */
     public static ComplexHousingTypes ofIncludingTrash(Collection<HousingType> types) {
-        return new ComplexHousingTypes(List.copyOf(types));
+        return new ComplexHousingTypes(new ArrayList<>(types));
+    }
+
+    /**
+     * 관리자가 단지 상세에서 주택형을 만든다({@link HousingType#createByAdmin}). 휴지통 단지면 이름보다 먼저 휴지통으로 거절하고, 같은
+     * 이름 주택형이 있으면 만들지 않고 거절한다.
+     */
+    public HousingType createByAdmin(HousingComplex complex, String sourceIdentifier, String name, BigDecimal exclusiveArea,
+            BigDecimal supplyArea, Integer householdCount) {
+        complex.requireOutOfTrash();
+        requireNewName(name, exclusiveArea);
+        return added(HousingType.createByAdmin(complex, sourceIdentifier, name, exclusiveArea, supplyArea, householdCount));
+    }
+
+    /**
+     * 공고문 값으로 주택형을 만든다({@link HousingType#createFromAnnouncement}). 휴지통 단지면 먼저 거절하고, 같은 이름 주택형이
+     * 있으면 만들지 않고 거절한다. 한 객체로 여럿을 만들면 앞서 만든 주택형과도 비교한다.
+     */
+    public HousingType createFromAnnouncement(HousingComplex complex, String sourceIdentifier, String name,
+            BigDecimal exclusiveArea, BigDecimal supplyArea, Integer householdCount) {
+        complex.requireOutOfTrash();
+        requireNewName(name, exclusiveArea);
+        return added(HousingType.createFromAnnouncement(complex, sourceIdentifier, name, exclusiveArea, supplyArea,
+                householdCount));
+    }
+
+    private HousingType added(HousingType created) {
+        types.add(created);
+        return created;
+    }
+
+    private void requireNewName(String name, BigDecimal exclusiveArea) {
+        requireUnique(clashOfNew(name, exclusiveArea));
+    }
+
+    private static void requireUnique(Optional<NameClash> clash) {
+        if (clash.isEmpty()) {
+            return;
+        }
+        if (clash.get() == NameClash.ACTIVE) {
+            throw new AdminDataConflictException("이 단지에 같은 이름의 주택형이 있습니다.");
+        }
+        throw new AdminDataConflictException("휴지통에 같은 이름의 주택형이 있습니다. 복구한 뒤 수정해 주세요.");
     }
 
     /** 새 주택형(name, exclusiveArea)이 단지의 주택형과 이름이 겹치는지. */
@@ -51,15 +126,34 @@ public final class ComplexHousingTypes {
     }
 
     /**
-     * 공고 값의 이름(name)으로 주택형 이름을 바꾸면 휴지통 밖의 다른 주택형과 겹치는지. 면적은 바꾸지 않는다. 지금 이름과 같은 이름이면
-     * 바꾸는 것이 아니므로 겹치지 않는다.
+     * 한 저장에서 공고 값으로 여러 주택형 이름을 함께 바꿀 때 이름을 바꾸지 않을 것과 그 까닭(renames의 key별). 휴지통 밖 다른 주택형의
+     * 지금 이름이나, 같은 저장의 다른 주택형이 가질 수 있는 이름(지금 이름과 바꾸려는 이름)과 겹치면 바꾸지 않는다. 겹치는 쪽을 모두
+     * 바꾸지 않으므로 어느 쪽을 먼저 보느냐에 따라 결과가 달라지지 않는다. 지금 이름과 같은 이름은 바꾸는 것이 아니라 겹치지 않는다. 면적은
+     * 바꾸지 않는다. 휴지통 주택형 이름과만 겹치면 바꾼다(그 주택형은 복구할 때 막힌다).
      */
-    public boolean takesActiveName(HousingType renamed, String name) {
-        BigDecimal area = renamed.getExclusiveArea();
-        if (name == null || HousingTypeNames.sameType(name, area, renamed.getName(), area)) {
-            return false;
-        }
-        return clash(name, area, renamed).filter(NameClash.ACTIVE::equals).isPresent();
+    public <K> Map<K, RenameClash> blockedRenames(Map<K, Rename> renames) {
+        Map<K, RenameClash> result = new LinkedHashMap<>();
+        renames.forEach((key, rename) -> {
+            if (!rename.renames()) {
+                return;
+            }
+            if (clash(rename.name(), rename.exclusiveArea(), rename.type()).filter(NameClash.ACTIVE::equals).isPresent()) {
+                result.put(key, RenameClash.STORED);
+                return;
+            }
+            boolean sameSave = renames.values().stream()
+                    .filter(other -> other != rename)
+                    .anyMatch(other -> takes(other.currentName(), other, rename)
+                            || other.renames() && takes(other.name(), other, rename));
+            if (sameSave) {
+                result.put(key, RenameClash.SAME_SAVE);
+            }
+        });
+        return result;
+    }
+
+    private static boolean takes(String otherName, Rename other, Rename rename) {
+        return HousingTypeNames.sameType(otherName, other.exclusiveArea(), rename.name(), rename.exclusiveArea());
     }
 
     /** 휴지통 주택형을 복구하면 휴지통 밖의 다른 주택형과 이름이 겹치는지. */
@@ -67,18 +161,20 @@ public final class ComplexHousingTypes {
         return clash(trashed.getName(), trashed.getExclusiveArea(), trashed).filter(NameClash.ACTIVE::equals).isPresent();
     }
 
-    /** 관리자가 주택형 하나를 고친다. 다른 주택형과 이름이 겹치면({@link #clashOfRevision}) 고치지 않고 거절한다. */
+    /**
+     * 관리자가 주택형 하나를 고친다. 휴지통 주택형이면 이름보다 먼저 휴지통으로 거절하고, 다른 주택형과 이름이 겹치면
+     * ({@link #clashOfRevision}) 고치지 않고 거절한다.
+     */
     public void revise(HousingType type, String name, BigDecimal exclusiveArea, Integer householdCount) {
-        if (clashOfRevision(type, name, exclusiveArea).isPresent()) {
-            throw new IllegalStateException("단지에 같은 이름의 주택형이 있어 주택형을 고칠 수 없다.");
-        }
+        type.requireOutOfTrash();
+        requireUnique(clashOfRevision(type, name, exclusiveArea));
         type.reviseByAdmin(name, exclusiveArea, householdCount);
     }
 
     /** 휴지통 주택형을 복구한다. 휴지통 밖의 다른 주택형과 이름이 겹치면({@link #blocksRestore}) 복구하지 않고 거절한다. */
     public void restore(HousingType trashed) {
         if (blocksRestore(trashed)) {
-            throw new IllegalStateException("단지에 같은 이름의 주택형이 있어 주택형을 복구할 수 없다.");
+            throw new AdminDataConflictException("이 단지에 같은 이름의 주택형이 있어 복구할 수 없습니다. 그 주택형을 수정해 주세요.");
         }
         trashed.restore();
     }

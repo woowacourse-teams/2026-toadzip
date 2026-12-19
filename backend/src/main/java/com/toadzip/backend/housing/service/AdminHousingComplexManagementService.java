@@ -9,7 +9,6 @@ import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.ComplexHousingTypes;
-import com.toadzip.backend.housing.domain.ComplexHousingTypes.NameClash;
 import com.toadzip.backend.housing.domain.ComplexVerificationStatus;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
@@ -32,7 +31,6 @@ import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -166,7 +164,6 @@ public class AdminHousingComplexManagementService {
             throw new AdminDataConflictException("이 단지에 속한 주택형만 수정할 수 있습니다.");
         }
         var housingTypes = housingTypes(id);
-        requireUniqueName(housingTypes.clashOfRevision(type, request.name(), request.exclusiveArea()));
         typeImpacts.check(id, typeId, request.impactToken(), type.changesExclusiveArea(request.exclusiveArea()));
         var before = housingTypeData(type);
         housingTypes.revise(type, request.name(), request.exclusiveArea(), request.householdCount());
@@ -181,13 +178,16 @@ public class AdminHousingComplexManagementService {
             long id, AdminHousingTypeCreateRequest request, String actor) {
         var complex = lock(id, request.version());
         String name = request.name().strip();
-        requireUniqueName(housingTypes(id).clashOfNew(name, request.exclusiveArea()));
         String identifier = HousingType.ADMIN_SOURCE_PREFIX + UUID.randomUUID();
-        var type = request.createdFromAnnouncement()
-                ? HousingType.createFromAnnouncement(complex, identifier, name, request.exclusiveArea(),
-                        request.supplyArea(), request.householdCount())
-                : HousingType.createByAdmin(complex, identifier, name, request.exclusiveArea(), request.supplyArea(),
-                        request.householdCount());
+        var housingTypes = housingTypes(id);
+        HousingType type;
+        if (request.createdFromAnnouncement()) {
+            type = housingTypes.createFromAnnouncement(complex, identifier, name, request.exclusiveArea(),
+                    request.supplyArea(), request.householdCount());
+        } else {
+            type = housingTypes.createByAdmin(complex, identifier, name, request.exclusiveArea(), request.supplyArea(),
+                    request.householdCount());
+        }
         types.save(type);
         complex.noteHousingTypeRevisionByAdmin(clock.instant());
         complexes.flush();
@@ -206,7 +206,7 @@ public class AdminHousingComplexManagementService {
             throw new AdminDataConflictException("이 주택형에 연결된 공급정보가 있습니다. 공고의 공급정보에서 연결을 바꾼 뒤 삭제해 주세요.");
         }
         var before = housingTypeData(type);
-        if (restore) { restoreHousingType(id, type); }
+        if (restore) { housingTypes(id).restore(type); }
         if (!restore) { type.moveToTrash(); }
         complex.noteHousingTypeRevisionByAdmin(clock.instant());
         complexes.flush();
@@ -216,27 +216,9 @@ public class AdminHousingComplexManagementService {
         return detail(id);
     }
 
-    private void restoreHousingType(long complexId, HousingType trashed) {
-        var housingTypes = housingTypes(complexId);
-        if (housingTypes.blocksRestore(trashed)) {
-            throw new AdminDataConflictException("이 단지에 같은 이름의 주택형이 있어 복구할 수 없습니다. 그 주택형을 수정해 주세요.");
-        }
-        housingTypes.restore(trashed);
-    }
-
     /** 휴지통 주택형까지 포함한 단지 주택형. 이름 불변식은 휴지통 주택형도 본다. */
     private ComplexHousingTypes housingTypes(long complexId) {
         return ComplexHousingTypes.ofIncludingTrash(types.findAllIncludingTrashByHousingComplexId(complexId));
-    }
-
-    private static void requireUniqueName(Optional<NameClash> clash) {
-        if (clash.isEmpty()) {
-            return;
-        }
-        if (clash.get() == NameClash.ACTIVE) {
-            throw new AdminDataConflictException("이 단지에 같은 이름의 주택형이 있습니다.");
-        }
-        throw new AdminDataConflictException("휴지통에 같은 이름의 주택형이 있습니다. 복구한 뒤 수정해 주세요.");
     }
 
     private AdminHousingComplexDetail.HousingTypeItem housingTypeData(HousingType type) {

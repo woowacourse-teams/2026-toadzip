@@ -19,6 +19,7 @@ import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.exception.AdminDataStaleException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
+import com.toadzip.backend.housing.domain.ComplexHousingTypes;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -263,14 +264,18 @@ public class SupplyCorrectionService {
     /** 새 주택형은 한 저장에서 같은 단지·이름이면 주택형이 달라도 하나만 만들어 함께 쓴다(계획이 면적이 같음을 확인한다). */
     private Map<String, Long> createTypes(SupplySheetView after, SupplyCorrection.Request request) {
         Map<String, HousingType> byName = new HashMap<>();
+        Map<Long, ComplexHousingTypes> complexTypes = new HashMap<>();
         Map<String, Long> result = new HashMap<>();
         for (var type : after.housingTypes()) {
             var value = type.newHousingType();
             if (value == null) { continue; }
+            long complexId = type.housingComplexId();
             var housingType = byName.computeIfAbsent(SupplySheetRules.newTypeKey(type), key -> types.save(
-                    HousingType.createFromAnnouncement(complexes.findById(type.housingComplexId()).orElseThrow(),
-                            "MANUAL:" + request.operationId() + ":" + type.key(), value.name(), value.exclusiveArea(),
-                            value.supplyArea(), null)));
+                    complexTypes.computeIfAbsent(complexId,
+                                    id -> ComplexHousingTypes.ofIncludingTrash(types.findAllIncludingTrashByHousingComplexId(id)))
+                            .createFromAnnouncement(complexes.findById(complexId).orElseThrow(),
+                                    "MANUAL:" + request.operationId() + ":" + type.key(), value.name(), value.exclusiveArea(),
+                                    value.supplyArea(), null)));
             result.put(type.key(), housingType.getId());
         }
         return result;

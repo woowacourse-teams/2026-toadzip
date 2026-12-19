@@ -7,10 +7,17 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.housing.domain.ComplexHousingTypes.NameClash;
+import com.toadzip.backend.housing.domain.ComplexHousingTypes.Rename;
+import com.toadzip.backend.housing.domain.ComplexHousingTypes.RenameClash;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -74,10 +81,82 @@ class ComplexHousingTypesTest {
         var renamed = type("36A", "36.91");
         var other = type("36B", "36.91");
 
-        assertTrue(of(renamed, other).takesActiveName(renamed, "36B형"));
-        assertFalse(of(renamed, trashed(type("36C", "36.91"))).takesActiveName(renamed, "36C"));
-        assertFalse(of(renamed, type("36A", "36.91")).takesActiveName(renamed, "36A"));
-        assertFalse(of(renamed, other).takesActiveName(renamed, null));
+        assertEquals(Map.of("a", RenameClash.STORED),
+                of(renamed, other).blockedRenames(Map.of("a", Rename.of(renamed, "36B형"))));
+        assertEquals(Map.of(), of(renamed, trashed(type("36C", "36.91")))
+                .blockedRenames(Map.of("a", Rename.of(renamed, "36C"))));
+        assertEquals(Map.of(), of(renamed, type("36A", "36.91")).blockedRenames(Map.of("a", Rename.of(renamed, "36A"))));
+        assertEquals(Map.of(), of(renamed, other).blockedRenames(Map.of("a", Rename.of(renamed, null))));
+    }
+
+    @Test
+    void 한_저장에서_두_주택형을_같은_새_이름으로_바꾸면_둘_다_바꾸지_않는다() {
+        var first = type("59A", "59.91");
+        var second = type("59B", "59.91");
+        var renames = new LinkedHashMap<String, Rename>();
+        renames.put("first", Rename.of(first, "59C"));
+        renames.put("second", Rename.of(second, "59C형"));
+
+        assertEquals(Map.of("first", RenameClash.SAME_SAVE, "second", RenameClash.SAME_SAVE),
+                of(first, second).blockedRenames(renames));
+    }
+
+    @Test
+    void 한_저장에서_새로_만드는_주택형의_이름으로는_바꾸지_않는다() {
+        var renamed = type("59A", "59.91");
+        var renames = new LinkedHashMap<String, Rename>();
+        renames.put("new", Rename.ofNew("59C", new BigDecimal("59.91"), null));
+        renames.put("renamed", Rename.of(renamed, "59C"));
+
+        assertEquals(Map.of("renamed", RenameClash.SAME_SAVE), of(renamed).blockedRenames(renames));
+    }
+
+    @Test
+    void 한_저장에서_서로_이름을_맞바꾸면_지금_이름과_겹쳐_바꾸지_않는다() {
+        var first = type("59A", "59.91");
+        var second = type("59B", "59.91");
+        var renames = new LinkedHashMap<String, Rename>();
+        renames.put("first", Rename.of(first, "59B"));
+        renames.put("second", Rename.of(second, "59A"));
+
+        assertEquals(Map.of("first", RenameClash.STORED, "second", RenameClash.STORED),
+                of(first, second).blockedRenames(renames));
+    }
+
+    @Test
+    void 이름이_겹치지_않는_새_이름은_다른_주택형도_이름을_바꿔도_바꾼다() {
+        var first = type("59A", "59.91");
+        var second = type("59B", "59.91");
+        var renames = new LinkedHashMap<String, Rename>();
+        renames.put("first", Rename.of(first, "59C"));
+        renames.put("second", Rename.of(second, "59D"));
+
+        assertEquals(Map.of(), of(first, second).blockedRenames(renames));
+    }
+
+    @Test
+    void 같은_이름_주택형이_있으면_만들지_않고_휴지통_여부를_알린다() {
+        var active = of(type("59A", "59.91"));
+        var trashed = of(trashed(type("59A", "59.91")));
+
+        var activeClash = assertThrows(AdminDataConflictException.class, () -> active.createFromAnnouncement(complex,
+                "source-new", "59A형", new BigDecimal("59.91"), null, null));
+        var trashedClash = assertThrows(AdminDataConflictException.class, () -> trashed.createByAdmin(complex,
+                "source-new", "59A", new BigDecimal("59.91"), null, 10));
+
+        assertEquals("이 단지에 같은 이름의 주택형이 있습니다.", activeClash.getMessage());
+        assertEquals("휴지통에 같은 이름의 주택형이 있습니다. 복구한 뒤 수정해 주세요.", trashedClash.getMessage());
+    }
+
+    @Test
+    void 한_객체로_여럿을_만들면_앞서_만든_주택형과도_비교한다() {
+        var types = of(type("59A", "59.91"));
+
+        var created = types.createFromAnnouncement(complex, "source-new", "59B", new BigDecimal("59.91"), null, null);
+
+        assertEquals("59B", created.getName());
+        assertThrows(AdminDataConflictException.class, () -> types.createByAdmin(complex, "source-other", "59B",
+                new BigDecimal("59.91"), null, 10));
     }
 
     @Test
@@ -93,13 +172,27 @@ class ComplexHousingTypesTest {
         var revised = type("59A", "59.91");
         var types = of(revised, type("59B", "59.91"));
 
-        assertThrows(IllegalStateException.class, () -> types.revise(revised, "59B", new BigDecimal("59.91"), 10));
+        var thrown = assertThrows(AdminDataConflictException.class,
+                () -> types.revise(revised, "59B", new BigDecimal("59.91"), 10));
         assertAll(
+                () -> assertEquals("이 단지에 같은 이름의 주택형이 있습니다.", thrown.getMessage()),
                 () -> assertEquals("59A", revised.getName()),
                 () -> assertEquals(0, new BigDecimal("59.91").compareTo(revised.getExclusiveArea())),
                 () -> assertNull(revised.getTotalHouseholdCount()),
                 () -> assertFalse(revised.isAdminModified())
         );
+    }
+
+    @Test
+    void 휴지통_주택형과_휴지통_단지는_이름보다_휴지통으로_먼저_거절한다() {
+        var trashed = trashed(type("46A", "46.90"));
+        var types = of(trashed, type("59A", "59.91"));
+        complex.moveToTrash(Instant.parse("2026-12-20T00:00:00Z"));
+
+        assertThrows(AdminDataTrashedException.class, () -> types.revise(trashed, "59A", new BigDecimal("59.91"), 10));
+        assertThrows(AdminDataTrashedException.class, () -> types.createByAdmin(complex, "source-new", "59A",
+                new BigDecimal("59.91"), null, 10));
+        assertEquals("46A", trashed.getName());
     }
 
     @Test
@@ -122,7 +215,8 @@ class ComplexHousingTypesTest {
         var trashed = trashed(type("84A", "84.96"));
         var types = of(trashed, type("84A", "84.96"));
 
-        assertThrows(IllegalStateException.class, () -> types.restore(trashed));
+        var thrown = assertThrows(AdminDataConflictException.class, () -> types.restore(trashed));
+        assertEquals("이 단지에 같은 이름의 주택형이 있어 복구할 수 없습니다. 그 주택형을 수정해 주세요.", thrown.getMessage());
         assertTrue(trashed.isAdminDeleted());
     }
 
