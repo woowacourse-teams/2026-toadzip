@@ -65,7 +65,7 @@ public record EligibilityProfile(
         return Optional.of(value(field).value().number());
     }
 
-    /** 짝 여부 항목에 '없음'이라고 입력해 이 항목이 없는지(차량이 없어 차량 가격이 없다, 자녀가 없어 자녀 수가 없다). */
+    /** 이 항목이 딸린 여부 질문에 '없음'이라고 답해 이 항목이 없는지(차량이 없어 차량 가격이 없다, 자녀가 없어 자녀 수가 없다). */
     public boolean absent(ProfileField field) {
         return field.presence() != null && provided(field.presence(), false);
     }
@@ -121,17 +121,11 @@ public record EligibilityProfile(
         for (ProfileField field : ProfileField.values()) {
             validateField(field, today);
         }
-        validateVehicle(APPLICANT_OWNS_CAR, APPLICANT_CAR_VALUE);
-        validateVehicle(FAMILY_OWNS_CAR, FAMILY_CAR_VALUE);
-        validateFamilyTotals();
-        if (provided(HAS_CHILDREN_OR_PREGNANCY, false)) {
-            if (number(CHILDREN_COUNT_INCLUDING_FETUS).filter(count -> count != 0).isPresent()) {
-                throw new InvalidEligibilityException("자녀 없음과 자녀 수가 일치하지 않습니다.");
-            }
-            if (value(YOUNGEST_CHILD).hasValue()) {
-                throw new InvalidEligibilityException("자녀 없음이면 막내 정보를 입력할 수 없습니다.");
-            }
+        // 여부 질문에 '없음'이라고 답했는데 거기 딸린 항목에 값을 입력하면(차량 없음 + 차량 가격, 자녀 없음 + 자녀 수·막내) 받지 않는다.
+        for (ProfileField field : ProfileField.values()) {
+            field.validateAbsence(this);
         }
+        validateFamilyTotals();
         if (provided(HAS_CHILDREN_OR_PREGNANCY, true)
                 && provided(CHILDREN_COUNT_INCLUDING_FETUS, 0L)) {
             throw new InvalidEligibilityException("자녀 또는 태아가 있으면 자녀 수는 1 이상이어야 합니다.");
@@ -171,15 +165,6 @@ public record EligibilityProfile(
                 && access.state() == AccessState.ACTIVE
                 && !field.allowsNotApplicable(this)) {
             throw new InvalidEligibilityException(field + ": 이 항목은 해당 없음으로 저장할 수 없습니다.");
-        }
-    }
-
-    private void validateVehicle(ProfileField owns, ProfileField price) {
-        if (provided(owns, false) && value(price).hasValue()) {
-            throw new InvalidEligibilityException("자동차 없음과 차량 가격이 일치하지 않습니다.");
-        }
-        if (provided(owns, true) && value(price).state() == ValueState.NOT_APPLICABLE) {
-            throw new InvalidEligibilityException("차량이 있으므로 가격은 해당 없음일 수 없습니다.");
         }
     }
 

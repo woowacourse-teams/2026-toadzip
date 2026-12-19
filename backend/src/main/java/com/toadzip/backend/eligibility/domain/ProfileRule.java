@@ -71,7 +71,7 @@ public sealed interface ProfileRule permits ProfileRule.Combination, ProfileRule
         /** 입력한 값(또는 묻지 않았어도 아는 값)을 이 조건으로 비교한다. */
         RuleReading compare(FieldValue value, ProfileRuleEvaluator evaluator);
 
-        /** 짝 여부 항목이 '없음'이라 이 항목이 없을 때 값 없이 정해지는 결과. 정해지지 않으면 입력 상태대로 읽는다. */
+        /** 이 항목이 딸린 여부 질문이 '없음'이라 이 항목이 없을 때 값 없이 정해지는 결과. 정해지지 않으면 입력 상태대로 읽는다. */
         default Optional<RuleReading> readAbsent() {
             return Optional.empty();
         }
