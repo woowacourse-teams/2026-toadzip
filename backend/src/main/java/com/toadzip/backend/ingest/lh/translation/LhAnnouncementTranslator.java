@@ -8,6 +8,8 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnn
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementEnrichmentMapper.LhAnnouncementEnrichmentData;
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementEnrichmentMapper.LhScheduleData;
+import com.toadzip.backend.ingest.refinement.domain.RevisionRule.Marker;
+import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -28,6 +30,10 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class LhAnnouncementTranslator {
+
+    /** LH 공고목록은 공고명 앞의 `[정정공고]`, `[취소공고]`로 정정과 취소를 나눈다. 원공고 후보에 기간을 두지 않는다. */
+    public static final RevisionRule REVISION_RULE = new RevisionRule(List.of(
+            Marker.correction("^\\s*\\[정정공고\\]\\s*"), Marker.cancellation("^\\s*\\[취소공고\\]\\s*")), null);
 
     private static final String COMPLEX_DATASET = "COMPLEX";
 

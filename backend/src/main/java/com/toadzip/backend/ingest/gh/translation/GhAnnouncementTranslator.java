@@ -4,6 +4,8 @@ import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
 import com.toadzip.backend.ingest.domain.SourceAttachment;
+import com.toadzip.backend.ingest.refinement.domain.RevisionRule.Marker;
+import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -16,6 +18,11 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 public class GhAnnouncementTranslator {
+
+    /** GH 게시판은 공고명 앞뒤의 `[정정공고]`, `(수정)`으로 정정만 표시한다. 원공고는 90일 안에서 찾는다. */
+    public static final RevisionRule REVISION_RULE = new RevisionRule(List.of(
+            Marker.correction("^\\s*(\\[정정공고\\]|\\(수정\\))\\s*"),
+            Marker.correction("\\s*(\\[정정공고\\]|\\(수정\\))\\s*$")), 90);
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 

@@ -7,10 +7,10 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.L
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogSourceReader;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver.Candidate;
-import com.toadzip.backend.ingest.refinement.domain.LhRevisionName;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefiner.Outcome;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefiner.Tally;
+import com.toadzip.backend.ingest.lh.translation.LhAnnouncementTranslator;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
 import com.toadzip.backend.ingest.refinement.service.SourceRefinementRun;
 import com.toadzip.backend.ingest.refinement.service.SourceRefinementRunner;
@@ -215,6 +215,6 @@ public class LhAnnouncementRefinementService {
     /** 같은 공고일이면 원공고를 먼저 정제해 정정·취소공고가 원공고와 그 준비 단지 연결을 찾게 한다. */
     private static boolean isRevision(LhAnnouncementCatalogSourceView view) {
         String name = view.getAnnouncementName();
-        return name != null && new LhRevisionName(name).isRevision();
+        return name != null && LhAnnouncementTranslator.REVISION_RULE.publicationType(name).isPresent();
     }
 }

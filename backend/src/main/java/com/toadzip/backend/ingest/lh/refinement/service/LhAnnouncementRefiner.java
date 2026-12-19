@@ -10,7 +10,6 @@ import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementTranslation;
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementTranslator;
-import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner.Kind;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner.Result;
@@ -53,7 +52,7 @@ class LhAnnouncementRefiner {
         LhAnnouncementTranslation translation = translated.get();
         // LH 첨부는 게시판 첨부가 아니라 일정과 함께 원천 행으로 맞춘다(원천에서 빠진 행은 지운다).
         Result result = refiner.refine(new Source(SourceKey.of(AgencyCode.LH, request.panId()), AgencyCode.LH, translation.snapshot(),
-                announcement -> scheduleWriter.write(announcement, translation.rows()), null, RevisionRule.LH));
+                announcement -> scheduleWriter.write(announcement, translation.rows()), null, LhAnnouncementTranslator.REVISION_RULE));
         switch (result.kind()) {
             case TRASHED -> {
                 return Outcome.TRASHED;

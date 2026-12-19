@@ -8,7 +8,6 @@ import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceR
 import com.toadzip.backend.ingest.gh.translation.GhAnnouncementTranslation;
 import com.toadzip.backend.ingest.gh.translation.GhAnnouncementTranslator;
 import com.toadzip.backend.ingest.refinement.domain.BoardRefinementOutcome;
-import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner.Result;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner.Source;
@@ -38,7 +37,7 @@ public class GhAnnouncementRefiner {
     /** 실행마다 부른다. 단지 색인은 실행마다 새로 만든다. */
     public BoardRefinementSource<GhAnnouncementSource> source() {
         RunComplexIndex run = new RunComplexIndex();
-        return new BoardRefinementSource<>(AgencyCode.GH, RevisionRule.GH, GhAnnouncementSource::getSourceKey,
+        return new BoardRefinementSource<>(AgencyCode.GH, GhAnnouncementTranslator.REVISION_RULE, GhAnnouncementSource::getSourceKey,
                 run::page,
                 (source, attempt) -> refine(source, run.index, attempt));
     }
@@ -63,7 +62,7 @@ public class GhAnnouncementRefiner {
     BoardRefinementOutcome refine(GhAnnouncementSource source, GhComplexIndex index, BoardRefinementAttempt attempt) {
         GhAnnouncementTranslation translation = translator.translate(source);
         Result result = refiner.refine(Source.board(SourceKey.parse(source.getSourceKey()), AgencyCode.GH,
-                translation.snapshot(), translation.attachments(), RevisionRule.GH));
+                translation.snapshot(), translation.attachments(), GhAnnouncementTranslator.REVISION_RULE));
         BoardRefinementOutcome outcome = attempt.outcomeOf(result);
         if (result.announcement() != null && translation.districts() != null) {
             complexLinker.observe(result.announcement(), translation.districts(),

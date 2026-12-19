@@ -10,8 +10,8 @@ import static org.mockito.Mockito.verify;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import com.toadzip.backend.ingest.refinement.domain.BoardRefinementOutcome;
-import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
 import com.toadzip.backend.ingest.refinement.repository.AnnouncementRefinementFailureStore;
+import com.toadzip.backend.ingest.sh.translation.ShAnnouncementTranslator;
 import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import java.time.Clock;
@@ -30,7 +30,7 @@ class BoardAnnouncementRefinementOwnershipTest {
         var guard = mock(WriteOwnershipGuard.class);
         doThrow(new WriteOwnershipLostException()).when(guard).verifyWrite();
         var refined = new ArrayList<String>();
-        var source = new BoardRefinementSource<String>(AgencyCode.SH, RevisionRule.SH, Function.identity(),
+        var source = new BoardRefinementSource<String>(AgencyCode.SH, ShAnnouncementTranslator.REVISION_RULE, Function.identity(),
                 keys -> keys,
                 (target, attempt) -> {
                     refined.add(target);

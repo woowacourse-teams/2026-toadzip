@@ -3,7 +3,6 @@ package com.toadzip.backend.ingest.sh.refinement.service;
 import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.refinement.domain.BoardRefinementOutcome;
-import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner.Source;
 import com.toadzip.backend.ingest.refinement.service.BoardRefinementAttempt;
@@ -31,7 +30,7 @@ public class ShAnnouncementRefiner {
     private final AgencyAnnouncementRefiner refiner;
 
     public BoardRefinementSource<ShAnnouncementSource> source() {
-        return new BoardRefinementSource<>(AgencyCode.SH, RevisionRule.SH, ShAnnouncementSource::getSourceKey,
+        return new BoardRefinementSource<>(AgencyCode.SH, ShAnnouncementTranslator.REVISION_RULE, ShAnnouncementSource::getSourceKey,
                 this::page, this::refine);
     }
 
@@ -45,6 +44,6 @@ public class ShAnnouncementRefiner {
     BoardRefinementOutcome refine(ShAnnouncementSource source, BoardRefinementAttempt attempt) {
         ShAnnouncementTranslation translation = translator.translate(source);
         return attempt.outcomeOf(refiner.refine(Source.board(SourceKey.parse(source.getSourceKey()), AgencyCode.SH,
-                translation.snapshot(), translation.attachments(), RevisionRule.SH)));
+                translation.snapshot(), translation.attachments(), ShAnnouncementTranslator.REVISION_RULE)));
     }
 }

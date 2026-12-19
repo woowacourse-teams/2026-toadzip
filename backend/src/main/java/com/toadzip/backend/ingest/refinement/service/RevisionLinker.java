@@ -22,8 +22,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class RevisionLinker {
 
-    static final int MAX_DAYS_BEFORE_BOARD_REVISION = 90;
-
     private final AnnouncementRepository announcements;
 
     public LinkResult link(Announcement revision, RevisionRule rule) {
@@ -55,11 +53,11 @@ public class RevisionLinker {
 
     private List<Announcement> candidates(Announcement revision, RevisionRule rule) {
         LocalDate posted = revision.getPostedDate();
-        return switch (rule) {
-            case LH -> announcements.findLhLinkableOriginals(revision.getId(), posted);
-            case SH, GH -> announcements.findLinkableOriginals(revision.getProvider(), revision.getId(),
-                    posted.minusDays(MAX_DAYS_BEFORE_BOARD_REVISION), posted);
-        };
+        LocalDate earliest = rule.earliestOriginal(posted);
+        if (earliest == null) {
+            return announcements.findLhLinkableOriginals(revision.getId(), posted);
+        }
+        return announcements.findLinkableOriginals(revision.getProvider(), revision.getId(), earliest, posted);
     }
 
     /**
