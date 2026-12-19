@@ -1,4 +1,4 @@
-package com.toadzip.backend.privacy.repository;
+package com.toadzip.backend.interest.repository;
 
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 import com.toadzip.backend.interest.domain.NotificationInterestOutcome;

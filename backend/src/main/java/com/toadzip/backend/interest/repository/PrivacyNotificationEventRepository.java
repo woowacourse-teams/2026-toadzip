@@ -1,4 +1,4 @@
-package com.toadzip.backend.privacy.repository;
+package com.toadzip.backend.interest.repository;
 
 import com.toadzip.backend.interest.domain.NotificationEventSource;
 import com.toadzip.backend.interest.domain.NotificationEventType;
