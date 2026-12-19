@@ -50,14 +50,6 @@ class RemovedIngestApiControllerTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "/api/admin/ingest/lh/announcements/supplies",
-            "/api/admin/ingest/myhome/complex-mappings/failures",
-            "/api/admin/ingest/myhome/complex-mappings/failures/page",
-            "/api/admin/ingest/myhome/complex-mappings/failures/history",
-            "/api/admin/ingest/myhome/announcement-mappings/failures",
-            "/api/admin/ingest/myhome/announcement-mappings/failures/page",
-            "/api/admin/ingest/myhome/announcement-mappings/failures/history",
-            "/api/admin/ingest/myhome/initial-registration",
-            "/api/admin/ingest/myhome/initial-registration/targets",
             "/api/admin/ingest/announcement-supply-matches/complexes",
             "/api/admin/ingest/lh/announcement-enrichments/failures",
             "/api/admin/ingest/lh/announcement-enrichments/failures/page",
@@ -70,7 +62,6 @@ class RemovedIngestApiControllerTest {
 
     @ParameterizedTest
     @CsvSource({
-            "/api/admin/ingest/myhome/announcement-mappings, 404",
             "/api/admin/ingest/lh/announcement-enrichments, 404",
             "/api/admin/ingest/pipelines/announcement-registration/url, 404",
             "/api/admin/ingest/announcement-supply-matches/21026/refine, 404",
@@ -92,16 +83,13 @@ class RemovedIngestApiControllerTest {
     @ParameterizedTest
     @CsvSource({
             "POST, /api/admin/ingest/myhome/complexes",
-            "POST, /api/admin/ingest/myhome/complex-mappings",
-            "POST, /api/admin/ingest/myhome/initial-registration",
-            "POST, /api/admin/ingest/juso/location-summaries",
             "GET, /api/admin/ingest/myhome/complex-merges/candidates",
             "POST, /api/admin/ingest/myhome/complex-merges/preview",
             "POST, /api/admin/ingest/myhome/complex-merges",
             "GET, /api/admin/ingest/myhome/complex-merges/00000000-0000-0000-0000-000000000001",
             "POST, /api/admin/ingest/myhome/complex-merges/00000000-0000-0000-0000-000000000001/revert"
     })
-    void 지원을_종료한_마이홈_단지_수집_정제_신규_등록과_단지_합치기_API는_제공하지_않는다(String method, String path) throws Exception {
+    void 지원을_종료한_마이홈_단지_수집과_단지_합치기_API는_제공하지_않는다(String method, String path) throws Exception {
         mockMvc.perform(request(HttpMethod.valueOf(method), path)).andExpect(status().isNotFound());
 
         verifyNoInteractions(executionService);
