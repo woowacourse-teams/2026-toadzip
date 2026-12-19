@@ -1,6 +1,6 @@
 package com.toadzip.backend.interest.controller;
 
-import static com.toadzip.backend.announcement.fixture.AnnouncementFixture.announcement;
+import static com.toadzip.backend.announcement.domain.AnnouncementFixture.announcement;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;

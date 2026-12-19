@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
 import com.toadzip.backend.announcement.complex.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
-import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
@@ -123,7 +123,7 @@ class InternalSearchRepositoryTest {
         persistSupplyRow(original, complex);
         Announcement correction = persistAnnouncement(original, "CORRECTION", "서울 대기 정정공고", "correction");
         persistSupplyRow(correction, complex);
-        Announcement unconfirmed = Announcement.createUnconfirmed("SH:1", "서울 대기 SH 공고", AgencyCode.SH,
+        Announcement unconfirmed = AnnouncementFixture.unconfirmed("SH:1", "서울 대기 SH 공고", AgencyCode.SH,
                 LocalDate.of(2026, 8, 1), "https://example.com/sh/1");
         entityManager.persist(unconfirmed);
         persistSupplyRow(unconfirmed, complex);

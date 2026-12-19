@@ -7,7 +7,7 @@ import com.toadzip.backend.ingest.collection.paging.domain.PagedCollectionBuffer
 import com.toadzip.backend.ingest.collection.paging.domain.SourcePage;
 import java.time.Instant;
 
-public final class LhLeaseCatalogCollectionBuffer
+final class LhLeaseCatalogCollectionBuffer
         implements PageBuffer<SourcePage<LhCatalogSourceSnapshot>, LhLeaseCatalogCollectedResponse> {
 
     private final PagedCollectionBuffer<LhCatalogSourceSnapshot> pages =

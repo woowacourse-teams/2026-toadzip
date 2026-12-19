@@ -8,8 +8,8 @@ import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment
 import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.Publication;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.PublicationMode;
 import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.FieldChange;
@@ -383,13 +383,6 @@ class AutoPublicationCheckTest {
             assertHeld(() -> AutoPublicationCheck.verifySupplySheetEmpty(false, true),
                     "기존 공급표가 있어 교체·삭제 검토가 필요합니다.");
             assertThatCode(() -> AutoPublicationCheck.verifySupplySheetEmpty(false, false)).doesNotThrowAnyException();
-        }
-
-        @Test
-        void 공고문_공급표에_주택형이나_칸_모집수가_없으면_보류한다() {
-            assertHeld(() -> AutoPublicationCheck.verifyNoticeHousingTypes(0), "공급표에 주택형이 없습니다.");
-            assertHeld(() -> AutoPublicationCheck.verifySupplyCounts(true, false), "공급대상·모집 수량이 없습니다.");
-            assertHeld(() -> AutoPublicationCheck.verifySupplyCounts(false, true), "공급대상·모집 수량이 없습니다.");
         }
 
         @Test

@@ -10,7 +10,7 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 
 @Component
-public class LhHousingTypeHouseholdSourceMapper {
+class LhHousingTypeHouseholdSourceMapper {
 
     public Map<LhHousingTypeHouseholdSourceKey, List<LhLeaseCatalogSourceView>> group(
             List<LhLeaseCatalogSourceView> sources

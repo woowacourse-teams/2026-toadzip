@@ -1,6 +1,6 @@
 package com.toadzip.backend.interest.domain;
 
-import static com.toadzip.backend.announcement.fixture.AnnouncementFixture.announcement;
+import static com.toadzip.backend.announcement.domain.AnnouncementFixture.announcement;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

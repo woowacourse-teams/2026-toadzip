@@ -10,7 +10,7 @@ import com.toadzip.backend.ingest.collection.paging.domain.SourcePage;
 import java.time.Instant;
 
 /** 모든 페이지가 첫 페이지와 같은 검색 기간으로 응답했는지 확인하며 공고 목록을 모으고, 다 모으면 요청 기준으로 목록을 검증한다. */
-public final class LhAnnouncementCatalogCollectionBuffer
+final class LhAnnouncementCatalogCollectionBuffer
         implements PageBuffer<LhAnnouncementCatalogPage, LhAnnouncementCatalogCollectedResponse> {
 
     private final PagedCollectionBuffer<LhAnnouncementCatalogRow> pages = new PagedCollectionBuffer<>("LH 공고 목록");

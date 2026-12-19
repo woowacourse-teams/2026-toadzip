@@ -10,7 +10,7 @@ import static org.mockito.Mockito.doAnswer;
 import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
 import com.toadzip.backend.announcement.attachment.repository.external.AnnouncementAttachmentClient;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.correction.extraction.repository.PdfExtractionJobRepository;
 import com.toadzip.backend.correction.extraction.service.PdfAutoExtractionScheduler;

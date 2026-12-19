@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 않고 그대로 던져 실행을 멈춘다. 기록한 실패는 실행을 마칠 때 {@link #recordFailures()}로 실패 검토 목록에 맞춘다.
  */
 @Slf4j
-public final class SourceRefinementRun {
+final class SourceRefinementRun {
 
     private static final int MAX_STORED_DETAIL_LENGTH = 1000;
 

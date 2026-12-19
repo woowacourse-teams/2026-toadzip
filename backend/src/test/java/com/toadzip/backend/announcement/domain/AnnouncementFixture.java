@@ -1,13 +1,7 @@
-package com.toadzip.backend.announcement.fixture;
+package com.toadzip.backend.announcement.domain;
 
 import static com.toadzip.backend.TestInstants.FIXED_NOW;
 
-import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
-import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementBasics;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.ReceptionPlace;
-import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.math.BigDecimal;
@@ -52,6 +46,12 @@ public final class AnnouncementFixture {
 
     public static AnnouncementFixture announcement() {
         return new AnnouncementFixture();
+    }
+
+    /** 원천에서 식별값만 읽고 일정·유형은 아직 없는 미확정 공고. */
+    public static Announcement unconfirmed(String sourceAnnouncementIdentifier, String name, AgencyCode provider,
+            LocalDate postedDate, String originalUrl) {
+        return Announcement.createUnconfirmed(sourceAnnouncementIdentifier, name, provider, postedDate, originalUrl);
     }
 
     public AnnouncementFixture sourceAnnouncementIdentifier(String value) {

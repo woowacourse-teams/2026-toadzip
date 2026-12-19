@@ -2,6 +2,7 @@ package com.toadzip.backend.announcement.domain;
 
 import static jakarta.persistence.FetchType.LAZY;
 import static lombok.AccessLevel.NONE;
+import static lombok.AccessLevel.PACKAGE;
 import static lombok.AccessLevel.PROTECTED;
 
 import com.toadzip.backend.announcement.persistence.AnnouncementPublicationTypeConverter;
@@ -36,7 +37,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -76,6 +76,7 @@ public class Announcement {
     @Enumerated(EnumType.STRING)
     @ColumnDefault("'CONFIRMED'")
     @Column(name = "lifecycle_state", nullable = false, length = 20)
+    @Getter(PACKAGE)
     private AnnouncementLifecycle lifecycle = AnnouncementLifecycle.CONFIRMED;
 
     /**
@@ -96,16 +97,13 @@ public class Announcement {
     @Getter(NONE)
     private AdminCorrection adminCorrection = AdminCorrection.none();
 
+    /** 따르는 원천과 원천 검토 표시. 원천 반영 규칙은 {@link SourceObservation}에 있다. */
     @Embedded
     @Getter(NONE)
-    private SourceObservation sourceObservation = SourceObservation.none();
+    private SourceObservation sourceObservation;
 
     @Column(length = 2000)
     private String revisionEvidenceUrl;
-
-    @Embedded
-    @Getter(NONE)
-    private FollowedSource followedSource;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -189,7 +187,7 @@ public class Announcement {
         validateNonNegativeIfPresent(actualCompetitionRate, "실제 경쟁률");
         validateNonNegativeIfPresent(predictedCompetitionRate, "예상 경쟁률");
         this.sourceAnnouncementIdentifier = sourceAnnouncementIdentifier;
-        this.followedSource = FollowedSource.of(SourceKey.parse(sourceAnnouncementIdentifier));
+        this.sourceObservation = SourceObservation.following(SourceKey.parse(sourceAnnouncementIdentifier));
         this.previousSourceAnnouncementIdentifier = previousSourceAnnouncementIdentifier;
         this.previousAnnouncement = previousAnnouncement;
         this.name = basics.name();
@@ -239,7 +237,7 @@ public class Announcement {
      * 원천에서 식별값만 읽은 공고를 미확정으로 만든다. 사용자에게 보이지 않고, 관리자가 PDF 보정에서 단지를 확인하고 필수값을 채워 공개를
      * 요청하거나 자동 공개가 공고문으로 값을 정하면 공개된다.
      */
-    public static Announcement createUnconfirmed(String sourceAnnouncementIdentifier, String name, AgencyCode provider,
+    static Announcement createUnconfirmed(String sourceAnnouncementIdentifier, String name, AgencyCode provider,
             LocalDate postedDate, String originalUrl) {
         Announcement announcement = new Announcement();
         validateNotBlank(sourceAnnouncementIdentifier, "원천 공고 식별자");
@@ -249,7 +247,7 @@ public class Announcement {
         validateRequired(postedDate, "게시일");
         validateNotBlank(originalUrl, "원문 URL");
         announcement.sourceAnnouncementIdentifier = sourceAnnouncementIdentifier;
-        announcement.followedSource = FollowedSource.of(key);
+        announcement.sourceObservation = SourceObservation.following(key);
         announcement.name = name;
         announcement.status = AnnouncementPublicationType.ORIGINAL;
         announcement.provider = provider;
@@ -328,12 +326,12 @@ public class Announcement {
 
     /** 지금 따르는 원천. */
     public SourceKey followedSource() {
-        return followedSource.key();
+        return sourceObservation.followedSource();
     }
 
     /** 이전 공고가 따르던 원천. 이전 공고를 잇지 않았으면 null이다. */
     public SourceKey previousFollowedSource() {
-        return followedSource.previousKey();
+        return sourceObservation.previousFollowedSource();
     }
 
     public LocalDate getApplicationStartDate() {
@@ -348,8 +346,11 @@ public class Announcement {
         return schedule().getWinnerAnnouncementDate();
     }
 
-    /** 세 날짜가 모두 빈 공고는 JPA가 일정을 null로 읽으므로 빈 일정으로 바꿔 둔다. */
-    private ApplicationSchedule schedule() {
+    /**
+     * 세 날짜가 모두 빈 공고는 JPA가 일정을 null로 읽으므로 빈 일정으로 바꿔 둔다. 패키지 안에서는 {@link SourceObservation#observe}만
+     * 부른다.
+     */
+    ApplicationSchedule schedule() {
         if (applicationSchedule == null) {
             applicationSchedule = ApplicationSchedule.empty();
         }
@@ -392,130 +393,43 @@ public class Announcement {
         return sourceObservation.isReviewRequired();
     }
 
-    /**
-     * 기관 원천 값을 관찰한다. 규칙은 기관마다 같다. 휴지통 공고는 바꾸지 않는다. 원천을 따르는 상태(미확정)면 원천이 알려 준 기본정보·유형을
-     * 따르고, 일정을 주는 원천이면 일정 전체를 따른다(못 읽은 값은 비운다). 관리자가 일정을 확인했으면 일정은 지키고 다르면 원천 검토로 알린다.
-     * 확정 상태면 덮지 않고 원천이 알려 준 값이 다르면 원천 검토로 알린다. 정정 사유는 상태와 관계없이 관리자가 고치지 않고 정정 증빙으로 정하지
-     * 않았으면 원천을 따른다. 원천이 공고에 딸린 행(일정 행 등)도 주는 기관이면 정제가 그 행을 먼저 맞추고, 원천을 따르지 않는 공고가 지키는
-     * 행이 원천과 달랐으면(keptRowsDiffer) 원천 검토로 알린다. 마지막에 원천 지문을 남겨, 관리자나 자동 공개가 확인한 원천과 같으면 원천 검토
-     * 표시를 다시 끈다. 값을 바꿨으면 true다(정정 사유는 세지 않는다).
-     */
+    /** 기관 원천 값을 관찰한다. 휴지통 공고는 바꾸지 않는다. 판단 규칙은 {@link SourceObservation#observe}에 있다. 값을 바꿨으면 true다. */
     public boolean observeSource(AgencyAnnouncementSnapshot source, boolean keptRowsDiffer) {
         if (adminDeleted) {
             return false;
         }
-        if (keptRowsDiffer) {
-            sourceObservation.requireReview();
-        }
-        boolean changed = followSource(source);
-        sourceObservation.observe(source.fingerprintValues());
-        return changed;
+        return sourceObservation.observe(this, source, keptRowsDiffer);
     }
 
-    private boolean followSource(AgencyAnnouncementSnapshot source) {
-        followCorrectionReason(source.correctionReason());
-        Set<BasicInfoField> differing = differingKnownBasicInfo(source);
-        boolean scheduleDiffers = source.schedule() != null && schedule().differsFromKnown(source.schedule());
-        if (!followsSource()) {
-            if (!differing.isEmpty() || scheduleDiffers) {
-                sourceObservation.requireReview();
-            }
-            return false;
+    /**
+     * 원천 관찰이 고른 기본정보 칸을 원천 값으로 바꾼다. switch 식이라 칸을 더하면 여기 대입을 쓰기 전에는 컴파일되지 않는다(문이면
+     * 빠진 칸을 알리지 않아 차이는 찾고 값은 바꾸지 않게 된다). {@link SourceObservation#observe}만 부른다.
+     */
+    void followBasicInfo(Set<SourceObservation.BasicInfoField> fields, AgencyAnnouncementSnapshot source) {
+        for (SourceObservation.BasicInfoField field : fields) {
+            Runnable follow = switch (field) {
+                case NAME -> () -> name = source.name();
+                case POSTED_DATE -> () -> postedDate = source.postedDate();
+                case ORIGINAL_URL -> () -> originalUrl = source.originalUrl();
+                case SUPPLY_TYPE -> () -> supplyType = source.supplyType();
+                case RECRUITMENT_TYPE -> () -> recruitmentType = source.recruitmentType();
+            };
+            follow.run();
         }
-        differing.forEach(field -> field.follow(this, source));
-        boolean scheduleChanged = followSchedule(source.schedule(), scheduleDiffers);
-        return scheduleChanged || !differing.isEmpty();
-    }
-
-    /** 원천이 알려 준(null·빈 값이 아닌) 기본정보 가운데 지금 값과 다른 칸. 원천이 모르는 값은 사람이 정한 값과 다르다고 보지 않는다. */
-    private Set<BasicInfoField> differingKnownBasicInfo(AgencyAnnouncementSnapshot source) {
-        Set<BasicInfoField> differing = EnumSet.noneOf(BasicInfoField.class);
-        for (BasicInfoField field : BasicInfoField.values()) {
-            if (field.differs(this, source)) {
-                differing.add(field);
-            }
-        }
-        return differing;
-    }
-
-    /** 일정을 주는 원천이면 일정을 묶음째 따른다. 관리자가 확인한 일정은 지키고 원천이 알려 준 날짜가 다르면 원천 확인을 켠다. */
-    private boolean followSchedule(AgencyAnnouncementSnapshot.Schedule source, boolean differsFromKnown) {
-        if (source == null) {
-            return false;
-        }
-        if (adminCorrection.protectsSchedule()) {
-            if (differsFromKnown) {
-                sourceObservation.requireReview();
-            }
-            return false;
-        }
-        return schedule().follow(source);
-    }
-
-    /** 원천이 주는 기본정보 칸. 칸마다 원천이 그 값을 알려 줬는지, 지금 값과 다른지, 따를 때 어떻게 바꾸는지를 한곳에 둔다. */
-    private enum BasicInfoField {
-        NAME {
-            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
-                return known(source.name()) && !source.name().equals(announcement.name);
-            }
-
-            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
-                announcement.name = source.name();
-            }
-        },
-        POSTED_DATE {
-            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
-                return source.postedDate() != null && !source.postedDate().equals(announcement.postedDate);
-            }
-
-            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
-                announcement.postedDate = source.postedDate();
-            }
-        },
-        ORIGINAL_URL {
-            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
-                return known(source.originalUrl()) && !source.originalUrl().equals(announcement.originalUrl);
-            }
-
-            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
-                announcement.originalUrl = source.originalUrl();
-            }
-        },
-        SUPPLY_TYPE {
-            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
-                return source.supplyType() != null && source.supplyType() != announcement.supplyType;
-            }
-
-            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
-                announcement.supplyType = source.supplyType();
-            }
-        },
-        RECRUITMENT_TYPE {
-            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
-                return source.recruitmentType() != null && source.recruitmentType() != announcement.recruitmentType;
-            }
-
-            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
-                announcement.recruitmentType = source.recruitmentType();
-            }
-        };
-
-        abstract boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source);
-
-        abstract void follow(Announcement announcement, AgencyAnnouncementSnapshot source);
-    }
-
-    private static boolean known(String value) {
-        return value != null && !value.isBlank();
     }
 
     /** 관리자가 고칠 수 없는 정정 사유는 관리자가 기본정보를 고치지 않고 정정 증빙으로 정하지 않았으면 원천이 준 값을 따른다. */
-    private void followCorrectionReason(String sourceCorrectionReason) {
+    void followCorrectionReason(String sourceCorrectionReason) {
         if (sourceCorrectionReason == null || !adminCorrection.followsSourceCorrectionReason()
                 || revisionEvidenceUrl != null) {
             return;
         }
         correctionCancellationReason = sourceCorrectionReason;
+    }
+
+    /** 관리자가 확인한 접수 일정이라 원천이 바꾸지 않는지. */
+    boolean protectsSchedule() {
+        return adminCorrection.protectsSchedule();
     }
 
     /**
@@ -535,7 +449,7 @@ public class Announcement {
         status = revisionType;
         previousAnnouncement = previous;
         previousSourceAnnouncementIdentifier = previous.getSourceAnnouncementIdentifier();
-        followedSource.recordPrevious(previous.followedSource());
+        sourceObservation.recordPreviousFollowedSource(previous.followedSource());
         return true;
     }
 
@@ -553,7 +467,7 @@ public class Announcement {
         return adminCorrection.isApplicationScheduleReviewed();
     }
 
-    public Instant getSupplyConfirmedAt() {
+    Instant getSupplyConfirmedAt() {
         return adminCorrection.getSupplyConfirmedAt();
     }
 
@@ -584,11 +498,11 @@ public class Announcement {
                 || previousSource.equals(correctedSource) || evidenceUrl == null || evidenceUrl.isBlank()) {
             throw new IllegalArgumentException("정정 공고 연결과 공식 근거가 필요합니다.");
         }
-        previous.followedSource.confirm(previousSource);
-        followedSource.confirm(correctedSource);
+        previous.sourceObservation.confirmFollowedSource(previousSource);
+        sourceObservation.confirmFollowedSource(correctedSource);
         previousAnnouncement = previous;
         previousSourceAnnouncementIdentifier = previous.getSourceAnnouncementIdentifier();
-        followedSource.recordPrevious(previousSource);
+        sourceObservation.recordPreviousFollowedSource(previousSource);
         revisionEvidenceUrl = evidenceUrl;
         correctionCancellationReason = reason;
         status = AnnouncementPublicationType.CORRECTION;
@@ -628,7 +542,7 @@ public class Announcement {
         if (adminDeleted) {
             throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");
         }
-        if (followedSource.isConfirmed() && incoming.provider() != provider) {
+        if (sourceObservation.isFollowedSourceConfirmed() && incoming.provider() != provider) {
             throw new IllegalArgumentException("원천 확인된 공고의 공급기관은 변경할 수 없습니다.");
         }
         if (adminCorrection.protectsSchedule() && !schedule().samePeriodAs(incoming.schedule())) {
@@ -666,7 +580,7 @@ public class Announcement {
      * 모든 값을 정해 공고를 만든다. 운영 코드는 {@link #register}·{@link #createFromSource}로 만들고, 이 팩토리는 이전 공고·경쟁률처럼
      * 다른 흐름이 정하는 값까지 한 번에 갖춘 공고가 필요한 테스트 픽스처가 쓴다.
      */
-    public static Announcement create(
+    static Announcement create(
             String sourceAnnouncementIdentifier,
             String previousSourceAnnouncementIdentifier,
             Announcement previousAnnouncement,

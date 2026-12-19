@@ -3,6 +3,7 @@ package com.toadzip.backend.correction.extraction.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput;
 import com.toadzip.backend.housing.domain.AgencyCode;
@@ -41,7 +42,7 @@ class PdfExtractionInputsIntegrationTest {
     }
 
     private Announcement announcement(String identifier, AgencyCode provider) {
-        return announcements.saveAndFlush(Announcement.createUnconfirmed(identifier, "입주자 모집공고", provider,
+        return announcements.saveAndFlush(AnnouncementFixture.unconfirmed(identifier, "입주자 모집공고", provider,
                 LocalDate.of(2026, 7, 10), "https://example.com/" + identifier));
     }
 }

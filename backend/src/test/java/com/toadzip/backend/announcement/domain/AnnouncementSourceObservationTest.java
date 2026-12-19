@@ -1,9 +1,8 @@
 package com.toadzip.backend.announcement.domain;
 
-import static com.toadzip.backend.announcement.fixture.AnnouncementFixture.announcement;
+import static com.toadzip.backend.announcement.domain.AnnouncementFixture.announcement;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.time.Instant;
 import java.time.LocalDate;

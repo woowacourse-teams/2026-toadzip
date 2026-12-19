@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
  * 없으므로 PDF 보정에 맡긴다.
  */
 @Component
-public class ShAnnouncementBodyParser {
+class ShAnnouncementBodyParser {
 
     private static final Pattern APPLICATION = label("인터넷\\s*접수\\s*:|청약\\s*접수일\\s*:|\\[인터넷청약\\]");
     private static final Pattern WINNER = label("(?:당첨자\\s*발표일?|예비입주자\\s*발표)\\s*:");
