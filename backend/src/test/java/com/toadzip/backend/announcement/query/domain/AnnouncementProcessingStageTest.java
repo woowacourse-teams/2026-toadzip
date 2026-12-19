@@ -1,4 +1,4 @@
-package com.toadzip.backend.announcement.domain;
+package com.toadzip.backend.announcement.query.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

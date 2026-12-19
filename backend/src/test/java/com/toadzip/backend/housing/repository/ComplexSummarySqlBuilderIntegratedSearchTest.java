@@ -2,12 +2,12 @@ package com.toadzip.backend.housing.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.housing.domain.ComplexSort;
 import com.toadzip.backend.housing.domain.MapBounds;
 

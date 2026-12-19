@@ -1,4 +1,4 @@
-package com.toadzip.backend.announcement.domain;
+package com.toadzip.backend.announcement.query.domain;
 
 /**
  * 공고가 공고 목록의 어느 탭에 보이는지. 공고 상세 주소로 들어온 화면이 그 탭을 펼칠 때 쓴다.

@@ -1,4 +1,4 @@
-package com.toadzip.backend.announcement.domain;
+package com.toadzip.backend.announcement.query.domain;
 
 public enum AnnouncementSort {
     LATEST,

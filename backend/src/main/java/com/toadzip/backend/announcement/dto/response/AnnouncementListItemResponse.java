@@ -1,8 +1,8 @@
 package com.toadzip.backend.announcement.dto.response;
 
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.math.BigDecimal;
 import java.time.LocalDate;

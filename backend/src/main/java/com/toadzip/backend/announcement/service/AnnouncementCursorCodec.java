@@ -1,7 +1,7 @@
 package com.toadzip.backend.announcement.service;
 
-import com.toadzip.backend.announcement.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementCursorException;
+import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;

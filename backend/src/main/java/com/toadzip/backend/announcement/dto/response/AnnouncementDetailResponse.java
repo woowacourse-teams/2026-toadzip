@@ -1,9 +1,9 @@
 package com.toadzip.backend.announcement.dto.response;
 
-import com.toadzip.backend.announcement.domain.AnnouncementListPhase;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
+import com.toadzip.backend.announcement.query.domain.AnnouncementListPhase;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
 import java.util.List;

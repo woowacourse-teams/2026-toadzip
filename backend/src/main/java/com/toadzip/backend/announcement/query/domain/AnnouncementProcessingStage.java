@@ -1,4 +1,4 @@
-package com.toadzip.backend.announcement.domain;
+package com.toadzip.backend.announcement.query.domain;
 
 import java.util.List;
 
