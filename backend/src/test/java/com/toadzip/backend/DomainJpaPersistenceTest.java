@@ -33,7 +33,6 @@ import com.toadzip.backend.interest.domain.FavoriteAnnouncement;
 import com.toadzip.backend.interest.domain.FavoriteHousingComplex;
 import com.toadzip.backend.interest.domain.FavoriteRegion;
 import com.toadzip.backend.user.domain.User;
-import com.toadzip.backend.user.domain.UserEligibilityInfo;
 import com.toadzip.backend.user.domain.UserPlace;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -125,7 +124,6 @@ class DomainJpaPersistenceTest {
 
     @ParameterizedTest
     @CsvSource({
-            "user_eligibility_infos, user_id, NO",
             "user_places, user_id, NO",
             "favorite_announcements, user_id, NO",
             "favorite_announcements, announcement_id, NO",
@@ -204,9 +202,7 @@ class DomainJpaPersistenceTest {
         User user = createUser();
         entityManager.persist(user);
 
-        UserEligibilityInfo userEligibilityInfo = createUserEligibilityInfo(user);
         UserPlace userPlace = createUserPlace(user);
-        entityManager.persist(userEligibilityInfo);
         entityManager.persist(userPlace);
 
         HousingComplex housingComplex = createHousingComplex();
@@ -289,7 +285,6 @@ class DomainJpaPersistenceTest {
 
         entityManager.clear();
 
-        UserEligibilityInfo foundUserEligibilityInfo = entityManager.find(UserEligibilityInfo.class, userId);
         UserPlace foundUserPlace = entityManager.find(UserPlace.class, userPlaceId);
         HousingType foundHousingType = entityManager.find(HousingType.class, housingTypeId);
         Announcement foundCorrectedAnnouncement = entityManager.find(Announcement.class, correctedAnnouncementId);
@@ -315,8 +310,6 @@ class DomainJpaPersistenceTest {
         FavoriteRegion foundFavoriteRegion = entityManager.find(FavoriteRegion.class, favoriteRegionId);
 
         assertAll(
-                () -> assertEquals(userId, foundUserEligibilityInfo.getUserId()),
-                () -> assertEquals(userId, foundUserEligibilityInfo.getUser().getId()),
                 () -> assertEquals(userId, foundUserPlace.getUser().getId()),
                 () -> assertEquals(0, new BigDecimal("37.5665").compareTo(foundUserPlace.getLatitude())),
                 () -> assertEquals(0, new BigDecimal("126.9780").compareTo(foundUserPlace.getLongitude())),
@@ -522,38 +515,6 @@ class DomainJpaPersistenceTest {
 
     private User createUser() {
         return User.create("login-id", LocalDateTime.of(2026, 8, 19, 12, 0));
-    }
-
-    private UserEligibilityInfo createUserEligibilityInfo(User user) {
-        BigDecimal income = new BigDecimal("3000000");
-        return UserEligibilityInfo.create(
-                user,
-                LocalDate.of(1995, 5, 10),
-                "서울특별시",
-                true,
-                3,
-                false,
-                true,
-                "기혼",
-                LocalDate.of(2024, 3, 1),
-                new BigDecimal("2500000"),
-                1,
-                false,
-                true,
-                income,
-                new BigDecimal("5500000"),
-                new BigDecimal("6000000"),
-                new BigDecimal("150000000"),
-                new BigDecimal("20000000"),
-                true,
-                LocalDate.of(2020, 1, 15),
-                36,
-                false,
-                false,
-                false,
-                false,
-                LocalDate.of(2026, 2, 1)
-        );
     }
 
     private UserPlace createUserPlace(User user) {
