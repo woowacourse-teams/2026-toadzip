@@ -15,13 +15,13 @@ import org.hibernate.annotations.ColumnDefault;
  * 이미 확인한 차이는 원천이 다시 바뀔 때까지 다시 알리지 않는다.
  */
 @Embeddable
-public class SourceObservation {
+class SourceObservation {
 
     @Column(nullable = false)
     @ColumnDefault("false")
     private boolean sourceReviewRequired;
 
-    /** 마지막 정제가 본 기관 원천(기본 정보·LH 일정)의 지문이다. */
+    /** 마지막 정제가 본 기관 원천(기본 정보·원천 행)의 지문이다. */
     @Column(length = 64)
     private String sourceFingerprint;
 

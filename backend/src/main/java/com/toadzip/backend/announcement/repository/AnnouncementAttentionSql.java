@@ -1,6 +1,6 @@
 package com.toadzip.backend.announcement.repository;
 
-public final class AnnouncementAttentionSql {
+final class AnnouncementAttentionSql {
     private AnnouncementAttentionSql() { }
 
     public static String scheduleMissing(String alias) {

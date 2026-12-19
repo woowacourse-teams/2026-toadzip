@@ -7,7 +7,6 @@ import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetInput;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import com.toadzip.backend.announcement.supply.repository.SupplyRowRepository;
-import com.toadzip.backend.correction.apply.service.SupplySheetPlan;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
@@ -117,16 +116,16 @@ public class AnnouncementComplexAdminLinks {
     /**
      * 공고 단지가 없는 정본 행이 생기지 않게 저장할 주택형마다 공고 단지를 정한다. 공고 단지를 고르지 않은 주택형은 (공고, 단지명)의
      * 공고 단지를 찾거나 만든다. 주택형이 고른 단지가 있고 그 공고 단지가 아직 단지에 이어지지 않았으면 그 단지로 관리자 연결한다.
-     * 이번 관리자 연결(plan.links)이 정하는 공고 단지는 {@link #apply}가 잇는다. 돌려주는 값은 주택형 key별 공고 단지 ID다. 고른 단지와
+     * 이번 관리자 연결(links)이 정하는 공고 단지는 {@link #apply}가 잇는다. 돌려주는 값은 주택형 key별 공고 단지 ID다. 고른 단지와
      * 다른 단지에 이어진 공고 단지는 계획({@code SupplySheetPlanner})이 막는다. 공고 단지를 새로 만들 때는 이름이 같은 PDF 단지(pdfComplexes)의
      * 주소·세대수를 담는다. 이미 있는 공고 단지의 값은 바꾸지 않는다.
      */
-    public Map<String, Long> ensure(Announcement announcement, SupplySheetPlan plan,
-            List<SupplySheetInput.Complex> pdfComplexes, String actor) {
+    public Map<String, Long> ensure(Announcement announcement, List<SupplySheetView.HousingType> after,
+            List<Plan> links, List<SupplySheetInput.Complex> pdfComplexes, String actor) {
         var own = new ArrayList<>(announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement));
-        var planned = plan.links().stream().map(link -> link.target().getId()).collect(Collectors.toSet());
+        var planned = links.stream().map(link -> link.target().getId()).collect(Collectors.toSet());
         Map<String, Long> result = new LinkedHashMap<>();
-        for (var type : plan.after().housingTypes()) {
+        for (var type : after) {
             var target = type.announcementComplexId() == null
                     ? findOrCreate(announcement, own, type.complexName(), pdfComplexes)
                     : own.stream().filter(complex -> complex.getId().equals(type.announcementComplexId())).findFirst()
@@ -145,13 +144,13 @@ public class AnnouncementComplexAdminLinks {
      * 잇지 않는다). 저장 전에 단지가 있던 주택형이 하나라도 있던 공고 단지만 본다. 처음부터 단지 없던 주택형만 있는 공고 단지는 관리자가
      * 비운 것이 아니라서 건드리지 않는다. announcementComplexIds는 {@link #ensure}가 정한 주택형 key별 공고 단지 ID다.
      */
-    public void unlinkEmptied(Announcement announcement, SupplySheetPlan plan, Map<String, Long> announcementComplexIds,
-            String actor) {
-        Set<Long> linkedBefore = plan.before().housingTypes().stream()
+    public void unlinkEmptied(Announcement announcement, List<SupplySheetView.HousingType> typesBefore,
+            List<SupplySheetView.HousingType> typesAfter, Map<String, Long> announcementComplexIds, String actor) {
+        Set<Long> linkedBefore = typesBefore.stream()
                 .filter(type -> type.housingComplexId() != null && type.announcementComplexId() != null)
                 .map(SupplySheetView.HousingType::announcementComplexId).collect(Collectors.toSet());
         Map<Long, Boolean> anyLinkedType = new LinkedHashMap<>();
-        plan.after().housingTypes().forEach(type -> anyLinkedType.merge(announcementComplexIds.get(type.key()),
+        typesAfter.forEach(type -> anyLinkedType.merge(announcementComplexIds.get(type.key()),
                 type.housingComplexId() != null, Boolean::logicalOr));
         for (var target : announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement)) {
             if (target.getHousingComplex() == null || !linkedBefore.contains(target.getId())

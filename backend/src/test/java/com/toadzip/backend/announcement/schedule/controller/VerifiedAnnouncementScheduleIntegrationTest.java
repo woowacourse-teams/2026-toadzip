@@ -290,7 +290,8 @@ class VerifiedAnnouncementScheduleIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].publicationType").value("CORRECTION"));
         mvc.perform(get("/api/v1/announcements/{id}", correction.getId()))
                 .andExpect(jsonPath("$.data.revision.previousAnnouncementId").value(previous.getId()))
-                .andExpect(jsonPath("$.data.revision.correctedPanId").value("2015122300020856"));
+                .andExpect(jsonPath("$.data.revision.previousSourceKey").value("LH:2015122300020681"))
+                .andExpect(jsonPath("$.data.revision.correctedSourceKey").value("LH:2015122300020856"));
         mvc.perform(get("/api/v1/announcements/{id}", previous.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.attachments[0].attachmentId").value(manual.getId()));
@@ -307,7 +308,7 @@ class VerifiedAnnouncementScheduleIntegrationTest {
         assertThat(correction.observeSource(new AgencyAnnouncementSnapshot("재수집 공고", LocalDate.of(2026, 9, 1),
                 correction.getOriginalUrl(), RentalType.NATIONAL_RENTAL, RecruitmentType.WAITLIST,
                 new AgencyAnnouncementSnapshot.Schedule(LocalDate.of(2026, 9, 21), LocalDate.of(2026, 12, 31),
-                        LocalDate.of(2026, 12, 31)), null, List.of()))).isFalse();
+                        LocalDate.of(2026, 12, 31)), null, List.of()), false)).isFalse();
         assertThat(correction.isSourceReviewRequired()).isTrue();
         entityManager.flush();
         entityManager.clear();

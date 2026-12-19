@@ -1,4 +1,4 @@
-package com.toadzip.backend.announcement.controller;
+package com.toadzip.backend.announcement.complex.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;

@@ -1,18 +1,11 @@
-package com.toadzip.backend.announcement.service;
+package com.toadzip.backend.announcement.supply.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
-import com.toadzip.backend.announcement.supply.domain.LeaseTerms;
-import com.toadzip.backend.announcement.supply.domain.SourceSupplySheet;
-import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyQuota.Kind;
-import com.toadzip.backend.announcement.supply.domain.SupplyRow;
-import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
-import com.toadzip.backend.announcement.supply.domain.SupplySheet;
-import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Cell;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Quota;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Target;

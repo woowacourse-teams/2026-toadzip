@@ -148,7 +148,7 @@ class LhAnnouncementRefinementIntegrationTest {
         // 정제는 주택형을 만들지 않는다. LH 면적은 함께 모집하는 면적 중 하나라 PDF 보정이 확인할 때 만든다.
         assertThat(types.count()).isEqualTo(typeCount);
         long id = computeInTransaction(() -> {
-            Announcement announcement = announcements.findAllFollowingLhPan("P1").getFirst();
+            Announcement announcement = followingLhPan("P1").getFirst();
             assertThat(announcement.getSourceAnnouncementIdentifier()).isEqualTo("LH:P1");
             assertThat(announcement.origin()).isEqualTo("LH_SOURCE");
             assertThat(announcement.isSupplyConfirmed()).isFalse();
@@ -199,7 +199,7 @@ class LhAnnouncementRefinementIntegrationTest {
 
         assertThat(report.created()).isOne();
         assertThat(report.failed()).isZero();
-        long id = announcements.findAllFollowingLhPan("P1").getFirst().getId();
+        long id = followingLhPan("P1").getFirst().getId();
         assertThat(jdbc.sql("SELECT count(*) FROM announcement_reception_places WHERE announcement_id = :id")
                 .param("id", id).query(Long.class).single()).isZero();
         assertThat(publicDetail(id).receptionPlaces()).isEmpty();
@@ -210,7 +210,7 @@ class LhAnnouncementRefinementIntegrationTest {
         publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
         details("P1", "동탄 행복주택 단지", ADDRESS);
         refinement.refineAll();
-        long id = announcements.findAllFollowingLhPan("P1").getFirst().getId();
+        long id = followingLhPan("P1").getFirst().getId();
         assertThat(linkedComplexIds(id)).containsExactly(complex.getId());
 
         // LH가 상세에서 이 단지를 빼고 다른 단지만 남긴다. 빠진 준비 단지는 원천에 없는 단지가 되어 더는 잇지 않는다.
@@ -227,12 +227,12 @@ class LhAnnouncementRefinementIntegrationTest {
         refinement.refineAll();
         // 공급 수집을 지우기 전에는 공급 원천에만 나온 단지명도 주소 없는 준비 단지로 만들었다.
         inTransaction(() -> agencyComplexes.save(AgencyComplex.observe(
-                announcements.findAllFollowingLhPan("P1").getFirst(), "공급 원천에만 있던 단지", null, null)));
+                followingLhPan("P1").getFirst(), "공급 원천에만 있던 단지", null, null)));
 
         assertThat(refinement.refineAll().failed()).isZero();
 
         inTransaction(() -> assertThat(agencyComplexes.findAllByAnnouncementOrderByIdAsc(
-                        announcements.findAllFollowingLhPan("P1").getFirst()))
+                        followingLhPan("P1").getFirst()))
                 .extracting(AgencyComplex::getSourceComplexName, AgencyComplex::isPresentInSource)
                 .containsExactly(tuple("동탄 행복주택 단지", true), tuple("공급 원천에만 있던 단지", false)));
     }
@@ -254,14 +254,14 @@ class LhAnnouncementRefinementIntegrationTest {
                 .isEqualTo(new AnnouncementRefinementReport(3, 1, 0, 0, 0, 0, Map.of("SOURCES_MISSING", 1), 0, 0, 1,
                         List.of(), new AnnouncementRefinementReport.ComplexCounts(1, 0, 0, 0, 1, 0)));
         assertThat(report.failures()).hasSize(1);
-        assertThat(announcements.findAllFollowingLhPan("P2")).isEmpty();
+        assertThat(followingLhPan("P2")).isEmpty();
         assertThat(refinementFailures()).containsExactly(Map.of("source_announcement_key", "LH:P2",
                 "reason", "SOURCE_REFINEMENT_FAILED", "status", "PENDING"));
 
         reset(scheduleWriter);
         refinement.refineAll();
 
-        assertThat(announcements.findAllFollowingLhPan("P2")).hasSize(1);
+        assertThat(followingLhPan("P2")).hasSize(1);
         assertThat(refinementFailures()).containsExactly(Map.of("source_announcement_key", "LH:P2",
                 "reason", "SOURCE_REFINEMENT_FAILED", "status", "RESOLVED"));
     }
@@ -285,7 +285,7 @@ class LhAnnouncementRefinementIntegrationTest {
 
         assertThat(report.created()).isEqualTo(2);
         assertThat(report.failed()).isOne();
-        assertThat(announcements.findAllFollowingLhPan("P2")).isEmpty();
+        assertThat(followingLhPan("P2")).isEmpty();
         assertThat(jdbc.sql("SELECT source_complex_name FROM agency_complexes ORDER BY id").query(String.class).list())
                 .containsExactly("동탄 행복주택 단지", "동탄2 행복주택 단지");
         assertThat(report.agencyComplexes())
@@ -308,7 +308,7 @@ class LhAnnouncementRefinementIntegrationTest {
         refinement.refineAll();
 
         long id = computeInTransaction(() -> {
-            Announcement announcement = announcements.findAllFollowingLhPan("P1").getFirst();
+            Announcement announcement = followingLhPan("P1").getFirst();
             assertThat(agencyComplexes.findAllByAnnouncementOrderByIdAsc(announcement)).singleElement()
                     .satisfies(found -> assertThat(found.getHousingComplex()).isNull());
             return announcement.getId();
@@ -334,7 +334,7 @@ class LhAnnouncementRefinementIntegrationTest {
         assertThat(report.created()).isZero();
         assertThat(report.reviewRequired()).isOne();
         inTransaction(() -> {
-            Announcement adopted = announcements.findAllFollowingLhPan("P1").getFirst();
+            Announcement adopted = followingLhPan("P1").getFirst();
             assertThat(adopted.getId()).isEqualTo(existingId);
             assertThat(agencyComplexes.findAllByAnnouncementOrderByIdAsc(adopted)).singleElement()
                     .satisfies(found -> assertThat(found.linkedComplex().getId()).isEqualTo(complex.getId()));
@@ -349,7 +349,7 @@ class LhAnnouncementRefinementIntegrationTest {
                     .sourceAnnouncementIdentifier("LH:P1").name("마이홈 공고").supplyType(RentalType.HAPPY_HOUSING)
                     .postedDate(today().minusDays(30)).applicationPeriod(today().minusDays(20), today().minusDays(10))
                     .winnerAnnouncementDate(today().plusDays(10)).originalUrl("https://example.com/a").build());
-            existing.recordAdminSupplyChange(FIXED_NOW);
+            existing.recordAdminChange(FIXED_NOW);
             SupplyRow corrected = SupplyRowSeed.create(entities, existing, complex, area59, 0, "동탄 행복주택", "공고문 59",
                     "1111010100100010000", null, SupplyCategory.NEW_SUPPLY);
             ReflectionTestUtils.setField(corrected, "adminModified", true);
@@ -398,7 +398,7 @@ class LhAnnouncementRefinementIntegrationTest {
         // 원공고와 정정공고 모두 미확정으로 들어와 정제는 알리지 않는다.
         verify(outbox, never()).appendNewAnnouncement(any(Announcement.class));
         inTransaction(() -> {
-            Announcement revision = announcements.findAllFollowingLhPan("P0").getFirst();
+            Announcement revision = followingLhPan("P0").getFirst();
             assertThat(revision.getStatus()).isEqualTo(AnnouncementPublicationType.CORRECTION);
             assertThat(revision.getPreviousAnnouncement().followedSource()).isEqualTo(SourceKey.of(AgencyCode.LH, "P1"));
             assertThat(agencyComplexes.findAllByAnnouncementOrderByIdAsc(revision)).singleElement()
@@ -414,7 +414,7 @@ class LhAnnouncementRefinementIntegrationTest {
         publish("P2", "[정정공고] 동탄 행복주택 입주자 모집", today().minusDays(3));
         details("P2", "동탄 행복주택 단지", ADDRESS);
         refinement.refineAll();
-        inTransaction(() -> announcements.findAllFollowingLhPan("P2").getFirst().moveToTrash(FIXED_NOW));
+        inTransaction(() -> followingLhPan("P2").getFirst().moveToTrash(FIXED_NOW));
         publish("P3", "[정정공고] 동탄 행복주택 입주자 모집", today().minusDays(1));
         details("P3", "동탄 행복주택 단지", ADDRESS);
 
@@ -422,7 +422,7 @@ class LhAnnouncementRefinementIntegrationTest {
 
         assertThat(report.failed()).isZero();
         assertThat(report.revisionsUnlinked()).isOne();
-        inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P3").getFirst()
+        inTransaction(() -> assertThat(followingLhPan("P3").getFirst()
                 .getPreviousAnnouncement()).isNull());
     }
 
@@ -441,7 +441,7 @@ class LhAnnouncementRefinementIntegrationTest {
         AnnouncementRefinementReport report = refinement.refineAll();
 
         assertThat(report.revisionsLinked()).isOne();
-        inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P1").getFirst()
+        inTransaction(() -> assertThat(followingLhPan("P1").getFirst()
                 .getPreviousAnnouncement().getId()).isEqualTo(originalId));
     }
 
@@ -460,7 +460,7 @@ class LhAnnouncementRefinementIntegrationTest {
 
         assertThat(report.revisionsLinked()).isZero();
         assertThat(report.revisionsUnlinked()).isOne();
-        inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P1").getFirst()
+        inTransaction(() -> assertThat(followingLhPan("P1").getFirst()
                 .getPreviousAnnouncement()).isNull());
     }
 
@@ -479,7 +479,7 @@ class LhAnnouncementRefinementIntegrationTest {
         assertThat(report.targetCount()).isOne();
         assertThat(report.held()).containsExactly(Map.entry("UNTRANSLATABLE", 1));
         assertThat(report.failed()).isZero();
-        assertThat(announcements.findAllFollowingLhPan("P1")).isEmpty();
+        assertThat(followingLhPan("P1")).isEmpty();
         assertThat(refinementFailures()).isEmpty();
     }
 
@@ -494,7 +494,7 @@ class LhAnnouncementRefinementIntegrationTest {
         AnnouncementRefinementReport report = refinement.refineAll();
 
         assertThat(report.revisionsLinked()).isOne();
-        inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P2").getFirst().getPreviousAnnouncement()
+        inTransaction(() -> assertThat(followingLhPan("P2").getFirst().getPreviousAnnouncement()
                 .followedSource()).isEqualTo(SourceKey.of(AgencyCode.LH, "P1")));
     }
 
@@ -508,7 +508,7 @@ class LhAnnouncementRefinementIntegrationTest {
 
         // 정정공고 묶음이 먼저 끝나면 이어 갈 원공고가 없다.
         run.refineBundle(List.of("P0"), List.of(sourceKeyOf("P0")));
-        inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P0").getFirst()
+        inTransaction(() -> assertThat(followingLhPan("P0").getFirst()
                 .getPreviousAnnouncement()).isNull());
         run.refineBundle(List.of("P1"), List.of(sourceKeyOf("P1")));
         run.finish(Instant.MAX, List.of("P0", "P1"), true);
@@ -521,7 +521,7 @@ class LhAnnouncementRefinementIntegrationTest {
         assertThat(report.created()).isEqualTo(2);
         assertThat(report.agencyComplexes().inherited()).isOne();
         verify(outbox, never()).appendNewAnnouncement(any(Announcement.class));
-        inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P0").getFirst()
+        inTransaction(() -> assertThat(followingLhPan("P0").getFirst()
                 .getPreviousAnnouncement().followedSource()).isEqualTo(SourceKey.of(AgencyCode.LH, "P1")));
     }
 
@@ -542,8 +542,8 @@ class LhAnnouncementRefinementIntegrationTest {
         refinement.refineAll();
 
         inTransaction(() -> {
-            Announcement firstRevision = announcements.findAllFollowingLhPan(first).getFirst();
-            Announcement secondRevision = announcements.findAllFollowingLhPan(second).getFirst();
+            Announcement firstRevision = followingLhPan(first).getFirst();
+            Announcement secondRevision = followingLhPan(second).getFirst();
             assertThat(secondRevision.getPreviousAnnouncement().getId()).isEqualTo(firstRevision.getId());
             assertThat(firstRevision.getPreviousAnnouncement()).isNull();
         });
@@ -571,7 +571,7 @@ class LhAnnouncementRefinementIntegrationTest {
 
         assertThat(report.created()).isZero();
         assertThat(report.trashed()).isOne();
-        assertThat(announcements.findAllFollowingLhPan("P1")).singleElement()
+        assertThat(followingLhPan("P1")).singleElement()
                 .satisfies(found -> assertThat(found.isAdminDeleted()).isTrue());
     }
 
@@ -584,7 +584,7 @@ class LhAnnouncementRefinementIntegrationTest {
         HousingComplex other = complex("동탄 행복주택 2단지", "complex-2", "경기도 화성시 동탄대로 200", "HAPPY_HOUSING");
         boolean comparisonTables = ensureComparisonTables();
         try {
-            long id = announcements.findAllFollowingLhPan("P1").getFirst().getId();
+            long id = followingLhPan("P1").getFirst().getId();
             var before = supplyCorrections.workspace(id);
             // 정제가 만든 단지는 준비 단지이고, 정본 공고 단지는 공고문으로 확정할 때 생긴다.
             assertThat(before.announcementComplexes()).isEmpty();
@@ -638,7 +638,7 @@ class LhAnnouncementRefinementIntegrationTest {
         publish("P2", "오산 행복주택 입주자 모집", today().minusDays(1));
         details("P2", "오산 행복주택 단지", "경기도 오산시 1");
         refinement.refineAll();
-        inTransaction(() -> announcements.findAllFollowingLhPan("P2").getFirst()
+        inTransaction(() -> followingLhPan("P2").getFirst()
                 .confirmApplicationPeriod(today().plusDays(1), today().plusDays(5)));
 
         details("P1", "동탄 행복주택 단지", ADDRESS, "별도 안내");
@@ -646,9 +646,9 @@ class LhAnnouncementRefinementIntegrationTest {
         assertThat(refinement.refineAll().failed()).isZero();
 
         inTransaction(() -> {
-            Announcement untouched = announcements.findAllFollowingLhPan("P1").getFirst();
+            Announcement untouched = followingLhPan("P1").getFirst();
             assertThat(untouched.getApplicationStartDate()).isNull();
-            Announcement reviewed = announcements.findAllFollowingLhPan("P2").getFirst();
+            Announcement reviewed = followingLhPan("P2").getFirst();
             assertThat(reviewed.getApplicationStartDate()).isEqualTo(today().plusDays(1));
             assertThat(reviewed.isSourceReviewRequired()).isFalse();
         });
@@ -675,6 +675,44 @@ class LhAnnouncementRefinementIntegrationTest {
         assertThat(rowsBefore).isNotEmpty();
 
         details("P1", "동탄 행복주택 단지", ADDRESS, today().plusDays(2).format(COMPACT_DATE));
+        assertThat(refinement.refineAll().failed()).isZero();
+
+        inTransaction(() -> {
+            Announcement announcement = announcements.findById(id).orElseThrow();
+            assertThat(announcement.getApplicationStartDate()).isEqualTo(today().plusDays(1));
+            assertThat(announcement.isSourceReviewRequired()).isTrue();
+        });
+        assertThat(scheduleRows(id)).isEqualTo(rowsBefore);
+    }
+
+    /**
+     * 접수 기간·발표일은 그대로이고 원천 일정 행만 바뀌어도(다른 단지의 일정 행이 더해짐) 확정·확정 대기 공고는 일정 행을 지키고 원천 확인을
+     * 켠다. 공고 값은 원천과 같으므로 일정 행을 맞춘 결과(지키는 행이 원천과 다름)가 원천 관찰에 넘어가야만 켜진다.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"CONFIRMED", "CONFIRMED_PENDING"})
+    void 확정_공고는_접수_기간이_같아도_원천_일정_행만_바뀌면_일정_행을_지키고_원천_확인을_켠다(String lifecycle) {
+        publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
+        details("P1", "동탄 행복주택 단지", ADDRESS);
+        refinement.refineAll();
+        jdbc.sql("""
+                UPDATE announcements SET lifecycle_state = :lifecycle,
+                    supply_type = coalesce(supply_type, 'HAPPY_HOUSING'), recruitment_type = coalesce(recruitment_type, 'NEW')
+                WHERE followed_source_key = 'LH:P1'
+                """).param("lifecycle", lifecycle).update();
+        long id = jdbc.sql("SELECT id FROM announcements WHERE followed_source_key = 'LH:P1'").query(Long.class)
+                .single();
+        List<String> rowsBefore = scheduleRows(id);
+        assertThat(rowsBefore).isNotEmpty();
+        inTransaction(() -> assertThat(announcements.findById(id).orElseThrow().isSourceReviewRequired()).isFalse());
+
+        String start = today().plusDays(1).format(COMPACT_DATE);
+        List<LhAnnouncementDetailSourceView> rows = new ArrayList<>(detailRows("P1", "동탄 행복주택 단지", ADDRESS, start));
+        rows.add(LhSourceViews.detail(2, "P1", new LhAnnouncementDetailSourceSnapshot("SCHEDULE", "동탄 행복주택 2단지",
+                null, null, null, null, null, null, null, null, start, today().plusDays(3).format(COMPACT_DATE),
+                today().plusDays(20).format(COMPACT_DATE), null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null)));
+        lhStorage.replaceDetails("P1", request("P1").requestDescription(), rows);
         assertThat(refinement.refineAll().failed()).isZero();
 
         inTransaction(() -> {
@@ -816,5 +854,10 @@ class LhAnnouncementRefinementIntegrationTest {
 
     private void inTransaction(Runnable action) {
         transactions.executeWithoutResult(status -> action.run());
+    }
+
+    /** 그 LH 공고 ID를 원천 키로 따르는 공고. */
+    private List<Announcement> followingLhPan(String panId) {
+        return announcements.findAllFollowing(SourceKey.of(AgencyCode.LH, panId).value());
     }
 }

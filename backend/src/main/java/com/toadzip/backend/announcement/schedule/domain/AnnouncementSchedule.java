@@ -202,9 +202,10 @@ public class AnnouncementSchedule {
         }
     }
 
-    private void validatePeriod(LocalDateTime startAt, LocalDateTime endAt) {
+    /** 일정 종료는 시작보다 빠를 수 없다. 일정을 만들거나 고치기 전에 확인하는 쪽(PDF 보정 미리보기)도 같은 규칙을 쓴다. */
+    public static void validatePeriod(LocalDateTime startAt, LocalDateTime endAt) {
         if (endAt.isBefore(startAt)) {
-            throw new IllegalArgumentException("일정 종료일시는 시작일시보다 빠를 수 없다.");
+            throw new IllegalArgumentException("일정 종료가 시작보다 빠릅니다.");
         }
     }
 }

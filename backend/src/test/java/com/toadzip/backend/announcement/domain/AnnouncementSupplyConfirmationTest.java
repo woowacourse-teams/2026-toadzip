@@ -19,21 +19,11 @@ class AnnouncementSupplyConfirmationTest {
 
     @Test
     void 정본_확정은_공급표_쓰기만_하고_관리자_저장_표시는_확정하지_않는다() {
-        Announcement schedule = announcement("LH:21026");
-        schedule.recordAdminScheduleChange(FIXED_NOW);
-        assertThat(schedule.isSupplyConfirmed()).isFalse();
-        assertThat(schedule.getAdminUpdatedAt()).isEqualTo(FIXED_NOW);
-
-        Announcement review = announcement("LH:21028");
-        review.recordAdminDocumentReview(FIXED_NOW);
-        assertThat(review.isSupplyConfirmed()).isFalse();
-        assertThat(review.getAdminUpdatedAt()).isEqualTo(FIXED_NOW);
-
         // 공급정보 저장은 공급표 쓰기(SupplySheetStore.replace)가 확정한다. 저장 표시만으로는 확정하지 않는다.
-        Announcement supply = announcement("LH:21027");
-        supply.recordAdminSupplyChange(FIXED_NOW);
-        assertThat(supply.isSupplyConfirmed()).isFalse();
-        assertThat(supply.getAdminUpdatedAt()).isEqualTo(FIXED_NOW);
+        Announcement announcement = announcement("LH:21026");
+        announcement.recordAdminChange(FIXED_NOW);
+        assertThat(announcement.isSupplyConfirmed()).isFalse();
+        assertThat(announcement.getAdminUpdatedAt()).isEqualTo(FIXED_NOW);
     }
 
     @Test

@@ -10,7 +10,7 @@ import org.hibernate.annotations.ColumnDefault;
  * 고쳤는지, 접수 일정을 확인했는지, 공고 공급표(정본)를 언제 확정했는지를 갖는다.
  */
 @Embeddable
-public class AdminCorrection {
+class AdminCorrection {
 
     /** 관리자가 기본정보 칸을 고쳤다. 이런 공고는 원천 정정 사유를 따르지 않고 정정공고로 자동으로 잇지 않는다. */
     @Column(nullable = false)
@@ -54,11 +54,6 @@ public class AdminCorrection {
 
     boolean isSupplyConfirmed() {
         return supplyConfirmedAt != null;
-    }
-
-    /** 사람이 값을 정하지 않았다(관리자 수정·정본 확정 없음). 자동 공개가 공고문으로 값을 정할 수 있는 공고다. */
-    boolean isUntouched() {
-        return !adminModified && !isSupplyConfirmed();
     }
 
     /** 원천 정정 사유를 따르는지. 관리자가 기본정보를 고친 공고는 관리자 값을 지킨다. */

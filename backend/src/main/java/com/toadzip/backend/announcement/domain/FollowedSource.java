@@ -8,7 +8,7 @@ import jakarta.persistence.Embeddable;
  * 공고 가운데 휴지통이 아닌 가장 작은 ID가 그 원천의 정제를 이어받는다. 공식 근거로 확인한 원천은 다른 원천으로 바꿀 수 없다.
  */
 @Embeddable
-public class FollowedSource {
+class FollowedSource {
 
     @Column(name = "followed_source_key", nullable = false)
     private String key;
@@ -45,7 +45,7 @@ public class FollowedSource {
     /** 공식 근거로 이 원천을 따른다고 확인한다. 이미 다른 원천을 확인했으면 바꿀 수 없다. */
     void confirm(SourceKey source) {
         if (confirmed && !key.equals(source.value())) {
-            throw new IllegalArgumentException("확인된 LH 공고 원천을 바꿀 수 없습니다.");
+            throw new IllegalArgumentException("확인된 공고 원천을 바꿀 수 없습니다.");
         }
         key = source.value();
         confirmed = true;

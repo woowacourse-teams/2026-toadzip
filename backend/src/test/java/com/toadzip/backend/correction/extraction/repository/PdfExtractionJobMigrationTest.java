@@ -1,4 +1,4 @@
-package com.toadzip.backend.announcement.repository;
+package com.toadzip.backend.correction.extraction.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

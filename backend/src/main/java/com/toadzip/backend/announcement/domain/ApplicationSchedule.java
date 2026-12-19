@@ -9,7 +9,7 @@ import java.util.Objects;
  * 원천 일정 받아들이기)을 갖는다. 세 칸이 모두 비면 JPA가 이 객체를 null로 읽으므로 공고는 {@link #empty()}로 대신한다.
  */
 @Embeddable
-public class ApplicationSchedule {
+class ApplicationSchedule {
 
     private LocalDate applicationStartDate;
 

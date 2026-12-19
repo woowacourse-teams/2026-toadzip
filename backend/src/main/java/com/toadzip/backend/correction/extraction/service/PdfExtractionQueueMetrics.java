@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
-public class PdfExtractionQueueMetrics {
+class PdfExtractionQueueMetrics {
     static final Duration REUSE = Duration.ofSeconds(10);
 
     private final PdfExtractionQueueService queue;

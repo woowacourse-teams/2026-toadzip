@@ -17,7 +17,7 @@ import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Selec
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Workspace;
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
 import com.toadzip.backend.correction.apply.service.PdfComplexLinking;
-import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.correction.publication.domain.PublicationHold;
 import com.toadzip.backend.housing.domain.HousingTypeAreas;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -204,8 +204,7 @@ class PublicationCorrection {
 
     /**
      * 공급표 단지명(PDF 단지)별 단지 찾기 결과. 보류하는 경우: 주소가 있는 개요 단지가 공급표에 없다, 정본 공고 단지 이름을 알 수 없다,
-     * 이름이 겹친다, LH가 아닌 기관의 공고다(관리자가 확정한다. 나중에 관리자 확정과 비교하도록 사유에 모든 단지의 규칙 제안을 적는다), LH 공고에서
-     * 정해지지 않은 단지가 있다(LINKED가 아님. 그런 단지를 모두 사유에 적는다).
+     * 이름이 겹친다, 정해지지 않은 단지가 있다(LINKED가 아님. 그런 단지를 모두 사유에 적는다). 기준은 기관마다 같다.
      */
     private Map<String, SupplyCorrection.ComplexResolution> pdfComplexes(Workspace workspace, JsonNode data,
             List<JsonNode> housingTypes, RentalType rentalType) {
@@ -220,28 +219,12 @@ class PublicationCorrection {
                 "정본 공고 단지 이름을 알 수 없습니다. 공급표에 단지명이 없고 공고문 개요에서도 찾지 못했습니다."));
         require(found.complexes().stream().map(SupplyCorrection.ComplexResolution::name).distinct().count()
                 == found.complexes().size(), "공고문 단지 이름이 겹칩니다. 단지를 확인하세요.");
-        var agency = workspace.detail().data().agencyCode();
-        if (agency != AgencyCode.LH) {
-            throw new PublicationHold(agency.name() + " 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: " + found.complexes().stream()
-                    .map(PublicationCorrection::proposal).collect(Collectors.joining(" / ")));
-        }
         var unlinked = found.complexes().stream().filter(resolution -> !linked(resolution))
                 .map(resolution -> resolution.name() + ": " + resolution.reason()).toList();
         require(unlinked.isEmpty(), String.join(" / ", unlinked));
         Map<String, SupplyCorrection.ComplexResolution> byName = new LinkedHashMap<>();
         found.complexes().forEach(resolution -> byName.put(resolution.sheetName(), resolution));
         return byName;
-    }
-
-    /**
-     * LH가 아닌 기관(SH·GH)의 단지는 마이홈 단지에만 있어 맞는지 알 수 없다. 관리자가 확정해야 공개한다(사용자 결정: 관리자 확인 후
-     * 공개). 새로 더하는 기관도 자동 연결을 켜기 전까지 여기에 든다.
-     * 나중에 관리자 확정과 비교해 자동 연결을 켤지 정하도록 모든 PDF 단지의 규칙 결과를 사유에 남긴다.
-     */
-    private static String proposal(SupplyCorrection.ComplexResolution resolution) {
-        return resolution.name() + " · " + (linked(resolution)
-                ? "규칙 제안: " + resolution.housingComplexName() + "(#" + resolution.housingComplexId() + ")"
-                : resolution.reason());
     }
 
     private static boolean linked(SupplyCorrection.ComplexResolution resolution) {
