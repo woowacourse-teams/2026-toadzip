@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.toadzip.backend.global.config.PostgresTestDatabases;
-import com.toadzip.backend.notification.domain.NotificationDelivery;
-import com.toadzip.backend.notification.domain.NotificationOutboxEvent;
-import com.toadzip.backend.notification.domain.NotificationPushDevice;
+import com.toadzip.backend.notification.delivery.domain.NotificationDelivery;
+import com.toadzip.backend.notification.delivery.domain.NotificationOutboxEvent;
+import com.toadzip.backend.notification.device.domain.NotificationPushDevice;
 import com.toadzip.backend.notification.domain.UserNotification;
 import java.sql.Connection;
 import java.sql.DriverManager;
