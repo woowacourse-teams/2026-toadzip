@@ -24,6 +24,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Target;
 import com.toadzip.backend.announcement.supply.domain.SupplyTargetGroup;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.notification.NotificationFixtures;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -63,7 +64,7 @@ class SupplySheetStoreIntegrationTest {
         fixtures = new NotificationFixtures(entities, jdbc);
         announcement = fixtures.announcement();
         housing = fixtures.complex("11140", "1114010100");
-        type55 = HousingType.createFromAnnouncement(housing, UUID.randomUUID().toString(), "55A", new BigDecimal("55.1200"),
+        type55 = HousingTypeFixtures.createFromAnnouncement(housing, UUID.randomUUID().toString(), "55A", new BigDecimal("55.1200"),
                 null, null);
         entities.persist(type55);
         happyComplex = AnnouncementComplex.declare(announcement, "행복단지", null, null);

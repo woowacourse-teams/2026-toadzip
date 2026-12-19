@@ -33,6 +33,7 @@ import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.BasicRentalCondition;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
 import com.toadzip.backend.housing.query.domain.ComplexSort;
@@ -191,7 +192,7 @@ class HousingComplexApiIntegrationTest {
 
     @Test
     void 모집공고가_없어도_주택형_기본_금액과_수집시각을_반환한다() throws Exception {
-        HousingType type = HousingType.createFromAnnouncement(
+        HousingType type = HousingTypeFixtures.createFromAnnouncement(
                 outsideComplex, "8:3147381019:11110101001000100004:행복주택3:59A5:59.97-1:",
                 "59A", new BigDecimal("59.97"), null, null);
         LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
@@ -215,7 +216,7 @@ class HousingComplexApiIntegrationTest {
 
     @Test
     void PDF_보정이_공고_값으로_바꾼_기본_금액은_출처를_공고문으로_마이홈_링크_없이_공고일과_함께_반환한다() throws Exception {
-        HousingType type = HousingType.createFromAnnouncement(
+        HousingType type = HousingTypeFixtures.createFromAnnouncement(
                 outsideComplex, "8:3147381019:11110101001000100004:행복주택3:59A5:59.97-1:",
                 "59A", new BigDecimal("59.97"), null, null);
         LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
@@ -237,7 +238,7 @@ class HousingComplexApiIntegrationTest {
     @Test
     void 같은_단지의_주택형도_원래_마이홈_단지별_출처로_연결한다() throws Exception {
         for (String complexNumber : List.of("31473810", "31473811")) {
-            HousingType type = HousingType.createFromAnnouncement(outsideComplex,
+            HousingType type = HousingTypeFixtures.createFromAnnouncement(outsideComplex,
                     "8:" + complexNumber + "-1:4:국민임대3:59A5:59.97-1:",
                     "59A", new BigDecimal("59.97"), null, null);
             LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
@@ -1521,7 +1522,7 @@ class HousingComplexApiIntegrationTest {
             Boolean duplex,
             String maintenanceFee
     ) {
-        HousingType housingType = HousingType.create(
+        HousingType housingType = HousingTypeFixtures.create(
                 complex,
                 name,
                 new BigDecimal(exclusiveArea),

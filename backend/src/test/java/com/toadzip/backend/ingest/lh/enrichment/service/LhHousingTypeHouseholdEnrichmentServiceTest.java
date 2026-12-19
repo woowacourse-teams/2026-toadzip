@@ -6,6 +6,7 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -244,7 +245,7 @@ class LhHousingTypeHouseholdEnrichmentServiceTest {
     }
 
     private HousingType saveType(HousingComplex complex, String name, String area) {
-        return housingTypeRepository.save(HousingType.createFromAnnouncement(
+        return housingTypeRepository.save(HousingTypeFixtures.createFromAnnouncement(
                 complex,
                 complex.getSourceComplexIdentifier() + ":" + name,
                 name,
@@ -259,7 +260,7 @@ class LhHousingTypeHouseholdEnrichmentServiceTest {
             String area,
             int totalHouseholdCount
     ) {
-        return housingTypeRepository.save(HousingType.create(
+        return housingTypeRepository.save(HousingTypeFixtures.create(
                 complex,
                 name,
                 new BigDecimal(area),

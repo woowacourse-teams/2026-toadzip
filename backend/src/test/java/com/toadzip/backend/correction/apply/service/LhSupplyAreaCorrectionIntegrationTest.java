@@ -19,6 +19,7 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -109,9 +110,9 @@ class LhSupplyAreaCorrectionIntegrationTest {
                 Address.create(ADDRESS, "2771025021100010000", "2771025021", "27", "27710",
                         new BigDecimal("35.69"), new BigDecimal("128.45")),
                 1000, AgencyCode.LH, null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 80, null, null));
-        type5198 = types.save(HousingType.createFromAnnouncement(complex, "complex-747:51", "051.9800A", new BigDecimal("51.9800"), null, null));
-        type5991 = types.save(HousingType.createFromAnnouncement(complex, "complex-747:5991", "059.9100A", new BigDecimal("59.9100"), null, null));
-        type5993 = types.save(HousingType.createFromAnnouncement(complex, "complex-747:5993", "059.9300B", new BigDecimal("59.9300"), null, null));
+        type5198 = types.save(HousingTypeFixtures.createFromAnnouncement(complex, "complex-747:51", "051.9800A", new BigDecimal("51.9800"), null, null));
+        type5991 = types.save(HousingTypeFixtures.createFromAnnouncement(complex, "complex-747:5991", "059.9100A", new BigDecimal("59.9100"), null, null));
+        type5993 = types.save(HousingTypeFixtures.createFromAnnouncement(complex, "complex-747:5993", "059.9300B", new BigDecimal("59.9300"), null, null));
     }
 
     @AfterEach
@@ -121,7 +122,7 @@ class LhSupplyAreaCorrectionIntegrationTest {
 
     @Test
     void PDF_보정은_공급대상_칸의_모집수만_고치고_주택형과_공급대상과_칸은_같은_개체로_둔다() throws Exception {
-        types.save(HousingType.createFromAnnouncement(complex, "complex-747:36", "36A", new BigDecimal("36.8500"), null, null));
+        types.save(HousingTypeFixtures.createFromAnnouncement(complex, "complex-747:36", "36A", new BigDecimal("36.8500"), null, null));
         long id = announcementWithSheet(cell("36A형", "36.85", "고령자", 62), cell("36A형", "36.85", "신혼부부·한부모가족", 388),
                 cell("36A형", "36.85", "청년", 116));
         var workspace = jsonCorrections.workspace(id);

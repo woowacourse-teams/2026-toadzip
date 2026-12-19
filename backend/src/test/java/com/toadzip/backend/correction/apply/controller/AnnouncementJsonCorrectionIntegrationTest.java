@@ -25,6 +25,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.persistence.EntityManager;
@@ -568,7 +569,7 @@ class AnnouncementJsonCorrectionIntegrationTest {
     }
 
     private HousingType type(HousingComplex complex, String name, String area) {
-        var type = HousingType.createFromAnnouncement(complex, UUID.randomUUID().toString(), name, new BigDecimal(area), null, null);
+        var type = HousingTypeFixtures.createFromAnnouncement(complex, UUID.randomUUID().toString(), name, new BigDecimal(area), null, null);
         entities.persist(type); entities.flush();
         return type;
     }

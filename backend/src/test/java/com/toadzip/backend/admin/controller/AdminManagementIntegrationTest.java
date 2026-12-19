@@ -13,7 +13,7 @@ import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
-import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.repository.UserRepository;
@@ -628,7 +628,7 @@ class AdminManagementIntegrationTest {
     void 주택형_이름_수정과_복구는_같은_이름_주택형을_단지에_둘_만들지_않고_같은_면적은_막지_않는다() throws Exception {
         long id = createComplex();
         long first = createHousingType(id);
-        var second = HousingType.createFromAnnouncement(complexes.findById(id).orElseThrow(), "TYPE-59-" + id, "59A", new BigDecimal("59.5"), null, null);
+        var second = HousingTypeFixtures.createFromAnnouncement(complexes.findById(id).orElseThrow(), "TYPE-59-" + id, "59A", new BigDecimal("59.5"), null, null);
         entityManager.persist(second);
         entityManager.flush();
         String path = "/api/admin/housing-complexes/" + id;
@@ -654,7 +654,7 @@ class AdminManagementIntegrationTest {
                 .andExpect(jsonPath("$.message").value(Matchers.containsString("휴지통에 같은 이름")));
 
         // 휴지통 주택형과 같은 이름의 주택형이 그사이 생겼으면 복구하지 않는다.
-        var legacy = HousingType.createFromAnnouncement(complexes.findById(id).orElseThrow(), "TYPE-46A2-" + id, "46A", new BigDecimal("46.9"), null, null);
+        var legacy = HousingTypeFixtures.createFromAnnouncement(complexes.findById(id).orElseThrow(), "TYPE-46A2-" + id, "46A", new BigDecimal("46.9"), null, null);
         entityManager.persist(legacy);
         entityManager.flush();
         mvc.perform(post(path + "/housing-types/" + first + "/restore").param("version", String.valueOf(getData(path).get("data").get("version").asLong()))
@@ -662,7 +662,7 @@ class AdminManagementIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(Matchers.containsString("복구할 수 없습니다")));
         // 면적만 바꿔 숫자 형명이 다른 주택형과 같은 집이 되면(046.9700A를 46.9로 고치면 46.9의 46A와 같음) 막는다.
-        var coded = HousingType.createFromAnnouncement(complexes.findById(id).orElseThrow(), "TYPE-CODED-" + id, "046.9700A", new BigDecimal("46.97"), null, null);
+        var coded = HousingTypeFixtures.createFromAnnouncement(complexes.findById(id).orElseThrow(), "TYPE-CODED-" + id, "046.9700A", new BigDecimal("46.97"), null, null);
         entityManager.persist(coded);
         entityManager.flush();
         mvc.perform(put(path + "/housing-types/" + coded.getId()).with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -712,7 +712,7 @@ class AdminManagementIntegrationTest {
     }
 
     private long createHousingType(long complexId) {
-        var type = HousingType.createFromAnnouncement(
+        var type = HousingTypeFixtures.createFromAnnouncement(
                 complexes.findById(complexId).orElseThrow(), "TYPE-" + complexId,
                 "46A", new BigDecimal("46.8"), null, null);
         entityManager.persist(type);

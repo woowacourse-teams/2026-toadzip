@@ -13,6 +13,7 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -73,7 +74,7 @@ class LhHouseholdTargetDecisionIntegrationTest {
                         new BigDecimal("34.8"), new BigDecimal("127.9")),
                 353, AgencyCode.LH, null, "INDIVIDUAL", "APARTMENT", "CORRIDOR", true, 100, null, null));
         for (String area : AREAS) {
-            types.save(HousingType.createFromAnnouncement(complex, "complex-2918:" + area, area.split("\\.")[0],
+            types.save(HousingTypeFixtures.createFromAnnouncement(complex, "complex-2918:" + area, area.split("\\.")[0],
                     new BigDecimal(area), null, null));
         }
     }

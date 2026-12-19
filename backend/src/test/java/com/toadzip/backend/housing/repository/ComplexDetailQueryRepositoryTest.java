@@ -17,6 +17,7 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -269,7 +270,7 @@ class ComplexDetailQueryRepositoryTest {
         if (maintenanceFee != null) {
             storedMaintenanceFee = new BigDecimal(maintenanceFee);
         }
-        HousingType housingType = HousingType.create(
+        HousingType housingType = HousingTypeFixtures.create(
                 complex,
                 name,
                 new BigDecimal(exclusiveArea),

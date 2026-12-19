@@ -13,6 +13,7 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -66,8 +67,8 @@ class LhHouseholdComplexLinkIntegrationTest {
                     lh_household_complex_links, admin_data_changes CASCADE
                 """).update();
         complex = complex("대전관저5(05,국민,GB) 1단지", "complex-742");
-        types.save(HousingType.createFromAnnouncement(complex, "complex-742:21", "21", new BigDecimal("21.9700"), null, null));
-        types.save(HousingType.createFromAnnouncement(complex, "complex-742:26", "26", new BigDecimal("26.9000"), null, null));
+        types.save(HousingTypeFixtures.createFromAnnouncement(complex, "complex-742:21", "21", new BigDecimal("21.9700"), null, null));
+        types.save(HousingTypeFixtures.createFromAnnouncement(complex, "complex-742:26", "26", new BigDecimal("26.9000"), null, null));
         lhSources.saveAll(List.of(lh(0, "21.97", "60"), lh(1, "26.9", "180")));
     }
 

@@ -41,6 +41,7 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -128,8 +129,8 @@ class LhAnnouncementRefinementIntegrationTest {
                     announcement_refinement_failures CASCADE
                 """).update();
         complex = complex("동탄 행복주택", "complex-1", ADDRESS, "HAPPY_HOUSING");
-        area59 = types.save(HousingType.createFromAnnouncement(complex, "complex-1:59", "59A", new BigDecimal("59.9800"), null, null));
-        types.save(HousingType.createFromAnnouncement(complex, "complex-1:84", "84A", new BigDecimal("84.9600"), null, null));
+        area59 = types.save(HousingTypeFixtures.createFromAnnouncement(complex, "complex-1:59", "59A", new BigDecimal("59.9800"), null, null));
+        types.save(HousingTypeFixtures.createFromAnnouncement(complex, "complex-1:84", "84A", new BigDecimal("84.9600"), null, null));
     }
 
     @Test

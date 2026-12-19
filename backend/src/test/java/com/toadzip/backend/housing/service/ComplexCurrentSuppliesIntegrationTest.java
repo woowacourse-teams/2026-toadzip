@@ -20,6 +20,7 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import com.toadzip.backend.housing.repository.CurrentAnnouncementTargetRow;
@@ -185,7 +186,7 @@ class ComplexCurrentSuppliesIntegrationTest {
     }
 
     private HousingType persistHousingType(HousingComplex complex, String name, String exclusiveArea) {
-        HousingType housingType = HousingType.create(complex, name, new BigDecimal(exclusiveArea), null, 50, "floor-" + name,
+        HousingType housingType = HousingTypeFixtures.create(complex, name, new BigDecimal(exclusiveArea), null, 50, "floor-" + name,
                 false, null);
         entityManager.persist(housingType);
         return housingType;

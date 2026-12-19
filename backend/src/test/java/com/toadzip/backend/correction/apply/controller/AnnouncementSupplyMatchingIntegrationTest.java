@@ -12,6 +12,7 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -50,11 +51,11 @@ class AnnouncementSupplyMatchingIntegrationTest {
     @Test
     void 단지의_주택형을_ID순으로_지금_값과_기본_임대조건과_함께_돌려준다() throws Exception {
         HousingComplex complex = complex();
-        HousingType first = types.save(HousingType.createFromAnnouncement(complex, key(), "26A", new BigDecimal("26.4673"),
+        HousingType first = types.save(HousingTypeFixtures.createFromAnnouncement(complex, key(), "26A", new BigDecimal("26.4673"),
                 null, null));
-        HousingType second = types.save(HousingType.createFromAnnouncement(complex, key(), "36B", new BigDecimal("36.8500"),
+        HousingType second = types.save(HousingTypeFixtures.createFromAnnouncement(complex, key(), "36B", new BigDecimal("36.8500"),
                 null, null));
-        HousingType deleted = types.save(HousingType.createFromAnnouncement(complex, key(), "46C", new BigDecimal("46.0000"),
+        HousingType deleted = types.save(HousingTypeFixtures.createFromAnnouncement(complex, key(), "46C", new BigDecimal("46.0000"),
                 null, null));
         entities.flush();
         jdbc.sql("""
@@ -91,7 +92,7 @@ class AnnouncementSupplyMatchingIntegrationTest {
     @Test
     void 주택형_token은_주택형의_지금_값이_바뀌면_달라진다() throws Exception {
         HousingComplex complex = complex();
-        HousingType type = types.save(HousingType.createFromAnnouncement(complex, key(), "26A", new BigDecimal("26.4673"),
+        HousingType type = types.save(HousingTypeFixtures.createFromAnnouncement(complex, key(), "26A", new BigDecimal("26.4673"),
                 null, null));
         entities.flush();
         String before = token(complex.getId());
@@ -114,7 +115,7 @@ class AnnouncementSupplyMatchingIntegrationTest {
     @Test
     void 휴지통에_넣은_단지는_주택형이_남아_있어도_거절한다() throws Exception {
         HousingComplex complex = complex();
-        types.save(HousingType.createFromAnnouncement(complex, key(), "26A", new BigDecimal("26.4673"), null, null));
+        types.save(HousingTypeFixtures.createFromAnnouncement(complex, key(), "26A", new BigDecimal("26.4673"), null, null));
         complex.moveToTrash(Instant.parse("2026-12-19T00:00:00Z"));
         entities.flush();
 

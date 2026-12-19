@@ -11,7 +11,7 @@ import com.toadzip.backend.correction.extraction.service.AnnouncementPdfExtracti
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
-import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -93,7 +93,7 @@ public class PdfPublicationFixture {
         HousingComplex complex = complexes.saveAndFlush(HousingComplex.create(complexName,
                 UUID.randomUUID().toString(), RentalType.HAPPY_HOUSING, address, 10, AgencyCode.LH, TODAY, "INDIVIDUAL", "APARTMENT",
                 "STAIR", true, 10, null, 0));
-        types.saveAndFlush(HousingType.createFromAnnouncement(complex, UUID.randomUUID().toString(),
+        types.saveAndFlush(HousingTypeFixtures.createFromAnnouncement(complex, UUID.randomUUID().toString(),
                 "36A", new BigDecimal("36"), null, null));
         Announcement notice = announcements.saveAndFlush(unsaved);
         return new Candidate(notice, attach(notice, "모집공고문.pdf", AttachmentType.ANNOUNCEMENT, 0), complexName,
