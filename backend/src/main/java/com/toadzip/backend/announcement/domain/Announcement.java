@@ -415,7 +415,12 @@ public class Announcement {
         }
     }
 
+    /** 관리자가 고칠 수 없는 정정 사유는 관리자가 기본정보를 고치지 않고 정정 증빙으로 정하지 않았으면 원천이 준 값을 따른다. */
     void followCorrectionReason(String sourceCorrectionReason) {
+        if (sourceCorrectionReason == null || !adminCorrection.followsSourceCorrectionReason()
+                || revisionEvidenceUrl != null) {
+            return;
+        }
         correctionCancellationReason = sourceCorrectionReason;
     }
 

@@ -104,7 +104,7 @@ class SourceObservation {
     }
 
     private boolean followSource(Announcement announcement, AgencyAnnouncementSnapshot source) {
-        followCorrectionReason(announcement, source.correctionReason());
+        announcement.followCorrectionReason(source.correctionReason());
         Set<BasicInfoField> differing = differingKnownBasicInfo(announcement, source);
         boolean scheduleDiffers = source.schedule() != null
                 && announcement.schedule().differsFromKnown(source.schedule());
@@ -144,15 +144,6 @@ class SourceObservation {
             return false;
         }
         return announcement.schedule().follow(source);
-    }
-
-    /** 관리자가 고칠 수 없는 정정 사유는 관리자가 기본정보를 고치지 않고 정정 증빙으로 정하지 않았으면 원천이 준 값을 따른다. */
-    private static void followCorrectionReason(Announcement announcement, String sourceCorrectionReason) {
-        if (sourceCorrectionReason == null || !announcement.adminCorrection().followsSourceCorrectionReason()
-                || announcement.getRevisionEvidenceUrl() != null) {
-            return;
-        }
-        announcement.followCorrectionReason(sourceCorrectionReason);
     }
 
     /** 원천이 주는 기본정보 칸. 칸마다 원천이 그 값을 알려 줬는지와 지금 값과 다른지를 한곳에 둔다. 따를 때는 공고가 칸을 바꾼다. */
