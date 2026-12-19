@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 /**
  * 정정·취소공고를 원공고에 잇는다. 기관 정정 표기({@link RevisionRule})를 뗀 이름이 같고, 원공고 공고일이 정정공고보다 늦지 않으며, 다른
  * 공고가 이어 가지 않은 후보 중 가장 최근 것이 하나일 때만 잇는다. 하나로 정해지지 않으면 잇지 않고 관리자 확정에 맡긴다.
- * 후보 범위는 기관마다 다르다: LH는 LH 원천을 따르는 공고 전체, SH·GH는 같은 기관의 90일 안 공고다.
+ * 후보는 같은 기관의 공고이고, 기관마다 다른 것은 규칙이 정한 후보 기간뿐이다(LH는 기간 없음, SH·GH는 90일).
  */
 @Component
 @RequiredArgsConstructor
@@ -53,11 +53,8 @@ public class RevisionLinker {
 
     private List<Announcement> candidates(Announcement revision, RevisionRule rule) {
         LocalDate posted = revision.getPostedDate();
-        LocalDate earliest = rule.earliestOriginal(posted);
-        if (earliest == null) {
-            return announcements.findLhLinkableOriginals(revision.getId(), posted);
-        }
-        return announcements.findLinkableOriginals(revision.getProvider(), revision.getId(), earliest, posted);
+        return announcements.findLinkableOriginals(revision.getProvider(), revision.getId(),
+                rule.earliestOriginal(posted), posted);
     }
 
     /**

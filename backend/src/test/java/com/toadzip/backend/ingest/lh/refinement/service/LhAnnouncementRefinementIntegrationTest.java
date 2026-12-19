@@ -377,6 +377,26 @@ class LhAnnouncementRefinementIntegrationTest {
         });
     }
 
+    /** 원공고에는 후속 공고가 하나만 이어진다. 휴지통에 넣은 정정공고가 이은 원공고도 다른 정정공고가 다시 잇지 않는다. */
+    @Test
+    void 휴지통에_넣은_정정공고가_이미_이은_원공고는_다른_정정공고의_원공고로_고르지_않는다() {
+        publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(5));
+        details("P1", "동탄 행복주택 단지", ADDRESS);
+        publish("P2", "[정정공고] 동탄 행복주택 입주자 모집", today().minusDays(3));
+        details("P2", "동탄 행복주택 단지", ADDRESS);
+        refinement.refineAll();
+        inTransaction(() -> announcements.findAllFollowingLhPan("P2").getFirst().moveToTrash(FIXED_NOW));
+        publish("P3", "[정정공고] 동탄 행복주택 입주자 모집", today().minusDays(1));
+        details("P3", "동탄 행복주택 단지", ADDRESS);
+
+        LhAnnouncementRefinementReport report = refinement.refineAll();
+
+        assertThat(report.failedAnnouncementCount()).isZero();
+        assertThat(report.unlinkedRevisionCount()).isOne();
+        inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P3").getFirst()
+                .getPreviousAnnouncement()).isNull());
+    }
+
     /** 게시판(SH·GH)은 정정공고보다 90일 넘게 이른 원공고를 잇지 않지만 LH는 기간 제한 없이 LH 원천을 따르는 공고에서 찾는다. */
     @Test
     void 정정공고는_90일보다_오래된_LH_원공고에도_잇는다() {
