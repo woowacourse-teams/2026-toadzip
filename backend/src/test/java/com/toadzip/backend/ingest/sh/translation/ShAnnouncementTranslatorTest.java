@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.ingest.domain.SourceAttachment;
+import com.toadzip.backend.ingest.refinement.domain.AgencyAnnouncementTranslation;
 import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSnapshot;
 import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSource;
 import java.time.Instant;
@@ -22,9 +23,9 @@ class ShAnnouncementTranslatorTest {
 
     @Test
     void 본문이_있으면_일정을_읽고_일정_세_날짜까지_지문에_넣는다() {
-        ShAnnouncementTranslation translation = translator.translate(source(BODY, """
+        AgencyAnnouncementTranslation translation = translator.translate(source(BODY, """
                 [{"brdId":"B1","fileSeq":"2","oriFileNm":"공고문.pdf","downloadUrl":"https://i-sh.co.kr/f/2"}]
-                """));
+                """)).orElseThrow();
 
         assertThat(translation.snapshot().schedule()).isEqualTo(new AgencyAnnouncementSnapshot.Schedule(
                 LocalDate.of(2026, 9, 9), LocalDate.of(2026, 9, 11), LocalDate.of(2027, 1, 29)));
@@ -36,7 +37,7 @@ class ShAnnouncementTranslatorTest {
 
     @Test
     void 본문을_못_읽으면_일정은_모르는_값이고_지문은_게시판_값만_쓰며_못_읽은_첨부는_null이다() {
-        ShAnnouncementTranslation translation = translator.translate(source(null, null));
+        AgencyAnnouncementTranslation translation = translator.translate(source(null, null)).orElseThrow();
 
         assertThat(translation.snapshot().schedule()).isNull();
         assertThat(translation.snapshot().supplyType()).isNull();

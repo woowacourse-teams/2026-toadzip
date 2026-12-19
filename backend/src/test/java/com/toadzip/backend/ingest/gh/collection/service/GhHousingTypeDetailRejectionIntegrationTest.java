@@ -6,6 +6,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures.Row;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
@@ -41,8 +43,7 @@ class GhHousingTypeDetailRejectionIntegrationTest {
     @TestBean(name = "ghAnnouncementRestClient")
     private RestClient ghAnnouncementRestClient;
 
-    @Autowired
-    private GhAnnouncementCollectionService service;
+    @Autowired @Qualifier("ghAnnouncementCollection") private BoardAnnouncementCollection service;
     @Autowired
     private GhAnnouncementSourceRepository sources;
     @Autowired

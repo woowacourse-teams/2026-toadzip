@@ -6,9 +6,7 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
 import java.time.LocalDate;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -16,13 +14,11 @@ import org.springframework.stereotype.Component;
 /**
  * 정정·취소공고를 원공고에 잇는다. 기관 정정 표기({@link RevisionRule})를 뗀 이름이 같고, 원공고 공고일이 정정공고보다 늦지 않으며, 다른
  * 공고가 이어 가지 않은 후보 중 가장 최근 것이 하나일 때만 잇는다. 하나로 정해지지 않으면 잇지 않고 관리자 확정에 맡긴다.
- * 후보 범위는 기관마다 다르다: LH는 LH 원천을 따르는 공고 전체, SH·GH는 같은 기관의 90일 안 공고다.
+ * 후보는 같은 기관의 공고이고, 기관마다 다른 것은 규칙이 정한 후보 기간뿐이다(LH는 기간 없음, SH·GH는 90일).
  */
 @Component
 @RequiredArgsConstructor
 public class RevisionLinker {
-
-    static final int MAX_DAYS_BEFORE_BOARD_REVISION = 90;
 
     private final AnnouncementRepository announcements;
 
@@ -55,28 +51,8 @@ public class RevisionLinker {
 
     private List<Announcement> candidates(Announcement revision, RevisionRule rule) {
         LocalDate posted = revision.getPostedDate();
-        return switch (rule) {
-            case LH -> announcements.findLhLinkableOriginals(revision.getId(), posted);
-            case SH, GH -> announcements.findLinkableOriginals(revision.getProvider(), revision.getId(),
-                    posted.minusDays(MAX_DAYS_BEFORE_BOARD_REVISION), posted);
-        };
-    }
-
-    /**
-     * 마무리에서 정제 때 원공고를 못 찾은 게시판 정정공고를 다시 잇는다. 공고마다 따로 커밋하고, 집계에는 커밋된 결과만 반영해
-     * 되돌아간 공고가 연결 수에 남지 않게 한다.
-     */
-    public void relinkUnlinked(SourceRefinementRun<?> run, BoardRevisionTally tally, RevisionRule rule) {
-        Map<String, LinkResult> results = new HashMap<>();
-        run.apply(tally.unlinkedKeys(), key -> key, key -> {
-            Announcement revision = announcements.findBySourceAnnouncementIdentifier(key)
-                    .flatMap(found -> announcements.findByIdForUpdate(found.getId())).orElse(null);
-            if (revision == null || revision.isAdminDeleted()) {
-                return false;
-            }
-            results.put(key, link(revision, rule));
-            return true;
-        }, key -> tally.record(key, results.get(key)));
+        return announcements.findLinkableOriginals(revision.getProvider(), revision.getId(),
+                rule.earliestOriginal(posted), posted);
     }
 
     public enum LinkResult {

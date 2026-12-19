@@ -121,25 +121,13 @@ class AnnouncementRefinementFailureStoreTest {
         });
     }
 
-    @Test
-    void 원천_정제_실패는_공고와_잇는_값을_남기고_묶음_읽기_실패는_남기지_않는다() {
-        store.reconcile(AgencyCode.LH, Set.of(LH_KEY, "LH 묶음 2026000124"), List.of(failure(AgencyCode.LH, LH_KEY),
-                failure(AgencyCode.LH, "LH 묶음 2026000124", SOURCE_LOOKUP_FAILED)), UUID.randomUUID());
-        store.reconcile(AgencyCode.SH, Set.of("SH:9"), List.of(failure(AgencyCode.SH, "SH:9")), UUID.randomUUID());
-
-        assertThat(repository.findAll()).extracting(failure -> failure.getSourceKey(),
-                        failure -> failure.getSourceAnnouncementKey())
-                .containsExactlyInAnyOrder(tuple(LH_KEY, "LH:2026000123"),
-                        tuple("LH 묶음 2026000124", null), tuple("SH:9", "SH:9"));
-    }
-
     private static AnnouncementRefinementFailure failure(AgencyCode provider, String sourceKey) {
         return failure(provider, sourceKey, SOURCE_REFINEMENT_FAILED);
     }
 
     private static AnnouncementRefinementFailure failure(AgencyCode provider, String sourceKey,
             AnnouncementRefinementFailureReason reason) {
-        return AnnouncementRefinementFailure.observed(provider, sourceKey, reason, "원천 정제를 완료하지 못했습니다.",
-                OCCURRED_AT);
+        return AnnouncementRefinementFailure.observed(provider, sourceKey, null, reason,
+                "원천 정제를 완료하지 못했습니다.", OCCURRED_AT);
     }
 }

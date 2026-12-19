@@ -44,28 +44,12 @@ public interface AnnouncementRepository extends JpaRepository<Announcement, Long
 
     /** 같은 LH 공고를 따르는 공고. 휴지통이 아닌 가장 작은 ID가 LH 공고 정제를 이어받는다. */
     default List<Announcement> findAllFollowingLhPan(String panId) {
-        return findAllFollowing(SourceKey.lh(panId).value());
+        return findAllFollowing(SourceKey.of(AgencyCode.LH, panId).value());
     }
 
-    /** 정정·취소공고가 이을 수 있는 이전 LH 공고 후보. 휴지통 공고와 자신, 늦게 올라온 공고, 이미 휴지통이 아닌 LH 공고가 이은 공고는 뺀다. */
-    @Query("""
-            SELECT announcement
-            FROM Announcement announcement
-            WHERE announcement.followedSource.key LIKE 'LH:%'
-              AND announcement.adminDeleted = false
-              AND announcement.id <> :excludedId
-              AND announcement.postedDate <= :postedTo
-              AND NOT EXISTS (
-                  SELECT 1 FROM Announcement successor
-                  WHERE successor.previousAnnouncement = announcement
-                    AND successor.followedSource.key LIKE 'LH:%' AND successor.adminDeleted = false)
-            """)
-    List<Announcement> findLhLinkableOriginals(@Param("excludedId") Long excludedId,
-            @Param("postedTo") LocalDate postedTo);
-
     /**
-     * 정정공고가 이을 수 있는 같은 기관의 이전 공고 후보다. 휴지통 공고와 정정공고 자신은 빼고, 이미 다른 공고(휴지통 공고 포함,
-     * 이전 공고는 하나의 후속 공고에만 이어진다)가 이은 공고도 뺀다.
+     * 정정·취소공고가 이을 수 있는 같은 기관의 이전 공고 후보다. 휴지통 공고와 정정공고 자신, 정정공고보다 늦게 올라온 공고는 빼고, 이미
+     * 다른 공고(휴지통 공고 포함, 이전 공고는 하나의 후속 공고에만 이어진다)가 이은 공고도 뺀다. postedFrom이 null이면 기간을 두지 않는다.
      */
     @Query("""
             SELECT announcement
@@ -73,7 +57,8 @@ public interface AnnouncementRepository extends JpaRepository<Announcement, Long
             WHERE announcement.provider = :provider
               AND announcement.adminDeleted = false
               AND announcement.id <> :excludedId
-              AND announcement.postedDate BETWEEN :postedFrom AND :postedTo
+              AND announcement.postedDate >= COALESCE(:postedFrom, announcement.postedDate)
+              AND announcement.postedDate <= :postedTo
               AND NOT EXISTS (
                   SELECT 1 FROM Announcement successor WHERE successor.previousAnnouncement = announcement)
             """)

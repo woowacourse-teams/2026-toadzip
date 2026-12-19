@@ -32,11 +32,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class AnnouncementAutoCollectionScheduler {
 
-    static final List<DataPipelineType> TYPES = List.of(
-            DataPipelineType.ANNOUNCEMENT_SYNC,
-            DataPipelineType.SH_ANNOUNCEMENT_COLLECTION,
-            DataPipelineType.GH_ANNOUNCEMENT_COLLECTION
-    );
+    static final List<DataPipelineType> TYPES = DataPipelineType.autoCollected();
 
     private final AutoRunSettingService settings;
     private final DataPipelineExecutionService executions;

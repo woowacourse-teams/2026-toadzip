@@ -25,14 +25,10 @@ public class InternalSearchRepository {
 
     private static final String LINKS = AnnouncementComplexLinkSql.LINKS;
 
-    private static final String PROVIDER_NAME = """
-            CASE announcement.provider
-                WHEN 'LH' THEN '한국토지주택공사'
-                WHEN 'SH' THEN '서울주택도시공사'
-                WHEN 'GH' THEN '경기주택도시공사'
-                ELSE announcement.provider
-            END
-            """.strip();
+    /** 수집하는 기관은 기관 이름으로도 검색한다. 기관 코드와 이름은 코드가 정한 상수라 SQL에 그대로 넣는다. */
+    private static final String PROVIDER_NAME = AgencyCode.collected().stream()
+            .map(agency -> "WHEN '%s' THEN '%s'".formatted(agency.name(), agency.displayName()))
+            .collect(Collectors.joining(" ", "CASE announcement.provider ", " ELSE announcement.provider END"));
 
     private static final String LATEST_LEAF = """
             announcement.admin_deleted = false AND announcement.release_status = 'PUBLISHED' AND NOT EXISTS (

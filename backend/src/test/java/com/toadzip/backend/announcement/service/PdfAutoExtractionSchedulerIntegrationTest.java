@@ -732,7 +732,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
         assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
             assertThat(decision.get("outcome")).isEqualTo("REVIEW");
-            assertThat(decision.get("reason")).isEqualTo("SH·GH 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: "
+            assertThat(decision.get("reason")).isEqualTo(agency + " 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: "
                     + candidate.complexName() + " · 규칙 제안: 같은 곳 단지(#" + nearby.getId() + ")");
         });
         assertThat(published(candidate.notice())).isFalse();
@@ -767,7 +767,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
                 // SH·GH는 모든 첨부가 공고문 종류라 여기서 막지 않고, 단지 확정 보류 사유에 규칙 제안을 남긴다.
                 case "shOtherNotice" -> {
                     assertThat(decision.get("outcome")).isEqualTo("REVIEW");
-                    assertThat((String) decision.get("reason")).startsWith("SH·GH 공고의 단지는 관리자가 확정합니다.");
+                    assertThat((String) decision.get("reason")).startsWith("SH 공고의 단지는 관리자가 확정합니다.");
                 }
                 default -> assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo("PUBLISHED");
             }
@@ -786,7 +786,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
         assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
             assertThat(decision.get("outcome")).isEqualTo("REVIEW");
-            assertThat(decision.get("reason")).isEqualTo("SH·GH 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: "
+            assertThat(decision.get("reason")).isEqualTo("SH 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: "
                     + candidate.complexName() + " · 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
         });
         assertThat(published(candidate.notice())).isFalse();
@@ -816,7 +816,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
         assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
             assertThat(decision.get("outcome")).isEqualTo("REVIEW");
-            assertThat(decision.get("reason")).isEqualTo("SH·GH 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: "
+            assertThat(decision.get("reason")).isEqualTo("GH 공고의 단지는 관리자가 확정합니다. 단지를 확인하세요: "
                     + "공고문 가 · 규칙 제안: 같은 곳 단지(#" + nearby.getId() + ") / "
                     + "공고문 나 · 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
         });

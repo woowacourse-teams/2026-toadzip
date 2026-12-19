@@ -201,8 +201,8 @@ final class AnnouncementResponseMapper {
         }
         SourceKey previousSource = announcement.previousFollowedSource();
         return new LhRevisionResponse(announcement.getPreviousAnnouncement().getId(),
-                previousSource == null ? null : previousSource.idOf(SourceKey.Kind.LH),
-                announcement.followedSource().idOf(SourceKey.Kind.LH), announcement.getRevisionEvidenceUrl());
+                previousSource == null ? null : previousSource.idOf(AgencyCode.LH),
+                announcement.followedSource().idOf(AgencyCode.LH), announcement.getRevisionEvidenceUrl());
     }
 
     private AgencyResponse agencyResponse(AgencyCode agencyCode) {

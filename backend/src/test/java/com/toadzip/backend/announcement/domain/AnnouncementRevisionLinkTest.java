@@ -38,7 +38,7 @@ class AnnouncementRevisionLinkTest {
     }
 
     private Announcement revision(long id, String panId) {
-        Announcement announcement = Announcement.createFromSource(SourceKey.lh(panId), AgencyCode.LH,
+        Announcement announcement = Announcement.createFromSource(SourceKey.of(AgencyCode.LH, panId), AgencyCode.LH,
                 new AgencyAnnouncementSnapshot("[정정공고] 동탄 행복주택 입주자 모집", LocalDate.of(2026, 11, 1),
                         "https://apply.lh.or.kr/" + panId, RentalType.HAPPY_HOUSING, RecruitmentType.NEW,
                         new AgencyAnnouncementSnapshot.Schedule(LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 5),

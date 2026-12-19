@@ -1,8 +1,6 @@
 package com.toadzip.backend.ingest.pipeline.job;
 
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
-import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
-import com.toadzip.backend.ingest.gh.refinement.service.GhAnnouncementRefiner;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.dto.api.LhLeaseCatalogCollectionCommand;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogCollectionService;
@@ -10,15 +8,12 @@ import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCo
 import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
-import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
-import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
-import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefiner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 서비스 호출 하나로 끝나는 단계와 게시판 기관 단계의 job. 지원을 종료한 단계({@link DataPipelineStep#isRetired()})에는 job을 두지 않는다.
- * LH 공고 수집·정제는 {@link LhAnnouncementCollectionRefinementJob}이다.
+ * 서비스 호출 하나로 끝나는 단계의 job. 지원을 종료한 단계({@link DataPipelineStep#isRetired()})에는 job을 두지 않는다.
+ * LH 공고 수집·정제는 {@link LhAnnouncementCollectionRefinementJob}이고, 게시판 기관 단계의 job은 기관 패키지의 조립 설정이 둔다.
  */
 @Configuration(proxyBeanMethods = false)
 class DataPipelineJobConfiguration {
@@ -48,19 +43,5 @@ class DataPipelineJobConfiguration {
     @Bean
     DataPipelineJob lhAnnouncementRefinementJob(LhAnnouncementRefinementService service) {
         return DataPipelineJob.of(DataPipelineStep.MAP_LH_ANNOUNCEMENTS, service::refineAll);
-    }
-
-    @Bean
-    DataPipelineJob shAnnouncementJob(ShAnnouncementCollectionService collection, ShAnnouncementRefiner refiner,
-            BoardAnnouncementRefinementService refinement) {
-        return new BoardAnnouncementJob<>(DataPipelineStep.COLLECT_REFINE_SH_ANNOUNCEMENTS, collection::collect,
-                refiner::source, refinement);
-    }
-
-    @Bean
-    DataPipelineJob ghAnnouncementJob(GhAnnouncementCollectionService collection, GhAnnouncementRefiner refiner,
-            BoardAnnouncementRefinementService refinement) {
-        return new BoardAnnouncementJob<>(DataPipelineStep.COLLECT_REFINE_GH_ANNOUNCEMENTS, collection::collect,
-                refiner::source, refinement);
     }
 }

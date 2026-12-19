@@ -1,6 +1,7 @@
 package com.toadzip.backend.ingest.lh.refinement.domain;
 
 import com.toadzip.backend.announcement.domain.SourceKey;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import java.util.Collection;
 
 /**
@@ -23,6 +24,6 @@ public final class LhSourceIdentifier {
     }
 
     private static String rowPrefix(String panId) {
-        return SourceKey.lh(panId).value() + ":";
+        return SourceKey.of(AgencyCode.LH, panId).value() + ":";
     }
 }

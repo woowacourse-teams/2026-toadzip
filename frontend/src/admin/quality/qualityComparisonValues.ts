@@ -11,6 +11,7 @@ const fields: Record<string, Record<string, string>> = {
     rentalDeposit: 'rent_gtn', monthlyRent: 'mt_rntchrg' },
   LH_ANNOUNCEMENT_CATALOG: { name: 'PAN_NM' },
   SH_ANNOUNCEMENT: { name: 'title' },
+  GH_ANNOUNCEMENT: { name: 'title' },
 }
 export function qualitySourceValue(field: ReviewField, source: QualitySource, raw: Record<string, JsonValue>) {
   const key = fields[source.category]?.[field.name]

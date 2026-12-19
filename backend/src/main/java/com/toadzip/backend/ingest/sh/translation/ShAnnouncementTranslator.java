@@ -1,10 +1,17 @@
 package com.toadzip.backend.ingest.sh.translation;
 
 import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
+import com.toadzip.backend.announcement.domain.SourceKey;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.domain.SourceAttachment;
+import com.toadzip.backend.ingest.refinement.domain.AgencyAnnouncementTranslation;
+import com.toadzip.backend.ingest.refinement.domain.RevisionRule.Marker;
+import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
+import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementTranslator;
 import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -16,13 +23,32 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 @RequiredArgsConstructor
-public class ShAnnouncementTranslator {
+public class ShAnnouncementTranslator implements AgencyAnnouncementTranslator<ShAnnouncementSource> {
+
+    /**
+     * SH 게시판은 공고명 앞의 `(수정)`, `[수정]`, `[정정]`과 뒤의 `(정정)`, `(수정)`, `(수정-…)`으로 정정만 표시한다. 원공고는 90일 안에서
+     * 찾는다.
+     */
+    public static final RevisionRule REVISION_RULE = new RevisionRule(List.of(
+            Marker.correction("^\\s*[(\\[](수정|정정)[)\\]]\\s*"),
+            Marker.correction("\\s*\\((정정|수정(-[^)]*)?)\\)\\s*$")), 90);
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final ShAnnouncementBodyParser bodyParser;
 
-    public ShAnnouncementTranslation translate(ShAnnouncementSource source) {
+    @Override
+    public AgencyCode agency() {
+        return AgencyCode.SH;
+    }
+
+    @Override
+    public RevisionRule revisionRule() {
+        return REVISION_RULE;
+    }
+
+    @Override
+    public Optional<AgencyAnnouncementTranslation> translate(ShAnnouncementSource source) {
         List<String> fingerprintValues = new ArrayList<>(List.of(String.valueOf(source.getTitle()),
                 String.valueOf(source.getRegisteredDate()), String.valueOf(source.getOriginalUrl())));
         AgencyAnnouncementSnapshot.Schedule schedule = null;
@@ -35,8 +61,10 @@ public class ShAnnouncementTranslator {
         }
         AgencyAnnouncementSnapshot snapshot = new AgencyAnnouncementSnapshot(source.getTitle(),
                 source.getRegisteredDate(), source.getOriginalUrl(), null, null, schedule, null, fingerprintValues);
-        return new ShAnnouncementTranslation(snapshot,
-                source.getAttachments() == null ? null : attachments(JSON.readTree(source.getAttachments())));
+        // 공고 단지는 본문에 원천이 없어 힌트를 주지 않는다(PDF 보정에 맡긴다).
+        return Optional.of(new AgencyAnnouncementTranslation(SourceKey.parse(source.getSourceKey()), snapshot,
+                source.getAttachments() == null ? null : attachments(JSON.readTree(source.getAttachments())),
+                null));
     }
 
     private static List<SourceAttachment> attachments(JsonNode sourceAttachments) {

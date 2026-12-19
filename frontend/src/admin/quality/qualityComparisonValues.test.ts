@@ -9,6 +9,12 @@ it('단지 전체 세대수를 주택형 세대수로 옮기지 않고 0인 주�
   expect(qualitySourceValue(field, source, { hshld_co: 120 }).value).toBeUndefined()
   expect(qualitySourceValue(field, { ...source, category: 'LH_LEASE_CATALOG' }, { total_unit_count: '0' }).value).toBe(0)
 })
+it('SH·GH 게시판 공고는 원천의 제목을 공고명과 비교한다', () => {
+  const name: ReviewField = { name: 'name', label: '공고명', unit: '', scope: '공고 전체' }
+  for (const category of ['SH_ANNOUNCEMENT', 'GH_ANNOUNCEMENT'] as const) {
+    expect(qualitySourceValue(name, { ...source, category }, { title: '다산 국민임대 모집공고' }).value).toBe('다산 국민임대 모집공고')
+  }
+})
 it('금액의 단위와 최소 금액 범위를 추정해 원 단위로 자동 변환하지 않는다', () => {
   const amount = qualitySourceValue({ ...field, name: 'rentalDeposit', type: undefined, money: true },
     { ...source, category: 'MYHOME_ANNOUNCEMENT' }, { rent_gtn: '999999999999999999' })

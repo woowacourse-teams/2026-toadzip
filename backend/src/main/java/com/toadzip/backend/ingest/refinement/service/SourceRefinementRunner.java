@@ -4,6 +4,8 @@ import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import com.toadzip.backend.ingest.refinement.repository.AnnouncementRefinementFailureStore;
 import java.time.Clock;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -28,8 +30,19 @@ public class SourceRefinementRunner {
         transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    public <O extends Enum<O>> SourceRefinementRun<O> begin(String label, AgencyCode provider, Class<O> outcomeType) {
-        return new SourceRefinementRun<>(label, provider, outcomeType, transactions, ownershipGuard, failureStore,
+    /**
+     * 한 기관의 공고 정제 실행을 시작한다.
+     *
+     * @param failureKey 실패 기록에 쓰는 원천 키
+     * @param announcementKey 실패 기록의 원천 키에서 그 원천을 따르는 공고의 원천 키를 만든다
+     */
+    public <S> AgencyRefinementRun<S> begin(AgencyCode agency, Function<S, String> failureKey,
+            UnaryOperator<String> announcementKey) {
+        return new AgencyRefinementRun<>(begin(agency.name() + " 공고 정제", agency, announcementKey), failureKey);
+    }
+
+    SourceRefinementRun begin(String label, AgencyCode provider, UnaryOperator<String> announcementKey) {
+        return new SourceRefinementRun(label, provider, announcementKey, transactions, ownershipGuard, failureStore,
                 clock);
     }
 }

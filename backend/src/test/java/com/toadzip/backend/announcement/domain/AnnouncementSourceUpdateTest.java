@@ -59,13 +59,13 @@ class AnnouncementSourceUpdateTest {
 
     @Test
     void LH_원천으로_만든_공고는_미확정이고_LH_공고_ID를_남긴다() {
-        Announcement announcement = Announcement.createFromSource(SourceKey.lh("PAN-1"), AgencyCode.LH,
+        Announcement announcement = Announcement.createFromSource(SourceKey.of(AgencyCode.LH, "PAN-1"), AgencyCode.LH,
                 changedSnapshot());
 
         assertThat(announcement.getLifecycle()).isEqualTo(AnnouncementLifecycle.UNCONFIRMED);
         assertThat(announcement.isPublished()).isFalse();
-        assertThat(announcement.followedSource()).isEqualTo(SourceKey.lh("PAN-1"));
-        assertThat(announcement.origin()).isEqualTo(AnnouncementOrigin.LH_SOURCE);
+        assertThat(announcement.followedSource()).isEqualTo(SourceKey.of(AgencyCode.LH, "PAN-1"));
+        assertThat(announcement.origin()).isEqualTo("LH_SOURCE");
         assertThat(announcement.getName()).isEqualTo("변경 공고명");
         assertThat(announcement.getWinnerAnnouncementDate()).isEqualTo(LocalDate.of(2026, 9, 2));
     }

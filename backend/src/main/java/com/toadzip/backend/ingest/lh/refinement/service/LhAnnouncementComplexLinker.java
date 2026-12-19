@@ -7,8 +7,8 @@ import com.toadzip.backend.announcement.repository.AgencyComplexRepository;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
-import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport.ComplexCounts;
-import com.toadzip.backend.ingest.lh.translation.LhDetailComplex;
+import com.toadzip.backend.ingest.refinement.domain.ComplexHint;
+import com.toadzip.backend.ingest.refinement.dto.AnnouncementRefinementReport.ComplexCounts;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,21 +35,21 @@ class LhAnnouncementComplexLinker {
     private final Clock clock;
 
     /** 이 공고의 준비 단지를 이름 순서대로 돌려준다. */
-    Map<String, AgencyComplex> observe(Announcement announcement, List<LhDetailComplex> detailComplexes,
+    Map<String, AgencyComplex> observe(Announcement announcement, List<ComplexHint> detailComplexes,
             RentalType supplyType, LhComplexIndex index, Tally tally) {
         Map<String, AgencyComplex> stored = agencyComplexes.findAllByAnnouncementOrderByIdAsc(announcement)
                 .stream().collect(Collectors.toMap(AgencyComplex::getSourceComplexName, Function.identity(),
                         (first, second) -> first, LinkedHashMap::new));
-        Map<String, LhDetailComplex> observed = new LinkedHashMap<>();
+        Map<String, ComplexHint> observed = new LinkedHashMap<>();
         detailComplexes.forEach(complex -> observed.putIfAbsent(complex.name(), complex));
         Map<String, AgencyComplex> result = new LinkedHashMap<>();
-        for (LhDetailComplex detail : observed.values()) {
+        for (ComplexHint detail : observed.values()) {
             AgencyComplex complex = stored.remove(detail.name());
             if (complex == null) {
                 result.put(detail.name(), create(announcement, detail, supplyType, index, tally));
                 continue;
             }
-            if (complex.observeAgain(detail.roadAddress(), detail.totalHouseholdCount())) {
+            if (complex.observeAgain(detail.address(), detail.totalHouseholdCount())) {
                 tally.updated++;
             }
             // 원공고에 늦게 이어진 정정·취소공고는 아직 연결이 없는 준비 단지가 원공고의 준비 단지 연결을 이어받는다.
@@ -69,10 +69,10 @@ class LhAnnouncementComplexLinker {
         return result;
     }
 
-    private AgencyComplex create(Announcement announcement, LhDetailComplex detail, RentalType supplyType,
+    private AgencyComplex create(Announcement announcement, ComplexHint detail, RentalType supplyType,
             LhComplexIndex index, Tally tally) {
         AgencyComplex complex = agencyComplexes.save(AgencyComplex.observe(announcement,
-                detail.name(), detail.roadAddress(), detail.totalHouseholdCount()));
+                detail.name(), detail.address(), detail.totalHouseholdCount()));
         tally.created++;
         link(complex, announcement, supplyType, index, tally);
         return complex;

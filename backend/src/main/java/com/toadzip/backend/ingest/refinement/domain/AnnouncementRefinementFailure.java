@@ -2,7 +2,6 @@ package com.toadzip.backend.ingest.refinement.domain;
 
 import static lombok.AccessLevel.PROTECTED;
 
-import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.failure.domain.IngestFailure;
 import jakarta.persistence.Column;
@@ -39,30 +38,23 @@ public class AnnouncementRefinementFailure extends IngestFailure<AnnouncementRef
     @Column(nullable = false, length = 50)
     private AnnouncementRefinementFailureReason reason;
 
-    private AnnouncementRefinementFailure(AgencyCode provider, String sourceKey,
+    private AnnouncementRefinementFailure(AgencyCode provider, String sourceKey, String sourceAnnouncementKey,
             AnnouncementRefinementFailureReason reason, String detail, Instant occurredAt) {
         super(sourceKey, reason, detail, occurredAt);
         this.provider = provider;
         this.reason = reason;
-        if (reason == AnnouncementRefinementFailureReason.SOURCE_REFINEMENT_FAILED) {
-            sourceAnnouncementKey = sourceAnnouncementKey(provider, sourceKey);
-        }
+        this.sourceAnnouncementKey = sourceAnnouncementKey;
     }
 
-    /** LH 실패의 키는 공고목록 원천 키라 끝의 공고 ID로 원천 키를 만들고, SH·GH 실패의 키는 그대로 원천 키다. */
-    private static String sourceAnnouncementKey(AgencyCode provider, String sourceKey) {
-        if (provider == AgencyCode.LH) {
-            return SourceKey.lh(sourceKey.substring(sourceKey.lastIndexOf(':') + 1)).value();
-        }
-        return sourceKey;
-    }
-
+    /** sourceAnnouncementKey는 원천 하나를 정제하다 난 실패에만 있고, 묶음을 읽다 난 실패에는 null이다. */
     public static AnnouncementRefinementFailure observed(AgencyCode provider, String sourceKey,
-            AnnouncementRefinementFailureReason reason, String detail, Instant occurredAt) {
+            String sourceAnnouncementKey, AnnouncementRefinementFailureReason reason, String detail,
+            Instant occurredAt) {
         if (provider == null) {
             throw new IllegalArgumentException("공급기관은 필수입니다.");
         }
-        return new AnnouncementRefinementFailure(provider, sourceKey, reason, detail, occurredAt);
+        return new AnnouncementRefinementFailure(provider, sourceKey, sourceAnnouncementKey, reason, detail,
+                occurredAt);
     }
 
     @Override

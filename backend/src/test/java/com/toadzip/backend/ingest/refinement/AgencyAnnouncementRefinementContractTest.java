@@ -8,41 +8,52 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures.Row;
 import com.toadzip.backend.ingest.collection.fixture.LhSourceViews;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhStorageFixtures;
+import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
-import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
-import com.toadzip.backend.ingest.gh.refinement.service.GhAnnouncementRefiner;
 import com.toadzip.backend.ingest.gh.refinement.service.GhRefinementTestSupport;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceSnapshot;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
+import com.toadzip.backend.ingest.refinement.domain.AgencyAnnouncementTranslation;
+import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
+import com.toadzip.backend.ingest.refinement.dto.AnnouncementRefinementReport;
+import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementTranslator;
+import com.toadzip.backend.ingest.refinement.service.BoardRefinementSource;
+import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSource;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementSourceRepository;
-import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
-import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefiner;
 import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
 import com.toadzip.backend.ingest.sh.refinement.service.ShRefinementTestSupport;
+import com.toadzip.backend.ingest.sh.translation.ShAnnouncementTranslator;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
@@ -70,12 +81,12 @@ class AgencyAnnouncementRefinementContractTest {
     @Autowired private LhAnnouncementRefinementService lhRefinement;
     @Autowired private LhCatalogStorageFixtures lhCatalog;
     @Autowired private LhStorageFixtures lhStorage;
-    @Autowired private ShAnnouncementRefiner shRefiner;
+    @Autowired private BoardRefinementSource<ShAnnouncementSource> shRefiner;
     @Autowired private BoardAnnouncementRefinementService boardRefinement;
-    @Autowired private ShAnnouncementCollectionService shCollection;
+    @Autowired @Qualifier("shAnnouncementCollection") private BoardAnnouncementCollection shCollection;
     @Autowired private ShAnnouncementSourceRepository shSources;
-    @Autowired private GhAnnouncementRefiner ghRefiner;
-    @Autowired private GhAnnouncementCollectionService ghCollection;
+    @Autowired private BoardRefinementSource<GhAnnouncementSource> ghRefiner;
+    @Autowired @Qualifier("ghAnnouncementCollection") private BoardAnnouncementCollection ghCollection;
     @Autowired private GhAnnouncementSourceRepository ghSources;
     @MockitoBean private ShAnnouncementExternalRepository shExternal;
     @MockitoBean private GhAnnouncementExternalRepository ghExternal;
@@ -222,6 +233,39 @@ class AgencyAnnouncementRefinementContractTest {
     }
 
     /** 기관마다 다른 것은 원천을 넣고 바꾸는 방법뿐이다. */
+    /** 게시판 원천은 이 세 값을 반드시 저장해 실제로는 생기지 않지만, 생기면 LH와 같이 실패가 아니라 보류다. */
+    @Test
+    void 공고명이_없는_게시판_원천은_실패가_아니라_보류로_세고_공고를_만들지_않는다() {
+        var translator = new AgencyAnnouncementTranslator<String>() {
+            @Override
+            public AgencyCode agency() {
+                return AgencyCode.SH;
+            }
+
+            @Override
+            public RevisionRule revisionRule() {
+                return ShAnnouncementTranslator.REVISION_RULE;
+            }
+
+            @Override
+            public Optional<AgencyAnnouncementTranslation> translate(String seq) {
+                return Optional.of(new AgencyAnnouncementTranslation(SourceKey.of(AgencyCode.SH, seq),
+                        new AgencyAnnouncementSnapshot(null, LocalDate.now(), "https://example.com/" + seq, null, null,
+                                null, null, List.of()), null, null));
+            }
+        };
+        var run = boardRefinement.begin(BoardRefinementSource.of(translator, seq -> "SH:" + seq, seqs -> seqs));
+
+        run.refinePage(List.of("900"));
+        run.finish(true);
+
+        AnnouncementRefinementReport report = run.report();
+        assertThat(report.targetCount()).isOne();
+        assertThat(report.held()).containsExactly(Map.entry("VALUES_MISSING", 1));
+        assertThat(report.failed()).isZero();
+        assertThat(announcements.findAllFollowing("SH:900")).isEmpty();
+    }
+
     private interface AgencySource {
 
         /** 원천을 처음 받아 정제한다. */
@@ -270,7 +314,7 @@ class AgencyAnnouncementRefinementContractTest {
 
         @Override
         public void refine() {
-            assertThat(lhRefinement.refineAll().failedAnnouncementCount()).isZero();
+            assertThat(lhRefinement.refineAll().failed()).isZero();
         }
 
         @Override

@@ -15,6 +15,7 @@ import com.toadzip.backend.announcement.domain.ScheduleType;
 import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementEnrichmentMapper.LhAnnouncementEnrichmentData;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
@@ -41,7 +42,7 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
     void LH_보강_값을_써도_확인한_일정과_정정관계를_유지한다() {
         Announcement previous = announcement("previous");
         Announcement reviewed = announcement("correction");
-        reviewed.confirmSourceRevision(previous, SourceKey.lh("2015122300020681"), SourceKey.lh("2015122300020856"),
+        reviewed.confirmSourceRevision(previous, SourceKey.of(AgencyCode.LH, "2015122300020681"), SourceKey.of(AgencyCode.LH, "2015122300020856"),
                 "https://apply.lh.or.kr/notice.pdf", "공식 정정 확인");
         LocalDate confirmed = LocalDate.of(2026, 9, 15);
         reviewed.confirmApplicationPeriod(confirmed, confirmed);

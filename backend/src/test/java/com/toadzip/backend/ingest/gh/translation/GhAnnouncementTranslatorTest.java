@@ -8,6 +8,8 @@ import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSnapshot;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
 import com.toadzip.backend.ingest.domain.SourceAttachment;
+import com.toadzip.backend.ingest.refinement.domain.AgencyAnnouncementTranslation;
+import com.toadzip.backend.ingest.refinement.domain.ComplexHint;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
@@ -21,28 +23,28 @@ class GhAnnouncementTranslatorTest {
 
     @Test
     void 게시판_값과_공급유형으로_지문을_만들고_지구와_첨부를_읽는다() {
-        GhAnnouncementTranslation translation = translator.translate(source("국민임대", """
+        AgencyAnnouncementTranslation translation = translator.translate(source("국민임대", """
                 [{"name":"다산 6단지","address":"경기도 남양주시 다산동 6107"},{"name":" ","address":"x"}]
                 """, """
                 [{"atchFileSn":"7","atchFileDtlSn":"1","fileName":"공고문.pdf","downloadUrl":"https://gh.or.kr/f/7"}]
-                """));
+                """)).orElseThrow();
 
         assertThat(translation.snapshot().supplyType()).isEqualTo(RentalType.NATIONAL_RENTAL);
         assertThat(translation.snapshot().schedule()).isNull();
         assertThat(translation.snapshot().fingerprintValues())
                 .containsExactly("제목", "2026-09-01", "https://gh.or.kr/801", "NATIONAL_RENTAL");
-        assertThat(translation.districts()).containsExactly(new GhDistrict("다산 6단지", "경기도 남양주시 다산동 6107"));
+        assertThat(translation.complexHints()).containsExactly(new ComplexHint("다산 6단지", "경기도 남양주시 다산동 6107", null));
         assertThat(translation.attachments())
                 .containsExactly(new SourceAttachment("7:1", "공고문.pdf", "https://gh.or.kr/f/7"));
     }
 
     @Test
     void 모르는_공급유형은_null로_두고_지문에도_null로_남기며_읽지_못한_지구와_첨부는_null이다() {
-        GhAnnouncementTranslation translation = translator.translate(source("기타유형", null, null));
+        AgencyAnnouncementTranslation translation = translator.translate(source("기타유형", null, null)).orElseThrow();
 
         assertThat(translation.snapshot().supplyType()).isNull();
         assertThat(translation.snapshot().fingerprintValues()).last().isEqualTo("null");
-        assertThat(translation.districts()).isNull();
+        assertThat(translation.complexHints()).isNull();
         assertThat(translation.attachments()).isNull();
     }
 
