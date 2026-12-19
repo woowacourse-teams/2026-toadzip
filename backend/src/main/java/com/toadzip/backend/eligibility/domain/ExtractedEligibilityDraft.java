@@ -666,7 +666,7 @@ public final class ExtractedEligibilityDraft {
                 continue;
             }
             checks.add(new ProfileCheck(scope.id + "-" + (checks.size() + 1), limit(text, 300), judged, null,
-                    EligibilityContentValidator.needsFallback(judged) ? scope.fallbackId() : null, List.of(evidence)));
+                    judged.needsFallback() ? scope.fallbackId() : null, List.of(evidence)));
         }
         // 이미 같은 조건으로 판정하는 요건(공고일 현재 무주택을 판정하는데 '입주 때까지 무주택 유지'를 확인하지 못함)은
         // 목록에 다시 두지 않는다. 사용자에게 같은 말이 두 번 보이지 않게 한다.
