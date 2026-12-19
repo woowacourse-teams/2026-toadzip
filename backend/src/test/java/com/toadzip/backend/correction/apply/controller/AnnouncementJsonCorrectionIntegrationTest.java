@@ -655,6 +655,38 @@ class AnnouncementJsonCorrectionIntegrationTest {
         assertThat(announcement.getName()).isNotEqualTo("JSON으로 확인한 공고");
     }
 
+    /** 문서 형식, 일정 기간, 같은 입력 두 번 고르기, 같은 기본정보 두 번 고르기는 미리보기에서 그 이유로 거절하고 공고를 바꾸지 않는다. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "스키마 버전 오류  | admin-announcement-import/v1 형식의 공고 JSON을 넣어 주세요.",
+            "일정 종료가 시작보다 빠름 | 일정 종료가 시작보다 빠릅니다.",
+            "같은 일정 입력 두 번 | 선택한 JSON 항목이 없거나 중복되었습니다.",
+            "같은 기본정보 두 번 | 지원하지 않거나 중복된 기본정보 항목입니다: name"
+    })
+    void 잘못된_보정_요청은_미리보기에서_이유와_함께_거절한다(String invalid, String reason) throws Exception {
+        var announcement = fixture();
+        var request = request(announcement.getId());
+        var document = (ObjectNode) request.get("document");
+        switch (invalid) {
+            case "스키마 버전 오류" -> document.put("schemaVersion", "other/v1");
+            case "일정 종료가 시작보다 빠름" -> {
+                ((ObjectNode) document.withArray("schedules").get(0)).put("endAt", "2026-09-09T17:00:00");
+                request.withArray("schedules").addObject().put("inputIndex", 0).putNull("existingId");
+            }
+            case "같은 일정 입력 두 번" -> {
+                request.withArray("schedules").addObject().put("inputIndex", 0).putNull("existingId");
+                request.withArray("schedules").addObject().put("inputIndex", 0).putNull("existingId");
+            }
+            default -> request.withArray("fields").add("name");
+        }
+
+        mvc.perform(post("/api/admin/announcements/" + announcement.getId() + "/json-corrections/preview")
+                .with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json")
+                .content(request.toString())).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(reason));
+        assertThat(announcement.getName()).isNotEqualTo("JSON으로 확인한 공고");
+    }
+
     @Test
     void 확인된_단지별_접수일정은_JSON_기본기간으로_덮어쓰지_않는다() throws Exception {
         var announcement = fixture();

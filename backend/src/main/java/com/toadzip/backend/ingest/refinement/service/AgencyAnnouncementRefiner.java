@@ -13,7 +13,6 @@ import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
-import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -42,12 +41,11 @@ public class AgencyAnnouncementRefiner {
      * 원천 하나를 기관 번역기로 번역해 정제하고, 결과와 정정 연결을 attempt에 남긴다. 번역기가 공고 값으로 옮기지 못한 원천은 정제하지
      * 않고 보류한다.
      *
-     * @param rows 공고에 딸린 원천 행(LH 일정·첨부)을 맞추고, 원천을 따르지 않는 공고가 지키는 행이 원천과 다르면 true를 돌려준다.
-     *     원천 행이 없는 기관은 아무것도 하지 않고 false다
+     * @param rows 공고에 딸린 원천 행(LH 일정)을 맞춘다. 원천 행이 없는 기관은 {@link SourceRows#NONE}이다
      * @param complexes 만들거나 이어받은 공고에 번역한 준비 단지 힌트를 맞춘다. 기관마다 대조 기준이 달라 기관의 단지 연결기가 한다
      */
     public <S> RefinementOutcome refine(AgencyAnnouncementTranslator<S> translator, S source,
-            RefinementAttempt attempt, Predicate<Announcement> rows,
+            RefinementAttempt attempt, SourceRows rows,
             BiConsumer<Announcement, AgencyAnnouncementTranslation> complexes) {
         Optional<AgencyAnnouncementTranslation> translated = translator.translate(source);
         if (translated.isEmpty()) {
@@ -61,8 +59,18 @@ public class AgencyAnnouncementRefiner {
         return attempt.outcomeOf(translation.key(), result);
     }
 
+    /** 공고에 딸린 원천 행을 공고에 맞추는 기관별 쓰기. 확정 공고처럼 원천을 따르지 않는 공고는 행을 지키고 차이만 알린다. */
+    @FunctionalInterface
+    public interface SourceRows {
+
+        SourceRows NONE = announcement -> false;
+
+        /** 원천 행을 공고에 맞추고, 원천을 따르지 않는 공고가 지킨 행이 원천과 다르면 true를 돌려준다. */
+        boolean align(Announcement announcement);
+    }
+
     private Result refine(AgencyAnnouncementTranslation translation, RevisionRule revisionRule,
-            Predicate<Announcement> rows) {
+            SourceRows rows) {
         SourceKey key = translation.key();
         List<Announcement> following = announcements.findAllFollowing(key.value());
         // 관리자 PDF 보정과 같은 공고를 동시에 쓰지 않도록 이어받을 공고를 잠그고 그 상태로 다시 판단한다.
@@ -82,13 +90,13 @@ public class AgencyAnnouncementRefiner {
         boolean reviewBefore = false;
         if (existing.isEmpty()) {
             announcement = announcements.save(Announcement.createFromSource(key, key.agency(), snapshot));
-            rows.test(announcement);
+            rows.align(announcement);
             kind = Kind.CREATED;
         }
         else {
             announcement = existing.get();
             reviewBefore = announcement.isSourceReviewRequired();
-            boolean keptRowsDiffer = rows.test(announcement);
+            boolean keptRowsDiffer = rows.align(announcement);
             changed = announcement.observeSource(snapshot, keptRowsDiffer);
             kind = Kind.ADOPTED;
         }

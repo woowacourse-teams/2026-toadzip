@@ -26,8 +26,6 @@ import com.toadzip.backend.correction.apply.domain.CorrectionFields.ValueShape;
 import com.toadzip.backend.correction.apply.domain.CorrectionSelections;
 import com.toadzip.backend.correction.apply.domain.CorrectionSelections.Kind;
 import com.toadzip.backend.correction.apply.domain.CorrectionWarnings;
-import com.toadzip.backend.correction.apply.domain.SchedulePeriodRule;
-import com.toadzip.backend.correction.apply.domain.UnchangedCorrection;
 import com.toadzip.backend.correction.apply.domain.UnresolvedPaths;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Apply;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.AttachmentChange;
@@ -205,9 +203,9 @@ public class AnnouncementJsonCorrectionService {
         // 공고문과 지금 값이 같으면 거절하지 않고 '변경 없음'으로 끝낸다. 적용도 아무것도 쓰지 않는다(사용자 결정).
         // 공고에 연결한 기존 단지의 이름을 공고의 단지명으로 맞춘다. 공고 값과 같은지 확인한 보정도 이름이 다르면 바꾼다.
         var renames = complexNames.plan(planned);
-        boolean unchanged = UnchangedCorrection.isUnchanged(publishes, supply != null,
-                List.of(fieldChanges, eventChanges, attachmentChanges, typeChanges, renames),
-                () -> housingTypes.advancesObservation(postedDate, supplyPlan, request.housingTypeValues()));
+        boolean unchanged = !publishes && supply == null && fieldChanges.isEmpty() && eventChanges.isEmpty()
+                && attachmentChanges.isEmpty() && typeChanges.isEmpty() && renames.isEmpty()
+                && !housingTypes.advancesObservation(postedDate, supplyPlan, request.housingTypeValues());
         var warnings = CorrectionWarnings.of(find(id).isPublished(), publishes, before.detail().scheduleReviewed(),
                 complexNames.warnings(renames), unresolved);
         String supplyToken = "";
@@ -219,14 +217,9 @@ public class AnnouncementJsonCorrectionService {
     }
 
     private void validateDocument(AdminAnnouncementImportRequest document) {
-        new CorrectionDocument(document.schemaVersion(), document.source() != null, count(document.schedules()),
-                count(document.attachments()), count(document.unresolvedFields()))
-                .verify(() -> importJson.isWithinSizeLimit(importJson.serialize(document)));
-    }
-
-    private static int count(List<?> values) {
-        if (values == null) { return 0; }
-        return values.size();
+        CorrectionDocument.verify(document.schemaVersion(), document.source() != null, document.schedules(),
+                document.attachments(), document.unresolvedFields(),
+                () -> importJson.isWithinSizeLimit(importJson.serialize(document)));
     }
 
     private static UnresolvedPaths unresolvedPaths(AdminAnnouncementImportRequest document) {
@@ -283,7 +276,7 @@ public class AnnouncementJsonCorrectionService {
         for (var selection : request.schedules()) {
             var value = selections.input(request.document().schedules(), selection.inputIndex());
             validate(value);
-            SchedulePeriodRule.verify(value.startAt(), value.endAt());
+            AnnouncementSchedule.validatePeriod(value.startAt(), value.endAt());
             ScheduleRequest previous = null;
             if (selection.existingId() != null) {
                 previous = scheduleData(selections.existing(known, AnnouncementSchedule::getId, selection.existingId()));

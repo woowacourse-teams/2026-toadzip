@@ -48,7 +48,17 @@ public final class AutoPublicationCheck {
     /** 이 작업이 공고의 최신 추출이고, 공고가 추출할 때의 버전 그대로이며 자동 공개가 허용된 공고인지 본다. */
     public void verifyUnchanged(boolean latestExtraction) {
         hold(latestExtraction && announcement.getVersion() == extracted.announcementVersion()
-                && AutoPublicationRule.allows(announcement), "공고·원천이 변경되었거나 이미 검토 중입니다.");
+                && allowsAutoPublication(), "공고·원천이 변경되었거나 이미 검토 중입니다.");
+    }
+
+    /**
+     * 자동 공개가 공고문으로 값을 정해도 되는 공고다. 사람이 값을 정하지 않았고(관리자 수정·정본 확정 없음) 휴지통이 아니며, 확인할 원천
+     * 변경이 없고 취소공고가 아니어야 한다. 이미 공개된 공고도 이 조건이면 자동 확정한다.
+     */
+    private boolean allowsAutoPublication() {
+        return !announcement.isAdminModified() && !announcement.isSupplyConfirmed() && !announcement.isAdminDeleted()
+                && !announcement.isSourceReviewRequired()
+                && announcement.getStatus() != AnnouncementPublicationType.CANCELLATION;
     }
 
     /**
