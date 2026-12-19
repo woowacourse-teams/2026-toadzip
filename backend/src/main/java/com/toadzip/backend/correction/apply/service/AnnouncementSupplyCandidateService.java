@@ -22,8 +22,8 @@ public class AnnouncementSupplyCandidateService {
 
     public List<HousingTypeOption> housingTypes(long complexId) {
         var complex = complexes.findById(complexId)
-                .filter(value -> !value.isAdminDeleted())
                 .orElseThrow(() -> new InvalidIngestRequestException("선택한 단지가 없습니다."));
+        complex.requireOutOfTrash();
         return types.findAllByHousingComplex(complex).stream()
                 .sorted(Comparator.comparing(HousingType::getId))
                 .map(value -> new HousingTypeOption(value.getId(), value.getName(),

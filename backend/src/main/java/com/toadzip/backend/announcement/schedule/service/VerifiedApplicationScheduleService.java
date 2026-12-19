@@ -54,7 +54,6 @@ public class VerifiedApplicationScheduleService {
     public void replace(long announcementId, VerifiedApplicationSchedulesRequest request, Long version, String actor) {
         Announcement announcement = announcementRepository.findByIdForUpdate(announcementId)
                 .orElseThrow(AnnouncementNotFoundException::new);
-        if (announcement.isAdminDeleted()) { throw new InvalidAnnouncementRequestException(); }
         if (version != null && version != announcement.getVersion()) {
             throw new AdminDataConflictException("공고가 변경되었습니다. 새로 조회해 주세요.");
         }

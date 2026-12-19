@@ -92,6 +92,7 @@ public class AnnouncementComplex {
         if (complex == null) {
             throw new IllegalArgumentException("연결할 단지가 필요합니다.");
         }
+        complex.requireOutOfTrash();
         if (linkMethod == ComplexLinkMethod.ADMIN && housingComplex != null
                 && Objects.equals(housingComplex.getId(), complex.getId())) {
             return false;

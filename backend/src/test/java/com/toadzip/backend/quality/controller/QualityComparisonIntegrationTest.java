@@ -119,6 +119,29 @@ class QualityComparisonIntegrationTest {
     }
 
     @Test
+    void 휴지통_단지는_비교하거나_고치지_않고_휴지통_오류로_응답한다() throws Exception {
+        var type = type();
+        var complex = type.getHousingComplex();
+        long id = complex.getId();
+        String target = "type:" + type.getId();
+        var before = detail(id, target);
+        complex.moveToTrash(Instant.parse("2026-12-01T00:00:00Z"));
+        complexes.saveAndFlush(complex);
+
+        mvc.perform(get(root(id)).param("target", target).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
+        mvc.perform(put(root(id)).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "target", target, "snapshotToken", before.get("snapshotToken").asText(),
+                                "values", Map.of("householdCount", 0), "evidenceNote", "휴지통 단지 수정"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
+        entities.clear();
+        assertThat(types.findById(type.getId()).orElseThrow().getTotalHouseholdCount()).isNull();
+    }
+
+    @Test
     void 다른_단지의_주택형과_잘못된_값을_거부한다() throws Exception {
         var first = type();
         var other = type();

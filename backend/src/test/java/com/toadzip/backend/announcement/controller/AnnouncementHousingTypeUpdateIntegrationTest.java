@@ -386,7 +386,8 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
 
         mvc.perform(post(root() + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(request.toString()))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"))
                 .andExpect(jsonPath("$.message").value(containsString("휴지통 단지의 주택형")));
     }
 

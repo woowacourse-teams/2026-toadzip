@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
@@ -63,7 +64,7 @@ class AnnouncementAdminConfirmationTest {
         Announcement trashed = AnnouncementFixture.announcement().trashed().build();
 
         assertThatThrownBy(() -> trashed.validateAdminRevision(basics(START, END)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("휴지통에서 복구한 뒤 수정해 주세요.");
+                .isInstanceOf(AdminDataTrashedException.class);
         assertThat(trashed.getName()).isEqualTo("테스트 공고");
     }
 }

@@ -23,6 +23,7 @@ import com.toadzip.backend.announcement.schedule.service.VerifiedApplicationSche
 import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
+import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -335,6 +336,66 @@ class VerifiedAnnouncementScheduleIntegrationTest {
                 new VerifiedApplicationSchedulesRequest(List.of(missingCondition))))
                 .isInstanceOf(InvalidAnnouncementRequestException.class);
         assertThat(announcement.isApplicationScheduleReviewed()).isFalse();
+    }
+
+    @Test
+    void 휴지통_공고를_이전_공고로_잇는_정정공고_확인은_휴지통_오류로_응답한다() throws Exception {
+        Announcement trashedPrevious = announcement("2015122300020681");
+        Announcement correction = announcement("2015122300020856");
+        trashedPrevious.moveToTrash(Instant.parse("2026-09-01T00:00:00Z"));
+        entityManager.flush();
+
+        mvc.perform(put("/api/admin/announcements/{id}/revision", correction.getId())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"previousAnnouncementId":%d,"previousPanId":"2015122300020681",
+                                 "correctedPanId":"2015122300020856",
+                                 "evidenceUrl":"https://apply.lh.or.kr/lhapply/lhFile.do?fileid=68429633",
+                                 "reason":"공식 정정 공고문에서 원공고와 변경 내용 확인"}
+                                """.formatted(trashedPrevious.getId())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
+        assertThat(correction.getPreviousAnnouncement()).isNull();
+    }
+
+    @Test
+    void 휴지통_공고는_정정공고로_잇지_않는다() {
+        Announcement previous = announcement("2015122300020681");
+        Announcement trashedCorrection = announcement("2015122300020856");
+        trashedCorrection.moveToTrash(Instant.parse("2026-09-01T00:00:00Z"));
+
+        assertThatThrownBy(() -> revisionService.link(trashedCorrection.getId(), revision(previous, "2015122300020856")))
+                .isInstanceOf(AdminDataTrashedException.class);
+        assertThat(trashedCorrection.getPreviousAnnouncement()).isNull();
+    }
+
+    @Test
+    void 이미_이어진_이전_공고를_다시_확인해도_두_공고의_원천을_확인한다() {
+        Announcement correction = announcement("2015122300020856");
+        Announcement previous = announcement("2015122300020681");
+        entityManager.createNativeQuery("UPDATE announcements SET previous_announcement_id = :previous WHERE id = :id")
+                .setParameter("previous", previous.getId()).setParameter("id", correction.getId()).executeUpdate();
+        // 정정공고를 먼저 읽으면 이전 공고는 지연 로딩 프록시로 영속성 컨텍스트에 들어간다.
+        entityManager.clear();
+
+        revisionService.link(correction.getId(), revision(previous, "2015122300020856"));
+        entityManager.flush();
+        entityManager.clear();
+
+        Announcement stored = announcements.findById(previous.getId()).orElseThrow();
+        assertThat(stored.followedSource().value()).isEqualTo("LH:2015122300020681");
+        assertThat(announcements.findById(correction.getId()).orElseThrow().getRevisionEvidenceUrl())
+                .isEqualTo("https://apply.lh.or.kr/notice.pdf");
+    }
+
+    @Test
+    void 휴지통_공고의_접수_일정은_확정하지_않는다() {
+        Announcement trashed = announcement("2015122300020681");
+        trashed.moveToTrash(Instant.parse("2026-09-01T00:00:00Z"));
+
+        assertThatThrownBy(() -> scheduleService.replace(trashed.getId(), new VerifiedApplicationSchedulesRequest(
+                List.of(schedule(null, ApplicationScheduleState.CONFIRMED, 15)))))
+                .isInstanceOf(AdminDataTrashedException.class);
+        assertThat(trashed.isApplicationScheduleReviewed()).isFalse();
     }
 
     @Test

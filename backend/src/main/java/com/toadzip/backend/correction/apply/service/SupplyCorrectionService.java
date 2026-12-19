@@ -278,7 +278,7 @@ public class SupplyCorrectionService {
 
     private Announcement find(long id) {
         var result = announcements.findById(id).orElseThrow(AnnouncementNotFoundException::new);
-        if (result.isAdminDeleted()) { throw new AdminDataConflictException("공고를 복구한 뒤 보정하세요."); }
+        result.requireOutOfTrash();
         return result;
     }
 

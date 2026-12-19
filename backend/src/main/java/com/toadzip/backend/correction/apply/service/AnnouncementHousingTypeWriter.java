@@ -65,9 +65,6 @@ class AnnouncementHousingTypeWriter {
             if (target.housingTypeId() != null) {
                 var type = types.findById(target.housingTypeId())
                         .orElseThrow(() -> new AdminDataConflictException("연결할 주택형을 찾을 수 없습니다."));
-                if (type.getHousingComplex().isAdminDeleted()) {
-                    throw new IllegalArgumentException(row.name() + ": 휴지통 단지의 주택형에는 공고 값을 반영할 수 없습니다.");
-                }
                 if (takenName(type, incoming)) {
                     warnings.add(type.getName() + ": 같은 단지에 '" + incoming.name() + "' 주택형이 있어 이름을 바꾸지 않습니다.");
                     incoming = withoutName(incoming);

@@ -2,6 +2,7 @@ package com.toadzip.backend.housing.domain;
 
 import static lombok.AccessLevel.PROTECTED;
 
+import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.housing.persistence.AgencyCodeConverter;
 import com.toadzip.backend.housing.persistence.RentalTypeConverter;
 import jakarta.persistence.Column;
@@ -222,9 +223,7 @@ public class HousingComplex {
     }
 
     public void reviseByAdmin(HousingComplex incoming, Instant now) {
-        if (adminDeleted) {
-            throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");
-        }
+        requireOutOfTrash();
         applyValues(incoming);
         imageUrl = incoming.imageUrl;
         recentOneYearMoveOutCount = incoming.recentOneYearMoveOutCount;
@@ -233,10 +232,18 @@ public class HousingComplex {
     }
 
     public void noteHousingTypeRevisionByAdmin(Instant now) {
-        if (adminDeleted) {
-            throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");
-        }
+        requireOutOfTrash();
         adminUpdatedAt = now;
+    }
+
+    /**
+     * 휴지통 단지면 거절한다. 관리자가 단지나 그 주택형을 바꾸는 메서드가 먼저 부르고, 단지를 공고·비교 원천의 연결 대상으로 쓰는 흐름도
+     * 연결 전에 부른다.
+     */
+    public void requireOutOfTrash() {
+        if (adminDeleted) {
+            throw new AdminDataTrashedException("휴지통의 단지입니다. 복구한 뒤 다시 시도해 주세요.");
+        }
     }
 
     private void applyValues(HousingComplex incoming) {

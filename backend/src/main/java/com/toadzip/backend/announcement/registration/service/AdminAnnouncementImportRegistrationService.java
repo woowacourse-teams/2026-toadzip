@@ -146,8 +146,8 @@ public class AdminAnnouncementImportRegistrationService {
         for (SupplyRowMatchResponse match : validation.supplyRows()) {
             long selectedId = selectedIdFor(match, selectedIds);
             HousingComplex complex = housingComplexRepository.findByIdForUpdate(selectedId)
-                    .filter(value -> !value.isAdminDeleted())
                     .orElseThrow(InvalidAnnouncementImportException::new);
+            complex.requireOutOfTrash();
             result.put(match.supplyRowIndex(), complex);
         }
         return Map.copyOf(result);

@@ -19,6 +19,7 @@ import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.dto.AdminChangeResponse;
 import com.toadzip.backend.datachange.dto.AdminDocumentEvidence;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.housing.dto.request.AdminSearch;
@@ -113,13 +114,9 @@ public class AdminAnnouncementManagementService {
         if (!restore && announcements.existsByPreviousAnnouncementAndAdminDeletedFalse(announcement)) {
             throw new AdminDataConflictException("이 공고를 참조하는 정정·취소 공고가 있습니다. 후속 공고를 확인해 주세요.");
         }
-        if (restore && announcement.getPreviousAnnouncement() != null
-                && announcement.getPreviousAnnouncement().isAdminDeleted()) {
-            throw new AdminDataConflictException("이전 공고를 먼저 복구해 주세요.");
-        }
         if (restore && (announcementComplexes.existsByAnnouncementIdAndHousingComplexAdminDeletedTrue(id)
                 || agencyComplexes.existsByAnnouncementIdAndHousingComplexAdminDeletedTrue(id))) {
-            throw new AdminDataConflictException("연결된 단지를 먼저 복구해 주세요.");
+            throw new AdminDataTrashedException("연결된 단지를 먼저 복구해 주세요.");
         }
         String before = json.writeValueAsString(summary(announcement));
         String action = "DELETE";
@@ -135,9 +132,6 @@ public class AdminAnnouncementManagementService {
     public void acknowledgeSourceReview(long id, long version, String actor) {
         var announcement = find(id);
         checkVersion(announcement, version);
-        if (announcement.isAdminDeleted()) {
-            throw new AdminDataConflictException("휴지통에서 복구한 뒤 확인해 주세요.");
-        }
         if (!announcement.isSourceReviewRequired()) {
             throw new AdminDataConflictException("확인할 원천 변경이 없습니다.");
         }

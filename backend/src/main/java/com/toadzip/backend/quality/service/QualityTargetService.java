@@ -5,7 +5,7 @@ import com.toadzip.backend.announcement.dto.response.AdminAnnouncementDetail;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
 import com.toadzip.backend.announcement.supply.domain.SupplyQuota;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
-import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.housing.dto.request.AdminHousingTypeUpdateRequest;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexDetail;
 import com.toadzip.backend.housing.service.AdminHousingComplexManagementService;
@@ -44,7 +44,7 @@ public class QualityTargetService {
     public Target target(Object detail, String key) {
         if (detail instanceof AdminHousingComplexDetail complex) {
             if (complex.summary().deleted()) {
-                throw new AdminDataConflictException("휴지통에서 복구한 뒤 검토해 주세요.");
+                throw new AdminDataTrashedException("휴지통에서 복구한 뒤 검토해 주세요.");
             }
             if (key.equals("basic")) {
                 return new Target(map(complex.data()), map(complex.data()));
@@ -59,7 +59,7 @@ public class QualityTargetService {
         }
         var announcement = (AdminAnnouncementDetail) detail;
         if (announcement.summary().deleted()) {
-            throw new AdminDataConflictException("휴지통에서 복구한 뒤 검토해 주세요.");
+            throw new AdminDataTrashedException("휴지통에서 복구한 뒤 검토해 주세요.");
         }
         if (key.equals("basic")) {
             return new Target(map(announcement.data()), map(announcement.data()));

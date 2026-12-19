@@ -293,7 +293,7 @@ public class AnnouncementJsonCorrectionService {
 
     private Announcement find(long id) {
         var value = announcements.findById(id).orElseThrow(AnnouncementNotFoundException::new);
-        if (value.isAdminDeleted()) { throw new AdminDataConflictException("휴지통의 공고는 복구 후 갱신하세요."); }
+        value.requireOutOfTrash();
         return value;
     }
 

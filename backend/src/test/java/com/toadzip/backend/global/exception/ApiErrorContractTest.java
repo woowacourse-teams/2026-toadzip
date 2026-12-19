@@ -20,6 +20,7 @@ import com.toadzip.backend.correction.extraction.exception.PdfExtractionJobNotFo
 import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.exception.AdminDataStaleException;
+import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.eligibility.exception.EligibilityConflictException;
 import com.toadzip.backend.eligibility.exception.EligibilityNotFoundException;
 import com.toadzip.backend.eligibility.exception.InvalidEligibilityException;
@@ -95,6 +96,7 @@ class ApiErrorContractTest {
         return Stream.of(
                 contract(() -> new AdminDataConflictException("규칙 위반"), 409, "ADMIN_DATA_CONFLICT", SAME_AS_EXCEPTION),
                 contract(() -> new AdminDataStaleException("다시 조회"), 409, "ADMIN_DATA_STALE", SAME_AS_EXCEPTION),
+                contract(() -> new AdminDataTrashedException("복구 후 수정"), 409, "ADMIN_DATA_TRASHED", SAME_AS_EXCEPTION),
                 contract(() -> new ObjectOptimisticLockingFailureException(String.class, 1L), 409, "ADMIN_DATA_STALE",
                         "데이터가 변경되었습니다. 새로 조회한 뒤 다시 시도해 주세요."),
                 contract(AdminHousingComplexNotFoundException::new, 404, "HOUSING_COMPLEX_NOT_FOUND",
