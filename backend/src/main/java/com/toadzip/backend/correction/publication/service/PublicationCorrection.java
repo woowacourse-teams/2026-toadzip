@@ -17,6 +17,7 @@ import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Selec
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Workspace;
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
 import com.toadzip.backend.correction.apply.service.PdfComplexLinking;
+import com.toadzip.backend.correction.publication.domain.PublicationHold;
 import com.toadzip.backend.housing.domain.HousingTypeAreas;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
