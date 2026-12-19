@@ -29,7 +29,7 @@ class AnnouncementAdminConfirmationTest {
         Announcement registered = Announcement.register("ADMIN_ENTRY-ANNOUNCEMENT-1", basics(START, END), FIXED_NOW);
 
         assertThat(registered.isPublished()).isTrue();
-        assertThat(registered.followsSource()).isFalse();
+        assertThat(registered.getLifecycle()).isEqualTo(AnnouncementLifecycle.CONFIRMED);
         assertThat(registered.getSupplyConfirmedAt()).isEqualTo(FIXED_NOW);
         assertThat(registered.getStatus()).isEqualTo(AnnouncementPublicationType.ORIGINAL);
         assertThat(registered.getApplicationEndDate()).isEqualTo(END);
