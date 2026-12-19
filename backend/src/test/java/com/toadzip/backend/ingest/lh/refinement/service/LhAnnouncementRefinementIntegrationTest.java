@@ -685,6 +685,44 @@ class LhAnnouncementRefinementIntegrationTest {
         assertThat(scheduleRows(id)).isEqualTo(rowsBefore);
     }
 
+    /**
+     * 접수 기간·발표일은 그대로이고 원천 일정 행만 바뀌어도(다른 단지의 일정 행이 더해짐) 확정·확정 대기 공고는 일정 행을 지키고 원천 확인을
+     * 켠다. 공고 값은 원천과 같으므로 일정 행을 맞춘 결과(지키는 행이 원천과 다름)가 원천 관찰에 넘어가야만 켜진다.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"CONFIRMED", "CONFIRMED_PENDING"})
+    void 확정_공고는_접수_기간이_같아도_원천_일정_행만_바뀌면_일정_행을_지키고_원천_확인을_켠다(String lifecycle) {
+        publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
+        details("P1", "동탄 행복주택 단지", ADDRESS);
+        refinement.refineAll();
+        jdbc.sql("""
+                UPDATE announcements SET lifecycle_state = :lifecycle,
+                    supply_type = coalesce(supply_type, 'HAPPY_HOUSING'), recruitment_type = coalesce(recruitment_type, 'NEW')
+                WHERE followed_source_key = 'LH:P1'
+                """).param("lifecycle", lifecycle).update();
+        long id = jdbc.sql("SELECT id FROM announcements WHERE followed_source_key = 'LH:P1'").query(Long.class)
+                .single();
+        List<String> rowsBefore = scheduleRows(id);
+        assertThat(rowsBefore).isNotEmpty();
+        inTransaction(() -> assertThat(announcements.findById(id).orElseThrow().isSourceReviewRequired()).isFalse());
+
+        String start = today().plusDays(1).format(COMPACT_DATE);
+        List<LhAnnouncementDetailSourceView> rows = new ArrayList<>(detailRows("P1", "동탄 행복주택 단지", ADDRESS, start));
+        rows.add(LhSourceViews.detail(2, "P1", new LhAnnouncementDetailSourceSnapshot("SCHEDULE", "동탄 행복주택 2단지",
+                null, null, null, null, null, null, null, null, start, today().plusDays(3).format(COMPACT_DATE),
+                today().plusDays(20).format(COMPACT_DATE), null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null)));
+        lhStorage.replaceDetails("P1", request("P1").requestDescription(), rows);
+        assertThat(refinement.refineAll().failed()).isZero();
+
+        inTransaction(() -> {
+            Announcement announcement = announcements.findById(id).orElseThrow();
+            assertThat(announcement.getApplicationStartDate()).isEqualTo(today().plusDays(1));
+            assertThat(announcement.isSourceReviewRequired()).isTrue();
+        });
+        assertThat(scheduleRows(id)).isEqualTo(rowsBefore);
+    }
+
     private List<String> scheduleRows(long announcementId) {
         return jdbc.sql("""
                 SELECT name || '|' || coalesce(start_at::text, '-') || '|' || coalesce(end_at::text, '-')
