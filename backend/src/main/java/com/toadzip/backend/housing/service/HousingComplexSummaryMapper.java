@@ -8,8 +8,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.toadzip.backend.housing.dto.response.HousingComplexListItemResponse;
-import com.toadzip.backend.housing.dto.response.HousingComplexMapItemResponse;
 import com.toadzip.backend.housing.dto.response.RepresentativeAnnouncementResponse;
+import com.toadzip.backend.housing.map.dto.HousingComplexMapItemResponse;
 import com.toadzip.backend.housing.query.domain.AnnouncementDDay;
 import com.toadzip.backend.housing.repository.ComplexSummaryRow;
 import com.toadzip.backend.region.repository.RegionCodeResolver;

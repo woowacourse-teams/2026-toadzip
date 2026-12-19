@@ -1,7 +1,6 @@
 package com.toadzip.backend.housing.map.dto;
 
 import com.toadzip.backend.housing.dto.response.AgencyResponse;
-import com.toadzip.backend.housing.dto.response.HousingComplexMapItemResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 

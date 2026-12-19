@@ -1,5 +1,6 @@
-package com.toadzip.backend.housing.dto.response;
+package com.toadzip.backend.housing.map.dto;
 
+import com.toadzip.backend.housing.dto.response.AgencyResponse;
 import java.math.BigDecimal;
 
 public record HousingComplexMapItemResponse(

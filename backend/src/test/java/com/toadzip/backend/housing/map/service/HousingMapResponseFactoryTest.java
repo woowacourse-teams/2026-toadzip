@@ -8,12 +8,12 @@ import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.housing.domain.MapCoordinate;
 import com.toadzip.backend.housing.dto.response.AgencyResponse;
-import com.toadzip.backend.housing.dto.response.HousingComplexMapItemResponse;
 import com.toadzip.backend.housing.map.domain.MapClusteringAggregateNode;
 import com.toadzip.backend.housing.map.domain.MapClusteringGroupKey;
 import com.toadzip.backend.housing.map.domain.MapClusteringRegionGroup;
 import com.toadzip.backend.housing.map.domain.MapClusteringStage;
 import com.toadzip.backend.housing.map.domain.MapClusteringZoomPolicy;
+import com.toadzip.backend.housing.map.dto.HousingComplexMapItemResponse;
 import com.toadzip.backend.housing.map.dto.HousingMapAggregateNodeResponse;
 import com.toadzip.backend.housing.map.dto.HousingMapIndividualNodeResponse;
 import com.toadzip.backend.housing.map.dto.HousingMapRepresentation;
