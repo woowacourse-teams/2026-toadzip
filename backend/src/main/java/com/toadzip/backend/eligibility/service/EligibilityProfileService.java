@@ -98,7 +98,7 @@ public class EligibilityProfileService {
                 field.flow(),
                 field.optional(),
                 choices(field),
-                note(field));
+                field.note());
     }
 
     private List<String> choices(ProfileField field) {
@@ -107,24 +107,6 @@ public class EligibilityProfileService {
             case CHILD_DATE -> List.of("BORN", "EXPECTED");
             case MARRIAGE_DATE -> List.of("REGISTERED", "PLANNED");
             default -> List.of();
-        };
-    }
-
-    private String note(ProfileField field) {
-        return switch (field) {
-            case CURRENT_REGION_RESIDENCE_MONTHS ->
-                    "현재 거주지역 코드 범위에서 계속 거주한 완료 개월 수(0~1800)입니다. 현재 집 거주기간과 다릅니다.";
-            case CURRENT_LEASE_END_DATE ->
-                    "현재 거주 집의 계약 종료일입니다. 미래 날짜도 허용합니다. 종료일이 없는 거주는 NOT_APPLICABLE, 모르면 UNKNOWN입니다.";
-            case REGISTERED_FAMILY_COUNT -> "본인을 포함한 등본상 가족 수이며 태아는 제외합니다. 세대주 여부를 뜻하지 않습니다.";
-            case HOUSEHOLD_MONTHLY_INCOME -> "세대 합산 세전 월평균소득입니다. 선택 가족정보를 생략해도 유지됩니다.";
-            case FAMILY_TOTAL_ASSETS, FAMILY_OWNS_HOUSE, FAMILY_OWNS_CAR ->
-                    "본인을 포함한 가족 전체 값입니다. 공고의 법정 세대 범위와 같은지 직접 확인해 주세요.";
-            case APPLICANT_CAR_VALUE, FAMILY_CAR_VALUE ->
-                    "해당 범위의 차량 중 최고 가액입니다. 자동차 없음이면 NOT_APPLICABLE로 입력하며 예외 차량은 원문을 확인합니다.";
-            case FAMILY_TYPE -> "한부모라는 답은 법정 지원대상 한부모가족 자격을 뜻하지 않습니다.";
-            case YOUNGEST_CHILD, MARRIAGE_EVENT -> "예정일이 지나도 실제 출생일이나 혼인신고일로 바꾸지 않습니다.";
-            default -> "미수집 법정 요건은 이 입력에서 추정하지 않습니다.";
         };
     }
 }
