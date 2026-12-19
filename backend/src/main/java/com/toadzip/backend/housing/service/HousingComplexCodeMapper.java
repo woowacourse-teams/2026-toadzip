@@ -2,6 +2,7 @@ package com.toadzip.backend.housing.service;
 
 import org.springframework.stereotype.Component;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.dto.response.AgencyResponse;
 
 @Component
@@ -26,13 +27,14 @@ public class HousingComplexCodeMapper {
     }
 
     public AgencyResponse toAgency(String storedValue) {
-        return switch (storedValue) {
-            case "LH", "한국토지주택공사" -> new AgencyResponse("LH", "한국토지주택공사");
-            case "SH", "서울주택도시공사" -> new AgencyResponse("SH", "서울주택도시공사");
-            case "GH", "경기주택도시공사" -> new AgencyResponse("GH", "경기주택도시공사");
-            case "ETC", "기타" -> new AgencyResponse("ETC", "기타");
-            default -> throw new IllegalStateException("지원하지 않는 공급기관 저장값이다.");
-        };
+        AgencyCode agency;
+        try {
+            agency = AgencyCode.fromStoredValue(storedValue);
+        }
+        catch (IllegalArgumentException unknown) {
+            throw new IllegalStateException("지원하지 않는 공급기관 저장값이다.", unknown);
+        }
+        return new AgencyResponse(agency.name(), agency.displayName());
     }
 
     public String toHeatingType(String storedValue) {

@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.sh.collection.service;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.collection.board.dto.BoardDetail;
 import com.toadzip.backend.ingest.collection.board.service.BoardRequests;
 import com.toadzip.backend.ingest.collection.board.service.BoardSource;
@@ -39,8 +40,8 @@ public class ShAnnouncementBoardSource implements BoardSource<Entry, ShAnnouncem
     }
 
     @Override
-    public String agency() {
-        return "SH";
+    public AgencyCode agency() {
+        return AgencyCode.SH;
     }
 
     @Override

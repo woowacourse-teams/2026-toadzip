@@ -4,6 +4,7 @@ import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.datachange.exception.AdminDataStaleException;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.quality.domain.QualityResource;
 import com.toadzip.backend.quality.dto.QualityComparison.Source;
 import com.toadzip.backend.quality.dto.QualityComparison;
@@ -150,7 +151,7 @@ public class QualityComparisonService {
                             List.of(source.data()))).distinct().toList();
         }
         var announcement = announcements.findById(id).orElseThrow();
-        String panId = Objects.requireNonNullElse(announcement.followedSource().idOf(SourceKey.Kind.LH), "");
+        String panId = Objects.requireNonNullElse(announcement.followedSource().idOf(AgencyCode.LH), "");
         List<Source> result = new ArrayList<>();
         for (var category : List.of(IngestSourceCategory.MYHOME_ANNOUNCEMENT,
                 IngestSourceCategory.LH_ANNOUNCEMENT_CATALOG, IngestSourceCategory.LH_ANNOUNCEMENT_DETAIL,

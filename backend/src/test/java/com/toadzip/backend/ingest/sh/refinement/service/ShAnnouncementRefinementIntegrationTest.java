@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementOrigin;
 import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
@@ -79,7 +78,7 @@ class ShAnnouncementRefinementIntegrationTest {
         assertThat(announcement.getPostedDate()).isEqualTo(LocalDate.of(2026, 10, 8));
         assertThat(announcement.getOriginalUrl()).isEqualTo(ShAnnouncementExternalRepository.detailUrl("100"));
         assertThat(announcement.getProvider().name()).isEqualTo("SH");
-        assertThat(announcement.origin()).isEqualTo(AnnouncementOrigin.SH_SOURCE);
+        assertThat(announcement.origin()).isEqualTo("SH_SOURCE");
         assertThat(announcement.getApplicationStartDate()).isNull();
         assertThat(announcement.getWinnerAnnouncementDate()).isNull();
         assertThat(jdbc.queryForList("SELECT file_name FROM announcement_attachments WHERE announcement_id = ?",

@@ -206,7 +206,7 @@ public class AdminAnnouncementManagementService {
                 new AdminDataSummary.AnnouncementSummary(announcement.getSourceAnnouncementIdentifier(),
                         announcement.getOriginalUrl(), enumName(announcement.getRecruitmentType()),
                         announcement.getPostedDate(), start, end, announcement.getWinnerAnnouncementDate(),
-                        announcement.getStatus().name(), announcement.origin().name(),
+                        announcement.getStatus().name(), announcement.origin(),
                         announcement.isSupplyConfirmed(), announcement.getReleaseStatus().name(),
                         applicationStatus, reasons, processingStage));
     }

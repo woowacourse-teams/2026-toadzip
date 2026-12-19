@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.collection.board.service;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.collection.board.dto.BoardDetail;
 import com.toadzip.backend.ingest.collection.board.dto.BoardEntry;
 import com.toadzip.backend.ingest.collection.board.dto.BoardPage;
@@ -20,8 +21,8 @@ public interface BoardSource<E extends BoardEntry, S> {
 
     Class<E> entryType();
 
-    /** 진행 표시와 실패 사유에 쓰는 기관 이름이다. */
-    String agency();
+    /** 이 게시판의 기관. 진행 표시와 실패 사유에 기관 코드를 쓴다. */
+    AgencyCode agency();
 
     /** 진행 표시에서 글을 세는 단위 이름이다. */
     String unit();

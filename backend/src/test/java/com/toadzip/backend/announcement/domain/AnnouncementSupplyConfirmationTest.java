@@ -49,18 +49,18 @@ class AnnouncementSupplyConfirmationTest {
 
     @Test
     void 출처는_공고가_따르는_원천_키의_종류다() {
-        assertThat(announcement("LH:2026000123").origin()).isEqualTo(AnnouncementOrigin.LH_SOURCE);
-        assertThat(announcement("GH:801").origin()).isEqualTo(AnnouncementOrigin.GH_SOURCE);
-        assertThat(announcement("SH:309337").origin()).isEqualTo(AnnouncementOrigin.SH_SOURCE);
-        assertThat(announcement("ADMIN_ENTRY-ANNOUNCEMENT-a").origin()).isEqualTo(AnnouncementOrigin.ADMIN_ENTRY);
+        assertThat(announcement("LH:2026000123").origin()).isEqualTo("LH_SOURCE");
+        assertThat(announcement("GH:801").origin()).isEqualTo("GH_SOURCE");
+        assertThat(announcement("SH:309337").origin()).isEqualTo("SH_SOURCE");
+        assertThat(announcement("ADMIN_ENTRY-ANNOUNCEMENT-a").origin()).isEqualTo("ADMIN_ENTRY");
     }
 
     @Test
     void 공식_근거로_LH_공고를_따르게_되면_처음_만든_원천과_관계없이_LH_원천_공고다() {
         Announcement admin = announcement("ADMIN_ENTRY-ANNOUNCEMENT-a");
-        admin.confirmSourceRevision(announcement("LH:P1"), SourceKey.lh("P1"), SourceKey.lh("P2"),
+        admin.confirmSourceRevision(announcement("LH:P1"), SourceKey.of(AgencyCode.LH, "P1"), SourceKey.of(AgencyCode.LH, "P2"),
                 "https://apply.lh.or.kr/notice", "정정");
-        assertThat(admin.origin()).isEqualTo(AnnouncementOrigin.LH_SOURCE);
+        assertThat(admin.origin()).isEqualTo("LH_SOURCE");
     }
 
     @Test

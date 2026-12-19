@@ -1,5 +1,6 @@
 package com.toadzip.backend.housing.repository;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.dto.request.AdminSearch;
 import com.toadzip.backend.housing.domain.ComplexSort;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -8,7 +9,11 @@ import jakarta.persistence.Query;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -20,12 +25,9 @@ public class ComplexSummaryQueryRepository {
 
     private static final String ADMIN_COUNTS_SQL = """
             SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE %s) AS recruiting,
-                COUNT(*) FILTER (WHERE h.latitude IS NULL OR h.longitude IS NULL) AS missing_coordinates,
-                COUNT(*) FILTER (WHERE h.provider IN ('LH', '한국토지주택공사')) AS lh,
-                COUNT(*) FILTER (WHERE h.provider IN ('SH', '서울주택도시공사')) AS sh,
-                COUNT(*) FILTER (WHERE h.provider IN ('GH', '경기주택도시공사')) AS gh
+                COUNT(*) FILTER (WHERE h.latitude IS NULL OR h.longitude IS NULL) AS missing_coordinates%s
             FROM housing_complexes h WHERE h.admin_deleted = false
-            """.formatted(ComplexRecruitingSql.predicate("h"));
+            """.formatted(ComplexRecruitingSql.predicate("h"), agencyCountColumns());
 
     private final EntityManager entities;
     private final JdbcClient jdbcClient;
@@ -91,7 +93,27 @@ public class ComplexSummaryQueryRepository {
     public AdminCounts countForAdmin(LocalDate today) {
         return jdbcClient.sql(ADMIN_COUNTS_SQL).param("today", today).query((row, index) -> new AdminCounts(
                 row.getLong("total"), row.getLong("recruiting"), row.getLong("missing_coordinates"),
-                0L, row.getLong("lh"), row.getLong("sh"), row.getLong("gh"))).single();
+                0L, agencyCounts(row))).single();
+    }
+
+    /** 공고 원천을 수집하는 기관마다 단지 수 열 하나. 옛 저장값(기관 이름)으로 남은 단지도 함께 센다. */
+    private static String agencyCountColumns() {
+        return AgencyCode.collected().stream()
+                .map(agency -> ",%n    COUNT(*) FILTER (WHERE h.provider IN ('%s', '%s')) AS %s".formatted(
+                        agency.name(), agency.legacyStoredValue(), agencyCountColumn(agency)))
+                .collect(Collectors.joining());
+    }
+
+    private static String agencyCountColumn(AgencyCode agency) {
+        return "agency_" + agency.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static Map<AgencyCode, Long> agencyCounts(ResultSet row) throws SQLException {
+        Map<AgencyCode, Long> counts = new EnumMap<>(AgencyCode.class);
+        for (AgencyCode agency : AgencyCode.collected()) {
+            counts.put(agency, row.getLong(agencyCountColumn(agency)));
+        }
+        return counts;
     }
 
     private ComplexSummaryRow mapRow(ResultSet resultSet, int rowNumber) throws SQLException {
@@ -129,7 +151,8 @@ public class ComplexSummaryQueryRepository {
                 .list();
     }
 
+    /** @param agencies 공고 원천을 수집하는 기관별 단지 수 */
     public record AdminCounts(long total, long recruiting, long missingCoordinates, long reviewRequired,
-            long lh, long sh, long gh) {
+            Map<AgencyCode, Long> agencies) {
     }
 }

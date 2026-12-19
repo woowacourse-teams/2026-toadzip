@@ -58,13 +58,13 @@ public class VerifiedLhRevisionService {
                 && !correction.getPreviousAnnouncement().getId().equals(previous.getId())) {
             throw new InvalidAnnouncementRequestException();
         }
-        correction.confirmSourceRevision(previous, SourceKey.lh(request.previousPanId()),
-                SourceKey.lh(request.correctedPanId()),
+        correction.confirmSourceRevision(previous, SourceKey.of(AgencyCode.LH, request.previousPanId()),
+                SourceKey.of(AgencyCode.LH, request.correctedPanId()),
                 request.evidenceUrl(), request.reason());
     }
 
     private boolean matchesPan(Announcement announcement, String panId) {
-        String followedPanId = announcement.followedSource().idOf(SourceKey.Kind.LH);
+        String followedPanId = announcement.followedSource().idOf(AgencyCode.LH);
         if (followedPanId != null) {
             return followedPanId.equals(panId);
         }

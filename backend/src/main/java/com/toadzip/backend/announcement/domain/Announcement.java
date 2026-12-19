@@ -387,8 +387,8 @@ public class Announcement {
     }
 
     /** 공고 값의 출처. 처음 만든 원천과 관계없이 지금 따르는 원천이다. */
-    public AnnouncementOrigin origin() {
-        return AnnouncementOrigin.of(followedSource());
+    public String origin() {
+        return followedSource().origin();
     }
 
     /**

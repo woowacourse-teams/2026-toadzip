@@ -52,7 +52,7 @@ public class AnnouncementRefinementFailure extends IngestFailure<AnnouncementRef
     /** LH 실패의 키는 공고목록 원천 키라 끝의 공고 ID로 원천 키를 만들고, SH·GH 실패의 키는 그대로 원천 키다. */
     private static String sourceAnnouncementKey(AgencyCode provider, String sourceKey) {
         if (provider == AgencyCode.LH) {
-            return SourceKey.lh(sourceKey.substring(sourceKey.lastIndexOf(':') + 1)).value();
+            return SourceKey.of(AgencyCode.LH, sourceKey.substring(sourceKey.lastIndexOf(':') + 1)).value();
         }
         return sourceKey;
     }

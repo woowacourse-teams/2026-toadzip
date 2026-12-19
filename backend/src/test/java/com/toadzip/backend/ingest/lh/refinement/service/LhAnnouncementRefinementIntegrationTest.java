@@ -14,7 +14,6 @@ import static org.mockito.Mockito.verify;
 
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AgencyComplex;
-import com.toadzip.backend.announcement.domain.AnnouncementOrigin;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.domain.SourceKey;
@@ -149,7 +148,7 @@ class LhAnnouncementRefinementIntegrationTest {
         long id = computeInTransaction(() -> {
             Announcement announcement = announcements.findAllFollowingLhPan("P1").getFirst();
             assertThat(announcement.getSourceAnnouncementIdentifier()).isEqualTo("LH:P1");
-            assertThat(announcement.origin()).isEqualTo(AnnouncementOrigin.LH_SOURCE);
+            assertThat(announcement.origin()).isEqualTo("LH_SOURCE");
             assertThat(announcement.isSupplyConfirmed()).isFalse();
             assertThat(announcement.getSupplyType()).isEqualTo(RentalType.HAPPY_HOUSING);
             assertThat(announcement.getProvider()).isEqualTo(AgencyCode.LH);
@@ -372,7 +371,7 @@ class LhAnnouncementRefinementIntegrationTest {
         inTransaction(() -> {
             Announcement revision = announcements.findAllFollowingLhPan("P0").getFirst();
             assertThat(revision.getStatus()).isEqualTo(AnnouncementPublicationType.CORRECTION);
-            assertThat(revision.getPreviousAnnouncement().followedSource()).isEqualTo(SourceKey.lh("P1"));
+            assertThat(revision.getPreviousAnnouncement().followedSource()).isEqualTo(SourceKey.of(AgencyCode.LH, "P1"));
             assertThat(agencyComplexes.findAllByAnnouncementOrderByIdAsc(revision)).singleElement()
                     .satisfies(found -> assertThat(found.linkedComplex().getId()).isEqualTo(complex.getId()));
         });
@@ -390,7 +389,7 @@ class LhAnnouncementRefinementIntegrationTest {
 
         assertThat(report.linkedRevisionCount()).isOne();
         inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P2").getFirst().getPreviousAnnouncement()
-                .followedSource()).isEqualTo(SourceKey.lh("P1")));
+                .followedSource()).isEqualTo(SourceKey.of(AgencyCode.LH, "P1")));
     }
 
     @Test
@@ -417,7 +416,7 @@ class LhAnnouncementRefinementIntegrationTest {
         assertThat(report.agencyComplexes().inherited()).isOne();
         verify(outbox, never()).appendNewAnnouncement(any(Announcement.class));
         inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P0").getFirst()
-                .getPreviousAnnouncement().followedSource()).isEqualTo(SourceKey.lh("P1")));
+                .getPreviousAnnouncement().followedSource()).isEqualTo(SourceKey.of(AgencyCode.LH, "P1")));
     }
 
     @ParameterizedTest

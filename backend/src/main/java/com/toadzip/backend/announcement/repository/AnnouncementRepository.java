@@ -44,7 +44,7 @@ public interface AnnouncementRepository extends JpaRepository<Announcement, Long
 
     /** 같은 LH 공고를 따르는 공고. 휴지통이 아닌 가장 작은 ID가 LH 공고 정제를 이어받는다. */
     default List<Announcement> findAllFollowingLhPan(String panId) {
-        return findAllFollowing(SourceKey.lh(panId).value());
+        return findAllFollowing(SourceKey.of(AgencyCode.LH, panId).value());
     }
 
     /** 정정·취소공고가 이을 수 있는 이전 LH 공고 후보. 휴지통 공고와 자신, 늦게 올라온 공고, 이미 휴지통이 아닌 LH 공고가 이은 공고는 뺀다. */

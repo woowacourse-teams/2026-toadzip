@@ -2,6 +2,7 @@ package com.toadzip.backend.ingest.gh.collection.service;
 
 import static com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard.RENTAL_HOUSE;
 
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.collection.board.dto.BoardDetail;
 import com.toadzip.backend.ingest.collection.board.service.BoardRequests;
 import com.toadzip.backend.ingest.collection.board.service.BoardSource;
@@ -48,8 +49,8 @@ public class GhAnnouncementBoardSource implements BoardSource<Entry, GhAnnouncem
     }
 
     @Override
-    public String agency() {
-        return "GH";
+    public AgencyCode agency() {
+        return AgencyCode.GH;
     }
 
     @Override
