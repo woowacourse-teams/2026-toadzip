@@ -150,7 +150,12 @@ class NotificationDeliveryIntegrationTest {
         var recovered = transaction.execute(status -> deliveries.claimNext(NOW.plusSeconds(120),
                 Duration.ofSeconds(120))).orElseThrow();
         assertThat(recovered.leaseToken()).isNotEqualTo(first.leaseToken());
-        var accepted = new NotificationSendResult(Status.ACCEPTED, "projects/test/messages/recovery", null, null);
+        var unregistered = new NotificationSendResult(Status.INVALID_REGISTRATION, null, "UNREGISTERED", null);
+        assertThat(transaction.<Boolean>execute(status -> deliveries.recordResult(first, unregistered, NOW.plusSeconds(121))))
+                .isFalse();
+        assertThat(jdbc.queryForObject("SELECT enabled FROM notification_push_devices WHERE id=?", Boolean.class, deviceId))
+                .isTrue();
+        var accepted =new NotificationSendResult(Status.ACCEPTED, "projects/test/messages/recovery", null, null);
         assertThat(transaction.<Boolean>execute(status -> deliveries.recordResult(first, accepted, NOW.plusSeconds(121))))
                 .isFalse();
         assertThat(transaction.<Boolean>execute(status -> deliveries.recordResult(recovered, accepted, NOW.plusSeconds(121))))
