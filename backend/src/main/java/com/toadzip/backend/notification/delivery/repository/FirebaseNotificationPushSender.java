@@ -9,6 +9,7 @@ import com.google.firebase.messaging.WebpushConfig;
 import com.google.firebase.messaging.WebpushFcmOptions;
 import com.google.firebase.messaging.WebpushNotification;
 import com.toadzip.backend.notification.delivery.domain.ClaimedNotificationDelivery;
+import com.toadzip.backend.notification.delivery.domain.NotificationDeliveryWindow;
 import com.toadzip.backend.notification.delivery.domain.NotificationSendResult.Status;
 import com.toadzip.backend.notification.delivery.domain.NotificationSendResult;
 import java.net.URI;
@@ -47,7 +48,8 @@ public class FirebaseNotificationPushSender implements NotificationPushSender {
 
     @Override
     public NotificationSendResult send(ClaimedNotificationDelivery delivery) {
-        Instant expires = delivery.members().stream().map(member -> member.occurredAt().plus(Duration.ofHours(24)))
+        Instant expires = delivery.members().stream()
+                .map(member -> new NotificationDeliveryWindow(member.occurredAt()).closesAt())
                 .min(Instant::compareTo).orElseThrow();
         if (delivery.content() != null && delivery.content().schedule() != null) {
             var dayEnd = delivery.content().schedule().dueAt().atZone(ZoneId.of("Asia/Seoul"))

@@ -1,6 +1,7 @@
 package com.toadzip.backend.notification.delivery.service;
 
 import com.toadzip.backend.notification.delivery.domain.NotificationAudienceSnapshot;
+import com.toadzip.backend.notification.delivery.domain.NotificationOutboxStatus;
 import com.toadzip.backend.notification.delivery.domain.PendingNotificationEvent;
 import com.toadzip.backend.notification.delivery.repository.NotificationAudienceRepository;
 import com.toadzip.backend.notification.delivery.repository.NotificationDeliveryRepository;
@@ -37,8 +38,7 @@ public class NotificationMaterializationService {
     }
 
     private int materialize(PendingNotificationEvent event, Instant now, int pageSize) {
-        if (event.snapshot() != null && event.snapshot().schedule() != null
-                && !schedules.isCurrent(event.snapshot().schedule(), now)) {
+        if (event.isScheduleReminder() && !schedules.isCurrent(event.scheduleReminder(), now)) {
             outbox.skip(event.id());
             return 0;
         }
@@ -47,31 +47,36 @@ public class NotificationMaterializationService {
             outbox.skip(event.id());
             return 0;
         }
-        NotificationAudienceSnapshot snapshot = event.snapshot();
-        Long upper = event.recipientUpperBound();
-        if (snapshot == null || upper == null) {
-            if (snapshot != null && snapshot.schedule() != null) {
-                snapshot = new NotificationAudienceSnapshot(title.get(), List.of(), List.of(), snapshot.schedule());
-            } else {
-                snapshot = audience.snapshot(event.announcementId(), title.get());
-            }
-            if (snapshot.schedule() == null && snapshot.complexes().isEmpty()) {
-                outbox.awaitLinks(event, now);
-                return 0;
-            }
-            upper = audience.upperUserId();
-            outbox.saveSnapshot(event.id(), snapshot, upper, now);
+        Optional<PendingNotificationEvent> targeted = withTargets(event, title.get(), now);
+        if (targeted.isEmpty()) {
+            outbox.awaitLinks(event, now);
+            return 0;
         }
-        List<NotificationRecipient> recipients = audience.findRecipients(snapshot, event.occurredAt(),
-                event.recipientCursor(), upper, pageSize, now);
-        List<Long> created = notifications.insertAllIfAbsent(event.id(), event.announcementId(), snapshot.title(),
+        return materializeRecipients(targeted.get(), now, pageSize);
+    }
+
+    private Optional<PendingNotificationEvent> withTargets(PendingNotificationEvent event, String title, Instant now) {
+        if (!event.needsSnapshot()) {
+            return Optional.of(event);
+        }
+        NotificationAudienceSnapshot snapshot = event.scheduleSnapshot(title)
+                .orElseGet(() -> audience.snapshot(event.announcementId(), title));
+        if (snapshot.hasNoTarget()) {
+            return Optional.empty();
+        }
+        long upper = audience.upperUserId();
+        outbox.saveSnapshot(event.id(), snapshot, upper, now);
+        return Optional.of(event.withSnapshot(snapshot, upper));
+    }
+
+    private int materializeRecipients(PendingNotificationEvent event, Instant now, int pageSize) {
+        List<NotificationRecipient> recipients = audience.findRecipients(event.snapshot(), event.occurredAt(),
+                event.recipientCursor(), event.recipientUpperBound(), pageSize, now);
+        List<Long> created = notifications.insertAllIfAbsent(event.id(), event.announcementId(), event.title(),
                 recipients, now);
         deliveries.enqueueForCurrentDevices(created, now);
-        long cursor = event.recipientCursor();
-        if (!recipients.isEmpty()) {
-            cursor = recipients.getLast().userId();
-        }
-        outbox.advance(event.id(), cursor, recipients.size() < pageSize);
+        outbox.advance(event.id(), event.nextCursor(recipients),
+                NotificationOutboxStatus.afterPage(recipients.size(), pageSize));
         return recipients.size();
     }
 }

@@ -4,11 +4,11 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.notification.delivery.configuration.NotificationProperties;
 import com.toadzip.backend.notification.delivery.domain.NewAnnouncementNotificationPolicy;
 import com.toadzip.backend.notification.delivery.domain.NotificationAudienceSnapshot;
+import com.toadzip.backend.notification.delivery.domain.NotificationOutboxStatus;
 import com.toadzip.backend.notification.delivery.domain.PendingNotificationEvent;
 import com.toadzip.backend.notification.domain.ScheduleReminder;
 import java.sql.Timestamp;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashSet;
@@ -99,13 +99,9 @@ public class NotificationOutboxRepository {
                 """, json.writeValueAsString(snapshot), Timestamp.from(now), upper, eventId);
     }
 
-    public void advance(long eventId, long cursor, boolean complete) {
-        String status = "PENDING";
-        if (complete) {
-            status = "COMPLETED";
-        }
+    public void advance(long eventId, long cursor, NotificationOutboxStatus status) {
         jdbc.update("UPDATE notification_outbox_events SET recipient_cursor=?,status=?,last_error_code=NULL WHERE id=?",
-                cursor, status, eventId);
+                cursor, status.name(), eventId);
     }
 
     public void skip(long eventId) {
@@ -114,13 +110,9 @@ public class NotificationOutboxRepository {
     }
 
     public void awaitLinks(PendingNotificationEvent event, Instant now) {
-        String status = "PENDING";
-        if (!now.isBefore(event.occurredAt().plus(Duration.ofHours(24)))) {
-            status = "FAILED";
-        }
         jdbc.update("""
                 UPDATE notification_outbox_events SET status=?,next_attempt_at=?,attempts=attempts+1,
                     last_error_code='COMPLEX_LINK_PENDING' WHERE id=?
-                """, status, Timestamp.from(now.plusSeconds(60)), event.id());
+                """, event.awaitingLinksStatus(now).name(), Timestamp.from(now.plusSeconds(60)), event.id());
     }
 }

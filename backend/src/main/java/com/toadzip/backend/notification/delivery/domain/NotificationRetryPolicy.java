@@ -1,7 +1,9 @@
 package com.toadzip.backend.notification.delivery.domain;
 
+import com.toadzip.backend.notification.delivery.domain.NotificationSendResult.Status;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 
 public class NotificationRetryPolicy {
     public Instant nextAttemptAt(Instant now, int attempts, Instant retryAfter, Duration jitter) {
@@ -15,6 +17,24 @@ public class NotificationRetryPolicy {
     }
 
     public boolean isExhausted(int attempts, Instant occurredAt, Instant now) {
-        return attempts >= 8 || !now.isBefore(occurredAt.plus(Duration.ofHours(24)));
+        return attempts >= 8 || !new NotificationDeliveryWindow(occurredAt).isOpenAt(now);
+    }
+
+    public NotificationDeliveryOutcome outcome(int attempts, Instant occurredAt, NotificationSendResult result,
+            Instant now, Duration jitter) {
+        Optional<Instant> retryAt = retryAt(attempts, occurredAt, result, now, jitter);
+        if (retryAt.isPresent()) {
+            return NotificationDeliveryOutcome.retry(retryAt.get());
+        }
+        return NotificationDeliveryOutcome.finished(result.status(), now);
+    }
+
+    private Optional<Instant> retryAt(int attempts, Instant occurredAt, NotificationSendResult result, Instant now,
+            Duration jitter) {
+        if (result.status() != Status.RETRYABLE || isExhausted(attempts, occurredAt, now)) {
+            return Optional.empty();
+        }
+        Instant candidate = nextAttemptAt(now, attempts, result.retryAfter(), jitter);
+        return Optional.of(candidate).filter(new NotificationDeliveryWindow(occurredAt)::isOpenAt);
     }
 }

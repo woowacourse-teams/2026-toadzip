@@ -2,6 +2,7 @@ package com.toadzip.backend.notification.delivery.repository;
 
 import com.toadzip.backend.notification.delivery.domain.ClaimedNotificationDelivery;
 import com.toadzip.backend.notification.delivery.domain.NotificationAudienceSnapshot;
+import com.toadzip.backend.notification.delivery.domain.NotificationDeliveryOutcome;
 import com.toadzip.backend.notification.delivery.domain.NotificationRetryPolicy;
 import com.toadzip.backend.notification.delivery.domain.NotificationSendResult;
 import com.toadzip.backend.notification.device.repository.NotificationPushDeviceRepository;
@@ -138,36 +139,23 @@ public class NotificationDeliveryRepository {
     }
 
     private boolean recordResult(ClaimedNotificationDelivery delivery, NotificationSendResult result, Instant now, Duration jitter) {
-        String status = terminalStatus(result);
-        Instant next = now;
-        Timestamp finished = Timestamp.from(now);
-        if (result.status() == NotificationSendResult.Status.RETRYABLE
-                && !retry.isExhausted(delivery.attempts(), delivery.occurredAt(), now)) {
-            Instant candidate = retry.nextAttemptAt(now, delivery.attempts(), result.retryAfter(),
-                    jitter);
-            if (candidate.isBefore(delivery.occurredAt().plus(Duration.ofHours(24)))) {
-                next = candidate;
-                status = "RETRY";
-                finished = null;
-            }
-        }
+        NotificationDeliveryOutcome outcome = retry.outcome(delivery.attempts(), delivery.occurredAt(), result, now, jitter);
         int updated = jdbc.update("""
                 UPDATE notification_deliveries SET status=?,next_attempt_at=?,lease_token=NULL,lease_until=NULL,
                     provider_message_id=?,last_error_code=?,finished_at=?
                 WHERE id=? AND status='SENDING' AND lease_token=?
-                """, status, Timestamp.from(next), result.providerMessageId(), result.errorCode(), finished,
-                delivery.id(), delivery.leaseToken());
-        if (updated == 1 && result.status() == NotificationSendResult.Status.INVALID_REGISTRATION) {
+                """, outcome.status().name(), Timestamp.from(outcome.nextAttemptAt()), result.providerMessageId(),
+                result.errorCode(), timestamp(outcome.finishedAt()), delivery.id(), delivery.leaseToken());
+        if (updated == 1 && outcome.disablesDevice()) {
             devices.disable(delivery.userId(), delivery.deviceId(), delivery.bindingVersion());
         }
         return updated == 1;
     }
 
-    private String terminalStatus(NotificationSendResult result) {
-        return switch (result.status()) {
-            case ACCEPTED -> "SENT";
-            case SKIPPED, INVALID_REGISTRATION -> "SKIPPED";
-            case RETRYABLE, PERMANENT_FAILURE -> "FAILED";
-        };
+    private static Timestamp timestamp(Instant value) {
+        if (value == null) {
+            return null;
+        }
+        return Timestamp.from(value);
     }
 }

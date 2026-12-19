@@ -14,6 +14,11 @@ public record NotificationAudienceSnapshot(String title, List<ComplexTarget> com
         regions = List.copyOf(regions);
     }
 
+    /** 일정 알림도 아니고 연결된 단지도 없으면 보낼 대상이 아직 없다. */
+    public boolean hasNoTarget() {
+        return schedule == null && complexes.isEmpty();
+    }
+
     public boolean matchesRegion(Set<RegionCode> codes) {
         return complexes.stream().anyMatch(complex -> codes.stream()
                 .anyMatch(code -> code.contains(complex.legalDongCode(), complex.cityCountyDistrictCode())));
