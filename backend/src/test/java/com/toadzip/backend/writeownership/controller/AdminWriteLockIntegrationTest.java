@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import jakarta.persistence.EntityManager;
@@ -155,7 +155,7 @@ class AdminWriteLockIntegrationTest {
     void fixture() {
         var fixtures = new NotificationFixtures(entities, jdbc);
         var complex = fixtures.complex("11140", "1114010100");
-        var type = HousingType.createByAdmin(complex, UUID.randomUUID().toString(), "26",
+        var type = HousingTypeFixtures.createByAdmin(complex, UUID.randomUUID().toString(), "26",
                 new BigDecimal("26.4673"), null, 10);
         entities.persist(type);
         entities.flush();

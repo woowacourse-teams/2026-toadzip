@@ -18,6 +18,7 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -330,7 +331,7 @@ class SupplySheetRulesTest {
     private SupplySheetRules rules(SupplySheetProtection protection) {
         var active = housingTypes.stream().filter(type -> !type.isAdminDeleted()).toList();
         return new SupplySheetRules(announcement, new SupplySheetRules.Stored(announcementComplexes, complexes,
-                active.stream().collect(Collectors.toMap(HousingType::getId, Function.identity())),
+                active.stream().collect(Collectors.toMap(HousingType::getId, Function.identity())), Map.of(),
                 active.stream().collect(Collectors.groupingBy(type -> type.getHousingComplex().getId())), targetFlags),
                 protection);
     }
@@ -350,7 +351,7 @@ class SupplySheetRulesTest {
     }
 
     private HousingType type(HousingComplex complex, String name, String area) {
-        var type = HousingType.createFromAnnouncement(complex, "source-" + nextId, name, new BigDecimal(area), null,
+        var type = HousingTypeFixtures.createFromAnnouncement(complex, "source-" + nextId, name, new BigDecimal(area), null,
                 null);
         ReflectionTestUtils.setField(type, "id", nextId++);
         housingTypes.add(type);

@@ -137,7 +137,8 @@ public class HousingType {
         this.supplyArea = area(supplyArea);
     }
 
-    public static HousingType create(
+    /** 원천 식별자 없는 주택형. 운영 코드는 쓰지 않고 테스트 준비 데이터만 만든다. */
+    static HousingType create(
             HousingComplex housingComplex,
             String name,
             BigDecimal exclusiveArea,
@@ -179,9 +180,9 @@ public class HousingType {
 
     /**
      * 관리자가 단지 상세에서 직접 만든 주택형. 수집 원천이 없으므로 원천 식별자를 새로 만들고, 입력한 이름과 세대수는
-     * 관리자 수정으로 보호해 공고가 덮지 않게 한다.
+     * 관리자 수정으로 보호해 공고가 덮지 않게 한다. 이름 불변식을 지키도록 {@link ComplexHousingTypes#createByAdmin}으로만 만든다.
      */
-    public static HousingType createByAdmin(
+    static HousingType createByAdmin(
             HousingComplex housingComplex,
             String sourceHousingTypeIdentifier,
             String name,
@@ -197,9 +198,10 @@ public class HousingType {
     }
 
     /**
-     * 관리자가 PDF 보정에서 공고문 값으로 만든 주택형. 공고 값이라 보호하지 않아 다음 공고가 이름·공급면적·세대수를 갱신한다.
+     * 관리자가 PDF 보정에서 공고문 값으로 만든 주택형. 공고 값이라 보호하지 않아 다음 공고가 이름·공급면적·세대수를 갱신한다. 이름
+     * 불변식을 지키도록 {@link ComplexHousingTypes#createFromAnnouncement}로만 만든다.
      */
-    public static HousingType createFromAnnouncement(
+    static HousingType createFromAnnouncement(
             HousingComplex housingComplex,
             String sourceHousingTypeIdentifier,
             String name,
@@ -262,9 +264,6 @@ public class HousingType {
     /** 이름 불변식을 지키도록 관리자 수정은 {@link ComplexHousingTypes#revise}로만 한다. */
     void reviseByAdmin(String name, BigDecimal exclusiveArea, Integer householdCount) {
         requireOutOfTrash();
-        if (adminDeleted) {
-            throw new AdminDataTrashedException(this.name + ": 휴지통의 주택형입니다. 복구한 뒤 다시 시도해 주세요.");
-        }
         validateNotBlank(name, "주택형명");
         validateRequiredAmount(exclusiveArea, "전용면적");
         if (householdCount != null) {
@@ -299,7 +298,7 @@ public class HousingType {
      * 마지막으로 반영한 공고보다 이른 공고면 지금 값 그대로다.
      */
     public AnnouncementValues afterAnnouncement(AnnouncementValues incoming, Instant postedAt) {
-        requireOutOfTrash();
+        requireComplexOutOfTrash();
         var current = announcementValues();
         if (announcementObservedAt != null && postedAt.isBefore(announcementObservedAt)) {
             return current;
@@ -354,8 +353,16 @@ public class HousingType {
     }
 
 
+    /** 휴지통 주택형이나 휴지통 단지의 주택형이면 거절한다. */
+    public void requireOutOfTrash() {
+        requireComplexOutOfTrash();
+        if (adminDeleted) {
+            throw new AdminDataTrashedException(name + ": 휴지통의 주택형입니다. 복구한 뒤 다시 시도해 주세요.");
+        }
+    }
+
     /** 휴지통 단지의 주택형이면 거절한다. 어느 주택형인지 알리도록 단지가 아니라 주택형이 거절한다. */
-    private void requireOutOfTrash() {
+    private void requireComplexOutOfTrash() {
         if (housingComplex.isAdminDeleted()) {
             throw new AdminDataTrashedException(name + ": 휴지통 단지의 주택형입니다. 단지를 복구한 뒤 다시 시도해 주세요.");
         }

@@ -20,6 +20,7 @@ import com.toadzip.backend.quality.repository.QualityComparisonRepository;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import com.toadzip.backend.ingest.collection.fixture.LhSourceViews;
@@ -563,7 +564,7 @@ class QualityComparisonIntegrationTest {
                 RentalType.HAPPY_HOUSING, Address.create("서울특별시 중구 세종대로 110", "1114010300100010000",
                         "1114010300", "11", "11140", new BigDecimal("37.5665"), new BigDecimal("126.978")),
                 120, AgencyCode.LH, null, null, null, null, null, 0, null, null));
-        return types.saveAndFlush(HousingType.createFromAnnouncement(complex, "manual:" + UUID.randomUUID(),
+        return types.saveAndFlush(HousingTypeFixtures.createFromAnnouncement(complex, "manual:" + UUID.randomUUID(),
                 "26A", new BigDecimal("26.1234"), null, null));
     }
 }

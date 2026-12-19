@@ -24,6 +24,7 @@ import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.BasicRentalCondition;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalPriceRange;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
@@ -1800,7 +1801,7 @@ class ComplexSummaryQueryRepositoryTest {
             String name,
             String exclusiveArea
     ) {
-        HousingType housingType = HousingType.create(
+        HousingType housingType = HousingTypeFixtures.create(
                 complex,
                 name,
                 new BigDecimal(exclusiveArea),

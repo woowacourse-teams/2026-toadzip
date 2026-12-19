@@ -57,7 +57,7 @@ import com.toadzip.backend.eligibility.service.EligibilityExtractionDraftService
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
-import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -606,7 +606,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         HousingComplex complex = housingComplexes.findById(complexId).orElseThrow();
         for (String type : complexTypes.strip().split(",")) {
             String[] parts = type.split("=");
-            housingTypes.saveAndFlush(HousingType.createFromAnnouncement(complex, UUID.randomUUID().toString(),
+            housingTypes.saveAndFlush(HousingTypeFixtures.createFromAnnouncement(complex, UUID.randomUUID().toString(),
                     parts[0], new BigDecimal(parts[1]), null, null));
         }
         ObjectNode tree = fixture.passedExtraction(candidate);
@@ -1663,7 +1663,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
                 UUID.randomUUID().toString(), RentalType.fromStoredValue(supplyType), Address.create(roadAddress, null, "1114010100", "11",
                         "11140", new BigDecimal("37.5"), new BigDecimal("126.9")),
                 10, AgencyCode.LH, TODAY, "INDIVIDUAL", "APARTMENT", "STAIR", true, 10, null, 0));
-        housingTypes.saveAndFlush(HousingType.createFromAnnouncement(complex, UUID.randomUUID().toString(), "36A",
+        housingTypes.saveAndFlush(HousingTypeFixtures.createFromAnnouncement(complex, UUID.randomUUID().toString(), "36A",
                 new BigDecimal("36"), null, null));
         return complex;
     }

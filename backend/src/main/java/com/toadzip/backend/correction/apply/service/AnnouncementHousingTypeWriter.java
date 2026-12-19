@@ -10,6 +10,8 @@ import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingType.AnnouncementValues;
 import com.toadzip.backend.housing.domain.ComplexHousingTypes;
+import com.toadzip.backend.housing.domain.ComplexHousingTypes.Rename;
+import com.toadzip.backend.housing.domain.ComplexHousingTypes.RenameClash;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.service.ComplexChangeHistory;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -58,15 +61,22 @@ class AnnouncementHousingTypeWriter {
     List<HousingTypeChange> plan(LocalDate postedDate, SupplySheetPlan planned, List<HousingTypeValue> values,
             List<String> warnings) {
         var postedAt = postedAt(postedDate);
+        var targets = targets(planned, values, warnings);
+        Map<String, HousingType> stored = new HashMap<>();
+        for (var target : targets) {
+            if (target.housingTypeId() == null) { continue; }
+            stored.put(target.typeKey(), types.findById(target.housingTypeId())
+                    .orElseThrow(() -> new AdminDataConflictException("연결할 주택형을 찾을 수 없습니다.")));
+        }
+        var blocked = blockedRenames(planned, targets, stored, postedAt);
         List<HousingTypeChange> result = new ArrayList<>();
-        for (var target : targets(planned, values, warnings)) {
-            var row = target.type();
+        for (var target : targets) {
             var incoming = target.values();
+            var clash = blocked.get(target.typeKey());
             if (target.housingTypeId() != null) {
-                var type = types.findById(target.housingTypeId())
-                        .orElseThrow(() -> new AdminDataConflictException("연결할 주택형을 찾을 수 없습니다."));
-                if (takenName(type, incoming)) {
-                    warnings.add(type.getName() + ": 같은 단지에 '" + incoming.name() + "' 주택형이 있어 이름을 바꾸지 않습니다.");
+                var type = stored.get(target.typeKey());
+                if (clash != null) {
+                    warnings.add(keptName(type.getName(), incoming.name(), clash));
                     incoming = withoutName(incoming);
                 }
                 var after = type.afterAnnouncement(incoming, postedAt);
@@ -78,6 +88,10 @@ class AnnouncementHousingTypeWriter {
                 continue;
             }
             var created = target.created();
+            if (clash != null) {
+                warnings.add(keptName(created.name(), incoming.name(), clash));
+                incoming = withoutName(incoming);
+            }
             result.add(new HousingTypeChange(target.rowKey(), null, created.name(), null,
                     new TypeValues(firstPresent(incoming.name(), created.name()),
                             firstPresent(incoming.supplyArea(), created.supplyArea()), incoming.householdCount(),
@@ -94,11 +108,18 @@ class AnnouncementHousingTypeWriter {
     @Transactional(propagation = Propagation.MANDATORY)
     void apply(Announcement announcement, LocalDate postedDate, SupplySheetPlan planned, List<HousingTypeValue> values,
             Map<String, Long> createdTypeIds, String actor) {
-        Map<HousingType, AnnouncementValues> targets = new LinkedHashMap<>();
-        for (var target : targets(planned, values, new ArrayList<>())) {
+        var addressed = targets(planned, values, new ArrayList<>());
+        Map<String, HousingType> picked = new HashMap<>();
+        for (var target : addressed) {
             long typeId = target.housingTypeId() != null ? target.housingTypeId() : createdTypeIds.get(target.type().key());
-            var type = types.findById(typeId).orElseThrow();
-            targets.put(type, takenName(type, target.values()) ? withoutName(target.values()) : target.values());
+            picked.put(target.typeKey(), types.findById(typeId).orElseThrow());
+        }
+        var blocked = blockedRenames(planned, addressed, picked, postedAt(postedDate));
+        Map<HousingType, AnnouncementValues> targets = new LinkedHashMap<>();
+        for (var target : addressed) {
+            var incoming = target.values();
+            if (blocked.containsKey(target.typeKey())) { incoming = withoutName(incoming); }
+            targets.put(picked.get(target.typeKey()), incoming);
         }
         var complexIds = new TreeSet<Long>();
         targets.keySet().forEach(type -> complexIds.add(type.getHousingComplex().getId()));
@@ -149,7 +170,7 @@ class AnnouncementHousingTypeWriter {
      */
     private record Target(String rowKey, SupplySheetView.HousingType type, Long housingTypeId,
             SupplySheetInput.NewHousingType created, AnnouncementValues values) {
-        String typeKey() { return housingTypeId != null ? "type:" + housingTypeId : "new:" + SupplySheetRules.newTypeKey(type); }
+        String typeKey() { return housingTypeId != null ? "type:" + housingTypeId : createdKey(type); }
 
         Target with(AnnouncementValues merged) { return new Target(rowKey, type, housingTypeId, created, merged); }
     }
@@ -222,15 +243,49 @@ class AnnouncementHousingTypeWriter {
         return postedDate.atStartOfDay(POSTED_DATE_ZONE).toInstant();
     }
 
+    /** 이 저장에서 만드는 주택형의 대상 key. 한 저장에서 같은 단지·이름의 새 주택형은 하나를 만든다. */
+    private static String createdKey(SupplySheetView.HousingType type) {
+        return "new:" + SupplySheetRules.newTypeKey(type);
+    }
+
     /**
-     * 공고 값의 이름이 같은 단지의 다른 주택형 이름과 같은지({@link ComplexHousingTypes#takesActiveName}). 단지 주택타입은 이름으로
-     * 나누므로 이름을 바꿔 같은 이름 주택형이 둘이 되지 않게 이름만 반영하지 않는다.
+     * 공고 값의 이름으로 바꾸면 같은 단지에 같은 이름 주택형이 둘이 되는 대상(typeKey별 까닭). 단지 주택타입은 이름으로 나누므로 이름만
+     * 반영하지 않는다. 단지마다 이 저장에서 바꾸는 이름과 새로 만드는 주택형의 이름을 모두 모아 {@link ComplexHousingTypes#blockedRenames}로
+     * 판단한다. 새 주택형은 공고 값이 없어도 그 이름을 차지한다. picked는 대상의 단지 주택형(typeKey별)이고 아직 만들지 않은 새 주택형은
+     * 없다. 미리보기와 적용이 같은 답을 내도록, 적용에서 이미 만든 새 주택형은 저장된 주택형으로 함께 본다. postedAt은 공고 게시 시각이다.
      */
-    private boolean takenName(HousingType type, AnnouncementValues values) {
-        String name = blankToNull(values.name());
-        if (name == null) { return false; }
-        return ComplexHousingTypes.ofIncludingTrash(types.findAllIncludingTrashByHousingComplexId(type.getHousingComplex().getId()))
-                .takesActiveName(type, name);
+    private Map<String, RenameClash> blockedRenames(SupplySheetPlan planned, List<Target> targets,
+            Map<String, HousingType> picked, Instant postedAt) {
+        Map<Long, Map<String, Rename>> byComplex = new TreeMap<>();
+        for (var type : planned.after().housingTypes()) {
+            var created = type.newHousingType();
+            if (created == null) { continue; }
+            byComplex.computeIfAbsent(type.housingComplexId(), id -> new LinkedHashMap<>())
+                    .put(createdKey(type), Rename.ofNew(created.name(), created.exclusiveArea(), null));
+        }
+        for (var target : targets) {
+            var type = picked.get(target.typeKey());
+            if (type == null) {
+                var created = target.created();
+                byComplex.get(target.type().housingComplexId())
+                        .put(target.typeKey(), Rename.ofNew(created.name(), created.exclusiveArea(), target.values().name()));
+                continue;
+            }
+            // 관리자가 고친 이름이나 더 최근 공고의 이름을 지키는 주택형은 공고 이름을 갖지 않으므로 실제로 반영할 이름으로 본다.
+            byComplex.computeIfAbsent(type.getHousingComplex().getId(), id -> new LinkedHashMap<>())
+                    .put(target.typeKey(), Rename.of(type, type.afterAnnouncement(target.values(), postedAt).name()));
+        }
+        Map<String, RenameClash> result = new HashMap<>();
+        byComplex.forEach((complexId, renames) -> result.putAll(ComplexHousingTypes
+                .ofIncludingTrash(types.findAllIncludingTrashByHousingComplexId(complexId)).blockedRenames(renames)));
+        return result;
+    }
+
+    private static String keptName(String label, String name, RenameClash clash) {
+        if (clash == RenameClash.STORED) {
+            return label + ": 같은 단지에 '" + name + "' 주택형이 있어 이름을 바꾸지 않습니다.";
+        }
+        return label + ": 이번 저장에서 같은 단지의 다른 주택형도 '" + name + "' 이름을 쓰려 해 이름을 바꾸지 않습니다.";
     }
 
     private static AnnouncementValues withoutName(AnnouncementValues values) {

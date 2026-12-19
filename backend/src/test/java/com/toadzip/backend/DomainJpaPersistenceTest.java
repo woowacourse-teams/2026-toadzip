@@ -27,6 +27,7 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.interest.domain.FavoriteAnnouncement;
 import com.toadzip.backend.interest.domain.FavoriteHousingComplex;
@@ -631,7 +632,7 @@ class DomainJpaPersistenceTest {
     }
 
     private HousingType createHousingType(HousingComplex housingComplex) {
-        return HousingType.create(
+        return HousingTypeFixtures.create(
                 housingComplex,
                 "36A",
                 new BigDecimal("36.00"),

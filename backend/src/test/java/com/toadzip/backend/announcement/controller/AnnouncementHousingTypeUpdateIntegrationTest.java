@@ -21,6 +21,7 @@ import com.toadzip.backend.housing.domain.BasicRentalCondition;
 import com.toadzip.backend.housing.domain.ComplexHousingTypes;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.persistence.EntityManager;
@@ -74,7 +75,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         var fixtures = new NotificationFixtures(entities, jdbc);
         announcement = fixtures.announcement();
         complex = fixtures.complex("11140", "1114010100");
-        type = HousingType.createFromAnnouncement(complex, "source-36", "36", new BigDecimal("36.91"), new BigDecimal("50.1"), null);
+        type = HousingTypeFixtures.createFromAnnouncement(complex, "source-36", "36", new BigDecimal("36.91"), new BigDecimal("50.1"), null);
         entities.persist(type);
         row = SupplyRowSeed.create(entities, announcement, complex, type, 0, "알림 테스트 단지", "36A",
                 null, null, SupplyCategory.NEW_SUPPLY);
@@ -182,7 +183,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
     @Test
     void 공고_값의_이름이_같은_단지의_다른_주택형_이름이면_이름은_바꾸지_않고_나머지는_반영한다() throws Exception {
         // 단지 주택타입은 이름으로 나누므로 이름을 바꿔 같은 이름 주택형이 둘이 되지 않게 한다.
-        entities.persist(HousingType.createFromAnnouncement(complex, "source-36b", "36B", new BigDecimal("36.91"), null, null));
+        entities.persist(HousingTypeFixtures.createFromAnnouncement(complex, "source-36b", "36B", new BigDecimal("36.91"), null, null));
         entities.flush();
         var request = request();
         value(request, "row:" + row.getId(), "36b형", null, 120);
@@ -195,6 +196,96 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         var stored = entities.find(HousingType.class, type.getId());
         assertThat(stored.getName()).isEqualTo("36");
         assertThat(stored.getTotalHouseholdCount()).isEqualTo(120);
+    }
+
+    @Test
+    void 한_저장에서_같은_단지_두_주택형을_같은_새_이름으로_바꾸면_둘_다_이름을_바꾸지_않는다() throws Exception {
+        var joint = HousingTypeFixtures.createFromAnnouncement(complex, "source-46", "46", new BigDecimal("46.5"), null, null);
+        entities.persist(joint); entities.flush();
+        var request = request();
+        addType(request, "new:46", "46A", 1).put("housingTypeId", joint.getId());
+        value(request, "row:" + row.getId(), "59C", null, 120);
+        value(request, "new:46", "59C형", null, 30);
+
+        var preview = preview(request);
+        assertThat(preview.path("housingTypeWarnings").toString())
+                .contains("36: 이번 저장에서 같은 단지의 다른 주택형도 '59C' 이름을 쓰려 해 이름을 바꾸지 않습니다")
+                .contains("46: 이번 저장에서 같은 단지의 다른 주택형도 '59C형' 이름을 쓰려 해 이름을 바꾸지 않습니다");
+        apply(request, preview).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+
+        assertThat(entities.find(HousingType.class, type.getId())).extracting(HousingType::getName, HousingType::getTotalHouseholdCount)
+                .containsExactly("36", 120);
+        assertThat(entities.find(HousingType.class, joint.getId())).extracting(HousingType::getName, HousingType::getTotalHouseholdCount)
+                .containsExactly("46", 30);
+    }
+
+    @Test
+    void 한_저장에서_새로_만드는_주택형의_이름으로는_다른_주택형_이름을_바꾸지_않는다() throws Exception {
+        var request = request();
+        addType(request, "new:59", "59A", 1).putObject("newHousingType").put("name", "59").put("exclusiveArea", new BigDecimal("59.9"));
+        value(request, "row:" + row.getId(), "59", null, 120);
+
+        var preview = preview(request);
+        assertThat(preview.path("housingTypeWarnings").toString())
+                .contains("36: 이번 저장에서 같은 단지의 다른 주택형도 '59' 이름을 쓰려 해 이름을 바꾸지 않습니다");
+        assertThat(preview.path("housingTypes").get(0).path("after").path("name").asText()).isEqualTo("36");
+        apply(request, preview).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+
+        assertThat(entities.find(HousingType.class, type.getId())).extracting(HousingType::getName, HousingType::getTotalHouseholdCount)
+                .containsExactly("36", 120);
+        assertThat(typesNamed("59")).hasSize(1);
+    }
+
+    @Test
+    void 새로_만드는_주택형의_공고_이름이_같은_단지의_다른_주택형_이름이면_만들_이름을_쓴다() throws Exception {
+        var request = request();
+        addType(request, "new:59", "59A", 1).putObject("newHousingType").put("name", "59").put("exclusiveArea", new BigDecimal("59.9"));
+        value(request, "new:59", "36", null, 44);
+
+        var preview = preview(request);
+        assertThat(preview.path("housingTypeWarnings").toString()).contains("59: 같은 단지에 '36' 주택형이 있어 이름을 바꾸지 않습니다");
+        assertThat(preview.path("housingTypes").get(0).path("after").path("name").asText()).isEqualTo("59");
+        apply(request, preview).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+
+        assertThat(typesNamed("59")).extracting(HousingType::getTotalHouseholdCount).containsExactly(44);
+        assertThat(typesNamed("36")).hasSize(1);
+    }
+
+    @Test
+    void 관리자가_이름을_고쳐_공고_이름을_받지_않는_주택형은_다른_주택형의_이름_변경을_막지_않는다() throws Exception {
+        var joint = HousingTypeFixtures.createFromAnnouncement(complex, "source-46", "46", new BigDecimal("46.5"), null, null);
+        entities.persist(joint);
+        ComplexHousingTypes.ofIncludingTrash(List.of(type, joint)).revise(type, "36관리", new BigDecimal("36.91"), null);
+        entities.flush();
+        var request = request();
+        addType(request, "new:46", "46A", 1).put("housingTypeId", joint.getId());
+        value(request, "row:" + row.getId(), "59C", null, 120);
+        value(request, "new:46", "59C", null, 30);
+
+        var preview = preview(request);
+        assertThat(preview.path("housingTypeWarnings").toString()).contains("36관리: 관리자가 고친 주택형 이름을 유지합니다")
+                .doesNotContain("이번 저장에서");
+        apply(request, preview).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+
+        assertThat(entities.find(HousingType.class, type.getId()).getName()).isEqualTo("36관리");
+        assertThat(entities.find(HousingType.class, joint.getId()).getName()).isEqualTo("59C");
+    }
+
+    @Test
+    void 표기만_다른_같은_주택형을_한_저장에서_두_번_새로_만들지_않는다() throws Exception {
+        var request = request();
+        addType(request, "new:a", "59A", 1).putObject("newHousingType").put("name", "59A").put("exclusiveArea", new BigDecimal("59.93"));
+        addType(request, "new:b", "059.9300A", 2).putObject("newHousingType").put("name", "059.9300A")
+                .put("exclusiveArea", new BigDecimal("59.93"));
+
+        mvc.perform(post(root() + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType("application/json").content(request.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("'059.9300A' 새 주택형은 함께 만드는 '59A'와 같은 주택형입니다")));
     }
 
     @Test
@@ -419,7 +510,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
 
     @Test
     void 같은_이름_주택형이_있거나_휴지통에_있으면_새로_만들지_않는다() throws Exception {
-        var trashed = HousingType.createFromAnnouncement(complex, "source-59", "59", new BigDecimal("59.9"), null, null);
+        var trashed = HousingTypeFixtures.createFromAnnouncement(complex, "source-59", "59", new BigDecimal("59.9"), null, null);
         entities.persist(trashed);
         trashed.moveToTrash();
         entities.flush();
@@ -443,7 +534,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
 
     @Test
     void 공급표의_주택형마다_공고_값을_따로_반영하고_새로_만드는_주택형에도_반영한다() throws Exception {
-        var joint = HousingType.createFromAnnouncement(complex, "source-46", "46", new BigDecimal("46.5"), null, null);
+        var joint = HousingTypeFixtures.createFromAnnouncement(complex, "source-46", "46", new BigDecimal("46.5"), null, null);
         entities.persist(joint); entities.flush();
         var request = request();
         addType(request, "new:46", "46A", 1).put("housingTypeId", joint.getId());

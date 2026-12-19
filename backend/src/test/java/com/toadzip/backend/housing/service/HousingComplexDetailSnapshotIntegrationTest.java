@@ -10,6 +10,7 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.response.HousingComplexDetailResponse;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
@@ -111,7 +112,7 @@ class HousingComplexDetailSnapshotIntegrationTest {
                     7
             );
             entityManager.persist(complex);
-            HousingType housingType = HousingType.create(
+            HousingType housingType = HousingTypeFixtures.create(
                     complex,
                     ORIGINAL_HOUSING_TYPE_NAME,
                     new BigDecimal("36.12"),
