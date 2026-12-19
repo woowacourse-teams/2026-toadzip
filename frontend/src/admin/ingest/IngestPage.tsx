@@ -28,7 +28,7 @@ export function IngestPage({ domain }: { domain: 'complex' | 'announcement' }) {
       {domain === 'complex' ? <button type="button" className={complexStyles.historyButton} onClick={openHistory}>실행 이력</button> : null}
     </header>
     {domain === 'announcement' && <AutoRunCard />}
-    <DataPipelineControl key={`control-${domain}`} domain={domain} onShowHistory={domain === 'complex' ? openHistory : undefined}
+    <DataPipelineControl key={`control-${domain}`} domain={domain}
       history={domain === 'announcement' ? <PipelineHistory domain="announcement" /> : undefined} />
     {domain === 'complex' ? <dialog ref={dialog} className={complexStyles.historyDialog} aria-labelledby="complex-history-title"
       onClose={() => { setHistoryOpen(false); backdropPressed.current = false }}
@@ -39,7 +39,7 @@ export function IngestPage({ domain }: { domain: 'complex' | 'announcement' }) {
         backdropPressed.current = false
       }}>
       <header><h2 id="complex-history-title">실행 이력</h2><ComplexIconButton icon="close" label="이력 닫기" onClick={closeHistory} /></header>
-      {historyOpen && <PipelineHistory domain="complex" readOnlyComplex onShowRegistration={closeHistory} />}
+      {historyOpen && <PipelineHistory domain="complex" readOnlyComplex />}
     </dialog> : null}
   </section>
 }

@@ -8,18 +8,18 @@ import { newWindowName } from '../../test/newWindowName'
 
 vi.mock('./failureReviewApi', () => ({ getFailureReviews: vi.fn(), getFailureReview: vi.fn() }))
 vi.mock('./api', async (original) => ({ ...(await original<typeof import('./api')>()),
-  getIngestFailures: vi.fn().mockResolvedValue([]), getDataPipelineStatus: vi.fn(),
+  getDataPipelineStatus: vi.fn(),
   startDataPipeline: vi.fn(),
 }))
 const reviews = vi.mocked(getFailureReviews)
 const row: FailureReview = {
-  id: 7, category: 'complex', target: '두꺼비 단지', sourceKey: 'source-7', source: 'MYHOME_COMPLEX',
-  reason: 'MISSING_REQUIRED_VALUE', detail: '주택형명 값이 없습니다.', status: 'PENDING',
+  id: 7, category: 'refinement', target: '두꺼비 공고', sourceKey: 'SH:source-7', source: 'SH_ANNOUNCEMENT',
+  reason: 'SOURCE_REFINEMENT_FAILED', detail: '공고일 값이 없습니다.', status: 'PENDING',
   occurredAt: '2026-10-03T03:00:00Z', occurrenceCount: 2, recurrenceCount: 0,
   executionId: null, lastResolvedAt: null, lastResolvedBy: null, raw: {}, productLinkStatus: 'EXISTS',
-  name: '두꺼비 단지', identifier: 'source-7', supplyRow: null,
-  product: { id: 42, name: '두꺼비 단지', resourceType: 'complexes', deleted: false,
-    hasCoordinates: true, housingTypeCount: 0, linkedComplexCount: null, supplyRowCount: null,
+  name: '두꺼비 공고', identifier: 'SH:source-7',
+  product: { id: 42, name: '두꺼비 공고', resourceType: 'announcements', deleted: false,
+    linkedComplexCount: 1, supplyRowCount: 0,
     applicationScheduleCount: null, attachmentCount: null, applicationStartDate: null, applicationEndDate: null,
     applicationScheduleReviewed: null, publicDetailAvailable: true, publicListEligible: true, listExclusionReasons: [] },
 }
@@ -55,27 +55,27 @@ it.each([['?domain=complex','단지 문제 41건'],['?category=complex','단지 
   })
 
 it('실패와 별도로 현재 등록 데이터와 사용자 화면 조건을 확인하고 정확한 대상을 수정한다', async () => {
-  render(<MemoryRouter initialEntries={['/?domain=complex']}><FailureReviewPage /></MemoryRouter>)
-  fireEvent.click(await screen.findByRole('button',{name:'확인·처리: 두꺼비 단지'}))
-  const link=screen.getByRole('link',{name:'단지 확인·수정'})
-  expect(new URL(link.getAttribute('href')!, 'https://test.invalid').pathname).toBe('/admin/complexes/42')
-  expect(new URL(link.getAttribute('href')!, 'https://test.invalid').searchParams.get('failureReturnTo')).toContain('failure=complex%3A7')
-  expect(screen.getByRole('link',{name:newWindowName('사용자 상세')})).toHaveAttribute('href','/?complexId=42')
+  render(<MemoryRouter initialEntries={['/?domain=announcement']}><FailureReviewPage /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button',{name:'확인·처리: 두꺼비 공고'}))
+  const link=screen.getByRole('link',{name:'공고 확인·수정'})
+  expect(new URL(link.getAttribute('href')!, 'https://test.invalid').pathname).toBe('/admin/announcements/42')
+  expect(new URL(link.getAttribute('href')!, 'https://test.invalid').searchParams.get('failureReturnTo')).toContain('failure=refinement%3A7')
+  expect(screen.getByRole('link',{name:newWindowName('사용자 상세')})).toHaveAttribute('href','/?announcementId=42')
   // 서비스 데이터 상태는 접어 두고 필요할 때 펼쳐 본다.
   fireEvent.click(within(screen.getByRole('dialog')).getByText('서비스 데이터·실패 기록 원문'))
-  expect(within(screen.getByRole('dialog')).getByText('주택형 0개')).toBeVisible()
-  expect(screen.getByText(/주택형 정보를 제공할 수 없습니다/)).toBeVisible()
+  expect(within(screen.getByRole('dialog')).getByText('공급행 0개 · 연결 단지 1개')).toBeVisible()
+  expect(screen.getByText(/공급정보가 없어 단지·주택형 비교를 제공할 수 없습니다/)).toBeVisible()
 })
 
 it('정확한 대상 연결이 없는 오류를 미등록이나 미노출로 단정하지 않는다', async () => {
   const unlinked={...row,product:null,productLinkStatus:'UNKNOWN'} as typeof row
   reviews.mockResolvedValue({items:[unlinked],page:0,totalElements:1,totalPages:1,hasNext:false})
   vi.mocked(getFailureReview).mockResolvedValue(unlinked)
-  render(<MemoryRouter initialEntries={['/?domain=complex']}><FailureReviewPage /></MemoryRouter>)
+  render(<MemoryRouter initialEntries={['/?domain=announcement']}><FailureReviewPage /></MemoryRouter>)
   fireEvent.click(await screen.findByRole('button',{name:/^확인·처리:/}))
   // 서비스 데이터 연결 상태는 확인·처리 창의 접힌 원문 영역에 남는다.
   expect(await within(screen.getByRole('dialog')).findByText('대상 연결 확인 필요')).toBeInTheDocument()
-  expect(screen.queryByRole('link',{name:'단지 확인·수정'})).not.toBeInTheDocument()
+  expect(screen.queryByRole('link',{name:'공고 확인·수정'})).not.toBeInTheDocument()
 })
 
 it('단지 문제에는 종료된 재정제 버튼과 안내를 표시하지 않는다', async () => {

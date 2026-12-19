@@ -4,21 +4,21 @@ import { getFailureReviews } from './failureReviewApi'
 
 vi.mock('../management/api',()=>({requestManagementApi:vi.fn()}))
 const response={items:[{
-  id:1,category:'announcement',sourceKey:'notice:3',source:'MYHOME_ANNOUNCEMENT',reason:'COMPLEX_NOT_FOUND',
-  detail:'연결 단지 없음',status:'PENDING',lastOccurredAt:'2026-10-03T00:00:00Z',occurrenceCount:2,
+  id:1,category:'refinement',sourceKey:'SH:notice',source:'SH_ANNOUNCEMENT',reason:'SOURCE_REFINEMENT_FAILED',
+  detail:'원천 정제를 완료하지 못했습니다.',status:'PENDING',lastOccurredAt:'2026-10-03T00:00:00Z',occurrenceCount:2,
   recurrenceCount:1,lastResolvedAt:'2026-10-02T00:00:00Z',lastExecutionId:'run-1',
-  sourceComplexIdentifier:null,sourceAnnouncementIdentifier:'notice',targetName:'공고',
-  metadata:{sourceHouseSerialNumber:3},productLinkStatus:'UNKNOWN',product:null,
+  sourceAnnouncementIdentifier:'SH:notice',targetName:'공고',
+  metadata:{},productLinkStatus:'UNKNOWN',product:null,
 }],page:0,totalElements:1,totalPages:1,hasNext:false}
 beforeEach(()=>{ vi.mocked(requestManagementApi).mockReset() })
 
 it('서버의 전체 건수와 대상 불확실성을 보존하고 조회·취소 조건을 전달한다',async()=>{
   vi.mocked(requestManagementApi).mockResolvedValue(response)
   const signal=new AbortController().signal
-  const result=await getFailureReviews('announcement','announcement','PENDING',0,signal)
-  expect(requestManagementApi).toHaveBeenCalledWith('/api/admin/ingest/failure-reviews?domain=announcement&category=announcement&status=PENDING&page=0&size=20','GET',undefined,signal)
-  expect(result).toMatchObject({totalElements:1,totalPages:1,items:[{target:'공고 · 공급행 3',productLinkStatus:'UNKNOWN',product:null,recurrenceCount:1}]})
-  expect(result.items[0]).toMatchObject({name:'공고',identifier:'notice',supplyRow:3})
+  const result=await getFailureReviews('announcement','refinement','PENDING',0,signal)
+  expect(requestManagementApi).toHaveBeenCalledWith('/api/admin/ingest/failure-reviews?domain=announcement&category=refinement&status=PENDING&page=0&size=20','GET',undefined,signal)
+  expect(result).toMatchObject({totalElements:1,totalPages:1,items:[{target:'공고',productLinkStatus:'UNKNOWN',product:null,recurrenceCount:1}]})
+  expect(result.items[0]).toMatchObject({name:'공고',identifier:'SH:notice'})
   expect(result.items[0].lastResolvedBy).toBeNull()
   vi.mocked(requestManagementApi).mockResolvedValue({...response,items:[{...response.items[0],lastResolvedBy:'root'}]})
   expect((await getFailureReviews('announcement','all','ALL',0)).items[0].lastResolvedBy).toBe('root')
@@ -26,6 +26,7 @@ it('서버의 전체 건수와 대상 불확실성을 보존하고 조회·취�
 
 it.each([
   {totalElements:-1}, {items:[{...response.items[0],category:'toString'}]},
+  {items:[{...response.items[0],category:'announcement'}]},
   {items:[{...response.items[0],status:'SUCCESS'}]},
   {items:[{...response.items[0],productLinkStatus:'EXISTS'}]},
   {items:[{...response.items[0],productLinkStatus:'EXISTS',product:{id:'../../admin'}}]},
@@ -38,7 +39,7 @@ it('대상 이름이 없으면 이름을 지어내지 않고 원천 식별자를
   vi.mocked(requestManagementApi).mockResolvedValue({...response,items:[{...response.items[0],targetName:null,
     sourceAnnouncementIdentifier:null,sourceKey:'03:06:07:2015122300021066',metadata:{}}]})
   expect((await getFailureReviews('announcement','all','PENDING',0)).items[0]).toMatchObject({
-    name:null,identifier:'03:06:07:2015122300021066',supplyRow:null,target:'03:06:07:2015122300021066'})
+    name:null,identifier:'03:06:07:2015122300021066',target:'03:06:07:2015122300021066'})
 })
 
 it('조회 실패를 빈 데이터로 바꾸지 않는다',async()=>{
