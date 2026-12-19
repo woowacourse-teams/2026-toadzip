@@ -9,8 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.announcement.dto.response.AdminAnnouncementCreateResponse;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
+import com.toadzip.backend.announcement.registration.service.AdminAnnouncementRegistrationService;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
-import com.toadzip.backend.announcement.service.AdminAnnouncementRegistrationService;
 import com.toadzip.backend.global.exception.GlobalExceptionAdvice;
 import com.toadzip.backend.housing.exception.AdminHousingComplexNotFoundException;
 import org.junit.jupiter.api.Test;

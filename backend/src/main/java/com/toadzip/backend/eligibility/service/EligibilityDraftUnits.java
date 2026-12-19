@@ -1,10 +1,10 @@
 package com.toadzip.backend.eligibility.service;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.SupplyQuota;
-import com.toadzip.backend.announcement.domain.SupplySheet;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
-import com.toadzip.backend.announcement.service.AnnouncementSupplies;
+import com.toadzip.backend.announcement.supply.domain.SupplyQuota;
+import com.toadzip.backend.announcement.supply.domain.SupplySheet;
+import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.Target;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.Unit;
 import com.toadzip.backend.housing.domain.HousingComplex;

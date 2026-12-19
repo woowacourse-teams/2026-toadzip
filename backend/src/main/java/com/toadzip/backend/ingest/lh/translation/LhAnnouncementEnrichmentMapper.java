@@ -1,7 +1,7 @@
 package com.toadzip.backend.ingest.lh.translation;
 
-import com.toadzip.backend.announcement.domain.AttachmentType;
-import com.toadzip.backend.announcement.domain.ScheduleType;
+import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
 import com.toadzip.backend.ingest.lh.refinement.domain.LhSourceIdentifier;
 import java.time.LocalDateTime;

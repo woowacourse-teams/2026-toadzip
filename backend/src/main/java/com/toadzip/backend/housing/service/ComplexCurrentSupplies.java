@@ -1,9 +1,9 @@
 package com.toadzip.backend.housing.service;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.SupplySheet;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
-import com.toadzip.backend.announcement.service.AnnouncementSupplies;
+import com.toadzip.backend.announcement.supply.domain.SupplySheet;
+import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.housing.repository.CurrentAnnouncementRow;
 import com.toadzip.backend.housing.repository.CurrentAnnouncementTargetRow;
 import com.toadzip.backend.housing.repository.CurrentSupplyConditionRow;

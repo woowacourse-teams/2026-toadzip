@@ -4,6 +4,8 @@ import static jakarta.persistence.FetchType.LAZY;
 import static lombok.AccessLevel.NONE;
 import static lombok.AccessLevel.PROTECTED;
 
+import com.toadzip.backend.announcement.persistence.AnnouncementPublicationTypeConverter;
+import com.toadzip.backend.announcement.persistence.RecruitmentTypeConverter;
 import com.toadzip.backend.global.persistence.LegacyEnumVarcharJdbcType;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.AgencyCodeConverter;

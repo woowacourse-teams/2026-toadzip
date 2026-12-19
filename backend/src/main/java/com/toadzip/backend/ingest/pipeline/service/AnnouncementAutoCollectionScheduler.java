@@ -1,14 +1,14 @@
 package com.toadzip.backend.ingest.pipeline.service;
 
-import com.toadzip.backend.ingest.collection.configuration.IngestAutoCollectionProperties;
-import com.toadzip.backend.announcement.service.AutoRunSettingService;
+import com.toadzip.backend.correction.automation.service.AutoRunSettingService;
 import com.toadzip.backend.global.config.SchedulingConfig;
 import com.toadzip.backend.ingest.collection.configuration.ExternalDataIngestProperties;
-import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
+import com.toadzip.backend.ingest.collection.configuration.IngestAutoCollectionProperties;
 import com.toadzip.backend.ingest.pipeline.domain.AutoCollectionPolicy;
 import com.toadzip.backend.ingest.pipeline.domain.AutoCollectionRecord;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;

@@ -1,6 +1,6 @@
 package com.toadzip.backend.announcement.dto.response;
 
-import com.toadzip.backend.announcement.domain.ApplicationScheduleState;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.time.LocalTime;

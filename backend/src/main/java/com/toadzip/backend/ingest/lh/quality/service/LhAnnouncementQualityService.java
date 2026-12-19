@@ -1,18 +1,18 @@
 package com.toadzip.backend.ingest.lh.quality.service;
 
-import com.toadzip.backend.announcement.domain.SupplySheet;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
-import com.toadzip.backend.announcement.service.AnnouncementSupplies;
+import com.toadzip.backend.announcement.supply.domain.SupplySheet;
+import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectedAtReader;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectionLinkRepository;
-import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver.Candidate;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver;
+import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver.Candidate;
+import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse;
 import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.CollectionCoverage;
 import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.Connection;
 import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.Coverage;
-import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse;
 import com.toadzip.backend.ingest.lh.quality.repository.LhAnnouncementQualityStore;
 import java.time.Clock;
 import java.time.Instant;

@@ -2,7 +2,7 @@ package com.toadzip.backend.eligibility;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.toadzip.backend.announcement.domain.SupplyTargetGroup;
+import com.toadzip.backend.announcement.supply.domain.SupplyTargetGroup;
 import com.toadzip.backend.eligibility.domain.EligibilityContent;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft;

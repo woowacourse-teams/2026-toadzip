@@ -1,6 +1,6 @@
 package com.toadzip.backend.eligibility.domain;
 
-import com.toadzip.backend.announcement.domain.SupplyTargetGroup;
+import com.toadzip.backend.announcement.supply.domain.SupplyTargetGroup;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;

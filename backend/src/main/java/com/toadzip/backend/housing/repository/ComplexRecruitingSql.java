@@ -1,7 +1,7 @@
 package com.toadzip.backend.housing.repository;
 
-import com.toadzip.backend.announcement.repository.AnnouncementComplexLinkSql;
-import com.toadzip.backend.announcement.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 
 public final class ComplexRecruitingSql {
     private ComplexRecruitingSql() { }

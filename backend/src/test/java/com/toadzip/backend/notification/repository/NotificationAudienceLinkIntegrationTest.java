@@ -2,10 +2,10 @@ package com.toadzip.backend.notification.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.toadzip.backend.announcement.domain.AgencyComplex;
+import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
+import com.toadzip.backend.announcement.complex.domain.AnnouncementComplex;
+import com.toadzip.backend.announcement.complex.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementComplex;
-import com.toadzip.backend.announcement.domain.ComplexLinkMethod;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.notification.domain.NotificationAudienceSnapshot.ComplexTarget;

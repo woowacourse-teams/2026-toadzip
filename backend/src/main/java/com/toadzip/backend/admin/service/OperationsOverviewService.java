@@ -1,9 +1,9 @@
 package com.toadzip.backend.admin.service;
 
 import com.toadzip.backend.admin.dto.OperationsOverview;
-import com.toadzip.backend.announcement.domain.PdfExtractionQueue;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
-import com.toadzip.backend.announcement.service.PdfExtractionQueueService;
+import com.toadzip.backend.correction.extraction.domain.PdfExtractionQueue;
+import com.toadzip.backend.correction.extraction.service.PdfExtractionQueueService;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.repository.ComplexSummaryQueryRepository;
 import com.toadzip.backend.ingest.failure.repository.IngestFailureReviewQueryRepository;
