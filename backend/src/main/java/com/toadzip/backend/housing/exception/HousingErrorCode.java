@@ -3,7 +3,7 @@ package com.toadzip.backend.housing.exception;
 import com.toadzip.backend.global.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
-public enum HousingErrorCode implements ErrorCode {
+enum HousingErrorCode implements ErrorCode {
     INVALID_MAP_BOUNDS(HttpStatus.BAD_REQUEST),
     INVALID_CURSOR(HttpStatus.BAD_REQUEST),
     INVALID_REQUEST(HttpStatus.BAD_REQUEST),

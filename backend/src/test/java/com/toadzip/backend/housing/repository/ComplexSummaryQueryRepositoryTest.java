@@ -27,6 +27,7 @@ import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.RentalPriceRange;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
+import com.toadzip.backend.housing.fixture.LegacyRentalPriceRanges;
 import com.toadzip.backend.housing.query.domain.ComplexSort;
 import com.toadzip.backend.housing.query.domain.MapBounds;
 import com.toadzip.backend.region.domain.RegionCode;
@@ -107,7 +108,7 @@ class ComplexSummaryQueryRepositoryTest {
     @Test
     void 단지에_남은_옛_금액보다_주택형의_기본금액을_사용한다() {
         HousingComplex complex = persistComplex("금액 기준 단지", "37.500000", "126.900000");
-        complex.updateRentalPriceRange(new RentalPriceRange(1L, 1L, 1L, 1L));
+        LegacyRentalPriceRanges.apply(complex, new RentalPriceRange(1L, 1L, 1L, 1L));
         HousingType type = persistHousingType(complex, "36", "36.00");
         LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
                 30_000_000L, 250_000L, Instant.parse("2026-10-07T00:00:00Z")));
@@ -124,7 +125,7 @@ class ComplexSummaryQueryRepositoryTest {
     @Test
     void 서로_다른_주택형의_저렴한_보증금과_월세를_조합해서_검색하지_않는다() {
         HousingComplex complex = persistComplex("가격쌍 단지", "37.500000", "126.900000");
-        complex.updateRentalPriceRange(new RentalPriceRange(10_000_000L, 50_000_000L, 100_000L, 500_000L));
+        LegacyRentalPriceRanges.apply(complex, new RentalPriceRange(10_000_000L, 50_000_000L, 100_000L, 500_000L));
         HousingType first = persistHousingType(complex, "36", "36.00");
         HousingType second = persistHousingType(complex, "49", "49.00");
         LegacyMyHomeRentalConditions.apply(first, new BasicRentalCondition(
@@ -1303,7 +1304,7 @@ class ComplexSummaryQueryRepositoryTest {
     @Test
     void 주택형이_없으면_단지의_옛_가격으로_검색되지_않는다() {
         HousingComplex complex = persistComplex("주택형 없는 가격", "37.500000", "126.900000");
-        complex.updateRentalPriceRange(new RentalPriceRange(
+        LegacyRentalPriceRanges.apply(complex, new RentalPriceRange(
                 50000000L, 50000000L, 200000L, 200000L));
         Announcement announcement = persistAnnouncement(
                 null,
@@ -1321,7 +1322,7 @@ class ComplexSummaryQueryRepositoryTest {
         persistSupplyTarget(supplyRow, "가격 일치", "50000000", "200000", 1);
 
         HousingComplex other = persistComplex("주택형 없는 다른 가격", "37.500000", "126.900000");
-        other.updateRentalPriceRange(new RentalPriceRange(
+        LegacyRentalPriceRanges.apply(other, new RentalPriceRange(
                 40000000L, 40000000L, 200000L, 200000L));
         Announcement otherAnnouncement = persistAnnouncement(
                 null,

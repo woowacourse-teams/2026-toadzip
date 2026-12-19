@@ -6,7 +6,7 @@ import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.stereotype.Component;
 
 @Component
-public class HousingComplexOpenApiCustomizer implements OpenApiCustomizer {
+class HousingComplexOpenApiCustomizer implements OpenApiCustomizer {
 
     private static final Set<String> BOUNDS_PARAMETERS = Set.of(
             "southWestLat", "southWestLng", "northEastLat", "northEastLng"
