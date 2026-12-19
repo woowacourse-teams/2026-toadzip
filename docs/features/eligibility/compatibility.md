@@ -88,7 +88,7 @@ qualifications로 구조화한 [D11 사례](decisions.md#공고-사례와-재현
 
 ## 접속 요약
 
-[기존 공고 검색의 접수 정책](../../../backend/src/main/java/com/toadzip/backend/announcement/repository/ApplicationScheduleSql.java)을
+[기존 공고 검색의 접수 정책](../../../backend/src/main/java/com/toadzip/backend/announcement/schedule/repository/ApplicationScheduleSql.java)을
 재사용한다. 검토된 확정 일정이 있으면 원천 공고의 대략적인 날짜보다 우선한다. 조건부 접수만 있는 공고는
 접수 중으로 세지 않는다. 최신 공개·미삭제 게시물만 대상으로 하고 정정 전 게시물과 취소공고는 제외한다.
 조회 묶음을 넘어도 keyset으로 모든 대상 공고를 한 번씩 처리한다.
