@@ -192,7 +192,7 @@ class LhOnlyAnnouncementSyncIntegrationTest {
         var result = query.find(accepted.executionId());
         assertThat(result.status()).isEqualTo(DataPipelineExecutionStatus.FAILED);
         assertThat(result.failure().serverResponse()).as(String.valueOf(result.failure())).isNotNull();
-        assertThat(result.failure().serverResponse().toString()).contains("lh-announcement-detail", "failedAnnouncementCount=1");
+        assertThat(result.failure().serverResponse().toString()).contains("lh-announcement-detail", "failed=1");
         assertThat(count("SELECT COUNT(*) FROM lh_announcement_query_sources")).isPositive();
         assertThat(announcements.findAllFollowingLhPan("P-A")).isEmpty();
     }

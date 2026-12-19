@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.lh.refinement.service;
 
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
@@ -7,12 +8,13 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.L
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogSourceReader;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver.Candidate;
-import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
-import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefiner.Outcome;
-import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefiner.Tally;
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementTranslator;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
-import com.toadzip.backend.ingest.refinement.service.SourceRefinementRun;
+import com.toadzip.backend.ingest.refinement.domain.RefinementOutcome;
+import com.toadzip.backend.ingest.refinement.dto.AnnouncementRefinementReport;
+import com.toadzip.backend.ingest.refinement.service.AgencyRefinementRun;
+import com.toadzip.backend.ingest.refinement.service.RefinementAttempt;
+import com.toadzip.backend.ingest.refinement.service.RevisionLinker.LinkResult;
 import com.toadzip.backend.ingest.refinement.service.SourceRefinementRunner;
 import java.time.Clock;
 import java.time.Instant;
@@ -22,9 +24,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 
 /**
@@ -54,7 +54,7 @@ public class LhAnnouncementRefinementService {
         this.clock = clock;
     }
 
-    public LhAnnouncementRefinementReport refineAll() {
+    public AnnouncementRefinementReport refineAll() {
         IngestExecutionScope.requireHeld();
         List<LhAnnouncementCatalogSourceView> targets = catalog.findAllPresentRentalHousingAnnouncements();
         IngestExecutionScope.beginWork("LH 공고 정제", "공고", targets.size());
@@ -70,17 +70,23 @@ public class LhAnnouncementRefinementService {
         return new Run(false);
     }
 
+    /**
+     * LH가 정하는 것(어떤 목록 행을 언제 정제하는지, 정제를 마친 시각, 준비 단지 집계)만 갖고, 실행·집계·정정 재연결·보고서는 게시판 기관과
+     * 같은 {@link AgencyRefinementRun}이 한다.
+     */
     public final class Run {
 
-        private final SourceRefinementRun<Outcome> run;
-        private final Tally tally = new Tally();
+        private final AgencyRefinementRun<LhAnnouncementCatalogSourceView> run;
+        private final LhAnnouncementComplexLinker.Tally complexes = new LhAnnouncementComplexLinker.Tally();
         private final Set<String> refinedPanIds = new HashSet<>();
         private LhComplexIndex index;
-        /** 지금 정제 중인 공고의 집계. 커밋된 뒤에만 실행 집계에 합친다. */
-        private Tally attempt;
+        /** 지금 정제 중인 공고의 준비 단지 집계. 커밋된 뒤에만 실행 집계에 합친다. */
+        private LhAnnouncementComplexLinker.Tally attemptComplexes;
 
         private Run(boolean reportProgress) {
-            SourceRefinementRun<Outcome> started = runner.begin("LH 공고 정제", AgencyCode.LH, Outcome.class);
+            AgencyRefinementRun<LhAnnouncementCatalogSourceView> started = runner.begin(AgencyCode.LH,
+                    LhAnnouncementCatalogSourceView::getSourceKey, LhAnnouncementRefinementService::announcementKey,
+                    () -> complexes.add(attemptComplexes));
             run = reportProgress ? started.reportingProgress() : started;
         }
 
@@ -96,10 +102,10 @@ public class LhAnnouncementRefinementService {
          * 아직 받지 못한 원천 위에서 정제하지 않는다.
          */
         public void refineBundle(Collection<String> panIds, Collection<String> catalogSourceKeys) {
-            refineFound("LH 묶음 " + panIds.stream().findFirst().orElse(""),
-                    () -> catalog.findAllByPanIdInAndPresentInLatestCatalogTrue(panIds).stream()
+            run.refineFound("LH 묶음 " + panIds.stream().findFirst().orElse(""),
+                    () -> ordered(catalog.findAllByPanIdInAndPresentInLatestCatalogTrue(panIds).stream()
                             .filter(LhAnnouncementCatalogSourceView::isRentalHousingAnnouncement)
-                            .filter(view -> catalogSourceKeys.contains(view.getSourceKey())).toList(),
+                            .filter(view -> catalogSourceKeys.contains(view.getSourceKey())).toList()),
                     this::refineCollected);
         }
 
@@ -108,9 +114,9 @@ public class LhAnnouncementRefinementService {
          * 되돌려지거나, 상세가 아직 비어 있어 공고를 만들지 못했거나, 원공고를 아직 찾지 못한 정정공고면 시각을 남기지 않아
          * 증분 수집이 그 공고를 다시 받는다.
          */
-        private Outcome refineCollected(LhAnnouncementCatalogSourceView target) {
-            Outcome outcome = refineAttempt(target);
-            if (!outcome.waitsForSources() && attempt.unlinkedRevisionPanIds().isEmpty()) {
+        private RefinementOutcome refineCollected(LhAnnouncementCatalogSourceView target, RefinementAttempt attempt) {
+            RefinementOutcome outcome = refine(target, attempt);
+            if (!outcome.waitsForSources() && attempt.link() != LinkResult.UNLINKED) {
                 catalogEntries.markRefined(target.getSourceKey(), clock.instant());
             }
             return outcome;
@@ -118,7 +124,7 @@ public class LhAnnouncementRefinementService {
 
         /** 수집이 예외로 멈췄을 때 그때까지 정제하며 본 실패를 실패 목록에 남긴다. */
         public void abandon(RuntimeException stopped) {
-            run.recordFailuresAfter(stopped);
+            run.abandon(stopped);
         }
 
         /**
@@ -130,54 +136,33 @@ public class LhAnnouncementRefinementService {
         public void finish(Instant changedSince, Collection<String> collectedPanIds, boolean everyRequestRead) {
             Predicate<LhAnnouncementCatalogSourceView> changed = view -> view.getChangedAt() != null
                     && !view.getChangedAt().isBefore(changedSince);
-            refineFound("LH 마무리 정제", () -> catalog.findAllPresentRentalHousingAnnouncements().stream()
+            run.refineFound("LH 마무리 정제", () -> ordered(catalog.findAllPresentRentalHousingAnnouncements().stream()
                     .filter(view -> !refinedPanIds.contains(view.getPanId()))
-                    .filter(view -> !collectedPanIds.contains(view.getPanId())).filter(changed).toList());
-            retryUnlinkedRevisions();
+                    .filter(view -> !collectedPanIds.contains(view.getPanId())).filter(changed).toList()),
+                    this::refine);
+            relinkUnlinkedRevisions();
             run.recordFailures(everyRequestRead);
         }
 
         /** 전체 정제의 마무리: 원공고를 찾지 못한 정정·취소공고를 다시 잇고, 정제 실패를 실패 목록에 맞춘다. */
         private void finishAll() {
-            retryUnlinkedRevisions();
-            run.recordFailures();
+            relinkUnlinkedRevisions();
+            run.recordFailures(true);
         }
 
-        private void retryUnlinkedRevisions() {
-            Set<String> panIds = tally.unlinkedRevisionPanIds();
-            if (panIds.isEmpty()) {
-                return;
-            }
-            Tally relinked = new Tally();
-            Set<String> retried = new HashSet<>();
-            run.applyFound("LH 정정 재연결", () -> catalog.findAllByPanIdInAndPresentInLatestCatalogTrue(panIds).stream()
-                            .filter(LhAnnouncementCatalogSourceView::isRentalHousingAnnouncement).toList(),
-                    LhAnnouncementCatalogSourceView::getSourceKey, target -> {
-                        attempt = new Tally();
-                        refineWithIndex(target);
-                        return true;
-                    }, target -> {
-                        relinked.add(attempt);
-                        retried.add(target.getPanId());
-                    });
-            tally.addRelinked(relinked, retried);
+        /**
+         * LH 공고목록에는 정정·취소공고와 원공고를 잇는 값이 없어 원공고를 하나로 정하지 못할 수 있다. 그런 공고를 다시 정제해 잇고
+         * 원공고의 준비 단지를 이어받게 한다. 정제를 마친 시각은 남기지 않아 증분 수집이 한 번 더 받는다.
+         */
+        private void relinkUnlinkedRevisions() {
+            run.relinkUnlinked("LH 정정 재연결", keys -> catalog.findAllByPanIdInAndPresentInLatestCatalogTrue(
+                            keys.stream().map(key -> key.idOf(AgencyCode.LH)).toList()).stream()
+                    .filter(LhAnnouncementCatalogSourceView::isRentalHousingAnnouncement).toList(), this::refine);
         }
 
         /** 전체 정제: 이미 읽은 대상을 정제한다. */
         private void refine(List<LhAnnouncementCatalogSourceView> targets) {
-            run.refine(ordered(targets), LhAnnouncementCatalogSourceView::getSourceKey, this::refineAttempt,
-                    this::commit);
-        }
-
-        /** 정제할 대상을 읽는 일까지 원천 정제와 같은 규칙으로 돌려, 읽다 실패해도 이미 받은 수집 결과를 잃지 않는다. */
-        private void refineFound(String lookupKey, Supplier<List<LhAnnouncementCatalogSourceView>> lookup) {
-            refineFound(lookupKey, lookup, this::refineAttempt);
-        }
-
-        private void refineFound(String lookupKey, Supplier<List<LhAnnouncementCatalogSourceView>> lookup,
-                Function<LhAnnouncementCatalogSourceView, Outcome> refiner) {
-            run.refineFound(lookupKey, () -> ordered(lookup.get()), LhAnnouncementCatalogSourceView::getSourceKey,
-                    refiner, this::commit);
+            run.refine(ordered(targets), this::refine);
         }
 
         private List<LhAnnouncementCatalogSourceView> ordered(List<LhAnnouncementCatalogSourceView> targets) {
@@ -190,26 +175,22 @@ public class LhAnnouncementRefinementService {
             return ordered;
         }
 
-        private Outcome refineAttempt(LhAnnouncementCatalogSourceView target) {
-            attempt = new Tally();
-            return refineWithIndex(target);
-        }
-
-        private void commit(LhAnnouncementCatalogSourceView target, Outcome outcome) {
-            tally.add(attempt);
-            tally.count(outcome);
-        }
-
-        private Outcome refineWithIndex(LhAnnouncementCatalogSourceView target) {
+        private RefinementOutcome refine(LhAnnouncementCatalogSourceView target, RefinementAttempt attempt) {
             if (index == null) {
                 index = LhComplexIndex.of(housingComplexes.findAll());
             }
-            return refiner.refine(target, index, attempt);
+            attemptComplexes = new LhAnnouncementComplexLinker.Tally();
+            return refiner.refine(target, index, attempt, attemptComplexes);
         }
 
-        public LhAnnouncementRefinementReport report() {
-            return tally.toReport(run.targetCount(), run.failedCount());
+        public AnnouncementRefinementReport report() {
+            return run.report().withAgencyComplexes(complexes.toCounts());
         }
+    }
+
+    /** LH 실패 기록의 키는 공고목록 원천 키라, 끝의 공고 ID로 그 원천을 따르는 공고의 원천 키를 만든다. */
+    private static String announcementKey(String catalogSourceKey) {
+        return SourceKey.of(AgencyCode.LH, catalogSourceKey.substring(catalogSourceKey.lastIndexOf(':') + 1)).value();
     }
 
     /** 같은 공고일이면 원공고를 먼저 정제해 정정·취소공고가 원공고와 그 준비 단지 연결을 찾게 한다. */

@@ -25,17 +25,16 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAn
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementSharedRequestCollector;
-import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
+import com.toadzip.backend.ingest.refinement.dto.AnnouncementRefinementReport;
 import com.toadzip.backend.ingest.refinement.service.BoardRefinementSource;
 import com.toadzip.backend.writeownership.repository.WriteOwnershipLock.Lease;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
-import com.toadzip.backend.ingest.refinement.dto.BoardRefinementReport;
 import com.toadzip.backend.ingest.pipeline.job.DataPipelineTestJobs;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
@@ -162,7 +161,7 @@ class DataPipelineRunnerTest {
 
     @Test
     void LH_공고_정제에_실패한_공고가_있으면_부분_실패로_기록한다() {
-        LhAnnouncementRefinementReport partialFailure = lhRefinementReport(Map.of(), 2);
+        AnnouncementRefinementReport partialFailure = lhRefinementReport(Map.of(), 2);
         when(lhAnnouncementRefinementService.refineAll()).thenReturn(partialFailure);
 
         assertThatThrownBy(() -> runner.run(DataPipelineType.ANNOUNCEMENT_REFINEMENT, executionId))
@@ -181,7 +180,7 @@ class DataPipelineRunnerTest {
 
     @Test
     void LH_공고_정제의_보류는_실패가_아니어서_정제_단계를_완료로_기록한다() {
-        LhAnnouncementRefinementReport held = lhRefinementReport(Map.of("공급 원천 없음", 3), 0);
+        AnnouncementRefinementReport held = lhRefinementReport(Map.of("공급 원천 없음", 3), 0);
         when(lhAnnouncementRefinementService.refineAll()).thenReturn(held);
 
         runner.run(DataPipelineType.ANNOUNCEMENT_REFINEMENT, executionId);
@@ -245,7 +244,7 @@ class DataPipelineRunnerTest {
     ) {
         BoardAnnouncementRefinementService.Run<Object> refinement = mock(BoardAnnouncementRefinementService.Run.class);
         when(boardRefinementService.begin(any())).thenReturn(refinement);
-        when(refinement.report()).thenReturn(new BoardRefinementReport(12, 0, 0, 12, 0, 0, 0, 0, 0, List.of()));
+        when(refinement.report()).thenReturn(new AnnouncementRefinementReport(12, 0, 0, 12, 0, 0, Map.of(), 0, 0, 0, List.of(), null));
         when(shAnnouncementCollectionService.collect(any())).thenReturn(new ExternalDataCollectionReport(
                 "sh-announcement", 0, failedRequestCount, successfulRequestCount + failedRequestCount, 12, 0,
                 successfulRequestCount));
@@ -450,10 +449,10 @@ class DataPipelineRunnerTest {
         return List.of(lhAnnouncements);
     }
 
-    private LhAnnouncementRefinementReport lhRefinementReport(Map<String, Integer> heldCounts, int failedCount) {
-        return new LhAnnouncementRefinementReport(
-                1, 1, 0, 0, heldCounts, failedCount, 1, 0,
-                new LhAnnouncementRefinementReport.ComplexCounts(1, 0, 0, 0, 1, 0)
+    private AnnouncementRefinementReport lhRefinementReport(Map<String, Integer> heldCounts, int failedCount) {
+        return new AnnouncementRefinementReport(
+                1, 1, 0, 0, 0, 0, heldCounts, 1, 0, failedCount, List.of(),
+                new AnnouncementRefinementReport.ComplexCounts(1, 0, 0, 0, 1, 0)
         );
     }
 
@@ -474,10 +473,10 @@ class DataPipelineRunnerTest {
     private record CompletedStep(DataPipelineStep step, String serverResponse) {
     }
 
-    private LhAnnouncementRefinementReport lhRefinementReport(int targetCount, int failedCount) {
-        return new LhAnnouncementRefinementReport(
-                targetCount, targetCount - failedCount, 0, 0, Map.of(), failedCount, 0, 0,
-                new LhAnnouncementRefinementReport.ComplexCounts(0, 0, 0, 0, 0, 0)
+    private AnnouncementRefinementReport lhRefinementReport(int targetCount, int failedCount) {
+        return new AnnouncementRefinementReport(
+                targetCount, targetCount - failedCount, 0, 0, 0, 0, Map.of(), 0, 0, failedCount, List.of(),
+                new AnnouncementRefinementReport.ComplexCounts(0, 0, 0, 0, 0, 0)
         );
     }
 

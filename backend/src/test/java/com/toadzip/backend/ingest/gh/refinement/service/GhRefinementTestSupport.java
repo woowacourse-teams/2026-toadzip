@@ -2,7 +2,7 @@ package com.toadzip.backend.ingest.gh.refinement.service;
 
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
-import com.toadzip.backend.ingest.refinement.dto.BoardRefinementReport;
+import com.toadzip.backend.ingest.refinement.dto.AnnouncementRefinementReport;
 import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
 import com.toadzip.backend.ingest.refinement.service.BoardRefinementSource;
 
@@ -12,7 +12,7 @@ public final class GhRefinementTestSupport {
     private GhRefinementTestSupport() {
     }
 
-    public static BoardRefinementReport refineAll(
+    public static AnnouncementRefinementReport refineAll(
             BoardAnnouncementRefinementService service, BoardRefinementSource<GhAnnouncementSource> refiner,
             GhAnnouncementSourceRepository sources
     ) {

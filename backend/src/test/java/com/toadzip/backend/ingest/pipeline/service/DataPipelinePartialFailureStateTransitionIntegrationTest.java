@@ -21,13 +21,13 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAn
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementSharedRequestCollector;
-import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineCollectionScope;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
+import com.toadzip.backend.ingest.refinement.dto.AnnouncementRefinementReport;
 import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
@@ -36,6 +36,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -377,17 +378,17 @@ class DataPipelinePartialFailureStateTransitionIntegrationTest {
         );
     }
 
-    private LhAnnouncementRefinementReport lhRefinementReport() {
-        return new LhAnnouncementRefinementReport(
-                1, 1, 0, 0, Map.of(), 0, 1, 0,
-                new LhAnnouncementRefinementReport.ComplexCounts(1, 0, 0, 0, 1, 0)
+    private AnnouncementRefinementReport lhRefinementReport() {
+        return new AnnouncementRefinementReport(
+                1, 1, 0, 0, 0, 0, Map.of(), 1, 0, 0, List.of(),
+                new AnnouncementRefinementReport.ComplexCounts(1, 0, 0, 0, 1, 0)
         );
     }
 
-    private LhAnnouncementRefinementReport failedLhRefinementReport(int failedCount) {
-        return new LhAnnouncementRefinementReport(
-                failedCount, 0, 0, 0, Map.of(), failedCount, 0, 0,
-                new LhAnnouncementRefinementReport.ComplexCounts(0, 0, 0, 0, 0, 0)
+    private AnnouncementRefinementReport failedLhRefinementReport(int failedCount) {
+        return new AnnouncementRefinementReport(
+                failedCount, 0, 0, 0, 0, 0, Map.of(), 0, 0, failedCount, List.of(),
+                new AnnouncementRefinementReport.ComplexCounts(0, 0, 0, 0, 0, 0)
         );
     }
 

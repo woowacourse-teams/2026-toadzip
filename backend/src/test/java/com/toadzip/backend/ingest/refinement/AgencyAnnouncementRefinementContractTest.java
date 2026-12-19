@@ -271,7 +271,7 @@ class AgencyAnnouncementRefinementContractTest {
 
         @Override
         public void refine() {
-            assertThat(lhRefinement.refineAll().failedAnnouncementCount()).isZero();
+            assertThat(lhRefinement.refineAll().failed()).isZero();
         }
 
         @Override

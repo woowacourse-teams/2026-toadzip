@@ -94,7 +94,7 @@ class LhIncrementalCollectionIntegrationTest {
     void 정제가_실패한_공고는_목록_행이_그대로여도_다음_증분_수집이_다시_받는다() {
         catalogStore.store(List.of(entry("P-1", "공고중"), entry("P-2", "공고중")));
         doThrow(new IllegalStateException("정제 실패")).when(refiner)
-                .refine(argThat(target -> target != null && "P-1".equals(target.getPanId())), any(), any());
+                .refine(argThat(target -> target != null && "P-1".equals(target.getPanId())), any(), any(), any());
         collectAndRefine(DataPipelineCollectionScope.INCREMENTAL);
 
         clearInvocations(externalRepository);

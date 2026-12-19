@@ -53,7 +53,7 @@ class BoardAnnouncementRefinementOwnershipTest {
         var service = new BoardAnnouncementRefinementService(
                 new SourceRefinementRunner(mock(PlatformTransactionManager.class), guard,
                         mock(AnnouncementRefinementFailureStore.class), Clock.systemUTC()),
-                mock(AgencyAnnouncementRefiner.class), mock(RevisionLinker.class));
+                mock(AgencyAnnouncementRefiner.class));
 
         assertThatThrownBy(() -> service.begin(source).refinePage(List.of("1", "2", "3")))
                 .isInstanceOf(WriteOwnershipLostException.class);

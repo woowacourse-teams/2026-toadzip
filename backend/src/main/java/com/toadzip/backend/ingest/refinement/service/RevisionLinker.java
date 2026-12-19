@@ -6,9 +6,7 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
 import java.time.LocalDate;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -55,23 +53,6 @@ public class RevisionLinker {
         LocalDate posted = revision.getPostedDate();
         return announcements.findLinkableOriginals(revision.getProvider(), revision.getId(),
                 rule.earliestOriginal(posted), posted);
-    }
-
-    /**
-     * 마무리에서 정제 때 원공고를 못 찾은 게시판 정정공고를 다시 잇는다. 공고마다 따로 커밋하고, 집계에는 커밋된 결과만 반영해
-     * 되돌아간 공고가 연결 수에 남지 않게 한다.
-     */
-    public void relinkUnlinked(SourceRefinementRun<?> run, BoardRevisionTally tally, RevisionRule rule) {
-        Map<String, LinkResult> results = new HashMap<>();
-        run.apply(tally.unlinkedKeys(), key -> key, key -> {
-            Announcement revision = announcements.findBySourceAnnouncementIdentifier(key)
-                    .flatMap(found -> announcements.findByIdForUpdate(found.getId())).orElse(null);
-            if (revision == null || revision.isAdminDeleted()) {
-                return false;
-            }
-            results.put(key, link(revision, rule));
-            return true;
-        }, key -> tally.record(key, results.get(key)));
     }
 
     public enum LinkResult {

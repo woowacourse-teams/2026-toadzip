@@ -1,9 +1,12 @@
 package com.toadzip.backend.ingest.refinement.service;
 
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.ingest.refinement.domain.RefinementOutcome;
 import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import com.toadzip.backend.ingest.refinement.repository.AnnouncementRefinementFailureStore;
 import java.time.Clock;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -28,8 +31,23 @@ public class SourceRefinementRunner {
         transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    public <O extends Enum<O>> SourceRefinementRun<O> begin(String label, AgencyCode provider, Class<O> outcomeType) {
-        return new SourceRefinementRun<>(label, provider, outcomeType, transactions, ownershipGuard, failureStore,
-                clock);
+    /**
+     * 한 기관의 공고 정제 실행을 시작한다.
+     *
+     * @param failureKey 실패 기록에 쓰는 원천 키
+     * @param announcementKey 실패 기록의 원천 키에서 그 원천을 따르는 공고의 원천 키를 만든다
+     * @param committed 원천 하나의 정제가 커밋될 때마다 부른다. 커밋된 원천만 세는 기관 집계가 쓴다
+     */
+    public <S> AgencyRefinementRun<S> begin(AgencyCode agency, Function<S, String> failureKey,
+            UnaryOperator<String> announcementKey, Runnable committed) {
+        return new AgencyRefinementRun<>(
+                begin(agency.name() + " 공고 정제", agency, RefinementOutcome.class, announcementKey), failureKey,
+                committed);
+    }
+
+    <O extends Enum<O>> SourceRefinementRun<O> begin(String label, AgencyCode provider, Class<O> outcomeType,
+            UnaryOperator<String> announcementKey) {
+        return new SourceRefinementRun<>(label, provider, outcomeType, announcementKey, transactions, ownershipGuard,
+                failureStore, clock);
     }
 }

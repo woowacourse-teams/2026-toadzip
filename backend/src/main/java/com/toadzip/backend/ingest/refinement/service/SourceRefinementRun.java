@@ -23,6 +23,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -38,6 +39,8 @@ public final class SourceRefinementRun<O extends Enum<O>> {
 
     private final String label;
     private final AgencyCode provider;
+    /** 실패 기록의 원천 키에서 그 원천을 따르는 공고의 원천 키를 만든다. */
+    private final UnaryOperator<String> announcementKey;
     private final TransactionTemplate transactions;
     private final WriteOwnershipGuard ownershipGuard;
     private final AnnouncementRefinementFailureStore failureStore;
@@ -50,10 +53,12 @@ public final class SourceRefinementRun<O extends Enum<O>> {
     private int targetCount;
     private boolean reportsProgress;
 
-    SourceRefinementRun(String label, AgencyCode provider, Class<O> outcomeType, TransactionTemplate transactions,
+    SourceRefinementRun(String label, AgencyCode provider, Class<O> outcomeType,
+            UnaryOperator<String> announcementKey, TransactionTemplate transactions,
             WriteOwnershipGuard ownershipGuard, AnnouncementRefinementFailureStore failureStore, Clock clock) {
         this.label = label;
         this.provider = provider;
+        this.announcementKey = announcementKey;
         this.transactions = transactions;
         this.ownershipGuard = ownershipGuard;
         this.failureStore = failureStore;
@@ -193,7 +198,10 @@ public final class SourceRefinementRun<O extends Enum<O>> {
         catch (RuntimeException failure) {
             SourceRefinementFailure reported = SourceRefinementFailure.of(sourceKey, failure);
             failures.add(reported);
-            observedFailures.add(AnnouncementRefinementFailure.observed(provider, sourceKey, reason,
+            // 묶음 읽기 실패의 키는 원천 하나를 가리키지 않아 따르는 공고가 없다.
+            String followedKey = reason == AnnouncementRefinementFailureReason.SOURCE_REFINEMENT_FAILED
+                    ? announcementKey.apply(sourceKey) : null;
+            observedFailures.add(AnnouncementRefinementFailure.observed(provider, sourceKey, followedKey, reason,
                     storedDetail(reported, failure), clock.instant()));
             log.warn("{}에 실패했습니다. sourceKey={}", label, sourceKey, failure);
             return Optional.empty();
