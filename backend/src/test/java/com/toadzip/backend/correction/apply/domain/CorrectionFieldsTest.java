@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.toadzip.backend.correction.apply.domain.CorrectionFields.ValueShape;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -64,5 +66,43 @@ class CorrectionFieldsTest {
         assertThatThrownBy(() -> fields("$.source").verifyReadable("originalUrl", ValueShape.SINGLE))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("미확인 항목은 적용할 수 없습니다: source.originalUrl");
+    }
+
+    @Test
+    void 고른_항목을_지금_기본정보에_합치고_값이_다른_항목만_바뀐_항목으로_남긴다() {
+        Map<String, Object> current = new LinkedHashMap<>();
+        current.put("name", "옛 공고명");
+        current.put("postedDate", "2026-08-01");
+        current.put("winnerAnnouncementDate", null);
+        current.put("receptionPlaces", List.of());
+        Map<String, Object> document = Map.of(
+                "announcement", Map.of("name", "새 공고명", "postedDate", "2026-08-01", "winnerAnnouncementDate", "2026-09-01"),
+                "source", Map.of("originalUrl", "https://example.com/notice"),
+                "receptionPlaces", List.of(Map.of("name", "주택홍보관")));
+
+        var merged = fields().merge(List.of("postedDate", "name", "winnerAnnouncementDate", "originalUrl", "receptionPlaces"),
+                current, document);
+
+        assertThat(merged.changes()).containsExactly(
+                new CorrectionFields.FieldChange("name", "옛 공고명", "새 공고명"),
+                new CorrectionFields.FieldChange("winnerAnnouncementDate", null, "2026-09-01"),
+                new CorrectionFields.FieldChange("originalUrl", null, "https://example.com/notice"),
+                new CorrectionFields.FieldChange("receptionPlaces", List.of(), List.of(Map.of("name", "주택홍보관"))));
+        assertThat(merged.after()).containsEntry("name", "새 공고명").containsEntry("postedDate", "2026-08-01")
+                .containsEntry("originalUrl", "https://example.com/notice");
+        assertThat(current).containsEntry("name", "옛 공고명");
+    }
+
+    @Test
+    void 합칠_값이_없거나_모양이_다르면_합치기_전에_거절한다() {
+        Map<String, Object> document = Map.of("announcement", Map.of("name", Map.of("text", "객체")),
+                "receptionPlaces", "목록 아님");
+
+        assertThatThrownBy(() -> fields().merge(List.of("postedDate"), Map.of(), document))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("미확인 항목은 적용할 수 없습니다: announcement.postedDate");
+        assertThatThrownBy(() -> fields().merge(List.of("name"), Map.of(), document))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("미확인 항목은 적용할 수 없습니다: announcement.name");
+        assertThatThrownBy(() -> fields().merge(List.of("receptionPlaces"), Map.of(), document))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("미확인 항목은 적용할 수 없습니다: receptionPlaces");
     }
 }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.toadzip.backend.correction.apply.domain.CorrectionSelections.Kind;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -82,5 +83,33 @@ class CorrectionSelectionsTest {
 
         assertRejected(() -> schedules.existing(known, Item::id, 10L), "하나의 일정에 여러 입력을 적용할 수 없습니다.");
         assertRejected(() -> attachments.existing(known, Item::id, 10L), "하나의 첨부에 여러 입력을 적용할 수 없습니다.");
+    }
+
+    private record Stored(Long id, String value) { }
+
+    @Test
+    void 값이_바뀌는_고른_항목만_고른_순서대로_돌려주고_새_항목은_이전_값이_없다() {
+        List<Stored> known = List.of(new Stored(10L, "첫째"), new Stored(11L, "옛 값"));
+        List<String> verified = new ArrayList<>();
+
+        var changes = selections(Kind.SCHEDULE).changes(List.of("첫째", "둘째", "셋째"),
+                List.of(new CorrectionSelections.Choice(2, null), new CorrectionSelections.Choice(0, 10L),
+                        new CorrectionSelections.Choice(1, 11L)),
+                verified::add, known, Stored::id, Stored::value);
+
+        assertThat(changes).containsExactly(new CorrectionSelections.ItemChange<>(2, null, null, "셋째"),
+                new CorrectionSelections.ItemChange<>(1, 11L, "옛 값", "둘째"));
+        assertThat(verified).containsExactly("셋째", "첫째", "둘째");
+    }
+
+    @Test
+    void 고른_값을_확인한_뒤에_기존_항목을_찾는다() {
+        List<Stored> known = List.of();
+
+        assertRejected(() -> selections(Kind.ATTACHMENT).changes(VALUES, List.of(new CorrectionSelections.Choice(0, 99L)),
+                value -> { throw new IllegalArgumentException("값 확인 실패"); }, known, Stored::id, Stored::value),
+                "값 확인 실패");
+        assertRejected(() -> selections(Kind.ATTACHMENT).changes(VALUES, List.of(new CorrectionSelections.Choice(0, 99L)),
+                value -> { }, known, Stored::id, Stored::value), "현재 공고에 속한 첨부파일을 선택하세요.");
     }
 }

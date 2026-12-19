@@ -27,7 +27,7 @@ public record AnnouncementBasics(
         List<ReceptionPlace> receptionPlaces
 ) {
 
-    /** 공고를 만들 때와 같은 순서·문구로 거절한다. 접수처를 빼면 접수처가 없는 공고다. */
+    /** 공고 기본정보 검증은 여기 한 곳에서 한다(공고 생성도 이 묶음을 받는다). 접수처를 빼면 접수처가 없는 공고다. */
     public AnnouncementBasics {
         validateNotBlank(name, "공고명");
         validateRequired(supplyType, "공급유형");

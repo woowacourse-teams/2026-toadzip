@@ -52,7 +52,9 @@ class SupplySheetPlanner {
         new SupplySheetPlan(before, after, sheet.housingTypeKeys(), sheet.targetAdminModified(), List.of(), List.of(),
                 List.of(), false).draft(Map.of(), Map.of());
         boolean changed = !canonical(before).equals(canonical(after));
-        var warnings = new ArrayList<>(rules.warnings(after, changed, scheduledComplexIds(announcement.getId())));
+        // 접수 일정 단지는 공급표가 바뀔 때만 본다(바뀌지 않으면 연결을 지우는 단지가 없다).
+        var scheduled = changed ? scheduledComplexIds(announcement.getId()) : Set.<Long>of();
+        var warnings = new ArrayList<>(rules.warnings(after, changed, scheduled));
         var links = adminLinks.plan(announcement, before.housingTypes(), after.housingTypes(),
                 SupplySheetRules.touchedIds(before, after));
         rules.checkOneComplexPerAnnouncementComplex(after.housingTypes(), links);

@@ -89,16 +89,25 @@ public final class PdfCorrection {
     }
 
     /**
-     * 이 보정이 바꾸는 값. supply는 공급표가 바뀌는지이고, 나머지는 항목마다 바뀌는 기본정보·일정·첨부·주택형 값·단지명 목록이다.
-     * 바뀌는 값의 종류가 늘면 여기에 더해야 '변경 없음'으로 저장을 건너뛰지 않는다.
+     * 이 보정이 바꾸는 값. supplyConfirmation은 공급표가 바뀔 때 그 공급 미리보기의 확인 토큰(안 바뀌면 null)이고, 나머지는 항목마다
+     * 바뀌는 기본정보·일정·첨부·주택형 값·단지명 목록이다. '변경 없음' 판단과 확인 토큰이 모두 이 값 하나를 본다.
      */
-    public record Changes(boolean supply, List<?> fields, List<?> schedules, List<?> attachments, List<?> housingTypes,
-            List<?> complexRenames) {
+    public record Changes(String supplyConfirmation, List<?> fields, List<?> schedules, List<?> attachments,
+            List<?> housingTypes, List<?> complexRenames) {
 
         boolean any() {
-            return supply || !fields.isEmpty() || !schedules.isEmpty() || !attachments.isEmpty()
+            return supplyConfirmation != null || !fields.isEmpty() || !schedules.isEmpty() || !attachments.isEmpty()
                     || !housingTypes.isEmpty() || !complexRenames.isEmpty();
         }
+    }
+
+    /**
+     * 확인 토큰을 만들 값. 미리보기와 적용이 같은 요청·변경·공개 여부를 보는지 이 값의 해시로 확인한다.
+     */
+    public List<Object> confirmationContents(Object request, Changes changes) {
+        String supply = changes.supplyConfirmation() == null ? "" : changes.supplyConfirmation();
+        return List.of(request, changes.fields(), changes.schedules(), changes.attachments(), supply,
+                changes.housingTypes(), publishes, changes.complexRenames());
     }
 
     /**

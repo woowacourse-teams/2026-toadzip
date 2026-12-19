@@ -169,38 +169,22 @@ public class Announcement {
     @OrderColumn(name = "display_order")
     private List<ReceptionPlace> receptionPlaces = new ArrayList<>();
 
+    /** 기본정보(basics)는 만들 때 이미 검증했다. 여기서는 원천 식별자·상태·개정 연결과 조회수·경쟁률만 본다. */
     private Announcement(
             String sourceAnnouncementIdentifier,
             String previousSourceAnnouncementIdentifier,
             Announcement previousAnnouncement,
-            String name,
             AnnouncementPublicationType status,
-            RentalType supplyType,
-            RecruitmentType recruitmentType,
-            AgencyCode provider,
-            LocalDate postedDate,
-            LocalDate applicationStartDate,
-            LocalDate applicationEndDate,
-            LocalDate winnerAnnouncementDate,
-            String originalUrl,
+            AnnouncementBasics basics,
             String correctionCancellationReason,
             long viewCount,
             BigDecimal actualCompetitionRate,
-            BigDecimal predictedCompetitionRate,
-            List<ReceptionPlace> receptionPlaces
+            BigDecimal predictedCompetitionRate
     ) {
         validateNotBlank(sourceAnnouncementIdentifier, "원천 공고 식별자");
         SourceKey.parse(sourceAnnouncementIdentifier);
-        validateNotBlank(name, "공고명");
         validateRequired(status, "공고 상태");
         validateRevisionLink(status, previousAnnouncement);
-        validateRequired(supplyType, "공급유형");
-        validateRequired(recruitmentType, "모집유형");
-        validateRequired(provider, "공급기관");
-        validateRequired(postedDate, "게시일");
-        ApplicationSchedule schedule = ApplicationSchedule.complete(applicationStartDate, applicationEndDate,
-                winnerAnnouncementDate);
-        validateNotBlank(originalUrl, "원문 URL");
         validateNonNegative(viewCount, "조회수");
         validateNonNegativeIfPresent(actualCompetitionRate, "실제 경쟁률");
         validateNonNegativeIfPresent(predictedCompetitionRate, "예상 경쟁률");
@@ -208,19 +192,19 @@ public class Announcement {
         this.followedSource = FollowedSource.of(SourceKey.parse(sourceAnnouncementIdentifier));
         this.previousSourceAnnouncementIdentifier = previousSourceAnnouncementIdentifier;
         this.previousAnnouncement = previousAnnouncement;
-        this.name = name;
+        this.name = basics.name();
         this.status = status;
-        this.supplyType = supplyType;
-        this.recruitmentType = recruitmentType;
-        this.provider = provider;
-        this.postedDate = postedDate;
-        this.applicationSchedule = schedule;
-        this.originalUrl = originalUrl;
+        this.supplyType = basics.supplyType();
+        this.recruitmentType = basics.recruitmentType();
+        this.provider = basics.provider();
+        this.postedDate = basics.postedDate();
+        this.applicationSchedule = basics.schedule();
+        this.originalUrl = basics.originalUrl();
         this.correctionCancellationReason = correctionCancellationReason;
         this.viewCount = viewCount;
         this.actualCompetitionRate = actualCompetitionRate;
         this.predictedCompetitionRate = predictedCompetitionRate;
-        this.receptionPlaces = receptionPlaces == null ? new ArrayList<>() : new ArrayList<>(receptionPlaces);
+        this.receptionPlaces = new ArrayList<>(basics.receptionPlaces());
     }
 
     /** 접수처 목록(공고문 순서). 바꾸려면 {@link #reviseByAdmin}을 쓴다. */
@@ -246,26 +230,9 @@ public class Announcement {
             long viewCount,
             List<ReceptionPlace> receptionPlaces
     ) {
-        return new Announcement(
-                sourceAnnouncementIdentifier,
-                previousSourceAnnouncementIdentifier,
-                previousAnnouncement,
-                name,
-                status,
-                supplyType,
-                recruitmentType,
-                provider,
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                winnerAnnouncementDate,
-                originalUrl,
-                correctionCancellationReason,
-                viewCount,
-                null,
-                null,
-                receptionPlaces
-        );
+        return create(sourceAnnouncementIdentifier, previousSourceAnnouncementIdentifier, previousAnnouncement, name, status,
+                supplyType, recruitmentType, provider, postedDate, applicationStartDate, applicationEndDate,
+                winnerAnnouncementDate, originalUrl, correctionCancellationReason, viewCount, null, null, receptionPlaces);
     }
 
     /**
@@ -305,10 +272,8 @@ public class Announcement {
      * 관리자가 등록한 공고. 등록은 공고 공급표(정본)를 쓰므로 확정·공개 상태로 만든다. 저장 전에 확정해 등록 직후 버전이 0으로 남는다.
      */
     public static Announcement register(String sourceAnnouncementIdentifier, AnnouncementBasics basics, Instant now) {
-        Announcement announcement = create(sourceAnnouncementIdentifier, null, null, basics.name(),
-                AnnouncementPublicationType.ORIGINAL, basics.supplyType(), basics.recruitmentType(), basics.provider(),
-                basics.postedDate(), basics.applicationStartDate(), basics.applicationEndDate(),
-                basics.winnerAnnouncementDate(), basics.originalUrl(), null, 0, basics.receptionPlaces());
+        Announcement announcement = new Announcement(sourceAnnouncementIdentifier, null, null,
+                AnnouncementPublicationType.ORIGINAL, basics, null, 0, null, null);
         announcement.confirmSupply(now);
         return announcement;
     }
@@ -721,26 +686,10 @@ public class Announcement {
             BigDecimal predictedCompetitionRate,
             List<ReceptionPlace> receptionPlaces
     ) {
-        return new Announcement(
-                sourceAnnouncementIdentifier,
-                previousSourceAnnouncementIdentifier,
-                previousAnnouncement,
-                name,
-                status,
-                supplyType,
-                recruitmentType,
-                provider,
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                winnerAnnouncementDate,
-                originalUrl,
-                correctionCancellationReason,
-                viewCount,
-                actualCompetitionRate,
-                predictedCompetitionRate,
-                receptionPlaces
-        );
+        var basics = new AnnouncementBasics(name, supplyType, recruitmentType, provider, postedDate, applicationStartDate,
+                applicationEndDate, winnerAnnouncementDate, originalUrl, receptionPlaces);
+        return new Announcement(sourceAnnouncementIdentifier, previousSourceAnnouncementIdentifier, previousAnnouncement,
+                status, basics, correctionCancellationReason, viewCount, actualCompetitionRate, predictedCompetitionRate);
     }
 
     /** 저장 값 글자로 만든다. 같은 패키지의 검증 테스트가 기존 저장 값과 잘못된 값을 넣어 본다. */
