@@ -104,6 +104,10 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         assertThat(jdbc.queryForList("SELECT after_value FROM admin_data_changes WHERE resource_type='COMPLEX' "
                 + "AND resource_id=? AND action='UPDATE_HOUSING_TYPE_FROM_PDF'", String.class, complex.getId()))
                 .singleElement().asString().contains("\"householdCount\":120", "\"announcementId\":" + announcement.getId());
+        // 변경 전 값은 공고 값을 반영하기 전에 뜬 주택형 값이다.
+        assertThat(jdbc.queryForList("SELECT before_value FROM admin_data_changes WHERE resource_type='COMPLEX' "
+                + "AND resource_id=? AND action='UPDATE_HOUSING_TYPE_FROM_PDF'", String.class, complex.getId()))
+                .singleElement().asString().contains("\"name\":\"36\"").doesNotContain("\"householdCount\":120");
         assertThat(jdbc.queryForObject("SELECT after_value FROM admin_data_changes WHERE resource_type='ANNOUNCEMENT' "
                 + "AND resource_id=? AND action='CORRECT_FROM_PDF'", String.class, announcement.getId()))
                 .contains("\"housingTypes\"");

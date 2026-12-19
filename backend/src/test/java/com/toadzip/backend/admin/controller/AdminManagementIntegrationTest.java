@@ -742,6 +742,7 @@ class AdminManagementIntegrationTest {
         for (String path : List.of("/api/admin/housing-complexes/" + createComplex(),
                 "/api/admin/announcements/" + createAnnouncement(createComplex()))) {
             var data = (ObjectNode) getData(path).get("data");
+            String originalName = data.get("name").asText();
             data.put("name", "PDF 확인 이름");
             data.set("documentEvidence", json.readTree(documentEvidence()));
             mvc.perform(put(path).with(user("admin").roles("ADMIN")).with(csrf())
@@ -752,6 +753,10 @@ class AdminManagementIntegrationTest {
             assertThat(after.get("name").asText()).isEqualTo("PDF 확인 이름");
             assertThat(after.get("documentEvidence").get("citations").get(0).get("page").asInt()).isEqualTo(2);
             assertThat(after.get("documentEvidence").get("sha256").asText()).isEqualTo("a".repeat(64));
+            // 변경 전 값은 바꾸기 전에 뜬 값이고 이번 근거는 붙지 않는다.
+            var before = json.readTree(history.get("beforeValue").asText());
+            assertThat(before.get("name").asText()).isEqualTo(originalName);
+            assertThat(before.path("documentEvidence").has("sha256")).isFalse();
             assertThat(history.get("actor").asText()).isEqualTo("admin");
         }
     }

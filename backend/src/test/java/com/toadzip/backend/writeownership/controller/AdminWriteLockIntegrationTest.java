@@ -72,13 +72,13 @@ class AdminWriteLockIntegrationTest {
     /** @WriteLocked를 붙이지 않은 관리자 쓰기 핸들러와 그 이유. */
     private static final Map<String, String> NO_LOCK_REQUIRED = Map.ofEntries(
             Map.entry("AdminAnnouncementController#registerAnnouncement",
-                    "새 공고 행을 만들고 고른 단지는 findByIdForUpdate로 잠근다. 정제와 같은 단지에 같은 이름 주택형을 "
-                            + "함께 만드는 경쟁은 4-1 주택형 이름 불변식 회수 때 다시 본다"),
+                    "새 공고 행과 공급행만 만들고 고른 단지는 findByIdForUpdate로 잠근다. 단지 주택형은 만들지 않으며, "
+                            + "주택형을 만들거나 이름을 바꾸는 쓰기는 모두 쓰기 소유권 안에서만 돈다(ComplexHousingTypes)"),
             Map.entry("AdminAnnouncementImportController#validate",
                     "읽기 검증만 하고 저장하지 않는다"),
             Map.entry("AdminAnnouncementImportController#register",
-                    "새 공고 행을 만들고 고른 단지는 findByIdForUpdate로 잠근다. 정제와 같은 단지에 같은 이름 주택형을 "
-                            + "함께 만드는 경쟁은 4-1 주택형 이름 불변식 회수 때 다시 본다"),
+                    "새 공고 행과 공급행만 만들고 고른 단지는 findByIdForUpdate로 잠근다. 단지 주택형은 만들지 않으며, "
+                            + "주택형을 만들거나 이름을 바꾸는 쓰기는 모두 쓰기 소유권 안에서만 돈다(ComplexHousingTypes)"),
             Map.entry("AdminAuthenticationController#logout",
                     "세션 로그아웃으로 수집 데이터와 무관"),
             Map.entry("AdminFeedbackController#process",

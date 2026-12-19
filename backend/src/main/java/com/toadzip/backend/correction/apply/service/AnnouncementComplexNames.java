@@ -4,9 +4,8 @@ import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
 import com.toadzip.backend.announcement.complex.repository.AgencyComplexRepository;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetInput;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
-import com.toadzip.backend.datachange.domain.AdminDataChange;
-import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
+import com.toadzip.backend.housing.service.ComplexChangeHistory;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -17,7 +16,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * PDF 보정이 연결한 기존 단지의 이름을 공고의 단지명으로 맞춘다(사용자 결정: 단지 정보는 공고가 가장 정확하다).
@@ -31,8 +29,7 @@ import tools.jackson.databind.ObjectMapper;
 class AnnouncementComplexNames {
     private final AgencyComplexRepository agencyComplexes;
     private final HousingComplexRepository complexes;
-    private final AdminDataChangeRepository changes;
-    private final ObjectMapper json;
+    private final ComplexChangeHistory history;
 
     record Rename(long housingComplexId, String before, String after) { }
 
@@ -91,8 +88,7 @@ class AnnouncementComplexNames {
             var after = new LinkedHashMap<String, Object>();
             after.put("name", rename.after());
             after.put("announcementId", announcementId);
-            changes.save(new AdminDataChange("COMPLEX", complex.getId(), "RENAME_FROM_ANNOUNCEMENT", actor,
-                    json.writeValueAsString(Map.of("name", rename.before())), json.writeValueAsString(after)));
+            history.record(complex.getId(), "RENAME_FROM_ANNOUNCEMENT", actor, Map.of("name", rename.before()), after);
         }
     }
 }

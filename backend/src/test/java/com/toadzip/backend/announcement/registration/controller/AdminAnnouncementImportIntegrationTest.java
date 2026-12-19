@@ -129,6 +129,9 @@ class AdminAnnouncementImportIntegrationTest {
         assertEquals(1, scheduleRepository.count());
         assertEquals(1, attachmentRepository.count());
         assertEquals(1, importRepository.count());
+        // 등록은 단지 주택형을 만들지 않는다(쓰기 잠금 없이 두는 근거, AdminWriteLockIntegrationTest).
+        assertEquals(0, jdbcTemplate.queryForObject("SELECT count(*) FROM housing_types WHERE housing_complex_id = ?",
+                Integer.class, complex.getId()));
         // 공급행은 (공고, 단지명) 공고 단지에 들고, 그 공고 단지는 관리자가 고른 단지에 관리자 연결된다.
         assertEquals(List.of("두꺼비 행복주택:" + complex.getId() + ":ADMIN:admin"), jdbcTemplate.queryForList("""
                 SELECT ac.source_complex_name || ':' || ac.housing_complex_id || ':' || ac.link_method || ':'

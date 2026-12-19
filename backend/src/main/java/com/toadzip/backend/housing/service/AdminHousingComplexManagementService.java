@@ -4,17 +4,15 @@ import com.toadzip.backend.announcement.complex.repository.AgencyComplexReposito
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.complex.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.announcement.supply.repository.SupplyRowRepository;
-import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.dto.AdminChangeResponse;
-import com.toadzip.backend.datachange.dto.AdminDocumentEvidence;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
-import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.ComplexHousingTypes;
+import com.toadzip.backend.housing.domain.ComplexHousingTypes.NameClash;
 import com.toadzip.backend.housing.domain.ComplexVerificationStatus;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
-import com.toadzip.backend.housing.domain.HousingTypeNames;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.AddressRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexUpdateRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingTypeCreateRequest;
@@ -29,17 +27,15 @@ import com.toadzip.backend.housing.repository.HousingComplexReviewRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @Transactional(readOnly = true)
@@ -52,15 +48,14 @@ public class AdminHousingComplexManagementService {
     private final AnnouncementHousingComplexRepository links;
     private final AnnouncementComplexRepository announcementComplexes;
     private final AgencyComplexRepository agencyComplexes;
-    private final AdminDataChangeRepository changes;
+    private final ComplexChangeHistory history;
     private final RegionCodeResolver regions;
-    private final ObjectMapper json;
     private final HousingComplexReviewRepository reviews;
     private final HousingTypeImpactService typeImpacts;
 
     public AdminHousingComplexManagementService(HousingComplexRepository complexes, HousingTypeRepository types,
-            SupplyRowRepository rows, AdminDataChangeRepository changes, RegionCodeResolver regions,
-            ObjectMapper json, HousingComplexReviewRepository reviews, HousingTypeImpactService typeImpacts,
+            SupplyRowRepository rows, ComplexChangeHistory history, RegionCodeResolver regions,
+            HousingComplexReviewRepository reviews, HousingTypeImpactService typeImpacts,
             ComplexSummaryQueryRepository adminQueries, Clock clock, AnnouncementHousingComplexRepository links,
             AnnouncementComplexRepository announcementComplexes, AgencyComplexRepository agencyComplexes) {
         this.complexes = complexes;
@@ -71,9 +66,8 @@ public class AdminHousingComplexManagementService {
         this.links = links;
         this.announcementComplexes = announcementComplexes;
         this.agencyComplexes = agencyComplexes;
-        this.changes = changes;
+        this.history = history;
         this.regions = regions;
-        this.json = json;
         this.reviews = reviews;
         this.typeImpacts = typeImpacts;
     }
@@ -126,13 +120,12 @@ public class AdminHousingComplexManagementService {
 
     @Transactional
     public AdminHousingComplexDetail update(long id, AdminHousingComplexUpdateRequest request, String actor) {
-        var complex = complexes.findByIdForUpdate(id).orElseThrow(AdminHousingComplexNotFoundException::new);
-        checkVersion(complex, request.version());
+        var complex = lock(id, request.version());
         var address = request.address();
         if (regions.resolve(address.provinceCode(), address.cityCountyDistrictCode()).isEmpty()) {
             throw new InvalidRegionCodeException();
         }
-        String before = json.writeValueAsString(data(complex));
+        var before = data(complex);
         var incoming = HousingComplex.create(request.name(), complex.getSourceComplexIdentifier(),
                 request.rentalType(), Address.create(address.roadAddress(), address.pnu(),
                         address.legalDongCode(), address.provinceCode(), address.cityCountyDistrictCode(),
@@ -142,34 +135,30 @@ public class AdminHousingComplexManagementService {
                 request.overviewImageUrl(), request.moveOutCountLastYear());
         complex.reviseByAdmin(incoming, clock.instant());
         complexes.flush();
-        changes.save(new AdminDataChange("COMPLEX", id, "UPDATE", actor, before,
-                auditedData(data(complex), request.documentEvidence())));
+        history.record(id, "UPDATE", actor, before, data(complex), request.documentEvidence());
         return detail(id);
     }
 
     @Transactional
     public void trash(long id, long version, boolean restore, String actor) {
-        var complex = complexes.findByIdForUpdate(id).orElseThrow(AdminHousingComplexNotFoundException::new);
-        checkVersion(complex, version);
+        var complex = lock(id, version);
         if (!restore && (announcementComplexes.existsByHousingComplexIdAndAnnouncementAdminDeletedFalse(id)
                 || agencyComplexes.existsByHousingComplexIdAndAnnouncementAdminDeletedFalse(id))) {
             throw new AdminDataConflictException("연결된 공고가 있습니다. 공고 연결을 변경하거나 공고를 먼저 삭제해 주세요.");
         }
-        String before = json.writeValueAsString(summary(complex));
+        var before = summary(complex);
         if (restore) { complex.restore(clock.instant()); }
         if (!restore) { complex.moveToTrash(clock.instant()); }
         complexes.flush();
         String action = "DELETE";
         if (restore) { action = "RESTORE"; }
-        changes.save(new AdminDataChange("COMPLEX", id, action, actor, before,
-                json.writeValueAsString(summary(complex))));
+        history.record(id, action, actor, before, summary(complex));
     }
 
     @Transactional
     public AdminHousingComplexDetail updateHousingType(
             long id, long typeId, AdminHousingTypeUpdateRequest request, String actor) {
-        var complex = complexes.findByIdForUpdate(id).orElseThrow(AdminHousingComplexNotFoundException::new);
-        checkVersion(complex, request.version());
+        var complex = lock(id, request.version());
         if (complex.isAdminDeleted()) {
             throw new AdminDataConflictException("휴지통에서 복구한 뒤 주택형을 수정해 주세요.");
         }
@@ -181,32 +170,26 @@ public class AdminHousingComplexManagementService {
         if (type.isAdminDeleted()) {
             throw new AdminDataConflictException("휴지통에서 복구한 뒤 주택형을 수정해 주세요.");
         }
+        requireUniqueName(housingTypes(id).clashOfRevision(type, request.name(), request.exclusiveArea()));
         boolean areaChanged = type.getExclusiveArea() == null || type.getExclusiveArea().compareTo(request.exclusiveArea()) != 0;
-        // 이름을 바꾸지 않는 수정은 이미 같은 이름 주택형이 둘인 기존 단지에서도 막지 않는다.
-        // 면적만 바꿔도 숫자 형명(059.9300A)이 다른 주택형(59A)과 같은 집이 될 수 있어 함께 본다.
-        if (areaChanged || !HousingTypeNames.sameType(type.getName(), type.getExclusiveArea(), request.name(), request.exclusiveArea())) {
-            requireUniqueName(id, typeId, request.name(), request.exclusiveArea());
-        }
         typeImpacts.check(id, typeId, request.impactToken(), areaChanged);
-        String before = json.writeValueAsString(housingTypeData(type));
+        var before = housingTypeData(type);
         type.reviseByAdmin(request.name(), request.exclusiveArea(), request.householdCount());
         complex.noteHousingTypeRevisionByAdmin(clock.instant());
         complexes.flush();
-        changes.save(new AdminDataChange("COMPLEX", id, "UPDATE_HOUSING_TYPE", actor, before,
-                auditedData(housingTypeData(type), request.documentEvidence())));
+        history.record(id, "UPDATE_HOUSING_TYPE", actor, before, housingTypeData(type), request.documentEvidence());
         return detail(id);
     }
 
     @Transactional
     public AdminHousingComplexDetail createHousingType(
             long id, AdminHousingTypeCreateRequest request, String actor) {
-        var complex = complexes.findByIdForUpdate(id).orElseThrow(AdminHousingComplexNotFoundException::new);
-        checkVersion(complex, request.version());
+        var complex = lock(id, request.version());
         if (complex.isAdminDeleted()) {
             throw new AdminDataConflictException("휴지통에서 복구한 뒤 주택형을 추가해 주세요.");
         }
         String name = request.name().strip();
-        requireUniqueName(id, null, name, request.exclusiveArea());
+        requireUniqueName(housingTypes(id).clashOfNew(name, request.exclusiveArea()));
         String identifier = HousingType.ADMIN_SOURCE_PREFIX + UUID.randomUUID();
         var type = request.createdFromAnnouncement()
                 ? HousingType.createFromAnnouncement(complex, identifier, name, request.exclusiveArea(),
@@ -216,15 +199,13 @@ public class AdminHousingComplexManagementService {
         types.save(type);
         complex.noteHousingTypeRevisionByAdmin(clock.instant());
         complexes.flush();
-        changes.save(new AdminDataChange("COMPLEX", id, "CREATE_HOUSING_TYPE", actor, "{}",
-                auditedData(housingTypeData(type), request.documentEvidence())));
+        history.record(id, "CREATE_HOUSING_TYPE", actor, Map.of(), housingTypeData(type), request.documentEvidence());
         return detail(id);
     }
 
     @Transactional
     public AdminHousingComplexDetail trashHousingType(long id, long typeId, long version, boolean restore, String actor) {
-        var complex = complexes.findByIdForUpdate(id).orElseThrow(AdminHousingComplexNotFoundException::new);
-        checkVersion(complex, version);
+        var complex = lock(id, version);
         var type = types.findIncludingTrashById(typeId)
                 .filter(found -> found.getHousingComplex().getId() == id)
                 .orElseThrow(() -> new AdminDataConflictException("이 단지에 속한 주택형이 없습니다. 새로 조회해 주세요."));
@@ -232,35 +213,33 @@ public class AdminHousingComplexManagementService {
         if (!restore && rows.existsByHousingType(type)) {
             throw new AdminDataConflictException("이 주택형에 연결된 공급정보가 있습니다. 공고의 공급정보에서 연결을 바꾼 뒤 삭제해 주세요.");
         }
-        if (restore && types.findAllIncludingTrashByHousingComplexId(id).stream().anyMatch(other -> !other.isAdminDeleted()
-                && !other.getId().equals(typeId) && HousingTypeNames.sameType(other.getName(), other.getExclusiveArea(), type.getName(), type.getExclusiveArea()))) {
+        if (restore && housingTypes(id).blocksRestore(type)) {
             throw new AdminDataConflictException("이 단지에 같은 이름의 주택형이 있어 복구할 수 없습니다. 그 주택형을 수정해 주세요.");
         }
-        String before = json.writeValueAsString(housingTypeData(type));
+        var before = housingTypeData(type);
         if (restore) { type.restore(); }
         if (!restore) { type.moveToTrash(); }
         complex.noteHousingTypeRevisionByAdmin(clock.instant());
         complexes.flush();
         String action = "DELETE_HOUSING_TYPE";
         if (restore) { action = "RESTORE_HOUSING_TYPE"; }
-        changes.save(new AdminDataChange("COMPLEX", id, action, actor, before, json.writeValueAsString(housingTypeData(type))));
+        history.record(id, action, actor, before, housingTypeData(type));
         return detail(id);
     }
 
-    /**
-     * 단지 주택타입은 공고문 표기 이름으로 나누므로(59B-1과 59D-1은 면적이 같아도 다르다), 같은 이름({@link HousingTypeNames#sameType})
-     * 주택형은 단지에 하나만 둔다. 휴지통 주택형도 복구하면 겹치므로 함께 본다. exceptTypeId는 수정 중인 주택형 자신이다.
-     */
-    private void requireUniqueName(long complexId, Long exceptTypeId, String name, BigDecimal exclusiveArea) {
-        var sameName = types.findAllIncludingTrashByHousingComplexId(complexId).stream()
-                .filter(type -> !type.getId().equals(exceptTypeId) && HousingTypeNames.sameType(type.getName(), type.getExclusiveArea(), name, exclusiveArea))
-                .toList();
-        if (sameName.stream().anyMatch(type -> !type.isAdminDeleted())) {
+    /** 휴지통 주택형까지 포함한 단지 주택형. 이름 불변식은 휴지통 주택형도 본다. */
+    private ComplexHousingTypes housingTypes(long complexId) {
+        return ComplexHousingTypes.of(types.findAllIncludingTrashByHousingComplexId(complexId));
+    }
+
+    private static void requireUniqueName(Optional<NameClash> clash) {
+        if (clash.isEmpty()) {
+            return;
+        }
+        if (clash.get() == NameClash.ACTIVE) {
             throw new AdminDataConflictException("이 단지에 같은 이름의 주택형이 있습니다.");
         }
-        if (!sameName.isEmpty()) {
-            throw new AdminDataConflictException("휴지통에 같은 이름의 주택형이 있습니다. 복구한 뒤 수정해 주세요.");
-        }
+        throw new AdminDataConflictException("휴지통에 같은 이름의 주택형이 있습니다. 복구한 뒤 수정해 주세요.");
     }
 
     private AdminHousingComplexDetail.HousingTypeItem housingTypeData(HousingType type) {
@@ -270,26 +249,20 @@ public class AdminHousingComplexManagementService {
 
     public List<AdminChangeResponse> history(long id, int page) {
         find(id);
-        return changes.findByResourceTypeAndResourceIdOrderByIdDesc("COMPLEX", id, PageRequest.of(page, 20))
-                .stream().map(AdminChangeResponse::from).toList();
+        return history.page(id, page);
     }
 
     private HousingComplex find(long id) {
         return complexes.findById(id).orElseThrow(AdminHousingComplexNotFoundException::new);
     }
 
-    private void checkVersion(HousingComplex complex, long version) {
+    /** 관리자 쓰기의 단지 행 잠금. 화면이 본 버전(version)과 다르면 다른 작업이 먼저 바꾼 것이라 거절한다. */
+    private HousingComplex lock(long id, long version) {
+        var complex = complexes.findByIdForUpdate(id).orElseThrow(AdminHousingComplexNotFoundException::new);
         if (complex.getVersion() != version) {
             throw new AdminDataConflictException("다른 작업에서 변경한 단지입니다. 새로 조회한 뒤 다시 수정해 주세요.");
         }
-    }
-
-    private String auditedData(Object data, AdminDocumentEvidence evidence) {
-        var result = (ObjectNode) json.valueToTree(data);
-        if (evidence != null) {
-            result.set("documentEvidence", json.valueToTree(evidence));
-        }
-        return json.writeValueAsString(result);
+        return complex;
     }
 
     private AdminDataSummary summary(HousingComplex complex) {
