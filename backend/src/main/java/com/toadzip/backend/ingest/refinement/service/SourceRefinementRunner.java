@@ -1,7 +1,6 @@
 package com.toadzip.backend.ingest.refinement.service;
 
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.ingest.refinement.domain.RefinementOutcome;
 import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import com.toadzip.backend.ingest.refinement.repository.AnnouncementRefinementFailureStore;
 import java.time.Clock;
@@ -41,13 +40,11 @@ public class SourceRefinementRunner {
     public <S> AgencyRefinementRun<S> begin(AgencyCode agency, Function<S, String> failureKey,
             UnaryOperator<String> announcementKey, Runnable committed) {
         return new AgencyRefinementRun<>(
-                begin(agency.name() + " 공고 정제", agency, RefinementOutcome.class, announcementKey), failureKey,
-                committed);
+                begin(agency.name() + " 공고 정제", agency, announcementKey), failureKey, committed);
     }
 
-    <O extends Enum<O>> SourceRefinementRun<O> begin(String label, AgencyCode provider, Class<O> outcomeType,
-            UnaryOperator<String> announcementKey) {
-        return new SourceRefinementRun<>(label, provider, outcomeType, announcementKey, transactions, ownershipGuard,
-                failureStore, clock);
+    SourceRefinementRun begin(String label, AgencyCode provider, UnaryOperator<String> announcementKey) {
+        return new SourceRefinementRun(label, provider, announcementKey, transactions, ownershipGuard, failureStore,
+                clock);
     }
 }

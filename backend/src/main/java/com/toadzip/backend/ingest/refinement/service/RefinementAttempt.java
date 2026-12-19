@@ -15,7 +15,7 @@ public final class RefinementAttempt {
     private LinkResult link;
 
     /** 공통 정제 결과를 기관 공통 결과로 나누고, 그 공고의 원천 키와 정정 연결 결과를 남긴다. */
-    public RefinementOutcome outcomeOf(SourceKey key, Result result) {
+    RefinementOutcome outcomeOf(SourceKey key, Result result) {
         this.key = key;
         this.link = result.link();
         return switch (result.kind()) {

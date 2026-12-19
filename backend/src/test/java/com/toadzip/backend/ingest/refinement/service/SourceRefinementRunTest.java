@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.ingest.refinement.domain.RefinementOutcome;
 import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
@@ -32,8 +33,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ExtendWith(IngestExecutionExtension.class)
 class SourceRefinementRunTest {
 
-    private enum Outcome { CREATED, UNCHANGED }
-
     private final WriteOwnershipGuard guard = mock(WriteOwnershipGuard.class);
     private final AnnouncementRefinementFailureStore failureStore = mock(AnnouncementRefinementFailureStore.class);
     private final SourceRefinementRunner runner = new SourceRefinementRunner(mock(PlatformTransactionManager.class),
@@ -41,35 +40,35 @@ class SourceRefinementRunTest {
 
     @Test
     void 여러_번에_나눠_정제해도_결과를_누적한다() {
-        var run = runner.begin("테스트 정제", AgencyCode.SH, Outcome.class, UnaryOperator.identity());
+        var run = runner.begin("테스트 정제", AgencyCode.SH, UnaryOperator.identity());
 
-        run.refine(List.of("a", "b"), key -> key, key -> Outcome.CREATED);
-        run.refine(List.of("c"), key -> key, key -> Outcome.UNCHANGED);
+        run.refine(List.of("a", "b"), key -> key, key -> RefinementOutcome.CREATED);
+        run.refine(List.of("c"), key -> key, key -> RefinementOutcome.UNCHANGED);
 
         assertThat(run.targetCount()).isEqualTo(3);
-        assertThat(run.count(Outcome.CREATED)).isEqualTo(2);
-        assertThat(run.count(Outcome.UNCHANGED)).isOne();
+        assertThat(run.count(RefinementOutcome.CREATED)).isEqualTo(2);
+        assertThat(run.count(RefinementOutcome.UNCHANGED)).isOne();
         assertThat(run.failedCount()).isZero();
     }
 
     @Test
     void 원천_하나가_실패하면_기록하고_다음_원천을_계속한다() {
-        var run = runner.begin("테스트 정제", AgencyCode.SH, Outcome.class, UnaryOperator.identity());
+        var run = runner.begin("테스트 정제", AgencyCode.SH, UnaryOperator.identity());
 
         run.refine(List.of("a", "b", "c"), key -> key, key -> {
             if (key.equals("b")) {
                 throw new IllegalStateException("깨진 원천");
             }
-            return Outcome.CREATED;
+            return RefinementOutcome.CREATED;
         });
 
-        assertThat(run.count(Outcome.CREATED)).isEqualTo(2);
+        assertThat(run.count(RefinementOutcome.CREATED)).isEqualTo(2);
         assertThat(run.failures()).extracting(failure -> failure.sourceKey()).containsExactly("b");
     }
 
     @Test
     void 후속_작업은_성공한_수만_세고_실패는_기록한_뒤_다음_원천을_계속한다() {
-        var run = runner.begin("테스트 정제", AgencyCode.SH, Outcome.class, UnaryOperator.identity());
+        var run = runner.begin("테스트 정제", AgencyCode.SH, UnaryOperator.identity());
 
         int applied = run.apply(List.of("a", "b", "c", "d"), key -> key, key -> {
             if (key.equals("b")) {
@@ -85,7 +84,7 @@ class SourceRefinementRunTest {
 
     @Test
     void 후속_작업_중_실행_소유권을_잃으면_실패로_삼키지_않고_던진다() {
-        var run = runner.begin("테스트 정제", AgencyCode.SH, Outcome.class, UnaryOperator.identity());
+        var run = runner.begin("테스트 정제", AgencyCode.SH, UnaryOperator.identity());
         doNothing().doThrow(new WriteOwnershipLostException()).when(guard).verifyWrite();
 
         assertThatThrownBy(() -> run.apply(List.of("a", "b", "c"), key -> key, key -> true))
@@ -96,29 +95,29 @@ class SourceRefinementRunTest {
 
     @Test
     void 마지막_원천에서_실행_소유권을_잃어도_실패로_삼키지_않고_던진다() {
-        var run = runner.begin("테스트 정제", AgencyCode.SH, Outcome.class, UnaryOperator.identity());
+        var run = runner.begin("테스트 정제", AgencyCode.SH, UnaryOperator.identity());
         doNothing().doNothing().doThrow(new WriteOwnershipLostException()).when(guard).verifyWrite();
 
-        assertThatThrownBy(() -> run.refine(List.of("a", "b", "c"), key -> key, key -> Outcome.CREATED))
+        assertThatThrownBy(() -> run.refine(List.of("a", "b", "c"), key -> key, key -> RefinementOutcome.CREATED))
                 .isInstanceOf(WriteOwnershipLostException.class);
 
-        assertThat(run.count(Outcome.CREATED)).isEqualTo(2);
+        assertThat(run.count(RefinementOutcome.CREATED)).isEqualTo(2);
         assertThat(run.failedCount()).isZero();
     }
 
     @Test
     @SuppressWarnings("unchecked")
     void 실행을_마치면_다룬_원천_키와_읽기_정제_실패를_기관과_함께_실패_목록에_맞추고_공고와_잇는_키는_원천_정제_실패에만_남긴다() {
-        var run = runner.begin("테스트 정제", AgencyCode.SH, Outcome.class, key -> "공고 " + key);
+        var run = runner.begin("테스트 정제", AgencyCode.SH, key -> "공고 " + key);
         run.refineFound("SH 페이지 1", () -> List.of("SH:1", "SH:2"), key -> key, key -> {
             if (key.equals("SH:2")) {
                 throw new IllegalStateException("깨진 원천");
             }
-            return Outcome.CREATED;
+            return RefinementOutcome.CREATED;
         });
         run.<String>refineFound("SH 페이지 3", () -> {
             throw new IllegalStateException("읽기 실패");
-        }, key -> key, key -> Outcome.CREATED);
+        }, key -> key, key -> RefinementOutcome.CREATED);
 
         run.recordFailures();
 

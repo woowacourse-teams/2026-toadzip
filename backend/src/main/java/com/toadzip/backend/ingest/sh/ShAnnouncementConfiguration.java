@@ -2,7 +2,6 @@ package com.toadzip.backend.ingest.sh;
 
 import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.collection.board.service.BoardSourceCollector;
-import com.toadzip.backend.ingest.collection.configuration.ShCollectionProperties;
 import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSource;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementSourceRepository;
 import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementBoardSource;

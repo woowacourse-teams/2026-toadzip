@@ -6,13 +6,10 @@ import com.toadzip.backend.ingest.lh.collection.detail.repository.LhAnnouncement
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementSource;
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementTranslator;
-import com.toadzip.backend.ingest.refinement.domain.AgencyAnnouncementTranslation;
 import com.toadzip.backend.ingest.refinement.domain.RefinementOutcome;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner;
-import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner.Result;
 import com.toadzip.backend.ingest.refinement.service.RefinementAttempt;
 import java.util.List;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -43,19 +40,10 @@ class LhAnnouncementRefiner {
             return RefinementOutcome.SOURCES_MISSING;
         }
         LhAnnouncementSource source = new LhAnnouncementSource(catalog, details);
-        Optional<AgencyAnnouncementTranslation> translated = translator.translate(source);
-        if (translated.isEmpty()) {
-            return RefinementOutcome.UNTRANSLATABLE;
-        }
-        AgencyAnnouncementTranslation translation = translated.get();
-        // LH 첨부는 게시판 첨부가 아니라 일정과 함께 원천 행으로 맞춘다(원천에서 빠진 행은 지운다).
-        Result result = refiner.refine(translation, translator.revisionRule(),
-                announcement -> scheduleWriter.write(announcement, translator.rows(source)));
-        if (result.announcement() != null) {
-            // 세대수·주택형·금액은 공고문 PDF에서만 읽는다.
-            complexLinker.observe(result.announcement(), translation.complexHints(),
-                    translation.snapshot().supplyType(), index, complexes);
-        }
-        return attempt.outcomeOf(translation.key(), result);
+        // LH 첨부는 게시판 첨부가 아니라 일정과 함께 원천 행으로 맞춘다(원천에서 빠진 행은 지운다). 세대수·주택형·금액은 공고문 PDF에서만 읽는다.
+        return refiner.refine(translator, source, attempt,
+                announcement -> scheduleWriter.write(announcement, translator.rows(source)),
+                (announcement, translation) -> complexLinker.observe(announcement, translation.complexHints(),
+                        translation.snapshot().supplyType(), index, complexes));
     }
 }

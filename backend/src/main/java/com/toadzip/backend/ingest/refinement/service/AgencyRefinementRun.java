@@ -20,14 +20,14 @@ import java.util.function.Supplier;
  */
 public final class AgencyRefinementRun<S> {
 
-    private final SourceRefinementRun<RefinementOutcome> run;
+    private final SourceRefinementRun run;
     private final Function<S, String> failureKey;
     private final Runnable committed;
     private final RevisionTally revisions = new RevisionTally();
     /** 지금 정제 중인 원천의 집계. 커밋된 뒤에만 실행 집계에 합친다. */
     private RefinementAttempt attempt;
 
-    AgencyRefinementRun(SourceRefinementRun<RefinementOutcome> run, Function<S, String> failureKey,
+    AgencyRefinementRun(SourceRefinementRun run, Function<S, String> failureKey,
             Runnable committed) {
         this.run = run;
         this.failureKey = failureKey;

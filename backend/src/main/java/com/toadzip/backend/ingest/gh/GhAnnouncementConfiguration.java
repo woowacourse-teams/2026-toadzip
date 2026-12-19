@@ -2,7 +2,6 @@ package com.toadzip.backend.ingest.gh;
 
 import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.collection.board.service.BoardSourceCollector;
-import com.toadzip.backend.ingest.collection.configuration.GhCollectionProperties;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
 import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementBoardSource;

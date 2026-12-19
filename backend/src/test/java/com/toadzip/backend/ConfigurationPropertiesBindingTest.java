@@ -6,10 +6,10 @@ import com.toadzip.backend.announcement.configuration.AnnouncementAutomationProp
 import com.toadzip.backend.announcement.domain.PdfExtractionInput.PublicationMode;
 import com.toadzip.backend.ingest.collection.configuration.BoardAnnouncementProperties;
 import com.toadzip.backend.ingest.collection.configuration.ExternalDataIngestProperties;
-import com.toadzip.backend.ingest.collection.configuration.GhCollectionProperties;
 import com.toadzip.backend.ingest.collection.configuration.IngestAutoCollectionProperties;
-import com.toadzip.backend.ingest.collection.configuration.ShCollectionProperties;
+import com.toadzip.backend.ingest.gh.GhCollectionProperties;
 import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementWindowProperties;
+import com.toadzip.backend.ingest.sh.ShCollectionProperties;
 import com.toadzip.backend.location.configuration.JusoProperties;
 import com.toadzip.backend.search.configuration.NaverSearchProperties;
 import com.toadzip.backend.user.configuration.SocialOAuthProperties;

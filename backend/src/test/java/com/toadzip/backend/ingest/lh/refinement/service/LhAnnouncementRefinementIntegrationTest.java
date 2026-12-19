@@ -398,7 +398,26 @@ class LhAnnouncementRefinementIntegrationTest {
                 .getPreviousAnnouncement()).isNull());
     }
 
-    /** 게시판(SH·GH)은 정정공고보다 90일 넘게 이른 원공고를 잇지 않지만 LH는 기간 제한 없이 LH 원천을 따르는 공고에서 찾는다. */
+    /** 원공고는 같은 기관의 공고에서 찾으므로, LH 원천으로 들어오지 않고 관리자가 등록한 LH 공고도 원공고가 된다. */
+    @Test
+    void 정정공고는_관리자가_등록한_같은_기관_원공고에도_잇는다() {
+        Long originalId = computeInTransaction(() -> announcements.save(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier(SourceKey.adminAnnouncement("1").value())
+                .name("동탄 행복주택 입주자 모집").supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(today().minusDays(10)).applicationPeriod(today().minusDays(5), today().plusDays(5))
+                .winnerAnnouncementDate(today().plusDays(20)).originalUrl("https://example.com/admin").build())
+                .getId());
+        publish("P1", "[정정공고] 동탄 행복주택 입주자 모집", today().minusDays(1));
+        details("P1", "동탄 행복주택 단지", ADDRESS);
+
+        AnnouncementRefinementReport report = refinement.refineAll();
+
+        assertThat(report.revisionsLinked()).isOne();
+        inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P1").getFirst()
+                .getPreviousAnnouncement().getId()).isEqualTo(originalId));
+    }
+
+    /** 게시판(SH·GH)은 정정공고보다 90일 넘게 이른 원공고를 잇지 않지만 LH는 기간 제한 없이 같은 기관 공고에서 찾는다. */
     @Test
     void 정정공고는_90일보다_오래된_LH_원공고에도_잇는다() {
         publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(200));

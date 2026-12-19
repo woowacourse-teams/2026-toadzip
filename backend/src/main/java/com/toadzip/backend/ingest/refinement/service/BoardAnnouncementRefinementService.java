@@ -6,9 +6,7 @@ import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
 import com.toadzip.backend.ingest.refinement.domain.AgencyAnnouncementTranslation;
 import com.toadzip.backend.ingest.refinement.domain.RefinementOutcome;
 import com.toadzip.backend.ingest.refinement.dto.AnnouncementRefinementReport;
-import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner.Result;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.UnaryOperator;
 import org.springframework.stereotype.Service;
@@ -59,16 +57,7 @@ public class BoardAnnouncementRefinementService {
 
         /** 원천 하나를 번역해 기관 공통 순서로 정제하고, 정제한 공고에 준비 단지 힌트를 맞춘다. */
         private RefinementOutcome refine(S target, RefinementAttempt attempt) {
-            Optional<AgencyAnnouncementTranslation> translated = translator.translate(target);
-            if (translated.isEmpty()) {
-                return RefinementOutcome.UNTRANSLATABLE;
-            }
-            AgencyAnnouncementTranslation translation = translated.get();
-            Result result = refiner.refine(translation, translator.revisionRule());
-            if (result.announcement() != null) {
-                complexObserver.accept(result.announcement(), translation);
-            }
-            return attempt.outcomeOf(translation.key(), result);
+            return refiner.refine(translator, target, attempt, announcement -> { }, complexObserver);
         }
 
         /** 수집이 예외로 멈췄을 때 그때까지 정제하며 본 실패를 실패 목록에 남긴다. */

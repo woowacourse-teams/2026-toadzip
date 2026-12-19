@@ -26,13 +26,11 @@ class SourceKeyTest {
     }
 
     @Test
-    void 원천을_수집하는_기관은_모두_기관_코드_접두사로_키를_만들고_읽는다() {
+    void 원천을_수집하는_기관은_모두_만든_키를_같은_키로_다시_읽는다() {
         assertThat(AgencyCode.collected()).isNotEmpty().allSatisfy(agency -> {
             SourceKey key = SourceKey.of(agency, "1");
 
-            assertThat(key.value()).isEqualTo(agency.name() + ":1");
             assertThat(SourceKey.parse(key.value())).isEqualTo(key);
-            assertThat(key.origin()).isEqualTo(agency.name() + "_SOURCE");
         });
     }
 

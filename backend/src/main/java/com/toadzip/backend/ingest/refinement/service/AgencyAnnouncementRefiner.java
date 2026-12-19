@@ -5,12 +5,14 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.ingest.refinement.domain.AgencyAnnouncementTranslation;
+import com.toadzip.backend.ingest.refinement.domain.RefinementOutcome;
 import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
 import com.toadzip.backend.ingest.refinement.service.RevisionLinker.LinkResult;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -25,7 +27,7 @@ import org.springframework.stereotype.Component;
  * 원천 확인은 반영이 지문을 남길 때 이미 확인한 지문이면 함께 꺼지므로, 순서를 바꾸면 확인한 원천에도 표시가 남는다.</li>
  * <li>원천 첨부를 공고문(PDF)으로 붙이고, 정정공고면 원공고에 잇는다.</li>
  * </ol>
- * 준비 단지 연결은 기관마다 대조 기준이 달라(LH 도로명 주소·원공고 이어받기, GH 지번) 기관의 단지 연결기가 이 결과의 공고로 한다.
+ * 준비 단지 연결은 기관마다 대조 기준이 달라(LH 도로명 주소·원공고 이어받기, GH 지번) 기관의 단지 연결기가 정제한 공고로 한다.
  */
 @Component
 @RequiredArgsConstructor
@@ -36,15 +38,29 @@ public class AgencyAnnouncementRefiner {
     private final RevisionLinker revisionLinker;
     private final EntityManager entityManager;
 
-    /** 원천 행이 없는 기관(SH·GH)의 원천을 정제한다. */
-    public Result refine(AgencyAnnouncementTranslation translation, RevisionRule revisionRule) {
-        return refine(translation, revisionRule, announcement -> { });
+    /**
+     * 원천 하나를 기관 번역기로 번역해 정제하고, 결과와 정정 연결을 attempt에 남긴다. 번역기가 공고 값으로 옮기지 못한 원천은 정제하지
+     * 않고 보류한다.
+     *
+     * @param rows 공고에 딸린 원천 행(LH 일정·첨부)을 맞춘다. 원천 행이 없는 기관은 아무것도 하지 않는다
+     * @param complexes 만들거나 이어받은 공고에 번역한 준비 단지 힌트를 맞춘다. 기관마다 대조 기준이 달라 기관의 단지 연결기가 한다
+     */
+    public <S> RefinementOutcome refine(AgencyAnnouncementTranslator<S> translator, S source,
+            RefinementAttempt attempt, Consumer<Announcement> rows,
+            BiConsumer<Announcement, AgencyAnnouncementTranslation> complexes) {
+        Optional<AgencyAnnouncementTranslation> translated = translator.translate(source);
+        if (translated.isEmpty()) {
+            return RefinementOutcome.UNTRANSLATABLE;
+        }
+        AgencyAnnouncementTranslation translation = translated.get();
+        Result result = refine(translation, translator.revisionRule(), rows);
+        if (result.announcement() != null) {
+            complexes.accept(result.announcement(), translation);
+        }
+        return attempt.outcomeOf(translation.key(), result);
     }
 
-    /**
-     * @param rows 공고에 딸린 원천 행(LH 일정·첨부)을 맞춘다. 원천 행이 없는 기관은 아무것도 하지 않는다.
-     */
-    public Result refine(AgencyAnnouncementTranslation translation, RevisionRule revisionRule,
+    private Result refine(AgencyAnnouncementTranslation translation, RevisionRule revisionRule,
             Consumer<Announcement> rows) {
         SourceKey key = translation.key();
         List<Announcement> following = announcements.findAllFollowing(key.value());
@@ -99,7 +115,7 @@ public class AgencyAnnouncementRefiner {
      * @param reviewNewlyRequired 이번 정제가 원천 확인을 새로 켰는지
      * @param link 정정 연결을 시도한 결과. 건너뛰었으면 null이다.
      */
-    public record Result(Kind kind, Announcement announcement, boolean changed, boolean reviewNewlyRequired,
+    record Result(Kind kind, Announcement announcement, boolean changed, boolean reviewNewlyRequired,
             LinkResult link) {
 
         private static Result held(Kind kind) {
@@ -107,7 +123,7 @@ public class AgencyAnnouncementRefiner {
         }
     }
 
-    public enum Kind {
+    enum Kind {
         CREATED,
         ADOPTED,
         /** 따르는 공고가 모두 휴지통이다. */
