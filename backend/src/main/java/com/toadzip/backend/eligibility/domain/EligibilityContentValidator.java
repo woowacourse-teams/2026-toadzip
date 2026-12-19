@@ -208,7 +208,7 @@ public final class EligibilityContentValidator {
         if (check.appliesWhen() != null) {
             rule(check.appliesWhen());
         }
-        require(check.appliesWhen() == null && !needsFallback(check.rule())
+        require(check.appliesWhen() == null && !check.rule().needsFallback()
                         || check.fallbackGuidanceId() != null,
                 "자동 판정할 수 없는 경우의 직접 확인 안내가 필요합니다.");
         if (check.fallbackGuidanceId() != null) {
@@ -246,36 +246,19 @@ public final class EligibilityContentValidator {
                 "비교 한계 안내가 해당 선택지에 적용되지 않습니다.");
     }
 
-    /**
-     * 자동 판정에 한계가 있어 직접 확인 안내(REQUIRED_CHECK)를 함께 연결해야 하는 조건이다. 소득 기준표 비교와, 가족 형태나 예외 흐름에
-     * 따라 묻는 항목(부모 소득, 혼인일, 막내 등)의 비교다. AI 추출 초안 변환도 같은 기준을 쓴다.
-     */
-    static boolean needsFallback(ProfileRule rule) {
-        return switch (rule) {
-            case ProfileRule.Combination combination ->
-                    combination.children().stream().anyMatch(EligibilityContentValidator::needsFallback);
-            case ProfileRule.FieldRule fieldRule ->
-                    fieldRule instanceof ProfileRule.IncomeCeiling
-                            || (fieldRule.field().flow() != ProfileField.Flow.ALWAYS
-                                    && fieldRule.field().flow() != ProfileField.Flow.OPTIONAL_FAMILY);
-        };
-    }
-
     private void rule(ProfileRule rule) {
         rules.validate(rule);
         knownRegions(rule);
     }
 
+    /** 지역 목록 비교의 기준 지역이 지역 카탈로그에 있는지. 조건 모양을 모두 검증한 뒤에 본다. */
     private void knownRegions(ProfileRule rule) {
-        switch (rule) {
-            case ProfileRule.Combination combination -> combination.children().forEach(this::knownRegions);
-            case ProfileRule.RegionIn regionIn -> {
-                for (String region : regionIn.regions()) {
-                    require(regions.isKnown(region), "알 수 없는 기준 지역입니다.");
-                }
+        if (rule instanceof ProfileRule.RegionIn regionIn) {
+            for (String region : regionIn.regions()) {
+                require(regions.isKnown(region), "알 수 없는 기준 지역입니다.");
             }
-            case ProfileRule.Equals _, ProfileRule.Range _, ProfileRule.MoneyCeiling _, ProfileRule.IncomeCeiling _ -> { }
         }
+        rule.children().forEach(this::knownRegions);
     }
 
     private static boolean directCheckTargets(EligibilityContent content, EligibilityPath path) {
