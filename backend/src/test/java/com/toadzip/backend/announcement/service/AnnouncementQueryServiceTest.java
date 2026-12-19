@@ -7,12 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -549,6 +551,33 @@ class AnnouncementQueryServiceTest {
         assertEquals(2, response.items().getFirst().dDay());
         assertEquals(asOf, announcementCursorCodec.decodeDeadline(response.nextCursor(),
                 AnnouncementSort.LATEST).asOf());
+    }
+
+    @Test
+    void 마감순은_옛_커서와_버전_문자열이_같아도_마감순_커서로_읽는다() {
+        LocalDate deadline = LocalDate.of(2026, 8, 11);
+        LocalDate posted = LocalDate.of(2026, 8, 5);
+        String cursor = announcementCursorCodec.encodeDeadline(LocalDate.of(2026, 8, 9), 0, deadline, posted,
+                999L, AnnouncementSort.DEADLINE);
+
+        announcementQueryService.getAnnouncements(noFilters(), cursor, 1, AnnouncementSort.DEADLINE);
+
+        verify(announcementSearchRepository).findSortedLeaves(any(AnnouncementSearchCondition.class), eq(0),
+                eq(deadline), eq(posted), eq(999L), eq(2), eq(AnnouncementSort.DEADLINE));
+        verify(announcementSearchRepository, never()).findLatestLeaves(any(), any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void 게시일_오름차순의_옛_커서는_옛_게시일_순서로_이어서_읽는다() {
+        LocalDate posted = LocalDate.of(2026, 8, 5);
+        String cursor = announcementCursorCodec.encode(posted, 42L, AnnouncementSort.LATEST_ASC);
+
+        announcementQueryService.getAnnouncements(noFilters(), cursor, 1, AnnouncementSort.LATEST_ASC);
+
+        verify(announcementSearchRepository).findLatestLeaves(any(AnnouncementSearchCondition.class), eq(posted),
+                eq(42L), eq(2), eq(AnnouncementSort.LATEST_ASC));
+        verify(announcementSearchRepository, never()).findSortedLeaves(any(), any(), any(), any(), any(), anyInt(),
+                any());
     }
 
     @Test

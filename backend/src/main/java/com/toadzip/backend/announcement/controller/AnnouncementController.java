@@ -36,16 +36,7 @@ public class AnnouncementController {
             @Max(value = 50, message = "50 이하여야 합니다.") int size,
             @RequestParam(name = "sort", defaultValue = "LATEST") AnnouncementSort sort
     ) {
-        if (sort == AnnouncementSort.LATEST_ASC) {
-            return new ApiResponse<>(announcementQueryService.getAnnouncements(request, cursor, size, sort));
-        }
-        if (sort == AnnouncementSort.DEADLINE_DESC || sort == AnnouncementSort.CLOSED_RECENT) {
-            return new ApiResponse<>(announcementQueryService.getAnnouncementsByDeadline(request, cursor, size, sort));
-        }
-        if (sort == AnnouncementSort.DEADLINE) {
-            return new ApiResponse<>(announcementQueryService.getAnnouncementsByDeadline(request, cursor, size));
-        }
-        return new ApiResponse<>(announcementQueryService.getAnnouncements(request, cursor, size));
+        return new ApiResponse<>(announcementQueryService.getAnnouncements(request, cursor, size, sort));
     }
 
     public ApiResponse<AnnouncementListResponse> getAnnouncements(

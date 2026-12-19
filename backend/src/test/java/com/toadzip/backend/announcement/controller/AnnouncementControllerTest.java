@@ -33,6 +33,7 @@ import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementCursorException;
+import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.announcement.service.AnnouncementQueryService;
@@ -71,7 +72,8 @@ class AnnouncementControllerTest {
 
     @Test
     void 목록은_data_봉투와_공개_DTO_필드만_JSON으로_반환한다() throws Exception {
-        when(announcementQueryService.getAnnouncements(noFilters(), null, 20)).thenReturn(listResponse());
+        when(announcementQueryService.getAnnouncements(noFilters(), null, 20, AnnouncementSort.LATEST))
+                .thenReturn(listResponse());
 
         mockMvc.perform(get("/api/v1/announcements"))
                 .andExpect(status().isOk())
@@ -85,19 +87,20 @@ class AnnouncementControllerTest {
                 .andExpect(jsonPath("$..hibernateLazyInitializer").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$..handler").doesNotHaveJsonPath());
 
-        verify(announcementQueryService).getAnnouncements(noFilters(), null, 20);
+        verify(announcementQueryService).getAnnouncements(noFilters(), null, 20, AnnouncementSort.LATEST);
     }
 
     @Test
     void 생략하거나_빈_size는_기본값_20으로_서비스에_전달한다() throws Exception {
-        when(announcementQueryService.getAnnouncements(noFilters(), null, 20)).thenReturn(listResponse());
+        when(announcementQueryService.getAnnouncements(noFilters(), null, 20, AnnouncementSort.LATEST))
+                .thenReturn(listResponse());
 
         mockMvc.perform(get("/api/v1/announcements"))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/announcements").param("size", ""))
                 .andExpect(status().isOk());
 
-        verify(announcementQueryService, times(2)).getAnnouncements(noFilters(), null, 20);
+        verify(announcementQueryService, times(2)).getAnnouncements(noFilters(), null, 20, AnnouncementSort.LATEST);
     }
 
     @Test
@@ -105,7 +108,8 @@ class AnnouncementControllerTest {
         when(announcementQueryService.getAnnouncements(
                 any(AnnouncementSearchRequest.class),
                 eq("cursor-value"),
-                eq(15)
+                eq(15),
+                eq(AnnouncementSort.LATEST)
         )).thenReturn(listResponse());
 
         mockMvc.perform(get("/api/v1/announcements")
@@ -128,7 +132,8 @@ class AnnouncementControllerTest {
         verify(announcementQueryService).getAnnouncements(
                 requestCaptor.capture(),
                 eq("cursor-value"),
-                eq(15)
+                eq(15),
+                eq(AnnouncementSort.LATEST)
         );
         AnnouncementSearchRequest request = requestCaptor.getValue();
         assertEquals("행복주택", request.keyword());
@@ -189,19 +194,20 @@ class AnnouncementControllerTest {
     @ParameterizedTest
     @ValueSource(ints = {1, 50})
     void size_허용_끝값은_통과한다(int size) throws Exception {
-        when(announcementQueryService.getAnnouncements(noFilters(), null, size)).thenReturn(listResponse());
+        when(announcementQueryService.getAnnouncements(noFilters(), null, size, AnnouncementSort.LATEST))
+                .thenReturn(listResponse());
 
         mockMvc.perform(get("/api/v1/announcements").param("size", String.valueOf(size)))
                 .andExpect(status().isOk());
 
-        verify(announcementQueryService).getAnnouncements(noFilters(), null, size);
+        verify(announcementQueryService).getAnnouncements(noFilters(), null, size, AnnouncementSort.LATEST);
     }
 
     @Test
     void 잘못되거나_빈_cursor는_고정된_INVALID_CURSOR로_반환한다() throws Exception {
-        when(announcementQueryService.getAnnouncements(noFilters(), "bad-cursor", 20))
+        when(announcementQueryService.getAnnouncements(noFilters(), "bad-cursor", 20, AnnouncementSort.LATEST))
                 .thenThrow(new InvalidAnnouncementCursorException());
-        when(announcementQueryService.getAnnouncements(noFilters(), "", 20))
+        when(announcementQueryService.getAnnouncements(noFilters(), "", 20, AnnouncementSort.LATEST))
                 .thenThrow(new InvalidAnnouncementCursorException());
 
         assertError(
@@ -270,7 +276,7 @@ class AnnouncementControllerTest {
         AnnouncementSearchRequest request = new AnnouncementSearchRequest(
                 null, "99999", null, null, null, null, null, null, null
         );
-        when(announcementQueryService.getAnnouncements(request, null, 20))
+        when(announcementQueryService.getAnnouncements(request, null, 20, AnnouncementSort.LATEST))
                 .thenThrow(new InvalidRegionCodeException());
 
         assertError(
