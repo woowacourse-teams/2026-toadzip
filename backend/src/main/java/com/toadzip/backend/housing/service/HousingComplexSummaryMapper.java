@@ -1,7 +1,5 @@
 package com.toadzip.backend.housing.service;
 
-import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -9,6 +7,7 @@ import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import com.toadzip.backend.housing.domain.AnnouncementDDay;
 import com.toadzip.backend.housing.dto.response.HousingComplexListItemResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexMapItemResponse;
 import com.toadzip.backend.housing.dto.response.RepresentativeAnnouncementResponse;
@@ -98,7 +97,7 @@ public class HousingComplexSummaryMapper {
     }
 
     private Integer dDay(ComplexSummaryRow row, LocalDate today, String applicationStatus) {
-        return ApplicationStatus.dDay(applicationStatus, today, row.applicationStartDate(),
+        return AnnouncementDDay.of(applicationStatus, today, row.applicationStartDate(),
                 row.confirmedApplicationEndDate());
     }
 

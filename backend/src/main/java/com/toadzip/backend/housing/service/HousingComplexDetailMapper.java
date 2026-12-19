@@ -1,6 +1,6 @@
 package com.toadzip.backend.housing.service;
 
-import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.housing.domain.AnnouncementDDay;
 import com.toadzip.backend.housing.dto.response.BasicRentalConditionResponse;
 
 import java.math.BigDecimal;
@@ -207,7 +207,7 @@ public class HousingComplexDetailMapper {
     }
 
     private Integer dDay(CurrentAnnouncementRow row, LocalDate today) {
-        return ApplicationStatus.dDay(row.applicationStatus(), today, row.applicationStartAt(),
+        return AnnouncementDDay.of(row.applicationStatus(), today, row.applicationStartAt(),
                 row.confirmedApplicationEndDate());
     }
 
