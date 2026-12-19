@@ -38,7 +38,7 @@ class NotificationRetryPolicyTest {
     void 재시도_가능한_실패는_다음_시도가_창_안이면_재시도로_남긴다() {
         var outcome = policy.outcome(1, now, result(Status.RETRYABLE, null), now, Duration.ofSeconds(3));
 
-        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.RETRY,
+        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.RETRY.name(),
                 Instant.parse("2026-10-13T00:01:03Z"), null, false));
     }
 
@@ -48,7 +48,7 @@ class NotificationRetryPolicyTest {
 
         var outcome = policy.outcome(1, now, result(Status.RETRYABLE, null), sentAt, Duration.ZERO);
 
-        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.FAILED,
+        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.FAILED.name(),
                 sentAt, sentAt, false));
     }
 
@@ -58,7 +58,7 @@ class NotificationRetryPolicyTest {
 
         var outcome = policy.outcome(1, now, result(Status.RETRYABLE, null), sentAt, Duration.ZERO);
 
-        assertThat(outcome.status()).isEqualTo(NotificationDeliveryStatus.RETRY);
+        assertThat(outcome.status()).isEqualTo(NotificationDeliveryStatus.RETRY.name());
         assertThat(outcome.nextAttemptAt()).isEqualTo(now.plusSeconds(86399));
         assertThat(outcome.finishedAt()).isNull();
     }
@@ -67,7 +67,7 @@ class NotificationRetryPolicyTest {
     void 여덟번째_시도의_재시도_가능한_실패는_실패로_끝낸다() {
         var outcome = policy.outcome(8, now, result(Status.RETRYABLE, null), now, Duration.ZERO);
 
-        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.FAILED,
+        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.FAILED.name(),
                 now, now, false));
     }
 
@@ -77,21 +77,21 @@ class NotificationRetryPolicyTest {
 
         var outcome = policy.outcome(1, now, result(Status.RETRYABLE, null), sentAt, Duration.ZERO);
 
-        assertThat(outcome.status()).isEqualTo(NotificationDeliveryStatus.FAILED);
+        assertThat(outcome.status()).isEqualTo(NotificationDeliveryStatus.FAILED.name());
     }
 
     @Test
     void 서버가_요청한_재시도_시각이_창_밖이면_실패로_끝낸다() {
         var outcome = policy.outcome(1, now, result(Status.RETRYABLE, now.plusSeconds(86400)), now, Duration.ZERO);
 
-        assertThat(outcome.status()).isEqualTo(NotificationDeliveryStatus.FAILED);
+        assertThat(outcome.status()).isEqualTo(NotificationDeliveryStatus.FAILED.name());
     }
 
     @Test
     void 서버가_요청한_재시도_시각이_창_안이면_그_시각에_재시도한다() {
         var outcome = policy.outcome(1, now, result(Status.RETRYABLE, now.plusSeconds(86399)), now, Duration.ZERO);
 
-        assertThat(outcome.status()).isEqualTo(NotificationDeliveryStatus.RETRY);
+        assertThat(outcome.status()).isEqualTo(NotificationDeliveryStatus.RETRY.name());
         assertThat(outcome.nextAttemptAt()).isEqualTo(now.plusSeconds(86399));
     }
 
@@ -99,7 +99,7 @@ class NotificationRetryPolicyTest {
     void 수락된_발송은_보냄으로_끝낸다() {
         var outcome = policy.outcome(1, now, result(Status.ACCEPTED, null), now, Duration.ZERO);
 
-        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.SENT,
+        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.SENT.name(),
                 now, now, false));
     }
 
@@ -107,7 +107,7 @@ class NotificationRetryPolicyTest {
     void 건너뛴_발송은_기기를_끄지_않고_건너뜀으로_끝낸다() {
         var outcome = policy.outcome(1, now, result(Status.SKIPPED, null), now, Duration.ZERO);
 
-        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.SKIPPED,
+        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.SKIPPED.name(),
                 now, now, false));
     }
 
@@ -115,7 +115,7 @@ class NotificationRetryPolicyTest {
     void 등록이_무효인_기기는_건너뜀으로_끝내고_기기를_끈다() {
         var outcome = policy.outcome(1, now, result(Status.INVALID_REGISTRATION, null), now, Duration.ZERO);
 
-        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.SKIPPED,
+        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.SKIPPED.name(),
                 now, now, true));
     }
 
@@ -123,7 +123,7 @@ class NotificationRetryPolicyTest {
     void 영구_실패는_창_안이어도_실패로_끝낸다() {
         var outcome = policy.outcome(1, now, result(Status.PERMANENT_FAILURE, null), now, Duration.ZERO);
 
-        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.FAILED,
+        assertThat(outcome).isEqualTo(new NotificationDeliveryOutcome(NotificationDeliveryStatus.FAILED.name(),
                 now, now, false));
     }
 

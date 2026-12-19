@@ -130,7 +130,7 @@ public class NotificationDeliveryRepository {
                 UPDATE notification_deliveries SET status=?,next_attempt_at=?,lease_token=NULL,lease_until=NULL,
                     provider_message_id=?,last_error_code=?,finished_at=?
                 WHERE id=? AND status='SENDING' AND lease_token=?
-                """, outcome.statusName(), Timestamp.from(outcome.nextAttemptAt()), result.providerMessageId(),
+                """, outcome.status(), Timestamp.from(outcome.nextAttemptAt()), result.providerMessageId(),
                 result.errorCode(), timestamp(outcome.finishedAt()), delivery.id(), delivery.leaseToken());
         if (updated == 1 && outcome.disablesDevice()) {
             devices.disable(delivery.userId(), delivery.deviceId(), delivery.bindingVersion());
