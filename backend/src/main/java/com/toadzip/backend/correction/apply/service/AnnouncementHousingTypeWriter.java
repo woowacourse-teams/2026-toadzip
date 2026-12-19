@@ -155,7 +155,7 @@ class AnnouncementHousingTypeWriter {
      */
     private record Target(String rowKey, SupplySheetView.HousingType type, Long housingTypeId,
             SupplySheetInput.NewHousingType created, AnnouncementValues values) {
-        String typeKey() { return housingTypeId != null ? "type:" + housingTypeId : "new:" + SupplySheetPlanner.newTypeKey(type); }
+        String typeKey() { return housingTypeId != null ? "type:" + housingTypeId : "new:" + SupplySheetRules.newTypeKey(type); }
 
         Target with(AnnouncementValues merged) { return new Target(rowKey, type, housingTypeId, created, merged); }
     }

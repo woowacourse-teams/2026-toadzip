@@ -223,7 +223,7 @@ class InternalSearchRepositoryTest {
         Announcement announcement = persistAnnouncement(null, "ORIGINAL", "서울 행복 조건부", "conditional");
         persistSupplyRow(announcement, complex);
         LocalDate today = LocalDate.of(2026, 9, 1);
-        announcement.confirmApplicationPeriod(today, today);
+        announcement.confirmApplicationPeriod(today, today, Instant.now());
         entityManager.persist(AnnouncementApplicationSchedule.verified(announcement, complex, "후순위",
                 ApplicationScheduleState.CONDITIONAL, "선순위 결과에 따라 진행", today, today, null, null,
                 "https://apply.lh.or.kr/notice.pdf", 6));

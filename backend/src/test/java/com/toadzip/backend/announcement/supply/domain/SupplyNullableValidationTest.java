@@ -6,7 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
+import com.toadzip.backend.announcement.domain.RecruitmentType;
+import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.RentalType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -90,10 +94,10 @@ class SupplyNullableValidationTest {
                 null,
                 null,
                 "행복주택 모집공고",
-                "원공고",
-                "행복주택",
-                "신규모집",
-                "LH",
+                AnnouncementPublicationType.fromStoredValue("원공고"),
+                RentalType.fromStoredValue("행복주택"),
+                RecruitmentType.fromStoredValue("신규모집"),
+                AgencyCode.fromStoredValue("LH"),
                 LocalDate.of(2026, 8, 1),
                 LocalDate.of(2026, 8, 10),
                 LocalDate.of(2026, 8, 14),

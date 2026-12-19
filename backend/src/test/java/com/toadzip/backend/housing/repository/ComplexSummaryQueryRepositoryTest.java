@@ -213,7 +213,7 @@ class ComplexSummaryQueryRepositoryTest {
         Announcement announcement = persistRepresentative(
                 inside, "ORIGINAL", LocalDate.of(2026, 8, 1), "reviewed-map");
         LocalDate today = noFilters(SEOUL_BOUNDS).filters().today();
-        announcement.confirmApplicationPeriod(today, today.plusDays(1));
+        announcement.confirmApplicationPeriod(today, today.plusDays(1), FIXED_NOW);
         entityManager.persist(AnnouncementApplicationSchedule.verified(
                 announcement, inside, "1순위", ApplicationScheduleState.CONDITIONAL, "잔여 세대 발생 시",
                 today, today, null, null, "https://example.com/notice.pdf", 1));

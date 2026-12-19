@@ -18,6 +18,7 @@ import com.toadzip.backend.eligibility.domain.EligibilityProfile;
 import com.toadzip.backend.eligibility.domain.ProfileField;
 import com.toadzip.backend.eligibility.dto.EligibilityRequests.SaveProfile;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -280,7 +281,7 @@ class BasicComparisonQueryIntegrationTest extends EligibilityIntegrationSupport 
         long announcement = published(BasicComparisonFixtures.sacheon());
         save(USER, 0, BasicComparisonFixtures.b());
         entities.find(Announcement.class, announcement)
-                .confirmApplicationPeriod(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 2));
+                .confirmApplicationPeriod(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 2), Instant.now());
         entities.flush();
         jdbc.update(
                 """

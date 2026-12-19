@@ -1,6 +1,11 @@
 package com.toadzip.backend.correction.apply.domain;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -39,6 +44,48 @@ public final class CorrectionFields {
         if (shape != expectedShape(field) || unresolved.covers(path)) {
             throw new IllegalArgumentException("미확인 항목은 적용할 수 없습니다: " + path);
         }
+    }
+
+    /** 바뀐 기본정보 항목. before는 지금 값, after는 공고 JSON 값이다. */
+    public record FieldChange(String field, Object before, Object after) { }
+
+    /** 지금 기본정보에 고른 항목을 합친 값(after)과 그 가운데 값이 바뀐 항목. */
+    public record Merged(Map<String, Object> after, List<FieldChange> changes) { }
+
+    /**
+     * 지금 기본정보(current)에 고른 항목(fields)의 공고 JSON(document) 값을 고른 순서대로 합친다. 항목마다 읽을 수 있는지 확인하고,
+     * 지금 값과 다른 항목만 바뀐 항목으로 남긴다. 값은 JSON을 옮긴 Map·List·글자이고 없는 값은 null이다.
+     */
+    public Merged merge(List<String> fields, Map<String, Object> current, Map<String, Object> document) {
+        Map<String, Object> after = new LinkedHashMap<>(current);
+        List<FieldChange> changes = new ArrayList<>();
+        for (String field : fields) {
+            Object value = valueAt(document, inputPath(field));
+            verifyReadable(field, shapeOf(value));
+            Object previous = after.get(field);
+            if (!Objects.equals(previous, value)) {
+                changes.add(new FieldChange(field, previous, value));
+            }
+            after.put(field, value);
+        }
+        return new Merged(after, List.copyOf(changes));
+    }
+
+    private static Object valueAt(Map<String, Object> document, String path) {
+        Object node = document;
+        for (String key : path.split("\\.")) {
+            node = node instanceof Map<?, ?> map ? map.get(key) : null;
+        }
+        return node;
+    }
+
+    private static ValueShape shapeOf(Object value) {
+        return switch (value) {
+            case null -> ValueShape.MISSING;
+            case List<?> ignored -> ValueShape.LIST;
+            case Map<?, ?> ignored -> ValueShape.OBJECT;
+            default -> ValueShape.SINGLE;
+        };
     }
 
     private static String pathOf(String field) {

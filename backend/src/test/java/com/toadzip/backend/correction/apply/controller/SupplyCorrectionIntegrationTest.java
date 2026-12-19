@@ -396,6 +396,29 @@ class SupplyCorrectionIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM supply_rows WHERE announcement_id = ?", Long.class, id)).isOne();
     }
 
+    /** 휴지통 주택형은 고를 수 없고, 면적으로 주택형을 정할 때도 고르지 않는다. 새로 만들려 하면 복구하라고 거절한다. */
+    @Test
+    void 휴지통_주택형은_고르거나_면적으로_자동_연결하지_않는다() throws Exception {
+        var row = fixture(); long id = row.getAnnouncement().getId();
+        var trashed = HousingType.createFromAnnouncement(row.getAnnouncementComplex().getHousingComplex(),
+                UUID.randomUUID().toString(), "40", new BigDecimal("40.5000"), null, null);
+        entities.persist(trashed);
+        trashed.moveToTrash();
+        entities.flush(); entities.clear();
+
+        var chosen = request(id);
+        type(chosen, 0).put("housingTypeId", trashed.getId());
+        mvc.perform(post(root(id) + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType("application/json").content(json.writeValueAsString(chosen)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(containsString("연결할 주택형을 찾을 수 없습니다.")));
+
+        var byArea = request(id);
+        sheet(byArea).withArray("housingTypes").add(type(byArea, 0).deepCopy().putNull("id").putNull("housingTypeId")
+                .put("key", "new:40").put("name", "40").put("exclusiveArea", "40.5000").put("displayOrder", 1));
+        rejects(id, byArea, "'40' 주택형이 휴지통에 있습니다. 단지 상세에서 복구한 뒤 연결하세요.");
+    }
+
     @Test
     void 옛_공급행_모양의_요청과_서버가_정하는_필드는_받지_않는다() throws Exception {
         var row = fixture(); long id = row.getAnnouncement().getId();

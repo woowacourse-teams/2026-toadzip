@@ -5,7 +5,7 @@ import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttach
 import com.toadzip.backend.announcement.complex.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.complex.service.AnnouncementComplexAdminLinks;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
+import com.toadzip.backend.announcement.domain.AnnouncementBasics;
 import com.toadzip.backend.announcement.domain.AnnouncementPublished;
 import com.toadzip.backend.announcement.registration.domain.AdminAnnouncementImport;
 import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportCreateResponse;
@@ -100,10 +100,7 @@ public class AdminAnnouncementImportRegistrationService {
         String originalJson = importJson.serialize(request);
         ensureJsonSize(originalJson);
 
-        Announcement created = createAnnouncement(request);
-        // 등록은 공고 공급표(정본)를 쓴다. 저장 전에 확정해 등록 직후 버전이 0으로 남게 한다.
-        created.confirmSupply(clock.instant());
-        Announcement announcement = announcementRepository.save(created);
+        Announcement announcement = announcementRepository.save(createAnnouncement(request));
         List<SupplySheetDraft.HousingTypeRow> housingTypes = housingTypes(request, announcement, selectedComplexes,
                 registeredBy);
         int supplyTargetCount = writeSupplySheet(request, announcement, housingTypes);
@@ -180,12 +177,8 @@ public class AdminAnnouncementImportRegistrationService {
     }
 
     private Announcement createAnnouncement(AdminAnnouncementImportRequest request) {
-        return Announcement.create(
-                identifierGenerator.generateAnnouncementIdentifier(),
-                null,
-                null,
+        return Announcement.register(identifierGenerator.generateAnnouncementIdentifier(), new AnnouncementBasics(
                 request.announcement().name(),
-                AnnouncementPublicationType.ORIGINAL,
                 request.announcement().rentalType(),
                 request.announcement().recruitmentType(),
                 request.announcement().agencyCode(),
@@ -194,10 +187,8 @@ public class AdminAnnouncementImportRegistrationService {
                 request.announcement().applicationEndDate(),
                 request.announcement().winnerAnnouncementDate(),
                 request.source().originalUrl(),
-                null,
-                0L,
                 request.receptionPlaces().stream().map(ReceptionPlaceRequest::toPlace).toList()
-        );
+        ), clock.instant());
     }
 
     /**

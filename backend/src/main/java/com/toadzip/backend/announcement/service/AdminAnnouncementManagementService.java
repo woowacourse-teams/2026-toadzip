@@ -4,7 +4,6 @@ import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttach
 import com.toadzip.backend.announcement.complex.repository.AgencyComplexRepository;
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateRequest;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateRequest.ReceptionPlaceUpdateRequest;
 import com.toadzip.backend.announcement.dto.response.AdminAnnouncementDetail;
@@ -100,11 +99,7 @@ public class AdminAnnouncementManagementService {
         var announcement = find(id);
         checkVersion(announcement, request.version());
         String before = json.writeValueAsString(data(announcement));
-        var incoming = Announcement.create(announcement.getSourceAnnouncementIdentifier(), null, null,
-                request.name(), AnnouncementPublicationType.ORIGINAL, request.rentalType(), request.recruitmentType(),
-                request.agencyCode(), request.postedDate(), request.applicationStartDate(), request.applicationEndDate(),
-                request.winnerAnnouncementDate(), request.originalUrl(), null, 0, request.places());
-        announcement.reviseByAdmin(incoming, clock.instant());
+        announcement.reviseByAdmin(request.basics(), clock.instant());
         announcements.flush();
         changes.save(new AdminDataChange("ANNOUNCEMENT", id, "UPDATE", actor, before,
                 auditedData(data(announcement), request.documentEvidence())));

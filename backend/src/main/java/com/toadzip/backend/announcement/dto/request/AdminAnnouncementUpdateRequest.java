@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.dto.request;
 
+import com.toadzip.backend.announcement.domain.AnnouncementBasics;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.domain.ReceptionMethod;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
@@ -66,8 +67,11 @@ public record AdminAnnouncementUpdateRequest(
                 applicationEndDate, winnerAnnouncementDate, originalUrl, receptionPlaces, null, null);
     }
 
-    public List<ReceptionPlace> places() {
-        return receptionPlaces.stream().map(ReceptionPlaceUpdateRequest::toPlace).toList();
+    /** 요청한 기본정보. 공개 공고가 가져야 할 값이 비었으면 공고와 같은 문구로 거절한다. */
+    public AnnouncementBasics basics() {
+        return new AnnouncementBasics(name, rentalType, recruitmentType, agencyCode, postedDate, applicationStartDate,
+                applicationEndDate, winnerAnnouncementDate, originalUrl,
+                receptionPlaces.stream().map(ReceptionPlaceUpdateRequest::toPlace).toList());
     }
 
     public record ReceptionPlaceUpdateRequest(

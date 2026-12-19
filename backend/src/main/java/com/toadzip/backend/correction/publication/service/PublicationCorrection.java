@@ -1,5 +1,12 @@
 package com.toadzip.backend.correction.publication.service;
 
+import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.pickHousingType;
+import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifyComplexes;
+import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifyNoticeHousingTypes;
+import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifyScheduleOrder;
+import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifySupplyCounts;
+import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifySupplySheetEmpty;
+
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportRequest;
 import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportRequest.AnnouncementRequest;
@@ -17,7 +24,9 @@ import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Selec
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Workspace;
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
 import com.toadzip.backend.correction.apply.service.PdfComplexLinking;
+import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.NoticeComplex;
 import com.toadzip.backend.correction.publication.domain.PublicationHold;
+import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeAreas;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -76,9 +85,8 @@ class PublicationCorrection {
                 judged(RecruitmentType.class, review, "recruitmentType", "모집유형 판정값을 확인할 수 없습니다."),
                 current.agencyCode(), current.postedDate(), date(notice, "applicationStartDate"),
                 date(notice, "applicationEndDate"), date(notice, "winnerAnnouncementDate"));
-        require(!metadata.applicationEndDate().isBefore(metadata.applicationStartDate())
-                && !metadata.winnerAnnouncementDate().isBefore(metadata.applicationEndDate()),
-                "신청·발표 날짜 순서를 확인하세요.");
+        verifyScheduleOrder(metadata.applicationStartDate(), metadata.applicationEndDate(),
+                metadata.winnerAnnouncementDate());
         List<ReceptionPlaceRequest> places = array(data, "receptionPlaces").stream()
                 .map(item -> json.treeToValue(item, ReceptionPlaceRequest.class)).toList();
         List<ScheduleRequest> schedules = array(data, "schedules").stream()
@@ -136,10 +144,10 @@ class PublicationCorrection {
 
     private SupplySheetInput sheet(Workspace workspace, JsonNode data, RentalType rentalType) {
         var sheet = data.path("supplySheet");
-        require(!workspace.supply().supplyConfirmed() && workspace.supply().sheet().housingTypes().isEmpty(),
-                "기존 공급표가 있어 교체·삭제 검토가 필요합니다.");
+        verifySupplySheetEmpty(workspace.supply().supplyConfirmed(),
+                !workspace.supply().sheet().housingTypes().isEmpty());
         var housingTypes = array(sheet, "housingTypes");
-        require(!housingTypes.isEmpty(), "공급표에 주택형이 없습니다.");
+        verifyNoticeHousingTypes(housingTypes.size());
         var resolutions = pdfComplexes(workspace, data, housingTypes, rentalType);
         var rows = new ArrayList<SupplySheetInput.HousingType>();
         var seen = new HashSet<Long>();
@@ -158,12 +166,11 @@ class PublicationCorrection {
                 matches = HousingTypeAreas.areaOnlyPick(complexTypes, type, area, otherRows(housingTypes, row, pdfName))
                         .stream().toList();
             }
-            require(matches.size() == 1 && seen.add(matches.getFirst().getId()),
-                    "주택형·전용면적 연결 확인: " + name + " " + type);
-            require(row.path("houseTypes").isEmpty(), "여러 세부 주택타입의 연결을 확인하세요: " + type);
+            long housingTypeId = pickHousingType(matches.stream().map(HousingType::getId).toList(), seen,
+                    !row.path("houseTypes").isEmpty(), name, type);
             YearMonth month = yearMonth(row, "expectedMoveInMonth");
             rows.add(new SupplySheetInput.HousingType(key(row, "key"), null, null, name,
-                    complexId, matches.getFirst().getId(), null, type, area, decimal(row, "supplyArea"),
+                    complexId, housingTypeId, null, type, area, decimal(row, "supplyArea"),
                     month, null, null, rows.size()));
         }
         var targets = new ArrayList<SupplySheetInput.Target>();
@@ -180,7 +187,7 @@ class PublicationCorrection {
         var quotas = array(sheet, "quotas").stream().map(q -> new SupplySheetInput.Quota(
                 SupplyQuota.Kind.valueOf(q.required("kind").asString()), q.required("count").asInt(),
                 array(q, "members").stream().map(PublicationCorrection::cell).toList())).toList();
-        require(!cells.isEmpty() && !quotas.isEmpty(), "공급대상·모집 수량이 없습니다.");
+        verifySupplyCounts(!cells.isEmpty(), !quotas.isEmpty());
         var leases = array(sheet, "leaseTerms").stream().map(l -> new SupplySheetInput.Lease(
                 decimal(l, "rentalDeposit"), decimal(l, "monthlyRent"), decimal(l, "convertedDeposit"),
                 array(l, "members").stream().map(PublicationCorrection::cell).toList())).toList();
@@ -202,10 +209,7 @@ class PublicationCorrection {
                 .toList();
     }
 
-    /**
-     * 공급표 단지명(PDF 단지)별 단지 찾기 결과. 보류하는 경우: 주소가 있는 개요 단지가 공급표에 없다, 정본 공고 단지 이름을 알 수 없다,
-     * 이름이 겹친다, 정해지지 않은 단지가 있다(LINKED가 아님. 그런 단지를 모두 사유에 적는다). 기준은 기관마다 같다.
-     */
+    /** 공급표 단지명(PDF 단지)별 단지 찾기 결과. 모든 단지가 하나로 정해져야 한다({@link AutoPublicationCheck#verifyComplexes}). */
     private Map<String, SupplyCorrection.ComplexResolution> pdfComplexes(Workspace workspace, JsonNode data,
             List<JsonNode> housingTypes, RentalType rentalType) {
         var overviews = data.path("complexes").valueStream().map(item -> new PdfComplexes.Overview(
@@ -213,22 +217,13 @@ class PublicationCorrection {
                 integer(item, "totalHouseholdCount"))).toList();
         var pdf = PdfComplexes.read(overviews, housingTypes.stream().map(PublicationCorrection::pdfName).toList());
         var found = complexLinking.resolve(workspace.detail().summary().id(), rentalType, pdf);
-        require(found.missingFromSheet().isEmpty(),
-                "공고문에는 있는데 공급표에 없는 단지가 있습니다: " + String.join(", ", found.missingFromSheet()));
-        found.complexes().forEach(resolution -> require(resolution.name() != null,
-                "정본 공고 단지 이름을 알 수 없습니다. 공급표에 단지명이 없고 공고문 개요에서도 찾지 못했습니다."));
-        require(found.complexes().stream().map(SupplyCorrection.ComplexResolution::name).distinct().count()
-                == found.complexes().size(), "공고문 단지 이름이 겹칩니다. 단지를 확인하세요.");
-        var unlinked = found.complexes().stream().filter(resolution -> !linked(resolution))
-                .map(resolution -> resolution.name() + ": " + resolution.reason()).toList();
-        require(unlinked.isEmpty(), String.join(" / ", unlinked));
+        verifyComplexes(found.missingFromSheet(), found.complexes().stream()
+                .map(resolution -> new NoticeComplex(resolution.name(),
+                        resolution.outcome() == SupplyCorrection.ComplexOutcome.LINKED, resolution.reason()))
+                .toList());
         Map<String, SupplyCorrection.ComplexResolution> byName = new LinkedHashMap<>();
         found.complexes().forEach(resolution -> byName.put(resolution.sheetName(), resolution));
         return byName;
-    }
-
-    private static boolean linked(SupplyCorrection.ComplexResolution resolution) {
-        return resolution.outcome() == SupplyCorrection.ComplexOutcome.LINKED;
     }
 
     static void require(boolean ok, String reason) {

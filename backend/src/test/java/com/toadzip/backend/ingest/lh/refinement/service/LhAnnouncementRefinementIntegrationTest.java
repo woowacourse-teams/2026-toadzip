@@ -639,7 +639,7 @@ class LhAnnouncementRefinementIntegrationTest {
         details("P2", "오산 행복주택 단지", "경기도 오산시 1");
         refinement.refineAll();
         inTransaction(() -> followingLhPan("P2").getFirst()
-                .confirmApplicationPeriod(today().plusDays(1), today().plusDays(5)));
+                .confirmApplicationPeriod(today().plusDays(1), today().plusDays(5), FIXED_NOW));
 
         details("P1", "동탄 행복주택 단지", ADDRESS, "별도 안내");
         details("P2", "오산 행복주택 단지", "경기도 오산시 1", "별도 안내");

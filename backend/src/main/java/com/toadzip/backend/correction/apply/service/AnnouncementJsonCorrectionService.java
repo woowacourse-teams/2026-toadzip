@@ -5,34 +5,27 @@ import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttach
 import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
 import com.toadzip.backend.announcement.complex.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.AnnouncementPublished;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateRequest;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportRequest;
 import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportRequest.AttachmentRequest;
 import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportRequest.ScheduleRequest;
-import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportRequest.UnresolvedFieldRequest;
 import com.toadzip.backend.announcement.registration.service.AdminAnnouncementImportJson;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementScheduleRepository;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
-import com.toadzip.backend.correction.apply.domain.CorrectionDocument;
-import com.toadzip.backend.correction.apply.domain.CorrectionFields;
-import com.toadzip.backend.correction.apply.domain.CorrectionFields.ValueShape;
 import com.toadzip.backend.correction.apply.domain.CorrectionSelections;
+import com.toadzip.backend.correction.apply.domain.CorrectionSelections.ItemChange;
 import com.toadzip.backend.correction.apply.domain.CorrectionSelections.Kind;
-import com.toadzip.backend.correction.apply.domain.CorrectionWarnings;
-import com.toadzip.backend.correction.apply.domain.UnresolvedPaths;
+import com.toadzip.backend.correction.apply.domain.PdfCorrection;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Apply;
-import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.AttachmentChange;
-import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Change;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Event;
-import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.EventChange;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Preview;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Request;
+import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Selection;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Workspace;
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
@@ -53,9 +46,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @RequiredArgsConstructor
@@ -111,12 +103,10 @@ public class AnnouncementJsonCorrectionService {
         if (supplyApply != null) {
             written = supplies.writeWithoutHistory(id, plan.supply(), supplyApply, actor);
         }
-        // 값이 같은 주택형도 반영한 공고 게시 시각을 남겨야 더 이른 공고가 나중에 값을 되돌리지 않는다.
-        if (!request.housingTypeValues().isEmpty()) {
-            housingTypes.apply(announcement, plan.metadata().postedDate(), plan.supply(), request.housingTypeValues(), written, actor);
-        }
+        // 값이 같은 주택형도 반영한 공고 게시 시각을 남겨야 더 이른 공고가 나중에 값을 되돌리지 않는다. 공고 값이 없으면 아무것도 쓰지 않는다.
+        housingTypes.apply(announcement, plan.metadata().postedDate(), plan.supply(), request.housingTypeValues(), written, actor);
         if (!plan.preview().fields().isEmpty()) {
-            announcement.reviseByAdmin(incoming(announcement, plan.metadata()), clock.instant());
+            announcement.reviseByAdmin(plan.metadata().basics(), clock.instant());
         }
         complexNames.apply(plan.renames(), id, actor);
         announcement.recordAdminChange(clock.instant());
@@ -145,7 +135,7 @@ public class AnnouncementJsonCorrectionService {
     }
 
     /**
-     * 공고문과 지금 값이 같다고 확인한 보정. 값은 쓰지 않지만 공고문으로 확인한 것은 적용과 같다: 남은 정제·보강 실패를 해결하고,
+     * 공고문과 지금 값이 같다고 확인한 보정. 값은 쓰지 않지만 공고문으로 확인한 것은 적용과 같다: 관리자 저장 시각과
      * '변경 없음 확인' 이력을 한 건 남긴다. 그래야 같은 공고가 다시 확인 대상으로 돌아오지 않는다.
      * 확정 전 공고는 공급표가 비어 있어 같다고 확인해도 확정하지 않는다(공급정보는 계속 비어 보인다).
      */
@@ -168,129 +158,70 @@ public class AnnouncementJsonCorrectionService {
         if (!before.snapshotToken().equals(request.snapshotToken())) {
             throw new AdminDataConflictException("공고·공급정보·일정·첨부 또는 원천이 바뀌었습니다. 최신값을 다시 확인하세요.");
         }
-        validateDocument(request.document());
-        var unresolved = unresolvedPaths(request.document());
-        var fieldChanges = new ArrayList<Change>();
-        var metadata = metadata(before.detail().data(), request, new CorrectionFields(unresolved), fieldChanges);
-        find(id).validateAdminRevision(incoming(find(id), metadata));
+        var announcement = find(id);
+        var correction = PdfCorrection.of(document(request.document()), request.publish(), announcement.isPublished());
+        var fields = correction.fields().merge(request.fields(), map(before.detail().data()), map(request.document()));
+        var metadata = metadata(fields.after());
+        announcement.validateAdminRevision(metadata.basics());
         if (!before.supply().snapshotToken().equals(request.correction().snapshotToken())) {
             throw new AdminDataConflictException("공급정보가 바뀌었습니다. 다시 확인하세요.");
         }
         // PDF 보정은 공급표가 그대로여도 기본정보·일정 변경을 저장해야 하므로 공급표가 같으면 공급 미리보기를 비운다.
         var supplyPlan = supplies.plan(id, before.supply(), request.correction(), SupplySheetProtection.PDF);
         SupplyCorrection.Preview supply = supplyPlan.changed() ? supplies.preview(supplyPlan, request.correction()) : null;
-        var eventChanges = eventChanges(id, request, unresolved);
-        var attachmentChanges = attachmentChanges(id, request, unresolved);
+        var eventChanges = correction.selections(Kind.SCHEDULE).changes(request.document().schedules(),
+                choices(request.schedules()), this::validateSchedule, schedules.findAllByAnnouncementIdIn(List.of(id)),
+                AnnouncementSchedule::getId, this::scheduleData);
+        var attachmentChanges = correction.selections(Kind.ATTACHMENT).changes(request.document().attachments(),
+                choices(request.attachments()), this::validate, attachments.findAllByAnnouncementIdIn(List.of(id)),
+                AnnouncementAttachment::getId, this::attachmentData);
         var planned = supplyPlan.after();
         var typeWarnings = new ArrayList<String>();
         // 게시일도 이 저장에서 고칠 수 있으므로 고친 뒤의 게시일로 공고 순서를 판단한다.
         var postedDate = metadata.postedDate();
         var typeChanges = housingTypes.plan(postedDate, supplyPlan, request.housingTypeValues(), typeWarnings);
-        boolean publishes = request.publish() && !find(id).isPublished();
-        if (publishes) {
-            verifyLinkedToComplex(planned);
-        }
-        // 공고문과 지금 값이 같으면 거절하지 않고 '변경 없음'으로 끝낸다. 적용도 아무것도 쓰지 않는다(사용자 결정).
+        correction.verifyPublishable(() -> complexes.findAllById(planned.housingTypes().stream()
+                .map(SupplySheetView.HousingType::housingComplexId).filter(Objects::nonNull).collect(Collectors.toSet())));
         // 공고에 연결한 기존 단지의 이름을 공고의 단지명으로 맞춘다. 공고 값과 같은지 확인한 보정도 이름이 다르면 바꾼다.
         var renames = complexNames.plan(planned);
-        boolean unchanged = !publishes && supply == null && fieldChanges.isEmpty() && eventChanges.isEmpty()
-                && attachmentChanges.isEmpty() && typeChanges.isEmpty() && renames.isEmpty()
-                && !housingTypes.advancesObservation(postedDate, supplyPlan, request.housingTypeValues());
-        var warnings = CorrectionWarnings.of(find(id).isPublished(), publishes, before.detail().scheduleReviewed(),
-                complexNames.warnings(renames), unresolved);
-        String supplyToken = "";
-        if (supply != null) { supplyToken = supply.confirmationToken(); }
-        String token = hash(List.of(request, fieldChanges, eventChanges, attachmentChanges, supplyToken, typeChanges,
-                publishes, renames));
-        return new Prepared(before, metadata, supplyPlan, renames, new Preview(token, fieldChanges, supply,
-                eventChanges, attachmentChanges, typeChanges, List.copyOf(typeWarnings), warnings, publishes, unchanged));
+        var changes = new PdfCorrection.Changes(supply == null ? null : supply.confirmationToken(), fields.changes(),
+                eventChanges, attachmentChanges, typeChanges, renames);
+        // 공고문과 지금 값이 같으면 거절하지 않고 '변경 없음'으로 끝낸다. 적용도 아무것도 쓰지 않는다(사용자 결정).
+        boolean unchanged = correction.unchanged(changes,
+                housingTypes.advancesObservation(postedDate, supplyPlan, request.housingTypeValues()));
+        var warnings = correction.warnings(before.detail().scheduleReviewed(), complexNames.warnings(renames));
+        String token = hash(correction.confirmationContents(request, changes));
+        return new Prepared(before, metadata, supplyPlan, renames, new Preview(token, fields.changes(), supply,
+                eventChanges, attachmentChanges, typeChanges, List.copyOf(typeWarnings), warnings,
+                correction.publishes(), unchanged));
     }
 
-    private void validateDocument(AdminAnnouncementImportRequest document) {
-        CorrectionDocument.verify(document.schemaVersion(), document.source() != null, document.schedules(),
-                document.attachments(), document.unresolvedFields(),
-                () -> importJson.isWithinSizeLimit(importJson.serialize(document)));
+    private PdfCorrection.Document document(AdminAnnouncementImportRequest document) {
+        List<String> unresolved = document.unresolvedFields() == null ? null : document.unresolvedFields().stream()
+                .map(field -> field == null ? null : field.path()).toList();
+        return new PdfCorrection.Document(document.schemaVersion(), document.source() != null, document.schedules(),
+                document.attachments(), unresolved, () -> importJson.isWithinSizeLimit(importJson.serialize(document)));
     }
 
-    private static UnresolvedPaths unresolvedPaths(AdminAnnouncementImportRequest document) {
-        if (document.unresolvedFields() == null) { return new UnresolvedPaths(List.of()); }
-        return new UnresolvedPaths(document.unresolvedFields().stream()
-                .map(AnnouncementJsonCorrectionService::pathOf).toList());
-    }
-
-    private static String pathOf(UnresolvedFieldRequest field) {
-        if (field == null) { return null; }
-        return field.path();
-    }
-
-    private AdminAnnouncementUpdateRequest metadata(AdminAnnouncementUpdateRequest current, Request request,
-            CorrectionFields fields, List<Change> differences) {
-        var after = (ObjectNode) json.valueToTree(current);
-        var document = json.valueToTree(request.document());
-        for (String field : request.fields()) {
-            var value = at(document, fields.inputPath(field));
-            fields.verifyReadable(field, shape(value));
-            var previous = at(after, field);
-            if (!previous.equals(value)) { differences.add(new Change(field, previous, value)); }
-            put(after, field, value);
-        }
-        var result = json.treeToValue(after, AdminAnnouncementUpdateRequest.class);
+    /** 지금 기본정보에 고른 항목을 합친 값. 요청 DTO의 검증(필수값·길이)을 다시 본다. */
+    private AdminAnnouncementUpdateRequest metadata(Map<String, Object> merged) {
+        var result = json.convertValue(merged, AdminAnnouncementUpdateRequest.class);
         validate(result);
         return result;
     }
 
-    private static ValueShape shape(JsonNode value) {
-        if (value.isMissingNode() || value.isNull()) { return ValueShape.MISSING; }
-        if (value.isArray()) { return ValueShape.LIST; }
-        if (value.isValueNode()) { return ValueShape.SINGLE; }
-        return ValueShape.OBJECT;
+    private Map<String, Object> map(Object value) {
+        return json.convertValue(value, VALUES);
     }
 
-    private JsonNode at(JsonNode node, String path) {
-        for (var key : path.split("\\.")) { node = node.path(key); }
-        return node;
+    private static List<CorrectionSelections.Choice> choices(List<Selection> selections) {
+        return selections.stream().map(selection -> new CorrectionSelections.Choice(selection.inputIndex(),
+                selection.existingId())).toList();
     }
 
-    private void put(ObjectNode root, String path, JsonNode value) {
-        var parts = path.split("\\.");
-        if (parts.length == 1) { root.set(path, value); return; }
-        var child = root.get(parts[0]);
-        if (!(child instanceof ObjectNode)) { child = root.putObject(parts[0]); }
-        ((ObjectNode) child).set(parts[1], value);
-    }
-
-    private List<EventChange> eventChanges(long id, Request request, UnresolvedPaths unresolved) {
-        var known = schedules.findAllByAnnouncementIdIn(List.of(id));
-        var selections = new CorrectionSelections(Kind.SCHEDULE, unresolved);
-        var result = new ArrayList<EventChange>();
-        for (var selection : request.schedules()) {
-            var value = selections.input(request.document().schedules(), selection.inputIndex());
-            validate(value);
-            AnnouncementSchedule.validatePeriod(value.startAt(), value.endAt());
-            ScheduleRequest previous = null;
-            if (selection.existingId() != null) {
-                previous = scheduleData(selections.existing(known, AnnouncementSchedule::getId, selection.existingId()));
-            }
-            if (!value.equals(previous)) { result.add(new EventChange(selection.inputIndex(), selection.existingId(), previous, value)); }
-        }
-        return result;
-    }
-
-    private List<AttachmentChange> attachmentChanges(long id, Request request, UnresolvedPaths unresolved) {
-        var known = attachments.findAllByAnnouncementIdIn(List.of(id));
-        var selections = new CorrectionSelections(Kind.ATTACHMENT, unresolved);
-        var result = new ArrayList<AttachmentChange>();
-        for (var selection : request.attachments()) {
-            var value = selections.input(request.document().attachments(), selection.inputIndex());
-            validate(value);
-            AttachmentRequest previous = null;
-            if (selection.existingId() != null) {
-                var old = selections.existing(known, AnnouncementAttachment::getId, selection.existingId());
-                previous = new AttachmentRequest(old.getFileName(), old.getFileType(), old.getFileUrl());
-            }
-            if (!value.equals(previous)) { result.add(new AttachmentChange(selection.inputIndex(), selection.existingId(), previous, value)); }
-        }
-        return result;
+    private void validateSchedule(ScheduleRequest value) {
+        validate(value);
+        AnnouncementSchedule.validatePeriod(value.startAt(), value.endAt());
     }
 
     private void validate(Object value) {
@@ -298,22 +229,6 @@ public class AnnouncementJsonCorrectionService {
         if (!errors.isEmpty()) {
             throw new IllegalArgumentException(errors.stream().map(error -> error.getPropertyPath() + ": "
                     + error.getMessage()).sorted().collect(Collectors.joining(" / ")));
-        }
-    }
-
-    private Announcement incoming(Announcement stored, AdminAnnouncementUpdateRequest request) {
-        return Announcement.create(stored.getSourceAnnouncementIdentifier(), null, null, request.name(),
-                AnnouncementPublicationType.ORIGINAL, request.rentalType(), request.recruitmentType(), request.agencyCode(),
-                request.postedDate(), request.applicationStartDate(), request.applicationEndDate(),
-                request.winnerAnnouncementDate(), request.originalUrl(), null, 0, request.places());
-    }
-
-    /** 남는 주택형이 이을 단지로 공개 조건({@link Announcement#confirmsComplex})을 미리 본다. */
-    private void verifyLinkedToComplex(SupplySheetView planned) {
-        var complexIds = planned.housingTypes().stream().map(SupplySheetView.HousingType::housingComplexId)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        if (!Announcement.confirmsComplex(complexes.findAllById(complexIds))) {
-            throw new IllegalArgumentException("공개하려면 주택형을 삭제되지 않은 단지에 연결해야 합니다.");
         }
     }
 
@@ -328,7 +243,7 @@ public class AnnouncementJsonCorrectionService {
         events.publishEvent(new AnnouncementPublished(announcement));
     }
 
-    private void writeEvents(Announcement announcement, List<EventChange> planned) {
+    private void writeEvents(Announcement announcement, List<ItemChange<ScheduleRequest>> planned) {
         var current = schedules.findAllByAnnouncement(announcement);
         int order = current.stream().mapToInt(AnnouncementSchedule::getDisplayOrder).max().orElse(-1) + 1;
         for (var change : planned) {
@@ -338,7 +253,7 @@ public class AnnouncementJsonCorrectionService {
         }
     }
 
-    private void writeAttachments(Announcement announcement, List<AttachmentChange> planned) {
+    private void writeAttachments(Announcement announcement, List<ItemChange<AttachmentRequest>> planned) {
         var current = attachments.findAllByAnnouncement(announcement);
         int order = current.stream().mapToInt(AnnouncementAttachment::getDisplayOrder).max().orElse(-1) + 1;
         for (var change : planned) {
@@ -352,8 +267,12 @@ public class AnnouncementJsonCorrectionService {
         return new ScheduleRequest(event.getScheduleType(), event.getName(), event.getStartAt(), event.getEndAt());
     }
 
+    private AttachmentRequest attachmentData(AnnouncementAttachment attachment) {
+        return new AttachmentRequest(attachment.getFileName(), attachment.getFileType(), attachment.getFileUrl());
+    }
+
     private AnnouncementSchedule eventFor(Announcement announcement, List<AnnouncementSchedule> current,
-            EventChange change, int order) {
+            ItemChange<ScheduleRequest> change, int order) {
         if (change.existingId() != null) {
             return current.stream().filter(item -> item.getId().equals(change.existingId())).findFirst().orElseThrow();
         }
@@ -363,7 +282,7 @@ public class AnnouncementJsonCorrectionService {
     }
 
     private AnnouncementAttachment attachmentFor(Announcement announcement, List<AnnouncementAttachment> current,
-            AttachmentChange change, int order) {
+            ItemChange<AttachmentRequest> change, int order) {
         if (change.existingId() != null) {
             return current.stream().filter(item -> item.getId().equals(change.existingId())).findFirst().orElseThrow();
         }
@@ -377,6 +296,8 @@ public class AnnouncementJsonCorrectionService {
         if (value.isAdminDeleted()) { throw new AdminDataConflictException("휴지통의 공고는 복구 후 갱신하세요."); }
         return value;
     }
+
+    private static final TypeReference<Map<String, Object>> VALUES = new TypeReference<>() { };
 
     private String hash(Object value) { return importJson.hash(json.writeValueAsString(value)); }
     private record Prepared(Workspace before, AdminAnnouncementUpdateRequest metadata, SupplySheetPlan supply,

@@ -169,38 +169,22 @@ public class Announcement {
     @OrderColumn(name = "display_order")
     private List<ReceptionPlace> receptionPlaces = new ArrayList<>();
 
+    /** 기본정보(basics)는 만들 때 이미 검증했다. 여기서는 원천 식별자·상태·개정 연결과 조회수·경쟁률만 본다. */
     private Announcement(
             String sourceAnnouncementIdentifier,
             String previousSourceAnnouncementIdentifier,
             Announcement previousAnnouncement,
-            String name,
             AnnouncementPublicationType status,
-            RentalType supplyType,
-            RecruitmentType recruitmentType,
-            AgencyCode provider,
-            LocalDate postedDate,
-            LocalDate applicationStartDate,
-            LocalDate applicationEndDate,
-            LocalDate winnerAnnouncementDate,
-            String originalUrl,
+            AnnouncementBasics basics,
             String correctionCancellationReason,
             long viewCount,
             BigDecimal actualCompetitionRate,
-            BigDecimal predictedCompetitionRate,
-            List<ReceptionPlace> receptionPlaces
+            BigDecimal predictedCompetitionRate
     ) {
         validateNotBlank(sourceAnnouncementIdentifier, "원천 공고 식별자");
         SourceKey.parse(sourceAnnouncementIdentifier);
-        validateNotBlank(name, "공고명");
         validateRequired(status, "공고 상태");
         validateRevisionLink(status, previousAnnouncement);
-        validateRequired(supplyType, "공급유형");
-        validateRequired(recruitmentType, "모집유형");
-        validateRequired(provider, "공급기관");
-        validateRequired(postedDate, "게시일");
-        ApplicationSchedule schedule = ApplicationSchedule.complete(applicationStartDate, applicationEndDate,
-                winnerAnnouncementDate);
-        validateNotBlank(originalUrl, "원문 URL");
         validateNonNegative(viewCount, "조회수");
         validateNonNegativeIfPresent(actualCompetitionRate, "실제 경쟁률");
         validateNonNegativeIfPresent(predictedCompetitionRate, "예상 경쟁률");
@@ -208,19 +192,19 @@ public class Announcement {
         this.followedSource = FollowedSource.of(SourceKey.parse(sourceAnnouncementIdentifier));
         this.previousSourceAnnouncementIdentifier = previousSourceAnnouncementIdentifier;
         this.previousAnnouncement = previousAnnouncement;
-        this.name = name;
+        this.name = basics.name();
         this.status = status;
-        this.supplyType = supplyType;
-        this.recruitmentType = recruitmentType;
-        this.provider = provider;
-        this.postedDate = postedDate;
-        this.applicationSchedule = schedule;
-        this.originalUrl = originalUrl;
+        this.supplyType = basics.supplyType();
+        this.recruitmentType = basics.recruitmentType();
+        this.provider = basics.provider();
+        this.postedDate = basics.postedDate();
+        this.applicationSchedule = basics.schedule();
+        this.originalUrl = basics.originalUrl();
         this.correctionCancellationReason = correctionCancellationReason;
         this.viewCount = viewCount;
         this.actualCompetitionRate = actualCompetitionRate;
         this.predictedCompetitionRate = predictedCompetitionRate;
-        this.receptionPlaces = receptionPlaces == null ? new ArrayList<>() : new ArrayList<>(receptionPlaces);
+        this.receptionPlaces = new ArrayList<>(basics.receptionPlaces());
     }
 
     /** 접수처 목록(공고문 순서). 바꾸려면 {@link #reviseByAdmin}을 쓴다. */
@@ -228,7 +212,7 @@ public class Announcement {
         return List.copyOf(receptionPlaces);
     }
 
-    public static Announcement create(
+    static Announcement create(
             String sourceAnnouncementIdentifier,
             String previousSourceAnnouncementIdentifier,
             Announcement previousAnnouncement,
@@ -246,26 +230,9 @@ public class Announcement {
             long viewCount,
             List<ReceptionPlace> receptionPlaces
     ) {
-        return new Announcement(
-                sourceAnnouncementIdentifier,
-                previousSourceAnnouncementIdentifier,
-                previousAnnouncement,
-                name,
-                status,
-                supplyType,
-                recruitmentType,
-                provider,
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                winnerAnnouncementDate,
-                originalUrl,
-                correctionCancellationReason,
-                viewCount,
-                null,
-                null,
-                receptionPlaces
-        );
+        return create(sourceAnnouncementIdentifier, previousSourceAnnouncementIdentifier, previousAnnouncement, name, status,
+                supplyType, recruitmentType, provider, postedDate, applicationStartDate, applicationEndDate,
+                winnerAnnouncementDate, originalUrl, correctionCancellationReason, viewCount, null, null, receptionPlaces);
     }
 
     /**
@@ -275,12 +242,12 @@ public class Announcement {
     public static Announcement createUnconfirmed(String sourceAnnouncementIdentifier, String name, AgencyCode provider,
             LocalDate postedDate, String originalUrl) {
         Announcement announcement = new Announcement();
-        announcement.validateNotBlank(sourceAnnouncementIdentifier, "원천 공고 식별자");
+        validateNotBlank(sourceAnnouncementIdentifier, "원천 공고 식별자");
         SourceKey key = SourceKey.parse(sourceAnnouncementIdentifier);
-        announcement.validateNotBlank(name, "공고명");
-        announcement.validateRequired(provider, "공급기관");
-        announcement.validateRequired(postedDate, "게시일");
-        announcement.validateNotBlank(originalUrl, "원문 URL");
+        validateNotBlank(name, "공고명");
+        validateRequired(provider, "공급기관");
+        validateRequired(postedDate, "게시일");
+        validateNotBlank(originalUrl, "원문 URL");
         announcement.sourceAnnouncementIdentifier = sourceAnnouncementIdentifier;
         announcement.followedSource = FollowedSource.of(key);
         announcement.name = name;
@@ -301,6 +268,16 @@ public class Announcement {
         return announcement;
     }
 
+    /**
+     * 관리자가 등록한 공고. 등록은 공고 공급표(정본)를 쓰므로 확정·공개 상태로 만든다. 저장 전에 확정해 등록 직후 버전이 0으로 남는다.
+     */
+    public static Announcement register(String sourceAnnouncementIdentifier, AnnouncementBasics basics, Instant now) {
+        Announcement announcement = new Announcement(sourceAnnouncementIdentifier, null, null,
+                AnnouncementPublicationType.ORIGINAL, basics, null, 0, null, null);
+        announcement.confirmSupply(now);
+        return announcement;
+    }
+
     // ---- 공고 자체: 수명주기와 공개 ----
 
     public boolean isPublished() {
@@ -318,7 +295,7 @@ public class Announcement {
     }
 
     /** 공개 공고가 반드시 가져야 하는 접수·발표 일정과 공급·모집유형을 모두 가졌는지 본다. */
-    public boolean hasPublishRequirements() {
+    private boolean hasPublishRequirements() {
         return schedule().isComplete() && supplyType != null && recruitmentType != null;
     }
 
@@ -590,9 +567,11 @@ public class Announcement {
         lifecycle = lifecycle.confirmed();
     }
 
-    public void confirmApplicationPeriod(LocalDate start, LocalDate end) {
+    /** 관리자가 단지·순위별 접수 일정을 확인해 접수 기간을 정했다. 확인한 기간은 원천과 관리자 기본정보 수정이 바꾸지 않는다. */
+    public void confirmApplicationPeriod(LocalDate start, LocalDate end, Instant now) {
         schedule().confirmPeriod(start, end);
         adminCorrection.confirmApplicationSchedule();
+        adminCorrection.recordAdminChange(now);
     }
 
     /**
@@ -644,11 +623,12 @@ public class Announcement {
         adminCorrection.recordAdminChange(now);
     }
 
-    public void validateAdminRevision(Announcement incoming) {
+    /** 관리자 기본정보 수정을 받을 수 있는지 본다. 미리보기가 값을 바꾸지 않고 같은 거절을 먼저 보일 때도 쓴다. */
+    public void validateAdminRevision(AnnouncementBasics incoming) {
         if (adminDeleted) {
             throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");
         }
-        if (followedSource.isConfirmed() && incoming.provider != provider) {
+        if (followedSource.isConfirmed() && incoming.provider() != provider) {
             throw new IllegalArgumentException("원천 확인된 공고의 공급기관은 변경할 수 없습니다.");
         }
         if (adminCorrection.protectsSchedule() && !schedule().samePeriodAs(incoming.schedule())) {
@@ -660,16 +640,16 @@ public class Announcement {
      * 관리자 보정 값으로 기본정보를 바꾼다. 고친 공고는 확정 상태가 되어 원천이 더는 덮지 않는다. 미확정 공고의 공개는 단지를 확인한 PDF
      * 보정에서 {@link #publish}로 한다.
      */
-    public void reviseByAdmin(Announcement incoming, Instant now) {
+    public void reviseByAdmin(AnnouncementBasics incoming, Instant now) {
         validateAdminRevision(incoming);
-        name = incoming.name;
-        supplyType = incoming.supplyType;
-        recruitmentType = incoming.recruitmentType;
-        provider = incoming.provider;
-        postedDate = incoming.postedDate;
+        name = incoming.name();
+        supplyType = incoming.supplyType();
+        recruitmentType = incoming.recruitmentType();
+        provider = incoming.provider();
+        postedDate = incoming.postedDate();
         schedule().replaceWith(incoming.schedule());
-        originalUrl = incoming.originalUrl;
-        replaceReceptionPlaces(incoming.receptionPlaces);
+        originalUrl = incoming.originalUrl();
+        replaceReceptionPlaces(incoming.receptionPlaces());
         adminCorrection.reviseBasicInfo(now);
         sourceObservation.clearReview();
         lifecycle = lifecycle.confirmed();
@@ -677,14 +657,15 @@ public class Announcement {
 
     /** 관리되는 목록을 바꾸지 않고 내용만 갈아 끼운다(Hibernate가 추적하는 컬렉션을 유지한다). */
     private void replaceReceptionPlaces(List<ReceptionPlace> incoming) {
-        if (incoming == receptionPlaces) {
-            return;
-        }
         List<ReceptionPlace> copy = List.copyOf(incoming);
         receptionPlaces.clear();
         receptionPlaces.addAll(copy);
     }
 
+    /**
+     * 모든 값을 정해 공고를 만든다. 운영 코드는 {@link #register}·{@link #createFromSource}로 만들고, 이 팩토리는 이전 공고·경쟁률처럼
+     * 다른 흐름이 정하는 값까지 한 번에 갖춘 공고가 필요한 테스트 픽스처가 쓴다.
+     */
     public static Announcement create(
             String sourceAnnouncementIdentifier,
             String previousSourceAnnouncementIdentifier,
@@ -705,29 +686,14 @@ public class Announcement {
             BigDecimal predictedCompetitionRate,
             List<ReceptionPlace> receptionPlaces
     ) {
-        return new Announcement(
-                sourceAnnouncementIdentifier,
-                previousSourceAnnouncementIdentifier,
-                previousAnnouncement,
-                name,
-                status,
-                supplyType,
-                recruitmentType,
-                provider,
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                winnerAnnouncementDate,
-                originalUrl,
-                correctionCancellationReason,
-                viewCount,
-                actualCompetitionRate,
-                predictedCompetitionRate,
-                receptionPlaces
-        );
+        var basics = new AnnouncementBasics(name, supplyType, recruitmentType, provider, postedDate, applicationStartDate,
+                applicationEndDate, winnerAnnouncementDate, originalUrl, receptionPlaces);
+        return new Announcement(sourceAnnouncementIdentifier, previousSourceAnnouncementIdentifier, previousAnnouncement,
+                status, basics, correctionCancellationReason, viewCount, actualCompetitionRate, predictedCompetitionRate);
     }
 
-    public static Announcement create(
+    /** 저장 값 글자로 만든다. 같은 패키지의 검증 테스트가 기존 저장 값과 잘못된 값을 넣어 본다. */
+    static Announcement create(
             String sourceAnnouncementIdentifier,
             String previousSourceAnnouncementIdentifier,
             Announcement previousAnnouncement,
@@ -765,55 +731,13 @@ public class Announcement {
         );
     }
 
-    public static Announcement create(
-            String sourceAnnouncementIdentifier,
-            String previousSourceAnnouncementIdentifier,
-            Announcement previousAnnouncement,
-            String name,
-            String status,
-            String supplyType,
-            String recruitmentType,
-            String provider,
-            LocalDate postedDate,
-            LocalDate applicationStartDate,
-            LocalDate applicationEndDate,
-            LocalDate winnerAnnouncementDate,
-            String originalUrl,
-            String correctionCancellationReason,
-            long viewCount,
-            BigDecimal actualCompetitionRate,
-            BigDecimal predictedCompetitionRate,
-            List<ReceptionPlace> receptionPlaces
-    ) {
-        return create(
-                sourceAnnouncementIdentifier,
-                previousSourceAnnouncementIdentifier,
-                previousAnnouncement,
-                name,
-                AnnouncementPublicationType.fromStoredValue(status),
-                RentalType.fromStoredValue(supplyType),
-                RecruitmentType.fromStoredValue(recruitmentType),
-                AgencyCode.fromStoredValue(provider),
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                winnerAnnouncementDate,
-                originalUrl,
-                correctionCancellationReason,
-                viewCount,
-                actualCompetitionRate,
-                predictedCompetitionRate,
-                receptionPlaces
-        );
-    }
-
-    private void validateNotBlank(String value, String fieldName) {
+    static void validateNotBlank(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(fieldName + "은 필수다.");
         }
     }
 
-    private void validateRequired(Object value, String fieldName) {
+    static void validateRequired(Object value, String fieldName) {
         if (value == null) {
             throw new IllegalArgumentException(fieldName + "은 필수다.");
         }

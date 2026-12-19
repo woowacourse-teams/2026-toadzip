@@ -1,8 +1,10 @@
 package com.toadzip.backend.correction.apply.domain;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -30,6 +32,12 @@ public final class CorrectionSelections {
         }
     }
 
+    /** 요청이 고른 JSON 항목 번호와 그 항목으로 바꿀 기존 항목 ID. 기존 항목이 없으면 새 항목으로 더한다. */
+    public record Choice(int inputIndex, Long existingId) { }
+
+    /** 값이 바뀌는 고른 항목. before는 기존 항목의 지금 값이고 새 항목이면 null이다. */
+    public record ItemChange<V>(int inputIndex, Long existingId, V before, V after) { }
+
     private final Kind kind;
     private final UnresolvedPaths unresolved;
     private final Set<Integer> inputs = new HashSet<>();
@@ -47,6 +55,24 @@ public final class CorrectionSelections {
         }
         unresolved.verifyResolved(kind.inputPath + "[" + index + "]", kind.unresolved);
         return values.get(index);
+    }
+
+    /**
+     * 고른 항목마다 JSON 값(inputs)과 기존 항목(known)을 짝지어 값이 바뀌는 것만 고른 순서대로 돌려준다. 항목마다 JSON 값을 고르고
+     * verify로 확인한 뒤 기존 항목을 찾는다. 같은 JSON 항목이나 같은 기존 항목을 두 번 고르면 거절한다.
+     */
+    public <V, E> List<ItemChange<V>> changes(List<V> inputs, List<Choice> choices, Consumer<V> verify, List<E> known,
+            Function<E, Long> idOf, Function<E, V> valueOf) {
+        List<ItemChange<V>> result = new ArrayList<>();
+        for (Choice choice : choices) {
+            V value = input(inputs, choice.inputIndex());
+            verify.accept(value);
+            V previous = choice.existingId() == null ? null : valueOf.apply(existing(known, idOf, choice.existingId()));
+            if (!value.equals(previous)) {
+                result.add(new ItemChange<>(choice.inputIndex(), choice.existingId(), previous, value));
+            }
+        }
+        return List.copyOf(result);
     }
 
     /** 고른 기존 항목. 공고의 지금 항목(known) 중에 없거나 이미 고른 항목이면 거절한다. */

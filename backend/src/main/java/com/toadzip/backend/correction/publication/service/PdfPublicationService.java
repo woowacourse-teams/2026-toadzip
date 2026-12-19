@@ -9,8 +9,8 @@ import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttach
 import com.toadzip.backend.announcement.attachment.service.AnnouncementAttachmentService;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.correction.apply.domain.CorrectionFields;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Apply;
-import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Change;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Preview;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Request;
 import com.toadzip.backend.correction.apply.service.AnnouncementJsonCorrectionService;
@@ -302,16 +302,10 @@ public class PdfPublicationService {
         }
     }
 
-    /** 미리보기의 기본정보 변경을 기존 값이 비었는지와 기존 글자 값으로 읽는다. 기존 값은 공고 JSON의 값이다. */
-    private static FieldChange fieldChange(Change change) {
-        if (!(change.before() instanceof JsonNode before)) {
-            return new FieldChange(change.field(), change.before() == null, null);
-        }
-        boolean empty = before.isNull() || before.isMissingNode() || before.isArray() && before.isEmpty();
-        String text = null;
-        if (before.isString()) {
-            text = before.asString();
-        }
+    /** 미리보기의 기본정보 변경을 기존 값이 비었는지와 기존 글자 값으로 읽는다. 기존 값은 지금 기본정보를 옮긴 Map·List·글자다. */
+    private static FieldChange fieldChange(CorrectionFields.FieldChange change) {
+        boolean empty = change.before() == null || change.before() instanceof List<?> list && list.isEmpty();
+        String text = change.before() instanceof String value ? value : null;
         return new FieldChange(change.field(), empty, text);
     }
 
