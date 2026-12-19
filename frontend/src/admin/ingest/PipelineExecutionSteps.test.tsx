@@ -230,8 +230,9 @@ it.each(['SH', 'GH'] as const)('%s 수집·정제의 정제 실패 원천은 해
   fireEvent.click(screen.getByRole('button', { name: `${agency} 공고 수집·정제 실패` }))
   expect(screen.getByRole('link', { name: `${agency}:100` })).toHaveAttribute('href',
     `/admin/sources?category=${agency}_ANNOUNCEMENT&keyword=${agency}%3A100`)
+  // 수집·정제 단계의 실패는 원천 요청 실패와 정제 실패 둘 다라 분류를 좁히지 않는다.
   expect(screen.getByRole('link', { name: '실패 대상 확인' })).toHaveAttribute('href',
-    '/admin/failures?domain=announcement&category=collection&executionId=run-1')
+    '/admin/failures?domain=announcement&category=all&executionId=run-1')
 })
 it.each(['SH', 'GH'] as const)('%s의 정제 연결 전 성공 이력은 수행했던 수집 한 단계만 보여 준다', agency => {
   show(execution({ type: `${agency}_ANNOUNCEMENT_COLLECTION`, status: 'COMPLETED', currentStepName: null,

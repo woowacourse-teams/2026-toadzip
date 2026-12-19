@@ -30,8 +30,9 @@ export function PipelineExecutionSteps({ execution, onStop, stopping = false, on
   const failure = execution.failure?.stepName === selectedName ? execution.failure : null
   const report = partial?.report ?? failure?.serverResponse ?? skipped?.serverResponse ?? completed?.report
   const refinementFailures = refinementFailuresOf(report)
-  // 실패 검토가 실행별로 보여 주는 단계 실패는 수집뿐이다. 지원을 끝낸 정제·보강·등록 단계는 남은 실패 기록이 없다.
-  const collectionStep = selected?.startsWith('COLLECT_') ?? false
+  // 실패 검토가 실행별로 보여 주는 단계 실패는 수집과 수집에 붙은 기관 공고 정제뿐이다. 지원을 끝낸 정제·보강·등록 단계는 남은
+  // 실패 기록이 없다. 수집·정제 단계는 원천 요청 실패(collection)와 정제 실패(refinement)를 함께 남겨 둘 다 보여 준다.
+  const failureCategory = selected?.startsWith('COLLECT_REFINE_') ? 'all' : selected?.startsWith('COLLECT_') ? 'collection' : null
 
   return <article className={`${styles.execution} ${focused ? styles.focused : ''}`} aria-label="현재 작업 단계">
     <header className={styles.heading}><h3>{label}</h3>
@@ -74,7 +75,7 @@ export function PipelineExecutionSteps({ execution, onStop, stopping = false, on
       <header className={styles.heading}><h4>{selectedName}</h4><button type="button" onClick={() => setSelected(null)}>접기</button></header>
       <p>{failure?.message ?? skipped?.reason ?? (partial ? '일부 대상 처리에 실패했습니다. 상세 보고서와 실패 대상을 확인해 주세요.'
         : `단계 상태: ${states[stepState(execution, selected)][1]}`)}</p>
-      {(partial || failure || skipped) && collectionStep && <Link to={`/admin/failures?domain=${domain}&category=collection&executionId=${encodeURIComponent(execution.executionId ?? '')}`}>
+      {(partial || failure || skipped) && failureCategory && <Link to={`/admin/failures?domain=${domain}&category=${failureCategory}&executionId=${encodeURIComponent(execution.executionId ?? '')}`}>
         실패 대상 확인</Link>}
       {boardRefinement && board && (partial || failure || skipped) && (legacyBoardRefinement || refinementFailures.length > 0) && <>
         <p>실패한 원천을 확인한 뒤 위의 {board} 공고 수집을 다시 실행하세요. 저장된 원천을 다시 정제하며 관리자 보정값은 유지합니다.</p>
