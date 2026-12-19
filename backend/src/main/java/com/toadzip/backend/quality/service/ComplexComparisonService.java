@@ -1,8 +1,6 @@
 package com.toadzip.backend.quality.service;
 
-import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
-import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.quality.domain.ComplexComparisonLink;
 import com.toadzip.backend.quality.domain.ComplexComparisonSourceType;
@@ -17,6 +15,7 @@ import com.toadzip.backend.housing.exception.AdminHousingComplexNotFoundExceptio
 import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.quality.repository.ComplexComparisonLinkRepository;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
+import com.toadzip.backend.housing.service.ComplexChangeHistory;
 import com.toadzip.backend.ingest.myhome.collection.complex.repository.MyHomeComplexSourceReader;
 import com.toadzip.backend.ingest.myhome.mapping.repository.MyHomeComplexLinkRepository;
 import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeComplexSourceCode;
@@ -47,21 +46,21 @@ public class ComplexComparisonService {
     private final MyHomeComplexLinkRepository mappingLinks;
     private final MyHomeComplexSourceReader myHome;
     private final IngestSourceQueryRepository sources;
-    private final AdminDataChangeRepository changes;
+    private final ComplexChangeHistory history;
     private final RegionCodeResolver regions;
     private final ObjectMapper json;
     private final Clock clock;
 
     public ComplexComparisonService(HousingComplexRepository complexes, ComplexComparisonLinkRepository comparisonLinks,
             MyHomeComplexLinkRepository mappingLinks, MyHomeComplexSourceReader myHome,
-            IngestSourceQueryRepository sources, AdminDataChangeRepository changes, RegionCodeResolver regions,
+            IngestSourceQueryRepository sources, ComplexChangeHistory history, RegionCodeResolver regions,
             ObjectMapper json, Clock clock) {
         this.complexes = complexes;
         this.comparisonLinks = comparisonLinks;
         this.mappingLinks = mappingLinks;
         this.myHome = myHome;
         this.sources = sources;
-        this.changes = changes;
+        this.history = history;
         this.regions = regions;
         this.json = json;
         this.clock = clock;
@@ -88,7 +87,7 @@ public class ComplexComparisonService {
         comparisonLinks.saveAndFlush(new ComplexComparisonLink(id, request.category(), request.sourceKey(),
                 request.evidenceNote(), actor, clock.instant()));
         var after = response(complex);
-        record(id, "LINK_COMPARISON_SOURCE", actor, Map.of("sources", before.sources()), Map.of(
+        history.record(id, "LINK_COMPARISON_SOURCE", actor, Map.of("sources", before.sources()), Map.of(
                 "sources", after.sources(), "note", request.evidenceNote()));
         return after;
     }
@@ -104,7 +103,7 @@ public class ComplexComparisonService {
         comparisonLinks.delete(link);
         comparisonLinks.flush();
         var after = response(complex);
-        record(id, "UNLINK_COMPARISON_SOURCE", actor, Map.of("sources", before.sources()),
+        history.record(id, "UNLINK_COMPARISON_SOURCE", actor, Map.of("sources", before.sources()),
                 Map.of("sources", after.sources(), "note", request.evidenceNote()));
         return after;
     }
@@ -139,7 +138,7 @@ public class ComplexComparisonService {
         Map<String, Object> recorded = new LinkedHashMap<>(json.convertValue(after.current(),
                 new TypeReference<Map<String, Object>>() { }));
         recorded.put("comparisonEvidence", Map.of("note", request.evidenceNote(), "sources", before.sources()));
-        record(id, "UPDATE_COMPARED", actor, before.current(), recorded);
+        history.record(id, "UPDATE_COMPARED", actor, before.current(), recorded);
         return after;
     }
 
@@ -241,10 +240,5 @@ public class ComplexComparisonService {
                 && before.cityCountyDistrictCode().equals(after.cityCountyDistrictCode())
                 && before.latitude().compareTo(after.latitude()) == 0
                 && before.longitude().compareTo(after.longitude()) == 0;
-    }
-
-    private void record(long id, String action, String actor, Object before, Object after) {
-        changes.save(new AdminDataChange("COMPLEX", id, action, actor,
-                json.writeValueAsString(before), json.writeValueAsString(after)));
     }
 }

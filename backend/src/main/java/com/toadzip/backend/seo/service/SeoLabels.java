@@ -1,5 +1,6 @@
 package com.toadzip.backend.seo.service;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -12,12 +13,12 @@ final class SeoLabels {
     /** 지역·공급 유형 페이지를 여는 공급 유형. 프론트 지도 필터가 받는 값과 같다. */
     static final Map<String, String> RENTAL_TYPES = rentalTypes();
 
-    private static final Map<String, String> APPLICATION_STATUSES = Map.of(
-            "BEFORE_APPLICATION", "공고중",
-            "APPLYING", "접수중",
-            "CONDITIONAL", "조건부 접수",
-            "CLOSED", "접수마감",
-            "CANCELLED", "공고취소");
+    private static final Map<ApplicationStatus, String> APPLICATION_STATUSES = Map.of(
+            ApplicationStatus.BEFORE_APPLICATION, "공고중",
+            ApplicationStatus.APPLYING, "접수중",
+            ApplicationStatus.CONDITIONAL, "조건부 접수",
+            ApplicationStatus.CLOSED, "접수마감",
+            ApplicationStatus.CANCELLED, "공고취소");
 
     private static final Map<String, String> RECRUITMENT_TYPES = Map.of(
             "NEW", "입주자",
@@ -60,7 +61,7 @@ final class SeoLabels {
     }
 
     static Optional<String> applicationStatus(String code) {
-        return Optional.ofNullable(code).map(APPLICATION_STATUSES::get);
+        return ApplicationStatus.find(code).map(APPLICATION_STATUSES::get);
     }
 
     static Optional<String> recruitmentType(String code) {

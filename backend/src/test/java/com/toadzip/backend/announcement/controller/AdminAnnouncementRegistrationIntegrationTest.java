@@ -120,6 +120,9 @@ class AdminAnnouncementRegistrationIntegrationTest {
         SupplyRow supplyRow = supplyRowRepository.findById(supplyRowId).orElseThrow();
         assertAnnouncement(announcement);
         assertSupplyRow(supplyRow, announcementId, housingComplex.getId());
+        // 등록은 단지 주택형을 만들지 않는다(쓰기 잠금 없이 두는 근거, AdminWriteLockIntegrationTest).
+        assertEquals(0, notificationJdbc.queryForObject("SELECT count(*) FROM housing_types WHERE housing_complex_id = ?",
+                Integer.class, housingComplex.getId()));
         // 대상 구분 없는 모집수(20)는 공급표의 '전체' 칸 하나가 갖는다. 등록이 공급표를 직접 쓴다.
         assertEquals(List.of("전체:WINNER:20"), notificationJdbc.queryForList("""
                 SELECT t.label || ':' || q.kind || ':' || q.household_count

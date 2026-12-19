@@ -6,13 +6,12 @@ import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.HousingTypeChange;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.HousingTypeValue;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.TypeValues;
-import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
-import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingType.AnnouncementValues;
-import com.toadzip.backend.housing.domain.HousingTypeNames;
+import com.toadzip.backend.housing.domain.ComplexHousingTypes;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
+import com.toadzip.backend.housing.service.ComplexChangeHistory;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -35,7 +34,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * PDF 보정 저장에서 공고문의 주택형 이름·공급면적·세대수와 기본 보증금·월 임대료를 공고 주택형(신청형)이 고른 단지 주택형에 반영한다.
@@ -50,8 +48,7 @@ class AnnouncementHousingTypeWriter {
 
     private final HousingTypeRepository types;
     private final HousingComplexRepository complexes;
-    private final AdminDataChangeRepository changes;
-    private final ObjectMapper json;
+    private final ComplexChangeHistory history;
     private final Clock clock;
 
     /**
@@ -113,13 +110,13 @@ class AnnouncementHousingTypeWriter {
         var postedAt = postedAt(postedDate);
         for (var target : targets.entrySet()) {
             var type = target.getKey();
-            String before = json.writeValueAsString(data(announcement, postedDate, type));
+            var before = data(announcement, postedDate, type);
             if (!type.observeAnnouncement(target.getValue(), postedAt)) { continue; }
             var complex = locked.get(type.getHousingComplex().getId());
             complex.noteHousingTypeRevisionByAdmin(clock.instant());
             types.flush();
-            changes.save(new AdminDataChange("COMPLEX", complex.getId(), "UPDATE_HOUSING_TYPE_FROM_PDF",
-                    actor, before, json.writeValueAsString(data(announcement, postedDate, type))));
+            history.record(complex.getId(), "UPDATE_HOUSING_TYPE_FROM_PDF", actor, before,
+                    data(announcement, postedDate, type));
         }
     }
 
@@ -229,14 +226,14 @@ class AnnouncementHousingTypeWriter {
     }
 
     /**
-     * 공고 값의 이름이 같은 단지의 다른 주택형 이름({@link HousingTypeNames#sameType})과 같은지. 단지 주택타입은 이름으로 나누므로
-     * 이름을 바꿔 같은 이름 주택형이 둘이 되지 않게 이름만 반영하지 않는다.
+     * 공고 값의 이름이 같은 단지의 다른 주택형 이름과 같은지({@link ComplexHousingTypes#takesActiveName}). 단지 주택타입은 이름으로
+     * 나누므로 이름을 바꿔 같은 이름 주택형이 둘이 되지 않게 이름만 반영하지 않는다.
      */
     private boolean takenName(HousingType type, AnnouncementValues values) {
         String name = blankToNull(values.name());
-        if (name == null || HousingTypeNames.sameType(name, type.getExclusiveArea(), type.getName(), type.getExclusiveArea())) { return false; }
-        return types.findAllByHousingComplex(type.getHousingComplex()).stream()
-                .anyMatch(other -> !other.equals(type) && HousingTypeNames.sameType(other.getName(), other.getExclusiveArea(), name, type.getExclusiveArea()));
+        if (name == null) { return false; }
+        return ComplexHousingTypes.ofIncludingTrash(types.findAllIncludingTrashByHousingComplexId(type.getHousingComplex().getId()))
+                .takesActiveName(type, name);
     }
 
     private static AnnouncementValues withoutName(AnnouncementValues values) {

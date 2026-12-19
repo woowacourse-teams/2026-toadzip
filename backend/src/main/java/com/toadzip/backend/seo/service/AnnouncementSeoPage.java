@@ -1,6 +1,7 @@
 package com.toadzip.backend.seo.service;
 
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.dto.response.SupplyComplexResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import java.time.LocalDate;
@@ -50,11 +51,11 @@ final class AnnouncementSeoPage {
     }
 
     private String titleStatus() {
-        String status = name(announcement.applicationStatus());
-        if ("CANCELLED".equals(status)) {
+        var status = announcement.applicationStatus();
+        if (status == ApplicationStatus.CANCELLED) {
             return " (공고 취소)";
         }
-        if ("CLOSED".equals(status)) {
+        if (status == ApplicationStatus.CLOSED) {
             return " (접수 마감)";
         }
         String period = SeoAnnouncementPeriod.shortText(
