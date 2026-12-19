@@ -38,7 +38,8 @@ public enum ProfileField {
     IS_JOB_SEEKER(Type.BOOLEAN, Flow.ALWAYS, "취업준비생 여부", "BOOLEAN"),
     APPLICANT_OWNS_HOUSE(Type.BOOLEAN, Flow.ALWAYS, "본인 주택 소유 여부", "BOOLEAN"),
     APPLICANT_OWNS_CAR(Type.BOOLEAN, Flow.ALWAYS, "본인 자동차 소유 여부", "BOOLEAN"),
-    APPLICANT_CAR_VALUE(Type.MONEY, Flow.ALWAYS, "본인 차량 가격", "KRW", APPLICANT_OWNS_CAR),
+    APPLICANT_CAR_VALUE(Type.MONEY, Flow.ALWAYS, "본인 차량 가격", "KRW", APPLICANT_OWNS_CAR,
+            "자동차 없음과 차량 가격이 일치하지 않습니다."),
     APPLICANT_ASSETS(Type.MONEY, Flow.ALWAYS, "본인 자산", "KRW"),
     APPLICANT_MONTHLY_INCOME(Type.MONEY, Flow.ALWAYS, "본인 세전 월평균소득", "KRW_PER_MONTH"),
     FAMILY_TYPE(Type.FAMILY_TYPE, Flow.ALWAYS, "가족 형태", "CODE"),
@@ -54,19 +55,20 @@ public enum ProfileField {
     HAS_CHILDREN_OR_PREGNANCY(Type.BOOLEAN, Flow.WITH_FAMILY, "자녀 또는 임신 여부", "BOOLEAN"),
     /** 자녀가 없으면 0명이다. */
     CHILDREN_COUNT_INCLUDING_FETUS(Type.COUNT, Flow.WITH_FAMILY, "태아 포함 자녀 수", "PEOPLE",
-            HAS_CHILDREN_OR_PREGNANCY) {
+            HAS_CHILDREN_OR_PREGNANCY, "자녀 없음과 자녀 수가 일치하지 않습니다.") {
         @Override
         public Optional<FieldValue> absentValue() {
             return Optional.of(new FieldValue.Number(0));
         }
     },
     YOUNGEST_CHILD(Type.CHILD_DATE, Flow.WITH_FAMILY, "막내 생년월일 또는 출산예정일", "DATE_EVENT",
-            HAS_CHILDREN_OR_PREGNANCY),
+            HAS_CHILDREN_OR_PREGNANCY, "자녀 없음이면 막내 정보를 입력할 수 없습니다."),
     MARRIAGE_EVENT(Type.MARRIAGE_DATE, Flow.COUPLE, "혼인신고일 또는 예정일", "DATE_EVENT"),
     IS_DUAL_INCOME(Type.BOOLEAN, Flow.COUPLE, "맞벌이 여부", "BOOLEAN"),
     FAMILY_OWNS_HOUSE(Type.BOOLEAN, Flow.OPTIONAL_FAMILY, "본인 포함 가족 주택 소유 여부", "BOOLEAN"),
     FAMILY_OWNS_CAR(Type.BOOLEAN, Flow.OPTIONAL_FAMILY, "본인 포함 가족 자동차 소유 여부", "BOOLEAN"),
-    FAMILY_CAR_VALUE(Type.MONEY, Flow.OPTIONAL_FAMILY, "가족 차량 중 최고 가액", "KRW", FAMILY_OWNS_CAR),
+    FAMILY_CAR_VALUE(Type.MONEY, Flow.OPTIONAL_FAMILY, "가족 차량 중 최고 가액", "KRW", FAMILY_OWNS_CAR,
+            "자동차 없음과 차량 가격이 일치하지 않습니다."),
     FAMILY_TOTAL_ASSETS(Type.MONEY, Flow.OPTIONAL_FAMILY, "본인 포함 가족 총자산", "KRW"),
     PARENTS_MONTHLY_INCOME(Type.MONEY, Flow.PARENTS_EXCEPTION, "부모님 소득 합계", "KRW_PER_MONTH");
 
@@ -75,17 +77,19 @@ public enum ProfileField {
     private final String label;
     private final String unit;
     private final ProfileField presence;
+    private final String absenceMismatch;
 
     ProfileField(Type type, Flow flow, String label, String unit) {
-        this(type, flow, label, unit, null);
+        this(type, flow, label, unit, null, null);
     }
 
-    ProfileField(Type type, Flow flow, String label, String unit, ProfileField presence) {
+    ProfileField(Type type, Flow flow, String label, String unit, ProfileField presence, String absenceMismatch) {
         this.type = type;
         this.flow = flow;
         this.label = label;
         this.unit = unit;
         this.presence = presence;
+        this.absenceMismatch = absenceMismatch;
     }
 
     public Type type() {
@@ -120,6 +124,19 @@ public enum ProfileField {
     /** 이 항목이 '없음'이면 해당 없음이 되는 짝 여부 항목(차량 가격은 차량 보유, 자녀 수·막내는 자녀 여부). 없으면 null이다. */
     public ProfileField presence() {
         return presence;
+    }
+
+    /**
+     * 짝 여부 항목이 '없음'인데 이 항목에 값을 입력했으면 받지 않는다. 묻지 않았어도 아는 값(자녀 수 0명)은 받는다.
+     */
+    void validateAbsence(EligibilityProfile profile) {
+        InputValue input = profile.value(this);
+        if (!profile.absent(this) || !input.hasValue()) {
+            return;
+        }
+        if (absentValue().filter(input.value()::equals).isEmpty()) {
+            throw new InvalidEligibilityException(absenceMismatch);
+        }
     }
 
     /** 해당 없음으로 저장할 수 있는지. 짝 여부 항목이 '없음'일 때만 받는다. */

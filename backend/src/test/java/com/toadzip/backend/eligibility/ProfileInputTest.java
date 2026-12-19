@@ -123,6 +123,8 @@ class ProfileInputTest {
                         "YOUNGEST_CHILD: 이 항목은 해당 없음으로 저장할 수 없습니다."),
                 Arguments.of(facts(APPLICANT_OWNS_CAR, false, APPLICANT_CAR_VALUE, 1),
                         "자동차 없음과 차량 가격이 일치하지 않습니다."),
+                Arguments.of(facts(FAMILY_OWNS_CAR, false, FAMILY_CAR_VALUE, 1),
+                        "자동차 없음과 차량 가격이 일치하지 않습니다."),
                 Arguments.of(facts(APPLICANT_OWNS_HOUSE, true, FAMILY_OWNS_HOUSE, false),
                         "본인 소유 항목은 본인 포함 가족 보유 정보와 일치해야 합니다."),
                 Arguments.of(facts(APPLICANT_OWNS_CAR, true, FAMILY_OWNS_CAR, false),
@@ -148,6 +150,14 @@ class ProfileInputTest {
         assertThatThrownBy(() -> profile.validate(TODAY))
                 .isInstanceOf(InvalidEligibilityException.class)
                 .hasMessage(message);
+    }
+
+    @Test
+    void 자녀가_없으면_자녀_수_0명_입력은_받는다() {
+        EligibilityProfile profile = new EligibilityProfile(FamilyDetailsState.PROVIDED,
+                facts(FAMILY_TYPE, "SINGLE_PARENT", HAS_CHILDREN_OR_PREGNANCY, false, CHILDREN_COUNT_INCLUDING_FETUS, 0));
+
+        assertThatCode(() -> profile.validate(TODAY)).doesNotThrowAnyException();
     }
 
     static Stream<Map<ProfileField, InputValue>> notApplicableAllowed() {
