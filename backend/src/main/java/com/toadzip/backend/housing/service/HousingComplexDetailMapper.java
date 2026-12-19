@@ -1,7 +1,7 @@
 package com.toadzip.backend.housing.service;
 
-import com.toadzip.backend.housing.domain.AnnouncementDDay;
 import com.toadzip.backend.housing.dto.response.BasicRentalConditionResponse;
+import com.toadzip.backend.housing.query.domain.AnnouncementDDay;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

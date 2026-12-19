@@ -2,7 +2,7 @@ package com.toadzip.backend.housing.service;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.toadzip.backend.housing.dto.response.HousingMapIndividualNodeResponse;
+import com.toadzip.backend.housing.map.dto.HousingMapIndividualNodeResponse;
 import com.toadzip.backend.housing.repository.ComplexSummaryRow;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;

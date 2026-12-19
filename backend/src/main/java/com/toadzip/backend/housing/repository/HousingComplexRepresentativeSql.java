@@ -2,9 +2,9 @@ package com.toadzip.backend.housing.repository;
 
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
 
-final class HousingComplexRepresentativeSql {
+public final class HousingComplexRepresentativeSql {
 
-    static final String WITH_CLAUSE = """
+    public static final String WITH_CLAUSE = """
             WITH latest_leaf AS (
                 SELECT announcement.*
                 FROM announcements announcement
@@ -32,7 +32,7 @@ final class HousingComplexRepresentativeSql {
             )
             """.formatted(AnnouncementComplexLinkSql.LINKS);
 
-    static final String LEFT_JOIN = """
+    public static final String LEFT_JOIN = """
             LEFT JOIN representative ON representative.housing_complex_id = housing_complex.id
             """;
 
