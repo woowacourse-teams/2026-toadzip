@@ -748,6 +748,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
                 assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo("PUBLISHED"));
         assertThat(published(candidate.notice())).isTrue();
         assertThat(linkedComplexIds(candidate.notice().getId())).containsExactly(nearby.getId());
+        // 공개하면 신규 공고 알림이 한 번 나간다. 되돌릴 수 없는 효과라 기관이 늘어난 경로에서도 건수를 고정한다.
+        assertThat(count("notification_outbox_events", candidate.notice().getId())).isOne();
     }
 
     @ParameterizedTest
@@ -792,6 +794,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
                 AgencyCode.SH, TODAY, "https://example.com/notice"));
         long job = fixture.succeededJob(candidate,
                 extractionFor(candidate, candidate.complexName(), "서울특별시 중구 " + uniqueRoad() + " 3"));
+        long id = candidate.notice().getId();
+        Map<String, Object> before = announcementRow(id);
 
         publication.process();
 
@@ -801,6 +805,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
                     .isEqualTo(candidate.complexName() + ": 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
         });
         assertThat(published(candidate.notice())).isFalse();
+        assertThat(announcementRow(id)).isEqualTo(before);
+        assertThat(count("notification_outbox_events", id)).isZero();
     }
 
     @Test
