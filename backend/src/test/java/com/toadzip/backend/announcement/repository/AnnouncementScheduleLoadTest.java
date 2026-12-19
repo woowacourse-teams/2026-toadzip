@@ -50,7 +50,6 @@ class AnnouncementScheduleLoadTest {
         transactions().executeWithoutResult(status -> {
             Announcement announcement = announcements.findById(id).orElseThrow();
             assertThat(announcement.getApplicationStartDate()).isNull();
-            assertThat(announcement.hasPublishRequirements()).isFalse();
         });
 
         assertThat(version(id)).isEqualTo(versionBefore);

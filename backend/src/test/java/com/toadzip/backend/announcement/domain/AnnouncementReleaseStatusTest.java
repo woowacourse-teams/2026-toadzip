@@ -37,10 +37,9 @@ class AnnouncementReleaseStatusTest {
     void 관리자가_필수값을_채워도_미확정_공고는_그대로_두고_공개는_따로_한_번만_한다() {
         Announcement announcement = unconfirmed();
 
-        announcement.reviseByAdmin(revision(), FIXED_NOW);
+        announcement.reviseByAdmin(revisionBasics(), FIXED_NOW);
         assertThat(announcement.isPublished()).isFalse();
         assertThat(announcement.getApplicationEndDate()).isEqualTo(LocalDate.of(2026, 8, 14));
-        assertThat(announcement.hasPublishRequirements()).isTrue();
 
         assertThat(announcement.publish(liveComplex())).isTrue();
         assertThat(announcement.isPublished()).isTrue();
@@ -51,7 +50,6 @@ class AnnouncementReleaseStatusTest {
     void 필수값이_빈_미확정_공고는_공개하지_못한다() {
         Announcement announcement = unconfirmed();
 
-        assertThat(announcement.hasPublishRequirements()).isFalse();
         assertThatThrownBy(() -> announcement.publish(liveComplex())).isInstanceOf(IllegalStateException.class);
         assertThat(announcement.isPublished()).isFalse();
     }
@@ -72,7 +70,6 @@ class AnnouncementReleaseStatusTest {
         assertThat(announcement.getWinnerAnnouncementDate()).isNotNull();
         assertThat(announcement.getSupplyType()).isNotNull();
         assertThat(announcement.getRecruitmentType()).isNull();
-        assertThat(announcement.hasPublishRequirements()).isFalse();
         assertThatThrownBy(() -> announcement.publish(liveComplex())).isInstanceOf(IllegalStateException.class);
         assertThat(announcement.isPublished()).isFalse();
     }
@@ -87,12 +84,11 @@ class AnnouncementReleaseStatusTest {
     @ValueSource(strings = {"applicationStartDate", "applicationEndDate", "winnerAnnouncementDate", "supplyType"})
     void 공개_요건_중_하나만_빠져도_공개하지_못한다(String missing) {
         Announcement announcement = unconfirmed();
-        announcement.reviseByAdmin(revision(), FIXED_NOW);
+        announcement.reviseByAdmin(revisionBasics(), FIXED_NOW);
         Object holder = missing.equals("supplyType") ? announcement
                 : ReflectionTestUtils.getField(announcement, "applicationSchedule");
         ReflectionTestUtils.setField(holder, missing, null);
 
-        assertThat(announcement.hasPublishRequirements()).isFalse();
         assertThatThrownBy(() -> announcement.publish(liveComplex())).isInstanceOf(IllegalStateException.class);
     }
 
@@ -100,7 +96,7 @@ class AnnouncementReleaseStatusTest {
     @Test
     void 휴지통이_아닌_단지가_이어지지_않은_공고는_공개하지_못한다() {
         Announcement announcement = unconfirmed();
-        announcement.reviseByAdmin(revision(), FIXED_NOW);
+        announcement.reviseByAdmin(revisionBasics(), FIXED_NOW);
         HousingComplex trashed = complex();
         trashed.moveToTrash(FIXED_NOW);
 
@@ -115,7 +111,7 @@ class AnnouncementReleaseStatusTest {
     @Test
     void 수명주기는_보정과_정본_확정으로_확정_대기가_되고_공개로_확정이_되며_휴지통은_상태를_바꾸지_않는다() {
         Announcement revised = unconfirmed();
-        revised.reviseByAdmin(revision(), FIXED_NOW);
+        revised.reviseByAdmin(revisionBasics(), FIXED_NOW);
         Announcement supplied = unconfirmed();
         supplied.confirmSupply(FIXED_NOW);
         Announcement trashed = unconfirmed();
@@ -139,7 +135,7 @@ class AnnouncementReleaseStatusTest {
     void 공개된_공고의_관리자_보정은_공개_상태를_바꾸지_않는다() {
         Announcement published = revision();
 
-        published.reviseByAdmin(revision(), FIXED_NOW);
+        published.reviseByAdmin(revisionBasics(), FIXED_NOW);
         assertThat(published.isPublished()).isTrue();
         assertThat(published.publish(liveComplex())).isFalse();
     }
@@ -168,6 +164,14 @@ class AnnouncementReleaseStatusTest {
     }
 
     private Announcement revision() {
+        return revisionFixture().build();
+    }
+
+    private AnnouncementBasics revisionBasics() {
+        return revisionFixture().basics();
+    }
+
+    private AnnouncementFixture revisionFixture() {
         return AnnouncementFixture.announcement()
                 .sourceAnnouncementIdentifier("SH:1")
                 .name("SH 공고")
@@ -176,7 +180,6 @@ class AnnouncementReleaseStatusTest {
                 .postedDate(LocalDate.of(2026, 8, 1))
                 .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
                 .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
-                .originalUrl("https://example.com/sh/1")
-                .build();
+                .originalUrl("https://example.com/sh/1");
     }
 }

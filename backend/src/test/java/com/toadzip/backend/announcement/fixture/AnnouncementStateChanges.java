@@ -58,14 +58,14 @@ public final class AnnouncementStateChanges {
             if (announcement.getWinnerAnnouncementDate() != null) {
                 incoming.winnerAnnouncementDate(announcement.getWinnerAnnouncementDate());
             }
-            announcement.reviseByAdmin(change.apply(incoming).build(), FIXED_NOW);
+            announcement.reviseByAdmin(change.apply(incoming).basics(), FIXED_NOW);
         };
     }
 
     /** 관리자가 지금 접수 기간을 그대로 확인한 것처럼 만든다. */
     public static void confirmCurrentApplicationPeriod(Announcement announcement) {
         announcement.confirmApplicationPeriod(announcement.getApplicationStartDate(),
-                announcement.getApplicationEndDate());
+                announcement.getApplicationEndDate(), FIXED_NOW);
     }
 
     public void applyBySource(String sourceAnnouncementIdentifier, Consumer<Announcement> change) {

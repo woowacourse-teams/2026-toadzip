@@ -3,7 +3,7 @@ package com.toadzip.backend.announcement.registration.service;
 import com.toadzip.backend.announcement.complex.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.complex.service.AnnouncementComplexAdminLinks;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
+import com.toadzip.backend.announcement.domain.AnnouncementBasics;
 import com.toadzip.backend.announcement.domain.AnnouncementPublished;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementCreateRequest;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementCreateRequest.ReceptionPlaceRequest;
@@ -65,10 +65,7 @@ public class AdminAnnouncementRegistrationService {
     public AdminAnnouncementCreateResponse register(AdminAnnouncementCreateRequest request, String actor) {
         validateApplicationPeriod(request);
         HousingComplex housingComplex = findHousingComplex(request.housingComplexId());
-        Announcement created = createAnnouncement(request);
-        // 등록은 공고 공급표(정본)를 쓴다. 저장 전에 확정해 등록 직후 버전이 0으로 남게 한다.
-        created.confirmSupply(clock.instant());
-        Announcement announcement = announcementRepository.save(created);
+        Announcement announcement = announcementRepository.save(createAnnouncement(request));
         AnnouncementComplex complex = announcementComplexes.declare(announcement,
                 request.supplyRow().sourceComplexName(), housingComplex, actor);
         // 대상 구분 없이 모집수만 받으므로 공급표는 '전체' 칸 하나가 그 모집수를 갖는다.
@@ -92,12 +89,8 @@ public class AdminAnnouncementRegistrationService {
     }
 
     private Announcement createAnnouncement(AdminAnnouncementCreateRequest request) {
-        return Announcement.create(
-                identifierGenerator.generateAnnouncementIdentifier(),
-                null,
-                null,
+        return Announcement.register(identifierGenerator.generateAnnouncementIdentifier(), new AnnouncementBasics(
                 request.name(),
-                AnnouncementPublicationType.ORIGINAL,
                 request.rentalType(),
                 request.recruitmentType(),
                 request.agencyCode(),
@@ -106,10 +99,8 @@ public class AdminAnnouncementRegistrationService {
                 request.applicationEndDate(),
                 request.winnerAnnouncementDate(),
                 request.originalUrl(),
-                null,
-                0L,
                 request.receptionPlaces().stream().map(ReceptionPlaceRequest::toPlace).toList()
-        );
+        ), clock.instant());
     }
 
     private static SupplySheetDraft.HousingTypeRow housingType(SupplyRowRequest request, AnnouncementComplex complex,

@@ -20,6 +20,7 @@ import com.toadzip.backend.ingest.lh.refinement.service.LhScheduleAttachmentWrit
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementEnrichmentMapper;
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementEnrichmentMapper.LhAnnouncementEnrichmentData;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -45,7 +46,7 @@ class VerifiedAnnouncementEnrichmentIntegrationTest {
         reviewed.confirmSourceRevision(previous, SourceKey.of(AgencyCode.LH, "2015122300020681"), SourceKey.of(AgencyCode.LH, "2015122300020856"),
                 "https://apply.lh.or.kr/notice.pdf", "공식 정정 확인");
         LocalDate confirmed = LocalDate.of(2026, 9, 15);
-        reviewed.confirmApplicationPeriod(confirmed, confirmed);
+        reviewed.confirmApplicationPeriod(confirmed, confirmed, Instant.now());
         entityManager.persist(AnnouncementApplicationSchedule.verified(reviewed, null, "1순위",
                 ApplicationScheduleState.CONFIRMED, null, confirmed, confirmed, null, null,
                 "https://apply.lh.or.kr/notice.pdf", 6));

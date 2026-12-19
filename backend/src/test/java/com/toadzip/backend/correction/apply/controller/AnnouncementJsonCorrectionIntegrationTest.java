@@ -30,6 +30,7 @@ import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -690,7 +691,7 @@ class AnnouncementJsonCorrectionIntegrationTest {
     @Test
     void 확인된_단지별_접수일정은_JSON_기본기간으로_덮어쓰지_않는다() throws Exception {
         var announcement = fixture();
-        announcement.confirmApplicationPeriod(announcement.getApplicationStartDate(), announcement.getApplicationEndDate());
+        announcement.confirmApplicationPeriod(announcement.getApplicationStartDate(), announcement.getApplicationEndDate(), Instant.now());
         entities.flush();
         var request = request(announcement.getId());
         request.withArray("fields").add("applicationStartDate");

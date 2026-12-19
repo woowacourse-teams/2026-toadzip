@@ -4,6 +4,7 @@ import static com.toadzip.backend.TestInstants.FIXED_NOW;
 
 import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementBasics;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
@@ -186,10 +187,10 @@ public final class AnnouncementFixture {
     public Announcement build() {
         Announcement announcement = initialAnnouncement();
         if (adminRevised) {
-            announcement.reviseByAdmin(publishedAnnouncement(), FIXED_NOW);
+            announcement.reviseByAdmin(basics(), FIXED_NOW);
         }
         if (applicationPeriodConfirmed) {
-            announcement.confirmApplicationPeriod(applicationStartDate, applicationEndDate);
+            announcement.confirmApplicationPeriod(applicationStartDate, applicationEndDate, FIXED_NOW);
         }
         if (supplyConfirmed) {
             announcement.confirmSupply(FIXED_NOW);
@@ -198,6 +199,12 @@ public final class AnnouncementFixture {
             announcement.moveToTrash(FIXED_NOW);
         }
         return announcement;
+    }
+
+    /** 이 픽스처 값으로 만든 관리자 기본정보 묶음. 관리자 수정·공고문 보정 값으로 쓴다. */
+    public AnnouncementBasics basics() {
+        return new AnnouncementBasics(name, supplyType, recruitmentType, provider, postedDate, applicationStartDate,
+                applicationEndDate, winnerAnnouncementDate, originalUrl, receptionPlaces);
     }
 
     private Announcement unconfirmedAnnouncement() {

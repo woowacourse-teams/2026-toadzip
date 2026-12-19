@@ -8,6 +8,7 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.eligibility.EligibilityFixtures;
 import com.toadzip.backend.eligibility.repository.EligibilityWorkRepository;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,7 +47,7 @@ class EligibilityRecheckIntegrityTest extends EligibilityIntegrationSupport {
     void 공고_대표날짜가_같아도_검증일정_변경은_재판정_요청을_남긴다() {
         long notice = announcement();
         entities.find(Announcement.class, notice)
-                .confirmApplicationPeriod(LocalDate.of(2026, 10, 26), LocalDate.of(2026, 10, 30));
+                .confirmApplicationPeriod(LocalDate.of(2026, 10, 26), LocalDate.of(2026, 10, 30), Instant.now());
         entities.flush();
         long generation = jobs.notice(notice, false).orElseThrow().generation();
         long schedule = jdbc.queryForObject("""

@@ -184,7 +184,7 @@ class NotificationScheduleIntegrationTest {
     @Test
     void 직접_입력한_접수_일정이_있으면_공고의_접수_기간으로는_알리지_않는다() {
         announcement.confirmSupply(FIXED_NOW);
-        announcement.confirmApplicationPeriod(LocalDate.of(2026, 10, 14), LocalDate.of(2026, 10, 16));
+        announcement.confirmApplicationPeriod(LocalDate.of(2026, 10, 14), LocalDate.of(2026, 10, 16), FIXED_NOW);
         entities.flush();
         entities.persist(AnnouncementApplicationSchedule.verified(announcement, null, "1순위",
                 ApplicationScheduleState.CONFIRMED, null, LocalDate.of(2026, 10, 20), LocalDate.of(2026, 10, 21),

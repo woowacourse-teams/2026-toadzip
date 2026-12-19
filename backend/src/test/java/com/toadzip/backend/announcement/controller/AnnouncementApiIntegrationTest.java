@@ -678,7 +678,7 @@ class AnnouncementApiIntegrationTest {
         HousingComplex seoul = persist(createHousingComplex("deadline-seoul", "11140"));
         HousingComplex other = persist(createHousingComplex("deadline-other", "29110"));
         Announcement reviewed = persist(deadlineAnnouncement("schedule-order-reviewed", 1, 1, 30));
-        reviewed.confirmApplicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 30));
+        reviewed.confirmApplicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 30), Instant.now());
         persist(AnnouncementApplicationSchedule.verified(reviewed, seoul, "1순위",
                 ApplicationScheduleState.CONFIRMED, null, LocalDate.of(2026, 8, 9), LocalDate.of(2026, 8, 10),
                 null, null, "https://example.com/schedule", 1));

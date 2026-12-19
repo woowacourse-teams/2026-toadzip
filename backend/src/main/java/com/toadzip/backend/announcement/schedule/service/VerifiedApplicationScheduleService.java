@@ -82,8 +82,7 @@ public class VerifiedApplicationScheduleService {
                 .max(LocalDate::compareTo).orElseThrow(InvalidAnnouncementRequestException::new);
         scheduleRepository.deleteAll(scheduleRepository.findAllByAnnouncementIdIn(List.of(announcementId)));
         scheduleRepository.saveAll(schedules);
-        announcement.confirmApplicationPeriod(start, end);
-        announcement.recordAdminChange(clock.instant());
+        announcement.confirmApplicationPeriod(start, end, clock.instant());
         changes.save(new AdminDataChange("ANNOUNCEMENT", announcementId,
                 "UPDATE_SCHEDULE", actor, json.writeValueAsString(previous), json.writeValueAsString(request.schedules())));
     }
