@@ -137,7 +137,7 @@ class SourceObservation {
         if (source == null) {
             return false;
         }
-        if (announcement.adminCorrection().protectsSchedule()) {
+        if (announcement.protectsSchedule()) {
             if (differsFromKnown) {
                 requireReview();
             }

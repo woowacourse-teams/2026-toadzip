@@ -346,7 +346,10 @@ public class Announcement {
         return schedule().getWinnerAnnouncementDate();
     }
 
-    /** 세 날짜가 모두 빈 공고는 JPA가 일정을 null로 읽으므로 빈 일정으로 바꿔 둔다. */
+    /**
+     * 세 날짜가 모두 빈 공고는 JPA가 일정을 null로 읽으므로 빈 일정으로 바꿔 둔다. 패키지 안에서는 {@link SourceObservation#observe}만
+     * 부른다.
+     */
     ApplicationSchedule schedule() {
         if (applicationSchedule == null) {
             applicationSchedule = ApplicationSchedule.empty();
@@ -400,7 +403,7 @@ public class Announcement {
 
     /**
      * 원천 관찰이 고른 기본정보 칸을 원천 값으로 바꾼다. switch 식이라 칸을 더하면 여기 대입을 쓰기 전에는 컴파일되지 않는다(문이면
-     * 빠진 칸을 알리지 않아 차이는 찾고 값은 바꾸지 않게 된다).
+     * 빠진 칸을 알리지 않아 차이는 찾고 값은 바꾸지 않게 된다). {@link SourceObservation#observe}만 부른다.
      */
     void followBasicInfo(Set<SourceObservation.BasicInfoField> fields, AgencyAnnouncementSnapshot source) {
         for (SourceObservation.BasicInfoField field : fields) {
@@ -424,8 +427,9 @@ public class Announcement {
         correctionCancellationReason = sourceCorrectionReason;
     }
 
-    AdminCorrection adminCorrection() {
-        return adminCorrection;
+    /** 관리자가 확인한 접수 일정이라 원천이 바꾸지 않는지. */
+    boolean protectsSchedule() {
+        return adminCorrection.protectsSchedule();
     }
 
     /**
