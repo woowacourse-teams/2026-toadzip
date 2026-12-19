@@ -13,7 +13,6 @@ import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.ScheduleType;
 import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.global.config.ClockConfig;
@@ -29,6 +28,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -86,6 +87,32 @@ class InternalSearchRepositoryTest {
             assertThat(result.latitude()).isEqualByComparingTo("37.5");
             assertThat(result.longitude()).isEqualByComparingTo("126.9");
         });
+    }
+
+    @Test
+    void 수집하는_기관은_기관_이름으로_그_기관의_공고를_찾는다() {
+        HousingComplex complex = persistComplex("기관 검색 단지", "37.5", "126.9");
+        Map<AgencyCode, Announcement> announcements = new EnumMap<>(AgencyCode.class);
+        for (AgencyCode agency : AgencyCode.collected()) {
+            Announcement announcement = AnnouncementFixture.announcement()
+                    .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-agency-" + agency.name())
+                    .provider(agency)
+                    .name("기관 검색 공고")
+                    .supplyType(RentalType.HAPPY_HOUSING)
+                    .postedDate(LocalDate.of(2026, 8, 1))
+                    .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 20))
+                    .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                    .originalUrl("https://example.com/agency-" + agency.name())
+                    .build();
+            entityManager.persist(announcement);
+            persistSupplyRow(announcement, complex);
+            announcements.put(agency, announcement);
+        }
+        entityManager.flush();
+
+        assertThat(announcements).isNotEmpty().allSatisfy((agency, announcement) ->
+                assertThat(repository.findAnnouncements(condition(agency.displayName(), Set.of()), 20))
+                        .extracting(SearchSourceItem::id).containsExactly(announcement.getId().toString()));
     }
 
     @Test
