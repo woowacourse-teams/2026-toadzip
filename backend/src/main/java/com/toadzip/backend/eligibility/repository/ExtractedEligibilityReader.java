@@ -120,7 +120,7 @@ public class ExtractedEligibilityReader {
         for (int index = 0; index < values.size(); index++) {
             options.add(requirement(values.get(index), path + ".options[" + index + "]", unknownKinds));
         }
-        return new Requirement(requirementKind(text(node, "kind"), path, unknownKinds), text(node, "scope"),
+        return Requirement.of(requirementKind(text(node, "kind"), path, unknownKinds), text(node, "scope"),
                 integer(node, "minimum"), integer(node, "maximum"), integer(node, "minimumMonths"),
                 text(node, "incomeStandard"), integer(node, "incomeBaseYear"), integer(node, "percent"), extra, adjustments,
                 node.path("maximumKrw").isIntegralNumber() ? node.path("maximumKrw").asLong() : null,
