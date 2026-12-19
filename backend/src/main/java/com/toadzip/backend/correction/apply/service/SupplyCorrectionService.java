@@ -267,7 +267,7 @@ public class SupplyCorrectionService {
         for (var type : after.housingTypes()) {
             var value = type.newHousingType();
             if (value == null) { continue; }
-            var housingType = byName.computeIfAbsent(SupplySheetPlanner.newTypeKey(type), key -> types.save(
+            var housingType = byName.computeIfAbsent(SupplySheetRules.newTypeKey(type), key -> types.save(
                     HousingType.createFromAnnouncement(complexes.findById(type.housingComplexId()).orElseThrow(),
                             "MANUAL:" + request.operationId() + ":" + type.key(), value.name(), value.exclusiveArea(),
                             value.supplyArea(), null)));
