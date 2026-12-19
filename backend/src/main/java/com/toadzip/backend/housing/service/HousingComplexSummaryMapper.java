@@ -30,7 +30,7 @@ public class HousingComplexSummaryMapper {
         this.regionCodeResolver = regionCodeResolver;
     }
 
-    public HousingComplexSummaryMapper(HousingComplexCodeMapper codeMapper) {
+    HousingComplexSummaryMapper(HousingComplexCodeMapper codeMapper) {
         this(codeMapper, (provinceCode, cityCountyDistrictCode) -> Optional.empty());
     }
 

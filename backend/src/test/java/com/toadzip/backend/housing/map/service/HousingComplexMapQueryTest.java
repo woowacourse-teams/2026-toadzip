@@ -81,7 +81,8 @@ class HousingComplexMapQueryTest {
                 .thenReturn(Optional.of(Set.of("41110", "41111", "41113")));
         when(regionCodeResolver.filterCodes("99")).thenReturn(Optional.empty());
         HousingComplexCodeMapper codeMapper = new HousingComplexCodeMapper();
-        HousingComplexSummaryMapper summaryMapper = new HousingComplexSummaryMapper(codeMapper);
+        HousingComplexSummaryMapper summaryMapper = new HousingComplexSummaryMapper(
+                codeMapper, (provinceCode, cityCountyDistrictCode) -> Optional.empty());
         service = new HousingMapQueryService(
                 new HousingComplexSearchRequestNormalizer(regionCodeResolver, CLOCK),
                 new CsvMapClusteringZoomPolicyRepository(
