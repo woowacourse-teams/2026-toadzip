@@ -86,7 +86,7 @@ class ComplexHousingTypesTest {
     }
 
     private ComplexHousingTypes of(HousingType... types) {
-        return ComplexHousingTypes.of(List.of(types));
+        return ComplexHousingTypes.ofIncludingTrash(List.of(types));
     }
 
     private HousingType type(String name, String area) {

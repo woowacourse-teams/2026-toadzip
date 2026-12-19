@@ -446,7 +446,7 @@ final class SupplySheetRules {
                 throw new IllegalArgumentException(type.name() + ": '" + input.name() + "' 새 주택형을 전용면적을 다르게 두 번 만들 수 없습니다. "
                         + "이름이나 면적을 맞추세요.");
             }
-            var clash = ComplexHousingTypes.of(typesIncludingTrash.getOrDefault(type.housingComplexId(), List.of()))
+            var clash = ComplexHousingTypes.ofIncludingTrash(typesIncludingTrash.getOrDefault(type.housingComplexId(), List.of()))
                     .clashOfNew(input.name(), input.exclusiveArea());
             String label = type.name() + ": '" + input.name() + "' 주택형이 ";
             if (clash.filter(NameClash.ACTIVE::equals).isPresent()) {

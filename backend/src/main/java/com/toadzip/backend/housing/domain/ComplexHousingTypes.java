@@ -26,8 +26,8 @@ public final class ComplexHousingTypes {
         this.types = types;
     }
 
-    /** types는 한 단지의 주택형이다. 휴지통 주택형까지 넘겨야 {@link NameClash#TRASHED}를 알 수 있다. */
-    public static ComplexHousingTypes of(Collection<HousingType> types) {
+    /** types는 한 단지의 휴지통을 포함한 주택형이다. 휴지통 주택형이 빠지면 {@link NameClash#TRASHED}를 알 수 없다. */
+    public static ComplexHousingTypes ofIncludingTrash(Collection<HousingType> types) {
         return new ComplexHousingTypes(List.copyOf(types));
     }
 

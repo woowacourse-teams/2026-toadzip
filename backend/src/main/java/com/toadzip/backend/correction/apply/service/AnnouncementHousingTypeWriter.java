@@ -232,7 +232,8 @@ class AnnouncementHousingTypeWriter {
     private boolean takenName(HousingType type, AnnouncementValues values) {
         String name = blankToNull(values.name());
         if (name == null) { return false; }
-        return ComplexHousingTypes.of(types.findAllByHousingComplex(type.getHousingComplex())).takesActiveName(type, name);
+        return ComplexHousingTypes.ofIncludingTrash(types.findAllIncludingTrashByHousingComplexId(type.getHousingComplex().getId()))
+                .takesActiveName(type, name);
     }
 
     private static AnnouncementValues withoutName(AnnouncementValues values) {

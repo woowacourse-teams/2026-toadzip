@@ -229,7 +229,7 @@ public class AdminHousingComplexManagementService {
 
     /** 휴지통 주택형까지 포함한 단지 주택형. 이름 불변식은 휴지통 주택형도 본다. */
     private ComplexHousingTypes housingTypes(long complexId) {
-        return ComplexHousingTypes.of(types.findAllIncludingTrashByHousingComplexId(complexId));
+        return ComplexHousingTypes.ofIncludingTrash(types.findAllIncludingTrashByHousingComplexId(complexId));
     }
 
     private static void requireUniqueName(Optional<NameClash> clash) {
