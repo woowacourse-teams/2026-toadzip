@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.quality.domain.QualityResource;
@@ -25,6 +26,9 @@ import com.toadzip.backend.ingest.collection.fixture.LhSourceViews;
 import com.toadzip.backend.ingest.collection.fixture.MyHomeSourceViews;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhLeaseCatalogSourceFixtures;
 import com.toadzip.backend.ingest.collection.fixture.repository.MyHomeComplexSourceFixtures;
+import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard;
+import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSnapshot;
+import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.domain.LhCatalogSourceSnapshot;
 import com.toadzip.backend.ingest.myhome.collection.complex.domain.MyHomeComplexSourceSnapshot;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
@@ -34,6 +38,7 @@ import com.toadzip.backend.ingest.source.repository.IngestSourceRows;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -463,6 +468,28 @@ class QualityComparisonIntegrationTest {
         mvc.perform(get(path).param("target", "target:" + cell.get("id").asLong()).with(user("admin").roles("ADMIN")))
                 .andExpect(status().isBadRequest());
         assertThat(complexes.findById(complexId).orElseThrow().getTotalHouseholdCount()).isEqualTo(120);
+    }
+
+    @Test
+    void GH_공고의_비교_화면에는_공고_식별자가_같은_GH_원천이_자동으로_붙는다() throws Exception {
+        LocalDate posted = LocalDate.of(2026, 11, 2);
+        String url = "https://example.com/gh/900020";
+        entities.persist(GhAnnouncementSource.from(new GhAnnouncementSnapshot(GhAnnouncementBoard.RENTAL_HOUSE,
+                "900020", "01", "GH 비교 공고", "국민임대", "남양주시", posted, null, "접수중", url,
+                "https://example.com/gh/list", null, null, null, null, null), Instant.parse("2026-11-02T00:00:00Z")));
+        var announcement = Announcement.createUnconfirmed("GH:900020", "GH 비교 공고", AgencyCode.GH, posted, url);
+        entities.persist(announcement);
+        entities.flush();
+
+        var sources = json.readTree(mvc.perform(get("/api/admin/quality/ANNOUNCEMENT/" + announcement.getId()
+                        + "/comparison").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).at("/data/sources");
+
+        assertThat(sources.size()).isOne();
+        assertThat(sources.at("/0/category").asText()).isEqualTo("GH_ANNOUNCEMENT");
+        assertThat(sources.at("/0/sourceKey").asText()).isEqualTo("GH:900020");
+        assertThat(sources.at("/0/automatic").asBoolean()).isTrue();
+        assertThat(sources.at("/0/rows/0/raw/title").asText()).isEqualTo("GH 비교 공고");
     }
 
     private String source() throws Exception {
