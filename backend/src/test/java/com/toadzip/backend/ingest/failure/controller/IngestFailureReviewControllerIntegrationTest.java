@@ -45,63 +45,6 @@ class IngestFailureReviewControllerIntegrationTest {
     @Autowired private JdbcClient jdbc;
     @Autowired private AnnouncementRepository announcements;
 
-    @ParameterizedTest
-    @CsvSource({"complex, 3:123-1:-1:-1:-1:-1:", "announcement, 6:notice1:1"})
-    void 실패_대상_이름은_현재_원천을_우선한다(String domain, String key) throws Exception {
-        UUID record = UUID.randomUUID();
-        jdbc.sql("""
-                INSERT INTO source_collection_records
-                    (id, version, source, started_at, finished_at, status, stored_row_count)
-                VALUES (:record, 0, :source, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'SUCCESS', 1)
-                """).param("record", record).param("source", "MYHOME_" + domain.toUpperCase()).update();
-        if (domain.equals("complex")) {
-            long region = jdbc.sql("""
-                    INSERT INTO myhome_complex_source_regions
-                        (version, province_code, district_code, collected_at, last_collection_record_id)
-                    VALUES (0, '11', '110', CURRENT_TIMESTAMP, :record) RETURNING id
-                    """).param("record", record).query(Long.class).single();
-            long bundle = jdbc.sql("""
-                    INSERT INTO myhome_complex_source_bundles (version, hsmp_sn, region_id)
-                    VALUES (0, 123, :region) RETURNING id
-                    """).param("region", region).query(Long.class).single();
-            jdbc.sql("""
-                    INSERT INTO myhome_complex_source_rows (source_id, source_order, hsmp_sn, hsmp_nm, collected_at)
-                    VALUES (:bundle, 0, 123, '최신 원천명', CURRENT_TIMESTAMP)
-                    """).param("bundle", bundle).update();
-            stageFailure("myhome_complex_mapping_failures", key, "source_complex_identifier", "123",
-                    "GEOCODING_ERROR");
-        }
-        if (domain.equals("announcement")) {
-            long bundle = jdbc.sql("""
-                    INSERT INTO myhome_announcement_source_bundles (version, pblanc_id, last_collection_record_id)
-                    VALUES (0, 'notice', :record) RETURNING id
-                    """).param("record", record).query(Long.class).single();
-            jdbc.sql("""
-                    INSERT INTO myhome_announcement_source_rows
-                        (source_id, collection_record_id, request_supply_type_code, collected_at, source_order,
-                         pblanc_id, house_sn, pblanc_nm, active, consecutive_miss_count)
-                    VALUES (:bundle, :record, '01', CURRENT_TIMESTAMP, 0, 'notice', 1, '과거 비활성명', false, 2),
-                           (:bundle, :record, '02', '2026-10-01T00:00:00Z', 0, 'notice', 1, '최신 원천명', true, 0)
-                    """).param("bundle", bundle).param("record", record).update();
-            jdbc.sql("UPDATE myhome_announcement_source_rows SET pblanc_id = :identifier")
-                    .param("identifier", "\tnotice\u3000").update();
-            stageFailure("myhome_announcement_mapping_failures", key, "source_announcement_identifier", "notice",
-                    "COMPLEX_NOT_FOUND");
-        }
-        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", domain))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items[0].targetName").value("최신 원천명"))
-                .andExpect(jsonPath("$.data.items[0].productLinkStatus").value("NOT_FOUND"));
-        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", domain)
-                        .param("keyword", "  최신 원천명  "))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalElements").value(1));
-        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", domain)
-                        .param("keyword", "과거 비활성명"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalElements").value(0));
-    }
-
     @Test
     void 실패가_없는_페이지에도_정확한_전체_건수를_반환한다() throws Exception {
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "complex"))
@@ -120,18 +63,15 @@ class IngestFailureReviewControllerIntegrationTest {
         collectionFailure("LH_ANNOUNCEMENT_CATALOG", "PENDING");
         collectionFailure("LH_ANNOUNCEMENT_DETAIL", "RESOLVED");
         collectionFailure("LH_ANNOUNCEMENT_SUPPLY", "PENDING");
-        stageFailure("myhome_complex_mapping_failures", "complex", "source_complex_identifier", "complex",
-                "GEOCODING_ERROR");
         stageFailure("lh_household_enrichment_failures", "household", "complex_name", "단지명",
                 "COMPLEX_NOT_FOUND");
-        stageFailure("myhome_announcement_mapping_failures", "announcement", "source_announcement_identifier",
-                "announcement", "COMPLEX_NOT_FOUND");
+        refinementFailure("GH", "GH 페이지 7", null, "SOURCE_LOOKUP_FAILED", "2026-10-02T01:00:00Z");
 
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN"))
-                        .param("domain", "complex").param("status", "ALL").param("size", "2"))
+                        .param("domain", "complex").param("status", "ALL").param("size", "1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items.length()").value(2))
-                .andExpect(jsonPath("$.data.totalElements").value(3))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.totalElements").value(2))
                 .andExpect(jsonPath("$.data.totalPages").value(2))
                 .andExpect(jsonPath("$.data.hasNext").value(true));
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN"))
@@ -153,6 +93,15 @@ class IngestFailureReviewControllerIntegrationTest {
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN"))
                         .param("domain", "announcement").param("category", "enrichment"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"complex, complex", "announcement, announcement"})
+    void 지원을_종료한_마이홈_정제_실패_종류는_조회하지_않는다(String domain, String category) throws Exception {
+        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN"))
+                        .param("domain", domain).param("category", category))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
 
     @Test
@@ -180,70 +129,30 @@ class IngestFailureReviewControllerIntegrationTest {
     }
 
     @Test
-    void 단지_실패는_원천_연결의_대표_제품을_직접_일치하는_제품보다_우선한다() throws Exception {
-        complex("member", "원천 단지", false);
-        long representative = complex("representative", "대표 단지", false);
-        jdbc.sql("INSERT INTO myhome_complex_links (source_complex_identifier, housing_complex_id) "
-                        + "VALUES ('member', :id)")
-                .param("id", representative).update();
-        stageFailure("myhome_complex_mapping_failures", "complex-key", "source_complex_identifier", "member",
-                "GEOCODING_ERROR");
-        jdbc.sql("INSERT INTO housing_types (housing_complex_id, name, exclusive_area) VALUES (:id, '36형', 36)")
-                .param("id", representative).update();
+    void 휴지통의_공고도_제품으로_연결하고_목록_제외_사유를_보여_준다() throws Exception {
+        long id = announcement("trashed", "ORIGINAL", null);
+        announcements.findById(id).orElseThrow().moveToTrash(FIXED_NOW);
+        announcements.flush();
+        refinementFailure("SH", "trashed", "trashed", "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
 
-        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "complex"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items.length()").value(1))
-                .andExpect(jsonPath("$.data.items[0].status").value("PENDING"))
-                .andExpect(jsonPath("$.data.items[0].productLinkStatus").value("EXISTS"))
-                .andExpect(jsonPath("$.data.items[0].product.id").value(representative))
-                .andExpect(jsonPath("$.data.items[0].product.name").value("대표 단지"))
-                .andExpect(jsonPath("$.data.items[0].product.resourceType").value("complexes"))
-                .andExpect(jsonPath("$.data.items[0].product.housingTypeCount").value(1))
-                .andExpect(jsonPath("$.data.items[0].product.publicListEligible").value(true));
-    }
-
-    @Test
-    void 대표_연결이_없으면_단지_식별자_정확_일치로_휴지통_제품까지_연결한다() throws Exception {
-        long id = complex("exact", "휴지통 단지", true);
-        stageFailure("myhome_complex_mapping_failures", "key", "source_complex_identifier", "exact",
-                "GEOCODING_ERROR");
-
-        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "complex"))
+        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "announcement"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].product.id").value(id))
+                .andExpect(jsonPath("$.data.items[0].product.resourceType").value("announcements"))
                 .andExpect(jsonPath("$.data.items[0].product.deleted").value(true))
-                .andExpect(jsonPath("$.data.items[0].product.hasCoordinates").value(true))
                 .andExpect(jsonPath("$.data.items[0].product.publicDetailAvailable").value(false))
                 .andExpect(jsonPath("$.data.items[0].product.publicListEligible").value(false))
                 .andExpect(jsonPath("$.data.items[0].product.listExclusionReasons[0]").value("ADMIN_DELETED"));
-    }
-
-    @Test
-    void 좌표가_없는_단지는_상세_조회와_목록_노출_조건을_구분한다() throws Exception {
-        long id = complex("exact", "좌표 없는 단지", false);
-        jdbc.sql("ALTER TABLE housing_complexes ALTER COLUMN latitude DROP NOT NULL").update();
-        jdbc.sql("UPDATE housing_complexes SET latitude = NULL WHERE id = :id").param("id", id).update();
-        stageFailure("myhome_complex_mapping_failures", "key", "source_complex_identifier", "exact",
-                "GEOCODING_ERROR");
-
-        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "complex"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items[0].product.hasCoordinates").value(false))
-                .andExpect(jsonPath("$.data.items[0].product.publicDetailAvailable").value(true))
-                .andExpect(jsonPath("$.data.items[0].product.publicListEligible").value(false))
-                .andExpect(jsonPath("$.data.items[0].product.listExclusionReasons[0]").value("MISSING_COORDINATES"));
     }
 
     @ParameterizedTest
     @CsvSource(value = {"' ',UNKNOWN", "' exact ',NOT_FOUND"})
     void 공백_식별자를_추정하거나_정규화하여_제품에_연결하지_않는다(String identifier, String linkStatus)
             throws Exception {
-        complex("exact", "직접 일치 단지", false);
-        stageFailure("myhome_complex_mapping_failures", "key", "source_complex_identifier", identifier,
-                "GEOCODING_ERROR");
+        announcement("exact", "ORIGINAL", null);
+        refinementFailure("SH", "key", identifier, "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
 
-        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "complex"))
+        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "announcement"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].productLinkStatus").value(linkStatus))
                 .andExpect(jsonPath("$.data.items[0].product").isEmpty());
@@ -251,15 +160,14 @@ class IngestFailureReviewControllerIntegrationTest {
 
     @Test
     void 제품_부재와_추정할_수_없는_연결을_구분하고_수집_해결_시각과_실행을_보존한다() throws Exception {
-        stageFailure("myhome_complex_mapping_failures", "missing", "source_complex_identifier", "missing",
-                "GEOCODING_ERROR");
+        refinementFailure("SH", "SH:missing", "SH:missing", "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
         collectionFailure("MYHOME_COMPLEX", "RESOLVED");
         UUID resolvedExecutionId = UUID.randomUUID();
         jdbc.sql("UPDATE external_data_collection_failures SET resolved_at = '2026-10-02T02:00:00Z', "
                         + "resolved_execution_id = :id").param("id", resolvedExecutionId).update();
 
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN"))
-                        .param("domain", "complex").param("category", "complex"))
+                        .param("domain", "announcement").param("category", "refinement"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].productLinkStatus").value("NOT_FOUND"))
                 .andExpect(jsonPath("$.data.items[0].product").isEmpty());
@@ -273,10 +181,9 @@ class IngestFailureReviewControllerIntegrationTest {
     }
 
     @Test
-    void 관리자가_공고_보정으로_해결한_실패는_해결한_관리자를_보여_준다() throws Exception {
-        stageFailure("myhome_announcement_mapping_failures", "6:notice:1", "source_announcement_identifier", "notice",
-                "HOUSING_TYPE_NOT_FOUND");
-        jdbc.sql("UPDATE myhome_announcement_mapping_failures SET status = 'RESOLVED', "
+    void 해결한_관리자가_남은_실패는_해결한_관리자를_보여_준다() throws Exception {
+        refinementFailure("SH", "SH:notice", "SH:notice", "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
+        jdbc.sql("UPDATE announcement_refinement_failures SET status = 'RESOLVED', "
                 + "last_resolved_at = '2026-10-26T01:00:00Z', last_resolved_by = 'root'").update();
 
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN"))
@@ -291,8 +198,7 @@ class IngestFailureReviewControllerIntegrationTest {
     void 공고_목록은_원공고와_이전_공고에_연결된_정정공고만_허용한다(String publicationType, boolean eligible)
             throws Exception {
         announcement("notice", publicationType, null);
-        stageFailure("myhome_announcement_mapping_failures", "key", "source_announcement_identifier", "notice",
-                "COMPLEX_NOT_FOUND");
+        refinementFailure("SH", "key", "notice", "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "announcement"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].product.publicDetailAvailable").value(true))
@@ -331,13 +237,12 @@ class IngestFailureReviewControllerIntegrationTest {
                 INSERT INTO announcement_attachments (announcement_id, display_order, file_name, file_type, file_url)
                 VALUES (:notice, 1, '공고문', 'ANNOUNCEMENT', 'https://official.test/notice.pdf')
                 """).param("notice", notice).update();
-        stageFailure("myhome_announcement_mapping_failures", "key", "source_announcement_identifier", "notice",
-                "COMPLEX_NOT_FOUND");
+        refinementFailure("SH", "key", "notice", "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
 
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "announcement"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(1))
-                .andExpect(jsonPath("$.data.items[0].source").value("MYHOME_ANNOUNCEMENT"))
+                .andExpect(jsonPath("$.data.items[0].source").value("SH_ANNOUNCEMENT"))
                 .andExpect(jsonPath("$.data.items[0].product.linkedComplexCount").value(1))
                 .andExpect(jsonPath("$.data.items[0].product.supplyRowCount").value(3))
                 .andExpect(jsonPath("$.data.items[0].product.applicationScheduleCount").value(1))
@@ -384,8 +289,7 @@ class IngestFailureReviewControllerIntegrationTest {
     void 삭제되지_않은_취소_후속공고는_이전_공고를_목록에서_제외한다() throws Exception {
         long original = announcement("original", "ORIGINAL", null);
         long successor = announcement("successor", "CANCELLATION", original);
-        stageFailure("myhome_announcement_mapping_failures", "key", "source_announcement_identifier", "original",
-                "COMPLEX_NOT_FOUND");
+        refinementFailure("SH", "key", "original", "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "announcement"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].product.publicListEligible").value(false))
@@ -402,8 +306,7 @@ class IngestFailureReviewControllerIntegrationTest {
     void 이전_공고에_연결된_정정공고는_목록_대상이다(String publicationType) throws Exception {
         long previous = announcement("previous", "ORIGINAL", null);
         announcement("correction", publicationType, previous);
-        stageFailure("myhome_announcement_mapping_failures", "key", "source_announcement_identifier", "correction",
-                "COMPLEX_NOT_FOUND");
+        refinementFailure("SH", "key", "correction", "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
 
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "announcement"))
                 .andExpect(status().isOk())
@@ -429,39 +332,35 @@ class IngestFailureReviewControllerIntegrationTest {
     @Test
     void 검색과_마지막_발생_실행_필터를_페이지와_전체_건수에_함께_적용한다() throws Exception {
         UUID execution = UUID.randomUUID();
-        complex("hans", "한스빌 아파트", false);
-        complex("other", "다른 단지", false);
-        stageFailure("myhome_complex_mapping_failures", "hans-key", "source_complex_identifier", "hans",
-                "GEOCODING_ERROR");
-        stageFailure("myhome_complex_mapping_failures", "other-key", "source_complex_identifier", "other",
-                "GEOCODING_ERROR");
-        jdbc.sql("UPDATE myhome_complex_mapping_failures SET last_execution_id = :id WHERE source_key = 'hans-key'")
+        announcementNamed("SH:hans", "한스빌 아파트");
+        announcementNamed("SH:other", "다른 공고");
+        refinementFailure("SH", "hans-key", "SH:hans", "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
+        refinementFailure("SH", "other-key", "SH:other", "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
+        jdbc.sql("UPDATE announcement_refinement_failures SET last_execution_id = :id WHERE source_key = 'hans-key'")
                 .param("id", execution).update();
-        jdbc.sql("UPDATE myhome_complex_mapping_failures SET first_execution_id = :id WHERE source_key = 'other-key'")
+        jdbc.sql("UPDATE announcement_refinement_failures SET first_execution_id = :id WHERE source_key = 'other-key'")
                 .param("id", execution).update();
 
-        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "complex")
+        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "announcement")
                         .param("keyword", "한스빌").param("executionId", execution.toString()).param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(1))
                 .andExpect(jsonPath("$.data.items[0].sourceKey").value("hans-key"));
-        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "complex")
+        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "announcement")
                         .param("executionId", execution.toString()))
                 .andExpect(jsonPath("$.data.totalElements").value(1));
-        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "complex")
+        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "announcement")
                         .param("keyword", "other-key"))
                 .andExpect(jsonPath("$.data.totalElements").value(1));
     }
 
     @Test
     void 검색어의_와일드카드는_문자로_검색한다() throws Exception {
-        complex("literal", "100%_단지", false);
-        complex("other", "다른 단지", false);
-        stageFailure("myhome_complex_mapping_failures", "literal", "source_complex_identifier", "literal",
-                "GEOCODING_ERROR");
-        stageFailure("myhome_complex_mapping_failures", "other", "source_complex_identifier", "other",
-                "GEOCODING_ERROR");
-        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "complex")
+        announcementNamed("SH:literal", "100%_공고");
+        announcementNamed("SH:other", "다른 공고");
+        refinementFailure("SH", "literal", "SH:literal", "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
+        refinementFailure("SH", "other", "SH:other", "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
+        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN")).param("domain", "announcement")
                         .param("keyword", "%_"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(1));
@@ -469,19 +368,18 @@ class IngestFailureReviewControllerIntegrationTest {
 
     @Test
     void 해결된_오류를_목록_필터와_무관하게_다시_조회한다() throws Exception {
-        stageFailure("myhome_complex_mapping_failures", "key", "source_complex_identifier", "missing",
-                "GEOCODING_ERROR");
-        long id = jdbc.sql("SELECT id FROM myhome_complex_mapping_failures WHERE source_key = 'key'")
+        refinementFailure("SH", "key", "SH:missing", "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
+        long id = jdbc.sql("SELECT id FROM announcement_refinement_failures WHERE source_key = 'key'")
                 .query(Long.class).single();
-        jdbc.sql("UPDATE myhome_complex_mapping_failures SET status = 'RESOLVED', last_resolved_at = CURRENT_TIMESTAMP")
+        jdbc.sql("UPDATE announcement_refinement_failures SET status = 'RESOLVED', last_resolved_at = CURRENT_TIMESTAMP")
                 .update();
-        mockMvc.perform(get(ENDPOINT + "/complex/" + id).with(user("admin").roles("ADMIN")))
+        mockMvc.perform(get(ENDPOINT + "/refinement/" + id).with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(id))
                 .andExpect(jsonPath("$.data.status").value("RESOLVED"));
-        mockMvc.perform(get(ENDPOINT + "/complex/9223372036854775807").with(user("admin").roles("ADMIN")))
+        mockMvc.perform(get(ENDPOINT + "/refinement/9223372036854775807").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(get(ENDPOINT + "/complex/" + id).with(user(privacyPermissionMemberId()).roles("USER")))
+        mockMvc.perform(get(ENDPOINT + "/refinement/" + id).with(user(privacyPermissionMemberId()).roles("USER")))
                 .andExpect(status().isForbidden());
     }
 
@@ -507,7 +405,7 @@ class IngestFailureReviewControllerIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"all,1", "unknown,1", "complex,0", "complex,-1"})
+    @CsvSource({"all,1", "unknown,1", "complex,1", "announcement,1", "refinement,0", "refinement,-1"})
     void 잘못된_상세_주소를_거부한다(String category, String id) throws Exception {
         mockMvc.perform(get(ENDPOINT + "/" + category + "/" + id).with(user("admin").roles("ADMIN")))
                 .andExpect(status().isBadRequest());
@@ -565,5 +463,10 @@ class IngestFailureReviewControllerIntegrationTest {
                     FALSE, FALSE, 0, :identifier) RETURNING id
                 """).param("identifier", identifier).param("status", status).param("previous", previousId)
                 .query(Long.class).single();
+    }
+
+    private void announcementNamed(String identifier, String name) {
+        long id = announcement(identifier, "ORIGINAL", null);
+        jdbc.sql("UPDATE announcements SET name = :name WHERE id = :id").param("name", name).param("id", id).update();
     }
 }

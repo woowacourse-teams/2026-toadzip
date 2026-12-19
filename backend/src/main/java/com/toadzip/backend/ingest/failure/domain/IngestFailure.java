@@ -103,16 +103,6 @@ public abstract class IngestFailure<T extends IngestFailure<T>> {
         lastResolvedBy = null;
     }
 
-    /** 관리자가 공고를 원문 기준으로 보정해 해결로 바꾼다. 정제 실행이 아니므로 실행 ID는 남기지 않는다. */
-    public void resolveByAdmin(Instant resolvedAt, String actor) {
-        requireText(actor, "해결한 관리자");
-        if (status == IngestFailureStatus.RESOLVED) {
-            return;
-        }
-        resolve(resolvedAt, null);
-        lastResolvedBy = actor;
-    }
-
     private static void requireText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(fieldName + "은 필수입니다.");

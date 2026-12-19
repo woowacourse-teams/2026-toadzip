@@ -1,17 +1,9 @@
 package com.toadzip.backend.ingest.myhome.mapping.dto;
 
 import java.math.BigDecimal;
-import java.util.List;
 
 public final class AnnouncementSupplyMatching {
     private AnnouncementSupplyMatching() {
-    }
-
-    public record ComplexOption(long id, String name, String roadAddress, String supplyType, String pnu,
-            Integer totalHouseholdCount, List<HousingTypeArea> housingTypes) {
-    }
-
-    public record HousingTypeArea(long id, String name, BigDecimal exclusiveArea) {
     }
 
     /**

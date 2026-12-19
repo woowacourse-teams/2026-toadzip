@@ -2,24 +2,17 @@ package com.toadzip.backend.ingest.failure.repository;
 
 import static com.toadzip.backend.ingest.failure.domain.IngestFailureStatus.PENDING;
 import static com.toadzip.backend.ingest.failure.domain.IngestFailureStatus.RESOLVED;
-import static com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailureReason.COMPLEX_NOT_FOUND;
-import static com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeComplexMappingFailureReason.GEOCODING_ERROR;
+import static com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailureReason.COMPLEX_NOT_FOUND;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.toadzip.backend.global.config.ClockConfig;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
+import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailure;
 import com.toadzip.backend.ingest.lh.enrichment.repository.LhHouseholdEnrichmentFailureRepository;
+import com.toadzip.backend.ingest.lh.enrichment.repository.LhHouseholdEnrichmentFailureStore;
 import com.toadzip.backend.ingest.failure.domain.ExternalDataCollectionFailure;
 import com.toadzip.backend.ingest.failure.domain.ExternalDataFailureStatus;
-import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeAnnouncementMappingFailure;
-import com.toadzip.backend.ingest.myhome.mapping.domain.MyHomeComplexMappingFailure;
-import com.toadzip.backend.ingest.myhome.mapping.repository.MyHomeAnnouncementMappingFailureRepository;
-import com.toadzip.backend.ingest.myhome.mapping.repository.MyHomeAnnouncementMappingFailureStore;
-import com.toadzip.backend.ingest.myhome.mapping.repository.MyHomeComplexMappingFailureRepository;
-import com.toadzip.backend.ingest.myhome.mapping.repository.MyHomeComplexMappingFailureStore;
-import com.toadzip.backend.ingest.myhome.mapping.dto.MyHomeComplexMappingFailureResponse;
-import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeComplexMappingService;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -36,26 +29,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 @DataJpaTest(showSql = false)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ExternalDataFailureStore.class, MyHomeAnnouncementMappingFailureStore.class,
-        MyHomeComplexMappingFailureStore.class, MyHomeComplexMappingService.class, ClockConfig.class})
+@Import({ExternalDataFailureStore.class, LhHouseholdEnrichmentFailureStore.class, ClockConfig.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ActiveProfiles("test")
 class IngestFailureLifecycleIntegrationTest {
 
     @Autowired
-    private MyHomeAnnouncementMappingFailureStore announcementStore;
-
-    @Autowired
-    private MyHomeAnnouncementMappingFailureRepository announcementRepository;
-
-    @Autowired
-    private MyHomeComplexMappingFailureStore complexStore;
-
-    @Autowired
-    private MyHomeComplexMappingFailureRepository complexRepository;
-
-    @Autowired
-    private MyHomeComplexMappingService complexFailureQuery;
+    private LhHouseholdEnrichmentFailureStore householdFailureStore;
 
     @Autowired
     private ExternalDataFailureStore externalFailureStore;
@@ -70,8 +50,6 @@ class IngestFailureLifecycleIntegrationTest {
     void setUp() {
         externalFailureRepository.deleteAllInBatch();
         householdFailureRepository.deleteAllInBatch();
-        announcementRepository.deleteAllInBatch();
-        complexRepository.deleteAllInBatch();
     }
 
     @Test
@@ -127,24 +105,24 @@ class IngestFailureLifecycleIntegrationTest {
     }
 
     @Test
-    void 같은_공고_정제_실패의_반복_해결_재발과_실행_ID를_보존한다() {
+    void 같은_실패의_반복_해결_재발과_실행_ID를_보존한다() {
         UUID firstExecutionId = UUID.randomUUID();
         UUID repeatedExecutionId = UUID.randomUUID();
         UUID resolvedExecutionId = UUID.randomUUID();
         UUID recurredExecutionId = UUID.randomUUID();
 
-        announcementStore.reconcileAfterRun(List.of(
-                announcementFailure("처음 실패", "2026-09-19T00:00:00Z")
+        householdFailureStore.reconcileAfterRun(List.of(
+                householdFailure("source-key", "처음 실패", "2026-09-19T00:00:00Z")
         ), firstExecutionId);
-        announcementStore.reconcileAfterRun(List.of(
-                announcementFailure("같은 실패 반복", "2026-09-19T01:00:00Z")
+        householdFailureStore.reconcileAfterRun(List.of(
+                householdFailure("source-key", "같은 실패 반복", "2026-09-19T01:00:00Z")
         ), repeatedExecutionId);
-        announcementStore.reconcileAfterRun(List.of(), resolvedExecutionId);
-        announcementStore.reconcileAfterRun(List.of(
-                announcementFailure("해결 후 재발", "2026-09-19T03:00:00Z")
+        householdFailureStore.reconcileAfterRun(List.of(), resolvedExecutionId);
+        householdFailureStore.reconcileAfterRun(List.of(
+                householdFailure("source-key", "해결 후 재발", "2026-09-19T03:00:00Z")
         ), recurredExecutionId);
 
-        assertThat(announcementRepository.findAll()).singleElement().satisfies(failure -> {
+        assertThat(householdFailureRepository.findAll()).singleElement().satisfies(failure -> {
             assertThat(failure.getStatus()).isEqualTo(PENDING);
             assertThat(failure.getOccurredAt()).isEqualTo(Instant.parse("2026-09-19T00:00:00Z"));
             assertThat(failure.getLastOccurredAt()).isEqualTo(Instant.parse("2026-09-19T03:00:00Z"));
@@ -159,68 +137,52 @@ class IngestFailureLifecycleIntegrationTest {
     }
 
     @Test
-    void 단지_재정제는_사라진_실패만_해결한다() {
-        complexStore.reconcileAfterRun(List.of(
-                complexFailure("source-a", "complex-a"),
-                complexFailure("source-b", "complex-b")
+    void 다시_실행하면_사라진_실패만_해결한다() {
+        householdFailureStore.reconcileAfterRun(List.of(
+                householdFailure("source-a", "실패", "2026-09-19T00:00:00Z"),
+                householdFailure("source-b", "실패", "2026-09-19T00:00:00Z")
         ), null);
 
-        complexStore.reconcileAfterRun(List.of(complexFailure("source-b", "complex-b")), null);
+        householdFailureStore.reconcileAfterRun(List.of(householdFailure("source-b", "실패", "2026-09-19T00:00:00Z")),
+                null);
 
-        assertThat(complexRepository.findAll().stream()
-                .filter(failure -> failure.getSourceComplexIdentifier().equals("complex-a")).toList())
-                .singleElement()
-                .extracting(MyHomeComplexMappingFailure::getStatus)
-                .isEqualTo(RESOLVED);
-        assertThat(complexRepository.findAll().stream()
-                .filter(failure -> failure.getSourceComplexIdentifier().equals("complex-b")).toList())
-                .singleElement()
-                .extracting(MyHomeComplexMappingFailure::getStatus)
-                .isEqualTo(PENDING);
+        assertThat(householdFailureRepository.findAll())
+                .extracting(LhHouseholdEnrichmentFailure::getSourceKey, LhHouseholdEnrichmentFailure::getStatus)
+                .containsExactlyInAnyOrder(tuple("source-a", RESOLVED), tuple("source-b", PENDING));
     }
 
     @Test
-    void 지원을_종료한_단지_정제의_남은_실패는_미해결_목록과_이력으로_그대로_조회한다() {
+    void 남은_실패는_미해결_목록으로_해결한_실패까지는_이력으로_조회한다() {
         UUID firstExecution = UUID.randomUUID();
         UUID resolvingExecution = UUID.randomUUID();
-        complexStore.reconcileAfterRun(List.of(
-                complexFailure("source-a", "complex-a"),
-                complexFailure("source-b", "complex-b")
+        householdFailureStore.reconcileAfterRun(List.of(
+                householdFailure("source-a", "실패", "2026-09-19T00:00:00Z"),
+                householdFailure("source-b", "실패", "2026-09-19T00:00:00Z")
         ), firstExecution);
-        complexStore.reconcileAfterRun(List.of(complexFailure("source-b", "complex-b")), resolvingExecution);
+        householdFailureStore.reconcileAfterRun(List.of(householdFailure("source-b", "다시 실패",
+                "2026-09-19T01:00:00Z")), resolvingExecution);
 
-        assertThat(complexFailureQuery.findFailures(0, 20))
+        assertThat(householdFailureStore.pending(0, 20))
                 .singleElement()
                 .satisfies(failure -> {
-                    assertThat(failure.sourceKey()).isEqualTo("source-b");
-                    assertThat(failure.sourceComplexIdentifier()).isEqualTo("complex-b");
-                    assertThat(failure.reason()).isEqualTo(GEOCODING_ERROR);
-                    assertThat(failure.detail()).isEqualTo("좌표 실패");
-                    assertThat(failure.status()).isEqualTo(PENDING);
-                    assertThat(failure.occurrenceCount()).isEqualTo(2);
-                    assertThat(failure.firstExecutionId()).isEqualTo(firstExecution);
-                    assertThat(failure.lastExecutionId()).isEqualTo(resolvingExecution);
+                    assertThat(failure.getSourceKey()).isEqualTo("source-b");
+                    assertThat(failure.getReason()).isEqualTo(COMPLEX_NOT_FOUND);
+                    assertThat(failure.getDetail()).isEqualTo("다시 실패");
+                    assertThat(failure.getOccurrenceCount()).isEqualTo(2);
+                    assertThat(failure.getFirstExecutionId()).isEqualTo(firstExecution);
+                    assertThat(failure.getLastExecutionId()).isEqualTo(resolvingExecution);
                 });
-        assertThat(complexFailureQuery.findFailureHistory(0, 20))
-                .extracting(MyHomeComplexMappingFailureResponse::sourceComplexIdentifier,
-                        MyHomeComplexMappingFailureResponse::status,
-                        MyHomeComplexMappingFailureResponse::lastResolvedExecutionId)
-                .containsExactlyInAnyOrder(
-                        tuple("complex-a", RESOLVED, resolvingExecution),
-                        tuple("complex-b", PENDING, null));
+        assertThat(householdFailureStore.history(0, 20))
+                .extracting(LhHouseholdEnrichmentFailure::getSourceKey, LhHouseholdEnrichmentFailure::getStatus,
+                        LhHouseholdEnrichmentFailure::getLastResolvedExecutionId)
+                .containsExactly(
+                        tuple("source-a", RESOLVED, resolvingExecution),
+                        tuple("source-b", PENDING, null));
     }
 
-    private MyHomeAnnouncementMappingFailure announcementFailure(
-            String detail,
-            String occurredAt
-    ) {
-        return MyHomeAnnouncementMappingFailure.create(
-                "source-key",
-                "announcement-id",
-                1,
-                COMPLEX_NOT_FOUND,
-                detail,
-                Instant.parse(occurredAt)
+    private LhHouseholdEnrichmentFailure householdFailure(String sourceKey, String detail, String occurredAt) {
+        return LhHouseholdEnrichmentFailure.create(
+                sourceKey, "서울", "국민임대", "단지", COMPLEX_NOT_FOUND, detail, Instant.parse(occurredAt)
         );
     }
 
@@ -234,18 +196,4 @@ class IngestFailureLifecycleIntegrationTest {
                 reason
         );
     }
-
-    private MyHomeComplexMappingFailure complexFailure(
-            String sourceKey,
-            String sourceComplexIdentifier
-    ) {
-        return MyHomeComplexMappingFailure.create(
-                sourceKey,
-                sourceComplexIdentifier,
-                GEOCODING_ERROR,
-                "좌표 실패",
-                Instant.parse("2026-09-19T00:00:00Z")
-        );
-    }
-
 }
