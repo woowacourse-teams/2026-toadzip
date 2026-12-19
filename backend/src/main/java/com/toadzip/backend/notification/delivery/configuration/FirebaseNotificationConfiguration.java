@@ -23,7 +23,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "app.notification.delivery-enabled", havingValue = "true")
-public class FirebaseNotificationConfiguration {
+class FirebaseNotificationConfiguration {
     @Bean(destroyMethod = "delete")
     public FirebaseApp notificationFirebaseApp(@Value("${app.notification.firebase-project-id}") String projectId)
             throws IOException {

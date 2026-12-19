@@ -8,7 +8,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(NotificationProperties.class)
-public class NotificationJobConfiguration {
+class NotificationJobConfiguration {
     @Bean(defaultCandidate = false)
     @ConditionalOnProperty(name = "app.notification.maintenance-enabled", havingValue = "true")
     public ThreadPoolTaskScheduler notificationMaintenanceScheduler() {

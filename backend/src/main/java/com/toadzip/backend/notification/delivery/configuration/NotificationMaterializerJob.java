@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "app.notification.materializer-enabled", havingValue = "true")
-public class NotificationMaterializerJob {
+class NotificationMaterializerJob {
     private final NotificationMaterializationService service;
     private final Clock clock;
     private final NotificationScheduleService schedules;

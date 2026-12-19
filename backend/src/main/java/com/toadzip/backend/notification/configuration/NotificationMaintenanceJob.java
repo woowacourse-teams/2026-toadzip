@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnProperty(name = "app.notification.maintenance-enabled", havingValue = "true")
-public class NotificationMaintenanceJob {
+class NotificationMaintenanceJob {
     private final NotificationMaintenanceService service;
     private final NotificationMaintenanceRepository repository;
     private final Clock clock;
