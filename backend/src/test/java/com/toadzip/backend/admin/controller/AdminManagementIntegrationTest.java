@@ -318,12 +318,38 @@ class AdminManagementIntegrationTest {
         mvc.perform(delete("/api/admin/housing-complexes/" + complexId).param("version", "0")
                 .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(post(path + "/restore").param("version", "1")
-                .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict());
+                .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
         mvc.perform(post("/api/admin/housing-complexes/" + complexId + "/restore").param("version", "1")
                 .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(post(path + "/restore").param("version", "1")
                 .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/announcements/" + id)).andExpect(status().isOk());
+    }
+
+    @Test
+    void 이전_공고가_휴지통에_있으면_정정공고를_복구하지_않는다() throws Exception {
+        long complexId = createComplex();
+        long previousId = createAnnouncement(complexId);
+        long correctionId = createAnnouncement(complexId);
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE announcements SET previous_announcement_id = :previous WHERE id = :id")
+                .setParameter("previous", previousId).setParameter("id", correctionId).executeUpdate();
+        entityManager.clear();
+        String correction = "/api/admin/announcements/" + correctionId;
+        mvc.perform(delete(correction).param("version", "0").with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(status().isNoContent());
+        mvc.perform(delete("/api/admin/announcements/" + previousId).param("version", "0")
+                .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
+        // 이전 공고를 지연 로딩 프록시로 읽는 실제 요청과 같게, 영속성 컨텍스트를 비운 뒤 복구한다.
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(post(correction + "/restore").param("version", "1")
+                        .with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
+        assertThat(getData(correction).get("summary").get("deleted").asBoolean()).isTrue();
     }
 
     @Test
@@ -661,6 +687,28 @@ class AdminManagementIntegrationTest {
         mvc.perform(delete(path + "/housing-types/" + typeId).param("version", String.valueOf(version))
                         .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict());
         assertThat(getData(path).get("housingTypes").get(0).get("deleted").asBoolean()).isFalse();
+    }
+
+    @Test
+    void 휴지통_주택형은_수정하지_않고_휴지통_오류로_응답한다() throws Exception {
+        long id = createComplex();
+        long typeId = createHousingType(id);
+        String path = "/api/admin/housing-complexes/" + id;
+        long version = getData(path).get("data").get("version").asLong();
+        mvc.perform(delete(path + "/housing-types/" + typeId).param("version", String.valueOf(version))
+                .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isOk());
+        long trashedVersion = getData(path).get("data").get("version").asLong();
+        // 실제 요청처럼 휴지통 주택형을 DB에서 다시 읽게 영속성 컨텍스트를 비운다(주택형 조회는 휴지통을 거른다).
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(put(path + "/housing-types/" + typeId).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"version": %d, "name": "59B", "exclusiveArea": 46.8, "householdCount": 0}
+                                """.formatted(trashedVersion)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
+        assertThat(getData(path).get("housingTypes").get(0).get("name").asText()).isEqualTo("46A");
     }
 
     private long createHousingType(long complexId) {

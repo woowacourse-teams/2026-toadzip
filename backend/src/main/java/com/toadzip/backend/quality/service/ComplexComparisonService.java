@@ -144,9 +144,7 @@ public class ComplexComparisonService {
 
     private HousingComplex writable(long id) {
         var complex = complexes.findByIdForUpdate(id).orElseThrow(AdminHousingComplexNotFoundException::new);
-        if (complex.isAdminDeleted()) {
-            throw new AdminDataConflictException("휴지통에서 복구한 뒤 수정해 주세요.");
-        }
+        complex.requireOutOfTrash();
         return complex;
     }
 

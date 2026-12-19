@@ -508,15 +508,16 @@ final class SupplySheetRules {
     private HousingComplex complex(Long id) {
         if (id == null) { return null; }
         var complex = stored.complexes().get(id);
-        if (complex == null || complex.isAdminDeleted()) {
-            throw new AdminDataConflictException("연결할 단지가 없거나 휴지통에 있습니다.");
+        if (complex == null) {
+            throw new AdminDataConflictException("연결할 단지가 없습니다.");
         }
+        complex.requireOutOfTrash();
         return complex;
     }
 
     private HousingComplex storedComplex(long id) {
         var complex = stored.complexes().get(id);
-        if (complex == null) { throw new AdminDataConflictException("연결할 단지가 없거나 휴지통에 있습니다."); }
+        if (complex == null) { throw new AdminDataConflictException("연결할 단지가 없습니다."); }
         return complex;
     }
 

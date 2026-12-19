@@ -7,6 +7,7 @@ import static lombok.AccessLevel.PROTECTED;
 
 import com.toadzip.backend.announcement.persistence.AnnouncementPublicationTypeConverter;
 import com.toadzip.backend.announcement.persistence.RecruitmentTypeConverter;
+import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.global.persistence.LegacyEnumVarcharJdbcType;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -307,6 +308,7 @@ public class Announcement {
 
     /** 단지를 확인한 공고를 공개한다. 공개는 곧 확정이다. 이번에 공개됐으면 true다. */
     public boolean publish(Collection<HousingComplex> linkedComplexes) {
+        requireOutOfTrash();
         if (isPublished()) {
             return false;
         }
@@ -382,9 +384,24 @@ public class Announcement {
         adminCorrection.recordAdminChange(now);
     }
 
+    /** 휴지통에서 꺼낸다. 이전 공고가 휴지통에 있으면 복구한 정정공고가 휴지통 공고를 가리키므로 이전 공고부터 복구해야 한다. */
     public void restore(Instant now) {
+        // 이전 공고는 지연 로딩 프록시일 수 있어 필드가 아니라 getter로 읽는다.
+        if (previousAnnouncement != null && previousAnnouncement.isAdminDeleted()) {
+            throw new AdminDataTrashedException("이전 공고를 먼저 복구해 주세요.");
+        }
         adminDeleted = false;
         adminCorrection.recordAdminChange(now);
+    }
+
+    /**
+     * 휴지통 공고면 거절한다. 관리자·공고문 보정으로 공고를 바꾸는 메서드가 모두 먼저 부른다. 보정 화면 조회처럼 값을 바꾸지 않는 흐름도
+     * 같은 거절을 먼저 보일 때 부른다. 원천 관찰과 자동 정정 연결은 거절하지 않고 건너뛴다({@link #observeSource}, {@link #linkRevision}).
+     */
+    public void requireOutOfTrash() {
+        if (adminDeleted) {
+            throw new AdminDataTrashedException("휴지통의 공고입니다. 복구한 뒤 다시 시도해 주세요.");
+        }
     }
 
     // ---- 정제: 원천 관찰 ----
@@ -477,12 +494,14 @@ public class Announcement {
 
     /** 공고 공급표(정본)가 쓰였음을 남긴다. 정본을 쓴 공고는 확정 상태가 된다. 이미 확정한 공고는 처음 확정한 시각을 지킨다. */
     public void confirmSupply(Instant now) {
+        requireOutOfTrash();
         adminCorrection.confirmSupply(now);
         lifecycle = lifecycle.confirmed();
     }
 
     /** 관리자가 단지·순위별 접수 일정을 확인해 접수 기간을 정했다. 확인한 기간은 원천과 관리자 기본정보 수정이 바꾸지 않는다. */
     public void confirmApplicationPeriod(LocalDate start, LocalDate end, Instant now) {
+        requireOutOfTrash();
         schedule().confirmPeriod(start, end);
         adminCorrection.confirmApplicationSchedule();
         adminCorrection.recordAdminChange(now);
@@ -490,7 +509,7 @@ public class Announcement {
 
     /**
      * 공식 근거로 이 공고가 previous의 정정공고이고, 두 공고가 각각 previousSource·correctedSource 원천 공고를 따른다고 확인한다. 확인한
-     * 원천은 정제가 다른 원천으로 바꾸지 않는다.
+     * 원천은 정제가 다른 원천으로 바꾸지 않는다. 두 공고 모두 바꾸므로 어느 쪽이든 휴지통에 있으면 거절한다.
      */
     public void confirmSourceRevision(Announcement previous, SourceKey previousSource, SourceKey correctedSource,
             String evidenceUrl, String reason) {
@@ -498,8 +517,10 @@ public class Announcement {
                 || previousSource.equals(correctedSource) || evidenceUrl == null || evidenceUrl.isBlank()) {
             throw new IllegalArgumentException("정정 공고 연결과 공식 근거가 필요합니다.");
         }
-        previous.sourceObservation.confirmFollowedSource(previousSource);
-        sourceObservation.confirmFollowedSource(correctedSource);
+        requireOutOfTrash();
+        previous.requireOutOfTrash();
+        previous.confirmFollowedSource(previousSource);
+        confirmFollowedSource(correctedSource);
         previousAnnouncement = previous;
         previousSourceAnnouncementIdentifier = previous.getSourceAnnouncementIdentifier();
         sourceObservation.recordPreviousFollowedSource(previousSource);
@@ -508,14 +529,17 @@ public class Announcement {
         status = AnnouncementPublicationType.CORRECTION;
     }
 
+    /** 이 공고가 source 원천 공고를 따른다고 확인한다. 정정공고 확인이 이전 공고에도 부르므로, 지연 로딩 프록시가 넘겨받도록 메서드로 둔다. */
+    void confirmFollowedSource(SourceKey source) {
+        sourceObservation.confirmFollowedSource(source);
+    }
+
     /**
      * 관리자가 원천 변경을 확인했다. 지금 원천 값과의 차이는 원천이 다시 바뀔 때까지 알리지 않는다. 확인할 원천 변경이 없거나 휴지통
      * 공고면 거절한다.
      */
     public void acknowledgeSourceReview(Instant now) {
-        if (adminDeleted) {
-            throw new IllegalStateException("휴지통에서 복구한 뒤 확인해 주세요.");
-        }
+        requireOutOfTrash();
         sourceObservation.acknowledge();
         adminCorrection.recordAdminChange(now);
     }
@@ -525,6 +549,7 @@ public class Announcement {
      * 원천이 다시 바뀔 때까지 원천 검토로 알리지 않는다.
      */
     public void acknowledgeSourceAsOfNotice() {
+        requireOutOfTrash();
         sourceObservation.acknowledgeAsOfNotice();
     }
 
@@ -534,14 +559,13 @@ public class Announcement {
      * 공급이 없는데도 확정된 공고가 된다.
      */
     public void recordAdminChange(Instant now) {
+        requireOutOfTrash();
         adminCorrection.recordAdminChange(now);
     }
 
     /** 관리자 기본정보 수정을 받을 수 있는지 본다. 미리보기가 값을 바꾸지 않고 같은 거절을 먼저 보일 때도 쓴다. */
     public void validateAdminRevision(AnnouncementBasics incoming) {
-        if (adminDeleted) {
-            throw new IllegalArgumentException("휴지통에서 복구한 뒤 수정해 주세요.");
-        }
+        requireOutOfTrash();
         if (sourceObservation.isFollowedSourceConfirmed() && incoming.provider() != provider) {
             throw new IllegalArgumentException("원천 확인된 공고의 공급기관은 변경할 수 없습니다.");
         }

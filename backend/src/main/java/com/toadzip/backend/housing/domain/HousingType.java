@@ -3,6 +3,7 @@ package com.toadzip.backend.housing.domain;
 import static jakarta.persistence.FetchType.LAZY;
 import static lombok.AccessLevel.PROTECTED;
 
+import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Embedded;
@@ -166,6 +167,7 @@ public class HousingType {
             BigDecimal supplyArea
     ) {
         validateNotBlankStatic(sourceHousingTypeIdentifier, "원천 주택형 식별자");
+        housingComplex.requireOutOfTrash();
         return new HousingType(
                 housingComplex,
                 sourceHousingTypeIdentifier,
@@ -259,6 +261,10 @@ public class HousingType {
 
     /** 이름 불변식을 지키도록 관리자 수정은 {@link ComplexHousingTypes#revise}로만 한다. */
     void reviseByAdmin(String name, BigDecimal exclusiveArea, Integer householdCount) {
+        requireOutOfTrash();
+        if (adminDeleted) {
+            throw new AdminDataTrashedException(this.name + ": 휴지통의 주택형입니다. 복구한 뒤 다시 시도해 주세요.");
+        }
         validateNotBlank(name, "주택형명");
         validateRequiredAmount(exclusiveArea, "전용면적");
         if (householdCount != null) {
@@ -293,6 +299,7 @@ public class HousingType {
      * 마지막으로 반영한 공고보다 이른 공고면 지금 값 그대로다.
      */
     public AnnouncementValues afterAnnouncement(AnnouncementValues incoming, Instant postedAt) {
+        requireOutOfTrash();
         var current = announcementValues();
         if (announcementObservedAt != null && postedAt.isBefore(announcementObservedAt)) {
             return current;
@@ -346,6 +353,13 @@ public class HousingType {
                 && (announcementObservedAt == null || !postedAt.isBefore(announcementObservedAt));
     }
 
+
+    /** 휴지통 단지의 주택형이면 거절한다. 어느 주택형인지 알리도록 단지가 아니라 주택형이 거절한다. */
+    private void requireOutOfTrash() {
+        if (housingComplex.isAdminDeleted()) {
+            throw new AdminDataTrashedException(name + ": 휴지통 단지의 주택형입니다. 단지를 복구한 뒤 다시 시도해 주세요.");
+        }
+    }
 
     public boolean isDuplex() {
         return Boolean.TRUE.equals(duplex);

@@ -119,9 +119,8 @@ class AnnouncementSupplyMatchingIntegrationTest {
         entities.flush();
 
         housingTypes(complex.getId())
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INGEST_REQUEST"))
-                .andExpect(jsonPath("$.message").value("선택한 단지가 없습니다."));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
     }
 
     private ResultActions housingTypes(long complexId) throws Exception {

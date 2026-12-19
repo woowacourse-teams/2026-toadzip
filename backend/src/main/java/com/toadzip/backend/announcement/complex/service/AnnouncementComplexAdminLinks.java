@@ -84,8 +84,9 @@ public class AnnouncementComplexAdminLinks {
                 throw new IllegalArgumentException(target.getSourceComplexName() + ": 공고문의 한 단지에 속한 주택형은 같은 단지로 연결하세요.");
             }
             if (chosen.isEmpty()) { return; }
-            var complex = complexes.findById(chosen.getFirst()).filter(value -> !value.isAdminDeleted())
-                    .orElseThrow(() -> new AdminDataConflictException("연결할 단지가 없거나 휴지통에 있습니다."));
+            var complex = complexes.findById(chosen.getFirst())
+                    .orElseThrow(() -> new AdminDataConflictException("연결할 단지가 없습니다."));
+            complex.requireOutOfTrash();
             List<String> fill = List.of();
             if (target.linkedComplex() == null || !target.linkedComplex().getId().equals(complex.getId())) {
                 fill = following.stream().map(SupplySheetView.HousingType::key).toList();
@@ -203,8 +204,8 @@ public class AnnouncementComplexAdminLinks {
         var target = announcementComplexes.findById(announcementComplexId)
                 .filter(complex -> complex.getAnnouncement().getId().equals(announcement.getId()))
                 .orElseThrow(() -> new IllegalArgumentException("이 공고의 공고 단지가 아닙니다."));
-        var complex = complexes.findById(housingComplexId).filter(value -> !value.isAdminDeleted())
-                .orElseThrow(() -> new IllegalArgumentException("연결할 단지가 없거나 휴지통에 있습니다."));
+        var complex = complexes.findById(housingComplexId)
+                .orElseThrow(() -> new IllegalArgumentException("연결할 단지가 없습니다."));
         var members = rows.findAllByAnnouncement(announcement).stream().filter(row -> !row.isAdminExcluded()
                 && row.getAnnouncementComplex() != null && row.getAnnouncementComplex().getId().equals(target.getId())).toList();
         boolean confirmOnly = target.linkedComplex() != null && target.linkedComplex().getId().equals(complex.getId());

@@ -159,16 +159,11 @@ public class AdminHousingComplexManagementService {
     public AdminHousingComplexDetail updateHousingType(
             long id, long typeId, AdminHousingTypeUpdateRequest request, String actor) {
         var complex = lock(id, request.version());
-        if (complex.isAdminDeleted()) {
-            throw new AdminDataConflictException("휴지통에서 복구한 뒤 주택형을 수정해 주세요.");
-        }
-        var type = types.findById(typeId)
+        // 휴지통 주택형도 읽어 도메인이 휴지통 오류로 거절하게 한다.
+        var type = types.findIncludingTrashById(typeId)
                 .orElseThrow(() -> new AdminDataConflictException("주택형이 없습니다. 새로 조회해 주세요."));
         if (type.getHousingComplex().getId() != id) {
             throw new AdminDataConflictException("이 단지에 속한 주택형만 수정할 수 있습니다.");
-        }
-        if (type.isAdminDeleted()) {
-            throw new AdminDataConflictException("휴지통에서 복구한 뒤 주택형을 수정해 주세요.");
         }
         var housingTypes = housingTypes(id);
         requireUniqueName(housingTypes.clashOfRevision(type, request.name(), request.exclusiveArea()));
@@ -185,9 +180,6 @@ public class AdminHousingComplexManagementService {
     public AdminHousingComplexDetail createHousingType(
             long id, AdminHousingTypeCreateRequest request, String actor) {
         var complex = lock(id, request.version());
-        if (complex.isAdminDeleted()) {
-            throw new AdminDataConflictException("휴지통에서 복구한 뒤 주택형을 추가해 주세요.");
-        }
         String name = request.name().strip();
         requireUniqueName(housingTypes(id).clashOfNew(name, request.exclusiveArea()));
         String identifier = HousingType.ADMIN_SOURCE_PREFIX + UUID.randomUUID();

@@ -83,9 +83,10 @@ public class AdminAnnouncementRegistrationService {
     }
 
     private HousingComplex findHousingComplex(long housingComplexId) {
-        return housingComplexRepository.findByIdForUpdate(housingComplexId)
-                .filter(value -> !value.isAdminDeleted())
+        var complex = housingComplexRepository.findByIdForUpdate(housingComplexId)
                 .orElseThrow(AdminHousingComplexNotFoundException::new);
+        complex.requireOutOfTrash();
+        return complex;
     }
 
     private Announcement createAnnouncement(AdminAnnouncementCreateRequest request) {

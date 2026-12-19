@@ -13,6 +13,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplyQuota;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetInput;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -142,13 +143,13 @@ class SupplySheetRulesTest {
     }
 
     @Test
-    void 휴지통_단지에_새로_연결하면_충돌로_거절한다() {
+    void 휴지통_단지에_새로_연결하면_휴지통_오류로_거절한다() {
         var trashed = complex("휴지통 단지");
         trashed.moveToTrash(NOW);
         var input = types(inputType("new:a", null, null, "가단지", trashed.getId(), null, "26A", null, 0));
 
         assertThatThrownBy(() -> rules(SupplySheetProtection.WORKBENCH).sheet(EMPTY, input))
-                .isExactlyInstanceOf(AdminDataConflictException.class).hasMessage("연결할 단지가 없거나 휴지통에 있습니다.");
+                .isExactlyInstanceOf(AdminDataTrashedException.class);
     }
 
     @Test

@@ -733,6 +733,26 @@ class AnnouncementJsonCorrectionIntegrationTest {
                 .andExpect(jsonPath("$.message").value(containsString("receptionPlaces")));
     }
 
+    /** PDF 보정 화면은 409 ADMIN_DATA_CONFLICT를 이미 처리한 요청으로 보고 다시 비교하므로, 휴지통 거절은 다른 code여야 한다. */
+    @Test
+    void 휴지통_공고의_PDF_보정은_조회_미리보기_적용_모두_휴지통_오류로_응답한다() throws Exception {
+        var announcement = fixture();
+        long id = announcement.getId();
+        var request = request(id);
+        var preview = preview(id, request);
+        announcement.moveToTrash(Instant.parse("2026-12-01T00:00:00Z"));
+        entities.flush();
+
+        mvc.perform(get("/api/admin/announcements/" + id + "/json-corrections").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
+        mvc.perform(post("/api/admin/announcements/" + id + "/json-corrections/preview")
+                        .with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json")
+                        .content(request.toString()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
+        apply(id, request, preview.path("confirmationToken").asText())
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
+    }
+
     @Test
     void 인증과_CSRF없이_기존_공고를_JSON으로_갱신하지_못한다() throws Exception {
         var announcement = fixture();
