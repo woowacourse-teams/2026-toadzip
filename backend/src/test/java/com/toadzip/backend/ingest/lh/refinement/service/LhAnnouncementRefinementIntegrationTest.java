@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -113,6 +114,7 @@ class LhAnnouncementRefinementIntegrationTest {
     @Autowired private EntityManager entities;
     @MockitoSpyBean private NotificationOutboxRepository outbox;
     @MockitoSpyBean private LhScheduleAttachmentWriter scheduleWriter;
+    @MockitoSpyBean private LhAnnouncementComplexLinker complexLinker;
 
     private final List<Entry> catalogEntries = new ArrayList<>();
     private HousingComplex complex;
@@ -262,6 +264,32 @@ class LhAnnouncementRefinementIntegrationTest {
         assertThat(announcements.findAllFollowingLhPan("P2")).hasSize(1);
         assertThat(refinementFailures()).containsExactly(Map.of("source_announcement_key", "LH:P2",
                 "reason", "SOURCE_REFINEMENT_FAILED", "status", "RESOLVED"));
+    }
+
+    @Test
+    void 준비_단지를_만든_뒤_실패해_되돌린_공고의_준비_단지는_보고서_집계에_넣지_않고_그_뒤에_성공한_공고는_센다() {
+        publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
+        details("P1", "동탄 행복주택 단지", ADDRESS);
+        // 준비 단지를 만들고 센 뒤 같은 트랜잭션에서 실패해 그 공고만 되돌린다.
+        publish("P2", "실패할 공고", today().minusDays(1));
+        details("P2", "실패할 단지", ADDRESS);
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            throw new IllegalStateException("주입한 실패");
+        }).when(complexLinker).observe(argThat(announcement -> announcement.getName().equals("실패할 공고")),
+                any(), any(), any(), any());
+        publish("P3", "동탄2 행복주택 입주자 모집", today().minusDays(1));
+        details("P3", "동탄2 행복주택 단지", ADDRESS);
+
+        AnnouncementRefinementReport report = refinement.refineAll();
+
+        assertThat(report.created()).isEqualTo(2);
+        assertThat(report.failed()).isOne();
+        assertThat(announcements.findAllFollowingLhPan("P2")).isEmpty();
+        assertThat(jdbc.sql("SELECT source_complex_name FROM agency_complexes ORDER BY id").query(String.class).list())
+                .containsExactly("동탄 행복주택 단지", "동탄2 행복주택 단지");
+        assertThat(report.agencyComplexes())
+                .isEqualTo(new AnnouncementRefinementReport.ComplexCounts(2, 0, 0, 0, 2, 0));
     }
 
     private List<Map<String, Object>> refinementFailures() {
