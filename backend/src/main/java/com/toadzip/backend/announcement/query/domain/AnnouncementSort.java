@@ -28,7 +28,8 @@ public enum AnnouncementSort {
 
     /** 게시일 정렬만 옛 커서로 들어온 요청을 옛 순서로 끝까지 이어 준다. */
     public boolean acceptsLegacyCursor() {
-        return this == LATEST || this == LATEST_ASC;
+        // 옛 커서는 게시일·ID만 담고, 옛 순서(findLatestLeaves)는 게시일·ID 정렬이라 게시일 우선 정렬에서만 이어진다.
+        return ordersByPublicationFirst();
     }
 
     public boolean ordersByPublicationFirst() {
