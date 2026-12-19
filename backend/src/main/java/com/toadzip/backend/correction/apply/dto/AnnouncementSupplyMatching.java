@@ -1,4 +1,4 @@
-package com.toadzip.backend.ingest.myhome.mapping.dto;
+package com.toadzip.backend.correction.apply.dto;
 
 import java.math.BigDecimal;
 

@@ -8,8 +8,8 @@ import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment
 import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.Publication;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.PublicationMode;
 import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.FieldChange;

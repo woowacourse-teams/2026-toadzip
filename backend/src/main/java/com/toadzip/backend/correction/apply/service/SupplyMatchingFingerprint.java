@@ -1,4 +1,4 @@
-package com.toadzip.backend.ingest.myhome.mapping.service;
+package com.toadzip.backend.correction.apply.service;
 
 import com.toadzip.backend.housing.domain.HousingType;
 import java.nio.charset.StandardCharsets;

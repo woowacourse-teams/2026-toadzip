@@ -16,7 +16,7 @@ import com.toadzip.backend.announcement.attachment.domain.TemporaryAttachment;
 import com.toadzip.backend.announcement.attachment.exception.AttachmentUnavailableException;
 import com.toadzip.backend.announcement.attachment.repository.external.AnnouncementAttachmentClient;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.nio.ByteBuffer;

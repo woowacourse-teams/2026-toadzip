@@ -1,10 +1,10 @@
-package com.toadzip.backend.ingest.myhome.mapping.service;
+package com.toadzip.backend.correction.apply.service;
 
+import com.toadzip.backend.correction.apply.dto.AnnouncementSupplyMatching.HousingTypeOption;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
-import com.toadzip.backend.ingest.myhome.mapping.dto.AnnouncementSupplyMatching.HousingTypeOption;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

@@ -3,8 +3,8 @@ package com.toadzip.backend.announcement.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
-import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.supply.domain.LeaseTerms;
 import com.toadzip.backend.announcement.supply.domain.SourceSupplySheet;
 import com.toadzip.backend.announcement.supply.domain.SupplyCategory;

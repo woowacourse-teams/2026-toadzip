@@ -1,13 +1,7 @@
-package com.toadzip.backend.announcement.fixture;
+package com.toadzip.backend.announcement.domain;
 
 import static com.toadzip.backend.TestInstants.FIXED_NOW;
 
-import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
-import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementBasics;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.ReceptionPlace;
-import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.math.BigDecimal;

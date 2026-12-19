@@ -6,11 +6,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.correction.apply.controller.AnnouncementSupplyMatchingController;
+import com.toadzip.backend.correction.apply.service.AnnouncementSupplyCandidateService;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.controller.LhAnnouncementCollectionController;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
-import com.toadzip.backend.ingest.myhome.mapping.controller.AnnouncementSupplyMatchingController;
-import com.toadzip.backend.ingest.myhome.mapping.service.AnnouncementSupplyCandidateService;
 import com.toadzip.backend.ingest.pipeline.controller.DataPipelineController;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionQueryService;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionService;
