@@ -30,9 +30,10 @@ export function PipelineExecutionSteps({ execution, onStop, stopping = false, on
   const failure = execution.failure?.stepName === selectedName ? execution.failure : null
   const report = partial?.report ?? failure?.serverResponse ?? skipped?.serverResponse ?? completed?.report
   const refinementFailures = refinementFailuresOf(report)
-  // 실패 검토가 실행별로 보여 주는 단계 실패는 수집과 수집에 붙은 기관 공고 정제뿐이다. 지원을 끝낸 정제·보강·등록 단계는 남은
-  // 실패 기록이 없다. 수집·정제 단계는 원천 요청 실패(collection)와 정제 실패(refinement)를 함께 남겨 둘 다 보여 준다.
-  const failureCategory = selected?.startsWith('COLLECT_REFINE_') ? 'all' : selected?.startsWith('COLLECT_') ? 'collection' : null
+  // 실패 검토가 실행별로 보여 주는 단계 실패: 수집은 원천 요청 실패(collection), LH 공고 정제(MAP_LH_ANNOUNCEMENTS)는 정제
+  // 실패(refinement), 수집·정제 단계는 둘 다 남긴다. 지원을 끝낸 마이홈 정제·보강·등록 단계는 남은 실패 기록이 없어 링크를 두지 않는다.
+  const failureCategory = selected?.startsWith('COLLECT_REFINE_') ? 'all'
+    : selected?.startsWith('COLLECT_') ? 'collection' : selected === 'MAP_LH_ANNOUNCEMENTS' ? 'refinement' : null
 
   return <article className={`${styles.execution} ${focused ? styles.focused : ''}`} aria-label="현재 작업 단계">
     <header className={styles.heading}><h3>{label}</h3>

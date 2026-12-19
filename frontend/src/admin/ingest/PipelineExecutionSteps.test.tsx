@@ -97,6 +97,14 @@ describe('v2 공통 단계 표시', () => {
     ])
   })
 
+  it('LH 공고 정제 단계의 실패 대상 링크는 그 실행의 정제 실패로 잇는다', () => {
+    show(execution({ type: 'ANNOUNCEMENT_REFINEMENT', status: 'COMPLETED_WARNINGS', currentStepName: null, totalStepCount: 1,
+      partiallyFailedSteps: [{ step: 'MAP_LH_ANNOUNCEMENTS', stepName: 'LH 공고 정제', report: { failedSourceCount: 2 } }] }))
+    fireEvent.click(screen.getByRole('button', { name: 'LH 공고 정제 부분 실패' }))
+    expect(within(screen.getByRole('region', { name: '단계 상세' })).getByRole('link', { name: '실패 대상 확인' }))
+      .toHaveAttribute('href', '/admin/failures?domain=announcement&category=refinement&executionId=run-1')
+  })
+
   it('옛 정제 단계로 끝난 지난 공고 정제 이력은 기록된 옛 단계 이름으로 보여 준다', () => {
     show(execution({ type: 'ANNOUNCEMENT_REFINEMENT', status: 'COMPLETED_WARNINGS', currentStepName: null,
       completedSteps: ['마이홈 공고 정제', 'LH 공고 상세·공급 정보 보강'],
