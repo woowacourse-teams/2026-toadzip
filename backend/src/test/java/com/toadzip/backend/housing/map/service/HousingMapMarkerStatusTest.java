@@ -1,9 +1,10 @@
-package com.toadzip.backend.housing.service;
+package com.toadzip.backend.housing.map.service;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.toadzip.backend.housing.map.dto.HousingMapIndividualNodeResponse;
 import com.toadzip.backend.housing.repository.ComplexSummaryRow;
+import com.toadzip.backend.housing.service.HousingComplexCodeMapper;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -20,7 +21,7 @@ class HousingMapMarkerStatusTest {
                 null, null, null, null, null, null, null, null,
                 1L, null, null, null, null, null, applicationStatus, null
         );
-        HousingComplexSummaryMapper mapper = new HousingComplexSummaryMapper(new HousingComplexCodeMapper());
+        HousingMapItemMapper mapper = new HousingMapItemMapper(new HousingComplexCodeMapper());
         HousingMapIndividualNodeResponse node = new HousingMapIndividualNodeResponse(mapper.toMapItem(row));
 
         String json = JsonMapper.builder().build().writeValueAsString(node);

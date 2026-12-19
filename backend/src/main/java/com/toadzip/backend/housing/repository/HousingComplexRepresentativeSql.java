@@ -2,6 +2,7 @@ package com.toadzip.backend.housing.repository;
 
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
 
+/** 지도 집계 SQL(MapClusteringAggregateSqlBuilder)도 이 CTE 이름 representative와 단지 별칭 housing_complex에 문자열로 기댄다. */
 public final class HousingComplexRepresentativeSql {
 
     public static final String WITH_CLAUSE = """

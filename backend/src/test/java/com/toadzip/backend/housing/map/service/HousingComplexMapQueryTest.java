@@ -22,7 +22,6 @@ import com.toadzip.backend.housing.map.repository.CsvMapClusteringZoomPolicyRepo
 import com.toadzip.backend.housing.query.domain.MapBounds;
 import com.toadzip.backend.housing.service.HousingComplexCodeMapper;
 import com.toadzip.backend.housing.service.HousingComplexSearchRequestNormalizer;
-import com.toadzip.backend.housing.service.HousingComplexSummaryMapper;
 import com.toadzip.backend.region.domain.RegionCode;
 import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.housing.repository.ComplexSummaryQueryRepository;
@@ -81,8 +80,6 @@ class HousingComplexMapQueryTest {
                 .thenReturn(Optional.of(Set.of("41110", "41111", "41113")));
         when(regionCodeResolver.filterCodes("99")).thenReturn(Optional.empty());
         HousingComplexCodeMapper codeMapper = new HousingComplexCodeMapper();
-        HousingComplexSummaryMapper summaryMapper = new HousingComplexSummaryMapper(
-                codeMapper, (provinceCode, cityCountyDistrictCode) -> Optional.empty());
         service = new HousingMapQueryService(
                 new HousingComplexSearchRequestNormalizer(regionCodeResolver, CLOCK),
                 new CsvMapClusteringZoomPolicyRepository(
@@ -90,7 +87,7 @@ class HousingComplexMapQueryTest {
                         new ClassPathResource("map-clustering/stage-transitions-mobile.csv")
                 ),
                 new HousingMapResponseFactory(
-                        mock(MapClusteringAggregateNodeQuery.class), repository, summaryMapper
+                        mock(MapClusteringAggregateNodeQuery.class), repository, new HousingMapItemMapper(codeMapper)
                 )
         );
     }

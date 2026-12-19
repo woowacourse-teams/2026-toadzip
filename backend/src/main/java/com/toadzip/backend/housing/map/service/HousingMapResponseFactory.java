@@ -11,7 +11,6 @@ import com.toadzip.backend.housing.query.domain.MapBounds;
 import com.toadzip.backend.housing.repository.ComplexSummaryQueryRepository;
 import com.toadzip.backend.housing.repository.HousingComplexFilterCondition;
 import com.toadzip.backend.housing.repository.HousingComplexSearchCondition;
-import com.toadzip.backend.housing.service.HousingComplexSummaryMapper;
 import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -21,16 +20,16 @@ final class HousingMapResponseFactory {
 
     private final MapClusteringAggregateNodeQuery aggregateNodeQuery;
     private final ComplexSummaryQueryRepository complexRepository;
-    private final HousingComplexSummaryMapper summaryMapper;
+    private final HousingMapItemMapper itemMapper;
 
     HousingMapResponseFactory(
             MapClusteringAggregateNodeQuery aggregateNodeQuery,
             ComplexSummaryQueryRepository complexRepository,
-            HousingComplexSummaryMapper summaryMapper
+            HousingMapItemMapper itemMapper
     ) {
         this.aggregateNodeQuery = aggregateNodeQuery;
         this.complexRepository = complexRepository;
-        this.summaryMapper = summaryMapper;
+        this.itemMapper = itemMapper;
     }
 
     HousingMapNodeResult create(
@@ -51,7 +50,7 @@ final class HousingMapResponseFactory {
     ) {
         HousingComplexSearchCondition condition = new HousingComplexSearchCondition(bounds, filters);
         List<HousingMapNodeResponse> nodes = complexRepository.findAll(condition).stream()
-                .map(summaryMapper::toMapItem)
+                .map(itemMapper::toMapItem)
                 .map(HousingMapIndividualNodeResponse::new)
                 .map(HousingMapNodeResponse.class::cast)
                 .toList();

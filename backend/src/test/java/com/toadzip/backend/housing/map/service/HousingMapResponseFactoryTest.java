@@ -22,7 +22,7 @@ import com.toadzip.backend.housing.query.domain.MapBounds;
 import com.toadzip.backend.housing.repository.ComplexSummaryQueryRepository;
 import com.toadzip.backend.housing.repository.ComplexSummaryRow;
 import com.toadzip.backend.housing.repository.HousingComplexFilterCondition;
-import com.toadzip.backend.housing.service.HousingComplexSummaryMapper;
+import com.toadzip.backend.housing.service.HousingComplexCodeMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -46,14 +46,13 @@ class HousingMapResponseFactoryTest {
     @Mock
     private ComplexSummaryQueryRepository complexRepository;
 
-    @Mock
-    private HousingComplexSummaryMapper summaryMapper;
-
     private HousingMapResponseFactory factory;
 
     @BeforeEach
     void setUp() {
-        factory = new HousingMapResponseFactory(aggregateNodeQuery, complexRepository, summaryMapper);
+        factory = new HousingMapResponseFactory(
+                aggregateNodeQuery, complexRepository, new HousingMapItemMapper(new HousingComplexCodeMapper())
+        );
     }
 
     @ParameterizedTest
@@ -67,7 +66,7 @@ class HousingMapResponseFactoryTest {
 
         assertEquals(HousingMapRepresentation.AGGREGATE, result.representation());
         verify(aggregateNodeQuery).find(stage, bounds, filters);
-        verifyNoInteractions(complexRepository, summaryMapper);
+        verifyNoInteractions(complexRepository);
     }
 
     @Test
@@ -101,8 +100,6 @@ class HousingMapResponseFactoryTest {
         ComplexSummaryRow firstRow = row(1L, "첫 단지");
         ComplexSummaryRow secondRow = row(2L, "둘째 단지");
         when(complexRepository.findAll(any())).thenReturn(List.of(firstRow, secondRow));
-        when(summaryMapper.toMapItem(firstRow)).thenReturn(item(1L, "첫 단지"));
-        when(summaryMapper.toMapItem(secondRow)).thenReturn(item(2L, "둘째 단지"));
 
         HousingMapNodeResult result = factory.create(
                 MapClusteringStage.INDIVIDUAL, bounds(), filters(), zoomPolicy()
@@ -110,8 +107,8 @@ class HousingMapResponseFactoryTest {
 
         assertEquals(HousingMapRepresentation.INDIVIDUAL, result.representation());
         assertEquals(2, result.nodes().size());
-        assertEquals(1L, ((HousingMapIndividualNodeResponse) result.nodes().get(0)).complexId());
-        assertEquals(2L, ((HousingMapIndividualNodeResponse) result.nodes().get(1)).complexId());
+        assertEquals(item(1L, "첫 단지"), result.nodes().get(0));
+        assertEquals(item(2L, "둘째 단지"), result.nodes().get(1));
     }
 
     private static ComplexSummaryRow row(long complexId, String name) {
@@ -124,12 +121,12 @@ class HousingMapResponseFactoryTest {
         );
     }
 
-    private static HousingComplexMapItemResponse item(long complexId, String name) {
-        return new HousingComplexMapItemResponse(
+    private static HousingMapIndividualNodeResponse item(long complexId, String name) {
+        return new HousingMapIndividualNodeResponse(new HousingComplexMapItemResponse(
                 complexId, name, decimal("37.4"), decimal("127.1"), "HAPPY_HOUSING",
                 new AgencyResponse("LH", "한국토지주택공사"), null, null,
                 null, null, null, null, null
-        );
+        ));
     }
 
     private static MapClusteringZoomPolicy zoomPolicy() {
