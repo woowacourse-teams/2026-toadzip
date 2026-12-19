@@ -65,7 +65,7 @@ public record EligibilityProfile(
         return Optional.of(value(field).value().number());
     }
 
-    /** 짝 여부 항목에 '없음'이라고 입력해 이 항목이 없는지(차량이 없어 차량 가격이 없다, 자녀가 없어 자녀 수가 없다). */
+    /** 이 항목이 딸린 여부 질문에 '없음'이라고 답해 이 항목이 없는지(차량이 없어 차량 가격이 없다, 자녀가 없어 자녀 수가 없다). */
     public boolean absent(ProfileField field) {
         return field.presence() != null && provided(field.presence(), false);
     }
@@ -121,7 +121,7 @@ public record EligibilityProfile(
         for (ProfileField field : ProfileField.values()) {
             validateField(field, today);
         }
-        // 짝 여부 항목이 '없음'인데 값을 입력한 항목(차량 없음 + 차량 가격, 자녀 없음 + 자녀 수·막내)은 받지 않는다.
+        // 여부 질문에 '없음'이라고 답했는데 거기 딸린 항목에 값을 입력하면(차량 없음 + 차량 가격, 자녀 없음 + 자녀 수·막내) 받지 않는다.
         for (ProfileField field : ProfileField.values()) {
             field.validateAbsence(this);
         }

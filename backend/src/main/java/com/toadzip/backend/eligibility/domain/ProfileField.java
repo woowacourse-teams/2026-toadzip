@@ -10,7 +10,7 @@ import java.util.Set;
 
 /**
  * Closed current input contract. Uncollected qualifications cannot be expressed as fields.
- * 항목마다 값의 꼴과 묻는 흐름, 그리고 항목에 딸린 예외(짝 여부 항목이 '없음'이면 해당 없음, 묻지 않았을 때 아는 값, 생년월일 범위)를 안다.
+ * 항목마다 값의 꼴과 묻는 흐름, 그리고 항목별 예외(여부 질문이 '없음'이면 거기 딸린 항목은 해당 없음, 묻지 않았을 때 아는 값, 생년월일 범위)를 안다.
  */
 public enum ProfileField {
     BIRTH_DATE(Type.DATE, Flow.ALWAYS, "생년월일", "DATE") {
@@ -121,13 +121,13 @@ public enum ProfileField {
         }
     }
 
-    /** 이 항목이 '없음'이면 해당 없음이 되는 짝 여부 항목(차량 가격은 차량 보유, 자녀 수·막내는 자녀 여부). 없으면 null이다. */
+    /** 이 항목이 딸린 여부 질문(차량 가격은 차량 보유, 자녀 수·막내는 자녀 여부). 그 질문이 '없음'이면 이 항목은 해당 없음이다. 딸린 질문이 없으면 null이다. */
     public ProfileField presence() {
         return presence;
     }
 
     /**
-     * 짝 여부 항목이 '없음'인데 이 항목에 값을 입력했으면 받지 않는다. 묻지 않았어도 아는 값(자녀 수 0명)은 받는다.
+     * 이 항목이 딸린 여부 질문에 '없음'이라고 답했는데 이 항목에 값을 입력했으면 받지 않는다. 묻지 않았어도 아는 값(자녀 수 0명)은 받는다.
      */
     void validateAbsence(EligibilityProfile profile) {
         InputValue input = profile.value(this);
@@ -139,7 +139,7 @@ public enum ProfileField {
         }
     }
 
-    /** 해당 없음으로 저장할 수 있는지. 짝 여부 항목이 '없음'일 때만 받는다. */
+    /** 해당 없음으로 저장할 수 있는지. 이 항목이 딸린 여부 질문이 '없음'일 때만 받는다. */
     public boolean allowsNotApplicable(EligibilityProfile profile) {
         return presence != null && profile.provided(presence, false);
     }
