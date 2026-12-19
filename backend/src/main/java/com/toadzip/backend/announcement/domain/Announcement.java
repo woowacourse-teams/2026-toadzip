@@ -38,6 +38,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -98,7 +99,7 @@ public class Announcement {
     @Getter(NONE)
     private AdminCorrection adminCorrection = AdminCorrection.none();
 
-    /** 따르는 원천과 원천 검토 표시. 원천 반영 규칙은 {@link SourceObservation}에 있다. */
+    /** 따르는 원천과 원천 검토 표시·지문. 원천 반영 규칙은 {@link #observeSource}에 있다. */
     @Embedded
     @Getter(NONE)
     private SourceObservation sourceObservation;
@@ -283,9 +284,12 @@ public class Announcement {
         return lifecycle.isPublic();
     }
 
-    /** 원천 값을 따르는 상태인지. 따르지 않는 공고는 원천이 공고 값과 그에 딸린 행(일정 등)을 덮지 않고 다르면 원천 확인을 켠다. */
-    public boolean followsSource() {
-        return lifecycle.followsSource();
+    /**
+     * 원천이 주는 공고에 딸린 행(일정 행 등)을 맞출 때 수명주기 상태가 반응을 고른다({@link AnnouncementLifecycle#meetSource}).
+     * 따르지 않는 공고가 원천과 다른 행을 지켰는지는 정제가 원천 관찰({@link #observeSource})에 넘겨 원천 검토로 알린다.
+     */
+    public boolean meetSource(AnnouncementLifecycle.SourceChange rows) {
+        return lifecycle.meetSource(rows);
     }
 
     /** 저장소의 공개 상태 칸(`release_status`)과 같은 값. 수명주기에서 계산한다. */
@@ -349,8 +353,7 @@ public class Announcement {
     }
 
     /**
-     * 세 날짜가 모두 빈 공고는 JPA가 일정을 null로 읽으므로 빈 일정으로 바꿔 둔다. 패키지 안에서는 {@link SourceObservation#observe}만
-     * 부른다.
+     * 세 날짜가 모두 빈 공고는 JPA가 일정을 null로 읽으므로 빈 일정으로 바꿔 둔다.
      */
     ApplicationSchedule schedule() {
         if (applicationSchedule == null) {
@@ -410,33 +413,32 @@ public class Announcement {
         return sourceObservation.isReviewRequired();
     }
 
-    /** 기관 원천 값을 관찰한다. 휴지통 공고는 바꾸지 않는다. 판단 규칙은 {@link SourceObservation#observe}에 있다. 값을 바꿨으면 true다. */
+    /**
+     * 기관 원천 값을 관찰한다. 규칙은 기관마다 같다. 원천이 알려 준 기본정보·일정마다 수명주기 상태가 반응한다
+     * ({@link AnnouncementLifecycle#meetSource}): 원천을 따르는 상태(미확정)면 원천이 알려 준 기본정보·유형을 따르고, 일정을 주는
+     * 원천이면 일정 전체를 따른다(못 읽은 값은 비운다). 따르지 않는 상태(확정)면 덮지 않고 원천이 알려 준 값이 다르면 원천 검토로 알린다.
+     * 관리자가 일정을 확인했으면 원천을 따르는 상태여도 일정은 지키고 다르면 원천 검토로 알린다. 정정 사유는 상태와 관계없이 관리자가
+     * 고치지 않고 정정 증빙으로 정하지 않았으면 원천을 따른다. 원천이 공고에 딸린 행(일정 행 등)도 주는 기관이면 정제가 그 행을 먼저
+     * 맞추고({@link #meetSource}), 원천을 따르지 않는 공고가 지키는 행이 원천과 달랐으면(keptRowsDiffer) 원천 검토로 알린다. 마지막에
+     * 원천 지문을 남겨, 관리자나 자동 공개가 확인한 원천과 같으면 원천 검토 표시를 다시 끈다. 휴지통 공고는 바꾸지 않는다. 값을 바꿨으면
+     * true다(정정 사유는 세지 않는다).
+     */
     public boolean observeSource(AgencyAnnouncementSnapshot source, boolean keptRowsDiffer) {
         if (adminDeleted) {
             return false;
         }
-        return sourceObservation.observe(this, source, keptRowsDiffer);
-    }
-
-    /**
-     * 원천 관찰이 고른 기본정보 칸을 원천 값으로 바꾼다. switch 식이라 칸을 더하면 여기 대입을 쓰기 전에는 컴파일되지 않는다(문이면
-     * 빠진 칸을 알리지 않아 차이는 찾고 값은 바꾸지 않게 된다). {@link SourceObservation#observe}만 부른다.
-     */
-    void followBasicInfo(Set<SourceObservation.BasicInfoField> fields, AgencyAnnouncementSnapshot source) {
-        for (SourceObservation.BasicInfoField field : fields) {
-            Runnable follow = switch (field) {
-                case NAME -> () -> name = source.name();
-                case POSTED_DATE -> () -> postedDate = source.postedDate();
-                case ORIGINAL_URL -> () -> originalUrl = source.originalUrl();
-                case SUPPLY_TYPE -> () -> supplyType = source.supplyType();
-                case RECRUITMENT_TYPE -> () -> recruitmentType = source.recruitmentType();
-            };
-            follow.run();
+        if (keptRowsDiffer) {
+            sourceObservation.requireReview();
         }
+        followCorrectionReason(source.correctionReason());
+        boolean basicInfoChanged = lifecycle.meetSource(new BasicInfoChange(source));
+        boolean scheduleChanged = source.schedule() != null && lifecycle.meetSource(new ScheduleChange(source.schedule()));
+        sourceObservation.recordFingerprint(source.fingerprintValues());
+        return basicInfoChanged || scheduleChanged;
     }
 
     /** 관리자가 고칠 수 없는 정정 사유는 관리자가 기본정보를 고치지 않고 정정 증빙으로 정하지 않았으면 원천이 준 값을 따른다. */
-    void followCorrectionReason(String sourceCorrectionReason) {
+    private void followCorrectionReason(String sourceCorrectionReason) {
         if (sourceCorrectionReason == null || !adminCorrection.followsSourceCorrectionReason()
                 || revisionEvidenceUrl != null) {
             return;
@@ -444,9 +446,127 @@ public class Announcement {
         correctionCancellationReason = sourceCorrectionReason;
     }
 
-    /** 관리자가 확인한 접수 일정이라 원천이 바꾸지 않는지. */
-    boolean protectsSchedule() {
-        return adminCorrection.protectsSchedule();
+    /** 원천이 알려 준 기본정보 칸 가운데 지금 값과 다른 칸. 다른 칸을 원천 값으로 바꾸는 일은 칸({@link BasicInfoField})이 안다. */
+    private final class BasicInfoChange implements AnnouncementLifecycle.SourceChange {
+
+        private final AgencyAnnouncementSnapshot source;
+        private final Set<BasicInfoField> differing = EnumSet.noneOf(BasicInfoField.class);
+
+        private BasicInfoChange(AgencyAnnouncementSnapshot source) {
+            this.source = source;
+            for (BasicInfoField field : BasicInfoField.values()) {
+                if (field.differs(Announcement.this, source)) {
+                    differing.add(field);
+                }
+            }
+        }
+
+        @Override
+        public boolean differs() {
+            return !differing.isEmpty();
+        }
+
+        @Override
+        public boolean follow() {
+            differing.forEach(field -> field.follow(Announcement.this, source));
+            return differs();
+        }
+
+        @Override
+        public void requireReview() {
+            sourceObservation.requireReview();
+        }
+    }
+
+    /** 원천이 알려 준 일정. 원천을 따르는 상태여도 관리자가 확인한 일정은 지키고 원천이 알려 준 날짜가 다르면 원천 검토로 알린다. */
+    private final class ScheduleChange implements AnnouncementLifecycle.SourceChange {
+
+        private final AgencyAnnouncementSnapshot.Schedule source;
+
+        private ScheduleChange(AgencyAnnouncementSnapshot.Schedule source) {
+            this.source = source;
+        }
+
+        @Override
+        public boolean differs() {
+            return schedule().differsFromKnown(source);
+        }
+
+        @Override
+        public boolean follow() {
+            if (adminCorrection.protectsSchedule()) {
+                if (differs()) {
+                    requireReview();
+                }
+                return false;
+            }
+            return schedule().follow(source);
+        }
+
+        @Override
+        public void requireReview() {
+            sourceObservation.requireReview();
+        }
+    }
+
+    /**
+     * 원천이 주는 기본정보 칸. 칸마다 원천이 그 값을 알려 줬는지와 지금 값과 다른지, 원천 값으로 바꾸기를 한곳에 둔다. 공고 안의 enum이라
+     * 공고의 칸을 직접 바꾼다. 원천이 모르는(null·빈) 값은 다르다고 보지 않는다.
+     */
+    private enum BasicInfoField {
+        NAME {
+            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                return known(source.name()) && !source.name().equals(announcement.name);
+            }
+
+            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                announcement.name = source.name();
+            }
+        },
+        POSTED_DATE {
+            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                return source.postedDate() != null && !source.postedDate().equals(announcement.postedDate);
+            }
+
+            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                announcement.postedDate = source.postedDate();
+            }
+        },
+        ORIGINAL_URL {
+            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                return known(source.originalUrl()) && !source.originalUrl().equals(announcement.originalUrl);
+            }
+
+            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                announcement.originalUrl = source.originalUrl();
+            }
+        },
+        SUPPLY_TYPE {
+            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                return source.supplyType() != null && source.supplyType() != announcement.supplyType;
+            }
+
+            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                announcement.supplyType = source.supplyType();
+            }
+        },
+        RECRUITMENT_TYPE {
+            boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                return source.recruitmentType() != null && source.recruitmentType() != announcement.recruitmentType;
+            }
+
+            void follow(Announcement announcement, AgencyAnnouncementSnapshot source) {
+                announcement.recruitmentType = source.recruitmentType();
+            }
+        };
+
+        abstract boolean differs(Announcement announcement, AgencyAnnouncementSnapshot source);
+
+        abstract void follow(Announcement announcement, AgencyAnnouncementSnapshot source);
+
+        private static boolean known(String value) {
+            return value != null && !value.isBlank();
+        }
     }
 
     /**
