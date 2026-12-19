@@ -73,8 +73,6 @@ import java.util.stream.Stream;
 public final class ExtractedEligibilityDraft {
     private static final String DOCUMENT_ID = "pdf";
     private static final String SCOPE_NOTE = "공고문의 신청자격 장을 바탕으로 구조화했어요. 우선순위·배점·제출서류는 담지 않았어요.";
-    private static final long MAXIMUM_AGE = 150;
-    private static final long MAXIMUM_MONTHS = 1800;
     private static final String EVERYONE = "전체";
     /** 별도 신청자격 없이 공통 요건만 갖추면 되는 대상 표기(공백을 뗀 값). */
     private static final Set<String> GENERAL_TARGETS = Set.of("일반", "일반공급", "일반공급대상");
@@ -192,9 +190,11 @@ public final class ExtractedEligibilityDraft {
     private final List<Evidence> evidences = new ArrayList<>();
     private final List<Guidance> guidances = new ArrayList<>();
     private final List<EligibilityContent.Qualification> qualifications = new ArrayList<>();
+    private final Requirement.Catalogs catalogs;
 
     private ExtractedEligibilityDraft(Source source) {
         this.source = source;
+        this.catalogs = new Requirement.Catalogs(source.incomeTables(), source.regionCodes());
         source.eligibility().quotes().forEach((path, quote) -> {
             String id = "ev-" + (evidences.size() + 1);
             int page = Math.min(Math.max(quote.page(), 1), source.document().pageCount());
@@ -607,7 +607,7 @@ public final class ExtractedEligibilityDraft {
     private void listUnmatched(Route route, Scope common) {
         String prefix = "'" + displayName(firstText(route.name(), "이름 없는 신청 대상")) + "' 대상 · ";
         for (Requirement requirement : route.group().requirements()) {
-            common.list(prefix + listedText(requirement, rule(requirement).orElse(null),
+            common.list(prefix + listedText(requirement, requirement.rule(catalogs).orElse(null),
                             firstText(requirement.asWritten(), writtenKind(requirement))),
                     evidenceIds.get(requirement.evidencePath()));
         }
@@ -634,12 +634,12 @@ public final class ExtractedEligibilityDraft {
             }
             Optional<ProfileRule> rule = Optional.empty();
             if (evidence != null && source.judged().test(requirement.evidencePath())) {
-                rule = rule(requirement);
+                rule = requirement.rule(catalogs);
             }
             if (rule.isEmpty()) {
                 // 원문에서 문구를 찾지 못했거나, 원문 대조로 뜻을 확인하지 못했거나, 입력으로 판정할 수 없거나, 조건으로 바꾸지 못한 요건이다.
                 // 문구는 가산 전 기본 조건으로 쓰고(가산은 문구에 따로 적는다), 중복 비교는 가산까지 넣은 조건으로 한다.
-                ProfileRule base = rule(requirement).orElse(null);
+                ProfileRule base = requirement.rule(catalogs).orElse(null);
                 ProfileRule candidate = base == null ? null
                         : withAdjustments(base, requirement.adjustments(), new ArrayList<>());
                 unjudged.add(new Unjudged(candidate, listedText(requirement, base, text), evidence));
@@ -799,7 +799,7 @@ public final class ExtractedEligibilityDraft {
         List<ProfileRule> tiers = new ArrayList<>();
         for (int index = 0; index < counts.size(); index++) {
             int count = counts.get(index);
-            long until = index + 1 < counts.size() ? counts.get(index + 1) - 1L : MAXIMUM_MONTHS;
+            long until = index + 1 < counts.size() ? counts.get(index + 1) - 1L : Requirement.MAXIMUM_MONTHS;
             tiers.add(group(Combination.Kind.ALL, List.of(born,
                     range(Range.Kind.NUMBER, ProfileField.CHILDREN_COUNT_INCLUDING_FETUS, count, until),
                     raised(rule, percents.get(count)))));
@@ -874,107 +874,6 @@ public final class ExtractedEligibilityDraft {
             case Combination _, Equals _, Range _, RegionIn _ ->
                     throw new IllegalStateException("금액·소득 기준만 가산으로 높일 수 있습니다.");
         };
-    }
-
-    private Optional<ProfileRule> rule(Requirement requirement) {
-        String scope = requirement.scope();
-        boolean household = "HOUSEHOLD".equals(scope);
-        boolean applicant = "APPLICANT".equals(scope);
-        return switch (requirement.kind()) {
-            case AGE -> age(requirement);
-            case NO_HOUSE -> household ? Optional.of(equal(ProfileField.FAMILY_OWNS_HOUSE, "false"))
-                    : applicant ? Optional.of(equal(ProfileField.APPLICANT_OWNS_HOUSE, "false")) : Optional.empty();
-            case NO_CAR -> household ? Optional.of(equal(ProfileField.FAMILY_OWNS_CAR, "false"))
-                    : applicant ? Optional.of(equal(ProfileField.APPLICANT_OWNS_CAR, "false")) : Optional.empty();
-            case ASSETS -> money(requirement, household ? ProfileField.FAMILY_TOTAL_ASSETS
-                    : applicant ? ProfileField.APPLICANT_ASSETS : null);
-            case CAR_VALUE -> money(requirement, household ? ProfileField.FAMILY_CAR_VALUE
-                    : applicant ? ProfileField.APPLICANT_CAR_VALUE : null);
-            // 본인 소득 기준이 몇 인 가구 금액인지 추출 결과에 없어, 등본 가족 수로 판정하지 않고 목록으로 보인다.
-            case INCOME -> income(requirement, household ? ProfileField.HOUSEHOLD_MONTHLY_INCOME : null);
-            case RESIDENCE -> residence(requirement);
-            case MARRIAGE_PERIOD -> requirement.maximum() == null ? Optional.empty()
-                    : Optional.of(range(Range.Kind.MONTHS_SINCE, ProfileField.MARRIAGE_EVENT, 0L,
-                            Math.min(requirement.maximum() * 12L, MAXIMUM_MONTHS)));
-            case FAMILY_TYPE -> familyType(requirement.familyTypes());
-            case UNIVERSITY_STUDENT -> Optional.of(equal(ProfileField.IS_UNIVERSITY_STUDENT, "true"));
-            case JOB_SEEKER -> Optional.of(equal(ProfileField.IS_JOB_SEEKER, "true"));
-            case ANY_OF -> anyOf(requirement.options());
-            // 조건으로 바꾸지 않는 종류다. 계약에 없는 종류(UNKNOWN)도 받을 사람을 떨어뜨리지 않게 판정에서 뺀다.
-            case OTHER, UNRESOLVED, UNKNOWN -> Optional.empty();
-        };
-    }
-
-    private static Optional<ProfileRule> age(Requirement requirement) {
-        if (requirement.minimum() == null && requirement.maximum() == null) {
-            return Optional.empty();
-        }
-        ProfileField field = "YOUNGEST_CHILD".equals(requirement.scope()) ? ProfileField.YOUNGEST_CHILD
-                : "APPLICANT".equals(requirement.scope()) ? ProfileField.BIRTH_DATE : null;
-        if (field == null) {
-            return Optional.empty();
-        }
-        long minimum = requirement.minimum() == null ? 0 : requirement.minimum();
-        long maximum = requirement.maximum() == null ? MAXIMUM_AGE : requirement.maximum();
-        return minimum <= maximum ? Optional.of(range(Range.Kind.AGE, field, minimum, maximum)) : Optional.empty();
-    }
-
-    private static Optional<ProfileRule> money(Requirement requirement, ProfileField field) {
-        if (field == null || requirement.maximumKrw() == null) {
-            return Optional.empty();
-        }
-        return Optional.of(new MoneyCeiling(field, requirement.maximumKrw()));
-    }
-
-    private Optional<ProfileRule> income(Requirement requirement, ProfileField field) {
-        Long table = source.incomeTables().get(requirement.incomeStandard() + ":" + requirement.incomeBaseYear());
-        if (field == null || table == null || requirement.percent() == null || requirement.percent() <= 0) {
-            return Optional.empty();
-        }
-        IncomeLimit limit = new IncomeLimit(table, requirement.percent(), requirement.householdSizeExtraPercent(),
-                ProfileField.REGISTERED_FAMILY_COUNT, null);
-        return Optional.of(new IncomeCeiling(field, limit));
-    }
-
-    private Optional<ProfileRule> residence(Requirement requirement) {
-        Set<String> codes = new LinkedHashSet<>();
-        for (String region : requirement.regions()) {
-            List<String> resolved = source.regionCodes().apply(region);
-            if (resolved.isEmpty()) {
-                return Optional.empty();
-            }
-            codes.addAll(resolved);
-        }
-        if (codes.isEmpty()) {
-            return Optional.empty();
-        }
-        ProfileRule region = new RegionIn(ProfileField.RESIDENCE_REGION, List.copyOf(codes));
-        if (requirement.minimumMonths() == null) {
-            return Optional.of(region);
-        }
-        return Optional.of(group(Combination.Kind.ALL, List.of(region, range(Range.Kind.NUMBER,
-                ProfileField.CURRENT_REGION_RESIDENCE_MONTHS, (long) requirement.minimumMonths(), MAXIMUM_MONTHS))));
-    }
-
-    private static Optional<ProfileRule> familyType(List<String> values) {
-        if (values.isEmpty()) {
-            return Optional.empty();
-        }
-        List<ProfileRule> rules = values.stream().map(value -> equal(ProfileField.FAMILY_TYPE, value)).toList();
-        return Optional.of(rules.size() == 1 ? rules.getFirst() : group(Combination.Kind.ANY, rules));
-    }
-
-    /** 선택 요건 하나라도 조건으로 바꾸지 못하면, 그 선택으로 지원할 수 있는 사람을 놓치지 않게 전체를 판정하지 않고 목록으로 보인다. */
-    private Optional<ProfileRule> anyOf(List<Requirement> options) {
-        List<ProfileRule> rules = new ArrayList<>();
-        for (Requirement option : options) {
-            Optional<ProfileRule> rule = option.adjustments().isEmpty() ? rule(option) : Optional.empty();
-            if (rule.isEmpty()) {
-                return Optional.empty();
-            }
-            rules.add(rule.get());
-        }
-        return rules.isEmpty() ? Optional.empty() : Optional.of(group(Combination.Kind.ANY, rules));
     }
 
     private void exclusions() {

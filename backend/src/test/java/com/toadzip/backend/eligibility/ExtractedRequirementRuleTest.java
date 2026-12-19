@@ -172,7 +172,7 @@ class ExtractedRequirementRuleTest {
             Integer minimumMonths, String incomeStandard, Integer incomeBaseYear, Integer percent,
             Map<Long, Integer> sizeExtra, Long maximumKrw, List<String> regions, List<String> familyTypes,
             List<Requirement> options) {
-        return new Requirement(kind, scope, minimum, maximum, minimumMonths, incomeStandard, incomeBaseYear, percent,
+        return Requirement.of(kind, scope, minimum, maximum, minimumMonths, incomeStandard, incomeBaseYear, percent,
                 sizeExtra, List.of(), maximumKrw, regions, familyTypes, options, "원문 요건", PATH);
     }
 }
