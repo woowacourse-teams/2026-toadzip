@@ -15,6 +15,7 @@ import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class HousingTypeTest {
     private static final Instant POSTED = Instant.parse("2026-10-12T15:00:00Z");
@@ -366,6 +367,27 @@ class HousingTypeTest {
                                 "floor-plan", negative)
                 )
         );
+    }
+
+    @Test
+    void 소수_자릿수만_다른_전용면적은_면적_변경이_아니다() {
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "16A", new BigDecimal("16.37"), null, null);
+
+        assertAll(
+                () -> assertFalse(type.changesExclusiveArea(new BigDecimal("16.3700"))),
+                () -> assertFalse(type.changesExclusiveArea(new BigDecimal("16.37"))),
+                () -> assertTrue(type.changesExclusiveArea(new BigDecimal("16.38")))
+        );
+    }
+
+    @Test
+    void 전용면적이_비어_있던_주택형은_어떤_면적으로_고쳐도_면적_변경이다() {
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "16A", new BigDecimal("16.37"), null, null);
+        ReflectionTestUtils.setField(type, "exclusiveArea", null);
+
+        assertTrue(type.changesExclusiveArea(new BigDecimal("16.37")));
     }
 
     private HousingType createHousingType(

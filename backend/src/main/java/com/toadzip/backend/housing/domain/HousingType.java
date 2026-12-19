@@ -247,11 +247,18 @@ public class HousingType {
         adminModified = true;
     }
 
-    public void restore() {
+    /** 이름 불변식을 지키도록 {@link ComplexHousingTypes#restore}로만 복구한다. */
+    void restore() {
         adminDeleted = false;
     }
 
-    public void reviseByAdmin(String name, BigDecimal exclusiveArea, Integer householdCount) {
+    /** 전용면적을 exclusiveArea로 고치면 면적이 바뀌는지. 소수 자릿수만 다른 값(16.37과 16.3700)은 같은 면적이다. */
+    public boolean changesExclusiveArea(BigDecimal exclusiveArea) {
+        return this.exclusiveArea == null || this.exclusiveArea.compareTo(exclusiveArea) != 0;
+    }
+
+    /** 이름 불변식을 지키도록 관리자 수정은 {@link ComplexHousingTypes#revise}로만 한다. */
+    void reviseByAdmin(String name, BigDecimal exclusiveArea, Integer householdCount) {
         validateNotBlank(name, "주택형명");
         validateRequiredAmount(exclusiveArea, "전용면적");
         if (householdCount != null) {
