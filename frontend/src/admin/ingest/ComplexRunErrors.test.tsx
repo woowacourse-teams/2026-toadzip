@@ -9,7 +9,7 @@ beforeEach(() => vi.resetAllMocks())
 function row(extra: Partial<FailureReview> = {}): FailureReview {
   return { id: 1, category: 'collection', target: '검증 단지', name: '검증 단지', identifier: 'fixture-source', sourceKey: 'fixture-source', reason: 'SOURCE_LOOKUP_FAILED',
     detail: '원천 응답을 받지 못했습니다.', status: 'PENDING', occurredAt: '2026-10-22T00:00:00Z', occurrenceCount: 1,
-    recurrenceCount: 0, lastResolvedAt: null, lastResolvedBy: null, executionId: 'collect-1', source: null, raw: {}, productLinkStatus: 'NOT_FOUND', product: null, ...extra }
+    recurrenceCount: 0, lastResolvedAt: null, executionId: 'collect-1', source: null, raw: {}, productLinkStatus: 'NOT_FOUND', product: null, ...extra }
 }
 function page(items: FailureReview[], extra: Partial<FailureReviewPageData> = {}): FailureReviewPageData {
   return { items, page: 0, totalElements: items.length, totalPages: 1, hasNext: false, ...extra }

@@ -177,20 +177,7 @@ class IngestFailureReviewControllerIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].productLinkStatus").value("UNKNOWN"))
                 .andExpect(jsonPath("$.data.items[0].lastResolvedAt").value("2026-10-02T02:00:00Z"))
                 .andExpect(jsonPath("$.data.items[0].lastResolvedExecutionId").value(resolvedExecutionId.toString()))
-                .andExpect(jsonPath("$.data.items[0].lastResolvedBy").isEmpty());
-    }
-
-    @Test
-    void 해결한_관리자가_남은_실패는_해결한_관리자를_보여_준다() throws Exception {
-        refinementFailure("SH", "SH:notice", "SH:notice", "SOURCE_REFINEMENT_FAILED", "2026-10-02T01:00:00Z");
-        jdbc.sql("UPDATE announcement_refinement_failures SET status = 'RESOLVED', "
-                + "last_resolved_at = '2026-10-26T01:00:00Z', last_resolved_by = 'root'").update();
-
-        mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN"))
-                        .param("domain", "announcement").param("status", "RESOLVED"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items[0].lastResolvedBy").value("root"))
-                .andExpect(jsonPath("$.data.items[0].lastResolvedExecutionId").isEmpty());
+                .andExpect(jsonPath("$.data.items[0].lastResolvedBy").doesNotExist());
     }
 
     @ParameterizedTest

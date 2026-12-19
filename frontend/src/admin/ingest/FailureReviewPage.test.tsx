@@ -16,7 +16,7 @@ const row: FailureReview = {
   id: 7, category: 'refinement', target: '두꺼비 공고', sourceKey: 'SH:source-7', source: 'SH_ANNOUNCEMENT',
   reason: 'SOURCE_REFINEMENT_FAILED', detail: '공고일 값이 없습니다.', status: 'PENDING',
   occurredAt: '2026-10-03T03:00:00Z', occurrenceCount: 2, recurrenceCount: 0,
-  executionId: null, lastResolvedAt: null, lastResolvedBy: null, raw: {}, productLinkStatus: 'EXISTS',
+  executionId: null, lastResolvedAt: null, raw: {}, productLinkStatus: 'EXISTS',
   name: '두꺼비 공고', identifier: 'SH:source-7',
   product: { id: 42, name: '두꺼비 공고', resourceType: 'announcements', deleted: false,
     linkedComplexCount: 1, supplyRowCount: 0,

@@ -73,7 +73,6 @@
 .dialogResult p { margin: 0; }
 .dialogResult small { display: inline; margin: 0; }
 .dialog .dialogResult h4 { margin: 0; font-size: var(--admin-text-body, 15px); font-weight: var(--admin-weight-medium); line-height: 1.4; }
-.resolvedBy { display: block; margin-top: var(--ds-space-1); color: var(--ds-color-label); font-size: var(--admin-text-meta); }
 
 .tabs { border: 0; background: transparent; padding: 0; }
 .tabs button { display: inline-flex; align-items: center; margin-right: 24px; }

@@ -29,7 +29,6 @@ public record IngestFailureReviewPageResponse(
             UUID firstExecutionId,
             UUID lastExecutionId,
             UUID lastResolvedExecutionId,
-            String lastResolvedBy,
             String sourceAnnouncementIdentifier,
             String targetName,
             Map<String, Object> metadata,

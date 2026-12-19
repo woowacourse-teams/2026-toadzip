@@ -178,7 +178,7 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
               <td><span className={styles.detail} title={row.detail}>{row.detail}</span>
                 {same > 0 ? <small>같은 내용 외 {same}건</small> : null}</td>
               <td>{formatListTime(row.occurredAt)}</td>
-              <td><span className={`admin-status ${styles.status}`} data-status={row.status}>{statusLabel(row.status)}</span>{resolvedByLabel(row) && <small className={styles.resolvedBy}>{resolvedByLabel(row)}</small>}</td>
+              <td><span className={`admin-status ${styles.status}`} data-status={row.status}>{statusLabel(row.status)}</span></td>
               <td><button type="button" className="admin-text-button" aria-label={`확인·처리: ${title}`} onClick={() => openSelection(row)}>확인·처리</button></td>
             </tr>
           })}</tbody>
@@ -203,7 +203,7 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
         </div>
         {runError ? <p role="alert">{runError}</p> : null}
         <div className={styles.dialogResult}>
-          <h4 id="failure-result-title" ref={resultHeading} tabIndex={-1}>오류 기록 <strong>{statusLabel(selected.status)}</strong>{selected.lastResolvedAt ? ` · ${formatTime(selected.lastResolvedAt)}` : ''}{resolvedByLabel(selected) ? ` · ${resolvedByLabel(selected)}` : ''}
+          <h4 id="failure-result-title" ref={resultHeading} tabIndex={-1}>오류 기록 <strong>{statusLabel(selected.status)}</strong>{selected.lastResolvedAt ? ` · ${formatTime(selected.lastResolvedAt)}` : ''}
             {!detailPending && !detailError && detail?.checkedAt ? <small> · 조회 {formatTime(detail.checkedAt)}</small> : null}</h4>
           <button type="button" disabled={detailPending} onClick={processed}>다시 확인</button>
           {selected.product?.publicDetailAvailable && <Link to={`/?announcementId=${selected.product.id}`} target="_blank" rel="noreferrer">사용자 상세<NewWindowMark /></Link>}
@@ -241,8 +241,6 @@ const exclusionLabels: Record<string,string> = {
   HAS_SUCCESSOR:'후속 공고가 있어 기본 목록 제외',
   UNCONFIRMED:'미확정 공고라 사용자에게 숨김',
 }
-// 정제가 아니라 관리자가 공고를 보정해 해결한 기록이면 누가 해결했는지 보여 준다.
-function resolvedByLabel(row: FailureReview) { return row.status === 'RESOLVED' && row.lastResolvedBy ? `관리자 ${row.lastResolvedBy}가 공고 보정으로 해결` : '' }
 function statusLabel(status:string) { return status === 'RESOLVED' ? '해결됨' : status === 'SKIPPED' ? '건너뜀' : '미해결' }
 function formatTime(value:string) {
   const date=new Date(value)
@@ -297,7 +295,7 @@ function listTarget(row:FailureReview) {
 function listRows(items:FailureReview[]) {
   const merged = new Map<string, {row:FailureReview; same:number}>()
   for (const row of items) {
-    const key = JSON.stringify([row.category, row.status, row.product?.id ?? null, row.identifier, row.target, row.reason, row.detail, row.lastResolvedBy])
+    const key = JSON.stringify([row.category, row.status, row.product?.id ?? null, row.identifier, row.target, row.reason, row.detail])
     const found = merged.get(key)
     if (found) found.same += 1
     else merged.set(key, {row, same:0})

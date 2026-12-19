@@ -151,7 +151,7 @@ public class IngestFailureReviewQueryRepository {
                         CASE WHEN source IN ('MYHOME_COMPLEX', 'LH_LEASE_CATALOG')
                             THEN 'complex' ELSE 'announcement' END
                         """, "source", "request_description", "NULL::text", "error_type", "reason", "resolved_at",
-                        "resolved_execution_id", "NULL::text",
+                        "resolved_execution_id",
                         "jsonb_build_object('attemptCount', attempt_count, 'errorType', error_type)"),
                 // LH 세대수 보강은 되면 쓰고 안 되면 마이홈 세대수를 쓰는 선택 보강이라 관리자가 처리할 실패로 보이지 않는다.
                 // LH 공고 ID 하나에 정정공고까지 공고가 여럿일 수 있어 그 원천을 따르는 가장 최근 공고로 잇는다. SH·GH 원천 키는 그 원천이
@@ -163,8 +163,7 @@ public class IngestFailureReviewQueryRepository {
                             WHERE latest.followed_source_key = announcement_refinement_failures.source_announcement_key
                             ORDER BY latest.id DESC LIMIT 1)
                         ELSE source_announcement_key END
-                        """, "reason", "detail", "last_resolved_at", "last_resolved_execution_id",
-                        "last_resolved_by", """
+                        """, "reason", "detail", "last_resolved_at", "last_resolved_execution_id", """
                         jsonb_build_object('panId', CASE WHEN provider = 'LH'
                             THEN substring(source_announcement_key FROM 4) END)
                         """)
@@ -176,12 +175,12 @@ public class IngestFailureReviewQueryRepository {
                 SELECT id, '%s'::text AS category, %s AS domain_value, %s AS source, %s AS source_key,
                     %s AS source_announcement_identifier, %s AS reason, %s AS detail, status, occurred_at,
                     last_occurred_at, occurrence_count, recurrence_count, %s AS last_resolved_at, first_execution_id,
-                    last_execution_id, %s AS last_resolved_execution_id, %s AS last_resolved_by,
+                    last_execution_id, %s AS last_resolved_execution_id,
                     jsonb_strip_nulls(%s)::text AS metadata
                 FROM %s
                 """.formatted(query.category(), query.domain(), query.source(), query.sourceKey(),
                         query.announcementIdentifier(), query.reason(), query.detail(), query.resolvedAt(),
-                        query.resolvedExecutionId(), query.resolvedBy(), query.metadata(), query.table());
+                        query.resolvedExecutionId(), query.metadata(), query.table());
     }
 
     private ReviewRow reviewRow(ResultSet row) throws SQLException {
@@ -194,7 +193,7 @@ public class IngestFailureReviewQueryRepository {
                 instant(row, "occurred_at"), instant(row, "last_occurred_at"), row.getInt("occurrence_count"),
                 row.getInt("recurrence_count"), instant(row, "last_resolved_at"), uuid(row, "first_execution_id"),
                 uuid(row, "last_execution_id"), uuid(row, "last_resolved_execution_id"),
-                row.getString("last_resolved_by"), row.getString("source_announcement_identifier"),
+                row.getString("source_announcement_identifier"),
                 row.getString("target_name_value"), json.readValue(row.getString("metadata"), METADATA_TYPE),
                 productLinkStatus(row, product), product);
         return new ReviewRow(row.getLong("total_elements"), item);
@@ -244,7 +243,7 @@ public class IngestFailureReviewQueryRepository {
     private record FailureQuery(
             String table, String category, String domain, String source, String sourceKey,
             String announcementIdentifier, String reason, String detail, String resolvedAt,
-            String resolvedExecutionId, String resolvedBy, String metadata
+            String resolvedExecutionId, String metadata
     ) {
     }
 }

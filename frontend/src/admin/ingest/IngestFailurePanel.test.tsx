@@ -10,7 +10,7 @@ const fetchFailures = vi.mocked(getFailureReviews)
 const row: FailureReview = {
   id:1,category:'refinement',target:'공고 A',sourceKey:'SH:A',source:'SH_ANNOUNCEMENT',
   reason:'SOURCE_REFINEMENT_FAILED',detail:'원천 정제를 완료하지 못했습니다.',status:'PENDING',
-  occurredAt:'2026-09-26T03:00:00Z',occurrenceCount:2,recurrenceCount:0,lastResolvedAt:null,lastResolvedBy:null,
+  occurredAt:'2026-09-26T03:00:00Z',occurrenceCount:2,recurrenceCount:0,lastResolvedAt:null,
   executionId:'run-1',raw:{},productLinkStatus:'UNKNOWN',product:null,name:'공고 A',identifier:'SH:A',
 }
 const page = (items:FailureReview[] = [row], number = 0):FailureReviewPageData =>
@@ -141,16 +141,6 @@ it('해결되어 미해결 목록에서 사라져도 처리창에서 개별 오�
   expect(getFailureReview).toHaveBeenLastCalledWith('refinement',1,expect.any(AbortSignal))
   fireEvent.click(screen.getByRole('button',{name:'닫기'}))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-})
-
-it('해결한 관리자가 남은 오류는 해결한 관리자를 목록과 처리창에 보여 준다', async () => {
-  const resolved = {...row,status:'RESOLVED',lastResolvedAt:'2026-10-18T07:00:00Z',lastResolvedBy:'root'}
-  fetchFailures.mockResolvedValue(page([resolved]))
-  vi.mocked(getFailureReview).mockResolvedValue(resolved)
-  render(<IngestFailurePanel initialCategory="refinement" executionId={null} />, {wrapper:MemoryRouter})
-  expect(await screen.findByText('관리자 root가 공고 보정으로 해결')).toBeVisible()
-  fireEvent.click(screen.getByRole('button',{name:`확인·처리: ${row.target}`}))
-  await waitFor(() => expect(screen.getByRole('heading',{name:/오류 기록 해결됨 .* 관리자 root가 공고 보정으로 해결/})).toBeVisible())
 })
 
 it('기관 공고 정제 실패는 분류·원인과 다시 수집할 안내를 보이고 그 기관 원천으로 잇는다', async () => {

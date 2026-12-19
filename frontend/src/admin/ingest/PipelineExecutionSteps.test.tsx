@@ -186,13 +186,13 @@ describe('v2 공통 단계 표시', () => {
     expect(stop).not.toHaveBeenCalled()
   })
 
-  it('단지 수집·정제의 실제 네 단계와 정제 실패 대상 링크를 표시한다', () => {
+  it('단지 수집·정제의 실제 네 단계를 표시하고 지원을 끝낸 정제 단계에는 실패 대상 링크를 두지 않는다', () => {
     show(execution({ type: 'COMPLEX_SYNC', status: 'FAILED',
       failure: { stepName: '마이홈 단지 정제', message: '단지 매칭 실패', serverResponse: null } }))
     expect(screen.getByRole('list', { name: '실행 단계' }).children).toHaveLength(4)
     fireEvent.click(screen.getByRole('button', { name: /마이홈 단지 정제 실패/ }))
-    expect(screen.getByRole('link', { name: '실패 대상 확인' })).toHaveAttribute('href',
-      '/admin/failures?domain=complex&category=complex&executionId=run-1')
+    expect(within(screen.getByRole('region', { name: '단계 상세' })).getByText('단지 매칭 실패')).toBeVisible()
+    expect(screen.queryByRole('link', { name: '실패 대상 확인' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /실행 중지/ })).not.toBeInTheDocument()
   })
 })
