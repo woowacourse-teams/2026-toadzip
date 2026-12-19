@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 @Component
-public class AnnouncementCursorCodec {
+class AnnouncementCursorCodec {
 
     private static final Pattern DATE_PATTERN = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
     private static final Pattern POSITIVE_ID_PATTERN = Pattern.compile("[1-9]\\d*");

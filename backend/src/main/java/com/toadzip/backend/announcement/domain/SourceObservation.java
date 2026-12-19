@@ -15,7 +15,7 @@ import org.hibernate.annotations.ColumnDefault;
  * 이미 확인한 차이는 원천이 다시 바뀔 때까지 다시 알리지 않는다.
  */
 @Embeddable
-public class SourceObservation {
+class SourceObservation {
 
     @Column(nullable = false)
     @ColumnDefault("false")

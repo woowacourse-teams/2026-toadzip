@@ -8,7 +8,7 @@ import jakarta.persistence.Embeddable;
  * 공고 가운데 휴지통이 아닌 가장 작은 ID가 그 원천의 정제를 이어받는다. 공식 근거로 확인한 원천은 다른 원천으로 바꿀 수 없다.
  */
 @Embeddable
-public class FollowedSource {
+class FollowedSource {
 
     @Column(name = "followed_source_key", nullable = false)
     private String key;

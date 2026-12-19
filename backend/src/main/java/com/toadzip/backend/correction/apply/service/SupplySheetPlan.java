@@ -12,7 +12,7 @@ import java.util.Map;
  * 새 개체는 요청 key를 쓴다. housingTypeKeys는 요청 주택형 key → after 주택형 key, targetAdminModified는 after 공급대상 key별 관리자
  * 수정 표시다(보기에는 싣지 않는다). changed가 false면 저장할 공급표가 지금과 같다.
  */
-public record SupplySheetPlan(SupplySheetView before, SupplySheetView after, Map<String, String> housingTypeKeys,
+record SupplySheetPlan(SupplySheetView before, SupplySheetView after, Map<String, String> housingTypeKeys,
         Map<String, Boolean> targetAdminModified, List<String> warnings, List<AnnouncementComplexAdminLinks.Plan> links,
         List<Object> candidates, boolean changed) {
 

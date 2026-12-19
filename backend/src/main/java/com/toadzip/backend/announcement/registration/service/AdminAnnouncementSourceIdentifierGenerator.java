@@ -5,7 +5,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
-public class AdminAnnouncementSourceIdentifierGenerator {
+class AdminAnnouncementSourceIdentifierGenerator {
 
     public String generateAnnouncementIdentifier() {
         return SourceKey.adminAnnouncement(UUID.randomUUID().toString()).value();

@@ -7,7 +7,7 @@ package com.toadzip.backend.announcement.repository;
  * 확정 전 공고는 마지막 추출 작업의 상태로 정한다(진행 중인 작업은 공고마다 하나뿐이라 진행 중이면 마지막 작업이다). 추출한 적이
  * 없으면 PDF 보정 화면이 고를 수 있는 PDF 첨부가 있는지로 추출 전과 PDF 없음을 나눈다.
  */
-public final class AnnouncementProcessingStageSql {
+final class AnnouncementProcessingStageSql {
     private AnnouncementProcessingStageSql() { }
 
     /**

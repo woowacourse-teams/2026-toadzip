@@ -44,7 +44,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Service
 @RequiredArgsConstructor
-public class AnnouncementHousingTypeWriter {
+class AnnouncementHousingTypeWriter {
 
     private static final ZoneId POSTED_DATE_ZONE = ZoneId.of("Asia/Seoul");
 
