@@ -93,6 +93,58 @@ public final class AutoPublicationCheck {
         hold(!applicationEndDate.isBefore(today), "접수가 마감되었습니다.");
     }
 
+    /** 공고문의 신청 시작일, 종료일, 당첨자 발표일이 이 순서여야 한다(같은 날은 된다). */
+    public void verifyScheduleOrder(LocalDate start, LocalDate end, LocalDate winner) {
+        hold(!end.isBefore(start) && !winner.isBefore(end), "신청·발표 날짜 순서를 확인하세요.");
+    }
+
+    /** 자동 공개는 공급표를 새로 채울 때만 한다. 이미 확정했거나 주택형이 있는 공급표는 무엇을 바꾸고 지울지 사람이 본다. */
+    public void verifySupplySheetEmpty(boolean supplyConfirmed, boolean hasCurrentHousingTypes) {
+        hold(!supplyConfirmed && !hasCurrentHousingTypes, "기존 공급표가 있어 교체·삭제 검토가 필요합니다.");
+    }
+
+    /** 공고문 공급표에는 주택형이 하나는 있어야 한다. */
+    public void verifyNoticeHousingTypes(int count) {
+        hold(count > 0, "공급표에 주택형이 없습니다.");
+    }
+
+    /**
+     * 공고문 단지(공급표 단지명)마다 찾은 단지. 이름은 공급표 단지명이나 공고문 개요에서 정한 정본 공고 단지 이름(모르면 null)이고,
+     * linked는 단지를 하나로 정했는지, reason은 정하지 못한 이유다.
+     */
+    public record NoticeComplex(String name, boolean linked, String reason) { }
+
+    /**
+     * 공고문 단지가 모두 단지 하나로 정해져야 한다. 보류하는 경우: 주소가 있는 개요 단지가 공급표에 없다, 정본 공고 단지 이름을 알 수
+     * 없다, 이름이 겹친다, 정해지지 않은 단지가 있다(그런 단지를 모두 사유에 적는다). 기준은 기관마다 같다.
+     */
+    public void verifyComplexes(List<String> missingFromSheet, List<NoticeComplex> complexes) {
+        hold(missingFromSheet.isEmpty(), "공고문에는 있는데 공급표에 없는 단지가 있습니다: " + String.join(", ", missingFromSheet));
+        complexes.forEach(complex -> hold(complex.name() != null,
+                "정본 공고 단지 이름을 알 수 없습니다. 공급표에 단지명이 없고 공고문 개요에서도 찾지 못했습니다."));
+        hold(complexes.stream().map(NoticeComplex::name).distinct().count() == complexes.size(),
+                "공고문 단지 이름이 겹칩니다. 단지를 확인하세요.");
+        List<String> unlinked = complexes.stream().filter(complex -> !complex.linked())
+                .map(complex -> complex.name() + ": " + complex.reason()).toList();
+        hold(unlinked.isEmpty(), String.join(" / ", unlinked));
+    }
+
+    /**
+     * 공고문 주택형 하나가 단지 주택형 하나에 이어져야 한다. matches는 이름·전용면적으로 찾은 단지 주택형 ID, taken은 앞 주택형이 이미
+     * 고른 ID다. 고르면 taken에 더한다. 세부 주택타입이 여럿인 주택형은 어느 주택타입에 이을지 사람이 본다.
+     */
+    public long pickHousingType(List<Long> matches, Set<Long> taken, boolean severalHouseTypes, String complexName,
+            String typeName) {
+        hold(matches.size() == 1 && taken.add(matches.getFirst()), "주택형·전용면적 연결 확인: " + complexName + " " + typeName);
+        hold(!severalHouseTypes, "여러 세부 주택타입의 연결을 확인하세요: " + typeName);
+        return matches.getFirst();
+    }
+
+    /** 공고문 공급표에 공급대상 칸과 모집 수량이 있어야 한다. */
+    public void verifySupplyCounts(boolean hasCells, boolean hasQuotas) {
+        hold(hasCells && hasQuotas, "공급대상·모집 수량이 없습니다.");
+    }
+
     /** 보정 미리보기가 공고를 공개하거나 이미 공개된 공고여야 한다. */
     public void verifyPublishable(boolean previewPublishes) {
         hold(previewPublishes || announcement.isPublished(), "공고를 공개할 수 없습니다.");

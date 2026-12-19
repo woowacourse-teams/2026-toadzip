@@ -13,10 +13,13 @@ import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.Publication;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.PublicationMode;
 import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.FieldChange;
+import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.NoticeComplex;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Nested;
@@ -357,6 +360,69 @@ class AutoPublicationCheckTest {
             assertThatCode(() -> check(original()).verifyEligibility("기존 신청자격 검토본이 있습니다."))
                     .doesNotThrowAnyException();
             assertThatCode(() -> check(unpublished()).verifyEligibility(null)).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    class 공고문_공급표 {
+
+        @Test
+        void 신청_종료_발표가_이_순서가_아니면_보류하고_같은_날은_통과한다() {
+            LocalDate day = LocalDate.of(2026, 10, 10);
+            assertHeld(() -> check(original()).verifyScheduleOrder(day, day.minusDays(1), day),
+                    "신청·발표 날짜 순서를 확인하세요.");
+            assertHeld(() -> check(original()).verifyScheduleOrder(day, day, day.minusDays(1)),
+                    "신청·발표 날짜 순서를 확인하세요.");
+            assertThatCode(() -> check(original()).verifyScheduleOrder(day, day, day)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void 확정했거나_주택형이_있는_공급표는_보류한다() {
+            assertHeld(() -> check(original()).verifySupplySheetEmpty(true, false),
+                    "기존 공급표가 있어 교체·삭제 검토가 필요합니다.");
+            assertHeld(() -> check(original()).verifySupplySheetEmpty(false, true),
+                    "기존 공급표가 있어 교체·삭제 검토가 필요합니다.");
+            assertThatCode(() -> check(original()).verifySupplySheetEmpty(false, false)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void 공고문_공급표에_주택형이나_칸_모집수가_없으면_보류한다() {
+            assertHeld(() -> check(original()).verifyNoticeHousingTypes(0), "공급표에 주택형이 없습니다.");
+            assertHeld(() -> check(original()).verifySupplyCounts(true, false), "공급대상·모집 수량이 없습니다.");
+            assertHeld(() -> check(original()).verifySupplyCounts(false, true), "공급대상·모집 수량이 없습니다.");
+        }
+
+        @Test
+        void 주택형은_하나로만_정해지고_앞_주택형이_고른_것은_다시_고르지_않는다() {
+            Set<Long> taken = new HashSet<>();
+
+            assertThat(check(original()).pickHousingType(List.of(3L), taken, false, "가람", "26A")).isEqualTo(3L);
+            assertHeld(() -> check(original()).pickHousingType(List.of(3L), taken, false, "가람", "26B"),
+                    "주택형·전용면적 연결 확인: 가람 26B");
+            assertHeld(() -> check(original()).pickHousingType(List.of(4L, 5L), taken, false, "가람", "36"),
+                    "주택형·전용면적 연결 확인: 가람 36");
+            assertHeld(() -> check(original()).pickHousingType(List.of(), taken, false, "가람", "46"),
+                    "주택형·전용면적 연결 확인: 가람 46");
+            assertHeld(() -> check(original()).pickHousingType(List.of(6L), taken, true, "가람", "59"),
+                    "여러 세부 주택타입의 연결을 확인하세요: 59");
+        }
+
+        @Test
+        void 공고문_단지는_모두_이름이_있고_겹치지_않으며_하나로_정해져야_한다() {
+            NoticeComplex linked = new NoticeComplex("가람", true, null);
+
+            assertHeld(() -> check(original()).verifyComplexes(List.of("나래", "다온"), List.of(linked)),
+                    "공고문에는 있는데 공급표에 없는 단지가 있습니다: 나래, 다온");
+            assertHeld(() -> check(original()).verifyComplexes(List.of(), List.of(new NoticeComplex(null, true, null))),
+                    "정본 공고 단지 이름을 알 수 없습니다. 공급표에 단지명이 없고 공고문 개요에서도 찾지 못했습니다.");
+            assertHeld(() -> check(original()).verifyComplexes(List.of(), List.of(linked, linked)),
+                    "공고문 단지 이름이 겹칩니다. 단지를 확인하세요.");
+            assertHeld(() -> check(original()).verifyComplexes(List.of(), List.of(linked,
+                    new NoticeComplex("나래", false, "후보 단지가 여럿입니다"),
+                    new NoticeComplex("다온", false, "주소가 없습니다"))),
+                    "나래: 후보 단지가 여럿입니다 / 다온: 주소가 없습니다");
+            assertThatCode(() -> check(original()).verifyComplexes(List.of(), List.of(linked)))
+                    .doesNotThrowAnyException();
         }
     }
 }

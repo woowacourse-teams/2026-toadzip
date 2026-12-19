@@ -22,6 +22,7 @@ import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Apply
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Request;
 import com.toadzip.backend.correction.apply.service.AnnouncementCorrectionApplyService;
 import com.toadzip.backend.correction.apply.service.AnnouncementJsonCorrectionService;
+import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck;
 import com.toadzip.backend.correction.publication.repository.PdfPublicationDecisions;
 import com.toadzip.backend.correction.publication.service.PdfPublicationFixture.Candidate;
 import com.toadzip.backend.global.config.PostgresTestDatabases;
@@ -412,7 +413,9 @@ class PdfEligibilityPublicationIntegrationTest {
         Map<String, Object> row = jdbc.sql("SELECT announcement_id, pdf_sha256 FROM ai_jobs WHERE id = ?").param(job)
                 .query().singleRow();
         long id = ((Number) row.get("announcement_id")).longValue();
-        Request prepared = proposals.prepare(corrections.workspace(id), tree, OffsetDateTime.now(), job);
+        // 관리자 화면은 자동 공개 판정 없이 보정안만 만든다. 보정안의 보류 판정은 공고·추출 스냅숏을 보지 않는다.
+        var check = new AutoPublicationCheck(announcements.findById(id).orElseThrow(), null);
+        Request prepared = proposals.prepare(check, corrections.workspace(id), tree, OffsetDateTime.now(), job);
         Request request = new Request(prepared.snapshotToken(), prepared.document(), prepared.fields(), prepared.schedules(),
                 prepared.attachments(), prepared.correction(), prepared.housingTypeValues(), publish);
         return new Apply(request, corrections.preview(id, request).confirmationToken(), (String) row.get("pdf_sha256"),
