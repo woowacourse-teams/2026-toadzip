@@ -45,9 +45,14 @@ public class LhAnnouncementTranslator implements AgencyAnnouncementTranslator<Lh
     private final LhAnnouncementEnrichmentMapper mapper;
 
     /**
-     * 공급유형을 정할 수 있는 원천만 번역하므로 번역한 {@code snapshot.supplyType()}은 null이 아니다. 상세 값의 형식이 틀리면
-     * {@link LhAnnouncementEnrichmentRejectedException}을 던진다.
+     * 공고목록 행과 상세 행으로 원천을 만든다. 상세 값의 형식이 틀리면 {@link LhAnnouncementEnrichmentRejectedException}을 던진다.
      */
+    public LhAnnouncementSource source(LhAnnouncementCatalogSourceView catalog,
+            List<LhAnnouncementDetailSourceView> details) {
+        return new LhAnnouncementSource(catalog, details, mapper.map(catalog.getPanId(), details));
+    }
+
+    /** 공급유형을 정할 수 있는 원천만 번역하므로 번역한 {@code snapshot.supplyType()}은 null이 아니다. */
     @Override
     public Optional<AgencyAnnouncementTranslation> translate(LhAnnouncementSource source) {
         LhAnnouncementCatalogSourceView catalog = source.catalog();
@@ -58,12 +63,7 @@ public class LhAnnouncementTranslator implements AgencyAnnouncementTranslator<Lh
         }
         // LH 첨부는 게시판 첨부가 아니라 일정과 함께 원천 행으로 맞추므로 넘기지 않는다.
         return Optional.of(new AgencyAnnouncementTranslation(SourceKey.of(AgencyCode.LH, catalog.getPanId()),
-                snapshot(catalog, rows(source), supplyType.get()), null, detailComplexes(source.details())));
-    }
-
-    /** 공고에 맞출 LH 일정·첨부 행. 번역한 공고 값(일정 후보·원천 지문)도 이 행에서 읽는다. */
-    public LhAnnouncementEnrichmentData rows(LhAnnouncementSource source) {
-        return mapper.map(source.catalog().getPanId(), source.details());
+                snapshot(catalog, source.rows(), supplyType.get()), null, detailComplexes(source.details())));
     }
 
     @Override

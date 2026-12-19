@@ -39,10 +39,10 @@ class LhAnnouncementRefiner {
         if (details.isEmpty()) {
             return RefinementOutcome.SOURCES_MISSING;
         }
-        LhAnnouncementSource source = new LhAnnouncementSource(catalog, details);
+        LhAnnouncementSource source = translator.source(catalog, details);
         // LH 첨부는 게시판 첨부가 아니라 일정과 함께 원천 행으로 맞춘다(원천에서 빠진 행은 지운다). 세대수·주택형·금액은 공고문 PDF에서만 읽는다.
         return refiner.refine(translator, source, attempt,
-                announcement -> scheduleWriter.write(announcement, translator.rows(source)),
+                announcement -> scheduleWriter.write(announcement, source.rows()),
                 (announcement, translation) -> complexLinker.observe(announcement, translation.complexHints(),
                         translation.snapshot().supplyType(), index, complexes));
     }

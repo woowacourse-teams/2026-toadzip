@@ -417,6 +417,44 @@ class LhAnnouncementRefinementIntegrationTest {
                 .getPreviousAnnouncement().getId()).isEqualTo(originalId));
     }
 
+    @Test
+    void 정정공고는_이름이_같아도_다른_기관의_공고에는_잇지_않는다() {
+        computeInTransaction(() -> announcements.save(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("SH:1").provider(AgencyCode.SH)
+                .name("동탄 행복주택 입주자 모집").supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(today().minusDays(10)).applicationPeriod(today().minusDays(5), today().plusDays(5))
+                .winnerAnnouncementDate(today().plusDays(20)).originalUrl("https://example.com/sh").build())
+                .getId());
+        publish("P1", "[정정공고] 동탄 행복주택 입주자 모집", today().minusDays(1));
+        details("P1", "동탄 행복주택 단지", ADDRESS);
+
+        AnnouncementRefinementReport report = refinement.refineAll();
+
+        assertThat(report.revisionsLinked()).isZero();
+        assertThat(report.revisionsUnlinked()).isOne();
+        inTransaction(() -> assertThat(announcements.findAllFollowingLhPan("P1").getFirst()
+                .getPreviousAnnouncement()).isNull());
+    }
+
+    @Test
+    void 공급유형을_정할_수_없는_공고는_실패가_아니라_보류로_세고_공고를_만들지_않는다() {
+        // 공공임대(08)는 공급정보 구분이 5년·10년(060)이나 50년(061)일 때만 공급유형을 정한다.
+        catalog.store(List.of(new Entry(new LhAnnouncementCatalogSnapshot("P1", "03", "06", "08", "063",
+                "유형을 모르는 공고", "공고중", today().minusDays(1).format(CATALOG_DATE),
+                today().minusDays(1).format(CATALOG_DATE), today().plusDays(10).format(CATALOG_DATE),
+                "https://apply.lh.or.kr/P1", ""), "{}")));
+        lhStorage.replaceDetails("P1", new LhAnnouncementRequest("P1", "03", "06", "08", "063").requestDescription(),
+                detailRows("P1", "동탄 행복주택 단지", ADDRESS, today().plusDays(1).format(COMPACT_DATE)));
+
+        AnnouncementRefinementReport report = refinement.refineAll();
+
+        assertThat(report.targetCount()).isOne();
+        assertThat(report.held()).containsExactly(Map.entry("UNTRANSLATABLE", 1));
+        assertThat(report.failed()).isZero();
+        assertThat(announcements.findAllFollowingLhPan("P1")).isEmpty();
+        assertThat(refinementFailures()).isEmpty();
+    }
+
     /** 게시판(SH·GH)은 정정공고보다 90일 넘게 이른 원공고를 잇지 않지만 LH는 기간 제한 없이 같은 기관 공고에서 찾는다. */
     @Test
     void 정정공고는_90일보다_오래된_LH_원공고에도_잇는다() {
