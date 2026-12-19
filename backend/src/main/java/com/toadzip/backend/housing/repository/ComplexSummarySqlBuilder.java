@@ -1,8 +1,8 @@
 package com.toadzip.backend.housing.repository;
 
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
-import com.toadzip.backend.housing.domain.ComplexSort;
-import com.toadzip.backend.housing.domain.MapBounds;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
+import com.toadzip.backend.housing.query.domain.MapBounds;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;

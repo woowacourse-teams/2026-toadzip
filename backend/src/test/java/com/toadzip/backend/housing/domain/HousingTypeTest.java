@@ -15,6 +15,7 @@ import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class HousingTypeTest {
     private static final Instant POSTED = Instant.parse("2026-10-12T15:00:00Z");
@@ -89,11 +90,11 @@ class HousingTypeTest {
         HousingType type = HousingType.createFromAnnouncement(
                 createHousingComplex(), "source-type", "24", new BigDecimal("24.72"), null, null);
         Instant myhome = Instant.parse("2026-10-20T00:00:00Z");
-        LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(7_900_000L, 150_000L, myhome));
+        LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(7_900_000L, 150_000L, myhome));
 
         assertTrue(type.observeAnnouncement(new AnnouncementValues(null, null, null, 8_100_000L, 156_230L), POSTED));
         assertAll(
-                () -> assertEquals(new MyHomeRentalCondition(8_100_000L, 156_230L, POSTED), type.getBasicRentalCondition()),
+                () -> assertEquals(new BasicRentalCondition(8_100_000L, 156_230L, POSTED), type.getBasicRentalCondition()),
                 () -> assertEquals("ANNOUNCEMENT", type.getRentalConditionSource())
         );
         // 금액을 보내지 않은 공고와 더 이른 공고는 지금 값을 바꾸지 않는다.
@@ -118,7 +119,7 @@ class HousingTypeTest {
         Instant latest = later.plusSeconds(86_400);
         assertTrue(type.observeAnnouncement(new AnnouncementValues(null, null, null, 8_100_000L, 156_230L), latest));
         assertAll(
-                () -> assertEquals(new MyHomeRentalCondition(8_100_000L, 156_230L, latest), type.getBasicRentalCondition()),
+                () -> assertEquals(new BasicRentalCondition(8_100_000L, 156_230L, latest), type.getBasicRentalCondition()),
                 () -> assertEquals("ANNOUNCEMENT", type.getRentalConditionSource())
         );
         // 이미 반영한 공고보다 이른 공고는 같은 금액이어도 날짜를 되돌리지 않는다.
@@ -131,7 +132,7 @@ class HousingTypeTest {
         HousingType type = HousingType.createFromAnnouncement(
                 createHousingComplex(), "source-type", "24", new BigDecimal("24.72"), null, null);
         Instant myhome = Instant.parse("2026-10-20T00:00:00Z");
-        LegacyMyHomeRentalConditions.apply(type, new MyHomeRentalCondition(7_900_000L, 150_000L, myhome));
+        LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(7_900_000L, 150_000L, myhome));
 
         assertFalse(type.observeAnnouncement(new AnnouncementValues(null, null, null, 7_900_000L, 150_000L), POSTED));
         assertAll(
@@ -366,6 +367,27 @@ class HousingTypeTest {
                                 "floor-plan", negative)
                 )
         );
+    }
+
+    @Test
+    void 소수_자릿수만_다른_전용면적은_면적_변경이_아니다() {
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "16A", new BigDecimal("16.37"), null, null);
+
+        assertAll(
+                () -> assertFalse(type.changesExclusiveArea(new BigDecimal("16.3700"))),
+                () -> assertFalse(type.changesExclusiveArea(new BigDecimal("16.37"))),
+                () -> assertTrue(type.changesExclusiveArea(new BigDecimal("16.38")))
+        );
+    }
+
+    @Test
+    void 전용면적이_비어_있던_주택형은_어떤_면적으로_고쳐도_면적_변경이다() {
+        HousingType type = HousingType.createFromAnnouncement(
+                createHousingComplex(), "source-type", "16A", new BigDecimal("16.37"), null, null);
+        ReflectionTestUtils.setField(type, "exclusiveArea", null);
+
+        assertTrue(type.changesExclusiveArea(new BigDecimal("16.37")));
     }
 
     private HousingType createHousingType(

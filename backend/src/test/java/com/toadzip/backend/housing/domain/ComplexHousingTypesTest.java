@@ -1,7 +1,10 @@
 package com.toadzip.backend.housing.domain;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.toadzip.backend.housing.domain.ComplexHousingTypes.NameClash;
@@ -83,6 +86,53 @@ class ComplexHousingTypesTest {
 
         assertTrue(of(trashed, type("84A", "84.96")).blocksRestore(trashed));
         assertFalse(of(trashed, trashed(type("84A", "84.96"))).blocksRestore(trashed));
+    }
+
+    @Test
+    void 이름이_겹치는_관리자_수정은_거절하고_주택형을_바꾸지_않는다() {
+        var revised = type("59A", "59.91");
+        var types = of(revised, type("59B", "59.91"));
+
+        assertThrows(IllegalStateException.class, () -> types.revise(revised, "59B", new BigDecimal("59.91"), 10));
+        assertAll(
+                () -> assertEquals("59A", revised.getName()),
+                () -> assertEquals(0, new BigDecimal("59.91").compareTo(revised.getExclusiveArea())),
+                () -> assertNull(revised.getTotalHouseholdCount()),
+                () -> assertFalse(revised.isAdminModified())
+        );
+    }
+
+    @Test
+    void 이름이_겹치지_않는_관리자_수정은_주택형을_바꾼다() {
+        var revised = type("59A", "59.91");
+        var types = of(revised, trashed(type("84A", "84.96")));
+
+        types.revise(revised, "59C", new BigDecimal("59.93"), 10);
+
+        assertAll(
+                () -> assertEquals("59C", revised.getName()),
+                () -> assertEquals(0, new BigDecimal("59.93").compareTo(revised.getExclusiveArea())),
+                () -> assertEquals(10, revised.getTotalHouseholdCount()),
+                () -> assertTrue(revised.isAdminModified())
+        );
+    }
+
+    @Test
+    void 휴지통_밖에_같은_이름이_있으면_복구를_거절하고_휴지통에_둔다() {
+        var trashed = trashed(type("84A", "84.96"));
+        var types = of(trashed, type("84A", "84.96"));
+
+        assertThrows(IllegalStateException.class, () -> types.restore(trashed));
+        assertTrue(trashed.isAdminDeleted());
+    }
+
+    @Test
+    void 휴지통_밖에_같은_이름이_없으면_복구한다() {
+        var trashed = trashed(type("84A", "84.96"));
+
+        of(trashed, trashed(type("84A", "84.96"))).restore(trashed);
+
+        assertFalse(trashed.isAdminDeleted());
     }
 
     private ComplexHousingTypes of(HousingType... types) {

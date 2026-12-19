@@ -10,12 +10,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.toadzip.backend.housing.domain.ComplexSort;
-import com.toadzip.backend.housing.domain.MapBounds;
 import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.dto.response.HousingComplexDetailResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexListResponse;
 import com.toadzip.backend.housing.exception.HousingComplexNotFoundException;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
+import com.toadzip.backend.housing.query.domain.MapBounds;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import com.toadzip.backend.housing.repository.ComplexDetailRow;
 import com.toadzip.backend.housing.repository.CurrentAnnouncementRow;

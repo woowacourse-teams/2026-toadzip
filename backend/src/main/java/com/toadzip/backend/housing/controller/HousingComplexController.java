@@ -12,10 +12,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.toadzip.backend.global.response.ApiResponse;
-import com.toadzip.backend.housing.domain.ComplexSort;
 import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.dto.response.HousingComplexDetailResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexListResponse;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
 import com.toadzip.backend.housing.service.HousingComplexQueryService;
 
 @RestController

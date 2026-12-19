@@ -17,9 +17,10 @@ import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
 import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
+import com.toadzip.backend.housing.domain.BasicRentalCondition;
+import com.toadzip.backend.housing.domain.ComplexHousingTypes;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
-import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.persistence.EntityManager;
@@ -124,7 +125,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         entities.flush(); entities.clear();
 
         var stored = entities.find(HousingType.class, type.getId());
-        assertThat(stored.getBasicRentalCondition()).isEqualTo(new MyHomeRentalCondition(8_100_000L, 156_230L, POSTED_AT));
+        assertThat(stored.getBasicRentalCondition()).isEqualTo(new BasicRentalCondition(8_100_000L, 156_230L, POSTED_AT));
         assertThat(stored.getRentalConditionSource()).isEqualTo("ANNOUNCEMENT");
         assertThat(jdbc.queryForList("SELECT after_value FROM admin_data_changes WHERE resource_type='COMPLEX' "
                 + "AND resource_id=? AND action='UPDATE_HOUSING_TYPE_FROM_PDF'", String.class, complex.getId()))
@@ -162,7 +163,7 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
 
     @Test
     void 관리자가_고친_세대수는_유지하고_고치지_않은_이름은_공고로_갱신한다() throws Exception {
-        type.reviseByAdmin("36", new BigDecimal("36.91"), 7);
+        ComplexHousingTypes.ofIncludingTrash(List.of(type)).revise(type, "36", new BigDecimal("36.91"), 7);
         entities.flush();
         var request = request();
         value(request, "row:" + row.getId(), "36A", null, 120);

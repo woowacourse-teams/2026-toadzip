@@ -9,10 +9,10 @@ import com.toadzip.backend.announcement.persistence.AnnouncementPublicationTypeC
 import com.toadzip.backend.announcement.persistence.RecruitmentTypeConverter;
 import com.toadzip.backend.global.persistence.LegacyEnumVarcharJdbcType;
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.housing.domain.AgencyCodeConverter;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
-import com.toadzip.backend.housing.domain.RentalTypeConverter;
+import com.toadzip.backend.housing.persistence.AgencyCodeConverter;
+import com.toadzip.backend.housing.persistence.RentalTypeConverter;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;

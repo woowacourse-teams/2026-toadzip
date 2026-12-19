@@ -1,6 +1,6 @@
 package com.toadzip.backend.housing.repository;
 
-public final class ComplexVerificationSql {
+final class ComplexVerificationSql {
     // Both the detail and list evaluate the same selected values against the immutable review snapshot.
     public static final String CURRENT_VALUES = """
             jsonb_build_object(
