@@ -1,19 +1,18 @@
 package com.toadzip.backend.ingest.lh.refinement.service;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
 import com.toadzip.backend.ingest.lh.collection.detail.repository.LhAnnouncementDetailSourceReader;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.lh.refinement.dto.LhAnnouncementRefinementReport;
-import com.toadzip.backend.ingest.lh.translation.LhAnnouncementTranslation;
+import com.toadzip.backend.ingest.lh.translation.LhAnnouncementSource;
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementTranslator;
+import com.toadzip.backend.ingest.refinement.domain.AgencyAnnouncementTranslation;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner.Kind;
 import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner.Result;
-import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementRefiner.Source;
 import com.toadzip.backend.ingest.refinement.service.RevisionLinker.LinkResult;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -45,14 +44,15 @@ class LhAnnouncementRefiner {
         if (details.isEmpty()) {
             return Outcome.SOURCES_MISSING;
         }
-        Optional<LhAnnouncementTranslation> translated = translator.translate(catalog, details);
+        LhAnnouncementSource source = new LhAnnouncementSource(catalog, details);
+        Optional<AgencyAnnouncementTranslation> translated = translator.translate(source);
         if (translated.isEmpty()) {
             return Outcome.SUPPLY_TYPE_UNKNOWN;
         }
-        LhAnnouncementTranslation translation = translated.get();
+        AgencyAnnouncementTranslation translation = translated.get();
         // LH 첨부는 게시판 첨부가 아니라 일정과 함께 원천 행으로 맞춘다(원천에서 빠진 행은 지운다).
-        Result result = refiner.refine(new Source(SourceKey.of(AgencyCode.LH, request.panId()), AgencyCode.LH, translation.snapshot(),
-                announcement -> scheduleWriter.write(announcement, translation.rows()), null, LhAnnouncementTranslator.REVISION_RULE));
+        Result result = refiner.refine(translation, translator.revisionRule(),
+                announcement -> scheduleWriter.write(announcement, translator.rows(source)));
         switch (result.kind()) {
             case TRASHED -> {
                 return Outcome.TRASHED;
@@ -70,7 +70,7 @@ class LhAnnouncementRefiner {
         Announcement announcement = result.announcement();
         tally.recordLink(announcement, result.link());
         // 세대수·주택형·금액은 공고문 PDF에서만 읽는다.
-        complexLinker.observe(announcement, translation.complexes(), translation.snapshot().supplyType(), index,
+        complexLinker.observe(announcement, translation.complexHints(), translation.snapshot().supplyType(), index,
                 tally.complexes);
         return result.kind() == Kind.CREATED ? Outcome.CREATED : Outcome.ADOPTED;
     }

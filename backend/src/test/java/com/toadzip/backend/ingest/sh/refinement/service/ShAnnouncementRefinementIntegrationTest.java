@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.sh.refinement.service;
 
+import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
 import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.ingest.collection.fixture.ShAnnouncementFixtures.detail;
@@ -13,17 +14,19 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
 import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailureRepository;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
+import com.toadzip.backend.ingest.refinement.service.BoardRefinementSource;
 import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSnapshot;
+import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSource;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementSourceRepository;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementStore;
-import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
 import java.time.LocalDate;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -45,8 +48,8 @@ class ShAnnouncementRefinementIntegrationTest {
             """;
 
     @Autowired private BoardAnnouncementRefinementService refinement;
-    @Autowired private ShAnnouncementRefiner refiner;
-    @Autowired private ShAnnouncementCollectionService collection;
+    @Autowired private BoardRefinementSource<ShAnnouncementSource> refiner;
+    @Autowired @Qualifier("shAnnouncementCollection") private BoardAnnouncementCollection collection;
     @Autowired private ShAnnouncementSourceRepository sources;
     @Autowired private ShAnnouncementStore store;
     @Autowired private ExternalDataCollectionFailureRepository failures;

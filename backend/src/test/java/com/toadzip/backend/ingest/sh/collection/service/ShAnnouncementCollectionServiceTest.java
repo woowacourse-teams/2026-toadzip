@@ -1,6 +1,6 @@
 package com.toadzip.backend.ingest.sh.collection.service;
 
-import com.toadzip.backend.ingest.collection.configuration.ShCollectionProperties;
+import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.collection.configuration.BoardAnnouncementProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,7 +41,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(IngestExecutionExtension.class)
 @ExtendWith(MockitoExtension.class)
-class ShAnnouncementCollectionServiceTest {
+class BoardAnnouncementCollectionTest {
 
     private static final Instant RECENTLY_COLLECTED = Instant.parse("2026-10-04T00:00:00Z");
 
@@ -55,7 +55,7 @@ class ShAnnouncementCollectionServiceTest {
     @Mock
     private ExternalDataFailureRecorder failures;
 
-    private ShAnnouncementCollectionService service;
+    private BoardAnnouncementCollection service;
 
     @BeforeEach
     void setUp() {
@@ -351,13 +351,13 @@ class ShAnnouncementCollectionServiceTest {
         verify(failures, never()).record(any(), any(), any(), any(), any());
     }
 
-    private ShAnnouncementCollectionService service(int days) {
-        return new ShAnnouncementCollectionService(
+    private BoardAnnouncementCollection service(int days) {
+        return new BoardAnnouncementCollection(
                 new ShAnnouncementBoardSource(externalRepository, new ShAnnouncementListParser(), detailParser, store),
                 new BoardSourceCollector(CollectionServiceTestFixture.retryWithoutDelay(), failures,
                         Clock.fixed(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC), mock(PendingCollectionTargets.class),
                         new BoardAnnouncementProperties(Duration.ofDays(7))),
-                new ShCollectionProperties(days, Duration.ZERO));
+                days, Duration.ZERO);
     }
 
     private String list(int page, int total, Integer... recentIds) {

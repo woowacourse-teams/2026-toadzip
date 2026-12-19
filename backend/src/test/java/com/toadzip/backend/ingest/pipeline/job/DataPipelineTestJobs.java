@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.pipeline.job;
 
+import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
@@ -8,8 +9,8 @@ import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinement
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
-import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
-import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefiner;
+import com.toadzip.backend.ingest.refinement.service.BoardRefinementSource;
+import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSource;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -61,8 +62,9 @@ public final class DataPipelineTestJobs {
         return new LhAnnouncementCollectionRefinementJob(collection, refinement, executions);
     }
 
-    public static DataPipelineJob shAnnouncement(ShAnnouncementCollectionService collection,
-            ShAnnouncementRefiner refiner, BoardAnnouncementRefinementService refinement) {
-        return CONFIGURATION.shAnnouncementJob(collection, refiner, refinement);
+    public static DataPipelineJob shAnnouncement(BoardAnnouncementCollection collection,
+            BoardRefinementSource<ShAnnouncementSource> source, BoardAnnouncementRefinementService refinement) {
+        return new BoardAnnouncementJob<>(DataPipelineStep.COLLECT_REFINE_SH_ANNOUNCEMENTS, collection::collect, source,
+                refinement);
     }
 }

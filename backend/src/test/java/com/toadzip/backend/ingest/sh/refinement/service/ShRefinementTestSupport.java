@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.sh.refinement.service;
 
+import com.toadzip.backend.ingest.refinement.service.BoardRefinementSource;
 import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSource;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementSourceRepository;
 import com.toadzip.backend.ingest.refinement.dto.BoardRefinementReport;
@@ -12,10 +13,10 @@ public final class ShRefinementTestSupport {
     }
 
     public static BoardRefinementReport refineAll(
-            BoardAnnouncementRefinementService service, ShAnnouncementRefiner refiner,
+            BoardAnnouncementRefinementService service, BoardRefinementSource<ShAnnouncementSource> refiner,
             ShAnnouncementSourceRepository sources
     ) {
-        var run = service.begin(refiner.source());
+        var run = service.begin(refiner);
         run.refinePage(sources.findAll().stream().map(ShAnnouncementSource::getSeq).toList());
         return run.report();
     }

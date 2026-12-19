@@ -7,6 +7,7 @@ import com.toadzip.backend.ingest.collection.fixture.LhAnnouncementDetailFixture
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
+import com.toadzip.backend.ingest.refinement.domain.AgencyAnnouncementTranslation;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
@@ -28,10 +29,10 @@ class LhAnnouncementTranslatorTest {
     void 접수_일정이_있으면_접수_종료일을_일정에서_읽고_공고목록_마감일은_지문에_넣지_않는다() throws IOException {
         List<LhAnnouncementDetailSourceView> details = details();
 
-        LhAnnouncementTranslation closingOn20 = translator.translate(catalog("임대 모집", "2026.10.20"), details)
-                .orElseThrow();
-        LhAnnouncementTranslation closingOn25 = translator.translate(catalog("임대 모집", "2026.10.25"), details)
-                .orElseThrow();
+        AgencyAnnouncementTranslation closingOn20 = translator.translate(
+                new LhAnnouncementSource(catalog("임대 모집", "2026.10.20"), details)).orElseThrow();
+        AgencyAnnouncementTranslation closingOn25 = translator.translate(
+                new LhAnnouncementSource(catalog("임대 모집", "2026.10.25"), details)).orElseThrow();
 
         assertThat(closingOn20.snapshot().schedule().applicationEndDate()).isEqualTo(LocalDate.of(2026, 9, 29));
         assertThat(closingOn20.snapshot().fingerprintValues()).isEqualTo(closingOn25.snapshot().fingerprintValues());
@@ -39,10 +40,10 @@ class LhAnnouncementTranslatorTest {
 
     @Test
     void 접수_일정이_없으면_시작일을_몰라_접수_기간은_비우고_공고목록_마감일은_지문에_넣는다() {
-        LhAnnouncementTranslation closingOn20 = translator.translate(catalog("임대 모집", "2026.10.20"), List.of())
-                .orElseThrow();
-        LhAnnouncementTranslation closingOn25 = translator.translate(catalog("임대 모집", "2026.10.25"), List.of())
-                .orElseThrow();
+        AgencyAnnouncementTranslation closingOn20 = translator.translate(
+                new LhAnnouncementSource(catalog("임대 모집", "2026.10.20"), List.of())).orElseThrow();
+        AgencyAnnouncementTranslation closingOn25 = translator.translate(
+                new LhAnnouncementSource(catalog("임대 모집", "2026.10.25"), List.of())).orElseThrow();
 
         assertThat(closingOn20.snapshot().schedule().applicationStartDate()).isNull();
         assertThat(closingOn20.snapshot().schedule().applicationEndDate()).isNull();
@@ -52,8 +53,8 @@ class LhAnnouncementTranslatorTest {
     /** 저장된 원천 지문과 같아야 하므로 구분자·항목 순서·일정 행 정렬을 값으로 고정한다. 바뀌면 모든 LH 공고의 원천 확인이 다시 켜진다. */
     @Test
     void 이미_저장된_원천_지문과_같은_값을_만든다() throws IOException {
-        LhAnnouncementTranslation translation = translator.translate(catalog("임대 모집", "2026.10.20"), details())
-                .orElseThrow();
+        AgencyAnnouncementTranslation translation = translator.translate(
+                new LhAnnouncementSource(catalog("임대 모집", "2026.10.20"), details())).orElseThrow();
 
         assertThat(translation.snapshot().fingerprintValues()).containsExactly(
                 "임대 모집\u001f2026-09-01\u001fhttps://apply.lh.or.kr/100\u001fNATIONAL_RENTAL",
@@ -65,10 +66,10 @@ class LhAnnouncementTranslatorTest {
 
     @Test
     void 공고_값에_쓰지_않는_일정_행만_바뀌어도_지문이_달라진다() throws IOException {
-        LhAnnouncementTranslation before = translator.translate(catalog("임대 모집", "2026.10.20"), details())
-                .orElseThrow();
-        LhAnnouncementTranslation documentTargetMoved = translator.translate(catalog("임대 모집", "2026.10.20"),
-                details("2026.10.14")).orElseThrow();
+        AgencyAnnouncementTranslation before = translator.translate(
+                new LhAnnouncementSource(catalog("임대 모집", "2026.10.20"), details())).orElseThrow();
+        AgencyAnnouncementTranslation documentTargetMoved = translator.translate(
+                new LhAnnouncementSource(catalog("임대 모집", "2026.10.20"), details("2026.10.14"))).orElseThrow();
 
         assertThat(documentTargetMoved.snapshot().schedule()).isEqualTo(before.snapshot().schedule());
         assertThat(documentTargetMoved.snapshot().fingerprintValues()).isNotEqualTo(before.snapshot().fingerprintValues());
@@ -76,13 +77,13 @@ class LhAnnouncementTranslatorTest {
 
     @Test
     void 원천이_주지_않은_공고명은_모르는_값으로_남기고_공급유형을_정할_수_없는_원천은_번역하지_않는다() {
-        LhAnnouncementTranslation blankName = translator.translate(catalog(" ", "2026.10.20"), List.of())
-                .orElseThrow();
+        AgencyAnnouncementTranslation blankName = translator.translate(
+                new LhAnnouncementSource(catalog(" ", "2026.10.20"), List.of())).orElseThrow();
 
         assertThat(blankName.snapshot().name()).isNull();
         assertThat(blankName.snapshot().recruitmentType()).isNull();
         assertThat(blankName.snapshot().supplyType()).isEqualTo(RentalType.NATIONAL_RENTAL);
-        assertThat(translator.translate(catalog("임대 모집", "2026.10.20", "99"), List.of())).isEmpty();
+        assertThat(translator.translate(new LhAnnouncementSource(catalog("임대 모집", "2026.10.20", "99"), List.of()))).isEmpty();
     }
 
     private static LhAnnouncementCatalogSourceView catalog(String name, String closingDate) {

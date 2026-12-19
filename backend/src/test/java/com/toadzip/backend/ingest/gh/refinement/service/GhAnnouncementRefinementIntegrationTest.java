@@ -1,5 +1,7 @@
 package com.toadzip.backend.ingest.gh.refinement.service;
 
+import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
+import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
 import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
 import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard.RENTAL_HOUSE;
@@ -7,7 +9,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
@@ -20,9 +21,9 @@ import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures.Row;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
-import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
 import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailureRepository;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
+import com.toadzip.backend.ingest.refinement.service.BoardRefinementSource;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.job.DataPipelineJob;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -52,9 +54,9 @@ class GhAnnouncementRefinementIntegrationTest {
     private static final Row OTHER = new Row("802", "행복주택", "안양관양 행복주택 입주자 모집공고", "2026-07-11");
 
     @Autowired private BoardAnnouncementRefinementService refinement;
-    @Autowired private GhAnnouncementRefiner refiner;
+    @Autowired private BoardRefinementSource<GhAnnouncementSource> refiner;
     @Autowired private List<DataPipelineJob> jobs;
-    @Autowired private GhAnnouncementCollectionService collection;
+    @Autowired @Qualifier("ghAnnouncementCollection") private BoardAnnouncementCollection collection;
     @Autowired private GhAnnouncementSourceRepository sources;
     @Autowired private ExternalDataCollectionFailureRepository failures;
     @Autowired private AnnouncementRepository announcements;

@@ -3,13 +3,18 @@ package com.toadzip.backend.ingest.lh.translation;
 import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.AnnouncementNameClassification;
 import com.toadzip.backend.announcement.domain.ScheduleType;
+import com.toadzip.backend.announcement.domain.SourceKey;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementEnrichmentMapper.LhAnnouncementEnrichmentData;
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementEnrichmentMapper.LhScheduleData;
+import com.toadzip.backend.ingest.refinement.domain.AgencyAnnouncementTranslation;
+import com.toadzip.backend.ingest.refinement.domain.ComplexHint;
 import com.toadzip.backend.ingest.refinement.domain.RevisionRule.Marker;
 import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
+import com.toadzip.backend.ingest.refinement.service.AgencyAnnouncementTranslator;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -29,7 +34,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-public class LhAnnouncementTranslator {
+public class LhAnnouncementTranslator implements AgencyAnnouncementTranslator<LhAnnouncementSource> {
 
     /** LH 공고목록은 공고명 앞의 `[정정공고]`, `[취소공고]`로 정정과 취소를 나눈다. 원공고 후보에 기간을 두지 않는다. */
     public static final RevisionRule REVISION_RULE = new RevisionRule(List.of(
@@ -40,19 +45,35 @@ public class LhAnnouncementTranslator {
     private final LhAnnouncementEnrichmentMapper mapper;
 
     /**
-     * 공급유형을 정할 수 없는 원천은 번역하지 않고 비어 있다. 상세 값의 형식이 틀리면
+     * 공급유형을 정할 수 있는 원천만 번역하므로 번역한 {@code snapshot.supplyType()}은 null이 아니다. 상세 값의 형식이 틀리면
      * {@link LhAnnouncementEnrichmentRejectedException}을 던진다.
      */
-    public Optional<LhAnnouncementTranslation> translate(LhAnnouncementCatalogSourceView catalog,
-            List<LhAnnouncementDetailSourceView> details) {
+    @Override
+    public Optional<AgencyAnnouncementTranslation> translate(LhAnnouncementSource source) {
+        LhAnnouncementCatalogSourceView catalog = source.catalog();
         Optional<RentalType> supplyType = LhRentalTypes.productType(catalog.getAnnouncementTypeCode(),
                 catalog.getSupplyInfoTypeCode());
         if (supplyType.isEmpty()) {
             return Optional.empty();
         }
-        LhAnnouncementEnrichmentData rows = mapper.map(catalog.getPanId(), details);
-        return Optional.of(new LhAnnouncementTranslation(snapshot(catalog, rows, supplyType.get()), rows,
-                detailComplexes(details)));
+        // LH 첨부는 게시판 첨부가 아니라 일정과 함께 원천 행으로 맞추므로 넘기지 않는다.
+        return Optional.of(new AgencyAnnouncementTranslation(SourceKey.of(AgencyCode.LH, catalog.getPanId()),
+                snapshot(catalog, rows(source), supplyType.get()), null, detailComplexes(source.details())));
+    }
+
+    /** 공고에 맞출 LH 일정·첨부 행. 번역한 공고 값(일정 후보·원천 지문)도 이 행에서 읽는다. */
+    public LhAnnouncementEnrichmentData rows(LhAnnouncementSource source) {
+        return mapper.map(source.catalog().getPanId(), source.details());
+    }
+
+    @Override
+    public AgencyCode agency() {
+        return AgencyCode.LH;
+    }
+
+    @Override
+    public RevisionRule revisionRule() {
+        return REVISION_RULE;
     }
 
     private AgencyAnnouncementSnapshot snapshot(LhAnnouncementCatalogSourceView catalog,
@@ -106,18 +127,18 @@ public class LhAnnouncementTranslator {
         return parts;
     }
 
-    /** 같은 단지의 상세 행 중 주소·세대수가 있는 첫 값을 쓴다. 상세 행의 일부만 주소를 가진다. */
-    private static List<LhDetailComplex> detailComplexes(List<LhAnnouncementDetailSourceView> details) {
-        Map<String, LhDetailComplex> complexes = new LinkedHashMap<>();
+    /** 준비 단지 힌트. 같은 단지의 상세 행 중 도로명 주소·세대수가 있는 첫 값을 쓴다. 상세 행의 일부만 주소를 가진다. */
+    private static List<ComplexHint> detailComplexes(List<LhAnnouncementDetailSourceView> details) {
+        Map<String, ComplexHint> complexes = new LinkedHashMap<>();
         for (LhAnnouncementDetailSourceView row : details) {
             if (!COMPLEX_DATASET.equals(row.getDatasetType()) || row.getComplexName() == null
                     || row.getComplexName().isBlank()) {
                 continue;
             }
             Integer total = count(row.getTotalUnitCount());
-            complexes.merge(row.getComplexName(), new LhDetailComplex(row.getComplexName(), row.getAddress(), total),
-                    (first, second) -> new LhDetailComplex(first.name(),
-                            Objects.requireNonNullElse(first.roadAddress(), second.roadAddress()),
+            complexes.merge(row.getComplexName(), new ComplexHint(row.getComplexName(), row.getAddress(), total),
+                    (first, second) -> new ComplexHint(first.name(),
+                            Objects.requireNonNullElse(first.address(), second.address()),
                             Objects.requireNonNullElse(first.totalHouseholdCount(), second.totalHouseholdCount())));
         }
         return List.copyOf(complexes.values());

@@ -4,11 +4,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 
+import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
-import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
-import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
 import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
 import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
@@ -28,8 +27,7 @@ class IngestEntryPointOwnershipTest {
                 Arguments.of(LhAnnouncementCatalogCollectionService.class, "collect", 0),
                 Arguments.of(LhLeaseCatalogCollectionService.class, "collect", 1),
                 Arguments.of(LhAnnouncementExternalCollectionService.class, "collect", 1),
-                Arguments.of(ShAnnouncementCollectionService.class, "collect", 0),
-                Arguments.of(GhAnnouncementCollectionService.class, "collect", 0),
+                Arguments.of(BoardAnnouncementCollection.class, "collect", 0),
                 Arguments.of(BoardAnnouncementRefinementService.class, "begin", 1),
                 Arguments.of(LhHousingTypeHouseholdEnrichmentService.class, "enrichAll", 0),
                 Arguments.of(LhAnnouncementRefinementService.class, "refineAll", 0)

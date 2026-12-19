@@ -1,5 +1,7 @@
 package com.toadzip.backend.ingest.gh.refinement.service;
 
+import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
+import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
 import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
 import static com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard.RENTAL_HOUSE;
 import static com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension.owned;
@@ -25,7 +27,7 @@ import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures.Row;
 import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailureRepository;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
-import com.toadzip.backend.ingest.gh.collection.service.GhAnnouncementCollectionService;
+import com.toadzip.backend.ingest.refinement.service.BoardRefinementSource;
 import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import java.math.BigDecimal;
@@ -37,6 +39,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.core.io.ClassPathResource;
@@ -73,8 +76,8 @@ class GhAnnouncementPublishFlowIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private WriteOwnershipService ownership;
     @Autowired private BoardAnnouncementRefinementService refinement;
-    @Autowired private GhAnnouncementRefiner refiner;
-    @Autowired private GhAnnouncementCollectionService collection;
+    @Autowired private BoardRefinementSource<GhAnnouncementSource> refiner;
+    @Autowired @Qualifier("ghAnnouncementCollection") private BoardAnnouncementCollection collection;
     @Autowired private GhAnnouncementSourceRepository sources;
     @Autowired private ExternalDataCollectionFailureRepository failures;
     @Autowired private HousingComplexRepository complexes;

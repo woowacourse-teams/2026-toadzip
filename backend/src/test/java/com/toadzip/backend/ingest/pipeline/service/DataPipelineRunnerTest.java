@@ -16,6 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.domain.IngestStepReport;
@@ -29,11 +30,10 @@ import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinement
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
+import com.toadzip.backend.ingest.refinement.service.BoardRefinementSource;
 import com.toadzip.backend.writeownership.repository.WriteOwnershipLock.Lease;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
-import com.toadzip.backend.ingest.sh.collection.service.ShAnnouncementCollectionService;
-import com.toadzip.backend.ingest.sh.refinement.service.ShAnnouncementRefiner;
 import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
 import com.toadzip.backend.ingest.refinement.dto.BoardRefinementReport;
 import com.toadzip.backend.ingest.pipeline.job.DataPipelineTestJobs;
@@ -78,8 +78,8 @@ class DataPipelineRunnerTest {
 
     private DataPipelineRunner runner;
 
-    private final ShAnnouncementCollectionService shAnnouncementCollectionService =
-            mock(ShAnnouncementCollectionService.class);
+    private final BoardAnnouncementCollection shAnnouncementCollectionService =
+            mock(BoardAnnouncementCollection.class);
     private final BoardAnnouncementRefinementService boardRefinementService =
             mock(BoardAnnouncementRefinementService.class);
 
@@ -100,7 +100,7 @@ class DataPipelineRunnerTest {
                         DataPipelineTestJobs.lhAnnouncementRefinement(lhAnnouncementRefinementService),
                         DataPipelineTestJobs.lhAnnouncementCollectionRefinement(collectionService, lhAnnouncementRefinementService,
                                 mock(DataPipelineExecutionRepository.class)),
-                        DataPipelineTestJobs.shAnnouncement(shAnnouncementCollectionService, mock(ShAnnouncementRefiner.class),
+                        DataPipelineTestJobs.shAnnouncement(shAnnouncementCollectionService, BoardRefinementSource.of(null, null, null),
                                 boardRefinementService)
                 ), resultAdapter),
                 executionStateService,
