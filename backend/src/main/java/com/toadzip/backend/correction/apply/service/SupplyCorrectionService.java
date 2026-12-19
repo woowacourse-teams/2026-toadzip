@@ -168,9 +168,7 @@ public class SupplyCorrectionService {
         var previous = corrections.findByOperationId(request.correction().operationId());
         if (previous.isPresent()) {
             var applied = previous.get();
-            if (applied.getAnnouncementId() != id || !applied.getRequestHash().equals(requestHash)) {
-                throw new AdminDataConflictException("같은 작업 번호에 다른 변경 내용이 있습니다. 새 미리보기를 만드세요.");
-            }
+            applied.verifyReplay(id, requestHash);
             return new SupplyCorrection.Applied(applied.getChangeId(), true, workspace(id));
         }
         var before = workspace(id);

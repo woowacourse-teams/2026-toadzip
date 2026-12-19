@@ -1,5 +1,6 @@
 package com.toadzip.backend.correction.apply.domain;
 
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
@@ -36,5 +37,12 @@ public class SupplyCorrectionRecord {
         this.requestHash = requestHash;
         this.changeId = changeId;
         this.appliedVersion = appliedVersion;
+    }
+
+    /** 같은 작업 번호로 다시 들어온 적용이 처음 적용한 공고·변경 내용과 같은지 확인한다. 다르면 새 미리보기를 만들게 거절한다. */
+    public void verifyReplay(long announcementId, String requestHash) {
+        if (this.announcementId != announcementId || !this.requestHash.equals(requestHash)) {
+            throw new AdminDataConflictException("같은 작업 번호에 다른 변경 내용이 있습니다. 새 미리보기를 만드세요.");
+        }
     }
 }
