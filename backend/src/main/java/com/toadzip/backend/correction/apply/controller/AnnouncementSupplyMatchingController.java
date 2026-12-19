@@ -1,7 +1,7 @@
-package com.toadzip.backend.ingest.myhome.mapping.controller;
+package com.toadzip.backend.correction.apply.controller;
 
-import com.toadzip.backend.ingest.myhome.mapping.dto.AnnouncementSupplyMatching.HousingTypeOption;
-import com.toadzip.backend.ingest.myhome.mapping.service.AnnouncementSupplyCandidateService;
+import com.toadzip.backend.correction.apply.dto.AnnouncementSupplyMatching.HousingTypeOption;
+import com.toadzip.backend.correction.apply.service.AnnouncementSupplyCandidateService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;

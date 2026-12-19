@@ -1,4 +1,4 @@
-package com.toadzip.backend.ingest.myhome.mapping.controller;
+package com.toadzip.backend.correction.apply.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;

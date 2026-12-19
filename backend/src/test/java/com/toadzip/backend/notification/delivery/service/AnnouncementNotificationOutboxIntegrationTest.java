@@ -1,6 +1,6 @@
 package com.toadzip.backend.notification.delivery.service;
 
-import static com.toadzip.backend.announcement.fixture.AnnouncementFixture.announcement;
+import static com.toadzip.backend.announcement.domain.AnnouncementFixture.announcement;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

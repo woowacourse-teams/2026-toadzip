@@ -3,6 +3,7 @@ package com.toadzip.backend.announcement.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.global.config.ClockConfig;
 import com.toadzip.backend.global.config.JpaAuditingConfig;
 import com.toadzip.backend.housing.domain.AgencyCode;
@@ -43,7 +44,7 @@ class AnnouncementScheduleLoadTest {
 
     @Test
     void 날짜가_모두_빈_공고를_읽기만_하면_버전이_오르지_않는다() {
-        long id = transactions().execute(status -> announcements.save(Announcement.createUnconfirmed(IDENTIFIER,
+        long id = transactions().execute(status -> announcements.save(AnnouncementFixture.unconfirmed(IDENTIFIER,
                 "일정 없는 공고", AgencyCode.SH, LocalDate.of(2026, 12, 1), "https://example.com/notice")).getId());
         long versionBefore = version(id);
 

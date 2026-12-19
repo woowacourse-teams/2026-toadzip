@@ -1,6 +1,6 @@
 package com.toadzip.backend.ingest.lh.collection.service;
 
-public class LhAnnouncementLinkResolutionException extends RuntimeException {
+class LhAnnouncementLinkResolutionException extends RuntimeException {
 
     private final Reason reason;
 

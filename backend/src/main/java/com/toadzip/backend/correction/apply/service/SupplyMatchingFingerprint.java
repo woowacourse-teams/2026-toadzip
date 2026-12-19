@@ -1,4 +1,4 @@
-package com.toadzip.backend.ingest.myhome.mapping.service;
+package com.toadzip.backend.correction.apply.service;
 
 import com.toadzip.backend.housing.domain.HousingType;
 import java.nio.charset.StandardCharsets;
@@ -11,7 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** 관리자 주택형 후보 응답의 token(단지·주택형의 지금 값 지문)을 만든다. */
 @Component
-public class SupplyMatchingFingerprint {
+class SupplyMatchingFingerprint {
     private final ObjectMapper json;
 
     SupplyMatchingFingerprint(ObjectMapper json) {

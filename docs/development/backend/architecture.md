@@ -101,6 +101,7 @@ admin → quality → ingest → correction → announcement → location → ho
 
 - `housing`이 `announcement`를 참조하는 기존 코드(모집 상태 조회 등)가 남아 있다. 새로 늘리지 않는다.
 - `eligibility`의 공고문 추출 신청자격 초안이 `correction.extraction`의 저장된 추출 결과를 읽는다. 신청자격 초안을 나눌 때 함께 정리한다.
+- PDF 보정의 주택형 후보 조회(`correction.apply`)는 응답 오류 코드를 지키려고 `ingest.exception`의 `InvalidIngestRequestException`을 던진다.
 - 단지 병합(`MyHomeComplexMergeStore`)은 단지 ID를 가진 테이블을 SQL로 직접 다시 가리킨다. `quality`의
   `complex_comparison_links`도 포함되므로 그 테이블을 바꿀 때 함께 본다.
 

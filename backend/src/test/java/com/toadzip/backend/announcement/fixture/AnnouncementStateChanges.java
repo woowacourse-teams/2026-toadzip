@@ -2,6 +2,7 @@ package com.toadzip.backend.announcement.fixture;
 
 import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;

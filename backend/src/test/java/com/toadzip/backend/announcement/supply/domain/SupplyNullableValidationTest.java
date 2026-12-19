@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.supply.domain;
 
+import static com.toadzip.backend.announcement.domain.AnnouncementFixture.announcement;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -89,25 +90,21 @@ class SupplyNullableValidationTest {
     }
 
     private Announcement createAnnouncement(BigDecimal actualCompetitionRate, BigDecimal predictedCompetitionRate) {
-        return Announcement.create(
-                "ADMIN_ENTRY-source-announcement-id",
-                null,
-                null,
-                "행복주택 모집공고",
-                AnnouncementPublicationType.fromStoredValue("원공고"),
-                RentalType.fromStoredValue("행복주택"),
-                RecruitmentType.fromStoredValue("신규모집"),
-                AgencyCode.fromStoredValue("LH"),
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/1",
-                null,
-                0L,
-                actualCompetitionRate,
-                predictedCompetitionRate,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", "https://apply.lh.or.kr"))
-        );
+        return announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-announcement-id")
+                .name("행복주택 모집공고")
+                .status(AnnouncementPublicationType.fromStoredValue("원공고"))
+                .supplyType(RentalType.fromStoredValue("행복주택"))
+                .recruitmentType(RecruitmentType.fromStoredValue("신규모집"))
+                .provider(AgencyCode.fromStoredValue("LH"))
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/1")
+                .actualCompetitionRate(actualCompetitionRate)
+                .predictedCompetitionRate(predictedCompetitionRate)
+                .receptionPlaces(List.of(
+                        ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", "https://apply.lh.or.kr")))
+                .build();
     }
 }

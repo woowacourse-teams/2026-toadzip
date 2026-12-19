@@ -28,8 +28,8 @@ import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
 import com.toadzip.backend.announcement.complex.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.complex.repository.AgencyComplexRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
-import com.toadzip.backend.announcement.fixture.AnnouncementFixture;
 import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
@@ -734,7 +734,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"SH", "GH"})
     void SH_GH_공고도_LH와_같은_기준으로_같은_주소의_단지가_하나면_잇고_공개한다(String agency) {
-        Candidate candidate = fixture.candidate(Announcement.createUnconfirmed(agency + ":" + UUID.randomUUID(),
+        Candidate candidate = fixture.candidate(AnnouncementFixture.unconfirmed(agency + ":" + UUID.randomUUID(),
                 "자동 공개 공고", AgencyCode.valueOf(agency), TODAY, "https://example.com/notice"));
         String road = uniqueRoad();
         HousingComplex nearby = complexAt("같은 곳 단지", "서울특별시 중구 " + road + " 7", "HAPPY_HOUSING");
@@ -756,7 +756,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     @ValueSource(strings = {"lhOtherNotice", "lhSummary", "lhOtherKind", "shOtherNotice"})
     void LH_공고에_요약본이_아닌_공고문_PDF가_여럿이면_고른_공고문에_없는_단지가_빠지지_않게_자동_공개를_보류한다(String scenario) {
         Candidate candidate = scenario.startsWith("sh")
-                ? fixture.candidate(Announcement.createUnconfirmed("SH:" + UUID.randomUUID(), "자동 공개 공고",
+                ? fixture.candidate(AnnouncementFixture.unconfirmed("SH:" + UUID.randomUUID(), "자동 공개 공고",
                         AgencyCode.SH, TODAY, "https://example.com/notice"))
                 : fixture.candidate();
         switch (scenario) {
@@ -790,7 +790,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
     @Test
     void SH_공고도_단지를_찾지_못하면_LH와_같이_찾지_못한_단지와_사유를_적고_보류한다() {
-        Candidate candidate = fixture.candidate(Announcement.createUnconfirmed("SH:" + UUID.randomUUID(), "자동 공개 공고",
+        Candidate candidate = fixture.candidate(AnnouncementFixture.unconfirmed("SH:" + UUID.randomUUID(), "자동 공개 공고",
                 AgencyCode.SH, TODAY, "https://example.com/notice"));
         long job = fixture.succeededJob(candidate,
                 extractionFor(candidate, candidate.complexName(), "서울특별시 중구 " + uniqueRoad() + " 3"));
@@ -811,7 +811,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
     @Test
     void GH_다단지_공고는_정해지지_않은_단지만_사유에_적고_보류한다() {
-        Candidate candidate = fixture.candidate(Announcement.createUnconfirmed("GH:" + UUID.randomUUID(), "자동 공개 공고",
+        Candidate candidate = fixture.candidate(AnnouncementFixture.unconfirmed("GH:" + UUID.randomUUID(), "자동 공개 공고",
                 AgencyCode.GH, TODAY, "https://example.com/notice"));
         String road = uniqueRoad();
         complexAt("같은 곳 단지", "서울특별시 중구 " + road + " 1", "HAPPY_HOUSING");

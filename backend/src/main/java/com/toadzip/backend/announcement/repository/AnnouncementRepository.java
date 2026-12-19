@@ -38,7 +38,7 @@ public interface AnnouncementRepository extends JpaRepository<Announcement, Long
     /** 같은 원천 키를 따르는 공고. 휴지통이 아닌 가장 작은 ID가 그 원천의 정제를 이어받는다. */
     @Query("""
             SELECT announcement FROM Announcement announcement
-            WHERE announcement.followedSource.key = :followedSourceKey ORDER BY announcement.id
+            WHERE announcement.sourceObservation.followedSourceKey = :followedSourceKey ORDER BY announcement.id
             """)
     List<Announcement> findAllFollowing(@Param("followedSourceKey") String followedSourceKey);
 

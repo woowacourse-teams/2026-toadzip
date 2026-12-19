@@ -104,11 +104,6 @@ public final class AutoPublicationCheck {
         hold(!supplyConfirmed && !hasCurrentHousingTypes, "기존 공급표가 있어 교체·삭제 검토가 필요합니다.");
     }
 
-    /** 공고문 공급표에는 주택형이 하나는 있어야 한다. */
-    public static void verifyNoticeHousingTypes(int count) {
-        hold(count > 0, "공급표에 주택형이 없습니다.");
-    }
-
     /**
      * 공고문 단지(공급표 단지명)마다 찾은 단지. 이름은 공급표 단지명이나 공고문 개요에서 정한 정본 공고 단지 이름(모르면 null)이고,
      * linked는 단지를 하나로 정했는지, reason은 정하지 못한 이유다.
@@ -139,11 +134,6 @@ public final class AutoPublicationCheck {
         hold(matches.size() == 1 && taken.add(matches.getFirst()), "주택형·전용면적 연결 확인: " + complexName + " " + typeName);
         hold(!severalHouseTypes, "여러 세부 주택타입의 연결을 확인하세요: " + typeName);
         return matches.getFirst();
-    }
-
-    /** 공고문 공급표에 공급대상 칸과 모집 수량이 있어야 한다. */
-    public static void verifySupplyCounts(boolean hasCells, boolean hasQuotas) {
-        hold(hasCells && hasQuotas, "공급대상·모집 수량이 없습니다.");
     }
 
     /** 보정 미리보기가 공고를 공개하거나 이미 공개된 공고여야 한다. */
