@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.announcement.supply.domain.SupplyType;
 import com.toadzip.backend.housing.domain.AgencyCode;

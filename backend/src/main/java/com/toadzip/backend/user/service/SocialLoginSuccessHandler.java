@@ -1,9 +1,9 @@
 package com.toadzip.backend.user.service;
 
+import com.toadzip.backend.notification.device.dto.NotificationDeviceBinding;
+import com.toadzip.backend.notification.device.service.NotificationPushDeviceService;
 import com.toadzip.backend.user.configuration.SocialOAuthProperties;
 import com.toadzip.backend.global.exception.RequestTraceIdResolver;
-import com.toadzip.backend.notification.dto.NotificationDeviceBinding;
-import com.toadzip.backend.notification.service.NotificationPushDeviceService;
 import com.toadzip.backend.user.configuration.SocialAuthorizationRequestResolver;
 import com.toadzip.backend.user.domain.SocialAuthorizationContext;
 import jakarta.servlet.ServletException;

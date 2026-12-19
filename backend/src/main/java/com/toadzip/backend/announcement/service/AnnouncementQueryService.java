@@ -5,21 +5,21 @@ import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttach
 import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
 import com.toadzip.backend.announcement.complex.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementListPhase;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.AnnouncementSort;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.dto.request.AnnouncementSearchRequest;
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListItemResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
+import com.toadzip.backend.announcement.query.domain.AnnouncementListPhase;
+import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.repository.AnnouncementDeadlineRow;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchCondition;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementApplicationScheduleRepository;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementScheduleRepository;
 import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
@@ -44,10 +44,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class AnnouncementQueryService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-    // 프론트 공고 목록의 `모집 중` 탭이 요청하는 상태. 조건부 접수는 그 탭에 보이지 않는다.
-    private static final Set<ApplicationStatus> RECRUITING_STATUSES =
-            Set.of(ApplicationStatus.BEFORE_APPLICATION, ApplicationStatus.APPLYING);
-    private static final Set<ApplicationStatus> CLOSED_STATUSES = Set.of(ApplicationStatus.CLOSED);
 
     private final AnnouncementRepository announcementRepository;
     private final AnnouncementApplicationScheduleRepository applicationScheduleRepository;
@@ -87,14 +83,11 @@ public class AnnouncementQueryService {
         this.regionCodeResolver = regionCodeResolver;
     }
 
-    public AnnouncementListResponse getAnnouncements(AnnouncementSearchRequest request, String cursor, int size) {
-        return getAnnouncements(request, cursor, size, AnnouncementSort.LATEST);
-    }
-
     public AnnouncementListResponse getAnnouncements(AnnouncementSearchRequest request, String cursor, int size,
             AnnouncementSort sort) {
         // In-flight requests using the old cursor finish with their original ID tie order.
-        if (cursor != null && announcementCursorCodec.isLegacyLatestCursor(cursor, sort)) {
+        if (sort.acceptsLegacyCursor() && cursor != null
+                && announcementCursorCodec.isLegacyLatestCursor(cursor, sort)) {
             return getLegacyAnnouncements(request, cursor, size, sort);
         }
         return getSortedAnnouncements(request, cursor, size, sort);
@@ -113,15 +106,6 @@ public class AnnouncementQueryService {
         long totalCount = announcementSearchRepository.countLatestLeaves(condition);
         return new AnnouncementListResponse(listItems(announcements, condition, today),
                 nextCursor(announcements, hasNext, sort), hasNext, totalCount);
-    }
-
-    public AnnouncementListResponse getAnnouncementsByDeadline(AnnouncementSearchRequest request, String cursor, int size) {
-        return getAnnouncementsByDeadline(request, cursor, size, AnnouncementSort.DEADLINE);
-    }
-
-    public AnnouncementListResponse getAnnouncementsByDeadline(AnnouncementSearchRequest request, String cursor,
-            int size, AnnouncementSort sort) {
-        return getSortedAnnouncements(request, cursor, size, sort);
     }
 
     private AnnouncementListResponse getSortedAnnouncements(AnnouncementSearchRequest request, String cursor,
@@ -196,13 +180,8 @@ public class AnnouncementQueryService {
 
     // 공고 목록 탭과 같은 조건(모집 중: 공고중·접수중, 접수마감: 마지막 일정 후 7일까지)으로 판정한다.
     private AnnouncementListPhase listPhase(long announcementId, LocalDate today) {
-        if (announcementSearchRepository.isListed(announcementId, statusCondition(RECRUITING_STATUSES, today))) {
-            return AnnouncementListPhase.RECRUITING;
-        }
-        if (announcementSearchRepository.isListed(announcementId, statusCondition(CLOSED_STATUSES, today))) {
-            return AnnouncementListPhase.CLOSED;
-        }
-        return AnnouncementListPhase.NONE;
+        return AnnouncementListPhase.firstListed(statuses ->
+                announcementSearchRepository.isListed(announcementId, statusCondition(statuses, today)));
     }
 
     private static AnnouncementSearchCondition statusCondition(Set<ApplicationStatus> statuses, LocalDate today) {

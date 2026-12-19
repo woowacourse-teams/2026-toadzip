@@ -1,11 +1,12 @@
 package com.toadzip.backend.search.repository;
 
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
-import com.toadzip.backend.announcement.domain.ClosedAnnouncementFollowUp;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.domain.ClosedAnnouncementFollowUp;
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.search.domain.SearchSourceItem;
 import com.toadzip.backend.search.domain.SearchType;
 import java.sql.ResultSet;
 import java.sql.SQLException;

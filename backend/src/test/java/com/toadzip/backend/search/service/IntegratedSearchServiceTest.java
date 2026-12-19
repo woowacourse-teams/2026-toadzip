@@ -17,12 +17,13 @@ import com.toadzip.backend.housing.domain.MapCoordinate;
 import com.toadzip.backend.region.repository.RegionCoordinateRepository;
 import com.toadzip.backend.region.repository.RegionSearchRepository;
 import com.toadzip.backend.region.repository.RegionSearchResult;
+import com.toadzip.backend.search.domain.SearchSourceItem;
 import com.toadzip.backend.search.domain.SearchType;
 import com.toadzip.backend.search.dto.request.IntegratedSearchRequest;
 import com.toadzip.backend.search.dto.response.IntegratedSearchResponse;
+import com.toadzip.backend.search.dto.response.SearchFailureResponse;
 import com.toadzip.backend.search.exception.InvalidSearchRequestException;
 import com.toadzip.backend.search.repository.InternalSearchRepository;
-import com.toadzip.backend.search.repository.SearchSourceItem;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -260,6 +261,64 @@ class IntegratedSearchServiceTest {
         assertFalse(second.hasNext());
         assertTrue(beyond.regions().isEmpty());
         assertFalse(beyond.hasNext());
+    }
+
+    @Test
+    void 여러_단어로_검색하면_모든_단어에_걸린_지역만_반환한다() {
+        when(regionRepository.findByKeyword("서울")).thenReturn(List.of(
+                region("11110", "서울특별시 종로구"), region("11680", "서울특별시 강남구")
+        ));
+        when(regionRepository.findByKeyword("종로")).thenReturn(List.of(
+                region("11110", "서울특별시 종로구"), region("1111010100", "서울특별시 종로구 청운동")
+        ));
+
+        IntegratedSearchResponse response = service.search(typedRequest("서울 종로", SearchType.REGION, 0, 5));
+
+        assertEquals(List.of("11110"), response.regions().stream().map(item -> item.regionCode()).toList());
+        assertEquals(1L, response.totalCount());
+    }
+
+    @Test
+    void 읍면동_좌표는_페이지를_나눈_뒤_보이는_항목만_조회한다() {
+        when(regionRepository.findByKeyword("서울")).thenReturn(List.of(
+                region("11110", "서울특별시 종로구"),
+                region("1111010100", "서울특별시 종로구 청운동"),
+                region("11680", "서울특별시 강남구"),
+                region("1168010100", "서울특별시 강남구 역삼동")
+        ));
+        when(coordinateRepository.findByRegionCode("1111010100")).thenReturn(Optional.of(
+                new MapCoordinate(new BigDecimal("37.58690000"), new BigDecimal("126.97000000"))
+        ));
+
+        IntegratedSearchResponse response = service.search(typedRequest("서울", SearchType.REGION, 0, 2));
+
+        assertEquals(List.of("11110", "1111010100"),
+                response.regions().stream().map(item -> item.regionCode()).toList());
+        assertEquals(new BigDecimal("37.58690000"), response.regions().getLast().latitude());
+        assertEquals(new BigDecimal("126.97000000"), response.regions().getLast().longitude());
+        verify(coordinateRepository).findByRegionCode("11110");
+        verify(coordinateRepository).findByRegionCode("11680");
+        verify(coordinateRepository).findByRegionCode("1111010100");
+        verify(coordinateRepository, never()).findByRegionCode("1168010100");
+    }
+
+    @Test
+    void 읍면동_좌표_조회가_실패하면_좌표없이_유지하고_지역_실패를_한번만_알린다() {
+        when(regionRepository.findByKeyword("종로구")).thenReturn(List.of(
+                region("1111010100", "서울특별시 종로구 청운동"),
+                region("1111010200", "서울특별시 종로구 신교동")
+        ));
+        when(coordinateRepository.findByRegionCode(any())).thenThrow(new IllegalStateException("좌표 실패"));
+
+        IntegratedSearchResponse response = service.search(typedRequest("종로구", SearchType.REGION, 0, 5));
+
+        assertEquals(List.of("1111010100", "1111010200"),
+                response.regions().stream().map(item -> item.regionCode()).toList());
+        assertTrue(response.regions().stream().allMatch(item -> item.latitude() == null && item.longitude() == null));
+        assertEquals(List.of(new SearchFailureResponse(SearchType.REGION, "지역 위치 정보를 불러오지 못했습니다.")),
+                response.failures());
+        verify(coordinateRepository).findByRegionCode("1111010100");
+        verify(coordinateRepository).findByRegionCode("1111010200");
     }
 
     @Test

@@ -16,7 +16,7 @@ import com.toadzip.backend.interest.exception.NotificationInterestConflictExcept
 import com.toadzip.backend.interest.exception.NotificationSettingsConflictException;
 import com.toadzip.backend.interest.repository.NotificationSubscriptionRepository;
 import com.toadzip.backend.interest.repository.NotificationDailyActivityRepository;
-import com.toadzip.backend.privacy.repository.PrivacyNotificationRepository;
+import com.toadzip.backend.interest.repository.PrivacyNotificationRepository;
 import com.toadzip.backend.privacy.domain.PrivacyRetentionPolicy;
 import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
 import com.toadzip.backend.region.repository.RegionCodeResolver;

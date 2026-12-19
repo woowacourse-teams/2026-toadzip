@@ -6,7 +6,7 @@ import com.toadzip.backend.interest.domain.NotificationInterestOutcome;
 import com.toadzip.backend.interest.dto.NotificationInterestRequest;
 import com.toadzip.backend.interest.dto.NotificationInterestResponse;
 import com.toadzip.backend.interest.exception.InvalidNotificationInterestException;
-import com.toadzip.backend.privacy.repository.PrivacyNotificationEventRepository;
+import com.toadzip.backend.interest.repository.PrivacyNotificationEventRepository;
 import com.toadzip.backend.privacy.domain.AnalyticsCollectionPolicy;
 import com.toadzip.backend.privacy.domain.AnalyticsConsent;
 import com.toadzip.backend.privacy.repository.AnalyticsConsentRepository;
