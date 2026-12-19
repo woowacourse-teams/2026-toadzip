@@ -115,7 +115,7 @@ qualifications로 구조화한 [D11 사례](decisions.md#공고-사례와-재현
 
 현재 공개 내용이 없으면 NOT_STRUCTURED, 현재 프로필이 없으면 UNKNOWN으로 시작한다.
 
-`UserEligibilityInfo`/`user_eligibility_infos`도 선행 사용자 스키마의 별도 매핑이며 이 기능이 참조하지 않는다.
+선행 사용자 스키마에 있던 사용자 신청자격 정보 테이블(`user_eligibility_infos`)은 이 기능이 참조하지 않아 `V20261220_01`에서 지웠다.
 적용 조건·중단·검증·실패 대응은 [DB 전환 절차](../../operations/database/eligibility-upgrade.md)를 따른다.
 
 ## 현재 화면 연결과 계약 차이
