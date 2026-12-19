@@ -284,6 +284,10 @@ public class Announcement {
         return lifecycle.isPublic();
     }
 
+    public boolean isCancelled() {
+        return status == AnnouncementPublicationType.CANCELLATION;
+    }
+
     /**
      * 원천이 주는 공고에 딸린 행(일정 행 등)을 맞출 때 수명주기 상태가 반응을 고른다({@link AnnouncementLifecycle#meetSource}).
      * 따르지 않는 공고가 원천과 다른 행을 지켰는지는 정제가 원천 관찰({@link #observeSource})에 넘겨 원천 검토로 알린다.

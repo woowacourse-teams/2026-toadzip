@@ -44,7 +44,9 @@ import com.toadzip.backend.announcement.repository.AnnouncementDeadlineRow;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchCondition;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementApplicationScheduleRepository;
@@ -149,7 +151,7 @@ class AnnouncementQueryServiceTest {
                 announcementAttachmentRepository,
                 links,
                 supplies,
-                new AnnouncementResponseMapper(regionCodeResolver, new AnnouncementApplicationStatusCalculator()),
+                new AnnouncementResponseMapper(regionCodeResolver),
                 announcementCursorCodec,
                 fixedClock(),
                 regionCodeResolver
@@ -313,6 +315,35 @@ class AnnouncementQueryServiceTest {
     }
 
     @Test
+    void 목록은_접수_일정을_확인한_공고의_접수기간과_D_day를_오늘_보일_접수_일정으로_낸다() {
+        Announcement announcement = withId(AnnouncementFixture.announcement()
+                .applicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31))
+                .applicationPeriodConfirmed()
+                .build());
+        when(announcementSearchRepository.findSortedLeaves(
+                any(AnnouncementSearchCondition.class), isNull(), isNull(), isNull(), isNull(),
+                eq(21), eq(AnnouncementSort.LATEST)
+        )).thenReturn(sortedRows(List.of(announcement)));
+        when(applicationScheduleRepository.findAllByAnnouncementIdIn(List.of(announcement.getId()))).thenReturn(List.of(
+                applicationSchedule(announcement, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 5)),
+                applicationSchedule(announcement, LocalDate.of(2026, 8, 12), LocalDate.of(2026, 8, 14))));
+
+        AnnouncementListItemResponse item = announcementQueryService.getAnnouncements(noFilters(), null, 20,
+                AnnouncementSort.LATEST).items().getFirst();
+
+        assertEquals(ApplicationStatus.BEFORE_APPLICATION, item.applicationStatus());
+        assertEquals(LocalDate.of(2026, 8, 12), item.applicationStartAt());
+        assertEquals(LocalDate.of(2026, 8, 14), item.applicationEndAt());
+        assertEquals(2, item.dDay());
+    }
+
+    private AnnouncementApplicationSchedule applicationSchedule(Announcement announcement, LocalDate start,
+            LocalDate end) {
+        return withId(AnnouncementApplicationSchedule.verified(announcement, null, "1순위",
+                ApplicationScheduleState.CONFIRMED, null, start, end, null, null, "https://example.com/notice", 1));
+    }
+
+    @Test
     void 상세는_취소공고의_사유와_취소상태를_반환한다() {
         Announcement original = withId(createAnnouncement(
                 "cancelled-detail-original",
@@ -348,6 +379,25 @@ class AnnouncementQueryServiceTest {
         assertEquals("사업 취소", response.correctionOrCancellationReason());
         assertEquals(ApplicationStatus.CANCELLED, response.applicationStatus());
         assertNull(response.dDay());
+    }
+
+    @Test
+    void 상세는_접수_일정을_확인한_공고의_상태와_D_day를_접수_일정으로_내고_접수기간은_공고_값을_낸다() {
+        Announcement announcement = withId(AnnouncementFixture.announcement()
+                .applicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31))
+                .applicationPeriodConfirmed()
+                .build());
+        when(announcementRepository.findDetailById(announcement.getId())).thenReturn(Optional.of(announcement));
+        when(applicationScheduleRepository.findAllByAnnouncementIdIn(List.of(announcement.getId()))).thenReturn(List.of(
+                applicationSchedule(announcement, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 5)),
+                applicationSchedule(announcement, LocalDate.of(2026, 8, 12), LocalDate.of(2026, 8, 14))));
+
+        AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(announcement.getId());
+
+        assertEquals(ApplicationStatus.BEFORE_APPLICATION, response.applicationStatus());
+        assertEquals(2, response.dDay());
+        assertEquals(LocalDate.of(2026, 8, 1), response.applicationStartAt());
+        assertEquals(LocalDate.of(2026, 8, 31), response.applicationEndAt());
     }
 
     @Test
