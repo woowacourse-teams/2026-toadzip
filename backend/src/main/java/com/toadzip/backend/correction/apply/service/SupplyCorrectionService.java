@@ -167,7 +167,8 @@ public class SupplyCorrectionService {
      */
     SupplyCorrection.Preview preview(SupplySheetPlan plan, SupplyCorrection.Request request) {
         return new SupplyCorrection.Preview(hash(List.of(request, plan.after(), new TreeMap<>(plan.targetAdminModified()),
-                plan.candidates(), plan.warnings())), plan.before(), plan.after(), plan.warnings());
+                plan.candidates(), plan.warnings())), plan.before(), plan.after(), plan.warnings(),
+                plan.replacedHousingTypes());
     }
 
     @Transactional

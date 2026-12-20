@@ -122,7 +122,8 @@ it('보정 내용 적용을 누르면 서버 검증 뒤 확인 창에서 실행�
   await act(async () => finish(previewResult({ warnings: ['공급표를 보내면 그 공급표에 없는 주택형·공급대상은 지웁니다.', "단지 이름 '익산한스빌'을(를) 공고의 단지명 '익산 한스빌'(으)로 바꿉니다."], housingTypeWarnings: ['26: 관리자가 고친 세대수를 유지합니다.'], fields: [{ field: 'applicationStartDate', before: '2026-10-20', after: '2026-10-27' }],
     housingTypes: [{ rowKey: 'row:1', housingTypeId: 10353, typeName: '26', before: { name: '26', supplyArea: null, householdCount: null }, after: { name: '26A', supplyArea: 52.5, householdCount: 120 } }],
     supply: { confirmationToken: 'supply', before: { housingTypes: [] } as never, after: { housingTypes: [] } as never,
-      warnings: ["주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.", '접수 일정 단지의 연결을 확인하세요.'] } })))
+      warnings: ["주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.", '접수 일정 단지의 연결을 확인하세요.', "주택타입 '59': 공급 구분을 확인하세요."],
+      replacedHousingTypes: ["주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다."] } })))
   const dialog = await screen.findByRole('dialog', { name: '보정 내용을 적용할까요?' })
   expect(dialog).toHaveTextContent('기본정보 1개 값을 바꿉니다.')
   expect(dialog).toHaveTextContent('단지의 주택타입 1개를 이 공고 값으로 맞춥니다.')
@@ -130,6 +131,8 @@ it('보정 내용 적용을 누르면 서버 검증 뒤 확인 창에서 실행�
   expect(dialog).not.toHaveTextContent('공급표를 보내면')
   expect(dialog).toHaveTextContent("주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.")
   expect(dialog).not.toHaveTextContent('접수 일정 단지의 연결')
+  // 휴지통 이동 안내는 문장 모양이 아니라 서버가 따로 내려준 목록으로 고른다.
+  expect(dialog).not.toHaveTextContent("주택타입 '59'")
   expect(dialog).toHaveTextContent('적용한 뒤에는 되돌리기 기능이 없습니다.')
   expect(dialog).not.toHaveTextContent('공개')
   expect(api.applyJsonUpdate).not.toHaveBeenCalled()

@@ -60,8 +60,12 @@ public final class SupplyCorrection {
     /** complexes는 요청 공급표 단지명(중복 없음) 순서이고, missingFromSheet은 주소가 있는데 공급표에 없는 개요 단지 이름이다. */
     public record ComplexResolutions(List<ComplexResolution> complexes, List<String> missingFromSheet) { }
     public record ComplexLinkRequest(@NotBlank @Size(max = 200) String snapshotToken, @Positive long housingComplexId) { }
-    /** after는 저장할 공급표다. 저장된 개체는 보기 key, 새 개체는 요청 key(new:*)를 쓴다. */
-    public record Preview(String confirmationToken, SupplySheetView before, SupplySheetView after, List<String> warnings) { }
+    /**
+     * after는 저장할 공급표다. 저장된 개체는 보기 key, 새 개체는 요청 key(new:*)를 쓴다. replacedHousingTypes는 warnings 가운데 저장하면
+     * 휴지통으로 옮길 숫자 형명 주택형 안내라, 화면이 문장 모양에 기대지 않고 적용 확인 창에 보인다.
+     */
+    public record Preview(String confirmationToken, SupplySheetView before, SupplySheetView after, List<String> warnings,
+            List<String> replacedHousingTypes) { }
     public record Applied(long changeId, boolean alreadyApplied, Workspace workspace) { }
     public record Request(
             @NotNull UUID operationId,

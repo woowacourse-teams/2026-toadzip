@@ -651,6 +651,11 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
                 .contains("주택타입 '55'(전용 55.91㎡)은(는) 공고문 주택타입 '55B'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.",
                         "주택타입 '26'(전용 26.37㎡)은(는) 공고문 주택타입 '39.04'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.")
                 .doesNotContain("'59'", "'36'", "'84'", "'25'", "'58'");
+        // 적용 확인 창이 문장 모양에 기대지 않도록 휴지통 이동 안내만 따로 내려준다.
+        assertThat(preview.path("supply").path("replacedHousingTypes").valueStream().map(JsonNode::asText).toList())
+                .containsExactlyInAnyOrder(
+                        "주택타입 '55'(전용 55.91㎡)은(는) 공고문 주택타입 '55B'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.",
+                        "주택타입 '26'(전용 26.37㎡)은(는) 공고문 주택타입 '39.04'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.");
         apply(request, preview).andExpect(status().isOk());
         entities.flush(); entities.clear();
 

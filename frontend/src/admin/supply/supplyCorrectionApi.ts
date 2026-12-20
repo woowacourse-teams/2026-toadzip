@@ -17,7 +17,8 @@ export type SupplyWorkspace = { snapshotToken: string; version: number; sheet: S
 /** 공급정보 편집표와 PDF 보정이 함께 보내는 요청. 공급표에서 빠진 개체는 서버가 지운다. */
 export type SupplyCorrectionInput = { operationId: string; snapshotToken: string; reason: string; sourceUrl: string; sourcePage: string | null; sheet: SupplySheetInput }
 /** after는 서버가 저장할 공급표다. 새 개체의 `new:*` 키는 그대로 남는다. */
-export type SupplyPreview = { confirmationToken: string; before: SupplySheet; after: SupplySheet; warnings: string[] }
+/** replacedHousingTypes는 warnings 가운데 저장하면 휴지통으로 옮길 숫자 형명 주택형 안내다(공급표 비교 기록에는 없다). */
+export type SupplyPreview = { confirmationToken: string; before: SupplySheet; after: SupplySheet; warnings: string[]; replacedHousingTypes?: string[] }
 export type SupplyApplied = { changeId: number; alreadyApplied: boolean; workspace: SupplyWorkspace }
 const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 const nullableId = (value: unknown) => value === null || count(value) && value > 0
@@ -98,8 +99,10 @@ export async function previewSupply(id: string, input: SupplyCorrectionInput): P
   return parseSupplyPreview(await requestManagementApi(`${path(id)}/preview`, 'POST', input))
 }
 export function parseSupplyPreview(value: unknown): SupplyPreview {
-  if (!isRecord(value) || typeof value.confirmationToken !== 'string' || !texts(value.warnings)) invalid()
-  return { confirmationToken: value.confirmationToken, before: parseSupplySheet(value.before), after: parseSupplySheet(value.after), warnings: value.warnings }
+  if (!isRecord(value) || typeof value.confirmationToken !== 'string' || !texts(value.warnings)
+    || value.replacedHousingTypes !== undefined && !texts(value.replacedHousingTypes)) invalid()
+  return { confirmationToken: value.confirmationToken, before: parseSupplySheet(value.before), after: parseSupplySheet(value.after), warnings: value.warnings,
+    replacedHousingTypes: value.replacedHousingTypes ?? [] }
 }
 export async function applySupply(id: string, correction: SupplyCorrectionInput, confirmationToken: string): Promise<SupplyApplied> {
   const value = await requestManagementApi(path(id), 'POST', { correction, confirmationToken })
