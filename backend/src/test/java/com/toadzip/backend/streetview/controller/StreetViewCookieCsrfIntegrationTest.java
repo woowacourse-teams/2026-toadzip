@@ -5,27 +5,32 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.RealCsrfTokenRepository;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-// Separate context: the mock csrf() postprocessor replaces the real token repository in its filter.
-@SpringBootTest(properties = {"spring.main.web-application-type=servlet", "street-view.events.burst=101"})
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class StreetViewCookieCsrfIntegrationTest {
+    @Autowired private ApplicationContext context;
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcClient jdbc;
     @Autowired private ObjectMapper mapper;
+
+    @BeforeEach
+    void setUp() {
+        // 다른 테스트의 csrf()가 감싼 저장소를 되돌려 실제 CSRF 쿠키 저장소로 검증한다.
+        RealCsrfTokenRepository.restore(context);
+    }
 
     @Test
     void 익명_클라이언트는_실제_CSRF_쿠키와_반환된_헤더로_보고한다() throws Exception {

@@ -20,6 +20,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -33,6 +34,12 @@ class SeoPageQueryRepositoryTest {
 
     @Autowired
     private SeoPageQueryRepository repository;
+
+    @BeforeEach
+    void setUp() {
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 행이 남아 결과에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        entityManager.createNativeQuery("TRUNCATE announcements, housing_complexes CASCADE").executeUpdate();
+    }
 
     @Test
     void 사이트맵_단지는_관리자가_지우지_않은_단지만_ID_순으로_조회한다() {

@@ -2,22 +2,18 @@ package com.toadzip.backend.ingest.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
  * 지원을 끝낸 마이홈 매핑·신규 단지 등록·위치정보 적재 API를 받는 핸들러가 앱 전체에 하나도 없는지 고정한다. 컨트롤러 일부만 띄우는
  * 테스트는 그 밖의 컨트롤러가 남아 있어도 404를 주므로, 등록된 요청 경로 전체에서 확인한다.
  */
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 class RemovedIngestApiMappingTest {
 
     /** 이 경로와 그 아래 경로는 받지 않는다. */

@@ -4,19 +4,17 @@ import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.notification.NotificationFixtures.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.notification.NotificationFixtures;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class NotificationMaterializationIntegrationTest {
     @Autowired private NotificationMaterializationService service;

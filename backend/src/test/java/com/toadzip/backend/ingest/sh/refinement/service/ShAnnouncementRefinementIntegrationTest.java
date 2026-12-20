@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.sh.refinement.service;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
 import static com.toadzip.backend.TestInstants.FIXED_NOW;
@@ -27,16 +28,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(IngestExecutionExtension.class)
-@SpringBootTest(properties = {"ingest.sh.request-interval=0s", "ingest.sh.lookback-days=0"})
-@ActiveProfiles("test")
+@IntegrationTest
 class ShAnnouncementRefinementIntegrationTest {
 
     private static final String SCHEDULE = """
@@ -57,7 +54,7 @@ class ShAnnouncementRefinementIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private AdminAnnouncementManagementService management;
-    @MockitoBean private ShAnnouncementExternalRepository externalRepository;
+    @Autowired private ShAnnouncementExternalRepository externalRepository;
 
     @AfterEach
     void cleanUp() {

@@ -54,6 +54,7 @@ import com.toadzip.backend.eligibility.dto.EligibilityRequests.DraftFromExtracti
 import com.toadzip.backend.eligibility.dto.EligibilityResponses.ExtractionDraft;
 import com.toadzip.backend.eligibility.exception.EligibilityDraftUnavailableException;
 import com.toadzip.backend.eligibility.service.EligibilityExtractionDraftService;
+import com.toadzip.backend.global.config.AutomationEnabledIntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -84,15 +85,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.context.jdbc.Sql.ExecutionPhase;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -102,13 +99,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-@SpringBootTest(properties = {
-        "announcement.auto-run.enabled=true",
-        "announcement.pdf-publication.mode=APPLY",
-        "app.notification.publisher-enabled=true", "app.notification.activation-at=2026-01-01T00:00:00Z",
-        "announcement.pdf-auto-extraction.initial-delay=PT24H",
-        "announcement.pdf-auto-extraction.max-in-flight=2"
-})
+@AutomationEnabledIntegrationTest
 // 검수함 조회가 신청자격 공개본 테이블을 읽는다. 엔티티가 아니라 테스트 스키마에 없어 운영 마이그레이션으로 만든다.
 @Sql(scripts = {"/db/migration/V20261119_03__pdf_publication_decisions.sql",
         "/db/migration/V20261110_04__basic_comparison_current_content.sql"},
@@ -116,8 +107,6 @@ import tools.jackson.databind.node.ObjectNode;
 @Sql(statements = {"DROP TABLE pdf_publication_decisions", "DROP INDEX ix_ai_jobs_publication_pending",
         "DROP TABLE basic_comparison_profiles", "DROP TABLE basic_comparison_rule_sets"},
         executionPhase = ExecutionPhase.AFTER_TEST_CLASS)
-@ActiveProfiles("test")
-@Import(PdfPublicationFixture.class)
 class PdfAutoExtractionSchedulerIntegrationTest {
     private static final Path WORKER_RESULT_EXAMPLE =
             Path.of("../ai-worker/contract/announcement-pdf-extraction/result.example.json");
@@ -138,17 +127,18 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     @Autowired private AnnouncementScheduleRepository schedules;
     @Autowired private WriteOwnershipService ownership;
     @Autowired private HousingComplexRepository housingComplexes;
-    @MockitoBean private AnnouncementAttachmentClient client;
+    @Autowired private AnnouncementAttachmentClient client;
     /**
      * 신청자격 작성·공개는 운영 스키마의 JDBC 전용 테이블과 함수가 필요해 PdfEligibilityPublicationIntegrationTest가 실제로 확인한다.
-     * 여기서는 공고 적용을 보므로 신청자격은 공개된 것으로 돌려준다.
+     * 여기서는 공고 적용을 보므로 신청자격은 공개된 것으로 돌려준다. 이 빈은 메서드 보안 프록시라 공용 스파이로 스텁할 수 없어 이
+     * 테스트만 대역으로 바꾸고 컨텍스트를 따로 띄운다.
      */
     @MockitoBean private EligibilityExtractionDraftService eligibilityDrafts;
     /** 스파이는 판정 중의 실제 DB 호출 지점에서 일시 오류나 동시 변경을 일으키는 데 쓴다. */
-    @MockitoSpyBean private PdfPublicationDecisions decisions;
-    @MockitoSpyBean private PdfExtractionJobRepository jobs;
-    @MockitoSpyBean private HousingTypeRepository housingTypes;
-    @MockitoSpyBean private WriteOwnershipLock executionLock;
+    @Autowired private PdfPublicationDecisions decisions;
+    @Autowired private PdfExtractionJobRepository jobs;
+    @Autowired private HousingTypeRepository housingTypes;
+    @Autowired private WriteOwnershipLock executionLock;
 
     /** 첨부 서버가 돌려주는 PDF. 만들 때마다 문서 ID가 달라지므로 같은 PDF를 올리는 경우는 이 바이트를 쓴다. */
     private byte[] attachmentPdf;

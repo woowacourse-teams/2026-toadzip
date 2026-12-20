@@ -27,6 +27,8 @@ import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -37,7 +39,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -46,18 +47,12 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -67,14 +62,12 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Transactional
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
-@Import(AnnouncementApiIntegrationTest.FixedClockConfig.class)
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
+@IntegrationTest
 class AnnouncementApiIntegrationTest {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
+    @Autowired private TestClock clock;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -86,6 +79,11 @@ class AnnouncementApiIntegrationTest {
 
     @Autowired
     private AnnouncementController announcementController;
+
+    @BeforeEach
+    void fixClock() {
+        clock.fixAt(Instant.parse("2026-08-09T15:00:00Z"), SEOUL);
+    }
 
     @Test
     void 실제_PostgreSQL_조회는_최신_리비전과_공급행을_HTTP로_반환한다() throws Exception {
@@ -1077,15 +1075,5 @@ class AnnouncementApiIntegrationTest {
     private <T> T persist(T entity) {
         entityManager.persist(entity);
         return entity;
-    }
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class FixedClockConfig {
-
-        @Bean
-        @Primary
-        Clock fixedAnnouncementApiClock() {
-            return Clock.fixed(Instant.parse("2026-08-09T15:00:00Z"), SEOUL);
-        }
     }
 }

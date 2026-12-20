@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.repository.UserRepository;
 import java.security.Principal;
@@ -27,12 +28,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -47,9 +45,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * 열린 API는 열려 있어야 한다. 보안 설정은 컨트롤러가 받는데 공개 경로나 역할 규칙에 등록하지 않은 API를 거절하므로, 새 API를
  * 등록하지 않으면 로그인 없이 거절되어 아래 사용자 API 목록 검사에서 잡힌다.
  */
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AuthenticatedEndpointSecurityTest {
 

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.correction.automation.service.AutoRunSettingService;
+import com.toadzip.backend.global.config.AutomationEnabledIntegrationTest;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
@@ -37,20 +38,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(properties = {
-        "ingest.service-key=test-service-key",
-        "announcement.auto-run.enabled=true",
-        "ingest.auto-collection.initial-delay=PT24H",
-        "ingest.auto-collection.interval=PT1H"
-})
-@ActiveProfiles("test")
+@AutomationEnabledIntegrationTest
 class AnnouncementAutoCollectionSchedulerIntegrationTest {
 
     private static final DateTimeFormatter CATALOG_DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
@@ -62,9 +55,9 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
     @Autowired private LhCatalogStorageFixtures catalog;
     @Autowired private MeterRegistry meters;
     @Autowired private JdbcClient jdbc;
-    @MockitoBean(name = "dataPipelineExecutor") private Executor executor;
-    @MockitoBean private LhAnnouncementCatalogCollectionService catalogCollection;
-    @MockitoBean private LhAnnouncementQueryApiRepository lhApi;
+    @Autowired @Qualifier("dataPipelineExecutor") private Executor executor;
+    @Autowired private LhAnnouncementCatalogCollectionService catalogCollection;
+    @Autowired private LhAnnouncementQueryApiRepository lhApi;
 
     private final AtomicReference<Runnable> task = new AtomicReference<>();
     private final Set<String> detailedPanIds = ConcurrentHashMap.newKeySet();
@@ -81,11 +74,11 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
             return null;
         }).when(executor).execute(any());
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
-        when(catalogCollection.collect()).thenAnswer(invocation -> {
+        doAnswer(invocation -> {
             catalog.store(List.of(entry("P-OPEN", today.plusDays(10)), entry("P-JUST-CLOSED", today.minusDays(2)),
                     entry("P-ENDED", today.minusDays(10))));
             return new ExternalDataCollectionReport("lh-announcement-catalog", 3, 0, 3);
-        });
+        }).when(catalogCollection).collect();
         when(lhApi.detail(any())).thenAnswer(invocation -> {
             detailedPanIds.add(invocation.<LhAnnouncementQuery>getArgument(0).panId());
             return json("""

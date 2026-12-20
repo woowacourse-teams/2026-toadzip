@@ -21,6 +21,7 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.repository.SupplyRowRepository;
+import com.toadzip.backend.global.config.AutomationEnabledIntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -39,12 +40,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -53,10 +50,7 @@ import org.springframework.transaction.support.TransactionSynchronizationUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = {"spring.main.web-application-type=servlet",
-        "app.notification.publisher-enabled=true", "app.notification.activation-at=2026-01-01T00:00:00Z"})
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@AutomationEnabledIntegrationTest
 class AdminAnnouncementRegistrationIntegrationTest {
 
     @Autowired private UserRepository users;
@@ -75,14 +69,14 @@ class AdminAnnouncementRegistrationIntegrationTest {
     @Autowired
     private AnnouncementRepository announcementRepository;
 
-    @MockitoSpyBean
+    @Autowired
     private SupplyRowRepository supplyRowRepository;
 
     @Autowired
     private HousingComplexRepository housingComplexRepository;
 
     @Autowired private JdbcTemplate notificationJdbc;
-    @MockitoSpyBean private NotificationOutboxRepository outbox;
+    @Autowired private NotificationOutboxRepository outbox;
 
     @BeforeEach
     void cleanDatabase() {

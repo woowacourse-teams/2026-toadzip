@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.BasicRentalCondition;
@@ -25,26 +26,30 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc(addFilters = false)
-@ActiveProfiles("test")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
+@IntegrationTest
 @Transactional
 class HousingMapQueryIntegrationTest {
 
-    @Autowired
+    @Autowired private WebApplicationContext context;
     private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        // 보안 필터를 빼고 컨트롤러만 확인한다. 필터 설정이 다른 컨텍스트를 새로 띄우지 않도록 공용 컨텍스트로 만든다.
+        mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 단지가 남아 집계에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        entityManager.createNativeQuery("TRUNCATE housing_complexes CASCADE").executeUpdate();
+    }
 
     @Test
     void 모바일은_줌_12에서_개별_단지를_표시하고_기존_요청은_집계를_유지한다() throws Exception {

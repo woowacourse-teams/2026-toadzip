@@ -3,11 +3,13 @@ package com.toadzip.backend.ingest.pipeline.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
@@ -31,16 +33,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(properties = "ingest.service-key=test-service-key")
-@ActiveProfiles("test")
+@IntegrationTest
 class LhOnlyAnnouncementSyncIntegrationTest {
 
     private static final DateTimeFormatter CATALOG_DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
@@ -51,10 +49,10 @@ class LhOnlyAnnouncementSyncIntegrationTest {
     @Autowired private LhCatalogStorageFixtures catalog;
     @Autowired private AnnouncementRepository announcements;
     @Autowired private JdbcClient jdbc;
-    @MockitoBean(name = "dataPipelineExecutor") private Executor executor;
-    @MockitoBean private LhAnnouncementCatalogCollectionService catalogCollection;
-    @MockitoBean private LhAnnouncementQueryApiRepository lhApi;
-    @MockitoSpyBean private LhAnnouncementCatalogSourceReader catalogReader;
+    @Autowired @Qualifier("dataPipelineExecutor") private Executor executor;
+    @Autowired private LhAnnouncementCatalogCollectionService catalogCollection;
+    @Autowired private LhAnnouncementQueryApiRepository lhApi;
+    @Autowired private LhAnnouncementCatalogSourceReader catalogReader;
 
     @BeforeEach
     void setUp() {
@@ -70,7 +68,7 @@ class LhOnlyAnnouncementSyncIntegrationTest {
         catalog.store(List.of(new Entry(new LhAnnouncementCatalogSnapshot("P-LH-ONLY", "03", "06", "10", "063",
                 "LH 전용 행복주택 입주자 모집", "공고중", today.format(CATALOG_DATE), today.format(CATALOG_DATE),
                 today.plusDays(10).format(CATALOG_DATE), "https://apply.lh.or.kr/P-LH-ONLY", ""), "{}")));
-        when(catalogCollection.collect()).thenReturn(new ExternalDataCollectionReport("lh-announcement-catalog", 1, 0, 1));
+        doReturn(new ExternalDataCollectionReport("lh-announcement-catalog", 1, 0, 1)).when(catalogCollection).collect();
         when(lhApi.detail(any())).thenReturn(json("""
                 [{"resHeader":[{"SS_CODE":"Y"}]},
                  {"dsSbd":[{"LCC_NT_NM":"LH 전용 단지","LGDN_ADR":"경기도 화성시 동탄대로 900","HSH_CNT":"100"}]},
@@ -107,10 +105,10 @@ class LhOnlyAnnouncementSyncIntegrationTest {
     void 한_묶음의_상세가_호출_제한이면_그_묶음은_정제하지_않고_앞서_끝난_묶음만_정제한다() {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
         // 목록 수집은 실행 시작 뒤에 일어나므로 공고목록의 변경 시각은 이번 실행 안이다.
-        when(catalogCollection.collect()).thenAnswer(invocation -> {
+        doAnswer(invocation -> {
             catalog.store(List.of(entry("P-A", "A 행복주택 입주자 모집", today), entry("P-B", "B 행복주택 입주자 모집", today)));
             return new ExternalDataCollectionReport("lh-announcement-catalog", 2, 0, 2);
-        });
+        }).when(catalogCollection).collect();
         when(lhApi.detail(any())).thenAnswer(invocation -> {
             if (invocation.<LhAnnouncementQuery>getArgument(0)
                     .panId().equals("P-B")) {
@@ -140,10 +138,10 @@ class LhOnlyAnnouncementSyncIntegrationTest {
     @Test
     void 상세를_못_받은_묶음은_정제하지_않고_대기로_남긴다() {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
-        when(catalogCollection.collect()).thenAnswer(invocation -> {
+        doAnswer(invocation -> {
             catalog.store(List.of(entry("P-A", "A 행복주택 입주자 모집", today), entry("P-B", "B 행복주택 입주자 모집", today)));
             return new ExternalDataCollectionReport("lh-announcement-catalog", 2, 0, 2);
-        });
+        }).when(catalogCollection).collect();
         when(lhApi.detail(any())).thenAnswer(invocation -> {
             if (invocation.<LhAnnouncementQuery>getArgument(0)
                     .panId().equals("P-B")) {
@@ -169,10 +167,10 @@ class LhOnlyAnnouncementSyncIntegrationTest {
     @Test
     void 묶음_정제_대상을_읽다_실패해도_수집_보고서와_받은_원천은_보존하고_실패로_기록한다() {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
-        when(catalogCollection.collect()).thenAnswer(invocation -> {
+        doAnswer(invocation -> {
             catalog.store(List.of(entry("P-A", "A 행복주택 입주자 모집", today)));
             return new ExternalDataCollectionReport("lh-announcement-catalog", 1, 0, 1);
-        });
+        }).when(catalogCollection).collect();
         when(lhApi.detail(any())).thenReturn(detailJson(today));
         // 수집 후보를 고를 때의 조회는 그대로 두고, 정제 서비스가 읽을 때만 실패시킨다.
         doAnswer(invocation -> {
@@ -203,11 +201,11 @@ class LhOnlyAnnouncementSyncIntegrationTest {
     @Test
     void 이번_실행에서_목록이_바뀐_종료_정책_밖_공고는_마무리에서_정제한다() {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
-        when(catalogCollection.collect()).thenAnswer(invocation -> {
+        doAnswer(invocation -> {
             catalog.store(List.of(entry("P-A", "A 행복주택 입주자 모집", today),
                     endedEntry("P-OLD", "오래전 끝난 행복주택 입주자 모집", today.minusDays(400))));
             return new ExternalDataCollectionReport("lh-announcement-catalog", 2, 0, 2);
-        });
+        }).when(catalogCollection).collect();
         when(lhApi.detail(any())).thenReturn(detailJson(today));
         AtomicReference<Runnable> task = new AtomicReference<>();
         doAnswer(invocation -> {

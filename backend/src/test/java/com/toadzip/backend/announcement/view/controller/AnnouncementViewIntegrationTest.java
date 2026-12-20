@@ -13,11 +13,12 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -30,38 +31,29 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
-@Import(AnnouncementViewIntegrationTest.ClockConfiguration.class)
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
+@IntegrationTest
 class AnnouncementViewIntegrationTest {
+
+    private static final ZoneId UTC = ZoneId.of("UTC");
 
     @Autowired private MockMvc mockMvc;
     @Autowired private EntityManager entityManager;
     @Autowired private TransactionTemplate transactions;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private AnnouncementRepository announcements;
-    @Autowired private ViewClock clock;
+    @Autowired private TestClock clock;
     @Autowired private PrivacyNoticeCatalog notices;
     private long memberId;
 
@@ -70,7 +62,7 @@ class AnnouncementViewIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        clock.set("2026-09-28T14:59:59Z");
+        clock.fixAt(Instant.parse("2026-09-28T14:59:59Z"), UTC);
         announcementId = createAnnouncement();
         memberId = jdbc.queryForObject("""
                 INSERT INTO users(login_identifier,created_at) VALUES (?,CURRENT_TIMESTAMP) RETURNING id
@@ -101,7 +93,7 @@ class AnnouncementViewIntegrationTest {
         record(announcementId, viewer).andExpect(status().isOk()).andExpect(jsonPath("$.data.viewCount").value(1));
         record(announcementId, viewer).andExpect(status().isOk()).andExpect(jsonPath("$.data.viewCount").value(1));
         assertEquals(1, count());
-        clock.set("2026-09-28T15:00:00Z");
+        clock.fixAt(Instant.parse("2026-09-28T15:00:00Z"), UTC);
         record(announcementId, viewer).andExpect(status().isOk()).andExpect(jsonPath("$.data.viewCount").value(2));
         record(announcementId, viewer).andExpect(status().isOk()).andExpect(jsonPath("$.data.viewCount").value(2));
         assertEquals(2, count());
@@ -295,26 +287,5 @@ class AnnouncementViewIntegrationTest {
         jdbc.update("UPDATE announcements SET name = ? WHERE id = ?", "view-test-" + id, id);
         announcementIds.add(id);
         return id;
-    }
-
-    @TestConfiguration
-    static class ClockConfiguration {
-        @Bean
-        @Primary
-        ViewClock viewClock() {
-            return new ViewClock();
-        }
-    }
-
-    static class ViewClock extends Clock {
-        private final AtomicReference<Instant> instant = new AtomicReference<>(Instant.EPOCH);
-
-        void set(String value) {
-            instant.set(Instant.parse(value));
-        }
-
-        @Override public ZoneId getZone() { return ZoneId.of("UTC"); }
-        @Override public Clock withZone(ZoneId zone) { return Clock.fixed(instant(), zone); }
-        @Override public Instant instant() { return instant.get(); }
     }
 }

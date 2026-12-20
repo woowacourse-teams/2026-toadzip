@@ -2,9 +2,9 @@ package com.toadzip.backend.correction.apply.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.persistence.EntityManager;
@@ -20,13 +21,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,9 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Sql("/db/migration/V20261016_01__quality_comparison_workflow.sql")
 @Sql(statements = {"DROP TABLE admin_comparison_checks", "DROP TABLE admin_comparison_sources"},
         executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
@@ -46,14 +40,14 @@ class AnnouncementJsonCorrectionRollbackIntegrationTest {
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactions;
-    @MockitoBean private WriteOwnershipService ownership;
-    @MockitoSpyBean private AdminDataChangeRepository changes;
+    @Autowired private WriteOwnershipService ownership;
+    @Autowired private AdminDataChangeRepository changes;
     private long announcementId;
 
     @Test
     void 공급정보_저장_후_이력이_실패하면_기본정보와_일정까지_전부_롤백한다() throws Exception {
-        when(ownership.acquire()).thenAnswer(call ->
-                mock(WriteOwnershipService.Execution.class));
+        doAnswer(call ->
+                mock(WriteOwnershipService.Execution.class)).when(ownership).acquire();
         announcementId = new TransactionTemplate(transactions).execute(status -> {
             var fixtures = new NotificationFixtures(entities, jdbc);
             var announcement = fixtures.announcement(); fixtures.link(announcement, null);

@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.domain.SocialAuthorizationContext;
 import com.toadzip.backend.user.configuration.SocialAuthorizationRequestResolver;
@@ -38,8 +39,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -51,20 +50,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(properties = {
-        "spring.main.web-application-type=servlet",
-        "app.user.oauth.enabled=true",
-        "app.user.oauth.google.client-id=test-google-client",
-        "app.user.oauth.google.client-secret=test-google-secret",
-        "app.user.oauth.kakao.client-id=test-kakao-client",
-        "app.user.oauth.kakao.client-secret=test-kakao-secret",
-        "app.user.oauth.redirect-base-url=http://localhost:8080"
-})
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 class UserAuthenticationIntegrationTest {
 
     @Autowired

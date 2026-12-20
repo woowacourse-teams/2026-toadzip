@@ -6,6 +6,7 @@ import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
 import com.toadzip.backend.announcement.complex.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.complex.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.notification.delivery.domain.NotificationAudienceSnapshot.ComplexTarget;
@@ -13,14 +14,11 @@ import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 새 공고 알림의 단지 대상은 공고↔단지 연결(확정 전은 준비 단지, 확정 후는 정본 공고 단지)로 정한다. */
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class NotificationAudienceLinkIntegrationTest {
     @Autowired private NotificationAudienceRepository audiences;

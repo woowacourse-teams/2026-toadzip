@@ -1,8 +1,9 @@
 package com.toadzip.backend.quality.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -38,20 +40,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class ComplexVerificationIntegrationTest {
 
@@ -62,12 +58,12 @@ class ComplexVerificationIntegrationTest {
     @Autowired private EntityManager entityManager;
     @Autowired private MyHomeComplexSourceFixtures sources;
     @Autowired private MyHomeComplexLinkRepository links;
-    @MockitoBean private WriteOwnershipService ownership;
+    @Autowired private WriteOwnershipService ownership;
 
     @BeforeEach
     void isolatePipelineLock() {
-        when(ownership.acquire()).thenAnswer(invocation -> mock(
-                WriteOwnershipService.Execution.class));
+        doAnswer(invocation -> mock(
+                WriteOwnershipService.Execution.class)).when(ownership).acquire();
     }
 
     @Test
@@ -86,7 +82,7 @@ class ComplexVerificationIntegrationTest {
     void 수집_정제가_실행_중이면_단지_검토를_INGEST_ALREADY_RUNNING_충돌로_거부하고_저장하지_않는다() throws Exception {
         long id = createComplex();
         var review = request(data(id), List.of("NAME"), "VERIFIED");
-        when(ownership.acquire()).thenThrow(new WriteOwnershipUnavailableException("다른 데이터 수집·정제 작업이 이미 실행 중입니다."));
+        doThrow(new WriteOwnershipUnavailableException("다른 데이터 수집·정제 작업이 이미 실행 중입니다.")).when(ownership).acquire();
 
         save(id, review).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INGEST_ALREADY_RUNNING"));

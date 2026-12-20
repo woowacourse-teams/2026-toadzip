@@ -12,6 +12,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.interest.domain.NotificationEventSource;
 import com.toadzip.backend.interest.domain.NotificationEventType;
 import com.toadzip.backend.interest.domain.NotificationInterestOutcome;
@@ -25,7 +27,6 @@ import com.toadzip.backend.privacy.repository.AnalyticsConsentRepository;
 import com.toadzip.backend.privacy.service.AnalyticsConsentService;
 import jakarta.servlet.http.Cookie;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -36,7 +37,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,16 +44,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -61,12 +53,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = {"spring.main.web-application-type=servlet", "privacy.cookie.secure=false"})
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
-@Import(AnalyticsCollectionIntegrationTest.TimeConfiguration.class)
+@IntegrationTest
 @Transactional
 class AnalyticsCollectionIntegrationTest {
+
+    private static final ZoneId UTC = ZoneId.of("UTC");
 
     private static final long MEMBER = 841001L;
     private static final Instant NOW = Instant.parse("2026-10-11T09:00:00Z");
@@ -78,14 +69,14 @@ class AnalyticsCollectionIntegrationTest {
     @Autowired private ObjectMapper mapper;
     @Autowired private AnalyticsConsentService choices;
     @Autowired private NotificationInterestService observations;
-    @Autowired private CollectionClock clock;
+    @Autowired private TestClock clock;
     @Autowired private PlatformTransactionManager transactionManager;
-    @MockitoSpyBean private AnalyticsConsentRepository consents;
+    @Autowired private AnalyticsConsentRepository consents;
     private final List<UUID> eventIds = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
-        clock.set(NOW);
+        clock.fixAt(NOW, UTC);
         jdbc.update("INSERT INTO users(id,login_identifier,created_at) VALUES (?,?,?)", MEMBER,
                 "collection-test-" + UUID.randomUUID(), Timestamp.from(NOW));
     }
@@ -306,7 +297,7 @@ class AnalyticsCollectionIntegrationTest {
             }
             case "EXPIRED" -> {
                 choices.chooseMember(MEMBER, memberChoice(0, "GRANT"));
-                clock.set(NOW.plus(Duration.ofDays(180)));
+                clock.fixAt(NOW.plus(Duration.ofDays(180)), UTC);
             }
             case "OLD_SCOPE" -> seedOldScope("analytics-2026-10-09-v2", "analytics-scope-2");
             default -> throw new IllegalArgumentException("Unexpected consent fixture");
@@ -351,26 +342,5 @@ class AnalyticsCollectionIntegrationTest {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(exception);
         }
-    }
-
-    @TestConfiguration
-    static class TimeConfiguration {
-        @Bean
-        @Primary
-        CollectionClock collectionTestClock() {
-            return new CollectionClock();
-        }
-    }
-
-    static class CollectionClock extends Clock {
-        private final AtomicReference<Instant> instant = new AtomicReference<>(NOW);
-
-        void set(Instant value) {
-            instant.set(value);
-        }
-
-        @Override public ZoneId getZone() { return ZoneId.of("UTC"); }
-        @Override public Clock withZone(ZoneId zone) { return Clock.fixed(instant(), zone); }
-        @Override public Instant instant() { return instant.get(); }
     }
 }

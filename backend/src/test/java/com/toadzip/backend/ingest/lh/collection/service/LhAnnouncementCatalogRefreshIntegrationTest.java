@@ -6,6 +6,8 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhAnnouncementCatalogSourceFixtures;
@@ -24,7 +26,6 @@ import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQueryAp
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQuerySourceRepository;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver.Candidate;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -36,16 +37,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(IngestExecutionExtension.class)
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@ActiveProfiles("test")
+@IntegrationTest
 class LhAnnouncementCatalogRefreshIntegrationTest {
 
     private static final Instant FIRST = Instant.parse("2026-09-25T00:00:00Z");
@@ -74,10 +71,10 @@ class LhAnnouncementCatalogRefreshIntegrationTest {
     private JdbcClient jdbc;
     @Autowired
     private ExternalDataCollectionFailureRepository failures;
-    @MockitoBean
+    @Autowired
     private LhAnnouncementQueryApiRepository external;
-    @MockitoBean
-    private Clock clock;
+    @Autowired
+    private TestClock clock;
 
     @BeforeEach
     void setUp() {
@@ -94,8 +91,7 @@ class LhAnnouncementCatalogRefreshIntegrationTest {
         details.deleteAllInBatch();
         failures.deleteAllInBatch();
         catalog.deleteAllInBatch();
-        when(clock.getZone()).thenReturn(ZoneId.of("Asia/Seoul"));
-        when(clock.instant()).thenReturn(FIRST);
+        clock.fixAt(FIRST, ZoneId.of("Asia/Seoul"));
         when(external.detail(any())).thenReturn(response());
     }
 
@@ -197,7 +193,7 @@ class LhAnnouncementCatalogRefreshIntegrationTest {
     }
 
     private void observeAgain(Instant now, String status, String... panIds) {
-        when(clock.instant()).thenReturn(now);
+        clock.fixAt(now, ZoneId.of("Asia/Seoul"));
         catalogStore.store(Arrays.stream(panIds).map(panId -> entry(panId, status)).toList());
     }
 

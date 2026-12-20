@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.repository.UserRepository;
@@ -19,22 +20,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(properties = {
-        "spring.main.web-application-type=servlet",
-        "ingest.base-url.myhome-complex=https://user:password@example.test/complex?serviceKey=secret#fragment",
-        "ingest.base-url.myhome-announcement=https://example.test/announcement?serviceKey=secret",
-        "ingest.base-url.lh=https://example.test/lh?serviceKey=secret"
-})
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class IngestSourceControllerIntegrationTest {
 
@@ -55,6 +46,14 @@ class IngestSourceControllerIntegrationTest {
 
     @BeforeEach
     void storeSources() {
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 행이 남아 결과에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        jdbc.sql("""
+                TRUNCATE gh_announcement_source, sh_announcement_source, lh_announcement_catalog_entries,
+                    lh_announcement_detail_rows, lh_announcement_query_sources, lh_lease_catalog_source_bundles,
+                    lh_lease_catalog_source_rows, myhome_announcement_source_bundles, myhome_announcement_source_rows,
+                    myhome_complex_source_bundles, myhome_complex_source_regions, myhome_complex_source_rows,
+                    source_collection_records CASCADE
+                """).update();
         storeShSource();
         storeGhSource();
         for (String category : List.of("MYHOME_COMPLEX", "MYHOME_ANNOUNCEMENT", "LH_LEASE_CATALOG",

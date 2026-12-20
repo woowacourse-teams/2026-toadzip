@@ -14,6 +14,7 @@ import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationS
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRepository;
 import com.toadzip.backend.notification.delivery.repository.NotificationScheduleRepository;
@@ -30,20 +31,16 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class NotificationScheduleIntegrationTest {
     @Autowired private NotificationScheduleService schedules;
     @Autowired private NotificationMaterializationService materialization;
-    @MockitoSpyBean private NotificationScheduleRepository scheduleRepository;
-    @MockitoSpyBean private NotificationOutboxRepository outbox;
+    @Autowired private NotificationScheduleRepository scheduleRepository;
+    @Autowired private NotificationOutboxRepository outbox;
     @Autowired private UserNotificationRepository inbox;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;

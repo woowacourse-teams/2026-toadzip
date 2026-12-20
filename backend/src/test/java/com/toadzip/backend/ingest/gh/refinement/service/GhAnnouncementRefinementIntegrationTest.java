@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.gh.refinement.service;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
 import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
@@ -38,16 +39,12 @@ import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.job.DataPipelineJob;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(IngestExecutionExtension.class)
-@SpringBootTest(properties = {"ingest.gh.request-interval=0s", "ingest.gh.lookback-days=0"})
-@ActiveProfiles("test")
+@IntegrationTest
 class GhAnnouncementRefinementIntegrationTest {
 
     private static final Row ROW = new Row("801", "국민임대", "다산 국민임대주택 예비입주자 모집공고", "2026-07-10");
@@ -64,7 +61,7 @@ class GhAnnouncementRefinementIntegrationTest {
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private AdminAnnouncementManagementService management;
     @Autowired private HousingComplexRepository complexes;
-    @MockitoBean private GhAnnouncementExternalRepository externalRepository;
+    @Autowired private GhAnnouncementExternalRepository externalRepository;
 
     @BeforeEach
     void housingTypeDetails() {

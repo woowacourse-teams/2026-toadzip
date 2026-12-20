@@ -11,6 +11,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Quota;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Target;
 import com.toadzip.backend.announcement.supply.repository.SupplySheetStore;
 import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -20,16 +21,13 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 공급표 쓰기(SupplySheetStore)로 저장한 정본 공급표를 공급 읽기 입구(AnnouncementSupplies)로 공개 응답이 읽는 수(행 모집수, 칸만의 수, 함께 쓰는 수, 공고 합계)로
  * 읽는다. 정제·등록이 쓰는 규칙(SourceSupplySheet)으로 쓴 공급표와, 그 규칙이 만들지 않는 함께 쓰는 수량 묶음을 쓴 공급표를 함께 본다.
  */
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class SupplySheetReadTest {
 

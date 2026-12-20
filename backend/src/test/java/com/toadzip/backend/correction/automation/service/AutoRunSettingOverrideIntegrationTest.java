@@ -16,6 +16,7 @@ import com.toadzip.backend.correction.extraction.repository.PdfExtractionJobRepo
 import com.toadzip.backend.correction.extraction.service.PdfAutoExtractionScheduler;
 import com.toadzip.backend.correction.publication.repository.PdfPublicationDecisions;
 import com.toadzip.backend.correction.publication.service.PdfPublicationFixture;
+import com.toadzip.backend.global.config.AutomationEnabledIntegrationTest;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
@@ -25,37 +26,24 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * 환경 변수가 켜짐인 서버에서도 관리자가 끈 값이 이긴다. 새 컨텍스트를 띄우지 않도록 설정·대역 빈을
  * PdfAutoExtractionSchedulerIntegrationTest와 똑같이 둔다.
  */
-@SpringBootTest(properties = {
-        "announcement.auto-run.enabled=true",
-        "announcement.pdf-publication.mode=APPLY",
-        "app.notification.publisher-enabled=true", "app.notification.activation-at=2026-01-01T00:00:00Z",
-        "announcement.pdf-auto-extraction.initial-delay=PT24H",
-        "announcement.pdf-auto-extraction.max-in-flight=2"
-})
-@ActiveProfiles("test")
-@Import(PdfPublicationFixture.class)
+@AutomationEnabledIntegrationTest
 class AutoRunSettingOverrideIntegrationTest {
     @Autowired private PdfAutoExtractionScheduler scheduler;
     @Autowired private AutoRunSettingService settings;
     @Autowired private PdfPublicationFixture fixture;
     @Autowired private AnnouncementRepository announcements;
     @Autowired private JdbcClient jdbc;
-    @MockitoBean private AnnouncementAttachmentClient client;
-    @MockitoSpyBean private PdfPublicationDecisions decisions;
-    @MockitoSpyBean private PdfExtractionJobRepository jobs;
-    @MockitoSpyBean private HousingTypeRepository housingTypes;
-    @MockitoSpyBean private WriteOwnershipLock executionLock;
+    @Autowired private AnnouncementAttachmentClient client;
+    @Autowired private PdfPublicationDecisions decisions;
+    @Autowired private PdfExtractionJobRepository jobs;
+    @Autowired private HousingTypeRepository housingTypes;
+    @Autowired private WriteOwnershipLock executionLock;
 
     @BeforeEach
     void setUp() throws IOException {

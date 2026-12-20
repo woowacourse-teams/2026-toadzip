@@ -8,6 +8,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.fixture.repository.CollectedSourceRows;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhAnnouncementCatalogSourceFixtures;
@@ -23,7 +25,6 @@ import com.toadzip.backend.ingest.collection.repository.external.ExternalDataReq
 import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailureRepository;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -35,16 +36,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(IngestExecutionExtension.class)
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@ActiveProfiles("test")
+@IntegrationTest
 class LhAnnouncementCollectionQueryCountTest {
 
     private static final Instant NOW = Instant.parse("2026-09-27T00:00:00Z");
@@ -76,17 +73,16 @@ class LhAnnouncementCollectionQueryCountTest {
     @Autowired
     private JdbcClient jdbc;
 
-    @MockitoBean
+    @Autowired
     private LhAnnouncementQueryApiRepository external;
 
-    @MockitoBean
-    private Clock clock;
+    @Autowired
+    private TestClock clock;
 
     @BeforeEach
     void setUp() {
         cleanUp();
-        when(clock.instant()).thenReturn(NOW);
-        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
+        clock.fixAt(NOW, ZoneOffset.UTC);
     }
 
     @AfterEach
@@ -123,7 +119,7 @@ class LhAnnouncementCollectionQueryCountTest {
     @Test
     void 요청_실패는_한_번_기록하고_성공_원천과_연결을_보존한_뒤_다음_실행에서_재조회한다() {
         prepareCache(1);
-        when(clock.instant()).thenReturn(NOW.plusSeconds(1));
+        clock.fixAt(NOW.plusSeconds(1), ZoneOffset.UTC);
         when(external.detail(any())).thenThrow(new ExternalDataRequestException("응답 검증 실패"));
 
         var failed = service.collect(DETAIL);
@@ -152,7 +148,7 @@ class LhAnnouncementCollectionQueryCountTest {
         prepareCache(1);
         when(external.detail(any())).thenReturn(response());
         assertThat(service.collect(DETAIL).successfulRequestCount()).isOne();
-        when(clock.instant()).thenReturn(NOW.plusSeconds(1));
+        clock.fixAt(NOW.plusSeconds(1), ZoneOffset.UTC);
         reset(external);
         when(external.detail(any())).thenThrow(new ExternalDataRequestException("재조회 실패"));
 

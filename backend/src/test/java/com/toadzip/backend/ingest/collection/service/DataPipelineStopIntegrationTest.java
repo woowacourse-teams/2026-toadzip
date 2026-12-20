@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
@@ -28,12 +29,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.beans.factory.annotation.Qualifier;
 
-@SpringBootTest(properties = "ingest.service-key=test-service-key")
-@ActiveProfiles("test")
+@IntegrationTest
 class DataPipelineStopIntegrationTest {
 
     @Autowired private DataPipelineExecutionService service;
@@ -41,8 +39,8 @@ class DataPipelineStopIntegrationTest {
     @Autowired private DataPipelineExecutionStateService stateService;
     @Autowired private WriteOwnershipLock executionLock;
     @Autowired private ExternalDataRetryExecutor retryExecutor;
-    @MockitoBean private LhAnnouncementCatalogCollectionService collectionService;
-    @MockitoBean(name = "dataPipelineExecutor") private Executor executor;
+    @Autowired private LhAnnouncementCatalogCollectionService collectionService;
+    @Autowired @Qualifier("dataPipelineExecutor") private Executor executor;
 
     @Test
     void 중지는_진행_중인_요청을_기다리고_다음_호출을_차단한_뒤_잠금을_해제한다() throws Exception {

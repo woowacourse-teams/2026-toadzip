@@ -17,6 +17,7 @@ import com.toadzip.backend.announcement.attachment.exception.AttachmentUnavailab
 import com.toadzip.backend.announcement.attachment.repository.external.AnnouncementAttachmentClient;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementFixture;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.nio.ByteBuffer;
@@ -27,24 +28,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
+@IntegrationTest
 class AnnouncementAttachmentIntegrationTest {
     private static final String SOURCE = "https://apply.lh.or.kr/lhapply/lhFile.do?fileid=1";
     private static final byte[] PDF = "%PDF-1.7 example".getBytes(StandardCharsets.US_ASCII);
     @Autowired private MockMvc mockMvc;
     @Autowired private EntityManager entityManager;
-    @MockitoBean private AnnouncementAttachmentClient client;
+    @Autowired private AnnouncementAttachmentClient client;
     private Announcement announcement;
     private AnnouncementAttachment attachment;
 

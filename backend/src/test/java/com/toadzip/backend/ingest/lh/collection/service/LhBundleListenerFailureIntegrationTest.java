@@ -6,6 +6,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
@@ -19,17 +20,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(IngestExecutionExtension.class)
-@SpringBootTest(properties = {"spring.main.web-application-type=servlet",
-        "ingest.lh-announcement-client.max-concurrent-requests=1"})
-@ActiveProfiles("test")
+@IntegrationTest
+// 상세 요청을 하나씩 보낼 때 묶음 후처리 실패가 남은 묶음을 멈추는지 본다. 다른 테스트는 병렬 요청을 검증하므로 이 값으로 따로 띄운다.
+@TestPropertySource(properties = "ingest.lh-announcement-client.max-concurrent-requests=1")
 class LhBundleListenerFailureIntegrationTest {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
@@ -37,7 +36,7 @@ class LhBundleListenerFailureIntegrationTest {
     @Autowired private LhAnnouncementExternalCollectionService service;
     @Autowired private LhCatalogStorageFixtures catalogStore;
     @Autowired private JdbcClient jdbc;
-    @MockitoBean private LhAnnouncementQueryApiRepository externalRepository;
+    @Autowired private LhAnnouncementQueryApiRepository externalRepository;
 
     @BeforeEach
     void setUp() {
