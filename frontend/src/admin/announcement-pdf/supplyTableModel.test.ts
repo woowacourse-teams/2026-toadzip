@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { extractionOf, savedSheet, workspaceOf } from './fixtures/workspace'
 import { countGroups, groupsOf, regroup, type RegroupedQuota } from './countGroups'
-import { assembledSheet, chooseCellValue, createReview, editCell, pendingChanges, pendingItems, rebaseReview, ReviewError, type Cell, type Review } from './review'
+import { addHousingType, assembledSheet, chooseCellValue, createReview, decideComplex, editCell, missingTypes, pendingChanges, pendingItems, rebaseReview, regroupedQuota, removedHousingTypes, ReviewError, setTypesRemoved, type Cell, type Review } from './review'
 import { cellText, chooseMoney, countColumn, countTotal, groupNumber, moneySummary, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell } from './supplyTableModel'
 
 /**
@@ -36,6 +36,11 @@ function bupyeong(reserve?: { count: number; members: number[] }, split26C: fals
 const quotasOf = (review: Review, workspace: ReturnType<typeof bupyeong>['workspace']) => assembledSheet(review, workspace).quotas.map(quota => [quota.kind, quota.count, quota.members.map(key => Number(key.slice(5)) - 1)])
 const winners = (review: Review) => countGroups(review.extraction.sheet, review.regrouped, 'WINNER')
 const group = (review: Review, id: string) => winners(review).find(item => item.id === id)!
+/** 저장할 때마다 새로 짓는 새 행 키(new:무작위)를 나온 차례 번호로 바꿔, 두 저장 결과를 비교할 수 있게 한다. */
+function stableKeys<T>(value: T): T {
+  const seen = new Map<string, string>()
+  return JSON.parse(JSON.stringify(value).replace(/new:[0-9a-f-]{36}/g, key => seen.get(key) ?? (seen.set(key, `new:${seen.size}`), `new:${seen.size - 1}`))) as T
+}
 const edits = (review: Review) => (review.regrouped ?? []).map(edit => [edit.id, edit.members, edit.input])
 /** 관리자가 지금 공급표에서 따로 고쳐 둔 값(before)이라 확인이 필요하고 기본은 지금 값을 유지하는 칸 */
 const protectedCell = (cell: Cell, before: unknown): Cell => ({ ...cell, before, state: 'confirm', mode: 'keep', selected: false, reviewed: false, extracted: { ...cell.extracted, state: 'confirm' } })
@@ -325,5 +330,139 @@ describe('표에 보인 값과 저장되는 공급표 값', () => {
     expect(quotasOf(typed, workspace)).toContainEqual(['RESERVE', 2, [5]])
     const joined = regroupCells(typed, reserves(typed).find(item => item.id === 'q3')!, [5], true)
     expect(quotasOf(joined, workspace).filter(([kind]) => kind === 'RESERVE')).toEqual([['RESERVE', 5, [3, 4, 5]]])
+  })
+})
+
+describe('주택형·단지 빼기와 직접 더하기', () => {
+  const typeNames = (review: Review, workspace: ReturnType<typeof bupyeong>['workspace']) => assembledSheet(review, workspace).housingTypes.map(type => type.name)
+
+  it('주택형을 빼면 저장하지 않고 짝인 지금 주택형을 지우며, 함께 쓰던 수는 남은 주택형이 그대로 쓰고 확인할 것으로 뜬다', () => {
+    const { review, workspace } = bupyeong()
+    const removed = setTypesRemoved(review, [3], true)
+    expect(typeNames(removed, workspace)).toEqual(['16A', '26A', '26B'])
+    expect(quotasOf(removed, workspace)).toEqual([['WINNER', 77, [0, 1, 2]], ['WINNER', 1, [2]], ['WINNER', 46, [3, 4, 5, 6]]])
+    expect(assembledSheet(removed, workspace).leaseTerms.flatMap(lease => lease.members)).not.toContain('cell:8')
+    expect(tableLines(removed, [1, 2], () => true).map(line => line.cells)).toEqual([[3], [4], [5], [6]])
+    expect(pendingItems(removed).map(item => item.id)).toEqual(['shared:1:2'])
+    expect(removedHousingTypes(removed, workspace).map(type => type.name)).toEqual(['26C'])
+    expect(pendingChanges(removed, workspace).filter(change => change.cell.label === '주택형 삭제').map(change => [change.scope, change.cell.note])).toEqual([['인천부평 · 26C', '삭제한 주택형이라 저장하면 지웁니다.']])
+    // 46을 그대로 쓰겠다고 답하면 확인할 것이 없어진다.
+    const answered = { ...removed, shared: removed.shared.map(entry => ({ ...entry, cell: chooseCellValue(entry.cell, 'extracted') })) }
+    expect(pendingItems(answered)).toEqual([])
+    const restored = setTypesRemoved(removed, [3], false)
+    expect(restored.removedTypes).toEqual([])
+    expect(typeNames(restored, workspace)).toEqual(['16A', '26A', '26B', '26C'])
+  })
+
+  it('단지를 빼면 그 단지 주택형을 모두 빼 두어 단지를 정하지 않아도 되고, 저장하면 단지의 지금 주택형을 지운다', () => {
+    const { review, workspace } = yangsan()
+    const unlinked = { ...review, complexes: { ...review.complexes, '양산사송 A-2BL': { ...review.complexes['양산사송 A-2BL'], housingComplexId: null } }, rows: review.rows.map(row => ({ ...row, existing: null })) }
+    const removed = setTypesRemoved(unlinked, [0, 1, 2, 3], true)
+    expect(pendingItems(removed).filter(item => item.id.startsWith('row:'))).toEqual([])
+    expect(assembledSheet(removed, workspace)).toMatchObject({ housingTypes: [], cells: [], quotas: [], leaseTerms: [] })
+    expect(removedHousingTypes(setTypesRemoved(review, [0, 1, 2, 3], true), workspace)).toHaveLength(4)
+  })
+
+  it('PDF 공급표에 없는 지금 주택형은 기본으로 지우고, 그대로 두기로 고르면 칸·묶음과 함께 남긴다', () => {
+    const { review, workspace } = bupyeong()
+    const sheet = workspace.supply.sheet
+    const extra = { ...sheet, housingTypes: [...sheet.housingTypes, { ...sheet.housingTypes[0], key: 'row:99', id: 99, name: '36A', displayOrder: 9 }],
+      cells: [...sheet.cells, { ...sheet.cells[0], key: 'cell:99', id: 99, housingType: 'row:99' }],
+      quotas: [...sheet.quotas, { ...sheet.quotas[0], key: 'quota:99', id: 99, count: 4, members: ['cell:99'] }] }
+    const current = { ...workspace, supply: { ...workspace.supply, sheet: extra } }
+    expect(missingTypes(review, current).map(type => type.name)).toEqual(['36A'])
+    expect(removedHousingTypes(review, current).map(type => type.name)).toEqual(['36A'])
+    const kept = { ...review, keepTypes: ['row:99'] }
+    expect(removedHousingTypes(kept, current)).toEqual([])
+    const saved = assembledSheet(kept, current)
+    expect(saved.housingTypes.map(type => type.name)).toEqual(['16A', '26A', '26B', '26C', '36A'])
+    expect(saved.quotas).toContainEqual(expect.objectContaining({ key: 'quota:99', count: 4, members: ['cell:99'] }))
+  })
+
+  it('PDF 단지에 주택형을 직접 더하면 확인할 것 없이 표에 줄이 생기고, 표에서 적은 수·금액으로 저장된다', () => {
+    const { review, workspace } = yangsan()
+    const added = addHousingType(review, workspace, { 8: [] }, { complexName: '양산사송 A-2BL', name: '59A', exclusiveArea: 59.9, target: 0 })
+    expect(added.rows).toHaveLength(5)
+    expect(tableLines(added, [4], () => true).map(line => line.cells)).toEqual([[5]])
+    expect(pendingItems(added)).toEqual([])
+    const filled = setMoney(setOwnCount(added, 5, 'WINNER', '3'), 5, 'rentalDeposit', '61000000')
+    const saved = assembledSheet(filled, workspace)
+    const type = saved.housingTypes.find(item => item.name === '59A')!
+    expect(type).toMatchObject({ exclusiveArea: 59.9, housingComplexId: 8, id: null })
+    const cell = saved.cells.find(item => item.housingType === type.key)!
+    expect(saved.targets.find(target => target.key === cell.target)?.label).toBe('신혼부부·한부모가족')
+    expect(saved.quotas.find(quota => quota.members.includes(cell.key))).toMatchObject({ kind: 'WINNER', count: 3, members: [cell.key] })
+    expect(saved.leaseTerms.find(lease => lease.members.includes(cell.key))).toMatchObject({ rentalDeposit: '61000000', members: [cell.key] })
+    // 직접 더한 주택형도 빼면 저장하지 않는다.
+    expect(typeNames(setTypesRemoved(filled, [4], true), workspace)).not.toContain('59A')
+  })
+
+  it('단지를 직접 더하면 단지 정하기를 거쳐야 저장되고, 새 공급대상도 함께 만든다', () => {
+    const { review, workspace } = yangsan()
+    const added = addHousingType(review, workspace, { 8: [] }, { complexName: '양산사송 A-3BL', name: '46A', exclusiveArea: null, target: '일반' })
+    expect(pendingItems(added).map(item => item.id)).toEqual(['row:4'])
+    expect(() => assembledSheet(added, workspace)).toThrow(ReviewError)
+    const decided = decideComplex(added, '양산사송 A-3BL', { ...added.complexes['양산사송 A-3BL'], housingComplexId: 12, housingComplexName: '양산사송 A-3BL', chosen: true }, [])
+    const saved = assembledSheet(decided, workspace)
+    const type = saved.housingTypes.find(item => item.name === '46A')!
+    expect(type).toMatchObject({ complexName: '양산사송 A-3BL', housingComplexId: 12, announcementComplexId: null })
+    expect(saved.targets.map(target => target.label)).toContain('일반')
+  })
+
+  it('초안을 다시 열어도 빼 둔 주택형, 그대로 둘 주택형, 직접 더한 단지·주택형과 표에서 적은 값이 그대로 저장된다', () => {
+    const { review, workspace } = yangsan()
+    const added = addHousingType(review, workspace, { 8: [] }, { complexName: '양산사송 A-3BL', name: '46A', exclusiveArea: 46.5, target: '일반' })
+    const decided = decideComplex(added, '양산사송 A-3BL', { ...added.complexes['양산사송 A-3BL'], housingComplexId: 12, housingComplexName: '양산사송 A-3BL', chosen: true }, [])
+    const edited = setTypesRemoved(setMoney(setOwnCount(decided, 5, 'WINNER', '4'), 5, 'rentalDeposit', '40000000'), [2], true)
+    const reopened = rebaseReview(edited, workspace, { 8: [], 12: [] })
+    expect(reopened.removedTypes).toEqual([2])
+    expect(pendingItems(reopened)).toEqual(pendingItems(edited))
+    expect(stableKeys(assembledSheet(reopened, workspace))).toEqual(stableKeys(assembledSheet(edited, workspace)))
+    expect(typeNames(reopened, workspace)).toEqual(['55AH(주거약자용)', '55B', '55BH(주거약자용)', '46A'])
+  })
+
+  it('추출에서 빠진 지금 주택형 이름으로 직접 더하면 그 주택형과 짝지어 고치고, 다시 열어도 같다', () => {
+    const { review, workspace } = yangsan()
+    // 추출이 맨 끝 55BH(주거약자용)를 놓쳤다고 보고, PDF 공급표에서 그 주택형(칸 4, 묶음 2)을 지운 검토를 만든다.
+    const sheet = review.extraction.sheet
+    const missed = { ...review.extraction, sheet: { ...sheet, housingTypes: sheet.housingTypes.slice(0, 3), cells: sheet.cells.slice(0, 4), quotas: sheet.quotas.slice(0, 2),
+      leaseTerms: sheet.leaseTerms.map(lease => ({ ...lease, members: lease.members.filter(member => member !== 4) })) } }
+    const base = createReview(missed, workspace, { 8: [] })
+    const current = missingTypes(base, workspace)
+    expect(current.map(type => type.name)).toEqual(['55BH(주거약자용)'])
+    // 그대로 두기로 골라 둔 뒤 같은 이름을 더해도, 더한 줄을 다시 빼면 고른 대로 남는다.
+    const added = addHousingType({ ...base, keepTypes: [current[0].key] }, workspace, { 8: [] }, { complexName: '양산사송 A-2BL', name: '55BH(주거약자용)', exclusiveArea: 55.9, target: 0 })
+    expect(added.rows.at(-1)?.existing?.key).toBe(current[0].key)
+    expect(added.keepTypes).toEqual([])
+    expect(missingTypes(added, workspace)).toEqual([])
+    const saved = assembledSheet(added, workspace)
+    expect(saved.housingTypes.filter(type => type.name === '55BH(주거약자용)')).toEqual([expect.objectContaining({ key: current[0].key, id: current[0].id })])
+    expect(stableKeys(assembledSheet(rebaseReview(added, workspace, { 8: [] }), workspace))).toEqual(stableKeys(saved))
+  })
+
+  it('이름 없는 PDF 단지를 통째로 빼도 공고문 PDF가 여럿인 공고의 다른 단지 주택형은 기본으로 남긴다', () => {
+    const { review, workspace } = yangsan()
+    const unnamed = { ...review.extraction, sheet: { ...review.extraction.sheet, housingTypes: review.extraction.sheet.housingTypes.map(type => ({ ...type, complexName: null })) } }
+    const pdfs = [{ attachmentId: 1, fileName: '1단지.pdf', fileType: 'ANNOUNCEMENT', fileUrl: 'https://example.com/1.pdf' }, { attachmentId: 2, fileName: '2단지.pdf', fileType: 'ANNOUNCEMENT', fileUrl: 'https://example.com/2.pdf' }]
+    const current = { ...workspace, detail: { ...workspace.detail, attachments: pdfs } }
+    const fresh = createReview(unnamed, current, {})
+    const loose = { ...fresh, rows: fresh.rows.map(row => ({ ...row, existing: null })), complexes: { '': { ...fresh.complexes[''], complexName: '', housingComplexId: null, housingComplexName: null, announcementComplexId: null } } }
+    const removed = setTypesRemoved(loose, [0, 1, 2, 3], true)
+    expect(removedHousingTypes(removed, current)).toEqual([])
+    expect(assembledSheet(removed, current).housingTypes.map(type => type.name)).toEqual(['55AH(주거약자용)', '55B', '55BH', '55BH(주거약자용)'])
+  })
+
+  it('다시 묶은 묶음의 첫 주택형을 빼면 남은 칸으로 수를 저장하고, 멤버가 모두 빠지면 묶음을 저장하지도 변경으로 세지도 않는다', () => {
+    const { review, workspace } = yangsan()
+    // 55B·55BH가 5를 함께 쓰도록 고친 뒤 55B를 빼면, 55BH가 5를 그대로 쓴다.
+    const fixed = regroupCells(regroupCells(review, group(review, 'q1'), [2], false), group(regroupCells(review, group(review, 'q1'), [2], false), 'q1'), [3], true)
+    expect(regroupedQuota(fixed, 1)).toBe(true)
+    const removed = setTypesRemoved(fixed, [1], true)
+    expect(quotasOf(removed, workspace)).toEqual([['WINNER', 10, [0]], ['WINNER', 5, [3]], ['WINNER', 10, [4]]])
+    const empty = { ...removed, regrouped: removed.regrouped!.map(edit => edit.id === 'q1' ? { ...edit, input: '' } : edit) }
+    expect(() => assembledSheet(empty, workspace)).toThrow(expect.objectContaining({ reviewId: 'target:2:0' }))
+    const both = setTypesRemoved(fixed, [1, 2], true)
+    expect(quotasOf(both, workspace)).toEqual([['WINNER', 10, [0]], ['WINNER', 10, [4]]])
+    expect(pendingChanges(both, workspace).filter(change => change.cell.path.startsWith('regrouped:'))).toEqual([])
   })
 })

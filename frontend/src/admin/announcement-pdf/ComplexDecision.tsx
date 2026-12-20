@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../../design-system/components/Button'
 import type { JsonWorkspace } from '../announcement-json/api'
 import { AdminIcon } from '../shared/AdminIcon'
@@ -6,8 +6,9 @@ import { ComplexPicker } from '../management/ComplexPicker'
 import { getManagementDetail } from '../management/api'
 import { isRecord } from '../management/managementContract'
 import { getMatchingHousingTypes } from '../ingest/supplyMatchingApi'
-import { complexFor, complexGroups, decideComplex, needsComplex, resolutionOf, type Review } from './review'
+import { complexFor, complexGroups, decideComplex, needsComplex, removedType, resolutionOf, setTypesRemoved, type Review } from './review'
 import { NewComplexRegistration } from './NewComplexRegistration'
+import { useConfirm } from '../shared/ConfirmDialog'
 import { typeSummary } from './supplyView'
 import styles from './PdfCorrection.module.css'
 
@@ -15,16 +16,37 @@ import styles from './PdfCorrection.module.css'
  * PDF 단지 이름마다 한 번 단지를 정한다. 기존 연결을 변경할 때도 같은 PDF 단지의 모든 주택형을 함께 옮긴다.
  * 연결 주택타입은 저장할 때 같은 이름의 주택타입에 잇거나 새로 만든다.
  */
-export function ComplexDecisions({ review, workspace, only, rentalType, onChange }: { review: Review; workspace: JsonWorkspace; onChange: (review: Review) => void
+export function ComplexDecisions({ review, workspace, only, rentalType, onChange, children }: { review: Review; workspace: JsonWorkspace; onChange: (review: Review) => void
   /** 이 주택형들(지금 보이는 단지)의 단지만 정한다. 없으면 모든 주택형이다. */
   only?: number[]
   /** 관리자가 이 화면에서 고른 공고의 공급유형. 없으면 저장된 공고 값이다. 새 단지 등록이 이 유형을 쓴다. */
-  rentalType?: string }) {
+  rentalType?: string
+  /** 단지 목록 끝에 두는 단지 추가 */
+  children?: ReactNode }) {
+  const [confirm, confirmDialog] = useConfirm()
   const groups = complexGroups(review).filter(group => !only || group.indexes.some(index => only.includes(index)))
-  if (!groups.length) return null
+  /** 단지 삭제는 확인을 받은 뒤에만 한다. 적용 전까지는 같은 줄의 되돌리기나 Ctrl/⌘+Z로 되돌린다. */
+  async function removeComplex(name: string, indexes: number[]) {
+    const paired = indexes.some(index => review.rows[index].existing)
+    const ok = await confirm({ title: `${name} 단지를 삭제할까요?`, tone: 'danger', confirmLabel: '삭제',
+      body: <p>{`이 단지의 주택형 ${indexes.length}개를 저장하지 않습니다.${paired ? ' 지금 공급정보의 같은 주택형도 저장할 때 지웁니다.' : ''} 보정 내용을 적용하기 전에는 단지 정하기의 '되돌리기'나 Ctrl/⌘+Z로 되돌릴 수 있습니다.`}</p> })
+    if (ok) onChange(setTypesRemoved(review, indexes, true))
+  }
+  if (!groups.length && !children) return null
   return <section className={styles.complexDecisions} aria-label="PDF 단지 정하기" data-review-id="complex" tabIndex={-1}>
     <h3>단지 정하기</h3>
-    {groups.map(group => <ComplexDecision key={group.key} groupKey={group.key} name={group.name} indexes={group.indexes} review={review} workspace={workspace} chosenRentalType={rentalType} onChange={onChange} />)}
+    {groups.map(group => {
+      const kept = group.indexes.filter(index => !removedType(review, index))
+      // 삭제한 단지는 저장하지 않으므로 정하지 않고, 같은 자리에서 되돌리게만 둔다.
+      if (!kept.length) return <div key={group.key} className={styles.complexDecision} role="group" aria-label={`PDF 단지 ${group.name}`} data-removed="">
+        <header><strong>{group.name}</strong><span>{`주택형 ${group.indexes.length}개`}</span>
+          <p className={styles.decided}>{`삭제함 · 저장하지 않${group.indexes.some(index => review.rows[index].existing) ? '고 지금 공급정보의 같은 주택형은 지웁니다' : '습니다'}`}</p><span />
+          <div className={styles.complexActions}><Button data-design-system className={styles.quietButton} onClick={() => onChange(setTypesRemoved(review, group.indexes, false))} title={`${group.name} 단지 되돌리기`}><AdminIcon name="undo" />되돌리기</Button></div></header>
+      </div>
+      return <ComplexDecision key={group.key} groupKey={group.key} name={group.name} indexes={kept} review={review} workspace={workspace} chosenRentalType={rentalType} onChange={onChange}
+        onRemove={() => void removeComplex(group.name, group.indexes)} />
+    })}
+    {children}{confirmDialog}
   </section>
 }
 
@@ -34,7 +56,7 @@ export function ComplexDecisions({ review, workspace, only, rentalType, onChange
  * 주소로 찾아보지 못해 후보 없이 고르게 한 단지(CHOOSE)는 이름 검색 결과가 없을 때 등록을 연다.
  * 정한 뒤에는 '변경'으로만 같은 단계를 다시 연다.
  */
-function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRentalType, onChange }: { groupKey: string; name: string; indexes: number[]; review: Review; workspace: JsonWorkspace; chosenRentalType?: string; onChange: (review: Review) => void }) {
+function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRentalType, onChange, onRemove }: { groupKey: string; name: string; indexes: number[]; review: Review; workspace: JsonWorkspace; chosenRentalType?: string; onChange: (review: Review) => void; onRemove: () => void }) {
   const [creating, setCreating] = useState(false), [linking, setLinking] = useState(false)
   const busy = creating || linking
   const [error, setError] = useState(''), [changing, setChanging] = useState(false)
@@ -108,9 +130,12 @@ function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRen
       <span title={decided?.auto ? '공고문 주소로 찾은 단지' : undefined}>
         {undecided.length ? '' : decided?.auto ? '자동 연결' : decided?.chosen ? '직접 선택' : '기존 연결'}
       </span>
-      {decided && (changing
-        ? <Button ref={keepButton} data-design-system className={styles.quietButton} disabled={busy} onClick={() => { setChanging(false); setSelection(null); setMode(null); setError(''); focusNext.current = 'decided' }}>취소</Button>
-        : <Button data-design-system className={styles.quietButton} disabled={busy} onClick={() => { setChanging(true); focusNext.current = 'keep' }} title={`${name} 단지 연결 변경`}><AdminIcon name="pencil" />변경</Button>)}
+      <div className={styles.complexActions}>
+        {decided && (changing
+          ? <Button ref={keepButton} data-design-system className={styles.quietButton} disabled={busy} onClick={() => { setChanging(false); setSelection(null); setMode(null); setError(''); focusNext.current = 'decided' }}>취소</Button>
+          : <Button data-design-system className={styles.quietButton} disabled={busy} onClick={() => { setChanging(true); focusNext.current = 'keep' }} title={`${name} 단지 연결 변경`}><AdminIcon name="pencil" />변경</Button>)}
+        <Button data-design-system className={styles.quietDelete} disabled={busy} onClick={onRemove} title={`${name} 단지 삭제`} aria-label={`${name} 단지 삭제`}><AdminIcon name="trash" />삭제</Button>
+      </div>
     </header>
     {renames && !changing && <p className={styles.hint}>{`적용하면 '${decided!.housingComplexName}'의 이름이 공고 단지명 '${agency!.name}'(으)로 바뀔 수 있습니다. 실제로 바뀌는지는 적용 전 확인 창에서 알려 드립니다.`}</p>}
     {picking && selection && <div className={styles.linkPreview}>

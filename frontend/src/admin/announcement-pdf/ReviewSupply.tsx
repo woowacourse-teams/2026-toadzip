@@ -1,15 +1,17 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '../../design-system/components/Button'
 import type { JsonWorkspace } from '../announcement-json/api'
+import { AdminIcon } from '../shared/AdminIcon'
+import { AddHousingTypeForm } from './AddHousingTypeForm'
 import { ComplexDecisions } from './ComplexDecision'
 import { countGroups, groupCount } from './countGroups'
 import { type Evidence } from './extraction'
 import { type ComplexLabels, type HousingCandidates } from './matching'
-import { complexFor, complexGroups, otherComplexes, pendingCell, pendingItems, removedHousingTypes, rowOfReviewId, rowPendingItems, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
+import { addHousingType, complexFor, complexGroups, missingTypes, otherComplexes, pendingCell, pendingItems, removedType, rowOfReviewId, rowPendingItems, setTypesRemoved, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
 import { SupplyTable, type TablePop } from './SupplyTable'
 import { cellText, countTotal } from './supplyTableModel'
 import { SupplyTypeDetail } from './SupplyTypeDetail'
-import { rowMatches } from './supplyView'
+import { rowMatches, typeSummary } from './supplyView'
 import styles from './PdfCorrection.module.css'
 
 /** 줄이 이만큼 이하인 공급표는 처음부터 모두 펼친다. 넘으면 확인할 것이 있는 주택형만 펼친다. */
@@ -31,6 +33,8 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
   jump?: { id: string; nonce: number } | null
   review: Review; workspace: JsonWorkspace; housing: HousingCandidates; complexes: ComplexLabels; filter: ReviewFilter; empty: string; onChange: (review: Review) => void; onEvidence: (evidence: Evidence, cell?: Cell) => void }) {
   const [noticesChoice, setNoticesOpen] = useState<boolean | null>(null)
+  // 열려 있는 직접 더하기 칸. 단지 묶음 키면 그 단지에 주택형을, 'complex'면 새 단지를 더한다.
+  const [adding, setAdding] = useState<string | null>(null)
   const pending = pendingItems(review, workspace), sheet = review.extraction.sheet
   const groups = complexGroups(review), small = review.rows.reduce((total, row) => total + Math.max(1, row.targets.length), 0) <= openAllUnder
   const waiting = (index: number) => rowPendingItems(pending, index).length > 0
@@ -66,13 +70,13 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
   // 전환보증금은 적지 않는 공고가 많다. 값이 하나도 없으면 열을 두지 않아 표가 좁은 화면에도 들어가게 한다.
   const showConverted = ui.converted || review.rows.some(row => row.targets.some(target => { const cell = target.cells.find(item => item.field === 'convertedDeposit'); return cell !== undefined && (cellText(cell) !== '' || cell.before !== null || pendingCell(cell)) }))
   const visible = (index: number) => filter === 'pending' ? waiting(index) : rowMatches(review, index, filter)
-  const anyVisible = groups.some(group => group.indexes.some(visible))
+  const anyVisible = groups.some(group => group.indexes.some(index => !removedType(review, index) && visible(index)))
   const shownChecks = [...filter === 'all' ? review.extraction.checks : [], ...warnings]
-  // PDF에 없어 저장하면 지울 주택형은 단지마다가 아니라 공고 전체에서 한 번 알린다.
+  // PDF에 없는 주택형은 단지마다가 아니라 공고 전체에서 한 번 알리고, 주택형마다 그대로 둘지 고른다(기본은 지움).
   // 이 PDF에 없는 단지의 주택형은 그 단지 안내에서 고르므로, 주택형 안내에는 이 PDF 단지에서 빠진 주택형만 보인다.
   const others = otherComplexes(review, workspace), removing = others.filter(group => group.remove).length
-  const otherKeys = new Set(others.flatMap(group => group.types.map(type => type.key)))
-  const removed = removedHousingTypes(review, workspace).filter(type => !otherKeys.has(type.key))
+  const missing = missingTypes(review, workspace), keeping = missing.filter(type => review.keepTypes?.includes(type.key)).length
+  const keepType = (key: string, keep: boolean) => onChange({ ...review, keepTypes: keep ? [...(review.keepTypes ?? []).filter(item => item !== key), key] : (review.keepTypes ?? []).filter(item => item !== key) })
   const noticesOpen = noticesChoice ?? false
   const notices: { key: string; label: string; tone: 'info' | 'warning'; body: ReactNode }[] = [
     ...shownChecks.length ? [{ key: 'checks', label: `검산 확인 ${shownChecks.length}건`, tone: 'warning' as const, body: <div className={`${styles.pending} ${styles.checks}`} role="note" aria-label="검산 결과"><p><strong>검산 확인</strong> 합계·면적·원문 대조가 맞지 않는 항목입니다. 공고문과 대조하세요.</p><ul>{shownChecks.map(check => <li key={check}>{check}</li>)}</ul></div> }] : [],
@@ -83,9 +87,11 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
         <ul className={styles.otherComplexes}>{others.map(group => <li key={group.key}><label><input type="checkbox" checked={group.remove}
           onChange={event => onChange({ ...review, removeComplexes: { ...review.removeComplexes, [group.key]: event.target.checked } })} />{`${group.name} 주택형 ${group.types.length}개 지우기`}</label>
           <span>{group.types.map(type => type.name).join(', ')}</span></li>)}</ul></div> }] : [],
-    ...removed.length ? [{ key: 'removed', label: `PDF에 없는 주택형 ${removed.length}개 삭제`, tone: 'warning' as const, body: <div className={styles.pending} role="note" aria-label="PDF에 없는 주택형">
-      <p><strong>PDF에 없는 주택형</strong> 지금 공급정보에는 있지만 이 PDF 공급표에는 없어 저장하면 지웁니다. 추출에서 빠진 주택형이면 '응답 준비로 돌아가기'에서 응답에 넣고 다시 비교하세요.</p>
-      <ul>{removed.map(type => <li key={type.key}>{`${type.complexName || '단지 이름 없음'} · ${type.name}`}</li>)}</ul></div> }] : [],
+    ...missing.length ? [{ key: 'removed', label: `PDF에 없는 주택형 ${missing.length}개 ${keeping === 0 ? '삭제' : keeping === missing.length ? '그대로 둠' : `중 ${missing.length - keeping}개 삭제`}`,
+      tone: keeping === missing.length ? 'info' as const : 'warning' as const, body: <div className={styles.pending} data-tone={keeping === missing.length ? 'info' : 'warning'} role="group" aria-label="PDF에 없는 주택형">
+      <p><strong>PDF에 없는 주택형</strong> 지금 공급정보에는 있지만 이 PDF 공급표에는 없어 저장하면 지웁니다. 남길 주택형은 그대로 두기를 고르세요.</p>
+      <ul className={styles.otherComplexes}>{missing.map(type => <li key={type.key}><label><input type="checkbox" checked={review.keepTypes?.includes(type.key) ?? false}
+        onChange={event => keepType(type.key, event.target.checked)} />{`${type.complexName || '단지 이름 없음'} · ${type.name} 그대로 두기`}</label></li>)}</ul></div> }] : [],
   ]
   return <>
     {/* 탭 이름과 같아 화면에서는 숨기고, 보조기술의 구역 제목으로만 남긴다. */}
@@ -97,26 +103,39 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
       <div id="supply-notices" className={styles.noticeBody} hidden={!noticesOpen}>{notices.map(notice => <div key={notice.key}>{notice.body}</div>)}</div>
     </div>}
     {/* 여러 단지의 연결 상태와 저장 전에 정할 단지는 어느 필터에서도 숨기지 않는다. */}
-    <ComplexDecisions review={review} workspace={workspace} rentalType={rentalType} onChange={onChange} />
+    <ComplexDecisions review={review} workspace={workspace} rentalType={rentalType} onChange={onChange}>
+      {adding === 'complex' ? <AddHousingTypeForm review={review} onAdd={added => { onChange(addHousingType(review, workspace, housing, added)); setAdding(null) }} onCancel={() => setAdding(null)} />
+        : <div className={styles.typeEdits}><Button data-design-system className={styles.quietButton} onClick={() => setAdding('complex')}><AdminIcon name="plus" />단지 추가</Button></div>}
+    </ComplexDecisions>
     {groups.map(group => {
-      const rows = group.indexes.filter(visible)
+      const kept = group.indexes.filter(index => !removedType(review, index)), dropped = group.indexes.filter(index => removedType(review, index))
+      // 삭제한 단지는 표를 두지 않는다. 되돌리기는 단지 정하기의 그 단지 줄에 있다.
+      if (!kept.length) return null
+      const rows = kept.filter(visible)
       if (!rows.length) return null
-      const complex = complexFor(review, group.indexes[0]), saved = complex.housingComplexId === null ? null : complex.housingComplexName ?? complexes[complex.housingComplexId] ?? null
-      const total = countTotal(review, group.indexes, 'WINNER'), reserve = showReserve ? countTotal(review, group.indexes, 'RESERVE') : null
+      const complex = complexFor(review, kept[0]), saved = complex.housingComplexId === null ? null : complex.housingComplexName ?? complexes[complex.housingComplexId] ?? null
+      const total = countTotal(review, kept, 'WINNER'), reserve = showReserve ? countTotal(review, kept, 'RESERVE') : null
       const foldable = rows.filter(row => review.rows[row].targets.filter(target => shownTarget(review, target)).length > 1), closed = foldable.some(row => !open(row))
       return <section key={group.key} className={styles.stComplex} aria-label={`${group.name} 공급정보`}>
         <header><div><h3>{group.name}</h3>
-          <p>{[complex.housingComplexId === null ? '단지를 아직 정하지 않았습니다' : saved && saved !== group.name ? `${saved}에 저장` : '', `주택형 ${group.indexes.length}개`, `모집 합 ${total ?? '미확인'}`, ...showReserve ? [`예비 합 ${reserve ?? '없음'}`] : []].filter(Boolean).join(' · ')}</p></div>
+          <p>{[complex.housingComplexId === null ? '단지를 아직 정하지 않았습니다' : saved && saved !== group.name ? `${saved}에 저장` : '', `주택형 ${kept.length}개`, `모집 합 ${total ?? '미확인'}`, ...showReserve ? [`예비 합 ${reserve ?? '없음'}`] : []].filter(Boolean).join(' · ')}</p></div>
           <div className={styles.actions}>
             {!showReserve && <Button data-design-system className={styles.quietButton} onClick={() => commit(state => ({ ...state, reserve: true }))}>예비 모집 칸 보이기</Button>}
             {!showConverted && <Button data-design-system className={styles.quietButton} onClick={() => commit(state => ({ ...state, converted: true }))}>전환보증금 칸 보이기</Button>}
             {foldable.length > 0 && <Button data-design-system className={styles.quietButton} onClick={() => commit(state => ({ ...state, pop: null, toggled: { ...state.toggled, ...Object.fromEntries(foldable.map(row => [row, closed])) } }))}>{closed ? '모두 펼치기' : '모두 접기'}</Button>}
           </div></header>
-        <SupplyTable review={review} name={group.name} rows={rows} allRows={group.indexes} pending={pending} open={open} pop={pop} showReserve={showReserve} showConverted={showConverted}
+        <SupplyTable review={review} name={group.name} rows={rows} allRows={kept} pending={pending} open={open} pop={pop} showReserve={showReserve} showConverted={showConverted}
           onToggle={row => commit(state => ({ ...state, pop: null, toggled: { ...state.toggled, [row]: !open(row) } }))} onPop={next => commit(state => ({ ...state, pop: next }))}
           onOpenRows={touched => commit(state => ({ ...state, toggled: { ...state.toggled, ...Object.fromEntries(touched.map(row => [row, true])) } }))} onChange={onChange} onEvidence={onEvidence}
           detail={(row): ReactNode => <SupplyTypeDetail key={complexFor(review, row).housingComplexId} onSave={onSave} saveDisabled={saveDisabled} review={review} index={row} workspace={workspace} housing={housing} complexes={complexes} filter={filter}
             onChange={onChange} onEvidence={onEvidence} onJump={onJump} onClose={() => commit(state => ({ ...state, pop: null }))} />} />
+        <div className={styles.typeEdits}>
+          {dropped.length > 0 && <><span>삭제한 주택형</span><ul aria-label={`${group.name} 삭제한 주택형`}>{dropped.map(index => <li key={index}>{typeSummary(review, index).name}{' '}
+            <button type="button" className={styles.stTextButton} aria-label={`${typeSummary(review, index).name} 되돌리기`} onClick={() => onChange(setTypesRemoved(review, [index], false))}>되돌리기</button></li>)}</ul></>}
+          {adding !== group.key && <Button data-design-system className={styles.quietButton} onClick={() => setAdding(group.key)}>주택형 추가</Button>}
+        </div>
+        {adding === group.key && <AddHousingTypeForm review={review} complexName={sheet.housingTypes[group.indexes[0]].complexName}
+          onAdd={added => { onChange(addHousingType(review, workspace, housing, added)); setAdding(null) }} onCancel={() => setAdding(null)} />}
       </section>
     })}
     {review.rows.length > 0 && anyVisible && <p className={styles.hint}>이름과 숫자는 그 칸을 눌러 바로 고칩니다. 수 칸의 ‘함께’나 화살표를 누르면 그 수를 함께 쓰는 칸을 고치고, 주택형을 누르면 대상별 줄을 접거나 펼칩니다.</p>}
@@ -131,7 +150,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
 export function SupplyStatus({ review, pending, onNext }: { review: Review; pending: PendingItem[]; onNext: () => void }) {
   const left = pending.filter(item => item.section === 'supply'), sheet = review.extraction.sheet
   const empty = (review.regrouped ?? []).filter(edit => edit.members.length > 0 && groupCount(edit.input) === null).length
-  const edited = (review.regrouped?.length ?? 0) > 0 || review.rows.some(row => [...row.cells, ...row.targets.flatMap(target => target.cells)].some(cell => cell.edited)) || review.shared.some(entry => entry.cell.edited) || review.labels.some(entry => entry.cells.some(cell => cell.edited) || entry.groupsEdited)
+  const edited = (review.regrouped?.length ?? 0) > 0 || (review.removedTypes?.length ?? 0) > 0 || (review.keepTypes?.length ?? 0) > 0 || review.rows.some(row => [...row.cells, ...row.targets.flatMap(target => target.cells)].some(cell => cell.edited)) || review.shared.some(entry => entry.cell.edited) || review.labels.some(entry => entry.cells.some(cell => cell.edited) || entry.groupsEdited)
   const headline = left.length ? `확인할 것 ${left.length}개` : edited ? '직접 고친 값이 있습니다' : '확인할 것 없음'
   const detail = left.length ? (empty ? `빈 모집수 ${empty}개 포함` : '주황색 칸을 확인하세요.')
     : edited ? '수정한 값도 함께 반영합니다.' : `주택형 ${review.rows.length}줄 · 대상별 칸 ${sheet.cells.length}개`
