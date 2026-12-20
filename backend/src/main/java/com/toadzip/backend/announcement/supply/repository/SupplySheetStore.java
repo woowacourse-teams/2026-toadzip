@@ -11,6 +11,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Lease;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Quota;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Target;
 import com.toadzip.backend.announcement.supply.domain.SupplyTargetGroup;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import jakarta.persistence.EntityManager;
@@ -127,7 +128,7 @@ public class SupplySheetStore {
 
     private static SupplyRow claimById(List<SupplyRow> unclaimed, long supplyRowId) {
         SupplyRow row = unclaimed.stream().filter(candidate -> candidate.getId() == supplyRowId).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("이 공고의 공급행이 아니다: " + supplyRowId));
+                .orElseThrow(() -> new AdminDataInvalidException("이 공고의 공급행이 아니다: " + supplyRowId));
         unclaimed.remove(row);
         return row;
     }
@@ -157,7 +158,7 @@ public class SupplySheetStore {
         }
         T found = entities.find(entity, id);
         if (found == null) {
-            throw new IllegalArgumentException(name + "을 찾을 수 없다: " + id);
+            throw new AdminDataInvalidException(name + "을 찾을 수 없다: " + id);
         }
         return found;
     }

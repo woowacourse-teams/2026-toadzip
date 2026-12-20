@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.supply.domain;
 
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.HashMap;
@@ -77,7 +78,7 @@ public final class SupplySheetDraft {
         }
         for (String target : targetKeys) {
             if (!usedTargets.contains(target)) {
-                throw new IllegalArgumentException("칸이 없는 공급대상은 둘 수 없다: " + target);
+                throw new AdminDataInvalidException("칸이 없는 공급대상은 둘 수 없다: " + target);
             }
         }
         quotas.forEach(quota -> quota.cellKeys().forEach(key -> known(cellKeys, key, "수량 묶음의 칸")));
@@ -90,7 +91,7 @@ public final class SupplySheetDraft {
             for (String key : leases.get(index).cellKeys()) {
                 known(cellKeys, key, "임대조건의 칸");
                 if (leaseOfCell.putIfAbsent(key, index) != null) {
-                    throw new IllegalArgumentException("칸 하나는 임대조건 하나만 가진다: " + key);
+                    throw new AdminDataInvalidException("칸 하나는 임대조건 하나만 가진다: " + key);
                 }
             }
         }
@@ -100,7 +101,7 @@ public final class SupplySheetDraft {
         Set<String> unique = new HashSet<>();
         for (String key : keys) {
             if (!unique.add(key)) {
-                throw new IllegalArgumentException(name + "이 겹친다: " + key);
+                throw new AdminDataInvalidException(name + "이 겹친다: " + key);
             }
         }
         return unique;
@@ -108,7 +109,7 @@ public final class SupplySheetDraft {
 
     private static void known(Set<String> keys, String key, String name) {
         if (!keys.contains(key)) {
-            throw new IllegalArgumentException(name + " 키를 찾을 수 없다: " + key);
+            throw new AdminDataInvalidException(name + " 키를 찾을 수 없다: " + key);
         }
     }
 
@@ -153,7 +154,7 @@ public final class SupplySheetDraft {
 
     private static List<String> members(List<String> keys, String name) {
         if (keys == null || keys.isEmpty()) {
-            throw new IllegalArgumentException(name + "에는 칸이 하나 이상 있어야 한다.");
+            throw new AdminDataInvalidException(name + "에는 칸이 하나 이상 있어야 한다.");
         }
         List<String> copied = List.copyOf(keys);
         uniqueKeys(copied, name + "의 칸");
@@ -177,10 +178,10 @@ public final class SupplySheetDraft {
             supplyArea = area(supplyArea);
             supplyPnu = optionalText(supplyPnu, "공급 PNU");
             if (supplyCategory == null) {
-                throw new IllegalArgumentException("공급구분은 필수다.");
+                throw new AdminDataInvalidException("공급구분은 필수다.");
             }
             if (housingTypeId != null && housingComplexId == null) {
-                throw new IllegalArgumentException("주택형을 연결하려면 단지도 연결해야 한다.");
+                throw new AdminDataInvalidException("주택형을 연결하려면 단지도 연결해야 한다.");
             }
             displayOrder = order(displayOrder);
         }
@@ -226,10 +227,10 @@ public final class SupplySheetDraft {
 
         public Quota {
             if (kind == null) {
-                throw new IllegalArgumentException("수량 묶음의 종류는 필수다.");
+                throw new AdminDataInvalidException("수량 묶음의 종류는 필수다.");
             }
             if (count < 0) {
-                throw new IllegalArgumentException("모집수는 음수일 수 없다.");
+                throw new AdminDataInvalidException("모집수는 음수일 수 없다.");
             }
             cellKeys = members(cellKeys, "수량 묶음");
         }
@@ -240,7 +241,7 @@ public final class SupplySheetDraft {
 
         public Lease {
             if (amounts == null || amounts.empty()) {
-                throw new IllegalArgumentException("임대조건에는 금액이 하나 이상 있어야 한다.");
+                throw new AdminDataInvalidException("임대조건에는 금액이 하나 이상 있어야 한다.");
             }
             cellKeys = members(cellKeys, "임대조건");
         }

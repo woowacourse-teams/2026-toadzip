@@ -1,5 +1,6 @@
 package com.toadzip.backend.correction.apply.domain;
 
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -33,7 +34,7 @@ public final class CorrectionFields {
     /** 고른 항목을 읽을 공고 JSON 경로. 지원하지 않거나 이미 고른 항목이면 거절한다. */
     public String inputPath(String field) {
         if (!FIELDS.contains(field) || !selected.add(field)) {
-            throw new IllegalArgumentException("지원하지 않거나 중복된 기본정보 항목입니다: " + field);
+            throw new AdminDataInvalidException("지원하지 않거나 중복된 기본정보 항목입니다: " + field);
         }
         return pathOf(field);
     }
@@ -42,7 +43,7 @@ public final class CorrectionFields {
     public void verifyReadable(String field, ValueShape shape) {
         String path = pathOf(field);
         if (shape != expectedShape(field) || unresolved.covers(path)) {
-            throw new IllegalArgumentException("미확인 항목은 적용할 수 없습니다: " + path);
+            throw new AdminDataInvalidException("미확인 항목은 적용할 수 없습니다: " + path);
         }
     }
 

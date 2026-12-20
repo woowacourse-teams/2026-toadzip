@@ -1,6 +1,5 @@
 package com.toadzip.backend.quality.controller;
 
-import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.quality.domain.QualityResource;
 import com.toadzip.backend.quality.dto.QualityComparison;
 import com.toadzip.backend.quality.dto.QualityComparisonRequest;
@@ -20,7 +19,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@AdminManagementApi
 @RestController
 @RequestMapping("/api/admin/quality/{resource}/{id}/comparison")
 public class QualityComparisonController {

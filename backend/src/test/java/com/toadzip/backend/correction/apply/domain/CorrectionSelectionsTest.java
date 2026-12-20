@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.toadzip.backend.correction.apply.domain.CorrectionSelections.Kind;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -20,7 +21,7 @@ class CorrectionSelectionsTest {
     }
 
     private static void assertRejected(Runnable call, String reason) {
-        assertThatThrownBy(call::run).isInstanceOf(IllegalArgumentException.class).hasMessage(reason);
+        assertThatThrownBy(call::run).isInstanceOf(AdminDataInvalidException.class).hasMessage(reason);
     }
 
     @Test
@@ -107,7 +108,7 @@ class CorrectionSelectionsTest {
         List<Stored> known = List.of();
 
         assertRejected(() -> selections(Kind.ATTACHMENT).changes(VALUES, List.of(new CorrectionSelections.Choice(0, 99L)),
-                value -> { throw new IllegalArgumentException("값 확인 실패"); }, known, Stored::id, Stored::value),
+                value -> { throw new AdminDataInvalidException("값 확인 실패"); }, known, Stored::id, Stored::value),
                 "값 확인 실패");
         assertRejected(() -> selections(Kind.ATTACHMENT).changes(VALUES, List.of(new CorrectionSelections.Choice(0, 99L)),
                 value -> { }, known, Stored::id, Stored::value), "현재 공고에 속한 첨부파일을 선택하세요.");

@@ -1,5 +1,6 @@
 package com.toadzip.backend.correction.apply.domain;
 
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -51,7 +52,7 @@ public final class CorrectionSelections {
     /** 고른 JSON 항목. 목록이 없거나 번호가 목록 밖이거나 이미 골랐거나 빈 항목이면, 또는 미확인 항목이면 거절한다. */
     public <T> T input(List<T> values, int index) {
         if (values == null || index < 0 || index >= values.size() || !inputs.add(index) || values.get(index) == null) {
-            throw new IllegalArgumentException("선택한 JSON 항목이 없거나 중복되었습니다.");
+            throw new AdminDataInvalidException("선택한 JSON 항목이 없거나 중복되었습니다.");
         }
         unresolved.verifyResolved(kind.inputPath + "[" + index + "]", kind.unresolved);
         return values.get(index);
@@ -78,9 +79,9 @@ public final class CorrectionSelections {
     /** 고른 기존 항목. 공고의 지금 항목(known) 중에 없거나 이미 고른 항목이면 거절한다. */
     public <E> E existing(List<E> known, Function<E, Long> idOf, Long id) {
         E found = known.stream().filter(item -> idOf.apply(item).equals(id)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException(kind.notFound));
+                .orElseThrow(() -> new AdminDataInvalidException(kind.notFound));
         if (!existing.add(idOf.apply(found))) {
-            throw new IllegalArgumentException(kind.duplicate);
+            throw new AdminDataInvalidException(kind.duplicate);
         }
         return found;
     }

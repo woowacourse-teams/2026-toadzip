@@ -4,6 +4,7 @@ import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -18,6 +19,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class AnnouncementReleaseStatusTest {
+
+    private static final String REQUIREMENTS = "접수·발표 일정과 공급·모집유형을 모두 채운 뒤 공개할 수 있습니다.";
 
     @Test
     void 미확정_공고는_일정과_유형_없이_만들고_식별값은_요구한다() {
@@ -49,7 +52,8 @@ class AnnouncementReleaseStatusTest {
     void 필수값이_빈_미확정_공고는_공개하지_못한다() {
         Announcement announcement = unconfirmed();
 
-        assertThatThrownBy(() -> announcement.publish(liveComplex())).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> announcement.publish(liveComplex()))
+                .isExactlyInstanceOf(AdminDataConflictException.class).hasMessage(REQUIREMENTS);
         assertThat(announcement.isPublished()).isFalse();
     }
 
@@ -69,7 +73,8 @@ class AnnouncementReleaseStatusTest {
         assertThat(announcement.getWinnerAnnouncementDate()).isNotNull();
         assertThat(announcement.getSupplyType()).isNotNull();
         assertThat(announcement.getRecruitmentType()).isNull();
-        assertThatThrownBy(() -> announcement.publish(liveComplex())).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> announcement.publish(liveComplex()))
+                .isExactlyInstanceOf(AdminDataConflictException.class).hasMessage(REQUIREMENTS);
         assertThat(announcement.isPublished()).isFalse();
     }
 
@@ -88,7 +93,8 @@ class AnnouncementReleaseStatusTest {
                 : ReflectionTestUtils.getField(announcement, "applicationSchedule");
         ReflectionTestUtils.setField(holder, missing, null);
 
-        assertThatThrownBy(() -> announcement.publish(liveComplex())).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> announcement.publish(liveComplex()))
+                .isExactlyInstanceOf(AdminDataConflictException.class).hasMessage(REQUIREMENTS);
     }
 
     /** 공개는 관리자가 단지를 확인했다는 뜻이라 휴지통이 아닌 단지가 하나는 이어져 있어야 한다. */
@@ -102,7 +108,8 @@ class AnnouncementReleaseStatusTest {
         assertThat(Announcement.confirmsComplex(List.of())).isFalse();
         assertThat(Announcement.confirmsComplex(List.of(trashed))).isFalse();
         assertThat(Announcement.confirmsComplex(List.of(trashed, complex()))).isTrue();
-        assertThatThrownBy(() -> announcement.publish(List.of(trashed))).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> announcement.publish(List.of(trashed)))
+                .isExactlyInstanceOf(AdminDataConflictException.class).hasMessage("공개하려면 주택형을 삭제되지 않은 단지에 연결해야 합니다.");
         assertThat(announcement.isPublished()).isFalse();
     }
 

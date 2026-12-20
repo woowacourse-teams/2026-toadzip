@@ -93,13 +93,8 @@ public class VerifiedApplicationScheduleService {
 
     private AnnouncementApplicationSchedule schedule(Announcement announcement, HousingComplex complex,
             VerifiedApplicationSchedulesRequest.Schedule source) {
-        try {
-            return AnnouncementApplicationSchedule.verified(announcement, complex, source.supplyRank(),
-                    source.state(), source.condition(), source.startDate(), source.endDate(),
-                    source.startTime(), source.endTime(), source.sourceUrl(), source.sourcePage());
-        }
-        catch (IllegalArgumentException exception) {
-            throw new InvalidAnnouncementRequestException();
-        }
+        return AnnouncementApplicationSchedule.verified(announcement, complex, source.supplyRank(),
+                source.state(), source.condition(), source.startDate(), source.endDate(),
+                source.startTime(), source.endTime(), source.sourceUrl(), source.sourcePage());
     }
 }

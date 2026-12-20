@@ -24,9 +24,6 @@ public class VerifiedLhRevisionService {
 
     @Transactional
     public void link(long correctionId, VerifiedLhRevisionRequest request) {
-        if (correctionId == request.previousAnnouncementId()) {
-            throw new InvalidAnnouncementRequestException();
-        }
         repository.findByIdForUpdate(Math.min(correctionId, request.previousAnnouncementId()))
                 .orElseThrow(AnnouncementNotFoundException::new);
         repository.findByIdForUpdate(Math.max(correctionId, request.previousAnnouncementId()))
@@ -36,7 +33,6 @@ public class VerifiedLhRevisionService {
                 .orElseThrow(AnnouncementNotFoundException::new);
         if (previous.getProvider() != AgencyCode.LH || correction.getProvider() != AgencyCode.LH
                 || !matchesPan(previous, request.previousPanId()) || !matchesPan(correction, request.correctedPanId())
-                || request.previousPanId().equals(request.correctedPanId())
                 || !officialLhUrl(request.evidenceUrl())
                 || repository.existsByPreviousAnnouncementAndIdNot(previous, correctionId)) {
             throw new InvalidAnnouncementRequestException();

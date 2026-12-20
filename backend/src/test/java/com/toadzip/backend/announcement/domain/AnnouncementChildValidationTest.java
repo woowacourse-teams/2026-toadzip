@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -58,7 +59,7 @@ class AnnouncementChildValidationTest {
     @Test
     void 일정_종료일시는_시작일시보다_빠를_수_없다() {
         assertThrows(
-                IllegalArgumentException.class,
+                AdminDataInvalidException.class,
                 () -> AnnouncementSchedule.create(
                         createAnnouncement(),
                         "접수",

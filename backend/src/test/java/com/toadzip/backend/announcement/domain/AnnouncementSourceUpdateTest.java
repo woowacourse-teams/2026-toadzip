@@ -4,6 +4,7 @@ import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
@@ -119,7 +120,8 @@ class AnnouncementSourceUpdateTest {
     void 확인할_원천_변경이_없으면_원천_확인_완료를_거절한다() {
         Announcement announcement = announcement("기존 공고명");
 
-        assertThatThrownBy(() -> announcement.acknowledgeSourceReview(FIXED_NOW)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> announcement.acknowledgeSourceReview(FIXED_NOW))
+                .isExactlyInstanceOf(AdminDataConflictException.class).hasMessage("확인할 원천 변경이 없습니다.");
     }
 
     private static AgencyAnnouncementSnapshot changedSnapshot() {

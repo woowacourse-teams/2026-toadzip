@@ -83,7 +83,13 @@ class AdminOperationsControllerIntegrationTest {
     void 가입_집계는_지원하지_않는_기간을_거부한다() throws Exception {
         mockMvc.perform(get("/api/admin/operations/users").param("days", "8")
                         .with(user("admin").roles("ADMIN")))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("기간은 7일 또는 30일이어야 합니다."));
+        mockMvc.perform(get("/api/admin/operations/users").param("days", "일주일")
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
     @Test
     void 여러_공고가_같은_단지에_연결돼도_모집중_단지는_한번만_센다() throws Exception {

@@ -3,6 +3,7 @@ package com.toadzip.backend.quality.service;
 import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.datachange.exception.AdminDataStaleException;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.quality.domain.QualityResource;
@@ -129,7 +130,7 @@ public class QualityComparisonService {
         lock(resource, id);
         var before = checked(resource, id, request.target(), request.snapshotToken());
         if (before.sources().isEmpty() || before.sources().stream().anyMatch(source -> source.rows().isEmpty())) {
-            throw new IllegalArgumentException("확인할 DB 원천을 연결해 주세요.");
+            throw new AdminDataInvalidException("확인할 DB 원천을 연결해 주세요.");
         }
         var evidence = before.sources().stream().map(source -> Map.of("category", source.category().name(),
                 "sourceKey", source.sourceKey(), "rows", json.readTree(
@@ -184,7 +185,7 @@ public class QualityComparisonService {
         boolean complexCategory = category == IngestSourceCategory.MYHOME_COMPLEX
                 || category == IngestSourceCategory.LH_LEASE_CATALOG;
         if ((resource == QualityResource.COMPLEX) != complexCategory) {
-            throw new IllegalArgumentException("대상에 맞는 원천 분류를 선택해 주세요.");
+            throw new AdminDataInvalidException("대상에 맞는 원천 분류를 선택해 주세요.");
         }
     }
 

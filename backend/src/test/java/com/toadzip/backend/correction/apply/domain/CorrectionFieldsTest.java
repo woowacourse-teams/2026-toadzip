@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.toadzip.backend.correction.apply.domain.CorrectionFields.ValueShape;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,9 +35,9 @@ class CorrectionFieldsTest {
         CorrectionFields fields = fields();
         fields.inputPath("name");
 
-        assertThatThrownBy(() -> fields.inputPath("name")).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> fields.inputPath("name")).isInstanceOf(AdminDataInvalidException.class)
                 .hasMessage("지원하지 않거나 중복된 기본정보 항목입니다: name");
-        assertThatThrownBy(() -> fields.inputPath("viewCount")).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> fields.inputPath("viewCount")).isInstanceOf(AdminDataInvalidException.class)
                 .hasMessage("지원하지 않거나 중복된 기본정보 항목입니다: viewCount");
     }
 
@@ -57,14 +58,14 @@ class CorrectionFieldsTest {
             "receptionPlaces,  MISSING, receptionPlaces"
     })
     void 값이_없거나_모양이_다르면_거절한다(String field, ValueShape shape, String path) {
-        assertThatThrownBy(() -> fields().verifyReadable(field, shape)).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> fields().verifyReadable(field, shape)).isInstanceOf(AdminDataInvalidException.class)
                 .hasMessage("미확인 항목은 적용할 수 없습니다: " + path);
     }
 
     @Test
     void 미확인_경로의_항목은_값이_있어도_거절한다() {
         assertThatThrownBy(() -> fields("$.source").verifyReadable("originalUrl", ValueShape.SINGLE))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(AdminDataInvalidException.class)
                 .hasMessage("미확인 항목은 적용할 수 없습니다: source.originalUrl");
     }
 
@@ -99,10 +100,10 @@ class CorrectionFieldsTest {
                 "receptionPlaces", "목록 아님");
 
         assertThatThrownBy(() -> fields().merge(List.of("postedDate"), Map.of(), document))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("미확인 항목은 적용할 수 없습니다: announcement.postedDate");
+                .isInstanceOf(AdminDataInvalidException.class).hasMessage("미확인 항목은 적용할 수 없습니다: announcement.postedDate");
         assertThatThrownBy(() -> fields().merge(List.of("name"), Map.of(), document))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("미확인 항목은 적용할 수 없습니다: announcement.name");
+                .isInstanceOf(AdminDataInvalidException.class).hasMessage("미확인 항목은 적용할 수 없습니다: announcement.name");
         assertThatThrownBy(() -> fields().merge(List.of("receptionPlaces"), Map.of(), document))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("미확인 항목은 적용할 수 없습니다: receptionPlaces");
+                .isInstanceOf(AdminDataInvalidException.class).hasMessage("미확인 항목은 적용할 수 없습니다: receptionPlaces");
     }
 }

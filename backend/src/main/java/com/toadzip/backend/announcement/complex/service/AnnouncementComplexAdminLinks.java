@@ -9,6 +9,7 @@ import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import com.toadzip.backend.announcement.supply.repository.SupplyRowRepository;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
@@ -81,7 +82,7 @@ public class AnnouncementComplexAdminLinks {
             var chosen = deciding.stream().map(SupplySheetView.HousingType::housingComplexId).filter(Objects::nonNull)
                     .distinct().toList();
             if (chosen.size() > 1) {
-                throw new IllegalArgumentException(target.getSourceComplexName() + ": 공고문의 한 단지에 속한 주택형은 같은 단지로 연결하세요.");
+                throw new AdminDataInvalidException(target.getSourceComplexName() + ": 공고문의 한 단지에 속한 주택형은 같은 단지로 연결하세요.");
             }
             if (chosen.isEmpty()) { return; }
             var complex = complexes.findById(chosen.getFirst())
@@ -130,7 +131,7 @@ public class AnnouncementComplexAdminLinks {
             var target = type.announcementComplexId() == null
                     ? findOrCreate(announcement, own, type.complexName(), pdfComplexes)
                     : own.stream().filter(complex -> complex.getId().equals(type.announcementComplexId())).findFirst()
-                            .orElseThrow(() -> new IllegalArgumentException(type.name() + ": 이 공고의 공고 단지가 아닙니다."));
+                            .orElseThrow(() -> new AdminDataInvalidException(type.name() + ": 이 공고의 공고 단지가 아닙니다."));
             if (type.housingComplexId() != null && target.linkedComplex() == null
                     && !planned.contains(target.getId())) {
                 link(target, complexes.findById(type.housingComplexId()).orElseThrow(), List.of(), actor);
@@ -203,9 +204,9 @@ public class AnnouncementComplexAdminLinks {
     public void relink(Announcement announcement, long announcementComplexId, long housingComplexId, String actor) {
         var target = announcementComplexes.findById(announcementComplexId)
                 .filter(complex -> complex.getAnnouncement().getId().equals(announcement.getId()))
-                .orElseThrow(() -> new IllegalArgumentException("이 공고의 공고 단지가 아닙니다."));
+                .orElseThrow(() -> new AdminDataInvalidException("이 공고의 공고 단지가 아닙니다."));
         var complex = complexes.findById(housingComplexId)
-                .orElseThrow(() -> new IllegalArgumentException("연결할 단지가 없습니다."));
+                .orElseThrow(() -> new AdminDataInvalidException("연결할 단지가 없습니다."));
         var members = rows.findAllByAnnouncement(announcement).stream().filter(row -> !row.isAdminExcluded()
                 && row.getAnnouncementComplex() != null && row.getAnnouncementComplex().getId().equals(target.getId())).toList();
         boolean confirmOnly = target.linkedComplex() != null && target.linkedComplex().getId().equals(complex.getId());

@@ -4,6 +4,7 @@ import com.toadzip.backend.admin.dto.OperationsOverview;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionQueue;
 import com.toadzip.backend.correction.extraction.service.PdfExtractionQueueService;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.repository.ComplexSummaryQueryRepository;
 import com.toadzip.backend.ingest.failure.repository.IngestFailureReviewQueryRepository;
@@ -87,7 +88,7 @@ public class OperationsOverviewService {
 
     public OperationsOverview.Users users(int days) {
         if (days != 7 && days != 30) {
-            throw new IllegalArgumentException("기간은 7일 또는 30일이어야 합니다.");
+            throw new AdminDataInvalidException("기간은 7일 또는 30일이어야 합니다.");
         }
         Instant now = now();
         LocalDate today = today(now);

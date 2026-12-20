@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
@@ -54,7 +55,7 @@ class AnnouncementAdminConfirmationTest {
         assertThat(announcement.isApplicationScheduleReviewed()).isTrue();
         assertThat(announcement.getApplicationStartDate()).isEqualTo(START.plusDays(1));
         assertThatThrownBy(() -> announcement.reviseByAdmin(basics(START, END), FIXED_NOW))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("검증된 접수 일정은 일정 관리에서 수정해 주세요.");
+                .isInstanceOf(AdminDataInvalidException.class).hasMessage("검증된 접수 일정은 일정 관리에서 수정해 주세요.");
         assertThatCode(() -> announcement.reviseByAdmin(basics(START.plusDays(1), END.plusDays(1)), FIXED_NOW))
                 .doesNotThrowAnyException();
     }

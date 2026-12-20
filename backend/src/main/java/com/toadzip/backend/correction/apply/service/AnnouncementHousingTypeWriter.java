@@ -7,6 +7,7 @@ import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Housi
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.HousingTypeValue;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.TypeValues;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingType.AnnouncementValues;
 import com.toadzip.backend.housing.domain.ComplexHousingTypes;
@@ -186,16 +187,16 @@ class AnnouncementHousingTypeWriter {
         for (var value : values) {
             var type = planned.housingType(value.rowKey());
             if (type == null || !seen.add(value.rowKey())) {
-                throw new IllegalArgumentException("주택형 공고 값의 주택형이 없거나 중복입니다: " + value.rowKey());
+                throw new AdminDataInvalidException("주택형 공고 값의 주택형이 없거나 중복입니다: " + value.rowKey());
             }
             if (type.housingTypeId() == null && type.newHousingType() == null) {
-                throw new IllegalArgumentException(type.name() + ": 단지 주택형을 정한 주택형에만 공고 값을 반영합니다.");
+                throw new AdminDataInvalidException(type.name() + ": 단지 주택형을 정한 주택형에만 공고 값을 반영합니다.");
             }
             var addressed = new Target(value.rowKey(), type, type.housingTypeId(), type.newHousingType(), null);
             String typeKey = addressed.typeKey();
             // 한쪽만 바꾸면 공고 보증금과 마이홈 월 임대료가 섞인 채 공고문 출처로 남는다.
             if ((value.basicDeposit() == null) != (value.basicMonthlyRent() == null)) {
-                throw new IllegalArgumentException(type.name() + ": 기본 보증금과 월 임대료는 함께 보내야 합니다.");
+                throw new AdminDataInvalidException(type.name() + ": 기본 보증금과 월 임대료는 함께 보내야 합니다.");
             }
             var incoming = new AnnouncementValues(blankToNull(value.name()), value.supplyArea(), value.householdCount(),
                     value.basicDeposit(), value.basicMonthlyRent());

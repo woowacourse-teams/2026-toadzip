@@ -37,6 +37,7 @@ import com.toadzip.backend.announcement.supply.repository.SupplySheetViewQueryRe
 import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
 import com.toadzip.backend.correction.apply.service.SupplyCorrectionService;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
@@ -596,7 +597,7 @@ class LhAnnouncementRefinementIntegrationTest {
 
             assertThatThrownBy(() -> supplyCorrections.linkAnnouncementComplex(id, view.id(),
                     new SupplyCorrection.ComplexLinkRequest(before.snapshotToken(), other.getId()), "operator"))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("이 공고의 공고 단지가 아닙니다");
+                    .isInstanceOf(AdminDataInvalidException.class).hasMessageContaining("이 공고의 공고 단지가 아닙니다");
 
             var after = supplyCorrections.workspace(id);
             assertThat(after.agencyComplexes().getFirst().linkMethod()).isEqualTo("AUTO");

@@ -5,8 +5,6 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -26,8 +24,6 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.toadzip.backend.global.exception.ErrorResponse.ValidationError;
 
-// Exception까지 잡는 마지막 처리기다. 범위를 좁혀 먼저 처리할 Advice(AdminManagementValidationAdvice)가 앞서도록 가장 뒤에 둔다.
-@Order(Ordered.LOWEST_PRECEDENCE)
 @RestControllerAdvice
 public class GlobalExceptionAdvice {
 
