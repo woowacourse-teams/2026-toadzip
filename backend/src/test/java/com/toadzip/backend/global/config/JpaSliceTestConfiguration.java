@@ -3,8 +3,10 @@ package com.toadzip.backend.global.config;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
 import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.housing.map.repository.MapClusteringAggregateQueryRepository;
+import com.toadzip.backend.housing.map.repository.MapClusteringAggregateSqlBuilderImport;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import com.toadzip.backend.housing.repository.ComplexSummaryQueryRepository;
+import com.toadzip.backend.housing.repository.ComplexSummarySqlBuilderImport;
 import com.toadzip.backend.housing.repository.HousingComplexFilterPredicateBuilder;
 import com.toadzip.backend.ingest.collection.fixture.repository.CollectedSourceRows;
 import com.toadzip.backend.ingest.failure.repository.ExternalDataFailureStore;
@@ -28,8 +30,6 @@ import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.ImportSelector;
-import org.springframework.core.type.AnnotationMetadata;
 
 /**
  * {@link JpaSliceTest}가 함께 쓰는 빈 구성이다. 테스트마다 구성이 다르면 Spring이 컨텍스트를 새로 띄우므로 슬라이스에 필요한 운영 빈을
@@ -62,24 +62,13 @@ import org.springframework.core.type.AnnotationMetadata;
         LhAnnouncementCollectionPolicy.class,
         LhAnnouncementQualityStore.class,
         LhAnnouncementQualityService.class,
-        JpaSliceTestConfiguration.PackagePrivateBeans.class
+        MapClusteringAggregateSqlBuilderImport.class,
+        ComplexSummarySqlBuilderImport.class
 })
 public class JpaSliceTestConfiguration {
 
     @Bean
     TestClock testClock() {
         return new TestClock();
-    }
-
-    /** 패키지 밖에서 클래스로 참조할 수 없는 운영 빈은 이름으로 가져온다. */
-    static class PackagePrivateBeans implements ImportSelector {
-
-        @Override
-        public String[] selectImports(AnnotationMetadata importingClassMetadata) {
-            return new String[] {
-                    "com.toadzip.backend.housing.map.repository.MapClusteringAggregateSqlBuilder",
-                    "com.toadzip.backend.housing.repository.ComplexSummarySqlBuilder"
-            };
-        }
     }
 }
