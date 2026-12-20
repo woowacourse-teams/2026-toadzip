@@ -3,6 +3,7 @@ package com.toadzip.backend.housing.repository;
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import com.toadzip.backend.region.domain.RegionCode;
 import java.util.EnumSet;
@@ -55,7 +56,7 @@ public final class HousingComplexFilterPredicateBuilder {
             """;
 
     private static final String REPRESENTATIVE_STATUS =
-            ApplicationScheduleSql.status("representative", "housing_complex.id");
+            ApplicationScheduleSql.status("representative", ScheduleScope.complex("housing_complex.id"));
 
     private static final String ACTIVE_ANNOUNCEMENT_FILTER =
             " AND representative.announcement_id IS NOT NULL AND " + REPRESENTATIVE_STATUS + " = 'APPLYING'";

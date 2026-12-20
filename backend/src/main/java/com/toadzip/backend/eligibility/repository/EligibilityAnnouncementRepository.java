@@ -1,6 +1,7 @@
 package com.toadzip.backend.eligibility.repository;
 
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import com.toadzip.backend.eligibility.domain.EligibilityAvailability;
 import com.toadzip.backend.eligibility.exception.EligibilityNotFoundException;
 import java.sql.ResultSet;
@@ -109,7 +110,7 @@ public class EligibilityAnnouncementRepository {
                         FROM requested q JOIN newest n ON n.root_id = q.root_id
                         JOIN announcements a ON a.id = n.id
                         LEFT JOIN basic_comparison_rule_sets r ON r.announcement_id = a.id AND r.status = 'PUBLISHED'
-                        """.formatted(ApplicationScheduleSql.status("a", null)))
+                        """.formatted(ApplicationScheduleSql.status("a", ScheduleScope.wholeAnnouncement())))
                 .param("ids", announcementIds.toArray(Long[]::new))
                 .param("today", today)
                 .query((row, index) -> latest.put(row.getLong("requested_id"), new Latest(row.getLong("root_id"),
@@ -131,7 +132,7 @@ public class EligibilityAnnouncementRepository {
                             AND %s = 'APPLYING'
                         ORDER BY a.id LIMIT :limit
                         """
-                                .formatted(ApplicationScheduleSql.status("a", null)))
+                                .formatted(ApplicationScheduleSql.status("a", ScheduleScope.wholeAnnouncement())))
                 .param("after", afterId)
                 .param("today", now.atZone(SEOUL).toLocalDate())
                 .param("limit", batchSize)
@@ -145,7 +146,7 @@ public class EligibilityAnnouncementRepository {
     }
 
     public String applicationStatus(long announcementId, LocalDate today) {
-        return jdbc.sql("SELECT COALESCE(" + ApplicationScheduleSql.status("a", null)
+        return jdbc.sql("SELECT COALESCE(" + ApplicationScheduleSql.status("a", ScheduleScope.wholeAnnouncement())
                         + ", 'UNKNOWN') FROM announcements a WHERE a.id = :id")
                 .param("id", announcementId).param("today", today).query(String.class).single();
     }
@@ -165,7 +166,7 @@ public class EligibilityAnnouncementRepository {
                             AND NOT EXISTS (SELECT 1 FROM announcements next WHERE next.previous_announcement_id = a.id)
                             AND %s IN ('APPLYING', 'BEFORE_APPLICATION', 'CONDITIONAL')
                         ORDER BY c.root_id LIMIT :limit
-                        """.formatted(ApplicationScheduleSql.status("a", null)))
+                        """.formatted(ApplicationScheduleSql.status("a", ScheduleScope.wholeAnnouncement())))
                 .param("cursor", cursor).param("today", today).param("limit", limit).query(Long.class).list();
     }
 

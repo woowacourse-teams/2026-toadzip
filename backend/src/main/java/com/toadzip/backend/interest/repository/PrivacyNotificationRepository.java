@@ -1,6 +1,7 @@
 package com.toadzip.backend.interest.repository;
 
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import com.toadzip.backend.interest.domain.NotificationInterestOutcome;
 import com.toadzip.backend.interest.domain.NotificationSettingCommand;
 import com.toadzip.backend.interest.domain.NotificationSettingReceipt;
@@ -127,9 +128,9 @@ public class PrivacyNotificationRepository {
                 WHERE subscriptions.user_id = :userId AND subscriptions.active = true
                     AND subscriptions.expires_at > :now
                 ORDER BY subscriptions.target_type, subscriptions.target_id
-                """.formatted(ApplicationScheduleSql.status("announcement", null),
+                """.formatted(ApplicationScheduleSql.status("announcement", ScheduleScope.wholeAnnouncement()),
                         ApplicationScheduleSql.displayPeriodColumns("announcement"),
-                        ApplicationScheduleSql.displayPeriodJoin("announcement", null));
+                        ApplicationScheduleSql.displayPeriodJoin("announcement", ScheduleScope.wholeAnnouncement()));
         List<MemberNotificationSettingsResponse.Target> targets = JdbcClient.create(jdbcTemplate).sql(sql)
                 .param("userId", userId).param("now", Timestamp.from(now))
                 .param("today", LocalDate.ofInstant(now, ZoneId.of("Asia/Seoul")))

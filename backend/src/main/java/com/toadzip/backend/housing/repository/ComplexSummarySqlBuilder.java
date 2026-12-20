@@ -1,6 +1,7 @@
 package com.toadzip.backend.housing.repository;
 
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import com.toadzip.backend.housing.query.domain.ComplexSort;
 import com.toadzip.backend.housing.query.domain.MapBounds;
 import java.util.EnumSet;
@@ -87,7 +88,8 @@ final class ComplexSummarySqlBuilder {
             FROM %s housing_complex
             """
             + HousingComplexRepresentativeSql.LEFT_JOIN
-            + ApplicationScheduleSql.displayPeriodJoin("representative", "housing_complex.id") + """
+            + ApplicationScheduleSql.displayPeriodJoin("representative",
+                    ScheduleScope.complex("housing_complex.id")) + """
             %s
             WHERE housing_complex.admin_deleted = false
             """;
@@ -143,7 +145,7 @@ final class ComplexSummarySqlBuilder {
 
     private static String summaryQuery(String complexTable, String areaRangeJoin) {
         return SUMMARY_QUERY.formatted(
-                ApplicationScheduleSql.status("representative", "housing_complex.id"),
+                ApplicationScheduleSql.status("representative", ScheduleScope.complex("housing_complex.id")),
                 ApplicationScheduleSql.displayPeriodColumns("representative"), complexTable, areaRangeJoin);
     }
 

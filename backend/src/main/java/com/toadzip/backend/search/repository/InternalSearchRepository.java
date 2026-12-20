@@ -4,6 +4,7 @@ import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLi
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.domain.ClosedAnnouncementFollowUp;
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.search.domain.SearchSourceItem;
@@ -88,7 +89,7 @@ public class InternalSearchRepository {
                        ) AS longitude
                 FROM announcements announcement
                 WHERE
-                """.formatted(ApplicationScheduleSql.status("announcement", null),
+                """.formatted(ApplicationScheduleSql.status("announcement", ScheduleScope.wholeAnnouncement()),
                         ApplicationScheduleSql.phase("announcement"),
                         LINKS, LINKS, LINKS))
                 .append(LATEST_LEAF);
@@ -236,7 +237,8 @@ public class InternalSearchRepository {
     }
 
     private String announcementStatus(ApplicationStatus status) {
-        return ApplicationScheduleSql.status("announcement", null) + " = '" + status.name() + "'";
+        return ApplicationScheduleSql.status("announcement", ScheduleScope.wholeAnnouncement())
+                + " = '" + status.name() + "'";
     }
 
     private void addComplexAnnouncementFilter(
@@ -281,7 +283,8 @@ public class InternalSearchRepository {
     }
 
     private String complexStatus(ApplicationStatus status) {
-        return ApplicationScheduleSql.status("announcement", "complex.id") + " = '" + status.name() + "'";
+        return ApplicationScheduleSql.status("announcement", ScheduleScope.complex("complex.id"))
+                + " = '" + status.name() + "'";
     }
 
     private SearchSourceItem mapAnnouncement(ResultSet resultSet, int rowNumber) throws SQLException {

@@ -177,6 +177,23 @@ class VerifiedAnnouncementScheduleIntegrationTest {
     }
 
     @Test
+    void 읍면동으로_거르면_그_읍면동_단지의_일정으로_카드_필터를_계산한다() throws Exception {
+        Announcement announcement = announcement("2015122300020681");
+        HousingComplex confirmedComplex = complex(announcement, "11680", "1168010100");
+        HousingComplex conditionalComplex = complex(announcement, "11140", "1114010100");
+        scheduleService.replace(announcement.getId(), new VerifiedApplicationSchedulesRequest(List.of(
+                schedule(confirmedComplex.getId(), ApplicationScheduleState.CONFIRMED, 15),
+                schedule(conditionalComplex.getId(), ApplicationScheduleState.CONDITIONAL, 15))));
+
+        mvc.perform(get("/api/v1/announcements").param("regionCode", "1114010100")
+                        .param("applicationStatuses", "CONDITIONAL"))
+                .andExpect(jsonPath("$.data.items[0].announcementId").value(announcement.getId()));
+        mvc.perform(get("/api/v1/announcements").param("regionCode", "1114010100")
+                        .param("applicationStatuses", "APPLYING"))
+                .andExpect(jsonPath("$.data.items").isEmpty());
+    }
+
+    @Test
     void 단지별_접수기간과_Dday를_목록과_상세에서_같은_일정으로_표시한다() throws Exception {
         Announcement announcement = announcement("2015122300020681");
         HousingComplex earlyComplex = complex(announcement, "11140");
@@ -529,8 +546,12 @@ class VerifiedAnnouncementScheduleIntegrationTest {
     }
 
     private HousingComplex complex(Announcement announcement, String regionCode) {
+        return complex(announcement, regionCode, "1114010100");
+    }
+
+    private HousingComplex complex(Announcement announcement, String regionCode, String legalDongCode) {
         HousingComplex complex = HousingComplex.create("공식 일정 단지 " + regionCode, "review:" + regionCode,
-                RentalType.NATIONAL_RENTAL, Address.create("주소", "1114010100100010000", "1114010100", "11", regionCode,
+                RentalType.NATIONAL_RENTAL, Address.create("주소", "1114010100100010000", legalDongCode, "11", regionCode,
                         new BigDecimal("37.5"), new BigDecimal("127.0")),
                 100, AgencyCode.LH, LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, null);
         entityManager.persist(complex);
