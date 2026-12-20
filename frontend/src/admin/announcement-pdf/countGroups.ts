@@ -87,7 +87,7 @@ export function regroup(sheet: ExtractedSheet, regrouped: RegroupedQuota[] | und
     for (const cell of leaving.filter(member => mine.includes(member))) {
       const homes = read.filter(quota => quota.id !== target.id && quota.members.includes(cell))
       for (const home of homes) if (!next.get(home.id)!.includes(cell)) next.get(home.id)!.push(cell)
-      if (!homes.length && !everyoneCell(sheet, cell)) fresh.push(cell)
+      if (!homes.length && !workerEveryone(sheet, cell)) fresh.push(cell)
     }
   }
   const result = edits.filter(edit => edit.kind !== kind)
@@ -108,13 +108,18 @@ export function regroup(sheet: ExtractedSheet, regrouped: RegroupedQuota[] | und
   return result
 }
 
-const everyoneCell = (sheet: ExtractedSheet, cell: number) => addedEveryone(sheet.targets[sheet.cells[cell].target])
 /**
- * 묶음에서 빼 표와 저장에서 빠진 칸. 워커가 다른 칸을 묶으려고 더한 '전체' 칸(공고문에서 읽은 대상이 아니다)을 운영자가 묶음에서 빼
- * 지금 어느 모집·예비 묶음에도 없는 칸이다. 금액이 있는 칸은 빼지 않는다. 묶음에 다시 넣으면 돌아온다.
+ * 워커가 다른 칸을 묶으려고 더한 '전체' 칸. 워커는 대상 구분이 없는 칸에 이름을 '전체'로, 신청 조건은 비워 두며 이 이름은 공고문 칸에서
+ * 읽은 값이 아니다(시스템이 만든 '전체' 대상과 같은 기준). 다만 임대조건(금액)을 함께 읽은 칸은 공고문에서 읽은 대상으로 보아 빼지 않는다.
+ */
+const workerEveryone = (sheet: ExtractedSheet, cell: number) => addedEveryone(sheet.targets[sheet.cells[cell].target])
+  && !sheet.leaseTerms.some(lease => lease.members.includes(cell))
+/**
+ * 묶음에서 빼 표와 저장에서 빠진 칸. 워커가 다른 칸을 묶으려고 더한 '전체' 칸(workerEveryone)을 운영자가 묶음에서 빼
+ * 지금 어느 모집·예비 묶음에도 없는 칸이다. 묶음에 다시 넣으면 돌아온다.
  */
 export function droppedCell(sheet: ExtractedSheet, regrouped: RegroupedQuota[] | undefined, cell: number): boolean {
-  if (!regrouped?.length || !everyoneCell(sheet, cell) || sheet.leaseTerms.some(lease => lease.members.includes(cell))) return false
+  if (!regrouped?.length || !workerEveryone(sheet, cell)) return false
   return sheet.quotas.some(quota => quota.members.includes(cell))
     && !(['WINNER', 'RESERVE'] as const).some(kind => countGroups(sheet, regrouped, kind).some(group => group.members.includes(cell)))
 }

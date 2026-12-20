@@ -145,6 +145,19 @@ describe('수를 함께 쓰는 묶음 다시 묶기', () => {
     expect(moved.map(edit => [edit.id, edit.kind, edit.members, edit.input])).toEqual([['n5', 'RESERVE', [0], '3'], ['q0', 'WINNER', [1, 2], '?'], ['q2', 'WINNER', [3, 4, 5, 6, 7, 8, 0], '?']])
   })
 
+  it('임대조건이 있는 전체 칸은 공고문에서 읽은 대상으로 보아, 묶음에서 빼도 표와 저장에 남고 새 묶음으로 수를 묻는다', () => {
+    const { review, workspace } = yangsan()
+    // '전체' 칸(2)도 임대조건(금액)을 함께 읽었다면 워커가 묶으려고 더한 칸이 아니다.
+    const sheet = review.extraction.sheet
+    const leased = createReview({ ...review.extraction, sheet: { ...sheet, leaseTerms: sheet.leaseTerms.map(lease => ({ ...lease, members: [...lease.members, 2].sort((a, b) => a - b) })) } }, workspace, { 8: [] })
+    const dropped = regroupCells(leased, group(leased, 'q1'), [2], false)
+    expect(tableLines(dropped, [1], () => true).map(line => line.cells)).toEqual([[1], [2]])
+    expect(edits(dropped)).toEqual([['q1', [1], '5'], ['n0', [2], '']])
+    expect(() => assembledSheet(dropped, workspace)).toThrow(ReviewError)
+    const answered = { ...dropped, regrouped: dropped.regrouped!.map(edit => edit.id === 'n0' ? { ...edit, input: '2' } : edit) }
+    expect(assembledSheet(answered, workspace).targets.map(target => target.label)).toEqual(['신혼부부·한부모가족', '전체'])
+  })
+
   it('주택형 전체가 함께 쓰는 수를 표에서 고치면 주택형 모집수와 따로 그 수로 저장하고, 주택형 모집수 확인은 묻지 않는다', () => {
     const { review, workspace } = bupyeong(), groups = winners(review)
     expect(groupNumber(review, group(review, 'q0'), groups)).toMatchObject({ text: '77', cell: { field: 'count' } })
