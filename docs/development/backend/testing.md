@@ -66,15 +66,22 @@
 ## Spring 컨텍스트 재사용
 
 - 각 테스트 작업은 하나의 JVM에서 순차 실행한다. 클래스 수를 기준으로 JVM을 재시작하거나 기본 캐시 한도 32를 늘리지 않는다.
-- 같은 검증 환경은 프로필·속성·`@Import`·mock 구성을 맞춘다.
-  같은 빈을 대체하는 `@MockitoBean`·`@MockitoSpyBean`은 필드명·qualifier도 맞춘다. 이 차이도 캐시 키에 반영된다.
+- 애플리케이션 전체를 띄우는 통합 테스트는 `@SpringBootTest` 대신 `@IntegrationTest` 하나만 붙여 컨텍스트 하나를 나눠 쓴다.
+  테스트별 `@Import`·중첩 설정·필드 `@MockitoBean`을 두지 않고, 공용 설정은 `IntegrationTestConfiguration`에 추가한다.
+  보안 필터를 빼고 컨트롤러만 볼 때는 `addFilters = false` 대신 주입한 `WebApplicationContext`로 `MockMvcBuilders.webAppContextSetup`을 만든다.
+- 외부 시스템 경계(기관 API·첨부 서버·주소·위치 검색 클라이언트)는 `@IntegrationTest`의 공용 대역을 쓴다. 테스트는 이를 주입해 스텁하고,
+  스텁은 테스트가 끝나면 초기화된다. 내부 협력 객체를 공유 목적으로 mock으로 바꾸지 않는다.
+- 내부 빈의 실패·호출을 다뤄야 하면 다음 순서로 정한다. 실제 빈으로 검증할 수 있으면 대역을 빼고, 아니면 `@IntegrationTest`의
+  공용 `@MockitoSpyBean`에 타입을 추가해 `doReturn`·`doThrow` 형태로 스텁한다. 그래도 안 되면 그 구성을 쓰는 테스트끼리 별도 컨텍스트로 묶는다.
 - JPA slice는 `@DataJpaTest` 대신 `@JpaSliceTest` 하나만 붙여 컨텍스트 하나를 나눠 쓴다. 테스트별 `@Import`·중첩 설정을 두지 않고,
   필요한 운영 빈은 `JpaSliceTestConfiguration`에 추가한다. 운영 Flyway 스키마와 엔티티를 대조하는 LH 원천 저장 테스트는 `@LhStorageSchemaTest`를 쓴다.
 - 고정 시각은 Clock 빈을 바꾸지 않고 주입한 `TestClock`의 `fixAt`·`advance`로 정한다. 기본은 운영과 같은 서울 시스템 시각이며,
   테스트 메서드가 끝나면 `TestClockResetListener`가 기본값으로 되돌린다.
-- 실제 보안 필터, 기능 플래그, 독립 스키마가 다르면 별도 설정을 유지한다. 공유를 위해 mock을 늘리지 않는다.
+- 해가 없는 테스트 공통 값(가짜 키·URL, 요청 간격)은 `application-test.yml`에 둔다. 기동할 때 읽는 기능 플래그처럼 값마다 검증할 동작이
+  다르면 같은 값 조합을 쓰는 테스트끼리 합성 애너테이션으로 묶는다(`@AutomationEnabledIntegrationTest`, 운영 Flyway 스키마는 `@MigratedSchemaIntegrationTest`).
+- 실제 서버 포트, 다른 프로필, 보안 필터·DataSource를 바꾸는 테스트 전용 빈이 필요하면 별도 설정을 유지하고 그 이유를 클래스 주석에 남긴다.
 - `@DirtiesContext`를 사용할 때 재기동이 필요한 이유와 상태 복원 가능성을 확인한다. DB 데이터 정리는 롤백·명시적 정리를 우선한다.
-  실제 CSRF 쿠키 저장소의 상태 변경이나 삭제한 임시 스키마에 연결된 컨텍스트는 재사용 전에 복원이 필요하다.
+  `csrf()`로 바뀐 CSRF 저장소처럼 테스트가 바꾼 빈 상태는 `RealCsrfTokenRepository.restore`처럼 되돌려 재기동 없이 쓴다.
 - 느려졌을 때 아래 명령으로 측정한다. `missCount`는 캐시에서 찾지 못한 누적 횟수이며, 고유 설정 수나 클래스 수가 아니다.
   성공 실행의 기동 횟수와 함께 비교하고, `hitCount`는 테스트 수로 해석하지 않는다. 캐시 한도·`@DirtiesContext`도 확인한다.
   수동 `SpringApplicationBuilder` 재기동은 캐시 통계 밖이다. 기준은 [Spring 컨텍스트 캐시 문서](https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/ctx-management/caching.html)를 따른다.
@@ -87,8 +94,10 @@ LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_TEST_CONTEXT_CACHE=DEBUG \
 ## DB 격리
 
 - JPA·JDBC slice는 `@AutoConfigureTestDatabase(replace = NONE)`으로 실제 PostgreSQL을 사용한다. `@JpaSliceTest`가 이 설정을 포함한다.
-- JPA slice 컨텍스트는 한 번만 기동하므로 테이블이 다시 만들어지지 않고, 다른 테스트가 커밋한 행이 남아 있을 수 있다.
-  테이블 전체 조회 결과를 단언하는 테스트는 준비 단계에서 대상 테이블을 비운다. 자동 롤백 테스트는 테스트 트랜잭션 안에서 비워 롤백되게 한다.
+- 공용 통합·JPA slice 컨텍스트는 한 번만 기동하므로 테이블이 다시 만들어지지 않고, 다른 테스트가 커밋한 행이 남아 있을 수 있다.
+  공유 컨텍스트는 테이블을 비워 주지 않으므로 각 테스트가 자기 데이터를 정리한다. 테이블 전체 조회 결과나 건수를 단언하는 테스트는 준비 단계에서
+  대상 테이블을 비우고, 자동 롤백 테스트는 테스트 트랜잭션 안에서 비워 롤백되게 한다. 커밋한 행을 남기는 테스트는 끝난 뒤 정리한다.
+  메트릭 저장소처럼 컨텍스트에 누적되는 상태를 세는 테스트도 준비 단계에서 대상 값을 지운다.
 - SQL 마이그레이션은 `@JdbcTest`와 `@Transactional(propagation = NOT_SUPPORTED)`를 사용하고, 직접 만든 임시 스키마를 `finally`에서 정리한다.
 - 운영에 적용된 마이그레이션은 CI의 Flyway 검사가 수정을 막으므로, 그 SQL만 실행해 결과를 확인하는 테스트는 더 실패할 수 없다.
   이런 일회성 테스트는 해당 마이그레이션이 `main`에 병합되어 운영에 적용된 뒤 지운다.

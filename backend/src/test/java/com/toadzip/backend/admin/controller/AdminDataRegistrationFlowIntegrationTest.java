@@ -15,6 +15,8 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.repository.SupplyRowRepository;
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.RealCsrfTokenRepository;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.user.domain.User;
@@ -28,8 +30,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
@@ -37,8 +38,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -46,14 +45,11 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
-// This flow needs a fresh cookie repository after other tests use csrf().
-@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
+@IntegrationTest
 @Transactional
 class AdminDataRegistrationFlowIntegrationTest {
 
+    @Autowired private ApplicationContext context;
     @Autowired
     private MockMvc mockMvc;
 
@@ -80,6 +76,8 @@ class AdminDataRegistrationFlowIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        // 다른 테스트의 csrf()가 감싼 저장소를 되돌려 실제 CSRF 쿠키 저장소로 검증한다.
+        RealCsrfTokenRepository.restore(context);
         supplyRowRepository.deleteAll();
         announcementRepository.deleteAll();
         housingComplexRepository.deleteAll();

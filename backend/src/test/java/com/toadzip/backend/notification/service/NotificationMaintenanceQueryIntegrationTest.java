@@ -2,6 +2,7 @@ package com.toadzip.backend.notification.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.notification.repository.NotificationMaintenanceRepository;
 import java.sql.Connection;
 import java.sql.Timestamp;
@@ -13,16 +14,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
-import org.springframework.test.context.ActiveProfiles;
 
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 class NotificationMaintenanceQueryIntegrationTest {
 
     private static final Instant NOW = Instant.parse("2026-10-21T00:00:00Z");

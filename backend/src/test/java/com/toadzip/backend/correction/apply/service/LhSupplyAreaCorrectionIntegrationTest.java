@@ -15,6 +15,7 @@ import com.toadzip.backend.announcement.supply.dto.SupplySheetInput;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection;
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -49,20 +50,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * LH 공고 정제로 만든 공고의 공급표 보정. LH 공급 원천 행은 공급표에 쓰지 않고, 관리자가 공고문으로 쓴 공급표의 주택형·칸·모집수를
  * 보정이 고친다. 정본을 확정한 공고는 재정제가 공급표와 기본 정보를 덮지 않는다.
  */
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@ActiveProfiles("test")
+@IntegrationTest
 @ExtendWith(IngestExecutionExtension.class)
 @WithMockUser(username = "operator", roles = "ADMIN")
 class LhSupplyAreaCorrectionIntegrationTest {
@@ -84,8 +81,8 @@ class LhSupplyAreaCorrectionIntegrationTest {
     @Autowired private AnnouncementRepository announcements;
     @Autowired private JdbcClient jdbc;
     @Autowired private ObjectMapper json;
-    @MockitoSpyBean private NotificationOutboxRepository outbox;
-    @MockitoSpyBean private LhScheduleAttachmentWriter scheduleWriter;
+    @Autowired private NotificationOutboxRepository outbox;
+    @Autowired private LhScheduleAttachmentWriter scheduleWriter;
 
     private final List<Entry> catalogEntries = new ArrayList<>();
     private boolean comparisonTables;

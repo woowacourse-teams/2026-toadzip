@@ -16,6 +16,7 @@ import com.toadzip.backend.correction.automation.dto.AutoRunStatus;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.PublicationMode;
 import com.toadzip.backend.correction.extraction.service.PdfAutoExtractionScheduler;
 import com.toadzip.backend.correction.publication.service.PdfPublicationFixture;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import com.toadzip.backend.ingest.pipeline.service.AnnouncementAutoCollectionScheduler;
@@ -26,21 +27,17 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.TestPropertySource;
 
 /** 환경 변수 기본값은 꺼짐이다. 관리자가 DB에 남긴 값이 서버를 다시 띄우지 않고 다음 주기의 스케줄러에 반영되는지 본다. 자동 수집이 같은 값을 읽어 켜지는 것은 AnnouncementAutoCollectionSchedulerIntegrationTest가 본다. */
-@SpringBootTest(properties = {
+@IntegrationTest
+// 기동할 때 읽는 환경 변수 기본값(자동 실행 꺼짐·공개 방식·동시 작업 상한)을 검증하므로 이 값으로 띄운 컨텍스트를 따로 쓴다.
+@TestPropertySource(properties = {
         "announcement.auto-run.enabled=false",
         "announcement.pdf-publication.mode=SHADOW",
-        "announcement.pdf-auto-extraction.initial-delay=PT24H",
         "announcement.pdf-auto-extraction.max-in-flight=3"
 })
-@ActiveProfiles("test")
-@Import(PdfPublicationFixture.class)
 class AutoRunSettingIntegrationTest {
     @Autowired private PdfAutoExtractionScheduler scheduler;
     @Autowired private AnnouncementAutoCollectionScheduler collectionScheduler;
@@ -49,7 +46,7 @@ class AutoRunSettingIntegrationTest {
     @Autowired private PdfPublicationFixture fixture;
     @Autowired private AnnouncementRepository announcements;
     @Autowired private JdbcClient jdbc;
-    @MockitoBean private AnnouncementAttachmentClient client;
+    @Autowired private AnnouncementAttachmentClient client;
 
     @BeforeEach
     void setUp() throws IOException {

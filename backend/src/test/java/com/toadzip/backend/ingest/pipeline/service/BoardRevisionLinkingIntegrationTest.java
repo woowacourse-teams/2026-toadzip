@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures.Row;
 import com.toadzip.backend.ingest.collection.fixture.ShAnnouncementFixtures;
@@ -30,17 +31,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 게시판 정정공고를 원공고에 잇는 규칙을 GH 실행 전체로 확인한다. SH는 같은 연결기를 다른 이름 규칙으로 쓴다. */
-@SpringBootTest(properties = {"ingest.gh.request-interval=0s", "ingest.gh.lookback-days=0",
-        "ingest.sh.request-interval=0s", "ingest.sh.lookback-days=0"})
-@ActiveProfiles("test")
+@IntegrationTest
 class BoardRevisionLinkingIntegrationTest {
 
     private static final String TITLE = "다산 국민임대 예비입주자 모집공고";
@@ -49,9 +46,9 @@ class BoardRevisionLinkingIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private AnnouncementRepository announcements;
     @Autowired private PlatformTransactionManager transactionManager;
-    @MockitoBean private GhAnnouncementExternalRepository external;
-    @MockitoBean private ShAnnouncementExternalRepository shExternal;
-    @MockitoBean(name = "dataPipelineExecutor") private Executor executor;
+    @Autowired private GhAnnouncementExternalRepository external;
+    @Autowired private ShAnnouncementExternalRepository shExternal;
+    @Autowired @Qualifier("dataPipelineExecutor") private Executor executor;
     private final AtomicReference<Runnable> task = new AtomicReference<>();
 
     @BeforeEach

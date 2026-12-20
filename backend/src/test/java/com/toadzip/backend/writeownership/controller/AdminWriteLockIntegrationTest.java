@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
@@ -30,13 +31,10 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.MockMvc;
@@ -51,9 +49,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * 관리자 쓰기 API는 수집·정제가 쓰기 잠금을 쥐고 있으면 핸들러 본문에서 409로 거부하고, 서비스 예외로 끝나도 잠금을 놓아야 한다.
  * 잠금은 mock이 아니라 실제 {@link WriteOwnershipLock}이다.
  */
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 // 품질 비교 원천·확인 테이블은 JPA 엔티티가 없어 테스트 스키마에 없으므로 마이그레이션으로 만든다.
 @Sql("/db/migration/V20261016_01__quality_comparison_workflow.sql")

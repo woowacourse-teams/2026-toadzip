@@ -11,6 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
@@ -31,18 +32,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentMatcher;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 증분 수집은 정제까지 마친 뒤 공고목록 행이 바뀐 공고와 아직 마치지 못한 공고만 받는다. */
 @ExtendWith(IngestExecutionExtension.class)
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@ActiveProfiles("test")
+@IntegrationTest
 class LhIncrementalCollectionIntegrationTest {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
@@ -52,8 +48,8 @@ class LhIncrementalCollectionIntegrationTest {
     @Autowired private LhCatalogStorageFixtures catalogStore;
     @Autowired private JdbcClient jdbc;
     @Autowired private LhAnnouncementRefinementService refinement;
-    @MockitoBean private LhAnnouncementQueryApiRepository externalRepository;
-    @MockitoSpyBean private LhAnnouncementRefiner refiner;
+    @Autowired private LhAnnouncementQueryApiRepository externalRepository;
+    @Autowired private LhAnnouncementRefiner refiner;
 
     @BeforeEach
     void setUp() {

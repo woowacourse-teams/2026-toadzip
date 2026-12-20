@@ -13,6 +13,7 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures;
@@ -54,10 +55,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -65,10 +63,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 어떻게 되는지는 같아야 한다. 기관 정제를 하나로 합치는 리팩터링이 이 규칙을 바꾸지 않았는지 지킨다.
  */
 @ExtendWith(IngestExecutionExtension.class)
-@SpringBootTest(properties = {
-        "ingest.sh.request-interval=0s", "ingest.sh.lookback-days=0",
-        "ingest.gh.request-interval=0s", "ingest.gh.lookback-days=0"})
-@ActiveProfiles("test")
+@IntegrationTest
 class AgencyAnnouncementRefinementContractTest {
 
     private static final String ORIGINAL_NAME = "다산 행복주택 입주자 모집";
@@ -88,8 +83,8 @@ class AgencyAnnouncementRefinementContractTest {
     @Autowired private BoardRefinementSource<GhAnnouncementSource> ghRefiner;
     @Autowired @Qualifier("ghAnnouncementCollection") private BoardAnnouncementCollection ghCollection;
     @Autowired private GhAnnouncementSourceRepository ghSources;
-    @MockitoBean private ShAnnouncementExternalRepository shExternal;
-    @MockitoBean private GhAnnouncementExternalRepository ghExternal;
+    @Autowired private ShAnnouncementExternalRepository shExternal;
+    @Autowired private GhAnnouncementExternalRepository ghExternal;
 
     private AnnouncementStateChanges states;
 

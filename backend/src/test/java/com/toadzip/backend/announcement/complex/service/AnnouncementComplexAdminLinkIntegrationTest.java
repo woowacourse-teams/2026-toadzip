@@ -2,8 +2,8 @@ package com.toadzip.backend.announcement.complex.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -19,6 +19,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeFixtures;
@@ -34,11 +35,7 @@ import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -50,9 +47,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** PDF·공급 보정에서 단지를 정하면 공고 단지가 관리자 연결이 되고, 정제를 기다리지 않고 그 공고 단지의 주택형에 반영된다. */
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 @Sql("/db/migration/V20261016_01__quality_comparison_workflow.sql")
 class AnnouncementComplexAdminLinkIntegrationTest {
@@ -60,7 +55,7 @@ class AnnouncementComplexAdminLinkIntegrationTest {
     @Autowired private ObjectMapper json;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
-    @MockitoBean private WriteOwnershipService ownership;
+    @Autowired private WriteOwnershipService ownership;
 
     private static final Instant AUTO_LINKED_AT = Instant.parse("2026-01-01T00:00:00Z");
 
@@ -74,8 +69,8 @@ class AnnouncementComplexAdminLinkIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        when(ownership.acquire()).thenAnswer(call ->
-                mock(WriteOwnershipService.Execution.class));
+        doAnswer(call ->
+                mock(WriteOwnershipService.Execution.class)).when(ownership).acquire();
         var fixtures = new NotificationFixtures(entities, jdbc);
         announcement = fixtures.announcement();
         autoComplex = fixtures.complex("11140", "1114010100");

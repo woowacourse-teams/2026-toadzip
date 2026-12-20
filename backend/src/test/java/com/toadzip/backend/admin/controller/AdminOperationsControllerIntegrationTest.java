@@ -14,6 +14,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionJob;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionSource;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -32,12 +33,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.hamcrest.Matchers;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,9 +48,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class AdminOperationsControllerIntegrationTest {
 
@@ -59,6 +56,12 @@ class AdminOperationsControllerIntegrationTest {
     @Autowired private EntityManager entities;
     @Autowired private JdbcClient jdbc;
     @Autowired private Clock clock;
+
+    @BeforeEach
+    void setUp() {
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 회원이 남아 가입 집계에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        jdbc.sql("TRUNCATE users CASCADE").update();
+    }
 
     @Test
     void 관리자는_빈_단지_집계를_실제_0건으로_조회한다() throws Exception {

@@ -1,32 +1,26 @@
 package com.toadzip.backend.interest.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class AdminNotificationManagementIntegrationTest {
 
@@ -34,11 +28,11 @@ class AdminNotificationManagementIntegrationTest {
     private static final Instant NOW = Instant.parse("2026-10-13T00:00:00Z");
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcClient jdbc;
-    @MockitoBean private Clock clock;
+    @Autowired private TestClock clock;
 
     @BeforeEach
     void 집계_기준시각을_고정한다() {
-        when(clock.instant()).thenReturn(NOW);
+        clock.fixAt(NOW);
     }
 
     @Test

@@ -5,10 +5,12 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -26,6 +28,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.ComplexHousingTypes;
@@ -53,13 +56,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -75,9 +74,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 공급 보정 작업대(/supply-corrections). 작업실은 공고 공급표 보기를 주고, 보정 요청은 공급표 전체를 보내며 요청에 없는 개체는 지운다.
  * 픽스처는 옛 공급행·공급대상을 만들고 DB 동기화가 공급표를 만든다.
  */
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 @Sql("/db/migration/V20261016_01__quality_comparison_workflow.sql")
 class SupplyCorrectionIntegrationTest {
@@ -86,13 +83,15 @@ class SupplyCorrectionIntegrationTest {
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private QualityComparisonService comparisons;
-    @MockitoBean private WriteOwnershipService ownership;
-    @MockitoBean private JusoAddressClient juso;
+    @Autowired private WriteOwnershipService ownership;
+    @Autowired private JusoAddressClient juso;
 
     @BeforeEach
-    void lease() {
-        when(ownership.acquire()).thenAnswer(call ->
-                mock(WriteOwnershipService.Execution.class));
+    void setUp() {
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 행이 남아 결과에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        jdbc.update("TRUNCATE announcements, admin_data_changes CASCADE");
+        doAnswer(call ->
+                mock(WriteOwnershipService.Execution.class)).when(ownership).acquire();
     }
 
     @Test
@@ -571,7 +570,7 @@ class SupplyCorrectionIntegrationTest {
     void 수집_정제가_실행_중이면_공급_검토_기록을_INGEST_ALREADY_RUNNING_충돌로_거부하고_저장하지_않는다() throws Exception {
         var row = fixture(); long id = row.getAnnouncement().getId();
         var review = reviewRequest(id, "row:" + row.getId(), "householdCount");
-        when(ownership.acquire()).thenThrow(new WriteOwnershipUnavailableException("다른 데이터 수집·정제 작업이 이미 실행 중입니다."));
+        doThrow(new WriteOwnershipUnavailableException("다른 데이터 수집·정제 작업이 이미 실행 중입니다.")).when(ownership).acquire();
 
         mvc.perform(post(root(id) + "/reviews").with(user("reviewer").roles("ADMIN")).with(csrf())
                         .contentType("application/json").content(json.writeValueAsString(review)))
@@ -911,7 +910,7 @@ class SupplyCorrectionIntegrationTest {
                 "서울특별시 중구 태평로1가 757", "1114010100", "111403100001", false, 385, 0, false, 757, 0);
         var nextLot = new JusoAddress("서울특별시 중구 " + road + " 387",
                 "서울특별시 중구 태평로1가 757-1", "1114010100", "111403100001", false, 387, 0, false, 757, 1);
-        when(juso.search("서울특별시 중구 태평로1가 757", 5)).thenReturn(List.of(nextLot, exact));
+        doReturn(List.of(nextLot, exact)).when(juso).search("서울특별시 중구 태평로1가 757", 5);
 
         resolution(id, null, "서울특별시 중구 태평로1가 757")
                 .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(2))
@@ -921,18 +920,18 @@ class SupplyCorrectionIntegrationTest {
         // 필지 하나를 찾았는데 그곳에 등록된 단지가 없으면 새 단지가 필요하다.
         var emptyParcel = new JusoAddress("서울특별시 중구 빈" + road + " 3",
                 "서울특별시 중구 태평로1가 763", "1114010100", "111403100002", false, 3, 0, false, 763, 0);
-        when(juso.search("서울특별시 중구 태평로1가 763", 5)).thenReturn(List.of(emptyParcel));
+        doReturn(List.of(emptyParcel)).when(juso).search("서울특별시 중구 태평로1가 763", 5);
         resolution(id, null, "서울특별시 중구 태평로1가 763")
                 .andExpect(jsonPath("$.data.complexes[0].outcome").value("NEW"));
         // 적은 번지와 같은 필지가 없으면(757-1만 나옴) 찾지 않는다. 번지 없는 동 단위 주소는 검색하지 않는다.
         // 한 곳을 정해 찾아보지 못했으니 새 단지라고 하지 않고 이름으로 찾게 한다(아래 모든 경우가 같다).
-        when(juso.search("서울특별시 중구 태평로1가 758", 5)).thenReturn(List.of(nextLot));
+        doReturn(List.of(nextLot)).when(juso).search("서울특별시 중구 태평로1가 758", 5);
         resolution(id, null, "서울특별시 중구 태평로1가 758")
                 .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0))
                 .andExpect(jsonPath("$.data.complexes[0].outcome").value("CHOOSE"));
         // 주소 검색을 쓸 수 없으면 찾지 않고 관리자가 고르게 둔다.
-        when(juso.search("서울특별시 중구 태평로1가 759", 5)).thenThrow(
-                new AddressLookupException("주소 검색을 사용할 수 없습니다.", true));
+        doThrow(
+                new AddressLookupException("주소 검색을 사용할 수 없습니다.", true)).when(juso).search("서울특별시 중구 태평로1가 759", 5);
         resolution(id, null, "서울특별시 중구 태평로1가 759")
                 .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0))
                 .andExpect(jsonPath("$.data.complexes[0].outcome").value("CHOOSE"))
@@ -946,11 +945,10 @@ class SupplyCorrectionIntegrationTest {
                 "서울특별시 중구 태평로1가 761", "1114010100", "111403100001", false, 385, 0, false, 761, 0);
         var sameLotOtherDong2 = new JusoAddress("서울특별시 중구 " + road + " 1",
                 "서울특별시 중구 태평로1가 761", "1114010300", "111403100001", false, 1, 0, false, 761, 0);
-        when(juso.search("서울특별시 중구 태평로1가 760", 5)).thenReturn(List.of(otherDong, mountain));
-        when(juso.search("서울특별시 중구 태평로1가 761", 5)).thenReturn(List.of(sameLotOtherDong, sameLotOtherDong2));
+        doReturn(List.of(otherDong, mountain)).when(juso).search("서울특별시 중구 태평로1가 760", 5);
+        doReturn(List.of(sameLotOtherDong, sameLotOtherDong2)).when(juso).search("서울특별시 중구 태평로1가 761", 5);
         // 점검 중 응답처럼 클라이언트가 감싸지 않는 실패도 찾지 않음으로 끝난다.
-        when(juso.search("서울특별시 중구 태평로1가 762", 5))
-                .thenThrow(new RestClientException("응답 형식 오류"));
+        doThrow(new RestClientException("응답 형식 오류")).when(juso).search("서울특별시 중구 태평로1가 762", 5);
         for (String address : List.of("서울특별시 중구 태평로1가 760", "서울특별시 중구 태평로1가 761", "서울특별시 중구 태평로1가 762",
                 "서울특별시 중구 태평로1가")) {
             resolution(id, null, address).andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0))

@@ -1,40 +1,34 @@
 package com.toadzip.backend.interest.controller;
 
-import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Clock;
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class AdminNotificationInsightsIntegrationTest {
 
     private static final String ENDPOINT = "/api/admin/notification-subscriptions";
     @Autowired private MockMvc mvc;
     @Autowired private JdbcClient jdbc;
-    @MockitoBean private Clock clock;
+    @Autowired private TestClock clock;
 
     @BeforeEach
     void 기준시각을_고정한다() {
-        when(clock.instant()).thenReturn(Instant.parse("2026-10-14T00:00:00Z"));
+        clock.fixAt(Instant.parse("2026-10-14T00:00:00Z"));
     }
 
     @Test

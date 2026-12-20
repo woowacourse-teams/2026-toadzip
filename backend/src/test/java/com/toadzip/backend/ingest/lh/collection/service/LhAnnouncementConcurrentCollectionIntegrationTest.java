@@ -8,6 +8,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhAnnouncementCatalogSourceFixtures;
@@ -33,16 +34,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(IngestExecutionExtension.class)
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@ActiveProfiles("test")
+@IntegrationTest
 class LhAnnouncementConcurrentCollectionIntegrationTest {
 
     @Autowired
@@ -76,7 +73,7 @@ class LhAnnouncementConcurrentCollectionIntegrationTest {
     @Autowired
     private MeterRegistry meterRegistry;
 
-    @MockitoBean
+    @Autowired
     private LhAnnouncementQueryApiRepository externalRepository;
 
     @BeforeEach
@@ -94,6 +91,13 @@ class LhAnnouncementConcurrentCollectionIntegrationTest {
         details.deleteAllInBatch();
         failures.deleteAllInBatch();
         catalog.deleteAllInBatch();
+        // 공용 컨텍스트의 메트릭 저장소에는 다른 테스트가 남긴 수집 횟수가 쌓여 있다. 호출할 때마다 찾아 쓰는 수집 메트릭만 지워
+        // 이 테스트가 센 횟수만 보게 한다. 기동 때 한 번 등록하는 게이지는 지우면 다시 생기지 않으므로 남긴다.
+        meterRegistry.getMeters().stream()
+                .filter(meter -> meter.getId().getName().startsWith("ingest.announcement.")
+                        || meter.getId().getName().equals("ingest.external.request"))
+                .toList()
+                .forEach(meterRegistry::remove);
     }
 
     @Test

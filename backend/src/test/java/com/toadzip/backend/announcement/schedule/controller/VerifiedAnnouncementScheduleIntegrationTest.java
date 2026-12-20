@@ -24,6 +24,8 @@ import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -32,36 +34,39 @@ import com.toadzip.backend.ingest.lh.revision.dto.VerifiedLhRevisionRequest;
 import com.toadzip.backend.ingest.lh.revision.service.VerifiedLhRevisionService;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc(addFilters = false)
-@ActiveProfiles("test")
-@Import(VerifiedAnnouncementScheduleIntegrationTest.FixedClock.class)
+@IntegrationTest
 @Transactional
 class VerifiedAnnouncementScheduleIntegrationTest {
 
-    @Autowired private MockMvc mvc;
+    @Autowired private TestClock clock;
+    @Autowired private WebApplicationContext context;
+    private MockMvc mvc;
     @Autowired private AnnouncementRepository announcements;
     @Autowired private VerifiedApplicationScheduleService scheduleService;
     @Autowired private VerifiedLhRevisionService revisionService;
     @Autowired private EntityManager entityManager;
+
+    @BeforeEach
+    void setUp() {
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 행이 남아 결과에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        entityManager.createNativeQuery("TRUNCATE announcements, housing_complexes CASCADE").executeUpdate();
+        // 보안 필터를 빼고 컨트롤러만 확인한다. 필터 설정이 다른 컨텍스트를 새로 띄우지 않도록 공용 컨텍스트로 만든다.
+        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        clock.fixAt(Instant.parse("2026-09-15T02:00:00Z"), ZoneId.of("Asia/Seoul"));
+    }
 
     @Test
     void 조건부_후순위_날짜를_일반_접수중과_구분하고_공식_종료시각을_제공한다() throws Exception {
@@ -512,14 +517,5 @@ class VerifiedAnnouncementScheduleIntegrationTest {
                 .winnerAnnouncementDate(LocalDate.of(2026, 12, 31))
                 .originalUrl("https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=" + panId)
                 .build());
-    }
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class FixedClock {
-        @Bean
-        @Primary
-        Clock clock() {
-            return Clock.fixed(Instant.parse("2026-09-15T02:00:00Z"), ZoneId.of("Asia/Seoul"));
-        }
     }
 }

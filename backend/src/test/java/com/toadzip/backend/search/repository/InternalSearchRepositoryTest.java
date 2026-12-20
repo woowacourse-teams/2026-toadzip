@@ -32,6 +32,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -43,6 +44,12 @@ class InternalSearchRepositoryTest {
 
     @Autowired
     private InternalSearchRepository repository;
+
+    @BeforeEach
+    void setUp() {
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 행이 남아 결과에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        entityManager.createNativeQuery("TRUNCATE announcements, housing_complexes CASCADE").executeUpdate();
+    }
 
     @Test
     void 모든_단어를_포함하는_최신_정정과_취소_공고만_검색한다() {

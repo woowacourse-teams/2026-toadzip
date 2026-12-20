@@ -37,6 +37,7 @@ import com.toadzip.backend.announcement.supply.repository.SupplySheetViewQueryRe
 import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
 import com.toadzip.backend.correction.apply.service.SupplyCorrectionService;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -76,17 +77,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@ActiveProfiles("test")
+@IntegrationTest
 @ExtendWith(IngestExecutionExtension.class)
 /**
  * LH 정제는 공고와 기관 준비 단지를 만들고 공고 공급표(정본)와 접수처는 쓰지 않는다(공급정보와 접수처는 공고문 PDF에서만 읽는다).
@@ -113,9 +110,9 @@ class LhAnnouncementRefinementIntegrationTest {
     @Autowired private JdbcClient jdbc;
     @Autowired private AnnouncementSupplies supplies;
     @Autowired private EntityManager entities;
-    @MockitoSpyBean private NotificationOutboxRepository outbox;
-    @MockitoSpyBean private LhScheduleAttachmentWriter scheduleWriter;
-    @MockitoSpyBean private LhAnnouncementComplexLinker complexLinker;
+    @Autowired private NotificationOutboxRepository outbox;
+    @Autowired private LhScheduleAttachmentWriter scheduleWriter;
+    @Autowired private LhAnnouncementComplexLinker complexLinker;
 
     private final List<Entry> catalogEntries = new ArrayList<>();
     private HousingComplex complex;

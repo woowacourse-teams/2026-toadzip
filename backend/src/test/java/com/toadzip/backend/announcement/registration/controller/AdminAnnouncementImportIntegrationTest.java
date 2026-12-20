@@ -15,6 +15,7 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementScheduleRepository;
 import com.toadzip.backend.announcement.service.AnnouncementQueryService;
 import com.toadzip.backend.announcement.supply.repository.SupplyRowRepository;
+import com.toadzip.backend.global.config.AutomationEnabledIntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -26,21 +27,15 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-@SpringBootTest(properties = {"spring.main.web-application-type=servlet",
-        "app.notification.publisher-enabled=true", "app.notification.activation-at=2026-01-01T00:00:00Z"})
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@AutomationEnabledIntegrationTest
 class AdminAnnouncementImportIntegrationTest {
 
     private static final String ENDPOINT = "/api/admin/announcement-imports";

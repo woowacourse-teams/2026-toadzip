@@ -2,6 +2,7 @@ package com.toadzip.backend.ingest.lh.enrichment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -25,12 +26,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 
 @ExtendWith(IngestExecutionExtension.class)
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 class LhHousingTypeHouseholdEnrichmentServiceTest {
 
     @Autowired

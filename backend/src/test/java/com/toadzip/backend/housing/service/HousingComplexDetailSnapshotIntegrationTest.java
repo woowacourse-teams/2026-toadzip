@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doAnswer;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -21,23 +22,22 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@ActiveProfiles("test")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@IntegrationTest
 class HousingComplexDetailSnapshotIntegrationTest {
 
     private static final String ORIGINAL_COMPLEX_NAME = "변경 전 단지";
 
     private static final String ORIGINAL_HOUSING_TYPE_NAME = "변경 전 주택형";
+
+    @Autowired
+    private JdbcClient jdbc;
 
     @Autowired
     private EntityManager entityManager;
@@ -48,8 +48,14 @@ class HousingComplexDetailSnapshotIntegrationTest {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    @MockitoSpyBean
+    @Autowired
     private ComplexDetailQueryRepository detailRepository;
+
+    @AfterEach
+    void cleanUp() {
+        // 별도 트랜잭션으로 커밋한 단지가 공용 컨텍스트의 다른 테스트에 남지 않게 지운다.
+        jdbc.sql("TRUNCATE housing_complexes CASCADE").update();
+    }
 
     @Test
     void 상세를_조립하는_동안_데이터가_변경되어도_한_시점의_값만_반환한다() throws Exception {

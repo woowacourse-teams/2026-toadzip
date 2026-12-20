@@ -22,6 +22,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Lease;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Quota;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Target;
 import com.toadzip.backend.announcement.supply.domain.SupplyTargetGroup;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeFixtures;
@@ -34,16 +35,13 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 공급표 쓰기 진입점이 draft 그대로 공급표를 쓰고, 다시 써도 ID를 지키며, 공개 상세가 그 공급표를 읽는지 본다.
  */
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class SupplySheetStoreIntegrationTest {
 

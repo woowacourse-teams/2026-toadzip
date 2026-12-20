@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.interest.domain.NotificationEventSource;
 import com.toadzip.backend.interest.domain.NotificationEventType;
 import com.toadzip.backend.interest.domain.NotificationInterestOutcome;
@@ -19,44 +21,36 @@ import com.toadzip.backend.interest.service.NotificationSettingsService;
 import com.toadzip.backend.interest.repository.NotificationSubscriptionRepository;
 import com.toadzip.backend.privacy.domain.PrivacyRetentionPolicy;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest
-@ActiveProfiles("test")
-@Import(NotificationInterestOutcomeIntegrationTest.ClockConfiguration.class)
+@IntegrationTest
 class NotificationInterestOutcomeIntegrationTest {
+
+    private static final ZoneId UTC = ZoneId.of("UTC");
 
     @Autowired private NotificationSettingsService service;
     @Autowired private NotificationSubscriptionRepository subscriptions;
     @Autowired private PrivacyNotificationRetentionRepository retention;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private TransactionTemplate transactions;
-    @Autowired private NotificationClock clock;
+    @Autowired private TestClock clock;
     private long userId;
 
     @BeforeEach
     void member() {
-        clock.set(Instant.parse("2026-10-09T09:00:00Z"));
+        clock.fixAt(Instant.parse("2026-10-09T09:00:00Z"), UTC);
         userId = jdbc.queryForObject("""
                 INSERT INTO users(login_identifier, email, created_at) VALUES (?, 'retained@example.com', ?)
                 RETURNING id
@@ -77,7 +71,7 @@ class NotificationInterestOutcomeIntegrationTest {
     void 이미_활성인_설정과_명령_재시도는_신청기간을_연장하지_않는다() {
         NotificationSettingsRequest original = request(0, NotificationEventType.CONFIRMED, "11");
         NotificationSettingsResponse first = service.change(userId, original);
-        clock.set(clock.instant().plusSeconds(3600));
+        clock.fixAt(clock.instant().plusSeconds(3600), UTC);
         NotificationSettingsResponse already = service.change(
                 userId, request(1, NotificationEventType.CONFIRMED, "11"));
         assertEquals(NotificationInterestOutcome.ALREADY_ACTIVE, already.outcome());
@@ -101,7 +95,7 @@ class NotificationInterestOutcomeIntegrationTest {
         service.change(userId, cancelled);
         service.change(userId, request(3, NotificationEventType.CANCELLED, "11"));
         service.change(userId, request(4, NotificationEventType.CONFIRMED, "11"));
-        clock.set(Instant.parse("2026-10-09T15:00:00Z"));
+        clock.fixAt(Instant.parse("2026-10-09T15:00:00Z"), UTC);
         service.change(userId, request(5, NotificationEventType.CONFIRMED, "26"));
         assertEquals(2L, jdbc.queryForObject("SELECT activations FROM notification_daily_activity WHERE day='2026-10-09'", Long.class));
         assertEquals(1L, jdbc.queryForObject("SELECT cancellations FROM notification_daily_activity WHERE day='2026-10-09'", Long.class));
@@ -153,9 +147,9 @@ class NotificationInterestOutcomeIntegrationTest {
     void 만료_정각부터_조회에서_제외하고_재신청은_새기간을_갖는다() {
         NotificationSettingsResponse first = service.change(userId, request(0, NotificationEventType.CONFIRMED, "11"));
         Instant expiry = first.currentTarget().expiresAt();
-        clock.set(expiry.minusNanos(1000));
+        clock.fixAt(expiry.minusNanos(1000), UTC);
         assertEquals(1, service.current(userId).targets().size());
-        clock.set(expiry);
+        clock.fixAt(expiry, UTC);
         assertTrue(service.current(userId).targets().isEmpty());
         NotificationSettingsResponse renewed = service.change(
                 userId, request(1, NotificationEventType.CONFIRMED, "11"));
@@ -167,10 +161,10 @@ class NotificationInterestOutcomeIntegrationTest {
     @Test
     void 취소_재시도는_파기시각을_미루지_않는다() {
         service.change(userId, request(0, NotificationEventType.CONFIRMED, "11"));
-        clock.set(clock.instant().plusSeconds(100));
+        clock.fixAt(clock.instant().plusSeconds(100), UTC);
         service.change(userId, request(1, NotificationEventType.CANCELLED, "11"));
         Instant due = purgeAfter();
-        clock.set(clock.instant().plusSeconds(100));
+        clock.fixAt(clock.instant().plusSeconds(100), UTC);
         assertEquals(NotificationInterestOutcome.UNCHANGED,
                 service.change(userId, request(2, NotificationEventType.CANCELLED, "11")).outcome());
         assertEquals(due, purgeAfter());
@@ -180,7 +174,7 @@ class NotificationInterestOutcomeIntegrationTest {
     void 만료된_설정_취소는_만료시각기준의_파기예정을_유지한다() {
         NotificationSettingsResponse first = service.change(userId, request(0, NotificationEventType.CONFIRMED, "11"));
         Instant due = purgeAfter();
-        clock.set(first.currentTarget().expiresAt().plusSeconds(10));
+        clock.fixAt(first.currentTarget().expiresAt().plusSeconds(10), UTC);
         assertEquals(NotificationInterestOutcome.UNCHANGED,
                 service.change(userId, request(1, NotificationEventType.CANCELLED, "11")).outcome());
         assertEquals(due, purgeAfter());
@@ -234,10 +228,10 @@ class NotificationInterestOutcomeIntegrationTest {
         service.change(userId, original);
         service.change(userId, request(1, NotificationEventType.CANCELLED, "11"));
         Instant due = purgeAfter();
-        clock.set(due.minusNanos(1000));
+        clock.fixAt(due.minusNanos(1000), UTC);
         transactions.executeWithoutResult(status -> retention.purgeChunk(clock.instant(), 500));
         assertEquals(1, settingCount());
-        clock.set(due);
+        clock.fixAt(due, UTC);
         transactions.executeWithoutResult(status -> retention.purgeChunk(clock.instant(), 500));
         assertEquals(0, settingCount());
         assertEquals(0, eventCount());
@@ -254,7 +248,7 @@ class NotificationInterestOutcomeIntegrationTest {
         service.change(userId, request(0, NotificationEventType.CONFIRMED, "11"));
         service.change(userId, request(1, NotificationEventType.CANCELLED, "11"));
         Instant oldDue = purgeAfter();
-        clock.set(oldDue);
+        clock.fixAt(oldDue, UTC);
         service.change(userId, request(2, NotificationEventType.CONFIRMED, "11"));
         transactions.executeWithoutResult(status -> retention.purgeChunk(clock.instant(), 500));
         assertEquals(1, settingCount());
@@ -265,7 +259,7 @@ class NotificationInterestOutcomeIntegrationTest {
     void 실패한_파기청크는_모두_롤백하고_다음실행에서_재시도한다() {
         service.change(userId, request(0, NotificationEventType.CONFIRMED, "11"));
         service.change(userId, request(1, NotificationEventType.CANCELLED, "11"));
-        clock.set(purgeAfter());
+        clock.fixAt(purgeAfter(), UTC);
         jdbc.execute("""
                 CREATE FUNCTION test_notification_purge_failure() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN RAISE EXCEPTION 'simulated retention failure'; END $$
@@ -292,7 +286,7 @@ class NotificationInterestOutcomeIntegrationTest {
     void 두_파기실행이_겹쳐도_안전하게_삭제한다() throws Exception {
         service.change(userId, request(0, NotificationEventType.CONFIRMED, "11"));
         service.change(userId, request(1, NotificationEventType.CANCELLED, "11"));
-        clock.set(purgeAfter());
+        clock.fixAt(purgeAfter(), UTC);
         try (var executor = Executors.newFixedThreadPool(2)) {
             var first = executor.submit(() -> transactions.execute(
                     status -> retention.purgeChunk(clock.instant(), 500)));
@@ -308,7 +302,7 @@ class NotificationInterestOutcomeIntegrationTest {
     void 재신청이_회원잠금을_보유하면_파기는_건너뛰고_새설정을_보존한다() throws Exception {
         service.change(userId, request(0, NotificationEventType.CONFIRMED, "11"));
         service.change(userId, request(1, NotificationEventType.CANCELLED, "11"));
-        clock.set(purgeAfter());
+        clock.fixAt(purgeAfter(), UTC);
         CountDownLatch changed = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         try (var executor = Executors.newSingleThreadExecutor()) {
@@ -342,7 +336,7 @@ class NotificationInterestOutcomeIntegrationTest {
     void 업무이력을_90일후_삭제해도_활성설정의_신청안내는_남는다() {
         NotificationSettingsRequest original = request(0, NotificationEventType.CONFIRMED, "11");
         NotificationSettingsResponse first = service.change(userId, original);
-        clock.set(clock.instant().plus(PrivacyRetentionPolicy.NOTIFICATION_EVENT_RETENTION));
+        clock.fixAt(clock.instant().plus(PrivacyRetentionPolicy.NOTIFICATION_EVENT_RETENTION), UTC);
         transactions.executeWithoutResult(status -> retention.purgeChunk(clock.instant(), 500));
         assertEquals(0, eventCount());
         assertEquals(1, service.current(userId).targets().size());
@@ -388,7 +382,7 @@ class NotificationInterestOutcomeIntegrationTest {
     void 기존업무의_재신청은_고지메타와_무관하게_실제만료시각을_갱신한다() {
         NotificationSettingsResponse first = service.change(userId, request(0, NotificationEventType.CONFIRMED, "11"));
         Instant originalPurgeAfter = purgeAfter();
-        clock.set(first.currentTarget().expiresAt().plusSeconds(1));
+        clock.fixAt(first.currentTarget().expiresAt().plusSeconds(1), UTC);
         subscriptions.activateForMember(userId, NotificationTargetType.REGION, "11", clock.instant());
         Instant businessExpiry = jdbc.queryForObject("""
                 SELECT expires_at FROM notification_subscriptions WHERE user_id = ?
@@ -396,7 +390,7 @@ class NotificationInterestOutcomeIntegrationTest {
 
         assertEquals(businessExpiry, service.current(userId).targets().getFirst().expiresAt());
         assertEquals(originalPurgeAfter, purgeAfter());
-        clock.set(originalPurgeAfter);
+        clock.fixAt(originalPurgeAfter, UTC);
         transactions.executeWithoutResult(status -> retention.purgeChunk(clock.instant(), 500));
 
         assertEquals(0, settingCount());
@@ -437,20 +431,5 @@ class NotificationInterestOutcomeIntegrationTest {
     private int eventCount() {
         return jdbc.queryForObject("SELECT count(*) FROM privacy_notification_receipts WHERE user_id = ?",
                 Integer.class, userId);
-    }
-
-    @TestConfiguration
-    static class ClockConfiguration {
-        @Bean @Primary NotificationClock notificationClock() {
-            return new NotificationClock();
-        }
-    }
-
-    static class NotificationClock extends Clock {
-        private final AtomicReference<Instant> current = new AtomicReference<>(Instant.EPOCH);
-        void set(Instant value) { current.set(value); }
-        @Override public ZoneId getZone() { return ZoneId.of("UTC"); }
-        @Override public Clock withZone(ZoneId zone) { return Clock.fixed(instant(), zone); }
-        @Override public Instant instant() { return current.get(); }
     }
 }

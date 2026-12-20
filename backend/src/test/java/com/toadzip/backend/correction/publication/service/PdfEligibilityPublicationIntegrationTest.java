@@ -24,7 +24,7 @@ import com.toadzip.backend.correction.apply.service.AnnouncementCorrectionApplyS
 import com.toadzip.backend.correction.apply.service.AnnouncementJsonCorrectionService;
 import com.toadzip.backend.correction.publication.repository.PdfPublicationDecisions;
 import com.toadzip.backend.correction.publication.service.PdfPublicationFixture.Candidate;
-import com.toadzip.backend.global.config.PostgresTestDatabases;
+import com.toadzip.backend.global.config.MigratedSchemaIntegrationTest;
 import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -35,20 +35,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.ApplicationContextInitializer;
-import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.annotation.Import;
-import org.springframework.core.env.MapPropertySource;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
@@ -58,19 +49,11 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * 자동 공개는 공고와 신청자격을 한 트랜잭션에서 함께 공개한다. 신청자격 저장·공개가 JDBC 전용 테이블과 함수를 쓰므로 실제 Flyway 스키마에서 확인한다.
  */
-@SpringBootTest(properties = {
-        "spring.jpa.hibernate.ddl-auto=validate",
-        "spring.flyway.enabled=true",
-        "announcement.auto-run.enabled=true",
-        "announcement.pdf-publication.mode=APPLY",
-        "announcement.pdf-auto-extraction.initial-delay=PT24H",
-        "spring.main.web-application-type=servlet"
-})
-@ActiveProfiles("test")
-@AutoConfigureMockMvc
+@MigratedSchemaIntegrationTest
+// 자동 공개는 기동할 때 공개 방식을 읽는다. 이 값을 켠 채 신청자격 테스트와 컨텍스트를 합치면 신청자격 테스트가 실패해 따로 띄운다.
+// 이 클래스만 쓰는 컨텍스트라 끝나면 닫아 컨텍스트 캐시와 DB 연결을 비운다.
+@TestPropertySource(properties = {"announcement.auto-run.enabled=true", "announcement.pdf-publication.mode=APPLY"})
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@ContextConfiguration(initializers = PdfEligibilityPublicationIntegrationTest.SchemaInitializer.class)
-@Import(PdfPublicationFixture.class)
 class PdfEligibilityPublicationIntegrationTest {
 
     @Autowired private PdfPublicationScheduler publication;
@@ -82,9 +65,9 @@ class PdfEligibilityPublicationIntegrationTest {
     @Autowired private ObjectMapper json;
     @Autowired private JdbcClient jdbc;
     @Autowired private MockMvc mvc;
-    @MockitoBean private AnnouncementAttachmentClient client;
+    @Autowired private AnnouncementAttachmentClient client;
     /** 신청자격 공개 중의 실제 DB 호출 지점에서 일시 오류를 일으키는 데 쓴다. */
-    @MockitoSpyBean private PdfPublicationDecisions decisions;
+    @Autowired private PdfPublicationDecisions decisions;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -483,13 +466,5 @@ class PdfEligibilityPublicationIntegrationTest {
                 SELECT id, status, revision, version, content::text AS content, updated_at, published_at
                 FROM basic_comparison_rule_sets WHERE announcement_id = ? ORDER BY id
                 """).param(notice.getId()).query().listOfRows();
-    }
-
-    static class SchemaInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
-        @Override
-        public void initialize(ConfigurableApplicationContext context) {
-            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("pdfPublicationTestDatabase",
-                    Map.of("spring.datasource.url", PostgresTestDatabases.migratedPrimaryUrl("pdfpublication_"))));
-        }
     }
 }

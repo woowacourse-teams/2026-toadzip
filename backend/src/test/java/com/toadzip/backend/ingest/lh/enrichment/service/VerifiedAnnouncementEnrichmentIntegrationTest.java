@@ -15,6 +15,7 @@ import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationS
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.lh.refinement.service.LhScheduleAttachmentWriter;
 import com.toadzip.backend.ingest.lh.translation.LhAnnouncementEnrichmentMapper;
@@ -26,12 +27,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class VerifiedAnnouncementEnrichmentIntegrationTest {
 

@@ -3,8 +3,9 @@ package com.toadzip.backend.location.service;
 import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doReturn;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -21,12 +22,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 class AddressLookupRegisteredComplexIntegrationTest {
 
     private static final JusoAddress DONGTAN = new JusoAddress("경기도 화성시 동탄대로1길 96", "경기도 화성시 오산동 914",
@@ -34,7 +31,7 @@ class AddressLookupRegisteredComplexIntegrationTest {
 
     @Autowired private AddressLookupService service;
     @Autowired private HousingComplexRepository complexes;
-    @MockitoBean private JusoAddressClient client;
+    @Autowired private JusoAddressClient client;
 
     @AfterEach
     void cleanUp() {
@@ -51,8 +48,8 @@ class AddressLookupRegisteredComplexIntegrationTest {
         HousingComplex trashed = save("휴지통", "경기도 화성시 동탄대로1길 96", "4159711100109170000");
         trashed.moveToTrash(FIXED_NOW);
         complexes.save(trashed);
-        when(client.search("동탄대로1길 96", 5)).thenReturn(List.of(DONGTAN));
-        when(client.coordinate(any())).thenReturn(Optional.empty());
+        doReturn(List.of(DONGTAN)).when(client).search("동탄대로1길 96", 5);
+        doReturn(Optional.empty()).when(client).coordinate(any());
 
         List<RegisteredComplex> registered = service.lookup("동탄대로1길 96").getFirst().registeredComplexes();
 
@@ -66,8 +63,8 @@ class AddressLookupRegisteredComplexIntegrationTest {
         HousingComplex sourceLot = save("원천 필지", "경기도 화성시 다른로 2", "4159011100109990000");
         save("다른 시도", "서울특별시 중구 동탄대로1길 96", "1114010100100010000");
         save("다른 법정동 원천", "경기도 화성시 다른로 3", "4159099900100010000");
-        when(client.search("동탄대로1길 96", 5)).thenReturn(List.of(DONGTAN));
-        when(client.coordinate(any())).thenReturn(Optional.empty());
+        doReturn(List.of(DONGTAN)).when(client).search("동탄대로1길 96", 5);
+        doReturn(Optional.empty()).when(client).coordinate(any());
 
         List<RegisteredComplex> withSource = service.lookup("동탄대로1길 96", "4159011100109990000").getFirst().registeredComplexes();
         List<RegisteredComplex> otherDong = service.lookup("동탄대로1길 96", "4159099900100010000").getFirst().registeredComplexes();

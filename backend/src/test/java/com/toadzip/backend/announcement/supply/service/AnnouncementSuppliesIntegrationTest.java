@@ -15,6 +15,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.supply.domain.SupplySheet;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft;
 import com.toadzip.backend.announcement.supply.repository.SupplySheetStore;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -24,16 +25,13 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 공급 읽기 입구: 정본을 확정한 공고는 공고 공급표(정본)를 보이고, 확정하기 전 공고는 보일 공급이 없다(기관 API의 공급 값은 쓰지 않는다).
  * 확정은 정본 행이 있는지가 아니라 확정 시각으로 정한다. 정본 행을 다 지운 확정 공고도 확정 전으로 돌아가지 않는다.
  */
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class AnnouncementSuppliesIntegrationTest {
 

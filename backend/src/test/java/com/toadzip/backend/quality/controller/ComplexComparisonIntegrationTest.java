@@ -1,8 +1,9 @@
 package com.toadzip.backend.quality.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -32,11 +34,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,9 +42,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class ComplexComparisonIntegrationTest {
     @Autowired private MockMvc mvc;
@@ -55,12 +51,12 @@ class ComplexComparisonIntegrationTest {
     @Autowired private EntityManager entityManager;
     @Autowired private MyHomeComplexSourceFixtures sources;
     @Autowired private MyHomeComplexLinkRepository mappingLinks;
-    @MockitoBean private WriteOwnershipService ownership;
+    @Autowired private WriteOwnershipService ownership;
 
     @BeforeEach
     void pipelineLease() {
-        when(ownership.acquire()).thenAnswer(invocation -> mock(
-                WriteOwnershipService.Execution.class));
+        doAnswer(invocation -> mock(
+                WriteOwnershipService.Execution.class)).when(ownership).acquire();
     }
 
     @Test
@@ -83,8 +79,8 @@ class ComplexComparisonIntegrationTest {
     void 수집_정제가_실행_중이면_단지_수정을_INGEST_ALREADY_RUNNING_충돌로_거부한다() throws Exception {
         long id = complex();
         JsonNode before = comparison(id);
-        when(ownership.acquire()).thenThrow(
-                new WriteOwnershipUnavailableException("다른 데이터 수집·정제 작업이 이미 실행 중입니다."));
+        doThrow(
+                new WriteOwnershipUnavailableException("다른 데이터 수집·정제 작업이 이미 실행 중입니다.")).when(ownership).acquire();
         var data = before.get("current").deepCopy();
         ((ObjectNode) data).put("totalHouseholdCount", 120);
 

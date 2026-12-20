@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionService;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionStateService;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineRunner;
@@ -27,18 +28,15 @@ import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(properties = "ingest.service-key=test-service-key")
-@ActiveProfiles("test")
+@IntegrationTest
 @Import(WriteOwnershipIntegrationTest.ProbeConfiguration.class)
 class WriteOwnershipIntegrationTest {
 
@@ -49,8 +47,8 @@ class WriteOwnershipIntegrationTest {
     @Autowired private LhHouseholdEnrichmentFailureRepository sourceRepository;
     @Autowired private ProbeWriter probeWriter;
     @Autowired private PausingWriter pausingWriter;
-    @MockitoBean private DataPipelineRunner runner;
-    @MockitoBean(name = "dataPipelineExecutor") private Executor executor;
+    @Autowired private DataPipelineRunner runner;
+    @Autowired @Qualifier("dataPipelineExecutor") private Executor executor;
 
     @Test
     void 잠금_세션을_잃은_실행의_원천_변경을_거절하고_실패로_남긴다() {

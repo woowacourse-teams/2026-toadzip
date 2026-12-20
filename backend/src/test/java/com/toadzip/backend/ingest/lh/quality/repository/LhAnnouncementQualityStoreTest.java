@@ -48,7 +48,12 @@ class LhAnnouncementQualityStoreTest {
     private TestClock clock;
 
     @BeforeEach
-    void fixClock() {
+    void setUp() {
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 행이 남아 결과에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        jdbc.sql("""
+                TRUNCATE announcements, lh_announcement_catalog_entries, lh_announcement_query_sources,
+                    lh_announcement_detail_rows, source_collection_records, myhome_announcement_source_rows CASCADE
+                """).update();
         clock.fixAt(OBSERVED_AT, ZoneOffset.UTC);
     }
 

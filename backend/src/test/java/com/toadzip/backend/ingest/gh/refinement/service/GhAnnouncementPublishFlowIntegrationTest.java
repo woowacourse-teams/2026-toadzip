@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.gh.refinement.service;
 
+import com.toadzip.backend.global.config.AutomationEnabledIntegrationTest;
 import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSource;
 import com.toadzip.backend.ingest.refinement.service.BoardAnnouncementRefinementService;
@@ -40,14 +41,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.context.jdbc.Sql.ExecutionPhase;
 import org.springframework.test.util.AopTestUtils;
@@ -58,11 +54,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** GH 원천이 정제·관리자 단지 확인·PDF 보정 공개를 거쳐 사용자에게 나가는 흐름과, 그 뒤 재정제가 관리자 작업을 덮지 않는지 본다. */
-@SpringBootTest(properties = {"spring.main.web-application-type=servlet", "ingest.gh.request-interval=0s",
-        "ingest.gh.lookback-days=0", "app.notification.publisher-enabled=true",
-        "app.notification.activation-at=2026-01-01T00:00:00Z"})
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@AutomationEnabledIntegrationTest
 // 트랜잭션 없이 커밋하는 테스트라, 보정 화면이 쓰는 품질 비교 표를 만든 뒤 지워 다른 테스트의 같은 스크립트와 겹치지 않게 한다.
 @Sql("/db/migration/V20261016_01__quality_comparison_workflow.sql")
 @Sql(statements = {"DROP TABLE IF EXISTS admin_comparison_checks", "DROP TABLE IF EXISTS admin_comparison_sources"},
@@ -81,8 +73,8 @@ class GhAnnouncementPublishFlowIntegrationTest {
     @Autowired private GhAnnouncementSourceRepository sources;
     @Autowired private ExternalDataCollectionFailureRepository failures;
     @Autowired private HousingComplexRepository complexes;
-    @MockitoBean private GhAnnouncementExternalRepository externalRepository;
-    @MockitoSpyBean private NotificationOutboxRepository outbox;
+    @Autowired private GhAnnouncementExternalRepository externalRepository;
+    @Autowired private NotificationOutboxRepository outbox;
 
     @BeforeEach
     void housingTypeDetails() {

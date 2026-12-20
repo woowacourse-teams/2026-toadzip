@@ -2,6 +2,7 @@ package com.toadzip.backend.privacy.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.privacy.service.PrivacyNotificationRetentionService;
 import com.toadzip.backend.privacy.service.PrivacyRetentionService;
 import com.toadzip.backend.privacy.service.UserRegistrationRetentionService;
@@ -21,14 +22,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 class PrivacyRetentionConcurrencyIntegrationTest {
 
     private static final Instant NOW = Instant.parse("2026-10-27T00:00:00Z");

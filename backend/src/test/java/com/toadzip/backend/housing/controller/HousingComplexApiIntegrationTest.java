@@ -28,6 +28,8 @@ import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.BasicRentalCondition;
@@ -40,7 +42,6 @@ import com.toadzip.backend.housing.query.domain.ComplexSort;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -61,23 +62,13 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
-@Import(HousingComplexApiIntegrationTest.FixedClockConfiguration.class)
 class HousingComplexApiIntegrationTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 27);
@@ -100,6 +91,7 @@ class HousingComplexApiIntegrationTest {
 
     private static final int MAX_FILTERED_LIST_PAGES = 10;
 
+    @Autowired private TestClock clock;
     @Autowired
     private EntityManager entityManager;
 
@@ -136,6 +128,7 @@ class HousingComplexApiIntegrationTest {
 
     @BeforeEach
     void setUpFixture() {
+        clock.fixAt(Instant.parse("2026-08-26T15:00:00Z"), ZoneId.of("Asia/Seoul"));
         boundaryComplex = persistComplex("남서 경계 단지", SOUTH_WEST_LATITUDE, SOUTH_WEST_LONGITUDE);
         sameDateComplex = persistComplex("동일 게시일 단지", "37.450000", "126.850000");
         insideComplex = persistComplex("경계 안 단지", "37.500000", "126.900000");
@@ -1665,18 +1658,5 @@ class HousingComplexApiIntegrationTest {
         }
         new SupplySheetSeed(entityManager).target(supplyRow, target, "신청 조건", 5, 5, new BigDecimal(deposit),
                 new BigDecimal(monthlyRent), convertedDeposit, displayOrder);
-    }
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class FixedClockConfiguration {
-
-        @Bean
-        @Primary
-        Clock fixedSeoulClock() {
-            return Clock.fixed(
-                    Instant.parse("2026-08-26T15:00:00Z"),
-                    ZoneId.of("Asia/Seoul")
-            );
-        }
     }
 }

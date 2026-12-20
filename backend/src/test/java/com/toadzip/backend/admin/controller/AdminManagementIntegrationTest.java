@@ -13,6 +13,7 @@ import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.user.domain.User;
@@ -28,20 +29,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class AdminManagementIntegrationTest {
 
@@ -54,13 +49,13 @@ class AdminManagementIntegrationTest {
         return memberRepository.saveAndFlush(member).getId().toString();
     }
 
-    @MockitoBean
+    @Autowired
     private WriteOwnershipService ownership;
 
     @BeforeEach
     void isolateOwnershipFromTestTransaction() {
-        Mockito.when(ownership.acquire()).thenAnswer(invocation -> Mockito.mock(
-                WriteOwnershipService.Execution.class));
+        Mockito.doAnswer(invocation -> Mockito.mock(
+                WriteOwnershipService.Execution.class)).when(ownership).acquire();
     }
 
     @Autowired private MockMvc mvc;

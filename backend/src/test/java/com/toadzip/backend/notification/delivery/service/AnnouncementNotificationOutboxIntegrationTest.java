@@ -4,21 +4,19 @@ import static com.toadzip.backend.announcement.domain.AnnouncementFixture.announ
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 class AnnouncementNotificationOutboxIntegrationTest {
     @Autowired private NotificationOutboxRepository outbox;
     @Autowired private JdbcTemplate jdbc;
