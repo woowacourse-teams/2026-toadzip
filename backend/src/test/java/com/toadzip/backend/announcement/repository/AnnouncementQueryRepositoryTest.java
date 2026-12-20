@@ -24,8 +24,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.supply.repository.SupplyRowRepository;
-import com.toadzip.backend.global.config.ClockConfig;
-import com.toadzip.backend.global.config.JpaAuditingConfig;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -46,17 +45,10 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
-@DataJpaTest(showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
-@Import({ClockConfig.class, JpaAuditingConfig.class, AnnouncementSearchRepository.class})
+@JpaSliceTest
 class AnnouncementQueryRepositoryTest {
 
     @PersistenceContext
@@ -97,6 +89,8 @@ class AnnouncementQueryRepositoryTest {
 
     @BeforeEach
     void setUp() {
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 공고가 남아 조회 결과에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        entityManager.createNativeQuery("TRUNCATE announcements CASCADE").executeUpdate();
         originalAnnouncement = persist(createAnnouncement(
                 "original",
                 null,

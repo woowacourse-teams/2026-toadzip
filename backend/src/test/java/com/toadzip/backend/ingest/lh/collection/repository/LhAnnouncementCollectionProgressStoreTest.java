@@ -2,6 +2,7 @@ package com.toadzip.backend.ingest.lh.collection.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
 import java.sql.Timestamp;
@@ -12,16 +13,9 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 
-@Import(LhAnnouncementCollectedAtReader.class)
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
+@JpaSliceTest
 class LhAnnouncementCollectionProgressStoreTest {
 
     private static final Instant COMPLETED_AT = Instant.parse("2026-08-25T10:00:00Z");

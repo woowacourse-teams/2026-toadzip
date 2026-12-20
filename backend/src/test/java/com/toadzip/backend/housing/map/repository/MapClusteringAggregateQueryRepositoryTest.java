@@ -2,8 +2,7 @@ package com.toadzip.backend.housing.map.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.toadzip.backend.global.config.ClockConfig;
-import com.toadzip.backend.global.config.JpaAuditingConfig;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -11,9 +10,7 @@ import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.map.domain.MapClusteringGroupKey;
 import com.toadzip.backend.housing.map.domain.MapClusteringRegionAssignment;
 import com.toadzip.backend.housing.repository.HousingComplexFilterCondition;
-import com.toadzip.backend.housing.repository.HousingComplexFilterPredicateBuilder;
 import com.toadzip.backend.region.domain.RegionCode;
-import com.toadzip.backend.region.repository.CsvRegionCodeResolver;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -21,20 +18,8 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
-@Import({ClockConfig.class, JpaAuditingConfig.class,
-        MapClusteringAggregateQueryRepository.class,
-        MapClusteringAggregateSqlBuilder.class,
-        HousingComplexFilterPredicateBuilder.class,
-        CsvRegionCodeResolver.class
-})
+@JpaSliceTest
 class MapClusteringAggregateQueryRepositoryTest {
 
     private static final MapClusteringGroupKey SEONGNAM_GROUP_KEY =

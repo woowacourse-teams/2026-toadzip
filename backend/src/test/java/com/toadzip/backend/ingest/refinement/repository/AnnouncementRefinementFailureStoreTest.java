@@ -7,7 +7,7 @@ import static com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinemen
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import com.toadzip.backend.global.config.ClockConfig;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailure;
 import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailureReason;
@@ -18,18 +18,11 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-@DataJpaTest(showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({AnnouncementRefinementFailureStore.class, ClockConfig.class})
+@JpaSliceTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@ActiveProfiles("test")
 class AnnouncementRefinementFailureStoreTest {
 
     private static final Instant OCCURRED_AT = Instant.parse("2026-11-16T00:00:00Z");

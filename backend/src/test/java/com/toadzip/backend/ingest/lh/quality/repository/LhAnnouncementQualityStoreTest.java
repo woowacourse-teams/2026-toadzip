@@ -4,47 +4,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
-import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
+import com.toadzip.backend.global.config.JpaSliceTest;
+import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.fixture.repository.CollectedSourceRows;
-import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogSourceReader;
-import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementWindowProperties;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
-import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectedAtReader;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectionProgressStore;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver;
-import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionPolicy;
 import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse;
 import com.toadzip.backend.ingest.lh.quality.service.LhAnnouncementQualityService;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
-@EnableConfigurationProperties(LhAnnouncementWindowProperties.class)
-@Import({CollectedSourceRows.class,
-        LhAnnouncementCatalogSourceReader.class,
-        LhAnnouncementQualityStore.class, LhAnnouncementQualityService.class, AnnouncementSupplies.class,
-        LhAnnouncementCollectedAtReader.class,
-        LhAnnouncementCollectionProgressStore.class, LhAnnouncementCollectionCandidateResolver.class,
-        LhAnnouncementCollectionPolicy.class,
-        LhAnnouncementQualityStoreTest.TimeConfiguration.class})
+@JpaSliceTest
 class LhAnnouncementQualityStoreTest {
 
     private static final Instant OBSERVED_AT = Instant.parse("2026-09-28T09:00:00Z");
@@ -63,6 +43,14 @@ class LhAnnouncementQualityStoreTest {
 
     @Autowired
     private CollectedSourceRows fixtures;
+
+    @Autowired
+    private TestClock clock;
+
+    @BeforeEach
+    void fixClock() {
+        clock.fixAt(OBSERVED_AT, ZoneOffset.UTC);
+    }
 
     @Test
     void 수집_기록과_제품_충족률을_서로_다른_분모로_집계한다() {
@@ -243,14 +231,6 @@ class LhAnnouncementQualityStoreTest {
 
     private LhAnnouncementRequest request(String panId) {
         return new LhAnnouncementRequest(panId, "03", "06", "07", "062");
-    }
-
-    @TestConfiguration
-    static class TimeConfiguration {
-        @Bean
-        Clock clock() {
-            return Clock.fixed(OBSERVED_AT, ZoneOffset.UTC);
-        }
     }
 
     private long row(long announcementId, long complexId, String typeName) {

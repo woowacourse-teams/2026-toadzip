@@ -6,8 +6,10 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.toadzip.backend.global.config.TestClock;
+import com.toadzip.backend.ingest.lh.collection.LhStorageSchemaTest;
+import com.toadzip.backend.ingest.lh.collection.LhStorageSchemaTestConfiguration;
 import com.toadzip.backend.ingest.collection.history.domain.CollectionStatus;
-import com.toadzip.backend.ingest.collection.history.domain.SourceCollectionRecord;
 import com.toadzip.backend.ingest.collection.history.repository.SourceCollectionRecordRepository;
 import com.toadzip.backend.ingest.collection.history.service.SourceCollectionRecordService;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogEntry;
@@ -17,22 +19,10 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnn
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.dto.LhAnnouncementCatalogCollectedResponse;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.dto.LhAnnouncementCatalogCollectionRequest;
-import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogApiRepository;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogEntryRepository;
-import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogPageParser;
-import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogWriteLock;
-import com.toadzip.backend.ingest.lh.collection.repository.external.LhAnnouncementCircuitBreaker;
-import com.toadzip.backend.ingest.lh.collection.repository.external.LhResponseStatusValidator;
-import com.toadzip.backend.ingest.collection.repository.external.DataGoKrOpenApiClient;
 import com.toadzip.backend.ingest.collection.service.CollectionServiceTestFixture;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallCounter;
 import com.toadzip.backend.ingest.collection.service.ExternalDataCallFailureException;
-import com.toadzip.backend.writeownership.repository.WriteOwnershipRepository;
-import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import com.toadzip.backend.global.config.PostgresTestDatabases;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -51,43 +41,17 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.boot.persistence.autoconfigure.EntityScan;
-import org.springframework.context.ApplicationContextInitializer;
-import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
-import org.springframework.core.env.MapPropertySource;
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=validate")
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
-@ContextConfiguration(classes = LhAnnouncementCatalogStorageIntegrationTest.JpaConfiguration.class,
-        initializers = LhAnnouncementCatalogStorageIntegrationTest.SchemaInitializer.class)
-@Import({LhAnnouncementCatalogCollector.class, LhAnnouncementCatalogStorageService.class,
-        SourceCollectionRecordService.class,
-        LhAnnouncementCatalogWriteLock.class,
-        LhAnnouncementCatalogApiRepository.class,
-        LhAnnouncementCircuitBreaker.class, LhAnnouncementCatalogPageParser.class,
-        WriteOwnershipGuard.class, WriteOwnershipRepository.class})
+@LhStorageSchemaTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class LhAnnouncementCatalogStorageIntegrationTest {
 
@@ -108,7 +72,7 @@ class LhAnnouncementCatalogStorageIntegrationTest {
     private LhAnnouncementCatalogCollector collector;
 
     @Autowired
-    private Clock clock;
+    private TestClock clock;
 
     @Autowired
     private LhAnnouncementCatalogStorageService storage;
@@ -136,11 +100,9 @@ class LhAnnouncementCatalogStorageIntegrationTest {
 
     @BeforeEach
     void clearStorage() {
+        clock.fixAt(NOW, ZoneOffset.UTC);
         http.reset();
-        jdbc.update("DELETE FROM lh_announcement_catalog_entries");
-        jdbc.update("DELETE FROM source_collection_record_parameters");
-        jdbc.update("DELETE FROM source_collection_records");
-        jdbc.update("UPDATE ingest_execution_ownership SET owner_id = NULL, generation = 0 WHERE id = 1");
+        LhStorageSchemaTestConfiguration.clearSources(jdbc);
     }
 
     @AfterEach
@@ -444,55 +406,6 @@ class LhAnnouncementCatalogStorageIntegrationTest {
             LhAnnouncementCatalogSnapshot snapshot, String rawPayload, Instant collectedAt,
             Instant changedAt, boolean present, UUID recordId
     ) {
-    }
-
-    @Configuration(proxyBeanMethods = false)
-    @EntityScan(basePackageClasses = {LhAnnouncementCatalogEntry.class, SourceCollectionRecord.class})
-    @EnableJpaRepositories(basePackageClasses = {
-            LhAnnouncementCatalogEntryRepository.class, SourceCollectionRecordRepository.class})
-    static class JpaConfiguration {
-
-        @Bean
-        MeterRegistry meterRegistry() {
-            return new SimpleMeterRegistry();
-        }
-
-        @Bean
-        Clock clock() {
-            return Clock.fixed(NOW, ZoneOffset.UTC);
-        }
-
-        @Bean
-        ObjectMapper objectMapper() {
-            return JsonMapper.builder().build();
-        }
-
-        @Bean
-        RestClient.Builder builder() {
-            return RestClient.builder();
-        }
-
-        @Bean
-        MockRestServiceServer http(RestClient.Builder builder) {
-            return MockRestServiceServer.bindTo(builder).build();
-        }
-
-        @Bean("lhAnnouncementOpenApiClient")
-        DataGoKrOpenApiClient client(RestClient.Builder builder, MockRestServiceServer server, ObjectMapper mapper) {
-            return new DataGoKrOpenApiClient(builder.build(), mapper, "https://example.com", "test-key",
-                    "LH", new LhResponseStatusValidator());
-        }
-    }
-
-    static class SchemaInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
-
-        @Override
-        public void initialize(ConfigurableApplicationContext context) {
-            var environment = context.getEnvironment();
-            String url = PostgresTestDatabases.migratedPrimaryUrl("announcement_catalog_");
-            environment.getPropertySources().addFirst(new MapPropertySource("announcementCatalogSchema",
-                    Map.of("spring.datasource.url", url)));
-        }
     }
 
     /** 운영처럼 실행 확인 뒤 수집기의 시계로 요청을 다시 만든다. */

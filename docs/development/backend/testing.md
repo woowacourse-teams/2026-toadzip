@@ -60,15 +60,19 @@
 - 입력 조합과 건수별 경계값은 단위 테스트에서 충분히 다루고, 통합 테스트에는 실제 쿼리·저장·롤백·복구 시나리오를 남긴다.
   단위 테스트에서 저장소 반환값을 지정한 것은 SQL의 정렬·필터 검증을 대신하지 않는다.
 - `@SpringBootTest`는 여러 계층의 실제 연결이나 애플리케이션 설정 자체를 검증할 때 선택한다.
-  JPA는 `@DataJpaTest`, JDBC는 `@JdbcTest`, HTTP 계약·권한은 실제 보안 설정을 가져온 `@WebMvcTest`를 검토한다.
+  JPA는 `@JpaSliceTest`(공용 `@DataJpaTest` 구성), JDBC는 `@JdbcTest`, HTTP 계약·권한은 실제 보안 설정을 가져온 `@WebMvcTest`를 검토한다.
 - 실제 커밋·롤백이나 여러 연결의 경합을 검증하는 slice 테스트는 자동 테스트 트랜잭션을 끈다. 기존 명시적 정리와 실제 서비스의 트랜잭션 경계를 유지한다.
 
 ## Spring 컨텍스트 재사용
 
 - 각 테스트 작업은 하나의 JVM에서 순차 실행한다. 클래스 수를 기준으로 JVM을 재시작하거나 기본 캐시 한도 32를 늘리지 않는다.
-- 같은 검증 환경은 프로필·속성·`@Import`·mock 구성을 맞춘다. 기본 JPA 테스트는 `showSql = false`로 SQL 출력을 끈다.
+- 같은 검증 환경은 프로필·속성·`@Import`·mock 구성을 맞춘다.
   같은 빈을 대체하는 `@MockitoBean`·`@MockitoSpyBean`은 필드명·qualifier도 맞춘다. 이 차이도 캐시 키에 반영된다.
-- 실제 보안 필터, Clock 기준 시각, 기능 플래그, 독립 스키마가 다르면 별도 설정을 유지한다. 공유를 위해 mock을 늘리지 않는다.
+- JPA slice는 `@DataJpaTest` 대신 `@JpaSliceTest` 하나만 붙여 컨텍스트 하나를 나눠 쓴다. 테스트별 `@Import`·중첩 설정을 두지 않고,
+  필요한 운영 빈은 `JpaSliceTestConfiguration`에 추가한다. 운영 Flyway 스키마와 엔티티를 대조하는 LH 원천 저장 테스트는 `@LhStorageSchemaTest`를 쓴다.
+- 고정 시각은 Clock 빈을 바꾸지 않고 주입한 `TestClock`의 `fixAt`·`advance`로 정한다. 기본은 운영과 같은 서울 시스템 시각이며,
+  테스트 메서드가 끝나면 `TestClockResetListener`가 기본값으로 되돌린다.
+- 실제 보안 필터, 기능 플래그, 독립 스키마가 다르면 별도 설정을 유지한다. 공유를 위해 mock을 늘리지 않는다.
 - `@DirtiesContext`를 사용할 때 재기동이 필요한 이유와 상태 복원 가능성을 확인한다. DB 데이터 정리는 롤백·명시적 정리를 우선한다.
   실제 CSRF 쿠키 저장소의 상태 변경이나 삭제한 임시 스키마에 연결된 컨텍스트는 재사용 전에 복원이 필요하다.
 - 느려졌을 때 아래 명령으로 측정한다. `missCount`는 캐시에서 찾지 못한 누적 횟수이며, 고유 설정 수나 클래스 수가 아니다.
@@ -82,7 +86,9 @@ LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_TEST_CONTEXT_CACHE=DEBUG \
 
 ## DB 격리
 
-- JPA·JDBC slice는 `@AutoConfigureTestDatabase(replace = NONE)`으로 실제 PostgreSQL을 사용한다.
+- JPA·JDBC slice는 `@AutoConfigureTestDatabase(replace = NONE)`으로 실제 PostgreSQL을 사용한다. `@JpaSliceTest`가 이 설정을 포함한다.
+- JPA slice 컨텍스트는 한 번만 기동하므로 테이블이 다시 만들어지지 않고, 다른 테스트가 커밋한 행이 남아 있을 수 있다.
+  테이블 전체 조회 결과를 단언하는 테스트는 준비 단계에서 대상 테이블을 비운다. 자동 롤백 테스트는 테스트 트랜잭션 안에서 비워 롤백되게 한다.
 - SQL 마이그레이션은 `@JdbcTest`와 `@Transactional(propagation = NOT_SUPPORTED)`를 사용하고, 직접 만든 임시 스키마를 `finally`에서 정리한다.
 - 운영에 적용된 마이그레이션은 CI의 Flyway 검사가 수정을 막으므로, 그 SQL만 실행해 결과를 확인하는 테스트는 더 실패할 수 없다.
   이런 일회성 테스트는 해당 마이그레이션이 `main`에 병합되어 운영에 적용된 뒤 지운다.

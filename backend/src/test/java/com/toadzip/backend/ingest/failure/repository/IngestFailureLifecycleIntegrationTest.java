@@ -6,7 +6,7 @@ import static com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichm
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import com.toadzip.backend.global.config.ClockConfig;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailure;
 import com.toadzip.backend.ingest.lh.enrichment.repository.LhHouseholdEnrichmentFailureRepository;
@@ -19,19 +19,12 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-@DataJpaTest(showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ExternalDataFailureStore.class, LhHouseholdEnrichmentFailureStore.class, ClockConfig.class})
+@JpaSliceTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@ActiveProfiles("test")
 class IngestFailureLifecycleIntegrationTest {
 
     @Autowired

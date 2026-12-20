@@ -4,17 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementFixture;
-import com.toadzip.backend.global.config.ClockConfig;
-import com.toadzip.backend.global.config.JpaAuditingConfig;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import java.time.LocalDate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,10 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 접수 일정 세 날짜가 모두 빈 공고는 JPA가 일정 값 객체를 null로 읽고, 공고가 그 자리를 빈 일정으로 바꿔 둔다. 이 바꿔 두기를 변경으로 보면
  * 읽기만 한 트랜잭션도 버전을 올려, 버전을 비교하는 자동 공개가 계속 보류된다. 트랜잭션을 실제로 커밋해 버전이 그대로인지 본다.
  */
-@DataJpaTest(showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
-@Import({ClockConfig.class, JpaAuditingConfig.class})
+@JpaSliceTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AnnouncementScheduleLoadTest {
 

@@ -2,6 +2,7 @@ package com.toadzip.backend.ingest.gh.collection.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard;
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementSnapshot;
 import com.toadzip.backend.ingest.gh.collection.dto.GhAnnouncementPage.Entry;
@@ -14,13 +15,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.test.context.ActiveProfiles;
 
-@DataJpaTest(showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
+@JpaSliceTest
 class GhAnnouncementStoreTest {
 
     private static final Instant FIRST = Instant.parse("2026-10-05T00:00:00Z");
