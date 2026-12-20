@@ -1,5 +1,6 @@
 package com.toadzip.backend.search.repository;
 
+import java.util.List;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -30,7 +31,7 @@ class LocationSearchHttpIntegrationTest {
                 builder.build(), RestClient.create(), "test-id", "test-secret", "", ""
         );
         mockMvc = MockMvcBuilders.standaloneSetup(new LocationSearchController(new LocationSearchService(repository)))
-                .setControllerAdvice(new GlobalExceptionAdvice()).build();
+                .setControllerAdvice(new GlobalExceptionAdvice(List.of())).build();
     }
 
     @Test

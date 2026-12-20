@@ -44,9 +44,11 @@ public class GlobalExceptionAdvice {
 
     private static final String ADMIN_DATA_STALE = "ADMIN_DATA_STALE";
 
-    private static final String ADMIN_DATA_CONFLICT = "ADMIN_DATA_CONFLICT";
+    private final List<ConstraintViolationTranslator> constraintViolationTranslators;
 
-    private static final String COMPLEX_UNIQUE_INDEX = "uk_housing_complexes_place_supply_name";
+    public GlobalExceptionAdvice(List<ConstraintViolationTranslator> constraintViolationTranslators) {
+        this.constraintViolationTranslators = constraintViolationTranslators;
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleMethodArgumentNotValid(
@@ -171,18 +173,19 @@ public class GlobalExceptionAdvice {
     }
 
     /**
-     * 같은 단지를 만드는 요청이 동시에 들어와 저장 전 확인(DuplicateComplexCheck)을 함께 통과하면 단지 유니크 인덱스가 뒤의 요청을 막는다.
-     * 저장 전 확인이 거절할 때와 같은 code·메시지로 답한다. 그 밖의 제약 위반은 예상하지 못한 오류다.
+     * 저장 전 확인을 함께 통과한 동시 요청은 DB 제약이 막는다. 그 제약을 둔 기능이 거절 사유로 바꿔 주면 그대로 답하고,
+     * 어느 기능도 바꾸지 않는 제약 위반은 예상하지 못한 오류다.
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
             DataIntegrityViolationException exception,
             HttpServletRequest request
     ) {
-        if (String.valueOf(exception.getMostSpecificCause().getMessage()).contains(COMPLEX_UNIQUE_INDEX)) {
-            return response(HttpStatus.CONFLICT, ADMIN_DATA_CONFLICT, "같은 주소·공급유형에 같은 이름의 단지가 이미 있습니다.", request);
-        }
-        return handleUnexpectedException(exception, request);
+        return constraintViolationTranslators.stream()
+                .flatMap(translator -> translator.translate(exception).stream())
+                .findFirst()
+                .map(rejection -> handleBusiness(rejection, request))
+                .orElseGet(() -> handleUnexpectedException(exception, request));
     }
 
     @ExceptionHandler(Exception.class)

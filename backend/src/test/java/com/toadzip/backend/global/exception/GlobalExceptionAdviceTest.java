@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -41,7 +42,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest(GlobalExceptionAdviceTest.TestController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import(GlobalExceptionAdviceTest.TestController.class)
+@Import({GlobalExceptionAdviceTest.TestController.class, GlobalExceptionAdviceTest.TestConstraintTranslator.class})
 class GlobalExceptionAdviceTest {
 
     @Autowired
@@ -185,11 +186,11 @@ class GlobalExceptionAdviceTest {
     }
 
     @Test
-    void 단지_유니크_인덱스_위반은_중복_단지_충돌로_응답하고_다른_제약_위반은_서버_오류로_둔다() throws Exception {
-        mockMvc.perform(get("/test/errors/duplicate-complex"))
+    void 기능이_거절_사유로_바꾼_제약_위반은_그_오류코드로_응답하고_바꾸지_않은_제약_위반은_서버_오류로_둔다() throws Exception {
+        mockMvc.perform(get("/test/errors/translated-constraint"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ADMIN_DATA_CONFLICT"))
-                .andExpect(jsonPath("$.message").value("같은 주소·공급유형에 같은 이름의 단지가 이미 있습니다."))
+                .andExpect(jsonPath("$.code").value("TEST_CONFLICT"))
+                .andExpect(jsonPath("$.message").value("이미 처리된 요청입니다."))
                 .andExpect(content().string(not(containsString("duplicate key"))));
         mockMvc.perform(get("/test/errors/other-constraint"))
                 .andExpect(status().isInternalServerError())
@@ -294,10 +295,10 @@ class GlobalExceptionAdviceTest {
             throw new TestBusinessException();
         }
 
-        @GetMapping("/duplicate-complex")
-        void failWithDuplicateComplex() {
+        @GetMapping("/translated-constraint")
+        void failWithTranslatedConstraint() {
             throw new DataIntegrityViolationException("could not execute statement", new IllegalStateException(
-                    "ERROR: duplicate key value violates unique constraint \"uk_housing_complexes_place_supply_name\""));
+                    "ERROR: duplicate key value violates unique constraint \"uk_test\""));
         }
 
         @GetMapping("/other-constraint")
@@ -314,6 +315,15 @@ class GlobalExceptionAdviceTest {
         @GetMapping("/authentication-service")
         void failAuthenticationService() {
             throw new AuthenticationServiceException("database unavailable");
+        }
+    }
+
+    /** 자기 제약(uk_test) 위반만 거절 사유로 바꾸는 기능 쪽 번역기. */
+    static class TestConstraintTranslator implements ConstraintViolationTranslator {
+        @Override
+        public Optional<BusinessException> translate(DataIntegrityViolationException violation) {
+            return violation.getMostSpecificCause().getMessage().contains("\"uk_test\"")
+                    ? Optional.of(new TestBusinessException()) : Optional.empty();
         }
     }
 
