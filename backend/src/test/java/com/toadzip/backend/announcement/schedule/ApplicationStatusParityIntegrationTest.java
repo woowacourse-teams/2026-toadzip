@@ -10,6 +10,7 @@ import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.dto.VerifiedApplicationSchedulesRequest;
@@ -42,9 +43,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
 /**
- * 접수 상태를 보이는 화면들이 같은 공고에 같은 답을 내는지 본다. 접수 상태는 저장하지 않고 조회 때 계산하는데, 계산이 조회 SQL(관리자
- * 공고 목록, 단지 목록·상세), 사용자 공고 목록의 상태 필터, 사용자 공고 목록·상세 응답에 따로 있다. 한 곳만 고치면 필터로 찾은 공고가
- * 다른 상태로 보이므로, 같은 상황을 모든 화면의 API로 조회해 답을 맞춘다. 오늘은 2026-09-15다.
+ * 접수 상태를 보이는 화면들이 같은 공고에 같은 답을 내는지 본다. 접수 상태는 저장하지 않고 조회 때 조회 SQL로 계산하며, 관리자 공고
+ * 목록, 단지 목록·상세, 사용자 공고 목록의 상태 필터, 사용자 공고 목록·상세 응답이 모두 그 SQL을 범위만 바꿔 쓴다. 범위나 끼우는 방식이
+ * 어긋나면 필터로 찾은 공고가 다른 상태로 보이므로, 같은 상황을 모든 화면의 API로 조회해 답을 맞춘다. 오늘은 2026-09-15다.
  */
 @IntegrationTest
 @Transactional
@@ -112,24 +113,100 @@ class ApplicationStatusParityIntegrationTest {
                 ApplicationStatus.CLOSED, 12, 14, null);
     }
 
-    /**
-     * 지금 어긋나는 곳이다. 끝난 일정의 종료일이 같으면 조회 SQL은 더 일찍 시작한 일정을, 사용자 공고 목록 응답은 더 늦게 시작한
-     * 일정을 보인다. 상태는 같고 보이는 시작일만 다르다. 한쪽으로 맞추면 이 테스트의 기대값을 함께 바꾼다.
-     */
     @Test
-    void 끝난_일정의_종료일이_같으면_조회_SQL과_공고_목록_응답이_보이는_시작일이_다르다() throws Exception {
-        Announcement announcement = reviewed(schedule(ApplicationScheduleState.CONFIRMED, 10, 14),
-                schedule(ApplicationScheduleState.CONFIRMED, 12, 14));
+    void 끝난_일정의_종료일이_같으면_더_일찍_시작한_일정을_보인다() throws Exception {
+        assertSameAnswer(reviewed(schedule(ApplicationScheduleState.CONFIRMED, 10, 14),
+                        schedule(ApplicationScheduleState.CONFIRMED, 12, 14)),
+                ApplicationStatus.CLOSED, 10, 14, null);
+    }
 
-        Map<String, Object> sql = sqlAnswer(announcement);
-        Map<String, Object> listItem = listItem(announcement, null);
+    @Test
+    void 오늘_걸린_확정_일정이_여럿이면_가장_먼저_끝나는_일정을_보인다() throws Exception {
+        assertSameAnswer(reviewed(schedule(ApplicationScheduleState.CONFIRMED, 6, 25),
+                        schedule(ApplicationScheduleState.CONFIRMED, 14, 17),
+                        schedule(ApplicationScheduleState.CONFIRMED, 16, 16)),
+                ApplicationStatus.APPLYING, 14, 17, 2);
+    }
 
-        assertThat(sql.get("applicationStatus")).isEqualTo("CLOSED");
-        assertThat(listItem.get("applicationStatus")).isEqualTo("CLOSED");
-        assertThat(sql.get("applicationStartDate")).isEqualTo(day(10).toString());
-        assertThat(listItem.get("applicationStartAt")).isEqualTo(day(12).toString());
-        assertThat(sql.get("applicationEndDate")).isEqualTo(day(14).toString());
-        assertThat(listItem.get("applicationEndAt")).isEqualTo(day(14).toString());
+    @Test
+    void 오늘_걸린_일정의_종료일이_같으면_먼저_시작한_일정을_보인다() throws Exception {
+        assertSameAnswer(reviewed(schedule(ApplicationScheduleState.CONFIRMED, 14, 17),
+                        schedule(ApplicationScheduleState.CONFIRMED, 12, 17)),
+                ApplicationStatus.APPLYING, 12, 17, 2);
+    }
+
+    @Test
+    void 오늘_걸린_조건부_일정이_여럿이면_가장_먼저_끝나는_일정을_보인다() throws Exception {
+        assertSameAnswer(reviewed(schedule(ApplicationScheduleState.CONDITIONAL, 13, 20),
+                        schedule(ApplicationScheduleState.CONDITIONAL, 15, 17),
+                        schedule(ApplicationScheduleState.CONFIRMED, 25, 30)),
+                ApplicationStatus.CONDITIONAL, 15, 17, null);
+    }
+
+    @Test
+    void 다음_일정이_여럿이면_가장_먼저_시작하는_일정을_보인다() throws Exception {
+        assertSameAnswer(reviewed(schedule(ApplicationScheduleState.CONFIRMED, 6, 7),
+                        schedule(ApplicationScheduleState.CONFIRMED, 20, 25),
+                        schedule(ApplicationScheduleState.CONFIRMED, 17, 19)),
+                ApplicationStatus.BEFORE_APPLICATION, 17, 19, 2);
+    }
+
+    @Test
+    void 다음_일정이_조건부이면_뒤의_확정_일정으로_D_Day를_만들지_않는다() throws Exception {
+        assertSameAnswer(reviewed(schedule(ApplicationScheduleState.CONDITIONAL, 16, 17),
+                        schedule(ApplicationScheduleState.CONFIRMED, 20, 25)),
+                ApplicationStatus.BEFORE_APPLICATION, 16, 17, null);
+    }
+
+    @Test
+    void 다음_일정의_시작일이_같으면_길이나_입력_순서와_관계없이_확정_일정을_보인다() throws Exception {
+        assertSameAnswer(reviewed(schedule(ApplicationScheduleState.CONDITIONAL, 16, 16),
+                        schedule(ApplicationScheduleState.CONFIRMED, 16, 18)),
+                ApplicationStatus.BEFORE_APPLICATION, 16, 18, 1);
+        assertSameAnswer(reviewed(schedule(ApplicationScheduleState.CONFIRMED, 16, 18),
+                        schedule(ApplicationScheduleState.CONDITIONAL, 16, 16)),
+                ApplicationStatus.BEFORE_APPLICATION, 16, 18, 1);
+        assertSameAnswer(reviewed(schedule(ApplicationScheduleState.CONDITIONAL, 16, 16),
+                        schedule(ApplicationScheduleState.CONFIRMED, 16, 16)),
+                ApplicationStatus.BEFORE_APPLICATION, 16, 16, 1);
+        assertSameAnswer(reviewed(schedule(ApplicationScheduleState.CONFIRMED, 16, 16),
+                        schedule(ApplicationScheduleState.CONDITIONAL, 16, 16)),
+                ApplicationStatus.BEFORE_APPLICATION, 16, 16, 1);
+    }
+
+    @Test
+    void 다음_확정_일정의_시작일이_같으면_먼저_끝나는_일정을_보인다() throws Exception {
+        assertSameAnswer(reviewed(schedule(ApplicationScheduleState.CONFIRMED, 17, 25),
+                        schedule(ApplicationScheduleState.CONFIRMED, 17, 19)),
+                ApplicationStatus.BEFORE_APPLICATION, 17, 19, 2);
+    }
+
+    @Test
+    void 접수_일정을_확인했는데_일정이_없으면_마감이고_보일_기간이_없다() throws Exception {
+        Announcement announcement = announcements.saveAndFlush(fixture(21, 30).applicationPeriodConfirmed().build());
+
+        assertSameAnswer(announcement, ApplicationStatus.CLOSED, null, null, null);
+    }
+
+    @Test
+    void 접수_일정을_확인하지_않은_공고는_접수_일정이_있어도_공고의_접수_기간으로_정한다() throws Exception {
+        Announcement announcement = announcement(16, 30);
+        persistSchedule(announcement, ApplicationScheduleState.CONFIRMED, 6, 25);
+
+        assertSameAnswer(announcement, ApplicationStatus.BEFORE_APPLICATION, 16, 30, 1);
+    }
+
+    @Test
+    void 접수_일정을_확인한_취소공고는_일정이_있든_없든_취소이고_D_Day가_없다() throws Exception {
+        Announcement withSchedule = reviewedCancellation();
+        persistSchedule(withSchedule, ApplicationScheduleState.CONFIRMED, 14, 17);
+        Announcement withoutSchedule = reviewedCancellation();
+
+        for (Announcement cancellation : List.of(withSchedule, withoutSchedule)) {
+            assertThat(sqlAnswer(cancellation).get("applicationStatus")).isEqualTo("CANCELLED");
+            assertThat(detail(cancellation).get("applicationStatus")).isEqualTo("CANCELLED");
+            assertThat(detail(cancellation).get("dDay")).isNull();
+        }
     }
 
     @Test
@@ -163,8 +240,8 @@ class ApplicationStatusParityIntegrationTest {
     }
 
     /** 공고 전체 일정으로 보는 곳들: 조회 SQL(관리자 공고 목록), 사용자 공고 목록의 상태 필터와 응답, 사용자 공고 상세. */
-    private void assertSameAnswer(Announcement announcement, ApplicationStatus expected, int startDay, int endDay,
-            Integer dDay) throws Exception {
+    private void assertSameAnswer(Announcement announcement, ApplicationStatus expected, Integer startDay,
+            Integer endDay, Integer dDay) throws Exception {
         Map<String, Object> sql = sqlAnswer(announcement);
         Map<String, Object> listItem = listItem(announcement, null);
         Map<String, Object> detail = detail(announcement);
@@ -174,10 +251,10 @@ class ApplicationStatusParityIntegrationTest {
         assertThat(listItem.get("applicationStatus")).as("공고 목록 응답 상태").isEqualTo(expected.name());
         assertThat(detail.get("applicationStatus")).as("공고 상세 응답 상태").isEqualTo(expected.name());
 
-        assertThat(sql.get("applicationStartDate")).as("조회 SQL 시작일").isEqualTo(day(startDay).toString());
-        assertThat(sql.get("applicationEndDate")).as("조회 SQL 종료일").isEqualTo(day(endDay).toString());
-        assertThat(listItem.get("applicationStartAt")).as("공고 목록 응답 시작일").isEqualTo(day(startDay).toString());
-        assertThat(listItem.get("applicationEndAt")).as("공고 목록 응답 종료일").isEqualTo(day(endDay).toString());
+        assertThat(sql.get("applicationStartDate")).as("조회 SQL 시작일").isEqualTo(dayText(startDay));
+        assertThat(sql.get("applicationEndDate")).as("조회 SQL 종료일").isEqualTo(dayText(endDay));
+        assertThat(listItem.get("applicationStartAt")).as("공고 목록 응답 시작일").isEqualTo(dayText(startDay));
+        assertThat(listItem.get("applicationEndAt")).as("공고 목록 응답 종료일").isEqualTo(dayText(endDay));
         assertThat(listItem.get("dDay")).as("공고 목록 응답 D-Day").isEqualTo(dDay);
         assertThat(detail.get("dDay")).as("공고 상세 응답 D-Day").isEqualTo(dDay);
     }
@@ -272,6 +349,23 @@ class ApplicationStatusParityIntegrationTest {
                 null, null, "https://apply.lh.or.kr/notice.pdf", 6);
     }
 
+    private Announcement reviewedCancellation() {
+        Announcement original = announcement(15, 30);
+        return announcements.saveAndFlush(fixture(1, 30)
+                .revisionOf(original, original.getSourceAnnouncementIdentifier(),
+                        AnnouncementPublicationType.CANCELLATION)
+                .applicationPeriodConfirmed()
+                .build());
+    }
+
+    // 관리 화면의 일정 확정을 거치지 않고 접수 일정 행만 넣는다(일정을 확인하지 않은 공고, 취소공고).
+    private void persistSchedule(Announcement announcement, ApplicationScheduleState state, int startDay, int endDay) {
+        entityManager.persist(AnnouncementApplicationSchedule.verified(announcement, null, "순위 확인", state,
+                "선순위 접수 결과에 따라 진행", day(startDay), day(endDay), null, null,
+                "https://apply.lh.or.kr/notice.pdf", 6));
+        entityManager.flush();
+    }
+
     private Announcement announcement(int startDay, int endDay) {
         return announcements.saveAndFlush(fixture(startDay, endDay).build());
     }
@@ -303,5 +397,12 @@ class ApplicationStatusParityIntegrationTest {
 
     private static LocalDate day(int dayOfMonth) {
         return LocalDate.of(2026, 9, dayOfMonth);
+    }
+
+    private static String dayText(Integer dayOfMonth) {
+        if (dayOfMonth == null) {
+            return null;
+        }
+        return day(dayOfMonth).toString();
     }
 }

@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
@@ -46,11 +47,13 @@ import com.toadzip.backend.announcement.repository.AnnouncementSearchCondition;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationProgress;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementApplicationScheduleRepository;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementScheduleRepository;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationProgressRepository;
 import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyQuota;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
@@ -111,6 +114,9 @@ class AnnouncementQueryServiceTest {
     private AnnouncementApplicationScheduleRepository applicationScheduleRepository;
 
     @Mock
+    private ApplicationProgressRepository progressRepository;
+
+    @Mock
     private AnnouncementScheduleRepository announcementScheduleRepository;
 
     @Mock
@@ -128,6 +134,8 @@ class AnnouncementQueryServiceTest {
     private final AnnouncementCursorCodec announcementCursorCodec = new AnnouncementCursorCodec();
     private AnnouncementQueryService announcementQueryService;
     private final SupplySheetFixture sheet = new SupplySheetFixture();
+    // 진행 상황 조회(조회 SQL)가 공고별로 돌려줄 값. 넣지 않은 공고는 상태를 모르는 값으로 돌려준다.
+    private final Map<Long, ApplicationProgress> progresses = new LinkedHashMap<>();
     private long nextId;
 
     @BeforeEach
@@ -143,9 +151,14 @@ class AnnouncementQueryServiceTest {
             Announcement announcement = invocation.getArgument(0);
             return new AnnouncementSupplies.AnnouncementSupply(true, sheet.sheet(announcement.getId()));
         });
+        lenient().when(progressRepository.findAllInRegions(anyCollection(), anySet(), any(LocalDate.class)))
+                .thenAnswer(invocation -> progressesOf(invocation.getArgument(0)));
+        lenient().when(progressRepository.findAll(anyCollection(), any(LocalDate.class)))
+                .thenAnswer(invocation -> progressesOf(invocation.getArgument(0)));
         announcementQueryService = new AnnouncementQueryService(
                 announcementRepository,
                 applicationScheduleRepository,
+                progressRepository,
                 announcementSearchRepository,
                 announcementScheduleRepository,
                 announcementAttachmentRepository,
@@ -269,6 +282,11 @@ class AnnouncementQueryServiceTest {
         ))).thenReturn(correctionLinks);
         when(regionCodeResolver.resolve("11", "11140")).thenReturn(Optional.of("서울특별시 중구"));
         when(regionCodeResolver.resolve("26", "26110")).thenReturn(Optional.of("부산광역시 중구"));
+        progress(correction, ApplicationStatus.APPLYING, 0, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 10));
+        progress(applying, ApplicationStatus.APPLYING, 1, LocalDate.of(2026, 8, 9), LocalDate.of(2026, 8, 11));
+        progress(beforeApplication, ApplicationStatus.BEFORE_APPLICATION, 1, LocalDate.of(2026, 8, 11),
+                LocalDate.of(2026, 8, 12));
+        progress(closed, ApplicationStatus.CLOSED, null, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 9));
 
         AnnouncementListResponse response = announcementQueryService.getAnnouncements(noFilters(), null, 20, AnnouncementSort.LATEST);
 
@@ -315,7 +333,7 @@ class AnnouncementQueryServiceTest {
     }
 
     @Test
-    void 목록은_접수_일정을_확인한_공고의_접수기간과_D_day를_오늘_보일_접수_일정으로_낸다() {
+    void 목록은_접수_상태와_보일_접수기간과_D_day를_진행_상황_조회_결과로_내고_접수_일정은_따로_보인다() {
         Announcement announcement = withId(AnnouncementFixture.announcement()
                 .applicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31))
                 .applicationPeriodConfirmed()
@@ -327,6 +345,8 @@ class AnnouncementQueryServiceTest {
         when(applicationScheduleRepository.findAllByAnnouncementIdIn(List.of(announcement.getId()))).thenReturn(List.of(
                 applicationSchedule(announcement, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 5)),
                 applicationSchedule(announcement, LocalDate.of(2026, 8, 12), LocalDate.of(2026, 8, 14))));
+        progress(announcement, ApplicationStatus.BEFORE_APPLICATION, 2, LocalDate.of(2026, 8, 12),
+                LocalDate.of(2026, 8, 14));
 
         AnnouncementListItemResponse item = announcementQueryService.getAnnouncements(noFilters(), null, 20,
                 AnnouncementSort.LATEST).items().getFirst();
@@ -335,6 +355,7 @@ class AnnouncementQueryServiceTest {
         assertEquals(LocalDate.of(2026, 8, 12), item.applicationStartAt());
         assertEquals(LocalDate.of(2026, 8, 14), item.applicationEndAt());
         assertEquals(2, item.dDay());
+        assertEquals(2, item.applicationSchedules().size());
     }
 
     private AnnouncementApplicationSchedule applicationSchedule(Announcement announcement, LocalDate start,
@@ -371,6 +392,8 @@ class AnnouncementQueryServiceTest {
                 "사업 취소"
         ));
         when(announcementRepository.findDetailById(cancellation.getId())).thenReturn(Optional.of(cancellation));
+        progress(cancellation, ApplicationStatus.CANCELLED, null, LocalDate.of(2026, 8, 10),
+                LocalDate.of(2026, 8, 12));
 
         AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(cancellation.getId());
 
@@ -382,7 +405,7 @@ class AnnouncementQueryServiceTest {
     }
 
     @Test
-    void 상세는_접수_일정을_확인한_공고의_상태와_D_day를_접수_일정으로_내고_접수기간은_공고_값을_낸다() {
+    void 상세는_접수_상태와_D_day를_진행_상황_조회_결과로_내고_접수기간은_공고_값을_낸다() {
         Announcement announcement = withId(AnnouncementFixture.announcement()
                 .applicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31))
                 .applicationPeriodConfirmed()
@@ -391,6 +414,8 @@ class AnnouncementQueryServiceTest {
         when(applicationScheduleRepository.findAllByAnnouncementIdIn(List.of(announcement.getId()))).thenReturn(List.of(
                 applicationSchedule(announcement, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 5)),
                 applicationSchedule(announcement, LocalDate.of(2026, 8, 12), LocalDate.of(2026, 8, 14))));
+        progress(announcement, ApplicationStatus.BEFORE_APPLICATION, 2, LocalDate.of(2026, 8, 12),
+                LocalDate.of(2026, 8, 14));
 
         AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(announcement.getId());
 
@@ -511,6 +536,12 @@ class AnnouncementQueryServiceTest {
         AnnouncementSearchRepository announcementSearchRepository = mock(AnnouncementSearchRepository.class);
         RegionCodeResolver regionCodeResolver = mock(RegionCodeResolver.class);
         AnnouncementResponseMapper announcementResponseMapper = mock(AnnouncementResponseMapper.class);
+        ApplicationProgressRepository progressRepository = mock(ApplicationProgressRepository.class);
+        Map<Long, ApplicationProgress> regionProgresses = Map.of(first.getId(),
+                new ApplicationProgress(ApplicationStatus.APPLYING, 1, LocalDate.of(2026, 8, 10),
+                        LocalDate.of(2026, 8, 11)));
+        when(progressRepository.findAllInRegions(anyCollection(), anySet(), any(LocalDate.class)))
+                .thenReturn(regionProgresses);
         when(regionCodeResolver.filterCodes("11140")).thenReturn(Optional.of(Set.of("11140", "11000")));
         when(announcementSearchRepository.findSortedLeaves(
                 any(AnnouncementSearchCondition.class),
@@ -526,10 +557,10 @@ class AnnouncementQueryServiceTest {
                 anyMap(),
                 anyList(),
                 anyList(),
-                any(LocalDate.class)
+                anyMap()
         )).thenReturn(List.of());
         AnnouncementQueryService service = searchService(
-                announcementSearchRepository, regionCodeResolver, announcementResponseMapper
+                announcementSearchRepository, regionCodeResolver, announcementResponseMapper, progressRepository
         );
 
         AnnouncementListResponse response = service.getAnnouncements(
@@ -544,7 +575,6 @@ class AnnouncementQueryServiceTest {
         ArgumentCaptor<AnnouncementSearchCondition> conditionCaptor = ArgumentCaptor.forClass(
                 AnnouncementSearchCondition.class
         );
-        ArgumentCaptor<LocalDate> mapperTodayCaptor = ArgumentCaptor.forClass(LocalDate.class);
         verify(announcementSearchRepository).findSortedLeaves(
                 conditionCaptor.capture(),
                 isNull(),
@@ -559,14 +589,16 @@ class AnnouncementQueryServiceTest {
                 eq(Map.of()),
                 eq(List.of()),
                 eq(List.of()),
-                mapperTodayCaptor.capture()
+                eq(regionProgresses)
         );
         AnnouncementSearchCondition condition = conditionCaptor.getValue();
         assertEquals("행복", condition.keyword());
         assertEquals(RegionCode.setOf(Set.of("11140", "11000")), condition.regionCodes());
         assertEquals(Set.of(RentalType.HAPPY_HOUSING), condition.rentalTypes());
         assertEquals(LocalDate.of(2026, 8, 10), condition.today());
-        assertEquals(condition.today(), mapperTodayCaptor.getValue());
+        // 접수 상태는 같은 요청 지역과 오늘로 조회한다.
+        verify(progressRepository).findAllInRegions(List.of(first.getId()), condition.regionCodes(),
+                condition.today());
         assertTrue(response.hasNext());
         assertEquals(announcementCursorCodec.encodeDeadline(LocalDate.of(2026, 8, 10), 0, first.getApplicationEndDate(),
                 first.getPostedDate(), first.getId(), AnnouncementSort.LATEST), response.nextCursor());
@@ -600,7 +632,7 @@ class AnnouncementQueryServiceTest {
         verify(announcementSearchRepository).countLatestLeaves(condition.capture());
         assertEquals(asOf, condition.getValue().today());
         assertEquals(3L, response.totalCount());
-        assertEquals(2, response.items().getFirst().dDay());
+        verify(progressRepository).findAllInRegions(List.of(first.getId()), Set.of(), asOf);
         assertEquals(asOf, announcementCursorCodec.decodeDeadline(response.nextCursor(),
                 AnnouncementSort.LATEST).asOf());
     }
@@ -703,6 +735,7 @@ class AnnouncementQueryServiceTest {
         when(links.findAllByAnnouncementIdInOrderByAnnouncementIdAscHousingComplexIdAsc(List.of(detail.getId())))
                 .thenReturn(detailLinks);
         when(regionCodeResolver.resolve("11", "11140")).thenReturn(Optional.of("서울특별시 중구"));
+        progress(detail, ApplicationStatus.APPLYING, 2, LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 12));
 
         AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(detail.getId());
 
@@ -1126,17 +1159,20 @@ class AnnouncementQueryServiceTest {
             AnnouncementSearchRepository announcementSearchRepository,
             RegionCodeResolver regionCodeResolver
     ) {
-        return searchService(announcementSearchRepository, regionCodeResolver, mock(AnnouncementResponseMapper.class));
+        return searchService(announcementSearchRepository, regionCodeResolver, mock(AnnouncementResponseMapper.class),
+                mock(ApplicationProgressRepository.class));
     }
 
     private AnnouncementQueryService searchService(
             AnnouncementSearchRepository announcementSearchRepository,
             RegionCodeResolver regionCodeResolver,
-            AnnouncementResponseMapper announcementResponseMapper
+            AnnouncementResponseMapper announcementResponseMapper,
+            ApplicationProgressRepository progressRepository
     ) {
         return new AnnouncementQueryService(
                 mock(AnnouncementRepository.class),
                 mock(AnnouncementApplicationScheduleRepository.class),
+                progressRepository,
                 announcementSearchRepository,
                 mock(AnnouncementScheduleRepository.class),
                 mock(AnnouncementAttachmentRepository.class),
@@ -1147,6 +1183,18 @@ class AnnouncementQueryServiceTest {
                 fixedClock(),
                 regionCodeResolver
         );
+    }
+
+    private void progress(Announcement announcement, ApplicationStatus status, Integer dDay, LocalDate start,
+            LocalDate end) {
+        progresses.put(announcement.getId(), new ApplicationProgress(status, dDay, start, end));
+    }
+
+    private Map<Long, ApplicationProgress> progressesOf(Collection<Long> announcementIds) {
+        Map<Long, ApplicationProgress> result = new LinkedHashMap<>();
+        announcementIds.forEach(id -> result.put(id,
+                progresses.getOrDefault(id, new ApplicationProgress(null, null, null, null))));
+        return result;
     }
 
     private static AnnouncementHousingComplex link(Announcement announcement, HousingComplex complex) {

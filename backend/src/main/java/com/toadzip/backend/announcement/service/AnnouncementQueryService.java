@@ -22,6 +22,7 @@ import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementApplicationScheduleRepository;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementScheduleRepository;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationProgressRepository;
 import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -47,6 +48,7 @@ public class AnnouncementQueryService {
 
     private final AnnouncementRepository announcementRepository;
     private final AnnouncementApplicationScheduleRepository applicationScheduleRepository;
+    private final ApplicationProgressRepository progressRepository;
     private final AnnouncementSearchRepository announcementSearchRepository;
     private final AnnouncementScheduleRepository announcementScheduleRepository;
     private final AnnouncementAttachmentRepository announcementAttachmentRepository;
@@ -60,6 +62,7 @@ public class AnnouncementQueryService {
     public AnnouncementQueryService(
             AnnouncementRepository announcementRepository,
             AnnouncementApplicationScheduleRepository applicationScheduleRepository,
+            ApplicationProgressRepository progressRepository,
             AnnouncementSearchRepository announcementSearchRepository,
             AnnouncementScheduleRepository announcementScheduleRepository,
             AnnouncementAttachmentRepository announcementAttachmentRepository,
@@ -72,6 +75,7 @@ public class AnnouncementQueryService {
     ) {
         this.announcementRepository = announcementRepository;
         this.applicationScheduleRepository = applicationScheduleRepository;
+        this.progressRepository = progressRepository;
         this.announcementSearchRepository = announcementSearchRepository;
         this.announcementScheduleRepository = announcementScheduleRepository;
         this.announcementAttachmentRepository = announcementAttachmentRepository;
@@ -151,7 +155,7 @@ public class AnnouncementQueryService {
                                 || matchesRegion(condition.regionCodes(), schedule.getHousingComplex().getAddress()))
                         .toList(),
                 findSchedules(announcementIds),
-                today
+                progressRepository.findAllInRegions(announcementIds, condition.regionCodes(), today)
         );
     }
 
@@ -174,7 +178,7 @@ public class AnnouncementQueryService {
                 supplies.read(announcement),
                 linkedComplexes(announcementIds).getOrDefault(announcement.getId(), List.of()),
                 applicationScheduleRepository.findAllByAnnouncementIdIn(announcementIds),
-                today
+                progressRepository.findAll(announcementIds, today).get(announcement.getId())
         ).withListPhase(listPhase(announcement.getId(), today));
     }
 

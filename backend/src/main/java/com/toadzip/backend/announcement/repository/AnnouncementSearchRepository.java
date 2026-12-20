@@ -11,6 +11,7 @@ import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.domain.ClosedAnnouncementFollowUp;
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleRegionCodes;
 import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -554,14 +555,9 @@ public class AnnouncementSearchRepository {
         if (!hasValues(condition.regionCodes())) {
             return builder.sql(WHOLE_ANNOUNCEMENT_STATUS_SQL, String.class, today, announcement.get("id"));
         }
-        Optional<Set<String>> prefixes = RegionCode.neighborhoodPrefixes(condition.regionCodes());
-        String neighborhoodPrefixes = prefixes.map(values -> String.join(",", values)).orElse("");
-        String cityCountyDistrictCodes = "";
-        if (prefixes.isEmpty()) {
-            cityCountyDistrictCodes = String.join(",", RegionCode.values(condition.regionCodes()));
-        }
-        return builder.sql(REGION_STATUS_SQL, String.class, today, builder.literal(neighborhoodPrefixes),
-                builder.literal(cityCountyDistrictCodes), announcement.get("id"));
+        ScheduleRegionCodes regions = ScheduleRegionCodes.of(condition.regionCodes());
+        return builder.sql(REGION_STATUS_SQL, String.class, today, builder.literal(regions.neighborhoodPrefixes()),
+                builder.literal(regions.cityCountyDistrictCodes()), announcement.get("id"));
     }
 
     private Expression<Boolean> followUpOpen(HibernateCriteriaBuilder builder, Root<Announcement> announcement,

@@ -1,7 +1,8 @@
 package com.toadzip.backend.housing.service;
 
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementDDay;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.dto.response.BasicRentalConditionResponse;
-import com.toadzip.backend.housing.query.domain.AnnouncementDDay;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -249,8 +250,8 @@ class HousingComplexDetailMapper {
     }
 
     private Integer dDay(CurrentAnnouncementRow row, LocalDate today) {
-        return AnnouncementDDay.of(row.applicationStatus(), today, row.applicationStartAt(),
-                row.confirmedApplicationEndDate());
+        return AnnouncementDDay.of(ApplicationStatus.find(row.applicationStatus()).orElse(null), today,
+                row.applicationStartAt(), row.confirmedApplicationEndDate());
     }
 
     private Long toLongExact(BigDecimal value) {
