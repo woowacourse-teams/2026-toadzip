@@ -7,6 +7,7 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.announcement.supply.dto.SupplySheetInput;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import com.toadzip.backend.announcement.supply.repository.SupplyRowRepository;
 import com.toadzip.backend.announcement.supply.repository.SupplySheetStore;
@@ -35,7 +36,9 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -71,6 +74,7 @@ public class SupplyCorrectionService {
     private final AgencyComplexRepository agencyComplexes;
     private final EntityManager entities;
     private final PdfComplexLinking complexLinking;
+    private final ReplacedNumberOnlyTypes replacedNumberOnlyTypes;
     private final ObjectMapper json;
     private final Clock clock;
 
@@ -157,10 +161,13 @@ public class SupplyCorrectionService {
         return planner.plan(find(id), before.sheet(), request.sheet(), protection);
     }
 
-    /** 확인 토큰은 요청·저장할 공급표·공급대상 보호 표시·연결 후보 값을 덮는다. */
+    /**
+     * 확인 토큰은 요청·저장할 공급표·공급대상 보호 표시·연결 후보 값과 안내를 덮는다. 안내에는 저장하면 휴지통으로 옮길 주택형이 있어,
+     * 미리보기 뒤 그 목록이 바뀌면 확인하지 않은 주택형을 옮기지 않도록 다시 확인하게 한다.
+     */
     SupplyCorrection.Preview preview(SupplySheetPlan plan, SupplyCorrection.Request request) {
         return new SupplyCorrection.Preview(hash(List.of(request, plan.after(), new TreeMap<>(plan.targetAdminModified()),
-                plan.candidates())), plan.before(), plan.after(), plan.warnings());
+                plan.candidates(), plan.warnings())), plan.before(), plan.after(), plan.warnings());
     }
 
     @Transactional
@@ -173,6 +180,7 @@ public class SupplyCorrectionService {
             applied.verifyReplay(id, requestHash);
             return new SupplyCorrection.Applied(applied.getChangeId(), true, workspace(id));
         }
+        lockComplexes(request.correction().sheet());
         var before = workspace(id);
         var plan = plan(id, before, request.correction(), SupplySheetProtection.WORKBENCH);
         if (!plan.changed()) { throw new AdminDataInvalidException("변경한 공급정보가 없습니다."); }
@@ -184,6 +192,23 @@ public class SupplyCorrectionService {
                 json.writeValueAsString(audit(after, request.correction()))));
         recordOperation(id, request, change.getId(), announcement.getVersion());
         return new SupplyCorrection.Applied(change.getId(), false, after);
+    }
+
+    /**
+     * 요청 주택형이 가리키는 단지(요청이 고른 주택형의 단지 포함)를 id 순서로 먼저 잠근다. 미리보기를 다시 계산하기 전에 잠가야 그 사이
+     * 커밋된 관리자 주택형 수정을 읽어 토큰이 달라지고, 오래 읽은 주택형으로 그 수정을 덮지 않는다. 쓰기는 PDF 공고 값 반영과 대신한 숫자
+     * 형명 주택형 휴지통 이동({@link ReplacedNumberOnlyTypes})에서 단지를 잠근다. 공급행·주택형 저장이 단지 행에 외래 키 공유 잠금을 건
+     * 뒤에 처음 잠그면 같은 단지를 저장하는 다른 보정과 서로 기다릴 수 있다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void lockComplexes(SupplySheetInput sheet) {
+        var complexIds = new TreeSet<Long>();
+        sheet.housingTypes().stream().map(SupplySheetInput.HousingType::housingComplexId).filter(Objects::nonNull)
+                .forEach(complexIds::add);
+        var typeIds = sheet.housingTypes().stream().map(SupplySheetInput.HousingType::housingTypeId).filter(Objects::nonNull)
+                .toList();
+        if (!typeIds.isEmpty()) { complexIds.addAll(types.findComplexIdsByIdIn(typeIds)); }
+        complexIds.forEach(complexes::findByIdForUpdate);
     }
 
     /**
@@ -259,6 +284,7 @@ public class SupplyCorrectionService {
             Long typeId = type.housingTypeId() != null ? type.housingTypeId() : created.get(type.key());
             if (typeId != null) { typeIds.put(type.key(), typeId); }
         });
+        replacedNumberOnlyTypes.moveToTrash(plan.after(), typeIds, actor);
         return typeIds;
     }
 

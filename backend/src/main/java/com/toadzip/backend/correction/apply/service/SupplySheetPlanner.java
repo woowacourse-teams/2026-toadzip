@@ -40,6 +40,7 @@ class SupplySheetPlanner {
     private final AnnouncementApplicationScheduleRepository schedules;
     private final SupplySheetViewQueryRepository sheetViews;
     private final AnnouncementComplexAdminLinks adminLinks;
+    private final ReplacedNumberOnlyTypes replacedNumberOnlyTypes;
     private final ObjectMapper json;
 
     SupplySheetPlan plan(Announcement announcement, SupplySheetView before, SupplySheetInput input,
@@ -59,6 +60,7 @@ class SupplySheetPlanner {
                 SupplySheetRules.touchedIds(before, after));
         rules.checkOneComplexPerAnnouncementComplex(after.housingTypes(), links);
         warnings.addAll(adminLinks.warnings(links));
+        if (changed) { warnings.addAll(replacedNumberOnlyTypes.warnings(announcement.getId(), after)); }
         return new SupplySheetPlan(before, after, sheet.housingTypeKeys(), sheet.targetAdminModified(), warnings, links,
                 rules.candidates(after), changed);
     }
