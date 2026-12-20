@@ -487,7 +487,8 @@ class HousingComplexListQueryTest {
                 () -> assertEquals(300000L, item.monthlyRentMax()),
                 () -> assertEquals(117L, item.representativeAnnouncement().announcementId()),
                 () -> assertEquals("ORIGINAL", item.representativeAnnouncement().publicationType()),
-                () -> assertEquals("BEFORE_APPLICATION", item.representativeAnnouncement().applicationStatus()),
+                () -> assertEquals(ApplicationStatus.BEFORE_APPLICATION,
+                        item.representativeAnnouncement().applicationStatus()),
                 () -> assertEquals(LocalDate.of(2026, 8, 30),
                         item.representativeAnnouncement().applicationEndAt()),
                 () -> assertEquals(1, item.representativeAnnouncement().dDay())
@@ -558,7 +559,7 @@ class HousingComplexListQueryTest {
         HousingComplexListItemResponse item = response.items().getFirst();
         assertAll(
                 () -> assertEquals(LocalDate.of(2026, 8, 27), conditionCaptor.getValue().filters().today()),
-                () -> assertEquals("APPLYING", item.representativeAnnouncement().applicationStatus()),
+                () -> assertEquals(ApplicationStatus.APPLYING, item.representativeAnnouncement().applicationStatus()),
                 () -> assertEquals(0, item.representativeAnnouncement().dDay())
         );
     }
@@ -572,7 +573,7 @@ class HousingComplexListQueryTest {
     void 서울_오늘과_접수기간으로_접수상태와_D_Day를_계산한다(
             LocalDate applicationStartDate,
             LocalDate applicationEndDate,
-            String expectedStatus,
+            ApplicationStatus expectedStatus,
             Integer expectedDDay
     ) {
         when(repository.findPage(any(), eq(ComplexSort.LATEST_ANNOUNCEMENT), isNull(), eq(2))).thenReturn(List.of(row(
@@ -863,14 +864,14 @@ class HousingComplexListQueryTest {
         );
     }
 
-    private String fixtureStatus(LocalDate start, LocalDate end) {
+    private ApplicationStatus fixtureStatus(LocalDate start, LocalDate end) {
         if (LocalDate.now(CLOCK.withZone(ZoneId.of("Asia/Seoul"))).isBefore(start)) {
-            return "BEFORE_APPLICATION";
+            return ApplicationStatus.BEFORE_APPLICATION;
         }
         if (LocalDate.now(CLOCK.withZone(ZoneId.of("Asia/Seoul"))).isAfter(end)) {
-            return "CLOSED";
+            return ApplicationStatus.CLOSED;
         }
-        return "APPLYING";
+        return ApplicationStatus.APPLYING;
     }
 
     private ComplexSummaryRow rowWithoutAnnouncement(long complexId) {

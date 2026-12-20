@@ -14,7 +14,7 @@ public record SearchSourceItem(
         BigDecimal latitude,
         BigDecimal longitude,
         LocalDate publishedAt,
-        String applicationStatus,
+        ApplicationStatus applicationStatus,
         String regionCode,
         boolean pastAnnouncement
 ) {
@@ -35,7 +35,7 @@ public record SearchSourceItem(
         if (pastAnnouncement) {
             return 2;
         }
-        if (ApplicationStatus.isFinished(applicationStatus)) {
+        if (applicationStatus != null && applicationStatus.isFinished()) {
             return 1;
         }
         return 0;

@@ -1,5 +1,6 @@
 package com.toadzip.backend.housing.repository;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.dto.request.AdminSearch;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -156,7 +157,7 @@ public class ComplexSummaryQueryRepository {
                 resultSet.getObject("application_start_date", LocalDate.class),
                 resultSet.getObject("application_end_date", LocalDate.class),
                 resultSet.getObject("completion_date", LocalDate.class),
-                resultSet.getString("application_status"),
+                ApplicationStatus.find(resultSet.getString("application_status")).orElse(null),
                 resultSet.getObject("confirmed_application_end_date", LocalDate.class)
         );
     }

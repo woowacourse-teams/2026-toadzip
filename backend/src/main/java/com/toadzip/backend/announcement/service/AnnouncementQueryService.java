@@ -22,6 +22,7 @@ import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementApplicationScheduleRepository;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementScheduleRepository;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationProgressRepository;
 import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -37,16 +38,20 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Transactional(readOnly = true)
+// 접수 일정 목록과 접수 상태·보일 기간을 서로 다른 조회로 읽는다.
+// 그 사이에 일정이 바뀌어도 한 응답이 같은 시점의 값을 내도록 한 시점의 데이터만 읽는다.
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class AnnouncementQueryService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final AnnouncementRepository announcementRepository;
     private final AnnouncementApplicationScheduleRepository applicationScheduleRepository;
+    private final ApplicationProgressRepository progressRepository;
     private final AnnouncementSearchRepository announcementSearchRepository;
     private final AnnouncementScheduleRepository announcementScheduleRepository;
     private final AnnouncementAttachmentRepository announcementAttachmentRepository;
@@ -60,6 +65,7 @@ public class AnnouncementQueryService {
     public AnnouncementQueryService(
             AnnouncementRepository announcementRepository,
             AnnouncementApplicationScheduleRepository applicationScheduleRepository,
+            ApplicationProgressRepository progressRepository,
             AnnouncementSearchRepository announcementSearchRepository,
             AnnouncementScheduleRepository announcementScheduleRepository,
             AnnouncementAttachmentRepository announcementAttachmentRepository,
@@ -72,6 +78,7 @@ public class AnnouncementQueryService {
     ) {
         this.announcementRepository = announcementRepository;
         this.applicationScheduleRepository = applicationScheduleRepository;
+        this.progressRepository = progressRepository;
         this.announcementSearchRepository = announcementSearchRepository;
         this.announcementScheduleRepository = announcementScheduleRepository;
         this.announcementAttachmentRepository = announcementAttachmentRepository;
@@ -151,7 +158,7 @@ public class AnnouncementQueryService {
                                 || matchesRegion(condition.regionCodes(), schedule.getHousingComplex().getAddress()))
                         .toList(),
                 findSchedules(announcementIds),
-                today
+                progressRepository.findAllInRegions(announcementIds, condition.regionCodes(), today)
         );
     }
 
@@ -174,7 +181,7 @@ public class AnnouncementQueryService {
                 supplies.read(announcement),
                 linkedComplexes(announcementIds).getOrDefault(announcement.getId(), List.of()),
                 applicationScheduleRepository.findAllByAnnouncementIdIn(announcementIds),
-                today
+                progressRepository.findAll(announcementIds, today).get(announcement.getId())
         ).withListPhase(listPhase(announcement.getId(), today));
     }
 

@@ -55,7 +55,8 @@ final class AnnouncementResponseMapper {
 
     /**
      * linkedComplexes는 공고별 연결 단지(공고↔단지 연결 규칙)다. 지역·단지 수·대표 이미지는 연결 단지로 정한다. supplies는 공고별 공급
-     * ({@link AnnouncementSupplies})이고, 정본을 확정하기 전 공고는 공급이 비어 있다.
+     * ({@link AnnouncementSupplies})이고, 정본을 확정하기 전 공고는 공급이 비어 있다. progresses는 공고별 진행 상황(접수 상태·D-Day·
+     * 보일 접수 기간)이고, applicationSchedules는 응답에 보여 줄 접수 일정 목록이다.
      */
     List<AnnouncementListItemResponse> toListItemResponses(
             List<Announcement> announcements,
@@ -63,7 +64,7 @@ final class AnnouncementResponseMapper {
             Map<Long, List<HousingComplex>> linkedComplexes,
             List<AnnouncementApplicationSchedule> applicationSchedules,
             List<AnnouncementSchedule> schedules,
-            LocalDate today
+            Map<Long, ApplicationProgress> progresses
     ) {
         return announcements.stream()
                 .map(announcement -> toListItem(
@@ -73,7 +74,7 @@ final class AnnouncementResponseMapper {
                         applicationSchedules.stream().filter(schedule ->
                                 schedule.getAnnouncement().getId().equals(announcement.getId())).toList(),
                         resultAnnouncementDate(announcement, schedules),
-                        today
+                        progresses.get(announcement.getId())
                 ))
                 .toList();
     }
@@ -85,11 +86,10 @@ final class AnnouncementResponseMapper {
             AnnouncementSupply supply,
             List<HousingComplex> linkedComplexes,
             List<AnnouncementApplicationSchedule> applicationSchedules,
-            LocalDate today
+            ApplicationProgress progress
     ) {
         ListAggregate aggregate = aggregate(linkedComplexes, supply.sheet());
         SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), announcement.getSupplyType());
-        ApplicationProgress progress = ApplicationProgress.of(announcement, applicationSchedules, today);
         return new AnnouncementDetailResponse(
                 announcement.getId(),
                 announcement.getStatus(),
@@ -130,10 +130,9 @@ final class AnnouncementResponseMapper {
             List<HousingComplex> linkedComplexes,
             List<AnnouncementApplicationSchedule> applicationSchedules,
             LocalDate resultAnnouncementDate,
-            LocalDate today
+            ApplicationProgress progress
     ) {
         ListAggregate aggregate = aggregate(linkedComplexes, supply.sheet());
-        ApplicationProgress progress = ApplicationProgress.of(announcement, applicationSchedules, today);
         return new AnnouncementListItemResponse(
                 announcement.getId(),
                 announcement.getStatus(),

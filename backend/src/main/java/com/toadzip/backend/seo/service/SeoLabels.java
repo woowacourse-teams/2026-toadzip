@@ -60,8 +60,8 @@ final class SeoLabels {
         return rentalType(code);
     }
 
-    static Optional<String> applicationStatus(String code) {
-        return ApplicationStatus.find(code).map(APPLICATION_STATUSES::get);
+    static Optional<String> applicationStatus(ApplicationStatus status) {
+        return Optional.ofNullable(status).map(APPLICATION_STATUSES::get);
     }
 
     static Optional<String> recruitmentType(String code) {

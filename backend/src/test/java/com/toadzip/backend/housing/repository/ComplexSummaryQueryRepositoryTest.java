@@ -218,7 +218,7 @@ class ComplexSummaryQueryRepositoryTest {
 
         assertAll(
                 () -> assertEquals(listRow, mapRow),
-                () -> assertEquals("CONDITIONAL", mapRow.applicationStatus()),
+                () -> assertEquals(ApplicationStatus.CONDITIONAL, mapRow.applicationStatus()),
                 () -> assertEquals(today, mapRow.applicationEndDate()),
                 () -> assertNull(mapRow.confirmedApplicationEndDate())
         );

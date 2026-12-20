@@ -3,6 +3,7 @@ package com.toadzip.backend.housing.repository;
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import com.toadzip.backend.region.domain.RegionCode;
 import java.util.EnumSet;
@@ -55,13 +56,14 @@ public final class HousingComplexFilterPredicateBuilder {
             """;
 
     private static final String REPRESENTATIVE_STATUS =
-            ApplicationScheduleSql.status("representative", "housing_complex.id");
+            ApplicationScheduleSql.status("representative", ScheduleScope.complex("housing_complex.id"));
 
     private static final String ACTIVE_ANNOUNCEMENT_FILTER =
-            " AND representative.announcement_id IS NOT NULL AND " + REPRESENTATIVE_STATUS + " = 'APPLYING'";
+            " AND representative.announcement_id IS NOT NULL AND " + representativeStatusIs(ApplicationStatus.APPLYING);
 
     private static final String NO_ACTIVE_ANNOUNCEMENT_FILTER =
-            " AND (representative.announcement_id IS NULL OR " + REPRESENTATIVE_STATUS + " <> 'APPLYING')";
+            " AND (representative.announcement_id IS NULL OR " + REPRESENTATIVE_STATUS + " <> "
+                    + ApplicationScheduleSql.literal(ApplicationStatus.APPLYING) + ")";
 
     private static final String REPRESENTATIVE_REQUIRED_FILTER = """
               AND representative.announcement_id IS NOT NULL
@@ -71,10 +73,11 @@ public final class HousingComplexFilterPredicateBuilder {
               AND representative.recruitment_type IN (:recruitmentTypeValues)
             """;
 
-    private static final String BEFORE_APPLICATION_FILTER = REPRESENTATIVE_STATUS + " = 'BEFORE_APPLICATION'";
-    private static final String APPLYING_FILTER = REPRESENTATIVE_STATUS + " = 'APPLYING'";
-    private static final String CONDITIONAL_FILTER = REPRESENTATIVE_STATUS + " = 'CONDITIONAL'";
-    private static final String CLOSED_FILTER = REPRESENTATIVE_STATUS + " = 'CLOSED'";
+    private static final String BEFORE_APPLICATION_FILTER =
+            representativeStatusIs(ApplicationStatus.BEFORE_APPLICATION);
+    private static final String APPLYING_FILTER = representativeStatusIs(ApplicationStatus.APPLYING);
+    private static final String CONDITIONAL_FILTER = representativeStatusIs(ApplicationStatus.CONDITIONAL);
+    private static final String CLOSED_FILTER = representativeStatusIs(ApplicationStatus.CLOSED);
 
     private static final String CANCELLED_FILTER = """
             EXISTS (
@@ -362,6 +365,10 @@ public final class HousingComplexFilterPredicateBuilder {
                 .replace("%", "\\%")
                 .replace("_", "\\_");
         return "%" + escaped + "%";
+    }
+
+    private static String representativeStatusIs(ApplicationStatus status) {
+        return REPRESENTATIVE_STATUS + " = " + ApplicationScheduleSql.literal(status);
     }
 
     private static Map<ApplicationStatus, String> applicationStatusFilters() {

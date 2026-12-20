@@ -1,5 +1,6 @@
 package com.toadzip.backend.housing.map.dto;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.dto.response.AgencyResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
@@ -18,7 +19,7 @@ public record HousingMapIndividualNodeResponse(
         Long depositMax,
         Long monthlyRentMin,
         Long monthlyRentMax,
-        String applicationStatus
+        ApplicationStatus applicationStatus
 ) implements HousingMapNodeResponse {
 
     private static final String TYPE = "INDIVIDUAL";

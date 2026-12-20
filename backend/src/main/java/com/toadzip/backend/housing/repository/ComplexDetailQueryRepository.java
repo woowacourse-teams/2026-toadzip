@@ -1,7 +1,9 @@
 package com.toadzip.backend.housing.repository;
 
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -70,9 +72,10 @@ public class ComplexDetailQueryRepository {
                       AND successor.release_status = 'PUBLISHED'
                 )
                   AND announcement.status NOT IN ('CANCELLATION', '취소공고')
-                  AND %s NOT IN ('CLOSED', 'CANCELLED')
+                  AND %s NOT IN (%s)
             )
-            """.formatted(ApplicationScheduleSql.status("announcement", ":complexId"));
+            """.formatted(ApplicationScheduleSql.status("announcement", ScheduleScope.complex(":complexId")),
+                    ApplicationScheduleSql.finishedLiterals());
 
     private static final String FIND_CURRENT_ANNOUNCEMENTS = CURRENT_LEAF_CTE + """
             SELECT announcement.id AS announcement_id,
@@ -86,9 +89,9 @@ public class ComplexDetailQueryRepository {
             %s
             WHERE %s
             ORDER BY announcement.posted_date DESC, announcement.id DESC
-            """.formatted(ApplicationScheduleSql.status("announcement", ":complexId"),
+            """.formatted(ApplicationScheduleSql.status("announcement", ScheduleScope.complex(":complexId")),
                     ApplicationScheduleSql.displayPeriodColumns("announcement"),
-                    ApplicationScheduleSql.displayPeriodJoin("announcement", ":complexId"),
+                    ApplicationScheduleSql.displayPeriodJoin("announcement", ScheduleScope.complex(":complexId")),
                     AnnouncementComplexLinkSql.linked("announcement.id", ":complexId"));
 
     private final JdbcClient jdbcClient;
@@ -177,7 +180,7 @@ public class ComplexDetailQueryRepository {
                 resultSet.getObject("application_start_date", LocalDate.class),
                 resultSet.getObject("application_end_date", LocalDate.class),
                 resultSet.getBigDecimal("actual_competition_rate"),
-                resultSet.getString("application_status"),
+                ApplicationStatus.find(resultSet.getString("application_status")).orElse(null),
                 resultSet.getObject("confirmed_application_end_date", LocalDate.class)
         );
     }

@@ -1,6 +1,7 @@
 package com.toadzip.backend.housing.repository;
 
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 
 /**
  * 주택형의 지금 금액을 읽는 SQL 조각. 현재 공고가 낸 공급조건이 있는 주택형은 그 조건들의 금액이 지금 금액이고, 없는 주택형은 기본
@@ -32,9 +33,11 @@ final class HousingTypePriceSql {
                 JOIN lease_terms lease ON lease.id = lease_member.lease_terms_id
                 WHERE announcement.supply_confirmed_at IS NOT NULL
                   AND supply_row.admin_excluded = false
-                  AND %s NOT IN ('CLOSED', 'CANCELLED')
+                  AND %s NOT IN (%s)
             )
-            """.formatted(ApplicationScheduleSql.status("announcement", "supply_complex.housing_complex_id"));
+            """.formatted(ApplicationScheduleSql.status("announcement",
+                    ScheduleScope.complex("supply_complex.housing_complex_id")),
+                    ApplicationScheduleSql.finishedLiterals());
 
     private HousingTypePriceSql() {
     }

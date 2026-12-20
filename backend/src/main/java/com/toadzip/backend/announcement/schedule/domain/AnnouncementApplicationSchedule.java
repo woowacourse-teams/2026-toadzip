@@ -111,16 +111,4 @@ public class AnnouncementApplicationSchedule {
             throw new AdminDataInvalidException("공식 공고문 URL이 올바르지 않습니다.");
         }
     }
-
-    public boolean includes(LocalDate date) {
-        return !date.isBefore(startDate) && !date.isAfter(endDate);
-    }
-
-    public boolean startsAfter(LocalDate date) {
-        return startDate.isAfter(date);
-    }
-
-    public boolean isConfirmed() {
-        return state == ApplicationScheduleState.CONFIRMED;
-    }
 }
