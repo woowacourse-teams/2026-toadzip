@@ -7,6 +7,7 @@ import { MISSING_DATA_LABEL } from '../../housing/missingData'
 import { toHttpUrl } from '../../housing/httpUrl.ts'
 import { AreaUnitToggle } from '../detail/AreaUnitToggle'
 import { DetailSection } from '../detail/DetailPrimitives.tsx'
+import { Icon } from '../../design-system/components/Icon'
 import type { HousingAnnouncementDetailSupplyRow } from './HousingAnnouncementDetailPanel.tsx'
 import { supplyCountLabel } from './supplyCountLabel'
 import styles from './AnnouncementComplexHousing.module.css'
@@ -299,12 +300,7 @@ function HousingTypeDetail({ complexName, row, areaUnit, chosen, waitlistOnly, o
 }
 
 function ChevronIcon({ direction }: { direction: 'right' | 'down' | 'up' }) {
-  const path = { right: 'M9 6l6 6-6 6', down: 'M6 9l6 6 6-6', up: 'M6 15l6-6 6 6' }[direction]
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false">
-      <path d={path} />
-    </svg>
-  )
+  return <Icon name={direction} />
 }
 
 function distinctTargetNames(groups: readonly HousingAnnouncementSupplyComplexGroup[]) {

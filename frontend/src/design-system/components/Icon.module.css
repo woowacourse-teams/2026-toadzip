@@ -1,0 +1,15 @@
+.root {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.tone {
+  fill: var(--ds-color-brand);
+  fill-opacity: 0.22;
+  stroke: none;
+}
+
+.solid {
+  fill: currentcolor;
+  stroke: none;
+}

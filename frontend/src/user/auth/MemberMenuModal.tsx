@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { NotificationInbox } from '../../notifications/NotificationInbox'
 import { useNotificationInterests } from '../../notifications/interest/NotificationInterestContext'
 import { NotificationSettings } from '../../notifications/interest/NotificationSettings'
+import { Icon } from '../../design-system/components/Icon'
 import styles from './MemberMenuModal.module.css'
 
 export function MemberMenuModal({ view, onClose, returnFocusRef, children, inboxOnly = false }: {
@@ -52,7 +53,7 @@ export function MemberMenuModal({ view, onClose, returnFocusRef, children, inbox
     <header className={styles.header}>
       <h2 id={titleId}>{title}</h2>
       <button ref={closeRef} className={styles.close} type="button" aria-label={`${title} 닫기`} onClick={onClose}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+        <Icon name="close" />
       </button>
     </header>
     {view !== 'account' ? <>

@@ -1,6 +1,7 @@
 import { captureProductEvent } from '../../analytics/productAnalytics'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { useMobileViewport } from '../../design-system/useMobileViewport'
+import { Icon } from '../../design-system/components/Icon'
 
 const HALF_HEIGHT = 50
 const MIN_HEIGHT = 25
@@ -166,9 +167,7 @@ export function HousingResultsPanel({ visible, title, onCollapse, children, init
           {headerActions}
           <button type="button" className="housing-results__collapse" aria-label="목록 접기"
             aria-controls="housing-list-content" aria-expanded={visible} onClick={dismiss}>
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-              <path d="m12 4-6 6 6 6" />
-            </svg>
+            <Icon name="left" />
           </button>
         </header>
       </div>

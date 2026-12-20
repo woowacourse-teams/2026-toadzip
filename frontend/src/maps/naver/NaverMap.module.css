@@ -47,26 +47,49 @@
 
 .zoomControls {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   right: var(--ds-space-4);
   bottom: calc(48px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-1);
+  width: var(--ds-icon-control-lg);
+  box-sizing: border-box;
+  border: 1px solid rgb(0 0 0 / 10%);
+  border-radius: 12px;
+  background: var(--ds-color-surface);
+  box-shadow: 0 2px 8px rgb(20 35 48 / 13%), 0 1px 3px rgb(20 35 48 / 8%);
 }
 
 .zoomControls button {
   display: grid;
   place-items: center;
-  width: var(--ds-icon-control-lg);
+  width: 100%;
   height: var(--ds-icon-control-lg);
+  box-sizing: border-box;
   padding: 0;
-  border: 1px solid var(--ds-color-border-base);
-  border-radius: var(--ds-radius-icon-control);
-  background: var(--ds-color-surface);
+  border: 0;
+  border-radius: 11px 11px 0 0;
+  background: transparent;
   color: var(--ds-color-text);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
   cursor: pointer;
+}
+
+.zoomControls button + button {
+  height: calc(var(--ds-icon-control-lg) + 1px);
+  border-top: 1px solid var(--ds-color-divider);
+  border-radius: 0 0 11px 11px;
+}
+
+:global(.housing-map-base:has([data-current-location-control])) .zoomControls {
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+  box-shadow: none;
+}
+
+:global(.housing-map-base:has([data-current-location-control])) .zoomControls button:first-child {
+  height: calc(var(--ds-icon-control-lg) + 1px);
+  border-top: 1px solid var(--ds-color-divider);
+  border-radius: 0;
 }
 
 .zoomControls svg {
@@ -84,8 +107,10 @@
 }
 
 .zoomControls button:focus-visible {
+  position: relative;
+  z-index: 1;
   outline: 2px solid var(--ds-color-action);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {

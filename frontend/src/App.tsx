@@ -36,6 +36,7 @@ import { isInvalidExplorerPath, toExplorerQueryLocation, toPublicLocation } from
 import { clearLoginReturn, isAdminPath, loginReturnForBack, safeLoginReturn } from './user/auth/loginReturn'
 import { ExplorerReturnContext } from './explorer-location/ExplorerReturnContext'
 import { MobileInstallProvider } from './install/MobileInstallProvider'
+import { Icon } from './design-system/components/Icon'
 
 function LandingEntry() {
   const { search, hash } = useLocation()
@@ -68,7 +69,7 @@ function ExplorerHome() {
     <ExplorerReturnContext value={returnUrl}>
       <div className="app-shell">
         <div className="service-rail-brand"><BrandLink /></div>
-        <div className="service-rail-account"><FeedbackLink className="service-feedback-link">의견 보내기</FeedbackLink><NotificationInterestSessionControl presentation="rail" /></div>
+        <div className="service-rail-account"><FeedbackLink className="service-feedback-link"><Icon name="chat" />의견 보내기</FeedbackLink><NotificationInterestSessionControl presentation="rail" /></div>
         <main className="map-main"><DefaultPublicHousingExplorer showWelcome={false} /></main>
         <FeedbackPrompt />
       </div>
