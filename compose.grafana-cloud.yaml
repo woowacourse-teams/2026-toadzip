@@ -1,0 +1,15 @@
+services:
+  alloy:
+    environment:
+      GRAFANA_CLOUD_LOGS_USERNAME: "${GRAFANA_CLOUD_LOGS_USERNAME:?Set the Grafana Cloud logs username}"
+      GRAFANA_CLOUD_LOGS_TOKEN: "${GRAFANA_CLOUD_LOGS_TOKEN:?Set a Grafana Cloud logs write token}"
+      GRAFANA_CLOUD_METRICS_URL: "${GRAFANA_CLOUD_METRICS_URL:?Set the Grafana Cloud remote write URL}"
+      GRAFANA_CLOUD_METRICS_USERNAME: "${GRAFANA_CLOUD_METRICS_USERNAME:?Set the Grafana Cloud metrics username}"
+      GRAFANA_CLOUD_METRICS_TOKEN: "${GRAFANA_CLOUD_METRICS_TOKEN:?Set a Grafana Cloud metrics write token}"
+    volumes:
+      - type: bind
+        source: ./infra/alloy/config.grafana-cloud.alloy
+        target: /etc/alloy/config.alloy
+        read_only: true
+        bind:
+          create_host_path: false
