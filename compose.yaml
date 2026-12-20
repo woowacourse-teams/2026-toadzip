@@ -140,6 +140,11 @@ services:
     environment:
       DEPLOY_ENVIRONMENT: "${SPRING_PROFILES_ACTIVE:?SPRING_PROFILES_ACTIVE is required}"
       LOKI_PUSH_URL: "${LOKI_PUSH_URL:?LOKI_PUSH_URL is required}"
+      GRAFANA_CLOUD_LOGS_USERNAME: "${GRAFANA_CLOUD_LOGS_USERNAME:-}"
+      GRAFANA_CLOUD_LOGS_TOKEN: "${GRAFANA_CLOUD_LOGS_TOKEN:-}"
+      GRAFANA_CLOUD_METRICS_URL: "${GRAFANA_CLOUD_METRICS_URL:-}"
+      GRAFANA_CLOUD_METRICS_USERNAME: "${GRAFANA_CLOUD_METRICS_USERNAME:-}"
+      GRAFANA_CLOUD_METRICS_TOKEN: "${GRAFANA_CLOUD_METRICS_TOKEN:-}"
     volumes:
       - ./infra/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro

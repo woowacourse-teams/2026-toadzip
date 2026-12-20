@@ -71,5 +71,33 @@ loki.process "application" {
 loki.write "monitoring_server" {
   endpoint {
     url = sys.env("LOKI_PUSH_URL")
+
+    basic_auth {
+      username = sys.env("GRAFANA_CLOUD_LOGS_USERNAME")
+      password = sys.env("GRAFANA_CLOUD_LOGS_TOKEN")
+    }
+  }
+}
+
+prometheus.scrape "backend" {
+  targets = [{
+    __address__ = "edge-nginx:8081",
+    environment = sys.env("DEPLOY_ENVIRONMENT"),
+    application = "toadzip-backend",
+  }]
+  job_name        = "backend"
+  metrics_path    = "/actuator/prometheus"
+  scrape_interval = "15s"
+  forward_to      = [prometheus.remote_write.cloud.receiver]
+}
+
+prometheus.remote_write "cloud" {
+  endpoint {
+    url = sys.env("GRAFANA_CLOUD_METRICS_URL")
+
+    basic_auth {
+      username = sys.env("GRAFANA_CLOUD_METRICS_USERNAME")
+      password = sys.env("GRAFANA_CLOUD_METRICS_TOKEN")
+    }
   }
 }
