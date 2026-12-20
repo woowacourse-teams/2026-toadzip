@@ -24,6 +24,11 @@ public interface SupplyRowRepository extends JpaRepository<SupplyRow, Long> {
             """)
     boolean existsByHousingTypeId(@Param("typeId") long typeId);
 
+    @Query(nativeQuery = true, value = """
+            SELECT EXISTS (SELECT 1 FROM supply_rows WHERE housing_type_id = :typeId AND announcement_id <> :announcementId)
+            """)
+    boolean existsInOtherAnnouncement(@Param("typeId") long typeId, @Param("announcementId") long announcementId);
+
     @Query("""
             SELECT supplyRow
             FROM SupplyRow supplyRow

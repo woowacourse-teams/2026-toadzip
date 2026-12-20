@@ -44,6 +44,13 @@ public final class HousingTypeNames {
         return name.equals(key(right)) || typeKey(left).equals(typeKey(right)) && HousingTypeAreas.sameArea(leftArea, rightArea);
     }
 
+    /**
+     * 숫자만 있는 형명("55", "055형")인지. 마이홈은 전용면적이 같은 여러 주택타입(55A·55AH)을 이런 이름 하나로 합쳐 적는다.
+     */
+    public static boolean numberOnly(String name) {
+        return key(name).matches("\\d+");
+    }
+
     /** 끝의 신청자 표기를 모두 뗀 형명("26A-1형[고령자(주거약자용)]" → "26A-1형"). 표기는 바꾸지 않는다. */
     public static String withoutApplicant(String typeName) {
         String result = typeName == null ? "" : typeName.strip();

@@ -594,6 +594,86 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         return (ObjectNode) sheet(request).path("housingTypes").get(0);
     }
 
+    @Test
+    void 이번_공고만_쓰던_숫자_형명은_연결을_바꾸면_미리보기에서_알리고_휴지통으로_옮긴다() throws Exception {
+        var request = request();
+        var input = firstType(request);
+        input.putNull("housingTypeId");
+        input.putObject("newHousingType").put("name", "36A").put("exclusiveArea", new BigDecimal("36.91"));
+
+        var preview = preview(request);
+        assertThat(preview.path("supply").path("warnings").toString())
+                .contains("주택타입 '36'(전용 36.91㎡)", "'36A'", "휴지통");
+        apply(request, preview).andExpect(status().isOk());
+        entities.flush();
+        entities.clear();
+
+        assertThat(entities.find(SupplyRow.class, row.getId()).getHousingType().getName()).isEqualTo("36A");
+        assertThat(jdbc.queryForObject("SELECT admin_deleted FROM housing_types WHERE id = ?", Boolean.class, type.getId()))
+                .isTrue();
+    }
+
+    @Test
+    void 공고문_주택타입이_대신하는_숫자_형명_주택형을_휴지통으로_옮기고_연결했거나_공급행이_쓰거나_되살린_주택형은_남긴다() throws Exception {
+        var replaced = HousingTypeFixtures.createFromAnnouncement(complex, "source-55", "55", new BigDecimal("55.9100"), null, 16);
+        var restored = HousingTypeFixtures.createFromAnnouncement(complex, "source-59", "59", new BigDecimal("59.9"), null, null);
+        var used = HousingTypeFixtures.createFromAnnouncement(complex, "source-84", "84", new BigDecimal("84.97"), null, null);
+        var linked = HousingTypeFixtures.createFromAnnouncement(complex, "source-25", "25", new BigDecimal("25.96"), null, null);
+        var areaNamed = HousingTypeFixtures.createFromAnnouncement(complex, "source-26", "26", new BigDecimal("26.37"), null, null);
+        var observed = HousingTypeFixtures.createFromAnnouncement(complex, "source-58", "58", new BigDecimal("58.14"), null, null);
+        entities.persist(replaced); entities.persist(restored); entities.persist(used); entities.persist(linked); entities.persist(areaNamed); entities.persist(observed);
+        // 다른 공고의 공급행이 쓰는 숫자 형명은 옮기면 그 공급행의 연결이 끊기므로 남긴다.
+        entities.persist(SupplyRowSeed.create(entities, new NotificationFixtures(entities, jdbc).announcement(), complex, used, 0,
+                "다른 공고 단지", "84", null, null, SupplyCategory.NEW_SUPPLY));
+        // 관리자가 휴지통에서 되살린 숫자 형명은 관리자 판단이라 다시 옮기지 않는다.
+        restored.moveToTrash();
+        ComplexHousingTypes.ofIncludingTrash(List.of(type, replaced, restored, used, linked, areaNamed, observed)).restore(restored);
+        entities.flush();
+        // 이전 공고 값을 반영한 숫자 형명은 공고문이 정한 주택타입이라 다른 공고가 같은 면적 주택형을 정해도 남긴다.
+        jdbc.update("UPDATE housing_types SET announcement_observed_at = ? WHERE id = ?", Timestamp.from(POSTED_AT), observed.getId());
+        entities.clear();
+        long version = complex.getVersion();
+        var request = request();
+        addType(request, "new:55b", "55B", 1).putObject("newHousingType").put("name", "55B").put("exclusiveArea", new BigDecimal("55.91"));
+        addType(request, "new:59a", "59A", 2).putObject("newHousingType").put("name", "59A").put("exclusiveArea", new BigDecimal("59.9"));
+        // 공급표가 연결한 숫자 형명(36)은 같은 면적의 공고문 주택타입(36B)이 생겨도 남긴다.
+        addType(request, "new:36b", "36B", 3).putObject("newHousingType").put("name", "36B").put("exclusiveArea", new BigDecimal("36.91"));
+        addType(request, "new:84b", "84B", 4).putObject("newHousingType").put("name", "84B").put("exclusiveArea", new BigDecimal("84.97"));
+        // 이번 저장에서 처음 연결하는(아직 공급행이 없는) 숫자 형명도 공급표가 연결했으므로 미리보기 안내에도 넣지 않고 남긴다.
+        addType(request, "new:25", "25", 5).put("housingTypeId", linked.getId());
+        addType(request, "new:25b", "25B", 6).putObject("newHousingType").put("name", "25B").put("exclusiveArea", new BigDecimal("25.96"));
+        // 숫자가 다른 이름(면적으로 적은 '39.04')도 같은 면적이면 숫자 형명을 대신한다.
+        addType(request, "new:58a", "58A", 8).putObject("newHousingType").put("name", "58A").put("exclusiveArea", new BigDecimal("58.14"));
+        addType(request, "new:39", "39.04", 7).putObject("newHousingType").put("name", "39.04").put("exclusiveArea", new BigDecimal("26.37"));
+
+        var preview = preview(request);
+        assertThat(preview.path("supply").path("warnings").toString())
+                .contains("주택타입 '55'(전용 55.91㎡)은(는) 공고문 주택타입 '55B'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.",
+                        "주택타입 '26'(전용 26.37㎡)은(는) 공고문 주택타입 '39.04'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.")
+                .doesNotContain("'59'", "'36'", "'84'", "'25'", "'58'");
+        // 적용 확인 창이 문장 모양에 기대지 않도록 휴지통 이동 안내만 따로 내려준다.
+        assertThat(preview.path("supply").path("replacedHousingTypes").valueStream().map(JsonNode::asText).toList())
+                .containsExactlyInAnyOrder(
+                        "주택타입 '55'(전용 55.91㎡)은(는) 공고문 주택타입 '55B'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.",
+                        "주택타입 '26'(전용 26.37㎡)은(는) 공고문 주택타입 '39.04'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.");
+        apply(request, preview).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+
+        for (var trashed : List.of(replaced, areaNamed)) {
+            assertThat(jdbc.queryForMap("SELECT admin_deleted, admin_modified FROM housing_types WHERE id = ?", trashed.getId()))
+                    .containsEntry("admin_deleted", true).containsEntry("admin_modified", true);
+        }
+        assertThat(entities.find(HousingType.class, restored.getId())).isNotNull();
+        assertThat(entities.find(HousingType.class, used.getId())).isNotNull();
+        assertThat(entities.find(HousingType.class, linked.getId())).isNotNull();
+        assertThat(entities.find(HousingType.class, observed.getId())).isNotNull();
+        assertThat(entities.find(HousingType.class, type.getId())).isNotNull();
+        assertThat(entities.find(HousingComplex.class, complex.getId()).getVersion()).isGreaterThan(version);
+        assertThat(jdbc.queryForList("SELECT after_value FROM admin_data_changes WHERE resource_type='COMPLEX' "
+                + "AND resource_id=? AND action='DELETE_HOUSING_TYPE_REPLACED' ORDER BY id", String.class, complex.getId()))
+                .hasSize(2).first().asString().contains("\"id\":" + replaced.getId(), "\"deleted\":true", "'55B'");
+    }
+
     /** 첫 주택형과 같은 단지에 새 주택형 줄을 더한다. */
     private ObjectNode addType(ObjectNode request, String key, String name, int displayOrder) {
         var first = firstType(request);

@@ -298,7 +298,7 @@ export function HousingComplexDetailPanel({
                             )}
                             <td>
                               {formatArea(housingType.exclusiveArea, areaUnit, '-')}
-                              <span className={styles.conditionTarget}>{condition?.label ?? ''}</span>
+                              {condition?.label && <span className={styles.conditionTarget}>{condition.label}</span>}
                               {condition?.target && <span className={styles.conditionTarget}>{condition.target}</span>}
                             </td>
                             <td data-numeric data-emphasis={Number.isFinite(condition?.deposit) || undefined}>
@@ -668,7 +668,7 @@ function rentalComparisonConditions(housingType: HousingComplexDetailHousingType
     }]
   }
   return housingType.currentSupplyConditions.map((condition) => ({
-    ...condition, label: '현재 공급', updatedAt: condition.postedDate,
+    ...condition, label: null, updatedAt: condition.postedDate,
   }))
 }
 

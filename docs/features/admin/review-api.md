@@ -72,7 +72,7 @@ PDF 추출(`POST /api/admin/announcements/{id}/pdf-extractions`, 공고 첨부�
 - 요청은 `{operationId, snapshotToken, reason, sourceUrl, sourcePage, sheet}`다. `sheet`는 저장할 공급표 전체 `{housingTypes, targets, cells, quotas, leaseTerms}`이며 정의되지 않은 JSON 필드는 400으로 거절한다.
   - 기존 개체는 조회한 키를, 새 개체는 `new:`로 시작하는 요청 키를 쓴다. 수 묶음은 `{kind, count, members}`, 임대조건은 `{rentalDeposit, monthlyRent, convertedDeposit, members}`다.
   - 요청에 없는 주택형·공급대상·칸·수·임대조건은 지운다.
-- POST `/preview`는 변경 전후 공급표(`before`·`after`), 경고와 `confirmationToken`을 준다. 저장하지 않는다. 바뀐 것이 없으면 400(`변경한 공급정보가 없습니다`)이다. `after`의 새 개체는 요청 키를 쓴다.
+- POST `/preview`는 변경 전후 공급표(`before`·`after`), 경고(`warnings`), 그 가운데 저장하면 휴지통으로 옮길 주택형 안내(`replacedHousingTypes`)와 `confirmationToken`을 준다. 저장하지 않는다. 바뀐 것이 없으면 400(`변경한 공급정보가 없습니다`)이다. `after`의 새 개체는 요청 키를 쓴다.
 - 400으로 거절하는 요청:
   - 한 단지에 같은 신청형 주택형이 둘(`한 단지에서 주택형(신청형)은 하나입니다`), 공급 구분이 없는 주택형, 이 공고의 공고 단지가 아닌 공고 단지, 이 공고에 없거나 두 번 보낸 기존 키.
   - 같은 분류가 두 번 있는 공급대상, 같은 (표기, 신청 조건) 공급대상 둘, 한 주택형의 같은 공급대상 칸 둘, 같은 칸 목록의 같은 종류 수 둘, 금액이 없는 임대조건, 칸 하나에 임대조건 둘.

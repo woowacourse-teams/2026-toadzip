@@ -653,14 +653,16 @@ function typeValuesLabel(values: JsonPreview['housingTypes'][number]['after']) {
  * 화면에 남은 미해결·검산 경고·지울 주택형 수만 적는다.
  */
 function ApplyConfirmBody({ preview, pendingCount, checkCount, removedCount }: { preview: JsonPreview; pendingCount: number; checkCount: number; removedCount: number }) {
-  // 단지 이름 변경은 서버가 주의 문장으로만 알린다.
+  // 단지 이름 변경은 서버가 주의 문장으로만 알린다. 휴지통으로 옮길 숫자 형명 주택타입은 서버가 따로 내려준다.
   const renames = preview.warnings.filter(warning => warning.startsWith('단지 이름 '))
+  const replacedTypes = preview.supply?.replacedHousingTypes ?? []
   const changes = [
     ...(preview.fields.length ? [`기본정보 ${preview.fields.length}개 값을 바꿉니다.`] : []),
     ...(preview.supply ? [`공급정보를 바꿉니다(주택형 ${preview.supply.before.housingTypes.length}개 → ${preview.supply.after.housingTypes.length}개).`] : []),
     ...(preview.schedules.length ? [`일정 ${preview.schedules.length}개를 저장합니다.`] : []),
     ...(preview.housingTypes.length ? [`단지의 주택타입 ${preview.housingTypes.length}개를 이 공고 값으로 맞춥니다.`] : []),
     ...renames,
+    ...replacedTypes,
   ]
   return <>
     {preview.unchanged ? <p>PDF와 지금 값이 같아 값은 바뀌지 않습니다. 공고문으로 확인한 기록만 남깁니다.</p>

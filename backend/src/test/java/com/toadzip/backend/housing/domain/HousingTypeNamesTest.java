@@ -63,4 +63,13 @@ class HousingTypeNamesTest {
         assertThat(HousingTypeNames.sameType("059.9300A", new BigDecimal("59.93"), "59A", new BigDecimal("59.91"))).isFalse();
         assertThat(HousingTypeNames.sameType("", null, "", null)).isFalse();
     }
+
+    @Test
+    void 숫자만_있는_형명은_끝_형과_신청자_표기를_떼고_본다() {
+        assertThat(HousingTypeNames.numberOnly("055형")).isTrue();
+        assertThat(HousingTypeNames.numberOnly("61[청년]")).isTrue();
+        assertThat(HousingTypeNames.numberOnly("55B")).isFalse();
+        assertThat(HousingTypeNames.numberOnly("39.04")).isFalse();
+        assertThat(HousingTypeNames.numberOnly(" ")).isFalse();
+    }
 }

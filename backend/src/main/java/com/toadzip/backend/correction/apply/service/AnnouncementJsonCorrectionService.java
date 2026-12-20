@@ -89,7 +89,7 @@ public class AnnouncementJsonCorrectionService {
     public Workspace apply(long id, Apply apply, String actor) {
         var announcement = announcements.findByIdForUpdate(id).orElseThrow(AnnouncementNotFoundException::new);
         var request = apply.request();
-        housingTypes.lockComplexes(request.correction().sheet(), request.housingTypeValues());
+        supplies.lockComplexes(request.correction().sheet());
         complexNames.lock(request.correction().sheet());
         var plan = prepare(id, request);
         if (!plan.preview().confirmationToken().equals(apply.confirmationToken())) {

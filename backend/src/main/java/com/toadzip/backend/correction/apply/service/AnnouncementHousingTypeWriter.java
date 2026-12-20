@@ -139,23 +139,6 @@ class AnnouncementHousingTypeWriter {
         }
     }
 
-    /**
-     * 공고 값을 보낸 저장이면 요청 주택형이 가리키는 단지를 id 순서로 먼저 잠근다. 미리보기를 다시 계산하기 전에 잠가야
-     * 그 사이 커밋된 관리자 주택형 수정을 읽어 토큰이 달라지고, 오래 읽은 주택형으로 그 수정을 덮지 않는다.
-     * 공급행 저장이 단지 행에 외래 키 공유 잠금을 건 뒤에 잠그면 같은 단지를 저장하는 다른 보정과 서로 기다릴 수도 있다.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    void lockComplexes(SupplySheetInput sheet, List<HousingTypeValue> values) {
-        if (values.isEmpty()) { return; }
-        var complexIds = new TreeSet<Long>();
-        sheet.housingTypes().stream().map(SupplySheetInput.HousingType::housingComplexId).filter(Objects::nonNull)
-                .forEach(complexIds::add);
-        var typeIds = sheet.housingTypes().stream().map(SupplySheetInput.HousingType::housingTypeId).filter(Objects::nonNull)
-                .toList();
-        if (!typeIds.isEmpty()) { complexIds.addAll(types.findComplexIdsByIdIn(typeIds)); }
-        complexIds.forEach(complexes::findByIdForUpdate);
-    }
-
     /** 저장하면 반영한 공고 게시 시각이 앞당겨지는 기존 주택형이 있으면 true다. 값이 같아도 저장할 이유가 된다. */
     boolean advancesObservation(LocalDate postedDate, SupplySheetPlan planned, List<HousingTypeValue> values) {
         var postedAt = postedAt(postedDate);

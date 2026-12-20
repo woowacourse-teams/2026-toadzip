@@ -225,7 +225,7 @@ describe('HousingComplexDetailPanel', () => {
     expect(within(table).queryByText('기본 임대조건')).not.toBeInTheDocument()
     expect(table).not.toHaveTextContent('4,200만원')
     const currentRow = within(table).getByText('청년').closest('tr')!
-    expect(within(currentRow).getByText('현재 공급')).toBeInTheDocument()
+    expect(currentRow).not.toHaveTextContent('현재 공급')
     expect(within(currentRow).getAllByRole('cell')[1]).toHaveTextContent(/^-$/)
     expect(within(currentRow).getByText('20만원')).toBeInTheDocument()
     expect(within(table).getByRole('rowheader', { name: '36A' })).toHaveAttribute('rowspan', '1')
