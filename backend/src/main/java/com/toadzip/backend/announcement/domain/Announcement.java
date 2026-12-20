@@ -5,6 +5,7 @@ import static lombok.AccessLevel.NONE;
 import static lombok.AccessLevel.PACKAGE;
 import static lombok.AccessLevel.PROTECTED;
 
+import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
 import com.toadzip.backend.announcement.persistence.AnnouncementPublicationTypeConverter;
 import com.toadzip.backend.announcement.persistence.RecruitmentTypeConverter;
 import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
@@ -633,7 +634,8 @@ public class Announcement {
 
     /**
      * 공식 근거로 이 공고가 previous의 정정공고이고, 두 공고가 각각 previousSource·correctedSource 원천 공고를 따른다고 확인한다. 확인한
-     * 원천은 정제가 다른 원천으로 바꾸지 않는다. 두 공고 모두 바꾸므로 어느 쪽이든 휴지통에 있으면 거절한다.
+     * 원천은 정제가 다른 원천으로 바꾸지 않는다. 정정공고로 이을 수 없는 두 공고는 잘못된 요청으로 거절하고, 두 공고 모두 바꾸므로 어느
+     * 쪽이든 휴지통에 있으면 거절한다.
      */
     public void confirmSourceRevision(Announcement previous, SourceKey previousSource, SourceKey correctedSource,
             String evidenceUrl, String reason) {
@@ -641,6 +643,7 @@ public class Announcement {
                 || previousSource.equals(correctedSource) || evidenceUrl == null || evidenceUrl.isBlank()) {
             throw new IllegalArgumentException("정정 공고 연결과 공식 근거가 필요합니다.");
         }
+        requireConfirmableRevisionOf(previous);
         requireOutOfTrash();
         previous.requireOutOfTrash();
         previous.confirmFollowedSource(previousSource);
@@ -651,6 +654,20 @@ public class Announcement {
         revisionEvidenceUrl = evidenceUrl;
         correctionCancellationReason = reason;
         status = AnnouncementPublicationType.CORRECTION;
+    }
+
+    /**
+     * 취소공고는 정정공고도 이전 공고도 될 수 없고, 이 공고를 거쳐 이어진 공고를 이전 공고로 이으면 순환이 되며, 이미 다른 공고의
+     * 정정공고인 공고는 이전 공고를 바꾸지 않는다. previous는 지연 로딩 프록시일 수 있어 필드가 아니라 메서드로 읽는다.
+     */
+    private void requireConfirmableRevisionOf(Announcement previous) {
+        if (isCancelled() || previous.isCancelled() || previous.descendsFrom(this) || revisesAnotherThan(previous)) {
+            throw new InvalidAnnouncementRequestException();
+        }
+    }
+
+    private boolean revisesAnotherThan(Announcement previous) {
+        return previousAnnouncement != null && !previousAnnouncement.getId().equals(previous.getId());
     }
 
     /** 이 공고가 source 원천 공고를 따른다고 확인한다. 정정공고 확인이 이전 공고에도 부르므로, 지연 로딩 프록시가 넘겨받도록 메서드로 둔다. */

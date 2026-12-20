@@ -1,7 +1,6 @@
 package com.toadzip.backend.ingest.lh.revision.service;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
@@ -11,8 +10,6 @@ import com.toadzip.backend.ingest.lh.revision.dto.VerifiedLhRevisionRequest;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.HashSet;
-import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,24 +35,10 @@ public class VerifiedLhRevisionService {
         Announcement previous = repository.findById(request.previousAnnouncementId())
                 .orElseThrow(AnnouncementNotFoundException::new);
         if (previous.getProvider() != AgencyCode.LH || correction.getProvider() != AgencyCode.LH
-                || previous.getStatus() == AnnouncementPublicationType.CANCELLATION
-                || correction.getStatus() == AnnouncementPublicationType.CANCELLATION
                 || !matchesPan(previous, request.previousPanId()) || !matchesPan(correction, request.correctedPanId())
                 || request.previousPanId().equals(request.correctedPanId())
                 || !officialLhUrl(request.evidenceUrl())
                 || repository.existsByPreviousAnnouncementAndIdNot(previous, correctionId)) {
-            throw new InvalidAnnouncementRequestException();
-        }
-        Set<Long> visited = new HashSet<>();
-        Announcement ancestor = previous;
-        while (ancestor != null) {
-            if (ancestor.getId().equals(correctionId) || !visited.add(ancestor.getId())) {
-                throw new InvalidAnnouncementRequestException();
-            }
-            ancestor = ancestor.getPreviousAnnouncement();
-        }
-        if (correction.getPreviousAnnouncement() != null
-                && !correction.getPreviousAnnouncement().getId().equals(previous.getId())) {
             throw new InvalidAnnouncementRequestException();
         }
         correction.confirmSourceRevision(previous, SourceKey.of(AgencyCode.LH, request.previousPanId()),
