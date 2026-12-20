@@ -1,6 +1,7 @@
 package com.toadzip.backend.housing.domain;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import java.util.Arrays;
 
@@ -45,8 +46,8 @@ public enum RentalType implements LegacyStoredValue {
             default -> Arrays.stream(values())
                     .filter(type -> type.name().equals(code))
                     .findFirst()
-                    // 관리 API는 이 문구를 응답에 그대로 쓰므로 내부 클래스 이름이 나가지 않게 한다.
-                    .orElseThrow(() -> new IllegalArgumentException("알 수 없는 공급유형 코드입니다."));
+                    // 응답에 이 문구가 그대로 나가므로 내부 클래스 이름을 쓰지 않는다.
+                    .orElseThrow(() -> new AdminDataInvalidException("알 수 없는 공급유형 코드입니다."));
         };
     }
 

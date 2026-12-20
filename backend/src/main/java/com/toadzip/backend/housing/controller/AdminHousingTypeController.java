@@ -1,6 +1,5 @@
 package com.toadzip.backend.housing.controller;
 
-import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.housing.dto.request.AdminHousingTypeCreateRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingTypeUpdateRequest;
@@ -22,7 +21,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@AdminManagementApi
 @RestController
 @RequestMapping("/api/admin/housing-complexes/{id}/housing-types")
 public class AdminHousingTypeController {

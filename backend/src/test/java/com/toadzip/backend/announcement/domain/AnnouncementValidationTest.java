@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -105,7 +106,7 @@ class AnnouncementValidationTest {
     @Test
     void 접수_종료일은_접수_시작일보다_빠를_수_없다() {
         assertThrows(
-                IllegalArgumentException.class,
+                AdminDataInvalidException.class,
                 () -> createAnnouncement(
                         validStringFields(),
                         LocalDate.of(2026, 8, 1),

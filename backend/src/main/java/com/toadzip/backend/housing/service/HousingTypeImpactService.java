@@ -1,6 +1,7 @@
 package com.toadzip.backend.housing.service;
 
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.dto.response.HousingTypeImpact;
 import com.toadzip.backend.housing.repository.HousingTypeImpactRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
@@ -28,7 +29,7 @@ public class HousingTypeImpactService {
     public HousingTypeImpact detail(long complexId, long typeId) {
         var type = types.findById(typeId).orElseThrow(() -> new AdminDataConflictException("주택형을 찾을 수 없습니다."));
         if (type.getHousingComplex().getId() != complexId) {
-            throw new IllegalArgumentException("이 단지에 속한 주택형을 선택하세요.");
+            throw new AdminDataInvalidException("이 단지에 속한 주택형을 선택하세요.");
         }
         var affected = impacts.rows(typeId);
         var values = new LinkedHashMap<String, Object>();

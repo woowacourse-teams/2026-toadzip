@@ -1,5 +1,6 @@
 package com.toadzip.backend.correction.apply.domain;
 
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -30,7 +31,7 @@ final class UnresolvedPaths {
     /** 미확인 경로와 겹치면 reason으로 거절한다. */
     public void verifyResolved(String path, String reason) {
         if (covers(path)) {
-            throw new IllegalArgumentException(reason);
+            throw new AdminDataInvalidException(reason);
         }
     }
 

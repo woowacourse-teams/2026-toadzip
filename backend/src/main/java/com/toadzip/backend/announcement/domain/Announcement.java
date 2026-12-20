@@ -8,6 +8,8 @@ import static lombok.AccessLevel.PROTECTED;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
 import com.toadzip.backend.announcement.persistence.AnnouncementPublicationTypeConverter;
 import com.toadzip.backend.announcement.persistence.RecruitmentTypeConverter;
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.global.persistence.LegacyEnumVarcharJdbcType;
 import com.toadzip.backend.housing.domain.AgencyCode;
@@ -322,10 +324,10 @@ public class Announcement {
             return false;
         }
         if (!hasPublishRequirements()) {
-            throw new IllegalStateException("접수·발표 일정과 공급·모집유형을 모두 채운 뒤 공개할 수 있습니다.");
+            throw new AdminDataConflictException("접수·발표 일정과 공급·모집유형을 모두 채운 뒤 공개할 수 있습니다.");
         }
         if (!confirmsComplex(linkedComplexes)) {
-            throw new IllegalStateException("공개하려면 주택형을 삭제되지 않은 단지에 연결해야 합니다.");
+            throw new AdminDataConflictException("공개하려면 주택형을 삭제되지 않은 단지에 연결해야 합니다.");
         }
         lifecycle = lifecycle.published();
         return true;
@@ -641,7 +643,7 @@ public class Announcement {
             String evidenceUrl, String reason) {
         if (previous == null || previous == this || previousSource == null || correctedSource == null
                 || previousSource.equals(correctedSource) || evidenceUrl == null || evidenceUrl.isBlank()) {
-            throw new IllegalArgumentException("정정 공고 연결과 공식 근거가 필요합니다.");
+            throw new AdminDataInvalidException("정정 공고 연결과 공식 근거가 필요합니다.");
         }
         requireConfirmableRevisionOf(previous);
         requireOutOfTrash();
@@ -708,10 +710,10 @@ public class Announcement {
     public void validateAdminRevision(AnnouncementBasics incoming) {
         requireOutOfTrash();
         if (sourceObservation.isFollowedSourceConfirmed() && incoming.provider() != provider) {
-            throw new IllegalArgumentException("원천 확인된 공고의 공급기관은 변경할 수 없습니다.");
+            throw new AdminDataInvalidException("원천 확인된 공고의 공급기관은 변경할 수 없습니다.");
         }
         if (adminCorrection.protectsSchedule() && !schedule().samePeriodAs(incoming.schedule())) {
-            throw new IllegalArgumentException("검증된 접수 일정은 일정 관리에서 수정해 주세요.");
+            throw new AdminDataInvalidException("검증된 접수 일정은 일정 관리에서 수정해 주세요.");
         }
     }
 

@@ -5,6 +5,7 @@ import static lombok.AccessLevel.PROTECTED;
 
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.persistence.ScheduleTypeConverter;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.global.persistence.LegacyEnumVarcharJdbcType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -205,7 +206,7 @@ public class AnnouncementSchedule {
     /** 일정 종료는 시작보다 빠를 수 없다. 일정을 만들거나 고치기 전에 확인하는 쪽(PDF 보정 미리보기)도 같은 규칙을 쓴다. */
     public static void validatePeriod(LocalDateTime startAt, LocalDateTime endAt) {
         if (endAt.isBefore(startAt)) {
-            throw new IllegalArgumentException("일정 종료가 시작보다 빠릅니다.");
+            throw new AdminDataInvalidException("일정 종료가 시작보다 빠릅니다.");
         }
     }
 }

@@ -5,6 +5,7 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.correction.apply.service.SupplyCorrectionService;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.ingest.source.repository.IngestSourceRows;
 import com.toadzip.backend.quality.domain.QualityResource;
@@ -51,10 +52,10 @@ public class SupplyReviewService {
             throw new AdminDataConflictException("검토 중 등록값 또는 원천이 바뀌었습니다. 최신값을 확인한 뒤 기록하세요.");
         }
         var current = queries.values(id).get(request.target());
-        if (current == null) { throw new IllegalArgumentException("이 공고에 속한 검토 대상을 선택하세요."); }
+        if (current == null) { throw new AdminDataInvalidException("이 공고에 속한 검토 대상을 선택하세요."); }
         var checked = json.createObjectNode();
         for (var field : request.fields()) {
-            if (!current.has(field)) { throw new IllegalArgumentException("검토할 수 없는 항목입니다: " + field); }
+            if (!current.has(field)) { throw new AdminDataInvalidException("검토할 수 없는 항목입니다: " + field); }
             checked.set(field, current.get(field));
         }
         List<Map<String, Object>> evidence = new ArrayList<>();
@@ -64,12 +65,12 @@ public class SupplyReviewService {
         for (var scope : request.sources()) {
             var source = sources.stream().filter(item -> item.category() == scope.category()
                     && item.sourceKey().equals(scope.sourceKey())).findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("현재 비교 자료에 있는 원천을 선택하세요."));
+                    .orElseThrow(() -> new AdminDataInvalidException("현재 비교 자료에 있는 원천을 선택하세요."));
             if (source.rows().isEmpty()) { throw new AdminDataConflictException("확인할 원천이 사라졌습니다."); }
             var fields = scope.fields().stream().distinct().sorted().toList();
             if (fields.stream().anyMatch(field -> IngestSourceRows.METADATA_KEYS.contains(field)
                     || source.rows().stream().noneMatch(item -> item.raw().containsKey(field)))) {
-                throw new IllegalArgumentException("수집 메타정보를 제외한 실제 원천 항목을 선택하세요.");
+                throw new AdminDataInvalidException("수집 메타정보를 제외한 실제 원천 항목을 선택하세요.");
             }
             var projected = source.rows().stream().map(item -> {
                 var values = new LinkedHashMap<String, Object>();

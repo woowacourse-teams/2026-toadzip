@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.supply.domain;
 
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -57,7 +58,7 @@ public enum SupplyTargetGroup {
         }
         Set<SupplyTargetGroup> unique = groups.isEmpty() ? EnumSet.noneOf(SupplyTargetGroup.class) : EnumSet.copyOf(groups);
         if (unique.size() != groups.size()) {
-            throw new IllegalArgumentException("같은 공급대상 분류가 두 번 있다.");
+            throw new AdminDataInvalidException("같은 공급대상 분류가 두 번 있다.");
         }
         return List.copyOf(unique);
     }

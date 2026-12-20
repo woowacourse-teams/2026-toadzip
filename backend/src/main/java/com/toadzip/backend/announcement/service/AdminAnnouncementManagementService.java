@@ -132,9 +132,6 @@ public class AdminAnnouncementManagementService {
     public void acknowledgeSourceReview(long id, long version, String actor) {
         var announcement = find(id);
         checkVersion(announcement, version);
-        if (!announcement.isSourceReviewRequired()) {
-            throw new AdminDataConflictException("확인할 원천 변경이 없습니다.");
-        }
         String before = json.writeValueAsString(summary(announcement));
         announcement.acknowledgeSourceReview(clock.instant());
         announcements.flush();

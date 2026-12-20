@@ -15,6 +15,7 @@ import com.toadzip.backend.announcement.supply.dto.SupplySheetInput;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection;
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -160,7 +161,7 @@ class LhSupplyAreaCorrectionIntegrationTest {
         var duplicated = SupplySheetInputs.plus(SupplySheetInputs.of(sheet), SupplySheetInputs.newHousingType("new:dup",
                 weak.announcementComplexId(), weak.complexName(), complex.getId(), weak.name(), null, 5));
         assertThatThrownBy(() -> supplyCorrections.preview(id, request(workspace, duplicated)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("한 단지에서 주택형(신청형)은 하나입니다");
+                .isInstanceOf(AdminDataInvalidException.class).hasMessageContaining("한 단지에서 주택형(신청형)은 하나입니다");
 
         String weakCell = sheet.cells().stream().filter(cell -> cell.housingType().equals(weak.key())).findFirst().orElseThrow().key();
         applySupply(id, request(workspace, SupplySheetInputs.withQuota(SupplySheetInputs.of(sheet), SupplyQuota.Kind.WINNER, 5,

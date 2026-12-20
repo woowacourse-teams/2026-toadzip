@@ -69,8 +69,8 @@ public class PdfPublicationScheduler {
     }
 
     /**
-     * 보류 사유와 보정 서비스의 충돌 안내 문구만 검수함에 그대로 보인다. IllegalArgumentException은 JDK·내부 검증 문구가 섞여
-     * 있어 보이지 않는다. 그 밖의 실패 원인은 로그에만 남긴다.
+     * 보류 사유와 보정 서비스의 충돌 안내 문구만 검수함에 그대로 보인다. 값 규칙 위반과 IllegalArgumentException을 포함한
+     * 그 밖의 실패 원인은 로그에만 남긴다.
      */
     private static String reasonOf(RuntimeException failure) {
         boolean readable = failure instanceof PublicationHold || failure instanceof AdminDataConflictException;

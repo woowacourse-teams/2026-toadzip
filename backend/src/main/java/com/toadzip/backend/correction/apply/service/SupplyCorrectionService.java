@@ -17,6 +17,7 @@ import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
 import com.toadzip.backend.correction.apply.repository.SupplyCorrectionRecordRepository;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.datachange.exception.AdminDataStaleException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.housing.domain.ComplexHousingTypes;
@@ -140,7 +141,7 @@ public class SupplyCorrectionService {
 
     public SupplyCorrection.Preview preview(long id, SupplyCorrection.Request request) {
         var plan = plan(id, workspace(id), request, SupplySheetProtection.WORKBENCH);
-        if (!plan.changed()) { throw new IllegalArgumentException("변경한 공급정보가 없습니다."); }
+        if (!plan.changed()) { throw new AdminDataInvalidException("변경한 공급정보가 없습니다."); }
         return preview(plan, request);
     }
 
@@ -174,7 +175,7 @@ public class SupplyCorrectionService {
         }
         var before = workspace(id);
         var plan = plan(id, before, request.correction(), SupplySheetProtection.WORKBENCH);
-        if (!plan.changed()) { throw new IllegalArgumentException("변경한 공급정보가 없습니다."); }
+        if (!plan.changed()) { throw new AdminDataInvalidException("변경한 공급정보가 없습니다."); }
         confirm(id, preview(plan, request.correction()), request);
         write(announcement, plan, request.correction(), actor);
         var after = workspace(id);
