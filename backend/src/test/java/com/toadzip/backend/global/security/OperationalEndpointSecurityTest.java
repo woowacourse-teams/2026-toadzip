@@ -18,7 +18,8 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "spring.main.web-application-type=servlet"
+        // 소셜 로그인을 끈 운영 기본값으로 기동하는 경로를 이 컨텍스트가 지킨다. 다른 통합 테스트는 켠 채로 뜬다.
+        properties = {"spring.main.web-application-type=servlet", "app.user.oauth.enabled=false"}
 )
 @ActiveProfiles("test")
 class OperationalEndpointSecurityTest {

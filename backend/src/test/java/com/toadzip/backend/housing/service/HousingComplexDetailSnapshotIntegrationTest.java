@@ -51,15 +51,18 @@ class HousingComplexDetailSnapshotIntegrationTest {
     @Autowired
     private ComplexDetailQueryRepository detailRepository;
 
+    private Fixture fixture;
+
     @AfterEach
     void cleanUp() {
-        // 별도 트랜잭션으로 커밋한 단지가 공용 컨텍스트의 다른 테스트에 남지 않게 지운다.
-        jdbc.sql("TRUNCATE housing_complexes CASCADE").update();
+        // 별도 트랜잭션으로 커밋한 단지가 공용 컨텍스트의 다른 테스트에 남지 않게, 이 테스트가 만든 행만 지운다.
+        jdbc.sql("DELETE FROM housing_types WHERE id = :id").param("id", fixture.housingTypeId()).update();
+        jdbc.sql("DELETE FROM housing_complexes WHERE id = :id").param("id", fixture.complexId()).update();
     }
 
     @Test
     void 상세를_조립하는_동안_데이터가_변경되어도_한_시점의_값만_반환한다() throws Exception {
-        Fixture fixture = persistFixture();
+        fixture = persistFixture();
         CountDownLatch complexRead = new CountDownLatch(1);
         CountDownLatch updateCommitted = new CountDownLatch(1);
         doAnswer(invocation -> {
