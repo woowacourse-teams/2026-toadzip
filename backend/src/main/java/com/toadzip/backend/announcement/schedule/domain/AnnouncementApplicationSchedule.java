@@ -109,4 +109,12 @@ public class AnnouncementApplicationSchedule {
     public boolean includes(LocalDate date) {
         return !date.isBefore(startDate) && !date.isAfter(endDate);
     }
+
+    public boolean startsAfter(LocalDate date) {
+        return startDate.isAfter(date);
+    }
+
+    public boolean isConfirmed() {
+        return state == ApplicationScheduleState.CONFIRMED;
+    }
 }

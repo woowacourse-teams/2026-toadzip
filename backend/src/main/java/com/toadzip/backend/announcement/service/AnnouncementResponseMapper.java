@@ -19,6 +19,7 @@ import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationProgress;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.announcement.supply.domain.ApplicantLabels;
 import com.toadzip.backend.announcement.supply.domain.LeaseTerms;
@@ -47,14 +48,9 @@ import org.springframework.stereotype.Component;
 final class AnnouncementResponseMapper {
 
     private final RegionCodeResolver regionCodeResolver;
-    private final AnnouncementApplicationStatusCalculator applicationStatusCalculator;
 
-    AnnouncementResponseMapper(
-            RegionCodeResolver regionCodeResolver,
-            AnnouncementApplicationStatusCalculator applicationStatusCalculator
-    ) {
+    AnnouncementResponseMapper(RegionCodeResolver regionCodeResolver) {
         this.regionCodeResolver = regionCodeResolver;
-        this.applicationStatusCalculator = applicationStatusCalculator;
     }
 
     /**
@@ -93,11 +89,12 @@ final class AnnouncementResponseMapper {
     ) {
         ListAggregate aggregate = aggregate(linkedComplexes, supply.sheet());
         SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), announcement.getSupplyType());
+        ApplicationProgress progress = ApplicationProgress.of(announcement, applicationSchedules, today);
         return new AnnouncementDetailResponse(
                 announcement.getId(),
                 announcement.getStatus(),
                 announcement.getCorrectionCancellationReason(),
-                applicationStatusCalculator.calculateApplicationStatus(announcement, applicationSchedules, today),
+                progress.status(),
                 announcement.getSupplyType(),
                 announcement.getRecruitmentType(),
                 announcement.getName(),
@@ -106,7 +103,7 @@ final class AnnouncementResponseMapper {
                 announcement.getPostedDate(),
                 announcement.getApplicationStartDate(),
                 announcement.getApplicationEndDate(),
-                applicationStatusCalculator.calculateDDay(announcement, applicationSchedules, today),
+                progress.dDay(),
                 announcement.getWinnerAnnouncementDate(),
                 announcement.getViewCount(),
                 supplyComposition.targets(),
@@ -136,25 +133,19 @@ final class AnnouncementResponseMapper {
             LocalDate today
     ) {
         ListAggregate aggregate = aggregate(linkedComplexes, supply.sheet());
-        LocalDate start = announcement.getApplicationStartDate();
-        LocalDate end = announcement.getApplicationEndDate();
-        if (announcement.isApplicationScheduleReviewed()) {
-            var displaySchedule = applicationStatusCalculator.displaySchedule(applicationSchedules, today);
-            start = displaySchedule.map(AnnouncementApplicationSchedule::getStartDate).orElse(null);
-            end = displaySchedule.map(AnnouncementApplicationSchedule::getEndDate).orElse(null);
-        }
+        ApplicationProgress progress = ApplicationProgress.of(announcement, applicationSchedules, today);
         return new AnnouncementListItemResponse(
                 announcement.getId(),
                 announcement.getStatus(),
-                applicationStatusCalculator.calculateApplicationStatus(announcement, applicationSchedules, today),
+                progress.status(),
                 announcement.getSupplyType(),
                 announcement.getRecruitmentType(),
                 announcement.getName(),
                 aggregate.regionNames(),
                 announcement.getPostedDate(),
-                start,
-                end,
-                applicationStatusCalculator.calculateDDay(announcement, applicationSchedules, today),
+                progress.startDate(),
+                progress.endDate(),
+                progress.dDay(),
                 resultAnnouncementDate,
                 announcement.getViewCount(),
                 aggregate.supplyComplexCount(),
