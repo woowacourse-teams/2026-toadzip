@@ -1,5 +1,6 @@
 package com.toadzip.backend.eligibility.repository;
 
+import com.toadzip.backend.eligibility.domain.EligibilityAvailability;
 import com.toadzip.backend.eligibility.domain.EligibilityBasis;
 import com.toadzip.backend.eligibility.domain.EligibilityDecision;
 import com.toadzip.backend.eligibility.domain.StoredEligibilityResult;
@@ -13,11 +14,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class EligibilityResultRepository {
+    private static final Logger log = LoggerFactory.getLogger(EligibilityResultRepository.class);
     private final JdbcClient jdbc;
     private final EligibilityJsonCodec codec;
 
@@ -28,14 +32,14 @@ public class EligibilityResultRepository {
 
     public Optional<StoredEligibilityResult> find(long userId, long rootId) {
         return jdbc.sql("SELECT * FROM comparison_latest_results WHERE user_id = ? AND announcement_id = ?")
-                .params(userId, rootId).query(this::result).optional();
+                .params(userId, rootId).query(this::result).optional().flatMap(stored -> stored);
     }
 
     public Map<Long, StoredEligibilityResult> findAll(long userId, List<Long> rootIds) {
         Map<Long, StoredEligibilityResult> found = new HashMap<>();
         jdbc.sql("SELECT * FROM comparison_latest_results WHERE user_id = ? AND announcement_id = ANY(?::bigint[])")
                 .params(userId, rootIds.toArray(Long[]::new))
-                .query(this::result).list()
+                .query(this::result).list().stream().flatMap(Optional::stream)
                 .forEach(stored -> found.put(stored.basis().rootAnnouncementId(), stored));
         return found;
     }
@@ -61,9 +65,9 @@ public class EligibilityResultRepository {
                             evaluator_version = EXCLUDED.evaluator_version,
                             status = EXCLUDED.status, result = EXCLUDED.result, evaluated_at = EXCLUDED.evaluated_at
                         """).params(basis.userId(), basis.rootAnnouncementId(), basis.announcementId(),
-                        basis.profileVersion(), basis.noticeGeneration(), basis.ruleSetId(), basis.availability(),
-                        basis.applicationStatus(), basis.evaluatorVersion(), status, encoded,
-                        stored.evaluatedAt().atOffset(ZoneOffset.UTC)).update();
+                        basis.profileVersion(), basis.noticeGeneration(), basis.ruleSetId(),
+                        basis.availability().name(), basis.applicationStatus(), basis.evaluatorVersion(), status,
+                        encoded, stored.evaluatedAt().atOffset(ZoneOffset.UTC)).update();
     }
 
     public List<Long> resultUsersAfter(long rootId, long cursor, int limit) {
@@ -119,19 +123,25 @@ public class EligibilityResultRepository {
                 .params(now.atOffset(ZoneOffset.UTC), userId, rootId, eventId).update() == 1;
     }
 
-    private StoredEligibilityResult result(ResultSet row, int index) throws SQLException {
+    /** availability 칸이 모르는 값인 행은 없는 결과로 읽는다. 다음 재판정이 그 행을 덮어쓴다. */
+    private Optional<StoredEligibilityResult> result(ResultSet row, int index) throws SQLException {
+        Optional<EligibilityAvailability> availability = EligibilityAvailability.find(row.getString("availability"));
+        if (availability.isEmpty()) {
+            log.warn("Stored eligibility result ignored: unknown availability={}, announcementId={}",
+                    row.getString("availability"), row.getLong("announcement_id"));
+            return Optional.empty();
+        }
         EligibilityBasis basis = new EligibilityBasis(row.getLong("user_id"), row.getLong("announcement_id"),
                 row.getLong("resolved_announcement_id"), row.getLong("profile_version"),
                 row.getLong("notice_generation"), row.getObject("rule_set_id", Long.class),
-                row.getString("availability"), row.getString("application_status"),
-                row.getString("evaluator_version"));
+                availability.get(), row.getString("application_status"), row.getString("evaluator_version"));
         EligibilityDecision decision = null;
         String encoded = row.getString("result");
         if (encoded != null) {
             decision = codec.decision(encoded);
         }
-        return new StoredEligibilityResult(basis, decision,
-                row.getObject("evaluated_at", OffsetDateTime.class).toInstant());
+        return Optional.of(new StoredEligibilityResult(basis, decision,
+                row.getObject("evaluated_at", OffsetDateTime.class).toInstant()));
     }
 
     private Discovery discovery(ResultSet row, int index) throws SQLException {

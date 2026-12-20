@@ -81,7 +81,7 @@ public class EligibilitySnapshotService {
             var basis = basis(userId, found.rootId(), found.current(), profileVersion, state.generation(),
                     found.applicationStatus());
             EligibilityContent content = null;
-            if (available(basis)) {
+            if (basis.available()) {
                 content = decode(found.current());
             }
             return new Snapshot(basis, content);
@@ -121,12 +121,8 @@ public class EligibilitySnapshotService {
         return LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul")));
     }
 
-    private boolean available(EligibilityBasis basis) {
-        return "AVAILABLE".equals(basis.availability());
-    }
-
     private EligibilityContent content(EligibilityBasis basis) {
-        if (!available(basis)) {
+        if (!basis.available()) {
             return null;
         }
         return decode(announcements.latest(basis.rootAnnouncementId()));
