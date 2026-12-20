@@ -13,6 +13,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
+import com.toadzip.backend.announcement.schedule.dto.VerifiedApplicationSchedulesRequest;
+import com.toadzip.backend.announcement.schedule.dto.VerifiedApplicationSchedulesRequest.Schedule;
+import com.toadzip.backend.announcement.schedule.service.VerifiedApplicationScheduleService;
 import com.toadzip.backend.eligibility.BasicComparisonFixtures;
 import com.toadzip.backend.eligibility.EligibilityFixtures;
 import com.toadzip.backend.eligibility.domain.EligibilityAvailability;
@@ -36,7 +40,9 @@ import com.toadzip.backend.eligibility.service.EligibilityRecheckWorker;
 import com.toadzip.backend.eligibility.service.EligibilitySnapshotService;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -53,6 +59,8 @@ class EligibilityRecheckIntegrationTest extends EligibilityIntegrationSupport {
     @Autowired EligibilityResultRepository results;
     @Autowired EligibilityWorkRepository jobs;
     @Autowired ApplicationContext context;
+    @Autowired EligibilityAnnouncementRepository announcements;
+    @Autowired VerifiedApplicationScheduleService scheduleService;
 
     @Test
     void 새_지원가능_안내는_회원별로_격리하고_확인처리에_CSRF를_요구한다() throws Exception {
@@ -202,8 +210,6 @@ class EligibilityRecheckIntegrationTest extends EligibilityIntegrationSupport {
         assertThat(state.observedBasis()).isEqualTo(snapshots.basis(USER, notice).noticeKey());
         var futureClock = Clock.fixed(Instant.parse("2026-11-01T05:00:00Z"),
                 ZoneOffset.UTC);
-        var announcements = context.getBean(
-                EligibilityAnnouncementRepository.class);
         var futureSnapshots = new EligibilitySnapshotService(announcements,
                 context.getBean(EligibilityProfileRepository.class),
                 context.getBean(EligibilityReferenceRepository.class),
@@ -305,6 +311,31 @@ class EligibilityRecheckIntegrationTest extends EligibilityIntegrationSupport {
         detail(notice).andExpect(jsonPath("$.data.result.status").value("ELIGIBLE"))
                 .andExpect(jsonPath("$.data.result.options[0].recruitmentStatus").value("CANCELLED"))
                 .andExpect(jsonPath("$.data.eligibleOptionIdsInRegion[0]").value("giheung-youth"));
+    }
+
+    @Test
+    void 정보저장_재판정은_접수가_끝나지_않은_공고만_대상으로_삼는다() {
+        LocalDate today = LocalDate.of(2026, 10, 28);
+        long applying = announcement();
+        long before = announcementWithPeriod("2026-10-29", "2026-11-05");
+        long conditional = announcement();
+        scheduleService.replace(conditional, new VerifiedApplicationSchedulesRequest(List.of(
+                new Schedule(null, "순위 확인", ApplicationScheduleState.CONDITIONAL, "선순위 접수 결과에 따라 진행",
+                        today.minusDays(1), today.plusDays(1), null, null, "https://apply.lh.or.kr/notice.pdf", 6))));
+        announcementWithPeriod("2026-10-01", "2026-10-27");
+        long cancelled = announcement();
+        jdbc.update("UPDATE announcements SET status = 'CANCELLATION' WHERE id = ?", cancelled);
+        entities.flush();
+
+        assertThat(announcements.eligibleRootsAfter(applying - 1, today, 100))
+                .containsExactly(applying, before, conditional);
+    }
+
+    private long announcementWithPeriod(String startDate, String endDate) {
+        long id = announcement();
+        jdbc.update("UPDATE announcements SET application_start_date = ?::date, application_end_date = ?::date"
+                + " WHERE id = ?", startDate, endDate, id);
+        return id;
     }
 
     private long notice() throws Exception {
