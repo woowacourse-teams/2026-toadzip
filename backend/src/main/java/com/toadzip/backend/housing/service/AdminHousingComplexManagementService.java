@@ -50,12 +50,14 @@ public class AdminHousingComplexManagementService {
     private final RegionCodeResolver regions;
     private final HousingComplexReviewRepository reviews;
     private final HousingTypeImpactService typeImpacts;
+    private final DuplicateComplexCheck duplicates;
 
     public AdminHousingComplexManagementService(HousingComplexRepository complexes, HousingTypeRepository types,
             SupplyRowRepository rows, ComplexChangeHistory history, RegionCodeResolver regions,
             HousingComplexReviewRepository reviews, HousingTypeImpactService typeImpacts,
             ComplexSummaryQueryRepository adminQueries, Clock clock, AnnouncementHousingComplexRepository links,
-            AnnouncementComplexRepository announcementComplexes, AgencyComplexRepository agencyComplexes) {
+            AnnouncementComplexRepository announcementComplexes, AgencyComplexRepository agencyComplexes,
+            DuplicateComplexCheck duplicates) {
         this.complexes = complexes;
         this.adminQueries = adminQueries;
         this.clock = clock;
@@ -68,6 +70,7 @@ public class AdminHousingComplexManagementService {
         this.regions = regions;
         this.reviews = reviews;
         this.typeImpacts = typeImpacts;
+        this.duplicates = duplicates;
     }
 
     public AdminPage<AdminDataSummary> search(AdminSearch search) {
@@ -131,6 +134,7 @@ public class AdminHousingComplexManagementService {
                 request.agencyCode(), request.completionDate(), request.heatingType(), request.buildingType(),
                 request.corridorType(), request.hasElevator(), request.totalParkingCount(),
                 request.overviewImageUrl(), request.moveOutCountLastYear());
+        duplicates.requireNoOther(id, incoming.getName(), incoming.getSupplyType(), incoming.getAddress().getRoadAddress());
         complex.reviseByAdmin(incoming, clock.instant());
         complexes.flush();
         history.record(id, "UPDATE", actor, before, data(complex), request.documentEvidence());
@@ -145,7 +149,10 @@ public class AdminHousingComplexManagementService {
             throw new AdminDataConflictException("연결된 공고가 있습니다. 공고 연결을 변경하거나 공고를 먼저 삭제해 주세요.");
         }
         var before = summary(complex);
-        if (restore) { complex.restore(clock.instant()); }
+        if (restore) {
+            duplicates.requireNoOther(id, complex.getName(), complex.getSupplyType(), complex.getAddress().getRoadAddress());
+            complex.restore(clock.instant());
+        }
         if (!restore) { complex.moveToTrash(clock.instant()); }
         complexes.flush();
         String action = "DELETE";

@@ -38,7 +38,8 @@ class AdminHousingComplexRegistrationServiceTest {
         AdminHousingComplexRegistrationService service = new AdminHousingComplexRegistrationService(
                 repository,
                 identifierGenerator,
-                (provinceCode, cityCountyDistrictCode) -> Optional.of("서울특별시 중구")
+                (provinceCode, cityCountyDistrictCode) -> Optional.of("서울특별시 중구"),
+                new DuplicateComplexCheck(repository)
         );
         HousingComplex saved = mock(HousingComplex.class);
         when(identifierGenerator.generate()).thenReturn(
@@ -79,7 +80,8 @@ class AdminHousingComplexRegistrationServiceTest {
         AdminHousingComplexRegistrationService service = new AdminHousingComplexRegistrationService(
                 repository,
                 identifierGenerator,
-                regionCodeResolver
+                regionCodeResolver,
+                new DuplicateComplexCheck(repository)
         );
 
         assertThrows(InvalidRegionCodeException.class, () -> service.register(request()));

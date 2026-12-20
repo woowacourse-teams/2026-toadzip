@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -42,6 +43,12 @@ public class GlobalExceptionAdvice {
     private static final String INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR";
 
     private static final String ADMIN_DATA_STALE = "ADMIN_DATA_STALE";
+
+    private final List<ConstraintViolationTranslator> constraintViolationTranslators;
+
+    public GlobalExceptionAdvice(List<ConstraintViolationTranslator> constraintViolationTranslators) {
+        this.constraintViolationTranslators = constraintViolationTranslators;
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleMethodArgumentNotValid(
@@ -163,6 +170,22 @@ public class GlobalExceptionAdvice {
             HttpServletRequest request
     ) {
         return response(HttpStatus.CONFLICT, ADMIN_DATA_STALE, "데이터가 변경되었습니다. 새로 조회한 뒤 다시 시도해 주세요.", request);
+    }
+
+    /**
+     * 저장 전 확인을 함께 통과한 동시 요청은 DB 제약이 막는다. 그 제약을 둔 기능이 거절 사유로 바꿔 주면 그대로 답하고,
+     * 어느 기능도 바꾸지 않는 제약 위반은 예상하지 못한 오류다.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
+            DataIntegrityViolationException exception,
+            HttpServletRequest request
+    ) {
+        return constraintViolationTranslators.stream()
+                .flatMap(translator -> translator.translate(exception).stream())
+                .findFirst()
+                .map(rejection -> handleBusiness(rejection, request))
+                .orElseGet(() -> handleUnexpectedException(exception, request));
     }
 
     @ExceptionHandler(Exception.class)

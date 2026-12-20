@@ -201,6 +201,52 @@ class AdminManagementIntegrationTest {
     }
 
     @Test
+    void 주소와_공급유형과_단지명이_같은_단지가_되는_수정과_복구는_거절한다() throws Exception {
+        long first = createComplex();
+        long second = createComplex("두꺼비 행복주택 주거복지동");
+        String firstPath = "/api/admin/housing-complexes/" + first;
+        String secondPath = "/api/admin/housing-complexes/" + second;
+
+        // 다른 단지와 같은 이름(띄어쓰기만 다름)으로는 고칠 수 없고 값은 그대로다.
+        var renamed = (ObjectNode) getData(secondPath).get("data");
+        renamed.put("name", "두꺼비  행복주택");
+        mvc.perform(put(secondPath).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(renamed.toString()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("같은 주소·공급유형에 같은 이름의 단지가 이미 있습니다."));
+        assertThat(getData(secondPath).get("data").get("name").asText()).isEqualTo("두꺼비 행복주택 주거복지동");
+        // 이름은 그대로 두고 공급유형만 바꿔 다른 단지와 같아지는 수정도 거절한다.
+        long national = json.readTree(mvc.perform(post("/api/admin/housing-complexes")
+                        .with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(complexRequest().replace("HAPPY_HOUSING", "NATIONAL_RENTAL")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
+                .get("data").get("housingComplexId").asLong();
+        var retyped = (ObjectNode) getData("/api/admin/housing-complexes/" + national).get("data");
+        retyped.put("rentalType", "HAPPY_HOUSING");
+        mvc.perform(put("/api/admin/housing-complexes/" + national).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(retyped.toString()))
+                .andExpect(status().isConflict());
+        // 자기 이름 그대로 다른 값만 고치는 수정은 자기 자신과 겹치지 않는다.
+        var recounted = (ObjectNode) getData(firstPath).get("data");
+        recounted.put("totalHouseholdCount", 77);
+        mvc.perform(put(firstPath).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(recounted.toString()))
+                .andExpect(status().isOk());
+
+        // 휴지통 단지와는 겹쳐도 되지만, 그 단지를 복구하면 겹치므로 복구를 거절한다.
+        mvc.perform(delete(firstPath).param("version", getData(firstPath).get("data").get("version").asText())
+                .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(put(secondPath).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(renamed.toString()))
+                .andExpect(status().isOk());
+        mvc.perform(post(firstPath + "/restore").param("version", getData(firstPath).get("data").get("version").asText())
+                        .with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("같은 주소·공급유형에 같은 이름의 단지가 이미 있습니다."));
+        assertThat(getData(firstPath).get("summary").get("deleted").asBoolean()).isTrue();
+    }
+
+    @Test
     void 일반사용자와_CSRF_없는_수정은_거부한다() throws Exception {
         mvc.perform(get("/api/admin/housing-complexes")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/housing-complexes").with(user(memberId()).roles("USER")))
@@ -213,7 +259,7 @@ class AdminManagementIntegrationTest {
 
     @Test
     void 검색은_이름_주소_필터와_페이지를_적용한다() throws Exception {
-        long id = createComplex(); createComplex();
+        long id = createComplex(); createComplex("두꺼비 행복주택 2단지");
         String identifier = getData("/api/admin/housing-complexes/" + id).get("sourceIdentifier").asText();
         mvc.perform(get("/api/admin/housing-complexes").param("keyword", "ADMIN_ENTRY")
                         .with(user("admin").roles("ADMIN")))
@@ -428,7 +474,7 @@ class AdminManagementIntegrationTest {
     @Test
     void 단지와_공고는_등록시각_최신순으로_전체_페이지를_반환한다() throws Exception {
         long olderId = createComplex();
-        long newerId = createComplex();
+        long newerId = createComplex("두꺼비 행복주택 2단지");
         long announcementId = createAnnouncement(olderId);
         createAnnouncement(newerId);
         for (String table : List.of("housing_complexes", "announcements")) {
@@ -453,9 +499,14 @@ class AdminManagementIntegrationTest {
     }
 
     private long createComplex() throws Exception {
+        return createComplex("두꺼비 행복주택");
+    }
+
+    /** 같은 주소·공급유형의 단지는 이름이 달라야 하므로, 한 테스트에서 둘째 단지는 다른 이름으로 만든다. */
+    private long createComplex(String name) throws Exception {
         var result = mvc.perform(post("/api/admin/housing-complexes")
                 .with(user("admin").roles("ADMIN")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(complexRequest()))
+                .contentType(MediaType.APPLICATION_JSON).content(complexRequest().replace("두꺼비 행복주택", name)))
                 .andExpect(status().isCreated()).andReturn();
         return json.readTree(result.getResponse().getContentAsString()).get("data").get("housingComplexId").asLong();
     }
@@ -556,7 +607,7 @@ class AdminManagementIntegrationTest {
     @Test
     void 주택형_수정은_소속단지와_권한과_입력값을_검증한다() throws Exception {
         long id = createComplex();
-        long otherId = createComplex();
+        long otherId = createComplex("두꺼비 행복주택 2단지");
         long typeId = createHousingType(id);
         String path = "/api/admin/housing-complexes/" + id + "/housing-types/" + typeId;
         long version = getData("/api/admin/housing-complexes/" + id).get("data").get("version").asLong();
@@ -809,7 +860,7 @@ class AdminManagementIntegrationTest {
     @Test
     void PDF_근거와_변경값을_같은_수정이력에_보존한다() throws Exception {
         for (String path : List.of("/api/admin/housing-complexes/" + createComplex(),
-                "/api/admin/announcements/" + createAnnouncement(createComplex()))) {
+                "/api/admin/announcements/" + createAnnouncement(createComplex("두꺼비 행복주택 2단지")))) {
             var data = (ObjectNode) getData(path).get("data");
             String originalName = data.get("name").asText();
             data.put("name", "PDF 확인 이름");

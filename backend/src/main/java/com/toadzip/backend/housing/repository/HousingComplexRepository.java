@@ -37,6 +37,23 @@ public interface HousingComplexRepository extends JpaRepository<HousingComplex, 
             """)
     List<HousingComplex> findAllByPnu(@Param("pnu") String pnu);
 
+    /**
+     * 도로명주소·공급유형·단지명이 같은 휴지통 밖 단지의 ID. 주소와 이름은 공백을 빼고 비교한다. 유니크 인덱스
+     * uk_housing_complexes_place_supply_name과 같은 기준이다.
+     */
+    @Query("""
+            SELECT complex.id
+            FROM HousingComplex complex
+            WHERE complex.adminDeleted = false AND complex.supplyType = :supplyType
+              AND REPLACE(complex.address.roadAddress, ' ', '') = REPLACE(:roadAddress, ' ', '')
+              AND REPLACE(complex.name, ' ', '') = REPLACE(:name, ' ', '')
+            """)
+    List<Long> findActiveIdsBySamePlaceAndName(
+            @Param("roadAddress") String roadAddress,
+            @Param("supplyType") RentalType supplyType,
+            @Param("name") String name
+    );
+
     /** 같은 시도에서 도로명이 들어간 휴지통 밖 단지. 같은 건물번호인지는 호출한 쪽이 주소 키로 다시 확인한다. */
     @Query("""
             SELECT complex

@@ -24,6 +24,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
 import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeFixtures;
@@ -177,6 +178,7 @@ class AnnouncementJsonCorrectionIntegrationTest {
             다른 공고 같은 이름     | 세종 국민임대
             다른 공고 원천에서 빠짐 | 세종 국민임대
             한 공고 두 이름         | 알림 테스트 단지
+            같은 이름의 다른 단지   | 알림 테스트 단지
             """)
     void PDF_보정은_연결한_단지_이름을_기관이_알려_준_준비_단지명이_하나일_때만_바꾸고_관리자가_정한_이름은_두다(
             String scenario, String expected) throws Exception {
@@ -198,6 +200,17 @@ class AnnouncementJsonCorrectionIntegrationTest {
                 long other = new NotificationFixtures(entities, jdbc).announcement().getId();
                 agencyComplex(other, scenario.equals("다른 공고 같은 이름") ? "세종 국민임대" : "세종 행복주택", address,
                         !scenario.equals("다른 공고 원천에서 빠짐"), complexId);
+            }
+            case "같은 이름의 다른 단지" -> {
+                // 같은 주소·공급유형에 그 이름을 이미 쓰는 단지가 있으면 이름이 겹치므로 바꾸지 않는다.
+                var linked = entities.find(HousingComplex.class, complexId);
+                var place = linked.getAddress();
+                entities.persist(HousingComplex.create("세종 국민임대", "other:" + UUID.randomUUID(), linked.getSupplyType(),
+                        Address.create(place.getRoadAddress(), place.getPnu(), place.getLegalDongCode(),
+                                place.getProvinceCode(), place.getCityCountyDistrictCode(), place.getLatitude(),
+                                place.getLongitude()),
+                        null, linked.getProvider(), null, null, null, null, null, null, null, null));
+                entities.flush();
             }
             default -> { }
         }
@@ -221,6 +234,40 @@ class AnnouncementJsonCorrectionIntegrationTest {
         assertThat(jdbc.queryForList("SELECT actor FROM admin_data_changes WHERE resource_type = 'COMPLEX' AND resource_id = ?"
                 + " AND action = 'RENAME_FROM_ANNOUNCEMENT'", String.class, complexId))
                 .isEqualTo(renames ? List.of("admin") : List.of());
+    }
+
+    /** 한 번의 보정에서 같은 주소·공급유형의 두 단지가 같은 이름이 되면 단지가 겹치므로, 먼저 정한 단지만 바꾼다. */
+    @Test
+    void PDF_보정은_같은_주소와_공급유형의_두_단지를_같은_공고_단지명으로_바꾸지_않는다() throws Exception {
+        long id = linkedRow();
+        long first = jdbc.queryForObject("SELECT housing_complex_id FROM announcement_complexes WHERE announcement_id = ?",
+                Long.class, id);
+        var linked = entities.find(HousingComplex.class, first);
+        var place = linked.getAddress();
+        var annex = HousingComplex.create("알림 테스트 단지 주거복지동", "other:" + UUID.randomUUID(), linked.getSupplyType(),
+                Address.create(place.getRoadAddress(), place.getPnu(), place.getLegalDongCode(), place.getProvinceCode(),
+                        place.getCityCountyDistrictCode(), place.getLatitude(), place.getLongitude()),
+                null, linked.getProvider(), null, null, null, null, null, null, null, null);
+        entities.persist(annex);
+        var row = SupplyRowSeed.create(entities, entities.find(Announcement.class, id), annex, type(annex, "36", "36.5"), 1,
+                annex.getName(), "36", "1114010100100010000", null, SupplyCategory.NEW_SUPPLY);
+        entities.persist(row);
+        new SupplySheetSeed(entities).target(row, "일반", "공고문 확인", 5, null, new BigDecimal("120000000"),
+                new BigDecimal("250000"), null, 0);
+        entities.flush();
+        // 두 단지에 이어진 준비 단지의 기관 단지명이 같다(한 공고 안에서는 준비 단지명이 겹칠 수 없어 다른 공고가 알려 준다).
+        agencyComplex(id, "세종 국민임대", place.getRoadAddress(), true, first);
+        agencyComplex(new NotificationFixtures(entities, jdbc).announcement().getId(), "세종 국민임대", place.getRoadAddress(),
+                true, annex.getId());
+        entities.clear();
+        var request = request(id);
+        ((ArrayNode) request.path("fields")).removeAll();
+
+        var preview = preview(id, request);
+        apply(id, request, preview.path("confirmationToken").asText()).andExpect(status().isOk());
+
+        assertThat(jdbc.queryForList("SELECT name FROM housing_complexes WHERE id IN (?, ?) ORDER BY id", String.class,
+                first, annex.getId())).containsExactly("세종 국민임대", "알림 테스트 단지 주거복지동");
     }
 
     @Test

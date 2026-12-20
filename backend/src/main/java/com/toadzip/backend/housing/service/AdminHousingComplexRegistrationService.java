@@ -21,20 +21,25 @@ public class AdminHousingComplexRegistrationService {
 
     private final RegionCodeResolver regionCodeResolver;
 
+    private final DuplicateComplexCheck duplicates;
+
     public AdminHousingComplexRegistrationService(
             HousingComplexRepository housingComplexRepository,
             HousingComplexSourceIdentifierGenerator identifierGenerator,
-            RegionCodeResolver regionCodeResolver
+            RegionCodeResolver regionCodeResolver,
+            DuplicateComplexCheck duplicates
     ) {
         this.housingComplexRepository = housingComplexRepository;
         this.identifierGenerator = identifierGenerator;
         this.regionCodeResolver = regionCodeResolver;
+        this.duplicates = duplicates;
     }
 
     @Transactional
     public AdminHousingComplexCreateResponse register(AdminHousingComplexCreateRequest request) {
         validateRegionCode(request.address());
         Address address = createAddress(request.address());
+        duplicates.requireNoOther(null, request.name(), request.rentalType(), address.getRoadAddress());
         HousingComplex housingComplex = housingComplexRepository.save(createHousingComplex(request, address));
         return new AdminHousingComplexCreateResponse(
                 housingComplex.getId(),
