@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.global.exception.GlobalExceptionAdvice;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexCreateResponse;
 import com.toadzip.backend.housing.service.AdminHousingComplexManagementService;
@@ -53,8 +54,8 @@ class AdminHousingComplexControllerTest {
     }
 
     @Test
-    void 등록_중_IllegalArgumentException은_관리_API처럼_INVALID_REQUEST를_반환한다() throws Exception {
-        when(registrationService.register(any())).thenThrow(new IllegalArgumentException("잘못된 값"));
+    void 등록_중_값_규칙_위반은_INVALID_REQUEST와_그_문구로_응답한다() throws Exception {
+        when(registrationService.register(any())).thenThrow(new AdminDataInvalidException("잘못된 값"));
 
         mockMvc.perform(post(ENDPOINT)
                         .contentType(MediaType.APPLICATION_JSON)

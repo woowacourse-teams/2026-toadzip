@@ -22,6 +22,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Lease;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Quota;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft.Target;
 import com.toadzip.backend.announcement.supply.domain.SupplyTargetGroup;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeFixtures;
@@ -200,7 +201,7 @@ class SupplySheetStoreIntegrationTest {
 
         assertThatThrownBy(() -> replace(SupplySheetDraft.of(List.of(pointing), List.of(youth()),
                 List.of(new Cell("c1", "h1", "t1", 0)), List.of(), List.of())))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("이 공고의 공급행이 아니다");
+                .isInstanceOf(AdminDataInvalidException.class).hasMessageContaining("이 공고의 공급행이 아니다");
     }
 
     @Test

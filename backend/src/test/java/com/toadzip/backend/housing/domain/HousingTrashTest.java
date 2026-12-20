@@ -60,6 +60,15 @@ class HousingTrashTest {
     }
 
     @Test
+    void 휴지통_단지는_공고_단지명을_받지_않는다() {
+        HousingComplex trashed = complex();
+        trashed.moveToTrash(FIXED_NOW);
+
+        assertThatThrownBy(() -> trashed.renameFromAnnouncement("공고 단지명")).isInstanceOf(AdminDataTrashedException.class);
+        assertThat(trashed.getName()).isEqualTo("두꺼비 행복주택");
+    }
+
+    @Test
     void 휴지통_주택형은_관리자가_고치지_못한다() {
         HousingComplex complex = complex();
         HousingType trashed = type(complex, "59A");

@@ -148,7 +148,9 @@ class QualityComparisonIntegrationTest {
         var other = type();
         long id = first.getHousingComplex().getId();
         mvc.perform(get(root(id)).param("target", "type:" + other.getId())
-                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest());
+                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("이 단지에 속한 주택형을 선택해 주세요."));
         var before = detail(id, "type:" + first.getId());
         mvc.perform(put(root(id)).with(user("admin").roles("ADMIN")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
@@ -156,6 +158,14 @@ class QualityComparisonIntegrationTest {
                                 "snapshotToken", before.get("snapshotToken").asText(),
                                 "values", Map.of("householdCount", -1), "evidenceNote", "음수 거부"))))
                 .andExpect(status().isBadRequest());
+        mvc.perform(put(root(id)).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "target", "type:" + first.getId(),
+                                "snapshotToken", before.get("snapshotToken").asText(),
+                                "values", Map.of("householdCount", "열 세대"), "evidenceNote", "형식 거부"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("수정값의 형식·단위를 확인해 주세요."));
     }
 
     @Test

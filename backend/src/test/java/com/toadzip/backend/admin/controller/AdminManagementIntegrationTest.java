@@ -304,7 +304,9 @@ class AdminManagementIntegrationTest {
                 .andExpect(jsonPath("$.data[0].action").value("SOURCE_REVIEW_ACKNOWLEDGE"));
         long acknowledged = getData(path).get("data").get("version").asLong();
         mvc.perform(post(path + "/source-review/acknowledge").param("version", String.valueOf(acknowledged))
-                        .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict());
+                        .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_CONFLICT"))
+                .andExpect(jsonPath("$.message").value("확인할 원천 변경이 없습니다."));
     }
 
     @Test

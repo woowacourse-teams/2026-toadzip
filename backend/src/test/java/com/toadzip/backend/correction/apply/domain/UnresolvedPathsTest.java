@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,7 @@ class UnresolvedPathsTest {
         UnresolvedPaths paths = new UnresolvedPaths(List.of("$.schedules[0]"));
 
         assertThatThrownBy(() -> paths.verifyResolved("schedules[0]", "미확인 일반 일정은 적용할 수 없습니다."))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("미확인 일반 일정은 적용할 수 없습니다.");
+                .isInstanceOf(AdminDataInvalidException.class).hasMessage("미확인 일반 일정은 적용할 수 없습니다.");
         assertThatCode(() -> paths.verifyResolved("schedules[1]", "미확인 일반 일정은 적용할 수 없습니다."))
                 .doesNotThrowAnyException();
     }

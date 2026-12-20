@@ -43,6 +43,7 @@ class AdminAnnouncementImportControllerTest {
                                 }
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("정의되지 않은 JSON 필드입니다: unexpected"));
     }
 }
