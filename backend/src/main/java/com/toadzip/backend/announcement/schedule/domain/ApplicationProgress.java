@@ -8,15 +8,9 @@ import java.time.LocalDate;
  */
 public record ApplicationProgress(ApplicationStatus status, Integer dDay, LocalDate startDate, LocalDate endDate) {
 
-    /**
-     * 조회 SQL이 낸 상태와 보일 기간, 확정 마감일로 만든다. 조회 SQL이 상태를 내지 못한 공고(접수 기간이 비어 있는 일정 미확인 공고)는
-     * 상태를 모르므로 D-Day도 없다.
-     */
+    /** 조회 SQL이 낸 상태와 보일 기간, 확정 마감일로 만든다. 상태가 null이면 그대로 null이고 D-Day는 같은 규칙으로 센다. */
     public static ApplicationProgress of(ApplicationStatus status, LocalDate startDate, LocalDate endDate,
             LocalDate confirmedEndDate, LocalDate today) {
-        if (status == null) {
-            return new ApplicationProgress(null, null, startDate, endDate);
-        }
         return new ApplicationProgress(status, AnnouncementDDay.of(status, today, startDate, confirmedEndDate),
                 startDate, endDate);
     }

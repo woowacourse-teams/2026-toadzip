@@ -23,8 +23,8 @@ public class ApplicationProgressRepository {
             WHERE a.id IN (:ids)
             """;
     private static final String WHOLE_ANNOUNCEMENT_SQL = progressSql(ScheduleScope.wholeAnnouncement());
-    private static final String REGIONS_SQL = progressSql(ScheduleScope.regions(
-            "string_to_array(:neighborhoodPrefixes, ',')", "string_to_array(:cityCountyDistrictCodes, ',')"));
+    private static final String REGIONS_SQL = progressSql(ScheduleRegionCodes.scope(
+            ":neighborhoodPrefixes", ":cityCountyDistrictCodes"));
 
     private final JdbcClient jdbc;
 

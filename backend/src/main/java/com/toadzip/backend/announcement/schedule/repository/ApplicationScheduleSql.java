@@ -51,19 +51,29 @@ public final class ApplicationScheduleSql {
     }
 
     public static String displayPeriodColumns(String announcementAlias) {
+        return displayPeriodColumns(announcementAlias, ":today");
+    }
+
+    /** 오늘을 {@code :today} 대신 주어진 SQL 식으로 나타낸 보일 접수 기간 열. */
+    public static String displayPeriodColumns(String announcementAlias, String todayExpression) {
         return """
                 CASE WHEN %1$s.application_schedule_reviewed THEN application_period.start_date
                      ELSE %1$s.application_start_date END AS application_start_date,
                 CASE WHEN %1$s.application_schedule_reviewed THEN application_period.end_date
                      ELSE %1$s.application_end_date END AS application_end_date,
                 CASE WHEN %1$s.application_schedule_reviewed THEN
-                    CASE WHEN application_period.state = 'CONFIRMED' AND application_period.end_date >= :today
+                    CASE WHEN application_period.state = 'CONFIRMED' AND application_period.end_date >= %2$s
                          THEN application_period.end_date END
                      ELSE %1$s.application_end_date END AS confirmed_application_end_date
-                """.formatted(announcementAlias);
+                """.formatted(announcementAlias, todayExpression);
     }
 
     public static String displayPeriodJoin(String announcementAlias, ScheduleScope scope) {
+        return displayPeriodJoin(announcementAlias, scope, ":today");
+    }
+
+    /** 오늘을 {@code :today} 대신 주어진 SQL 식으로 나타낸 보일 접수 기간 조인. */
+    public static String displayPeriodJoin(String announcementAlias, ScheduleScope scope, String todayExpression) {
         // 현재 확정 접수, 현재 조건부 접수, 다음 접수, 마지막으로 끝난 접수 순으로 하나의 기간을 선택한다.
         // 표시 시작일·종료일과 D-day가 모두 이 일정에 속하도록 같은 행을 사용한다.
         return """
@@ -72,18 +82,18 @@ public final class ApplicationScheduleSql {
                     FROM announcement_application_schedules schedule
                     WHERE %1$s.application_schedule_reviewed AND %2$s
                     ORDER BY CASE
-                        WHEN schedule.start_date <= :today AND schedule.end_date >= :today THEN
+                        WHEN schedule.start_date <= %3$s AND schedule.end_date >= %3$s THEN
                             CASE WHEN schedule.state = 'CONFIRMED' THEN 0 ELSE 1 END
-                        WHEN schedule.start_date > :today THEN 2
+                        WHEN schedule.start_date > %3$s THEN 2
                         ELSE 3
                     END,
-                    CASE WHEN schedule.start_date > :today THEN schedule.start_date END ASC NULLS LAST,
-                    CASE WHEN schedule.start_date > :today AND schedule.state = 'CONFIRMED' THEN 0 ELSE 1 END,
-                    CASE WHEN schedule.end_date >= :today THEN schedule.end_date END ASC NULLS LAST,
+                    CASE WHEN schedule.start_date > %3$s THEN schedule.start_date END ASC NULLS LAST,
+                    CASE WHEN schedule.start_date > %3$s AND schedule.state = 'CONFIRMED' THEN 0 ELSE 1 END,
+                    CASE WHEN schedule.end_date >= %3$s THEN schedule.end_date END ASC NULLS LAST,
                     schedule.end_date DESC, schedule.start_date ASC, schedule.id ASC
                     LIMIT 1
                 ) application_period ON TRUE
-                """.formatted(announcementAlias, applicable(announcementAlias, scope));
+                """.formatted(announcementAlias, applicable(announcementAlias, scope), todayExpression);
     }
 
     /**
