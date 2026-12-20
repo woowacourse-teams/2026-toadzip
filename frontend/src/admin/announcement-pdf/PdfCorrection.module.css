@@ -159,6 +159,8 @@
 .page .quietButton:hover:not(:disabled) { background:transparent; color:var(--ds-color-text); }
 .page .secondaryButton { background:var(--ds-color-surface); color:var(--ds-color-label); border:1px solid var(--ds-color-border-base); box-shadow:none; }
 .scheduleBefore { display:block; color:var(--ds-color-muted-base); }
+.footer .actions .quietButton { display:inline-flex; align-items:center; gap:4px; }
+.footer .actions .quietButton svg { width:16px; height:16px; }
 .footer { flex:none; order:3; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--ds-color-divider); }
 /* 버튼이 두 줄로 접혀도 주 버튼(보정 내용 적용)이 오른쪽 끝에 남게 한다. */
 .footer > .actions { justify-content:flex-end; gap:8px; }
@@ -251,11 +253,15 @@
 .complexDecisions { margin:0 0 var(--ds-space-3); }
 .complexDecisions > h3 { margin:0 0 4px; font-size:var(--admin-text-body); }
 .complexDecision { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; border-bottom:1px solid var(--ds-color-divider); padding:4px 0; overflow-wrap:anywhere; }
-.complexDecision > header { display:grid; grid-template-columns:minmax(0,1fr) 84px minmax(0,1.6fr) 64px 52px; align-items:center; gap:4px 8px; min-height:var(--admin-control-height-sm); font-size:var(--admin-text-label); }
+.complexDecision > header { display:grid; grid-template-columns:minmax(0,1fr) 84px minmax(0,1.6fr) 64px auto; align-items:center; gap:4px 8px; min-height:var(--admin-control-height-sm); font-size:var(--admin-text-label); }
 .complexDecision > header > span, .modeRow > span { font-size:var(--admin-text-meta); color:var(--pdf-quiet-text); }
 .page .complexDecision .decided { margin:0; font-size:inherit; }
 .decided > span { color:var(--pdf-quiet-text); margin-right:4px; }
 .complexDecision > header button { justify-self:end; }
+.complexActions { display:flex; justify-content:flex-end; gap:var(--ds-space-3); }
+.complexDecision[data-removed] > header > strong, .complexDecision[data-removed] .decided { color:var(--pdf-quiet-text); }
+.page .quietDelete { background:transparent; color:var(--pdf-quiet-text); box-shadow:none; border:0; padding:var(--ds-space-1) 0; min-height:var(--admin-control-height); font-size:var(--admin-text-meta); }
+.page .quietDelete:hover:not(:disabled), .page .quietDelete:focus-visible { background:transparent; color:var(--ds-color-error-text); }
 .modeRow { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
 .modeRow .filters { padding:0; }
 .complexDecision :global(.complex-picker) { margin:0 0 8px; }
@@ -269,7 +275,7 @@
 }
 @container (max-width:479px) {
   .complexDecision > header { grid-template-columns:minmax(0,1fr) auto auto; padding:4px 0; }
-  .complexDecision > header > button { grid-row:1 / 3; grid-column:3; }
+  .complexDecision > header > .complexActions { grid-row:1 / 3; grid-column:3; }
   .complexDecision > header > span { grid-column:2; justify-self:end; }
   .complexDecision .decided { grid-row:2; grid-column:1; }
 }
@@ -363,6 +369,15 @@ button.statusBadge:hover { text-decoration:underline; text-underline-offset:2px;
 .placementOptions button[aria-pressed=true] { background:var(--ds-color-action-soft); color:var(--ds-color-action); font-weight:var(--admin-weight-strong); }
 .placementOptions small { color:var(--ds-color-action); }
 .placementOptions .hint { padding:var(--ds-space-2) var(--ds-space-3); }
+/* 직접 더하기 칸. 단지 표 아래(주택형 추가)와 공급정보 끝(단지 추가)에 연다. */
+.addType { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); align-items:end; gap:var(--ds-space-2) var(--ds-space-3); margin:var(--ds-space-3) 0 0; padding:var(--ds-space-3) var(--ds-space-4); border:1px solid var(--ds-color-divider); border-radius:var(--admin-radius-control); }
+.addType legend { padding:0 var(--ds-space-1); font-weight:var(--admin-weight-strong); }
+.addType label { display:grid; gap:2px; font-size:var(--admin-text-meta); }
+.addType > .actions, .addType > .hint, .addType > .error { grid-column:1 / -1; margin:0; }
+/* 단지 표 아래의 빼 둔 주택형과 더하기 버튼 줄 */
+.typeEdits { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-1) var(--ds-space-3); margin-top:var(--ds-space-2); font-size:var(--admin-text-meta); }
+.typeEdits button svg { width:16px; height:16px; }
+.typeEdits ul { display:flex; flex-wrap:wrap; gap:var(--ds-space-1) var(--ds-space-3); margin:0; padding:0; list-style:none; color:var(--ds-color-muted-base); }
 .otherComplexes { display:grid; gap:var(--ds-space-1); flex:1 1 100%; margin:0; padding:0; list-style:none; }
 .otherComplexes li { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-1) var(--ds-space-3); }
 .otherComplexes label { display:inline-flex; align-items:center; gap:var(--ds-space-1); font-weight:var(--admin-weight-strong); }
@@ -413,6 +428,13 @@ button.statusBadge:hover { text-decoration:underline; text-underline-offset:2px;
 .stTarget:not(:hover, :focus-within) .stChips[data-same-name] { visibility:hidden; }
 .stQuote { padding:var(--ds-space-2); border-radius:var(--admin-radius-control); background:var(--ds-color-surface-subtle); font-size:var(--admin-text-label); line-height:1.6; }
 .page .stQuote p { margin:0; }
+.stTypeHead { display:flex; align-items:flex-start; justify-content:space-between; gap:4px; }
+.stTypeHead > :first-child { min-width:0; }
+/* 주택형 삭제는 늘 보이되 조용하게 두고, 올리거나 초점이 가면 위험색으로 바꾼다. */
+.page .stDelete { all:unset; flex:none; display:inline-flex; align-items:center; justify-content:center; width:var(--admin-control-height-sm); height:var(--admin-control-height-sm); border-radius:var(--admin-radius-control); color:var(--pdf-quiet-text); cursor:pointer; }
+.page .stDelete svg { width:16px; height:16px; }
+.page .stDelete:hover, .page .stDelete:focus-visible { color:var(--ds-color-error-text); background:var(--ds-color-error-container); }
+.page .stDelete:focus-visible { outline:2px solid currentColor; outline-offset:1px; }
 .stTypeName { display:block; min-height:var(--admin-control-height-sm); font-size:var(--admin-text-body); line-height:var(--admin-control-height-sm); overflow-wrap:anywhere; }
 .page .stToggle { all:unset; display:flex; align-items:center; gap:2px; min-height:var(--admin-control-height-sm); margin-left:-4px; border-radius:var(--admin-radius-control); font-size:var(--admin-text-body); cursor:pointer; overflow-wrap:anywhere; }
 .stToggle svg { flex:none; transition:transform 120ms ease-out; }

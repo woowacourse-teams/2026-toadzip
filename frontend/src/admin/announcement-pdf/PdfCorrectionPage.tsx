@@ -15,7 +15,7 @@ import { useCorrectionDraft, type DraftStatus } from './useCorrectionDraft'
 import { evidenceContext, evidenceFor, evidenceQuery, readExtraction, type Evidence, type Extraction } from './extraction'
 import { cancelExtraction, extractAnnouncementPdf, loadLatestExtraction, pdfFileProblem, pdfSha256, OtherPdfJobError, preferredPdf, rememberedJob, resumeExtraction, type ExtractionOptions, type ExtractionState, type PdfExtraction, type SavedExtraction } from './extractionApi'
 import { checkAnnouncement, type ComplexLabels, type HousingCandidates } from './matching'
-import { applicableCells, assembleReview, fieldNeeds, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, rowPendingItems, cellMatches, complexKey, complexLinkWarnings, createReview, pendingChanges, pendingItems, rebaseReview, receptionCells, removedHousingTypes, upgradeDraftReview, withResolutions, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
+import { applicableCells, assembleReview, fieldNeeds, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, removedType, rowPendingItems, cellMatches, complexKey, complexLinkWarnings, createReview, pendingChanges, pendingItems, rebaseReview, receptionCells, removedHousingTypes, upgradeDraftReview, withResolutions, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
 import { ReviewCells } from './ReviewCells'
 import { ReviewReception } from './ReviewReception'
 import { ReviewSupply, SupplyStatus } from './ReviewSupply'
@@ -23,6 +23,7 @@ import { readExtractedEligibility } from './extractedEligibility'
 import { EligibilityDraftPanel } from './EligibilityDraftPanel'
 import { PdfSource, PreparationFooter, RequestPreparation } from './RequestPreparation'
 import { PdfWorkbench } from './PdfWorkbench'
+import { useReviewUndo } from './useReviewUndo'
 import styles from './PdfCorrection.module.css'
 import { resolveComplexes, type ComplexResolutions } from '../supply/supplyCorrectionApi'
 import { AdminIcon, NewWindowMark } from '../shared/AdminIcon'
@@ -157,6 +158,8 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   const back = `/admin/announcements/${id}${backParams.size ? `?${backParams}` : ''}`
   const rawFailureReturn = params.get('failureReturnTo'), failureReturn = rawFailureReturn && /^\/admin\/failures(?:\?|$)/.test(rawFailureReturn) ? rawFailureReturn : null
   const active = phase === 'review'
+  // 검토표에서 고친 값만 되돌린다. 검토를 새로 만들거나 최신 공고 값으로 다시 맞추면 되돌릴 목록을 비운다.
+  const edits = useReviewUndo(review, setReview, active)
   // 준비와 검토는 같은 작업대 배치를 써서 단계를 넘어가도 PDF 뷰어 크기가 그대로다.
   const focused = phase !== 'result'
   // 임시저장이 끝나지 않았거나 실패·충돌한 편집이 있으면 떠나기 전에 묻는다. 서버에 저장된 편집은 다시 열어 이어 갈 수 있다.
@@ -235,7 +238,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     // 공고가 그대로여도 검토를 다시 만들어 고른 것만 이어받는다. 저장 당시 칸을 그대로 쓰면 그 뒤 바뀐 검토 규칙(확인 필요·안내)이 반영되지 않는다.
     try { next = upgradeDraftReview(next, workspace); next = rebaseReview(next, workspace, housing) } catch { setDraftError('임시저장본을 최신 공고 값에 맞추지 못해 저장 당시 그대로 복원했습니다. 기존 값을 다시 확인하세요.') }
     restoredText.current = value.text; setRestoredWarnings(value.warnings ?? [])
-    setText(value.text); setReview(next); setReviewedWith(pdf ? `${pdf.url}\n${value.text}` : ''); setReason(value.reason); setSourceUrl(value.sourceUrl); setSourcePage(value.sourcePage)
+    setText(value.text); setReview(next); edits.reset(); setReviewedWith(pdf ? `${pdf.url}\n${value.text}` : ''); setReason(value.reason); setSourceUrl(value.sourceUrl); setSourcePage(value.sourcePage)
     setSection(value.section); setFilter('all'); setPhase('review'); setError('')
     drafts.adopt(storedDraft.revision); setStoredDraft(null); setDraftChecked(true)
     setRestoredNote(storedDraft.stale ? '최신 공고 값에 맞춰 복원함 · 바뀐 기존 값을 확인하세요' : '임시저장본 복원함')
@@ -406,7 +409,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   })
   // 복원한 초안처럼 추출 상태 없이 검토 중인 입력이 있으면, 같은 PDF·응답일 때 다시 추출하지 않고 그 입력으로 돌아간다.
   const resumable = Boolean(review && pdf && reviewedWith === `${pdf.url}\n${text}`)
-  function change(next: Review) { setReview(next); setError('') }
+  function change(next: Review) { edits.record(next); setError('') }
   // 단지 찾기 결과를 받은 공급유형. 관리자가 공개 전 확인에서 공급유형을 바꾸면 단지를 다시 찾는다.
   const rentalChoice = unconfirmed(workspace) ? release.rentalType : ''
   const resolvedWith = useRef<string | null>(null)
@@ -418,7 +421,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     const found = await resolvedComplexes(id, parsed.value, rentalChoice, housing).finally(() => setBusy(false))
     resolvedWith.current = rentalChoice; setHousing(found.housing)
     const next = createReview(parsed.value, workspace, found.housing, found.resolutions)
-    setReview(next); setReviewedWith(`${pdf.url}\n${text}`); setReason(`${pdf.name} · AI 자동 추출 후 PDF와 대조`); setReasonInput(!validEvidenceUrl(sourceUrl.trim()))
+    setReview(next); edits.reset(); setReviewedWith(`${pdf.url}\n${text}`); setReason(`${pdf.name} · AI 자동 추출 후 PDF와 대조`); setReasonInput(!validEvidenceUrl(sourceUrl.trim()))
     setSourcePage([...new Set(parsed.value.evidence.map(item => item.page))].sort((a, b) => a - b).join(', ').slice(0, 100))
     setPhase('review'); setSection('supply'); setFilter('all'); setError(''); setNotice('')
   }
@@ -429,7 +432,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     const controller = new AbortController()
     resolvedWith.current = rentalChoice
     resolvedComplexes(id, review.extraction, rentalChoice, housing, controller.signal).then(found => {
-      setHousing(found.housing); setReview(current => current && withResolutions(current, workspace, found.resolutions, found.housing))
+      setHousing(found.housing); setReview(current => current && withResolutions(current, workspace, found.resolutions, found.housing)); edits.reset()
     }, () => { if (resolvedWith.current === rentalChoice) resolvedWith.current = null })
     return () => controller.abort()
     // 검토의 다른 값이 바뀔 때마다 다시 찾지 않는다.
@@ -536,7 +539,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
       const reflected = uncertain && !unconfirmed(workspace) && lastInput.current !== null && !lastInput.current.publish && correctionReflected(lastInput.current.correction.sheet, latest.supply)
       // 단지 찾기로 받은 주택타입 후보는 그대로 두고 지금 공급표 단지의 후보만 새로 받는다.
       const merged = { ...housing, ...nextHousing }
-      if (review) setReview(rebaseReview(review, latest, merged))
+      if (review) { setReview(rebaseReview(review, latest, merged)); edits.reset() }
       setWorkspace(latest); setHousing(merged); setComplexes(names); setBlocked(false); setUncertain(false); setPhase('review')
       setNotice(reflected ? '최신 저장값에 이 보정이 이미 반영돼 있습니다. 다시 적용하지 마세요. 결과를 확인한 뒤 화면을 닫으세요.'
         : '최신 저장값을 불러왔습니다. 수동 입력은 유지했습니다. 달라진 기존 값과 선택 항목을 비교한 뒤 다시 적용하세요.')
@@ -580,7 +583,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     <header className={styles.heading}>
       <div><Link to={back} aria-label="공고 상세로 돌아가기"><AdminIcon name="arrowLeft" />공고 상세</Link>
         <h1 ref={heading} tabIndex={-1}>PDF로 공고 보정</h1><p className={styles.title} title={workspace.detail.summary.name}>{workspace.detail.summary.name}</p>
-        {review && phase !== 'result' && <p className={styles.progress} aria-label="검토 진행">{`주택형 ${review.rows.filter((_, index) => !rowPendingItems(pending, index).length).length}/${review.rows.length} 확인`}{' · '}<DraftState status={drafts.status} onRetry={() => void drafts.saveNow()} onReload={() => void reloadDraft()} />{restoredNote && <>{' · '}<span role="status" className={styles.draftState}>{restoredNote}</span></>}</p>}</div>
+        {review && phase !== 'result' && <p className={styles.progress} aria-label="검토 진행">{`주택형 ${review.rows.filter((_, index) => !removedType(review, index) && !rowPendingItems(pending, index).length).length}/${review.rows.filter((_, index) => !removedType(review, index)).length} 확인`}{' · '}<DraftState status={drafts.status} onRetry={() => void drafts.saveNow()} onReload={() => void reloadDraft()} />{restoredNote && <>{' · '}<span role="status" className={styles.draftState}>{restoredNote}</span></>}</p>}</div>
       <ol aria-label="보정 진행"><li aria-current={phase === 'prepare' ? 'step' : undefined}>PDF 추출</li><li aria-current={phase === 'review' ? 'step' : undefined}>비교·보정</li><li aria-current={phase === 'result' ? 'step' : undefined}>적용 결과</li></ol></header>
     {error && <div role="alert" className={styles.error}><p>{error}</p>{blocked && <Button data-design-system onClick={() => void reload()} disabled={busy}>입력을 유지하고 최신값 비교</Button>}</div>}
     {notice && <div role="status" className={`${styles.notice} ${styles.dismissible}`}><p>{notice}</p><Button data-design-system className={styles.quietButton} onClick={() => setNotice('')}>알림 닫기</Button></div>}
@@ -625,7 +628,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
       {/* 화면에서 하단 버튼 위에 놓이므로 문서 순서도 버튼 앞에 둬 Tab 이동이 보이는 순서를 따른다. */}
       {/* 근거는 추출할 때 자동으로 채운다. 원문 URL이 없을 때처럼 저장을 막는 값만 직접 입력하게 한다. */}
       {phase === 'review' && (reasonInput || reasonProblem) && <section className={styles.reason} aria-label="적용 근거 입력"><p role="status" className={styles.error}>{reasonProblem}</p><label>보정 이유<textarea value={reason} maxLength={2000} disabled={busy || blocked} onChange={event => { setReason(event.target.value) }} /></label><label>공식 근거 URL<input value={sourceUrl} maxLength={2048} disabled={busy || blocked} onChange={event => { setSourceUrl(event.target.value) }} /></label><label>근거 쪽<input value={sourcePage} maxLength={100} disabled={busy || blocked} onChange={event => { setSourcePage(event.target.value) }} /></label></section>}
-      <footer className={styles.footer}><div><strong>{changes.length}개 값 반영</strong><span>{changeSummary(changes)}</span>{removedCount > 0 && <span className={styles.removalNote}>{`저장하면 주택형 ${removedCount}개를 지웁니다.`}</span>}</div><div className={styles.actions}><Button data-design-system className={styles.secondaryButton} disabled={!canSaveDraft} onClick={() => void drafts.saveNow()}>임시저장</Button>{pending.length > 0 ? <Button data-design-system className={styles.pendingButton} onClick={nextPending}>{`미해결 ${pending.length}개`}<AdminIcon name="chevronDown" /></Button> : <span className={styles.pendingDone}>확인 필요 없음</span>}{checkCount > 0 && <Button data-design-system className={styles.pendingButton} onClick={() => goTo('notices')}>{`검산 경고 ${checkCount}건`}</Button>}<Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => { setPhase('prepare'); setMobileView('pdf'); setError('') }}>PDF 다시 선택</Button><Button data-design-system disabled={busy || blocked || Boolean(reasonProblem)} onClick={() => void apply()}>{busy ? '적용 중…' : '보정 내용 적용'}</Button></div></footer>
+      <footer className={styles.footer}><div><strong>{changes.length}개 값 반영</strong><span>{changeSummary(changes)}</span>{removedCount > 0 && <span className={styles.removalNote}>{`저장하면 주택형 ${removedCount}개를 지웁니다.`}</span>}</div><div className={styles.actions}><Button data-design-system className={styles.quietButton} disabled={!edits.canUndo} onClick={edits.undo} title="되돌리기 (Ctrl/⌘+Z)"><AdminIcon name="undo" />되돌리기</Button><Button data-design-system className={styles.quietButton} disabled={!edits.canRedo} onClick={edits.redo} title="다시 하기 (Ctrl/⌘+Shift+Z)" aria-label="다시 하기"><AdminIcon name="redo" /></Button><Button data-design-system className={styles.secondaryButton} disabled={!canSaveDraft} onClick={() => void drafts.saveNow()}>임시저장</Button>{pending.length > 0 ? <Button data-design-system className={styles.pendingButton} onClick={nextPending}>{`미해결 ${pending.length}개`}<AdminIcon name="chevronDown" /></Button> : <span className={styles.pendingDone}>확인 필요 없음</span>}{checkCount > 0 && <Button data-design-system className={styles.pendingButton} onClick={() => goTo('notices')}>{`검산 경고 ${checkCount}건`}</Button>}<Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => { setPhase('prepare'); setMobileView('pdf'); setError('') }}>PDF 다시 선택</Button><Button data-design-system disabled={busy || blocked || Boolean(reasonProblem)} onClick={() => void apply()}>{busy ? '적용 중…' : '보정 내용 적용'}</Button></div></footer>
     </>}
     {phase === 'result' && unchanged && <section className={styles.result}><h2>저장할 변경이 없습니다.</h2><p>PDF와 지금 값이 같아 값은 그대로 두고, 공고문으로 확인한 것으로 남겼습니다.</p><div className={styles.actions}><Link to={back}>공고 상세로 돌아가기</Link>{failureReturn && <Link to={failureReturn}>실패 검토로 돌아가기</Link>}</div></section>}
     {phase === 'result' && !unchanged && <section className={styles.result}><h2>{published ? '공고를 공개했습니다.' : '공고 보정을 적용했습니다.'}</h2><p>{unconfirmed(workspace) ? '선택한 변경을 저장했습니다. 이 공고는 아직 미확정이라 사용자에게 보이지 않습니다. 보정을 다시 적용하면 공개됩니다.' : published ? '사용자에게 공개했고 신규 공고 알림을 보냅니다. 공개 화면에서 공고와 단지의 현재 공급정보를 확인하세요.' : '선택한 변경을 저장했습니다. 공개 화면에서 공고와 단지의 현재 공급정보를 확인하세요.'}</p>{withoutEligibility && <p className={styles.warningNote}>신청자격 없이 공개했습니다. 아래 신청자격에서 &lsquo;신청자격 반영하기&rsquo;로 다시 반영할 수 있습니다.</p>}<p>보정 저장은 공고 전체 검토 완료와 다릅니다.</p><div className={styles.actions}><Link to={`/announcements/${id}`} target="_blank" rel="noreferrer">공개 공고 확인<NewWindowMark /></Link><Link to={`/admin/announcements/${id}?${supplyParams}`}>저장된 공급정보 확인</Link><Link to={`/admin/announcements/${id}?${historyParams}`}>출처·수정 이력 보기</Link>{failureReturn && <Link to={failureReturn}>실패 검토로 돌아가기</Link>}</div>

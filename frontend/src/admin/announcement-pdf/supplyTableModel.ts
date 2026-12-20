@@ -1,6 +1,6 @@
 import type { QuotaKind } from '../supply/supplySheet'
 import { countGroups, groupCount, groupsOf, regroup, regroupedCells, setGroupInput, type CountGroup } from './countGroups'
-import { chooseCellValue, editCell, isTypeCountQuota, keptTypeCount, labelOf, moneyMates, pendingCell, savedValue, typeCountFromGroups, sheetValue, shownMoney, targetCell, type Cell, type Review, type ValueMode } from './review'
+import { chooseCellValue, editCell, isTypeCountQuota, keptTypeCount, labelOf, moneyMates, pendingCell, savedValue, shownTarget, typeCountFromGroups, sheetValue, shownMoney, targetCell, type Cell, type Review, type ValueMode } from './review'
 export { moneyMates, targetCell }
 
 /**
@@ -12,9 +12,10 @@ export { moneyMates, targetCell }
 export type Line = { row: number; at: number | null; cells: number[] }
 export function tableLines(review: Review, rows: number[], open: (row: number) => boolean): Line[] {
   return rows.flatMap((row): Line[] => {
-    const targets = review.rows[row].targets
+    // 묶음에서 빼 빠진 칸(shownTarget)은 줄을 두지 않되, at은 주택형 안의 원래 순번이다.
+    const targets = review.rows[row].targets.flatMap((target, at) => shownTarget(review, target) ? [{ at, cell: target.cell }] : [])
     // 공급대상이 하나뿐이면 접어도 줄 수가 같아 늘 펼쳐 둔다.
-    return targets.length > 0 && (open(row) || targets.length === 1) ? targets.map((target, at) => ({ row, at, cells: [target.cell] })) : [{ row, at: null, cells: targets.map(target => target.cell) }]
+    return targets.length > 0 && (open(row) || targets.length === 1) ? targets.map(({ at, cell }) => ({ row, at, cells: [cell] })) : [{ row, at: null, cells: targets.map(target => target.cell) }]
   })
 }
 
@@ -68,7 +69,7 @@ export function tableGroups(review: Review, kind: QuotaKind): CountGroup[] {
   const sheet = review.extraction.sheet, groups = countGroups(sheet, review.regrouped, kind)
   if (kind !== 'WINNER') return groups
   const rests = review.rows.flatMap((row, index): CountGroup[] => {
-    const members = sheet.cells.flatMap((cell, at) => cell.housingType === index ? [at] : [])
+    const members = sheet.cells.flatMap((cell, at) => cell.housingType === index && shownTarget(review, { cell: at }) ? [at] : [])
     const whole = groups.some(group => group.quota !== null && isTypeCountQuota(review, group.quota) && sheet.cells[group.members[0]].housingType === index)
     return members.length < 2 || whole || typeCountFromGroups(review, index) || typeof keptTypeCount(row) !== 'number' ? [] : [{ id: `k${String(index)}`, kind, quota: null, members, edit: null, tableOnly: true as const }]
   })

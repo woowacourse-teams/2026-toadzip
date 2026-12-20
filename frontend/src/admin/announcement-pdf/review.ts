@@ -8,8 +8,8 @@ import { evidenceFor, normalizePath, noteFor, receptionPlacesOf, type Evidence, 
 import { duplicateOf, normalizedMethod, samePlace } from './receptionPlaces'
 import { namedHousingType, sameArea as sameAreaValue, sameAreaType, sameTypeName } from './areas'
 import { orderedGroups, type TargetGroup } from '../supply/targetGroups'
-import { countGroups, groupCount, ownCountRegrouped, regroupedCells, type RegroupedQuota } from './countGroups'
-import { areaValue, canonicalTarget, missingHousingType, originalDate, proposeSchedules, typeKey, type HousingCandidates, type ScheduleProposal } from './matching'
+import { countGroups, droppedCell, groupCount, ownCountRegrouped, regroupedCells, type RegroupedQuota } from './countGroups'
+import { addedEveryone, areaValue, canonicalTarget, EVERYONE, missingHousingType, originalDate, proposeSchedules, typeKey, type HousingCandidates, type ScheduleProposal } from './matching'
 type Kind = 'text' | 'count' | 'area' | 'money' | 'date' | 'datetime' | 'month' | 'method' | 'scheduleType' | 'url' | 'housingType'
 export type CellState = 'unresolved' | 'notApplicable' | 'invalid' | 'confirm' | 'same' | 'changed' | 'new'
 export type ValueMode = 'keep' | 'extracted' | 'manual'
@@ -60,7 +60,11 @@ export type Review = { extraction: Extraction; rows: RowReview[]; labels: Target
   /** 이 PDF에 없는 단지마다(otherComplexes의 key) 저장할 때 지우는지. 고르지 않은 단지는 기본값을 따른다. */
   removeComplexes?: Record<string, boolean>
   /** 운영자가 표에서 다시 묶은 모집·예비 수(countGroups). 건드린 묶음은 멤버와 수를 이 기록대로 저장한다. */
-  regrouped?: RegroupedQuota[] }
+  regrouped?: RegroupedQuota[]
+  /** 운영자가 빼 둔 주택형 순번(PDF 주택형·직접 더한 주택형). 빼 둔 주택형은 표·확인·저장에 남지 않고, 짝인 지금 주택형은 저장할 때 지운다. */
+  removedTypes?: number[]
+  /** 이 PDF 단지에 있지만 PDF 공급표에는 없는 지금 주택형 중 그대로 둘 주택형 키. 고르지 않은 주택형은 저장할 때 지운다. */
+  keepTypes?: string[] }
 export const cellStates: Record<Cell['state'], string> = { confirm: '확인 필요', unresolved: '미확인 · 현재값 유지', notApplicable: '해당 없음', invalid: '형식 확인 필요', same: '같음', changed: '변경', new: '추가' }
 /** 접수 방식·일정 유형의 화면 표기 */
 export const choices = {
@@ -222,9 +226,6 @@ const targetKeyOf = (label: string, condition: string) => `${canonicalTarget(lab
 function sameTarget(left: Pick<SheetTarget, 'label' | 'applicationCondition'>, right: Pick<SheetTarget, 'label' | 'applicationCondition'>) {
   return Boolean(left.label.trim()) && targetKeyOf(left.label, left.applicationCondition) === targetKeyOf(right.label, right.applicationCondition)
 }
-const EVERYONE = '전체'
-/** 워커가 대상 구분 없는 칸을 묶으려고 더한 '전체' 대상. 공고문에서 읽은 대상이 아니라 근거와 신청 조건이 없다. */
-const addedEveryone = (target: Pick<SheetTarget, 'label' | 'applicationCondition'>) => canonicalTarget(target.label) === EVERYONE && !target.applicationCondition.trim()
 type TargetName = Pick<SheetTarget, 'label' | 'applicationCondition'>
 /**
  * 지금 공급표에서 이 PDF 대상과 짝지을 대상. 같은 대상이 먼저다. 없으면 워커가 더한 '전체'는 신청 조건과 상관없이 지금 '전체'와 짝짓되,
@@ -345,7 +346,8 @@ function rowReview(extraction: Extraction, index: number, workspace: JsonWorkspa
   const typeCells = cellsOf(pdf, typeKey).map(cell => cell.key)
   const acrossTypes = pdf.quotas.some(quota => quota.kind === 'WINNER' && quota.members.some(member => typeCells.includes(member)) && quota.members.some(member => !typeCells.includes(member)))
   // 공급대상이 하나면 주택형 모집수와 그 대상만의 수가 같은 묶음이다. 같은 수를 두 곳에서 묻지 않고 표의 대상 칸 하나로 묻고 저장한다.
-  const singleTarget = countFollowsTarget({ extraction }, index)
+  // 직접 더한 주택형은 공급대상이 하나라 모집수를 표의 모집 칸에서 받는다.
+  const singleTarget = countFollowsTarget({ extraction }, index) || manualType(extraction, index)
   const values: JsonObject = { name: source.name, exclusiveArea: source.exclusiveArea, supplyArea: source.supplyArea, expectedMoveInMonth: source.expectedMoveInMonth, count: housingTypeCount(pdf, typeKey), housingTypeId: null }
   const before: JsonObject = existing ? { name: existing.name, exclusiveArea: existing.exclusiveArea, supplyArea: existing.supplyArea, expectedMoveInMonth: existing.expectedMoveInMonth,
     count: housingTypeCount(sheet, existing.key), housingTypeId: existing.housingTypeId } : {}
@@ -424,9 +426,11 @@ function sharedReviews(extraction: Extraction, workspace: JsonWorkspace, rows: R
     return [{ quota: at, cell: protect(cell, Boolean(current?.adminModified)) }]
   })
 }
-/** 함께 쓰는 수를 확인할 주택형 순번. 멤버 칸이 든 첫 주택형이다. */
-export function sharedRow(review: Pick<Review, 'extraction'>, entry: SharedReview) {
-  return Math.min(...review.extraction.sheet.quotas[entry.quota].members.map(member => review.extraction.sheet.cells[member].housingType))
+/** 함께 쓰는 수를 확인할 주택형 순번. 멤버 칸이 든 첫 주택형이다(빼 둔 주택형은 건너뛴다). */
+export function sharedRow(review: Pick<Review, 'extraction'> & Pick<Partial<Review>, 'removedTypes'>, entry: SharedReview) {
+  const types = review.extraction.sheet.quotas[entry.quota].members.map(member => review.extraction.sheet.cells[member].housingType)
+  const kept = types.filter(index => !removedType(review, index))
+  return Math.min(...kept.length ? kept : types)
 }
 /** PDF 칸이 가리키는 공급대상 검토 */
 export function labelOf(review: Pick<Review, 'extraction' | 'labels'>, cell: number) { return review.labels[review.extraction.sheet.cells[cell].target] }
@@ -455,6 +459,37 @@ export function createReview(extraction: Extraction, workspace: JsonWorkspace, h
       const values = cells(extraction, `schedules[${index}]`, scheduleFields, extraction.schedules[index], workspace.events.find(event => event.id === proposal.existingIds[0])?.data)
       return { proposal, cells: values, reviewed: false, include: !proposal.needsConfirmation && values.every(cell => validCellValue(cell.kind, cell.value) && !['notApplicable', 'unresolved'].includes(cell.state)) }
     }) }
+}
+/** 직접 더할 주택형. complexName은 단지 표의 PDF 단지 이름(새 단지면 운영자가 적은 이름), target은 이 공고 공급대상 순번이나 새 대상 이름이다. */
+export type AddedHousingType = { complexName: string | null; name: string; exclusiveArea: number | null; target: number | string }
+/**
+ * 공고문에 없는 주택형을 직접 더한다. 칸 순번으로 이어진 검토 구조(주택형·칸·공급대상)를 그대로 쓰도록 추출 공급표 끝에 붙이고,
+ * 그 주택형의 검토 줄과(새 대상이면) 공급대상 검토, (새 단지면) 단지 검토를 만든다. 이름·면적·새 대상 이름은 운영자가 적은 값이라
+ * 직접 입력으로 두어 근거 확인을 묻지 않는다. 공급대상은 하나이고 모집·금액은 표에서 적는다.
+ */
+export function addHousingType(review: Review, workspace: JsonWorkspace, housing: HousingCandidates, added: AddedHousingType): Review {
+  const sheet = review.extraction.sheet, index = sheet.housingTypes.length, complexName = added.complexName?.trim() || null
+  const newTarget = typeof added.target === 'string', target = newTarget ? sheet.targets.length : added.target as number
+  const extraction: Extraction = { ...review.extraction, sheet: { ...sheet,
+    housingTypes: [...sheet.housingTypes, { key: `${manualPrefix}t${index}`, complexName, name: added.name.trim(), exclusiveArea: added.exclusiveArea, commonArea: null, supplyArea: null,
+      givenSupplyArea: null, constructedHouseholdCount: null, expectedMoveInMonth: null, houseTypes: [] }],
+    targets: newTarget ? [...sheet.targets, { key: `${manualPrefix}g${target}`, label: (added.target as string).trim(), applicationCondition: '', groups: [] }] : sheet.targets,
+    cells: [...sheet.cells, { housingType: index, target }] } }
+  const key = complexKey(complexName)
+  const complexes = review.complexes[key] ? review.complexes
+    : { ...review.complexes, [key]: complexReviews(extraction, workspace, [...review.rows.map(row => row.existing), null], review.resolutions)[key] }
+  const next: Review = { ...review, extraction, complexes }
+  // 추출에서 빠진 주택형을 다시 넣는 경우가 많아, 같은 단지·이름의 지금 주택형이 아직 짝이 없으면 그 주택형으로 짝짓는다.
+  // 초안을 다시 열 때(rebaseReview → createReview)와 같은 규칙이라 다시 열어도 같은 주택형을 고친다.
+  const matched = matchExisting(extraction, workspace, review.resolutions)[index]
+  const existing = matched && !review.rows.some(row => row.existing?.key === matched.key) ? matched : null
+  const complex = complexFor({ ...next, rows: [...review.rows, { existing } as RowReview] }, index).housingComplexId
+  const row = rowReview(extraction, index, workspace, existing, complex === null ? [] : housing[complex] ?? [])
+  const typed = (cell: Cell) => cell.field === 'name' ? editCell(cell, added.name.trim()) : cell.field === 'exclusiveArea' && added.exclusiveArea !== null ? editCell(cell, String(added.exclusiveArea)) : cell
+  const labels = newTarget ? [...review.labels, (entry => ({ ...entry, cells: entry.cells.map(cell => cell.field === 'label' ? editCell(cell, (added.target as string).trim()) : cell) }))(labelReviews(extraction, workspace)[target])] : review.labels
+  // 그대로 두기로 고른 지금 주택형과 짝지으면 그 선택은 더한 줄이 대신한다. 남겨 두면 더한 줄을 뺄 때 고른 것과 반대로 지워진다.
+  const keepTypes = existing ? review.keepTypes?.filter(key => key !== existing.key) : review.keepTypes
+  return { ...next, keepTypes, rows: [...review.rows, { ...row, cells: row.cells.map(typed) }], labels }
 }
 /**
  * 단지를 정한 뒤 그 단지의 주택형 검토에 주택타입 후보를 넣는다. 연결 주택타입 칸은 단지가 바뀌면 지금 선택을 버린다.
@@ -652,7 +687,7 @@ export function rowOfReviewId(reviewId: string): number | null {
   const match = /^(?:(?:row|target|price|shared):(\d+)|cell:housingTypes\[(\d+)\])/.exec(reviewId)
   return match ? Number(match[1] ?? match[2]) : null
 }
-type Regrouping = Pick<Review, 'extraction'> & Pick<Partial<Review>, 'regrouped'>
+type Regrouping = Pick<Review, 'extraction'> & Pick<Partial<Review>, 'regrouped' | 'removedTypes'>
 /**
  * 표에서 다시 묶은 묶음이 수를 정해, 저장에 쓰지 않고 확인도 묻지 않는 칸.
  * 주택형 모집수(count)는 그 주택형 칸이 건드린 모집 묶음에 걸렸을 때, 대상만의 수(winner·reserve)는 그 칸만의 수를 건드린 묶음이 정할 때다.
@@ -674,8 +709,30 @@ function regroupedRow(review: Regrouping, index: number) {
 export function typeCountFromGroups(review: Regrouping, index: number) {
   if (!regroupedRow(review, index)) return false
   if (wholeTypeQuota(pdfSheet(review.extraction), pdfKey.type(index))) return true
-  const sheet = review.extraction.sheet, cells = sheet.cells.flatMap((cell, at) => cell.housingType === index ? [at] : [])
+  const sheet = review.extraction.sheet, cells = sheet.cells.flatMap((cell, at) => cell.housingType === index && shownTarget(review, { cell: at }) ? [at] : [])
   return countGroups(sheet, review.regrouped, 'WINNER').some(group => group.edit !== null && group.members.length === cells.length && cells.every(cell => group.members.includes(cell)))
+}
+/** 표·확인·저장에 남는 대상 칸인지. 빼 둔 주택형의 칸과 묶음에서 빼 빠진 워커 '전체' 칸(droppedCell)은 남지 않는다. */
+export function shownTarget(review: Regrouping, target: { cell: number }) {
+  return !removedType(review, review.extraction.sheet.cells[target.cell].housingType) && !droppedCell(review.extraction.sheet, review.regrouped, target.cell)
+}
+/** 운영자가 빼 둔 주택형인지 */
+export function removedType(review: Pick<Partial<Review>, 'removedTypes'>, index: number) { return review.removedTypes?.includes(index) ?? false }
+/** 주택형들을 빼 두거나(removed) 되돌린다. 단지를 빼면 그 단지의 주택형을 모두 빼 둔다. */
+export function setTypesRemoved(review: Review, indexes: number[], removed: boolean): Review {
+  const rest = (review.removedTypes ?? []).filter(index => !indexes.includes(index))
+  return { ...review, removedTypes: removed ? [...rest, ...indexes].sort((left, right) => left - right) : rest }
+}
+/**
+ * 빼 둔 주택형과 함께 쓰던 함께 쓰는 수인지. 남은 주택형이 그 수를 그대로 쓰므로, 운영자가 그 수를 답하기 전까지 확인할 것으로 센다.
+ */
+export function lostSharedMember(review: Pick<Review, 'extraction'> & Pick<Partial<Review>, 'removedTypes'>, entry: SharedReview) {
+  const types = review.extraction.sheet.quotas[entry.quota].members.map(member => review.extraction.sheet.cells[member].housingType)
+  return types.some(index => removedType(review, index)) && types.some(index => !removedType(review, index))
+}
+/** 함께 쓰는 수 칸에 남은 확인 */
+export function pendingShared(review: Pick<Review, 'extraction'> & Pick<Partial<Review>, 'removedTypes'>, entry: SharedReview) {
+  return pendingCell(entry.cell) || lostSharedMember(review, entry) && !entry.cell.reviewed
 }
 export function regroupedOwnCount(review: Regrouping, cell: number, field: string) {
   const kind = countKind(field)
@@ -743,9 +800,9 @@ export function pendingMoney(review: Pick<Review, 'extraction' | 'rows'> & Parti
   return waiting.length > 0 && firstShownCell(review, waiting) === cell
 }
 /** 칸들 중 화면 순서(단지 묶음 → 주택형 → 공급대상)로 처음 보이는 칸. 여러 칸이 함께 쓰는 답을 그 칸 하나에서만 묻고 저장 오류도 그 칸으로 보낸다. */
-export function firstShownCell(review: Pick<Review, 'extraction' | 'rows'> & Partial<Pick<Review, 'complexes'>>, cells: number[]): number | undefined {
+export function firstShownCell(review: Pick<Review, 'extraction' | 'rows'> & Partial<Pick<Review, 'complexes' | 'regrouped'>>, cells: number[]): number | undefined {
   for (const index of complexGroups(review).flatMap(group => group.indexes)) {
-    const first = review.rows[index]?.targets.find(target => cells.includes(target.cell))
+    const first = review.rows[index]?.targets.find(target => cells.includes(target.cell) && shownTarget(review, target))
     if (first) return first.cell
   }
   return undefined
@@ -783,12 +840,12 @@ export function pendingItems(review: Review, workspace?: JsonWorkspace, release?
   const items: PendingItem[] = []
   complexGroups(review).flatMap(group => group.indexes).forEach(index => {
     const row = review.rows[index]
-    if (!row) return
+    if (!row || removedType(review, index)) return
     // 편집 영역 순서(단지 → 값 비교 → 공급대상 칸 → 함께 쓰는 수 → 단지 화면 가격)를 따른다.
     if (needsComplex(review, index)) items.push({ id: `row:${index}`, section: 'supply' })
     row.cells.filter(cell => pendingCell(cell) && !(cell.field === 'count' && typeCountFromGroups(review, index))).forEach(cell => items.push({ id: `cell:${cell.path}`, section: 'supply' }))
-    row.targets.forEach((target, at) => { if (pendingTarget(review, target)) items.push({ id: `target:${index}:${at}`, section: 'supply' }) })
-    review.shared.forEach(entry => { if (sharedRow(review, entry) === index && pendingCell(entry.cell) && !regroupedQuota(review, entry.quota)) items.push({ id: `shared:${index}:${entry.quota}`, section: 'supply' }) })
+    row.targets.forEach((target, at) => { if (shownTarget(review, target) && pendingTarget(review, target)) items.push({ id: `target:${index}:${at}`, section: 'supply' }) })
+    review.shared.forEach(entry => { if (sharedRow(review, entry) === index && pendingShared(review, entry) && !regroupedQuota(review, entry.quota)) items.push({ id: `shared:${index}:${entry.quota}`, section: 'supply' }) })
     if (pendingPrice(review, index)) items.push({ id: `price:${index}`, section: 'supply' })
   })
   review.schedules.forEach((schedule, index) => {
@@ -812,9 +869,10 @@ export type OtherComplex = { key: string; name: string; types: SheetHousingType[
  * PDF 단지는 운영자가 단지 정하기에서 고른 결과로 정한다. 단지 이름 없는 PDF 주택형의 단지를 아직 정하지 않았으면 어느 단지인지 몰라
  * 모든 단지를 이 PDF 단지로 본다(그동안은 단지 정하기 때문에 저장할 수 없다).
  */
-export function otherComplexes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes'>, workspace: JsonWorkspace): OtherComplex[] {
+export function otherComplexes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes'> & Pick<Partial<Review>, 'removedTypes'>, workspace: JsonWorkspace): OtherComplex[] {
   const pdf = review.rows.map((_, index) => complexFor(review, index))
-  if (pdf.some((complex, index) => !complexKey(review.extraction.sheet.housingTypes[index].complexName) && complex.housingComplexId === null && complex.announcementComplexId === null)) return []
+  // 빼 둔 주택형은 저장하지 않아 단지를 정하지 않아도 되므로, 단지를 모르는 PDF 주택형으로 세지 않는다.
+  if (pdf.some((complex, index) => !removedType(review, index) && !complexKey(review.extraction.sheet.housingTypes[index].complexName) && complex.housingComplexId === null && complex.announcementComplexId === null)) return []
   const inPdf = (type: SheetHousingType) => pdf.some(complex => complex.announcementComplexId !== null && complex.announcementComplexId === type.announcementComplexId
     || complex.housingComplexId !== null && complex.housingComplexId === type.housingComplexId || complexKey(complex.complexName) !== '' && complexKey(complex.complexName) === complexKey(type.complexName))
   // 신청서 양식·정정 공고 같은 다른 PDF는 단지를 나눠 싣지 않으므로 공고문 PDF만 센다.
@@ -828,12 +886,28 @@ export function otherComplexes(review: Pick<Review, 'extraction' | 'complexes' |
   }
   return [...groups.values()]
 }
-/** 저장하면 지워지는 지금 공급표 주택형. 이 PDF 단지에서 PDF에 없는 주택형과, 지우기로 한 다른 단지의 주택형이다. */
-export function removedHousingTypes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes'>, workspace: JsonWorkspace) {
-  const kept = new Set([...review.rows.flatMap(row => row.existing ? [row.existing.key] : []),
+/**
+ * 저장하면 지워지는 지금 공급표 주택형. 이 PDF 단지에서 PDF에 없는 주택형(그대로 두기로 고른 주택형 제외), 빼 둔 PDF 주택형과 짝인 주택형,
+ * 지우기로 한 다른 단지의 주택형이다.
+ */
+export function removedHousingTypes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes' | 'removedTypes' | 'keepTypes'>, workspace: JsonWorkspace) {
+  const kept = new Set([...review.rows.flatMap((row, index) => row.existing && !removedType(review, index) ? [row.existing.key] : []), ...keptMissingTypes(review, workspace).map(type => type.key),
     ...otherComplexes(review, workspace).filter(group => !group.remove).flatMap(group => group.types.map(type => type.key))])
   return workspace.supply.sheet.housingTypes.filter(type => !kept.has(type.key))
 }
+/** 이 PDF 단지의 지금 주택형 중 PDF 공급표에 짝이 없는 주택형. 주택형마다 그대로 둘지(keepTypes) 고른다. */
+export function missingTypes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes'>, workspace: JsonWorkspace) {
+  const paired = new Set(review.rows.flatMap(row => row.existing ? [row.existing.key] : []))
+  const outside = new Set(otherComplexes(review, workspace).flatMap(group => group.types.map(type => type.key)))
+  return workspace.supply.sheet.housingTypes.filter(type => !paired.has(type.key) && !outside.has(type.key))
+}
+/** PDF 공급표에 없지만 그대로 두기로 고른 지금 주택형 */
+function keptMissingTypes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes' | 'keepTypes'>, workspace: JsonWorkspace) {
+  return review.keepTypes?.length ? missingTypes(review, workspace).filter(type => review.keepTypes!.includes(type.key)) : []
+}
+/** 직접 더한 주택형인지. 공고문 근거가 없고, 빼면 그대로 빠진다. */
+export function manualType(extraction: Pick<Extraction, 'sheet'>, index: number) { return extraction.sheet.housingTypes[index]?.key.startsWith(manualPrefix) ?? false }
+const manualPrefix = 'manual:'
 /** 저장하면 실제로 바뀌는 값만 영역별로 모은다. 하단의 반영 개수와 영역별 요약에 쓴다. workspace가 있으면 지워질 주택형도 센다. */
 export function pendingChanges(review: Review, workspace?: JsonWorkspace): PendingChange[] {
   const changed = (cell: Cell) => cell.selected && !cell.locked && JSON.stringify(cell.before) !== JSON.stringify(cell.value)
@@ -848,8 +922,9 @@ export function pendingChanges(review: Review, workspace?: JsonWorkspace): Pendi
       const name = entry.cells.find(cell => cell.field === 'name')
       return entry.existing !== null && name ? [{ section: '접수처' as const, scope: receptionName(review, index), cell: { ...name, label: '접수처 삭제', value: null, selected: true, locked: false } }] : []
     }),
-    ...complexGroups(review).flatMap(({ key, name }) => {
+    ...complexGroups(review).flatMap(({ key, name, indexes }) => {
       const choice = review.complexes[key]
+      if (indexes.every(index => removedType(review, index))) return []
       if (choice.chosenFrom == null || choice.chosenFrom === choice.housingComplexId) return []
       const value = choice.housingComplexId
       const extracted = { value, state: 'changed' as const, note: '' }
@@ -858,16 +933,22 @@ export function pendingChanges(review: Review, workspace?: JsonWorkspace): Pendi
       return list('공급정보', name, [cell])
     }),
     ...review.rows.flatMap((row, index) => {
+      if (removedType(review, index)) return []
       const scope = rowName(review, index)
       // 다시 묶은 묶음이 수를 정하는 주택형의 모집수와 다시 묶은 묶음에 든 대상만의 수는 저장에 쓰지 않으므로(7단계·5단계) 세지 않는다. 그 변경은 묶음 하나로 센다.
       const cells = typeCountFromGroups(review, index) ? row.cells.filter(cell => cell.field !== 'count') : row.cells
-      return [...list('공급정보', scope, cells), ...row.targets.flatMap(target => list('공급정보', `${scope} / ${targetName(review, target.cell) || '이름 없는 대상'}`, liveTargetCells(review, target)))]
+      return [...list('공급정보', scope, cells), ...row.targets.filter(target => shownTarget(review, target)).flatMap(target => list('공급정보', `${scope} / ${targetName(review, target.cell) || '이름 없는 대상'}`, liveTargetCells(review, target)))]
     }),
     ...review.labels.flatMap(entry => list('공급정보', `공급대상 ${entry.target + 1}`, entry.cells)),
-    ...review.shared.flatMap(entry => regroupedQuota(review, entry.quota) ? [] : list('공급정보', entry.cell.label, [entry.cell])),
+    // 저장하는 칸이 하나도 남지 않은 묶음(빼 둔 주택형만 든 묶음)은 저장(4·6단계)에서 버리므로 세지 않는다.
+    ...review.shared.flatMap(entry => regroupedQuota(review, entry.quota) || !review.extraction.sheet.quotas[entry.quota].members.some(member => shownTarget(review, { cell: member })) ? [] : list('공급정보', entry.cell.label, [entry.cell])),
     // 표에서 다시 묶은 묶음은 칸 검토가 없어, 묶음마다 바뀌는 값 하나로 센다.
-    ...(review.regrouped ?? []).filter(edit => edit.members.length > 0).map((edit): PendingChange => ({ section: '공급정보', scope: rowName(review, review.extraction.sheet.cells[Math.min(...edit.members)].housingType), cell: regroupedCell(edit) })),
-    ...workspace ? removedHousingTypes(review, workspace).map(type => removal(`${type.complexName} · ${type.name}`, removedCell(type))) : [],
+    ...(review.regrouped ?? []).flatMap((edit): PendingChange[] => {
+      const kept = edit.members.filter(member => shownTarget(review, { cell: member }))
+      return kept.length ? [{ section: '공급정보', scope: rowName(review, review.extraction.sheet.cells[Math.min(...kept)].housingType), cell: regroupedCell(edit) }] : []
+    }),
+    ...workspace ? removedHousingTypes(review, workspace).map(type => removal(`${type.complexName} · ${type.name}`,
+      removedCell(type, review.rows.some(row => row.existing?.key === type.key) ? '삭제한 주택형이라 저장하면 지웁니다.' : 'PDF 공급표에 없어 저장하면 지웁니다.'))) : [],
     ...review.schedules.flatMap((schedule, index) => schedule.include ? list('일정', `일정 ${index + 1} · ${shown(schedule.cells.find(cell => cell.field === 'name')?.value)}`, schedule.cells) : []),
   ]
 }
@@ -878,8 +959,8 @@ function regroupedCell(edit: RegroupedQuota): Cell {
     extracted, locked: false, note: extracted.note, state: 'changed', evidence: null }
 }
 /** 지워질 주택형을 반영 목록에 보이는 칸 */
-function removedCell(type: SheetHousingType): Cell {
-  const extracted = { value: null, state: 'changed' as const, note: 'PDF 공급표에 없어 저장하면 지웁니다.' }
+function removedCell(type: SheetHousingType, note: string): Cell {
+  const extracted = { value: null, state: 'changed' as const, note }
   return { path: `removed:${type.key}`, field: 'name', label: '주택형 삭제', kind: 'text', before: type.name, value: null, selected: true, edited: false, reviewed: true, mode: 'extracted',
     extracted, locked: false, note: extracted.note, state: 'changed', evidence: null }
 }
@@ -942,7 +1023,7 @@ export type PriceOption = { index: number; label: string; deposit: number; month
  * 지금 값이 이전 PDF 보정에서 관리자가 고른 공고문 값(current)이면, 다른 금액으로 바꾸기 전에 확인 필요(confirm)로 두고 기본은 유지한다.
  * 연결 주택형이 후보에 없어 지금 값을 모르면(current가 null) 확인 없이 덮지 않도록 기본은 유지한다(unknown).
  */
-export function housingTypePrice(review: Pick<Review, 'extraction' | 'labels' | 'rows'>, index: number, current?: MatchingHousingType | null): { options: PriceOption[]; chosen: number | null; same: boolean; confirm: boolean; unknown: boolean } {
+export function housingTypePrice(review: Pick<Review, 'extraction' | 'labels' | 'rows'> & Partial<Pick<Review, 'regrouped'>>, index: number, current?: MatchingHousingType | null): { options: PriceOption[]; chosen: number | null; same: boolean; confirm: boolean; unknown: boolean } {
   const row = review.rows[index]
   const amount = (cells: Cell[], field: string) => {
     const cell = cells.find(item => item.field === field)
@@ -956,7 +1037,7 @@ export function housingTypePrice(review: Pick<Review, 'extraction' | 'labels' | 
     return deposit === null || monthlyRent === null ? [] : [{ index: at, label: targetName(review, target.cell) || `대상 ${at + 1}`, deposit, monthlyRent }]
   })
   // 금액을 읽지 못한 대상이 있으면 그 대상의 금액을 모르므로 모두 같다고 보지 않는다.
-  const same = options.length > 0 && options.length === row.targets.length && options.every(option => option.deposit === options[0].deposit && option.monthlyRent === options[0].monthlyRent)
+  const same = options.length > 0 && options.length === row.targets.filter(target => shownTarget(review, target)).length && options.every(option => option.deposit === options[0].deposit && option.monthlyRent === options[0].monthlyRent)
   const unknown = current === null
   if (!options.length) return { options, chosen: null, same, confirm: false, unknown }
   if (row.priceTarget !== undefined) {
@@ -1068,8 +1149,9 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
     targets.push(target)
     targetOf.set(entry.target, target.key)
   }
-  // 2. 주택형. 단지를 정해야 저장한다.
-  const housingTypes = review.rows.map((row, index): SheetHousingType => {
+  // 2. 주택형. 단지를 정해야 저장한다. 빼 둔 주택형은 저장하지 않는다.
+  const housingTypes = review.rows.flatMap((row, index): SheetHousingType[] => {
+    if (removedType(review, index)) return []
     const complex = complexFor(review, index), base = `cell:housingTypes[${index}]`
     if (complex.housingComplexId === null) throw new ReviewError(`${rowName(review, index)}의 단지를 단지 정하기에서 정하세요.`, `row:${index}`)
     const value = (field: string) => savedCell(row.cells.find(cell => cell.field === field)!, `${base}.${field}`)
@@ -1079,16 +1161,17 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
     const selected = row.cells.find(cell => cell.field === 'housingTypeId')!
     if (selected.selected && !selected.locked && selected.value !== null && !row.candidates.some(type => type.id === selected.value)) throw new ReviewError('연결 주택타입이 정한 단지에 없습니다. 주택타입을 다시 고르세요.', `${base}.housingTypeId`)
     const linked = linkedHousingTypeId(row) ?? expectedHousingType(review, index)?.id ?? null
-    return { ...row.existing ?? { id: null, adminModified: false }, key: row.key, announcementComplexId: complex.announcementComplexId,
+    return [{ ...row.existing ?? { id: null, adminModified: false }, key: row.key, announcementComplexId: complex.announcementComplexId,
       complexName: complex.complexName || complex.housingComplexName || '', housingComplexId: complex.housingComplexId, housingComplexName: complex.housingComplexName,
       housingTypeId: linked, newHousingType: linked === null ? missingHousingType(complex.housingComplexId, row.candidates, linkName(review, index), exclusiveArea, supplyArea) : null,
       name: name.trim(), exclusiveArea, supplyArea, expectedMoveInMonth: value('expectedMoveInMonth') as string | null,
-      supplyPnu: complex.supplyPnu, category: complex.category, displayOrder: index }
-  })
+      supplyPnu: complex.supplyPnu, category: complex.category, displayOrder: index }]
+  }).map((type, displayOrder) => ({ ...type, displayOrder }))
   // 3. 칸. 지금 주택형에 같은 공급대상 칸이 있으면 그 키를 쓴다.
   const cells: SheetCell[] = [], cellOf = new Map<string, string>()
   for (const [index, row] of review.rows.entries()) {
     for (const [at, entry] of row.targets.entries()) {
+      if (!shownTarget(review, entry)) continue
       const target = targetOf.get(extracted.cells[entry.cell].target)!
       if (cells.some(cell => cell.housingType === row.key && cell.target === target)) throw new ReviewError(`${rowName(review, index)}: 같은 공급대상이 두 번 있습니다. 공급대상 이름을 고치세요.`, `target:${index}:${at}`)
       const saved = row.existing ? current.cells.find(cell => cell.housingType === row.existing!.key && cell.target === target) : undefined
@@ -1096,11 +1179,12 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
       cells.push(cell); cellOf.set(pdfKey.cell(entry.cell), cell.key)
     }
   }
-  const members = (keys: string[]) => keys.map(key => cellOf.get(key)!)
+  // 저장하지 않는 칸(빼 둔 주택형의 칸 등)은 묶음·임대조건 멤버에서 빠지고, 남은 칸이 그 수를 그대로 쓴다. 멤버가 없어진 묶음·임대조건은 버린다.
+  const members = (keys: string[]) => keys.flatMap(key => { const saved = cellOf.get(key); return saved === undefined ? [] : [saved] })
   // 4. PDF 수량 묶음·임대조건을 옮긴다. 운영자가 표에서 다시 묶은 묶음은 그 멤버와 수로 옮기고, 멤버가 없어진 묶음은 옮기지 않는다.
-  const regrouped = (['WINNER', 'RESERVE'] as const).flatMap(kind => countGroups(extracted, review.regrouped, kind)).filter(group => group.edit)
+  const regrouped = (['WINNER', 'RESERVE'] as const).flatMap(kind => countGroups(extracted, review.regrouped, kind)).filter(group => group.edit && members(group.members.map(pdfKey.cell)).length > 0)
   const regroupedCount = new Map(regrouped.map(group => {
-    const count = groupCount(group.edit!.input), first = Math.min(...group.members), index = extracted.cells[first].housingType
+    const count = groupCount(group.edit!.input), first = Math.min(...group.members.filter(member => shownTarget(review, { cell: member }))), index = extracted.cells[first].housingType
     if (count === null) throw new ReviewError(`${rowName(review, index)}: ${group.members.length > 1 ? '함께 쓰는 수' : '따로 적기로 한 수'}가 비어 있습니다. 수를 적으세요.`, `target:${index}:${review.rows[index].targets.findIndex(item => item.cell === first)}`)
     return [group.id, count]
   }))
@@ -1110,12 +1194,13 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
       const group = regrouped.find(item => item.quota === at)
       return group ? [{ ...quota, key: `new:q${at}`, count: regroupedCount.get(group.id)!, members: members(group.members.map(pdfKey.cell)) }] : []
     }), ...regrouped.filter(group => group.quota === null).map(group => ({ key: `new:r${group.id}`, id: null, kind: group.kind, count: regroupedCount.get(group.id)!,
-      members: members(group.members.map(pdfKey.cell)), adminModified: false }))],
-    leaseTerms: pdf.leaseTerms.map((lease, at) => ({ ...lease, key: `new:l${at}`, members: members(lease.members) })) }
+      members: members(group.members.map(pdfKey.cell)), adminModified: false }))].filter(quota => quota.members.length > 0),
+    leaseTerms: pdf.leaseTerms.map((lease, at) => ({ ...lease, key: `new:l${at}`, members: members(lease.members) })).filter(lease => lease.members.length > 0) }
   // 5. 공급대상 칸마다 PDF 값과 다른 저장값(지금 값 유지·직접 입력)을 반영한다. 금액은 칸마다 모아 한 번에 임대조건에 반영한다.
   const leaseEdits = new Map<string, Partial<Record<LeaseField, string | null>>>()
   for (const [index, row] of review.rows.entries()) {
     for (const [at, entry] of row.targets.entries()) {
+      if (!shownTarget(review, entry)) continue
       const key = cellOf.get(pdfKey.cell(entry.cell))!
       for (const cell of liveTargetCells(review, entry)) {
         const value = written(cell, `target:${index}:${at}`)
@@ -1131,11 +1216,11 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
   for (const entry of review.shared) {
     if (regroupedQuota(review, entry.quota)) continue
     const value = written(entry.cell, `shared:${sharedRow(review, entry)}:${entry.quota}`), quota = pdf.quotas[entry.quota]
-    if (differs(entry.cell, value)) sheet = setMembersCount(sheet, members(quota.members), quota.kind, value as number | null)
+    if (differs(entry.cell, value) && members(quota.members).length) sheet = setMembersCount(sheet, members(quota.members), quota.kind, value as number | null)
   }
   // 7. 주택형 모집수. 다른 묶음은 그대로 두고 모든 칸이 함께 쓰는 모집 수로 맞춘다. 다시 묶은 묶음이 수를 정하는 주택형(typeCountFromGroups)은 건너뛴다.
   for (const [index, row] of review.rows.entries()) {
-    if (typeCountFromGroups(review, index)) continue
+    if (removedType(review, index) || typeCountFromGroups(review, index)) continue
     const cell = row.cells.find(item => item.field === 'count')!, value = written(cell, `cell:housingTypes[${index}].count`)
     if (!differs(cell, value)) continue
     const typeCells = cellsOf(sheet, row.key).map(item => item.key)
@@ -1148,7 +1233,8 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
   }
   // 8. 이 PDF에 없는 단지 중 그대로 둘 단지의 주택형을 칸·묶음·임대조건과 함께 옮긴다. 공급대상은 PDF 대상과 같으면 그 대상을 같이 쓴다.
   const others = otherComplexes(review, workspace), outside = new Set(others.flatMap(group => group.types.map(type => type.key)))
-  sheet = withKeptTypes(sheet, current, others.filter(group => !group.remove).flatMap(group => group.types),
+  //    이 PDF 단지에서 PDF에 없는 지금 주택형 중 그대로 두기로 고른 주택형도 같이 옮긴다.
+  sheet = withKeptTypes(sheet, current, [...others.filter(group => !group.remove).flatMap(group => group.types), ...keptMissingTypes(review, workspace)],
     Math.min(...current.housingTypes.filter(type => !outside.has(type.key)).map(type => type.displayOrder)))
   // 9. 어느 칸도 쓰지 않는 공급대상은 뺀다.
   const used = new Set(sheet.cells.map(cell => cell.target))
@@ -1329,6 +1415,8 @@ export function rebaseReview(previous: Review, workspace: JsonWorkspace, housing
   if (previous.removeComplexes) next.removeComplexes = previous.removeComplexes
   // 같은 추출 결과로 다시 만들어 칸 번호가 같으므로 다시 묶은 기록을 그대로 이어받는다.
   if (previous.regrouped) next.regrouped = previous.regrouped
+  if (previous.removedTypes) next.removedTypes = previous.removedTypes
+  if (previous.keepTypes) next.keepTypes = previous.keepTypes
   return next
 }
 

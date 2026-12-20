@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { expect, it, vi } from 'vitest'
 import { ReviewSupply } from './ReviewSupply'
@@ -114,14 +114,19 @@ it('공급정보는 PDF 단지마다 구역과 공급표 하나를 위아래로 
 
 it('지금 공급표와 이름이 다른 PDF 주택형은 새 주택형으로 보이고, PDF에 없는 지금 주택형은 저장하면 지운다고 알린다', () => {
   const { review, workspace, housing } = daegu()
-  renderSupply({ review, workspace, housing, extraction: review.extraction })
+  const { changed } = renderSupply({ review, workspace, housing, extraction: review.extraction })
   expect(screen.getAllByRole('rowheader').map(header => header.querySelector('small')?.textContent)).toEqual([expect.stringContaining('전용 51.98㎡ · 새 주택형'), expect.stringContaining(' · 새 주택형'), expect.stringContaining(' · 새 주택형')])
   // 공고문 PDF가 하나뿐이라 PDF에 없는 단지는 기본으로 지우고, 그 주택형은 단지 안내에서만 알린다.
   const summary = within(screen.getByRole('list', { name: '안내 요약' }))
   expect(summary.getByText('이 PDF에 없는 단지 1곳 삭제')).toBeVisible()
   expect(summary.getByText('PDF에 없는 주택형 1개 삭제')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: '안내 펼치기' }))
-  expect(within(screen.getByRole('note', { name: 'PDF에 없는 주택형' })).getAllByRole('listitem').map(item => item.textContent)).toEqual(['대구테크노폴리스4 · 공공임대'])
+  // PDF에 없는 주택형은 기본으로 지우고, 주택형마다 그대로 두기를 고를 수 있다.
+  const keep = within(screen.getByRole('group', { name: 'PDF에 없는 주택형' })).getByRole('checkbox', { name: '대구테크노폴리스4 · 공공임대 그대로 두기' })
+  expect(keep).not.toBeChecked()
+  fireEvent.click(keep)
+  expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ keepTypes: [expect.any(String)] }))
+  expect(summary.getByText('PDF에 없는 주택형 1개 그대로 둠')).toBeVisible()
   expect(screen.getByRole('checkbox', { name: '다른 단지 주택형 1개 지우기' })).toBeChecked()
   // 주택타입을 고르게 하지 않고 저장할 때 같은 이름·면적의 단지 주택타입에 연결한다고 미리 알린다.
   fireEvent.click(within(screen.getAllByRole('rowheader')[0]).getByRole('button', { name: /^주택형 값/ }))
@@ -144,7 +149,7 @@ it('공고문 PDF가 둘이면 이 PDF에 없는 단지는 그대로 둔다고 �
   expect(screen.getByRole('group', { name: '이 PDF에 없는 단지' })).toHaveAttribute('data-tone', 'warning')
   // 지우기로 고른 단지의 주택형은 PDF에서 빠진 주택형 안내에 겹쳐 세지 않는다.
   expect(summary.getByText('PDF에 없는 주택형 1개 삭제')).toBeVisible()
-  expect(within(screen.getByRole('note', { name: 'PDF에 없는 주택형' })).getAllByRole('listitem').map(item => item.textContent)).toEqual(['대구테크노폴리스4 · 공공임대'])
+  expect(within(screen.getByRole('group', { name: 'PDF에 없는 주택형' })).getAllByRole('listitem').map(item => item.textContent)).toEqual(['대구테크노폴리스4 · 공공임대 그대로 두기'])
 })
 
 it('공고문 PDF 하나에 신청서 양식·정정 공고 PDF가 더 있어도 공고문 PDF는 하나로 보고, 이 PDF에 없는 단지를 기본으로 지운다', () => {
@@ -532,4 +537,64 @@ it('주택형 수정은 취소하면 버리고 저장할 때만 표와 공급표
   expect(screen.queryByRole('region', { name: '주택형 1 값' })).not.toBeInTheDocument()
   expect(headerOf('26C')).toHaveTextContent('전용 26.51㎡')
   expect(saved().housingTypes[0]).toMatchObject({ name: '26C', exclusiveArea: 26.51, housingTypeId: 10353 })
+})
+
+it('주택형 칸의 삭제 아이콘은 확인 창에서 삭제를 눌러야 그 주택형을 표에서 빼고 저장하지 않으며, 표 아래 되돌리기로 돌아온다', async () => {
+  const { review, workspace, housing } = daegu()
+  const { saved } = renderSupply({ review, workspace, housing, extraction: review.extraction })
+  const names = () => screen.getAllByRole('rowheader').map(header => header.querySelector('strong')?.textContent)
+  const before = names(), first = before[0]!
+  fireEvent.click(within(headerOf(first)).getByRole('button', { name: `${first} 삭제` }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '취소' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(names()).toEqual(before)
+  fireEvent.click(within(headerOf(first)).getByRole('button', { name: `${first} 삭제` }))
+  const dialog = await screen.findByRole('dialog')
+  expect(dialog).toHaveTextContent(`${first}을(를) 삭제할까요?`)
+  fireEvent.click(within(dialog).getByRole('button', { name: '삭제' }))
+  await waitFor(() => expect(names()).toEqual(before.slice(1)))
+  expect(screen.getByRole('list', { name: /삭제한 주택형$/ })).toHaveTextContent(first)
+  expect(saved().housingTypes.map(type => type.name)).not.toContain(first)
+  fireEvent.click(screen.getByRole('button', { name: `${first} 되돌리기` }))
+  expect(names()).toEqual(before)
+})
+
+it('단지 정하기의 단지 삭제는 확인 뒤 그 단지 표를 없애고 그 줄에 되돌리기만 남기며, 되돌리면 표가 돌아온다', async () => {
+  const { review, workspace, housing } = daegu()
+  const { saved } = renderSupply({ review, workspace, housing, extraction: review.extraction })
+  const section = screen.getAllByRole('region').find(region => /공급정보$/.test(region.getAttribute('aria-label') ?? '') && region.getAttribute('aria-label') !== '공급정보 안내')!
+  const name = section.getAttribute('aria-label')!, complex = name.replace(/ 공급정보$/, '')
+  const decisions = within(screen.getByRole('region', { name: 'PDF 단지 정하기' }))
+  fireEvent.click(decisions.getByRole('button', { name: `${complex} 단지 삭제` }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '삭제' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name })).not.toBeInTheDocument())
+  const line = decisions.getByRole('group', { name: `PDF 단지 ${complex}` })
+  expect(line).toHaveTextContent('삭제함')
+  expect(saved().housingTypes.filter(type => type.complexName === complex)).toEqual([])
+  fireEvent.click(within(line).getByRole('button', { name: /되돌리기/ }))
+  expect(within(screen.getByRole('region', { name })).getByRole('table')).toBeInTheDocument()
+})
+
+it('주택형 추가로 공고문에 없는 주택형 줄을 더하고, 단지 추가로 새 단지 표를 만들어 단지 정하기에 올린다', () => {
+  const { review, workspace, housing } = daegu()
+  const { latest } = renderSupply({ review, workspace, housing, extraction: review.extraction })
+  fireEvent.click(screen.getAllByRole('button', { name: '주택형 추가' })[0])
+  const form = within(screen.getByRole('group', { name: '주택형 추가' }))
+  fireEvent.click(form.getByRole('button', { name: '주택형 추가' }))
+  expect(form.getByRole('alert')).toHaveTextContent('주택형 이름을 적으세요.')
+  fireEvent.change(form.getByRole('textbox', { name: '주택형 이름' }), { target: { value: '59A' } })
+  fireEvent.change(form.getByRole('textbox', { name: '전용면적 (㎡)' }), { target: { value: '59.9' } })
+  fireEvent.click(form.getByRole('button', { name: '주택형 추가' }))
+  expect(headerOf('59A')).toHaveTextContent('전용 59.9㎡')
+  expect(latest().rows.at(-1)?.cells.find(cell => cell.field === 'name')?.value).toBe('59A')
+
+  fireEvent.click(screen.getByRole('button', { name: '단지 추가' }))
+  const complex = within(screen.getByRole('group', { name: '단지 추가' }))
+  fireEvent.change(complex.getByRole('textbox', { name: '단지 이름' }), { target: { value: '새 행복주택' } })
+  fireEvent.change(complex.getByRole('textbox', { name: '주택형 이름' }), { target: { value: '46A' } })
+  fireEvent.change(complex.getByRole('combobox', { name: '공급대상' }), { target: { value: 'new' } })
+  fireEvent.change(complex.getByRole('textbox', { name: '새 공급대상 이름' }), { target: { value: '일반' } })
+  fireEvent.click(complex.getByRole('button', { name: '단지 추가' }))
+  expect(within(screen.getByRole('region', { name: '새 행복주택 공급정보' })).getByRole('table')).toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: 'PDF 단지 정하기' })).getByRole('group', { name: 'PDF 단지 새 행복주택' })).toBeInTheDocument()
 })

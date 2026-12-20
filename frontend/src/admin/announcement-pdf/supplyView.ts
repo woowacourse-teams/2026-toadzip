@@ -1,4 +1,4 @@
-import { cellMatches, labelOf, savedValue, type Cell, type Review, type ReviewFilter, type TargetReview } from './review'
+import { cellMatches, labelOf, savedValue, shownTarget, type Cell, type Review, type ReviewFilter, type TargetReview } from './review'
 
 export function fieldName(cell: Cell) {
   return cell.field === 'name' ? '주택형명' : cell.label.replace(' (㎡)', '')
@@ -20,7 +20,7 @@ function targetMatches(review: Pick<Review, 'extraction' | 'labels'>, target: Ta
 export function rowMatches(review: Review, index: number, filter: ReviewFilter) {
   const row = review.rows[index]
   if (filter === 'all') return true
-  return row.cells.some(cell => cellMatches(cell, filter)) || row.targets.some(target => targetMatches(review, target, filter))
+  return row.cells.some(cell => cellMatches(cell, filter)) || row.targets.some(target => shownTarget(review, target) && targetMatches(review, target, filter))
 }
 
 /** 공고문 주택형 하나가 함께 모집하는 단지 주택타입(84 = 84A·84B). 주택타입이 주택형 표기와 같은 하나뿐이면 묶은 것이 없어 빈 목록이다. */

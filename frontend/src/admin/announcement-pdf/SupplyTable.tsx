@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { fieldName, typeSummary } from './supplyView'
 import { AdminIcon } from '../shared/AdminIcon'
+import { useConfirm } from '../shared/ConfirmDialog'
 import type { QuotaKind } from '../supply/supplySheet'
 import { orderedGroups, targetGroupLabels, targetGroups, toggledGroup, type TargetGroup } from '../supply/targetGroups'
 import { groupCount, groupsOf, type CountGroup } from './countGroups'
 import type { Evidence } from './extraction'
-import { chooseCellValue, editCell, extractedBlockReason, labelAskedAt, labelOf, pendingCell, pendingMoney, regroupedOwnCount, rowPendingItems, sharedRow, shownMoney, targetName, validCellValue, type Cell, type PendingItem, type Review } from './review'
+import { chooseCellValue, editCell, extractedBlockReason, labelAskedAt, labelOf, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removedType, rowPendingItems, setTypesRemoved, sharedRow, shownMoney, shownTarget, targetName, validCellValue, type Cell, type PendingItem, type Review } from './review'
 import { cellText, changeTargetCell, chooseMoney, countColumn, groupNumber, labelText, moneyMates, moneySummary, nameCell, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell, targetUses, type CountBox, type Line } from './supplyTableModel'
 import styles from './PdfCorrection.module.css'
 
@@ -39,6 +40,15 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
   showReserve: boolean; showConverted: boolean
   onToggle: (row: number) => void; onPop: (pop: TablePop) => void; onOpenRows: (rows: number[]) => void; onChange: (review: Review) => void
   onEvidence: (evidence: Evidence, cell?: Cell) => void; detail: (row: number) => ReactNode }) {
+  const [confirm, confirmDialog] = useConfirm()
+  /** 주택형 삭제는 확인을 받은 뒤에만 한다. 적용 전까지는 표 아래 되돌리기나 Ctrl/⌘+Z로 되돌린다. */
+  async function removeType(row: number) {
+    onPop(null)
+    const paired = review.rows[row].existing !== null
+    const ok = await confirm({ title: `${typeName(row)}을(를) 삭제할까요?`, tone: 'danger', confirmLabel: '삭제',
+      body: <p>{`이 주택형을 저장하지 않습니다.${paired ? ' 지금 공급정보의 같은 주택형도 저장할 때 지웁니다.' : ''} 보정 내용을 적용하기 전에는 표 아래 '되돌리기'나 Ctrl/⌘+Z로 되돌릴 수 있습니다.`}</p> })
+    if (ok) onChange(setTypesRemoved(review, [row], true))
+  }
   const sheet = review.extraction.sheet, lines = tableLines(review, rows, open)
   const kinds: QuotaKind[] = showReserve ? ['WINNER', 'RESERVE'] : ['WINNER']
   const moneys = showConverted ? moneyFields : moneyFields.filter(([field]) => field !== 'convertedDeposit')
@@ -78,7 +88,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
   }
 
   function typeCell(row: number, span: number) {
-    const { area } = typeSummary(review, row), targets = review.rows[row].targets, items = rowPendingItems(pending, row)
+    const { area } = typeSummary(review, row), targets = review.rows[row].targets.filter(target => shownTarget(review, target)), items = rowPendingItems(pending, row)
     const checks = review.rows[row].cells.filter(cell => items.some(item => item.id === `cell:${cell.path}`))
     const actions = checks.map(cell => `${fieldName(cell)} ${cell.state === 'invalid' ? '수정' : '확인'}`)
     if (items.some(item => item.id.startsWith('price:'))) actions.push('대표 가격 선택')
@@ -87,9 +97,13 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     const evidence = sourceCell?.evidence
     const isOpen = open(row) || targets.length <= 1, shown = pop?.type === 'detail' && pop.row === row
     return <th scope="row" rowSpan={span} className={styles.stType} data-review-id={`row:${row}`} tabIndex={-1}>
-      {targets.length > 1
-        ? <button type="button" className={styles.stToggle} aria-expanded={isOpen} aria-label={`${typeName(row)} 대상별 줄 ${isOpen ? '접기' : '펼치기'}`} onClick={() => onToggle(row)}><AdminIcon name="chevronRight" /><strong>{typeName(row)}</strong></button>
-        : <strong className={styles.stTypeName}>{typeName(row)}</strong>}
+      <div className={styles.stTypeHead}>
+        {targets.length > 1
+          ? <button type="button" className={styles.stToggle} aria-expanded={isOpen} aria-label={`${typeName(row)} 대상별 줄 ${isOpen ? '접기' : '펼치기'}`} onClick={() => onToggle(row)}><AdminIcon name="chevronRight" /><strong>{typeName(row)}</strong></button>
+          : <strong className={styles.stTypeName}>{typeName(row)}</strong>}
+        <button type="button" className={styles.stDelete} aria-label={`${typeName(row)} 삭제`} title="주택형 삭제"
+          onClick={() => void removeType(row)}><AdminIcon name="trash" /></button>
+      </div>
       {/* 표에는 알아볼 만큼만 둔다. 공급면적·입주월·연결 주택타입은 '주택형 값'에서 본다. */}
       {/* 면적·새 주택형·주택형 값을 한 덩어리 보조 줄로 두어 주택형 칸이 대상 줄 높이를 늘리지 않게 한다. 낱말 중간에서는 꺾지 않는다. */}
       <small><span>{area != null ? `전용 ${area}㎡` : '면적 미확인'}</span>{!review.rows[row].existing && <span>{' · 새 주택형'}</span>}{' '}
@@ -167,7 +181,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     const also = group.members.length === 1 ? groupsOf(groups[kind], group.members[0]).also : []
     if (also.length) return `함께 쓰는 ${groupNumber(review, also[0], groups[kind]).text || '?'}에도 포함`
     if (group.members.length === 1) return '이 칸만'
-    const types = [...new Set(group.members.map(member => sheet.cells[member].housingType))].sort((left, right) => left - right)
+    const types = [...new Set(group.members.filter(member => shownTarget(review, { cell: member })).map(member => sheet.cells[member].housingType))].sort((left, right) => left - right)
     if (types.length === 1) return `대상 ${group.members.length}개 합계`
     const names = [...new Set(types.map(typeName))]
     return `${names.length > 3 ? `${names[0]} 외 ${names.length - 1}` : names.join('·')} 함께`
@@ -199,10 +213,12 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     if (box.type === 'link') return <td key={key} rowSpan={span} className={styles.stCount} data-shared>
       <button type="button" data-st-keep className={styles.stLink} aria-expanded={popHere} aria-label={`${kindLabel[kind]} ${number.text || '수 없음'}, ${typeName(box.headRow)} 칸과 함께 씁니다. ${kindLabel[kind]} 대상 묶기`} onClick={openGroup}>
         <small>{box.headRow === line.row ? '위 칸과 함께' : `${typeName(box.headRow)} 칸과 함께`}</small><strong>{number.text || '?'}</strong></button>{popover}</td>
-    const waiting = number.cell ? pendingCell(number.cell) : groupCount(number.text) === null, noteKey = `group:${kind}:${group.id}`
+    const shared = group.quota !== null && !group.edit ? review.shared.find(entry => entry.quota === group.quota) : undefined
+    // 삭제한 주택형과 함께 쓰던 수는 남은 주택형이 그대로 쓰므로, 운영자가 수를 고치거나 그대로 쓰겠다고 답할 때까지 확인할 것으로 둔다.
+    const lost = shared !== undefined && lostSharedMember(review, shared) && !shared.cell.reviewed
+    const waiting = number.cell ? pendingCell(number.cell) || lost : groupCount(number.text) === null, noteKey = `group:${kind}:${group.id}`
     // 혼자 쓰는 수는 줄마다 같은 말을 되풀이하지 않게 화살표만 두고, 함께 쓰는 수만 누구와 함께인지 적는다.
     const text = caption(group, kind), alone = text === '이 칸만'
-    const shared = group.quota !== null && !group.edit ? review.shared.find(entry => entry.quota === group.quota) : undefined
     const choose = (next: Cell) => {
       if (!number.cell) return
       if (shared) onChange({ ...review, shared: review.shared.map(entry => entry === shared ? { ...entry, cell: next } : entry) })
@@ -216,6 +232,8 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
           data-pending={waiting || undefined} onChange={event => onChange(setGroupNumber(review, group, digits(event.target.value)))} onFocus={() => focusCell(noteKey, number.cell)} />
         <button type="button" data-st-keep className={styles.stCaption} aria-expanded={popHere} aria-label={`${text}. ${kindLabel[kind]} 대상 묶기`} title={`${kindLabel[kind]} 대상 묶기`} onClick={openGroup}>{!alone && breakable(text)}<AdminIcon name="chevronDown" /></button>
       </div>
+      {lost && number.cell && <small className={styles.stAlert}>삭제한 주택형과 함께 쓰던 수입니다.{' '}
+        <button type="button" className={styles.stTextButton} onClick={() => choose({ ...number.cell!, reviewed: true })}>이 수 그대로 쓰기</button></small>}
       {note(noteKey, number.cell, null, choose)}{popover}</td>
   }
   /** 열린 '함께 쓰는 칸' 창이 닻을 내린 칸이 지금 표에 보이는지. 줄이 바뀌어 안 보이면 수를 적는 칸에 붙인다. */
@@ -234,7 +252,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
       {kinds.map(kind => countTd(kind, at))}
       {moneys.map(([field, label]) => line.at === null ? <td key={field} className={styles.stMoney}><span className={styles.stQuiet}>{moneySummary(review, line.row, field)}</span></td> : moneyTd(line, field, label))}
     </tr>)}</tbody>
-  </table></div>
+  </table>{confirmDialog}</div>
 }
 
 /** 금액 입력칸. 고르지 않았을 때는 세 자리마다 쉼표를 넣어 보이고, 고치는 동안은 숫자만 보인다. */
@@ -250,7 +268,7 @@ function GroupPopover({ review, group, groups, kind, number, rows, typeName, nam
   const [added, setAdded] = useState<number[]>([])
   const sheet = review.extraction.sheet, rowOf = (cell: number) => sheet.cells[cell].housingType
   const read = group.quota === null ? [] : sheet.quotas[group.quota].members
-  const shown = [...new Set([...group.members, ...read].map(rowOf).concat(added))].sort((left, right) => left - right)
+  const shown = [...new Set([...group.members, ...read].map(rowOf).concat(added))].filter(row => !removedType(review, row)).sort((left, right) => left - right)
   const deciding = group.members.filter(cell => groupsOf(groups, cell).own?.id === group.id)
   const change = (cells: number[], on: boolean) => onChange(regroupCells(review, group, cells, on), [...new Set(cells.map(rowOf))])
   const others = rows.filter(row => !shown.includes(row) && review.rows[row].targets.length > 0)
@@ -259,7 +277,7 @@ function GroupPopover({ review, group, groups, kind, number, rows, typeName, nam
   return <div className={styles.stPop} data-side="left" data-st-keep ref={reveal} role="dialog" aria-label={title}>
     <header><strong>{title}</strong><button type="button" className={styles.stTextButton} onClick={onClose}>닫기</button></header>
     <p className={styles.groupTotal} aria-live="polite">
-      <span>대상 {group.members.length}개 선택</span>
+      <span>대상 {group.members.filter(cell => !removedType(review, rowOf(cell))).length}개 선택</span>
       <strong>{count === null ? (number ? '수량 확인 필요' : '수량 미입력') : `합계 ${count.toLocaleString('ko-KR')}세대`}</strong>
     </p>
     <p className={styles.hint}>{count === null ? '선택한 대상의 합계를 표에 입력하세요.' : '선택한 대상은 이 합계로 한 번만 집계합니다.'}</p>

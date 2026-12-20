@@ -1,5 +1,6 @@
 import type { QuotaKind } from '../supply/supplySheet'
 import type { ExtractedSheet } from './extraction'
+import { addedEveryone } from './matching'
 
 /**
  * 수를 함께 쓰는 묶음(모집·예비 수량 묶음)을 운영자가 표에서 다시 묶는 규칙.
@@ -54,7 +55,8 @@ function readOwnQuota(sheet: ExtractedSheet, kind: QuotaKind, cell: number): num
  * 묶음 groupId에 칸들을 넣거나(on) 뺀다. 칸 하나, 또는 한 주택형의 칸 여럿을 한 번에 바꾼다.
  * - 넣기: 그 칸은 지금 든 묶음에서 모두 나와 이 묶음으로 옮긴다. 공고문에서 자기 수를 둔 채 이 묶음에도 겹쳐 들어 있던 칸은 나오지 않고 다시 겹쳐 넣는다.
  * - 빼기: 이 묶음이 수를 정하던 칸은 공고문에서 읽은 다른 묶음(그 칸만의 수 포함)으로 돌아가고, 돌아갈 곳이 없으면 뺀 칸끼리 새 묶음 하나가 된다
- *   (수는 비어 있어 적어야 한다). 겹쳐 들어 있던 칸은 이 묶음에서만 나온다. 묶음의 수를 정하는 칸을 모두 빼지는 않는다(묶음이 비면 수를 둘 곳이 없다).
+ *   (수는 비어 있어 적어야 한다). 워커가 더한 '전체' 칸은 돌아갈 곳이 없으면 새 묶음을 만들지 않고 빠진다(droppedCell). 겹쳐 들어 있던 칸은 이 묶음에서만 나온다.
+ *   묶음의 수를 정하는 칸을 모두 빼지는 않는다(묶음이 비면 수를 둘 곳이 없다).
  * 멤버가 공고문에서 읽은 구성으로 돌아온 묶음은 고친 기록을 지워, 수도 공고문에서 읽은 값으로 돌아간다.
  * numberOf는 처음 건드리는 PDF 묶음에 지금 화면의 수를 옮겨 적는 데 쓴다.
  */
@@ -85,7 +87,7 @@ export function regroup(sheet: ExtractedSheet, regrouped: RegroupedQuota[] | und
     for (const cell of leaving.filter(member => mine.includes(member))) {
       const homes = read.filter(quota => quota.id !== target.id && quota.members.includes(cell))
       for (const home of homes) if (!next.get(home.id)!.includes(cell)) next.get(home.id)!.push(cell)
-      if (!homes.length) fresh.push(cell)
+      if (!homes.length && !workerEveryone(sheet, cell)) fresh.push(cell)
     }
   }
   const result = edits.filter(edit => edit.kind !== kind)
@@ -104,6 +106,22 @@ export function regroup(sheet: ExtractedSheet, regrouped: RegroupedQuota[] | und
     result.push({ id: `n${Math.max(-1, ...used) + 1}`, kind, quota: null, members: fresh, input: '' })
   }
   return result
+}
+
+/**
+ * 워커가 다른 칸을 묶으려고 더한 '전체' 칸. 워커는 대상 구분이 없는 칸에 이름을 '전체'로, 신청 조건은 비워 두며 이 이름은 공고문 칸에서
+ * 읽은 값이 아니다(시스템이 만든 '전체' 대상과 같은 기준). 다만 임대조건(금액)을 함께 읽은 칸은 공고문에서 읽은 대상으로 보아 빼지 않는다.
+ */
+const workerEveryone = (sheet: ExtractedSheet, cell: number) => addedEveryone(sheet.targets[sheet.cells[cell].target])
+  && !sheet.leaseTerms.some(lease => lease.members.includes(cell))
+/**
+ * 묶음에서 빼 표와 저장에서 빠진 칸. 워커가 다른 칸을 묶으려고 더한 '전체' 칸(workerEveryone)을 운영자가 묶음에서 빼
+ * 지금 어느 모집·예비 묶음에도 없는 칸이다. 묶음에 다시 넣으면 돌아온다.
+ */
+export function droppedCell(sheet: ExtractedSheet, regrouped: RegroupedQuota[] | undefined, cell: number): boolean {
+  if (!regrouped?.length || !workerEveryone(sheet, cell)) return false
+  return sheet.quotas.some(quota => quota.members.includes(cell))
+    && !(['WINNER', 'RESERVE'] as const).some(kind => countGroups(sheet, regrouped, kind).some(group => group.members.includes(cell)))
 }
 
 /** 묶음의 수를 적는다. 건드린 적 없는 PDF 묶음이면 지금 멤버 그대로 건드린 묶음으로 적는다. */
