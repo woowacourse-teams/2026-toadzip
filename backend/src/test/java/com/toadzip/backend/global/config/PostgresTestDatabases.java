@@ -44,6 +44,11 @@ public final class PostgresTestDatabases {
         return url;
     }
 
+    /** 공용 컨텍스트들이 함께 쓰는 기본 데이터베이스의 URL인지 답한다. 전용 데이터베이스·전용 스키마 URL은 아니다. */
+    public static boolean isSharedPrimary(String url) {
+        return primaryUrl(PRIMARY.getDatabaseName()).equals(url);
+    }
+
     public static String sharedUrl() {
         return jdbcUrl(SHARED, SHARED.getDatabaseName());
     }
