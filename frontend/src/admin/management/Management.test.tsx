@@ -114,6 +114,16 @@ it('단지 ID를 몰라도 이름으로 검색해 선택한다',async () => {
   fireEvent.click(await screen.findByRole('button',{name:'선택: 두꺼비 단지'}))
   expect(onSelect).toHaveBeenCalledWith(summary)
 })
+it('이름과 주소가 같은 단지는 검색 결과에서 공급유형과 세대수로 구분한다',async () => {
+  const complex={sourceIdentifier:'TEST',completionDate:null,totalHouseholdCount:150,totalParkingCount:null,heatingType:null,buildingType:null,corridorType:null,hasElevator:null,moveOutCountLastYear:null}
+  mocks.getManagementPage.mockResolvedValue({items:[{...summary,complex},{...summary,id:8,rental:'NATIONAL_RENTAL',complex:{...complex,totalHouseholdCount:null}}],page:0,hasNext:false,totalElements:2,totalPages:1})
+  render(<ComplexPicker onSelect={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button',{name:'단지 검색'}))
+  const rows=await screen.findAllByRole('listitem')
+  expect(rows[0]).toHaveTextContent('서울 중구 세종대로 · 행복주택 · 150세대')
+  expect(rows[1]).toHaveTextContent('서울 중구 세종대로 · 국민임대')
+  expect(rows[1]).not.toHaveTextContent('세대')
+})
 it('목록 로딩 실패를 빈 결과로 표시하지 않고 재시도한다',async () => {
   mocks.getManagementPage.mockRejectedValueOnce(new Error('연결 실패'))
   render(<MemoryRouter><ManagementList resource="announcements" /></MemoryRouter>)

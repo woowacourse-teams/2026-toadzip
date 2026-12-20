@@ -223,6 +223,19 @@ class ComplexComparisonIntegrationTest {
     }
 
     @Test
+    void 다른_단지와_주소_공급유형_이름이_같아지는_수정은_충돌로_거부하고_반영하지_않는다() throws Exception {
+        long id = complex();
+        complex("이미 있는 단지");
+        var before = comparison(id);
+        var current = (ObjectNode) before.get("current").deepCopy();
+        current.put("name", "이미 있는  단지");
+        save(id, before, current).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("같은 주소·공급유형에 같은 이름의 단지가 이미 있습니다."));
+        entityManager.clear();
+        assertThat(comparison(id).at("/current/name").asText()).isEqualTo("비교 단지");
+    }
+
+    @Test
     void 저장_응답의_좌표_정밀도와_다음_조회_토큰이_일치한다() throws Exception {
         long id = complex();
         var before = comparison(id);
@@ -262,7 +275,11 @@ class ComplexComparisonIntegrationTest {
     }
 
     private long complex() {
-        return complexes.saveAndFlush(HousingComplex.create("비교 단지", "admin:" + UUID.randomUUID(),
+        return complex("비교 단지");
+    }
+
+    private long complex(String name) {
+        return complexes.saveAndFlush(HousingComplex.create(name, "admin:" + UUID.randomUUID(),
                 RentalType.HAPPY_HOUSING, Address.create("서울특별시 중구 세종대로 110", "1114010100100010000",
                         "1114010100", "11", "11140", new BigDecimal("37.566500"), new BigDecimal("126.978000")),
                 0, AgencyCode.LH, null, null, null, null, null, 0, null, null)).getId();

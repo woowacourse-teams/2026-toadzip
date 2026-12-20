@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -121,6 +122,31 @@ class AdminHousingComplexRegistrationIntegrationTest {
                         .with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.data.totalHouseholdCount").value(nullValue()));
+    }
+
+    @Test
+    void 휴지통_밖에_주소와_공급유형과_단지명이_같은_단지가_있으면_등록을_거절한다() throws Exception {
+        register(validRequest()).andExpect(status().isCreated());
+
+        // 띄어쓰기만 다른 같은 단지는 거절한다.
+        register(validRequest().replace("두꺼비 행복주택", "두꺼비  행복 주택").replace("세종대로 110", "세종대로110"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_CONFLICT"))
+                .andExpect(jsonPath("$.message").value("같은 주소·공급유형에 같은 이름의 단지가 이미 있습니다."));
+        assertEquals(1, housingComplexRepository.count());
+
+        // 같은 주소·공급유형이라도 이름이 다른 단지(주거복지동 등)와, 공급유형이 다른 단지는 따로 등록한다.
+        register(validRequest().replace("두꺼비 행복주택", "두꺼비 행복주택 주거복지동")).andExpect(status().isCreated());
+        register(validRequest().replace("HAPPY_HOUSING", "NATIONAL_RENTAL")).andExpect(status().isCreated());
+        assertEquals(3, housingComplexRepository.count());
+    }
+
+    private ResultActions register(String request) throws Exception {
+        return mockMvc.perform(post(ENDPOINT)
+                .with(user("admin").roles("ADMIN"))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(request));
     }
 
     @Test

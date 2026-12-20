@@ -17,6 +17,7 @@ import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.quality.repository.ComplexComparisonLinkRepository;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.service.ComplexChangeHistory;
+import com.toadzip.backend.housing.service.DuplicateComplexCheck;
 import com.toadzip.backend.ingest.myhome.collection.complex.repository.MyHomeComplexSourceReader;
 import com.toadzip.backend.ingest.myhome.mapping.repository.MyHomeComplexLinkRepository;
 import com.toadzip.backend.ingest.myhome.mapping.service.MyHomeComplexSourceCode;
@@ -51,11 +52,12 @@ public class ComplexComparisonService {
     private final RegionCodeResolver regions;
     private final ObjectMapper json;
     private final Clock clock;
+    private final DuplicateComplexCheck duplicates;
 
     public ComplexComparisonService(HousingComplexRepository complexes, ComplexComparisonLinkRepository comparisonLinks,
             MyHomeComplexLinkRepository mappingLinks, MyHomeComplexSourceReader myHome,
             IngestSourceQueryRepository sources, ComplexChangeHistory history, RegionCodeResolver regions,
-            ObjectMapper json, Clock clock) {
+            ObjectMapper json, Clock clock, DuplicateComplexCheck duplicates) {
         this.complexes = complexes;
         this.comparisonLinks = comparisonLinks;
         this.mappingLinks = mappingLinks;
@@ -65,6 +67,7 @@ public class ComplexComparisonService {
         this.regions = regions;
         this.json = json;
         this.clock = clock;
+        this.duplicates = duplicates;
     }
 
     public ComplexComparisonResponse detail(long id) {
@@ -127,6 +130,7 @@ public class ComplexComparisonService {
         if (regions.resolve(address.provinceCode(), address.cityCountyDistrictCode()).isEmpty()) {
             throw new InvalidRegionCodeException();
         }
+        duplicates.requireNoOther(id, incoming.name(), incoming.rentalType(), address.roadAddress());
         complex.reviseByAdmin(HousingComplex.create(incoming.name(), complex.getSourceComplexIdentifier(),
                 incoming.rentalType(), Address.create(address.roadAddress(), address.pnu(),
                         address.legalDongCode(), address.provinceCode(), address.cityCountyDistrictCode(),
