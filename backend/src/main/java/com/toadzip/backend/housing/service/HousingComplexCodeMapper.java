@@ -1,85 +1,71 @@
 package com.toadzip.backend.housing.service;
 
+import java.util.function.Function;
+
 import org.springframework.stereotype.Component;
 
+import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.BuildingType;
+import com.toadzip.backend.housing.domain.CorridorType;
+import com.toadzip.backend.housing.domain.HeatingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.response.AgencyResponse;
 
+/**
+ * 조회 SQL이 문자열로 읽은 저장값을 응답 코드로 바꾼다. 어떤 저장값이 어떤 코드인지는 각 enum이 안다.
+ * 모르는 저장값은 요청이 아니라 저장된 데이터의 문제이므로 서버 상태 오류로 알린다.
+ */
 @Component
 public class HousingComplexCodeMapper {
 
     public String toRentalType(String storedValue) {
-        if (storedValue == null) {
-            return null;
-        }
-        return switch (storedValue) {
-            case "HAPPY_HOUSING", "행복주택" -> "HAPPY_HOUSING";
-            case "NATIONAL_RENTAL", "국민임대" -> "NATIONAL_RENTAL";
-            case "PERMANENT_RENTAL", "영구임대" -> "PERMANENT_RENTAL";
-            case "PUBLIC_RENTAL", "공공임대", "PUBLIC_RENTAL_5Y", "5년임대", "PUBLIC_RENTAL_10Y", "10년임대" -> "PUBLIC_RENTAL";
-            case "PUBLIC_RENTAL_50Y", "50년공공임대" -> "PUBLIC_RENTAL_50Y";
-            case "LONG_TERM_JEONSE", "장기전세" -> "LONG_TERM_JEONSE";
-            case "INTEGRATED_PUBLIC_RENTAL", "통합공공임대" -> "INTEGRATED_PUBLIC_RENTAL";
-            case "REDEVELOPMENT_RENTAL", "재개발임대" -> "REDEVELOPMENT_RENTAL";
-            case "ETC", "기타" -> "ETC";
-            default -> throw new IllegalStateException("지원하지 않는 공급유형 저장값이다.");
-        };
+        return codeOrNull(storedValue, RentalType::fromStoredValue, "지원하지 않는 공급유형 저장값이다.");
     }
 
     public AgencyResponse toAgency(String storedValue) {
-        AgencyCode agency;
-        try {
-            agency = AgencyCode.fromStoredValue(storedValue);
-        }
-        catch (IllegalArgumentException unknown) {
-            throw new IllegalStateException("지원하지 않는 공급기관 저장값이다.", unknown);
-        }
+        AgencyCode agency = read(storedValue, AgencyCode::fromStoredValue, "지원하지 않는 공급기관 저장값이다.");
         return new AgencyResponse(agency.name(), agency.displayName());
     }
 
     public String toHeatingType(String storedValue) {
-        if (storedValue == null) {
-            return null;
-        }
-        return switch (storedValue) {
-            case "INDIVIDUAL", "개별난방" -> "INDIVIDUAL";
-            case "CENTRAL", "중앙난방" -> "CENTRAL";
-            case "DISTRICT", "지역난방" -> "DISTRICT";
-            case "ETC", "기타" -> "ETC";
-            default -> throw new IllegalStateException("지원하지 않는 난방유형 저장값이다.");
-        };
+        return codeOrNull(storedValue, HeatingType::fromStoredValue, "지원하지 않는 난방유형 저장값이다.");
     }
 
     public String toBuildingType(String storedValue) {
-        if (storedValue == null) {
-            return null;
-        }
-        return switch (storedValue) {
-            case "APARTMENT", "아파트" -> "APARTMENT";
-            case "OFFICETEL", "오피스텔" -> "OFFICETEL";
-            case "ETC", "기타" -> "ETC";
-            default -> throw new IllegalStateException("지원하지 않는 건물유형 저장값이다.");
-        };
+        return codeOrNull(storedValue, BuildingType::fromStoredValue, "지원하지 않는 건물유형 저장값이다.");
     }
 
     public String toCorridorType(String storedValue) {
+        return codeOrNull(storedValue, CorridorType::fromStoredValue, "지원하지 않는 복도유형 저장값이다.");
+    }
+
+    /** 단지의 대표·현재 공고 구분. 취소공고는 조회 SQL이 빼므로 올 수 없고, 오면 응답에 싣지 않고 알린다. */
+    public String toPublicationType(String storedValue) {
+        AnnouncementPublicationType publicationType = read(
+                storedValue, AnnouncementPublicationType::fromStoredValue, "지원하지 않는 공고구분 저장값이다.");
+        if (publicationType == AnnouncementPublicationType.CANCELLATION) {
+            throw new IllegalStateException("지원하지 않는 공고구분 저장값이다.");
+        }
+        return publicationType.name();
+    }
+
+    /** 비어 있는 저장값은 응답에서도 비워 둔다. */
+    private <T extends Enum<T>> String codeOrNull(
+            String storedValue, Function<String, T> fromStoredValue, String unsupportedMessage) {
         if (storedValue == null) {
             return null;
         }
-        return switch (storedValue) {
-            case "STAIR", "계단식" -> "STAIR";
-            case "CORRIDOR", "복도식" -> "CORRIDOR";
-            case "MIXED", "혼합식" -> "MIXED";
-            case "UNKNOWN", "미상" -> "UNKNOWN";
-            default -> throw new IllegalStateException("지원하지 않는 복도유형 저장값이다.");
-        };
+        return read(storedValue, fromStoredValue, unsupportedMessage).name();
     }
 
-    public String toPublicationType(String storedValue) {
-        return switch (storedValue) {
-            case "ORIGINAL", "원공고" -> "ORIGINAL";
-            case "CORRECTION", "정정공고" -> "CORRECTION";
-            default -> throw new IllegalStateException("지원하지 않는 공고구분 저장값이다.");
-        };
+    private <T extends Enum<T>> T read(
+            String storedValue, Function<String, T> fromStoredValue, String unsupportedMessage) {
+        try {
+            return fromStoredValue.apply(storedValue);
+        }
+        catch (IllegalArgumentException unknown) {
+            throw new IllegalStateException(unsupportedMessage, unknown);
+        }
     }
 }
