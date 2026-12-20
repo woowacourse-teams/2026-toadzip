@@ -26,8 +26,8 @@ function renderSupply(found: ReturnType<typeof scenario>, prepare: (review: Revi
   return { changed, moved, evidence, latest, saved: () => assembledSheet(latest(), workspace) }
 }
 const headerOf = (name: string) => screen.getAllByRole('rowheader').find(header => header.querySelector('strong')?.textContent === name)!
-/** 주택형 칸의 '주택형 값' 버튼을 눌러 그 주택형의 값 창을 연다. */
-const openDetail = (name: string) => fireEvent.click(within(headerOf(name)).getByRole('button', { name: /^(주택형 값|주택형명 확인)/ }))
+/** 주택형 이름을 눌러 그 주택형의 값 창을 연다. */
+const openDetail = (name: string) => fireEvent.click(within(headerOf(name)).getByRole('button', { name: /주택형 값$/ }))
 
 it('단지 정하기에서 기존 연결도 변경할 수 있고 열기만 해서는 연결이 바뀌지 않는다', () => {
   const { changed } = renderSupply(scenario('gwangju', undefined, undefined, gwangjuLinked()))
@@ -44,7 +44,8 @@ it('단지 정하기에서 기존 연결도 변경할 수 있고 열기만 해�
 
 it('공급표의 주택형에서 대상별 줄을 열지 않고 해당 공고문 근거로 이동한다', () => {
   const { evidence, changed } = renderSupply(scenario('gwangju'))
-  fireEvent.click(within(headerOf('39(창업인)')).getByRole('button', { name: 'PDF 2쪽 · 39(창업인) 근거' }))
+  fireEvent.click(headerOf('39(창업인)'))
+  expect(evidence).toHaveBeenCalledTimes(1)
   expect(evidence).toHaveBeenCalledWith(expect.objectContaining({ path: 'housingTypes[0]', page: 2 }), expect.anything())
   expect(changed).not.toHaveBeenCalled()
 })
@@ -105,7 +106,7 @@ it('공급정보는 PDF 단지마다 구역과 공급표 하나를 위아래로 
   fireEvent.click(within(choices).getByRole('button', { name: '직접 입력' }))
   fireEvent.change(screen.getByRole('textbox', { name: '주택형 1 주택형 수정' }), { target: { value: '39 관리자' } })
   // 같은 이름의 주택형이 H-2BL에도 있어 H-3BL 표에서 고른다.
-  fireEvent.click(within(within(screen.getByRole('table', { name: '첨단H-3BL 공급표' })).getAllByRole('rowheader')[0]).getByRole('button', { name: /^주택형 값/ }))
+  fireEvent.click(within(within(screen.getByRole('table', { name: '첨단H-3BL 공급표' })).getAllByRole('rowheader')[0]).getByRole('button', { name: /주택형 값$/ }))
   expect(screen.queryByRole('region', { name: '주택형 1 값' })).not.toBeInTheDocument()
   expect(screen.getByRole('region', { name: '주택형 4 값' })).toBeVisible()
   openDetail('39 관리자')
@@ -115,7 +116,10 @@ it('공급정보는 PDF 단지마다 구역과 공급표 하나를 위아래로 
 it('지금 공급표와 이름이 다른 PDF 주택형은 새 주택형으로 보이고, PDF에 없는 지금 주택형은 저장하면 지운다고 알린다', () => {
   const { review, workspace, housing } = daegu()
   const { changed } = renderSupply({ review, workspace, housing, extraction: review.extraction })
-  expect(screen.getAllByRole('rowheader').map(header => header.querySelector('small')?.textContent)).toEqual([expect.stringContaining('전용 51.98㎡ · 새 주택형'), expect.stringContaining(' · 새 주택형'), expect.stringContaining(' · 새 주택형')])
+  const headers = screen.getAllByRole('rowheader')
+  expect(headers[0]).toHaveTextContent('전용 51.98㎡')
+  expect(headers).toHaveLength(3)
+  for (const header of headers) expect(within(header).getByText('신규')).toBeVisible()
   // 공고문 PDF가 하나뿐이라 PDF에 없는 단지는 기본으로 지우고, 그 주택형은 단지 안내에서만 알린다.
   const summary = within(screen.getByRole('list', { name: '안내 요약' }))
   expect(summary.getByText('이 PDF에 없는 단지 1곳 삭제')).toBeVisible()
@@ -129,7 +133,7 @@ it('지금 공급표와 이름이 다른 PDF 주택형은 새 주택형으로 �
   expect(summary.getByText('PDF에 없는 주택형 1개 그대로 둠')).toBeVisible()
   expect(screen.getByRole('checkbox', { name: '다른 단지 주택형 1개 지우기' })).toBeChecked()
   // 주택타입을 고르게 하지 않고 저장할 때 같은 이름·면적의 단지 주택타입에 연결한다고 미리 알린다.
-  fireEvent.click(within(screen.getAllByRole('rowheader')[0]).getByRole('button', { name: /^주택형 값/ }))
+  fireEvent.click(within(screen.getAllByRole('rowheader')[0]).getByRole('button', { name: /주택형 값$/ }))
   expect(screen.getByRole('region', { name: '주택형 1 값' })).toHaveTextContent("연결 주택타입: 저장하면 '51A'(전용 51.98㎡)에 연결합니다.")
 })
 
@@ -243,7 +247,7 @@ it('단지를 정하지 않은 주택형은 주택형 칸에 단지 정하기가
   expect(screen.getByRole('region', { name: 'PDF 단지 정하기' })).toBeVisible()
   const header = screen.getAllByRole('rowheader')[0]
   expect(header).toHaveTextContent('단지를 정해야 저장됩니다')
-  fireEvent.click(within(header).getByRole('button', { name: /^주택형 값/ }))
+  fireEvent.click(within(header).getByRole('button', { name: /주택형 값$/ }))
   fireEvent.click(screen.getByRole('button', { name: '단지 정하기로 이동' }))
   expect(moved).toHaveBeenLastCalledWith('complex')
 })
@@ -260,7 +264,7 @@ it.each(['all', 'changed'] as const)('%s 필터에서 주택형의 첫 확인 �
   }, { filter })
   const button = within(headerOf('26A')).getByRole('button', { name: '주택형명 확인 외 1건' })
   expect(button).toHaveAttribute('data-pending', 'true')
-  expect(within(headerOf('26B')).getByRole('button', { name: '주택형 값' })).not.toHaveAttribute('data-pending')
+  expect(within(headerOf('26B')).getByRole('button', { name: '26B 주택형 값' })).not.toHaveAttribute('data-pending')
   fireEvent.click(button)
   const target = document.querySelector(`[data-review-id="cell:${first}"]`)
   expect(target).toHaveAttribute('data-pending', 'true')
@@ -539,16 +543,18 @@ it('주택형 수정은 취소하면 버리고 저장할 때만 표와 공급표
   expect(saved().housingTypes[0]).toMatchObject({ name: '26C', exclusiveArea: 26.51, housingTypeId: 10353 })
 })
 
-it('주택형 칸의 삭제 아이콘은 확인 창에서 삭제를 눌러야 그 주택형을 표에서 빼고 저장하지 않으며, 표 아래 되돌리기로 돌아온다', async () => {
+it('관리 메뉴의 주택형 삭제은 확인 창에서 삭제를 눌러야 그 주택형을 표에서 빼고 저장하지 않으며, 표 아래 되돌리기로 돌아온다', async () => {
   const { review, workspace, housing } = daegu()
   const { saved } = renderSupply({ review, workspace, housing, extraction: review.extraction })
   const names = () => screen.getAllByRole('rowheader').map(header => header.querySelector('strong')?.textContent)
   const before = names(), first = before[0]!
-  fireEvent.click(within(headerOf(first)).getByRole('button', { name: `${first} 삭제` }))
+  fireEvent.click(screen.getByRole('button', { name: `${first} 관리` }))
+  fireEvent.click(screen.getByRole('button', { name: `${first} 삭제` }))
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '취소' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(names()).toEqual(before)
-  fireEvent.click(within(headerOf(first)).getByRole('button', { name: `${first} 삭제` }))
+  fireEvent.click(screen.getByRole('button', { name: `${first} 관리` }))
+  fireEvent.click(screen.getByRole('button', { name: `${first} 삭제` }))
   const dialog = await screen.findByRole('dialog')
   expect(dialog).toHaveTextContent(`${first}을(를) 삭제할까요?`)
   fireEvent.click(within(dialog).getByRole('button', { name: '삭제' }))

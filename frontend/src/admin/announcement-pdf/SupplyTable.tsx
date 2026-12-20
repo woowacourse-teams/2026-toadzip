@@ -14,7 +14,7 @@ import styles from './PdfCorrection.module.css'
  * 표에서 열려 있는 창 하나. detail은 주택형 값, group은 수를 함께 쓰는 칸 고르기(anchor는 누른 칸의 첫 PDF 칸), target은 분류·신청 조건,
  * cell은 고른 입력칸의 안내(같은 금액을 쓰는 칸, 공고문 값·지금 값 고르기)다.
  */
-export type TablePop = { type: 'detail'; row: number } | { type: 'group'; kind: QuotaKind; id: string; anchor: number } | { type: 'target'; cell: number } | { type: 'cell'; key: string } | null
+export type TablePop = { type: 'manage'; row: number } | { type: 'detail'; row: number } | { type: 'group'; kind: QuotaKind; id: string; anchor: number } | { type: 'target'; cell: number } | { type: 'cell'; key: string } | null
 const moneyFields: [field: string, label: string][] = [['rentalDeposit', '보증금'], ['monthlyRent', '월세'], ['convertedDeposit', '전환보증금']]
 const kindLabel: Record<QuotaKind, string> = { WINNER: '모집', RESERVE: '예비' }
 const countFieldOf = (kind: QuotaKind) => kind === 'WINNER' ? 'winner' : 'reserve'
@@ -87,29 +87,46 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     </div>
   }
 
+  function evidenceCell(row: number) {
+    return review.rows[row].cells.find(cell => cell.evidence?.path.startsWith(`housingTypes[${row}]`))
+  }
+
+  function showEvidence(row: number) {
+    const cell = evidenceCell(row)
+    if (cell?.evidence) onEvidence(cell.evidence, cell)
+  }
+
+  function manageCell(row: number, span: number) {
+    const shown = pop?.type === 'manage' && pop.row === row
+    const evidence = evidenceCell(row)?.evidence
+    return <td rowSpan={span} className={styles.stManage}>
+      <button type="button" data-st-keep className={styles.stMore} aria-label={`${typeName(row)} 관리`} aria-expanded={shown}
+        onClick={() => onPop(shown ? null : { type: 'manage', row })}>⋯</button>
+      {shown && <div className={styles.stPop} data-st-keep ref={reveal}>
+        {evidence && <button type="button" onClick={() => { onPop(null); showEvidence(row) }}>PDF {evidence.page}쪽 보기</button>}
+        <button type="button" className={styles.stDelete} aria-label={`${typeName(row)} 삭제`} onClick={() => void removeType(row)}>주택형 삭제</button>
+      </div>}
+    </td>
+  }
+
   function typeCell(row: number, span: number) {
     const { area } = typeSummary(review, row), targets = review.rows[row].targets.filter(target => shownTarget(review, target)), items = rowPendingItems(pending, row)
     const checks = review.rows[row].cells.filter(cell => items.some(item => item.id === `cell:${cell.path}`))
     const actions = checks.map(cell => `${fieldName(cell)} ${cell.state === 'invalid' ? '수정' : '확인'}`)
     if (items.some(item => item.id.startsWith('price:'))) actions.push('대표 가격 선택')
     const waiting = actions.length > 0, needsComplex = items.some(item => item.id.startsWith('row:'))
-    const sourceCell = review.rows[row].cells.find(cell => cell.evidence && cell.evidence.path.startsWith(`housingTypes[${row}]`))
-    const evidence = sourceCell?.evidence
     const isOpen = open(row) || targets.length <= 1, shown = pop?.type === 'detail' && pop.row === row
     return <th scope="row" rowSpan={span} className={styles.stType} data-review-id={`row:${row}`} tabIndex={-1}>
       <div className={styles.stTypeHead}>
-        {targets.length > 1
-          ? <button type="button" className={styles.stToggle} aria-expanded={isOpen} aria-label={`${typeName(row)} 대상별 줄 ${isOpen ? '접기' : '펼치기'}`} onClick={() => onToggle(row)}><AdminIcon name="chevronRight" /><strong>{typeName(row)}</strong></button>
-          : <strong className={styles.stTypeName}>{typeName(row)}</strong>}
-        <button type="button" className={styles.stDelete} aria-label={`${typeName(row)} 삭제`} title="주택형 삭제"
-          onClick={() => void removeType(row)}><AdminIcon name="trash" /></button>
+        {targets.length > 1 && <button type="button" className={styles.stToggle} aria-expanded={isOpen} aria-label={`${typeName(row)} 대상별 줄 ${isOpen ? '접기' : '펼치기'}`} onClick={() => onToggle(row)}><AdminIcon name="chevronRight" /></button>}
+        <button type="button" data-st-keep className={styles.stTypeName} aria-expanded={shown} aria-label={`${typeName(row)} 주택형 값`}
+          onClick={() => { if (!shown && wide()) showEvidence(row); onPop(shown ? null : { type: 'detail', row }) }}>
+          <strong>{typeName(row)}</strong>
+        </button>
       </div>
-      {/* 표에는 알아볼 만큼만 둔다. 공급면적·입주월·연결 주택타입은 '주택형 값'에서 본다. */}
-      {/* 면적·새 주택형·주택형 값을 한 덩어리 보조 줄로 두어 주택형 칸이 대상 줄 높이를 늘리지 않게 한다. 낱말 중간에서는 꺾지 않는다. */}
-      <small><span>{area != null ? `전용 ${area}㎡` : '면적 미확인'}</span>{!review.rows[row].existing && <span>{' · 새 주택형'}</span>}{' '}
-        <button type="button" data-st-keep className={styles.stTextButton} data-pending={waiting || undefined} title={waiting ? actions.join(' · ') : undefined} aria-expanded={shown} onClick={() => onPop(shown ? null : { type: 'detail', row })}>{waiting ? actions[0] + (actions.length > 1 ? ` 외 ${actions.length - 1}건` : '') : '주택형 값'}</button>
-        {evidence && <> · <button type="button" className={styles.stTextButton} aria-label={`PDF ${evidence.page}쪽 · ${typeName(row)} 근거`}
-          onClick={() => onEvidence(evidence, sourceCell)}>PDF {evidence.page}쪽</button></>}</small>
+      <small><span>{area != null ? `전용 ${area}㎡` : '면적 미확인'}</span>{!review.rows[row].existing && <span className={styles.stNew}>신규</span>}</small>
+      {waiting && <small><button type="button" data-st-keep className={styles.stTextButton} data-pending title={actions.join(' · ')} aria-expanded={shown}
+        onClick={() => onPop(shown ? null : { type: 'detail', row })}>{actions[0]}{actions.length > 1 && ` 외 ${actions.length - 1}건`}</button></small>}
       {needsComplex && <small className={styles.stAlert}>단지를 정해야 저장됩니다</small>}
       {shown && <div className={styles.stDetail} data-st-keep ref={reveal}>{detail(row)}</div>}
     </th>
@@ -244,13 +261,17 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
   const spans = new Map<number, number>()
   lines.forEach(line => spans.set(line.row, (spans.get(line.row) ?? 0) + 1))
   return <div className={styles.stScroll} data-reserve={showReserve || undefined} data-converted={showConverted || undefined}><table className={styles.st} aria-label={`${name} 공급표`}>
-    <colgroup><col className={styles.stColType} /><col />{kinds.map(kind => <col key={kind} className={styles.stColCount} />)}{moneys.map(([field]) => <col key={field} className={styles.stColMoney} />)}</colgroup>
-    <thead><tr><th scope="col">주택형</th><th scope="col">공급대상</th>{kinds.map(kind => <th scope="col" key={kind}>{kindLabel[kind]}</th>)}{moneys.map(([field, label]) => <th scope="col" key={field}>{label}</th>)}</tr></thead>
-    <tbody>{lines.map((line, at) => <tr key={`${line.row}:${line.at ?? 'all'}`} data-first={lines[at - 1]?.row !== line.row || undefined}>
+    <colgroup><col className={styles.stColType} /><col />{kinds.map(kind => <col key={kind} className={styles.stColCount} />)}{moneys.map(([field]) => <col key={field} className={styles.stColMoney} />)}<col className={styles.stColManage} /></colgroup>
+    <thead><tr><th scope="col">주택형</th><th scope="col">공급대상</th>{kinds.map(kind => <th scope="col" key={kind}>{kindLabel[kind]}</th>)}{moneys.map(([field, label]) => <th scope="col" key={field}>{label}</th>)}<th scope="col">관리</th></tr></thead>
+    <tbody>{lines.map((line, at) => <tr key={`${line.row}:${line.at ?? 'all'}`} data-first={lines[at - 1]?.row !== line.row || undefined}
+      onClick={event => {
+        if (wide() && event.target instanceof Element && !event.target.closest('button,input,select,textarea,a,label,[data-st-keep]')) showEvidence(line.row)
+      }}>
       {lines[at - 1]?.row !== line.row && typeCell(line.row, spans.get(line.row)!)}
       {line.at === null ? summaryCell(line) : targetTd(line)}
       {kinds.map(kind => countTd(kind, at))}
       {moneys.map(([field, label]) => line.at === null ? <td key={field} className={styles.stMoney}><span className={styles.stQuiet}>{moneySummary(review, line.row, field)}</span></td> : moneyTd(line, field, label))}
+      {lines[at - 1]?.row !== line.row && manageCell(line.row, spans.get(line.row)!)}
     </tr>)}</tbody>
   </table>{confirmDialog}</div>
 }

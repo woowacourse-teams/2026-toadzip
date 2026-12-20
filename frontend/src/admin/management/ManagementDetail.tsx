@@ -108,6 +108,7 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
     {!value && !error ? <p role="status">상세 정보를 불러오는 중…</p> : null}
     {notice ? <p className="registration-success" role="status">{notice}</p> : null}
     {value ? <><header className="management-heading"><div>{embedded ? <h2>{value.summary.name}</h2> : <h1>{value.summary.name}</h1>}<div className="management-summary-meta"><p>{value.summary.subtitle}</p>{value.summary.announcement?.publicationType !== 'ORIGINAL' && <PublicationType summary={value.summary} />}<AnnouncementOwnership summary={value.summary} /><ManagementStatus summary={value.summary} />
+      {resource === 'announcements' && <SourceUrl url={value.data.originalUrl} label="공고 바로가기" />}
       {resource === 'complexes' && section !== 'verification' && value.summary.complex?.verificationStatus ? <ComplexVerificationBadge status={value.summary.complex.verificationStatus} count={value.summary.complex.reviewedFieldCount} /> : null}</div></div>
       {!editing || embedded ? <div className="admin-inline">{resource === 'announcements' && !value.summary.deleted && !editing && <Link className="admin-tonal" to={`/admin/announcements/${id}/pdf-correction?${params}`} aria-disabled={busy || verificationBusy || extendedBusy} onClick={event => { if (busy || verificationBusy || extendedBusy) event.preventDefault() }}>PDF로 보정</Link>}{!value.summary.deleted && !editing ? <button type="button" data-admin-navigation disabled={busy || verificationBusy || extendedBusy} className="admin-tonal" onClick={() => {setEditing(true);setSection('info');setError('');setNotice('')}}>{resource === 'announcements' ? '기본정보 수정' : '수정'}</button> : null}
         <button type="button" data-admin-navigation disabled={busy || verificationBusy || extendedBusy || dirty} className={value.summary.deleted ? '' : 'admin-danger'} onClick={() => setConfirmation(true)}>{value.summary.deleted ? '복구' : '삭제'}</button></div> : null}</header>
@@ -142,7 +143,10 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
             onChanged={() => { setAttempt(current => current + 1); onChanged?.() }} />
         </fieldset></details> : null}</> : null}
       {section === 'info' && !editing ? <div className="admin-detail-sections">{sections.map(group => {
-        const fields = group.fields.filter(field => field.name !== 'name' || value.data.name !== value.summary.name)
+        const fields = group.fields.filter(field => {
+          if (resource === 'announcements' && field.name === 'originalUrl') return false
+          return field.name !== 'name' || value.data.name !== value.summary.name
+        })
         const grid = <dl className="admin-data-grid">{fields.map(field => <div key={field.name} data-field={field.name}><dt>{field.label}</dt><dd>{field.type === 'url'
           ? <SourceUrl url={valueAt(value.data,field.name)} /> : display(valueAt(value.data,field.name))}</dd></div>)}</dl>
         return <section className="admin-detail-section" key={group.title}><h2>{group.title}</h2>{grid}</section>
