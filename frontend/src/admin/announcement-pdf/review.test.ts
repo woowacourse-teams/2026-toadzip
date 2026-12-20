@@ -720,7 +720,7 @@ it('정정공고는 PDF의 원공고 공고일로 기존 공고일을 덮지 않
     .metadata.find(cell => cell.field === 'postedDate')).toMatchObject({ selected: true })
 })
 
-it('미확정 공고의 필수 일정·유형이 비면 확인 필요로 표시하고 서버 요청 전에 해당 입력을 안내한다', () => {
+it('미확정 공고의 필수 일정·유형이 비면 확인 필요로 표시하고 서버 요청 전에 해당 입력을 안내하며, 개별 안내가 있어 당첨자 발표일은 비워도 된다', () => {
   const { review, workspace } = scenario('hansville', undefined, hansvilleLinked)
   workspace.detail.summary.announcement = { ...workspace.detail.summary.announcement!, releaseStatus: 'UNCONFIRMED' }
   workspace.detail.data.rentalType = null
@@ -729,9 +729,10 @@ it('미확정 공고의 필수 일정·유형이 비면 확인 필요로 표시�
     ? { ...cell, before: null, selected: false } : cell)
   const release = { rentalType: '', recruitmentType: '' }
   expect(pendingItems(review, workspace, release).map(item => item.id)).toEqual(expect.arrayContaining([
-    'cell:announcement.applicationStartDate', 'cell:announcement.applicationEndDate', 'cell:announcement.winnerAnnouncementDate',
+    'cell:announcement.applicationStartDate', 'cell:announcement.applicationEndDate',
     'release:rentalType', 'release:recruitmentType',
   ]))
+  expect(pendingItems(review, workspace, release).map(item => item.id)).not.toContain('cell:announcement.winnerAnnouncementDate')
   expect(() => assembleReview(review, workspace, evidence, release)).toThrow(/접수 시작일/)
 })
 

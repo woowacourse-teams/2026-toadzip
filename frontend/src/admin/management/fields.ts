@@ -51,7 +51,7 @@ export const announcementSections: Section[] = [
     {name:'originalUrl',label:'공식 원문 URL',type:'url',required:true}]},
   {title:'모집 일정',fields:[{name:'postedDate',label:'게시일',type:'date',required:true},
     {name:'applicationStartDate',label:'접수 시작일',type:'date',required:true},{name:'applicationEndDate',label:'접수 종료일',type:'date',required:true},
-    {name:'winnerAnnouncementDate',label:'당첨자 발표일',type:'date',required:true}]},
+    {name:'winnerAnnouncementDate',label:'당첨자 발표일',type:'date'}]},
 ]
 /** 공고의 접수처 한 곳. 공고문에 나온 순서대로 `receptionPlaces` 목록에 담는다. */
 export const receptionPlaceFields: Field[] = [{name:'name',label:'접수처명'},{name:'method',label:'접수 방식',options:['ONLINE','VISIT','MAIL','ETC'],required:true},

@@ -37,7 +37,6 @@ public record AdminAnnouncementUpdateRequest(
         LocalDate applicationStartDate,
         @NotNull(message = "필수 값입니다.")
         LocalDate applicationEndDate,
-        @NotNull(message = "필수 값입니다.")
         LocalDate winnerAnnouncementDate,
         @NotBlank(message = "필수 값입니다.")
         @Size(max = 255, message = "255자 이하여야 합니다.")

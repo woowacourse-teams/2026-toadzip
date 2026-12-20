@@ -245,6 +245,31 @@ class UnconfirmedAnnouncementIntegrationTest {
         assertThat(outboxCount("SH:900003")).isOne();
     }
 
+    /** 공고문이 당첨자를 '자격 검증 후 개별 안내'하는 공고는 당첨자 발표일을 비운 채 공개하고 DB에도 비워 둔다. */
+    @Test
+    void 당첨자_발표일을_비워_둔_보정으로도_미확정_공고를_공개한다() throws Exception {
+        var fixtures = new NotificationFixtures(entityManager, jdbc);
+        Announcement announcement = announcements.saveAndFlush(AnnouncementFixture.unconfirmed("SH:900004",
+                "SH 개별 안내 공고", AgencyCode.SH, LocalDate.of(2026, 11, 2), "https://example.com/sh/900004"));
+        fixtures.link(announcement, null);
+        var complex = fixtures.complex("11140", "1114010100");
+        entityManager.clear();
+        long id = announcement.getId();
+
+        var request = request(id);
+        // 화면의 '비워 두기'는 당첨자 발표일 항목을 고르지 않고 보낸다.
+        ((ObjectNode) request.path("document").path("announcement")).putNull("winnerAnnouncementDate");
+        firstType(request).put("housingComplexId", complex.getId());
+        request.withArray("fields").add("rentalType").add("recruitmentType").add("applicationStartDate")
+                .add("applicationEndDate");
+        request.put("publish", true);
+        apply(id, request).andExpect(status().isOk());
+
+        assertThat(releaseStatus(id)).isEqualTo("PUBLISHED");
+        assertThat(jdbc.queryForObject("SELECT winner_announcement_date FROM announcements WHERE id = ?",
+                LocalDate.class, id)).isNull();
+    }
+
     @Test
     void 단지가_미리_연결돼_있어도_관리자가_공개를_요청한_보정에서만_공개하고_새공고_알림은_한_번만_쌓는다()
             throws Exception {

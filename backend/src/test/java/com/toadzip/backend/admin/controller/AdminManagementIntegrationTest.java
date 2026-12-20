@@ -391,15 +391,20 @@ class AdminManagementIntegrationTest {
     }
 
     private long createAnnouncement(long complexId) throws Exception {
+        return createAnnouncement(complexId, "\"2026-10-01\"");
+    }
+
+    /** winnerAnnouncementDate는 JSON 값 그대로(날짜 글자는 따옴표 포함, 없으면 null)다. */
+    private long createAnnouncement(long complexId, String winnerAnnouncementDate) throws Exception {
         String request = """
                 {"housingComplexId":%d,"name":"관리 테스트 공고","rentalType":"HAPPY_HOUSING",
                 "recruitmentType":"NEW","agencyCode":"LH","postedDate":"2026-09-01",
                 "applicationStartDate":"2026-09-10","applicationEndDate":"2026-09-20",
-                "winnerAnnouncementDate":"2026-10-01","originalUrl":"https://example.com/notice",
+                "winnerAnnouncementDate":%s,"originalUrl":"https://example.com/notice",
                 "receptionPlaces": [{"name":"LH","method":"ONLINE","contact":"1600-1004"}],
                 "supplyRow":{"sourceComplexName":"테스트 단지","sourceHousingTypeName":"36A",
                 "supplyPnu":"1114010100100010000","supplyCategory":"NEW_SUPPLY","totalSupplyHouseholdCount":5}}
-                """.formatted(complexId);
+                """.formatted(complexId, winnerAnnouncementDate);
         var result = mvc.perform(post("/api/admin/announcements").with(user("admin").roles("ADMIN"))
                 .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(request))
                 .andExpect(status().isCreated()).andReturn();
@@ -715,6 +720,21 @@ class AdminManagementIntegrationTest {
         entityManager.persist(type);
         entityManager.flush();
         return type.getId();
+    }
+
+    /** 공고문이 당첨자를 '자격 검증 후 개별 안내'하는 공고는 관리자 등록과 기본정보 수정에서 당첨자 발표일을 비워 둔다. */
+    @Test
+    void 당첨자_발표일_없이_공고를_등록하고_비운_채로_수정한다() throws Exception {
+        long id = createAnnouncement(createComplex(), "null");
+        String path = "/api/admin/announcements/" + id;
+        var data = (ObjectNode) getData(path).get("data");
+        assertThat(data.get("winnerAnnouncementDate").isNull()).isTrue();
+        data.put("name", "개별 안내 공고");
+        mvc.perform(put(path).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(data.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.data.name").value("개별 안내 공고"))
+                .andExpect(jsonPath("$.data.data.winnerAnnouncementDate").isEmpty());
     }
 
     @Test

@@ -25,12 +25,14 @@ class ApplicationSchedule {
         return new ApplicationSchedule();
     }
 
-    /** 공개 공고의 일정. 세 값이 모두 있어야 하고 종료일이 시작일보다 빠를 수 없다. */
+    /**
+     * 공개 공고의 일정. 접수 시작·종료일이 있어야 하고 종료일이 시작일보다 빠를 수 없다. 당첨자 발표일은 공고문이 '자격 검증 후 개별 안내'처럼
+     * 날짜를 정하지 않는 공고가 있어 비워 둘 수 있다.
+     */
     static ApplicationSchedule complete(LocalDate start, LocalDate end, LocalDate winner) {
         require(start, "접수 시작일");
         require(end, "접수 종료일");
         validatePeriod(start, end);
-        require(winner, "당첨자 발표일");
         ApplicationSchedule schedule = new ApplicationSchedule();
         schedule.applicationStartDate = start;
         schedule.applicationEndDate = end;
@@ -50,8 +52,9 @@ class ApplicationSchedule {
         return winnerAnnouncementDate;
     }
 
+    /** 공개에 필요한 접수 기간이 있는지. 당첨자 발표일은 개별 안내 공고가 있어 보지 않는다. */
     boolean isComplete() {
-        return applicationStartDate != null && applicationEndDate != null && winnerAnnouncementDate != null;
+        return applicationStartDate != null && applicationEndDate != null;
     }
 
     /** 접수 기간(시작·종료)이 다른 일정과 같은지. 확인한 접수 기간은 관리자 기본정보 수정으로 바꾸지 않는다. */

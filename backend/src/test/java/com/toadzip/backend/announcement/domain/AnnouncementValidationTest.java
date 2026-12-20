@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.domain;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -71,7 +72,7 @@ class AnnouncementValidationTest {
     }
 
     @Test
-    void 게시일과_접수일과_발표일은_필수다() {
+    void 게시일과_접수일은_필수고_당첨자_발표일은_비울_수_있다() {
         String[] fields = validStringFields();
         LocalDate postedDate = LocalDate.of(2026, 8, 1);
         LocalDate applicationStartDate = LocalDate.of(2026, 8, 10);
@@ -95,11 +96,8 @@ class AnnouncementValidationTest {
                         () -> createAnnouncement(fields, postedDate, applicationStartDate, null,
                                 winnerAnnouncementDate, 100L, receptionPlace)
                 ),
-                () -> assertThrows(
-                        IllegalArgumentException.class,
-                        () -> createAnnouncement(fields, postedDate, applicationStartDate, applicationEndDate,
-                                null, 100L, receptionPlace)
-                )
+                () -> assertThat(createAnnouncement(fields, postedDate, applicationStartDate, applicationEndDate,
+                        null, 100L, receptionPlace).getWinnerAnnouncementDate()).isNull()
         );
     }
 

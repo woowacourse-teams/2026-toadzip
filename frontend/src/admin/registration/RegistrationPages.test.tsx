@@ -106,6 +106,22 @@ describe('분리된 단지·공고 등록 흐름', () => {
     expect(screen.getByText('필수 값입니다.')).toBeVisible()
   })
 
+  it('당첨자를 개별 안내하는 공고는 당첨자 발표일을 비워 저장한다', async () => {
+    apiMocks.createHousingComplex.mockResolvedValue(housingResponse())
+    apiMocks.createAnnouncement.mockReturnValue(new Promise(() => {}))
+    renderPages()
+    fillHousingForm()
+    submitWithButton('단지 저장')
+    fireEvent.click(await screen.findByRole('link', { name: '이 단지에 공고 입력 →' }))
+    await screen.findByText(/선택 단지:/)
+    fillAnnouncementForm()
+    change('당첨자 발표일', '')
+
+    submitWithButton('공고 저장')
+
+    expect(apiMocks.createAnnouncement).toHaveBeenCalledWith(expect.objectContaining({ winnerAnnouncementDate: null }))
+  })
+
   it('선택된 단지 ID와 단일 공급행으로 공고를 저장하고 성공할 때만 초기화한다', async () => {
     apiMocks.createHousingComplex.mockResolvedValue(housingResponse())
     const announcementResponse = deferred<AnnouncementCreateResponse>()
