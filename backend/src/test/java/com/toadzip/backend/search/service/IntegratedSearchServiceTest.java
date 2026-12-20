@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.domain.MapCoordinate;
 import com.toadzip.backend.region.repository.RegionCoordinateRepository;
 import com.toadzip.backend.region.repository.RegionSearchRepository;
@@ -102,9 +103,9 @@ class IntegratedSearchServiceTest {
     @Test
     void 입력중_결과는_같은_일치도에서_진행_중_접수마감_과거_공고_순으로_보여주고_과거_공고를_표시한다() {
         when(internalRepository.findAnnouncements(any(), anyInt())).thenReturn(List.of(
-                announcement("1", "서울 가 공고", "CLOSED", true),
-                announcement("2", "서울 나 공고", "CLOSED", false),
-                announcement("3", "서울 다 공고", "APPLYING", false)
+                announcement("1", "서울 가 공고", ApplicationStatus.CLOSED, true),
+                announcement("2", "서울 나 공고", ApplicationStatus.CLOSED, false),
+                announcement("3", "서울 다 공고", ApplicationStatus.APPLYING, false)
         ));
         when(internalRepository.findComplexes(any(), anyInt())).thenReturn(List.of());
 
@@ -410,7 +411,8 @@ class IntegratedSearchServiceTest {
         );
     }
 
-    private SearchSourceItem announcement(String id, String title, String status, boolean pastAnnouncement) {
+    private SearchSourceItem announcement(String id, String title, ApplicationStatus status,
+            boolean pastAnnouncement) {
         return new SearchSourceItem(SearchType.ANNOUNCEMENT, id, title, "대한민국", "대한민국",
                 null, null, null, status, null, pastAnnouncement);
     }

@@ -1,5 +1,14 @@
 package com.toadzip.backend.announcement.schedule.repository;
 
+import static com.toadzip.backend.announcement.schedule.domain.ApplicationStatus.APPLYING;
+import static com.toadzip.backend.announcement.schedule.domain.ApplicationStatus.BEFORE_APPLICATION;
+import static com.toadzip.backend.announcement.schedule.domain.ApplicationStatus.CANCELLED;
+import static com.toadzip.backend.announcement.schedule.domain.ApplicationStatus.CLOSED;
+import static com.toadzip.backend.announcement.schedule.domain.ApplicationStatus.CONDITIONAL;
+
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 
 public final class ApplicationScheduleSql {
 
@@ -21,23 +30,24 @@ public final class ApplicationScheduleSql {
         return """
                 (CASE
                   WHEN %1$s.id IS NULL THEN NULL
-                  WHEN %1$s.status IN ('CANCELLATION', '취소공고') THEN 'CANCELLED'
+                  WHEN %1$s.status IN ('CANCELLATION', '취소공고') THEN %5$s
                   WHEN %1$s.application_schedule_reviewed THEN
                     CASE
                       WHEN EXISTS (SELECT 1 FROM announcement_application_schedules schedule
-                        WHERE %2$s AND schedule.state = 'CONFIRMED') THEN 'APPLYING'
+                        WHERE %2$s AND schedule.state = 'CONFIRMED') THEN %6$s
                       WHEN EXISTS (SELECT 1 FROM announcement_application_schedules schedule
-                        WHERE %2$s) THEN 'CONDITIONAL'
+                        WHERE %2$s) THEN %7$s
                       WHEN EXISTS (SELECT 1 FROM announcement_application_schedules schedule
-                        WHERE %3$s AND schedule.start_date > %4$s) THEN 'BEFORE_APPLICATION'
-                      ELSE 'CLOSED'
+                        WHERE %3$s AND schedule.start_date > %4$s) THEN %8$s
+                      ELSE %9$s
                     END
                   WHEN %1$s.application_start_date IS NULL OR %1$s.application_end_date IS NULL THEN NULL
-                  WHEN %1$s.application_start_date > %4$s THEN 'BEFORE_APPLICATION'
-                  WHEN %1$s.application_end_date < %4$s THEN 'CLOSED'
-                  ELSE 'APPLYING'
+                  WHEN %1$s.application_start_date > %4$s THEN %8$s
+                  WHEN %1$s.application_end_date < %4$s THEN %9$s
+                  ELSE %6$s
                 END)
-                """.formatted(announcementAlias, current, applicable, todayExpression);
+                """.formatted(announcementAlias, current, applicable, todayExpression, literal(CANCELLED),
+                literal(APPLYING), literal(CONDITIONAL), literal(BEFORE_APPLICATION), literal(CLOSED));
     }
 
     public static String displayPeriodColumns(String announcementAlias) {
@@ -83,12 +93,28 @@ public final class ApplicationScheduleSql {
     public static String phase(String announcementAlias) {
         return """
                 (CASE %2$s
-                  WHEN 'CLOSED' THEN CASE WHEN %3$s THEN 1 ELSE 2 END
-                  WHEN 'CANCELLED' THEN 1
+                  WHEN %4$s THEN CASE WHEN %3$s THEN 1 ELSE 2 END
+                  WHEN %5$s THEN 1
                   ELSE 0
                 END)
                 """.formatted(announcementAlias, status(announcementAlias, ScheduleScope.wholeAnnouncement()),
-                followUpOpen(announcementAlias, ":followUpCutoff"));
+                followUpOpen(announcementAlias, ":followUpCutoff"), literal(CLOSED), literal(CANCELLED));
+    }
+
+    /** SQL에 끼울 접수 상태 글자. 예: {@code 'APPLYING'}. 상태 이름이 바뀌면 SQL도 같이 바뀐다. */
+    public static String literal(ApplicationStatus status) {
+        return "'" + status.name() + "'";
+    }
+
+    /**
+     * 끝난 접수 상태(마감·취소)의 SQL 글자 목록. 예: {@code 'CLOSED', 'CANCELLED'}.
+     * {@code 상태 NOT IN (...)}은 끝나지 않은 알려진 상태만 참이다. 상태가 NULL이면 참이 아니다.
+     */
+    public static String finishedLiterals() {
+        return Arrays.stream(ApplicationStatus.values())
+                .filter(ApplicationStatus::isFinished)
+                .map(ApplicationScheduleSql::literal)
+                .collect(Collectors.joining(", "));
     }
 
     // 접수 종료일, 당첨자 발표일, 공고 일정 종료일 중 하나라도 기준일 이후면 마지막 일정이 아직 남아 있다.

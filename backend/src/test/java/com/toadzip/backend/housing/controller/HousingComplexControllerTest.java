@@ -567,7 +567,7 @@ class HousingComplexControllerTest {
                         new RepresentativeAnnouncementResponse(
                                 117L,
                                 "ORIGINAL",
-                                "APPLYING",
+                                ApplicationStatus.APPLYING,
                                 LocalDate.of(2026, 8, 27),
                                 0
                         )
@@ -628,7 +628,7 @@ class HousingComplexControllerTest {
                         201L,
                         "행복주택 모집 공고",
                         "ORIGINAL",
-                        "APPLYING",
+                        ApplicationStatus.APPLYING,
                         List.of("청년"),
                         LocalDate.of(2026, 8, 20),
                         LocalDate.of(2026, 8, 27),

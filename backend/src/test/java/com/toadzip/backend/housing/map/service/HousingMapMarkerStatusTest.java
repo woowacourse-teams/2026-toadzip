@@ -2,6 +2,7 @@ package com.toadzip.backend.housing.map.service;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.map.dto.HousingMapIndividualNodeResponse;
 import com.toadzip.backend.housing.repository.ComplexSummaryRow;
 import com.toadzip.backend.housing.service.HousingComplexCodeMapper;
@@ -15,7 +16,7 @@ class HousingMapMarkerStatusTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"BEFORE_APPLICATION", "APPLYING", "CLOSED", "CONDITIONAL"})
-    void 지도_응답은_조회한_대표_공고_상태를_보존한다(String applicationStatus) {
+    void 지도_응답은_조회한_대표_공고_상태를_보존한다(ApplicationStatus applicationStatus) {
         ComplexSummaryRow row = new ComplexSummaryRow(
                 17L, "행복 단지", null, "11", "11140", "행복주택", "LH",
                 null, null, null, null, null, null, null, null,

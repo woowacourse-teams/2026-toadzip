@@ -1,5 +1,6 @@
 package com.toadzip.backend.eligibility.repository;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import com.toadzip.backend.eligibility.domain.EligibilityAvailability;
@@ -129,10 +130,11 @@ public class EligibilityAnnouncementRepository {
                             ON r.announcement_id = a.id AND r.status = 'PUBLISHED'
                         WHERE a.id > :after AND a.release_status = 'PUBLISHED' AND NOT a.admin_deleted
                             AND NOT EXISTS (SELECT 1 FROM announcements next WHERE next.previous_announcement_id = a.id)
-                            AND %s = 'APPLYING'
+                            AND %s = %s
                         ORDER BY a.id LIMIT :limit
                         """
-                                .formatted(ApplicationScheduleSql.status("a", ScheduleScope.wholeAnnouncement())))
+                                .formatted(ApplicationScheduleSql.status("a", ScheduleScope.wholeAnnouncement()),
+                                        ApplicationScheduleSql.literal(ApplicationStatus.APPLYING)))
                 .param("after", afterId)
                 .param("today", now.atZone(SEOUL).toLocalDate())
                 .param("limit", batchSize)
@@ -164,9 +166,10 @@ public class EligibilityAnnouncementRepository {
                         SELECT c.root_id FROM chain c JOIN announcements a ON a.id = c.id
                         WHERE a.release_status = 'PUBLISHED' AND NOT a.admin_deleted
                             AND NOT EXISTS (SELECT 1 FROM announcements next WHERE next.previous_announcement_id = a.id)
-                            AND %s IN ('APPLYING', 'BEFORE_APPLICATION', 'CONDITIONAL')
+                            AND %s NOT IN (%s)
                         ORDER BY c.root_id LIMIT :limit
-                        """.formatted(ApplicationScheduleSql.status("a", ScheduleScope.wholeAnnouncement())))
+                        """.formatted(ApplicationScheduleSql.status("a", ScheduleScope.wholeAnnouncement()),
+                                ApplicationScheduleSql.finishedLiterals()))
                 .param("cursor", cursor).param("today", today).param("limit", limit).query(Long.class).list();
     }
 

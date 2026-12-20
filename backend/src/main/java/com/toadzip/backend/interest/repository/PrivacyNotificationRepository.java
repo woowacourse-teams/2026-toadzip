@@ -1,5 +1,6 @@
 package com.toadzip.backend.interest.repository;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import com.toadzip.backend.interest.domain.NotificationInterestOutcome;
@@ -137,7 +138,8 @@ public class PrivacyNotificationRepository {
                 .query((row, number) -> new MemberNotificationSettingsResponse.Target(
                         NotificationTargetType.valueOf(row.getString("target_type")), row.getString("target_id"),
                         row.getString("target_name"), row.getString("notice_version"), instant(row, "requested_at"),
-                        instant(row, "expires_at"), row.getString("recruitment_status"),
+                        instant(row, "expires_at"),
+                        ApplicationStatus.find(row.getString("recruitment_status")).orElse(null),
                         row.getObject("application_start_date", LocalDate.class),
                         row.getObject("application_end_date", LocalDate.class))).list();
         return new MemberNotificationSettingsResponse(Long.toString(userId), revision, targets);

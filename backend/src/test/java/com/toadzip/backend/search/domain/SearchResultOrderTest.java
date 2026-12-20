@@ -3,6 +3,7 @@ package com.toadzip.backend.search.domain;
 import static com.toadzip.backend.search.domain.IntegratedSearchQueryTest.item;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
@@ -50,9 +51,11 @@ class SearchResultOrderTest {
 
     @Test
     void 같은_순위의_공고는_진행_중_끝난_과거_순이다() {
-        var ranked = SearchResultOrder.rank(List.of(announcement("past", "APPLYING", true),
-                announcement("cancelled", "CANCELLED", false), announcement("closed", "CLOSED", false),
-                announcement("unknown", null, false), announcement("conditional", "CONDITIONAL", false)),
+        var ranked = SearchResultOrder.rank(List.of(announcement("past", ApplicationStatus.APPLYING, true),
+                announcement("cancelled", ApplicationStatus.CANCELLED, false),
+                announcement("closed", ApplicationStatus.CLOSED, false),
+                announcement("unknown", null, false),
+                announcement("conditional", ApplicationStatus.CONDITIONAL, false)),
                 SEOUL, CODE_ORDER);
 
         assertThat(ranked).extracting(SearchSourceItem::id)
@@ -71,7 +74,7 @@ class SearchResultOrderTest {
         return new SearchSourceItem(SearchType.REGION, code, title, null, null, null, null, null, null, code, false);
     }
 
-    private static SearchSourceItem announcement(String id, String status, boolean past) {
+    private static SearchSourceItem announcement(String id, ApplicationStatus status, boolean past) {
         return new SearchSourceItem(SearchType.ANNOUNCEMENT, id, "서울 공고", null, null, null, null, null, status, null,
                 past);
     }

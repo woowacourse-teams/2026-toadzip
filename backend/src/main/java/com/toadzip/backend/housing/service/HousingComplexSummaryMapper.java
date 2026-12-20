@@ -68,7 +68,7 @@ class HousingComplexSummaryMapper {
         if (row.announcementId() == null) {
             return null;
         }
-        String applicationStatus = row.applicationStatus();
+        ApplicationStatus applicationStatus = row.applicationStatus();
         return new RepresentativeAnnouncementResponse(
                 row.announcementId(),
                 codeMapper.toPublicationType(row.publicationType()),
@@ -78,8 +78,8 @@ class HousingComplexSummaryMapper {
         );
     }
 
-    private Integer dDay(ComplexSummaryRow row, LocalDate today, String applicationStatus) {
-        return AnnouncementDDay.of(ApplicationStatus.find(applicationStatus).orElse(null), today,
+    private Integer dDay(ComplexSummaryRow row, LocalDate today, ApplicationStatus applicationStatus) {
+        return AnnouncementDDay.of(applicationStatus, today,
                 row.applicationStartDate(), row.confirmedApplicationEndDate());
     }
 

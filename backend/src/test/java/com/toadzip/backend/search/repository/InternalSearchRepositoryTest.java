@@ -79,10 +79,10 @@ class InternalSearchRepositoryTest {
         assertThat(repository.countAnnouncements(condition("서울 없는단어", Set.of()))).isZero();
         assertThat(results).extracting(SearchSourceItem::id)
                 .containsExactlyInAnyOrder(correction.getId().toString(), cancellation.getId().toString());
-        assertThat(results).filteredOn(result -> "CANCELLED".equals(result.applicationStatus()))
+        assertThat(results).filteredOn(result -> result.applicationStatus() == ApplicationStatus.CANCELLED)
                 .singleElement()
                 .extracting(SearchSourceItem::applicationStatus)
-                .isEqualTo("CANCELLED");
+                .isEqualTo(ApplicationStatus.CANCELLED);
         assertThat(results).allSatisfy(result -> {
             assertThat(result.latitude()).isEqualByComparingTo("37.5");
             assertThat(result.longitude()).isEqualByComparingTo("126.9");
@@ -230,7 +230,7 @@ class InternalSearchRepositoryTest {
 
         var conditional = condition("서울 행복", Set.of(ApplicationStatus.CONDITIONAL));
         assertThat(repository.findAnnouncements(conditional, 20)).singleElement()
-                .extracting(SearchSourceItem::applicationStatus).isEqualTo("CONDITIONAL");
+                .extracting(SearchSourceItem::applicationStatus).isEqualTo(ApplicationStatus.CONDITIONAL);
         assertThat(repository.countAnnouncements(conditional)).isEqualTo(1);
         assertThat(repository.findComplexes(conditional, 20)).singleElement()
                 .extracting(SearchSourceItem::id).isEqualTo(complex.getId().toString());

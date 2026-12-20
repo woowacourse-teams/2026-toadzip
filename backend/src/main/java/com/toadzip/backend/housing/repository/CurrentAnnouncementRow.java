@@ -1,5 +1,6 @@
 package com.toadzip.backend.housing.repository;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -11,7 +12,7 @@ public record CurrentAnnouncementRow(
         LocalDate applicationStartAt,
         LocalDate applicationEndAt,
         BigDecimal actualCompetitionRate,
-        String applicationStatus,
+        ApplicationStatus applicationStatus,
         LocalDate confirmedApplicationEndDate
 ) {
 }

@@ -1,5 +1,6 @@
 package com.toadzip.backend.housing.map.dto;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.dto.response.AgencyResponse;
 import java.math.BigDecimal;
 
@@ -16,6 +17,6 @@ public record HousingComplexMapItemResponse(
         Long depositMax,
         Long monthlyRentMin,
         Long monthlyRentMax,
-        String applicationStatus
+        ApplicationStatus applicationStatus
 ) {
 }

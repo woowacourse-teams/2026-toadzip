@@ -238,7 +238,7 @@ public class InternalSearchRepository {
 
     private String announcementStatus(ApplicationStatus status) {
         return ApplicationScheduleSql.status("announcement", ScheduleScope.wholeAnnouncement())
-                + " = '" + status.name() + "'";
+                + " = " + ApplicationScheduleSql.literal(status);
     }
 
     private void addComplexAnnouncementFilter(
@@ -284,7 +284,7 @@ public class InternalSearchRepository {
 
     private String complexStatus(ApplicationStatus status) {
         return ApplicationScheduleSql.status("announcement", ScheduleScope.complex("complex.id"))
-                + " = '" + status.name() + "'";
+                + " = " + ApplicationScheduleSql.literal(status);
     }
 
     private SearchSourceItem mapAnnouncement(ResultSet resultSet, int rowNumber) throws SQLException {
@@ -297,7 +297,7 @@ public class InternalSearchRepository {
                 resultSet.getBigDecimal("latitude"),
                 resultSet.getBigDecimal("longitude"),
                 resultSet.getObject("posted_date", LocalDate.class),
-                resultSet.getString("application_status"),
+                ApplicationStatus.find(resultSet.getString("application_status")).orElse(null),
                 null,
                 resultSet.getInt("announcement_phase") == PAST_ANNOUNCEMENT_PHASE
         );

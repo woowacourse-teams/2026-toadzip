@@ -1,5 +1,6 @@
 package com.toadzip.backend.interest.repository;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
 import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import com.toadzip.backend.interest.domain.BookmarkType;
@@ -49,7 +50,7 @@ public class BookmarkRepository {
                 .query((row, number) -> new BookmarkResponse.Item(
                         BookmarkType.ANNOUNCEMENT, row.getString("id"), row.getString("name"),
                         row.getObject("created_at", LocalDateTime.class), !row.getBoolean("admin_deleted"),
-                        null, row.getString("recruitment_status"),
+                        null, ApplicationStatus.find(row.getString("recruitment_status")).orElse(null),
                         row.getObject("application_start_date", LocalDate.class),
                         row.getObject("application_end_date", LocalDate.class))).list();
     }

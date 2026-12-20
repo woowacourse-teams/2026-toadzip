@@ -82,7 +82,7 @@ final class AnnouncementSeoPage {
         SeoHtml html = new SeoHtml().open("main");
         breadcrumb.appendTo(html);
         html.element("h1", announcement.title()).open("dl")
-                .fact("상태", SeoLabels.applicationStatus(name(announcement.applicationStatus())).orElse(null))
+                .fact("상태", SeoLabels.applicationStatus(announcement.applicationStatus()).orElse(null))
                 .fact("공급 기관", agencyName())
                 .fact("공급 유형", SeoLabels.knownRentalType(name(announcement.rentalType())).orElse(null))
                 .fact("지역", String.join(", ", announcement.regionNames()))

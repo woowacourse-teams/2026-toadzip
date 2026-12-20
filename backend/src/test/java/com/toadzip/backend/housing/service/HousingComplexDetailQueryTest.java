@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.dto.response.CurrentAnnouncementResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexDetailResponse;
 import com.toadzip.backend.housing.dto.response.HousingTypeDetailResponse;
@@ -269,12 +270,12 @@ class HousingComplexDetailQueryTest {
         assertAll(
                 () -> assertEquals(List.of(202L, 201L), announcementIds(response)),
                 () -> assertEquals("CORRECTION", beforeApplication.publicationType()),
-                () -> assertEquals("BEFORE_APPLICATION", beforeApplication.applicationStatus()),
+                () -> assertEquals(ApplicationStatus.BEFORE_APPLICATION, beforeApplication.applicationStatus()),
                 () -> assertEquals(List.of("청년", "신혼부부"), beforeApplication.targets()),
                 () -> assertEquals(LocalDate.of(2026, 8, 28), beforeApplication.applicationStartAt()),
                 () -> assertEquals(LocalDate.of(2026, 8, 30), beforeApplication.applicationEndAt()),
                 () -> assertEquals(1, beforeApplication.dDay()),
-                () -> assertEquals("APPLYING", applying.applicationStatus()),
+                () -> assertEquals(ApplicationStatus.APPLYING, applying.applicationStatus()),
                 () -> assertEquals(0, applying.dDay())
         );
     }
@@ -458,7 +459,7 @@ class HousingComplexDetailQueryTest {
                         LocalDate.of(2026, 8, 28),
                         LocalDate.of(2026, 8, 30),
                         new BigDecimal("2.5000"),
-                        "BEFORE_APPLICATION",
+                        ApplicationStatus.BEFORE_APPLICATION,
                         LocalDate.of(2026, 8, 30)
                 ),
                 new CurrentAnnouncementRow(
@@ -469,7 +470,7 @@ class HousingComplexDetailQueryTest {
                         LocalDate.of(2026, 8, 20),
                         TODAY,
                         null,
-                        "APPLYING",
+                        ApplicationStatus.APPLYING,
                         TODAY
                 )
         ));

@@ -419,7 +419,7 @@ class HousingMapControllerTest {
         HousingMapIndividualNodeResponse node = new HousingMapIndividualNodeResponse(
                 "INDIVIDUAL", 17L, "행복 단지", decimal("37.500000"), decimal("126.900000"),
                 "HAPPY_HOUSING", new AgencyResponse("LH", "한국토지주택공사"),
-                decimal("36.12"), decimal("44.87"), 50000000L, 70000000L, 200000L, 300000L, "APPLYING"
+                decimal("36.12"), decimal("44.87"), 50000000L, 70000000L, 200000L, 300000L, ApplicationStatus.APPLYING
         );
         return new HousingMapResponse(
                 4, HousingMapRepresentation.INDIVIDUAL,

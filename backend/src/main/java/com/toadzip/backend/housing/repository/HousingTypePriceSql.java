@@ -33,10 +33,11 @@ final class HousingTypePriceSql {
                 JOIN lease_terms lease ON lease.id = lease_member.lease_terms_id
                 WHERE announcement.supply_confirmed_at IS NOT NULL
                   AND supply_row.admin_excluded = false
-                  AND %s NOT IN ('CLOSED', 'CANCELLED')
+                  AND %s NOT IN (%s)
             )
             """.formatted(ApplicationScheduleSql.status("announcement",
-                    ScheduleScope.complex("supply_complex.housing_complex_id")));
+                    ScheduleScope.complex("supply_complex.housing_complex_id")),
+                    ApplicationScheduleSql.finishedLiterals());
 
     private HousingTypePriceSql() {
     }

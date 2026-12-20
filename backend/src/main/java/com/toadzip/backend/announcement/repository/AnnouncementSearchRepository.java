@@ -62,7 +62,8 @@ public class AnnouncementSearchRepository {
                     AnnouncementAttentionSql.scheduleMissing("a"), AnnouncementAttentionSql.supplyMissing("a"),
                     AnnouncementProcessingStageSql.stage("a"), AnnouncementProcessingStageSql.joins("a"));
     /** 마감 전은 접수마감·공고취소가 아닌 공고다. 일정 미정·조건부 접수도 처리할 일에 들어간다. */
-    private static final String OPEN_SQL = "o.application_status NOT IN ('CLOSED', 'CANCELLED')";
+    private static final String OPEN_SQL =
+            "o.application_status NOT IN (" + ApplicationScheduleSql.finishedLiterals() + ")";
     private static final String OPEN_STAGE_COUNTS_SQL = ADMIN_OVERVIEW_SQL + """
             SELECT o.processing_stage AS stage, COUNT(*) AS count
             FROM overview o JOIN announcements a ON a.id = o.id WHERE a.admin_deleted = false AND
@@ -72,18 +73,22 @@ public class AnnouncementSearchRepository {
             WHERE a.admin_deleted = false AND o.processing_stage = 'NOT_EXTRACTED' AND
             """ + OPEN_SQL;
     private static final String ADMIN_COUNTS_SQL = ADMIN_OVERVIEW_SQL + """
-            SELECT COUNT(*) FILTER (WHERE application_status = 'BEFORE_APPLICATION') AS upcoming,
-                COUNT(*) FILTER (WHERE application_status = 'APPLYING') AS applying,
-                COUNT(*) FILTER (WHERE application_status = 'CLOSED') AS closed,
-                COUNT(*) FILTER (WHERE application_status = 'CONDITIONAL') AS conditional,
-                COUNT(*) FILTER (WHERE application_status = 'CANCELLED') AS cancelled,
+            SELECT COUNT(*) FILTER (WHERE application_status = %s) AS upcoming,
+                COUNT(*) FILTER (WHERE application_status = %s) AS applying,
+                COUNT(*) FILTER (WHERE application_status = %s) AS closed,
+                COUNT(*) FILTER (WHERE application_status = %s) AS conditional,
+                COUNT(*) FILTER (WHERE application_status = %s) AS cancelled,
                 COUNT(*) FILTER (WHERE application_status = 'UNKNOWN') AS unknown,
                 COUNT(*) FILTER (WHERE schedule_missing OR supply_missing OR unconfirmed) AS attention,
                 COUNT(*) FILTER (WHERE schedule_missing) AS schedule_missing,
                 COUNT(*) FILTER (WHERE supply_missing) AS supply_missing,
                 COUNT(*) FILTER (WHERE unconfirmed) AS unconfirmed
             FROM overview o JOIN announcements a ON a.id = o.id WHERE a.admin_deleted = false
-            """;
+            """.formatted(ApplicationScheduleSql.literal(ApplicationStatus.BEFORE_APPLICATION),
+                    ApplicationScheduleSql.literal(ApplicationStatus.APPLYING),
+                    ApplicationScheduleSql.literal(ApplicationStatus.CLOSED),
+                    ApplicationScheduleSql.literal(ApplicationStatus.CONDITIONAL),
+                    ApplicationScheduleSql.literal(ApplicationStatus.CANCELLED));
 
     // Criteria에는 이름 붙은 인자를 쓸 수 없어 ?로 받은 값을 입력 행(status_input)에 두고, 공고는 id로 다시 읽는다.
     private static final String WHOLE_ANNOUNCEMENT_STATUS_SQL = "(SELECT "
