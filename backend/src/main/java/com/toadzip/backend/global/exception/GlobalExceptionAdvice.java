@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -42,6 +43,10 @@ public class GlobalExceptionAdvice {
     private static final String INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR";
 
     private static final String ADMIN_DATA_STALE = "ADMIN_DATA_STALE";
+
+    private static final String ADMIN_DATA_CONFLICT = "ADMIN_DATA_CONFLICT";
+
+    private static final String COMPLEX_UNIQUE_INDEX = "uk_housing_complexes_place_supply_name";
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleMethodArgumentNotValid(
@@ -163,6 +168,21 @@ public class GlobalExceptionAdvice {
             HttpServletRequest request
     ) {
         return response(HttpStatus.CONFLICT, ADMIN_DATA_STALE, "데이터가 변경되었습니다. 새로 조회한 뒤 다시 시도해 주세요.", request);
+    }
+
+    /**
+     * 같은 단지를 만드는 요청이 동시에 들어와 저장 전 확인(DuplicateComplexCheck)을 함께 통과하면 단지 유니크 인덱스가 뒤의 요청을 막는다.
+     * 저장 전 확인이 거절할 때와 같은 code·메시지로 답한다. 그 밖의 제약 위반은 예상하지 못한 오류다.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
+            DataIntegrityViolationException exception,
+            HttpServletRequest request
+    ) {
+        if (String.valueOf(exception.getMostSpecificCause().getMessage()).contains(COMPLEX_UNIQUE_INDEX)) {
+            return response(HttpStatus.CONFLICT, ADMIN_DATA_CONFLICT, "같은 주소·공급유형에 같은 이름의 단지가 이미 있습니다.", request);
+        }
+        return handleUnexpectedException(exception, request);
     }
 
     @ExceptionHandler(Exception.class)

@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationServiceException;
@@ -184,6 +185,19 @@ class GlobalExceptionAdviceTest {
     }
 
     @Test
+    void 단지_유니크_인덱스_위반은_중복_단지_충돌로_응답하고_다른_제약_위반은_서버_오류로_둔다() throws Exception {
+        mockMvc.perform(get("/test/errors/duplicate-complex"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_CONFLICT"))
+                .andExpect(jsonPath("$.message").value("같은 주소·공급유형에 같은 이름의 단지가 이미 있습니다."))
+                .andExpect(content().string(not(containsString("duplicate key"))));
+        mockMvc.perform(get("/test/errors/other-constraint"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_SERVER_ERROR"))
+                .andExpect(content().string(not(containsString("duplicate key"))));
+    }
+
+    @Test
     void 도메인_예외는_오류코드의_상태와_code로_응답하고_WARN으로_기록한다() throws Exception {
         mockMvc.perform(get("/test/errors/business"))
                 .andExpect(status().isConflict())
@@ -278,6 +292,18 @@ class GlobalExceptionAdviceTest {
         @GetMapping("/business")
         void failWithBusinessRule() {
             throw new TestBusinessException();
+        }
+
+        @GetMapping("/duplicate-complex")
+        void failWithDuplicateComplex() {
+            throw new DataIntegrityViolationException("could not execute statement", new IllegalStateException(
+                    "ERROR: duplicate key value violates unique constraint \"uk_housing_complexes_place_supply_name\""));
+        }
+
+        @GetMapping("/other-constraint")
+        void failWithOtherConstraint() {
+            throw new DataIntegrityViolationException("could not execute statement", new IllegalStateException(
+                    "ERROR: duplicate key value violates unique constraint \"uk_other\""));
         }
 
         @GetMapping("/unexpected")

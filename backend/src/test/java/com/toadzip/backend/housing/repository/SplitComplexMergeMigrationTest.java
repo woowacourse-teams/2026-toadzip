@@ -56,6 +56,12 @@ class SplitComplexMergeMigrationTest {
                             .hasStackTraceContaining("자동으로 합칠 수 없습니다. 대표 단지 ID: 10");
                     assertThat(rows(seed, "SELECT count(*) FROM housing_complexes")).containsExactly("10");
                     seed.execute("DELETE FROM lh_household_target_decisions WHERE id = 2");
+                    // 목록의 대표(41)가 이름이 같은 다른 단지와도 묶이면 어디로 합칠지 알 수 없어 멈춘다.
+                    seed.execute(complex(42, "리마크빌 구의", "PUBLIC_RENTAL", "서울특별시 광진구 자양로18길 22", 3));
+                    assertThatThrownBy(() -> migration(database).target("20261221.02").load().migrate())
+                            .hasStackTraceContaining("한 단지가 합칠 묶음 둘에 들어 있습니다. 단지 ID: 41");
+                    assertThat(rows(seed, "SELECT count(*) FROM housing_complexes")).containsExactly("11");
+                    seed.execute("DELETE FROM housing_complexes WHERE id = 42");
                 }
 
                 Flyway flyway = migration(database).target("20261221.02").load();
