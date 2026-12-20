@@ -177,17 +177,22 @@ class VerifiedAnnouncementScheduleIntegrationTest {
     }
 
     @Test
-    void 읍면동으로_거르면_그_읍면동_단지의_일정으로_카드_필터를_계산한다() throws Exception {
+    void 읍면동으로_거르면_그_읍면동_단지의_일정으로_카드_필터와_보일_기간을_계산한다() throws Exception {
         Announcement announcement = announcement("2015122300020681");
         HousingComplex confirmedComplex = complex(announcement, "11680", "1168010100");
         HousingComplex conditionalComplex = complex(announcement, "11140", "1114010100");
         scheduleService.replace(announcement.getId(), new VerifiedApplicationSchedulesRequest(List.of(
                 schedule(confirmedComplex.getId(), ApplicationScheduleState.CONFIRMED, 15),
-                schedule(conditionalComplex.getId(), ApplicationScheduleState.CONDITIONAL, 15))));
+                schedule(conditionalComplex.getId(), ApplicationScheduleState.CONDITIONAL, 14, 16))));
 
+        // 공고 전체 일정으로 정하면 확정 접수중(9/15~9/15, D-0)이 된다.
         mvc.perform(get("/api/v1/announcements").param("regionCode", "1114010100")
                         .param("applicationStatuses", "CONDITIONAL"))
-                .andExpect(jsonPath("$.data.items[0].announcementId").value(announcement.getId()));
+                .andExpect(jsonPath("$.data.items[0].announcementId").value(announcement.getId()))
+                .andExpect(jsonPath("$.data.items[0].applicationStatus").value("CONDITIONAL"))
+                .andExpect(jsonPath("$.data.items[0].applicationStartAt").value("2026-09-14"))
+                .andExpect(jsonPath("$.data.items[0].applicationEndAt").value("2026-09-16"))
+                .andExpect(jsonPath("$.data.items[0].dDay").isEmpty());
         mvc.perform(get("/api/v1/announcements").param("regionCode", "1114010100")
                         .param("applicationStatuses", "APPLYING"))
                 .andExpect(jsonPath("$.data.items").isEmpty());

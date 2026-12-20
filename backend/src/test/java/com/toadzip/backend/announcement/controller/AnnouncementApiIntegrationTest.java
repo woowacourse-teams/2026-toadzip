@@ -706,6 +706,53 @@ class AnnouncementApiIntegrationTest {
     }
 
     @Test
+    void 마감순은_접수중_조건부_접수전_그밖_순이고_확인한_일정은_상태를_정한_일정의_날짜로_커서를_이어준다() throws Exception {
+        // 오늘은 8/10이다. 확인한 공고의 날짜는 일부러 앞뒤 공고와 같거나 엇갈리게 두어, 다른 날짜를 쓰면 순서가 바뀐다.
+        Announcement legacySoon = persist(deadlineAnnouncement("deadline-rule-legacy-soon", 1, 9, 12));
+        // 확정 현재 일정 중 가장 이른 종료일(13)로 정렬한다. 조건부 현재 일정(11)이나 늦은 확정 종료일(14)이 아니다.
+        Announcement confirmed = reviewedDeadlineAnnouncement("deadline-rule-confirmed", 8, 14);
+        persistSchedule(confirmed, ApplicationScheduleState.CONFIRMED, 9, 14);
+        persistSchedule(confirmed, ApplicationScheduleState.CONFIRMED, 8, 13);
+        persistSchedule(confirmed, ApplicationScheduleState.CONDITIONAL, 9, 11);
+        Announcement legacyLater = persist(deadlineAnnouncement("deadline-rule-legacy-later", 2, 9, 14));
+        // 현재 일정이 조건부뿐이면 조건부 현재 일정 중 가장 이른 종료일(12)로 정렬한다. 다음 확정 일정이 있어도 조건부다.
+        Announcement conditional = reviewedDeadlineAnnouncement("deadline-rule-conditional", 9, 16);
+        persistSchedule(conditional, ApplicationScheduleState.CONDITIONAL, 9, 16);
+        persistSchedule(conditional, ApplicationScheduleState.CONDITIONAL, 10, 12);
+        persistSchedule(conditional, ApplicationScheduleState.CONFIRMED, 11, 11);
+        Announcement conditionalLater = reviewedDeadlineAnnouncement("deadline-rule-conditional-later", 9, 14);
+        persistSchedule(conditionalLater, ApplicationScheduleState.CONDITIONAL, 9, 14);
+        // 현재 일정이 없으면 다음 일정 중 가장 이른 시작일(12)로 정렬한다. 확정 일정의 시작일(13)이 아니다.
+        Announcement upcoming = reviewedDeadlineAnnouncement("deadline-rule-upcoming", 1, 14);
+        persistSchedule(upcoming, ApplicationScheduleState.CONFIRMED, 13, 14);
+        persistSchedule(upcoming, ApplicationScheduleState.CONDITIONAL, 12, 12);
+        persistSchedule(upcoming, ApplicationScheduleState.CONFIRMED, 1, 5);
+        Announcement legacyUpcoming = persist(deadlineAnnouncement("deadline-rule-legacy-upcoming", 2, 13, 15));
+        Announcement closed = reviewedDeadlineAnnouncement("deadline-rule-closed", 1, 5);
+        persistSchedule(closed, ApplicationScheduleState.CONFIRMED, 1, 5);
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Long> expected = List.of(legacySoon.getId(), confirmed.getId(), legacyLater.getId(),
+                conditional.getId(), conditionalLater.getId(), upcoming.getId(), legacyUpcoming.getId(),
+                closed.getId());
+        String cursor = null;
+        List<Long> actual = new ArrayList<>();
+        for (int index = 0; index < expected.size(); index++) {
+            MockHttpServletRequestBuilder request = get("/api/v1/announcements")
+                    .param("keyword", "deadline-rule-").param("sort", "DEADLINE").param("size", "1");
+            if (cursor != null) {
+                request.param("cursor", cursor);
+            }
+            JsonNode data = objectMapper.readTree(mockMvc.perform(request).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString()).path("data");
+            actual.add(data.path("items").get(0).path("announcementId").asLong());
+            cursor = data.path("nextCursor").asText();
+        }
+        assertEquals(expected, actual);
+    }
+
+    @Test
     void 공고일_오름차순은_같은날_ID까지_정렬하고_방향이_다른_커서를_거부한다() throws Exception {
         Announcement old = persist(deadlineAnnouncement("ascending-old", 1, 9, 10));
         Announcement sameDay = persist(deadlineAnnouncement("ascending-same", 1, 9, 10));
@@ -874,6 +921,21 @@ class AnnouncementApiIntegrationTest {
                 RentalType.HAPPY_HOUSING, RecruitmentType.NEW, AgencyCode.LH,
                 LocalDate.of(2026, 8, postedDay), LocalDate.of(2026, 8, startDay),
                 LocalDate.of(2026, 8, endDay));
+    }
+
+    /** 8/1에 게시하고 접수 일정을 확인한 공고. 공고의 접수 기간은 확인한 일정 전체를 덮는다. */
+    private Announcement reviewedDeadlineAnnouncement(String name, int startDay, int endDay) {
+        Announcement announcement = persist(deadlineAnnouncement(name, 1, startDay, endDay));
+        announcement.confirmApplicationPeriod(LocalDate.of(2026, 8, startDay), LocalDate.of(2026, 8, endDay),
+                Instant.now());
+        return announcement;
+    }
+
+    private void persistSchedule(Announcement announcement, ApplicationScheduleState state, int startDay,
+            int endDay) {
+        persist(AnnouncementApplicationSchedule.verified(announcement, null, "1순위", state, "선순위 접수 결과에 따라 진행",
+                LocalDate.of(2026, 8, startDay), LocalDate.of(2026, 8, endDay), null, null,
+                "https://example.com/schedule", 1));
     }
 
     private Announcement createAnnouncement(

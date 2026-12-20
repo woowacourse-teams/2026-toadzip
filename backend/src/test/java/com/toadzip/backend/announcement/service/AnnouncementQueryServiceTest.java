@@ -172,7 +172,7 @@ class AnnouncementQueryServiceTest {
     }
 
     @Test
-    void 목록은_저장소의_순서를_유지하며_상태와_집계를_반환한다() {
+    void 목록은_저장소의_순서를_유지하며_공고_정보와_집계를_반환한다() {
         Announcement original = withId(createAnnouncement(
                 "original",
                 null,
@@ -282,11 +282,6 @@ class AnnouncementQueryServiceTest {
         ))).thenReturn(correctionLinks);
         when(regionCodeResolver.resolve("11", "11140")).thenReturn(Optional.of("서울특별시 중구"));
         when(regionCodeResolver.resolve("26", "26110")).thenReturn(Optional.of("부산광역시 중구"));
-        progress(correction, ApplicationStatus.APPLYING, 0, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 10));
-        progress(applying, ApplicationStatus.APPLYING, 1, LocalDate.of(2026, 8, 9), LocalDate.of(2026, 8, 11));
-        progress(beforeApplication, ApplicationStatus.BEFORE_APPLICATION, 1, LocalDate.of(2026, 8, 11),
-                LocalDate.of(2026, 8, 12));
-        progress(closed, ApplicationStatus.CLOSED, null, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 9));
 
         AnnouncementListResponse response = announcementQueryService.getAnnouncements(noFilters(), null, 20, AnnouncementSort.LATEST);
 
@@ -303,15 +298,11 @@ class AnnouncementQueryServiceTest {
         );
         AnnouncementListItemResponse correctionItem = response.items().getFirst();
         assertEquals(AnnouncementPublicationType.CORRECTION, correctionItem.publicationType());
-        assertEquals(ApplicationStatus.APPLYING, correctionItem.applicationStatus());
         assertEquals(RentalType.HAPPY_HOUSING, correctionItem.rentalType());
         assertEquals(RecruitmentType.NEW, correctionItem.recruitmentType());
         assertEquals("correction 공고", correctionItem.title());
         assertEquals(List.of("서울특별시 중구", "부산광역시 중구"), correctionItem.regionNames());
         assertEquals(LocalDate.of(2026, 8, 5), correctionItem.publishedAt());
-        assertEquals(LocalDate.of(2026, 8, 1), correctionItem.applicationStartAt());
-        assertEquals(LocalDate.of(2026, 8, 10), correctionItem.applicationEndAt());
-        assertEquals(0, correctionItem.dDay());
         assertEquals(37L, correctionItem.viewCount());
         assertEquals(3, correctionItem.supplyComplexCount());
         assertEquals(10, correctionItem.supplyHouseholdCount());
@@ -321,19 +312,13 @@ class AnnouncementQueryServiceTest {
         assertEquals(new BigDecimal("3.7500"), correctionItem.predictedCompetitionRate());
         assertEquals("https://example.com/busan.png", correctionItem.thumbnailImageUrl());
 
-        assertEquals(ApplicationStatus.APPLYING, response.items().get(1).applicationStatus());
-        assertEquals(1, response.items().get(1).dDay());
         assertNull(response.items().get(1).supplyHouseholdCount());
-        assertEquals(ApplicationStatus.BEFORE_APPLICATION, response.items().get(2).applicationStatus());
-        assertEquals(1, response.items().get(2).dDay());
         assertEquals(0, response.items().get(2).supplyHouseholdCount());
-        assertEquals(ApplicationStatus.CLOSED, response.items().get(3).applicationStatus());
-        assertNull(response.items().get(3).dDay());
         assertEquals(37L, correction.getViewCount());
     }
 
     @Test
-    void 목록은_접수_상태와_보일_접수기간과_D_day를_진행_상황_조회_결과로_내고_접수_일정은_따로_보인다() {
+    void 목록은_공고의_접수_일정을_모두_보인다() {
         Announcement announcement = withId(AnnouncementFixture.announcement()
                 .applicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31))
                 .applicationPeriodConfirmed()
@@ -345,16 +330,10 @@ class AnnouncementQueryServiceTest {
         when(applicationScheduleRepository.findAllByAnnouncementIdIn(List.of(announcement.getId()))).thenReturn(List.of(
                 applicationSchedule(announcement, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 5)),
                 applicationSchedule(announcement, LocalDate.of(2026, 8, 12), LocalDate.of(2026, 8, 14))));
-        progress(announcement, ApplicationStatus.BEFORE_APPLICATION, 2, LocalDate.of(2026, 8, 12),
-                LocalDate.of(2026, 8, 14));
 
         AnnouncementListItemResponse item = announcementQueryService.getAnnouncements(noFilters(), null, 20,
                 AnnouncementSort.LATEST).items().getFirst();
 
-        assertEquals(ApplicationStatus.BEFORE_APPLICATION, item.applicationStatus());
-        assertEquals(LocalDate.of(2026, 8, 12), item.applicationStartAt());
-        assertEquals(LocalDate.of(2026, 8, 14), item.applicationEndAt());
-        assertEquals(2, item.dDay());
         assertEquals(2, item.applicationSchedules().size());
     }
 
@@ -365,7 +344,7 @@ class AnnouncementQueryServiceTest {
     }
 
     @Test
-    void 상세는_취소공고의_사유와_취소상태를_반환한다() {
+    void 상세는_취소공고의_사유를_반환한다() {
         Announcement original = withId(createAnnouncement(
                 "cancelled-detail-original",
                 null,
@@ -392,20 +371,16 @@ class AnnouncementQueryServiceTest {
                 "사업 취소"
         ));
         when(announcementRepository.findDetailById(cancellation.getId())).thenReturn(Optional.of(cancellation));
-        progress(cancellation, ApplicationStatus.CANCELLED, null, LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 12));
 
         AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(cancellation.getId());
 
         assertEquals(cancellation.getId(), response.announcementId());
         assertEquals(AnnouncementPublicationType.CANCELLATION, response.publicationType());
         assertEquals("사업 취소", response.correctionOrCancellationReason());
-        assertEquals(ApplicationStatus.CANCELLED, response.applicationStatus());
-        assertNull(response.dDay());
     }
 
     @Test
-    void 상세는_접수_상태와_D_day를_진행_상황_조회_결과로_내고_접수기간은_공고_값을_낸다() {
+    void 상세의_접수기간은_진행_상황_조회의_보일_기간이_아니라_공고_값이다() {
         Announcement announcement = withId(AnnouncementFixture.announcement()
                 .applicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31))
                 .applicationPeriodConfirmed()
@@ -419,8 +394,6 @@ class AnnouncementQueryServiceTest {
 
         AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(announcement.getId());
 
-        assertEquals(ApplicationStatus.BEFORE_APPLICATION, response.applicationStatus());
-        assertEquals(2, response.dDay());
         assertEquals(LocalDate.of(2026, 8, 1), response.applicationStartAt());
         assertEquals(LocalDate.of(2026, 8, 31), response.applicationEndAt());
     }
@@ -735,14 +708,12 @@ class AnnouncementQueryServiceTest {
         when(links.findAllByAnnouncementIdInOrderByAnnouncementIdAscHousingComplexIdAsc(List.of(detail.getId())))
                 .thenReturn(detailLinks);
         when(regionCodeResolver.resolve("11", "11140")).thenReturn(Optional.of("서울특별시 중구"));
-        progress(detail, ApplicationStatus.APPLYING, 2, LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 12));
 
         AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(detail.getId());
 
         assertEquals(detail.getId(), response.announcementId());
         assertEquals(AnnouncementPublicationType.CORRECTION, response.publicationType());
         assertEquals("접수 일정 정정", response.correctionOrCancellationReason());
-        assertEquals(ApplicationStatus.APPLYING, response.applicationStatus());
         assertEquals(RentalType.HAPPY_HOUSING, response.rentalType());
         assertEquals(RecruitmentType.NEW, response.recruitmentType());
         assertEquals("detail 공고", response.title());
@@ -752,7 +723,6 @@ class AnnouncementQueryServiceTest {
         assertEquals(LocalDate.of(2026, 8, 5), response.publishedAt());
         assertEquals(LocalDate.of(2026, 8, 10), response.applicationStartAt());
         assertEquals(LocalDate.of(2026, 8, 12), response.applicationEndAt());
-        assertEquals(2, response.dDay());
         assertEquals(LocalDate.of(2026, 9, 1), response.winnerAnnouncementAt());
         assertEquals(12L, response.viewCount());
         assertEquals(List.of("신혼부부", "청년"), response.targets());
