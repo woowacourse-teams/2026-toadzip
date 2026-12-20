@@ -304,7 +304,7 @@ public class Announcement {
         return lifecycle.releaseStatus();
     }
 
-    /** 공개 공고가 반드시 가져야 하는 접수·발표 일정과 공급·모집유형을 모두 가졌는지 본다. */
+    /** 공개 공고가 반드시 가져야 하는 접수 기간과 공급·모집유형을 모두 가졌는지 본다. 당첨자 발표일은 개별 안내 공고가 있어 보지 않는다. */
     private boolean hasPublishRequirements() {
         return schedule().isComplete() && supplyType != null && recruitmentType != null;
     }
@@ -324,7 +324,7 @@ public class Announcement {
             return false;
         }
         if (!hasPublishRequirements()) {
-            throw new AdminDataConflictException("접수·발표 일정과 공급·모집유형을 모두 채운 뒤 공개할 수 있습니다.");
+            throw new AdminDataConflictException("접수 기간과 공급·모집유형을 모두 채운 뒤 공개할 수 있습니다.");
         }
         if (!confirmsComplex(linkedComplexes)) {
             throw new AdminDataConflictException("공개하려면 주택형을 삭제되지 않은 단지에 연결해야 합니다.");

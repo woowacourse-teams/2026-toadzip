@@ -582,7 +582,7 @@ export function fieldNeeds({ reception, metadata }: Pick<Review, 'reception' | '
     for (const cell of [start, end]) needs.set(cell.path, `접수 종료일(${String(saved(end))})이 시작일(${String(saved(start))})보다 빠릅니다. 원문과 대조해 두 날짜를 맞추세요.`)
   }
   if (workspace?.detail.summary.announcement?.releaseStatus === 'UNCONFIRMED') {
-    for (const cell of metadata.filter(item => ['applicationStartDate', 'applicationEndDate', 'winnerAnnouncementDate'].includes(item.field))) {
+    for (const cell of metadata.filter(item => ['applicationStartDate', 'applicationEndDate'].includes(item.field))) {
       if (!validCellValue(cell.kind, saved(cell))) needs.set(cell.path, `미확정 공고를 저장하려면 ${cell.label}이 필요합니다. 공고문을 확인해 입력하세요.`)
     }
     for (const [field, label] of [['rentalType', '공급 유형'], ['recruitmentType', '모집 유형']] as const) {

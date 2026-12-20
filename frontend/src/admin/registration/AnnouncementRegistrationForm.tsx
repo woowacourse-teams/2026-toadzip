@@ -159,7 +159,6 @@ export function AnnouncementRegistrationForm({
               errors={fieldErrors}
               label="당첨자 발표일"
               name="winnerAnnouncementDate"
-              required
               type="date"
             />
           </div>
@@ -320,7 +319,7 @@ function announcementRequest(formData: FormData, housingComplexId: number, recep
     postedDate: stringValue(formData, 'postedDate'),
     applicationStartDate: stringValue(formData, 'applicationStartDate'),
     applicationEndDate: stringValue(formData, 'applicationEndDate'),
-    winnerAnnouncementDate: stringValue(formData, 'winnerAnnouncementDate'),
+    winnerAnnouncementDate: optionalStringValue(formData, 'winnerAnnouncementDate'),
     originalUrl: stringValue(formData, 'originalUrl'),
     receptionPlaces: Array.from({ length: receptionCount }, (_, index) => ({
       name: stringValue(formData, `receptionPlaces[${index}].name`),

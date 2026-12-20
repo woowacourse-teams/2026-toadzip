@@ -20,7 +20,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 class AnnouncementReleaseStatusTest {
 
-    private static final String REQUIREMENTS = "접수·발표 일정과 공급·모집유형을 모두 채운 뒤 공개할 수 있습니다.";
+    private static final String REQUIREMENTS = "접수 기간과 공급·모집유형을 모두 채운 뒤 공개할 수 있습니다.";
 
     @Test
     void 미확정_공고는_일정과_유형_없이_만들고_식별값은_요구한다() {
@@ -85,7 +85,7 @@ class AnnouncementReleaseStatusTest {
      * {@code applicationSchedule} 안에 있다). 필드를 옮기거나 이름을 바꾸면 아래도 함께 고친다.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"applicationStartDate", "applicationEndDate", "winnerAnnouncementDate", "supplyType"})
+    @ValueSource(strings = {"applicationStartDate", "applicationEndDate", "supplyType"})
     void 공개_요건_중_하나만_빠져도_공개하지_못한다(String missing) {
         Announcement announcement = unconfirmed();
         announcement.reviseByAdmin(revisionBasics(), FIXED_NOW);
@@ -95,6 +95,16 @@ class AnnouncementReleaseStatusTest {
 
         assertThatThrownBy(() -> announcement.publish(liveComplex()))
                 .isExactlyInstanceOf(AdminDataConflictException.class).hasMessage(REQUIREMENTS);
+    }
+
+    /** 공고문이 당첨자를 '자격 검증 후 개별 안내'하는 공고는 당첨자 발표일 없이 공개한다. */
+    @Test
+    void 당첨자_발표일이_없어도_접수_기간과_유형이_있으면_공개한다() {
+        Announcement announcement = unconfirmed();
+        announcement.reviseByAdmin(revisionFixture().winnerAnnouncementDate(null).basics(), FIXED_NOW);
+
+        assertThat(announcement.publish(liveComplex())).isTrue();
+        assertThat(announcement.getWinnerAnnouncementDate()).isNull();
     }
 
     /** 공개는 관리자가 단지를 확인했다는 뜻이라 휴지통이 아닌 단지가 하나는 이어져 있어야 한다. */

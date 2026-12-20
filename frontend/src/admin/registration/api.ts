@@ -42,7 +42,7 @@ export type AnnouncementCreateRequest = {
   postedDate: string
   applicationStartDate: string
   applicationEndDate: string
-  winnerAnnouncementDate: string
+  winnerAnnouncementDate: string | null
   originalUrl: string
   /** 공고문에 나온 순서대로 한 곳 이상, 최대 20곳. */
   receptionPlaces: ReceptionPlaceCreateRequest[]

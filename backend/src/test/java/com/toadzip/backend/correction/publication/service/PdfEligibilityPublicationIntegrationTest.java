@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.announcement.attachment.repository.external.AnnouncementAttachmentClient;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportRequest;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Applied;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Apply;
@@ -273,6 +274,39 @@ class PdfEligibilityPublicationIntegrationTest {
         assertThat(announcements.findById(notice.getId()).orElseThrow().isPublished()).isTrue();
         assertThat(ruleSets(notice)).singleElement()
                 .satisfies(ruleSet -> assertThat(ruleSet.get("status")).isEqualTo("PUBLISHED"));
+    }
+
+    /**
+     * 공고문이 당첨자를 '자격 검증 후 개별 안내'하는 공고는 관리자가 당첨자 발표일을 비워 둔 채(화면의 '비워 두기'는 그 항목을 고르지
+     * 않는다) 공개한다. 운영 Flyway 스키마의 공개 공고 필수값 제약이 발표일을 요구하지 않아야 저장된다.
+     */
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void 관리자_PDF_보정은_당첨자_발표일을_비워_둔_채로_공개한다() {
+        Candidate candidate = fixture.candidate();
+        Announcement notice = candidate.notice();
+        long job = succeededJob(candidate);
+        Request prepared = proposals.prepare(corrections.workspace(notice.getId()), verifiedExtraction(candidate),
+                OffsetDateTime.now(), job);
+        var document = prepared.document();
+        var basics = document.announcement();
+        var withoutWinner = new AdminAnnouncementImportRequest(document.schemaVersion(), document.source(),
+                new AdminAnnouncementImportRequest.AnnouncementRequest(basics.name(), basics.rentalType(),
+                        basics.recruitmentType(), basics.agencyCode(), basics.postedDate(),
+                        basics.applicationStartDate(), basics.applicationEndDate(), null),
+                document.receptionPlaces(), null, document.supplyRows(), document.schedules(), document.attachments(),
+                document.unresolvedFields());
+        Request request = new Request(prepared.snapshotToken(), withoutWinner, prepared.fields().stream()
+                .filter(field -> !field.equals("winnerAnnouncementDate")).toList(), prepared.schedules(),
+                prepared.attachments(), prepared.correction(), prepared.housingTypeValues(), true);
+        String pdfSha256 = jdbc.sql("SELECT pdf_sha256 FROM ai_jobs WHERE id = ?").param(job).query(String.class).single();
+
+        applies.apply(notice.getId(), new Apply(request, corrections.preview(notice.getId(), request).confirmationToken(),
+                pdfSha256, false), "admin");
+
+        assertThat(announcements.findById(notice.getId()).orElseThrow().isPublished()).isTrue();
+        assertThat(jdbc.sql("SELECT winner_announcement_date FROM announcements WHERE id = ?").param(notice.getId())
+                .query().singleRow().get("winner_announcement_date")).isNull();
     }
 
     @Test

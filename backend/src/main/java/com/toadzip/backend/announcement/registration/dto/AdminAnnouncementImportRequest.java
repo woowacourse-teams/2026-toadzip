@@ -77,7 +77,8 @@ public record AdminAnnouncementImportRequest(
             @NotNull(message = "필수 값입니다.") LocalDate postedDate,
             @NotNull(message = "필수 값입니다.") LocalDate applicationStartDate,
             @NotNull(message = "필수 값입니다.") LocalDate applicationEndDate,
-            @NotNull(message = "필수 값입니다.") LocalDate winnerAnnouncementDate
+            // 공고문이 당첨자를 개별 안내하는 공고는 발표일이 없다.
+            LocalDate winnerAnnouncementDate
     ) implements RejectUnknownJsonFields {
     }
 
