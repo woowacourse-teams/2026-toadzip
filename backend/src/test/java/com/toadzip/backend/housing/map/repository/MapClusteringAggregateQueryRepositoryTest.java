@@ -5,14 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.BasicRentalCondition;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
 import com.toadzip.backend.housing.map.domain.MapClusteringGroupKey;
 import com.toadzip.backend.housing.map.domain.MapClusteringRegionAssignment;
 import com.toadzip.backend.housing.repository.HousingComplexFilterCondition;
 import com.toadzip.backend.region.domain.RegionCode;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
@@ -40,6 +45,17 @@ class MapClusteringAggregateQueryRepositoryTest {
         List<MapClusteringRegionCountRow> counts = repository.findCounts(filters(), assignments());
 
         assertEquals(List.of(new MapClusteringRegionCountRow(SEONGNAM_GROUP_KEY, 2L)), counts);
+    }
+
+    @Test
+    void 금액_필터를_집계_전에_적용한다() {
+        persistPricedType(persistComplex("금액 일치 단지", "41131", "37.450000", "127.140000", "행복주택"), 10_000_000L);
+        persistPricedType(persistComplex("금액 불일치 단지", "41131", "37.460000", "127.150000", "행복주택"), 50_000_000L);
+        entityManager.flush();
+
+        List<MapClusteringRegionCountRow> counts = repository.findCounts(depositFilter("10000000"), assignments());
+
+        assertEquals(List.of(new MapClusteringRegionCountRow(SEONGNAM_GROUP_KEY, 1L)), counts);
     }
 
     @Test
@@ -119,6 +135,20 @@ class MapClusteringAggregateQueryRepositoryTest {
 
     private HousingComplexFilterCondition filters() {
         return filters(Set.of(), Set.of());
+    }
+
+    private HousingComplexFilterCondition depositFilter(String deposit) {
+        return new HousingComplexFilterCondition(null, null, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(),
+                new BigDecimal(deposit), new BigDecimal(deposit), null, null, null, null, null, null, null, null,
+                LocalDate.of(2026, 9, 3));
+    }
+
+    private void persistPricedType(HousingComplex complex, long deposit) {
+        HousingType type = HousingTypeFixtures.create(complex, "36A", new BigDecimal("36.12"), null, 50, "floor-36a",
+                false, null);
+        LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(deposit, 100_000L,
+                Instant.parse("2026-08-01T00:00:00Z")));
+        entityManager.persist(type);
     }
 
     private HousingComplexFilterCondition filters(

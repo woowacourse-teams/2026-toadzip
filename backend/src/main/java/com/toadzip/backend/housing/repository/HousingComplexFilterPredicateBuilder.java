@@ -94,33 +94,41 @@ public final class HousingComplexFilterPredicateBuilder {
             )
             """.formatted(AnnouncementComplexLinkSql.LINKS).strip();
 
-    private static final String AREA_EXISTS_START = """
+    private static final String MATCHED_TYPE_START = """
               AND EXISTS (
                     SELECT 1
                     FROM housing_types matched_housing_type
+            """;
+
+    /** 금액 조건이 있을 때만 붙인다. 주택형의 지금 금액 한 행(공급조건 하나 또는 기본 임대조건)이 모든 금액 조건에 맞아야 한다. */
+    private static final String MATCHED_PRICE_JOIN = "        "
+            + HousingTypePriceSql.join("matched_housing_type", "matched_price");
+
+    private static final String MATCHED_TYPE_WHERE = """
                     WHERE matched_housing_type.housing_complex_id = housing_complex.id
                       AND matched_housing_type.admin_deleted = false
             """;
+
+    private static final String MATCHED_DEPOSIT = HousingTypePriceSql.deposit("matched_housing_type", "matched_price");
+
+    private static final String MATCHED_MONTHLY_RENT =
+            HousingTypePriceSql.monthlyRent("matched_housing_type", "matched_price");
 
     private static final String EXISTS_END = """
               )
             """;
 
-    private static final String MIN_DEPOSIT_FILTER = """
-                      AND matched_housing_type.basic_deposit >= :minDeposit
-            """;
+    private static final String MIN_DEPOSIT_FILTER =
+            "          AND " + MATCHED_DEPOSIT + " >= :minDeposit\n";
 
-    private static final String MAX_DEPOSIT_FILTER = """
-                      AND matched_housing_type.basic_deposit <= :maxDeposit
-            """;
+    private static final String MAX_DEPOSIT_FILTER =
+            "          AND " + MATCHED_DEPOSIT + " <= :maxDeposit\n";
 
-    private static final String MIN_MONTHLY_RENT_FILTER = """
-                      AND matched_housing_type.basic_monthly_rent >= :minMonthlyRent
-            """;
+    private static final String MIN_MONTHLY_RENT_FILTER =
+            "          AND " + MATCHED_MONTHLY_RENT + " >= :minMonthlyRent\n";
 
-    private static final String MAX_MONTHLY_RENT_FILTER = """
-                      AND matched_housing_type.basic_monthly_rent <= :maxMonthlyRent
-            """;
+    private static final String MAX_MONTHLY_RENT_FILTER =
+            "          AND " + MATCHED_MONTHLY_RENT + " <= :maxMonthlyRent\n";
 
     private static final String MIN_EXCLUSIVE_AREA_FILTER = """
                       AND matched_housing_type.exclusive_area >= :minExclusiveArea
@@ -262,11 +270,14 @@ public final class HousingComplexFilterPredicateBuilder {
             StringBuilder sql,
             Map<String, Object> parameters
     ) {
-        if (!hasAreaFilter(condition) && condition.minDeposit() == null && condition.maxDeposit() == null
-                && condition.minMonthlyRent() == null && condition.maxMonthlyRent() == null) {
+        if (!hasAreaFilter(condition) && !hasPriceFilter(condition)) {
             return;
         }
-        sql.append(AREA_EXISTS_START);
+        sql.append(MATCHED_TYPE_START);
+        if (hasPriceFilter(condition)) {
+            sql.append(MATCHED_PRICE_JOIN);
+        }
+        sql.append(MATCHED_TYPE_WHERE);
         addPriceBounds(condition, sql, parameters);
         addAreaBounds(condition, sql, parameters);
         sql.append(EXISTS_END);
@@ -290,6 +301,11 @@ public final class HousingComplexFilterPredicateBuilder {
     ) {
         addFilter(condition.minExclusiveArea(), MIN_EXCLUSIVE_AREA_FILTER, "minExclusiveArea", sql, parameters);
         addFilter(condition.maxExclusiveArea(), MAX_EXCLUSIVE_AREA_FILTER, "maxExclusiveArea", sql, parameters);
+    }
+
+    private boolean hasPriceFilter(HousingComplexFilterCondition condition) {
+        return condition.minDeposit() != null || condition.maxDeposit() != null
+                || condition.minMonthlyRent() != null || condition.maxMonthlyRent() != null;
     }
 
     private boolean hasAreaFilter(HousingComplexFilterCondition condition) {

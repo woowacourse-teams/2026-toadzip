@@ -21,10 +21,6 @@ public record ComplexDetailRow(
         String corridorType,
         Integer moveOutCountLastYear,
         Integer totalHouseholdCount,
-        Integer totalParkingCount,
-        Long depositMin,
-        Long depositMax,
-        Long monthlyRentMin,
-        Long monthlyRentMax
+        Integer totalParkingCount
 ) {
 }

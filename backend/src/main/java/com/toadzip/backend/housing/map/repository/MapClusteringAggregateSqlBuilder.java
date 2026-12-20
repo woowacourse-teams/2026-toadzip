@@ -57,6 +57,8 @@ final class MapClusteringAggregateSqlBuilder {
         requireMappings(mappings);
         Map<String, Object> parameters = mappingParameters(mappings.values());
         parameters.putAll(predicate.parameters());
+        // 공용 WITH 절의 현재 공급조건이 필터와 무관하게 오늘 날짜를 쓴다.
+        parameters.put("today", filters.today());
         String sql = QUERY_START.formatted(valuesSql(mappings.values())) + predicate.sql() + GROUP_AND_ORDER;
         return new MapClusteringAggregateSqlQuery(sql, parameters);
     }

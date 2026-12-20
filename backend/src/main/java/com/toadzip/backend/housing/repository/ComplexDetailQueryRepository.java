@@ -33,18 +33,8 @@ public class ComplexDetailQueryRepository {
                    housing_complex.corridor_type,
                    housing_complex.recent_one_year_move_out_count AS move_out_count_last_year,
                    housing_complex.total_household_count,
-                   housing_complex.parking_space_count AS total_parking_count,
-                   price_range.deposit_min,
-                   price_range.deposit_max,
-                   price_range.monthly_rent_min,
-                   price_range.monthly_rent_max
+                   housing_complex.parking_space_count AS total_parking_count
             FROM housing_complexes housing_complex
-            LEFT JOIN LATERAL (
-                SELECT MIN(basic_deposit) AS deposit_min, MAX(basic_deposit) AS deposit_max,
-                       MIN(basic_monthly_rent) AS monthly_rent_min, MAX(basic_monthly_rent) AS monthly_rent_max
-                FROM housing_types
-                WHERE housing_complex_id = housing_complex.id AND admin_deleted = false
-            ) price_range ON true
             WHERE housing_complex.id = COALESCE(
                 (SELECT alias.housing_complex_id FROM housing_complex_aliases alias WHERE alias.id = :complexId),
                 :complexId) AND housing_complex.admin_deleted = false
@@ -66,7 +56,7 @@ public class ComplexDetailQueryRepository {
                    housing_type.source_housing_type_identifier
             FROM housing_types housing_type
             WHERE housing_type.housing_complex_id = :complexId AND housing_type.admin_deleted = false
-            ORDER BY housing_type.id
+            ORDER BY housing_type.exclusive_area, housing_type.id
             """;
 
     private static final String CURRENT_LEAF_CTE = """
@@ -148,11 +138,7 @@ public class ComplexDetailQueryRepository {
                 resultSet.getString("corridor_type"),
                 resultSet.getObject("move_out_count_last_year", Integer.class),
                 resultSet.getObject("total_household_count", Integer.class),
-                resultSet.getObject("total_parking_count", Integer.class),
-                resultSet.getObject("deposit_min", Long.class),
-                resultSet.getObject("deposit_max", Long.class),
-                resultSet.getObject("monthly_rent_min", Long.class),
-                resultSet.getObject("monthly_rent_max", Long.class)
+                resultSet.getObject("total_parking_count", Integer.class)
         );
     }
 

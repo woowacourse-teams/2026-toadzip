@@ -599,18 +599,20 @@ function HousingTypePanel({
         />
       </DetailFacts>
 
-      <BasicRentalCondition condition={housingType.basicRentalCondition} />
-
-      <h4>현재 공급 조건</h4>
-      {housingType.currentSupplyConditions.length > 0 && (
-        <ul className={styles.supplyList}>
-          {housingType.currentSupplyConditions.map((condition, index) => (
-            <li key={`${condition.target ?? 'unknown'}-${index}`}>
-              <strong>{condition.target || '-'}</strong>
-              <SupplyConditionTable housingTypeName={name} condition={condition} />
-            </li>
-          ))}
-        </ul>
+      {showsBasicRentalCondition(housingType) ? (
+        <BasicRentalCondition condition={housingType.basicRentalCondition} />
+      ) : (
+        <>
+          <h4>현재 공급 조건</h4>
+          <ul className={styles.supplyList}>
+            {housingType.currentSupplyConditions.map((condition, index) => (
+              <li key={`${condition.target ?? 'unknown'}-${index}`}>
+                <strong>{condition.target || '-'}</strong>
+                <SupplyConditionTable housingTypeName={name} condition={condition} />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </>
   )
@@ -649,18 +651,25 @@ function BasicRentalCondition({ condition }: { condition: ComplexBasicRentalCond
   )
 }
 
+/**
+ * 현재 공급 조건이 있으면 그 공고 금액이 지금 금액이다. 기본 임대조건은 같은 공고에서 온 중복이거나 그 전의 기준값이라 보이지 않고,
+ * 현재 공급이 없는 주택형에서만 보인다. 목록·지도의 금액 범위와 금액 필터도 서버에서 같은 기준을 쓴다.
+ */
+function showsBasicRentalCondition(housingType: HousingComplexDetailHousingType) {
+  return housingType.currentSupplyConditions.length === 0
+}
+
 function rentalComparisonConditions(housingType: HousingComplexDetailHousingType) {
   const basic = housingType.basicRentalCondition
-  const conditions = [
-    ...(basic === null ? [] : [{
+  if (showsBasicRentalCondition(housingType)) {
+    return [basic === null ? null : {
       label: '기본 임대조건', target: null, deposit: basic.deposit, monthlyRent: basic.monthlyRent,
       updatedAt: basic.collectedAt,
-    }]),
-    ...housingType.currentSupplyConditions.map((condition) => ({
-      ...condition, label: '현재 공급', updatedAt: condition.postedDate,
-    })),
-  ]
-  return conditions.length > 0 ? conditions : [null]
+    }]
+  }
+  return housingType.currentSupplyConditions.map((condition) => ({
+    ...condition, label: '현재 공급', updatedAt: condition.postedDate,
+  }))
 }
 
 /** 기본 조건은 수집 시각(공고 보정이면 공고일), 현재 공급은 공고 게시일을 기준일로 보여 준다. */
