@@ -38,10 +38,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Transactional(readOnly = true)
+// 접수 일정 목록과 접수 상태·보일 기간을 서로 다른 조회로 읽는다.
+// 그 사이에 일정이 바뀌어도 한 응답이 같은 시점의 값을 내도록 한 시점의 데이터만 읽는다.
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class AnnouncementQueryService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
