@@ -15,8 +15,7 @@ import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
-import com.toadzip.backend.global.config.ClockConfig;
-import com.toadzip.backend.global.config.JpaAuditingConfig;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -35,15 +34,8 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
-@Import({ClockConfig.class, JpaAuditingConfig.class, InternalSearchRepository.class})
+@JpaSliceTest
 class InternalSearchRepositoryTest {
 
     @Autowired

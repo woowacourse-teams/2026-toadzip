@@ -7,6 +7,7 @@ import com.toadzip.backend.correction.extraction.domain.PdfExtractionJob;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionJobStatus;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionJobView;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionSource;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Duration;
@@ -16,17 +17,12 @@ import java.util.List;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
-@DataJpaTest(showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
+@JpaSliceTest
 class PdfExtractionJobRepositoryTest {
     private static final long ANNOUNCEMENT = 9_000_001L;
     private static final EnumSet<PdfExtractionJobStatus> ACTIVE = EnumSet.of(

@@ -1,2 +1,4 @@
 org.springframework.context.ApplicationContextInitializer=\
 com.toadzip.backend.global.config.PostgresTestDatabaseInitializer
+org.springframework.test.context.TestExecutionListener=\
+com.toadzip.backend.global.config.TestClockResetListener

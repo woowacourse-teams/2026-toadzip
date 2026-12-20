@@ -17,8 +17,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
-import com.toadzip.backend.global.config.ClockConfig;
-import com.toadzip.backend.global.config.JpaAuditingConfig;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.BasicRentalCondition;
@@ -47,19 +46,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
-@Import({ClockConfig.class, JpaAuditingConfig.class,
-        ComplexSummaryQueryRepository.class,
-        ComplexSummarySqlBuilder.class,
-        HousingComplexFilterPredicateBuilder.class
-})
+@JpaSliceTest
 class ComplexSummaryQueryRepositoryTest {
 
     private static final MapBounds SEOUL_BOUNDS = MapBounds.of(
