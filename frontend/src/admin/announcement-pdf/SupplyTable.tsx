@@ -5,7 +5,7 @@ import type { QuotaKind } from '../supply/supplySheet'
 import { orderedGroups, targetGroupLabels, targetGroups, toggledGroup, type TargetGroup } from '../supply/targetGroups'
 import { groupCount, groupsOf, type CountGroup } from './countGroups'
 import type { Evidence } from './extraction'
-import { chooseCellValue, editCell, extractedBlockReason, labelAskedAt, labelOf, pendingCell, pendingMoney, regroupedOwnCount, rowPendingItems, sharedRow, shownMoney, targetName, validCellValue, type Cell, type PendingItem, type Review } from './review'
+import { chooseCellValue, editCell, extractedBlockReason, labelAskedAt, labelOf, pendingCell, pendingMoney, regroupedOwnCount, rowPendingItems, sharedRow, shownMoney, shownTarget, targetName, validCellValue, type Cell, type PendingItem, type Review } from './review'
 import { cellText, changeTargetCell, chooseMoney, countColumn, groupNumber, labelText, moneyMates, moneySummary, nameCell, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell, targetUses, type CountBox, type Line } from './supplyTableModel'
 import styles from './PdfCorrection.module.css'
 
@@ -78,7 +78,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
   }
 
   function typeCell(row: number, span: number) {
-    const { area } = typeSummary(review, row), targets = review.rows[row].targets, items = rowPendingItems(pending, row)
+    const { area } = typeSummary(review, row), targets = review.rows[row].targets.filter(target => shownTarget(review, target)), items = rowPendingItems(pending, row)
     const checks = review.rows[row].cells.filter(cell => items.some(item => item.id === `cell:${cell.path}`))
     const actions = checks.map(cell => `${fieldName(cell)} ${cell.state === 'invalid' ? '수정' : '확인'}`)
     if (items.some(item => item.id.startsWith('price:'))) actions.push('대표 가격 선택')

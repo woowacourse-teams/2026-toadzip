@@ -8,8 +8,8 @@ import { evidenceFor, normalizePath, noteFor, receptionPlacesOf, type Evidence, 
 import { duplicateOf, normalizedMethod, samePlace } from './receptionPlaces'
 import { namedHousingType, sameArea as sameAreaValue, sameAreaType, sameTypeName } from './areas'
 import { orderedGroups, type TargetGroup } from '../supply/targetGroups'
-import { countGroups, groupCount, ownCountRegrouped, regroupedCells, type RegroupedQuota } from './countGroups'
-import { areaValue, canonicalTarget, missingHousingType, originalDate, proposeSchedules, typeKey, type HousingCandidates, type ScheduleProposal } from './matching'
+import { countGroups, droppedCell, groupCount, ownCountRegrouped, regroupedCells, type RegroupedQuota } from './countGroups'
+import { addedEveryone, areaValue, canonicalTarget, EVERYONE, missingHousingType, originalDate, proposeSchedules, typeKey, type HousingCandidates, type ScheduleProposal } from './matching'
 type Kind = 'text' | 'count' | 'area' | 'money' | 'date' | 'datetime' | 'month' | 'method' | 'scheduleType' | 'url' | 'housingType'
 export type CellState = 'unresolved' | 'notApplicable' | 'invalid' | 'confirm' | 'same' | 'changed' | 'new'
 export type ValueMode = 'keep' | 'extracted' | 'manual'
@@ -222,9 +222,6 @@ const targetKeyOf = (label: string, condition: string) => `${canonicalTarget(lab
 function sameTarget(left: Pick<SheetTarget, 'label' | 'applicationCondition'>, right: Pick<SheetTarget, 'label' | 'applicationCondition'>) {
   return Boolean(left.label.trim()) && targetKeyOf(left.label, left.applicationCondition) === targetKeyOf(right.label, right.applicationCondition)
 }
-const EVERYONE = '전체'
-/** 워커가 대상 구분 없는 칸을 묶으려고 더한 '전체' 대상. 공고문에서 읽은 대상이 아니라 근거와 신청 조건이 없다. */
-const addedEveryone = (target: Pick<SheetTarget, 'label' | 'applicationCondition'>) => canonicalTarget(target.label) === EVERYONE && !target.applicationCondition.trim()
 type TargetName = Pick<SheetTarget, 'label' | 'applicationCondition'>
 /**
  * 지금 공급표에서 이 PDF 대상과 짝지을 대상. 같은 대상이 먼저다. 없으면 워커가 더한 '전체'는 신청 조건과 상관없이 지금 '전체'와 짝짓되,
@@ -674,9 +671,11 @@ function regroupedRow(review: Regrouping, index: number) {
 export function typeCountFromGroups(review: Regrouping, index: number) {
   if (!regroupedRow(review, index)) return false
   if (wholeTypeQuota(pdfSheet(review.extraction), pdfKey.type(index))) return true
-  const sheet = review.extraction.sheet, cells = sheet.cells.flatMap((cell, at) => cell.housingType === index ? [at] : [])
+  const sheet = review.extraction.sheet, cells = sheet.cells.flatMap((cell, at) => cell.housingType === index && shownTarget(review, { cell: at }) ? [at] : [])
   return countGroups(sheet, review.regrouped, 'WINNER').some(group => group.edit !== null && group.members.length === cells.length && cells.every(cell => group.members.includes(cell)))
 }
+/** 표·확인·저장에 남는 대상 칸인지. 묶음에서 빼 빠진 워커 '전체' 칸(droppedCell)은 남지 않는다. */
+export function shownTarget(review: Regrouping, target: { cell: number }) { return !droppedCell(review.extraction.sheet, review.regrouped, target.cell) }
 export function regroupedOwnCount(review: Regrouping, cell: number, field: string) {
   const kind = countKind(field)
   return kind !== null && ownCountRegrouped(review.extraction.sheet, review.regrouped, kind, cell)
@@ -743,9 +742,9 @@ export function pendingMoney(review: Pick<Review, 'extraction' | 'rows'> & Parti
   return waiting.length > 0 && firstShownCell(review, waiting) === cell
 }
 /** 칸들 중 화면 순서(단지 묶음 → 주택형 → 공급대상)로 처음 보이는 칸. 여러 칸이 함께 쓰는 답을 그 칸 하나에서만 묻고 저장 오류도 그 칸으로 보낸다. */
-export function firstShownCell(review: Pick<Review, 'extraction' | 'rows'> & Partial<Pick<Review, 'complexes'>>, cells: number[]): number | undefined {
+export function firstShownCell(review: Pick<Review, 'extraction' | 'rows'> & Partial<Pick<Review, 'complexes' | 'regrouped'>>, cells: number[]): number | undefined {
   for (const index of complexGroups(review).flatMap(group => group.indexes)) {
-    const first = review.rows[index]?.targets.find(target => cells.includes(target.cell))
+    const first = review.rows[index]?.targets.find(target => cells.includes(target.cell) && shownTarget(review, target))
     if (first) return first.cell
   }
   return undefined
@@ -787,7 +786,7 @@ export function pendingItems(review: Review, workspace?: JsonWorkspace, release?
     // 편집 영역 순서(단지 → 값 비교 → 공급대상 칸 → 함께 쓰는 수 → 단지 화면 가격)를 따른다.
     if (needsComplex(review, index)) items.push({ id: `row:${index}`, section: 'supply' })
     row.cells.filter(cell => pendingCell(cell) && !(cell.field === 'count' && typeCountFromGroups(review, index))).forEach(cell => items.push({ id: `cell:${cell.path}`, section: 'supply' }))
-    row.targets.forEach((target, at) => { if (pendingTarget(review, target)) items.push({ id: `target:${index}:${at}`, section: 'supply' }) })
+    row.targets.forEach((target, at) => { if (shownTarget(review, target) && pendingTarget(review, target)) items.push({ id: `target:${index}:${at}`, section: 'supply' }) })
     review.shared.forEach(entry => { if (sharedRow(review, entry) === index && pendingCell(entry.cell) && !regroupedQuota(review, entry.quota)) items.push({ id: `shared:${index}:${entry.quota}`, section: 'supply' }) })
     if (pendingPrice(review, index)) items.push({ id: `price:${index}`, section: 'supply' })
   })
@@ -861,7 +860,7 @@ export function pendingChanges(review: Review, workspace?: JsonWorkspace): Pendi
       const scope = rowName(review, index)
       // 다시 묶은 묶음이 수를 정하는 주택형의 모집수와 다시 묶은 묶음에 든 대상만의 수는 저장에 쓰지 않으므로(7단계·5단계) 세지 않는다. 그 변경은 묶음 하나로 센다.
       const cells = typeCountFromGroups(review, index) ? row.cells.filter(cell => cell.field !== 'count') : row.cells
-      return [...list('공급정보', scope, cells), ...row.targets.flatMap(target => list('공급정보', `${scope} / ${targetName(review, target.cell) || '이름 없는 대상'}`, liveTargetCells(review, target)))]
+      return [...list('공급정보', scope, cells), ...row.targets.filter(target => shownTarget(review, target)).flatMap(target => list('공급정보', `${scope} / ${targetName(review, target.cell) || '이름 없는 대상'}`, liveTargetCells(review, target)))]
     }),
     ...review.labels.flatMap(entry => list('공급정보', `공급대상 ${entry.target + 1}`, entry.cells)),
     ...review.shared.flatMap(entry => regroupedQuota(review, entry.quota) ? [] : list('공급정보', entry.cell.label, [entry.cell])),
@@ -942,7 +941,7 @@ export type PriceOption = { index: number; label: string; deposit: number; month
  * 지금 값이 이전 PDF 보정에서 관리자가 고른 공고문 값(current)이면, 다른 금액으로 바꾸기 전에 확인 필요(confirm)로 두고 기본은 유지한다.
  * 연결 주택형이 후보에 없어 지금 값을 모르면(current가 null) 확인 없이 덮지 않도록 기본은 유지한다(unknown).
  */
-export function housingTypePrice(review: Pick<Review, 'extraction' | 'labels' | 'rows'>, index: number, current?: MatchingHousingType | null): { options: PriceOption[]; chosen: number | null; same: boolean; confirm: boolean; unknown: boolean } {
+export function housingTypePrice(review: Pick<Review, 'extraction' | 'labels' | 'rows'> & Partial<Pick<Review, 'regrouped'>>, index: number, current?: MatchingHousingType | null): { options: PriceOption[]; chosen: number | null; same: boolean; confirm: boolean; unknown: boolean } {
   const row = review.rows[index]
   const amount = (cells: Cell[], field: string) => {
     const cell = cells.find(item => item.field === field)
@@ -956,7 +955,7 @@ export function housingTypePrice(review: Pick<Review, 'extraction' | 'labels' | 
     return deposit === null || monthlyRent === null ? [] : [{ index: at, label: targetName(review, target.cell) || `대상 ${at + 1}`, deposit, monthlyRent }]
   })
   // 금액을 읽지 못한 대상이 있으면 그 대상의 금액을 모르므로 모두 같다고 보지 않는다.
-  const same = options.length > 0 && options.length === row.targets.length && options.every(option => option.deposit === options[0].deposit && option.monthlyRent === options[0].monthlyRent)
+  const same = options.length > 0 && options.length === row.targets.filter(target => shownTarget(review, target)).length && options.every(option => option.deposit === options[0].deposit && option.monthlyRent === options[0].monthlyRent)
   const unknown = current === null
   if (!options.length) return { options, chosen: null, same, confirm: false, unknown }
   if (row.priceTarget !== undefined) {
@@ -1089,6 +1088,7 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
   const cells: SheetCell[] = [], cellOf = new Map<string, string>()
   for (const [index, row] of review.rows.entries()) {
     for (const [at, entry] of row.targets.entries()) {
+      if (!shownTarget(review, entry)) continue
       const target = targetOf.get(extracted.cells[entry.cell].target)!
       if (cells.some(cell => cell.housingType === row.key && cell.target === target)) throw new ReviewError(`${rowName(review, index)}: 같은 공급대상이 두 번 있습니다. 공급대상 이름을 고치세요.`, `target:${index}:${at}`)
       const saved = row.existing ? current.cells.find(cell => cell.housingType === row.existing!.key && cell.target === target) : undefined
@@ -1116,6 +1116,7 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
   const leaseEdits = new Map<string, Partial<Record<LeaseField, string | null>>>()
   for (const [index, row] of review.rows.entries()) {
     for (const [at, entry] of row.targets.entries()) {
+      if (!shownTarget(review, entry)) continue
       const key = cellOf.get(pdfKey.cell(entry.cell))!
       for (const cell of liveTargetCells(review, entry)) {
         const value = written(cell, `target:${index}:${at}`)

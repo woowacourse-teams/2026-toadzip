@@ -5,7 +5,7 @@ import { ComplexDecisions } from './ComplexDecision'
 import { countGroups, groupCount } from './countGroups'
 import { type Evidence } from './extraction'
 import { type ComplexLabels, type HousingCandidates } from './matching'
-import { complexFor, complexGroups, otherComplexes, pendingCell, pendingItems, removedHousingTypes, rowOfReviewId, rowPendingItems, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
+import { complexFor, complexGroups, otherComplexes, pendingCell, pendingItems, removedHousingTypes, rowOfReviewId, rowPendingItems, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
 import { SupplyTable, type TablePop } from './SupplyTable'
 import { cellText, countTotal } from './supplyTableModel'
 import { SupplyTypeDetail } from './SupplyTypeDetail'
@@ -103,7 +103,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
       if (!rows.length) return null
       const complex = complexFor(review, group.indexes[0]), saved = complex.housingComplexId === null ? null : complex.housingComplexName ?? complexes[complex.housingComplexId] ?? null
       const total = countTotal(review, group.indexes, 'WINNER'), reserve = showReserve ? countTotal(review, group.indexes, 'RESERVE') : null
-      const foldable = rows.filter(row => review.rows[row].targets.length > 1), closed = foldable.some(row => !open(row))
+      const foldable = rows.filter(row => review.rows[row].targets.filter(target => shownTarget(review, target)).length > 1), closed = foldable.some(row => !open(row))
       return <section key={group.key} className={styles.stComplex} aria-label={`${group.name} 공급정보`}>
         <header><div><h3>{group.name}</h3>
           <p>{[complex.housingComplexId === null ? '단지를 아직 정하지 않았습니다' : saved && saved !== group.name ? `${saved}에 저장` : '', `주택형 ${group.indexes.length}개`, `모집 합 ${total ?? '미확인'}`, ...showReserve ? [`예비 합 ${reserve ?? '없음'}`] : []].filter(Boolean).join(' · ')}</p></div>

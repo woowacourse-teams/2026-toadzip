@@ -44,6 +44,28 @@ function protectMoney(review: Review, field: string, before: Record<number, unkn
     ? { ...target, cells: target.cells.map(cell => cell.field === field ? protectedCell(cell, before[target.cell]) : cell) } : target) })) }
 }
 
+/**
+ * 양산사송 A-2BL 공급표를 줄인 것. 공고문은 55B·55BH 두 줄에 걸친 모집 5를 병합 칸 하나로 적었는데, 워커가 55B만의 수로 읽고
+ * 55B의 대상이 하나뿐이라 '전체' 칸을 더해 함께 묶었다. 칸 번호: 55AH 0, 55B 1(신혼부부·한부모가족)·2(전체), 55BH 3, 55BH(주거약자용) 4.
+ * 묶음 번호: 55AH 10은 0, 55B 5는 1, 55BH(주거약자용) 10은 2.
+ */
+function yangsan() {
+  const types = ['55AH(주거약자용)', '55B', '55BH', '55BH(주거약자용)'], targets = ['신혼부부·한부모가족', '전체']
+  const cell = (type: number, target: number) => ({ housingType: `h${type}`, target: `t${target}` })
+  const cells = [cell(0, 0), cell(1, 0), cell(1, 1), cell(2, 0), cell(3, 0)]
+  const extraction = extractionOf({ data: { announcement: {}, receptionPlace: {}, schedules: [], unresolvedFields: [], supplySheet: {
+    housingTypes: types.map((name, at) => ({ key: `h${at}`, complexName: '양산사송 A-2BL', name, exclusiveArea: 55.9, commonArea: null, supplyArea: null, constructedHouseholdCount: null, expectedMoveInMonth: null, houseTypes: [] })),
+    targets: targets.map((label, at) => ({ key: `t${at}`, label, applicationCondition: null })), cells,
+    quotas: [{ kind: 'WINNER', count: 10, members: [cells[0]] }, { kind: 'WINNER', count: 5, members: [cells[1], cells[2]] }, { kind: 'WINNER', count: 10, members: [cells[4]] }],
+    leaseTerms: [{ rentalDeposit: 59200000, monthlyRent: 298960, convertedDeposit: null, members: [cells[0], cells[1], cells[3], cells[4]] }],
+    unresolvedFields: [],
+    evidence: [...types.map((name, at) => ({ path: `housingTypes[${at}]`, page: 2, quote: name })), ...cells.map((_, at) => ({ path: `cells[${at}]`, page: 2, quote: '신혼부부·한부모가족' })),
+      ...[10, 5, 10].map((count, at) => ({ path: `quotas[${at}].count`, page: 2, quote: String(count) })), { path: 'leaseTerms[0]', page: 2, quote: '59,200,000' }],
+  } }, notApplicable: [], evidence: [] })
+  const workspace = workspaceOf(savedSheet(extraction, { id: 8, name: '양산사송 A-2BL' }))
+  return { extraction, workspace, review: createReview(extraction, workspace, { 8: [] }) }
+}
+
 describe('수를 함께 쓰는 묶음 다시 묶기', () => {
   it('칸의 수는 그 칸이 든 가장 작은 묶음이 정하고, 더 큰 묶음은 함께 든 묶음으로 본다', () => {
     const { review } = bupyeong(), groups = winners(review)
@@ -72,6 +94,25 @@ describe('수를 함께 쓰는 묶음 다시 묶기', () => {
     expect(edits(regroupCells(review, group(review, 'q2'), [4], false))).toEqual([['q2', [3, 5, 6, 7, 8], '46'], ['n0', [4], '']])
     // 77은 청년·고령자가 수를 정한다(기존거주자는 자기 수 1이 따로 있다). 둘을 모두 빼면 묶음이 비므로 바꾸지 않는다.
     expect(regroupCells(review, group(review, 'q0'), [0, 1], false).regrouped).toEqual([])
+  })
+
+  it('워커가 더한 전체 칸은 묶음에서 빼면 새 묶음을 만들지 않고 표와 저장에서 빠지며, 다시 넣으면 돌아온다', () => {
+    const { review, workspace } = yangsan()
+    const lines = (current: Review) => tableLines(current, [1], () => true).map(line => line.cells)
+    expect(lines(review)).toEqual([[1], [2]])
+    const dropped = regroupCells(review, group(review, 'q1'), [2], false)
+    expect(edits(dropped)).toEqual([['q1', [1], '5']])
+    expect(lines(dropped)).toEqual([[1]])
+    expect(pendingItems(dropped)).toEqual([])
+    // 공고문대로 55BH를 함께 쓰는 칸으로 넣으면 55B·55BH가 5를 함께 쓰고, '전체' 대상과 칸은 저장하지 않는다.
+    const fixed = regroupCells(dropped, group(dropped, 'q1'), [3], true)
+    const sheet = assembledSheet(fixed, workspace)
+    expect(sheet.targets.map(target => target.label)).toEqual(['신혼부부·한부모가족'])
+    expect(sheet.cells).toHaveLength(4)
+    expect(quotasOf(fixed, workspace)).toEqual([['WINNER', 10, [0]], ['WINNER', 5, [1, 3]], ['WINNER', 10, [4]]])
+    const restored = regroupCells(dropped, group(dropped, 'q1'), [2], true)
+    expect(restored.regrouped).toEqual([])
+    expect(lines(restored)).toEqual([[1], [2]])
   })
 
   it('자기 수가 따로 있는 칸은 큰 묶음에서 빼도 새 묶음을 만들지 않고, 다시 넣으면 자기 수를 둔 채 겹쳐 들어간다', () => {

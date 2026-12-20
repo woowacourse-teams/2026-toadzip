@@ -102,6 +102,9 @@ const income = /^(.*?)[\s(]*소득\s*\(?\s*(無|有|없음|있음|무|유|×|✕
  * 소득 유무로 나눈 공급대상 이름을 `청년(소득 없음)`·`청년(소득 있음)`으로 맞춘다. AI 워커(supply_assembly.canonical_target)와 같은 규칙이다.
  * 예전에 저장된 `청년 소득(×)`·`청년(소득無)`도 같은 대상으로 잇기 위해 화면도 같은 규칙으로 비교한다.
  */
+export const EVERYONE = '전체'
+/** 워커가 대상 구분 없는 칸을 묶으려고 더한 '전체' 대상. 공고문에서 읽은 대상이 아니라 근거와 신청 조건이 없다. */
+export const addedEveryone = (target: { label: string; applicationCondition: string }) => canonicalTarget(target.label) === EVERYONE && !target.applicationCondition.trim()
 export function canonicalTarget(name: string) {
   // 가운뎃점은 공고마다 다른 문자(·․‧・･ㆍ)와 띄어쓰기로 적어(신혼부부․ 한부모가족) 붙여 쓴 ·로 맞춘다.
   // 영구임대 대상 표기도 공고마다 「가」군·가군으로 달라 낫표를 뗀다.
