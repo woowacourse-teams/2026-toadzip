@@ -14,6 +14,14 @@ spring:
   main:
     web-application-type: none
 
+# 실제 서버를 띄우는 테스트는 127.0.0.1로 요청한다. 모든 주소로 열면 같은 포트를 127.0.0.1에서 먼저 듣고 있는
+# 다른 프로세스가 요청을 대신 받을 수 있어 루프백에만 연다.
+server:
+  address: 127.0.0.1
+management:
+  server:
+    address: 127.0.0.1
+
 app:
   datasource:
     shared:
