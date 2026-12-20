@@ -10,13 +10,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.BuildingType;
+import com.toadzip.backend.housing.domain.CorridorType;
+import com.toadzip.backend.housing.domain.HeatingType;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.AddressRequest;
-import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.BuildingType;
-import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.CorridorType;
-import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.HeatingType;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexCreateResponse;
 import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
