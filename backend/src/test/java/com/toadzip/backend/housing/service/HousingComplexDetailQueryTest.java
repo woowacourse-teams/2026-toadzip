@@ -152,6 +152,46 @@ class HousingComplexDetailQueryTest {
     }
 
     @Test
+    void 상세의_금액_범위는_현재_공급조건이_있는_주택형은_그_금액을_없는_주택형은_기본_임대조건을_쓴다() {
+        when(detailRepository.findHousingTypes(COMPLEX_ID)).thenReturn(List.of(
+                pricedHousingType(101L, 1_000L, 10L), pricedHousingType(102L, 50_000_000L, 500_000L)));
+        conditions = List.of(
+                pricedCondition(101L, 401L, "30000000.00", "300000.00"),
+                pricedCondition(101L, 402L, "20000000.00", "200000.00"),
+                pricedCondition(101L, 403L, null, "400000.00"));
+
+        HousingComplexDetailResponse response = getExistingComplex();
+
+        assertAll(
+                () -> assertEquals(20_000_000L, response.depositMin()),
+                () -> assertEquals(50_000_000L, response.depositMax()),
+                () -> assertEquals(200_000L, response.monthlyRentMin()),
+                () -> assertEquals(500_000L, response.monthlyRentMax())
+        );
+    }
+
+    @Test
+    void 현재_공급조건이_없으면_상세의_금액_범위는_기본_임대조건이고_금액이_없으면_null이다() {
+        when(detailRepository.findHousingTypes(COMPLEX_ID)).thenReturn(List.of(
+                pricedHousingType(101L, 1_000L, 10L), pricedHousingType(102L, null, null)));
+        conditions = List.of();
+        HousingComplexDetailResponse basicOnly = getExistingComplex();
+        when(detailRepository.findHousingTypes(COMPLEX_ID)).thenReturn(List.of(pricedHousingType(102L, null, null)));
+        HousingComplexDetailResponse unpriced = getExistingComplex();
+
+        assertAll(
+                () -> assertEquals(1_000L, basicOnly.depositMin()),
+                () -> assertEquals(1_000L, basicOnly.depositMax()),
+                () -> assertEquals(10L, basicOnly.monthlyRentMin()),
+                () -> assertEquals(10L, basicOnly.monthlyRentMax()),
+                () -> assertNull(unpriced.depositMin()),
+                () -> assertNull(unpriced.depositMax()),
+                () -> assertNull(unpriced.monthlyRentMin()),
+                () -> assertNull(unpriced.monthlyRentMax())
+        );
+    }
+
+    @Test
     void 저장_이미지가_null이면_빈_이미지_목록과_nullable_기본정보를_반환한다() {
         stubDetail(new ComplexDetailRow(
                 COMPLEX_ID,
@@ -171,8 +211,7 @@ class HousingComplexDetailQueryTest {
                 "STAIR",
                 null,
                 100,
-                80,
-                null, null, null, null
+                80
         ));
 
         HousingComplexDetailResponse response = getExistingComplex();
@@ -203,8 +242,7 @@ class HousingComplexDetailQueryTest {
                 null,
                 null,
                 100,
-                80,
-                null, null, null, null
+                80
         ));
         when(detailRepository.findHousingTypes(COMPLEX_ID)).thenReturn(List.of(new HousingTypeDetailRow(
                 101L,
@@ -339,8 +377,7 @@ class HousingComplexDetailQueryTest {
                 row.corridorType(),
                 row.moveOutCountLastYear(),
                 row.totalHouseholdCount(),
-                row.totalParkingCount(),
-                row.depositMin(), row.depositMax(), row.monthlyRentMin(), row.monthlyRentMax()
+                row.totalParkingCount()
         ));
 
         assertThrows(IllegalStateException.class, () -> service.getComplex(COMPLEX_ID));
@@ -467,9 +504,20 @@ class HousingComplexDetailQueryTest {
                 corridorType,
                 7,
                 100,
-                80,
-                null, null, null, null
+                80
         );
+    }
+
+    private HousingTypeDetailRow pricedHousingType(long id, Long basicDeposit, Long basicMonthlyRent) {
+        return new HousingTypeDetailRow(id, "주택형 " + id, new BigDecimal("36.12"), null, null, false, null, null,
+                basicDeposit, basicMonthlyRent, basicDeposit == null ? null : Instant.parse("2026-08-01T00:00:00Z"),
+                basicDeposit == null ? null : "MYHOME", null);
+    }
+
+    private CurrentSupplyConditionRow pricedCondition(long housingTypeId, long cellId, String deposit,
+            String monthlyRent) {
+        return new CurrentSupplyConditionRow(201L, 301L, housingTypeId, cellId, "대상 " + cellId,
+                deposit == null ? null : new BigDecimal(deposit), new BigDecimal(monthlyRent), null, TODAY, true);
     }
 
     private List<Long> housingTypeIds(HousingComplexDetailResponse response) {

@@ -52,18 +52,9 @@ class ComplexDetailQueryRepositoryTest {
     }
 
     @Test
-    void 단지의_주택형을_ID_오름차순으로_조회한다() {
+    void 단지의_주택형을_전용면적_오름차순으로_면적이_같으면_ID_오름차순으로_조회한다() {
         HousingComplex complex = persistComplex("주택형 단지", null);
-        HousingType first = persistHousingType(
-                complex,
-                "36A",
-                "36.12",
-                null,
-                "https://example.com/36a.png",
-                false,
-                null
-        );
-        HousingType second = persistHousingType(
+        HousingType large = persistHousingType(
                 complex,
                 "44B",
                 "44.87",
@@ -72,13 +63,31 @@ class ComplexDetailQueryRepositoryTest {
                 true,
                 "123456"
         );
+        HousingType small = persistHousingType(
+                complex,
+                "36A",
+                "36.12",
+                null,
+                "https://example.com/36a.png",
+                false,
+                null
+        );
+        HousingType sameAreaLater = persistHousingType(
+                complex,
+                "36B",
+                "36.12",
+                null,
+                "https://example.com/36b.png",
+                false,
+                null
+        );
         entityManager.flush();
 
         List<HousingTypeDetailRow> rows = repository.findHousingTypes(complex.getId());
 
         assertEquals(List.of(
                 new HousingTypeDetailRow(
-                        first.getId(),
+                        small.getId(),
                         "36A",
                         new BigDecimal("36.1200"),
                         null,
@@ -88,7 +97,17 @@ class ComplexDetailQueryRepositoryTest {
                         50, null, null, null, null, null
                 ),
                 new HousingTypeDetailRow(
-                        second.getId(),
+                        sameAreaLater.getId(),
+                        "36B",
+                        new BigDecimal("36.1200"),
+                        null,
+                        "https://example.com/36b.png",
+                        false,
+                        null,
+                        50, null, null, null, null, null
+                ),
+                new HousingTypeDetailRow(
+                        large.getId(),
                         "44B",
                         new BigDecimal("44.8700"),
                         new BigDecimal("51.1000"),
@@ -211,8 +230,7 @@ class ComplexDetailQueryRepositoryTest {
                 "계단식",
                 7,
                 100,
-                80,
-                null, null, null, null
+                80
         );
     }
 

@@ -206,6 +206,7 @@ describe('HousingComplexDetailPanel', () => {
     expect(factValue(firstPanel, '기본 월 임대료').getByText('18만 5,500원')).toBeInTheDocument()
     expect(within(firstPanel).getByRole('link', { name: '마이홈' })).toHaveAttribute('href', 'https://www.myhome.go.kr/rental/101')
     expect(within(firstPanel).getByText('2026.10.10')).toHaveAttribute('datetime', '2026-10-09T18:30:00Z')
+    expect(within(firstPanel).queryByRole('heading', { name: '현재 공급 조건' })).not.toBeInTheDocument()
 
     fireEvent.click(within(panel).getByRole('tab', { name: '44B' }))
     const secondPanel = within(panel).getByRole('tabpanel', { name: '44B' })
@@ -214,22 +215,24 @@ describe('HousingComplexDetailPanel', () => {
     expect(within(secondPanel).getByRole('link', { name: '마이홈' })).toHaveAttribute('href', 'https://www.myhome.go.kr/rental/102')
   })
 
-  it('기본 조건과 공고 공급 조건의 금액을 별도 행으로 표시하고 누락 금액을 섞어 채우지 않는다', () => {
+  it('현재 공급 조건이 있는 주택형은 기본 임대조건을 표와 상세에서 빼고 누락 금액을 기본값으로 채우지 않는다', () => {
     const { panel } = renderPanel(detailWith({ housingTypes: [{
       ...BASE_DETAIL.housingTypes[0],
-      basicRentalCondition: { deposit: 42_000_000, monthlyRent: 185_500, source: 'MYHOME', sourceUrl: null, collectedAt: null },
+      basicRentalCondition: { deposit: 42_000_000, monthlyRent: 185_500, source: 'ANNOUNCEMENT', sourceUrl: null, collectedAt: '2026-08-20T00:00:00Z' },
       currentSupplyConditions: [{ target: '청년', deposit: null, monthlyRent: 200_000, convertibleDeposit: null, postedDate: null }],
     }] }))
     const table = within(panel).getByRole('table', { name: '주택형별 임대조건 비교' })
-    const basicRow = within(table).getByText('기본 임대조건').closest('tr')!
-    expect(within(basicRow).getByText('4,200만원')).toBeInTheDocument()
-    expect(within(basicRow).getByText('18만 5,500원')).toBeInTheDocument()
+    expect(within(table).queryByText('기본 임대조건')).not.toBeInTheDocument()
+    expect(table).not.toHaveTextContent('4,200만원')
     const currentRow = within(table).getByText('청년').closest('tr')!
     expect(within(currentRow).getByText('현재 공급')).toBeInTheDocument()
     expect(within(currentRow).getAllByRole('cell')[1]).toHaveTextContent(/^-$/)
     expect(within(currentRow).getByText('20만원')).toBeInTheDocument()
-    expect(within(table).getByRole('rowheader', { name: '36A' })).toHaveAttribute('rowspan', '2')
-    expect(within(panel).getByRole('table', { name: '36A 청년 현재 공급 조건' })).not.toHaveTextContent('4,200만원')
+    expect(within(table).getByRole('rowheader', { name: '36A' })).toHaveAttribute('rowspan', '1')
+    const typePanel = within(panel).getByRole('tabpanel', { name: '36A' })
+    expect(within(typePanel).queryByText(/기본 임대조건|기본 보증금|기본 월 임대료|공고문|공고일/)).not.toBeInTheDocument()
+    expect(typePanel).not.toHaveTextContent('4,200만원')
+    expect(within(typePanel).getByRole('heading', { name: '현재 공급 조건' })).toBeInTheDocument()
     expect(within(within(panel).getByRole('table', { name: '36A 청년 현재 공급 조건' }))
       .getAllByRole('cell', { name: '-' })).toHaveLength(2)
   })
@@ -237,16 +240,19 @@ describe('HousingComplexDetailPanel', () => {
   it('임대조건 행마다 값의 업데이트일을 표시하고 표 아래에 출처와 기준 시점을 안내한다', () => {
     const { panel } = renderPanel(detailWith({ housingTypes: [{
       ...BASE_DETAIL.housingTypes[0],
-      basicRentalCondition: { deposit: 42_000_000, monthlyRent: 185_500, source: 'MYHOME', sourceUrl: null, collectedAt: '2026-10-09T18:30:00Z' },
       currentSupplyConditions: [
         { target: '청년', deposit: 50_000_000, monthlyRent: 200_000, convertibleDeposit: null, postedDate: '2026-08-20' },
         { target: '대학생', deposit: 40_000_000, monthlyRent: 220_000, convertibleDeposit: null, postedDate: null },
       ],
+    }, {
+      ...BASE_DETAIL.housingTypes[1],
+      basicRentalCondition: { deposit: 42_000_000, monthlyRent: 185_500, source: 'MYHOME', sourceUrl: null, collectedAt: '2026-10-09T18:30:00Z' },
     }] }))
     const table = within(panel).getByRole('table', { name: '주택형별 임대조건 비교' })
     const headers = within(table).getAllByRole('columnheader')
     expect(headers.at(-1)).toHaveTextContent('업데이트일')
     const basicRow = within(table).getByText('기본 임대조건').closest('tr')!
+    expect(within(basicRow).getByRole('rowheader', { name: '44B' })).toBeInTheDocument()
     expect(within(basicRow).getByText('26.10.10')).toHaveAttribute('datetime', '2026-10-09T18:30:00Z')
     const currentRow = within(table).getByText('청년').closest('tr')!
     expect(within(currentRow).getByText('26.08.20')).toHaveAttribute('datetime', '2026-08-20')
@@ -259,6 +265,7 @@ describe('HousingComplexDetailPanel', () => {
   it.each([null, 'javascript:alert(1)'])('출처 주소 %s는 링크로 만들지 않고 잘못된 수집일은 표시하지 않는다', (sourceUrl) => {
     const { panel } = renderPanel(detailWith({ housingTypes: [{
       ...BASE_DETAIL.housingTypes[0],
+      currentSupplyConditions: [],
       basicRentalCondition: { deposit: null, monthlyRent: 0, source: 'MYHOME', sourceUrl, collectedAt: 'invalid' },
     }] }))
     const typePanel = within(panel).getByRole('tabpanel', { name: '36A' })
@@ -268,9 +275,10 @@ describe('HousingComplexDetailPanel', () => {
     expect(factValue(typePanel, '기본 월 임대료').getByText('0원')).toBeInTheDocument()
   })
 
-  it('PDF 보정이 공고 값으로 바꾼 기본 임대조건은 출처를 공고문, 날짜를 공고일로 보여 준다', () => {
+  it('공고가 끝나 현재 공급이 없으면 PDF 보정이 공고 값으로 바꾼 기본 임대조건을 출처 공고문, 날짜 공고일로 보여 준다', () => {
     const { panel } = renderPanel(detailWith({ housingTypes: [{
       ...BASE_DETAIL.housingTypes[0],
+      currentSupplyConditions: [],
       basicRentalCondition: { deposit: 8_100_000, monthlyRent: 156_230, source: 'ANNOUNCEMENT', sourceUrl: null, collectedAt: '2026-10-20T15:00:00Z' },
     }] }))
     const typePanel = within(panel).getByRole('tabpanel', { name: '36A' })

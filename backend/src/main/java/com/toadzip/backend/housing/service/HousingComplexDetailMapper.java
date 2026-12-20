@@ -6,10 +6,14 @@ import com.toadzip.backend.housing.query.domain.AnnouncementDDay;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 import com.toadzip.backend.housing.dto.response.CurrentAnnouncementResponse;
@@ -52,6 +56,11 @@ class HousingComplexDetailMapper {
                 supplyConditions
         );
         Map<Long, List<String>> targetsByAnnouncement = groupAnnouncementTargets(announcementTargets);
+        List<HousingTypeDetailResponse> types = toHousingTypes(housingTypes, conditionsByHousingType);
+        AmountRange deposit = currentAmountRange(types, CurrentSupplyConditionResponse::deposit,
+                BasicRentalConditionResponse::deposit);
+        AmountRange monthlyRent = currentAmountRange(types, CurrentSupplyConditionResponse::monthlyRent,
+                BasicRentalConditionResponse::monthlyRent);
         return new HousingComplexDetailResponse(
                 complex.complexId(),
                 complex.name(),
@@ -66,13 +75,13 @@ class HousingComplexDetailMapper {
                 complex.moveOutCountLastYear(),
                 complex.totalHouseholdCount(),
                 complex.totalParkingCount(),
-                complex.depositMin(),
-                complex.depositMax(),
-                complex.monthlyRentMin(),
-                complex.monthlyRentMax(),
+                deposit.min(),
+                deposit.max(),
+                monthlyRent.min(),
+                monthlyRent.max(),
                 toImages(complex.imageUrl()),
                 null,
-                toHousingTypes(housingTypes, conditionsByHousingType),
+                types,
                 toAnnouncements(announcements, targetsByAnnouncement, unconfirmedAnnouncementIds, today)
         );
     }
@@ -126,6 +135,39 @@ class HousingComplexDetailMapper {
             return List.of();
         }
         return List.of(imageUrl);
+    }
+
+    /**
+     * 단지의 금액 범위. 현재 공급조건이 있는 주택형은 그 조건들의 금액, 없는 주택형은 기본 임대조건이 지금 금액이다. 목록·지도의 금액
+     * 범위와 금액 필터({@code HousingTypePriceSql})와 같은 기준이다.
+     */
+    private AmountRange currentAmountRange(
+            List<HousingTypeDetailResponse> types,
+            Function<CurrentSupplyConditionResponse, Long> supplyAmount,
+            Function<BasicRentalConditionResponse, Long> basicAmount
+    ) {
+        List<Long> amounts = types.stream()
+                .flatMap(type -> currentAmounts(type, supplyAmount, basicAmount))
+                .filter(Objects::nonNull)
+                .toList();
+        if (amounts.isEmpty()) {
+            return new AmountRange(null, null);
+        }
+        return new AmountRange(Collections.min(amounts), Collections.max(amounts));
+    }
+
+    private Stream<Long> currentAmounts(
+            HousingTypeDetailResponse type,
+            Function<CurrentSupplyConditionResponse, Long> supplyAmount,
+            Function<BasicRentalConditionResponse, Long> basicAmount
+    ) {
+        if (type.currentSupplyConditions().isEmpty()) {
+            return Stream.ofNullable(type.basicRentalCondition()).map(basicAmount);
+        }
+        return type.currentSupplyConditions().stream().map(supplyAmount);
+    }
+
+    private record AmountRange(Long min, Long max) {
     }
 
     private List<HousingTypeDetailResponse> toHousingTypes(

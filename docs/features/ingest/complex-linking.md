@@ -91,8 +91,9 @@
 
 - `housing_types`의 `basic_deposit`, `basic_monthly_rent`, `rental_condition_collected_at`은 주택형의 기본 임대조건이고, `rental_condition_source`가 출처다. 마이홈 단지 정제가 채운 값은 `MYHOME`(해당 마이홈 원천 행의 값, 날짜는 수집 시각), PDF 보정이 공고 값으로 바꾼 값은 `ANNOUNCEMENT`(날짜는 공고 게시일)다. 마이홈 재정제는 `ANNOUNCEMENT` 조건을 덮지 않는다(마이그레이션 `V20261102_03`이 기존 값을 `MYHOME`으로 옮겼다). 보증금과 월 임대료는 원 단위이며 0은 보존한다. 미제공·음수 금액은 null이고 수집시각이 없는 과거 원천은 기본 임대조건을 제공하지 않는다.
 - 마이그레이션 `V20261008_02`은 주택형의 원천키가 정확히 일치하고 같은 키의 금액이 충돌하지 않는 경우만 기존 데이터를 채운다. 면적이나 이름만으로 금액을 복사하지 않는다. 이후 마이홈 재정제가 변경된 금액과 수집시각을 갱신한다.
-- 공개 단지 상세 `housingTypes[].basicRentalCondition`은 `deposit`, `monthlyRent`, `source`(`MYHOME` 또는 `ANNOUNCEMENT`), `sourceUrl`, `collectedAt`을 제공한다. `ANNOUNCEMENT`면 `sourceUrl`은 null이고 `collectedAt`은 그 금액을 반영했거나 같은 금액을 다시 낸 가장 최근 공고의 게시일이다. 금액이 없는 공고는 날짜를 바꾸지 않는다. 공고별 `currentSupplyConditions`와 별도 필드로 응답하며, `currentSupplyConditions[]`는 조건을 낸 공고의 게시일 `postedDate`(`YYYY-MM-DD`)를 함께 제공한다. 단지의 기존 금액 범위는 목록·지도의 요약값으로 유지한다.
+- 공개 단지 상세 `housingTypes[].basicRentalCondition`은 `deposit`, `monthlyRent`, `source`(`MYHOME` 또는 `ANNOUNCEMENT`), `sourceUrl`, `collectedAt`을 제공한다. `ANNOUNCEMENT`면 `sourceUrl`은 null이고 `collectedAt`은 그 금액을 반영했거나 같은 금액을 다시 낸 가장 최근 공고의 게시일이다. 금액이 없는 공고는 날짜를 바꾸지 않는다. 공고별 `currentSupplyConditions`와 별도 필드로 응답하며, `currentSupplyConditions[]`는 조건을 낸 공고의 게시일 `postedDate`(`YYYY-MM-DD`)를 함께 제공한다. 화면은 `currentSupplyConditions`가 있는 주택형의 `basicRentalCondition`을 보이지 않는다. 단지의 금액 범위는 [주택형 금액을 기준으로 조회](#주택형-금액을-기준으로-조회)의 지금 금액으로 계산한다.
 - `sourceUrl`은 각 주택형의 원천키에 있는 단지 번호와 공급유형으로 만든 마이홈 단지 상세 링크다. 통합 단지의 대표 번호를 공유하지 않는다. [전국 임대주택 검색폼](https://www.myhome.go.kr/hws/portal/sch/selectRentalHouseInfoListView.do)의 웹 코드(행복주택 `09`, 통합공공임대 `11`)를 사용하며 공고 API 코드와 구분한다. 제공되지 않은 `atchFileId`는 생략한다. 원천키나 공급유형을 확인할 수 없으면 URL만 null로 두고 금액·출처·수집시각은 유지한다.
+- 공개 단지 상세의 `housingTypes[]`는 전용면적 오름차순이고, 면적이 같으면 주택형 ID 오름차순이다.
 - 단지의 `totalHouseholdCount`와 `housingTypes[].totalHouseholdCount`를 구분한다. 후자는 기존 LH 보강에서 주택형 하나에 대응되는 경우만 저장한 값이다. 같은 면적의 여러 주택형에 LH 세대수를 중복 배분하지 않으며 null은 미제공이다.
 - 새 컬럼이 없던 과거 단지 통합 이력의 복구는 호환 처리한다. 새 컬럼을 포함하는 이후 이력에서는 기본 임대조건 변경도 후속 변경으로 감지하여 복구를 보류한다.
 
@@ -162,9 +163,14 @@ LH 임대 목록에는 같은 단지가 이름만 다른 묶음으로 두 번 �
 ### 주택형 금액을 기준으로 조회
 
 마이홈 기본 보증금·월세의 저장 기준은 `housing_types`의 `BasicRentalCondition`이다.
-목록·지도·단지 상세의 금액 범위는 해당 단지 주택형의 MIN/MAX를 계산한 요약값이다.
-가격과 면적을 함께 검색하면 **같은 주택형 하나**가 모든 조건을 만족해야 한다.
-기본 금액이 없는 주택형을 공고 모집 금액으로 대신 채우지 않는다. 확인된 0원은 값으로 보존한다.
+주택형의 지금 금액은 현재 공고가 낸 공급조건이 있으면 그 조건들의 금액이고, 없으면 기본 임대조건이다. 현재 공급조건은
+단지 상세의 `currentSupplyConditions`와 같은 기준이다: 공급표를 확정한 공개 공고 중 후속 공고가 없고 취소공고가 아니며 그 단지에서
+접수가 끝나지 않은 공고의, 제외하지 않은 공급행 가운데 그 단지 주택형에 이어진 행의 임대조건이다. 공급조건이 있는 주택형의 기본
+임대조건은 그 공고에서 온 같은 값이거나 그 전의 기준값이라 쓰지 않으며, 공고 접수가 끝나면 다시 기본 임대조건을 쓴다.
+목록·지도·단지 상세의 금액 범위와 보증금순·월세순 정렬은 해당 단지 주택형의 지금 금액의 MIN/MAX를 계산한 요약값이다.
+가격과 면적을 함께 검색하면 **같은 주택형 하나의 지금 금액 한 건**(공급조건 하나 또는 기본 임대조건)이 모든 조건을 만족해야 한다.
+공급조건에 없는 금액을 기본 임대조건으로 채우지 않는다. 확인된 0원은 값으로 보존한다.
+SQL 기준은 `HousingTypePriceSql` 한 곳에 두고, 단지 상세와 같은 답을 내는지는 `ComplexCurrentSuppliesIntegrationTest`가 확인한다.
 
 `housing_complexes`의 과거 금액 컬럼과 merge snapshot은 이전 이력 복원 호환을 위해 남아 있다.
 현재 매핑·병합은 이 금액을 새로 쓰지 않고 제품 조회도 읽지 않는다. 컬럼을 물리적으로 삭제한 것은 아니다.
