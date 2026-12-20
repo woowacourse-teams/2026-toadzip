@@ -122,7 +122,7 @@ PDF 추출(`POST /api/admin/announcements/{id}/pdf-extractions`, 공고 첨부�
 - 미확정 공고(`releaseStatus=UNCONFIRMED`, LH·SH·GH 원천 공고)는 이 경로에서 관리자가 `publish: true`(선택, 기본 false)를 보낼 때만 공개한다. 주택형이 미리 단지에 연결돼 있어도 요청하지 않으면 공개하지 않는다. 요청하면 미리보기가 적용 뒤 공급표에 삭제되지 않은 단지에 연결된 주택형이 있는지 확인해 없으면 400으로 거절하고, 응답 `publishes`와 확인 토큰에 공개 여부를 담는다. 다른 변경이 없어도 공개만 적용할 수 있다. 적용은 같은 트랜잭션에서 단지 연결을 다시 확인한 뒤 공개하고 신규 공고 알림을 한 번 쌓으며, 이미 공개된 공고는 다시 쌓지 않는다. 관리자 공고 수정(`PUT /api/admin/announcements/{id}`)은 공개 상태를 바꾸지 않는다.
 - 전체 스냅샷과 미리보기 토큰에 공급 보정의 후보 검증 토큰까지 포함한다. 동시 변경·이미 적용한 요청은 409다. 저장 응답이 불분명하면 최신 작업실을 조회한 뒤 다시 비교하며 자동 재적용하지 않는다.
 - 일반 일정·첨부의 `admin_modified`는 `V20261019_09`에서 추가한다. 관리자 보정 행은 이후 원천값 덮어쓰기와 오래된 원천 행 정리에서 보호한다.
-- 입력 형식과 운영 절차: [공고 JSON 가져오기](announcement-import.md). 주요 검증: `AnnouncementJsonCorrectionIntegrationTest`, `AnnouncementJsonCorrectionRollbackIntegrationTest`, `AnnouncementChildProtectionMigrationTest`, `VerifiedAnnouncementEnrichmentIntegrationTest`.
+- 입력 형식과 운영 절차: [공고 JSON 가져오기](announcement-import.md). 주요 검증: `AnnouncementJsonCorrectionIntegrationTest`, `AnnouncementJsonCorrectionRollbackIntegrationTest`, `VerifiedAnnouncementEnrichmentIntegrationTest`.
 
 PDF 보정의 미확정 공고는 접수 시작일·접수 종료일·당첨자 발표일과 공급·모집 유형을 함께 채우고 주택형을 단지에 연결해야 저장된다. 날짜는 `접수처·기본정보`, 유형은 `공개 전 확인`에서 정한다. 관리자 화면은 미확정 공고의 보정에 항상 공개 요청(`publish: true`)을 함께 보내므로, 보정을 적용하면 공고와 신청자격이 함께 공개되고 신규 공고 알림이 쌓인다. 신청자격을 함께 공개하지 못하면 공고도 공개하지 않고 이유를 보이며, 관리자가 '신청자격 없이 공개'를 고를 때만 공고만 공개한다. 미리보기 뒤 유형을 바꾸면 미리보기를 다시 받아야 한다.
 
