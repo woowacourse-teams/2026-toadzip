@@ -398,14 +398,15 @@ button.statusBadge:hover { text-decoration:underline; text-underline-offset:2px;
 .page .stComplex > header h3 { margin:0; font-size:var(--admin-text-body); }
 .page .stComplex > header p { margin:0; color:var(--ds-color-label); font-size:var(--admin-text-meta); }
 /* 표가 최소 폭보다 좁아질 때만 가로로 스크롤한다. 스크롤 상자는 창을 잘라 내므로 그때는 열린 창이 들어갈 자리를 아래에 둔다. */
-@container (max-width:575px) { .stScroll { overflow-x:auto; } .stScroll .st thead th { position:static; } .stScroll:has(.stPop, .stDetail) { padding-bottom:max(440px, calc(var(--type-height) + 4px)); } }
-@container (max-width:671px) { .stScroll[data-reserve] { overflow-x:auto; } .stScroll[data-reserve] .st thead th { position:static; } .stScroll[data-reserve]:has(.stPop, .stDetail) { padding-bottom:max(440px, calc(var(--type-height) + 4px)); } }
-@container (max-width:683px) { .stScroll[data-converted] { overflow-x:auto; } .stScroll[data-converted] .st thead th { position:static; } .stScroll[data-converted]:has(.stPop, .stDetail) { padding-bottom:max(440px, calc(var(--type-height) + 4px)); } }
-@container (max-width:779px) { .stScroll[data-reserve][data-converted] { overflow-x:auto; } .stScroll[data-reserve][data-converted] .st thead th { position:static; } .stScroll[data-reserve][data-converted]:has(.stPop, .stDetail) { padding-bottom:max(440px, calc(var(--type-height) + 4px)); } }
-.st { --st-counts:1; --st-moneys:2; --st-min:calc(264px + 96px * var(--st-counts) + 108px * var(--st-moneys)); width:100%; min-width:var(--st-min); border-collapse:collapse; table-layout:fixed; font-size:var(--admin-text-meta); font-variant-numeric:tabular-nums; }
+@container (max-width:679px) { .stScroll { overflow-x:auto; } .stScroll .st thead th { position:static; } .stScroll:has(.stPop, .stDetail) { padding-bottom:max(440px, calc(var(--type-height) + 4px)); } }
+@container (max-width:775px) { .stScroll[data-reserve] { overflow-x:auto; } .stScroll[data-reserve] .st thead th { position:static; } .stScroll[data-reserve]:has(.stPop, .stDetail) { padding-bottom:max(440px, calc(var(--type-height) + 4px)); } }
+@container (max-width:787px) { .stScroll[data-converted] { overflow-x:auto; } .stScroll[data-converted] .st thead th { position:static; } .stScroll[data-converted]:has(.stPop, .stDetail) { padding-bottom:max(440px, calc(var(--type-height) + 4px)); } }
+@container (max-width:883px) { .stScroll[data-reserve][data-converted] { overflow-x:auto; } .stScroll[data-reserve][data-converted] .st thead th { position:static; } .stScroll[data-reserve][data-converted]:has(.stPop, .stDetail) { padding-bottom:max(440px, calc(var(--type-height) + 4px)); } }
+.st { --st-counts:1; --st-moneys:2; --st-min:calc(368px + 96px * var(--st-counts) + 108px * var(--st-moneys)); width:100%; min-width:var(--st-min); border-collapse:collapse; table-layout:fixed; font-size:var(--admin-text-meta); font-variant-numeric:tabular-nums; }
 .stScroll[data-reserve] .st { --st-counts:2; }
 .stScroll[data-converted] .st { --st-moneys:3; }
-.stColType { width:120px; }
+.stColType { width:176px; }
+.stColManage { width:48px; }
 .stColCount { width:96px; }
 .stColMoney { width:108px; }
 /* 표가 길어도 어느 열인지 보이게 열 머리를 고정 막대 아래에 붙인다. 가로로 스크롤하는 좁은 폭에서는 붙지 않는다. */
@@ -428,15 +429,17 @@ button.statusBadge:hover { text-decoration:underline; text-underline-offset:2px;
 .stTarget:not(:hover, :focus-within) .stChips[data-same-name] { visibility:hidden; }
 .stQuote { padding:var(--ds-space-2); border-radius:var(--admin-radius-control); background:var(--ds-color-surface-subtle); font-size:var(--admin-text-label); line-height:1.6; }
 .page .stQuote p { margin:0; }
-.stTypeHead { display:flex; align-items:flex-start; justify-content:space-between; gap:4px; }
-.stTypeHead > :first-child { min-width:0; }
-/* 주택형 삭제는 늘 보이되 조용하게 두고, 올리거나 초점이 가면 위험색으로 바꾼다. */
-.page .stDelete { all:unset; flex:none; display:inline-flex; align-items:center; justify-content:center; width:var(--admin-control-height-sm); height:var(--admin-control-height-sm); border-radius:var(--admin-radius-control); color:var(--pdf-quiet-text); cursor:pointer; }
-.page .stDelete svg { width:16px; height:16px; }
-.page .stDelete:hover, .page .stDelete:focus-visible { color:var(--ds-color-error-text); background:var(--ds-color-error-container); }
-.page .stDelete:focus-visible { outline:2px solid currentColor; outline-offset:1px; }
-.stTypeName { display:block; min-height:var(--admin-control-height-sm); font-size:var(--admin-text-body); line-height:var(--admin-control-height-sm); overflow-wrap:anywhere; }
-.page .stToggle { all:unset; display:flex; align-items:center; gap:2px; min-height:var(--admin-control-height-sm); margin-left:-4px; border-radius:var(--admin-radius-control); font-size:var(--admin-text-body); cursor:pointer; overflow-wrap:anywhere; }
+.stTypeHead { display:flex; align-items:flex-start; }
+.page .stTypeName, .page .stToggle, .page .stMore { all:unset; display:flex; align-items:center; min-height:var(--admin-control-height-sm); border-radius:var(--admin-radius-control); cursor:pointer; }
+.page .stTypeName { min-width:0; font-size:var(--admin-text-body); line-height:1.35; word-break:keep-all; overflow-wrap:anywhere; }
+.page .stTypeName:hover, .page .stTypeName[aria-expanded=true] { color:var(--ds-color-action); text-decoration:underline; }
+.page .stToggle { flex:none; justify-content:center; width:24px; margin-left:-6px; }
+.stNew { margin-left:var(--ds-space-2); padding:2px var(--ds-space-1); border-radius:var(--admin-radius-control); background:var(--ds-color-surface-subtle); }
+.st thead th:last-child, .st tbody .stManage { padding-inline:var(--ds-space-1); text-align:center; }
+.page .stMore { justify-content:center; width:100%; font-size:var(--admin-text-body); }
+.page .stMore:hover, .page .stMore[aria-expanded=true] { background:var(--ds-color-surface-subtle); }
+.stManage .stPop { left:auto; right:0; top:var(--admin-control-height-sm); width:max-content; }
+.page .stManage .stDelete { color:var(--ds-color-error-text); }
 .stToggle svg { flex:none; transition:transform 120ms ease-out; }
 .stToggle[aria-expanded=true] svg { transform:rotate(90deg); }
 @media(prefers-reduced-motion:reduce) { .stToggle svg { transition:none; } }
@@ -480,12 +483,12 @@ button.statusBadge:hover { text-decoration:underline; text-underline-offset:2px;
 :is(.stLink,.stMixed) strong { font-weight:var(--admin-weight-medium); }
 /* 접힌 줄의 수도 입력칸 글과 같은 높이에 놓는다. */
 .stMixed strong { line-height:var(--admin-control-height-sm); }
-.page :is(.stToggle,.stTextButton,.stSummaryButton,.stChips,.stCaption,.stLink,.stMixed):focus-visible { outline:2px solid var(--ds-color-action); outline-offset:2px; }
+.page :is(.stTypeName,.stMore,.stToggle,.stTextButton,.stSummaryButton,.stChips,.stCaption,.stLink,.stMixed):focus-visible { outline:2px solid var(--ds-color-action); outline-offset:2px; }
 /* 칸에서 여는 창. 수를 함께 쓰는 칸을 고르는 창은 바뀌는 수 열을 가리지 않게 왼쪽으로 연다. */
 .stPop, .stNote, .stDetail { position:absolute; z-index:4; box-sizing:border-box; border:1px solid var(--ds-color-border-base); border-radius:var(--admin-radius-control); background:var(--ds-color-surface); box-shadow:var(--admin-shadow-overlay); text-align:left; font-weight:400; }
 .stPop { top:calc(100% + 2px); left:0; display:grid; gap:var(--ds-space-2); width:min(360px, calc(100cqw - 150px)); padding:var(--ds-space-3); }
 /* 수 열 왼쪽(주택형·공급대상 열 위)에 연다. 폭은 그 두 열을 넘지 않게 해 표 밖으로 나가지 않는다. */
-.stPop[data-side=left] { top:0; left:auto; right:calc(100% + 4px); width:min(400px, calc(max(100cqw, var(--st-min)) - 96px * var(--st-counts) - 108px * var(--st-moneys) - 8px)); }
+.stPop[data-side=left] { top:0; left:auto; right:calc(100% + 4px); width:min(400px, calc(max(100cqw, var(--st-min)) - 96px * var(--st-counts) - 108px * var(--st-moneys) - 56px)); }
 .stPop > header, .typeDetail > header { display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3); }
 .page :is(.stPop,.stNote) p { margin:0; }
 .stNote { top:calc(100% - 2px); right:0; display:grid; gap:var(--ds-space-1); width:max-content; max-width:min(320px, 80cqw); padding:var(--ds-space-2) var(--ds-space-3); border-color:transparent; background:var(--ds-color-status-applying-surface); font-size:var(--admin-text-label); line-height:1.6; }

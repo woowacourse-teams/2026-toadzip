@@ -94,7 +94,9 @@ async function open(text = JSON.stringify(fixtures.hansville.extraction)) {
 /** 표의 주택형 칸에서 그 주택형(1부터)의 값 창을 연다. 이미 열려 있으면 그대로 둔다. */
 function openTypeValues(row: number) {
   if (screen.queryByRole('region', { name: `주택형 ${row} 값` })) return
-  fireEvent.click(document.querySelector(`[data-review-id="row:${row - 1}"]`)!.querySelector<HTMLButtonElement>('button[data-st-keep]')!)
+  const header = document.querySelector<HTMLElement>(`[data-review-id="row:${row - 1}"]`)!
+  fireEvent.click(within(header).getByRole('button', { name: /주택형 값$/ }))
+  fireEvent.click(screen.getByRole('button', { name: '검토표 보기' }))
 }
 /** 그 칸을 직접 입력으로 바꾼다. 주택형 값은 값 창을 먼저 열고, 지금 값과 같아 접혀 있으면 같은 값 칸을 펼친다. */
 function manual(scope: string, label: string) {
@@ -371,6 +373,7 @@ it('검토표에서 고친 것은 하단 되돌리기·Ctrl+Z로 되돌리고, �
   const before = names(), first = before[0]!
   const undo = () => screen.getByRole('button', { name: /^되돌리기/ })
   expect(undo()).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: `${first} 관리` }))
   fireEvent.click(screen.getByRole('button', { name: `${first} 삭제` }))
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '삭제' }))
   await waitFor(() => expect(names()).toEqual(before.slice(1)))
@@ -1007,8 +1010,8 @@ it('단지를 정하지 않은 주택형 칸은 저장하려면 단지를 정해
   // 이 공고의 주택형은 모두 새로 더할 행이라 단지를 아직 정하지 않았다.
   for (const header of headers) expect(header).toHaveTextContent('단지를 정해야 저장됩니다')
   // 확인할 것이 남은 주택형만 버튼 이름으로 알린다.
-  expect(headers.map(header => within(header).getByRole('button', { name: /^(주택형 값|주택형명 확인)/ }).getAttribute('aria-label') ?? within(header).getByRole('button', { name: /^(주택형 값|주택형명 확인)/ }).textContent)).toEqual(
-    ['주택형 값', '주택형 값', '주택형명 확인', '주택형 값', '주택형 값', '주택형 값', '주택형명 확인'])
+  expect(headers.map(header => !!within(header).queryByRole('button', { name: '주택형명 확인' }))).toEqual(
+    [false, false, true, false, false, false, true])
   fireEvent.click(within(screen.getByRole('group', { name: '검토 항목 필터' })).getByRole('button', { name: /^확인 필요/ }))
   fireEvent.click(screen.getByRole('button', { name: /^미해결 \d+개/ }))
   // 단지 정하기는 확인 필요 필터에서도 보이므로 필터를 끄지 않는다.
