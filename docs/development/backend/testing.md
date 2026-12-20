@@ -84,6 +84,9 @@ LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_TEST_CONTEXT_CACHE=DEBUG \
 
 - JPA·JDBC slice는 `@AutoConfigureTestDatabase(replace = NONE)`으로 실제 PostgreSQL을 사용한다.
 - SQL 마이그레이션은 `@JdbcTest`와 `@Transactional(propagation = NOT_SUPPORTED)`를 사용하고, 직접 만든 임시 스키마를 `finally`에서 정리한다.
+- 운영에 적용된 마이그레이션은 CI의 Flyway 검사가 수정을 막으므로, 그 SQL만 실행해 결과를 확인하는 테스트는 더 실패할 수 없다.
+  이런 일회성 테스트는 해당 마이그레이션이 `main`에 병합되어 운영에 적용된 뒤 지운다.
+  운영 코드의 enum·SQL 상수를 제약과 대조하는 테스트와 최신 버전까지 올려 스키마를 확인하는 테스트는 코드가 바뀌면 실패할 수 있으므로 남긴다.
 - `PostgresTestDatabases`가 JVM당 PostgreSQL 17 컨테이너 두 개(기본 DB·공유 DB)를 한 번만 기동한다.
   Spring 컨텍스트가 닫혀도 컨테이너는 유지하며, JVM 종료 후 Testcontainers의 Ryuk이 정리한다.
   작은 fixture에서 컴파일 비용이 큰 JIT는 테스트 DB에서 끈다. 운영 쿼리 성능은 운영에 맞는 설정·데이터로 별도 측정한다.
@@ -115,7 +118,7 @@ LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_TEST_CONTEXT_CACHE=DEBUG \
 - 옵션을 생략하면 전체를 실행하고, 새 테스트는 패키지에 따라 자동 포함된다. 분할 기준 변경 시 전체 실행과 두 분할의 테스트 목록을 비교해 누락·중복을 확인한다.
 - 환경 때문에 실행하지 못한 검사는 실패와 구분해 미검증으로 보고한다.
 
-- 존재하는 검사를 삭제하거나 완화해 통과시키지 않는다.
+- 존재하는 검사를 삭제하거나 완화해 통과시키지 않는다. 운영 적용이 끝난 마이그레이션의 일회성 테스트 정리는 [DB 격리](#db-격리)의 기준을 따른다.
 - 실제 명령이 다르면 Gradle task 목록에서 확인한 명령을 사용한다.
 
 완료는 현재 작업 트리에서 새로 얻은 증거로만 판정한다.
