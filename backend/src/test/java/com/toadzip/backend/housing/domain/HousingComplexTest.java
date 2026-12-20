@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,17 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class HousingComplexTest {
+
+    @Test
+    void 관리자가_고친_단지의_이름은_공고_단지명으로_바꾸지_않고_충돌로_거절한다() {
+        HousingComplex complex = createHousingComplex(validStringFields(), createAddress(), null, null, 0, 0);
+        complex.reviseByAdmin(createHousingComplex(validStringFields(), createAddress(), null, null, 0, 0), FIXED_NOW);
+        String before = complex.getName();
+
+        var rejected = assertThrows(AdminDataConflictException.class, () -> complex.renameFromAnnouncement("공고 단지명"));
+        assertEquals(AdminDataConflictException.class, rejected.getClass());
+        assertEquals(before, complex.getName());
+    }
 
     @Test
     void 미확인_세대수는_나중에_보완하거나_다시_비울_수_있다() {

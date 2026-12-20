@@ -11,6 +11,7 @@ import com.toadzip.backend.announcement.supply.dto.SupplySheetInput;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import com.toadzip.backend.announcement.supply.repository.SupplySheetViewQueryRepository;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeAreas;
@@ -120,7 +121,7 @@ final class SupplySheetRules {
                     : "name:" + type.complexName();
             Long complexId = linked.putIfAbsent(place, type.housingComplexId());
             if (complexId != null && !complexId.equals(type.housingComplexId())) {
-                throw new IllegalArgumentException(type.complexName() + " · " + type.name()
+                throw new AdminDataInvalidException(type.complexName() + " · " + type.name()
                         + ": 공고문의 한 단지에 속한 주택형은 같은 단지로 연결하세요.");
             }
         }
@@ -175,7 +176,7 @@ final class SupplySheetRules {
         for (var type : input) {
             if (type.id() == null) { continue; }
             if (!beforeById.containsKey(type.id()) || !claimed.add(type.id())) {
-                throw new IllegalArgumentException(type.name() + ": 이 공고에 없거나 두 번 보낸 주택형입니다. 최신 공급정보를 다시 불러오세요.");
+                throw new AdminDataInvalidException(type.name() + ": 이 공고에 없거나 두 번 보낸 주택형입니다. 최신 공급정보를 다시 불러오세요.");
             }
             ids.put(type.key(), type.id());
         }
@@ -191,7 +192,7 @@ final class SupplySheetRules {
         for (var type : input) {
             String place = type.announcementComplexId() != null ? "ac:" + type.announcementComplexId() : "name:" + type.complexName().strip();
             if (!naturalKeys.add(place + "\u0000" + type.name().strip())) {
-                throw new IllegalArgumentException(type.complexName().strip() + " · " + type.name().strip()
+                throw new AdminDataInvalidException(type.complexName().strip() + " · " + type.name().strip()
                         + ": 한 단지에서 주택형(신청형)은 하나입니다. 한 줄로 합치세요.");
             }
         }
@@ -212,7 +213,7 @@ final class SupplySheetRules {
         var category = type.category() != null ? type.category() : defaultCategory;
         Long announcementComplexId = type.announcementComplexId();
         if (announcementComplexId != null && !ownComplexes.containsKey(announcementComplexId)) {
-            throw new IllegalArgumentException(name + ": 이 공고의 공고 단지가 아닙니다.");
+            throw new AdminDataInvalidException(name + ": 이 공고의 공고 단지가 아닙니다.");
         }
         // 휴지통 단지는 새로 연결하지 못한다. 이미 연결된 주택형은 그대로 보내면 막지 않는다(다른 값을 저장할 수 있게).
         boolean keepsComplex = previous != null && type.housingComplexId() != null
@@ -221,7 +222,7 @@ final class SupplySheetRules {
         Long typeId = type.housingTypeId();
         var created = type.newHousingType();
         if (created != null && (complex == null || typeId != null)) {
-            throw new IllegalArgumentException("새 주택형을 만들 단지만 선택하세요. 기존 주택형과 함께 지정할 수 없습니다.");
+            throw new AdminDataInvalidException("새 주택형을 만들 단지만 선택하세요. 기존 주택형과 함께 지정할 수 없습니다.");
         }
         if (typeId != null) { existingType(typeId, complex); }
         if (announcementComplexId == null && previous == null && complex != null) {
@@ -302,14 +303,14 @@ final class SupplySheetRules {
         Map<String, SupplySheetView.Target> result = new LinkedHashMap<>();
         for (var target : input.targets()) {
             if (target.id() != null && !storedById.containsKey(target.id())) {
-                throw new IllegalArgumentException(target.label().strip() + ": 이 공고에 없는 공급대상입니다. 최신 공급정보를 다시 불러오세요.");
+                throw new AdminDataInvalidException(target.label().strip() + ": 이 공고에 없는 공급대상입니다. 최신 공급정보를 다시 불러오세요.");
             }
             if (!used.contains(target.key())) { continue; }
             String label = target.label().strip();
             String condition = target.applicationCondition() == null ? "" : target.applicationCondition().strip();
             String naturalKey = AnnouncementSupplyTarget.key(label, condition);
             if (!seen.add(naturalKey)) {
-                throw new IllegalArgumentException(label + ": 같은 공급대상(표기, 신청 조건)이 두 번 있습니다.");
+                throw new AdminDataInvalidException(label + ": 같은 공급대상(표기, 신청 조건)이 두 번 있습니다.");
             }
             var match = storedTargets.get(naturalKey);
             var previous = match != null ? match : storedById.get(target.id());
@@ -335,11 +336,11 @@ final class SupplySheetRules {
             var type = housingTypes.get(cell.housingType());
             var target = targets.get(cell.target());
             if (type == null || target == null) {
-                throw new IllegalArgumentException("칸이 가리키는 주택형이나 공급대상이 공급표에 없습니다: " + cell.key());
+                throw new AdminDataInvalidException("칸이 가리키는 주택형이나 공급대상이 공급표에 없습니다: " + cell.key());
             }
             String place = type.key() + "\u0000" + target.key();
             if (!places.add(place)) {
-                throw new IllegalArgumentException(type.name() + ": 한 주택형에 같은 공급대상 칸이 두 번 있습니다.");
+                throw new AdminDataInvalidException(type.name() + ": 한 주택형에 같은 공급대상 칸이 두 번 있습니다.");
             }
             var match = type.id() != null && target.id() != null ? stored.get(place) : null;
             result.put(cell.key(), new SupplySheetView.Cell(match != null ? match.key() : cell.key(),
@@ -358,7 +359,7 @@ final class SupplySheetRules {
             var members = members(quota.members(), cells, "모집·예비 수");
             String place = quota.kind() + "|" + memberKey(members);
             if (!seen.add(place)) {
-                throw new IllegalArgumentException("같은 칸들에 같은 종류의 모집·예비 수가 두 번 있습니다.");
+                throw new AdminDataInvalidException("같은 칸들에 같은 종류의 모집·예비 수가 두 번 있습니다.");
             }
             var match = allStored(members, cells) ? stored.get(place) : null;
             boolean modified = protection.adminModified(match != null, match != null && match.adminModified(),
@@ -378,10 +379,10 @@ final class SupplySheetRules {
         for (var lease : input) {
             var members = members(lease.members(), cells, "임대조건");
             if (lease.rentalDeposit() == null && lease.monthlyRent() == null && lease.convertedDeposit() == null) {
-                throw new IllegalArgumentException("임대조건에는 금액이 하나 이상 있어야 합니다.");
+                throw new AdminDataInvalidException("임대조건에는 금액이 하나 이상 있어야 합니다.");
             }
             if (members.stream().anyMatch(member -> !leased.add(member))) {
-                throw new IllegalArgumentException("칸 하나에는 임대조건 하나만 둘 수 있습니다.");
+                throw new AdminDataInvalidException("칸 하나에는 임대조건 하나만 둘 수 있습니다.");
             }
             var deposit = SupplySheetViewQueryRepository.money(lease.rentalDeposit());
             var rent = SupplySheetViewQueryRepository.money(lease.monthlyRent());
@@ -403,7 +404,7 @@ final class SupplySheetRules {
         for (var key : keys) {
             var cell = cells.get(key);
             if (cell == null || !seen.add(key)) {
-                throw new IllegalArgumentException(name + "의 칸이 공급표에 없거나 겹칩니다: " + key);
+                throw new AdminDataInvalidException(name + "의 칸이 공급표에 없거나 겹칩니다: " + key);
             }
             result.add(cell.key());
         }
@@ -446,7 +447,7 @@ final class SupplySheetRules {
             if (input == null) { continue; }
             var area = areasByName.putIfAbsent(newTypeKey(type), HousingTypeAreas.key(input.exclusiveArea()));
             if (area != null && area.compareTo(HousingTypeAreas.key(input.exclusiveArea())) != 0) {
-                throw new IllegalArgumentException(type.name() + ": '" + input.name() + "' 새 주택형을 전용면적을 다르게 두 번 만들 수 없습니다. "
+                throw new AdminDataInvalidException(type.name() + ": '" + input.name() + "' 새 주택형을 전용면적을 다르게 두 번 만들 수 없습니다. "
                         + "이름이나 면적을 맞추세요.");
             }
             // 표기만 다른 같은 주택형("59A"와 "059.9300A")은 하나로 묶이지 않고 따로 만들어지므로, 둘째를 만들 때 이름 불변식에 걸리기 전에 막는다.
@@ -454,7 +455,7 @@ final class SupplySheetRules {
             var sameType = earlier.stream().filter(other -> !HousingTypeNames.key(other.name()).equals(HousingTypeNames.key(input.name()))
                     && HousingTypeNames.sameType(other.name(), other.exclusiveArea(), input.name(), input.exclusiveArea())).findFirst();
             if (sameType.isPresent()) {
-                throw new IllegalArgumentException(type.name() + ": '" + input.name() + "' 새 주택형은 함께 만드는 '"
+                throw new AdminDataInvalidException(type.name() + ": '" + input.name() + "' 새 주택형은 함께 만드는 '"
                         + sameType.get().name() + "'와 같은 주택형입니다. 이름 표기를 맞추세요.");
             }
             earlier.add(input);
@@ -462,10 +463,10 @@ final class SupplySheetRules {
                     .clashOfNew(input.name(), input.exclusiveArea());
             String label = type.name() + ": '" + input.name() + "' 주택형이 ";
             if (clash.filter(NameClash.ACTIVE::equals).isPresent()) {
-                throw new IllegalArgumentException(label + "이 단지에 있습니다. 새로 만들지 말고 그 주택형을 선택하세요.");
+                throw new AdminDataInvalidException(label + "이 단지에 있습니다. 새로 만들지 말고 그 주택형을 선택하세요.");
             }
             if (clash.isPresent()) {
-                throw new IllegalArgumentException(label + "휴지통에 있습니다. 단지 상세에서 복구한 뒤 연결하세요.");
+                throw new AdminDataInvalidException(label + "휴지통에 있습니다. 단지 상세에서 복구한 뒤 연결하세요.");
             }
         }
     }
@@ -541,14 +542,14 @@ final class SupplySheetRules {
             throw new AdminDataConflictException("연결할 주택형을 찾을 수 없습니다.");
         }
         if (complex == null || !type.getHousingComplex().getId().equals(complex.getId())) {
-            throw new IllegalArgumentException("선택한 단지에 속한 주택형을 선택하세요.");
+            throw new AdminDataInvalidException("선택한 단지에 속한 주택형을 선택하세요.");
         }
     }
 
     private static void unique(List<String> keys, String name) {
         Set<String> seen = new HashSet<>();
         for (var key : keys) {
-            if (!seen.add(key)) { throw new IllegalArgumentException(name + " 작업 키가 중복되었습니다: " + key); }
+            if (!seen.add(key)) { throw new AdminDataInvalidException(name + " 작업 키가 중복되었습니다: " + key); }
         }
     }
 

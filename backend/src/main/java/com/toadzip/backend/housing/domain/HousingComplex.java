@@ -2,6 +2,8 @@ package com.toadzip.backend.housing.domain;
 
 import static lombok.AccessLevel.PROTECTED;
 
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.housing.persistence.AgencyCodeConverter;
 import com.toadzip.backend.housing.persistence.RentalTypeConverter;
@@ -208,11 +210,12 @@ public class HousingComplex {
         return !adminModified && !adminDeleted && !isAdminRegistered();
     }
 
-    /** 공고의 단지명으로 바꾼다. 관리자 수정으로 표시하지 않는다. 바뀌었으면 true다. */
+    /** 공고의 단지명으로 바꾼다. 관리자 수정으로 표시하지 않는다. 바뀌었으면 true다. 휴지통 단지와 관리자가 이름을 정한 단지는 거절한다. */
     public boolean renameFromAnnouncement(String announcedName) {
         validateNotBlank(announcedName, "단지명");
+        requireOutOfTrash();
         if (!acceptsAnnouncementName()) {
-            throw new IllegalStateException("관리자가 정한 단지명은 공고 단지명으로 바꾸지 않는다.");
+            throw new AdminDataConflictException("관리자가 정한 단지명은 공고 단지명으로 바꾸지 않습니다.");
         }
         String stripped = announcedName.strip();
         if (name.equals(stripped)) {
@@ -274,7 +277,7 @@ public class HousingComplex {
 
     private void validateNotBlankIfPresent(String value, String fieldName) {
         if (value != null && value.isBlank()) {
-            throw new IllegalArgumentException(fieldName + "은 비어 있을 수 없다.");
+            throw new AdminDataInvalidException(fieldName + "은 비어 있을 수 없다.");
         }
     }
 

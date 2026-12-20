@@ -30,6 +30,7 @@ import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Works
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
 import com.toadzip.backend.datachange.domain.AdminDataChange;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import jakarta.validation.Validator;
@@ -227,18 +228,18 @@ public class AnnouncementJsonCorrectionService {
     private void validate(Object value) {
         var errors = validator.validate(value);
         if (!errors.isEmpty()) {
-            throw new IllegalArgumentException(errors.stream().map(error -> error.getPropertyPath() + ": "
+            throw new AdminDataInvalidException(errors.stream().map(error -> error.getPropertyPath() + ": "
                     + error.getMessage()).sorted().collect(Collectors.joining(" / ")));
         }
     }
 
-    /** 공개와 새 공고 알림 적재는 여기서만 함께 일어난다. 적용한 결과로 다시 확인해 미리보기와 어긋나면 저장하지 않는다. */
+    /**
+     * 공개와 새 공고 알림 적재는 여기서만 함께 일어난다. 공고가 적용한 결과로 공개 조건을 다시 확인하므로 미리보기와 어긋나면 409로
+     * 거절되고 아무것도 저장하지 않는다.
+     */
     private void publish(Announcement announcement) {
         var linked = links.findAllByAnnouncementId(announcement.getId()).stream()
                 .map(AnnouncementHousingComplex::getHousingComplex).toList();
-        if (!Announcement.confirmsComplex(linked)) {
-            throw new AdminDataConflictException("단지 연결이 미리보기와 달라졌습니다. 다시 미리보기 하세요.");
-        }
         announcement.publish(linked);
         events.publishEvent(new AnnouncementPublished(announcement));
     }

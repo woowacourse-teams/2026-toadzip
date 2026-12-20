@@ -1,6 +1,5 @@
 package com.toadzip.backend.quality.controller;
 
-import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.quality.dto.ComplexReviewRequest;
 import com.toadzip.backend.quality.dto.ComplexVerificationResponse;
@@ -16,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@AdminManagementApi
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/admin/housing-complexes/{id}/verification")

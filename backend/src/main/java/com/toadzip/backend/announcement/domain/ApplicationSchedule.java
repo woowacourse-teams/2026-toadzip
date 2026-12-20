@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.domain;
 
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import jakarta.persistence.Embeddable;
 import java.time.LocalDate;
 import java.util.Objects;
@@ -98,7 +99,7 @@ class ApplicationSchedule {
 
     private static void validatePeriod(LocalDate start, LocalDate end) {
         if (end.isBefore(start)) {
-            throw new IllegalArgumentException("접수 종료일은 접수 시작일보다 빠를 수 없다.");
+            throw new AdminDataInvalidException("접수 종료일은 접수 시작일보다 빠를 수 없다.");
         }
     }
 

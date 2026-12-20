@@ -148,7 +148,9 @@ class QualityComparisonIntegrationTest {
         var other = type();
         long id = first.getHousingComplex().getId();
         mvc.perform(get(root(id)).param("target", "type:" + other.getId())
-                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest());
+                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("이 단지에 속한 주택형을 선택해 주세요."));
         var before = detail(id, "type:" + first.getId());
         mvc.perform(put(root(id)).with(user("admin").roles("ADMIN")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
@@ -156,6 +158,29 @@ class QualityComparisonIntegrationTest {
                                 "snapshotToken", before.get("snapshotToken").asText(),
                                 "values", Map.of("householdCount", -1), "evidenceNote", "음수 거부"))))
                 .andExpect(status().isBadRequest());
+        mvc.perform(put(root(id)).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "target", "type:" + first.getId(),
+                                "snapshotToken", before.get("snapshotToken").asText(),
+                                "values", Map.of("householdCount", "열 세대"), "evidenceNote", "형식 거부"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("수정값의 형식·단위를 확인해 주세요."));
+    }
+
+    @Test
+    void 숫자나_대상_종류가_잘못된_요청은_500이_아니라_400으로_거부한다() throws Exception {
+        var type = type();
+        long id = type.getHousingComplex().getId();
+        mvc.perform(get("/api/admin/quality/UNKNOWN/" + id + "/comparison").param("target", "basic")
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        mvc.perform(get("/api/admin/quality/COMPLEX/숫자아님/comparison").param("target", "basic")
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        mvc.perform(get(root(id)).param("target", "type:99999999999999999999")
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
 
     @Test

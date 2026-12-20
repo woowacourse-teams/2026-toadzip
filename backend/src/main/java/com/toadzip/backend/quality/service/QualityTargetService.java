@@ -5,6 +5,7 @@ import com.toadzip.backend.announcement.dto.response.AdminAnnouncementDetail;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
 import com.toadzip.backend.announcement.supply.domain.SupplyQuota;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.housing.dto.request.AdminHousingTypeUpdateRequest;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexDetail;
@@ -16,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -50,7 +52,7 @@ public class QualityTargetService {
                 return new Target(map(complex.data()), map(complex.data()));
             }
             var type = complex.housingTypes().stream().filter(item -> key.equals("type:" + item.id())).findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("이 단지에 속한 주택형을 선택해 주세요."));
+                    .orElseThrow(() -> new AdminDataInvalidException("이 단지에 속한 주택형을 선택해 주세요."));
             var current = map(type);
             current.remove("id");
             var body = new LinkedHashMap<>(current);
@@ -66,7 +68,7 @@ public class QualityTargetService {
         }
         var sheet = announcement.supplySheet();
         var cell = sheet.cells().stream().filter(item -> key.equals(item.key())).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("이 공고에 속한 공급대상 칸을 선택해 주세요."));
+                .orElseThrow(() -> new AdminDataInvalidException("이 공고에 속한 공급대상 칸을 선택해 주세요."));
         var current = cellValues(sheet, cell);
         return new Target(current, new LinkedHashMap<>(current));
     }
@@ -101,18 +103,18 @@ public class QualityTargetService {
         for (var entry : patch.entrySet()) {
             if (!values.containsKey(entry.getKey()) || entry.getKey().equals("version")
                     || entry.getKey().equals("documentEvidence")) {
-                throw new IllegalArgumentException("수정할 수 없는 항목입니다: " + entry.getKey());
+                throw new AdminDataInvalidException("수정할 수 없는 항목입니다: " + entry.getKey());
             }
             values.put(entry.getKey(), entry.getValue());
         }
         if (key.startsWith("cell:")) {
-            throw new IllegalArgumentException("공급정보는 공급 보정 작업대에서 고쳐 주세요.");
+            throw new AdminDataInvalidException("공급정보는 공급 보정 작업대에서 고쳐 주세요.");
         }
         var body = new LinkedHashMap<>(before.body());
         body.putAll(values);
         if (resource == QualityResource.COMPLEX) {
             if (!key.startsWith("type:")) {
-                throw new IllegalArgumentException("단지 기본정보는 단지 비교 화면에서 수정해 주세요.");
+                throw new AdminDataInvalidException("단지 기본정보는 단지 비교 화면에서 수정해 주세요.");
             }
             complexes.updateHousingType(id, targetId(key), validated(body, AdminHousingTypeUpdateRequest.class), actor);
             return;
@@ -128,12 +130,12 @@ public class QualityTargetService {
         T request;
         try {
             request = json.convertValue(body, type);
-        } catch (IllegalArgumentException invalid) {
-            throw new IllegalArgumentException("수정값의 형식·단위를 확인해 주세요.");
+        } catch (JacksonException invalid) {
+            throw new AdminDataInvalidException("수정값의 형식·단위를 확인해 주세요.");
         }
         var errors = validator.validate(request);
         if (!errors.isEmpty()) {
-            throw new IllegalArgumentException(errors.iterator().next().getPropertyPath() + ": "
+            throw new AdminDataInvalidException(errors.iterator().next().getPropertyPath() + ": "
                     + errors.iterator().next().getMessage());
         }
         return request;

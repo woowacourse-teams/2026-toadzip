@@ -11,6 +11,7 @@ import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.lh.revision.dto.VerifiedLhRevisionRequest;
 import java.util.Optional;
@@ -110,8 +111,11 @@ class VerifiedLhRevisionServiceTest {
         stored(1L, lhAnnouncement(FIRST_PAN));
         Announcement correction = stored(2L, lhAnnouncement(FIRST_PAN));
 
-        assertRejected(2L, request(2L, FIRST_PAN, FIRST_PAN));
-        assertRejected(2L, request(1L, FIRST_PAN, FIRST_PAN));
+        // LH 원천 번호와 근거는 서비스가, 이을 수 있는 두 공고인지는 공고가 확인한다.
+        assertThatThrownBy(() -> service.link(2L, request(2L, FIRST_PAN, FIRST_PAN)))
+                .isExactlyInstanceOf(AdminDataInvalidException.class).hasMessage("정정 공고 연결과 공식 근거가 필요합니다.");
+        assertThatThrownBy(() -> service.link(2L, request(1L, FIRST_PAN, FIRST_PAN)))
+                .isExactlyInstanceOf(AdminDataInvalidException.class).hasMessage("정정 공고 연결과 공식 근거가 필요합니다.");
 
         assertNotLinked(correction);
     }
