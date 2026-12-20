@@ -53,9 +53,9 @@
 }
 
 .integrated-search__icon {
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
   color: #202124;
 }
 
@@ -622,7 +622,7 @@ a {
   cursor: pointer;
 }
 
-.housing-results__more svg { width: 14px; height: 14px; }
+.housing-results__more svg { width: 16px; height: 16px; }
 .housing-results__progress { color: var(--ds-color-text); font-variant-numeric: tabular-nums; }
 .housing-results__more:hover:not(:disabled) { background: var(--ds-color-action-soft); }
 .housing-results__more:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
@@ -647,6 +647,25 @@ a {
   display: flex;
   min-width: 0;
   min-height: 0;
+}
+
+.housing-map-base:has([data-map-zoom-controls]):has([data-current-location-control])::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  right: var(--ds-space-4);
+  bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+  width: var(--ds-icon-control-lg);
+  height: calc(3 * var(--ds-icon-control-lg) + 4px);
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgb(20 35 48 / 13%), 0 1px 3px rgb(20 35 48 / 8%);
+  pointer-events: none;
+}
+
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .housing-map-base:has([data-map-zoom-controls]):has([data-current-location-control])::after {
+    display: none;
+  }
 }
 
 .housing-map-filter[hidden], .housing-map-feedback[hidden] { display: none; }
@@ -1630,7 +1649,7 @@ button {
 
 /* Map explorer: fixed navigation rail and floating controls. */
 .app-shell {
-  --explorer-rail-width: 60px;
+  --explorer-rail-width: 72px;
   --explorer-search-width: var(--explorer-panel-width);
   --explorer-top: var(--explorer-gutter);
   font-size: var(--ds-text-body);
@@ -1642,10 +1661,10 @@ button {
 }
 .app-shell .map-main { grid-column: 2; }
 .service-rail-brand {
-  position: absolute; z-index: 410; top: 14px; left: 0;
+  position: absolute; z-index: 410; top: 16px; left: 0;
   display: flex; width: var(--explorer-rail-width); justify-content: center;
 }
-.service-rail-brand .brand-logo { display: block; width: 44px; height: 44px; object-fit: contain; }
+.service-rail-brand .brand-logo { display: block; width: 48px; height: 48px; object-fit: contain; }
 .service-rail-brand .brand-name, .service-rail-brand .brand-tagline { display: none; }
 .service-rail-account {
   position: absolute; z-index: 410; bottom: 22px; left: 6px;
@@ -1653,55 +1672,49 @@ button {
 }
 /* 레일 아래쪽 항목(정보·의견 보내기·로그인 재확인)은 모두 '아이콘 + 짧은 회색 글자'로 맞춘다. */
 .service-rail-account .service-feedback-link {
-  width: 100%; min-height: 0; padding: 8px 4px; flex-direction: column; justify-content: center; gap: 6px;
+  width: 100%; min-height: 0; padding: 9px 4px; flex-direction: column; justify-content: center; gap: 6px;
   color: var(--ds-color-label); text-align: center; white-space: normal; word-break: keep-all;
-  font-size: 11px; font-weight: 600; line-height: 1.3;
-}
-.service-rail-account .service-feedback-link::before {
-  content: ""; width: 24px; height: 24px; flex: none; background: currentcolor;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 5h16v11H9l-5 4z' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain;
+  font-size: 11.5px; font-weight: 600; line-height: 1.3;
 }
 .service-rail-account .service-user-control { margin: 0; flex-direction: column; gap: 8px; }
 .service-rail-account .service-login-link {
-  display: flex; min-width: 0; width: 100%; height: auto; min-height: 52px; font-size: 10px;
-  padding: 10px 4px; border: 0; border-radius: 10px;
+  display: flex; min-width: 0; width: 100%; height: auto; min-height: 58px; font-size: 11.5px;
+  padding: 10px 4px; border: 0; border-radius: 12px;
   background: transparent; color: var(--ds-color-label); flex-direction: column; align-items: center; gap: 6px;
-}
-.service-rail-account .service-login-link::before {
-  content: ""; width: 20px; height: 20px; background: currentcolor;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='1.6'%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3Cpath d='M4 22v-2a8 8 0 0 1 16 0v2'/%3E%3C/g%3E%3C/svg%3E") center / contain;
-}
-.service-rail-account .service-admin-link::before {
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8.5 11.5l2.5 2.5 4.5-5' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain;
 }
 .service-rail-account .service-login-link:hover { background: var(--ds-color-action-soft); }
 /* 레일 아래쪽 메뉴도 위쪽 공고·최근 본 단지와 같은 글자 크기·굵기·모서리를 쓴다. */
 .service-rail-account :is(.service-feedback-link, .service-notification-inbox, .service-login-link) {
-  border-radius: 12px; color: var(--ds-color-label); font-size: 11px; font-weight: 650; line-height: normal; text-align: center;
+  border-radius: 12px; color: var(--ds-color-label); font-size: 11.5px; font-weight: 650; line-height: normal; text-align: center;
+}
+.service-rail-account :is(.service-feedback-link, .service-notification-inbox, .service-login-link, .service-session-retry) svg {
+  width: 24px; height: 24px; flex: none;
 }
 .service-rail-account .service-login-link[aria-current="page"] { box-shadow: inset 0 0 0 1px var(--ds-color-brand); background: var(--ds-color-action-soft); color: var(--ds-color-text); }
+.service-rail-account .service-login-link[aria-current="page"] svg { color: var(--ds-color-action); }
 .service-rail-account .service-user-loading { text-align: center; font-size: 11px; }
 .app-shell .housing-explorer { position: relative; display: block; width: 100%; height: 100%; }
 .app-shell .housing-map-workspace { width: 100%; height: 100%; }
 .housing-navigation {
-  position: fixed; z-index: 410; top: 70px; left: 6px;
-  width: calc(var(--explorer-rail-width, 60px) - 12px);
+  position: fixed; z-index: 410; top: 78px; left: 6px;
+  width: calc(var(--explorer-rail-width, 72px) - 12px);
   display: flex; flex-direction: column; gap: 8px;
 }
 .housing-navigation .housing-results__tabs button {
-  display: flex; width: 100%; min-height: 56px; flex-direction: column;
-  align-items: center; justify-content: center; gap: 6px; padding: 8px 4px;
+  display: flex; width: 100%; min-height: 60px; flex-direction: column;
+  align-items: center; justify-content: center; gap: 6px; padding: 9px 4px;
   border: 1px solid transparent; border-radius: 12px;
   background: transparent; color: var(--ds-color-label); text-decoration: none;
-  font-size: 11px; font-weight: 650;
+  font-size: 11.5px; font-weight: 650;
 }
-.housing-navigation .housing-results__tabs svg { width: 20px; height: 20px; }
+.housing-navigation .housing-results__tabs svg { width: 24px; height: 24px; }
 .housing-navigation__multiline-label { white-space: nowrap; line-height: 1.4; }
 .housing-navigation__label-break { display: block; }
 .housing-navigation .housing-results__tabs { display: flex; flex-direction: column; gap: 8px; padding: 0; border: 0; }
 .housing-navigation .housing-results__tabs button.is-active {
   border-color: var(--ds-color-brand); background: var(--ds-color-action-soft); color: var(--ds-color-text);
 }
+.housing-navigation .housing-results__tabs button.is-active svg { color: var(--ds-color-action); }
 .housing-search-overlay {
   position: absolute; z-index: 350; top: var(--explorer-top, 20px); left: 20px;
   width: min(var(--explorer-search-width, 360px), calc(100% - 40px));
@@ -1771,10 +1784,6 @@ button {
   position: relative; display: flex; width: 100%; padding: 8px 4px; flex-direction: column; align-items: center; gap: 6px;
   border: 0; background: transparent; color: var(--ds-color-label);
   font-size: 11px; font-weight: 600; line-height: 1.3; word-break: keep-all;
-}
-.service-rail-account .service-session-retry::before {
-  content: ""; width: 24px; height: 24px; background: currentcolor;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='1.6'%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3Cpath d='M4 22v-2a8 8 0 0 1 16 0v2'/%3E%3C/g%3E%3C/svg%3E") center / contain;
 }
 /* 로그인 확인 실패는 사람 아이콘 위 빨간 점으로만 알린다. */
 .service-rail-account .service-session-retry::after {
@@ -1847,7 +1856,7 @@ button {
   padding: 0; border: 0; border-radius: 6px; background: transparent;
   color: var(--ds-color-label); cursor: pointer;
 }
-.housing-results__collapse svg { width: 20px; height: 20px; }
+.housing-results__collapse svg { width: 22px; height: 22px; }
 .housing-results__collapse:hover { color: var(--ds-color-action); background: var(--ds-color-action-soft); }
 .housing-results__collapse:focus-visible { outline: 2px solid var(--ds-color-action); outline-offset: 2px; }
 .housing-results__empty-region { padding: 32px 20px 32px var(--list-start-inset, 20px); }
@@ -2065,10 +2074,10 @@ button {
 /* Member notifications share the account rail and fit beside it on mobile. */
 .service-notification-inbox {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  width: 100%; min-height: 52px; gap: 6px; padding: 8px 0; box-sizing: border-box;
-  border: 0; background: transparent; cursor: pointer; font-family: inherit; border-radius: 10px; color: var(--ds-color-label); font-size: 10px; text-decoration: none; white-space: nowrap;
+  width: 100%; min-height: 58px; gap: 6px; padding: 9px 0; box-sizing: border-box;
+  border: 0; background: transparent; cursor: pointer; font-family: inherit; border-radius: 12px; color: var(--ds-color-label); font-size: 11.5px; text-decoration: none; white-space: nowrap;
 }
-.service-notification-inbox svg { width: 20px; height: 20px; }
+.service-notification-inbox svg { width: 24px; height: 24px; }
 .service-notification-inbox__icon { position: relative; display: inline-flex; }
 /* 읽지 않은 수는 아이콘 우상단에 겹쳐 붙인다. */
 .service-notification-inbox__icon > span { position: absolute; top: -7px; left: calc(100% - 7px); }
@@ -2111,6 +2120,11 @@ button {
   }
   .app-shell .service-rail-account .service-user-control[data-session="signed-in"] > :is(.service-notification-inbox, .service-login-link) {
     height: 44px;
+  }
+  .housing-navigation .housing-results__tabs svg,
+  .service-rail-account :is(.service-feedback-link, .service-notification-inbox, .service-login-link, .service-session-retry) svg {
+    width: 20px;
+    height: 20px;
   }
   .app-shell .housing-browse-panel .housing-search-overlay {
     padding-top: max(8px, env(safe-area-inset-top, 0px));

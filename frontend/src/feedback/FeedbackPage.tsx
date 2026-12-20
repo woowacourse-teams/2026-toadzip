@@ -6,6 +6,7 @@ import { feedbackBackground, feedbackTarget, feedbackTargetLabels } from './feed
 import { dismissFeedbackPrompt } from './feedbackPromptSession'
 import { isMobileViewport } from '../design-system/useMobileViewport'
 import { IconButton } from '../design-system/components/IconButton'
+import { Icon } from '../design-system/components/Icon'
 import { lastExplorerPath } from '../user/auth/loginReturn'
 import { Button } from '../design-system/components/Button'
 import { submitFeedback } from './api'
@@ -95,19 +96,17 @@ export function FeedbackPage() {
         || event.clientY < rect.top || event.clientY > rect.bottom) close()
     }}>
     <IconButton size="lg" className={styles.close} label="의견 보내기 닫기" disabled={pending} onClick={close}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+      <Icon name="close" />
     </IconButton>
     <div className={styles.main}>
       <div className={styles.heading}>
-        <span className={styles.headingIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
-          <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2Z" /><path d="M8 9h8M8 13h5" />
-        </svg></span>
+        <span className={styles.headingIcon} aria-hidden="true"><Icon name="chat" active /></span>
         <h1 id="feedback-title" ref={headingRef} tabIndex={-1}>의견 보내기</h1>
         <p className={styles.introduction}>이용 중 불편했던 점이나 더 나아졌으면 하는 점을 자유롭게 남겨 주세요.</p>
         {target && <p className={styles.target}>{feedbackTargetLabels[target.resource]}: <strong>{target.name}</strong></p>}
       </div>
       {submitted ? <section className={styles.confirmation} role="status">
-        <span className={styles.successIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m6 12 4 4 8-8" /></svg></span>
+        <span className={styles.successIcon} aria-hidden="true"><Icon name="check" /></span>
         <h2 ref={confirmation} tabIndex={-1}>의견이 접수되었어요.</h2>
         <p>남겨 주신 의견은 서비스 개선에 참고할게요.</p>
         <Button variant="secondary" onClick={close}>닫기</Button>

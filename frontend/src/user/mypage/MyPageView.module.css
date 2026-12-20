@@ -1,6 +1,6 @@
 /* 지도 영역을 덮는 페이지. 데스크톱 레일과 모바일 하단 탭은 그대로 보인다.
    글자색은 본문(--ds-color-text)과 보조(--ds-color-muted) 두 단계만 쓴다. */
-.page { position: fixed; z-index: 600; inset: 0 0 0 var(--explorer-rail-width, 60px); overflow-y: auto; background: var(--ds-color-surface-subtle); color: var(--ds-color-text); font-family: var(--ds-font-family-ui); font-size: var(--ds-text-body); line-height: var(--ds-line-height-body); }
+.page { position: fixed; z-index: 600; inset: 0 0 0 var(--explorer-rail-width, 72px); overflow-y: auto; background: var(--ds-color-surface-subtle); color: var(--ds-color-text); font-family: var(--ds-font-family-ui); font-size: var(--ds-text-body); line-height: var(--ds-line-height-body); }
 .pageHeader { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-2); }
 .pageHeader h1 { margin: 0; font-size: 22px; line-height: 1.35; letter-spacing: -0.02em; }
 .single { box-sizing: border-box; display: grid; gap: var(--ds-space-3); max-width: 600px; padding: 0 var(--ds-space-7) var(--ds-space-6); }

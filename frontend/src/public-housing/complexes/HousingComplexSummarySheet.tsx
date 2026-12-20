@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { IconButton } from '../../design-system/components/IconButton'
+import { Icon } from '../../design-system/components/Icon'
 import type { ComplexDetail } from '../../housing/publicHousing'
 import type { RecentComplex } from '../navigation/recentComplexes'
 import { rentalTypeLabel } from '../../housing/rentalTypeLabel'
@@ -103,9 +104,7 @@ export function HousingComplexSummarySheet({ recent, detail, status, onExpand, o
 
   const collapseButton = <IconButton label={collapsed ? '단지 미리보기 복원' : '단지 미리보기 접기'}
     aria-controls={contentId} aria-expanded={!collapsed} onClick={() => collapsed ? setCollapsed(false) : stepDown()}>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <path d={collapsed ? 'm7 14 5-5 5 5' : 'm7 10 5 5 5-5'} />
-    </svg>
+    <Icon name={collapsed ? 'up' : 'down'} />
   </IconButton>
   const ready = detail !== null && status === 'ready'
 

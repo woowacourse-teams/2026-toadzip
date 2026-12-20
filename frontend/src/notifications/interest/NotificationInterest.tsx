@@ -7,6 +7,7 @@ import { notificationInterestRepository, NotificationRequestError, type Notifica
 import { getCurrentUser } from '../../user/auth/api'
 import { UserSessionControl } from '../../user/auth/UserSessionControl'
 import { LoginModal } from '../../user/auth/LoginModal'
+import { Icon } from '../../design-system/components/Icon'
 import { findRegionBoundaryName } from '../../housing/regionBoundaryCatalog'
 import styles from './NotificationInterest.module.css'
 
@@ -519,10 +520,7 @@ export function NotificationInterestButton({ target, source, iconOnly = false }:
       aria-pressed={isRequested} data-requested={isRequested}
       disabled={context.mode === 'error' ? context.retrying : context.blocked} aria-busy={context.retrying || context.updating || undefined}
       onClick={(event) => context.request({ target, source }, event.currentTarget)}>
-      <svg aria-hidden="true" data-state={isRequested ? 'requested' : 'idle'} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" fill={isRequested ? 'currentColor' : 'none'} />
-        <path d="M10 21h4" />
-      </svg>
+      <Icon name="bell" filled={isRequested} data-state={isRequested ? 'requested' : 'idle'} />
       {!iconOnly && (isRequested ? '알림 취소' : '알림 받기')}
     </button>
   )

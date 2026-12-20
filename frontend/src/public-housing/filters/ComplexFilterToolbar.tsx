@@ -2,6 +2,7 @@ import { isMobileViewport } from '../../design-system/useMobileViewport'
 import { useFilterMeasurement } from './useFilterMeasurement'
 import { createPortal } from 'react-dom'
 import { IconButton } from '../../design-system/components/IconButton'
+import { Icon } from '../../design-system/components/Icon'
 import {
   type CSSProperties,
   Fragment,
@@ -646,9 +647,7 @@ export function ComplexFilterToolbar({
                     triggerRefs.current[openTopic]?.focus()
                   }}
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" focusable="false">
-                    <path d="m5 5 14 14M19 5 5 19" />
-                  </svg>
+                  <Icon name="close" />
                 </IconButton>
               </header>
               <div className={styles.fields}>
@@ -745,9 +744,7 @@ export function ComplexFilterToolbar({
                   label="단지 필터 닫기"
                   onClick={() => closeMobileSheet()}
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" focusable="false">
-                    <path d="m5 5 14 14M19 5 5 19" />
-                  </svg>
+                  <Icon name="close" />
                 </IconButton>
               </header>
 
@@ -792,21 +789,11 @@ export function ComplexFilterToolbar({
 }
 
 function ResetFiltersIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" focusable="false">
-      <path d="M19.5 10a8 8 0 1 0-.4 6M20 4v6h-6" />
-    </svg>
-  )
+  return <Icon name="reset" />
 }
 
 function AllFiltersIcon() {
-  return (
-    <svg className={styles.detailIcon} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M3 7h4m4 0h10M3 17h10m4 0h4" />
-      <circle cx="9" cy="7" r="2" />
-      <circle cx="15" cy="17" r="2" />
-    </svg>
-  )
+  return <Icon name="tune" className={styles.detailIcon} />
 }
 
 function focusableElements(container: HTMLElement) {

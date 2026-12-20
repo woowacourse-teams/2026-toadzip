@@ -79,6 +79,7 @@ import { listResultText } from './announcements/comparisonPresentation'
 import { useConditions } from '../user/conditions/ConditionsContext'
 import type { ListConditionResult } from '../user/conditions/conditionsModel'
 import { Button } from '../design-system/components/Button'
+import { Icon } from '../design-system/components/Icon'
 import {
   parseAnnouncementSearchFilters,
   parseComplexSearchFilters,
@@ -1646,7 +1647,7 @@ export function PublicHousingExplorer({
               if (showListPage && activeResultTab === 'announcements') collapseResults()
               else { prepareListEntry('navigation'); selectResultTab('announcements') }
             }}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M5 2h10l4 4v16H5ZM14 2v6h5M8 12h8M8 16h8" /></svg>
+            <Icon name="notice" active={showListPage && activeResultTab === 'announcements'} />
             <span aria-hidden="true">공고</span><span className="visually-hidden">공고 목록</span>
           </button>
           <button id="recent-list-trigger" type="button" aria-label="최근 본 단지" aria-controls="recent-results-panel"
@@ -1656,9 +1657,7 @@ export function PublicHousingExplorer({
               if (showListPage && activeResultTab === 'recent') collapseResults()
               else { prepareListEntry('navigation'); selectResultTab('recent') }
             }}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" />
-            </svg>
+            <Icon name="clock" active={showListPage && activeResultTab === 'recent'} />
             <span className="housing-navigation__multiline-label">최근 본<span className="housing-navigation__label-break" /> 단지</span>
           </button>
         </div>
@@ -1748,9 +1747,7 @@ export function PublicHousingExplorer({
                     aria-label={`현재 표시 ${complexResults.items.length}곳, 전체 ${complexResults.totalCount ?? '집계 중'}${complexResults.totalCount === null ? '' : '곳'}`}>
                     ({complexResults.items.length.toLocaleString('ko-KR')} | {complexResults.totalCount?.toLocaleString('ko-KR') ?? '—'})
                   </span>
-                  <svg aria-hidden="true" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <path d="m3 4.5 3 3 3-3" />
-                  </svg>
+                  <Icon name="down" />
                 </button>
               )}
             </div>
@@ -1944,7 +1941,7 @@ function ComplexDetailLayer({ returnToMyPage, state, onClose, onOpenAnnouncement
   }
   const backButton = onBackToSummary
     ? <button type="button" className="housing-detail-back" onClick={onBackToSummary} aria-label="단지 요약으로 돌아가기">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m14 5-7 7 7 7" /></svg>
+        <Icon name="left" size={24} />
       </button>
     : <DetailBackButton backTarget={backTarget} onBack={onBack} />
   return (

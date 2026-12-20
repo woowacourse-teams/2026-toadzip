@@ -1,6 +1,7 @@
 import { captureProductEvent, createAnalyticsId } from '../../analytics/productAnalytics'
 import { observeMarkerHovers } from './markerHoverTracking'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Icon } from '../../design-system/components/Icon'
 import styles from './NaverMap.module.css'
 import { createCurrentLocationMarker } from './currentLocationMarker.ts'
 import {
@@ -811,16 +812,12 @@ export default function NaverMap({
       />
       {isLoading && <MapLoading />}
       {isReady && (
-        <div className={styles.zoomControls} role="group" aria-label="지도 확대·축소">
+        <div className={styles.zoomControls} data-map-zoom-controls role="group" aria-label="지도 확대·축소">
           <button type="button" aria-label="지도 확대" title="지도 확대" onClick={() => changeZoom(1)}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <path d="M5 12h14M12 5v14" />
-            </svg>
+            <Icon name="plus" />
           </button>
           <button type="button" aria-label="지도 축소" title="지도 축소" onClick={() => changeZoom(-1)}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <path d="M5 12h14" />
-            </svg>
+            <Icon name="minus" />
           </button>
         </div>
       )}

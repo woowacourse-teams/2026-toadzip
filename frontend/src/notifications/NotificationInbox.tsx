@@ -2,6 +2,7 @@ import { useMyPageReturnState } from '../user/mypage/mypageNavigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '../design-system/components/Button'
+import { Icon } from '../design-system/components/Icon'
 import { buttonClassName } from '../design-system/components/buttonClassName'
 import { useNotificationInbox } from './NotificationInboxContext'
 import { NotificationDialog } from './NotificationDialog'
@@ -228,7 +229,7 @@ function NotificationGroup({ items, open, onToggle, renderItem, selection }: {
       <span className={styles.content}><NotificationContent item={latest} /></span>
       <span className={styles.groupMeta}>
         {unread > 0 && <b className={styles.groupUnread}>안 읽음 {unread}</b>}
-        <span className={styles.groupCount}>알림 {items.length}개<svg className={styles.chevron} data-open={open || undefined} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg></span>
+        <span className={styles.groupCount}>알림 {items.length}개<Icon name="down" className={styles.chevron} data-open={open || undefined} /></span>
       </span>
     </button>
   return <li className={`${styles.group} ${unread ? styles.unread : styles.read}`}>

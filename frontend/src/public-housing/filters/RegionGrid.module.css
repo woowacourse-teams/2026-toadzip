@@ -5,7 +5,7 @@
 .path button:disabled { color: var(--ds-color-label); opacity: .55; cursor: not-allowed; }
 .path button:focus-visible { outline: 2px solid var(--ds-color-action); outline-offset: -2px; }
 .back { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin: -6px 0 8px; padding: 0 8px 0 2px; border: 0; border-radius: 6px; background: transparent; color: var(--ds-color-label); font-size: 13px; font-weight: 500; cursor: pointer; }
-.back svg { width: 18px; height: 18px; }
+.back svg { width: 20px; height: 20px; }
 .back:hover { background: var(--ds-color-surface-subtle); color: var(--ds-color-text); }
 .back:focus-visible { outline: 2px solid var(--ds-color-action); outline-offset: -2px; }
 @media (max-width: 767px), (hover: none) and (pointer: coarse) { .back { min-height: 44px; } }

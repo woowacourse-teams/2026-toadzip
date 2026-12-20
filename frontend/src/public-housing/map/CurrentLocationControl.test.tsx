@@ -230,4 +230,11 @@ describe('현재 위치 안내 닫기', () => {
     fireEvent.click(locateButton)
     expect(onLocate).toHaveBeenCalledTimes(kind === 'loading' ? 0 : 1)
   })
+
+  it('지도 컨트롤 묶음 CSS 계약용 data-current-location-control 속성을 유지한다', () => {
+    const { container } = render(<CurrentLocationControl state={{ kind: 'idle' }} onLocate={vi.fn()} />)
+    const control = container.querySelector('[data-current-location-control]')
+    expect(control).not.toBeNull()
+    expect(control).toContainElement(screen.getByRole('button', { name: '현재 위치로 이동' }))
+  })
 })

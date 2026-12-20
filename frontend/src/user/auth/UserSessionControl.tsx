@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { NotificationBadge } from '../../notifications/NotificationBadge'
 import { getCurrentUser, logoutUser } from './api'
 import { AdminMenuLink } from './AdminMenuLink'
+import { Icon } from '../../design-system/components/Icon'
 import { LoginModal } from './LoginModal'
 import { MemberMenuModal } from './MemberMenuModal'
 import { useMobileViewport } from '../../design-system/useMobileViewport'
@@ -142,21 +143,20 @@ export function UserSessionControl({ onLogout, presentation = 'default', session
       )}
       {session === 'guest' && (
         <button ref={loginButtonRef} className="service-login-link" type="button"
-          aria-haspopup={mobile ? undefined : 'dialog'} onClick={() => { if (!mobile) setReplaySensitive('login_modal', true); setIsLoginOpen(true) }}>로그인</button>
+          aria-haspopup={mobile ? undefined : 'dialog'} onClick={() => { if (!mobile) setReplaySensitive('login_modal', true); setIsLoginOpen(true) }}>{presentation === 'rail' && <Icon name="user" />}로그인</button>
       )}
       {session === 'error' && (
         <button ref={loginButtonRef} className="service-session-retry" type="button" aria-label="로그인 상태 다시 확인" onClick={() => void retrySessionCheck()}>
+          {presentation === 'rail' && <Icon name="user" />}
           {presentation === 'rail' ? '로그인 재확인' : '로그인 상태 다시 확인'}
         </button>
       )}
       {session === 'signed-in' && presentation === 'rail' && <button type="button" className="service-notification-inbox" aria-label="알림 보관함" aria-haspopup="dialog"
         onClick={(event) => { memberTrigger.current = event.currentTarget; setMemberView('inbox') }}>
-        <span className="service-notification-inbox__icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M4 4h16v16H4zM4 13h5l1 3h4l1-3h5" />
-        </svg><NotificationBadge /></span><span className="housing-navigation__multiline-label">{mobile ? '알림' : <>알림<span className="housing-navigation__label-break" /> 보관함</>}</span>
+        <span className="service-notification-inbox__icon"><Icon name="inbox" active={memberView === 'inbox' || inboxRequested} /><NotificationBadge /></span><span className="housing-navigation__multiline-label">{mobile ? '알림' : <>알림<span className="housing-navigation__label-break" /> 보관함</>}</span>
       </button>}
       {session === 'signed-in' && presentation === 'rail' && !mobile && memberId && <AdminMenuLink key={memberId} />}
-      {session === 'signed-in' && (presentation === 'default' ? accountActions : <Link className="service-login-link" to="/mypage" aria-current={pathname.startsWith('/mypage') ? 'page' : undefined} onClick={() => { rememberExplorerPath(explorerReturn?.current ?? pathname + search + hash); captureProductEvent('account_menu_opened') }}><span className="housing-navigation__multiline-label">마이<span className="housing-navigation__label-break" />페이지</span></Link>)}
+      {session === 'signed-in' && (presentation === 'default' ? accountActions : <Link className="service-login-link" to="/mypage" aria-current={pathname.startsWith('/mypage') ? 'page' : undefined} onClick={() => { rememberExplorerPath(explorerReturn?.current ?? pathname + search + hash); captureProductEvent('account_menu_opened') }}><Icon name="user" active={pathname.startsWith('/mypage')} /><span className="housing-navigation__multiline-label">마이<span className="housing-navigation__label-break" />페이지</span></Link>)}
       {session === 'signed-in' && (memberView || inboxRequested) && <MemberMenuModal inboxOnly={presentation === 'rail'} key={memberView === 'account' ? 'account' : 'notifications'} view={memberView ?? 'inbox'} onClose={closeMember} returnFocusRef={memberTrigger}>
         {accountActions}
         {logoutError && <p role="alert">로그아웃하지 못했어요. 다시 시도해 주세요.</p>}

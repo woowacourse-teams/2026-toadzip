@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { Button } from '../design-system/components/Button'
+import { Icon } from '../design-system/components/Icon'
 import { useNotificationInbox } from './NotificationInboxContext'
 import { useNotificationPush } from './NotificationPushContext'
 import { pushUiEnabled } from './firebasePushSdk'
@@ -26,7 +27,7 @@ function DeviceDisclosure({ userId }: { readonly userId: string }) {
   return <section className={styles.section} aria-label="알림 받는 기기">
     <h3 className={styles.heading}><button ref={heading} type="button" className={styles.disclosure}
       aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded(value => !value)}>
-      <span>알림 받는 기기</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m6 9 6 6 6-6" /></svg>
+      <span>알림 받는 기기</span><Icon name="down" />
     </button></h3>
     <div id={contentId} hidden={!expanded}>
       {expanded && <DeviceList userId={userId} onDisabled={() => heading.current?.focus()} />}

@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { Button } from '../../design-system/components/Button.tsx'
 import { IconButton } from '../../design-system/components/IconButton.tsx'
+import { Icon } from '../../design-system/components/Icon.tsx'
 import type { CurrentLocationState } from './useCurrentLocation.ts'
 import styles from './CurrentLocationControl.module.css'
 
@@ -21,14 +22,11 @@ export function CurrentLocationControl({ state, onLocate }: {
     onLocate()
   }
   return (
-    <div className={styles.control}>
+    <div className={styles.control} data-current-location-control>
       <IconButton label="현재 위치로 이동" title="현재 위치로 이동" size="lg"
         ref={locateButton} aria-disabled={loading} aria-busy={loading}
         aria-describedby={message ? statusId : undefined} onClick={requestLocation}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-          <circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.5" />
-          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-        </svg>
+        <Icon name="center" />
       </IconButton>
       <div className={styles.status} hidden={!message} data-location-status>
         <div className={styles.statusHeader}>
@@ -37,9 +35,7 @@ export function CurrentLocationControl({ state, onLocate }: {
             setDismissedError(state)
             if (document.activeElement === event.currentTarget) locateButton.current?.focus()
           }}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <path d="m6 6 12 12M18 6 6 18" />
-            </svg>
+            <Icon name="close" />
           </IconButton>
         </div>
         {denied && message && <LocationPermissionGuidance onRetry={requestLocation} />}
