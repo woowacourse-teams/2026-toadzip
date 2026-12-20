@@ -1,6 +1,7 @@
 package com.toadzip.backend.eligibility.repository;
 
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.eligibility.domain.EligibilityAvailability;
 import com.toadzip.backend.eligibility.exception.EligibilityNotFoundException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -197,17 +198,12 @@ public class EligibilityAnnouncementRepository {
             Long ruleSetVersion,
             Integer contentSchemaVersion,
             String snapshot) {
-        public String availability() {
-            if (deleted || !"PUBLISHED".equals(releaseStatus)) {
-                return "NOT_PUBLISHED";
-            }
-            if (cancelled()) {
-                return "CANCELLED";
-            }
-            if (ruleSetId == null) {
-                return "NOT_STRUCTURED";
-            }
-            return "AVAILABLE";
+        public EligibilityAvailability availability() {
+            return EligibilityAvailability.of(published(), cancelled(), ruleSetId != null);
+        }
+
+        private boolean published() {
+            return !deleted && "PUBLISHED".equals(releaseStatus);
         }
 
         public boolean cancelled() {

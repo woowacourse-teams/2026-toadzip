@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.eligibility.BasicComparisonFixtures;
 import com.toadzip.backend.eligibility.EligibilityFixtures;
+import com.toadzip.backend.eligibility.domain.EligibilityAvailability;
 import com.toadzip.backend.eligibility.domain.EligibilityWork.Kind;
 import com.toadzip.backend.eligibility.repository.EligibilityResultRepository;
 import com.toadzip.backend.eligibility.service.EligibilityRecheckTransactions;
@@ -136,7 +137,7 @@ class EligibilityRecheckConcurrencyTest extends EligibilityIntegrationSupport {
             var stored = results.find(USER, notice).orElseThrow();
             assertThat(snapshots.basis(USER, notice).noticeGeneration())
                     .isGreaterThan(stored.basis().noticeGeneration());
-            assertThat(snapshots.basis(USER, notice).availability()).isEqualTo("CANCELLED");
+            assertThat(snapshots.basis(USER, notice).availability()).isEqualTo(EligibilityAvailability.CANCELLED);
         } finally {
             jdbc.update("DELETE FROM announcements WHERE id = ?", notice);
             jdbc.update("DELETE FROM basic_comparison_profiles WHERE user_id = ?", USER);

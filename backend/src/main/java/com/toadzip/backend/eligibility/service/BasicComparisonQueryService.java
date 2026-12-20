@@ -1,6 +1,7 @@
 package com.toadzip.backend.eligibility.service;
 
 import com.toadzip.backend.eligibility.domain.BasicComparisonEvaluator;
+import com.toadzip.backend.eligibility.domain.EligibilityAvailability;
 import com.toadzip.backend.eligibility.domain.EligibilityProfile;
 import com.toadzip.backend.eligibility.domain.BasicComparisonResult;
 import com.toadzip.backend.eligibility.domain.IncomeStandard;
@@ -28,6 +29,11 @@ import java.util.Map;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class BasicComparisonQueryService {
     private static final int BATCH_SIZE = 32;
+    /**
+     * 기본 비교 응답의 availability 칸에만 쓰는 값이다. 공고 상태가 아니라 비교 결과(기업 신청·계약 유형)에서 나오고
+     * 저장하지 않으므로 {@link EligibilityAvailability}에 넣지 않는다.
+     */
+    private static final String OUT_OF_SCOPE = "OUT_OF_SCOPE";
     private final EligibilityAnnouncementRepository announcements;
     private final EligibilityProfileRepository profiles;
     private final EligibilityReferenceRepository references;
@@ -54,25 +60,26 @@ public class BasicComparisonQueryService {
     public BasicComparisonDetail detail(long userId, long announcementId) {
         Current current = announcements.latest(announcementId);
         var stored = profiles.find(userId);
-        if (!"AVAILABLE".equals(current.availability())) {
+        EligibilityAvailability availability = current.availability();
+        if (!availability.isAvailable()) {
             return new BasicComparisonDetail(
                     announcementId,
                     current.id(),
-                    current.availability(),
+                    availability.name(),
                     null,
                     null,
                     stored.version(),
                     null);
         }
         BasicComparisonResult result = evaluate(current, stored.profile(), references.incomeStandards());
-        String availability = current.availability();
+        String responseAvailability = availability.name();
         if (result.scope() == BasicComparisonResult.Scope.OUT_OF_SCOPE) {
-            availability = "OUT_OF_SCOPE";
+            responseAvailability = OUT_OF_SCOPE;
         }
         return new BasicComparisonDetail(
                 announcementId,
                 current.id(),
-                availability,
+                responseAvailability,
                 current.ruleSetId(),
                 current.ruleSetVersion(),
                 stored.version(),
@@ -90,11 +97,12 @@ public class BasicComparisonQueryService {
             batch = announcements.activeAfter(cursor, now, BATCH_SIZE);
             for (Current current : batch) {
                 cursor = current.id();
-                if ("NOT_STRUCTURED".equals(current.availability())) {
+                EligibilityAvailability availability = current.availability();
+                if (availability == EligibilityAvailability.NOT_STRUCTURED) {
                     counts.notStructured++;
                     continue;
                 }
-                if ("AVAILABLE".equals(current.availability())) {
+                if (availability.isAvailable()) {
                     counts.include(evaluate(current, stored.profile(), standards));
                 }
             }

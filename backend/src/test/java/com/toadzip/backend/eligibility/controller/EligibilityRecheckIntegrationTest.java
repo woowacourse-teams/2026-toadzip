@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.eligibility.BasicComparisonFixtures;
 import com.toadzip.backend.eligibility.EligibilityFixtures;
+import com.toadzip.backend.eligibility.domain.EligibilityAvailability;
 import com.toadzip.backend.eligibility.domain.EligibilityContent;
 import com.toadzip.backend.eligibility.domain.EligibilityProfile;
 import com.toadzip.backend.eligibility.domain.EligibilityDecision.Status;
@@ -235,7 +236,8 @@ class EligibilityRecheckIntegrationTest extends EligibilityIntegrationSupport {
                 .andExpect(jsonPath("$.data.result").doesNotExist());
         discoveries().andExpect(jsonPath("$.data.items.length()").value(0));
         assertThat(worker.runOnce(NOTICE)).isTrue();
-        assertThat(results.find(USER, notice).orElseThrow().basis().availability()).isEqualTo("CANCELLED");
+        assertThat(results.find(USER, notice).orElseThrow().basis().availability())
+                .isEqualTo(EligibilityAvailability.CANCELLED);
         assertThat(results.discovery(USER, notice)).isEmpty();
     }
 
