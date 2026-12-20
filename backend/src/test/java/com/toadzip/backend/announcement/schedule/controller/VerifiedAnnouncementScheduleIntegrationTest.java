@@ -410,6 +410,45 @@ class VerifiedAnnouncementScheduleIntegrationTest {
         assertThat(previous.getPreviousAnnouncement()).isNull();
     }
 
+    @Test
+    void 취소공고를_정정공고로_잇는_확인은_요청_오류로_응답한다() throws Exception {
+        Announcement original = announcement("2015122300020681");
+        Announcement cancellation = announcements.saveAndFlush(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("LH:2015122300020856")
+                .revisionOf(original, "LH:2015122300020681", AnnouncementPublicationType.CANCELLATION)
+                .build());
+
+        mvc.perform(put("/api/admin/announcements/{id}/revision", cancellation.getId())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"previousAnnouncementId":%d,"previousPanId":"2015122300020681",
+                                 "correctedPanId":"2015122300020856",
+                                 "evidenceUrl":"https://apply.lh.or.kr/lhapply/lhFile.do?fileid=68429633",
+                                 "reason":"공식 정정 공고문에서 원공고와 변경 내용 확인"}
+                                """.formatted(original.getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("요청 값을 확인해 주세요."));
+        assertThat(cancellation.getRevisionEvidenceUrl()).isNull();
+    }
+
+    @Test
+    void 저장된_순환에_있는_공고는_이미_다른_공고가_가리켜_이전_공고로_잇지_않는다() {
+        // 이전 공고 칸은 유일해서 저장된 순환으로 들어가는 입구는 그 순환에 있는 공고뿐이고, 그 공고는 이미 다른 공고가 가리킨다.
+        // 그래서 공고의 순환 검사가 아니라 서비스의 이전 공고 중복 검사가 거절한다.
+        Announcement looped = announcement("2015122300020681");
+        Announcement other = announcement("2015122300020777");
+        Announcement correction = announcement("2015122300020856");
+        entityManager.createNativeQuery("UPDATE announcements SET previous_announcement_id = :previous WHERE id = :id")
+                .setParameter("previous", other.getId()).setParameter("id", looped.getId()).executeUpdate();
+        entityManager.createNativeQuery("UPDATE announcements SET previous_announcement_id = :previous WHERE id = :id")
+                .setParameter("previous", looped.getId()).setParameter("id", other.getId()).executeUpdate();
+        entityManager.clear();
+
+        assertThatThrownBy(() -> revisionService.link(correction.getId(), revision(looped, "2015122300020856")))
+                .isInstanceOf(InvalidAnnouncementRequestException.class);
+        assertThat(announcements.findById(correction.getId()).orElseThrow().getPreviousAnnouncement()).isNull();
+    }
+
     private VerifiedLhRevisionRequest revision(Announcement previous, String correctedPanId) {
         return new VerifiedLhRevisionRequest(previous.getId(),
                 previous.getOriginalUrl().substring(previous.getOriginalUrl().indexOf("panId=") + 6),
