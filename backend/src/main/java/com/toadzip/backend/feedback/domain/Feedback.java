@@ -1,5 +1,6 @@
 package com.toadzip.backend.feedback.domain;
 
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import jakarta.persistence.Version;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.EnumType;
@@ -74,7 +75,7 @@ public class Feedback {
     }
     public void process(FeedbackStatus nextStatus, String result, String operator, Instant now) {
         if ((nextStatus == FeedbackStatus.DONE || nextStatus == FeedbackStatus.ON_HOLD) && result.isBlank()) {
-            throw new IllegalArgumentException("완료 결과 또는 보류 이유를 입력해 주세요.");
+            throw new AdminDataInvalidException("완료 결과 또는 보류 이유를 입력해 주세요.");
         }
         status = nextStatus;
         note = result;

@@ -7,7 +7,6 @@ import com.toadzip.backend.announcement.dto.response.AdminAnnouncementDetail;
 import com.toadzip.backend.announcement.query.domain.AnnouncementProcessingStage;
 import com.toadzip.backend.announcement.registration.service.AdminAnnouncementRegistrationService;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
-import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.datachange.dto.AdminChangeResponse;
 import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.global.response.ApiResponse;
@@ -32,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@AdminManagementApi
 @RestController
 @RequestMapping("/api/admin/announcements")
 public class AdminAnnouncementController {

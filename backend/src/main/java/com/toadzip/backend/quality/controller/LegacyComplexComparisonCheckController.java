@@ -1,6 +1,5 @@
 package com.toadzip.backend.quality.controller;
 
-import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.quality.dto.QualityComparison;
 import com.toadzip.backend.quality.dto.QualityComparisonRequest;
@@ -14,7 +13,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 단지 기본 비교 확인. 경로가 단지(COMPLEX)만 받으므로 다른 대상은 매핑되지 않는다. */
-@AdminManagementApi
 @RestController
 public class LegacyComplexComparisonCheckController {
     private final QualityComparisonService comparison;

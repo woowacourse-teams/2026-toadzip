@@ -23,6 +23,7 @@ import com.toadzip.backend.announcement.schedule.service.VerifiedApplicationSche
 import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
@@ -334,7 +335,15 @@ class VerifiedAnnouncementScheduleIntegrationTest {
                 "https://apply.lh.or.kr/notice.pdf", 1);
         assertThatThrownBy(() -> scheduleService.replace(announcement.getId(),
                 new VerifiedApplicationSchedulesRequest(List.of(missingCondition))))
-                .isInstanceOf(InvalidAnnouncementRequestException.class);
+                .isExactlyInstanceOf(AdminDataInvalidException.class)
+                .hasMessage("조건부 접수에는 진행 조건이 필요합니다.");
+        Schedule malformedUrl = new Schedule(null, "1순위", ApplicationScheduleState.CONFIRMED, null,
+                LocalDate.of(2026, 9, 15), LocalDate.of(2026, 9, 15), null, null,
+                "https://apply.lh.or.kr/notice file.pdf", 1);
+        assertThatThrownBy(() -> scheduleService.replace(announcement.getId(),
+                new VerifiedApplicationSchedulesRequest(List.of(malformedUrl))))
+                .isExactlyInstanceOf(AdminDataInvalidException.class)
+                .hasMessage("공식 공고문 URL이 올바르지 않습니다.");
         assertThat(announcement.isApplicationScheduleReviewed()).isFalse();
     }
 
@@ -396,6 +405,31 @@ class VerifiedAnnouncementScheduleIntegrationTest {
                 List.of(schedule(null, ApplicationScheduleState.CONFIRMED, 15)))))
                 .isInstanceOf(AdminDataTrashedException.class);
         assertThat(trashed.isApplicationScheduleReviewed()).isFalse();
+    }
+
+    @Test
+    void 같은_공고를_자기_이전_공고로_잇는_확인은_도메인_문구로_거부한다() {
+        Announcement announcement = announcement("2015122300020681");
+
+        assertThatThrownBy(() -> revisionService.link(announcement.getId(), revision(announcement, "2015122300020681")))
+                .isExactlyInstanceOf(AdminDataInvalidException.class)
+                .hasMessage("정정 공고 연결과 공식 근거가 필요합니다.");
+        assertThat(announcement.getPreviousAnnouncement()).isNull();
+    }
+
+    @Test
+    void 조건_없는_조건부_접수_일정은_그_이유를_응답한다() throws Exception {
+        Announcement announcement = announcement("2015122300020681");
+
+        mvc.perform(put("/api/admin/announcements/{id}/application-schedules", announcement.getId())
+                        .principal(() -> "admin")
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"schedules":[{"state":"CONDITIONAL","startDate":"2026-09-14","endDate":"2026-09-16",
+                                   "sourceUrl":"https://apply.lh.or.kr/lhapply/lhFile.do?fileid=68429633"}]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("조건부 접수에는 진행 조건이 필요합니다."));
     }
 
     @Test

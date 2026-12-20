@@ -2,7 +2,6 @@ package com.toadzip.backend.correction.apply.controller;
 
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
 import com.toadzip.backend.correction.apply.service.SupplyCorrectionService;
-import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.writeownership.controller.WriteLocked;
 import jakarta.validation.Valid;
@@ -15,7 +14,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@AdminManagementApi
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/admin/announcements/{id}/supply-corrections")

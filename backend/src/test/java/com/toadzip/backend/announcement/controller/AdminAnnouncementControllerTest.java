@@ -11,6 +11,7 @@ import com.toadzip.backend.announcement.dto.response.AdminAnnouncementCreateResp
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
 import com.toadzip.backend.announcement.registration.service.AdminAnnouncementRegistrationService;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.global.exception.GlobalExceptionAdvice;
 import com.toadzip.backend.housing.exception.AdminHousingComplexNotFoundException;
 import org.junit.jupiter.api.Test;
@@ -59,8 +60,8 @@ class AdminAnnouncementControllerTest {
     }
 
     @Test
-    void 등록_중_IllegalArgumentException은_관리_API처럼_INVALID_REQUEST를_반환한다() throws Exception {
-        when(registrationService.register(any(), eq("admin"))).thenThrow(new IllegalArgumentException("잘못된 값"));
+    void 등록_중_값_규칙_위반은_INVALID_REQUEST와_그_문구로_응답한다() throws Exception {
+        when(registrationService.register(any(), eq("admin"))).thenThrow(new AdminDataInvalidException("잘못된 값"));
 
         mockMvc.perform(post(ENDPOINT)
                         .principal(() -> "admin")

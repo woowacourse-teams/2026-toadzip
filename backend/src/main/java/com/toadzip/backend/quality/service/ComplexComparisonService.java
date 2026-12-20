@@ -1,6 +1,7 @@
 package com.toadzip.backend.quality.service;
 
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.quality.domain.ComplexComparisonLink;
 import com.toadzip.backend.quality.domain.ComplexComparisonSourceType;
@@ -79,7 +80,7 @@ public class ComplexComparisonService {
             throw new AdminDataConflictException("이미 연결된 원천입니다. 다시 조회해 주세요.");
         }
         if (comparisonLinks.findAllByHousingComplexIdOrderById(id).size() >= 20) {
-            throw new IllegalArgumentException("비교 원천은 최대 20개까지 연결할 수 있습니다.");
+            throw new AdminDataInvalidException("비교 원천은 최대 20개까지 연결할 수 있습니다.");
         }
         if (sources.findAllByKey(category(request.category()), request.sourceKey()).isEmpty()) {
             throw new AdminDataConflictException("원천이 변경되었거나 없습니다. 다시 검색해 주세요.");
@@ -117,11 +118,11 @@ public class ComplexComparisonService {
             throw new AdminDataConflictException("다른 작업에서 단지를 수정했습니다. 다시 조회해 주세요.");
         }
         if (incoming.documentEvidence() != null) {
-            throw new IllegalArgumentException("PDF 근거는 PDF 보완 화면에서 확인해 주세요.");
+            throw new AdminDataInvalidException("PDF 근거는 PDF 보완 화면에서 확인해 주세요.");
         }
         var address = incoming.address();
         if (!sameAddress(before.current().address(), address) && !Boolean.TRUE.equals(request.addressConfirmed())) {
-            throw new IllegalArgumentException("주소·PNU·지역 코드·좌표를 함께 확인해 주세요.");
+            throw new AdminDataInvalidException("주소·PNU·지역 코드·좌표를 함께 확인해 주세요.");
         }
         if (regions.resolve(address.provinceCode(), address.cityCountyDistrictCode()).isEmpty()) {
             throw new InvalidRegionCodeException();

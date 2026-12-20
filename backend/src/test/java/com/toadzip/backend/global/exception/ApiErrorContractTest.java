@@ -17,8 +17,8 @@ import com.toadzip.backend.correction.draft.exception.CorrectionDraftTooLargeExc
 import com.toadzip.backend.correction.extraction.exception.InvalidAnnouncementPdfException;
 import com.toadzip.backend.correction.extraction.exception.PdfExtractionInProgressException;
 import com.toadzip.backend.correction.extraction.exception.PdfExtractionJobNotFoundException;
-import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.datachange.exception.AdminDataStaleException;
 import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.eligibility.exception.EligibilityConflictException;
@@ -79,9 +79,9 @@ import org.springframework.web.bind.annotation.RestController;
  * 도메인 예외가 API 오류 응답(상태·코드·문구·헤더)으로 바뀌는 계약을 등록된 Advice 전체를 거쳐 고정한다.
  * 프론트가 상태와 code로 화면을 나누므로, 예외 처리 구조를 바꿔도 이 표는 그대로 통과해야 한다.
  */
-@WebMvcTest({ApiErrorContractTest.ThrowingController.class, ApiErrorContractTest.ManagementController.class})
+@WebMvcTest(ApiErrorContractTest.ThrowingController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import({ApiErrorContractTest.ThrowingController.class, ApiErrorContractTest.ManagementController.class})
+@Import(ApiErrorContractTest.ThrowingController.class)
 class ApiErrorContractTest {
 
     private static final String SAME_AS_EXCEPTION = null;
@@ -94,6 +94,7 @@ class ApiErrorContractTest {
 
     static Stream<Arguments> contracts() {
         return Stream.of(
+                contract(() -> new AdminDataInvalidException("값 규칙 위반"), 400, "INVALID_REQUEST", SAME_AS_EXCEPTION),
                 contract(() -> new AdminDataConflictException("규칙 위반"), 409, "ADMIN_DATA_CONFLICT", SAME_AS_EXCEPTION),
                 contract(() -> new AdminDataStaleException("다시 조회"), 409, "ADMIN_DATA_STALE", SAME_AS_EXCEPTION),
                 contract(() -> new AdminDataTrashedException("복구 후 수정"), 409, "ADMIN_DATA_TRASHED", SAME_AS_EXCEPTION),
@@ -233,13 +234,9 @@ class ApiErrorContractTest {
     }
 
     @Test
-    void 관리_API의_잘못된_인자는_400으로_그_밖은_500으로_응답하고_도메인_예외는_자기_코드를_유지한다() throws Exception {
-        perform(() -> new IllegalArgumentException("수정값을 확인해 주세요."), "/test/management", 400, "INVALID_REQUEST",
-                SAME_AS_EXCEPTION);
+    void 잘못된_인자는_도메인_기능_예외가_아니면_어느_API에서도_500으로_응답한다() throws Exception {
         perform(() -> new IllegalArgumentException("내부 오류"), "/test/contract", 500, "INTERNAL_SERVER_ERROR",
                 "서버 내부 오류가 발생했습니다.");
-        perform(() -> new InvalidEligibilityException("형식 오류"), "/test/management", 400, "BASIC_COMPARISON_INVALID",
-                SAME_AS_EXCEPTION);
     }
 
     private ResultActions perform(Supplier<RuntimeException> exception, String path, int status, String code,
@@ -269,15 +266,6 @@ class ApiErrorContractTest {
     @RestController
     static class ThrowingController {
         @GetMapping("/test/contract")
-        void fail() {
-            throw next.get();
-        }
-    }
-
-    @AdminManagementApi
-    @RestController
-    static class ManagementController {
-        @GetMapping("/test/management")
         void fail() {
             throw next.get();
         }

@@ -7,6 +7,7 @@ import com.toadzip.backend.announcement.complex.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -47,7 +48,7 @@ class SupplyValidationTest {
                         () -> createSupplyRow(null, fields, 1, expectedMoveInMonth, SupplyCategory.NEW_SUPPLY)
                 ),
                 () -> assertThrows(
-                        IllegalArgumentException.class,
+                        AdminDataInvalidException.class,
                         () -> createSupplyRow(announcement, fields, 1, expectedMoveInMonth, null)
                 )
         );

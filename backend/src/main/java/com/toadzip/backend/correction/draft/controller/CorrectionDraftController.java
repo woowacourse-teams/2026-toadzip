@@ -4,7 +4,6 @@ import com.toadzip.backend.correction.draft.dto.CorrectionDraft;
 import com.toadzip.backend.correction.draft.dto.CorrectionDraftConflictResponse;
 import com.toadzip.backend.correction.draft.exception.CorrectionDraftConflictException;
 import com.toadzip.backend.correction.draft.service.CorrectionDraftService;
-import com.toadzip.backend.datachange.controller.AdminManagementApi;
 import com.toadzip.backend.global.exception.RequestTraceIdResolver;
 import com.toadzip.backend.global.response.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,7 +25,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 로그인한 관리자 본인의 PDF 보정 초안만 읽고 쓴다. 공개 데이터는 바꾸지 않아 수집 실행 소유권을 잡지 않는다. */
-@AdminManagementApi
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/admin/announcements/{id}/correction-draft")

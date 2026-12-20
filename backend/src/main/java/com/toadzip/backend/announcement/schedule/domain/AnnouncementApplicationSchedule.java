@@ -4,6 +4,7 @@ import static jakarta.persistence.FetchType.LAZY;
 import static lombok.AccessLevel.PROTECTED;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -71,14 +72,14 @@ public class AnnouncementApplicationSchedule {
     ) {
         if (announcement == null || state == null || startDate == null || endDate == null
                 || endDate.isBefore(startDate) || sourcePage != null && sourcePage < 1) {
-            throw new IllegalArgumentException("접수 일정과 공고문 근거가 올바르지 않습니다.");
+            throw new AdminDataInvalidException("접수 일정과 공고문 근거가 올바르지 않습니다.");
         }
         if ((startTime == null) != (endTime == null)
                 || startDate.equals(endDate) && startTime != null && endTime.isBefore(startTime)) {
-            throw new IllegalArgumentException("접수 시각은 함께 제공하고 종료는 시작보다 빠를 수 없습니다.");
+            throw new AdminDataInvalidException("접수 시각은 함께 제공하고 종료는 시작보다 빠를 수 없습니다.");
         }
         if (state == ApplicationScheduleState.CONDITIONAL && (condition == null || condition.isBlank())) {
-            throw new IllegalArgumentException("조건부 접수에는 진행 조건이 필요합니다.");
+            throw new AdminDataInvalidException("조건부 접수에는 진행 조건이 필요합니다.");
         }
         requireSourceUrl(sourceUrl);
         AnnouncementApplicationSchedule schedule = new AnnouncementApplicationSchedule();
@@ -98,11 +99,16 @@ public class AnnouncementApplicationSchedule {
 
     private static void requireSourceUrl(String value) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("공식 공고문 URL이 필요합니다.");
+            throw new AdminDataInvalidException("공식 공고문 URL이 필요합니다.");
         }
-        URI uri = URI.create(value);
+        URI uri;
+        try {
+            uri = URI.create(value);
+        } catch (IllegalArgumentException malformed) {
+            throw new AdminDataInvalidException("공식 공고문 URL이 올바르지 않습니다.");
+        }
         if (uri.getHost() == null || !("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))) {
-            throw new IllegalArgumentException("공식 공고문 URL이 올바르지 않습니다.");
+            throw new AdminDataInvalidException("공식 공고문 URL이 올바르지 않습니다.");
         }
     }
 

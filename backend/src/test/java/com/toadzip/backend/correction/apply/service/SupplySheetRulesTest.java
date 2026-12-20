@@ -13,6 +13,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplyQuota;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetInput;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
@@ -130,7 +131,7 @@ class SupplySheetRulesTest {
                 inputType("new:a", null, null, "가단지", null, null, "36A", null, 1));
 
         assertThatThrownBy(() -> rules(SupplySheetProtection.WORKBENCH).sheet(EMPTY, input))
-                .isExactlyInstanceOf(IllegalArgumentException.class).hasMessage("주택형 작업 키가 중복되었습니다: new:a");
+                .isExactlyInstanceOf(AdminDataInvalidException.class).hasMessage("주택형 작업 키가 중복되었습니다: new:a");
     }
 
     @Test
@@ -139,7 +140,7 @@ class SupplySheetRulesTest {
                 inputType("new:b", null, null, " 가단지 ", null, null, "26A ", null, 1));
 
         assertThatThrownBy(() -> rules(SupplySheetProtection.WORKBENCH).sheet(EMPTY, input))
-                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .isExactlyInstanceOf(AdminDataInvalidException.class)
                 .hasMessage("가단지 · 26A: 한 단지에서 주택형(신청형)은 하나입니다. 한 줄로 합치세요.");
     }
 
@@ -184,7 +185,7 @@ class SupplySheetRulesTest {
         var input = types(inputType("new:a", null, null, "가단지", complex.getId(), other.getId(), "26A", null, 0));
 
         assertThatThrownBy(() -> rules(SupplySheetProtection.WORKBENCH).sheet(EMPTY, input))
-                .isExactlyInstanceOf(IllegalArgumentException.class).hasMessage("선택한 단지에 속한 주택형을 선택하세요.");
+                .isExactlyInstanceOf(AdminDataInvalidException.class).hasMessage("선택한 단지에 속한 주택형을 선택하세요.");
     }
 
     @Test
@@ -224,7 +225,7 @@ class SupplySheetRulesTest {
         var after = rules.sheet(EMPTY, input).after();
 
         assertThatThrownBy(() -> rules.checkNewTypes(after.housingTypes(), typesIncludingTrash()))
-                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .isExactlyInstanceOf(AdminDataInvalidException.class)
                 .hasMessage("26A: '26A' 주택형이 이 단지에 있습니다. 새로 만들지 말고 그 주택형을 선택하세요.");
     }
 
@@ -238,7 +239,7 @@ class SupplySheetRulesTest {
         var after = rules.sheet(EMPTY, input).after();
 
         assertThatThrownBy(() -> rules.checkNewTypes(after.housingTypes(), typesIncludingTrash()))
-                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .isExactlyInstanceOf(AdminDataInvalidException.class)
                 .hasMessage("26A: '26A' 주택형이 휴지통에 있습니다. 단지 상세에서 복구한 뒤 연결하세요.");
     }
 
@@ -256,7 +257,7 @@ class SupplySheetRulesTest {
         var after = rules.sheet(EMPTY, input).after();
 
         assertThatThrownBy(() -> rules.checkOneComplexPerAnnouncementComplex(after.housingTypes(), List.of()))
-                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .isExactlyInstanceOf(AdminDataInvalidException.class)
                 .hasMessage("가단지 · 36A: 공고문의 한 단지에 속한 주택형은 같은 단지로 연결하세요.");
     }
 
@@ -272,7 +273,7 @@ class SupplySheetRulesTest {
         var after = rules.sheet(EMPTY, input).after();
 
         assertThatThrownBy(() -> rules.checkOneComplexPerAnnouncementComplex(after.housingTypes(), List.of()))
-                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .isExactlyInstanceOf(AdminDataInvalidException.class)
                 .hasMessage("가단지 · 26A: 공고문의 한 단지에 속한 주택형은 같은 단지로 연결하세요.");
     }
 

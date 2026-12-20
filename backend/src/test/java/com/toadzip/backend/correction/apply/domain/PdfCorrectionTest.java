@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.toadzip.backend.correction.apply.domain.CorrectionSelections.Kind;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -39,7 +40,7 @@ class PdfCorrectionTest {
         var document = document(SCHEMA, hasSource, schedules, attachments, Collections.nCopies(unresolved, "a"),
                 () -> withinSizeLimit);
         assertThatThrownBy(() -> PdfCorrection.of(document, false, false))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage(reason);
+                .isInstanceOf(AdminDataInvalidException.class).hasMessage(reason);
     }
 
     @Test
@@ -62,7 +63,7 @@ class PdfCorrectionTest {
         var document = document("other/v1", true, 0, 0, List.of(), () -> measured.getAndSet(true));
 
         assertThatThrownBy(() -> PdfCorrection.of(document, false, false))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(AdminDataInvalidException.class)
                 .hasMessage("admin-announcement-import/v1 형식의 공고 JSON을 넣어 주세요.");
         assertThat(measured).isFalse();
     }
@@ -110,7 +111,7 @@ class PdfCorrectionTest {
         var publishing = accepted(List.of(), true, false);
 
         assertThatThrownBy(() -> publishing.verifyPublishable(() -> List.of(trashed)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(AdminDataInvalidException.class)
                 .hasMessage("공개하려면 주택형을 삭제되지 않은 단지에 연결해야 합니다.");
         assertThatCode(() -> publishing.verifyPublishable(() -> List.of(trashed, complex())))
                 .doesNotThrowAnyException();

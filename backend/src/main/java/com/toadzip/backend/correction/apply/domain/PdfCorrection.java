@@ -2,6 +2,7 @@ package com.toadzip.backend.correction.apply.domain;
 
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.correction.apply.domain.CorrectionSelections.Kind;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -42,13 +43,13 @@ public final class PdfCorrection {
      */
     public static PdfCorrection of(Document document, boolean publishRequested, boolean published) {
         if (!SCHEMA_VERSION.equals(document.schemaVersion())) {
-            throw new IllegalArgumentException("admin-announcement-import/v1 형식의 공고 JSON을 넣어 주세요.");
+            throw new AdminDataInvalidException("admin-announcement-import/v1 형식의 공고 JSON을 넣어 주세요.");
         }
         if (!document.withinSizeLimit().getAsBoolean()) {
-            throw new IllegalArgumentException("공고 JSON은 UTF-8 기준 1,000,000바이트 이하여야 합니다.");
+            throw new AdminDataInvalidException("공고 JSON은 UTF-8 기준 1,000,000바이트 이하여야 합니다.");
         }
         if (!document.hasSource()) {
-            throw new IllegalArgumentException("공식 출처 source를 입력하세요.");
+            throw new AdminDataInvalidException("공식 출처 source를 입력하세요.");
         }
         verifyCount(document.schedules(), 100);
         verifyCount(document.attachments(), 100);
@@ -59,7 +60,7 @@ public final class PdfCorrection {
 
     private static void verifyCount(List<?> values, int maximum) {
         if (values != null && values.size() > maximum) {
-            throw new IllegalArgumentException("공고 JSON 목록이 허용 개수를 초과합니다: " + maximum);
+            throw new AdminDataInvalidException("공고 JSON 목록이 허용 개수를 초과합니다: " + maximum);
         }
     }
 
@@ -80,11 +81,12 @@ public final class PdfCorrection {
 
     /**
      * 공개하는 보정이면 남는 주택형이 이을 단지로 공개 조건({@link Announcement#confirmsComplex})을 미리 본다. 공개하지 않으면 단지를
-     * 읽지 않는다.
+     * 읽지 않는다. 보낸 연결이 조건에 맞지 않는 값 오류라 400으로 거절한다. 미리본 뒤 단지 상태가 바뀌어 적용 때 같은 조건이 깨지면
+     * {@link Announcement#publish}가 409로 거절한다.
      */
     public void verifyPublishable(Supplier<Collection<HousingComplex>> plannedComplexes) {
         if (publishes && !Announcement.confirmsComplex(plannedComplexes.get())) {
-            throw new IllegalArgumentException("공개하려면 주택형을 삭제되지 않은 단지에 연결해야 합니다.");
+            throw new AdminDataInvalidException("공개하려면 주택형을 삭제되지 않은 단지에 연결해야 합니다.");
         }
     }
 

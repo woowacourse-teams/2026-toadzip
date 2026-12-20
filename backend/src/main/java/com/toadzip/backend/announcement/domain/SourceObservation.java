@@ -1,5 +1,6 @@
 package com.toadzip.backend.announcement.domain;
 
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import java.nio.charset.StandardCharsets;
@@ -107,7 +108,7 @@ class SourceObservation {
     /** 관리자가 원천 변경을 확인했다. 확인할 원천 변경이 없으면 거절한다. */
     void acknowledge() {
         if (!sourceReviewRequired) {
-            throw new IllegalStateException("확인할 원천 변경이 없습니다.");
+            throw new AdminDataConflictException("확인할 원천 변경이 없습니다.");
         }
         sourceReviewAcknowledgedFingerprint = sourceFingerprint;
         sourceReviewRequired = false;
