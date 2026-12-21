@@ -2,10 +2,10 @@ import { MemoryRouter } from 'react-router'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { IngestFailurePanel } from './IngestFailurePanel'
-import { getFailureReview, getFailureReviews, type FailureReview, type FailureReviewPageData } from './failureReviewApi'
+import { retryLhRefinement, getFailureReview, getFailureReviews, type FailureReview, type FailureReviewPageData } from './failureReviewApi'
 import { newWindowName } from '../../test/newWindowName'
 
-vi.mock('./failureReviewApi', () => ({getFailureReviews:vi.fn(), getFailureReview:vi.fn()}))
+vi.mock('./failureReviewApi', () => ({retryLhRefinement:vi.fn(), getFailureReviews:vi.fn(), getFailureReview:vi.fn()}))
 const fetchFailures = vi.mocked(getFailureReviews)
 const row: FailureReview = {
   id:1,category:'refinement',target:'공고 A',sourceKey:'SH:A',source:'SH_ANNOUNCEMENT',
@@ -160,8 +160,80 @@ it('기관 공고 정제 실패는 분류·원인과 다시 수집할 안내를 
   expectReturnLink(dialog.getByRole('link',{name:'원천 데이터'}), '/admin/sources?category=SH_ANNOUNCEMENT&keyword=SH%3A101', 'refinement:5')
   fireEvent.click(dialog.getByRole('button',{name:'닫기'}))
   fireEvent.click(screen.getByRole('button',{name:`확인·처리: ${lh.target}`}))
-  expectReturnLink(within(screen.getByRole('dialog')).getByRole('link',{name:'원천 데이터'}),
+  expectReturnLink(dialog.getByRole('link',{name:'상세 원천'}),
+    '/admin/sources?category=LH_ANNOUNCEMENT_DETAIL&keyword=2026000123', 'refinement:6')
+  expectReturnLink(dialog.getByRole('link',{name:'목록 원천'}),
     '/admin/sources?category=LH_ANNOUNCEMENT_CATALOG&keyword=2026000123', 'refinement:6')
+})
+
+const lhFailure: FailureReview = {...row, source:'LH_ANNOUNCEMENT', raw:{panId:'2026000123'},
+  sourceKey:'03:06:10:2026000123', detail:'접수 시작 형식이 올바르지 않습니다. 원천 값 20261301'}
+
+it('예외 이름만 남은 LH 오류는 실패 단계를 구분하고 재정제 결과로 세부 원인을 갱신한다', async () => {
+  const previous = {...lhFailure, detail:'원천 정제를 완료하지 못했습니다. 원인: LhAnnouncementEnrichmentRejectedException'}
+  fetchFailures.mockResolvedValue(page([previous]))
+  vi.mocked(retryLhRefinement).mockResolvedValueOnce(lhFailure)
+  render(<IngestFailurePanel initialCategory="refinement" executionId={null} />, {wrapper:MemoryRouter})
+  expect(await screen.findByText(/LH 상세 값을 해석하지 못했습니다/)).toBeVisible()
+  fireEvent.click(screen.getByRole('button',{name:'확인·처리: 공고 A'}))
+  const dialog = within(screen.getByRole('dialog'))
+  const refine = dialog.getByRole('button',{name:'저장 원천으로 다시 정제'})
+  await waitFor(() => expect(refine).toBeEnabled())
+  fetchFailures.mockResolvedValue(page([lhFailure]))
+  fireEvent.click(refine)
+  expect(await dialog.findByRole('alert')).toHaveTextContent('다시 정제했지만 실패')
+  expect(await dialog.findByText(/접수 시작.*20261301/)).toBeVisible()
+})
+
+it('저장 원천 재정제 중에는 중복 실행을 막고 성공하면 오류 목록과 상세를 갱신한다', async () => {
+  fetchFailures.mockResolvedValue(page([lhFailure]))
+  let finish!: (row: FailureReview) => void
+  vi.mocked(retryLhRefinement).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  render(<IngestFailurePanel initialCategory="refinement" executionId={null} />, {wrapper:MemoryRouter})
+  fireEvent.click(await screen.findByRole('button',{name:'확인·처리: 공고 A'}))
+  const dialog = within(screen.getByRole('dialog'))
+  const refine = dialog.getByRole('button',{name:'저장 원천으로 다시 정제'})
+  await waitFor(() => expect(refine).toBeEnabled())
+  fireEvent.click(refine)
+  expect(retryLhRefinement).toHaveBeenCalledWith(1,'REFINE')
+  expect(dialog.getByRole('button',{name:'상세 다시 수집·정제'})).toBeDisabled()
+  const resolved = {...lhFailure, status:'RESOLVED'}
+  fetchFailures.mockResolvedValue(page([]))
+  vi.mocked(getFailureReview).mockResolvedValue(resolved)
+  await act(async () => finish(resolved))
+  expect(dialog.queryByRole('button',{name:'저장 원천으로 다시 정제'})).toBeNull()
+  expect(dialog.getByRole('heading',{name:/오류 기록 해결됨/})).toBeVisible()
+  expect(screen.queryByRole('button',{name:'확인·처리: 공고 A'})).toBeNull()
+})
+
+it('재정제 성공 후 추가 조회가 실패해도 처리 응답의 해결 상태를 유지한다', async () => {
+  fetchFailures.mockResolvedValue(page([lhFailure]))
+  vi.mocked(retryLhRefinement).mockResolvedValueOnce({...lhFailure, status:'RESOLVED'})
+  render(<IngestFailurePanel initialCategory="refinement" executionId={null} />, {wrapper:MemoryRouter})
+  fireEvent.click(await screen.findByRole('button',{name:'확인·처리: 공고 A'}))
+  const dialog = within(screen.getByRole('dialog'))
+  const refine = dialog.getByRole('button',{name:'저장 원천으로 다시 정제'})
+  await waitFor(() => expect(refine).toBeEnabled())
+  vi.mocked(getFailureReview).mockRejectedValueOnce(new Error('추가 조회 실패'))
+  fetchFailures.mockResolvedValue(page([]))
+  fireEvent.click(refine)
+  expect(await dialog.findByText('추가 조회 실패')).toBeVisible()
+  expect(dialog.getByRole('heading',{name:/오류 기록/})).toHaveTextContent('해결됨')
+  expect(dialog.queryByText('미해결')).toBeNull()
+})
+
+it('상세 재수집 실패 사유를 보여 주고 미해결 건을 다시 시도할 수 있다', async () => {
+  fetchFailures.mockResolvedValue(page([lhFailure]))
+  vi.mocked(retryLhRefinement).mockRejectedValueOnce(new Error('상세 수집 실패'))
+  render(<IngestFailurePanel initialCategory="refinement" executionId={null} />, {wrapper:MemoryRouter})
+  fireEvent.click(await screen.findByRole('button',{name:'확인·처리: 공고 A'}))
+  const dialog = within(screen.getByRole('dialog'))
+  const retry = dialog.getByRole('button',{name:'상세 다시 수집·정제'})
+  await waitFor(() => expect(retry).toBeEnabled())
+  fireEvent.click(retry)
+  expect(retryLhRefinement).toHaveBeenCalledWith(1,'RECOLLECT')
+  expect(await dialog.findByRole('alert')).toHaveTextContent('상세 수집 실패')
+  await waitFor(() => expect(retry).toBeEnabled())
 })
 
 function expectReturnLink(link: HTMLElement, destination: string, failure: string) {

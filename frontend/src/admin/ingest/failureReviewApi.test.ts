@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { requestManagementApi } from '../management/api'
-import { getFailureReviews } from './failureReviewApi'
+import { getFailureReviews, retryLhRefinement } from './failureReviewApi'
 
 vi.mock('../management/api',()=>({requestManagementApi:vi.fn()}))
 const response={items:[{
@@ -19,6 +19,14 @@ it('서버의 전체 건수와 대상 불확실성을 보존하고 조회·취�
   expect(requestManagementApi).toHaveBeenCalledWith('/api/admin/ingest/failure-reviews?domain=announcement&category=refinement&status=PENDING&page=0&size=20','GET',undefined,signal)
   expect(result).toMatchObject({totalElements:1,totalPages:1,items:[{target:'공고',productLinkStatus:'UNKNOWN',product:null,recurrenceCount:1}]})
   expect(result.items[0]).toMatchObject({name:'공고',identifier:'SH:notice'})
+})
+
+it('LH 정제 오류 ID와 처리 방법을 POST로 전달하고 다른 오류의 결과를 거절한다', async () => {
+  const item = {...response.items[0], source:'LH_ANNOUNCEMENT'}
+  vi.mocked(requestManagementApi).mockResolvedValue(item)
+  expect(await retryLhRefinement(1, 'RECOLLECT')).toMatchObject({id:1,status:'PENDING'})
+  expect(requestManagementApi).toHaveBeenCalledWith('/api/admin/ingest/failure-reviews/refinement/1/retry?mode=RECOLLECT','POST')
+  await expect(retryLhRefinement(2,'REFINE')).rejects.toThrow('오류 검토 응답 형식')
 })
 
 it.each([

@@ -1,8 +1,10 @@
 package com.toadzip.backend.ingest.failure.controller;
 
 import static com.toadzip.backend.TestInstants.FIXED_NOW;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -363,6 +365,13 @@ class IngestFailureReviewControllerIntegrationTest {
         mockMvc.perform(get(ENDPOINT + "/refinement/9223372036854775807").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isNotFound());
         mockMvc.perform(get(ENDPOINT + "/refinement/" + id).with(user(privacyPermissionMemberId()).roles("USER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 일반_회원은_미해결_공고_원천을_재수집할_수_없다() throws Exception {
+        mockMvc.perform(post(ENDPOINT + "/refinement/1/retry").param("mode", "RECOLLECT")
+                        .with(csrf()).with(user(privacyPermissionMemberId()).roles("USER")))
                 .andExpect(status().isForbidden());
     }
 

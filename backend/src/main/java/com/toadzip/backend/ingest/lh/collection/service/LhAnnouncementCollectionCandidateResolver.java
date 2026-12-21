@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.lh.collection.service;
 
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogSourceReader;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
@@ -43,6 +44,13 @@ public class LhAnnouncementCollectionCandidateResolver {
                 .filter(source -> !unchanged.contains(source.getSourceKey()))
                 .map(this::catalogCandidate)
                 .toList();
+    }
+
+    public Candidate retryCandidate(LhAnnouncementCatalogSourceView source) {
+        if (!collectionPolicy.isCollectionTarget(source)) {
+            throw new InvalidIngestRequestException("상세 수집 기간이 지난 공고입니다. 저장 원천으로 다시 정제하세요.");
+        }
+        return catalogCandidate(source);
     }
 
     private Candidate catalogCandidate(LhAnnouncementCatalogSourceView source) {

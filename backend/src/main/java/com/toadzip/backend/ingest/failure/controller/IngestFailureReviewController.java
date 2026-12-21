@@ -3,6 +3,7 @@ package com.toadzip.backend.ingest.failure.controller;
 import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.ingest.failure.dto.IngestFailureReviewPageResponse;
 import com.toadzip.backend.ingest.failure.service.IngestFailureReviewQueryService;
+import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRetryService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -10,6 +11,7 @@ import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,9 +21,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class IngestFailureReviewController {
 
     private final IngestFailureReviewQueryService service;
+    private final LhAnnouncementRetryService retries;
 
-    public IngestFailureReviewController(IngestFailureReviewQueryService service) {
+    public IngestFailureReviewController(IngestFailureReviewQueryService service, LhAnnouncementRetryService retries) {
         this.service = service;
+        this.retries = retries;
+    }
+
+    @PostMapping("/refinement/{id}/retry")
+    public ApiResponse<IngestFailureReviewPageResponse.Item> retry(
+            @PathVariable @Min(1) long id, @RequestParam LhAnnouncementRetryService.Mode mode
+    ) {
+        retries.retry(id, mode);
+        return new ApiResponse<>(service.findReview("refinement", id));
     }
 
     @GetMapping

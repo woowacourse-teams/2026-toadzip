@@ -41,6 +41,15 @@ export async function getFailureReview(category: FailureCategory, id: number, si
   return parseReview(await requestManagementApi(`/api/admin/ingest/failure-reviews/${category}/${id}`, 'GET', undefined, signal))
 }
 
+export type RetryMode = 'REFINE' | 'RECOLLECT'
+
+export async function retryLhRefinement(id: number, mode: RetryMode): Promise<FailureReview> {
+  const path = `/api/admin/ingest/failure-reviews/refinement/${id}/retry?mode=${mode}`
+  const row = parseReview(await requestManagementApi(path, 'POST'))
+  if (row.id !== id || row.category !== 'refinement' || row.source !== 'LH_ANNOUNCEMENT') throw invalid()
+  return row
+}
+
 function parseReview(value: unknown): FailureReview {
   if (!record(value) || !count(value.id) || value.id === 0 || typeof value.category !== 'string'
     || !Object.hasOwn(failureCategories, value.category) || typeof value.sourceKey !== 'string'

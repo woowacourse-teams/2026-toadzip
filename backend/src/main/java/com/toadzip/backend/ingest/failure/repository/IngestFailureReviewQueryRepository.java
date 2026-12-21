@@ -33,13 +33,18 @@ public class IngestFailureReviewQueryRepository {
                 WHERE CAST(:failureId AS bigint) IS NULL OR id = :failureId
                 ORDER BY source, request_description, id DESC
             ), failures AS (%s), filtered AS (
-                SELECT * FROM failures failure
+                SELECT failure.*, catalog.announcement_name AS catalog_name
+                FROM failures failure
+                LEFT JOIN lh_announcement_catalog_entries catalog
+                    ON failure.category = 'refinement' AND failure.source = 'LH_ANNOUNCEMENT'
+                    AND catalog.source_key = failure.source_key
                 WHERE (:domain = 'all' OR domain_value = :domain)
                     AND (:category = 'all' OR category = :category)
-                    AND (:status = 'ALL' OR status = :status)
+                    AND (:status = 'ALL' OR failure.status = :status)
                     AND (CAST(:executionId AS uuid) IS NULL OR last_execution_id = :executionId)
-                    AND (CAST(:failureId AS bigint) IS NULL OR id = :failureId)
-                    AND (:keyword = '' OR source_key ILIKE :pattern ESCAPE '!'
+                    AND (CAST(:failureId AS bigint) IS NULL OR failure.id = :failureId)
+                    AND (:keyword = '' OR failure.source_key ILIKE :pattern ESCAPE '!'
+                        OR catalog.announcement_name ILIKE :pattern ESCAPE '!'
                         OR source_announcement_identifier ILIKE :pattern ESCAPE '!'
                         OR metadata::jsonb ->> 'panId' ILIKE :pattern ESCAPE '!'
                         OR EXISTS (
@@ -54,7 +59,7 @@ public class IngestFailureReviewQueryRepository {
                 LIMIT :size OFFSET :offset
             )
             SELECT totals.total_elements, failure.*,
-                announcement.name AS target_name_value,
+                COALESCE(announcement.name, NULLIF(BTRIM(failure.catalog_name), '')) AS target_name_value,
                 announcement.id AS product_id,
                 announcement.name AS product_name,
                 announcement.admin_deleted AS product_deleted,

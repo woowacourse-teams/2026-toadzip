@@ -103,16 +103,19 @@ public class LhAnnouncementEnrichmentMapper {
         if (parser.unavailable(begin) && parser.unavailable(end)) {
             return;
         }
-        if (parser.unavailable(begin) || parser.unavailable(end)) {
-            throw parser.invalid(name + " 기간의 시작 또는 종료 시각이 없습니다.");
+        if (parser.unavailable(begin)) {
+            throw parser.invalid(name + " 시작 시각이 없습니다.");
+        }
+        if (parser.unavailable(end)) {
+            throw parser.invalid(name + " 종료 시각이 없습니다.");
         }
         schedules.add(schedule(
                 panId,
                 source,
                 type,
                 name,
-                parser.dateTime(begin, name),
-                parser.dateTime(end, name)
+                parser.dateTime(begin, name + " 시작"),
+                parser.dateTime(end, name + " 종료")
         ));
     }
 
@@ -148,8 +151,11 @@ public class LhAnnouncementEnrichmentMapper {
     }
 
     private LhAttachmentData attachmentOf(String panId, LhAnnouncementDetailSourceView source) {
-        if (parser.blank(source.getName()) || parser.blank(source.getUrl())) {
-            throw parser.invalid("첨부파일명 또는 URL이 없습니다.");
+        if (parser.blank(source.getName())) {
+            throw parser.invalid("첨부파일명이 없습니다.");
+        }
+        if (parser.blank(source.getUrl())) {
+            throw parser.invalid("첨부파일 URL이 없습니다.");
         }
         return new LhAttachmentData(
                 identifier(panId, "ANNOUNCEMENT_FILE", source.getSourceOrder(), null), source.getName(),

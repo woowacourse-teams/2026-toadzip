@@ -19,12 +19,29 @@ class LhAnnouncementValueParser {
         }
         String[] parts = value.split("\\s*~\\s*", -1);
         if (parts.length != 2) {
-            throw invalid(fieldName + " 기간의 시작·종료 시각을 해석할 수 없습니다.");
+            throw invalid(fieldName + " 기간의 시작·종료 시각을 해석할 수 없습니다." + dateValue(value));
         }
-        return List.of(dateTime(parts[0], fieldName), dateTime(parts[1], fieldName));
+        return List.of(dateTime(parts[0], fieldName + " 시작"), dateTime(parts[1], fieldName + " 종료"));
     }
 
     LocalDateTime dateTime(String value, String fieldName) {
+        try {
+            return parseDateTime(value, fieldName);
+        }
+        catch (LhAnnouncementEnrichmentRejectedException exception) {
+            throw invalid(exception.getMessage() + dateValue(value));
+        }
+    }
+
+    // 원천의 자유 문구나 URL은 오류 기록에 복사하지 않는다.
+    private String dateValue(String value) {
+        if (value == null || !value.matches("[0-9 ./~:시분년월일()화수목금토-]{1,64}")) {
+            return "";
+        }
+        return " 원천 값 " + value;
+    }
+
+    private LocalDateTime parseDateTime(String value, String fieldName) {
         if (value == null) {
             throw invalid(fieldName + " 형식이 올바르지 않습니다.");
         }

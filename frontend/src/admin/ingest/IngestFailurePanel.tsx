@@ -3,7 +3,10 @@ import { Link, useSearchParams } from 'react-router'
 import { useEffect, useRef, useState } from 'react'
 import { collectionCause, failureTarget } from './failurePresentation'
 import { failureCategories, type FailureCategory } from './api'
-import { getFailureReview, getFailureReviews, type FailureDomain, type FailureReview, type FailureReviewPageData, type FailureReviewStatus } from './failureReviewApi'
+import {
+  getFailureReview, getFailureReviews, retryLhRefinement, type FailureDomain, type FailureReview,
+  type FailureReviewPageData, type FailureReviewStatus, type RetryMode,
+} from './failureReviewApi'
 import { ListPagination } from '../management/ListPagination'
 import { StoredDataTable } from '../shared/StoredDataTable'
 import styles from './IngestFailurePanel.module.css'
@@ -53,6 +56,10 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
   const selected = detail?.key === selectionKey ? detail.row : null
   const detailError = detailFailure?.query === detailQuery ? detailFailure.message : ''
   const detailPending = validSelection && !detailError && detail?.query !== detailQuery
+  const [retrying, setRetrying] = useState<{ key: string; mode: RetryMode } | null>(null)
+  const [retryResult, setRetryResult] = useState<{ key: string; error: boolean; message: string } | null>(null)
+  const lhTarget = selected && lhPanId(selected)
+  const retryDisabled = !!retrying || detailPending || !!detailError
   const resultHeading = useRef<HTMLHeadingElement>(null)
   const showResult = useRef(params.get('result') === '1')
   const returnParams = new URLSearchParams(params)
@@ -104,7 +111,27 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
     }
   }, [detail, detailQuery])
 
+  async function retry(mode: RetryMode) {
+    if (retrying || !selected || detailPending || detailError) return
+    setRetrying({ key: selectionKey, mode })
+    setRetryResult(null)
+    try {
+      const row = await retryLhRefinement(selected.id, mode)
+      const checkedAt = new Date().toISOString()
+      setDetail(current => current?.key === selectionKey ? { ...current, row, checkedAt } : current)
+      const resolved = row.status === 'RESOLVED'
+      setRetryResult({ key: selectionKey, error: !resolved,
+        message: resolved ? '정제를 마치고 오류를 해결했습니다.' : '다시 정제했지만 실패했습니다. 세부 원인을 확인하세요.' })
+    } catch (cause) {
+      setRetryResult({ key: selectionKey, error: true,
+        message: cause instanceof Error ? cause.message : '처리 결과를 확인할 수 없습니다. 다시 확인해 주세요.' })
+    } finally {
+      setRetrying(null)
+      setRevision(value => value + 1)
+    }
+  }
   function processed() {
+    setRetryResult(null)
     showResult.current = true
     setRevision(value => value + 1)
   }
@@ -114,6 +141,7 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
   }
   function openSelection(row: FailureReview) {
     const key = `${row.category}:${row.id}`
+    setRetryResult(null)
     setDetail({key, query: '', row, checkedAt: ''})
     setParams(current => { current.set('failure', key); current.set('domain', domain); return current })
   }
@@ -175,7 +203,7 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
                 : row.product ? <Link to={follow(`/admin/${row.product.resourceType}/${row.product.id}`, row)}>{target.name}</Link> : <span>{target.name}</span>}
                 {showContext ? <small>{target.context}</small> : null}</th>
               <td>{reasonLabel(row)}</td>
-              <td><span className={styles.detail} title={row.detail}>{row.detail}</span>
+              <td><span className={styles.detail} title={row.detail}>{reviewDetail(row)}</span>
                 {same > 0 ? <small>같은 내용 외 {same}건</small> : null}</td>
               <td>{formatListTime(row.occurredAt)}</td>
               <td><span className={`admin-status ${styles.status}`} data-status={row.status}>{statusLabel(row.status)}</span></td>
@@ -190,22 +218,38 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="failure-detail-title" onClose={closeSelection}>
       <header><h2 id="failure-detail-title">문제 확인·처리</h2><button type="button" data-admin-navigation onClick={() => dialog.current?.close()}>닫기</button></header>
       {detailPending && <p className={styles.detailNotice} role="status">오류와 서비스 데이터의 최신 상태를 확인하는 중입니다.</p>}
-      {detailError && <div className={styles.detailNotice} role="alert"><p>{detailError}</p><p>이전 표시값을 최신 처리 결과로 판단하지 마세요.</p><button type="button" onClick={processed}>상세 다시 조회</button></div>}
+      {detailError && <div className={styles.detailNotice} role="alert"><p>{detailError}</p><p>{retryResult?.key === selectionKey && !retryResult.error
+        ? '재정제 응답을 표시하고 있습니다. 이후 상태는 다시 조회해 주세요.'
+        : '이전 표시값을 최신 처리 결과로 판단하지 마세요.'}</p><button type="button" onClick={processed}>상세 다시 조회</button></div>}
       {selected ? <div className={styles.dialogBody}>
-        {/* 원인 한 줄과 실제로 고칠 수 있는 버튼만 먼저 보인다. 고치기 전의 정제 재실행은 같은 실패를 반복하므로 여기서 권하지 않는다. */}
         <div className={styles.dialogSummary}><h3>{reviewTarget(selected).title}</h3>
           <p><span className={`admin-status ${styles.status}`} data-status={selected.status}>{statusLabel(selected.status)}</span> {failureCategories[selected.category].label} · <strong>{reasonLabel(selected)}</strong></p>
-          <p className={styles.hint}>{selected.detail} {nextAction(selected)}</p></div>
+          {lhTarget && <small>LH 공고 {lhTarget} · {selected.occurrenceCount}회 발생</small>}
+          <p className={styles.hint}>{reviewDetail(selected)} {!lhTarget && nextAction(selected)}</p></div>
         <div className={styles.workflow} aria-label="처리 방법">
           {selected.product ? <Link className="admin-tonal" to={follow(`/admin/${selected.product.resourceType}/${selected.product.id}`)}>{label} 확인·수정</Link> : null}
           {selected.category === 'collection' && <Link className="admin-tonal" to={follow(`/admin/ingest/${domain === 'complex' ? 'complexes#complex' : 'announcements#announcement'}-pipelines`)}>API 키 입력·원천 수집</Link>}
-          <Link to={follow(sourceLocation(selected))}>원천 데이터</Link>
+          {lhTarget ? <>
+            <Link to={follow(sourceLocation(selected))}>목록 원천</Link>
+            <Link to={follow(sourceLocation(selected, 'detail'))}>상세 원천</Link>
+          </> : <Link to={follow(sourceLocation(selected))}>원천 데이터</Link>}
         </div>
+        {lhTarget && selected.status === 'PENDING' &&
+          <div className={styles.workflow} aria-label="이 공고 다시 처리">
+            <button type="button" className="admin-tonal" disabled={retryDisabled}
+              onClick={() => void retry('REFINE')}>저장 원천으로 다시 정제</button>
+            <button type="button" disabled={retryDisabled}
+              onClick={() => void retry('RECOLLECT')}>상세 다시 수집·정제</button>
+          </div>}
+        {retrying?.key === selectionKey && <p role="status">
+          {retrying.mode === 'RECOLLECT' ? 'LH 상세를 다시 수집하고 정제하고 있습니다.' : '저장 원천으로 정제하고 있습니다.'}
+        </p>}
+        {retryResult?.key === selectionKey && <p role={retryResult.error ? 'alert' : 'status'}>{retryResult.message}</p>}
         {runError ? <p role="alert">{runError}</p> : null}
         <div className={styles.dialogResult}>
           <h4 id="failure-result-title" ref={resultHeading} tabIndex={-1}>오류 기록 <strong>{statusLabel(selected.status)}</strong>{selected.lastResolvedAt ? ` · ${formatTime(selected.lastResolvedAt)}` : ''}
             {!detailPending && !detailError && detail?.checkedAt ? <small> · 조회 {formatTime(detail.checkedAt)}</small> : null}</h4>
-          <button type="button" disabled={detailPending} onClick={processed}>다시 확인</button>
+          <button type="button" disabled={detailPending || !!retrying} onClick={processed}>다시 확인</button>
           {selected.product?.publicDetailAvailable && <Link to={`/?announcementId=${selected.product.id}`} target="_blank" rel="noreferrer">사용자 상세<NewWindowMark /></Link>}
         </div>
         <details className={styles.raw}><summary>서비스 데이터·실패 기록 원문</summary><ProductSummary row={selected}/><ProductDetails row={selected}/><StoredDataTable data={selected.raw} label="실패 기록 원문"/></details>
@@ -264,12 +308,29 @@ function nextAction(row:FailureReview) {
   if (row.category === 'collection') return collectionCause(row).action
   return '원인을 확인한 뒤 그 기관의 공고 수집을 다시 실행하세요. 다시 정제되면 해결로 바뀝니다.'
 }
-function sourceLocation(row:FailureReview) {
+function lhPanId(row: FailureReview) {
+  if (row.category !== 'refinement' || row.source !== 'LH_ANNOUNCEMENT' || row.reason !== 'SOURCE_REFINEMENT_FAILED') return null
+  return typeof row.raw.panId === 'string' ? row.raw.panId.trim() : null
+}
+
+// 이전 오류는 예외 종류만 남아 있다. 원문은 실패 기록에서 그대로 확인한다.
+function reviewDetail(row: FailureReview) {
+  if (!lhPanId(row)) return row.detail
+  const [message, cause] = row.detail.split(' 원인: ')
+  if (message.startsWith('원천 정제를 완료하지 못했습니다.')) {
+    if (cause === 'LhAnnouncementEnrichmentRejectedException') return 'LH 상세 값을 해석하지 못했습니다. 실패한 항목은 이전 기록에 없습니다.'
+    if (cause?.includes('DataIntegrityViolationException')) return '공고 저장 중 데이터 오류가 발생했습니다. 세부 원인은 이전 기록에 없습니다.'
+    return row.detail
+  }
+  return message
+}
+
+function sourceLocation(row:FailureReview, view?: 'detail') {
   const category=row.category === 'collection' ? row.source ?? 'MYHOME_COMPLEX'
     : row.source === 'LH_ANNOUNCEMENT' ? 'LH_ANNOUNCEMENT_CATALOG' : row.source ?? 'SH_ANNOUNCEMENT'
   const keyword=row.category === 'refinement' && typeof row.raw.panId === 'string' ? row.raw.panId
     : typeof row.raw.sourceAnnouncementIdentifier === 'string' ? row.raw.sourceAnnouncementIdentifier : ''
-  const params=new URLSearchParams({category})
+  const params=new URLSearchParams({category:view === 'detail' ? 'LH_ANNOUNCEMENT_DETAIL' : category})
   if (keyword) params.set('keyword',keyword.slice(0,200))
   return `/admin/sources?${params}`
 }

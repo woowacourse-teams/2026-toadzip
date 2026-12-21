@@ -113,6 +113,8 @@ class AdminWriteLockIntegrationTest {
                     "검증만 하고 저장하지 않는다"),
             Map.entry("EligibilityRuleSetController#publish",
                     "신청자격 규칙 테이블만 쓰고 공고 계보 행을 잠근 뒤 공개 가능 여부와 초안 버전을 다시 확인한다"),
+            Map.entry("IngestFailureReviewController#retry",
+                    "IngestExecutionLockInterceptor가 /api/admin/ingest/** POST에서 잠금을 잡는다"),
             Map.entry("LhAnnouncementCollectionController#collectCatalog",
                     "IngestExecutionLockInterceptor가 /api/admin/ingest/** POST에서 잠금을 잡는다"),
             Map.entry("LhAnnouncementCollectionController#collectDetails",
