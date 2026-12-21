@@ -7,7 +7,7 @@ import { ComplexDecisions } from './ComplexDecision'
 import { countGroups, groupCount } from './countGroups'
 import { type Evidence } from './extraction'
 import { type ComplexLabels, type HousingCandidates } from './matching'
-import { addHousingType, complexFor, complexGroups, missingTypes, otherComplexes, pendingCell, pendingItems, removedType, rowOfReviewId, rowPendingItems, setTypesRemoved, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
+import { complexFor, complexGroups, missingTypes, otherComplexes, pendingCell, pendingItems, removedType, rowOfReviewId, rowPendingItems, setTypesRemoved, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
 import { SupplyTable, type TablePop } from './SupplyTable'
 import { cellText, countTotal } from './supplyTableModel'
 import { SupplyTypeDetail } from './SupplyTypeDetail'
@@ -104,7 +104,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
     </div>}
     {/* 여러 단지의 연결 상태와 저장 전에 정할 단지는 어느 필터에서도 숨기지 않는다. */}
     <ComplexDecisions review={review} workspace={workspace} rentalType={rentalType} onChange={onChange}>
-      {adding === 'complex' ? <AddHousingTypeForm review={review} workspace={workspace} onAdd={added => { onChange(added.reduce((next, item) => addHousingType(next, workspace, housing, item), review)); setAdding(null) }} onCancel={() => setAdding(null)} />
+      {adding === 'complex' ? <AddHousingTypeForm review={review} workspace={workspace} rentalType={rentalType || undefined} housing={housing} onAdd={next => { onChange(next); setAdding(null) }} onCancel={() => setAdding(null)} />
         : <div className={styles.typeEdits}><Button data-design-system className={styles.quietButton} onClick={() => setAdding('complex')}><AdminIcon name="plus" />단지 추가</Button></div>}
     </ComplexDecisions>
     {groups.map(group => {
@@ -135,7 +135,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
           {adding !== group.key && <Button data-design-system className={styles.quietButton} onClick={() => setAdding(group.key)}>주택형 추가</Button>}
         </div>
         {adding === group.key && <AddHousingTypeForm review={review} workspace={workspace} complexName={sheet.housingTypes[group.indexes[0]].complexName}
-          onAdd={added => { onChange(added.reduce((next, item) => addHousingType(next, workspace, housing, item), review)); setAdding(null) }} onCancel={() => setAdding(null)} />}
+          housing={housing} onAdd={next => { onChange(next); setAdding(null) }} onCancel={() => setAdding(null)} />}
       </section>
     })}
     {review.rows.length > 0 && anyVisible && <p className={styles.hint}>이름과 숫자는 그 칸을 눌러 바로 고칩니다. 수 칸의 ‘함께’나 화살표를 누르면 그 수를 함께 쓰는 칸을 고치고, 주택형을 누르면 대상별 줄을 접거나 펼칩니다.</p>}
