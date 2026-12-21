@@ -394,7 +394,7 @@ describe('주택형·단지 빼기와 직접 더하기', () => {
 
   it('PDF 단지에 주택형을 직접 더하면 확인할 것 없이 표에 줄이 생기고, 표에서 적은 수·금액으로 저장된다', () => {
     const { review, workspace } = yangsan()
-    const added = addHousingType(review, workspace, { 8: [] }, { complexName: '양산사송 A-2BL', name: '59A', exclusiveArea: 59.9, target: 0 })
+    const added = addHousingType(review, workspace, { 8: [] }, { complexName: '양산사송 A-2BL', name: '59A', exclusiveArea: 59.9, targets: [0] })
     expect(added.rows).toHaveLength(5)
     expect(tableLines(added, [4], () => true).map(line => line.cells)).toEqual([[5]])
     expect(pendingItems(added)).toEqual([])
@@ -412,7 +412,7 @@ describe('주택형·단지 빼기와 직접 더하기', () => {
 
   it('단지를 직접 더하면 단지 정하기를 거쳐야 저장되고, 새 공급대상도 함께 만든다', () => {
     const { review, workspace } = yangsan()
-    const added = addHousingType(review, workspace, { 8: [] }, { complexName: '양산사송 A-3BL', name: '46A', exclusiveArea: null, target: '일반' })
+    const added = addHousingType(review, workspace, { 8: [] }, { complexName: '양산사송 A-3BL', name: '46A', exclusiveArea: null, targets: ['일반'] })
     expect(pendingItems(added).map(item => item.id)).toEqual(['row:4'])
     expect(() => assembledSheet(added, workspace)).toThrow(ReviewError)
     const decided = decideComplex(added, '양산사송 A-3BL', { ...added.complexes['양산사송 A-3BL'], housingComplexId: 12, housingComplexName: '양산사송 A-3BL', chosen: true }, [])
@@ -424,7 +424,7 @@ describe('주택형·단지 빼기와 직접 더하기', () => {
 
   it('초안을 다시 열어도 빼 둔 주택형, 그대로 둘 주택형, 직접 더한 단지·주택형과 표에서 적은 값이 그대로 저장된다', () => {
     const { review, workspace } = yangsan()
-    const added = addHousingType(review, workspace, { 8: [] }, { complexName: '양산사송 A-3BL', name: '46A', exclusiveArea: 46.5, target: '일반' })
+    const added = addHousingType(review, workspace, { 8: [] }, { complexName: '양산사송 A-3BL', name: '46A', exclusiveArea: 46.5, targets: ['일반'] })
     const decided = decideComplex(added, '양산사송 A-3BL', { ...added.complexes['양산사송 A-3BL'], housingComplexId: 12, housingComplexName: '양산사송 A-3BL', chosen: true }, [])
     const edited = setTypesRemoved(setMoney(setOwnCount(decided, 5, 'WINNER', '4'), 5, 'rentalDeposit', '40000000'), [2], true)
     const reopened = rebaseReview(edited, workspace, { 8: [], 12: [] })
@@ -444,7 +444,7 @@ describe('주택형·단지 빼기와 직접 더하기', () => {
     const current = missingTypes(base, workspace)
     expect(current.map(type => type.name)).toEqual(['55BH(주거약자용)'])
     // 그대로 두기로 골라 둔 뒤 같은 이름을 더해도, 더한 줄을 다시 빼면 고른 대로 남는다.
-    const added = addHousingType({ ...base, keepTypes: [current[0].key] }, workspace, { 8: [] }, { complexName: '양산사송 A-2BL', name: '55BH(주거약자용)', exclusiveArea: 55.9, target: 0 })
+    const added = addHousingType({ ...base, keepTypes: [current[0].key] }, workspace, { 8: [] }, { complexName: '양산사송 A-2BL', name: '55BH(주거약자용)', exclusiveArea: 55.9, targets: [0] })
     expect(added.rows.at(-1)?.existing?.key).toBe(current[0].key)
     expect(added.keepTypes).toEqual([])
     expect(missingTypes(added, workspace)).toEqual([])

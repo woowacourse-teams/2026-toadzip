@@ -7,7 +7,7 @@ import { ComplexDecisions } from './ComplexDecision'
 import { countGroups, groupCount } from './countGroups'
 import { type Evidence } from './extraction'
 import { type ComplexLabels, type HousingCandidates } from './matching'
-import { complexFor, complexGroups, missingTypes, otherComplexes, pendingCell, pendingItems, removedType, rowOfReviewId, rowPendingItems, setTypesRemoved, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
+import { addTargets, complexFor, complexGroups, missingTypes, otherComplexes, pendingCell, pendingItems, removedType, rowOfReviewId, rowPendingItems, setTypesRemoved, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
 import { SupplyTable, type TablePop } from './SupplyTable'
 import { cellText, countTotal } from './supplyTableModel'
 import { SupplyTypeDetail } from './SupplyTypeDetail'
@@ -127,6 +127,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
         <SupplyTable review={review} name={group.name} rows={rows} allRows={kept} pending={pending} open={open} pop={pop} showReserve={showReserve} showConverted={showConverted}
           onToggle={row => commit(state => ({ ...state, pop: null, toggled: { ...state.toggled, [row]: !open(row) } }))} onPop={next => commit(state => ({ ...state, pop: next }))}
           onOpenRows={touched => commit(state => ({ ...state, toggled: { ...state.toggled, ...Object.fromEntries(touched.map(row => [row, true])) } }))} onChange={onChange} onEvidence={onEvidence}
+          onAddTargets={(row, targets) => { onChange(addTargets(review, workspace, row, targets)); commit(state => ({ ...state, toggled: { ...state.toggled, [row]: true } })) }}
           detail={(row): ReactNode => <SupplyTypeDetail key={complexFor(review, row).housingComplexId} onSave={onSave} saveDisabled={saveDisabled} review={review} index={row} workspace={workspace} housing={housing} complexes={complexes} filter={filter}
             onChange={onChange} onEvidence={onEvidence} onJump={onJump} onClose={() => commit(state => ({ ...state, pop: null }))} />} />
         <div className={styles.typeEdits}>

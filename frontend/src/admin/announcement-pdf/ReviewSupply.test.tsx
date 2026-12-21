@@ -6,7 +6,8 @@ import { ReviewSupply } from './ReviewSupply'
 import { daegu, gwangjuLinked, savedSheet, scenario, sheetResponse } from './fixtures/workspace'
 import fixtures from './fixtures/scenarios.json'
 import type { Extraction } from './extraction'
-import { addHousingType, assembledSheet, decideComplex, pendingItems, rebaseReview, type Review, type ReviewFilter } from './review'
+import { addHousingType, assembledSheet, decideComplex, editCell, pendingItems, rebaseReview, type Review, type ReviewFilter } from './review'
+import { setMoney, setOwnCount } from './supplyTableModel'
 import { orderedGroups } from '../supply/targetGroups'
 
 const hansvilleLinked = (extracted: Extraction) => savedSheet(extracted, { id: 3055, name: '익산한스빌' })
@@ -605,7 +606,10 @@ it('주택형 추가로 공고문에 없는 주택형 줄을 더하고, 단지 �
   expect(complex.getByRole('textbox', { name: '단지 이름' })).toHaveValue('개요에만 있는 단지')
   fireEvent.change(complex.getByRole('textbox', { name: '단지 이름' }), { target: { value: '새 행복주택' } })
   fireEvent.change(complex.getByRole('textbox', { name: '주택형 이름' }), { target: { value: '46A' } })
-  fireEvent.change(complex.getByRole('combobox', { name: '공급대상' }), { target: { value: 'new' } })
+  // 공급대상은 여러 개 고를 수 있다. 처음 골라 둔 대상을 빼고 직접 입력만 고른다.
+  const targets = within(complex.getByRole('group', { name: '공급대상' }))
+  targets.getAllByRole('checkbox', { checked: true }).forEach(box => fireEvent.click(box))
+  fireEvent.click(targets.getByRole('checkbox', { name: '직접 입력' }))
   fireEvent.change(complex.getByRole('textbox', { name: '새 공급대상 이름' }), { target: { value: '일반' } })
   fireEvent.click(complex.getByRole('button', { name: '단지 추가' }))
   expect(within(screen.getByRole('region', { name: '새 행복주택 공급정보' })).getByRole('table')).toBeInTheDocument()
@@ -669,10 +673,14 @@ it('단지 추가 중 공고문 이름으로 후보를 비교하고 고른 단�
   fireEvent.click(form.getByRole('button', { name }))
   fireEvent.click(await form.findByRole('button', { name: '양산사송 LH 1단지에 연결' }))
   await form.findByText(/양산사송 LH 1단지에 연결됨/)
-  fireEvent.change(form.getByLabelText('주택형 이름'), { target: { value: '46A' } })
+  // 연결한 단지의 주택타입을 고르면 이름·면적을 적지 않고 그 주택타입에 잇는다.
+  fireEvent.change(form.getByRole('combobox', { name: '단지 주택타입' }), { target: { value: '55' } })
+  expect(form.queryByLabelText('주택형 이름')).toBeNull()
   fireEvent.click(form.getByRole('button', { name: '단지 추가' }))
   expect(latest().complexes[name]).toMatchObject({ housingComplexId: 42, supplyPnu: '123', chosen: true })
   expect(latest().rows.at(-1)?.candidates[0].id).toBe(55)
+  expect(latest().rows.at(-1)?.cells.find(cell => cell.field === 'name')?.value).toBe('46A')
+  expect(latest().rows.at(-1)?.cells.find(cell => cell.field === 'housingTypeId')?.value).toBe(55)
 })
 
 it('추가할 단지의 주소 조회가 실패해도 이름으로 검색하고 취소하면 공급표는 그대로다', async ({ onTestFinished }) => {
@@ -723,18 +731,216 @@ it('새 단지를 등록한 뒤 상세 조회만 실패하면 다시 등록하�
   expect(latest().complexes['새 단지']).toMatchObject({ housingComplexId: 88, category: 'NEW_SUPPLY' })
 })
 
-function twoTypes() {
+/** 구미인의 39형(39.64㎡) 한 줄을 단지 77에 정했다. 단지에는 이름이 같은 39형 주택타입이 둘(39.64㎡·39.94㎡) 있다. */
+function oneType() {
   const response = sheetResponse('구미인의', [{ name: '39', area: 39.64, count: 50 }])
   response.data.supplySheet.quotas = []
   response.data.supplySheet.evidence = response.data.supplySheet.evidence.filter(item => !item.path.startsWith('quotas'))
   const found = scenario('hansville', response)
-  const chosen = decideComplex(found.review, '구미인의', { ...found.review.complexes['구미인의'], chosen: true, housingComplexId: 77 }, [
+  found.review = decideComplex(found.review, '구미인의', { ...found.review.complexes['구미인의'], chosen: true, housingComplexId: 77 }, [
     { id: 1, name: '39', exclusiveArea: 39.64, supplyArea: null },
     { id: 2, name: '39', exclusiveArea: 39.94, supplyArea: null },
   ])
-  found.review = addHousingType(chosen, found.workspace, found.housing, { complexName: '구미인의', name: '39', exclusiveArea: 39.94, target: 0 })
   return found
 }
+
+function twoTypes() {
+  const found = oneType()
+  found.review = addHousingType(found.review, found.workspace, found.housing, { complexName: '구미인의', name: '39', exclusiveArea: 39.94, targets: [0] })
+  return found
+}
+
+/** 저장할 공급표에서 이름이 name인 주택형과 그 칸의 공급대상 이름 */
+function savedType(sheet: ReturnType<typeof assembledSheet>, name: string) {
+  const types = sheet.housingTypes.filter(type => type.name === name)
+  return types.map(type => sheet.cells.filter(cell => cell.housingType === type.key).map(cell => sheet.targets.find(target => target.key === cell.target)?.label))
+}
+
+it('같은 단지에 공급대상마다 한 줄씩 더한 같은 이름·면적의 주택형은 저장할 때 한 주택형의 대상별 칸으로 합친다', () => {
+  const found = oneType()
+  found.review = addHousingType(found.review, found.workspace, found.housing, { complexName: '구미인의', name: '39', exclusiveArea: 39.64, targets: ['고령자'] })
+  found.review = addHousingType(found.review, found.workspace, found.housing, { complexName: '구미인의', name: '39', exclusiveArea: null, targets: ['주거급여수급자'] })
+  const { saved } = renderSupply(found)
+  expect(savedType(saved(), '39')).toEqual([['일반', '고령자', '주거급여수급자']])
+  // 표에는 줄을 그대로 두고, 저장할 때 합친다는 것을 그 줄에서 알린다.
+  expect(screen.getAllByText('같은 이름 줄과 저장할 때 한 주택형으로 합칩니다')).toHaveLength(3)
+})
+
+it('합친 주택형의 칸은 각 줄에서 적은 모집 수·금액을 그대로 가진다', () => {
+  const found = oneType()
+  found.review = addHousingType(found.review, found.workspace, found.housing, { complexName: '구미인의', name: '39', exclusiveArea: 39.64, targets: ['고령자'] })
+  const added = found.review.rows[1].targets[0].cell
+  found.review = setMoney(setOwnCount(found.review, added, 'WINNER', '7'), added, 'rentalDeposit', '19000000')
+  const sheet = assembledSheet(found.review, found.workspace)
+  const [type] = sheet.housingTypes.filter(item => item.name === '39')
+  const cell = sheet.cells.find(item => item.housingType === type.key && sheet.targets.find(target => target.key === item.target)?.label === '고령자')!
+  expect(sheet.quotas.filter(quota => quota.members.includes(cell.key)).map(quota => [quota.kind, quota.count])).toEqual([['WINNER', 7]])
+  expect(sheet.leaseTerms.find(lease => lease.members.includes(cell.key))?.rentalDeposit).toBe('19000000')
+})
+
+it('면적을 모르는 줄은 먼저 맞는 같은 이름 줄과 합치고, 면적이 다른 같은 이름 줄은 따로 둔다', () => {
+  const response = sheetResponse('구미인의', [{ name: '39', area: 39.64, count: 50 }])
+  response.data.supplySheet.housingTypes[0].exclusiveArea = null as unknown as number
+  const found = scenario('hansville', response)
+  found.review = decideComplex(found.review, '구미인의', { ...found.review.complexes['구미인의'], chosen: true, housingComplexId: 77 }, [])
+  found.review = addHousingType(found.review, found.workspace, found.housing, { complexName: '구미인의', name: '39', exclusiveArea: 39.64, targets: ['고령자'] })
+  found.review = addHousingType(found.review, found.workspace, found.housing, { complexName: '구미인의', name: '39', exclusiveArea: 39.94, targets: ['주거급여수급자'] })
+  const sheet = assembledSheet(found.review, found.workspace)
+  expect(sheet.housingTypes.filter(type => type.name === '39').map(type => type.exclusiveArea)).toEqual([39.64, 39.94])
+  expect(savedType(sheet, '39')).toEqual([['일반', '고령자'], ['주거급여수급자']])
+})
+
+it('주택형 전체 모집수가 있는 줄에 공급대상을 더하면 그 수는 원래 대상들이 함께 쓰는 수로 남고 고칠 수 있다', () => {
+  const response = sheetResponse('구미인의', [{ name: '39', area: 39.64, count: 20 }])
+  const supply = response.data.supplySheet
+  supply.targets.push({ key: 't1', label: '고령자', applicationCondition: null })
+  supply.cells.push({ housingType: 'h0', target: 't1' })
+  supply.evidence.push({ path: 'cells[1]', page: 3, quote: '39 고령자' }, { path: 'quotas[0].count', page: 3, quote: '39 20' })
+  supply.quotas = [{ kind: 'WINNER', count: 20, members: [{ housingType: 'h0', target: 't0' }, { housingType: 'h0', target: 't1' }] }]
+  supply.leaseTerms[0].members.push({ housingType: 'h0', target: 't1' })
+  const found = scenario('hansville', response)
+  found.review = decideComplex(found.review, '구미인의', { ...found.review.complexes['구미인의'], chosen: true, housingComplexId: 77 }, [])
+  const { saved } = renderSupply(found)
+  fireEvent.click(screen.getByRole('button', { name: '39 관리' }))
+  fireEvent.click(screen.getByRole('button', { name: '공급대상 추가' }))
+  const pop = within(screen.getByRole('group', { name: '39 공급대상 추가' }))
+  fireEvent.click(pop.getByRole('checkbox', { name: '주거급여수급자 (새 대상)' }))
+  fireEvent.click(pop.getByRole('button', { name: '추가' }))
+  const shared = screen.getByRole('textbox', { name: /함께 쓰는 모집 수/ })
+  expect(shared).toHaveValue('20')
+  fireEvent.change(shared, { target: { value: '25' } })
+  const sheet = saved(), [type] = sheet.housingTypes
+  const keyOf = (label: string) => sheet.cells.find(cell => cell.housingType === type.key && sheet.targets.find(target => target.key === cell.target)?.label === label)!.key
+  expect(sheet.quotas.find(quota => quota.members.includes(keyOf('일반')))).toMatchObject({ count: 25, members: [keyOf('일반'), keyOf('고령자')] })
+  expect(sheet.quotas.some(quota => quota.members.includes(keyOf('주거급여수급자')))).toBe(false)
+})
+
+it('공급대상을 더해도 그 줄에서 이미 고친 값은 그대로 저장한다', () => {
+  const found = oneType()
+  const row = found.review.rows[0]
+  found.review = { ...found.review, rows: [{ ...row, cells: row.cells.map(cell => cell.field === 'expectedMoveInMonth' ? editCell(cell, '2027-03') : cell) }] }
+  const { saved } = renderSupply(found)
+  fireEvent.click(screen.getByRole('button', { name: '39 관리' }))
+  fireEvent.click(screen.getByRole('button', { name: '공급대상 추가' }))
+  fireEvent.click(within(screen.getByRole('group', { name: '39 공급대상 추가' })).getByRole('checkbox', { name: '고령자 (새 대상)' }))
+  fireEvent.click(screen.getByRole('button', { name: '추가' }))
+  expect(saved().housingTypes[0].expectedMoveInMonth).toBe('2027-03')
+  expect(savedType(saved(), '39')).toEqual([['일반', '고령자']])
+})
+
+it('직접 입력한 이름이 이 공고의 기존 대상과 같으면 새 대상을 만들지 않고 그 대상을 쓴다', () => {
+  const found = oneType()
+  found.review = addHousingType(found.review, found.workspace, found.housing, { complexName: '구미인의', name: '46', exclusiveArea: 46.5, targets: ['일 반'] })
+  const general = found.review.extraction.sheet.targets.findIndex(target => target.label === '일반')
+  expect(found.review.extraction.sheet.targets.filter(target => target.label.replace(/\s+/g, '') === '일반')).toHaveLength(1)
+  expect(found.review.rows.at(-1)!.targets.map(target => found.review.extraction.sheet.cells[target.cell].target)).toEqual([general])
+  expect(savedType(assembledSheet(found.review, found.workspace), '46')).toEqual([['일반']])
+})
+
+it('공급대상 추가 창은 아무 대상도 미리 고르지 않고, 고르지 않고 추가하면 알린다', () => {
+  renderSupply(oneType())
+  fireEvent.click(screen.getByRole('button', { name: '39 관리' }))
+  fireEvent.click(screen.getByRole('button', { name: '공급대상 추가' }))
+  const pop = within(screen.getByRole('group', { name: '39 공급대상 추가' }))
+  expect(pop.queryAllByRole('checkbox', { checked: true })).toHaveLength(0)
+  fireEvent.click(pop.getByRole('button', { name: '추가' }))
+  expect(pop.getByRole('alert')).toHaveTextContent('공급대상을 하나 이상 고르세요.')
+})
+
+it('같은 이름·면적의 두 줄에 같은 공급대상이 있으면 합치지 못하는 줄을 가리켜 고치게 한다', () => {
+  const found = oneType()
+  found.review = addHousingType(found.review, found.workspace, found.housing, { complexName: '구미인의', name: '39', exclusiveArea: 39.64, targets: [0] })
+  expect(() => assembledSheet(found.review, found.workspace)).toThrow(/주택형 2\(39\): 같은 이름의 주택형 줄에 같은 공급대상이 또 있습니다/)
+})
+
+it('주택형 관리에서 공급대상을 더하면 그 주택형에 대상별 줄이 생기고 한 주택형으로 저장한다', () => {
+  const { saved } = renderSupply(oneType())
+  fireEvent.click(screen.getByRole('button', { name: '39 관리' }))
+  fireEvent.click(screen.getByRole('button', { name: '공급대상 추가' }))
+  const pop = within(screen.getByRole('group', { name: '39 공급대상 추가' }))
+  // 이 주택형에 이미 있는 '일반'은 고를 수 없다.
+  expect(pop.queryByRole('checkbox', { name: '일반' })).toBeNull()
+  fireEvent.click(pop.getByRole('checkbox', { name: '고령자 (새 대상)' }))
+  fireEvent.click(pop.getByRole('checkbox', { name: '주거급여수급자 (새 대상)' }))
+  fireEvent.click(pop.getByRole('button', { name: '추가' }))
+  expect(savedType(saved(), '39')).toEqual([['일반', '고령자', '주거급여수급자']])
+  expect(within(headerOf('39')).getByRole('button', { name: '39 대상별 줄 접기' })).toBeInTheDocument()
+})
+
+it('직접 적은 공급대상 이름이 분류 이름을 가운뎃점으로 이었으면 나눈 이름마다 분류를 둔다', () => {
+  const { latest } = renderSupply(oneType())
+  fireEvent.click(screen.getByRole('button', { name: '39 관리' }))
+  fireEvent.click(screen.getByRole('button', { name: '공급대상 추가' }))
+  const pop = within(screen.getByRole('group', { name: '39 공급대상 추가' }))
+  pop.queryAllByRole('checkbox', { checked: true }).forEach(box => fireEvent.click(box))
+  fireEvent.click(pop.getByRole('checkbox', { name: '직접 입력' }))
+  fireEvent.change(pop.getByRole('textbox', { name: '새 공급대상 이름' }), { target: { value: '신혼부부·한부모가족' } })
+  fireEvent.click(pop.getByRole('button', { name: '추가' }))
+  expect(latest().extraction.sheet.targets.at(-1)).toMatchObject({ label: '신혼부부·한부모가족', groups: ['NEWLYWED', 'SINGLE_PARENT'] })
+})
+
+it('주택형 추가에서 공급대상을 여럿 고르면 한 주택형에 대상마다 칸을 만든다', () => {
+  const { saved } = renderSupply(oneType())
+  fireEvent.click(screen.getByRole('button', { name: '주택형 추가' }))
+  const form = within(screen.getByRole('group', { name: '주택형 추가' }))
+  fireEvent.change(form.getByRole('textbox', { name: '주택형 이름' }), { target: { value: '59A' } })
+  fireEvent.click(within(form.getByRole('group', { name: '공급대상' })).getByRole('checkbox', { name: '청년 (새 대상)' }))
+  fireEvent.click(form.getByRole('button', { name: '주택형 추가' }))
+  expect(savedType(saved(), '59A')).toEqual([['일반', '청년']])
+})
+
+it('주택형 추가에서 공급대상을 모두 빼면 더하지 않고 고르라고 알린다', () => {
+  const { latest } = renderSupply(oneType())
+  fireEvent.click(screen.getByRole('button', { name: '주택형 추가' }))
+  const form = within(screen.getByRole('group', { name: '주택형 추가' }))
+  fireEvent.change(form.getByRole('textbox', { name: '주택형 이름' }), { target: { value: '59A' } })
+  fireEvent.click(within(form.getByRole('group', { name: '공급대상' })).getByRole('checkbox', { name: '일반' }))
+  fireEvent.click(form.getByRole('button', { name: '주택형 추가' }))
+  expect(form.getByRole('alert')).toHaveTextContent('공급대상을 하나 이상 고르세요.')
+  expect(latest().rows).toHaveLength(1)
+})
+
+it('공급표에서 주택형의 연결 주택타입을 다른 주택타입으로 바꾸고 자동 연결로 되돌린다', () => {
+  const { saved } = renderSupply(twoTypes())
+  const link = screen.getByRole('combobox', { name: '39 · 전용 39.64㎡ 연결 주택타입' })
+  // 자동 연결이면 저장할 때 이을 주택타입을 보인다.
+  expect(within(link).getByRole('option', { name: /^자동/ })).toHaveTextContent('자동 · 39 · 전용 39.64㎡')
+  fireEvent.change(link, { target: { value: '2' } })
+  expect(saved().housingTypes.map(type => type.housingTypeId)).toEqual([2, 2])
+  fireEvent.change(link, { target: { value: '' } })
+  expect(saved().housingTypes.map(type => type.housingTypeId)).toEqual([1, 2])
+})
+
+it('주택형 추가에서 단지 주택타입을 고르면 그 이름·면적으로 더해 그 주택타입에 잇고, 공급대상은 이 공고의 일반을 먼저 고른다', () => {
+  const { saved, latest } = renderSupply(oneType())
+  fireEvent.click(screen.getByRole('button', { name: '주택형 추가' }))
+  const form = within(screen.getByRole('group', { name: '주택형 추가' }))
+  expect(within(form.getByRole('group', { name: '공급대상' })).getAllByRole('checkbox', { checked: true }).map(box => box.parentElement?.textContent)).toEqual(['일반'])
+  fireEvent.change(form.getByRole('combobox', { name: '단지 주택타입' }), { target: { value: '2' } })
+  expect(form.queryByRole('textbox', { name: '주택형 이름' })).toBeNull()
+  fireEvent.click(form.getByRole('button', { name: '주택형 추가' }))
+  expect(saved().housingTypes.map(type => [type.name, type.exclusiveArea, type.housingTypeId])).toEqual([['39', 39.64, 1], ['39', 39.94, 2]])
+  // 이미 있는 '일반' 대상을 쓰므로 새 대상을 만들지 않는다.
+  expect(latest().extraction.sheet.targets).toHaveLength(1)
+})
+
+it('공급대상이 없는 공고에서 단지를 더하면 공급대상은 일반을 먼저 고르고 분류도 일반으로 둔다', () => {
+  const response = sheetResponse('구미인의', [])
+  response.data.supplySheet.targets = []
+  const found = scenario('hansville', response), sheet = found.workspace.supply.sheet
+  // 지금 공급정보에도 대상이 없어 분류를 이어받을 대상이 없다.
+  found.workspace = { ...found.workspace, supply: { ...found.workspace.supply, sheet: { ...sheet, housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] } } }
+  const { latest } = renderSupply(found)
+  fireEvent.click(screen.getByRole('button', { name: '단지 추가' }))
+  const form = within(screen.getByRole('group', { name: '단지 추가' }))
+  expect(within(form.getByRole('group', { name: '공급대상' })).getAllByRole('checkbox', { checked: true }).map(box => box.parentElement?.textContent)).toEqual(['일반 (새 대상)'])
+  expect(form.queryByRole('textbox', { name: '새 공급대상 이름' })).toBeNull()
+  fireEvent.change(form.getByRole('textbox', { name: '단지 이름' }), { target: { value: '구미인의' } })
+  fireEvent.change(form.getByRole('textbox', { name: '주택형 이름' }), { target: { value: '39' } })
+  fireEvent.click(form.getByRole('button', { name: '단지 추가' }))
+  expect(latest().labels.map(entry => [entry.cells.find(cell => cell.field === 'label')?.value, entry.groups])).toEqual([['일반', ['GENERAL']]])
+  expect(screen.queryByText('분류 없음')).toBeNull()
+})
 
 it('직접 고른 단지에서 두 39형을 전용면적별로 기존 주택타입에 연결한다', () => {
   const { saved } = renderSupply(twoTypes())

@@ -377,7 +377,9 @@ button.statusBadge:hover { text-decoration:underline; text-underline-offset:2px;
 .addTypeSuggestions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-1) var(--ds-space-2); font-size:var(--admin-text-meta); }
 fieldset.addTypeSuggestions { border:0; padding:0; min-width:0; }
 fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2); padding:0; }
-.addTypeSuggestions label { display:inline-flex; align-items:center; gap:var(--ds-space-1); }
+.addTypeSuggestions label { display:inline-flex; flex-direction:row; align-items:center; gap:var(--ds-space-1); }
+/* 공급대상 고르기의 새 이름 칸은 체크박스 줄 아래 한 줄을 쓴다. */
+.addTypeSuggestions label:has(> input:not([type=checkbox])) { flex-basis:100%; display:grid; gap:2px; }
 /* 단지 표 아래의 빼 둔 주택형과 더하기 버튼 줄 */
 .typeEdits { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-1) var(--ds-space-3); margin-top:var(--ds-space-2); font-size:var(--admin-text-meta); }
 .typeEdits button svg { width:16px; height:16px; }
@@ -429,6 +431,10 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .stType small { display:block; color:var(--ds-color-label); font-size:var(--admin-text-label); line-height:1.6; word-break:keep-all; }
 .stType .stAlert { color:var(--ds-color-status-upcoming); }
 .stType small > span { white-space:nowrap; }
+/* 연결 주택타입은 좁은 주택형 열에 맞춰 한 줄로 두고, 긴 이름은 말줄임한다. 펼친 목록에는 전체 이름이 보인다. */
+.page .stLinkType { display:flex; flex-direction:row; align-items:center; gap:var(--ds-space-1); margin-top:var(--ds-space-1); color:var(--ds-color-label); font-size:var(--admin-text-label); }
+.page .stLinkType > span { flex:none; }
+.page .stLinkType select { flex:1 1 0; min-width:0; min-height:var(--admin-control-height-sm); padding-block:0; font-size:inherit; text-overflow:ellipsis; }
 .page .stType small .stTextButton { min-height:0; font-size:inherit; }
 .stTarget:not(:hover, :focus-within) .stChips[data-same-name] { visibility:hidden; }
 .stQuote { padding:var(--ds-space-2); border-radius:var(--admin-radius-control); background:var(--ds-color-surface-subtle); font-size:var(--admin-text-label); line-height:1.6; }
@@ -443,6 +449,7 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .page .stMore { justify-content:center; width:100%; font-size:var(--admin-text-body); }
 .page .stMore:hover, .page .stMore[aria-expanded=true] { background:var(--ds-color-surface-subtle); }
 .stManage .stPop { left:auto; right:0; top:var(--admin-control-height-sm); width:max-content; }
+.stManage .stPop.stAddTarget { width:min(380px, calc(100cqw - 24px)); }
 .page .stManage .stDelete { color:var(--ds-color-error-text); }
 .stToggle svg { flex:none; transition:transform 120ms ease-out; }
 .stToggle[aria-expanded=true] svg { transform:rotate(90deg); }
