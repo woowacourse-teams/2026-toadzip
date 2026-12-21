@@ -155,6 +155,7 @@ public class Announcement {
     @Column(nullable = false)
     private String originalUrl;
 
+    @Column(columnDefinition = "text")
     private String correctionCancellationReason;
 
     @Column(nullable = false, updatable = false)

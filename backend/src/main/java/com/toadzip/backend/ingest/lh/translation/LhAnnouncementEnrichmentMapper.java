@@ -52,16 +52,17 @@ public class LhAnnouncementEnrichmentMapper {
                 schedules, panId, source, ScheduleType.DOCUMENT_SUBMISSION, "서류제출",
                 source.getDocumentSubmissionBeginDate(), source.getDocumentSubmissionEndDate()
         );
-        addRange(
-                schedules,
-                panId,
-                source,
-                ScheduleType.CONTRACT,
-                "계약",
-                source.getContractBeginDate(),
-                source.getContractEndDate()
-        );
+        addContract(schedules, panId, source);
         return schedules;
+    }
+
+    /** 계약은 부가 일정이라 시작·종료 중 하나가 미정(9999.12.31 등)이면 그 일정만 빼고 공고는 정제한다. */
+    private void addContract(List<LhScheduleData> schedules, String panId, LhAnnouncementDetailSourceView source) {
+        if (parser.unavailable(source.getContractBeginDate()) || parser.unavailable(source.getContractEndDate())) {
+            return;
+        }
+        addRange(schedules, panId, source, ScheduleType.CONTRACT, "계약",
+                source.getContractBeginDate(), source.getContractEndDate());
     }
 
     private void addApplication(List<LhScheduleData> schedules, String panId, LhAnnouncementDetailSourceView source) {

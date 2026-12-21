@@ -225,6 +225,24 @@ class LhAnnouncementRefinementIntegrationTest {
     }
 
     @Test
+    void 정정_사유가_255자를_넘어도_자르지_않고_공고를_만든다() {
+        String reason = "정".repeat(265);
+        publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
+        List<LhAnnouncementDetailSourceView> rows = new ArrayList<>(
+                detailRows("P1", "동탄 행복주택 단지", ADDRESS, today().plusDays(1).format(COMPACT_DATE)));
+        rows.add(LhSourceViews.detail(2, "P1", new LhAnnouncementDetailSourceSnapshot("ETC_INFO", null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, reason, null)));
+        lhStorage.replaceDetails("P1", request("P1").requestDescription(), rows);
+
+        AnnouncementRefinementReport report = refinement.refineAll();
+
+        assertThat(report.failed()).isZero();
+        assertThat(followingLhPan("P1")).singleElement()
+                .extracting(Announcement::getCorrectionCancellationReason).isEqualTo(reason);
+    }
+
+    @Test
     void 확정_전_공고는_원천에_남은_단지와만_잇는다() {
         publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
         details("P1", "동탄 행복주택 단지", ADDRESS);
