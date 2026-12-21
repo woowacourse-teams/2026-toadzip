@@ -276,8 +276,8 @@ it('미확정 공고는 공고문 주소로 단지를 찾은 뒤 검토를 열�
   const found = { sheetName: '익산한스빌', name: '익산한스빌', address: null, totalHouseholdCount: null, agencyComplex: null }
   management.requestManagementApi.mockImplementation(async (_path: string, _method: string, body: { rentalType?: string }) => ({ missingFromSheet: [], complexes: [body.rentalType === 'HAPPY_HOUSING'
     ? { ...found, outcome: 'CHOOSE', housingComplexId: null, housingComplexName: null, reason: '같은 주소의 단지가 여럿입니다.',
-      candidates: [{ housingComplexId: 41, name: '한스빌 1단지', roadAddress: null, renamable: true }, { housingComplexId: 42, name: '한스빌 2단지', roadAddress: null, renamable: true }] }
-    : { ...found, outcome: 'LINKED', housingComplexId: 3055, housingComplexName: '익산한스빌', reason: null, candidates: [{ housingComplexId: 3055, name: '익산한스빌', roadAddress: null, renamable: true }] }] }))
+      candidates: [{ housingComplexId: 41, name: '한스빌 1단지', roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: true }, { housingComplexId: 42, name: '한스빌 2단지', roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: true }] }
+    : { ...found, outcome: 'LINKED', housingComplexId: 3055, housingComplexName: '익산한스빌', reason: null, candidates: [{ housingComplexId: 3055, name: '익산한스빌', roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: true }] }] }))
   await open()
   expect(management.requestManagementApi).toHaveBeenCalledExactlyOnceWith('/api/admin/announcements/29/supply-corrections/complex-resolutions', 'POST',
     { overviews: [], sheetComplexNames: ['익산한스빌'] }, undefined)

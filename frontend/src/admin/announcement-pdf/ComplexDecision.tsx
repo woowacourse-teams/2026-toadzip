@@ -3,6 +3,7 @@ import { Button } from '../../design-system/components/Button'
 import type { JsonWorkspace } from '../announcement-json/api'
 import { AdminIcon } from '../shared/AdminIcon'
 import { ComplexPicker } from '../management/ComplexPicker'
+import { complexFacts } from '../management/fields'
 import { getManagementDetail } from '../management/api'
 import { isRecord } from '../management/managementContract'
 import { getMatchingHousingTypes } from '../ingest/supplyMatchingApi'
@@ -161,13 +162,13 @@ function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRen
       {!registrationOpen && candidates.length > 0 && <div className={styles.pending} data-tone="info" role="group" aria-label="단지 찾기 후보">
         <p><strong>단지 찾기 후보</strong> · 하나를 고르세요</p>
         <ul className={styles.existingComplexes}>{candidates.map(item => <li key={item.housingComplexId}>
-          <span>{item.name}{item.roadAddress ? ` · ${item.roadAddress}` : ''}</span>
+          <span>{[item.name, item.roadAddress, complexFacts(item.supplyType, item.totalHouseholdCount)].filter(Boolean).join(' · ')}</span>
           {item.housingComplexId === decided?.housingComplexId
             ? <span className={styles.hint}>연결됨</span>
             : <Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => select(item.housingComplexId, item.name)}>{`${item.name}에 연결`}</Button>}</li>)}</ul>
       </div>}
       <div hidden={registrationOpen}>
-        <ComplexPicker disabled={busy} initialQuery={groupKey || resolution?.name || ''}
+        <ComplexPicker disabled={busy} rental={rentalType} initialQuery={groupKey || resolution?.name || ''}
           onSelect={item => select(item.id, item.name)}
           onInitialResults={items => { if (!items.length && !candidates.length && !decided) setMode(current => current ?? 'register') }} />
       </div>

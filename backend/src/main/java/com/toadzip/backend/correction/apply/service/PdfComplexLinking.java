@@ -195,6 +195,7 @@ public class PdfComplexLinking {
 
     private static ComplexCandidate candidate(HousingComplex complex) {
         String roadAddress = complex.getAddress() == null ? null : complex.getAddress().getRoadAddress();
-        return new ComplexCandidate(complex.getId(), complex.getName(), roadAddress, complex.acceptsAnnouncementName());
+        return new ComplexCandidate(complex.getId(), complex.getName(), roadAddress, complex.getSupplyType(),
+                complex.getTotalHouseholdCount(), complex.acceptsAnnouncementName());
     }
 }

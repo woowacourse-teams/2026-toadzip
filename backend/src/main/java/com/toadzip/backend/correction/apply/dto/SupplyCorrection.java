@@ -46,7 +46,8 @@ public final class SupplyCorrection {
     /** LINKED는 단지가 정해졌고, CHOOSE는 후보 가운데 관리자가 고르고, CONFLICT는 두 주소가 다른 단지를 가리키며, NEW는 등록된 단지가 없다. */
     public enum ComplexOutcome { LINKED, CHOOSE, CONFLICT, NEW }
     /** 같은 곳 후보 단지. renamable이면 관리자가 고치거나 등록하지 않은 단지라 공고 단지명으로 바뀔 수 있다. */
-    public record ComplexCandidate(long housingComplexId, String name, String roadAddress, boolean renamable) { }
+    public record ComplexCandidate(long housingComplexId, String name, String roadAddress, RentalType supplyType,
+            Integer totalHouseholdCount, boolean renamable) { }
     /** PDF 단지와 짝지은 이 공고의 기관 준비 단지. */
     public record PairedAgencyComplex(long id, String name, String roadAddress, Long housingComplexId,
             String housingComplexName) { }

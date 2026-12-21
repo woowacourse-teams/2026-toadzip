@@ -44,7 +44,7 @@ export async function loadSupplyWorkspace(id: string, signal?: AbortSignal): Pro
   return parseSupplyWorkspace(await requestManagementApi(path(id), 'GET', undefined, signal))
 }
 /** 단지 찾기 후보. renamable이면 관리자가 고치거나 등록하지 않은 단지라 적용할 때 공고의 단지명으로 이름이 바뀔 수 있다. */
-export type ComplexCandidate = { housingComplexId: number; name: string; roadAddress: string | null; renamable: boolean }
+export type ComplexCandidate = { housingComplexId: number; name: string; roadAddress: string | null; supplyType: string | null; totalHouseholdCount: number | null; renamable: boolean }
 /** PDF 단지와 주소로 짝지은 이 공고의 기관(LH·GH) 준비 단지. name은 기관 원천이 알려 준 단지명이다. */
 export type PairedAgencyComplex = { id: number; name: string; roadAddress: string | null; housingComplexId: number | null; housingComplexName: string | null }
 /** LINKED는 단지가 정해졌고, CHOOSE는 후보 가운데 관리자가 고르고, CONFLICT는 두 주소가 다른 단지를 가리키며, NEW는 등록된 단지가 없다. */
@@ -62,8 +62,9 @@ const outcomes: unknown[] = ['LINKED', 'CHOOSE', 'CONFLICT', 'NEW']
 const nullableCount = (value: unknown) => value === null || count(value)
 function candidate(value: unknown): ComplexCandidate {
   if (!isRecord(value) || !count(value.housingComplexId) || value.housingComplexId <= 0 || typeof value.name !== 'string' || !nullableText(value.roadAddress)
-    || typeof value.renamable !== 'boolean') invalid()
-  return { housingComplexId: value.housingComplexId, name: value.name, roadAddress: value.roadAddress as string | null, renamable: value.renamable }
+    || !nullableText(value.supplyType) || !nullableCount(value.totalHouseholdCount) || typeof value.renamable !== 'boolean') invalid()
+  return { housingComplexId: value.housingComplexId, name: value.name, roadAddress: value.roadAddress as string | null, supplyType: value.supplyType as string | null,
+    totalHouseholdCount: value.totalHouseholdCount as number | null, renamable: value.renamable }
 }
 function agencyComplex(value: unknown): PairedAgencyComplex | null {
   if (value === null) return null

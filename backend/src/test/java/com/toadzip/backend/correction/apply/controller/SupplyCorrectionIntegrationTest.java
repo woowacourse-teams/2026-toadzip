@@ -813,6 +813,8 @@ class SupplyCorrectionIntegrationTest {
                 .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(2))
                 .andExpect(jsonPath("$.data.complexes[0].candidates[0].housingComplexId").value(same))
                 .andExpect(jsonPath("$.data.complexes[0].candidates[0].renamable").value(true))
+                .andExpect(jsonPath("$.data.complexes[0].candidates[0].supplyType").value("NATIONAL_RENTAL"))
+                .andExpect(jsonPath("$.data.complexes[0].candidates[0].totalHouseholdCount").value(10))
                 .andExpect(jsonPath("$.data.complexes[0].candidates[1].housingComplexId").value(modified))
                 .andExpect(jsonPath("$.data.complexes[0].candidates[1].renamable").value(false));
         // 화면이 정한 공급유형이 저장된 공고 값보다 먼저다. 후보가 하나면 정해진다.
