@@ -26,6 +26,18 @@ def client(handler, **options) -> claude.Claude:
     return claude.Claude("test-key", base_url="https://anthropic.test/v1", transport=httpx.MockTransport(handler), **options)
 
 
+def test_sends_the_model_it_was_created_with():
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json=message())
+
+    client(handler, model="claude-haiku-5-5").chat("공고문 쪽 텍스트", later())
+
+    assert [body["model"] for body in bodies] == ["claude-haiku-5-5"]
+
+
 def test_sends_prompt_to_sonnet_with_medium_effort_and_maps_usage():
     requests = []
 

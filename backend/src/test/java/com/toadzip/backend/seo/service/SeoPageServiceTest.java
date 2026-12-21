@@ -11,15 +11,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyComplexResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.service.AnnouncementQueryService;
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.housing.domain.ComplexSort;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.response.AgencyResponse;
 import com.toadzip.backend.housing.dto.response.CurrentAnnouncementResponse;
@@ -28,6 +27,7 @@ import com.toadzip.backend.housing.dto.response.HousingComplexDetailResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexListItemResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexListResponse;
 import com.toadzip.backend.housing.exception.HousingComplexNotFoundException;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
 import com.toadzip.backend.housing.service.HousingComplexCodeMapper;
 import com.toadzip.backend.housing.service.HousingComplexQueryService;
 import com.toadzip.backend.region.repository.RegionSearchResult;
@@ -242,7 +242,8 @@ class SeoPageServiceTest {
                         new BigDecimal("37.5"), new BigDecimal("126.9")),
                 LocalDate.of(2020, 1, 1), "아파트", true, "개별난방", "계단식", 3, 100, 80,
                 null, null, null, null, List.of(), null, List.of(),
-                List.of(new CurrentAnnouncementResponse(171, "남동구 국민임대", "ORIGINAL", "APPLYING", List.of(),
+                List.of(new CurrentAnnouncementResponse(171, "남동구 국민임대", "ORIGINAL", ApplicationStatus.APPLYING,
+                        List.of(),
                         LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 17), 6, null, true)));
     }
 

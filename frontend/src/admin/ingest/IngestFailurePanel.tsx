@@ -3,7 +3,10 @@ import { Link, useSearchParams } from 'react-router'
 import { useEffect, useRef, useState } from 'react'
 import { collectionCause, failureTarget } from './failurePresentation'
 import { failureCategories, type FailureCategory } from './api'
-import { getFailureReview, getFailureReviews, type FailureDomain, type FailureReview, type FailureReviewPageData, type FailureReviewStatus } from './failureReviewApi'
+import {
+  getFailureReview, getFailureReviews, retryLhRefinement, type FailureDomain, type FailureReview,
+  type FailureReviewPageData, type FailureReviewStatus, type RetryMode,
+} from './failureReviewApi'
 import { ListPagination } from '../management/ListPagination'
 import { StoredDataTable } from '../shared/StoredDataTable'
 import styles from './IngestFailurePanel.module.css'
@@ -12,17 +15,16 @@ import { NewWindowMark } from '../shared/AdminIcon'
 
 type Props = {
   domain?: FailureDomain; initialCategory?: FailureCategory; executionId: string | null; refreshToken?: number
-  retryDisabled?: boolean; runError?: string
+  runError?: string
   /** 조건을 걸지 않은 미해결 목록의 전체 건수를 알린다. 조건을 걸었거나 아직 모르면 null이다. */
   onPendingCount?: (count: number | null) => void
 }
 
 export function IngestFailurePanel({ domain: selectedDomain, initialCategory, executionId, refreshToken = 0,
-  retryDisabled = false, runError = '', onPendingCount }: Props) {
-  const domain = selectedDomain ?? (initialCategory === 'announcement' || initialCategory === 'enrichment'
-    || initialCategory === 'refinement' ? 'announcement' : 'complex')
+  runError = '', onPendingCount }: Props) {
+  const domain = selectedDomain ?? (initialCategory === 'refinement' ? 'announcement' : 'complex')
   const [params, setParams] = useSearchParams()
-  const allowed: (FailureCategory | 'all')[] = domain === 'complex' ? ['all','collection','complex'] : ['all','collection','announcement','enrichment','refinement']
+  const allowed: (FailureCategory | 'all')[] = domain === 'complex' ? ['all','collection'] : ['all','collection','refinement']
   const rawCategory = params.get('category') ?? initialCategory ?? 'all'
   const category = allowed.includes(rawCategory as FailureCategory | 'all') ? rawCategory as FailureCategory | 'all' : 'all'
   const rawStatus = params.get('status') ?? 'PENDING'
@@ -45,8 +47,7 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
   const selectionKey = params.get('failure') ?? ''
   const [selectionCategory, selectionIdText] = selectionKey.split(':')
   const selectionId = Number(selectionIdText)
-  const validSelection = ['collection', 'complex', 'announcement', 'enrichment', 'refinement'].includes(selectionCategory)
-    && allowed.includes(selectionCategory as FailureCategory)
+  const validSelection = allowed.includes(selectionCategory as FailureCategory)
     && /^[1-9][0-9]*$/.test(selectionIdText ?? '') && Number.isSafeInteger(selectionId)
     && selectionKey === `${selectionCategory}:${selectionIdText}`
   const detailQuery = `${selectionKey}/${revision}/${refreshToken}`
@@ -55,6 +56,10 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
   const selected = detail?.key === selectionKey ? detail.row : null
   const detailError = detailFailure?.query === detailQuery ? detailFailure.message : ''
   const detailPending = validSelection && !detailError && detail?.query !== detailQuery
+  const [retrying, setRetrying] = useState<{ key: string; mode: RetryMode } | null>(null)
+  const [retryResult, setRetryResult] = useState<{ key: string; error: boolean; message: string } | null>(null)
+  const lhTarget = selected && lhPanId(selected)
+  const retryDisabled = !!retrying || detailPending || !!detailError
   const resultHeading = useRef<HTMLHeadingElement>(null)
   const showResult = useRef(params.get('result') === '1')
   const returnParams = new URLSearchParams(params)
@@ -70,12 +75,6 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
   const pendingCount = matching && category === 'all' && status === 'PENDING' && !keyword && !executionId
     ? matching.totalElements : null
   useEffect(() => { onPendingCount?.(pendingCount) }, [onPendingCount, pendingCount])
-  const pdfGroups = new Map<number, FailureReview[]>()
-  for (const row of matching?.items ?? []) {
-    if (!canCorrectPdf(row)) continue
-    const announcementId = row.product!.id
-    pdfGroups.set(announcementId, [...pdfGroups.get(announcementId) ?? [], row])
-  }
 
   useEffect(() => {
     if (!validQuery) return
@@ -112,7 +111,27 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
     }
   }, [detail, detailQuery])
 
+  async function retry(mode: RetryMode) {
+    if (retrying || !selected || detailPending || detailError) return
+    setRetrying({ key: selectionKey, mode })
+    setRetryResult(null)
+    try {
+      const row = await retryLhRefinement(selected.id, mode)
+      const checkedAt = new Date().toISOString()
+      setDetail(current => current?.key === selectionKey ? { ...current, row, checkedAt } : current)
+      const resolved = row.status === 'RESOLVED'
+      setRetryResult({ key: selectionKey, error: !resolved,
+        message: resolved ? '정제를 마치고 오류를 해결했습니다.' : '다시 정제했지만 실패했습니다. 세부 원인을 확인하세요.' })
+    } catch (cause) {
+      setRetryResult({ key: selectionKey, error: true,
+        message: cause instanceof Error ? cause.message : '처리 결과를 확인할 수 없습니다. 다시 확인해 주세요.' })
+    } finally {
+      setRetrying(null)
+      setRevision(value => value + 1)
+    }
+  }
   function processed() {
+    setRetryResult(null)
     showResult.current = true
     setRevision(value => value + 1)
   }
@@ -122,6 +141,7 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
   }
   function openSelection(row: FailureReview) {
     const key = `${row.category}:${row.id}`
+    setRetryResult(null)
     setDetail({key, query: '', row, checkedAt: ''})
     setParams(current => { current.set('failure', key); current.set('domain', domain); return current })
   }
@@ -140,7 +160,6 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
     setParams(current => { current.set('page',String(destination)); return current })
   }
   const label = domain === 'complex' ? '단지' : '공고'
-  const actionDisabled = retryDisabled || detailPending || Boolean(detailError)
   return <section className={styles.panel} aria-label={`${label} 오류 목록`}>
     <ListFilters key={`${domain}:${keyword}`} keyword={keyword} searchLabel="이름·원천 식별자"
       initiallyExpanded={category !== 'all'}
@@ -184,15 +203,11 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
                 : row.product ? <Link to={follow(`/admin/${row.product.resourceType}/${row.product.id}`, row)}>{target.name}</Link> : <span>{target.name}</span>}
                 {showContext ? <small>{target.context}</small> : null}</th>
               <td>{reasonLabel(row)}</td>
-              <td><span className={styles.detail} title={row.detail}>{row.detail}</span>
+              <td><span className={styles.detail} title={row.detail}>{reviewDetail(row)}</span>
                 {same > 0 ? <small>같은 내용 외 {same}건</small> : null}</td>
               <td>{formatListTime(row.occurredAt)}</td>
-              <td><span className={`admin-status ${styles.status}`} data-status={row.status}>{statusLabel(row.status)}</span>{resolvedByLabel(row) && <small className={styles.resolvedBy}>{resolvedByLabel(row)}</small>}</td>
-              <td>{canCorrectPdf(row) && pdfGroups.get(row.product!.id)?.[0] === row && (pdfGroups.get(row.product!.id)?.length ?? 0) > 1 &&
-                <Link className={styles.pdfLink} to={follow(`/admin/announcements/${row.product!.id}/pdf-correction?${pdfFailureParams(pdfGroups.get(row.product!.id)!)}`, row)}>
-                  PDF로 보정 · {pdfGroups.get(row.product!.id)!.length}건
-                </Link>}
-                <button type="button" className="admin-text-button" aria-label={`확인·처리: ${title}`} onClick={() => openSelection(row)}>확인·처리</button></td>
+              <td><span className={`admin-status ${styles.status}`} data-status={row.status}>{statusLabel(row.status)}</span></td>
+              <td><button type="button" className="admin-text-button" aria-label={`확인·처리: ${title}`} onClick={() => openSelection(row)}>확인·처리</button></td>
             </tr>
           })}</tbody>
         </table> : null}
@@ -203,51 +218,44 @@ export function IngestFailurePanel({ domain: selectedDomain, initialCategory, ex
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="failure-detail-title" onClose={closeSelection}>
       <header><h2 id="failure-detail-title">문제 확인·처리</h2><button type="button" data-admin-navigation onClick={() => dialog.current?.close()}>닫기</button></header>
       {detailPending && <p className={styles.detailNotice} role="status">오류와 서비스 데이터의 최신 상태를 확인하는 중입니다.</p>}
-      {detailError && <div className={styles.detailNotice} role="alert"><p>{detailError}</p><p>이전 표시값을 최신 처리 결과로 판단하지 마세요.</p><button type="button" onClick={processed}>상세 다시 조회</button></div>}
+      {detailError && <div className={styles.detailNotice} role="alert"><p>{detailError}</p><p>{retryResult?.key === selectionKey && !retryResult.error
+        ? '재정제 응답을 표시하고 있습니다. 이후 상태는 다시 조회해 주세요.'
+        : '이전 표시값을 최신 처리 결과로 판단하지 마세요.'}</p><button type="button" onClick={processed}>상세 다시 조회</button></div>}
       {selected ? <div className={styles.dialogBody}>
-        {/* 원인 한 줄과 실제로 고칠 수 있는 버튼만 먼저 보인다. 고치기 전의 정제 재실행은 같은 실패를 반복하므로 여기서 권하지 않는다. */}
         <div className={styles.dialogSummary}><h3>{reviewTarget(selected).title}</h3>
           <p><span className={`admin-status ${styles.status}`} data-status={selected.status}>{statusLabel(selected.status)}</span> {failureCategories[selected.category].label} · <strong>{reasonLabel(selected)}</strong></p>
-          <p className={styles.hint}>{selected.detail} {nextAction(selected)}</p></div>
+          {lhTarget && <small>LH 공고 {lhTarget} · {selected.occurrenceCount}회 발생</small>}
+          <p className={styles.hint}>{reviewDetail(selected)} {!lhTarget && nextAction(selected)}</p></div>
         <div className={styles.workflow} aria-label="처리 방법">
-          {canCorrectPdf(selected) && !actionDisabled && <Link className="admin-tonal" to={follow(`/admin/announcements/${selected.product!.id}/pdf-correction`)}>PDF로 보정</Link>}
           {selected.product ? <Link className="admin-tonal" to={follow(`/admin/${selected.product.resourceType}/${selected.product.id}`)}>{label} 확인·수정</Link> : null}
-          <RecoveryLinks row={selected} follow={follow}/>
           {selected.category === 'collection' && <Link className="admin-tonal" to={follow(`/admin/ingest/${domain === 'complex' ? 'complexes#complex' : 'announcements#announcement'}-pipelines`)}>API 키 입력·원천 수집</Link>}
-          <Link to={follow(sourceLocation(selected))}>{selected.category === 'enrichment' ? 'LH 상세 원천' : '원천 데이터'}</Link>
-          {selected.category === 'enrichment' && <Link to={follow(sourceLocation(selected, true))}>LH 공급 원천</Link>}
+          {lhTarget ? <>
+            <Link to={follow(sourceLocation(selected))}>목록 원천</Link>
+            <Link to={follow(sourceLocation(selected, 'detail'))}>상세 원천</Link>
+          </> : <Link to={follow(sourceLocation(selected))}>원천 데이터</Link>}
         </div>
+        {lhTarget && selected.status === 'PENDING' &&
+          <div className={styles.workflow} aria-label="이 공고 다시 처리">
+            <button type="button" className="admin-tonal" disabled={retryDisabled}
+              onClick={() => void retry('REFINE')}>저장 원천으로 다시 정제</button>
+            <button type="button" disabled={retryDisabled}
+              onClick={() => void retry('RECOLLECT')}>상세 다시 수집·정제</button>
+          </div>}
+        {retrying?.key === selectionKey && <p role="status">
+          {retrying.mode === 'RECOLLECT' ? 'LH 상세를 다시 수집하고 정제하고 있습니다.' : '저장 원천으로 정제하고 있습니다.'}
+        </p>}
+        {retryResult?.key === selectionKey && <p role={retryResult.error ? 'alert' : 'status'}>{retryResult.message}</p>}
         {runError ? <p role="alert">{runError}</p> : null}
         <div className={styles.dialogResult}>
-          <h4 id="failure-result-title" ref={resultHeading} tabIndex={-1}>오류 기록 <strong>{statusLabel(selected.status)}</strong>{selected.lastResolvedAt ? ` · ${formatTime(selected.lastResolvedAt)}` : ''}{resolvedByLabel(selected) ? ` · ${resolvedByLabel(selected)}` : ''}
+          <h4 id="failure-result-title" ref={resultHeading} tabIndex={-1}>오류 기록 <strong>{statusLabel(selected.status)}</strong>{selected.lastResolvedAt ? ` · ${formatTime(selected.lastResolvedAt)}` : ''}
             {!detailPending && !detailError && detail?.checkedAt ? <small> · 조회 {formatTime(detail.checkedAt)}</small> : null}</h4>
-          <button type="button" disabled={detailPending} onClick={processed}>다시 확인</button>
-          {selected.product?.publicDetailAvailable && <Link to={`/?${selected.product.resourceType === 'complexes' ? 'complexId' : 'announcementId'}=${selected.product.id}`} target="_blank" rel="noreferrer">사용자 상세<NewWindowMark /></Link>}
+          <button type="button" disabled={detailPending || !!retrying} onClick={processed}>다시 확인</button>
+          {selected.product?.publicDetailAvailable && <Link to={`/?announcementId=${selected.product.id}`} target="_blank" rel="noreferrer">사용자 상세<NewWindowMark /></Link>}
         </div>
         <details className={styles.raw}><summary>서비스 데이터·실패 기록 원문</summary><ProductSummary row={selected}/><ProductDetails row={selected}/><StoredDataTable data={selected.raw} label="실패 기록 원문"/></details>
       </div> : null}
     </dialog>
   </section>
-}
-
-function canCorrectPdf(row: FailureReview) {
-  return (row.category === 'announcement' || row.category === 'enrichment') && row.status === 'PENDING'
-    && ['AMBIGUOUS_HOUSING_TYPE', 'HOUSING_TYPE_NOT_FOUND'].includes(row.reason)
-    && row.product?.resourceType === 'announcements' && !row.product.deleted
-}
-
-function RecoveryLinks({row, follow}: {row:FailureReview; follow: (path: string) => string}) {
-  if (row.category === 'collection') return null
-  const complexName = typeof row.raw.complexName === 'string' ? row.raw.complexName.trim() : ''
-  const needsComplexReview = /COMPLEX|HOUSING_TYPE/.test(row.reason)
-    || (row.productLinkStatus === 'UNKNOWN' && complexName !== '')
-  return <>
-    {/GEOCODING/.test(row.reason) ? <Link to={follow('/admin/locations')}>좌표 ZIP 업로드</Link> : null}
-    {needsComplexReview && row.product?.resourceType !== 'complexes' ? <Link
-      to={follow(complexName ? `/admin/complexes?keyword=${encodeURIComponent(complexName)}` : '/admin/complexes')}>
-      {complexName ? '단지명으로 후보 검색' : '단지·주택형 확인'}
-    </Link> : null}
-  </>
 }
 
 function ProductSummary({row}: {row:FailureReview}) {
@@ -256,7 +264,7 @@ function ProductSummary({row}: {row:FailureReview}) {
   const product=row.product
   return <><strong>{product.deleted ? '휴지통에 있는 데이터' : '등록 데이터 있음'}</strong>
     <small>{product.publicListEligible ? '기본 목록 조회 조건 충족' : product.listExclusionReasons.map(reason => exclusionLabels[reason] ?? reason).join(' · ')}</small>
-    <small>{product.resourceType === 'complexes' ? `주택형 ${product.housingTypeCount ?? 0}개` : `공급행 ${product.supplyRowCount ?? 0}개 · 연결 단지 ${product.linkedComplexCount ?? 0}개`}</small></>
+    <small>{`공급행 ${product.supplyRowCount ?? 0}개 · 연결 단지 ${product.linkedComplexCount ?? 0}개`}</small></>
 }
 
 function ProductDetails({row}: {row:FailureReview}) {
@@ -264,26 +272,19 @@ function ProductDetails({row}: {row:FailureReview}) {
   if (!product) return null
   return <div className={styles.facts}>
     <p>사용자 상세: {product.publicDetailAvailable ? '조회 가능' : '조회 불가'}</p>
-    {product.resourceType === 'complexes' ? <>
-      <p>지도 좌표: {product.hasCoordinates ? '있음' : '없음'}</p>
-      {product.housingTypeCount === 0 ? <p>주택형 정보를 제공할 수 없습니다. 원천의 주택형 값과 정제 오류를 확인해 주세요.</p> : null}
-    </> : <>
-      {product.supplyRowCount === 0 ? <p>공급정보가 없어 단지·주택형 비교를 제공할 수 없습니다.</p> : null}
-      <p>검토된 접수 일정 {product.applicationScheduleCount ?? 0}개 · 첨부파일 {product.attachmentCount ?? 0}개</p>
-      {product.applicationScheduleReviewed ? product.applicationScheduleCount === 0 ? <p>검토된 접수 일정이 없습니다. 공고문 확인이 필요합니다.</p> : null
-        : product.applicationStartDate && product.applicationEndDate ? <p>기존 접수 기간: {product.applicationStartDate} ~ {product.applicationEndDate}</p> : <p>기존 접수 기간이 없습니다.</p>}
-    </>}
+    {product.supplyRowCount === 0 ? <p>공급정보가 없어 단지·주택형 비교를 제공할 수 없습니다.</p> : null}
+    <p>검토된 접수 일정 {product.applicationScheduleCount ?? 0}개 · 첨부파일 {product.attachmentCount ?? 0}개</p>
+    {product.applicationScheduleReviewed ? product.applicationScheduleCount === 0 ? <p>검토된 접수 일정이 없습니다. 공고문 확인이 필요합니다.</p> : null
+      : product.applicationStartDate && product.applicationEndDate ? <p>기존 접수 기간: {product.applicationStartDate} ~ {product.applicationEndDate}</p> : <p>기존 접수 기간이 없습니다.</p>}
   </div>
 }
 
 const exclusionLabels: Record<string,string> = {
-  ADMIN_DELETED:'휴지통 보관으로 목록 제외', MISSING_COORDINATES:'지도 좌표가 없어 지도 목록 제외',
+  ADMIN_DELETED:'휴지통 보관으로 목록 제외',
   NOT_LISTABLE_PUBLICATION_TYPE:'공고 종류상 기본 목록 제외', MISSING_PREVIOUS_ANNOUNCEMENT:'정정 공고의 이전 공고 연결 없음',
   HAS_SUCCESSOR:'후속 공고가 있어 기본 목록 제외',
   UNCONFIRMED:'미확정 공고라 사용자에게 숨김',
 }
-// 정제가 아니라 관리자가 공고를 보정해 해결한 기록이면 누가 해결했는지 보여 준다.
-function resolvedByLabel(row: FailureReview) { return row.status === 'RESOLVED' && row.lastResolvedBy ? `관리자 ${row.lastResolvedBy}가 공고 보정으로 해결` : '' }
 function statusLabel(status:string) { return status === 'RESOLVED' ? '해결됨' : status === 'SKIPPED' ? '건너뜀' : '미해결' }
 function formatTime(value:string) {
   const date=new Date(value)
@@ -294,30 +295,9 @@ function formatListTime(value:string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hourCycle:'h23',
     year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})
 }
-// PDF 보정 화면이 고칠 공급행을 보여 줄 수 있게 오류마다 사유와 원천 공급행 키를 넘긴다.
-function pdfFailureParams(rows: FailureReview[]) {
-  const params = new URLSearchParams({ failureCount: String(rows.length) })
-  rows.slice(0, 10).forEach(row => params.append('failureRow', `${row.reason}|${row.sourceKey}`))
-  return params.toString()
-}
-
 function reasonLabel(row:FailureReview) {
   if (row.category === 'collection') return collectionCause(row).title
   const labels:Record<string,string> = {
-    COMPLEX_NOT_FOUND:'연결할 단지를 찾지 못함', AMBIGUOUS_COMPLEX:'일치하는 단지가 여러 개',
-    MISSING_REQUIRED_VALUE:'필수 원천값 누락', INVALID_VALUE:'원천 값 확인 필요', INVALID_SOURCE:'원천 데이터 형식 오류',
-    CONFLICTING_SOURCE_VALUE:'원천 값이 서로 충돌함', GEOCODING_ERROR:'주소 좌표 변환 실패',
-    DUPLICATE_TARGET_COMPLEX:'같은 단지에 여러 원천이 연결됨', PREVIOUS_ANNOUNCEMENT_NOT_FOUND:'이전 공고를 찾지 못함',
-    CYCLIC_ANNOUNCEMENT_REVISION:'이전 공고 참조가 순환함', ANNOUNCEMENT_NOT_FOUND:'연결할 공고를 찾지 못함',
-    LH_COLLECTION_LINK_NOT_FOUND:'LH 수집 연결 없음', LH_COLLECTION_LINK_MISMATCH:'LH 수집 연결 불일치',
-    LH_COLLECTION_REQUEST_UNSUPPORTED:'지원하지 않는 LH 수집 요청', PAN_ID_NOT_FOUND:'LH 공고 번호 누락',
-    HOUSING_TYPE_NOT_FOUND:'연결할 주택형을 찾지 못함', AMBIGUOUS_HOUSING_TYPE:'일치하는 주택형이 여러 개',
-    MANUAL_MATCH_REVIEW_REQUIRED:'저장한 매칭의 원천·주택형 재확인 필요',
-    LH_SUPPLY_LINK_REVIEW_REQUIRED:'저장한 LH 공급 연결의 원천 재확인 필요',
-    MANUAL_LINK_REVIEW_REQUIRED:'저장한 단지 연결의 원천·단지 재확인 필요',
-    TARGET_DECISION_REVIEW_REQUIRED:'저장한 단지 결정의 원천·단지 재확인 필요',
-    LH_DETAIL_SOURCE_NOT_FOUND:'LH 상세 원천 없음',
-    LH_SUPPLY_SOURCE_NOT_FOUND:'LH 공급 원천 없음', UNSUPPORTED_SUPPLY_TYPE:'지원하지 않는 공급 유형',
     SOURCE_LOOKUP_FAILED:'정제할 원천을 읽지 못함', SOURCE_REFINEMENT_FAILED:'원천을 공고로 만들지 못함',
   }
   return labels[row.reason] ?? row.reason
@@ -326,28 +306,31 @@ function nextAction(row:FailureReview) {
   if (row.status === 'RESOLVED') return '해결된 기록입니다. 다시 발생하면 미해결로 표시됩니다.'
   if (row.status === 'SKIPPED') return '건너뛴 사유와 원천 요청 조건을 확인하세요.'
   if (row.category === 'collection') return collectionCause(row).action
-  if (row.category === 'refinement') return '원인을 확인한 뒤 그 기관의 공고 수집을 다시 실행하세요. 다시 정제되면 해결로 바뀝니다.'
-  if (row.reason === 'MANUAL_MATCH_REVIEW_REQUIRED') return '저장한 매칭의 근거와 현재 원천·주택형을 다시 비교하세요.'
-  if (/GEOCODING/.test(row.reason)) return '단지 주소와 좌표 원천을 확인하세요. 좌표 ZIP을 업로드해도 일치하는 주소나 좌표가 없으면 별도 확인이 필요합니다.'
-  if (/HOUSING_TYPE/.test(row.reason)) return row.product?.resourceType === 'announcements'
-    ? '공고문으로 확인하려면 위의 PDF로 보정을 사용하세요. 단지 주택형과 원천의 면적·공급 유형을 비교해도 됩니다. 고친 뒤 정제하세요.'
-    : '단지의 주택형과 원천의 면적·공급 유형을 비교한 뒤 정제하세요.'
-  if (/COMPLEX/.test(row.reason)) return '단지 등록·주소·공급 유형과 원천 연결을 확인한 뒤 정제하세요.'
-  if (/PREVIOUS|CYCLIC/.test(row.reason)) return '이전·후속 공고 연결을 확인한 뒤 정제하세요.'
-  if (/LH_.*SOURCE|LH_COLLECTION/.test(row.reason)) return '연결된 LH 원천을 다시 수집한 뒤 정제하세요.'
-  return '원천 값과 등록 데이터를 비교하고, 수정하거나 원천을 갱신한 뒤 정제하세요.'
+  return '원인을 확인한 뒤 그 기관의 공고 수집을 다시 실행하세요. 다시 정제되면 해결로 바뀝니다.'
 }
-function sourceLocation(row:FailureReview, supply = false) {
+function lhPanId(row: FailureReview) {
+  if (row.category !== 'refinement' || row.source !== 'LH_ANNOUNCEMENT' || row.reason !== 'SOURCE_REFINEMENT_FAILED') return null
+  return typeof row.raw.panId === 'string' ? row.raw.panId.trim() : null
+}
+
+// 이전 오류는 예외 종류만 남아 있다. 원문은 실패 기록에서 그대로 확인한다.
+function reviewDetail(row: FailureReview) {
+  if (!lhPanId(row)) return row.detail
+  const [message, cause] = row.detail.split(' 원인: ')
+  if (message.startsWith('원천 정제를 완료하지 못했습니다.')) {
+    if (cause === 'LhAnnouncementEnrichmentRejectedException') return 'LH 상세 값을 해석하지 못했습니다. 실패한 항목은 이전 기록에 없습니다.'
+    if (cause?.includes('DataIntegrityViolationException')) return '공고 저장 중 데이터 오류가 발생했습니다. 세부 원인은 이전 기록에 없습니다.'
+    return row.detail
+  }
+  return message
+}
+
+function sourceLocation(row:FailureReview, view?: 'detail') {
   const category=row.category === 'collection' ? row.source ?? 'MYHOME_COMPLEX'
-    : row.category === 'enrichment' ? supply ? 'LH_ANNOUNCEMENT_SUPPLY' : 'LH_ANNOUNCEMENT_DETAIL'
-    : row.category === 'refinement' ? row.source === 'LH_ANNOUNCEMENT' ? 'LH_ANNOUNCEMENT_CATALOG' : row.source ?? 'SH_ANNOUNCEMENT'
-    : ({complex:'MYHOME_COMPLEX',announcement:'MYHOME_ANNOUNCEMENT'} as const)[row.category]
-  const keyword=row.category === 'enrichment' || (row.category === 'refinement' && typeof row.raw.panId === 'string')
-    ? typeof row.raw.panId === 'string' ? row.raw.panId : ''
-    : typeof row.raw.sourceAnnouncementIdentifier === 'string' ? row.raw.sourceAnnouncementIdentifier
-    : typeof row.raw.sourceComplexIdentifier === 'string' ? row.raw.sourceComplexIdentifier.split(':')[0]
-    : typeof row.raw.complexName === 'string' ? row.raw.complexName : ''
-  const params=new URLSearchParams({category})
+    : row.source === 'LH_ANNOUNCEMENT' ? 'LH_ANNOUNCEMENT_CATALOG' : row.source ?? 'SH_ANNOUNCEMENT'
+  const keyword=row.category === 'refinement' && typeof row.raw.panId === 'string' ? row.raw.panId
+    : typeof row.raw.sourceAnnouncementIdentifier === 'string' ? row.raw.sourceAnnouncementIdentifier : ''
+  const params=new URLSearchParams({category:view === 'detail' ? 'LH_ANNOUNCEMENT_DETAIL' : category})
   if (keyword) params.set('keyword',keyword.slice(0,200))
   return `/admin/sources?${params}`
 }
@@ -365,7 +348,7 @@ function listTarget(row:FailureReview) {
   return {
     group: row.product ? `${row.product.resourceType}:${row.product.id}` : `source:${row.identifier}:${row.name ?? ""}`,
     name: row.name ?? '이름 없음',
-    context: [stage, row.supplyRow === null ? null : `공급행 ${row.supplyRow}`, row.name ? null : row.identifier].filter(Boolean).join(' · '),
+    context: [stage, row.name ? null : row.identifier].filter(Boolean).join(' · '),
   }
 }
 // 한 페이지 안에서 대상·원인·세부 원인이 모두 같은 기록은 한 줄로 합치고, 같은 대상이 이어지면 이름을 첫 줄에만 쓴다.
@@ -373,7 +356,7 @@ function listTarget(row:FailureReview) {
 function listRows(items:FailureReview[]) {
   const merged = new Map<string, {row:FailureReview; same:number}>()
   for (const row of items) {
-    const key = JSON.stringify([row.category, row.status, row.product?.id ?? null, row.identifier, row.target, row.reason, row.detail, row.lastResolvedBy])
+    const key = JSON.stringify([row.category, row.status, row.product?.id ?? null, row.identifier, row.target, row.reason, row.detail])
     const found = merged.get(key)
     if (found) found.same += 1
     else merged.set(key, {row, same:0})

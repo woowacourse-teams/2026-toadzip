@@ -1,7 +1,7 @@
 package com.toadzip.backend.user.service;
 
-import com.toadzip.backend.admin.service.AdminAuthenticationAuditService;
-import com.toadzip.backend.notification.service.NotificationPushDeviceService;
+import com.toadzip.backend.notification.device.service.NotificationPushDeviceService;
+import com.toadzip.backend.user.configuration.SocialOAuthProperties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
@@ -18,7 +18,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.test.util.ReflectionTestUtils;
 
 class SocialLoginSuccessHandlerTest {
 
@@ -42,11 +41,11 @@ class SocialLoginSuccessHandlerTest {
     ) throws Exception {
         SocialUserService userService = mock(SocialUserService.class);
         when(userService.findOrCreate("kakao", "123", null, null)).thenReturn(7L);
+        SocialOAuthProperties oauth = new SocialOAuthProperties(null, null, null, configuredUrl, "/login?login=failed");
         SocialLoginSuccessHandler handler = new SocialLoginSuccessHandler(
-                userService, new HttpSessionSecurityContextRepository(), new SocialLoginFailureHandler(),
+                userService, new HttpSessionSecurityContextRepository(), new SocialLoginFailureHandler(oauth),
                 mock(NotificationPushDeviceService.class),
-                mock(AdminAuthenticationAuditService.class));
-        ReflectionTestUtils.setField(handler, "successUrl", configuredUrl);
+                mock(AdminAuthenticationAuditService.class), oauth);
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
         DefaultOAuth2User principal = new DefaultOAuth2User(

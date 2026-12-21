@@ -1,4 +1,4 @@
-import type { ViewportSnapshot } from '../../public-housing/map/viewportPolicy.ts'
+import type { ViewportSnapshot } from '../viewportPolicy.ts'
 import type { NaverMapCameraTarget } from './naverMapTypes.ts'
 
 const INITIAL_CENTER = {

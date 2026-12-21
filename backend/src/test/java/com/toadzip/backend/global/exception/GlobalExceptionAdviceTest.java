@@ -16,6 +16,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +26,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import java.util.Optional;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.test.web.servlet.MockMvc;
@@ -38,7 +42,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest(GlobalExceptionAdviceTest.TestController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import(GlobalExceptionAdviceTest.TestController.class)
+@Import({GlobalExceptionAdviceTest.TestController.class, GlobalExceptionAdviceTest.TestConstraintTranslator.class})
 class GlobalExceptionAdviceTest {
 
     @Autowired
@@ -182,6 +186,37 @@ class GlobalExceptionAdviceTest {
     }
 
     @Test
+    void 기능이_거절_사유로_바꾼_제약_위반은_그_오류코드로_응답하고_바꾸지_않은_제약_위반은_서버_오류로_둔다() throws Exception {
+        mockMvc.perform(get("/test/errors/translated-constraint"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEST_CONFLICT"))
+                .andExpect(jsonPath("$.message").value("이미 처리된 요청입니다."))
+                .andExpect(content().string(not(containsString("duplicate key"))));
+        mockMvc.perform(get("/test/errors/other-constraint"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_SERVER_ERROR"))
+                .andExpect(content().string(not(containsString("duplicate key"))));
+    }
+
+    @Test
+    void 도메인_예외는_오류코드의_상태와_code로_응답하고_WARN으로_기록한다() throws Exception {
+        mockMvc.perform(get("/test/errors/business"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEST_CONFLICT"))
+                .andExpect(jsonPath("$.message").value("이미 처리된 요청입니다."));
+
+        assertThat(appender.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage())
+                    .contains("event=http.request.rejected")
+                    .contains("errorCode=TEST_CONFLICT")
+                    .contains("uri=/test/errors/business")
+                    .contains("status=409");
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+    }
+
+    @Test
     void 예상하지_못한_예외는_오류코드와_스택트레이스를_ERROR로_기록한다() throws Exception {
         mockMvc.perform(get("/test/errors/unexpected"))
                 .andExpect(status().isInternalServerError());
@@ -210,6 +245,29 @@ class GlobalExceptionAdviceTest {
                 .andExpect(jsonPath("$.traceId").isNotEmpty())
                 .andExpect(content().string(not(containsString("database unavailable"))));
     }
+    @Test
+    void 제약_파라미터와_함께_받은_ModelAttribute의_검증_실패는_DTO_필드_경로로_반환한다() throws Exception {
+        mockMvc.perform(get("/test/errors/binding-with-parameter")
+                        .param("size", "0")
+                        .param("page", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(2))
+                .andExpect(jsonPath("$.errors[?(@.field == 'size')].reason").value("1 이상이어야 합니다."))
+                .andExpect(jsonPath("$.errors[?(@.field == 'page')].reason").value("0 이상이어야 합니다."));
+    }
+
+    @Test
+    void 제약_파라미터와_함께_받은_ModelAttribute의_변환_실패는_내부_타입_정보_없이_반환한다() throws Exception {
+        mockMvc.perform(get("/test/errors/binding-with-parameter")
+                        .param("size", "not-an-int"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("size"))
+                .andExpect(jsonPath("$.errors[0].reason").value("형식이 올바르지 않습니다."))
+                .andExpect(content().string(not(containsString("java."))));
+    }
 
     @RestController
     @RequestMapping("/test/errors")
@@ -227,6 +285,28 @@ class GlobalExceptionAdviceTest {
         void bind(@Valid @ModelAttribute BindingRequest request) {
         }
 
+        @GetMapping("/binding-with-parameter")
+        void bindWithParameter(@Valid @ModelAttribute PageRequest request,
+                @RequestParam(defaultValue = "0") @Min(value = 0, message = "0 이상이어야 합니다.") int page) {
+        }
+
+        @GetMapping("/business")
+        void failWithBusinessRule() {
+            throw new TestBusinessException();
+        }
+
+        @GetMapping("/translated-constraint")
+        void failWithTranslatedConstraint() {
+            throw new DataIntegrityViolationException("could not execute statement", new IllegalStateException(
+                    "ERROR: duplicate key value violates unique constraint \"uk_test\""));
+        }
+
+        @GetMapping("/other-constraint")
+        void failWithOtherConstraint() {
+            throw new DataIntegrityViolationException("could not execute statement", new IllegalStateException(
+                    "ERROR: duplicate key value violates unique constraint \"uk_other\""));
+        }
+
         @GetMapping("/unexpected")
         void failUnexpectedly() {
             throw new IllegalStateException("database password must not be exposed");
@@ -238,6 +318,15 @@ class GlobalExceptionAdviceTest {
         }
     }
 
+    /** 자기 제약(uk_test) 위반만 거절 사유로 바꾸는 기능 쪽 번역기. */
+    static class TestConstraintTranslator implements ConstraintViolationTranslator {
+        @Override
+        public Optional<BusinessException> translate(DataIntegrityViolationException violation) {
+            return violation.getMostSpecificCause().getMessage().contains("\"uk_test\"")
+                    ? Optional.of(new TestBusinessException()) : Optional.empty();
+        }
+    }
+
     record TestRequest(
             @NotBlank(message = "필수 값입니다.") String title,
             @NotBlank(message = "필수 값입니다.") String sourceUrl
@@ -245,5 +334,23 @@ class GlobalExceptionAdviceTest {
     }
 
     record BindingRequest(Long amount) {
+    }
+
+    record PageRequest(@Min(value = 1, message = "1 이상이어야 합니다.") Integer size) {
+    }
+
+    enum TestErrorCode implements ErrorCode {
+        TEST_CONFLICT;
+
+        @Override
+        public HttpStatus status() {
+            return HttpStatus.CONFLICT;
+        }
+    }
+
+    static class TestBusinessException extends BusinessException {
+        TestBusinessException() {
+            super(TestErrorCode.TEST_CONFLICT, "이미 처리된 요청입니다.");
+        }
     }
 }

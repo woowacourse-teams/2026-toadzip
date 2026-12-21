@@ -15,10 +15,11 @@
 | `filters/ComplexFilterToolbar.tsx` | 단지 필터 팝오버·모바일 시트와 적용 동작 |
 | `filters/ComplexFilterFields.tsx` | 두 단지 필터 UI가 사용하는 입력 필드 |
 | `filters/searchFilterForm.ts`, `complexFilterTopics.ts`, `complexFilterPresentation.ts` | 두 화면의 폼 해석, 주제별 조건 교체, 선택값 표시 |
-| `filters/RegionFilterFields.tsx`, `searchFilterOptions.ts` | 두 필터가 공유하는 지역 선택 UI·조회·취소·fallback과 옵션(화면별 CSS·로딩 문구는 호출부 소유) |
-| `navigation/detailLocation.ts`, `detailHistory.ts` | 상세 URL와 history state의 검증·변환 |
-| `components/HousingDetailStatePanel.tsx` | 단지·공고 상세의 로딩·미발견·오류 표시와 포커스·닫기 |
-| `presentation/` | API 모델에서 카드·상세 표시 모델로 변환, 라벨·HTTP(S) 링크 정책 |
+| `filters/RegionFilterFields.tsx`, `src/housing/searchFilterOptions.ts` | 두 필터가 공유하는 지역 선택 UI·조회·취소·fallback과 옵션(화면별 CSS·로딩 문구는 호출부 소유) |
+| `src/explorer-location/detailLocation.ts`, `navigation/detailHistory.ts` | 상세 URL와 history state의 검증·변환 |
+| `detail/HousingDetailStatePanel.tsx` | 단지·공고 상세의 로딩·미발견·오류 표시와 포커스·닫기 |
+| `announcements/*Presentation.ts`, `complexes/*Presentation.ts`, `src/maps/mapMarkerPresentation.ts` | API 모델에서 카드·상세·마커 표시 모델로 변환 |
+| `src/housing/` | 공고·단지·지역 모델과 API 저장소, 값 표기(금액·면적·라벨)와 HTTP(S) 링크 정책 |
 | `src/street-view/` | PC 단지 거리뷰의 실행 정보·지도 영역·출입구 핀·시도 결과와 별도 iframe SDK 수명주기 |
 
 목록 요청 성공 후의 스크롤·강조 초기화와 지도 정책은 Explorer에 둔다.
@@ -53,7 +54,7 @@ URL은 공유 가능한 필터·상세 선택을 소유하고, history state는 
 
 - `src/api/apiBaseUrl.ts`는 기본 주소 정책만 공유한다. CSRF, 인증, 응답 검증과 오류는 각 API 모듈이 소유한다.
 - 주소 결정 시점도 계약이다. 관리자 API·알림 취소 API는 모듈 초기화, repository는 생성, 사용자 인증·통합 검색·첨부파일은 호출 시점의 환경 설정을 사용한다. 명시적 빈 repository 주소는 환경 기본값보다 우선한다.
-- `public-housing/api/httpErrorBody.ts`는 두 공개 repository의 오류 body 해석·AbortError 재전파만 공유한다. 오류 class와 기본 메시지는 각 repository에 둔다.
+- `src/api/httpErrorBody.ts`는 공개 repository와 거리뷰 API의 오류 body 해석·AbortError 재전파만 공유한다. 오류 class와 기본 메시지는 각 repository에 둔다.
 - `admin/management/api.ts`는 HTTP 요청, `managementContract.ts`는 관리 모델과 응답 검증을 담당한다.
 - `ManagementSummaryTable`과 `ManagementStatus`는 목록·상세·선택 화면에서 실제 공유하는 표시다.
 - `ManagementWorkspace`는 단지·공고 표와 등록·편집 영역을 한 페이지에 배치한다. 선택 항목은 경로, 검색·페이지는 쿼리가 소유하며 저장·삭제·복구 후 목록을 다시 조회한다. 기존 상세 URL과 `returnTo` 검색 조건도 지원한다.
@@ -73,7 +74,7 @@ URL은 공유 가능한 필터·상세 선택을 소유하고, history state는 
 
 ## 문서 미리보기
 
-`components/useDocumentSearchShortcuts.ts`는 PDF·HWP 모달 내부의 검색 열기·닫기 단축키와 이벤트 정리만 공유한다.
+`src/public-housing/documents/useDocumentSearchShortcuts.ts`는 PDF·HWP 모달 내부의 검색 열기·닫기 단축키와 이벤트 정리만 공유한다.
 문서별 검색 상태, IME·debounce 처리, Blob·worker·객체 URL 수명주기는 기존 뷰어가 계속 소유한다.
 
 ## 공개 페이지 프리렌더와 색인 정책
@@ -100,7 +101,7 @@ URL은 공유 가능한 필터·상세 선택을 소유하고, history state는 
 | `/regions/{시·도 2자리 또는 시·군·구 5자리}[/{공급 유형}]` | 주소를 유지한 채 그 지역을 고르고 공급 유형을 거른 지도 화면 | 백엔드 `GET /api/v1/seo/pages/regions/…` |
 | `/sitemaps/{complexes,announcements,regions}.xml` | – | 백엔드 `GET /api/v1/seo/sitemaps/{이름}.xml` |
 
-- 앱 안의 지도 화면은 상세·지역을 계속 `/explore?complexId=…`, `?boundaryRegionCode=…&complexRentalTypes=…` 쿼리로 다루고, `src/public-housing/navigation/useExplorerLocation.ts`가 주소창에서만 상세·지역 주소로 바꾼다. 변환 규칙은 `navigation/detailLocation.ts`와 `navigation/regionPath.ts`가 소유한다. 상세를 닫으면 `/explore`로 돌아가고 필터·지도 위치 쿼리는 유지한다.
+- 앱 안의 지도 화면은 상세·지역을 계속 `/explore?complexId=…`, `?boundaryRegionCode=…&complexRentalTypes=…` 쿼리로 다루고, `src/public-housing/navigation/useExplorerLocation.ts`가 주소창에서만 상세·지역 주소로 바꾼다. 변환 규칙은 `src/explorer-location/detailLocation.ts`와 `regionPath.ts`가 소유한다. 상세를 닫으면 `/explore`로 돌아가고 필터·지도 위치 쿼리는 유지한다.
 - 지역 주소에서는 지역과 공급 유형 조건이 그대로인 동안 주소를 유지하고, 사용자가 조건을 바꾸면 `/explore`로 넘어간다. 앱이 들어오자마자 다른 주소로 바꾸면 검색엔진이 JS 이동으로 보고 지역 페이지를 색인하지 않을 수 있기 때문이다.
 - 예전 `/explore?complexId=…`·`?announcementId=…` 링크는 Nginx가 상세 주소로 308 이동하고, 앱은 남은 상세 쿼리를 지운다.
 - 동의 배너, PostHog·유입 건수 경로, 로그인 복귀, 의견 보내기 창, 마이페이지 복귀는 `explorerPagePath()`로 상세·지역 주소도 지도 화면(`/explore`)으로 본다. 분석에는 ID 없는 `/explore`로 기록한다.

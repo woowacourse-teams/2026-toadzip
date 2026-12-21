@@ -11,8 +11,6 @@ import com.toadzip.backend.ingest.lh.collection.leasecatalog.dto.LhLeaseCatalogC
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.dto.LhLeaseCatalogCollectionRequest;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogStorageService;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementStorageService;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceSnapshot;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
@@ -53,15 +51,6 @@ public class LhStorageFixtures {
         var rows = sources.stream().map(row -> mapper.convertValue(row,
                 LhAnnouncementDetailSourceSnapshot.class)).toList();
         storage.completeDetail(records.start(request), request, request.startedAt(), rows);
-        return rows.size();
-    }
-
-    public int replaceSupplies(String panId, String description, List<LhAnnouncementSupplySourceView> sources) {
-        requirePanId(panId, sources.stream().map(LhAnnouncementSupplySourceView::getPanId).toList());
-        var request = request(CollectionSource.LH_ANNOUNCEMENT_SUPPLY, description);
-        var rows = sources.stream().map(row -> mapper.convertValue(row,
-                LhAnnouncementSupplySourceSnapshot.class)).toList();
-        storage.completeSupply(records.start(request), request, request.startedAt(), rows);
         return rows.size();
     }
 

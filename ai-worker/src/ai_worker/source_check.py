@@ -112,13 +112,12 @@ def _check_numbers(owner: Unit | Entry, row_ids: set[str], selected: pages.Promp
 @dataclass(frozen=True)
 class Headings:
     """단지명 열 없이 블록 제목(■ 광주선운2 A-1블록) 아래 표를 둔 공고의 단지명 대조. above는 행 ID → 같은 쪽에서 그 표 위에
-    있는 글, names는 대조할 단지명 후보(모델 응답 단지명과 LH 공급행의 단지명)다. 모델은 표 위 제목을 보지 못하고 LH 행에서
-    단지명을 얻으므로, LH 단지명을 후보에 넣어야 모든 행에 한 블록 이름을 붙인 응답을 거를 수 있다."""
+    있는 글, names는 대조할 단지명 후보(초안의 단지명)다."""
 
     above: dict[str, str]
     names: tuple[str, ...]
-    # 표 위 글들에서 찾히는 서로 다른 후보가 둘 이상인지. 후보가 하나뿐이면(LH 행이 없거나 LH 단지명이 제목과 글자가 다른데
-    # 모델이 모든 행에 한 블록 이름을 붙인 경우) 가장 가까운지 가릴 수 없어 대조하지 않는다. 같은 블록의 두 표기
+    # 표 위 글들에서 찾히는 서로 다른 후보가 둘 이상인지. 후보가 하나뿐이면(모든 행에 한 블록 이름을 붙인 초안) 가장
+    # 가까운지 가릴 수 없어 대조하지 않는다. 같은 블록의 두 표기
     # (A-1블록 ⊂ 광주선운2 A-1블록)는 하나로 센다.
     usable: bool = field(init=False, default=False)
 
@@ -229,11 +228,11 @@ HOUSEHOLD_COUNTS = ("totalSupplyHouseholdCount", "supplyHouseholdCount")
 
 def source_cell_matches(value: object, cells: dict[str, str], field: str) -> bool:
     """수치가 한 원문 행의 같은 의미 칸과 같은지 본다. 모집수(공급행 totalSupplyHouseholdCount, 대상 supplyHouseholdCount)는
-    입주자(당첨자)와 예비자를 합한 이번 공고 모집수다(사용자 결정). 표의 모집호수 칸(입주자·예비자를 나눈 표의 '계')이나
-    당첨자 칸(예비자 칸이 있으면 둘의 합)과 같으면 확인된 값이다. 예비자 수만은 reserveCount다."""
+    이번 공고의 입주자(당첨자) 수이고 예비자는 넣지 않는다(사용자 결정). 표의 모집호수 칸이나 그 행의 모집수(recruitment_count)와
+    같으면 확인된 값이다. 예비자 칸이 있는 행의 모집호수 칸은 당첨자·예비자를 합한 '계'라 모집수가 아니다. 예비자 수는 reserveCount다."""
     if field not in HOUSEHOLD_COUNTS:
         return numeric_cell_matches(value, cells.get(field, ""), field, cells.get(f"{field}Unit"))
-    candidates = [cells.get("totalSupplyHouseholdCount", "")]
+    candidates = [] if cells.get("reserveCount") else [cells.get("totalSupplyHouseholdCount", "")]
     recruited = recruitment_count(cells)
     if recruited is not None:
         candidates.append(str(recruited))
@@ -241,14 +240,20 @@ def source_cell_matches(value: object, cells: dict[str, str], field: str) -> boo
 
 
 def recruitment_count(cells: dict[str, str]) -> int | None:
-    """한 원문 행의 이번 공고 모집수. 모집호수 칸(계)이 있으면 그 값, 없으면 당첨자 칸과 예비자 칸의 합이다(source_cell_matches와 같은 규칙).
-    공급호수를 우선·일반 공급으로 나눈 표는 두 칸의 합이다. 한 칸이라도 비었거나 병합으로 위 행에서 내려왔으면 정하지 않는다."""
+    """한 원문 행의 이번 공고 모집수: 입주자(당첨자) 수다. 예비자는 넣지 않는다(사용자 결정, source_cell_matches와 같은 규칙).
+    같은 행에 예비자 칸이 없으면 모집호수 칸이 먼저다(주택형 줄의 계가 대상별 당첨자 칸의 합인 표). 예비자 칸이 있으면 그 모집호수
+    칸은 당첨자·예비자를 합한 '계'라(하위 열 없는 모집호수는 tables가 당첨자 열로 둔다) 당첨자 칸을 쓰고, 당첨자 칸이 없으면 계에서
+    예비자 수를 뺀다. 공급호수를 우선·일반 공급으로 나눈 표는 두 칸의 합이다. 한 칸이라도 비었거나 병합으로 위 행에서 내려왔으면 정하지 않는다.
+    예비자만 모집하는 표는 supply_assembly.reserve_only_table이 본다."""
     total = count_cell(cells.get("totalSupplyHouseholdCount"))
-    if total is not None:
-        return total
     winners = count_cell(cells.get("supplyHouseholdCount"))
+    reserve = count_cell(cells.get("reserveCount"))
+    if total is not None and reserve is None:
+        return total
     if winners is not None:
-        return winners + (count_cell(cells.get("reserveCount")) or 0)
+        return winners
+    if total is not None:
+        return total - reserve if total >= reserve else None
     priority, general = count_or_dash(cells.get("priorityCount")), count_or_dash(cells.get("generalCount"))
     return None if priority is None or general is None else priority + general
 

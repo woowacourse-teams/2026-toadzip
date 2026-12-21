@@ -44,6 +44,6 @@ class StreetViewQueryServiceTest {
 
     private ComplexDetailRow row(BigDecimal latitude, BigDecimal longitude) {
         return new ComplexDetailRow(1, "단지", null, null, null, null, null, null, latitude, longitude,
-                null, null, null, null, null, null, 0, 0, null, null, null, null);
+                null, null, null, null, null, null, 0, 0);
     }
 }

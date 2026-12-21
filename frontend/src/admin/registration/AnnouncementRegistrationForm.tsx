@@ -110,14 +110,6 @@ export function AnnouncementRegistrationForm({
               required
             />
             <RegistrationSelectField
-              defaultValue="NEW"
-              errors={fieldErrors}
-              label="모집 유형"
-              name="recruitmentType"
-              options={recruitmentTypes}
-              required
-            />
-            <RegistrationSelectField
               key={`agency-${housingComplex?.housingComplexId}`}
               defaultValue={housingComplex?.agencyCode ?? 'LH'}
               errors={fieldErrors}
@@ -126,6 +118,28 @@ export function AnnouncementRegistrationForm({
               options={agencyOptions}
               required
             />
+            <RegistrationSelectField
+              defaultValue="NEW"
+              errors={fieldErrors}
+              label="모집 유형"
+              name="recruitmentType"
+              options={recruitmentTypes}
+              required
+            />
+            <RegistrationTextField
+              errors={fieldErrors}
+              label="공식 원문 URL"
+              maxLength={255}
+              name="originalUrl"
+              required
+              type="url"
+            />
+          </div>
+        </fieldset>
+
+        <fieldset disabled={isSubmitting || disabled}>
+          <legend>모집 일정</legend>
+          <div className="registration-grid">
             <RegistrationTextField errors={fieldErrors} label="게시일" name="postedDate" required type="date" />
             <RegistrationTextField
               errors={fieldErrors}
@@ -145,16 +159,7 @@ export function AnnouncementRegistrationForm({
               errors={fieldErrors}
               label="당첨자 발표일"
               name="winnerAnnouncementDate"
-              required
               type="date"
-            />
-            <RegistrationTextField
-              errors={fieldErrors}
-              label="공식 원문 URL"
-              maxLength={255}
-              name="originalUrl"
-              required
-              type="url"
             />
           </div>
         </fieldset>
@@ -289,13 +294,15 @@ export function AnnouncementRegistrationForm({
 
         {success ? <p className="registration-message registration-success" role="status">{success}</p> : null}
         {error ? <RegistrationError fieldErrors={fieldErrors} message={error} /> : null}
-        <button
-          className="registration-submit"
-          disabled={isSubmitting || disabled || !housingComplex}
-          type="submit"
-        >
-          {isSubmitting ? '공고 저장 중…' : '공고 저장'}
-        </button>
+        <div className="admin-save-bar">
+          <button
+            className="registration-submit"
+            disabled={isSubmitting || disabled || !housingComplex}
+            type="submit"
+          >
+            {isSubmitting ? '공고 저장 중…' : '공고 저장'}
+          </button>
+        </div>
       </form>
       {createdId ? <Link className="admin-primary" to={`/admin/announcements/${createdId}`}>등록한 공고 상세 보기<AdminIcon name="chevronRight" /></Link> : null}
     </section>
@@ -312,7 +319,7 @@ function announcementRequest(formData: FormData, housingComplexId: number, recep
     postedDate: stringValue(formData, 'postedDate'),
     applicationStartDate: stringValue(formData, 'applicationStartDate'),
     applicationEndDate: stringValue(formData, 'applicationEndDate'),
-    winnerAnnouncementDate: stringValue(formData, 'winnerAnnouncementDate'),
+    winnerAnnouncementDate: optionalStringValue(formData, 'winnerAnnouncementDate'),
     originalUrl: stringValue(formData, 'originalUrl'),
     receptionPlaces: Array.from({ length: receptionCount }, (_, index) => ({
       name: stringValue(formData, `receptionPlaces[${index}].name`),

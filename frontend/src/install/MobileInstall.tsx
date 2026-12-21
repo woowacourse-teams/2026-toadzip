@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { Button } from '../design-system/components/Button'
 import { IconButton } from '../design-system/components/IconButton'
+import { Icon } from '../design-system/components/Icon'
 import { useMobileInstall } from './MobileInstallContext'
 import styles from './MobileInstall.module.css'
 
@@ -41,7 +42,7 @@ function InstallCard({ install, floating }: { readonly install: NonNullable<Retu
       <Button className={styles.add} disabled={install.busy} onClick={install.open}>{install.busy ? '설치창 여는 중…' : install.platform === 'android' && install.canPrompt ? '복덕방 설치하기' : '앱처럼 사용하기'}</Button>
       {install.message && <span role="status">{install.message}</span>}
     </div>
-    <IconButton label="홈 화면 추가 안내 닫기" onClick={install.dismiss}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></IconButton>
+    <IconButton label="홈 화면 추가 안내 닫기" onClick={install.dismiss}><Icon name="close" /></IconButton>
   </aside>
 }
 

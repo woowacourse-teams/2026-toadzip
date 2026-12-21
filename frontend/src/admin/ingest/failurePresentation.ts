@@ -1,4 +1,4 @@
-import regionIndex from '../../public-housing/regions/regionBoundaryIndex.json'
+import regionIndex from '../../housing/regionBoundaryIndex.json'
 import type { IngestFailure } from './api'
 
 const regionNames = new Map(regionIndex.regions.map(region => [region.regionCode, region.name]))

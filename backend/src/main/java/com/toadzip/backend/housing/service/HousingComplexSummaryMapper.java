@@ -2,19 +2,20 @@ package com.toadzip.backend.housing.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementDDay;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.dto.response.HousingComplexListItemResponse;
-import com.toadzip.backend.housing.dto.response.HousingComplexMapItemResponse;
 import com.toadzip.backend.housing.dto.response.RepresentativeAnnouncementResponse;
 import com.toadzip.backend.housing.repository.ComplexSummaryRow;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 
 @Component
-public class HousingComplexSummaryMapper {
+class HousingComplexSummaryMapper {
 
     private final HousingComplexCodeMapper codeMapper;
 
@@ -30,25 +31,7 @@ public class HousingComplexSummaryMapper {
     }
 
     HousingComplexSummaryMapper(HousingComplexCodeMapper codeMapper) {
-        this(codeMapper, (provinceCode, cityCountyDistrictCode) -> java.util.Optional.empty());
-    }
-
-    public HousingComplexMapItemResponse toMapItem(ComplexSummaryRow row) {
-        return new HousingComplexMapItemResponse(
-                row.complexId(),
-                row.name(),
-                row.latitude(),
-                row.longitude(),
-                codeMapper.toRentalType(row.rentalType()),
-                codeMapper.toAgency(row.agencyCode()),
-                row.exclusiveAreaMin(),
-                row.exclusiveAreaMax(),
-                toLongExact(row.depositMin()),
-                toLongExact(row.depositMax()),
-                toLongExact(row.monthlyRentMin()),
-                toLongExact(row.monthlyRentMax()),
-                row.applicationStatus()
-        );
+        this(codeMapper, (provinceCode, cityCountyDistrictCode) -> Optional.empty());
     }
 
     public List<HousingComplexListItemResponse> toListItems(List<ComplexSummaryRow> rows, LocalDate today) {
@@ -85,7 +68,7 @@ public class HousingComplexSummaryMapper {
         if (row.announcementId() == null) {
             return null;
         }
-        String applicationStatus = row.applicationStatus();
+        ApplicationStatus applicationStatus = row.applicationStatus();
         return new RepresentativeAnnouncementResponse(
                 row.announcementId(),
                 codeMapper.toPublicationType(row.publicationType()),
@@ -95,16 +78,9 @@ public class HousingComplexSummaryMapper {
         );
     }
 
-    private Integer dDay(ComplexSummaryRow row, LocalDate today, String applicationStatus) {
-        LocalDate applicationEndDate = row.confirmedApplicationEndDate();
-        if (applicationEndDate == null || "CANCELLED".equals(applicationStatus)
-                || "CLOSED".equals(applicationStatus) || "CONDITIONAL".equals(applicationStatus)) {
-            return null;
-        }
-        if ("BEFORE_APPLICATION".equals(applicationStatus)) {
-            return Math.toIntExact(ChronoUnit.DAYS.between(today, row.applicationStartDate()));
-        }
-        return Math.toIntExact(ChronoUnit.DAYS.between(today, applicationEndDate));
+    private Integer dDay(ComplexSummaryRow row, LocalDate today, ApplicationStatus applicationStatus) {
+        return AnnouncementDDay.of(applicationStatus, today,
+                row.applicationStartDate(), row.confirmedApplicationEndDate());
     }
 
     private Long toLongExact(BigDecimal value) {

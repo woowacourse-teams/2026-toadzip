@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhAnnouncementExternalRepository;
@@ -18,7 +20,6 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnn
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogRow;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogPageParser;
-import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
 import com.toadzip.backend.ingest.collection.paging.domain.SourcePage;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.failure.service.ExternalDataFailureRecorder;
@@ -122,8 +123,8 @@ class LhAnnouncementCatalogCollectionServiceTest {
     void 페이지간_전체_건수가_바뀌면_저장하지_않는다() {
         when(parser.parse(any(), eq(1), eq(500))).thenReturn(page(0, 500, 501));
         when(parser.parse(any(), eq(2), eq(500))).thenReturn(page(500, 1, 502));
-        org.mockito.Mockito.lenient().when(parser.parse(any(), eq(3), eq(500))).thenReturn(page(501, 1, 502));
-        org.mockito.Mockito.lenient().when(store.store(any())).thenReturn(new StoreResult(502, 502, 0));
+        lenient().when(parser.parse(any(), eq(3), eq(500))).thenReturn(page(501, 1, 502));
+        lenient().when(store.store(any())).thenReturn(new StoreResult(502, 502, 0));
 
         assertThat(service.collect().failedRequestCount()).isOne();
         verify(store, never()).store(any());
@@ -142,7 +143,7 @@ class LhAnnouncementCatalogCollectionServiceTest {
     void 전체건수_증거가_없는_빈_목록은_실패로_보고하고_저장하지_않는다() {
         when(parser.parse(any(), eq(1), eq(500)))
                 .thenReturn(new LhAnnouncementCatalogPage(new SourcePage<>(0, List.of()), startDate(), endDate()));
-        org.mockito.Mockito.lenient().when(store.store(any())).thenReturn(new StoreResult(0, 0, 0));
+        lenient().when(store.store(any())).thenReturn(new StoreResult(0, 0, 0));
 
         assertThat(service.collect().failedRequestCount()).isOne();
         verify(store, never()).store(any());

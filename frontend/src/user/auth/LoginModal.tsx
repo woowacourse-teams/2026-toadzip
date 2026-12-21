@@ -1,8 +1,9 @@
-import { useExplorerReturn } from '../../public-housing/navigation/ExplorerReturnContext'
+import { useExplorerReturn } from '../../explorer-location/ExplorerReturnContext'
 import { captureProductEvent, createAnalyticsId, setReplaySensitive } from '../../analytics/productAnalytics'
 import { useLayoutEffect, useId, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { IconButton } from '../../design-system/components/IconButton'
+import { Icon } from '../../design-system/components/Icon'
 import { useLocation } from 'react-router'
 import { rememberLoginReturn } from './loginReturn'
 import { LoginContent } from './LoginContent'
@@ -65,9 +66,7 @@ export function LoginModal({ loginFailed, sessionError, onClose, returnFocusRef,
       }}>
       <div className={styles.content}>
         <IconButton className={styles.close} label="로그인 닫기" onClick={() => close('button')}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-            <path d="m5 5 14 14M19 5 5 19" />
-          </svg>
+          <Icon name="close" />
         </IconButton>
         <LoginContent loginFailed={loginFailed} sessionError={sessionError} titleId={titleId}
           descriptionId={descriptionId} alertRef={alertRef} providerRef={providerRef} modalId={modalId} onBeginLogin={() => rememberLoginReturn(explorerReturn?.current ?? location.pathname + location.search + location.hash, true)} />

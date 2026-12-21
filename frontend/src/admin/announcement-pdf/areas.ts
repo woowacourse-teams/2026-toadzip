@@ -61,7 +61,7 @@ function farArea(left: unknown, right: unknown) {
 }
 
 /** 면적이 같은 단지 주택타입이 하나뿐이고 다른 공고문 주택타입이 그 면적·이름을 쓰지 않으면 그것이다. */
-function sameAreaType(types: MatchingHousingType[], exclusiveArea: unknown, others: AnnouncementType[]): MatchingHousingType | null {
+export function sameAreaType(types: MatchingHousingType[], exclusiveArea: unknown, others: AnnouncementType[]): MatchingHousingType | null {
   if (others.some(other => sameArea(other.exclusiveArea, exclusiveArea))) return null
   const free = types.filter(type => sameArea(type.exclusiveArea, exclusiveArea) && !others.some(other => sameTypeName(type.name, other.name, type.exclusiveArea, other.exclusiveArea)))
   return free.length === 1 ? free[0] : null

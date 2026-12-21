@@ -1,5 +1,6 @@
 package com.toadzip.backend.admin.controller;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -7,35 +8,35 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
+import com.toadzip.backend.announcement.domain.AgencyAnnouncementSnapshot;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
-import com.toadzip.backend.announcement.domain.AttachmentType;
-import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.repository.UserRepository;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class AdminManagementIntegrationTest {
 
@@ -48,13 +49,13 @@ class AdminManagementIntegrationTest {
         return memberRepository.saveAndFlush(member).getId().toString();
     }
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
-    private IngestExecutionOwnershipService ownership;
+    @Autowired
+    private WriteOwnershipService ownership;
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void isolateOwnershipFromTestTransaction() {
-        org.mockito.Mockito.when(ownership.acquire()).thenAnswer(invocation -> org.mockito.Mockito.mock(
-                IngestExecutionOwnershipService.Execution.class));
+        Mockito.doAnswer(invocation -> Mockito.mock(
+                WriteOwnershipService.Execution.class)).when(ownership).acquire();
     }
 
     @Autowired private MockMvc mvc;
@@ -200,24 +201,49 @@ class AdminManagementIntegrationTest {
     }
 
     @Test
-    void 관리자_수정과_삭제_상태를_재정제가_덮어쓰지_않는다() throws Exception {
-        long id = createComplex();
-        String path = "/api/admin/housing-complexes/" + id;
-        var data = (ObjectNode) getData(path).get("data");
-        data.put("name", "확인된 단지명");
-        mvc.perform(put(path).with(user("admin").roles("ADMIN")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(data.toString())).andExpect(status().isOk());
-        var complex = complexes.findById(id).orElseThrow();
-        complex.moveToTrash();
-        boolean updated = complex.updateFromMyHome("원천 단지명", complex.getSupplyType(), complex.getAddress(),
-                10, complex.getProvider(), complex.getCompletionDate(), complex.getHeatingType(),
-                complex.getHousingType(), complex.getCorridorType(), complex.getElevatorInstalled(), 10);
-        entityManager.flush(); entityManager.clear();
-        var persisted = complexes.findById(id).orElseThrow();
-        assertThat(updated).isFalse();
-        assertThat(persisted.getName()).isEqualTo("확인된 단지명");
-        assertThat(persisted.isAdminDeleted()).isTrue();
-        assertThat(persisted.isSourceReviewRequired()).isTrue();
+    void 주소와_공급유형과_단지명이_같은_단지가_되는_수정과_복구는_거절한다() throws Exception {
+        long first = createComplex();
+        long second = createComplex("두꺼비 행복주택 주거복지동");
+        String firstPath = "/api/admin/housing-complexes/" + first;
+        String secondPath = "/api/admin/housing-complexes/" + second;
+
+        // 다른 단지와 같은 이름(띄어쓰기만 다름)으로는 고칠 수 없고 값은 그대로다.
+        var renamed = (ObjectNode) getData(secondPath).get("data");
+        renamed.put("name", "두꺼비  행복주택");
+        mvc.perform(put(secondPath).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(renamed.toString()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("같은 주소·공급유형에 같은 이름의 단지가 이미 있습니다."));
+        assertThat(getData(secondPath).get("data").get("name").asText()).isEqualTo("두꺼비 행복주택 주거복지동");
+        // 이름은 그대로 두고 공급유형만 바꿔 다른 단지와 같아지는 수정도 거절한다.
+        long national = json.readTree(mvc.perform(post("/api/admin/housing-complexes")
+                        .with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(complexRequest().replace("HAPPY_HOUSING", "NATIONAL_RENTAL")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
+                .get("data").get("housingComplexId").asLong();
+        var retyped = (ObjectNode) getData("/api/admin/housing-complexes/" + national).get("data");
+        retyped.put("rentalType", "HAPPY_HOUSING");
+        mvc.perform(put("/api/admin/housing-complexes/" + national).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(retyped.toString()))
+                .andExpect(status().isConflict());
+        // 자기 이름 그대로 다른 값만 고치는 수정은 자기 자신과 겹치지 않는다.
+        var recounted = (ObjectNode) getData(firstPath).get("data");
+        recounted.put("totalHouseholdCount", 77);
+        mvc.perform(put(firstPath).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(recounted.toString()))
+                .andExpect(status().isOk());
+
+        // 휴지통 단지와는 겹쳐도 되지만, 그 단지를 복구하면 겹치므로 복구를 거절한다.
+        mvc.perform(delete(firstPath).param("version", getData(firstPath).get("data").get("version").asText())
+                .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(put(secondPath).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(renamed.toString()))
+                .andExpect(status().isOk());
+        mvc.perform(post(firstPath + "/restore").param("version", getData(firstPath).get("data").get("version").asText())
+                        .with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("같은 주소·공급유형에 같은 이름의 단지가 이미 있습니다."));
+        assertThat(getData(firstPath).get("summary").get("deleted").asBoolean()).isTrue();
     }
 
     @Test
@@ -233,7 +259,7 @@ class AdminManagementIntegrationTest {
 
     @Test
     void 검색은_이름_주소_필터와_페이지를_적용한다() throws Exception {
-        long id = createComplex(); createComplex();
+        long id = createComplex(); createComplex("두꺼비 행복주택 2단지");
         String identifier = getData("/api/admin/housing-complexes/" + id).get("sourceIdentifier").asText();
         mvc.perform(get("/api/admin/housing-complexes").param("keyword", "ADMIN_ENTRY")
                         .with(user("admin").roles("ADMIN")))
@@ -292,7 +318,8 @@ class AdminManagementIntegrationTest {
         mvc.perform(delete("/api/admin/housing-complexes/" + complexId).param("version", "0")
                         .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict());
         var announcement = entityManager.find(SupplyRow.class, rowId).getAnnouncement();
-        assertThat(announcement.enrichFromLh("new-pan", "수집 이유", null)).isFalse();
+        assertThat(announcement.observeSource(new AgencyAnnouncementSnapshot("수집 공고명", null, null, null, null,
+                null, "수집 이유", List.of()), false)).isFalse();
     }
 
     @Test
@@ -318,7 +345,9 @@ class AdminManagementIntegrationTest {
                 .andExpect(jsonPath("$.data[0].action").value("SOURCE_REVIEW_ACKNOWLEDGE"));
         long acknowledged = getData(path).get("data").get("version").asLong();
         mvc.perform(post(path + "/source-review/acknowledge").param("version", String.valueOf(acknowledged))
-                        .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict());
+                        .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_CONFLICT"))
+                .andExpect(jsonPath("$.message").value("확인할 원천 변경이 없습니다."));
     }
 
     @Test
@@ -332,12 +361,38 @@ class AdminManagementIntegrationTest {
         mvc.perform(delete("/api/admin/housing-complexes/" + complexId).param("version", "0")
                 .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(post(path + "/restore").param("version", "1")
-                .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict());
+                .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
         mvc.perform(post("/api/admin/housing-complexes/" + complexId + "/restore").param("version", "1")
                 .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(post(path + "/restore").param("version", "1")
                 .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/announcements/" + id)).andExpect(status().isOk());
+    }
+
+    @Test
+    void 이전_공고가_휴지통에_있으면_정정공고를_복구하지_않는다() throws Exception {
+        long complexId = createComplex();
+        long previousId = createAnnouncement(complexId);
+        long correctionId = createAnnouncement(complexId);
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE announcements SET previous_announcement_id = :previous WHERE id = :id")
+                .setParameter("previous", previousId).setParameter("id", correctionId).executeUpdate();
+        entityManager.clear();
+        String correction = "/api/admin/announcements/" + correctionId;
+        mvc.perform(delete(correction).param("version", "0").with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(status().isNoContent());
+        mvc.perform(delete("/api/admin/announcements/" + previousId).param("version", "0")
+                .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
+        // 이전 공고를 지연 로딩 프록시로 읽는 실제 요청과 같게, 영속성 컨텍스트를 비운 뒤 복구한다.
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(post(correction + "/restore").param("version", "1")
+                        .with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
+        assertThat(getData(correction).get("summary").get("deleted").asBoolean()).isTrue();
     }
 
     @Test
@@ -382,15 +437,20 @@ class AdminManagementIntegrationTest {
     }
 
     private long createAnnouncement(long complexId) throws Exception {
+        return createAnnouncement(complexId, "\"2026-10-01\"");
+    }
+
+    /** winnerAnnouncementDate는 JSON 값 그대로(날짜 글자는 따옴표 포함, 없으면 null)다. */
+    private long createAnnouncement(long complexId, String winnerAnnouncementDate) throws Exception {
         String request = """
                 {"housingComplexId":%d,"name":"관리 테스트 공고","rentalType":"HAPPY_HOUSING",
                 "recruitmentType":"NEW","agencyCode":"LH","postedDate":"2026-09-01",
                 "applicationStartDate":"2026-09-10","applicationEndDate":"2026-09-20",
-                "winnerAnnouncementDate":"2026-10-01","originalUrl":"https://example.com/notice",
+                "winnerAnnouncementDate":%s,"originalUrl":"https://example.com/notice",
                 "receptionPlaces": [{"name":"LH","method":"ONLINE","contact":"1600-1004"}],
                 "supplyRow":{"sourceComplexName":"테스트 단지","sourceHousingTypeName":"36A",
                 "supplyPnu":"1114010100100010000","supplyCategory":"NEW_SUPPLY","totalSupplyHouseholdCount":5}}
-                """.formatted(complexId);
+                """.formatted(complexId, winnerAnnouncementDate);
         var result = mvc.perform(post("/api/admin/announcements").with(user("admin").roles("ADMIN"))
                 .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(request))
                 .andExpect(status().isCreated()).andReturn();
@@ -414,7 +474,7 @@ class AdminManagementIntegrationTest {
     @Test
     void 단지와_공고는_등록시각_최신순으로_전체_페이지를_반환한다() throws Exception {
         long olderId = createComplex();
-        long newerId = createComplex();
+        long newerId = createComplex("두꺼비 행복주택 2단지");
         long announcementId = createAnnouncement(olderId);
         createAnnouncement(newerId);
         for (String table : List.of("housing_complexes", "announcements")) {
@@ -439,9 +499,14 @@ class AdminManagementIntegrationTest {
     }
 
     private long createComplex() throws Exception {
+        return createComplex("두꺼비 행복주택");
+    }
+
+    /** 같은 주소·공급유형의 단지는 이름이 달라야 하므로, 한 테스트에서 둘째 단지는 다른 이름으로 만든다. */
+    private long createComplex(String name) throws Exception {
         var result = mvc.perform(post("/api/admin/housing-complexes")
                 .with(user("admin").roles("ADMIN")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(complexRequest()))
+                .contentType(MediaType.APPLICATION_JSON).content(complexRequest().replace("두꺼비 행복주택", name)))
                 .andExpect(status().isCreated()).andReturn();
         return json.readTree(result.getResponse().getContentAsString()).get("data").get("housingComplexId").asLong();
     }
@@ -467,8 +532,8 @@ class AdminManagementIntegrationTest {
                 .andExpect(status().isConflict());
         mvc.perform(get(path + "/changes").with(user("admin").roles("ADMIN")))
                 .andExpect(jsonPath("$.data[0].action").value("UPDATE_HOUSING_TYPE"))
-                .andExpect(jsonPath("$.data[0].beforeValue").value(org.hamcrest.Matchers.containsString("46A")))
-                .andExpect(jsonPath("$.data[0].afterValue").value(org.hamcrest.Matchers.containsString("59B")));
+                .andExpect(jsonPath("$.data[0].beforeValue").value(Matchers.containsString("46A")))
+                .andExpect(jsonPath("$.data[0].afterValue").value(Matchers.containsString("59B")));
     }
 
     @Test
@@ -494,7 +559,7 @@ class AdminManagementIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body.replace(String.valueOf(version), String.valueOf(next))
                                 .replace("16A", "16 a")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("이 단지에 같은 이름")));
+                .andExpect(jsonPath("$.message").value(Matchers.containsString("이 단지에 같은 이름")));
         // 단지 주택타입은 공고문 표기 이름으로 나누므로 같은 전용면적이어도 이름이 다르면 추가한다(59B-1·59D-1).
         mvc.perform(post(path + "/housing-types").with(user("admin").roles("ADMIN")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(body.replace(String.valueOf(version), String.valueOf(next))
@@ -542,7 +607,7 @@ class AdminManagementIntegrationTest {
     @Test
     void 주택형_수정은_소속단지와_권한과_입력값을_검증한다() throws Exception {
         long id = createComplex();
-        long otherId = createComplex();
+        long otherId = createComplex("두꺼비 행복주택 2단지");
         long typeId = createHousingType(id);
         String path = "/api/admin/housing-complexes/" + id + "/housing-types/" + typeId;
         long version = getData("/api/admin/housing-complexes/" + id).get("data").get("version").asLong();
@@ -605,14 +670,18 @@ class AdminManagementIntegrationTest {
         mvc.perform(get("/api/v1/complexes/" + id)).andExpect(jsonPath("$.data.housingTypes[0].name").value("46A"));
         mvc.perform(get(path + "/changes").with(user("admin").roles("ADMIN")))
                 .andExpect(jsonPath("$.data[0].action").value("RESTORE_HOUSING_TYPE"))
-                .andExpect(jsonPath("$.data[1].action").value("DELETE_HOUSING_TYPE"));
+                .andExpect(jsonPath("$.data[0].beforeValue").value(Matchers.containsString("\"deleted\":true")))
+                .andExpect(jsonPath("$.data[0].afterValue").value(Matchers.containsString("\"deleted\":false")))
+                .andExpect(jsonPath("$.data[1].action").value("DELETE_HOUSING_TYPE"))
+                .andExpect(jsonPath("$.data[1].beforeValue").value(Matchers.containsString("\"deleted\":false")))
+                .andExpect(jsonPath("$.data[1].afterValue").value(Matchers.containsString("\"deleted\":true")));
     }
 
     @Test
     void 주택형_이름_수정과_복구는_같은_이름_주택형을_단지에_둘_만들지_않고_같은_면적은_막지_않는다() throws Exception {
         long id = createComplex();
         long first = createHousingType(id);
-        var second = HousingType.createFromMyHome(complexes.findById(id).orElseThrow(), "TYPE-59-" + id, "59A", new BigDecimal("59.5"), null);
+        var second = HousingTypeFixtures.createFromAnnouncement(complexes.findById(id).orElseThrow(), "TYPE-59-" + id, "59A", new BigDecimal("59.5"), null, null);
         entityManager.persist(second);
         entityManager.flush();
         String path = "/api/admin/housing-complexes/" + id;
@@ -628,31 +697,31 @@ class AdminManagementIntegrationTest {
         mvc.perform(put(secondPath).with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body.formatted(getData(path).get("data").get("version").asLong(), "46A형", "46.8")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("이 단지에 같은 이름")));
+                .andExpect(jsonPath("$.message").value(Matchers.containsString("이 단지에 같은 이름")));
 
         mvc.perform(delete(path + "/housing-types/" + first).param("version", String.valueOf(getData(path).get("data").get("version").asLong()))
                 .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isOk());
         mvc.perform(put(secondPath).with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body.formatted(getData(path).get("data").get("version").asLong(), "46A", "46.8")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("휴지통에 같은 이름")));
+                .andExpect(jsonPath("$.message").value(Matchers.containsString("휴지통에 같은 이름")));
 
         // 휴지통 주택형과 같은 이름의 주택형이 그사이 생겼으면 복구하지 않는다.
-        var legacy = HousingType.createFromMyHome(complexes.findById(id).orElseThrow(), "TYPE-46A2-" + id, "46A", new BigDecimal("46.9"), null);
+        var legacy = HousingTypeFixtures.createFromAnnouncement(complexes.findById(id).orElseThrow(), "TYPE-46A2-" + id, "46A", new BigDecimal("46.9"), null, null);
         entityManager.persist(legacy);
         entityManager.flush();
         mvc.perform(post(path + "/housing-types/" + first + "/restore").param("version", String.valueOf(getData(path).get("data").get("version").asLong()))
                         .with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("복구할 수 없습니다")));
+                .andExpect(jsonPath("$.message").value(Matchers.containsString("복구할 수 없습니다")));
         // 면적만 바꿔 숫자 형명이 다른 주택형과 같은 집이 되면(046.9700A를 46.9로 고치면 46.9의 46A와 같음) 막는다.
-        var coded = HousingType.createFromMyHome(complexes.findById(id).orElseThrow(), "TYPE-CODED-" + id, "046.9700A", new BigDecimal("46.97"), null);
+        var coded = HousingTypeFixtures.createFromAnnouncement(complexes.findById(id).orElseThrow(), "TYPE-CODED-" + id, "046.9700A", new BigDecimal("46.97"), null, null);
         entityManager.persist(coded);
         entityManager.flush();
         mvc.perform(put(path + "/housing-types/" + coded.getId()).with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body.formatted(getData(path).get("data").get("version").asLong(), "046.9700A", "46.9")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("같은 이름")));
+                .andExpect(jsonPath("$.message").value(Matchers.containsString("같은 이름")));
         // 이름·면적을 바꾸지 않는 수정(세대수)은 같은 이름 주택형이 겹친 기존 단지에서도 막지 않는다.
         mvc.perform(put(path + "/housing-types/" + legacy.getId()).with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body.formatted(getData(path).get("data").get("version").asLong(), "46A", "46.9").replace("\"householdCount\": null", "\"householdCount\": 12")))
@@ -673,13 +742,50 @@ class AdminManagementIntegrationTest {
         assertThat(getData(path).get("housingTypes").get(0).get("deleted").asBoolean()).isFalse();
     }
 
+    @Test
+    void 휴지통_주택형은_수정하지_않고_휴지통_오류로_응답한다() throws Exception {
+        long id = createComplex();
+        long typeId = createHousingType(id);
+        String path = "/api/admin/housing-complexes/" + id;
+        long version = getData(path).get("data").get("version").asLong();
+        mvc.perform(delete(path + "/housing-types/" + typeId).param("version", String.valueOf(version))
+                .with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isOk());
+        long trashedVersion = getData(path).get("data").get("version").asLong();
+        // 실제 요청처럼 휴지통 주택형을 DB에서 다시 읽게 영속성 컨텍스트를 비운다(주택형 조회는 휴지통을 거른다).
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(put(path + "/housing-types/" + typeId).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"version": %d, "name": "59B", "exclusiveArea": 46.8, "householdCount": 0}
+                                """.formatted(trashedVersion)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
+        assertThat(getData(path).get("housingTypes").get(0).get("name").asText()).isEqualTo("46A");
+    }
+
     private long createHousingType(long complexId) {
-        var type = HousingType.createFromMyHome(
+        var type = HousingTypeFixtures.createFromAnnouncement(
                 complexes.findById(complexId).orElseThrow(), "TYPE-" + complexId,
-                "46A", new BigDecimal("46.8"), null);
+                "46A", new BigDecimal("46.8"), null, null);
         entityManager.persist(type);
         entityManager.flush();
         return type.getId();
+    }
+
+    /** 공고문이 당첨자를 '자격 검증 후 개별 안내'하는 공고는 관리자 등록과 기본정보 수정에서 당첨자 발표일을 비워 둔다. */
+    @Test
+    void 당첨자_발표일_없이_공고를_등록하고_비운_채로_수정한다() throws Exception {
+        long id = createAnnouncement(createComplex(), "null");
+        String path = "/api/admin/announcements/" + id;
+        var data = (ObjectNode) getData(path).get("data");
+        assertThat(data.get("winnerAnnouncementDate").isNull()).isTrue();
+        data.put("name", "개별 안내 공고");
+        mvc.perform(put(path).with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(data.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.data.name").value("개별 안내 공고"))
+                .andExpect(jsonPath("$.data.data.winnerAnnouncementDate").isEmpty());
     }
 
     @Test
@@ -754,8 +860,9 @@ class AdminManagementIntegrationTest {
     @Test
     void PDF_근거와_변경값을_같은_수정이력에_보존한다() throws Exception {
         for (String path : List.of("/api/admin/housing-complexes/" + createComplex(),
-                "/api/admin/announcements/" + createAnnouncement(createComplex()))) {
+                "/api/admin/announcements/" + createAnnouncement(createComplex("두꺼비 행복주택 2단지")))) {
             var data = (ObjectNode) getData(path).get("data");
+            String originalName = data.get("name").asText();
             data.put("name", "PDF 확인 이름");
             data.set("documentEvidence", json.readTree(documentEvidence()));
             mvc.perform(put(path).with(user("admin").roles("ADMIN")).with(csrf())
@@ -766,6 +873,10 @@ class AdminManagementIntegrationTest {
             assertThat(after.get("name").asText()).isEqualTo("PDF 확인 이름");
             assertThat(after.get("documentEvidence").get("citations").get(0).get("page").asInt()).isEqualTo(2);
             assertThat(after.get("documentEvidence").get("sha256").asText()).isEqualTo("a".repeat(64));
+            // 변경 전 값은 바꾸기 전에 뜬 값이고 이번 근거는 붙지 않는다.
+            var before = json.readTree(history.get("beforeValue").asText());
+            assertThat(before.get("name").asText()).isEqualTo(originalName);
+            assertThat(before.path("documentEvidence").has("sha256")).isFalse();
             assertThat(history.get("actor").asText()).isEqualTo("admin");
         }
     }

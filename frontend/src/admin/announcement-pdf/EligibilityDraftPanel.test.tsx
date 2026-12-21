@@ -188,14 +188,14 @@ describe('requirementWarnings', () => {
 })
 
 describe('EligibilityDraftPanel', () => {
-  it('보정 적용 뒤에는 누르지 않아도 최신 PDF 추출로 신청자격을 만들어 반영하고, 검토·공개 버튼 없이 판정에서 빼기도 곧바로 반영한다', async () => {
-    api.load.mockResolvedValue(null)
-    api.create.mockResolvedValue({ ruleSet: live(), published: true, notices: ['신청자격 경로가 없는 공급대상: 고령자. 공고문을 확인해 주세요.'] })
+  it('보정 적용 뒤에는 서버가 보정과 함께 반영한 신청자격 결과를 알리고 다시 만들지 않으며, 검토·공개 버튼 없이 판정에서 빼기도 곧바로 반영한다', async () => {
+    api.load.mockResolvedValue(live())
     api.apply.mockImplementation(async (_id: string, _current: RuleSet, value: Content) => applied(value))
-    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} onEvidence={vi.fn()} autoCreate />)
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} onEvidence={vi.fn()}
+      applied={{ published: true, notices: ['신청자격 경로가 없는 공급대상: 고령자. 공고문을 확인해 주세요.'], error: null }} />)
 
     expect(await screen.findByText('만 19~39세')).toBeInTheDocument()
-    expect(api.create).toHaveBeenCalledWith('12', 'a'.repeat(64), null)
+    expect(api.create).not.toHaveBeenCalled()
     expect(screen.getByText('신청자격을 사용자 화면에 반영했습니다.')).toBeInTheDocument()
     expect(screen.getByText('사용자 화면에 반영됨 · 기준일 2026-09-30')).toBeInTheDocument()
     expect(screen.getByText('신청 단위: 인천석남 21A (모집)')).toBeInTheDocument()
@@ -264,11 +264,10 @@ describe('EligibilityDraftPanel', () => {
   })
 
   it('공고가 공개 전이라 저장만 됐으면 사용자 화면에 아직 반영되지 않았다고 알리고, 빼기를 공개하지 못한 이유도 보인다', async () => {
-    api.load.mockResolvedValue(null)
-    api.create.mockResolvedValue({ ruleSet: draft(content('REVIEWED')), published: false,
-      notices: ['공고가 아직 공개 전이라 신청자격은 저장만 했습니다. 공고를 공개한 뒤 보정을 다시 적용하면 사용자에게 반영됩니다.'] })
+    api.load.mockResolvedValue(draft(content('REVIEWED')))
     api.apply.mockImplementation(async (_id: string, _current: RuleSet, value: Content) => ({ ruleSet: draft(value, 2), published: false, saved: true, reason: '요청이 충돌했습니다.' }))
-    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} autoCreate />)
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)}
+      applied={{ published: false, notices: ['공고가 아직 공개 전이라 신청자격은 저장만 했습니다. 공고를 공개한 뒤 보정을 다시 적용하면 사용자에게 반영됩니다.'], error: null }} />)
 
     expect(await screen.findByText('신청자격을 저장했습니다.')).toBeInTheDocument()
     expect(screen.getByText(/아직 사용자 화면에 반영되지 않은 신청자격입니다/)).toBeInTheDocument()
@@ -295,20 +294,6 @@ describe('EligibilityDraftPanel', () => {
     expect(screen.getByText('만 19~39세')).toBeInTheDocument()
   })
 
-  it('보정 적용 뒤에는 이미 있는 신청자격도 적용한 공급정보로 다시 만들고, 초안이면 그 버전으로 덮어쓴다', async () => {
-    api.load.mockResolvedValueOnce(live())
-    api.create.mockResolvedValue({ ruleSet: live(content('REVIEWED'), 2), published: true, notices: [] })
-    const first = render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} autoCreate />)
-    expect(await screen.findByText('신청자격을 사용자 화면에 반영했습니다.')).toBeInTheDocument()
-    expect(api.create).toHaveBeenLastCalledWith('12', 'a'.repeat(64), expect.objectContaining({ status: 'PUBLISHED' }))
-    first.unmount()
-
-    api.load.mockResolvedValueOnce(draft(content(), 4))
-    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} autoCreate />)
-    await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2))
-    expect(api.create).toHaveBeenLastCalledWith('12', 'a'.repeat(64), expect.objectContaining({ status: 'DRAFT', revision: 4 }))
-  })
-
   it('빼기 결과를 보일 묶음이 다른 곳의 변경으로 없어졌으면 결과 문구를 위쪽에 보인다', async () => {
     api.load.mockResolvedValue(live())
     const replaced = { ...content(), paths: [{ ...content().paths[0], id: 'path-9', label: '신혼부부' }] }
@@ -330,6 +315,55 @@ describe('EligibilityDraftPanel', () => {
     expect(api.apply).not.toHaveBeenCalled()
   })
 
+  /** 저장된 신청자격(청년 경로)과 구별되도록 새 추출 미리보기에는 소득 조건이 든 '신혼부부' 경로를 둔다. */
+  function reextracted() {
+    const base = content()
+    const extracted = readExtractedEligibility(JSON.stringify({ data: { eligibility: { common: { requirements: [], qualifications: [] }, targets: [], exclusions: [] } }, evidence: [] }))
+    return { extracted, upcoming: { ...base, paths: [{ ...base.paths[0], label: '신혼부부' }] } }
+  }
+
+  it('신청자격을 저장한 뒤에 PDF를 다시 추출했으면 적용하면 바뀔 새 추출 내용을 보이고, 다시 반영하면 저장된 신청자격을 보인다', async () => {
+    const { extracted, upcoming } = reextracted()
+    api.load.mockResolvedValue({ ...live(), updatedAt: '2026-12-01T00:00:00Z' })
+    api.preview.mockResolvedValue(upcoming)
+    // 추출 시각이 서버보다 빠른 브라우저 시계에서 왔어도(다시 만든 신청자격의 저장 시각이 더 이름) 다시 반영한 뒤에는 저장된 것을 보인다.
+    api.create.mockResolvedValue({ ruleSet: { ...live(content('REVIEWED'), 2), updatedAt: '2026-12-08T23:59:00Z' }, published: true, notices: [] })
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} extracted={extracted} extractedAt="2026-12-09T00:00:00Z" warnings={[]} />)
+
+    expect(await screen.findByText('보정 내용을 적용하면 아래 조건으로 신청자격이 바뀝니다.')).toBeInTheDocument()
+    expect(screen.getByText(/적용하기 전까지 사용자 화면에는 이전 신청자격이 나갑니다/)).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '신혼부부' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '청년' })).toBeNull()
+    // 바뀔 내용은 읽기 전용이다. 저장된 옛 신청자격을 고치는 버튼을 두지 않는다.
+    expect(screen.queryByRole('button', { name: '직접 수정' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /판정에서 빼기/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'PDF 추출로 다시 반영' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '다시 반영' }))
+    expect(await screen.findByRole('region', { name: '청년' })).toBeInTheDocument()
+    expect(screen.queryByText('보정 내용을 적용하면 아래 조건으로 신청자격이 바뀝니다.')).toBeNull()
+    expect(screen.getByRole('button', { name: '직접 수정' })).toBeInTheDocument()
+  })
+
+  it('추출한 뒤에 저장한 신청자격이면 저장된 것을 보이고 미리보기를 받지 않는다', async () => {
+    const { extracted } = reextracted()
+    api.load.mockResolvedValue({ ...live(), updatedAt: '2026-12-09T01:00:00Z' })
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} extracted={extracted} extractedAt="2026-12-09T00:00:00Z" warnings={[]} />)
+    expect(await screen.findByRole('region', { name: '청년' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '직접 수정' })).toBeInTheDocument()
+    expect(api.preview).not.toHaveBeenCalled()
+  })
+
+  it('바뀔 내용을 불러오지 못하면 저장된 신청자격을 보이며 그렇다고 알린다', async () => {
+    const { extracted } = reextracted()
+    api.load.mockResolvedValue({ ...live(), updatedAt: '2026-12-01T00:00:00Z' })
+    api.preview.mockRejectedValue(new Error('서버 오류'))
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} extracted={extracted} extractedAt="2026-12-09T00:00:00Z" warnings={[]} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('바뀔 내용을 불러오지 못해 지금 저장된 신청자격을 보입니다. 서버 오류')
+    expect(screen.getByRole('region', { name: '청년' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '직접 수정' })).toBeInTheDocument()
+  })
+
   it('이미 있는 신청자격을 PDF로 다시 만들기 전에 확인을 받고, 취소하면 요청하지 않는다', async () => {
     api.load.mockResolvedValue(live())
     render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} />)
@@ -340,19 +374,32 @@ describe('EligibilityDraftPanel', () => {
     expect(api.create).not.toHaveBeenCalled()
   })
 
-  it('자동 반영이 실패하면 이유를 보이고 다시 반영할 수 있게 둔다', async () => {
+  it('보정과 함께 신청자격을 반영하지 못했으면 이유를 보이고 다시 반영할 수 있게 둔다', async () => {
     api.load.mockResolvedValueOnce(null)
-    api.create.mockRejectedValueOnce(new Error('공급대상과 이어지는 신청자격 경로가 없어 초안을 만들 수 없습니다.'))
-    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} autoCreate />)
+    api.create.mockResolvedValue({ ruleSet: live(), published: true, notices: [] })
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)}
+      applied={{ published: false, notices: [], error: '공급대상과 이어지는 신청자격 경로가 없어 초안을 만들 수 없습니다.' }} />)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('공급대상과 이어지는 신청자격 경로가 없어')
-    expect(api.create).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('button', { name: '신청자격 반영하기' })).toBeEnabled()
+    expect(await screen.findByRole('alert')).toHaveTextContent('보정은 적용했지만 신청자격을 반영하지 못했습니다. 공급대상과 이어지는 신청자격 경로가 없어')
+    expect(api.create).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '신청자격 반영하기' }))
+    expect(await screen.findByText('신청자격을 사용자 화면에 반영했습니다.')).toBeInTheDocument()
+    expect(api.create).toHaveBeenCalledExactlyOnceWith('12', 'a'.repeat(64), null)
   })
 
-  it('열린 PDF가 없으면 보정 적용 뒤에도 자동으로 반영하지 않는다', async () => {
+  it('신청자격 없이 공개한 적용 결과에서는 아무것도 만들지 않고 반영 버튼을 둔다', async () => {
     api.load.mockResolvedValue(null)
-    render(<EligibilityDraftPanel announcementId="12" pdfSha256={null} autoCreate />)
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} applied={null} />)
+
+    expect(await screen.findByText('아직 신청자격이 없습니다.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '신청자격 반영하기' })).toBeEnabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(api.create).not.toHaveBeenCalled()
+  })
+
+  it('열린 PDF가 없으면 보정 적용 뒤에도 반영할 수 없다', async () => {
+    api.load.mockResolvedValue(null)
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={null} applied={null} />)
 
     expect(await screen.findByText('PDF를 열면 신청자격을 반영할 수 있습니다.')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: '신청자격 반영하기' })).toBeDisabled())
@@ -363,7 +410,7 @@ describe('EligibilityDraftPanel', () => {
     let finish: (value: RuleSet | null) => void = () => {}
     api.load.mockReturnValue(new Promise(resolve => { finish = resolve }))
     api.create.mockRejectedValue(new Error('공급대상과 이어지는 신청자격 경로가 없어 초안을 만들 수 없습니다.'))
-    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} autoCreate />)
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)} applied={null} />)
 
     expect(screen.getByRole('button', { name: '신청자격 반영하기' })).toBeDisabled()
     finish(null)

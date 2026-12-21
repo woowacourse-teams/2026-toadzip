@@ -105,6 +105,26 @@ it('행을 열어도 목록과 검색을 유지하며 바로 수정하고 닫는
   expect(screen.getByRole('link', { name: summary.name })).toHaveFocus()
 })
 
+it('목록의 추가 버튼은 건수 줄에 있고 추가 양식을 닫으면 다시 그 버튼으로 포커스가 돌아온다', async () => {
+  renderPage()
+  await screen.findByRole('table')
+  const add = screen.getByRole('link', { name: '단지 추가' })
+  expect(add.closest('header')).toBeNull()
+  fireEvent.click(add)
+  expect(await screen.findByRole('region', { name: '단지 추가' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '단지 추가' }).closest('header')).not.toBeNull()
+  fireEvent.click(screen.getByRole('link', { name: '목록으로 돌아가기' }))
+  const restored = screen.getByRole('link', { name: '단지 추가' })
+  expect(restored.closest('header')).toBeNull()
+  expect(restored).toHaveFocus()
+})
+
+it('휴지통 목록에는 추가 버튼을 두지 않는다', async () => {
+  renderPage('/admin/complexes?deleted=true')
+  await screen.findByRole('table')
+  expect(screen.queryByRole('link', { name: '단지 추가' })).not.toBeInTheDocument()
+})
+
 it('저장하면 수정된 행을 다시 조회하고 실패하면 입력을 보존한다', async () => {
   renderPage('/admin/complexes/7?provider=LH')
   await openBasicInformation()
@@ -211,6 +231,18 @@ async function openBasicInformation() {
   fireEvent.click(screen.getByRole('button', { name: /^수정$/ }))
   return screen.findByLabelText('이름')
 }
+
+it('단지 상세와 수정에서 행정 코드를 펼치는 조작 없이 확인한다', async () => {
+  renderPage('/admin/complexes/7', false)
+  expect(await screen.findByText('1114010100100010000')).toBeVisible()
+  expect(screen.getByText('1114010100')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '수정' }))
+  const codes = within(screen.getByRole('group', { name: '행정 코드' }))
+  for (const label of ['PNU', '법정동 코드', '시·도 코드', '시·군·구 코드']) {
+    expect(codes.getByLabelText(label)).toBeVisible()
+  }
+  expect(codes.getByLabelText('PNU')).toHaveValue('1114010100100010000')
+})
 
 it('상세는 읽기 화면으로 열고 수정 버튼을 눌렀을 때만 편집 입력을 제공한다', async () => {
   renderPage('/admin/complexes/7')

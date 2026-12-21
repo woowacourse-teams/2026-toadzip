@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -16,14 +18,14 @@ import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.ingest.collection.configuration.ExternalDataIngestProperties;
 import com.toadzip.backend.ingest.collection.history.service.SourceCollectionRecoveryService;
-import com.toadzip.backend.ingest.exception.exception.DataPipelineExecutionNotFoundException;
-import com.toadzip.backend.ingest.exception.exception.IngestAlreadyRunningException;
-import com.toadzip.backend.ingest.exception.exception.IngestServiceKeyMissingException;
-import com.toadzip.backend.ingest.pipeline.repository.IngestOwnershipLostException;
-import com.toadzip.backend.ingest.exception.exception.InvalidIngestRequestException;
+import com.toadzip.backend.ingest.exception.DataPipelineExecutionNotFoundException;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
+import com.toadzip.backend.ingest.exception.IngestServiceKeyMissingException;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.lh.collection.repository.external.LhAnnouncementUnavailableException;
-import com.toadzip.backend.ingest.exception.exception.RetiredIngestOperationException;
+import com.toadzip.backend.ingest.exception.RetiredIngestOperationException;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecution;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
@@ -31,7 +33,7 @@ import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionTrigger;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -69,10 +71,10 @@ class DataPipelineExecutionServiceTest {
     private DataPipelineRunner runner;
 
     @Mock
-    private DataPipelineExecutionLock executionLock;
+    private WriteOwnershipLock executionLock;
 
     @Mock
-    private DataPipelineExecutionLock.Lease lease;
+    private WriteOwnershipLock.Lease lease;
 
     @Mock
     private DataPipelineExecutionRepository executionRepository;
@@ -96,7 +98,7 @@ class DataPipelineExecutionServiceTest {
     @BeforeEach
     void setUp() {
         lenient().when(executionLock.tryAcquire())
-                .thenReturn(Optional.of(mock(DataPipelineExecutionLock.Lease.class)));
+                .thenReturn(Optional.of(mock(WriteOwnershipLock.Lease.class)));
         lenient().doReturn(heartbeatTask).when(heartbeatExecutor).scheduleWithFixedDelay(
                 any(Runnable.class),
                 anyLong(),
@@ -143,8 +145,23 @@ class DataPipelineExecutionServiceTest {
     }
 
     @ParameterizedTest
+    @EnumSource(value = DataPipelineType.class, names = {"COMPLEX_COLLECTION", "COMPLEX_REGISTRATION"})
+    void 지원을_종료한_마이홈_단지_수집과_신규_등록은_수집_키_확인과_잠금_전에_거절한다(DataPipelineType type) {
+        service = serviceWith(Runnable::run, " ");
+
+        assertThatThrownBy(() -> service.start(type))
+                .isInstanceOf(RetiredIngestOperationException.class)
+                .hasMessage("마이홈 단지 수집·신규 단지 등록과 위치정보 적재는 지원을 종료했습니다. "
+                        + "단지·주택형은 공고와 PDF 보정으로만 바뀝니다.");
+
+        verify(executionLock, never()).tryAcquire(any(UUID.class));
+        verify(executionStateService, never()).create(any(), any(), any());
+        verify(runner, never()).run(any(), any());
+    }
+
+    @ParameterizedTest
     @EnumSource(value = DataPipelineType.class, names = {
-            "COMPLEX_COLLECTION", "ANNOUNCEMENT_COLLECTION", "ANNOUNCEMENT_SYNC"
+            "ANNOUNCEMENT_COLLECTION", "ANNOUNCEMENT_SYNC"
     })
     void 서버_수집_키가_없으면_외부_수집은_잠금과_실행_기록_전에_키_설정을_안내하며_거절한다(DataPipelineType type) {
         service = serviceWith(Runnable::run, " ");
@@ -220,23 +237,15 @@ class DataPipelineExecutionServiceTest {
     }
 
     @Test
-    void 알_수_없는_이력_구분은_조회_전에_거부한다() {
-        assertThatThrownBy(() -> query.history(0, 20, "sh"))
-                .isInstanceOf(InvalidIngestRequestException.class)
-                .hasMessage("단지 또는 공고를 선택해 주세요.");
-        verify(executionRepository, never()).findByTypeIn(any(), any());
-    }
-
-    @Test
     void 비동기_수집이_실패하면_실패로_기록하고_잠금을_푼다() {
         configureStoredExecution();
         when(executionLock.tryAcquire(any(UUID.class))).thenReturn(Optional.of(lease));
         doAnswer(invocation -> {
             throw new IllegalStateException("수집 실패");
         }).when(runner).run(any(), any());
-        service.start(DataPipelineType.COMPLEX_COLLECTION);
+        service.start(DataPipelineType.ANNOUNCEMENT_COLLECTION);
 
-        var status = query.findLatest(DataPipelineType.COMPLEX_COLLECTION);
+        var status = query.findLatest(DataPipelineType.ANNOUNCEMENT_COLLECTION);
         assertThat(status.status()).isEqualTo(DataPipelineExecutionStatus.FAILED);
         // 내부 오류 메시지는 SQL·값이 섞일 수 있어 화면에 남기지 않고 예외 종류만 남긴다.
         assertThat(status.failure().cause()).isEqualTo("INTERNAL");
@@ -254,9 +263,9 @@ class DataPipelineExecutionServiceTest {
                     "GH 목록 응답을 읽지 못했습니다: /list?serviceKey=secret-value&page=1"));
         }).when(runner).run(any(), any());
 
-        service.start(DataPipelineType.COMPLEX_COLLECTION);
+        service.start(DataPipelineType.ANNOUNCEMENT_COLLECTION);
 
-        var failure = query.findLatest(DataPipelineType.COMPLEX_COLLECTION).failure();
+        var failure = query.findLatest(DataPipelineType.ANNOUNCEMENT_COLLECTION).failure();
         assertThat(failure.cause()).isEqualTo("TRANSIENT");
         assertThat(failure.detail()).isEqualTo("GH 목록 응답을 읽지 못했습니다: /list?serviceKey=[REDACTED]&page=1");
     }
@@ -344,10 +353,10 @@ class DataPipelineExecutionServiceTest {
         assertThat(started.scheduledAt()).isNull();
         assertThat(started.upstreamExecutionId()).isNull();
         assertThat(status.status()).isEqualTo(DataPipelineExecutionStatus.COMPLETED);
-        assertThat(status.completedSteps()).hasSize(3);
+        assertThat(status.completedSteps()).hasSize(2);
         verify(lease).close();
-        verify(executionStateService, times(3)).startStep(any(), any());
-        verify(executionStateService, times(3)).completeStep(any(), any(), any());
+        verify(executionStateService, times(2)).startStep(any(), any());
+        verify(executionStateService, times(2)).completeStep(any(), any(), any());
         verify(executionStateService).complete(any(), any());
     }
 
@@ -405,7 +414,7 @@ class DataPipelineExecutionServiceTest {
         when(executionLock.tryAcquire(any(UUID.class))).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.start(DataPipelineType.ANNOUNCEMENT_REFINEMENT))
-                .isInstanceOf(IngestAlreadyRunningException.class)
+                .isInstanceOf(WriteOwnershipUnavailableException.class)
                 .hasMessage("데이터 수집·정제 작업이 이미 실행 중입니다.");
     }
 
@@ -444,7 +453,7 @@ class DataPipelineExecutionServiceTest {
         executionStateService.startStep(accepted.executionId(), DataPipelineStep.MAP_LH_ANNOUNCEMENTS);
         ArgumentCaptor<Runnable> heartbeat = ArgumentCaptor.forClass(Runnable.class);
         verify(heartbeatExecutor).scheduleWithFixedDelay(heartbeat.capture(), anyLong(), anyLong(), any());
-        doThrow(new IngestOwnershipLostException()).when(lease).verifyHeld();
+        doThrow(new WriteOwnershipLostException()).when(lease).verifyHeld();
 
         heartbeat.getValue().run();
 
@@ -520,12 +529,6 @@ class DataPipelineExecutionServiceTest {
                     "외부 API 호출 제한에 도달해 이 단계를 건너뛰었습니다.",
                     serverResponse
             );
-            executionStateService.startStep(executionId, DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES);
-            executionStateService.completeStep(
-                    executionId,
-                    DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES,
-                    "{\"collectedSourceRowCount\":1}"
-            );
             executionStateService.startStep(executionId, DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS);
             executionStateService.completeStep(
                     executionId,
@@ -539,8 +542,8 @@ class DataPipelineExecutionServiceTest {
         var status = query.findLatest(DataPipelineType.ANNOUNCEMENT_COLLECTION);
 
         assertThat(status.status()).isEqualTo(DataPipelineExecutionStatus.COMPLETED_WITH_SKIPS);
-        assertThat(status.completedSteps()).hasSize(2);
-        assertThat(status.completedStepResults()).hasSize(2);
+        assertThat(status.completedSteps()).hasSize(1);
+        assertThat(status.completedStepResults()).hasSize(1);
         assertThat(status.completedStepResults().getFirst().report())
                 .isEqualTo(Map.of("collectedSourceRowCount", 1));
         assertThat(status.skippedSteps()).singleElement().satisfies(skipped -> {
@@ -593,9 +596,9 @@ class DataPipelineExecutionServiceTest {
 
         verify(executionStateService).fail(
                 any(),
-                org.mockito.ArgumentMatchers.isNull(),
+                isNull(),
                 any(),
-                org.mockito.ArgumentMatchers.isNull(),
+                isNull(),
                 any(),
                 any(),
                 any()
@@ -648,78 +651,6 @@ class DataPipelineExecutionServiceTest {
 
         assertThat(status.status()).isEqualTo(DataPipelineExecutionStatus.RUNNING);
         verify(executionStateService, never()).recoverInterruptedBefore(any(), any(), any());
-    }
-
-    @Test
-    void 신규_단지_등록은_작업_완료를_기다리지_않고_접수하고_작업_종료까지_소유권과_실행자를_유지한다() {
-        configureStoredExecution();
-        when(executionLock.tryAcquire(any(UUID.class))).thenReturn(Optional.of(lease));
-        AtomicReference<Runnable> queued = new AtomicReference<>();
-        service = serviceWith(queued::set, null);
-
-        var accepted = service.start(DataPipelineType.COMPLEX_REGISTRATION, "local-admin");
-
-        assertThat(accepted.status()).isEqualTo(DataPipelineExecutionStatus.RUNNING);
-        assertThat(accepted.type()).isEqualTo(DataPipelineType.COMPLEX_REGISTRATION);
-        verify(runner, never()).registerComplexes(any(), any());
-        verify(lease, never()).close();
-        doAnswer(invocation -> {
-            assertThat(IngestExecutionScope.current()).contains(lease);
-            return null;
-        }).when(runner).registerComplexes(accepted.executionId(), "local-admin");
-        queued.get().run();
-        verify(runner).registerComplexes(accepted.executionId(), "local-admin");
-        verify(executionStateService).complete(eq(accepted.executionId()), any());
-        verify(lease).close();
-        verify(heartbeatTask).cancel(false);
-    }
-
-    @Test
-    void 재처리는_선택한_식별자와_실행자를_작업_스레드로_전달하고_전체_등록을_호출하지_않는다() {
-        configureStoredExecution();
-        when(executionLock.tryAcquire(any(UUID.class))).thenReturn(Optional.of(lease));
-        AtomicReference<Runnable> queued = new AtomicReference<>();
-        service = serviceWith(queued::set, null);
-        var identifiers = new java.util.ArrayList<>(List.of("2:HAPPY_HOUSING", "1:HAPPY_HOUSING", "1:HAPPY_HOUSING"));
-
-        var accepted = service.retryComplexRegistration(identifiers, "retry-admin");
-        identifiers.clear();
-        verify(lease, never()).close();
-        doAnswer(invocation -> {
-            assertThat(IngestExecutionScope.current()).contains(lease);
-            return null;
-        }).when(runner).retryComplexes(accepted.executionId(), "retry-admin",
-                List.of("1:HAPPY_HOUSING", "2:HAPPY_HOUSING"));
-        queued.get().run();
-
-        verify(runner).retryComplexes(accepted.executionId(), "retry-admin",
-                List.of("1:HAPPY_HOUSING", "2:HAPPY_HOUSING"));
-        verify(runner, never()).registerComplexes(any(), any());
-        verify(executionStateService).complete(eq(accepted.executionId()), any());
-        verify(lease).close();
-    }
-
-    @Test
-    void 재처리는_이백곳을_초과해도_하나의_실행으로_전달한다() {
-        configureStoredExecution();
-        when(executionLock.tryAcquire(any(UUID.class))).thenReturn(Optional.of(lease));
-        AtomicReference<Runnable> queued = new AtomicReference<>();
-        service = serviceWith(queued::set, null);
-        var identifiers = java.util.stream.IntStream.rangeClosed(1, 201)
-                .mapToObj(id -> id + ":HAPPY_HOUSING").toList();
-
-        var accepted = service.retryComplexRegistration(identifiers, "retry-admin");
-        queued.get().run();
-
-        verify(runner).retryComplexes(accepted.executionId(), "retry-admin", identifiers.stream().sorted().toList());
-    }
-
-    @Test
-    void 재처리_만곳_초과는_실행_잠금_전에_거부한다() {
-        var identifiers = java.util.Collections.nCopies(10001, "1:HAPPY_HOUSING");
-        assertThatThrownBy(() -> service.retryComplexRegistration(identifiers, "admin"))
-                .isInstanceOf(InvalidIngestRequestException.class);
-        verify(executionLock, never()).tryAcquire(any());
     }
 
     private void configureStoredExecution() {
@@ -779,11 +710,11 @@ class DataPipelineExecutionServiceTest {
             return null;
         }).when(executionStateService).fail(
                 any(),
-                org.mockito.ArgumentMatchers.nullable(DataPipelineStep.class),
+                nullable(DataPipelineStep.class),
                 any(),
-                org.mockito.ArgumentMatchers.nullable(String.class),
+                nullable(String.class),
                 any(),
-                org.mockito.ArgumentMatchers.nullable(String.class),
+                nullable(String.class),
                 any()
         );
         lenient().when(executionStateService.findCurrentStep(any())).thenAnswer(

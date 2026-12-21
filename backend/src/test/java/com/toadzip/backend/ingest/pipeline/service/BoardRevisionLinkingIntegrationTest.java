@@ -1,44 +1,54 @@
 package com.toadzip.backend.ingest.pipeline.service;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard.RENTAL_HOUSE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
+import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures.Row;
 import com.toadzip.backend.ingest.collection.fixture.ShAnnouncementFixtures;
+import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementExternalRepository;
+import com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementExternalRepository;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 게시판 정정공고를 원공고에 잇는 규칙을 GH 실행 전체로 확인한다. SH는 같은 연결기를 다른 이름 규칙으로 쓴다. */
-@SpringBootTest(properties = {"ingest.gh.request-interval=0s", "ingest.gh.lookback-days=0",
-        "ingest.sh.request-interval=0s", "ingest.sh.lookback-days=0"})
-@ActiveProfiles("test")
+@IntegrationTest
 class BoardRevisionLinkingIntegrationTest {
 
     private static final String TITLE = "다산 국민임대 예비입주자 모집공고";
     @Autowired private DataPipelineExecutionService service;
     @Autowired private DataPipelineExecutionQueryService query;
     @Autowired private JdbcTemplate jdbc;
-    @MockitoBean private GhAnnouncementExternalRepository external;
-    @MockitoBean private ShAnnouncementExternalRepository shExternal;
-    @MockitoBean(name = "dataPipelineExecutor") private Executor executor;
+    @Autowired private AnnouncementRepository announcements;
+    @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired private GhAnnouncementExternalRepository external;
+    @Autowired private ShAnnouncementExternalRepository shExternal;
+    @Autowired @Qualifier("dataPipelineExecutor") private Executor executor;
     private final AtomicReference<Runnable> task = new AtomicReference<>();
 
     @BeforeEach
@@ -65,7 +75,7 @@ class BoardRevisionLinkingIntegrationTest {
     @Test
     void 원공고가_뒤_페이지에서_나중에_정제돼도_실행_끝에서_정정공고를_잇는다() {
         // 첫 페이지의 정정공고를 정제할 때는 원공고가 아직 없고, 둘째 페이지의 원공고가 정제된 뒤 마무리에서 잇는다.
-        List<Row> first = new java.util.ArrayList<>();
+        List<Row> first = new ArrayList<>();
         first.add(row("802", "[정정공고] " + TITLE, "2026-07-12"));
         for (int index = 0; index < 9; index++) {
             first.add(row("81" + index, "다른 공고 " + index, "2026-07-11"));
@@ -143,7 +153,8 @@ class BoardRevisionLinkingIntegrationTest {
     @Test
     void 휴지통_원공고는_잇지_않는다() {
         run(row("801", TITLE, "2026-07-10"));
-        jdbc.update("UPDATE announcements SET admin_deleted = true WHERE source_announcement_identifier = 'GH:801'");
+        new AnnouncementStateChanges(announcements, new TransactionTemplate(transactionManager))
+                .applyBySource("GH:801", a -> a.moveToTrash(FIXED_NOW));
 
         run(row("801", TITLE, "2026-07-10"), row("802", "[정정공고] " + TITLE, "2026-07-12"));
 
@@ -163,7 +174,7 @@ class BoardRevisionLinkingIntegrationTest {
 
     @Test
     void SH는_뒤_정정_표시로_정정공고를_알아보고_원공고에_잇는다() {
-        var list = org.jsoup.Jsoup.parse(ShAnnouncementFixtures.mainList());
+        var list = Jsoup.parse(ShAnnouncementFixtures.mainList());
         var template = list.selectFirst("#listTb tbody > tr").clone();
         list.selectFirst("#listTb tbody").empty();
         for (String[] post : new String[][] {{"100", "주택 입주자 모집", "2026-10-08"},
@@ -185,14 +196,14 @@ class BoardRevisionLinkingIntegrationTest {
 
     @Test
     void 호출_제한으로_수집이_멈춘_뒤에도_이미_정제한_정정공고를_마무리에서_잇는다() {
-        List<Row> first = new java.util.ArrayList<>();
+        List<Row> first = new ArrayList<>();
         first.add(row("802", "[정정공고] " + TITLE, "2026-07-12"));
         for (int index = 0; index < 9; index++) {
             first.add(row("81" + index, "다른 공고 " + index, "2026-07-11"));
         }
         // 둘째 페이지 목록은 받았지만 원공고 상세에서 429가 나므로 원공고는 정제되지 않는다. 그래도 마무리는 예외 없이 돈다.
         when(external.fetchDetail(RENTAL_HOUSE, "801", "01"))
-                .thenThrow(com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException.rateLimited("호출 제한"));
+                .thenThrow(ExternalDataRequestException.rateLimited("호출 제한"));
         var accepted = runPagesWithoutDetails(first, List.of(row("801", TITLE, "2026-07-10")));
 
         assertThat(accepted.status()).isEqualTo(DataPipelineExecutionStatus.COMPLETED_WITH_SKIPS);
@@ -214,7 +225,7 @@ class BoardRevisionLinkingIntegrationTest {
                 END $$
                 """);
         try {
-            jdbc.execute("CREATE TRIGGER board_revision_fail_after_link BEFORE INSERT ON announcement_complexes "
+            jdbc.execute("CREATE TRIGGER board_revision_fail_after_link BEFORE INSERT ON agency_complexes "
                     + "FOR EACH ROW EXECUTE FUNCTION board_revision_fail_after_link()");
 
             var result = run(row("801", TITLE, "2026-07-10"), row("802", "[정정공고] " + TITLE, "2026-07-12"));
@@ -224,7 +235,7 @@ class BoardRevisionLinkingIntegrationTest {
             assertThat(previousOf("GH:802")).isNull();
         }
         finally {
-            jdbc.execute("DROP TRIGGER IF EXISTS board_revision_fail_after_link ON announcement_complexes");
+            jdbc.execute("DROP TRIGGER IF EXISTS board_revision_fail_after_link ON agency_complexes");
             jdbc.execute("DROP FUNCTION IF EXISTS board_revision_fail_after_link()");
         }
     }
@@ -236,12 +247,12 @@ class BoardRevisionLinkingIntegrationTest {
         assertThat(previousOf("GH:802")).isNull();
     }
 
-    private com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse run(Row... rows) {
+    private DataPipelineExecutionResponse run(Row... rows) {
         return runPages(List.of(rows), List.of());
     }
 
     /** 목록이 한 페이지(10건)보다 길면 첫 페이지 뒤 나머지는 둘째 페이지에 있다. */
-    private com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse runPages(List<Row> first, List<Row> second) {
+    private DataPipelineExecutionResponse runPages(List<Row> first, List<Row> second) {
         int total = first.size() + second.size();
         when(external.fetchList(RENTAL_HOUSE, 1))
                 .thenReturn(GhAnnouncementFixtures.list(RENTAL_HOUSE, 1, total, first.toArray(Row[]::new)));
@@ -249,7 +260,7 @@ class BoardRevisionLinkingIntegrationTest {
             when(external.fetchList(RENTAL_HOUSE, 2))
                     .thenReturn(GhAnnouncementFixtures.list(RENTAL_HOUSE, 2, total, second.toArray(Row[]::new)));
         }
-        for (Row row : java.util.stream.Stream.concat(first.stream(), second.stream()).toList()) {
+        for (Row row : Stream.concat(first.stream(), second.stream()).toList()) {
             when(external.fetchDetail(RENTAL_HOUSE, row.pbancNo(), "01"))
                     .thenReturn(GhAnnouncementFixtures.detail(RENTAL_HOUSE, row));
         }
@@ -258,7 +269,7 @@ class BoardRevisionLinkingIntegrationTest {
         return query.find(accepted.executionId());
     }
 
-    private com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse runPagesWithoutDetails(
+    private DataPipelineExecutionResponse runPagesWithoutDetails(
             List<Row> first, List<Row> second) {
         int total = first.size() + second.size();
         when(external.fetchList(RENTAL_HOUSE, 1))

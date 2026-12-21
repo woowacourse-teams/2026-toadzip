@@ -1,7 +1,7 @@
-import type { ViewportSnapshot } from '../../public-housing/map/viewportPolicy.ts'
-import type { MapBounds } from '../../public-housing/model/publicHousing.ts'
-import type { MapMarkerPresentation } from '../../public-housing/presentation/mapMarkerPresentation.ts'
-import type { RegionBoundary } from '../../public-housing/regions/regionBoundary.ts'
+import type { ViewportSnapshot } from '../viewportPolicy.ts'
+import type { MapBounds } from '../../housing/publicHousing.ts'
+import type { MapMarkerPresentation } from '../mapMarkerPresentation.ts'
+import type { RegionBoundary } from '../../housing/regionBoundary.ts'
 import type { MarkerHoverAnalytics, MarkerHoverAttribution } from '../../analytics/markerHoverAnalytics'
 
 export interface NaverMapComplexMarker extends MapMarkerPresentation {

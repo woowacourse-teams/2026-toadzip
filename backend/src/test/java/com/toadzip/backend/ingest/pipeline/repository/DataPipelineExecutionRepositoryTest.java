@@ -1,7 +1,9 @@
 package com.toadzip.backend.ingest.pipeline.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecution;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
@@ -14,18 +16,10 @@ import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
-@Import({DataPipelineExecutionStateService.class, JacksonAutoConfiguration.class})
+@JpaSliceTest
 class DataPipelineExecutionRepositoryTest {
 
     @Autowired
@@ -47,7 +41,7 @@ class DataPipelineExecutionRepositoryTest {
                 DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG,
                 "{\"collectedSourceRowCount\":3}"
         );
-        latestExecution.startStep(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES);
+        latestExecution.startStep(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS);
         executionRepository.saveAndFlush(latestExecution);
         entityManager.clear();
 
@@ -58,7 +52,7 @@ class DataPipelineExecutionRepositoryTest {
         assertThat(found.getExecutionId()).isEqualTo(latestExecution.getExecutionId());
         assertThat(found.getStatus()).isEqualTo(DataPipelineExecutionStatus.RUNNING);
         assertThat(found.getCurrentStep())
-                .isEqualTo(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES);
+                .isEqualTo(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS);
         assertThat(found.getCompletedSteps())
                 .containsExactly(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG);
         assertThat(found.getCompletedStepResults()).singleElement().satisfies(result -> {
@@ -211,11 +205,11 @@ class DataPipelineExecutionRepositoryTest {
         executionStateService.startStepAfterPartialFailure(
                 executionId,
                 DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG,
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES
+                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS
         );
         executionStateService.recordPartialFailure(
                 executionId,
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES,
+                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS,
                 "{\"failedRequestCount\":2}"
         );
 
@@ -224,12 +218,12 @@ class DataPipelineExecutionRepositoryTest {
         assertThat(found.getPartiallyFailedSteps())
                 .extracting(result -> result.getStep(), result -> result.getReport())
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(
+                        tuple(
                                 DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG,
                                 "{\"failedPageCount\":1}"
                         ),
-                        org.assertj.core.groups.Tuple.tuple(
-                                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES,
+                        tuple(
+                                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS,
                                 "{\"failedRequestCount\":2}"
                         )
                 );

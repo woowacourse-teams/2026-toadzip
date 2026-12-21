@@ -10,13 +10,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.toadzip.backend.housing.domain.ComplexSort;
-import com.toadzip.backend.housing.domain.MapBounds;
 import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.dto.response.HousingComplexDetailResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexListResponse;
 import com.toadzip.backend.housing.exception.HousingComplexNotFoundException;
-import com.toadzip.backend.housing.exception.InvalidComplexRequestException;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
+import com.toadzip.backend.housing.query.domain.MapBounds;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import com.toadzip.backend.housing.repository.ComplexDetailRow;
 import com.toadzip.backend.housing.repository.CurrentAnnouncementRow;
@@ -84,7 +83,6 @@ public class HousingComplexQueryService {
             int size
     ) {
         MapBounds bounds = requestNormalizer.normalizeListBounds(request);
-        requireValidSize(size);
         ComplexSort normalizedSort = normalizedSort(sort);
         HousingComplexFilterCondition filters = requestNormalizer.normalizeFilters(request);
         HousingComplexSearchCondition condition = new HousingComplexSearchCondition(bounds, filters);
@@ -122,12 +120,6 @@ public class HousingComplexQueryService {
                 supplies.unconfirmedAnnouncementIds(),
                 today
         );
-    }
-
-    private void requireValidSize(int size) {
-        if (size < 1 || size > 50) {
-            throw new InvalidComplexRequestException();
-        }
     }
 
     private ComplexSort normalizedSort(ComplexSort sort) {

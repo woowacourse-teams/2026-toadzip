@@ -1,5 +1,6 @@
 package com.toadzip.backend.interest.controller;
 
+import static com.toadzip.backend.announcement.domain.AnnouncementFixture.announcement;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -8,6 +9,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.RentalType;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.annotation.Propagation;
 import java.util.concurrent.Executors;
@@ -24,16 +32,11 @@ import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.repository.UserRepository;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class BookmarkIntegrationTest {
     @Autowired private MockMvc mvc;
@@ -57,7 +60,7 @@ class BookmarkIntegrationTest {
     @Test
     void 잘못된_유형과_식별자를_거부한다() throws Exception {
         User member = users.save(User.create("bookmark-invalid", LocalDateTime.now()));
-        for (String path : java.util.List.of("REGION/1", "COMPLEX/0", "COMPLEX/no", "COMPLEX/-1")) {
+        for (String path : List.of("REGION/1", "COMPLEX/0", "COMPLEX/no", "COMPLEX/-1")) {
             mvc.perform(put("/api/v1/bookmarks/me/" + path).with(user(member.getId().toString()).roles("USER")).with(csrf()))
                     .andExpect(status().isBadRequest());
         }
@@ -108,10 +111,11 @@ class BookmarkIntegrationTest {
         jdbc.update("INSERT INTO favorite_housing_complexes(user_id, housing_complex_id, created_at) "
                 + "VALUES (?, ?, TIMESTAMP '2026-01-01 00:00:00')", owner.getId(), complex.getId());
         jdbc.update("UPDATE housing_complexes SET admin_deleted = true WHERE id = ?", complex.getId());
-        Announcement announcement = announcements.save(Announcement.create("bookmark-announcement", null, null,
-                "종료 공고", "원공고", "행복주택", "신규모집", "LH", LocalDate.of(2020, 1, 1),
-                LocalDate.of(2020, 1, 2), LocalDate.of(2020, 1, 3), LocalDate.of(2020, 1, 4),
-                "https://example.com/notice", null, 0L, null));
+        Announcement announcement = announcements.save(announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-bookmark-announcement").name("종료 공고")
+                .supplyType(RentalType.HAPPY_HOUSING).provider(AgencyCode.LH).postedDate(LocalDate.of(2020, 1, 1))
+                .applicationPeriod(LocalDate.of(2020, 1, 2), LocalDate.of(2020, 1, 3))
+                .winnerAnnouncementDate(LocalDate.of(2020, 1, 4)).originalUrl("https://example.com/notice").build());
         mvc.perform(put("/api/v1/bookmarks/me/ANNOUNCEMENT/" + announcement.getId())
                         .with(user(owner.getId().toString()).roles("USER")).with(csrf()))
                 .andExpect(status().isNoContent());
@@ -121,7 +125,8 @@ class BookmarkIntegrationTest {
         mvc.perform(put("/api/v1/bookmarks/me/COMPLEX/" + complex.getId())
                         .with(user(owner.getId().toString()).roles("USER")).with(csrf()))
                 .andExpect(status().isNotFound());
-        jdbc.update("UPDATE announcements SET application_schedule_reviewed = true WHERE id = ?", announcement.getId());
+        AnnouncementStateChanges.confirmCurrentApplicationPeriod(announcement);
+        announcements.saveAndFlush(announcement);
         mvc.perform(get("/api/v1/bookmarks/me").with(user(owner.getId().toString()).roles("USER")))
                 .andExpect(jsonPath("$.items[0].applicationStartDate").isEmpty())
                 .andExpect(jsonPath("$.items[0].applicationEndDate").isEmpty());
@@ -151,7 +156,7 @@ class BookmarkIntegrationTest {
         HousingComplex complex = complex();
         var executor = Executors.newFixedThreadPool(4);
         try {
-            var calls = java.util.stream.IntStream.range(0, 8).mapToObj(index ->
+            var calls = IntStream.range(0, 8).mapToObj(index ->
                     executor.submit(() -> {
                         mvc.perform(put("/api/v1/bookmarks/me/COMPLEX/" + complex.getId())
                                         .with(user(owner.getId().toString()).roles("USER")).with(csrf()))
@@ -172,9 +177,9 @@ class BookmarkIntegrationTest {
     }
 
     private HousingComplex complex() {
-        return complexes.save(HousingComplex.create("북마크 단지", "bookmark-" + java.util.UUID.randomUUID(), "행복주택",
+        return complexes.save(HousingComplex.create("북마크 단지", "bookmark-" + UUID.randomUUID(), RentalType.HAPPY_HOUSING,
                 Address.create("서울 중구 세종대로 110", "1114010100100010000", "1114010100", "11", "11140",
                         new BigDecimal("37.5"), new BigDecimal("126.9")),
-                100, "LH", LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, null));
+                100, AgencyCode.LH, LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, null));
     }
 }

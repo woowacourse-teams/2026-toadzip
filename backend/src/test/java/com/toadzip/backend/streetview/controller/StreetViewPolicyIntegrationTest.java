@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.repository.UserRepository;
 import jakarta.persistence.EntityManager;
@@ -22,22 +23,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class StreetViewPolicyIntegrationTest {
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private UserRepository privacyPermissionUsers;
 
     private String privacyPermissionMemberId() {
@@ -127,8 +123,14 @@ class StreetViewPolicyIntegrationTest {
                 .andExpect(jsonPath("$.data[0].actor").value("operator"));
         assertThat(jdbc.sql("SELECT count(*) FROM admin_data_changes WHERE resource_type = 'STREET_VIEW_POLICY'")
                 .query(Long.class).single()).isEqualTo(2);
+        mockMvc.perform(get(POLICY + "/changes?page=0").with(user("operator").roles("ADMIN")))
+                .andExpect(status().isOk());
         mockMvc.perform(get(POLICY + "/changes?page=-1").with(user("operator").roles("ADMIN")))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("page"))
+                .andExpect(jsonPath("$.errors[0].reason").value("페이지는 0 이상이어야 합니다."));
     }
 
     @Test

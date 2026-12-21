@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { ConditionsContext, type ConditionsContextValue } from '../../user/conditions/ConditionsContext'
 import type { AnnouncementRef, ConditionsRepository, ListConditionResult } from '../../user/conditions/conditionsModel'
-import type { AnnouncementListItem } from '../model/publicHousing'
+import type { AnnouncementListItem } from '../../housing/publicHousing'
 import { useConditionListResults } from './useConditionListResults'
 
 const item = (announcementId: string, rentalType = 'HAPPY_HOUSING'): AnnouncementListItem => ({ announcementId, rentalType, title: `${announcementId} 공고`, applicationStatus: 'APPLYING' } as AnnouncementListItem)

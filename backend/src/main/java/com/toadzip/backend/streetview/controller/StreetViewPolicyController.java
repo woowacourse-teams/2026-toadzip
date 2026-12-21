@@ -1,6 +1,6 @@
 package com.toadzip.backend.streetview.controller;
 
-import com.toadzip.backend.admin.dto.AdminChangeResponse;
+import com.toadzip.backend.datachange.dto.AdminChangeResponse;
 import com.toadzip.backend.global.exception.ErrorResponse;
 import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.streetview.dto.StreetViewPolicyResponse;
@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import java.security.Principal;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -102,7 +103,8 @@ public class StreetViewPolicyController {
                             schema = @Schema(implementation = ErrorResponse.class)))
     })
     @GetMapping("/changes")
-    public ApiResponse<List<AdminChangeResponse>> history(@RequestParam(defaultValue = "0") int page) {
+    public ApiResponse<List<AdminChangeResponse>> history(
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "페이지는 0 이상이어야 합니다.") int page) {
         return new ApiResponse<>(service.history(page));
     }
 }

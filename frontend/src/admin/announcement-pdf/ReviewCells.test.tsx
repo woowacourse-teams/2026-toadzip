@@ -10,6 +10,9 @@ function unresolvedCount() {
   const { workspace, housing } = daegu()
   const response = sheetResponse('대구테크노폴리스4', [{ name: '051.9800A', area: 51.98, count: 200 }])
   ;(response.data.supplySheet.unresolvedFields as { path: string; reason: string }[]).push({ path: 'quotas[0].count', reason: '목록 모집수 240과 다름' })
+  // 공급대상이 하나면 주택형 모집수는 표의 모집 칸을 따르므로, 대상 둘이 함께 쓰는 주택형 모집수로 만든다.
+  const sheet = response.data.supplySheet as unknown as { targets: object[]; cells: object[]; quotas: { members: object[] }[] }
+  sheet.targets.push({ key: 't1', label: '청년', applicationCondition: null }); sheet.cells.push({ housingType: 'h0', target: 't1' }); sheet.quotas[0].members.push({ housingType: 'h0', target: 't1' })
   return createReview(extractionOf(response), workspace, housing).rows[0].cells.find(item => item.field === 'count')!
 }
 function renderCell(initial: Cell, needs?: Map<string, string>) {
@@ -63,7 +66,7 @@ it('다른 주택형과 함께 모집하는 수라 주택형만의 모집수가 
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
 })
 
-it('현재 연결 주택타입이 비어 있으면 기존 값 선택을 저장할 때 전용면적으로 자동 연결하는 것으로 표시한다', () => {
+it('현재 연결 주택타입이 비어 있으면 기존 값 선택을 저장할 때 자동 연결하는 것으로 표시한다', () => {
   const row = scenario('gongju').review.rows[0]
   const type = { ...row.cells.find(item => item.field === 'housingTypeId')!, before: null, mode: 'keep' as const, selected: false }
   renderCell(type)
@@ -71,7 +74,7 @@ it('현재 연결 주택타입이 비어 있으면 기존 값 선택을 저장�
   fireEvent.click(screen.getByRole('button', { name: '같음·해당 없음 1개 보기' }))
   // 보이는 이름과 접근 가능한 이름이 같아야 화면 읽기·음성 명령 사용자가 같은 버튼을 찾는다.
   expect(screen.getByRole('button', { name: '자동 연결' })).toBeVisible()
-  expect(screen.getAllByText('전용면적으로 자동 연결').length).toBeGreaterThan(0)
+  expect(screen.getByText('자동 연결', { selector: 'strong' })).toBeVisible()
   expect(screen.queryByRole('button', { name: '기존 값 사용' })).not.toBeInTheDocument()
   expect(screen.queryByText('추가 안 함')).not.toBeInTheDocument()
 })

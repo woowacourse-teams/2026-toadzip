@@ -2,17 +2,16 @@ import { useId, useState } from 'react'
 import { Button } from '../../design-system/components/Button'
 import type { DataPipelineExecution } from './api'
 import { PipelineReport } from './DataPipelineProgress'
-import { pipelineStepDefinitions, pipelineStepSequences, pipelineStepState } from './pipelineSteps'
+import { hasRunErrors, pipelineStepDefinitions, pipelineStepSequences, pipelineStepState } from './pipelineSteps'
 import { ComplexStatusBadge, type ComplexStatus } from './ComplexStatusBadge'
 import { ComplexRunErrors } from './ComplexRunErrors'
-import { InitialRegistrationResultNotice } from './InitialRegistrationReport'
 import styles from './ComplexIngest.module.css'
 import { AdminIcon } from '../shared/AdminIcon'
 
 const stepStatuses = { waiting: 'waiting', running: 'running', success: 'completed', partial: 'partial', failed: 'failed', skipped: 'skipped', stopped: 'stopped', unexecuted: 'unexecuted' } as const satisfies Record<string, ComplexStatus>
 
-export function ComplexExecutionResult({ execution, phase, pending = false, stopping = false, showSummary = true, showErrors = true, onShowRegistration }: {
-  execution: DataPipelineExecution; phase?: 'collection' | 'refinement'; pending?: boolean; stopping?: boolean; showSummary?: boolean; showErrors?: boolean; onShowRegistration?: () => void
+export function ComplexExecutionResult({ execution, phase, pending = false, stopping = false, showSummary = true, showErrors = true }: {
+  execution: DataPipelineExecution; phase?: 'collection' | 'refinement'; pending?: boolean; stopping?: boolean; showSummary?: boolean; showErrors?: boolean
 }) {
   const [errorsOpen, setErrorsOpen] = useState(false)
   const errorsId = useId()
@@ -24,8 +23,6 @@ export function ComplexExecutionResult({ execution, phase, pending = false, stop
     : execution.status === 'IDLE' ? '아직 실행 기록이 없습니다. 이 단계의 작업을 실행한 뒤 오류를 확인할 수 있습니다.'
     : !settled ? '실행 중입니다. 실행이 끝나거나 중지되면 이번 실행의 오류를 조회할 수 있습니다.'
     : !execution.executionId ? '실행 기록을 확인하지 못했습니다. 상태를 다시 확인해 주세요.' : null
-  const errorPhase = phase ?? (execution.type === 'COMPLEX_COLLECTION' ? 'collection'
-    : execution.type === 'COMPLEX_REFINEMENT' ? 'refinement' : undefined)
   return <div className={styles.result} aria-label="실행 결과">
     {showSummary && <ComplexExecutionSummary execution={execution} pending={pending} stopping={stopping} />}
     {pending && <div className={styles.runNotice} role="status"><ComplexStatusBadge status="pending" /><p>실행 접수를 확인하고 있습니다. 확인 전에는 다시 실행할 수 없습니다.</p></div>}
@@ -48,8 +45,7 @@ export function ComplexExecutionResult({ execution, phase, pending = false, stop
       })}
     </ol>
     {execution.failure && <p className="form-error" role="alert">{execution.failure.message}</p>}
-    {showErrors && execution.type === 'COMPLEX_REGISTRATION' && <InitialRegistrationResultNotice onShowRegistration={onShowRegistration} />}
-    {showErrors && execution.type !== 'COMPLEX_REGISTRATION' && <>
+    {showErrors && hasRunErrors(execution.type, phase) && <>
       <Button data-design-system variant="secondary" className={styles.errorToggle} aria-label="결과 오류 조회"
         aria-expanded={errorsOpen} aria-controls={errorsId} onClick={() => setErrorsOpen(value => !value)}>
         결과 오류 조회
@@ -57,7 +53,7 @@ export function ComplexExecutionResult({ execution, phase, pending = false, stop
       </Button>
       <div id={errorsId} role="region" aria-label="결과 오류" hidden={!errorsOpen} className={styles.errorPanel}>
         {errorsOpen && errorNotice && <p role={!pending && settled && !execution.executionId ? 'alert' : 'status'}>{errorNotice}</p>}
-        {errorsOpen && !errorNotice && execution.executionId && <ComplexRunErrors key={`${execution.executionId}-${errorPhase}`} executionId={execution.executionId} phase={errorPhase} />}
+        {errorsOpen && !errorNotice && execution.executionId && <ComplexRunErrors key={execution.executionId} executionId={execution.executionId} />}
       </div>
     </>}
   </div>

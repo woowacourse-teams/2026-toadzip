@@ -1,30 +1,26 @@
 package com.toadzip.backend.interest.controller;
 
-import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Clock;
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
+import java.sql.Timestamp;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class AdminNotificationManagementIntegrationTest {
 
@@ -32,11 +28,11 @@ class AdminNotificationManagementIntegrationTest {
     private static final Instant NOW = Instant.parse("2026-10-13T00:00:00Z");
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcClient jdbc;
-    @MockitoBean private Clock clock;
+    @Autowired private TestClock clock;
 
     @BeforeEach
     void 집계_기준시각을_고정한다() {
-        when(clock.instant()).thenReturn(NOW);
+        clock.fixAt(NOW);
     }
 
     @Test
@@ -115,9 +111,9 @@ class AdminNotificationManagementIntegrationTest {
                 .andExpect(jsonPath("$.data.items.length()").value(1))
                 .andExpect(jsonPath("$.data.items[0].targetName").value("서울특별시 전체"))
                 .andExpect(jsonPath("$.data.summary.activeSubscriptions").value(1));
-        org.junit.jupiter.api.Assertions.assertEquals(0L, jdbc.sql(
+        assertEquals(0L, jdbc.sql(
                 "SELECT count(*) FROM privacy_notification_states").query(Long.class).single());
-        org.junit.jupiter.api.Assertions.assertEquals(2L, jdbc.sql(
+        assertEquals(2L, jdbc.sql(
                 "SELECT count(*) FROM notification_subscriptions WHERE active=true").query(Long.class).single());
     }
 
@@ -147,7 +143,7 @@ class AdminNotificationManagementIntegrationTest {
                 INSERT INTO housing_complexes (source_complex_identifier, name, admin_deleted, supply_type, provider,
                     road_address, pnu, legal_dong_code, province_code, city_county_district_code, latitude, longitude,
                     total_household_count, parking_space_count)
-                VALUES ('ADMIN-NOTIFICATION-FIXTURE', '신청 단지', false, '행복주택', 'LH',
+                VALUES ('ADMIN-NOTIFICATION-FIXTURE', '신청 단지', false, 'HAPPY_HOUSING', 'LH',
                     '서울특별시 서대문구', 'pnu', '11110', '11', '110', 37.56, 126.96, 10, 10) RETURNING id
                 """).query(Long.class).single();
         long member = member("google:leading-zero", null);
@@ -232,9 +228,9 @@ class AdminNotificationManagementIntegrationTest {
                     (user_id,target_type,target_id,notice_version,requested_at,expires_at,purge_after)
                 VALUES (:userId,'REGION',:targetId,'fixture-notice',:requestedAt,:expiresAt,:purgeAfter)
                 """).param("userId", userId).param("targetId", targetId)
-                .param("requestedAt", java.sql.Timestamp.from(requestedAt))
-                .param("expiresAt", java.sql.Timestamp.from(NOW.plusSeconds(7200)))
-                .param("purgeAfter", java.sql.Timestamp.from(NOW.plusSeconds(10800))).update();
+                .param("requestedAt", Timestamp.from(requestedAt))
+                .param("expiresAt", Timestamp.from(NOW.plusSeconds(7200)))
+                .param("purgeAfter", Timestamp.from(NOW.plusSeconds(10800))).update();
     }
 
     private void subscription(long userId, String type, String targetId, boolean active, Instant expiry) {
@@ -242,6 +238,6 @@ class AdminNotificationManagementIntegrationTest {
                 INSERT INTO notification_subscriptions(user_id,target_type,target_id,active,updated_at,expires_at)
                 VALUES (:userId,:type,:targetId,:active,:now,:expiry)
                 """).param("userId", userId).param("type", type).param("targetId", targetId).param("active", active)
-                .param("now", java.sql.Timestamp.from(NOW)).param("expiry", java.sql.Timestamp.from(expiry)).update();
+                .param("now", Timestamp.from(NOW)).param("expiry", Timestamp.from(expiry)).update();
     }
 }

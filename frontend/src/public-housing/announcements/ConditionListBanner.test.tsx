@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConditionsContext, type ConditionsContextValue } from '../../user/conditions/ConditionsContext'
 import { LATER, emptyDraft, setAnswer, setFamilyDetails, toProfile } from '../../user/conditions/conditionDraft'
 import { EMPTY_PROFILE, type ConditionsRepository, type ListConditionResult } from '../../user/conditions/conditionsModel'
-import type { AnnouncementListItem } from '../model/publicHousing'
+import type { AnnouncementListItem } from '../../housing/publicHousing'
 import { ConditionListBanner } from './ConditionListBanner'
 
 afterEach(() => sessionStorage.clear())

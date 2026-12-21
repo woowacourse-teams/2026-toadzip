@@ -5,7 +5,9 @@ import static com.toadzip.backend.eligibility.domain.ProfileField.*;
 
 import com.toadzip.backend.eligibility.domain.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -45,57 +47,26 @@ public final class BasicComparisonFixtures {
                                             10474348L)));
 
     public static ProfileRule equal(ProfileField field, String expected) {
-        return new ProfileRule(
-                ProfileRule.Operator.EQUALS, field, expected, null, null, List.of(), null, List.of());
+        return new ProfileRule.Equals(field, expected);
     }
 
     public static ProfileRule amount(ProfileField field, long maximum) {
-        return new ProfileRule(
-                ProfileRule.Operator.MONEY_CEILING,
-                field,
-                null,
-                null,
-                maximum,
-                List.of(),
-                null,
-                List.of());
+        return new ProfileRule.MoneyCeiling(field, maximum);
     }
 
     public static ProfileRule age(ProfileField field, long minimum, long maximum) {
-        return new ProfileRule(
-                ProfileRule.Operator.AGE_RANGE,
-                field,
-                null,
-                minimum,
-                maximum,
-                List.of(),
-                null,
-                List.of());
+        return new ProfileRule.Range(ProfileRule.Range.Kind.AGE, field, minimum, maximum);
     }
 
     public static ProfileRule region(String region) {
-        return new ProfileRule(
-                ProfileRule.Operator.REGION_IN,
-                RESIDENCE_REGION,
-                null,
-                null,
-                null,
-                List.of(region),
-                null,
-                List.of());
+        return new ProfileRule.RegionIn(RESIDENCE_REGION, List.of(region));
     }
 
     public static ProfileRule income(long table, int percentage) {
-        return new ProfileRule(
-                ProfileRule.Operator.INCOME_CEILING,
+        return new ProfileRule.IncomeCeiling(
                 HOUSEHOLD_MONTHLY_INCOME,
-                null,
-                null,
-                null,
-                List.of(),
                 new ProfileRule.IncomeLimit(
-                        table, percentage, Map.of(1L, 20, 2L, 10), REGISTERED_FAMILY_COUNT, null),
-                List.of());
+                        table, percentage, Map.of(1L, 20, 2L, 10), REGISTERED_FAMILY_COUNT, null));
     }
 
     public static ProfileCheck check(String id, ProfileRule rule) {
@@ -134,7 +105,7 @@ public final class BasicComparisonFixtures {
                                                 "사천벌리1",
                                                 "26",
                                                 "영구임대",
-                                                new java.math.BigDecimal("26.37"),
+                                                new BigDecimal("26.37"),
                                                 null,
                                                 null)))),
                 content.paths(),
@@ -145,21 +116,21 @@ public final class BasicComparisonFixtures {
                                 "built",
                                 "건설 세대수",
                                 QuantityKind.CONSTRUCTED,
-                                new java.math.BigDecimal("298"),
+                                new BigDecimal("298"),
                                 List.of("unit"),
                                 List.of("source")),
                         new Quantity(
                                 "vacant",
                                 "현재 공가",
                                 QuantityKind.VACANT,
-                                new java.math.BigDecimal("77"),
+                                new BigDecimal("77"),
                                 List.of("unit"),
                                 List.of("source")),
                         new Quantity(
                                 "recruit",
                                 "금회 모집 예비자",
                                 QuantityKind.WAITLIST_RECRUITED,
-                                new java.math.BigDecimal("110"),
+                                new BigDecimal("110"),
                                 List.of("unit"),
                                 List.of("source"))),
                 List.of(
@@ -192,8 +163,8 @@ public final class BasicComparisonFixtures {
                                 "apply",
                                 "현장 신청",
                                 "신청 구분별 지정일 확인, 선순위 초과 시 후순위 미접수",
-                                java.time.OffsetDateTime.parse("2026-10-28T09:00:00+09:00"),
-                                java.time.OffsetDateTime.parse("2026-10-30T18:00:00+09:00"),
+                                OffsetDateTime.parse("2026-10-28T09:00:00+09:00"),
+                                OffsetDateTime.parse("2026-10-30T18:00:00+09:00"),
                                 "거주지 관할 읍·면·동 주민센터; 점심 12~13시 제외",
                                 null,
                                 List.of("unit"),
@@ -480,7 +451,7 @@ public final class BasicComparisonFixtures {
                         Map.entry(FAMILY_OWNS_HOUSE, false),
                         Map.entry(FAMILY_OWNS_CAR, false),
                         Map.entry(FAMILY_TOTAL_ASSETS, 100000000L));
-        supplied.forEach((field, value) -> values.put(field, InputValue.provided(value)));
+        supplied.forEach((field, value) -> values.put(field, InputValue.provided(field, value)));
         values.put(APPLICANT_CAR_VALUE, InputValue.notApplicable());
         values.put(FAMILY_CAR_VALUE, InputValue.notApplicable());
         values.put(YOUNGEST_CHILD, InputValue.notApplicable());
@@ -490,21 +461,21 @@ public final class BasicComparisonFixtures {
     public static EligibilityProfile with(
             EligibilityProfile profile, ProfileField field, Object value) {
         Map<ProfileField, InputValue> values = new EnumMap<>(profile.facts());
-        values.put(field, InputValue.provided(value));
+        values.put(field, InputValue.provided(field, value));
         return new EligibilityProfile(profile.familyDetailsState(), values);
     }
 
     public static EligibilityProfile singleParent() {
         Map<ProfileField, InputValue> values = new EnumMap<>(b().facts());
-        values.put(FAMILY_TYPE, InputValue.provided("SINGLE_PARENT"));
-        values.put(RESIDENCE_REGION, InputValue.provided("11110"));
+        values.put(FAMILY_TYPE, InputValue.provided(FAMILY_TYPE, "SINGLE_PARENT"));
+        values.put(RESIDENCE_REGION, InputValue.provided(RESIDENCE_REGION, "11110"));
         values.put(MARRIAGE_EVENT, InputValue.notApplicable());
         values.put(IS_DUAL_INCOME, InputValue.notApplicable());
-        values.put(HAS_CHILDREN_OR_PREGNANCY, InputValue.provided(true));
-        values.put(CHILDREN_COUNT_INCLUDING_FETUS, InputValue.provided(1L));
+        values.put(HAS_CHILDREN_OR_PREGNANCY, InputValue.provided(HAS_CHILDREN_OR_PREGNANCY, true));
+        values.put(CHILDREN_COUNT_INCLUDING_FETUS, InputValue.provided(CHILDREN_COUNT_INCLUDING_FETUS, 1L));
         values.put(
                 YOUNGEST_CHILD,
-                InputValue.provided(new DateEvent("BORN", LocalDate.of(2017, 3, 1))));
+                InputValue.provided(YOUNGEST_CHILD, new DateEvent("BORN", LocalDate.of(2017, 3, 1))));
         return new EligibilityProfile(FamilyDetailsState.PROVIDED, values);
     }
 

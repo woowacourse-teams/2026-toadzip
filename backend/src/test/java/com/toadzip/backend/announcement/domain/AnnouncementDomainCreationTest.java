@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
@@ -13,10 +17,10 @@ import java.lang.reflect.Method;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import java.util.List;
 
 class AnnouncementDomainCreationTest {
 
@@ -72,7 +76,7 @@ class AnnouncementDomainCreationTest {
             Announcement previousAnnouncement
     ) {
         return Announcement.create(
-                "source-announcement-id",
+                "ADMIN_ENTRY-source-announcement-id",
                 null,
                 previousAnnouncement,
                 "행복주택 모집공고",
@@ -127,8 +131,8 @@ class AnnouncementDomainCreationTest {
 
         Announcement announcement = invoke(
                 createMethod,
-                "source-announcement-id-2",
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-2",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 previousAnnouncement,
                 "행복주택 정정 모집공고",
                 AnnouncementPublicationType.CORRECTION,
@@ -145,8 +149,8 @@ class AnnouncementDomainCreationTest {
                 List.of(receptionPlace)
         );
 
-        assertEquals("source-announcement-id-2", announcement.getSourceAnnouncementIdentifier());
-        assertEquals("source-announcement-id-1", announcement.getPreviousSourceAnnouncementIdentifier());
+        assertEquals("ADMIN_ENTRY-source-announcement-id-2", announcement.getSourceAnnouncementIdentifier());
+        assertEquals("ADMIN_ENTRY-source-announcement-id-1", announcement.getPreviousSourceAnnouncementIdentifier());
         assertEquals(previousAnnouncement, announcement.getPreviousAnnouncement());
         assertEquals("행복주택 정정 모집공고", announcement.getName());
         assertEquals(AnnouncementPublicationType.CORRECTION, announcement.getStatus());

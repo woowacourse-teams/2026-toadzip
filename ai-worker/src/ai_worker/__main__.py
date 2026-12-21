@@ -21,7 +21,7 @@ import psycopg
 from ai_worker import jobs
 from ai_worker.announcement import AnnouncementPdfExtractor
 from ai_worker.jev import Jev
-from ai_worker.claude import Claude
+from ai_worker.claude import STAGE_MODELS, Claude
 from ai_worker.worker import run
 
 log = logging.getLogger("ai_worker")
@@ -48,6 +48,14 @@ def check() -> None:
     log.info("DB 접속과 ai_jobs 권한을 확인했습니다.")
 
 
+def stage_extractor(anthropic_key: str, typesafe_key: str | None) -> AnnouncementPdfExtractor:
+    """추출 단계마다 STAGE_MODELS가 정한 모델·effort로 부르는 추출기. 둘이 같은 단계는 연결 하나를 함께 쓴다."""
+    clients = {stage: Claude(anthropic_key, model=stage[0], effort=stage[1]) for stage in set(STAGE_MODELS.values())}
+    return AnnouncementPdfExtractor(clients[STAGE_MODELS["supply"]], Jev(typesafe_key) if typesafe_key else None,
+                                    notice_model=clients[STAGE_MODELS["notice"]],
+                                    eligibility_model=clients[STAGE_MODELS["eligibility"]])
+
+
 def main(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(prog="python -m ai_worker")
     parser.add_argument("--check", action="store_true", help="DB 접속과 ai_jobs 권한만 확인하고 끝낸다")
@@ -62,8 +70,7 @@ def main(argv: list[str]) -> None:
     typesafe_key = os.environ.get("TYPESAFE_API_KEY")
     if not typesafe_key:
         log.warning("TYPESAFE_API_KEY가 없어 공급표를 늘 모델 단계로 처리합니다.")
-    extractor = AnnouncementPdfExtractor(Claude(os.environ["ANTHROPIC_API_KEY"]),
-                                         Jev(typesafe_key) if typesafe_key else None)
+    extractor = stage_extractor(os.environ["ANTHROPIC_API_KEY"], typesafe_key)
 
     stop = threading.Event()
 

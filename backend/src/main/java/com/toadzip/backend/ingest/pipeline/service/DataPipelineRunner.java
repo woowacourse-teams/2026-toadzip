@@ -5,7 +5,6 @@ import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.util.UUID;
-import java.util.List;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,7 +13,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * {@link DataPipelineType#steps()}에 정의된 순서로 수집·정제 서비스를 실행한다.
- * 단계마다 부를 서비스는 {@link DataPipelineStepExecutor}가 정하고, 여기서는 건너뛰기·호출 제한·단계 상태 기록을 맡는다.
+ * 단계마다 할 일은 그 단계의 job이 갖고({@link DataPipelineStepExecutor}가 골라 부른다), 여기서는 건너뛰기·호출 제한·단계 상태 기록을 맡는다.
  * 실행 잠금·중단·복구는 {@link DataPipelineExecutionService}가 담당한다.
  */
 @Slf4j
@@ -30,24 +29,6 @@ public class DataPipelineRunner {
     private final DataPipelineStepExecutor stepExecutor;
     private final DataPipelineExecutionStateService executionStateService;
     private final MeterRegistry meterRegistry;
-
-    public void retryComplexes(UUID executionId, String actor, List<String> identifiers) {
-        StepOutcome outcome = runStep(executionId, DataPipelineStep.REGISTER_MYHOME_COMPLEXES, null, null,
-                () -> stepExecutor.retryComplexes(actor, identifiers));
-        if (outcome.partialFailure() != null) {
-            throw new DataPipelinePartialFailureException(DataPipelineStep.REGISTER_MYHOME_COMPLEXES,
-                    outcome.partialFailure().serverResponse());
-        }
-    }
-
-    public void registerComplexes(UUID executionId, String actor) {
-        StepOutcome outcome = runStep(executionId, DataPipelineStep.REGISTER_MYHOME_COMPLEXES, null, null,
-                () -> stepExecutor.registerComplexes(actor));
-        if (outcome.partialFailure() != null) {
-            throw new DataPipelinePartialFailureException(DataPipelineStep.REGISTER_MYHOME_COMPLEXES,
-                    outcome.partialFailure().serverResponse());
-        }
-    }
 
     public void run(DataPipelineType type, UUID executionId) {
         DataPipelinePartialFailureException firstReportedPartialFailure = null;

@@ -15,11 +15,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.housing.domain.ComplexSort;
-import com.toadzip.backend.housing.domain.MapBounds;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.dto.response.HousingComplexListItemResponse;
@@ -27,7 +25,10 @@ import com.toadzip.backend.housing.dto.response.HousingComplexListResponse;
 import com.toadzip.backend.housing.exception.InvalidComplexCursorException;
 import com.toadzip.backend.housing.exception.InvalidComplexRequestException;
 import com.toadzip.backend.housing.exception.InvalidMapBoundsException;
-import com.toadzip.backend.housing.exception.InvalidRegionCodeException;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
+import com.toadzip.backend.housing.query.domain.MapBounds;
+import com.toadzip.backend.region.domain.RegionCode;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor;
 import com.toadzip.backend.housing.repository.ComplexSummaryQueryRepository;
 import com.toadzip.backend.housing.repository.ComplexSummaryRow;
@@ -39,6 +40,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
@@ -118,7 +120,7 @@ class HousingComplexListQueryTest {
                 ArgumentCaptor.forClass(HousingComplexSearchCondition.class);
         verify(repository).findPage(captor.capture(), eq(ComplexSort.LATEST_ANNOUNCEMENT), isNull(), eq(21));
         assertNull(captor.getValue().bounds());
-        assertEquals(Set.of("11110", "11140"), captor.getValue().filters().regionCodes());
+        assertEquals(RegionCode.setOf(Set.of("11110", "11140")), captor.getValue().filters().regionCodes());
         assertTrue(response.items().isEmpty());
         assertEquals(24L, response.totalCount());
         verify(repository).count(captor.getValue());
@@ -159,7 +161,7 @@ class HousingComplexListQueryTest {
                 () -> assertEquals(BOUNDS, condition.bounds()),
                 () -> assertEquals("행복 단지", filters.keyword()),
                 () -> assertNull(filters.provinceCode()),
-                () -> assertEquals(Set.of("11110", "11140"), filters.regionCodes()),
+                () -> assertEquals(RegionCode.setOf(Set.of("11110", "11140")), filters.regionCodes()),
                 () -> assertEquals(Set.of(RentalType.HAPPY_HOUSING, RentalType.NATIONAL_RENTAL),
                         filters.rentalTypes()),
                 () -> assertEquals(Set.of(ApplicationStatus.APPLYING, ApplicationStatus.CLOSED),
@@ -200,7 +202,7 @@ class HousingComplexListQueryTest {
         assertAll(
                 () -> assertNull(conditionCaptor.getValue().filters().provinceCode()),
                 () -> assertEquals(
-                        Set.of("12110", "12210", "29110", "46110"),
+                        RegionCode.setOf(Set.of("12110", "12210", "29110", "46110")),
                         conditionCaptor.getValue().filters().regionCodes()
                 )
         );
@@ -222,7 +224,7 @@ class HousingComplexListQueryTest {
         );
         assertAll(
                 () -> assertNull(conditionCaptor.getValue().filters().provinceCode()),
-                () -> assertEquals(Set.of("12210", "29110"),
+                () -> assertEquals(RegionCode.setOf(Set.of("12210", "29110")),
                         conditionCaptor.getValue().filters().regionCodes())
         );
     }
@@ -243,7 +245,7 @@ class HousingComplexListQueryTest {
         );
         assertAll(
                 () -> assertNull(conditionCaptor.getValue().filters().provinceCode()),
-                () -> assertEquals(Set.of("41110", "41111", "41113"),
+                () -> assertEquals(RegionCode.setOf(Set.of("41110", "41111", "41113")),
                         conditionCaptor.getValue().filters().regionCodes())
         );
     }
@@ -257,17 +259,6 @@ class HousingComplexListQueryTest {
         assertThrows(
                 InvalidComplexRequestException.class,
                 () -> service.getComplexes(request, ComplexSort.LATEST_ANNOUNCEMENT, null, 20)
-        );
-
-        verifyNoInteractions(repository);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {0, 51})
-    void 최종_목록_API의_size가_범위를_벗어나면_repository_호출_전에_거부한다(int size) {
-        assertThrows(
-                InvalidComplexRequestException.class,
-                () -> service.getComplexes(baseSearchRequest(), ComplexSort.LATEST_ANNOUNCEMENT, null, size)
         );
 
         verifyNoInteractions(repository);
@@ -291,6 +282,18 @@ class HousingComplexListQueryTest {
         assertThrows(
                 InvalidRegionCodeException.class,
                 () -> service.getComplexes(request, ComplexSort.LATEST_ANNOUNCEMENT, null, 20)
+        );
+
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void 읍면동_아래_리_단위_코드는_지역_목록에_있어도_고를_수_없다() {
+        when(regionCodeResolver.filterCodes("1114010121")).thenReturn(Optional.of(Set.of("1114010121")));
+
+        assertThrows(
+                InvalidRegionCodeException.class,
+                () -> service.getComplexes(requestWithRegion("1114010121"), ComplexSort.LATEST_ANNOUNCEMENT, null, 20)
         );
 
         verifyNoInteractions(repository);
@@ -453,15 +456,6 @@ class HousingComplexListQueryTest {
         );
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {0, 51})
-    void size가_1부터_50_사이가_아니면_요청을_거부한다(int size) {
-        assertThrows(
-                InvalidComplexRequestException.class,
-                () -> service.getComplexes(baseSearchRequest(), ComplexSort.LATEST_ANNOUNCEMENT, null, size)
-        );
-    }
-
     @Test
     void 단지와_대표공고_요약을_공개_목록_계약으로_변환한다() {
         when(repository.findPage(any(), eq(ComplexSort.LATEST_ANNOUNCEMENT), isNull(), eq(2))).thenReturn(List.of(row(
@@ -493,7 +487,8 @@ class HousingComplexListQueryTest {
                 () -> assertEquals(300000L, item.monthlyRentMax()),
                 () -> assertEquals(117L, item.representativeAnnouncement().announcementId()),
                 () -> assertEquals("ORIGINAL", item.representativeAnnouncement().publicationType()),
-                () -> assertEquals("BEFORE_APPLICATION", item.representativeAnnouncement().applicationStatus()),
+                () -> assertEquals(ApplicationStatus.BEFORE_APPLICATION,
+                        item.representativeAnnouncement().applicationStatus()),
                 () -> assertEquals(LocalDate.of(2026, 8, 30),
                         item.representativeAnnouncement().applicationEndAt()),
                 () -> assertEquals(1, item.representativeAnnouncement().dDay())
@@ -564,7 +559,7 @@ class HousingComplexListQueryTest {
         HousingComplexListItemResponse item = response.items().getFirst();
         assertAll(
                 () -> assertEquals(LocalDate.of(2026, 8, 27), conditionCaptor.getValue().filters().today()),
-                () -> assertEquals("APPLYING", item.representativeAnnouncement().applicationStatus()),
+                () -> assertEquals(ApplicationStatus.APPLYING, item.representativeAnnouncement().applicationStatus()),
                 () -> assertEquals(0, item.representativeAnnouncement().dDay())
         );
     }
@@ -578,7 +573,7 @@ class HousingComplexListQueryTest {
     void 서울_오늘과_접수기간으로_접수상태와_D_Day를_계산한다(
             LocalDate applicationStartDate,
             LocalDate applicationEndDate,
-            String expectedStatus,
+            ApplicationStatus expectedStatus,
             Integer expectedDDay
     ) {
         when(repository.findPage(any(), eq(ComplexSort.LATEST_ANNOUNCEMENT), isNull(), eq(2))).thenReturn(List.of(row(
@@ -670,27 +665,13 @@ class HousingComplexListQueryTest {
         return Stream.of(
                 Arguments.of("request null", null),
                 Arguments.of("blank keyword", requestWithKeyword("   ")),
-                Arguments.of("negative deposit", requestWithAmounts(-1L, null, null, null, null, null)),
-                Arguments.of("negative monthly rent", requestWithAmounts(null, null, -1L, null, null, null)),
-                Arguments.of("negative exclusive area",
-                        requestWithAmounts(null, null, null, null, new BigDecimal("-0.01"), null)),
                 Arguments.of("deposit minimum greater than maximum",
                         requestWithAmounts(2L, 1L, null, null, null, null)),
                 Arguments.of("monthly rent minimum greater than maximum",
                         requestWithAmounts(null, null, 2L, 1L, null, null)),
                 Arguments.of("area minimum greater than maximum",
                         requestWithAmounts(null, null, null, null, new BigDecimal("2"), new BigDecimal("1"))),
-                Arguments.of("year below lower bound", requestWithYears(0, null)),
-                Arguments.of("year above upper bound", requestWithYears(null, 10_000)),
-                Arguments.of("year from greater than to", requestWithYears(2027, 2026)),
-                Arguments.of("rental type null element", requestWithLists(
-                        java.util.Arrays.asList(RentalType.HAPPY_HOUSING, null), null, null, null)),
-                Arguments.of("application status null element", requestWithLists(
-                        null, java.util.Arrays.asList(ApplicationStatus.APPLYING, null), null, null)),
-                Arguments.of("agency null element", requestWithLists(
-                        null, null, java.util.Arrays.asList(AgencyCode.LH, null), null)),
-                Arguments.of("recruitment type null element", requestWithLists(
-                        null, null, null, java.util.Arrays.asList(RecruitmentType.NEW, null)))
+                Arguments.of("year from greater than to", requestWithYears(2027, 2026))
         );
     }
 
@@ -797,21 +778,6 @@ class HousingComplexListQueryTest {
         );
     }
 
-    private static HousingComplexSearchRequest requestWithLists(
-            List<RentalType> rentalTypes,
-            List<ApplicationStatus> applicationStatuses,
-            List<AgencyCode> agencyCodes,
-            List<RecruitmentType> recruitmentTypes
-    ) {
-        HousingComplexSearchRequest base = baseSearchRequest();
-        return request(
-                base.keyword(), base.regionCode(), rentalTypes, applicationStatuses, agencyCodes, recruitmentTypes,
-                base.minDeposit(), base.maxDeposit(), base.minMonthlyRent(), base.maxMonthlyRent(),
-                base.minExclusiveArea(), base.maxExclusiveArea(), base.builtYearFrom(), base.builtYearTo(),
-                base.hasElevator(), base.southWestLat(), base.southWestLng(), base.northEastLat(), base.northEastLng()
-        );
-    }
-
     private static HousingComplexSearchRequest requestWithBounds(
             String southWestLat,
             String southWestLng,
@@ -898,14 +864,14 @@ class HousingComplexListQueryTest {
         );
     }
 
-    private String fixtureStatus(LocalDate start, LocalDate end) {
-        if (LocalDate.now(CLOCK.withZone(java.time.ZoneId.of("Asia/Seoul"))).isBefore(start)) {
-            return "BEFORE_APPLICATION";
+    private ApplicationStatus fixtureStatus(LocalDate start, LocalDate end) {
+        if (LocalDate.now(CLOCK.withZone(ZoneId.of("Asia/Seoul"))).isBefore(start)) {
+            return ApplicationStatus.BEFORE_APPLICATION;
         }
-        if (LocalDate.now(CLOCK.withZone(java.time.ZoneId.of("Asia/Seoul"))).isAfter(end)) {
-            return "CLOSED";
+        if (LocalDate.now(CLOCK.withZone(ZoneId.of("Asia/Seoul"))).isAfter(end)) {
+            return ApplicationStatus.CLOSED;
         }
-        return "APPLYING";
+        return ApplicationStatus.APPLYING;
     }
 
     private ComplexSummaryRow rowWithoutAnnouncement(long complexId) {

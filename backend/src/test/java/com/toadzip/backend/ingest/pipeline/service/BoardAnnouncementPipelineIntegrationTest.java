@@ -11,6 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures.Row;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures;
 import com.toadzip.backend.ingest.collection.fixture.ShAnnouncementFixtures;
@@ -22,6 +23,7 @@ import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementExterna
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
@@ -29,6 +31,7 @@ import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementSourceR
 import org.aopalliance.intercept.MethodInterceptor;
 import org.jsoup.Jsoup;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -39,23 +42,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@SpringBootTest(properties = {"ingest.sh.request-interval=0s", "ingest.sh.lookback-days=0",
-        "ingest.gh.request-interval=0s", "ingest.gh.lookback-days=0"})
-@ActiveProfiles("test")
+@IntegrationTest
 class BoardAnnouncementPipelineIntegrationTest {
 
     private static final Row GH_ROW = new Row("801", "국민임대", "다산 국민임대 예비입주자 모집공고", "2026-07-10");
     @Autowired private DataPipelineExecutionService service;
     @Autowired private DataPipelineExecutionQueryService query;
     @Autowired private JdbcTemplate jdbc;
-    @MockitoBean private ShAnnouncementExternalRepository shExternal;
-    @MockitoBean private GhAnnouncementExternalRepository ghExternal;
-    @MockitoBean(name = "dataPipelineExecutor") private Executor executor;
+    @Autowired private ShAnnouncementExternalRepository shExternal;
+    @Autowired private GhAnnouncementExternalRepository ghExternal;
+    @Autowired @Qualifier("dataPipelineExecutor") private Executor executor;
     private final AtomicReference<Runnable> task = new AtomicReference<>();
 
     @BeforeEach
@@ -236,10 +234,10 @@ class BoardAnnouncementPipelineIntegrationTest {
             assertThat(jdbc.queryForObject("SELECT release_status FROM announcements", String.class))
                     .isEqualTo("UNCONFIRMED");
             assertThat(count("announcement_attachments")).isOne();
-            assertThat(jdbc.queryForMap("SELECT provider, source_key, source_announcement_identifier, reason, status, "
+            assertThat(jdbc.queryForMap("SELECT provider, source_key, source_announcement_key, reason, status, "
                     + "last_execution_id FROM announcement_refinement_failures"))
                     .containsEntry("provider", agency(type)).containsEntry("source_key", rejected)
-                    .containsEntry("source_announcement_identifier", rejected)
+                    .containsEntry("source_announcement_key", rejected)
                     .containsEntry("reason", "SOURCE_REFINEMENT_FAILED").containsEntry("status", "PENDING")
                     .containsEntry("last_execution_id", accepted.executionId());
         }
@@ -296,7 +294,7 @@ class BoardAnnouncementPipelineIntegrationTest {
         }
     }
 
-    private void assertLookupFailureKeepsCollection(DataPipelineType type, java.util.UUID executionId) {
+    private void assertLookupFailureKeepsCollection(DataPipelineType type, UUID executionId) {
         var result = query.find(executionId);
 
         assertThat(result.status()).isEqualTo(DataPipelineExecutionStatus.FAILED);

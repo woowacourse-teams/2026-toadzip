@@ -7,35 +7,31 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
+import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttachmentRepository;
+import com.toadzip.backend.announcement.complex.domain.AnnouncementComplex;
+import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
+import com.toadzip.backend.announcement.complex.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementComplex;
-import com.toadzip.backend.announcement.domain.AnnouncementHousingComplex;
-import com.toadzip.backend.announcement.domain.AnnouncementSort;
-import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
-import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.ReceptionMethod;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
-import com.toadzip.backend.announcement.domain.ScheduleType;
-import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.announcement.domain.SupplyRowSeed;
-import com.toadzip.backend.announcement.domain.SupplyQuota;
-import com.toadzip.backend.announcement.domain.SupplyRowTarget;
-import com.toadzip.backend.announcement.domain.SupplySheet;
-import com.toadzip.backend.announcement.domain.SupplySheetFixture;
-import com.toadzip.backend.announcement.domain.SupplyType;
 import com.toadzip.backend.announcement.dto.request.AnnouncementSearchRequest;
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListItemResponse;
@@ -44,20 +40,37 @@ import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
-import com.toadzip.backend.announcement.exception.InvalidRegionCodeException;
-import com.toadzip.backend.announcement.repository.AnnouncementApplicationScheduleRepository;
-import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
-import com.toadzip.backend.announcement.repository.AnnouncementHousingComplexRepository;
+import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.repository.AnnouncementDeadlineRow;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
-import com.toadzip.backend.announcement.repository.AnnouncementScheduleRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchCondition;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationProgress;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
+import com.toadzip.backend.announcement.schedule.repository.AnnouncementApplicationScheduleRepository;
+import com.toadzip.backend.announcement.schedule.repository.AnnouncementScheduleRepository;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationProgressRepository;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyQuota;
+import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.supply.domain.SupplyRowTarget;
+import com.toadzip.backend.announcement.supply.domain.SupplySheet;
+import com.toadzip.backend.announcement.supply.domain.SupplySheetFixture;
+import com.toadzip.backend.announcement.supply.domain.SupplyType;
+import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.region.domain.RegionCode;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -67,19 +80,20 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.ParameterizedTest;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -100,6 +114,9 @@ class AnnouncementQueryServiceTest {
     private AnnouncementApplicationScheduleRepository applicationScheduleRepository;
 
     @Mock
+    private ApplicationProgressRepository progressRepository;
+
+    @Mock
     private AnnouncementScheduleRepository announcementScheduleRepository;
 
     @Mock
@@ -117,6 +134,8 @@ class AnnouncementQueryServiceTest {
     private final AnnouncementCursorCodec announcementCursorCodec = new AnnouncementCursorCodec();
     private AnnouncementQueryService announcementQueryService;
     private final SupplySheetFixture sheet = new SupplySheetFixture();
+    // 진행 상황 조회(조회 SQL)가 공고별로 돌려줄 값. 넣지 않은 공고는 상태를 모르는 값으로 돌려준다.
+    private final Map<Long, ApplicationProgress> progresses = new LinkedHashMap<>();
     private long nextId;
 
     @BeforeEach
@@ -132,15 +151,20 @@ class AnnouncementQueryServiceTest {
             Announcement announcement = invocation.getArgument(0);
             return new AnnouncementSupplies.AnnouncementSupply(true, sheet.sheet(announcement.getId()));
         });
+        lenient().when(progressRepository.findAllInRegions(anyCollection(), anySet(), any(LocalDate.class)))
+                .thenAnswer(invocation -> progressesOf(invocation.getArgument(0)));
+        lenient().when(progressRepository.findAll(anyCollection(), any(LocalDate.class)))
+                .thenAnswer(invocation -> progressesOf(invocation.getArgument(0)));
         announcementQueryService = new AnnouncementQueryService(
                 announcementRepository,
                 applicationScheduleRepository,
+                progressRepository,
                 announcementSearchRepository,
                 announcementScheduleRepository,
                 announcementAttachmentRepository,
                 links,
                 supplies,
-                new AnnouncementResponseMapper(regionCodeResolver, new AnnouncementApplicationStatusCalculator()),
+                new AnnouncementResponseMapper(regionCodeResolver),
                 announcementCursorCodec,
                 fixedClock(),
                 regionCodeResolver
@@ -148,7 +172,7 @@ class AnnouncementQueryServiceTest {
     }
 
     @Test
-    void 목록은_저장소의_순서를_유지하며_상태와_집계를_반환한다() {
+    void 목록은_저장소의_순서를_유지하며_공고_정보와_집계를_반환한다() {
         Announcement original = withId(createAnnouncement(
                 "original",
                 null,
@@ -241,7 +265,7 @@ class AnnouncementQueryServiceTest {
                 withId(createSupplyRow(applying, null, null, "all-null", 0)),
                 withId(createSupplyRow(beforeApplication, null, null, "known-zero", 0))
         );
-        List<Integer> counts = java.util.Arrays.asList(null, 0, 7, 3, null, null, null, 0);
+        List<Integer> counts = Arrays.asList(null, 0, 7, 3, null, null, null, 0);
         for (int index = 0; index < supplyRows.size(); index++) {
             sheet.row(supplyRows.get(index), counts.get(index));
         }
@@ -259,7 +283,7 @@ class AnnouncementQueryServiceTest {
         when(regionCodeResolver.resolve("11", "11140")).thenReturn(Optional.of("서울특별시 중구"));
         when(regionCodeResolver.resolve("26", "26110")).thenReturn(Optional.of("부산광역시 중구"));
 
-        AnnouncementListResponse response = announcementQueryService.getAnnouncements(noFilters(), null, 20);
+        AnnouncementListResponse response = announcementQueryService.getAnnouncements(noFilters(), null, 20, AnnouncementSort.LATEST);
 
         assertFalse(response.hasNext());
         assertNull(response.nextCursor());
@@ -274,15 +298,11 @@ class AnnouncementQueryServiceTest {
         );
         AnnouncementListItemResponse correctionItem = response.items().getFirst();
         assertEquals(AnnouncementPublicationType.CORRECTION, correctionItem.publicationType());
-        assertEquals(ApplicationStatus.APPLYING, correctionItem.applicationStatus());
         assertEquals(RentalType.HAPPY_HOUSING, correctionItem.rentalType());
         assertEquals(RecruitmentType.NEW, correctionItem.recruitmentType());
         assertEquals("correction 공고", correctionItem.title());
         assertEquals(List.of("서울특별시 중구", "부산광역시 중구"), correctionItem.regionNames());
         assertEquals(LocalDate.of(2026, 8, 5), correctionItem.publishedAt());
-        assertEquals(LocalDate.of(2026, 8, 1), correctionItem.applicationStartAt());
-        assertEquals(LocalDate.of(2026, 8, 10), correctionItem.applicationEndAt());
-        assertEquals(0, correctionItem.dDay());
         assertEquals(37L, correctionItem.viewCount());
         assertEquals(3, correctionItem.supplyComplexCount());
         assertEquals(10, correctionItem.supplyHouseholdCount());
@@ -292,19 +312,39 @@ class AnnouncementQueryServiceTest {
         assertEquals(new BigDecimal("3.7500"), correctionItem.predictedCompetitionRate());
         assertEquals("https://example.com/busan.png", correctionItem.thumbnailImageUrl());
 
-        assertEquals(ApplicationStatus.APPLYING, response.items().get(1).applicationStatus());
-        assertEquals(1, response.items().get(1).dDay());
         assertNull(response.items().get(1).supplyHouseholdCount());
-        assertEquals(ApplicationStatus.BEFORE_APPLICATION, response.items().get(2).applicationStatus());
-        assertEquals(1, response.items().get(2).dDay());
         assertEquals(0, response.items().get(2).supplyHouseholdCount());
-        assertEquals(ApplicationStatus.CLOSED, response.items().get(3).applicationStatus());
-        assertNull(response.items().get(3).dDay());
         assertEquals(37L, correction.getViewCount());
     }
 
     @Test
-    void 상세는_취소공고의_사유와_취소상태를_반환한다() {
+    void 목록은_공고의_접수_일정을_모두_보인다() {
+        Announcement announcement = withId(AnnouncementFixture.announcement()
+                .applicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31))
+                .applicationPeriodConfirmed()
+                .build());
+        when(announcementSearchRepository.findSortedLeaves(
+                any(AnnouncementSearchCondition.class), isNull(), isNull(), isNull(), isNull(),
+                eq(21), eq(AnnouncementSort.LATEST)
+        )).thenReturn(sortedRows(List.of(announcement)));
+        when(applicationScheduleRepository.findAllByAnnouncementIdIn(List.of(announcement.getId()))).thenReturn(List.of(
+                applicationSchedule(announcement, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 5)),
+                applicationSchedule(announcement, LocalDate.of(2026, 8, 12), LocalDate.of(2026, 8, 14))));
+
+        AnnouncementListItemResponse item = announcementQueryService.getAnnouncements(noFilters(), null, 20,
+                AnnouncementSort.LATEST).items().getFirst();
+
+        assertEquals(2, item.applicationSchedules().size());
+    }
+
+    private AnnouncementApplicationSchedule applicationSchedule(Announcement announcement, LocalDate start,
+            LocalDate end) {
+        return withId(AnnouncementApplicationSchedule.verified(announcement, null, "1순위",
+                ApplicationScheduleState.CONFIRMED, null, start, end, null, null, "https://example.com/notice", 1));
+    }
+
+    @Test
+    void 상세는_취소공고의_사유를_반환한다() {
         Announcement original = withId(createAnnouncement(
                 "cancelled-detail-original",
                 null,
@@ -337,8 +377,25 @@ class AnnouncementQueryServiceTest {
         assertEquals(cancellation.getId(), response.announcementId());
         assertEquals(AnnouncementPublicationType.CANCELLATION, response.publicationType());
         assertEquals("사업 취소", response.correctionOrCancellationReason());
-        assertEquals(ApplicationStatus.CANCELLED, response.applicationStatus());
-        assertNull(response.dDay());
+    }
+
+    @Test
+    void 상세의_접수기간은_진행_상황_조회의_보일_기간이_아니라_공고_값이다() {
+        Announcement announcement = withId(AnnouncementFixture.announcement()
+                .applicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31))
+                .applicationPeriodConfirmed()
+                .build());
+        when(announcementRepository.findDetailById(announcement.getId())).thenReturn(Optional.of(announcement));
+        when(applicationScheduleRepository.findAllByAnnouncementIdIn(List.of(announcement.getId()))).thenReturn(List.of(
+                applicationSchedule(announcement, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 5)),
+                applicationSchedule(announcement, LocalDate.of(2026, 8, 12), LocalDate.of(2026, 8, 14))));
+        progress(announcement, ApplicationStatus.BEFORE_APPLICATION, 2, LocalDate.of(2026, 8, 12),
+                LocalDate.of(2026, 8, 14));
+
+        AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(announcement.getId());
+
+        assertEquals(LocalDate.of(2026, 8, 1), response.applicationStartAt());
+        assertEquals(LocalDate.of(2026, 8, 31), response.applicationEndAt());
     }
 
     @Test
@@ -376,9 +433,9 @@ class AnnouncementQueryServiceTest {
                 eq(second.getPostedDate()), eq(second.getId()), eq(2), eq(AnnouncementSort.LATEST)
         )).thenReturn(sortedRows(List.of(first)));
 
-        AnnouncementListResponse firstPage = announcementQueryService.getAnnouncements(noFilters(), null, 1);
+        AnnouncementListResponse firstPage = announcementQueryService.getAnnouncements(noFilters(), null, 1, AnnouncementSort.LATEST);
         AnnouncementListResponse secondPage = announcementQueryService.getAnnouncements(
-                noFilters(), firstPage.nextCursor(), 1
+                noFilters(), firstPage.nextCursor(), 1, AnnouncementSort.LATEST
         );
 
         assertTrue(firstPage.hasNext());
@@ -396,50 +453,26 @@ class AnnouncementQueryServiceTest {
     }
 
     @Test
-    void 잘못된_목록_크기는_저장소_접근_전에_거부한다() {
-        AnnouncementRepository announcementRepository = mock(AnnouncementRepository.class);
-        AnnouncementSearchRepository announcementSearchRepository = mock(AnnouncementSearchRepository.class);
-        AnnouncementResponseMapper announcementResponseMapper = mock(AnnouncementResponseMapper.class);
-        AnnouncementQueryService service = new AnnouncementQueryService(
-                announcementRepository,
-                mock(AnnouncementApplicationScheduleRepository.class),
-                announcementSearchRepository,
-                mock(AnnouncementScheduleRepository.class),
-                mock(AnnouncementAttachmentRepository.class),
-                mock(AnnouncementHousingComplexRepository.class),
-                mock(AnnouncementSupplies.class),
-                announcementResponseMapper,
-                new AnnouncementCursorCodec(),
-                fixedClock(),
-                mock(RegionCodeResolver.class)
-        );
-
-        assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(noFilters(), null, 0));
-        assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(noFilters(), null, 51));
-        verifyNoInteractions(announcementRepository, announcementSearchRepository, announcementResponseMapper);
-    }
-
-    @Test
     void 검색_요청의_교차_검증은_저장소_검색_전에_수행한다() {
         AnnouncementSearchRepository announcementSearchRepository = mock(AnnouncementSearchRepository.class);
         RegionCodeResolver regionCodeResolver = mock(RegionCodeResolver.class);
         AnnouncementQueryService service = searchService(announcementSearchRepository, regionCodeResolver);
 
         assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(
-                requestWithPeriod(LocalDate.of(2026, 8, 31), LocalDate.of(2026, 8, 1)), null, 20
+                requestWithPeriod(LocalDate.of(2026, 8, 31), LocalDate.of(2026, 8, 1)), null, 20, AnnouncementSort.LATEST
         ));
         assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(
-                requestWithPublicationTypes(List.of(AnnouncementPublicationType.CANCELLATION)), null, 20
+                requestWithPublicationTypes(List.of(AnnouncementPublicationType.CANCELLATION)), null, 20, AnnouncementSort.LATEST
         ));
         assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(
-                requestWithApplicationStatuses(List.of(ApplicationStatus.CANCELLED)), null, 20
+                requestWithApplicationStatuses(List.of(ApplicationStatus.CANCELLED)), null, 20, AnnouncementSort.LATEST
         ));
         assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(
-                new AnnouncementSearchRequest("   ", null, null, null, null, null, null, null, null), null, 20
+                new AnnouncementSearchRequest("   ", null, null, null, null, null, null, null, null), null, 20, AnnouncementSort.LATEST
         ));
         when(regionCodeResolver.filterCodes("99999")).thenReturn(Optional.empty());
         assertThrows(InvalidRegionCodeException.class, () -> service.getAnnouncements(
-                requestWithRegion("99999"), null, 20
+                requestWithRegion("99999"), null, 20, AnnouncementSort.LATEST
         ));
 
         verifyNoInteractions(announcementSearchRepository);
@@ -456,7 +489,8 @@ class AnnouncementQueryServiceTest {
         assertThrows(InvalidAnnouncementRequestException.class, () -> service.getAnnouncements(
                 new AnnouncementSearchRequest(null, null, null, null, null, agencyCodes, null, null, null),
                 null,
-                20
+                20,
+                AnnouncementSort.LATEST
         ));
 
         verifyNoInteractions(announcementSearchRepository);
@@ -475,25 +509,31 @@ class AnnouncementQueryServiceTest {
         AnnouncementSearchRepository announcementSearchRepository = mock(AnnouncementSearchRepository.class);
         RegionCodeResolver regionCodeResolver = mock(RegionCodeResolver.class);
         AnnouncementResponseMapper announcementResponseMapper = mock(AnnouncementResponseMapper.class);
+        ApplicationProgressRepository progressRepository = mock(ApplicationProgressRepository.class);
+        Map<Long, ApplicationProgress> regionProgresses = Map.of(first.getId(),
+                new ApplicationProgress(ApplicationStatus.APPLYING, 1, LocalDate.of(2026, 8, 10),
+                        LocalDate.of(2026, 8, 11)));
+        when(progressRepository.findAllInRegions(anyCollection(), anySet(), any(LocalDate.class)))
+                .thenReturn(regionProgresses);
         when(regionCodeResolver.filterCodes("11140")).thenReturn(Optional.of(Set.of("11140", "11000")));
         when(announcementSearchRepository.findSortedLeaves(
-                org.mockito.ArgumentMatchers.any(AnnouncementSearchCondition.class),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.eq(2), eq(AnnouncementSort.LATEST)
+                any(AnnouncementSearchCondition.class),
+                isNull(),
+                isNull(),
+                isNull(),
+                isNull(),
+                eq(2), eq(AnnouncementSort.LATEST)
         )).thenReturn(sortedRows(List.of(first, second)));
         when(announcementResponseMapper.toListItemResponses(
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.anyMap(),
-                org.mockito.ArgumentMatchers.anyMap(),
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.any(LocalDate.class)
+                anyList(),
+                anyMap(),
+                anyMap(),
+                anyList(),
+                anyList(),
+                anyMap()
         )).thenReturn(List.of());
         AnnouncementQueryService service = searchService(
-                announcementSearchRepository, regionCodeResolver, announcementResponseMapper
+                announcementSearchRepository, regionCodeResolver, announcementResponseMapper, progressRepository
         );
 
         AnnouncementListResponse response = service.getAnnouncements(
@@ -502,35 +542,36 @@ class AnnouncementQueryServiceTest {
                         List.of(ApplicationStatus.APPLYING), List.of(AnnouncementPublicationType.ORIGINAL),
                         List.of(AgencyCode.LH), List.of(RecruitmentType.NEW),
                         LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31)
-                ), null, 1
+                ), null, 1, AnnouncementSort.LATEST
         );
 
         ArgumentCaptor<AnnouncementSearchCondition> conditionCaptor = ArgumentCaptor.forClass(
                 AnnouncementSearchCondition.class
         );
-        ArgumentCaptor<LocalDate> mapperTodayCaptor = ArgumentCaptor.forClass(LocalDate.class);
         verify(announcementSearchRepository).findSortedLeaves(
                 conditionCaptor.capture(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.eq(2), eq(AnnouncementSort.LATEST)
+                isNull(),
+                isNull(),
+                isNull(),
+                isNull(),
+                eq(2), eq(AnnouncementSort.LATEST)
         );
         verify(announcementResponseMapper).toListItemResponses(
-                org.mockito.ArgumentMatchers.eq(List.of(first)),
-                org.mockito.ArgumentMatchers.eq(java.util.Map.of()),
-                org.mockito.ArgumentMatchers.eq(java.util.Map.of()),
-                org.mockito.ArgumentMatchers.eq(List.of()),
-                org.mockito.ArgumentMatchers.eq(List.of()),
-                mapperTodayCaptor.capture()
+                eq(List.of(first)),
+                eq(Map.of()),
+                eq(Map.of()),
+                eq(List.of()),
+                eq(List.of()),
+                eq(regionProgresses)
         );
         AnnouncementSearchCondition condition = conditionCaptor.getValue();
         assertEquals("행복", condition.keyword());
-        assertEquals(Set.of("11140", "11000"), condition.regionCodes());
+        assertEquals(RegionCode.setOf(Set.of("11140", "11000")), condition.regionCodes());
         assertEquals(Set.of(RentalType.HAPPY_HOUSING), condition.rentalTypes());
         assertEquals(LocalDate.of(2026, 8, 10), condition.today());
-        assertEquals(condition.today(), mapperTodayCaptor.getValue());
+        // 접수 상태는 같은 요청 지역과 오늘로 조회한다.
+        verify(progressRepository).findAllInRegions(List.of(first.getId()), condition.regionCodes(),
+                condition.today());
         assertTrue(response.hasNext());
         assertEquals(announcementCursorCodec.encodeDeadline(LocalDate.of(2026, 8, 10), 0, first.getApplicationEndDate(),
                 first.getPostedDate(), first.getId(), AnnouncementSort.LATEST), response.nextCursor());
@@ -557,16 +598,43 @@ class AnnouncementQueryServiceTest {
                 .thenReturn(sortedRows(List.of(first, second)));
         when(announcementSearchRepository.countLatestLeaves(any(AnnouncementSearchCondition.class))).thenReturn(3L);
 
-        AnnouncementListResponse response = announcementQueryService.getAnnouncements(noFilters(), cursor, 1);
+        AnnouncementListResponse response = announcementQueryService.getAnnouncements(noFilters(), cursor, 1, AnnouncementSort.LATEST);
 
         ArgumentCaptor<AnnouncementSearchCondition> condition = ArgumentCaptor.forClass(
                 AnnouncementSearchCondition.class);
         verify(announcementSearchRepository).countLatestLeaves(condition.capture());
         assertEquals(asOf, condition.getValue().today());
         assertEquals(3L, response.totalCount());
-        assertEquals(2, response.items().getFirst().dDay());
+        verify(progressRepository).findAllInRegions(List.of(first.getId()), Set.of(), asOf);
         assertEquals(asOf, announcementCursorCodec.decodeDeadline(response.nextCursor(),
                 AnnouncementSort.LATEST).asOf());
+    }
+
+    @Test
+    void 마감순은_옛_커서와_버전_문자열이_같아도_마감순_커서로_읽는다() {
+        LocalDate deadline = LocalDate.of(2026, 8, 11);
+        LocalDate posted = LocalDate.of(2026, 8, 5);
+        String cursor = announcementCursorCodec.encodeDeadline(LocalDate.of(2026, 8, 9), 0, deadline, posted,
+                999L, AnnouncementSort.DEADLINE);
+
+        announcementQueryService.getAnnouncements(noFilters(), cursor, 1, AnnouncementSort.DEADLINE);
+
+        verify(announcementSearchRepository).findSortedLeaves(any(AnnouncementSearchCondition.class), eq(0),
+                eq(deadline), eq(posted), eq(999L), eq(2), eq(AnnouncementSort.DEADLINE));
+        verify(announcementSearchRepository, never()).findLatestLeaves(any(), any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void 게시일_오름차순의_옛_커서는_옛_게시일_순서로_이어서_읽는다() {
+        LocalDate posted = LocalDate.of(2026, 8, 5);
+        String cursor = announcementCursorCodec.encode(posted, 42L, AnnouncementSort.LATEST_ASC);
+
+        announcementQueryService.getAnnouncements(noFilters(), cursor, 1, AnnouncementSort.LATEST_ASC);
+
+        verify(announcementSearchRepository).findLatestLeaves(any(AnnouncementSearchCondition.class), eq(posted),
+                eq(42L), eq(2), eq(AnnouncementSort.LATEST_ASC));
+        verify(announcementSearchRepository, never()).findSortedLeaves(any(), any(), any(), any(), any(), anyInt(),
+                any());
     }
 
     @Test
@@ -646,7 +714,6 @@ class AnnouncementQueryServiceTest {
         assertEquals(detail.getId(), response.announcementId());
         assertEquals(AnnouncementPublicationType.CORRECTION, response.publicationType());
         assertEquals("접수 일정 정정", response.correctionOrCancellationReason());
-        assertEquals(ApplicationStatus.APPLYING, response.applicationStatus());
         assertEquals(RentalType.HAPPY_HOUSING, response.rentalType());
         assertEquals(RecruitmentType.NEW, response.recruitmentType());
         assertEquals("detail 공고", response.title());
@@ -656,7 +723,6 @@ class AnnouncementQueryServiceTest {
         assertEquals(LocalDate.of(2026, 8, 5), response.publishedAt());
         assertEquals(LocalDate.of(2026, 8, 10), response.applicationStartAt());
         assertEquals(LocalDate.of(2026, 8, 12), response.applicationEndAt());
-        assertEquals(2, response.dDay());
         assertEquals(LocalDate.of(2026, 9, 1), response.winnerAnnouncementAt());
         assertEquals(12L, response.viewCount());
         assertEquals(List.of("신혼부부", "청년"), response.targets());
@@ -825,33 +891,29 @@ class AnnouncementQueryServiceTest {
     }
 
     private Announcement typeNameAnnouncement(RentalType supplyType) {
-        return withId(Announcement.create(
-                "type-name-applicants", null, null, "형명 표기 공고", AnnouncementPublicationType.ORIGINAL,
-                supplyType, RecruitmentType.WAITLIST, AgencyCode.LH, LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 10), LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/type-name-applicants", null, 0L, null));
+        return withId(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-type-name-applicants")
+                .name("형명 표기 공고")
+                .supplyType(supplyType)
+                .recruitmentType(RecruitmentType.WAITLIST)
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 10))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/type-name-applicants")
+                .build());
     }
 
     @Test
     void 접수처가_없는_공고_상세는_빈_접수처_목록을_반환한다() {
-        Announcement announcement = withId(Announcement.create(
-                "without-reception-place",
-                null,
-                null,
-                "접수처 없는 공고",
-                AnnouncementPublicationType.ORIGINAL,
-                RentalType.HAPPY_HOUSING,
-                RecruitmentType.NEW,
-                AgencyCode.LH,
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/without-reception-place",
-                null,
-                0L,
-                null
-        ));
+        Announcement announcement = withId(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-without-reception-place")
+                .name("접수처 없는 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 10))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/without-reception-place")
+                .build());
         when(announcementRepository.findDetailById(announcement.getId())).thenReturn(Optional.of(announcement));
 
         AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(announcement.getId());
@@ -909,32 +971,22 @@ class AnnouncementQueryServiceTest {
             long viewCount,
             String reason
     ) {
-        return Announcement.create(
-                sourceIdentifier,
-                previousSourceIdentifier,
-                previousAnnouncement,
-                sourceIdentifier + " 공고",
-                publicationType,
-                RentalType.HAPPY_HOUSING,
-                RecruitmentType.NEW,
-                AgencyCode.LH,
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/" + sourceIdentifier,
-                reason,
-                viewCount,
-                actualCompetitionRate,
-                predictedCompetitionRate,
-                List.of(ReceptionPlace.create(
-                        "LH 청약센터",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
+                .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
+                .name(sourceIdentifier + " 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(postedDate)
+                .applicationPeriod(applicationStartDate, applicationEndDate)
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .correctionCancellationReason(reason)
+                .viewCount(viewCount)
+                .actualCompetitionRate(actualCompetitionRate)
+                .predictedCompetitionRate(predictedCompetitionRate)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private HousingComplex createComplex(
@@ -947,7 +999,7 @@ class AnnouncementQueryServiceTest {
         return HousingComplex.create(
                 name,
                 sourceIdentifier,
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         roadAddress(provinceCode),
                         districtCode + "10100100010000",
@@ -958,7 +1010,7 @@ class AnnouncementQueryServiceTest {
                         new BigDecimal("126.978000")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "개별난방",
                 "아파트",
@@ -971,7 +1023,7 @@ class AnnouncementQueryServiceTest {
     }
 
     private HousingType createHousingType(HousingComplex housingComplex) {
-        return HousingType.create(
+        return HousingTypeFixtures.create(
                 housingComplex,
                 "36A",
                 new BigDecimal("36.00"),
@@ -1077,17 +1129,20 @@ class AnnouncementQueryServiceTest {
             AnnouncementSearchRepository announcementSearchRepository,
             RegionCodeResolver regionCodeResolver
     ) {
-        return searchService(announcementSearchRepository, regionCodeResolver, mock(AnnouncementResponseMapper.class));
+        return searchService(announcementSearchRepository, regionCodeResolver, mock(AnnouncementResponseMapper.class),
+                mock(ApplicationProgressRepository.class));
     }
 
     private AnnouncementQueryService searchService(
             AnnouncementSearchRepository announcementSearchRepository,
             RegionCodeResolver regionCodeResolver,
-            AnnouncementResponseMapper announcementResponseMapper
+            AnnouncementResponseMapper announcementResponseMapper,
+            ApplicationProgressRepository progressRepository
     ) {
         return new AnnouncementQueryService(
                 mock(AnnouncementRepository.class),
                 mock(AnnouncementApplicationScheduleRepository.class),
+                progressRepository,
                 announcementSearchRepository,
                 mock(AnnouncementScheduleRepository.class),
                 mock(AnnouncementAttachmentRepository.class),
@@ -1098,6 +1153,18 @@ class AnnouncementQueryServiceTest {
                 fixedClock(),
                 regionCodeResolver
         );
+    }
+
+    private void progress(Announcement announcement, ApplicationStatus status, Integer dDay, LocalDate start,
+            LocalDate end) {
+        progresses.put(announcement.getId(), new ApplicationProgress(status, dDay, start, end));
+    }
+
+    private Map<Long, ApplicationProgress> progressesOf(Collection<Long> announcementIds) {
+        Map<Long, ApplicationProgress> result = new LinkedHashMap<>();
+        announcementIds.forEach(id -> result.put(id,
+                progresses.getOrDefault(id, new ApplicationProgress(null, null, null, null))));
+        return result;
     }
 
     private static AnnouncementHousingComplex link(Announcement announcement, HousingComplex complex) {

@@ -6,25 +6,32 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
+import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
-import com.toadzip.backend.announcement.domain.AnnouncementSort;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
-import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.ReceptionMethod;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
-import com.toadzip.backend.announcement.domain.ScheduleType;
-import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.announcement.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
+import com.toadzip.backend.announcement.schedule.repository.AnnouncementScheduleRepository;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.supply.repository.SupplyRowRepository;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.region.domain.RegionCode;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceContext;
@@ -38,17 +45,10 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
-@DataJpaTest(showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
-@Import(AnnouncementSearchRepository.class)
+@JpaSliceTest
 class AnnouncementQueryRepositoryTest {
 
     @PersistenceContext
@@ -89,6 +89,8 @@ class AnnouncementQueryRepositoryTest {
 
     @BeforeEach
     void setUp() {
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 공고가 남아 조회 결과에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        entityManager.createNativeQuery("TRUNCATE announcements CASCADE").executeUpdate();
         originalAnnouncement = persist(createAnnouncement(
                 "original",
                 null,
@@ -301,10 +303,10 @@ class AnnouncementQueryRepositoryTest {
                 AnnouncementPublicationType.CORRECTION,
                 LocalDate.of(2026, 8, 4)
         ));
-        Announcement unconfirmed = persist(Announcement.createUnconfirmed("SH:1", "미확정 공고", AgencyCode.SH,
+        Announcement unconfirmed = persist(AnnouncementFixture.unconfirmed("SH:1", "미확정 공고", AgencyCode.SH,
                 LocalDate.of(2026, 8, 6), "https://example.com/sh/1"));
         entityManager.flush();
-        entityManager.createNativeQuery("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = :id")
+        entityManager.createNativeQuery("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = :id")
                 .setParameter("id", pendingCorrection.getId())
                 .executeUpdate();
         entityManager.clear();
@@ -998,30 +1000,18 @@ class AnnouncementQueryRepositoryTest {
             AnnouncementPublicationType publicationType,
             LocalDate postedDate
     ) {
-        return Announcement.create(
-                sourceIdentifier,
-                previousSourceIdentifier,
-                previousAnnouncement,
-                sourceIdentifier + " 공고",
-                publicationType,
-                RentalType.HAPPY_HOUSING,
-                RecruitmentType.NEW,
-                AgencyCode.LH,
-                postedDate,
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/" + sourceIdentifier,
-                null,
-                0L,
-                List.of(ReceptionPlace.create(
-                        "LH 청약센터",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
+                .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
+                .name(sourceIdentifier + " 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(postedDate)
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private Announcement createAnnouncement(
@@ -1030,30 +1020,17 @@ class AnnouncementQueryRepositoryTest {
             LocalDate applicationStartDate,
             LocalDate applicationEndDate
     ) {
-        return Announcement.create(
-                sourceIdentifier,
-                null,
-                null,
-                sourceIdentifier + " 공고",
-                AnnouncementPublicationType.ORIGINAL,
-                RentalType.HAPPY_HOUSING,
-                RecruitmentType.NEW,
-                AgencyCode.LH,
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/" + sourceIdentifier,
-                null,
-                0L,
-                List.of(ReceptionPlace.create(
-                        "LH 청약센터",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
+                .name(sourceIdentifier + " 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(postedDate)
+                .applicationPeriod(applicationStartDate, applicationEndDate)
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private Announcement createAnnouncement(
@@ -1067,58 +1044,35 @@ class AnnouncementQueryRepositoryTest {
             RecruitmentType recruitmentType,
             AgencyCode agencyCode
     ) {
-        return Announcement.create(
-                sourceIdentifier,
-                previousSourceIdentifier,
-                previousAnnouncement,
-                name,
-                publicationType,
-                rentalType,
-                recruitmentType,
-                agencyCode,
-                postedDate,
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/" + sourceIdentifier,
-                null,
-                0L,
-                List.of(ReceptionPlace.create(
-                        "LH 청약센터",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
+                .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
+                .name(name)
+                .supplyType(rentalType)
+                .recruitmentType(recruitmentType)
+                .provider(agencyCode)
+                .postedDate(postedDate)
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private Announcement closedAnnouncement(String sourceIdentifier, LocalDate applicationEndDate,
             LocalDate winnerAnnouncementDate) {
-        return Announcement.create(
-                sourceIdentifier,
-                null,
-                null,
-                sourceIdentifier + " 공고",
-                AnnouncementPublicationType.ORIGINAL,
-                RentalType.HAPPY_HOUSING,
-                RecruitmentType.NEW,
-                AgencyCode.LH,
-                applicationEndDate.minusDays(10),
-                applicationEndDate.minusDays(3),
-                applicationEndDate,
-                winnerAnnouncementDate,
-                "https://example.com/announcements/" + sourceIdentifier,
-                null,
-                0L,
-                List.of(ReceptionPlace.create(
-                        "LH 청약센터",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
+                .name(sourceIdentifier + " 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(applicationEndDate.minusDays(10))
+                .applicationPeriod(applicationEndDate.minusDays(3), applicationEndDate)
+                .winnerAnnouncementDate(winnerAnnouncementDate)
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private List<Long> ids(List<Announcement> announcements) {
@@ -1269,7 +1223,7 @@ class AnnouncementQueryRepositoryTest {
     private AnnouncementSearchCondition withRegionCodes(Set<String> regionCodes) {
         return new AnnouncementSearchCondition(
                 null,
-                regionCodes,
+                RegionCode.setOf(regionCodes),
                 null,
                 null,
                 null,
@@ -1319,7 +1273,7 @@ class AnnouncementQueryRepositoryTest {
         return HousingComplex.create(
                 "조회 단지",
                 sourceComplexIdentifier,
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         "1114010100100010000",
@@ -1330,7 +1284,7 @@ class AnnouncementQueryRepositoryTest {
                         new BigDecimal("126.9780")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "개별난방",
                 "아파트",
@@ -1343,7 +1297,7 @@ class AnnouncementQueryRepositoryTest {
     }
 
     private HousingType createHousingType(HousingComplex housingComplex) {
-        return HousingType.create(
+        return HousingTypeFixtures.create(
                 housingComplex,
                 "36A",
                 new BigDecimal("36.00"),

@@ -1,9 +1,8 @@
 package com.toadzip.backend.user.service;
 
-import com.toadzip.backend.admin.service.AdminAuthenticationAuditService;
 import com.toadzip.backend.global.exception.RequestTraceIdResolver;
-import com.toadzip.backend.notification.dto.NotificationDeviceBinding;
-import com.toadzip.backend.notification.service.NotificationPushDeviceService;
+import com.toadzip.backend.notification.device.dto.NotificationDeviceBinding;
+import com.toadzip.backend.notification.device.service.NotificationPushDeviceService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;

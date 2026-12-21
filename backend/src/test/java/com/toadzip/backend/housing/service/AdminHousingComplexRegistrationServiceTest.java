@@ -10,15 +10,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.BuildingType;
+import com.toadzip.backend.housing.domain.CorridorType;
+import com.toadzip.backend.housing.domain.HeatingType;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.AddressRequest;
-import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.BuildingType;
-import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.CorridorType;
-import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.HeatingType;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexCreateResponse;
-import com.toadzip.backend.housing.exception.InvalidRegionCodeException;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 import java.math.BigDecimal;
@@ -38,7 +38,8 @@ class AdminHousingComplexRegistrationServiceTest {
         AdminHousingComplexRegistrationService service = new AdminHousingComplexRegistrationService(
                 repository,
                 identifierGenerator,
-                (provinceCode, cityCountyDistrictCode) -> Optional.of("서울특별시 중구")
+                (provinceCode, cityCountyDistrictCode) -> Optional.of("서울특별시 중구"),
+                new DuplicateComplexCheck(repository)
         );
         HousingComplex saved = mock(HousingComplex.class);
         when(identifierGenerator.generate()).thenReturn(
@@ -61,8 +62,8 @@ class AdminHousingComplexRegistrationServiceTest {
                         "ADMIN_ENTRY-HOUSING-COMPLEX-123e4567-e89b-12d3-a456-426614174000",
                         housingComplex.getSourceComplexIdentifier()
                 ),
-                () -> assertEquals("HAPPY_HOUSING", housingComplex.getSupplyType()),
-                () -> assertEquals("LH", housingComplex.getProvider()),
+                () -> assertEquals(RentalType.HAPPY_HOUSING, housingComplex.getSupplyType()),
+                () -> assertEquals(AgencyCode.LH, housingComplex.getProvider()),
                 () -> assertEquals("INDIVIDUAL", housingComplex.getHeatingType()),
                 () -> assertEquals("APARTMENT", housingComplex.getHousingType()),
                 () -> assertEquals("STAIR", housingComplex.getCorridorType())
@@ -79,7 +80,8 @@ class AdminHousingComplexRegistrationServiceTest {
         AdminHousingComplexRegistrationService service = new AdminHousingComplexRegistrationService(
                 repository,
                 identifierGenerator,
-                regionCodeResolver
+                regionCodeResolver,
+                new DuplicateComplexCheck(repository)
         );
 
         assertThrows(InvalidRegionCodeException.class, () -> service.register(request()));

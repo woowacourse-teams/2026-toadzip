@@ -4,6 +4,7 @@ import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.search.dto.request.LocationSearchRequest;
 import com.toadzip.backend.search.dto.response.LocationSearchResponse;
 import com.toadzip.backend.search.service.LocationSearchService;
+import jakarta.validation.Valid;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,7 +23,7 @@ public class LocationSearchController {
     }
 
     @GetMapping
-    public ApiResponse<LocationSearchResponse> search(@ParameterObject @ModelAttribute LocationSearchRequest request) {
+    public ApiResponse<LocationSearchResponse> search(@Valid @ParameterObject @ModelAttribute LocationSearchRequest request) {
         return new ApiResponse<>(service.search(request));
     }
 }

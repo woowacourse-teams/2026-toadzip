@@ -1,5 +1,5 @@
 import type { Location } from 'react-router'
-import { explorerPagePath } from '../public-housing/navigation/detailLocation'
+import { explorerPagePath } from '../explorer-location/detailLocation'
 
 export function feedbackBackground(state: unknown): Location | null {
   if (!state || typeof state !== 'object' || !('feedbackBackground' in state)) return null

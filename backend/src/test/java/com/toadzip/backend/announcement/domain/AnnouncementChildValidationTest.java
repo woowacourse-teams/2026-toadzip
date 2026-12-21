@@ -3,12 +3,16 @@ package com.toadzip.backend.announcement.domain;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
+import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import java.util.List;
 
 class AnnouncementChildValidationTest {
 
@@ -55,7 +59,7 @@ class AnnouncementChildValidationTest {
     @Test
     void 일정_종료일시는_시작일시보다_빠를_수_없다() {
         assertThrows(
-                IllegalArgumentException.class,
+                AdminDataInvalidException.class,
                 () -> AnnouncementSchedule.create(
                         createAnnouncement(),
                         "접수",
@@ -121,23 +125,16 @@ class AnnouncementChildValidationTest {
     }
 
     private Announcement createAnnouncement() {
-        return Announcement.create(
-                "source-announcement-id",
-                null,
-                null,
-                "행복주택 모집공고",
-                "원공고",
-                "행복주택",
-                "신규모집",
-                "LH",
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/1",
-                null,
-                0L,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", "https://apply.lh.or.kr"))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-announcement-id")
+                .name("행복주택 모집공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/1")
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 }

@@ -1,7 +1,7 @@
 package com.toadzip.backend.ingest.pipeline.service;
 
 import com.toadzip.backend.ingest.collection.history.service.SourceCollectionRecoveryService;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,13 +22,13 @@ public class DataPipelineExecutionRecovery {
             "서버 실행이 중단되어 데이터 수집·정제 작업을 종료했습니다.";
     private static final Duration EXECUTION_LEASE_TIMEOUT = Duration.ofMinutes(2);
 
-    private final DataPipelineExecutionLock executionLock;
+    private final WriteOwnershipLock executionLock;
     private final DataPipelineExecutionStateService executionStateService;
     private final SourceCollectionRecoveryService collectionRecovery;
     private final Clock clock;
 
     /** 새 실행을 만들기 전에 잡은 잠금으로 복구한다. 중단 실행 복구가 실패하면 새 실행을 시작하지 않는다. */
-    void recoverBeforeStart(DataPipelineExecutionLock.Lease lease, Instant startedAt) {
+    void recoverBeforeStart(WriteOwnershipLock.Lease lease, Instant startedAt) {
         executionStateService.recoverInterruptedBefore(
                 startedAt.minus(EXECUTION_LEASE_TIMEOUT),
                 startedAt,

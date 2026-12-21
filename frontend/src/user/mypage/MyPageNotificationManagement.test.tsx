@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
-import { InterestContext } from '../../public-housing/interest/NotificationInterestContext'
+import { InterestContext } from '../../notifications/interest/NotificationInterestContext'
 import { NotificationPushContext } from '../../notifications/NotificationPushContext'
 import { NotificationInboxContext } from '../../notifications/NotificationInboxContext'
 import { notificationRepository } from '../../notifications/notificationRepository'

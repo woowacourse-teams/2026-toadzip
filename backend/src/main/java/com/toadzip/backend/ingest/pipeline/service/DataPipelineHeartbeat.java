@@ -1,9 +1,9 @@
 package com.toadzip.backend.ingest.pipeline.service;
 
-import com.toadzip.backend.ingest.pipeline.repository.IngestOwnershipLostException;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecution;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,7 +38,7 @@ public class DataPipelineHeartbeat {
         this.clock = clock;
     }
 
-    ScheduledFuture<?> schedule(DataPipelineExecution execution, DataPipelineExecutionLock.Lease lease) {
+    ScheduledFuture<?> schedule(DataPipelineExecution execution, WriteOwnershipLock.Lease lease) {
         long intervalSeconds = HEARTBEAT_INTERVAL.toSeconds();
         return heartbeatExecutor.scheduleWithFixedDelay(
                 () -> update(execution, lease),
@@ -48,12 +48,12 @@ public class DataPipelineHeartbeat {
         );
     }
 
-    private void update(DataPipelineExecution execution, DataPipelineExecutionLock.Lease lease) {
+    private void update(DataPipelineExecution execution, WriteOwnershipLock.Lease lease) {
         try (var ignored = IngestExecutionScope.open(lease)) {
             lease.verifyHeld();
             executionStateService.heartbeat(execution.getId(), Instant.now(clock));
         }
-        catch (IngestOwnershipLostException exception) {
+        catch (WriteOwnershipLostException exception) {
             failures.recordAtCurrentStep(execution.getExecutionId(), execution.getType(), exception.getMessage(),
                     DataPipelineFailureCause.TRANSIENT, null);
         }

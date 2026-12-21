@@ -96,18 +96,9 @@ export type LhAnnouncementQuality = {
   }
   amounts: LhQualityCoverage
   schedules: { total: number; reviewed: number; withApplicationSchedule: number }
-  supplyCollection: LhQualityCollectionCoverage
   detailCollection: LhQualityCollectionCoverage
   unlinkedLhLeaseCatalogCount: number
   unlinkedLhCandidates: readonly { panId: string; sourceKey: string; changedAt: string }[]
-  preservedSourceRequestCount: number
-  preservedReasons: Record<string, number>
-  heldRequests: readonly {
-    requestDescription: string
-    reason: string
-    lastOccurredAt: string
-    proposedFingerprint: string | null
-  }[]
 }
 
 export async function getLhAnnouncementQuality(): Promise<LhAnnouncementQuality> {
@@ -120,29 +111,9 @@ export async function getLhAnnouncementQuality(): Promise<LhAnnouncementQuality>
   return body
 }
 
-export async function applyVerifiedLhSupplyReplacement(panId: string, request: {
-  requestDescription: string
-  proposedFingerprint: string
-  evidenceUrl: string
-  reason: string
-}): Promise<void> {
-  const csrfToken = await requestCsrfToken()
-  const response = await fetch(
-    `${apiBaseUrl}/api/admin/ingest/lh/announcements/supplies/${encodeURIComponent(panId)}/verified-replacement`,
-    {
-      method: 'POST', credentials: 'include',
-      headers: { 'Content-Type': 'application/json', [csrfToken.headerName]: csrfToken.token },
-      body: JSON.stringify(request),
-    },
-  )
-  const body = await readJson(response)
-  if (!response.ok) throw apiError(response.status, body)
-}
-
 function isLhAnnouncementQuality(value: unknown): value is LhAnnouncementQuality {
   if (!isRecord(value) || !isRecord(value.connection) || !isRecord(value.amounts)
-    || !isRecord(value.schedules) || !isRecord(value.supplyCollection)
-    || !isRecord(value.detailCollection) || !Array.isArray(value.heldRequests)
+    || !isRecord(value.schedules) || !isRecord(value.detailCollection)
     || !Array.isArray(value.unlinkedLhCandidates)) return false
   const count = (input: unknown) => typeof input === 'number' && Number.isSafeInteger(input) && input >= 0
   const counts = (input: unknown) => isRecord(input) && Object.values(input).every(count)
@@ -155,30 +126,11 @@ function isLhAnnouncementQuality(value: unknown): value is LhAnnouncementQuality
     && count(value.amounts.total) && count(value.amounts.fulfilled)
     && count(value.schedules.total) && count(value.schedules.reviewed)
     && count(value.schedules.withApplicationSchedule)
-    && collectionCoverage(value.supplyCollection) && collectionCoverage(value.detailCollection)
-    && count(value.unlinkedLhLeaseCatalogCount) && count(value.preservedSourceRequestCount)
+    && collectionCoverage(value.detailCollection)
+    && count(value.unlinkedLhLeaseCatalogCount)
     && value.unlinkedLhCandidates.every((candidate) => isRecord(candidate)
       && typeof candidate.panId === 'string' && typeof candidate.sourceKey === 'string'
       && typeof candidate.changedAt === 'string')
-    && counts(value.preservedReasons)
-    && value.heldRequests.every((held) => isRecord(held)
-      && typeof held.requestDescription === 'string' && typeof held.reason === 'string'
-      && typeof held.lastOccurredAt === 'string'
-      && (held.proposedFingerprint === null || typeof held.proposedFingerprint === 'string'))
-}
-
-export type LocationSummaryImportReport = {
-  sourceFileName: string
-  textFileCount: number
-  scannedRowCount: number
-  targetRoadAddressCount: number
-  matchedRoadAddressCount: number
-  unmatchedRoadAddressCount: number
-  preparedRoadAddressCount: number
-  storedLocationCount: number
-  replacedRowCount: number
-  invalidatedMappingCandidateCount: number
-  provinceCodes: readonly string[]
 }
 
 type CsrfToken = {
@@ -200,7 +152,6 @@ export class DataPipelineApiError extends Error {
   }
 }
 
-export type LhRefreshSource = 'supplies' | 'details'
 export type ExternalDataCollectionReport = {
   operation: string
   storedRowCount: number
@@ -210,20 +161,6 @@ export type ExternalDataCollectionReport = {
   rateLimitedRequestCount: number
   successfulRequestCount: number
   selectionFailedRequestCount: number
-}
-
-export async function refreshLhAnnouncement(
-  source: LhRefreshSource, panId: string,
-): Promise<ExternalDataCollectionReport> {
-  const csrfToken = await requestCsrfToken()
-  const response = await fetch(
-    `${apiBaseUrl}/api/admin/ingest/lh/announcements/${source}/${encodeURIComponent(panId)}/refresh`,
-    { method: 'POST', credentials: 'include', headers: { [csrfToken.headerName]: csrfToken.token } },
-  )
-  const body = await readJson(response)
-  if (!response.ok) throw apiError(response.status, body)
-  if (!isExternalDataCollectionReport(body)) throw new Error('LH 재조회 응답 형식이 올바르지 않습니다.')
-  return body
 }
 
 export function isExternalDataCollectionReport(value: unknown): value is ExternalDataCollectionReport {
@@ -272,30 +209,6 @@ export async function getDataPipelineExecution(executionId: string): Promise<Dat
   return readExecutionResponse(response)
 }
 
-export async function uploadLocationSummary(
-  file: File,
-): Promise<LocationSummaryImportReport> {
-  const csrfToken = await requestCsrfToken()
-  const formData = new FormData()
-  formData.append('file', file)
-  const response = await fetch(`${apiBaseUrl}/api/admin/ingest/juso/location-summaries`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      [csrfToken.headerName]: csrfToken.token,
-    },
-    body: formData,
-  })
-  const body = await readJson(response)
-  if (!response.ok) {
-    throw apiError(response.status, body)
-  }
-  if (!isLocationSummaryImportReport(body)) {
-    throw new Error('위치정보요약DB 적재 응답 형식이 올바르지 않습니다.')
-  }
-  return body
-}
-
 async function requestCsrfToken(): Promise<CsrfToken> {
   const response = await fetch(`${apiBaseUrl}/api/admin/auth/csrf`, {
     credentials: 'include',
@@ -308,185 +221,6 @@ async function requestCsrfToken(): Promise<CsrfToken> {
     throw new Error('CSRF 토큰 응답 형식이 올바르지 않습니다.')
   }
   return body
-}
-
-export const initialRegistrationStatuses = ['EXISTING', 'LOCATION_REQUIRED', 'INFORMATION_REQUIRED', 'READY', 'FAILED', 'COMPLETED'] as const
-export type InitialRegistrationStatus = typeof initialRegistrationStatuses[number]
-export type InitialRegistrationTarget = {
-  sourceComplexIdentifier: string; name: string | null; roadAddress: string | null
-  status: InitialRegistrationStatus; detail: string; housingComplexId: number | null; checkedAt: string
-  location?: PreparedLocation | null
-}
-
-export const locationFailureReasons = ['INVALID_ADDRESS', 'ADDRESS_NOT_FOUND', 'COORDINATE_NOT_FOUND', 'COORDINATE_CONVERSION_ERROR'] as const
-export type LocationFailureReason = typeof locationFailureReasons[number]
-export type PreparedLocation = {
-  address: string | null; latitude: number | null; longitude: number | null; origin: 'ZIP' | 'ADMIN' | null
-  failure: LocationFailureReason | null; checkedAt: string; checkedBy: string | null
-}
-export type LocationPreparationResponse = {
-  counts: Record<LocationFailureReason | 'READY', number>; targets: InitialRegistrationTarget[]
-  totalElements: number; page: number; totalPages: number
-}
-
-export async function getLocationPreparation(page: number): Promise<LocationPreparationResponse> {
-  const response = await fetch(`${apiBaseUrl}${initialRegistrationPath}/locations?page=${page}&size=20`, { credentials: 'include' })
-  const body = await readJson(response)
-  if (!response.ok) throw apiError(response.status, body)
-  const counts = isRecord(body) ? body.counts : null
-  if (!isRecord(body) || !isRecord(counts) || !['READY', ...locationFailureReasons].every(reason => isCount(counts[reason]))
-    || !isCount(body.totalElements) || !isCount(body.page) || !isCount(body.totalPages)
-    || !Array.isArray(body.targets) || !body.targets.every(target => isInitialRegistrationTarget(target)
-      && target.location != null && isPreparedLocation(target.location))) {
-    throw new Error('주소·좌표 준비 응답 형식이 올바르지 않습니다.')
-  }
-  return body as LocationPreparationResponse
-}
-
-export async function supplementInitialRegistrationLocation(sourceComplexIdentifier: string,
-  address: string, latitude: number, longitude: number): Promise<void> {
-  const token = await requestCsrfToken()
-  const response = await fetch(`${apiBaseUrl}${initialRegistrationPath}/locations`, {
-    method: 'POST', credentials: 'include',
-    headers: { 'Content-Type': 'application/json', [token.headerName]: token.token },
-    body: JSON.stringify({ sourceComplexIdentifier, address, latitude, longitude }),
-  })
-  if (!response.ok) throw apiError(response.status, await readJson(response))
-}
-
-function isPreparedLocation(value: unknown): value is PreparedLocation {
-  if (!isRecord(value) || typeof value.checkedAt !== 'string' || !Number.isFinite(Date.parse(value.checkedAt))
-    || !(value.checkedBy === null || typeof value.checkedBy === 'string')) return false
-  if (locationFailureReasons.some(reason => reason === value.failure)) {
-    return value.address === null && value.latitude === null && value.longitude === null && value.origin === null
-  }
-  return value.failure === null && typeof value.address === 'string' && value.address.trim().length > 0
-    && typeof value.latitude === 'number' && Number.isFinite(value.latitude) && Math.abs(value.latitude) <= 90
-    && typeof value.longitude === 'number' && Number.isFinite(value.longitude) && Math.abs(value.longitude) <= 180
-    && (value.origin === 'ZIP' || value.origin === 'ADMIN')
-}
-export type InitialRegistrationResponse = {
-  counts: Record<InitialRegistrationStatus, number>; targets: InitialRegistrationTarget[]
-  totalElements: number; page: number; totalPages: number
-}
-const initialRegistrationPath = '/api/admin/ingest/myhome/initial-registration'
-
-export type InitialRegistrationRunResponse = {
-  counts: Record<InitialRegistrationStatus, number>; targetCount: number; uniqueAddressCount: number
-}
-
-export async function registerReadyComplexes(): Promise<DataPipelineExecution> {
-  const token = await requestCsrfToken()
-  const response = await fetch(`${apiBaseUrl}${initialRegistrationPath}/register`, {
-    method: 'POST', credentials: 'include', headers: { [token.headerName]: token.token },
-  })
-  return readExecutionResponse(response)
-}
-
-export async function retryInitialRegistration(sourceComplexIdentifiers: string[]): Promise<DataPipelineExecution> {
-  const token = await requestCsrfToken()
-  const response = await fetch(`${apiBaseUrl}${initialRegistrationPath}/retry`, {
-    method: 'POST', credentials: 'include',
-    headers: { 'Content-Type': 'application/json', [token.headerName]: token.token },
-    body: JSON.stringify({ sourceComplexIdentifiers }),
-  })
-  return readExecutionResponse(response)
-}
-
-export type RegistrationInformation = {
-  fingerprint: string; complexName: string | null
-  housingTypes: { sourceKey: string; name: string | null; exclusiveArea: number | null }[]
-  supplement: { complexName: string | null; housingTypeNames: Record<string, string>; evidence: string
-    checkedBy: string; checkedAt: string; current: boolean } | null
-}
-export type RegistrationFailures = {
-  failures: { detail: string; failedAt: string; actor: string | null; executionId: string | null }[]
-  totalElements: number; totalPages: number
-}
-
-export async function getRegistrationInformation(sourceComplexIdentifier: string): Promise<RegistrationInformation> {
-  const query = new URLSearchParams({ sourceComplexIdentifier })
-  const response = await fetch(`${apiBaseUrl}${initialRegistrationPath}/information?${query}`, { credentials: 'include' })
-  const body = await readJson(response)
-  if (!response.ok) throw apiError(response.status, body)
-  if (!isRecord(body) || typeof body.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(body.fingerprint)
-    || !(body.complexName === null || typeof body.complexName === 'string')
-    || !Array.isArray(body.housingTypes) || !body.housingTypes.every(row => isRecord(row)
-      && typeof row.sourceKey === 'string' && (row.name === null || typeof row.name === 'string')
-      && (row.exclusiveArea === null || typeof row.exclusiveArea === 'number' && Number.isFinite(row.exclusiveArea)))
-    || !(body.supplement === null || isRegistrationSupplement(body.supplement))) {
-    throw new Error('등록 정보 보완 응답 형식이 올바르지 않습니다.')
-  }
-  return body as RegistrationInformation
-}
-
-function isRegistrationSupplement(value: unknown): boolean {
-  return isRecord(value) && (value.complexName === null || typeof value.complexName === 'string')
-    && isRecord(value.housingTypeNames) && Object.values(value.housingTypeNames).every(name => typeof name === 'string')
-    && typeof value.evidence === 'string' && typeof value.checkedBy === 'string'
-    && typeof value.checkedAt === 'string' && Number.isFinite(Date.parse(value.checkedAt)) && typeof value.current === 'boolean'
-}
-
-export async function supplementRegistrationInformation(request: {
-  sourceComplexIdentifier: string; fingerprint: string; complexName: string | null
-  housingTypeNames: Record<string, string>; evidence: string
-}): Promise<void> {
-  const token = await requestCsrfToken()
-  const response = await fetch(`${apiBaseUrl}${initialRegistrationPath}/information`, {
-    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', [token.headerName]: token.token },
-    body: JSON.stringify(request),
-  })
-  if (!response.ok) throw apiError(response.status, await readJson(response))
-}
-
-export async function getRegistrationFailures(sourceComplexIdentifier: string, page: number): Promise<RegistrationFailures> {
-  const query = new URLSearchParams({ sourceComplexIdentifier, page: String(page) })
-  const response = await fetch(`${apiBaseUrl}${initialRegistrationPath}/failures?${query}`, { credentials: 'include' })
-  const body = await readJson(response)
-  if (!response.ok) throw apiError(response.status, body)
-  if (!isRecord(body) || !isCount(body.totalElements) || !isCount(body.totalPages)
-    || !Array.isArray(body.failures) || !body.failures.every(value => isRecord(value)
-      && typeof value.detail === 'string' && typeof value.failedAt === 'string' && Number.isFinite(Date.parse(value.failedAt))
-      && (value.actor === null || typeof value.actor === 'string')
-      && (value.executionId === null || typeof value.executionId === 'string'))) {
-    throw new Error('등록 실패 이력 응답 형식이 올바르지 않습니다.')
-  }
-  return body as RegistrationFailures
-}
-
-export async function getInitialRegistration(status: InitialRegistrationStatus | '', page: number, size: number): Promise<InitialRegistrationResponse> {
-  const query = new URLSearchParams({ page: String(page), size: String(size) })
-  if (status) query.set('status', status)
-  const response = await fetch(`${apiBaseUrl}${initialRegistrationPath}?${query}`, { credentials: 'include' })
-  const body = await readJson(response)
-  if (!response.ok) throw apiError(response.status, body)
-  const counts = isRecord(body) ? body.counts : null
-  if (!isRecord(body) || !isRecord(counts) || !initialRegistrationStatuses.every(status => isCount(counts[status]))
-    || !isCount(body.totalElements) || !isCount(body.page) || !isCount(body.totalPages)
-    || !Array.isArray(body.targets) || !body.targets.every(isInitialRegistrationTarget)) {
-    throw new Error('단지 등록 현황 응답 형식이 올바르지 않습니다.')
-  }
-  return body as InitialRegistrationResponse
-}
-
-export async function refreshInitialRegistration(): Promise<void> {
-  const token = await requestCsrfToken()
-  const response = await fetch(`${apiBaseUrl}${initialRegistrationPath}/refresh`, {
-    method: 'POST', credentials: 'include', headers: { [token.headerName]: token.token },
-  })
-  if (!response.ok) throw apiError(response.status, await readJson(response))
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
-function isInitialRegistrationTarget(value: unknown): value is InitialRegistrationTarget {
-  return isRecord(value) && typeof value.sourceComplexIdentifier === 'string'
-    && (value.name === null || typeof value.name === 'string') && (value.roadAddress === null || typeof value.roadAddress === 'string')
-    && initialRegistrationStatuses.some(status => status === value.status) && typeof value.detail === 'string'
-    && (value.housingComplexId === null || isCount(value.housingComplexId))
-    && typeof value.checkedAt === 'string' && Number.isFinite(Date.parse(value.checkedAt))
-    && (value.location === undefined || value.location === null || isPreparedLocation(value.location))
 }
 
 async function readExecutionResponse(response: Response): Promise<DataPipelineExecution> {
@@ -589,23 +323,6 @@ function isCsrfToken(value: unknown): value is CsrfToken {
     && typeof value.headerName === 'string'
 }
 
-function isLocationSummaryImportReport(value: unknown): value is LocationSummaryImportReport {
-  if (!isRecord(value) || !Array.isArray(value.provinceCodes)) {
-    return false
-  }
-  return typeof value.sourceFileName === 'string'
-    && typeof value.textFileCount === 'number'
-    && typeof value.scannedRowCount === 'number'
-    && typeof value.targetRoadAddressCount === 'number'
-    && typeof value.matchedRoadAddressCount === 'number'
-    && typeof value.unmatchedRoadAddressCount === 'number'
-    && isCount(value.preparedRoadAddressCount)
-    && typeof value.storedLocationCount === 'number'
-    && typeof value.replacedRowCount === 'number'
-    && typeof value.invalidatedMappingCandidateCount === 'number'
-    && value.provinceCodes.every((provinceCode) => typeof provinceCode === 'string')
-}
-
 function isDataPipelineType(value: unknown): value is DataPipelineType {
   return value === 'COMPLEX_REGISTRATION' || value === 'COMPLEX_COLLECTION'
     || value === 'COMPLEX_REFINEMENT'
@@ -663,15 +380,10 @@ export async function stopDataPipeline(executionId: string): Promise<DataPipelin
 }
 
 export const failureCategories = {
-  collection: { label: '외부 API 수집', path: 'external-data-failures' },
-  complex: { label: '단지 정제', path: 'myhome/complex-mappings/failures' },
-  announcement: { label: '공고 정제', path: 'myhome/announcement-mappings/failures' },
-  enrichment: { label: 'LH 공고 보강', path: 'lh/announcement-enrichments/failures' },
-  // LH·SH·GH 공고 정제 실패는 실패 검토 API로만 읽는다.
-  refinement: { label: '기관 공고 정제', path: null },
+  collection: { label: '외부 API 수집' },
+  refinement: { label: '기관 공고 정제' },
 } as const
 export type FailureCategory = keyof typeof failureCategories
-type ListedFailureCategory = Exclude<FailureCategory, 'refinement'>
 export type IngestFailure = {
   target: string
   sourceKey: string
@@ -683,46 +395,6 @@ export type IngestFailure = {
   executionId: string | null
   source: string | null
   raw: Record<string, unknown>
-}
-
-export async function getIngestFailures(
-  category: ListedFailureCategory, history: boolean, page: number,
-): Promise<readonly IngestFailure[]> {
-  const needsPageSuffix = !history && category !== 'collection'
-  const suffix = history ? '/history' : needsPageSuffix ? '/page' : ''
-  const response = await fetch(
-    `${apiBaseUrl}/api/admin/ingest/${failureCategories[category].path}${suffix}?page=${page}&size=20`,
-    { credentials: 'include' },
-  )
-  const body = await readJson(response)
-  if (!response.ok) throw apiError(response.status, body)
-  if (!Array.isArray(body)) throw new Error('실패 목록 응답 형식이 올바르지 않습니다.')
-  return body.map(parseIngestFailure)
-}
-
-function parseIngestFailure(value: unknown): IngestFailure {
-  if (!isRecord(value) || typeof value.reason !== 'string'
-    || typeof value.status !== 'string' || typeof value.occurredAt !== 'string'
-    || (typeof value.sourceKey !== 'string' && typeof value.requestDescription !== 'string')) {
-    throw new Error('실패 항목 응답 형식이 올바르지 않습니다.')
-  }
-  const text = (key: string) => typeof value[key] === 'string' ? value[key] : null
-  const target = text('complexName') ?? text('sourceComplexIdentifier')
-    ?? text('sourceAnnouncementIdentifier') ?? text('requestDescription') ?? text('sourceKey') ?? '식별자 없음'
-  const serial = typeof value.sourceHouseSerialNumber === 'number'
-    ? ` · 공급행 ${value.sourceHouseSerialNumber}` : ''
-  return {
-    target: target + serial,
-    sourceKey: text('sourceKey') ?? text('requestDescription') ?? '',
-    reason: text('errorType') ?? value.reason,
-    detail: text('detail') ?? value.reason,
-    status: value.status,
-    occurredAt: text('lastOccurredAt') ?? value.occurredAt,
-    occurrenceCount: typeof value.occurrenceCount === 'number' ? value.occurrenceCount : 1,
-    executionId: text('lastExecutionId'),
-    source: text('source'),
-    raw: value,
-  }
 }
 
 export async function getPipelineHistory(page: number, domain?: 'complex' | 'announcement'): Promise<DataPipelineExecution[]> {

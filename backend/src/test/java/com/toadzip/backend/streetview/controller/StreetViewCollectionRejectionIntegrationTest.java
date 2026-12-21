@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.streetview.exception.StreetViewCollectionException.Reason;
 import com.toadzip.backend.streetview.exception.StreetViewCollectionException;
 import com.toadzip.backend.streetview.service.StreetViewAttemptTracker;
@@ -17,24 +18,18 @@ import com.toadzip.backend.streetview.service.StreetViewEventAdmission;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class StreetViewCollectionRejectionIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcClient jdbc;
-    @MockitoSpyBean private StreetViewEventAdmission admission;
-    @MockitoSpyBean private StreetViewAttemptTracker attempts;
+    @Autowired private StreetViewEventAdmission admission;
+    @Autowired private StreetViewAttemptTracker attempts;
 
     @Test
     void 요청_제한은_본문과_DB조회_이전에_429로_응답하고_다른_API에_영향을_주지_않는다() throws Exception {

@@ -1,6 +1,9 @@
 package com.toadzip.backend.housing.dto.request;
 
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.BuildingType;
+import com.toadzip.backend.housing.domain.CorridorType;
+import com.toadzip.backend.housing.domain.HeatingType;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
@@ -42,26 +45,6 @@ public record AdminHousingComplexCreateRequest(
         @PositiveOrZero(message = "0 이상이어야 합니다.")
         Integer moveOutCountLastYear
 ) {
-
-    public enum HeatingType {
-        INDIVIDUAL,
-        CENTRAL,
-        DISTRICT,
-        ETC
-    }
-
-    public enum BuildingType {
-        APARTMENT,
-        OFFICETEL,
-        ETC
-    }
-
-    public enum CorridorType {
-        STAIR,
-        CORRIDOR,
-        MIXED,
-        UNKNOWN
-    }
 
     public record AddressRequest(
             @NotBlank(message = "필수 값입니다.")

@@ -1,7 +1,7 @@
 package com.toadzip.backend.announcement.service;
 
-import com.toadzip.backend.announcement.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementCursorException;
+import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 @Component
-public class AnnouncementCursorCodec {
+class AnnouncementCursorCodec {
 
     private static final Pattern DATE_PATTERN = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
     private static final Pattern POSITIVE_ID_PATTERN = Pattern.compile("[1-9]\\d*");
@@ -21,7 +21,7 @@ public class AnnouncementCursorCodec {
 
     public String encode(LocalDate postedDate, long id, AnnouncementSort sort) {
         validateCursorValues(postedDate, id);
-        String payload = version(sort) + "|" + postedDate + "|" + id;
+        String payload = sort.legacyCursorVersion() + "|" + postedDate + "|" + id;
         return encodePayload(payload.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -50,7 +50,7 @@ public class AnnouncementCursorCodec {
         if (priority < 0 || priority > 3) {
             throw invalidCursor();
         }
-        String payload = orderedVersion(sort) + "|" + asOf + "|" + priority + "|" + sortDate
+        String payload = sort.cursorVersion() + "|" + asOf + "|" + priority + "|" + sortDate
                 + "|" + postedDate + "|" + id;
         return encodePayload(payload.getBytes(StandardCharsets.UTF_8));
     }
@@ -61,7 +61,7 @@ public class AnnouncementCursorCodec {
 
     public DeadlineCursor decodeDeadline(String encodedCursor, AnnouncementSort sort) {
         String[] parts = decodePayload(encodedCursor).split("\\|", -1);
-        if (parts.length != 6 || !orderedVersion(sort).equals(parts[0]) || !parts[2].matches("[0-3]")
+        if (parts.length != 6 || !sort.cursorVersion().equals(parts[0]) || !parts[2].matches("[0-3]")
                 || !DATE_PATTERN.matcher(parts[1]).matches() || !DATE_PATTERN.matcher(parts[3]).matches()
                 || !DATE_PATTERN.matcher(parts[4]).matches() || !POSITIVE_ID_PATTERN.matcher(parts[5]).matches()) {
             throw invalidCursor();
@@ -89,32 +89,12 @@ public class AnnouncementCursorCodec {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(payload);
     }
 
-    private String version(AnnouncementSort sort) {
-        return switch (sort) {
-            case LATEST -> "v1";
-            case LATEST_ASC -> "v1-asc";
-            case DEADLINE -> "v2";
-            case DEADLINE_DESC -> "v2-desc";
-            case CLOSED_RECENT -> "v1-closed";
-        };
-    }
-
     public boolean isLegacyLatestCursor(String cursor, AnnouncementSort sort) {
-        return decodePayload(cursor).startsWith(version(sort) + "|");
-    }
-
-    private String orderedVersion(AnnouncementSort sort) {
-        return switch (sort) {
-            case LATEST -> "v3";
-            case LATEST_ASC -> "v3-asc";
-            case DEADLINE -> "v2";
-            case DEADLINE_DESC -> "v2-desc";
-            case CLOSED_RECENT -> "v4-closed";
-        };
+        return decodePayload(cursor).startsWith(sort.legacyCursorVersion() + "|");
     }
 
     private void validateParts(String[] parts, AnnouncementSort sort) {
-        if (parts.length != 3 || !version(sort).equals(parts[0])) {
+        if (parts.length != 3 || !sort.legacyCursorVersion().equals(parts[0])) {
             throw invalidCursor();
         }
         if (!DATE_PATTERN.matcher(parts[1]).matches() || !POSITIVE_ID_PATTERN.matcher(parts[2]).matches()) {

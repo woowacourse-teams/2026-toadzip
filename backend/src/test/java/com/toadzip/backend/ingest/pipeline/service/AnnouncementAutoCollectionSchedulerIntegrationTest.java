@@ -5,7 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
-import com.toadzip.backend.announcement.service.AutoRunSettingService;
+import com.toadzip.backend.correction.automation.service.AutoRunSettingService;
+import com.toadzip.backend.global.config.AutomationEnabledIntegrationTest;
 import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
@@ -18,8 +19,8 @@ import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecution;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineFailureCause;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -37,20 +38,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(properties = {
-        "ingest.service-key=test-service-key",
-        "announcement.auto-run.enabled=true",
-        "ingest.auto-collection.initial-delay=PT24H",
-        "ingest.auto-collection.interval=PT1H"
-})
-@ActiveProfiles("test")
+@AutomationEnabledIntegrationTest
 class AnnouncementAutoCollectionSchedulerIntegrationTest {
 
     private static final DateTimeFormatter CATALOG_DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
@@ -58,16 +51,16 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
     @Autowired private AnnouncementAutoCollectionScheduler scheduler;
     @Autowired private AutoRunSettingService settings;
     @Autowired private DataPipelineExecutionRepository executions;
-    @Autowired private DataPipelineExecutionLock executionLock;
+    @Autowired private WriteOwnershipLock executionLock;
     @Autowired private LhCatalogStorageFixtures catalog;
     @Autowired private MeterRegistry meters;
     @Autowired private JdbcClient jdbc;
-    @MockitoBean(name = "dataPipelineExecutor") private Executor executor;
-    @MockitoBean private LhAnnouncementCatalogCollectionService catalogCollection;
-    @MockitoBean private LhAnnouncementQueryApiRepository lhApi;
+    @Autowired @Qualifier("dataPipelineExecutor") private Executor executor;
+    @Autowired private LhAnnouncementCatalogCollectionService catalogCollection;
+    @Autowired private LhAnnouncementQueryApiRepository lhApi;
 
     private final AtomicReference<Runnable> task = new AtomicReference<>();
-    private final Set<String> suppliedPanIds = ConcurrentHashMap.newKeySet();
+    private final Set<String> detailedPanIds = ConcurrentHashMap.newKeySet();
 
     @BeforeEach
     void setUp() {
@@ -81,21 +74,17 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
             return null;
         }).when(executor).execute(any());
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
-        when(catalogCollection.collect()).thenAnswer(invocation -> {
+        doAnswer(invocation -> {
             catalog.store(List.of(entry("P-OPEN", today.plusDays(10)), entry("P-JUST-CLOSED", today.minusDays(2)),
                     entry("P-ENDED", today.minusDays(10))));
             return new ExternalDataCollectionReport("lh-announcement-catalog", 3, 0, 3);
-        });
-        when(lhApi.supply(any())).thenAnswer(invocation -> {
-            suppliedPanIds.add(invocation.<LhAnnouncementQuery>getArgument(0).panId());
+        }).when(catalogCollection).collect();
+        when(lhApi.detail(any())).thenAnswer(invocation -> {
+            detailedPanIds.add(invocation.<LhAnnouncementQuery>getArgument(0).panId());
             return json("""
-                    [{"resHeader":[{"SS_CODE":"Y"}]},{"dsList01":[{"SBD_LGO_NM":"LH 단지","HTY_NNA":"59A",
-                      "DDO_AR":"59.9800","SPL_AR":"80.0000","HSH_CNT":"100","NOW_HSH_CNT":"10"}]}]
+                    [{"resHeader":[{"SS_CODE":"Y"}]},{"dsSbd":[{"LCC_NT_NM":"LH 단지","HSH_CNT":"100"}]}]
                     """);
         });
-        when(lhApi.detail(any())).thenReturn(json("""
-                [{"resHeader":[{"SS_CODE":"Y"}]},{"dsSbd":[{"LCC_NT_NM":"LH 단지","HSH_CNT":"100"}]}]
-                """));
     }
 
     /** 같은 DB를 쓰는 다른 테스트 컨텍스트가 환경 변수 기본값을 읽도록 행을 남기지 않는다. */
@@ -144,7 +133,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
         assertThat(started.getScheduledAt()).isNotNull();
         assertThat(started.getCollectionScope().name()).isEqualTo("INCREMENTAL");
         task.get().run();
-        assertThat(suppliedPanIds).containsExactlyInAnyOrder("P-OPEN", "P-JUST-CLOSED");
+        assertThat(detailedPanIds).containsExactlyInAnyOrder("P-OPEN", "P-JUST-CLOSED");
         assertThat(latest(DataPipelineType.ANNOUNCEMENT_SYNC).getStatus().isSuccessful()).isTrue();
     }
 
@@ -157,7 +146,7 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
 
         assertThat(latest(DataPipelineType.ANNOUNCEMENT_SYNC).getCollectionScope().name()).isEqualTo("FULL");
         task.get().run();
-        assertThat(suppliedPanIds).containsExactlyInAnyOrder("P-OPEN", "P-JUST-CLOSED", "P-ENDED");
+        assertThat(detailedPanIds).containsExactlyInAnyOrder("P-OPEN", "P-JUST-CLOSED", "P-ENDED");
     }
 
     @Test

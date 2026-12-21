@@ -1,6 +1,6 @@
 """공급 단계 모델이 공급표 모양(주택형·공급대상·수량 칸·금액 칸)으로 답하면 쪽 표와 대조해 공급표가 되는 규칙."""
 
-from ai_worker import pages
+from ai_worker import checks, pages
 from conftest import model_supply, readable
 from test_supply_assembly import table_pages
 
@@ -42,7 +42,7 @@ def test_each_cell_of_a_housing_type_is_one_target_cell_with_its_label_and_condi
 
 def test_a_count_of_one_cell_stays_its_own_and_a_merged_count_of_several_targets_is_one_quota_of_them():
     # 청년·신혼부부가 세로 병합된 당첨자 칸 하나(30)와 예비자 칸 하나(20)를 함께 쓰고, 고령자는 자기 칸(2)이 있다.
-    # 모집수(WINNER)는 당첨자와 예비자의 합이다.
+    # 모집수(WINNER)는 당첨자 수이고 예비자는 따로다.
     selected = table_pages([["단지명", "주택형", "공급대상", "당첨자 수", "예비자"],
                             ["Test", "24A", "청년", "30", "20"],
                             [None, None, "신혼부부", None, None],
@@ -51,13 +51,13 @@ def test_a_count_of_one_cell_stays_its_own_and_a_merged_count_of_several_targets
 
     result = model_supply(selected, answer(
         [housing_type("h1", "24A", ["P4:T1:R2", "P4:T1:R3", "P4:T1:R4"], "t1", "t3", "t2")], targets,
-        [{"kind": "WINNER", "count": 50, "members": [["h1", "t1"], ["h1", "t3"]], "rowIds": ["P4:T1:R2"]},
+        [{"kind": "WINNER", "count": 30, "members": [["h1", "t1"], ["h1", "t3"]], "rowIds": ["P4:T1:R2"]},
          {"kind": "WINNER", "count": 2, "members": [["h1", "t2"]], "rowIds": ["P4:T1:R4"]},
          {"kind": "RESERVE", "count": 20, "members": [["h1", "t1"], ["h1", "t3"]], "rowIds": ["P4:T1:R2"]}]))
 
     # 수는 한 번만 싣는다. 대상마다 복제하지 않는다.
     assert readable(result.sheet)["quotas"] == [
-        ("WINNER", 50, ["24A/청년", "24A/신혼부부"]),
+        ("WINNER", 30, ["24A/청년", "24A/신혼부부"]),
         ("RESERVE", 20, ["24A/청년", "24A/신혼부부"]),
         ("WINNER", 2, ["24A/고령자"])]
 
@@ -143,6 +143,8 @@ def test_a_member_naming_nothing_in_the_answer_is_dropped_with_a_warning():
         "공급 단계 응답 quotas[1]의 멤버 ['h8']가 가리키는 주택형·공급대상이 없어 그 멤버를 뺐습니다.",
         "공급 단계 응답 quotas[1]의 종류(kind)나 멤버를 읽지 못해 그 수량을 뺐습니다.",
         "공급 단계 응답 quotas[2]의 종류(kind)나 멤버를 읽지 못해 그 수량을 뺐습니다."]
+    # 모델 답을 읽지 못해 주택형·수량을 뺐으니 모집 수가 빠졌을 수 있어 자동 공개를 보류한다.
+    assert all(checks.holds_publication(warning) for warning in result.warnings[:5])
 
 
 def test_a_housing_type_without_targets_is_one_everyone_cell_and_keeps_its_count():

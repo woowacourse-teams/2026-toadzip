@@ -11,7 +11,8 @@ supply_assembly.assemble이 같은 검산을 거쳐 관리자 계약으로 조�
 import re
 from dataclasses import dataclass, field
 
-from ai_worker.supply_assembly import Draft, DraftCell, SharedCount
+from ai_worker.checks import PdfDefect
+from ai_worker.supply_assembly import Draft, DraftCell, SharedCount, reserve_only_table
 from ai_worker.tables import (SupplyTable, increase_limit, source_row_id, supply_type_qualifier, table_column_headers,
                               with_supply_type_qualifier)
 
@@ -78,8 +79,31 @@ class Grouped:
     count_columns: list[tuple[SupplyTable, int, dict[str, int]]]
 
 
+def tables_titled_apart(tables: list[SupplyTable]) -> list[SupplyTable]:
+    """단지명 열 없이 서로 다른 제목 아래 놓인 수량표(제 머리글에서 주택형·수량 열을 읽은 확실한 공급표)가 둘 이상이면, 표 위 글로
+    단지를 가려야 할 표(단지명 열 없이 제 머리글에서 주택형과 수량·면적·금액 열을 읽은 확실한 공급표)를 돌려준다. 아니면 빈 목록이다.
+    단지마다 표를 따로 두고 단지·블록 이름을 표 위 제목에 적은 공고의 모양이다(부천시 행복주택 5개 단지, 광주선운2 A-1·A-3블록).
+    제목이 단지 이름인지는 코드가 알 수 없다. 그래서 코드는 이런 표를 한 단지로 묶지 않고(group), 공급 단계 모델에는 이 표들의
+    표 위 글을 함께 준다(stage_prompts). 같은 제목 아래의 수량표와, 머리글 없이 앞 표의 열 역할을 물려받은 표(다음 쪽에 이어진 표는
+    표 위 글이 쪽 머리말·안내 문장이다)는 서로 다른 제목으로 세지 않는다.
+    주택형 행에 단지명 칸이 있는 확실한 공급표가 하나라도 있는 공고는 아니다. 수량표는 제목 아래 따로 두고 임대조건표에는 단지명
+    칸을 둔 공고(대구 수목원 호정포레스트)는 그 칸이 단지를 가린다. 표 위 글까지 주면 모델이 제목 표기(대구대곡 수목원 호정포레스트)를
+    써서 칸의 표기(수목원 호정포레스트)와 어긋나 단지명이 비워진다. 주택형 열이 없는 단지 총괄표(단지명·위치·세대수)는 주택형 행의
+    단지를 가리지 못하므로 세지 않는다."""
+    if any(not table.ambiguous and "complexName" in table.columns and "housingType" in table.columns for table in tables):
+        return []
+    unnamed = [table for table in tables if table.title and table.header_found and not table.ambiguous
+               and "housingType" in table.columns and "complexName" not in table.columns]
+    if len({table.title for table in unnamed if any(name in table.columns for name in _COUNT_FIELDS)}) < 2:
+        return []
+    return [table for table in unnamed
+            if any(name in table.columns for name in (*_COUNT_FIELDS, *_AREA_FIELDS, *_RENT_FIELDS))]
+
+
 def group(tables: list[SupplyTable], row_values: dict[str, dict[str, str]],
           tableless_pages: list[int]) -> Grouped | None:
+    if tables_titled_apart(tables):
+        return None  # 같은 이름의 주택형이 단지마다 있을 수 있다. 표 위 글을 읽는 모델 단계로 넘긴다.
     quantity_tables, rental_tables = [], []
     for table in tables:
         columns = table.columns
@@ -141,11 +165,12 @@ def group(tables: list[SupplyTable], row_values: dict[str, dict[str, str]],
 
     quantity_pages = {table.page for table in quantity_tables}
     supply_pages = {table.page for table in tables}
-    warnings = [
-        f"원본 {page}쪽의 공급표를 표로 읽지 못해 공급행이 빠졌을 수 있습니다. 원본을 확인해 주세요."
+    # 공급행이나 임대조건이 빠졌을 수 있다는 PDF 판독 문제라 자동 공개를 보류한다(checks.PdfDefect).
+    warnings: list[str] = [
+        PdfDefect(f"원본 {page}쪽의 공급표를 표로 읽지 못해 공급행이 빠졌을 수 있습니다. 원본을 확인해 주세요.")
         for page in tableless_pages if page - 1 in quantity_pages and page not in supply_pages
     ]
-    warnings += [f"원본 {page}쪽 임대조건 행을 공급행과 잇지 못했습니다. 원본을 확인해 주세요."
+    warnings += [PdfDefect(f"원본 {page}쪽 임대조건 행을 공급행과 잇지 못했습니다. 원본을 확인해 주세요.")
                  for page in _unique(unmatched_pages)]
     # 전환보증금 열이 전환 뒤 총액이면 대상마다 미확인을 쌓으면 다른 미확인이 묻힌다. 표 단위로 한 줄만 알린다(사용자 결정).
     total_pages = sorted({row.table.page for row in [*quantities, *rentals]
@@ -202,12 +227,12 @@ def _assign_counts(quantities: list[_SourceRow], rows: list[DraftCell],
                 for index in indexes:
                     rows[index].unresolved.append((field_name, reason))
                 continue
-            if field_name == "supplyHouseholdCount":
-                count = _with_reserves(count, origin, members, quantities)
-                if count is None:
-                    for index in indexes:
-                        rows[index].unresolved.append((field_name, "당첨자 칸과 예비자 칸이 덮는 행이 달라 모집수를 정하지 못함"))
-                    continue
+            if field_name == "supplyHouseholdCount" and reserve_only_table(origin.table):
+                continue  # 입주자가 모두 0인 예비자 모집 표: 모집수는 예비자 수라 공급표 조립(supply_assembly._recruited)이 채운다.
+            if field_name == "totalSupplyHouseholdCount" and "reserveCount" in origin.table.columns:
+                # 예비자 열이 있는 표의 모집호수 칸은 당첨자·예비자를 합한 '계'라 모집수가 아니다(사용자 결정). 하위 열 없는
+                # 모집호수는 tables가 당첨자 열로 둔다. 모집수는 당첨자 칸에서, 없으면 공급표 조립이 계에서 예비자를 빼서 정한다.
+                continue
             if field_name == "totalSupplyHouseholdCount":
                 # 공급행 전체 모집수는 한 칸이 그 주택형의 모든 대상을 덮을 때만이다. 대상마다 따로 적힌 수는 합계가 아니다.
                 keys = {_supply_key(member) for member in members}
@@ -222,25 +247,6 @@ def _assign_counts(quantities: list[_SourceRow], rows: list[DraftCell],
             else:
                 shared_counts.append(SharedCount(field_name, count, [rows[index] for index in indexes], [origin.row_id]))
     return shared_counts
-
-
-def _with_reserves(winners: int, origin: _SourceRow, members: list[_SourceRow],
-                   quantities: list[_SourceRow]) -> int | None:
-    """대상 모집수는 입주자(당첨자)와 예비자를 합한 수다(사용자 결정). 당첨자 칸과 같은 행들을 덮는 예비자 칸이 있으면 더하고,
-    예비자 칸이 다른 행들을 덮으면(한쪽만 병합) 하나로 정하지 못한다(None)."""
-    if "reserveCount" not in origin.table.columns:
-        return winners
-    reserve_origins = {id(member.shared_from.get("reserveCount", member)): member.shared_from.get("reserveCount", member)
-                       for member in members}
-    present = [row for row in reserve_origins.values() if _present(row.cells.get("reserveCount"))]
-    if not present:
-        return winners
-    reserve = _number(present[0].cells.get("reserveCount"), "reserveCount", None)
-    covered = {id(quantity) for quantity in quantities if quantity.shared_from.get("reserveCount", quantity) is present[0]}
-    if len(present) != 1 or present[0] is not origin or covered != {id(member) for member in members} \
-            or reserve is None or "reserveCount" in origin.conflicts:
-        return None
-    return winners + reserve
 
 
 def _fill(item: DraftCell, row: _SourceRow, names: tuple[str, ...], row_values: dict[str, dict[str, str]]) -> None:

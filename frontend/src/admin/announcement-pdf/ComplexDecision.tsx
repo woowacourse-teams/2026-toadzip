@@ -1,152 +1,194 @@
-import { useEffect, useRef, useState } from 'react'
+import type { ComplexResolution } from '../supply/supplyCorrectionApi'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../../design-system/components/Button'
 import type { JsonWorkspace } from '../announcement-json/api'
+import { AdminIcon } from '../shared/AdminIcon'
 import { ComplexPicker } from '../management/ComplexPicker'
-import { getManagementDetail } from '../management/api'
-import { isRecord } from '../management/managementContract'
-import { getMatchingHousingTypes } from '../ingest/supplyMatchingApi'
-import { findSameAddressComplexes, type SameAddressComplex } from '../supply/supplyCorrectionApi'
-import { complexGroups, decideComplex, needsComplex, type Review } from './review'
+import { complexFacts } from '../management/fields'
+import { applyComplexLink, loadComplexLink } from './complexLookup'
+import { complexFor, complexGroups, needsComplex, removedType, resolutionOf, setTypesRemoved, type Review } from './review'
 import { NewComplexRegistration } from './NewComplexRegistration'
+import { useConfirm } from '../shared/ConfirmDialog'
+import { typeSummary } from './supplyView'
 import styles from './PdfCorrection.module.css'
 
 /**
- * PDF 단지 이름마다 한 번 단지를 정한다. 고른 단지는 그 이름의 주택형 중 지금 공급표에서 단지를 정하지 않은 주택형에 함께 연결된다.
+ * PDF 단지 이름마다 한 번 단지를 정한다. 기존 연결을 변경할 때도 같은 PDF 단지의 모든 주택형을 함께 옮긴다.
  * 연결 주택타입은 저장할 때 같은 이름의 주택타입에 잇거나 새로 만든다.
  */
-export function ComplexDecisions({ review, workspace, only, rentalType, onChange }: { review: Review; workspace: JsonWorkspace; onChange: (review: Review) => void
+export function ComplexDecisions({ review, workspace, only, rentalType, onChange, children }: { review: Review; workspace: JsonWorkspace; onChange: (review: Review) => void
   /** 이 주택형들(지금 보이는 단지)의 단지만 정한다. 없으면 모든 주택형이다. */
   only?: number[]
-  /** 관리자가 이 화면에서 고른 공고의 공급유형. 없으면 저장된 공고 값이다. 같은 주소 단지와 새 단지 등록이 이 유형을 쓴다. */
-  rentalType?: string }) {
-  // 정하지 않은 단지와, 이 화면에서 고른 단지(다시 고를 수 있게)를 보인다.
-  const groups = complexGroups(review).filter(group => group.indexes.some(index => (!only || only.includes(index))
-    && (needsComplex(review, index) || review.complexes[group.key]?.chosen)))
-  if (!groups.length) return null
+  /** 관리자가 이 화면에서 고른 공고의 공급유형. 없으면 저장된 공고 값이다. 새 단지 등록이 이 유형을 쓴다. */
+  rentalType?: string
+  /** 단지 목록 끝에 두는 단지 추가 */
+  children?: ReactNode }) {
+  const [confirm, confirmDialog] = useConfirm()
+  const groups = complexGroups(review).filter(group => !only || group.indexes.some(index => only.includes(index)))
+  /** 단지 삭제는 확인을 받은 뒤에만 한다. 적용 전까지는 같은 줄의 되돌리기나 Ctrl/⌘+Z로 되돌린다. */
+  async function removeComplex(name: string, indexes: number[]) {
+    const paired = indexes.some(index => review.rows[index].existing)
+    const ok = await confirm({ title: `${name} 단지를 삭제할까요?`, tone: 'danger', confirmLabel: '삭제',
+      body: <p>{`이 단지의 주택형 ${indexes.length}개를 저장하지 않습니다.${paired ? ' 지금 공급정보의 같은 주택형도 저장할 때 지웁니다.' : ''} 보정 내용을 적용하기 전에는 단지 정하기의 '되돌리기'나 Ctrl/⌘+Z로 되돌릴 수 있습니다.`}</p> })
+    if (ok) onChange(setTypesRemoved(review, indexes, true))
+  }
+  if (!groups.length && !children) return null
   return <section className={styles.complexDecisions} aria-label="PDF 단지 정하기" data-review-id="complex" tabIndex={-1}>
     <h3>단지 정하기</h3>
-    {groups.map(group => <ComplexDecision key={group.key} groupKey={group.key} name={group.name} indexes={group.indexes} review={review} workspace={workspace} chosenRentalType={rentalType} onChange={onChange} />)}
+    {groups.map(group => {
+      const kept = group.indexes.filter(index => !removedType(review, index))
+      // 삭제한 단지는 저장하지 않으므로 정하지 않고, 같은 자리에서 되돌리게만 둔다.
+      if (!kept.length) return <div key={group.key} className={styles.complexDecision} role="group" aria-label={`PDF 단지 ${group.name}`} data-removed="">
+        <header><strong>{group.name}</strong><span>{`주택형 ${group.indexes.length}개`}</span>
+          <p className={styles.decided}>{`삭제함 · 저장하지 않${group.indexes.some(index => review.rows[index].existing) ? '고 지금 공급정보의 같은 주택형은 지웁니다' : '습니다'}`}</p><span />
+          <div className={styles.complexActions}><Button data-design-system className={styles.quietButton} onClick={() => onChange(setTypesRemoved(review, group.indexes, false))} title={`${group.name} 단지 되돌리기`}><AdminIcon name="undo" />되돌리기</Button></div></header>
+      </div>
+      return <ComplexDecision key={group.key} groupKey={group.key} name={group.name} indexes={kept} review={review} workspace={workspace} chosenRentalType={rentalType} onChange={onChange}
+        onRemove={() => void removeComplex(group.name, group.indexes)} />
+    })}
+    {children}{confirmDialog}
   </section>
 }
 
 /**
- * 단지는 한 방향으로 정한다: 공고 단지와 주소가 같은 기존 단지 → 이름 검색 → 새 단지 등록. 같은 주소의 단지가 하나면 고르지 않아도
- * 그 단지에 잇고, 여럿이면 그 단지들을 먼저 보인다. 이름 검색 결과가 없으면 등록을 검색 아래에 바로 연다. 정한 뒤에는 '다른 단지로 바꾸기'로만
- * 같은 단계를 다시 연다.
+ * 단지는 한 방향으로 정한다: 서버 단지 찾기 결과(공고문 주소) → 이름 검색 → 새 단지 등록. 단지 찾기가 정한 단지(LINKED)는 고르지 않아도
+ * 이어져 있고, 고를 후보가 있으면(CHOOSE·CONFLICT) 그 단지들을 먼저 보이며, 주소로 찾았는데 등록된 단지가 없으면(NEW) 등록을 바로 연다.
+ * 주소로 찾아보지 못해 후보 없이 고르게 한 단지(CHOOSE)는 이름 검색 결과가 없을 때 등록을 연다.
+ * 정한 뒤에는 '변경'으로만 같은 단계를 다시 연다.
  */
-function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRentalType, onChange }: { groupKey: string; name: string; indexes: number[]; review: Review; workspace: JsonWorkspace; chosenRentalType?: string; onChange: (review: Review) => void }) {
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [registering, setRegistering] = useState(false)
-  const [nearby, setNearby] = useState<SameAddressComplex[] | null>(null), [changing, setChanging] = useState(false)
-  // 같은 주소의 단지에 대신 이은 단지. 관리자가 다른 단지를 고르면 지운다.
-  const [autoLinked, setAutoLinked] = useState<number | null>(null), [autoFailed, setAutoFailed] = useState(false), [lookupFailed, setLookupFailed] = useState(false)
+function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRentalType, onChange, onRemove }: { groupKey: string; name: string; indexes: number[]; review: Review; workspace: JsonWorkspace; chosenRentalType?: string; onChange: (review: Review) => void; onRemove: () => void }) {
+  const [creating, setCreating] = useState(false), [linking, setLinking] = useState(false)
+  const busy = creating || linking
+  const [error, setError] = useState(''), [changing, setChanging] = useState(false)
+  const [selection, setSelection] = useState<{ id: number; name: string } | null>(null)
   // 단지를 정하거나 바꾸기를 시작하면 바뀐 자리로 초점을 옮긴다(누른 버튼이 사라지므로).
   const decidedLine = useRef<HTMLParagraphElement>(null), keepButton = useRef<HTMLButtonElement>(null), focusNext = useRef<'decided' | 'keep' | null>(null)
   const request = useRef<AbortController | null>(null)
   const latest = useRef(review); latest.current = review
   useEffect(() => () => request.current?.abort(), [])
-  // 단지명 열이 없는 공급표는 주택형의 단지명이 빈다. 그때 PDF 단지 개요가 하나뿐이면 그 단지다(서버 자동 공개와 같은 규칙).
-  const overviews = review.extraction.complexes
-  const overview = overviews.find(item => item.name === groupKey) ?? (!groupKey && overviews.length === 1 ? overviews[0] : undefined)
-  const decided = review.complexes[groupKey]?.chosen ? review.complexes[groupKey] : undefined
+  const resolution = resolutionOf(review, groupKey)
+  const current = review.complexes[groupKey]
+  const decided = current?.housingComplexId != null ? current : undefined
   const undecided = indexes.filter(index => needsComplex(review, index))
-  const types = indexes.map(index => review.extraction.sheet.housingTypes[index].name ?? `주택형 ${index + 1}`).join(' · ')
-  // 기관 원천이 주소와 함께 알려 준 공고 단지. 그 이름이 공고의 단지명이고, 적용하면 연결한 기존 단지 이름을 그 이름으로 바꾼다.
-  const source = workspace.supply.announcementComplexes.find(item => item.id === review.complexes[groupKey]?.announcementComplexId)
-  const announcedName = source?.roadAddress ? source.name : null
+  const types = indexes.map(index => typeSummary(review, index).name).join(' · ')
+  // 기관 원천이 주소와 함께 알려 준 준비 단지. 그 이름이 공고의 단지명이고, 그 준비 단지가 이어진 단지에 연결하면 적용할 때 이름을 바꿀 수 있다.
+  const agency = resolution?.agencyComplex ?? null
   const rentalType = chosenRentalType || String(workspace.detail.data.rentalType ?? '')
-  const addresses = [overview?.address, source?.roadAddress].filter((value): value is string => Boolean(value?.trim()))
-  const addressKey = addresses.join('\n'), announcementId = String(workspace.detail.summary.id)
-
-  async function choose(id: number, complexName: string, created: boolean, automatic = false) {
+  function select(id: number, name: string) {
+    if (decided) { setSelection({ id, name }); setError('') }
+    else void choose(id, name, false)
+  }
+  async function choose(id: number, complexName: string, created: boolean) {
     request.current?.abort()
     const controller = new AbortController(); request.current = controller
-    setBusy(true); setError('')
+    setLinking(true); setError('')
     try {
-      const [detail, candidates] = await Promise.all([getManagementDetail('complexes', String(id), controller.signal), getMatchingHousingTypes(id, controller.signal)])
+      const detail = await loadComplexLink(id, controller.signal)
       if (controller.signal.aborted) return
-      const pnu = isRecord(detail.data.address) && typeof detail.data.address.pnu === 'string' ? detail.data.address.pnu : ''
-      const current = latest.current.complexes[groupKey]
-      onChange(decideComplex(latest.current, groupKey, { ...current, housingComplexId: id, housingComplexName: complexName, supplyPnu: pnu || null,
-        category: created ? 'NEW_SUPPLY' : current.category ?? 'RESUPPLY', chosen: true }, candidates))
-      setAutoLinked(automatic ? id : null); setRegistering(false); setChanging(false); setReleased(false)
-      if (!automatic) focusNext.current = 'decided'
+      onChange(applyComplexLink(latest.current, groupKey, { ...detail, id, name: complexName, created }))
+      setSelection(null); setChanging(false)
+      focusNext.current = 'decided'
     } catch (cause) {
       if (controller.signal.aborted) return
-      if (automatic) setAutoFailed(true)
       setError(cause instanceof Error ? cause.message : '단지를 불러오지 못했습니다.')
     }
-    finally { if (!controller.signal.aborted) setBusy(false) }
+    finally { if (!controller.signal.aborted) setLinking(false) }
   }
-  const chooseLatest = useRef(choose); chooseLatest.current = choose
-  const autoLinkedRef = useRef(autoLinked); autoLinkedRef.current = autoLinked
-  const onChangeLatest = useRef(onChange); onChangeLatest.current = onChange
-  // 공급유형이 바뀌어 대신 이은 연결을 풀었다.
-  const [released, setReleased] = useState(false)
-  // 같은 주소의 기존 단지를 한 번 찾는다. 하나뿐이고 아직 정하지 않았으면 그 단지에 잇는다.
-  useEffect(() => {
-    if (!addressKey) { setNearby([]); return }
-    setNearby(null); setLookupFailed(false)
-    const controller = new AbortController()
-    findSameAddressComplexes(announcementId, addressKey.split('\n'), rentalType, controller.signal).then(found => {
-      if (controller.signal.aborted) return
-      setNearby(found)
-      // 관리자가 직접 정한 단지(이 화면에서 고르거나 초안에서 되살린 단지)는 덮지 않는다. 대신 이은 단지는 공급유형을 바꾸면 다시 정한다.
-      const current = latest.current.complexes[groupKey]
-      const replaceable = !current?.chosen || current.housingComplexId === autoLinkedRef.current
-      if (found.length === 1 && replaceable) void chooseLatest.current(found[0].housingComplexId, found[0].name, false, true)
-      else if (current?.chosen && current.housingComplexId === autoLinkedRef.current && !found.some(item => item.housingComplexId === current.housingComplexId)) {
-        // 대신 이은 단지가 더는 같은 곳 단지가 아니다. 그대로 적용되지 않게 연결을 비우고 다시 고르게 한다.
-        setAutoLinked(null); setChanging(false); setReleased(true)
-        onChangeLatest.current(decideComplex(latest.current, groupKey, { ...current, housingComplexId: null, housingComplexName: null, supplyPnu: null, chosen: false }, []))
-      }
-    }, () => { if (!controller.signal.aborted) { setNearby([]); setLookupFailed(true) } })
-    return () => controller.abort()
-  }, [addressKey, announcementId, rentalType, groupKey])
   useEffect(() => {
     const target = focusNext.current === 'decided' ? decidedLine.current : focusNext.current === 'keep' ? keepButton.current : null
     if (target) { target.focus(); focusNext.current = null }
   })
 
-  const decidedNearby = decided ? nearby?.find(item => item.housingComplexId === decided.housingComplexId) : undefined
+  const decidedCandidate = decided ? resolution?.candidates.find(item => item.housingComplexId === decided.housingComplexId) : undefined
   // 이름을 실제로 바꾸는지는 서버 미리보기 경고가 정한다(다른 공고의 단지명·관리자 수정까지 본다). 화면은 가능성만 알린다.
-  const renames = Boolean(decided && announcedName && announcedName !== decided.housingComplexName && decidedNearby?.renamable !== false)
-  const picking = !decided || changing
-  // 같은 주소 단지 하나에 대신 잇는 중이다. 고를 수 없는 선택지를 잠깐 보이지 않는다.
-  const autoLinking = !decided && !autoFailed && nearby?.length === 1
-  return <div className={styles.complexDecision} role="group" aria-label={`PDF 단지 ${name}`} data-decided={decided ? true : undefined}>
-    <header><strong>{name}</strong><span>{overview?.address ?? source?.roadAddress ?? '주소 미확인'} · 주택형 {indexes.length}개 ({types})</span></header>
-    {decided && <div className={styles.decidedRow}>
-      <p ref={decidedLine} tabIndex={-1} className={styles.decided}>{`연결 단지: ${decided.housingComplexName}${autoLinked === decided.housingComplexId ? ' · 공고 단지와 주소가 같아 자동으로 연결했습니다.' : ''}`}</p>
-      {changing
-        ? <Button ref={keepButton} data-design-system className={styles.quietButton} disabled={busy} onClick={() => { setChanging(false); setRegistering(false); focusNext.current = 'decided' }}>지금 단지 유지</Button>
-        : <Button data-design-system className={styles.quietButton} disabled={busy} onClick={() => { setChanging(true); focusNext.current = 'keep' }}>다른 단지로 바꾸기</Button>}
+  const renames = Boolean(decided && agency && agency.housingComplexId === decided.housingComplexId && agency.name !== decided.housingComplexName && decidedCandidate?.renamable !== false)
+  const picking = undecided.length > 0 || changing
+  const linked = [...new Set(indexes.map(index => {
+    const complex = complexFor(review, index)
+    return complex.housingComplexName || complex.complexName
+  }))].join(', ')
+  return <div className={styles.complexDecision} role="group" aria-label={`PDF 단지 ${name}`}>
+    <header>
+      <strong>{name}</strong>
+      <span title={types}>주택형 {indexes.length}개</span>
+      <p ref={decidedLine} tabIndex={-1} className={styles.decided}>
+        {undecided.length ? '연결 필요' : <><span aria-hidden="true">→ </span>{linked}</>}
+      </p>
+      <span title={decided?.auto ? '공고문 주소로 찾은 단지' : undefined}>
+        {undecided.length ? '' : decided?.auto ? '자동 연결' : decided?.chosen ? '직접 선택' : '기존 연결'}
+      </span>
+      <div className={styles.complexActions}>
+        {decided && (changing
+          ? <Button ref={keepButton} data-design-system className={styles.quietButton} disabled={busy} onClick={() => { setChanging(false); setSelection(null); setError(''); focusNext.current = 'decided' }}>취소</Button>
+          : <Button data-design-system className={styles.quietButton} disabled={busy} onClick={() => { setChanging(true); focusNext.current = 'keep' }} title={`${name} 단지 연결 변경`}><AdminIcon name="pencil" />변경</Button>)}
+        <Button data-design-system className={styles.quietDelete} disabled={busy} onClick={onRemove} title={`${name} 단지 삭제`} aria-label={`${name} 단지 삭제`}><AdminIcon name="trash" />삭제</Button>
+      </div>
+    </header>
+    {renames && !changing && <p className={styles.hint}>{`적용하면 '${decided!.housingComplexName}'의 이름이 공고 단지명 '${agency!.name}'(으)로 바뀔 수 있습니다. 실제로 바뀌는지는 적용 전 확인 창에서 알려 드립니다.`}</p>}
+    {picking && selection && <div className={styles.linkPreview}>
+      <div><strong>{linked} → {selection.name}</strong>
+        <p>{`주택형 ${indexes.length}개 · ${types}`}</p>
+        {selection.id !== decided?.housingComplexId && <p>새 단지에서 주택타입을 다시 찾습니다. 공고에는 ‘보정 내용 적용’ 후 반영됩니다.</p>}
+      </div>
+      <div className={styles.actions}>
+        <Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => { setSelection(null); setError('') }}>다시 선택</Button>
+        <Button data-design-system disabled={busy} onClick={() => void choose(selection.id, selection.name, false)}>{linking ? '연결 중…' : '저장'}</Button>
+      </div>
     </div>}
-    {renames && !changing && <p className={styles.hint}>{`적용하면 '${decided!.housingComplexName}'의 이름이 공고 단지명 '${announcedName}'(으)로 바뀔 수 있습니다. 실제로 바뀌는지는 적용 전 확인 창에서 알려 드립니다.`}</p>}
-    {picking && (nearby === null || autoLinking
-      ? <p role="status" className={styles.hint}>{autoLinking ? `같은 주소의 단지 '${nearby![0].name}'에 연결하는 중…` : '같은 주소의 등록된 단지를 찾는 중…'}</p>
-      : <>
-        {!decided && <p className={styles.hint}>{`기존 단지를 고르거나, 없으면 새 단지로 등록하세요. 고른 단지는 주택형 ${undecided.length}개에 함께 연결됩니다.`}</p>}
-        {released && <p role="status" className={styles.hint}>공급유형이 바뀌어 같은 주소로 이었던 단지 연결을 풀었습니다. 단지를 다시 고르세요.</p>}
-        {lookupFailed && <p className={styles.hint}>같은 주소의 단지를 확인하지 못했습니다. 이름으로 찾으세요.</p>}
-        {/* 등록 폼은 고른 주소의 등록 단지를 따로 보이므로, 등록하는 동안에는 이 목록을 숨겨 같은 버튼이 두 번 나오지 않게 한다. */}
-        {!registering && nearby.length > 0 && <div className={styles.pending} data-tone="info" role="group" aria-label="공고 단지와 주소가 같은 단지">
-          <p><strong>공고 단지와 주소가 같은 단지</strong> · 하나를 고르세요</p>
-          <ul className={styles.existingComplexes}>{nearby.map(item => <li key={item.housingComplexId}>
-            <span>{item.name}{item.roadAddress ? ` · ${item.roadAddress}` : ''}</span>
-            {item.housingComplexId === decided?.housingComplexId
-              ? <span className={styles.hint}>연결됨</span>
-              : <Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => void choose(item.housingComplexId, item.name, false)}>{`${item.name}에 연결`}</Button>}</li>)}</ul>
-        </div>}
-        <ComplexPicker disabled={busy} initialQuery={groupKey}
-          onSelect={item => void choose(item.id, item.name, false)}
-          onInitialResults={items => { if (!items.length && !nearby.length && !decided) setRegistering(true) }} />
-        {registering
-          ? <NewComplexRegistration index={indexes[0]} defaultName={announcedName ?? (groupKey || overview?.name || '')} defaultAddress={overview?.address ?? source?.roadAddress ?? ''}
-            defaultHouseholds={overview?.totalHouseholdCount ?? null} defaultParking={overview?.parkingCount ?? null}
-            rentalType={rentalType} agencyCode={String(workspace.detail.data.agencyCode ?? '')} onCreated={complex => void choose(complex.id, complex.name, true)}
-            onSelectExisting={complex => void choose(complex.id, complex.name, false)} />
-          : <Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => setRegistering(true)}>찾는 단지가 없으면 새 단지 등록</Button>}
-      </>)}
+    {picking && !selection && review.resolutions === null && <p className={styles.hint}>공고문 주소로 단지를 찾지 못했습니다. 이름으로 찾으세요.</p>}
+    {picking && !selection && <ComplexSearch review={review} workspace={workspace} groupKey={groupKey} index={indexes[0]} rentalType={rentalType}
+      resolution={resolution} decidedId={decided?.housingComplexId} busy={busy} linking={linking} setCreating={setCreating}
+      select={select} onCreated={complex => void choose(complex.id, complex.name, true)} />}
     {error && <p role="alert" className={styles.error}>{error}</p>}
   </div>
+}
+
+export function ComplexSearch({ review, workspace, groupKey, index, rentalType, resolution, decidedId, busy, linking, setCreating, select, onCreated }: {
+  review: Review; workspace: JsonWorkspace; groupKey: string; index: number; rentalType: string; resolution?: ComplexResolution; decidedId?: number | null
+  busy: boolean; linking: boolean; setCreating: (creating: boolean) => void; select: (id: number, name: string) => void
+  onCreated: (complex: { id: number; name: string }) => void
+}) {
+  const [mode, setMode] = useState<'search' | 'register' | null>(null)
+  // 공고문 단지 개요. 단지 찾기가 짝지은 개요(주소가 같은 개요)를, 결과가 없으면 이름이 같은 개요나 하나뿐인 개요를 쓴다.
+  const overviews = review.extraction.complexes
+  const overview = (resolution?.address ? overviews.find(item => item.address === resolution.address) : undefined)
+    ?? overviews.find(item => item.name === groupKey) ?? (!groupKey && overviews.length === 1 ? overviews[0] : undefined)
+  const agency = resolution?.agencyComplex
+  const address = resolution?.address ?? overview?.address ?? agency?.roadAddress ?? null
+  const candidates = resolution && (decidedId == null || resolution.outcome !== 'LINKED') ? resolution.candidates : []
+
+  // 등록된 단지가 없다고 나온 단지는 누르지 않아도 등록을 연다.
+  const registrationOpen = mode === 'register' || (mode === null && decidedId == null && resolution?.outcome === 'NEW')
+  return <>
+      {decidedId == null && resolution?.reason && <p className={styles.hint}>{resolution.reason}</p>}
+
+      <div className={styles.modeRow}>
+        <div className={styles.filters} role="group" aria-label="단지 연결 방법">
+          <Button data-design-system disabled={busy} aria-pressed={!registrationOpen} onClick={() => { if (registrationOpen) setMode('search') }}>기존 단지 검색</Button>
+          <Button data-design-system disabled={busy} aria-pressed={registrationOpen} onClick={() => setMode('register')}>새 단지 등록</Button>
+        </div>
+        {!registrationOpen && <span>{address ?? (decidedId != null ? '' : '주소 미확인')}</span>}
+      </div>
+      {!registrationOpen && candidates.length > 0 && <div className={styles.pending} data-tone="info" role="group" aria-label="단지 찾기 후보">
+        <p><strong>단지 찾기 후보</strong> · 하나를 고르세요</p>
+        <ul className={styles.existingComplexes}>{candidates.map(item => <li key={item.housingComplexId}>
+          <span>{[item.name, item.roadAddress, complexFacts(item.supplyType, item.totalHouseholdCount)].filter(Boolean).join(' · ')}</span>
+          {item.housingComplexId === decidedId
+            ? <span className={styles.hint}>연결됨</span>
+            : <Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => select(item.housingComplexId, item.name)}>{`${item.name}에 연결`}</Button>}</li>)}</ul>
+      </div>}
+      <div hidden={registrationOpen}>
+        <ComplexPicker hasCandidates={candidates.length > 0} disabled={busy} rental={rentalType} initialQuery={groupKey || resolution?.name || ''}
+          onSelect={item => select(item.id, item.name)}
+          onInitialResults={items => { if (!items.length && !candidates.length && decidedId == null) setMode(current => current ?? 'register') }} />
+      </div>
+      {/* 검색과 등록을 오갈 때 입력을 유지하되, 처음 열기 전에는 주소 조회를 시작하지 않는다. */}
+      {(registrationOpen || mode === 'search') && <div hidden={!registrationOpen}>
+        {index === review.rows.length && <p className={styles.hint}>새 단지는 즉시 등록됩니다. 단지 추가를 취소해도 등록한 단지는 남습니다.</p>}
+        <NewComplexRegistration linking={linking} onCreatingChange={setCreating} index={index} defaultName={agency?.name ?? (resolution?.name || groupKey || overview?.name || '')} defaultAddress={address ?? ''}
+          defaultHouseholds={resolution?.totalHouseholdCount ?? overview?.totalHouseholdCount ?? null} defaultParking={overview?.parkingCount ?? null}
+          rentalType={rentalType} agencyCode={String(workspace.detail.data.agencyCode ?? '')} onCreated={onCreated}
+          onSelectExisting={complex => select(complex.id, complex.name)} />
+      </div>}
+  </>
 }

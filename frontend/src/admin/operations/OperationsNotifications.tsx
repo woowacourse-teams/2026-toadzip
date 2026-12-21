@@ -23,13 +23,14 @@ export function OperationsNotifications({ revision, days }: { revision: number; 
   const retries = useOperationsQuery(loadRetries, revision)
   const points = trend.data?.days.slice(-days) ?? []
   const previous = trend.data?.days.slice(-days * 2, -days) ?? []
+  const priorDay = previous.at(-1)
   const activations = total(points, days, 'activations'), cancellations = total(points, days, 'cancellations')
   return <section className={styles.panel} aria-label="알림">
     <div className={styles.panelTop}><div className={styles.panelTitle}><h2>알림</h2></div><Link to="/admin/notification-subscriptions">관리<AdminIcon name="chevronRight" /></Link></div>
-    <div className={styles.panelBody}><div className={styles.stats}><OperationsMetric title="활성 알림" value={summary.data?.summary.activeSubscriptions} query={summary} href="/admin/notification-subscriptions?status=ACTIVE" primary /><OperationsMetric title="신청 유저" value={summary.data?.summary.activeMembers} query={summary} href="/admin/notification-subscriptions?status=ACTIVE" /></div><OperationsStatus query={summary} />
+    <div className={styles.panelBody}><div className={styles.stats}><OperationsMetric title="활성 알림" value={summary.data?.summary.activeSubscriptions} query={summary} href="/admin/notification-subscriptions?status=ACTIVE" primary /><OperationsMetric title="신청 회원" value={summary.data?.summary.activeMembers} query={summary} href="/admin/notification-subscriptions?status=ACTIVE" /></div><OperationsStatus query={summary} />
       <div className={styles.notificationChanges}>{([['activations', '신청', activations], ['cancellations', '취소', cancellations]] as const).map(([key, label, value]) => <Link key={key} aria-label={`${label} ${operationCount(value, trend)} · 최근 ${days}일`} to={`/admin/notification-subscriptions?view=trend&days=${days}`}>
         {label} <strong aria-label={`최근 ${days}일 ${label}`}>{operationCount(value, trend)}</strong><span>{trend.data ? comparison(value, total(previous, days, key)) : '—'}</span></Link>)}<span>이전 {days}일 대비</span></div>
-      <OperationsStatus query={trend} />{trend.data ? <OperationsTrend points={points.map(point => ({ day: point.day, count: point.activations, secondary: point.cancellations }))} label="신청" secondaryLabel="취소" /> : <p className={styles.chartEmpty}>{trend.pending ? '조회 중' : '조회 실패'}</p>}
+      <OperationsStatus query={trend} />{trend.data ? <OperationsTrend priorDay={priorDay && { day: priorDay.day, count: priorDay.activations, secondary: priorDay.cancellations }} points={points.map(point => ({ day: point.day, count: point.activations, secondary: point.cancellations }))} label="신청" secondaryLabel="취소" /> : <p className={styles.chartEmpty}>{trend.pending ? '조회 중' : '조회 실패'}</p>}
       <div className={styles.deliveryRow}><Link to="/admin/notification-deliveries?status=FAILED"><AdminIcon name="alert" />발송 실패 <strong>{operationCount(failures.data?.totalElements, failures)}</strong></Link><Link to="/admin/notification-deliveries?status=RETRY">재시도 대기 <strong>{operationCount(retries.data?.totalElements, retries)}</strong></Link></div>
       <OperationsStatus query={failures} /><OperationsStatus query={retries} />
       <CheckedAt value={summary.data?.summary.asOf ?? null} />

@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -96,6 +97,15 @@ class OpenApiDocumentationIntegrationTest {
         assertEquals(200, response.statusCode());
         assertTrue(response.headers().firstValue("content-type").orElseThrow().startsWith("application/json"));
         assertNotNull(JsonPath.read(response.body(), "$.paths['/api/health'].get"));
+    }
+
+    @Test
+    void 로컬_프로필은_YAML_OpenAPI_문서를_제공한다() throws Exception {
+        HttpResponse<String> response = TestHttpClient.get(port, "/v3/api-docs.yaml");
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("/api/health"));
+        assertEquals(200, TestHttpClient.head(port, "/v3/api-docs.yaml"));
     }
 
     @Test
@@ -282,7 +292,7 @@ class OpenApiDocumentationIntegrationTest {
     private Set<String> parameterNames(List<Map<String, Object>> parameters) {
         return parameters.stream()
                 .map(parameter -> (String) parameter.get("name"))
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private Map<String, Object> queryParameter(String document, String path, String parameterName) {

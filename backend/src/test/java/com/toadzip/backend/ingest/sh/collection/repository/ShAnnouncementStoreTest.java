@@ -3,6 +3,7 @@ package com.toadzip.backend.ingest.sh.collection.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.ingest.sh.collection.domain.ShAnnouncementSnapshot;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -13,13 +14,8 @@ import java.util.List;
 import com.toadzip.backend.ingest.sh.collection.dto.ShAnnouncementPage.Entry;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.test.context.ActiveProfiles;
 
-@DataJpaTest(showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
+@JpaSliceTest
 class ShAnnouncementStoreTest {
 
     private static final Instant FIRST = Instant.parse("2026-10-05T00:00:00Z");

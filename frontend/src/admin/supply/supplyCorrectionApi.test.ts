@@ -4,10 +4,12 @@ import { parseCorrectionInput, parseSupplyWorkspace } from './supplyCorrectionAp
 import { toSheetInput } from './supplySheet'
 
 const workspace = (fields: Record<string, unknown> = {}) => ({ snapshotToken: 't', version: 0, sheet: sampleSheet(), announcementComplexes: [],
-  applicationTypeNames: ['46A'], sourceReference: [{ complexLabel: '두꺼비', typeName: '46', exclusiveArea: '46.5', householdCount: 10 }], warnings: [], ...fields })
+  applicationTypeNames: ['46A'], warnings: [], ...fields })
 
-it('작업실의 공급표·원천 참고를 받고, 칸·묶음이 없는 키를 가리키면 거절한다', () => {
+it('작업실의 공급표를 받고, 칸·묶음이 없는 키를 가리키면 거절한다', () => {
   expect(parseSupplyWorkspace(workspace()).sheet).toEqual(sampleSheet())
+  // 이전 서버가 함께 보내던 기관 원천 참고·준비 데이터 토큰은 읽지 않고 버린다.
+  expect(parseSupplyWorkspace(workspace({ stagingToken: 'staging', sourceReference: [{ complexLabel: '두꺼비' }] }))).toEqual(parseSupplyWorkspace(workspace()))
   const sheet = sampleSheet()
   expect(() => parseSupplyWorkspace(workspace({ sheet: { ...sheet, cells: [...sheet.cells, { key: 'cell:9', id: 9, housingType: 'row:9', target: 'target:1', displayOrder: 2 }] } }))).toThrow()
   expect(() => parseSupplyWorkspace(workspace({ sheet: { ...sheet, quotas: [{ ...sheet.quotas[0], members: ['cell:1', 'cell:9'] }] } }))).toThrow()

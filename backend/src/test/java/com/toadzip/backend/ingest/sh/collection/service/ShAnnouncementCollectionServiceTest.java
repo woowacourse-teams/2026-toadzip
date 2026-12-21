@@ -1,8 +1,11 @@
 package com.toadzip.backend.ingest.sh.collection.service;
 
+import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
+import com.toadzip.backend.ingest.collection.configuration.BoardAnnouncementProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -26,6 +29,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,7 +41,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(IngestExecutionExtension.class)
 @ExtendWith(MockitoExtension.class)
-class ShAnnouncementCollectionServiceTest {
+class BoardAnnouncementCollectionTest {
 
     private static final Instant RECENTLY_COLLECTED = Instant.parse("2026-10-04T00:00:00Z");
 
@@ -51,7 +55,7 @@ class ShAnnouncementCollectionServiceTest {
     @Mock
     private ExternalDataFailureRecorder failures;
 
-    private ShAnnouncementCollectionService service;
+    private BoardAnnouncementCollection service;
 
     @BeforeEach
     void setUp() {
@@ -80,7 +84,7 @@ class ShAnnouncementCollectionServiceTest {
 
         assertThat(report.storedRowCount()).isOne();
         assertThat(report.failedRequestCount()).isZero();
-        verify(store).store(org.mockito.ArgumentMatchers.argThat(snapshot ->
+        verify(store).store(argThat(snapshot ->
                 snapshot.seq().equals("100") && snapshot.title().equals("공고 100")
                         && snapshot.bodyText().equals("공고 100 원문") && snapshot.attachments().equals("[]")));
     }
@@ -142,7 +146,7 @@ class ShAnnouncementCollectionServiceTest {
 
         assertThat(report.storedRowCount()).isEqualTo(2);
         assertThat(report.failedRequestCount()).isOne();
-        verify(store, never()).store(org.mockito.ArgumentMatchers.argThat(snapshot -> snapshot.seq().equals("101")));
+        verify(store, never()).store(argThat(snapshot -> snapshot.seq().equals("101")));
         verify(failures).record(eq(ExternalDataSource.SH_ANNOUNCEMENT), eq("seq=101"), any(), any(), any());
     }
 
@@ -187,11 +191,11 @@ class ShAnnouncementCollectionServiceTest {
 
         assertThat(report.storedRowCount()).isOne();
         assertThat(report.failedRequestCount()).isOne();
-        verify(store).store(org.mockito.ArgumentMatchers.argThat(snapshot -> snapshot.seq().equals("100")
+        verify(store).store(argThat(snapshot -> snapshot.seq().equals("100")
                 && snapshot.bodyText().equals("공고 100 원문") && snapshot.attachments() == null
                 && snapshot.department().equals("목록부")));
         verify(failures).record(eq(ExternalDataSource.SH_ANNOUNCEMENT), eq("seq=100"),
-                org.mockito.ArgumentMatchers.argThat(exception -> exception.getMessage().contains("첨부")), any(), any());
+                argThat(exception -> exception.getMessage().contains("첨부")), any(), any());
         verify(failures, never()).resolve(ExternalDataSource.SH_ANNOUNCEMENT, "seq=100");
     }
 
@@ -217,7 +221,7 @@ class ShAnnouncementCollectionServiceTest {
                 invocation.<List<?>>getArgument(0).size() == 2 ? Map.of("100", RECENTLY_COLLECTED) : Map.of());
         when(externalRepository.fetchDetail("101")).thenReturn(detail("101"));
         when(externalRepository.fetchDetail("110")).thenReturn(detail("110"));
-        List<List<String>> pages = new java.util.ArrayList<>();
+        List<List<String>> pages = new ArrayList<>();
 
         service.collect(pages::add);
 
@@ -230,7 +234,7 @@ class ShAnnouncementCollectionServiceTest {
         when(externalRepository.fetchList(1)).thenReturn(list(1, 11, 100, 101, 102));
         when(externalRepository.fetchDetail("100")).thenReturn(detail("100"));
         when(externalRepository.fetchDetail("101")).thenThrow(ExternalDataRequestException.rateLimited("429"));
-        List<List<String>> pages = new java.util.ArrayList<>();
+        List<List<String>> pages = new ArrayList<>();
 
         service.collect(pages::add);
 
@@ -241,7 +245,7 @@ class ShAnnouncementCollectionServiceTest {
     @Test
     void 고른_글이_없는_페이지는_넘기지_않는다() {
         when(externalRepository.fetchList(1)).thenReturn(list(1, 1));
-        List<List<String>> pages = new java.util.ArrayList<>();
+        List<List<String>> pages = new ArrayList<>();
 
         service.collect(pages::add);
 
@@ -347,11 +351,12 @@ class ShAnnouncementCollectionServiceTest {
         verify(failures, never()).record(any(), any(), any(), any(), any());
     }
 
-    private ShAnnouncementCollectionService service(int days) {
-        return new ShAnnouncementCollectionService(
+    private BoardAnnouncementCollection service(int days) {
+        return new BoardAnnouncementCollection(
                 new ShAnnouncementBoardSource(externalRepository, new ShAnnouncementListParser(), detailParser, store),
                 new BoardSourceCollector(CollectionServiceTestFixture.retryWithoutDelay(), failures,
-                        Clock.fixed(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC), mock(PendingCollectionTargets.class), Duration.ofDays(7)),
+                        Clock.fixed(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC), mock(PendingCollectionTargets.class),
+                        new BoardAnnouncementProperties(Duration.ofDays(7))),
                 days, Duration.ZERO);
     }
 

@@ -1,35 +1,37 @@
 package com.toadzip.backend;
 
+import static com.toadzip.backend.announcement.domain.AnnouncementFixture.announcement;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
-import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.ReceptionMethod;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
-import com.toadzip.backend.announcement.domain.ScheduleType;
-import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.announcement.domain.SupplyRowSeed;
-import com.toadzip.backend.announcement.domain.SupplyRowTarget;
-import com.toadzip.backend.announcement.domain.SupplySheetSeed;
-import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.supply.domain.SupplyRowTarget;
+import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.interest.domain.FavoriteAnnouncement;
 import com.toadzip.backend.interest.domain.FavoriteHousingComplex;
 import com.toadzip.backend.interest.domain.FavoriteRegion;
 import com.toadzip.backend.user.domain.User;
-import com.toadzip.backend.user.domain.UserEligibilityInfo;
 import com.toadzip.backend.user.domain.UserPlace;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -40,6 +42,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -47,16 +50,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.List;
 
 @Transactional
-@DataJpaTest(showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
+@JpaSliceTest
 class DomainJpaPersistenceTest {
 
     @PersistenceContext
@@ -119,7 +116,6 @@ class DomainJpaPersistenceTest {
 
     @ParameterizedTest
     @CsvSource({
-            "user_eligibility_infos, user_id, NO",
             "user_places, user_id, NO",
             "favorite_announcements, user_id, NO",
             "favorite_announcements, announcement_id, NO",
@@ -161,16 +157,16 @@ class DomainJpaPersistenceTest {
                 null,
                 null,
                 null,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "원공고"
         );
         entityManager.persist(originalAnnouncement);
 
         Announcement firstCorrectedAnnouncement = createAnnouncement(
                 originalAnnouncement,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "접수일 변경",
-                "source-announcement-id-2",
+                "ADMIN_ENTRY-source-announcement-id-2",
                 "정정공고"
         );
         entityManager.persist(firstCorrectedAnnouncement);
@@ -178,9 +174,9 @@ class DomainJpaPersistenceTest {
 
         Announcement secondCorrectedAnnouncement = createAnnouncement(
                 originalAnnouncement,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "발표일 변경",
-                "source-announcement-id-3",
+                "ADMIN_ENTRY-source-announcement-id-3",
                 "정정공고"
         );
 
@@ -198,9 +194,7 @@ class DomainJpaPersistenceTest {
         User user = createUser();
         entityManager.persist(user);
 
-        UserEligibilityInfo userEligibilityInfo = createUserEligibilityInfo(user);
         UserPlace userPlace = createUserPlace(user);
-        entityManager.persist(userEligibilityInfo);
         entityManager.persist(userPlace);
 
         HousingComplex housingComplex = createHousingComplex();
@@ -213,16 +207,16 @@ class DomainJpaPersistenceTest {
                 null,
                 null,
                 null,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "원공고"
         );
         entityManager.persist(originalAnnouncement);
 
         Announcement correctedAnnouncement = createAnnouncement(
                 originalAnnouncement,
-                "source-announcement-id-1",
+                "ADMIN_ENTRY-source-announcement-id-1",
                 "접수일 변경",
-                "source-announcement-id-2",
+                "ADMIN_ENTRY-source-announcement-id-2",
                 "정정공고"
         );
         entityManager.persist(correctedAnnouncement);
@@ -283,7 +277,6 @@ class DomainJpaPersistenceTest {
 
         entityManager.clear();
 
-        UserEligibilityInfo foundUserEligibilityInfo = entityManager.find(UserEligibilityInfo.class, userId);
         UserPlace foundUserPlace = entityManager.find(UserPlace.class, userPlaceId);
         HousingType foundHousingType = entityManager.find(HousingType.class, housingTypeId);
         Announcement foundCorrectedAnnouncement = entityManager.find(Announcement.class, correctedAnnouncementId);
@@ -309,8 +302,6 @@ class DomainJpaPersistenceTest {
         FavoriteRegion foundFavoriteRegion = entityManager.find(FavoriteRegion.class, favoriteRegionId);
 
         assertAll(
-                () -> assertEquals(userId, foundUserEligibilityInfo.getUserId()),
-                () -> assertEquals(userId, foundUserEligibilityInfo.getUser().getId()),
                 () -> assertEquals(userId, foundUserPlace.getUser().getId()),
                 () -> assertEquals(0, new BigDecimal("37.5665").compareTo(foundUserPlace.getLatitude())),
                 () -> assertEquals(0, new BigDecimal("126.9780").compareTo(foundUserPlace.getLongitude())),
@@ -332,7 +323,7 @@ class DomainJpaPersistenceTest {
                         foundCorrectedAnnouncement.getPreviousAnnouncement().getId()
                 ),
                 () -> assertEquals(
-                        "source-announcement-id-1",
+                        "ADMIN_ENTRY-source-announcement-id-1",
                         foundCorrectedAnnouncement.getPreviousSourceAnnouncementIdentifier()
                 ),
                 () -> assertEquals(housingComplex.getId(),
@@ -355,26 +346,23 @@ class DomainJpaPersistenceTest {
 
     @Test
     void 공고_코드는_정식값으로_저장하고_명시된_기존값과_null_공급값을_읽는다() {
-        Announcement announcement = Announcement.create(
-                "source-announcement-id-legacy",
-                null,
-                null,
-                "행복주택 모집공고",
-                "원공고",
-                "행복주택",
-                "신규모집",
-                "LH",
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/legacy",
-                null,
-                100L,
-                new BigDecimal("1.2500"),
-                new BigDecimal("2.5000"),
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", "https://apply.lh.or.kr"))
-        );
+        Announcement announcement = announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-announcement-id-legacy")
+                .name("행복주택 모집공고")
+                .status(AnnouncementPublicationType.fromStoredValue("원공고"))
+                .supplyType(RentalType.fromStoredValue("행복주택"))
+                .recruitmentType(RecruitmentType.fromStoredValue("신규모집"))
+                .provider(AgencyCode.fromStoredValue("LH"))
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/legacy")
+                .viewCount(100L)
+                .actualCompetitionRate(new BigDecimal("1.2500"))
+                .predictedCompetitionRate(new BigDecimal("2.5000"))
+                .receptionPlaces(List.of(
+                        ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", "https://apply.lh.or.kr")))
+                .build();
         entityManager.persist(announcement);
 
         SupplyRow supplyRow = SupplyRowSeed.create(entityManager,
@@ -488,7 +476,7 @@ class DomainJpaPersistenceTest {
                 null,
                 null,
                 null,
-                "invalid-enum-source",
+                "ADMIN_ENTRY-invalid-enum-source",
                 "원공고"
         );
         entityManager.persist(announcement);
@@ -521,38 +509,6 @@ class DomainJpaPersistenceTest {
         return User.create("login-id", LocalDateTime.of(2026, 8, 19, 12, 0));
     }
 
-    private UserEligibilityInfo createUserEligibilityInfo(User user) {
-        BigDecimal income = new BigDecimal("3000000");
-        return UserEligibilityInfo.create(
-                user,
-                LocalDate.of(1995, 5, 10),
-                "서울특별시",
-                true,
-                3,
-                false,
-                true,
-                "기혼",
-                LocalDate.of(2024, 3, 1),
-                new BigDecimal("2500000"),
-                1,
-                false,
-                true,
-                income,
-                new BigDecimal("5500000"),
-                new BigDecimal("6000000"),
-                new BigDecimal("150000000"),
-                new BigDecimal("20000000"),
-                true,
-                LocalDate.of(2020, 1, 15),
-                36,
-                false,
-                false,
-                false,
-                false,
-                LocalDate.of(2026, 2, 1)
-        );
-    }
-
     private UserPlace createUserPlace(User user) {
         return UserPlace.create(
                 user,
@@ -564,11 +520,48 @@ class DomainJpaPersistenceTest {
         );
     }
 
+    @Test
+    void 단지의_공급기관과_공급유형은_옛_표기도_읽고_모르는_값이면_실패한다() {
+        HousingComplex complex = createHousingComplex();
+        entityManager.persist(complex);
+        entityManager.flush();
+        // 운영 스키마(Flyway)에는 이 두 컬럼의 CHECK가 없다. 테스트 스키마가 만든 제약만 이 트랜잭션에서 걷어 낸다.
+        entityManager.createNativeQuery("""
+                ALTER TABLE housing_complexes
+                    DROP CONSTRAINT IF EXISTS housing_complexes_supply_type_check,
+                    DROP CONSTRAINT IF EXISTS housing_complexes_provider_check
+                """).executeUpdate();
+
+        storeRawAgencyAndRentalType(complex.getId(), "한국토지주택공사", "5년임대");
+        HousingComplex legacy = entityManager.find(HousingComplex.class, complex.getId());
+        assertAll(
+                () -> assertEquals(AgencyCode.LH, legacy.getProvider()),
+                () -> assertEquals(RentalType.PUBLIC_RENTAL, legacy.getSupplyType())
+        );
+
+        storeRawAgencyAndRentalType(complex.getId(), "LH", "모르는유형");
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> entityManager.find(HousingComplex.class, complex.getId()));
+        Throwable rootCause = thrown;
+        while (rootCause.getCause() != null) {
+            rootCause = rootCause.getCause();
+        }
+        assertEquals("알 수 없는 임대유형 코드다.", rootCause.getMessage());
+    }
+
+    private void storeRawAgencyAndRentalType(Long complexId, String provider, String supplyType) {
+        entityManager.createNativeQuery(
+                        "UPDATE housing_complexes SET provider = :provider, supply_type = :supplyType WHERE id = :id")
+                .setParameter("provider", provider).setParameter("supplyType", supplyType)
+                .setParameter("id", complexId).executeUpdate();
+        entityManager.clear();
+    }
+
     private HousingComplex createHousingComplex() {
         return HousingComplex.create(
                 "두꺼비 행복주택",
                 "source-complex-id",
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         "1114010100100010000",
@@ -579,7 +572,7 @@ class DomainJpaPersistenceTest {
                         new BigDecimal("126.9780")
                 ),
                 500,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "개별난방",
                 "아파트",
@@ -592,7 +585,7 @@ class DomainJpaPersistenceTest {
     }
 
     private HousingType createHousingType(HousingComplex housingComplex) {
-        return HousingType.create(
+        return HousingTypeFixtures.create(
                 housingComplex,
                 "36A",
                 new BigDecimal("36.00"),
@@ -611,30 +604,28 @@ class DomainJpaPersistenceTest {
             String sourceAnnouncementIdentifier,
             String status
     ) {
-        return Announcement.create(
-                sourceAnnouncementIdentifier,
-                previousSourceAnnouncementIdentifier,
-                previousAnnouncement,
-                "행복주택 모집공고",
-                status,
-                "행복주택",
-                "신규모집",
-                "LH",
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 14),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/announcements/" + sourceAnnouncementIdentifier,
-                correctionCancellationReason,
-                100L,
-                List.of(ReceptionPlace.create(
+        return announcement()
+                .sourceAnnouncementIdentifier(sourceAnnouncementIdentifier)
+                .revisionOf(previousAnnouncement, previousSourceAnnouncementIdentifier,
+                        AnnouncementPublicationType.fromStoredValue(status))
+                .name("행복주택 모집공고")
+                .supplyType(RentalType.fromStoredValue("행복주택"))
+                .recruitmentType(RecruitmentType.fromStoredValue("신규모집"))
+                .provider(AgencyCode.fromStoredValue("LH"))
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 14))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/announcements/" + sourceAnnouncementIdentifier)
+                .correctionCancellationReason(correctionCancellationReason)
+                .viewCount(100L)
+                .receptionPlaces(List.of(ReceptionPlace.create(
                         "LH 청약센터",
                         "인터넷",
                         null,
                         "1600-1004",
                         "https://apply.lh.or.kr"
-                ))
-        );
+                )))
+                .build();
     }
 
     private SupplyRow createSupplyRow(

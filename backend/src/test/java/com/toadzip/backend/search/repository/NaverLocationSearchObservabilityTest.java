@@ -1,5 +1,6 @@
 package com.toadzip.backend.search.repository;
 
+import com.toadzip.backend.search.configuration.NaverSearchProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -126,7 +127,8 @@ class NaverLocationSearchObservabilityTest {
     }
 
     private NaverLocationSearchRepository repository(RestClient.Builder builder) {
-        return new NaverLocationSearchRepository(builder, "search-id", "search-secret", "maps-id", "maps-secret");
+        return new NaverLocationSearchRepository(builder,
+                new NaverSearchProperties("search-id", "search-secret", "maps-id", "maps-secret"));
     }
 
     private ListAppender<ILoggingEvent> attach(Logger logger) {

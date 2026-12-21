@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.repository.UserRepository;
@@ -19,26 +20,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(properties = {
-        "spring.main.web-application-type=servlet",
-        "ingest.base-url.myhome-complex=https://user:password@example.test/complex?serviceKey=secret#fragment",
-        "ingest.base-url.myhome-announcement=https://example.test/announcement?serviceKey=secret",
-        "ingest.base-url.lh=https://example.test/lh?serviceKey=secret"
-})
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class IngestSourceControllerIntegrationTest {
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private UserRepository privacyPermissionUsers;
 
     private String privacyPermissionMemberId() {
@@ -55,10 +46,18 @@ class IngestSourceControllerIntegrationTest {
 
     @BeforeEach
     void storeSources() {
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 행이 남아 결과에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        jdbc.sql("""
+                TRUNCATE gh_announcement_source, sh_announcement_source, lh_announcement_catalog_entries,
+                    lh_announcement_detail_rows, lh_announcement_query_sources, lh_lease_catalog_source_bundles,
+                    lh_lease_catalog_source_rows, myhome_announcement_source_bundles, myhome_announcement_source_rows,
+                    myhome_complex_source_bundles, myhome_complex_source_regions, myhome_complex_source_rows,
+                    source_collection_records CASCADE
+                """).update();
         storeShSource();
         storeGhSource();
         for (String category : List.of("MYHOME_COMPLEX", "MYHOME_ANNOUNCEMENT", "LH_LEASE_CATALOG",
-                "LH_ANNOUNCEMENT_CATALOG", "LH_ANNOUNCEMENT_DETAIL", "LH_ANNOUNCEMENT_SUPPLY")) {
+                "LH_ANNOUNCEMENT_CATALOG", "LH_ANNOUNCEMENT_DETAIL")) {
             storeCurrentSource(category);
         }
         jdbc.sql("UPDATE myhome_complex_source_rows SET hsmp_nm = '두꺼비 단지'").update();
@@ -67,12 +66,10 @@ class IngestSourceControllerIntegrationTest {
                 + "pc_url = 'https://official.test/myhome'").update();
         jdbc.sql("UPDATE lh_announcement_detail_rows SET dataset_type = 'COMPLEX', complex_name = '두꺼비 상세', "
                 + "url = 'https://official.test/attachment.pdf'").update();
-        jdbc.sql("UPDATE lh_announcement_supply_rows SET complex_label = '두꺼비 공급'").update();
         jdbc.sql("UPDATE lh_announcement_catalog_entries SET changed_at = '2026-10-01T01:00:00Z', raw_payload = "
                 + "'{\"PAN_NM\":\"두꺼비 LH 공고\",\"DTL_URL\":\"https://official.test/lh\",\"EXTRA_FIELD\":\"보존값\"}'").update();
         for (String table : List.of("myhome_complex_source_rows", "myhome_announcement_source_rows",
-                "lh_lease_catalog_source_rows", "lh_announcement_catalog_entries", "lh_announcement_detail_rows",
-                "lh_announcement_supply_rows")) {
+                "lh_lease_catalog_source_rows", "lh_announcement_catalog_entries", "lh_announcement_detail_rows")) {
             jdbc.sql("UPDATE " + table + " SET collected_at = '2026-10-02T01:00:00Z'").update();
         }
     }
@@ -83,8 +80,7 @@ class IngestSourceControllerIntegrationTest {
             "LH_LEASE_CATALOG, 신규 임대, complex_label,",
             "MYHOME_ANNOUNCEMENT, 신규 공고, pblanc_nm, 10:MYHOME-1231:1",
             "LH_ANNOUNCEMENT_CATALOG, 신규 LH 공고, PAN_NM, lh-key",
-            "LH_ANNOUNCEMENT_DETAIL, 신규 상세, complex_name,",
-            "LH_ANNOUNCEMENT_SUPPLY, 신규 공급, complex_label,"
+            "LH_ANNOUNCEMENT_DETAIL, 신규 상세, complex_name,"
     })
     void 새_수집_원천의_필드와_식별자를_조회한다(
             String category, String name, String rawField, String key
@@ -98,7 +94,7 @@ class IngestSourceControllerIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].raw." + rawField).value(name))
                 .andExpect(jsonPath("$.data.items[0].collectedAt").value("2026-10-04T01:00:00Z"));
         if (key != null) result.andExpect(jsonPath("$.data.items[0].sourceKey").value(key));
-        if (category.equals("LH_ANNOUNCEMENT_DETAIL") || category.equals("LH_ANNOUNCEMENT_SUPPLY")) {
+        if (category.equals("LH_ANNOUNCEMENT_DETAIL")) {
             result.andExpect(jsonPath("$.data.items[0].raw.pan_id").value("LH-123"))
                     .andExpect(jsonPath("$.data.items[0].raw.request_hash").isString());
         }
@@ -133,8 +129,7 @@ class IngestSourceControllerIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"LH_LEASE_CATALOG, lh_lease_catalog_source_rows", "LH_ANNOUNCEMENT_DETAIL, lh_announcement_detail_rows",
-            "LH_ANNOUNCEMENT_SUPPLY, lh_announcement_supply_rows"})
+    @CsvSource({"LH_LEASE_CATALOG, lh_lease_catalog_source_rows", "LH_ANNOUNCEMENT_DETAIL, lh_announcement_detail_rows"})
     void 빈_수집_묶음의_원천은_빈_목록으로_조회한다(String category, String table) throws Exception {
         jdbc.sql("DELETE FROM " + table).update();
         assertEmptyCurrent(category);
@@ -152,7 +147,6 @@ class IngestSourceControllerIntegrationTest {
             case "MYHOME_ANNOUNCEMENT" -> "myhome_announcement_source_rows";
             case "LH_LEASE_CATALOG" -> "lh_lease_catalog_source_rows";
             case "LH_ANNOUNCEMENT_DETAIL" -> "lh_announcement_detail_rows";
-            case "LH_ANNOUNCEMENT_SUPPLY" -> "lh_announcement_supply_rows";
             default -> "lh_announcement_catalog_entries";
         };
         String field = switch (category) {
@@ -248,14 +242,6 @@ class IngestSourceControllerIntegrationTest {
                             '2026-10-03T01:00:00Z', '2026-10-04T01:00:00Z', false, :record)
                     """).param("record", record).update();
             default -> {
-                String table = "lh_announcement_supply";
-                String field = "complex_label";
-                String name = "신규 공급";
-                if (category.equals("LH_ANNOUNCEMENT_DETAIL")) {
-                    table = "lh_announcement_detail";
-                    field = "complex_name";
-                    name = "신규 상세";
-                }
                 String requestHash = LhAnnouncementQuery.requestHashOf("fixture");
                 long bundle = jdbc.sql("""
                         INSERT INTO lh_announcement_query_sources
@@ -265,9 +251,9 @@ class IngestSourceControllerIntegrationTest {
                                 '2026-10-04T01:00:00Z', false, :record) RETURNING id
                         """).param("source", category).param("record", record)
                         .param("hash", requestHash).query(Long.class).single();
-                jdbc.sql("INSERT INTO " + table + "_rows (source_id, source_order, " + field + ", collected_at)"
-                                + " VALUES (:bundle, 0, :name, '2026-10-04T01:00:00Z')")
-                        .param("bundle", bundle).param("name", name).update();
+                jdbc.sql("INSERT INTO lh_announcement_detail_rows (source_id, source_order, complex_name, collected_at)"
+                                + " VALUES (:bundle, 0, '신규 상세', '2026-10-04T01:00:00Z')")
+                        .param("bundle", bundle).update();
             }
         }
     }
@@ -280,8 +266,6 @@ class IngestSourceControllerIntegrationTest {
             "LH_ANNOUNCEMENT_CATALOG, 두꺼비 LH 공고, PAN_NM, https://example.test/lh/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1",
             "LH_ANNOUNCEMENT_DETAIL, 두꺼비 상세, complex_name, "
                     + "https://example.test/lh/lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1",
-            "LH_ANNOUNCEMENT_SUPPLY, 두꺼비 공급, complex_label, "
-                    + "https://example.test/lh/lhLeaseNoticeSplInfo1/getLeaseNoticeSplInfo1",
             "SH_ANNOUNCEMENT, 두꺼비 SH 공고, title, "
                     + "'https://www.i-sh.co.kr/main/lay2/program/S1T294C295/www/brd/m_241/list.do?multi_itm_seqs=2'",
             "GH_ANNOUNCEMENT, 두꺼비 GH 공고, title, https://apply.gh.or.kr"
@@ -498,7 +482,7 @@ class IngestSourceControllerIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"UNKNOWN, 0, 20", "MYHOME_COMPLEX, -1, 20", "MYHOME_COMPLEX, 0, 0",
+    @CsvSource({"UNKNOWN, 0, 20", "LH_ANNOUNCEMENT_SUPPLY, 0, 20", "MYHOME_COMPLEX, -1, 20", "MYHOME_COMPLEX, 0, 0",
             "MYHOME_COMPLEX, 0, 101"})
     void 잘못된_분류나_페이지_범위를_거부한다(String category, String page, String size) throws Exception {
         mockMvc.perform(get(ENDPOINT).with(user("admin").roles("ADMIN"))

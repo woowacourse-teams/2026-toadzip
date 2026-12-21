@@ -5,13 +5,12 @@ import dataclasses
 
 import pytest
 
-from ai_worker import checks, pages, supply_assembly, supply_grouping, tables
-from ai_worker.source_frame import SourceSupplyRow
+from ai_worker import checks, pages, supply_assembly, tables
 from conftest import evidence_at, model_stage, model_supply, readable, sheet_answer
 
 
-def supplied(selected, *rows, shared=(), source_names=()):
-    return model_supply(selected, rows=rows, shared=shared, source_names=source_names)
+def supplied(selected, *rows, shared=()):
+    return model_supply(selected, rows=rows, shared=shared)
 
 
 def test_model_rows_are_checked_against_cell_values_and_become_one_housing_type_with_target_cells():
@@ -112,13 +111,12 @@ def test_complex_names_from_block_headings_keep_same_type_rows_of_two_blocks_apa
     assert [count for _, count, _ in readable(result.sheet)["quotas"]] == [20, 20]
     assert result.unresolved() == set()
 
-    # 모델이 두 블록 행을 모두 A-1블록으로 내도 원천(LH) 단지명에 A-3블록이 있으면 A-3블록 표 행의 A-1블록은 확인되지 않는다.
-    mislabeled = supplied(selected, *rows("광주선운2 A-1블록"), source_names=["광주선운2 A-1블록", "광주선운2 A-3블록"])
+    # 모델이 두 블록 행을 모두 A-1블록으로 내면 초안의 단지명이 하나뿐이라 표 위 블록 제목과 대조하지 않는다.
+    # 단지명은 확인되지 않아 비고 같은 형이라 한 주택형으로 묶이며, 화면이 확인을 요구하게 미확인으로 남는다.
+    one_name = supplied(selected, *rows("광주선운2 A-1블록"))
 
-    # 같은 이름·같은 형이라 한 주택형으로 묶이고(기존 동작), 단지명은 미확인으로 남아 화면이 확인을 요구한다.
-    assert [(item["complexName"], item["name"]) for item in mislabeled.sheet["housingTypes"]] == [
-        ("광주선운2 A-1블록", "55B-1")]
-    assert "housingTypes[0].complexName" in mislabeled.unresolved()
+    assert [(item["complexName"], item["name"]) for item in one_name.sheet["housingTypes"]] == [("", "55B-1")]
+    assert "housingTypes[0].complexName" in one_name.unresolved()
 
 
 def test_target_removes_extraction_whitespace_around_parentheses():
@@ -634,6 +632,30 @@ def test_house_types_of_a_housing_type_row_come_from_its_house_type_column_inste
     assert not [path for path in unresolved if ".houseTypes" in path]
 
 
+def test_housing_type_named_by_its_house_type_cell_keeps_a_name_when_the_table_heads_that_column_as_housing_kind():
+    # 부천시 행복주택: 공급형별(16) 옆 '주택 유형' 열에 주택타입(16A)을 적는다. 모델이 주택유형 표기를 이름으로 내도 주택형 이름이
+    # 비워지지 않고, 공급형별이 주택형 이름, 주택유형이 세부 주택타입이 된다(공고에서는 묶고 단지 주택타입에서는 나눔).
+    cells = [
+        ["공급 형별", "공급 대상", "예비자 모집 호수", "주택 유형", "주거 전용", "임대보증금(천원)"],
+        ["16", "청년 계층", "30", "16A", "16.75", "26,856"],
+        ["36", "신혼부부", "60", "36A", "36.14", "69,624"],
+        [None, None, None, "36B", None, None],
+    ]
+    rows = tables.SupplyTable.of(2, 1, cells, None, False).rows
+    selected = dataclasses.replace(
+        house_type_pages(), supply_pages=[2], supply_row_ids=frozenset(row.id for row in rows),
+        supply_row_text={row.id: row.text for row in rows}, supply_row_values={row.id: row.values for row in rows},
+        supply_row_subtypes={row.id: row.subtypes for row in rows if row.subtypes})
+
+    result = supplied(selected,
+                      {"complexName": "", "target": "청년 계층", "rowIds": ["P2:T1:R2"], "housingType": "16A"},
+                      {"complexName": "", "target": "신혼부부", "rowIds": ["P2:T1:R3", "P2:T1:R4"], "housingType": "36"})
+
+    assert [(item["name"], [house["name"] for house in item["houseTypes"]]) for item in result.sheet["housingTypes"]] == [
+        ("16", ["16A"]), ("36", ["36A", "36B"])]
+    assert not [path for path in result.unresolved() if path.endswith(".name")]
+
+
 def test_housing_type_with_one_house_type_still_gets_that_house_type_and_keeps_its_area_from_the_source_cell():
     housing_type, _ = one_type(house_type_pages(), rowIds=["P3:T1:R2"], housingType="049.7600A")
 
@@ -787,7 +809,7 @@ MERGED_COUNT_TABLE = [
 
 def test_merged_count_under_a_supply_type_cell_is_a_shared_recruitment_not_a_housing_type():
     # 병합 모집과 주택형은 다르다(사용자 교정). 공고문이 '주택형'이라 적은 55A·55B·55AS가 공고 주택형이고, 55A·55B에 걸쳐
-    # 병합된 당첨자 103 + 예비자 100은 두 주택형이 함께 쓰는 모집수다. 55AS는 자기 수(19 + 10)를 가진다.
+    # 병합된 당첨자 103은 두 주택형이 함께 쓰는 모집수, 예비자 100은 함께 쓰는 예비자 수다. 55AS는 자기 수(19, 예비 10)를 가진다.
     # 모델이 55AS 대상을 공급형 칸의 괄호 구분 없이 적어도 표를 코드로 묶을 때와 같이 주거약자용 대상으로 남는다.
     result = supplied(table_pages(MERGED_COUNT_TABLE),
                       *({"rowIds": [f"P5:T1:R{number}"], "housingType": label, "target": "신혼부부"}
@@ -796,8 +818,8 @@ def test_merged_count_under_a_supply_type_cell_is_a_shared_recruitment_not_a_hou
     assert [(item["name"], item["exclusiveArea"], item["houseTypes"]) for item in result.sheet["housingTypes"]] == [
         ("55A", 55.93, []), ("55B", 55.97, []), ("55AS", 55.93, [])]
     joined = ["55A/신혼부부", "55B/신혼부부"]
-    assert readable(result.sheet)["quotas"] == [("WINNER", 203, joined), ("RESERVE", 100, joined),
-                                                *own("55AS", "신혼부부(주거약자용)", 29, 10)]
+    assert readable(result.sheet)["quotas"] == [("WINNER", 103, joined), ("RESERVE", 100, joined),
+                                                *own("55AS", "신혼부부(주거약자용)", 19, 10)]
     assert not {path for path in result.unresolved() if path.endswith((".winner", ".reserve"))}
 
 
@@ -826,13 +848,13 @@ def test_count_cell_merged_over_all_house_type_rows_is_the_housing_type_count():
     # 59가 공급대상 칸의 근거로 84A 행을 함께 가리켜도 그 행의 수량을 나눠 쓰는 것이 아니라 두 형 모두 자기 수가 원문 대조를 통과한다.
     result = supplied(table_pages(HOUSE_TYPE_MERGED_COUNT_TABLE),
                       {"rowIds": ["P5:T1:R2", "P5:T1:R3"], "housingType": "84", "target": "신혼부부",
-                       "supplyHouseholdCount": 203, "reserveCount": 100},
+                       "supplyHouseholdCount": 103, "reserveCount": 100},
                       {"rowIds": ["P5:T1:R2", "P5:T1:R4"], "housingType": "59", "target": "신혼부부",
-                       "supplyHouseholdCount": 29, "reserveCount": 10})
+                       "supplyHouseholdCount": 19, "reserveCount": 10})
 
     assert [(item["name"], [house["name"] for house in item["houseTypes"]]) for item in result.sheet["housingTypes"]] == [
         ("84", ["84A", "84B"]), ("59", ["59A"])]
-    assert readable(result.sheet)["quotas"] == [*own("84", "신혼부부", 203, 100), *own("59", "신혼부부", 29, 10)]
+    assert readable(result.sheet)["quotas"] == [*own("84", "신혼부부", 103, 100), *own("59", "신혼부부", 19, 10)]
     assert not {path for path in result.unresolved() if path.endswith((".winner", ".reserve"))}
 
 
@@ -946,18 +968,67 @@ def test_label_found_in_neither_housing_column_stays_unresolved():
         result.sheet["unresolvedFields"])
 
 
-def test_recruitment_count_is_entrants_plus_reserves_and_reserve_count_stays_reserves():
-    # 입주자 0 + 예비자 13 = 계 13. 모집수는 그 합이고 예비자 수량은 예비자 수 그대로다.
+def test_recruitment_count_of_a_table_whose_entrants_are_all_zero_is_the_reserve_count():
+    # 입주자 0 + 예비자 13 = 계 13. 입주자가 모두 0인 표는 예비자만 모집하는 표라 예비자 수가 모집수다(사용자 결정).
     selected = table_pages(SPLIT_COUNT_TABLE)
     result = dasan(selected, {"rowIds": ["P5:T1:R5"], "housingType": "84B", "totalSupplyHouseholdCount": 13,
                               "supplyHouseholdCount": 13, "reserveCount": 13})
     assert readable(result.sheet)["quotas"] == own("84B", "전체", 13, 13)
 
-    # 입주자 수만(0) 낸 모집수는 원문 모집호수와 다르다.
+    # 모델이 입주자 칸(0)을 모집수로 내도 예비자만 모집하는 표라 예비자 수로 바로잡는다.
     result = dasan(selected, {"rowIds": ["P5:T1:R5"], "housingType": "84B", "totalSupplyHouseholdCount": 0,
-                              "supplyHouseholdCount": 0})
-    assert readable(result.sheet)["quotas"] == [("RESERVE", 13, ["84B/전체"])]
-    assert "cells[0].winner" in result.unresolved()
+                              "supplyHouseholdCount": 0, "reserveCount": 13})
+    assert readable(result.sheet)["quotas"] == own("84B", "전체", 13, 13)
+    assert result.unresolved() == set()
+
+
+@pytest.mark.parametrize("winners", [{"t1": 13, "t2": 5}, None, {"t1": 0, "t2": 0}])
+def test_target_rows_of_a_table_whose_entrants_are_all_zero_take_their_reserve_counts(winners):
+    # 입주자가 모두 0인 표에서 공급대상마다 행이 따로 있다. 대상별 모집수는 대상별 예비자 수다. 모델이 예비자 수를 내든,
+    # 빠뜨리든, 입주자 칸(0)을 옮기든 결과는 같고 0이 확인된 값으로 남지 않는다.
+    table = [["단지명", "주택형", "공급대상", "모집호수", None, None], [None, None, None, "계", "입주자", "예비자"],
+             ["Test", "26", "청년", "13", "0", "13"], [None, None, "고령자", "5", "0", "5"]]
+    quotas = []
+    for key, row_id, reserve in (("t1", "P2:T1:R3", 13), ("t2", "P2:T1:R4", 5)):
+        if winners is not None:
+            quotas.append({"kind": "WINNER", "count": winners[key], "members": [["h1", key]], "rowIds": [row_id]})
+        quotas.append({"kind": "RESERVE", "count": reserve, "members": [["h1", key]], "rowIds": [row_id]})
+    answer = {"data": {"housingTypes": [{"key": "h1", "complexName": "Test", "name": "26",
+                                         "rowIds": ["P2:T1:R3", "P2:T1:R4"], "targets": ["t1", "t2"]}],
+                       "targets": [{"key": "t1", "label": "청년"}, {"key": "t2", "label": "고령자"}],
+                       "quotas": quotas, "leaseTerms": []}}
+
+    result = model_supply(table_pages(table, page=2), answer)
+
+    assert readable(result.sheet)["quotas"] == [*own("26", "청년", 13, 13), *own("26", "고령자", 5, 5)]
+    assert result.unresolved() == set()
+
+
+def test_house_type_block_of_a_table_whose_entrants_are_all_zero_replaces_a_copied_zero():
+    # 주택타입 여럿을 묶은 84(84A·84B)에서 모델이 입주자 칸 합(0)을 모집수로 내도 예비자 합 54로 바로잡는다.
+    result = dasan(table_pages(SPLIT_COUNT_TABLE), {"rowIds": ["P5:T1:R4", "P5:T1:R5"], "housingType": "84",
+                                                    "totalSupplyHouseholdCount": 0, "supplyHouseholdCount": 0,
+                                                    "reserveCount": 54})
+    assert readable(result.sheet)["quotas"] == own("84", "전체", 54, 54)
+    assert result.unresolved() == set()
+
+
+def test_entrant_count_of_a_row_is_its_recruitment_count_even_when_the_reserve_cell_is_merged_over_other_rows():
+    # 계·입주자·예비자 표에서 예비자(와 계)만 세 행에 병합됐다. 병합이 시작된 행의 계 − 예비자는 묶음 전체의 당첨자 합이라
+    # 그 행의 모집수가 아니다. 각 행의 모집수는 자기 입주자 칸이다(금액이 달라 주택형을 묶지 않는다).
+    table = [["단지명", "주택형", "공급대상", "모집호수", None, None, "임대보증금(원)"],
+             [None, None, None, "계", "입주자", "예비자", None],
+             ["Test", "49A", "청년", "68", "5", "56", "1,000"],
+             [None, "49B", "청년", None, "4", None, "2,000"],
+             [None, "49C", "청년", None, "3", None, "3,000"]]
+    result = supplied(table_pages(table, page=2), *(
+        {"rowIds": [f"P2:T1:R{number}"], "complexName": "Test", "housingType": label, "target": "청년",
+         "supplyHouseholdCount": count, "rentalDeposit": deposit}
+        for number, label, count, deposit in ((3, "49A", 5, 1000), (4, "49B", 4, 2000), (5, "49C", 3, 3000))))
+
+    assert [quota for quota in readable(result.sheet)["quotas"] if quota[0] == "WINNER"] == [
+        ("WINNER", 5, ["49A/청년"]), ("WINNER", 4, ["49B/청년"]), ("WINNER", 3, ["49C/청년"])]
+    assert not {path for path in result.unresolved() if path.endswith(".winner")}
 
 
 def test_recruitment_count_missing_from_the_model_is_read_from_the_source_row():
@@ -975,25 +1046,29 @@ def test_recruitment_count_missing_from_the_model_is_read_from_the_source_row():
     # 하위 열 없는 모집호수 옆에 예비자 열이 따로 있으면 모집호수는 입주자 수다.
     [["단지명", "주택형", "공급대상", "모집호수", "예비자"], ["Test", "26A", "청년", "2", "41"]],
     # 모집호수를 입주자·예비자로만 나눈 표와, 계가 뒤에 있는 표. 모집호수 머리글은 맨 왼쪽 하위 열(입주자)에만 붙는다.
+    # 계(입주자 + 예비자)는 모집수가 아니다.
     [["단지명", "주택형", "공급대상", "모집호수", None], [None, None, None, "입주자", "예비자"],
      ["Test", "26A", "청년", "2", "41"]],
     [["단지명", "주택형", "공급대상", "모집호수", None, None], [None, None, None, "입주자", "예비자", "계"],
      ["Test", "26A", "청년", "2", "41", "43"]],
+    # 입주자 열 없이 계와 예비자만 적은 표. 모집수는 계에서 예비자를 뺀 입주자 수다.
+    [["단지명", "주택형", "공급대상", "모집호수 계", "예비자"], ["Test", "26A", "청년", "43", "41"]],
 ])
-def test_recruitment_count_without_a_leading_total_column_is_entrants_plus_reserves(table):
+def test_recruitment_count_is_the_entrants_without_the_reserves(table):
+    # 모집수는 입주자(당첨자) 수이고 예비자는 넣지 않는다(사용자 결정: 공고문 '총 N호 모집'은 당첨자 합계).
     selected = table_pages(table, page=1)
     row_id = f"P1:T1:R{len(table)}"
     item = {"rowIds": [row_id], "complexName": "Test", "housingType": "26A", "target": "청년"}
 
-    result = supplied(selected, {**item, "totalSupplyHouseholdCount": 43, "supplyHouseholdCount": 43, "reserveCount": 41})
-    assert readable(result.sheet)["quotas"] == own("26A", "청년", 43, 41)
-    # 입주자 수만 낸 모집수는 원문과 다르다.
-    result = supplied(selected, {**item, "totalSupplyHouseholdCount": 2, "supplyHouseholdCount": 2})
+    result = supplied(selected, {**item, "totalSupplyHouseholdCount": 2, "supplyHouseholdCount": 2, "reserveCount": 41})
+    assert readable(result.sheet)["quotas"] == own("26A", "청년", 2, 41)
+    # 입주자와 예비자의 합(계)을 낸 모집수는 원문 모집수와 다르다.
+    result = supplied(selected, {**item, "totalSupplyHouseholdCount": 43, "supplyHouseholdCount": 43})
     assert readable(result.sheet)["quotas"] == [("RESERVE", 41, ["26A/청년"])]
     assert "cells[0].winner" in result.unresolved()
-    # 모델이 빠뜨리면 입주자와 예비자의 합으로 채운다.
+    # 모델이 빠뜨리면 입주자 칸(계만 있으면 계에서 예비자를 뺀 수)으로 채운다.
     result = supplied(selected, item)
-    assert readable(result.sheet)["quotas"] == own("26A", "청년", 43, 41)
+    assert readable(result.sheet)["quotas"] == own("26A", "청년", 2, 41)
 
 
 # 탑석센트럴자이(GH 845)를 줄인 표. 모집호수 칸이 세 주택형 행에 세로 병합된 공통 수량이다.
@@ -1008,8 +1083,8 @@ JOINED = ["49A/전체", "49B/전체", "49C/전체"]
 
 
 def test_types_sharing_a_merged_recruitment_count_are_one_quota_over_each_type():
-    # 공고가 세 주택형에 모집수 하나(70)를 적었으면 한 모집 단위다. 주택형은 형마다 하나씩 두고
-    # (사용자 결정: 공고에서는 묶고 단지 주택타입은 뗀다) 70은 복제하지 않고 세 칸이 함께 쓰는 수량 하나다.
+    # 공고가 세 주택형에 모집호수 하나(계 70 = 입주자 14 + 예비자 56)를 적었으면 한 모집 단위다. 주택형은 형마다 하나씩 두고
+    # (사용자 결정: 공고에서는 묶고 단지 주택타입은 뗀다) 모집수 14는 복제하지 않고 세 칸이 함께 쓰는 수량 하나다.
     selected = table_pages(SHARED_COUNT_TABLE, page=2)
     items = [{"rowIds": [f"P2:T1:R{number}"], "complexName": "탑석 센트럴 자이", "housingType": label}
              for number, label in ((3, "49A"), (4, "49B"), (5, "49C"))]
@@ -1017,14 +1092,14 @@ def test_types_sharing_a_merged_recruitment_count_are_one_quota_over_each_type()
     result = dasan(selected, *items)
     assert [(item["name"], item["exclusiveArea"]) for item in result.sheet["housingTypes"]] == [
         ("49A", 49.9285), ("49B", 49.9091), ("49C", 49.9438)]
-    assert readable(result.sheet) == {"cells": JOINED, "quotas": [("WINNER", 70, JOINED), ("RESERVE", 56, JOINED)],
+    assert readable(result.sheet) == {"cells": JOINED, "quotas": [("WINNER", 14, JOINED), ("RESERVE", 56, JOINED)],
                                       "leaseTerms": []}
     assert result.sheet["unresolvedFields"] == []
 
     # 한 주택형이 병합 칸이 덮는 행을 모두 가리키면 그 주택형의 수량이다.
     result = dasan(selected, {"rowIds": ["P2:T1:R3", "P2:T1:R4", "P2:T1:R5"], "complexName": "탑석 센트럴 자이",
                               "housingType": "49A"})
-    assert readable(result.sheet)["quotas"] == own("49A", "전체", 70, 56)
+    assert readable(result.sheet)["quotas"] == own("49A", "전체", 14, 56)
 
     # 여러 주택형이 같은 수량 행을 가리켜도 그 수량은 공통 수량이라 형마다 복제하지 않는다.
     result = dasan(selected, *({**item, "rowIds": ["P2:T1:R3", *item["rowIds"]]} for item in items[1:]))
@@ -1043,25 +1118,25 @@ def test_types_sharing_a_count_are_not_joined_when_their_rents_differ():
     assert result.sheet["quotas"] == []
 
 
-def test_shared_recruitment_count_written_as_the_sum_is_supported():
-    # 모델이 세 행의 공통 수량으로 낸 70은 묶은 모집 단위 하나의 모집수가 된다.
+def test_shared_recruitment_count_written_as_the_entrant_reserve_sum_is_not_the_recruitment_count():
+    # 모델이 세 행의 공통 수량으로 낸 70은 입주자·예비자를 합한 계라 모집수가 아니다. 모집수는 입주자 칸 14다.
     result = dasan(table_pages(SHARED_COUNT_TABLE, page=2), *(
         {"rowIds": [f"P2:T1:R{number}"], "complexName": "탑석 센트럴 자이", "housingType": label}
         for number, label in ((3, "49A"), (4, "49B"), (5, "49C"))),
         shared=[{"rowIndexes": [0, 1, 2], "field": "supplyHouseholdCount", "count": 70, "rowIds": ["P2:T1:R3"]}])
 
-    assert readable(result.sheet)["quotas"] == [("WINNER", 70, JOINED), ("RESERVE", 56, JOINED)]
+    assert readable(result.sheet)["quotas"] == [("WINNER", 14, JOINED), ("RESERVE", 56, JOINED)]
 
 
 def test_partly_merged_count_cells_are_summed_once_in_the_joined_quota():
-    # 당첨자 수는 행마다, 예비자만 세 행에 병합됐다. 묶은 모집수는 5 + 4 + 3 + 56이고 예비자 56은 한 번만 센다.
+    # 당첨자 수는 행마다, 예비자만 세 행에 병합됐다. 묶은 모집수는 5 + 4 + 3이고 예비자 56은 한 번만 센다.
     table = [["단지명", "주택형", "당첨자 수", "예비자"], ["Test", "49A", "5", "56"], [None, "49B", "4", None],
              [None, "49C", "3", None]]
     result = supplied(table_pages(table, page=2), *(
         {"rowIds": [f"P2:T1:R{number}"], "complexName": "Test", "housingType": label, "target": "일반"}
         for number, label in ((2, "49A"), (3, "49B"), (4, "49C"))))
 
-    assert readable(result.sheet)["quotas"] == [("WINNER", 68, JOINED), ("RESERVE", 56, JOINED)]
+    assert readable(result.sheet)["quotas"] == [("WINNER", 12, JOINED), ("RESERVE", 56, JOINED)]
 
 
 def test_target_values_without_a_target_name_keep_one_cell():
@@ -1236,7 +1311,7 @@ def test_reserve_count_read_for_a_joined_quota_is_not_left_as_unconfirmed():
         for number, label in ((2, "49A"), (3, "49B"), (4, "49C"))))
 
     joined = ["49A/청년", "49B/청년", "49C/청년"]
-    assert readable(result.sheet)["quotas"] == [("WINNER", 68, joined), ("RESERVE", 56, joined)]
+    assert readable(result.sheet)["quotas"] == [("WINNER", 12, joined), ("RESERVE", 56, joined)]
     assert result.sheet["unresolvedFields"] == []
 
 
@@ -1249,7 +1324,7 @@ def test_an_unconfirmed_value_of_each_joined_type_moves_once_to_the_joined_targe
         for number, label in ((2, "49A"), (3, "49B"), (4, "49C"))))
 
     joined = ["49A/", "49B/", "49C/"]
-    assert readable(result.sheet)["quotas"] == [("WINNER", 68, joined), ("RESERVE", 56, joined)]
+    assert readable(result.sheet)["quotas"] == [("WINNER", 12, joined), ("RESERVE", 56, joined)]
     assert result.sheet["unresolvedFields"] == [
         {"path": "targets[0].label", "reason": "추출한 값이 같은 의미의 원문 표 열에서 확인되지 않음"}]
 
@@ -1310,7 +1385,7 @@ def test_units_with_the_same_name_are_told_apart_in_warnings_by_their_first_sour
              "recruitmentCount": 4},
         ]}}))
         supply.tree["data"]["announcement"] = {}
-        warnings = checks.review(supply.tree, supply.sheet, [1, 2], ["", ""], [], 0)
+        warnings = checks.review(supply.tree, supply.sheet, [1, 2], ["", ""], 0)
         return [warning for warning in warnings if "면적 숫자만" in warning]
 
     expected = ["26.37(원본 2쪽 표 1의 2행) 주택형 이름: 면적 숫자만 있음(26.37)",
@@ -1331,15 +1406,6 @@ def several_tables_pages(*tables_):
         supply_row_subtypes={row.id: row.subtypes for row in rows if row.subtypes}, supply_tables=list(tables_))
 
 
-def lh_warnings(supply, lh_rows, selected):
-    """공급 단계 결과를 LH 공급행과 맞댄 경고(모집수 합계, 빠진 주택형)."""
-    supply.tree["data"]["announcement"] = {}
-    warnings = checks.review(supply.tree, supply.sheet, [1, 2, 3, 4, 5], [""] * 5, lh_rows, 0)
-    sheet = supply.sheet.emit(None)
-    warnings += checks.missing_housing_types(sheet, supply_grouping.type_cells(selected.supply_tables), lh_rows)
-    return [warning for warning in warnings if "LH" in warning]
-
-
 # 인천논현4 1블록 창업지원주택 공급표. 25B/B1 (주거약자용) 행의 면적 칸은 25A/A1 행과 세로로 병합된 칸이다.
 NONHYEON_SUPPLY = [
     ["공급 형별", "공급대상", "건설호수", "금회 모집호수", "세대당 계약면적(㎡)", None, None, None, None, "구조 및 난방"],
@@ -1353,8 +1419,7 @@ NONHYEON_SUPPLY = [
 
 @pytest.mark.parametrize("model_area", [{"exclusiveArea": 25.77, "commonArea": 11.96}, {}])
 def test_type_row_under_a_merged_area_cell_has_the_area_of_the_row_above(model_area):
-    # 모델이 25B/B1 행만 가리키면 그 행의 면적 칸은 비어 있어(병합) 25.77이 확인되지 않았다. 면적이 비면 LH의 25.77 두 줄
-    # (49 + 5)이 25A/A1의 49와만 맞대져 모집수가 다르다는 경고가 났다.
+    # 모델이 25B/B1 행만 가리키면 그 행의 면적 칸은 비어 있어(병합) 25.77이 확인되지 않았다.
     selected = table_pages(NONHYEON_SUPPLY, page=4)
     rows = [{"rowIds": ["P4:T1:R4"], "housingType": "25A/A1", "target": "청년 창업인", "totalSupplyHouseholdCount": 49,
              "exclusiveArea": 25.77, "commonArea": 11.96, "constructedHouseholdCount": 194},
@@ -1362,7 +1427,6 @@ def test_type_row_under_a_merged_area_cell_has_the_area_of_the_row_above(model_a
              "totalSupplyHouseholdCount": 5, "constructedHouseholdCount": 20, **model_area},
             {"rowIds": ["P4:T1:R6"], "housingType": "44A", "target": "청년 창업인", "totalSupplyHouseholdCount": 1,
              "exclusiveArea": 44.51}]
-    supply = model_stage(selected, sheet_answer({"data": {"rows": rows}}))
     result = model_supply(selected, rows=rows)
 
     assert [(item["name"], item["exclusiveArea"], item["commonArea"]) for item in result.sheet["housingTypes"]] == [
@@ -1370,10 +1434,6 @@ def test_type_row_under_a_merged_area_cell_has_the_area_of_the_row_above(model_a
     assert not [path for path in result.unresolved() if "Area" in path]
     # 윗행을 근거 행에 넣지 않아 윗행의 모집수(49)가 25B/B1의 수로 확인되지 않는다.
     assert [count for _, count, _ in readable(result.sheet)["quotas"]] == [49, 5, 1]
-    lh_rows = [SourceSupplyRow("LH", None, "인천논현4 1블록", "25A/A1 창업인", "25.77", "37.73", "49"),
-               SourceSupplyRow("LH", None, "인천논현4 1블록", "25B/B1 창업인(주거약자용)", "25.77", "37.73", "5"),
-               SourceSupplyRow("LH", None, "인천논현4 1블록", "44A/A1 창업인", "44.51", "65.1674", "1")]
-    assert lh_warnings(supply, lh_rows, selected) == []
 
 
 def test_merged_area_cell_is_not_inherited_from_a_row_of_another_complex():
@@ -1402,11 +1462,9 @@ DANGSU_SUPPLY = [
     [{"name": "26B", "exclusiveArea": 26.70, "commonArea": 14.3445}, {"name": "26C", "exclusiveArea": 26.71}], []])
 def test_house_types_written_with_slashes_in_one_type_cell_take_their_areas_in_order(model_house_types):
     # 세부 타입 26C는 칸에 'C'로만 적혀 있고 면적 칸은 두 값을 함께 적어, 모델이 낸 세부 타입이 모두 미확인이었다.
-    # 세부 타입도 단위 면적도 없으니 LH '26B/26C(전용 26.70)'와 맞는 주택형이 없다는 경고가 났다.
     selected = table_pages(DANGSU_SUPPLY, page=4)
     rows = [{"rowIds": ["P4:T1:R5"], "complexName": "수원 당수 2단지", "housingType": "26B/C",
              "target": "대학생, 청년, 주거급여 수급자", "totalSupplyHouseholdCount": 17, "subtypes": model_house_types}]
-    supply = model_stage(selected, sheet_answer({"data": {"rows": rows}}))
     result = model_supply(selected, rows=rows)
 
     [housing_type] = result.sheet["housingTypes"]
@@ -1414,10 +1472,6 @@ def test_house_types_written_with_slashes_in_one_type_cell_take_their_areas_in_o
         ("26B", 26.70, 14.3445), ("26C", 26.71, 13.9885)]
     assert housing_type["exclusiveArea"] == 26.70
     assert not [path for path in result.unresolved() if "housingTypes" in path]
-    lh_rows = [SourceSupplyRow("LH", None, "수원당수 A-2블록 행복주택", "26B/26C(대학생,청년, 주거급여수급자)", "26.7",
-                               "41.0445", "34")]
-    # LH 모집수(34)는 PDF(17)의 두 배라 모집수 경고는 남는다(실제 공고는 단지가 둘이라 LH 단지와 잇지 못해 이 경고도 없다).
-    assert [warning for warning in lh_warnings(supply, lh_rows, selected) if "모집수" not in warning] == []
 
 
 @pytest.mark.parametrize("model_area, confirmed", [(26.70, True), (26.71, False)])

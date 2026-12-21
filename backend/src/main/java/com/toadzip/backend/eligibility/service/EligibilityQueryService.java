@@ -29,7 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
 @PreAuthorize("hasRole('USER')")
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class EligibilityQueryService {
-    private static final int MAX_BATCH_SIZE = 100;
 
     private final EligibilitySnapshotService snapshots;
     private final EligibilityProfileRepository profiles;
@@ -61,9 +60,6 @@ public class EligibilityQueryService {
      * DB도 공고 수와 관계없이 같은 횟수의 쿼리로 읽는다.
      */
     public List<EligibilityDetail> details(long userId, List<Long> announcementIds, String selectedRegion) {
-        if (announcementIds.isEmpty() || announcementIds.size() > MAX_BATCH_SIZE) {
-            throw new InvalidEligibilityException("공고 ID를 1~" + MAX_BATCH_SIZE + "개 보내 주세요.");
-        }
         requireKnownRegion(selectedRegion);
         var found = snapshots.snapshots(userId, announcementIds);
         var stored = results.findAll(userId,
@@ -127,9 +123,6 @@ public class EligibilityQueryService {
     }
 
     public Discoveries discoveries(long userId, long afterAnnouncementId, int limit) {
-        if (afterAnnouncementId < 0 || limit < 1 || limit > 100) {
-            throw new InvalidEligibilityException("조회 커서와 1~100 범위의 개수를 확인해 주세요.");
-        }
         var candidates = results.discoveriesAfter(userId, afterAnnouncementId, limit);
         List<Discovery> visible = new ArrayList<>();
         long cursor = afterAnnouncementId;

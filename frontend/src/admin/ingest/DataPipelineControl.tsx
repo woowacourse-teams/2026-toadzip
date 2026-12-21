@@ -5,7 +5,6 @@ import {
   getDataPipelineReadiness,
   getDataPipelineStatus,
   startDataPipeline,
-  retryInitialRegistration,
   stopDataPipeline,
   type DataPipelineExecution,
   type DataPipelineType as SharedDataPipelineType,
@@ -49,9 +48,9 @@ const agencySources: readonly { id: string; title: string; runType: DataPipeline
   { id: 'gh', title: 'GH', runType: 'GH_ANNOUNCEMENT_COLLECTION', resultTypes: ['GH_ANNOUNCEMENT_COLLECTION'] },
 ]
 
-export function DataPipelineControl({ domain, history, onShowHistory }: {
+export function DataPipelineControl({ domain, history }: {
   // 공고 수집 화면에서 실행 이력을 실행 카드와 접어 둔 LH 품질 확인 사이에 둔다.
-  domain: 'complex' | 'announcement'; history?: ReactNode; onShowHistory?: () => void
+  domain: 'complex' | 'announcement'; history?: ReactNode
 }) {
   const [selectedType, setSelectedType] = useState<DataPipelineType | null>(null)
   const [pipelineStates, setPipelineStates] = useState(initialPipelineStates)
@@ -61,7 +60,6 @@ export function DataPipelineControl({ domain, history, onShowHistory }: {
   const starting = useRef<DataPipelineType | null>(null)
   const [checking, setChecking] = useState(true)
   const [qualityOpen, setQualityOpen] = useState(false)
-  const [uploadBusy, setUploadBusy] = useState(false)
   const [confirm, confirmDialog] = useConfirm()
   const pollTimers = useRef<Partial<Record<DataPipelineType, number>>>({})
   const stateGenerations = useRef<Record<DataPipelineType, number>>({
@@ -79,7 +77,7 @@ export function DataPipelineControl({ domain, history, onShowHistory }: {
   const mounted = useRef(true)
   const internalRunning = Object.values(pipelineStates)
     .some((state) => state.execution.status === 'RUNNING')
-  const isAnyPipelineRunning = internalRunning || startingType !== null || uploadBusy || checking
+  const isAnyPipelineRunning = internalRunning || startingType !== null || checking
 
   useEffect(() => {
     mounted.current = true
@@ -145,7 +143,7 @@ export function DataPipelineControl({ domain, history, onShowHistory }: {
     }
   }
 
-  async function execute(type: DataPipelineType, identifiers?: string[]) {
+  async function execute(type: DataPipelineType) {
     if (starting.current || isAnyPipelineRunning) return
     starting.current = type
     setStartingType(type)
@@ -157,7 +155,7 @@ export function DataPipelineControl({ domain, history, onShowHistory }: {
       requestError: null,
     })
     try {
-      const execution = identifiers ? await retryInitialRegistration(identifiers) : await startDataPipeline(type)
+      const execution = await startDataPipeline(type)
       if (mounted.current && isLatestGeneration(type, generation)) {
         applyExecution(type, execution)
       }
@@ -293,9 +291,7 @@ export function DataPipelineControl({ domain, history, onShowHistory }: {
     </p>)}
     <ComplexIngestStages states={pipelineStates} disabled={isAnyPipelineRunning} collectionBlocked={serviceKeyMissing}
       startingType={startingType} stopping={stopping}
-      onStart={type => handleRun(type)} onRetry={identifiers => void execute('COMPLEX_REGISTRATION', identifiers)}
-      onStop={type => void stop(type)}
-      onRefresh={type => void refresh(type, true)} onUploadBusy={setUploadBusy} onShowHistory={onShowHistory} />
+      onStart={type => handleRun(type)} onStop={type => void stop(type)} onRefresh={type => void refresh(type, true)} />
     {confirmDialog}
   </section>
   function recent(source: typeof agencySources[number]) {
@@ -351,9 +347,9 @@ export function DataPipelineControl({ domain, history, onShowHistory }: {
     </>}
   </section>
   {history}
-  {/* LH 공급 감소 보류 승인은 이 메뉴에서만 할 수 있어 지우지 않고 맨 아래에 접어 둔다. */}
+  {/* LH 데이터 품질은 자주 보는 화면이 아니라 맨 아래에 접어 둔다. */}
   {!activeType && <details className={workflow.quality} open={qualityOpen} onToggle={event => setQualityOpen(event.currentTarget.open)}>
-    <summary>LH 데이터 품질·공급 감소 보류 확인<AdminIcon name="chevronDown" size={16} className={workflow.qualityChevron} /></summary>
+    <summary>LH 데이터 품질<AdminIcon name="chevronDown" size={16} className={workflow.qualityChevron} /></summary>
     {qualityOpen && <LhAnnouncementQualityPanel collectionExecution={latestCollectionExecution(
       pipelineStates.ANNOUNCEMENT_SYNC.execution, pipelineStates.ANNOUNCEMENT_COLLECTION.execution)} />}
   </details>}

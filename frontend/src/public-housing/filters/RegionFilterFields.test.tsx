@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { RegionFilterFields } from './RegionFilterFields'
-import { districtRegionOptionsForProvince } from '../model/publicHousingRegion'
+import { districtRegionOptionsForProvince } from '../../housing/publicHousingRegion'
 import { topicDraftFromForm } from './searchFilterForm'
 
 const regions = [

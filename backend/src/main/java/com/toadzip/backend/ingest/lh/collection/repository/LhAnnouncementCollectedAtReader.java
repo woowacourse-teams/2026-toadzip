@@ -37,9 +37,8 @@ public class LhAnnouncementCollectedAtReader {
     }
 
     private void requireSupportedSource(ExternalDataSource source) {
-        if (source != ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY
-                && source != ExternalDataSource.LH_ANNOUNCEMENT_DETAIL) {
-            throw new IllegalArgumentException("LH 공급·상세의 실제 수집 시각만 조회할 수 있습니다.");
+        if (source != ExternalDataSource.LH_ANNOUNCEMENT_DETAIL) {
+            throw new IllegalArgumentException("LH 상세의 실제 수집 시각만 조회할 수 있습니다.");
         }
     }
 }

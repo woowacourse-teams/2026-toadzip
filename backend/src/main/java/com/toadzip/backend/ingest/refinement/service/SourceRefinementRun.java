@@ -2,10 +2,11 @@ package com.toadzip.backend.ingest.refinement.service;
 
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.domain.SourceRefinementFailure;
-import com.toadzip.backend.ingest.pipeline.repository.IngestOwnershipLostException;
+import com.toadzip.backend.ingest.refinement.domain.RefinementOutcome;
+import com.toadzip.backend.writeownership.exception.WriteOwnershipLostException;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineFailure;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
-import com.toadzip.backend.ingest.pipeline.service.IngestWriteOwnershipGuard;
+import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailure;
 import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailureReason;
 import com.toadzip.backend.ingest.refinement.repository.AnnouncementRefinementFailureStore;
@@ -23,6 +24,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -32,17 +34,19 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 않고 그대로 던져 실행을 멈춘다. 기록한 실패는 실행을 마칠 때 {@link #recordFailures()}로 실패 검토 목록에 맞춘다.
  */
 @Slf4j
-public final class SourceRefinementRun<O extends Enum<O>> {
+final class SourceRefinementRun {
 
     private static final int MAX_STORED_DETAIL_LENGTH = 1000;
 
     private final String label;
     private final AgencyCode provider;
+    /** 실패 기록의 원천 키에서 그 원천을 따르는 공고의 원천 키를 만든다. */
+    private final UnaryOperator<String> announcementKey;
     private final TransactionTemplate transactions;
-    private final IngestWriteOwnershipGuard ownershipGuard;
+    private final WriteOwnershipGuard ownershipGuard;
     private final AnnouncementRefinementFailureStore failureStore;
     private final Clock clock;
-    private final Map<O, Integer> outcomes;
+    private final Map<RefinementOutcome, Integer> outcomes = new EnumMap<>(RefinementOutcome.class);
     private final List<SourceRefinementFailure> failures = new ArrayList<>();
     /** 성공·실패와 상관없이 이번 실행이 다룬 원천·묶음 키. 이 키의 지난 실패만 해결로 바꿀 수 있다. */
     private final Set<String> attemptedKeys = new LinkedHashSet<>();
@@ -50,15 +54,16 @@ public final class SourceRefinementRun<O extends Enum<O>> {
     private int targetCount;
     private boolean reportsProgress;
 
-    SourceRefinementRun(String label, AgencyCode provider, Class<O> outcomeType, TransactionTemplate transactions,
-            IngestWriteOwnershipGuard ownershipGuard, AnnouncementRefinementFailureStore failureStore, Clock clock) {
+    SourceRefinementRun(String label, AgencyCode provider,
+            UnaryOperator<String> announcementKey, TransactionTemplate transactions,
+            WriteOwnershipGuard ownershipGuard, AnnouncementRefinementFailureStore failureStore, Clock clock) {
         this.label = label;
         this.provider = provider;
+        this.announcementKey = announcementKey;
         this.transactions = transactions;
         this.ownershipGuard = ownershipGuard;
         this.failureStore = failureStore;
         this.clock = clock;
-        outcomes = new EnumMap<>(outcomeType);
     }
 
     /**
@@ -67,12 +72,12 @@ public final class SourceRefinementRun<O extends Enum<O>> {
      * 한 곳에서 한다.
      */
     public <S> void refineFound(String lookupKey, Supplier<List<S>> lookup, Function<S, String> sourceKey,
-            Function<S, O> refiner) {
+            Function<S, RefinementOutcome> refiner) {
         refineFound(lookupKey, lookup, sourceKey, refiner, (source, outcome) -> { });
     }
 
     public <S> void refineFound(String lookupKey, Supplier<List<S>> lookup, Function<S, String> sourceKey,
-            Function<S, O> refiner, BiConsumer<S, O> committed) {
+            Function<S, RefinementOutcome> refiner, BiConsumer<S, RefinementOutcome> committed) {
         List<S> sources = attempt(lookupKey, AnnouncementRefinementFailureReason.SOURCE_LOOKUP_FAILED, lookup)
                 .orElse(List.of());
         refine(sources, sourceKey, refiner, committed);
@@ -86,13 +91,13 @@ public final class SourceRefinementRun<O extends Enum<O>> {
     }
 
     /** 원천 하나를 마칠 때마다 실행 진행률에 알린다. 정제할 원천 수를 미리 알리는 전체 정제가 쓴다. */
-    public SourceRefinementRun<O> reportingProgress() {
+    public SourceRefinementRun reportingProgress() {
         reportsProgress = true;
         return this;
     }
 
     /** 주어진 원천을 차례로 정제한다. 호출하는 쪽이 정제 순서에 맞게 정렬해 넘긴다. */
-    public <S> void refine(List<S> sources, Function<S, String> sourceKey, Function<S, O> refiner) {
+    public <S> void refine(List<S> sources, Function<S, String> sourceKey, Function<S, RefinementOutcome> refiner) {
         refine(sources, sourceKey, refiner, (source, outcome) -> { });
     }
 
@@ -100,8 +105,8 @@ public final class SourceRefinementRun<O extends Enum<O>> {
      * {@code committed}는 원천의 트랜잭션이 커밋된 뒤에만 부른다. 커밋 때 실패해 되돌아간 원천의 집계를 남기지 않으려는
      * 호출자가 쓴다.
      */
-    public <S> void refine(List<S> sources, Function<S, String> sourceKey, Function<S, O> refiner,
-            BiConsumer<S, O> committed) {
+    public <S> void refine(List<S> sources, Function<S, String> sourceKey, Function<S, RefinementOutcome> refiner,
+            BiConsumer<S, RefinementOutcome> committed) {
         for (S source : sources) {
             targetCount++;
             try {
@@ -187,13 +192,16 @@ public final class SourceRefinementRun<O extends Enum<O>> {
                 return work.get();
             }));
         }
-        catch (IngestOwnershipLostException lost) {
+        catch (WriteOwnershipLostException lost) {
             throw lost;
         }
         catch (RuntimeException failure) {
             SourceRefinementFailure reported = SourceRefinementFailure.of(sourceKey, failure);
             failures.add(reported);
-            observedFailures.add(AnnouncementRefinementFailure.observed(provider, sourceKey, reason,
+            // 묶음 읽기 실패의 키는 원천 하나를 가리키지 않아 따르는 공고가 없다.
+            String followedKey = reason == AnnouncementRefinementFailureReason.SOURCE_REFINEMENT_FAILED
+                    ? announcementKey.apply(sourceKey) : null;
+            observedFailures.add(AnnouncementRefinementFailure.observed(provider, sourceKey, followedKey, reason,
                     storedDetail(reported, failure), clock.instant()));
             log.warn("{}에 실패했습니다. sourceKey={}", label, sourceKey, failure);
             return Optional.empty();
@@ -210,7 +218,7 @@ public final class SourceRefinementRun<O extends Enum<O>> {
         return targetCount;
     }
 
-    public int count(O outcome) {
+    public int count(RefinementOutcome outcome) {
         return outcomes.getOrDefault(outcome, 0);
     }
 

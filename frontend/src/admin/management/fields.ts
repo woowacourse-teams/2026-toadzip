@@ -1,7 +1,7 @@
 import { type JsonValue, type ManagementValues } from './managementContract'
 export const labels: Record<string, string> = {
   INITIAL_REGISTER: '마이홈 신규 단지 최초 등록',
-  UPDATE_FROM_JSON: 'JSON으로 공고 갱신', CORRECT_FROM_PDF: 'PDF로 공고 보정', CONFIRM_FROM_PDF: 'PDF와 같음 확인(변경 없음)',
+  UPDATE_FROM_JSON: 'JSON으로 공고 갱신', CORRECT_FROM_PDF: 'PDF로 공고 보정', CONFIRM_FROM_PDF: 'PDF와 같음 확인(변경 없음)', MERGE_SPLIT_COMPLEXES: '나뉜 단지 합치기',
   CORRECT_SUPPLY: '공급정보 일괄 보정', REVIEW_SUPPLY: '공급정보 범위 검토',
   SAVE_SUPPLY_MATCH: '원천 매칭 선택 저장', RELEASE_SUPPLY_MATCH: '원천 매칭 선택 해제',
   SPLIT_SUPPLY: '원천별 공급행 나누기', PROCESS_FEEDBACK: '사용자 의견 처리',
@@ -21,7 +21,12 @@ export const labels: Record<string, string> = {
   CONFIRMED: '확정', CONDITIONAL: '조건부', UPDATE_SCHEDULE: '접수 일정 수정',
   UPDATE: '정보 수정', DELETE: '휴지통 이동', RESTORE: '복구', UPDATE_SUPPLY: '공급정보 수정',
   UPDATE_HOUSING_TYPE: '주택형 수정', UPDATE_HOUSING_TYPE_FROM_PDF: 'PDF 공고로 주택형 갱신',
+  DELETE_HOUSING_TYPE_REPLACED: '공고문 주택타입과 같은 주택형 휴지통 이동',
   UPDATE_SUPPLY_TARGET: '공급대상 임대조건 수정', SOURCE_REVIEW_ACKNOWLEDGE: '원천 변경 확인',
+}
+/** 같은 이름의 단지를 가르는 공급유형·세대수. 모르는 값은 뺀다. */
+export function complexFacts(rental: string | null | undefined, households: number | null | undefined) {
+  return [rental ? labels[rental] ?? rental : '', households != null ? `${households.toLocaleString()}세대` : ''].filter(Boolean).join(' · ')
 }
 export const rentals = ['HAPPY_HOUSING', 'NATIONAL_RENTAL', 'PERMANENT_RENTAL', 'PUBLIC_RENTAL',
   'PUBLIC_RENTAL_50Y', 'INTEGRATED_PUBLIC_RENTAL', 'REDEVELOPMENT_RENTAL', 'LONG_TERM_JEONSE', 'ETC']
@@ -29,8 +34,7 @@ export const provinces = [['11','서울'],['26','부산'],['27','대구'],['28',
   ['41','경기'],['51','강원'],['43','충북'],['44','충남'],['52','전북'],['46','전남'],['47','경북'],['48','경남'],['50','제주']]
 export type Field = { name: string; label: string; type?: 'text' | 'number' | 'date' | 'url' | 'month' | 'time'; required?: boolean;
   options?: string[]; min?: number; max?: number; step?: string; boolean?: boolean; maxLength?: number }
-/** collapsed는 늘 볼 값이 아니라 접어 두는 구역이다. */
-export type Section = { title: string; fields: Field[]; collapsed?: boolean }
+export type Section = { title: string; fields: Field[] }
 const common: Field[] = [{ name:'name', label:'이름', required:true }, { name:'rentalType', label:'공급 유형', options:rentals, required:true },
   {name:'agencyCode', label:'공급 기관', options:['LH','SH','GH','ETC'], required:true}]
 export const complexSections: Section[] = [
@@ -38,7 +42,7 @@ export const complexSections: Section[] = [
   {title:'주소·위치', fields:[{name:'address.roadAddress',label:'도로명주소',required:true},
     {name:'address.latitude',label:'위도',type:'number',required:true,min:-90,max:90,step:'0.000001'},
     {name:'address.longitude',label:'경도',type:'number',required:true,min:-180,max:180,step:'0.000001'}]},
-  {title:'행정 코드',collapsed:true,fields:[{name:'address.pnu',label:'PNU'},{name:'address.legalDongCode',label:'법정동 코드',required:true},
+  {title:'행정 코드',fields:[{name:'address.pnu',label:'PNU'},{name:'address.legalDongCode',label:'법정동 코드',required:true},
     {name:'address.provinceCode',label:'시·도 코드',required:true},{name:'address.cityCountyDistrictCode',label:'시·군·구 코드',required:true}]},
   {title:'시설정보', fields:[{name:'totalHouseholdCount',label:'전체 세대수',type:'number',min:0},
     {name:'totalParkingCount',label:'주차대수',type:'number',min:0},{name:'moveOutCountLastYear',label:'최근 1년 퇴거자 수',type:'number',min:0},
@@ -52,7 +56,7 @@ export const announcementSections: Section[] = [
     {name:'originalUrl',label:'공식 원문 URL',type:'url',required:true}]},
   {title:'모집 일정',fields:[{name:'postedDate',label:'게시일',type:'date',required:true},
     {name:'applicationStartDate',label:'접수 시작일',type:'date',required:true},{name:'applicationEndDate',label:'접수 종료일',type:'date',required:true},
-    {name:'winnerAnnouncementDate',label:'당첨자 발표일',type:'date',required:true}]},
+    {name:'winnerAnnouncementDate',label:'당첨자 발표일',type:'date'}]},
 ]
 /** 공고의 접수처 한 곳. 공고문에 나온 순서대로 `receptionPlaces` 목록에 담는다. */
 export const receptionPlaceFields: Field[] = [{name:'name',label:'접수처명'},{name:'method',label:'접수 방식',options:['ONLINE','VISIT','MAIL','ETC'],required:true},

@@ -28,40 +28,37 @@ public class AnnouncementRefinementFailure extends IngestFailure<AnnouncementRef
     @Column(nullable = false, length = 10)
     private AgencyCode provider;
 
-    /** SH·GH 원천 정제 실패의 공고 원천 식별자. 정제가 만든 공고와 같은 값이다. */
-    private String sourceAnnouncementIdentifier;
-
-    /** LH 원천 정제 실패의 공고 ID. */
-    private String panId;
+    /**
+     * 정제하지 못한 원천 공고의 원천 키({@code LH:공고ID}, {@code SH:seq}, {@code GH:pbancNo}). 그 원천을 따르는 공고를 찾는 키다. 원천을
+     * 읽지 못한 실패는 비어 있다.
+     */
+    private String sourceAnnouncementKey;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
     private AnnouncementRefinementFailureReason reason;
 
-    private AnnouncementRefinementFailure(AgencyCode provider, String sourceKey,
+    private AnnouncementRefinementFailure(AgencyCode provider, String sourceKey, String sourceAnnouncementKey,
             AnnouncementRefinementFailureReason reason, String detail, Instant occurredAt) {
         super(sourceKey, reason, detail, occurredAt);
         this.provider = provider;
         this.reason = reason;
-        if (reason == AnnouncementRefinementFailureReason.SOURCE_REFINEMENT_FAILED && provider == AgencyCode.LH) {
-            panId = sourceKey.substring(sourceKey.lastIndexOf(':') + 1);
-        }
-        else if (reason == AnnouncementRefinementFailureReason.SOURCE_REFINEMENT_FAILED) {
-            sourceAnnouncementIdentifier = sourceKey;
-        }
+        this.sourceAnnouncementKey = sourceAnnouncementKey;
     }
 
+    /** sourceAnnouncementKey는 원천 하나를 정제하다 난 실패에만 있고, 묶음을 읽다 난 실패에는 null이다. */
     public static AnnouncementRefinementFailure observed(AgencyCode provider, String sourceKey,
-            AnnouncementRefinementFailureReason reason, String detail, Instant occurredAt) {
+            String sourceAnnouncementKey, AnnouncementRefinementFailureReason reason, String detail,
+            Instant occurredAt) {
         if (provider == null) {
             throw new IllegalArgumentException("공급기관은 필수입니다.");
         }
-        return new AnnouncementRefinementFailure(provider, sourceKey, reason, detail, occurredAt);
+        return new AnnouncementRefinementFailure(provider, sourceKey, sourceAnnouncementKey, reason, detail,
+                occurredAt);
     }
 
     @Override
     protected void updateObservedDetails(AnnouncementRefinementFailure observed) {
-        sourceAnnouncementIdentifier = observed.sourceAnnouncementIdentifier;
-        panId = observed.panId;
+        sourceAnnouncementKey = observed.sourceAnnouncementKey;
     }
 }

@@ -7,7 +7,7 @@ export const applicationStatusFilters: Record<string, string> = { OPEN: '마감 
 /** 공고문 PDF 처리 단계. 서버가 저장하지 않고 계산하며 운영 홈 처리할 일과 공고 목록이 같은 기준을 쓴다. */
 export const processingStages: Record<string, string> = {
   PDF_MISSING: 'PDF 없음', NOT_EXTRACTED: '추출 전', EXTRACTING: '추출 대기·처리 중', EXTRACTION_FAILED: '추출 실패',
-  REVIEW_PENDING: '검토 대기', CONFIRMED: '확정', RECHECK_REQUIRED: '재확인 필요',
+  REVIEW_PENDING: '검토 대기', CONFIRMED: '확정',
 }
 export const attentionReasons: Record<string, string> = {
   ANY: '확인 필요', SCHEDULE_MISSING: '일정 누락', SUPPLY_MISSING: '공급정보 누락', UNCONFIRMED: '미확정',

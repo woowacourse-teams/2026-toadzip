@@ -1,7 +1,7 @@
 package com.toadzip.backend.ingest.collection.pending;
 
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
-import com.toadzip.backend.ingest.pipeline.service.IngestWriteOwnershipGuard;
+import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 public class PendingCollectionTargets {
     private final EntityManager entities;
     private final ObjectMapper mapper;
-    private final IngestWriteOwnershipGuard ownership;
+    private final WriteOwnershipGuard ownership;
 
     @Transactional
     public void remember(ExternalDataSource source, String key, Object request, int page) {

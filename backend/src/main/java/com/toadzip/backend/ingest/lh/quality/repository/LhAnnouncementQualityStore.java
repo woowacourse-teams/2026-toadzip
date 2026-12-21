@@ -1,0 +1,78 @@
+package com.toadzip.backend.ingest.lh.quality.repository;
+
+import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.CollectionCoverage;
+import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.Connection;
+import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.Coverage;
+import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.Schedule;
+import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse.UnlinkedLhCandidate;
+import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class LhAnnouncementQualityStore {
+
+    private final JdbcClient jdbc;
+
+    public LhAnnouncementQualityStore(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** connection·amounts는 공급 읽기 입구로 센 공고 공급행 값이다(확정한 공고의 정본. 확정 전 공고는 공급행이 없다). */
+    public LhAnnouncementQualityResponse snapshot(Instant observedAt, Connection connection, Coverage amounts,
+            CollectionCoverage detailCollectionCoverage, Set<String> unlinkedCatalogSourceKeys) {
+        return new LhAnnouncementQualityResponse(
+                observedAt,
+                connection,
+                amounts,
+                schedules(),
+                detailCollectionCoverage,
+                unlinkedCatalogSourceKeys.size(),
+                unlinkedLhCandidates(unlinkedCatalogSourceKeys)
+        );
+    }
+
+    private Schedule schedules() {
+        return jdbc.sql("""
+                SELECT COUNT(*) AS total,
+                       COUNT(*) FILTER (WHERE announcement.application_schedule_reviewed) AS reviewed,
+                       COUNT(*) FILTER (WHERE EXISTS (
+                           SELECT 1 FROM announcement_application_schedules schedule
+                           WHERE schedule.announcement_id = announcement.id
+                       )) AS with_schedule
+                FROM announcements announcement
+                WHERE announcement.provider = 'LH' AND NOT announcement.admin_deleted
+                """).query((result, index) -> new Schedule(
+                result.getLong("total"), result.getLong("reviewed"), result.getLong("with_schedule")
+        )).single();
+    }
+
+    private List<UnlinkedLhCandidate> unlinkedLhCandidates(Set<String> unlinkedCatalogSourceKeys) {
+        if (unlinkedCatalogSourceKeys.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                SELECT catalog.pan_id, catalog.source_key, catalog.changed_at
+                FROM lh_announcement_catalog_entries catalog
+                WHERE catalog.source_key IN (:sourceKeys)
+                ORDER BY catalog.changed_at DESC, catalog.id DESC LIMIT 50
+                """).param("sourceKeys", unlinkedCatalogSourceKeys)
+                .query((result, index) -> new UnlinkedLhCandidate(
+                        result.getString("pan_id"), result.getString("source_key"), instant(result, "changed_at")
+                )).list();
+    }
+
+    private Instant instant(ResultSet result, String column) throws SQLException {
+        Timestamp timestamp = result.getTimestamp(column);
+        if (timestamp == null) {
+            return null;
+        }
+        return timestamp.toInstant();
+    }
+}

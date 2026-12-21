@@ -1,5 +1,7 @@
 package com.toadzip.backend.ingest.gh.collection.service;
 
+import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
+import com.toadzip.backend.ingest.collection.configuration.BoardAnnouncementProperties;
 import static com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard.RENTAL_HOUSE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -46,7 +48,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(IngestExecutionExtension.class)
 @ExtendWith(MockitoExtension.class)
-class GhAnnouncementCollectionServiceTest {
+class BoardAnnouncementCollectionTest {
 
     private static final String RECENT = "2026-10-02";
     private static final String OLD = "2026-01-01";
@@ -59,7 +61,7 @@ class GhAnnouncementCollectionServiceTest {
     @Mock
     private ExternalDataFailureRecorder failures;
 
-    private GhAnnouncementCollectionService service;
+    private BoardAnnouncementCollection service;
 
     @BeforeEach
     void setUp() {
@@ -295,12 +297,13 @@ class GhAnnouncementCollectionServiceTest {
         verify(externalRepository, never()).fetchDetail(RENTAL_HOUSE, "800", "01");
     }
 
-    private GhAnnouncementCollectionService service(int days) {
-        return new GhAnnouncementCollectionService(
+    private BoardAnnouncementCollection service(int days) {
+        return new BoardAnnouncementCollection(
                 new GhAnnouncementBoardSource(externalRepository, new GhAnnouncementListParser(),
                         new GhAnnouncementHtmlParser(), store, new GhHousingTypeDetails()),
                 new BoardSourceCollector(CollectionServiceTestFixture.retryWithoutDelay(), failures,
-                        Clock.fixed(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC), mock(PendingCollectionTargets.class), Duration.ofDays(7)),
+                        Clock.fixed(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC), mock(PendingCollectionTargets.class),
+                        new BoardAnnouncementProperties(Duration.ofDays(7))),
                 days, Duration.ZERO);
     }
 

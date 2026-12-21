@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.pipeline.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,7 +16,7 @@ import com.toadzip.backend.global.security.JsonAccessDeniedHandler;
 import com.toadzip.backend.global.security.JsonAuthenticationEntryPoint;
 import com.toadzip.backend.global.security.SecurityConfiguration;
 import com.toadzip.backend.global.security.SecurityErrorResponseWriter;
-import com.toadzip.backend.ingest.exception.exception.DataPipelineExecutionNotFoundException;
+import com.toadzip.backend.ingest.exception.DataPipelineExecutionNotFoundException;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionQueryService;
@@ -24,6 +25,7 @@ import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
 import com.toadzip.backend.user.repository.UserRepository;
 import com.toadzip.backend.user.service.SocialLoginFailureHandler;
 import com.toadzip.backend.user.service.SocialLoginSuccessHandler;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,7 +42,7 @@ import org.springframework.test.web.servlet.MockMvc;
         JsonAuthenticationEntryPoint.class, JsonAccessDeniedHandler.class, SecurityErrorResponseWriter.class})
 class DataPipelineSecurityTest {
 
-    private static final String ENDPOINT = "/api/admin/ingest/pipelines/complex-collection";
+    private static final String ENDPOINT = "/api/admin/ingest/pipelines/announcement-collection";
     private static final String STOP_ENDPOINT = "/api/admin/ingest/pipelines/executions/{id}/stop";
     private static final String BODY = "{\"serviceKey\":\"runtime-test-key\"}";
 
@@ -57,7 +59,7 @@ class DataPipelineSecurityTest {
     private PrivacyNoticeCatalog notices;
 
     private String existingMemberId() {
-        when(users.findAdminById(1L)).thenReturn(java.util.Optional.of(false));
+        when(users.findAdminById(1L)).thenReturn(Optional.of(false));
         return "1";
     }
 
@@ -128,8 +130,7 @@ class DataPipelineSecurityTest {
 
     @ParameterizedTest
     @CsvSource({
-            "complex-collection, COMPLEX_COLLECTION", "announcement-collection, ANNOUNCEMENT_COLLECTION",
-            "announcement-sync, ANNOUNCEMENT_SYNC"
+            "announcement-collection, ANNOUNCEMENT_COLLECTION", "announcement-sync, ANNOUNCEMENT_SYNC"
     })
     void 관리자가_CSRF와_함께_본문으로_키를_보내면_키를_쓰거나_되돌리지_않고_거절한다(
             String pathValue, DataPipelineType type
@@ -139,7 +140,7 @@ class DataPipelineSecurityTest {
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INGEST_REQUEST")).andReturn();
-        org.assertj.core.api.Assertions.assertThat(result.getResponse().getContentAsString())
+        assertThat(result.getResponse().getContentAsString())
                 .doesNotContain("runtime-test-key");
         verifyNoInteractions(service);
     }
@@ -148,7 +149,7 @@ class DataPipelineSecurityTest {
     void 관리자의_본문_없는_요청은_서버_수집_키로_접수한다() throws Exception {
         mockMvc.perform(post(ENDPOINT).with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isAccepted());
-        verify(service).start(DataPipelineType.COMPLEX_COLLECTION);
+        verify(service).start(DataPipelineType.ANNOUNCEMENT_COLLECTION);
     }
 
     @Test

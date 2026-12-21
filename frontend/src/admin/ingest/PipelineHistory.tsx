@@ -3,12 +3,13 @@ import { getPipelineHistory, type DataPipelineExecution } from './api'
 import { PipelineExecutionSteps } from './PipelineExecutionSteps'
 import { pipelineLabels as labels, pipelineStatusLabels } from './pipelineLabels'
 import { ComplexExecutionResult } from './ComplexExecutionResult'
+import { hasRunErrors } from './pipelineSteps'
 import { ComplexIconButton } from './ComplexIconButton'
 import styles from './ComplexIngest.module.css'
 import listStyles from './PipelineHistory.module.css'
 import { ComplexStatusBadge } from './ComplexStatusBadge'
 import { AdminIcon } from '../shared/AdminIcon'
-export function PipelineHistory({ domain, readOnlyComplex = false, onShowRegistration }: { domain: 'complex' | 'announcement'; readOnlyComplex?: boolean; onShowRegistration?: () => void }) {
+export function PipelineHistory({ domain, readOnlyComplex = false }: { domain: 'complex' | 'announcement'; readOnlyComplex?: boolean }) {
   const [page, setPage] = useState(0)
   const [items, setItems] = useState<DataPipelineExecution[]>([])
   const [selected, setSelected] = useState<DataPipelineExecution | null>(null)
@@ -60,10 +61,10 @@ export function PipelineHistory({ domain, readOnlyComplex = false, onShowRegistr
   ) : (
     <section id={detailId} className="pipeline-history-detail" aria-label="선택한 실행 상세">
       <header><h3 ref={detailHeading} tabIndex={-1}>선택한 실행 상세</h3><ComplexIconButton icon="close" label="닫기" onClick={closeDetail} /></header>
-      <p>{selected.type === 'COMPLEX_REGISTRATION'
-        ? '선택한 등록 실행에 저장된 단계별 결과입니다.'
-        : '선택한 실행에 저장된 단계별 결과입니다. 오류 조회는 이 실행에 연결된 대상의 현재 검토 상태를 보여줍니다.'}</p>
-      <ComplexExecutionResult key={selected.executionId} execution={selected} onShowRegistration={onShowRegistration} />
+      <p>{hasRunErrors(selected.type)
+        ? '선택한 실행에 저장된 단계별 결과입니다. 오류 조회는 이 실행에 연결된 대상의 현재 검토 상태를 보여줍니다.'
+        : '선택한 실행에 저장된 단계별 결과입니다.'}</p>
+      <ComplexExecutionResult key={selected.executionId} execution={selected} />
     </section>
   ) : null
 

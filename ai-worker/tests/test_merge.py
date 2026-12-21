@@ -1,4 +1,4 @@
-from ai_worker import merge
+from ai_worker import checks, merge
 from ai_worker.eligibility import Extracted
 from ai_worker.supply_sheet import Entry, SupplySheet, Unit
 
@@ -82,6 +82,8 @@ def test_three_conflicting_complex_values_remain_unresolved():
     assert [item["path"] for item in tree["data"]["unresolvedFields"] if item["reason"] == reason] == [
         "complexes[0].address"]
     assert warnings == [f"complexes[0].address: {reason}"]
+    # 공고문이 스스로 어긋나면 기관 준비 단지 연결만 믿고 공개하지 않도록 보류한다.
+    assert checks.holds_publication(warnings[0])
 
 
 def test_notice_address_with_lot_suffixes_is_the_same_as_the_supply_table_address():

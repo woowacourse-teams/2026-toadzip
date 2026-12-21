@@ -104,9 +104,9 @@
 .savedNotice { margin: 0 0 var(--ds-space-3); padding: var(--ds-space-3) var(--ds-space-4); border-radius: var(--admin-radius-inner); background: var(--ds-color-action-soft); color: var(--ds-color-action); font-size: var(--admin-text-dense); font-weight: var(--admin-weight-strong); }
 
 /* 넓은 화면은 화면 높이에 맞춰 고정하고, 목록과 처리 패널이 각자 안에서만 스크롤한다.
-   빼는 높이는 관리자 머리(64px)와 본문 위아래 여백(8px·48px)이다. */
+   빼는 높이는 본문 위 여백(--admin-content-top)과 아래 여백(48px)이다. */
 @media (min-width: 1024px) {
-  .page { display: flex; flex-direction: column; height: calc(100dvh - var(--admin-header-height, 64px) - 56px); min-height: 520px; }
+  .page { display: flex; flex-direction: column; height: calc(100dvh - var(--admin-content-top, 14px) - 48px); min-height: 520px; }
   .workspace { flex: 1; min-height: 0; flex-wrap: nowrap; align-items: stretch; }
   .listPane { display: flex; flex-direction: column; min-height: 0; }
   .listPane > .list, .listPane > .empty { flex: 1; min-height: 0; overflow-y: auto; }

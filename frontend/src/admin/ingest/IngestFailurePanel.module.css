@@ -1,5 +1,4 @@
 .page, .panel { min-width: 0; }
-:global(.admin-content):has(.page) { max-width: none; }
 /* 탭과 그 탭에만 걸리는 동작(정제 다시 실행)을 한 줄에 두고, 밑줄은 줄 전체에 긋는다. */
 .tabBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; margin-bottom: 16px; border-bottom: 1px solid var(--ds-color-divider); }
 .tabs { display: flex; gap: var(--ds-space-2); }
@@ -74,9 +73,7 @@
 .dialogResult p { margin: 0; }
 .dialogResult small { display: inline; margin: 0; }
 .dialog .dialogResult h4 { margin: 0; font-size: var(--admin-text-body, 15px); font-weight: var(--admin-weight-medium); line-height: 1.4; }
-.resolvedBy { display: block; margin-top: var(--ds-space-1); color: var(--ds-color-label); font-size: var(--admin-text-meta); }
 
-.pdfLink { display: block; margin-bottom: 4px; padding-inline: 8px; font-size: var(--admin-text-meta); font-weight: var(--admin-weight-medium); white-space: nowrap; }
 .tabs { border: 0; background: transparent; padding: 0; }
 .tabs button { display: inline-flex; align-items: center; margin-right: 24px; }
 .tabCount { margin-inline-start: 4px; }

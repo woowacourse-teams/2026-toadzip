@@ -4,6 +4,7 @@ import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.search.dto.request.IntegratedSearchRequest;
 import com.toadzip.backend.search.dto.response.IntegratedSearchResponse;
 import com.toadzip.backend.search.service.IntegratedSearchService;
+import jakarta.validation.Valid;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,7 +24,7 @@ public class IntegratedSearchController {
 
     @GetMapping
     public ApiResponse<IntegratedSearchResponse> search(
-            @ParameterObject @ModelAttribute IntegratedSearchRequest request
+            @Valid @ParameterObject @ModelAttribute IntegratedSearchRequest request
     ) {
         return new ApiResponse<>(integratedSearchService.search(request));
     }

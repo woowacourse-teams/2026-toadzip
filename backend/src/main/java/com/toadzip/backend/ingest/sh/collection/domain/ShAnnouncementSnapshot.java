@@ -1,5 +1,7 @@
 package com.toadzip.backend.ingest.sh.collection.domain;
 
+import com.toadzip.backend.announcement.domain.SourceKey;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import java.time.LocalDate;
 
 /** bodyText·attachments가 null이면 이번 수집에서 읽지 못한 부분이다. 빈 본문은 "", 첨부 없음은 "[]"다. */
@@ -17,6 +19,6 @@ public record ShAnnouncementSnapshot(
     }
 
     public String sourceKey() {
-        return "SH:" + seq;
+        return SourceKey.of(AgencyCode.SH, seq).value();
     }
 }

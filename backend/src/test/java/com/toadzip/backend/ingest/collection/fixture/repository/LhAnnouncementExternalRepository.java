@@ -16,7 +16,6 @@ public class LhAnnouncementExternalRepository {
 
     private static final String DETAIL_PATH = "lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1";
 
-    private static final String SUPPLY_PATH = "lhLeaseNoticeSplInfo1/getLeaseNoticeSplInfo1";
 
     private final DataGoKrOpenApiClient client;
     private final LhAnnouncementCircuitBreaker circuitBreaker;
@@ -33,10 +32,6 @@ public class LhAnnouncementExternalRepository {
 
     public JsonNode fetchDetail(LhAnnouncementRequest request) {
         return fetch(DETAIL_PATH, request);
-    }
-
-    public JsonNode fetchSupply(LhAnnouncementRequest request) {
-        return fetch(SUPPLY_PATH, request);
     }
 
     public JsonNode fetchCatalog(int page, int pageSize) {

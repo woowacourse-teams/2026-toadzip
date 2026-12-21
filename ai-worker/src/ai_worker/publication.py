@@ -5,7 +5,9 @@ Jev에 "추출 결과가 다 맞는가"는 묻지 않는다. 그렇게 넓게 �
 사람이 한눈에 답할 수 있는 좁은 판단만 묻는다: 이 문서가 모집공고인가, 이 날짜는 어느 절차의 날짜인가,
 추출이 인용하지 않은 이 표 행이 모집 행인가, 이 인용문을 만족하는 사람이 이 요건(사람이 읽는 문장)도 만족하는가.
 값 대조(날짜 표현, 인용 여부, 요건의 숫자)는 코드가 한다.
-수집 때 가진 값(collected)과 같은 날짜는 두 원천이 일치한 것이라 Jev에 묻지 않는다. 수집한 유형은 PDF와 대조하지 않고 그대로 쓴다.
+수집 때 가진 값(collected)과 같은 날짜는 두 원천이 일치한 것이라 Jev에 묻지 않는다. 수집값이 없거나 PDF 날짜와 다르면
+PDF 날짜가 그 절차의 날짜인지 Jev에 묻고, 통과하면 서버가 PDF 날짜를 쓴다(기관 API 날짜보다 공고문이 정본이다).
+수집한 유형은 PDF와 대조하지 않고 그대로 쓴다.
 일정·접수처도 Jev에 묻지 않는다. 추출 단계의 인용 확인과 미확인 표시만 본다.
 """
 import re
@@ -15,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
-from ai_worker import checks, jev, supply_assembly, supply_sources
+from ai_worker import checks, jev, supply_assembly
 
 DATES = {"applicationStartDate": "신청 접수 시작일", "applicationEndDate": "신청 접수 종료일",
          "winnerAnnouncementDate": "최종 당첨자 또는 예비입주자 발표일"}
@@ -65,8 +67,6 @@ QUESTIONS_PER_REQUEST = 40
 # 날짜의 절차를 물을 때 보일 표의 최대 글자 수. 일정표는 작다. 이보다 큰 표는 일정표가 아니다.
 MAX_TABLE_CHARS = 6000
 MAX_ROW_REASONS = 5
-# 처리 과정을 알리는 경고는 추출 결과의 결함이 아니다. 여기 없는 경고는 모두 보류 사유다.
-PROCESS_NOTES = {supply_sources.AMBIGUOUS_TABLE_NOTE}
 # 운영자에게 보일 미확인 항목 이름. 없는 경로는 경로 그대로 보인다.
 FIELDS = {"housingTypes[].complexName": "주택형의 단지명", "housingTypes[].name": "주택형 이름",
           "housingTypes[].exclusiveArea": "전용면적", "housingTypes[].commonArea": "공용면적",
@@ -80,6 +80,11 @@ UNRESOLVED_HOLDS = ("announcement.", "receptionPlaces", "supplySheet")
 # 접수 기간과 당첨자 발표일은 일정 목록이 아니라 공고 날짜(announcement.)로 따로 확인한다.
 SCHEDULE = re.compile(r"(?:data\.)?schedules(?:\[(\d+|\*)])?(?![\w\[])")
 COMPLEX_NAME = re.compile(r"housingTypes\[\d+]\.complexName")
+# 비어도 공개하는 공급표 값. 원문에서 확인하지 못한 값은 추출이 이미 비웠으므로, 그 값만 빈 채로 공개한다(일정과 같은 방식).
+# 서버 자동 보정은 건설호수·공용면적을 적용하지 않고, 공급면적·전환보증금은 빈 값으로 적용한다. 서버가 이 값을 쓰게 바뀌면 여기도
+# 고친다. 세부 주택타입이 있는 주택형은 서버가 값과 상관없이 보류하므로 넘기지 않는다. 전용면적은 단지 주택타입을 잇는 값이라 보류한다.
+OPTIONAL_VALUE = re.compile(r"housingTypes\[\d+]\.(?:commonArea|supplyArea|constructedHouseholdCount)"
+                            r"|(?:leaseTerms|cells)\[\d+]\.convertedDeposit")
 
 
 @dataclass(frozen=True)
@@ -135,7 +140,7 @@ def assess(tree, source, warnings, judge, deadline, collected):
     data = tree["data"]
     notice = data["announcement"]
     cites, reasons = date_citations(tree, source.texts)
-    reasons = held_by_extraction(data, source.texts, warnings) + reasons + disagreements(notice, collected)
+    reasons = held_by_extraction(data, source.texts, warnings) + reasons
     # 예비자만 뽑는 공고로 수집됐으면 예비자 수가 곧 모집 수다. 유형을 모르면 Jev에 물은 뒤에 정한다.
     if collected.get("recruitmentType") not in (None, "NEW"):
         reasons += missing_reserve(data["supplySheet"])
@@ -150,7 +155,7 @@ def assess(tree, source, warnings, judge, deadline, collected):
     if not collected.get("recruitmentType") and review["answers"].get("recruitmentType", {}).get("choice") != "NEW":
         reasons += missing_reserve(data["supplySheet"])
     for field in DATES:
-        if not collected.get(field):
+        if collected.get(field) != notice[field]:
             reasons += asker.ask(date_check(field, date.fromisoformat(notice[field]), cites[field], source))
     reasons += supply_reasons(asker, data["supplySheet"], source.rows)
     if reasons:
@@ -204,14 +209,15 @@ def skipped_schedules(data, warnings):
 def held_by_extraction(data, texts, warnings):
     """Jev에 묻기 전에 추출 단계가 이미 알린 보류 사유."""
     sheet = data["supplySheet"]
-    reasons = [w for w in warnings if not w.startswith("신청자격") and w not in PROCESS_NOTES
-               and schedule_indices(w.partition(":")[0], 0) is None]
-    fields = [f for f in sheet.get("unresolvedFields", []) if f.get("reason") != supply_assembly.RESERVE_MISSING]
-    # 단지 열이 없는 공급표(단지 하나만 모집하는 공고)는 모든 주택형의 단지명이 빈다. 서버가 공고에 연결된 단지 하나로 채우고,
-    # 연결된 단지가 하나가 아니면 서버가 보류한다. 추출이 단지명을 냈는데 원문에서 확인되지 않아 비운 것은 단지 구분이 있는 표라 남긴다.
-    if not any(row.get("complexName") for row in sheet.get("housingTypes", [])):
-        fields = [f for f in fields if not (COMPLEX_NAME.fullmatch(f.get("path") or "")
-                                            and f.get("reason") == supply_assembly.NO_SOURCE_VALUE)]
+    # 보류하는 경고는 PDF 자체의 문제(checks.PdfDefect)뿐이다. 일정 경로의 경고는 그 일정만 적용하지 않는다.
+    reasons = [w for w in warnings if checks.holds_publication(w) and schedule_indices(w.partition(":")[0], 0) is None]
+    fields = [f for f in sheet.get("unresolvedFields", []) if f.get("reason") != supply_assembly.RESERVE_MISSING
+              and not OPTIONAL_VALUE.fullmatch(f.get("path") or "")]
+    # 단지 열이 없는 공급표(단지 하나만 모집하는 공고)는 모든 주택형의 단지명이 빈다. 원문에 그 열이 없어서든, 추출이 제목의 단지명이나
+    # 주택형을 단지명으로 써 넣었다가 원문 칸에서 확인되지 않아 비웠든(LH 표본 11건 중 3건) 같다. 서버는 빈 단지명을 공고 단지 하나로
+    # 채우는데, 공고문 단지가 여럿이면 여러 단지의 주택형이 한 단지로 합쳐질 수 있다. 그래서 공고문 단지가 하나 이하일 때만 넘긴다.
+    if not any(row.get("complexName") for row in sheet.get("housingTypes", [])) and len(data.get("complexes") or []) <= 1:
+        fields = [f for f in fields if not COMPLEX_NAME.fullmatch(f.get("path") or "")]
     reasons += unresolved(fields)
     reasons += unresolved([f for f in data.get("unresolvedFields", [])
                            if (f.get("path") or "").startswith(UNRESOLVED_HOLDS)])
@@ -261,12 +267,6 @@ def written_date(text, value):
                  if found.group(1) is None or int(found.group(1)) == value.year % 100), None)
 
 
-def disagreements(notice, collected):
-    """기관이 수집 때 준 날짜와 PDF 날짜가 다르면 어느 쪽이 맞는지 사람이 본다."""
-    return [f"{label}: 수집한 값 {collected[field]}와 PDF의 {notice.get(field)}가 다릅니다."
-            for field, label in DATES.items() if collected.get(field) and notice.get(field) not in (None, collected[field])]
-
-
 def kind_check(collected, texts):
     """공고 성격. 앞 두 쪽이면 제목과 모집 내용이 드러난다.
     수집한 제목과 같은 공고인지는 묻지 않는다. 블록 이름이 비슷한 다른 단지의 공고문을 Jev가 같은 공고라 답했다(0.85)."""
@@ -304,7 +304,7 @@ def kind_check(collected, texts):
 
 
 def date_check(field, value, cite, source):
-    """수집값이 없는 날짜가 그 절차의 날짜인지, 그 날짜가 든 일정표를 보이고 묻는다.
+    """수집값이 없거나 수집값과 다른 PDF 날짜가 그 절차의 날짜인지, 그 날짜가 든 일정표를 보이고 묻는다.
     표로 읽지 못한 일정은 묻지 않는다. 쪽 글은 표 칸 순서가 섞여 사람도 날짜와 절차를 짝짓지 못한다
     (그렇게 물었을 때 발표일을 계약일이라고 0.96으로 답했다)."""
     needle = checks.compact_text(cite["written"])

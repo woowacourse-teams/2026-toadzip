@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react'
-import { isMobileViewport } from '../public-housing/components/useMobileViewport'
+import { isMobileViewport } from '../design-system/useMobileViewport'
 import { StreetViewFrame } from './StreetViewFrame'
 import type { StreetViewController } from './useStreetView'
 import styles from './StreetView.module.css'

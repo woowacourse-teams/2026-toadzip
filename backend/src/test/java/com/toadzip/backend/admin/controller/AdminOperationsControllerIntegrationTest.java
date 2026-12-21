@@ -1,16 +1,20 @@
 package com.toadzip.backend.admin.controller;
 
-import com.toadzip.backend.announcement.domain.AgencySupplyLine;
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
+import com.jayway.jsonpath.JsonPath;
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.AttachmentType;
-import com.toadzip.backend.announcement.domain.PdfExtractionJob;
-import com.toadzip.backend.announcement.domain.PdfExtractionSource;
-import com.toadzip.backend.announcement.domain.RecruitmentType;
-import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.announcement.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
+import com.toadzip.backend.announcement.fixture.AnnouncementStateChanges;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
+import com.toadzip.backend.correction.extraction.domain.PdfExtractionJob;
+import com.toadzip.backend.correction.extraction.domain.PdfExtractionSource;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -18,22 +22,21 @@ import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecution;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.user.domain.User;
-import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,9 +48,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class AdminOperationsControllerIntegrationTest {
 
@@ -55,6 +56,12 @@ class AdminOperationsControllerIntegrationTest {
     @Autowired private EntityManager entities;
     @Autowired private JdbcClient jdbc;
     @Autowired private Clock clock;
+
+    @BeforeEach
+    void setUp() {
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 회원이 남아 가입 집계에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        jdbc.sql("TRUNCATE users CASCADE").update();
+    }
 
     @Test
     void 관리자는_빈_단지_집계를_실제_0건으로_조회한다() throws Exception {
@@ -76,7 +83,13 @@ class AdminOperationsControllerIntegrationTest {
     void 가입_집계는_지원하지_않는_기간을_거부한다() throws Exception {
         mockMvc.perform(get("/api/admin/operations/users").param("days", "8")
                         .with(user("admin").roles("ADMIN")))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("기간은 7일 또는 30일이어야 합니다."));
+        mockMvc.perform(get("/api/admin/operations/users").param("days", "일주일")
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
     @Test
     void 여러_공고가_같은_단지에_연결돼도_모집중_단지는_한번만_센다() throws Exception {
@@ -91,14 +104,13 @@ class AdminOperationsControllerIntegrationTest {
         entities.flush();
         jdbc.sql("UPDATE housing_complexes SET admin_deleted = true WHERE id = :id")
                 .param("id", deleted.getId()).update();
-        jdbc.sql("UPDATE housing_complexes SET source_review_required = true WHERE id = :id")
-                .param("id", complex.getId()).update();
 
         mockMvc.perform(get("/api/admin/operations/complexes").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(2))
                 .andExpect(jsonPath("$.data.recruiting").value(1))
-                .andExpect(jsonPath("$.data.reviewRequired").value(1))
+                // 단지는 원천 갱신이 없어 원천 검토 필요 단지가 생기지 않는다.
+                .andExpect(jsonPath("$.data.reviewRequired").value(0))
                 .andExpect(jsonPath("$.data.agencies.LH").value(1))
                 .andExpect(jsonPath("$.data.agencies.SH").value(1))
                 .andExpect(jsonPath("$.data.agencies.GH").value(0));
@@ -106,33 +118,30 @@ class AdminOperationsControllerIntegrationTest {
 
     @Test
     void 확인_필요_사유가_겹쳐도_전체는_공고를_중복_제거한다() throws Exception {
-        var unconfirmed = Announcement.createUnconfirmed("preview-unconfirmed", "미확정", AgencyCode.SH,
+        var unconfirmed = AnnouncementFixture.unconfirmed("ADMIN_ENTRY-preview-unconfirmed", "미확정", AgencyCode.SH,
                 LocalDate.now(clock), "https://example.com/notice");
         entities.persist(unconfirmed);
-        announcement("공급정보 없는 공고");
+        // 공고문으로 확정했는데 공급행이 없는 공고만 공급 없음이다. 확정 전 공고는 공급이 없는 것이 정상이다.
+        announcement("확정했는데 공급정보 없는 공고").confirmSupply(FIXED_NOW);
         entities.flush();
 
         mockMvc.perform(get("/api/admin/operations/announcements").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.attention").value(2))
                 .andExpect(jsonPath("$.data.reasons.SCHEDULE_MISSING").value(1))
-                .andExpect(jsonPath("$.data.reasons.SUPPLY_MISSING").value(2))
+                .andExpect(jsonPath("$.data.reasons.SUPPLY_MISSING").value(1))
                 .andExpect(jsonPath("$.data.reasons.UNCONFIRMED").value(1))
                 .andExpect(jsonPath("$.data.statuses.UNKNOWN").value(1))
                 .andExpect(jsonPath("$.data.statuses.APPLYING").value(1));
     }
 
     @Test
-    void 공급_없음은_확정_전_공고는_준비_줄로_확정한_공고는_제외하지_않은_정본_행으로_판단한다() throws Exception {
-        var staged = announcement("확정 전 준비 줄 있음");
-        entities.persist(AgencySupplyLine.create(staged, AgencyCode.LH, new AgencySupplyLine.Values("LH:1", 0, null,
-                "단지", "36A", null, null, null, 4, null, null, null, SupplyCategory.NEW_SUPPLY)));
-        announcement("확정 전 준비 줄 없음");
+    void 공급_없음은_확정_전_공고는_세지_않고_확정한_공고에_제외하지_않은_정본_행이_없을_때만_센다() throws Exception {
+        announcement("확정 전");
+        announcement("확정 후 공급행 없음").confirmSupply(FIXED_NOW);
         var emptied = announcement("확정 후 모두 제외");
         supply(emptied, complex("LH"));
-        // 확정한 공고는 준비 줄이 남아 있어도 정본만 본다.
-        entities.persist(AgencySupplyLine.create(emptied, AgencyCode.LH, new AgencySupplyLine.Values("LH:2", 0, null,
-                "단지", "36A", null, null, null, 4, null, null, null, SupplyCategory.NEW_SUPPLY)));
+        supply(announcement("확정 후 공급 있음"), complex("LH"));
         entities.flush();
         jdbc.sql("UPDATE supply_rows SET admin_excluded = true WHERE announcement_id = :id")
                 .param("id", emptied.getId()).update();
@@ -143,8 +152,8 @@ class AdminOperationsControllerIntegrationTest {
         mockMvc.perform(get("/api/admin/announcements").param("attention", "SUPPLY_MISSING")
                         .with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items[*].name", org.hamcrest.Matchers.containsInAnyOrder(
-                        "확정 전 준비 줄 없음", "확정 후 모두 제외")));
+                .andExpect(jsonPath("$.data.items[*].name", Matchers.containsInAnyOrder(
+                        "확정 후 공급행 없음", "확정 후 모두 제외")));
     }
 
     @Test
@@ -153,7 +162,7 @@ class AdminOperationsControllerIntegrationTest {
         var notice = announcement("모집 공고");
         supply(notice, complex);
         supply(notice, complex);
-        entities.persist(Announcement.createUnconfirmed("filter-unconfirmed", "미확정", AgencyCode.SH,
+        entities.persist(AnnouncementFixture.unconfirmed("ADMIN_ENTRY-filter-unconfirmed", "미확정", AgencyCode.SH,
                 LocalDate.now(clock), "https://example.com/notice"));
         entities.flush();
         mockMvc.perform(get("/api/admin/housing-complexes").param("recruiting", "true")
@@ -166,7 +175,8 @@ class AdminOperationsControllerIntegrationTest {
         mockMvc.perform(get("/api/admin/announcements").param("attention", "ANY")
                         .with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1))
-                .andExpect(jsonPath("$.data.items[0].announcement.attentionReasons.length()").value(3));
+                .andExpect(jsonPath("$.data.items[0].announcement.attentionReasons",
+                        Matchers.containsInAnyOrder("SCHEDULE_MISSING", "UNCONFIRMED")));
     }
 
     @Test
@@ -191,39 +201,48 @@ class AdminOperationsControllerIntegrationTest {
                         .param("id", notice.getId()).update();
             }
             if (index == 4) {
-                entities.persist(com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule.verified(
+                entities.persist(AnnouncementApplicationSchedule.verified(
                         notice, null, null,
-                        com.toadzip.backend.announcement.domain.ApplicationScheduleState.CONDITIONAL,
+                        ApplicationScheduleState.CONDITIONAL,
                         "잔여 세대", LocalDate.now(clock), LocalDate.now(clock).plusDays(1), null, null,
                         "https://example.com/notice", null));
+                AnnouncementStateChanges.confirmCurrentApplicationPeriod(notice);
                 entities.flush();
-                jdbc.sql("UPDATE announcements SET application_schedule_reviewed = true WHERE id = :id")
-                        .param("id", notice.getId()).update();
             }
         }
-        entities.persist(Announcement.createUnconfirmed("filter-overlap", "미확정", AgencyCode.SH,
+        entities.persist(AnnouncementFixture.unconfirmed("ADMIN_ENTRY-filter-overlap", "미확정", AgencyCode.SH,
                 LocalDate.now(clock), "https://example.com/notice"));
         entities.flush();
         entities.clear();
         String overview = mockMvc.perform(get("/api/admin/operations/announcements")
                 .with(user("admin").roles("ADMIN"))).andReturn().getResponse().getContentAsString();
-        for (String state : java.util.List.of("BEFORE_APPLICATION", "APPLYING", "CLOSED", "CONDITIONAL",
+        for (String state : List.of("BEFORE_APPLICATION", "APPLYING", "CLOSED", "CONDITIONAL",
                 "CANCELLED", "UNKNOWN")) {
-            int expected = com.jayway.jsonpath.JsonPath.read(overview, "$.data.statuses." + state);
+            int expected = JsonPath.read(overview, "$.data.statuses." + state);
             mockMvc.perform(get("/api/admin/announcements").param("applicationStatus", state)
                     .with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.totalElements").value(expected));
         }
-        for (String reason : java.util.List.of("ANY", "SCHEDULE_MISSING", "SUPPLY_MISSING", "UNCONFIRMED")) {
+        for (String reason : List.of("ANY", "SCHEDULE_MISSING", "SUPPLY_MISSING", "UNCONFIRMED")) {
             String path = "$.data.reasons." + reason;
             if (reason.equals("ANY")) { path = "$.data.attention"; }
-            int expected = com.jayway.jsonpath.JsonPath.read(overview, path);
+            int expected = JsonPath.read(overview, path);
             mockMvc.perform(get("/api/admin/announcements").param("attention", reason)
                     .with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.totalElements").value(expected));
         }
         mockMvc.perform(get("/api/admin/announcements").param("applicationStatus", "INVALID")
-                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest());
+                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("applicationStatus"))
+                .andExpect(jsonPath("$.errors[0].reason").value("허용하지 않는 신청 상태입니다."));
+        mockMvc.perform(get("/api/admin/announcements").param("attention", "INVALID")
+                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("attention"))
+                .andExpect(jsonPath("$.errors[0].reason").value("허용하지 않는 확인 필요 조건입니다."));
     }
 
     @Test
@@ -266,6 +285,19 @@ class AdminOperationsControllerIntegrationTest {
     }
 
     @Test
+    void 단지는_원천_검토가_없어_원천_검토_목록이_0건이고_목록은_검토_필요로_표시하지_않는다() throws Exception {
+        complex("LH");
+        entities.flush();
+        mockMvc.perform(get("/api/admin/housing-complexes").param("review", "true")
+                .with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(0));
+        mockMvc.perform(get("/api/admin/housing-complexes")
+                .with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].reviewRequired").value(false));
+    }
+
+    @Test
     void 한국_시각_가입_기간_경계를_지키고_기간_밖_가입은_추이에_섞지_않는다() throws Exception {
         LocalDate today = clock.instant().atZone(ZoneId.of("Asia/Seoul")).toLocalDate();
         LocalDate start = today.minusDays(6);
@@ -295,13 +327,13 @@ class AdminOperationsControllerIntegrationTest {
         mockMvc.perform(get("/api/admin/operations/collections").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.sources[?(@.agency=='LH')].lastSuccessAt")
-                        .value(org.hamcrest.Matchers.contains("2026-11-06T01:00:00Z")))
+                        .value(Matchers.contains("2026-11-06T01:00:00Z")))
                 .andExpect(jsonPath("$.data.sources[?(@.agency=='LH')].latestStatus")
-                        .value(org.hamcrest.Matchers.contains("FAILED")))
+                        .value(Matchers.contains("FAILED")))
                 .andExpect(jsonPath("$.data.sources[?(@.agency=='SH')].lastSuccessAt")
-                        .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())))
+                        .value(Matchers.contains(Matchers.nullValue())))
                 .andExpect(jsonPath("$.data.sources[?(@.agency=='SH')].latestStatus")
-                        .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())));
+                        .value(Matchers.contains(Matchers.nullValue())));
     }
 
     @Test
@@ -312,9 +344,9 @@ class AdminOperationsControllerIntegrationTest {
         mockMvc.perform(get("/api/admin/operations/collections").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.sources[?(@.agency=='LH')].latestStatus")
-                        .value(org.hamcrest.Matchers.contains("COMPLETED")))
+                        .value(Matchers.contains("COMPLETED")))
                 .andExpect(jsonPath("$.data.sources[?(@.agency=='LH')].lastSuccessAt")
-                        .value(org.hamcrest.Matchers.contains("2026-11-06T01:00:00Z")));
+                        .value(Matchers.contains("2026-11-06T01:00:00Z")));
     }
 
     @Test
@@ -338,32 +370,27 @@ class AdminOperationsControllerIntegrationTest {
         schedule(review, today.minusDays(3), today);
         var confirmed = announcement("확정");
         job(confirmed, "FAILED");
-        var recheck = announcement("재확인 필요");
         // 마감일이 어제면 마감이라 집계에서 빠지지만 목록 단계 필터에는 남는다.
         var closed = attach(announcement("마감된 검토 대기"), "공고문.pdf");
         job(closed, "SUCCEEDED");
         schedule(closed, today.minusDays(3), today.minusDays(1));
         var deleted = announcement("휴지통 PDF 없음");
         var cancelled = announcement("공고취소 PDF 없음");
+        confirmed.confirmSupply(FIXED_NOW);
+        deleted.moveToTrash(FIXED_NOW);
         entities.flush();
-        jdbc.sql("UPDATE announcements SET supply_confirmed_at = now() WHERE id IN (:ids)")
-                .param("ids", List.of(confirmed.getId(), recheck.getId())).update();
-        jdbc.sql("UPDATE announcements SET supply_recheck_required = true WHERE id = :id")
-                .param("id", recheck.getId()).update();
-        jdbc.sql("UPDATE announcements SET admin_deleted = true WHERE id = :id").param("id", deleted.getId()).update();
         jdbc.sql("UPDATE announcements SET status = 'CANCELLATION' WHERE id = :id")
                 .param("id", cancelled.getId()).update();
         entities.clear();
 
         String tasks = mockMvc.perform(get("/api/admin/operations/tasks").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.stages.length()").value(7))
+                .andExpect(jsonPath("$.data.stages.length()").value(6))
                 .andReturn().getResponse().getContentAsString();
         var expected = Map.of("PDF_MISSING", List.of("PDF 없음", "PDF 없음 압축"),
                 "NOT_EXTRACTED", List.of("추출 전", "추출 전 내려받기 주소"),
                 "EXTRACTING", List.of("추출 중"), "EXTRACTION_FAILED", List.of("추출 실패"),
-                "REVIEW_PENDING", List.of("검토 대기 마감일 당일"), "CONFIRMED", List.of("확정"),
-                "RECHECK_REQUIRED", List.of("재확인 필요"));
+                "REVIEW_PENDING", List.of("검토 대기 마감일 당일"), "CONFIRMED", List.of("확정"));
         for (var stage : expected.entrySet()) {
             int count = JsonPath.read(tasks, "$.data.stages." + stage.getKey());
             assertThat(count).as(stage.getKey()).isEqualTo(stage.getValue().size());
@@ -387,7 +414,11 @@ class AdminOperationsControllerIntegrationTest {
                 .andExpect(jsonPath("$.data.items[*].name", containsInAnyOrder(
                         "검토 대기 마감일 당일", "마감된 검토 대기")));
         mockMvc.perform(get("/api/admin/announcements").param("stage", "DONE")
-                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest());
+                .with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("stage"))
+                .andExpect(jsonPath("$.errors[0].reason").value("허용하지 않는 처리 단계입니다."));
     }
 
     @Test
@@ -397,12 +428,12 @@ class AdminOperationsControllerIntegrationTest {
         job(announcement("최근 실패"), "FAILED");
         entities.flush();
         jdbc.sql("""
-                INSERT INTO announcement_refinement_failures (provider, source_key, source_announcement_identifier,
+                INSERT INTO announcement_refinement_failures (provider, source_key, source_announcement_key,
                     reason, detail, status, occurred_at, last_occurred_at, occurrence_count, recurrence_count)
                 VALUES ('SH', 'SH:1', 'SH:1', 'SOURCE_REFINEMENT_FAILED', '정제 실패', :status, now(), now(), 1, 0)
                 """).param("status", "PENDING").update();
         jdbc.sql("""
-                INSERT INTO announcement_refinement_failures (provider, source_key, source_announcement_identifier,
+                INSERT INTO announcement_refinement_failures (provider, source_key, source_announcement_key,
                     reason, detail, status, occurred_at, last_occurred_at, occurrence_count, recurrence_count)
                 VALUES ('SH', 'SH:2', 'SH:2', 'SOURCE_REFINEMENT_FAILED', '정제 실패', :status, now(), now(), 1, 0)
                 """).param("status", "RESOLVED").update();
@@ -419,18 +450,19 @@ class AdminOperationsControllerIntegrationTest {
     private HousingComplex complex(String provider) {
         var address = Address.create("테스트 도로 1", null, "1111010100", "11", "11110",
                 new BigDecimal("37.5"), new BigDecimal("127.0"));
-        var complex = HousingComplex.create("테스트 단지", UUID.randomUUID().toString(), "HAPPY_HOUSING", address,
-                10, provider, null, null, null, null, null, null, null, null);
+        var complex = HousingComplex.create("테스트 단지", UUID.randomUUID().toString(), RentalType.HAPPY_HOUSING, address,
+                10, AgencyCode.fromStoredValue(provider), null, null, null, null, null, null, null, null);
         entities.persist(complex);
         return complex;
     }
 
     private Announcement announcement(String name) {
         LocalDate today = LocalDate.now(clock);
-        var announcement = Announcement.create(UUID.randomUUID().toString(), null, null, name,
-                AnnouncementPublicationType.ORIGINAL, RentalType.HAPPY_HOUSING, RecruitmentType.NEW,
-                AgencyCode.LH, today, today.minusDays(1), today.plusDays(1), today.plusDays(2),
-                "https://example.com/notice", null, 0, null);
+        var announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-ANNOUNCEMENT-" + UUID.randomUUID()).name(name)
+                .supplyType(RentalType.HAPPY_HOUSING).postedDate(today)
+                .applicationPeriod(today.minusDays(1), today.plusDays(1)).winnerAnnouncementDate(today.plusDays(2))
+                .originalUrl("https://example.com/notice").build();
         entities.persist(announcement);
         return announcement;
     }
@@ -474,7 +506,7 @@ class AdminOperationsControllerIntegrationTest {
         entities.persist(execution);
         entities.flush();
         jdbc.sql("UPDATE data_pipeline_executions SET status = :status, finished_at = :at WHERE id = :id")
-                .param("status", status).param("at", Instant.parse(at).atOffset(java.time.ZoneOffset.UTC))
+                .param("status", status).param("at", Instant.parse(at).atOffset(ZoneOffset.UTC))
                 .param("id", execution.getId()).update();
     }
 

@@ -1,25 +1,26 @@
 package com.toadzip.backend.notification.repository;
 
-import com.toadzip.backend.announcement.repository.AnnouncementComplexLinkSql;
-import com.toadzip.backend.notification.domain.NotificationCursor;
+import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
 import com.toadzip.backend.notification.domain.NotificationContent;
+import com.toadzip.backend.notification.domain.NotificationCursor;
 import com.toadzip.backend.notification.domain.NotificationRecipient;
-import tools.jackson.databind.ObjectMapper;
 import com.toadzip.backend.notification.dto.NotificationPageResponse;
 import com.toadzip.backend.notification.dto.NotificationPageResponse.Item;
 import java.sql.Timestamp;
-import java.util.ArrayList;
-import java.util.Optional;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 @Repository
 @RequiredArgsConstructor
@@ -109,7 +110,7 @@ public class UserNotificationRepository {
                     }
                     return new InboxRow(item, row.getLong("read_through"), row.getLong("total_count"));
                 });
-        var items = new ArrayList<>(rows.stream().map(InboxRow::item).filter(java.util.Objects::nonNull).toList());
+        var items = new ArrayList<>(rows.stream().map(InboxRow::item).filter(Objects::nonNull).toList());
         String nextCursor = null;
         if (items.size() > size) {
             items.removeLast();

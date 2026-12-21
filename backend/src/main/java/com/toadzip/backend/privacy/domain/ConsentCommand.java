@@ -1,5 +1,6 @@
 package com.toadzip.backend.privacy.domain;
 
+import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import java.util.UUID;
 
@@ -21,7 +22,7 @@ public record ConsentCommand(UUID commandId, String expectedUserId, UUID context
 
     public void verifyRevision(long revision) {
         if (revision != expectedRevision) {
-            throw new PrivacyException("PRIVACY_REVISION_CONFLICT", "선택이 변경되었습니다. 현재 상태를 확인해 주세요.");
+            throw new PrivacyException(PrivacyErrorCode.PRIVACY_REVISION_CONFLICT, "선택이 변경되었습니다. 현재 상태를 확인해 주세요.");
         }
     }
 }

@@ -1,11 +1,13 @@
 package com.toadzip.backend.admin.service;
 
 import com.toadzip.backend.admin.dto.OperationsOverview;
-import com.toadzip.backend.announcement.domain.PdfExtractionQueue;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
-import com.toadzip.backend.announcement.service.PdfExtractionQueueService;
-import com.toadzip.backend.ingest.failure.repository.IngestFailureReviewQueryRepository;
+import com.toadzip.backend.correction.extraction.domain.PdfExtractionQueue;
+import com.toadzip.backend.correction.extraction.service.PdfExtractionQueueService;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.repository.ComplexSummaryQueryRepository;
+import com.toadzip.backend.ingest.failure.repository.IngestFailureReviewQueryRepository;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
@@ -18,6 +20,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -53,8 +56,10 @@ public class OperationsOverviewService {
     public OperationsOverview.Complexes complexes() {
         Instant now = now();
         var counts = complexes.countForAdmin(today(now));
+        Map<String, Long> agencies = new LinkedHashMap<>();
+        counts.agencies().forEach((agency, count) -> agencies.put(agency.name(), count));
         return new OperationsOverview.Complexes(counts.total(), counts.recruiting(), counts.missingCoordinates(),
-                counts.reviewRequired(), Map.of("LH", counts.lh(), "SH", counts.sh(), "GH", counts.gh()), now);
+                counts.reviewRequired(), agencies, now);
     }
 
     public OperationsOverview.Announcements announcements() {
@@ -83,7 +88,7 @@ public class OperationsOverviewService {
 
     public OperationsOverview.Users users(int days) {
         if (days != 7 && days != 30) {
-            throw new IllegalArgumentException("기간은 7일 또는 30일이어야 합니다.");
+            throw new AdminDataInvalidException("기간은 7일 또는 30일이어야 합니다.");
         }
         Instant now = now();
         LocalDate today = today(now);
@@ -98,11 +103,8 @@ public class OperationsOverviewService {
 
     public OperationsOverview.Collections collections() {
         Instant now = now();
-        return new OperationsOverview.Collections(List.of(
-                collection("LH", List.of(DataPipelineType.ANNOUNCEMENT_COLLECTION, DataPipelineType.ANNOUNCEMENT_SYNC,
-                        DataPipelineType.ANNOUNCEMENT_REGISTRATION)),
-                collection("SH", List.of(DataPipelineType.SH_ANNOUNCEMENT_COLLECTION)),
-                collection("GH", List.of(DataPipelineType.GH_ANNOUNCEMENT_COLLECTION))), now);
+        return new OperationsOverview.Collections(AgencyCode.collected().stream()
+                .map(agency -> collection(agency.name(), DataPipelineType.collecting(agency))).toList(), now);
     }
 
     private OperationsOverview.Collection collection(String agency, List<DataPipelineType> types) {

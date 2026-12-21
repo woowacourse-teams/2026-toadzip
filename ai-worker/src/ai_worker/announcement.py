@@ -2,7 +2,7 @@
 
 이 모듈은 실행 흐름만 맡는다. 쪽 선택은 pages, 신청자격 절의 쪽과 글은 eligibility_pages, 공급표를 코드와 모델 중 어디서 읽을지는
 supply_sources, 본문·신청자격 단계 프롬프트는 stage_prompts, 신청자격 응답 정리는 eligibility, 단계 결과 합치기는 merge가 한다.
-LH 공고는 이미 수집한 LH 행을 참고 목록·검산에, GH 공고는 공급행 틀을 식별자 맞추기에 쓴다(source_frame). 모델·문구·쪽 입력을 바꾸면 대표 PDF로 정확도를 다시 확인한다.
+공급행은 공고문 PDF에서만 읽는다(기관 공급 API 행은 입력으로 받지 않는다). 모델·문구·쪽 입력을 바꾸면 대표 PDF로 정확도를 다시 확인한다.
 """
 
 import json
@@ -10,7 +10,7 @@ import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from ai_worker import (applicant_types, checks, claude, eligibility, eligibility_pages, merge, pages, publication, source_frame,
+from ai_worker import (applicant_types, checks, claude, eligibility, eligibility_pages, merge, pages, publication,
                        stage_prompts, supply_grouping, supply_sources, tables, version)
 from ai_worker.extraction import ATTEMPT_BUDGET, INCOMPLETE, PermanentError, TransientError
 from ai_worker.jobs import Job
@@ -30,8 +30,13 @@ ELIGIBILITY_RETRY_MIN_TIME = 60
 
 
 class AnnouncementPdfExtractor:
-    def __init__(self, model: supply_sources.Model, column_judge: supply_sources.ColumnJudge | None = None):
+    def __init__(self, model: supply_sources.Model, column_judge: supply_sources.ColumnJudge | None = None, *,
+                 notice_model: supply_sources.Model | None = None,
+                 eligibility_model: supply_sources.Model | None = None):
+        """model은 공급 단계의 모델이다. 본문·신청자격 단계는 따로 주지 않으면 같은 모델을 쓴다."""
         self.model = model
+        self.notice_model = notice_model or model
+        self.eligibility_model = eligibility_model or model
         # 없으면 코드가 읽은 수량 열의 뜻을 확인할 수 없어 공급표는 늘 모델 단계로 처리한다.
         self.column_judge = column_judge
         # Jev가 없으면 공급표를 늘 모델 단계로 읽어 결과가 달라질 수 있으므로 버전에 넣는다.
@@ -42,8 +47,6 @@ class AnnouncementPdfExtractor:
             raise PermanentError("UNSUPPORTED_JOB", "이 워커가 처리하지 않는 작업입니다.")
         # 시도 예산은 PDF 처리부터 잰다. 모델 호출만 재면 큰 PDF의 쪽 처리 시간만큼 마감을 넘는다.
         deadline = time.monotonic() + ATTEMPT_BUDGET.total_seconds()
-        frame = source_frame.SourceFrame.read(job.input)
-        rows = frame.lh_rows
         model_cutoff = deadline - MIN_MODEL_TIME
         document = pages.open_pdf(job.pdf)
         with document:
@@ -69,14 +72,15 @@ class AnnouncementPdfExtractor:
             except PermanentError as unread:
                 eligibility_source, eligibility_error = eligibility_pages.EligibilityPages([], [], [], False), unread.message
         notice_prompt = stage_prompts.notice_prompt(selected)
-        plan = supply_sources.SupplyPlan(self.model, self.column_judge, rows, selected, texts[:2])
+        plan = supply_sources.SupplyPlan(self.model, self.column_judge, selected, texts[:2])
         # 세 역할은 서로 의존하지 않는다. 같은 남은 마감 안에서 병렬 호출해 분리 비용이 순차 지연으로 누적되지 않게 한다.
         model_deadline = deadline - claude.READ_TIMEOUT
         with ThreadPoolExecutor(max_workers=3, thread_name_prefix="announcement-extraction") as pool:
             # 본문·신청자격 단계는 공급표와 상관없이 늘 부르므로 먼저 보내고, 그동안 공급표를 읽을 곳을 정한다.
-            notice_future = pool.submit(self.model.chat, notice_prompt, model_deadline)
+            notice_future = pool.submit(self.notice_model.chat, notice_prompt, model_deadline)
             eligibility_future = None if eligibility_error else pool.submit(
-                _eligibility_reply, self.model, stage_prompts.eligibility_prompt(eligibility_source), model_deadline)
+                _eligibility_reply, self.eligibility_model, stage_prompts.eligibility_prompt(eligibility_source),
+                model_deadline)
             source = plan.start(model_cutoff, model_deadline, pool)
             source.wait()
             notice_reply = notice_future.result()
@@ -102,16 +106,14 @@ class AnnouncementPdfExtractor:
         tree, merge_warnings = merge.merge(supply.tree, supply.sheet, notice_tree, extracted)
         warnings += merge_warnings
         quote_texts = [read_texts.get(number, text) for number, text in enumerate(texts, 1)]
-        warnings += checks.review(tree, supply.sheet, list(range(1, len(texts) + 1)), quote_texts, rows,
-                                  selected.rental_rows)
-        warnings += frame.link(supply.sheet)
+        warnings += checks.review(tree, supply.sheet, list(range(1, len(texts) + 1)), quote_texts, selected.rental_rows)
         checks.normalize_note_paths(tree, warnings)
         tree["data"]["supplySheet"] = supply.sheet.emit(tree["data"].get("eligibility"))
-        warnings += checks.missing_housing_types(tree["data"]["supplySheet"], supply_grouping.type_cells(selected.supply_tables), rows)
+        warnings += checks.missing_housing_types(tree["data"]["supplySheet"], supply_grouping.type_cells(selected.supply_tables))
         usage = _combined_usage(*supply.usage, notice_reply.usage, *([eligibility_reply.usage] if eligibility_reply else []))
-        log.info("작업 %d 추출 완료 pages=%d/%d eligibilityPages=%d%s tableRows=%d frameRows=%d warnings=%d supply=%s "
+        log.info("작업 %d 추출 완료 pages=%d/%d eligibilityPages=%d%s tableRows=%d warnings=%d supply=%s "
                  "usage=%s", job.id, len(selection.pages), len(texts), len(eligibility_source.pages),
-                 "" if eligibility_source.section_found else "(절 제목 없음)", len(selected.supply_row_ids), len(frame),
+                 "" if eligibility_source.section_found else "(절 제목 없음)", len(selected.supply_row_ids),
                  len(warnings), supply.kind, usage)
         snapshot = (job.input or {}).get("publication")
         if job.request_source == BATCH and snapshot:

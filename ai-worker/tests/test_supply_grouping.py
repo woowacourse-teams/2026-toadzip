@@ -1,8 +1,11 @@
 """코드가 표 셀에서 공급표를 읽는 경로. 쪽 표 → data.supplySheet(+경고·미확인 경로)로 확인한다."""
 
+from dataclasses import replace
+
+import pytest
+
 from ai_worker import checks, merge, pages, supply_grouping
 from ai_worker.eligibility import Extracted
-from ai_worker.source_frame import SourceFrame, SourceSupplyRow
 from ai_worker.tables import SupplyTable
 from conftest import code_stage, code_supply, readable
 
@@ -153,6 +156,8 @@ def test_rent_rows_that_match_no_supply_row_and_tableless_next_page_are_warned()
         "원본 7쪽의 공급표를 표로 읽지 못해 공급행이 빠졌을 수 있습니다. 원본을 확인해 주세요.",
         "원본 13쪽 임대조건 행을 공급행과 잇지 못했습니다. 원본을 확인해 주세요.",
     ]
+    # 공급행·임대조건이 빠졌을 수 있는 판독 문제라 자동 공개를 보류한다.
+    assert all(checks.holds_publication(warning) for warning in result.warnings[:2])
     assert readable(result.sheet)["leaseTerms"] == [(40000000, 150000, ["26B/청년"])]
 
 
@@ -222,6 +227,47 @@ def test_tables_the_code_cannot_place_are_left_to_the_model():
     # 공급 열이 없는 불확실한 표(소득 기준표)는 무시하고 나머지를 코드로 묶는다.
     income = table(17, [["1 인", "4,576,036 원 이하"]], header=[["가구원수", "기준"]], ambiguous=True)
     assert not left_to_the_model(quantity, income)
+
+
+def test_quantity_tables_without_a_complex_column_under_different_titles_are_left_to_the_model():
+    # 같은 판단(supply_grouping.tables_titled_apart)으로 공급 단계 지시문에 표 위 글 머리글이 붙는다(test_pages).
+    header = [["청약구분", "공급대상", "모집호수 예비자", "주거전용", "주거공용"]]
+
+    def titled(page, title):
+        return replace(table(page, [["16A", "청년", "30", "16.75", "8.96"]], header=header), title=title)
+
+    # 단지마다 제목 아래 표를 따로 둔 공고(부천시 행복주택)는 같은 16A가 단지마다 있다. 한 단지로 묶으면 다른 단지의 값이 섞인다.
+    assert left_to_the_model(titled(2, "■ 부천옥길 행복주택 : 양지로 151"), titled(3, "■ 부천상동 행복주택 : 부일로 232"))
+    # 제목 없이 다음 쪽에 이어진 표, 같은 제목 아래의 표는 코드로 묶는다.
+    assert not left_to_the_model(titled(2, "■ 임대대상 및 임대조건"), titled(3, ""))
+    assert not left_to_the_model(titled(2, "■ 임대대상 및 임대조건"), titled(3, "■ 임대대상 및 임대조건"))
+    # 머리글 없이 다음 쪽에 이어진 표는 표 위 글이 쪽 머리말이나 안내 문장이다. 다른 제목으로 세지 않는다.
+    first = titled(2, "■ 임대대상 및 임대조건")
+    continued = replace(table(3, [["26A", "청년", "10", "26.75", "12.10"]], inherit=first), title="- 3 -")
+    assert not left_to_the_model(first, continued)
+    # 수량표는 제목 아래 따로 두고 임대조건표에는 단지명 칸을 둔 공고(대구 수목원 호정포레스트)는 그 칸이 단지를 가린다.
+    # 표 위 글까지 주면 모델이 제목 표기를 써서 칸의 표기와 어긋난다.
+    named_rent = replace(table(4, [["수목원 호정포레스트", "16A", "청년", None, "56,780", "260,240"]], header=RENT_HEADER), title="■ 임대조건")
+    apart = [titled(2, "■ 대구대곡 수목원 호정포레스트 : 1,124세대"), titled(3, "■ 대구대곡 수목원 풍경그린 : 395세대")]
+    assert supply_grouping.tables_titled_apart(apart) == apart
+    assert supply_grouping.tables_titled_apart([*apart, named_rent]) == []
+    # 주택형 열이 없는 단지 총괄표(단지명·세대수)와 공급표인지 불확실한 표의 단지명 열은 주택형 행의 단지를 가리지 못한다.
+    overview = replace(table(1, [["수목원 호정포레스트", "1,124"]], header=[["단지명", "건설호수"]]), title="■ 단지 개요")
+    assert "complexName" in overview.columns and "housingType" not in overview.columns
+    assert supply_grouping.tables_titled_apart([overview, *apart, replace(named_rent, ambiguous=True)]) == apart
+    # 단지명 열이 있는 표는 그 칸이 단지를 가리므로 제목이 달라도 코드로 묶는다.
+    named = [replace(table(page, [[name, "16A", "청년", "30", "16.75", "8.96"]]), title=title)
+             for page, name, title in ((2, "Alpha", "가. 1차 모집"), (3, "Beta", "나. 2차 모집"))]
+    assert not left_to_the_model(*named)
+    # 공급표인지 불확실한 표와 수량 열이 없는 임대조건표의 제목은 세지 않는다(수량표 하나와 임대조건표 하나인 단지 한 곳 공고).
+    uncertain = replace(table(17, [["2인", "청년", "30", "16.75", "8.96"]], header=header, ambiguous=True), title="《 소득 기준 》")
+    rent = replace(table(4, [["Alpha", "16A", "청년", None, "56,780", "260,240"]], header=RENT_HEADER), title="■ 임대조건")
+    assert supply_grouping.tables_titled_apart([titled(2, "■ 공급대상"), uncertain, rent]) == []
+    # 서로 다른 제목 아래 수량표가 둘이면 그 수량표와, 같은 모양의 임대조건표까지 표 위 글로 단지를 가릴 표다. 불확실한 표는 뺀다.
+    unnamed_rent = replace(table(4, [["16A", "청년", "56,780", "260,240"]],
+                                 header=[["청약구분", "공급대상", "임대보증금(천원)", "월임대료(원)"]]), title="■ 부천옥길 임대조건")
+    apart = [titled(2, "■ 부천옥길 행복주택"), unnamed_rent, uncertain, titled(3, "■ 부천상동 행복주택")]
+    assert supply_grouping.tables_titled_apart(apart) == [apart[0], apart[1], apart[3]]
 
 
 def test_rent_table_continued_on_next_page_keeps_the_header_unit():
@@ -498,27 +544,46 @@ def test_code_grouped_housing_type_row_gets_house_types_from_its_house_type_colu
         ("59A", 59.98, 21.5309), ("59A1", 59.98, 21.5309), ("59C", 59.99, 21.5345)]
 
 
-def test_target_recruitment_count_is_winners_plus_reserves_of_the_same_rows():
-    # 모집수는 입주자(당첨자)와 예비자를 합한 수다(사용자 결정). 코드 경로도 당첨자 수만 쓰지 않는다.
+def test_target_recruitment_count_is_the_winners_and_reserves_stay_apart():
+    # 모집수는 입주자(당첨자) 수이고 예비자는 넣지 않는다(사용자 결정). 코드 경로도 같다.
     header = [["단지명", "청약구분", "공급대상", "당첨자 수", "예비자", "주거전용", "주거공용"]]
     result = read(table(4, [["Alpha", "26A", "청년", "5", "15", "26.1", "13.0"]], header=header))
 
-    assert readable(result.sheet)["quotas"] == [("WINNER", 20, ["26A/청년"]), ("RESERVE", 15, ["26A/청년"])]
+    assert readable(result.sheet)["quotas"] == [("WINNER", 5, ["26A/청년"]), ("RESERVE", 15, ["26A/청년"])]
     assert result.unresolved() == set()
 
-    # 예비자 칸만 두 대상에 병합되면 대상별 모집수를 정할 수 없다.
+    # 예비자 칸만 두 대상에 병합되어도 대상별 모집수는 각자의 당첨자 칸이고, 예비자 15는 두 대상이 함께 쓴다.
     result = read(table(4, [["Alpha", "26A", "청년", "5", "15", "26.1", "13.0"],
                             [None, None, "신혼부부", "4", None, None, None]], header=header))
-    assert not [quota for quota in readable(result.sheet)["quotas"] if quota[0] == "WINNER" and len(quota[2]) == 1]
-    assert {"cells[0].winner", "cells[1].winner"} <= result.unresolved()
+    assert readable(result.sheet)["quotas"] == [("RESERVE", 15, ["26A/청년", "26A/신혼부부"]), ("WINNER", 5, ["26A/청년"]),
+                                                ("WINNER", 4, ["26A/신혼부부"])]
+    assert result.unresolved() == set()
+
+
+@pytest.mark.parametrize("header, cells, expected", [
+    # 계·입주자·예비자: 계(43)는 합이라 모집수가 아니다.
+    (["단지명", "청약구분", "공급대상", "모집호수 계", "입주자", "예비자", "주거전용", "주거공용"],
+     ["Alpha", "26A", "청년", "43", "2", "41", "26.1", "13.0"], (2, 41)),
+    # 입주자 열 없이 계·예비자: 모집수는 계에서 예비자를 뺀 입주자 수다.
+    (["단지명", "청약구분", "공급대상", "모집호수 계", "예비자", "주거전용", "주거공용"],
+     ["Alpha", "26A", "청년", "43", "41", "26.1", "13.0"], (2, 41)),
+    # 입주자가 모두 0인 표는 예비자만 모집하는 표라 예비자 수가 모집수다.
+    (["단지명", "청약구분", "공급대상", "모집호수 계", "입주자", "예비자", "주거전용", "주거공용"],
+     ["Alpha", "26A", "청년", "13", "0", "13", "26.1", "13.0"], (13, 13)),
+])
+def test_code_path_recruitment_count_is_the_entrants_for_each_count_column_layout(header, cells, expected):
+    result = read(table(4, [cells], header=[header]))
+
+    assert readable(result.sheet)["quotas"] == [("WINNER", expected[0], ["26A/청년"]), ("RESERVE", expected[1], ["26A/청년"])]
+    assert result.unresolved() == set()
 
 
 def test_recruitment_column_beside_a_separate_reserve_column_is_entrants():
-    # 모집호수(하위 열 없음) | 예비자: 모집호수는 입주자 수이고 모집수는 둘의 합이다(사용자 결정).
+    # 모집호수(하위 열 없음) | 예비자: 모집호수는 입주자 수이고 그것이 모집수다. 예비자는 따로 둔다(사용자 결정).
     header = [["단지명", "청약구분", "공급대상", "모집호수", "예비자", "주거전용", "주거공용"]]
     result = read(table(4, [["Alpha", "26A", "청년", "2", "41", "26.1", "13.0"]], header=header))
 
-    assert readable(result.sheet)["quotas"] == [("WINNER", 43, ["26A/청년"]), ("RESERVE", 41, ["26A/청년"])]
+    assert readable(result.sheet)["quotas"] == [("WINNER", 2, ["26A/청년"]), ("RESERVE", 41, ["26A/청년"])]
     assert result.unresolved() == set()
 
 
@@ -535,9 +600,9 @@ def test_type_cells_reads_only_data_rows_of_quantity_tables():
         "P3:T1:R2": "16A", "P3:T1:R3": "", "P4:T1:R1": "31A"}
 
 
-def test_code_read_sheet_goes_through_merge_review_and_gh_linking_on_the_same_cells():
-    # 경계: 코드가 읽은 공급표(두 대상이 함께 쓰는 병합 수량 포함)가 신청 조건·대상 키(merge), LH 검산(checks),
-    # GH 틀 잇기(source_frame)를 지나 내보낼 때 같은 칸·수량을 가리키는지 본다.
+def test_code_read_sheet_goes_through_merge_and_review_on_the_same_cells():
+    # 경계: 코드가 읽은 공급표(두 대상이 함께 쓰는 병합 수량 포함)가 신청 조건·대상 키(merge), 검산(checks)을
+    # 지나 내보낼 때 같은 칸·수량을 가리키는지 본다.
     page = table(4, [
         ["Alpha", "26B", "청년", "39", "26.4422", "15.2435"],
         [None, "36AB", "신혼부부", "136", "36.1396", "20.1"],
@@ -550,24 +615,15 @@ def test_code_read_sheet_goes_through_merge_review_and_gh_linking_on_the_same_ce
               "notApplicable": [], "evidence": []}
     tree, _ = merge.merge(supply.tree, supply.sheet, notice, Extracted(
         {"common": {}, "exclusions": [], "targets": [{"target": "청년", "supplyTarget": "청년"}]}))
-    lh_rows = [SourceSupplyRow("LH", None, "Alpha", "26B", "26.4422", "", "30")]
-    frame = SourceFrame.read({"sourceSupplyRows": [
-        {"source": "GH", "rowIdentifier": "GH:1:Alpha:26B", "complexLabel": "Alpha", "typeName": "26B",
-         "exclusiveArea": "26.4422", "supplyArea": "", "suppliedUnitCount": ""}]})
-
-    # 이 표의 행 인용은 "row"라 LH 주택형 이름(26B)이 근거 인용에 없다. 경고는 공급표 경로가 아니라 이름으로 알린다.
     warnings = checks.review(tree, supply.sheet, [1, 2, 3, 4], ["", "", "", "\n".join(picked.supply_row_text.values())],
-                             lh_rows, 0)
-    warnings += frame.link(supply.sheet)
+                             0)
     sheet = supply.sheet.emit(tree["data"]["eligibility"])
 
     assert readable(sheet)["quotas"] == [("RESERVE", 136, ["36AB/신혼부부", "36AB1/청년"]), ("RESERVE", 39, ["26B/청년"])]
-    assert [(item["name"], item["sourceRow"]) for item in sheet["housingTypes"]] == [
-        ("26B", "GH:1:Alpha:26B"), ("36AB", None), ("36AB1", None)]
+    assert [item["name"] for item in sheet["housingTypes"]] == ["26B", "36AB", "36AB1"]
     labels = {item["key"]: item["label"] for item in sheet["targets"]}
     assert [labels[key] for key in tree["data"]["eligibility"]["targets"][0]["supplyTargetKeys"]] == ["청년"]
-    assert warnings == ["Alpha 26B 주택형 이름: 근거 인용에 없는 LH 주택형 이름(26B)",
-                        "GH 공급행 틀과 맞추지 못한 PDF 공급행 2개: Alpha 36AB, Alpha 36AB1"]
+    assert warnings == []
     assert sheet["unresolvedFields"] == []
     assert [(item["path"], item["page"]) for item in sheet["evidence"]] == [
         (path, 4) for path in ("housingTypes[0]", "cells[0]", "housingTypes[1]", "cells[1]", "housingTypes[2]", "cells[2]",

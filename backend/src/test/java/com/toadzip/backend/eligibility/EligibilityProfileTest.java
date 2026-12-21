@@ -22,13 +22,13 @@ class EligibilityProfileTest {
     void 현재_입력과_선택_생략을_검증한다() {
         assertThatCode(() -> b().validate(TODAY)).doesNotThrowAnyException();
         assertThatCode(() -> skipped().validate(TODAY)).doesNotThrowAnyException();
-        assertThat(skipped().value(HOUSEHOLD_MONTHLY_INCOME).value()).isEqualTo(3000000L);
+        assertThat(skipped().value(HOUSEHOLD_MONTHLY_INCOME).value()).isEqualTo(new FieldValue.Number(3000000));
         assertThat(skipped().value(FAMILY_TOTAL_ASSETS).value()).isNull();
         assertThatThrownBy(
                         () ->
                                 new EligibilityProfile(
                                         FamilyDetailsState.SKIPPED,
-                                        Map.of(FAMILY_TOTAL_ASSETS, InputValue.provided(0))))
+                                        Map.of(FAMILY_TOTAL_ASSETS, InputValue.provided(FAMILY_TOTAL_ASSETS, 0))))
                 .isInstanceOf(InvalidEligibilityException.class);
     }
 
@@ -39,11 +39,11 @@ class EligibilityProfileTest {
                         FamilyDetailsState.NOT_STARTED,
                         Map.of(
                                 FAMILY_TYPE,
-                                InputValue.provided("UNMARRIED"),
+                                InputValue.provided(FAMILY_TYPE, "UNMARRIED"),
                                 REGISTERED_FAMILY_COUNT,
-                                InputValue.provided(1),
+                                InputValue.provided(REGISTERED_FAMILY_COUNT, 1),
                                 IS_HOUSEHOLD_SEPARATED,
-                                InputValue.provided(true)));
+                                InputValue.provided(IS_HOUSEHOLD_SEPARATED, true)));
         user.validate(TODAY);
         assertThat(user.facts()).hasSize(ProfileField.values().length);
         for (String omitted :
@@ -61,10 +61,10 @@ class EligibilityProfileTest {
     @Test
     void 부모_소득은_대학생_독립_무소득_예외에서만_질문한다() {
         var facts = new EnumMap<ProfileField, InputValue>(ProfileField.class);
-        facts.put(FAMILY_TYPE, InputValue.provided("UNMARRIED"));
-        facts.put(IS_UNIVERSITY_STUDENT, InputValue.provided(true));
-        facts.put(IS_HOUSEHOLD_SEPARATED, InputValue.provided(true));
-        facts.put(APPLICANT_MONTHLY_INCOME, InputValue.provided(0));
+        facts.put(FAMILY_TYPE, InputValue.provided(FAMILY_TYPE, "UNMARRIED"));
+        facts.put(IS_UNIVERSITY_STUDENT, InputValue.provided(IS_UNIVERSITY_STUDENT, true));
+        facts.put(IS_HOUSEHOLD_SEPARATED, InputValue.provided(IS_HOUSEHOLD_SEPARATED, true));
+        facts.put(APPLICANT_MONTHLY_INCOME, InputValue.provided(APPLICANT_MONTHLY_INCOME, 0));
         var user = new EligibilityProfile(FamilyDetailsState.NOT_STARTED, facts);
         assertThat(user.access(PARENTS_MONTHLY_INCOME).state())
                 .isEqualTo(EligibilityProfile.AccessState.ACTIVE);
@@ -98,22 +98,13 @@ class EligibilityProfileTest {
     }
 
     private static ProfileRule marriedWithin(long minimum, long maximum) {
-        return new ProfileRule(ProfileRule.Operator.MONTHS_SINCE, MARRIAGE_EVENT, null, minimum, maximum,
-                List.of(), null, List.of());
+        return new ProfileRule.Range(ProfileRule.Range.Kind.MONTHS_SINCE, MARRIAGE_EVENT, minimum, maximum);
     }
 
     @Test
     void 혼인기간_경계는_개월_버림으로_하루를_더_허용하지_않는다() {
         ProfileRule rule =
-                new ProfileRule(
-                        ProfileRule.Operator.MONTHS_SINCE,
-                        MARRIAGE_EVENT,
-                        null,
-                        0L,
-                        84L,
-                        List.of(),
-                        null,
-                        List.of());
+                new ProfileRule.Range(ProfileRule.Range.Kind.MONTHS_SINCE, MARRIAGE_EVENT, 0L, 84L);
         var atLimit = with(b(), MARRIAGE_EVENT, new DateEvent("REGISTERED", TODAY.minusYears(7)));
         var over =
                 with(

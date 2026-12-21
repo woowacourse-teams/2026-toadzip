@@ -1,17 +1,16 @@
 package com.toadzip.backend.feedback.controller;
 
-import com.toadzip.backend.admin.controller.AdminManagementApi;
 import com.toadzip.backend.feedback.service.AdminFeedbackProcessingService;
 import com.toadzip.backend.feedback.domain.FeedbackStatus;
 import com.toadzip.backend.feedback.dto.FeedbackProcessingRequest;
-import com.toadzip.backend.admin.dto.AdminChangeResponse;
+import com.toadzip.backend.datachange.dto.AdminChangeResponse;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import java.util.List;
-import com.toadzip.backend.admin.dto.AdminPage;
+import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.feedback.dto.FeedbackStatusCounts;
 import com.toadzip.backend.feedback.dto.FeedbackSummary;
 import com.toadzip.backend.feedback.service.AdminFeedbackQueryService;
@@ -24,7 +23,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@AdminManagementApi
 @RestController
 @RequestMapping("/api/admin/feedback")
 public class AdminFeedbackController {

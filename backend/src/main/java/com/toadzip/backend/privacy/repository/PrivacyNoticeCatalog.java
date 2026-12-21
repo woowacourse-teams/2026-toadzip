@@ -2,6 +2,7 @@ package com.toadzip.backend.privacy.repository;
 
 import com.toadzip.backend.privacy.domain.PrivacyHash;
 import com.toadzip.backend.privacy.domain.PrivacyNotice;
+import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -66,7 +67,7 @@ public class PrivacyNoticeCatalog {
 
     public PrivacyNotice find(String key, String version) {
         return findOptional(key, version)
-                .orElseThrow(() -> new PrivacyException("PRIVACY_NOTICE_NOT_FOUND", "안내문을 찾을 수 없습니다."));
+                .orElseThrow(() -> new PrivacyException(PrivacyErrorCode.PRIVACY_NOTICE_NOT_FOUND, "안내문을 찾을 수 없습니다."));
     }
 
     public Optional<PrivacyNotice> findOptional(String key, String version) {

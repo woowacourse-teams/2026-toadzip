@@ -2,7 +2,6 @@
 
 from ai_worker import checks, merge, pages
 from ai_worker.eligibility import Extracted
-from ai_worker.source_frame import SourceFrame, SourceSupplyRow
 from ai_worker.supply_sheet import Entry, Finding, SupplySheet, Unit
 from conftest import model_stage, model_supply, readable
 from test_supply_assembly import SHARED_COUNT_TABLE, table_pages
@@ -38,17 +37,17 @@ def test_each_target_count_is_its_own_quota_and_amounts_are_a_lease_term():
 
     result = model_supply(selected, answer(
         [housing_type("h1", "26A", ["P2:T1:R2", "P2:T1:R3"], "t1", "t2")], TARGETS,
-        [winner(25, ("h1", "t1"), row="P2:T1:R2"), {"kind": "RESERVE", "count": 5, "members": [["h1", "t1"]],
+        [winner(20, ("h1", "t1"), row="P2:T1:R2"), {"kind": "RESERVE", "count": 5, "members": [["h1", "t1"]],
                                                     "rowIds": ["P2:T1:R2"]},
          winner(3, ("h1", "t2"), row="P2:T1:R3")],
         [{"members": [["h1", "t1"]], "rentalDeposit": 1000, "monthlyRent": 10, "rowIds": ["P2:T1:R2"]},
          {"members": [["h1", "t2"]], "rentalDeposit": 900, "monthlyRent": 9, "rowIds": ["P2:T1:R3"]}]))
 
     assert [(item["name"], item["complexName"]) for item in result.sheet["housingTypes"]] == [("26A", "Test")]
-    # 모집수는 당첨자와 예비자의 합이다.
+    # 모집수는 당첨자 수이고 예비자는 따로다.
     assert readable(result.sheet) == {
         "cells": ["26A/청년", "26A/고령자"],
-        "quotas": [("WINNER", 25, ["26A/청년"]), ("RESERVE", 5, ["26A/청년"]), ("WINNER", 3, ["26A/고령자"])],
+        "quotas": [("WINNER", 20, ["26A/청년"]), ("RESERVE", 5, ["26A/청년"]), ("WINNER", 3, ["26A/고령자"])],
         "leaseTerms": [(1000, 10, ["26A/청년"]), (900, 9, ["26A/고령자"])],
     }
 
@@ -72,7 +71,7 @@ def test_count_of_zero_is_a_zero_quota():
 
 
 def test_types_joined_by_a_merged_count_cell_are_one_housing_type_each_sharing_the_quota_and_the_lease():
-    # 49A·49B·49C가 모집 칸 하나(70)와 보증금 칸 하나를 함께 쓴다. 공급표는 주택형마다 하나이고 수량·임대조건은 세 칸이 함께 쓴다.
+    # 49A·49B·49C가 모집 칸 하나(계 70 = 입주자 14 + 예비자 56)와 보증금 칸 하나를 함께 쓴다. 공급표는 주택형마다 하나이고 수량·임대조건은 세 칸이 함께 쓴다.
     table = [[*row, header] for row, header in zip(SHARED_COUNT_TABLE, ("임대보증금(원)", None, "1,000", None, None))]
     selected = table_pages(table, page=2)
     result = model_supply(selected, answer(
@@ -85,7 +84,7 @@ def test_types_joined_by_a_merged_count_cell_are_one_housing_type_each_sharing_t
     every = ["49A/전체", "49B/전체", "49C/전체"]
     assert readable(result.sheet) == {
         "cells": every,
-        "quotas": [("WINNER", 70, every), ("RESERVE", 56, every)],
+        "quotas": [("WINNER", 14, every), ("RESERVE", 56, every)],
         "leaseTerms": [(1000, None, every)],
     }
 
@@ -148,9 +147,8 @@ def test_result_keeps_only_the_supply_sheet_and_paths_outside_it():
     assert {item["path"] for item in result.sheet["evidence"]} >= {"housingTypes[0]", "cells[0]"}
 
 
-def test_types_sharing_one_count_stay_one_unit_through_merge_review_and_gh_linking():
-    # 경계: 모집 칸을 함께 쓰는 49A·49B·49C는 조립부터 내보낼 때까지 모집 단위 하나다. 합친 단지명, LH 검산(주택형마다 면적),
-    # GH 틀(49형 한 줄) 잇기가 그 단위 위에서 일어나고, 내보낼 때 주택형마다 나뉜 자리에 같은 값이 실린다.
+def test_types_sharing_one_count_stay_one_unit_through_merge_and_review():
+    # 경계: 모집 칸을 함께 쓰는 49A·49B·49C는 조립부터 내보낼 때까지 모집 단위 하나다. 합친 단지명, 검산이 그 단위 위에서 일어나고, 내보낼 때 주택형마다 나뉜 자리에 같은 값이 실린다.
     table = [[*row, header] for row, header in zip(SHARED_COUNT_TABLE, ("임대보증금(원)", None, "1,000", None, None))]
     selected = table_pages(table, page=2)
     supply = model_stage(selected, answer(
@@ -163,23 +161,15 @@ def test_types_sharing_one_count_stay_one_unit_through_merge_review_and_gh_linki
               "notApplicable": [], "evidence": []}
     tree, _ = merge.merge(supply.tree, supply.sheet, notice, Extracted(
         {"common": {}, "exclusions": [], "targets": [{"target": "전체", "supplyTarget": "전체"}]}))
-    lh_rows = [SourceSupplyRow("LH", None, "탑석센트럴자이", "49A", "49.9285", "", "30"),
-               SourceSupplyRow("LH", None, "탑석센트럴자이", "49B", "49.9091", "", "30")]
-    frame = SourceFrame.read({"sourceSupplyRows": [
-        {"source": "GH", "rowIdentifier": "GH:845:탑석센트럴자이:49형", "complexLabel": "탑석센트럴자이", "typeName": "49형",
-         "exclusiveArea": "", "supplyArea": "", "suppliedUnitCount": ""}]})
-
     page_text = "\n".join(selected.supply_row_text.values())
-    warnings = checks.review(tree, supply.sheet, [1, 2], ["", page_text], lh_rows, 0)
-    warnings += frame.link(supply.sheet)
+    warnings = checks.review(tree, supply.sheet, [1, 2], ["", page_text], 0)
     sheet = supply.sheet.emit(tree["data"]["eligibility"])
 
-    assert warnings == [
-        "탑석 센트럴 자이 49 모집수: 같은 전용면적(49.93, 49.91, 49.94) LH API 공급행 2줄의 모집수 합계 60와 다름(70)"]
-    assert [(item["complexName"], item["name"], item["sourceRow"]) for item in sheet["housingTypes"]] == [
-        ("탑석 센트럴 자이", name, "GH:845:탑석센트럴자이:49형") for name in ("49A", "49B", "49C")]
+    assert warnings == []
+    assert [(item["complexName"], item["name"]) for item in sheet["housingTypes"]] == [
+        ("탑석 센트럴 자이", name) for name in ("49A", "49B", "49C")]
     every = ["49A/전체", "49B/전체", "49C/전체"]
-    assert readable(sheet) == {"cells": every, "quotas": [("WINNER", 70, every), ("RESERVE", 56, every)],
+    assert readable(sheet) == {"cells": every, "quotas": [("WINNER", 14, every), ("RESERVE", 56, every)],
                                "leaseTerms": [(1000, None, every)]}
     assert tree["data"]["eligibility"]["targets"][0]["supplyTargetKeys"] == ["t0"]
     # 원문에 없는 월임대료는 세 주택형이 함께 쓰는 임대조건 하나를 가리킨다. 근거는 주택형·칸마다 하나, 수량·임대조건은 하나씩이다.

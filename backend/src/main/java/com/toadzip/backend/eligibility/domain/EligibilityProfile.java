@@ -5,12 +5,12 @@ import static com.toadzip.backend.eligibility.domain.ProfileField.*;
 import com.toadzip.backend.eligibility.exception.InvalidEligibilityException;
 
 import java.time.LocalDate;
-import java.time.Period;
 import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 public record EligibilityProfile(
@@ -38,9 +38,7 @@ public record EligibilityProfile(
                 && normalized.entrySet().stream()
                         .anyMatch(
                                 entry ->
-                                        entry.getKey().optional()
-                                                && entry.getValue().state()
-                                                        == ValueState.PROVIDED)) {
+                                        entry.getKey().optional() && entry.getValue().hasValue())) {
             throw new InvalidEligibilityException("가족정보를 제공하려면 제공 상태를 선택해야 합니다.");
         }
         facts = Map.copyOf(normalized);
@@ -54,9 +52,22 @@ public record EligibilityProfile(
         return facts.get(field);
     }
 
+    /** 항목에 이 값(여부·코드·수의 원시값)을 입력했는지. */
     public boolean provided(ProfileField field, Object expected) {
-        return value(field).state() == ValueState.PROVIDED
-                && Objects.equals(value(field).value(), expected);
+        return value(field).hasValue() && Objects.equals(value(field).value().raw(), expected);
+    }
+
+    /** 입력한 수. 입력하지 않았으면 비어 있다. */
+    public Optional<Long> number(ProfileField field) {
+        if (!value(field).hasValue()) {
+            return Optional.empty();
+        }
+        return Optional.of(value(field).value().number());
+    }
+
+    /** 이 항목이 딸린 여부 질문에 '없음'이라고 답해 이 항목이 없는지(차량이 없어 차량 가격이 없다, 자녀가 없어 자녀 수가 없다). */
+    public boolean absent(ProfileField field) {
+        return field.presence() != null && provided(field.presence(), false);
     }
 
     public Access access(ProfileField field) {
@@ -70,10 +81,10 @@ public record EligibilityProfile(
     }
 
     private Access familyAccess(Set<String> types) {
-        if (value(FAMILY_TYPE).state() != ValueState.PROVIDED) {
+        if (!value(FAMILY_TYPE).hasValue()) {
             return Access.waiting(Set.of(FAMILY_TYPE));
         }
-        if (types.contains(value(FAMILY_TYPE).value())) {
+        if (types.contains(value(FAMILY_TYPE).value().code())) {
             return Access.active();
         }
         return Access.notCollected();
@@ -83,11 +94,10 @@ public record EligibilityProfile(
         if (provided(IS_UNIVERSITY_STUDENT, false) || provided(IS_HOUSEHOLD_SEPARATED, false)) {
             return Access.notCollected();
         }
-        if (value(FAMILY_TYPE).state() == ValueState.PROVIDED
-                && !provided(FAMILY_TYPE, "UNMARRIED")) {
+        if (value(FAMILY_TYPE).hasValue() && !provided(FAMILY_TYPE, "UNMARRIED")) {
             return Access.notCollected();
         }
-        if (value(APPLICANT_MONTHLY_INCOME).value() instanceof Long income && income > 0) {
+        if (number(APPLICANT_MONTHLY_INCOME).filter(income -> income > 0).isPresent()) {
             return Access.notCollected();
         }
         Set<ProfileField> missing = new LinkedHashSet<>();
@@ -97,7 +107,7 @@ public record EligibilityProfile(
                         IS_UNIVERSITY_STUDENT,
                         IS_HOUSEHOLD_SEPARATED,
                         APPLICANT_MONTHLY_INCOME)) {
-            if (value(dependency).state() != ValueState.PROVIDED) {
+            if (!value(dependency).hasValue()) {
                 missing.add(dependency);
             }
         }
@@ -111,17 +121,11 @@ public record EligibilityProfile(
         for (ProfileField field : ProfileField.values()) {
             validateField(field, today);
         }
-        validateVehicle(APPLICANT_OWNS_CAR, APPLICANT_CAR_VALUE);
-        validateVehicle(FAMILY_OWNS_CAR, FAMILY_CAR_VALUE);
-        validateFamilyTotals();
-        if (provided(HAS_CHILDREN_OR_PREGNANCY, false)) {
-            if (value(CHILDREN_COUNT_INCLUDING_FETUS).value() instanceof Long count && count != 0) {
-                throw new InvalidEligibilityException("자녀 없음과 자녀 수가 일치하지 않습니다.");
-            }
-            if (value(YOUNGEST_CHILD).state() == ValueState.PROVIDED) {
-                throw new InvalidEligibilityException("자녀 없음이면 막내 정보를 입력할 수 없습니다.");
-            }
+        // 여부 질문에 '없음'이라고 답했는데 거기 딸린 항목에 값을 입력하면(차량 없음 + 차량 가격, 자녀 없음 + 자녀 수·막내) 받지 않는다.
+        for (ProfileField field : ProfileField.values()) {
+            field.validateAbsence(this);
         }
+        validateFamilyTotals();
         if (provided(HAS_CHILDREN_OR_PREGNANCY, true)
                 && provided(CHILDREN_COUNT_INCLUDING_FETUS, 0L)) {
             throw new InvalidEligibilityException("자녀 또는 태아가 있으면 자녀 수는 1 이상이어야 합니다.");
@@ -141,9 +145,9 @@ public record EligibilityProfile(
     }
 
     private void validateFamilyAmount(ProfileField applicant, ProfileField family) {
-        if (value(applicant).value() instanceof Long applicantAmount
-                && value(family).value() instanceof Long familyAmount
-                && familyAmount < applicantAmount) {
+        Optional<Long> applicantAmount = number(applicant);
+        Optional<Long> familyAmount = number(family);
+        if (applicantAmount.isPresent() && familyAmount.isPresent() && familyAmount.get() < applicantAmount.get()) {
             throw new InvalidEligibilityException("본인 포함 가족 금액은 입력한 본인 금액보다 작을 수 없습니다.");
         }
     }
@@ -151,51 +155,16 @@ public record EligibilityProfile(
     private void validateField(ProfileField field, LocalDate today) {
         InputValue input = value(field);
         Access access = access(field);
-        if (input.state() == ValueState.PROVIDED && access.state() != AccessState.ACTIVE) {
+        if (input.hasValue() && access.state() != AccessState.ACTIVE) {
             throw new InvalidEligibilityException(field + ": 현재 입력 흐름에서 수집하지 않는 항목입니다.");
         }
-        if (field == BIRTH_DATE && input.value() instanceof LocalDate date && date.isAfter(today)) {
-            throw new InvalidEligibilityException("실제 생년월일은 미래일 수 없습니다.");
-        }
-        if (field == BIRTH_DATE
-                && input.value() instanceof LocalDate date
-                && Period.between(date, today).getYears() < 19) {
-            throw new InvalidEligibilityException("이 입력 기능은 만 19세 이상을 대상으로 합니다.");
-        }
-        if (input.value() instanceof DateEvent event
-                && event.actual()
-                && event.date().isAfter(today)) {
-            throw new InvalidEligibilityException("실제 신고일과 생년월일은 미래일 수 없습니다.");
+        if (input.hasValue()) {
+            field.validate(input.value(), today);
         }
         if (input.state() == ValueState.NOT_APPLICABLE
                 && access.state() == AccessState.ACTIVE
-                && !allowsNotApplicable(field)) {
+                && !field.allowsNotApplicable(this)) {
             throw new InvalidEligibilityException(field + ": 이 항목은 해당 없음으로 저장할 수 없습니다.");
-        }
-    }
-
-    private boolean allowsNotApplicable(ProfileField field) {
-        if (field == CURRENT_LEASE_END_DATE) {
-            return true;
-        }
-        if (field == APPLICANT_CAR_VALUE) {
-            return provided(APPLICANT_OWNS_CAR, false);
-        }
-        if (field == FAMILY_CAR_VALUE) {
-            return provided(FAMILY_OWNS_CAR, false);
-        }
-        if (field == YOUNGEST_CHILD || field == CHILDREN_COUNT_INCLUDING_FETUS) {
-            return provided(HAS_CHILDREN_OR_PREGNANCY, false);
-        }
-        return false;
-    }
-
-    private void validateVehicle(ProfileField owns, ProfileField price) {
-        if (provided(owns, false) && value(price).state() == ValueState.PROVIDED) {
-            throw new InvalidEligibilityException("자동차 없음과 차량 가격이 일치하지 않습니다.");
-        }
-        if (provided(owns, true) && value(price).state() == ValueState.NOT_APPLICABLE) {
-            throw new InvalidEligibilityException("차량이 있으므로 가격은 해당 없음일 수 없습니다.");
         }
     }
 

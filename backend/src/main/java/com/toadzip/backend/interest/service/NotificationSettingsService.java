@@ -1,6 +1,5 @@
 package com.toadzip.backend.interest.service;
 
-import com.toadzip.backend.announcement.domain.AnnouncementReleaseStatus;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.interest.domain.NotificationEventType;
@@ -17,7 +16,7 @@ import com.toadzip.backend.interest.exception.NotificationInterestConflictExcept
 import com.toadzip.backend.interest.exception.NotificationSettingsConflictException;
 import com.toadzip.backend.interest.repository.NotificationSubscriptionRepository;
 import com.toadzip.backend.interest.repository.NotificationDailyActivityRepository;
-import com.toadzip.backend.privacy.repository.PrivacyNotificationRepository;
+import com.toadzip.backend.interest.repository.PrivacyNotificationRepository;
 import com.toadzip.backend.privacy.domain.PrivacyRetentionPolicy;
 import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
@@ -124,7 +123,7 @@ public class NotificationSettingsService {
             if (type == NotificationTargetType.COMPLEX) {
                 return complexes.existsById(numericId);
             }
-            return announcements.existsByIdAndReleaseStatus(numericId, AnnouncementReleaseStatus.PUBLISHED);
+            return announcements.existsPublishedById(numericId);
         } catch (NumberFormatException exception) {
             throw new InvalidNotificationInterestException();
         }

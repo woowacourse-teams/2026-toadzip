@@ -3,7 +3,7 @@ package com.toadzip.backend.ingest.lh.collection.leasecatalog.dto.api;
 import static com.toadzip.backend.ingest.lh.collection.leasecatalog.dto.LhLeaseCatalogCollectionRequest.MAX_PAGES;
 import static com.toadzip.backend.ingest.lh.collection.leasecatalog.dto.LhLeaseCatalogCollectionRequest.MAX_PAGE_SIZE;
 
-import com.toadzip.backend.ingest.exception.exception.InvalidIngestRequestException;
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
 
 public record LhLeaseCatalogCollectionCommand(int pageSize, int maxPages) {
 

@@ -1,7 +1,9 @@
 package com.toadzip.backend.streetview.exception;
 
-public class StreetViewPolicyUnavailableException extends RuntimeException {
+import com.toadzip.backend.global.exception.BusinessException;
+
+public class StreetViewPolicyUnavailableException extends BusinessException {
     public StreetViewPolicyUnavailableException() {
-        super("거리뷰 제공 정책을 확인할 수 없습니다.");
+        super(StreetViewErrorCode.STREET_VIEW_POLICY_UNAVAILABLE, "거리뷰 제공 정책을 확인할 수 없습니다.");
     }
 }

@@ -1,11 +1,11 @@
 package com.toadzip.backend.ingest.lh.collection.service;
 
+import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementWindowProperties;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSourceView;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionScope;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.Period;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -15,15 +15,9 @@ public class LhAnnouncementCollectionPolicy {
     private final Period recentEndedWindow;
     private final Period incrementalEndedWindow;
 
-    /**
-     * @param recentEndedWindow 전체 수집이 다시 받는 마감 뒤 기간
-     * @param incrementalEndedWindow 자동 실행의 증분 수집이 다시 받는 마감 뒤 기간
-     */
-    public LhAnnouncementCollectionPolicy(
-            Clock clock,
-            @Value("${ingest.lh-announcement-recent-ended-window}") Period recentEndedWindow,
-            @Value("${ingest.lh-announcement-incremental-ended-window}") Period incrementalEndedWindow
-    ) {
+    public LhAnnouncementCollectionPolicy(Clock clock, LhAnnouncementWindowProperties properties) {
+        Period recentEndedWindow = properties.lhAnnouncementRecentEndedWindow();
+        Period incrementalEndedWindow = properties.lhAnnouncementIncrementalEndedWindow();
         requirePositive(recentEndedWindow);
         requirePositive(incrementalEndedWindow);
         this.clock = clock;

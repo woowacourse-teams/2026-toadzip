@@ -57,9 +57,7 @@ public class HousingComplexReview {
 
     public HousingComplexReview(HousingComplex complex, ComplexReviewOutcome outcome, String checkedValues,
             String evidenceUrl, String evidenceNote, String actor, Instant reviewedAt) {
-        if (complex.isAdminDeleted()) {
-            throw new IllegalArgumentException("휴지통에서 복구한 뒤 검토해 주세요.");
-        }
+        complex.requireOutOfTrash();
         if (outcome == null || checkedValues == null || evidenceNote == null || evidenceNote.isBlank()
                 || actor == null || actor.isBlank() || reviewedAt == null) {
             throw new IllegalArgumentException("확인 범위와 근거, 확인자는 필수입니다.");

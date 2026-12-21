@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { RegionBoundary } from './regionBoundary.ts'
-import type { RegionBoundaryRepository } from './regionBoundaryRepository.ts'
+import type { RegionBoundary } from '../../housing/regionBoundary.ts'
+import type { RegionBoundaryRepository } from '../../housing/regionBoundaryRepository.ts'
 import { useRegionBoundary } from './useRegionBoundary.ts'
 
 const first: RegionBoundary = { regionCode: '41110', version: 'test', polygons: [] }

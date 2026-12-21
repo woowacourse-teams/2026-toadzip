@@ -1,14 +1,15 @@
 package com.toadzip.backend.housing.repository;
 
-import com.toadzip.backend.announcement.repository.ApplicationScheduleSql;
-
+import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
+import com.toadzip.backend.housing.query.domain.MapBounds;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
-import com.toadzip.backend.housing.domain.ComplexSort;
-import com.toadzip.backend.housing.domain.MapBounds;
+
 
 @Component
 final class ComplexSummarySqlBuilder {
@@ -28,17 +29,21 @@ final class ComplexSummarySqlBuilder {
     private static final String AREA_RANGE_COLUMNS = """
                    MIN(housing_type.exclusive_area) AS exclusive_area_min,
                    MAX(housing_type.exclusive_area) AS exclusive_area_max,
-                   MIN(housing_type.basic_deposit) AS deposit_min,
-                   MAX(housing_type.basic_deposit) AS deposit_max,
-                   MIN(housing_type.basic_monthly_rent) AS monthly_rent_min,
-                   MAX(housing_type.basic_monthly_rent) AS monthly_rent_max
-            """;
+                   MIN(%1$s) AS deposit_min,
+                   MAX(%1$s) AS deposit_max,
+                   MIN(%2$s) AS monthly_rent_min,
+                   MAX(%2$s) AS monthly_rent_max
+            """.formatted(HousingTypePriceSql.deposit("housing_type", "type_price"),
+                    HousingTypePriceSql.monthlyRent("housing_type", "type_price"));
+
+    private static final String TYPE_PRICE_JOIN = HousingTypePriceSql.join("housing_type", "type_price");
 
     private static final String AREA_RANGE_QUERY = """
             , area_range AS (
                 SELECT housing_type.housing_complex_id,
             """ + AREA_RANGE_COLUMNS + """
                 FROM housing_types housing_type
+            """ + TYPE_PRICE_JOIN + """
                 WHERE housing_type.admin_deleted = false
                 GROUP BY housing_type.housing_complex_id
             )
@@ -53,6 +58,7 @@ final class ComplexSummarySqlBuilder {
                 SELECT
             """ + AREA_RANGE_COLUMNS + """
                 FROM housing_types housing_type
+            """ + TYPE_PRICE_JOIN + """
                 WHERE housing_type.housing_complex_id = housing_complex.id AND housing_type.admin_deleted = false
             ) area_range ON TRUE
             """;
@@ -82,7 +88,8 @@ final class ComplexSummarySqlBuilder {
             FROM %s housing_complex
             """
             + HousingComplexRepresentativeSql.LEFT_JOIN
-            + ApplicationScheduleSql.displayPeriodJoin("representative", "housing_complex.id") + """
+            + ApplicationScheduleSql.displayPeriodJoin("representative",
+                    ScheduleScope.complex("housing_complex.id")) + """
             %s
             WHERE housing_complex.admin_deleted = false
             """;
@@ -138,7 +145,7 @@ final class ComplexSummarySqlBuilder {
 
     private static String summaryQuery(String complexTable, String areaRangeJoin) {
         return SUMMARY_QUERY.formatted(
-                ApplicationScheduleSql.status("representative", "housing_complex.id"),
+                ApplicationScheduleSql.status("representative", ScheduleScope.complex("housing_complex.id")),
                 ApplicationScheduleSql.displayPeriodColumns("representative"), complexTable, areaRangeJoin);
     }
 

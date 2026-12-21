@@ -243,11 +243,20 @@ export async function pdfSha256(file: Blob): Promise<string> {
 
 const isPdf = (attachment: Attachment) => /\.pdf(?:$|[?\s])/i.test(attachment.fileName)
 
-/** 공고문 PDF를 먼저 고른다. 종류가 공고문인 첨부, 이름에 공고문·모집공고가 든 첨부, 첫 PDF 순서다. */
+const isNoticeName = (attachment: Attachment) => /공고문|모집공고/.test(attachment.fileName)
+const isSummary = (attachment: Attachment) => attachment.fileName.includes('요약')
+
+/**
+ * 공고문 PDF를 먼저 고른다(서버 PdfAutoExtractionScheduler.preferredPdf와 같은 순서). 공고문 종류 중 이름에 공고문·모집공고가 든 본 공고문,
+ * 공고문 종류인 본 공고문, 공고문 종류인 요약본, 이름에 공고문·모집공고가 든 첨부, 첫 PDF 순서다.
+ */
 export function preferredPdf(attachments: Attachment[]): Attachment | undefined {
   const pdfs = attachments.filter(isPdf)
-  return pdfs.find(item => item.fileType === 'ANNOUNCEMENT' || item.fileType === '공고문')
-    ?? pdfs.find(item => /공고문|모집공고/.test(item.fileName))
+  const notices = pdfs.filter(item => item.fileType === 'ANNOUNCEMENT' || item.fileType === '공고문')
+  return notices.find(item => isNoticeName(item) && !isSummary(item))
+    ?? notices.find(item => !isSummary(item))
+    ?? notices[0]
+    ?? pdfs.find(isNoticeName)
     ?? pdfs[0]
 }
 

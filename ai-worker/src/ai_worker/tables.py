@@ -24,11 +24,15 @@ _LONE_AREA = re.compile(r"(?<![\d.])\d{2,3}\.\d{2,4}(?![\d.])")  # 날짜(2026.1
 _AREA_CELL = re.compile(r"\d{2,3}\.\d{2,4}")
 _MONEY_CELL = re.compile(r"\d{1,3}(?:,\d{3})+")
 _AREA_NUMBER = re.compile(r"\d+(?:\.\d+)?")
-_HOUSE_TYPE_HEADER = re.compile(r"주택형|주택타입|신청형")
-# 단지명 열 머리글 낱말(블록·단지·지구). 후보가 아니다.
-_COMPLEX_HEADER = re.compile(r"블록|단지|지구")
+_HOUSE_TYPE_HEADER = re.compile(r"주택형|주택타입|신청형|주택유형|공급형")
+# 단지명 열 머리글 낱말(블록·단지·지구·모집 단지). 후보가 아니다.
+_COMPLEX_HEADER = re.compile(r"(?:모집)?(?:블록|단지|지구)")
 # 단지명이 아닌 첫 열 머리글
 _NOT_COMPLEX_HEADER = re.compile(r"유형|주택형|자격")
+# 주택타입 표기: 형 번호에 타입 글자가 붙는다(16A·36B·84A1·59A-1). 타입 글자 없이 형 번호만 적은 칸(44)도 있다.
+_HOUSE_TYPE_CODE = re.compile(r"\d{2,3}(?:[A-Za-z][A-Za-z0-9-]{0,3})?")
+# 단지명 열 역할을 읽지 못한 표에서 첫 열을 단지명으로 볼 수 있는 머리글(단지명·주택명·모집 단지·블록·지구)
+_FIRST_COLUMN_COMPLEX_HEADER = re.compile(r"단지|블록|지구|주택명")
 _TABLE_HEADER = re.compile(r"단지명|공급형|주택형|공급대상|공급계층|청약구분|전용|임대조건|임대보증금|월임대료")
 # 머리글 줄 뒤에 데이터 줄 글자(26·31)가 이어 붙을 수 있어 앞에서부터 보고, 뒤에 한글 낱말이 붙은 "공급형별 임대보증금" 같은 열은 뺀다.
 # 다만 합계 줄 표기(총계·합계·계)가 머리글에 이어 붙은 "공급형별총계"는 주택형 열이다(대구연호 통합공공임대).
@@ -98,6 +102,8 @@ class SupplyTable:
     header_found: bool = True
     # 표 바로 위에 적은 금액 단위((단위: 천원)). 머리글에 단위가 없는 금액 열의 단위다.
     money_unit: str | None = None
+    # 같은 쪽에서 표 바로 위에 적힌 글(줄마다 한 줄). 단지명 열이 없는 표는 단지·블록 이름을 여기 제목에 적는다(■ 광주선운2 A-1블록).
+    title: str = ""
 
     @classmethod
     def of(cls, page: int, number: int, cells: list[list[str | None]], inherited_columns: dict[str, int] | None,
@@ -138,6 +144,8 @@ class DetectedTable:
     bbox: tuple[float, float, float, float]
     supply: bool = False
     ambiguous: bool = False
+    # 표 상자 안의 글자가 모두 칸에 들어 있는지. 표 인식기가 칸을 놓치면(병합으로 본 자리, 잡지 못한 열) 그 글자는 cells에 없다.
+    complete: bool = True
 
 
 def _table_field_columns(rows: list[list[str | None]], row_index: int | None = None) -> dict[str, int]:
@@ -148,7 +156,8 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
     header_rows = rows[:min(row_index if row_index is not None else 6, 6)]
     fields = {
         # 리츠·통합공공임대 공급표는 단지명 대신 첫 열을 '블록'(동탄2 A40BL)이나 '단지'·'지구'로 둔다.
-        "complexName": lambda header: bool(re.search(r"단지명|^(?:블록|단지|지구)(?!.*(?:면적|형|호수))", header)),
+        # 영구임대 임대조건표는 '모집 단지'로 둔다(전주 평화). 이 열을 읽지 못하면 공급행의 단지명을 원문에서 확인하지 못한다.
+        "complexName": lambda header: bool(re.search(r"단지명|^(?:모집\s*)?(?:블록|단지|지구)(?!.*(?:면적|형|호수))", header)),
         "housingType": lambda header: bool(re.search(r"청약구분|주택형|공급유형", header)),
         # 공고의 주택형(신청형, 059.9000A)을 나눈 단지 주택타입(59A·59A1) 열
         "houseType": lambda header: bool(re.search(r"주택타입", header)),
@@ -157,7 +166,7 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
         # 공급대상 칸의 '예비신혼부부'는 예비자 수가 아니다(울산다운2 A-9블록: 데이터 행도 머리글 후보로 읽힌다).
         "reserveCount": lambda header: bool(re.search(r"예비(?!신혼|부부)(?:입주자)?", header))
             and not re.search(r"잔여|기존|현재|대기", header),
-        # 모집호수를 입주자·예비자로 나눈 표의 입주자 열도 당첨자 수다(예비입주자는 아니다). 모집수는 둘의 합이다(source_check).
+        # 모집호수를 입주자·예비자로 나눈 표의 입주자 열도 당첨자 수다(예비입주자는 아니다). 모집수는 이 당첨자 수다(source_check).
         # 예비당첨자 열은 예비자 수다(경주·영천 국민임대: 당첨자·예비당첨자 열이 나란히 있다).
         "supplyHouseholdCount": lambda header: bool(re.search(r"(?<!예비)당첨(?:자|인원|호수)|(?<!예비)입주자(?![가-힣])", header)),
         # 공급호수를 우선·일반 공급으로 나눈 표(행복주택)의 두 하위 열. 모집수는 둘의 합이다(source_check.recruitment_count).
@@ -218,8 +227,8 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
         indexes = _matching_columns(normalized_headers, lambda header: bool(_SUPPLY_COUNT_HEADER.fullmatch(header)))
         if len(indexes) == 1:
             columns["totalSupplyHouseholdCount"] = indexes[0]
-    # 하위 열 없는 모집호수 옆에 예비자 열이 따로 있으면 모집호수는 입주자(당첨자) 수다. 모집수는 둘의 합이라(사용자 결정)
-    # 당첨자 열로 두어 원문 대조·채움이 합을 쓰게 한다. 모집호수 계·합계 열은 이미 합이다.
+    # 하위 열 없는 모집호수 옆에 예비자 열이 따로 있으면 모집호수는 입주자(당첨자) 수다. 당첨자 열로 두어 원문 대조·채움이
+    # 모집수로 쓰게 한다. 모집호수 계·합계 열은 당첨자·예비자의 합이라 모집수가 아니다(source_check.recruitment_count).
     # 머리글 줄 뒤에 데이터 줄 글자가 이어 붙을 수 있어(모집호수계13) 끝이 아니라 포함으로 본다.
     total = columns.get("totalSupplyHouseholdCount")
     if total is not None and "reserveCount" in columns and "supplyHouseholdCount" not in columns \
@@ -241,7 +250,28 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
     detail = _target_detail_column(header_rows, columns)
     if detail is not None:
         columns["targetDetail"] = detail
+    house_type = _house_type_code_column(rows, columns)
+    if house_type is not None:
+        columns["houseType"] = house_type
     return columns
+
+
+def _house_type_code_column(rows: list[list[str | None]], columns: dict[str, int]) -> int | None:
+    """주택타입 열을 '주택 유형'으로 적은 표(부천시 행복주택: 공급형별 16 | 주택유형 16A, 36 | 36A·36B)의 그 열. 이 열을 읽지
+    못하면 주택타입 표기(16A)로 낸 주택형 이름이 주택형 열(16)과 달라 원문에서 확인되지 않는다. '주택 유형' 머리글은 임대유형
+    (국민임대·행복주택)을 적는 열에도 쓰여, 머리글 아래 값이 모두 주택타입 표기(16A·44·84A1)이고 타입 글자가 붙은 값이 하나라도
+    있을 때만 본다. 형 번호만 적은 열(주택형 26A·26B 옆의 26)은 주택타입이 아니고, 한 칸에 여러 표기를 쌓은 열(36A 36B)은
+    칸 하나가 주택타입 하나가 아니라서 읽지 않는다."""
+    if "housingType" not in columns or "houseType" in columns:
+        return None
+    found = []
+    for column in range(max((len(row) for row in rows), default=0)):
+        named = [cell.strip() for cell in ((_cell(row, column) or "") for row in rows) if cell.strip()]
+        if column not in columns.values() and named and _compact(named[0]) == "주택유형" \
+                and all(_HOUSE_TYPE_CODE.fullmatch(cell) for cell in named[1:]) \
+                and any(not cell.isdigit() for cell in named[1:]):
+            found.append(column)
+    return found[0] if len(found) == 1 else None
 
 
 def _conversion_limit_columns(rows: list[list[str | None]], headers: list[str], indexes: list[int]) -> list[int]:
@@ -561,6 +591,8 @@ class NoticeTable:
 
     bbox: tuple[float, float, float, float]
     text: str
+    # DetectedTable.complete와 같다. False면 text에 표 안 글자가 일부 빠져 있다.
+    complete: bool = True
 
 
 @dataclass(frozen=True)
@@ -602,7 +634,7 @@ def page_tables(page: pymupdf.Page, page_number: int, previous: SupplyContinuati
     return PageTables(
         failed=failed,
         table_boxes=[table.bbox for table in detected],
-        notice_tables=[NoticeTable(table.bbox, _render_table(table.cells, index))
+        notice_tables=[NoticeTable(table.bbox, _render_table(table.cells, index), table.complete)
                        for index, table in enumerate(detected, 1) if not table.supply or table.ambiguous],
         supply_tables=supply_tables,
         complex_candidates=candidates,
@@ -628,7 +660,19 @@ def detected_tables(page: pymupdf.Page) -> tuple[list[DetectedTable], bool]:
 
 
 def _detected(page: pymupdf.Page, table) -> DetectedTable:
-    return DetectedTable(_table_cells(page, table), tuple(getattr(table, "bbox", page.rect)))
+    bbox = tuple(getattr(table, "bbox", page.rect))
+    return DetectedTable(_table_cells(page, table), bbox, complete=_holds_all_text(page, table, bbox))
+
+
+def _holds_all_text(page: pymupdf.Page, table, bbox: tuple[float, float, float, float]) -> bool:
+    """표 상자 안의 낱말이 모두 어느 칸 안에 있는지."""
+    box = pymupdf.Rect(bbox)
+    cells = [pymupdf.Rect(rect) for row in table.rows for rect in row.cells if rect is not None]
+    for word in page.get_text("words"):
+        center = pymupdf.Point((word[0] + word[2]) / 2, (word[1] + word[3]) / 2)
+        if box.contains(center) and not any(cell.contains(center) for cell in cells):
+            return False
+    return True
 
 
 def _looks_like_supply_grid(cells: list[list[str | None]]) -> bool:
@@ -655,7 +699,7 @@ def _mark_supply_tables(tables: list[DetectedTable], page_number: int,
         )
         wide_data = columns >= 5 and (area_values >= 2 or money_values >= 3)
         supply = explicit or continued or wide_data
-        marked.append(DetectedTable(table.cells, table.bbox, supply, wide_data and not explicit and not continued))
+        marked.append(replace(table, supply=supply, ambiguous=wide_data and not explicit and not continued))
     return marked
 
 
@@ -670,11 +714,13 @@ def source_row_id(page_number: int, table_number: int, row_number: int) -> str:
 def _complex_name_candidates(cells: list[list[str | None]], columns: dict[str, int]) -> list[str]:
     """단지명 열의 값. 단지명 열 역할을 읽지 못한 표는 첫 열을 본다('모집 단지'처럼 역할 규칙에 없는 머리글도 있다). 다만 첫 열이
     다른 역할(주택형 등)이거나 머리글이 주택유형·신청자격이면 단지명 열이 아니다(블록 제목형 표는 단지명이 표 위 제목에, 단지 한 곳 공고
-    학익 SK VIEW는 표 밖 건설위치에 있고 첫 열이 주택유형이다)."""
+    학익 SK VIEW는 표 밖 건설위치에 있고 첫 열이 주택유형이다). 첫 열 머리글이 단지를 가리키지 않는 표도 아니다. 공급표로 잡힌
+    소득 기준표·일정표·구간별 임대조건표의 첫 열(구분·가구원수·구간)을 후보로 넘기면 본문 단계가 단지 개요를 만들지 않는다."""
     column = columns.get("complexName")
     if column is None:
         header = next((cell for row in cells for cell in row[:1] if cell and cell.strip()), "")
-        if 0 in columns.values() or _NOT_COMPLEX_HEADER.search(_compact(header)):
+        if 0 in columns.values() or _NOT_COMPLEX_HEADER.search(_compact(header)) \
+                or not _FIRST_COLUMN_COMPLEX_HEADER.search(_compact(header)):
             return []
         column = 0
     candidates = []

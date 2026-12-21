@@ -3,6 +3,7 @@ import time
 
 import pytest
 
+from ai_worker import checks
 from ai_worker import eligibility as extraction
 from ai_worker import jev
 from ai_worker import publication as policy
@@ -32,7 +33,7 @@ ELIGIBILITY = {"common": {"requirements": [REQUIREMENT, {"kind": "OTHER", "asWri
 
 def assessment(answers=None, collected=COLLECTED, notice=NOTICE, quotes=QUOTES, unresolved=(), rows=ROWS,
                eligibility=None, warnings=(), failing=(), judged=True, seconds=30, unresolved_data=(), tables=(SCHEDULE,),
-               complex_names=("단지",), eligibility_quotes=None, schedules=()):
+               complex_names=("단지",), eligibility_quotes=None, schedules=(), complexes=()):
     """answers는 질문 키 → 답(Noul은 확률, Choice는 (선택, 확률))이다. 없는 키는 통과하는 답을 받는다.
     eligibility_quotes는 신청자격 근거 경로 → 인용문이고, 없으면 ELIGIBILITY의 두 요건 인용이다."""
     evidence = [{"path": "announcement." + field, "page": 1, "quote": quote} for field, quote in quotes.items()]
@@ -42,7 +43,8 @@ def assessment(answers=None, collected=COLLECTED, notice=NOTICE, quotes=QUOTES, 
     sheet = {"housingTypes": [{"name": "36A", "complexName": name} for name in complex_names], "cells": [1], "quotas": [1],
              "unresolvedFields": list(unresolved), "evidence": [{"path": "housingTypes[0]", "page": 2, "quote": "36A\t12"}]}
     tree = {"data": {"announcement": dict(notice), "supplySheet": sheet, "schedules": list(schedules), "eligibility": eligibility,
-                     "unresolvedFields": list(unresolved_data)},
+                     "unresolvedFields": list(unresolved_data),
+                     "complexes": [{"sourceComplexName": name} for name in complexes]},
             "evidence": evidence}
     calls = []
 
@@ -161,9 +163,17 @@ def test_date_outside_any_schedule_table_is_held_without_asking_about_it():
                                       " · 1쪽 신청접수 '26.11.03.(화) 10:00")
 
 
-def test_pdf_date_differing_from_the_collected_date_is_held_without_model_calls():
+def test_pdf_date_differing_from_the_collected_date_is_asked_and_approved_when_it_is_that_steps_date():
+    """기관 API 날짜와 공고문 날짜가 다르면 공고문 날짜를 원문에 묻는다. 그 절차의 날짜면 보류하지 않는다(서버가 PDF 날짜를 쓴다)."""
     decision, calls = assessment(collected=COLLECTED | {"applicationEndDate": "2026-11-06"})
-    assert decision["reasons"] == ["신청 접수 종료일: 수집한 값 2026-11-06와 PDF의 2026-11-05가 다릅니다."] and not calls
+    assert decision["reasons"] == [] and set(policy.DATES) & set(asked(calls)) == {"applicationEndDate"}
+    assert decision["answers"]["applicationEndDate"]["choice"] == "application"
+
+
+def test_pdf_date_differing_from_the_collected_date_is_held_when_it_is_another_steps_date():
+    decision, _ = assessment({"applicationEndDate": ("document_submission", 0.99)},
+                             collected=COLLECTED | {"applicationEndDate": "2026-11-06"})
+    assert decision["reasons"] == ["신청 접수 종료일 2026-11-05이 어느 절차의 날짜인지 원문 확인 필요 · 1쪽 ~ 11.05.(목)"]
 
 
 @pytest.mark.parametrize("quotes", [
@@ -195,10 +205,20 @@ def test_missing_date_holds_without_model_calls():
 
 
 def test_unverified_supply_holds_without_model_calls():
-    for kwargs in [{"unresolved": [{"path": "quotas[0]", "reason": "원문 불일치"}]},
-                   {"warnings": ["원본 3쪽 공급표의 주택형 36B이(가) 추출 결과에 없음"]}]:
+    missing_type = checks.missing_housing_types({"housingTypes": []}, {"P3:T1:R2": {"housingType": "36B"}})
+    for kwargs in [{"unresolved": [{"path": "quotas[0]", "reason": "원문 불일치"}]}, {"warnings": missing_type}]:
         decision, calls = assessment(**kwargs)
         assert decision["reasons"] and not calls
+
+
+def test_quote_not_on_its_page_holds_but_unclassified_warnings_do_not():
+    warnings = []
+    checks.remap_pages([{"path": "receptionPlaces[0]", "page": 9, "quote": "x"}], [1, 2, 3], warnings)
+    assert assessment(warnings=warnings)[0]["reasons"] == warnings
+
+    unclassified = ["분류 안 된 경고", "앞으로 생길 분류 안 된 경고"]
+    decision, _ = assessment(warnings=unclassified)
+    assert decision["reasons"] == []
 
 
 def test_repeated_unresolved_fields_become_one_readable_reason():
@@ -213,10 +233,41 @@ def test_blank_complex_names_pass_only_when_the_table_has_no_complex_column_at_a
     assert single["reasons"] == []
     mixed, _ = assessment(unresolved=[field], complex_names=("", "가람단지"))
     assert mixed["reasons"] == [f"주택형의 단지명 1건 미확인: {NO_SOURCE_VALUE}"]
-    # 추출이 단지명을 냈는데 원문에서 확인되지 않아 비운 표는 단지 구분이 있는 표다.
-    unverified = "추출한 값이 같은 의미의 원문 표 열에서 확인되지 않음"
-    named, _ = assessment(unresolved=[field | {"reason": unverified}], complex_names=("", ""))
-    assert named["reasons"] == [f"주택형의 단지명 1건 미확인: {unverified}"]
+    # 공고문 단지가 여럿이면 서버가 빈 단지명을 한 단지로 채워 여러 단지의 주택형을 합칠 수 있다.
+    several, _ = assessment(unresolved=[field], complex_names=("", ""), complexes=("가람단지", "나래단지"))
+    assert several["reasons"] == [f"주택형의 단지명 1건 미확인: {NO_SOURCE_VALUE}"]
+
+
+def test_a_complex_name_the_table_cannot_confirm_passes_only_when_the_notice_has_at_most_one_complex():
+    """단지 하나만 모집하는 공고의 공급표에는 단지 열이 없다. 추출이 제목의 단지명이나 주택형(26)을 단지명으로 써 넣으면 원문 칸에서
+    확인되지 않아 비워진다(공주옥룡·인천부평·인천석남). 공고문 단지가 하나 이하면 서버가 공고 단지 하나로 채우므로 보류하지 않는다."""
+    unverified = {"path": "housingTypes[0].complexName", "reason": "추출한 값이 같은 의미의 원문 표 열에서 확인되지 않음"}
+    one, _ = assessment(unresolved=[unverified], complex_names=("", ""), complexes=("공주옥룡1",))
+    assert one["reasons"] == []
+    # 본문이 단지 개요를 뽑지 못하면 서버가 기관 준비 단지 하나로 잇고, 그것도 하나가 아니면 서버가 보류한다.
+    none, _ = assessment(unresolved=[unverified], complex_names=("", ""), complexes=())
+    assert none["reasons"] == []
+    # 공고문 단지가 여럿이면 단지 구분이 있는 표인데 단지명을 확인하지 못한 것이다.
+    several, _ = assessment(unresolved=[unverified], complex_names=("", ""), complexes=("전주 평화 1단지", "전주 평화 4단지"))
+    assert several["reasons"] == [f"주택형의 단지명 1건 미확인: {unverified['reason']}"]
+    # 다른 주택형의 단지명은 확인됐으면 단지 열이 있는 표다.
+    named, _ = assessment(unresolved=[unverified], complex_names=("", "공주옥룡1"), complexes=("공주옥룡1",))
+    assert named["reasons"] == [f"주택형의 단지명 1건 미확인: {unverified['reason']}"]
+
+
+def test_unconfirmed_optional_values_are_left_blank_without_holding_the_notice():
+    """건설호수·공용면적·공급면적·전환보증금은 확인하지 못하면 추출이 비운 채 공개한다(일정과 같은 방식).
+    전용면적·이름·모집 수처럼 공급표를 이루는 값과, 서버가 값과 상관없이 보류하는 세부 주택타입의 값은 그대로 보류한다."""
+    reason = "추출한 수치가 같은 의미의 원문 표 열에서 확인되지 않음"
+    optional = ["housingTypes[0].constructedHouseholdCount", "housingTypes[1].commonArea", "housingTypes[0].supplyArea",
+                "leaseTerms[3].convertedDeposit", "cells[4].convertedDeposit"]
+    decision, calls = assessment(unresolved=[{"path": path, "reason": reason} for path in optional])
+    assert decision["reasons"] == [] and calls
+    required = ["housingTypes[0].exclusiveArea", "housingTypes[0].name", "cells[0].winner", "leaseTerms[0].rentalDeposit",
+                "housingTypes[0].houseTypes[0].name", "housingTypes[2].houseTypes[1].exclusiveArea",
+                "housingTypes[2].houseTypes[0].commonArea"]
+    held, _ = assessment(unresolved=[{"path": path, "reason": reason} for path in required])
+    assert len(held["reasons"]) == len(required)
 
 
 RESERVE = {"path": "cells[0].reserve", "reason": RESERVE_MISSING}
@@ -269,7 +320,10 @@ def test_schedule_whose_quote_is_not_on_its_page_is_left_out_but_other_quotes_st
     warning = "schedules[1]: 근거 인용문의 2026.12.28이(가) 9쪽 원문에 없음"
     schedule, _ = assessment(warnings=["data." + warning], schedules=PDF_SCHEDULES)
     assert schedule["reasons"] == [] and schedule["skippedSchedules"] == [1]
-    place_warning = "receptionPlaces[0]: 근거 인용문의 LH청약플러스이(가) 9쪽 원문에 없음"
+    found = []
+    checks._check_quotes([{"path": "receptionPlaces[0]", "page": 1, "quote": "LH청약플러스"}], PAGES, found)
+    place_warning = found[0]
+    assert place_warning.startswith("receptionPlaces[0]: 근거 인용문의")
     place, calls = assessment(warnings=[warning, place_warning], schedules=PDF_SCHEDULES)
     assert place["reasons"] == [place_warning] and not calls
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { useMobileViewport } from '../../public-housing/components/useMobileViewport'
+import { useMobileViewport } from '../../design-system/useMobileViewport'
 import { LoginModal } from '../auth/LoginModal'
 import { loginPageUrl, rememberLoginReturn } from '../auth/loginReturn'
 import { useBookmarks } from '../bookmarks/BookmarkContext'

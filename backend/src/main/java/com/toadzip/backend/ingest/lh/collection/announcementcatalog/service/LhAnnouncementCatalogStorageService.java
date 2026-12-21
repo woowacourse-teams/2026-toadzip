@@ -8,7 +8,7 @@ import com.toadzip.backend.ingest.lh.collection.announcementcatalog.dto.LhAnnoun
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.dto.LhAnnouncementCatalogCollectionRequest;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogEntryRepository;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogWriteLock;
-import com.toadzip.backend.ingest.pipeline.service.IngestWriteOwnershipGuard;
+import com.toadzip.backend.writeownership.service.WriteOwnershipGuard;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -29,7 +29,7 @@ public class LhAnnouncementCatalogStorageService {
 
     private final SourceCollectionRecordService records;
 
-    private final IngestWriteOwnershipGuard ownership;
+    private final WriteOwnershipGuard ownership;
 
     private final Clock clock;
 

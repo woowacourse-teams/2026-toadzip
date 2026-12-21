@@ -6,9 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doAnswer;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.response.HousingComplexDetailResponse;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import jakarta.persistence.EntityManager;
@@ -18,23 +22,22 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@ActiveProfiles("test")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@IntegrationTest
 class HousingComplexDetailSnapshotIntegrationTest {
 
     private static final String ORIGINAL_COMPLEX_NAME = "변경 전 단지";
 
     private static final String ORIGINAL_HOUSING_TYPE_NAME = "변경 전 주택형";
+
+    @Autowired
+    private JdbcClient jdbc;
 
     @Autowired
     private EntityManager entityManager;
@@ -45,12 +48,21 @@ class HousingComplexDetailSnapshotIntegrationTest {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    @MockitoSpyBean
+    @Autowired
     private ComplexDetailQueryRepository detailRepository;
+
+    private Fixture fixture;
+
+    @AfterEach
+    void cleanUp() {
+        // 별도 트랜잭션으로 커밋한 단지가 공용 컨텍스트의 다른 테스트에 남지 않게, 이 테스트가 만든 행만 지운다.
+        jdbc.sql("DELETE FROM housing_types WHERE id = :id").param("id", fixture.housingTypeId()).update();
+        jdbc.sql("DELETE FROM housing_complexes WHERE id = :id").param("id", fixture.complexId()).update();
+    }
 
     @Test
     void 상세를_조립하는_동안_데이터가_변경되어도_한_시점의_값만_반환한다() throws Exception {
-        Fixture fixture = persistFixture();
+        fixture = persistFixture();
         CountDownLatch complexRead = new CountDownLatch(1);
         CountDownLatch updateCommitted = new CountDownLatch(1);
         doAnswer(invocation -> {
@@ -87,7 +99,7 @@ class HousingComplexDetailSnapshotIntegrationTest {
             HousingComplex complex = HousingComplex.create(
                     ORIGINAL_COMPLEX_NAME,
                     "snapshot-complex",
-                    "행복주택",
+                    RentalType.HAPPY_HOUSING,
                     Address.create(
                             "서울특별시 중구 세종대로 110",
                             "1114010100100010000",
@@ -98,7 +110,7 @@ class HousingComplexDetailSnapshotIntegrationTest {
                             new BigDecimal("126.900000")
                     ),
                     100,
-                    "LH",
+                    AgencyCode.LH,
                     LocalDate.of(2020, 1, 1),
                     "개별난방",
                     "아파트",
@@ -109,7 +121,7 @@ class HousingComplexDetailSnapshotIntegrationTest {
                     7
             );
             entityManager.persist(complex);
-            HousingType housingType = HousingType.create(
+            HousingType housingType = HousingTypeFixtures.create(
                     complex,
                     ORIGINAL_HOUSING_TYPE_NAME,
                     new BigDecimal("36.12"),

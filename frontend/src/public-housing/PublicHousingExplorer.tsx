@@ -1,15 +1,15 @@
 import { clearMyPageReturnState, myPageReturnPath } from '../user/mypage/mypageNavigation'
-import { RequestError } from './components/RequestError'
+import { RequestError } from '../design-system/components/RequestError'
 import { MyPageView } from '../user/mypage/MyPageView'
 import { lastExplorerPath } from '../user/auth/loginReturn'
-import { useExplorerReturn } from './navigation/ExplorerReturnContext'
+import { useExplorerReturn } from '../explorer-location/ExplorerReturnContext'
 import { MobileInstallCard } from '../install/MobileInstall'
-import { useListMeasurement } from './analytics/useListMeasurement'
+import { useListMeasurement } from './results/useListMeasurement'
 import { captureProductEvent } from '../analytics/productAnalytics'
 import { useMarkerHoverAnalytics, type MarkerHoverAttribution } from '../analytics/markerHoverAnalytics'
-import { useProductDetailAnalytics } from './analytics/useProductDetailAnalytics'
-import { findCatalogRegion } from './model/publicHousingRegion'
-import { rentalTypeLabel } from './presentation/rentalTypeLabel.ts'
+import { useProductDetailAnalytics } from './detail/useProductDetailAnalytics'
+import { findCatalogRegion } from '../housing/publicHousingRegion'
+import { rentalTypeLabel } from '../housing/rentalTypeLabel.ts'
 import {
   clearDetailHistoryState,
   popDetailHistoryState,
@@ -19,10 +19,10 @@ import {
   withDetailHistoryState,
   type DetailReturnFocus,
 } from './navigation/detailHistory.ts'
-import { HousingDetailStatePanel, type DetailStatus } from './components/HousingDetailStatePanel.tsx'
-import { useDelayedLoadingView } from './components/useDelayedIndicator.ts'
-import { toHousingComplexCardData } from './presentation/complexPresentation.ts'
-import { MISSING_DATA_LABEL } from './presentation/missingData.ts'
+import { HousingDetailStatePanel, type DetailStatus } from './detail/HousingDetailStatePanel.tsx'
+import { useDelayedLoadingView } from './results/useDelayedIndicator.ts'
+import { toHousingComplexCardData } from './complexes/complexPresentation.ts'
+import { MISSING_DATA_LABEL } from '../housing/missingData.ts'
 import {
   useCallback,
   useEffect,
@@ -35,50 +35,51 @@ import { useNavigationType } from 'react-router'
 import { useExplorerLocation, useExplorerNavigate } from './navigation/useExplorerLocation.ts'
 import { useStreetView, type StreetViewController } from '../street-view/useStreetView'
 import { StreetViewPanel } from '../street-view/StreetViewPanel'
-import { isMobileViewport, useMobileViewport } from './components/useMobileViewport'
+import { isMobileViewport, useMobileViewport } from '../design-system/useMobileViewport'
 import { COMPLEX_MARKER_HEIGHT } from '../maps/naver/complexMarkerButton'
-import type { DetailEntryPoint } from './analytics/useProductDetailAnalytics'
+import type { DetailEntryPoint } from './detail/useProductDetailAnalytics'
 import NaverMap, {
   type NaverMapAggregateMarker,
   type NaverMapCameraTarget,
   type NaverMapMarker,
   type NaverMapProps,
 } from '../maps/naver/NaverMap.tsx'
-import { defaultPublicHousingRepository } from './api/defaultPublicHousingRepository.ts'
-import type { HousingMapRepository } from './api/housingMapRepository.ts'
+import { defaultPublicHousingRepository } from '../housing/defaultPublicHousingRepository.ts'
+import type { HousingMapRepository } from '../housing/housingMapRepository.ts'
 import {
   type PublicHousingRegionRepository,
   publicHousingRegionRepository,
-} from './api/publicHousingRegionRepository.ts'
+} from '../housing/publicHousingRegionRepository.ts'
 import {
   type AnnouncementSearchFilters,
   type ComplexSearchFilters,
   PublicHousingHttpError,
   type PublicHousingRepository,
-} from './api/publicHousingRepository.ts'
+} from '../housing/publicHousingRepository.ts'
 import {
   type AnnouncementResultsState,
   useAnnouncementResults,
 } from './announcements/useAnnouncementResults.ts'
-import { HousingAnnouncementDetailPanel } from './components/HousingAnnouncementDetailPanel.tsx'
-import { HousingAnnouncementCard } from './components/HousingAnnouncementCard.tsx'
+import { HousingAnnouncementDetailPanel } from './announcements/HousingAnnouncementDetailPanel.tsx'
+import { HousingAnnouncementCard } from './announcements/HousingAnnouncementCard.tsx'
 import {
   HousingComplexCard,
-} from './components/HousingComplexCard.tsx'
-import { HousingComplexDetailPanel } from './components/HousingComplexDetailPanel.tsx'
-import { HousingResultsPanel } from './components/HousingResultsPanel.tsx'
-import { HousingDetailOverlay } from './components/HousingDetailOverlay.tsx'
-import { HousingComplexSummarySheet } from './components/HousingComplexSummarySheet.tsx'
+} from './complexes/HousingComplexCard.tsx'
+import { HousingComplexDetailPanel } from './complexes/HousingComplexDetailPanel.tsx'
+import { HousingResultsPanel } from './results/HousingResultsPanel.tsx'
+import { HousingDetailOverlay } from './detail/HousingDetailOverlay.tsx'
+import { HousingComplexSummarySheet } from './complexes/HousingComplexSummarySheet.tsx'
 import { readRecentComplexPreview, withRecentComplexPreview } from './navigation/mobileDetailHistory.ts'
 import { ComplexFilterToolbar } from './filters/ComplexFilterToolbar.tsx'
 import { AnnouncementFilterPanel } from './filters/AnnouncementFilterPanel.tsx'
 import { ConditionListBanner } from './announcements/ConditionListBanner'
 import { AnnouncementPhaseTabs } from './announcements/AnnouncementPhaseTabs'
 import { useConditionListResults } from './announcements/useConditionListResults'
-import { listResultText } from './presentation/comparisonPresentation'
+import { listResultText } from './announcements/comparisonPresentation'
 import { useConditions } from '../user/conditions/ConditionsContext'
 import type { ListConditionResult } from '../user/conditions/conditionsModel'
 import { Button } from '../design-system/components/Button'
+import { Icon } from '../design-system/components/Icon'
 import {
   parseAnnouncementSearchFilters,
   parseComplexSearchFilters,
@@ -90,7 +91,7 @@ import {
   createBoundsSignature,
   evaluateServerMapRequest,
   type ViewportSnapshot,
-} from './map/viewportPolicy.ts'
+} from '../maps/viewportPolicy.ts'
 import { useHousingMapResults } from './map/useHousingMapResults.ts'
 import { useCurrentLocation } from './map/useCurrentLocation.ts'
 import { CurrentLocationControl } from './map/CurrentLocationControl.tsx'
@@ -99,26 +100,26 @@ import type {
   AnnouncementListItem,
   ComplexDetail,
   MapComplex,
-} from './model/publicHousing.ts'
-import type { HousingMapResult } from './model/housingMap.ts'
+} from '../housing/publicHousing.ts'
+import type { HousingMapResult } from '../housing/housingMap.ts'
 import {
   clearDetailQuery,
   parseDetailLocation,
   setAnnouncementIdQuery,
   setComplexIdQuery,
   toDetailPathLocation,
-} from './navigation/detailLocation.ts'
+} from '../explorer-location/detailLocation.ts'
 import {
   clearMapLocationQuery,
   parseMapLocation,
 } from './navigation/mapLocation.ts'
-import { toHousingAnnouncementDetailData } from './presentation/announcementDetailPresentation.ts'
-import { toHousingComplexDetailData } from './presentation/complexDetailPresentation.ts'
-import { toHousingAnnouncementCardData } from './presentation/announcementPresentation.ts'
+import { toHousingAnnouncementDetailData } from './announcements/announcementDetailPresentation.ts'
+import { toHousingComplexDetailData } from './complexes/complexDetailPresentation.ts'
+import { toHousingAnnouncementCardData } from './announcements/announcementPresentation.ts'
 import {
   presentComplexDetailMarker,
   presentMapComplexMarker,
-} from './presentation/mapMarkerPresentation.ts'
+} from '../maps/mapMarkerPresentation.ts'
 import { enrichRecentComplexes, readRecentComplexes, rememberComplex } from './navigation/recentComplexes.ts'
 import { IntegratedSearch } from './search/IntegratedSearch.tsx'
 import { useRegionComplexResults, type ComplexResultsState } from './complexes/useRegionComplexResults'
@@ -130,8 +131,8 @@ import {
   type SearchResultItem,
 } from './search/integratedSearchRepository.ts'
 import { parseRegionBoundaryCode, setRegionBoundaryCode } from './navigation/regionBoundaryLocation.ts'
-import { findRegionBoundaryMetadata, findRegionBoundaryName, regionBoundaryRepository } from './regions/regionBoundaryCatalog.ts'
-import type { RegionBoundaryRepository } from './regions/regionBoundaryRepository.ts'
+import { findRegionBoundaryMetadata, findRegionBoundaryName, regionBoundaryRepository } from '../housing/regionBoundaryCatalog.ts'
+import type { RegionBoundaryRepository } from '../housing/regionBoundaryRepository.ts'
 import { useRegionBoundary } from './regions/useRegionBoundary.ts'
 import { RegionBoundaryControl } from './regions/RegionBoundaryControl.tsx'
 
@@ -1646,7 +1647,7 @@ export function PublicHousingExplorer({
               if (showListPage && activeResultTab === 'announcements') collapseResults()
               else { prepareListEntry('navigation'); selectResultTab('announcements') }
             }}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M5 2h10l4 4v16H5ZM14 2v6h5M8 12h8M8 16h8" /></svg>
+            <Icon name="notice" active={showListPage && activeResultTab === 'announcements'} />
             <span aria-hidden="true">공고</span><span className="visually-hidden">공고 목록</span>
           </button>
           <button id="recent-list-trigger" type="button" aria-label="최근 본 단지" aria-controls="recent-results-panel"
@@ -1656,9 +1657,7 @@ export function PublicHousingExplorer({
               if (showListPage && activeResultTab === 'recent') collapseResults()
               else { prepareListEntry('navigation'); selectResultTab('recent') }
             }}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" />
-            </svg>
+            <Icon name="clock" active={showListPage && activeResultTab === 'recent'} />
             <span className="housing-navigation__multiline-label">최근 본<span className="housing-navigation__label-break" /> 단지</span>
           </button>
         </div>
@@ -1748,9 +1747,7 @@ export function PublicHousingExplorer({
                     aria-label={`현재 표시 ${complexResults.items.length}곳, 전체 ${complexResults.totalCount ?? '집계 중'}${complexResults.totalCount === null ? '' : '곳'}`}>
                     ({complexResults.items.length.toLocaleString('ko-KR')} | {complexResults.totalCount?.toLocaleString('ko-KR') ?? '—'})
                   </span>
-                  <svg aria-hidden="true" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <path d="m3 4.5 3 3 3-3" />
-                  </svg>
+                  <Icon name="down" />
                 </button>
               )}
             </div>
@@ -1944,7 +1941,7 @@ function ComplexDetailLayer({ returnToMyPage, state, onClose, onOpenAnnouncement
   }
   const backButton = onBackToSummary
     ? <button type="button" className="housing-detail-back" onClick={onBackToSummary} aria-label="단지 요약으로 돌아가기">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m14 5-7 7 7 7" /></svg>
+        <Icon name="left" size={24} />
       </button>
     : <DetailBackButton backTarget={backTarget} onBack={onBack} />
   return (

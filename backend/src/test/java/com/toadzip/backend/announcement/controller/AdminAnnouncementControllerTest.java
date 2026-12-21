@@ -9,9 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.announcement.dto.response.AdminAnnouncementCreateResponse;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
-import com.toadzip.backend.announcement.service.AdminAnnouncementRegistrationService;
+import com.toadzip.backend.announcement.registration.service.AdminAnnouncementRegistrationService;
+import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.global.exception.GlobalExceptionAdvice;
-import com.toadzip.backend.housing.controller.HousingComplexExceptionAdvice;
 import com.toadzip.backend.housing.exception.AdminHousingComplexNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,11 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(AdminAnnouncementController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import({
-        AnnouncementExceptionAdvice.class,
-        HousingComplexExceptionAdvice.class,
-        GlobalExceptionAdvice.class
-})
+@Import(GlobalExceptionAdvice.class)
 class AdminAnnouncementControllerTest {
 
     private static final String ENDPOINT = "/api/admin/announcements";
@@ -38,6 +35,9 @@ class AdminAnnouncementControllerTest {
 
     @MockitoBean
     private AdminAnnouncementRegistrationService registrationService;
+
+    @MockitoBean
+    private AdminAnnouncementManagementService managementService;
 
     @Test
     void 관리자_공고_등록은_201과_생성_ID를_반환한다() throws Exception {
@@ -57,6 +57,19 @@ class AdminAnnouncementControllerTest {
                 .andExpect(jsonPath("$.data.supplyRowId").value(31))
                 .andExpect(jsonPath("$.data.housingComplexId").value(11))
                 .andExpect(jsonPath("$.data.name").value("2026년 행복주택 입주자 모집"));
+    }
+
+    @Test
+    void 등록_중_값_규칙_위반은_INVALID_REQUEST와_그_문구로_응답한다() throws Exception {
+        when(registrationService.register(any(), eq("admin"))).thenThrow(new AdminDataInvalidException("잘못된 값"));
+
+        mockMvc.perform(post(ENDPOINT)
+                        .principal(() -> "admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validRequest()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("잘못된 값"));
     }
 
     @Test

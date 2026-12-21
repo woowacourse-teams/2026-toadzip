@@ -5,8 +5,8 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
 
-vi.mock('./public-housing/interest/notificationInterestRepository', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./public-housing/interest/notificationInterestRepository')>()
+vi.mock('./notifications/interest/notificationInterestRepository', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./notifications/interest/notificationInterestRepository')>()
   return { ...original, notificationInterestRepository: original.createNotificationInterestRepository((...args) => globalThis.fetch(...args)) }
 })
 

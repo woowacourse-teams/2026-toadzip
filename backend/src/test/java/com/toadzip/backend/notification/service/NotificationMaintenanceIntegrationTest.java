@@ -3,6 +3,7 @@ package com.toadzip.backend.notification.service;
 import static com.toadzip.backend.notification.NotificationFixtures.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.notification.repository.NotificationMaintenanceRepository;
 import jakarta.persistence.EntityManager;
@@ -12,13 +13,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class NotificationMaintenanceIntegrationTest {
     @Autowired private NotificationMaintenanceService maintenance;

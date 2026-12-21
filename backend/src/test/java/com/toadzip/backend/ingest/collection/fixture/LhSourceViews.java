@@ -6,8 +6,6 @@ import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDeta
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.domain.LhCatalogSourceSnapshot;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.domain.LhLeaseCatalogSourceView;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceSnapshot;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
 import java.time.Instant;
 
 /** 테스트가 저장 전 LH 원천을 운영과 같은 read 경로로 만든다. */
@@ -16,25 +14,10 @@ public final class LhSourceViews {
     private LhSourceViews() {
     }
 
-    public static LhAnnouncementSupplySourceView supply(
-            int order, String panId, LhAnnouncementSupplySourceSnapshot snapshot
-    ) {
-        return LhAnnouncementSupplySourceView.read(null, order, panId, null, null, snapshot);
-    }
-
     public static LhAnnouncementDetailSourceView detail(
             int order, String panId, LhAnnouncementDetailSourceSnapshot snapshot
     ) {
         return LhAnnouncementDetailSourceView.read(null, order, panId, null, null, snapshot);
-    }
-
-    /** 같은 원천을 다른 조회 조건 해시로 읽은 것처럼 만든다. */
-    public static LhAnnouncementSupplySourceView requested(LhAnnouncementSupplySourceView source, String requestHash) {
-        return LhAnnouncementSupplySourceView.read(source.getId(), source.getSourceOrder(), source.getPanId(),
-                requestHash, source.getCollectedAt(), new LhAnnouncementSupplySourceSnapshot(
-                        source.getComplexLabel(), source.getTypeName(), source.getExclusiveArea(),
-                        source.getSupplyArea(), source.getTotalUnitCount(), source.getSuppliedUnitCount(),
-                        source.getDepositText(), source.getMonthlyRentText()));
     }
 
     /** 같은 원천을 다른 조회 조건 해시로 읽은 것처럼 만든다. */

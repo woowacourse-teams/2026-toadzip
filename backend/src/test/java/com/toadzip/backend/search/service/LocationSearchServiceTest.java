@@ -32,15 +32,10 @@ class LocationSearchServiceTest {
     }
 
     @Test
-    void 잘못된_검색어_유형_페이지_크기는_외부_요청_전에_거부한다() {
+    void 잘못된_검색어는_외부_요청_전에_거부한다() {
         List<LocationSearchRequest> invalidRequests = List.of(
                 new LocationSearchRequest("서", LocationSearchType.SUBWAY_STATION, 0, 5),
-                new LocationSearchRequest("가".repeat(51), LocationSearchType.SUBWAY_STATION, 0, 5),
-                new LocationSearchRequest("서울", null, 0, 5),
-                new LocationSearchRequest("서울", LocationSearchType.SUBWAY_STATION, -1, 5),
-                new LocationSearchRequest("서울", LocationSearchType.SUBWAY_STATION, 101, 5),
-                new LocationSearchRequest("서울", LocationSearchType.SUBWAY_STATION, 0, 0),
-                new LocationSearchRequest("서울", LocationSearchType.SUBWAY_STATION, 0, 16)
+                new LocationSearchRequest("가".repeat(51), LocationSearchType.SUBWAY_STATION, 0, 5)
         );
         invalidRequests.forEach(request -> assertThatThrownBy(() -> service.search(request))
                 .isInstanceOf(InvalidSearchRequestException.class));

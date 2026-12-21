@@ -41,14 +41,6 @@ public final class SupplyNameNormalizer {
         return removeSuffixes(alphanumeric(value), HOUSING_TYPE_SUFFIXES);
     }
 
-    public static boolean sameComplex(String left, String right) {
-        String normalizedLeft = complexName(left);
-        String normalizedRight = complexName(right);
-        return !normalizedLeft.isEmpty()
-                && numberTokens(left).equals(numberTokens(right))
-                && normalizedLeft.equals(normalizedRight);
-    }
-
     public static boolean compatibleComplex(String left, String right) {
         String normalizedLeft = complexName(left);
         String normalizedRight = complexName(right);

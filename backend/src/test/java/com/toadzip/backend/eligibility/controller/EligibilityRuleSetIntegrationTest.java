@@ -12,7 +12,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.toadzip.backend.eligibility.BasicComparisonFixtures;
 import com.toadzip.backend.eligibility.domain.EligibilityContent;
 
+import java.time.OffsetDateTime;
+import java.util.Comparator;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,11 +55,15 @@ class EligibilityRuleSetIntegrationTest extends EligibilityIntegrationSupport {
                         jsonPath("$.data.content.schedules[0].targetAsWritten")
                                 .value("신청 구분별 지정일 확인, 선순위 초과 시 후순위 미접수"));
         JsonNode copied = copy(announcement);
+        // 화면이 읽는 판정 조건은 연산 이름과 여덟 칸을 모두 실은 평면 모양이다.
+        assertThat(copied.path("content").findValue("rule").propertyNames())
+                .containsExactly("operator", "field", "expected", "minimum", "maximum", "regions", "incomeLimit",
+                        "children");
         assertThat(json.treeToValue(copied.path("content"), EligibilityContent.class))
                 .usingRecursiveComparison()
                 .withComparatorForType(
-                        java.util.Comparator.comparing(java.time.OffsetDateTime::toInstant),
-                        java.time.OffsetDateTime.class)
+                        Comparator.comparing(OffsetDateTime::toInstant),
+                        OffsetDateTime.class)
                 .isEqualTo(content);
         publish(announcement, copied)
                 .andExpect(status().isOk())
@@ -120,11 +129,17 @@ class EligibilityRuleSetIntegrationTest extends EligibilityIntegrationSupport {
         ObjectNode unsupported = (ObjectNode) json.valueToTree(BasicComparisonFixtures.sacheon());
         unsupported.putArray("selectionRules").add("rank");
         rejectContent(announcement, unsupported);
+        // 연산이 쓰지 않는 칸에 값이 실린 판정 조건은 그 값을 버리고 저장하지 않는다.
+        ObjectNode stray = (ObjectNode) json.valueToTree(BasicComparisonFixtures.sacheon());
+        ObjectNode equality = (ObjectNode) stray.findParents("operator").stream()
+                .filter(rule -> rule.path("operator").asString().equals("EQUALS")).findFirst().orElseThrow();
+        equality.put("minimum", 1);
+        rejectContent(announcement, stray);
         assertThat(count(announcement, "DRAFT")).isZero();
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"취소공고", "CANCELLATION"})
+    @ParameterizedTest
+    @ValueSource(strings = {"취소공고", "CANCELLATION"})
     void 정정공개는_이전공개를_대체하고_취소와_이전공고_재공개는_거부한다(String cancelledStatus) throws Exception {
         long original = announcement();
         publish(original, saveDraft(original, null, 0, BasicComparisonFixtures.sacheon()))
@@ -188,7 +203,7 @@ class EligibilityRuleSetIntegrationTest extends EligibilityIntegrationSupport {
             CyclicBarrier barrier = new CyclicBarrier(2);
             try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
                 var actions =
-                        java.util.stream.IntStream.range(0, 2)
+                        IntStream.range(0, 2)
                                 .mapToObj(
                                         index ->
                                                 executor.submit(

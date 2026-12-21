@@ -8,7 +8,7 @@ import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest;
 import com.toadzip.backend.housing.dto.request.AdminHousingComplexCreateRequest.AddressRequest;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexCreateResponse;
-import com.toadzip.backend.housing.exception.InvalidRegionCodeException;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 
@@ -21,20 +21,25 @@ public class AdminHousingComplexRegistrationService {
 
     private final RegionCodeResolver regionCodeResolver;
 
+    private final DuplicateComplexCheck duplicates;
+
     public AdminHousingComplexRegistrationService(
             HousingComplexRepository housingComplexRepository,
             HousingComplexSourceIdentifierGenerator identifierGenerator,
-            RegionCodeResolver regionCodeResolver
+            RegionCodeResolver regionCodeResolver,
+            DuplicateComplexCheck duplicates
     ) {
         this.housingComplexRepository = housingComplexRepository;
         this.identifierGenerator = identifierGenerator;
         this.regionCodeResolver = regionCodeResolver;
+        this.duplicates = duplicates;
     }
 
     @Transactional
     public AdminHousingComplexCreateResponse register(AdminHousingComplexCreateRequest request) {
         validateRegionCode(request.address());
         Address address = createAddress(request.address());
+        duplicates.requireNoOther(null, request.name(), request.rentalType(), address.getRoadAddress());
         HousingComplex housingComplex = housingComplexRepository.save(createHousingComplex(request, address));
         return new AdminHousingComplexCreateResponse(
                 housingComplex.getId(),
@@ -57,10 +62,10 @@ public class AdminHousingComplexRegistrationService {
         return HousingComplex.create(
                 request.name(),
                 identifierGenerator.generate(),
-                request.rentalType().name(),
+                request.rentalType(),
                 address,
                 request.totalHouseholdCount(),
-                request.agencyCode().name(),
+                request.agencyCode(),
                 request.completionDate(),
                 name(request.heatingType()),
                 name(request.buildingType()),

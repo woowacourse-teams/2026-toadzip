@@ -64,8 +64,8 @@ it.each([
 })
 
 
-it.each(['COMPLEX_COLLECTION', 'COMPLEX_REFINEMENT'] as const)('%s는 실행 전에도 오류 조회를 열 수 있고 실행 기록 없음은 오류 없음과 구별한다', type => {
-  render(<ComplexExecutionResult execution={{ ...execution, type, executionId: null, status: 'IDLE', completedSteps: [] }} />)
+it('수집은 실행 전에도 오류 조회를 열 수 있고 실행 기록 없음은 오류 없음과 구별한다', () => {
+  render(<ComplexExecutionResult execution={{ ...execution, executionId: null, status: 'IDLE', completedSteps: [] }} />)
   const button = screen.getByRole('button', { name: '결과 오류 조회' })
   expect(button).toBeVisible()
   fireEvent.click(button)
@@ -93,6 +93,13 @@ it('중지 전부터 오류 조회 버튼을 유지하고 열린 패널에서 �
   expect(screen.getByRole('button', { name: '결과 오류 조회' })).toBe(button)
   expect(button).toHaveAttribute('aria-expanded', 'true')
   expect(screen.getByRole('region', { name: '결과 오류' })).toHaveTextContent('수집 오류 내역')
+})
+
+it.each([
+  ['COMPLEX_REFINEMENT', undefined], ['COMPLEX_REGISTRATION', undefined], ['COMPLEX_SYNC', 'refinement'],
+] as const)('조회할 오류 기록이 없는 %s 실행(%s 단계)에는 오류 조회 진입점을 두지 않는다', (type, phase) => {
+  render(<ComplexExecutionResult execution={{ ...execution, type }} phase={phase} />)
+  expect(screen.queryByRole('button', { name: '결과 오류 조회' })).not.toBeInTheDocument()
 })
 
 it('이력에서는 오류 조회 진입점을 표시하지 않는다', () => {

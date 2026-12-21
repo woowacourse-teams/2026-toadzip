@@ -1,9 +1,10 @@
-import { useExplorerReturn } from '../../public-housing/navigation/ExplorerReturnContext'
+import { useExplorerReturn } from '../../explorer-location/ExplorerReturnContext'
 import { useLocation, useNavigate } from 'react-router'
-import { useMobileViewport } from '../../public-housing/components/useMobileViewport'
+import { useMobileViewport } from '../../design-system/useMobileViewport'
 import { loginPageUrl, rememberLoginReturn } from '../auth/loginReturn'
 import { useRef, useState } from 'react'
 import { LoginModal } from '../auth/LoginModal'
+import { Icon } from '../../design-system/components/Icon'
 import { bookmarkKey, useBookmarks, type BookmarkContextValue } from './BookmarkContext'
 import type { BookmarkType } from './bookmarkRepository'
 import styles from './BookmarkButton.module.css'
@@ -27,7 +28,7 @@ function BookmarkControl({ type, targetId, name, iconOnly = false, size = 'sm', 
     <button ref={trigger} type="button" className={iconOnly ? size === 'md' ? `${styles.button} ${styles.iconButton}` : styles.icon : styles.button} aria-label={`${name} ${label}`} title={iconOnly ? label : undefined}
       aria-pressed={saved} aria-busy={pending || undefined} disabled={context.mode === 'loading' || context.mode === 'member' && context.listStatus === 'loading' || pending}
       onClick={() => { if (context.mode === 'guest') { if (mobile) { const returnTo = explorerReturn?.current ?? location.pathname + location.search + location.hash; rememberLoginReturn(returnTo); void navigate(loginPageUrl(returnTo)) } else setLogin(true) } else if (context.mode === 'error' || context.listStatus === 'error') context.reload(); else void context.toggle(type, targetId) }}>
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill={saved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7"><path d="M6 3h12v18l-6-4-6 4z" /></svg>
+      <Icon name="save" filled={saved} />
       {!iconOnly && (retry ? '북마크 다시 확인' : saved ? '저장됨' : '북마크')}
     </button>
     {context.error && <span className={styles.error} role="alert">{context.error}</span>}

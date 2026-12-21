@@ -6,16 +6,14 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
-import com.toadzip.backend.ingest.collection.fixture.MyHomeSourceViews;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhAnnouncementCatalogSourceFixtures;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhAnnouncementDetailSourceFixtures;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
-import com.toadzip.backend.ingest.collection.fixture.repository.MyHomeAnnouncementSourceFixtures;
 import com.toadzip.backend.ingest.collection.history.domain.CollectionSource;
-import com.toadzip.backend.ingest.collection.myhome.announcement.domain.MyHomeAnnouncementSourceSnapshot;
-import com.toadzip.backend.ingest.collection.myhome.announcement.domain.projection.MyHomeAnnouncementSourceView;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailureRepository;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
@@ -27,13 +25,11 @@ import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollect
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQueryApiRepository;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQuerySourceRepository;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver.Candidate;
-import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver;
-import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,16 +37,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(IngestExecutionExtension.class)
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@ActiveProfiles("test")
+@IntegrationTest
 class LhAnnouncementCatalogRefreshIntegrationTest {
 
     private static final Instant FIRST = Instant.parse("2026-09-25T00:00:00Z");
@@ -58,8 +50,6 @@ class LhAnnouncementCatalogRefreshIntegrationTest {
 
     @Autowired
     private LhAnnouncementExternalCollectionService service;
-    @Autowired
-    private MyHomeAnnouncementSourceFixtures sources;
     @Autowired
     private LhCatalogStorageFixtures catalogStore;
     @Autowired
@@ -81,30 +71,27 @@ class LhAnnouncementCatalogRefreshIntegrationTest {
     private JdbcClient jdbc;
     @Autowired
     private ExternalDataCollectionFailureRepository failures;
-    @MockitoBean
+    @Autowired
     private LhAnnouncementQueryApiRepository external;
-    @MockitoBean
-    private Clock clock;
+    @Autowired
+    private TestClock clock;
 
     @BeforeEach
     void setUp() {
         jdbc.sql("DELETE FROM pending_collection_targets").update();
-        jdbc.sql("DELETE FROM lh_announcement_supply_rows").update();
         jdbc.sql("DELETE FROM lh_announcement_detail_rows").update();
         jdbc.sql("DELETE FROM lh_announcement_query_parameters").update();
         jdbc.sql("DELETE FROM lh_announcement_query_sources").update();
         jdbc.sql("DELETE FROM source_collection_record_parameters WHERE record_id IN "
                 + "(SELECT id FROM source_collection_records WHERE source IN "
-                + "('LH_ANNOUNCEMENT_SUPPLY', 'LH_ANNOUNCEMENT_DETAIL'))").update();
+                + "('LH_ANNOUNCEMENT_DETAIL'))").update();
         jdbc.sql("DELETE FROM source_collection_records WHERE source IN "
-                + "('LH_ANNOUNCEMENT_SUPPLY', 'LH_ANNOUNCEMENT_DETAIL')").update();
+                + "('LH_ANNOUNCEMENT_DETAIL')").update();
         links.deleteAllInBatch();
         details.deleteAllInBatch();
         failures.deleteAllInBatch();
         catalog.deleteAllInBatch();
-        sources.deleteAllInBatch();
-        when(clock.getZone()).thenReturn(ZoneId.of("Asia/Seoul"));
-        when(clock.instant()).thenReturn(FIRST);
+        clock.fixAt(FIRST, ZoneId.of("Asia/Seoul"));
         when(external.detail(any())).thenReturn(response());
     }
 
@@ -145,28 +132,6 @@ class LhAnnouncementCatalogRefreshIntegrationTest {
         assertThat(service.collect(DETAIL).externalApiCallCount()).isOne();
         assertThat(querySources.findAll()).singleElement().satisfies(row ->
                 assertThat(row.getCollectedAt()).isEqualTo(changedAt));
-    }
-
-    @Test
-    void 조회_유형이_바뀐_경우_이전_목록_행은_후보_연결에_사용하지_않는다() {
-        MyHomeAnnouncementSourceView source = sources.save(source("100", 1, "20261030"));
-        catalogStore.store(List.of(entry("100", "공고중")));
-        assertThat(candidateResolver.resolve(source)).isInstanceOfSatisfying(Candidate.class, candidate ->
-                assertThat(candidate.catalogCollectedAt()).isEqualTo(FIRST)
-        );
-
-        when(clock.instant()).thenReturn(FIRST.plusSeconds(60));
-        catalogStore.store(List.of(new Entry(new LhAnnouncementCatalogSnapshot(
-                "100", "03", "06", "07", "062", "공고", "공고중", "", "", "20261030", "", ""
-        ), "{}")));
-
-        assertThat(candidateResolver.resolve(source)).isInstanceOfSatisfying(Candidate.class, candidate -> {
-            assertThat(candidate.catalogCollectedAt()).isNull();
-            assertThat(candidate.request().announcementTypeCode()).isEqualTo("06");
-        });
-        assertThat(catalog.findAllByPanIdInAndPresentInLatestCatalogTrue(List.of("100")))
-                .singleElement().satisfies(row -> assertThat(row.getAnnouncementTypeCode()).isEqualTo("07"));
-        assertThat(catalog.count()).isEqualTo(2);
     }
 
     @Test
@@ -228,25 +193,13 @@ class LhAnnouncementCatalogRefreshIntegrationTest {
     }
 
     private void observeAgain(Instant now, String status, String... panIds) {
-        when(clock.instant()).thenReturn(now);
-        catalogStore.store(java.util.Arrays.stream(panIds).map(panId -> entry(panId, status)).toList());
+        clock.fixAt(now, ZoneId.of("Asia/Seoul"));
+        catalogStore.store(Arrays.stream(panIds).map(panId -> entry(panId, status)).toList());
     }
 
     private Entry entry(String panId, String status) {
         return new Entry(new LhAnnouncementCatalogSnapshot(panId, "03", "06", "06", "063",
                 "공고", status, "", "", "2026.10.30", "", ""), "{}");
-    }
-
-    private MyHomeAnnouncementSourceView source(String panId, int houseSn, String endDate) {
-        String payload = """
-                {"pblancId":"%s","houseSn":%d,"suplyInsttNm":"한국토지주택공사","suplyTyNm":"행복주택",
-                 "endDe":"%s",
-                 "url":"https://apply.lh.or.kr/panDetail?panId=%s&ccrCnntSysDsCd=03&uppAisTpCd=06&aisTpCd=06"}
-                """.formatted(panId, houseSn, endDate, panId);
-        var source = MyHomeSourceViews.announcement(0,
-                JsonMapper.builder().build().readValue(payload, MyHomeAnnouncementSourceSnapshot.class));
-        source = MyHomeSourceViews.collectedAt(source, FIRST);
-        return source;
     }
 
     private JsonNode response() {

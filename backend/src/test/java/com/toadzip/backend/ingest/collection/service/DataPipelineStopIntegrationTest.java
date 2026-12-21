@@ -4,13 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
-import com.toadzip.backend.ingest.collection.myhome.complex.dto.MyHomeComplexCollectionReport;
-import com.toadzip.backend.ingest.collection.myhome.complex.service.MyHomeComplexCollectionService;
+import com.toadzip.backend.ingest.collection.dto.ExternalDataCollectionReport;
+import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionMonitor;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionQueryService;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionService;
@@ -28,21 +29,18 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.beans.factory.annotation.Qualifier;
 
-@SpringBootTest(properties = "ingest.service-key=test-service-key")
-@ActiveProfiles("test")
+@IntegrationTest
 class DataPipelineStopIntegrationTest {
 
     @Autowired private DataPipelineExecutionService service;
     @Autowired private DataPipelineExecutionQueryService query;
     @Autowired private DataPipelineExecutionStateService stateService;
-    @Autowired private DataPipelineExecutionLock executionLock;
+    @Autowired private WriteOwnershipLock executionLock;
     @Autowired private ExternalDataRetryExecutor retryExecutor;
-    @MockitoBean private MyHomeComplexCollectionService collectionService;
-    @MockitoBean(name = "dataPipelineExecutor") private Executor executor;
+    @Autowired private LhAnnouncementCatalogCollectionService collectionService;
+    @Autowired @Qualifier("dataPipelineExecutor") private Executor executor;
 
     @Test
     void 중지는_진행_중인_요청을_기다리고_다음_호출을_차단한_뒤_잠금을_해제한다() throws Exception {
@@ -56,20 +54,20 @@ class DataPipelineStopIntegrationTest {
             return null;
         }).when(executor).execute(any());
         doAnswer(invocation -> {
-            retryExecutor.execute(ExternalDataSource.MYHOME_COMPLEX, "pageNo=1", () -> {
+            retryExecutor.execute(ExternalDataSource.LH_ANNOUNCEMENT_CATALOG, "pageNo=1", () -> {
                 calls.incrementAndGet();
                 entered.countDown();
                 await(release);
                 firstFinished.set(true);
                 return "completed";
             }, new ExternalDataCallCounter());
-            retryExecutor.execute(ExternalDataSource.MYHOME_COMPLEX, "pageNo=2", () -> {
+            retryExecutor.execute(ExternalDataSource.LH_ANNOUNCEMENT_CATALOG, "pageNo=2", () -> {
                 calls.incrementAndGet();
                 return "must not run";
             }, new ExternalDataCallCounter());
-            return new MyHomeComplexCollectionReport("myhome-complex", 2, 0, 2);
-        }).when(collectionService).collect(any());
-        var accepted = service.start(DataPipelineType.COMPLEX_COLLECTION);
+            return new ExternalDataCollectionReport("lh-announcement-catalog", 2, 0, 2);
+        }).when(collectionService).collect();
+        var accepted = service.start(DataPipelineType.ANNOUNCEMENT_COLLECTION);
         try (var worker = Executors.newSingleThreadExecutor()) {
             var result = worker.submit(task.get());
             try {

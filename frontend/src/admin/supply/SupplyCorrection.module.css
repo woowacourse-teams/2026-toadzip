@@ -77,3 +77,7 @@
 .gaps { display:inline-flex; flex-wrap:wrap; gap:var(--ds-space-2); }
 .gaps span { padding:2px var(--ds-space-2); border-radius:var(--admin-radius-badge); color:var(--ds-color-status-upcoming); background:var(--ds-color-status-upcoming-surface); font-size:var(--admin-text-label); }
 .tableScroll .groupWarning, p.groupWarning { margin:0; padding:var(--ds-space-3) var(--ds-space-4); border-left:3px solid var(--ds-color-status-upcoming); background:var(--ds-color-surface); max-width:none; }
+.workspace .toolbar > h2 { margin: 0; }
+.workspace > form > fieldset.editor { margin: 0; padding: 0; border: 0; background: transparent; }
+.workspace .tableScroll { border-radius: var(--admin-radius-control); }
+.workspace .tableScroll tr > :last-child:not([colspan]) { text-align: right; }

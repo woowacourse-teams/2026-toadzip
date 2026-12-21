@@ -1,9 +1,10 @@
-import { RequestError } from '../components/RequestError'
+import { RequestError } from '../../design-system/components/RequestError'
 import { captureProductEvent, createAnalyticsId } from '../../analytics/productAnalytics'
-import { createSearchMeasurement, type SearchMeasurement } from '../analytics/searchMeasurement'
+import { createSearchMeasurement, type SearchMeasurement } from './searchMeasurement'
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { AnnouncementStatusBadge } from '../components/AnnouncementStatusBadge.tsx'
-import { DetailCloseButton } from '../components/DetailPrimitives.tsx'
+import { AnnouncementStatusBadge } from '../../design-system/components/AnnouncementStatusBadge.tsx'
+import { Icon } from '../../design-system/components/Icon.tsx'
+import { DetailCloseButton } from '../detail/DetailPrimitives.tsx'
 import {
   integratedSearchRepository,
   type IntegratedSearchRepository,
@@ -12,8 +13,8 @@ import {
   type SearchType,
 } from './integratedSearchRepository.ts'
 import styles from './IntegratedSearch.module.css'
-import { findRegionBoundaryMetadata } from '../regions/regionBoundaryCatalog.ts'
-import { NotificationInterestButton } from '../interest/NotificationInterest'
+import { findRegionBoundaryMetadata } from '../../housing/regionBoundaryCatalog.ts'
+import { NotificationInterestButton } from '../../notifications/interest/NotificationInterest'
 import { useSearchSuggestionsKeyboard } from './useSearchSuggestionsKeyboard.ts'
 
 interface GroupState {
@@ -91,18 +92,7 @@ export function IntegratedSearch({
       <div className={selectionControl ? `${styles.top} ${styles.withSelection}` : styles.top}>
         <label className="integrated-search__input">
           <span className="visually-hidden">{inputLabel}</span>
-          <svg
-            className="integrated-search__icon"
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          >
-            <circle cx="10.5" cy="10.5" r="7" />
-            <path d="m16 16 5 5" />
-          </svg>
+          <Icon name="search" className="integrated-search__icon" />
           <input
             ref={inputRef}
             type="search"
@@ -310,9 +300,7 @@ export function SearchGroup({
           <span className="housing-results__progress">
             ({state.items.length.toLocaleString('ko-KR')} | {state.totalCount?.toLocaleString('ko-KR') ?? '—'})
           </span>
-          <svg aria-hidden="true" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <path d="m3 4.5 3 3 3-3" />
-          </svg>
+          <Icon name="down" />
         </button>
       )}
       {page === 100 && state.kind === 'ready' && (

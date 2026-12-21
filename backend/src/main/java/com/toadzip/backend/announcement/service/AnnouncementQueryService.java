@@ -1,30 +1,33 @@
 package com.toadzip.backend.announcement.service;
 
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttachmentRepository;
+import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
+import com.toadzip.backend.announcement.complex.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
-import com.toadzip.backend.announcement.domain.AnnouncementHousingComplex;
-import com.toadzip.backend.announcement.domain.AnnouncementListPhase;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
-import com.toadzip.backend.announcement.domain.AnnouncementSort;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.dto.request.AnnouncementSearchRequest;
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListItemResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
-import com.toadzip.backend.announcement.exception.InvalidRegionCodeException;
-import com.toadzip.backend.announcement.repository.AnnouncementApplicationScheduleRepository;
-import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
+import com.toadzip.backend.announcement.query.domain.AnnouncementListPhase;
+import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.repository.AnnouncementDeadlineRow;
-import com.toadzip.backend.announcement.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
-import com.toadzip.backend.announcement.repository.AnnouncementScheduleRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchCondition;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.repository.AnnouncementApplicationScheduleRepository;
+import com.toadzip.backend.announcement.schedule.repository.AnnouncementScheduleRepository;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationProgressRepository;
+import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.region.domain.RegionCode;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -35,22 +38,20 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Transactional(readOnly = true)
+// 접수 일정 목록과 접수 상태·보일 기간을 서로 다른 조회로 읽는다.
+// 그 사이에 일정이 바뀌어도 한 응답이 같은 시점의 값을 내도록 한 시점의 데이터만 읽는다.
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class AnnouncementQueryService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-    private static final int MINIMUM_PAGE_SIZE = 1;
-    private static final int MAXIMUM_PAGE_SIZE = 50;
-    // 프론트 공고 목록의 `모집 중` 탭이 요청하는 상태. 조건부 접수는 그 탭에 보이지 않는다.
-    private static final Set<ApplicationStatus> RECRUITING_STATUSES =
-            Set.of(ApplicationStatus.BEFORE_APPLICATION, ApplicationStatus.APPLYING);
-    private static final Set<ApplicationStatus> CLOSED_STATUSES = Set.of(ApplicationStatus.CLOSED);
 
     private final AnnouncementRepository announcementRepository;
     private final AnnouncementApplicationScheduleRepository applicationScheduleRepository;
+    private final ApplicationProgressRepository progressRepository;
     private final AnnouncementSearchRepository announcementSearchRepository;
     private final AnnouncementScheduleRepository announcementScheduleRepository;
     private final AnnouncementAttachmentRepository announcementAttachmentRepository;
@@ -64,6 +65,7 @@ public class AnnouncementQueryService {
     public AnnouncementQueryService(
             AnnouncementRepository announcementRepository,
             AnnouncementApplicationScheduleRepository applicationScheduleRepository,
+            ApplicationProgressRepository progressRepository,
             AnnouncementSearchRepository announcementSearchRepository,
             AnnouncementScheduleRepository announcementScheduleRepository,
             AnnouncementAttachmentRepository announcementAttachmentRepository,
@@ -76,6 +78,7 @@ public class AnnouncementQueryService {
     ) {
         this.announcementRepository = announcementRepository;
         this.applicationScheduleRepository = applicationScheduleRepository;
+        this.progressRepository = progressRepository;
         this.announcementSearchRepository = announcementSearchRepository;
         this.announcementScheduleRepository = announcementScheduleRepository;
         this.announcementAttachmentRepository = announcementAttachmentRepository;
@@ -87,14 +90,11 @@ public class AnnouncementQueryService {
         this.regionCodeResolver = regionCodeResolver;
     }
 
-    public AnnouncementListResponse getAnnouncements(AnnouncementSearchRequest request, String cursor, int size) {
-        return getAnnouncements(request, cursor, size, AnnouncementSort.LATEST);
-    }
-
     public AnnouncementListResponse getAnnouncements(AnnouncementSearchRequest request, String cursor, int size,
             AnnouncementSort sort) {
         // In-flight requests using the old cursor finish with their original ID tie order.
-        if (cursor != null && announcementCursorCodec.isLegacyLatestCursor(cursor, sort)) {
+        if (sort.acceptsLegacyCursor() && cursor != null
+                && announcementCursorCodec.isLegacyLatestCursor(cursor, sort)) {
             return getLegacyAnnouncements(request, cursor, size, sort);
         }
         return getSortedAnnouncements(request, cursor, size, sort);
@@ -102,7 +102,6 @@ public class AnnouncementQueryService {
 
     private AnnouncementListResponse getLegacyAnnouncements(AnnouncementSearchRequest request, String cursor, int size,
             AnnouncementSort sort) {
-        validateSize(size);
         LocalDate today = currentSeoulDate();
         AnnouncementSearchCondition condition = searchCondition(request, today);
         AnnouncementCursorCodec.AnnouncementCursor decodedCursor = decodeCursor(cursor, sort);
@@ -116,18 +115,8 @@ public class AnnouncementQueryService {
                 nextCursor(announcements, hasNext, sort), hasNext, totalCount);
     }
 
-    public AnnouncementListResponse getAnnouncementsByDeadline(AnnouncementSearchRequest request, String cursor, int size) {
-        return getAnnouncementsByDeadline(request, cursor, size, AnnouncementSort.DEADLINE);
-    }
-
-    public AnnouncementListResponse getAnnouncementsByDeadline(AnnouncementSearchRequest request, String cursor,
-            int size, AnnouncementSort sort) {
-        return getSortedAnnouncements(request, cursor, size, sort);
-    }
-
     private AnnouncementListResponse getSortedAnnouncements(AnnouncementSearchRequest request, String cursor,
             int size, AnnouncementSort sort) {
-        validateSize(size);
         LocalDate today = currentSeoulDate();
         Integer priority = null;
         LocalDate sortDate = null;
@@ -169,7 +158,7 @@ public class AnnouncementQueryService {
                                 || matchesRegion(condition.regionCodes(), schedule.getHousingComplex().getAddress()))
                         .toList(),
                 findSchedules(announcementIds),
-                today
+                progressRepository.findAllInRegions(announcementIds, condition.regionCodes(), today)
         );
     }
 
@@ -192,30 +181,19 @@ public class AnnouncementQueryService {
                 supplies.read(announcement),
                 linkedComplexes(announcementIds).getOrDefault(announcement.getId(), List.of()),
                 applicationScheduleRepository.findAllByAnnouncementIdIn(announcementIds),
-                today
+                progressRepository.findAll(announcementIds, today).get(announcement.getId())
         ).withListPhase(listPhase(announcement.getId(), today));
     }
 
     // 공고 목록 탭과 같은 조건(모집 중: 공고중·접수중, 접수마감: 마지막 일정 후 7일까지)으로 판정한다.
     private AnnouncementListPhase listPhase(long announcementId, LocalDate today) {
-        if (announcementSearchRepository.isListed(announcementId, statusCondition(RECRUITING_STATUSES, today))) {
-            return AnnouncementListPhase.RECRUITING;
-        }
-        if (announcementSearchRepository.isListed(announcementId, statusCondition(CLOSED_STATUSES, today))) {
-            return AnnouncementListPhase.CLOSED;
-        }
-        return AnnouncementListPhase.NONE;
+        return AnnouncementListPhase.firstListed(statuses ->
+                announcementSearchRepository.isListed(announcementId, statusCondition(statuses, today)));
     }
 
     private static AnnouncementSearchCondition statusCondition(Set<ApplicationStatus> statuses, LocalDate today) {
         return new AnnouncementSearchCondition(null, Set.of(), Set.of(), statuses, Set.of(), Set.of(), Set.of(),
                 null, null, today);
-    }
-
-    private void validateSize(int size) {
-        if (size < MINIMUM_PAGE_SIZE || size > MAXIMUM_PAGE_SIZE) {
-            throw new InvalidAnnouncementRequestException();
-        }
     }
 
     private LocalDate currentSeoulDate() {
@@ -267,18 +245,12 @@ public class AnnouncementQueryService {
         }
     }
 
-    private boolean matchesRegion(Set<String> codes, Address address) {
-        return codes.stream().anyMatch(code -> matchesRegionCode(code, address));
+    private boolean matchesRegion(Set<RegionCode> codes, Address address) {
+        return codes.stream().anyMatch(code ->
+                code.contains(address.getLegalDongCode(), address.getCityCountyDistrictCode()));
     }
 
-    private boolean matchesRegionCode(String code, Address address) {
-        if (code.length() == 10) {
-            return address.getLegalDongCode().startsWith(code.substring(0, 8));
-        }
-        return code.equals(address.getCityCountyDistrictCode());
-    }
-
-    private Set<String> regionCodes(String regionCode) {
+    private Set<RegionCode> regionCodes(String regionCode) {
         if (regionCode == null) {
             return Set.of();
         }
@@ -286,7 +258,7 @@ public class AnnouncementQueryService {
         if (normalizedRegionCode.isEmpty()) {
             throw new InvalidRegionCodeException();
         }
-        return regionCodeResolver.filterCodes(normalizedRegionCode)
+        return regionCodeResolver.filterCodes(normalizedRegionCode).map(RegionCode::setOf)
                 .orElseThrow(InvalidRegionCodeException::new);
     }
 

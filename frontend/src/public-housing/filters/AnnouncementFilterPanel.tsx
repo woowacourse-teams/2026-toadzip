@@ -1,16 +1,17 @@
-import { useMobileViewport } from '../components/useMobileViewport'
-import { useFilterMeasurement } from '../analytics/useFilterMeasurement'
+import { useMobileViewport } from '../../design-system/useMobileViewport'
+import { useFilterMeasurement } from './useFilterMeasurement'
 import { Button } from '../../design-system/components/Button'
 import { IconButton } from '../../design-system/components/IconButton'
+import { Icon } from '../../design-system/components/Icon'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   type PublicHousingRegionRepository,
   publicHousingRegionRepository,
-} from '../api/publicHousingRegionRepository.ts'
-import type { AnnouncementSearchFilters } from '../api/publicHousingRepository.ts'
+} from '../../housing/publicHousingRegionRepository.ts'
+import type { AnnouncementSearchFilters } from '../../housing/publicHousingRepository.ts'
 import {
   RENTAL_TYPE_OPTIONS, ANNOUNCEMENT_STATUS_OPTIONS, AGENCY_OPTIONS, RECRUITMENT_TYPE_OPTIONS,
-} from './searchFilterOptions.ts'
+} from '../../housing/searchFilterOptions.ts'
 import { RegionFilterFields } from './RegionFilterFields.tsx'
 import { announcementFiltersFromForm } from './searchFilterForm.ts'
 import { searchFiltersSignature } from './searchFilterLocation.ts'
@@ -178,9 +179,7 @@ export function AnnouncementFilterPanel({
             <span id={summaryId} className={styles.visuallyHidden}>
               {appliedCount > 0 ? `${appliedCount}개 적용` : '조건 선택'}
             </span>
-            <svg className={styles.chevron} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-              <path d="m3 6 5 5 5-5" />
-            </svg>
+            <Icon name="down" className={styles.chevron} />
           </button>
         </div>
       </div>
@@ -202,16 +201,12 @@ export function AnnouncementFilterPanel({
         >
           <div className={styles.header}>
             <button className={styles.reset} type="button" onClick={reset}>
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                <path d="M16.4 8a6.5 6.5 0 1 0-.3 4.8M16.5 3.5V8H12" />
-              </svg>
+              <Icon name="reset" />
               초기화
             </button>
             <h2>공고 필터</h2>
             <IconButton ref={closeRef} className={styles.close} type="button" label="공고 필터 닫기" onClick={() => close()}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" focusable="false">
-                <path d="m5 5 14 14M19 5 5 19" />
-              </svg>
+              <Icon name="close" />
             </IconButton>
           </div>
           <div className={styles.fields}>

@@ -2,14 +2,16 @@ package com.toadzip.backend.global.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterErrors;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -23,7 +25,6 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.toadzip.backend.global.exception.ErrorResponse.ValidationError;
 
-@Order(Ordered.LOWEST_PRECEDENCE)
 @RestControllerAdvice
 public class GlobalExceptionAdvice {
 
@@ -40,6 +41,14 @@ public class GlobalExceptionAdvice {
     private static final String RESOURCE_NOT_FOUND = "RESOURCE_NOT_FOUND";
 
     private static final String INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR";
+
+    private static final String ADMIN_DATA_STALE = "ADMIN_DATA_STALE";
+
+    private final List<ConstraintViolationTranslator> constraintViolationTranslators;
+
+    public GlobalExceptionAdvice(List<ConstraintViolationTranslator> constraintViolationTranslators) {
+        this.constraintViolationTranslators = constraintViolationTranslators;
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleMethodArgumentNotValid(
@@ -61,11 +70,7 @@ public class GlobalExceptionAdvice {
     ) {
         List<ValidationError> errors = exception.getParameterValidationResults()
                 .stream()
-                .flatMap(result -> result.getResolvableErrors().stream()
-                        .map(error -> new ValidationError(
-                                parameterNameOf(result),
-                                publicReason(error.getDefaultMessage())
-                        )))
+                .flatMap(this::validationErrorsOf)
                 .toList();
         return validationFailed(errors, request);
     }
@@ -88,11 +93,17 @@ public class GlobalExceptionAdvice {
         return validationFailed(List.of(error), request);
     }
 
+    /** 요청 DTO가 역직렬화 중에 던진 도메인 예외는 JSON 예외에 감싸여 오므로, 원인을 찾아 그 예외의 오류 코드로 응답한다. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(
             HttpMessageNotReadableException exception,
             HttpServletRequest request
     ) {
+        for (Throwable cause = exception.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof BusinessException business) {
+                return handleBusiness(business, request);
+            }
+        }
         return response(
                 HttpStatus.BAD_REQUEST,
                 INVALID_REQUEST,
@@ -138,6 +149,43 @@ public class GlobalExceptionAdvice {
                 "요청한 리소스를 찾을 수 없습니다.",
                 request
         );
+    }
+
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ErrorResponse> handleBusiness(BusinessException exception, HttpServletRequest request) {
+        ErrorCode errorCode = exception.errorCode();
+        logExpectedException(errorCode.status(), errorCode.name(), request);
+        ErrorResponse errorResponse = new ErrorResponse(errorCode.name(), exception.getMessage(),
+                RequestTraceIdResolver.resolve(request), exception.errors());
+        return ResponseEntity.status(errorCode.status()).headers(exception.headers()).body(errorResponse);
+    }
+
+    /**
+     * 관리자 데이터를 다른 화면이 먼저 바꿨다. 다시 조회하면 풀리는 충돌이라 규칙 위반(ADMIN_DATA_CONFLICT)과 code를 나눈다.
+     * code는 DataChangeErrorCode.ADMIN_DATA_STALE과 같아야 한다. 화면이 두 경로를 같은 충돌로 안내한다.
+     */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleOptimisticLockingFailure(
+            ObjectOptimisticLockingFailureException exception,
+            HttpServletRequest request
+    ) {
+        return response(HttpStatus.CONFLICT, ADMIN_DATA_STALE, "데이터가 변경되었습니다. 새로 조회한 뒤 다시 시도해 주세요.", request);
+    }
+
+    /**
+     * 저장 전 확인을 함께 통과한 동시 요청은 DB 제약이 막는다. 그 제약을 둔 기능이 거절 사유로 바꿔 주면 그대로 답하고,
+     * 어느 기능도 바꾸지 않는 제약 위반은 예상하지 못한 오류다.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
+            DataIntegrityViolationException exception,
+            HttpServletRequest request
+    ) {
+        return constraintViolationTranslators.stream()
+                .flatMap(translator -> translator.translate(exception).stream())
+                .findFirst()
+                .map(rejection -> handleBusiness(rejection, request))
+                .orElseGet(() -> handleUnexpectedException(exception, request));
     }
 
     @ExceptionHandler(Exception.class)
@@ -206,6 +254,19 @@ public class GlobalExceptionAdvice {
             return new ValidationError(error.getField(), "형식이 올바르지 않습니다.");
         }
         return new ValidationError(error.getField(), publicReason(error.getDefaultMessage()));
+    }
+
+    // 제약 붙은 파라미터와 함께 받은 @ModelAttribute·@RequestBody의 오류도 여기로 오므로, DTO 안의 필드 경로를 쓴다.
+    private Stream<ValidationError> validationErrorsOf(ParameterValidationResult result) {
+        if (result instanceof ParameterErrors errors) {
+            return Stream.concat(
+                    errors.getFieldErrors().stream().map(this::validationErrorOf),
+                    errors.getGlobalErrors().stream().map(error -> new ValidationError(
+                            parameterNameOf(result), publicReason(error.getDefaultMessage())))
+            );
+        }
+        return result.getResolvableErrors().stream()
+                .map(error -> new ValidationError(parameterNameOf(result), publicReason(error.getDefaultMessage())));
     }
 
     private String parameterNameOf(ParameterValidationResult result) {

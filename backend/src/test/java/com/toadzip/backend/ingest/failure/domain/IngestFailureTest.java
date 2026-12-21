@@ -5,14 +5,11 @@ import static com.toadzip.backend.ingest.failure.domain.IngestFailureStatus.RESO
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.toadzip.backend.ingest.enrichment.domain.LhAnnouncementEnrichmentFailure;
-import com.toadzip.backend.ingest.enrichment.domain.LhAnnouncementEnrichmentFailureReason;
-import com.toadzip.backend.ingest.enrichment.domain.LhHouseholdEnrichmentFailure;
-import com.toadzip.backend.ingest.enrichment.domain.LhHouseholdEnrichmentFailureReason;
-import com.toadzip.backend.ingest.mapping.domain.MyHomeAnnouncementMappingFailure;
-import com.toadzip.backend.ingest.mapping.domain.MyHomeAnnouncementMappingFailureReason;
-import com.toadzip.backend.ingest.mapping.domain.MyHomeComplexMappingFailure;
-import com.toadzip.backend.ingest.mapping.domain.MyHomeComplexMappingFailureReason;
+import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailure;
+import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailureReason;
+import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailure;
+import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailureReason;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -70,47 +67,14 @@ class IngestFailureTest {
         assertThat(failure.getStatus()).isEqualTo(RESOLVED);
     }
 
-    @ParameterizedTest
-    @MethodSource("failures")
-    <T extends IngestFailure<T>> void 관리자_해결은_해결한_관리자를_남기고_정제_해결은_관리자를_비운다(
-            T failure, T observed, String[] specificFields, Object[] expectedValues
-    ) {
-        assertThatThrownBy(() -> failure.resolveByAdmin(RESOLVED_AT, " "))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("해결한 관리자은 필수입니다.");
-
-        failure.resolveByAdmin(RESOLVED_AT, "root");
-
-        assertThat(failure).extracting("status", "lastResolvedAt", "lastResolvedExecutionId", "lastResolvedBy")
-                .containsExactly(RESOLVED, RESOLVED_AT, null, "root");
-        failure.observe(observed, null);
-        assertThat(failure.getLastResolvedBy()).isEqualTo("root");
-        UUID execution = UUID.randomUUID();
-        failure.resolve(RESOLVED_AT.plusSeconds(60), execution);
-        assertThat(failure).extracting("lastResolvedExecutionId", "lastResolvedBy").containsExactly(execution, null);
-    }
-
     private static Stream<Arguments> failures() {
         return Stream.of(
                 Arguments.of(
-                        MyHomeComplexMappingFailure.create("source", "old",
-                                MyHomeComplexMappingFailureReason.INVALID_VALUE, "첫 실패", FIRST_AT),
-                        MyHomeComplexMappingFailure.create("other-source", "new",
-                                MyHomeComplexMappingFailureReason.GEOCODING_ERROR, "새 실패", OBSERVED_AT),
-                        new String[]{"sourceComplexIdentifier"}, new Object[]{"new"}
-                ),
-                Arguments.of(
-                        MyHomeAnnouncementMappingFailure.create("source", "old", 1,
-                                MyHomeAnnouncementMappingFailureReason.INVALID_VALUE, "첫 실패", FIRST_AT),
-                        MyHomeAnnouncementMappingFailure.create("other-source", "new", 2,
-                                MyHomeAnnouncementMappingFailureReason.COMPLEX_NOT_FOUND, "새 실패", OBSERVED_AT),
-                        new String[]{"sourceAnnouncementIdentifier", "sourceHouseSerialNumber"}, new Object[]{"new", 2}
-                ),
-                Arguments.of(
-                        LhAnnouncementEnrichmentFailure.create("source", "old", "old-pan",
-                                LhAnnouncementEnrichmentFailureReason.INVALID_VALUE, "첫 실패", FIRST_AT),
-                        LhAnnouncementEnrichmentFailure.create("other-source", "new", "new-pan",
-                                LhAnnouncementEnrichmentFailureReason.ANNOUNCEMENT_NOT_FOUND, "새 실패", OBSERVED_AT),
-                        new String[]{"sourceAnnouncementIdentifier", "panId"}, new Object[]{"new", "new-pan"}
+                        AnnouncementRefinementFailure.observed(AgencyCode.SH, "source", "SH:old",
+                                AnnouncementRefinementFailureReason.SOURCE_REFINEMENT_FAILED, "첫 실패", FIRST_AT),
+                        AnnouncementRefinementFailure.observed(AgencyCode.GH, "other-source", "GH:new",
+                                AnnouncementRefinementFailureReason.SOURCE_LOOKUP_FAILED, "새 실패", OBSERVED_AT),
+                        new String[]{"sourceAnnouncementKey", "provider"}, new Object[]{"GH:new", AgencyCode.SH}
                 ),
                 Arguments.of(
                         LhHouseholdEnrichmentFailure.create("source", "서울", "국민임대", "old",

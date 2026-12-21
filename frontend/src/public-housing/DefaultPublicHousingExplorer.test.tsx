@@ -9,9 +9,9 @@ import {
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NaverMapProps } from '../maps/naver/NaverMap.tsx'
-import { housingMapRepository } from './api/housingMapRepository.ts'
-import { defaultPublicHousingRepository } from './api/defaultPublicHousingRepository.ts'
-import { MINIMAL_PUBLIC_HOUSING_SNAPSHOT } from './testing/minimalPublicHousingSnapshot.ts'
+import { housingMapRepository } from '../housing/housingMapRepository.ts'
+import { defaultPublicHousingRepository } from '../housing/defaultPublicHousingRepository.ts'
+import { MINIMAL_PUBLIC_HOUSING_SNAPSHOT } from '../test/minimalPublicHousingSnapshot.ts'
 import {
   DefaultPublicHousingExplorer,
   LocalPublicHousingExplorer,

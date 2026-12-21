@@ -1,7 +1,8 @@
 package com.toadzip.backend.ingest.pipeline.service;
 
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock;
-import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionLock.Lease;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
+import com.toadzip.backend.writeownership.repository.WriteOwnershipLock.Lease;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -39,7 +40,7 @@ public class IngestExecutionExtension implements BeforeTestExecutionCallback, Af
             return;
         }
         var executionLock = isSpringTest(context)
-                ? SpringExtension.getApplicationContext(context).getBeanProvider(DataPipelineExecutionLock.class)
+                ? SpringExtension.getApplicationContext(context).getBeanProvider(WriteOwnershipLock.class)
                         .getIfAvailable()
                 : null;
         Lease lease = executionLock == null ? new HeldLease() : executionLock.tryAcquire().orElseThrow();
@@ -55,7 +56,7 @@ public class IngestExecutionExtension implements BeforeTestExecutionCallback, Af
     }
 
     /** HTTP 요청처럼 스스로 실행 소유권을 잡는 경로와 섞인 테스트는 진입점을 직접 부를 때만 실행 소유권을 잡는다. */
-    public static <T> T owned(IngestExecutionOwnershipService ownership, Supplier<T> entry) {
+    public static <T> T owned(WriteOwnershipService ownership, Supplier<T> entry) {
         try (var ignored = ownership.acquire()) {
             return entry.get();
         }

@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.lh.collection.service;
 
+import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementWindowProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -19,8 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class LhAnnouncementCollectionPolicyTest {
 
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-19T00:00:00Z"), ZoneOffset.UTC);
-    private final LhAnnouncementCollectionPolicy policy = new LhAnnouncementCollectionPolicy(
-            clock, Period.ofDays(30), Period.ofDays(3));
+    private final LhAnnouncementCollectionPolicy policy = policy(Period.ofDays(30), Period.ofDays(3));
 
     @ParameterizedTest
     @ValueSource(strings = {"2026.10.01", "2026.09.19", "2026.08.20", "", "2026.02.30", "20260819", "invalid"})
@@ -54,9 +54,9 @@ class LhAnnouncementCollectionPolicyTest {
 
     @Test
     void 종료_공고_수집_범위는_양수여야_한다() {
-        assertThatThrownBy(() -> new LhAnnouncementCollectionPolicy(clock, Period.ZERO, Period.ofDays(3)))
+        assertThatThrownBy(() -> policy(Period.ZERO, Period.ofDays(3)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new LhAnnouncementCollectionPolicy(clock, Period.ofDays(30), Period.ZERO))
+        assertThatThrownBy(() -> policy(Period.ofDays(30), Period.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -64,5 +64,10 @@ class LhAnnouncementCollectionPolicyTest {
         return LhAnnouncementCatalogSourceView.read(1L, Instant.EPOCH, Instant.EPOCH, true,
                 new LhAnnouncementCatalogSnapshot("100", "03", "06", "07", "062", "공고", "공고중",
                         "2026.09.01", "2026.09.01", closingDate, "https://apply.lh.or.kr/a", null));
+    }
+
+    private LhAnnouncementCollectionPolicy policy(Period recentEndedWindow, Period incrementalEndedWindow) {
+        return new LhAnnouncementCollectionPolicy(clock,
+                new LhAnnouncementWindowProperties(recentEndedWindow, incrementalEndedWindow, Period.ofYears(2)));
     }
 }

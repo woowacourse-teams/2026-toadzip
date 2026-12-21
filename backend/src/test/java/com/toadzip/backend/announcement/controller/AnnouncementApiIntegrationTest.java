@@ -11,31 +11,34 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
-import com.toadzip.backend.announcement.domain.ApplicationScheduleState;
-import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
-import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.ReceptionMethod;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
-import com.toadzip.backend.announcement.domain.ScheduleType;
-import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.announcement.domain.SupplyRowSeed;
-import com.toadzip.backend.announcement.domain.SupplySheetSeed;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -44,18 +47,12 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -65,14 +62,12 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Transactional
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
-@Import(AnnouncementApiIntegrationTest.FixedClockConfig.class)
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
+@IntegrationTest
 class AnnouncementApiIntegrationTest {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
+    @Autowired private TestClock clock;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -84,6 +79,11 @@ class AnnouncementApiIntegrationTest {
 
     @Autowired
     private AnnouncementController announcementController;
+
+    @BeforeEach
+    void fixClock() {
+        clock.fixAt(Instant.parse("2026-08-09T15:00:00Z"), SEOUL);
+    }
 
     @Test
     void 실제_PostgreSQL_조회는_최신_리비전과_공급행을_HTTP로_반환한다() throws Exception {
@@ -677,7 +677,7 @@ class AnnouncementApiIntegrationTest {
         HousingComplex seoul = persist(createHousingComplex("deadline-seoul", "11140"));
         HousingComplex other = persist(createHousingComplex("deadline-other", "29110"));
         Announcement reviewed = persist(deadlineAnnouncement("schedule-order-reviewed", 1, 1, 30));
-        reviewed.confirmApplicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 30));
+        reviewed.confirmApplicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 30), Instant.now());
         persist(AnnouncementApplicationSchedule.verified(reviewed, seoul, "1순위",
                 ApplicationScheduleState.CONFIRMED, null, LocalDate.of(2026, 8, 9), LocalDate.of(2026, 8, 10),
                 null, null, "https://example.com/schedule", 1));
@@ -703,6 +703,53 @@ class AnnouncementApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalCount").value(2))
                 .andExpect(jsonPath("$.data.items[0].announcementId").value(legacy.getId()));
+    }
+
+    @Test
+    void 마감순은_접수중_조건부_접수전_그밖_순이고_확인한_일정은_상태를_정한_일정의_날짜로_커서를_이어준다() throws Exception {
+        // 오늘은 8/10이다. 확인한 공고의 날짜는 일부러 앞뒤 공고와 같거나 엇갈리게 두어, 다른 날짜를 쓰면 순서가 바뀐다.
+        Announcement legacySoon = persist(deadlineAnnouncement("deadline-rule-legacy-soon", 1, 9, 12));
+        // 확정 현재 일정 중 가장 이른 종료일(13)로 정렬한다. 조건부 현재 일정(11)이나 늦은 확정 종료일(14)이 아니다.
+        Announcement confirmed = reviewedDeadlineAnnouncement("deadline-rule-confirmed", 8, 14);
+        persistSchedule(confirmed, ApplicationScheduleState.CONFIRMED, 9, 14);
+        persistSchedule(confirmed, ApplicationScheduleState.CONFIRMED, 8, 13);
+        persistSchedule(confirmed, ApplicationScheduleState.CONDITIONAL, 9, 11);
+        Announcement legacyLater = persist(deadlineAnnouncement("deadline-rule-legacy-later", 2, 9, 14));
+        // 현재 일정이 조건부뿐이면 조건부 현재 일정 중 가장 이른 종료일(12)로 정렬한다. 다음 확정 일정이 있어도 조건부다.
+        Announcement conditional = reviewedDeadlineAnnouncement("deadline-rule-conditional", 9, 16);
+        persistSchedule(conditional, ApplicationScheduleState.CONDITIONAL, 9, 16);
+        persistSchedule(conditional, ApplicationScheduleState.CONDITIONAL, 10, 12);
+        persistSchedule(conditional, ApplicationScheduleState.CONFIRMED, 11, 11);
+        Announcement conditionalLater = reviewedDeadlineAnnouncement("deadline-rule-conditional-later", 9, 14);
+        persistSchedule(conditionalLater, ApplicationScheduleState.CONDITIONAL, 9, 14);
+        // 현재 일정이 없으면 다음 일정 중 가장 이른 시작일(12)로 정렬한다. 확정 일정의 시작일(13)이 아니다.
+        Announcement upcoming = reviewedDeadlineAnnouncement("deadline-rule-upcoming", 1, 14);
+        persistSchedule(upcoming, ApplicationScheduleState.CONFIRMED, 13, 14);
+        persistSchedule(upcoming, ApplicationScheduleState.CONDITIONAL, 12, 12);
+        persistSchedule(upcoming, ApplicationScheduleState.CONFIRMED, 1, 5);
+        Announcement legacyUpcoming = persist(deadlineAnnouncement("deadline-rule-legacy-upcoming", 2, 13, 15));
+        Announcement closed = reviewedDeadlineAnnouncement("deadline-rule-closed", 1, 5);
+        persistSchedule(closed, ApplicationScheduleState.CONFIRMED, 1, 5);
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Long> expected = List.of(legacySoon.getId(), confirmed.getId(), legacyLater.getId(),
+                conditional.getId(), conditionalLater.getId(), upcoming.getId(), legacyUpcoming.getId(),
+                closed.getId());
+        String cursor = null;
+        List<Long> actual = new ArrayList<>();
+        for (int index = 0; index < expected.size(); index++) {
+            MockHttpServletRequestBuilder request = get("/api/v1/announcements")
+                    .param("keyword", "deadline-rule-").param("sort", "DEADLINE").param("size", "1");
+            if (cursor != null) {
+                request.param("cursor", cursor);
+            }
+            JsonNode data = objectMapper.readTree(mockMvc.perform(request).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString()).path("data");
+            actual.add(data.path("items").get(0).path("announcementId").asLong());
+            cursor = data.path("nextCursor").asText();
+        }
+        assertEquals(expected, actual);
     }
 
     @Test
@@ -876,6 +923,21 @@ class AnnouncementApiIntegrationTest {
                 LocalDate.of(2026, 8, endDay));
     }
 
+    /** 8/1에 게시하고 접수 일정을 확인한 공고. 공고의 접수 기간은 확인한 일정 전체를 덮는다. */
+    private Announcement reviewedDeadlineAnnouncement(String name, int startDay, int endDay) {
+        Announcement announcement = persist(deadlineAnnouncement(name, 1, startDay, endDay));
+        announcement.confirmApplicationPeriod(LocalDate.of(2026, 8, startDay), LocalDate.of(2026, 8, endDay),
+                Instant.now());
+        return announcement;
+    }
+
+    private void persistSchedule(Announcement announcement, ApplicationScheduleState state, int startDay,
+            int endDay) {
+        persist(AnnouncementApplicationSchedule.verified(announcement, null, "1순위", state, "선순위 접수 결과에 따라 진행",
+                LocalDate.of(2026, 8, startDay), LocalDate.of(2026, 8, endDay), null, null,
+                "https://example.com/schedule", 1));
+    }
+
     private Announcement createAnnouncement(
             String sourceIdentifier,
             Announcement previousAnnouncement,
@@ -885,32 +947,21 @@ class AnnouncementApiIntegrationTest {
             BigDecimal actualCompetitionRate,
             String correctionReason
     ) {
-        return Announcement.create(
-                sourceIdentifier,
-                previousSourceIdentifier,
-                previousAnnouncement,
-                sourceIdentifier + " 공고",
-                publicationType,
-                RentalType.HAPPY_HOUSING,
-                RecruitmentType.NEW,
-                AgencyCode.LH,
-                postedDate,
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 12),
-                LocalDate.of(2026, 8, 20),
-                "https://example.com/announcements/" + sourceIdentifier,
-                correctionReason,
-                3L,
-                actualCompetitionRate,
-                null,
-                List.of(ReceptionPlace.create(
-                        "LH 청약센터",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
+                .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
+                .name(sourceIdentifier + " 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(postedDate)
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 12))
+                .winnerAnnouncementDate(LocalDate.of(2026, 8, 20))
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .correctionCancellationReason(correctionReason)
+                .viewCount(3L)
+                .actualCompetitionRate(actualCompetitionRate)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private Announcement createSearchAnnouncement(
@@ -926,30 +977,20 @@ class AnnouncementApiIntegrationTest {
             LocalDate applicationStartDate,
             LocalDate applicationEndDate
     ) {
-        return Announcement.create(
-                sourceIdentifier,
-                previousSourceIdentifier,
-                previousAnnouncement,
-                name,
-                publicationType,
-                rentalType,
-                recruitmentType,
-                agencyCode,
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                LocalDate.of(2026, 8, 20),
-                "https://example.com/announcements/" + sourceIdentifier,
-                null,
-                0L,
-                List.of(ReceptionPlace.create(
-                        "검색 접수처",
-                        ReceptionMethod.ONLINE,
-                        null,
-                        "1600-1004",
-                        "https://apply.lh.or.kr"
-                ))
-        );
+        return AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-" + sourceIdentifier)
+                .revisionOf(previousAnnouncement, previousSourceIdentifier, publicationType)
+                .name(name)
+                .supplyType(rentalType)
+                .recruitmentType(recruitmentType)
+                .provider(agencyCode)
+                .postedDate(postedDate)
+                .applicationPeriod(applicationStartDate, applicationEndDate)
+                .winnerAnnouncementDate(LocalDate.of(2026, 8, 20))
+                .originalUrl("https://example.com/announcements/" + sourceIdentifier)
+                .receptionPlaces(List.of(ReceptionPlace.create("검색 접수처", ReceptionMethod.ONLINE, null, "1600-1004",
+                        "https://apply.lh.or.kr")))
+                .build();
     }
 
     private HousingComplex createHousingComplex() {
@@ -960,7 +1001,7 @@ class AnnouncementApiIntegrationTest {
         return HousingComplex.create(
                 "서울 행복주택",
                 sourceIdentifier,
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         "1114010100100010000",
@@ -971,7 +1012,7 @@ class AnnouncementApiIntegrationTest {
                         new BigDecimal("126.978000")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "개별난방",
                 "아파트",
@@ -984,7 +1025,7 @@ class AnnouncementApiIntegrationTest {
     }
 
     private HousingType createHousingType(HousingComplex housingComplex) {
-        return HousingType.create(
+        return HousingTypeFixtures.create(
                 housingComplex,
                 "36A",
                 new BigDecimal("36.12"),
@@ -1096,15 +1137,5 @@ class AnnouncementApiIntegrationTest {
     private <T> T persist(T entity) {
         entityManager.persist(entity);
         return entity;
-    }
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class FixedClockConfig {
-
-        @Bean
-        @Primary
-        Clock fixedAnnouncementApiClock() {
-            return Clock.fixed(Instant.parse("2026-08-09T15:00:00Z"), SEOUL);
-        }
     }
 }

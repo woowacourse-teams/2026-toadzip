@@ -1,9 +1,9 @@
 import { captureProductEvent } from '../../analytics/productAnalytics'
-import { listRequestProperties } from '../analytics/useListMeasurement'
+import { listRequestProperties } from '../results/useListMeasurement'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ComplexSearchFilters, PublicHousingRepository } from '../api/publicHousingRepository'
+import type { ComplexSearchFilters, PublicHousingRepository } from '../../housing/publicHousingRepository'
 import { searchFiltersSignature } from '../filters/searchFilterLocation'
-import type { ComplexListItem } from '../model/publicHousing'
+import type { ComplexListItem } from '../../housing/publicHousing'
 
 export interface ComplexResultsState {
   readonly errorMessage: string | null

@@ -6,14 +6,14 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Base64;
 
-import com.toadzip.backend.housing.domain.ComplexSort;
 import com.toadzip.backend.housing.exception.InvalidComplexCursorException;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor.DateValue;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor.DecimalValue;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor.SortValue;
 
-public final class HousingComplexCursorCodec {
+final class HousingComplexCursorCodec {
 
     private static final String V1 = "v1";
 

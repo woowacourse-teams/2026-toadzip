@@ -1,5 +1,7 @@
 package com.toadzip.backend.user.controller;
 
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -13,15 +15,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.domain.SocialAuthorizationContext;
 import com.toadzip.backend.user.configuration.SocialAuthorizationRequestResolver;
 import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
+import jakarta.servlet.http.Cookie;
 import java.time.Clock;
 import com.toadzip.backend.user.repository.UserRepository;
 import com.toadzip.backend.user.service.SocialLoginSuccessHandler;
 import com.toadzip.backend.user.service.SocialUserService;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,11 +35,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.toadzip.backend.privacy.service.AnalyticsConsentService;
 import com.toadzip.backend.privacy.dto.PrivacyChoiceRequest;
 import com.toadzip.backend.user.configuration.SocialAuthorizationRequestRepository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -46,27 +50,16 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(properties = {
-        "spring.main.web-application-type=servlet",
-        "app.user.oauth.enabled=true",
-        "app.user.oauth.google.client-id=test-google-client",
-        "app.user.oauth.google.client-secret=test-google-secret",
-        "app.user.oauth.kakao.client-id=test-kakao-client",
-        "app.user.oauth.kakao.client-secret=test-kakao-secret",
-        "app.user.oauth.redirect-base-url=http://localhost:8080"
-})
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 class UserAuthenticationIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
-    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private JdbcTemplate jdbc;
 
     @Autowired
     private SocialLoginSuccessHandler successHandler;
@@ -91,19 +84,19 @@ class UserAuthenticationIntegrationTest {
         mockMvc.perform(get("/api/auth/oauth2/authorization/google")
                         .param("policyVersion", notices.currentVersion("PRIVACY_POLICY")))
                 .andExpect(status().isFound())
-                .andExpect(header().string("Location", org.hamcrest.Matchers.allOf(
-                        org.hamcrest.Matchers.containsString("accounts.google.com"),
-                        org.hamcrest.Matchers.containsString("state="),
-                        org.hamcrest.Matchers.containsString("callback/google")
+                .andExpect(header().string("Location", allOf(
+                        containsString("accounts.google.com"),
+                        containsString("state="),
+                        containsString("callback/google")
                 )));
 
         mockMvc.perform(get("/api/auth/oauth2/authorization/kakao")
                         .param("policyVersion", notices.currentVersion("PRIVACY_POLICY")))
                 .andExpect(status().isFound())
-                .andExpect(header().string("Location", org.hamcrest.Matchers.allOf(
-                        org.hamcrest.Matchers.containsString("kauth.kakao.com"),
-                        org.hamcrest.Matchers.containsString("state="),
-                        org.hamcrest.Matchers.containsString("callback/kakao")
+                .andExpect(header().string("Location", allOf(
+                        containsString("kauth.kakao.com"),
+                        containsString("state="),
+                        containsString("callback/kakao")
                 )));
     }
 
@@ -170,7 +163,7 @@ class UserAuthenticationIntegrationTest {
                     consented_at,registered_at,last_seen_at) VALUES(?,?,?,1,true,now(),now(),now())
                 """, device, id, UUID.randomUUID().toString());
         var request = loginRequest("google");
-        request.setCookies(new jakarta.servlet.http.Cookie("notification-device", device.toString()));
+        request.setCookies(new Cookie("notification-device", device.toString()));
         successHandler.onAuthenticationSuccess(request, new MockHttpServletResponse(),
                 authentication("google", Map.of("sub", subject), "sub"));
         mockMvc.perform(post("/api/auth/logout").session((MockHttpSession) request.getSession()).with(csrf()))
@@ -258,16 +251,16 @@ class UserAuthenticationIntegrationTest {
     @NullAndEmptySource
     @ValueSource(strings = {"privacy-2026-10-09-v1", "unknown"})
     void 정책_버전_누락과_구버전도_기존_로그인_URL로_인가를_시작한다(String version) throws Exception {
-        for (String provider : java.util.List.of("google", "kakao")) {
+        for (String provider : List.of("google", "kakao")) {
             var request = get("/api/auth/oauth2/authorization/" + provider);
             if (version != null) {
                 request.param("policyVersion", version);
             }
             mockMvc.perform(request)
                     .andExpect(status().isFound())
-                    .andExpect(header().string("Location", org.hamcrest.Matchers.allOf(
-                            org.hamcrest.Matchers.containsString("state="),
-                            org.hamcrest.Matchers.containsString("callback/" + provider))));
+                    .andExpect(header().string("Location", allOf(
+                            containsString("state="),
+                            containsString("callback/" + provider))));
         }
     }
 

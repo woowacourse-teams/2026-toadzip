@@ -1,6 +1,7 @@
 package com.toadzip.backend.seo.service;
 
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.dto.response.SupplyComplexResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import java.time.LocalDate;
@@ -50,11 +51,11 @@ final class AnnouncementSeoPage {
     }
 
     private String titleStatus() {
-        String status = name(announcement.applicationStatus());
-        if ("CANCELLED".equals(status)) {
+        var status = announcement.applicationStatus();
+        if (status == ApplicationStatus.CANCELLED) {
             return " (공고 취소)";
         }
-        if ("CLOSED".equals(status)) {
+        if (status == ApplicationStatus.CLOSED) {
             return " (접수 마감)";
         }
         String period = SeoAnnouncementPeriod.shortText(
@@ -81,7 +82,7 @@ final class AnnouncementSeoPage {
         SeoHtml html = new SeoHtml().open("main");
         breadcrumb.appendTo(html);
         html.element("h1", announcement.title()).open("dl")
-                .fact("상태", SeoLabels.applicationStatus(name(announcement.applicationStatus())).orElse(null))
+                .fact("상태", SeoLabels.applicationStatus(announcement.applicationStatus()).orElse(null))
                 .fact("공급 기관", agencyName())
                 .fact("공급 유형", SeoLabels.knownRentalType(name(announcement.rentalType())).orElse(null))
                 .fact("지역", String.join(", ", announcement.regionNames()))

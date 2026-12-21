@@ -1,9 +1,10 @@
 package com.toadzip.backend.ingest.refinement.service;
 
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
+import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
-import com.toadzip.backend.announcement.domain.AttachmentType;
-import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
+import com.toadzip.backend.ingest.domain.SourceAttachment;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -18,7 +19,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-public class SourceAttachmentWriter {
+class SourceAttachmentWriter {
 
     private final AnnouncementAttachmentRepository attachments;
 
@@ -42,8 +43,5 @@ public class SourceAttachmentWriter {
             }
             order++;
         }
-    }
-
-    public record SourceAttachment(String identifier, String fileName, String url) {
     }
 }

@@ -8,8 +8,8 @@ vi.mock('./public-housing/DefaultPublicHousingExplorer', () => ({
   DefaultPublicHousingExplorer: () => <h1>공공임대주택 지도</h1>,
 }))
 
-vi.mock('./public-housing/interest/notificationInterestRepository', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./public-housing/interest/notificationInterestRepository')>()
+vi.mock('./notifications/interest/notificationInterestRepository', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./notifications/interest/notificationInterestRepository')>()
   return { ...original, notificationInterestRepository: original.createNotificationInterestRepository((...args) => globalThis.fetch(...args)) }
 })
 

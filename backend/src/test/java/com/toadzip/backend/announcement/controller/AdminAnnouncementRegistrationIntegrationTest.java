@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -16,14 +17,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.announcement.domain.SupplyRow;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
-import com.toadzip.backend.announcement.repository.SupplyRowRepository;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.announcement.supply.repository.SupplyRowRepository;
+import com.toadzip.backend.global.config.AutomationEnabledIntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
-import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
+import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRepository;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.repository.UserRepository;
 import jakarta.persistence.EntityManager;
@@ -31,27 +35,22 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = {"spring.main.web-application-type=servlet",
-        "app.notification.publisher-enabled=true", "app.notification.activation-at=2026-01-01T00:00:00Z"})
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@AutomationEnabledIntegrationTest
 class AdminAnnouncementRegistrationIntegrationTest {
 
     @Autowired private UserRepository users;
@@ -70,14 +69,14 @@ class AdminAnnouncementRegistrationIntegrationTest {
     @Autowired
     private AnnouncementRepository announcementRepository;
 
-    @MockitoSpyBean
+    @Autowired
     private SupplyRowRepository supplyRowRepository;
 
     @Autowired
     private HousingComplexRepository housingComplexRepository;
 
     @Autowired private JdbcTemplate notificationJdbc;
-    @MockitoSpyBean private NotificationOutboxRepository outbox;
+    @Autowired private NotificationOutboxRepository outbox;
 
     @BeforeEach
     void cleanDatabase() {
@@ -115,8 +114,11 @@ class AdminAnnouncementRegistrationIntegrationTest {
         SupplyRow supplyRow = supplyRowRepository.findById(supplyRowId).orElseThrow();
         assertAnnouncement(announcement);
         assertSupplyRow(supplyRow, announcementId, housingComplex.getId());
+        // 등록은 단지 주택형을 만들지 않는다(쓰기 잠금 없이 두는 근거, AdminWriteLockIntegrationTest).
+        assertEquals(0, notificationJdbc.queryForObject("SELECT count(*) FROM housing_types WHERE housing_complex_id = ?",
+                Integer.class, housingComplex.getId()));
         // 대상 구분 없는 모집수(20)는 공급표의 '전체' 칸 하나가 갖는다. 등록이 공급표를 직접 쓴다.
-        assertEquals(java.util.List.of("전체:WINNER:20"), notificationJdbc.queryForList("""
+        assertEquals(List.of("전체:WINNER:20"), notificationJdbc.queryForList("""
                 SELECT t.label || ':' || q.kind || ':' || q.household_count
                 FROM supply_rows r
                 JOIN supply_row_targets c ON c.supply_row_id = r.id
@@ -124,6 +126,8 @@ class AdminAnnouncementRegistrationIntegrationTest {
                 JOIN supply_quota_members m ON m.supply_row_target_id = c.id
                 JOIN supply_quotas q ON q.id = m.supply_quota_id
                 WHERE r.announcement_id = ?""", String.class, announcementId));
+        // 새 공고 알림은 커밋 직전에 쌓인다. 테스트 트랜잭션은 롤백되므로 커밋 직전 단계만 실행하고 센다.
+        TransactionSynchronizationUtils.triggerBeforeCommit(false);
         assertEquals(1, notificationJdbc.queryForObject("SELECT count(*) FROM notification_outbox_events",
                 Integer.class));
     }
@@ -146,7 +150,7 @@ class AdminAnnouncementRegistrationIntegrationTest {
         entityManager.clear();
 
         // 등록 요청에는 공고 단지가 없다. 행의 단지명으로 공고 단지를 만들고 관리자가 고른 단지에 잇는다.
-        assertEquals(java.util.List.of("원문 두꺼비 행복주택:" + housingComplex.getId() + ":ADMIN:admin"),
+        assertEquals(List.of("원문 두꺼비 행복주택:" + housingComplex.getId() + ":ADMIN:admin"),
                 notificationJdbc.queryForList("""
                         SELECT ac.source_complex_name || ':' || ac.housing_complex_id || ':' || ac.link_method || ':'
                             || ac.linked_by
@@ -208,7 +212,7 @@ class AdminAnnouncementRegistrationIntegrationTest {
         HousingComplex complex = housingComplexRepository.save(createHousingComplex());
         NotificationOutboxRepository target =
                 AopTestUtils.getUltimateTargetObject(outbox);
-        org.mockito.Mockito.doAnswer(invocation -> {
+        doAnswer(invocation -> {
             invocation.callRealMethod();
             throw new IllegalStateException("after-outbox-probe");
         }).when(target).appendNewAnnouncement(any(Announcement.class));
@@ -309,7 +313,7 @@ class AdminAnnouncementRegistrationIntegrationTest {
         return HousingComplex.create(
                 "두꺼비 행복주택",
                 "ADMIN_ENTRY-HOUSING-COMPLEX-123e4567-e89b-12d3-a456-426614174000",
-                "HAPPY_HOUSING",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         "1114010100100010000",
@@ -320,7 +324,7 @@ class AdminAnnouncementRegistrationIntegrationTest {
                         new BigDecimal("126.978000")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 6, 30),
                 "INDIVIDUAL",
                 "APARTMENT",

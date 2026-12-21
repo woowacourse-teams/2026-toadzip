@@ -40,14 +40,6 @@ public abstract class IngestFailureStore<T extends IngestFailure<T>> {
         save(IngestFailureReconciler.reconcile(stored, history, observed, reconciledAt, executionId));
     }
 
-    /** 관리자가 공고를 보정해 미해결 실패를 모두 해결로 바꾼다. 원인이 남으면 다음 정제가 다시 연다. */
-    protected void resolvePendingByAdmin(List<T> failures, String actor) {
-        Instant resolvedAt = clock.instant();
-        failures.stream()
-                .filter(failure -> failure.getStatus() == PENDING)
-                .forEach(failure -> failure.resolveByAdmin(resolvedAt, actor));
-    }
-
     /** 미해결 실패를 원천 키 순으로 한 쪽씩 읽는다. */
     public List<T> pending(int page, int size) {
         return repository.findAllByStatusOrderBySourceKeyAscIdAsc(PENDING, PageRequest.of(page, size));

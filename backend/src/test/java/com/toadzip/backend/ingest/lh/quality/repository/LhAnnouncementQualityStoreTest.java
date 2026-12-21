@@ -1,0 +1,251 @@
+package com.toadzip.backend.ingest.lh.quality.repository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
+import com.toadzip.backend.global.config.JpaSliceTest;
+import com.toadzip.backend.global.config.TestClock;
+import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
+import com.toadzip.backend.ingest.collection.fixture.repository.CollectedSourceRows;
+import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
+import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectionProgressStore;
+import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver;
+import com.toadzip.backend.ingest.lh.quality.dto.LhAnnouncementQualityResponse;
+import com.toadzip.backend.ingest.lh.quality.service.LhAnnouncementQualityService;
+import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+@JpaSliceTest
+class LhAnnouncementQualityStoreTest {
+
+    private static final Instant OBSERVED_AT = Instant.parse("2026-09-28T09:00:00Z");
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private LhAnnouncementQualityService service;
+
+    @Autowired
+    private LhAnnouncementCollectionProgressStore progressStore;
+
+    @Autowired
+    private CollectedSourceRows fixtures;
+
+    @Autowired
+    private TestClock clock;
+
+    @BeforeEach
+    void setUp() {
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 행이 남아 결과에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        jdbc.sql("""
+                TRUNCATE announcements, lh_announcement_catalog_entries, lh_announcement_query_sources,
+                    lh_announcement_detail_rows, source_collection_records, myhome_announcement_source_rows CASCADE
+                """).update();
+        clock.fixAt(OBSERVED_AT, ZoneOffset.UTC);
+    }
+
+    @Test
+    void 수집_기록과_제품_충족률을_서로_다른_분모로_집계한다() {
+        long announcementId = jdbc.sql("""
+                INSERT INTO announcements
+                    (application_end_date, application_start_date, name, original_url, posted_date,
+                     provider, recruitment_type, source_announcement_identifier, status, supply_type,
+                     view_count, winner_announcement_date, application_schedule_reviewed, followed_source_confirmed,
+                     supply_confirmed_at, followed_source_key)
+                VALUES (DATE '2026-10-02', DATE '2026-10-01', '품질 확인 공고', 'https://apply.lh.or.kr',
+                        DATE '2026-09-28', 'LH', 'NEW', 'quality-test-announcement', 'ORIGINAL',
+                        'PERMANENT_RENTAL', 0, DATE '2026-10-10', true, false, CURRENT_TIMESTAMP,
+                        'quality-test-announcement')
+                RETURNING id
+                """).query(Long.class).single();
+        long complexId = jdbc.sql("""
+                INSERT INTO announcement_complexes (announcement_id, source_complex_name, created_at)
+                VALUES (:announcementId, '단지', CURRENT_TIMESTAMP)
+                RETURNING id
+                """).param("announcementId", announcementId).query(Long.class).single();
+        long linkedRow = row(announcementId, complexId, "36A");
+        row(announcementId, complexId, "46A");
+        SupplySheetSeed sheet = new SupplySheetSeed(entityManager);
+        sheet.target(entityManager.find(SupplyRow.class, linkedRow), "전체", null, null, null,
+                new BigDecimal("10000000"), BigDecimal.ZERO, null, 1);
+        entityManager.flush();
+        checkpoint("quality-pan", OBSERVED_AT.minusSeconds(600));
+        catalog("quality-pan", OBSERVED_AT.minusSeconds(86400));
+        progressStore.save(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, catalogKey("quality-pan"),
+                request("previous-pan").requestDescription(), "previous-pan");
+
+        LhAnnouncementQualityResponse result = service.snapshot();
+
+        assertThat(result.connection().total()).isEqualTo(2);
+        assertThat(result.connection().housingTypeLinked()).isZero();
+        // 공급행은 미연결 사유를 두지 않는다(원천 매칭 실패 사유는 읽지 않는다).
+        assertThat(result.connection().unlinkedReasons()).containsEntry("미연결 사유 없음", 2L);
+        assertThat(result.amounts()).isEqualTo(new LhAnnouncementQualityResponse.Coverage(2, 1));
+        assertThat(result.schedules().reviewed()).isOne();
+        assertThat(result.detailCollection().collectedRequests()).isOne();
+        assertThat(result.unlinkedLhLeaseCatalogCount()).isOne();
+        assertThat(result.unlinkedLhCandidates())
+                .extracting(LhAnnouncementQualityResponse.UnlinkedLhCandidate::panId)
+                .containsExactly("quality-pan");
+
+        progressStore.save(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, catalogKey("quality-pan"),
+                request("quality-pan").requestDescription(), "quality-pan");
+        assertThat(service.snapshot().unlinkedLhLeaseCatalogCount()).isZero();
+    }
+
+    @Test
+    void 마이홈_원천이_없는_LH_공고도_분모에_넣고_수집_연결되면_조사_후보에서_뺀다() {
+        catalog("lh-only-pan", OBSERVED_AT.minusSeconds(86400));
+
+        LhAnnouncementQualityResponse before = service.snapshot();
+        assertThat(before.detailCollection()).isEqualTo(
+                new LhAnnouncementQualityResponse.CollectionCoverage(1, 0, null));
+        assertThat(before.unlinkedLhCandidates())
+                .extracting(LhAnnouncementQualityResponse.UnlinkedLhCandidate::panId)
+                .containsExactly("lh-only-pan");
+
+        checkpoint("lh-only-pan", OBSERVED_AT.minusSeconds(600));
+        progressStore.save(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, catalogKey("lh-only-pan"),
+                request("lh-only-pan").requestDescription(), "lh-only-pan");
+
+        LhAnnouncementQualityResponse after = service.snapshot();
+        assertThat(after.detailCollection()).isEqualTo(
+                new LhAnnouncementQualityResponse.CollectionCoverage(1, 1, OBSERVED_AT.minusSeconds(600)));
+        assertThat(after.unlinkedLhLeaseCatalogCount()).isZero();
+        assertThat(after.unlinkedLhCandidates()).isEmpty();
+    }
+
+    @Test
+    void 지난_마이홈_공고_원천과_연결은_원천_확보와_조사_후보에_쓰지_않는다() {
+        checkpoint("myhome-pan", OBSERVED_AT.minusSeconds(600));
+        catalog("catalog-pan", OBSERVED_AT.minusSeconds(86400));
+        progressStore.save(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, "myhome-linked",
+                request("catalog-pan").requestDescription(), "catalog-pan");
+
+        LhAnnouncementQualityResponse result = service.snapshot();
+
+        assertThat(result.detailCollection()).isEqualTo(
+                new LhAnnouncementQualityResponse.CollectionCoverage(1, 0, null));
+        assertThat(result.unlinkedLhCandidates())
+                .extracting(LhAnnouncementQualityResponse.UnlinkedLhCandidate::panId)
+                .containsExactly("catalog-pan");
+    }
+
+    @Test
+    void 원천_확보는_공고목록_수집_대상_요청만_세고_최초_실패도_분모에_포함한다() {
+        catalog("current-pan", OBSERVED_AT.minusSeconds(86400));
+        catalog("missing-pan", OBSERVED_AT.minusSeconds(86400));
+        catalog("ended-pan", OBSERVED_AT.minusSeconds(86400), "2026.01.01", "062", true);
+        catalog("removed-pan", OBSERVED_AT.minusSeconds(86400), null, "062", false);
+        catalog("daycare-pan", OBSERVED_AT.minusSeconds(86400), null, "064", true);
+        checkpoint("current-pan", OBSERVED_AT.minusSeconds(600));
+        checkpoint("ended-pan", OBSERVED_AT.minusSeconds(600));
+        checkpoint("removed-pan", OBSERVED_AT.minusSeconds(600));
+
+        LhAnnouncementQualityResponse result = service.snapshot();
+
+        assertThat(result.detailCollection()).isEqualTo(
+                new LhAnnouncementQualityResponse.CollectionCoverage(2, 1, OBSERVED_AT.minusSeconds(600)));
+        assertThat(result.unlinkedLhCandidates())
+                .extracting(LhAnnouncementQualityResponse.UnlinkedLhCandidate::sourceKey)
+                .containsExactlyInAnyOrder(sourceKey("current-pan"), sourceKey("missing-pan"));
+    }
+
+    @Test
+    void 최근_종료_공고의_원천_확보는_실제_수집_시각으로_확인한다() {
+        catalog("recent-pan", OBSERVED_AT.minusSeconds(86400), "2026.09.27", "062", true);
+        checkpoint("recent-pan", OBSERVED_AT.minusSeconds(43200));
+
+        assertThat(service.snapshot().detailCollection().collectedRequests()).isOne();
+    }
+
+    @Test
+    void 연결_기록의_조회_조건이_현재_목록과_다르면_연결_성공으로_세지_않는다() {
+        catalog("changed-pan", OBSERVED_AT.minusSeconds(86400));
+        progressStore.save(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, catalogKey("changed-pan"),
+                new LhAnnouncementRequest("changed-pan", "03", "06", "07", "061").requestDescription(),
+                "changed-pan");
+
+        assertThat(service.snapshot().unlinkedLhCandidates())
+                .extracting(LhAnnouncementQualityResponse.UnlinkedLhCandidate::panId)
+                .containsExactly("changed-pan");
+    }
+
+    @Test
+    void 목록이_변경돼도_기존_성공_원천_확보와_수집_시각은_보존한다() {
+        catalog("stable-pan", OBSERVED_AT.minusSeconds(86400));
+        checkpoint("stable-pan", OBSERVED_AT.minusSeconds(43200));
+
+        assertThat(service.snapshot().detailCollection().collectedRequests()).isOne();
+
+        jdbc.sql("UPDATE lh_announcement_catalog_entries SET changed_at = :changedAt")
+                .param("changedAt", Timestamp.from(OBSERVED_AT.minusSeconds(60))).update();
+        entityManager.clear();
+        assertThat(service.snapshot().detailCollection().collectedRequests()).isOne();
+    }
+
+    private void catalog(String panId, Instant changedAt) {
+        catalog(panId, changedAt, null, "062", true);
+    }
+
+    private void catalog(String panId, Instant changedAt, String closingDate, String supplyInfoTypeCode,
+            boolean present) {
+        var values = new HashMap<String, Object>();
+        values.put("sourceKey", sourceKey(panId));
+        values.put("panId", panId);
+        values.put("supplyInfoTypeCode", supplyInfoTypeCode);
+        values.put("closingDate", closingDate);
+        values.put("present", present);
+        values.put("record", fixtures.record("LH_ANNOUNCEMENT_CATALOG"));
+        values.put("changedAt", Timestamp.from(changedAt));
+        values.put("now", Timestamp.from(OBSERVED_AT));
+        jdbc.sql("""
+                INSERT INTO lh_announcement_catalog_entries
+                    (source_key, pan_id, connection_system_division_code, upper_announcement_type_code,
+                     announcement_type_code, supply_info_type_code, closing_date, raw_payload,
+                     changed_at, collected_at, present_in_latest_catalog, version, query_start_date, query_end_date, last_collection_record_id)
+                VALUES (:sourceKey, :panId, '03', '06', '07', :supplyInfoTypeCode, :closingDate, '{}',
+                        :changedAt, :now, :present, 0, '20260901', '20260928', :record)
+                """).params(values).update();
+    }
+
+    private String sourceKey(String panId) {
+        return "03:06:07:" + panId;
+    }
+
+    private String catalogKey(String panId) {
+        return LhAnnouncementCollectionCandidateResolver.CATALOG_SOURCE_PREFIX + sourceKey(panId);
+    }
+
+    private void checkpoint(String panId, Instant completedAt) {
+        fixtures.querySource("LH_ANNOUNCEMENT_DETAIL", request(panId).requestDescription(), completedAt);
+    }
+
+    private LhAnnouncementRequest request(String panId) {
+        return new LhAnnouncementRequest(panId, "03", "06", "07", "062");
+    }
+
+    private long row(long announcementId, long complexId, String typeName) {
+        return jdbc.sql("""
+                INSERT INTO supply_rows
+                    (announcement_id, announcement_complex_id, display_order, housing_type_name, supply_pnu,
+                     supply_category)
+                VALUES (:announcementId, :complexId, 1, :typeName, '0000000000000000000', 'NEW_SUPPLY')
+                RETURNING id
+                """).param("announcementId", announcementId).param("complexId", complexId)
+                .param("typeName", typeName).query(Long.class).single();
+    }
+}

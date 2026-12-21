@@ -6,8 +6,8 @@ import { privacyApi, type NoticeDocument } from './api'
 import { consentStore } from './consentStore'
 import styles from './Privacy.module.css'
 import { usePrivacyConsent, usePrivacyNotices } from './usePrivacy'
-import { useMobileViewport } from '../public-housing/components/useMobileViewport'
-import { explorerPagePath } from '../public-housing/navigation/detailLocation'
+import { useMobileViewport } from '../design-system/useMobileViewport'
+import { explorerPagePath } from '../explorer-location/detailLocation'
 
 export function PrivacyBoundary() {
   const { pathname } = useLocation()

@@ -379,14 +379,20 @@ def test_heartbeat_keeps_extending_after_a_database_error(owner, worker_conn, mo
     leases = []
 
     def watch_lease(job):
-        for _ in range(2):
-            leases.append(owner.execute("SELECT lease_until FROM ai_jobs WHERE id = %s", (job_id,)).fetchone()[0])
-            time.sleep(0.35)
+        def lease():
+            return owner.execute("SELECT lease_until FROM ai_jobs WHERE id = %s", (job_id,)).fetchone()[0]
+
+        # 첫 박자는 오류로 끝나므로 다음 박자가 늘릴 때까지 기다린다. 느린 CI에서도 고정 대기 시간에 기대지 않는다.
+        leases.append(lease())
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and leases[-1] <= leases[0]:
+            time.sleep(0.05)
+            leases.append(lease())
 
     run_once(worker_conn, FakeExtractor(during=watch_lease))
 
     assert len(calls) >= 2
-    assert leases[1] > leases[0]
+    assert leases[-1] > leases[0]
 
 
 def test_deadline_cleanup_leaves_finished_jobs_alone(owner, worker_conn):

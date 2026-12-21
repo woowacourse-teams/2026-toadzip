@@ -2,7 +2,7 @@ package com.toadzip.backend.housing.dto.request;
 
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
-import com.toadzip.backend.admin.dto.AdminDocumentEvidence;
+import com.toadzip.backend.datachange.dto.AdminDocumentEvidence;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

@@ -1,16 +1,23 @@
 package com.toadzip.backend.eligibility.domain;
 
-import java.util.Set;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 
 public record EligibilityBasis(
         long userId, long rootAnnouncementId, long announcementId, long profileVersion, long noticeGeneration,
-        Long ruleSetId, String availability, String applicationStatus, String evaluatorVersion) {
+        Long ruleSetId, EligibilityAvailability availability, String applicationStatus, String evaluatorVersion) {
+    /** 접수 상태는 판정 결과와 함께 저장되는 글자라 모르는 값(UNKNOWN)도 담긴다. 모르는 값은 열린 것으로 보지 않는다. */
     public boolean active() {
-        return "AVAILABLE".equals(availability)
-                && Set.of("APPLYING", "BEFORE_APPLICATION", "CONDITIONAL").contains(applicationStatus);
+        return available() && ApplicationStatus.find(applicationStatus)
+                .filter(status -> !status.isFinished())
+                .isPresent();
+    }
+
+    public boolean available() {
+        return availability.isAvailable();
     }
 
     public String noticeKey() {
-        return announcementId + ":" + ruleSetId + ":" + availability + ":" + applicationStatus + ":" + evaluatorVersion;
+        return announcementId + ":" + ruleSetId + ":" + availability.name() + ":" + applicationStatus + ":"
+                + evaluatorVersion;
     }
 }

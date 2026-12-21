@@ -7,7 +7,7 @@ import static com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinemen
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import com.toadzip.backend.global.config.ClockConfig;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailure;
 import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailureReason;
@@ -18,18 +18,11 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-@DataJpaTest(showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({AnnouncementRefinementFailureStore.class, ClockConfig.class})
+@JpaSliceTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@ActiveProfiles("test")
 class AnnouncementRefinementFailureStoreTest {
 
     private static final Instant OCCURRED_AT = Instant.parse("2026-11-16T00:00:00Z");
@@ -121,25 +114,13 @@ class AnnouncementRefinementFailureStoreTest {
         });
     }
 
-    @Test
-    void 원천_정제_실패는_공고와_잇는_값을_남기고_묶음_읽기_실패는_남기지_않는다() {
-        store.reconcile(AgencyCode.LH, Set.of(LH_KEY, "LH 묶음 2026000124"), List.of(failure(AgencyCode.LH, LH_KEY),
-                failure(AgencyCode.LH, "LH 묶음 2026000124", SOURCE_LOOKUP_FAILED)), UUID.randomUUID());
-        store.reconcile(AgencyCode.SH, Set.of("SH:9"), List.of(failure(AgencyCode.SH, "SH:9")), UUID.randomUUID());
-
-        assertThat(repository.findAll()).extracting(failure -> failure.getSourceKey(),
-                        failure -> failure.getSourceAnnouncementIdentifier(), failure -> failure.getPanId())
-                .containsExactlyInAnyOrder(tuple(LH_KEY, null, "2026000123"),
-                        tuple("LH 묶음 2026000124", null, null), tuple("SH:9", "SH:9", null));
-    }
-
     private static AnnouncementRefinementFailure failure(AgencyCode provider, String sourceKey) {
         return failure(provider, sourceKey, SOURCE_REFINEMENT_FAILED);
     }
 
     private static AnnouncementRefinementFailure failure(AgencyCode provider, String sourceKey,
             AnnouncementRefinementFailureReason reason) {
-        return AnnouncementRefinementFailure.observed(provider, sourceKey, reason, "원천 정제를 완료하지 못했습니다.",
-                OCCURRED_AT);
+        return AnnouncementRefinementFailure.observed(provider, sourceKey, null, reason,
+                "원천 정제를 완료하지 못했습니다.", OCCURRED_AT);
     }
 }

@@ -5,6 +5,7 @@ import { useCurrentLocation } from './useCurrentLocation.ts'
 
 let succeed: PositionCallback
 let fail: PositionErrorCallback | null
+const queryPermission = vi.fn<() => Promise<{ state: PermissionState }>>()
 const getCurrentPosition = vi.fn<Geolocation['getCurrentPosition']>()
 
 function position(latitude = 37.5, longitude = 127): GeolocationPosition {
@@ -25,7 +26,8 @@ beforeEach(() => {
     succeed = success
     fail = failure ?? null
   })
-  vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } })
+  queryPermission.mockReset().mockResolvedValue({ state: 'granted' })
+  vi.stubGlobal('navigator', { geolocation: { getCurrentPosition }, permissions: { query: queryPermission } })
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -45,6 +47,30 @@ describe('현재 위치 확인', () => {
     expect(result.current.state.kind).toBe('located')
     expect(result.current.position).toEqual({ latitude: 37.5, longitude: 127 })
     rerender()
+    expect(getCurrentPosition).toHaveBeenCalledOnce()
+  })
+
+  it.each(['미지원', '조회 실패'])('권한 API %s 시 자동 요청을 생략하고 수동 조회는 허용한다', async scenario => {
+    if (scenario === '미지원') vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } })
+    else queryPermission.mockRejectedValue(new Error('permission unavailable'))
+
+    const { result } = renderHook(() => useCurrentLocation(true, vi.fn()))
+    await act(async () => {})
+    expect(getCurrentPosition).not.toHaveBeenCalled()
+    expect(result.current.state.kind).toBe('idle')
+    act(() => result.current.locate())
+    expect(getCurrentPosition).toHaveBeenCalledOnce()
+  })
+
+  it('재접속 전에 일회성 허용이 만료되면 자동으로 다시 묻지 않는다', async () => {
+    const first = renderHook(() => useCurrentLocation(true, vi.fn()))
+    await waitFor(() => expect(getCurrentPosition).toHaveBeenCalledOnce())
+    act(() => succeed(position()))
+    first.unmount()
+
+    queryPermission.mockResolvedValue({ state: 'prompt' })
+    renderHook(() => useCurrentLocation(true, vi.fn()))
+    await act(async () => {})
     expect(getCurrentPosition).toHaveBeenCalledOnce()
   })
 

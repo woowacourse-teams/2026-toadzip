@@ -14,21 +14,65 @@ spring:
   main:
     web-application-type: none
 
+# 실제 서버를 띄우는 테스트는 127.0.0.1로 요청한다. 모든 주소로 열면 같은 포트를 127.0.0.1에서 먼저 듣고 있는
+# 다른 프로세스가 요청을 대신 받을 수 있어 루프백에만 연다.
+server:
+  address: 127.0.0.1
+management:
+  server:
+    address: 127.0.0.1
+
 app:
   datasource:
     shared:
       driver-class-name: org.postgresql.Driver
+  user:
+    oauth:
+      # 소셜 로그인 흐름을 검증하는 테스트가 공용 컨텍스트를 쓰도록 테스트용 공급자 설정으로 켠다.
+      enabled: true
+      google:
+        client-id: test-google-client
+        client-secret: test-google-secret
+      kakao:
+        client-id: test-kakao-client
+        client-secret: test-kakao-secret
+      redirect-base-url: http://localhost:8080
 
 comparison:
   recheck:
     enabled: false
 
 ingest:
+  # 수집 실행이 서비스 키 확인을 통과하도록 테스트용 키를 둔다. 외부 저장소는 대역이라 요청은 나가지 않는다.
+  service-key: test-service-key
+  # 수집 원천 화면이 주소의 인증정보를 가리는지 확인할 수 있게 인증정보가 든 가짜 주소를 쓴다.
+  base-url:
+    myhome-complex: https://user:password@example.test/complex?serviceKey=secret#fragment
+    myhome-announcement: https://example.test/announcement?serviceKey=secret
+    lh: https://example.test/lh?serviceKey=secret
   auto-collection:
     # 캐시된 컨텍스트의 자동 수집 스케줄러가 테스트 중에 스스로 돌지 않게 한다.
     initial-delay: PT24H
+  # 외부 저장소는 대역이므로 요청 사이에 기다리지 않고, 게시일로 거르지 않고 대역이 돌려준 글을 모두 본다.
+  gh:
+    request-interval: 0s
+    lookback-days: 0
+  sh:
+    request-interval: 0s
+    lookback-days: 0
 
 announcement:
   pdf-auto-extraction:
     # 캐시된 컨텍스트의 자동 추출·자동 공개 스케줄러가 테스트 중에 스스로 돌지 않게 한다.
     initial-delay: PT24H
+
+street-view:
+  events:
+    # 공용 컨텍스트의 요청 제한 상태를 여러 테스트가 이어 쓰므로, 이벤트를 여러 번 보내는 테스트가 제한에 걸리지 않게 넉넉히 둔다.
+    burst: 1000
+    requests-per-second: 2000
+
+privacy:
+  cookie:
+    # MockMvc는 HTTPS가 아니므로 개인정보 쿠키를 로컬 이름·속성으로 주고받는다.
+    secure: false

@@ -3,7 +3,7 @@ package com.toadzip.backend.announcement.dto.request;
 import com.toadzip.backend.announcement.domain.ReceptionMethod;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
-import com.toadzip.backend.announcement.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.validation.Valid;
@@ -35,7 +35,6 @@ public record AdminAnnouncementCreateRequest(
         LocalDate applicationStartDate,
         @NotNull(message = "필수 값입니다.")
         LocalDate applicationEndDate,
-        @NotNull(message = "필수 값입니다.")
         LocalDate winnerAnnouncementDate,
         @NotBlank(message = "필수 값입니다.")
         @Size(max = 255, message = "255자 이하여야 합니다.")

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { getCurrentAdmin } from '../../admin/auth/api'
+import { Icon } from '../../design-system/components/Icon'
 
 export function AdminMenuLink() {
   const [isAdmin, setIsAdmin] = useState(false)
@@ -56,6 +57,7 @@ export function AdminMenuLink() {
 
   if (!isAdmin) return null
   return <Link className="service-login-link service-admin-link" to="/admin">
+    <Icon name="admin" />
     <span className="housing-navigation__multiline-label">관리자<span className="housing-navigation__label-break" /> 메뉴</span>
   </Link>
 }

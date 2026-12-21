@@ -8,10 +8,12 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
+import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures.Row;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures;
-import com.toadzip.backend.ingest.collection.fixture.MutableClock;
 import com.toadzip.backend.ingest.failure.domain.ExternalDataFailureStatus;
 import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailureRepository;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementExternalRepository;
@@ -20,31 +22,23 @@ import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @ExtendWith(IngestExecutionExtension.class)
-@Import(GhAnnouncementCollectionIntegrationTest.ClockConfiguration.class)
-@SpringBootTest(properties = {"ingest.gh.request-interval=0s", "ingest.gh.lookback-days=0"})
-@ActiveProfiles("test")
+@IntegrationTest
 class GhAnnouncementCollectionIntegrationTest {
 
     private static final Row ROW = new Row("801", "국민임대", "다산 국민임대주택 예비입주자 모집공고", "2026-07-10");
 
-    @Autowired
-    private GhAnnouncementCollectionService service;
+    @Autowired @Qualifier("ghAnnouncementCollection") private BoardAnnouncementCollection service;
     @Autowired
     private GhAnnouncementSourceRepository sources;
     @Autowired
@@ -52,12 +46,13 @@ class GhAnnouncementCollectionIntegrationTest {
     @Autowired
     private JdbcClient jdbc;
     @Autowired
-    private MutableClock clock;
-    @MockitoBean
+    private TestClock clock;
+    @Autowired
     private GhAnnouncementExternalRepository externalRepository;
 
     @BeforeEach
     void housingTypeDetails() {
+        clock.fixAt(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC);
         when(externalRepository.fetchHousingTypeDetail(any(), any())).thenAnswer(invocation ->
                 GhAnnouncementFixtures.housingTypeDetail(invocation.<Map<String, String>>getArgument(1).get("houseTyCd")));
     }
@@ -67,7 +62,6 @@ class GhAnnouncementCollectionIntegrationTest {
         jdbc.sql("DELETE FROM pending_collection_targets").update();
         sources.deleteAll();
         failures.deleteAll();
-        clock.reset();
     }
 
     @Test
@@ -189,15 +183,5 @@ class GhAnnouncementCollectionIntegrationTest {
 
     private long count(String table) {
         return jdbc.sql("SELECT count(*) FROM " + table).query(Long.class).single();
-    }
-
-    @TestConfiguration
-    static class ClockConfiguration {
-
-        @Bean
-        @Primary
-        MutableClock collectionClock() {
-            return new MutableClock(Instant.parse("2026-10-05T00:00:00Z"));
-        }
     }
 }

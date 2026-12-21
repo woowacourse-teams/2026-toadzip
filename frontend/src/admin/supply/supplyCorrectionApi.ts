@@ -8,18 +8,17 @@ import { parseSupplySheet, toSheetInput, type SupplySheet, type SupplySheetInput
  */
 export type ComplexLinkMethod = 'AUTO' | 'ADMIN' | 'MIGRATED'
 export type AnnouncementComplex = { id: number; name: string; roadAddress: string | null; housingComplexId: number | null; housingComplexName: string | null; linkMethod: ComplexLinkMethod | null; rowCount: number }
-/** LH·GH 원천 공급 행. 저장하지 않으며 공급표 수량을 검산할 때만 참고한다. */
-export type SourceReference = { complexLabel: string; typeName: string; exclusiveArea: number | string | null; householdCount: number | null }
 /**
- * 공급 보정 작업실. supplyConfirmed가 false면 공고문으로 확인한 공고 공급표가 아직 없어 sheet가 비어 있고, 사용자 화면은 기관이 보낸 공급정보를 보인다.
- * stagingToken은 그 기관 공급정보로 공고 공급표를 시작할 때 보내는 값이며 확정한 공고는 null이다. 두 필드가 없는 이전 응답은 확정한 공고로 읽는다.
+ * 공급 보정 작업실. supplyConfirmed가 false면 공고문으로 확인한 공고 공급표가 아직 없어 sheet가 비어 있고, 사용자 화면에는 공급정보가 보이지 않는다.
+ * 이 필드가 없는 이전 응답은 확정한 공고로 읽는다.
  */
-export type SupplyWorkspace = { snapshotToken: string; stagingToken: string | null; version: number; sheet: SupplySheet; announcementComplexes: AnnouncementComplex[]
-  applicationTypeNames: string[]; sourceReference: SourceReference[]; warnings: string[]; supplyConfirmed: boolean }
+export type SupplyWorkspace = { snapshotToken: string; version: number; sheet: SupplySheet; announcementComplexes: AnnouncementComplex[]
+  applicationTypeNames: string[]; warnings: string[]; supplyConfirmed: boolean }
 /** 공급정보 편집표와 PDF 보정이 함께 보내는 요청. 공급표에서 빠진 개체는 서버가 지운다. */
 export type SupplyCorrectionInput = { operationId: string; snapshotToken: string; reason: string; sourceUrl: string; sourcePage: string | null; sheet: SupplySheetInput }
 /** after는 서버가 저장할 공급표다. 새 개체의 `new:*` 키는 그대로 남는다. */
-export type SupplyPreview = { confirmationToken: string; before: SupplySheet; after: SupplySheet; warnings: string[] }
+/** replacedHousingTypes는 warnings 가운데 저장하면 휴지통으로 옮길 숫자 형명 주택형 안내다(공급표 비교 기록에는 없다). */
+export type SupplyPreview = { confirmationToken: string; before: SupplySheet; after: SupplySheet; warnings: string[]; replacedHousingTypes?: string[] }
 export type SupplyApplied = { changeId: number; alreadyApplied: boolean; workspace: SupplyWorkspace }
 const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 const nullableId = (value: unknown) => value === null || count(value) && value > 0
@@ -32,57 +31,79 @@ function complex(value: unknown): AnnouncementComplex {
     || ![null, 'AUTO', 'ADMIN', 'MIGRATED'].includes(value.linkMethod as string | null) || !count(value.rowCount)) invalid()
   return value as AnnouncementComplex
 }
-function reference(value: unknown): SourceReference {
-  if (!isRecord(value) || typeof value.complexLabel !== 'string' || typeof value.typeName !== 'string'
-    || !(value.exclusiveArea === null || typeof value.exclusiveArea === 'number' || typeof value.exclusiveArea === 'string')
-    || !(value.householdCount === null || count(value.householdCount))) invalid()
-  return value as SourceReference
-}
 export function parseSupplyWorkspace(value: unknown): SupplyWorkspace {
   if (!isRecord(value) || typeof value.snapshotToken !== 'string' || !count(value.version) || !Array.isArray(value.announcementComplexes)
-    || !texts(value.applicationTypeNames) || !Array.isArray(value.sourceReference) || !texts(value.warnings)
-    || !(value.stagingToken === undefined || nullableText(value.stagingToken))
+    || !texts(value.applicationTypeNames) || !texts(value.warnings)
     || !(value.supplyConfirmed === undefined || typeof value.supplyConfirmed === 'boolean')) invalid()
-  return { snapshotToken: value.snapshotToken, stagingToken: (value.stagingToken as string | null | undefined) ?? null, version: value.version, sheet: parseSupplySheet(value.sheet),
+  return { snapshotToken: value.snapshotToken, version: value.version, sheet: parseSupplySheet(value.sheet),
     announcementComplexes: value.announcementComplexes.map(complex), applicationTypeNames: value.applicationTypeNames,
-    sourceReference: value.sourceReference.map(reference), warnings: value.warnings, supplyConfirmed: value.supplyConfirmed ?? true }
+    warnings: value.warnings, supplyConfirmed: value.supplyConfirmed ?? true }
 }
 const path = (id: string) => `/api/admin/announcements/${encodeURIComponent(id)}/supply-corrections`
 export async function loadSupplyWorkspace(id: string, signal?: AbortSignal): Promise<SupplyWorkspace> {
   return parseSupplyWorkspace(await requestManagementApi(path(id), 'GET', undefined, signal))
 }
-/** 공고 단지와 같은 곳(시도·도로명·건물번호·공급유형)의 기존 단지. renamable이면 적용할 때 공고의 단지명으로 이름을 바꿀 수 있다. */
-export type SameAddressComplex = { housingComplexId: number; name: string; roadAddress: string | null; renamable: boolean }
+/** 단지 찾기 후보. renamable이면 관리자가 고치거나 등록하지 않은 단지라 적용할 때 공고의 단지명으로 이름이 바뀔 수 있다. */
+export type ComplexCandidate = { housingComplexId: number; name: string; roadAddress: string | null; supplyType: string | null; totalHouseholdCount: number | null; renamable: boolean }
+/** PDF 단지와 주소로 짝지은 이 공고의 기관(LH·GH) 준비 단지. name은 기관 원천이 알려 준 단지명이다. */
+export type PairedAgencyComplex = { id: number; name: string; roadAddress: string | null; housingComplexId: number | null; housingComplexName: string | null }
+/** LINKED는 단지가 정해졌고, CHOOSE는 후보 가운데 관리자가 고르고, CONFLICT는 두 주소가 다른 단지를 가리키며, NEW는 등록된 단지가 없다. */
+export type ComplexOutcome = 'LINKED' | 'CHOOSE' | 'CONFLICT' | 'NEW'
 /**
- * PDF 단지 정하기의 같은 곳 기존 단지. addresses는 공고문 단지 개요 주소와 원천 도로명주소(빈 값은 뺀다), rentalType은 화면에서 정한 공급유형이다.
- * 건물번호가 없는 주소(동 단위)로는 서버가 찾지 않는다. 후보가 하나면 화면이 관리자 선택 없이 잇는다.
+ * 공급표 단지명 하나의 단지 찾기 결과(자동 공개와 같은 규칙). name은 저장할 공고 단지 이름(공급표 단지명, 비면 짝지은 개요 이름)이고,
+ * address·totalHouseholdCount는 짝지은 공고문 개요 값이다. housingComplexId는 LINKED일 때만 있다. reason은 LINKED가 아닐 때의 사유다.
  */
-export async function findSameAddressComplexes(id: string, addresses: string[], rentalType: string, signal?: AbortSignal): Promise<SameAddressComplex[]> {
-  const params = new URLSearchParams(addresses.map(address => ['address', address]))
-  if (rentalType) params.set('rentalType', rentalType)
-  const value = await requestManagementApi(`${path(id)}/same-address-complexes?${params}`, 'GET', undefined, signal)
-  if (!Array.isArray(value)) invalid()
-  return value.filter(isRecord).filter(item => count(item.housingComplexId) && typeof item.name === 'string').map(item => ({
-    housingComplexId: item.housingComplexId as number, name: item.name as string,
-    roadAddress: typeof item.roadAddress === 'string' ? item.roadAddress : null, renamable: item.renamable === true }))
+export type ComplexResolution = { sheetName: string; name: string | null; address: string | null; totalHouseholdCount: number | null; agencyComplex: PairedAgencyComplex | null
+  outcome: ComplexOutcome; housingComplexId: number | null; housingComplexName: string | null; candidates: ComplexCandidate[]; reason: string | null }
+/** complexes는 요청한 공급표 단지명 순서(중복 없음)이고, missingFromSheet은 주소가 있는데 공급표에 없는 공고문 개요 단지 이름이다. */
+export type ComplexResolutions = { complexes: ComplexResolution[]; missingFromSheet: string[] }
+export type ComplexResolutionInput = { rentalType?: string; overviews: { name: string; address: string | null; totalHouseholdCount: number | null }[]; sheetComplexNames: string[] }
+const outcomes: unknown[] = ['LINKED', 'CHOOSE', 'CONFLICT', 'NEW']
+const nullableCount = (value: unknown) => value === null || count(value)
+function candidate(value: unknown): ComplexCandidate {
+  if (!isRecord(value) || !count(value.housingComplexId) || value.housingComplexId <= 0 || typeof value.name !== 'string' || !nullableText(value.roadAddress)
+    || !nullableText(value.supplyType) || !nullableCount(value.totalHouseholdCount) || typeof value.renamable !== 'boolean') invalid()
+  return { housingComplexId: value.housingComplexId, name: value.name, roadAddress: value.roadAddress as string | null, supplyType: value.supplyType as string | null,
+    totalHouseholdCount: value.totalHouseholdCount as number | null, renamable: value.renamable }
+}
+function agencyComplex(value: unknown): PairedAgencyComplex | null {
+  if (value === null) return null
+  if (!isRecord(value) || !count(value.id) || typeof value.name !== 'string' || !nullableText(value.roadAddress) || !nullableId(value.housingComplexId)
+    || !nullableText(value.housingComplexName)) invalid()
+  return { id: value.id, name: value.name, roadAddress: value.roadAddress as string | null, housingComplexId: value.housingComplexId as number | null,
+    housingComplexName: value.housingComplexName as string | null }
+}
+function resolution(value: unknown): ComplexResolution {
+  if (!isRecord(value) || typeof value.sheetName !== 'string' || !nullableText(value.name) || !nullableText(value.address) || !nullableCount(value.totalHouseholdCount)
+    || !outcomes.includes(value.outcome) || !nullableId(value.housingComplexId) || !nullableText(value.housingComplexName) || !Array.isArray(value.candidates)
+    || !nullableText(value.reason) || value.outcome === 'LINKED' && value.housingComplexId === null) invalid()
+  return { sheetName: value.sheetName, name: value.name as string | null, address: value.address as string | null, totalHouseholdCount: value.totalHouseholdCount as number | null,
+    agencyComplex: agencyComplex(value.agencyComplex ?? null), outcome: value.outcome as ComplexOutcome, housingComplexId: value.housingComplexId as number | null,
+    housingComplexName: value.housingComplexName as string | null, candidates: value.candidates.map(candidate), reason: value.reason as string | null }
+}
+export function parseComplexResolutions(value: unknown): ComplexResolutions {
+  if (!isRecord(value) || !Array.isArray(value.complexes) || !texts(value.missingFromSheet)) invalid()
+  return { complexes: value.complexes.map(resolution), missingFromSheet: value.missingFromSheet }
+}
+/**
+ * 공고문 PDF 단지마다 어느 단지인지 찾는다. 서버가 자동 공개와 같은 규칙(공고문 주소)으로 정하므로 화면은 결과를 그대로 쓴다.
+ * rentalType은 관리자가 이 화면에서 고른 공급유형이고, 없으면 서버가 저장된 공고 값을 쓴다.
+ */
+export async function resolveComplexes(id: string, input: ComplexResolutionInput, signal?: AbortSignal): Promise<ComplexResolutions> {
+  return parseComplexResolutions(await requestManagementApi(`${path(id)}/complex-resolutions`, 'POST', input, signal))
 }
 /** 공고 단지 하나를 관리자가 정한 단지에 연결한다. 화면이 본 뒤 공급정보가 바뀌었으면 409(ADMIN_DATA_STALE)다. */
 export async function linkAnnouncementComplex(id: string, announcementComplexId: number, input: { snapshotToken: string; housingComplexId: number }): Promise<SupplyWorkspace> {
   return parseSupplyWorkspace(await requestManagementApi(`${path(id)}/announcement-complexes/${announcementComplexId}/link`, 'POST', input))
 }
-/**
- * 공고 공급표가 아직 없는 공고에서 기관이 보낸 공급정보를 그대로 공고 공급표로 만든다. 이미 공급표가 있으면 409(ADMIN_DATA_CONFLICT),
- * 화면이 본 뒤 공급정보가 바뀌었으면 409(ADMIN_DATA_STALE), 기관 공급정보가 없으면 400이다.
- */
-export async function startSupplyFromAgency(id: string, input: { snapshotToken: string; stagingToken: string }): Promise<SupplyWorkspace> {
-  return parseSupplyWorkspace(await requestManagementApi(`${path(id)}/start-from-staging`, 'POST', input))
-}
 export async function previewSupply(id: string, input: SupplyCorrectionInput): Promise<SupplyPreview> {
   return parseSupplyPreview(await requestManagementApi(`${path(id)}/preview`, 'POST', input))
 }
 export function parseSupplyPreview(value: unknown): SupplyPreview {
-  if (!isRecord(value) || typeof value.confirmationToken !== 'string' || !texts(value.warnings)) invalid()
-  return { confirmationToken: value.confirmationToken, before: parseSupplySheet(value.before), after: parseSupplySheet(value.after), warnings: value.warnings }
+  if (!isRecord(value) || typeof value.confirmationToken !== 'string' || !texts(value.warnings)
+    || value.replacedHousingTypes !== undefined && !texts(value.replacedHousingTypes)) invalid()
+  return { confirmationToken: value.confirmationToken, before: parseSupplySheet(value.before), after: parseSupplySheet(value.after), warnings: value.warnings,
+    replacedHousingTypes: value.replacedHousingTypes ?? [] }
 }
 export async function applySupply(id: string, correction: SupplyCorrectionInput, confirmationToken: string): Promise<SupplyApplied> {
   const value = await requestManagementApi(path(id), 'POST', { correction, confirmationToken })

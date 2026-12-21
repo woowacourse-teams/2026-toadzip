@@ -1,6 +1,6 @@
 package com.toadzip.backend.housing.dto.request;
 
-import com.toadzip.backend.admin.dto.AdminDocumentEvidence;
+import com.toadzip.backend.datachange.dto.AdminDocumentEvidence;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;

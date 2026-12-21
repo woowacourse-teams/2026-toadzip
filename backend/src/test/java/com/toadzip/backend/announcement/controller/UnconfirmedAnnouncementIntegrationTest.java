@@ -1,9 +1,10 @@
 package com.toadzip.backend.announcement.controller;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,19 +13,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
+import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
+import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
-import com.toadzip.backend.announcement.domain.AttachmentType;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.fixture.SupplySheetInputs;
-import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.global.config.AutomationEnabledIntegrationTest;
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.ingest.pipeline.service.IngestExecutionOwnershipService;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.interest.domain.BookmarkType;
 import com.toadzip.backend.interest.repository.BookmarkRepository;
 import com.toadzip.backend.notification.NotificationFixtures;
-import com.toadzip.backend.notification.repository.NotificationAudienceRepository;
-import com.toadzip.backend.notification.repository.NotificationOutboxRepository;
+import com.toadzip.backend.notification.delivery.repository.NotificationAudienceRepository;
+import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRepository;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -33,25 +37,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-@SpringBootTest(properties = {"spring.main.web-application-type=servlet",
-        "app.notification.publisher-enabled=true", "app.notification.activation-at=2026-01-01T00:00:00Z"})
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@AutomationEnabledIntegrationTest
 @Transactional
 @Sql("/db/migration/V20261016_01__quality_comparison_workflow.sql")
 class UnconfirmedAnnouncementIntegrationTest {
@@ -65,20 +63,27 @@ class UnconfirmedAnnouncementIntegrationTest {
     @Autowired private AnnouncementAttachmentRepository attachments;
     @Autowired private NotificationAudienceRepository audiences;
     @Autowired private NotificationOutboxRepository outbox;
-    @MockitoBean private IngestExecutionOwnershipService ownership;
+    @Autowired private WriteOwnershipService ownership;
 
     @BeforeEach
     void isolateOwnershipFromTestTransaction() {
-        when(ownership.acquire()).thenAnswer(invocation -> mock(IngestExecutionOwnershipService.Execution.class));
+        doAnswer(invocation -> mock(WriteOwnershipService.Execution.class)).when(ownership).acquire();
     }
 
     @Test
     void 값을_모두_가진_공고도_미확정이면_공개_상세와_북마크에서_숨긴다() throws Exception {
         LocalDate date = LocalDate.of(2026, 11, 2);
-        Announcement announcement = announcements.saveAndFlush(Announcement.create("SH:900002", null, null,
-                "SH 값이 있는 미확정 공고", "원공고", "행복주택", "신규모집", "SH", date, date, date.plusDays(4),
-                date.plusDays(30), "https://example.com/sh/900002", null, 0L, null));
-        jdbc.update("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
+        Announcement announcement = announcements.saveAndFlush(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("SH:900002")
+                .name("SH 값이 있는 미확정 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .provider(AgencyCode.SH)
+                .postedDate(date)
+                .applicationPeriod(date, date.plusDays(4))
+                .winnerAnnouncementDate(date.plusDays(30))
+                .originalUrl("https://example.com/sh/900002")
+                .build());
+        jdbc.update("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
         entityManager.clear();
 
         mvc.perform(get("/api/v1/announcements/" + announcement.getId())).andExpect(status().isNotFound());
@@ -87,7 +92,7 @@ class UnconfirmedAnnouncementIntegrationTest {
 
     @Test
     void 미확정_공고는_관리자가_필수값을_채워_수정해도_공개하지_않고_관리자_PDF_추출은_공개_전에도_첨부를_읽는다() throws Exception {
-        Announcement unconfirmed = announcements.saveAndFlush(Announcement.createUnconfirmed("SH:900001",
+        Announcement unconfirmed = announcements.saveAndFlush(AnnouncementFixture.unconfirmed("SH:900001",
                 "SH 미확정 공고", AgencyCode.SH, LocalDate.of(2026, 11, 2), "https://example.com/sh/900001"));
         String publicPath = "/api/v1/announcements/" + unconfirmed.getId();
         String adminPath = "/api/admin/announcements/" + unconfirmed.getId();
@@ -121,12 +126,18 @@ class UnconfirmedAnnouncementIntegrationTest {
 
     @Test
     void 관리자_공고_목록은_미확정_공고만_골라_볼_수_있다() throws Exception {
-        Announcement unconfirmed = announcements.saveAndFlush(Announcement.createUnconfirmed("GH:900010",
+        Announcement unconfirmed = announcements.saveAndFlush(AnnouncementFixture.unconfirmed("GH:900010",
                 "GH 미확정 공고", AgencyCode.GH, LocalDate.of(2026, 11, 2), "https://example.com/gh/900010"));
         LocalDate date = LocalDate.of(2026, 11, 2);
-        Announcement published = announcements.saveAndFlush(Announcement.create("LH:900011", null, null,
-                "LH 공개 공고", "원공고", "행복주택", "신규모집", "LH", date, date, date.plusDays(4),
-                date.plusDays(30), "https://example.com/lh/900011", null, 0L, null));
+        Announcement published = announcements.saveAndFlush(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("LH:900011")
+                .name("LH 공개 공고")
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(date)
+                .applicationPeriod(date, date.plusDays(4))
+                .winnerAnnouncementDate(date.plusDays(30))
+                .originalUrl("https://example.com/lh/900011")
+                .build());
         entityManager.clear();
 
         mvc.perform(get("/api/admin/announcements").param("unconfirmed", "true").param("size", "100")
@@ -210,7 +221,7 @@ class UnconfirmedAnnouncementIntegrationTest {
     @Test
     void 일정과_유형이_빈_미확정_공고는_필수값을_고르고_단지를_연결해_공개를_요청해야_공개한다() throws Exception {
         var fixtures = new NotificationFixtures(entityManager, jdbc);
-        Announcement announcement = announcements.saveAndFlush(Announcement.createUnconfirmed("SH:900003",
+        Announcement announcement = announcements.saveAndFlush(AnnouncementFixture.unconfirmed("SH:900003",
                 "SH 일정 없는 미확정 공고", AgencyCode.SH, LocalDate.of(2026, 11, 2), "https://example.com/sh/900003"));
         fixtures.link(announcement, null);
         var complex = fixtures.complex("11140", "1114010100");
@@ -234,12 +245,40 @@ class UnconfirmedAnnouncementIntegrationTest {
         assertThat(outboxCount("SH:900003")).isOne();
     }
 
+    /** 공고문이 당첨자를 '자격 검증 후 개별 안내'하는 공고는 당첨자 발표일을 비운 채 공개하고 DB에도 비워 둔다. */
+    @Test
+    void 당첨자_발표일을_비워_둔_보정으로도_미확정_공고를_공개한다() throws Exception {
+        var fixtures = new NotificationFixtures(entityManager, jdbc);
+        Announcement announcement = announcements.saveAndFlush(AnnouncementFixture.unconfirmed("SH:900004",
+                "SH 개별 안내 공고", AgencyCode.SH, LocalDate.of(2026, 11, 2), "https://example.com/sh/900004"));
+        fixtures.link(announcement, null);
+        var complex = fixtures.complex("11140", "1114010100");
+        entityManager.clear();
+        long id = announcement.getId();
+
+        var request = request(id);
+        // 화면의 '비워 두기'는 당첨자 발표일 항목을 고르지 않고 보낸다.
+        ((ObjectNode) request.path("document").path("announcement")).putNull("winnerAnnouncementDate");
+        firstType(request).put("housingComplexId", complex.getId());
+        request.withArray("fields").add("rentalType").add("recruitmentType").add("applicationStartDate")
+                .add("applicationEndDate");
+        request.put("publish", true);
+        apply(id, request).andExpect(status().isOk());
+
+        assertThat(releaseStatus(id)).isEqualTo("PUBLISHED");
+        assertThat(jdbc.queryForObject("SELECT winner_announcement_date FROM announcements WHERE id = ?",
+                LocalDate.class, id)).isNull();
+    }
+
     @Test
     void 단지가_미리_연결돼_있어도_관리자가_공개를_요청한_보정에서만_공개하고_새공고_알림은_한_번만_쌓는다()
             throws Exception {
         var fixtures = new NotificationFixtures(entityManager, jdbc);
         Announcement announcement = unconfirmedWithValues();
         fixtures.link(announcement, fixtures.complex("11140", "1114010100"));
+        // 공급표(정본)가 있는 공고는 정본을 확정한 공고다. 공개 연결은 확정한 공고의 공급행 있는 공고 단지로 정한다.
+        announcements.findById(announcement.getId()).orElseThrow().confirmSupply(FIXED_NOW);
+        announcements.flush();
         entityManager.clear();
         long id = announcement.getId();
         String identifier = announcement.getSourceAnnouncementIdentifier();
@@ -267,7 +306,7 @@ class UnconfirmedAnnouncementIntegrationTest {
 
     private Announcement unconfirmedWithValues() {
         Announcement announcement = new NotificationFixtures(entityManager, jdbc).announcement();
-        jdbc.update("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
+        jdbc.update("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = ?", announcement.getId());
         entityManager.clear();
         return announcement;
     }
@@ -323,7 +362,12 @@ class UnconfirmedAnnouncementIntegrationTest {
         return jdbc.queryForObject("SELECT release_status FROM announcements WHERE id = ?", String.class, id);
     }
 
+    /**
+     * 커밋했을 때 쌓여 있을 새 공고 알림 수. 새 공고 알림은 공개한 트랜잭션이 커밋되기 직전에 쌓이는데 테스트 트랜잭션은 롤백되므로, 세기 전에
+     * 커밋 직전 단계만 실행한다.
+     */
     private long outboxCount(String sourceIdentifier) {
+        TransactionSynchronizationUtils.triggerBeforeCommit(false);
         return jdbc.queryForObject("SELECT count(*) FROM notification_outbox_events WHERE source_identifier = ?",
                 Long.class, sourceIdentifier);
     }

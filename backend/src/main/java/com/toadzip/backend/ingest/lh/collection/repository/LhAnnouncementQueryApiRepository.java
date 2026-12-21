@@ -24,10 +24,6 @@ public class LhAnnouncementQueryApiRepository {
         this.circuitBreaker = circuitBreaker;
     }
 
-    public JsonNode supply(LhAnnouncementQuery query) {
-        return fetch("lhLeaseNoticeSplInfo1/getLeaseNoticeSplInfo1", query);
-    }
-
     public JsonNode detail(LhAnnouncementQuery query) {
         return fetch("lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1", query);
     }

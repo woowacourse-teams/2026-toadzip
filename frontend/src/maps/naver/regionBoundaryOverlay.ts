@@ -1,4 +1,4 @@
-import type { RegionBoundary } from '../../public-housing/regions/regionBoundary.ts'
+import type { RegionBoundary } from '../../housing/regionBoundary.ts'
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
 

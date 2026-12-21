@@ -51,56 +51,32 @@ public class LhAnnouncementSharedRequestCollector {
     }
 
     /**
-     * 묶음마다 공급을 받고 성공하면 상세를 받는다. 외부 호출은 병렬로 하고, 묶음이 끝날 때마다 호출한 스레드에서 listener가
-     * 그 묶음을 이어받는다. 공급이나 상세를 다 받지 못한 묶음은 listener에 넘기지 않고 대기 상태로 남긴다.
+     * 묶음마다 상세를 받는다. 외부 호출은 병렬로 하고, 묶음이 끝날 때마다 호출한 스레드에서 listener가 그 묶음을
+     * 이어받는다. 상세를 다 받지 못한 묶음은 listener에 넘기지 않고 대기 상태로 남긴다.
      */
     BundleReport collectBundles(List<List<Candidate>> requests, Consumer<List<Candidate>> listener) {
-        AtomicReference<ExternalDataCollectionReport> supply = new AtomicReference<>(
-                ExternalDataCollectionReport.empty(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY.operation()));
         AtomicReference<ExternalDataCollectionReport> detail = new AtomicReference<>(
                 ExternalDataCollectionReport.empty(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL.operation()));
-        schedule(requests, this::collectBundle, (candidates, result) -> {
-            supply.accumulateAndGet(result.supply(), ExternalDataCollectionReport::plus);
-            if (result.detail() != null) {
-                detail.accumulateAndGet(result.detail(), ExternalDataCollectionReport::plus);
-            }
-            IngestExecutionScope.workCompleted();
-            if (result.complete()) {
-                listener.accept(candidates);
-            }
-        }, BundleResult::rateLimited);
-        return new BundleReport(supply.get(), detail.get());
-    }
-
-    private BundleResult collectBundle(List<Candidate> candidates) {
-        ExternalDataCollectionReport supply = collectSharedRequest(ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY, candidates);
-        if (supply.failedRequestCount() > 0) {
-            return new BundleResult(supply, null);
-        }
-        return new BundleResult(supply, collectSharedRequest(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, candidates));
+        schedule(requests, candidates -> collectSharedRequest(ExternalDataSource.LH_ANNOUNCEMENT_DETAIL, candidates),
+                (candidates, result) -> {
+                    detail.accumulateAndGet(result, ExternalDataCollectionReport::plus);
+                    IngestExecutionScope.workCompleted();
+                    if (result.failedRequestCount() == 0) {
+                        listener.accept(candidates);
+                    }
+                }, result -> result.rateLimitedRequestCount() > 0);
+        return new BundleReport(detail.get());
     }
 
     /** selectedPanIds는 이번 실행이 묶음으로 수집하려고 고른 공고 ID 전부다. 받지 못한 묶음의 공고도 들어 있다. */
-    public record BundleReport(ExternalDataCollectionReport supply, ExternalDataCollectionReport detail,
-            Set<String> selectedPanIds) {
+    public record BundleReport(ExternalDataCollectionReport detail, Set<String> selectedPanIds) {
 
-        public BundleReport(ExternalDataCollectionReport supply, ExternalDataCollectionReport detail) {
-            this(supply, detail, java.util.Set.of());
+        public BundleReport(ExternalDataCollectionReport detail) {
+            this(detail, Set.of());
         }
 
         BundleReport withSelectedPanIds(Set<String> panIds) {
-            return new BundleReport(supply, detail, panIds);
-        }
-    }
-
-    private record BundleResult(ExternalDataCollectionReport supply, ExternalDataCollectionReport detail) {
-
-        boolean complete() {
-            return detail != null && detail.failedRequestCount() == 0;
-        }
-
-        boolean rateLimited() {
-            return supply.rateLimitedRequestCount() > 0 || (detail != null && detail.rateLimitedRequestCount() > 0);
+            return new BundleReport(detail, panIds);
         }
     }
 

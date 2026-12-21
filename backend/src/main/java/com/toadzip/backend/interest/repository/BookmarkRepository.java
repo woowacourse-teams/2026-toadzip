@@ -1,6 +1,8 @@
 package com.toadzip.backend.interest.repository;
 
-import com.toadzip.backend.announcement.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import com.toadzip.backend.interest.domain.BookmarkType;
 import com.toadzip.backend.interest.dto.BookmarkResponse;
 import java.time.LocalDate;
@@ -39,16 +41,16 @@ public class BookmarkRepository {
 
     private List<BookmarkResponse.Item> announcements(long userId) {
         String sql = "SELECT DISTINCT ON (a.id) a.id, a.name, a.admin_deleted, f.created_at, "
-                + ApplicationScheduleSql.status("a", null) + " AS recruitment_status, "
+                + ApplicationScheduleSql.status("a", ScheduleScope.wholeAnnouncement()) + " AS recruitment_status, "
                 + ApplicationScheduleSql.displayPeriodColumns("a")
                 + " FROM favorite_announcements f JOIN announcements a ON a.id = f.announcement_id "
-                + ApplicationScheduleSql.displayPeriodJoin("a", null)
+                + ApplicationScheduleSql.displayPeriodJoin("a", ScheduleScope.wholeAnnouncement())
                 + " WHERE f.user_id = :userId ORDER BY a.id, f.created_at DESC, f.id DESC";
         return jdbc.sql(sql).param("userId", userId).param("today", LocalDate.now(ZoneId.of("Asia/Seoul")))
                 .query((row, number) -> new BookmarkResponse.Item(
                         BookmarkType.ANNOUNCEMENT, row.getString("id"), row.getString("name"),
                         row.getObject("created_at", LocalDateTime.class), !row.getBoolean("admin_deleted"),
-                        null, row.getString("recruitment_status"),
+                        null, ApplicationStatus.find(row.getString("recruitment_status")).orElse(null),
                         row.getObject("application_start_date", LocalDate.class),
                         row.getObject("application_end_date", LocalDate.class))).list();
     }

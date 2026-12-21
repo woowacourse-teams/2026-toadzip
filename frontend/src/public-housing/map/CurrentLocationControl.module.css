@@ -1,18 +1,47 @@
 .control {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   right: var(--ds-space-4);
-  bottom: calc(48px + 2 * var(--ds-icon-control-lg) + 2 * var(--ds-space-1) + env(safe-area-inset-bottom, 0px));
+  bottom: calc(48px + 2 * var(--ds-icon-control-lg) + 3px + env(safe-area-inset-bottom, 0px));
   width: var(--ds-icon-control-lg);
   height: var(--ds-icon-control-lg);
   box-sizing: border-box;
-  border: 1px solid var(--ds-color-border-base);
-  border-radius: var(--ds-radius-icon-control);
+  border: 1px solid rgb(0 0 0 / 10%);
+  border-radius: 12px;
   background: var(--ds-color-surface);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
+  box-shadow: 0 2px 8px rgb(20 35 48 / 13%), 0 1px 3px rgb(20 35 48 / 8%);
 }
 
-.control > button { width: 100%; height: 100%; }
+.control > button {
+  width: 100%;
+  height: 100%;
+  border-radius: 11px;
+}
+
+.control > button:hover:not(:disabled) {
+  background: var(--ds-color-action-soft);
+  color: var(--ds-color-action);
+}
+
+.control > button:active:not(:disabled) {
+  background: var(--ds-color-action-selected);
+}
+
+.control > button:focus-visible {
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: -2px;
+}
+
+:global(.housing-map-base:has([data-map-zoom-controls])) .control {
+  height: calc(var(--ds-icon-control-lg) + 1px);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  box-shadow: none;
+}
+
+:global(.housing-map-base:has([data-map-zoom-controls])) .control > button {
+  border-radius: 11px 11px 0 0;
+}
 
 .status {
   position: absolute;
@@ -99,12 +128,20 @@
 .guidance .note { color: var(--ds-color-label); font-size: var(--ds-text-caption); }
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
-  .control {
+  .control,
+  :global(.housing-map-base:has([data-map-zoom-controls])) .control {
     top: auto;
     right: var(--explorer-map-control-right);
     bottom: var(--explorer-map-control-bottom);
     width: var(--explorer-map-control-size);
     height: var(--explorer-map-control-size);
-    border-radius: 10px;
+    border: 1px solid rgb(0 0 0 / 10%);
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgb(20 35 48 / 13%), 0 1px 3px rgb(20 35 48 / 8%);
+  }
+
+  .control > button,
+  :global(.housing-map-base:has([data-map-zoom-controls])) .control > button {
+    border-radius: 11px;
   }
 }

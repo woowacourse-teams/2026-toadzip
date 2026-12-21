@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
@@ -39,7 +40,7 @@ class ResidenceProfileIntegrationTest extends EligibilityIntegrationSupport {
 
     @Test
     void 음수_소수_또는_과도한_거주개월을_거절한다() throws Exception {
-        for (String months : java.util.List.of("-1", "1.5", "1801")) {
+        for (String months : List.of("-1", "1.5", "1801")) {
             save(months, "UNKNOWN", null).andExpect(status().isBadRequest());
         }
         assertThat(jdbc.queryForObject(

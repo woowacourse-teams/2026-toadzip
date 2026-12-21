@@ -7,6 +7,7 @@ import static com.toadzip.backend.eligibility.domain.ProfileField.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.eligibility.domain.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.List;
@@ -29,7 +30,7 @@ class EligibilityEvaluatorTest {
     void D05_자산_미충족을_소득_미입력보다_먼저_보이고_숫자_근거를_반환한다() {
         var facts = new EnumMap<>(b().facts());
         facts.put(HOUSEHOLD_MONTHLY_INCOME, InputValue.unknown());
-        facts.put(FAMILY_TOTAL_ASSETS, InputValue.provided(300000000L));
+        facts.put(FAMILY_TOTAL_ASSETS, InputValue.provided(FAMILY_TOTAL_ASSETS, 300000000L));
         var result = evaluate(EligibilityFixtures.d05(), new EligibilityProfile(FamilyDetailsState.PROVIDED, facts));
         assertThat(result.status()).isEqualTo(INELIGIBLE);
         assertThat(result.options().getFirst().missingInputs()).containsExactly(HOUSEHOLD_MONTHLY_INCOME);
@@ -37,7 +38,7 @@ class EligibilityEvaluatorTest {
         assertThat(first.id()).isEqualTo("assets");
         assertThat(first.reading().comparedValues()).containsEntry("providedValue", 300000000L)
                 .containsEntry("operator", "LTE").containsEntry("fieldLabel", FAMILY_TOTAL_ASSETS.label())
-                .containsEntry("comparisonLimit", new java.math.BigDecimal("245000000"));
+                .containsEntry("comparisonLimit", new BigDecimal("245000000"));
     }
 
     @Test
@@ -93,7 +94,7 @@ class EligibilityEvaluatorTest {
     @Test
     void D05_미혼은_묻지_않은_자녀를_없음으로_보고_기본_기준으로_판정한다() {
         var facts = new EnumMap<>(b().facts());
-        facts.put(FAMILY_TYPE, InputValue.provided("UNMARRIED"));
+        facts.put(FAMILY_TYPE, InputValue.provided(FAMILY_TYPE, "UNMARRIED"));
         List.of(HAS_CHILDREN_OR_PREGNANCY, CHILDREN_COUNT_INCLUDING_FETUS, YOUNGEST_CHILD, MARRIAGE_EVENT,
                 IS_DUAL_INCOME).forEach(facts::remove);
         var single = new EligibilityProfile(FamilyDetailsState.PROVIDED, facts);
@@ -106,8 +107,8 @@ class EligibilityEvaluatorTest {
         assertThat(evaluator.evaluate(equal(IS_DUAL_INCOME, "false")).status()).isEqualTo(RuleReading.Status.SATISFIED);
         assertThat(evaluator.evaluate(equal(HAS_CHILDREN_OR_PREGNANCY, "true")).status())
                 .isEqualTo(RuleReading.Status.NOT_SATISFIED);
-        assertThat(evaluator.evaluate(new ProfileRule(ProfileRule.Operator.MONTHS_SINCE, MARRIAGE_EVENT, null, 0L, 84L,
-                List.of(), null, List.of())).status()).isEqualTo(RuleReading.Status.NOT_SATISFIED);
+        assertThat(evaluator.evaluate(new ProfileRule.Range(ProfileRule.Range.Kind.MONTHS_SINCE,
+                MARRIAGE_EVENT, 0L, 84L)).status()).isEqualTo(RuleReading.Status.NOT_SATISFIED);
         // 한부모도 부부가 아니므로 맞벌이가 아니다.
         var parent = new ProfileRuleEvaluator(LocalDate.of(2026, 10, 16), singleParent(), STANDARDS, regions);
         assertThat(parent.evaluate(equal(IS_DUAL_INCOME, "false")).status()).isEqualTo(RuleReading.Status.SATISFIED);
@@ -211,8 +212,7 @@ class EligibilityEvaluatorTest {
 
     @Test
     void 공통_거주_입력은_값과_비교하고_다른_미입력은_요구하지_않는다() {
-        var rule = new ProfileRule(ProfileRule.Operator.NUMBER_RANGE, CURRENT_REGION_RESIDENCE_MONTHS,
-                null, 24L, 1800L, List.of(), null, List.of());
+        var rule = new ProfileRule.Range(ProfileRule.Range.Kind.NUMBER, CURRENT_REGION_RESIDENCE_MONTHS, 24L, 1800L);
         var reference = LocalDate.of(2026, 10, 16);
         var profile = with(EligibilityProfile.empty(), CURRENT_REGION_RESIDENCE_MONTHS, 24L);
         var evaluator = new ProfileRuleEvaluator(reference, profile, STANDARDS, regions);
@@ -221,8 +221,7 @@ class EligibilityEvaluatorTest {
         assertThat(new ProfileRuleEvaluator(reference,
                 with(profile, CURRENT_REGION_RESIDENCE_MONTHS, 23L), STANDARDS, regions).evaluate(rule).status())
                 .isEqualTo(RuleReading.Status.NOT_SATISFIED);
-        var lease = new ProfileRule(ProfileRule.Operator.DAYS_FROM_REFERENCE, CURRENT_LEASE_END_DATE,
-                null, 0L, 90L, List.of(), null, List.of());
+        var lease = new ProfileRule.Range(ProfileRule.Range.Kind.DAYS_FROM_REFERENCE, CURRENT_LEASE_END_DATE, 0L, 90L);
         assertThat(new ProfileRuleEvaluator(reference, with(profile, CURRENT_LEASE_END_DATE, reference.plusDays(90)),
                 STANDARDS, regions).evaluate(lease).status()).isEqualTo(RuleReading.Status.SATISFIED);
         assertThat(new ProfileRuleEvaluator(reference, with(profile, CURRENT_LEASE_END_DATE, reference.plusDays(91)),
@@ -245,8 +244,7 @@ class EligibilityEvaluatorTest {
         var evaluator = new ProfileRuleEvaluator(LocalDate.of(2026, 10, 16), profile, STANDARDS, regions);
         assertThat(evaluator.evaluate(equal(CHILDREN_COUNT_INCLUDING_FETUS, "0")).status())
                 .isEqualTo(RuleReading.Status.SATISFIED);
-        var range = new ProfileRule(ProfileRule.Operator.NUMBER_RANGE, CHILDREN_COUNT_INCLUDING_FETUS,
-                null, 0L, 0L, List.of(), null, List.of());
+        var range = new ProfileRule.Range(ProfileRule.Range.Kind.NUMBER, CHILDREN_COUNT_INCLUDING_FETUS, 0L, 0L);
         assertThat(evaluator.evaluate(range).status()).isEqualTo(RuleReading.Status.SATISFIED);
     }
 
@@ -263,7 +261,7 @@ class EligibilityEvaluatorTest {
 
     private EligibilityProfile youth() {
         return new EligibilityProfile(FamilyDetailsState.NOT_STARTED, Map.of(
-                BIRTH_DATE, InputValue.provided("1997-01-10"), FAMILY_TYPE, InputValue.provided("UNMARRIED")));
+                BIRTH_DATE, InputValue.provided(BIRTH_DATE, "1997-01-10"), FAMILY_TYPE, InputValue.provided(FAMILY_TYPE, "UNMARRIED")));
     }
 
     private EligibilityDecision evaluate(EligibilityContent content, EligibilityProfile profile) {

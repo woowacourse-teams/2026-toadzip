@@ -1,29 +1,34 @@
 package com.toadzip.backend.announcement.repository;
 
-import com.toadzip.backend.admin.dto.AdminSearch;
+import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
-import com.toadzip.backend.announcement.domain.AnnouncementHousingComplex;
+import com.toadzip.backend.announcement.domain.AnnouncementLifecycle;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.AnnouncementReleaseStatus;
-import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
-import com.toadzip.backend.announcement.domain.AnnouncementSort;
-import com.toadzip.backend.announcement.domain.ApplicationScheduleState;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
-import com.toadzip.backend.announcement.domain.ClosedAnnouncementFollowUp;
+import com.toadzip.backend.announcement.query.domain.AnnouncementProcessingStage;
+import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.domain.ClosedAnnouncementFollowUp;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleRegionCodes;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.dto.request.AdminSearch;
+import com.toadzip.backend.region.domain.RegionCode;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import java.sql.Date;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -31,7 +36,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.hibernate.query.criteria.JpaExpression;
 import org.springframework.data.domain.Page;
@@ -50,11 +57,12 @@ public class AnnouncementSearchRepository {
                 FROM announcements a
                 %s
             )
-            """.formatted(ApplicationScheduleSql.status("a", null),
+            """.formatted(ApplicationScheduleSql.status("a", ScheduleScope.wholeAnnouncement()),
                     AnnouncementAttentionSql.scheduleMissing("a"), AnnouncementAttentionSql.supplyMissing("a"),
                     AnnouncementProcessingStageSql.stage("a"), AnnouncementProcessingStageSql.joins("a"));
     /** 마감 전은 접수마감·공고취소가 아닌 공고다. 일정 미정·조건부 접수도 처리할 일에 들어간다. */
-    private static final String OPEN_SQL = "o.application_status NOT IN ('CLOSED', 'CANCELLED')";
+    private static final String OPEN_SQL =
+            "o.application_status NOT IN (" + ApplicationScheduleSql.finishedLiterals() + ")";
     private static final String OPEN_STAGE_COUNTS_SQL = ADMIN_OVERVIEW_SQL + """
             SELECT o.processing_stage AS stage, COUNT(*) AS count
             FROM overview o JOIN announcements a ON a.id = o.id WHERE a.admin_deleted = false AND
@@ -64,18 +72,60 @@ public class AnnouncementSearchRepository {
             WHERE a.admin_deleted = false AND o.processing_stage = 'NOT_EXTRACTED' AND
             """ + OPEN_SQL;
     private static final String ADMIN_COUNTS_SQL = ADMIN_OVERVIEW_SQL + """
-            SELECT COUNT(*) FILTER (WHERE application_status = 'BEFORE_APPLICATION') AS upcoming,
-                COUNT(*) FILTER (WHERE application_status = 'APPLYING') AS applying,
-                COUNT(*) FILTER (WHERE application_status = 'CLOSED') AS closed,
-                COUNT(*) FILTER (WHERE application_status = 'CONDITIONAL') AS conditional,
-                COUNT(*) FILTER (WHERE application_status = 'CANCELLED') AS cancelled,
+            SELECT COUNT(*) FILTER (WHERE application_status = %s) AS upcoming,
+                COUNT(*) FILTER (WHERE application_status = %s) AS applying,
+                COUNT(*) FILTER (WHERE application_status = %s) AS closed,
+                COUNT(*) FILTER (WHERE application_status = %s) AS conditional,
+                COUNT(*) FILTER (WHERE application_status = %s) AS cancelled,
                 COUNT(*) FILTER (WHERE application_status = 'UNKNOWN') AS unknown,
                 COUNT(*) FILTER (WHERE schedule_missing OR supply_missing OR unconfirmed) AS attention,
                 COUNT(*) FILTER (WHERE schedule_missing) AS schedule_missing,
                 COUNT(*) FILTER (WHERE supply_missing) AS supply_missing,
                 COUNT(*) FILTER (WHERE unconfirmed) AS unconfirmed
             FROM overview o JOIN announcements a ON a.id = o.id WHERE a.admin_deleted = false
-            """;
+            """.formatted(ApplicationScheduleSql.literal(ApplicationStatus.BEFORE_APPLICATION),
+                    ApplicationScheduleSql.literal(ApplicationStatus.APPLYING),
+                    ApplicationScheduleSql.literal(ApplicationStatus.CLOSED),
+                    ApplicationScheduleSql.literal(ApplicationStatus.CONDITIONAL),
+                    ApplicationScheduleSql.literal(ApplicationStatus.CANCELLED));
+
+    // Criteria에는 이름 붙은 인자를 쓸 수 없어 ?로 받은 값을 입력 행(schedule_input)에 두고, 공고는 id로 다시 읽는다.
+    // 인자는 오늘, (지역 요청이면) 쉼표로 이은 읍면동 앞 8자리와 시군구 코드, 공고 id 순이다.
+    private static final String SCHEDULE_ANNOUNCEMENT = "schedule_announcement";
+    private static final String SCHEDULE_TODAY = "schedule_input.today";
+    private static final String WHOLE_ANNOUNCEMENT_INPUT = "(SELECT cast(? as date) AS today) schedule_input";
+    private static final String REGION_INPUT = "(SELECT cast(? as date) AS today,"
+            + " cast(? as text) AS neighborhood_prefixes,"
+            + " cast(? as text) AS city_county_district_codes) schedule_input";
+    private static final ScheduleScope REGION_SCOPE = ScheduleRegionCodes.scope(
+            "schedule_input.neighborhood_prefixes", "schedule_input.city_county_district_codes");
+    private static final String WHOLE_ANNOUNCEMENT_STATUS_SQL =
+            statusSql(WHOLE_ANNOUNCEMENT_INPUT, ScheduleScope.wholeAnnouncement());
+    private static final String REGION_STATUS_SQL = statusSql(REGION_INPUT, REGION_SCOPE);
+    // 마감순 정렬 순서: 접수중 0, 조건부 1, 접수 전 2, 그 밖(마감·취소·모름) 3.
+    private static final String DEADLINE_PRIORITY = "CASE deadline.application_status"
+            + " WHEN " + ApplicationScheduleSql.literal(ApplicationStatus.APPLYING) + " THEN 0"
+            + " WHEN " + ApplicationScheduleSql.literal(ApplicationStatus.CONDITIONAL) + " THEN 1"
+            + " WHEN " + ApplicationScheduleSql.literal(ApplicationStatus.BEFORE_APPLICATION) + " THEN 2 ELSE 3 END";
+    // 마감순 정렬 날짜: 접수 전은 보일 시작일, 접수중·조건부는 보일 종료일, 그 밖은 오늘.
+    private static final String DEADLINE_DATE = "CASE deadline.application_status"
+            + " WHEN " + ApplicationScheduleSql.literal(ApplicationStatus.BEFORE_APPLICATION)
+            + " THEN deadline.application_start_date"
+            + " WHEN " + ApplicationScheduleSql.literal(ApplicationStatus.APPLYING)
+            + " THEN deadline.application_end_date"
+            + " WHEN " + ApplicationScheduleSql.literal(ApplicationStatus.CONDITIONAL)
+            + " THEN deadline.application_end_date ELSE deadline.today END";
+    private static final String WHOLE_ANNOUNCEMENT_DEADLINE_PRIORITY_SQL =
+            deadlineSql(DEADLINE_PRIORITY, WHOLE_ANNOUNCEMENT_INPUT, ScheduleScope.wholeAnnouncement());
+    private static final String REGION_DEADLINE_PRIORITY_SQL =
+            deadlineSql(DEADLINE_PRIORITY, REGION_INPUT, REGION_SCOPE);
+    private static final String WHOLE_ANNOUNCEMENT_DEADLINE_DATE_SQL =
+            deadlineSql(DEADLINE_DATE, WHOLE_ANNOUNCEMENT_INPUT, ScheduleScope.wholeAnnouncement());
+    private static final String REGION_DEADLINE_DATE_SQL = deadlineSql(DEADLINE_DATE, REGION_INPUT, REGION_SCOPE);
+    private static final String FOLLOW_UP_OPEN_SQL = "(SELECT "
+            + ApplicationScheduleSql.followUpOpen("follow_up_announcement", "follow_up_input.cutoff")
+            + " FROM announcements follow_up_announcement, (SELECT cast(? as date) AS cutoff) follow_up_input"
+            + " WHERE follow_up_announcement.id = ?)";
 
     private final EntityManager entityManager;
 
@@ -128,7 +178,8 @@ public class AnnouncementSearchRepository {
         String sql = ADMIN_OVERVIEW_SQL + "SELECT o.*, application_period.start_date, application_period.end_date, "
                 + "a.application_schedule_reviewed, a.application_start_date, a.application_end_date"
                 + " FROM overview o JOIN announcements a ON a.id = o.id "
-                + ApplicationScheduleSql.displayPeriodJoin("a", null) + " WHERE o.id IN (:ids)";
+                + ApplicationScheduleSql.displayPeriodJoin("a", ScheduleScope.wholeAnnouncement())
+                + " WHERE o.id IN (:ids)";
         @SuppressWarnings("unchecked")
         List<Tuple> rows = entityManager.createNativeQuery(sql, Tuple.class)
                 .setParameter("today", today).setParameter("ids", ids).getResultList();
@@ -152,7 +203,7 @@ public class AnnouncementSearchRepository {
     private LocalDate date(Object value) {
         if (value == null) { return null; }
         if (value instanceof LocalDate date) { return date; }
-        return ((java.sql.Date) value).toLocalDate();
+        return ((Date) value).toLocalDate();
     }
 
     public AdminCounts countForAdmin(LocalDate today) {
@@ -171,7 +222,7 @@ public class AnnouncementSearchRepository {
         List<Tuple> rows = entityManager.createNativeQuery(OPEN_STAGE_COUNTS_SQL, Tuple.class)
                 .setParameter("today", today).getResultList();
         Map<String, Long> counts = new LinkedHashMap<>();
-        AnnouncementProcessingStageSql.STAGES.forEach(stage -> counts.put(stage, 0L));
+        AnnouncementProcessingStage.VALUES.forEach(stage -> counts.put(stage, 0L));
         rows.forEach(row -> counts.put(row.get("stage", String.class), aggregateCount(row, "count")));
         return counts;
     }
@@ -211,7 +262,7 @@ public class AnnouncementSearchRepository {
 
     public List<Announcement> findLatestLeaves(AnnouncementSearchCondition condition, LocalDate cursorPostedDate,
             Long cursorId, int limit, AnnouncementSort sort) {
-        boolean ascending = sort == AnnouncementSort.LATEST_ASC;
+        boolean ascending = sort.publicationAscending();
         HibernateCriteriaBuilder criteriaBuilder = (HibernateCriteriaBuilder) entityManager.getCriteriaBuilder();
         CriteriaQuery<Announcement> query = criteriaBuilder.createQuery(Announcement.class);
         Root<Announcement> announcement = query.from(Announcement.class);
@@ -234,18 +285,17 @@ public class AnnouncementSearchRepository {
             AnnouncementSearchCondition condition, Integer cursorPriority, LocalDate cursorSortDate,
             LocalDate cursorPostedDate, Long cursorId, int limit, AnnouncementSort sort
     ) {
-        boolean byPublication = sort == AnnouncementSort.LATEST || sort == AnnouncementSort.LATEST_ASC;
-        boolean closedRecent = sort == AnnouncementSort.CLOSED_RECENT;
-        boolean ascending = sort != AnnouncementSort.DEADLINE_DESC && !closedRecent;
-        boolean publicationAscending = sort == AnnouncementSort.LATEST_ASC || sort == AnnouncementSort.DEADLINE_DESC;
+        boolean byPublication = sort.ordersByPublicationFirst();
+        boolean ascending = sort.deadlineAscending();
+        boolean publicationAscending = sort.publicationAscending();
         HibernateCriteriaBuilder builder = (HibernateCriteriaBuilder) entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> query = builder.createTupleQuery();
         Root<Announcement> announcement = query.from(Announcement.class);
         List<Predicate> predicates = searchPredicates(builder, query, announcement, condition);
-        DeadlineExpressions order = deadlineExpressions(builder, query, announcement, condition);
-        if (closedRecent) {
+        DeadlineExpressions order = deadlineExpressions(builder, announcement, condition);
+        if (sort.ordersByLastSchedule()) {
             // 확인된 접수 일정이 있어도 공고의 접수 종료일은 가장 늦은 일정 종료일로 맞춰져 있다.
-            order = new DeadlineExpressions(order.priority(), announcement.get("applicationEndDate"));
+            order = new DeadlineExpressions(order.priority(), scheduleDate(announcement, "applicationEndDate"));
         }
         if (cursorPriority != null && byPublication) {
             Predicate laterDeadline = builder.or(builder.greaterThan(order.priority(), cursorPriority),
@@ -288,58 +338,14 @@ public class AnnouncementSearchRepository {
                 .toList();
     }
 
-    private DeadlineExpressions deadlineExpressions(HibernateCriteriaBuilder builder, CriteriaQuery<?> query,
-            Root<Announcement> announcement, AnnouncementSearchCondition condition) {
-        LocalDate today = condition.today();
-        Expression<LocalDate> confirmedEnd = minimumScheduleDate(builder, query, announcement, condition,
-                ApplicationScheduleState.CONFIRMED, false);
-        Expression<LocalDate> currentEnd = minimumScheduleDate(builder, query, announcement, condition, null, false);
-        Expression<LocalDate> futureStart = minimumScheduleDate(builder, query, announcement, condition, null, true);
-        Predicate reviewed = builder.isTrue(announcement.get("applicationScheduleReviewed"));
-        Predicate upcoming = builder.greaterThan(announcement.get("applicationStartDate"), today);
-        Predicate active = builder.greaterThanOrEqualTo(announcement.get("applicationEndDate"), today);
-        Expression<Integer> reviewedPriority = builder.<Integer>selectCase()
-                .when(builder.isNotNull(confirmedEnd), 0).when(builder.isNotNull(currentEnd), 1)
-                .when(builder.isNotNull(futureStart), 2).otherwise(3);
-        Expression<Integer> legacyPriority = builder.<Integer>selectCase()
-                .when(upcoming, 2).when(active, 0).otherwise(3);
-        Expression<LocalDate> reviewedDate = builder.<LocalDate>coalesce()
-                .value(confirmedEnd).value(currentEnd).value(futureStart).value(today);
-        Expression<LocalDate> legacyDate = builder.<LocalDate>selectCase()
-                .when(upcoming, announcement.<LocalDate>get("applicationStartDate"))
-                .when(active, announcement.<LocalDate>get("applicationEndDate")).otherwise(today);
-        return new DeadlineExpressions(builder.<Integer>selectCase().when(reviewed, reviewedPriority)
-                .otherwise(legacyPriority), builder.<LocalDate>selectCase().when(reviewed, reviewedDate)
-                .otherwise(legacyDate));
-    }
-
-    private Expression<LocalDate> minimumScheduleDate(HibernateCriteriaBuilder builder, CriteriaQuery<?> query,
-            Root<Announcement> announcement, AnnouncementSearchCondition condition,
-            ApplicationScheduleState state, boolean future) {
-        Subquery<LocalDate> subquery = query.subquery(LocalDate.class);
-        Root<AnnouncementApplicationSchedule> schedule = subquery.from(AnnouncementApplicationSchedule.class);
-        List<Predicate> predicates = new ArrayList<>();
-        predicates.add(builder.equal(schedule.get("announcement"), announcement));
-        String field = "endDate";
-        if (future) {
-            field = "startDate";
-            predicates.add(builder.greaterThan(schedule.get("startDate"), condition.today()));
-        }
-        if (!future) {
-            predicates.add(builder.lessThanOrEqualTo(schedule.get("startDate"), condition.today()));
-            predicates.add(builder.greaterThanOrEqualTo(schedule.get("endDate"), condition.today()));
-        }
-        if (state != null) {
-            predicates.add(builder.equal(schedule.get("state"), state));
-        }
-        if (hasValues(condition.regionCodes())) {
-            Join<AnnouncementApplicationSchedule, HousingComplex> complex = schedule.join(
-                    "housingComplex", jakarta.persistence.criteria.JoinType.LEFT);
-            predicates.add(builder.or(builder.isNull(schedule.get("housingComplex")),
-                    regionPredicate(builder, complex, condition.regionCodes())));
-        }
-        subquery.select(builder.least(schedule.<LocalDate>get(field))).where(predicates.toArray(Predicate[]::new));
-        return subquery;
+    // 접수 상태와 보일 기간은 조회 SQL(ApplicationScheduleSql)이 정하고, 여기서는 정렬 순서와 정렬 날짜만 고른다.
+    private DeadlineExpressions deadlineExpressions(HibernateCriteriaBuilder builder, Root<Announcement> announcement,
+            AnnouncementSearchCondition condition) {
+        return new DeadlineExpressions(
+                scheduleExpression(builder, announcement, condition, Integer.class,
+                        WHOLE_ANNOUNCEMENT_DEADLINE_PRIORITY_SQL, REGION_DEADLINE_PRIORITY_SQL),
+                scheduleExpression(builder, announcement, condition, LocalDate.class,
+                        WHOLE_ANNOUNCEMENT_DEADLINE_DATE_SQL, REGION_DEADLINE_DATE_SQL));
     }
 
     private record DeadlineExpressions(Expression<Integer> priority, Expression<LocalDate> date) {
@@ -385,7 +391,7 @@ public class AnnouncementSearchRepository {
             List<Predicate> predicates
     ) {
         predicates.add(criteriaBuilder.isFalse(announcement.get("adminDeleted")));
-        predicates.add(criteriaBuilder.equal(announcement.get("releaseStatus"), AnnouncementReleaseStatus.PUBLISHED));
+        predicates.add(criteriaBuilder.equal(announcement.get("lifecycle"), AnnouncementLifecycle.CONFIRMED));
         predicates.add(storedValueIn(
                 criteriaBuilder,
                 announcement.get("status"),
@@ -405,7 +411,7 @@ public class AnnouncementSearchRepository {
         successorQuery.select(successor.get("id"))
                 .where(criteriaBuilder.equal(successor.get("previousAnnouncement"), announcement),
                         criteriaBuilder.isFalse(successor.get("adminDeleted")),
-                        criteriaBuilder.equal(successor.get("releaseStatus"), AnnouncementReleaseStatus.PUBLISHED));
+                        criteriaBuilder.equal(successor.get("lifecycle"), AnnouncementLifecycle.CONFIRMED));
         predicates.add(criteriaBuilder.not(criteriaBuilder.exists(successorQuery)));
     }
 
@@ -481,14 +487,13 @@ public class AnnouncementSearchRepository {
             AnnouncementSearchCondition condition,
             List<Predicate> predicates
     ) {
-        addApplicationStatusPredicate(criteriaBuilder, query, announcement, condition, predicates);
+        addApplicationStatusPredicate(criteriaBuilder, announcement, condition, predicates);
         addApplicationPeriodPredicates(criteriaBuilder, query, announcement, condition, predicates);
         addRegionPredicate(criteriaBuilder, query, announcement, condition, predicates);
     }
 
     private void addApplicationStatusPredicate(
             HibernateCriteriaBuilder criteriaBuilder,
-            CriteriaQuery<?> query,
             Root<Announcement> announcement,
             AnnouncementSearchCondition condition,
             List<Predicate> predicates
@@ -496,79 +501,74 @@ public class AnnouncementSearchRepository {
         if (!hasValues(condition.applicationStatuses()) || condition.today() == null) {
             return;
         }
-
-        List<Predicate> statusPredicates = condition.applicationStatuses().stream()
+        Set<ApplicationStatus> requested = condition.applicationStatuses().stream()
                 .filter(applicationStatus -> applicationStatus != ApplicationStatus.CANCELLED)
-                .map(applicationStatus -> applicationStatusPredicate(
-                        criteriaBuilder,
-                        query,
-                        announcement,
-                        condition,
-                        applicationStatus,
-                        condition.today()
-                ))
+                .collect(Collectors.toUnmodifiableSet());
+        if (requested.isEmpty()) {
+            return;
+        }
+
+        Expression<String> status = applicationStatus(criteriaBuilder, announcement, condition);
+        List<Predicate> statusPredicates = new ArrayList<>();
+        List<String> openStatuses = requested.stream()
+                .filter(applicationStatus -> applicationStatus != ApplicationStatus.CLOSED)
+                .map(ApplicationStatus::name)
                 .toList();
-        if (!statusPredicates.isEmpty()) {
-            predicates.add(criteriaBuilder.or(statusPredicates.toArray(Predicate[]::new)));
+        if (!openStatuses.isEmpty()) {
+            statusPredicates.add(status.in(openStatuses));
         }
+        if (requested.contains(ApplicationStatus.CLOSED)) {
+            // 마감 공고는 마지막 일정이 아직 남아 있을 때만 목록에 남는다.
+            statusPredicates.add(criteriaBuilder.and(
+                    criteriaBuilder.equal(status, ApplicationStatus.CLOSED.name()),
+                    criteriaBuilder.isTrue(followUpOpen(criteriaBuilder, announcement, condition.today()))));
+        }
+        predicates.add(criteriaBuilder.or(statusPredicates.toArray(Predicate[]::new)));
     }
 
-    private Predicate applicationStatusPredicate(
-            HibernateCriteriaBuilder criteriaBuilder,
-            CriteriaQuery<?> query,
-            Root<Announcement> announcement,
-            AnnouncementSearchCondition condition,
-            ApplicationStatus applicationStatus,
-            LocalDate today
-    ) {
-        Predicate legacy = switch (applicationStatus) {
-            case BEFORE_APPLICATION -> criteriaBuilder.greaterThan(
-                    announcement.get("applicationStartDate"),
-                    today
-            );
-            case APPLYING -> criteriaBuilder.and(
-                    criteriaBuilder.lessThanOrEqualTo(announcement.get("applicationStartDate"), today),
-                    criteriaBuilder.greaterThanOrEqualTo(announcement.get("applicationEndDate"), today)
-            );
-            case CLOSED -> criteriaBuilder.lessThan(announcement.get("applicationEndDate"), today);
-            case CANCELLED, CONDITIONAL -> criteriaBuilder.disjunction();
-        };
-        Predicate confirmed = scheduleExists(criteriaBuilder, query, announcement, condition,
-                ApplicationScheduleState.CONFIRMED, today, today, false);
-        Predicate current = scheduleExists(criteriaBuilder, query, announcement, condition,
-                null, today, today, false);
-        Predicate future = scheduleExists(criteriaBuilder, query, announcement, condition,
-                null, today.plusDays(1), null, true);
-        Predicate reviewed = switch (applicationStatus) {
-            case APPLYING -> confirmed;
-            case CONDITIONAL -> criteriaBuilder.and(criteriaBuilder.not(confirmed), current);
-            case BEFORE_APPLICATION -> criteriaBuilder.and(criteriaBuilder.not(current), future);
-            case CLOSED -> criteriaBuilder.and(criteriaBuilder.not(current), criteriaBuilder.not(future));
-            case CANCELLED -> criteriaBuilder.disjunction();
-        };
-        Predicate status = criteriaBuilder.or(
-                criteriaBuilder.and(criteriaBuilder.isFalse(announcement.get("applicationScheduleReviewed")), legacy),
-                criteriaBuilder.and(criteriaBuilder.isTrue(announcement.get("applicationScheduleReviewed")), reviewed)
-        );
-        if (applicationStatus != ApplicationStatus.CLOSED) {
-            return status;
-        }
-        return criteriaBuilder.and(status, followUpOpen(criteriaBuilder, query, announcement, today));
+    private Expression<String> applicationStatus(HibernateCriteriaBuilder builder, Root<Announcement> announcement,
+            AnnouncementSearchCondition condition) {
+        return scheduleExpression(builder, announcement, condition, String.class, WHOLE_ANNOUNCEMENT_STATUS_SQL,
+                REGION_STATUS_SQL);
     }
 
-    // 접수 종료일, 당첨자 발표일, 공고 일정 종료일 중 하나라도 기준일 이후면 마지막 일정이 아직 남아 있다.
-    // 확인된 접수 일정의 마지막 종료일은 공고 접수 종료일에 반영되어 있다.
-    private Predicate followUpOpen(HibernateCriteriaBuilder builder, CriteriaQuery<?> query,
-            Root<Announcement> announcement, LocalDate today) {
-        LocalDate cutoff = ClosedAnnouncementFollowUp.cutoff(today);
-        Subquery<Long> laterSchedule = query.subquery(Long.class);
-        Root<AnnouncementSchedule> schedule = laterSchedule.from(AnnouncementSchedule.class);
-        laterSchedule.select(schedule.get("id")).where(
-                builder.equal(schedule.get("announcement"), announcement),
-                builder.greaterThanOrEqualTo(schedule.get("endAt"), cutoff.atStartOfDay()));
-        return builder.or(builder.greaterThanOrEqualTo(announcement.get("applicationEndDate"), cutoff),
-                builder.greaterThanOrEqualTo(announcement.get("winnerAnnouncementDate"), cutoff),
-                builder.exists(laterSchedule));
+    // 조회 SQL을 그대로 끼운다. 요청 지역이 있으면 그 지역 단지의 일정으로, 없으면 공고의 모든 일정으로 정한다.
+    private <T> Expression<T> scheduleExpression(HibernateCriteriaBuilder builder, Root<Announcement> announcement,
+            AnnouncementSearchCondition condition, Class<T> type, String wholeAnnouncementSql, String regionSql) {
+        Expression<LocalDate> today = builder.literal(condition.today());
+        if (!hasValues(condition.regionCodes())) {
+            return builder.sql(wholeAnnouncementSql, type, today, announcement.get("id"));
+        }
+        ScheduleRegionCodes regions = ScheduleRegionCodes.of(condition.regionCodes());
+        return builder.sql(regionSql, type, today, builder.literal(regions.neighborhoodPrefixes()),
+                builder.literal(regions.cityCountyDistrictCodes()), announcement.get("id"));
+    }
+
+    private static String statusSql(String input, ScheduleScope scope) {
+        return "(" + scheduleRow(ApplicationScheduleSql.status(SCHEDULE_ANNOUNCEMENT, scope, SCHEDULE_TODAY), input, "")
+                + ")";
+    }
+
+    // 접수 상태와 보일 기간을 한 행(deadline)으로 낸 뒤 그 행에서 정렬 값을 고른다.
+    private static String deadlineSql(String orderExpression, String input, ScheduleScope scope) {
+        String progress = scheduleRow(ApplicationScheduleSql.status(SCHEDULE_ANNOUNCEMENT, scope, SCHEDULE_TODAY)
+                        + " AS application_status, "
+                        + ApplicationScheduleSql.displayPeriodColumns(SCHEDULE_ANNOUNCEMENT, SCHEDULE_TODAY)
+                        + ", " + SCHEDULE_TODAY + " AS today",
+                input, ApplicationScheduleSql.displayPeriodJoin(SCHEDULE_ANNOUNCEMENT, scope, SCHEDULE_TODAY));
+        return "(SELECT " + orderExpression + " FROM (" + progress + ") deadline)";
+    }
+
+    // 표시 기간 조인(LATERAL)이 공고와 입력 행을 함께 보도록 쉼표 대신 CROSS JOIN으로 잇는다.
+    private static String scheduleRow(String select, String input, String joins) {
+        return "SELECT " + select + " FROM announcements " + SCHEDULE_ANNOUNCEMENT + " CROSS JOIN " + input + " "
+                + joins + " WHERE " + SCHEDULE_ANNOUNCEMENT + ".id = ?";
+    }
+
+    private Expression<Boolean> followUpOpen(HibernateCriteriaBuilder builder, Root<Announcement> announcement,
+            LocalDate today) {
+        return builder.sql(FOLLOW_UP_OPEN_SQL, Boolean.class,
+                builder.literal(ClosedAnnouncementFollowUp.cutoff(today)), announcement.get("id"));
     }
 
     private void addApplicationPeriodPredicates(
@@ -584,46 +584,42 @@ public class AnnouncementSearchRepository {
         List<Predicate> legacy = new ArrayList<>();
         if (condition.applicationFrom() != null) {
             legacy.add(criteriaBuilder.greaterThanOrEqualTo(
-                    announcement.get("applicationEndDate"), condition.applicationFrom()));
+                    scheduleDate(announcement, "applicationEndDate"), condition.applicationFrom()));
         }
         if (condition.applicationTo() != null) {
             legacy.add(criteriaBuilder.lessThanOrEqualTo(
-                    announcement.get("applicationStartDate"), condition.applicationTo()));
+                    scheduleDate(announcement, "applicationStartDate"), condition.applicationTo()));
         }
         predicates.add(criteriaBuilder.or(
-                criteriaBuilder.and(criteriaBuilder.isFalse(announcement.get("applicationScheduleReviewed")),
+                criteriaBuilder.and(criteriaBuilder.isFalse(scheduleReviewed(announcement)),
                         criteriaBuilder.and(legacy.toArray(Predicate[]::new))),
-                criteriaBuilder.and(criteriaBuilder.isTrue(announcement.get("applicationScheduleReviewed")),
-                        scheduleExists(criteriaBuilder, query, announcement, condition, null,
-                                condition.applicationFrom(), condition.applicationTo(), false))
+                criteriaBuilder.and(criteriaBuilder.isTrue(scheduleReviewed(announcement)),
+                        scheduleExists(criteriaBuilder, query, announcement, condition,
+                                condition.applicationFrom(), condition.applicationTo()))
         ));
+    }
+
+    private static Path<Boolean> scheduleReviewed(Root<Announcement> announcement) {
+        return announcement.get("adminCorrection").get("applicationScheduleReviewed");
     }
 
     private Predicate scheduleExists(
             HibernateCriteriaBuilder builder, CriteriaQuery<?> query,
-            Root<Announcement> announcement, AnnouncementSearchCondition condition,
-            ApplicationScheduleState state, LocalDate from, LocalDate to, boolean startsAfter
+            Root<Announcement> announcement, AnnouncementSearchCondition condition, LocalDate from, LocalDate to
     ) {
         Subquery<Long> scheduleQuery = query.subquery(Long.class);
         Root<AnnouncementApplicationSchedule> schedule = scheduleQuery.from(AnnouncementApplicationSchedule.class);
         List<Predicate> predicates = new ArrayList<>();
         predicates.add(builder.equal(schedule.get("announcement"), announcement));
-        if (state != null) {
-            predicates.add(builder.equal(schedule.get("state"), state));
-        }
         if (from != null) {
-            String field = "endDate";
-            if (startsAfter) {
-                field = "startDate";
-            }
-            predicates.add(builder.greaterThanOrEqualTo(schedule.get(field), from));
+            predicates.add(builder.greaterThanOrEqualTo(schedule.get("endDate"), from));
         }
         if (to != null) {
             predicates.add(builder.lessThanOrEqualTo(schedule.get("startDate"), to));
         }
         if (hasValues(condition.regionCodes())) {
             Join<AnnouncementApplicationSchedule, HousingComplex> complex = schedule.join(
-                    "housingComplex", jakarta.persistence.criteria.JoinType.LEFT);
+                    "housingComplex", JoinType.LEFT);
             predicates.add(builder.or(builder.isNull(schedule.get("housingComplex")),
                     regionPredicate(builder, complex, condition.regionCodes())));
         }
@@ -654,12 +650,12 @@ public class AnnouncementSearchRepository {
     }
 
     private Predicate regionPredicate(HibernateCriteriaBuilder builder, Path<HousingComplex> complex,
-            Set<String> codes) {
-        if (codes.stream().anyMatch(code -> code.length() == 10)) {
-            var prefixes = codes.stream().map(code -> code.substring(0, 8)).toList();
-            return builder.substring(complex.get("address").get("legalDongCode"), 1, 8).in(prefixes);
+            Set<RegionCode> codes) {
+        Optional<Set<String>> prefixes = RegionCode.neighborhoodPrefixes(codes);
+        if (prefixes.isPresent()) {
+            return builder.substring(complex.get("address").get("legalDongCode"), 1, 8).in(prefixes.get());
         }
-        return complex.get("address").get("cityCountyDistrictCode").in(codes);
+        return complex.get("address").get("cityCountyDistrictCode").in(RegionCode.values(codes));
     }
 
     private boolean hasValues(Collection<?> values) {
@@ -682,12 +678,17 @@ public class AnnouncementSearchRepository {
     ) {
         Set<String> storedValues = values.stream()
                 .flatMap(value -> value.storedValues().stream())
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .collect(Collectors.toUnmodifiableSet());
         JpaExpression<T> expression = (JpaExpression<T>) path;
         return criteriaBuilder.cast(expression, String.class).in(storedValues);
     }
 
     public record AdminCounts(long upcoming, long applying, long closed, long conditional, long cancelled,
             long unknown, long attention, long scheduleMissing, long supplyMissing, long unconfirmed) {
+    }
+
+    /** 공고의 대표 접수 일정 날짜(applicationStartDate·applicationEndDate·winnerAnnouncementDate). */
+    private static Path<LocalDate> scheduleDate(Path<?> announcement, String field) {
+        return announcement.get("applicationSchedule").get(field);
     }
 }

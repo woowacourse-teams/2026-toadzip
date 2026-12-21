@@ -1,9 +1,9 @@
 package com.toadzip.backend.user.service;
 
-import com.toadzip.backend.admin.service.AdminAuthenticationAuditService;
+import com.toadzip.backend.notification.device.dto.NotificationDeviceBinding;
+import com.toadzip.backend.notification.device.service.NotificationPushDeviceService;
+import com.toadzip.backend.user.configuration.SocialOAuthProperties;
 import com.toadzip.backend.global.exception.RequestTraceIdResolver;
-import com.toadzip.backend.notification.dto.NotificationDeviceBinding;
-import com.toadzip.backend.notification.service.NotificationPushDeviceService;
 import com.toadzip.backend.user.configuration.SocialAuthorizationRequestResolver;
 import com.toadzip.backend.user.domain.SocialAuthorizationContext;
 import jakarta.servlet.ServletException;
@@ -16,7 +16,6 @@ import org.springframework.web.util.WebUtils;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
@@ -40,8 +39,7 @@ public class SocialLoginSuccessHandler implements AuthenticationSuccessHandler {
     private final NotificationPushDeviceService notificationDevices;
     private final AdminAuthenticationAuditService adminAudit;
 
-    @Value("${app.user.oauth.success-url}")
-    private String successUrl;
+    private final SocialOAuthProperties oauthProperties;
 
     @Override
     public void onAuthenticationSuccess(
@@ -121,11 +119,11 @@ public class SocialLoginSuccessHandler implements AuthenticationSuccessHandler {
     }
 
     private String successRedirectUrl() {
-        UriComponentsBuilder url = UriComponentsBuilder.fromUriString(successUrl);
+        UriComponentsBuilder url = UriComponentsBuilder.fromUriString(oauthProperties.successUrl());
         String path = url.build().getPath();
         if (path == null || path.isEmpty() || "/".equals(path) || "/login".equals(path)) {
             return url.replacePath("/explore").build().toUriString();
         }
-        return successUrl;
+        return oauthProperties.successUrl();
     }
 }

@@ -3,17 +3,19 @@ package com.toadzip.backend.housing.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -27,15 +29,12 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultMatcher;
 
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.housing.domain.ComplexSort;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.dto.response.AgencyResponse;
@@ -49,13 +48,12 @@ import com.toadzip.backend.housing.dto.response.HousingTypeDetailResponse;
 import com.toadzip.backend.housing.dto.response.RepresentativeAnnouncementResponse;
 import com.toadzip.backend.housing.exception.HousingComplexNotFoundException;
 import com.toadzip.backend.housing.exception.InvalidComplexCursorException;
-import com.toadzip.backend.housing.exception.InvalidComplexRequestException;
 import com.toadzip.backend.housing.exception.InvalidMapBoundsException;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
 import com.toadzip.backend.housing.service.HousingComplexQueryService;
 
 @WebMvcTest(HousingComplexController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import(HousingComplexExceptionAdvice.class)
 class HousingComplexControllerTest {
 
     @Autowired
@@ -179,16 +177,7 @@ class HousingComplexControllerTest {
     }
 
     @Test
-    void 빈_enum_요소는_INVALID_REQUEST를_반환한다() throws Exception {
-        doThrow(new InvalidComplexRequestException())
-                .when(queryService)
-                .getComplexes(
-                        any(HousingComplexSearchRequest.class),
-                        eq(ComplexSort.LATEST_ANNOUNCEMENT),
-                        eq(null),
-                        eq(20)
-                );
-
+    void 빈_enum_요소는_field가_있는_VALIDATION_FAILED를_반환한다() throws Exception {
         mockMvc.perform(get("/api/v1/complexes")
                         .param("agencyCodes", "LH", "")
                         .param("southWestLat", "37.4")
@@ -196,20 +185,15 @@ class HousingComplexControllerTest {
                         .param("northEastLat", "37.6")
                         .param("northEastLng", "127.1"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-                .andExpect(jsonPath("$.message").value("단지 조회 요청값이 올바르지 않습니다."))
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("요청값이 올바르지 않습니다."))
                 .andExpect(jsonPath("$.traceId").isNotEmpty())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("agencyCodes[1]"))
+                .andExpect(jsonPath("$.errors[0].reason").value("목록 값은 비어 있을 수 없습니다."))
                 .andExpect(noInternalDetails());
 
-        ArgumentCaptor<HousingComplexSearchRequest> requestCaptor =
-                ArgumentCaptor.forClass(HousingComplexSearchRequest.class);
-        verify(queryService).getComplexes(
-                requestCaptor.capture(),
-                eq(ComplexSort.LATEST_ANNOUNCEMENT),
-                eq(null),
-                eq(20)
-        );
-        assertThat(requestCaptor.getValue().agencyCodes()).containsExactly(AgencyCode.LH, null);
+        verifyNoInteractions(queryService);
     }
 
     @Test
@@ -346,15 +330,7 @@ class HousingComplexControllerTest {
     }
 
     @Test
-    void size_51은_INVALID_REQUEST를_반환한다() throws Exception {
-        when(queryService.getComplexes(
-                any(HousingComplexSearchRequest.class),
-                eq(ComplexSort.LATEST_ANNOUNCEMENT),
-                eq(null),
-                eq(51)
-        ))
-                .thenThrow(new InvalidComplexRequestException());
-
+    void size_51은_field가_있는_VALIDATION_FAILED를_반환한다() throws Exception {
         mockMvc.perform(get("/api/v1/complexes")
                         .param("size", "51")
                         .param("southWestLat", "37.400000")
@@ -362,23 +338,20 @@ class HousingComplexControllerTest {
                         .param("northEastLat", "37.600000")
                         .param("northEastLng", "127.100000"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.keys()", containsInAnyOrder("code", "message", "traceId")))
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-                .andExpect(jsonPath("$.message").value("단지 조회 요청값이 올바르지 않습니다."))
+                .andExpect(jsonPath("$.keys()", containsInAnyOrder("code", "message", "traceId", "errors")))
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("요청값이 올바르지 않습니다."))
                 .andExpect(jsonPath("$.traceId").isNotEmpty())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("size"))
+                .andExpect(jsonPath("$.errors[0].reason").value("50 이하여야 합니다."))
                 .andExpect(noInternalDetails());
+
+        verifyNoInteractions(queryService);
     }
 
     @Test
-    void size_0은_INVALID_REQUEST를_반환한다() throws Exception {
-        when(queryService.getComplexes(
-                any(HousingComplexSearchRequest.class),
-                eq(ComplexSort.LATEST_ANNOUNCEMENT),
-                eq(null),
-                eq(0)
-        ))
-                .thenThrow(new InvalidComplexRequestException());
-
+    void size_0은_field가_있는_VALIDATION_FAILED를_반환한다() throws Exception {
         mockMvc.perform(get("/api/v1/complexes")
                         .param("size", "0")
                         .param("southWestLat", "37.400000")
@@ -386,11 +359,32 @@ class HousingComplexControllerTest {
                         .param("northEastLat", "37.600000")
                         .param("northEastLng", "127.100000"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.keys()", containsInAnyOrder("code", "message", "traceId")))
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
-                .andExpect(jsonPath("$.message").value("단지 조회 요청값이 올바르지 않습니다."))
+                .andExpect(jsonPath("$.keys()", containsInAnyOrder("code", "message", "traceId", "errors")))
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("요청값이 올바르지 않습니다."))
                 .andExpect(jsonPath("$.traceId").isNotEmpty())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("size"))
+                .andExpect(jsonPath("$.errors[0].reason").value("1 이상이어야 합니다."))
                 .andExpect(noInternalDetails());
+
+        verifyNoInteractions(queryService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 50})
+    void size_허용_끝값은_통과한다(int size) throws Exception {
+        mockMvc.perform(get("/api/v1/complexes")
+                        .param("size", String.valueOf(size))
+                        .param("southWestLat", "37.400000")
+                        .param("southWestLng", "126.800000")
+                        .param("northEastLat", "37.600000")
+                        .param("northEastLng", "127.100000"))
+                .andExpect(status().isOk());
+
+        verify(queryService).getComplexes(
+                any(HousingComplexSearchRequest.class), eq(ComplexSort.LATEST_ANNOUNCEMENT), eq(null), eq(size)
+        );
     }
 
     @Test
@@ -473,7 +467,7 @@ class HousingComplexControllerTest {
                 .andExpect(jsonPath("$.data.address.latitude").value(37.500000))
                 .andExpect(jsonPath("$.data.address.longitude").value(126.900000))
                 .andExpect(jsonPath("$.data.images[0]").value("https://example.com/complex.png"))
-                .andExpect(jsonPath("$.data.overviewImageUrl").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.overviewImageUrl").value(nullValue()))
                 .andExpect(jsonPath("$.data.housingTypes[0].keys()", containsInAnyOrder(
                         "housingTypeId",
                         "name",
@@ -573,7 +567,7 @@ class HousingComplexControllerTest {
                         new RepresentativeAnnouncementResponse(
                                 117L,
                                 "ORIGINAL",
-                                "APPLYING",
+                                ApplicationStatus.APPLYING,
                                 LocalDate.of(2026, 8, 27),
                                 0
                         )
@@ -634,7 +628,7 @@ class HousingComplexControllerTest {
                         201L,
                         "행복주택 모집 공고",
                         "ORIGINAL",
-                        "APPLYING",
+                        ApplicationStatus.APPLYING,
                         List.of("청년"),
                         LocalDate.of(2026, 8, 20),
                         LocalDate.of(2026, 8, 27),

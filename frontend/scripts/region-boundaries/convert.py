@@ -444,7 +444,7 @@ def main():
                                    'simplified': 'before local display adjustment', 'display': 'final published geometry',
                                    'displayAdjustment': 'audited local pair after general simplification; no later simplification'}}
     write_immutable(target / 'provenance.json', provenance)
-    index = args.output_root / 'frontend/src/public-housing/regions/regionBoundaryIndex.json'
+    index = args.output_root / 'frontend/src/housing/regionBoundaryIndex.json'
     # Index changes to point at new immutable snapshots on subsequent releases.
     index.parent.mkdir(parents=True, exist_ok=True)
     index.write_text(json.dumps({'version': VERSION, 'regions': entries, 'unavailable': unavailable,

@@ -20,6 +20,12 @@ log = logging.getLogger(__name__)
 
 BASE_URL = "https://api.anthropic.com/v1"
 MODEL = "claude-sonnet-5-5"
+EFFORT = "medium"
+# 추출 단계마다 쓰는 (모델, effort). 단계의 모델이나 effort를 바꾸면 대표 PDF로 그 단계의 정확도를 다시 잰다.
+# 공급은 금액을, 본문은 단지 주소를 Haiku가 더 놓쳐 Sonnet을 쓴다.
+# 신청자격도 Sonnet을 쓴다. Haiku는 effort가 low·medium이면 소득·총자산을 배제하고 자동차가액만 남긴 공고에서 자동차가액 요건을
+# 빠뜨렸고(빠진 요건은 경고 없이 판정을 넓힌다), high면 긴 공고에서 응답이 MAX_TOKENS에 잘리고 배제된 소득 기준을 요건으로 붙인 공고가 있었다.
+STAGE_MODELS = {"supply": (MODEL, EFFORT), "notice": (MODEL, EFFORT), "eligibility": (MODEL, EFFORT)}
 API_VERSION = "2026-10-21"
 MAX_TOKENS = 64000
 CONNECT_TIMEOUT = 10
@@ -35,10 +41,11 @@ class Reply:
 
 class Claude:
     def __init__(self, api_key: str, base_url: str = BASE_URL, transport: httpx.BaseTransport | None = None,
-                 effort: str = "medium"):
+                 effort: str = EFFORT, model: str = MODEL):
         if effort not in {"low", "medium", "high", "xhigh", "max"}:
             raise ValueError("지원하지 않는 Claude effort입니다.")
         self.effort = effort
+        self.model = model
         self.client = httpx.Client(
             base_url=base_url,
             headers={"x-api-key": api_key, "anthropic-version": API_VERSION},
@@ -63,7 +70,7 @@ class Claude:
 
     def call(self, content: str, deadline: float) -> Reply:
         body = {
-            "model": MODEL,
+            "model": self.model,
             "max_tokens": MAX_TOKENS,
             "output_config": {"effort": self.effort},
             "messages": [{"role": "user", "content": blocks(content)}],

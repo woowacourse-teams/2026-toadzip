@@ -16,6 +16,7 @@ import com.toadzip.backend.eligibility.domain.InputValue;
 import com.toadzip.backend.eligibility.domain.ProfileField;
 import com.toadzip.backend.eligibility.service.EligibilityRecheckWorker;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.util.ArrayList;
@@ -48,8 +49,8 @@ class EligibilityBatchQueryCountIntegrationTest extends EligibilityIntegrationSu
         }
         jdbc.update("INSERT INTO basic_comparison_profiles (user_id, version, profile) VALUES (?, 1, ?::jsonb)",
                 USER, json.writeValueAsString(new EligibilityProfile(FamilyDetailsState.NOT_STARTED, Map.of(
-                        ProfileField.BIRTH_DATE, InputValue.provided("1997-01-10"),
-                        ProfileField.FAMILY_TYPE, InputValue.provided("UNMARRIED")))));
+                        ProfileField.BIRTH_DATE, InputValue.provided(ProfileField.BIRTH_DATE, "1997-01-10"),
+                        ProfileField.FAMILY_TYPE, InputValue.provided(ProfileField.FAMILY_TYPE, "UNMARRIED")))));
         assertThat(worker.runOnce(EligibilityWork.Kind.PROFILE)).isTrue();
         statements(announcements.subList(0, 1));
 
@@ -103,7 +104,7 @@ class EligibilityBatchQueryCountIntegrationTest extends EligibilityIntegrationSu
                     });
         }
 
-        private static Object invoke(Object target, java.lang.reflect.Method method, Object[] args)
+        private static Object invoke(Object target, Method method, Object[] args)
                 throws Throwable {
             try {
                 return method.invoke(target, args);

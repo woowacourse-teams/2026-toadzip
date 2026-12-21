@@ -1,7 +1,7 @@
 package com.toadzip.backend.user.service;
 
-import com.toadzip.backend.admin.domain.AdminDataChange;
-import com.toadzip.backend.admin.repository.AdminDataChangeRepository;
+import com.toadzip.backend.datachange.domain.AdminDataChange;
+import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.user.domain.User;
 import com.toadzip.backend.user.exception.AdminRoleRevokedException;
 import com.toadzip.backend.user.exception.AdminUserNotFoundException;
@@ -9,13 +9,12 @@ import com.toadzip.backend.user.exception.SelfAdminRevokeException;
 import com.toadzip.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 관리자 화면에서 카카오·구글 회원의 관리자 권한을 주고 뺀다. 바뀐 경우에만 admin_data_changes에 남긴다.
- * actor는 다른 관리자 작업과 같이 소셜 회원 번호이다.
+ * 요청자는 소셜 회원 번호(actorId)로 받고, 변경 이력에는 다른 관리자 작업과 같이 그 번호를 문자열로 남긴다.
  */
 @Service
 @RequiredArgsConstructor
@@ -28,13 +27,13 @@ public class AdminUserRoleService {
     private final AdminDataChangeRepository changes;
 
     @Transactional
-    public void grant(long userId, String actor) {
+    public void grant(long userId, long actorId) {
         User user = lockedUser(userId);
         if (user.isAdmin()) {
             return;
         }
         user.grantAdmin();
-        changes.save(new AdminDataChange(RESOURCE, userId, "GRANT_ADMIN", actor,
+        changes.save(new AdminDataChange(RESOURCE, userId, "GRANT_ADMIN", Long.toString(actorId),
                 "{\"admin\":false}", "{\"admin\":true}"));
     }
 
@@ -43,8 +42,7 @@ public class AdminUserRoleService {
      * 자신이 아직 관리자인지 다시 확인해, 두 관리자가 동시에 서로의 권한을 빼 관리자가 모두 사라지는 일을 막는다.
      */
     @Transactional
-    public void revoke(long userId, Authentication actor) {
-        long actorId = Long.parseLong(actor.getName());
+    public void revoke(long userId, long actorId) {
         if (actorId == userId) {
             throw new SelfAdminRevokeException();
         }
@@ -63,7 +61,7 @@ public class AdminUserRoleService {
             return;
         }
         user.revokeAdmin();
-        changes.save(new AdminDataChange(RESOURCE, userId, "REVOKE_ADMIN", actor.getName(),
+        changes.save(new AdminDataChange(RESOURCE, userId, "REVOKE_ADMIN", Long.toString(actorId),
                 "{\"admin\":true}", "{\"admin\":false}"));
     }
 

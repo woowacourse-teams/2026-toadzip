@@ -2,11 +2,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { OperationsHome } from './OperationsHome'
-import { changeAutoRun, loadAutoRun, loadPdfReviews, loadAnnouncementOverview, loadCollectionOverview, loadComplexOverview, loadTasksOverview, loadUserOverview } from './api'
+import { loadAutoRun, loadPdfReviews, loadAnnouncementOverview, loadCollectionOverview, loadComplexOverview, loadTasksOverview, loadUserOverview } from './api'
 import { listFeedback } from '../feedback/api'
 import { listDeliveries } from '../notifications/deliveryApi'
 import { loadNotificationSubscriptions, loadNotificationTrend } from '../notifications/api'
-vi.mock('./api', () => ({ changeAutoRun: vi.fn(), loadAutoRun: vi.fn(), loadPdfReviews: vi.fn(), loadAnnouncementOverview: vi.fn(), loadCollectionOverview: vi.fn(), loadComplexOverview: vi.fn(), loadTasksOverview: vi.fn(), loadUserOverview: vi.fn() }))
+vi.mock('./api', () => ({ loadAutoRun: vi.fn(), loadPdfReviews: vi.fn(), loadAnnouncementOverview: vi.fn(), loadCollectionOverview: vi.fn(), loadComplexOverview: vi.fn(), loadTasksOverview: vi.fn(), loadUserOverview: vi.fn() }))
 vi.mock('../feedback/api', () => ({ listFeedback: vi.fn() }))
 vi.mock('../notifications/deliveryApi', () => ({ listDeliveries: vi.fn() }))
 vi.mock('../notifications/api', () => ({ loadNotificationSubscriptions: vi.fn(), loadNotificationTrend: vi.fn() }))
@@ -18,12 +18,11 @@ const userOverview = (days: number) => ({ total: 1842, newUsers: days === 7 ? 42
 const trend = (): Awaited<ReturnType<typeof loadNotificationTrend>> => ({ asOf, collectionStartedAt: '2026-08-01T00:00:00Z', days: Array.from({ length: 90 }, (_, i) => ({
   day: new Date(Date.UTC(2026, 10, 7 - 90 + 1 + i)).toISOString().slice(0, 10), activations: i >= 83 ? 3 : 1, cancellations: 0,
 })) })
-const autoRun = { enabled: false, updatedBy: null, updatedAt: null, publicationMode: 'APPLY' as const, notExtracted: 85, inFlight: 0, maxInFlight: 2, asOf }
 function show() { return render(<MemoryRouter><OperationsHome /></MemoryRouter>) }
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(loadAutoRun).mockResolvedValue({ enabled: true, updatedBy: null, updatedAt: null, publicationMode: 'APPLY', notExtracted: 85, inFlight: 0, maxInFlight: 2, asOf })
   vi.mocked(loadPdfReviews).mockResolvedValue({ items: [], nextBefore: null })
-  vi.mocked(loadAutoRun).mockResolvedValue(autoRun)
   vi.mocked(loadComplexOverview).mockResolvedValue(complex)
   vi.mocked(loadAnnouncementOverview).mockResolvedValue({ statuses: { BEFORE_APPLICATION: 24, APPLYING: 38, CLOSED: 3071, CONDITIONAL: 5, CANCELLED: 5, UNKNOWN: 13 }, attention: 21, reasons: { SCHEDULE_MISSING: 13, SUPPLY_MISSING: 8, UNCONFIRMED: 5 }, asOf })
   vi.mocked(loadCollectionOverview).mockResolvedValue({ sources: [
@@ -32,7 +31,7 @@ beforeEach(() => {
     { agency: 'GH', lastSuccessAt: asOf, latestStartedAt: asOf, latestStatus: 'COMPLETED' },
   ], asOf })
   vi.mocked(loadUserOverview).mockImplementation(async days => userOverview(days))
-  vi.mocked(loadTasksOverview).mockResolvedValue({ stages: { PDF_MISSING: 1, NOT_EXTRACTED: 46, EXTRACTING: 2, EXTRACTION_FAILED: 3, REVIEW_PENDING: 4, CONFIRMED: 8, RECHECK_REQUIRED: 0 },
+  vi.mocked(loadTasksOverview).mockResolvedValue({ stages: { PDF_MISSING: 1, NOT_EXTRACTED: 46, EXTRACTING: 2, EXTRACTION_FAILED: 3, REVIEW_PENDING: 4, CONFIRMED: 8 },
     queue: { waiting: 2, running: 1, oldestWaitSeconds: 754, recentFailed: 5 }, unresolvedFailures: 7, asOf })
   vi.mocked(listFeedback).mockResolvedValue(page)
   vi.mocked(listDeliveries).mockImplementation(async params => ({ ...page, totalElements: params.get('status') === 'FAILED' ? 2 : 4 }))
@@ -42,7 +41,7 @@ beforeEach(() => {
 it('네 패널의 집계와 기존 관리 페이지의 지원 필터를 연결한다', async () => {
   show()
   await waitFor(() => expect(screen.getByLabelText('전체 단지 건수')).toHaveTextContent('8,427'))
-  for (const name of ['단지', '공고', '유저', '알림']) expect(screen.getByRole('region', { name })).toBeInTheDocument()
+  for (const name of ['단지', '공고', '회원', '알림']) expect(screen.getByRole('region', { name })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: /재검토 7/ })).toHaveAttribute('href', '/admin/complexes?review=true')
   expect(screen.getByRole('link', { name: /LH 6,831/ })).toHaveAttribute('href', '/admin/complexes?provider=LH')
   expect(screen.getByRole('link', { name: /미확정 5/ })).toHaveAttribute('href', '/admin/announcements?attention=UNCONFIRMED')
@@ -52,6 +51,14 @@ it('네 패널의 집계와 기존 관리 페이지의 지원 필터를 연결�
   expect(screen.getByRole('link', { name: /모집중/ })).toHaveAttribute('href', '/admin/complexes?recruiting=true')
   expect(screen.queryByText(/카카오톡/)).not.toBeInTheDocument()
 })
+it('운영 홈에는 자동 수집·추출 토글만 두고 새로고침하면 최신 상태를 표시한다', async () => {
+  show()
+  expect(await screen.findByRole('switch', { name: '자동 수집·추출' })).toBeChecked()
+  expect(screen.queryByText('공개 방식')).not.toBeInTheDocument()
+  vi.mocked(loadAutoRun).mockResolvedValueOnce({ enabled: false, updatedBy: null, updatedAt: null, publicationMode: 'OFF', notExtracted: 0, inFlight: 0, maxInFlight: 2, asOf })
+  fireEvent.click(screen.getByRole('button', { name: '현황 새로고침' }))
+  expect(await screen.findByRole('switch', { name: '자동 수집·추출' })).not.toBeChecked()
+})
 it('처리할 일은 마감 전 공고 단계별 수를 같은 범위의 공고 목록 필터로 연결하고 AI 큐와 미해결 실패를 보인다', async () => {
   show()
   const tasks = screen.getByRole('region', { name: '처리할 일' })
@@ -60,12 +67,22 @@ it('처리할 일은 마감 전 공고 단계별 수를 같은 범위의 공고 
   expect(stages.getByRole('link', { name: '추출 실패 3' })).toHaveAttribute('href', '/admin/announcements?applicationStatus=OPEN&stage=EXTRACTION_FAILED')
   expect(stages.getByRole('link', { name: '검토 대기 4' })).toHaveAttribute('data-action', 'true')
   expect(stages.getByRole('link', { name: '추출 전 46' })).not.toHaveAttribute('data-action')
-  expect(stages.getAllByRole('link')).toHaveLength(7)
-  expect(within(tasks).getByText('AI 추출 대기').parentElement).toHaveTextContent('처리 중 1 · 가장 오래 기다림 12분 · 최근 24시간 실패 5')
+  expect(stages.getAllByRole('link')).toHaveLength(6)
+  expect(within(tasks).getByText('AI 추출 대기').parentElement).toHaveTextContent('처리 중 1 · 최장 대기 12분 · 최근 24시간 실패 5')
   expect(within(tasks).getByRole('link', { name: '미해결 공고 문제 7' })).toHaveAttribute('href', '/admin/failures?domain=announcement&category=all')
   expect(within(tasks).getByRole('link', { name: '단지 문제 보기' })).toHaveAttribute('href', '/admin/failures?domain=complex&category=all')
-  expect(within(tasks).queryByRole('region', { name: '자동 수집·추출' })).not.toBeInTheDocument()
+  expect(within(tasks).queryByRole('switch')).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: /확인 필요 21/ })).toHaveAttribute('href', '/admin/announcements?attention=ANY')
+})
+it('처리할 공고가 없는 단계는 강조하지 않고 목록 링크를 유지한다', async () => {
+  vi.mocked(loadTasksOverview).mockResolvedValueOnce({
+    stages: { PDF_MISSING: 0, NOT_EXTRACTED: 0, EXTRACTING: 0, EXTRACTION_FAILED: 0, REVIEW_PENDING: 0, CONFIRMED: 10 },
+    queue: { waiting: 0, running: 0, oldestWaitSeconds: null, recentFailed: 0 }, unresolvedFailures: 0, asOf,
+  })
+  show()
+  const failed = await screen.findByRole('link', { name: '추출 실패 0' })
+  expect(failed).not.toHaveAttribute('data-action')
+  expect(failed).toHaveAttribute('href', '/admin/announcements?applicationStatus=OPEN&stage=EXTRACTION_FAILED')
 })
 it('처리할 일 조회가 실패하면 0건 대신 조회 실패를 보이고 다른 패널은 그대로 둔다', async () => {
   vi.mocked(loadTasksOverview).mockRejectedValueOnce(new Error('연결 실패'))
@@ -126,6 +143,15 @@ it('최근 실패와 마지막 성공, 성공 이력이 없는 기관을 구분�
   expect(within(table).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual(['LH', 'SH', 'GH'].map(agency => [agency, '/admin/ingest/announcements']))
 })
 
+it('검수함 조회 실패는 재시도할 수 있고 재조회 결과가 비었을 때만 검수함을 숨긴다', async () => {
+  vi.mocked(loadPdfReviews).mockRejectedValueOnce(new Error('연결 실패'))
+  show()
+  const queue = screen.getByRole('region', { name: '자동 보정 검수함' })
+  expect(await within(queue).findByRole('alert')).toHaveTextContent('연결 실패')
+  fireEvent.click(within(queue).getByRole('button', { name: '다시 불러오기' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: '자동 보정 검수함' })).not.toBeInTheDocument())
+})
+
 it('자동 보정 검수함은 공고마다 제목·보류 사유 건수 한 줄로 PDF 보정 화면에 연결하고 사유 내용과 내부 경로는 보이지 않는다', async () => {
   vi.mocked(loadPdfReviews).mockResolvedValue({ items: [
     { jobId: 57, announcementId: 43, name: '국민임대 입주자모집', reason: 'complexes[0] 3쪽 공급호수 합계 불일치\n\ncells[].convertedDeposit 근거 쪽수 없음\n', eligibilityOnly: true },
@@ -145,66 +171,21 @@ it('자동 보정 검수함은 공고마다 제목·보류 사유 건수 한 줄
   expect(queue).not.toHaveTextContent(/complexes|cells|convertedDeposit|winnerAnnouncementDate|공급호수|근거 쪽수/)
 })
 
-it('자동 수집·추출을 켤 때 유료로 추출될 추출 전 공고 수와 동시 처리 수를 확인 창으로 묻고, 취소하면 바꾸지 않는다', async () => {
-  const confirm = vi.spyOn(window, 'confirm')
-  show()
-  const card = screen.getByRole('region', { name: '자동 수집·추출' })
-  expect(await within(card).findByText('꺼짐')).toBeVisible()
-  expect(card).toHaveTextContent('맞으면 자동 공개')
-  expect(card).toHaveTextContent('최대 85건')
-  expect(card).toHaveTextContent('관리자가 바꾼 적 없음')
-  fireEvent.click(within(card).getByRole('switch', { name: '자동 수집·추출' }))
-  const dialog = screen.getByRole('dialog', { name: '자동 수집·추출을 켤까요?' })
-  expect(dialog).toHaveTextContent('LH·SH·GH 공고를 서버가 스스로 수집하고, 마감 전 추출 전 공고 최대 85건이 차례로 유료 추출됩니다(동시 2건).')
-  expect(changeAutoRun).not.toHaveBeenCalled()
-  fireEvent.click(within(dialog).getByRole('button', { name: '취소' }))
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: '자동 수집·추출을 켤까요?' })).not.toBeInTheDocument())
-  expect(changeAutoRun).not.toHaveBeenCalled()
-  expect(within(card).getByText('꺼짐')).toBeVisible()
-  expect(confirm).not.toHaveBeenCalled()
-  confirm.mockRestore()
-})
-it('켜기는 확인 창에서 실행을 눌러야 바뀌고 바꾼 사람을 보이며, 끌 때는 묻지 않는다', async () => {
-  vi.mocked(changeAutoRun).mockResolvedValueOnce({ ...autoRun, enabled: true, updatedBy: 'admin-7', updatedAt: asOf, inFlight: 2, notExtracted: 83 })
-    .mockResolvedValueOnce({ ...autoRun, updatedBy: 'admin-7', updatedAt: asOf })
-  show()
-  const card = screen.getByRole('region', { name: '자동 수집·추출' })
-  fireEvent.click(await within(card).findByRole('switch', { name: '자동 수집·추출' }))
-  fireEvent.click(within(screen.getByRole('dialog', { name: '자동 수집·추출을 켤까요?' })).getByRole('button', { name: '켜기' }))
-  expect(await within(card).findByText('켜짐')).toBeVisible()
-  expect(changeAutoRun).toHaveBeenCalledWith(true)
-  expect(card).toHaveTextContent('마지막 변경 admin-7')
-  expect(card).toHaveTextContent('2 / 동시 2건')
-  fireEvent.click(within(card).getByRole('switch', { name: '자동 수집·추출' }))
-  expect(screen.queryByRole('dialog', { name: /자동 수집·추출/ })).not.toBeInTheDocument()
-  expect(await within(card).findByText('꺼짐')).toBeVisible()
-  expect(changeAutoRun).toHaveBeenLastCalledWith(false)
-})
-it('자동 수집·추출을 바꾸지 못하면 이전 상태를 그대로 두고 실패를 알린다', async () => {
-  vi.mocked(changeAutoRun).mockRejectedValueOnce(new Error('로그인 상태를 확인해 주세요.'))
-  show()
-  const card = screen.getByRole('region', { name: '자동 수집·추출' })
-  fireEvent.click(await within(card).findByRole('switch', { name: '자동 수집·추출' }))
-  fireEvent.click(within(screen.getByRole('dialog', { name: '자동 수집·추출을 켤까요?' })).getByRole('button', { name: '켜기' }))
-  expect(await within(card).findByRole('alert')).toHaveTextContent('변경 실패: 로그인 상태를 확인해 주세요.')
-  expect(within(card).getByText('꺼짐')).toBeVisible()
-  expect(within(card).getByRole('switch', { name: '자동 수집·추출' })).toBeEnabled()
-})
 it('새로고침은 현황 요약을 다시 불러온다', async () => {
   show()
   await waitFor(() => expect(screen.getByLabelText('전체 단지 건수')).toHaveTextContent('8,427'))
   const calls = vi.mocked(loadComplexOverview).mock.calls.length
   fireEvent.click(screen.getByRole('button', { name: '현황 새로고침' }))
   await waitFor(() => expect(vi.mocked(loadComplexOverview).mock.calls.length).toBe(calls + 1))
-  expect(screen.getByRole('button', { name: '현황 새로고침' })).toHaveTextContent('새로고침')
+  expect(screen.getByRole('button', { name: '현황 새로고침' })).toHaveAttribute('title', '새로고침')
 })
-it('숫자 기준 버튼 하나가 항목별 집계 기준을 한 대화상자에 목록으로 열고 닫기로 닫는다', async () => {
+it('집계 기준 버튼 하나가 항목별 집계 기준을 한 대화상자에 목록으로 열고 닫기로 닫는다', async () => {
   show()
   expect(screen.getAllByRole('button', { name: /기준/ })).toHaveLength(1)
-  fireEvent.click(screen.getByRole('button', { name: '숫자 기준' }))
-  const dialog = screen.getByRole('dialog', { name: '숫자 기준' })
+  fireEvent.click(screen.getByRole('button', { name: '집계 기준' }))
+  const dialog = screen.getByRole('dialog', { name: '집계 기준' })
   expect(dialog).toHaveAttribute('open')
-  expect(within(dialog).getAllByRole('term').map(term => term.textContent)).toEqual(['기간 적용', '처리할 일', '단지 집계', '공고 집계', '확인 필요', '유저 집계', '알림 집계', '연결 기준'])
+  expect(within(dialog).getAllByRole('term').map(term => term.textContent)).toEqual(['기간 적용', '처리할 일', '단지 집계', '공고 집계', '확인 필요', '회원 집계', '알림 집계', '연결 기준'])
   expect(dialog).toHaveTextContent('좌표 미확인은 위도 또는 경도가 없는 단지')
   fireEvent.click(within(dialog).getByRole('button', { name: '도움말 닫기' }))
   expect(dialog).not.toHaveAttribute('open')

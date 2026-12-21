@@ -6,6 +6,9 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.toadzip.backend.global.config.IntegrationTestConfiguration;
+import com.toadzip.backend.global.config.TestClock;
+import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.collection.domain.ExternalDataSource;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures;
 import com.toadzip.backend.ingest.collection.fixture.GhAnnouncementFixtures.Row;
@@ -13,10 +16,14 @@ import com.toadzip.backend.ingest.failure.domain.ExternalDataFailureStatus;
 import com.toadzip.backend.ingest.failure.repository.ExternalDataCollectionFailureRepository;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementSourceRepository;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
@@ -27,10 +34,13 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-/** 실제 GH 외부 저장소 빈을 거쳐, 보낼 수 없는 주택형 상세 요청 하나가 수집 단계를 멈추지 않는지 본다. */
+/**
+ * 실제 GH 외부 저장소 빈을 거쳐, 보낼 수 없는 주택형 상세 요청 하나가 수집 단계를 멈추지 않는지 본다. 공용 통합 테스트 구성은 외부 저장소를
+ * 대역으로 바꾸므로 이 테스트는 따로 띄운다.
+ */
 @ExtendWith(IngestExecutionExtension.class)
-@Import(GhAnnouncementCollectionIntegrationTest.ClockConfiguration.class)
-@SpringBootTest(properties = {"ingest.gh.request-interval=0s", "ingest.gh.lookback-days=0"})
+@Import(IntegrationTestConfiguration.class)
+@SpringBootTest
 @ActiveProfiles("test")
 class GhHousingTypeDetailRejectionIntegrationTest {
 
@@ -41,8 +51,8 @@ class GhHousingTypeDetailRejectionIntegrationTest {
     @TestBean(name = "ghAnnouncementRestClient")
     private RestClient ghAnnouncementRestClient;
 
-    @Autowired
-    private GhAnnouncementCollectionService service;
+    @Autowired private TestClock clock;
+    @Autowired @Qualifier("ghAnnouncementCollection") private BoardAnnouncementCollection service;
     @Autowired
     private GhAnnouncementSourceRepository sources;
     @Autowired
@@ -60,6 +70,11 @@ class GhHousingTypeDetailRejectionIntegrationTest {
         jdbc.sql("DELETE FROM pending_collection_targets").update();
         sources.deleteAll();
         failures.deleteAll();
+    }
+
+    @BeforeEach
+    void setUp() {
+        clock.fixAt(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC);
     }
 
     @Test

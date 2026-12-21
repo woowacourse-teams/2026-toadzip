@@ -2,41 +2,41 @@ package com.toadzip.backend.search.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
+import com.toadzip.backend.announcement.complex.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementComplex;
-import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
-import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
-import com.toadzip.backend.announcement.domain.ApplicationScheduleState;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
+import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
-import com.toadzip.backend.announcement.domain.ScheduleType;
-import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.announcement.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.search.domain.SearchMatch;
+import com.toadzip.backend.search.domain.SearchSourceItem;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
-import java.util.List;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
-@Import(InternalSearchRepository.class)
+@JpaSliceTest
 class InternalSearchRepositoryTest {
 
     @Autowired
@@ -44,6 +44,12 @@ class InternalSearchRepositoryTest {
 
     @Autowired
     private InternalSearchRepository repository;
+
+    @BeforeEach
+    void setUp() {
+        // 공용 컨텍스트에서는 다른 테스트가 커밋한 행이 남아 결과에 섞이므로, 테스트 트랜잭션 안에서 비우고 끝나면 롤백한다.
+        entityManager.createNativeQuery("TRUNCATE announcements, housing_complexes CASCADE").executeUpdate();
+    }
 
     @Test
     void 모든_단어를_포함하는_최신_정정과_취소_공고만_검색한다() {
@@ -73,14 +79,40 @@ class InternalSearchRepositoryTest {
         assertThat(repository.countAnnouncements(condition("서울 없는단어", Set.of()))).isZero();
         assertThat(results).extracting(SearchSourceItem::id)
                 .containsExactlyInAnyOrder(correction.getId().toString(), cancellation.getId().toString());
-        assertThat(results).filteredOn(result -> "CANCELLED".equals(result.applicationStatus()))
+        assertThat(results).filteredOn(result -> result.applicationStatus() == ApplicationStatus.CANCELLED)
                 .singleElement()
                 .extracting(SearchSourceItem::applicationStatus)
-                .isEqualTo("CANCELLED");
+                .isEqualTo(ApplicationStatus.CANCELLED);
         assertThat(results).allSatisfy(result -> {
             assertThat(result.latitude()).isEqualByComparingTo("37.5");
             assertThat(result.longitude()).isEqualByComparingTo("126.9");
         });
+    }
+
+    @Test
+    void 수집하는_기관은_기관_이름으로_그_기관의_공고를_찾는다() {
+        HousingComplex complex = persistComplex("기관 검색 단지", "37.5", "126.9");
+        Map<AgencyCode, Announcement> announcements = new EnumMap<>(AgencyCode.class);
+        for (AgencyCode agency : AgencyCode.collected()) {
+            Announcement announcement = AnnouncementFixture.announcement()
+                    .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-agency-" + agency.name())
+                    .provider(agency)
+                    .name("기관 검색 공고")
+                    .supplyType(RentalType.HAPPY_HOUSING)
+                    .postedDate(LocalDate.of(2026, 8, 1))
+                    .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 20))
+                    .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                    .originalUrl("https://example.com/agency-" + agency.name())
+                    .build();
+            entityManager.persist(announcement);
+            persistSupplyRow(announcement, complex);
+            announcements.put(agency, announcement);
+        }
+        entityManager.flush();
+
+        assertThat(announcements).isNotEmpty().allSatisfy((agency, announcement) ->
+                assertThat(repository.findAnnouncements(condition(agency.displayName(), Set.of()), 20))
+                        .extracting(SearchSourceItem::id).containsExactly(announcement.getId().toString()));
     }
 
     @Test
@@ -90,12 +122,12 @@ class InternalSearchRepositoryTest {
         persistSupplyRow(original, complex);
         Announcement correction = persistAnnouncement(original, "CORRECTION", "서울 대기 정정공고", "correction");
         persistSupplyRow(correction, complex);
-        Announcement unconfirmed = Announcement.createUnconfirmed("SH:1", "서울 대기 SH 공고", AgencyCode.SH,
+        Announcement unconfirmed = AnnouncementFixture.unconfirmed("SH:1", "서울 대기 SH 공고", AgencyCode.SH,
                 LocalDate.of(2026, 8, 1), "https://example.com/sh/1");
         entityManager.persist(unconfirmed);
         persistSupplyRow(unconfirmed, complex);
         entityManager.flush();
-        entityManager.createNativeQuery("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = :id")
+        entityManager.createNativeQuery("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = :id")
                 .setParameter("id", correction.getId()).executeUpdate();
 
         var results = repository.findAnnouncements(condition("서울 대기", Set.of()), 20);
@@ -105,11 +137,11 @@ class InternalSearchRepositoryTest {
     }
 
     @Test
-    void 공고의_단지는_공고_단지_연결로_정해_공급행_없는_공고도_단지를_갖고_행을_모두_제외한_단지는_빠진다() {
+    void 확정_전_공고의_단지는_준비_단지_연결로_정하고_확정한_공고는_공급행을_모두_제외한_단지가_빠진다() {
         HousingComplex linkedOnly = persistComplex("연결만 있는 단지", "35.1", "129.0");
         Announcement withoutRows = persistAnnouncement(null, "ORIGINAL", "연결규칙 공급행없음", "links-no-rows");
-        AnnouncementComplex link = AnnouncementComplex.observe(withoutRows, "공고문 단지", null, null);
-        link.linkByAdmin(linkedOnly, "admin", Instant.parse("2026-08-01T00:00:00Z"));
+        AgencyComplex link = AgencyComplex.observe(withoutRows, "공고문 단지", null, null);
+        link.linkBySource(linkedOnly, ComplexLinkMethod.AUTO, "refiner", Instant.parse("2026-08-01T00:00:00Z"));
         entityManager.persist(link);
         HousingComplex excluded = persistComplex("제외된 단지", "36.1", "127.1");
         HousingComplex kept = persistComplex("남는 단지", "36.2", "127.2");
@@ -190,7 +222,7 @@ class InternalSearchRepositoryTest {
         Announcement announcement = persistAnnouncement(null, "ORIGINAL", "서울 행복 조건부", "conditional");
         persistSupplyRow(announcement, complex);
         LocalDate today = LocalDate.of(2026, 9, 1);
-        announcement.confirmApplicationPeriod(today, today);
+        announcement.confirmApplicationPeriod(today, today, Instant.now());
         entityManager.persist(AnnouncementApplicationSchedule.verified(announcement, complex, "후순위",
                 ApplicationScheduleState.CONDITIONAL, "선순위 결과에 따라 진행", today, today, null, null,
                 "https://apply.lh.or.kr/notice.pdf", 6));
@@ -198,7 +230,7 @@ class InternalSearchRepositoryTest {
 
         var conditional = condition("서울 행복", Set.of(ApplicationStatus.CONDITIONAL));
         assertThat(repository.findAnnouncements(conditional, 20)).singleElement()
-                .extracting(SearchSourceItem::applicationStatus).isEqualTo("CONDITIONAL");
+                .extracting(SearchSourceItem::applicationStatus).isEqualTo(ApplicationStatus.CONDITIONAL);
         assertThat(repository.countAnnouncements(conditional)).isEqualTo(1);
         assertThat(repository.findComplexes(conditional, 20)).singleElement()
                 .extracting(SearchSourceItem::id).isEqualTo(complex.getId().toString());
@@ -246,24 +278,16 @@ class InternalSearchRepositoryTest {
 
     private Announcement persistAnnouncement(String name, String suffix, LocalDate postedDate,
             LocalDate applicationEndDate, LocalDate winnerAnnouncementDate) {
-        Announcement announcement = Announcement.create(
-                "source-" + suffix,
-                null,
-                null,
-                name,
-                "ORIGINAL",
-                "행복주택",
-                "신규모집",
-                "LH",
-                postedDate,
-                applicationEndDate.minusDays(5),
-                applicationEndDate,
-                winnerAnnouncementDate,
-                "https://example.com/" + suffix,
-                null,
-                0,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, null, null))
-        );
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
+                .name(name)
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(postedDate)
+                .applicationPeriod(applicationEndDate.minusDays(5), applicationEndDate)
+                .winnerAnnouncementDate(winnerAnnouncementDate)
+                .originalUrl("https://example.com/" + suffix)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, null, null)))
+                .build();
         entityManager.persist(announcement);
         return announcement;
     }
@@ -282,7 +306,7 @@ class InternalSearchRepositoryTest {
         HousingComplex complex = HousingComplex.create(
                 name,
                 "source-" + name,
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         "1114010100100010000",
@@ -293,7 +317,7 @@ class InternalSearchRepositoryTest {
                         new BigDecimal(longitude)
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 1, 1),
                 null,
                 null,
@@ -313,24 +337,18 @@ class InternalSearchRepositoryTest {
             String name,
             String suffix
     ) {
-        Announcement announcement = Announcement.create(
-                "source-" + suffix,
-                previous == null ? null : previous.getSourceAnnouncementIdentifier(),
-                previous,
-                name,
-                status,
-                "행복주택",
-                "신규모집",
-                "LH",
-                LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 10),
-                LocalDate.of(2026, 8, 20),
-                LocalDate.of(2026, 9, 1),
-                "https://example.com/" + suffix,
-                null,
-                0,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, null, null))
-        );
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
+                .revisionOf(previous, previous == null ? null : previous.getSourceAnnouncementIdentifier(),
+                        AnnouncementPublicationType.fromStoredValue(status))
+                .name(name)
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(LocalDate.of(2026, 8, 1))
+                .applicationPeriod(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 8, 20))
+                .winnerAnnouncementDate(LocalDate.of(2026, 9, 1))
+                .originalUrl("https://example.com/" + suffix)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, null, null)))
+                .build();
         entityManager.persist(announcement);
         return announcement;
     }

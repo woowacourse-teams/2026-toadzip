@@ -1,0 +1,22 @@
+package com.toadzip.backend.correction.apply.controller;
+
+import com.toadzip.backend.correction.apply.dto.AnnouncementSupplyMatching.HousingTypeOption;
+import com.toadzip.backend.correction.apply.service.AnnouncementSupplyCandidateService;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/admin/ingest/announcement-supply-matches")
+public class AnnouncementSupplyMatchingController {
+    private final AnnouncementSupplyCandidateService candidates;
+
+    @GetMapping("/complexes/{complexId}/housing-types")
+    public List<HousingTypeOption> types(@PathVariable long complexId) {
+        return candidates.housingTypes(complexId);
+    }
+}

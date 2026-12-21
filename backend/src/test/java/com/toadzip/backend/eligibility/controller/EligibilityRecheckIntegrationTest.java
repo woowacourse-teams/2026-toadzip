@@ -13,8 +13,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
+import com.toadzip.backend.announcement.schedule.dto.VerifiedApplicationSchedulesRequest;
+import com.toadzip.backend.announcement.schedule.dto.VerifiedApplicationSchedulesRequest.Schedule;
+import com.toadzip.backend.announcement.schedule.service.VerifiedApplicationScheduleService;
 import com.toadzip.backend.eligibility.BasicComparisonFixtures;
 import com.toadzip.backend.eligibility.EligibilityFixtures;
+import com.toadzip.backend.eligibility.domain.EligibilityAvailability;
 import com.toadzip.backend.eligibility.domain.EligibilityContent;
 import com.toadzip.backend.eligibility.domain.EligibilityProfile;
 import com.toadzip.backend.eligibility.domain.EligibilityDecision.Status;
@@ -35,7 +40,9 @@ import com.toadzip.backend.eligibility.service.EligibilityRecheckWorker;
 import com.toadzip.backend.eligibility.service.EligibilitySnapshotService;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -52,6 +59,8 @@ class EligibilityRecheckIntegrationTest extends EligibilityIntegrationSupport {
     @Autowired EligibilityResultRepository results;
     @Autowired EligibilityWorkRepository jobs;
     @Autowired ApplicationContext context;
+    @Autowired EligibilityAnnouncementRepository announcements;
+    @Autowired VerifiedApplicationScheduleService scheduleService;
 
     @Test
     void 새_지원가능_안내는_회원별로_격리하고_확인처리에_CSRF를_요구한다() throws Exception {
@@ -201,8 +210,6 @@ class EligibilityRecheckIntegrationTest extends EligibilityIntegrationSupport {
         assertThat(state.observedBasis()).isEqualTo(snapshots.basis(USER, notice).noticeKey());
         var futureClock = Clock.fixed(Instant.parse("2026-11-01T05:00:00Z"),
                 ZoneOffset.UTC);
-        var announcements = context.getBean(
-                EligibilityAnnouncementRepository.class);
         var futureSnapshots = new EligibilitySnapshotService(announcements,
                 context.getBean(EligibilityProfileRepository.class),
                 context.getBean(EligibilityReferenceRepository.class),
@@ -235,7 +242,8 @@ class EligibilityRecheckIntegrationTest extends EligibilityIntegrationSupport {
                 .andExpect(jsonPath("$.data.result").doesNotExist());
         discoveries().andExpect(jsonPath("$.data.items.length()").value(0));
         assertThat(worker.runOnce(NOTICE)).isTrue();
-        assertThat(results.find(USER, notice).orElseThrow().basis().availability()).isEqualTo("CANCELLED");
+        assertThat(results.find(USER, notice).orElseThrow().basis().availability())
+                .isEqualTo(EligibilityAvailability.CANCELLED);
         assertThat(results.discovery(USER, notice)).isEmpty();
     }
 
@@ -284,9 +292,9 @@ class EligibilityRecheckIntegrationTest extends EligibilityIntegrationSupport {
         var profile = new EligibilityProfile(
                 FamilyDetailsState.NOT_STARTED, Map.of(
                         ProfileField.BIRTH_DATE,
-                        InputValue.provided("1997-01-10"),
+                        InputValue.provided(ProfileField.BIRTH_DATE, "1997-01-10"),
                         ProfileField.FAMILY_TYPE,
-                        InputValue.provided("UNMARRIED")));
+                        InputValue.provided(ProfileField.FAMILY_TYPE, "UNMARRIED")));
         mvc.perform(put("/api/v2/me/eligibility-profile").with(user(Long.toString(USER)).roles("USER"))
                         .with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(new SaveProfile(0L, 3, profile))))
@@ -303,6 +311,31 @@ class EligibilityRecheckIntegrationTest extends EligibilityIntegrationSupport {
         detail(notice).andExpect(jsonPath("$.data.result.status").value("ELIGIBLE"))
                 .andExpect(jsonPath("$.data.result.options[0].recruitmentStatus").value("CANCELLED"))
                 .andExpect(jsonPath("$.data.eligibleOptionIdsInRegion[0]").value("giheung-youth"));
+    }
+
+    @Test
+    void 정보저장_재판정은_접수가_끝나지_않은_공고만_대상으로_삼는다() {
+        LocalDate today = LocalDate.of(2026, 10, 28);
+        long applying = announcement();
+        long before = announcementWithPeriod("2026-10-29", "2026-11-05");
+        long conditional = announcement();
+        scheduleService.replace(conditional, new VerifiedApplicationSchedulesRequest(List.of(
+                new Schedule(null, "순위 확인", ApplicationScheduleState.CONDITIONAL, "선순위 접수 결과에 따라 진행",
+                        today.minusDays(1), today.plusDays(1), null, null, "https://apply.lh.or.kr/notice.pdf", 6))));
+        announcementWithPeriod("2026-10-01", "2026-10-27");
+        long cancelled = announcement();
+        jdbc.update("UPDATE announcements SET status = 'CANCELLATION' WHERE id = ?", cancelled);
+        entities.flush();
+
+        assertThat(announcements.eligibleRootsAfter(applying - 1, today, 100))
+                .containsExactly(applying, before, conditional);
+    }
+
+    private long announcementWithPeriod(String startDate, String endDate) {
+        long id = announcement();
+        jdbc.update("UPDATE announcements SET application_start_date = ?::date, application_end_date = ?::date"
+                + " WHERE id = ?", startDate, endDate, id);
+        return id;
     }
 
     private long notice() throws Exception {
@@ -322,6 +355,28 @@ class EligibilityRecheckIntegrationTest extends EligibilityIntegrationSupport {
     private ResultActions detail(long notice) throws Exception {
         return mvc.perform(get("/api/v2/announcements/" + notice + "/eligibility")
                 .with(user(Long.toString(USER)).roles("USER"))).andExpect(status().isOk());
+    }
+
+    @Test
+    void 새_지원가능_안내_조회의_커서와_개수_범위를_field가_있는_VALIDATION_FAILED로_검증한다() throws Exception {
+        String[][] rejected = {
+                {"limit", "0", "1 이상이어야 합니다."}, {"limit", "101", "100 이하여야 합니다."},
+                {"afterAnnouncementId", "-1", "0 이상이어야 합니다."}
+        };
+        for (String[] each : rejected) {
+            mvc.perform(get("/api/v2/eligibility/discoveries").param(each[0], each[1])
+                            .with(user(Long.toString(USER)).roles("USER")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors.length()").value(1))
+                    .andExpect(jsonPath("$.errors[0].field").value(each[0]))
+                    .andExpect(jsonPath("$.errors[0].reason").value(each[2]));
+        }
+        for (String[] accepted : new String[][] {{"limit", "1"}, {"limit", "100"}, {"afterAnnouncementId", "0"}}) {
+            mvc.perform(get("/api/v2/eligibility/discoveries").param(accepted[0], accepted[1])
+                            .with(user(Long.toString(USER)).roles("USER")))
+                    .andExpect(status().isOk());
+        }
     }
 
     private ResultActions discoveries() throws Exception {

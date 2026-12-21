@@ -1,6 +1,6 @@
 package com.toadzip.backend.user.repository;
 
-import com.toadzip.backend.admin.dto.AdminPage;
+import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.user.dto.AdminUserProvider;
 import com.toadzip.backend.user.dto.AdminUserSummary;
 import java.sql.ResultSet;

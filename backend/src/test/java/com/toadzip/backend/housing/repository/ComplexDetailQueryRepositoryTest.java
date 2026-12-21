@@ -5,14 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
+import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
-import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.announcement.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
+import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -21,15 +26,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
-@Import(ComplexDetailQueryRepository.class)
+@JpaSliceTest
 class ComplexDetailQueryRepositoryTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 27);
@@ -54,18 +52,9 @@ class ComplexDetailQueryRepositoryTest {
     }
 
     @Test
-    void 단지의_주택형을_ID_오름차순으로_조회한다() {
+    void 단지의_주택형을_전용면적_오름차순으로_면적이_같으면_ID_오름차순으로_조회한다() {
         HousingComplex complex = persistComplex("주택형 단지", null);
-        HousingType first = persistHousingType(
-                complex,
-                "36A",
-                "36.12",
-                null,
-                "https://example.com/36a.png",
-                false,
-                null
-        );
-        HousingType second = persistHousingType(
+        HousingType large = persistHousingType(
                 complex,
                 "44B",
                 "44.87",
@@ -74,13 +63,31 @@ class ComplexDetailQueryRepositoryTest {
                 true,
                 "123456"
         );
+        HousingType small = persistHousingType(
+                complex,
+                "36A",
+                "36.12",
+                null,
+                "https://example.com/36a.png",
+                false,
+                null
+        );
+        HousingType sameAreaLater = persistHousingType(
+                complex,
+                "36B",
+                "36.12",
+                null,
+                "https://example.com/36b.png",
+                false,
+                null
+        );
         entityManager.flush();
 
         List<HousingTypeDetailRow> rows = repository.findHousingTypes(complex.getId());
 
         assertEquals(List.of(
                 new HousingTypeDetailRow(
-                        first.getId(),
+                        small.getId(),
                         "36A",
                         new BigDecimal("36.1200"),
                         null,
@@ -90,7 +97,17 @@ class ComplexDetailQueryRepositoryTest {
                         50, null, null, null, null, null
                 ),
                 new HousingTypeDetailRow(
-                        second.getId(),
+                        sameAreaLater.getId(),
+                        "36B",
+                        new BigDecimal("36.1200"),
+                        null,
+                        "https://example.com/36b.png",
+                        false,
+                        null,
+                        50, null, null, null, null, null
+                ),
+                new HousingTypeDetailRow(
+                        large.getId(),
                         "44B",
                         new BigDecimal("44.8700"),
                         new BigDecimal("51.1000"),
@@ -181,12 +198,12 @@ class ComplexDetailQueryRepositoryTest {
                 original, "CORRECTION", "pending", TODAY, TODAY, TODAY.plusDays(3), null
         );
         persistSupplyRow(correction, complex, housingType, "pending-row", 1);
-        Announcement unconfirmed = Announcement.createUnconfirmed("SH:1", "미확정 공고", AgencyCode.SH,
+        Announcement unconfirmed = AnnouncementFixture.unconfirmed("SH:1", "미확정 공고", AgencyCode.SH,
                 TODAY, "https://example.com/sh/1");
         entityManager.persist(unconfirmed);
         persistSupplyRow(unconfirmed, complex, housingType, "unconfirmed-row", 1);
         entityManager.flush();
-        entityManager.createNativeQuery("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = :id")
+        entityManager.createNativeQuery("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = :id")
                 .setParameter("id", correction.getId()).executeUpdate();
 
         List<CurrentAnnouncementRow> rows = repository.findCurrentAnnouncements(complex.getId(), TODAY);
@@ -202,7 +219,7 @@ class ComplexDetailQueryRepositoryTest {
                 "11",
                 "11140",
                 "서울특별시 중구 세종대로 110",
-                "행복주택",
+                "HAPPY_HOUSING",
                 "LH",
                 new BigDecimal("37.500000"),
                 new BigDecimal("126.900000"),
@@ -213,8 +230,7 @@ class ComplexDetailQueryRepositoryTest {
                 "계단식",
                 7,
                 100,
-                80,
-                null, null, null, null
+                80
         );
     }
 
@@ -222,7 +238,7 @@ class ComplexDetailQueryRepositoryTest {
         HousingComplex complex = HousingComplex.create(
                 name,
                 "source-" + name,
-                "행복주택",
+                RentalType.HAPPY_HOUSING,
                 Address.create(
                         "서울특별시 중구 세종대로 110",
                         "1114010100100010000",
@@ -233,7 +249,7 @@ class ComplexDetailQueryRepositoryTest {
                         new BigDecimal("126.900000")
                 ),
                 100,
-                "LH",
+                AgencyCode.LH,
                 LocalDate.of(2020, 1, 1),
                 "개별난방",
                 "아파트",
@@ -264,7 +280,7 @@ class ComplexDetailQueryRepositoryTest {
         if (maintenanceFee != null) {
             storedMaintenanceFee = new BigDecimal(maintenanceFee);
         }
-        HousingType housingType = HousingType.create(
+        HousingType housingType = HousingTypeFixtures.create(
                 complex,
                 name,
                 new BigDecimal(exclusiveArea),
@@ -310,26 +326,18 @@ class ComplexDetailQueryRepositoryTest {
         if (previous != null) {
             previousSourceIdentifier = previous.getSourceAnnouncementIdentifier();
         }
-        Announcement announcement = Announcement.create(
-                "source-" + suffix,
-                previousSourceIdentifier,
-                previous,
-                "공고 " + suffix,
-                status,
-                "행복주택",
-                "신규모집",
-                "LH",
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                applicationEndDate.plusMonths(1),
-                "https://example.com/announcements/" + suffix,
-                null,
-                0,
-                actualCompetitionRate,
-                null,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null))
-        );
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
+                .revisionOf(previous, previousSourceIdentifier, AnnouncementPublicationType.fromStoredValue(status))
+                .name("공고 " + suffix)
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(postedDate)
+                .applicationPeriod(applicationStartDate, applicationEndDate)
+                .winnerAnnouncementDate(applicationEndDate.plusMonths(1))
+                .originalUrl("https://example.com/announcements/" + suffix)
+                .actualCompetitionRate(actualCompetitionRate)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)))
+                .build();
         entityManager.persist(announcement);
         return announcement;
     }

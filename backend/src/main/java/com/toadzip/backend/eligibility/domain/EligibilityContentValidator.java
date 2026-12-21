@@ -3,6 +3,8 @@ package com.toadzip.backend.eligibility.domain;
 import static com.toadzip.backend.eligibility.domain.ProfileRuleValidator.require;
 import static com.toadzip.backend.eligibility.domain.EligibilityContent.*;
 
+import com.toadzip.backend.eligibility.exception.InvalidEligibilityException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.HashMap;
@@ -206,7 +208,7 @@ public final class EligibilityContentValidator {
         if (check.appliesWhen() != null) {
             rule(check.appliesWhen());
         }
-        require(check.appliesWhen() == null && !needsFallback(check.rule())
+        require(check.appliesWhen() == null && !check.rule().needsFallback()
                         || check.fallbackGuidanceId() != null,
                 "자동 판정할 수 없는 경우의 직접 확인 안내가 필요합니다.");
         if (check.fallbackGuidanceId() != null) {
@@ -244,30 +246,19 @@ public final class EligibilityContentValidator {
                 "비교 한계 안내가 해당 선택지에 적용되지 않습니다.");
     }
 
-    /** 자동 판정에 한계가 있어 직접 확인 안내(REQUIRED_CHECK)를 함께 연결해야 하는 조건이다. AI 추출 초안 변환도 같은 기준을 쓴다. */
-    static boolean needsFallback(ProfileRule rule) {
-        if (rule.operator() == ProfileRule.Operator.INCOME_CEILING
-                || rule.field() == ProfileField.PARENTS_MONTHLY_INCOME
-                || rule.field() == ProfileField.MARRIAGE_EVENT
-                || rule.field() == ProfileField.YOUNGEST_CHILD) {
-            return true;
-        }
-        if (rule.field() != null
-                && rule.field().flow() != ProfileField.Flow.ALWAYS
-                && rule.field().flow() != ProfileField.Flow.OPTIONAL_FAMILY) {
-            return true;
-        }
-        return rule.children().stream().anyMatch(EligibilityContentValidator::needsFallback);
-    }
-
     private void rule(ProfileRule rule) {
         rules.validate(rule);
-        for (String region : rule.regions()) {
-            require(regions.isKnown(region), "알 수 없는 기준 지역입니다.");
+        knownRegions(rule);
+    }
+
+    /** 지역 목록 비교의 기준 지역이 지역 카탈로그에 있는지. 조건 모양을 모두 검증한 뒤에 본다. */
+    private void knownRegions(ProfileRule rule) {
+        if (rule instanceof ProfileRule.RegionIn regionIn) {
+            for (String region : regionIn.regions()) {
+                require(regions.isKnown(region), "알 수 없는 기준 지역입니다.");
+            }
         }
-        for (ProfileRule child : rule.children()) {
-            rule(child);
-        }
+        rule.children().forEach(this::knownRegions);
     }
 
     private static boolean directCheckTargets(EligibilityContent content, EligibilityPath path) {
@@ -334,7 +325,7 @@ public final class EligibilityContentValidator {
                     "물량이 올바르지 않습니다.");
             if (quantity.kind() == QuantityKind.PERCENT) {
                 require(
-                        quantity.value().compareTo(java.math.BigDecimal.valueOf(100)) <= 0,
+                        quantity.value().compareTo(BigDecimal.valueOf(100)) <= 0,
                         "비율은 100 이하여야 합니다.");
             }
             if (quantity.kind() != QuantityKind.PERCENT) {
@@ -432,7 +423,7 @@ public final class EligibilityContentValidator {
                             && uri.getUserInfo() == null,
                     "HTTP 원문 URL이 필요합니다.");
         } catch (URISyntaxException exception) {
-            throw new com.toadzip.backend.eligibility.exception.InvalidEligibilityException(
+            throw new InvalidEligibilityException(
                     "URL 형식이 올바르지 않습니다.");
         }
     }

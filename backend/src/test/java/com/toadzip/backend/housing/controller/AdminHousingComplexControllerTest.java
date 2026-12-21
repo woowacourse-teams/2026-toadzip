@@ -6,8 +6,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.global.exception.GlobalExceptionAdvice;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexCreateResponse;
+import com.toadzip.backend.housing.service.AdminHousingComplexManagementService;
 import com.toadzip.backend.housing.service.AdminHousingComplexRegistrationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +33,9 @@ class AdminHousingComplexControllerTest {
     @MockitoBean
     private AdminHousingComplexRegistrationService registrationService;
 
+    @MockitoBean
+    private AdminHousingComplexManagementService managementService;
+
     @Test
     void 관리자_단지_등록은_201과_data_응답을_반환한다() throws Exception {
         when(registrationService.register(any())).thenReturn(new AdminHousingComplexCreateResponse(
@@ -46,6 +51,18 @@ class AdminHousingComplexControllerTest {
                 .andExpect(jsonPath("$.data.housingComplexId").value(42))
                 .andExpect(jsonPath("$.data.name").value("두꺼비 행복주택"))
                 .andExpect(jsonPath("$.data.roadAddress").value("서울특별시 중구 세종대로 110"));
+    }
+
+    @Test
+    void 등록_중_값_규칙_위반은_INVALID_REQUEST와_그_문구로_응답한다() throws Exception {
+        when(registrationService.register(any())).thenThrow(new AdminDataInvalidException("잘못된 값"));
+
+        mockMvc.perform(post(ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validRequest()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("잘못된 값"));
     }
 
     @Test
@@ -84,7 +101,8 @@ class AdminHousingComplexControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(validRequest().replace("HAPPY_HOUSING", "행복주택")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("알 수 없는 공급유형 코드입니다."));
     }
 
     @Test

@@ -1,29 +1,32 @@
 package com.toadzip.backend.announcement.service;
 
+import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.ApplicantLabels;
-import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
-import com.toadzip.backend.announcement.dto.response.ApplicationScheduleResponse;
-import com.toadzip.backend.announcement.dto.response.LhRevisionResponse;
-import com.toadzip.backend.announcement.domain.AnnouncementAttachment;
-import com.toadzip.backend.announcement.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
-import com.toadzip.backend.announcement.domain.ScheduleType;
-import com.toadzip.backend.announcement.domain.LeaseTerms;
-import com.toadzip.backend.announcement.domain.SupplyQuota;
-import com.toadzip.backend.announcement.domain.SupplySheet;
-import com.toadzip.backend.announcement.service.AnnouncementSupplies.AnnouncementSupply;
+import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.dto.response.AgencyResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementAttachmentResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListItemResponse;
+import com.toadzip.backend.announcement.dto.response.AnnouncementRevisionResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementScheduleResponse;
+import com.toadzip.backend.announcement.dto.response.ApplicationScheduleResponse;
 import com.toadzip.backend.announcement.dto.response.CompetitionResponse;
 import com.toadzip.backend.announcement.dto.response.HousingTypeResponse;
 import com.toadzip.backend.announcement.dto.response.ReceptionPlaceResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyComplexResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationProgress;
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
+import com.toadzip.backend.announcement.supply.domain.ApplicantLabels;
+import com.toadzip.backend.announcement.supply.domain.LeaseTerms;
+import com.toadzip.backend.announcement.supply.domain.SupplyQuota;
+import com.toadzip.backend.announcement.supply.domain.SupplySheet;
+import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
+import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies.AnnouncementSupply;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -45,19 +48,15 @@ import org.springframework.stereotype.Component;
 final class AnnouncementResponseMapper {
 
     private final RegionCodeResolver regionCodeResolver;
-    private final AnnouncementApplicationStatusCalculator applicationStatusCalculator;
 
-    AnnouncementResponseMapper(
-            RegionCodeResolver regionCodeResolver,
-            AnnouncementApplicationStatusCalculator applicationStatusCalculator
-    ) {
+    AnnouncementResponseMapper(RegionCodeResolver regionCodeResolver) {
         this.regionCodeResolver = regionCodeResolver;
-        this.applicationStatusCalculator = applicationStatusCalculator;
     }
 
     /**
      * linkedComplexes는 공고별 연결 단지(공고↔단지 연결 규칙)다. 지역·단지 수·대표 이미지는 연결 단지로 정한다. supplies는 공고별 공급
-     * ({@link AnnouncementSupplies})이고, 정본을 확정하기 전 공고는 준비 데이터를 같은 모양으로 보인다.
+     * ({@link AnnouncementSupplies})이고, 정본을 확정하기 전 공고는 공급이 비어 있다. progresses는 공고별 진행 상황(접수 상태·D-Day·
+     * 보일 접수 기간)이고, applicationSchedules는 응답에 보여 줄 접수 일정 목록이다.
      */
     List<AnnouncementListItemResponse> toListItemResponses(
             List<Announcement> announcements,
@@ -65,7 +64,7 @@ final class AnnouncementResponseMapper {
             Map<Long, List<HousingComplex>> linkedComplexes,
             List<AnnouncementApplicationSchedule> applicationSchedules,
             List<AnnouncementSchedule> schedules,
-            LocalDate today
+            Map<Long, ApplicationProgress> progresses
     ) {
         return announcements.stream()
                 .map(announcement -> toListItem(
@@ -75,7 +74,7 @@ final class AnnouncementResponseMapper {
                         applicationSchedules.stream().filter(schedule ->
                                 schedule.getAnnouncement().getId().equals(announcement.getId())).toList(),
                         resultAnnouncementDate(announcement, schedules),
-                        today
+                        progresses.get(announcement.getId())
                 ))
                 .toList();
     }
@@ -87,7 +86,7 @@ final class AnnouncementResponseMapper {
             AnnouncementSupply supply,
             List<HousingComplex> linkedComplexes,
             List<AnnouncementApplicationSchedule> applicationSchedules,
-            LocalDate today
+            ApplicationProgress progress
     ) {
         ListAggregate aggregate = aggregate(linkedComplexes, supply.sheet());
         SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), announcement.getSupplyType());
@@ -95,7 +94,7 @@ final class AnnouncementResponseMapper {
                 announcement.getId(),
                 announcement.getStatus(),
                 announcement.getCorrectionCancellationReason(),
-                applicationStatusCalculator.calculateApplicationStatus(announcement, applicationSchedules, today),
+                progress.status(),
                 announcement.getSupplyType(),
                 announcement.getRecruitmentType(),
                 announcement.getName(),
@@ -104,7 +103,7 @@ final class AnnouncementResponseMapper {
                 announcement.getPostedDate(),
                 announcement.getApplicationStartDate(),
                 announcement.getApplicationEndDate(),
-                applicationStatusCalculator.calculateDDay(announcement, applicationSchedules, today),
+                progress.dDay(),
                 announcement.getWinnerAnnouncementDate(),
                 announcement.getViewCount(),
                 supplyComposition.targets(),
@@ -131,28 +130,21 @@ final class AnnouncementResponseMapper {
             List<HousingComplex> linkedComplexes,
             List<AnnouncementApplicationSchedule> applicationSchedules,
             LocalDate resultAnnouncementDate,
-            LocalDate today
+            ApplicationProgress progress
     ) {
         ListAggregate aggregate = aggregate(linkedComplexes, supply.sheet());
-        LocalDate start = announcement.getApplicationStartDate();
-        LocalDate end = announcement.getApplicationEndDate();
-        if (announcement.isApplicationScheduleReviewed()) {
-            var displaySchedule = applicationStatusCalculator.displaySchedule(applicationSchedules, today);
-            start = displaySchedule.map(AnnouncementApplicationSchedule::getStartDate).orElse(null);
-            end = displaySchedule.map(AnnouncementApplicationSchedule::getEndDate).orElse(null);
-        }
         return new AnnouncementListItemResponse(
                 announcement.getId(),
                 announcement.getStatus(),
-                applicationStatusCalculator.calculateApplicationStatus(announcement, applicationSchedules, today),
+                progress.status(),
                 announcement.getSupplyType(),
                 announcement.getRecruitmentType(),
                 announcement.getName(),
                 aggregate.regionNames(),
                 announcement.getPostedDate(),
-                start,
-                end,
-                applicationStatusCalculator.calculateDDay(announcement, applicationSchedules, today),
+                progress.startDate(),
+                progress.endDate(),
+                progress.dDay(),
                 resultAnnouncementDate,
                 announcement.getViewCount(),
                 aggregate.supplyComplexCount(),
@@ -194,12 +186,14 @@ final class AnnouncementResponseMapper {
                 schedule.getStartTime(), schedule.getEndTime(), schedule.getSourceUrl(), schedule.getSourcePage());
     }
 
-    private LhRevisionResponse revisionResponse(Announcement announcement) {
+    private AnnouncementRevisionResponse revisionResponse(Announcement announcement) {
         if (announcement.getRevisionEvidenceUrl() == null) {
             return null;
         }
-        return new LhRevisionResponse(announcement.getPreviousAnnouncement().getId(),
-                announcement.getPreviousLhPanId(), announcement.getLhPanId(), announcement.getRevisionEvidenceUrl());
+        SourceKey previousSource = announcement.previousFollowedSource();
+        return new AnnouncementRevisionResponse(announcement.getPreviousAnnouncement().getId(),
+                previousSource == null ? null : previousSource.value(), announcement.followedSource().value(),
+                announcement.getRevisionEvidenceUrl());
     }
 
     private AgencyResponse agencyResponse(AgencyCode agencyCode) {

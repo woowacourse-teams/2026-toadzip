@@ -2,82 +2,21 @@ package com.toadzip.backend.ingest.collection.history.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.ingest.lh.collection.detail.repository.LhAnnouncementDetailSourceReader;
 import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
-import com.toadzip.backend.ingest.lh.collection.supply.repository.LhAnnouncementSupplySourceReader;
-import com.toadzip.backend.ingest.collection.myhome.announcement.repository.MyHomeAnnouncementSourceReader;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
-@DataJpaTest(showSql = false)
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({MyHomeAnnouncementSourceReader.class, LhAnnouncementSupplySourceReader.class,
-        LhAnnouncementDetailSourceReader.class})
-@ActiveProfiles("test")
+@JpaSliceTest
 @Transactional
 class SourceProjectionIntegrationTest {
 
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private MyHomeAnnouncementSourceReader announcements;
-    @Autowired private LhAnnouncementSupplySourceReader supplies;
     @Autowired private LhAnnouncementDetailSourceReader details;
-
-    @Test
-    void announcementProjectionDeduplicatesEqualRowsPreservesLifecycleAndUsesCanonicalCursor() {
-        UUID record = record("MYHOME_ANNOUNCEMENT", "IMPORTED");
-        long parent = jdbc.queryForObject("INSERT INTO myhome_announcement_source_bundles(version, pblanc_id, "
-                + "last_collection_record_id) VALUES (0, 'PROJECTION-A', ?) RETURNING id", Long.class, record);
-        for (int order = 0; order < 2; order++) {
-            jdbc.update("INSERT INTO myhome_announcement_source_rows(source_id, collection_record_id, "
-                    + "request_supply_type_code, source_order, pblanc_id, house_sn, pblanc_nm, active, "
-                    + "consecutive_miss_count, last_seen_run_id) VALUES (?, ?, NULL, ?, 'PROJECTION-A', 1, "
-                    + "'새 공고', false, 2, 'imported-old-run')", parent, record, order);
-        }
-
-        assertThat(announcements.findAllByPblancIdOrderByIdAsc("PROJECTION-A")).singleElement().satisfies(row -> {
-            assertThat(row.getPblancNm()).isEqualTo("새 공고");
-            assertThat(row.getCollectedAt()).isNull();
-            assertThat(row.getLastSeenRunId()).isEqualTo("imported-old-run");
-            assertThat(row.isActive()).isFalse();
-            assertThat(row.getConsecutiveMissCount()).isEqualTo(2);
-        });
-        assertThat(announcements.findByIdGreaterThanOrderByIdAsc(0L, PageRequest.of(0, 100)))
-                .filteredOn(row -> "PROJECTION-A".equals(row.getPblancId()))
-                .hasSize(2)
-                .allSatisfy(row -> assertThat(row.getPblancNm()).isEqualTo("새 공고"));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM myhome_announcement_source_rows WHERE source_id = ?",
-                Integer.class, parent)).isEqualTo(2);
-    }
-
-    @Test
-    void sameHouseUsesCurrentObservationWhileOtherHistoricalHousesRemainAvailable() {
-        UUID record = record("MYHOME_ANNOUNCEMENT", "IMPORTED");
-        long parent = jdbc.queryForObject("INSERT INTO myhome_announcement_source_bundles(version, pblanc_id, "
-                + "last_collection_record_id) VALUES (0, 'HOUSE-HISTORY', ?) RETURNING id", Long.class, record);
-        jdbc.update("INSERT INTO myhome_announcement_source_rows(source_id, collection_record_id, "
-                + "source_order, pblanc_id, house_sn, pblanc_nm, active, consecutive_miss_count, last_seen_run_id) "
-                + "VALUES (?, ?, 0, 'HOUSE-HISTORY', 1, '이전 관찰', true, 0, 'old')", parent, record);
-        jdbc.update("INSERT INTO myhome_announcement_source_rows(source_id, collection_record_id, "
-                + "request_supply_type_code, collected_at, source_order, pblanc_id, house_sn, pblanc_nm, active, "
-                + "consecutive_miss_count, last_seen_run_id) VALUES "
-                + "(?, ?, '01', now(), 1, 'HOUSE-HISTORY', 1, '현재 관찰', true, 0, 'current')", parent, record);
-        jdbc.update("INSERT INTO myhome_announcement_source_rows(source_id, collection_record_id, "
-                + "source_order, pblanc_id, house_sn, pblanc_nm, active, consecutive_miss_count, last_seen_run_id) "
-                + "VALUES (?, ?, 2, 'HOUSE-HISTORY', 2, '과거 주택', false, 2, 'old')", parent, record);
-
-        assertThat(announcements.findAllByPblancIdOrderByIdAsc("HOUSE-HISTORY"))
-                .extracting(row -> row.getPblancNm()).containsExactlyInAnyOrder("현재 관찰", "과거 주택");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM myhome_announcement_source_rows WHERE source_id = ?",
-                Integer.class, parent)).isEqualTo(3);
-    }
 
     @Test
     void canonicalQueryVersionSuppressesOldRows() {
@@ -86,13 +25,13 @@ class SourceProjectionIntegrationTest {
         String current = query + "&COLLECTION_VERSION=7";
         String oldHash = LhAnnouncementQuery.requestHashOf(old);
         String hash = LhAnnouncementQuery.requestHashOf(current);
-        UUID record = record("LH_ANNOUNCEMENT_SUPPLY", "SUCCESS");
+        UUID record = record("LH_ANNOUNCEMENT_DETAIL", "SUCCESS");
         jdbc.update("INSERT INTO lh_announcement_query_sources(version, source, pan_id, query_hash, request_hash, "
                 + "request_description, collected_at, verified_empty, last_collection_record_id) "
-                + "VALUES (0, 'LH_ANNOUNCEMENT_SUPPLY', 'PROJECTION-PAN', ?, ?, ?, now(), true, ?)",
+                + "VALUES (0, 'LH_ANNOUNCEMENT_DETAIL', 'PROJECTION-PAN', ?, ?, ?, now(), true, ?)",
                 LhAnnouncementQuery.requestHashOf(query), hash, current, record);
 
-        assertThat(supplies.findAllByPanIdAndRequestHashOrderBySourceOrderAsc("PROJECTION-PAN", oldHash)).isEmpty();
+        assertThat(details.findAllByPanIdAndRequestHashOrderBySourceOrderAsc("PROJECTION-PAN", oldHash)).isEmpty();
     }
 
     @Test

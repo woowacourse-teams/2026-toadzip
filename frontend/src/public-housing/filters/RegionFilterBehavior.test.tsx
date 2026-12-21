@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import type { PublicHousingRegionRepository } from '../api/publicHousingRegionRepository.ts'
-import type { ComplexSearchFilters } from '../api/publicHousingRepository.ts'
-import type { PublicHousingRegion } from '../model/publicHousingRegion.ts'
+import type { PublicHousingRegionRepository } from '../../housing/publicHousingRegionRepository.ts'
+import type { ComplexSearchFilters } from '../../housing/publicHousingRepository.ts'
+import type { PublicHousingRegion } from '../../housing/publicHousingRegion.ts'
 import { ComplexFilterToolbar } from './ComplexFilterToolbar.tsx'
 import { AnnouncementFilterPanel } from './AnnouncementFilterPanel.tsx'
 

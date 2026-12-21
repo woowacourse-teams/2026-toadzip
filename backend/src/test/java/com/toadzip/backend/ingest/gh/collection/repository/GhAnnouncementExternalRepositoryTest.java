@@ -2,6 +2,7 @@ package com.toadzip.backend.ingest.gh.collection.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -10,11 +11,15 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.toadzip.backend.ingest.gh.collection.domain.GhAnnouncementBoard;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
 
 class GhAnnouncementExternalRepositoryTest {
@@ -42,17 +47,17 @@ class GhAnnouncementExternalRepositoryTest {
 
     @Test
     void 주택형_상세_팝업은_상세_화면의_폼_값만_POST로_보낸다() {
-        var form = new java.util.LinkedHashMap<String, String>();
+        var form = new LinkedHashMap<String, String>();
         for (String field : GhHousingTypeDetails.REQUEST_FIELDS) {
             form.put(field, "");
         }
         form.put("bizCd", "2011002");
         form.put("houseTyCd", "36A");
-        var expected = new org.springframework.util.LinkedMultiValueMap<String, String>();
+        var expected = new LinkedMultiValueMap<String, String>();
         form.forEach(expected::add);
         server.expect(requestTo("https://apply.gh.or.kr/sb/sr/sr7150/selectPblancHouseTyDetail.do"))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.content().formData(expected))
+                .andExpect(content().formData(expected))
                 .andRespond(withSuccess("<html>팝업</html>", MediaType.TEXT_HTML));
 
         assertThat(repository.fetchHousingTypeDetail(GhAnnouncementBoard.RENTAL_HOUSE, form)).isEqualTo("<html>팝업</html>");
@@ -66,23 +71,23 @@ class GhAnnouncementExternalRepositoryTest {
         assertThatThrownBy(() -> repository.fetchHousingTypeDetail(GhAnnouncementBoard.RENTAL_HOUSE, form))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> repository.fetchHousingTypeDetail(GhAnnouncementBoard.RENTAL_HOUSE,
-                java.util.Map.of("houseTyCd", "36A"))).isInstanceOf(IllegalArgumentException.class);
+                Map.of("houseTyCd", "36A"))).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void 한글과_괄호가_든_실제_주택형_값도_그대로_보낸다() {
         // 공고 845의 "49형"과 공고 793의 주거약자형 버튼 값이다.
-        for (String houseTypeCode : java.util.List.of("49형", "51A(주거약자형)")) {
-            var form = new java.util.LinkedHashMap<String, String>();
+        for (String houseTypeCode : List.of("49형", "51A(주거약자형)")) {
+            var form = new LinkedHashMap<String, String>();
             for (String field : GhHousingTypeDetails.REQUEST_FIELDS) {
                 form.put(field, "");
             }
             form.put("bizCd", "2009104");
             form.put("houseTyCd", houseTypeCode);
-            var expected = new org.springframework.util.LinkedMultiValueMap<String, String>();
+            var expected = new LinkedMultiValueMap<String, String>();
             form.forEach(expected::add);
             server.expect(requestTo("https://apply.gh.or.kr/sb/sr/sr7150/selectPblancHouseTyDetail.do"))
-                    .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.content().formData(expected))
+                    .andExpect(content().formData(expected))
                     .andRespond(withSuccess("<html>팝업</html>", MediaType.TEXT_HTML));
 
             assertThat(repository.fetchHousingTypeDetail(GhAnnouncementBoard.RENTAL_HOUSE, form)).isEqualTo("<html>팝업</html>");

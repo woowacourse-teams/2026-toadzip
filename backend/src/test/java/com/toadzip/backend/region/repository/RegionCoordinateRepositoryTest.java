@@ -2,11 +2,12 @@ package com.toadzip.backend.region.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 import com.toadzip.backend.housing.domain.MapCoordinate;
-import com.toadzip.backend.housing.repository.CsvMapClusteringRegionPointPolicyRepository;
-import com.toadzip.backend.housing.repository.CsvMapClusteringRegionPolicyRepository;
-import com.toadzip.backend.housing.repository.CsvMapClusteringZoomPolicyRepository;
+import com.toadzip.backend.housing.map.repository.CsvMapClusteringRegionPointPolicyRepository;
+import com.toadzip.backend.housing.map.repository.CsvMapClusteringRegionPolicyRepository;
+import com.toadzip.backend.housing.map.repository.CsvMapClusteringZoomPolicyRepository;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class RegionCoordinateRepositoryTest {
         );
         repository = new RegionCoordinateRepository(new CsvMapClusteringRegionPointPolicyRepository(
                 classpath("map-clustering/representative-points.csv"), regionRepository
-        ), org.mockito.Mockito.mock(NeighborhoodCoordinateRepository.class));
+        ), mock(NeighborhoodCoordinateRepository.class));
     }
 
     @Test

@@ -1,7 +1,6 @@
 package com.toadzip.backend.ingest.pipeline.service;
 
-import com.toadzip.backend.ingest.exception.exception.DataPipelineExecutionNotFoundException;
-import com.toadzip.backend.ingest.exception.exception.InvalidIngestRequestException;
+import com.toadzip.backend.ingest.exception.DataPipelineExecutionNotFoundException;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse;
 import com.toadzip.backend.ingest.pipeline.repository.DataPipelineExecutionRepository;
@@ -38,7 +37,7 @@ public class DataPipelineExecutionQueryService {
         DataPipelineType.Domain historyDomain = switch (domain) {
             case "complex" -> DataPipelineType.Domain.COMPLEX;
             case "announcement" -> DataPipelineType.Domain.ANNOUNCEMENT;
-            default -> throw new InvalidIngestRequestException("단지 또는 공고를 선택해 주세요.");
+            default -> throw new IllegalArgumentException("지원하지 않는 이력 구분입니다: " + domain);
         };
         List<DataPipelineType> types = DataPipelineType.ofDomain(historyDomain);
         recovery.recoverIfIdle();

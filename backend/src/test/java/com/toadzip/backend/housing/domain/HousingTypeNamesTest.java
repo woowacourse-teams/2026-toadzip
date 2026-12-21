@@ -2,6 +2,7 @@ package com.toadzip.backend.housing.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 
 class HousingTypeNamesTest {
@@ -58,8 +59,17 @@ class HousingTypeNamesTest {
     @Test
     void 같은_단지_주택타입_이름은_이름이_같거나_숫자_형명만_다르고_면적이_같을_때다() {
         assertThat(HousingTypeNames.sameType("59A형", null, "59a", null)).isTrue();
-        assertThat(HousingTypeNames.sameType("059.9100A", new java.math.BigDecimal("59.91"), "59A", new java.math.BigDecimal("59.9100"))).isTrue();
-        assertThat(HousingTypeNames.sameType("059.9300A", new java.math.BigDecimal("59.93"), "59A", new java.math.BigDecimal("59.91"))).isFalse();
+        assertThat(HousingTypeNames.sameType("059.9100A", new BigDecimal("59.91"), "59A", new BigDecimal("59.9100"))).isTrue();
+        assertThat(HousingTypeNames.sameType("059.9300A", new BigDecimal("59.93"), "59A", new BigDecimal("59.91"))).isFalse();
         assertThat(HousingTypeNames.sameType("", null, "", null)).isFalse();
+    }
+
+    @Test
+    void 숫자만_있는_형명은_끝_형과_신청자_표기를_떼고_본다() {
+        assertThat(HousingTypeNames.numberOnly("055형")).isTrue();
+        assertThat(HousingTypeNames.numberOnly("61[청년]")).isTrue();
+        assertThat(HousingTypeNames.numberOnly("55B")).isFalse();
+        assertThat(HousingTypeNames.numberOnly("39.04")).isFalse();
+        assertThat(HousingTypeNames.numberOnly(" ")).isFalse();
     }
 }

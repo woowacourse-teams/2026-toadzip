@@ -47,14 +47,8 @@ class BasicComparisonTest {
     @Test
     void 복합_조건의_미충족에도_실제_하위_비교값을_근거로_남긴다() {
         var rule =
-                new ProfileRule(
-                        ProfileRule.Operator.ALL,
-                        null,
-                        null,
-                        null,
-                        null,
-                        List.of(),
-                        null,
+                new ProfileRule.Combination(
+                        ProfileRule.Combination.Kind.ALL,
                         List.of(income(1, 50), equal(FAMILY_OWNS_HOUSE, "false")));
         var content =
                 withPaths(

@@ -17,9 +17,21 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class DataGoKrOpenApiClientTest {
+
+    /** 원천별 응답 머리 검사는 각 검사기 테스트가 맡고, 이 테스트는 클라이언트의 요청·오류 변환만 본다. */
+    private static final ExternalDataResponseStatusValidator NO_HEADER_CHECK = root -> {
+    };
+    /** 성공이 아닌 resultCode를 원천 메시지와 함께 실패로 던진다. 클라이언트가 그 메시지에서 키를 지우는지 본다. */
+    private static final ExternalDataResponseStatusValidator RESULT_CODE_CHECK = root -> {
+        JsonNode header = root.path("response").path("header");
+        if (!"00".equals(header.path("resultCode").asString(""))) {
+            throw new ExternalDataRequestException("원천 오류 " + header.path("resultMsg").asString(""));
+        }
+    };
 
     @Test
     void 서버_설정_키를_요청_URL의_서비스키로만_보낸다() {
@@ -141,7 +153,7 @@ class DataGoKrOpenApiClientTest {
     @Test
     void 인코딩된_키에_포함된_문자를_조회_조건으로_삽입하지_않는다() {
         DataGoKrOpenApiClient client = new DataGoKrOpenApiClient(null, JsonMapper.builder().build(),
-                "https://example.com", "a%2B&PG_SZ=999", "마이홈 단지", new MyHomeResponseStatusValidator());
+                "https://example.com", "a%2B&PG_SZ=999", "마이홈 단지", NO_HEADER_CHECK);
 
         assertThat(client.buildUri("list", new LinkedMultiValueMap<>()))
                 .hasToString("https://example.com/list?serviceKey=a%2B%26PG_SZ%3D999");
@@ -182,7 +194,7 @@ class DataGoKrOpenApiClientTest {
                 "https://example.com",
                 "key",
                 "마이홈 단지",
-                new MyHomeResponseStatusValidator()
+                NO_HEADER_CHECK
         );
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("pageNo", "1");
@@ -204,7 +216,7 @@ class DataGoKrOpenApiClientTest {
                 "https://example.com",
                 "a+b/c==",
                 "마이홈 단지",
-                new MyHomeResponseStatusValidator()
+                NO_HEADER_CHECK
         );
         DataGoKrOpenApiClient encoded = new DataGoKrOpenApiClient(
                 null,
@@ -212,41 +224,13 @@ class DataGoKrOpenApiClientTest {
                 "https://example.com",
                 "a%2Bb%2Fc%3D%3D",
                 "마이홈 단지",
-                new MyHomeResponseStatusValidator()
+                NO_HEADER_CHECK
         );
 
         URI decodedUri = decoded.buildUri("list", params);
 
         assertThat(decodedUri).isEqualTo(encoded.buildUri("list", params))
                 .hasToString("https://example.com/list?serviceKey=a%2Bb%2Fc%3D%3D&pageNo=1");
-    }
-
-    @Test
-    @DisplayName("외부 오류 응답은 안전한 원천 오류로 변환한다")
-    void rejectsSourceErrorResponse() {
-        RestClient.Builder builder = RestClient.builder();
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(request -> assertThat(request.getURI()).hasToString(
-                "https://example.com/list?serviceKey=key"))
-                .andRespond(withSuccess(
-                        "{\"response\":{\"header\":{\"resultCode\":\"30\","
-                                + "\"resultMsg\":\"등록되지 않은 서비스키\"}}}",
-                        MediaType.APPLICATION_JSON
-                ));
-        DataGoKrOpenApiClient client = new DataGoKrOpenApiClient(
-                builder.build(),
-                JsonMapper.builder().build(),
-                "https://example.com",
-                "key",
-                "마이홈 단지",
-                new MyHomeResponseStatusValidator()
-        );
-
-        assertThatThrownBy(() -> client.get("list", new LinkedMultiValueMap<>()))
-                .isInstanceOf(ExternalDataRequestException.class)
-                .hasMessageContaining("resultCode=30")
-                .hasMessageContaining("등록되지 않은 서비스키");
-        server.verify();
     }
 
     @Test
@@ -319,56 +303,6 @@ class DataGoKrOpenApiClientTest {
         server.verify();
     }
 
-    @Test
-    @DisplayName("공공데이터 초당 요청 한도 코드는 재시도 가능한 오류로 변환한다")
-    void marksPerSecondLimitResultCodeAsRetryable() {
-        RestClient.Builder builder = RestClient.builder();
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(request -> assertThat(request.getURI()).hasToString(
-                "https://example.com/list?serviceKey=key"))
-                .andRespond(withSuccess(
-                        "{\"response\":{\"header\":{\"resultCode\":\"23\","
-                                + "\"resultMsg\":\"초당 호출 한도 초과\"}}}",
-                        MediaType.APPLICATION_JSON
-                ));
-        DataGoKrOpenApiClient client = client(builder);
-
-        assertThatThrownBy(() -> client.get("list", new LinkedMultiValueMap<>()))
-                .isInstanceOfSatisfying(
-                        ExternalDataRequestException.class,
-                        exception -> {
-                            assertThat(exception.isRetryable()).isTrue();
-                            assertThat(exception.isRateLimited()).isTrue();
-                        }
-                );
-        server.verify();
-    }
-
-    @Test
-    @DisplayName("공공데이터 일일 요청 한도 코드는 재시도하지 않는 오류로 변환한다")
-    void marksDailyLimitResultCodeAsPermanent() {
-        RestClient.Builder builder = RestClient.builder();
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(request -> assertThat(request.getURI()).hasToString(
-                "https://example.com/list?serviceKey=key"))
-                .andRespond(withSuccess(
-                        "{\"response\":{\"header\":{\"resultCode\":\"22\","
-                                + "\"resultMsg\":\"일일 호출 한도 초과\"}}}",
-                        MediaType.APPLICATION_JSON
-                ));
-        DataGoKrOpenApiClient client = client(builder);
-
-        assertThatThrownBy(() -> client.get("list", new LinkedMultiValueMap<>()))
-                .isInstanceOfSatisfying(
-                        ExternalDataRequestException.class,
-                        exception -> {
-                            assertThat(exception.isRetryable()).isFalse();
-                            assertThat(exception.isRateLimited()).isTrue();
-                        }
-                );
-        server.verify();
-    }
-
     private DataGoKrOpenApiClient client(RestClient.Builder builder) {
         return client(builder, "key");
     }
@@ -380,7 +314,7 @@ class DataGoKrOpenApiClientTest {
                 "https://example.com",
                 serviceKey,
                 "마이홈 단지",
-                new MyHomeResponseStatusValidator()
+                RESULT_CODE_CHECK
         );
     }
 }

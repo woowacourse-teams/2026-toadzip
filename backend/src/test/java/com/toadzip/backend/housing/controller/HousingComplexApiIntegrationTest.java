@@ -17,22 +17,31 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
+import com.toadzip.backend.announcement.complex.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementComplex;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
+import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
-import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.announcement.domain.SupplyRowSeed;
-import com.toadzip.backend.announcement.domain.SupplySheetSeed;
+import com.toadzip.backend.announcement.domain.RecruitmentType;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.housing.domain.Address;
-import com.toadzip.backend.housing.domain.ComplexSort;
+import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.housing.domain.BasicRentalCondition;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
-import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
+import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -45,6 +54,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -52,23 +62,13 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
-@Import(HousingComplexApiIntegrationTest.FixedClockConfiguration.class)
 class HousingComplexApiIntegrationTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 27);
@@ -91,6 +91,7 @@ class HousingComplexApiIntegrationTest {
 
     private static final int MAX_FILTERED_LIST_PAGES = 10;
 
+    @Autowired private TestClock clock;
     @Autowired
     private EntityManager entityManager;
 
@@ -127,6 +128,7 @@ class HousingComplexApiIntegrationTest {
 
     @BeforeEach
     void setUpFixture() {
+        clock.fixAt(Instant.parse("2026-08-26T15:00:00Z"), ZoneId.of("Asia/Seoul"));
         boundaryComplex = persistComplex("남서 경계 단지", SOUTH_WEST_LATITUDE, SOUTH_WEST_LONGITUDE);
         sameDateComplex = persistComplex("동일 게시일 단지", "37.450000", "126.850000");
         insideComplex = persistComplex("경계 안 단지", "37.500000", "126.900000");
@@ -170,9 +172,9 @@ class HousingComplexApiIntegrationTest {
         );
 
         persistCorrectionChain(sameDateType);
-        firstInsideType.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(firstInsideType, new BasicRentalCondition(
                 10_000_000L, 100_000L, Instant.parse("2026-10-07T00:00:00Z")));
-        secondInsideType.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(secondInsideType, new BasicRentalCondition(
                 30_000_000L, 300_000L, Instant.parse("2026-10-07T00:00:00Z")));
         persistCancellationChain(boundaryType);
         persistEndedLeaf();
@@ -183,10 +185,10 @@ class HousingComplexApiIntegrationTest {
 
     @Test
     void 모집공고가_없어도_주택형_기본_금액과_수집시각을_반환한다() throws Exception {
-        HousingType type = HousingType.createFromMyHome(
+        HousingType type = HousingTypeFixtures.createFromAnnouncement(
                 outsideComplex, "8:3147381019:11110101001000100004:행복주택3:59A5:59.97-1:",
-                "59A", new BigDecimal("59.97"), null);
-        type.updateBasicRentalCondition(new MyHomeRentalCondition(
+                "59A", new BigDecimal("59.97"), null, null);
+        LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
                 31_650_000L, 0L, Instant.parse("2026-10-05T10:40:16Z")));
         entityManager.persist(type);
         entityManager.flush();
@@ -207,10 +209,10 @@ class HousingComplexApiIntegrationTest {
 
     @Test
     void PDF_보정이_공고_값으로_바꾼_기본_금액은_출처를_공고문으로_마이홈_링크_없이_공고일과_함께_반환한다() throws Exception {
-        HousingType type = HousingType.createFromMyHome(
+        HousingType type = HousingTypeFixtures.createFromAnnouncement(
                 outsideComplex, "8:3147381019:11110101001000100004:행복주택3:59A5:59.97-1:",
-                "59A", new BigDecimal("59.97"), null);
-        type.updateBasicRentalCondition(new MyHomeRentalCondition(
+                "59A", new BigDecimal("59.97"), null, null);
+        LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
                 31_650_000L, 0L, Instant.parse("2026-10-05T10:40:16Z")));
         type.observeAnnouncement(new HousingType.AnnouncementValues(null, null, null, 32_000_000L, 10_000L),
                 Instant.parse("2026-10-20T15:00:00Z"));
@@ -229,10 +231,10 @@ class HousingComplexApiIntegrationTest {
     @Test
     void 같은_단지의_주택형도_원래_마이홈_단지별_출처로_연결한다() throws Exception {
         for (String complexNumber : List.of("31473810", "31473811")) {
-            HousingType type = HousingType.createFromMyHome(outsideComplex,
+            HousingType type = HousingTypeFixtures.createFromAnnouncement(outsideComplex,
                     "8:" + complexNumber + "-1:4:국민임대3:59A5:59.97-1:",
-                    "59A", new BigDecimal("59.97"), null);
-            type.updateBasicRentalCondition(new MyHomeRentalCondition(
+                    "59A", new BigDecimal("59.97"), null, null);
+            LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
                     10_000_000L, 100_000L, Instant.parse("2026-10-05T10:40:16Z")));
             entityManager.persist(type);
         }
@@ -250,7 +252,7 @@ class HousingComplexApiIntegrationTest {
 
     @Test
     void 단지_전체_세대수와_LH_주택형_세대수를_분리해_반환한다() throws Exception {
-        firstInsideType.enrichHouseholdCountFromLh(37);
+        firstInsideType.enrichHouseholdCount(37);
         entityManager.flush();
 
         mockMvc.perform(get("/api/v1/complexes/{id}", insideComplex.getId()))
@@ -340,7 +342,7 @@ class HousingComplexApiIntegrationTest {
         );
         Set<Long> sentinelIds = fullFilterSentinels.values().stream()
                 .map(HousingComplex::getId)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
 
         assertEquals(expectedIds, new HashSet<>(listIds));
         assertEquals(expectedIds, new HashSet<>(mapIds));
@@ -413,6 +415,25 @@ class HousingComplexApiIntegrationTest {
                 "단지 조회 요청값이 올바르지 않습니다.",
                 errorCase.expectedField()
         );
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("constraintViolationCases")
+    void 제약을_어긴_검색값은_field와_reason이_있는_VALIDATION_FAILED로_반환한다(ConstraintCase constraintCase)
+            throws Exception {
+        MockHttpServletRequestBuilder request = get("/api/v1/complexes");
+        addDefaultBounds(request);
+        for (int index = 0; index < constraintCase.parameterPairs().size(); index += 2) {
+            request.param(constraintCase.parameterPairs().get(index), constraintCase.parameterPairs().get(index + 1));
+        }
+
+        mockMvc.perform(request)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("요청값이 올바르지 않습니다."))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value(constraintCase.field()))
+                .andExpect(jsonPath("$.errors[0].reason").value(constraintCase.reason()));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -646,12 +667,12 @@ class HousingComplexApiIntegrationTest {
     }
 
     @Test
-    void 공급행이_없는_공고도_단지에_이어진_공고_단지로_단지_상세와_지도에_보인다() throws Exception {
+    void 공급행이_없는_확정_전_공고도_단지에_이어진_준비_단지로_단지_상세와_지도에_보인다() throws Exception {
         HousingComplex complex = persistComplex("공급행 없는 공고 단지", "36.000000", "127.000000");
         Announcement announcement = persistAnnouncement(null, "ORIGINAL", "no-rows", TODAY.minusDays(3),
                 TODAY.minusDays(1), TODAY.plusDays(3));
-        AnnouncementComplex link = AnnouncementComplex.observe(announcement, "공고문 단지", null, null);
-        link.linkByAdmin(complex, "admin", Instant.parse("2026-08-01T00:00:00Z"));
+        AgencyComplex link = AgencyComplex.observe(announcement, "공고문 단지", null, null);
+        link.linkBySource(complex, ComplexLinkMethod.AUTO, "refiner", Instant.parse("2026-08-01T00:00:00Z"));
         entityManager.persist(link);
         entityManager.flush();
 
@@ -915,7 +936,7 @@ class HousingComplexApiIntegrationTest {
         );
         SupplyRow supplyRow = persistSupplyRow(announcement, complex, housingType, suffix + "-row", 1);
         persistSupplyTarget(supplyRow, suffix + "-target", deposit, monthlyRent, null, 1);
-        housingType.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(housingType, new BasicRentalCondition(
                 Long.valueOf(deposit), Long.valueOf(monthlyRent), Instant.parse("2026-10-07T00:00:00Z")));
     }
 
@@ -1117,8 +1138,6 @@ class HousingComplexApiIntegrationTest {
     private static List<Arguments> invalidRequestCases() {
         return List.of(
                 errorCase("공백 keyword", null, true, "keyword", "   "),
-                errorCase("음수 금액", null, true, "minDeposit", "-1"),
-                errorCase("음수 면적", null, true, "minExclusiveArea", "-0.01"),
                 errorCase("역전 금액 범위", null, true, "minDeposit", "2", "maxDeposit", "1"),
                 errorCase(
                         "역전 월 임대료 범위",
@@ -1130,17 +1149,41 @@ class HousingComplexApiIntegrationTest {
                         "1"
                 ),
                 errorCase("역전 면적 범위", null, true, "minExclusiveArea", "2", "maxExclusiveArea", "1"),
-                errorCase("범위 밖 year", null, true, "builtYearFrom", "0"),
                 errorCase("역전 year 범위", null, true, "builtYearFrom", "2021", "builtYearTo", "2020"),
-                errorCase("빈 enum 요소", null, true, "agencyCodes", "LH", "agencyCodes", ""),
                 errorCase("filter가 cursor보다 우선", null, true, "keyword", " ", "cursor", "bad!")
         );
+    }
+
+    private static List<Arguments> constraintViolationCases() {
+        return List.of(
+                constraintCase("음수 보증금", "minDeposit", "0 이상이어야 합니다.", "minDeposit", "-1"),
+                constraintCase("음수 월 임대료", "maxMonthlyRent", "0 이상이어야 합니다.", "maxMonthlyRent", "-1"),
+                constraintCase("음수 면적", "minExclusiveArea", "0 이상이어야 합니다.", "minExclusiveArea", "-0.01"),
+                constraintCase("범위 밖 year 0", "builtYearFrom", "1 이상이어야 합니다.", "builtYearFrom", "0"),
+                constraintCase("범위 밖 year 10000", "builtYearTo", "9999 이하여야 합니다.", "builtYearTo", "10000"),
+                constraintCase("빈 enum 요소", "agencyCodes[1]", "목록 값은 비어 있을 수 없습니다.",
+                        "agencyCodes", "LH", "agencyCodes", ""),
+                constraintCase("범위 밖 size 0", "size", "1 이상이어야 합니다.", "size", "0"),
+                constraintCase("범위 밖 size 51", "size", "50 이하여야 합니다.", "size", "51")
+        );
+    }
+
+    private static Arguments constraintCase(String name, String field, String reason, String... parameterPairs) {
+        return Arguments.of(new ConstraintCase(name, field, reason, List.of(parameterPairs)));
+    }
+
+    private record ConstraintCase(String name, String field, String reason, List<String> parameterPairs) {
+        @Override
+        public String toString() {
+            return name;
+        }
     }
 
     private static List<Arguments> invalidRegionCases() {
         return List.of(
                 errorCase("공백 regionCode", null, true, "regionCode", " "),
                 errorCase("형식 오류 regionCode", null, true, "regionCode", "111"),
+                errorCase("리 단위 10자리 regionCode", null, true, "regionCode", "1114010121"),
                 errorCase("미등록 2자리 regionCode", null, true, "regionCode", "99"),
                 errorCase("미등록 5자리 regionCode", null, true, "regionCode", "99999"),
                 errorCase("region이 cursor보다 우선", null, true, "regionCode", "99999", "cursor", "bad!")
@@ -1438,7 +1481,7 @@ class HousingComplexApiIntegrationTest {
         HousingComplex complex = HousingComplex.create(
                 name,
                 "source-" + name,
-                supplyType,
+                RentalType.fromStoredValue(supplyType),
                 Address.create(
                         roadAddress,
                         districtCode + "101001000100000",
@@ -1449,7 +1492,7 @@ class HousingComplexApiIntegrationTest {
                         new BigDecimal(longitude)
                 ),
                 100,
-                provider,
+                AgencyCode.fromStoredValue(provider),
                 completionDate,
                 "개별난방",
                 "아파트",
@@ -1472,7 +1515,7 @@ class HousingComplexApiIntegrationTest {
             Boolean duplex,
             String maintenanceFee
     ) {
-        HousingType housingType = HousingType.create(
+        HousingType housingType = HousingTypeFixtures.create(
                 complex,
                 name,
                 new BigDecimal(exclusiveArea),
@@ -1547,26 +1590,20 @@ class HousingComplexApiIntegrationTest {
         if (previous != null) {
             previousSourceIdentifier = previous.getSourceAnnouncementIdentifier();
         }
-        Announcement announcement = Announcement.create(
-                "source-" + suffix,
-                previousSourceIdentifier,
-                previous,
-                "공고 " + suffix,
-                status,
-                supplyType,
-                recruitmentType,
-                provider,
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                applicationEndDate.plusMonths(1),
-                "https://example.com/announcements/" + suffix,
-                null,
-                0,
-                actualCompetitionRate,
-                null,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null))
-        );
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
+                .revisionOf(previous, previousSourceIdentifier, AnnouncementPublicationType.fromStoredValue(status))
+                .name("공고 " + suffix)
+                .supplyType(RentalType.fromStoredValue(supplyType))
+                .recruitmentType(RecruitmentType.fromStoredValue(recruitmentType))
+                .provider(AgencyCode.fromStoredValue(provider))
+                .postedDate(postedDate)
+                .applicationPeriod(applicationStartDate, applicationEndDate)
+                .winnerAnnouncementDate(applicationEndDate.plusMonths(1))
+                .originalUrl("https://example.com/announcements/" + suffix)
+                .actualCompetitionRate(actualCompetitionRate)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)))
+                .build();
         entityManager.persist(announcement);
         return announcement;
     }
@@ -1621,18 +1658,5 @@ class HousingComplexApiIntegrationTest {
         }
         new SupplySheetSeed(entityManager).target(supplyRow, target, "신청 조건", 5, 5, new BigDecimal(deposit),
                 new BigDecimal(monthlyRent), convertedDeposit, displayOrder);
-    }
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class FixedClockConfiguration {
-
-        @Bean
-        @Primary
-        Clock fixedSeoulClock() {
-            return Clock.fixed(
-                    Instant.parse("2026-08-26T15:00:00Z"),
-                    ZoneId.of("Asia/Seoul")
-            );
-        }
     }
 }

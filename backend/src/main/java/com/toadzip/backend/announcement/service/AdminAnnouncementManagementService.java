@@ -1,29 +1,29 @@
 package com.toadzip.backend.announcement.service;
 
-import com.toadzip.backend.admin.domain.AdminDataChange;
-import com.toadzip.backend.admin.dto.AdminChangeResponse;
-import com.toadzip.backend.admin.dto.AdminDataSummary;
-import com.toadzip.backend.admin.dto.AdminDocumentEvidence;
-import com.toadzip.backend.admin.dto.AdminPage;
-import com.toadzip.backend.admin.dto.AdminSearch;
-import com.toadzip.backend.admin.exception.AdminDataConflictException;
-import com.toadzip.backend.admin.repository.AdminDataChangeRepository;
+import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttachmentRepository;
+import com.toadzip.backend.announcement.complex.repository.AgencyComplexRepository;
+import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
-import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateRequest.ReceptionPlaceUpdateRequest;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateRequest;
-import com.toadzip.backend.announcement.dto.request.VerifiedApplicationSchedulesRequest;
+import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateRequest.ReceptionPlaceUpdateRequest;
 import com.toadzip.backend.announcement.dto.response.AdminAnnouncementDetail;
 import com.toadzip.backend.announcement.dto.response.AnnouncementAttachmentResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
-import com.toadzip.backend.announcement.repository.AnnouncementApplicationScheduleRepository;
-import com.toadzip.backend.announcement.repository.AnnouncementAttachmentRepository;
-import com.toadzip.backend.announcement.repository.AnnouncementComplexRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
-import com.toadzip.backend.announcement.repository.AnnouncementProcessingStageSql;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
-import com.toadzip.backend.announcement.repository.SupplySheetViewQueryRepository;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.dto.VerifiedApplicationSchedulesRequest;
+import com.toadzip.backend.announcement.schedule.repository.AnnouncementApplicationScheduleRepository;
+import com.toadzip.backend.announcement.supply.repository.SupplySheetViewQueryRepository;
+import com.toadzip.backend.datachange.domain.AdminDataChange;
+import com.toadzip.backend.datachange.dto.AdminChangeResponse;
+import com.toadzip.backend.datachange.dto.AdminDocumentEvidence;
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
+import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
+import com.toadzip.backend.global.response.AdminPage;
+import com.toadzip.backend.housing.dto.request.AdminSearch;
+import com.toadzip.backend.housing.dto.response.AdminDataSummary;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -42,6 +42,7 @@ public class AdminAnnouncementManagementService {
     private final Clock clock;
     private final AnnouncementRepository announcements;
     private final AnnouncementComplexRepository announcementComplexes;
+    private final AgencyComplexRepository agencyComplexes;
     private final AdminDataChangeRepository changes;
     private final ObjectMapper json;
     private final AnnouncementApplicationScheduleRepository schedules;
@@ -49,12 +50,13 @@ public class AdminAnnouncementManagementService {
     private final SupplySheetViewQueryRepository sheets;
 
     public AdminAnnouncementManagementService(AnnouncementRepository announcements,
-            AnnouncementComplexRepository announcementComplexes,
+            AnnouncementComplexRepository announcementComplexes, AgencyComplexRepository agencyComplexes,
             AdminDataChangeRepository changes, ObjectMapper json, AnnouncementApplicationScheduleRepository schedules,
             AnnouncementAttachmentRepository attachments, AnnouncementSearchRepository adminQueries, Clock clock,
             SupplySheetViewQueryRepository sheets) {
         this.announcements = announcements;
         this.announcementComplexes = announcementComplexes;
+        this.agencyComplexes = agencyComplexes;
         this.adminQueries = adminQueries;
         this.clock = clock;
         this.changes = changes;
@@ -70,12 +72,6 @@ public class AdminAnnouncementManagementService {
 
     public AdminPage<AdminDataSummary> search(AdminSearch search, long complexId, String applicationStatus,
             String attention, String stage) {
-        if (!List.of("", "OPEN", "BEFORE_APPLICATION", "APPLYING", "CLOSED", "CONDITIONAL", "CANCELLED", "UNKNOWN")
-                .contains(applicationStatus)
-                || !List.of("", "ANY", "SCHEDULE_MISSING", "SUPPLY_MISSING", "UNCONFIRMED").contains(attention)
-                || !(stage.isEmpty() || AnnouncementProcessingStageSql.STAGES.contains(stage))) {
-            throw new IllegalArgumentException("조회 조건이 올바르지 않습니다.");
-        }
         LocalDate today = clock.instant().atZone(ZoneId.of("Asia/Seoul")).toLocalDate();
         var page = adminQueries.searchAdmin(search, complexId, applicationStatus, attention, stage, today);
         var statuses = adminQueries.adminStatuses(page.stream().map(Announcement::getId).toList(), today).stream()
@@ -104,11 +100,7 @@ public class AdminAnnouncementManagementService {
         var announcement = find(id);
         checkVersion(announcement, request.version());
         String before = json.writeValueAsString(data(announcement));
-        var incoming = Announcement.create(announcement.getSourceAnnouncementIdentifier(), null, null,
-                request.name(), AnnouncementPublicationType.ORIGINAL, request.rentalType(), request.recruitmentType(),
-                request.agencyCode(), request.postedDate(), request.applicationStartDate(), request.applicationEndDate(),
-                request.winnerAnnouncementDate(), request.originalUrl(), null, 0, request.places());
-        announcement.reviseByAdmin(incoming);
+        announcement.reviseByAdmin(request.basics(), clock.instant());
         announcements.flush();
         changes.save(new AdminDataChange("ANNOUNCEMENT", id, "UPDATE", actor, before,
                 auditedData(data(announcement), request.documentEvidence())));
@@ -122,17 +114,14 @@ public class AdminAnnouncementManagementService {
         if (!restore && announcements.existsByPreviousAnnouncementAndAdminDeletedFalse(announcement)) {
             throw new AdminDataConflictException("이 공고를 참조하는 정정·취소 공고가 있습니다. 후속 공고를 확인해 주세요.");
         }
-        if (restore && announcement.getPreviousAnnouncement() != null
-                && announcement.getPreviousAnnouncement().isAdminDeleted()) {
-            throw new AdminDataConflictException("이전 공고를 먼저 복구해 주세요.");
-        }
-        if (restore && announcementComplexes.existsByAnnouncementIdAndHousingComplexAdminDeletedTrue(id)) {
-            throw new AdminDataConflictException("연결된 단지를 먼저 복구해 주세요.");
+        if (restore && (announcementComplexes.existsByAnnouncementIdAndHousingComplexAdminDeletedTrue(id)
+                || agencyComplexes.existsByAnnouncementIdAndHousingComplexAdminDeletedTrue(id))) {
+            throw new AdminDataTrashedException("연결된 단지를 먼저 복구해 주세요.");
         }
         String before = json.writeValueAsString(summary(announcement));
         String action = "DELETE";
-        if (restore) { announcement.restore(); action = "RESTORE"; }
-        if (!restore) { announcement.moveToTrash(); }
+        if (restore) { announcement.restore(clock.instant()); action = "RESTORE"; }
+        if (!restore) { announcement.moveToTrash(clock.instant()); }
         announcements.flush();
         changes.save(new AdminDataChange("ANNOUNCEMENT", id, action, actor, before,
                 json.writeValueAsString(summary(announcement))));
@@ -143,14 +132,8 @@ public class AdminAnnouncementManagementService {
     public void acknowledgeSourceReview(long id, long version, String actor) {
         var announcement = find(id);
         checkVersion(announcement, version);
-        if (announcement.isAdminDeleted()) {
-            throw new AdminDataConflictException("휴지통에서 복구한 뒤 확인해 주세요.");
-        }
-        if (!announcement.isSourceReviewRequired()) {
-            throw new AdminDataConflictException("확인할 원천 변경이 없습니다.");
-        }
         String before = json.writeValueAsString(summary(announcement));
-        announcement.acknowledgeSourceReview();
+        announcement.acknowledgeSourceReview(clock.instant());
         announcements.flush();
         changes.save(new AdminDataChange("ANNOUNCEMENT", id, "SOURCE_REVIEW_ACKNOWLEDGE", actor, before,
                 json.writeValueAsString(summary(announcement))));
@@ -209,7 +192,7 @@ public class AdminAnnouncementManagementService {
                 new AdminDataSummary.AnnouncementSummary(announcement.getSourceAnnouncementIdentifier(),
                         announcement.getOriginalUrl(), enumName(announcement.getRecruitmentType()),
                         announcement.getPostedDate(), start, end, announcement.getWinnerAnnouncementDate(),
-                        announcement.getStatus().name(), announcement.origin().name(),
+                        announcement.getStatus().name(), announcement.origin(),
                         announcement.isSupplyConfirmed(), announcement.getReleaseStatus().name(),
                         applicationStatus, reasons, processingStage));
     }

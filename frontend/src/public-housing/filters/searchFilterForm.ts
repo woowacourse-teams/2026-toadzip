@@ -5,7 +5,7 @@ import type {
   ComplexSearchFilters,
   RecruitmentTypeFilter,
   RentalTypeFilter,
-} from '../api/publicHousingRepository.ts'
+} from '../../housing/publicHousingRepository.ts'
 import { TOPIC_KEYS, type FilterTopic } from './complexFilterTopics.ts'
 
 export function announcementFiltersFromForm(data: FormData): AnnouncementSearchFilters {

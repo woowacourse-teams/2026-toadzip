@@ -5,7 +5,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
-public class HousingComplexSourceIdentifierGenerator {
+class HousingComplexSourceIdentifierGenerator {
 
     public String generate() {
         return HousingComplex.ADMIN_SOURCE_PREFIX + UUID.randomUUID();

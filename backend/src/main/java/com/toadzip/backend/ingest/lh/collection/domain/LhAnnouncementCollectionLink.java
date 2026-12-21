@@ -112,11 +112,9 @@ public class LhAnnouncementCollectionLink {
     }
 
     private static void validateSource(ExternalDataSource source) {
-        boolean supported = source == ExternalDataSource.LH_ANNOUNCEMENT_DETAIL
-                || source == ExternalDataSource.LH_ANNOUNCEMENT_SUPPLY;
-        if (!supported) {
+        if (source != ExternalDataSource.LH_ANNOUNCEMENT_DETAIL) {
             throw new IllegalArgumentException(
-                    "LH 공고 상세·공급 원천만 연결할 수 있습니다."
+                    "LH 공고 상세 원천만 연결할 수 있습니다."
             );
         }
     }

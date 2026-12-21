@@ -1,14 +1,14 @@
 package com.toadzip.backend.announcement.dto.response;
 
-import com.toadzip.backend.announcement.domain.AnnouncementListPhase;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
+import com.toadzip.backend.announcement.query.domain.AnnouncementListPhase;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.time.LocalDate;
 import java.util.List;
 
-/** supplyConfirmed가 false면 공급정보(공급행·대상·모집수)는 공고문으로 확인하기 전의 기관 준비 데이터다. */
+/** supplyConfirmed가 false면 공고문으로 확인하기 전이라 공급정보(공급행·대상·모집수)가 비어 있다. */
 public record AnnouncementDetailResponse(
         long announcementId,
         AnnouncementPublicationType publicationType,
@@ -35,7 +35,7 @@ public record AnnouncementDetailResponse(
         List<SupplyRowResponse> supplyRows,
         CompetitionResponse competition,
         List<ApplicationScheduleResponse> applicationSchedules,
-        LhRevisionResponse revision,
+        AnnouncementRevisionResponse revision,
         boolean supplyConfirmed,
         AnnouncementListPhase listPhase
 ) {
@@ -63,7 +63,7 @@ public record AnnouncementDetailResponse(
             List<ReceptionPlaceResponse> receptionPlaces, List<AnnouncementScheduleResponse> schedules,
             List<AnnouncementAttachmentResponse> attachments, List<SupplyRowResponse> supplyRows,
             CompetitionResponse competition, List<ApplicationScheduleResponse> applicationSchedules,
-            LhRevisionResponse revision, boolean supplyConfirmed
+            AnnouncementRevisionResponse revision, boolean supplyConfirmed
     ) {
         this(announcementId, publicationType, correctionOrCancellationReason, applicationStatus, rentalType,
                 recruitmentType, title, regionNames, agency, publishedAt, applicationStartAt, applicationEndAt, dDay,

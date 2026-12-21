@@ -3,12 +3,16 @@ package com.toadzip.backend.announcement.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.LeaseTerms;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
-import com.toadzip.backend.announcement.domain.SourceSupplySheet;
-import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.announcement.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.supply.domain.LeaseTerms;
+import com.toadzip.backend.announcement.supply.domain.SourceSupplySheet;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.supply.repository.SupplySheetStore;
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -17,18 +21,15 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 정제·등록이 쓰는 공급표({@link SourceSupplySheet} + {@link SupplySheetStore})가 옛 대상 테이블 트리거(V20261113_02
+ * 등록이 쓰는 공급표({@link SourceSupplySheet} + {@link SupplySheetStore})가 옛 대상 테이블 트리거(V20261113_02
  * supply_sheet_rebuild, V20261114_01에서 지움)가 같은 공급으로 만들던 공급표와 같은 값을 쓰는지 본다. 기대값은 트리거와 나란히 써서
  * 같다고 확인한 공급표다. ID는 보지 않고 칸·공급대상·수량 묶음·임대조건의 값과 멤버를 본다.
  */
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class SourceSupplySheetParityTest {
 
@@ -142,10 +143,16 @@ class SourceSupplySheetParityTest {
     private Announcement announcement() {
         String suffix = UUID.randomUUID().toString();
         LocalDate today = LocalDate.of(2026, 11, 14);
-        Announcement announcement = Announcement.create("source-" + suffix, null, null, "공고 " + suffix, "ORIGINAL",
-                "행복주택", "신규모집", "LH", today, today, today.plusDays(3), today.plusMonths(1),
-                "https://example.com/announcements/" + suffix, null, 0, null, null,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)));
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
+                .name("공고 " + suffix)
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(today)
+                .applicationPeriod(today, today.plusDays(3))
+                .winnerAnnouncementDate(today.plusMonths(1))
+                .originalUrl("https://example.com/announcements/" + suffix)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)))
+                .build();
         entities.persist(announcement);
         return announcement;
     }

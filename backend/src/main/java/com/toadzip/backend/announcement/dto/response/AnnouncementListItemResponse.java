@@ -1,14 +1,14 @@
 package com.toadzip.backend.announcement.dto.response;
 
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.domain.RentalType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-/** supplyConfirmed가 false면 단지 수·모집수는 공고문으로 확인하기 전의 기관 준비 데이터다. */
+/** supplyConfirmed가 false면 공고문으로 확인하기 전이라 모집수가 없고, 단지 수는 기관 준비 단지로 이어진 단지 수다. */
 public record AnnouncementListItemResponse(
         long announcementId,
         AnnouncementPublicationType publicationType,

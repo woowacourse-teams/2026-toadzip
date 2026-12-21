@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { useState } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { captureProductEvent } from '../../analytics/productAnalytics'
-import type { ComplexSearchFilters } from '../api/publicHousingRepository'
+import type { ComplexSearchFilters } from '../../housing/publicHousingRepository'
 import { ComplexFilterToolbar } from './ComplexFilterToolbar'
 
 vi.mock('../../analytics/productAnalytics', () => ({

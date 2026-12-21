@@ -18,7 +18,7 @@ class DataPipelineExecutionTest {
         DataPipelineExecution execution = execution(DataPipelineType.ANNOUNCEMENT_COLLECTION);
 
         assertThatThrownBy(() -> execution.startStep(
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES
+                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS
         ))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("다음 순서의 단계만 시작할 수 있습니다.");
@@ -35,7 +35,7 @@ class DataPipelineExecutionTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("실행 중인 단계를 완료하거나 건너뛴 뒤 다음 단계를 시작할 수 있습니다.");
         assertThatThrownBy(() -> execution.startStep(
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES
+                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS
         ))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("실행 중인 단계를 완료하거나 건너뛴 뒤 다음 단계를 시작할 수 있습니다.");
@@ -71,37 +71,37 @@ class DataPipelineExecutionTest {
 
         execution.startStepAfterPartialFailure(
                 DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG,
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES
+                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS
         );
-
-        assertThat(execution.getCurrentStep())
-                .isEqualTo(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES);
-    }
-
-    @Test
-    void 부분_실패_후_완료한_단계의_다음_단계를_시작할_수_있다() {
-        DataPipelineExecution execution = execution(DataPipelineType.ANNOUNCEMENT_COLLECTION);
-        execution.startStep(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG);
-        execution.startStepAfterPartialFailure(
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG,
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES
-        );
-        execution.completeStep(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_SUPPLIES, "{}");
-
-        execution.startStep(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS);
 
         assertThat(execution.getCurrentStep())
                 .isEqualTo(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS);
     }
 
     @Test
+    void 부분_실패_후_완료한_단계의_다음_단계를_시작할_수_있다() {
+        DataPipelineExecution execution = execution(DataPipelineType.COMPLEX_SYNC);
+        execution.startStep(DataPipelineStep.COLLECT_MYHOME_COMPLEXES);
+        execution.startStepAfterPartialFailure(
+                DataPipelineStep.COLLECT_MYHOME_COMPLEXES,
+                DataPipelineStep.COLLECT_LH_LEASE_CATALOG
+        );
+        execution.completeStep(DataPipelineStep.COLLECT_LH_LEASE_CATALOG, "{}");
+
+        execution.startStep(DataPipelineStep.MAP_MYHOME_COMPLEXES);
+
+        assertThat(execution.getCurrentStep())
+                .isEqualTo(DataPipelineStep.MAP_MYHOME_COMPLEXES);
+    }
+
+    @Test
     void 부분_실패한_단계를_건너뛰어_다음다음_단계를_시작할_수_없다() {
-        DataPipelineExecution execution = execution(DataPipelineType.ANNOUNCEMENT_COLLECTION);
-        execution.startStep(DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG);
+        DataPipelineExecution execution = execution(DataPipelineType.COMPLEX_SYNC);
+        execution.startStep(DataPipelineStep.COLLECT_MYHOME_COMPLEXES);
 
         assertThatThrownBy(() -> execution.startStepAfterPartialFailure(
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_CATALOG,
-                DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS
+                DataPipelineStep.COLLECT_MYHOME_COMPLEXES,
+                DataPipelineStep.MAP_MYHOME_COMPLEXES
         ))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("부분 실패한 단계의 바로 다음 단계만 시작할 수 있습니다.");

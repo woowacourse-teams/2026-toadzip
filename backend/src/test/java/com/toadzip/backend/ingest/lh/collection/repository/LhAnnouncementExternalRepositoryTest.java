@@ -41,10 +41,10 @@ class LhAnnouncementExternalRepositoryTest {
     }
 
     @Test
-    void 공급_응답의_공고_ID가_요청과_다르면_거절한다() {
+    void 상세_응답의_공고_ID가_요청과_다르면_거절한다() {
         when(client.get(anyString(), any())).thenReturn(response("PAN-2", "062"));
 
-        assertThatThrownBy(() -> repository.fetchSupply(REQUEST))
+        assertThatThrownBy(() -> repository.fetchDetail(REQUEST))
                 .isInstanceOf(ExternalDataRequestException.class)
                 .hasMessageContaining("조회 조건");
     }
@@ -60,10 +60,10 @@ class LhAnnouncementExternalRepositoryTest {
     }
 
     @Test
-    void 공급_응답의_공급유형이_요청과_다르면_거절한다() {
+    void 상세_응답의_공급유형이_요청과_다르면_거절한다() {
         when(client.get(anyString(), any())).thenReturn(response("PAN-1", "060"));
 
-        assertThatThrownBy(() -> repository.fetchSupply(REQUEST))
+        assertThatThrownBy(() -> repository.fetchDetail(REQUEST))
                 .isInstanceOf(ExternalDataRequestException.class)
                 .hasMessageContaining("조회 조건");
     }
@@ -74,7 +74,6 @@ class LhAnnouncementExternalRepositoryTest {
         when(client.get(anyString(), any())).thenReturn(expected);
 
         assertThat(repository.fetchDetail(REQUEST)).isSameAs(expected);
-        assertThat(repository.fetchSupply(REQUEST)).isSameAs(expected);
     }
 
     @Test
@@ -83,7 +82,7 @@ class LhAnnouncementExternalRepositoryTest {
         JsonNode expected = response("PAN-1", "062");
         when(client.get(anyString(), any())).thenReturn(expected);
 
-        assertThat(repository.fetchSupply(request)).isSameAs(expected);
+        assertThat(repository.fetchDetail(request)).isSameAs(expected);
     }
 
     private JsonNode response(String panId, String supplyInfoTypeCode) {

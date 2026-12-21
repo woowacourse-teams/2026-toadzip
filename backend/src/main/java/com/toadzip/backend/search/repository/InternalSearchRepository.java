@@ -1,16 +1,20 @@
 package com.toadzip.backend.search.repository;
 
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
-import com.toadzip.backend.announcement.domain.ClosedAnnouncementFollowUp;
-import com.toadzip.backend.announcement.repository.AnnouncementComplexLinkSql;
-import com.toadzip.backend.announcement.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.domain.ClosedAnnouncementFollowUp;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import com.toadzip.backend.global.persistence.LegacyStoredValue;
 import com.toadzip.backend.housing.domain.AgencyCode;
+import com.toadzip.backend.search.domain.SearchSourceItem;
 import com.toadzip.backend.search.domain.SearchType;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -23,14 +27,10 @@ public class InternalSearchRepository {
 
     private static final String LINKS = AnnouncementComplexLinkSql.LINKS;
 
-    private static final String PROVIDER_NAME = """
-            CASE announcement.provider
-                WHEN 'LH' THEN '한국토지주택공사'
-                WHEN 'SH' THEN '서울주택도시공사'
-                WHEN 'GH' THEN '경기주택도시공사'
-                ELSE announcement.provider
-            END
-            """.strip();
+    /** 수집하는 기관은 기관 이름으로도 검색한다. 기관 코드와 이름은 코드가 정한 상수라 SQL에 그대로 넣는다. */
+    private static final String PROVIDER_NAME = AgencyCode.collected().stream()
+            .map(agency -> "WHEN '%s' THEN '%s'".formatted(agency.name(), agency.displayName()))
+            .collect(Collectors.joining(" ", "CASE announcement.provider ", " ELSE announcement.provider END"));
 
     private static final String LATEST_LEAF = """
             announcement.admin_deleted = false AND announcement.release_status = 'PUBLISHED' AND NOT EXISTS (
@@ -89,7 +89,7 @@ public class InternalSearchRepository {
                        ) AS longitude
                 FROM announcements announcement
                 WHERE
-                """.formatted(ApplicationScheduleSql.status("announcement", null),
+                """.formatted(ApplicationScheduleSql.status("announcement", ScheduleScope.wholeAnnouncement()),
                         ApplicationScheduleSql.phase("announcement"),
                         LINKS, LINKS, LINKS))
                 .append(LATEST_LEAF);
@@ -165,7 +165,7 @@ public class InternalSearchRepository {
     private Map<String, Object> baseParameters(IntegratedSearchCondition condition) {
         Map<String, Object> parameters = new HashMap<>();
         parameters.put("today", condition.today());
-        parameters.put("exactQuery", condition.match().normalizedQuery().toLowerCase(java.util.Locale.ROOT));
+        parameters.put("exactQuery", condition.match().normalizedQuery().toLowerCase(Locale.ROOT));
         parameters.put("prefixQuery", prefixLike(condition.match().normalizedQuery()));
         return parameters;
     }
@@ -237,7 +237,8 @@ public class InternalSearchRepository {
     }
 
     private String announcementStatus(ApplicationStatus status) {
-        return ApplicationScheduleSql.status("announcement", null) + " = '" + status.name() + "'";
+        return ApplicationScheduleSql.status("announcement", ScheduleScope.wholeAnnouncement())
+                + " = " + ApplicationScheduleSql.literal(status);
     }
 
     private void addComplexAnnouncementFilter(
@@ -282,7 +283,8 @@ public class InternalSearchRepository {
     }
 
     private String complexStatus(ApplicationStatus status) {
-        return ApplicationScheduleSql.status("announcement", "complex.id") + " = '" + status.name() + "'";
+        return ApplicationScheduleSql.status("announcement", ScheduleScope.complex("complex.id"))
+                + " = " + ApplicationScheduleSql.literal(status);
     }
 
     private SearchSourceItem mapAnnouncement(ResultSet resultSet, int rowNumber) throws SQLException {
@@ -294,8 +296,8 @@ public class InternalSearchRepository {
                 resultSet.getString("region_names"),
                 resultSet.getBigDecimal("latitude"),
                 resultSet.getBigDecimal("longitude"),
-                resultSet.getObject("posted_date", java.time.LocalDate.class),
-                resultSet.getString("application_status"),
+                resultSet.getObject("posted_date", LocalDate.class),
+                ApplicationStatus.find(resultSet.getString("application_status")).orElse(null),
                 null,
                 resultSet.getInt("announcement_phase") == PAST_ANNOUNCEMENT_PHASE
         );
@@ -336,7 +338,7 @@ public class InternalSearchRepository {
     }
 
     private String prefixLike(String query) {
-        return query.toLowerCase(java.util.Locale.ROOT)
+        return query.toLowerCase(Locale.ROOT)
                 .replace("\\", "\\\\")
                 .replace("%", "\\%")
                 .replace("_", "\\_") + "%";

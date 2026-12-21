@@ -1,5 +1,6 @@
 package com.toadzip.backend.notification.controller;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static com.toadzip.backend.notification.NotificationFixtures.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -10,27 +11,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.notification.domain.NotificationRecipient;
 import com.toadzip.backend.notification.repository.UserNotificationRepository;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class NotificationApiIntegrationTest {
     private static final String ENDPOINT = "/api/v1/notifications";
@@ -110,17 +109,55 @@ class NotificationApiIntegrationTest {
                 .andExpect(jsonPath("$.nextCursor").isEmpty());
         mvc.perform(get(ENDPOINT).param("cursor", "invalid").with(user("101").roles("USER")))
                 .andExpect(status().isBadRequest());
-        mvc.perform(get(ENDPOINT).param("size", "-1").with(user("101").roles("USER")))
-                .andExpect(status().isBadRequest());
         mvc.perform(post(ENDPOINT + "/read-all").with(user("101").roles("USER")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"readThrough\":\"9223372036854775807\"}"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
+    void 목록_size_허용_끝값은_통과하고_바깥값은_field가_있는_VALIDATION_FAILED로_거절한다() throws Exception {
+        for (String size : List.of("1", "50")) {
+            mvc.perform(get(ENDPOINT).param("size", size).with(user("101").roles("USER")))
+                    .andExpect(status().isOk());
+        }
+        String[][] rejected = {{"0", "1 이상이어야 합니다."}, {"-1", "1 이상이어야 합니다."}, {"51", "50 이하여야 합니다."}};
+        for (String[] each : rejected) {
+            mvc.perform(get(ENDPOINT).param("size", each[0]).with(user("101").roles("USER")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.message").value("요청값이 올바르지 않습니다."))
+                    .andExpect(jsonPath("$.errors.length()").value(1))
+                    .andExpect(jsonPath("$.errors[0].field").value("size"))
+                    .andExpect(jsonPath("$.errors[0].reason").value(each[1]));
+        }
+    }
+
+    @Test
+    void 삭제_요청의_ID_형식과_빈_ids는_field가_있는_VALIDATION_FAILED로_거절한다() throws Exception {
+        String[][] rejected = {
+                {"{\"ids\":[]}", "ids"},
+                {"{\"ids\":[\"-1\"]}", "ids[0]"},
+                {"{\"ids\":[\"0\"]}", "ids[0]"},
+                {"{\"ids\":[null]}", "ids[0]"},
+                {"{\"deleteThrough\":\"01\"}", "deleteThrough"},
+                {"{\"deleteThrough\":\"1\",\"excludedIds\":[\"x\"]}", "excludedIds[0]"}
+        };
+        for (String[] each : rejected) {
+            mvc.perform(post(ENDPOINT + "/delete").with(user("101").roles("USER")).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON).content(each[0]))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors.length()").value(1))
+                    .andExpect(jsonPath("$.errors[0].field").value(each[1]));
+        }
+    }
+
+    @Test
     void 만료항목은_제외하고_삭제된_공고는_제목을_보존한다() throws Exception {
-        jdbc.update("UPDATE announcements SET admin_deleted=true WHERE id="
-                + "(SELECT announcement_id FROM user_notifications WHERE id=?)", first);
+        long announcementId = jdbc.queryForObject("SELECT announcement_id FROM user_notifications WHERE id=?",
+                Long.class, first);
+        entities.find(Announcement.class, announcementId).moveToTrash(FIXED_NOW);
+        entities.flush();
         mvc.perform(get(ENDPOINT).with(user("101").roles("USER")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].targetAvailable").value(false))
                 .andExpect(jsonPath("$.items[0].title").value("관심 단지 새 공고"));
@@ -179,7 +216,7 @@ class NotificationApiIntegrationTest {
         mvc.perform(post(ENDPOINT + "/delete").with(user("101").roles("USER"))
                         .contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isForbidden());
         long foreign = notification(102);
-        for (String invalid : java.util.List.of("{}", "{\"ids\":[]}", "{\"ids\":[\"-1\"]}",
+        for (String invalid : List.of("{}", "{\"ids\":[]}", "{\"ids\":[\"-1\"]}",
                 "{\"ids\":[\"1\"],\"deleteThrough\":\"1\"}")) {
             mvc.perform(post(ENDPOINT + "/delete").with(user("101").roles("USER")).with(csrf())
                             .contentType(MediaType.APPLICATION_JSON).content(invalid)).andExpect(status().isBadRequest());
@@ -212,6 +249,6 @@ class NotificationApiIntegrationTest {
         fixtures.link(announcement, fixtures.complex("11140", "1114010100"));
         long eventId = fixtures.event(announcement);
         return notifications.insertAllIfAbsent(eventId, announcement.getId(), announcement.getName(),
-                java.util.List.of(new NotificationRecipient(userId, null)), NOW).getFirst();
+                List.of(new NotificationRecipient(userId, null)), NOW).getFirst();
     }
 }

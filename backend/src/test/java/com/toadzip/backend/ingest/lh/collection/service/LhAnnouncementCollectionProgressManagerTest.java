@@ -12,7 +12,6 @@ import com.toadzip.backend.ingest.failure.service.ExternalDataFailureRecorder;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementCollectionProgressStore;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionCandidateResolver.Candidate;
-import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementCollectionProgressManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -89,6 +88,6 @@ class LhAnnouncementCollectionProgressManagerTest {
 
     private Candidate candidate() {
         LhAnnouncementRequest request = new LhAnnouncementRequest("100", "03", "06", "48", "063");
-        return new Candidate("announcement-1", "myhomeAnnouncementSourceId=1", request);
+        return new Candidate("announcement-1", "myhomeAnnouncementSourceId=1", request, null, null);
     }
 }

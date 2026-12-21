@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.eligibility.EligibilityFixtures;
 import com.toadzip.backend.eligibility.repository.EligibilityWorkRepository;
 import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -43,7 +46,9 @@ class EligibilityRecheckIntegrityTest extends EligibilityIntegrationSupport {
     @Test
     void 공고_대표날짜가_같아도_검증일정_변경은_재판정_요청을_남긴다() {
         long notice = announcement();
-        jdbc.update("UPDATE announcements SET application_schedule_reviewed = true WHERE id = ?", notice);
+        entities.find(Announcement.class, notice)
+                .confirmApplicationPeriod(LocalDate.of(2026, 10, 26), LocalDate.of(2026, 10, 30), Instant.now());
+        entities.flush();
         long generation = jobs.notice(notice, false).orElseThrow().generation();
         long schedule = jdbc.queryForObject("""
                 INSERT INTO announcement_application_schedules

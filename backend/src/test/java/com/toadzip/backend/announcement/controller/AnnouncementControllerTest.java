@@ -1,22 +1,23 @@
 package com.toadzip.backend.announcement.controller;
 
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.attachment.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
-import com.toadzip.backend.announcement.domain.AttachmentType;
 import com.toadzip.backend.announcement.domain.ReceptionMethod;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
-import com.toadzip.backend.announcement.domain.ScheduleType;
-import com.toadzip.backend.announcement.domain.SupplyType;
 import com.toadzip.backend.announcement.dto.request.AnnouncementSearchRequest;
 import com.toadzip.backend.announcement.dto.response.AgencyResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementAttachmentResponse;
@@ -32,22 +33,27 @@ import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementCursorException;
-import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
-import com.toadzip.backend.announcement.exception.InvalidRegionCodeException;
+import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
 import com.toadzip.backend.announcement.service.AnnouncementQueryService;
+import com.toadzip.backend.announcement.supply.domain.SupplyType;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.json.JsonCompareMode;
@@ -56,7 +62,6 @@ import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest(AnnouncementController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import(AnnouncementExceptionAdvice.class)
 class AnnouncementControllerTest {
 
     @Autowired
@@ -67,7 +72,8 @@ class AnnouncementControllerTest {
 
     @Test
     void 목록은_data_봉투와_공개_DTO_필드만_JSON으로_반환한다() throws Exception {
-        when(announcementQueryService.getAnnouncements(noFilters(), null, 20)).thenReturn(listResponse());
+        when(announcementQueryService.getAnnouncements(noFilters(), null, 20, AnnouncementSort.LATEST))
+                .thenReturn(listResponse());
 
         mockMvc.perform(get("/api/v1/announcements"))
                 .andExpect(status().isOk())
@@ -81,27 +87,29 @@ class AnnouncementControllerTest {
                 .andExpect(jsonPath("$..hibernateLazyInitializer").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$..handler").doesNotHaveJsonPath());
 
-        verify(announcementQueryService).getAnnouncements(noFilters(), null, 20);
+        verify(announcementQueryService).getAnnouncements(noFilters(), null, 20, AnnouncementSort.LATEST);
     }
 
     @Test
     void 생략하거나_빈_size는_기본값_20으로_서비스에_전달한다() throws Exception {
-        when(announcementQueryService.getAnnouncements(noFilters(), null, 20)).thenReturn(listResponse());
+        when(announcementQueryService.getAnnouncements(noFilters(), null, 20, AnnouncementSort.LATEST))
+                .thenReturn(listResponse());
 
         mockMvc.perform(get("/api/v1/announcements"))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/announcements").param("size", ""))
                 .andExpect(status().isOk());
 
-        verify(announcementQueryService, times(2)).getAnnouncements(noFilters(), null, 20);
+        verify(announcementQueryService, times(2)).getAnnouncements(noFilters(), null, 20, AnnouncementSort.LATEST);
     }
 
     @Test
     void 목록_검색_쿼리와_반복_enum_값을_서비스로_전달한다() throws Exception {
         when(announcementQueryService.getAnnouncements(
-                org.mockito.ArgumentMatchers.any(AnnouncementSearchRequest.class),
-                org.mockito.ArgumentMatchers.eq("cursor-value"),
-                org.mockito.ArgumentMatchers.eq(15)
+                any(AnnouncementSearchRequest.class),
+                eq("cursor-value"),
+                eq(15),
+                eq(AnnouncementSort.LATEST)
         )).thenReturn(listResponse());
 
         mockMvc.perform(get("/api/v1/announcements")
@@ -123,8 +131,9 @@ class AnnouncementControllerTest {
         );
         verify(announcementQueryService).getAnnouncements(
                 requestCaptor.capture(),
-                org.mockito.ArgumentMatchers.eq("cursor-value"),
-                org.mockito.ArgumentMatchers.eq(15)
+                eq("cursor-value"),
+                eq(15),
+                eq(AnnouncementSort.LATEST)
         );
         AnnouncementSearchRequest request = requestCaptor.getValue();
         assertEquals("행복주택", request.keyword());
@@ -168,32 +177,37 @@ class AnnouncementControllerTest {
         verify(announcementQueryService).getAnnouncement(42L);
     }
 
-    @Test
-    void size_허용범위_밖의_값은_고정된_INVALID_REQUEST로_반환한다() throws Exception {
-        when(announcementQueryService.getAnnouncements(noFilters(), null, 0))
-                .thenThrow(new InvalidAnnouncementRequestException());
-        when(announcementQueryService.getAnnouncements(noFilters(), null, 51))
-                .thenThrow(new InvalidAnnouncementRequestException());
+    @ParameterizedTest
+    @CsvSource({"0,1 이상이어야 합니다.", "51,50 이하여야 합니다."})
+    void size_허용범위_밖의_값은_field가_있는_VALIDATION_FAILED로_반환한다(String size, String reason) throws Exception {
+        mockMvc.perform(get("/api/v1/announcements").param("size", size))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("요청값이 올바르지 않습니다."))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("size"))
+                .andExpect(jsonPath("$.errors[0].reason").value(reason));
 
-        assertError(
-                mockMvc.perform(get("/api/v1/announcements").param("size", "0")),
-                400,
-                "INVALID_REQUEST",
-                "요청 값을 확인해 주세요."
-        );
-        assertError(
-                mockMvc.perform(get("/api/v1/announcements").param("size", "51")),
-                400,
-                "INVALID_REQUEST",
-                "요청 값을 확인해 주세요."
-        );
+        verifyNoInteractions(announcementQueryService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 50})
+    void size_허용_끝값은_통과한다(int size) throws Exception {
+        when(announcementQueryService.getAnnouncements(noFilters(), null, size, AnnouncementSort.LATEST))
+                .thenReturn(listResponse());
+
+        mockMvc.perform(get("/api/v1/announcements").param("size", String.valueOf(size)))
+                .andExpect(status().isOk());
+
+        verify(announcementQueryService).getAnnouncements(noFilters(), null, size, AnnouncementSort.LATEST);
     }
 
     @Test
     void 잘못되거나_빈_cursor는_고정된_INVALID_CURSOR로_반환한다() throws Exception {
-        when(announcementQueryService.getAnnouncements(noFilters(), "bad-cursor", 20))
+        when(announcementQueryService.getAnnouncements(noFilters(), "bad-cursor", 20, AnnouncementSort.LATEST))
                 .thenThrow(new InvalidAnnouncementCursorException());
-        when(announcementQueryService.getAnnouncements(noFilters(), "", 20))
+        when(announcementQueryService.getAnnouncements(noFilters(), "", 20, AnnouncementSort.LATEST))
                 .thenThrow(new InvalidAnnouncementCursorException());
 
         assertError(
@@ -262,7 +276,7 @@ class AnnouncementControllerTest {
         AnnouncementSearchRequest request = new AnnouncementSearchRequest(
                 null, "99999", null, null, null, null, null, null, null
         );
-        when(announcementQueryService.getAnnouncements(request, null, 20))
+        when(announcementQueryService.getAnnouncements(request, null, 20, AnnouncementSort.LATEST))
                 .thenThrow(new InvalidRegionCodeException());
 
         assertError(
@@ -342,7 +356,7 @@ class AnnouncementControllerTest {
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.errors.length()").value(1))
-                .andExpect(jsonPath("$.errors[0].field").value(org.hamcrest.Matchers.startsWith(field)))
+                .andExpect(jsonPath("$.errors[0].field").value(startsWith(field)))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();

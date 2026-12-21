@@ -3,6 +3,7 @@ package com.toadzip.backend.interest.repository;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.interest.service.NotificationSettingsService;
 import com.toadzip.backend.privacy.repository.PrivacyNotificationRetentionRepository;
 import java.sql.Timestamp;
@@ -13,13 +14,10 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class NotificationLegacyRetentionIntegrationTest {
 

@@ -20,7 +20,7 @@ export function ManagementWorkspace({ resource }: { resource: ManagementResource
   const workspaceRef = useRef<HTMLElement>(null)
   const editorRef = useRef<HTMLElement>(null)
   const addRef = useRef<HTMLAnchorElement>(null)
-  const returnFocusRef = useRef<HTMLAnchorElement | null>(null)
+  const returnFocusRef = useRef<HTMLAnchorElement | 'add' | null>(null)
   const listParams = managementListParams(params, resource)
   const editorSession = useMemo(() => ({ resource, id, registrationSession }), [resource, id, registrationSession])
   const currentEditor = useRef<{ session: typeof editorSession; listParams: URLSearchParams } | null>(null)
@@ -29,13 +29,17 @@ export function ManagementWorkspace({ resource }: { resource: ManagementResource
 
   useEffect(() => {
     if (id) {
-      returnFocusRef.current = id === 'new' ? addRef.current
+      returnFocusRef.current = id === 'new' ? 'add'
         : /^\d+$/.test(id) ? workspaceRef.current?.querySelector<HTMLAnchorElement>(`a[data-management-id="${id}"]`) ?? null : null
       editorRef.current?.focus()
       editorRef.current?.scrollIntoView?.({ block: 'start' })
       return
     }
-    if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus()
+    // 추가 버튼은 목록에서 상세 머리로 옮겨 다시 그려지므로, 닫을 때 지금 그려진 추가 버튼을 찾는다.
+    // 휴지통 보기처럼 돌아갈 버튼이 없으면 작업대로 포커스를 돌려 화면 밖으로 빠지지 않게 한다.
+    const target = returnFocusRef.current === 'add' ? addRef.current : returnFocusRef.current
+    if (target?.isConnected) target.focus()
+    else if (returnFocusRef.current) workspaceRef.current?.focus()
     returnFocusRef.current = null
   }, [id, resource])
 
@@ -53,7 +57,13 @@ export function ManagementWorkspace({ resource }: { resource: ManagementResource
     }
   }
 
-  return <section ref={workspaceRef} className={styles.workspace}>
+  // 목록만 볼 때는 추가 버튼을 새 항목이 들어갈 목록의 건수 줄 오른쪽에 두고, 상세를 열면 제목 줄로 옮긴다.
+  const addLink = <Link ref={addRef} className={id ? 'admin-tonal' : 'admin-primary'} to={managementUrl(resource, listParams, 'new')} onClick={() => setRegistrationSession(value => value + 1)}>
+    <AdminIcon name="plus" size={16} />
+    {title} 추가
+  </Link>
+
+  return <section ref={workspaceRef} tabIndex={-1} className={styles.workspace}>
     {/* 상세를 열면 제목·목록 복귀·목록 펼치기·추가를 한 줄에 둔다. 상세 안의 별도 닫기 줄은 같은 일을 해서 두지 않는다. */}
     <header className={styles.heading}>
       <div className={styles.headingTitle}>
@@ -65,14 +75,11 @@ export function ManagementWorkspace({ resource }: { resource: ManagementResource
       </div>
       <div className="admin-inline">
         {id && <button type="button" aria-expanded={showList} onClick={() => setShowList(current => !current)}>{showList ? '목록과 검색 접기' : '목록과 검색 펼치기'}</button>}
-        <Link ref={addRef} className={id ? 'admin-tonal' : 'admin-primary'} to={managementUrl(resource, listParams, 'new')} onClick={() => setRegistrationSession(value => value + 1)}>
-          <AdminIcon name="plus" size={16} />
-          {title} 추가
-        </Link>
+        {id && addLink}
       </div>
     </header>
     <div className={`${styles.body} ${id ? styles.withEditor : ''}`}>
-      <div className={styles.listPane} hidden={Boolean(id) && !showList}><ManagementList resource={resource} embedded compact={false} refresh={revision} /></div>
+      <div className={styles.listPane} hidden={Boolean(id) && !showList}><ManagementList resource={resource} embedded compact={false} refresh={revision} action={id ? undefined : addLink} /></div>
       {id ? <section ref={editorRef} tabIndex={-1} className={styles.editor} aria-label={`${title} ${id === 'new' ? '추가' : '상세·수정'}`}>
         <div className={styles.editorBody}>{id === 'new' ? resource === 'complexes'
           ? <HousingComplexRegistrationPage key={registrationSession} embedded onCreated={created} />

@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ request: vi.fn() }))
 vi.mock('../management/api', async original => ({ ...await original<typeof import('../management/api')>(), requestManagementApi: mocks.request }))
 
 import { ManagementError } from '../management/api'
-import { JOB_POLL_MS, JOB_WAIT_LIMIT_MS, NOT_STARTED_NOTICE_MS, cancelExtraction, extractAnnouncementPdf, pdfSha256, resumeExtraction } from './extractionApi'
+import { JOB_POLL_MS, JOB_WAIT_LIMIT_MS, NOT_STARTED_NOTICE_MS, cancelExtraction, extractAnnouncementPdf, pdfSha256, preferredPdf, resumeExtraction } from './extractionApi'
 
 const PATH = '/api/admin/announcements/29/pdf-extractions'
 const extraction = { json: '{"data":{}}', pages: [1, 3], totalPages: 9, warnings: [], usage: { promptTokens: 10, outputTokens: 5, thinkingTokens: null } }
@@ -247,4 +247,19 @@ test('떠난 사이 끝난 작업이면 바로 그 결과를 쓰고, 지금 PDF�
 
   mocks.request.mockResolvedValueOnce(job('SUCCEEDED', { extraction, pdfSha256: '0'.repeat(64) }))
   await expect(resumeExtraction('29', 31, pdf)).rejects.toThrow('지금 고른 PDF와 다른 파일입니다')
+})
+
+const file = (attachmentId: number, fileName: string, fileType = 'ANNOUNCEMENT') => ({ attachmentId, fileName, fileType, fileUrl: `https://example.com/${attachmentId}.pdf` })
+
+test('공고문 종류가 여럿이면 이름이 모집공고인 본 공고문을 고르고 요약본은 뒤로 둔다', () => {
+  // SH는 접수결과표까지 모든 첨부가 공고문 종류로 들어온다.
+  expect(preferredPdf([file(1, '1순위 접수결과 및 2순위 접수단지.pdf'), file(2, '입주자 모집공고.pdf')])?.attachmentId).toBe(2)
+  expect(preferredPdf([file(1, '공고문요약.pdf'), file(2, '최초 입주자 모집공고(안).pdf')])?.attachmentId).toBe(2)
+  expect(preferredPdf([file(1, '(요약)모집공고.pdf'), file(2, '입주자 안내.pdf')])?.attachmentId).toBe(2)
+  expect(preferredPdf([file(1, '안내.hwp'), file(2, '(요약)모집공고.pdf'), file(3, '모집공고문.pdf', 'REFERENCE')])?.attachmentId).toBe(2)
+})
+
+test('공고문 종류 PDF가 없으면 이름이 공고문인 첨부, 그다음 첫 PDF를 고른다', () => {
+  expect(preferredPdf([file(1, '신청서.pdf', 'ETC'), file(2, '모집공고문.pdf', 'REFERENCE')])?.attachmentId).toBe(2)
+  expect(preferredPdf([file(1, '공고문.hwp'), file(2, '신청서.pdf', 'ETC')])?.attachmentId).toBe(2)
 })

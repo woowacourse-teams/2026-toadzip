@@ -1,0 +1,238 @@
+# bokduck-bot PR 리뷰 (woowacourse-teams/2026-toadzip 에 복사해 쓰는 파일)
+#
+# toadzip/bokduck-bot 은 private 이고 이 저장소와 조직이 달라 cross-org workflow_call 을 쓸 수 없다.
+# 그래서 job마다 엔진을 Deploy Key(읽기 전용)로 체크아웃해 실행한다.
+#
+# 엔진 고정 규칙 (CI 정적 검사 대상)
+#   - 엔진 버전은 아래 env.BOKDUCK_ENGINE_SHA 한 곳에만 40자 커밋 SHA로 적는다. 태그·브랜치 이름은 쓰지 않는다.
+#   - 모든 엔진 체크아웃은 ref: ${{ env.BOKDUCK_ENGINE_SHA }} 를 쓴다.
+#   - 템플릿의 0으로 채운 SHA는 자리표시자다. 그대로 두면 gate job 첫 스텝이 실패한다.
+#   - 설치: toadzip/bokduck-bot 에서 배포할 커밋 SHA를 `git rev-parse HEAD` 로 확인해 바꿔 넣는다.
+#
+# 게시 모드 (Variable BOKDUCK_APP_ID 유무로 정한다. YAML은 고치지 않는다)
+#   Actions 모드(기본, BOKDUCK_APP_ID 없음): publish_actions job이 기본 GITHUB_TOKEN 으로 github-actions[bot] 이름으로 게시한다.
+#   App 모드(BOKDUCK_APP_ID 있음)         : publish job이 Custom GitHub App 설치 토큰으로 bokduck-bot[bot] 이름으로 게시한다.
+#   두 publish job은 if 조건이 서로 배타적이라 한 실행에서 하나만 돈다.
+#   env.BOKDUCK_BOT_LOGIN 은 같은 조건으로 정해 세 단계(gate·analyze·publish)가 같은 봇 로그인의 마커를 센다.
+#
+# job 격리 (L2)
+#   gate            : 읽기 권한, Deploy Key 만
+#   analyze         : 읽기 권한, ANTHROPIC_API_KEY + (선택) TYPESAFE_API_KEY + Deploy Key 만 (쓰기 토큰 없음)
+#   publish         : contents: read, BOKDUCK_APP_PRIVATE_KEY + Deploy Key 만 (API 키 없음, 모델 호출 없음)
+#   publish_actions : contents: read + pull-requests·issues: write, Deploy Key 만 (API 키·App 키 없음, 모델 호출 없음)
+#                     github.token 은 게시 스텝 env 에만 넘긴다
+name: bokduck-bot
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+  pull_request_review_comment:
+    types: [created]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: bokduck-${{ github.event.pull_request.number || github.event.issue.number }}-${{ github.event_name == 'pull_request' && 'auto' || github.event.comment.id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BOKDUCK_ENGINE_REPOSITORY: toadzip/bokduck-bot
+  BOKDUCK_ENGINE_SHA: "71a6eaaca6967c9c5dfb23ae3a823b680e42f418"
+  BOKDUCK_BOT_LOGIN: ${{ vars.BOKDUCK_APP_ID != '' && 'bokduck-bot[bot]' || 'github-actions[bot]' }}
+  BOKDUCK_AUTO_ROUND_LIMIT: ${{ vars.BOKDUCK_AUTO_ROUND_LIMIT }}
+  BOKDUCK_MENTION_DAILY_LIMIT: ${{ vars.BOKDUCK_MENTION_DAILY_LIMIT }}
+  BOKDUCK_THREAD_REPLY_LIMIT: ${{ vars.BOKDUCK_THREAD_REPLY_LIMIT }}
+
+jobs:
+  gate:
+    if: >-
+      (github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && !github.event.pull_request.draft
+        && github.event.sender.type != 'Bot'
+        && contains(fromJSON(vars.BOKDUCK_ALLOWED_ACTORS || '[]'), github.actor))
+      || (github.event_name != 'pull_request'
+        && github.event.comment.user.type != 'Bot'
+        && contains(github.event.comment.body, '@bokduck-bot')
+        && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+        && contains(fromJSON(vars.BOKDUCK_ALLOWED_ACTORS || '[]'), github.event.comment.user.login)
+        && (github.event_name == 'pull_request_review_comment' || github.event.issue.pull_request))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    outputs:
+      mode: ${{ steps.gate.outputs.mode }}
+      result: ${{ steps.gate.outputs.result }}
+      head_sha: ${{ steps.gate.outputs.head_sha }}
+      base_sha: ${{ steps.gate.outputs.base_sha }}
+    steps:
+      - name: 엔진 고정 SHA 확인
+        run: |
+          if ! printf '%s' "$BOKDUCK_ENGINE_SHA" | grep -Eq '^[0-9a-f]{40}$' || [ "$BOKDUCK_ENGINE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            echo "::error::BOKDUCK_ENGINE_SHA를 배포할 bokduck-bot 커밋의 40자 SHA로 바꿔야 한다"
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.BOKDUCK_ENGINE_REPOSITORY }}
+          ref: ${{ env.BOKDUCK_ENGINE_SHA }}
+          ssh-key: ${{ secrets.BOKDUCK_ENGINE_DEPLOY_KEY }}
+          persist-credentials: false
+          path: engine
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: false
+      - id: gate
+        working-directory: engine
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BOKDUCK_ALLOWED_ACTORS: ${{ vars.BOKDUCK_ALLOWED_ACTORS }}
+        run: uv run --frozen --no-dev --python 3.12 python -m bokduck_bot gate
+
+  analyze:
+    needs: gate
+    if: needs.gate.outputs.mode == 'auto' || needs.gate.outputs.mode == 'mention'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.BOKDUCK_ENGINE_REPOSITORY }}
+          ref: ${{ env.BOKDUCK_ENGINE_SHA }}
+          ssh-key: ${{ secrets.BOKDUCK_ENGINE_DEPLOY_KEY }}
+          persist-credentials: false
+          path: engine
+      - name: PR head 체크아웃 (읽기만, 실행하지 않음)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.head_sha }}
+          persist-credentials: false
+          path: head
+      - name: base 규칙 파일 체크아웃
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.base_sha }}
+          persist-credentials: false
+          path: base
+          sparse-checkout: |
+            .github/pr-review.md
+            .github/review-learnings.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: false
+      - name: 리뷰 분석
+        working-directory: engine
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # 선택: 없으면 Jev 선별/판정을 건너뛰고 요약에 미측정으로 남긴다.
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          BOKDUCK_GATE: ${{ needs.gate.outputs.result }}
+        run: uv run --frozen --no-dev --python 3.12 python -m bokduck_bot analyze --head "$GITHUB_WORKSPACE/head" --base "$GITHUB_WORKSPACE/base" --out "$RUNNER_TEMP/bokduck/review.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bokduck-review
+          path: ${{ runner.temp }}/bokduck/review.json
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: [gate, analyze]
+    if: >-
+      always()
+      && vars.BOKDUCK_APP_ID != ''
+      && (needs.gate.outputs.mode == 'needs_human'
+        || ((needs.gate.outputs.mode == 'auto' || needs.gate.outputs.mode == 'mention')
+          && needs.analyze.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.BOKDUCK_ENGINE_REPOSITORY }}
+          ref: ${{ env.BOKDUCK_ENGINE_SHA }}
+          ssh-key: ${{ secrets.BOKDUCK_ENGINE_DEPLOY_KEY }}
+          persist-credentials: false
+          path: engine
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: false
+      - if: needs.gate.outputs.mode != 'needs_human'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: bokduck-review
+          path: ${{ runner.temp }}/bokduck
+      - id: app
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
+        with:
+          app-id: ${{ vars.BOKDUCK_APP_ID }}
+          private-key: ${{ secrets.BOKDUCK_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+      - name: 게시
+        working-directory: engine
+        env:
+          BOKDUCK_GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          BOKDUCK_GATE: ${{ needs.gate.outputs.result }}
+        run: uv run --frozen --no-dev --python 3.12 python -m bokduck_bot publish --artifact "$RUNNER_TEMP/bokduck/review.json"
+
+  publish_actions:
+    needs: [gate, analyze]
+    if: >-
+      always()
+      && vars.BOKDUCK_APP_ID == ''
+      && (needs.gate.outputs.mode == 'needs_human'
+        || ((needs.gate.outputs.mode == 'auto' || needs.gate.outputs.mode == 'mention')
+          && needs.analyze.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.BOKDUCK_ENGINE_REPOSITORY }}
+          ref: ${{ env.BOKDUCK_ENGINE_SHA }}
+          ssh-key: ${{ secrets.BOKDUCK_ENGINE_DEPLOY_KEY }}
+          persist-credentials: false
+          path: engine
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: false
+      - if: needs.gate.outputs.mode != 'needs_human'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: bokduck-review
+          path: ${{ runner.temp }}/bokduck
+      - name: 게시
+        working-directory: engine
+        env:
+          BOKDUCK_GITHUB_TOKEN: ${{ github.token }}
+          BOKDUCK_GATE: ${{ needs.gate.outputs.result }}
+        run: uv run --frozen --no-dev --python 3.12 python -m bokduck_bot publish --artifact "$RUNNER_TEMP/bokduck/review.json"

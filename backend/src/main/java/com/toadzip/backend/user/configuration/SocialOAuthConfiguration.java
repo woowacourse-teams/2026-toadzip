@@ -2,7 +2,6 @@ package com.toadzip.backend.user.configuration;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,13 +20,12 @@ import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 public class SocialOAuthConfiguration {
 
     @Bean
-    public ClientRegistrationRepository clientRegistrationRepository(
-            @Value("${app.user.oauth.google.client-id}") String googleClientId,
-            @Value("${app.user.oauth.google.client-secret}") String googleClientSecret,
-            @Value("${app.user.oauth.kakao.client-id}") String kakaoClientId,
-            @Value("${app.user.oauth.kakao.client-secret}") String kakaoClientSecret,
-            @Value("${app.user.oauth.redirect-base-url}") String redirectBaseUrl
-    ) {
+    public ClientRegistrationRepository clientRegistrationRepository(SocialOAuthProperties properties) {
+        String googleClientId = properties.google().clientId();
+        String googleClientSecret = properties.google().clientSecret();
+        String kakaoClientId = properties.kakao().clientId();
+        String kakaoClientSecret = properties.kakao().clientSecret();
+        String redirectBaseUrl = properties.redirectBaseUrl();
         requireConfiguration(googleClientId, "GOOGLE_CLIENT_ID");
         requireConfiguration(googleClientSecret, "GOOGLE_CLIENT_SECRET");
         requireConfiguration(kakaoClientId, "KAKAO_CLIENT_ID");

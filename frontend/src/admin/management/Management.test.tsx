@@ -48,12 +48,16 @@ it('수정 충돌이면 입력값을 유지하고 새로 조회할 수 있다',a
   expect(mocks.requestManagementApi).toHaveBeenCalledWith('/api/admin/housing-complexes/7','PUT',expect.objectContaining({version:2,name:'수정한 단지'}))
 })
 
-it('공고 기본정보와 출처에 전체 공식 URL과 원천 식별자를 표시한다',async () => {
+it('제목 아래 공고 바로가기는 탭을 바꿔도 남고 전체 URL은 출처에서 확인한다',async () => {
   const url = 'https://example.com/notices/7?category=housing'
   mocks.getManagementDetail.mockResolvedValue({ ...fixture(), data: { ...fixture().data, originalUrl: url } })
   render(<MemoryRouter initialEntries={['/admin/announcements/7']}><Routes><Route path="/admin/announcements/:id" element={<ManagementDetail resource="announcements" />} /></Routes></MemoryRouter>)
-  expect(await screen.findByRole('link', { name: newWindowName(url) })).toHaveAttribute('href', url)
+  const link = await screen.findByRole('link', { name: newWindowName('공고 바로가기') })
+  expect(link).toHaveAttribute('href', url)
+  expect(link).toHaveAttribute('target', '_blank')
+  expect(screen.queryByText(url)).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '출처·수정 이력' }))
+  expect(link).toBeVisible()
   expect(screen.getByRole('link', { name: newWindowName(url) })).toHaveAttribute('href', url)
   expect(screen.getByText('원천 식별자')).toBeVisible()
   expect(screen.getByText('TEST-7')).toBeVisible()
@@ -109,6 +113,16 @@ it('단지 ID를 몰라도 이름으로 검색해 선택한다',async () => {
   fireEvent.click(screen.getByRole('button',{name:'단지 검색'}))
   fireEvent.click(await screen.findByRole('button',{name:'선택: 두꺼비 단지'}))
   expect(onSelect).toHaveBeenCalledWith(summary)
+})
+it('이름과 주소가 같은 단지는 검색 결과에서 공급유형과 세대수로 구분한다',async () => {
+  const complex={sourceIdentifier:'TEST',completionDate:null,totalHouseholdCount:150,totalParkingCount:null,heatingType:null,buildingType:null,corridorType:null,hasElevator:null,moveOutCountLastYear:null}
+  mocks.getManagementPage.mockResolvedValue({items:[{...summary,complex},{...summary,id:8,rental:'NATIONAL_RENTAL',complex:{...complex,totalHouseholdCount:null}}],page:0,hasNext:false,totalElements:2,totalPages:1})
+  render(<ComplexPicker onSelect={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button',{name:'단지 검색'}))
+  const rows=await screen.findAllByRole('listitem')
+  expect(rows[0]).toHaveTextContent('서울 중구 세종대로 · 행복주택 · 150세대')
+  expect(rows[1]).toHaveTextContent('서울 중구 세종대로 · 국민임대')
+  expect(rows[1]).not.toHaveTextContent('세대')
 })
 it('목록 로딩 실패를 빈 결과로 표시하지 않고 재시도한다',async () => {
   mocks.getManagementPage.mockRejectedValueOnce(new Error('연결 실패'))

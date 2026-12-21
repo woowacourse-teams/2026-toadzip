@@ -88,7 +88,7 @@ qualifications로 구조화한 [D11 사례](decisions.md#공고-사례와-재현
 
 ## 접속 요약
 
-[기존 공고 검색의 접수 정책](../../../backend/src/main/java/com/toadzip/backend/announcement/repository/ApplicationScheduleSql.java)을
+[기존 공고 검색의 접수 정책](../../../backend/src/main/java/com/toadzip/backend/announcement/schedule/repository/ApplicationScheduleSql.java)을
 재사용한다. 검토된 확정 일정이 있으면 원천 공고의 대략적인 날짜보다 우선한다. 조건부 접수만 있는 공고는
 접수 중으로 세지 않는다. 최신 공개·미삭제 게시물만 대상으로 하고 정정 전 게시물과 취소공고는 제외한다.
 조회 묶음을 넘어도 keyset으로 모든 대상 공고를 한 번씩 처리한다.
@@ -115,7 +115,7 @@ qualifications로 구조화한 [D11 사례](decisions.md#공고-사례와-재현
 
 현재 공개 내용이 없으면 NOT_STRUCTURED, 현재 프로필이 없으면 UNKNOWN으로 시작한다.
 
-`UserEligibilityInfo`/`user_eligibility_infos`도 선행 사용자 스키마의 별도 매핑이며 이 기능이 참조하지 않는다.
+선행 사용자 스키마에 있던 사용자 신청자격 정보 테이블(`user_eligibility_infos`)은 이 기능이 참조하지 않아 `V20261220_01`에서 지웠다.
 적용 조건·중단·검증·실패 대응은 [DB 전환 절차](../../operations/database/eligibility-upgrade.md)를 따른다.
 
 ## 현재 화면 연결과 계약 차이

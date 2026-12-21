@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.collection.board.service;
 
+import com.toadzip.backend.ingest.collection.configuration.BoardAnnouncementProperties;
 import com.toadzip.backend.ingest.collection.board.dto.BoardDetail;
 import com.toadzip.backend.ingest.collection.board.dto.BoardEntry;
 import com.toadzip.backend.ingest.collection.board.dto.BoardPage;
@@ -22,7 +23,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -47,8 +47,9 @@ public class BoardSourceCollector {
     /** refetchAfter는 목록 값이 그대로여도 상세를 다시 받는 기한이다. 기관이 목록에 드러내지 않고 고친 상세를 따라잡는다. */
     public BoardSourceCollector(
             ExternalDataRetryExecutor retryExecutor, ExternalDataFailureRecorder failureRecorder, Clock clock, PendingCollectionTargets pending,
-            @Value("${ingest.board-announcement.refetch-after:7d}") Duration refetchAfter
+            BoardAnnouncementProperties properties
     ) {
+        Duration refetchAfter = properties.refetchAfter();
         if (refetchAfter.isNegative()) {
             throw new IllegalArgumentException("게시판 공고 재수집 기한은 음수일 수 없습니다.");
         }
@@ -71,7 +72,7 @@ public class BoardSourceCollector {
             cutoff = LocalDate.now(clock.withZone(KOREA)).minusDays(lookbackDays);
         }
         Run<E, S> run = new Run<>(board, new BoardRequests(board.source(), retryExecutor, requestInterval), listener);
-        IngestExecutionScope.beginWork(board.agency() + " 공고 원천", board.unit(), -1);
+        IngestExecutionScope.beginWork(board.agency().name() + " 공고 원천", board.unit(), -1);
         run.collect(cutoff);
         run.collectPending();
         return run.report();
@@ -104,7 +105,7 @@ public class BoardSourceCollector {
                 }
             }
             recordFailure(board.pageRequest(MAX_PAGES + 1),
-                    new ExternalDataRequestException(board.agency() + " 목록이 최대 페이지 수를 초과했습니다."));
+                    new ExternalDataRequestException(board.agency().name() + " 목록이 최대 페이지 수를 초과했습니다."));
         }
 
         /** 페이지의 대상 글을 처리하고, 호출 제한에 걸려 멈춰야 하면 false를 돌려준다. */
@@ -140,11 +141,11 @@ public class BoardSourceCollector {
                 IngestExecutionScope.workCompleted();
                 handled.add(entry.key());
                 if (requests.halted()) {
-                    log.warn("{} 공고 수집을 중단합니다: {}, 호출 {}회", board.agency(), requests.haltReason(),
+                    log.warn("{} 공고 수집을 중단합니다: {}, 호출 {}회", board.agency().name(), requests.haltReason(),
                             requests.callCount());
                     if (requests.callLimitReached()) {
                         // 429와 연속 실패는 실패 기록·호출 제한 수로 드러나지만 호출 상한은 그렇지 않아 따로 남긴다.
-                        recordFailure(board.pageRequest(page.page()), new ExternalDataRequestException(board.agency()
+                        recordFailure(board.pageRequest(page.page()), new ExternalDataRequestException(board.agency().name()
                                 + " 호출 상한에 닿아 남은 글을 수집하지 않았습니다. 다시 실행하면 이어서 받습니다."));
                     }
                     notifyCollected(handled);
@@ -234,11 +235,11 @@ public class BoardSourceCollector {
         private void verifyConsistent(BoardPage<E> page) {
             if (totalCount >= 0 && totalCount != page.totalCount()) {
                 throw new ExternalDataRequestException(
-                        "수집 중 " + board.agency() + " 목록 전체 건수가 바뀌었습니다. 다시 실행해 주세요.");
+                        "수집 중 " + board.agency().name() + " 목록 전체 건수가 바뀌었습니다. 다시 실행해 주세요.");
             }
             for (E entry : page.entries()) {
                 if (!seen.add(entry.key())) {
-                    throw new ExternalDataRequestException(board.agency() + " 페이지 사이에 중복된 " + board.unit()
+                    throw new ExternalDataRequestException(board.agency().name() + " 페이지 사이에 중복된 " + board.unit()
                             + " 번호가 있습니다. 다시 실행해 주세요.");
                 }
             }
@@ -259,7 +260,7 @@ public class BoardSourceCollector {
             board.store(detail.snapshot());
             stored++;
             if (!detail.unreadParts().isEmpty()) {
-                recordFailure(request, new ExternalDataRequestException(board.agency()
+                recordFailure(request, new ExternalDataRequestException(board.agency().name()
                         + " 상세 일부를 읽지 못해 읽은 내용만 저장했습니다: " + String.join(", ", detail.unreadParts())));
                 return;
             }
@@ -269,7 +270,7 @@ public class BoardSourceCollector {
         }
 
         private void recordFailure(String request, RuntimeException exception) {
-            failureRecorder.record(board.source(), request, exception, log, board.agency() + " 공고 수집 실패");
+            failureRecorder.record(board.source(), request, exception, log, board.agency().name() + " 공고 수집 실패");
             failed++;
         }
 

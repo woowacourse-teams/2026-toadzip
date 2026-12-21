@@ -8,23 +8,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
+import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.global.config.IntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = "spring.main.web-application-type=servlet")
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
+@IntegrationTest
 @Transactional
 class FeedbackControllerIntegrationTest {
 
@@ -32,6 +31,7 @@ class FeedbackControllerIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcClient jdbc;
+    @Autowired private AnnouncementRepository announcements;
     @Autowired private ObjectMapper objectMapper;
 
     @Test
@@ -140,8 +140,8 @@ class FeedbackControllerIntegrationTest {
     void 보던_사이_삭제된_단지나_공개되지_않은_공고도_대상으로_접수하고_이름을_보인다() throws Exception {
         long deletedComplex = complex("철거 예정 단지");
         jdbc.sql("UPDATE housing_complexes SET admin_deleted = true WHERE id = :id").param("id", deletedComplex).update();
-        long unpublished = announcement("공개 전 공고");
-        jdbc.sql("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = :id").param("id", unpublished).update();
+        long unpublished = announcements.saveAndFlush(AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-FEEDBACK-공개 전 공고").name("공개 전 공고").unconfirmed().build()).getId();
         submitTarget("단지가 사라졌어요", "COMPLEX", deletedComplex).andExpect(status().isCreated());
         submitTarget("공고가 안 보여요", "ANNOUNCEMENT", unpublished).andExpect(status().isCreated());
 
@@ -198,13 +198,13 @@ class FeedbackControllerIntegrationTest {
         assertThat(jdbc.sql("SELECT COUNT(*) FROM feedback").query(Long.class).single()).isZero();
     }
 
-    private org.springframework.test.web.servlet.ResultActions submitTarget(String content, String resource, long id)
+    private ResultActions submitTarget(String content, String resource, long id)
             throws Exception {
         return mockMvc.perform(post(ENDPOINT).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new TargetSubmission(content, resource, id))));
     }
 
-    private long idOf(org.springframework.test.web.servlet.ResultActions result) throws Exception {
+    private long idOf(ResultActions result) throws Exception {
         return objectMapper.readTree(result.andReturn().getResponse().getContentAsString()).at("/data/id").asLong();
     }
 
@@ -213,7 +213,7 @@ class FeedbackControllerIntegrationTest {
                 INSERT INTO housing_complexes (source_complex_identifier, name, admin_deleted, supply_type, provider,
                     road_address, pnu, legal_dong_code, province_code, city_county_district_code, latitude, longitude,
                     total_household_count, parking_space_count)
-                VALUES (:identifier, :name, false, '행복주택', 'LH',
+                VALUES (:identifier, :name, false, 'HAPPY_HOUSING', 'LH',
                     '서울특별시 서대문구', 'pnu', '11110', '11', '110', 37.56, 126.96, 10, 10) RETURNING id
                 """).param("identifier", "FEEDBACK-" + name).param("name", name).query(Long.class).single();
     }
@@ -229,11 +229,11 @@ class FeedbackControllerIntegrationTest {
         return jdbc.sql("""
                 INSERT INTO announcements (source_announcement_identifier, name, status,
                     supply_type, recruitment_type, provider, posted_date, application_start_date, application_end_date,
-                    winner_announcement_date, original_url, application_schedule_reviewed, lh_pan_id_reviewed,
-                    lh_reception_place_owned, view_count)
+                    winner_announcement_date, original_url, application_schedule_reviewed, followed_source_confirmed,
+                    view_count, followed_source_key)
                 VALUES (:identifier, :name, 'ORIGINAL', 'HAPPY_HOUSING', 'NEW', 'LH',
                     '2026-01-01', '2026-01-01', '2026-01-02', '2026-01-03', 'https://official.test/feedback',
-                    FALSE, FALSE, FALSE, 0) RETURNING id
+                    FALSE, FALSE, 0, :identifier) RETURNING id
                 """).param("identifier", "FEEDBACK-" + name).param("name", name).query(Long.class).single();
     }
 

@@ -1,5 +1,6 @@
 package com.toadzip.backend.ingest.collection.service;
 
+import com.toadzip.backend.ingest.lh.collection.configuration.LhAnnouncementWindowProperties;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doAnswer;
@@ -11,8 +12,6 @@ import com.toadzip.backend.ingest.collection.fixture.repository.LhAnnouncementEx
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhLeaseCatalogExternalRepository;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhStorageFixtures;
-import com.toadzip.backend.ingest.collection.fixture.repository.MyHomeAnnouncementExternalRepository;
-import com.toadzip.backend.ingest.collection.fixture.repository.MyHomeComplexExternalRepository;
 import com.toadzip.backend.ingest.collection.history.service.SourceCollectionRecordService;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.dto.LhAnnouncementCatalogCollectedResponse;
@@ -40,30 +39,6 @@ import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCata
 import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQueryApiRepository;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementQueryCollector;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementStorageService;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceSnapshot;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
-import com.toadzip.backend.ingest.lh.collection.supply.repository.LhSupplyResponseParser;
-import com.toadzip.backend.ingest.collection.myhome.announcement.domain.MyHomeAnnouncementSourceSnapshot;
-import com.toadzip.backend.ingest.collection.myhome.announcement.domain.MyHomeAnnouncementSupplyType;
-import com.toadzip.backend.ingest.collection.myhome.announcement.dto.MyHomeAnnouncementCollectedResponse;
-import com.toadzip.backend.ingest.collection.myhome.announcement.dto.MyHomeAnnouncementCollectionRequest;
-import com.toadzip.backend.ingest.collection.myhome.announcement.dto.api.MyHomeAnnouncementCollectionCommand;
-import com.toadzip.backend.ingest.collection.myhome.announcement.repository.MyHomeAnnouncementApiRepository;
-import com.toadzip.backend.ingest.collection.myhome.announcement.service.MyHomeAnnouncementCollectionService;
-import com.toadzip.backend.ingest.collection.myhome.announcement.service.MyHomeAnnouncementCollector;
-import com.toadzip.backend.ingest.collection.myhome.announcement.service.MyHomeAnnouncementLifecycleService;
-import com.toadzip.backend.ingest.collection.myhome.announcement.service.MyHomeAnnouncementStorageService;
-import com.toadzip.backend.ingest.collection.myhome.complex.domain.MyHomeComplexSourceSnapshot;
-import com.toadzip.backend.ingest.collection.myhome.complex.domain.MyHomeRegion;
-import com.toadzip.backend.ingest.collection.myhome.complex.dto.MyHomeComplexCollectedResponse;
-import com.toadzip.backend.ingest.collection.myhome.complex.dto.MyHomeComplexCollectionRequest;
-import com.toadzip.backend.ingest.collection.myhome.complex.dto.api.MyHomeComplexCollectionCommand;
-import com.toadzip.backend.ingest.collection.myhome.complex.repository.MyHomeComplexApiRepository;
-import com.toadzip.backend.ingest.collection.myhome.complex.repository.MyHomeRegionCatalog;
-import com.toadzip.backend.ingest.collection.myhome.complex.service.MyHomeComplexCollector;
-import com.toadzip.backend.ingest.collection.myhome.complex.service.MyHomeComplexRegionCollectionService;
-import com.toadzip.backend.ingest.collection.myhome.complex.service.MyHomeComplexStorageService;
-import com.toadzip.backend.ingest.collection.myhome.repository.MyHomePageParser;
 import com.toadzip.backend.ingest.collection.paging.service.PagedSourceCollector;
 import com.toadzip.backend.ingest.failure.service.ExternalDataFailureRecorder;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -72,7 +47,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Period;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -104,58 +78,6 @@ public final class CollectionServiceTestFixture {
         lenient().when(records.start(any())).thenAnswer(invocation -> UUID.randomUUID());
         lenient().when(records.storedRowCount(any())).thenAnswer(
                 invocation -> storedCounts.get(invocation.<UUID>getArgument(0)));
-    }
-
-    MyHomeComplexRegionCollectionService complex(
-            MyHomeComplexExternalRepository external,
-            MyHomeRegionCatalog regions,
-            MyHomeComplexStorageService storage,
-            ExternalDataFailureRecorder failures, ExternalDataRetryExecutor retry
-    ) {
-        var api = mock(MyHomeComplexApiRepository.class);
-        var parser = new MyHomePageParser<>(mapper, MyHomeComplexSourceSnapshot.class, "단지");
-        lenient().when(api.fetch(any(), anyInt())).thenAnswer(invocation -> {
-            MyHomeComplexCollectionRequest request = invocation.getArgument(0);
-            var region = region(regions, request.provinceCode(), request.districtCode());
-            var oldRequest = new MyHomeComplexCollectionCommand(
-                    request.provinceCode(), request.districtCode(), request.pageSize(), request.maxPages());
-            if (regions.find(request.provinceCode(), request.districtCode()) == null) {
-                oldRequest = MyHomeComplexCollectionCommand.allRegions(
-                        request.pageSize(), request.maxPages());
-            }
-            return parser.parse(external.fetch(region, oldRequest, invocation.getArgument(1)));
-        });
-        lenient().doAnswer(invocation -> {
-            var response = invocation.<MyHomeComplexCollectedResponse>getArgument(2);
-            storedCounts.put(invocation.getArgument(0), response.rows().size());
-            return null;
-        }).when(storage).complete(any(), any(), any());
-        return new MyHomeComplexRegionCollectionService(new MyHomeComplexCollector(storage, api),
-                new PagedSourceCollector(records, retry, failures, CLOCK));
-    }
-
-    MyHomeAnnouncementCollectionService announcement(
-            MyHomeAnnouncementExternalRepository external,
-            MyHomeAnnouncementStorageService storage, MyHomeAnnouncementLifecycleService lifecycle,
-            ExternalDataFailureRecorder failures, ExternalDataRetryExecutor retry
-    ) {
-        var api = mock(MyHomeAnnouncementApiRepository.class);
-        var parser = new MyHomePageParser<>(mapper, MyHomeAnnouncementSourceSnapshot.class, "공고");
-        lenient().when(api.fetch(any(), anyInt())).thenAnswer(invocation -> {
-            MyHomeAnnouncementCollectionRequest request = invocation.getArgument(0);
-            var type = Arrays.stream(MyHomeAnnouncementSupplyType.values())
-                    .filter(value -> value.requestCode().equals(request.supplyTypeCode())).findFirst().orElseThrow();
-            var oldRequest = new MyHomeAnnouncementCollectionCommand(
-                    request.pageSize(), request.maxPages());
-            return parser.parse(external.fetch(type, oldRequest, invocation.getArgument(1)));
-        });
-        lenient().doAnswer(invocation -> {
-            var response = invocation.<MyHomeAnnouncementCollectedResponse>getArgument(2);
-            storedCounts.put(invocation.getArgument(0), response.rows().size());
-            return null;
-        }).when(storage).complete(any(), any(), any());
-        return new MyHomeAnnouncementCollectionService(new MyHomeAnnouncementCollector(storage, api), lifecycle,
-                new PagedSourceCollector(records, retry, failures, CLOCK));
     }
 
     LhLeaseCatalogCollectionService lease(
@@ -213,7 +135,8 @@ public final class CollectionServiceTestFixture {
                     result.storedRowCount(), result.newRowCount(), result.changedRowCount());
         });
         return new LhAnnouncementCatalogCollectionService(new LhAnnouncementCatalogCollector(api, storage, meters),
-                new PagedSourceCollector(records, retry, failures, CLOCK), CLOCK, CATALOG_WINDOW);
+                new PagedSourceCollector(records, retry, failures, CLOCK), CLOCK,
+                new LhAnnouncementWindowProperties(Period.ofDays(30), Period.ofDays(3), CATALOG_WINDOW));
     }
 
     public LhAnnouncementQueryCollector query(
@@ -223,21 +146,9 @@ public final class CollectionServiceTestFixture {
             MeterRegistry meters
     ) {
         var api = mock(LhAnnouncementQueryApiRepository.class);
-        lenient().when(api.supply(any())).thenAnswer(
-                invocation -> external.fetchSupply(oldQuery(invocation.getArgument(0))));
         lenient().when(api.detail(any())).thenAnswer(
                 invocation -> external.fetchDetail(oldQuery(invocation.getArgument(0))));
         var storage = mock(LhAnnouncementStorageService.class);
-        lenient().doAnswer(invocation -> {
-            var request = invocation.<LhAnnouncementCollectionRequest>getArgument(1);
-            List<LhAnnouncementSupplySourceSnapshot> rows = invocation.getArgument(3);
-            var sources = IntStream.range(0, rows.size()).mapToObj(index -> LhAnnouncementSupplySourceView.read(
-                    null, index, request.query().panId(), request.requestHash(),
-                    invocation.getArgument(2), rows.get(index))).toList();
-            int count = fixtures.replaceSupplies(request.query().panId(), request.description(), sources);
-            storedCounts.put(invocation.getArgument(0), count);
-            return null;
-        }).when(storage).completeSupply(any(), any(), any(), any());
         lenient().doAnswer(invocation -> {
             var request = invocation.<LhAnnouncementCollectionRequest>getArgument(1);
             List<LhAnnouncementDetailSourceSnapshot> rows = invocation.getArgument(3);
@@ -249,7 +160,6 @@ public final class CollectionServiceTestFixture {
             return null;
         }).when(storage).completeDetail(any(), any(), any(), any());
         return new LhAnnouncementQueryCollector(api,
-                new LhSupplyResponseParser(),
                 new LhDetailResponseParser(), storage, records, retry, meters, CLOCK);
     }
 
@@ -259,17 +169,6 @@ public final class CollectionServiceTestFixture {
         return new LhAnnouncementRequest(query.panId(),
                 query.connectionSystemDivisionCode(), query.upperAnnouncementTypeCode(), query.announcementTypeCode(),
                 query.supplyInfoTypeCode());
-    }
-
-    private MyHomeRegion region(
-            MyHomeRegionCatalog regions, String province, String district
-    ) {
-        var found = regions.find(province, district);
-        if (found != null) {
-            return found;
-        }
-        return regions.findAll().stream().filter(value -> province.equals(value.provinceCode())
-                && district.equals(value.districtCode())).findFirst().orElseThrow();
     }
 
     private <T> T convert(Object value, Class<T> type) {

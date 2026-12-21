@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fixtures from './fixtures/scenarios.json'
 import { readExtraction } from './extraction'
-import { blockKey, canonicalTarget, checkAnnouncement, missingHousingType, proposeSchedules, sourceComplexNames } from './matching'
+import { canonicalTarget, checkAnnouncement, missingHousingType, proposeSchedules } from './matching'
 
 function scenario(name: keyof typeof fixtures) {
   const fixture = fixtures[name]
@@ -68,49 +68,3 @@ it('단지를 정했는데 같은 전용면적 주택형이 없을 때만 새 �
   expect(missingHousingType(7, types, '39', 39.85, 55.21255)).toEqual({ name: '39', exclusiveArea: 39.85, supplyArea: null })
 })
 
-// 화성동탄2 리츠 정정공고(공고 162): 공고문은 "동탄2 A40BL", LH 공고 단지는 "화성동탄2A-40(공임리츠) A-40"으로 적는다.
-function dongtan() {
-  const types = [['동탄2 A40BL', '084.9600A', 84.96], ['동탄2 A40BL', '084.9600B', 84.96], ['동탄2 A63BL', '059.9800A', 59.98], ['동탄2 A40BL', '101.0000A', 101]] as const
-  const result = readExtraction(JSON.stringify({ data: { announcement: { name: '화성동탄2 리츠' }, receptionPlace: null, schedules: [], unresolvedFields: [],
-    complexes: [{ sourceComplexName: '동탄2 A40BL', address: '경기도 화성시 동탄대로12길 71' }, { sourceComplexName: '동탄2 A63BL', address: '경기도 화성시 동탄신리천로 786' }],
-    supplySheet: { housingTypes: types.map(([complexName, name, exclusiveArea], at) => ({ key: `h${at}`, complexName, name, exclusiveArea, commonArea: null, supplyArea: null,
-      constructedHouseholdCount: null, expectedMoveInMonth: null, houseTypes: [] })), targets: [], cells: [], quotas: [], leaseTerms: [] } },
-  notApplicable: [], evidence: [] }))
-  if (!result.ok) throw new Error(result.error)
-  const complexes = [{ name: '화성동탄2A-40(공임리츠) A-40', roadAddress: '경기도 화성시 동탄대로12길 71' }, { name: '화성동탄2A-63(공임리츠) A63', roadAddress: '경기도 화성시 산척동' },
-    { name: '화성동탄2 A-81(공임리츠) A-81', roadAddress: '경기도 화성시 산척동' }]
-  return { extraction: result.value, complexes }
-}
-
-describe('공고문과 LH의 블록 표기가 다른 단지', () => {
-  it('블록 번호는 BL·블록·하이픈·앞자리 0 표기를 같게 보고 서로 다른 블록이 섞이면 정하지 않는다', () => {
-    expect(['동탄2 A40BL', '화성동탄2A-40(공임리츠) A-40', '화성동탄2 A40블록', '화성동탄(2)A-040'].map(blockKey)).toEqual(['a40', 'a40', 'a40', 'a40'])
-    expect(blockKey('(NHF제10호)화성동탄2 A83블럭(28단지 엘크루)')).toBe('a83')
-    expect(blockKey('센트럴힐즈')).toBeNull()
-    expect(blockKey('광주첨단 H-1 H-2')).toBeNull()
-  })
-
-  it('블록 번호와 주소가 함께 가리키는 공고 단지 하나만 대응하고, 둘이 다른 단지를 가리키면 정하지 않는다', () => {
-    const { extraction, complexes } = dongtan()
-    const names = complexes.map(item => item.name)
-    expect(sourceComplexNames(extraction, '동탄2 A40BL', names, complexes)).toEqual({ names: ['화성동탄2A-40(공임리츠) A-40'], certain: true })
-    // A63의 LH 주소(산척동)는 공고문 주소와 달라도 블록 번호가 공고 단지 하나에만 맞아 그 단지로 정한다.
-    expect(sourceComplexNames(extraction, '동탄2 A63BL', names, complexes)).toEqual({ names: ['화성동탄2A-63(공임리츠) A63'], certain: true })
-    const crossed = complexes.map(item => item.name.includes('A-81') ? { ...item, roadAddress: '경기도 화성시 동탄대로12길 71' } : item)
-    expect(sourceComplexNames(extraction, '동탄2 A40BL', names, crossed.map(item => item.name.includes('A-40') ? { ...item, roadAddress: null } : item)).names).toEqual([])
-  })
-
-  it('블록 번호가 공고 단지 하나에 맞으면 주소 표기가 달라도 확인 없이 그 단지로 두고, 주소만 맞으면 대응을 확인하게 한다', () => {
-    const { extraction, complexes } = dongtan()
-    const names = complexes.map(item => item.name)
-    expect(sourceComplexNames(extraction, '동탄2 A63BL', names, complexes).certain).toBe(true)
-    const addressOnly = { ...extraction, complexes: extraction.complexes.map(item => item.name === '동탄2 A40BL' ? { ...item, name: '동탄 리츠' } : item) }
-    expect(sourceComplexNames(addressOnly, '동탄 리츠', names, complexes).certain).toBe(false)
-  })
-
-  it('블록 번호는 맞지만 지구명이 다른 PDF 단지는 확정하지 않는다', () => {
-    const { extraction, complexes } = dongtan()
-    expect(sourceComplexNames(extraction, '고덕 A40BL', complexes.map(item => item.name), complexes).certain).toBe(false)
-  })
-
-})

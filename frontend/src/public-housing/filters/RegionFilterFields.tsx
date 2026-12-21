@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Icon } from '../../design-system/components/Icon'
 import gridStyles from './RegionGrid.module.css'
-import type { PublicHousingRegionRepository } from '../api/publicHousingRegionRepository.ts'
+import type { PublicHousingRegionRepository } from '../../housing/publicHousingRegionRepository.ts'
 import {
   districtRegionOptionsForProvince,
   neighborhoodRegionOptionsForDistrict,
@@ -9,7 +10,7 @@ import {
   PUBLIC_HOUSING_PROVINCE_OPTIONS,
   provinceNameForRegionCode,
   type PublicHousingRegion,
-} from '../model/publicHousingRegion.ts'
+} from '../../housing/publicHousingRegion.ts'
 
 interface RegionFilterFieldsProps {
   readonly grid?: boolean
@@ -76,7 +77,7 @@ export function RegionFilterFields({
       {stage > 0 && <button type="button" className={gridStyles.back}
         aria-label={`${stages[stage - 1].title} 선택으로 돌아가기`}
         onClick={() => navigateStage(stage - 1)}>
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
+        <Icon name="left" />
         이전 단계
       </button>}
       {stages.map((item, index) => (

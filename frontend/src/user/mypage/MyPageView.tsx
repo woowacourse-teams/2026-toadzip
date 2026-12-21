@@ -3,13 +3,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { Button } from '../../design-system/components/Button'
 import { IconButton } from '../../design-system/components/IconButton'
+import { Icon } from '../../design-system/components/Icon'
 import { captureProductEvent } from '../../analytics/productAnalytics'
-import { AnnouncementStatusBadge } from '../../public-housing/components/AnnouncementStatusBadge'
-import { RequestError } from '../../public-housing/components/RequestError'
-import { useMobileViewport } from '../../public-housing/components/useMobileViewport'
-import { NotificationInterestButton } from '../../public-housing/interest/NotificationInterest'
-import { useNotificationInterests } from '../../public-housing/interest/NotificationInterestContext'
-import type { NotificationTarget, NotificationTargetType } from '../../public-housing/interest/notificationInterestRepository'
+import { AnnouncementStatusBadge } from '../../design-system/components/AnnouncementStatusBadge'
+import { RequestError } from '../../design-system/components/RequestError'
+import { useMobileViewport } from '../../design-system/useMobileViewport'
+import { NotificationInterestButton } from '../../notifications/interest/NotificationInterest'
+import { useNotificationInterests } from '../../notifications/interest/NotificationInterestContext'
+import type { NotificationTarget, NotificationTargetType } from '../../notifications/interest/notificationInterestRepository'
 import { MobileInstallAction } from '../../install/MobileInstall'
 import { NotificationDeviceList } from '../../notifications/NotificationDeviceList'
 import { NotificationPushControl } from '../../notifications/NotificationPushControl'
@@ -124,7 +125,7 @@ export function MyPageView({ onOpenComplex, onOpenAnnouncement, onBrowseAnnounce
   const header = <header className={styles.pageHeader}>
     <h1>마이페이지</h1>
     <IconButton label="지도로 돌아가기" title="지도로 돌아가기" onClick={onClose}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" /></svg>
+      <Icon name="close" />
     </IconButton>
   </header>
   if (mode !== 'member') return <div className={`${styles.page} ph-no-capture`} data-view="hub">
@@ -451,9 +452,7 @@ function KindTabs<K extends AlarmKind>({ id, label, kinds, selected, count, onSe
 }
 
 function Chevron({ back = false }: { readonly back?: boolean }) {
-  return <svg className={styles.chevron} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d={back ? 'm15 5-7 7 7 7' : 'm9 5 7 7-7 7'} />
-  </svg>
+  return <Icon name={back ? 'left' : 'right'} className={styles.chevron} />
 }
 
 type AnnouncementSchedule = Partial<Pick<BookmarkItem, 'status' | 'applicationStartDate' | 'applicationEndDate'>>

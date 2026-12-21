@@ -19,9 +19,6 @@ public class NotificationQueryService {
     private final Clock clock;
 
     public NotificationPageResponse findForUser(long userId, String cursor, int size) {
-        if (size < 1 || size > 50) {
-            throw new InvalidNotificationRequestException();
-        }
         try {
             return repository.findPage(userId, NotificationCursor.decode(cursor), size, clock.instant());
         } catch (IllegalArgumentException | DateTimeException exception) {

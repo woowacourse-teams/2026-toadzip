@@ -4,23 +4,19 @@ import { failureCategories, type FailureCategory, type IngestFailure } from './a
 export type FailureDomain = 'complex' | 'announcement'
 export type FailureReviewStatus = 'PENDING' | 'RESOLVED' | 'ALL'
 export type FailureProduct = {
-  id: number; name: string; resourceType: 'complexes' | 'announcements'; deleted: boolean
-  hasCoordinates: boolean | null; housingTypeCount: number | null; linkedComplexCount: number | null
+  id: number; name: string; resourceType: 'announcements'; deleted: boolean
+  linkedComplexCount: number | null
   supplyRowCount: number | null; applicationScheduleCount: number | null; attachmentCount: number | null
   applicationStartDate: string | null; applicationEndDate: string | null; applicationScheduleReviewed: boolean | null
   publicDetailAvailable: boolean; publicListEligible: boolean; listExclusionReasons: string[]
 }
 export type FailureReview = IngestFailure & {
   id: number; category: FailureCategory; recurrenceCount: number; lastResolvedAt: string | null
-  /** 관리자가 공고를 보정해 해결로 바꾼 경우의 관리자. 정제가 해결했으면 null이다. */
-  lastResolvedBy: string | null
   productLinkStatus: 'EXISTS' | 'NOT_FOUND' | 'UNKNOWN'; product: FailureProduct | null
   /** 서비스 데이터나 원천에 적힌 대상 이름. 이름이 없어 원천 식별자만 아는 대상이면 null이다. */
   name: string | null
   /** 대상의 원천 식별자. 이름이 없는 대상을 가리킬 때 쓴다. */
   identifier: string
-  /** 같은 공고 안에서 행을 가르는 공급행 번호. 공급행 단위 기록이 아니면 null이다. */
-  supplyRow: number | null
 }
 export type FailureReviewPageData = {
   items: FailureReview[]; page: number; totalElements: number; totalPages: number; hasNext: boolean
@@ -45,6 +41,15 @@ export async function getFailureReview(category: FailureCategory, id: number, si
   return parseReview(await requestManagementApi(`/api/admin/ingest/failure-reviews/${category}/${id}`, 'GET', undefined, signal))
 }
 
+export type RetryMode = 'REFINE' | 'RECOLLECT'
+
+export async function retryLhRefinement(id: number, mode: RetryMode): Promise<FailureReview> {
+  const path = `/api/admin/ingest/failure-reviews/refinement/${id}/retry?mode=${mode}`
+  const row = parseReview(await requestManagementApi(path, 'POST'))
+  if (row.id !== id || row.category !== 'refinement' || row.source !== 'LH_ANNOUNCEMENT') throw invalid()
+  return row
+}
+
 function parseReview(value: unknown): FailureReview {
   if (!record(value) || !count(value.id) || value.id === 0 || typeof value.category !== 'string'
     || !Object.hasOwn(failureCategories, value.category) || typeof value.sourceKey !== 'string'
@@ -52,24 +57,21 @@ function parseReview(value: unknown): FailureReview {
     || !['PENDING', 'RESOLVED', 'SKIPPED'].includes(String(value.status))
     || typeof value.lastOccurredAt !== 'string' || !count(value.occurrenceCount) || !count(value.recurrenceCount)
     || !nullableText(value.lastResolvedAt) || !nullableText(value.lastExecutionId) || !nullableText(value.source)
-    || value.lastResolvedBy !== undefined && !nullableText(value.lastResolvedBy)
-    || !nullableText(value.sourceComplexIdentifier) || !nullableText(value.sourceAnnouncementIdentifier)
+    || !nullableText(value.sourceAnnouncementIdentifier)
     || !nullableText(value.targetName) || !record(value.metadata)
     || !['EXISTS', 'NOT_FOUND', 'UNKNOWN'].includes(String(value.productLinkStatus))) throw invalid()
   const product = value.product === null ? null : parseProduct(value.product)
   if ((value.productLinkStatus === 'EXISTS') !== (product !== null)) throw invalid()
   const { product: _product, metadata, ...failure } = value
   const raw = { ...failure, ...metadata, requestDescription: value.sourceKey }
-  const supplyRow = typeof value.metadata.sourceHouseSerialNumber === 'number' ? value.metadata.sourceHouseSerialNumber : null
-  const serial = supplyRow === null ? '' : ` · 공급행 ${supplyRow}`
   const name = product?.name || value.targetName || null
-  const identifier = value.sourceComplexIdentifier || value.sourceAnnouncementIdentifier || value.sourceKey
+  const identifier = value.sourceAnnouncementIdentifier || value.sourceKey
   return {
-    id: value.id, category: value.category as FailureCategory, target: (name ?? identifier) + serial, sourceKey: value.sourceKey,
-    name, identifier, supplyRow,
+    id: value.id, category: value.category as FailureCategory, target: name ?? identifier, sourceKey: value.sourceKey,
+    name, identifier,
     reason: value.reason, detail: value.detail, status: String(value.status), occurredAt: value.lastOccurredAt,
     occurrenceCount: value.occurrenceCount, recurrenceCount: value.recurrenceCount,
-    lastResolvedAt: value.lastResolvedAt, lastResolvedBy: typeof value.lastResolvedBy === 'string' ? value.lastResolvedBy : null,
+    lastResolvedAt: value.lastResolvedAt,
     executionId: value.lastExecutionId, source: value.source,
     raw, productLinkStatus: value.productLinkStatus as FailureReview['productLinkStatus'], product,
   }
@@ -77,9 +79,8 @@ function parseReview(value: unknown): FailureReview {
 
 function parseProduct(value: unknown): FailureProduct {
   if (!record(value) || !count(value.id) || value.id === 0 || typeof value.name !== 'string'
-    || !['complexes', 'announcements'].includes(String(value.resourceType)) || typeof value.deleted !== 'boolean'
-    || !nullableBoolean(value.hasCoordinates) || !nullableBoolean(value.applicationScheduleReviewed)
-    || !nullableCount(value.housingTypeCount) || !nullableCount(value.linkedComplexCount)
+    || value.resourceType !== 'announcements' || typeof value.deleted !== 'boolean'
+    || !nullableBoolean(value.applicationScheduleReviewed) || !nullableCount(value.linkedComplexCount)
     || !nullableCount(value.supplyRowCount) || !nullableCount(value.applicationScheduleCount)
     || !nullableCount(value.attachmentCount) || !nullableText(value.applicationStartDate)
     || !nullableText(value.applicationEndDate) || typeof value.publicDetailAvailable !== 'boolean'

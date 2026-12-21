@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type {
   AnnouncementSearchFilters,
   ComplexSearchFilters,
-} from '../api/publicHousingRepository.ts'
+} from '../../housing/publicHousingRepository.ts'
 import {
   parseAnnouncementSearchFilters,
   parseComplexSearchFilters,

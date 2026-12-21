@@ -14,16 +14,18 @@ import com.toadzip.backend.interest.domain.NotificationInterestOutcome;
 import com.toadzip.backend.interest.domain.NotificationTargetType;
 import com.toadzip.backend.interest.dto.NotificationInterestRequest;
 import com.toadzip.backend.interest.exception.InvalidNotificationInterestException;
-import com.toadzip.backend.privacy.repository.PrivacyNotificationEventRepository;
+import com.toadzip.backend.interest.repository.PrivacyNotificationEventRepository;
 import com.toadzip.backend.privacy.domain.AnalyticsCollectionPolicy;
 import com.toadzip.backend.privacy.domain.AnalyticsConsent;
 import com.toadzip.backend.privacy.domain.ConsentDecision;
+import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import com.toadzip.backend.privacy.repository.AnalyticsConsentRepository;
 import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -68,7 +70,7 @@ class NotificationInterestServiceTest {
 
     @Test
     void 공개_이벤트는_신청과_취소를_받지_않는다() {
-        for (NotificationEventType type : java.util.List.of(
+        for (NotificationEventType type : List.of(
                 NotificationEventType.CONFIRMED, NotificationEventType.CANCELLED)) {
             assertThrows(InvalidNotificationInterestException.class,
                     () -> service().record(request(type), 1L, null));
@@ -96,7 +98,7 @@ class NotificationInterestServiceTest {
         PrivacyException failure = assertThrows(PrivacyException.class,
                 () -> service.record(request(NotificationEventType.CLICKED), 1L, null));
 
-        assertEquals("ANALYTICS_CONSENT_REQUIRED", failure.getCode());
+        assertEquals(PrivacyErrorCode.ANALYTICS_CONSENT_REQUIRED, failure.errorCode());
         verify(repository, never()).record(any());
     }
 

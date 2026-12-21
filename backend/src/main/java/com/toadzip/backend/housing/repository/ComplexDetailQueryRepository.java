@@ -1,15 +1,18 @@
 package com.toadzip.backend.housing.repository;
 
-import com.toadzip.backend.announcement.repository.AnnouncementComplexLinkSql;
-import com.toadzip.backend.announcement.repository.ApplicationScheduleSql;
-
+import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
+import com.toadzip.backend.announcement.schedule.repository.ScheduleScope;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+
 
 @Repository
 public class ComplexDetailQueryRepository {
@@ -32,18 +35,8 @@ public class ComplexDetailQueryRepository {
                    housing_complex.corridor_type,
                    housing_complex.recent_one_year_move_out_count AS move_out_count_last_year,
                    housing_complex.total_household_count,
-                   housing_complex.parking_space_count AS total_parking_count,
-                   price_range.deposit_min,
-                   price_range.deposit_max,
-                   price_range.monthly_rent_min,
-                   price_range.monthly_rent_max
+                   housing_complex.parking_space_count AS total_parking_count
             FROM housing_complexes housing_complex
-            LEFT JOIN LATERAL (
-                SELECT MIN(basic_deposit) AS deposit_min, MAX(basic_deposit) AS deposit_max,
-                       MIN(basic_monthly_rent) AS monthly_rent_min, MAX(basic_monthly_rent) AS monthly_rent_max
-                FROM housing_types
-                WHERE housing_complex_id = housing_complex.id AND admin_deleted = false
-            ) price_range ON true
             WHERE housing_complex.id = COALESCE(
                 (SELECT alias.housing_complex_id FROM housing_complex_aliases alias WHERE alias.id = :complexId),
                 :complexId) AND housing_complex.admin_deleted = false
@@ -65,7 +58,7 @@ public class ComplexDetailQueryRepository {
                    housing_type.source_housing_type_identifier
             FROM housing_types housing_type
             WHERE housing_type.housing_complex_id = :complexId AND housing_type.admin_deleted = false
-            ORDER BY housing_type.id
+            ORDER BY housing_type.exclusive_area, housing_type.id
             """;
 
     private static final String CURRENT_LEAF_CTE = """
@@ -79,9 +72,10 @@ public class ComplexDetailQueryRepository {
                       AND successor.release_status = 'PUBLISHED'
                 )
                   AND announcement.status NOT IN ('CANCELLATION', '취소공고')
-                  AND %s NOT IN ('CLOSED', 'CANCELLED')
+                  AND %s NOT IN (%s)
             )
-            """.formatted(ApplicationScheduleSql.status("announcement", ":complexId"));
+            """.formatted(ApplicationScheduleSql.status("announcement", ScheduleScope.complex(":complexId")),
+                    ApplicationScheduleSql.finishedLiterals());
 
     private static final String FIND_CURRENT_ANNOUNCEMENTS = CURRENT_LEAF_CTE + """
             SELECT announcement.id AS announcement_id,
@@ -95,9 +89,9 @@ public class ComplexDetailQueryRepository {
             %s
             WHERE %s
             ORDER BY announcement.posted_date DESC, announcement.id DESC
-            """.formatted(ApplicationScheduleSql.status("announcement", ":complexId"),
+            """.formatted(ApplicationScheduleSql.status("announcement", ScheduleScope.complex(":complexId")),
                     ApplicationScheduleSql.displayPeriodColumns("announcement"),
-                    ApplicationScheduleSql.displayPeriodJoin("announcement", ":complexId"),
+                    ApplicationScheduleSql.displayPeriodJoin("announcement", ScheduleScope.complex(":complexId")),
                     AnnouncementComplexLinkSql.linked("announcement.id", ":complexId"));
 
     private final JdbcClient jdbcClient;
@@ -147,11 +141,7 @@ public class ComplexDetailQueryRepository {
                 resultSet.getString("corridor_type"),
                 resultSet.getObject("move_out_count_last_year", Integer.class),
                 resultSet.getObject("total_household_count", Integer.class),
-                resultSet.getObject("total_parking_count", Integer.class),
-                resultSet.getObject("deposit_min", Long.class),
-                resultSet.getObject("deposit_max", Long.class),
-                resultSet.getObject("monthly_rent_min", Long.class),
-                resultSet.getObject("monthly_rent_max", Long.class)
+                resultSet.getObject("total_parking_count", Integer.class)
         );
     }
 
@@ -173,7 +163,7 @@ public class ComplexDetailQueryRepository {
         );
     }
 
-    private java.time.Instant readInstant(ResultSet resultSet, String column) throws SQLException {
+    private Instant readInstant(ResultSet resultSet, String column) throws SQLException {
         var timestamp = resultSet.getTimestamp(column);
         if (timestamp == null) {
             return null;
@@ -190,8 +180,8 @@ public class ComplexDetailQueryRepository {
                 resultSet.getObject("application_start_date", LocalDate.class),
                 resultSet.getObject("application_end_date", LocalDate.class),
                 resultSet.getBigDecimal("actual_competition_rate"),
-                resultSet.getString("application_status"),
-                resultSet.getObject("confirmed_application_end_date", java.time.LocalDate.class)
+                ApplicationStatus.find(resultSet.getString("application_status")).orElse(null),
+                resultSet.getObject("confirmed_application_end_date", LocalDate.class)
         );
     }
 

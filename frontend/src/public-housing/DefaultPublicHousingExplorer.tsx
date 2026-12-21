@@ -3,19 +3,19 @@ import {
   defaultPublicHousingRepository,
   loadLocalPublicHousingMock,
   localPublicHousingMockEnabled,
-} from './api/defaultPublicHousingRepository.ts'
+} from '../housing/defaultPublicHousingRepository.ts'
 import {
   housingMapRepository,
   type HousingMapRepository,
-} from './api/housingMapRepository.ts'
-import type { PublicHousingRepository } from './api/publicHousingRepository.ts'
-import type { PublicHousingRegionRepository } from './api/publicHousingRegionRepository.ts'
+} from '../housing/housingMapRepository.ts'
+import type { PublicHousingRepository } from '../housing/publicHousingRepository.ts'
+import type { PublicHousingRegionRepository } from '../housing/publicHousingRegionRepository.ts'
 import {
   createSnapshotPublicHousingRepositories,
   decodePublicHousingSnapshot,
-} from './api/snapshotPublicHousingRepository.ts'
-import { createSnapshotPublicHousingRegionRepository } from './api/snapshotPublicHousingRegionRepository.ts'
-import { createSnapshotIntegratedSearchRepository } from './api/snapshotIntegratedSearchRepository.ts'
+} from '../housing/snapshotPublicHousingRepository.ts'
+import { createSnapshotPublicHousingRegionRepository } from '../housing/snapshotPublicHousingRegionRepository.ts'
+import { createSnapshotIntegratedSearchRepository } from './search/snapshotIntegratedSearchRepository.ts'
 import type { IntegratedSearchRepository } from './search/integratedSearchRepository.ts'
 import { PublicHousingExplorer } from './PublicHousingExplorer.tsx'
 

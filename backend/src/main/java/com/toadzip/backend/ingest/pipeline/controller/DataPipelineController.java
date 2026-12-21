@@ -1,6 +1,6 @@
 package com.toadzip.backend.ingest.pipeline.controller;
 
-import com.toadzip.backend.ingest.exception.exception.InvalidIngestRequestException;
+import com.toadzip.backend.ingest.exception.InvalidIngestRequestException;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.ingest.pipeline.dto.DataPipelineExecutionResponse;
 import com.toadzip.backend.ingest.pipeline.dto.DataPipelineReadinessResponse;
@@ -8,7 +8,7 @@ import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionQuerySer
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import java.security.Principal;
+import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -40,15 +40,12 @@ public class DataPipelineController {
      */
     @PostMapping("/{type}")
     public ResponseEntity<DataPipelineExecutionResponse> start(
-            @PathVariable String type, @RequestBody(required = false) String body, Principal actor
+            @PathVariable String type, @RequestBody(required = false) String body
     ) {
         DataPipelineType pipelineType = DataPipelineType.fromPathValue(type);
         if (body != null && !body.isBlank()) {
             throw new InvalidIngestRequestException(
                     "수집 실행은 요청 본문을 받지 않습니다. 공공데이터포털 수집 키는 서버 설정으로만 사용합니다.");
-        }
-        if (pipelineType == DataPipelineType.COMPLEX_REGISTRATION) {
-            return ResponseEntity.accepted().body(executionService.start(pipelineType, actor.getName()));
         }
         return ResponseEntity.accepted().body(executionService.start(pipelineType));
     }
@@ -67,7 +64,8 @@ public class DataPipelineController {
     public ResponseEntity<List<DataPipelineExecutionResponse>> history(
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
-            @RequestParam(required = false) String domain
+            @RequestParam(required = false)
+            @Pattern(regexp = "complex|announcement", message = "단지 또는 공고를 선택해 주세요.") String domain
     ) {
         if (domain != null) {
             return ResponseEntity.ok(executionQuery.history(page, size, domain));

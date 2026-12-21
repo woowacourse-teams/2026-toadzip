@@ -3,6 +3,7 @@ package com.toadzip.backend.housing.domain;
 import static jakarta.persistence.FetchType.LAZY;
 import static lombok.AccessLevel.PROTECTED;
 
+import com.toadzip.backend.datachange.exception.AdminDataTrashedException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Embedded;
@@ -20,6 +21,7 @@ import java.time.Instant;
 import java.util.Objects;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.SQLRestriction;
 
 @Getter
@@ -70,28 +72,28 @@ public class HousingType {
     private BigDecimal maintenanceFee;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean adminModified;
 
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean adminDeleted;
 
     /** 관리자가 직접 바꾼 이름. 공고가 덮지 않는다. */
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean nameAdminModified;
 
     /** 관리자가 직접 바꾼 세대수. 공고가 덮지 않는다. */
     @Column(nullable = false)
-    @org.hibernate.annotations.ColumnDefault("false")
+    @ColumnDefault("false")
     private boolean householdCountAdminModified;
 
     /** 마지막으로 값을 반영한 공고의 게시 시각. 이보다 이른 공고는 값을 되돌리지 않는다. */
     private Instant announcementObservedAt;
 
     @Embedded
-    private MyHomeRentalCondition basicRentalCondition;
+    private BasicRentalCondition basicRentalCondition;
 
     /** 기본 임대조건을 채운 곳. 마이홈 단지 정제면 MYHOME, PDF 보정이 공고 값으로 바꿨으면 ANNOUNCEMENT다. */
     @Column(length = 20)
@@ -135,7 +137,8 @@ public class HousingType {
         this.supplyArea = area(supplyArea);
     }
 
-    public static HousingType create(
+    /** 원천 식별자 없는 주택형. 운영 코드는 쓰지 않고 테스트 준비 데이터만 만든다. */
+    static HousingType create(
             HousingComplex housingComplex,
             String name,
             BigDecimal exclusiveArea,
@@ -157,7 +160,7 @@ public class HousingType {
         );
     }
 
-    public static HousingType createFromMyHome(
+    private static HousingType createWithSource(
             HousingComplex housingComplex,
             String sourceHousingTypeIdentifier,
             String name,
@@ -165,6 +168,7 @@ public class HousingType {
             BigDecimal supplyArea
     ) {
         validateNotBlankStatic(sourceHousingTypeIdentifier, "원천 주택형 식별자");
+        housingComplex.requireOutOfTrash();
         return new HousingType(
                 housingComplex,
                 sourceHousingTypeIdentifier,
@@ -176,9 +180,9 @@ public class HousingType {
 
     /**
      * 관리자가 단지 상세에서 직접 만든 주택형. 수집 원천이 없으므로 원천 식별자를 새로 만들고, 입력한 이름과 세대수는
-     * 관리자 수정으로 보호해 공고가 덮지 않게 한다.
+     * 관리자 수정으로 보호해 공고가 덮지 않게 한다. 이름 불변식을 지키도록 {@link ComplexHousingTypes#createByAdmin}으로만 만든다.
      */
-    public static HousingType createByAdmin(
+    static HousingType createByAdmin(
             HousingComplex housingComplex,
             String sourceHousingTypeIdentifier,
             String name,
@@ -186,7 +190,7 @@ public class HousingType {
             BigDecimal supplyArea,
             Integer householdCount
     ) {
-        var type = createFromMyHome(housingComplex, sourceHousingTypeIdentifier, name, exclusiveArea, supplyArea);
+        var type = createWithSource(housingComplex, sourceHousingTypeIdentifier, name, exclusiveArea, supplyArea);
         type.reviseByAdmin(name, exclusiveArea, householdCount);
         type.nameAdminModified = true;
         type.householdCountAdminModified = householdCount != null;
@@ -194,9 +198,10 @@ public class HousingType {
     }
 
     /**
-     * 관리자가 PDF 보정에서 공고문 값으로 만든 주택형. 공고 값이라 보호하지 않아 다음 공고가 이름·공급면적·세대수를 갱신한다.
+     * 관리자가 PDF 보정에서 공고문 값으로 만든 주택형. 공고 값이라 보호하지 않아 다음 공고가 이름·공급면적·세대수를 갱신한다. 이름
+     * 불변식을 지키도록 {@link ComplexHousingTypes#createFromAnnouncement}로만 만든다.
      */
-    public static HousingType createFromAnnouncement(
+    static HousingType createFromAnnouncement(
             HousingComplex housingComplex,
             String sourceHousingTypeIdentifier,
             String name,
@@ -204,7 +209,7 @@ public class HousingType {
             BigDecimal supplyArea,
             Integer householdCount
     ) {
-        var type = createFromMyHome(housingComplex, sourceHousingTypeIdentifier, name, exclusiveArea, supplyArea);
+        var type = createWithSource(housingComplex, sourceHousingTypeIdentifier, name, exclusiveArea, supplyArea);
         if (householdCount != null) {
             type.validateNonNegative(householdCount, "전체 세대수");
         }
@@ -219,47 +224,9 @@ public class HousingType {
         return sourceHousingTypeIdentifier.startsWith(ADMIN_SOURCE_PREFIX);
     }
 
-    /**
-     * 관리자가 만든 주택형을 같은 마이홈 주택형으로 이어받는다. 이후 정제가 원천 식별자로 이 주택형을 찾고,
-     * 이름·면적은 관리자가 정한 값을 유지하며 비어 있는 공급면적만 채운다.
-     */
-    public void adoptMyHomeSource(String sourceHousingTypeIdentifier, BigDecimal supplyArea) {
-        validateNotBlankStatic(sourceHousingTypeIdentifier, "원천 주택형 식별자");
-        validateNonNegativeIfPresent(supplyArea, "공급면적");
-        this.sourceHousingTypeIdentifier = sourceHousingTypeIdentifier;
-        if (this.supplyArea == null && supplyArea != null) {
-            this.supplyArea = area(supplyArea);
-        }
-    }
-
-    public boolean updateFromMyHome(
-            String sourceHousingTypeIdentifier,
-            String name,
-            BigDecimal exclusiveArea,
-            BigDecimal supplyArea
-    ) {
-        validateNotBlankStatic(sourceHousingTypeIdentifier, "원천 주택형 식별자");
-        validateNotBlank(name, "주택형명");
-        validateRequiredAmount(exclusiveArea, "전용면적");
-        validateNonNegativeIfPresent(supplyArea, "공급면적");
-        if (adminModified) {
-            return false;
-        }
-        if (this.sourceHousingTypeIdentifier.equals(sourceHousingTypeIdentifier)
-                && this.name.equals(name)
-                && this.exclusiveArea.compareTo(exclusiveArea) == 0
-                && sameAmount(this.supplyArea, supplyArea)) {
-            return false;
-        }
-        this.sourceHousingTypeIdentifier = sourceHousingTypeIdentifier;
-        this.name = name;
-        this.exclusiveArea = area(exclusiveArea);
-        this.supplyArea = area(supplyArea);
-        return true;
-    }
-
-    public boolean enrichHouseholdCountFromLh(int totalHouseholdCount) {
-        validateNonNegative(totalHouseholdCount, "LH 주택형 세대수");
+    /** 원천이 알려 준 주택형 세대수로 채운다. 관리자가 고친 주택형은 덮지 않는다. 바뀌었으면 true다. */
+    public boolean enrichHouseholdCount(int totalHouseholdCount) {
+        validateNonNegative(totalHouseholdCount, "주택형 세대수");
         if (adminModified) {
             return false;
         }
@@ -278,17 +245,25 @@ public class HousingType {
         return value == null ? null : value.setScale(4, RoundingMode.HALF_UP);
     }
 
-    /** 관리자 판단을 원천 재수집이 되돌리지 않도록 관리자 수정으로 함께 표시한다. */
+    /** 복구한 뒤에도 LH 세대수 보강이 관리자 판단을 되돌리지 않도록 관리자 수정으로 함께 표시한다. */
     public void moveToTrash() {
         adminDeleted = true;
         adminModified = true;
     }
 
-    public void restore() {
+    /** 이름 불변식을 지키도록 {@link ComplexHousingTypes#restore}로만 복구한다. */
+    void restore() {
         adminDeleted = false;
     }
 
-    public void reviseByAdmin(String name, BigDecimal exclusiveArea, Integer householdCount) {
+    /** 전용면적을 exclusiveArea로 고치면 면적이 바뀌는지. 소수 자릿수만 다른 값(16.37과 16.3700)은 같은 면적이다. */
+    public boolean changesExclusiveArea(BigDecimal exclusiveArea) {
+        return this.exclusiveArea == null || this.exclusiveArea.compareTo(exclusiveArea) != 0;
+    }
+
+    /** 이름 불변식을 지키도록 관리자 수정은 {@link ComplexHousingTypes#revise}로만 한다. */
+    void reviseByAdmin(String name, BigDecimal exclusiveArea, Integer householdCount) {
+        requireOutOfTrash();
         validateNotBlank(name, "주택형명");
         validateRequiredAmount(exclusiveArea, "전용면적");
         if (householdCount != null) {
@@ -323,6 +298,7 @@ public class HousingType {
      * 마지막으로 반영한 공고보다 이른 공고면 지금 값 그대로다.
      */
     public AnnouncementValues afterAnnouncement(AnnouncementValues incoming, Instant postedAt) {
+        requireComplexOutOfTrash();
         var current = announcementValues();
         if (announcementObservedAt != null && postedAt.isBefore(announcementObservedAt)) {
             return current;
@@ -357,7 +333,7 @@ public class HousingType {
         if (!Objects.equals(next.basicDeposit(), current.basicDeposit())
                 || !Objects.equals(next.basicMonthlyRent(), current.basicMonthlyRent()) || reconfirmed) {
             // 공고 값으로 바꾸거나 다시 확인한 기본 임대조건의 날짜는 그 공고의 게시 시각이다.
-            basicRentalCondition = new MyHomeRentalCondition(next.basicDeposit(), next.basicMonthlyRent(), postedAt);
+            basicRentalCondition = new BasicRentalCondition(next.basicDeposit(), next.basicMonthlyRent(), postedAt);
             rentalConditionSource = "ANNOUNCEMENT";
         }
         return true;
@@ -376,20 +352,20 @@ public class HousingType {
                 && (announcementObservedAt == null || !postedAt.isBefore(announcementObservedAt));
     }
 
-    /**
-     * 마이홈 단지 정제가 기본 임대조건을 채운다. PDF 보정이 공고 값으로 바꾼 조건은 덮지 않는다.
-     * 최초 수집 뒤 주택형 정보는 공고로만 바꾸기로 했고, 덮으면 정제와 PDF 보정이 값을 번갈아 뒤집는다.
-     */
-    public boolean updateBasicRentalCondition(MyHomeRentalCondition condition) {
-        if ("ANNOUNCEMENT".equals(rentalConditionSource)) {
-            return false;
+
+    /** 휴지통 주택형이나 휴지통 단지의 주택형이면 거절한다. */
+    public void requireOutOfTrash() {
+        requireComplexOutOfTrash();
+        if (adminDeleted) {
+            throw new AdminDataTrashedException(name + ": 휴지통의 주택형입니다. 복구한 뒤 다시 시도해 주세요.");
         }
-        if (Objects.equals(basicRentalCondition, condition)) {
-            return false;
+    }
+
+    /** 휴지통 단지의 주택형이면 거절한다. 어느 주택형인지 알리도록 단지가 아니라 주택형이 거절한다. */
+    private void requireComplexOutOfTrash() {
+        if (housingComplex.isAdminDeleted()) {
+            throw new AdminDataTrashedException(name + ": 휴지통 단지의 주택형입니다. 단지를 복구한 뒤 다시 시도해 주세요.");
         }
-        basicRentalCondition = condition;
-        rentalConditionSource = condition == null ? null : "MYHOME";
-        return true;
     }
 
     public boolean isDuplex() {
@@ -398,13 +374,6 @@ public class HousingType {
 
     public boolean hasSupplementalInformation() {
         return totalHouseholdCount != null || floorPlanUrl != null || duplex != null || maintenanceFee != null;
-    }
-
-    private static boolean sameAmount(BigDecimal left, BigDecimal right) {
-        if (left == null || right == null) {
-            return left == right;
-        }
-        return left.compareTo(right) == 0;
     }
 
     private static void validateNotBlankStatic(String value, String fieldName) {

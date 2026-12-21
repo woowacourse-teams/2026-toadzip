@@ -32,6 +32,8 @@ export type SupplySheetInput = {
   cells: SheetCell[]
   quotas: { kind: QuotaKind; count: number; members: string[] }[]
   leaseTerms: { rentalDeposit: string | null; monthlyRent: string | null; convertedDeposit: string | null; members: string[] }[]
+  /** 공고문이 말한 단지(PDF 단지). 이 저장이 같은 이름의 공고 단지를 새로 만들 때만 주소·세대수로 쓴다. 이름은 겹치지 않는다. */
+  complexes?: { name: string; roadAddress: string | null; totalHouseholdCount: number | null }[]
 }
 
 const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0

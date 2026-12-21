@@ -5,6 +5,7 @@ import static com.toadzip.backend.eligibility.domain.EligibilityContent.*;
 import static com.toadzip.backend.eligibility.domain.ProfileField.*;
 
 import com.toadzip.backend.eligibility.domain.EligibilityContent;
+import com.toadzip.backend.eligibility.domain.ProfileRule;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -60,7 +61,7 @@ public final class EligibilityFixtures {
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
-    private static ProfileCheck directCheck(String id, com.toadzip.backend.eligibility.domain.ProfileRule rule) {
+    private static ProfileCheck directCheck(String id, ProfileRule rule) {
         return new ProfileCheck(id, id, rule, null, null, List.of("source"));
     }
 

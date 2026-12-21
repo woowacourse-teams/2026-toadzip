@@ -2,7 +2,8 @@
 
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import NamedTuple
 
 import pymupdf
 
@@ -13,6 +14,8 @@ UNREADABLE_CODE = "PDF_UNREADABLE"
 _UNREADABLE_MESSAGE = "PDF를 읽지 못했습니다. 손상되었거나 암호가 걸린 파일인지 확인해 주세요."
 _EMPTY_MESSAGE = "쪽이 없는 PDF입니다."
 _SLOW_CODE = "PDF_TOO_SLOW"
+# 쪽을 넘어 이어진 공급표의 단지 제목을 찾으려고 앞 쪽에서 가져오는 글의 길이. 가까운 글만 남긴다.
+_EARLIER_PAGES_CHARS = 20_000
 _SLOW_MESSAGE = "PDF 쪽을 읽는 데 시간이 너무 오래 걸려 추출하지 못했습니다."
 
 # 굵은 제목이 "공공공용용용"처럼 같은 글자가 겹쳐 추출되는 경우를 한 글자로 줄인다.
@@ -22,9 +25,11 @@ _WHITESPACE = re.compile(r"\s+")
 # PDF에 따라 "- 27 -" 같은 쪽 번호 꼬리말이 본문보다 먼저 추출된다.
 _LEADING_PAGE_NUMBER = re.compile(r"^-\d+-")
 _FORM_PREFIXES = ("[별지", "[붙임", "[서식")
-_HEADING = re.compile(r"(?m)^\s*\d{1,2}\.\s*([가-힣][^\n]{0,100})")
+_HEADING = re.compile(r"(?m)^\s*(\d{1,2})\.\s*([가-힣][^\n]{0,100})")
 # 가로 한 장에 두 쪽을 모아 찍은 공고는 오른쪽 쪽의 제목이 왼쪽 쪽 글과 같은 줄에 넓은 공백을 두고 이어진다. 제목은 넓은 공백 앞에서 끝난다.
-_HEADING_ACROSS_COLUMNS = re.compile(r"(?m)(?:^\s*|[ \t]{8,})\d{1,2}\.\s*([가-힣](?:(?![ \t]{8,})[^\n]){0,100})")
+_HEADING_ACROSS_COLUMNS = re.compile(r"(?m)(?:^\s*|[ \t]{8,})(\d{1,2})\.\s*([가-힣](?:(?![ \t]{8,})[^\n]){0,100})")
+# GH 공고는 절 제목을 ' 4  신 청 자 격'처럼 번호 뒤에 마침표 없이 적는다. 표 칸의 '1 인', '2 순위'도 같은 꼴이라 줄 맨 앞에서만 읽는다.
+_HEADING_WITHOUT_PERIOD = re.compile(r"(?m)^[ \t]*(\d{1,2})[ \t]+([가-힣][^\n]{0,100})")
 _SECTION_TITLE = re.compile(
     r"^(?:공급대상|공급계획|임대대상|임대조건|신청자격|입주자격|입주자선정|공급일정|신청방법|"
     r"신청서류|제출서류|서류|예비입주자|당첨자|계약|무주택|유의사항|기타|문의처|임대센터|단지|거주기간)"
@@ -148,23 +153,33 @@ def select(texts: list[str]) -> PageSelection:
 
 def _section_heading(text: str) -> tuple[bool, bool] | None:
     """번호 절의 추출 여부와 제목 앞에 이전 절 본문이 있는지를 읽는다."""
-    for title, continued in numbered_headings(text):
-        if is_section_title(title):
-            return bool(_EXTRACTION_TITLE.match(title)), continued
+    for heading in numbered_headings(text):
+        if is_section_title(heading.title):
+            return bool(_EXTRACTION_TITLE.match(heading.title)), heading.continued
     return None
 
 
-def numbered_headings(text: str, across_columns: bool = False) -> list[tuple[str, bool]]:
-    """쪽에서 '3. 신청자격'처럼 번호로 시작하는 줄의 제목(공백 없이)과 그 줄 앞에 다른 글이 있는지를 순서대로 돌려준다.
+class Heading(NamedTuple):
+    """번호로 시작하는 줄. title은 공백을 뺀 제목이고, continued는 그 줄 앞에 같은 쪽의 다른 글이 있다는 뜻이다."""
+
+    number: int
+    title: str
+    continued: bool
+
+
+def numbered_headings(text: str, across_columns: bool = False, without_period: bool = False) -> list[Heading]:
+    """쪽에서 '3. 신청자격'처럼 번호로 시작하는 줄을 순서대로 돌려준다.
     목차 항목은 절이 아니라 뺀다. 본문의 번호 목록도 들어 있으므로 절인지는 제목 낱말로 가린다.
-    across_columns이면 줄 가운데에서 넓은 공백 뒤에 시작하는 제목(모아 찍은 쪽의 오른쪽 쪽 제목)도 읽는다."""
+    across_columns이면 줄 가운데에서 넓은 공백 뒤에 시작하는 제목(모아 찍은 쪽의 오른쪽 쪽 제목)도 읽는다.
+    without_period이면 번호 뒤에 마침표가 없는 줄('4  신 청 자 격')도 읽는다."""
     collapsed = _REPEATED.sub(r"\1", text)
+    patterns = [_HEADING_ACROSS_COLUMNS if across_columns else _HEADING] + ([_HEADING_WITHOUT_PERIOD] if without_period else [])
     headings = []
-    for match in (_HEADING_ACROSS_COLUMNS if across_columns else _HEADING).finditer(collapsed):
-        if re.search(r"[·.]{5,}", match[1]):
+    for match in sorted((match for pattern in patterns for match in pattern.finditer(collapsed)), key=lambda found: found.start()):
+        if re.search(r"[·.]{5,}", match[2]):
             continue
         prefix = _LEADING_PAGE_NUMBER.sub("", _PageText.of(collapsed[:match.start()]).compact, count=1)
-        headings.append((_WHITESPACE.sub("", match[1]), bool(prefix)))
+        headings.append(Heading(int(match[1]), _WHITESPACE.sub("", match[2]), bool(prefix)))
     return headings
 
 
@@ -238,7 +253,8 @@ class PromptPages:
     # 표를 찾지 못했지만 공급표 같은 본문이 있는 쪽. 선이 없는 표의 행이 빠졌을 수 있다.
     tableless_supply_pages: list[int] = field(default_factory=list)
     # 공급표 행마다 같은 쪽에서 그 표 위에 있는 글. 단지명 열 없이 블록 제목(■ 광주선운2 A-1블록) 아래 표를 둔 공고에서
-    # 모델이 낸 단지명을 표 위의 가장 가까운 제목과 대조한다(source_check).
+    # 모델이 낸 단지명을 표 위의 가장 가까운 제목과 대조한다(source_check). 단지명 열도 표 위 글도 없는 표는 바로 앞까지
+    # 이어진 공급표 쪽들의 글이 앞에 붙는다(쪽을 넘어 이어진 표의 제목은 앞 쪽에 있다).
     supply_row_headings: dict[str, str] = field(default_factory=dict)
     # 고른 쪽마다의 표 인식 결과. 신청자격 단계가 같은 쪽의 표를 다시 찾지 않게 넘긴다(표 찾기가 쪽마다 1초 안팎).
     page_tables: dict[int, tables.PageTables] = field(default_factory=dict)
@@ -259,9 +275,13 @@ def prompt_pages(document: pymupdf.Document, pages: list[int], deadline: float) 
     previous_supply: tables.SupplyContinuation | None = None
     ambiguous_table = False
     page_tables = {}
+    # 바로 앞까지 이어진 공급표 쪽들의 글과 그 마지막 쪽
+    earlier_pages, earlier_page = "", None
 
     for number in pages:
         page = document[number - 1]
+        if earlier_page != number - 1:
+            earlier_pages = ""
         text = page.get_text("text")
         found = page_tables[number] = tables.page_tables(page, number, previous_supply)
         if found.failed:
@@ -285,13 +305,18 @@ def prompt_pages(document: pymupdf.Document, pages: list[int], deadline: float) 
                 supply_pages.append(number)
                 supply_parts.append(f"[첨부 {len(supply_pages)}쪽 / 원본 {number}쪽]")
             for table in found.supply_tables:
-                table = table.with_money_unit(_unit_above(page, found.table_boxes[table.number - 1]))
+                box = found.table_boxes[table.number - 1]
+                table = replace(table.with_money_unit(_unit_above(page, box)), title=_title_above(page, box, found.table_boxes))
                 if table.continues_subtypes and supply_tables and supply_tables[-1].columns == table.columns:
                     # 쪽을 넘은 신청형은 앞 표에서 주택타입 일부만 읽혔다. 일부만 내면 화면이 N개 중 일부 타입만 잇는다.
                     supply_row_subtypes.pop(supply_tables[-1].last_housing_type_row_id(), None)
                 supply_parts.append(f"[표 {table.number} / 원본 {number}쪽]")
                 supply_tables.append(table)
-                heading = _text_above(page, found.table_boxes[table.number - 1])
+                heading = _text_above(page, box)
+                if "complexName" not in table.columns and not table.title:
+                    # 표 위에 글이 없는 표만 앞 쪽에서 이어진 표로 본다. 제 제목이 있는 표에까지 앞 쪽 글을 붙이면, 그 표의
+                    # 행에 앞 쪽 단지명을 붙인 틀린 값이 '가장 가까운 제목'으로 확인된다.
+                    heading = earlier_pages + heading
                 for row in table.rows:
                     supply_row_headings[row.id] = heading
                     supply_row_ids.add(row.id)
@@ -303,6 +328,8 @@ def prompt_pages(document: pymupdf.Document, pages: list[int], deadline: float) 
                         supply_row_subtypes[row.id] = row.subtypes
                     supply_parts.append(f"[{row.id}] {row.text}")
             candidates.extend(found.complex_candidates)
+            earlier_pages = (earlier_pages + page.get_text("text", sort=True) + "\n")[-_EARLIER_PAGES_CHARS:]
+            earlier_page = number
         previous_supply = found.continuation
         rental |= found.rental_keys
         check_deadline(deadline)
@@ -348,6 +375,16 @@ def prompt_pages(document: pymupdf.Document, pages: list[int], deadline: float) 
 def _text_above(page: pymupdf.Page, box: tuple[float, float, float, float]) -> str:
     """같은 쪽에서 표 위쪽(쪽 맨 위부터 표 윗변까지)의 글. 앞 표의 칸 글자도 들어간다."""
     return page.get_text("text", clip=pymupdf.Rect(page.rect.x0, page.rect.y0, page.rect.x1, box[1]), sort=True)
+
+
+def _title_above(page: pymupdf.Page, box: tuple[float, float, float, float],
+                 boxes: list[tuple[float, float, float, float]]) -> str:
+    """표 바로 위 글의 마지막 세 줄. 같은 쪽에서 위쪽 가장 가까운 표의 아랫변(없으면 쪽 맨 위)부터 이 표 윗변까지만 읽어
+    다른 표의 칸 글자는 들어가지 않는다. 제목과 표 사이에 소제목·단위 줄이 끼는 공고가 있어 세 줄을 본다."""
+    top = max((other[3] for other in boxes if other[3] <= box[1]), default=page.rect.y0)
+    above = page.get_text("text", clip=pymupdf.Rect(page.rect.x0, top, page.rect.x1, box[1]), sort=True)
+    lines = [_WHITESPACE.sub(" ", line).strip() for line in above.splitlines()]
+    return "\n".join([line for line in lines if line][-3:])
 
 
 _UNIT_CAPTION = re.compile(r"단위\s*[:：]?\s*(천원|만원|원)")

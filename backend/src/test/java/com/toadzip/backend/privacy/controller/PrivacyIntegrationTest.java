@@ -17,6 +17,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.privacy.domain.PrivacyHash;
 import com.toadzip.backend.privacy.dto.PrivacyChoiceRequest;
 import com.toadzip.backend.privacy.service.AnalyticsConsentService;
@@ -25,45 +27,38 @@ import com.toadzip.backend.privacy.repository.ConsentEventRepository;
 import com.toadzip.backend.privacy.repository.AnalyticsConsentRepository;
 import com.toadzip.backend.privacy.repository.PrivacyRetentionRepository;
 import com.toadzip.backend.privacy.repository.PrivacyNoticeCatalog;
+import com.toadzip.backend.privacy.exception.PrivacyErrorCode;
 import com.toadzip.backend.privacy.exception.PrivacyException;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.Cookie;
 import java.sql.Timestamp;
-import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executors;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = {"spring.main.web-application-type=servlet", "privacy.cookie.secure=false"})
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
-@Import(PrivacyIntegrationTest.TimeConfiguration.class)
+@IntegrationTest
 @Transactional
 class PrivacyIntegrationTest {
+
+    private static final ZoneId UTC = ZoneId.of("UTC");
 
     private static final long MEMBER = 840001L;
     private static final Instant NOW = Instant.parse("2026-11-11T09:00:00Z");
@@ -75,17 +70,17 @@ class PrivacyIntegrationTest {
     @Autowired private ObjectMapper mapper;
     @Autowired private AnalyticsConsentService service;
     @Autowired private PrivacyRetentionService retention;
-    @Autowired private MutableClock clock;
+    @Autowired private TestClock clock;
     @Autowired private MeterRegistry meters;
     @Autowired private PrivacyNoticeCatalog notices;
     @Autowired private PlatformTransactionManager transactionManager;
-    @MockitoSpyBean private ConsentEventRepository eventRepository;
-    @MockitoSpyBean private PrivacyRetentionRepository retentionRepository;
-    @MockitoSpyBean private AnalyticsConsentRepository consentRepository;
+    @Autowired private ConsentEventRepository eventRepository;
+    @Autowired private PrivacyRetentionRepository retentionRepository;
+    @Autowired private AnalyticsConsentRepository consentRepository;
 
     @BeforeEach
     void setUp() {
-        clock.set(NOW);
+        clock.fixAt(NOW, UTC);
         jdbc.update("INSERT INTO users (id, login_identifier, created_at) VALUES (?, ?, ?)", MEMBER,
                 "privacy-test-" + UUID.randomUUID(), Timestamp.from(NOW));
     }
@@ -199,9 +194,9 @@ class PrivacyIntegrationTest {
     void 회원의_기간_만료와_90일_파기_후에도_revision은_유지된다() {
         UUID command = UUID.randomUUID();
         service.chooseMember(MEMBER, request(command, 0, "GRANT"));
-        clock.set(NOW.plusSeconds(180L * 86400));
+        clock.fixAt(NOW.plusSeconds(180L * 86400), UTC);
         assertEquals("EXPIRED", service.context(MEMBER, null).consent().effectiveStatus());
-        clock.set(NOW.plusSeconds(270L * 86400));
+        clock.fixAt(NOW.plusSeconds(270L * 86400), UTC);
         retention.purgeExpiredData();
         assertEquals(1, service.context(MEMBER, null).consent().revision());
         assertEquals(0, count("privacy_analytics_consent_events"));
@@ -212,9 +207,9 @@ class PrivacyIntegrationTest {
     void 대체된_증빙만_90일후_삭제하고_현재_거부_증빙은_유지한다() {
         service.chooseMember(MEMBER, request(UUID.randomUUID(), 0, "GRANT"));
         Instant withdrawal = NOW.plusSeconds(3600);
-        clock.set(withdrawal);
+        clock.fixAt(withdrawal, UTC);
         service.chooseMember(MEMBER, request(UUID.randomUUID(), 1, "WITHDRAW"));
-        clock.set(withdrawal.plusSeconds(90L * 86400));
+        clock.fixAt(withdrawal.plusSeconds(90L * 86400), UTC);
         retention.purgeExpiredData();
         assertEquals(1, count("privacy_analytics_consent_events"));
         assertEquals("WITHDRAWN", service.context(MEMBER, null).consent().decision());
@@ -223,7 +218,7 @@ class PrivacyIntegrationTest {
     @Test
     void 미선택_비회원_context는_24시간_정각에_삭제한다() {
         var prepared = service.prepareGuest(null);
-        clock.set(NOW.plusSeconds(86400));
+        clock.fixAt(NOW.plusSeconds(86400), UTC);
         retention.purgeExpiredData();
         assertEquals("UNSET", service.context(null, prepared.token()).consent().effectiveStatus());
         assertEquals(0, count("privacy_analytics_consents"));
@@ -272,7 +267,7 @@ class PrivacyIntegrationTest {
             jdbc.update("UPDATE privacy_analytics_consent_events SET scope_version = 'older-scope'");
             Instant before = jdbc.queryForObject("SELECT purge_after FROM privacy_analytics_consent_events",
                     Timestamp.class).toInstant();
-            clock.set(NOW.plusSeconds(100L * 86400));
+            clock.fixAt(NOW.plusSeconds(100L * 86400), UTC);
             doThrow(new DataAccessResourceFailureException("test failure")).when(retentionRepository)
                     .deleteExpiredEvents(any(), any(), anyInt());
             assertThrows(DataAccessResourceFailureException.class, retention::purgeExpiredData);
@@ -293,7 +288,7 @@ class PrivacyIntegrationTest {
     void 재선택_중인_회원은_파기가_건너뛰고_다음_실행에서_현재_증빙을_보존한다() throws Exception {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             service.chooseMember(MEMBER, request(UUID.randomUUID(), 0, "GRANT"));
-            clock.set(NOW.plusSeconds(271L * 86400));
+            clock.fixAt(NOW.plusSeconds(271L * 86400), UTC);
             CountDownLatch chosen = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
             var renewal = executor.submit(() -> new TransactionTemplate(transactionManager).execute(status -> {
@@ -325,7 +320,7 @@ class PrivacyIntegrationTest {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             service.chooseMember(MEMBER, request(UUID.randomUUID(), 0, "GRANT"));
             service.chooseMember(MEMBER, request(UUID.randomUUID(), 1, "WITHDRAW"));
-            clock.set(NOW.plusSeconds(91L * 86400));
+            clock.fixAt(NOW.plusSeconds(91L * 86400), UTC);
             var first = executor.submit(retention::purgeExpiredData);
             var second = executor.submit(retention::purgeExpiredData);
             first.get();
@@ -354,7 +349,7 @@ class PrivacyIntegrationTest {
                 return null;
             }));
             await(held);
-            clock.set(guest.context().consent().expiresAt().minusNanos(1));
+            clock.fixAt(guest.context().consent().expiresAt().minusNanos(1), UTC);
             doAnswer(invocation -> {
                 changing.countDown();
                 return invocation.callRealMethod();
@@ -364,13 +359,13 @@ class PrivacyIntegrationTest {
                     "GRANT", NOTICE, SCOPE, "FIRST_VISIT")));
             try {
                 await(changing);
-                clock.set(guest.context().consent().expiresAt());
+                clock.fixAt(guest.context().consent().expiresAt(), UTC);
             } finally {
                 release.countDown();
             }
             holder.get();
             ExecutionException failure = assertThrows(ExecutionException.class, choice::get);
-            assertEquals("PRIVACY_CONTEXT_REQUIRED", ((PrivacyException) failure.getCause()).getCode());
+            assertEquals(PrivacyErrorCode.PRIVACY_CONTEXT_REQUIRED, ((PrivacyException) failure.getCause()).errorCode());
             assertEquals(0, count("privacy_analytics_consent_events"));
         } finally {
             release.countDown();
@@ -396,7 +391,7 @@ class PrivacyIntegrationTest {
                 return null;
             }));
             await(held);
-            clock.set(guest.context().consent().expiresAt().minusNanos(1));
+            clock.fixAt(guest.context().consent().expiresAt().minusNanos(1), UTC);
             doAnswer(invocation -> {
                 preparing.countDown();
                 return invocation.callRealMethod();
@@ -404,7 +399,7 @@ class PrivacyIntegrationTest {
             var preparation = executor.submit(() -> service.prepareGuest(guest.token()));
             try {
                 await(preparing);
-                clock.set(guest.context().consent().expiresAt());
+                clock.fixAt(guest.context().consent().expiresAt(), UTC);
             } finally {
                 release.countDown();
             }
@@ -444,7 +439,7 @@ class PrivacyIntegrationTest {
             Instant acquiredAt = NOW.plusSeconds(30);
             try {
                 await(changing);
-                clock.set(acquiredAt);
+                clock.fixAt(acquiredAt, UTC);
             } finally {
                 release.countDown();
             }
@@ -470,7 +465,7 @@ class PrivacyIntegrationTest {
             jdbc.update("UPDATE privacy_analytics_consent_events SET scope_version = 'older-scope'");
             Instant storedDeadline = jdbc.queryForObject("SELECT purge_after FROM privacy_analytics_consent_events",
                     Timestamp.class).toInstant();
-            clock.set(NOW.plusSeconds(100L * 86400));
+            clock.fixAt(NOW.plusSeconds(100L * 86400), UTC);
             var holder = executor.submit(() -> new TransactionTemplate(transactionManager).execute(status -> {
                 jdbc.queryForObject("SELECT id FROM users WHERE id = ? FOR UPDATE", Long.class, MEMBER);
                 held.countDown();
@@ -484,7 +479,7 @@ class PrivacyIntegrationTest {
                         Timestamp.class).toInstant());
                 assertEquals(1.0, meters.get("privacy.retention.overdue.count").tag("job", "consent").gauge().value());
                 Instant effectiveDeadline = notices.analyticsScopeEffectiveAt().plusSeconds(90L * 86400);
-                assertEquals((double) java.time.Duration.between(effectiveDeadline, clock.instant()).toSeconds(),
+                assertEquals((double) Duration.between(effectiveDeadline, clock.instant()).toSeconds(),
                         meters.get("privacy.retention.oldest.overdue.seconds").tag("job", "consent").gauge().value());
                 assertEquals((double) clock.instant().getEpochSecond(),
                         meters.get("privacy.retention.last.success.seconds").tag("job", "consent").gauge().value());
@@ -507,14 +502,14 @@ class PrivacyIntegrationTest {
             service.chooseMember(MEMBER, request(UUID.randomUUID(), 0, action));
             return 1;
         } catch (PrivacyException exception) {
-            assertEquals("PRIVACY_REVISION_CONFLICT", exception.getCode());
+            assertEquals(PrivacyErrorCode.PRIVACY_REVISION_CONFLICT, exception.errorCode());
             return 0;
         }
     }
 
     private void await(CountDownLatch latch) {
         try {
-            if (!latch.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("Timed out waiting for test transaction");
             }
         } catch (InterruptedException exception) {
@@ -530,7 +525,7 @@ class PrivacyIntegrationTest {
                 String.class, MEMBER);
         service.chooseMember(MEMBER, request(UUID.randomUUID(), 0, "GRANT"));
         service.chooseMember(MEMBER, request(UUID.randomUUID(), 1, "WITHDRAW"));
-        clock.set(NOW.plusSeconds(90L * 86400));
+        clock.fixAt(NOW.plusSeconds(90L * 86400), UTC);
         retention.purgeExpiredData();
         assertEquals(before, jdbc.queryForObject("SELECT row_to_json(u)::text FROM users u WHERE id = ?",
                 String.class, MEMBER));
@@ -568,40 +563,8 @@ class PrivacyIntegrationTest {
                 revision, action, notice, scope, "FIRST_VISIT"));
     }
 
-    private org.springframework.test.web.servlet.ResultActions submit(String body) throws Exception {
+    private ResultActions submit(String body) throws Exception {
         return mvc.perform(post(MEMBER_ENDPOINT).with(user(Long.toString(MEMBER))).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
-    }
-
-    @TestConfiguration
-    static class TimeConfiguration {
-        @Bean
-        @Primary
-        MutableClock privacyTestClock() {
-            return new MutableClock();
-        }
-    }
-
-    static class MutableClock extends Clock {
-        private final AtomicReference<Instant> time = new AtomicReference<>(NOW);
-
-        void set(Instant value) {
-            time.set(value);
-        }
-
-        @Override
-        public ZoneId getZone() {
-            return ZoneId.of("UTC");
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return time.get();
-        }
     }
 }

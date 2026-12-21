@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 /** 요청 파라미터의 공급유형. 합치기 전 공공임대 5·10년 코드로 저장한 링크·즐겨찾기도 공공임대로 받는다. */
 @Component
-public class RentalTypeRequestConverter implements Converter<String, RentalType> {
+class RentalTypeRequestConverter implements Converter<String, RentalType> {
 
     @Override
     public RentalType convert(String source) {

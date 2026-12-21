@@ -1,28 +1,36 @@
 package com.toadzip.backend.housing.repository;
 
+import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementApplicationSchedule;
-import com.toadzip.backend.announcement.domain.ApplicationScheduleState;
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.domain.AnnouncementFixture;
+import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
-import com.toadzip.backend.announcement.domain.SupplyCategory;
-import com.toadzip.backend.announcement.domain.SupplyRow;
-import com.toadzip.backend.announcement.domain.SupplyRowSeed;
-import com.toadzip.backend.announcement.domain.SupplySheetSeed;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationScheduleState;
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyRow;
+import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
+import com.toadzip.backend.announcement.supply.domain.SupplySheetSeed;
+import com.toadzip.backend.global.config.JpaSliceTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.housing.domain.ComplexSort;
+import com.toadzip.backend.housing.domain.BasicRentalCondition;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
-import com.toadzip.backend.housing.domain.MapBounds;
-import com.toadzip.backend.housing.domain.MyHomeRentalCondition;
+import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalPriceRange;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.housing.fixture.LegacyMyHomeRentalConditions;
+import com.toadzip.backend.housing.fixture.LegacyRentalPriceRanges;
+import com.toadzip.backend.housing.query.domain.ComplexSort;
+import com.toadzip.backend.housing.query.domain.MapBounds;
+import com.toadzip.backend.region.domain.RegionCode;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -38,19 +46,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ActiveProfiles("test")
-@Import({
-        ComplexSummaryQueryRepository.class,
-        ComplexSummarySqlBuilder.class,
-        HousingComplexFilterPredicateBuilder.class
-})
+@JpaSliceTest
 class ComplexSummaryQueryRepositoryTest {
 
     private static final MapBounds SEOUL_BOUNDS = MapBounds.of(
@@ -77,7 +74,7 @@ class ComplexSummaryQueryRepositoryTest {
             setBasicPrice(persistHousingType(complex, "20A", "20"), 10_000_000L, 100_000L);
             setBasicPrice(persistHousingType(complex, "60A", "60"), 50_000_000L, 500_000L);
         }
-        persistComplex("삭제 단지", "37.500000", "126.900000").moveToTrash();
+        persistComplex("삭제 단지", "37.500000", "126.900000").moveToTrash(FIXED_NOW);
         persistComplex("영역 밖 단지", "36.000000", "127.000000");
         entityManager.flush();
         MapBounds expandedBounds = MapBounds.of(new BigDecimal("37.4"), new BigDecimal("126.8"),
@@ -100,9 +97,9 @@ class ComplexSummaryQueryRepositoryTest {
     @Test
     void 단지에_남은_옛_금액보다_주택형의_기본금액을_사용한다() {
         HousingComplex complex = persistComplex("금액 기준 단지", "37.500000", "126.900000");
-        complex.updateRentalPriceRange(new RentalPriceRange(1L, 1L, 1L, 1L));
+        LegacyRentalPriceRanges.apply(complex, new RentalPriceRange(1L, 1L, 1L, 1L));
         HousingType type = persistHousingType(complex, "36", "36.00");
-        type.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
                 30_000_000L, 250_000L, Instant.parse("2026-10-07T00:00:00Z")));
         entityManager.flush();
 
@@ -117,12 +114,12 @@ class ComplexSummaryQueryRepositoryTest {
     @Test
     void 서로_다른_주택형의_저렴한_보증금과_월세를_조합해서_검색하지_않는다() {
         HousingComplex complex = persistComplex("가격쌍 단지", "37.500000", "126.900000");
-        complex.updateRentalPriceRange(new RentalPriceRange(10_000_000L, 50_000_000L, 100_000L, 500_000L));
+        LegacyRentalPriceRanges.apply(complex, new RentalPriceRange(10_000_000L, 50_000_000L, 100_000L, 500_000L));
         HousingType first = persistHousingType(complex, "36", "36.00");
         HousingType second = persistHousingType(complex, "49", "49.00");
-        first.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(first, new BasicRentalCondition(
                 10_000_000L, 500_000L, Instant.parse("2026-10-07T00:00:00Z")));
-        second.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(second, new BasicRentalCondition(
                 50_000_000L, 100_000L, Instant.parse("2026-10-07T00:00:00Z")));
         entityManager.flush();
 
@@ -163,7 +160,7 @@ class ComplexSummaryQueryRepositoryTest {
         persistBasicPriceRange(outside, new RentalPriceRange(1L, 999_999_999L, 1L, 999_999L));
         HousingComplex deleted = persistComplex("삭제 단지", "37.500000", "126.900000");
         persistBasicPriceRange(deleted, new RentalPriceRange(1L, 999_999_999L, 1L, 999_999L));
-        deleted.moveToTrash();
+        deleted.moveToTrash(FIXED_NOW);
         entityManager.flush();
         List<Long> expectedIds = List.of(southWest.getId(), northEast.getId(), withoutTypes.getId());
         List<ComplexSummaryRow> expected = repository.findPage(
@@ -193,7 +190,7 @@ class ComplexSummaryQueryRepositoryTest {
     void 좌표_범위가_없으면_삭제되지_않은_모든_단지를_조회한다() {
         HousingComplex inside = persistComplex("서울 단지", "37.500000", "126.900000");
         HousingComplex outside = persistComplex("서울 밖 단지", "35.000000", "129.000000");
-        persistComplex("삭제 단지", "37.500000", "126.900000").moveToTrash();
+        persistComplex("삭제 단지", "37.500000", "126.900000").moveToTrash(FIXED_NOW);
         entityManager.flush();
 
         assertEquals(List.of(inside.getId(), outside.getId()), ids(repository.findAll(noFilters(null))));
@@ -206,7 +203,7 @@ class ComplexSummaryQueryRepositoryTest {
         Announcement announcement = persistRepresentative(
                 inside, "ORIGINAL", LocalDate.of(2026, 8, 1), "reviewed-map");
         LocalDate today = noFilters(SEOUL_BOUNDS).filters().today();
-        announcement.confirmApplicationPeriod(today, today.plusDays(1));
+        announcement.confirmApplicationPeriod(today, today.plusDays(1), FIXED_NOW);
         entityManager.persist(AnnouncementApplicationSchedule.verified(
                 announcement, inside, "1순위", ApplicationScheduleState.CONDITIONAL, "잔여 세대 발생 시",
                 today, today, null, null, "https://example.com/notice.pdf", 1));
@@ -221,7 +218,7 @@ class ComplexSummaryQueryRepositoryTest {
 
         assertAll(
                 () -> assertEquals(listRow, mapRow),
-                () -> assertEquals("CONDITIONAL", mapRow.applicationStatus()),
+                () -> assertEquals(ApplicationStatus.CONDITIONAL, mapRow.applicationStatus()),
                 () -> assertEquals(today, mapRow.applicationEndDate()),
                 () -> assertNull(mapRow.confirmedApplicationEndDate())
         );
@@ -372,7 +369,7 @@ class ComplexSummaryQueryRepositoryTest {
         persistSupplyRow(original, corrected, null, "published-row", 1);
         persistSupplyRow(correction, corrected, null, "pending-row", 1);
         HousingComplex onlyUnconfirmed = persistComplex("미확정 단지", "37.510000", "126.910000");
-        Announcement unconfirmed = Announcement.createUnconfirmed("SH:1", "미확정 공고", AgencyCode.SH,
+        Announcement unconfirmed = AnnouncementFixture.unconfirmed("SH:1", "미확정 공고", AgencyCode.SH,
                 LocalDate.of(2026, 7, 3), "https://example.com/sh/1");
         entityManager.persist(unconfirmed);
         persistSupplyRow(unconfirmed, onlyUnconfirmed, null, "unconfirmed-row", 1);
@@ -388,7 +385,7 @@ class ComplexSummaryQueryRepositoryTest {
     }
 
     private void markUnconfirmed(Announcement announcement) {
-        entityManager.createNativeQuery("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = :id")
+        entityManager.createNativeQuery("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = :id")
                 .setParameter("id", announcement.getId()).executeUpdate();
         entityManager.clear();
     }
@@ -1296,7 +1293,7 @@ class ComplexSummaryQueryRepositoryTest {
     @Test
     void 주택형이_없으면_단지의_옛_가격으로_검색되지_않는다() {
         HousingComplex complex = persistComplex("주택형 없는 가격", "37.500000", "126.900000");
-        complex.updateRentalPriceRange(new RentalPriceRange(
+        LegacyRentalPriceRanges.apply(complex, new RentalPriceRange(
                 50000000L, 50000000L, 200000L, 200000L));
         Announcement announcement = persistAnnouncement(
                 null,
@@ -1314,7 +1311,7 @@ class ComplexSummaryQueryRepositoryTest {
         persistSupplyTarget(supplyRow, "가격 일치", "50000000", "200000", 1);
 
         HousingComplex other = persistComplex("주택형 없는 다른 가격", "37.500000", "126.900000");
-        other.updateRentalPriceRange(new RentalPriceRange(
+        LegacyRentalPriceRanges.apply(other, new RentalPriceRange(
                 40000000L, 40000000L, 200000L, 200000L));
         Announcement otherAnnouncement = persistAnnouncement(
                 null,
@@ -1510,7 +1507,7 @@ class ComplexSummaryQueryRepositoryTest {
         HousingComplex complex = HousingComplex.create(
                 name,
                 "source-" + name,
-                supplyType,
+                RentalType.fromStoredValue(supplyType),
                 Address.create(
                         roadAddress,
                         "1114010100100010000",
@@ -1521,7 +1518,7 @@ class ComplexSummaryQueryRepositoryTest {
                         new BigDecimal(longitude)
                 ),
                 100,
-                provider,
+                AgencyCode.fromStoredValue(provider),
                 completionDate,
                 "개별난방",
                 "아파트",
@@ -1783,7 +1780,7 @@ class ComplexSummaryQueryRepositoryTest {
     }
 
     private void setBasicPrice(HousingType type, Long deposit, Long rent) {
-        type.updateBasicRentalCondition(new MyHomeRentalCondition(
+        LegacyMyHomeRentalConditions.apply(type, new BasicRentalCondition(
                 deposit, rent, Instant.parse("2026-10-07T00:00:00Z")));
     }
 
@@ -1792,7 +1789,7 @@ class ComplexSummaryQueryRepositoryTest {
             String name,
             String exclusiveArea
     ) {
-        HousingType housingType = HousingType.create(
+        HousingType housingType = HousingTypeFixtures.create(
                 complex,
                 name,
                 new BigDecimal(exclusiveArea),
@@ -1816,24 +1813,18 @@ class ComplexSummaryQueryRepositoryTest {
         if (previousAnnouncement != null) {
             previousSourceIdentifier = "source-original";
         }
-        Announcement announcement = Announcement.create(
-                "source-" + suffix,
-                previousSourceIdentifier,
-                previousAnnouncement,
-                "공고 " + suffix,
-                status,
-                "행복주택",
-                "신규모집",
-                "LH",
-                postedDate,
-                postedDate.plusDays(10),
-                postedDate.plusDays(14),
-                postedDate.plusMonths(1),
-                "https://example.com/announcements/" + suffix,
-                null,
-                0,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null))
-        );
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
+                .revisionOf(previousAnnouncement, previousSourceIdentifier,
+                        AnnouncementPublicationType.fromStoredValue(status))
+                .name("공고 " + suffix)
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .postedDate(postedDate)
+                .applicationPeriod(postedDate.plusDays(10), postedDate.plusDays(14))
+                .winnerAnnouncementDate(postedDate.plusMonths(1))
+                .originalUrl("https://example.com/announcements/" + suffix)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)))
+                .build();
         entityManager.persist(announcement);
         return announcement;
     }
@@ -1883,24 +1874,19 @@ class ComplexSummaryQueryRepositoryTest {
         if (previousAnnouncement != null) {
             previousSourceIdentifier = "source-original";
         }
-        Announcement announcement = Announcement.create(
-                "source-" + suffix,
-                previousSourceIdentifier,
-                previousAnnouncement,
-                "공고 " + suffix,
-                status,
-                "행복주택",
-                recruitmentType,
-                "LH",
-                postedDate,
-                applicationStartDate,
-                applicationEndDate,
-                postedDate.plusMonths(1),
-                "https://example.com/announcements/" + suffix,
-                null,
-                0,
-                List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null))
-        );
+        Announcement announcement = AnnouncementFixture.announcement()
+                .sourceAnnouncementIdentifier("ADMIN_ENTRY-source-" + suffix)
+                .revisionOf(previousAnnouncement, previousSourceIdentifier,
+                        AnnouncementPublicationType.fromStoredValue(status))
+                .name("공고 " + suffix)
+                .supplyType(RentalType.HAPPY_HOUSING)
+                .recruitmentType(RecruitmentType.fromStoredValue(recruitmentType))
+                .postedDate(postedDate)
+                .applicationPeriod(applicationStartDate, applicationEndDate)
+                .winnerAnnouncementDate(postedDate.plusMonths(1))
+                .originalUrl("https://example.com/announcements/" + suffix)
+                .receptionPlaces(List.of(ReceptionPlace.create("LH 청약센터", "인터넷", null, "1600-1004", null)))
+                .build();
         entityManager.persist(announcement);
         return announcement;
     }
@@ -2075,7 +2061,7 @@ class ComplexSummaryQueryRepositoryTest {
                 new HousingComplexFilterCondition(
                         keyword,
                         provinceCode,
-                        regionCodes,
+                        RegionCode.setOf(regionCodes),
                         rentalTypes,
                         Set.of(),
                         agencyCodes,

@@ -3,7 +3,7 @@ import { type ComponentProps, useState } from 'react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ComplexSearchFilters } from '../api/publicHousingRepository.ts'
+import type { ComplexSearchFilters } from '../../housing/publicHousingRepository.ts'
 import { ComplexFilterToolbar } from './ComplexFilterToolbar.tsx'
 
 const GYEONGGI_REGIONS = [

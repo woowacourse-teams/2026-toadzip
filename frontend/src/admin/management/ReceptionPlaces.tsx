@@ -13,8 +13,10 @@ function placeTitle(place: ManagementValues, index: number) {
 export function ReceptionPlacesView({ data }: { data: ManagementValues }) {
   const places = receptionPlacesOf(data)
   return <section className="admin-detail-section"><h2>접수처</h2>
-    {places.length ? places.map((place, index) => <div key={index}><h3>{placeTitle(place, index)}</h3>
-      <dl className="admin-data-grid">{receptionPlaceFields.map(field => <div key={field.name} data-field={`receptionPlaces.${field.name}`}><dt>{field.label}</dt>
+    {places.length ? places.map((place, index) => <div key={index}>{places.length > 1 && <h3>{placeTitle(place, index)}</h3>}
+      <dl className="admin-data-grid">{receptionPlaceFields
+        .filter(field => field.name !== 'guidance' || place.guidance)
+        .map(field => <div key={field.name} data-field={`receptionPlaces.${field.name}`}><dt>{field.label}</dt>
         <dd>{field.type === 'url' ? <SourceUrl url={place[field.name]} /> : display(place[field.name])}</dd></div>)}</dl></div>)
       : <p>등록된 접수처가 없습니다.</p>}
   </section>

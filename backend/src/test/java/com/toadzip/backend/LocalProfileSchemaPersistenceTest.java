@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.toadzip.backend.global.config.PostgresTestDatabases;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhStorageFixtures;
 import com.toadzip.backend.ingest.collection.history.domain.CollectionSource;
 import com.toadzip.backend.ingest.collection.history.service.SourceCollectionRecordService;
@@ -17,24 +18,15 @@ import com.toadzip.backend.ingest.lh.collection.domain.LhAnnouncementQuery;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementCollectionRequest;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.domain.LhLeaseCatalogSourceView;
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementStorageService;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceSnapshot;
-import com.toadzip.backend.ingest.lh.collection.supply.domain.LhAnnouncementSupplySourceView;
-import com.toadzip.backend.ingest.collection.myhome.announcement.domain.projection.MyHomeAnnouncementSourceView;
-import com.toadzip.backend.ingest.collection.myhome.complex.domain.projection.MyHomeComplexSourceView;
-import com.toadzip.backend.ingest.enrichment.domain.LhAnnouncementEnrichmentFailure;
-import com.toadzip.backend.ingest.enrichment.domain.LhAnnouncementEnrichmentFailureReason;
-import com.toadzip.backend.ingest.enrichment.domain.LhHouseholdEnrichmentFailure;
-import com.toadzip.backend.ingest.enrichment.domain.LhHouseholdEnrichmentFailureReason;
-import com.toadzip.backend.ingest.enrichment.repository.LhAnnouncementEnrichmentFailureRepository;
-import com.toadzip.backend.ingest.enrichment.repository.LhHouseholdEnrichmentFailureRepository;
+import com.toadzip.backend.ingest.myhome.collection.complex.domain.projection.MyHomeComplexSourceView;
+import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailure;
+import com.toadzip.backend.ingest.lh.enrichment.domain.LhHouseholdEnrichmentFailureReason;
+import com.toadzip.backend.ingest.lh.enrichment.repository.LhHouseholdEnrichmentFailureRepository;
 import com.toadzip.backend.ingest.failure.domain.IngestFailure;
 import com.toadzip.backend.ingest.failure.domain.IngestFailureStatus;
-import com.toadzip.backend.ingest.mapping.domain.MyHomeAnnouncementMappingFailure;
-import com.toadzip.backend.ingest.mapping.domain.MyHomeAnnouncementMappingFailureReason;
-import com.toadzip.backend.ingest.mapping.domain.MyHomeComplexMappingFailure;
-import com.toadzip.backend.ingest.mapping.domain.MyHomeComplexMappingFailureReason;
-import com.toadzip.backend.ingest.mapping.repository.MyHomeAnnouncementMappingFailureRepository;
-import com.toadzip.backend.ingest.mapping.repository.MyHomeComplexMappingFailureRepository;
+import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailure;
+import com.toadzip.backend.ingest.refinement.domain.AnnouncementRefinementFailureReason;
+import com.toadzip.backend.ingest.refinement.repository.AnnouncementRefinementFailureRepository;
 import jakarta.persistence.EntityManagerFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -130,7 +122,7 @@ class LocalProfileSchemaPersistenceTest {
                                 "admin_announcement_imports", "original_json")),
                         () -> assertEquals(1, countColumn(connection,
                                 "lh_announcement_detail_source", "request_hash")),
-                        () -> assertEquals(1, countColumn(connection,
+                        () -> assertEquals(0, countColumn(connection,
                                 "lh_announcement_supply_source", "request_hash")),
                         () -> assertEquals(1, countColumn(connection,
                                 "lh_announcement_catalog_source", "present_in_latest_catalog"))
@@ -144,22 +136,11 @@ class LocalProfileSchemaPersistenceTest {
 
     private void verifyFailurePersistence(ConfigurableApplicationContext context) {
         Instant occurredAt = Instant.parse("2026-09-29T00:00:00Z");
-        var complexRepository = context.getBean(MyHomeComplexMappingFailureRepository.class);
-        verifyFailurePersistence(complexRepository, MyHomeComplexMappingFailure.create(
-                "complex", "complex-id", MyHomeComplexMappingFailureReason.INVALID_VALUE, "실패", occurredAt
-        ), () -> complexRepository.findAllByStatusOrderBySourceKeyAscIdAsc(
-                IngestFailureStatus.PENDING, PageRequest.of(0, 10)));
-        var announcementRepository = context.getBean(MyHomeAnnouncementMappingFailureRepository.class);
-        verifyFailurePersistence(announcementRepository, MyHomeAnnouncementMappingFailure.create(
-                "announcement", "announcement-id", 1, MyHomeAnnouncementMappingFailureReason.INVALID_VALUE,
-                "실패", occurredAt
-        ), () -> announcementRepository.findAllByStatusOrderBySourceKeyAscIdAsc(
-                IngestFailureStatus.PENDING, PageRequest.of(0, 10)));
-        var enrichmentRepository = context.getBean(LhAnnouncementEnrichmentFailureRepository.class);
-        verifyFailurePersistence(enrichmentRepository, LhAnnouncementEnrichmentFailure.create(
-                "enrichment", "announcement-id", "pan-id", LhAnnouncementEnrichmentFailureReason.INVALID_VALUE,
-                "실패", occurredAt
-        ), () -> enrichmentRepository.findAllByStatusOrderBySourceKeyAscIdAsc(
+        var refinementRepository = context.getBean(AnnouncementRefinementFailureRepository.class);
+        verifyFailurePersistence(refinementRepository, AnnouncementRefinementFailure.observed(
+                AgencyCode.LH, "refinement", "LH:announcement-id",
+                AnnouncementRefinementFailureReason.SOURCE_REFINEMENT_FAILED, "실패", occurredAt
+        ), () -> refinementRepository.findAllByStatusOrderBySourceKeyAscIdAsc(
                 IngestFailureStatus.PENDING, PageRequest.of(0, 10)));
         var householdRepository = context.getBean(LhHouseholdEnrichmentFailureRepository.class);
         verifyFailurePersistence(householdRepository, LhHouseholdEnrichmentFailure.create(
@@ -269,15 +250,11 @@ class LocalProfileSchemaPersistenceTest {
                 var managedTypes = applicationContext.getBean(EntityManagerFactory.class).getMetamodel().getEntities()
                         .stream().map(entity -> entity.getJavaType()).toList();
                 assertFalse(managedTypes.contains(LhAnnouncementDetailSourceView.class));
-                assertFalse(managedTypes.contains(LhAnnouncementSupplySourceView.class));
                 assertFalse(managedTypes.contains(LhLeaseCatalogSourceView.class));
                 assertFalse(managedTypes.contains(LhAnnouncementCatalogSourceView.class));
                 assertFalse(managedTypes.contains(MyHomeComplexSourceView.class));
-                assertFalse(managedTypes.contains(MyHomeAnnouncementSourceView.class));
                 var query = new LhAnnouncementQuery("legacy-pan", "03", "06", "07", "062");
                 var detailRequest = new LhAnnouncementCollectionRequest(null, CollectionSource.LH_ANNOUNCEMENT_DETAIL,
-                        query, 6, Instant.now().minusSeconds(1));
-                var supplyRequest = new LhAnnouncementCollectionRequest(null, CollectionSource.LH_ANNOUNCEMENT_SUPPLY,
                         query, 6, Instant.now().minusSeconds(1));
                 var records = applicationContext.getBean(SourceCollectionRecordService.class);
                 var storage = applicationContext.getBean(LhAnnouncementStorageService.class);
@@ -285,22 +262,18 @@ class LocalProfileSchemaPersistenceTest {
                         "[{\"dsEtcInfo\":[{\"CRC_RSN\":\"재수집\"}]}]");
                 storage.completeDetail(records.start(detailRequest), detailRequest, Instant.now(),
                         new LhDetailResponseParser().parse(detailResponse));
-                storage.completeSupply(records.start(supplyRequest), supplyRequest, Instant.now(), List.of(
-                        new LhAnnouncementSupplySourceSnapshot(
-                                "재수집 단지", "46A", "46.8", "67.0", "100", "20", null, null)));
                 assertEquals(1,
                         countRequestRows(connection, "lh_announcement_detail_rows", detailRequest.requestHash()));
-                assertEquals(1,
-                        countRequestRows(connection, "lh_announcement_supply_rows", supplyRequest.requestHash()));
                 assertTrue(history.next());
                 assertEquals("BASELINE:20260922.00," + versionedMigrationHistory(), history.getString(1));
-                assertEquals(1, countColumn(connection, "verified_lh_supply_replacements", "evidence_url"));
+                assertEquals(0, countColumn(connection, "verified_lh_supply_replacements", "evidence_url"));
+                assertEquals(0, countColumn(connection, "lh_announcement_supply_rows", "source_id"));
                 assertEquals(0, countColumn(connection, "supply_rows", "total_supply_household_count"));
                 assertEquals(1, countColumn(connection, "admin_announcement_imports", "original_json"));
                 assertEquals(1, countColumn(connection, "notification_interest_events", "event_id"));
-                assertEquals(1, countColumn(connection, "announcements", "lh_reception_place_owned"));
+                assertEquals(0, countColumn(connection, "announcements", "lh_reception_place_owned"));
                 assertEquals(1, countColumn(connection, "announcements", "application_schedule_reviewed"));
-                assertEquals(1, countColumn(connection, "announcements", "lh_pan_id_reviewed"));
+                assertEquals(1, countColumn(connection, "announcements", "followed_source_confirmed"));
                 assertEquals(1, countColumn(connection, "ingest_execution_ownership", "generation"));
                 assertEquals(1, countColumn(connection, "ingest_execution_ownership", "owner_id"));
                 assertEquals(1, countColumn(connection, "data_pipeline_executions", "stop_requested"));
@@ -315,11 +288,9 @@ class LocalProfileSchemaPersistenceTest {
                 assertEquals(1, countColumn(connection, "supply_rows", "housing_type_name"));
                 assertEquals(1, countColumn(connection, "lh_announcement_detail_source", "request_hash"));
                 assertEquals(1, countColumn(connection, "lh_announcement_detail_rows", "winner_announcement_date"));
-                assertEquals(1, countColumn(connection, "lh_announcement_supply_source", "request_hash"));
+                assertEquals(0, countColumn(connection, "lh_announcement_supply_source", "request_hash"));
                 assertEquals("UNIQUE (source_id, source_order)",
                         constraintDefinition(connection, "lh_announcement_detail_rows_source_id_source_order_key"));
-                assertEquals("UNIQUE (source_id, source_order)",
-                        constraintDefinition(connection, "lh_announcement_supply_rows_source_id_source_order_key"));
             }
         }
         finally {

@@ -1,6 +1,6 @@
 package com.toadzip.backend.user.service;
 
-import com.toadzip.backend.admin.dto.AdminPage;
+import com.toadzip.backend.global.response.AdminPage;
 import com.toadzip.backend.user.dto.AdminUserProvider;
 import com.toadzip.backend.user.dto.AdminUserSummary;
 import com.toadzip.backend.user.exception.AdminUserNotFoundException;

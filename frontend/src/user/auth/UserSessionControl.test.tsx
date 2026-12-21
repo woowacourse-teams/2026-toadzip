@@ -210,7 +210,7 @@ it('관리자 로그인 화면에서 시작한 소셜 로그인은 성공 뒤 �
 })
 
 it('마이페이지 진입은 URL에서 소비된 현재 지도 카메라도 보존한다', async () => {
-  const { ExplorerReturnContext } = await import('../../public-housing/navigation/ExplorerReturnContext')
+  const { ExplorerReturnContext } = await import('../../explorer-location/ExplorerReturnContext')
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 7 }) }))
   render(<MemoryRouter initialEntries={['/explore?boundaryRegionCode=11']}><ExplorerReturnContext value={{ current: '/explore?boundaryRegionCode=11&mapLat=37.5&mapLng=127&mapZoom=14' }}><UserSessionControl presentation="rail" /></ExplorerReturnContext></MemoryRouter>)
   fireEvent.click(await screen.findByRole('link', { name: '마이페이지' }))

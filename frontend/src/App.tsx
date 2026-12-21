@@ -12,8 +12,8 @@ import { RequireAdmin } from './admin/auth/RequireAdmin'
 import { DefaultPublicHousingExplorer } from './public-housing/DefaultPublicHousingExplorer.tsx'
 import { rememberExplorerPath } from './user/auth/loginReturn'
 import { BrandLink } from './BrandLink'
-import { NotificationInterestSessionControl } from './public-housing/interest/NotificationInterest'
-import { NotificationPage } from './public-housing/interest/NotificationPage'
+import { NotificationInterestSessionControl } from './notifications/interest/NotificationInterest'
+import { NotificationPage } from './notifications/interest/NotificationPage'
 import { UserListPage } from './admin/users/UserListPage'
 import { UserDetailPage } from './admin/users/UserDetailPage'
 import { NotificationManagementPage } from './admin/notifications/NotificationSubscriptions'
@@ -31,11 +31,12 @@ import { PublicNotificationLayout } from './notifications/PublicNotificationLayo
 import { LandingPage } from './landing/LandingPage'
 import { hasExplorerState } from './landing/explorerState'
 import { LoginPage as UserLoginPage } from './user/auth/LoginPage'
-import { useMobileViewport } from './public-housing/components/useMobileViewport'
-import { isInvalidExplorerPath, toExplorerQueryLocation, toPublicLocation } from './public-housing/navigation/detailLocation'
+import { useMobileViewport } from './design-system/useMobileViewport'
+import { isInvalidExplorerPath, toExplorerQueryLocation, toPublicLocation } from './explorer-location/detailLocation'
 import { clearLoginReturn, isAdminPath, loginReturnForBack, safeLoginReturn } from './user/auth/loginReturn'
-import { ExplorerReturnContext } from './public-housing/navigation/ExplorerReturnContext'
+import { ExplorerReturnContext } from './explorer-location/ExplorerReturnContext'
 import { MobileInstallProvider } from './install/MobileInstallProvider'
+import { Icon } from './design-system/components/Icon'
 
 function LandingEntry() {
   const { search, hash } = useLocation()
@@ -68,7 +69,7 @@ function ExplorerHome() {
     <ExplorerReturnContext value={returnUrl}>
       <div className="app-shell">
         <div className="service-rail-brand"><BrandLink /></div>
-        <div className="service-rail-account"><FeedbackLink className="service-feedback-link">의견 보내기</FeedbackLink><NotificationInterestSessionControl presentation="rail" /></div>
+        <div className="service-rail-account"><FeedbackLink className="service-feedback-link"><Icon name="chat" />의견 보내기</FeedbackLink><NotificationInterestSessionControl presentation="rail" /></div>
         <main className="map-main"><DefaultPublicHousingExplorer showWelcome={false} /></main>
         <FeedbackPrompt />
       </div>
@@ -111,10 +112,10 @@ function LegacyIngestRedirect() {
   return <Navigate to={{ pathname: `/admin/ingest/${domain}`, search: params.toString(), hash }} replace />
 }
 
-// 주소 데이터 화면은 단지 수집의 2단계와 같은 화면이라 그 단계로 보낸다.
+// 주소 데이터 화면은 지원을 종료했다. 예전 주소는 단지 수집 화면으로 보낸다.
 function LegacyLocationsRedirect() {
   const { search } = useLocation()
-  return <Navigate to={{ pathname: '/admin/ingest/complexes', search, hash: '#complex-location' }} replace />
+  return <Navigate to={{ pathname: '/admin/ingest/complexes', search }} replace />
 }
 
 function AdminRoutes() {

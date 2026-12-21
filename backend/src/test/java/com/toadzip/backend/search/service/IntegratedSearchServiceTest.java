@@ -13,16 +13,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.housing.domain.MapCoordinate;
 import com.toadzip.backend.region.repository.RegionCoordinateRepository;
 import com.toadzip.backend.region.repository.RegionSearchRepository;
 import com.toadzip.backend.region.repository.RegionSearchResult;
+import com.toadzip.backend.search.domain.SearchSourceItem;
 import com.toadzip.backend.search.domain.SearchType;
 import com.toadzip.backend.search.dto.request.IntegratedSearchRequest;
 import com.toadzip.backend.search.dto.response.IntegratedSearchResponse;
+import com.toadzip.backend.search.dto.response.SearchFailureResponse;
 import com.toadzip.backend.search.exception.InvalidSearchRequestException;
 import com.toadzip.backend.search.repository.InternalSearchRepository;
-import com.toadzip.backend.search.repository.SearchSourceItem;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -101,9 +103,9 @@ class IntegratedSearchServiceTest {
     @Test
     void 입력중_결과는_같은_일치도에서_진행_중_접수마감_과거_공고_순으로_보여주고_과거_공고를_표시한다() {
         when(internalRepository.findAnnouncements(any(), anyInt())).thenReturn(List.of(
-                announcement("1", "서울 가 공고", "CLOSED", true),
-                announcement("2", "서울 나 공고", "CLOSED", false),
-                announcement("3", "서울 다 공고", "APPLYING", false)
+                announcement("1", "서울 가 공고", ApplicationStatus.CLOSED, true),
+                announcement("2", "서울 나 공고", ApplicationStatus.CLOSED, false),
+                announcement("3", "서울 다 공고", ApplicationStatus.APPLYING, false)
         ));
         when(internalRepository.findComplexes(any(), anyInt())).thenReturn(List.of());
 
@@ -166,14 +168,6 @@ class IntegratedSearchServiceTest {
         assertTrue(first.hasNext());
         assertEquals(5, second.announcements().size());
         assertFalse(second.hasNext());
-    }
-
-    @Test
-    void 과도한_페이지_요청을_거부한다() {
-        assertThrows(
-                InvalidSearchRequestException.class,
-                () -> service.search(fullRequest("서울", Integer.MAX_VALUE))
-        );
     }
 
     @Test
@@ -271,6 +265,64 @@ class IntegratedSearchServiceTest {
     }
 
     @Test
+    void 여러_단어로_검색하면_모든_단어에_걸린_지역만_반환한다() {
+        when(regionRepository.findByKeyword("서울")).thenReturn(List.of(
+                region("11110", "서울특별시 종로구"), region("11680", "서울특별시 강남구")
+        ));
+        when(regionRepository.findByKeyword("종로")).thenReturn(List.of(
+                region("11110", "서울특별시 종로구"), region("1111010100", "서울특별시 종로구 청운동")
+        ));
+
+        IntegratedSearchResponse response = service.search(typedRequest("서울 종로", SearchType.REGION, 0, 5));
+
+        assertEquals(List.of("11110"), response.regions().stream().map(item -> item.regionCode()).toList());
+        assertEquals(1L, response.totalCount());
+    }
+
+    @Test
+    void 읍면동_좌표는_페이지를_나눈_뒤_보이는_항목만_조회한다() {
+        when(regionRepository.findByKeyword("서울")).thenReturn(List.of(
+                region("11110", "서울특별시 종로구"),
+                region("1111010100", "서울특별시 종로구 청운동"),
+                region("11680", "서울특별시 강남구"),
+                region("1168010100", "서울특별시 강남구 역삼동")
+        ));
+        when(coordinateRepository.findByRegionCode("1111010100")).thenReturn(Optional.of(
+                new MapCoordinate(new BigDecimal("37.58690000"), new BigDecimal("126.97000000"))
+        ));
+
+        IntegratedSearchResponse response = service.search(typedRequest("서울", SearchType.REGION, 0, 2));
+
+        assertEquals(List.of("11110", "1111010100"),
+                response.regions().stream().map(item -> item.regionCode()).toList());
+        assertEquals(new BigDecimal("37.58690000"), response.regions().getLast().latitude());
+        assertEquals(new BigDecimal("126.97000000"), response.regions().getLast().longitude());
+        verify(coordinateRepository).findByRegionCode("11110");
+        verify(coordinateRepository).findByRegionCode("11680");
+        verify(coordinateRepository).findByRegionCode("1111010100");
+        verify(coordinateRepository, never()).findByRegionCode("1168010100");
+    }
+
+    @Test
+    void 읍면동_좌표_조회가_실패하면_좌표없이_유지하고_지역_실패를_한번만_알린다() {
+        when(regionRepository.findByKeyword("종로구")).thenReturn(List.of(
+                region("1111010100", "서울특별시 종로구 청운동"),
+                region("1111010200", "서울특별시 종로구 신교동")
+        ));
+        when(coordinateRepository.findByRegionCode(any())).thenThrow(new IllegalStateException("좌표 실패"));
+
+        IntegratedSearchResponse response = service.search(typedRequest("종로구", SearchType.REGION, 0, 5));
+
+        assertEquals(List.of("1111010100", "1111010200"),
+                response.regions().stream().map(item -> item.regionCode()).toList());
+        assertTrue(response.regions().stream().allMatch(item -> item.latitude() == null && item.longitude() == null));
+        assertEquals(List.of(new SearchFailureResponse(SearchType.REGION, "지역 위치 정보를 불러오지 못했습니다.")),
+                response.failures());
+        verify(coordinateRepository).findByRegionCode("1111010100");
+        verify(coordinateRepository).findByRegionCode("1111010200");
+    }
+
+    @Test
     void 유형별_검색은_크기와_미리보기_옵션이_없어도_다섯개씩_제공한다() {
         when(internalRepository.findComplexes(any(), anyInt())).thenReturn(IntStream.rangeClosed(1, 6)
                 .mapToObj(index -> item(SearchType.COMPLEX, String.valueOf(index), "서울 단지 " + index))
@@ -286,11 +338,7 @@ class IntegratedSearchServiceTest {
     }
 
     @Test
-    void 잘못된_유형별_페이지_크기와_기존_전체_검색_크기_변경은_거부한다() {
-        assertThrows(InvalidSearchRequestException.class,
-                () -> service.search(typedRequest("서울", SearchType.REGION, 0, 0)));
-        assertThrows(InvalidSearchRequestException.class,
-                () -> service.search(typedRequest("서울", SearchType.REGION, 0, 21)));
+    void 기존_전체_검색_크기_변경은_거부한다() {
         assertThrows(InvalidSearchRequestException.class,
                 () -> service.search(typedRequest("서울", null, 0, 5)));
     }
@@ -320,8 +368,6 @@ class IntegratedSearchServiceTest {
         assertEquals(5, response.complexes().size());
         assertEquals("501", response.complexes().getFirst().id());
         assertFalse(response.hasNext());
-        assertThrows(InvalidSearchRequestException.class,
-                () -> service.search(typedRequest("서울", SearchType.COMPLEX, 101, 5)));
     }
 
     @Test
@@ -365,7 +411,8 @@ class IntegratedSearchServiceTest {
         );
     }
 
-    private SearchSourceItem announcement(String id, String title, String status, boolean pastAnnouncement) {
+    private SearchSourceItem announcement(String id, String title, ApplicationStatus status,
+            boolean pastAnnouncement) {
         return new SearchSourceItem(SearchType.ANNOUNCEMENT, id, title, "대한민국", "대한민국",
                 null, null, null, status, null, pastAnnouncement);
     }

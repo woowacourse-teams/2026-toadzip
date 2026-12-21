@@ -1,27 +1,27 @@
 package com.toadzip.backend.housing.service;
 
+import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
+import com.toadzip.backend.region.domain.RegionCode;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-import com.toadzip.backend.announcement.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.housing.domain.AgencyCode;
-import com.toadzip.backend.housing.domain.MapBounds;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.request.HousingComplexSearchRequest;
 import com.toadzip.backend.housing.exception.InvalidComplexRequestException;
-import com.toadzip.backend.housing.exception.InvalidRegionCodeException;
+import com.toadzip.backend.housing.query.domain.MapBounds;
+import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.housing.repository.HousingComplexFilterCondition;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 
 @Component
-final class HousingComplexSearchRequestNormalizer {
+public final class HousingComplexSearchRequestNormalizer {
 
     private static final ZoneId SEOUL_ZONE = ZoneId.of("Asia/Seoul");
 
@@ -29,12 +29,12 @@ final class HousingComplexSearchRequestNormalizer {
 
     private final Clock clock;
 
-    HousingComplexSearchRequestNormalizer(RegionCodeResolver regionCodeResolver, Clock clock) {
+    public HousingComplexSearchRequestNormalizer(RegionCodeResolver regionCodeResolver, Clock clock) {
         this.regionCodeResolver = regionCodeResolver;
         this.clock = clock;
     }
 
-    MapBounds normalizeBounds(HousingComplexSearchRequest request) {
+    public MapBounds normalizeBounds(HousingComplexSearchRequest request) {
         requireRequest(request);
         return MapBounds.of(
                 request.southWestLat(), request.southWestLng(),
@@ -53,11 +53,10 @@ final class HousingComplexSearchRequestNormalizer {
         return normalizeBounds(request);
     }
 
-    HousingComplexFilterCondition normalizeFilters(HousingComplexSearchRequest request) {
+    public HousingComplexFilterCondition normalizeFilters(HousingComplexSearchRequest request) {
         requireRequest(request);
         String keyword = normalizedKeyword(request.keyword());
         FilterCollections collections = normalizedCollections(request);
-        requireNonNegativeValues(request);
         requireAscendingValues(request);
         requireValidYears(request);
         RegionSelection region = regionSelection(request.regionCode());
@@ -87,15 +86,6 @@ final class HousingComplexSearchRequestNormalizer {
         );
     }
 
-    private void requireNonNegativeValues(HousingComplexSearchRequest request) {
-        requireNonNegative(request.minDeposit());
-        requireNonNegative(request.maxDeposit());
-        requireNonNegative(request.minMonthlyRent());
-        requireNonNegative(request.maxMonthlyRent());
-        requireNonNegative(request.minExclusiveArea());
-        requireNonNegative(request.maxExclusiveArea());
-    }
-
     private void requireAscendingValues(HousingComplexSearchRequest request) {
         requireAscending(request.minDeposit(), request.maxDeposit());
         requireAscending(request.minMonthlyRent(), request.maxMonthlyRent());
@@ -103,8 +93,6 @@ final class HousingComplexSearchRequestNormalizer {
     }
 
     private void requireValidYears(HousingComplexSearchRequest request) {
-        requireValidYear(request.builtYearFrom());
-        requireValidYear(request.builtYearTo());
         requireAscending(request.builtYearFrom(), request.builtYearTo());
     }
 
@@ -123,22 +111,7 @@ final class HousingComplexSearchRequestNormalizer {
         if (values == null || values.isEmpty()) {
             return Set.of();
         }
-        if (values.stream().anyMatch(Objects::isNull)) {
-            throw new InvalidComplexRequestException();
-        }
         return Set.copyOf(values);
-    }
-
-    private void requireNonNegative(Long value) {
-        if (value != null && value < 0) {
-            throw new InvalidComplexRequestException();
-        }
-    }
-
-    private void requireNonNegative(BigDecimal value) {
-        if (value != null && value.signum() < 0) {
-            throw new InvalidComplexRequestException();
-        }
     }
 
     private <T extends Comparable<T>> void requireAscending(T minimum, T maximum) {
@@ -147,28 +120,18 @@ final class HousingComplexSearchRequestNormalizer {
         }
     }
 
-    private void requireValidYear(Integer year) {
-        if (year != null && (year < 1 || year > 9999)) {
-            throw new InvalidComplexRequestException();
-        }
-    }
-
     private RegionSelection regionSelection(String regionCode) {
         if (regionCode == null) {
             return new RegionSelection(null, Set.of());
         }
-        if (regionCode.isBlank()) {
+        if (RegionCode.of(regionCode).isBelowNeighborhood()) {
             throw new InvalidRegionCodeException();
         }
-        if (regionCode.matches("[0-9]{2}") || regionCode.matches("[0-9]{5}")
-                || regionCode.matches("[0-9]{8}00")) {
-            return filterSelection(regionCode);
-        }
-        throw new InvalidRegionCodeException();
+        return filterSelection(regionCode);
     }
 
     private RegionSelection filterSelection(String regionCode) {
-        Set<String> regionCodes = regionCodeResolver.filterCodes(regionCode)
+        Set<RegionCode> regionCodes = regionCodeResolver.filterCodes(regionCode).map(RegionCode::setOf)
                 .orElseThrow(InvalidRegionCodeException::new);
         return new RegionSelection(null, regionCodes);
     }
@@ -198,7 +161,7 @@ final class HousingComplexSearchRequestNormalizer {
     ) {
     }
 
-    private record RegionSelection(String provinceCode, Set<String> regionCodes) {
+    private record RegionSelection(String provinceCode, Set<RegionCode> regionCodes) {
 
         private RegionSelection {
             regionCodes = Set.copyOf(regionCodes);

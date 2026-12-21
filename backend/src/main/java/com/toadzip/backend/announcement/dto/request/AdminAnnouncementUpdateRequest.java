@@ -1,11 +1,12 @@
 package com.toadzip.backend.announcement.dto.request;
 
+import com.toadzip.backend.announcement.domain.AnnouncementBasics;
 import com.toadzip.backend.announcement.domain.RecruitmentType;
 import com.toadzip.backend.announcement.domain.ReceptionMethod;
 import com.toadzip.backend.announcement.domain.ReceptionPlace;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.RentalType;
-import com.toadzip.backend.admin.dto.AdminDocumentEvidence;
+import com.toadzip.backend.datachange.dto.AdminDocumentEvidence;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -36,7 +37,6 @@ public record AdminAnnouncementUpdateRequest(
         LocalDate applicationStartDate,
         @NotNull(message = "필수 값입니다.")
         LocalDate applicationEndDate,
-        @NotNull(message = "필수 값입니다.")
         LocalDate winnerAnnouncementDate,
         @NotBlank(message = "필수 값입니다.")
         @Size(max = 255, message = "255자 이하여야 합니다.")
@@ -66,8 +66,11 @@ public record AdminAnnouncementUpdateRequest(
                 applicationEndDate, winnerAnnouncementDate, originalUrl, receptionPlaces, null, null);
     }
 
-    public List<ReceptionPlace> places() {
-        return receptionPlaces.stream().map(ReceptionPlaceUpdateRequest::toPlace).toList();
+    /** 요청한 기본정보. 공개 공고가 가져야 할 값이 비었으면 공고와 같은 문구로 거절한다. */
+    public AnnouncementBasics basics() {
+        return new AnnouncementBasics(name, rentalType, recruitmentType, agencyCode, postedDate, applicationStartDate,
+                applicationEndDate, winnerAnnouncementDate, originalUrl,
+                receptionPlaces.stream().map(ReceptionPlaceUpdateRequest::toPlace).toList());
     }
 
     public record ReceptionPlaceUpdateRequest(

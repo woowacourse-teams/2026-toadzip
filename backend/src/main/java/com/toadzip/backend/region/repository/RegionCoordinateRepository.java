@@ -1,8 +1,8 @@
 package com.toadzip.backend.region.repository;
 
-import com.toadzip.backend.housing.domain.MapClusteringGroupKey;
 import com.toadzip.backend.housing.domain.MapCoordinate;
-import com.toadzip.backend.housing.repository.MapClusteringRegionPointPolicyRepository;
+import com.toadzip.backend.housing.map.domain.MapClusteringGroupKey;
+import com.toadzip.backend.housing.map.repository.MapClusteringRegionPointPolicyRepository;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 

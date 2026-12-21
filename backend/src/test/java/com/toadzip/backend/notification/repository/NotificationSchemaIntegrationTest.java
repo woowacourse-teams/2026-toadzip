@@ -4,15 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.toadzip.backend.global.config.PostgresTestDatabases;
-import com.toadzip.backend.notification.domain.NotificationDelivery;
-import com.toadzip.backend.notification.domain.NotificationOutboxEvent;
-import com.toadzip.backend.notification.domain.NotificationPushDevice;
+import com.toadzip.backend.notification.delivery.domain.NotificationDelivery;
+import com.toadzip.backend.notification.delivery.domain.NotificationOutboxEvent;
+import com.toadzip.backend.notification.device.domain.NotificationPushDevice;
 import com.toadzip.backend.notification.domain.UserNotification;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
+import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.Test;
 
 class NotificationSchemaIntegrationTest {
@@ -44,7 +45,7 @@ class NotificationSchemaIntegrationTest {
         Flyway migration = Flyway.configure().dataSource(url(database), USER, PASSWORD).load();
         migration.migrate();
         migration.validate();
-        var configuration = new org.hibernate.cfg.Configuration()
+        var configuration = new Configuration()
                 .addAnnotatedClass(NotificationOutboxEvent.class)
                 .addAnnotatedClass(UserNotification.class)
                 .addAnnotatedClass(NotificationPushDevice.class)

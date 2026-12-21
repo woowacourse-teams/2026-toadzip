@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { InterestContext } from '../../public-housing/interest/NotificationInterestContext'
+import { InterestContext } from '../../notifications/interest/NotificationInterestContext'
 import { BookmarkProvider } from '../bookmarks/BookmarkProvider'
 import { ConditionsProvider } from '../conditions/ConditionsProvider'
 import type { BookmarkItem, BookmarkRepository } from '../bookmarks/bookmarkRepository'

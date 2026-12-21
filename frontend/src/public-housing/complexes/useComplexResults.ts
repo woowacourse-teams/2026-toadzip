@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ComplexSearchFilters, PublicHousingRepository } from '../api/publicHousingRepository.ts'
+import type { ComplexSearchFilters, PublicHousingRepository } from '../../housing/publicHousingRepository.ts'
 import { searchFiltersSignature } from '../filters/searchFilterLocation.ts'
 import type { AppliedHousingMapResult } from '../map/useHousingMapResults.ts'
-import { createBoundsSignature, evaluateViewportRequest, type ViewportSnapshot } from '../map/viewportPolicy.ts'
-import type { ComplexListItem, MapBounds } from '../model/publicHousing.ts'
+import { createBoundsSignature, evaluateViewportRequest, type ViewportSnapshot } from '../../maps/viewportPolicy.ts'
+import type { ComplexListItem, MapBounds } from '../../housing/publicHousing.ts'
 
 const PAGE_SIZE = 20
 

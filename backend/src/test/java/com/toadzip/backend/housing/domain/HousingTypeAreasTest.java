@@ -81,16 +81,16 @@ class HousingTypeAreasTest {
     }
 
     private HousingType type(long id, String name, String area) {
-        HousingType type = HousingType.createFromMyHome(complex, "source-" + id, name, new BigDecimal(area), null);
+        HousingType type = HousingType.createFromAnnouncement(complex, "source-" + id, name, new BigDecimal(area), null, null);
         ReflectionTestUtils.setField(type, "id", id);
         return type;
     }
 
     private static HousingComplex complex() {
-        return HousingComplex.create("두꺼비 행복주택", "source-complex-id", "행복주택",
+        return HousingComplex.create("두꺼비 행복주택", "source-complex-id", RentalType.HAPPY_HOUSING,
                 Address.create("서울특별시 중구 세종대로 110", "1114010100100010000", "1114010100", "11", "11140",
                         new BigDecimal("37.5665"), new BigDecimal("126.9780")),
-                500, "LH", LocalDate.of(2020, 6, 30), "개별난방", "아파트", "계단식", true, 420,
+                500, AgencyCode.LH, LocalDate.of(2020, 6, 30), "개별난방", "아파트", "계단식", true, 420,
                 "https://example.com/complex.png", 25);
     }
 }

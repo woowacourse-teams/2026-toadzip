@@ -6,9 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
-import com.toadzip.backend.admin.domain.AdminDataChange;
-import com.toadzip.backend.admin.exception.AdminDataConflictException;
-import com.toadzip.backend.admin.repository.AdminDataChangeRepository;
+import com.toadzip.backend.datachange.domain.AdminDataChange;
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
+import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
+import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.streetview.dto.StreetViewPolicyUpdateRequest;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -19,20 +20,16 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
-@SpringBootTest
-@ActiveProfiles("test")
+@IntegrationTest
 class StreetViewPolicyTransactionIntegrationTest {
     @Autowired private StreetViewPolicyService service;
     @Autowired private JdbcClient jdbc;
-    @MockitoSpyBean private AdminDataChangeRepository changes;
+    @Autowired private AdminDataChangeRepository changes;
 
     @BeforeEach
     void setUp() {

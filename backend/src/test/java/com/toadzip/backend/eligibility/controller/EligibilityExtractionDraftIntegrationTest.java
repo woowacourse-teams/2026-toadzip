@@ -9,13 +9,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.toadzip.backend.eligibility.service.EligibilityExtractionDraftService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 import tools.jackson.databind.JsonNode;
 
 /** PDF 보정 화면의 최신 추출(AI 신청자격)과 적용한 공급행으로 신청자격 초안을 만드는 관리자 API. 실제 Flyway 스키마에서 확인한다. */
@@ -73,7 +80,7 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
     @Test
     void 공개_전_공고는_저장만_하고_그_이유를_알린다() throws Exception {
         long announcement = notice(true);
-        jdbc.update("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = ?", announcement);
+        jdbc.update("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = ?", announcement);
 
         JsonNode created = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk()));
 
@@ -89,7 +96,7 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
     void 초안이_있으면_그_초안의_버전으로만_다시_만든다() throws Exception {
         // 공개 전 공고는 초안으로 남으므로, 다시 적용할 때 그 초안의 버전을 맞춰야 한다.
         long announcement = notice(true);
-        jdbc.update("UPDATE announcements SET release_status = 'UNCONFIRMED' WHERE id = ?", announcement);
+        jdbc.update("UPDATE announcements SET lifecycle_state = 'UNCONFIRMED' WHERE id = ?", announcement);
         JsonNode first = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk())).path("ruleSet");
 
         fromExtraction(announcement, SHA, null, 0).andExpect(status().isConflict());
@@ -106,7 +113,7 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
         long announcement = notice(true);
         jdbc.update("UPDATE announcement_supply_targets SET label = '신혼부부·한부모' WHERE announcement_id = ?"
                 + " AND display_order = 0", announcement);
-        List<Map<String, Object>> targets = new java.util.ArrayList<>();
+        List<Map<String, Object>> targets = new ArrayList<>();
         for (String route : List.of("신혼부부", "예비신혼부부", "한부모가족")) {
             targets.add(Map.of("target", route, "supplyTarget", "신혼부부·한부모가족", "supplyTargets", List.of(),
                     "requirements", List.of(Map.of("kind", "OTHER", "asWritten", "입주 전까지 청약통장 가입")),
@@ -210,63 +217,41 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
     }
 
     @Test
-    void 정본을_확정하기_전_공고는_기관_준비_데이터의_공급행으로_신청_단위를_만든다() throws Exception {
+    void 정본을_확정하기_전_공고는_신청_단위가_없어_초안을_만들지_않는다() throws Exception {
         long announcement = notice(true);
-        // 정본 없이 LH 준비 줄만 있는 확정 전 공고. 신청자격 경로가 없는 추출이라 공고 전체 경로 하나가 모든 대상에 이어진다.
-        jdbc.update("DELETE FROM supply_rows WHERE announcement_id = ?", announcement);
+        // 공급행이 저장돼 있어도 공고문으로 확정하기 전에는 공급으로 읽지 않는다. 이을 공급대상이 없어 초안을 거절한다.
         jdbc.update("UPDATE announcements SET supply_confirmed_at = NULL WHERE id = ?", announcement);
-        Long line = jdbc.queryForObject("""
-                INSERT INTO agency_supply_lines (announcement_id, agency, source_line_key, display_order, complex_name,
-                    housing_type_name, household_count, supply_category)
-                VALUES (?, 'LH', 'LH:1', 0, '행복단지', '26A(청년)', 5, 'NEW_SUPPLY') RETURNING id
-                """, Long.class, announcement);
-        jdbc.update("""
-                INSERT INTO agency_supply_lines (announcement_id, agency, source_line_key, display_order, complex_name,
-                    housing_type_name, household_count, supply_category)
-                VALUES (?, 'LH', 'LH:2', 1, '행복단지', '26A(고령자)', 3, 'NEW_SUPPLY')
-                """, announcement);
-        replaceExtraction(announcement, Map.of("targets", List.of()), List.of());
+        entities.clear();
 
-        JsonNode content = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk()))
-                .path("ruleSet").path("content");
+        rejected(announcement, SHA, "공급대상과 이어지는 신청자격 경로가 없어");
 
-        assertThat(texts(content.path("supplyUnits"), "id")).containsExactly("unit-line-" + line);
-        assertThat(texts(content.path("supplyUnits"), "label")).containsExactly("행복단지 26A(청년) · 26A(고령자)");
-        assertThat(texts(content.path("options"), "recruitmentStatus")).containsExactly("RECRUITING");
-        assertThat(texts(content.path("options").get(0).path("supplyTargets"), "label")).containsExactly("청년", "고령자");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM basic_comparison_rule_sets WHERE announcement_id = ?",
+                Long.class, announcement)).isZero();
     }
 
     @Test
-    void 확정_전_준비_데이터에는_워커가_이은_대상_키가_없어도_대상_이름으로_경로를_잇는다() throws Exception {
+    void 관리자가_신청_조건을_고쳐_워커가_이은_대상_키가_공급표에_없어도_대상_이름으로_경로를_잇는다() throws Exception {
         long announcement = notice(true);
-        // 준비 데이터 대상의 신청 조건은 '공고문 참조'라, 공고문에서 읽은 조건이 붙은 키와는 같을 수 없다.
-        jdbc.update("DELETE FROM supply_rows WHERE announcement_id = ?", announcement);
-        jdbc.update("UPDATE announcements SET supply_confirmed_at = NULL WHERE id = ?", announcement);
-        Long line = jdbc.queryForObject("""
-                INSERT INTO agency_supply_lines (announcement_id, agency, source_line_key, display_order, complex_name,
-                    housing_type_name, household_count, supply_category)
-                VALUES (?, 'LH', 'LH:1', 0, '행복단지', '26A(청년)', 5, 'NEW_SUPPLY') RETURNING id
-                """, Long.class, announcement);
-        jdbc.update("""
-                INSERT INTO agency_supply_lines (announcement_id, agency, source_line_key, display_order, complex_name,
-                    housing_type_name, household_count, supply_category)
-                VALUES (?, 'LH', 'LH:2', 1, '행복단지', '26A(고령자)', 3, 'NEW_SUPPLY')
-                """, announcement);
+        // 보정에서 관리자가 신청 조건을 고친 대상은, 공고문에서 읽은 조건이 붙은 워커의 키와 같을 수 없다.
+        jdbc.update("UPDATE announcement_supply_targets SET application_condition = '소득 있음'"
+                + " WHERE announcement_id = ? AND label = '청년'", announcement);
         replaceExtraction(announcement, Map.of("targets", List.of(route("청년", List.of("t0"), "eligibility.targets[0]"))),
                 List.of(Map.of("key", "t0", "label", "청년", "applicationCondition", "무주택 미혼 청년")));
+        long row = jdbc.queryForObject("SELECT id FROM supply_rows WHERE announcement_id = ? AND display_order = 0",
+                Long.class, announcement);
 
-        JsonNode content = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk()))
-                .path("ruleSet").path("content");
+        JsonNode created = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk()));
 
-        // 고령자는 이 경로가 가리키지 않아 공통 요건 경로를 따로 받는다.
-        assertThat(texts(content.path("paths"), "label")).containsExactly("청년", "고령자");
-        assertThat(texts(content.path("options"), "pathId")).containsExactly("path-1", "path-2");
-        assertThat(texts(content.path("options"), "supplyUnitId")).containsOnly("unit-line-" + line);
+        JsonNode content = created.path("ruleSet").path("content");
+        assertThat(texts(content.path("paths"), "label")).containsExactly("청년");
+        assertThat(texts(content.path("options"), "pathId")).containsExactly("path-1");
+        assertThat(texts(content.path("options"), "supplyUnitId")).containsExactly("unit-" + row);
         assertThat(content.path("options").get(0).path("supplyTargets")).hasSize(1);
         assertThat(content.path("options").get(0).path("supplyTargets").get(0).path("label").asString())
                 .isEqualTo("청년");
         assertThat(content.path("options").get(0).path("supplyTargets").get(0).path("applicationCondition")
-                .asString()).isEqualTo("공고문 참조");
+                .asString()).isEqualTo("소득 있음");
+        assertThat(texts(created.path("notices"))).noneMatch(notice -> notice.contains("잇지 못한"));
     }
 
     @Test
@@ -297,6 +282,32 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
     }
 
     @Test
+    void 모집수가_0이어도_예비자를_모집하는_대상은_선택지에_잇는다() throws Exception {
+        // 예비입주자 모집 공고에 모집수 0과 예비자 수가 저장된 경우. 예비자로 신청할 수 있는 대상이라 거절하지 않는다.
+        long announcement = notice(true);
+        long row = jdbc.queryForObject("SELECT id FROM supply_rows WHERE announcement_id = ?", Long.class, announcement);
+        jdbc.update("UPDATE supply_quotas SET household_count = 0 WHERE announcement_id = ? AND kind = 'WINNER'",
+                announcement);
+        Long youthCell = jdbc.queryForObject("""
+                SELECT c.id FROM supply_row_targets c JOIN announcement_supply_targets t ON t.id = c.supply_target_id
+                WHERE c.supply_row_id = ? AND t.label = '청년'
+                """, Long.class, row);
+        Long reserve = jdbc.queryForObject("""
+                INSERT INTO supply_quotas (announcement_id, kind, household_count, admin_modified)
+                VALUES (?, 'RESERVE', 50, false) RETURNING id
+                """, Long.class, announcement);
+        jdbc.update("INSERT INTO supply_quota_members (supply_quota_id, supply_row_target_id) VALUES (?, ?)",
+                reserve, youthCell);
+
+        JsonNode content = response(fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk()))
+                .path("ruleSet").path("content");
+
+        assertThat(texts(content.path("paths"), "label")).containsExactly("청년");
+        assertThat(texts(content.path("options"), "supplyUnitId")).containsExactly("unit-" + row);
+        assertThat(texts(content.path("options"), "recruitmentStatus")).containsExactly("RECRUITING");
+    }
+
+    @Test
     void 자동_판정할_조건이_하나도_없어도_직접_확인으로_초안을_남긴다() throws Exception {
         // 공통 요건을 하나도 자동 판정할 수 없으면 모두 직접 확인 안내가 되고, 경로는 신청 가능으로 확정되지 않는다.
         long nothingJudgeable = notice(true);
@@ -319,6 +330,38 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
                 }
             }
             assertThat(direct).as("경로 %s의 직접 확인", id).isTrue();
+        }
+    }
+
+    @Test
+    void 계약에_없는_종류의_요건은_초안_저장이_커밋된_뒤에만_공고와_함께_기록한다() throws Exception {
+        long announcement = notice(true);
+        jdbc.update("UPDATE ai_jobs SET result = jsonb_set(result, '{json}', to_jsonb(replace(result->>'json',"
+                + " '\"kind\":\"NO_HOUSE\"', '\"kind\":\"PET_OWNER\"'))) WHERE announcement_id = ?", announcement);
+        Logger logger = (Logger) LoggerFactory.getLogger(EligibilityExtractionDraftService.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            // 저장하지 않는 미리보기는 몇 번을 열어도 기록하지 않는다.
+            mvc.perform(get(admin(announcement) + "/from-extraction/preview").param("pdfSha256", SHA)
+                    .with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
+            TransactionSynchronizationUtils.triggerAfterCommit();
+            assertThat(logs.list).isEmpty();
+
+            fromExtraction(announcement, SHA, null, 0).andExpect(status().isOk());
+
+            // 저장했어도 커밋 전에는 기록하지 않는다. 바깥(공고 보정·자동 공개)이 되돌리면 저장되지 않은 것이기 때문이다.
+            assertThat(logs.list).isEmpty();
+            // 테스트 트랜잭션은 커밋하지 않으므로 커밋 뒤에 하기로 등록된 일을 직접 실행한다.
+            TransactionSynchronizationUtils.triggerAfterCommit();
+            assertThat(logs.list).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(event.getFormattedMessage()).isEqualTo("event=eligibility.extraction.unknown_kind"
+                        + " announcementId=" + announcement + " kind=PET_OWNER path=eligibility.common.requirements[0]");
+            });
+        } finally {
+            logger.detachAppender(logs);
         }
     }
 
@@ -439,8 +482,8 @@ class EligibilityExtractionDraftIntegrationTest extends EligibilityIntegrationSu
                 VALUES (?, 0, ?, 'ANNOUNCEMENT', 'https://apply.lh.or.kr/notice.pdf')
                 """, announcement, FILE);
         Long complex = jdbc.queryForObject("""
-                INSERT INTO announcement_complexes (announcement_id, source_complex_name, present_in_source, created_at)
-                VALUES (?, '인천석남', true, CURRENT_TIMESTAMP) RETURNING id
+                INSERT INTO announcement_complexes (announcement_id, source_complex_name, created_at)
+                VALUES (?, '인천석남', CURRENT_TIMESTAMP) RETURNING id
                 """, Long.class, announcement);
         Long row = jdbc.queryForObject("""
                 INSERT INTO supply_rows (announcement_id, announcement_complex_id, display_order, housing_type_name,

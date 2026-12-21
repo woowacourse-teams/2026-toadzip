@@ -10,7 +10,11 @@ UI 작업 전에 이 문서에서 기존 사용처를 찾고, 해당 코드와 �
 | 색·글자·간격·컨트롤 크기 | [tokens.css](../../../frontend/src/design-system/tokens.css) |
 | 주 행동 버튼 | [Button](../../../frontend/src/design-system/components/Button.tsx), [스타일](../../../frontend/src/design-system/components/Button.module.css), [테스트](../../../frontend/src/design-system/components/Button.test.tsx) |
 | 아이콘 버튼 | [IconButton](../../../frontend/src/design-system/components/IconButton.tsx), [스타일](../../../frontend/src/design-system/components/IconButton.module.css), [테스트](../../../frontend/src/design-system/components/IconButton.test.tsx) |
+| 공용 아이콘 | [Icon](../../../frontend/src/design-system/components/Icon.tsx), [스타일](../../../frontend/src/design-system/components/Icon.module.css), [테스트](../../../frontend/src/design-system/components/Icon.test.tsx) |
 | 켜짐·꺼짐 스위치 | [Switch](../../../frontend/src/design-system/components/Switch.tsx), [스타일](../../../frontend/src/design-system/components/Switch.module.css), [테스트](../../../frontend/src/design-system/components/Switch.test.tsx) |
+| 요청 오류와 재시도 | [RequestError](../../../frontend/src/design-system/components/RequestError.tsx) |
+| 접수 상태 배지 | [AnnouncementStatusBadge](../../../frontend/src/design-system/components/AnnouncementStatusBadge.tsx) |
+| 모바일 화면 판정 | [useMobileViewport](../../../frontend/src/design-system/useMobileViewport.ts) |
 | 앱·지도·목록 레이아웃 | [index.css](../../../frontend/src/index.css) |
 | 기능별 UI와 업무 표시 규칙 | 아래 서비스 패턴의 코드·테스트 |
 
@@ -214,11 +218,11 @@ import { IconButton } from '../design-system/components/IconButton'
 
 | 필요 | 재사용할 구현과 확인할 계약 |
 |---|---|
-| 단지 목록 | [HousingComplexCard](../../../frontend/src/public-housing/components/HousingComplexCard.tsx): 단지 선택과 대표 공고 열기는 독립 버튼. 이미지 실패·금액 0·긴 이름을 보존 |
-| 공고 목록 | [HousingAnnouncementCard](../../../frontend/src/public-housing/components/HousingAnnouncementCard.tsx): 상태/기관, 제목, 지역/유형, 기간, 공급/조회 순서 |
-| 접수 상태 표시 | [AnnouncementStatusBadge](../../../frontend/src/public-housing/components/AnnouncementStatusBadge.tsx): label·tone·countdown을 전달. 상태 판단은 호출자에서 수행 |
-| 상세 구역·항목/값·표·닫기 | [DetailPrimitives](../../../frontend/src/public-housing/components/DetailPrimitives.tsx): 기존 heading·dl·table·키보드 계약 유지. `DetailSection appearance="block"`은 회색 바탕 위 흰 섹션 블록, `DetailFacts appearance="list"`는 항목명 아래 값을 두는 이름/값 목록 |
-| 단지·공고 상세 | [HousingComplexDetailPanel](../../../frontend/src/public-housing/components/HousingComplexDetailPanel.tsx), [HousingAnnouncementDetailPanel](../../../frontend/src/public-housing/components/HousingAnnouncementDetailPanel.tsx): 제목 포커스, Escape, 내부 스크롤과 원문 이동 |
+| 단지 목록 | [HousingComplexCard](../../../frontend/src/public-housing/complexes/HousingComplexCard.tsx): 단지 선택과 대표 공고 열기는 독립 버튼. 이미지 실패·금액 0·긴 이름을 보존 |
+| 공고 목록 | [HousingAnnouncementCard](../../../frontend/src/public-housing/announcements/HousingAnnouncementCard.tsx): 상태/기관, 제목, 지역/유형, 기간, 공급/조회 순서 |
+| 접수 상태 표시 | [AnnouncementStatusBadge](../../../frontend/src/design-system/components/AnnouncementStatusBadge.tsx): label·tone·countdown을 전달. 상태 판단은 호출자에서 수행 |
+| 상세 구역·항목/값·표·닫기 | [DetailPrimitives](../../../frontend/src/public-housing/detail/DetailPrimitives.tsx): 기존 heading·dl·table·키보드 계약 유지. `DetailSection appearance="block"`은 회색 바탕 위 흰 섹션 블록, `DetailFacts appearance="list"`는 항목명 아래 값을 두는 이름/값 목록 |
+| 단지·공고 상세 | [HousingComplexDetailPanel](../../../frontend/src/public-housing/complexes/HousingComplexDetailPanel.tsx), [HousingAnnouncementDetailPanel](../../../frontend/src/public-housing/announcements/HousingAnnouncementDetailPanel.tsx): 제목 포커스, Escape, 내부 스크롤과 원문 이동 |
 | 통합 검색 | [IntegratedSearch](../../../frontend/src/public-housing/search/IntegratedSearch.tsx): 지역·단지·공고 결과, 로딩·빈 결과·부분 실패 구분. 결과가 없는 유형은 그룹을 숨기고 결과 아래 한 줄로 모으며, 공고 상태는 AnnouncementStatusBadge로 표시 |
 | 필터 | [ComplexFilterToolbar](../../../frontend/src/public-housing/filters/ComplexFilterToolbar.tsx), [AnnouncementFilterPanel](../../../frontend/src/public-housing/filters/AnnouncementFilterPanel.tsx): 모바일 선택 즉시 적용, 데스크톱의 기존 적용 방식, 초기화, 닫기·포커스 복귀 |
 | 금액·면적 범위 | [DualRangeFilter](../../../frontend/src/public-housing/filters/DualRangeFilter.tsx): 두 범위 입력, 키보드, 터치 영역, forced-colors 유지 |
@@ -234,9 +238,10 @@ import { IconButton } from '../design-system/components/IconButton'
 단지 상세의 미제공 정보는 항목명을 유지하고 값을 빈칸으로 표시한다. 실제 0과 false는 보존한다.
 필터의 기존 금액 표기는 유지한다.
 
-단지 상세의 주택형별 비교표는 마이홈 `기본 임대조건`과 공고의 `현재 공급` 조건을 별도 행으로 표시한다.
-선택 주택형 상세에는 기본 보증금·월 임대료와 안전한 출처 링크, 한국 시간 기준 수집일을 표시한다.
-기본 조건과 공고 조건의 누락 금액을 서로 채우지 않으며, 이전 응답에 기본 조건이 없으면 빈값을 유지한다.
+단지 상세의 주택형별 비교표는 주택형마다 공고의 `현재 공급` 조건이 있으면 그 조건들만, 없으면 `기본 임대조건` 한 행을 표시한다.
+현재 공급이 있는 주택형의 기본 임대조건은 그 공고에서 온 같은 값이거나 그 전의 기준값이라 비교표와 선택 주택형 상세 모두에서 보이지 않는다.
+현재 공급이 없는 주택형의 선택 주택형 상세에는 `현재 공급 조건` 대신 기본 보증금·월 임대료와 안전한 출처 링크, 한국 시간 기준 수집일을 표시한다.
+공고 조건의 누락 금액을 기본 조건으로 채우지 않으며, 이전 응답에 기본 조건이 없으면 빈값을 유지한다.
 
 상세 면적은 기본 ㎡이며 `AreaUnitToggle`로 평과 양방향 전환한다. 단지 상세의 임대조건 표와
 선택 주택형 상세, 공고 상세의 단지 비교와 주택형 비교에 각각 버튼을 둔다. 버튼과 면적은
@@ -258,17 +263,17 @@ import { IconButton } from '../design-system/components/IconButton'
 주택형별 임대조건, 공고 단지별 공급 정보와 주택형 공급 정보는 표로 비교한다. 공통 표는 바깥 테두리·세로선 없이 얇은 가로선으로 행을 나누고, 열 제목에만 연한 회색 바탕과 보조 글자 크기를 적용한다. 본문은 보통 굵기이며 단지명·보증금처럼 필요한 항목만 중간 굵기로 강조한다. 단지 기본 정보·현재 공고의 접수 기간처럼
 단순한 항목 나열에는 `DetailFacts appearance="list"`를 쓴다.
 공고의 주택형 공급 정보는 항목명 칸에 회색 배경과 세로 구분선을 둔다. 단지 상세의 주택형별 임대조건은 `주택형 / 전용면적 / 보증금 / 월 임대료 / 업데이트일` 5열이며
-한 행에 한 조건을 둔다. 주택형 이름은 같은 주택형의 행을 묶고, 전용면적 아래 공급 대상(또는 `기본 임대조건`)을 보조 글자로 둔다.
-같은 주택형에 기본 임대조건 행이 함께 있으면 현재 공급 행에 `현재 공급`을 함께 쓴다. 좁은 화면에서는 주택형 열을 고정하고 표 안에서 가로로 스크롤한다.
+한 행에 한 조건을 둔다. 주택형 이름은 같은 주택형의 행을 묶고, 전용면적 아래 `현재 공급`과 공급 대상(또는 `기본 임대조건`)을 보조 글자로 둔다.
+좁은 화면에서는 주택형 열을 고정하고 표 안에서 가로로 스크롤한다.
 업데이트일은 기본 임대조건이면 수집일(공고 보정이면 공고일), 현재 공급이면 공고 게시일을 한국 시간 `YY.MM.DD`로 쓰고 없으면 `-`로 둔다. 좁은 패널에서도 가로 스크롤 없이 보이도록 짧은 연도를 쓰고, 전체 날짜는 `time`의 `datetime`에 둔다.
 표 바로 아래에는 정보 아이콘과 함께 공식 출처와 업데이트일 기준 값임을 알리는 보조 문구를 한 줄로 둔다.
 금액은 줄바꿈하지 않고 오른쪽 정렬한다. 선택 주택형의 기본 정보와 임대조건은 항목 표로 표시한다.
 단지 상세의 주택형 탭은 위쪽 모서리가 둥근 회색 바탕이며 선택 항목은 초록 바탕으로 표시한다. 탭 줄은 가로로 스크롤하며 키보드로 선택한 탭도 화면 안에 드러낸다. 선택 주택형 본문은 탭 아래 초록 테두리 상자 안에 둔다. 기본 임대조건은 보증금과 월 임대료를 각각 한 행으로 표시한다.
 
-금액은 [housingMoney](../../../frontend/src/public-housing/presentation/housingMoney.ts), 누락 표시는
-[missingData](../../../frontend/src/public-housing/presentation/missingData.ts), 상세 데이터 변환은
-[complexDetailPresentation](../../../frontend/src/public-housing/presentation/complexDetailPresentation.ts)와
-[announcementDetailPresentation](../../../frontend/src/public-housing/presentation/announcementDetailPresentation.ts)를 따른다.
+금액은 [housingMoney](../../../frontend/src/housing/housingMoney.ts), 누락 표시는
+[missingData](../../../frontend/src/housing/missingData.ts), 상세 데이터 변환은
+[complexDetailPresentation](../../../frontend/src/public-housing/complexes/complexDetailPresentation.ts)와
+[announcementDetailPresentation](../../../frontend/src/public-housing/announcements/announcementDetailPresentation.ts)를 따른다.
 0과 false를 누락으로 바꾸지 않고, 기존 단위·날짜·마감 계산을 시각 컴포넌트에서 다시 구현하지 않는다.
 미확인 자격이나 공급 규모를 추정하지 않으며 실제 공식 출처와 기준 시점을 유지한다.
 
@@ -283,14 +288,14 @@ import { IconButton } from '../design-system/components/IconButton'
 - 768px 이상에서 지역 단지 목록·공고 목록·통합 검색 결과가 열리면 검색창과 목록을 화면 높이의 단일 흰색 패널로 연결한다. 패널은 고정된 지도 위에서 움직이며 지도 캔버스 크기를 바꾸지 않는다. 탭 전환만으로 SDK 크기 재계산과 영역 재조회를 일으키지 않는다. 목록 자체에는 모서리 라운드나 그림자를 적용하지 않는다.
 - 목록 헤더의 왼쪽 화살표로 패널을 접는다. 좌측에는 공고·최근 본 단지 메뉴를 제공하고 같은 메뉴를 다시 누르면 목록을 접는다. 단지 목록은 지역 검색이나 시·군·구 지도 마커 선택 후에 제공하며 검색창 아래 지역명 버튼으로 다시 연다. 검색 지역·조회 페이지·스크롤은 보존한다. 메뉴의 강조와 `aria-expanded`는 실제 목록의 열림 상태를 따른다. 목록 표면은 220ms 동안 좌우로 전환하며 검색창은 고정하고, 동작 줄이기 설정에서는 전환을 생략한다. 검색 중에는 숨긴 목록이 검색 결과 높이를 차지하지 않는다.
 - 최근 본 단지는 지역 검색과 독립된 목록이며 브라우저에 최근 20개까지 저장한다. 다시 본 단지는 중복 없이 맨 앞으로 옮기고 20개를 넘으면 가장 오래된 기록을 제외한다. 목록에서 상세를 열거나 다른 메뉴로 전환해도 목록 상태와 스크롤을 보존한다.
-- 좌측 메뉴 폭은 768px 이상에서 60px이며 공용 집·돋보기 로고와 20px 아이콘을 사용한다. 767px 이하에서는 로고를 숨기고 공고·최근 본 단지·로그인을 화면 하단의 3칸 내비게이션으로 배치한다. 로그인 아이콘과 글자는 가운데 정렬한다. 버튼 영역 64px 위에 8px, 아래에는 기기 안전 여백과 12px 중 큰 값을 확보한다. 좌우도 최소 12px과 기기 안전 여백을 확보하며 지도와 목록 시트는 하단바 위의 영역을 사용한다. 계정 메뉴는 하단 바 위로 열린다.
+- 좌측 메뉴 폭은 768px 이상에서 72px이며 공용 집·돋보기 로고(48px)와 24px 아이콘을 사용한다. 767px 이하에서는 로고를 숨기고 공고·최근 본 단지·로그인을 화면 하단의 3칸 내비게이션으로 배치한다. 로그인 아이콘과 글자는 가운데 정렬한다. 버튼 영역 64px 위에 8px, 아래에는 기기 안전 여백과 12px 중 큰 값을 확보한다. 좌우도 최소 12px과 기기 안전 여백을 확보하며 지도와 목록 시트는 하단바 위의 영역을 사용한다. 계정 메뉴는 하단 바 위로 열린다.
 - 모바일 검색 입력은 최소 16px(사용자 기본 글꼴이 크면 1rem)로 표시해 초점 시 자동 확대를 예방하고, 브라우저의 핀치 확대는 허용한다. `viewport-fit=cover`와 안전 여백을 함께 적용해 검색창과 하단 메뉴가 기기 모서리에 가려지지 않게 한다. 검색창 위에는 안전 여백에 더해 20px 간격을 둔다. 홈 화면에 추가한 iOS 웹앱은 반투명 상태 표시줄 설정으로 지도 배경을 화면 끝까지 채운다. 일반 브라우저 탭의 상태 표시줄은 브라우저가 제어한다.
-- 모바일 지도 확대·축소 버튼은 숨기며 핀치 제스처를 유지한다. 우측 하단에는 48px 정보 버튼, 그 위 8px 간격으로 현재 위치 버튼을 둔다. 정보의 펼침 메뉴는 왼쪽으로 열려 위치 버튼을 가리지 않는다. 데스크톱 지도 컨트롤은 기존 배치를 유지한다.
+- 모바일 지도 확대·축소 버튼은 숨기며 핀치 제스처를 유지한다. 우측 하단에는 48px 정보 버튼, 그 위 8px 간격으로 현재 위치 버튼을 둔다. 정보의 펼침 메뉴는 왼쪽으로 열려 위치 버튼을 가리지 않는다. 데스크톱 우측 하단에서는 현재 위치 버튼과 확대·축소 버튼을 둥근 세로 묶음 카드로 연결한다.
 - 목록이 없는 기본 화면과 상세 화면에서는 브랜드색 테두리의 둥근 검색창을 지도 위에 띄운다. 목록이 접혀 있으면 단지·공고 상세는 검색창 아래에 표시한다. 데스크톱에서 목록을 열면 상세가 목록 오른쪽의 공통 간격 토큰(기본 8px)만큼 이동하고 지도 상단부터 펼쳐진다. 필터는 상세 오른쪽의 남은 지도 영역에 표시한다. 단지 필터는 폭에 맞춰 항목을 숨기고 전체 필터에서 계속 선택하도록 하며, 상세한 동작은 [서비스 패턴](#서비스-패턴)을 따른다. 목록을 접으면 상세가 220ms 동안 원래 위치로 돌아온다. 상세의 선택·스크롤·URL을 유지하며 지도 캔버스 크기는 바꾸지 않는다. 768~1023px에서는 지도 공간을 확보하기 위해 두 패널을 겹쳐 사용한다. 목록을 열면 상세를 화면 밖에 보존하고, 목록을 접거나 상세를 선택하면 상세를 다시 보여준다.
 - 767px 이하의 기본 화면은 지도이며 검색창·필터를 그 위에 띄운다. 지역 단지·공고·최근 본 목록은 절반 높이의 하단 시트로 열린다. 높이 28px 손잡이 줄 전체와 제목 영역에서 드래그하며, 절반 이상에서는 놓은 높이를 그대로 유지한다. 절반 아래로 내리면 손잡이까지 완전히 닫힌다. 12px 미만의 움직임과 취소는 기존 높이를 유지한다. 최대 높이는 하단 메뉴와 상단 안전 여백(최소 8px)을 제외한 영역이며 검색창 위로 올라온다. 크게 보기·절반 보기 버튼은 두지 않는다. 방향키로 화면 높이의 10%씩 조절하고 End는 최대 높이, Home·Escape·접기 버튼은 완전 닫기다. 목록 DOM과 스크롤을 보존하며 드래그로 닫은 뒤 재열면 절반 높이를 사용한다. 상세는 배경 입력을 차단하는 native 모달로 표시하고 닫으면 이전 목록 높이·스크롤·포커스를 복원한다. 알림·첨부파일은 상세 위에서 열며 안쪽 창만 닫는다. 검색 결과는 검색창에 연결된 스크롤 패널로 표시한다. 지도 캔버스는 목록 높이에 따라 다시 배치하지 않는다.
 - 현재 위치 조회에 성공하면 해당 좌표에 파란 점·흰 테두리·잔잔한 펄스를 표시한다. 지도 중심이나 검색 위치를 사용자 위치로 표시하지 않는다. 동작 줄이기 설정에서는 펄스를 멈춘다. 권한이 거부된 경우 안내의 `설정 방법`에서 Safari·Chrome 위치 허용 경로와 재시도를 제공한다. 웹에서 휴대폰 설정으로 이동한다고 오인하게 하는 링크는 사용하지 않는다.
 - 767px 이하에서는 지도 위 안내를 한 번에 하나만 보인다. 목록 시트가 열렸거나 위치 안내가 떠 있으면 알림 상태 오류 토스트는 숨기고, 둘 다 닫히면 다시 보인다. 위치 안내는 스스로 닫히지 않고 닫기 버튼으로 닫는다.
-- 필터는 767px 이하의 모바일 시트·패널 동작을 유지한다. 지도 위 필터 칩은 높이 34px, 좌우 여백 10px, 간격 4px, 아이콘 16px로 표시하며 투명한 상하 영역을 포함해 44px 터치 높이를 확보한다. 모바일 단지·공고 필터에는 적용 버튼을 두지 않고 선택 즉시 반영한다. 패널은 열린 채 유지해 다중 선택을 이어가며 입력의 포커스·스크롤을 보존한다. 가격·면적 슬라이더는 조작을 마칠 때 반영하고 역전된 준공년도는 오류를 표시한 채 마지막 유효 조건을 유지한다. 초기화도 즉시 반영하며 닫기·Escape는 적용된 조건을 취소하지 않는다. 화면 회전과 낮은 높이에서도 초기화·닫기에 도달해야 한다.
+- 필터는 767px 이하의 모바일 시트·패널 동작을 유지한다. 지도 위 필터 칩은 높이 34px, 좌우 여백 10px, 간격 4px, 아이콘 18px로 표시하며 투명한 상하 영역을 포함해 44px 터치 높이를 확보한다. 모바일 단지·공고 필터에는 적용 버튼을 두지 않고 선택 즉시 반영한다. 패널은 열린 채 유지해 다중 선택을 이어가며 입력의 포커스·스크롤을 보존한다. 가격·면적 슬라이더는 조작을 마칠 때 반영하고 역전된 준공년도는 오류를 표시한 채 마지막 유효 조건을 유지한다. 초기화도 즉시 반영하며 닫기·Escape는 적용된 조건을 취소하지 않는다. 화면 회전과 낮은 높이에서도 초기화·닫기에 도달해야 한다.
 - 상세는 기존 420/330/270px container 규칙을 각 컴포넌트에서 확인한다. media/container 조건에 CSS 변수를 넣지 않는다.
 - 목록은 hover·selected·focus를 구분하며 상태를 색만으로 전달하지 않는다. 긴 제목은 전체 접근성 이름을 유지한다.
 - Tab·Shift+Tab·Enter·Space·Escape와 닫은 후 포커스 복귀를 실제 브라우저에서 확인한다.
@@ -337,7 +342,7 @@ AGENTS를 읽지 않는 도구에는 해당 도구의 저장소 진입 지침에
 
 | 영역 | 현재 상태 | 정리 기준 |
 |---|---|---|
-| 원시 색상 | [index.css](../../../frontend/src/index.css)에 hex 약 170개가 남아 있다. 모듈 중에는 [NotificationInterest](../../../frontend/src/public-housing/interest/NotificationInterest.module.css)가 독자적인 녹색 계열(`#277259`, `#263b33`, `#cbd9d0` 등)을 사용한다. | action·text·divider·surface 등 기존 역할 토큰으로 대응한다. 대응 역할이 없을 때만 토큰을 추가한다. |
+| 원시 색상 | [index.css](../../../frontend/src/index.css)에 hex 약 170개가 남아 있다. 모듈 중에는 [NotificationInterest](../../../frontend/src/notifications/interest/NotificationInterest.module.css)가 독자적인 녹색 계열(`#277259`, `#263b33`, `#cbd9d0` 등)을 사용한다. | action·text·divider·surface 등 기존 역할 토큰으로 대응한다. 대응 역할이 없을 때만 토큰을 추가한다. |
 | 정의되지 않은 변수 | `var(--text)`가 index.css의 로컬 mock 상태와 NotificationInterest에서 쓰이지만 정의가 없어 상속 색으로 렌더링된다. | `--ds-color-text`로 교체한다. |
 | 호환 별칭 | `--focus`·`--border`·`--muted`·`--brand`·`--brand-dark`·`--surface`가 아직 60곳 이상에서 쓰인다. | 수정하는 파일에서 `--ds-*`로 옮긴다. 일괄 치환은 값이 다른 `--muted`(→`muted-base`)를 확인한 뒤 진행한다. |
 | 모서리 | 토큰 2종 외에 6·8·10·12·16·20px와 `999px`·`50%`가 고정값으로 쓰인다. | 컨트롤 8px, 아이콘 컨트롤 6px, 카드·시트 12px, 모달 16~20px, 원형·알약 `999px`의 역할로 묶을 후보다. |

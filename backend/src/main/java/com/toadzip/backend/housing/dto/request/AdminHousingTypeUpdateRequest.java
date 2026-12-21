@@ -2,7 +2,7 @@ package com.toadzip.backend.housing.dto.request;
 
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.Valid;
-import com.toadzip.backend.admin.dto.AdminDocumentEvidence;
+import com.toadzip.backend.datachange.dto.AdminDocumentEvidence;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;

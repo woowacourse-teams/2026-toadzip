@@ -1,11 +1,14 @@
 .layout[class] {
  --admin-header-height:64px; --admin-content-max:1760px; --admin-nav-width:216px;
- display:grid; grid-template-columns:var(--admin-nav-width) minmax(0,1fr); grid-template-rows:var(--admin-header-height) 1fr; min-height:100dvh; background:var(--admin-canvas); color:var(--ds-color-text); font-family:var(--ds-font-family-base);
+ /* 화면 맨 위에서 본문 첫 요소까지의 높이. 화면 높이를 채우는 목록 화면이 이 값을 빼서 높이를 정한다. */
+ --admin-content-top:clamp(24px, 3.5dvh, 40px);
+ display:grid; grid-template-columns:var(--admin-nav-width) minmax(0,1fr); grid-template-rows:var(--admin-header-height) 1fr;
+ grid-template-areas:"brand main" "nav main"; min-height:100dvh; background:var(--admin-canvas); color:var(--ds-color-text); font-family:var(--ds-font-family-base);
 }
 /* 페이지마다 스크롤바가 생겼다 사라지며 본문이 좌우로 밀리지 않게 자리를 항상 잡아 둔다. */
 :global(html:has(.admin-layout)) { scrollbar-gutter:stable; }
-/* 머리 띠는 메뉴 폭만큼 흰색(로고 자리), 나머지는 본문 바탕색이라 메뉴와 본문이 위까지 한 면으로 이어진다. */
-.layout :global(.admin-header) { position:sticky; top:0; z-index:30; display:flex; flex-direction:row; align-items:center; gap:48px; padding:0 32px 0 24px; min-height:0; background:linear-gradient(90deg, var(--ds-color-surface) var(--admin-nav-width), var(--admin-canvas) var(--admin-nav-width)); border-bottom:0; }
+/* 로고 줄은 메뉴 칸 맨 위에만 두고, 본문은 머리 띠 없이 화면 맨 위부터 시작한다. */
+.layout :global(.admin-header) { grid-area:brand; position:sticky; top:0; z-index:30; display:flex; flex-direction:row; align-items:center; gap:12px; padding:0 16px 0 24px; min-height:0; background:var(--ds-color-surface); border-bottom:0; }
 /* 로고 줄 폭은 메뉴 항목의 오른쪽 끝(메뉴 안쪽 여백 16px)에 맞춰, 접기 버튼이 메뉴 항목과 같은 선에 오게 한다. */
 .layout :global(.admin-brand) { width:calc(var(--admin-nav-width) - 40px); box-sizing:border-box; flex:none; gap:8px; }
 .layout :global(.admin-brand-context) { white-space:nowrap; font-size:var(--admin-text-meta); font-weight:var(--admin-weight-strong); color:var(--ds-color-label); }
@@ -13,30 +16,34 @@
 .layout :global(.admin-header) .collapseButton { min-height:0; padding:0; border:0; background:transparent; }
 .collapseButton:hover, .layout :global(.admin-header) .collapseButton:hover { background:var(--ds-color-surface-subtle); color:var(--ds-color-text); }
 /* 접힌 메뉴: 아이콘 열만 남기고, 이름은 다른 메뉴에 잠시 머물렀을 때 말풍선으로 띄운다(지금 있는 메뉴는 띄우지 않는다). */
+@media(min-width:1024px) and (max-width:1599px) {
+ .layout[class] { --admin-nav-width:clamp(176px, 13vw, 208px); }
+ .layout :global(.admin-navigation) { padding-inline:12px; }
+}
 @media(min-width:761px) {
  .layout[data-collapsed=true] { --admin-nav-width:64px; }
  .layout[data-collapsed=true] :global(.admin-header) { padding-left:16px; }
  .layout[data-collapsed=true] :global(.admin-brand) { width:auto; }
  .layout[data-collapsed=true] :global(.admin-brand) > :not(.collapseButton) { display:none; }
  .layout[data-collapsed=true] :global(.admin-navigation) { gap:12px; padding:8px 8px 20px; overflow:visible; }
- .layout[data-collapsed=true] :global(.admin-nav-group)>span, .layout[data-collapsed=true] .navTools>summary { display:none; }
+ .layout[data-collapsed=true] .navTools>summary { display:none; }
  .layout[data-collapsed=true] :global(.admin-navigation) a { position:relative; justify-content:center; padding:12px 0; }
  .layout[data-collapsed=true] .menuLabel { display:none; position:absolute; z-index:20; left:calc(100% + 8px); padding:8px 12px; border-radius:var(--admin-radius-control); background:var(--ds-color-text); color:var(--ds-color-surface); font-weight:var(--admin-weight-medium); white-space:nowrap; box-shadow:var(--admin-shadow-overlay); }
  .layout[data-collapsed=true] a:not([aria-current=page]):hover .menuLabel { display:block; animation:menuLabelIn .12s ease-out .35s both; }
  .layout[data-collapsed=true] a:focus-visible .menuLabel { display:block; }
  .layout[data-collapsed=true] .navTools { border-top:1px solid var(--ds-color-divider); padding-top:12px; }
  .layout[data-collapsed=true] .navTools :global(.admin-nav-group) { margin:0; }
+ .layout[data-collapsed=true] .logoutLabel { display:none; }
+ .layout[data-collapsed=true] .logoutButton { padding:0; }
 }
 @keyframes menuLabelIn { from { opacity:0; } to { opacity:1; } }
 @media (prefers-reduced-motion: reduce) { .layout[data-collapsed=true] a:not([aria-current=page]):hover .menuLabel { animation-duration:0s; } }
-.layout :global(.admin-header-account) { margin-left:auto; min-width:0; gap:12px; font-size:var(--admin-text-label); }
-.layout :global(.admin-header-account)>span { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ds-color-muted); }
 .layout :global(.admin-header) button { min-height:var(--admin-control-height); padding:0 12px; border:1px solid var(--ds-color-border-base); border-radius:var(--admin-radius-control); background:var(--ds-color-surface); color:var(--ds-color-label); font:inherit; font-size:var(--admin-text-meta); cursor:pointer; }
 /* 메뉴는 머리 띠 아래 화면 높이를 채우는 흰 띠로 붙인다. 본문 바탕과 색 차이로만 나누고 선은 긋지 않는다. */
-.layout :global(.admin-navigation) { position:sticky; top:var(--admin-header-height); align-self:start; box-sizing:border-box; height:calc(100dvh - var(--admin-header-height)); overflow-y:auto; gap:20px; margin:0; padding:8px 16px 20px; border:0; border-radius:0; background:var(--ds-color-surface); }
+.layout :global(.admin-navigation) { grid-area:nav; display:flex; flex-direction:column; position:sticky; top:var(--admin-header-height); align-self:start; box-sizing:border-box; height:calc(100dvh - var(--admin-header-height)); overflow-y:auto; gap:20px; margin:0; padding:8px 16px 20px; border:0; border-radius:0; background:var(--ds-color-surface); }
 .layout :global(.admin-navigation) svg { flex:none; }
 .layout :global(.admin-nav-group) { display:flex; flex-direction:column; gap:2px; }
-.layout :global(.admin-nav-group)>span, .navTools>summary { padding:0 12px 6px; color:var(--ds-color-muted); font-size:var(--admin-text-label); font-weight:var(--admin-weight-strong); }
+.navTools>summary { padding:0 12px 6px; color:var(--ds-color-muted); font-size:var(--admin-text-label); font-weight:var(--admin-weight-strong); }
 .layout :global(.admin-navigation) a { display:flex; align-items:center; gap:12px; padding:12px 12px; border-radius:var(--admin-radius-control); color:var(--ds-color-label); font-size:var(--admin-text-dense); font-weight:var(--admin-weight-medium); white-space:normal; text-decoration:none; }
 .layout :global(.admin-navigation) a:hover { background:var(--ds-color-surface-subtle); }
 /* 현재 메뉴는 강조색으로 채워 어디에 있는지 한눈에 보이게 한다. 색 그림자는 두지 않는다. */
@@ -47,10 +54,14 @@
 .navChevron { transition: transform .15s; }
 .navTools[open]>summary .navChevron { transform: rotate(180deg); }
 .navTools :global(.admin-nav-group) { margin-top:6px; }
+.account { display:flex; flex-direction:column; align-items:stretch; margin-top:auto; padding-top:12px; border-top:1px solid var(--ds-color-divider); }
+.layout .logoutButton { display:flex; align-items:center; justify-content:center; gap:6px; height:var(--admin-control-height); min-height:0; padding:0 12px; border:1px solid var(--ds-color-border-base); border-radius:var(--admin-radius-control); background:var(--ds-color-surface); color:var(--ds-color-label); font:inherit; font-size:var(--admin-text-meta); font-weight:var(--admin-weight-medium); cursor:pointer; }
+.layout .logoutButton:hover { background:var(--ds-color-surface-subtle); color:var(--ds-color-text); }
 /* 모든 관리자 화면이 같은 폭·같은 시작선을 쓴다. 화면별로 최대 폭을 따로 두지 않는다. */
-.layout :global(.admin-content) { box-sizing:border-box; width:100%; max-width:var(--admin-content-max); margin:0; padding:8px 32px 48px; min-width:0; }
-/* 모든 화면의 제목 줄은 운영 홈과 같은 높이(36px)·같은 아래 간격(20px)을 써서 메뉴를 옮겨도 첫 카드가 같은 자리에서 시작한다. */
-.layout :global(.admin-content) > * > header:has(> h1, > div > h1) { box-sizing:border-box; display:flex; align-items:center; justify-content:space-between; gap:16px; flex:none; height:36px; min-height:0; margin:0 0 20px; padding:0; }
+.layout :global(.admin-content) { grid-area:main; box-sizing:border-box; width:100%; max-width:var(--admin-content-max); margin-inline:auto; padding:var(--admin-content-top) clamp(16px, 2vw, 32px) 48px; min-width:0; }
+.layout :global(.admin-layout-error) { margin:0 0 16px; padding:0; }
+/* 모든 화면의 제목 줄은 운영 홈과 같은 최소 높이(36px)·같은 아래 간격(20px)을 써서 메뉴를 옮겨도 첫 카드가 같은 자리에서 시작한다. */
+.layout :global(.admin-content) > * > header:has(> h1, > div > h1) { box-sizing:border-box; display:flex; align-items:center; justify-content:space-between; gap:8px 16px; flex:none; flex-flow:row wrap; min-height:36px; margin:0 0 20px; padding:0; }
 .layout :global(.admin-content) > * > header:has(> h1, > div > h1) h1 { margin:0; }
 .layout :global(.admin-content) > * > header:has(> h1, > div > h1) + * { margin-top:0; }
 /* 자식 사이를 grid 간격으로 띄우는 화면은 그 간격이 제목 줄 아래 여백에 더해지므로 차이만큼 줄인다. */
@@ -61,27 +72,28 @@
 .layout :global(.admin-content) :global(.admin-warning) { border-color:var(--ds-color-status-upcoming-surface); font-size:var(--admin-text-meta); }
 .backdrop { display:none; }
 .layout .menuButton { display:none; align-items:center; gap:8px; }
-@media(max-width:1100px) { .layout :global(.admin-content) { padding:8px 20px 48px; } }
+@media(min-width:761px) and (max-height:760px) {
+ .layout :global(.admin-navigation) { gap:12px; padding-bottom:12px; }
+ .layout :global(.admin-navigation) a, .layout[data-collapsed=true] :global(.admin-navigation) a { padding-block:8px; }
+}
+/* 낮은 창에서 아이콘 메뉴의 마지막 항목까지 문서 스크롤로 접근한다. */
+@media(min-width:761px) and (max-height:640px) {
+ .layout[data-collapsed=true] :global(.admin-navigation) { position:relative; top:auto; height:auto; }
+}
 @media(max-width:760px) {
  .layout[class] { display:block; }
  /* 머리 띠는 위에 붙여 두고 메뉴 서랍은 그 아래에서 열어, 메뉴 버튼으로 언제든 닫을 수 있게 한다. */
- .layout[class] { --admin-header-height:64px; }
+ .layout[class] { --admin-header-height:64px; --admin-content-top:calc(var(--admin-header-height) + 24px); }
  .layout :global(.admin-header) { position:sticky; top:0; z-index:70; box-sizing:border-box; height:var(--admin-header-height); padding:0 16px; gap:12px; flex-wrap:nowrap; background:var(--ds-color-surface); border-bottom:1px solid var(--admin-line); }
  .layout :global(.admin-brand) { width:auto; }
- .layout :global(.admin-header-account) { width:auto; }
- .layout :global(.admin-header-account)>span { display:none; }
- .layout .menuButton { display:inline-flex; }
+ .layout .menuButton { display:inline-flex; margin-left:auto; }
  .collapseButton { display:none; }
  /* 모바일 메뉴는 본문을 밀어내지 않고 왼쪽에서 덮는 서랍으로 연다. 항목 모양은 데스크톱 메뉴와 같다. */
  .layout :global(.admin-navigation) { display:flex; position:fixed; inset:var(--admin-header-height) auto auto 0; z-index:60; width:min(300px, 85vw); height:calc(100dvh - var(--admin-header-height)); box-sizing:border-box; flex-direction:column; align-items:stretch; gap:16px; margin:0; padding:20px 16px; overflow-y:auto; border:0; box-shadow:var(--admin-shadow-overlay); transform:translateX(-100%); visibility:hidden; transition:transform .2s ease, visibility .2s; }
  .layout :global(.admin-navigation)[data-open=true] { transform:none; visibility:visible; }
  .layout :global(.admin-nav-group) { flex-direction:column; align-items:stretch; }
  .backdrop { display:block; position:fixed; inset:var(--admin-header-height) 0 0 0; z-index:55; background:rgb(15 23 42 / 30%); }
- .layout :global(.admin-nav-group)>span { display:block; }
- .layout :global(.admin-content) { padding:20px 16px 48px; }
- /* 좁은 화면에서는 제목 줄 버튼이 다음 줄로 내려가므로 높이를 고정하지 않는다. */
- .layout :global(.admin-content) > * > header:has(> h1, > div > h1) { height:auto; min-height:36px; flex-wrap:wrap; }
+ .layout :global(.admin-content) { padding:24px 16px 48px; }
 }
-
 
 @media (prefers-reduced-motion: reduce) { .layout :global(.admin-navigation) { transition:none; } }

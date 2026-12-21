@@ -10,8 +10,6 @@ const apiMocks = vi.hoisted(() => ({
   startDataPipeline: vi.fn(),
   stopDataPipeline: vi.fn(),
   getLhAnnouncementQuality: vi.fn(),
-  getInitialRegistration: vi.fn(),
-  getLocationPreparation: vi.fn(),
 }))
 
 vi.mock('./api', async (importOriginal) => ({
@@ -20,11 +18,6 @@ vi.mock('./api', async (importOriginal) => ({
 }))
 
 beforeEach(() => {
-  apiMocks.getLocationPreparation.mockResolvedValue({ counts: { READY: 0, INVALID_ADDRESS: 0, ADDRESS_NOT_FOUND: 0, COORDINATE_NOT_FOUND: 0, COORDINATE_CONVERSION_ERROR: 0 }, targets: [], totalElements: 0, page: 0, totalPages: 0 })
-  apiMocks.getInitialRegistration.mockResolvedValue({
-    counts: { EXISTING: 0, LOCATION_REQUIRED: 0, INFORMATION_REQUIRED: 0, READY: 0, FAILED: 0, COMPLETED: 0 },
-    targets: [], totalElements: 0, page: 0, totalPages: 0,
-  })
   apiMocks.getDataPipelineReadiness.mockReset()
   apiMocks.getDataPipelineReadiness.mockResolvedValue({ serviceKeyConfigured: true })
   apiMocks.getDataPipelineStatus.mockReset()
@@ -36,13 +29,9 @@ beforeEach(() => {
     connection: { total: 0, complexLinked: 0, housingTypeLinked: 0, unlinkedReasons: {} },
     amounts: { total: 0, fulfilled: 0 },
     schedules: { total: 0, reviewed: 0, withApplicationSchedule: 0 },
-    supplyCollection: { totalRequests: 0, collectedRequests: 0, latestCollectedAt: null },
     detailCollection: { totalRequests: 0, collectedRequests: 0, latestCollectedAt: null },
     unlinkedLhLeaseCatalogCount: 0,
     unlinkedLhCandidates: [],
-    preservedSourceRequestCount: 0,
-    preservedReasons: {},
-    heldRequests: [],
   })
   apiMocks.getDataPipelineStatus.mockImplementation(
     (type: DataPipelineType) => Promise.resolve(execution(type, 'IDLE')),
@@ -182,20 +171,20 @@ describe('DataPipelineControl', () => {
     expect(screen.queryByRole('button', { name: '공고 정제' })).not.toBeInTheDocument()
     expect(screen.queryByText('수집·정제 따로 실행')).not.toBeInTheDocument()
 
-    // 실행 이력은 실행 카드 뒤에, 드물게 쓰는 LH 품질·보류 확인은 접힌 채 맨 뒤에 둔다.
+    // 실행 이력은 실행 카드 뒤에, 드물게 쓰는 LH 품질 확인은 접힌 채 맨 뒤에 둔다.
     const history = screen.getByRole('region', { name: '실행 이력 자리' })
-    const quality = screen.getByText('LH 데이터 품질·공급 감소 보류 확인').closest('details')!
+    const quality = screen.getByText('LH 데이터 품질').closest('details')!
     expect(screen.getByRole('region', { name: '데이터 실행' }).compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(history.compareDocumentPosition(quality) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(quality).not.toHaveAttribute('open')
     expect(apiMocks.getLhAnnouncementQuality).not.toHaveBeenCalled()
-    fireEvent.click(within(quality).getByText('LH 데이터 품질·공급 감소 보류 확인'))
-    expect(await screen.findByRole('heading', { name: '원천 감소·정정 보류 요청' })).toBeVisible()
+    fireEvent.click(within(quality).getByText('LH 데이터 품질'))
+    expect(await screen.findByRole('heading', { name: '연결되지 않은 공급행 사유' })).toBeVisible()
     expect(apiMocks.getLhAnnouncementQuality).toHaveBeenCalledOnce()
 
     fireEvent.click(within(lh).getByRole('button', { name: '실행 결과 보기' }))
     expect(screen.getByRole('article', { name: '현재 작업 단계' })).toHaveTextContent('공고 정제')
-    expect(screen.queryByText('LH 데이터 품질·공급 감소 보류 확인')).not.toBeInTheDocument()
+    expect(screen.queryByText('LH 데이터 품질')).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: '실행 이력 자리' })).toBeInTheDocument()
     expect(apiMocks.startDataPipeline).not.toHaveBeenCalled()
   })
@@ -220,8 +209,7 @@ describe('DataPipelineControl', () => {
     await screen.findByRole('article', { name: '현재 작업 단계' })
     view.rerender(<MemoryRouter><DataPipelineControl domain="complex" /></MemoryRouter>)
     expect(screen.queryByRole('article', { name: '현재 작업 단계' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: '3 신규 단지 등록' }))
-    expect(screen.getByRole('button', { name: '대상 상태 확인' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '단지 원천 수집 실행' })).toBeDisabled()
     expect(screen.getByText(/한 번에 한 작업/)).toHaveAttribute('role', 'status')
     view.rerender(<MemoryRouter><DataPipelineControl domain="announcement" /></MemoryRouter>)
     const stopLabel = runningType === 'SH_ANNOUNCEMENT_COLLECTION'
@@ -404,30 +392,15 @@ describe('DataPipelineControl', () => {
     expect(screen.getByRole('button', { name: '단지 원천 수집 실행' })).toBeEnabled()
   })
 
-  it('단지 수집 후에도 좌표 업로드를 다음 단계에서 선택한다', async () => {
+  it('단지 수집이 끝나면 수집 단계에 결과를 보이고 다음 단계로 이어지지 않는다', async () => {
     apiMocks.startDataPipeline.mockResolvedValue(execution('COMPLEX_COLLECTION', 'COMPLETED'))
     render(<MemoryRouter><DataPipelineControl domain="complex" /></MemoryRouter>)
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: '단지 원천 수집 실행' }))
     await waitFor(() => expect(screen.getByRole('button', { name: '단지 원천 수집 실행' })).toBeEnabled())
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('완료')
-    fireEvent.click(screen.getByRole('tab', { name: '2 주소·좌표 준비' }))
-    expect(screen.getByLabelText('위치정보요약DB 월 전체분 ZIP')).toBeVisible()
+    expect(screen.getByRole('region', { name: '단지 원천 수집' })).toHaveTextContent('완료')
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
     expect(apiMocks.startDataPipeline).toHaveBeenCalledExactlyOnceWith('COMPLEX_COLLECTION')
-  })
-
-  it('단지 등록 단계에 지난 정제 결과를 섞지 않는다', async () => {
-    apiMocks.getDataPipelineStatus.mockImplementation((type: DataPipelineType) => Promise.resolve(
-      type === 'COMPLEX_REFINEMENT' ? execution(type, 'COMPLETED_WARNINGS') : execution(type, 'IDLE'),
-    ))
-    render(<MemoryRouter><DataPipelineControl domain="complex" /></MemoryRouter>)
-    await act(async () => {})
-    fireEvent.click(screen.getByRole('tab', { name: '3 신규 단지 등록' }))
-    expect(screen.getByRole('heading', { name: '신규 단지 등록' })).toBeVisible()
-    expect(screen.queryByText('일부 실패')).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: '단지 저장 결과 확인' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: '2 주소·좌표 준비' }))
-    expect(screen.getByLabelText('위치정보요약DB 월 전체분 ZIP')).toBeVisible()
   })
 
   it('이미 정제가 시작된 LH 갱신 실패를 정제 미실행으로 표시하지 않는다', async () => {
@@ -450,16 +423,16 @@ describe('DataPipelineControl', () => {
       type === 'ANNOUNCEMENT_SYNC' || type === 'ANNOUNCEMENT_COLLECTION' ? execution(type, 'FAILED', {
         startedAt: type === 'ANNOUNCEMENT_SYNC' ? syncAt : collectionAt,
         partiallyFailedSteps: [{
-          step: 'COLLECT_LH_ANNOUNCEMENT_SUPPLIES', stepName: 'LH 공고 공급 원본 수집',
+          step: 'COLLECT_LH_ANNOUNCEMENT_DETAILS', stepName: 'LH 공고 상세 원본 수집',
           report: { successfulRequestCount: type === 'ANNOUNCEMENT_SYNC' ? 2 : 4, failedRequestCount: 1 },
         }],
       }) : execution(type, 'IDLE'),
     ))
     render(<MemoryRouter><DataPipelineControl domain="announcement" /></MemoryRouter>)
     await act(async () => {})
-    fireEvent.click(screen.getByText('LH 데이터 품질·공급 감소 보류 확인'))
+    fireEvent.click(screen.getByText('LH 데이터 품질'))
 
-    const metric = within((await screen.findByRole('heading', { name: '최근 LH 공급 수집' })).parentElement!)
+    const metric = within((await screen.findByRole('heading', { name: '최근 LH 상세 수집' })).parentElement!)
     await waitFor(() => expect(metric.getByText(rate)).toBeVisible())
   })
 

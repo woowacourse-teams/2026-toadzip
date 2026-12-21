@@ -2,14 +2,15 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { getApiBaseUrl } from '../../api/apiBaseUrl'
 import { Button } from '../../design-system/components/Button'
 import { IconButton } from '../../design-system/components/IconButton'
-import { decodeAnnouncementDetailEnvelope } from '../../public-housing/api/publicHousingContract'
-import { toAnnouncementDetail } from '../../public-housing/api/publicHousingMapper'
-import { requestPublicHousingJson } from '../../public-housing/api/publicHousingRepository'
-import { RequestError } from '../../public-housing/components/RequestError'
+import { Icon } from '../../design-system/components/Icon'
+import { decodeAnnouncementDetailEnvelope } from '../../housing/publicHousingContract'
+import { toAnnouncementDetail } from '../../housing/publicHousingMapper'
+import { requestPublicHousingJson } from '../../housing/publicHousingRepository'
+import { RequestError } from '../../design-system/components/RequestError'
 import { useConditions } from './ConditionsContext'
 import { ConditionsConflictError, type EligibilityDiscovery } from './conditionsModel'
 import styles from './EligibilityDiscoveries.module.css'
-import { announcementPath } from '../../public-housing/navigation/detailLocation'
+import { announcementPath } from '../../explorer-location/detailLocation'
 
 interface DiscoveryRow {
   readonly discovery: EligibilityDiscovery
@@ -107,7 +108,7 @@ export function EligibilityDiscoveries({ onBrowseAnnouncements }: { readonly onB
         <p>내 조건을 바꾼 뒤 새로 신청할 수 있게 된 공고예요.</p>
       </div>
       <IconButton label="새로 확인" title="새로 확인" onClick={refresh}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></svg>
+        <Icon name="reset" />
       </IconButton>
     </header>
     {current ? row ? <DiscoveryCard row={row} busy={busy !== null} onAcknowledge={() => { void acknowledge(row.discovery) }} />
@@ -139,5 +140,5 @@ function DiscoveryCard({ row: { discovery, title, options }, busy, onAcknowledge
 }
 
 function Chevron() {
-  return <svg className={styles.chevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6" /></svg>
+  return <Icon name="right" className={styles.chevron} />
 }
