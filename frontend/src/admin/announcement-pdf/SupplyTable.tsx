@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { fieldName, typeSummary } from './supplyView'
 import { AdminIcon } from '../shared/AdminIcon'
+import { housingTypeLabel } from '../ingest/housingTypeLabel'
 import { useConfirm } from '../shared/ConfirmDialog'
 import type { QuotaKind } from '../supply/supplySheet'
 import { orderedGroups, targetGroupLabels, targetGroups, toggledGroup, type TargetGroup } from '../supply/targetGroups'
 import { groupCount, groupsOf, nextGroupId, type CountGroup } from './countGroups'
 import type { Evidence } from './extraction'
-import { chooseCellValue, editCell, extractedBlockReason, labelAskedAt, labelOf, linkedHousingType, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removedType, rowPendingItems, setTypesRemoved, sharedRow, shownMoney, shownTarget, targetName, validCellValue, type Cell, type PendingItem, type Review } from './review'
+import { chooseCellValue, complexFor, editCell, expectedHousingType, extractedBlockReason, labelAskedAt, labelOf, linkHousingType, linkedHousingTypeId, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removedType, rowPendingItems, setTypesRemoved, sharedRow, shownMoney, shownTarget, targetName, validCellValue, type Cell, type PendingItem, type Review } from './review'
 import { cellText, changeTargetCell, chooseMoney, countColumn, groupNumber, labelText, moneyMates, moneySummary, nameCell, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell, targetUses, type CountBox, type Line } from './supplyTableModel'
 import styles from './PdfCorrection.module.css'
 
@@ -137,13 +138,29 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
       </div>
       <small><span>{area != null ? `전용 ${area}㎡` : '면적 미확인'}</span>
         {!review.rows[row].existing && <span className={styles.stNew}>공고 신규</span>}
-        {duplicateNames.has(typeName(row)) && linkedHousingType(review, row) && <span className={styles.stNew}>기존 타입 연결</span>}
       </small>
+      {linkSelect(row)}
       {waiting && <small><button type="button" data-st-keep className={styles.stTextButton} data-pending title={actions.join(' · ')} aria-expanded={shown}
         onClick={() => onPop(shown ? null : { type: 'detail', row })}>{actions[0]}{actions.length > 1 && ` 외 ${actions.length - 1}건`}</button></small>}
       {needsComplex && <small className={styles.stAlert}>단지를 정해야 저장됩니다</small>}
       {shown && <div className={styles.stDetail} data-st-keep ref={reveal}>{detail(row)}</div>}
     </th>
+  }
+
+  /**
+   * 단지를 정한 주택형이 저장할 때 이을 단지 주택타입. 자동 연결이면 저장할 때 이을 주택타입(없으면 새로 만듦)을 보이고,
+   * 다른 주택타입에 이어야 하면 그 자리에서 고른다.
+   */
+  function linkSelect(row: number) {
+    const { candidates, cells } = review.rows[row], cell = cells.find(item => item.field === 'housingTypeId')
+    if (!cell || cell.locked || !candidates.length || complexFor(review, row).housingComplexId === null) return null
+    const id = linkedHousingTypeId(review.rows[row]), expected = expectedHousingType(review, row)
+    return <label className={styles.stLinkType}><span>연결</span>
+      <select aria-label={`${typeLabel(row)} 연결 주택타입`} value={id === null ? '' : String(id)} onChange={event => onChange(linkHousingType(review, row, event.target.value === '' ? null : Number(event.target.value)))}>
+        <option value="">{expected ? `자동 · ${housingTypeLabel(expected, candidates)}` : '자동 · 새로 만듦'}</option>
+        {id !== null && !candidates.some(type => type.id === id) && <option value={String(id)} disabled>기존 연결 유지</option>}
+        {candidates.map(type => <option key={type.id} value={String(type.id)}>{housingTypeLabel(type, candidates)}</option>)}
+      </select></label>
   }
 
   function summaryCell(line: Line) {

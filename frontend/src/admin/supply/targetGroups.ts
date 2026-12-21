@@ -32,3 +32,9 @@ export const toggledGroup = (groups: readonly TargetGroup[], group: TargetGroup,
 /** 화면 표기("신혼부부·예비신혼부부"). 분류가 없으면 '분류 없음'이다. */
 export const groupsText = (groups: readonly TargetGroup[]) =>
   groups.length ? orderedGroups(groups).map(group => targetGroupLabels[group]).join('·') : '분류 없음'
+
+/** 공급대상 이름이 분류 이름과 같으면('일반', '청년') 그 분류. 새로 만드는 대상의 분류를 이름에 맞춰 둘 때 쓴다. */
+export function groupOfName(name: string): TargetGroup | null {
+  const compact = name.replace(/\s+/g, '')
+  return targetGroups.find(group => targetGroupLabels[group].replace(/\s+/g, '') === compact) ?? null
+}

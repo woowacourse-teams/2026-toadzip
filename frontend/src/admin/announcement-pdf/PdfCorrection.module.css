@@ -429,6 +429,10 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .stType small { display:block; color:var(--ds-color-label); font-size:var(--admin-text-label); line-height:1.6; word-break:keep-all; }
 .stType .stAlert { color:var(--ds-color-status-upcoming); }
 .stType small > span { white-space:nowrap; }
+/* 연결 주택타입은 좁은 주택형 열에 맞춰 한 줄로 두고, 긴 이름은 말줄임한다. 펼친 목록에는 전체 이름이 보인다. */
+.page .stLinkType { display:flex; flex-direction:row; align-items:center; gap:var(--ds-space-1); margin-top:var(--ds-space-1); color:var(--ds-color-label); font-size:var(--admin-text-label); }
+.page .stLinkType > span { flex:none; }
+.page .stLinkType select { flex:1 1 0; min-width:0; min-height:var(--admin-control-height-sm); padding-block:0; font-size:inherit; text-overflow:ellipsis; }
 .page .stType small .stTextButton { min-height:0; font-size:inherit; }
 .stTarget:not(:hover, :focus-within) .stChips[data-same-name] { visibility:hidden; }
 .stQuote { padding:var(--ds-space-2); border-radius:var(--admin-radius-control); background:var(--ds-color-surface-subtle); font-size:var(--admin-text-label); line-height:1.6; }
