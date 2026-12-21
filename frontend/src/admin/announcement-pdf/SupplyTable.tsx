@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react'
+import { TargetPicker } from './TargetPicker'
+import { pickedTargets } from './targetChoices'
 import { fieldName, typeSummary } from './supplyView'
 import { AdminIcon } from '../shared/AdminIcon'
 import { housingTypeLabel } from '../ingest/housingTypeLabel'
@@ -7,15 +9,15 @@ import type { QuotaKind } from '../supply/supplySheet'
 import { orderedGroups, targetGroupLabels, targetGroups, toggledGroup, type TargetGroup } from '../supply/targetGroups'
 import { groupCount, groupsOf, nextGroupId, type CountGroup } from './countGroups'
 import type { Evidence } from './extraction'
-import { chooseCellValue, complexFor, editCell, expectedHousingType, extractedBlockReason, labelAskedAt, labelOf, linkHousingType, linkedHousingTypeId, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removedType, rowPendingItems, setTypesRemoved, sharedRow, shownMoney, shownTarget, targetName, validCellValue, type Cell, type PendingItem, type Review } from './review'
+import { chooseCellValue, complexFor, editCell, expectedHousingType, extractedBlockReason, labelAskedAt, labelOf, linkHousingType, linkedHousingTypeId, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removedType, rowPendingItems, sameNameMerges, setTypesRemoved, sharedRow, shownMoney, shownTarget, targetName, validCellValue, type AddedTarget, type Cell, type PendingItem, type Review } from './review'
 import { cellText, changeTargetCell, chooseMoney, countColumn, groupNumber, labelText, moneyMates, moneySummary, nameCell, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell, targetUses, type CountBox, type Line } from './supplyTableModel'
 import styles from './PdfCorrection.module.css'
 
 /**
  * 표에서 열려 있는 창 하나. detail은 주택형 값, group은 수를 함께 쓰는 칸 고르기(anchor는 누른 칸의 첫 PDF 칸), target은 분류·신청 조건,
- * cell은 고른 입력칸의 안내(같은 금액을 쓰는 칸, 공고문 값·지금 값 고르기)다.
+ * cell은 고른 입력칸의 안내(같은 금액을 쓰는 칸, 공고문 값·지금 값 고르기)다. addTarget은 주택형에 공급대상을 더하는 창이다.
  */
-export type TablePop = { type: 'manage'; row: number } | { type: 'detail'; row: number } | { type: 'group'; kind: QuotaKind; id: string; anchor: number } | { type: 'target'; cell: number } | { type: 'cell'; key: string } | null
+export type TablePop = { type: 'manage'; row: number } | { type: 'addTarget'; row: number } | { type: 'detail'; row: number } | { type: 'group'; kind: QuotaKind; id: string; anchor: number } | { type: 'target'; cell: number } | { type: 'cell'; key: string } | null
 const moneyFields: [field: string, label: string][] = [['rentalDeposit', '보증금'], ['monthlyRent', '월세'], ['convertedDeposit', '전환보증금']]
 const kindLabel: Record<QuotaKind, string> = { WINNER: '모집', RESERVE: '예비' }
 const countFieldOf = (kind: QuotaKind) => kind === 'WINNER' ? 'winner' : 'reserve'
@@ -34,12 +36,14 @@ const wide = () => typeof window === 'undefined' || typeof window.matchMedia !==
  * PDF 단지 하나의 공급표. 주택형은 왼쪽 칸에 두고 공급대상마다 한 줄로 펼친다. 이름·수·금액은 그 칸에서 고치고,
  * 수를 함께 쓰는 칸은 이어진 줄끼리 한 칸으로 합쳐 보이며 그 칸의 '함께'를 눌러 함께 쓰는 칸을 고친다.
  */
-export function SupplyTable({ review, name, rows, allRows, pending, open, pop, showReserve, showConverted, onToggle, onPop, onOpenRows, onChange, onEvidence, detail }: { review: Review; name: string
+export function SupplyTable({ review, name, rows, allRows, pending, open, pop, showReserve, showConverted, onToggle, onPop, onOpenRows, onChange, onAddTargets, onEvidence, detail }: { review: Review; name: string
   /** 지금 보이는 주택형과, 이 단지의 모든 주택형(함께 쓰는 칸을 고칠 때 더할 수 있는 주택형) */
   rows: number[]; allRows: number[]; pending: PendingItem[]; open: (row: number) => boolean; pop: TablePop
   /** 예비 수 열과 전환보증금 열은 값이 있거나 운영자가 보이게 했을 때만 둔다. */
   showReserve: boolean; showConverted: boolean
   onToggle: (row: number) => void; onPop: (pop: TablePop) => void; onOpenRows: (rows: number[]) => void; onChange: (review: Review) => void
+  /** 주택형 줄(row)에 공급대상 칸을 더한다. */
+  onAddTargets: (row: number, targets: AddedTarget[]) => void
   onEvidence: (evidence: Evidence, cell?: Cell) => void; detail: (row: number) => ReactNode }) {
   const [confirm, confirmDialog] = useConfirm()
   /** 주택형 삭제는 확인을 받은 뒤에만 한다. 적용 전까지는 표 아래 되돌리기나 Ctrl/⌘+Z로 되돌린다. */
@@ -67,6 +71,9 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     if (!duplicateNames.has(name)) return name
     return area == null ? `${name} · 주택형 ${row + 1}` : `${name} · 전용 ${area}㎡`
   }
+  // 저장할 때 같은 이름의 다른 줄과 한 주택형으로 합쳐지는 줄(저장과 같은 판정)
+  const merges = sameNameMerges(review, allRows), keeps = new Set(merges.values())
+  const mergesOnSave = (row: number) => merges.has(row) || keeps.has(row)
   const nameOf = (cell: number) => targetName(review, cell) || labelText(nameCell(review, cell)) || '이름 없는 대상'
   const where = (cell: number) => `${typeLabel(sheet.cells[cell].housingType)} ${nameOf(cell)}`
   const popKey = pop?.type === 'cell' ? pop.key : null
@@ -109,15 +116,17 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
   }
 
   function manageCell(row: number, span: number) {
-    const shown = pop?.type === 'manage' && pop.row === row
+    const shown = pop?.type === 'manage' && pop.row === row, adding = pop?.type === 'addTarget' && pop.row === row
     const evidence = evidenceCell(row)?.evidence
     return <td rowSpan={span} className={styles.stManage}>
       <button type="button" data-st-keep className={styles.stMore} aria-label={`${typeName(row)} 관리`} aria-expanded={shown}
         onClick={() => onPop(shown ? null : { type: 'manage', row })}>⋯</button>
       {shown && <div className={styles.stPop} data-st-keep ref={reveal}>
         {evidence && <button type="button" onClick={() => { onPop(null); showEvidence(row) }}>PDF {evidence.page}쪽 보기</button>}
+        <button type="button" onClick={() => onPop({ type: 'addTarget', row })}>공급대상 추가</button>
         <button type="button" className={styles.stDelete} aria-label={`${typeName(row)} 삭제`} onClick={() => void removeType(row)}>주택형 삭제</button>
       </div>}
+      {adding && <AddTargetPop review={review} row={row} name={typeName(row)} onAdd={targets => { onPop(null); onAddTargets(row, targets) }} onCancel={() => onPop(null)} />}
     </td>
   }
 
@@ -139,6 +148,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
       <small><span>{area != null ? `전용 ${area}㎡` : '면적 미확인'}</span>
         {!review.rows[row].existing && <span className={styles.stNew}>공고 신규</span>}
       </small>
+      {mergesOnSave(row) && <small className={styles.stQuiet}>같은 이름 줄과 저장할 때 한 주택형으로 합칩니다</small>}
       {linkSelect(row)}
       {waiting && <small><button type="button" data-st-keep className={styles.stTextButton} data-pending title={actions.join(' · ')} aria-expanded={shown}
         onClick={() => onPop(shown ? null : { type: 'detail', row })}>{actions[0]}{actions.length > 1 && ` 외 ${actions.length - 1}건`}</button></small>}
@@ -370,5 +380,26 @@ function GroupPopover({ review, group, kind, number, rows, typeName, nameOf, onC
       if (value !== '') setAdded(current => [...current, Number(value)])
     }}>
       <option value="">다른 주택형 추가</option>{others.map(row => <option key={row} value={row}>{typeName(row)}</option>)}</select>}
+  </div>
+}
+
+/** 주택형 한 줄에 공급대상 칸을 더하는 창. 그 줄에 이미 있는 대상은 고를 수 없다. */
+function AddTargetPop({ review, row, name, onAdd, onCancel }: { review: Review; row: number; name: string; onAdd: (targets: AddedTarget[]) => void; onCancel: () => void }) {
+  const excluded = review.rows[row].targets.map(target => review.extraction.sheet.cells[target.cell].target)
+  // 이미 대상이 있는 주택형에 더하는 것이라 미리 고르지 않는다.
+  const [values, setValues] = useState<string[]>([])
+  const [targetName, setTargetName] = useState(''), [error, setError] = useState('')
+  const submit = () => {
+    const targets = pickedTargets(values, targetName)
+    if (typeof targets === 'string') return setError(targets)
+    onAdd(targets)
+  }
+  return <div className={`${styles.stPop} ${styles.stAddTarget}`} data-st-keep ref={reveal} role="group" aria-label={`${name} 공급대상 추가`}>
+    <TargetPicker review={review} excluded={excluded} values={values} name={targetName} onChange={next => { setValues(next); setError('') }} onName={setTargetName} />
+    {error && <p role="alert" className={styles.error}>{error}</p>}
+    <div className={styles.actions}>
+      <button type="button" className={styles.stTextButton} onClick={submit}>추가</button>
+      <button type="button" className={styles.stTextButton} onClick={onCancel}>취소</button>
+    </div>
   </div>
 }
