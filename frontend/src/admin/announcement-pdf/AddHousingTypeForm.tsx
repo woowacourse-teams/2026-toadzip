@@ -3,22 +3,18 @@ import { Button } from '../../design-system/components/Button'
 import type { JsonWorkspace } from '../announcement-json/api'
 import { housingTypeLabel } from '../ingest/housingTypeLabel'
 import type { MatchingHousingType } from '../ingest/supplyMatchingApi'
-import { targetGroupLabels, targetGroups, type TargetGroup } from '../supply/targetGroups'
 import type { HousingCandidates } from './matching'
-import { complexFor, complexKey, linkHousingType, savedValue, type AddedHousingType, type Review } from './review'
+import { complexFor, complexKey, linkHousingType, type AddedHousingType, type Review } from './review'
+import { TargetPicker } from './TargetPicker'
+import { initialTargets, pickedTargets } from './targetChoices'
 import { ComplexSearch } from './ComplexDecision'
 import { useAddedComplex } from './useAddedComplex'
 import styles from './PdfCorrection.module.css'
 
-const newTarget = 'new'
-/** 공급대상 선택값 'group:GENERAL'은 그 분류 이름('일반')으로 새 대상을 만든다는 뜻이다. */
-const groupPrefix = 'group:'
-const compact = (text: string) => text.replace(/\s+/g, '')
-
 /**
  * 공고문에 없는 주택형을 직접 더하는 칸. 단지 표 아래에서 열면 그 단지에 더하고(complexName), 없으면 새 단지 이름부터 받는다.
- * 단지 주택타입을 고르면 그 이름·면적으로 더하고 그 주택타입에 잇는다. 공급대상은 이 공고의 대상이나 분류(일반·청년…) 중 고르고,
- * 둘 다 아니면 새 이름을 적는다. 모집·금액은 더한 뒤 표에서 적는다.
+ * 단지 주택타입을 고르면 그 이름·면적으로 더하고 그 주택타입에 잇는다. 공급대상은 이 공고의 대상이나 분류(일반·청년…) 중 여러 개를 고르고,
+ * 둘 다 아니면 새 이름을 적는다. 고른 대상마다 이 주택형의 칸을 만든다. 모집·금액은 더한 뒤 표에서 적는다.
  */
 export function AddHousingTypeForm({ review, workspace, housing, complexName, rentalType = String(workspace.detail.data.rentalType ?? ''), onAdd, onCancel }: { review: Review; workspace: JsonWorkspace; housing: HousingCandidates
   /** 더할 단지의 PDF 단지 이름. undefined면 새 단지라 이름을 받는다. */
@@ -26,16 +22,8 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
   /** 더할 주택형들. 지금 공급정보 주택형을 여럿 고르면 한 번에 더한다. */
   onAdd: (next: Review) => void; onCancel: () => void }) {
   const askComplex = complexName === undefined
-  const targets = review.extraction.sheet.targets.map((target, at) => {
-    const label = review.labels[at]?.cells.find(cell => cell.field === 'label')
-    const name = label ? savedValue(label) : target.label
-    return { at, name: typeof name === 'string' && name.trim() ? name.trim() : target.label || `이름 없는 대상 ${at + 1}` }
-  }).filter((target, index, all) => all.findIndex(item => item.name === target.name) === index)
-  // 이 공고에 없는 분류는 그 이름으로 새 대상을 만들 수 있게 둔다. 대상이 없는 공고는 '일반'을, 있으면 '일반' 대상이나 첫 대상을 먼저 고른다.
-  const newGroups = targetGroups.filter(group => !targets.some(target => compact(target.name) === compact(targetGroupLabels[group])))
-  const general = targets.find(target => compact(target.name) === '일반')
-  const initialTarget = general ? String(general.at) : targets.length ? String(targets[0].at) : `${groupPrefix}GENERAL`
-  const [values, setValues] = useState({ complex: '', name: '', area: '', type: '', target: initialTarget, targetName: '' })
+  const [values, setValues] = useState({ complex: '', name: '', area: '', type: '', targetName: '' })
+  const [chosenTargets, setChosenTargets] = useState(() => initialTargets(review))
   const [picked, setPicked] = useState<string[]>([])
   // PDF 공급표에서 짝을 찾지 못해 저장하면 지워질 지금 공급정보 주택형. 골라서 이 단지에 이으면 지우지 않고 그 주택형을 고친다.
   const paired = new Set(review.rows.flatMap(row => row.existing ? [row.existing.key] : []))
@@ -62,22 +50,19 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
     onAdd(typeId === undefined ? next : linkHousingType(next, next.rows.length - 1, typeId))
   }
   const submit = () => {
-    if (values.target === newTarget && !values.targetName.trim()) return setError('새 공급대상 이름을 적으세요.')
-    const target = values.target === newTarget ? values.targetName.trim()
-      : values.target.startsWith(groupPrefix) ? targetGroupLabels[values.target.slice(groupPrefix.length) as TargetGroup] : Number(values.target)
+    const targets = pickedTargets(chosenTargets, values.targetName)
+    if (typeof targets === 'string') return setError(targets)
     if (picked.length) {
       const chosen = unpaired.filter(type => picked.includes(type.key))
       const complex = askComplex ? values.complex.trim() || placeOf(chosen[0]) : complexName
-      // 새 공급대상은 첫 줄이 만들고, 다음 줄부터는 그 대상(마지막 순번)을 쓴다.
-      return add(chosen.map((type, at) => ({ complexName: complex, name: type.name, exclusiveArea: type.exclusiveArea ?? null, existing: type.key,
-        target: typeof target === 'string' && at > 0 ? review.extraction.sheet.targets.length : target })))
+      return add(chosen.map(type => ({ complexName: complex, name: type.name, exclusiveArea: type.exclusiveArea ?? null, existing: type.key, targets })))
     }
     if (askComplex && !values.complex.trim()) return setError('단지 이름을 적으세요.')
-    if (type) return add([{ complexName: askComplex ? values.complex.trim() : complexName, name: type.name, exclusiveArea: type.exclusiveArea, target }], type.id)
+    if (type) return add([{ complexName: askComplex ? values.complex.trim() : complexName, name: type.name, exclusiveArea: type.exclusiveArea, targets }], type.id)
     const area = values.area.trim() === '' ? null : Number(values.area)
     if (!values.name.trim()) return setError('주택형 이름을 적으세요.')
     if (area !== null && !(Number.isFinite(area) && area > 0)) return setError('전용면적은 0보다 큰 숫자로 적으세요.')
-    add([{ complexName: askComplex ? values.complex.trim() : complexName, name: values.name.trim(), exclusiveArea: area, target }])
+    add([{ complexName: askComplex ? values.complex.trim() : complexName, name: values.name.trim(), exclusiveArea: area, targets }])
   }
   return <fieldset className={styles.addType} aria-label={askComplex ? '단지 추가' : '주택형 추가'}>
     <legend>{askComplex ? '단지 추가' : '주택형 추가'}</legend>
@@ -112,11 +97,8 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
     {!picked.length && !type && <><label>주택형 이름<input value={values.name} maxLength={100} placeholder="예: 59A" onChange={set('name')} /></label>
     <label>전용면적 (㎡)<input value={values.area} inputMode="decimal" placeholder="모르면 비워 두기" onChange={set('area')} /></label>
     </>}
-    <label>공급대상<select value={values.target} onChange={set('target')}>
-      {targets.length > 0 && <optgroup label="이 공고의 공급대상">{targets.map(target => <option key={target.at} value={String(target.at)}>{target.name}</option>)}</optgroup>}
-      <optgroup label="새 공급대상">{newGroups.map(group => <option key={group} value={`${groupPrefix}${group}`}>{targetGroupLabels[group]}</option>)}
-        <option value={newTarget}>직접 입력</option></optgroup></select></label>
-    {values.target === newTarget && <label>새 공급대상 이름<input value={values.targetName} maxLength={100} placeholder="예: 일반" onChange={set('targetName')} /></label>}
+    <TargetPicker review={review} values={chosenTargets} name={values.targetName} onChange={next => { setChosenTargets(next); setError('') }}
+      onName={targetName => setValues(current => ({ ...current, targetName }))} />
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <div className={styles.actions}>
       <Button data-design-system className={styles.secondaryButton} disabled={busy || Boolean(lookup.registered && !lookup.link)} onClick={submit}>{picked.length ? `주택형 ${picked.length}개 추가` : askComplex ? '단지 추가' : '주택형 추가'}</Button>
