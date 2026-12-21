@@ -6,7 +6,7 @@ import { ReviewSupply } from './ReviewSupply'
 import { daegu, gwangjuLinked, savedSheet, scenario, sheetResponse } from './fixtures/workspace'
 import fixtures from './fixtures/scenarios.json'
 import type { Extraction } from './extraction'
-import { assembledSheet, decideComplex, pendingItems, type Review, type ReviewFilter } from './review'
+import { addHousingType, assembledSheet, decideComplex, pendingItems, rebaseReview, type Review, type ReviewFilter } from './review'
 import { orderedGroups } from '../supply/targetGroups'
 
 const hansvilleLinked = (extracted: Extraction) => savedSheet(extracted, { id: 3055, name: '익산한스빌' })
@@ -119,7 +119,7 @@ it('지금 공급표와 이름이 다른 PDF 주택형은 새 주택형으로 �
   const headers = screen.getAllByRole('rowheader')
   expect(headers[0]).toHaveTextContent('전용 51.98㎡')
   expect(headers).toHaveLength(3)
-  for (const header of headers) expect(within(header).getByText('신규')).toBeVisible()
+  for (const header of headers) expect(within(header).getByText('공고 신규')).toBeVisible()
   // 공고문 PDF가 하나뿐이라 PDF에 없는 단지는 기본으로 지우고, 그 주택형은 단지 안내에서만 알린다.
   const summary = within(screen.getByRole('list', { name: '안내 요약' }))
   expect(summary.getByText('이 PDF에 없는 단지 1곳 삭제')).toBeVisible()
@@ -721,4 +721,67 @@ it('새 단지를 등록한 뒤 상세 조회만 실패하면 다시 등록하�
   fireEvent.change(form.getByLabelText('주택형 이름'), { target: { value: '46A' } })
   fireEvent.click(form.getByRole('button', { name: '단지 추가' }))
   expect(latest().complexes['새 단지']).toMatchObject({ housingComplexId: 88, category: 'NEW_SUPPLY' })
+})
+
+function twoTypes() {
+  const response = sheetResponse('구미인의', [{ name: '39', area: 39.64, count: 50 }])
+  response.data.supplySheet.quotas = []
+  response.data.supplySheet.evidence = response.data.supplySheet.evidence.filter(item => !item.path.startsWith('quotas'))
+  const found = scenario('hansville', response)
+  const chosen = decideComplex(found.review, '구미인의', { ...found.review.complexes['구미인의'], chosen: true, housingComplexId: 77 }, [
+    { id: 1, name: '39', exclusiveArea: 39.64, supplyArea: null },
+    { id: 2, name: '39', exclusiveArea: 39.94, supplyArea: null },
+  ])
+  found.review = addHousingType(chosen, found.workspace, found.housing, { complexName: '구미인의', name: '39', exclusiveArea: 39.94, target: 0 })
+  return found
+}
+
+it('직접 고른 단지에서 두 39형을 전용면적별로 기존 주택타입에 연결한다', () => {
+  const { saved } = renderSupply(twoTypes())
+  fireEvent.click(screen.getAllByRole('button', { name: /주택형 값$/ })[1])
+  expect(screen.getByText(/저장하면 '39'\(전용 39.94㎡\)에 연결/)).toBeVisible()
+  expect(saved().housingTypes.map(type => type.housingTypeId)).toEqual([1, 2])
+})
+
+it('추출된 모집수가 없는 두 39형을 직접 묶어 50세대 한 번만 저장한다', () => {
+  const found = twoTypes()
+  const { saved, latest } = renderSupply(found)
+  for (const input of screen.getAllByRole('textbox', { name: /일반 모집 수$/ })) fireEvent.change(input, { target: { value: '50' } })
+  expect(screen.getByText(/모집 합 100/)).toBeVisible()
+  fireEvent.click(screen.getAllByRole('button', { name: /모집 대상 묶기/ })[0])
+  const picker = within(screen.getByRole('dialog', { name: '모집 대상 묶기' }))
+  fireEvent.click(within(picker.getByRole('group', { name: /39.94㎡/ })).getByRole('checkbox'))
+  expect(screen.getByText(/모집 합 50/)).toBeVisible()
+  const sheet = saved()
+  const restored = assembledSheet(rebaseReview(latest(), found.workspace, found.housing), found.workspace)
+  expect(restored.quotas).toEqual(sheet.quotas)
+  expect(restored.housingTypes.map(type => type.housingTypeId)).toEqual([1, 2])
+  expect(sheet.cells).toHaveLength(2)
+  expect(sheet.quotas).toEqual([expect.objectContaining({ kind: 'WINNER', count: 50, members: sheet.cells.map(cell => cell.key) })])
+})
+
+it('기존 공고의 두 39형 순서가 PDF와 반대여도 면적에 맞는 기존 행을 유지한다', () => {
+  const response = sheetResponse('구미인의', [{ name: '39', area: 39.64, count: 10 }, { name: '39', area: 39.94, count: 20 }])
+  const found = scenario('hansville', response, extracted => {
+    const sheet = savedSheet(extracted, { id: 77, name: '구미인의' })
+    sheet.housingTypes.forEach((type, index) => { type.displayOrder = 2 - index; type.housingTypeId = index + 1 })
+    return sheet
+  })
+  const { saved } = renderSupply(found)
+  expect(saved().housingTypes.map(type => [type.exclusiveArea, type.housingTypeId])).toEqual([[39.64, 1], [39.94, 2]])
+})
+
+it('두 39형의 예비 모집 묶음을 열기만 하면 값이 유지되고, 묶어도 일반 모집은 그대로 둔다', () => {
+  const { saved } = renderSupply(twoTypes())
+  fireEvent.change(screen.getByRole('textbox', { name: /39.64㎡ 일반 모집 수/ }), { target: { value: '7' } })
+  fireEvent.click(screen.getByRole('button', { name: '예비 모집 칸 보이기' }))
+  fireEvent.change(screen.getByRole('textbox', { name: /39.94㎡ 일반 예비 수/ }), { target: { value: '50' } })
+  const before = saved().quotas.map(({ kind, count, members }) => ({ kind, count, members }))
+  fireEvent.click(screen.getByRole('button', { name: /39.94㎡ 일반 예비 대상 묶기/ }))
+  expect(saved().quotas).toMatchObject(before)
+  const picker = within(screen.getByRole('dialog', { name: '예비 대상 묶기' }))
+  fireEvent.click(within(picker.getByRole('group', { name: /39.64㎡/ })).getByRole('checkbox'))
+  const sheet = saved()
+  expect(sheet.quotas.filter(q => q.kind === 'WINNER')).toMatchObject([{ count: 7, members: [sheet.cells[0].key] }])
+  expect(sheet.quotas.filter(q => q.kind === 'RESERVE')).toEqual([expect.objectContaining({ count: 50, members: expect.arrayContaining(sheet.cells.map(cell => cell.key)) })])
 })

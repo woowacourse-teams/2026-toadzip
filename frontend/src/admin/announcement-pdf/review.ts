@@ -273,7 +273,8 @@ function matchExisting(extraction: Extraction, workspace: JsonWorkspace, resolut
     const inComplex = (item: SheetHousingType) => !key || (complex !== undefined && item.announcementComplexId === complex.id) || complexKey(item.complexName) === key
       || (linkedId !== null && item.housingComplexId === linkedId)
     const named = (item: SheetHousingType) => typeKey(item.name) === typeKey(type.name) || sameTypeName(item.name, type.name, item.exclusiveArea, type.exclusiveArea)
-    const match = existing.find(item => !used.has(item.key) && inComplex(item) && named(item))
+    const matches = existing.filter(item => !used.has(item.key) && inComplex(item) && named(item))
+    const match = matches.find(item => sameAreaValue(item.exclusiveArea, type.exclusiveArea)) ?? matches[0]
     if (match) used.add(match.key)
     return match ?? null
   })
@@ -489,7 +490,9 @@ export function addHousingType(review: Review, workspace: JsonWorkspace, housing
     : { ...review.complexes, [key]: complexReviews(extraction, workspace, [...review.rows.map(row => row.existing), existing], review.resolutions)[key] }
   const next: Review = { ...review, extraction, complexes }
   const complex = complexFor({ ...next, rows: [...review.rows, { existing } as RowReview] }, index).housingComplexId
-  const row = rowReview(extraction, index, workspace, existing, complex === null ? [] : housing[complex] ?? [])
+  // 직접 선택한 단지의 후보는 처음 불러온 housing에 없고 같은 단지의 검토 행에 있다.
+  const candidates = complex === null ? [] : review.rows.find((item, at) => item.candidates.length && complexFor(review, at).housingComplexId === complex)?.candidates ?? housing[complex] ?? []
+  const row = rowReview(extraction, index, workspace, existing, candidates)
   const typed = (cell: Cell) => cell.field === 'name' ? editCell(cell, added.name.trim()) : cell.field === 'exclusiveArea' && added.exclusiveArea !== null ? editCell(cell, String(added.exclusiveArea)) : cell
   const labels = newTarget ? [...review.labels, (entry => ({ ...entry, cells: entry.cells.map(cell => cell.field === 'label' ? editCell(cell, (added.target as string).trim()) : cell) }))(labelReviews(extraction, workspace)[target])] : review.labels
   // 그대로 두기로 고른 지금 주택형과 짝지으면 그 선택은 더한 줄이 대신한다. 남겨 두면 더한 줄을 뺄 때 고른 것과 반대로 지워진다.

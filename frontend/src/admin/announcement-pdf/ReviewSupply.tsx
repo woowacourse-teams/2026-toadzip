@@ -138,7 +138,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
           housing={housing} onAdd={next => { onChange(next); setAdding(null) }} onCancel={() => setAdding(null)} />}
       </section>
     })}
-    {review.rows.length > 0 && anyVisible && <p className={styles.hint}>이름과 숫자는 그 칸을 눌러 바로 고칩니다. 수 칸의 ‘함께’나 화살표를 누르면 그 수를 함께 쓰는 칸을 고치고, 주택형을 누르면 대상별 줄을 접거나 펼칩니다.</p>}
+    {review.rows.length > 0 && anyVisible && <p className={styles.hint}>이름과 숫자는 그 칸을 눌러 바로 고칩니다. 공동 모집은 한 칸에 합계를 적고 ‘묶기’에서 함께 모집하는 대상을 선택하세요.</p>}
     {!review.rows.length ? <p>추출된 주택형이 없습니다. 현재 공급정보를 유지합니다.</p> : !anyVisible && <p className={styles.hint}>{empty}</p>}
   </>
 }

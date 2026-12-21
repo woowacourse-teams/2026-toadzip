@@ -194,7 +194,7 @@ it('신청자격을 함께 공개하지 못해 거절되면 이유를 보이고,
   const [first, second] = api.applyJsonUpdate.mock.calls
   expect(second).toEqual(['29', first[1], 'confirmed', { publishWithoutEligibility: true }])
   expect(screen.getByText(/신청자격 없이 공개했습니다/)).toBeInTheDocument()
-  expect(await screen.findByRole('button', { name: '신청자격 반영하기' })).toBeEnabled()
+  await waitFor(() => expect(screen.getByRole('button', { name: '신청자격 반영하기' })).toBeEnabled())
   expect(eligibility.createEligibilityDraft).not.toHaveBeenCalled()
 })
 it('신청자격 없이 공개를 고르지 않으면 공개하지 않은 이유를 남기고 검토 화면에서 다시 적용할 수 있다', async () => {
