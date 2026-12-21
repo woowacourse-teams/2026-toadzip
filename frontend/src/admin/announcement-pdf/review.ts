@@ -7,7 +7,7 @@ import { withoutApplicant } from '../supply/applicationType'
 import { evidenceFor, normalizePath, noteFor, receptionPlacesOf, type Evidence, type Extraction } from './extraction'
 import { duplicateOf, normalizedMethod, samePlace } from './receptionPlaces'
 import { namedHousingType, sameArea as sameAreaValue, sameAreaType, sameTypeName } from './areas'
-import { orderedGroups, type TargetGroup } from '../supply/targetGroups'
+import { groupOfName, orderedGroups, type TargetGroup } from '../supply/targetGroups'
 import { countGroups, droppedCell, groupCount, ownCountRegrouped, regroupedCells, type RegroupedQuota } from './countGroups'
 import { addedEveryone, areaValue, canonicalTarget, EVERYONE, missingHousingType, originalDate, proposeSchedules, typeKey, type HousingCandidates, type ScheduleProposal } from './matching'
 type Kind = 'text' | 'count' | 'area' | 'money' | 'date' | 'datetime' | 'month' | 'method' | 'scheduleType' | 'url' | 'housingType'
@@ -477,7 +477,8 @@ export function addHousingType(review: Review, workspace: JsonWorkspace, housing
   const extraction: Extraction = { ...review.extraction, sheet: { ...sheet,
     housingTypes: [...sheet.housingTypes, { key: `${manualPrefix}t${index}`, complexName, name: added.name.trim(), exclusiveArea: added.exclusiveArea, commonArea: null, supplyArea: null,
       givenSupplyArea: null, constructedHouseholdCount: null, expectedMoveInMonth: null, houseTypes: [] }],
-    targets: newTarget ? [...sheet.targets, { key: `${manualPrefix}g${target}`, label: (added.target as string).trim(), applicationCondition: '', groups: [] }] : sheet.targets,
+    // 새 대상의 분류는 이름이 분류 이름과 같으면('일반') 그 분류로 두어, 표에서 '분류 없음'을 다시 고치지 않게 한다.
+    targets: newTarget ? [...sheet.targets, (label => ({ key: `${manualPrefix}g${target}`, label, applicationCondition: '', groups: [groupOfName(label)].filter(group => group !== null) }))((added.target as string).trim())] : sheet.targets,
     cells: [...sheet.cells, { housingType: index, target }] } }
   // 추출에서 빠진 주택형을 다시 넣는 경우가 많아, 운영자가 고른 지금 주택형이나 같은 단지·이름의 지금 주택형이 아직 짝이 없으면 그 주택형으로 짝짓는다.
   // 이름으로 짝짓는 규칙은 초안을 다시 열 때(rebaseReview → createReview)와 같아 다시 열어도 같은 주택형을 고친다.
@@ -993,6 +994,17 @@ export function linkName(review: Pick<Review, 'extraction' | 'rows'>, index: num
   return createdTypeName(house ?? (typeof saved === 'string' ? saved : ''))
 }
 const savedOf = (row: RowReview, field: string) => { const cell = row.cells.find(item => item.field === field); return cell ? savedValue(cell) : null }
+/**
+ * 주택형 index를 단지 주택타입 typeId에 직접 잇는다. null이면 자동 연결(저장할 때 같은 이름 주택타입, 없으면 새로 만듦)로 되돌린다.
+ * 연결이 바뀌면 단지 화면 가격도 다른 주택타입 값이라 고른 가격을 버린다.
+ */
+export function linkHousingType(review: Review, index: number, typeId: number | null): Review {
+  return { ...review, rows: review.rows.map((row, at) => {
+    if (at !== index) return row
+    const cells = row.cells.map(cell => cell.field === 'housingTypeId' && !cell.locked ? editCell(cell, typeId === null ? '' : String(typeId)) : cell)
+    return { ...row, cells, ...(linkedHousingTypeId({ ...row, cells }) !== linkedHousingTypeId(row) ? { priceTarget: undefined } : {}) }
+  }) }
+}
 /** 연결 주택타입 칸에서 고른 주택타입, 아니면 지금 공급표 주택형에 연결된 주택타입. 없으면 null이다. */
 export function linkedHousingTypeId(row: RowReview): number | null {
   const id = savedOf(row, 'housingTypeId')
