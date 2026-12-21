@@ -582,7 +582,9 @@ it('단지 정하기의 단지 삭제는 확인 뒤 그 단지 표를 없애고 
 })
 
 it('주택형 추가로 공고문에 없는 주택형 줄을 더하고, 단지 추가로 새 단지 표를 만들어 단지 정하기에 올린다', () => {
-  const { review, workspace, housing } = daegu()
+  const found = daegu(), { workspace, housing } = found
+  const review = { ...found.review, extraction: { ...found.review.extraction, complexes: [...found.review.extraction.complexes,
+    { name: '개요에만 있는 단지', address: null, totalHouseholdCount: null, parkingCount: null }] } }
   const { latest } = renderSupply({ review, workspace, housing, extraction: review.extraction })
   fireEvent.click(screen.getAllByRole('button', { name: '주택형 추가' })[0])
   const form = within(screen.getByRole('group', { name: '주택형 추가' }))
@@ -596,6 +598,11 @@ it('주택형 추가로 공고문에 없는 주택형 줄을 더하고, 단지 �
 
   fireEvent.click(screen.getByRole('button', { name: '단지 추가' }))
   const complex = within(screen.getByRole('group', { name: '단지 추가' }))
+  // 공고문 단지 개요 가운데 공급표에 없는 단지 이름을 후보로 보이고, 누르면 단지 이름에 채운다.
+  const suggestions = within(complex.getByRole('group', { name: '공고문 단지 이름 후보' }))
+  expect(suggestions.getAllByRole('button').map(button => button.textContent)).toEqual(['개요에만 있는 단지'])
+  fireEvent.click(suggestions.getByRole('button', { name: '개요에만 있는 단지' }))
+  expect(complex.getByRole('textbox', { name: '단지 이름' })).toHaveValue('개요에만 있는 단지')
   fireEvent.change(complex.getByRole('textbox', { name: '단지 이름' }), { target: { value: '새 행복주택' } })
   fireEvent.change(complex.getByRole('textbox', { name: '주택형 이름' }), { target: { value: '46A' } })
   fireEvent.change(complex.getByRole('combobox', { name: '공급대상' }), { target: { value: 'new' } })
@@ -603,4 +610,115 @@ it('주택형 추가로 공고문에 없는 주택형 줄을 더하고, 단지 �
   fireEvent.click(complex.getByRole('button', { name: '단지 추가' }))
   expect(within(screen.getByRole('region', { name: '새 행복주택 공급정보' })).getByRole('table')).toBeInTheDocument()
   expect(within(screen.getByRole('region', { name: 'PDF 단지 정하기' })).getByRole('group', { name: 'PDF 단지 새 행복주택' })).toBeInTheDocument()
+})
+
+it('단지 추가에서 공급표에 빠진 지금 공급정보 주택형을 여럿 고르면 지우지 않고 그 주택형과 단지 연결을 이어 새 단지로 더한다', () => {
+  const found = daegu(), { review } = found
+  const base = found.workspace.supply.sheet.housingTypes[0]
+  const missing = ['36A', '46A'].map((name, at) => ({ ...base, key: `row:${9000 + at}`, id: 9000 + at, announcementComplexId: null, complexName: '양산물금2 H-1BL',
+    housingComplexId: 900, housingComplexName: '양산물금2 H-1BL', housingTypeId: null, name, exclusiveArea: 36 + at * 10, displayOrder: 100 + at }))
+  const workspace = { ...found.workspace, supply: { ...found.workspace.supply, sheet: { ...found.workspace.supply.sheet, housingTypes: [...found.workspace.supply.sheet.housingTypes, ...missing] } } }
+  const { latest, saved } = renderSupply({ ...found, workspace })
+  fireEvent.click(screen.getByRole('button', { name: '단지 추가' }))
+  const form = within(screen.getByRole('group', { name: '단지 추가' }))
+  const existing = within(form.getByRole('group', { name: '지금 공급정보의 주택형에 잇기' }))
+  fireEvent.click(existing.getByRole('checkbox', { name: '양산물금2 H-1BL · 36A · 전용 36㎡' }))
+  fireEvent.click(existing.getByRole('checkbox', { name: '양산물금2 H-1BL · 46A · 전용 46㎡' }))
+  // 고른 주택형의 이름·면적을 쓰므로 이름 칸을 묻지 않는다.
+  expect(form.queryByRole('textbox', { name: '주택형 이름' })).not.toBeInTheDocument()
+  fireEvent.click(form.getByRole('button', { name: '주택형 2개 추가' }))
+  expect(latest().rows.slice(-2).map(row => row.existing?.key)).toEqual(['row:9000', 'row:9001'])
+  expect(within(screen.getByRole('region', { name: '양산물금2 H-1BL 공급정보' })).getByRole('table')).toBeInTheDocument()
+  const types = saved().housingTypes.filter(type => type.housingComplexId === 900)
+  expect(types.map(type => [type.key, type.name])).toEqual([['row:9000', '36A'], ['row:9001', '46A']])
+  expect(latest().rows.length).toBe(review.rows.length + 2)
+})
+
+it('단지 추가 중 공고문 이름으로 후보를 비교하고 고른 단지에 새 주택형을 연결한다', async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.restoreAllMocks() })
+  const api = await import('../management/api')
+  const matching = await import('../ingest/supplyMatchingApi')
+  const found = daegu()
+  const name = '양산사송 H-1BL'
+  found.review.extraction = { ...found.review.extraction, complexes: [{ name, address: null, totalHouseholdCount: null, parkingCount: null }] }
+  const resolve = vi.spyOn(api, 'requestManagementApi').mockResolvedValue({ missingFromSheet: [], complexes: [{
+    sheetName: name, name, address: null, totalHouseholdCount: null, agencyComplex: null, outcome: 'CHOOSE', reason: null,
+    housingComplexId: null, housingComplexName: null, candidates: ['양산물금', '양산사송 LH 1단지'].map((label, i) => ({
+      housingComplexId: 41 + i, name: label, roadAddress: '경상남도 양산시', supplyType: 'HAPPY_HOUSING', totalHouseholdCount: 200, renamable: true })),
+  }] })
+  vi.spyOn(api, 'getManagementPage').mockResolvedValue({ items: [], page: 0, totalPages: 0, totalElements: 0, hasNext: false })
+  vi.spyOn(api, 'getManagementDetail').mockResolvedValue({ ...found.workspace.detail, data: { address: { pnu: '123' } } })
+  vi.spyOn(matching, 'getMatchingHousingTypes').mockResolvedValue([{ id: 55, name: '46A', exclusiveArea: 46, supplyArea: null }])
+  const { latest, changed } = renderSupply(found)
+  fireEvent.click(screen.getByRole('button', { name: '단지 추가' }))
+  const form = within(screen.getByRole('group', { name: '단지 추가' }))
+  fireEvent.click(form.getByRole('button', { name: '단지 추가' }))
+  fireEvent.click(form.getByRole('button', { name }))
+  expect(form.queryByText('단지 이름을 적으세요.')).toBeNull()
+  const candidates = await form.findByRole('group', { name: '단지 찾기 후보' })
+  expect(resolve.mock.calls[0][2]).toMatchObject({ sheetComplexNames: expect.arrayContaining([name]) })
+  fireEvent.click(await form.findByRole('button', { name: '단지 검색' }))
+  await form.findByRole('button', { name: '단지 검색' })
+  expect(form.queryByText('일치하는 단지가 없습니다.')).toBeNull()
+  expect(candidates).toHaveTextContent('양산사송 LH 1단지 · 경상남도 양산시 · 행복주택 · 200세대')
+  fireEvent.click(within(candidates).getByRole('button', { name: '양산사송 LH 1단지에 연결' }))
+  expect(await form.findByText(/양산사송 LH 1단지에 연결됨/)).toBeVisible()
+  expect(changed).not.toHaveBeenCalled()
+  fireEvent.change(form.getByLabelText('단지 이름'), { target: { value: '다른 이름' } })
+  expect(form.queryByText(/양산사송 LH 1단지에 연결됨/)).toBeNull()
+  fireEvent.click(form.getByRole('button', { name }))
+  fireEvent.click(await form.findByRole('button', { name: '양산사송 LH 1단지에 연결' }))
+  await form.findByText(/양산사송 LH 1단지에 연결됨/)
+  fireEvent.change(form.getByLabelText('주택형 이름'), { target: { value: '46A' } })
+  fireEvent.click(form.getByRole('button', { name: '단지 추가' }))
+  expect(latest().complexes[name]).toMatchObject({ housingComplexId: 42, supplyPnu: '123', chosen: true })
+  expect(latest().rows.at(-1)?.candidates[0].id).toBe(55)
+})
+
+it('추가할 단지의 주소 조회가 실패해도 이름으로 검색하고 취소하면 공급표는 그대로다', async ({ onTestFinished }) => {
+  const api = await import('../management/api')
+  onTestFinished(() => { vi.restoreAllMocks() })
+  vi.spyOn(api, 'requestManagementApi').mockRejectedValue(new Error('조회 실패'))
+  const found = daegu()
+  const search = vi.spyOn(api, 'getManagementPage').mockResolvedValue({
+    items: [{ ...found.workspace.detail.summary, name: '양산사송 1단지' }], page: 0, totalPages: 1, totalElements: 1, hasNext: false,
+  })
+  const { changed } = renderSupply(found)
+  fireEvent.click(screen.getByRole('button', { name: '단지 추가' }))
+  const form = within(screen.getByRole('group', { name: '단지 추가' }))
+  fireEvent.change(form.getByLabelText('단지 이름'), { target: { value: '양산사송' } })
+  expect(await form.findByText('양산사송 1단지')).toBeVisible()
+  expect(search.mock.calls[0][1].get('rental')).toBe('NATIONAL_RENTAL')
+  fireEvent.click(form.getByRole('button', { name: '취소' }))
+  expect(changed).not.toHaveBeenCalled()
+})
+
+it('새 단지를 등록한 뒤 상세 조회만 실패하면 다시 등록하지 않고 같은 단지에 연결을 재시도한다', async ({ onTestFinished }) => {
+  const api = await import('../management/api')
+  const matching = await import('../ingest/supplyMatchingApi')
+  const registration = await import('./NewComplexRegistration')
+  onTestFinished(() => { vi.restoreAllMocks() })
+  const found = daegu()
+  vi.spyOn(api, 'requestManagementApi').mockResolvedValue({ missingFromSheet: [], complexes: [] })
+  vi.spyOn(api, 'getManagementPage').mockResolvedValue({ items: [], page: 0, totalPages: 0, totalElements: 0, hasNext: false })
+  vi.spyOn(registration, 'NewComplexRegistration').mockImplementation(({ onCreated }) =>
+    <button onClick={() => onCreated({ id: 88, name: '새 행복주택' })}>단지 등록하고 연결</button>)
+  vi.spyOn(api, 'getManagementDetail').mockRejectedValueOnce(new Error('상세 조회 실패')).mockResolvedValue(found.workspace.detail)
+  vi.spyOn(matching, 'getMatchingHousingTypes').mockResolvedValue([])
+  const { latest } = renderSupply(found)
+  fireEvent.click(screen.getByRole('button', { name: '단지 추가' }))
+  const form = within(screen.getByRole('group', { name: '단지 추가' }))
+  fireEvent.change(form.getByLabelText('단지 이름'), { target: { value: '새 단지' } })
+  await form.findByRole('button', { name: '단지 등록하고 연결' })
+  fireEvent.click(form.getByRole('button', { name: '기존 단지 검색' }))
+  expect(form.getByText('일치하는 단지가 없습니다.')).toBeVisible()
+  fireEvent.click(form.getByRole('button', { name: '새 단지 등록' }))
+  fireEvent.click(form.getByRole('button', { name: '단지 등록하고 연결' }))
+  expect(await form.findByText('상세 조회 실패')).toBeVisible()
+  expect(form.queryByRole('button', { name: '단지 등록하고 연결' })).toBeNull()
+  fireEvent.click(form.getByRole('button', { name: '연결 다시 시도' }))
+  await form.findByText('새 행복주택에 연결됨')
+  fireEvent.change(form.getByLabelText('주택형 이름'), { target: { value: '46A' } })
+  fireEvent.click(form.getByRole('button', { name: '단지 추가' }))
+  expect(latest().complexes['새 단지']).toMatchObject({ housingComplexId: 88, category: 'NEW_SUPPLY' })
 })

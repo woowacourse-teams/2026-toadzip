@@ -15,7 +15,7 @@ import { useCorrectionDraft, type DraftStatus } from './useCorrectionDraft'
 import { evidenceContext, evidenceFor, evidenceQuery, readExtraction, type Evidence, type Extraction } from './extraction'
 import { cancelExtraction, extractAnnouncementPdf, loadLatestExtraction, pdfFileProblem, pdfSha256, OtherPdfJobError, preferredPdf, rememberedJob, resumeExtraction, type ExtractionOptions, type ExtractionState, type PdfExtraction, type SavedExtraction } from './extractionApi'
 import { checkAnnouncement, type ComplexLabels, type HousingCandidates } from './matching'
-import { applicableCells, assembleReview, fieldNeeds, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, removedType, rowPendingItems, cellMatches, complexKey, complexLinkWarnings, createReview, pendingChanges, pendingItems, rebaseReview, receptionCells, removedHousingTypes, upgradeDraftReview, withResolutions, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
+import { applicableCells, assembleReview, fieldNeeds, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, removedType, rowPendingItems, cellMatches, complexLinkWarnings, createReview, pendingChanges, pendingItems, rebaseReview, receptionCells, removedHousingTypes, upgradeDraftReview, withResolutions, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
 import { ReviewCells } from './ReviewCells'
 import { ReviewReception } from './ReviewReception'
 import { ReviewSupply, SupplyStatus } from './ReviewSupply'
@@ -25,7 +25,8 @@ import { PdfSource, PreparationFooter, RequestPreparation } from './RequestPrepa
 import { PdfWorkbench } from './PdfWorkbench'
 import { useReviewUndo } from './useReviewUndo'
 import styles from './PdfCorrection.module.css'
-import { resolveComplexes, type ComplexResolutions } from '../supply/supplyCorrectionApi'
+import { lookupComplexes } from './complexLookup'
+import type { ComplexResolutions } from '../supply/supplyCorrectionApi'
 import { AdminIcon, NewWindowMark } from '../shared/AdminIcon'
 import { useConfirm } from '../shared/ConfirmDialog'
 
@@ -72,9 +73,7 @@ async function candidates(workspace: JsonWorkspace, signal?: AbortSignal): Promi
  */
 async function resolvedComplexes(id: string, extraction: Extraction, rentalType: string, housing: HousingCandidates, signal?: AbortSignal): Promise<{ resolutions: ComplexResolutions | null; housing: HousingCandidates }> {
   try {
-    const resolutions = await resolveComplexes(id, { ...rentalType ? { rentalType } : {},
-      overviews: extraction.complexes.map(({ name, address, totalHouseholdCount }) => ({ name, address, totalHouseholdCount })),
-      sheetComplexNames: [...new Set(extraction.sheet.housingTypes.map(type => complexKey(type.complexName)))] }, signal)
+    const resolutions = await lookupComplexes(id, extraction, rentalType, signal)
     const missing = [...new Set(resolutions.complexes.flatMap(item => item.housingComplexId !== null && !(item.housingComplexId in housing) ? [item.housingComplexId] : []))]
     const fetched = Object.fromEntries(await Promise.all(missing.map(async complex => [complex, await getMatchingHousingTypes(complex, signal)])))
     return { resolutions, housing: { ...housing, ...fetched } }

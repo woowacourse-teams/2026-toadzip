@@ -24,6 +24,10 @@ export const labels: Record<string, string> = {
   DELETE_HOUSING_TYPE_REPLACED: '공고문 주택타입과 같은 주택형 휴지통 이동',
   UPDATE_SUPPLY_TARGET: '공급대상 임대조건 수정', SOURCE_REVIEW_ACKNOWLEDGE: '원천 변경 확인',
 }
+/** 같은 이름의 단지를 가르는 공급유형·세대수. 모르는 값은 뺀다. */
+export function complexFacts(rental: string | null | undefined, households: number | null | undefined) {
+  return [rental ? labels[rental] ?? rental : '', households != null ? `${households.toLocaleString()}세대` : ''].filter(Boolean).join(' · ')
+}
 export const rentals = ['HAPPY_HOUSING', 'NATIONAL_RENTAL', 'PERMANENT_RENTAL', 'PUBLIC_RENTAL',
   'PUBLIC_RENTAL_50Y', 'INTEGRATED_PUBLIC_RENTAL', 'REDEVELOPMENT_RENTAL', 'LONG_TERM_JEONSE', 'ETC']
 export const provinces = [['11','서울'],['26','부산'],['27','대구'],['28','인천'],['29','광주'],['30','대전'],['31','울산'],['36','세종'],

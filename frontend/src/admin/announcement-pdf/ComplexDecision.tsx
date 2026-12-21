@@ -1,12 +1,12 @@
+import type { ComplexResolution } from '../supply/supplyCorrectionApi'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../../design-system/components/Button'
 import type { JsonWorkspace } from '../announcement-json/api'
 import { AdminIcon } from '../shared/AdminIcon'
 import { ComplexPicker } from '../management/ComplexPicker'
-import { getManagementDetail } from '../management/api'
-import { isRecord } from '../management/managementContract'
-import { getMatchingHousingTypes } from '../ingest/supplyMatchingApi'
-import { complexFor, complexGroups, decideComplex, needsComplex, removedType, resolutionOf, setTypesRemoved, type Review } from './review'
+import { complexFacts } from '../management/fields'
+import { applyComplexLink, loadComplexLink } from './complexLookup'
+import { complexFor, complexGroups, needsComplex, removedType, resolutionOf, setTypesRemoved, type Review } from './review'
 import { NewComplexRegistration } from './NewComplexRegistration'
 import { useConfirm } from '../shared/ConfirmDialog'
 import { typeSummary } from './supplyView'
@@ -61,17 +61,12 @@ function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRen
   const busy = creating || linking
   const [error, setError] = useState(''), [changing, setChanging] = useState(false)
   const [selection, setSelection] = useState<{ id: number; name: string } | null>(null)
-  const [mode, setMode] = useState<'search' | 'register' | null>(null)
   // 단지를 정하거나 바꾸기를 시작하면 바뀐 자리로 초점을 옮긴다(누른 버튼이 사라지므로).
   const decidedLine = useRef<HTMLParagraphElement>(null), keepButton = useRef<HTMLButtonElement>(null), focusNext = useRef<'decided' | 'keep' | null>(null)
   const request = useRef<AbortController | null>(null)
   const latest = useRef(review); latest.current = review
   useEffect(() => () => request.current?.abort(), [])
   const resolution = resolutionOf(review, groupKey)
-  // 공고문 단지 개요. 단지 찾기가 짝지은 개요(주소가 같은 개요)를, 결과가 없으면 이름이 같은 개요나 하나뿐인 개요를 쓴다.
-  const overviews = review.extraction.complexes
-  const overview = (resolution?.address ? overviews.find(item => item.address === resolution.address) : undefined)
-    ?? overviews.find(item => item.name === groupKey) ?? (!groupKey && overviews.length === 1 ? overviews[0] : undefined)
   const current = review.complexes[groupKey]
   const decided = current?.housingComplexId != null ? current : undefined
   const undecided = indexes.filter(index => needsComplex(review, index))
@@ -79,9 +74,6 @@ function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRen
   // 기관 원천이 주소와 함께 알려 준 준비 단지. 그 이름이 공고의 단지명이고, 그 준비 단지가 이어진 단지에 연결하면 적용할 때 이름을 바꿀 수 있다.
   const agency = resolution?.agencyComplex ?? null
   const rentalType = chosenRentalType || String(workspace.detail.data.rentalType ?? '')
-  const address = resolution?.address ?? overview?.address ?? agency?.roadAddress ?? null
-  const candidates = resolution && resolution.outcome !== 'LINKED' ? resolution.candidates : []
-
   function select(id: number, name: string) {
     if (decided) { setSelection({ id, name }); setError('') }
     else void choose(id, name, false)
@@ -91,13 +83,10 @@ function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRen
     const controller = new AbortController(); request.current = controller
     setLinking(true); setError('')
     try {
-      const [detail, housingTypes] = await Promise.all([getManagementDetail('complexes', String(id), controller.signal), getMatchingHousingTypes(id, controller.signal)])
+      const detail = await loadComplexLink(id, controller.signal)
       if (controller.signal.aborted) return
-      const pnu = isRecord(detail.data.address) && typeof detail.data.address.pnu === 'string' ? detail.data.address.pnu : ''
-      const now = latest.current.complexes[groupKey]
-      onChange(decideComplex(latest.current, groupKey, { ...now, housingComplexId: id, housingComplexName: complexName, supplyPnu: pnu || null,
-        category: created ? 'NEW_SUPPLY' : now.category ?? 'RESUPPLY', chosen: true, auto: false }, housingTypes))
-      setSelection(null); setMode(null); setChanging(false)
+      onChange(applyComplexLink(latest.current, groupKey, { ...detail, id, name: complexName, created }))
+      setSelection(null); setChanging(false)
       focusNext.current = 'decided'
     } catch (cause) {
       if (controller.signal.aborted) return
@@ -118,8 +107,6 @@ function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRen
     const complex = complexFor(review, index)
     return complex.housingComplexName || complex.complexName
   }))].join(', ')
-  // 등록된 단지가 없다고 나온 단지는 누르지 않아도 등록을 연다.
-  const registrationOpen = mode === 'register' || (mode === null && !decided && resolution?.outcome === 'NEW')
   return <div className={styles.complexDecision} role="group" aria-label={`PDF 단지 ${name}`}>
     <header>
       <strong>{name}</strong>
@@ -132,7 +119,7 @@ function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRen
       </span>
       <div className={styles.complexActions}>
         {decided && (changing
-          ? <Button ref={keepButton} data-design-system className={styles.quietButton} disabled={busy} onClick={() => { setChanging(false); setSelection(null); setMode(null); setError(''); focusNext.current = 'decided' }}>취소</Button>
+          ? <Button ref={keepButton} data-design-system className={styles.quietButton} disabled={busy} onClick={() => { setChanging(false); setSelection(null); setError(''); focusNext.current = 'decided' }}>취소</Button>
           : <Button data-design-system className={styles.quietButton} disabled={busy} onClick={() => { setChanging(true); focusNext.current = 'keep' }} title={`${name} 단지 연결 변경`}><AdminIcon name="pencil" />변경</Button>)}
         <Button data-design-system className={styles.quietDelete} disabled={busy} onClick={onRemove} title={`${name} 단지 삭제`} aria-label={`${name} 단지 삭제`}><AdminIcon name="trash" />삭제</Button>
       </div>
@@ -148,37 +135,60 @@ function ComplexDecision({ groupKey, name, indexes, review, workspace, chosenRen
         <Button data-design-system disabled={busy} onClick={() => void choose(selection.id, selection.name, false)}>{linking ? '연결 중…' : '저장'}</Button>
       </div>
     </div>}
-    {picking && !selection && <>
-      {!decided && resolution?.reason && <p className={styles.hint}>{resolution.reason}</p>}
-      {review.resolutions === null && <p className={styles.hint}>공고문 주소로 단지를 찾지 못했습니다. 이름으로 찾으세요.</p>}
+    {picking && !selection && review.resolutions === null && <p className={styles.hint}>공고문 주소로 단지를 찾지 못했습니다. 이름으로 찾으세요.</p>}
+    {picking && !selection && <ComplexSearch review={review} workspace={workspace} groupKey={groupKey} index={indexes[0]} rentalType={rentalType}
+      resolution={resolution} decidedId={decided?.housingComplexId} busy={busy} linking={linking} setCreating={setCreating}
+      select={select} onCreated={complex => void choose(complex.id, complex.name, true)} />}
+    {error && <p role="alert" className={styles.error}>{error}</p>}
+  </div>
+}
+
+export function ComplexSearch({ review, workspace, groupKey, index, rentalType, resolution, decidedId, busy, linking, setCreating, select, onCreated }: {
+  review: Review; workspace: JsonWorkspace; groupKey: string; index: number; rentalType: string; resolution?: ComplexResolution; decidedId?: number | null
+  busy: boolean; linking: boolean; setCreating: (creating: boolean) => void; select: (id: number, name: string) => void
+  onCreated: (complex: { id: number; name: string }) => void
+}) {
+  const [mode, setMode] = useState<'search' | 'register' | null>(null)
+  // 공고문 단지 개요. 단지 찾기가 짝지은 개요(주소가 같은 개요)를, 결과가 없으면 이름이 같은 개요나 하나뿐인 개요를 쓴다.
+  const overviews = review.extraction.complexes
+  const overview = (resolution?.address ? overviews.find(item => item.address === resolution.address) : undefined)
+    ?? overviews.find(item => item.name === groupKey) ?? (!groupKey && overviews.length === 1 ? overviews[0] : undefined)
+  const agency = resolution?.agencyComplex
+  const address = resolution?.address ?? overview?.address ?? agency?.roadAddress ?? null
+  const candidates = resolution && (decidedId == null || resolution.outcome !== 'LINKED') ? resolution.candidates : []
+
+  // 등록된 단지가 없다고 나온 단지는 누르지 않아도 등록을 연다.
+  const registrationOpen = mode === 'register' || (mode === null && decidedId == null && resolution?.outcome === 'NEW')
+  return <>
+      {decidedId == null && resolution?.reason && <p className={styles.hint}>{resolution.reason}</p>}
+
       <div className={styles.modeRow}>
         <div className={styles.filters} role="group" aria-label="단지 연결 방법">
           <Button data-design-system disabled={busy} aria-pressed={!registrationOpen} onClick={() => { if (registrationOpen) setMode('search') }}>기존 단지 검색</Button>
           <Button data-design-system disabled={busy} aria-pressed={registrationOpen} onClick={() => setMode('register')}>새 단지 등록</Button>
         </div>
-        {!registrationOpen && <span>{address ?? (decided ? '' : '주소 미확인')}</span>}
+        {!registrationOpen && <span>{address ?? (decidedId != null ? '' : '주소 미확인')}</span>}
       </div>
       {!registrationOpen && candidates.length > 0 && <div className={styles.pending} data-tone="info" role="group" aria-label="단지 찾기 후보">
         <p><strong>단지 찾기 후보</strong> · 하나를 고르세요</p>
         <ul className={styles.existingComplexes}>{candidates.map(item => <li key={item.housingComplexId}>
-          <span>{item.name}{item.roadAddress ? ` · ${item.roadAddress}` : ''}</span>
-          {item.housingComplexId === decided?.housingComplexId
+          <span>{[item.name, item.roadAddress, complexFacts(item.supplyType, item.totalHouseholdCount)].filter(Boolean).join(' · ')}</span>
+          {item.housingComplexId === decidedId
             ? <span className={styles.hint}>연결됨</span>
             : <Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => select(item.housingComplexId, item.name)}>{`${item.name}에 연결`}</Button>}</li>)}</ul>
       </div>}
       <div hidden={registrationOpen}>
-        <ComplexPicker disabled={busy} initialQuery={groupKey || resolution?.name || ''}
+        <ComplexPicker hasCandidates={candidates.length > 0} disabled={busy} rental={rentalType} initialQuery={groupKey || resolution?.name || ''}
           onSelect={item => select(item.id, item.name)}
-          onInitialResults={items => { if (!items.length && !candidates.length && !decided) setMode(current => current ?? 'register') }} />
+          onInitialResults={items => { if (!items.length && !candidates.length && decidedId == null) setMode(current => current ?? 'register') }} />
       </div>
       {/* 검색과 등록을 오갈 때 입력을 유지하되, 처음 열기 전에는 주소 조회를 시작하지 않는다. */}
       {(registrationOpen || mode === 'search') && <div hidden={!registrationOpen}>
-        <NewComplexRegistration linking={linking} onCreatingChange={setCreating} index={indexes[0]} defaultName={agency?.name ?? (resolution?.name || groupKey || overview?.name || '')} defaultAddress={address ?? ''}
+        {index === review.rows.length && <p className={styles.hint}>새 단지는 즉시 등록됩니다. 단지 추가를 취소해도 등록한 단지는 남습니다.</p>}
+        <NewComplexRegistration linking={linking} onCreatingChange={setCreating} index={index} defaultName={agency?.name ?? (resolution?.name || groupKey || overview?.name || '')} defaultAddress={address ?? ''}
           defaultHouseholds={resolution?.totalHouseholdCount ?? overview?.totalHouseholdCount ?? null} defaultParking={overview?.parkingCount ?? null}
-          rentalType={rentalType} agencyCode={String(workspace.detail.data.agencyCode ?? '')} onCreated={complex => void choose(complex.id, complex.name, true)}
+          rentalType={rentalType} agencyCode={String(workspace.detail.data.agencyCode ?? '')} onCreated={onCreated}
           onSelectExisting={complex => select(complex.id, complex.name)} />
       </div>}
-    </>}
-    {error && <p role="alert" className={styles.error}>{error}</p>}
-  </div>
+  </>
 }
