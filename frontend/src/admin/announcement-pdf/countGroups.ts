@@ -15,6 +15,10 @@ export type RegroupedQuota = { id: string; kind: QuotaKind; quota: number | null
  */
 export type CountGroup = { id: string; kind: QuotaKind; quota: number | null; members: number[]; edit: RegroupedQuota | null; tableOnly?: true }
 
+export function nextGroupId(edits: RegroupedQuota[] = []) {
+  return `n${Math.max(-1, ...edits.flatMap(edit => edit.quota === null ? [Number(edit.id.slice(1))] : [])) + 1}`
+}
+
 const quotaId = (at: number) => `q${at}`
 const sameSet = (left: number[], right: number[]) => left.length === right.length && left.every(cell => right.includes(cell))
 /** 칸이 든 묶음 중 가장 작은 것. 크기가 같으면 앞의 묶음이다. */
@@ -101,9 +105,8 @@ export function regroup(sheet: ExtractedSheet, regrouped: RegroupedQuota[] | und
   })
   for (const edit of edits) if (edit.quota === null && edit.kind === kind && next.get(edit.id)!.length) result.push({ ...edit, members: next.get(edit.id)! })
   if (fresh.length) {
-    const used = edits.flatMap(edit => edit.quota === null ? [Number(edit.id.slice(1))] : [])
     fresh = [...fresh].sort((left, right) => left - right)
-    result.push({ id: `n${Math.max(-1, ...used) + 1}`, kind, quota: null, members: fresh, input: '' })
+    result.push({ id: nextGroupId(edits), kind, quota: null, members: fresh, input: '' })
   }
   return result
 }

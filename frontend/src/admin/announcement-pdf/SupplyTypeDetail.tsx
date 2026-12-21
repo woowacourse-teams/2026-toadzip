@@ -78,7 +78,7 @@ export function SupplyTypeDetail({ review: current, index, workspace, housing, c
     </div>}
     {priceFirst && <HousingTypePrice review={review} index={index} update={update} />}
     <p className={styles.hint}>{complexId === null ? <>단지가 미정입니다. {onJump && <Button data-design-system className={styles.quietButton} onClick={() => onJump('complex')}>단지 정하기로 이동</Button>}</>
-      : `${destination} · ${row.existing ? '기존 주택형' : '새 주택형'}`}</p>
+      : `${destination} · ${row.existing ? '공고에 등록된 주택형' : '공고에 추가할 주택형'}`}</p>
     {/* 공고문은 주택형(신청형) 하나로 모집하고, 단지에는 그 아래 주택타입을 따로 둔다. 모집수·임대조건은 이 주택형 한 줄에 둔다. */}
     {houses.length > 0 && <p>{`함께 모집하는 단지 주택타입: ${houses.map(house => house.area === null ? house.name : `${house.name}(전용 ${house.area}㎡)`).join(', ')}`}</p>}
     {source.constructedHouseholdCount != null && <p className={styles.hint}>{`공고문 건설호수 ${String(source.constructedHouseholdCount)}세대`}</p>}

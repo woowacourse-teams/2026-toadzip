@@ -4,9 +4,9 @@ import { AdminIcon } from '../shared/AdminIcon'
 import { useConfirm } from '../shared/ConfirmDialog'
 import type { QuotaKind } from '../supply/supplySheet'
 import { orderedGroups, targetGroupLabels, targetGroups, toggledGroup, type TargetGroup } from '../supply/targetGroups'
-import { groupCount, groupsOf, type CountGroup } from './countGroups'
+import { groupCount, groupsOf, nextGroupId, type CountGroup } from './countGroups'
 import type { Evidence } from './extraction'
-import { chooseCellValue, editCell, extractedBlockReason, labelAskedAt, labelOf, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removedType, rowPendingItems, setTypesRemoved, sharedRow, shownMoney, shownTarget, targetName, validCellValue, type Cell, type PendingItem, type Review } from './review'
+import { chooseCellValue, editCell, extractedBlockReason, labelAskedAt, labelOf, linkedHousingType, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removedType, rowPendingItems, setTypesRemoved, sharedRow, shownMoney, shownTarget, targetName, validCellValue, type Cell, type PendingItem, type Review } from './review'
 import { cellText, changeTargetCell, chooseMoney, countColumn, groupNumber, labelText, moneyMates, moneySummary, nameCell, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell, targetUses, type CountBox, type Line } from './supplyTableModel'
 import styles from './PdfCorrection.module.css'
 
@@ -55,8 +55,19 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
   const groups: Record<QuotaKind, CountGroup[]> = { WINNER: tableGroups(review, 'WINNER'), RESERVE: tableGroups(review, 'RESERVE') }
   const columns: Record<QuotaKind, CountBox[]> = { WINNER: countColumn(lines, groups.WINNER), RESERVE: countColumn(lines, groups.RESERVE) }
   const typeName = (row: number) => typeSummary(review, row).name
+  const duplicateNames = new Set<string>(), seen = new Set<string>()
+  for (const row of allRows) {
+    const label = typeName(row)
+    if (seen.has(label)) duplicateNames.add(label)
+    seen.add(label)
+  }
+  const typeLabel = (row: number) => {
+    const { name, area } = typeSummary(review, row)
+    if (!duplicateNames.has(name)) return name
+    return area == null ? `${name} · 주택형 ${row + 1}` : `${name} · 전용 ${area}㎡`
+  }
   const nameOf = (cell: number) => targetName(review, cell) || labelText(nameCell(review, cell)) || '이름 없는 대상'
-  const where = (cell: number) => `${typeName(sheet.cells[cell].housingType)} ${nameOf(cell)}`
+  const where = (cell: number) => `${typeLabel(sheet.cells[cell].housingType)} ${nameOf(cell)}`
   const popKey = pop?.type === 'cell' ? pop.key : null
   const focusCell = (key: string, cell?: Cell | null) => { onPop({ type: 'cell', key }); if (cell?.evidence && wide()) onEvidence(cell.evidence, cell) }
   const changeLabel = (cell: number, field: string, change: (item: Cell) => Cell) => {
@@ -119,12 +130,15 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     return <th scope="row" rowSpan={span} className={styles.stType} data-review-id={`row:${row}`} tabIndex={-1}>
       <div className={styles.stTypeHead}>
         {targets.length > 1 && <button type="button" className={styles.stToggle} aria-expanded={isOpen} aria-label={`${typeName(row)} 대상별 줄 ${isOpen ? '접기' : '펼치기'}`} onClick={() => onToggle(row)}><AdminIcon name="chevronRight" /></button>}
-        <button type="button" data-st-keep className={styles.stTypeName} aria-expanded={shown} aria-label={`${typeName(row)} 주택형 값`}
+        <button type="button" data-st-keep className={styles.stTypeName} aria-expanded={shown} aria-label={`${typeLabel(row)} 주택형 값`}
           onClick={() => { if (!shown && wide()) showEvidence(row); onPop(shown ? null : { type: 'detail', row }) }}>
           <strong>{typeName(row)}</strong>
         </button>
       </div>
-      <small><span>{area != null ? `전용 ${area}㎡` : '면적 미확인'}</span>{!review.rows[row].existing && <span className={styles.stNew}>신규</span>}</small>
+      <small><span>{area != null ? `전용 ${area}㎡` : '면적 미확인'}</span>
+        {!review.rows[row].existing && <span className={styles.stNew}>공고 신규</span>}
+        {duplicateNames.has(typeName(row)) && linkedHousingType(review, row) && <span className={styles.stNew}>기존 타입 연결</span>}
+      </small>
       {waiting && <small><button type="button" data-st-keep className={styles.stTextButton} data-pending title={actions.join(' · ')} aria-expanded={shown}
         onClick={() => onPop(shown ? null : { type: 'detail', row })}>{actions[0]}{actions.length > 1 && ` 외 ${actions.length - 1}건`}</button></small>}
       {needsComplex && <small className={styles.stAlert}>단지를 정해야 저장됩니다</small>}
@@ -201,18 +215,30 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     const types = [...new Set(group.members.filter(member => shownTarget(review, { cell: member })).map(member => sheet.cells[member].housingType))].sort((left, right) => left - right)
     if (types.length === 1) return `대상 ${group.members.length}개 합계`
     const names = [...new Set(types.map(typeName))]
+    if (names.length === 1) return `${names[0]}형 ${types.length}개 함께`
     return `${names.length > 3 ? `${names[0]} 외 ${names.length - 1}` : names.join('·')} 함께`
   }
 
   function countTd(kind: QuotaKind, at: number) {
     const box = columns[kind][at], line = lines[at], key = `${kind}:${at}`, field = countFieldOf(kind)
     if (box.type === 'covered') return null
+    const picker = (group: CountGroup, number: string, source = review) => <GroupPopover review={source} group={group} kind={kind} number={number} rows={allRows} typeName={typeLabel} nameOf={nameOf}
+      onChange={(next, touched) => { onChange(next); onOpenRows(touched) }} onClose={() => onPop(null)} />
     if (box.type === 'none') {
       if (box.cell === null) return <td key={key} className={styles.stCount}><span className={styles.stQuiet}>없음</span></td>
       const cell = box.cell, item = targetCell(review, cell, field), noteKey = `own:${kind}:${cell}`, live = !regroupedOwnCount(review, cell, field)
-      return <td key={key} className={styles.stCount}>
-        <input className={styles.stNumber} inputMode="numeric" aria-label={`${where(cell)} ${kindLabel[kind]} 수`} value={live ? cellText(item) : ''} placeholder="없음" data-pending={live && item && pendingCell(item) || undefined}
-          onChange={event => onChange(setOwnCount(review, cell, kind, digits(event.target.value)))} onFocus={() => focusCell(noteKey, item)} />
+      // PDF에 수량 묶음이 없는 칸은 다른 대상을 선택할 때만 새 묶음을 기록한다.
+      const input = live ? cellText(item) : ''
+      const edit = { id: nextGroupId(review.regrouped), kind, quota: null, members: [cell], input: item && pendingCell(item) ? '' : input }
+      const opened = pop?.type === 'group' && pop.kind === kind && pop.anchor === cell && pop.id === edit.id
+      return <td key={key} className={styles.stCount} data-alone>
+        <div className={styles.stCountBox}>
+          <input className={styles.stNumber} inputMode="numeric" aria-label={`${where(cell)} ${kindLabel[kind]} 수`} value={input} placeholder="없음" data-pending={live && item && pendingCell(item) || undefined}
+            onChange={event => onChange(setOwnCount(review, cell, kind, digits(event.target.value)))} onFocus={() => focusCell(noteKey, item)} />
+          <button type="button" data-st-keep className={styles.stCaption} aria-expanded={opened} aria-label={`${where(cell)} ${kindLabel[kind]} 대상 묶기`}
+            onClick={() => onPop(opened ? null : { type: 'group', kind, id: edit.id, anchor: cell })}>묶기</button>
+        </div>
+        {opened && picker({ ...edit, edit }, edit.input, { ...review, regrouped: [...(review.regrouped ?? []), edit] })}
         {live && note(noteKey, item, null, next => onChange(changeTargetCell(review, cell, field, () => next)))}
       </td>
     }
@@ -225,8 +251,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     const covered = lines.slice(at, at + span).flatMap(item => item.cells)
     const popHere = pop?.type === 'group' && pop.kind === kind && pop.id === group.id && (covered.includes(pop.anchor) || box.type === 'head' && !anchored(kind, group))
     const openGroup = () => onPop(popHere ? null : { type: 'group', kind, id: group.id, anchor: line.cells[0] })
-    const popover = popHere && <GroupPopover review={review} group={group} groups={groups[kind]} kind={kind} number={number.text} rows={allRows} typeName={typeName} nameOf={nameOf}
-      onChange={(next, touched) => { onChange(next); onOpenRows(touched) }} onClose={() => onPop(null)} />
+    const popover = popHere && picker(group, number.text)
     if (box.type === 'link') return <td key={key} rowSpan={span} className={styles.stCount} data-shared>
       <button type="button" data-st-keep className={styles.stLink} aria-expanded={popHere} aria-label={`${kindLabel[kind]} ${number.text || '수 없음'}, ${typeName(box.headRow)} 칸과 함께 씁니다. ${kindLabel[kind]} 대상 묶기`} onClick={openGroup}>
         <small>{box.headRow === line.row ? '위 칸과 함께' : `${typeName(box.headRow)} 칸과 함께`}</small><strong>{number.text || '?'}</strong></button>{popover}</td>
@@ -234,7 +259,6 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     // 삭제한 주택형과 함께 쓰던 수는 남은 주택형이 그대로 쓰므로, 운영자가 수를 고치거나 그대로 쓰겠다고 답할 때까지 확인할 것으로 둔다.
     const lost = shared !== undefined && lostSharedMember(review, shared) && !shared.cell.reviewed
     const waiting = number.cell ? pendingCell(number.cell) || lost : groupCount(number.text) === null, noteKey = `group:${kind}:${group.id}`
-    // 혼자 쓰는 수는 줄마다 같은 말을 되풀이하지 않게 화살표만 두고, 함께 쓰는 수만 누구와 함께인지 적는다.
     const text = caption(group, kind), alone = text === '이 칸만'
     const choose = (next: Cell) => {
       if (!number.cell) return
@@ -245,9 +269,9 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     return <td key={key} rowSpan={span} className={styles.stCount} data-shared={group.members.length > 1 || undefined} data-alone={alone || undefined}
       {...shared ? { 'data-review-id': `shared:${sharedRow(review, shared)}:${shared.quota}`, tabIndex: -1 } : {}}>
       <div className={styles.stCountBox}>
-        <input className={styles.stNumber} inputMode="numeric" aria-label={`${typeName(line.row)} ${group.members.length > 1 ? `함께 쓰는 ${kindLabel[kind]} 수` : `${nameOf(group.members[0])} ${kindLabel[kind]} 수`}`} value={number.text} placeholder="수 적기"
+        <input className={styles.stNumber} inputMode="numeric" aria-label={`${typeLabel(line.row)} ${group.members.length > 1 ? `함께 쓰는 ${kindLabel[kind]} 수` : `${nameOf(group.members[0])} ${kindLabel[kind]} 수`}`} value={number.text} placeholder="수 적기"
           data-pending={waiting || undefined} onChange={event => onChange(setGroupNumber(review, group, digits(event.target.value)))} onFocus={() => focusCell(noteKey, number.cell)} />
-        <button type="button" data-st-keep className={styles.stCaption} aria-expanded={popHere} aria-label={`${text}. ${kindLabel[kind]} 대상 묶기`} title={`${kindLabel[kind]} 대상 묶기`} onClick={openGroup}>{!alone && breakable(text)}<AdminIcon name="chevronDown" /></button>
+        <button type="button" data-st-keep className={styles.stCaption} aria-expanded={popHere} aria-label={`${alone ? where(group.members[0]) : text}. ${kindLabel[kind]} 대상 묶기`} title={`${kindLabel[kind]} 대상 묶기`} onClick={openGroup}>{alone ? '묶기' : <>{breakable(text)}<AdminIcon name="chevronDown" /></>}</button>
       </div>
       {lost && number.cell && <small className={styles.stAlert}>삭제한 주택형과 함께 쓰던 수입니다.{' '}
         <button type="button" className={styles.stTextButton} onClick={() => choose({ ...number.cell!, reviewed: true })}>이 수 그대로 쓰기</button></small>}
@@ -284,12 +308,15 @@ function MoneyInput({ label, value, pending, invalid, onChange, onFocus }: { lab
 }
 
 /** 주택형 아래에서 공급대상을 고른다. 다른 주택형을 펼치는 것만으로는 모집 수가 바뀌지 않는다. */
-function GroupPopover({ review, group, groups, kind, number, rows, typeName, nameOf, onChange, onClose }: { review: Review; group: CountGroup; groups: CountGroup[]; kind: QuotaKind; number: string; rows: number[]
+function GroupPopover({ review, group, kind, number, rows, typeName, nameOf, onChange, onClose }: { review: Review; group: CountGroup; kind: QuotaKind; number: string; rows: number[]
   typeName: (row: number) => string; nameOf: (cell: number) => string; onChange: (review: Review, touched: number[]) => void; onClose: () => void }) {
   const [added, setAdded] = useState<number[]>([])
   const sheet = review.extraction.sheet, rowOf = (cell: number) => sheet.cells[cell].housingType
   const read = group.quota === null ? [] : sheet.quotas[group.quota].members
-  const shown = [...new Set([...group.members, ...read].map(rowOf).concat(added))].filter(row => !removedType(review, row)).sort((left, right) => left - right)
+  const names = new Set(group.members.map(cell => typeSummary(review, rowOf(cell)).name))
+  const sameName = rows.filter(row => names.has(typeSummary(review, row).name))
+  const shown = [...new Set([...group.members, ...read].map(rowOf).concat(added, sameName))].filter(row => !removedType(review, row)).sort((left, right) => left - right)
+  const groups = tableGroups(review, kind)
   const deciding = group.members.filter(cell => groupsOf(groups, cell).own?.id === group.id)
   const change = (cells: number[], on: boolean) => onChange(regroupCells(review, group, cells, on), [...new Set(cells.map(rowOf))])
   const others = rows.filter(row => !shown.includes(row) && review.rows[row].targets.length > 0)
@@ -301,7 +328,7 @@ function GroupPopover({ review, group, groups, kind, number, rows, typeName, nam
       <span>대상 {group.members.filter(cell => !removedType(review, rowOf(cell))).length}개 선택</span>
       <strong>{count === null ? (number ? '수량 확인 필요' : '수량 미입력') : `합계 ${count.toLocaleString('ko-KR')}세대`}</strong>
     </p>
-    <p className={styles.hint}>{count === null ? '선택한 대상의 합계를 표에 입력하세요.' : '선택한 대상은 이 합계로 한 번만 집계합니다.'}</p>
+    <p className={styles.hint}>{count === null ? '선택한 대상의 합계를 표에 입력하세요.' : '선택한 대상의 개별 수 대신 이 합계를 한 번만 셉니다.'}</p>
     <div className={styles.stMatrix}>{shown.map(row => {
       const cells = review.rows[row].targets.map(target => target.cell), inside = cells.filter(cell => group.members.includes(cell))
       const all = inside.length === cells.length, canClear = deciding.some(cell => !cells.includes(cell))
