@@ -460,8 +460,11 @@ export function createReview(extraction: Extraction, workspace: JsonWorkspace, h
       return { proposal, cells: values, reviewed: false, include: !proposal.needsConfirmation && values.every(cell => validCellValue(cell.kind, cell.value) && !['notApplicable', 'unresolved'].includes(cell.state)) }
     }) }
 }
-/** 직접 더할 주택형. complexName은 단지 표의 PDF 단지 이름(새 단지면 운영자가 적은 이름), target은 이 공고 공급대상 순번이나 새 대상 이름이다. */
-export type AddedHousingType = { complexName: string | null; name: string; exclusiveArea: number | null; target: number | string }
+/**
+ * 직접 더할 주택형. complexName은 단지 표의 PDF 단지 이름(새 단지면 운영자가 적은 이름), target은 이 공고 공급대상 순번이나 새 대상 이름이다.
+ * existing은 이 줄로 이어 갈 지금 공급정보 주택형의 key다(PDF 공급표에서 빠진 주택형을 다시 넣을 때).
+ */
+export type AddedHousingType = { complexName: string | null; name: string; exclusiveArea: number | null; target: number | string; existing?: string }
 /**
  * 공고문에 없는 주택형을 직접 더한다. 칸 순번으로 이어진 검토 구조(주택형·칸·공급대상)를 그대로 쓰도록 추출 공급표 끝에 붙이고,
  * 그 주택형의 검토 줄과(새 대상이면) 공급대상 검토, (새 단지면) 단지 검토를 만든다. 이름·면적·새 대상 이름은 운영자가 적은 값이라
@@ -475,14 +478,16 @@ export function addHousingType(review: Review, workspace: JsonWorkspace, housing
       givenSupplyArea: null, constructedHouseholdCount: null, expectedMoveInMonth: null, houseTypes: [] }],
     targets: newTarget ? [...sheet.targets, { key: `${manualPrefix}g${target}`, label: (added.target as string).trim(), applicationCondition: '', groups: [] }] : sheet.targets,
     cells: [...sheet.cells, { housingType: index, target }] } }
-  const key = complexKey(complexName)
-  const complexes = review.complexes[key] ? review.complexes
-    : { ...review.complexes, [key]: complexReviews(extraction, workspace, [...review.rows.map(row => row.existing), null], review.resolutions)[key] }
-  const next: Review = { ...review, extraction, complexes }
-  // 추출에서 빠진 주택형을 다시 넣는 경우가 많아, 같은 단지·이름의 지금 주택형이 아직 짝이 없으면 그 주택형으로 짝짓는다.
-  // 초안을 다시 열 때(rebaseReview → createReview)와 같은 규칙이라 다시 열어도 같은 주택형을 고친다.
-  const matched = matchExisting(extraction, workspace, review.resolutions)[index]
+  // 추출에서 빠진 주택형을 다시 넣는 경우가 많아, 운영자가 고른 지금 주택형이나 같은 단지·이름의 지금 주택형이 아직 짝이 없으면 그 주택형으로 짝짓는다.
+  // 이름으로 짝짓는 규칙은 초안을 다시 열 때(rebaseReview → createReview)와 같아 다시 열어도 같은 주택형을 고친다.
+  const matched = added.existing !== undefined ? workspace.supply.sheet.housingTypes.find(type => type.key === added.existing) ?? null
+    : matchExisting(extraction, workspace, review.resolutions)[index]
   const existing = matched && !review.rows.some(row => row.existing?.key === matched.key) ? matched : null
+  const key = complexKey(complexName)
+  // 새 단지는 고른 지금 주택형이 있으면 그 주택형의 단지 연결을 이어 받는다.
+  const complexes = review.complexes[key] ? review.complexes
+    : { ...review.complexes, [key]: complexReviews(extraction, workspace, [...review.rows.map(row => row.existing), existing], review.resolutions)[key] }
+  const next: Review = { ...review, extraction, complexes }
   const complex = complexFor({ ...next, rows: [...review.rows, { existing } as RowReview] }, index).housingComplexId
   const row = rowReview(extraction, index, workspace, existing, complex === null ? [] : housing[complex] ?? [])
   const typed = (cell: Cell) => cell.field === 'name' ? editCell(cell, added.name.trim()) : cell.field === 'exclusiveArea' && added.exclusiveArea !== null ? editCell(cell, String(added.exclusiveArea)) : cell
@@ -825,8 +830,12 @@ export function pendingPrice(review: Review, index: number) { return housingType
  */
 export function complexGroups(review: Pick<Review, 'extraction'> & Partial<Pick<Review, 'complexes' | 'rows'>>) {
   const groups: { key: string; name: string; indexes: number[] }[] = []
-  const savedName = (index: number) => review.complexes && review.rows
-    ? complexFor({ extraction: review.extraction, complexes: review.complexes, rows: review.rows }, index).complexName : ''
+  // 저장할 때와 같은 이름: 공고 단지 이름, 없으면 연결한 단지 이름(assembledSheet)
+  const savedName = (index: number) => {
+    if (!review.complexes || !review.rows) return ''
+    const complex = complexFor({ extraction: review.extraction, complexes: review.complexes, rows: review.rows }, index)
+    return complex.complexName || complex.housingComplexName || ''
+  }
   review.extraction.sheet.housingTypes.forEach((type, index) => {
     const key = complexKey(type.complexName), group = groups.find(item => item.key === key)
     if (group) group.indexes.push(index); else groups.push({ key, name: key || savedName(index) || complexLabel(key), indexes: [index] })

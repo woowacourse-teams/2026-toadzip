@@ -582,7 +582,9 @@ it('단지 정하기의 단지 삭제는 확인 뒤 그 단지 표를 없애고 
 })
 
 it('주택형 추가로 공고문에 없는 주택형 줄을 더하고, 단지 추가로 새 단지 표를 만들어 단지 정하기에 올린다', () => {
-  const { review, workspace, housing } = daegu()
+  const found = daegu(), { workspace, housing } = found
+  const review = { ...found.review, extraction: { ...found.review.extraction, complexes: [...found.review.extraction.complexes,
+    { name: '개요에만 있는 단지', address: null, totalHouseholdCount: null, parkingCount: null }] } }
   const { latest } = renderSupply({ review, workspace, housing, extraction: review.extraction })
   fireEvent.click(screen.getAllByRole('button', { name: '주택형 추가' })[0])
   const form = within(screen.getByRole('group', { name: '주택형 추가' }))
@@ -596,6 +598,11 @@ it('주택형 추가로 공고문에 없는 주택형 줄을 더하고, 단지 �
 
   fireEvent.click(screen.getByRole('button', { name: '단지 추가' }))
   const complex = within(screen.getByRole('group', { name: '단지 추가' }))
+  // 공고문 단지 개요 가운데 공급표에 없는 단지 이름을 후보로 보이고, 누르면 단지 이름에 채운다.
+  const suggestions = within(complex.getByRole('group', { name: '공고문 단지 이름 후보' }))
+  expect(suggestions.getAllByRole('button').map(button => button.textContent)).toEqual(['개요에만 있는 단지'])
+  fireEvent.click(suggestions.getByRole('button', { name: '개요에만 있는 단지' }))
+  expect(complex.getByRole('textbox', { name: '단지 이름' })).toHaveValue('개요에만 있는 단지')
   fireEvent.change(complex.getByRole('textbox', { name: '단지 이름' }), { target: { value: '새 행복주택' } })
   fireEvent.change(complex.getByRole('textbox', { name: '주택형 이름' }), { target: { value: '46A' } })
   fireEvent.change(complex.getByRole('combobox', { name: '공급대상' }), { target: { value: 'new' } })
@@ -603,4 +610,26 @@ it('주택형 추가로 공고문에 없는 주택형 줄을 더하고, 단지 �
   fireEvent.click(complex.getByRole('button', { name: '단지 추가' }))
   expect(within(screen.getByRole('region', { name: '새 행복주택 공급정보' })).getByRole('table')).toBeInTheDocument()
   expect(within(screen.getByRole('region', { name: 'PDF 단지 정하기' })).getByRole('group', { name: 'PDF 단지 새 행복주택' })).toBeInTheDocument()
+})
+
+it('단지 추가에서 공급표에 빠진 지금 공급정보 주택형을 여럿 고르면 지우지 않고 그 주택형과 단지 연결을 이어 새 단지로 더한다', () => {
+  const found = daegu(), { review } = found
+  const base = found.workspace.supply.sheet.housingTypes[0]
+  const missing = ['36A', '46A'].map((name, at) => ({ ...base, key: `row:${9000 + at}`, id: 9000 + at, announcementComplexId: null, complexName: '양산물금2 H-1BL',
+    housingComplexId: 900, housingComplexName: '양산물금2 H-1BL', housingTypeId: null, name, exclusiveArea: 36 + at * 10, displayOrder: 100 + at }))
+  const workspace = { ...found.workspace, supply: { ...found.workspace.supply, sheet: { ...found.workspace.supply.sheet, housingTypes: [...found.workspace.supply.sheet.housingTypes, ...missing] } } }
+  const { latest, saved } = renderSupply({ ...found, workspace })
+  fireEvent.click(screen.getByRole('button', { name: '단지 추가' }))
+  const form = within(screen.getByRole('group', { name: '단지 추가' }))
+  const existing = within(form.getByRole('group', { name: '지금 공급정보의 주택형에 잇기' }))
+  fireEvent.click(existing.getByRole('checkbox', { name: '양산물금2 H-1BL · 36A · 전용 36㎡' }))
+  fireEvent.click(existing.getByRole('checkbox', { name: '양산물금2 H-1BL · 46A · 전용 46㎡' }))
+  // 고른 주택형의 이름·면적을 쓰므로 이름 칸을 묻지 않는다.
+  expect(form.queryByRole('textbox', { name: '주택형 이름' })).not.toBeInTheDocument()
+  fireEvent.click(form.getByRole('button', { name: '주택형 2개 추가' }))
+  expect(latest().rows.slice(-2).map(row => row.existing?.key)).toEqual(['row:9000', 'row:9001'])
+  expect(within(screen.getByRole('region', { name: '양산물금2 H-1BL 공급정보' })).getByRole('table')).toBeInTheDocument()
+  const types = saved().housingTypes.filter(type => type.housingComplexId === 900)
+  expect(types.map(type => [type.key, type.name])).toEqual([['row:9000', '36A'], ['row:9001', '46A']])
+  expect(latest().rows.length).toBe(review.rows.length + 2)
 })

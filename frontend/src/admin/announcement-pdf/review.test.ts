@@ -427,6 +427,12 @@ describe('공고 공급표 검토', () => {
       complexes: { '': { announcementComplexId: 1, complexName, housingComplexId: 2, housingComplexName: null, supplyPnu: null, category: null } } })
     expect(complexGroups(unnamed('구리갈매역세권 A-1BL 신혼희망타운')).map(group => [group.key, group.name])).toEqual([['', '구리갈매역세권 A-1BL 신혼희망타운']])
     expect(complexGroups(unnamed('')).map(group => group.name)).toEqual(['단지 이름 없음'])
+    // 이름 없이 단지만 정했으면 저장할 때처럼 연결한 단지 이름을 보인다.
+    const linked = unnamed('')
+    linked.complexes[''] = { ...linked.complexes[''], housingComplexName: '양산사송 LH 1단지' }
+    expect(complexGroups(linked).map(group => group.name)).toEqual(['양산사송 LH 1단지'])
+    expect(assembledSheet(linked, daegu().workspace).housingTypes.filter(type => type.housingComplexId === 2).map(type => type.complexName))
+      .toEqual(linked.extraction.sheet.housingTypes.map(() => '양산사송 LH 1단지'))
   })
 
   it('그대로 둘 단지의 수가 이 PDF 단지 칸과 함께 묶여 있으면 원래 합계를 남은 칸에 저장하지 않고 단지 안내로 보낸다', () => {

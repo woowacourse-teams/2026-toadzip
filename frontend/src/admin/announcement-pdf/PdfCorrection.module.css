@@ -373,7 +373,11 @@ button.statusBadge:hover { text-decoration:underline; text-underline-offset:2px;
 .addType { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); align-items:end; gap:var(--ds-space-2) var(--ds-space-3); margin:var(--ds-space-3) 0 0; padding:var(--ds-space-3) var(--ds-space-4); border:1px solid var(--ds-color-divider); border-radius:var(--admin-radius-control); }
 .addType legend { padding:0 var(--ds-space-1); font-weight:var(--admin-weight-strong); }
 .addType label { display:grid; gap:2px; font-size:var(--admin-text-meta); }
-.addType > .actions, .addType > .hint, .addType > .error { grid-column:1 / -1; margin:0; }
+.addType > .actions, .addType > .hint, .addType > .error, .addTypeSuggestions { grid-column:1 / -1; margin:0; }
+.addTypeSuggestions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-1) var(--ds-space-2); font-size:var(--admin-text-meta); }
+fieldset.addTypeSuggestions { border:0; padding:0; min-width:0; }
+fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2); padding:0; }
+.addTypeSuggestions label { display:inline-flex; align-items:center; gap:var(--ds-space-1); }
 /* 단지 표 아래의 빼 둔 주택형과 더하기 버튼 줄 */
 .typeEdits { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-1) var(--ds-space-3); margin-top:var(--ds-space-2); font-size:var(--admin-text-meta); }
 .typeEdits button svg { width:16px; height:16px; }
