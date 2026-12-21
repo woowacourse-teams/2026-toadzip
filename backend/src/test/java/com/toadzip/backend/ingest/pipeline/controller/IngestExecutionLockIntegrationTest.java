@@ -34,6 +34,15 @@ class IngestExecutionLockIntegrationTest {
     }
 
     @Test
+    void 파이프라인이_실행_중이면_단건_재수집도_대상을_읽기_전에_거부한다() throws Exception {
+        try (WriteOwnershipLock.Lease ignored = executionLock.tryAcquire().orElseThrow()) {
+            mockMvc.perform(post("/api/admin/ingest/failure-reviews/refinement/1/retry").param("mode", "RECOLLECT"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("INGEST_ALREADY_RUNNING"));
+        }
+    }
+
+    @Test
     void 파이프라인이_실행_중이면_기존_개별_ingest_API도_거부한다() throws Exception {
         try (WriteOwnershipLock.Lease ignored = executionLock.tryAcquire().orElseThrow()) {
             mockMvc.perform(post("/api/admin/ingest/lh/lease-catalog"))

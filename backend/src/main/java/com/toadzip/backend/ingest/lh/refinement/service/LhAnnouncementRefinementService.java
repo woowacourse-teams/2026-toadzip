@@ -64,6 +64,11 @@ public class LhAnnouncementRefinementService {
         return run.report();
     }
 
+    /** 한 원천만 다시 정제한다. 보류·휴지통은 해결하지 않고, 다른 묶음의 읽기 실패도 그대로 둔다. */
+    AnnouncementRefinementReport retry(LhAnnouncementCatalogSourceView target, boolean collected) {
+        return begin().retry(target, collected);
+    }
+
     /** 수집 실행 하나 동안 요청 묶음마다 이어 정제하고 결과를 누적할 정제 실행을 시작한다. */
     public Run begin() {
         IngestExecutionScope.requireHeld();
@@ -155,6 +160,20 @@ public class LhAnnouncementRefinementService {
             run.relinkUnlinked("LH 정정 재연결", keys -> catalog.findAllByPanIdInAndPresentInLatestCatalogTrue(
                             keys.stream().map(key -> key.idOf(AgencyCode.LH)).toList()).stream()
                     .filter(LhAnnouncementCatalogSourceView::isRentalHousingAnnouncement).toList(), this::refine);
+        }
+
+        private AnnouncementRefinementReport retry(LhAnnouncementCatalogSourceView target, boolean collected) {
+            if (collected) {
+                run.refine(List.of(target), this::refineCollected);
+            }
+            else {
+                run.refine(List.of(target), this::refine);
+            }
+            AnnouncementRefinementReport result = report();
+            if (result.held().isEmpty() && result.trashed() == 0) {
+                run.recordFailures(false);
+            }
+            return result;
         }
 
         /** 전체 정제: 이미 읽은 대상을 정제한다. */

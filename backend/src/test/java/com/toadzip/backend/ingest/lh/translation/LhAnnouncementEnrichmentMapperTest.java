@@ -82,4 +82,44 @@ class LhAnnouncementEnrichmentMapperTest {
 
         assertThat(mapper.map(PAN_ID, details).schedules()).isEmpty();
     }
+
+    @Test
+    void 계약_종료일이_미정이면_계약_일정만_빼고_나머지_일정은_정제한다() {
+        var details = LhAnnouncementDetailFixtures.sources(PAN_ID,
+                JsonMapper.builder().build().readTree("""
+                        [{"dsSplScdl":[{"ACP_DTTM":"2026.09.14 ~ 2026.09.15",
+                          "CTRT_ST_DT":"2027.02.22","CTRT_ED_DT":"9999.12.31"}]}]
+                        """));
+
+        assertThat(mapper.map(PAN_ID, details).schedules())
+                .extracting(LhScheduleData::type)
+                .containsExactly(ScheduleType.APPLICATION);
+    }
+
+    @Test
+    void 계약_시작일이_미정이면_계약_일정만_빼고_나머지_일정은_정제한다() {
+        var details = LhAnnouncementDetailFixtures.sources(PAN_ID,
+                JsonMapper.builder().build().readTree("""
+                        [{"dsSplScdl":[{"ACP_DTTM":"2026.09.14 ~ 2026.09.15",
+                          "CTRT_ST_DT":"9999.12.31","CTRT_ED_DT":"2027.02.24"}]}]
+                        """));
+
+        assertThat(mapper.map(PAN_ID, details).schedules())
+                .extracting(LhScheduleData::type)
+                .containsExactly(ScheduleType.APPLICATION);
+    }
+
+    @Test
+    void 계약_시작일과_종료일이_모두_있으면_계약_일정을_만든다() {
+        var details = LhAnnouncementDetailFixtures.sources(PAN_ID,
+                JsonMapper.builder().build().readTree("""
+                        [{"dsSplScdl":[{"CTRT_ST_DT":"2027.02.22","CTRT_ED_DT":"2027.02.24"}]}]
+                        """));
+
+        assertThat(mapper.map(PAN_ID, details).schedules()).singleElement().satisfies(schedule -> {
+            assertThat(schedule.type()).isEqualTo(ScheduleType.CONTRACT);
+            assertThat(schedule.startAt()).isEqualTo(LocalDateTime.of(2027, 2, 22, 0, 0));
+            assertThat(schedule.endAt()).isEqualTo(LocalDateTime.of(2027, 2, 24, 0, 0));
+        });
+    }
 }

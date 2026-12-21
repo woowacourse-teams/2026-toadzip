@@ -24,6 +24,14 @@ class SourceRefinementFailureTest {
     }
 
     @Test
+    void 저장_실패는_SQL과_입력값을_노출하지_않고_길이_초과를_구분한다() {
+        var error = new RuntimeException("insert into announcements", new java.sql.SQLException("비공개", "22001"));
+
+        assertThat(SourceRefinementFailure.of("LH:1", error).detail())
+                .contains("저장", "길이", "22001").doesNotContain("insert", "비공개");
+    }
+
+    @Test
     void 그_밖의_실패는_내부_문구_대신_안내_문구를_남긴다() {
         var failure = SourceRefinementFailure.of("LH:1", new IllegalStateException("select * from announcement"));
 

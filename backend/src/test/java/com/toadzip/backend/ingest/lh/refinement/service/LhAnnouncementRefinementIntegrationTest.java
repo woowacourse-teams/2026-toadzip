@@ -4,6 +4,7 @@ import static com.toadzip.backend.TestInstants.FIXED_NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
@@ -12,6 +13,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
 import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
@@ -51,13 +58,17 @@ import com.toadzip.backend.ingest.collection.fixture.LhSourceViews;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhStorageFixtures;
+import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.domain.LhAnnouncementCatalogSnapshot;
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceSnapshot;
 import com.toadzip.backend.ingest.lh.collection.detail.domain.LhAnnouncementDetailSourceView;
 import com.toadzip.backend.ingest.lh.collection.dto.LhAnnouncementRequest;
+import com.toadzip.backend.ingest.lh.collection.repository.LhAnnouncementQueryApiRepository;
 import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension;
+import com.toadzip.backend.ingest.pipeline.service.IngestExecutionExtension.AcquiresOwnExecution;
 import com.toadzip.backend.ingest.refinement.dto.AnnouncementRefinementReport;
 import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRepository;
+import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -82,7 +93,9 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 @IntegrationTest
 @ExtendWith(IngestExecutionExtension.class)
@@ -114,6 +127,13 @@ class LhAnnouncementRefinementIntegrationTest {
     @Autowired private NotificationOutboxRepository outbox;
     @Autowired private LhScheduleAttachmentWriter scheduleWriter;
     @Autowired private LhAnnouncementComplexLinker complexLinker;
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private WriteOwnershipService ownership;
+    @Autowired private LhAnnouncementQueryApiRepository external;
+
+    private static final String REVIEWS = "/api/admin/ingest/failure-reviews";
+    private static final String RETRY = REVIEWS + "/refinement/{id}/retry";
 
     private final List<Entry> catalogEntries = new ArrayList<>();
     private HousingComplex complex;
@@ -205,6 +225,24 @@ class LhAnnouncementRefinementIntegrationTest {
     }
 
     @Test
+    void 정정_사유가_255자를_넘어도_자르지_않고_공고를_만든다() {
+        String reason = "정".repeat(265);
+        publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
+        List<LhAnnouncementDetailSourceView> rows = new ArrayList<>(
+                detailRows("P1", "동탄 행복주택 단지", ADDRESS, today().plusDays(1).format(COMPACT_DATE)));
+        rows.add(LhSourceViews.detail(2, "P1", new LhAnnouncementDetailSourceSnapshot("ETC_INFO", null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, reason, null)));
+        lhStorage.replaceDetails("P1", request("P1").requestDescription(), rows);
+
+        AnnouncementRefinementReport report = refinement.refineAll();
+
+        assertThat(report.failed()).isZero();
+        assertThat(followingLhPan("P1")).singleElement()
+                .extracting(Announcement::getCorrectionCancellationReason).isEqualTo(reason);
+    }
+
+    @Test
     void 확정_전_공고는_원천에_남은_단지와만_잇는다() {
         publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
         details("P1", "동탄 행복주택 단지", ADDRESS);
@@ -289,6 +327,142 @@ class LhAnnouncementRefinementIntegrationTest {
                 .containsExactly("동탄 행복주택 단지", "동탄2 행복주택 단지");
         assertThat(report.agencyComplexes())
                 .isEqualTo(new AnnouncementRefinementReport.ComplexCounts(2, 0, 0, 0, 2, 0));
+    }
+
+    @Test
+    @AcquiresOwnExecution
+    @WithMockUser(roles = "ADMIN")
+    void 공고가_없어도_원천_이름으로_검색하고_해석하지_못한_필드와_값을_확인한다() throws Exception {
+        failedSchedule();
+
+        mockMvc.perform(get(REVIEWS).param("domain", "announcement").param("keyword", "동탄"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].targetName").value("동탄 행복주택"))
+                .andExpect(jsonPath("$.data.items[0].detail").value(containsString("접수 시작")))
+                .andExpect(jsonPath("$.data.items[0].detail").value(containsString("20261301")));
+    }
+
+    @Test
+    @AcquiresOwnExecution
+    @WithMockUser(roles = "ADMIN")
+    void 저장_원천_재정제는_실패를_갱신하고_성공한_한_건만_해결하며_중복_요청은_거절한다() throws Exception {
+        long id = failedSchedule();
+        mockMvc.perform(post(RETRY, id).with(csrf()).param("mode", "REFINE"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.occurrenceCount").value(2));
+
+        IngestExecutionExtension.owned(ownership, () -> {
+            details("P1", "동탄", ADDRESS);
+            details("P2", "수원", ADDRESS);
+            return true;
+        });
+        mockMvc.perform(post(RETRY, id).with(csrf()).param("mode", "REFINE"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("RESOLVED"))
+                .andExpect(jsonPath("$.data.product.name").value("동탄 행복주택"));
+        assertThat(followingLhPan("P2")).isEmpty();
+        assertThat(jdbc.sql("SELECT status FROM announcement_refinement_failures WHERE source_announcement_key = 'LH:P2'")
+                .query(String.class).single()).isEqualTo("PENDING");
+        mockMvc.perform(post(RETRY, id).with(csrf()).param("mode", "RECOLLECT"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("미해결")));
+        verify(external, never()).detail(any());
+    }
+
+    @Test
+    @AcquiresOwnExecution
+    @WithMockUser(roles = "ADMIN")
+    void 상세를_다시_받아_해당_공고만_정제한다() throws Exception {
+        long id = failedSchedule();
+        when(external.detail(any())).thenReturn(JsonMapper.builder().build().readTree("""
+                [{"resHeader":[{"SS_CODE":"Y","RS_DTTM":"20260925120000"}],
+                  "dsSbd":[{"LCC_NT_NM":"테스트 단지"}]}]
+                """));
+
+        mockMvc.perform(post(RETRY, id).with(csrf()).param("mode", "RECOLLECT"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("RESOLVED"));
+        verify(external).detail(request("P1").query());
+        assertThat(followingLhPan("P1")).hasSize(1);
+        assertThat(followingLhPan("P2")).isEmpty();
+    }
+
+    @Test
+    @AcquiresOwnExecution
+    @WithMockUser(roles = "ADMIN")
+    void 재수집_실패는_정제_가능한_이전_상세가_있어도_공고를_만들지_않고_미해결로_둔다() throws Exception {
+        long id = failedSchedule();
+        IngestExecutionExtension.owned(ownership, () -> {
+            details("P1", "동탄", ADDRESS);
+            return true;
+        });
+        when(external.detail(any())).thenThrow(new ExternalDataRequestException("불완전 응답"));
+
+        mockMvc.perform(post(RETRY, id).with(csrf()).param("mode", "RECOLLECT"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message").value(containsString("정제하지 않았습니다")));
+        assertThat(followingLhPan("P1")).isEmpty();
+        mockMvc.perform(get(REVIEWS + "/refinement/{id}", id))
+                .andExpect(jsonPath("$.data.status").value("PENDING"));
+        mockMvc.perform(post(RETRY, id).with(csrf()).param("mode", "REFINE"))
+                .andExpect(jsonPath("$.data.status").value("RESOLVED"));
+    }
+
+    @Test
+    @AcquiresOwnExecution
+    @WithMockUser(roles = "ADMIN")
+    void 목록의_조회_조건이_바뀌어_해당_상세가_없으면_보류하고_실패를_해결하지_않는다() throws Exception {
+        long id = failedSchedule();
+        jdbc.sql("UPDATE lh_announcement_catalog_entries SET supply_info_type_code = '060' WHERE pan_id = 'P1'")
+                .update();
+
+        mockMvc.perform(post(RETRY, id).with(csrf()).param("mode", "REFINE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("상세")));
+        mockMvc.perform(get(REVIEWS + "/refinement/{id}", id))
+                .andExpect(jsonPath("$.data.status").value("PENDING"));
+        assertThat(followingLhPan("P1")).isEmpty();
+    }
+
+    @Test
+    @AcquiresOwnExecution
+    @WithMockUser(roles = "ADMIN")
+    void 같은_공고_번호의_목록_행이_여럿이면_실패_기록의_원천_키에_해당하는_행만_다시_정제한다() throws Exception {
+        long id = failedSchedule();
+        IngestExecutionExtension.owned(ownership, () -> {
+            LhAnnouncementRequest other = new LhAnnouncementRequest("P1", "03", "06", "07", "063");
+            catalogEntries.add(new Entry(new LhAnnouncementCatalogSnapshot("P1", "03", "06", "07", "063",
+                    "동탄 국민임대", "공고중", today().format(CATALOG_DATE), today().format(CATALOG_DATE),
+                    today().plusDays(10).format(CATALOG_DATE), "https://apply.lh.or.kr/P1", ""), "{}"));
+            catalog.store(List.copyOf(catalogEntries));
+            lhStorage.replaceDetails("P1", other.requestDescription(), detailRows("P1", "동탄", ADDRESS,
+                    today().plusDays(1).format(COMPACT_DATE)));
+            return true;
+        });
+
+        mockMvc.perform(post(RETRY, id).with(csrf()).param("mode", "REFINE"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.sourceKey").value("03:06:10:P1"))
+                .andExpect(jsonPath("$.data.occurrenceCount").value(2));
+        assertThat(followingLhPan("P1")).isEmpty();
+
+        IngestExecutionExtension.owned(ownership, () -> {
+            details("P1", "동탄", ADDRESS);
+            return true;
+        });
+        mockMvc.perform(post(RETRY, id).with(csrf()).param("mode", "REFINE"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("RESOLVED"))
+                .andExpect(jsonPath("$.data.product.name").value("동탄 행복주택"));
+    }
+
+    private long failedSchedule() {
+        IngestExecutionExtension.owned(ownership, () -> {
+            publish("P1", "동탄 행복주택", today());
+            publish("P2", "수원 행복주택", today());
+            details("P1", "동탄", ADDRESS, "20261301");
+            details("P2", "수원", ADDRESS, "20261301");
+            return refinement.refineAll();
+        });
+        return jdbc.sql("SELECT id FROM announcement_refinement_failures WHERE source_announcement_key = 'LH:P1'")
+                .query(Long.class).single();
     }
 
     private List<Map<String, Object>> refinementFailures() {

@@ -52,16 +52,17 @@ public class LhAnnouncementEnrichmentMapper {
                 schedules, panId, source, ScheduleType.DOCUMENT_SUBMISSION, "서류제출",
                 source.getDocumentSubmissionBeginDate(), source.getDocumentSubmissionEndDate()
         );
-        addRange(
-                schedules,
-                panId,
-                source,
-                ScheduleType.CONTRACT,
-                "계약",
-                source.getContractBeginDate(),
-                source.getContractEndDate()
-        );
+        addContract(schedules, panId, source);
         return schedules;
+    }
+
+    /** 계약은 부가 일정이라 시작·종료 중 하나가 미정(9999.12.31 등)이면 그 일정만 빼고 공고는 정제한다. */
+    private void addContract(List<LhScheduleData> schedules, String panId, LhAnnouncementDetailSourceView source) {
+        if (parser.unavailable(source.getContractBeginDate()) || parser.unavailable(source.getContractEndDate())) {
+            return;
+        }
+        addRange(schedules, panId, source, ScheduleType.CONTRACT, "계약",
+                source.getContractBeginDate(), source.getContractEndDate());
     }
 
     private void addApplication(List<LhScheduleData> schedules, String panId, LhAnnouncementDetailSourceView source) {
@@ -103,16 +104,19 @@ public class LhAnnouncementEnrichmentMapper {
         if (parser.unavailable(begin) && parser.unavailable(end)) {
             return;
         }
-        if (parser.unavailable(begin) || parser.unavailable(end)) {
-            throw parser.invalid(name + " 기간의 시작 또는 종료 시각이 없습니다.");
+        if (parser.unavailable(begin)) {
+            throw parser.invalid(name + " 시작 시각이 없습니다.");
+        }
+        if (parser.unavailable(end)) {
+            throw parser.invalid(name + " 종료 시각이 없습니다.");
         }
         schedules.add(schedule(
                 panId,
                 source,
                 type,
                 name,
-                parser.dateTime(begin, name),
-                parser.dateTime(end, name)
+                parser.dateTime(begin, name + " 시작"),
+                parser.dateTime(end, name + " 종료")
         ));
     }
 
@@ -148,8 +152,11 @@ public class LhAnnouncementEnrichmentMapper {
     }
 
     private LhAttachmentData attachmentOf(String panId, LhAnnouncementDetailSourceView source) {
-        if (parser.blank(source.getName()) || parser.blank(source.getUrl())) {
-            throw parser.invalid("첨부파일명 또는 URL이 없습니다.");
+        if (parser.blank(source.getName())) {
+            throw parser.invalid("첨부파일명이 없습니다.");
+        }
+        if (parser.blank(source.getUrl())) {
+            throw parser.invalid("첨부파일 URL이 없습니다.");
         }
         return new LhAttachmentData(
                 identifier(panId, "ANNOUNCEMENT_FILE", source.getSourceOrder(), null), source.getName(),
