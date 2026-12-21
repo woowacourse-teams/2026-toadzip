@@ -828,6 +828,15 @@ it('공급대상을 더해도 그 줄에서 이미 고친 값은 그대로 저�
   expect(savedType(saved(), '39')).toEqual([['일반', '고령자']])
 })
 
+it('직접 입력한 이름이 이 공고의 기존 대상과 같으면 새 대상을 만들지 않고 그 대상을 쓴다', () => {
+  const found = oneType()
+  found.review = addHousingType(found.review, found.workspace, found.housing, { complexName: '구미인의', name: '46', exclusiveArea: 46.5, targets: ['일 반'] })
+  const general = found.review.extraction.sheet.targets.findIndex(target => target.label === '일반')
+  expect(found.review.extraction.sheet.targets.filter(target => target.label.replace(/\s+/g, '') === '일반')).toHaveLength(1)
+  expect(found.review.rows.at(-1)!.targets.map(target => found.review.extraction.sheet.cells[target.cell].target)).toEqual([general])
+  expect(savedType(assembledSheet(found.review, found.workspace), '46')).toEqual([['일반']])
+})
+
 it('공급대상 추가 창은 아무 대상도 미리 고르지 않고, 고르지 않고 추가하면 알린다', () => {
   renderSupply(oneType())
   fireEvent.click(screen.getByRole('button', { name: '39 관리' }))

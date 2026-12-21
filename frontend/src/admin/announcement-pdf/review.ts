@@ -473,13 +473,15 @@ function groupsOfName(name: string): TargetGroup[] {
   return orderedGroups(name.split(/[·,/]/).map(part => groupOfName(part)).filter(group => group !== null))
 }
 /**
- * 공급표 끝에 housingType 주택형의 칸을 targets마다 하나씩 붙인다. 새 이름의 대상은 공급대상 목록에 더하고, 앞서 직접 더한 대상 중 지금 이름(nameOf)이 같은 대상이 있으면 그 대상을 쓴다.
+ * 공급표 끝에 housingType 주택형의 칸을 targets마다 하나씩 붙인다. 이 공고에 지금 이름(nameOf, 공백 무시)이 같은 대상이 있으면 그 대상을 쓰고,
+ * 없으면 공급대상 목록에 새로 더한다. 직접 입력한 '일반'이 추출된 '일반'과 따로 생기지 않게 한다.
  * 새 대상의 분류는 이름이 분류 이름과 같으면('일반') 그 분류로 두어, 표에서 '분류 없음'을 다시 고치지 않게 한다.
  */
+const compactName = (text: string) => text.replace(/\s+/g, '')
 function withAddedCells(extraction: Extraction, housingType: number, targets: AddedTarget[], nameOf: (target: number) => string): { extraction: Extraction; created: number[] } {
   const sheet = extraction.sheet, addedTargets = [...sheet.targets], cells = [...sheet.cells], created: number[] = []
   for (const value of targets) {
-    let target = typeof value === 'number' ? value : addedTargets.findIndex((item, at) => item.key.startsWith(manualPrefix) && (at < sheet.targets.length ? nameOf(at) : item.label) === value.trim())
+    let target = typeof value === 'number' ? value : addedTargets.findIndex((item, at) => compactName(at < sheet.targets.length ? nameOf(at) : item.label) === compactName(value))
     if (target < 0) {
       target = addedTargets.length
       addedTargets.push({ key: `${manualPrefix}g${target}`, label: (value as string).trim(), applicationCondition: '', groups: groupsOfName((value as string).trim()) })
