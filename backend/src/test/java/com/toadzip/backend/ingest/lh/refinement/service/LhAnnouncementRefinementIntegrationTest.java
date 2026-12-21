@@ -640,11 +640,11 @@ class LhAnnouncementRefinementIntegrationTest {
     @Test
     void 공급유형을_정할_수_없는_공고는_실패가_아니라_보류로_세고_공고를_만들지_않는다() {
         // 공공임대(08)는 공급정보 구분이 5년·10년(060)이나 50년(061)일 때만 공급유형을 정한다.
-        catalog.store(List.of(new Entry(new LhAnnouncementCatalogSnapshot("P1", "03", "06", "07", "063",
+        catalog.store(List.of(new Entry(new LhAnnouncementCatalogSnapshot("P1", "03", "06", "08", "063",
                 "유형을 모르는 공고", "공고중", today().minusDays(1).format(CATALOG_DATE),
                 today().minusDays(1).format(CATALOG_DATE), today().plusDays(10).format(CATALOG_DATE),
                 "https://apply.lh.or.kr/P1", ""), "{}")));
-        lhStorage.replaceDetails("P1", new LhAnnouncementRequest("P1", "03", "06", "07", "063").requestDescription(),
+        lhStorage.replaceDetails("P1", new LhAnnouncementRequest("P1", "03", "06", "08", "063").requestDescription(),
                 detailRows("P1", "동탄 행복주택 단지", ADDRESS, today().plusDays(1).format(COMPACT_DATE)));
 
         AnnouncementRefinementReport report = refinement.refineAll();
