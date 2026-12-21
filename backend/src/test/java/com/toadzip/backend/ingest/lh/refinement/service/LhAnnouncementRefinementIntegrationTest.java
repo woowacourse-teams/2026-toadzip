@@ -422,6 +422,37 @@ class LhAnnouncementRefinementIntegrationTest {
         assertThat(followingLhPan("P1")).isEmpty();
     }
 
+    @Test
+    @AcquiresOwnExecution
+    @WithMockUser(roles = "ADMIN")
+    void 같은_공고_번호의_목록_행이_여럿이면_실패_기록의_원천_키에_해당하는_행만_다시_정제한다() throws Exception {
+        long id = failedSchedule();
+        IngestExecutionExtension.owned(ownership, () -> {
+            LhAnnouncementRequest other = new LhAnnouncementRequest("P1", "03", "06", "07", "063");
+            catalogEntries.add(new Entry(new LhAnnouncementCatalogSnapshot("P1", "03", "06", "07", "063",
+                    "동탄 국민임대", "공고중", today().format(CATALOG_DATE), today().format(CATALOG_DATE),
+                    today().plusDays(10).format(CATALOG_DATE), "https://apply.lh.or.kr/P1", ""), "{}"));
+            catalog.store(List.copyOf(catalogEntries));
+            lhStorage.replaceDetails("P1", other.requestDescription(), detailRows("P1", "동탄", ADDRESS,
+                    today().plusDays(1).format(COMPACT_DATE)));
+            return true;
+        });
+
+        mockMvc.perform(post(RETRY, id).with(csrf()).param("mode", "REFINE"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.sourceKey").value("03:06:10:P1"))
+                .andExpect(jsonPath("$.data.occurrenceCount").value(2));
+        assertThat(followingLhPan("P1")).isEmpty();
+
+        IngestExecutionExtension.owned(ownership, () -> {
+            details("P1", "동탄", ADDRESS);
+            return true;
+        });
+        mockMvc.perform(post(RETRY, id).with(csrf()).param("mode", "REFINE"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("RESOLVED"))
+                .andExpect(jsonPath("$.data.product.name").value("동탄 행복주택"));
+    }
+
     private long failedSchedule() {
         IngestExecutionExtension.owned(ownership, () -> {
             publish("P1", "동탄 행복주택", today());
@@ -609,11 +640,11 @@ class LhAnnouncementRefinementIntegrationTest {
     @Test
     void 공급유형을_정할_수_없는_공고는_실패가_아니라_보류로_세고_공고를_만들지_않는다() {
         // 공공임대(08)는 공급정보 구분이 5년·10년(060)이나 50년(061)일 때만 공급유형을 정한다.
-        catalog.store(List.of(new Entry(new LhAnnouncementCatalogSnapshot("P1", "03", "06", "08", "063",
+        catalog.store(List.of(new Entry(new LhAnnouncementCatalogSnapshot("P1", "03", "06", "07", "063",
                 "유형을 모르는 공고", "공고중", today().minusDays(1).format(CATALOG_DATE),
                 today().minusDays(1).format(CATALOG_DATE), today().plusDays(10).format(CATALOG_DATE),
                 "https://apply.lh.or.kr/P1", ""), "{}")));
-        lhStorage.replaceDetails("P1", new LhAnnouncementRequest("P1", "03", "06", "08", "063").requestDescription(),
+        lhStorage.replaceDetails("P1", new LhAnnouncementRequest("P1", "03", "06", "07", "063").requestDescription(),
                 detailRows("P1", "동탄 행복주택 단지", ADDRESS, today().plusDays(1).format(COMPACT_DATE)));
 
         AnnouncementRefinementReport report = refinement.refineAll();
