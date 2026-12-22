@@ -80,6 +80,10 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
@@ -856,6 +860,49 @@ class LhAnnouncementRefinementIntegrationTest {
             assertThat(announcement.isSourceReviewRequired()).isTrue();
         });
         assertThat(scheduleRows(id)).isEqualTo(rowsBefore);
+    }
+
+    /** 관리자 보정은 수집·정제와 함께 돌 수 있다. 정제는 확정하는 중인 공고를 기다렸다가 확정된 상태로 다시 판단해야 한다. */
+    @Test
+    void 정제는_같은_공고를_확정하는_저장이_끝나기를_기다렸다가_확정한_값을_덮지_않는다() throws Exception {
+        publish("P1", "동탄 행복주택 입주자 모집", today().minusDays(1));
+        details("P1", "동탄 행복주택 단지", ADDRESS);
+        refinement.refineAll();
+        long id = followingLhPan("P1").getFirst().getId();
+        details("P1", "동탄 행복주택 단지", ADDRESS, today().plusDays(2).format(COMPACT_DATE));
+        var locked = new CountDownLatch(1);
+        var confirming = CompletableFuture.runAsync(() -> inTransaction(() -> {
+            jdbc.sql("""
+                    UPDATE announcements SET lifecycle_state = 'CONFIRMED', name = '관리자가 확정한 이름',
+                        recruitment_type = coalesce(recruitment_type, 'NEW'), version = version + 1 WHERE id = :id
+                    """).param("id", id).update();
+            locked.countDown();
+            awaitBlockedByThisTransaction();
+        }));
+        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+
+        AnnouncementRefinementReport report = refinement.refineAll();
+
+        confirming.get(10, TimeUnit.SECONDS);
+        assertThat(report.failed()).isZero();
+        inTransaction(() -> {
+            Announcement announcement = announcements.findById(id).orElseThrow();
+            assertThat(announcement.getName()).isEqualTo("관리자가 확정한 이름");
+            assertThat(announcement.getApplicationStartDate()).isEqualTo(today().plusDays(1));
+            assertThat(announcement.isSourceReviewRequired()).isTrue();
+        });
+    }
+
+    private void awaitBlockedByThisTransaction() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            if (jdbc.sql("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))")
+                    .query(Boolean.class).single()) {
+                return;
+            }
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
+        throw new AssertionError("정제가 공고 행 잠금을 기다리지 않았다");
     }
 
     /**

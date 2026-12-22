@@ -80,12 +80,13 @@ PDF 추출(`POST /api/admin/announcements/{id}/pdf-extractions`, 공고 첨부�
 - 단지 주택타입 연결: 화면은 연결할 주택타입(`housingTypeId`)이나 새 주택타입(`newHousingType: {name, exclusiveArea, supplyArea}`)을 정해 보낸다. 새 주택형이거나 지금까지 주택타입이 없던 주택형이 단지와 양수 전용면적만 주고 둘을 비우면 서버가 정한다. 이름이 같은 주택타입, 없으면 같은 면적 주택타입이 하나뿐일 때 그것, 둘 다 없으면 첫 표기에서 신청자 표기를 뗀 이름과 그 면적으로 새 주택타입을 만든다. 주택타입이 있던 주택형을 비워 보내면 연결을 끊은 것이라 다시 채우지 않는다.
   - 새 주택타입은 단지에 이름이 같은 주택타입이 있으면(휴지통 포함) 400이다. 한 저장에서 단지·이름이 같은 새 주택타입은 하나만 만들고, 면적이 다르면 400이다.
 - 경고(저장은 막지 않음): 단지·주택타입 연결이 미확정인 주택형, 공급대상 칸이 없는 주택형, 주택형이 없는 공급표.
-- 409 응답의 `code`로 대응을 나눈다. 조회 이후 저장값·원천이 바뀌어 snapshotToken이나 confirmationToken이 맞지 않으면 `ADMIN_DATA_STALE`이며, 최신값을 다시 조회해 입력을 맞추면 저장할 수 있다. 접수 일정이 걸린 단지의 연결을 없애는 저장, 같은 작업 번호의 다른 요청 같은 규칙 위반은 `ADMIN_DATA_CONFLICT`이며 다시 조회해도 풀리지 않으므로 `message`를 그대로 보여 준다. 공고나 고른 단지·주택형이 휴지통에 있으면 `ADMIN_DATA_TRASHED`이며, 복구하기 전에는 풀리지 않으므로 `message`를 그대로 보여 준다.
+- 409 응답의 `code`로 대응을 나눈다. 조회 이후 저장값·원천이 바뀌어 snapshotToken이나 confirmationToken이 맞지 않거나 다른 저장과 겹쳐 DB 잠금에 실패하면 `ADMIN_DATA_STALE`이며, 최신값을 다시 조회해 입력을 맞추면 저장할 수 있다. 접수 일정이 걸린 단지의 연결을 없애는 저장, 같은 작업 번호의 다른 요청 같은 규칙 위반은 `ADMIN_DATA_CONFLICT`이며 다시 조회해도 풀리지 않으므로 `message`를 그대로 보여 준다. 공고나 고른 단지·주택형이 휴지통에 있으면 `ADMIN_DATA_TRASHED`이며, 복구하기 전에는 풀리지 않으므로 `message`를 그대로 보여 준다.
 - 금액은 원 단위 18자리 이하 정수 문자열, 수량은 음수가 아닌 정수다.
 
 ### 적용
 
-- POST `{correction, confirmationToken}`. 공고 잠금과 수집 소유권 아래 미리보기를 다시 계산해 확인한 뒤 한 트랜잭션으로 저장한다.
+- POST `{correction, confirmationToken}`. 공고 행과 고른 단지 행을 잠근 뒤 미리보기를 다시 계산해 확인하고 한 트랜잭션으로 저장한다.
+  - 수집·정제가 실행 중이어도 저장한다. 정제가 같은 공고를 고치는 중이면 그 공고의 커밋을 기다리고, 그사이 값이 바뀌었으면 409다. 정제도 공고 행을 잠근 뒤 다시 읽으므로 먼저 저장한 보정을 덮지 않는다.
   - 공급정보 주인을 공고문으로 바꾼다. 이후 LH·GH 정제는 이 공고의 공급표를 다시 만들지 않는다.
   - 새 주택타입을 만들고(`MANUAL:{operationId}:{요청 키}`), 공급표를 바꾸고, 손댄 주택형이 속한 공고 단지를 관리자 연결로 정한다. 한 공고 단지의 주택형은 같은 단지로 연결해야 하며 아니면 400이다.
   - 새로 넣거나 이미 관리자가 고친, 또는 이번에 바뀐 주택형·공급대상·수·임대조건은 관리자 수정(`adminModified`)으로 보호한다.
@@ -93,6 +94,7 @@ PDF 추출(`POST /api/admin/announcements/{id}/pdf-extractions`, 공고 첨부�
 - 같은 작업 UUID·같은 요청은 기존 changeId와 현재 작업실을 `alreadyApplied: true`로 돌려준다. 같은 UUID의 다른 요청은 409다.
 - POST `/complex-resolutions` `{rentalType?, overviews: [{name, address?, totalHouseholdCount?}], sheetComplexNames}`는 공고문 PDF 단지마다 어느 단지인지 찾는다. 자동 공개와 같은 규칙([PDF 단지 찾기](#pdf-단지-찾기))이고, PDF 보정 `단지 정하기`가 결과를 그대로 쓴다. `overviews`는 추출 결과의 단지 개요(100개까지), `sheetComplexNames`는 공급표 주택형의 단지명(빈 문자열 포함, 200개까지)이다. `rentalType`은 관리자가 화면에서 고른 공급유형이고, 보내지 않으면 저장된 공고 값이다. 응답 `complexes`는 요청 단지명 순서(중복 없음)로 `{sheetName, name, address, totalHouseholdCount, agencyComplex, outcome, housingComplexId, housingComplexName, candidates, reason}`이다. `name`은 저장할 공고 단지 이름(공급표 단지명, 비면 짝지은 개요 이름, 비면 짝지은 준비 단지 이름, 모두 없으면 `null`), `agencyComplex`는 주소로 짝지은 이 공고의 기관 준비 단지(`{id, name, roadAddress, housingComplexId, housingComplexName}` 또는 `null`)다. `outcome`은 `LINKED`(단지가 정해짐, `housingComplexId`가 있음), `CHOOSE`(후보 중 관리자가 고름), `CONFLICT`(공고문 주소와 기관 주소가 서로 다른 단지를 가리킴), `NEW`(주소로 한 곳을 정해 찾았지만 등록된 단지 없음)이고, `LINKED`가 아니면 `reason`에 운영자가 읽을 사유가 있다. `candidates`는 단지 ID 순 `[{housingComplexId, name, roadAddress, renamable}]`이며, `renamable`은 관리자가 고치거나 등록하지 않아 공고 단지명으로 바뀔 수 있는 단지인지다(실제로 바꾸는지는 적용 미리보기 경고가 정한다). `missingFromSheet`은 주소가 있는데 공급표에 없는 개요 단지 이름이다.
 - POST `/announcement-complexes/{announcementComplexId}/link` `{snapshotToken, housingComplexId}`는 공고 단지 하나를 관리자가 고른 단지로 다시 연결한다. 그 공고 단지의 주택형은 새 단지에서 LH 대표 전용면적(없으면 공고 면적)과 이름으로 고른 주택타입으로 옮긴다. 같은 이름, 없으면 같은 면적이 하나뿐인 주택타입이며 맞는 주택타입이 없으면 비운다. 지금 연결과 같은 단지면 확인만 하고 주택형 연결은 그대로 둔다. 휴지통 단지는 409 `ADMIN_DATA_TRASHED`다. 이력은 `LINK_BY_ADMIN`으로 주택형의 이전·이후 단지·주택타입과 함께 남는다.
+  - 수집·정제 실행 중이면 409 `INGEST_ALREADY_RUNNING`이다. 공고 행과 새 단지 행을 잠근 뒤 스냅샷을 비교한다.
 
 ### 범위 검토
 
@@ -110,7 +112,7 @@ PDF 추출(`POST /api/admin/announcements/{id}/pdf-extractions`, 공고 첨부�
 
 - GET `/api/admin/announcements/{id}/json-corrections`: 공고 상세·공급 작업실·일반 일정과 전체 `snapshotToken`을 반환한다.
 - POST `/preview`: `{snapshotToken, document, fields, schedules, attachments, correction}`. `document`는 신규 등록과 같은 `admin-announcement-import/v1`이다. `fields`에는 적용할 기본정보 필드명과 접수처를 바꿀 때 `receptionPlaces`(문서의 목록으로 통째로 교체)를, 일정·첨부에는 `{inputIndex, existingId}`를 넣는다. `existingId: null`은 추가이며 기존 ID는 현재 공고 소속이어야 한다. `correction`은 위 [공급정보 보정](#보정-요청과-미리보기) 요청이다.
-- POST: `{request, confirmationToken}`. 관리자 인증·CSRF·수집 소유권과 공고 잠금 아래 동일 미리보기를 재검증하고 모든 변경과 `CORRECT_FROM_PDF` 이력을 한 트랜잭션으로 저장한다. 원천 비교 스냅샷은 저장 전·후 한 번씩만 계산한다.
+- POST: `{request, confirmationToken}`. 관리자 인증·CSRF를 확인하고, 공고 행과 고른 단지 행을 잠근 뒤 동일 미리보기를 재검증하고 모든 변경과 `CORRECT_FROM_PDF` 이력을 한 트랜잭션으로 저장한다. 수집·정제가 실행 중일 때의 처리는 [공급정보 보정 적용](#적용)과 같다. 원천 비교 스냅샷은 저장 전·후 한 번씩만 계산한다.
 - POST에 `eligibilityPdfSha256`(선택, 64자리 16진수)을 함께 보내면 그 PDF의 최신 성공 추출로 신청자격도 같은 요청에서 반영하고, 응답에 `eligibility`(`published`, `notices`, `error`)를 더한다. 보내지 않으면(JSON 보정 화면) 신청자격을 건드리지 않고 `eligibility`는 null이다. 이미 있는 신청자격 초안은 그 버전으로 다시 만든다.
   - 아직 공개 전인 공고를 공개하는 보정(`publish: true`)은 보정 적용과 신청자격 작성·공개를 한 트랜잭션으로 묶는다. 신청자격을 함께 공개하지 못하면 보정 적용까지 되돌리고 409 `ANNOUNCEMENT_ELIGIBILITY_UNAVAILABLE`과 이유를 돌려준다. 관리자가 확인하고 `publishWithoutEligibility: true`로 같은 요청·확인 토큰을 다시 보내면 신청자격 없이 공고만 공개한다(사용자 결정: "확인 후 신청자격 없이 공개 (추천)"). 공개된 뒤 적용 결과 화면에서 신청자격을 다시 반영할 수 있다. 화면은 공고문 PDF 해시를 얻지 못했으면 보내기 전에 같은 확인을 받는다.
   - 공개하지 않는 보정(공개된 공고의 보정. 화면을 연 사이 자동 공개돼 `publish: true`가 와도 같다. 공개를 요청하지 않은 미확정 공고)은 보정을 먼저 저장하고 신청자격은 이어서 반영한다. 신청자격을 만들지 못해도 보정은 남기고 `eligibility.error`에 이유를 담는다. 미확정 공고면 신청자격은 저장만 한다(`published: false`).
@@ -265,7 +267,7 @@ JEV에는 추출 결과가 모두 맞는지를 한 번에 묻지 않고 판단�
 서버는 공고문 PDF를 트랜잭션과 수집 실행 소유권 밖에서 다시 받아 해시를 비교한다. 소유권은 판정·적용 트랜잭션에만 잡고, 수집이 돌고 있으면 판정을 기록하지 않고 그 주기를 끝낸다.
 기관 서버의 일시 실패와 잠금 대기 초과·교착·직렬화 실패 같은 일시 DB 오류, 소유권 확인 실패는 작업 완료 후 1시간까지 다음 주기에 다시 판정하고 그 뒤에는 보류한다.
 재시도 기간을 확인하는 조회까지 실패하면 결정을 남기지 않고 미룬다.
-판정·적용 트랜잭션은 REPEATABLE_READ다. 판정 중 같은 공고가 바뀌면 직렬화 실패가 나고 다음 주기에 다시 판정한다.
+판정·적용 트랜잭션은 READ COMMITTED이고 공고 행을 잠근 뒤 판정한다. 적용은 단지 행을 잠근 뒤 단지·주택형을 다시 읽고, 판정 중 관리자 보정이 같은 단지를 바꿔 미리보기와 달라졌으면 다음 주기에 다시 판정한다.
 공고 적용 직전 서버는 최신 작업, 첨부 식별자와 PDF 해시, 공고 버전, 단지·주택형 연결을 검사한다.
 정정공고도 원공고처럼 자동 보정·공개한다. 정정공고는 정정 내용을 반영한 공고문을 다시 내므로 그 공고문 PDF로 판정하고, 정정 내역 문서가 따로 붙어도 공고문 종류의 PDF를 골랐으면 넘긴다(사용자 결정: "정정도 자동으로"). 취소공고, 취소 문서가 붙은 공고, 정정 문서가 붙은 원공고는 검수함으로 보낸다.
 요약본을 뺀 공고문 종류 PDF가 둘 이상인 LH 공고는 검수함으로 보낸다("공고문 PDF가 여럿입니다. 고른 공고문에 없는 단지가 있는지 확인하세요."). LH가 단지마다 공고문을 따로 붙인 공고는 고른 PDF 하나에 없는 단지가 빠진 채 공개될 수 있기 때문이다. 두 PDF의 공급표가 같은 공고도 함께 보류된다. SH·GH는 접수결과표까지 모든 첨부가 공고문 종류로 들어와 이 조건으로 막지 않는다.

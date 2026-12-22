@@ -130,11 +130,15 @@ public class SupplyCorrectionService {
     /**
      * 공고 단지 하나의 연결 단지를 관리자가 바꾼다(ADMIN). 그 공고 단지의 주택형도 새 단지로 옮긴다(AnnouncementComplexAdminLinks.relink).
      * 화면이 본 뒤 공급정보나 연결이 바뀌었으면 거절한다. 돌려주는 작업실은 옮긴 연결을 보인다.
+     * 공급정보 보정은 쓰기 소유권 없이 돌므로 보정과 같은 순서(공고, 단지)로 행을 잠근 뒤 비교하고 연결할 주택형을 고른다.
      */
     @Transactional
     public SupplyCorrection.Workspace linkAnnouncementComplex(long id, long announcementComplexId,
             SupplyCorrection.ComplexLinkRequest request, String actor) {
-        var announcement = find(id);
+        var announcement = announcements.findByIdForUpdate(id).orElseThrow(AnnouncementNotFoundException::new);
+        announcement.requireOutOfTrash();
+        // 잠그기만 한다. 없는 단지와 휴지통 단지는 relink가 거절한다.
+        complexes.findByIdForUpdate(request.housingComplexId());
         if (!workspace(id).snapshotToken().equals(request.snapshotToken())) {
             throw new AdminDataStaleException("공급정보가 바뀌었습니다. 최신 값을 다시 불러온 뒤 연결하세요.");
         }

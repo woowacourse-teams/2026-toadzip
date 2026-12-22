@@ -12,6 +12,8 @@ import com.toadzip.backend.eligibility.dto.EligibilityResponses.RuleSet;
 import com.toadzip.backend.eligibility.exception.EligibilityConflictException;
 import com.toadzip.backend.eligibility.service.EligibilityExtractionDraftService;
 import com.toadzip.backend.eligibility.service.EligibilityRuleSetService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -24,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * (자동 공개의 확정과 같은 규칙: {@code PdfPublicationService}). 공개 요청(publish)이 와도 공고가 이미 공개됐으면(화면을 연 사이 자동
  * 공개된 경우) 이 규칙을 따른다. 신청자격을 반영할 PDF 해시가 없는 요청은 신청자격을 건드리지 않는다.
  */
+@Slf4j
 @Service
 public class AnnouncementCorrectionApplyService {
     private final AnnouncementJsonCorrectionService corrections;
@@ -58,6 +61,10 @@ public class AnnouncementCorrectionApplyService {
             return Applied.of(workspace, EligibilityResult.of(create(id, pdfSha256)));
         } catch (EligibilityConflictException rejected) {
             return Applied.of(workspace, EligibilityResult.failed(rejected.getMessage()));
+        } catch (PessimisticLockingFailureException busy) {
+            // 보정은 이미 저장됐다. 그대로 올리면 저장까지 거절된 409로 보인다.
+            log.warn("event=announcement.correction.eligibility_lock_failed announcementId={}", id, busy);
+            return Applied.of(workspace, EligibilityResult.failed("다른 저장과 겹쳐 신청자격을 반영하지 못했습니다. 다시 반영해 주세요."));
         }
     }
 
