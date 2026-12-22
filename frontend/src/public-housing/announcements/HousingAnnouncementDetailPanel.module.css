@@ -175,10 +175,12 @@
   transform: translateY(-50%);
 }
 
+/* 지역이 많아 여러 줄이 되면 글자가 오른쪽 북마크 단추(44px) 밑으로 들어가지 않게 한다. */
 .intro {
   display: grid;
   min-width: 0;
   gap: var(--ds-space-1);
+  padding-inline-end: 44px;
 }
 
 .notificationAction {

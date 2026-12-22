@@ -1,7 +1,7 @@
 import { withCommas } from '../shared/moneyText'
 import type { ExtractedAnnouncement, HousingTypeValue, JsonObject, JsonUpdateInput, JsonWorkspace } from '../announcement-json/api'
 import type { MatchingHousingType } from '../ingest/supplyMatchingApi'
-import { severalComplexes, severalLabel, type AnnouncementComplex, type ComplexResolution, type ComplexResolutions, type LinkedComplex } from '../supply/supplyCorrectionApi'
+import { severalComplexes, severalNames, type AnnouncementComplex, type ComplexResolution, type ComplexResolutions, type LinkedComplex } from '../supply/supplyCorrectionApi'
 import { cellsOf, housingTypeCount, leaseOf, ownCount, toSheetInput, type QuotaKind, type SheetCell, type SheetHousingType, type SheetLeaseTerms, type SheetTarget, type SupplySheet } from '../supply/supplySheet'
 import { cellValues, leaseFields, newKey, setMembersCount, wholeTypeQuota, type LeaseField } from '../supply/sheetEdits'
 import { withoutApplicant } from '../supply/applicationType'
@@ -1127,9 +1127,9 @@ export function pendingChanges(review: Review, workspace?: JsonWorkspace): Pendi
     ...complexGroups(review).flatMap(({ key, name, indexes }) => {
       const choice = review.complexes[key]
       if (indexes.every(index => removedType(review, index))) return []
-      const before = choice.severalFrom ? severalLabel(choice.severalFrom) : choice.chosenFrom
+      const before = choice.severalFrom ? severalNames(choice.severalFrom) : choice.chosenFrom
       if (before == null || !choice.severalFrom && !choice.several && before === choice.housingComplexId || sameComplexes(choice.severalFrom, choice.several)) return []
-      const value = choice.several ? severalLabel(choice.several) : choice.housingComplexId
+      const value = choice.several ? severalNames(choice.several) : choice.housingComplexId
       const extracted = { value, state: 'changed' as const, note: '' }
       const cell: Cell = { path: `complex:${key}`, field: 'housingComplexId', label: '연결 단지', kind: 'text', before,
         ...extracted, extracted, selected: true, edited: true, reviewed: true, mode: 'manual', locked: false, evidence: null }

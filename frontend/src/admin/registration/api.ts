@@ -33,8 +33,9 @@ export type HousingComplexCreateResponse = {
   agencyCode?: string
 }
 
+/** housingComplexId와 supplyRow를 함께 비우면 기본정보만 등록하고 공개하지 않는다. */
 export type AnnouncementCreateRequest = {
-  housingComplexId: number
+  housingComplexId: number | null
   name: string
   rentalType: string
   recruitmentType: string
@@ -53,7 +54,7 @@ export type AnnouncementCreateRequest = {
     expectedMoveInMonth: string | null
     supplyCategory: string
     totalSupplyHouseholdCount: number
-  }
+  } | null
 }
 
 /** 인터넷 접수처는 연락처가 없을 수 있다. guidance는 그 접수처의 안내 한 줄이다. */
@@ -68,8 +69,8 @@ export type ReceptionPlaceCreateRequest = {
 
 export type AnnouncementCreateResponse = {
   announcementId: number
-  supplyRowId: number
-  housingComplexId: number
+  supplyRowId: number | null
+  housingComplexId: number | null
   name: string
 }
 
@@ -204,8 +205,8 @@ function isAnnouncementEnvelope(value: unknown): value is ApiEnvelope<Announceme
     return false
   }
   return typeof value.data.announcementId === 'number'
-    && typeof value.data.supplyRowId === 'number'
-    && typeof value.data.housingComplexId === 'number'
+    && (value.data.supplyRowId === null || typeof value.data.supplyRowId === 'number')
+    && (value.data.housingComplexId === null || typeof value.data.housingComplexId === 'number')
     && typeof value.data.name === 'string'
 }
 

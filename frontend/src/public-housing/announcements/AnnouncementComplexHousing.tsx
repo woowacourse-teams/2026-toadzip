@@ -1,9 +1,10 @@
 import { useId, useState, type MouseEvent } from 'react'
-import type { AnnouncementSupplyTarget, SharedTargetCount } from '../../housing/publicHousing.ts'
+import type { AnnouncementHome, AnnouncementSupplyTarget, SharedTargetCount } from '../../housing/publicHousing.ts'
 import { announcedComplexCount, type HousingAnnouncementSupplyComplexGroup } from './announcementDetailPresentation.ts'
 import { formatHousingArea as formatArea, type AreaUnit } from '../../housing/housingArea'
 import { formatHousingMoney, formatHousingMoneyReadable } from '../../housing/housingMoney'
 import { MISSING_DATA_LABEL } from '../../housing/missingData'
+import { homeName, homeNote } from '../../housing/recruitedHome'
 import { toHttpUrl } from '../../housing/httpUrl.ts'
 import { AreaUnitToggle } from '../detail/AreaUnitToggle'
 import { DetailSection } from '../detail/DetailPrimitives.tsx'
@@ -159,7 +160,8 @@ function ComplexCard({ group, rows, areaUnit, chosen, waitlistOnly, initiallyOpe
         {unavailable ? (
           <p className={styles.unavailable}>‘{chosen}’은(는) 이 단지에 신청할 수 없어요</p>
         ) : (
-          <table className={styles.table} data-waitlist={waitlistOnly || undefined}>
+          <table className={styles.table}
+            data-wide-count={waitlistOnly || rows.some(({ row }) => !row.sharedRecruitment && row.totalSupplyHouseholdCount === null) || undefined}>
             <caption>{group.name} 주택형별 금액</caption>
             <thead>
               <tr>
@@ -173,14 +175,14 @@ function ComplexCard({ group, rows, areaUnit, chosen, waitlistOnly, initiallyOpe
               {rows.map(({ row, targets }) => (
                 <tr key={row.supplyRowId}>
                   <th scope="row">
-                    <b className={styles.area}>{formatArea(exclusiveArea(row), areaUnit)}</b>
+                    <b className={styles.area}>{areaLabel(row, areaUnit)}</b>
                     <span title={housingTypeLabel(row)}>{housingTypeLabel(row)}</span>
                   </th>
                   <td title={row.sharedRecruitment ? '여러 주택형의 공통 모집 · 개별 세대수 미확정' : undefined}>
                     {row.sharedRecruitment ? '공통' : formatCount(row.totalSupplyHouseholdCount, '')}
                   </td>
-                  <MoneyCell targets={targets} field="deposit" />
-                  <MoneyCell targets={targets} field="monthlyRent" />
+                  <MoneyCell values={moneyValues(row, targets, 'deposit')} field="deposit" />
+                  <MoneyCell values={moneyValues(row, targets, 'monthlyRent')} field="monthlyRent" />
                 </tr>
               ))}
             </tbody>
@@ -227,11 +229,18 @@ function ComplexCard({ group, rows, areaUnit, chosen, waitlistOnly, initiallyOpe
   )
 }
 
-function MoneyCell({ targets, field }: {
-  targets: readonly AnnouncementSupplyTarget[]
-  field: 'deposit' | 'monthlyRent'
-}) {
-  const values = targets.map((target) => target[field]).filter(isFiniteNumber)
+type MoneyField = 'deposit' | 'monthlyRent'
+
+/** 그 대상들의 금액. 집마다 금액이 다른 주택형은 대상에 금액이 없고 집의 금액을 모은다. */
+function moneyValues(row: HousingAnnouncementDetailSupplyRow, targets: readonly AnnouncementSupplyTarget[], field: MoneyField) {
+  const ids = new Set(targets.map((target) => target.supplyTargetId))
+  return [...targets.map((target) => target[field]), ...(row.homes ?? []).flatMap((home) => homeLeases(home, ids).map((lease) => lease[field]))]
+    .filter(isFiniteNumber)
+}
+
+const homeLeases = (home: AnnouncementHome, targetIds: ReadonlySet<string>) => home.leases.filter((lease) => targetIds.has(lease.supplyTargetId))
+
+function MoneyCell({ values, field }: { values: readonly number[]; field: MoneyField }) {
   if (values.length === 0) {
     return <td data-missing="true">{MISSING_DATA_LABEL}</td>
   }
@@ -265,14 +274,16 @@ function HousingTypeDetail({ complexName, row, areaUnit, chosen, waitlistOnly, o
   const threeDimensionalUrl = toHttpUrl(row.housingType?.floorPlan3dImageUrl ?? null)
   // 공고가 공급면적을 명시적으로 비운 경우(null)도 '공고문 확인'으로 보이고 단지 기본값으로 채우지 않는다.
   const supplyArea = row.supplyArea === undefined ? row.housingType?.supplyArea ?? null : row.supplyArea
-  const showsSupplyArea = row.supplyArea !== undefined || row.housingType?.supplyArea != null
+  const homes = row.homes ?? []
+  // 집마다 면적이 다른 모집단위에는 공급면적이 하나로 정해지지 않는다.
+  const showsSupplyArea = homes.length === 0 && (row.supplyArea !== undefined || row.housingType?.supplyArea != null)
   const targets = visibleTargets(row)
 
   return (
     <article className={styles.housingType} aria-label={`${complexName} ${name} 주택형`}>
       <header>
         <div>
-          <strong>{formatArea(exclusiveArea(row), areaUnit)} <span>{name} · {row.supplyTypeLabel}</span></strong>
+          <strong>{areaLabel(row, areaUnit)} <span>{name} · {row.supplyTypeLabel}</span></strong>
           <span>{row.sharedRecruitment ? '공통 합계 · 개별 미확정' : countLabel(row.totalSupplyHouseholdCount, waitlistOnly)}</span>
         </div>
         {(twoDimensionalUrl || threeDimensionalUrl) && (
@@ -293,7 +304,8 @@ function HousingTypeDetail({ complexName, row, areaUnit, chosen, waitlistOnly, o
       {row.occupancyExpectedYearMonth && (
         <p className={styles.note}>최초 입주 연월은 원문 기준이며, 이번 모집의 입주 일정과 다를 수 있어요.</p>
       )}
-      {targets.length > 0 && (
+      {homes.length > 0 && <Homes complexName={complexName} row={row} homes={homes} areaUnit={areaUnit} chosen={chosen} />}
+      {homes.length === 0 && targets.length > 0 && (
         <>
         <div className={styles.targetHead} aria-hidden="true"><span>대상</span><span>보증금</span><span>월 임대료</span></div>
         <ul className={styles.targets} aria-label="대상별 공급 조건">
@@ -312,6 +324,58 @@ function HousingTypeDetail({ complexName, row, areaUnit, chosen, waitlistOnly, o
       )}
     </article>
   )
+}
+
+/** 집마다 면적과 금액. 고른 대상이 있으면 그 대상의 금액을, 없으면 가장 낮은 금액을 보인다. */
+function Homes({ complexName, row, homes, areaUnit, chosen }: {
+  complexName: string
+  row: HousingAnnouncementDetailSupplyRow
+  homes: readonly AnnouncementHome[]
+  areaUnit: AreaUnit
+  chosen: string | null
+}) {
+  const buildings = new Map((row.complexes ?? []).map((complex) => [complex.complexId, complex.name]))
+  const targets = chosenTargets(row, chosen)
+  const counts = visibleTargets(row).filter((target) => hasText(target.target) && [target.supplyHouseholdCount, target.waitlistCount].some(isFiniteNumber))
+  return (
+    <>
+      {counts.length > 1 && (
+        <ul className={styles.targets} aria-label="대상별 모집 인원">
+          {counts.map((target) => (
+            <li key={target.supplyTargetId} data-chosen={targetName(target) === chosen || undefined}>
+              <div className={styles.targetMain}>
+                <strong>{targetName(target)}</strong>
+              </div>
+              <TargetMeta target={target} waitlistOnly={false} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <table className={`${styles.table} ${styles.homes}`}>
+        <caption>{complexName} 집별 면적과 금액</caption>
+        <thead>
+          <tr><th scope="col">집</th><th scope="col">보증금</th><th scope="col">월 임대료</th></tr>
+        </thead>
+        <tbody>
+          {homes.map((home) => (
+            <tr key={`${home.complexId}-${home.buildingDong ?? ''}-${home.unitNumber}`}>
+              <th scope="row">
+                <b>{homeName(home)}</b>
+                <span>{formatArea(home.exclusiveArea, areaUnit)}</span>
+                <span>{homeNote(home, buildings.get(home.complexId) ?? null)}</span>
+              </th>
+              <MoneyCell values={homeMoney(home, targets, 'deposit')} field="deposit" />
+              <MoneyCell values={homeMoney(home, targets, 'monthlyRent')} field="monthlyRent" />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  )
+}
+
+function homeMoney(home: AnnouncementHome, targets: readonly AnnouncementSupplyTarget[], field: MoneyField) {
+  return homeLeases(home, new Set(targets.map((target) => target.supplyTargetId))).map((lease) => lease[field]).filter(isFiniteNumber)
 }
 
 function ChevronIcon({ direction }: { direction: 'right' | 'down' | 'up' }) {
@@ -353,6 +417,7 @@ function visibleTargets(row: HousingAnnouncementDetailSupplyRow) {
     [target.target, target.priority].some(hasText)
     || [target.supplyHouseholdCount, target.waitlistCount, target.deposit, target.monthlyRent].some(isFiniteNumber)
     || target.sharedSupplyHouseholdCount != null || target.sharedWaitlistCount != null
+    || (row.homes ?? []).some((home) => home.leases.some((lease) => lease.supplyTargetId === target.supplyTargetId))
   ))
 }
 
@@ -383,6 +448,14 @@ function targetName(target: AnnouncementSupplyTarget) {
 
 function exclusiveArea(row: HousingAnnouncementDetailSupplyRow) {
   return row.exclusiveArea === undefined ? row.housingType?.exclusiveArea ?? null : row.exclusiveArea
+}
+
+/** 집마다 면적이 다르면 가장 작은 면적에 '~'를 붙인다. */
+function areaLabel(row: HousingAnnouncementDetailSupplyRow, unit: AreaUnit) {
+  const homes = (row.homes ?? []).map((home) => home.exclusiveArea).filter(isFiniteNumber)
+  if (homes.length === 0) return formatArea(exclusiveArea(row), unit)
+  const smallest = Math.min(...homes)
+  return `${formatArea(smallest, unit)}${homes.some((area) => area !== smallest) ? '\u2060~' : ''}`
 }
 
 function housingTypeLabel(row: HousingAnnouncementDetailSupplyRow) {

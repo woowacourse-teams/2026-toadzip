@@ -5,6 +5,7 @@ import { labels, rentals } from '../management/fields'
 import { AdminRegistrationApiError, createHousingComplex } from '../registration/api'
 import { rentalTypeOptions } from '../registration/registrationOptions'
 import { type AddressCandidate, type RegisteredComplex, lookupAddresses } from './addressLookupApi'
+import { storedCoordinate } from './storedCoordinate'
 import { type Neighborhood, NeighborhoodPicker } from './NeighborhoodPicker'
 import styles from './PdfCorrection.module.css'
 
@@ -18,8 +19,6 @@ type Props = { index: number; defaultName: string; defaultAddress?: string; defa
   onSelectExisting: (complex: { id: number; name: string }) => void }
 const PNU = /^\d{19}$/
 type RegionCodes = Pick<AddressCandidate, 'legalDongCode' | 'provinceCode' | 'cityCountyDistrictCode'>
-/** 서버는 좌표를 소수 여섯 자리(약 0.1m)까지 받는다. 주소 검색 좌표는 여덟 자리라 맞춰 보낸다. */
-const coordinate = (value: number) => Math.round(value * 1e6) / 1e6
 const rentalLabel = (value: string | null) => rentalTypeOptions.find(option => option.value === value)?.label ?? null
 const fieldLabels: Record<string, string> = { 'address.latitude': '위도', 'address.longitude': '경도', 'address.pnu': 'PNU', 'address.roadAddress': '주소',
   totalHouseholdCount: '전체 세대수', totalParkingCount: '주차대수', name: '단지명', completionDate: '준공일' }
@@ -82,8 +81,8 @@ export function NewComplexRegistration({ linking, onCreatingChange, index, defau
     setManual(candidate.latitude === null || candidate.longitude === null)
     setRegionCodes({ legalDongCode: candidate.legalDongCode, provinceCode: candidate.provinceCode, cityCountyDistrictCode: candidate.cityCountyDistrictCode })
     setValues(current => ({ ...current, address: candidate.roadAddress || candidate.jibunAddress, pnu,
-      latitude: candidate.latitude === null ? '' : String(coordinate(candidate.latitude)),
-      longitude: candidate.longitude === null ? '' : String(coordinate(candidate.longitude)) }))
+      latitude: candidate.latitude === null ? '' : String(storedCoordinate(candidate.latitude)),
+      longitude: candidate.longitude === null ? '' : String(storedCoordinate(candidate.longitude)) }))
     const noCoordinate = candidate.latitude === null || candidate.longitude === null
     setAddressStatus(`${automatic ? '공고문 주소와 같은 주소를 찾아 채웠습니다.' : '고른 주소를 채웠습니다.'}${noCoordinate ? ' 좌표는 검색 결과에 없어 직접 입력해야 합니다.' : ''}`)
     setCandidates(null)
@@ -133,7 +132,7 @@ export function NewComplexRegistration({ linking, onCreatingChange, index, defau
     setBusy(true); onCreatingChange?.(true); setError('')
     try {
       const created = await createHousingComplex({ name: values.name.trim(), rentalType: type, agencyCode,
-        address: { roadAddress: values.address.trim(), pnu: pnu || null, ...codes!, latitude: coordinate(Number(values.latitude)), longitude: coordinate(Number(values.longitude)) },
+        address: { roadAddress: values.address.trim(), pnu: pnu || null, ...codes!, latitude: storedCoordinate(Number(values.latitude)), longitude: storedCoordinate(Number(values.longitude)) },
         totalHouseholdCount: values.households === '' ? null : Number(values.households), totalParkingCount: values.parking === '' ? null : Number(values.parking), completionDate: values.completionDate || null,
         heatingType: null, buildingType: null, corridorType: null, hasElevator: null, overviewImageUrl: null, moveOutCountLastYear: null })
       onCreated({ id: created.housingComplexId, name: created.name })
@@ -177,7 +176,7 @@ export function NewComplexRegistration({ linking, onCreatingChange, index, defau
       <label className={styles.fullWidth}>주소(도로명 또는 지번)<input value={values.address} maxLength={255} onChange={set('address')} /></label>
       <CoordinatePicker key={values.address} region={codes?.legalDongCode} onPick={(latitude, longitude) => {
         lookupRequest.current?.abort(); setSearching(false)
-        setValues(current => ({ ...current, latitude: String(coordinate(latitude)), longitude: String(coordinate(longitude)) }))
+        setValues(current => ({ ...current, latitude: String(storedCoordinate(latitude)), longitude: String(storedCoordinate(longitude)) }))
       }} />
       <label>위도<input value={values.latitude} type="number" step="0.000001" onChange={set('latitude')} /></label>
       <label>경도<input value={values.longitude} type="number" step="0.000001" onChange={set('longitude')} /></label>

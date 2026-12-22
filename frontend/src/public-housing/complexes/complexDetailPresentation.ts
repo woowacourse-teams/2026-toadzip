@@ -61,6 +61,7 @@ export function toHousingComplexDetailData(
       ...announcement,
       publicationTypeLabel: publicationTypeLabel(announcement.publicationType),
     })),
+    ...(detail.currentHomes ? { currentHomes: detail.currentHomes } : {}),
     hasElevator: detail.hasElevator,
     heatingTypeLabel: heatingTypeLabel(detail.heatingType),
     housingTypes: detail.housingTypes,

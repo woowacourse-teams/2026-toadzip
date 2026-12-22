@@ -27,7 +27,8 @@ import styles from './HousingComplexDetailPanel.module.css'
 import { NotificationInterestButton } from '../../notifications/interest/NotificationInterest'
 import { StreetViewEntry } from '../../street-view/StreetViewEntry'
 import type { StreetViewController } from '../../street-view/useStreetView'
-import type { ComplexBasicRentalCondition } from '../../housing/publicHousing'
+import type { ComplexBasicRentalCondition, ComplexCurrentHomes } from '../../housing/publicHousing'
+import { homeName, homeNote } from '../../housing/recruitedHome'
 import {
   formatRentalConditionCollectedDate,
   formatRentalConditionUpdatedDate,
@@ -91,6 +92,8 @@ export interface HousingComplexDetailData {
   readonly overviewImageUrl: string | null
   readonly housingTypes: readonly HousingComplexDetailHousingType[]
   readonly currentAnnouncements: readonly HousingComplexDetailAnnouncement[]
+  /** 주택형이 없는 매입임대 건물에서 지금 모집하는 집. */
+  readonly currentHomes?: readonly ComplexCurrentHomes[]
 }
 
 export interface HousingComplexDetailPanelProps {
@@ -262,6 +265,8 @@ export function HousingComplexDetailPanel({
 
         <BasicInformation detail={detail} />
 
+        {detail.currentHomes && <CurrentHomes detail={detail} current={detail.currentHomes} areaUnit={areaUnit} onToggleAreaUnit={toggleAreaUnit} />}
+
         {selectedHousingType && (
           <>
             <DetailSection appearance="block" title="주택형별 임대조건"
@@ -390,6 +395,56 @@ export function HousingComplexDetailPanel({
         {!preview && <DetailFeedbackLink target={{ resource: 'COMPLEX', id: Number(detail.complexId), name: detail.name }} />}
       </div>
     </aside>
+  )
+}
+
+/** 매입임대 건물에서 지금 모집하는 집. 집마다 면적과 금액이 달라 주택형 표 대신 집마다 보인다. */
+function CurrentHomes({ detail, current, areaUnit, onToggleAreaUnit }: {
+  detail: HousingComplexDetailData
+  current: readonly ComplexCurrentHomes[]
+  areaUnit: AreaUnit
+  onToggleAreaUnit: () => void
+}) {
+  const titles = new Map(detail.currentAnnouncements.map((announcement) => [announcement.announcementId, announcement.title]))
+  return (
+    <DetailSection appearance="block" title="모집 중인 집" actions={<AreaUnitToggle unit={areaUnit} onToggle={onToggleAreaUnit} />}>
+      {current.map(({ announcementId, homes }) => (
+        <div key={announcementId} className={styles.comparison}>
+          {current.length > 1 && <p className={styles.conditionTarget}>{titles.get(announcementId)}</p>}
+          <DetailTable caption={`${titles.get(announcementId) ?? ''} 집별 면적과 금액`} minWidth={340}>
+            <thead>
+              <tr>
+                <th scope="col">집</th>
+                <th scope="col">공급 대상</th>
+                <th scope="col">보증금</th>
+                <th scope="col">월 임대료</th>
+              </tr>
+            </thead>
+            {homes.map((home) => {
+              const leases = home.leases.length > 0 ? home.leases : [null]
+              return (
+                <tbody key={`${home.buildingDong ?? ''}-${home.unitNumber}`}>
+                  {leases.map((lease, index) => (
+                    <tr key={lease?.supplyTargetId ?? index}>
+                      {index === 0 && (
+                        <th scope="rowgroup" rowSpan={leases.length}>
+                          {homeName(home)}
+                          <span className={styles.conditionTarget}>{formatArea(home.exclusiveArea, areaUnit, '-')}</span>
+                          <span className={styles.conditionTarget}>{homeNote(home)}</span>
+                        </th>
+                      )}
+                      <td>{lease?.target ?? '-'}</td>
+                      <td data-numeric data-emphasis={lease?.deposit != null || undefined}><DetailMoney value={lease?.deposit} /></td>
+                      <td data-numeric data-emphasis={lease?.monthlyRent != null || undefined}><DetailMoney value={lease?.monthlyRent} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              )
+            })}
+          </DetailTable>
+        </div>
+      ))}
+    </DetailSection>
   )
 }
 

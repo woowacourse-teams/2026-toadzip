@@ -131,6 +131,19 @@ describe('groupAnnouncementSupplyRows', () => {
       .toEqual([['새솔마을', '101', [], 1], ['마곡지구', null, ['102', '110', '101'], 2]])
     expect(announcedComplexCount(groups)).toBe(3)
   })
+
+  it('집마다 모집하면 건물이 한 곳이어도 공고가 부른 이름(주택군)으로 묶는다', () => {
+    const data = toHousingAnnouncementDetailData(announcementDetail())
+    const home = { complexId: '101', buildingDong: null, unitNumber: '201', unitTypeName: null, exclusiveArea: 20, roomCount: 1,
+      floorLabel: null, elevatorInstalled: null, genderLimit: null, leases: [] }
+    const one = { ...data.supplyRows[0]!, sourceComplexName: '전북완주군', homes: [home] }
+    const other = { ...one, supplyRowId: '500', sourceComplexName: '전북완주군-2' }
+
+    const groups = groupAnnouncementSupplyRows([one, other])
+
+    expect(groups.map(group => [group.name, group.complexId])).toEqual([['전북완주군', '101'], ['전북완주군-2', '101']])
+    expect(announcedComplexCount(groups)).toBe(1)
+  })
 })
 
 function announcementDetail(

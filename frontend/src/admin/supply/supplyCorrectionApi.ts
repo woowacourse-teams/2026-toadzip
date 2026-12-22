@@ -13,8 +13,14 @@ export type AnnouncementComplex = { id: number; name: string; roadAddress: strin
 export type LinkedComplex = { id: number; name: string }
 /** 공고가 이름 하나로 함께 부르는 단지들. 한 곳이거나 잇지 않았으면 없다. */
 export function severalComplexes(complex: Pick<AnnouncementComplex, 'housingComplexes'>) {
-  return complex.housingComplexes && complex.housingComplexes.length > 1 ? complex.housingComplexes : undefined
+  return complex.housingComplexes && complex.housingComplexes.length > 1 ? inNameOrder(complex.housingComplexes) : undefined
 }
+/** 공고의 '1~8, 10~12단지'와 견줘 빠진 단지를 찾을 수 있게 숫자까지 이름 순서로 둔다. */
+export function inNameOrder(complexes: LinkedComplex[]) {
+  return [...complexes].sort((one, other) => one.name.localeCompare(other.name, 'ko', { numeric: true }))
+}
+/** 줄여 부르면 구성 단지만 바뀐 변경이 같은 글로 보이므로, 바뀐 값을 견줄 때는 이름을 모두 적는다. */
+export function severalNames(complexes: LinkedComplex[]) { return complexes.map(complex => complex.name).join(', ') }
 /** 여러 단지를 한 줄로 부르는 말. 이름을 다 늘어놓으면 줄이 길어져 첫 단지와 나머지 수로 줄인다. */
 export function severalLabel(complexes: LinkedComplex[]) { return `${complexes[0].name} 외 ${complexes.length - 1}곳` }
 /**
@@ -26,8 +32,8 @@ export type SupplyWorkspace = { snapshotToken: string; version: number; sheet: S
 /** 공급정보 편집표와 PDF 보정이 함께 보내는 요청. 공급표에서 빠진 개체는 서버가 지운다. */
 export type SupplyCorrectionInput = { operationId: string; snapshotToken: string; reason: string; sourceUrl: string; sourcePage: string | null; sheet: SupplySheetInput }
 /** after는 서버가 저장할 공급표다. 새 개체의 `new:*` 키는 그대로 남는다. */
-/** replacedHousingTypes는 warnings 가운데 저장하면 휴지통으로 옮길 숫자 형명 주택형 안내다(공급표 비교 기록에는 없다). */
-export type SupplyPreview = { confirmationToken: string; before: SupplySheet; after: SupplySheet; warnings: string[]; replacedHousingTypes?: string[] }
+/** replacedHousingTypes는 warnings 가운데 저장하면 휴지통으로 옮길 숫자 형명 주택형 안내, severalComplexLinks는 단지 여러 곳에 잇는 안내다(공급표 비교 기록에는 없다). */
+export type SupplyPreview = { confirmationToken: string; before: SupplySheet; after: SupplySheet; warnings: string[]; replacedHousingTypes?: string[]; severalComplexLinks?: string[] }
 export type SupplyApplied = { changeId: number; alreadyApplied: boolean; workspace: SupplyWorkspace }
 const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 const nullableId = (value: unknown) => value === null || count(value) && value > 0
@@ -112,9 +118,10 @@ export async function previewSupply(id: string, input: SupplyCorrectionInput): P
 }
 export function parseSupplyPreview(value: unknown): SupplyPreview {
   if (!isRecord(value) || typeof value.confirmationToken !== 'string' || !texts(value.warnings)
-    || value.replacedHousingTypes !== undefined && !texts(value.replacedHousingTypes)) invalid()
+    || value.replacedHousingTypes !== undefined && !texts(value.replacedHousingTypes)
+    || value.severalComplexLinks !== undefined && !texts(value.severalComplexLinks)) invalid()
   return { confirmationToken: value.confirmationToken, before: parseSupplySheet(value.before), after: parseSupplySheet(value.after), warnings: value.warnings,
-    replacedHousingTypes: value.replacedHousingTypes ?? [] }
+    replacedHousingTypes: value.replacedHousingTypes ?? [], severalComplexLinks: value.severalComplexLinks ?? [] }
 }
 export async function applySupply(id: string, correction: SupplyCorrectionInput, confirmationToken: string): Promise<SupplyApplied> {
   const value = await requestManagementApi(path(id), 'POST', { correction, confirmationToken })

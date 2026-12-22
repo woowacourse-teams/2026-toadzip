@@ -273,6 +273,17 @@ public class Announcement {
     }
 
     /**
+     * 관리자가 기본정보만 먼저 등록하는 공고. 공급표가 없어 공개하지 않고(확정 대기), 주택목록이나 공고문으로 공급표를 채운 뒤 공개한다.
+     */
+    public static Announcement registerBasics(String sourceAnnouncementIdentifier, AnnouncementBasics basics, Instant now) {
+        Announcement announcement = new Announcement(sourceAnnouncementIdentifier, null, null,
+                AnnouncementPublicationType.ORIGINAL, basics, null, 0, null, null);
+        announcement.lifecycle = AnnouncementLifecycle.CONFIRMED_PENDING;
+        announcement.adminCorrection.reviseBasicInfo(now);
+        return announcement;
+    }
+
+    /**
      * 관리자가 등록한 공고. 등록은 공고 공급표(정본)를 쓰므로 확정·공개 상태로 만든다. 저장 전에 확정해 등록 직후 버전이 0으로 남는다.
      */
     public static Announcement register(String sourceAnnouncementIdentifier, AnnouncementBasics basics, Instant now) {

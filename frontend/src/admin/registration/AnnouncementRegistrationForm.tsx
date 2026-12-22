@@ -2,7 +2,7 @@ import { agencyOptions, rentalTypeOptions } from './registrationOptions'
 import { Link } from 'react-router'
 import { useUnsavedChanges } from '../management/useUnsavedChanges'
 import { labels, maxReceptionPlaces } from '../management/fields'
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   createAnnouncement,
   type AnnouncementCreateRequest,
@@ -49,17 +49,21 @@ export function AnnouncementRegistrationForm({
   const nextReceptionKey = useRef(1)
   useUnsavedChanges(dirty)
   const selectedRental = housingComplex?.rentalType
+  const [rental, setRental] = useState(selectedRental ?? 'HAPPY_HOUSING')
+  useEffect(() => { setRental(selectedRental ?? 'HAPPY_HOUSING') }, [housingComplex?.housingComplexId, selectedRental])
+  // 매입임대는 집이 여러 건물에 흩어져 있어 단지를 고르지 않고 기본정보만 저장한 뒤 주택목록으로 건물과 공급표를 채운다.
+  const basicsOnly = !housingComplex && rental === 'PURCHASED_RENTAL'
   const rentalOptions = selectedRental && !rentalTypeOptions.some(option => option.value === selectedRental)
     ? [{ value: selectedRental, label: labels[selectedRental] ?? selectedRental }, ...rentalTypeOptions] : rentalTypeOptions
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (housingComplex && !isSubmitting && !disabled) {
-      void submit(event.currentTarget, housingComplex.housingComplexId)
+    if ((housingComplex || basicsOnly) && !isSubmitting && !disabled) {
+      void submit(event.currentTarget, housingComplex?.housingComplexId ?? null)
     }
   }
 
-  async function submit(form: HTMLFormElement, housingComplexId: number) {
+  async function submit(form: HTMLFormElement, housingComplexId: number | null) {
     setIsSubmitting(true)
     onSubmittingChange(true)
     setSuccess(null)
@@ -72,6 +76,7 @@ export function AnnouncementRegistrationForm({
       setCreatedId(created.announcementId)
       setDirty(false)
       form.reset()
+      setRental(selectedRental ?? 'HAPPY_HOUSING')
       setReceptions([{ key: nextReceptionKey.current++, method: 'ONLINE' }])
       setSuccess(`${created.name} 공고를 저장했습니다.`)
       onCreated?.(created.announcementId)
@@ -92,7 +97,7 @@ export function AnnouncementRegistrationForm({
         <p className="selected-complex" role="status">
           선택 단지: <strong>{housingComplex.name}</strong> · {housingComplex.roadAddress}
         </p>
-      ) : (
+      ) : basicsOnly ? null : (
         <p className="selected-complex-guide">연결할 단지를 검색하거나 새로 등록해 주세요.</p>
       )}
       <form className="registration-form" onChange={() => setDirty(true)} onSubmit={handleSubmit}>
@@ -106,6 +111,7 @@ export function AnnouncementRegistrationForm({
               errors={fieldErrors}
               label="공급 유형"
               name="rentalType"
+              onChange={event => setRental(event.target.value)}
               options={rentalOptions}
               required
             />
@@ -239,7 +245,7 @@ export function AnnouncementRegistrationForm({
           </button>
         </fieldset>
 
-        <fieldset disabled={isSubmitting || disabled}>
+        {basicsOnly ? null : <fieldset disabled={isSubmitting || disabled}>
           <legend>공급 정보</legend>
           <div className="registration-grid">
             <RegistrationTextField
@@ -290,14 +296,14 @@ export function AnnouncementRegistrationForm({
               type="number"
             />
           </div>
-        </fieldset>
+        </fieldset>}
 
         {success ? <p className="registration-message registration-success" role="status">{success}</p> : null}
         {error ? <RegistrationError fieldErrors={fieldErrors} message={error} /> : null}
         <div className="admin-save-bar">
           <button
             className="registration-submit"
-            disabled={isSubmitting || disabled || !housingComplex}
+            disabled={isSubmitting || disabled || !(housingComplex || basicsOnly)}
             type="submit"
           >
             {isSubmitting ? '공고 저장 중…' : '공고 저장'}
@@ -309,7 +315,7 @@ export function AnnouncementRegistrationForm({
   )
 }
 
-function announcementRequest(formData: FormData, housingComplexId: number, receptionCount: number): AnnouncementCreateRequest {
+function announcementRequest(formData: FormData, housingComplexId: number | null, receptionCount: number): AnnouncementCreateRequest {
   return {
     housingComplexId,
     name: stringValue(formData, 'name'),
@@ -329,7 +335,7 @@ function announcementRequest(formData: FormData, housingComplexId: number, recep
       url: optionalStringValue(formData, `receptionPlaces[${index}].url`),
       guidance: optionalStringValue(formData, `receptionPlaces[${index}].guidance`),
     })),
-    supplyRow: {
+    supplyRow: housingComplexId === null ? null : {
       sourceComplexName: stringValue(formData, 'supplyRow.sourceComplexName'),
       sourceHousingTypeName: stringValue(formData, 'supplyRow.sourceHousingTypeName'),
       supplyPnu: stringValue(formData, 'supplyRow.supplyPnu'),

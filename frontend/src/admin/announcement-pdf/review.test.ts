@@ -875,7 +875,7 @@ describe('이름 하나가 단지 여러 곳을 부르는 공고 단지', () => 
     const chosen = applySeveralComplexes(review, '대구테크노폴리스4', together)
 
     expect(needsComplex(chosen, 0)).toBe(false)
-    expect(pendingChanges(chosen).find(change => change.cell.field === 'housingComplexId')?.cell).toMatchObject({ before: 41, value: '마곡1단지 외 1곳' })
+    expect(pendingChanges(chosen).find(change => change.cell.field === 'housingComplexId')?.cell).toMatchObject({ before: 41, value: '마곡1단지, 마곡2단지' })
     const { sheet } = assembleReview(chosen, workspace, evidence).correction
     expect(sheet.housingTypes.map(type => [type.housingComplexId, type.housingTypeId, type.newHousingType])).toEqual([[null, null, null], [null, null, null], [null, null, null]])
     expect(sheet.complexes).toEqual([{ name: '대구테크노폴리스4', roadAddress: null, totalHouseholdCount: null, housingComplexIds: [41, 42] }])
@@ -903,7 +903,17 @@ describe('이름 하나가 단지 여러 곳을 부르는 공고 단지', () => 
     const { sheet } = assembleReview(moved, workspace, evidence).correction
     expect(sheet.housingTypes.map(type => type.housingComplexId)).toEqual([41, 41, 41])
     expect(sheet.complexes).toBeUndefined()
-    expect(pendingChanges(moved).find(change => change.cell.field === 'housingComplexId')?.cell).toMatchObject({ before: '마곡1단지 외 1곳', value: 41 })
+    expect(pendingChanges(moved).find(change => change.cell.field === 'housingComplexId')?.cell).toMatchObject({ before: '마곡1단지, 마곡2단지', value: 41 })
+  })
+
+  it('첫 단지와 곳 수가 같아도 구성 단지가 바뀌면 바뀌는 값으로 센다', () => {
+    const { workspace, housing, extraction } = daegu()
+    workspace.supply.announcementComplexes[0] = { ...workspace.supply.announcementComplexes[0], housingComplexId: null, housingComplexName: null, housingComplexes: together }
+    workspace.supply.sheet.housingTypes[0] = { ...workspace.supply.sheet.housingTypes[0], housingComplexId: null }
+
+    const swapped = applySeveralComplexes(createReview(extraction, workspace, housing), '대구테크노폴리스4', [together[0], { id: 43, name: '마곡3단지' }])
+
+    expect(pendingChanges(swapped).find(change => change.cell.field === 'housingComplexId')?.cell).toMatchObject({ before: '마곡1단지, 마곡2단지', value: '마곡1단지, 마곡3단지' })
   })
 
   it('최신 공고 값으로 다시 맞춰도 고른 단지들이 남고, 그사이 다른 관리자가 연결을 바꿨으면 최신 연결을 따른다', () => {

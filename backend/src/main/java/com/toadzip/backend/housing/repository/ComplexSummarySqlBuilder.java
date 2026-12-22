@@ -27,25 +27,20 @@ final class ComplexSummarySqlBuilder {
             """ + BOUNDS_PREDICATE + ")\n";
 
     private static final String AREA_RANGE_COLUMNS = """
-                   MIN(housing_type.exclusive_area) AS exclusive_area_min,
-                   MAX(housing_type.exclusive_area) AS exclusive_area_max,
-                   MIN(%1$s) AS deposit_min,
-                   MAX(%1$s) AS deposit_max,
-                   MIN(%2$s) AS monthly_rent_min,
-                   MAX(%2$s) AS monthly_rent_max
-            """.formatted(HousingTypePriceSql.deposit("housing_type", "type_price"),
-                    HousingTypePriceSql.monthlyRent("housing_type", "type_price"));
-
-    private static final String TYPE_PRICE_JOIN = HousingTypePriceSql.join("housing_type", "type_price");
+                   MIN(offer.exclusive_area) AS exclusive_area_min,
+                   MAX(offer.exclusive_area) AS exclusive_area_max,
+                   MIN(offer.deposit) AS deposit_min,
+                   MAX(offer.deposit) AS deposit_max,
+                   MIN(offer.monthly_rent) AS monthly_rent_min,
+                   MAX(offer.monthly_rent) AS monthly_rent_max
+            """;
 
     private static final String AREA_RANGE_QUERY = """
             , area_range AS (
-                SELECT housing_type.housing_complex_id,
-            """ + AREA_RANGE_COLUMNS + """
-                FROM housing_types housing_type
-            """ + TYPE_PRICE_JOIN + """
-                WHERE housing_type.admin_deleted = false
-                GROUP BY housing_type.housing_complex_id
+                SELECT offer.housing_complex_id,
+            """ + AREA_RANGE_COLUMNS + "FROM " + HousingTypePriceSql.OFFERS + """
+                 offer
+                GROUP BY offer.housing_complex_id
             )
             """;
 
@@ -56,10 +51,9 @@ final class ComplexSummarySqlBuilder {
     private static final String MAP_AREA_RANGE_JOIN = """
             LEFT JOIN LATERAL (
                 SELECT
-            """ + AREA_RANGE_COLUMNS + """
-                FROM housing_types housing_type
-            """ + TYPE_PRICE_JOIN + """
-                WHERE housing_type.housing_complex_id = housing_complex.id AND housing_type.admin_deleted = false
+            """ + AREA_RANGE_COLUMNS + "FROM " + HousingTypePriceSql.OFFERS + """
+                 offer
+                WHERE offer.housing_complex_id = housing_complex.id
             ) area_range ON TRUE
             """;
 

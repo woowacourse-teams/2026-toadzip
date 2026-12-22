@@ -12,6 +12,8 @@ import com.toadzip.backend.announcement.dto.response.AnnouncementListItemRespons
 import com.toadzip.backend.announcement.dto.response.AnnouncementListResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
+import com.toadzip.backend.announcement.home.dto.HomeResponse;
+import com.toadzip.backend.announcement.home.repository.RecruitedHomeRepository;
 import com.toadzip.backend.announcement.query.domain.AnnouncementListPhase;
 import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.repository.AnnouncementDeadlineRow;
@@ -57,6 +59,7 @@ public class AnnouncementQueryService {
     private final AnnouncementAttachmentRepository announcementAttachmentRepository;
     private final AnnouncementHousingComplexRepository links;
     private final AnnouncementSupplies supplies;
+    private final RecruitedHomeRepository homes;
     private final AnnouncementResponseMapper announcementResponseMapper;
     private final AnnouncementCursorCodec announcementCursorCodec;
     private final Clock clock;
@@ -71,6 +74,7 @@ public class AnnouncementQueryService {
             AnnouncementAttachmentRepository announcementAttachmentRepository,
             AnnouncementHousingComplexRepository links,
             AnnouncementSupplies supplies,
+            RecruitedHomeRepository homes,
             AnnouncementResponseMapper announcementResponseMapper,
             AnnouncementCursorCodec announcementCursorCodec,
             Clock clock,
@@ -84,6 +88,7 @@ public class AnnouncementQueryService {
         this.announcementAttachmentRepository = announcementAttachmentRepository;
         this.links = links;
         this.supplies = supplies;
+        this.homes = homes;
         this.announcementResponseMapper = announcementResponseMapper;
         this.announcementCursorCodec = announcementCursorCodec;
         this.clock = clock;
@@ -179,6 +184,8 @@ public class AnnouncementQueryService {
                 schedules,
                 attachments,
                 supplies.read(announcement),
+                homes.findAllByAnnouncementId(announcementId).stream().collect(Collectors.groupingBy(
+                        home -> home.getSupplyRow().getId(), Collectors.mapping(HomeResponse::from, Collectors.toList()))),
                 linkedComplexes(announcementIds).getOrDefault(announcement.getId(), List.of()),
                 applicationScheduleRepository.findAllByAnnouncementIdIn(announcementIds),
                 progressRepository.findAll(announcementIds, today).get(announcement.getId())

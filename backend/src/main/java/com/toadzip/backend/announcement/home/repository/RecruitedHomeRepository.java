@@ -1,0 +1,44 @@
+package com.toadzip.backend.announcement.home.repository;
+
+import com.toadzip.backend.announcement.home.domain.RecruitedHome;
+import java.util.Collection;
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface RecruitedHomeRepository extends JpaRepository<RecruitedHome, Long> {
+
+    /** 공고의 집을 주택목록 순서로 읽는다. 금액과 건물도 함께 읽는다. */
+    @Query("""
+            SELECT DISTINCT home
+            FROM RecruitedHome home
+            JOIN FETCH home.building
+            LEFT JOIN FETCH home.leases lease
+            LEFT JOIN FETCH lease.cell cell
+            LEFT JOIN FETCH cell.target
+            WHERE home.announcement.id = :announcementId
+            ORDER BY home.displayOrder ASC, home.id ASC
+            """)
+    List<RecruitedHome> findAllByAnnouncementId(@Param("announcementId") long announcementId);
+
+    /** 한 건물에서 주어진 공고들이 모집하는 집을 공고마다 주택목록 순서로 읽는다. */
+    @Query("""
+            SELECT DISTINCT home
+            FROM RecruitedHome home
+            JOIN FETCH home.building
+            LEFT JOIN FETCH home.leases lease
+            LEFT JOIN FETCH lease.cell cell
+            LEFT JOIN FETCH cell.target
+            WHERE home.building.id = :complexId AND home.announcement.id IN :announcementIds
+            ORDER BY home.displayOrder ASC, home.id ASC
+            """)
+    List<RecruitedHome> findAllByBuildingAndAnnouncements(@Param("complexId") long complexId,
+            @Param("announcementIds") Collection<Long> announcementIds);
+
+    /** 금액은 외래키가 함께 지운다. 새 목록을 넣기 전에 DB에서 먼저 지워 같은 집의 유일 제약에 걸리지 않게 한다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "DELETE FROM recruited_homes WHERE announcement_id = :announcementId", nativeQuery = true)
+    int deleteAllByAnnouncementId(@Param("announcementId") long announcementId);
+}

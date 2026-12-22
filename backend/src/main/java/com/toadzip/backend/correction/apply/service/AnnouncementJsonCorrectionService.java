@@ -2,10 +2,7 @@ package com.toadzip.backend.correction.apply.service;
 
 import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment;
 import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttachmentRepository;
-import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
-import com.toadzip.backend.announcement.complex.repository.AnnouncementHousingComplexRepository;
 import com.toadzip.backend.announcement.domain.Announcement;
-import com.toadzip.backend.announcement.domain.AnnouncementPublished;
 import com.toadzip.backend.announcement.dto.request.AdminAnnouncementUpdateRequest;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.registration.dto.AdminAnnouncementImportRequest;
@@ -16,6 +13,7 @@ import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.repository.AnnouncementScheduleRepository;
 import com.toadzip.backend.announcement.service.AdminAnnouncementManagementService;
+import com.toadzip.backend.announcement.service.AnnouncementPublishing;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import com.toadzip.backend.correction.apply.domain.CorrectionSelections;
 import com.toadzip.backend.correction.apply.domain.CorrectionSelections.ItemChange;
@@ -42,7 +40,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -66,8 +63,7 @@ public class AnnouncementJsonCorrectionService {
     private final AdminAnnouncementImportJson importJson;
     private final ObjectMapper json;
     private final Validator validator;
-    private final ApplicationEventPublisher events;
-    private final AnnouncementHousingComplexRepository links;
+    private final AnnouncementPublishing publishing;
     private final HousingComplexRepository complexes;
     private final AnnouncementComplexNames complexNames;
     private final Clock clock;
@@ -114,7 +110,7 @@ public class AnnouncementJsonCorrectionService {
         writeEvents(announcement, plan.preview().schedules());
         writeAttachments(announcement, plan.preview().attachments());
         if (plan.preview().publishes()) {
-            publish(announcement);
+            publishing.publish(announcement);
         }
         announcements.flush();
         var after = workspace(id);
@@ -230,17 +226,6 @@ public class AnnouncementJsonCorrectionService {
             throw new AdminDataInvalidException(errors.stream().map(error -> error.getPropertyPath() + ": "
                     + error.getMessage()).sorted().collect(Collectors.joining(" / ")));
         }
-    }
-
-    /**
-     * 공개와 새 공고 알림 적재는 여기서만 함께 일어난다. 공고가 적용한 결과로 공개 조건을 다시 확인하므로 미리보기와 어긋나면 409로
-     * 거절되고 아무것도 저장하지 않는다.
-     */
-    private void publish(Announcement announcement) {
-        var linked = links.findAllByAnnouncementId(announcement.getId()).stream()
-                .map(AnnouncementHousingComplex::getHousingComplex).toList();
-        announcement.publish(linked);
-        events.publishEvent(new AnnouncementPublished(announcement));
     }
 
     private void writeEvents(Announcement announcement, List<ItemChange<ScheduleRequest>> planned) {

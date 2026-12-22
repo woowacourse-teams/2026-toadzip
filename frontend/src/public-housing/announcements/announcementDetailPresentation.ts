@@ -84,7 +84,9 @@ export function groupAnnouncementSupplyRows(
       address: complex?.address ?? null,
       complexId: complex?.complexId ?? null,
       key,
-      name: complex?.name
+      // 집마다 모집하는 공고는 신청자가 공고에 적힌 이름(주택군)으로 신청하므로 건물이 한 곳이어도 그 이름을 보인다.
+      name: (first.homes?.length ? first.sourceComplexName : null)
+        ?? complex?.name
         ?? first.sourceComplexName
         ?? MISSING_DATA_LABEL,
       overviewImageUrl: complex?.overviewImageUrl ?? null,
@@ -150,6 +152,7 @@ function toSupplyRow(
     ...(row.corrected !== undefined ? { corrected: row.corrected } : {}),
     ...('exclusiveArea' in row ? { exclusiveArea: row.exclusiveArea, supplyArea: row.supplyArea } : {}),
     ...(row.sharedRecruitment ? { sharedRecruitment: row.sharedRecruitment } : {}),
+    ...(row.homes ? { homes: row.homes } : {}),
     complex: row.complex,
     ...(row.complexes ? { complexes: row.complexes } : {}),
     housingType: row.housingType,
@@ -166,7 +169,7 @@ function toSupplyRow(
 
 function supplyComplexKey(row: HousingAnnouncementDetailSupplyRow) {
   if (row.complex) {
-    return `complex:${row.complex.complexId}`
+    return row.homes?.length ? `complex:${row.complex.complexId}:${row.sourceComplexName ?? ''}` : `complex:${row.complex.complexId}`
   }
   return `source:${row.sourceComplexName ?? 'unknown'}`
 }

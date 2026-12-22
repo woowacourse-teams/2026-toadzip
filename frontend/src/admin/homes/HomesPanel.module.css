@@ -1,0 +1,29 @@
+.panel { display: grid; gap: 12px; }
+.panel p { margin: 0; }
+.file { position: relative; cursor: pointer; }
+.file:focus-within { outline: 2px solid var(--ds-color-action); outline-offset: 2px; }
+.file[data-disabled] { opacity: .5; cursor: default; }
+/* 관리자 공통 label은 세로 배치라, 고르는 칸과 글자를 한 줄에 두려고 section.panel로 먼저 적용되게 한다. */
+section.panel fieldset { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+section.panel fieldset label, section.panel .publish { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; }
+.attach, .columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 24px; }
+section.panel .attach > label { display: grid; gap: 4px; }
+.buildings { margin: 0; padding: 0; list-style: none; }
+.buildings li {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 24px; align-items: center;
+  padding: 12px 0; border-top: 1px solid var(--ds-color-divider);
+}
+.buildings li > div:first-child { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.buildings small { color: var(--ds-color-label); font-size: var(--admin-text-meta); }
+.place { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.choices { display: grid; gap: 12px; }
+.choices :global(.admin-inline) { align-items: flex-end; }
+.choices :global(.admin-inline) > label { flex: 1; min-width: 160px; }
+.choices :global(.admin-inline) > small { flex-basis: 100%; }
+.choices :global(.complex-picker) { margin: 0; }
+.choices > button { justify-self: start; height: auto; padding-block: 6px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+/* 저장 막대가 상세 본문의 안쪽 여백까지만 차지하게 한다. */
+section.panel > :global(.admin-save-bar) { margin-inline: -20px; padding-inline: 20px; }
+@container (max-width: 720px) {
+  .buildings li { grid-template-columns: minmax(0, 1fr); }
+}

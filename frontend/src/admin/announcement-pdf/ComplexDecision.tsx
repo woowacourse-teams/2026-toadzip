@@ -5,7 +5,7 @@ import type { JsonWorkspace } from '../announcement-json/api'
 import { AdminIcon } from '../shared/AdminIcon'
 import { ComplexPicker } from '../management/ComplexPicker'
 import { SeveralComplexPicker } from '../management/SeveralComplexPicker'
-import { complexFacts, complexRentalOf } from '../management/fields'
+import { complexFacts, complexRentalOf, complexSearchRentalOf } from '../management/fields'
 import { applyComplexLink, applySeveralComplexes, loadComplexLink } from './complexLookup'
 import { complexFor, complexGroups, needsComplex, removalDeletes, removedType, resolutionOf, setTypesRemoved, type Review } from './review'
 import { NewComplexRegistration } from './NewComplexRegistration'
@@ -166,7 +166,7 @@ export function ComplexSearch({ review, workspace, groupKey, index, rentalType, 
   const overviews = review.extraction.complexes
   const overview = (resolution?.address ? overviews.find(item => item.address === resolution.address) : undefined)
     ?? overviews.find(item => item.name === groupKey) ?? (!groupKey && overviews.length === 1 ? overviews[0] : undefined)
-  const agency = resolution?.agencyComplex, complexRental = complexRentalOf(rentalType)
+  const agency = resolution?.agencyComplex, searchRental = complexSearchRentalOf(rentalType)
   const address = resolution?.address ?? overview?.address ?? agency?.roadAddress ?? null
   const candidates = resolution && (decidedId == null || resolution.outcome !== 'LINKED') ? resolution.candidates : []
 
@@ -184,7 +184,7 @@ export function ComplexSearch({ review, workspace, groupKey, index, rentalType, 
         </div>
         {!registrationOpen && <span>{address ?? (decidedId != null ? '' : '주소 미확인')}</span>}
       </div>
-      {severalOpen && <SeveralComplexPicker initial={several} initialQuery={groupKey} rental={complexRental} disabled={busy} onConfirm={onSeveral!} />}
+      {severalOpen && <SeveralComplexPicker initial={several} initialQuery={groupKey} rental={searchRental} disabled={busy} onConfirm={onSeveral!} />}
       {!registrationOpen && !severalOpen && candidates.length > 0 && <div className={styles.pending} data-tone="info" role="group" aria-label="단지 찾기 후보">
         <p><strong>단지 찾기 후보</strong> · 하나를 고르세요</p>
         <ul className={styles.existingComplexes}>{candidates.map(item => <li key={item.housingComplexId}>
@@ -194,7 +194,7 @@ export function ComplexSearch({ review, workspace, groupKey, index, rentalType, 
             : <Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => select(item.housingComplexId, item.name)}>{`${item.name}에 연결`}</Button>}</li>)}</ul>
       </div>}
       <div hidden={registrationOpen || severalOpen}>
-        <ComplexPicker hasCandidates={candidates.length > 0} disabled={busy} rental={complexRental} initialQuery={groupKey || resolution?.name || ''}
+        <ComplexPicker hasCandidates={candidates.length > 0} disabled={busy} rental={searchRental} initialQuery={groupKey || resolution?.name || ''}
           onSelect={item => select(item.id, item.name)}
           onInitialResults={items => { if (!items.length && !candidates.length && decidedId == null) setMode(current => current ?? 'register') }} />
       </div>
@@ -203,7 +203,7 @@ export function ComplexSearch({ review, workspace, groupKey, index, rentalType, 
         {index === review.rows.length && <p className={styles.hint}>새 단지는 즉시 등록됩니다. 단지 추가를 취소해도 등록한 단지는 남습니다.</p>}
         <NewComplexRegistration linking={linking} onCreatingChange={setCreating} index={index} defaultName={agency?.name ?? (resolution?.name || groupKey || overview?.name || '')} defaultAddress={address ?? ''}
           defaultHouseholds={resolution?.totalHouseholdCount ?? overview?.totalHouseholdCount ?? null} defaultParking={overview?.parkingCount ?? null}
-          rentalType={complexRental} agencyCode={String(workspace.detail.data.agencyCode ?? '')} onCreated={onCreated}
+          rentalType={complexRentalOf(rentalType)} agencyCode={String(workspace.detail.data.agencyCode ?? '')} onCreated={onCreated}
           onSelectExisting={complex => select(complex.id, complex.name)} />
       </div>}
   </>

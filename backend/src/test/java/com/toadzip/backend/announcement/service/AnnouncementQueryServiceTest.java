@@ -40,6 +40,7 @@ import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
+import com.toadzip.backend.announcement.home.repository.RecruitedHomeRepository;
 import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.repository.AnnouncementDeadlineRow;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
@@ -164,6 +165,7 @@ class AnnouncementQueryServiceTest {
                 announcementAttachmentRepository,
                 links,
                 supplies,
+                mock(RecruitedHomeRepository.class),
                 new AnnouncementResponseMapper(regionCodeResolver),
                 announcementCursorCodec,
                 fixedClock(),
@@ -1148,6 +1150,7 @@ class AnnouncementQueryServiceTest {
                 mock(AnnouncementAttachmentRepository.class),
                 mock(AnnouncementHousingComplexRepository.class),
                 mock(AnnouncementSupplies.class),
+                mock(RecruitedHomeRepository.class),
                 announcementResponseMapper,
                 new AnnouncementCursorCodec(),
                 fixedClock(),

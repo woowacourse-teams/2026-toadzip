@@ -1,6 +1,7 @@
 package com.toadzip.backend.announcement.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.toadzip.backend.announcement.home.dto.HomeResponse;
 import com.toadzip.backend.announcement.supply.domain.SupplyType;
 import java.math.BigDecimal;
 import java.time.YearMonth;
@@ -26,12 +27,16 @@ public record SupplyRowResponse(
         // 화면 표시 이름: 공고 공급표의 신청형 이름
         String displayHousingTypeName,
         // 이 행이 모집하는 단지 전부. SH 지구처럼 여러 곳이면 모집수와 금액은 이 단지들을 합친 것이다.
-        List<SupplyComplexResponse> complexes
+        List<SupplyComplexResponse> complexes,
+        // 이 행으로 모집하는 집들. 집마다 면적과 금액이 다른 공고(매입임대)에만 있고, 그때 행의 면적과 금액은 비어 있다.
+        @JsonInclude(JsonInclude.Include.NON_EMPTY)
+        List<HomeResponse> homes
 ) {
 
     public SupplyRowResponse {
         targets = List.copyOf(targets);
         complexes = List.copyOf(complexes);
+        homes = List.copyOf(homes);
     }
 
     public record SharedRecruitment(long id, Integer householdCount) { }
@@ -41,6 +46,6 @@ public record SupplyRowResponse(
             SupplyType supplyType, Integer totalSupplyHouseholdCount, List<SupplyTargetResponse> targets) {
         this(supplyRowId, sourceComplexName, sourceHousingTypeName, complex, housingType, occupancyExpectedYearMonth,
                 supplyType, totalSupplyHouseholdCount, targets, null, null, null, false, sourceHousingTypeName,
-                complex == null ? List.of() : List.of(complex));
+                complex == null ? List.of() : List.of(complex), List.of());
     }
 }

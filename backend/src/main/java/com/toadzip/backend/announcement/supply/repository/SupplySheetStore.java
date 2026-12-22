@@ -17,6 +17,7 @@ import com.toadzip.backend.housing.domain.HousingType;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -46,7 +47,10 @@ import org.springframework.stereotype.Component;
  * <p>JDBC로 쓰므로 같은 영속성 컨텍스트에 이미 읽어 둔 공급표 엔티티(공급대상·칸·묶음·임대조건)는 낡는다. 쓴 뒤 공급표를 다시 읽으려면 영속성 컨텍스트를 비우고 읽는다.
  *
  * <p>공급표를 쓰면 공고의 정본이 확정된다({@link Announcement#confirmSupply}). 공개·관리 조회는 확정한 공고에서만 이 공급표를 읽는다.
- * 공급표를 쓰는 곳은 관리자 등록·JSON 등록·작업실·PDF 보정 적용이고, 정제는 쓰지 않는다.
+ * 공급표를 쓰는 곳은 관리자 등록·JSON 등록·작업실·PDF 보정 적용·주택목록 저장이고, 정제는 쓰지 않는다.
+ *
+ * <p>주택목록(recruited_homes)이 있는 주택형은 면적과 금액의 원본이 집이다. 집이 있는 주택형과 집의 금액이 있는 공급대상은 지우지 않고, 그
+ * 주택형에 주택타입이나 임대조건을 붙이거나 공고 단지를 옮기는 공급표도 거절한다.
  *
  * <p>{@code @Repository}의 예외 변환을 받지 않게 {@code @Component}로 둔다. 다른 공고의 공급행 거부는 IllegalArgumentException 그대로 전한다.
  */
@@ -79,8 +83,11 @@ public class SupplySheetStore {
                 WHERE st.announcement_id = ?
                   AND NOT EXISTS (SELECT 1 FROM supply_row_targets c WHERE c.supply_target_id = st.id)
                 """).param(announcementId).update();
+        requireNoHomes("SELECT count(*) FROM recruited_homes WHERE supply_row_id = ANY (:ids)",
+                rows.stale().stream().map(SupplyRow::getId).toList());
         rows.stale().forEach(entities::remove);
         entities.flush();
+        requireHomesOwnValues(announcementId);
         return new Saved(rows.ids(), targetIds, cellIds);
     }
 
@@ -222,8 +229,37 @@ public class SupplySheetStore {
             Place place = new Place(rowIds.get(cell.housingTypeKey()), targetIds.get(cell.targetKey()));
             ids.put(cell.key(), keepOrInsert(stored.remove(place), place, cell.displayOrder()));
         }
+        requireNoHomes("SELECT count(*) FROM recruited_home_leases WHERE supply_row_target_id = ANY (:ids)",
+                stored.values());
         stored.values().forEach(id -> jdbc.sql("DELETE FROM supply_row_targets WHERE id = ?").param(id).update());
         return ids;
+    }
+
+    private void requireNoHomes(String count, Collection<Long> removedIds) {
+        if (!removedIds.isEmpty() && jdbc.sql(count).param("ids", removedIds.toArray(Long[]::new)).query(Long.class).single() > 0) {
+            throw new AdminDataInvalidException("주택목록의 집이 있는 주택형과 공급대상은 지울 수 없습니다. 주택목록을 먼저 지우거나 다시 올려 주세요.");
+        }
+    }
+
+    /** 집이 있는 주택형은 주택타입·임대조건을 갖지 않고, 그 공고 단지는 집이 있는 건물을 가리킨다. */
+    private void requireHomesOwnValues(long announcementId) {
+        jdbc.sql("""
+                SELECT supply_row.housing_type_name
+                FROM recruited_homes home
+                JOIN supply_rows supply_row ON supply_row.id = home.supply_row_id
+                WHERE home.announcement_id = :announcement
+                  AND (supply_row.housing_type_id IS NOT NULL
+                      OR EXISTS (SELECT 1 FROM supply_row_targets cell
+                          JOIN lease_term_members member ON member.supply_row_target_id = cell.id
+                          WHERE cell.supply_row_id = supply_row.id)
+                      OR NOT EXISTS (SELECT 1 FROM announcement_complex_links link
+                          WHERE link.announcement_complex_id = supply_row.announcement_complex_id
+                            AND link.housing_complex_id = home.housing_complex_id))
+                LIMIT 1
+                """).param("announcement", announcementId).query(String.class).optional().ifPresent(name -> {
+                    throw new AdminDataInvalidException(name
+                            + ": 주택목록이 있는 주택형은 집마다 면적과 금액이 있습니다. 주택타입·금액·단지를 바꾸려면 주택목록을 다시 올려 주세요.");
+                });
     }
 
     private long keepOrInsert(Long storedId, Place place, int displayOrder) {

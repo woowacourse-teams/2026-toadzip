@@ -13,6 +13,8 @@ export const RENTAL_TYPE_OPTIONS = [
   ['PUBLIC_RENTAL_50Y', '50년 공공임대'],
   ['INTEGRATED_PUBLIC_RENTAL', '통합공공임대'],
   ['REDEVELOPMENT_RENTAL', '재개발임대'],
+  ['LONG_TERM_JEONSE', '장기전세'],
+  ['PURCHASED_RENTAL', '매입임대'],
   ['ETC', '기타'],
 ] as const satisfies readonly (readonly [RentalTypeFilter, string])[]
 

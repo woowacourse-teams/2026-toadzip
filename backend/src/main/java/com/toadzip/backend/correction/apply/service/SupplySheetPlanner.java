@@ -51,7 +51,7 @@ class SupplySheetPlanner {
         rules.checkNewTypes(after.housingTypes(), typesIncludingTrash(after.housingTypes()));
         // 결과는 버린다. 공급표 쓰기(SupplySheetDraft.of)가 하는 칸·묶음·임대조건 참조 검증을 미리보기에서도 돌려 적용 때 거절될 입력을 먼저 막는다.
         new SupplySheetPlan(before, after, sheet.housingTypeKeys(), sheet.targetAdminModified(), List.of(), List.of(),
-                List.of(), List.of(), Map.of(), List.of(), false).draft(Map.of(), Map.of());
+                List.of(), List.of(), List.of(), Map.of(), List.of(), false).draft(Map.of(), Map.of());
         var severalLinks = adminLinks.planSeveral(announcement, input.complexes());
         boolean changed = !severalLinks.isEmpty() || !canonical(before).equals(canonical(after));
         // 접수 일정 단지는 공급표가 바뀔 때만 본다(바뀌지 않으면 연결을 지우는 단지가 없다).
@@ -61,11 +61,12 @@ class SupplySheetPlanner {
                 SupplySheetRules.touchedIds(before, after));
         rules.checkOneComplexPerAnnouncementComplex(after.housingTypes(), links);
         warnings.addAll(adminLinks.warnings(links));
-        warnings.addAll(adminLinks.severalWarnings(severalLinks));
+        var severalWarnings = adminLinks.severalWarnings(severalLinks);
+        warnings.addAll(severalWarnings);
         var replaced = changed ? replacedNumberOnlyTypes.warnings(announcement.getId(), after) : List.<String>of();
         warnings.addAll(replaced);
-        return new SupplySheetPlan(before, after, sheet.housingTypeKeys(), sheet.targetAdminModified(), warnings, replaced, links,
-                severalLinks, sheet.severalComplexIds(), rules.candidates(after), changed);
+        return new SupplySheetPlan(before, after, sheet.housingTypeKeys(), sheet.targetAdminModified(), warnings, replaced,
+                severalWarnings, links, severalLinks, sheet.severalComplexIds(), rules.candidates(after), changed);
     }
 
     /**

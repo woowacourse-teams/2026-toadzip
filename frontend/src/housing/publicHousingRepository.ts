@@ -39,6 +39,8 @@ export type RentalTypeFilter =
   | 'PUBLIC_RENTAL_50Y'
   | 'INTEGRATED_PUBLIC_RENTAL'
   | 'REDEVELOPMENT_RENTAL'
+  | 'LONG_TERM_JEONSE'
+  | 'PURCHASED_RENTAL'
   | 'ETC'
 
 export type ApplicationStatusFilter =

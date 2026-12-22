@@ -26,7 +26,7 @@ class AnnouncementSupplyTypeMigrationTest {
     private DataSource dataSource;
 
     @Test
-    void 공고_공급유형_제약은_장기전세를_포함한_모든_공급유형과_옛_한글_값을_허용한다() throws Exception {
+    void 공고_공급유형_제약은_장기전세와_매입임대를_포함한_모든_공급유형과_옛_한글_값을_허용한다() throws Exception {
         try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
             statement.execute("CREATE SCHEMA announcement_supply_type_migration_test");
             statement.execute("SET search_path TO announcement_supply_type_migration_test");
@@ -41,6 +41,8 @@ class AnnouncementSupplyTypeMigrationTest {
 
                 ScriptUtils.executeSqlScript(connection, new ClassPathResource(
                         "db/migration/V20261107_03__announcement_long_term_jeonse_supply_type.sql"));
+                ScriptUtils.executeSqlScript(connection, new ClassPathResource(
+                        "db/migration/V20261223_02__announcement_purchased_rental_supply_type.sql"));
 
                 for (RentalType type : RentalType.values()) {
                     for (String value : type.storedValues()) {

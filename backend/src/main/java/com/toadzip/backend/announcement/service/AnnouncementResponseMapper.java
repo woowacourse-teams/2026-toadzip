@@ -17,6 +17,7 @@ import com.toadzip.backend.announcement.dto.response.ReceptionPlaceResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyComplexResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
+import com.toadzip.backend.announcement.home.dto.HomeResponse;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationProgress;
@@ -25,8 +26,8 @@ import com.toadzip.backend.announcement.supply.domain.ApplicantLabels;
 import com.toadzip.backend.announcement.supply.domain.LeaseTerms;
 import com.toadzip.backend.announcement.supply.domain.SupplyQuota;
 import com.toadzip.backend.announcement.supply.domain.SupplySheet;
-import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies.AnnouncementSupply;
+import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
@@ -84,12 +85,13 @@ final class AnnouncementResponseMapper {
             List<AnnouncementSchedule> schedules,
             List<AnnouncementAttachment> attachments,
             AnnouncementSupply supply,
+            Map<Long, List<HomeResponse>> homesByRow,
             List<HousingComplex> linkedComplexes,
             List<AnnouncementApplicationSchedule> applicationSchedules,
             ApplicationProgress progress
     ) {
         ListAggregate aggregate = aggregate(linkedComplexes, supply.sheet());
-        SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), announcement.getSupplyType());
+        SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), homesByRow, announcement.getSupplyType());
         return new AnnouncementDetailResponse(
                 announcement.getId(),
                 announcement.getStatus(),
@@ -231,7 +233,8 @@ final class AnnouncementResponseMapper {
         );
     }
 
-    private SupplyComposition composeSupplyRows(SupplySheet sheet, RentalType supplyType) {
+    private SupplyComposition composeSupplyRows(SupplySheet sheet, Map<Long, List<HomeResponse>> homesByRow,
+            RentalType supplyType) {
         List<SupplyRowResponse> responses = new ArrayList<>();
         Set<String> targets = new LinkedHashSet<>();
         for (SupplySheet.Row row : sheet.rows()) {
@@ -242,7 +245,7 @@ final class AnnouncementResponseMapper {
             List<SupplyTargetResponse> targetResponses = cells.stream()
                     .map(cell -> supplyTargetResponse(cell, sheet))
                     .toList();
-            responses.add(supplyRowResponse(row, sheet, targetResponses));
+            responses.add(supplyRowResponse(row, sheet, targetResponses, homesByRow.getOrDefault(row.id(), List.of())));
             cells.stream().filter(cell -> !cell.everyone()).map(SupplySheet.Cell::label).forEach(targets::add);
         }
         if (targets.isEmpty()) {
@@ -292,7 +295,8 @@ final class AnnouncementResponseMapper {
     private SupplyRowResponse supplyRowResponse(
             SupplySheet.Row row,
             SupplySheet sheet,
-            List<SupplyTargetResponse> targetResponses
+            List<SupplyTargetResponse> targetResponses,
+            List<HomeResponse> homes
     ) {
         return new SupplyRowResponse(
                 row.id(),
@@ -308,7 +312,8 @@ final class AnnouncementResponseMapper {
                         .map(quota -> new SupplyRowResponse.SharedRecruitment(quota.id(), quota.count()))
                         .orElse(null),
                 row.exclusiveArea(), row.supplyArea(), row.adminModified(), row.displayTypeName(),
-                row.complexes().stream().map(this::supplyComplexResponse).toList()
+                row.complexes().stream().map(this::supplyComplexResponse).toList(),
+                homes
         );
     }
 

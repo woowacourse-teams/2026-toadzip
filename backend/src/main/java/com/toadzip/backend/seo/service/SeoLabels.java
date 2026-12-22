@@ -44,6 +44,8 @@ final class SeoLabels {
         labels.put("PUBLIC_RENTAL_50Y", "50년 공공임대");
         labels.put("INTEGRATED_PUBLIC_RENTAL", "통합공공임대");
         labels.put("REDEVELOPMENT_RENTAL", "재개발임대");
+        labels.put("LONG_TERM_JEONSE", "장기전세");
+        labels.put("PURCHASED_RENTAL", "매입임대");
         labels.put("ETC", "기타");
         return Collections.unmodifiableMap(labels);
     }

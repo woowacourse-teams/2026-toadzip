@@ -29,6 +29,7 @@ import { AnnouncementStatusBadge } from '../../design-system/components/Announce
 import { ApplicationScheduleGroups } from './ApplicationScheduleGroups'
 import type {
   AnnouncementApplicationSchedule,
+  AnnouncementHome,
   AnnouncementHousingType,
   AnnouncementSupplyComplex,
   AnnouncementSupplyTarget,
@@ -68,6 +69,7 @@ export interface HousingAnnouncementDetailSchedule {
 }
 
 export interface HousingAnnouncementDetailSupplyRow {
+  readonly homes?: readonly AnnouncementHome[]
   readonly exclusiveArea?: number | null
   readonly supplyArea?: number | null
   readonly corrected?: boolean
@@ -423,7 +425,7 @@ function NoticeIntro({
   groups: readonly HousingAnnouncementSupplyComplexGroup[]
 }) {
   const firstGroup = groups[0]
-  const remainingComplexes = Math.max(detail.supplyComplexCount - 1, 0)
+  const remainingComplexes = Math.max(detail.supplyComplexCount - Math.max(firstGroup?.togetherComplexes.length ?? 0, 1), 0)
   const agency = agencyLabel(detail)
   const region = regionLabel(detail.regionNames)
   const missingAgencyAndRegion = agency === MISSING_DATA_LABEL && region === MISSING_DATA_LABEL

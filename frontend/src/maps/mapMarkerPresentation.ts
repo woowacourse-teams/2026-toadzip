@@ -37,6 +37,7 @@ const RENTAL_TYPES = new Map<string, MarkerName>([
   ['INTEGRATED_PUBLIC_RENTAL', { label: '통합', name: '통합공공임대' }],
   ['REDEVELOPMENT_RENTAL', { label: '재개발', name: '재개발임대' }],
   ['LONG_TERM_JEONSE', { label: '전세', name: '장기전세' }],
+  ['PURCHASED_RENTAL', { label: '매입', name: '매입임대' }],
   ['ETC', { label: '기타', name: '기타 공공임대' }],
 ])
 

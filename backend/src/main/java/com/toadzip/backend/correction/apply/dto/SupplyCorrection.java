@@ -81,10 +81,11 @@ public final class SupplyCorrection {
     }
     /**
      * after는 저장할 공급표다. 저장된 개체는 보기 key, 새 개체는 요청 key(new:*)를 쓴다. replacedHousingTypes는 warnings 가운데 저장하면
-     * 휴지통으로 옮길 숫자 형명 주택형 안내라, 화면이 문장 모양에 기대지 않고 적용 확인 창에 보인다.
+     * 휴지통으로 옮길 숫자 형명 주택형 안내, severalComplexLinks는 단지 여러 곳에 잇는 공고 단지 안내다. 공급표 비교에는 나오지 않는 변경이라
+     * 화면이 문장 모양에 기대지 않고 적용 확인 창에 보인다.
      */
     public record Preview(String confirmationToken, SupplySheetView before, SupplySheetView after, List<String> warnings,
-            List<String> replacedHousingTypes) { }
+            List<String> replacedHousingTypes, List<String> severalComplexLinks) { }
     public record Applied(long changeId, boolean alreadyApplied, Workspace workspace) { }
     public record Request(
             @NotNull UUID operationId,

@@ -1,5 +1,6 @@
 package com.toadzip.backend.housing.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -24,12 +25,16 @@ public record HousingComplexDetailResponse(
         List<String> images,
         String overviewImageUrl,
         List<HousingTypeDetailResponse> housingTypes,
-        List<CurrentAnnouncementResponse> currentAnnouncements
+        List<CurrentAnnouncementResponse> currentAnnouncements,
+        // 주택형이 없는 매입임대 건물에서 지금 모집하는 집. 없으면 내지 않는다.
+        @JsonInclude(JsonInclude.Include.NON_EMPTY)
+        List<CurrentAnnouncementHomesResponse> currentHomes
 ) {
 
     public HousingComplexDetailResponse {
         images = List.copyOf(images);
         housingTypes = List.copyOf(housingTypes);
         currentAnnouncements = List.copyOf(currentAnnouncements);
+        currentHomes = List.copyOf(currentHomes);
     }
 }

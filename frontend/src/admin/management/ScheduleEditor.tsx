@@ -6,6 +6,7 @@ import { formValues, type Field } from './fields'
 import styles from './ScheduleEditor.module.css'
 import { applicationDraftsFromEvents, parseRange } from './scheduleText'
 import { loadJsonWorkspace, type JsonWorkspace } from '../announcement-json/api'
+import { severalComplexes, type LinkedComplex } from '../supply/supplyCorrectionApi'
 import { choices } from '../announcement-pdf/review'
 
 const rowFields: Field[] = [{name:'supplyRank',label:'공급 순위'}, {name:'state',label:'일정 상태',options:['CONFIRMED','CONDITIONAL'],required:true},
@@ -32,6 +33,8 @@ export function ScheduleEditor({ value, id, onSaved, onBusyChange }: {value:Mana
   // 수집·PDF 보정으로 저장된 일정. 직접 입력의 초안으로 쓴다.
   const [events,setEvents] = useState<JsonWorkspace['events'] | null>(null)
   const [eventsError,setEventsError] = useState('')
+  // 공고 단지 하나가 단지 여러 곳을 부르면 공급표 주택형에는 단지가 없다. 그 구성 단지도 일정의 단지로 고른다.
+  const [members,setMembers] = useState<LinkedComplex[]>([])
   const [prefilled,setPrefilled] = useState(0)
   useEffect(() => { onBusyChange?.(busy) }, [busy, onBusyChange])
   useUnsavedChanges(editing)
@@ -45,14 +48,15 @@ export function ScheduleEditor({ value, id, onSaved, onBusyChange }: {value:Mana
   useEffect(() => {
     const controller = new AbortController()
     setEventsError('')
-    void loadJsonWorkspace(id, controller.signal).then(next => { if (!controller.signal.aborted) setEvents(next.events) })
+    void loadJsonWorkspace(id, controller.signal).then(next => { if (!controller.signal.aborted) { setEvents(next.events); setMembers((next.supply?.announcementComplexes ?? []).flatMap(complex => severalComplexes(complex) ?? [])) } })
       .catch(() => { if (!controller.signal.aborted) { setEvents(null); setEventsError('공고문·수집 일정을 불러오지 못했습니다.') } })
     return () => controller.abort()
   }, [id, value.data.version])
   // 공급표 주택형의 공고 단지명·연결 단지로 일정의 단지를 맞춘다.
   const supplyComplexes = value.supplySheet.housingTypes.map(type => ({ housingComplexId: type.housingComplexId, housingComplexName: type.housingComplexName, sourceComplexName: type.complexName }))
   const drafts = events ? applicationDraftsFromEvents(events, supplyComplexes) : []
-  const complexes = Array.from(new Map(supplyComplexes.filter(r => r.housingComplexId !== null).map(r => [r.housingComplexId,r])).values())
+  const complexes = Array.from(new Map([...supplyComplexes.filter(r => r.housingComplexId !== null),
+    ...members.map(complex => ({ housingComplexId: complex.id, housingComplexName: complex.name }))].map(r => [r.housingComplexId,r])).values())
   function startEditing(fromEvents?: ManagementValues[]) {
     const next = fromEvents?.length ? fromEvents.map(row => ({ ...row, sourceUrl: value.data.originalUrl, sourcePage: null })) : value.schedules.length ? value.schedules : [{
       housingComplexId: null, supplyRank: null, state: 'CONFIRMED', condition: null,
@@ -167,7 +171,9 @@ export function ScheduleEditor({ value, id, onSaved, onBusyChange }: {value:Mana
           </div>
           <details className={styles.more} open={Boolean(row.housingComplexId || text(row.supplyRank) || text(row.condition)) || undefined}><summary>단지·순위·조건</summary>
             <div className={styles.moreFields}>
-              <label>적용 단지<select name={`${index}.housingComplexId`} value={complexes.some(r => r.housingComplexId === row.housingComplexId) ? String(row.housingComplexId) : ''} onChange={event => update(index, 'housingComplexId', event.target.value)}><option value="">공고 전체</option>
+              <label>적용 단지<select name={`${index}.housingComplexId`} value={row.housingComplexId ? String(row.housingComplexId) : ''} onChange={event => update(index, 'housingComplexId', event.target.value)}><option value="">공고 전체</option>
+                {/* 목록에 없는 단지를 '공고 전체'로 바꿔 저장하지 않게 지금 값을 그대로 둔다. */}
+                {Boolean(row.housingComplexId) && !complexes.some(r => r.housingComplexId === row.housingComplexId) && <option value={String(row.housingComplexId)}>연결이 끊긴 단지</option>}
                 {complexes.map(r => <option key={r.housingComplexId} value={r.housingComplexId ?? ''}>{r.housingComplexName}</option>)}</select></label>
               <label>공급 순위<input name={`${index}.supplyRank`} value={text(row.supplyRank)} onChange={event => update(index, 'supplyRank', event.target.value)} /></label>
               <label>접수 조건<input name={`${index}.condition`} value={text(row.condition)} onChange={event => update(index, 'condition', event.target.value)} /></label>

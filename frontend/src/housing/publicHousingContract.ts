@@ -11,6 +11,7 @@ import type {
   RawAnnouncementReceptionPlace,
   RawAnnouncementSchedule,
   RawAnnouncementSupplyComplex,
+  RawAnnouncementHome,
   RawAnnouncementSupplyRow,
   RawAnnouncementSupplyTarget,
   SharedTargetCount,
@@ -400,6 +401,8 @@ function decodeAnnouncementSupplyRow(
     ...(Object.hasOwn(row, 'complexes') ? { complexes: arrayAt(row.complexes, `${path}.complexes`)
       .map((complex, index) => decodeAnnouncementSupplyComplex(complex, `${path}.complexes[${index}]`)) } : {}),
     ...(row.sharedRecruitment != null ? { sharedRecruitment: decodeSharedRecruitment(row.sharedRecruitment, `${path}.sharedRecruitment`) } : {}),
+    ...(Object.hasOwn(row, 'homes') ? { homes: arrayAt(row.homes, `${path}.homes`)
+      .map((home, index) => decodeAnnouncementHome(home, `${path}.homes[${index}]`)) } : {}),
     supplyRowId: positiveSafeIntegerAt(
       recordField(row, 'supplyRowId', path),
       `${path}.supplyRowId`,
@@ -436,6 +439,33 @@ function decodeAnnouncementSupplyRow(
       recordField(row, 'targets', path),
       `${path}.targets`,
     ),
+  }
+}
+
+function decodeAnnouncementHome(value: unknown, path: string): RawAnnouncementHome {
+  const home = recordAt(value, path)
+  const text = (key: string) => nullableStringAt(recordField(home, key, path), `${path}.${key}`)
+  return {
+    housingComplexId: positiveSafeIntegerAt(recordField(home, 'housingComplexId', path), `${path}.housingComplexId`),
+    buildingDong: text('buildingDong'),
+    unitNumber: stringAt(recordField(home, 'unitNumber', path), `${path}.unitNumber`),
+    unitTypeName: text('unitTypeName'),
+    exclusiveArea: nullableFiniteNumberAt(recordField(home, 'exclusiveArea', path), `${path}.exclusiveArea`),
+    roomCount: nullableSafeIntegerAt(recordField(home, 'roomCount', path), `${path}.roomCount`),
+    floorLabel: text('floorLabel'),
+    elevatorInstalled: home.elevatorInstalled === null ? null : booleanAt(recordField(home, 'elevatorInstalled', path), `${path}.elevatorInstalled`),
+    genderLimit: text('genderLimit'),
+    leases: arrayAt(recordField(home, 'leases', path), `${path}.leases`).map((item, index) => {
+      const leasePath = `${path}.leases[${index}]`
+      const lease = recordAt(item, leasePath)
+      const won = (key: string) => nullableSafeIntegerAt(recordField(lease, key, leasePath), `${leasePath}.${key}`)
+      return {
+        supplyTargetId: positiveSafeIntegerAt(recordField(lease, 'supplyTargetId', leasePath), `${leasePath}.supplyTargetId`),
+        target: nullableStringAt(recordField(lease, 'target', leasePath), `${leasePath}.target`),
+        deposit: won('deposit'), monthlyRent: won('monthlyRent'), maxConvertedDeposit: won('maxConvertedDeposit'),
+        minConvertedMonthlyRent: won('minConvertedMonthlyRent'), noDepositMonthlyRent: won('noDepositMonthlyRent'),
+      }
+    }),
   }
 }
 
@@ -704,6 +734,15 @@ function decodeComplexDetail(value: unknown, path: string): RawComplexDetail {
       recordField(detail, 'currentAnnouncements', path),
       `${path}.currentAnnouncements`,
     ),
+    ...(Object.hasOwn(detail, 'currentHomes') ? { currentHomes: arrayAt(detail.currentHomes, `${path}.currentHomes`).map((item, index) => {
+      const homesPath = `${path}.currentHomes[${index}]`
+      const current = recordAt(item, homesPath)
+      return {
+        announcementId: positiveSafeIntegerAt(recordField(current, 'announcementId', homesPath), `${homesPath}.announcementId`),
+        homes: arrayAt(recordField(current, 'homes', homesPath), `${homesPath}.homes`)
+          .map((home, at) => decodeAnnouncementHome(home, `${homesPath}.homes[${at}]`)),
+      }
+    }) } : {}),
   }
 }
 

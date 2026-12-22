@@ -206,6 +206,7 @@ public class AnnouncementComplexAdminLinks {
                     || !Boolean.FALSE.equals(anyLinkedType.get(target.getId()))) {
                 continue;
             }
+            requireHomesInside(target, Set.of());
             String before = linkData(target, List.of());
             if (target.unlinkByAdmin(actor, clock.instant())) {
                 changes.save(new AdminDataChange("ANNOUNCEMENT_COMPLEX", target.getId(), "UNLINK_BY_ADMIN", actor, before,
@@ -260,20 +261,60 @@ public class AnnouncementComplexAdminLinks {
         link(target, chosen, confirmOnly ? List.of() : members(announcement, target), actor);
     }
 
+    /**
+     * 공고 단지마다 주택목록의 집들이 있는 건물로 잇고 그 주택형의 주택타입 연결을 뗀다. 공고 단지의 연결은 집이 있는 건물 전부이므로, 공고
+     * 단지의 주택형 가운데 목록에 없는 것이 있으면 그 주택형이 어느 건물의 것인지 알 수 없어 거절한다. listedRowIds는 목록에 있는 공급행이다.
+     */
+    public void linkHomeBuildings(Announcement announcement, Map<AnnouncementComplex, Set<HousingComplex>> buildings,
+            Set<Long> listedRowIds, String actor) {
+        // 공고 단지가 집 수만큼 있을 수 있어 공급행을 한 번만 읽는다.
+        Map<Long, List<SupplyRow>> members = rows.findAllByAnnouncement(announcement).stream()
+                .filter(row -> !row.isAdminExcluded() && row.getAnnouncementComplex() != null)
+                .collect(Collectors.groupingBy(row -> row.getAnnouncementComplex().getId()));
+        buildings.forEach((target, places) -> {
+            List<SupplyRow> own = members.getOrDefault(target.getId(), List.of());
+            if (own.stream().anyMatch(row -> !listedRowIds.contains(row.getId()))) {
+                throw new AdminDataInvalidException(target.getSourceComplexName() + ": 같은 단지 이름의 주택형 가운데 주택목록에 없는 것이 있습니다.");
+            }
+            // 저장할 집들의 건물로 잇는 자리라 지금 저장된 집과 견주지 않는다. 면적은 집마다 달라 주택타입을 고르지 않는다.
+            writeLink(target, List.copyOf(places), own, List.of(), actor);
+        });
+    }
+
+    /**
+     * 주택형이 하나도 없는 공고 단지를 지운다. 공고 단지는 공급표가 부른 이름이라 주택형 없이는 뜻이 없고, 남겨 두면 연결한 단지를 휴지통으로
+     * 옮기지 못한다. 단지에 이어 둔 것이었으면 그 연결을 이력에 남긴다.
+     */
+    public void removeUnused(Announcement announcement, String actor) {
+        Set<Long> used = rows.findAllByAnnouncement(announcement).stream().map(SupplyRow::getAnnouncementComplex)
+                .filter(Objects::nonNull).map(AnnouncementComplex::getId).collect(Collectors.toSet());
+        List<AnnouncementComplex> unused = announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement).stream()
+                .filter(complex -> !used.contains(complex.getId())).toList();
+        unused.stream().filter(complex -> !complex.linkedComplexIds().isEmpty()).forEach(complex -> changes.save(
+                new AdminDataChange("ANNOUNCEMENT_COMPLEX", complex.getId(), "REMOVE_UNUSED", actor, linkData(complex, List.of()), "{}")));
+        announcementComplexes.deleteAll(unused);
+    }
+
     /** 이 공고 단지의 제외하지 않은 공급행. */
     private List<SupplyRow> members(Announcement announcement, AnnouncementComplex target) {
         return rows.findAllByAnnouncement(announcement).stream().filter(row -> !row.isAdminExcluded()
                 && row.getAnnouncementComplex() != null && row.getAnnouncementComplex().getId().equals(target.getId())).toList();
     }
 
-    /**
-     * 공급행 주택형은 행의 전용면적과 신청형 이름으로 새 단지에서 {@link HousingTypeAreas#pick}으로 고른다. 단지가 여러 곳이면 어느 단지의
-     * 주택형인지 공고에 없으므로 비운다.
-     */
     private void link(AnnouncementComplex target, List<HousingComplex> chosen, Collection<SupplyRow> rows, String actor) {
+        requireHomesInside(target, chosen.stream().map(HousingComplex::getId).collect(Collectors.toSet()));
+        writeLink(target, chosen, rows,
+                chosen.size() == 1 && !rows.isEmpty() ? types.findAllByHousingComplex(chosen.getFirst()) : List.of(), actor);
+    }
+
+    /**
+     * 공급행 주택형은 행의 전용면적과 신청형 이름으로 candidates에서 {@link HousingTypeAreas#pick}으로 고른다. 단지가 여러 곳이면 어느
+     * 단지의 주택형인지 공고에 없으므로 candidates를 비워 연결을 뗀다.
+     */
+    private void writeLink(AnnouncementComplex target, List<HousingComplex> chosen, Collection<SupplyRow> rows,
+            List<HousingType> candidates, String actor) {
         String before = linkData(target, rows);
         boolean changed = target.linkByAdmin(chosen, actor, clock.instant());
-        List<HousingType> candidates = chosen.size() == 1 ? types.findAllByHousingComplex(chosen.getFirst()) : List.of();
         for (var row : rows) {
             HousingType type = HousingTypeAreas.pick(candidates, row.getExclusiveArea(), row.getHousingTypeName())
                     .orElse(null);
@@ -281,6 +322,15 @@ public class AnnouncementComplexAdminLinks {
         }
         if (changed) {
             changes.save(new AdminDataChange("ANNOUNCEMENT_COMPLEX", target.getId(), "LINK_BY_ADMIN", actor, before, linkData(target, rows)));
+        }
+    }
+
+    /** 주택목록이 있는 공고 단지의 연결은 집이 있는 건물이다. 다른 단지로 이으면 집이 공고에 없는 건물에 남는다. */
+    private void requireHomesInside(AnnouncementComplex target, Set<Long> complexIds) {
+        Set<Long> buildings = announcementComplexes.findHomeBuildingIds(target.getId());
+        if (!buildings.isEmpty() && !buildings.equals(complexIds)) {
+            throw new AdminDataConflictException(target.getSourceComplexName()
+                    + ": 주택목록의 건물로 이어진 단지입니다. 주택목록을 지우거나 다시 올려서 바꿔 주세요.");
         }
     }
 

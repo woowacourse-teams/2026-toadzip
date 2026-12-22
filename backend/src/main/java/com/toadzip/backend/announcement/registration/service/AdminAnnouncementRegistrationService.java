@@ -60,10 +60,18 @@ public class AdminAnnouncementRegistrationService {
         this.clock = clock;
     }
 
-    /** 공급행은 (공고, 단지명)의 공고 단지에 들고, 그 공고 단지는 고른 단지로 관리자 연결한다. */
+    /**
+     * 공급행은 (공고, 단지명)의 공고 단지에 들고, 그 공고 단지는 고른 단지로 관리자 연결한다. 공급정보가 없는 요청은 기본정보만 저장하고 공개하지
+     * 않는다.
+     */
     @Transactional
     public AdminAnnouncementCreateResponse register(AdminAnnouncementCreateRequest request, String actor) {
         validateApplicationPeriod(request);
+        if (request.supplyRow() == null) {
+            Announcement basics = announcementRepository.save(Announcement.registerBasics(
+                    identifierGenerator.generateAnnouncementIdentifier(), basics(request), clock.instant()));
+            return new AdminAnnouncementCreateResponse(basics.getId(), null, null, basics.getName());
+        }
         HousingComplex housingComplex = findHousingComplex(request.housingComplexId());
         Announcement announcement = announcementRepository.save(createAnnouncement(request));
         AnnouncementComplex complex = announcementComplexes.declare(announcement,
@@ -90,7 +98,11 @@ public class AdminAnnouncementRegistrationService {
     }
 
     private Announcement createAnnouncement(AdminAnnouncementCreateRequest request) {
-        return Announcement.register(identifierGenerator.generateAnnouncementIdentifier(), new AnnouncementBasics(
+        return Announcement.register(identifierGenerator.generateAnnouncementIdentifier(), basics(request), clock.instant());
+    }
+
+    private static AnnouncementBasics basics(AdminAnnouncementCreateRequest request) {
+        return new AnnouncementBasics(
                 request.name(),
                 request.rentalType(),
                 request.recruitmentType(),
@@ -101,7 +113,7 @@ public class AdminAnnouncementRegistrationService {
                 request.winnerAnnouncementDate(),
                 request.originalUrl(),
                 request.receptionPlaces().stream().map(ReceptionPlaceRequest::toPlace).toList()
-        ), clock.instant());
+        );
     }
 
     private static SupplySheetDraft.HousingTypeRow housingType(SupplyRowRequest request, AnnouncementComplex complex,

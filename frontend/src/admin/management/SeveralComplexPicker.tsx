@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { LinkedComplex } from '../supply/supplyCorrectionApi'
+import { inNameOrder, type LinkedComplex } from '../supply/supplyCorrectionApi'
 import { ComplexPicker } from './ComplexPicker'
 
 /**
@@ -14,7 +14,7 @@ export function SeveralComplexPicker({ initial = [], initialQuery, rental, disab
     {chosen.length > 0 && <ul className="complex-picker-results" aria-label="고른 단지">{chosen.map(complex => <li key={complex.id}><div><strong>{complex.name}</strong></div>
       <button type="button" disabled={disabled} onClick={() => setChosen(chosen.filter(item => item.id !== complex.id))}>빼기<span className="sr-only">: {complex.name}</span></button></li>)}</ul>}
     <ComplexPicker disabled={disabled} initialQuery={initialQuery} rental={rental} chosenIds={chosen.map(complex => complex.id)}
-      onSelect={item => setChosen(current => [...current, { id: item.id, name: item.name }])} />
+      onSelect={item => setChosen(current => inNameOrder([...current, { id: item.id, name: item.name }]))} />
     <div className="admin-inline"><button type="button" disabled={disabled || chosen.length < 2} onClick={() => onConfirm(chosen)}>{chosen.length < 2 ? '두 곳부터 연결' : `단지 ${chosen.length}곳에 연결`}</button></div>
   </div>
 }

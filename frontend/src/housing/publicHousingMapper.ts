@@ -6,6 +6,7 @@ import type {
   AnnouncementPage,
   AnnouncementSchedule,
   AnnouncementSupplyComplex,
+  AnnouncementHome,
   AnnouncementSupplyRow,
   AnnouncementSupplyTarget,
   ComplexCurrentAnnouncement,
@@ -21,6 +22,7 @@ import type {
   RawAnnouncementPage,
   RawAnnouncementSchedule,
   RawAnnouncementSupplyComplex,
+  RawAnnouncementHome,
   RawAnnouncementSupplyRow,
   RawAnnouncementSupplyTarget,
   RawComplexCurrentAnnouncement,
@@ -117,6 +119,8 @@ export function toComplexDetail(raw: RawComplexDetail): ComplexDetail {
     currentAnnouncements: raw.currentAnnouncements.map(
       toComplexCurrentAnnouncement,
     ),
+    ...(raw.currentHomes ? { currentHomes: raw.currentHomes.map(({ announcementId, homes }) =>
+      ({ announcementId: canonicalId(announcementId), homes: homes.map(toAnnouncementHome) })) } : {}),
     raw,
   }
 }
@@ -202,6 +206,7 @@ function toAnnouncementSupplyRow(
     ...(raw.displayHousingTypeName !== undefined ? { displayHousingTypeName: raw.displayHousingTypeName } : {}),
     ...('exclusiveArea' in raw ? { exclusiveArea: raw.exclusiveArea, supplyArea: raw.supplyArea } : {}),
     ...(raw.sharedRecruitment ? { sharedRecruitment: raw.sharedRecruitment } : {}),
+    ...(raw.homes ? { homes: raw.homes.map(toAnnouncementHome) } : {}),
     supplyRowId: canonicalId(raw.supplyRowId),
     sourceComplexName: raw.sourceComplexName,
     sourceHousingTypeName: raw.sourceHousingTypeName,
@@ -213,6 +218,11 @@ function toAnnouncementSupplyRow(
     totalSupplyHouseholdCount: raw.totalSupplyHouseholdCount,
     targets: raw.targets.map(toAnnouncementSupplyTarget),
   }
+}
+
+function toAnnouncementHome({ housingComplexId, leases, ...home }: RawAnnouncementHome): AnnouncementHome {
+  return { ...home, complexId: canonicalId(housingComplexId),
+    leases: leases.map(lease => ({ ...lease, supplyTargetId: canonicalId(lease.supplyTargetId) })) }
 }
 
 function toAnnouncementSupplyComplex(

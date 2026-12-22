@@ -1,12 +1,16 @@
 package com.toadzip.backend.announcement.complex.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -42,6 +46,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -369,7 +374,9 @@ class AnnouncementComplexAdminLinkIntegrationTest {
         var request = severalRequest(id);
 
         var preview = preview(id, request);
-        assertThat(preview.get("warnings").toString()).contains("화성 리츠: 공고 단지를 단지 2곳(");
+        assertThat(preview.get("severalComplexLinks")).hasSize(1);
+        assertThat(preview.get("severalComplexLinks").get(0).asString()).startsWith("화성 리츠: 공고 단지를 단지 2곳(");
+        assertThat(preview.get("warnings").toString()).contains(preview.get("severalComplexLinks").get(0).asString());
         apply(id, request, preview).andExpect(status().isOk());
         entities.flush(); entities.clear();
 
@@ -384,6 +391,42 @@ class AnnouncementComplexAdminLinkIntegrationTest {
                 .isEqualTo(autoComplex.getId());
         assertThat(json.readTree(history.get("after_value").toString()).get("housingComplexIds").toString())
                 .isEqualTo("[" + autoComplex.getId() + "," + chosen.getId() + "]");
+    }
+
+    @Test
+    void 여러_곳에_이은_공고_단지의_주택형은_공개_상세에_한_번씩만_나오고_단지_대신_부른_단지들을_싣는다() throws Exception {
+        long id = announcement.getId();
+        var request = severalRequest(id);
+        apply(id, request, preview(id, request)).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+
+        mvc.perform(get("/api/v1/announcements/" + id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.supplyRows.length()").value(2))
+                .andExpect(jsonPath("$.data.supplyRows[*].complex", everyItem(nullValue())))
+                .andExpect(jsonPath("$.data.supplyRows[*].housingType", everyItem(nullValue())))
+                .andExpect(jsonPath("$.data.supplyRows[0].complexes[*].complexId")
+                        .value(containsInAnyOrder(autoComplex.getId().intValue(), chosen.getId().intValue())))
+                .andExpect(jsonPath("$.data.supplyRows[1].complexes.length()").value(2))
+                .andExpect(jsonPath("$.data.supplyRows[*].totalSupplyHouseholdCount", contains(10, 10)));
+    }
+
+    @Test
+    void 여러_곳에_이은_단지는_한_곳만_휴지통에_있어도_공고를_복구하지_않는다() throws Exception {
+        long id = announcement.getId();
+        // 준비한 두 단지는 주소·유형·이름이 같아 휴지통에서 되돌릴 수 없다. 이름을 갈라 연결 규칙만 본다.
+        jdbc.update("UPDATE housing_complexes SET name = '마곡2단지' WHERE id = ?", chosen.getId());
+        relink(id, body -> body.putArray("housingComplexIds").add(chosen.getId()).add(autoComplex.getId()))
+                .andExpect(status().isOk());
+        trash("/api/admin/housing-complexes/" + chosen.getId()).andExpect(status().isConflict());
+
+        trash("/api/admin/announcements/" + id).andExpect(status().isNoContent());
+        trash("/api/admin/housing-complexes/" + chosen.getId()).andExpect(status().isNoContent());
+
+        restore("/api/admin/announcements/" + id).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
+        restore("/api/admin/housing-complexes/" + chosen.getId()).andExpect(status().isNoContent());
+        restore("/api/admin/announcements/" + id).andExpect(status().isNoContent());
+        assertThat(linkedComplexIds()).containsExactly(autoComplex.getId(), chosen.getId());
     }
 
     @Test
@@ -450,6 +493,22 @@ class AnnouncementComplexAdminLinkIntegrationTest {
         var result = mvc.perform(post(root(id) + "/announcement-complexes/" + announcementComplex.getId() + "/link")
                 .with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json")
                 .content(json.writeValueAsString(body)));
+        entities.flush(); entities.clear();
+        return result;
+    }
+
+    private ResultActions trash(String path) throws Exception {
+        return changeTrash(delete(path), path);
+    }
+
+    private ResultActions restore(String path) throws Exception {
+        return changeTrash(post(path + "/restore"), path);
+    }
+
+    private ResultActions changeTrash(MockHttpServletRequestBuilder request, String path) throws Exception {
+        var detail = mvc.perform(get(path).with(user("admin").roles("ADMIN"))).andReturn().getResponse().getContentAsString();
+        var version = json.readTree(detail).at("/data/data/version").asString();
+        var result = mvc.perform(request.param("version", version).with(user("admin").roles("ADMIN")).with(csrf()));
         entities.flush(); entities.clear();
         return result;
     }

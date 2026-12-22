@@ -75,7 +75,7 @@ it('취소 후 다시 열면 수정·추가한 초안과 오류를 버리고 현
   expect(requestManagementApi).toHaveBeenCalledTimes(1)
 })
 
-it('외부 일정의 표시할 수 없는 필드는 실제 입력창과 동일하게 빈 값으로 저장한다', async () => {
+it('외부 일정의 표시할 수 없는 필드는 빈 값으로 저장하되 목록에 없는 단지는 그대로 둔다', async () => {
   const schedule = {
     ...detail().schedules[0], condition: { unexpected: true }, supplyRank: ['잘못된 값'],
     startDate: 'invalid-date', startTime: 'invalid-time', sourcePage: 'invalid-number',
@@ -89,13 +89,13 @@ it('외부 일정의 표시할 수 없는 필드는 실제 입력창과 동일�
   expect(screen.getByLabelText('시작일')).toHaveValue('')
   expect(screen.getByLabelText('시작 시각')).toHaveValue('')
   expect(screen.getByLabelText('공고문 페이지 (선택)')).toHaveValue(null)
-  expect(screen.getByLabelText('적용 단지')).toHaveValue('')
+  expect(screen.getByLabelText('적용 단지')).toHaveValue('999')
   const form = screen.getByRole('button', { name: '접수 일정 저장' }).closest('form')
   if (!form) throw new Error('일정 폼이 없습니다.')
   fireEvent.submit(form)
   await waitFor(() => expect(onSaved).toHaveBeenCalled())
   expect(requestManagementApi).toHaveBeenCalledWith('/api/admin/announcements/7/application-schedules?version=0', 'PUT', {
-    schedules: [{ ...schedule, condition: null, supplyRank: null, startDate: null, startTime: null, sourcePage: null, housingComplexId: null }],
+    schedules: [{ ...schedule, condition: null, supplyRank: null, startDate: null, startTime: null, sourcePage: null, housingComplexId: 999 }],
   })
 })
 
@@ -194,4 +194,29 @@ it('편집 폼을 취소하거나 저장해 닫으면 초점이 폼을 여는 �
   fireEvent.click(screen.getByRole('button', { name: '직접 입력한 일정 수정' }))
   fireEvent.click(screen.getByRole('button', { name: '접수 일정 저장' }))
   await waitFor(() => expect(screen.getByRole('button', { name: '직접 입력한 일정 수정' })).toHaveFocus())
+})
+
+it('공고 단지가 부른 구성 단지의 일정도 그 단지로 보이고, 고치지 않고 저장하면 단지를 그대로 보낸다', async () => {
+  json.loadJsonWorkspace.mockResolvedValue({ events: [], supply: { announcementComplexes: [
+    { housingComplexId: null, housingComplexes: [{ id: 41, name: '마곡1단지' }, { id: 42, name: '마곡2단지' }] }] } })
+  const value = { ...detail(), schedules: [{ ...detail().schedules[0], housingComplexId: 42 }] }
+  const onSaved = vi.fn()
+  render(<ScheduleEditor value={value} id="7" onSaved={onSaved} />)
+  expect(await screen.findByText(/· 마곡2단지 ·/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /^직접 입력/ }))
+  expect(within(screen.getByLabelText('적용 단지')).getAllByRole('option').map(option => option.textContent)).toEqual(['공고 전체', '마곡1단지', '마곡2단지'])
+  fireEvent.click(screen.getByRole('button', { name: '접수 일정 저장' }))
+  await waitFor(() => expect(onSaved).toHaveBeenCalled())
+  expect(vi.mocked(requestManagementApi).mock.calls[0][2]).toMatchObject({ schedules: [{ housingComplexId: 42 }] })
+})
+
+it('목록에 없는 단지의 일정을 고치지 않고 저장해도 공고 전체로 바꾸지 않는다', async () => {
+  const value = { ...detail(), schedules: [{ ...detail().schedules[0], housingComplexId: 99 }] }
+  const onSaved = vi.fn()
+  render(<ScheduleEditor value={value} id="7" onSaved={onSaved} />)
+  fireEvent.click(screen.getByRole('button', { name: /^직접 입력/ }))
+  expect(screen.getByLabelText('적용 단지')).toHaveDisplayValue('연결이 끊긴 단지')
+  fireEvent.click(screen.getByRole('button', { name: '접수 일정 저장' }))
+  await waitFor(() => expect(onSaved).toHaveBeenCalled())
+  expect(vi.mocked(requestManagementApi).mock.calls[0][2]).toMatchObject({ schedules: [{ housingComplexId: 99 }] })
 })

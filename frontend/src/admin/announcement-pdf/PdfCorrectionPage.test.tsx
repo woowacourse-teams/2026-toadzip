@@ -128,7 +128,8 @@ it('보정 내용 적용을 누르면 서버 검증 뒤 확인 창에서 실행�
     housingTypes: [{ rowKey: 'row:1', housingTypeId: 10353, typeName: '26', before: { name: '26', supplyArea: null, householdCount: null }, after: { name: '26A', supplyArea: 52.5, householdCount: 120 } }],
     supply: { confirmationToken: 'supply', before: emptySheet, after: emptySheet,
       warnings: ["단지 '익산한스빌'의 주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.", '접수 일정 단지의 연결을 확인하세요.', "주택타입 '59': 공급 구분을 확인하세요."],
-      replacedHousingTypes: ["단지 '익산한스빌'의 주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다."] } })))
+      replacedHousingTypes: ["단지 '익산한스빌'의 주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다."],
+      severalComplexLinks: ['마곡지구: 공고 단지를 단지 2곳(마곡1단지, 마곡2단지)에 연결합니다.'] } })))
   const dialog = await screen.findByRole('dialog', { name: '보정 내용을 적용할까요?' })
   expect(dialog).toHaveTextContent('기본정보 1개 값을 바꿉니다.')
   expect(dialog).toHaveTextContent('단지의 주택타입 1개를 이 공고 값으로 맞춥니다.')
@@ -136,6 +137,7 @@ it('보정 내용 적용을 누르면 서버 검증 뒤 확인 창에서 실행�
   expect(dialog).not.toHaveTextContent('공급표를 보내면')
   expect(dialog).toHaveTextContent("단지 '익산한스빌'의 주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.")
   expect(dialog).not.toHaveTextContent('접수 일정 단지의 연결')
+  expect(dialog).toHaveTextContent('마곡지구: 공고 단지를 단지 2곳(마곡1단지, 마곡2단지)에 연결합니다.')
   // 휴지통 이동 안내는 문장 모양이 아니라 서버가 따로 내려준 목록으로 고른다.
   expect(dialog).not.toHaveTextContent("주택타입 '59'")
   expect(dialog).toHaveTextContent('적용한 뒤에는 되돌리기 기능이 없습니다.')

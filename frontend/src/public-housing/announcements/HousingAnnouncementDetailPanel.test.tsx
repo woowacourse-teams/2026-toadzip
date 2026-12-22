@@ -189,6 +189,32 @@ describe('HousingAnnouncementDetailPanel', () => {
     expect(onOpenComplex).toHaveBeenCalledWith('102')
   })
 
+  it('집마다 면적과 금액이 다른 모집은 가장 낮은 값에 물결표를 붙이고, 펼치면 집마다 보이며 고른 대상의 금액으로 바뀐다', () => {
+    const base = supplyRow().complex!
+    const home = (complexId: string, unitNumber: string, exclusiveArea: number, youth: number, newlywed: number) => ({
+      complexId, buildingDong: null, unitNumber, unitTypeName: null, exclusiveArea, roomCount: 2, floorLabel: '3층', elevatorInstalled: true, genderLimit: null,
+      leases: [['1', '청년', youth], ['2', '신혼부부', newlywed]].map(([supplyTargetId, target, monthlyRent]) => ({ supplyTargetId: String(supplyTargetId), target: String(target),
+        deposit: 1_000_000, monthlyRent: Number(monthlyRent), maxConvertedDeposit: null, minConvertedMonthlyRent: null, noDepositMonthlyRent: null })),
+    })
+    const target = (supplyTargetId: string, name: string) => ({ ...supplyRow().targets[0], supplyTargetId, target: name, priority: null, deposit: null, monthlyRent: null })
+    render(<HousingAnnouncementDetailPanel detail={detail({ supplyComplexCount: 5, supplyRows: [supplyRow({ sourceComplexName: '수원시', complex: null, housingType: null, exclusiveArea: null,
+      complexes: [{ ...base, complexId: '101', name: '푸른빌' }, { ...base, complexId: '102', name: '하늘빌' }],
+      targets: [target('1', '청년'), target('2', '신혼부부')],
+      homes: [home('101', '201', 29.5, 200_000, 300_000), home('102', '302', 45.1, 250_000, 350_000)] })] })} onClose={vi.fn()} />)
+
+    expect(within(screen.getByRole('region', { name: '공고 요약' })).getByText('외 3곳')).toBeVisible()
+    const card = screen.getByRole('article', { name: '수원시 단지' })
+    const [summary] = within(card).getAllByRole('table')
+    expect(within(summary).getByRole('rowheader', { name: /29.5㎡\u2060~/ })).toBeVisible()
+    expect(within(summary).getByText('20만원\u2060~')).toBeVisible()
+
+    const homes = within(card).getByRole('table', { name: '수원시 집별 면적과 금액' })
+    expect(within(homes).getByRole('row', { name: /302호\s*45.1㎡\s*하늘빌 · 3층 · 방 2개 · 승강기/ })).toHaveTextContent('25만원')
+
+    fireEvent.click(within(screen.getByRole('group', { name: /신청 대상을 고르면/ })).getByRole('button', { name: '신혼부부' }))
+    expect(within(homes).getByRole('row', { name: /302호/ })).toHaveTextContent('35만원')
+  })
+
   it('평 전환 시 누락된 면적을 0평으로 만들지 않고 실제 0은 보존한다', () => {
     const row = supplyRow()
     render(<HousingAnnouncementDetailPanel detail={detail({ supplyRows: [

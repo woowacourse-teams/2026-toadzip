@@ -161,6 +161,20 @@ describe('HousingComplexDetailPanel', () => {
 
   beforeEach(() => localStorage.removeItem('toadzip.area-unit'))
 
+  it('주택형이 없는 매입임대 건물은 지금 모집하는 집마다 공급 대상별 금액을 보인다', () => {
+    const lease = (supplyTargetId: string, target: string, monthlyRent: number) => ({ supplyTargetId, target, deposit: 1_000_000, monthlyRent,
+      maxConvertedDeposit: null, minConvertedMonthlyRent: null, noDepositMonthlyRent: null })
+    const home = { complexId: '17', buildingDong: '101', unitTypeName: null, exclusiveArea: 29.5, roomCount: 2, floorLabel: '3층', elevatorInstalled: null, genderLimit: '여성전용' }
+    renderPanel({ ...BASE_DETAIL, housingTypes: [], currentHomes: [{ announcementId: '201', homes: [
+      { ...home, unitNumber: '201', leases: [lease('1', '1순위', 150_000), lease('2', '2순위', 180_000)] }, { ...home, unitNumber: '302', leases: [] }] }] })
+
+    const homes = screen.getByRole('table', { name: /집별 면적과 금액/ })
+    expect(within(homes).getByRole('rowheader', { name: /101동 201호\s*29.5㎡\s*3층 · 방 2개 · 여성전용/ })).toHaveAttribute('rowspan', '2')
+    expect(within(homes).getByRole('row', { name: /2순위/ })).toHaveTextContent('18만원')
+    expect(within(homes).getByRole('row', { name: /302호/ })).toHaveTextContent('29.5㎡')
+    expect(screen.queryByRole('tablist', { name: '주택형 선택' })).not.toBeInTheDocument()
+  })
+
   it('데스크톱도 단지명만 헤더에 두고 공급기관·주택 유형은 주소와 함께 본문에 표시한다', () => {
     const { panel } = renderPanel()
     const header = panel.querySelector('header')

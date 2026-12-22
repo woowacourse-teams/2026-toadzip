@@ -737,7 +737,7 @@ function typeValuesLabel(values: JsonPreview['housingTypes'][number]['after']) {
  * 화면에 남은 미해결·검산 경고·지울 주택형 수만 적는다.
  */
 function ApplyConfirmBody({ preview, eligibility, pendingCount, checkCount, removedCount }: { eligibility: string; preview: JsonPreview; pendingCount: number; checkCount: number; removedCount: number }) {
-  // 단지 이름 변경은 서버가 주의 문장으로만 알린다. 휴지통으로 옮길 숫자 형명 주택타입은 서버가 따로 내려준다.
+  // 단지 이름 변경은 서버가 주의 문장으로만 알린다. 휴지통으로 옮길 숫자 형명 주택타입과 단지 여러 곳에 잇는 공고 단지는 서버가 따로 내려준다.
   const renames = preview.warnings.filter(warning => warning.startsWith('단지 이름 '))
   const replacedTypes = preview.supply?.replacedHousingTypes ?? []
   const supplyChanges = preview.supply ? supplyDifferences(preview.supply.before, preview.supply.after) : []
@@ -751,6 +751,7 @@ function ApplyConfirmBody({ preview, eligibility, pendingCount, checkCount, remo
     ...(preview.housingTypes.length ? [`단지의 주택타입 ${preview.housingTypes.length}개를 이 공고 값으로 맞춥니다.`] : []),
     ...renames,
     ...replacedTypes,
+    ...(preview.supply?.severalComplexLinks ?? []),
   ]
   return <>
     {preview.publishes && <p className={styles.warningNote}>이 공고는 미확정이라 적용하면 곧바로 사용자 화면에 공개되고 신규 공고 알림이 나갑니다.</p>}

@@ -164,7 +164,7 @@ class GhAnnouncementRefinementIntegrationTest {
 
     @Test
     void 게시판_공급유형을_알_수_없으면_있던_공급유형을_지우지_않고_확인_표시도_하지_않는다() {
-        collect(new Row("801", "매입임대", ROW.title(), ROW.postedDate()));
+        collect(new Row("801", "전세임대", ROW.title(), ROW.postedDate()));
         GhRefinementTestSupport.refineAll(refinement, refiner, sources);
         assertThat(announcements.findBySourceAnnouncementIdentifier("GH:801").orElseThrow().getSupplyType()).isNull();
         jdbc.update("UPDATE announcements SET supply_type = 'NATIONAL_RENTAL' WHERE source_announcement_identifier = 'GH:801'");

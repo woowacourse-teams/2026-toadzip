@@ -186,6 +186,8 @@ export interface RawComplexDetail {
   readonly overviewImageUrl: string | null
   readonly housingTypes: readonly RawComplexHousingType[]
   readonly currentAnnouncements: readonly RawComplexCurrentAnnouncement[]
+  /** 주택형이 없는 매입임대 건물에서 현재 공고마다 모집하는 집. 없으면 응답에 없다. */
+  readonly currentHomes?: readonly { readonly announcementId: number; readonly homes: readonly RawAnnouncementHome[] }[]
 }
 
 export type ComplexAddress = RawComplexAddress
@@ -228,6 +230,12 @@ export interface ComplexCurrentAnnouncement {
   readonly supplyConfirmed: boolean
 }
 
+/** 현재 공고 하나가 이 건물에서 모집하는 집. */
+export interface ComplexCurrentHomes {
+  readonly announcementId: string
+  readonly homes: readonly AnnouncementHome[]
+}
+
 export interface ComplexDetail {
   readonly complexId: string
   readonly name: string | null
@@ -250,6 +258,7 @@ export interface ComplexDetail {
   readonly overviewImageUrl: string | null
   readonly housingTypes: readonly ComplexHousingType[]
   readonly currentAnnouncements: readonly ComplexCurrentAnnouncement[]
+  readonly currentHomes?: readonly ComplexCurrentHomes[]
   readonly raw: RawComplexDetail
 }
 
@@ -402,7 +411,39 @@ export interface SharedTargetCount {
   readonly targets: readonly string[]
 }
 
+/** 집 한 채의 공급대상별 금액. target은 대상을 나누지 않은 목록이면 null이다. 나머지는 보증금을 최대로 올렸을 때와 보증금 없이 낼 때의 금액이다. */
+export interface AnnouncementHomeLease {
+  readonly supplyTargetId: string
+  readonly target: string | null
+  readonly deposit: number | null
+  readonly monthlyRent: number | null
+  readonly maxConvertedDeposit: number | null
+  readonly minConvertedMonthlyRent: number | null
+  readonly noDepositMonthlyRent: number | null
+}
+
+/** 공고의 주택목록에 있는 집 한 채. 공급형·층·성별은 목록의 표기 그대로다. */
+export interface AnnouncementHome {
+  readonly complexId: string
+  readonly buildingDong: string | null
+  readonly unitNumber: string
+  readonly unitTypeName: string | null
+  readonly exclusiveArea: number | null
+  readonly roomCount: number | null
+  readonly floorLabel: string | null
+  readonly elevatorInstalled: boolean | null
+  readonly genderLimit: string | null
+  readonly leases: readonly AnnouncementHomeLease[]
+}
+
+export type RawAnnouncementHome = Omit<AnnouncementHome, 'complexId' | 'leases'> & {
+  readonly housingComplexId: number
+  readonly leases: readonly (Omit<AnnouncementHomeLease, 'supplyTargetId'> & { readonly supplyTargetId: number })[]
+}
+
 export interface RawAnnouncementSupplyRow {
+  /** 집마다 면적과 금액이 다른 모집단위의 집들. 주택목록이 있는 공고에만 있다. */
+  readonly homes?: readonly RawAnnouncementHome[]
   readonly displayHousingTypeName?: string | null
   readonly corrected?: boolean
   readonly exclusiveArea?: number | null
@@ -509,6 +550,8 @@ export interface AnnouncementSupplyTarget {
 }
 
 export interface AnnouncementSupplyRow {
+  /** 집마다 면적과 금액이 다른 모집단위의 집들. 있으면 면적과 금액은 이 집들의 값이다. */
+  readonly homes?: readonly AnnouncementHome[]
   readonly displayHousingTypeName?: string | null
   readonly corrected?: boolean
   readonly exclusiveArea?: number | null

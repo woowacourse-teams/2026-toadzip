@@ -261,13 +261,14 @@ it('공고문에 주소가 없으면 이름이 같은 후보를 한 번에 골�
   await waitFor(() => expect(names.map(name => state.latest.complexes[name].housingComplexId)).toEqual([1, 2, null]))
 })
 
-it('재개발임대 공고의 단지는 50년 공공임대에서 찾는다', async () => {
+it('재개발임대 공고의 단지는 공급유형으로 거르지 않고 찾는다', async () => {
   const { workspace, review } = resolved({ outcome: 'CHOOSE', housingComplexId: null, housingComplexName: null, candidates: [], agencyComplex: null, address: null, reason: null })
   api.getManagementPage.mockResolvedValue({ items: [] })
   lookup.lookupAddresses.mockResolvedValue([])
   render(<ComplexDecisions review={review} workspace={workspace} rentalType="REDEVELOPMENT_RENTAL" onChange={vi.fn()} />)
   await waitFor(() => expect(api.getManagementPage).toHaveBeenCalled())
-  expect(api.getManagementPage.mock.calls[0][1].get('rental')).toBe('PUBLIC_RENTAL_50Y')
+  // 재개발임대로 등록한 단지도 나오게 유형으로 거르지 않는다.
+  expect(api.getManagementPage.mock.calls[0][1].has('rental')).toBe(false)
 })
 
 it('도로명 주소가 같은 단일 후보만 한 번에 잇고 주소가 다른 단지는 남긴다', async () => {

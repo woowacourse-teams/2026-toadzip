@@ -206,9 +206,15 @@
 .table thead th:nth-child(2) { width: 12%; }
 .table thead th:nth-child(3) { width: 35%; }
 
-/* '예비입주자'는 '공급'보다 길어 그 열을 넓혀 한 줄로 둔다. */
-.table[data-waitlist] thead th:nth-child(2) { width: 22%; }
-.table[data-waitlist] thead th:nth-child(3) { width: 29%; }
+/* '예비입주자'와 '공고문 확인'은 '공급'·세대수보다 길어 그 열을 넓힌다. */
+.table[data-wide-count] thead th:nth-child(2) { width: 22%; }
+.table[data-wide-count] thead th:nth-child(3) { width: 29%; }
+
+/* 집 이름 아래에 면적·건물·층을 적으므로 첫 열을 넓히고 줄을 바꾼다. */
+.table.homes thead th:nth-child(1) { width: 46%; }
+.table.homes thead th:nth-child(2) { width: 28%; }
+.table.homes thead th:nth-child(3) { width: 26%; }
+.table.homes tbody th span { white-space: normal; }
 
 .table thead th:first-child {
   padding-left: 8px;

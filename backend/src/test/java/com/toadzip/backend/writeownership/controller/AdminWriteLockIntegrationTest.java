@@ -131,6 +131,8 @@ class AdminWriteLockIntegrationTest {
                     "IngestExecutionLockInterceptor가 /api/admin/ingest/** POST에서 잠금을 잡는다"),
             Map.entry("MyHomeAnnouncementCollectionController#collect",
                     "IngestExecutionLockInterceptor가 /api/admin/ingest/** POST에서 잠금을 잡는다"),
+            Map.entry("RecruitedHomeController#preview",
+                    "엑셀을 읽어 보여 주기만 하고 저장하지 않는다"),
             Map.entry("StreetViewPolicyController#update",
                     "로드뷰 운영 정책으로 수집 데이터와 무관"),
             Map.entry("SupplyCorrectionController#apply",
@@ -404,6 +406,15 @@ class AdminWriteLockIntegrationTest {
                         ids -> """
                                 {"snapshotToken":"x","housingComplexId":1}""",
                         STALE),
+                // RecruitedHomeController
+                endpoint("공고 주택목록 저장", "RecruitedHomeController#replace", HttpMethod.PUT,
+                        ids -> announcements + ids.announcement() + "/homes",
+                        ids -> homeList(ids),
+                        STALE),
+                endpoint("공고 주택목록 삭제", "RecruitedHomeController#clear", HttpMethod.DELETE,
+                        ids -> announcements + ids.announcement() + "/homes?version=" + ids.version(),
+                        null,
+                        STALE),
                 // AnnouncementApplicationScheduleController · AnnouncementRevisionController
                 endpoint("확인 접수 일정 교체", "AnnouncementApplicationScheduleController#replaceSchedules",
                         HttpMethod.PUT,
@@ -425,6 +436,14 @@ class AdminWriteLockIntegrationTest {
 
     private static String comparison(Ids ids) {
         return "/api/admin/quality/COMPLEX/" + ids.complex() + "/comparison";
+    }
+
+    private static String homeList(Ids ids) {
+        return """
+                {"version":%d,"publish":false,"buildings":[{"housingComplexId":%d}],
+                 "list":{"groups":[],"leaseColumns":[],"buildings":[{"address":"서울특별시 중구 세종대로 110"}],
+                  "homes":[{"building":0,"unitNumber":"301","exclusiveArea":26.5,"leases":[]}]}}"""
+                .formatted(ids.version(), ids.complex());
     }
 
     private static String complexUpdate(long version) {

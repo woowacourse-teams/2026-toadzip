@@ -46,6 +46,20 @@ describe('분리된 단지·공고 등록 흐름', () => {
     expect(screen.getByRole('button', { name: '공고 저장' })).toBeDisabled()
   })
 
+  it('매입임대는 단지를 고르지 않고 공급 정보 없이 기본정보만 저장한다', async () => {
+    apiMocks.createAnnouncement.mockResolvedValue({ announcementId: 31, supplyRowId: null, housingComplexId: null, name: '매입임대 모집' })
+    renderPages('/admin/announcements?mode=direct')
+
+    fireEvent.change(screen.getByLabelText('공급 유형'), { target: { value: 'PURCHASED_RENTAL' } })
+    expect(screen.queryByRole('group', { name: '공급 정보' })).not.toBeInTheDocument()
+    submitWithButton('공고 저장')
+
+    expect(await screen.findByText('매입임대 모집 공고를 저장했습니다.')).toBeVisible()
+    expect(apiMocks.createAnnouncement).toHaveBeenCalledWith(expect.objectContaining({ housingComplexId: null, supplyRow: null, rentalType: 'PURCHASED_RENTAL' }))
+    expect(screen.getByRole('group', { name: '공급 정보' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '공고 저장' })).toBeDisabled()
+  })
+
   it('단지 저장 중 버튼을 잠그고 성공한 단지를 공고 폼에 자동 선택한다', async () => {
     const response = deferred<HousingComplexCreateResponse>()
     apiMocks.createHousingComplex.mockReturnValue(response.promise)

@@ -112,7 +112,7 @@ it('이름 하나가 단지 여러 곳을 부르면 두 곳부터 함께 연결�
   fireEvent.click(within(group).getByRole('button', { name: '다른 단지 선택' }))
   fireEvent.click(within(group).getByRole('button', { name: '단지 2곳에 연결' }))
 
-  expect(await screen.findByText(/^선택 단지 외 1곳$/)).toBeVisible()
+  expect(await screen.findByText(/^다른 단지 외 1곳$/)).toBeVisible()
   expect(screen.queryByText('연결 필요')).not.toBeInTheDocument()
   expect(api.types).not.toHaveBeenCalled()
 
