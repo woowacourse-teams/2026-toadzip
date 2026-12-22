@@ -51,6 +51,14 @@ public enum RentalType implements LegacyStoredValue {
         };
     }
 
+    /**
+     * 이 유형의 공고가 complexType 단지의 집을 모집하는지. 공고와 단지는 같은 유형 이름을 쓰는데 재개발임대만 다르다. 공고는 재개발임대라 부르고
+     * 마이홈은 그 단지를 다른 50년 임대와 함께 '50년임대'로 준다.
+     */
+    public boolean recruits(RentalType complexType) {
+        return this == complexType || this == REDEVELOPMENT_RENTAL && complexType == PUBLIC_RENTAL_50Y;
+    }
+
     @Override
     public String legacyStoredValue() {
         return legacyStoredValue;

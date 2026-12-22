@@ -834,6 +834,47 @@ class SupplyCorrectionIntegrationTest {
     }
 
     @Test
+    void 재개발임대_공고의_단지는_같은_곳의_50년_공공임대_단지로_찾고_다른_유형은_후보로_주지_않는다() throws Exception {
+        long id = new NotificationFixtures(entities, jdbc).announcement().getId();
+        String road = "검증" + UUID.randomUUID().toString().replaceAll("[^0-9]", "").substring(0, 8) + "로";
+        var fiftyYears = complexAt("답십리동아(답십리8)", "서울특별시 중구 " + road + " 7", "PUBLIC_RENTAL_50Y");
+        complexAt("답십리동아 장기전세", "서울특별시 중구 " + road + " 7", "LONG_TERM_JEONSE");
+        entities.clear();
+
+        resolution(id, "REDEVELOPMENT_RENTAL", "서울특별시 중구 " + road + " 7")
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("LINKED"))
+                .andExpect(jsonPath("$.data.complexes[0].housingComplexId").value(fiftyYears))
+                .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(1));
+        // 거꾸로는 아니다. 50년 공공임대 공고가 재개발임대로 등록한 단지를 모집하지는 않는다.
+        String other = "서울특별시 중구 " + road + " 9";
+        complexAt("재개발임대로 등록한 단지", other, "REDEVELOPMENT_RENTAL");
+        entities.clear();
+        resolution(id, "PUBLIC_RENTAL_50Y", other).andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0));
+    }
+
+    @Test
+    void 공고문에_단지_주소가_없으면_이름과_유형이_같은_단지를_후보로만_주고_저절로_잇지_않는다() throws Exception {
+        long id = new NotificationFixtures(entities, jdbc).announcement().getId();
+        String mark = UUID.randomUUID().toString().substring(0, 8);
+        var named = complexAt("답십리 동아" + mark, "서울특별시 중구 검증로 7", "PUBLIC_RENTAL_50Y");
+        complexAt("답십리동아" + mark, "서울특별시 중구 검증로 9", "LONG_TERM_JEONSE");
+        entities.clear();
+
+        // 공급표 이름의 띄어쓰기와 각주 별표는 비교에서 뺀다.
+        resolution(id, "REDEVELOPMENT_RENTAL", null, "답십리동아" + mark + "*")
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("CHOOSE"))
+                .andExpect(jsonPath("$.data.complexes[0].housingComplexId").doesNotExist())
+                .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(1))
+                .andExpect(jsonPath("$.data.complexes[0].candidates[0].housingComplexId").value(named));
+        // 이름이 조금이라도 다르면 후보가 없다.
+        resolution(id, "REDEVELOPMENT_RENTAL", null, "답십리동아 2차" + mark)
+                .andExpect(jsonPath("$.data.complexes[0].candidates.length()").value(0));
+        // 주소로 찾아봤는데 그곳에 단지가 없으면 이름이 같아도 다른 곳이므로 새 단지다.
+        resolution(id, "REDEVELOPMENT_RENTAL", "서울특별시 중구 검증로 99999", "답십리동아" + mark)
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("NEW"));
+    }
+
+    @Test
     void 단지_찾기는_도로명과_번길_사이를_띄어_쓴_저장_주소와_붙여_쓴_공고문_주소를_같은_곳으로_찾는다() throws Exception {
         long id = new NotificationFixtures(entities, jdbc).announcement().getId(); // 국민임대 공고
         String road = "검증" + UUID.randomUUID().toString().replaceAll("[^0-9]", "").substring(0, 8) + "로";
@@ -967,10 +1008,14 @@ class SupplyCorrectionIntegrationTest {
 
     /** 공고문 개요 하나(주소만 있음)의 단지 찾기. rentalType이 null이면 저장된 공고 값이다. */
     private ResultActions resolution(long id, String rentalType, String address) throws Exception {
+        return resolution(id, rentalType, address, "단지");
+    }
+
+    private ResultActions resolution(long id, String rentalType, String address, String name) throws Exception {
         var request = json.createObjectNode();
         if (rentalType != null) { request.put("rentalType", rentalType); }
-        request.putArray("overviews").addObject().put("name", "단지").put("address", address);
-        request.putArray("sheetComplexNames").add("단지");
+        request.putArray("overviews").addObject().put("name", name).put("address", address);
+        request.putArray("sheetComplexNames").add(name);
         return mvc.perform(post(root(id) + "/complex-resolutions").with(user("admin").roles("ADMIN")).with(csrf())
                 .contentType("application/json").content(json.writeValueAsString(request))).andExpect(status().isOk());
     }

@@ -16,6 +16,7 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -36,7 +37,8 @@ class PdfComplexLinkingTest {
 
     private final SameAddressComplexes sameAddress = mock(SameAddressComplexes.class);
     private final LotParcelLookup lotParcels = mock(LotParcelLookup.class);
-    private final PdfComplexLinking linking = new PdfComplexLinking(agencyRepository, sameAddress, lotParcels);
+    private final PdfComplexLinking linking = new PdfComplexLinking(agencyRepository, sameAddress,
+            mock(HousingComplexRepository.class), lotParcels);
     private long nextId = 1;
 
     {

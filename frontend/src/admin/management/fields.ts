@@ -24,6 +24,8 @@ export const labels: Record<string, string> = {
   DELETE_HOUSING_TYPE_REPLACED: '공고문 주택타입과 같은 주택형 휴지통 이동',
   UPDATE_SUPPLY_TARGET: '공급대상 임대조건 수정', SOURCE_REVIEW_ACKNOWLEDGE: '원천 변경 확인',
 }
+/** 이 유형의 공고가 모집하는 단지의 유형. SH 재개발임대 공고의 단지는 마이홈에 50년 임대로 있어 제품 단지도 50년 공공임대다(서버 RentalType.recruits와 같은 규칙). */
+export const complexRentalOf = (announcementRental: string) => announcementRental === 'REDEVELOPMENT_RENTAL' ? 'PUBLIC_RENTAL_50Y' : announcementRental
 /** 같은 이름의 단지를 가르는 공급유형·세대수. 모르는 값은 뺀다. */
 export function complexFacts(rental: string | null | undefined, households: number | null | undefined) {
   return [rental ? labels[rental] ?? rental : '', households != null ? `${households.toLocaleString()}세대` : ''].filter(Boolean).join(' · ')

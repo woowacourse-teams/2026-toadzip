@@ -10,6 +10,7 @@ import com.toadzip.backend.correction.apply.dto.SupplyCorrection.ComplexResoluti
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection.PairedAgencyComplex;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -25,21 +26,23 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 공고문 PDF 단지가 어느 단지인지 찾는 규칙. 자동 공개와 관리자 화면이 같은 규칙을 쓴다. 단지는 주소로만 찾고 이름만으로는 찾지
- * 않는다(이름은 같은 주소의 후보가 여럿일 때 하나를 고르는 데만 쓴다).
+ * 공고문 PDF 단지가 어느 단지인지 찾는 규칙. 자동 공개와 관리자 화면이 같은 규칙을 쓴다. 단지는 주소로만 정하고 이름만으로는 정하지
+ * 않는다. 이름은 같은 주소의 후보가 여럿일 때 하나를 고르고, 주소로 찾아보지 못한 단지의 후보를 보이는 데만 쓴다.
  *
  * <p>fromPdf는 PDF 주소와 같은 곳의 단지, fromAgency는 짝지은 준비 단지 주소와 같은 곳의 단지와 그 준비 단지의 연결 단지다. 둘 다 있으면
  * 교집합(비면 CONFLICT), 한쪽만 있으면 그쪽을 후보로 한다. 후보가 하나면 LINKED, 여럿이면 이름이 같은 단지가 하나일 때만 LINKED이고 아니면
  * CHOOSE다. 다만 준비 단지를 주소 없이(PDF·준비 단지가 하나씩이라) 짝지었고 주소로 찾은 단지도 없으면, 준비 단지의 연결은 공고문으로 확인한
  * 것이 아니므로 그 연결 단지를 후보로만 보이는 CHOOSE다. 후보가 없으면 다른 PDF 단지와 짝짓지 않은 준비 단지의 연결 단지를 후보로
  * CHOOSE하고, 그것도 없으면 NEW다. 다만 주소로 한 곳을 정해 찾아보지 못했으면(주소 없음, 번지 없는 주소, 주소 검색 실패) 등록된 단지가
- * 없다고 말할 근거가 없으므로 NEW 대신 후보 없는 CHOOSE로 관리자가 이름으로 찾게 한다.
+ * 없다고 말할 근거가 없으므로 NEW 대신 CHOOSE이고, 공급유형이 맞고 이름이 같은 단지를 후보로 보인다. SH 재개발임대·장기전세 공고문은 단지를
+ * 백 곳 넘게 부르면서 주소를 적지 않는다.
  */
 @Component
 @RequiredArgsConstructor
 public class PdfComplexLinking {
     private final AgencyComplexRepository agencyComplexes;
     private final SameAddressComplexes sameAddress;
+    private final HousingComplexRepository complexes;
     private final LotParcelLookup lotParcels;
 
     /**
@@ -60,8 +63,9 @@ public class PdfComplexLinking {
         var pairing = new AgencyComplexPairing(agency, pdf.complexes().size());
         List<Pdf> pdfs = pdf.complexes().stream().map(complex -> pdf(complex, rentalType, pairing, parcels)).toList();
         List<HousingComplex> hints = unpairedLinkedComplexes(agency, pdfs);
-        List<ComplexResolution> resolutions = pdfs.stream().map(value -> resolve(value, rentalType, hints, parcels))
-                .toList();
+        Map<String, List<HousingComplex>> sameName = sameNameComplexes(pdfs, rentalType);
+        List<ComplexResolution> resolutions = pdfs.stream()
+                .map(value -> resolve(value, rentalType, hints, sameName, parcels)).toList();
         return new ComplexResolutions(resolutions, pdf.missingFromSheet());
     }
 
@@ -92,7 +96,30 @@ public class PdfComplexLinking {
                 .map(AgencyComplex::linkedComplex).filter(Objects::nonNull).distinct().toList();
     }
 
-    private ComplexResolution resolve(Pdf pdf, RentalType rentalType, List<HousingComplex> hints, LotParcels parcels) {
+    /** 주소로 찾아보지 못한 PDF 단지와 이름이 같고 이 공고가 모집하는 유형인 단지. 비교하는 이름마다 묶는다. */
+    private Map<String, List<HousingComplex>> sameNameComplexes(List<Pdf> pdfs, RentalType rentalType) {
+        Set<String> names = pdfs.stream().filter(value -> !value.searched())
+                .flatMap(value -> comparedNames(value).stream()).collect(Collectors.toSet());
+        if (names.isEmpty() || rentalType == null) {
+            return Map.of();
+        }
+        return complexes.findAllActiveByCompactNames(names).stream()
+                .filter(complex -> rentalType.recruits(complex.getSupplyType()))
+                .collect(Collectors.groupingBy(complex -> comparedName(complex.getName())));
+    }
+
+    private static Set<String> comparedNames(Pdf pdf) {
+        return announcedNames(pdf).stream().map(PdfComplexLinking::comparedName).filter(name -> !name.isEmpty())
+                .collect(Collectors.toSet());
+    }
+
+    /** 이름 비교에 쓰는 값. 공백과, SH 공고문이 각주를 달려고 이름 끝에 붙인 '*'를 뺀다. */
+    private static String comparedName(String name) {
+        return name.replace(" ", "").replaceAll("\\*+$", "");
+    }
+
+    private ComplexResolution resolve(Pdf pdf, RentalType rentalType, List<HousingComplex> hints,
+            Map<String, List<HousingComplex>> sameName, LotParcels parcels) {
         AgencyFound agencyFound = pdf.agency().map(complex -> fromAgency(complex, rentalType, parcels))
                 .orElse(AgencyFound.NONE);
         List<HousingComplex> fromAgency = agencyFound.complexes();
@@ -115,6 +142,12 @@ public class PdfComplexLinking {
         }
         if (pdf.searched() || agencyFound.searched()) {
             return result(pdf, ComplexOutcome.NEW, List.of(), null, "등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
+        }
+        List<HousingComplex> named = comparedNames(pdf).stream()
+                .flatMap(name -> sameName.getOrDefault(name, List.of()).stream()).distinct().toList();
+        if (!named.isEmpty()) {
+            return result(pdf, ComplexOutcome.CHOOSE, named, null,
+                    "주소로 단지를 찾지 못했습니다. 이름이 같은 단지를 후보로 보이니 단지를 확인하세요.");
         }
         if (hasAddress(pdf)) {
             return result(pdf, ComplexOutcome.CHOOSE, List.of(), null,

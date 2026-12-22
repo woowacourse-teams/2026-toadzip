@@ -244,6 +244,32 @@ it('기존 연결 변경을 취소하거나 조회에 실패하면 원본을 유
   }
 })
 
+it('공고문에 주소가 없으면 이름이 같은 후보를 한 번에 골라 잇고, 이름이 다른 후보는 남긴다', async () => {
+  const { extraction, workspace } = scenario('gwangju')
+  const names = [...new Set(extraction.sheet.housingTypes.map(type => type.complexName!))]
+  const complexes = names.map((name, index): ComplexResolution => ({
+    sheetName: name, name, address: null, totalHouseholdCount: null, agencyComplex: null, outcome: 'CHOOSE', housingComplexId: null, housingComplexName: null, reason: null,
+    candidates: [{ housingComplexId: index + 1, name: index === 2 ? '기관 자료의 다른 단지' : name.replace('첨단', '첨단 '), roadAddress: '공고로 ' + index, supplyType: 'PUBLIC_RENTAL_50Y', totalHouseholdCount: 10, renamable: true }],
+  }))
+  api.getManagementPage.mockResolvedValue({ items: [] })
+  api.getManagementDetail.mockResolvedValue({ data: {} })
+  api.requestManagementApi.mockResolvedValue([])
+  const state = renderDecisions(createReview(extraction, workspace, {}, { complexes, missingFromSheet: [] }), workspace)
+  fireEvent.click(screen.getByText('이름이 일치하는 단지 2곳 일괄 연결'))
+  fireEvent.click(screen.getByText('후보가 하나인 2곳 모두 고르기'))
+  fireEvent.click(screen.getByText('선택한 2곳 연결'))
+  await waitFor(() => expect(names.map(name => state.latest.complexes[name].housingComplexId)).toEqual([1, 2, null]))
+})
+
+it('재개발임대 공고의 단지는 50년 공공임대에서 찾는다', async () => {
+  const { workspace, review } = resolved({ outcome: 'CHOOSE', housingComplexId: null, housingComplexName: null, candidates: [], agencyComplex: null, address: null, reason: null })
+  api.getManagementPage.mockResolvedValue({ items: [] })
+  lookup.lookupAddresses.mockResolvedValue([])
+  render(<ComplexDecisions review={review} workspace={workspace} rentalType="REDEVELOPMENT_RENTAL" onChange={vi.fn()} />)
+  await waitFor(() => expect(api.getManagementPage).toHaveBeenCalled())
+  expect(api.getManagementPage.mock.calls[0][1].get('rental')).toBe('PUBLIC_RENTAL_50Y')
+})
+
 it('도로명 주소가 같은 단일 후보만 한 번에 잇고 주소가 다른 단지는 남긴다', async () => {
   const { extraction, workspace } = scenario('gwangju')
   const names = [...new Set(extraction.sheet.housingTypes.map(type => type.complexName!))]

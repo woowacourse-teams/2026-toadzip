@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * PDF 보정에서 공고 단지와 같은 곳의 기존 단지. LH 정제의 공고 단지 자동 연결(AUTO)과 같은 기준으로, 주소의 (시도, 도로명, 건물번호)와
- * 공급유형이 같은 휴지통 밖 단지다. 주소는 공고문 단지 개요 주소와 원천 도로명주소를 함께 받고, 어느 쪽에서 찾았든 한 번만 센다.
+ * 공급유형이 맞는({@link RentalType#recruits}) 휴지통 밖 단지다. 주소는 공고문 단지 개요 주소와 원천 도로명주소를 함께 받고, 어느 쪽에서 찾았든 한 번만 센다.
  * 공고문이 건설위치를 지번(학익동 757)으로만 적었으면 주소 검색으로 필지 하나를 찾아 뒀을 때만({@link LotParcels}) 그 필지(PNU)와 그
  * 필지의 도로명주소로 찾는다. 번지가 없는 주소(동 단위·준공 전 블록)는 같은 곳을 가리킬 수 없어 찾지 않는다. 기관(공급자)은 비교하지
  * 않는다. 같은 단지가 수집 경로에 따라 공급자 '기타'로 저장된 경우가 있어서다.
@@ -50,7 +50,7 @@ class SameAddressComplexes {
                 continue;
             }
             searched = true;
-            complexes.findAllByPnu(parcel.get().pnu()).stream().filter(complex -> sameSupplyType(complex, supplyType))
+            complexes.findAllByPnu(parcel.get().pnu()).stream().filter(complex -> recruits(supplyType, complex))
                     .forEach(complex -> found.putIfAbsent(complex.getId(), complex));
             RoadNumberAddress.parse(parcel.get().roadAddress()).ifPresent(key -> byRoad(key, supplyType)
                     .forEach(complex -> found.putIfAbsent(complex.getId(), complex)));
@@ -60,12 +60,12 @@ class SameAddressComplexes {
 
     private List<HousingComplex> byRoad(RoadNumberAddress key, RentalType supplyType) {
         return complexes.findAllActiveByRoad(key.road()).stream()
-                .filter(complex -> sameSupplyType(complex, supplyType) && complex.getAddress() != null
+                .filter(complex -> recruits(supplyType, complex) && complex.getAddress() != null
                         && RoadNumberAddress.parse(complex.getAddress().getRoadAddress()).equals(Optional.of(key)))
                 .toList();
     }
 
-    private static boolean sameSupplyType(HousingComplex complex, RentalType supplyType) {
-        return supplyType != null && complex.getSupplyType() == supplyType;
+    private static boolean recruits(RentalType supplyType, HousingComplex complex) {
+        return supplyType != null && supplyType.recruits(complex.getSupplyType());
     }
 }

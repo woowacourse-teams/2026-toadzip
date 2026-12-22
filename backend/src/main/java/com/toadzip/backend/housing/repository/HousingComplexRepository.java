@@ -4,6 +4,7 @@ import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -72,4 +73,13 @@ public interface HousingComplexRepository extends JpaRepository<HousingComplex, 
             ORDER BY complex.id
             """)
     List<HousingComplex> findAllActiveByRoad(@Param("road") String road);
+
+    /** 이름이 같은 휴지통 밖 단지. 공백을 빼고 비교하므로 names도 공백을 뺀 이름이다. */
+    @Query("""
+            SELECT complex
+            FROM HousingComplex complex
+            WHERE complex.adminDeleted = false AND REPLACE(complex.name, ' ', '') IN :names
+            ORDER BY complex.id
+            """)
+    List<HousingComplex> findAllActiveByCompactNames(@Param("names") Collection<String> names);
 }
