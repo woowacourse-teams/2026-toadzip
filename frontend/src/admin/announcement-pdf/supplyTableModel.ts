@@ -155,7 +155,7 @@ export function changeTargetCell(review: Review, cell: number, field: string, ch
 
 /** 접은 줄에 보이는 금액. 대상마다 같으면 그 값, 다르면 가장 낮은 값부터다. */
 export function moneySummary(review: Review, row: number, field: string) {
-  const values = review.rows[row].targets.flatMap(target => { const value = sheetValue(target.cells.find(cell => cell.field === field)!); return value === null || value === '' ? [] : [String(value)] })
+  const values = review.rows[row].targets.filter(target => shownTarget(review, target)).flatMap(target => { const value = sheetValue(target.cells.find(cell => cell.field === field)!); return value === null || value === '' ? [] : [String(value)] })
   if (!values.length) return '없음'
   if (!values.every(value => /^\d+$/.test(value))) return shownMoney(values[0])
   const lowest = Math.min(...values.map(Number))
@@ -164,7 +164,7 @@ export function moneySummary(review: Review, row: number, field: string) {
 /** 이 공급대상을 쓰는 줄 수. 이름·분류·신청 조건은 이 줄 모두에 함께 적용된다. */
 export function targetUses(review: Review, cell: number) {
   const target = review.extraction.sheet.cells[cell].target
-  return review.extraction.sheet.cells.filter(item => item.target === target).length
+  return review.extraction.sheet.cells.filter((item, at) => item.target === target && shownTarget(review, { cell: at })).length
 }
 /** 공급대상 이름 칸 */
 export function nameCell(review: Review, cell: number) { return labelOf(review, cell)?.cells.find(item => item.field === 'label') }
@@ -172,7 +172,7 @@ export function nameCell(review: Review, cell: number) { return labelOf(review, 
 /** 주택형들의 수 합. 묶음은 한 번씩 더하고, 묶음에 들지 않은 칸은 그 칸만의 수를 더한다. 모르는 수가 있으면 null이다. */
 export function countTotal(review: Review, rows: number[], kind: QuotaKind): number | null {
   const sheet = review.extraction.sheet, groups = tableGroups(review, kind)
-  const cells = sheet.cells.flatMap((cell, at) => rows.includes(cell.housingType) ? [at] : [])
+  const cells = sheet.cells.flatMap((cell, at) => rows.includes(cell.housingType) && shownTarget(review, { cell: at }) ? [at] : [])
   const numbers = [...groups.filter(group => group.members.some(member => cells.includes(member))).map(group => groupCount(groupNumber(review, group, groups).text)),
     ...cells.filter(cell => groupsOf(groups, cell).own === null).flatMap(cell => { const own = cellText(targetCell(review, cell, countField(kind))); return own === '' ? [] : [groupCount(own)] })]
   return numbers.length === 0 || numbers.some(number => number === null) ? null : numbers.reduce<number>((sum, number) => sum + (number ?? 0), 0)

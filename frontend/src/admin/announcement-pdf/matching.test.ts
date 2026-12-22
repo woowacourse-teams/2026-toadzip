@@ -68,3 +68,26 @@ it('단지를 정했는데 같은 전용면적 주택형이 없을 때만 새 �
   expect(missingHousingType(7, types, '39', 39.85, 55.21255)).toEqual({ name: '39', exclusiveArea: 39.85, supplyArea: null })
 })
 
+
+it('서로 다른 단지의 접수 기간을 덮는 추출 일정은 어느 단지에도 미리 연결하지 않는다', () => {
+  const { extraction, events } = scenario('gwangju')
+  const schedule = { ...extraction.schedules[0], startAt: '2026-05-10T09:00:00', endAt: '2026-05-15T18:00:00' }
+  const split = [10, 15].map((date, index) => ({ ...events[0], id: index + 1, complexName: '단지' + index,
+    data: { ...schedule, startAt: '2026-05-' + date + 'T09:00:00', endAt: '2026-05-' + date + 'T18:00:00' } }))
+  expect(proposeSchedules({ ...extraction, schedules: [schedule] }, split)[0]).toMatchObject({ existingIds: [], needsConfirmation: true })
+})
+
+it('접수일이 같아도 시간이 다른 두 단지를 묶지 않고 종료일과 근거가 어긋나면 확인을 요청한다', () => {
+  const { extraction } = scenario('hansville')
+  const schedule = { ...extraction.schedules[0], startAt: '2026-10-21T09:00:00', endAt: '2026-10-21T18:00:00' }
+  const input = { ...extraction, schedules: [schedule], evidence: [{ path: 'schedules[0]', page: 1, quote: '접수 2026.10.21.' }] }
+  const events = [9, 14].map(hour => ({ id: hour, complexName: String(hour), data: { ...schedule, startAt: '2026-10-21T' + String(hour).padStart(2, '0') + ':00:00' } }))
+  expect(proposeSchedules(input, events)[0]).toMatchObject({ existingIds: [], needsConfirmation: true })
+  expect(proposeSchedules(input, events.slice(0, 1))[0].needsConfirmation).toBe(false)
+  input.evidence[0].quote = '접수 2026.10.21. ~ 10.23.'
+  expect(proposeSchedules(input, [])[0].needsConfirmation).toBe(true)
+  schedule.endAt = '2026-10-23T18:00:00'
+  expect(proposeSchedules(input, [])[0].needsConfirmation).toBe(false)
+  schedule.endAt = '2026-10-24T18:00:00'
+  expect(proposeSchedules(input, [])[0].needsConfirmation).toBe(true)
+})

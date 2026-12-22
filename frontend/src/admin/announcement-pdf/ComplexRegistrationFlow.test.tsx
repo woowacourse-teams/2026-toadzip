@@ -165,7 +165,11 @@ it('고를 후보가 있으면 대신 고르지 않고 사유와 유형·세대�
   expect(within(group).queryByText('일치하는 단지가 없습니다.')).not.toBeInTheDocument()
   expect(within(group).queryByRole('group', { name: '주택형 1 새 단지 등록' })).not.toBeInTheDocument()
   expect(within(group).getByRole('button', { name: '새 단지 등록' })).toBeVisible()
+  fireEvent.click(within(nearby).getByRole('button', { name: '세종 1동에 연결' }))
+  expect(group).toHaveTextContent('같은 주소인지 확인하세요')
   expect(onChange).not.toHaveBeenCalled()
+  fireEvent.click(within(group).getByRole('button', { name: '다시 선택' }))
+  expect(within(group).getByRole('group', { name: '단지 찾기 후보' })).toBeVisible()
 })
 
 it('주소가 없어 후보 없이 고르게 한 단지는 등록부터 열지 않고 이름 검색으로 찾은 기존 단지를 보인다', async () => {
@@ -238,4 +242,25 @@ it('기존 연결 변경을 취소하거나 조회에 실패하면 원본을 유
     expect(sheet.housingTypes.map(type => [type.announcementComplexId, type.housingComplexId, type.housingTypeId, type.newHousingType?.name]))
       .toEqual([[81, 700, null, '26A'], [81, 700, null, '26B']])
   }
+})
+
+it('도로명 주소가 같은 단일 후보만 한 번에 잇고 주소가 다른 단지는 남긴다', async () => {
+  const { extraction, workspace } = scenario('gwangju')
+  const names = [...new Set(extraction.sheet.housingTypes.map(type => type.complexName!))]
+  const complexes = names.map((name, index): ComplexResolution => ({
+    sheetName: name, name, address: '공고로 ' + index, totalHouseholdCount: null, agencyComplex: null,
+    outcome: 'CHOOSE', housingComplexId: null, housingComplexName: null, reason: null,
+    candidates: [{ housingComplexId: index + 1, name, roadAddress: index === 2 ? '다른 주소' : '공고로 ' + index,
+      supplyType: null, totalHouseholdCount: null, renamable: true }],
+  }))
+  api.getManagementPage.mockResolvedValue({ items: [] })
+  api.getManagementDetail.mockResolvedValue({ data: {} })
+  api.requestManagementApi.mockResolvedValue([])
+  const state = renderDecisions(createReview(extraction, workspace, {}, { complexes, missingFromSheet: [] }), workspace)
+  fireEvent.click(screen.getByText('주소가 일치하는 단지 2곳 일괄 연결'))
+  expect(screen.getByText('선택한 0곳 연결')).toBeDisabled()
+  fireEvent.change(screen.getByLabelText(/공고로 0/), { target: { value: '1' } })
+  fireEvent.change(screen.getByLabelText(/공고로 1/), { target: { value: '2' } })
+  fireEvent.click(screen.getByText('선택한 2곳 연결'))
+  await waitFor(() => expect(names.map(name => state.latest.complexes[name].housingComplexId)).toEqual([1, 2, null]))
 })

@@ -151,7 +151,7 @@ function extraction(value: unknown): Extraction | string {
     }, [] as ExtractionNote[]),
     notApplicable: outside(notes(value.notApplicable)).filter(note => note.path !== 'schedules'),
     evidence,
-    checks: checks(sheet, complexes),
+    checks: supplyChecks(sheet.housingTypes, complexes).map(check => check.message),
     undatedSchedules: notes(value.notApplicable).filter(note => note.path === 'schedules' && note.reason).map(note => note.reason),
   }
 }
@@ -207,20 +207,20 @@ function summedArea(exclusive: number | null, common: number | null) {
 }
 
 /** 모델 실수를 잡는 검산. 다르면 검토 화면에 확인할 내용으로 보여 준다. */
-function checks(sheet: ExtractedSheet, complexes: ExtractedComplex[]) {
-  const result: string[] = []
+export function supplyChecks(housingTypes: SheetSourceType[], complexes: ExtractedComplex[]) {
+  const result: { type: SheetSourceType; field: string; message: string }[] = []
   const constructed = (type: SheetSourceType) => type.constructedHouseholdCount
   for (const complex of complexes) {
-    const types = sheet.housingTypes.filter(type => type.complexName === complex.name)
+    const types = housingTypes.filter(type => type.complexName === complex.name)
     const counts = types.map(constructed)
     if (complex.totalHouseholdCount === null || !types.length || counts.some(value => value === null)) continue
     const sum = counts.reduce((total, value) => total! + value!, 0)!
-    if (sum !== complex.totalHouseholdCount) result.push(`${complex.name}: 공급 표 건설호수 합계 ${sum}세대가 단지 전체 세대수 ${complex.totalHouseholdCount}세대와 다릅니다. 공급 표에 없는 주택형이 있는지 확인하세요.`)
+    if (sum !== complex.totalHouseholdCount) result.push({ type: types[0], field: 'name', message: `${complex.name}: 공급 표 건설호수 합계 ${sum}세대가 단지 전체 세대수 ${complex.totalHouseholdCount}세대와 다릅니다. 공급 표에 없는 주택형이 있는지 확인하세요.` })
   }
-  for (const type of sheet.housingTypes) {
+  for (const type of housingTypes) {
     const computed = summedArea(type.exclusiveArea, type.commonArea)
     if (type.givenSupplyArea !== null && computed !== null && Math.abs(type.givenSupplyArea - computed) > 0.00005) {
-      result.push(`${type.name ?? '형명 없음'}: 공급면적 ${type.givenSupplyArea}㎡가 전용 + 공용 ${computed}㎡와 다릅니다. 공고문과 대조하세요.`)
+      result.push({ type, field: 'supplyArea', message: `${type.name ?? '형명 없음'}: 공급면적 ${type.givenSupplyArea}㎡가 전용 + 공용 ${computed}㎡와 다릅니다. 공고문과 대조하세요.` })
     }
   }
   return result

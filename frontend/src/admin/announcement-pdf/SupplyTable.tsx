@@ -9,7 +9,7 @@ import type { QuotaKind } from '../supply/supplySheet'
 import { orderedGroups, targetGroupLabels, targetGroups, toggledGroup, type TargetGroup } from '../supply/targetGroups'
 import { groupCount, groupsOf, nextGroupId, type CountGroup } from './countGroups'
 import type { Evidence } from './extraction'
-import { chooseCellValue, complexFor, editCell, expectedHousingType, extractedBlockReason, labelAskedAt, labelOf, linkHousingType, linkedHousingTypeId, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removedType, rowPendingItems, sameNameMerges, setTypesRemoved, sharedRow, shownMoney, shownTarget, targetName, validCellValue, type AddedTarget, type Cell, type PendingItem, type Review } from './review'
+import { chooseCellValue, complexFor, editCell, expectedHousingType, linkedHousingType, extractedBlockReason, labelAskedAt, labelOf, linkHousingType, linkedHousingTypeId, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removalDeletes, removedType, rowPendingItems, sameNameMerges, setTypesRemoved, sharedRow, shownMoney, shownTarget, targetName, validCellValue, type AddedTarget, type Cell, type PendingItem, type Review } from './review'
 import { cellText, changeTargetCell, chooseMoney, countColumn, groupNumber, labelText, moneyMates, moneySummary, nameCell, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell, targetUses, type CountBox, type Line } from './supplyTableModel'
 import styles from './PdfCorrection.module.css'
 
@@ -49,7 +49,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
   /** 주택형 삭제는 확인을 받은 뒤에만 한다. 적용 전까지는 표 아래 되돌리기나 Ctrl/⌘+Z로 되돌린다. */
   async function removeType(row: number) {
     onPop(null)
-    const paired = review.rows[row].existing !== null
+    const paired = removalDeletes(review, [row])
     const ok = await confirm({ title: `${typeName(row)}을(를) 삭제할까요?`, tone: 'danger', confirmLabel: '삭제',
       body: <p>{`이 주택형을 저장하지 않습니다.${paired ? ' 지금 공급정보의 같은 주택형도 저장할 때 지웁니다.' : ''} 보정 내용을 적용하기 전에는 표 아래 '되돌리기'나 Ctrl/⌘+Z로 되돌릴 수 있습니다.`}</p> })
     if (ok) onChange(setTypesRemoved(review, [row], true))
@@ -146,7 +146,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
         </button>
       </div>
       <small><span>{area != null ? `전용 ${area}㎡` : '면적 미확인'}</span>
-        {!review.rows[row].existing && <span className={styles.stNew}>공고 신규</span>}
+        {!review.rows[row].existing && <span className={styles.stNew}>공고에 추가</span>}
       </small>
       {mergesOnSave(row) && <small className={styles.stQuiet}>같은 이름 줄과 저장할 때 한 주택형으로 합칩니다</small>}
       {linkSelect(row)}
@@ -165,12 +165,17 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     const { candidates, cells } = review.rows[row], cell = cells.find(item => item.field === 'housingTypeId')
     if (!cell || cell.locked || !candidates.length || complexFor(review, row).housingComplexId === null) return null
     const id = linkedHousingTypeId(review.rows[row]), expected = expectedHousingType(review, row)
-    return <label className={styles.stLinkType}><span>연결</span>
+    const linked = linkedHousingType(review, row)
+    const page = cells.find(item => item.field === 'name')?.evidence?.page
+    return <label className={styles.stLinkType}><span>단지 주택타입</span>
       <select aria-label={`${typeLabel(row)} 연결 주택타입`} value={id === null ? '' : String(id)} onChange={event => onChange(linkHousingType(review, row, event.target.value === '' ? null : Number(event.target.value)))}>
         <option value="">{expected ? `자동 · ${housingTypeLabel(expected, candidates)}` : '자동 · 새로 만듦'}</option>
         {id !== null && !candidates.some(type => type.id === id) && <option value={String(id)} disabled>기존 연결 유지</option>}
         {candidates.map(type => <option key={type.id} value={String(type.id)}>{housingTypeLabel(type, candidates)}</option>)}
-      </select></label>
+      </select>
+      {!linked && !id && <small className={styles.linkSummary}>단지에 새 주택타입 추가</small>}
+      {linked && <small className={styles.linkSummary}>{housingTypeLabel(linked, candidates)}{page ? ` · PDF ${page}쪽` : ''}</small>}
+    </label>
   }
 
   function summaryCell(line: Line) {
@@ -206,6 +211,9 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
         <button type="button" data-st-keep className={styles.stChips} aria-expanded={targetOpen} aria-label={`${nameOf(cell)} 분류·신청 조건 고치기`} data-pending={conditionPending || undefined} aria-description={conditionPending ? '확인 필요' : undefined} data-same-name={sameAsName || undefined}
           onClick={() => onPop(targetOpen ? null : { type: 'target', cell })}>{labels.length ? <>{labels.slice(0, 2).map(item => <span key={item}>{item}</span>)}{labels.length > 2 && <span>{`외 ${labels.length - 2}`}</span>}</> : <span>분류 없음</span>}</button>
       </div>
+      {(!targetName(review, cell) || review.rows[line.row].targets.filter(item => shownTarget(review, item)).length > 1) &&
+        <button type="button" className={styles.stTextButton} aria-label={`${typeName(line.row)} ${nameOf(cell)} 공급대상 삭제`}
+          onClick={() => onChange({ ...review, removedTargets: [...review.removedTargets ?? [], cell] })}>이 줄 삭제</button>}
       {note(key, label, uses > 1 ? `이 이름은 ${uses}줄에 쓰입니다. 고치면 모두 바뀝니다.` : null, next => changeLabel(cell, 'label', () => next))}
       {targetOpen && entry && <div className={styles.stPop} data-st-keep ref={reveal} role="dialog" aria-label={`${nameOf(cell)} 분류·신청 조건`}>
         <header><strong>{nameOf(cell)}</strong><button type="button" className={styles.stTextButton} onClick={() => onPop(null)}>닫기</button></header>
@@ -300,7 +308,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
           data-pending={waiting || undefined} onChange={event => onChange(setGroupNumber(review, group, digits(event.target.value)))} onFocus={() => focusCell(noteKey, number.cell)} />
         <button type="button" data-st-keep className={styles.stCaption} aria-expanded={popHere} aria-label={`${alone ? where(group.members[0]) : text}. ${kindLabel[kind]} 대상 묶기`} title={`${kindLabel[kind]} 대상 묶기`} onClick={openGroup}>{alone ? '묶기' : <>{breakable(text)}<AdminIcon name="chevronDown" /></>}</button>
       </div>
-      {lost && number.cell && <small className={styles.stAlert}>삭제한 주택형과 함께 쓰던 수입니다.{' '}
+      {lost && number.cell && <small className={styles.stAlert}>{review.removedTargets?.length ? '삭제한 줄과 함께 쓰던 수입니다.' : '삭제한 주택형과 함께 쓰던 수입니다.'}{' '}
         <button type="button" className={styles.stTextButton} onClick={() => choose({ ...number.cell!, reviewed: true })}>이 수 그대로 쓰기</button></small>}
       {note(noteKey, number.cell, null, choose)}{popover}</td>
   }
@@ -352,12 +360,12 @@ function GroupPopover({ review, group, kind, number, rows, typeName, nameOf, onC
   return <div className={styles.stPop} data-side="left" data-st-keep ref={reveal} role="dialog" aria-label={title}>
     <header><strong>{title}</strong><button type="button" className={styles.stTextButton} onClick={onClose}>닫기</button></header>
     <p className={styles.groupTotal} aria-live="polite">
-      <span>대상 {group.members.filter(cell => !removedType(review, rowOf(cell))).length}개 선택</span>
+      <span>대상 {group.members.filter(cell => shownTarget(review, { cell })).length}개 선택</span>
       <strong>{count === null ? (number ? '수량 확인 필요' : '수량 미입력') : `합계 ${count.toLocaleString('ko-KR')}세대`}</strong>
     </p>
     <p className={styles.hint}>{count === null ? '선택한 대상의 합계를 표에 입력하세요.' : '선택한 대상의 개별 수 대신 이 합계를 한 번만 셉니다.'}</p>
     <div className={styles.stMatrix}>{shown.map(row => {
-      const cells = review.rows[row].targets.map(target => target.cell), inside = cells.filter(cell => group.members.includes(cell))
+      const cells = review.rows[row].targets.filter(target => shownTarget(review, target)).map(target => target.cell), inside = cells.filter(cell => group.members.includes(cell))
       const all = inside.length === cells.length, canClear = deciding.some(cell => !cells.includes(cell))
       return <div key={row} role="group" aria-label={typeName(row)}>
         <header><strong>{typeName(row)}</strong>
@@ -385,7 +393,7 @@ function GroupPopover({ review, group, kind, number, rows, typeName, nameOf, onC
 
 /** 주택형 한 줄에 공급대상 칸을 더하는 창. 그 줄에 이미 있는 대상은 고를 수 없다. */
 function AddTargetPop({ review, row, name, onAdd, onCancel }: { review: Review; row: number; name: string; onAdd: (targets: AddedTarget[]) => void; onCancel: () => void }) {
-  const excluded = review.rows[row].targets.map(target => review.extraction.sheet.cells[target.cell].target)
+  const excluded = review.rows[row].targets.filter(target => shownTarget(review, target)).map(target => review.extraction.sheet.cells[target.cell].target)
   // 이미 대상이 있는 주택형에 더하는 것이라 미리 고르지 않는다.
   const [values, setValues] = useState<string[]>([])
   const [targetName, setTargetName] = useState(''), [error, setError] = useState('')

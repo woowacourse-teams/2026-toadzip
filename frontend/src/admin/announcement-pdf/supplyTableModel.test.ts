@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { extractionOf, savedSheet, workspaceOf } from './fixtures/workspace'
+import { extractionOf, savedSheet, sheetResponse, workspaceOf } from './fixtures/workspace'
 import { countGroups, groupsOf, regroup, type RegroupedQuota } from './countGroups'
-import { addHousingType, assembledSheet, chooseCellValue, createReview, decideComplex, editCell, missingTypes, pendingChanges, pendingItems, rebaseReview, regroupedQuota, removedHousingTypes, ReviewError, setTypesRemoved, type Cell, type Review } from './review'
+import { addHousingType, assembledSheet, chooseCellValue, createReview, decideComplex, editCell, missingTypes, pendingChanges, pendingItems, rebaseReview, regroupedQuota, removedHousingTypes, ReviewError, savesNoSupply, setMissingKept, setTypesRemoved, type Cell, type Review } from './review'
+import type { SupplySheet } from '../supply/supplySheet'
+import type { TargetGroup } from '../supply/targetGroups'
 import { cellText, chooseMoney, countColumn, countTotal, groupNumber, moneySummary, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell } from './supplyTableModel'
 
 /**
@@ -477,5 +479,213 @@ describe('주택형·단지 빼기와 직접 더하기', () => {
     const both = setTypesRemoved(fixed, [1, 2], true)
     expect(quotasOf(both, workspace)).toEqual([['WINNER', 10, [0]], ['WINNER', 10, [4]]])
     expect(pendingChanges(both, workspace).filter(change => change.cell.path.startsWith('regrouped:'))).toEqual([])
+  })
+})
+
+describe('PDF에서 주택형을 하나도 읽지 못한 검토', () => {
+  const types = [{ name: '26A', area: 26.37, count: 4 }, { name: '31A', area: 31.52, count: 3 }]
+  const workspace = workspaceOf(savedSheet(extractionOf(sheetResponse('가람', types)), { id: 8, name: '가람' }))
+  const unread = createReview(extractionOf(sheetResponse('가람', [])), workspace, { 8: [] })
+  const ids = (review: Review) => assembledSheet(review, workspace).housingTypes.map(type => type.id)
+  // 화면처럼 더한 주택형의 단지를 지금 공고의 단지로 정한다.
+  const linked = (review: Review) => decideComplex(review, '가람', { ...review.complexes['가람'], housingComplexId: 8, housingComplexName: '가람', chosen: true, chosenFrom: null }, [])
+  const add = (name: string, existing?: string) => linked(addHousingType(unread, workspace, { 8: [] }, { complexName: '가람', name, exclusiveArea: 44.2, targets: ['일반'], ...existing ? { existing } : {} }))
+
+  it('같은 단지에 주택형을 직접 더해도 나머지 지금 주택형을 지우지 않는다', () => {
+    const added = add('44A')
+    expect(ids(added).sort()).toEqual([1, 2, null].sort())
+    expect(removedHousingTypes(added, workspace)).toEqual([])
+    expect(ids(rebaseReview(added, workspace, { 8: [] })).sort()).toEqual([1, 2, null].sort())
+    expect(ids(add('26A', workspace.supply.sheet.housingTypes[0].key)).sort()).toEqual([1, 2])
+  })
+
+  it('지우기로 고른 주택형만 지우고 다시 맞춰도 그 선택을 이어 간다', () => {
+    const dropped = setMissingKept(add('44A'), workspace.supply.sheet.housingTypes[1].key, false)
+    expect(removedHousingTypes(dropped, workspace).map(type => type.id)).toEqual([2])
+    expect(removedHousingTypes(rebaseReview(dropped, workspace, { 8: [] }), workspace).map(type => type.id)).toEqual([2])
+    expect(removedHousingTypes(setMissingKept(dropped, workspace.supply.sheet.housingTypes[1].key, true), workspace)).toEqual([])
+  })
+
+  it('더한 주택형을 다시 삭제하면 지금 공급정보를 그대로 두고 적용할 수 있다', () => {
+    const undone = setTypesRemoved(add('44A'), [0], true)
+    expect(savesNoSupply(undone, workspace)).toBe(false)
+    expect(ids(undone)).toEqual([1, 2])
+  })
+
+  it('지금 주택형에 이은 줄을 삭제하면 잇기 전으로 돌아가 지금 주택형을 지우지 않는다', () => {
+    for (const review of [add('26A', workspace.supply.sheet.housingTypes[0].key), add('26A')]) {
+      expect(review.rows[0].existing?.id).toBe(1)
+      const undone = setTypesRemoved(review, [0], true)
+      expect(ids(undone)).toEqual([1, 2])
+      expect(savesNoSupply(undone, workspace)).toBe(false)
+      expect(missingTypes(undone, workspace).map(type => type.id)).toEqual([1, 2])
+      expect(ids(setTypesRemoved(undone, [0], false)).sort()).toEqual([1, 2])
+    }
+  })
+
+  it('다른 단지 이름으로 이은 주택형은 초안을 다시 열어도 같은 주택형 하나로 저장한다', () => {
+    const paired = addHousingType(unread, workspace, { 8: [] }, { complexName: '가람마을', name: '26A', exclusiveArea: 26.37, targets: ['일반'], existing: workspace.supply.sheet.housingTypes[0].key })
+    expect(ids(paired).sort()).toEqual([1, 2])
+    expect(ids(rebaseReview(paired, workspace, { 8: [] })).sort()).toEqual([1, 2])
+  })
+})
+
+describe('지금 공급정보 주택형에 잇기', () => {
+  // 16A는 두 대상이 7을 함께 쓰고 '일반'은 신청 조건만 다른 두 대상이다. 26A·26B는 모집 수를 함께 쓰고, 세 주택형이 임대조건 하나를 같이 쓴다.
+  const type = (at: number, name: string) => ({ key: `row:${at}`, id: at, announcementComplexId: 5, complexName: '가람', housingComplexId: 8, housingComplexName: '가람', housingTypeId: null,
+    name, exclusiveArea: 16 + at, supplyArea: 30 + at, expectedMoveInMonth: '2027-03', supplyPnu: '1111010100', category: 'RESUPPLY' as const, displayOrder: at, adminModified: false })
+  const target = (at: number, label: string, applicationCondition: string, groups: TargetGroup[]) => ({ key: `target:${at}`, id: at, label, applicationCondition, groups, displayOrder: at })
+  const cell = (at: number, housingType: number, to: number) => ({ key: `cell:${at}`, id: at, housingType: `row:${housingType}`, target: `target:${to}`, displayOrder: at })
+  const quota = (at: number, kind: 'WINNER' | 'RESERVE', count: number, members: number[]) => ({ key: `quota:${at}`, id: at, kind, count, members: members.map(member => `cell:${member}`), adminModified: false })
+  const lease = (at: number, rentalDeposit: string, members: number[]) => ({ key: `lease:${at}`, id: at, rentalDeposit, monthlyRent: '298960', convertedDeposit: '35000000', members: members.map(member => `cell:${member}`), adminModified: false })
+  const current: SupplySheet = {
+    housingTypes: [type(1, '16A'), type(2, '26A'), type(3, '26B')],
+    targets: [target(1, '일반', '', ['GENERAL']), target(2, '일반', '소득 50% 이하', ['GENERAL']), target(3, '신혼부부·한부모가족', '', ['NEWLYWED', 'SINGLE_PARENT'])],
+    cells: [cell(1, 1, 1), cell(2, 1, 2), cell(3, 1, 3), cell(4, 2, 3), cell(5, 3, 3)],
+    quotas: [quota(1, 'WINNER', 7, [1, 2]), quota(2, 'WINNER', 5, [3]), quota(3, 'RESERVE', 9, [1, 2, 3]), quota(4, 'WINNER', 12, [4, 5])],
+    leaseTerms: [lease(1, '59200000', [1, 4, 5]), lease(2, '41000000', [2]), lease(3, '60400000', [3])],
+  }
+  const workspace = workspaceOf(current)
+  const unread = createReview(extractionOf(sheetResponse('가람', [])), workspace, { 8: [] })
+  const link = (names: string[], base = unread, complexName = '가람') => names.reduce((review, name) => {
+    const existing = current.housingTypes.find(item => item.name === name)!
+    return addHousingType(review, workspace, { 8: [] }, { complexName, name, exclusiveArea: existing.exclusiveArea, targets: [], existing: existing.key })
+  }, base)
+  /** 키·순서·임대조건 줄 나눔과 상관없이 칸마다 저장될 값 */
+  const values = (sheet: SupplySheet) => sheet.cells.map(item => {
+    const housing = sheet.housingTypes.find(entry => entry.key === item.housingType)!, to = sheet.targets.find(entry => entry.key === item.target)!, terms = sheet.leaseTerms.filter(entry => entry.members.includes(item.key))
+    return { cell: item.id, type: [housing.id, housing.name, housing.exclusiveArea, housing.supplyArea, housing.expectedMoveInMonth, housing.housingComplexId], target: [to.id, to.label, to.applicationCondition, to.groups],
+      quotas: sheet.quotas.filter(entry => entry.members.includes(item.key)).map(entry => `${entry.kind} ${entry.count} ${[...entry.members].sort().join()}`).sort(),
+      terms: terms.map(entry => [entry.rentalDeposit, entry.monthlyRent, entry.convertedDeposit]) }
+  }).sort((left, right) => Number(left.cell) - Number(right.cell))
+
+  it.each([[['16A']], [['26A', '26B']], [['26B', '16A', '26A']]])('%j를 이은 것만으로는 공급대상·모집 수·금액이 바뀌지 않는다', names => {
+    const linked = link(names)
+    expect(values(assembledSheet(linked, workspace))).toEqual(values(current))
+    expect(pendingItems(linked).filter(item => item.section === 'supply')).toEqual([])
+    expect(values(assembledSheet(rebaseReview(linked, workspace, { 8: [] }), workspace))).toEqual(values(current))
+    expect(removedHousingTypes(linked, workspace)).toEqual([])
+  })
+
+  it('이은 뒤 고친 값만 바뀌고, 그사이 다른 관리자가 바꾼 함께 쓰는 수는 옛 수로 되돌리지 않는다', () => {
+    const linked = link(['16A'])
+    const edited = { ...linked, rows: linked.rows.map(row => ({ ...row, targets: row.targets.map((item, at) => at === 2 ? { ...item, cells: item.cells.map(entry => entry.field === 'rentalDeposit' ? editCell(entry, '61000000') : entry) } : item) })) }
+    const expected = values(current)
+    expected[2].terms[0][0] = '61000000'
+    expect(values(assembledSheet(edited, workspace))).toEqual(expected)
+    const later = { ...workspace, supply: { ...workspace.supply, sheet: { ...current, quotas: current.quotas.map(item => item.id === 1 ? { ...item, count: 8 } : item) } } }
+    expect(values(assembledSheet(rebaseReview(linked, later, { 8: [] }), later))).toEqual(values(later.supply.sheet))
+  })
+
+  it('모집 수를 함께 쓰는 주택형 가운데 일부만 이으면 수를 버리지 않고 저장을 막으며 함께 이으라고 알린다', () => {
+    expect(() => assembledSheet(link(['26A']), workspace)).toThrow(/함께 모집하는 주택형을 모두 잇거나/)
+  })
+
+  it('이름이 같아 저절로 짝지은 주택형도 지금 값을 가져오고, 고른 대상은 더한다', () => {
+    const added = addHousingType(unread, workspace, { 8: [] }, { complexName: '가람', name: '16A', exclusiveArea: 17, targets: ['청년'] })
+    const saved = values(assembledSheet(added, workspace))
+    expect(saved.filter(item => item.cell !== null && item.cell <= 3).map(item => item.terms)).toEqual(values(current).slice(0, 3).map(item => item.terms))
+    expect(saved.filter(item => item.cell === null).map(item => item.target[1])).toEqual(['청년'])
+  })
+
+  /** 지금 공급표만 바꾼 공고에서 names를 잇는다. base를 주면 그 검토에 잇는다. */
+  const linkIn = (sheet: SupplySheet, names: string[], base?: Review) => {
+    const place = workspaceOf(sheet)
+    const review = names.reduce((review, name) => addHousingType(review, place, { 8: [] }, { complexName: '가람', name, exclusiveArea: 17, targets: [], existing: sheet.housingTypes.find(item => item.name === name)!.key }),
+      base ?? createReview(unread.extraction, place, { 8: [] }))
+    return { place, review, reopened: rebaseReview(review, place, { 8: [] }) }
+  }
+  const setCount = (review: Review, row: number, field: string, input: string): Review => ({ ...review, rows: review.rows.map((item, at) => at === row
+    ? { ...item, targets: item.targets.map(entry => ({ ...entry, cells: entry.cells.map(value => value.field === field ? editCell(value, input) : value) })) } : item) })
+  /** 이을 때 적은 면적(17)과 상관없이 비교한다. */
+  const amounts = (sheet: SupplySheet) => values(sheet).map(({ cell, target, quotas, terms }) => ({ cell, target, quotas, terms }))
+
+  it('대상별 수와 함께 쓰는 수가 겹친 주택형을 이어도 두 수를 모두 남긴다', () => {
+    const sheet = { ...current, quotas: [quota(1, 'WINNER', 3, [1]), quota(2, 'WINNER', 2, [1, 2, 3]), quota(3, 'RESERVE', 4, [2]), quota(4, 'RESERVE', 6, [2, 3]), quota(5, 'WINNER', 1, [4]), quota(6, 'WINNER', 12, [4, 5])] }
+    for (const names of [['16A', '26A', '26B'], ['26A', '26B', '16A']]) {
+      const { place, review, reopened } = linkIn(sheet, names)
+      expect(amounts(assembledSheet(review, place))).toEqual(amounts(sheet))
+      expect(amounts(assembledSheet(reopened, place))).toEqual(amounts(sheet))
+      // 표에 보이는 합과 대상별 수가 저장될 수와 같다: 3 + 2 + 1 + 12
+      for (const item of [review, reopened]) {
+        const groups = tableGroups(item, 'WINNER'), at = item.rows.findIndex(row => row.existing?.name === '16A')
+        expect(countTotal(item, [0, 1, 2], 'WINNER')).toBe(18)
+        expect(groupNumber(item, groupsOf(groups, item.rows[at].targets[0].cell).own!, groups).text).toBe('3')
+      }
+    }
+  })
+
+  it('주택형 전체가 함께 쓰는 모집 수를 다른 관리자가 바꾸면 초안을 다시 열어도 옛 수를 저장하지 않는다', () => {
+    const sheet = { ...current, quotas: [quota(1, 'WINNER', 7, [1, 2, 3]), quota(4, 'WINNER', 12, [4, 5])] }
+    const { review } = linkIn(sheet, ['16A'])
+    const later = workspaceOf({ ...sheet, quotas: [quota(1, 'WINNER', 8, [1, 2, 3]), sheet.quotas[1]] })
+    expect(amounts(assembledSheet(rebaseReview(review, later, { 8: [] }), later))).toEqual(amounts(later.supply.sheet))
+  })
+
+  it("'전체' 대상의 신청 조건이 다른 공고에서 이어도 PDF가 읽은 주택형의 짝을 풀지 않는다", () => {
+    const sheet = { ...current, housingTypes: current.housingTypes.slice(1), targets: [target(3, '전체', '공고문 참조', [])], cells: [cell(4, 2, 3), cell(5, 3, 3)], quotas: [quota(1, 'WINNER', 4, [4]), quota(2, 'WINNER', 5, [5])], leaseTerms: [lease(1, '59200000', [4]), lease(2, '41000000', [5])] }
+    const pdf = sheetResponse('가람', [{ name: '26A', area: 18, count: 4, deposit: 59200000, rent: 298960 }])
+    pdf.data.supplySheet.targets[0].label = '전체'
+    const base = createReview(extractionOf(pdf), workspaceOf(sheet), { 8: [] })
+    expect(base.rows[0].targets[0].existing).toBe('cell:4')
+    const { review, reopened } = linkIn(sheet, ['26B'], base)
+    for (const item of [review, reopened]) expect(item.rows.map(row => row.targets[0].existing)).toEqual(['cell:4', 'cell:5'])
+  })
+
+  it('PDF 공급대상 이름을 지금 대상 이름으로 고친 뒤 이어도 수와 금액을 비우지 않는다', () => {
+    const pdf = sheetResponse('가람', [{ name: '59A', area: 59, count: 4 }])
+    pdf.data.supplySheet.targets[0].label = '청년'
+    const fresh = createReview(extractionOf(pdf), workspace, { 8: [] })
+    const base = decideComplex(fresh, '가람', { ...fresh.complexes['가람'], housingComplexId: 8, housingComplexName: '가람', chosen: true }, [])
+    const renamed = { ...base, keepTypes: ['row:2', 'row:3'], labels: base.labels.map(entry => ({ ...entry, cells: entry.cells.map(value => value.field === 'label' ? editCell(value, '일반') : value) })) }
+    const saved = amounts(assembledSheet(linkIn(current, ['16A'], renamed).review, workspace)).filter(item => item.cell !== null)
+    expect(saved.map(item => [item.cell, item.quotas, item.terms])).toEqual(amounts(current).map(item => [item.cell, item.quotas, item.terms]))
+  })
+
+  it('PDF가 읽었거나 지울 주택형과 함께 쓰던 모집 수는 이은 줄에서 수를 적을 때까지 저장을 막는다', () => {
+    const pdf = extractionOf(sheetResponse('가람', [{ name: '26A', area: 18, count: 6 }]))
+    const mixed = linkIn(current, ['26B'], createReview(pdf, workspace, { 8: [] })).review
+    const dropped = setMissingKept(link(['26A']), 'row:3', false)
+    for (const review of [{ ...mixed, keepTypes: ['row:1'] }, dropped]) {
+      expect(() => assembledSheet(review, workspace)).toThrow(/함께 쓰던 모집 12세대 중 이 주택형 몫/)
+      const at = review.rows.length - 1, saved = assembledSheet(setCount(review, at, 'winner', '6'), workspace)
+      const own = saved.cells.filter(item => item.housingType === review.rows[at].key).map(item => item.key)
+      expect(saved.quotas.filter(item => item.members.some(member => own.includes(member))).map(item => item.count)).toEqual([6])
+    }
+  })
+
+  it('여러 주택형이 함께 쓰는 임대조건은 모두 이으면 나누지 않아 관리자가 고친 금액으로 남는다', () => {
+    const members = (sheet: SupplySheet) => sheet.leaseTerms.map(item => [...item.members].sort().join()).sort()
+    expect(members(assembledSheet(link(['16A', '26A', '26B']), workspace))).toEqual(members(current))
+  })
+
+  it('이은 주택형에 수를 적은 뒤 짝 주택형을 이어도 함께 쓰던 수를 다시 더하지 않는다', () => {
+    const first = setCount(link(['26A']), 0, 'winner', '6'), both = link(['26B'], first)
+    expect(() => assembledSheet(both, workspace)).toThrow(/26B\): 다른 주택형과 함께 쓰던 모집 12세대/)
+    const saved = setCount(both, 1, 'winner', '5')
+    expect(amounts(assembledSheet(saved, workspace)).filter(item => item.cell === 4 || item.cell === 5).map(item => item.quotas)).toEqual([['WINNER 6 cell:4'], ['WINNER 5 cell:5']])
+    expect(countTotal(saved, [0, 1], 'WINNER')).toBe(11)
+  })
+
+  it('PDF 공급대상의 신청 조건을 고친 뒤 이어도 이은 주택형의 신청 조건은 바뀌지 않는다', () => {
+    const pdf = sheetResponse('가람', [{ name: '59A', area: 59, count: 4 }])
+    pdf.data.supplySheet.targets[0].label = '일반'
+    const fresh = createReview(extractionOf(pdf), workspace, { 8: [] })
+    const base = decideComplex(fresh, '가람', { ...fresh.complexes['가람'], housingComplexId: 8, housingComplexName: '가람', chosen: true }, [])
+    const edited = { ...base, keepTypes: ['row:2', 'row:3'], labels: base.labels.map(entry => ({ ...entry, cells: entry.cells.map(value => value.field === 'applicationCondition' ? editCell(value, '소득 50% 이하') : value) })) }
+    const { review, reopened } = linkIn(current, ['16A'], edited)
+    for (const item of [review, reopened]) {
+      const saved = assembledSheet(item, workspace), own = saved.cells.filter(cell => cell.housingType === 'row:1')
+      expect(own.map(cell => saved.targets.find(to => to.key === cell.target)!).map(to => [to.label, to.applicationCondition])).toEqual([['일반', ''], ['일반', '소득 50% 이하'], ['신혼부부·한부모가족', '']])
+    }
+  })
+
+  it('함께 쓰는 수가 겹친 주택형 하나만 이어도 표에서 수를 고치면 저장된다', () => {
+    const sheet = { ...current, quotas: [quota(1, 'WINNER', 7, [1, 2]), quota(2, 'WINNER', 5, [3]), quota(3, 'WINNER', 3, [1, 2, 4])] }
+    const { place, review } = linkIn(sheet, ['16A']), only = ['row:2', 'row:3'].reduce((item, key) => setMissingKept(item, key, false), review)
+    expect(() => assembledSheet(only, place)).toThrow(/함께 쓰던 모집 3세대/)
+    const group = tableGroups(only, 'WINNER').find(item => item.members.length === 2)!
+    const saved = assembledSheet(setGroupNumber(only, group, '9'), place)
+    expect(saved.quotas.map(item => item.count).sort()).toEqual([5, 9])
   })
 })

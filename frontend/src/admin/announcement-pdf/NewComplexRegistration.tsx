@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { CoordinatePicker } from './CoordinatePicker'
 import { Button } from '../../design-system/components/Button'
 import { labels, rentals } from '../management/fields'
 import { AdminRegistrationApiError, createHousingComplex } from '../registration/api'
@@ -174,6 +175,10 @@ export function NewComplexRegistration({ linking, onCreatingChange, index, defau
     {/* 검색으로 주소를 채우면 숨기고, 직접 적어야 할 때만 등록에 꼭 필요한 주소·좌표·읍면동을 펼친다. */}
     {manual && <div className={styles.registrationGrid} role="group" aria-label="주소 직접 입력">
       <label className={styles.fullWidth}>주소(도로명 또는 지번)<input value={values.address} maxLength={255} onChange={set('address')} /></label>
+      <CoordinatePicker key={values.address} region={codes?.legalDongCode} onPick={(latitude, longitude) => {
+        lookupRequest.current?.abort(); setSearching(false)
+        setValues(current => ({ ...current, latitude: String(coordinate(latitude)), longitude: String(coordinate(longitude)) }))
+      }} />
       <label>위도<input value={values.latitude} type="number" step="0.000001" onChange={set('latitude')} /></label>
       <label>경도<input value={values.longitude} type="number" step="0.000001" onChange={set('longitude')} /></label>
       {!addressCodes && values.address.trim() && <div className={`${styles.fullWidth} ${styles.neighborhoodPicker}`}><NeighborhoodPicker address={values.address} selected={neighborhood} onChange={setNeighborhood} /></div>}

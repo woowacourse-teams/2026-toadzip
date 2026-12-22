@@ -64,6 +64,8 @@ class _Section:
 _SECTIONS = (
     _Section(True, (re.compile("공용"),), _AREA, 3),
     _Section(True, (re.compile("임대보증금"), re.compile("임대료")), _MONEY, 2),
+    # 소규모 공급표에는 공용면적 없이 주택형·전용면적·모집수만 나오는 경우가 있다.
+    _Section(False, (re.compile("주택형|공급형"), re.compile("전용"), re.compile("모집|공급호수|공급세대")), _AREA, 1),
     _Section(False, (re.compile("공급일정|신청일정|신청기간|접수기간|신청일시"),), _DATE, 1),
     _Section(False, (re.compile("문의처|신청문의|임대문의|접수장소|접수처"),), _PHONE, 1),
     _Section(False, (re.compile(r"[가나]군\(|「[가나]」군|입주자선정방법|선정순위"),)),

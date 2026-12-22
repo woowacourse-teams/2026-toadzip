@@ -29,6 +29,9 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
   const paired = new Set(review.rows.flatMap(row => row.existing ? [row.existing.key] : []))
   const unpaired = workspace.supply.sheet.housingTypes.filter(type => !paired.has(type.key))
   const placeOf = (type: (typeof unpaired)[number]) => type.complexName || type.housingComplexName || '단지 이름 없음'
+  // 이은 주택형은 지금 공급대상·모집 수·금액을 그대로 가져오므로, 지금 공급대상이 없는 주택형을 고른 때만 묻는다.
+  const hasTargets = (type: (typeof unpaired)[number]) => workspace.supply.sheet.cells.some(cell => cell.housingType === type.key)
+  const askTargets = !picked.length || unpaired.some(type => picked.includes(type.key) && !hasTargets(type))
   const [error, setError] = useState('')
   // 새 단지 이름 후보: 공고문 단지 개요와 이 공고의 공고 단지 가운데 아직 공급표에 없는 이름
   const used = new Set(review.extraction.sheet.housingTypes.map(type => complexKey(type.complexName)))
@@ -50,12 +53,12 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
     onAdd(typeId === undefined ? next : linkHousingType(next, next.rows.length - 1, typeId))
   }
   const submit = () => {
-    const targets = pickedTargets(chosenTargets, values.targetName)
+    const targets = askTargets ? pickedTargets(chosenTargets, values.targetName) : []
     if (typeof targets === 'string') return setError(targets)
     if (picked.length) {
       const chosen = unpaired.filter(type => picked.includes(type.key))
       const complex = askComplex ? values.complex.trim() || placeOf(chosen[0]) : complexName
-      return add(chosen.map(type => ({ complexName: complex, name: type.name, exclusiveArea: type.exclusiveArea ?? null, existing: type.key, targets })))
+      return add(chosen.map(type => ({ complexName: complex, name: type.name, exclusiveArea: type.exclusiveArea ?? null, existing: type.key, targets: hasTargets(type) ? [] : targets })))
     }
     if (askComplex && !values.complex.trim()) return setError('단지 이름을 적으세요.')
     if (type) return add([{ complexName: askComplex ? values.complex.trim() : complexName, name: type.name, exclusiveArea: type.exclusiveArea, targets }], type.id)
@@ -95,15 +98,15 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
       <option value="">직접 입력</option>
       {types.map(item => <option key={item.id} value={String(item.id)}>{housingTypeLabel(item, types)}</option>)}</select></label>}
     {!picked.length && !type && <><label>주택형 이름<input value={values.name} maxLength={100} placeholder="예: 59A" onChange={set('name')} /></label>
-    <label>전용면적 (㎡)<input value={values.area} inputMode="decimal" placeholder="모르면 비워 두기" onChange={set('area')} /></label>
+    <label>전용면적 (㎡)<input value={values.area} inputMode="decimal" placeholder="새 주택타입이면 필수" onChange={set('area')} /></label>
     </>}
-    <TargetPicker review={review} values={chosenTargets} name={values.targetName} onChange={next => { setChosenTargets(next); setError('') }}
-      onName={targetName => setValues(current => ({ ...current, targetName }))} />
+    {askTargets && <TargetPicker review={review} values={chosenTargets} name={values.targetName} onChange={next => { setChosenTargets(next); setError('') }}
+      onName={targetName => setValues(current => ({ ...current, targetName }))} />}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <div className={styles.actions}>
       <Button data-design-system className={styles.secondaryButton} disabled={busy || Boolean(lookup.registered && !lookup.link)} onClick={submit}>{picked.length ? `주택형 ${picked.length}개 추가` : askComplex ? '단지 추가' : '주택형 추가'}</Button>
       <Button data-design-system className={styles.quietButton} disabled={lookup.creating} onClick={onCancel}>취소</Button>
     </div>
-    <p className={styles.hint}>{picked.length ? '고른 주택형은 지우지 않고 이 단지에 이어 저장합니다. ' : type ? '고른 단지 주택타입에 이어 저장합니다. ' : ''}{askComplex && !lookup.link ? '연결하지 않고 추가하면 단지 정하기에서 등록 단지를 골라야 합니다. ' : ''}모집·예비 수와 금액은 더한 뒤 표에서 적습니다.</p>
+    <p className={styles.hint}>{picked.length ? '고른 주택형은 지금 공급대상·모집 수·금액을 그대로 가져옵니다. ' : type ? '고른 단지 주택타입에 이어 저장합니다. ' : ''}{askComplex && !lookup.link ? '연결하지 않고 추가하면 단지 정하기에서 등록 단지를 골라야 합니다. ' : ''}{picked.length ? '바뀐 값은 더한 뒤 표에서 고칩니다.' : '모집·예비 수와 금액은 더한 뒤 표에서 적습니다.'}</p>
   </fieldset>
 }
