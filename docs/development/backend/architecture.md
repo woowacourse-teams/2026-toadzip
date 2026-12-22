@@ -91,7 +91,7 @@ admin → quality → ingest → correction → announcement → location → ho
 | `correction` | 공고를 공고문(PDF)으로 확정하는 과정. PDF 추출(`extraction`), 보정 초안(`draft`), JSON·공급 보정(`apply`), PDF 자동 공개(`publication`), 자동 실행 스위치(`automation`) |
 | `location` | 주소 조회와 좌표 변환 |
 | `datachange` | 관리자 변경 이력, 변경 충돌 응답, 관리자 데이터 관리 API 표시 |
-| `writeownership` | 수집·정제와 관리자 보정이 함께 쓰는 공고·단지 쓰기 소유권 |
+| `writeownership` | 수집·정제와 관리자 공고·단지 쓰기가 함께 쓰는 쓰기 소유권. PDF·공급정보 보정 적용은 쓰지 않고 공고·단지 행을 잠근다 |
 
 - `announcement`는 `correction`을 참조하지 않는다. 공고에는 공고라는 사실(공고, 수명주기, 일정, 접수처, 공급표, 첨부, 공고 단지 연결, 조회)만 두고
   확정 과정의 판단은 `correction`에 둔다. 판단은 `correction`의 도메인 객체로 옮겨 가는 중이다. JSON 보정 한 건의 판단(문서 확인,

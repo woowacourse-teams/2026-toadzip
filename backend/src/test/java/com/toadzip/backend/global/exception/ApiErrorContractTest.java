@@ -69,6 +69,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -99,6 +100,8 @@ class ApiErrorContractTest {
                 contract(() -> new AdminDataStaleException("다시 조회"), 409, "ADMIN_DATA_STALE", SAME_AS_EXCEPTION),
                 contract(() -> new AdminDataTrashedException("복구 후 수정"), 409, "ADMIN_DATA_TRASHED", SAME_AS_EXCEPTION),
                 contract(() -> new ObjectOptimisticLockingFailureException(String.class, 1L), 409, "ADMIN_DATA_STALE",
+                        "데이터가 변경되었습니다. 새로 조회한 뒤 다시 시도해 주세요."),
+                contract(() -> new CannotAcquireLockException("교착"), 409, "ADMIN_DATA_STALE",
                         "데이터가 변경되었습니다. 새로 조회한 뒤 다시 시도해 주세요."),
                 contract(AdminHousingComplexNotFoundException::new, 404, "HOUSING_COMPLEX_NOT_FOUND",
                         SAME_AS_EXCEPTION),

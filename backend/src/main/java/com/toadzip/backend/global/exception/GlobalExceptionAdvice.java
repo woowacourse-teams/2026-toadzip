@@ -6,6 +6,7 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -169,6 +170,16 @@ public class GlobalExceptionAdvice {
             ObjectOptimisticLockingFailureException exception,
             HttpServletRequest request
     ) {
+        return response(HttpStatus.CONFLICT, ADMIN_DATA_STALE, "데이터가 변경되었습니다. 새로 조회한 뒤 다시 시도해 주세요.", request);
+    }
+
+    /** 교착·잠금 획득 실패로 DB가 되돌린 쓰기다. 상대 쓰기가 값을 바꿨을 수 있어 같은 충돌로 안내한다. */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handlePessimisticLockingFailure(
+            PessimisticLockingFailureException exception,
+            HttpServletRequest request
+    ) {
+        LOGGER.warn("event=database.lock.failed method={} uri={}", request.getMethod(), request.getRequestURI(), exception);
         return response(HttpStatus.CONFLICT, ADMIN_DATA_STALE, "데이터가 변경되었습니다. 새로 조회한 뒤 다시 시도해 주세요.", request);
     }
 
