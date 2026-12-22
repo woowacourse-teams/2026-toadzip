@@ -432,7 +432,7 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .stType .stAlert { color:var(--ds-color-status-upcoming); }
 .stType small > span { white-space:nowrap; }
 /* 연결 주택타입은 좁은 주택형 열에 맞춰 한 줄로 두고, 긴 이름은 말줄임한다. 펼친 목록에는 전체 이름이 보인다. */
-.page .stLinkType { display:flex; flex-direction:row; align-items:center; gap:var(--ds-space-1); margin-top:var(--ds-space-1); color:var(--ds-color-label); font-size:var(--admin-text-label); }
+.page .stLinkType { display:flex; flex-flow:row wrap; align-items:center; gap:var(--ds-space-1); margin-top:var(--ds-space-1); color:var(--ds-color-label); font-size:var(--admin-text-label); }
 .page .stLinkType > span { flex:none; }
 .page .stLinkType select { flex:1 1 0; min-width:0; min-height:var(--admin-control-height-sm); padding-block:0; font-size:inherit; text-overflow:ellipsis; }
 .page .stType small .stTextButton { min-height:0; font-size:inherit; }
@@ -563,3 +563,16 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
   .typeDetail > header, .typeDetail > footer, .typeBody { padding-inline:8px; }
   .typeDetail > header { gap:4px; }
 }
+
+.impact { order:2; max-height:26dvh; overflow:auto; flex:none; padding:var(--ds-space-3); border-top:1px solid var(--ds-color-divider); font-size:var(--admin-text-meta); overflow-wrap:anywhere; }
+.impact .actions { justify-content:space-between; }
+.page .impact p, .impact ul { margin:var(--ds-space-1) 0; }
+.checks li { margin-block:var(--ds-space-2); overflow-wrap:anywhere; }
+.page .checks li .stTextButton { margin-inline-start:var(--ds-space-3); min-height:var(--admin-control-height-sm); }
+.page .stLinkType .linkSummary { flex-basis:100%; display:block; white-space:normal; text-overflow:clip; overflow-wrap:anywhere; }
+.page .valueChoices button[data-recommended=true] { color:var(--ds-color-action); background:var(--ds-color-action-soft); font-weight:var(--admin-weight-strong); }
+.footer > div:first-child button { text-align:left; }
+.coordinateMap { height:260px; width:100%; }
+.eligibilitySource { margin-bottom:var(--ds-space-4); padding:var(--ds-space-3); border:1px solid var(--ds-color-divider); border-radius:var(--admin-radius-control); }
+.eligibilitySource summary { padding:var(--ds-space-2) 0; cursor:pointer; }
+.page .eligibilitySource label { flex-direction:row; align-items:center; margin-top:var(--ds-space-2); }

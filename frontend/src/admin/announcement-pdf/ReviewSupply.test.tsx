@@ -6,7 +6,7 @@ import { ReviewSupply } from './ReviewSupply'
 import { daegu, gwangjuLinked, savedSheet, scenario, sheetResponse } from './fixtures/workspace'
 import fixtures from './fixtures/scenarios.json'
 import type { Extraction } from './extraction'
-import { addHousingType, assembledSheet, decideComplex, editCell, pendingItems, rebaseReview, type Review, type ReviewFilter } from './review'
+import { addTargets, addHousingType, assembledSheet, decideComplex, editCell, pendingItems, rebaseReview, type Review, type ReviewFilter } from './review'
 import { setMoney, setOwnCount } from './supplyTableModel'
 import { orderedGroups } from '../supply/targetGroups'
 
@@ -120,7 +120,7 @@ it('지금 공급표와 이름이 다른 PDF 주택형은 새 주택형으로 �
   const headers = screen.getAllByRole('rowheader')
   expect(headers[0]).toHaveTextContent('전용 51.98㎡')
   expect(headers).toHaveLength(3)
-  for (const header of headers) expect(within(header).getByText('공고 신규')).toBeVisible()
+  for (const header of headers) expect(within(header).getByText('공고에 추가')).toBeVisible()
   // 공고문 PDF가 하나뿐이라 PDF에 없는 단지는 기본으로 지우고, 그 주택형은 단지 안내에서만 알린다.
   const summary = within(screen.getByRole('list', { name: '안내 요약' }))
   expect(summary.getByText('이 PDF에 없는 단지 1곳 삭제')).toBeVisible()
@@ -931,7 +931,7 @@ it('공급대상이 없는 공고에서 단지를 더하면 공급대상은 일�
   // 지금 공급정보에도 대상이 없어 분류를 이어받을 대상이 없다.
   found.workspace = { ...found.workspace, supply: { ...found.workspace.supply, sheet: { ...sheet, housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] } } }
   const { latest } = renderSupply(found)
-  fireEvent.click(screen.getByRole('button', { name: '단지 추가' }))
+  fireEvent.click(screen.getByRole('button', { name: '단지와 주택형 직접 입력' }))
   const form = within(screen.getByRole('group', { name: '단지 추가' }))
   expect(within(form.getByRole('group', { name: '공급대상' })).getAllByRole('checkbox', { checked: true }).map(box => box.parentElement?.textContent)).toEqual(['일반 (새 대상)'])
   expect(form.queryByRole('textbox', { name: '새 공급대상 이름' })).toBeNull()
@@ -990,4 +990,28 @@ it('두 39형의 예비 모집 묶음을 열기만 하면 값이 유지되고, �
   const sheet = saved()
   expect(sheet.quotas.filter(q => q.kind === 'WINNER')).toMatchObject([{ count: 7, members: [sheet.cells[0].key] }])
   expect(sheet.quotas.filter(q => q.kind === 'RESERVE')).toEqual([expect.objectContaining({ count: 50, members: expect.arrayContaining(sheet.cells.map(cell => cell.key)) })])
+})
+
+it('공급대상 한 줄을 빼도 같은 주택형의 나머지 칸과 모집 수가 유지된다', () => {
+  const found = scenario('hansville', undefined, hansvilleLinked)
+  const original = assembledSheet(found.review, found.workspace)
+  found.review = addTargets(found.review, found.workspace, 0, ['고령자'])
+  const { saved } = renderSupply(found)
+  fireEvent.click(screen.getByRole('button', { name: '26A 고령자 공급대상 삭제' }))
+  expect(screen.queryByDisplayValue('고령자')).not.toBeInTheDocument()
+  expect(saved().cells).toEqual(original.cells)
+  expect(saved().quotas).toEqual(original.quotas)
+  expect(saved().targets).toEqual(original.targets)
+})
+
+it('면적만 적힌 이름을 함께 확인해도 다른 이름과 수량은 바꾸지 않는다', () => {
+  const input = sheetResponse('익산한스빌', [{ name: '26.37', area: 26.37, count: 3 }, { name: '31.25', area: 31.25, count: 4 }, { name: '44A', area: 44.8, count: 5 }])
+  const found = scenario('hansville', input)
+  found.review = decideComplex(found.review, '익산한스빌', { ...found.review.complexes['익산한스빌'], housingComplexId: 3055, housingComplexName: '익산한스빌', chosen: true }, [])
+  const { saved, latest } = renderSupply(found)
+  fireEvent.click(screen.getByText('면적만 적힌 주택형명 2개 함께 확인'))
+  fireEvent.click(screen.getByText('표시한 이름 모두 PDF 추출값 사용'))
+  expect(pendingItems(latest()).filter(item => item.id.endsWith('.name'))).toEqual([])
+  expect(saved().housingTypes.map(type => type.name)).toEqual(['26.37', '31.25', '44A'])
+  expect(saved().quotas.map(quota => quota.count)).toEqual([3, 4, 5])
 })

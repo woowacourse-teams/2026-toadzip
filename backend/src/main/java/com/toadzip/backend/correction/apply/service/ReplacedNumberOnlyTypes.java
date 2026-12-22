@@ -4,7 +4,6 @@ import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import com.toadzip.backend.announcement.supply.repository.SupplyRowRepository;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
-import com.toadzip.backend.housing.domain.HousingTypeAreas;
 import com.toadzip.backend.housing.domain.HousingTypeNames;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexDetail;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
@@ -98,9 +97,10 @@ class ReplacedNumberOnlyTypes {
             Long typeId = type.housingTypeId() != null ? type.housingTypeId() : typeIds.get(type.key());
             var linkedType = typeId == null ? null : stored.get(typeId);
             if (typeId != null) { linked.add(typeId); }
-            if (linkedType != null) {
+            // 연결한 단지 주택타입의 면적과 공고문 면적이 다르면 어느 쪽도 중복을 지울 근거로 쓸 수 없다.
+            if (linkedType != null && agreesWithSheet(type.exclusiveArea(), linkedType.getExclusiveArea())) {
                 announced.add(new Announced(type.housingComplexId(), linkedType.getName(), linkedType.getExclusiveArea()));
-            } else if (type.newHousingType() != null) {
+            } else if (type.newHousingType() != null && agreesWithSheet(type.exclusiveArea(), type.newHousingType().exclusiveArea())) {
                 announced.add(new Announced(type.housingComplexId(), type.newHousingType().name(),
                         type.newHousingType().exclusiveArea()));
             }
@@ -113,12 +113,17 @@ class ReplacedNumberOnlyTypes {
             }
             announced.stream()
                     .filter(item -> item.complexId() == candidate.getHousingComplex().getId()
-                            && HousingTypeAreas.sameArea(candidate.getExclusiveArea(), item.exclusiveArea()))
+                            && candidate.getExclusiveArea() != null && candidate.getExclusiveArea().compareTo(item.exclusiveArea()) == 0)
                     .findFirst()
                     .filter(item -> !inUse.test(candidate))
                     .ifPresent(item -> result.add(new Replaced(candidate, item.name())));
         }
         return result;
+    }
+
+    // 검색 후보를 고를 때의 반올림은 휴지통 이동에 쓰지 않는다.
+    private static boolean agreesWithSheet(BigDecimal sheetArea, BigDecimal typeArea) {
+        return typeArea != null && (sheetArea == null || sheetArea.compareTo(typeArea) == 0);
     }
 
     private static String warning(Replaced item) {

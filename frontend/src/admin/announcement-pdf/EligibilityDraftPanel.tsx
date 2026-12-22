@@ -28,7 +28,8 @@ const RECRUITMENT: Record<string, string> = { RECRUITING: '모집', UNKNOWN: '�
  * warnings는 워커가 신청자격을 읽으며 남긴 경고('숫자 확인 필요' 등)다. 이전 워커는 숫자가 원문과 맞지 않아도 판정에 썼으므로, 요건 문구가 같은 조건·목록 곁에
  * 어떻게 확인했는지와 함께 보이고, 어디에도 붙지 않은 경고만 위에 모은다. warnings가 없으면(적용 결과 화면) 숫자 대조 결과는 말하지 않는다.
  */
-export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, applied, extracted, extractedAt, warnings, pdfActions = true }: { announcementId: string; pdfSha256: string | null; onEvidence?: (item: Evidence) => void; applied?: AppliedEligibility | null; extracted?: ExtractedEligibility | null; extractedAt?: string | null; warnings?: string[]; pdfActions?: boolean }) {
+export function EligibilityDraftPanel({ comparison, announcementId, pdfSha256, onEvidence, applied, extracted, extractedAt, warnings, pdfActions = true }: { announcementId: string; pdfSha256: string | null; onEvidence?: (item: Evidence) => void; applied?: AppliedEligibility | null; extracted?: ExtractedEligibility | null; extractedAt?: string | null; warnings?: string[]; pdfActions?: boolean
+  comparison?: { count: number; checked: boolean; onChange: (checked: boolean) => void } }) {
   const [current, setCurrent] = useState<RuleSet | null>(null)
   const [editing, setEditing] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -142,6 +143,21 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
   const title = <h2 id="eligibility-draft-title">신청자격</h2>
   return <section className={pdfActions ? undefined : layout.detail} aria-labelledby="eligibility-draft-title">
     {pdfActions ? title : <header className={layout.header}>{title}{actions}</header>}
+    {comparison && extracted && <section className={styles.eligibilitySource} aria-label="신청자격 원문 대조">
+      <strong>PDF에서 읽은 신청자격 · {comparison.count}개</strong>
+      <p>원문과 대조한 뒤 보정과 함께 반영합니다. 저장된 조건이 바뀔 수 있습니다.</p>
+      {extracted.groups.map((group, index) => <details key={index}>
+        <summary>{group.title} · {group.requirements.length + group.qualifications.length}개</summary>
+        <ul>{group.requirements.map((item, at) => <li key={at}>{item.text}{' '}
+          {item.evidence && onEvidence ? <button type="button" className={styles.stTextButton} onClick={() => onEvidence(item.evidence!)}>PDF {item.evidence.page}쪽</button>
+            : <strong className={styles.removalNote}>근거 위치 미확인</strong>}
+          <Reasons reasons={requirementWarnings({ label: item.text, kind: KIND_NAMES[item.kind] }, warnings ?? [])} />
+        </li>)}
+          {group.qualifications.map((label, at) => <li key={at}>{label}</li>)}</ul>
+      </details>)}
+      {extracted.exclusions.map((item, index) => <details key={index}><summary>신청 제한 · {item.title}</summary>{item.body}</details>)}
+      <label><input type="checkbox" checked={comparison.checked} onChange={event => comparison.onChange(event.target.checked)} />신청자격을 PDF 원문과 대조했습니다</label>
+    </section>}
     {upcoming && <p><strong>보정 내용을 적용하면 아래 조건으로 신청자격이 바뀝니다.</strong>{live ? ' 적용하기 전까지 사용자 화면에는 이전 신청자격이 나갑니다.' : ''}</p>}
     {current && !upcoming && !live && <div className={`${styles.warningNote} ${layout.pending}`}>
       <p className={layout.pendingLine}><strong>아직 사용자 화면에 반영되지 않은 신청자격입니다.</strong> 사용자에게는 아래 내용이 나가지 않고, 이전에 반영한 신청자격이 있으면 그것이 나갑니다.</p>
@@ -160,6 +176,7 @@ export function EligibilityDraftPanel({ announcementId, pdfSha256, onEvidence, a
         <p>보정 내용을 적용하면 아래 조건과 저장된 공급정보로 신청자격이 만들어져 사용자 화면에 곧바로 반영됩니다.</p>
         <Converted content={preview.content} warnings={warnings} numbers={numbers} onEvidence={onEvidence} />
       </>
+      : comparison ? preview?.error && <p role="alert" className={styles.warningNote}>판정 조건 미리보기를 불러오지 못했습니다. {preview.error}</p>
       : extracted
       ? <>
         <p>보정 내용을 적용하면 아래 내용과 저장된 공급정보로 신청자격이 만들어져 사용자 화면에 곧바로 반영됩니다.</p>
@@ -278,5 +295,6 @@ function Reasons({ reasons }: { reasons: string[] }) {
 }
 
 function errorText(error: unknown) {
+  if (error instanceof TypeError) return '신청자격 서버에 연결하지 못했습니다. 연결을 확인하고 다시 시도하세요.'
   return error instanceof Error ? error.message : '신청자격을 처리하지 못했습니다. 다시 시도해 주세요.'
 }

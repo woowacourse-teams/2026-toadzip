@@ -595,6 +595,38 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
     }
 
     @Test
+    void 반올림해야만_면적이_같은_기존_주택형은_휴지통에_넣지_않는다() throws Exception {
+        var request = request();
+        var input = firstType(request);
+        input.putNull("housingTypeId");
+        input.put("exclusiveArea", new BigDecimal("36.914"));
+        input.putObject("newHousingType").put("name", "36A").put("exclusiveArea", new BigDecimal("36.914"));
+
+        var preview = preview(request);
+        assertThat(preview.path("supply").path("replacedHousingTypes").size()).isZero();
+        apply(request, preview).andExpect(status().isOk());
+        entities.flush();
+        assertThat(jdbc.queryForObject("SELECT admin_deleted FROM housing_types WHERE id = ?", Boolean.class, type.getId()))
+                .isFalse();
+    }
+
+    @Test
+    void 공고와_연결한_주택형의_면적이_다르면_연결한_면적만_보고_다른_주택형을_지우지_않는다() throws Exception {
+        var other = HousingTypeFixtures.createFromAnnouncement(complex, "source-36a", "36A", new BigDecimal("36.91"), null, 16);
+        entities.persist(other);
+        entities.flush();
+        var request = request();
+        firstType(request).put("housingTypeId", other.getId()).put("exclusiveArea", new BigDecimal("36.21"));
+
+        var preview = preview(request);
+        assertThat(preview.path("supply").path("replacedHousingTypes").size()).isZero();
+        apply(request, preview).andExpect(status().isOk());
+        entities.flush();
+        assertThat(jdbc.queryForObject("SELECT admin_deleted FROM housing_types WHERE id = ?", Boolean.class, type.getId()))
+                .isFalse();
+    }
+
+    @Test
     void 이번_공고만_쓰던_숫자_형명은_연결을_바꾸면_미리보기에서_알리고_휴지통으로_옮긴다() throws Exception {
         var request = request();
         var input = firstType(request);

@@ -599,3 +599,11 @@ def test_block_heading_tables_have_no_column_candidates_and_the_notice_stage_is_
     assert split.supply_tables and not split.table_structure_fallback
     assert split.complex_candidates == []
     assert "[공급 표에서 읽은 단지명 후보]\n(후보 없음: 공급 표에 단지명 열이 없음)" in stage_prompts.notice_prompt(split)
+
+
+def test_includes_small_supply_table_without_common_area_but_excludes_form():
+    small = "주택형 전용면적 모집세대수 26A 26.37 4 31A 31.52 3"
+    selection = pages.select([COVER, SUPPLY, RENT, NOTICE, NOTICE, small, "[별지1] " + small])
+    assert 6 in selection.pages
+    assert 7 not in selection.pages
+    assert not selection.whole_document
