@@ -25,7 +25,11 @@ export function useAddedComplex(review: Review, workspace: JsonWorkspace, key: s
     const timer = setTimeout(async () => {
       try {
         const found = await lookupComplexes(id, extraction, rentalType, signal, key)
-        if (!signal.aborted) setResults(found)
+        if (signal.aborted) return
+        setResults(found)
+        // 주소로 단지가 정해졌으면 바로 이어 그 단지의 주택타입을 고르게 한다. 다른 단지면 '변경'으로 바꾼다.
+        const sure = resolutionOf({ resolutions: found }, key)
+        if (sure?.outcome === 'LINKED' && sure.housingComplexId !== null) await choose(sure.housingComplexId, sure.housingComplexName ?? key)
       } catch {
         if (!signal.aborted) setResults(null)
       }

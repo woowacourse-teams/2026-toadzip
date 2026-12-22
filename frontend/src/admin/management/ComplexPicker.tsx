@@ -9,8 +9,9 @@ function distinction(item: ManagementSummary) {
 const searchParams = (keyword: string, rental: string) => new URLSearchParams({ keyword, size: '20', ...(rental ? { rental } : {}) })
 /** initialQuery를 주면 처음 열 때 그 이름으로 바로 검색해 후보를 보여 준다. */
 /** onInitialResults는 처음 검색한 결과를 알린다. 같은 이름의 단지가 없을 때 새 단지 등록을 바로 열 수 있게 한다. */
+/** fallbackQuery를 주면 처음 검색에 결과가 없을 때 그 이름으로 한 번 더 찾는다. */
 /** rental을 주면 그 공급유형의 단지만 찾는다. */
-export function ComplexPicker({ onSelect, disabled = false, initialQuery = '', rental = '', hasCandidates = false, onInitialResults }: { onSelect: (item: ManagementSummary) => void; disabled?: boolean; initialQuery?: string; rental?: string
+export function ComplexPicker({ onSelect, disabled = false, initialQuery = '', fallbackQuery = '', rental = '', hasCandidates = false, onInitialResults }: { onSelect: (item: ManagementSummary) => void; disabled?: boolean; initialQuery?: string; fallbackQuery?: string; rental?: string
   hasCandidates?: boolean
   onInitialResults?: (items: ManagementSummary[]) => void }) {
   const [query, setQuery] = useState(initialQuery)
@@ -29,14 +30,19 @@ export function ComplexPicker({ onSelect, disabled = false, initialQuery = '', r
     if (!initialQuery.trim()) return
     const controller = new AbortController()
     setBusy(true)
-    getManagementPage('complexes', searchParams(initialQuery, rental), controller.signal).then(page => {
+    getManagementPage('complexes', searchParams(initialQuery, rental), controller.signal).then(async page => {
+      if (page.items.length || !fallbackQuery || controller.signal.aborted) return page
+      const wider = await getManagementPage('complexes', searchParams(fallbackQuery, rental), controller.signal)
+      if (wider.items.length && !controller.signal.aborted) setQuery(fallbackQuery)
+      return wider
+    }).then(page => {
       if (controller.signal.aborted) return
       setItems(page.items); reportInitial.current?.(page.items)
     }, cause => {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '단지를 검색하지 못했습니다.')
     }).finally(() => { if (!controller.signal.aborted) setBusy(false) })
     return () => controller.abort()
-  }, [initialQuery, rental])
+  }, [initialQuery, fallbackQuery, rental])
   return <div className="complex-picker"><div className="admin-inline"><label>단지명·주소 검색<input value={query} disabled={disabled || busy} onChange={event => setQuery(event.target.value)}
     onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (!busy && !disabled) void search() } }} /></label>
     <button type="button" disabled={disabled || busy} onClick={() => void search()}>{busy ? '검색 중…' : '단지 검색'}</button></div>

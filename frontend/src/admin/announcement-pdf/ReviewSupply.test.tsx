@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { expect, it, vi } from 'vitest'
-import { ReviewSupply } from './ReviewSupply'
+import { ReviewSupply, SupplyStatus } from './ReviewSupply'
 import { daegu, gwangjuLinked, savedSheet, scenario, sheetResponse } from './fixtures/workspace'
 import fixtures from './fixtures/scenarios.json'
 import type { Extraction } from './extraction'
@@ -665,7 +665,7 @@ it('단지 추가 중 공고문 이름으로 후보를 비교하고 고른 단�
   const resolve = vi.spyOn(api, 'requestManagementApi').mockResolvedValue({ missingFromSheet: [], complexes: [{
     sheetName: name, name, address: null, totalHouseholdCount: null, agencyComplex: null, outcome: 'CHOOSE', reason: null,
     housingComplexId: null, housingComplexName: null, candidates: ['양산물금', '양산사송 LH 1단지'].map((label, i) => ({
-      housingComplexId: 41 + i, name: label, roadAddress: '경상남도 양산시', supplyType: 'HAPPY_HOUSING', totalHouseholdCount: 200, renamable: true })),
+      housingComplexId: 41 + i, name: label, roadAddress: '경상남도 양산시', supplyType: 'HAPPY_HOUSING', totalHouseholdCount: 200, renamable: true, sameName: false })),
   }] })
   vi.spyOn(api, 'getManagementPage').mockResolvedValue({ items: [], page: 0, totalPages: 0, totalElements: 0, hasNext: false })
   vi.spyOn(api, 'getManagementDetail').mockResolvedValue({ ...found.workspace.detail, data: { address: { pnu: '123' } } })
@@ -867,7 +867,7 @@ it('공급대상 추가 창은 아무 대상도 미리 고르지 않고, 고르�
 it('같은 이름·면적의 두 줄에 같은 공급대상이 있으면 합치지 못하는 줄을 가리켜 고치게 한다', () => {
   const found = oneType()
   found.review = addHousingType(found.review, found.workspace, found.housing, { complexName: '구미인의', name: '39', exclusiveArea: 39.64, targets: [0] })
-  expect(() => assembledSheet(found.review, found.workspace)).toThrow(/주택형 2\(39\): 같은 이름의 주택형 줄에 같은 공급대상이 또 있습니다/)
+  expect(() => assembledSheet(found.review, found.workspace)).toThrow(/구미인의 39: 같은 이름의 주택형 줄에 같은 공급대상이 또 있습니다/)
 })
 
 it('주택형 관리에서 공급대상을 더하면 그 주택형에 대상별 줄이 생기고 한 주택형으로 저장한다', () => {
@@ -998,9 +998,8 @@ it('공급대상이 없는 공고에서 단지를 더하면 공급대상은 일�
   // 지금 공급정보에도 대상이 없어 분류를 이어받을 대상이 없다.
   found.workspace = { ...found.workspace, supply: { ...found.workspace.supply, sheet: { ...sheet, housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] } } }
   const { latest } = renderSupply(found)
-  fireEvent.click(screen.getByRole('button', { name: '단지와 주택형 직접 입력' }))
   const form = within(screen.getByRole('group', { name: '단지 추가' }))
-  expect(within(form.getByRole('group', { name: '공급대상' })).getAllByRole('checkbox', { checked: true }).map(box => box.parentElement?.textContent)).toEqual(['일반 (새 대상)'])
+  expect(within(form.getByRole('group', { name: '공급대상' })).getAllByRole('checkbox', { checked: true }).map(box => box.parentElement?.textContent)).toEqual(['일반'])
   expect(form.queryByRole('textbox', { name: '새 공급대상 이름' })).toBeNull()
   fireEvent.change(form.getByRole('textbox', { name: '단지 이름' }), { target: { value: '구미인의' } })
   fireEvent.change(form.getByRole('textbox', { name: '주택형 이름' }), { target: { value: '39' } })
@@ -1081,4 +1080,88 @@ it('면적만 적힌 이름을 함께 확인해도 다른 이름과 수량은 �
   expect(pendingItems(latest()).filter(item => item.id.endsWith('.name'))).toEqual([])
   expect(saved().housingTypes.map(type => type.name)).toEqual(['26.37', '31.25', '44A'])
   expect(saved().quotas.map(quota => quota.count)).toEqual([3, 4, 5])
+})
+
+it('이름을 읽지 못한 주택형과 공급대상은 처음부터 확인할 것으로 세고, 공고문 표에서 찾은 값을 채우고 일반을 넣으면 확인이 풀린다', () => {
+  const response = sheetResponse('익산한스빌', [{ name: '', area: 0, count: 10 }]), sheet = response.data.supplySheet
+  Object.assign(sheet.housingTypes[0], { name: null, exclusiveArea: null })
+  Object.assign(sheet.targets[0], { label: '' })
+  sheet.leaseTerms = []
+  sheet.evidence = [{ path: 'housingTypes[0]', page: 3, quote: '익산한스빌\t49\t10\t418,080\t41,808\t376,272\t49.45\t19.66' }]
+  const found = scenario('hansville', response)
+  found.review = decideComplex(found.review, '익산한스빌', { ...found.review.complexes['익산한스빌'], chosen: true, housingComplexId: 3055 }, [])
+  const { latest, saved } = renderSupply(found)
+  const waiting = () => pendingItems(latest()).map(item => item.id)
+  expect(waiting()).toContain('cell:housingTypes[0].name')
+
+  fireEvent.click(within(screen.getByRole('region', { name: '공고문 표에서 찾은 빈 값' })).getByRole('button', { name: '모두 채우기' }))
+  expect(waiting()).not.toContain('cell:housingTypes[0].name')
+  expect(screen.queryByRole('region', { name: '공고문 표에서 찾은 빈 값' })).not.toBeInTheDocument()
+
+  const before = waiting().length
+  fireEvent.click(screen.getByRole('button', { name: /공급대상 이름을 일반\(으\)로 넣기$/ }))
+  expect(waiting()).toHaveLength(before - 1)
+  expect(saved().targets).toContainEqual(expect.objectContaining({ label: '일반', groups: ['GENERAL'] }))
+  expect(saved().housingTypes).toContainEqual(expect.objectContaining({ name: '49', exclusiveArea: 49.45 }))
+})
+
+it('읽은 주택형이 없는 공고는 직접 입력을 바로 열어 공고문 단지 이름을 채우고, 주소로 정해진 단지를 이어 그 주택타입을 고르게 한다', async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.restoreAllMocks() })
+  const api = await import('../management/api'), matching = await import('../ingest/supplyMatchingApi')
+  const response = sheetResponse('구미인의', [])
+  response.data.supplySheet.targets = []
+  Object.assign(response.data, { complexes: [{ sourceComplexName: '구미인의', address: '경상북도 구미시 인의로 1', totalHouseholdCount: null, parkingCount: null }] })
+  const found = scenario('hansville', response), sheet = found.workspace.supply.sheet
+  found.workspace = { ...found.workspace, supply: { ...found.workspace.supply, announcementComplexes: [], sheet: { ...sheet, housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] } } }
+  vi.spyOn(api, 'requestManagementApi').mockResolvedValue({ missingFromSheet: [], complexes: [{ sheetName: '구미인의', name: '구미인의', address: '경상북도 구미시 인의로 1', totalHouseholdCount: null, agencyComplex: null, outcome: 'LINKED', reason: null,
+    housingComplexId: 77, housingComplexName: '구미인의 1단지', candidates: [{ housingComplexId: 77, name: '구미인의 1단지', roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: true, sameName: false }] }] })
+  vi.spyOn(api, 'getManagementPage').mockResolvedValue({ items: [], page: 0, totalPages: 0, totalElements: 0, hasNext: false })
+  vi.spyOn(api, 'getManagementDetail').mockResolvedValue({ ...found.workspace.detail, data: { address: { pnu: '123' } } })
+  vi.spyOn(matching, 'getMatchingHousingTypes').mockResolvedValue([{ id: 55, name: '39A', exclusiveArea: 39.9, supplyArea: null }])
+  const { latest } = renderSupply(found)
+  const form = within(screen.getByRole('group', { name: '단지 추가' }))
+  expect(form.getByRole('textbox', { name: '단지 이름' })).toHaveValue('구미인의')
+  expect(await form.findByText('구미인의 1단지에 연결됨')).toBeVisible()
+  fireEvent.click(form.getByRole('checkbox', { name: /^39A/ }))
+  fireEvent.click(form.getByRole('button', { name: '단지 추가' }))
+  expect(latest().complexes['구미인의']).toMatchObject({ housingComplexId: 77 })
+  expect(latest().rows.at(-1)?.cells.find(cell => cell.field === 'housingTypeId')?.value).toBe(55)
+})
+
+it('주택형 표기와 신청 조건은 값 창을 열지 않고 공고문 값이 맞다고 답할 수 있다', () => {
+  const response = sheetResponse('익산한스빌', [{ name: '26.37', area: 26.37, count: 5 }]), sheet = response.data.supplySheet
+  Object.assign(sheet.targets[0], { applicationCondition: '소득 50% 이하' })
+  sheet.evidence.push({ path: 'targets[0].label', page: 3, quote: '일반' })
+  const found = scenario('hansville', response)
+  found.review = decideComplex(found.review, '익산한스빌', { ...found.review.complexes['익산한스빌'], chosen: true, housingComplexId: 3055 }, [])
+  const { latest, saved } = renderSupply(found)
+  const waiting = () => pendingItems(latest()).map(item => item.id)
+  expect(waiting()).toContain('cell:housingTypes[0].name')
+  fireEvent.click(screen.getByRole('button', { name: /주택형 표기가 공고문과 같음$/ }))
+  expect(waiting()).not.toContain('cell:housingTypes[0].name')
+  expect(screen.queryByRole('region', { name: '주택형 1 값' })).not.toBeInTheDocument()
+  const before = waiting().length
+  expect(screen.getByText('신청 조건: 소득 50% 이하')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '일반 신청 조건이 공고문과 같음' }))
+  expect(waiting()).toHaveLength(before - 1)
+  expect(saved().targets).toContainEqual(expect.objectContaining({ applicationCondition: '소득 50% 이하' }))
+})
+it('같은 주택형에 이름이 같은 공급대상이 둘이면 서로 다른 신청 조건만 줄에 보인다', () => {
+  const response = sheetResponse('단지', [{ name: '46A', area: 46.7, count: 15 }]), sheet = response.data.supplySheet, [target] = sheet.targets, [cell] = sheet.cells
+  const twin = (key: string, supply: string) => ({ ...target, key, label: '신혼부부', applicationCondition: `무주택세대구성원 · ${supply}` })
+  Object.assign(sheet, { targets: [twin('t0', '우선공급'), twin('t1', '일반공급')] })
+  sheet.cells = ['t0', 't1'].map(key => ({ ...cell, target: key }))
+  sheet.quotas = []; sheet.leaseTerms = []
+  sheet.evidence = ['housingTypes[0]', 'targets[0]', 'targets[1]'].map(path => ({ path, page: 2, quote: '46A\t신혼부부\t우선공급 일반공급' }))
+  renderSupply(scenario('hansville', response))
+  expect(screen.getAllByRole('textbox', { name: /공급대상 \d 이름$/ }).map(input => input.closest('td')!.querySelector('small')?.textContent)).toEqual([expect.stringMatching(/우선공급$/), expect.stringMatching(/일반공급$/)])
+})
+it('확인할 것을 마쳤어도 빈 보증금·월세가 있으면 상태 줄에 주택형과 함께 알리고, 장기전세면 월세는 묻지 않는다', () => {
+  const response = sheetResponse('익산한스빌', [{ name: '26A', area: 26.5195, count: 20 }])
+  response.data.supplySheet.leaseTerms = []
+  const { review, workspace } = scenario('hansville', response, hansvilleLinked)
+  const status = (jeonse: boolean) => { const view = render(<SupplyStatus review={review} workspace={workspace} jeonse={jeonse} pending={[]} onNext={() => {}} />), text = view.container.textContent; view.unmount(); return text }
+  expect(status(false)).toMatch(/빈 값이 있습니다.*보증금.*26A.*월 임대료.*26A/)
+  expect(status(true)).toMatch(/빈 값이 있습니다.*보증금.*26A/)
+  expect(status(true)).not.toContain('월 임대료')
 })

@@ -4,9 +4,14 @@ import { describe, expect, it } from 'vitest'
 import fixtures from './fixtures/scenarios.json'
 import { daegu } from './fixtures/workspace'
 import managerExample from './fixtures/manager-extraction-example.json'
-import { evidenceContext, evidenceFor, evidenceQuery, noteFor, pathCovers, readExtraction, searchText } from './extraction'
+import { evidenceContext, evidenceFor, evidenceQuery, noteFor, pathCovers, readExtraction, receptionPlacesOf, searchText } from './extraction'
 
 describe('AI 추출 응답 읽기', () => {
+  it('접수처 주소에 https://가 없으면 붙이고, 주소가 아닌 글과 이미 바른 주소는 그대로 둔다', () => {
+    const urls = ['apply.lh.or.kr', 'www.i-sh.co.kr/ app', 'https://apply.gh.or.kr', 'LH청약플러스 앱', 'apply.lh.or.kr 1600-1004', 'www.i-sh.co.kr apply.lh.or.kr', '2026.10.15', null]
+    expect(receptionPlacesOf({ receptionPlaces: urls.map(url => ({ url })) }).map(place => place.url))
+      .toEqual(['https://apply.lh.or.kr', 'https://www.i-sh.co.kr/app', 'https://apply.gh.or.kr', 'LH청약플러스 앱', 'apply.lh.or.kr 1600-1004', 'www.i-sh.co.kr apply.lh.or.kr', '2026.10.15', null])
+  })
   it('PDF에서 강조할 문구는 금액 칸이면 그 금액 표기를 낱말 단위로, 글자면 인용문에 있는 값을 고른다', () => {
     const quote = '2,395,000 119,750 2,275,250 47,630'
     // 금액은 배열로 돌려줘 PDF에서도 낱말 단위로 찾는다.

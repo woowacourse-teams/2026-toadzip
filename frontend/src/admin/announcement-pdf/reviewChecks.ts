@@ -23,6 +23,13 @@ function warnedType(types: { index: number; name: string | null; complexName: st
   return matches.length === 1 ? matches[0] : undefined
 }
 
+/** 추출 과정만 알리는 문장. 관리자가 확인할 것이 없어 보이지 않는다. */
+const processNotes = [/^공급 표인지 판단이 불확실한 표를 .*전달했습니다\.$/, /^공급표·임대조건표 쪽을 찾지 못해 전체 \d+쪽을 보냈습니다\.$/]
+/** 추출이 적은 경고에서 관리자가 할 일만 남긴다. */
+const plainWarning = (message: string) => message.replace(/모델이 적은 문구와 원문 p\.(\d+) 글에 대조했지만 이 숫자가 맞는지 확정하지 못해 판정하지 않고 목록으로 남깁니다/, '공고문 $1쪽에서 확인하세요. 자동 판정에는 쓰지 않습니다')
+/** 주택형마다 같은 입주 연월 경고는 한 줄로 묶는다. */
+const earlyMoveIn = /^(.*) 입주 예정 연월: 공고일보다 이른 연월\((.+)\)$/
+
 /** 편집 가능한 면적과 삭제한 주택형은 검산에도 반영한다. 원문 대조 결과는 직접 확인할 때까지 남긴다. */
 export function reviewChecks(review: Review, warnings: string[], includeSupply = true) {
   const types = review.extraction.sheet.housingTypes.flatMap((type, index) => removedType(review, index) ? [] :
@@ -32,23 +39,29 @@ export function reviewChecks(review: Review, warnings: string[], includeSupply =
     const target = `cell:housingTypes[${index}].${field}`
     return { key: target + message, target, message }
   }) : []
-  const source = [...new Set(warnings)].map(message => {
+  const shown = [...new Set(warnings)].filter(message => !processNotes.some(note => note.test(message))), moveIns = shown.filter(message => earlyMoveIn.test(message))
+  const source = shown.filter(message => message === moveIns[0] || !moveIns.includes(message)).map(message => {
     // 삭제한 주택형까지 놓고 찾아야 다른 단지의 같은 이름 칸으로 옮기지 않는다.
     const type = warnedType(review.extraction.sheet.housingTypes.map((item, index) => ({ ...item, index })), message)
     const target = message.startsWith('신청자격') ? 'eligibility' : type && !removedType(review, type.index) ? `cell:housingTypes[${type.index}].name` : null
-    return { key: message, target, message }
+    if (message !== moveIns[0]) return { key: message, target, message: plainWarning(message) }
+    // 확인 한 번으로 모두 넘기므로 주택형과 연월을 하나도 빼지 않는다.
+    const months = new Map<string, string[]>()
+    for (const item of moveIns) { const [, name, month] = earlyMoveIn.exec(item)!; months.set(month, [...months.get(month) ?? [], name]) }
+    return { key: moveIns.join('\n'), target, message: `입주 예정 연월이 공고일보다 이릅니다: ${[...months].map(([month, names]) => `${month}(${names.join(', ')})`).join(' / ')}` }
   })
   return [...checks, ...source].filter(item => !review.acknowledgedChecks?.includes(item.key))
 }
 
-/** 연결할 주택타입과 전용면적이 다른 주택형. 서버가 같은 면적으로 보는 소수 둘째 자리 반올림 차이는 묻지 않는다. */
-export function areaConflicts(review: Review) {
+export type AreaConflict = { name: string; area: number; linkedName: string; linkedArea: number; gap: number }
+/** 연결할 주택타입과 전용면적이 다른 주택형. 많이 다른 것부터 보인다. 서버가 같은 면적으로 보는 소수 둘째 자리 반올림 차이는 묻지 않는다. */
+export function areaConflicts(review: Review): AreaConflict[] {
   return review.rows.flatMap((_, index) => {
     if (removedType(review, index)) return []
     const type = linkedHousingType(review, index)
     const value = savedValue(review.rows[index].cells.find(cell => cell.field === 'exclusiveArea')!)
     const source = review.extraction.sheet.housingTypes[index]
     return type && typeof value === 'number' && !sameArea(value, type.exclusiveArea)
-      ? [`${source.complexName ?? ''} ${source.name ?? '주택형'} 전용 ${value}㎡ → 단지 ${type.name} 전용 ${type.exclusiveArea}㎡`] : []
-  })
+      ? [{ name: [source.complexName, savedValue(review.rows[index].cells.find(cell => cell.field === 'name')!)].filter(Boolean).join(' '), area: value, linkedName: type.name, linkedArea: type.exclusiveArea, gap: Number(Math.abs(value - type.exclusiveArea).toFixed(4)) }] : []
+  }).toSorted((left, right) => right.gap - left.gap)
 }

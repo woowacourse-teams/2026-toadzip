@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ComplexDecisions } from './ComplexDecision'
-import { scenario, savedSheet } from './fixtures/workspace'
+import { applyComplexLink } from './complexLookup'
+import { extractionOf, scenario, savedSheet, sheetResponse } from './fixtures/workspace'
 import type { JsonWorkspace } from '../announcement-json/api'
 import type { ComplexResolution, ComplexResolutions } from '../supply/supplyCorrectionApi'
-import { assembledSheet, assembleReview, createReview, rebaseReview, withResolutions, type Review } from './review'
+import { assembledSheet, assembleReview, createReview, rebaseReview, removedType, withResolutions, type Review } from './review'
 
 const api = vi.hoisted(() => ({ requestManagementApi: vi.fn(), getManagementDetail: vi.fn(), getManagementPage: vi.fn() }))
 vi.mock('../management/api', async original => ({ ...await original<typeof import('../management/api')>(), ...api }))
@@ -72,14 +73,14 @@ function resolved(result: Partial<ComplexResolution>) {
   const extraction = { ...original.extraction, complexes: [{ name, address, totalHouseholdCount: 300, parkingCount: null }] }
   const resolutions: ComplexResolutions = { missingFromSheet: [], complexes: [{ sheetName: name, name, address, totalHouseholdCount: 300,
     agencyComplex: { id: 3, name: '한스빌 공고 단지명', roadAddress: address, housingComplexId: 41, housingComplexName: '세종 옛 이름' },
-    outcome: 'LINKED', housingComplexId: 41, housingComplexName: '세종 옛 이름', candidates: [{ housingComplexId: 41, name: '세종 옛 이름', roadAddress: address, supplyType: null, totalHouseholdCount: null, renamable: true }], reason: null, ...result }] }
+    outcome: 'LINKED', housingComplexId: 41, housingComplexName: '세종 옛 이름', candidates: [{ housingComplexId: 41, name: '세종 옛 이름', roadAddress: address, supplyType: null, totalHouseholdCount: null, renamable: true, sameName: false }], reason: null, ...result }] }
   return { name, address, workspace, review: createReview(extraction, workspace, { 41: [] }, resolutions) }
 }
-function renderDecisions(initial: Review, workspace: JsonWorkspace) {
+function renderDecisions(initial: Review, workspace: JsonWorkspace, onRegistering?: (registering: boolean) => void) {
   const state = { latest: initial }
   function Test() {
     const [review, setReview] = useState(initial)
-    return <ComplexDecisions review={review} workspace={workspace} onChange={next => { state.latest = next; setReview(next) }} />
+    return <ComplexDecisions review={review} workspace={workspace} onRegistering={onRegistering} onChange={next => { state.latest = next; setReview(next) }} />
   }
   render(<Test />)
   return state
@@ -136,7 +137,7 @@ it('단지 찾기가 공고문 주소로 정한 단지는 고르지 않아도 �
 
 it('관리자가 고친 단지이거나 기관 준비 단지가 이어진 단지가 아니면 이름을 바꾼다고 알리지 않는다', async () => {
   api.getManagementPage.mockResolvedValue({ items: [] })
-  const fixed = resolved({ candidates: [{ housingComplexId: 41, name: '세종 옛 이름', roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: false }] })
+  const fixed = resolved({ candidates: [{ housingComplexId: 41, name: '세종 옛 이름', roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: false, sameName: false }] })
   const first = render(<ComplexDecisions review={fixed.review} workspace={fixed.workspace} onChange={vi.fn()} />)
   expect(await screen.findByText(/^세종 옛 이름$/)).toBeVisible()
   expect(screen.queryByText(/공고 단지명 .*바뀔 수 있습니다/)).not.toBeInTheDocument()
@@ -149,7 +150,7 @@ it('관리자가 고친 단지이거나 기관 준비 단지가 이어진 단지
 
 it('고를 후보가 있으면 대신 고르지 않고 사유와 유형·세대수를 붙인 후보를 먼저 보이며 이름 검색은 공고 유형으로 찾고 결과가 없어도 등록을 열지 않는다', async () => {
   const { name, workspace, review } = resolved({ outcome: 'CHOOSE', housingComplexId: null, housingComplexName: null, reason: '같은 주소의 단지가 여럿입니다.',
-    candidates: [{ housingComplexId: 41, name: '세종 1동', roadAddress: null, supplyType: 'HAPPY_HOUSING', totalHouseholdCount: 58, renamable: true }, { housingComplexId: 42, name: '세종 2동', roadAddress: '세종대로 1', supplyType: 'HAPPY_HOUSING', totalHouseholdCount: 1092, renamable: true }] })
+    candidates: [{ housingComplexId: 41, name: '세종 1동', roadAddress: null, supplyType: 'HAPPY_HOUSING', totalHouseholdCount: 58, renamable: true, sameName: false }, { housingComplexId: 42, name: '세종 2동', roadAddress: '세종대로 1', supplyType: 'HAPPY_HOUSING', totalHouseholdCount: 1092, renamable: true, sameName: false }] })
   const onChange = vi.fn()
   api.getManagementPage.mockResolvedValue({ items: [] })
   expect(review.complexes[name]).toMatchObject({ housingComplexId: null })
@@ -244,23 +245,230 @@ it('기존 연결 변경을 취소하거나 조회에 실패하면 원본을 유
   }
 })
 
-it('도로명 주소가 같은 단일 후보만 한 번에 잇고 주소가 다른 단지는 남긴다', async () => {
+it('도로명 주소가 같은 후보는 골라서 한 번에 잇고 주소가 다른 단지는 남긴다', async () => {
   const { extraction, workspace } = scenario('gwangju')
   const names = [...new Set(extraction.sheet.housingTypes.map(type => type.complexName!))]
   const complexes = names.map((name, index): ComplexResolution => ({
     sheetName: name, name, address: '공고로 ' + index, totalHouseholdCount: null, agencyComplex: null,
     outcome: 'CHOOSE', housingComplexId: null, housingComplexName: null, reason: null,
     candidates: [{ housingComplexId: index + 1, name, roadAddress: index === 2 ? '다른 주소' : '공고로 ' + index,
-      supplyType: null, totalHouseholdCount: null, renamable: true }],
+      supplyType: null, totalHouseholdCount: null, renamable: true, sameName: false }],
   }))
   api.getManagementPage.mockResolvedValue({ items: [] })
   api.getManagementDetail.mockResolvedValue({ data: {} })
   api.requestManagementApi.mockResolvedValue([])
   const state = renderDecisions(createReview(extraction, workspace, {}, { complexes, missingFromSheet: [] }), workspace)
-  fireEvent.click(screen.getByText('주소가 일치하는 단지 2곳 일괄 연결'))
+  // 주소가 같은 후보는 이름이 달라 미리 고르지 않는다.
   expect(screen.getByText('선택한 0곳 연결')).toBeDisabled()
-  fireEvent.change(screen.getByLabelText(/공고로 0/), { target: { value: '1' } })
-  fireEvent.change(screen.getByLabelText(/공고로 1/), { target: { value: '2' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: /공고로 0/ }))
+  fireEvent.click(screen.getByRole('checkbox', { name: /공고로 1/ }))
   fireEvent.click(screen.getByText('선택한 2곳 연결'))
   await waitFor(() => expect(names.map(name => state.latest.complexes[name].housingComplexId)).toEqual([1, 2, null]))
 })
+
+it('이름이 같은 단지가 하나뿐이면 미리 골라 한 번에 잇고, 같은 단지를 가리키는 두 단지는 고르지 않는다', async () => {
+  const { extraction, workspace } = scenario('gwangju')
+  const names = [...new Set(extraction.sheet.housingTypes.map(type => type.complexName!))]
+  const ids = [1, 5, 5]
+  const complexes = names.map((name, index): ComplexResolution => ({
+    sheetName: name, name, address: null, totalHouseholdCount: null, agencyComplex: null,
+    outcome: 'CHOOSE', housingComplexId: null, housingComplexName: null, reason: null,
+    candidates: [{ housingComplexId: ids[index], name, roadAddress: '등록로 ' + index, supplyType: null, totalHouseholdCount: null, renamable: true, sameName: true }],
+  }))
+  api.getManagementPage.mockResolvedValue({ items: [] })
+  api.getManagementDetail.mockRejectedValueOnce(new Error('조회 실패')).mockResolvedValue({ data: {} })
+  api.requestManagementApi.mockResolvedValue([])
+  const state = renderDecisions(createReview(extraction, workspace, {}, { complexes, missingFromSheet: [] }), workspace)
+
+  fireEvent.click(screen.getByRole('button', { name: '선택한 1곳 연결' }))
+  expect(await screen.findByText(/불러오지 못해 연결하지 않았습니다/)).toBeVisible()
+  expect(names.map(name => state.latest.complexes[name].housingComplexId)).toEqual([null, null, null])
+
+  fireEvent.click(screen.getByRole('button', { name: '선택한 1곳 연결' }))
+  await waitFor(() => expect(names.map(name => state.latest.complexes[name].housingComplexId)).toEqual([1, null, null]))
+})
+
+it('등록된 단지가 없는 단지들은 공고문 주소가 한 곳으로 정해질 때만 함께 등록해 잇고, 나머지는 이유와 함께 남긴다', async () => {
+  const { extraction, workspace } = scenario('gwangju')
+  const names = [...new Set(extraction.sheet.housingTypes.map(type => type.complexName!))]
+  const complexes = names.map((name, index): ComplexResolution => ({ sheetName: name, name, address: `새길 ${index}`, totalHouseholdCount: 100 + index, agencyComplex: null,
+    outcome: 'NEW', housingComplexId: null, housingComplexName: null, reason: null, candidates: [] }))
+  const place = { roadAddress: '새길 0 (첨단동)', jibunAddress: '', pnu: '1114010100100010000', legalDongCode: '1114010100', provinceCode: '11', cityCountyDistrictCode: '11140',
+    latitude: 37.56789012, longitude: 126.97801234, matchesKeyword: true, registeredComplexes: [] }
+  lookup.lookupAddresses.mockImplementation(async (address: string) => {
+    if (address === '새길 0') return [place]
+    if (address === '새길 1') return [{ ...place, registeredComplexes: [{ housingComplexId: 7, name: '이미 있는 단지', roadAddress: null, rentalType: null }] }]
+    throw new Error('주소 검색을 사용할 수 없습니다.')
+  })
+  registration.createHousingComplex.mockResolvedValue({ housingComplexId: 99, name: names[0] })
+  api.getManagementPage.mockResolvedValue({ items: [] })
+  const registering = vi.fn(), state = renderDecisions(createReview(extraction, workspace, {}, { complexes, missingFromSheet: [] }), workspace, registering)
+  const panel = within(screen.getByRole('region', { name: '새 단지 함께 등록' }))
+  await lookUpAll()
+  const register = panel.getByRole('button', { name: '선택한 1곳 등록하고 연결' })
+  expect(panel.getByText(/이미 있는 단지 있음/)).toBeVisible()
+  expect(panel.getByText(/주소 검색을 사용할 수 없습니다/)).toBeVisible()
+  expect(registration.createHousingComplex).not.toHaveBeenCalled()
+
+  fireEvent.click(register)
+  await waitFor(() => expect(names.map(name => state.latest.complexes[name].housingComplexId)).toEqual([99, null, null]))
+  await waitFor(() => expect(registering.mock.calls).toEqual([[true], [false]]))
+  expect(registration.createHousingComplex).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: names[0], rentalType: 'NATIONAL_RENTAL', agencyCode: 'LH', totalHouseholdCount: 100,
+    address: expect.objectContaining({ roadAddress: '새길 0 (첨단동)', pnu: '1114010100100010000', latitude: 37.56789, longitude: 126.978012 }) }))
+})
+
+/** 등록된 단지가 없고 공고문에 주소가 있는 광주첨단 단지 세 곳. 단지마다 필지를 하나씩 찾는다. */
+function newComplexes(pnus: string[]) {
+  const { extraction, workspace } = scenario('gwangju')
+  const names = [...new Set(extraction.sheet.housingTypes.map(type => type.complexName!))]
+  const complexes = names.map((name, index): ComplexResolution => ({ sheetName: name, name, address: `새길 ${index}`, totalHouseholdCount: null, agencyComplex: null,
+    outcome: 'NEW', housingComplexId: null, housingComplexName: null, reason: null, candidates: [] }))
+  lookup.lookupAddresses.mockImplementation(async (address: string) => { const pnu = pnus[Number(address.split(' ')[1])]; return pnu ? [{ roadAddress: address, jibunAddress: '', pnu,
+    legalDongCode: '1114010100', provinceCode: '11', cityCountyDistrictCode: '11140', latitude: 37.5, longitude: 126.9, matchesKeyword: true, registeredComplexes: [] }] : [] })
+  api.getManagementPage.mockResolvedValue({ items: [] })
+  let review = createReview(extraction, workspace, {}, { complexes, missingFromSheet: [] })
+  const onChange = vi.fn((next: Review) => { review = next; show() })
+  const view = render(<div />)
+  const show = () => view.rerender(<ComplexDecisions review={review} workspace={workspace} onChange={onChange} />)
+  show()
+  return { names, view, onChange, latest: () => review, change: (next: (current: Review) => Review) => act(() => { review = next(review); show() }) }
+}
+const linkTo = (key: string, id: number, pnu = '') => (review: Review) => applyComplexLink(review, key, { id, name: '직접 고른 단지', created: false, pnu, housingTypes: [] })
+async function lookUpAll() {
+  vi.useFakeTimers()
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '공고문 주소로 찾기' }))
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+  } finally { vi.useRealTimers() }
+  expect(screen.queryByRole('button', { name: /확인 중/ })).not.toBeInTheDocument()
+}
+
+it('같은 필지로 찾은 두 단지는 하나를 먼저 정한 뒤에도 나머지를 함께 등록하지 않는다', async () => {
+  const same = '1114010100100010000', { names, change } = newComplexes([same, same, '1114010100100020000'])
+  await lookUpAll()
+  expect(screen.getAllByText(/같은 주소의 단지가 또 있음/)).toHaveLength(2)
+  change(linkTo(names[0], 99, same))
+  expect(screen.getByText(/같은 주소의 단지가 또 있음/)).toBeVisible()
+  expect(screen.getByRole('button', { name: '선택한 1곳 등록하고 연결' })).toBeEnabled()
+})
+it('함께 등록하는 사이 정한 단지는 새로 만들지 않고 그 연결을 남기며, 등록하는 동안 다른 단지 조작을 막는다', async () => {
+  const { names, change, latest } = newComplexes(['1114010100100010000', '1114010100100020000'])
+  await lookUpAll()
+  let finish: (value: { housingComplexId: number; name: string }) => void = () => {}
+  registration.createHousingComplex.mockImplementationOnce(() => new Promise(done => { finish = done }))
+  fireEvent.click(screen.getByRole('button', { name: '선택한 2곳 등록하고 연결' }))
+  await waitFor(() => expect(registration.createHousingComplex).toHaveBeenCalledTimes(1))
+  expect(screen.getByRole('group', { name: `PDF 단지 ${names[1]}` }).closest('[inert]')).not.toBeNull()
+  change(linkTo(names[1], 55))
+  await act(async () => finish({ housingComplexId: 99, name: names[0] }))
+  await waitFor(() => expect(names.map(name => latest().complexes[name].housingComplexId)).toEqual([99, 55, null]))
+  expect(registration.createHousingComplex).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('group', { name: `PDF 단지 ${names[1]}` }).closest('[inert]')).toBeNull()
+})
+it('여러 단지를 묶은 이름은 주소가 있어도 함께 등록할 곳에 넣지 않는다', async () => {
+  const names = ['강일지구 - 강일리버파크 2,3,4단지', '천왕연지타운1·2단지', '가 단지', '나 단지'], response = sheetResponse('', names.map(() => ({ name: '59', area: 59.9, count: 1 })))
+  response.data.supplySheet.housingTypes.forEach((type, at) => { type.complexName = names[at] })
+  const { workspace } = scenario('hansville'), complexes = names.map((name, at): ComplexResolution => ({ sheetName: name, name, address: `새길 ${at}`, totalHouseholdCount: null, agencyComplex: null,
+    outcome: 'NEW', housingComplexId: null, housingComplexName: null, reason: null, candidates: [] }))
+  lookup.lookupAddresses.mockImplementation(async (address: string) => [{ roadAddress: address, jibunAddress: '', pnu: `111401010010001000${address.at(-1)}`, legalDongCode: '1114010100', provinceCode: '11',
+    cityCountyDistrictCode: '11140', latitude: 37.5, longitude: 126.9, matchesKeyword: true, registeredComplexes: [] }])
+  api.getManagementPage.mockResolvedValue({ items: [] })
+  registration.createHousingComplex.mockImplementation(async (input: { name: string }) => ({ housingComplexId: 99, name: input.name }))
+  renderDecisions(createReview(extractionOf(response), workspace, {}, { complexes, missingFromSheet: [] }), workspace)
+  await lookUpAll()
+  fireEvent.click(screen.getByRole('button', { name: '선택한 2곳 등록하고 연결' }))
+  await waitFor(() => expect(registration.createHousingComplex.mock.calls.map(([input]) => (input as { name: string }).name)).toEqual(['가 단지', '나 단지']))
+})
+it('등록 응답 전에 화면을 떠나면 그 사이 고친 검토를 옛 값으로 덮지 않는다', async () => {
+  const { view, onChange } = newComplexes(['1114010100100010000', '1114010100100020000'])
+  await lookUpAll()
+  let finish: (value: { housingComplexId: number; name: string }) => void = () => {}
+  registration.createHousingComplex.mockImplementationOnce(() => new Promise(done => { finish = done }))
+  fireEvent.click(screen.getByRole('button', { name: '선택한 2곳 등록하고 연결' }))
+  await waitFor(() => expect(registration.createHousingComplex).toHaveBeenCalledTimes(1))
+  view.unmount()
+  await act(async () => finish({ housingComplexId: 99, name: '새 단지' }))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(registration.createHousingComplex).toHaveBeenCalledTimes(1)
+})
+it('공고문 주소가 있는데 이름만 같은 단지와 다른 단지가 이미 이은 단지는 미리 고르지 않고, 두 주소를 함께 보인다', async () => {
+  const { extraction, workspace } = scenario('gwangju')
+  const names = [...new Set(extraction.sheet.housingTypes.map(type => type.complexName!))]
+  const addresses = [null, '부산광역시 어느동 1', null], ids = [5, 6, 5]
+  const complexes = names.map((name, index): ComplexResolution => ({ sheetName: name, name, address: addresses[index], totalHouseholdCount: null, agencyComplex: null,
+    outcome: 'CHOOSE', housingComplexId: null, housingComplexName: null, reason: null,
+    candidates: [{ housingComplexId: ids[index], name, roadAddress: `서울특별시 등록로 ${index}`, supplyType: null, totalHouseholdCount: null, renamable: true, sameName: true }] }))
+  api.getManagementPage.mockResolvedValue({ items: [] })
+  renderDecisions(linkTo(names[0], 5)(createReview(extraction, workspace, {}, { complexes, missingFromSheet: [] })), workspace)
+  const panel = within(screen.getByRole('region', { name: '여러 단지 함께 연결' }))
+  expect(panel.getAllByRole('checkbox', { checked: false })).toHaveLength(2)
+  expect(panel.getByText(`${names[1]} · 부산광역시 어느동 1`)).toBeVisible()
+  expect(panel.getByText(/서울특별시 등록로 1/)).toBeVisible()
+  fireEvent.click(panel.getByRole('checkbox', { name: new RegExp(names[2]) }))
+  expect(panel.getByRole('alert')).toHaveTextContent('한 단지를 두 곳에 연결할 수 없습니다.')
+  expect(panel.getByRole('button', { name: /곳 연결$/ })).toBeDisabled()
+})
+
+/** 이름이 모두 다른, 아직 정하지 않은 단지들 */
+function undecidedComplexes(names: string[]) {
+  const response = sheetResponse('', names.map(name => ({ name: '59', area: 59.9, count: name.length })))
+  response.data.supplySheet.housingTypes.forEach((type, at) => { type.complexName = names[at] })
+  const { workspace } = scenario('hansville')
+  return { workspace, review: createReview(extractionOf(response), workspace, {}) }
+}
+it('여러 단지를 묶은 이름은 번호를 뗀 이름으로 기존 단지를 찾고, 결과가 없어도 새 단지 등록을 대신 열지 않는다', async () => {
+  const { review, workspace } = undecidedComplexes(['강일지구 - 강일리버파크 2,3,4단지'])
+  api.getManagementPage.mockResolvedValue({ items: [] })
+  render(<ComplexDecisions review={review} workspace={workspace} onChange={vi.fn()} />)
+  expect(await screen.findByText(/여러 단지를 묶은 이름입니다/)).toBeVisible()
+  await waitFor(() => expect(api.getManagementPage).toHaveBeenCalled())
+  expect(api.getManagementPage.mock.calls[0].map(String).map(decodeURIComponent).join(' ')).toMatch(/=강일리버파크(&|$)/)
+  expect(screen.getByRole('textbox', { name: /검색/ })).toHaveValue('강일리버파크')
+  await act(async () => {})
+  expect(screen.queryByRole('group', { name: '주택형 1 새 단지 등록' })).not.toBeInTheDocument()
+})
+it('단지가 많으면 정하지 않은 단지를 확인 뒤 한 번에 삭제하고, 정한 단지는 남기며 단지마다 되돌릴 수 있다', async () => {
+  const names = Array.from({ length: 9 }, (_, at) => `단지${at + 1}`), { review: original, workspace } = undecidedComplexes(names)
+  let latest = applyComplexLink(original, '단지1', { id: 99, name: '정한 단지', pnu: '1114010100100010000', created: false, types: [] } as never)
+  function Test() {
+    const [review, setReview] = useState(latest)
+    return <ComplexDecisions review={review} workspace={workspace} onChange={next => { latest = next; setReview(next) }} />
+  }
+  render(<Test />)
+  const row = screen.getByText('아직 정하지 않은 단지 8곳').parentElement!
+  fireEvent.click(within(row).getByRole('button', { name: '모두 삭제' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '취소' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(assembledTypes(latest)).toEqual(names)
+  fireEvent.click(within(row).getByRole('button', { name: '모두 삭제' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '모두 삭제' }))
+  await waitFor(() => expect(assembledTypes(latest)).toEqual(['단지1']))
+  fireEvent.click(screen.getByTitle('단지3 단지 되돌리기'))
+  expect(assembledTypes(latest)).toEqual(['단지1', '단지3'])
+})
+it.each([[true, '지구 이름'], [false, '없음']])('지구 이름을 뗀 이름으로 찾지 못하면 앞쪽 지구 이름으로 한 번 더 찾고, 그래도 없을 때만 새 단지 등록을 연다(%s)', async found => {
+  const { review, workspace } = undecidedComplexes(['세곡2지구3단지 ·레미안포레'])
+  api.getManagementPage.mockImplementation(async (_kind: string, params: URLSearchParams) => ({ items: found && params.get('keyword') === '세곡2지구3단지' ? [{ id: 7, name: '세곡2지구3단지(래미안포레)', subtitle: '', rental: null }] : [] }))
+  render(<ComplexDecisions review={review} workspace={workspace} onChange={vi.fn()} />)
+  if (found) {
+    expect(await screen.findByText('세곡2지구3단지(래미안포레)')).toBeVisible()
+    expect(screen.getByRole('button', { name: '새 단지 등록' })).toHaveAttribute('aria-pressed', 'false')
+  } else {
+    expect(await screen.findByText(/‘레미안포레’ 검색 결과가 없습니다/)).toBeVisible()
+    expect(screen.getByRole('button', { name: '새 단지 등록' })).toHaveAttribute('aria-pressed', 'true')
+  }
+})
+it('모두 삭제를 확인하는 사이 단지 찾기가 정한 단지는 삭제하지 않는다', async () => {
+  const names = Array.from({ length: 9 }, (_, at) => `단지${at + 1}`), { review, workspace } = undecidedComplexes(names), onChange = vi.fn()
+  const { rerender } = render(<ComplexDecisions review={review} workspace={workspace} onChange={onChange} />)
+  fireEvent.click(within(screen.getByText('아직 정하지 않은 단지 9곳').parentElement!).getByRole('button', { name: '모두 삭제' }))
+  const dialog = await screen.findByRole('dialog')
+  const found = applyComplexLink(review, '단지1', { id: 99, name: '정한 단지', pnu: '1114010100100010000', created: false, types: [] } as never)
+  rerender(<ComplexDecisions review={found} workspace={workspace} onChange={onChange} />)
+  fireEvent.click(within(dialog).getByRole('button', { name: '모두 삭제' }))
+  await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
+  const next = onChange.mock.calls[0][0] as Review
+  expect(assembledTypes(next)).toEqual(['단지1'])
+  expect(next.complexes['단지1'].housingComplexId).toBe(99)
+})
+const assembledTypes = (review: Review) => review.extraction.sheet.housingTypes.flatMap((type, at) => removedType(review, at) ? [] : [type.complexName])

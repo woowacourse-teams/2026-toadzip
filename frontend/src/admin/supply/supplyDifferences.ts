@@ -4,13 +4,16 @@ import { cellsOf, type SheetHousingType, type SupplySheet } from './supplySheet'
 import { cellValues, leaseFields } from './sheetEdits'
 import { groupsText } from './targetGroups'
 
-export type SupplyChange = { scope: string; field: string; before: string; after: string }
+/** addedType은 새로 추가한 주택형에 딸린 값이다. */
+export type SupplyChange = { scope: string; field: string; before: string; after: string; addedType?: boolean }
 /** 주택형 순서가 바뀐 변경의 항목 이름 */
 export const orderField = '표시 순서'
+/** 값이 내부 번호인 항목 이름 */
+export const linkedTypeField = '연결 주택형', parcelField = '공급 PNU'
 const typeLabels: Partial<Record<keyof SheetHousingType, string>> = {
-  complexName: '공고 단지', housingComplexName: '연결 단지', housingTypeId: '연결 주택형', newHousingType: '새 단지 주택형',
+  complexName: '공고 단지', housingComplexName: '연결 단지', housingTypeId: linkedTypeField, newHousingType: '새 단지 주택형',
   name: '주택형 표기', exclusiveArea: '전용면적 (㎡)', supplyArea: '공급면적 (㎡)', expectedMoveInMonth: '입주 예정 연월',
-  supplyPnu: '공급 PNU', category: '공급 구분', displayOrder: orderField,
+  supplyPnu: parcelField, category: '공급 구분', displayOrder: orderField,
 }
 const cellLabels = { label: '공급대상', applicationCondition: '신청조건', groups: '공급대상 분류', winner: '모집 수', reserve: '예비 수',
   rentalDeposit: '보증금 (원)', monthlyRent: '월 임대료 (원)', convertedDeposit: '전환 보증금 (원)' } as const
@@ -51,7 +54,7 @@ export function supplyDifferences(before: SupplySheet, after: SupplySheet): Supp
   }
   for (const next of [...after.housingTypes].sort((a, b) => a.displayOrder - b.displayOrder)) {
     const previous = before.housingTypes.find(type => type.key === next.key)
-    const scope = typeName(next)
+    const scope = typeName(next), first = changes.length
     if (!previous) changes.push({ scope, field: '주택형', before: '없음', after: '새 주택형 추가' })
     for (const key of Object.keys(typeLabels) as (keyof SheetHousingType)[]) {
       if (!previous && (!worthShowing(next[key]) || ['complexName', 'name', 'displayOrder'].includes(key))) continue
@@ -73,13 +76,15 @@ export function supplyDifferences(before: SupplySheet, after: SupplySheet): Supp
         if (JSON.stringify(was?.[key]) !== JSON.stringify(now[key])) changes.push({ scope: cellScope, field: cellLabels[key], before: was ? cellText(key, was[key]) : '없음', after: cellText(key, now[key]) })
       }
     }
+    if (!previous) for (const change of changes.slice(first)) change.addedType = true
   }
-  const was = sharedCounts(before), now = sharedCounts(after)
+  const was = sharedCounts(before), now = sharedCounts(after), known = new Set(before.housingTypes.map(type => type.key))
   for (const [key, quota] of now) {
     const previous = was.get(key)
     if (previous?.count === quota.count) continue
     changes.push({ scope: quota.members.map(member => changedCellName(after, member)).join('·'), field: `함께 쓰는 ${kindLabel[quota.kind]} 수`,
-      before: previous ? String(previous.count) : '없음', after: String(quota.count) })
+      before: previous ? String(previous.count) : '없음', after: String(quota.count),
+      ...quota.members.every(member => !known.has(after.cells.find(cell => cell.key === member)!.housingType)) ? { addedType: true } : {} })
   }
   for (const [key, quota] of was) {
     if (!now.has(key)) changes.push({ scope: quota.members.map(member => changedCellName(before, member)).join('·'), field: `함께 쓰는 ${kindLabel[quota.kind]} 수`, before: String(quota.count), after: '삭제' })

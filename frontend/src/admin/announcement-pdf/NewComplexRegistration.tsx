@@ -6,6 +6,7 @@ import { AdminRegistrationApiError, createHousingComplex } from '../registration
 import { rentalTypeOptions } from '../registration/registrationOptions'
 import { type AddressCandidate, type RegisteredComplex, lookupAddresses } from './addressLookupApi'
 import { type Neighborhood, NeighborhoodPicker } from './NeighborhoodPicker'
+import { savedCoordinate as coordinate } from './savedCoordinate'
 import styles from './PdfCorrection.module.css'
 
 type Props = { index: number; defaultName: string; defaultAddress?: string; defaultHouseholds?: number | null; defaultParking?: number | null
@@ -18,8 +19,6 @@ type Props = { index: number; defaultName: string; defaultAddress?: string; defa
   onSelectExisting: (complex: { id: number; name: string }) => void }
 const PNU = /^\d{19}$/
 type RegionCodes = Pick<AddressCandidate, 'legalDongCode' | 'provinceCode' | 'cityCountyDistrictCode'>
-/** 서버는 좌표를 소수 여섯 자리(약 0.1m)까지 받는다. 주소 검색 좌표는 여덟 자리라 맞춰 보낸다. */
-const coordinate = (value: number) => Math.round(value * 1e6) / 1e6
 const rentalLabel = (value: string | null) => rentalTypeOptions.find(option => option.value === value)?.label ?? null
 const fieldLabels: Record<string, string> = { 'address.latitude': '위도', 'address.longitude': '경도', 'address.pnu': 'PNU', 'address.roadAddress': '주소',
   totalHouseholdCount: '전체 세대수', totalParkingCount: '주차대수', name: '단지명', completionDate: '준공일' }

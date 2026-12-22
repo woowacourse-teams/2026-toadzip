@@ -1,3 +1,4 @@
+import { complexesInLines, withComplexNames } from './complexNames'
 import { isRecord } from '../management/managementContract'
 import type { JsonObject } from '../announcement-json/api'
 import { extractedGroups, type TargetGroup } from '../supply/targetGroups'
@@ -12,7 +13,9 @@ export type ExtractedComplex = { name: string; address: string | null; totalHous
  */
 export type SheetSourceType = { key: string; complexName: string | null; name: string | null; exclusiveArea: number | null; commonArea: number | null
   supplyArea: number | null; givenSupplyArea: number | null; constructedHouseholdCount: number | null; expectedMoveInMonth: string | null
-  houseTypes: { name: string | null; exclusiveArea: number | null; supplyArea: number | null }[] }
+  houseTypes: { name: string | null; exclusiveArea: number | null; supplyArea: number | null }[]
+  /** 단지명을 공고문 표의 윗줄에서 이어받았다. 사람이 대조할 수 있게 검산에 알린다. */
+  complexNameAbove?: boolean }
 /** 공급대상. 표기를 원문에서 확인하지 못하면 label이 빈 문자열이다. 신청 조건이 없으면 빈 문자열이다. groups는 AI 워커가 표기에서 읽은 분류다. */
 export type SheetSourceTarget = { key: string; label: string; applicationCondition: string; groups: TargetGroup[] }
 /** 칸은 주택형 × 공급대상이다. 경로 cells[n]의 n이 이 목록의 순번이다. */
@@ -115,8 +118,8 @@ function extraction(value: unknown): Extraction | string {
   if (!isRecord(data.supplySheet)) return '이 추출 결과는 이전 형식이라 다시 추출해 주세요.'
   if (!Array.isArray(data.schedules) || !data.schedules.every(isRecord)) return 'data.schedules는 객체 배열이어야 합니다.'
   if (data.schedules.length > 100) return '일정은 100개까지 읽을 수 있습니다.'
-  const sheet = supplySheet(data.supplySheet)
-  if (typeof sheet === 'string') return sheet
+  const read = supplySheet(data.supplySheet)
+  if (typeof read === 'string') return read
   const sheetSource = data.supplySheet
   for (const [key, entries] of [['unresolvedFields', data.unresolvedFields], ['notApplicable', value.notApplicable], ['supplySheet.unresolvedFields', sheetSource.unresolvedFields ?? []]] as const) {
     if (!Array.isArray(entries) || entries.length > 1000 || !entries.every(item => isRecord(item)
@@ -130,20 +133,23 @@ function extraction(value: unknown): Extraction | string {
       return 'evidence의 경로, 쪽 번호(1 이상), 인용문을 확인해 주세요.'
     }
   }
-  const complexes = Array.isArray(data.complexes) ? data.complexes.filter(isRecord).flatMap(item => {
+  const overviews = Array.isArray(data.complexes) ? data.complexes.filter(isRecord).flatMap(item => {
     const name = text(item.sourceComplexName)
     return name ? [{ name, address: text(item.address), totalHouseholdCount: count(item.totalHouseholdCount), parkingCount: count(item.parkingCount) }] : []
   }) : []
   // 공급행 경로(supplyRows[…])는 워커가 공급표 경로로 옮겨 supplySheet 안에 다시 적었다. 지금 워커는 겉에 남기지 않지만, 앞서 저장된 결과의 겉 공급행 경로는 가리킬 값이 없어 읽지 않는다.
   const outside = <T extends { path: string }>(items: T[]) => items.filter(item => !/^supplyRows(?:$|[.[])/.test(item.path))
   const evidence = [...outside((value.evidence as Record<string, unknown>[]).map(evidenceItem)), ...(sheetSource.evidence as Record<string, unknown>[] ?? []).map(evidenceItem)]
+  const complexes = overviews.length ? overviews : complexesInLines(read.housingTypes, evidence)
+  const { housingTypes, named } = withComplexNames(read.housingTypes, complexes, evidence), sheet = { ...read, housingTypes }
+  const restored = new Set(named.map(index => `housingTypes[${index}].complexName`))
   return {
     announcement: data.announcement,
     receptionPlaces: receptionPlacesOf(data),
     complexes,
     sheet,
     schedules: data.schedules,
-    unresolved: [...outside(notes(data.unresolvedFields)), ...notes(sheetSource.unresolvedFields)].reduce((result, item) => {
+    unresolved: [...outside(notes(data.unresolvedFields)), ...notes(sheetSource.unresolvedFields).filter(note => !restored.has(note.path))].reduce((result, item) => {
       const existing = result.find(note => note.path === item.path)
       if (existing) existing.reason += ` ${item.reason}`
       else result.push(item)
@@ -218,6 +224,7 @@ export function supplyChecks(housingTypes: SheetSourceType[], complexes: Extract
     if (sum !== complex.totalHouseholdCount) result.push({ type: types[0], field: 'name', message: `${complex.name}: 공급 표 건설호수 합계 ${sum}세대가 단지 전체 세대수 ${complex.totalHouseholdCount}세대와 다릅니다. 공급 표에 없는 주택형이 있는지 확인하세요.` })
   }
   for (const type of housingTypes) {
+    if (type.complexNameAbove) result.push({ type, field: 'name', message: `${type.complexName}: 공고문 표의 이 줄에 단지명이 없어 윗줄의 단지로 봤습니다. 공고문과 대조하세요.` })
     const computed = summedArea(type.exclusiveArea, type.commonArea)
     if (type.givenSupplyArea !== null && computed !== null && Math.abs(type.givenSupplyArea - computed) > 0.00005) {
       result.push({ type, field: 'supplyArea', message: `${type.name ?? '형명 없음'}: 공급면적 ${type.givenSupplyArea}㎡가 전용 + 공용 ${computed}㎡와 다릅니다. 공고문과 대조하세요.` })
@@ -236,18 +243,24 @@ export function text(value: unknown): string | null { return typeof value === 's
 // 접수처를 한 곳만 내던 예전 응답의 경로(receptionPlace.address)는 첫 접수처 경로로 읽는다.
 export function normalizePath(path: string) { return path.replace(/\\/g, '').replace(/^\$\.?/, '').replace(/^data\./, '').trim().replace(/^receptionPlace(?=$|[.[])/, 'receptionPlaces[0]') }
 
+/** 공고문은 접수처 주소를 https:// 없이(apply.lh.or.kr) 적기도 한다. 그 표기는 바로 열리는 주소로 맞추고, 주소로 볼 수 없는 글은 그대로 둔다. */
+function webAddress(written: string) {
+  const compact = written.trim().replace(/\s*\/\s*/g, '/')
+  return /^(?:[a-z\d-]+\.)+[a-z]{2,}(?:\/\S*)?$/i.test(compact) ? `https://${compact}` : written
+}
 /**
  * 응답의 접수처 목록(20곳까지). 객체가 아닌 원소는 빈 접수처로 두어 순번을 지킨다(근거·미확인 경로가 원래 순번을 가리킨다).
  * 빈 접수처는 이름·방식을 읽지 못한 새 접수처라 기본으로 빠진다. 예전 응답의 접수처 객체는 값이 하나라도 있으면 접수처 한 곳이다.
  */
 export function receptionPlacesOf(data: Record<string, unknown>): JsonObject[] {
-  if (Array.isArray(data.receptionPlaces)) return data.receptionPlaces.slice(0, 20).map(place => isRecord(place) ? place as JsonObject : {})
+  if (Array.isArray(data.receptionPlaces)) return data.receptionPlaces.slice(0, 20).map(place => !isRecord(place) ? {} : typeof place.url === 'string' ? { ...place, url: webAddress(place.url) } as JsonObject : place as JsonObject)
   return isRecord(data.receptionPlace) && Object.values(data.receptionPlace).some(value => value !== null && value !== '') ? [data.receptionPlace as JsonObject] : []
 }
 function validPath(path: string) { return /^[A-Za-z][A-Za-z0-9]*(?:\[(?:\d+|\*)\]|\.[A-Za-z][A-Za-z0-9]*)*$/.test(path) }
 
 /** 경로 패턴의 `[*]`는 모든 순번에 맞는다. 패턴이 경로와 같거나 상위 경로이면 맞는 것으로 본다. */
 export function pathCovers(pattern: string, path: string) {
+  if (!pattern.includes('[*]')) return path.startsWith(pattern) && (path.length === pattern.length || path[pattern.length] === '.' || path[pattern.length] === '[')
   const expression = pattern.split('[*]').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\[\\d+\\]')
   return new RegExp(`^${expression}(?:$|[.\\[])`).test(path)
 }
