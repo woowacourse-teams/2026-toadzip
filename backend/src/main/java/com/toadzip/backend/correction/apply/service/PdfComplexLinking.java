@@ -10,6 +10,8 @@ import com.toadzip.backend.correction.apply.dto.SupplyCorrection.ComplexResoluti
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection.PairedAgencyComplex;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -38,25 +40,45 @@ import org.springframework.stereotype.Component;
 public class PdfComplexLinking {
     private final AgencyComplexRepository agencyComplexes;
     private final SameAddressComplexes sameAddress;
+    private final LotParcelLookup lotParcels;
 
-    /** rentalType은 같은 곳 단지의 공급유형이다. */
-    public ComplexResolutions resolve(long announcementId, RentalType rentalType, PdfComplexes pdf) {
-        List<AgencyComplex> agency = agencyComplexes.findAllByAnnouncementIdOrderByIdAsc(announcementId).stream()
-                .filter(AgencyComplex::isPresentInSource).toList();
+    /**
+     * 공고문 단지 주소(pdfAddresses, null은 건너뜀)와 공고문 단지와 짝이 될 수 있는 준비 단지의 주소 가운데 지번으로 적힌 주소의
+     * 필지를 주소 검색으로 찾아 둔다. 주소 검색은 외부 호출이라 응답을 기다리는 동안 DB 트랜잭션과 행 잠금을 쥐지 않도록 트랜잭션을
+     * 열기 전에 부르고, 결과를 {@link #resolve}에 넘긴다.
+     */
+    public LotParcels lookUpParcels(long announcementId, Collection<String> pdfAddresses) {
+        List<String> addresses = new ArrayList<>(pdfAddresses);
+        AgencyComplexPairing.pairableWithLotAddress(presentAgencyComplexes(announcementId))
+                .forEach(agency -> addresses.add(agency.getRoadAddress()));
+        return lotParcels.lookUp(addresses);
+    }
+
+    /** rentalType은 같은 곳 단지의 공급유형이고, parcels는 {@link #lookUpParcels}로 찾아 둔 필지다. */
+    public ComplexResolutions resolve(long announcementId, RentalType rentalType, PdfComplexes pdf, LotParcels parcels) {
+        List<AgencyComplex> agency = presentAgencyComplexes(announcementId);
         var pairing = new AgencyComplexPairing(agency, pdf.complexes().size());
-        List<Pdf> pdfs = pdf.complexes().stream().map(complex -> pdf(complex, rentalType, pairing)).toList();
+        List<Pdf> pdfs = pdf.complexes().stream().map(complex -> pdf(complex, rentalType, pairing, parcels)).toList();
         List<HousingComplex> hints = unpairedLinkedComplexes(agency, pdfs);
-        List<ComplexResolution> resolutions = pdfs.stream().map(value -> resolve(value, rentalType, hints)).toList();
+        List<ComplexResolution> resolutions = pdfs.stream().map(value -> resolve(value, rentalType, hints, parcels))
+                .toList();
         return new ComplexResolutions(resolutions, pdf.missingFromSheet());
+    }
+
+    private List<AgencyComplex> presentAgencyComplexes(long announcementId) {
+        return agencyComplexes.findAllByAnnouncementIdOrderByIdAsc(announcementId).stream()
+                .filter(AgencyComplex::isPresentInSource).toList();
     }
 
     /** searched는 PDF 주소로 한 곳을 정해 찾아봤는지, pairedByAddress는 준비 단지를 PDF 주소로 짝지었는지다. */
     private record Pdf(PdfComplexes.Complex complex, List<HousingComplex> foundByAddress, boolean searched,
             Optional<AgencyComplex> agency, boolean pairedByAddress) { }
 
-    private Pdf pdf(PdfComplexes.Complex complex, RentalType rentalType, AgencyComplexPairing pairing) {
+    private Pdf pdf(PdfComplexes.Complex complex, RentalType rentalType, AgencyComplexPairing pairing,
+            LotParcels parcels) {
         SameAddressComplexes.Found found = complex.address()
-                .map(address -> sameAddress.find(List.of(address), rentalType)).orElse(SameAddressComplexes.Found.NONE);
+                .map(address -> sameAddress.find(List.of(address), rentalType, parcels))
+                .orElse(SameAddressComplexes.Found.NONE);
         var pair = pairing.pair(complex, found.complexes());
         return new Pdf(complex, found.complexes(), found.searched(), pair.map(AgencyComplexPairing.Pair::complex),
                 pair.map(AgencyComplexPairing.Pair::byAddress).orElse(false));
@@ -70,8 +92,8 @@ public class PdfComplexLinking {
                 .map(AgencyComplex::linkedComplex).filter(Objects::nonNull).distinct().toList();
     }
 
-    private ComplexResolution resolve(Pdf pdf, RentalType rentalType, List<HousingComplex> hints) {
-        AgencyFound agencyFound = pdf.agency().map(complex -> fromAgency(complex, rentalType))
+    private ComplexResolution resolve(Pdf pdf, RentalType rentalType, List<HousingComplex> hints, LotParcels parcels) {
+        AgencyFound agencyFound = pdf.agency().map(complex -> fromAgency(complex, rentalType, parcels))
                 .orElse(AgencyFound.NONE);
         List<HousingComplex> fromAgency = agencyFound.complexes();
         if (!pdf.foundByAddress().isEmpty() && !fromAgency.isEmpty()) {
@@ -115,10 +137,10 @@ public class PdfComplexLinking {
         static final AgencyFound NONE = new AgencyFound(List.of(), false, false);
     }
 
-    private AgencyFound fromAgency(AgencyComplex agency, RentalType rentalType) {
+    private AgencyFound fromAgency(AgencyComplex agency, RentalType rentalType, LotParcels parcels) {
         Map<Long, HousingComplex> found = new LinkedHashMap<>();
         SameAddressComplexes.Found byAddress = agency.getRoadAddress() == null ? SameAddressComplexes.Found.NONE
-                : sameAddress.find(List.of(agency.getRoadAddress()), rentalType);
+                : sameAddress.find(List.of(agency.getRoadAddress()), rentalType, parcels);
         byAddress.complexes().forEach(complex -> found.putIfAbsent(complex.getId(), complex));
         HousingComplex linked = agency.linkedComplex();
         if (linked != null) {

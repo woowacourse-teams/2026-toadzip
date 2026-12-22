@@ -14,6 +14,7 @@ import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Apply
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Preview;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Request;
 import com.toadzip.backend.correction.apply.service.AnnouncementJsonCorrectionService;
+import com.toadzip.backend.correction.apply.service.LotParcels;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.Publication;
 import com.toadzip.backend.correction.extraction.domain.PdfExtractionInput.PublicationMode;
@@ -117,6 +118,8 @@ public class PdfPublicationService {
     /**
      * 공고문을 기관 서버에서 다시 받는 동안에는 DB 트랜잭션, 공고 행 잠금, 수집 실행 소유권을 잡지 않는다. 공고를 읽고 쓰는 판정과
      * 적용만 소유권 안의 한 트랜잭션이다. 수집·정제가 돌고 있으면 판정하지 않고 WriteOwnershipUnavailableException을 던진다.
+     * 지번으로 적힌 단지 주소의 주소 검색도 외부 호출이라 판정 트랜잭션을 열기 전에 해 둔다. 준비 단지 주소가 그 사이 수집으로 바뀌지
+     * 않게 소유권은 잡은 뒤에 한다.
      */
     public void process(long jobId, PublicationMode mode) {
         PdfExtractionJob job = jobs.findById(jobId).orElseThrow();
@@ -135,12 +138,14 @@ public class PdfPublicationService {
         }
         require(downloaded.get().equals(job.getPdfSha256()), "공고문 PDF 내용이 변경되었습니다.");
         try (var lease = acquireOwnership()) {
+            LotParcels parcels = proposals.lookUpParcels(job.getAnnouncementId(), tree);
             try {
-                transactions.executeWithoutResult(status -> decide(job, input, tree, mode, null));
+                transactions.executeWithoutResult(status -> decide(job, input, tree, mode, null, parcels));
             } catch (EligibilityUnavailable unavailable) {
                 // 이미 공개된 공고라 신청자격을 만들지 못한 것만으로 공급표 확정까지 막지 않는다. 되돌린 판정을 신청자격 없이 다시 한다.
                 log.warn("event=pdf.publication.eligibility_skipped jobId={}", jobId, unavailable);
-                transactions.executeWithoutResult(status -> decide(job, input, tree, mode, unavailable.getMessage()));
+                transactions.executeWithoutResult(
+                        status -> decide(job, input, tree, mode, unavailable.getMessage(), parcels));
             }
         }
     }
@@ -205,9 +210,10 @@ public class PdfPublicationService {
      * 신청자격은 공고와 한 트랜잭션에서 함께 공개한다. 아직 공개 전인 공고는 신청자격을 함께 공개할 수 없으면 공고도 보류한다. 이미 공개된
      * 공고는 보류해도 함께 공개되지 않으므로 공급표 확정은 진행하고 신청자격만 검수로 남긴다(사용자 결정: 확정은 진행).
      * eligibilitySkipped가 있으면 신청자격을 만들지 않고 그 사유로 남긴다. 이미 공개된 공고에서 신청자격 작성이 거절된 뒤 다시 판정할 때 쓴다.
+     * parcels는 트랜잭션을 열기 전에 찾아 둔 지번 주소의 필지다.
      */
     private void decide(PdfExtractionJob job, PdfExtractionInput input, JsonNode tree, PublicationMode mode,
-            String eligibilitySkipped) {
+            String eligibilitySkipped, LotParcels parcels) {
         long jobId = job.getId();
         if (!decisions.claim(jobId)) {
             return;
@@ -230,7 +236,7 @@ public class PdfPublicationService {
         check.verifyNotice(files, PdfAutoExtractionScheduler.preferredPdf(files),
                 PdfAutoExtractionScheduler.hasSeveralNotices(files), job.getFileName());
         Request request = proposals.prepare(corrections.workspace(id), tree,
-                job.getCompletedAt().atOffset(ZoneOffset.UTC), jobId);
+                job.getCompletedAt().atOffset(ZoneOffset.UTC), jobId, parcels);
         require(validator.validate(request.correction()).isEmpty(), "공급표의 값·참조 형식을 확인하세요.");
         check.verifyApplicationOpen(request.document().announcement().applicationEndDate(),
                 LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul"))));

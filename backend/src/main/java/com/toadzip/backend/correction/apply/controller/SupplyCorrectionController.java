@@ -1,6 +1,7 @@
 package com.toadzip.backend.correction.apply.controller;
 
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
+import com.toadzip.backend.correction.apply.service.ComplexResolutionService;
 import com.toadzip.backend.correction.apply.service.SupplyCorrectionService;
 import com.toadzip.backend.global.response.ApiResponse;
 import com.toadzip.backend.writeownership.controller.WriteLocked;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/announcements/{id}/supply-corrections")
 public class SupplyCorrectionController {
     private final SupplyCorrectionService service;
+    private final ComplexResolutionService complexResolutions;
 
     @GetMapping
     public ApiResponse<SupplyCorrection.Workspace> workspace(@PathVariable long id) {
@@ -35,7 +37,7 @@ public class SupplyCorrectionController {
     @PostMapping("/complex-resolutions")
     public ApiResponse<SupplyCorrection.ComplexResolutions> complexResolutions(@PathVariable long id,
             @Valid @RequestBody SupplyCorrection.ComplexResolutionRequest request) {
-        return new ApiResponse<>(service.resolveComplexes(id, request));
+        return new ApiResponse<>(complexResolutions.resolve(id, request));
     }
 
     /** 공고 단지 하나의 연결 단지를 관리자가 바꾼다. 그 공고 단지의 공급행도 새 단지로 옮긴다. */

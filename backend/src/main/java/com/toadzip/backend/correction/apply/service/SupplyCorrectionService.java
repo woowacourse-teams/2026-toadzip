@@ -23,6 +23,7 @@ import com.toadzip.backend.datachange.exception.AdminDataStaleException;
 import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.housing.domain.ComplexHousingTypes;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import jakarta.persistence.EntityManager;
@@ -116,15 +117,14 @@ public class SupplyCorrectionService {
     /**
      * 공고문 PDF 단지마다 어느 단지인지 찾는다(자동 공개와 같은 규칙, {@link PdfComplexLinking}). rentalType은 화면이 보낸 공급유형으로,
      * 화면은 관리자가 미확정 공고 공개에서 고른 공급유형이 있으면 그 값을, 없으면 저장된 공고 값을 보낸다. 보내지 않으면 저장된 공고
-     * 값이다. 결과의 renamable은 관리자가 고치거나 등록하지 않은 단지인지다. 실제로 이름을 바꾸는지는 다른 공고의 단지명까지 보는 적용
-     * 미리보기가 정한다.
+     * 값이다. parcels는 트랜잭션을 열기 전에 찾아 둔 지번 주소의 필지다({@link ComplexResolutionService}). 결과의 renamable은 관리자가
+     * 고치거나 등록하지 않은 단지인지다. 실제로 이름을 바꾸는지는 다른 공고의 단지명까지 보는 적용 미리보기가 정한다.
      */
-    public SupplyCorrection.ComplexResolutions resolveComplexes(long id, SupplyCorrection.ComplexResolutionRequest request) {
+    public SupplyCorrection.ComplexResolutions resolveComplexes(long id, RentalType rentalType, PdfComplexes pdf,
+            LotParcels parcels) {
         var announcement = find(id);
-        var type = request.rentalType() != null ? request.rentalType() : announcement.getSupplyType();
-        var overviews = request.overviews().stream().map(overview -> new PdfComplexes.Overview(overview.name(),
-                overview.address(), overview.totalHouseholdCount())).toList();
-        return complexLinking.resolve(id, type, PdfComplexes.read(overviews, request.sheetComplexNames()));
+        var type = rentalType != null ? rentalType : announcement.getSupplyType();
+        return complexLinking.resolve(id, type, pdf, parcels);
     }
 
     /**

@@ -3,6 +3,7 @@ package com.toadzip.backend.correction.apply.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
@@ -19,6 +20,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -30,13 +32,16 @@ class PdfComplexLinkingTest {
     private static final String PDF_ADDRESS = "서울특별시 중구 검증로 7";
 
     private final AgencyComplexRepository agencyRepository = mock(AgencyComplexRepository.class);
+    private static final LotParcels NO_PARCELS = new LotParcels(Map.of());
+
     private final SameAddressComplexes sameAddress = mock(SameAddressComplexes.class);
-    private final PdfComplexLinking linking = new PdfComplexLinking(agencyRepository, sameAddress);
+    private final LotParcelLookup lotParcels = mock(LotParcelLookup.class);
+    private final PdfComplexLinking linking = new PdfComplexLinking(agencyRepository, sameAddress, lotParcels);
     private long nextId = 1;
 
     {
         // 따로 정하지 않은 주소는 한 곳으로 정해 찾아봤지만 단지가 없는 주소다.
-        when(sameAddress.find(any(), any())).thenReturn(new SameAddressComplexes.Found(List.of(), true));
+        when(sameAddress.find(any(), any(), any())).thenReturn(new SameAddressComplexes.Found(List.of(), true));
     }
 
     private HousingComplex complex(String name, String roadAddress) {
@@ -58,7 +63,7 @@ class PdfComplexLinkingTest {
     }
 
     private void found(String address, HousingComplex... complexes) {
-        when(sameAddress.find(List.of(address), TYPE)).thenReturn(new SameAddressComplexes.Found(List.of(complexes), true));
+        when(sameAddress.find(List.of(address), TYPE, NO_PARCELS)).thenReturn(new SameAddressComplexes.Found(List.of(complexes), true));
     }
 
     private ComplexResolution resolveOne(String sheetName, String overviewName, String address,
@@ -66,9 +71,28 @@ class PdfComplexLinkingTest {
         when(agencyRepository.findAllByAnnouncementIdOrderByIdAsc(ANNOUNCEMENT)).thenReturn(List.of(agency));
         var overviews = overviewName == null ? List.<PdfComplexes.Overview>of()
                 : List.of(new PdfComplexes.Overview(overviewName, address, 120));
-        var result = linking.resolve(ANNOUNCEMENT, TYPE, PdfComplexes.read(overviews, List.of(sheetName)));
+        var result = linking.resolve(ANNOUNCEMENT, TYPE, PdfComplexes.read(overviews, List.of(sheetName)), NO_PARCELS);
         assertThat(result.complexes()).hasSize(1);
         return result.complexes().getFirst();
+    }
+
+    @Test
+    void 필지를_찾아_둘_주소는_공고문_주소와_짝이_될_수_있는_준비_단지의_주소다() {
+        var linked = agency("연결된 준비 단지", "서울특별시 중구 태평로1가 757", complex("연결 단지", "서울특별시 중구 다른로 1"));
+        var unlinked = agency("연결 없는 준비 단지", "서울특별시 중구 태평로1가 758", null);
+        when(agencyRepository.findAllByAnnouncementIdOrderByIdAsc(ANNOUNCEMENT)).thenReturn(List.of(linked, unlinked));
+
+        linking.lookUpParcels(ANNOUNCEMENT, List.of(PDF_ADDRESS));
+
+        // 준비 단지가 여럿이면 연결 단지가 있는 준비 단지만 주소로 짝이 될 수 있다.
+        verify(lotParcels).lookUp(List.of(PDF_ADDRESS, "서울특별시 중구 태평로1가 757"));
+
+        when(agencyRepository.findAllByAnnouncementIdOrderByIdAsc(ANNOUNCEMENT)).thenReturn(List.of(unlinked));
+
+        linking.lookUpParcels(ANNOUNCEMENT, List.of());
+
+        // 준비 단지가 하나뿐이면 연결이 없어도 공고문 단지 하나와 짝이 된다.
+        verify(lotParcels).lookUp(List.of("서울특별시 중구 태평로1가 758"));
     }
 
     @Test
@@ -226,9 +250,9 @@ class PdfComplexLinkingTest {
     @Test
     void 주소가_있어도_한_곳으로_정해_찾아보지_못했으면_새_단지라고_하지_않고_이름으로_찾게_한다() {
         String lot = "서울특별시 중구 태평로1가";
-        when(sameAddress.find(List.of(lot), TYPE)).thenReturn(SameAddressComplexes.Found.NONE);
+        when(sameAddress.find(List.of(lot), TYPE, NO_PARCELS)).thenReturn(SameAddressComplexes.Found.NONE);
         var unsearchedAgency = agency("기관 단지", "서울특별시 중구 태평로2가", null);
-        when(sameAddress.find(List.of("서울특별시 중구 태평로2가"), TYPE)).thenReturn(SameAddressComplexes.Found.NONE);
+        when(sameAddress.find(List.of("서울특별시 중구 태평로2가"), TYPE, NO_PARCELS)).thenReturn(SameAddressComplexes.Found.NONE);
         found("서울특별시 중구 기관로 9");
         var searchedAgency = agency("기관 단지", "서울특별시 중구 기관로 9", null);
         found(PDF_ADDRESS);

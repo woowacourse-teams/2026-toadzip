@@ -24,6 +24,16 @@ final class AgencyComplexPairing {
         this.pdfComplexCount = pdfComplexCount;
     }
 
+    /**
+     * 주소가 지번이어도 PDF 단지와 짝이 될 수 있는 준비 단지. 준비 단지가 하나뿐이거나((a)) 연결 단지가 있을 때((c)·(d))뿐이고, (b)는 준비
+     * 단지 주소가 도로명이어야 한다. 짝이 될 수 없는 준비 단지의 지번 주소까지 주소 검색으로 찾아 두지 않도록 거르는 데 쓴다. 트랜잭션
+     * 밖에서도 부르므로 연결 단지를 읽지 않고 있는지만 본다(휴지통에 있는 연결 단지도 남는다).
+     */
+    static List<AgencyComplex> pairableWithLotAddress(List<AgencyComplex> agencyComplexes) {
+        return agencyComplexes.stream()
+                .filter(agency -> agencyComplexes.size() == 1 || agency.getHousingComplex() != null).toList();
+    }
+
     /** 짝지은 준비 단지. byAddress는 PDF 주소로 짝지었는지((b)~(d))이고, 각각 하나뿐이어서 짝지었으면(a) false다. */
     record Pair(AgencyComplex complex, boolean byAddress) { }
 
