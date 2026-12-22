@@ -277,6 +277,7 @@ public class PdfPublicationService {
     /**
      * 보정 적용이 단지를 잠근 뒤 단지·주택형을 DB에서 다시 읽도록 미리보기가 읽어 둔 엔티티를 비운다. 비우지 않으면 잠금을 기다리는
      * 동안 바뀐 주택형을 이전 값으로 비교하고 덮는다. 미리보기와 달라졌으면 다시 하면 풀리는 충돌이라 다음 주기에 다시 판정한다.
+     * 이 뒤로 판정 앞부분에서 읽은 공고는 더 관리되지 않으므로 다시 조회해 쓴다.
      */
     private void applyLatest(long id, Apply apply) {
         entities.flush();

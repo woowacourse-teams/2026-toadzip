@@ -137,6 +137,7 @@ public class SupplyCorrectionService {
             SupplyCorrection.ComplexLinkRequest request, String actor) {
         var announcement = announcements.findByIdForUpdate(id).orElseThrow(AnnouncementNotFoundException::new);
         announcement.requireOutOfTrash();
+        // 잠그기만 한다. 없는 단지와 휴지통 단지는 relink가 거절한다.
         complexes.findByIdForUpdate(request.housingComplexId());
         if (!workspace(id).snapshotToken().equals(request.snapshotToken())) {
             throw new AdminDataStaleException("공급정보가 바뀌었습니다. 최신 값을 다시 불러온 뒤 연결하세요.");

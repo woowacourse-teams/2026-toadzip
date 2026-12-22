@@ -178,6 +178,25 @@ class AnnouncementCorrectionConcurrencyIntegrationTest {
                 .isNull();
     }
 
+    @Test
+    void 공고_단지_연결은_잠글_단지가_없거나_휴지통에_있으면_이유를_알리고_연결을_바꾸지_않는다() throws Exception {
+        long target = jdbc.queryForObject("SELECT id FROM announcement_complexes WHERE announcement_id = ?", Long.class, id);
+        Long linked = jdbc.queryForObject("SELECT housing_complex_id FROM announcement_complexes WHERE id = ?", Long.class,
+                target);
+        String path = supplyPath() + "/announcement-complexes/" + target + "/link";
+        var link = json.createObjectNode().put("snapshotToken", data(supplyPath()).path("snapshotToken").asText());
+
+        send(path, link.deepCopy().put("housingComplexId", Long.MAX_VALUE)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("연결할 단지가 없습니다."));
+        jdbc.update("UPDATE housing_complexes SET admin_deleted = TRUE WHERE id = ?", complexId);
+        link.put("snapshotToken", data(supplyPath()).path("snapshotToken").asText());
+        send(path, link.deepCopy().put("housingComplexId", complexId)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADMIN_DATA_TRASHED"));
+
+        assertThat(jdbc.queryForObject("SELECT housing_complex_id FROM announcement_complexes WHERE id = ?", Long.class,
+                target)).isEqualTo(linked);
+    }
+
     /** 다른 트랜잭션이 sql을 실행하고 커밋하지 않은 동안 요청을 보낸다. 요청이 DB 잠금을 기다리는 것을 확인한 뒤 커밋한다. */
     private ResultActions whileUncommitted(String sql, Request request) throws Exception {
         CompletableFuture<ResultActions> response = transactions.execute(status -> {

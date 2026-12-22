@@ -101,8 +101,6 @@ class ApiErrorContractTest {
                 contract(() -> new AdminDataTrashedException("복구 후 수정"), 409, "ADMIN_DATA_TRASHED", SAME_AS_EXCEPTION),
                 contract(() -> new ObjectOptimisticLockingFailureException(String.class, 1L), 409, "ADMIN_DATA_STALE",
                         "데이터가 변경되었습니다. 새로 조회한 뒤 다시 시도해 주세요."),
-                contract(() -> new CannotAcquireLockException("교착"), 409, "ADMIN_DATA_STALE",
-                        "데이터가 변경되었습니다. 새로 조회한 뒤 다시 시도해 주세요."),
                 contract(AdminHousingComplexNotFoundException::new, 404, "HOUSING_COMPLEX_NOT_FOUND",
                         SAME_AS_EXCEPTION),
                 contract(AdminRoleRevokedException::new, 403, "ACCESS_DENIED", SAME_AS_EXCEPTION),
@@ -242,6 +240,14 @@ class ApiErrorContractTest {
                 "서버 내부 오류가 발생했습니다.");
     }
 
+    @Test
+    void 잠금_실패는_관리자_API에서만_충돌로_응답하고_사용자_API에서는_500으로_응답한다() throws Exception {
+        perform(() -> new CannotAcquireLockException("교착"), "/api/admin/test/contract", 409, "ADMIN_DATA_STALE",
+                "데이터가 변경되었습니다. 새로 조회한 뒤 다시 시도해 주세요.");
+        perform(() -> new CannotAcquireLockException("교착"), "/test/contract", 500, "INTERNAL_SERVER_ERROR",
+                "서버 내부 오류가 발생했습니다.");
+    }
+
     private ResultActions perform(Supplier<RuntimeException> exception, String path, int status, String code,
             String message) throws Exception {
         RuntimeException thrown = exception.get();
@@ -268,7 +274,7 @@ class ApiErrorContractTest {
 
     @RestController
     static class ThrowingController {
-        @GetMapping("/test/contract")
+        @GetMapping({"/test/contract", "/api/admin/test/contract"})
         void fail() {
             throw next.get();
         }
