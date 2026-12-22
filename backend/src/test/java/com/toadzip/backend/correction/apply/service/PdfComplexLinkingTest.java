@@ -16,6 +16,7 @@ import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -36,7 +37,9 @@ class PdfComplexLinkingTest {
 
     private final SameAddressComplexes sameAddress = mock(SameAddressComplexes.class);
     private final LotParcelLookup lotParcels = mock(LotParcelLookup.class);
-    private final PdfComplexLinking linking = new PdfComplexLinking(agencyRepository, sameAddress, lotParcels);
+    private final HousingComplexRepository complexes = mock(HousingComplexRepository.class);
+    private final PdfComplexLinking linking = new PdfComplexLinking(agencyRepository, sameAddress,
+            new SameNameComplexes(complexes), lotParcels);
     private long nextId = 1;
 
     {
@@ -245,6 +248,33 @@ class PdfComplexLinkingTest {
             assertThat(result.candidates()).isEmpty();
             assertThat(result.reason()).startsWith("공고문과 기관 자료에 단지 주소가 없어");
         });
+    }
+
+    @Test
+    void 주소를_몰라_찾아보지_못한_단지는_이름이_같은_단지를_후보로만_보이고_정하지_않는다() {
+        var same = complex("고척리본타운(고척동 156)", "서울특별시 구로구 고척로52나길 25");
+        var other = complex("고척파크푸르지오", "서울특별시 구로구 고척로 1");
+        when(complexes.findAllBySupplyTypeAndAdminDeletedFalseOrderByIdAsc(TYPE)).thenReturn(List.of(same, other));
+
+        var result = resolveOne("고척 리본타운", null, null);
+
+        assertThat(result.outcome()).isEqualTo(ComplexOutcome.CHOOSE);
+        assertThat(result.housingComplexId()).isNull();
+        assertThat(result.candidates()).singleElement().satisfies(candidate -> {
+            assertThat(candidate.housingComplexId()).isEqualTo(same.getId());
+            assertThat(candidate.sameName()).isTrue();
+        });
+    }
+
+    @Test
+    void 주소로_찾아봤는데_없는_단지는_이름이_같아도_후보로_보이지_않는다() {
+        var same = complex("공급표 단지", "서울특별시 중구 다른로 1");
+        when(complexes.findAllBySupplyTypeAndAdminDeletedFalseOrderByIdAsc(TYPE)).thenReturn(List.of(same));
+
+        var result = resolveOne("공급표 단지", "공급표 단지", PDF_ADDRESS);
+
+        assertThat(result.outcome()).isEqualTo(ComplexOutcome.NEW);
+        assertThat(result.candidates()).isEmpty();
     }
 
     @Test

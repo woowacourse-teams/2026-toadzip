@@ -1737,6 +1737,21 @@ class PdfAutoExtractionSchedulerIntegrationTest {
      * 워커 계약 예시(result.example.json)의 추출 JSON과 공개 판정에 본문 단계가 늘 내는 날짜·접수처·일정을 더한 결과.
      * 서버 단지·주택형에 이어지도록 주택형의 단지명·형명·전용면적과 단지 개요(이름·주소)만 이 공고 것으로 바꾼다.
      */
+    @Test
+    void 공고문에_주소가_없으면_이름이_같은_단지가_하나뿐이어도_잇지_않고_검수로_남긴다() {
+        Candidate candidate = fixture.candidate();
+        String announced = "이름만 같은 단지 " + uniqueRoad();
+        complexAt(announced, "서울특별시 중구 " + uniqueRoad() + " 7", "HAPPY_HOUSING");
+        long job = fixture.succeededJob(candidate, extractionFor(candidate, announced, null));
+
+        publication.process();
+
+        assertThat(decisionsOf(job)).singleElement()
+                .satisfies(decision -> assertThat(decision.get("outcome")).isEqualTo("REVIEW"));
+        assertThat(published(candidate.notice())).isFalse();
+        assertThat(linkedComplexIds(candidate.notice().getId())).isEmpty();
+    }
+
     private ObjectNode workerResult(Candidate candidate) throws IOException {
         String example = json.readTree(Files.readString(WORKER_RESULT_EXAMPLE)).required("json").asString();
         ObjectNode tree = (ObjectNode) json.readTree(example);

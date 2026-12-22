@@ -847,6 +847,29 @@ class SupplyCorrectionIntegrationTest {
     }
 
     @Test
+    void 단지가_162곳인_공고문도_단지마다_찾은_결과를_응답한다() throws Exception {
+        long id = new NotificationFixtures(entities, jdbc).announcement().getId();
+        String road = "검증" + UUID.randomUUID().toString().replaceAll("[^0-9]", "").substring(0, 8) + "로";
+        var last = complexAt("마지막 단지", "서울특별시 중구 " + road + " 162", "NATIONAL_RENTAL");
+        entities.flush();
+        entities.clear();
+        var request = json.createObjectNode();
+        var overviews = request.putArray("overviews");
+        var names = request.putArray("sheetComplexNames");
+        for (int number = 1; number <= 162; number++) {
+            overviews.addObject().put("name", "단지 " + number).put("address", "서울 중구 " + road + " " + number);
+            names.add("단지 " + number);
+        }
+
+        mvc.perform(post(root(id) + "/complex-resolutions").with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType("application/json").content(json.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.complexes.length()").value(162))
+                .andExpect(jsonPath("$.data.complexes[161].outcome").value("LINKED"))
+                .andExpect(jsonPath("$.data.complexes[161].housingComplexId").value(last));
+    }
+
+    @Test
     void 단지_찾기_요청은_PDF_단지마다_이름_주소_짝_준비_단지와_공급표에_없는_개요를_응답한다() throws Exception {
         var announcement = new NotificationFixtures(entities, jdbc).announcement();
         long id = announcement.getId();

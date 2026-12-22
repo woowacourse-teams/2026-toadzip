@@ -37,6 +37,8 @@ public interface HousingComplexRepository extends JpaRepository<HousingComplex, 
             """)
     List<HousingComplex> findAllByPnu(@Param("pnu") String pnu);
 
+    List<HousingComplex> findAllBySupplyTypeAndAdminDeletedFalseOrderByIdAsc(RentalType supplyType);
+
     /**
      * 도로명주소·공급유형·단지명이 같은 휴지통 밖 단지의 ID. 주소와 이름은 공백을 빼고 비교한다. 유니크 인덱스
      * uk_housing_complexes_place_supply_name과 같은 기준이다.

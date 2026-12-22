@@ -330,6 +330,25 @@ class AnnouncementComplexAdminLinkIntegrationTest {
     }
 
     @Test
+    void 단지가_162곳인_공고문의_PDF_단지_값도_저장_요청으로_받는다() throws Exception {
+        long id = announcement.getId();
+        var request = request(id);
+        addHousingType(request, "공고문 단지 162", "26B", chosen.getId());
+        var complexes = ((ObjectNode) request.get("sheet")).putArray("complexes");
+        for (int number = 1; number <= 162; number++) {
+            complexes.addObject().put("name", "공고문 단지 " + number).put("roadAddress", "서울특별시 중구 세종대로 " + number)
+                    .put("totalHouseholdCount", number);
+        }
+
+        apply(id, request, preview(id, request)).andExpect(status().isOk());
+
+        assertThat(jdbc.queryForList("""
+                SELECT road_address || ':' || total_household_count FROM announcement_complexes
+                WHERE announcement_id = ? AND source_complex_name = '공고문 단지 162'
+                """, String.class, id)).containsExactly("서울특별시 중구 세종대로 162:162");
+    }
+
+    @Test
     void 저장_요청의_PDF_단지_이름이_겹치면_거절한다() throws Exception {
         long id = announcement.getId();
         var request = request(id);
