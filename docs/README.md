@@ -21,6 +21,7 @@ docs/
 │   ├── ingest/                 # 수집·정제·매칭·원천 보존
 │   ├── notifications/          # 알림 신청·생성·전달·사용자 화면
 │   ├── privacy/                # 동의·수집 제어·저장·제거 경계
+│   ├── public-rental/          # 공공임대 용어·기관별 모집 방식·도메인 모델
 │   └── search/                 # 검색·지도·지역 데이터·거리뷰
 ├── operations/                 # 배포·관측·점검·복구 절차
 │   ├── analytics/              # PostHog 설정·이벤트·지표
