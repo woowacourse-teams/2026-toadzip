@@ -6,7 +6,7 @@ import { AdminIcon } from '../shared/AdminIcon'
 import { ComplexPicker } from '../management/ComplexPicker'
 import { complexFacts } from '../management/fields'
 import { applyComplexLink, loadComplexLink } from './complexLookup'
-import { complexFor, complexGroups, needsComplex, removedType, resolutionOf, setTypesRemoved, type Review } from './review'
+import { complexFor, complexGroups, needsComplex, removalDeletes, removedType, resolutionOf, setTypesRemoved, type Review } from './review'
 import { NewComplexRegistration } from './NewComplexRegistration'
 import { useConfirm } from '../shared/ConfirmDialog'
 import { typeSummary } from './supplyView'
@@ -27,7 +27,7 @@ export function ComplexDecisions({ review, workspace, only, rentalType, onChange
   const groups = complexGroups(review).filter(group => !only || group.indexes.some(index => only.includes(index)))
   /** 단지 삭제는 확인을 받은 뒤에만 한다. 적용 전까지는 같은 줄의 되돌리기나 Ctrl/⌘+Z로 되돌린다. */
   async function removeComplex(name: string, indexes: number[]) {
-    const paired = indexes.some(index => review.rows[index].existing)
+    const paired = removalDeletes(review, indexes)
     const ok = await confirm({ title: `${name} 단지를 삭제할까요?`, tone: 'danger', confirmLabel: '삭제',
       body: <p>{`이 단지의 주택형 ${indexes.length}개를 저장하지 않습니다.${paired ? ' 지금 공급정보의 같은 주택형도 저장할 때 지웁니다.' : ''} 보정 내용을 적용하기 전에는 단지 정하기의 '되돌리기'나 Ctrl/⌘+Z로 되돌릴 수 있습니다.`}</p> })
     if (ok) onChange(setTypesRemoved(review, indexes, true))
@@ -42,7 +42,7 @@ export function ComplexDecisions({ review, workspace, only, rentalType, onChange
       // 삭제한 단지는 저장하지 않으므로 정하지 않고, 같은 자리에서 되돌리게만 둔다.
       if (!kept.length) return <div key={group.key} className={styles.complexDecision} role="group" aria-label={`PDF 단지 ${group.name}`} data-removed="">
         <header><strong>{group.name}</strong><span>{`주택형 ${group.indexes.length}개`}</span>
-          <p className={styles.decided}>{`삭제함 · 저장하지 않${group.indexes.some(index => review.rows[index].existing) ? '고 지금 공급정보의 같은 주택형은 지웁니다' : '습니다'}`}</p><span />
+          <p className={styles.decided}>{`삭제함 · 저장하지 않${removalDeletes(review, group.indexes) ? '고 지금 공급정보의 같은 주택형은 지웁니다' : '습니다'}`}</p><span />
           <div className={styles.complexActions}><Button data-design-system className={styles.quietButton} onClick={() => onChange(setTypesRemoved(review, group.indexes, false))} title={`${group.name} 단지 되돌리기`}><AdminIcon name="undo" />되돌리기</Button></div></header>
       </div>
       return <ComplexDecision compact={many} key={group.key} groupKey={group.key} name={group.name} indexes={kept} review={review} workspace={workspace} chosenRentalType={rentalType} onChange={onChange}

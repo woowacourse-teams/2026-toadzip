@@ -9,7 +9,7 @@ import type { QuotaKind } from '../supply/supplySheet'
 import { orderedGroups, targetGroupLabels, targetGroups, toggledGroup, type TargetGroup } from '../supply/targetGroups'
 import { groupCount, groupsOf, nextGroupId, type CountGroup } from './countGroups'
 import type { Evidence } from './extraction'
-import { chooseCellValue, complexFor, editCell, expectedHousingType, linkedHousingType, extractedBlockReason, labelAskedAt, labelOf, linkHousingType, linkedHousingTypeId, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removedType, rowPendingItems, sameNameMerges, setTypesRemoved, sharedRow, shownMoney, shownTarget, targetName, validCellValue, type AddedTarget, type Cell, type PendingItem, type Review } from './review'
+import { chooseCellValue, complexFor, editCell, expectedHousingType, linkedHousingType, extractedBlockReason, labelAskedAt, labelOf, linkHousingType, linkedHousingTypeId, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removalDeletes, removedType, rowPendingItems, sameNameMerges, setTypesRemoved, sharedRow, shownMoney, shownTarget, targetName, validCellValue, type AddedTarget, type Cell, type PendingItem, type Review } from './review'
 import { cellText, changeTargetCell, chooseMoney, countColumn, groupNumber, labelText, moneyMates, moneySummary, nameCell, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell, targetUses, type CountBox, type Line } from './supplyTableModel'
 import styles from './PdfCorrection.module.css'
 
@@ -49,7 +49,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
   /** 주택형 삭제는 확인을 받은 뒤에만 한다. 적용 전까지는 표 아래 되돌리기나 Ctrl/⌘+Z로 되돌린다. */
   async function removeType(row: number) {
     onPop(null)
-    const paired = review.rows[row].existing !== null
+    const paired = removalDeletes(review, [row])
     const ok = await confirm({ title: `${typeName(row)}을(를) 삭제할까요?`, tone: 'danger', confirmLabel: '삭제',
       body: <p>{`이 주택형을 저장하지 않습니다.${paired ? ' 지금 공급정보의 같은 주택형도 저장할 때 지웁니다.' : ''} 보정 내용을 적용하기 전에는 표 아래 '되돌리기'나 Ctrl/⌘+Z로 되돌릴 수 있습니다.`}</p> })
     if (ok) onChange(setTypesRemoved(review, [row], true))

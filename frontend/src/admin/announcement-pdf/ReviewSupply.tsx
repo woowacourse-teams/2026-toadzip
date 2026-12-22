@@ -8,7 +8,7 @@ import { countGroups, groupCount } from './countGroups'
 import { type Evidence } from './extraction'
 import { type ComplexLabels, type HousingCandidates } from './matching'
 import { reviewChecks } from './reviewChecks'
-import { areaOnlyNote, chooseCellValue, addTargets, complexFor, complexGroups, keepsMissing, missingTypes, otherComplexes, pendingCell, pendingItems, removedType, rowOfReviewId, rowPendingItems, savesNoSupply, setMissingKept, setTypesRemoved, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
+import { areaOnlyNote, chooseCellValue, addTargets, complexFor, complexGroups, keepsMissing, missingTypes, readsTypes, otherComplexes, pendingCell, pendingItems, removedType, rowOfReviewId, rowPendingItems, savesNoSupply, setMissingKept, setTypesRemoved, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
 import { SupplyTable, type TablePop } from './SupplyTable'
 import { cellText, countTotal } from './supplyTableModel'
 import { SupplyTypeDetail } from './SupplyTypeDetail'
@@ -98,7 +98,8 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
           <span>{group.types.map(type => type.name).join(', ')}</span></li>)}</ul></div> }] : [],
     ...missing.length ? [{ key: 'removed', label: `PDF에 없는 주택형 ${missing.length}개 ${keeping === 0 ? '삭제' : keeping === missing.length ? '그대로 둠' : `중 ${missing.length - keeping}개 삭제`}`,
       tone: keeping === missing.length ? 'info' as const : 'warning' as const, body: <div className={styles.pending} data-tone={keeping === missing.length ? 'info' : 'warning'} role="group" aria-label="PDF에 없는 주택형">
-      <p><strong>PDF에 없는 주택형</strong> 지금 공급정보에는 있지만 이 PDF 공급표에는 없어 저장하면 지웁니다. 남길 주택형은 그대로 두기를 고르세요.</p>
+      <p><strong>PDF에 없는 주택형</strong> {readsTypes(review.extraction) ? '지금 공급정보에는 있지만 이 PDF 공급표에는 없어 저장하면 지웁니다. 남길 주택형은 그대로 두기를 고르세요.'
+        : '이 PDF에서 주택형을 읽지 못해 그대로 둡니다. 지울 주택형만 그대로 두기를 해제하세요.'}</p>
       <ul className={styles.otherComplexes}>{missing.map(type => <li key={type.key}><label><input type="checkbox" checked={keepsMissing(review, type.key)}
         onChange={event => keepType(type.key, event.target.checked)} />{`${type.complexName || '단지 이름 없음'} · ${type.name} 그대로 두기`}</label></li>)}</ul></div> }] : [],
   ]

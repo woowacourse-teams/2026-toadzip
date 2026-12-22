@@ -268,9 +268,12 @@ function announcementComplexOf(workspace: JsonWorkspace, key: string, resolved: 
  * PDF 주택형마다 지금 공급표의 같은 주택형. 같은 단지(이름이 같은 공고 단지, 같은 단지명, 단지 찾기가 정한 단지에 연결된 주택형)이고
  * 이름이 같은 주택형이며, 한 주택형은 한 번만 짝짓는다. 짝이 없는 PDF 주택형은 새로 더하고, 짝이 없는 지금 주택형은 저장하면 지운다(removedHousingTypes).
  */
-function matchExisting(extraction: Extraction, workspace: JsonWorkspace, resolutions: ComplexResolutions | null | undefined): (SheetHousingType | null)[] {
-  const used = new Set<string>(), existing = [...workspace.supply.sheet.housingTypes].sort((left, right) => left.displayOrder - right.displayOrder)
-  return extraction.sheet.housingTypes.map(type => {
+/** paired는 운영자가 직접 이은 주택형 순번과 지금 주택형 키다. 이름이 달라도 이은 짝을 이름 비교보다 먼저 쓴다. */
+function matchExisting(extraction: Extraction, workspace: JsonWorkspace, resolutions: ComplexResolutions | null | undefined, paired: Map<number, string> = new Map()): (SheetHousingType | null)[] {
+  const used = new Set<string>(paired.values()), existing = [...workspace.supply.sheet.housingTypes].sort((left, right) => left.displayOrder - right.displayOrder)
+  return extraction.sheet.housingTypes.map((type, index) => {
+    const linked = existing.find(item => item.key === paired.get(index))
+    if (linked) return linked
     if (!type.name) return null
     const key = complexKey(type.complexName), resolved = resolutionOf({ resolutions }, key), complex = announcementComplexOf(workspace, key, resolved)
     const linkedId = resolved?.outcome === 'LINKED' ? resolved.housingComplexId : null
@@ -447,8 +450,8 @@ export function targetName(review: Pick<Review, 'extraction' | 'labels'>, cell: 
 }
 
 /** resolutions는 서버 단지 찾기 결과다. 찾지 못했으면(null) 단지는 관리자가 단지 정하기에서 고른다. */
-export function createReview(extraction: Extraction, workspace: JsonWorkspace, housing: HousingCandidates, resolutions?: ComplexResolutions | null): Review {
-  const existing = matchExisting(extraction, workspace, resolutions), complexes = complexReviews(extraction, workspace, existing, resolutions)
+export function createReview(extraction: Extraction, workspace: JsonWorkspace, housing: HousingCandidates, resolutions?: ComplexResolutions | null, paired?: Map<number, string>): Review {
+  const existing = matchExisting(extraction, workspace, resolutions, paired), complexes = complexReviews(extraction, workspace, existing, resolutions)
   const rows: RowReview[] = []
   extraction.sheet.housingTypes.forEach((_, index) => {
     const complex = existing[index]?.housingComplexId != null ? existing[index]!.housingComplexId : complexes[complexKey(extraction.sheet.housingTypes[index].complexName)].housingComplexId
@@ -980,20 +983,25 @@ export function savesNoSupply(review: Review, workspace: JsonWorkspace) {
     || removedHousingTypes(review, workspace).length === workspace.supply.sheet.housingTypes.length
 }
 /** 이 PDF 단지의 지금 주택형 중 PDF 공급표에 짝이 없는 주택형. 주택형마다 그대로 둘지(keepTypes) 고른다. */
-export function missingTypes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes'>, workspace: JsonWorkspace) {
-  const paired = new Set(review.rows.flatMap(row => row.existing ? [row.existing.key] : []))
+export function missingTypes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes' | 'removedTypes'>, workspace: JsonWorkspace) {
+  // PDF에서 주택형을 읽지 못했으면 이은 줄을 삭제해도 잇기 전으로 돌아갈 뿐 지금 주택형까지 지우지 않는다.
+  const paired = new Set(review.rows.flatMap((row, index) => row.existing && (removalDeletes(review, [index]) || !removedType(review, index)) ? [row.existing.key] : []))
   const outside = new Set(otherComplexes(review, workspace).flatMap(group => group.types.map(type => type.key)))
   return workspace.supply.sheet.housingTypes.filter(type => !paired.has(type.key) && !outside.has(type.key))
 }
 /** PDF 공급표에 없지만 그대로 두기로 고른 지금 주택형 */
-function keptMissingTypes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes' | 'keepTypes' | 'dropTypes'>, workspace: JsonWorkspace) {
+function keptMissingTypes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes' | 'removedTypes' | 'keepTypes' | 'dropTypes'>, workspace: JsonWorkspace) {
   return missingTypes(review, workspace).filter(type => keepsMissing(review, type.key))
 }
 /**
  * PDF에서 주택형을 하나라도 읽었는지. 공급표를 읽지 못한 PDF(일정만 고친 정정공고 등)는 지금 단지·주택형이 빠졌다는 근거가 되지 않으므로,
  * 직접 더한 주택형이 있어도 나머지를 지우지 않는다.
  */
-function readsTypes(extraction: Pick<Extraction, 'sheet'>) { return extraction.sheet.housingTypes.some((_, index) => !manualType(extraction, index)) }
+export function readsTypes(extraction: Pick<Extraction, 'sheet'>) { return extraction.sheet.housingTypes.some((_, index) => !manualType(extraction, index)) }
+/** 이 줄들을 삭제하면 짝인 지금 주택형까지 지우는지 */
+export function removalDeletes(review: Pick<Review, 'extraction' | 'rows'>, indexes: number[]) {
+  return readsTypes(review.extraction) && indexes.some(index => review.rows[index].existing)
+}
 /** PDF 공급표에 없는 지금 주택형을 그대로 두는지. PDF에서 주택형을 읽었으면 고른 것만 두고, 읽지 못했으면 지우기로 고른 것만 지운다. */
 export function keepsMissing(review: Pick<Review, 'extraction' | 'keepTypes' | 'dropTypes'>, key: string) {
   return readsTypes(review.extraction) ? review.keepTypes?.includes(key) ?? false : !review.dropTypes?.includes(key)
@@ -1562,7 +1570,9 @@ export function remapSchedule(review: Review, index: number, ids: number[], work
  * 그사이 단지가 정해지지 않은 묶음에 다시 넣는다. 단지 화면 가격 선택은 연결 주택타입이 그대로일 때만 이어받는다.
  */
 export function rebaseReview(previous: Review, workspace: JsonWorkspace, housing: HousingCandidates): Review {
-  let next = createReview(previous.extraction, workspace, housing, previous.resolutions)
+  // 직접 이은 짝은 추출 결과에 없으므로 이어받는다. 이름으로만 다시 찾으면 짝이 풀려 같은 주택형이 두 번 저장된다.
+  const paired = new Map(previous.rows.flatMap((row, index) => row.existing && manualType(previous.extraction, index) ? [[index, row.existing.key] as const] : []))
+  let next = createReview(previous.extraction, workspace, housing, previous.resolutions, paired)
   for (const [key, complex] of Object.entries(previous.complexes)) {
     if (!complex.chosen || complex.housingComplexId === null) continue
     const current = next.complexes[key]

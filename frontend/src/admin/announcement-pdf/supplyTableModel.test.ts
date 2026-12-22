@@ -509,4 +509,21 @@ describe('PDF에서 주택형을 하나도 읽지 못한 검토', () => {
     expect(savesNoSupply(undone, workspace)).toBe(false)
     expect(ids(undone)).toEqual([1, 2])
   })
+
+  it('지금 주택형에 이은 줄을 삭제하면 잇기 전으로 돌아가 지금 주택형을 지우지 않는다', () => {
+    for (const review of [add('26A', workspace.supply.sheet.housingTypes[0].key), add('26A')]) {
+      expect(review.rows[0].existing?.id).toBe(1)
+      const undone = setTypesRemoved(review, [0], true)
+      expect(ids(undone)).toEqual([1, 2])
+      expect(savesNoSupply(undone, workspace)).toBe(false)
+      expect(missingTypes(undone, workspace).map(type => type.id)).toEqual([1, 2])
+      expect(ids(setTypesRemoved(undone, [0], false)).sort()).toEqual([1, 2])
+    }
+  })
+
+  it('다른 단지 이름으로 이은 주택형은 초안을 다시 열어도 같은 주택형 하나로 저장한다', () => {
+    const paired = addHousingType(unread, workspace, { 8: [] }, { complexName: '가람마을', name: '26A', exclusiveArea: 26.37, targets: ['일반'], existing: workspace.supply.sheet.housingTypes[0].key })
+    expect(ids(paired).sort()).toEqual([1, 2])
+    expect(ids(rebaseReview(paired, workspace, { 8: [] })).sort()).toEqual([1, 2])
+  })
 })
