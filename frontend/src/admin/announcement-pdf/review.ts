@@ -268,23 +268,36 @@ function announcementComplexOf(workspace: JsonWorkspace, key: string, resolved: 
  * PDF 주택형마다 지금 공급표의 같은 주택형. 같은 단지(이름이 같은 공고 단지, 같은 단지명, 단지 찾기가 정한 단지에 연결된 주택형)이고
  * 이름이 같은 주택형이며, 한 주택형은 한 번만 짝짓는다. 짝이 없는 PDF 주택형은 새로 더하고, 짝이 없는 지금 주택형은 저장하면 지운다(removedHousingTypes).
  */
-/** paired는 운영자가 직접 이은 주택형 순번과 지금 주택형 키다. 이름이 달라도 이은 짝을 이름 비교보다 먼저 쓴다. */
-function matchExisting(extraction: Extraction, workspace: JsonWorkspace, resolutions: ComplexResolutions | null | undefined, paired: Map<number, string> = new Map()): (SheetHousingType | null)[] {
-  const used = new Set<string>(paired.values()), existing = [...workspace.supply.sheet.housingTypes].sort((left, right) => left.displayOrder - right.displayOrder)
-  return extraction.sheet.housingTypes.map((type, index) => {
-    const linked = existing.find(item => item.key === paired.get(index))
-    if (linked) return linked
-    if (!type.name) return null
+/**
+ * paired는 운영자가 직접 이은 주택형 순번과 지금 주택형 키다. 이름이 달라도 이은 짝을 이름 비교보다 먼저 쓴다.
+ * 키가 null이면 이미 짝이 없다고 정한 줄이라 다시 찾지 않는다(줄을 더할 때 앞줄이 새 줄의 짝을 가져가지 않게).
+ * chosen은 운영자가 단지 주택타입을 골라 더한 주택형 순번과 그 주택타입 ID다. 단지에 이름이 같은 주택타입이 여럿이면(55.81㎡·55.96㎡ 두 '55')
+ * 이름만 같은 다른 집의 모집 수·금액을 가져오게 되므로, 다른 주택타입에 이어진 지금 주택형과는 짝짓지 않는다.
+ */
+function matchExisting(extraction: Extraction, workspace: JsonWorkspace, resolutions: ComplexResolutions | null | undefined, paired: Map<number, string | null> = new Map(), chosen: Map<number, number> = new Map()): (SheetHousingType | null)[] {
+  const used = new Set([...paired.values()]), existing = [...workspace.supply.sheet.housingTypes].sort((left, right) => left.displayOrder - right.displayOrder)
+  const sameName = (index: number) => {
+    const type = extraction.sheet.housingTypes[index]
+    if (!type.name) return []
     const key = complexKey(type.complexName), resolved = resolutionOf({ resolutions }, key), complex = announcementComplexOf(workspace, key, resolved)
-    const linkedId = resolved?.outcome === 'LINKED' ? resolved.housingComplexId : null
+    const linkedId = resolved?.outcome === 'LINKED' ? resolved.housingComplexId : null, typeId = chosen.get(index)
     const inComplex = (item: SheetHousingType) => !key || (complex !== undefined && item.announcementComplexId === complex.id) || complexKey(item.complexName) === key
       || (linkedId !== null && item.housingComplexId === linkedId)
     const named = (item: SheetHousingType) => typeKey(item.name) === typeKey(type.name) || sameTypeName(item.name, type.name, item.exclusiveArea, type.exclusiveArea)
-    const matches = existing.filter(item => !used.has(item.key) && inComplex(item) && named(item))
-    const match = matches.find(item => sameAreaValue(item.exclusiveArea, type.exclusiveArea)) ?? matches[0]
-    if (match) used.add(match.key)
-    return match ?? null
-  })
+    const sameHouse = (item: SheetHousingType) => typeId === undefined || (item.housingTypeId === null
+      ? item.exclusiveArea === null || type.exclusiveArea === null || sameAreaValue(item.exclusiveArea, type.exclusiveArea) : item.housingTypeId === typeId)
+    return existing.filter(item => inComplex(item) && named(item) && sameHouse(item))
+  }
+  const result = extraction.sheet.housingTypes.map((_, index) => existing.find(item => item.key === paired.get(index)) ?? null)
+  // 면적까지 같은 짝을 모두 정한 뒤에 이름만 같은 짝을 정한다. 앞줄이 뒷줄의 지금 주택형을 이름만 보고 먼저 가져가지 않게 한다.
+  for (const sameArea of [true, false]) {
+    result.forEach((found, index) => {
+      if (found || paired.get(index) === null) return
+      const match = sameName(index).find(item => !used.has(item.key) && (!sameArea || sameAreaValue(item.exclusiveArea, extraction.sheet.housingTypes[index].exclusiveArea)))
+      if (match) { used.add(match.key); result[index] = match }
+    })
+  }
+  return result
 }
 const complexOfType = (type: SheetHousingType): ComplexReview => ({ announcementComplexId: type.announcementComplexId, complexName: type.complexName, housingComplexId: type.housingComplexId,
   housingComplexName: type.housingComplexName, supplyPnu: type.supplyPnu, category: type.category })
@@ -455,8 +468,8 @@ export function targetName(review: Pick<Review, 'extraction' | 'labels'>, cell: 
 }
 
 /** resolutions는 서버 단지 찾기 결과다. 찾지 못했으면(null) 단지는 관리자가 단지 정하기에서 고른다. */
-export function createReview(extraction: Extraction, workspace: JsonWorkspace, housing: HousingCandidates, resolutions?: ComplexResolutions | null, paired?: Map<number, string>): Review {
-  const existing = matchExisting(extraction, workspace, resolutions, paired), complexes = complexReviews(extraction, workspace, existing, resolutions)
+export function createReview(extraction: Extraction, workspace: JsonWorkspace, housing: HousingCandidates, resolutions?: ComplexResolutions | null, paired?: Map<number, string>, chosen?: Map<number, number>): Review {
+  const existing = matchExisting(extraction, workspace, resolutions, paired, chosen), complexes = complexReviews(extraction, workspace, existing, resolutions)
   const rows: RowReview[] = []
   extraction.sheet.housingTypes.forEach((_, index) => {
     const complex = existing[index]?.housingComplexId != null ? existing[index]!.housingComplexId : complexes[complexKey(extraction.sheet.housingTypes[index].complexName)].housingComplexId
@@ -475,9 +488,10 @@ export function createReview(extraction: Extraction, workspace: JsonWorkspace, h
 }
 /**
  * 직접 더할 주택형. complexName은 단지 표의 PDF 단지 이름(새 단지면 운영자가 적은 이름), targets는 이 공고 공급대상 순번이나 새 대상 이름이다.
+ * housingTypeId는 고른 단지 주택타입이다. 이름이 같아도 다른 주택타입에 이어진 지금 주택형은 이어 가지 않는다.
  * existing은 이 줄로 이어 갈 지금 공급정보 주택형의 key다(PDF 공급표에서 빠진 주택형을 다시 넣을 때). 지금 공급대상은 저절로 이어지므로 targets에는 더할 대상만 적는다.
  */
-export type AddedHousingType = { complexName: string | null; name: string; exclusiveArea: number | null; targets: AddedTarget[]; existing?: string }
+export type AddedHousingType = { complexName: string | null; name: string; exclusiveArea: number | null; targets: AddedTarget[]; housingTypeId?: number; existing?: string }
 /** 더할 공급대상: 이 공고 공급대상 순번이나, 새로 만들 대상 이름 */
 export type AddedTarget = number | string
 /** 직접 적은 대상 이름의 분류. '신혼부부·한부모가족'처럼 가운뎃점·쉼표·빗금으로 이은 이름은 나눈 이름마다 분류를 찾는다. */
@@ -597,9 +611,9 @@ export function addHousingType(review: Review, workspace: JsonWorkspace, housing
     housingTypes: [...sheet.housingTypes, { key: `${manualPrefix}t${index}`, complexName, name: added.name.trim(), exclusiveArea: added.exclusiveArea, commonArea: null, supplyArea: null,
       givenSupplyArea: null, constructedHouseholdCount: null, expectedMoveInMonth: null, houseTypes: [] }] } }
   // 추출에서 빠진 주택형을 다시 넣는 경우가 많아, 운영자가 고른 지금 주택형이나 같은 단지·이름의 지금 주택형이 아직 짝이 없으면 그 주택형으로 짝짓는다.
-  // 이름으로 짝짓는 규칙은 초안을 다시 열 때(rebaseReview → createReview)와 같아 다시 열어도 같은 주택형을 고친다.
+  // 앞줄의 짝은 이 검토에서 정한 그대로 둔다. 이름으로 짝짓는 규칙은 초안을 다시 열 때(rebaseReview → createReview)와 같아 다시 열어도 같은 주택형을 고친다.
   const matched = added.existing !== undefined ? workspace.supply.sheet.housingTypes.find(type => type.key === added.existing) ?? null
-    : matchExisting(typed, workspace, review.resolutions)[index]
+    : matchExisting(typed, workspace, review.resolutions, new Map(review.rows.map((row, at) => [at, row.existing?.key ?? null])), new Map(added.housingTypeId === undefined ? [] : [[index, added.housingTypeId]]))[index]
   const existing = matched && !review.rows.some(row => row.existing?.key === matched.key) ? matched : null
   const currentTargets = existing ? cellsOf(workspace.supply.sheet, existing.key).flatMap(cell => workspace.supply.sheet.targets.find(target => target.key === cell.target) ?? []) : []
   const { extraction: celled, created } = withAddedCells(typed, index, added.targets, labelName(review), { targets: currentTargets, current: workspace.supply.sheet.targets, conditionOf: labelCondition(review) })
@@ -1650,7 +1664,11 @@ export function remapSchedule(review: Review, index: number, ids: number[], work
 export function rebaseReview(previous: Review, workspace: JsonWorkspace, housing: HousingCandidates): Review {
   // 직접 이은 짝은 추출 결과에 없으므로 이어받는다. 이름으로만 다시 찾으면 짝이 풀려 같은 주택형이 두 번 저장된다.
   const paired = new Map(previous.rows.flatMap((row, index) => row.existing && manualType(previous.extraction, index) ? [[index, row.existing.key] as const] : []))
-  let next = createReview(previous.extraction, workspace, housing, previous.resolutions, paired)
+  const chosen = new Map(previous.rows.flatMap((row, index) => {
+    const typeId = linkedHousingTypeId(row)
+    return typeId !== null && manualType(previous.extraction, index) ? [[index, typeId] as const] : []
+  }))
+  let next = createReview(previous.extraction, workspace, housing, previous.resolutions, paired, chosen)
   for (const [key, complex] of Object.entries(previous.complexes)) {
     if (!complex.chosen || complex.housingComplexId === null) continue
     const current = next.complexes[key]

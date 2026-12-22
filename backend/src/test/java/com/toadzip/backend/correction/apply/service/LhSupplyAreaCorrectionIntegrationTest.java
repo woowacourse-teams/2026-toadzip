@@ -170,6 +170,78 @@ class LhSupplyAreaCorrectionIntegrationTest {
     }
 
     @Test
+    void 이름이_같은_두_주택형은_서로_다른_단지_주택타입에_이으면_따로_저장하고_다시_저장해도_ID와_모집수가_섞이지_않는다() {
+        var small = types.save(HousingTypeFixtures.createFromAnnouncement(complex, "complex-747:small", "55",
+                new BigDecimal("55.81"), null, null));
+        var large = types.save(HousingTypeFixtures.createFromAnnouncement(complex, "complex-747:large", "55",
+                new BigDecimal("55.96"), null, null));
+        long id = announcementWithSheet(cell("059.9100A", "59.91", "일반", 25));
+        var workspace = supplyCorrections.workspace(id);
+        var base = workspace.sheet().housingTypes().getFirst();
+        var target = SupplySheetInputs.of(workspace.sheet()).targets().getFirst();
+        var added = SupplySheetInputs.plus(SupplySheetInputs.of(workspace.sheet()),
+                linkedType("new:small", base, small, 1), linkedType("new:large", base, large, 2));
+        applySupply(id, request(workspace, SupplySheetInputs.plusCell(
+                SupplySheetInputs.plusCell(added, "new:c1", "new:small", target, 12), "new:c2", "new:large", target, 174)));
+
+        var saved = supplyCorrections.workspace(id);
+        assertThat(saved.sheet().housingTypes()).filteredOn(type -> type.name().equals("55"))
+                .extracting(SupplySheetView.HousingType::housingTypeId).containsExactly(small.getId(), large.getId());
+        assertThat(types.findAllById(List.of(small.getId(), large.getId()))).hasSize(2);
+        assertThat(countByType(saved.sheet())).containsEntry(small.getId(), 12).containsEntry(large.getId(), 174);
+
+        // ID 없이 순서를 바꿔 보내도 이은 주택타입으로 같은 주택형을 찾는다. 공고 단지를 비우면 쓰기 단계가 찾는다.
+        int count = 12;
+        for (boolean withComplex : new boolean[] {true, false}) {
+            var before = supplyCorrections.workspace(id);
+            var input = SupplySheetInputs.of(before.sheet());
+            var reversed = new SupplySheetInput(reordered(input.housingTypes(), withComplex), input.targets(), input.cells(),
+                    input.quotas(), input.leaseTerms(), input.complexes());
+            count++;
+            applySupply(id, request(before, SupplySheetInputs.withQuota(reversed, SupplyQuota.Kind.WINNER, count,
+                    cellOf(before.sheet(), small.getId()))));
+
+            var after = supplyCorrections.workspace(id).sheet();
+            assertThat(after.housingTypes()).extracting(SupplySheetView.HousingType::id, SupplySheetView.HousingType::housingTypeId)
+                    .containsExactlyInAnyOrderElementsOf(saved.sheet().housingTypes().stream()
+                            .map(type -> tuple(type.id(), type.housingTypeId())).toList());
+            assertThat(countByType(after)).containsEntry(small.getId(), count).containsEntry(large.getId(), 174);
+        }
+    }
+
+    /** 두 '55'의 ID를 빼고 뒤집은 순서로 보낸다. withComplex가 거짓이면 공고 단지도 뺀다. */
+    private static List<SupplySheetInput.HousingType> reordered(List<SupplySheetInput.HousingType> types, boolean withComplex) {
+        var result = new ArrayList<SupplySheetInput.HousingType>();
+        for (var type : types.reversed()) {
+            boolean twin = type.name().equals("55");
+            result.add(new SupplySheetInput.HousingType(type.key(), twin ? null : type.id(),
+                    twin && !withComplex ? null : type.announcementComplexId(), type.complexName(), type.housingComplexId(),
+                    type.housingTypeId(), type.newHousingType(), type.name(), type.exclusiveArea(), type.supplyArea(),
+                    type.expectedMoveInMonth(), type.supplyPnu(), type.category(), result.size()));
+        }
+        return result;
+    }
+
+    private static SupplySheetInput.HousingType linkedType(String key, SupplySheetView.HousingType base, HousingType type,
+            int displayOrder) {
+        return SupplySheetInputs.linked(SupplySheetInputs.newHousingType(key, base.announcementComplexId(), base.complexName(),
+                base.housingComplexId(), type.getName(), type.getExclusiveArea(), displayOrder), base.housingComplexId(),
+                type.getId(), null, type.getExclusiveArea());
+    }
+
+    private static String cellOf(SupplySheetView sheet, Long housingTypeId) {
+        String key = sheet.housingTypes().stream().filter(type -> housingTypeId.equals(type.housingTypeId())).findFirst()
+                .orElseThrow().key();
+        return sheet.cells().stream().filter(cell -> cell.housingType().equals(key)).findFirst().orElseThrow().key();
+    }
+
+    private static Map<Long, Integer> countByType(SupplySheetView sheet) {
+        return sheet.housingTypes().stream().collect(Collectors.toMap(SupplySheetView.HousingType::housingTypeId,
+                type -> sheet.quotas().stream().filter(quota -> quota.members()
+                        .equals(List.of(cellOf(sheet, type.housingTypeId())))).findFirst().orElseThrow().count()));
+    }
+
+    @Test
     void 주택형을_정하지_않고_전용면적만_준_새_주택형은_서버가_같은_면적_주택형을_고르거나_새로_만든다() {
         long id = announcementWithSheet(cell("059.9100A", "59.91", "전체", 25));
         var workspace = supplyCorrections.workspace(id);

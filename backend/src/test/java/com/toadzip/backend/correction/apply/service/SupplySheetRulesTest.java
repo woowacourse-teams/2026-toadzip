@@ -145,6 +145,18 @@ class SupplySheetRulesTest {
     }
 
     @Test
+    void 이름이_같은_두_줄은_한쪽이라도_주택타입을_정하지_않았거나_같은_주택타입이면_거절한다() {
+        for (Long second : new Long[] {null, 7L}) {
+            var input = types(inputType("new:a", null, null, "가단지", 1L, 7L, "55", "55.81", 0),
+                    inputType("new:b", null, null, "가단지", 1L, second, "55", "55.96", 1));
+
+            assertThatThrownBy(() -> rules(SupplySheetProtection.WORKBENCH).sheet(EMPTY, input))
+                    .isExactlyInstanceOf(AdminDataInvalidException.class)
+                    .hasMessage("가단지 · 55: 한 단지에서 주택형(신청형)은 하나입니다. 한 줄로 합치세요.");
+        }
+    }
+
+    @Test
     void 휴지통_단지에_새로_연결하면_휴지통_오류로_거절한다() {
         var trashed = complex("휴지통 단지");
         trashed.moveToTrash(NOW);

@@ -6,7 +6,7 @@ import { ReviewSupply } from './ReviewSupply'
 import { daegu, gwangjuLinked, savedSheet, scenario, sheetResponse } from './fixtures/workspace'
 import fixtures from './fixtures/scenarios.json'
 import type { Extraction } from './extraction'
-import { addTargets, addHousingType, assembledSheet, decideComplex, editCell, pendingItems, rebaseReview, type Review, type ReviewFilter } from './review'
+import { addTargets, addHousingType, assembledSheet, createReview, decideComplex, editCell, missingTypes, pendingItems, rebaseReview, type Review, type ReviewFilter } from './review'
 import { setMoney, setOwnCount } from './supplyTableModel'
 import { orderedGroups } from '../supply/targetGroups'
 
@@ -691,7 +691,7 @@ it('단지 추가 중 공고문 이름으로 후보를 비교하고 고른 단�
   fireEvent.click(await form.findByRole('button', { name: '양산사송 LH 1단지에 연결' }))
   await form.findByText(/양산사송 LH 1단지에 연결됨/)
   // 연결한 단지의 주택타입을 고르면 이름·면적을 적지 않고 그 주택타입에 잇는다.
-  fireEvent.change(form.getByRole('combobox', { name: '단지 주택타입' }), { target: { value: '55' } })
+  fireEvent.click(form.getByRole('checkbox', { name: /^46A · 전용 46㎡/ }))
   expect(form.queryByLabelText('주택형 이름')).toBeNull()
   fireEvent.click(form.getByRole('button', { name: '단지 추가' }))
   expect(latest().complexes[name]).toMatchObject({ housingComplexId: 42, supplyPnu: '123', chosen: true })
@@ -933,12 +933,62 @@ it('주택형 추가에서 단지 주택타입을 고르면 그 이름·면적�
   fireEvent.click(screen.getByRole('button', { name: '주택형 추가' }))
   const form = within(screen.getByRole('group', { name: '주택형 추가' }))
   expect(within(form.getByRole('group', { name: '공급대상' })).getAllByRole('checkbox', { checked: true }).map(box => box.parentElement?.textContent)).toEqual(['일반'])
-  fireEvent.change(form.getByRole('combobox', { name: '단지 주택타입' }), { target: { value: '2' } })
+  fireEvent.click(form.getByRole('checkbox', { name: '39 · 전용 39.94㎡' }))
   expect(form.queryByRole('textbox', { name: '주택형 이름' })).toBeNull()
   fireEvent.click(form.getByRole('button', { name: '주택형 추가' }))
   expect(saved().housingTypes.map(type => [type.name, type.exclusiveArea, type.housingTypeId])).toEqual([['39', 39.64, 1], ['39', 39.94, 2]])
   // 이미 있는 '일반' 대상을 쓰므로 새 대상을 만들지 않는다.
   expect(latest().extraction.sheet.targets).toHaveLength(1)
+})
+
+/** 지금 공급정보에는 39.94㎡ 39형(모집 12)만 저장돼 있고, PDF에서는 rows만 읽은 공고. 단지에는 39형 주택타입이 둘 있다. */
+function storedSecond39(rows: Parameters<typeof sheetResponse>[1], exclusiveArea = 39.94) {
+  const found = scenario('hansville', sheetResponse('구미인의', rows))
+  const current = { ...found.workspace.supply.sheet.housingTypes[0], key: 'row:900', id: 900, name: '39', complexName: '구미인의', exclusiveArea, housingComplexId: 77, housingTypeId: 2, announcementComplexId: null }
+  found.workspace = { ...found.workspace, supply: { ...found.workspace.supply, announcementComplexes: [], sheet: { housingTypes: [current],
+    targets: [{ key: 'target:900', id: 900, label: '일반', applicationCondition: '', groups: ['GENERAL'], displayOrder: 0 }],
+    cells: [{ key: 'cell:900', id: 900, housingType: 'row:900', target: 'target:900', displayOrder: 0 }],
+    quotas: [{ key: 'quota:900', id: 900, kind: 'WINNER', count: 12, members: ['cell:900'], adminModified: false }], leaseTerms: [] } } }
+  found.housing = { 77: [{ id: 3, name: '51', exclusiveArea: 51.1, supplyArea: null }, { id: 1, name: '39', exclusiveArea: 39.64, supplyArea: null }, { id: 2, name: '39', exclusiveArea: 39.94, supplyArea: null }] }
+  found.review = createReview(found.review.extraction, found.workspace, found.housing)
+  if (found.review.complexes['구미인의'].housingComplexId !== 77) found.review = decideComplex(found.review, '구미인의', { ...found.review.complexes['구미인의'], chosen: true, housingComplexId: 77 }, found.housing[77])
+  return found
+}
+const types39 = (sheet: ReturnType<typeof assembledSheet>) => sheet.housingTypes.filter(type => type.name === '39').map(type => [type.id, type.exclusiveArea, type.housingTypeId])
+
+it.each([39.94, 39.9])('이름이 같은 단지 주택타입 여러 개를 한 번에 더하면 줄마다 다른 주택타입에 잇고, 지금 주택형(%s㎡)은 같은 주택타입의 줄이 이어받는다', storedArea => {
+  const found = storedSecond39([{ name: '51', area: 51.1, count: 50 }], storedArea)
+  const { saved, latest } = renderSupply(found)
+  fireEvent.click(screen.getByRole('button', { name: '주택형 추가' }))
+  const form = within(screen.getByRole('group', { name: '주택형 추가' }))
+  expect(form.getByRole('checkbox', { name: '51 · 전용 51.1㎡ (표에 있음)' })).not.toBeChecked()
+  fireEvent.click(form.getByRole('checkbox', { name: '39 · 전용 39.64㎡' }))
+  fireEvent.click(form.getByRole('checkbox', { name: '39 · 전용 39.94㎡' }))
+  fireEvent.click(form.getByRole('button', { name: '주택형 2개 추가' }))
+  expect(types39(saved())).toEqual([[null, 39.64, 1], [900, 39.94, 2]])
+  expect(types39(assembledSheet(rebaseReview(latest(), found.workspace, found.housing), found.workspace))).toEqual([[null, 39.64, 1], [900, 39.94, 2]])
+})
+
+it('이름만 같은 다른 단지 주택타입을 더해도 지금 주택형의 자리와 모집 수를 가져가지 않고, 초안을 다시 열어도 그대로다', () => {
+  const found = storedSecond39([{ name: '51', area: 51.1, count: 50 }])
+  const { latest } = renderSupply(found)
+  fireEvent.click(screen.getByRole('button', { name: '주택형 추가' }))
+  const form = within(screen.getByRole('group', { name: '주택형 추가' }))
+  fireEvent.click(form.getByRole('checkbox', { name: '39 · 전용 39.64㎡' }))
+  fireEvent.click(form.getByRole('button', { name: '주택형 추가' }))
+  for (const review of [latest(), rebaseReview(latest(), found.workspace, found.housing)]) {
+    expect(review.rows.at(-1)!.existing).toBeNull()
+    const sheet = assembledSheet(review, found.workspace), added = sheet.housingTypes.find(type => type.exclusiveArea === 39.64)!
+    expect([added.id, added.housingTypeId]).toEqual([null, 1])
+    expect(sheet.quotas.filter(quota => quota.members.some(key => sheet.cells.some(cell => cell.key === key && cell.housingType === added.key)))).toEqual([])
+    // 표에 넣지 않은 39.94㎡는 저장하면 지울 주택형으로 알린다.
+    expect(missingTypes(review, found.workspace).map(type => type.key)).toEqual(['row:900'])
+  }
+})
+
+it('PDF가 이름이 같은 두 주택형을 읽으면 지금 주택형은 순서와 관계없이 면적이 같은 줄과 짝짓는다', () => {
+  const found = storedSecond39([{ name: '39', area: 39.64, count: 10 }, { name: '39', area: 39.94, count: 20 }])
+  expect(types39(assembledSheet(found.review, found.workspace))).toEqual([[null, 39.64, 1], [900, 39.94, 2]])
 })
 
 it('공급대상이 없는 공고에서 단지를 더하면 공급대상은 일반을 먼저 고르고 분류도 일반으로 둔다', () => {
