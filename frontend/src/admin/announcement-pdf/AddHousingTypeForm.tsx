@@ -4,7 +4,7 @@ import type { JsonWorkspace } from '../announcement-json/api'
 import { housingTypeLabel } from '../ingest/housingTypeLabel'
 import type { MatchingHousingType } from '../ingest/supplyMatchingApi'
 import type { HousingCandidates } from './matching'
-import { complexFor, complexKey, linkHousingType, type AddedHousingType, type Review } from './review'
+import { complexFor, complexKey, expectedHousingType, linkedHousingTypeId, linkHousingType, removedType, type AddedHousingType, type Review } from './review'
 import { TargetPicker } from './TargetPicker'
 import { initialTargets, pickedTargets } from './targetChoices'
 import { ComplexSearch } from './ComplexDecision'
@@ -13,7 +13,7 @@ import styles from './PdfCorrection.module.css'
 
 /**
  * 공고문에 없는 주택형을 직접 더하는 칸. 단지 표 아래에서 열면 그 단지에 더하고(complexName), 없으면 새 단지 이름부터 받는다.
- * 단지 주택타입을 고르면 그 이름·면적으로 더하고 그 주택타입에 잇는다. 공급대상은 이 공고의 대상이나 분류(일반·청년…) 중 여러 개를 고르고,
+ * 단지 주택타입을 고르면(여러 개 가능) 고른 것마다 그 이름·면적으로 더하고 그 주택타입에 잇는다. 공급대상은 이 공고의 대상이나 분류(일반·청년…) 중 여러 개를 고르고,
  * 둘 다 아니면 새 이름을 적는다. 고른 대상마다 이 주택형의 칸을 만든다. 모집·금액은 더한 뒤 표에서 적는다.
  */
 export function AddHousingTypeForm({ review, workspace, housing, complexName, rentalType = String(workspace.detail.data.rentalType ?? ''), onAdd, onCancel }: { review: Review; workspace: JsonWorkspace; housing: HousingCandidates
@@ -22,9 +22,10 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
   /** 더할 주택형들. 지금 공급정보 주택형을 여럿 고르면 한 번에 더한다. */
   onAdd: (next: Review) => void; onCancel: () => void }) {
   const askComplex = complexName === undefined
-  const [values, setValues] = useState({ complex: '', name: '', area: '', type: '', targetName: '' })
+  const [values, setValues] = useState({ complex: '', name: '', area: '', targetName: '' })
   const [chosenTargets, setChosenTargets] = useState(() => initialTargets(review))
   const [picked, setPicked] = useState<string[]>([])
+  const [typeIds, setTypeIds] = useState<number[]>([])
   // PDF 공급표에서 짝을 찾지 못해 저장하면 지워질 지금 공급정보 주택형. 골라서 이 단지에 이으면 지우지 않고 그 주택형을 고친다.
   const paired = new Set(review.rows.flatMap(row => row.existing ? [row.existing.key] : []))
   const unpaired = workspace.supply.sheet.housingTypes.filter(type => !paired.has(type.key))
@@ -45,13 +46,13 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
   const complexId = complexAt < 0 ? null : complexFor(review, complexAt).housingComplexId
   const types: MatchingHousingType[] = askComplex ? lookup.link?.housingTypes ?? []
     : complexId === null ? [] : review.rows.find((row, at) => row.candidates.length && complexFor(review, at).housingComplexId === complexId)?.candidates ?? housing[complexId] ?? []
-  const type = types.find(item => String(item.id) === values.type)
+  const chosenTypes = types.filter(item => typeIds.includes(item.id))
+  // 이 단지 표에 이미 있는 주택타입. 다시 고를 수는 있지만 빠진 것을 찾기 쉽게 표시한다.
+  const inTable = new Set(review.rows.flatMap((row, at) => removedType(review, at) ? [] : linkedHousingTypeId(row) ?? expectedHousingType(review, at)?.id ?? []))
   const setComplex = (complex: string) => { setValues(current => ({ ...current, complex })); setError('') }
   const set = (field: keyof typeof values) => (event: { target: { value: string } }) => setValues(current => ({ ...current, [field]: event.target.value }))
-  const add = (items: AddedHousingType[], typeId?: number) => {
-    const next = lookup.add(items, housing)
-    onAdd(typeId === undefined ? next : linkHousingType(next, next.rows.length - 1, typeId))
-  }
+  const add = (items: AddedHousingType[]) => onAdd(items.reduce((next, { housingTypeId }, at) =>
+    housingTypeId === undefined ? next : linkHousingType(next, review.rows.length + at, housingTypeId), lookup.add(items, housing)))
   const submit = () => {
     const targets = askTargets ? pickedTargets(chosenTargets, values.targetName) : []
     if (typeof targets === 'string') return setError(targets)
@@ -61,7 +62,7 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
       return add(chosen.map(type => ({ complexName: complex, name: type.name, exclusiveArea: type.exclusiveArea ?? null, existing: type.key, targets: hasTargets(type) ? [] : targets })))
     }
     if (askComplex && !values.complex.trim()) return setError('단지 이름을 적으세요.')
-    if (type) return add([{ complexName: askComplex ? values.complex.trim() : complexName, name: type.name, exclusiveArea: type.exclusiveArea, targets }], type.id)
+    if (chosenTypes.length) return add(chosenTypes.map(type => ({ complexName: askComplex ? values.complex.trim() : complexName, name: type.name, exclusiveArea: type.exclusiveArea, targets, housingTypeId: type.id })))
     const area = values.area.trim() === '' ? null : Number(values.area)
     if (!values.name.trim()) return setError('주택형 이름을 적으세요.')
     if (area !== null && !(Number.isFinite(area) && area > 0)) return setError('전용면적은 0보다 큰 숫자로 적으세요.')
@@ -94,19 +95,20 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
       {unpaired.map(type => <label key={type.key}><input type="checkbox" checked={picked.includes(type.key)}
         onChange={event => setPicked(current => event.target.checked ? [...current, type.key] : current.filter(key => key !== type.key))} />
         {[placeOf(type), type.name, type.exclusiveArea != null ? `전용 ${type.exclusiveArea}㎡` : ''].filter(Boolean).join(' · ')}</label>)}</fieldset>}
-    {!picked.length && types.length > 0 && <label>단지 주택타입<select value={type ? values.type : ''} onChange={set('type')}>
-      <option value="">직접 입력</option>
-      {types.map(item => <option key={item.id} value={String(item.id)}>{housingTypeLabel(item, types)}</option>)}</select></label>}
-    {!picked.length && !type && <><label>주택형 이름<input value={values.name} maxLength={100} placeholder="예: 59A" onChange={set('name')} /></label>
+    {!picked.length && types.length > 0 && <fieldset className={styles.addTypeSuggestions} aria-label="단지 주택타입"><legend>단지 주택타입</legend>
+      {types.map(item => <label key={item.id}><input type="checkbox" checked={typeIds.includes(item.id)}
+        onChange={event => setTypeIds(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))} />
+        {`${housingTypeLabel(item, types)}${inTable.has(item.id) ? ' (표에 있음)' : ''}`}</label>)}</fieldset>}
+    {!picked.length && !chosenTypes.length && <><label>주택형 이름<input value={values.name} maxLength={100} placeholder="예: 59A" onChange={set('name')} /></label>
     <label>전용면적 (㎡)<input value={values.area} inputMode="decimal" placeholder="새 주택타입이면 필수" onChange={set('area')} /></label>
     </>}
     {askTargets && <TargetPicker review={review} values={chosenTargets} name={values.targetName} onChange={next => { setChosenTargets(next); setError('') }}
       onName={targetName => setValues(current => ({ ...current, targetName }))} />}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <div className={styles.actions}>
-      <Button data-design-system className={styles.secondaryButton} disabled={busy || Boolean(lookup.registered && !lookup.link)} onClick={submit}>{picked.length ? `주택형 ${picked.length}개 추가` : askComplex ? '단지 추가' : '주택형 추가'}</Button>
+      <Button data-design-system className={styles.secondaryButton} disabled={busy || Boolean(lookup.registered && !lookup.link)} onClick={submit}>{picked.length || chosenTypes.length > 1 ? `주택형 ${picked.length || chosenTypes.length}개 추가` : askComplex ? '단지 추가' : '주택형 추가'}</Button>
       <Button data-design-system className={styles.quietButton} disabled={lookup.creating} onClick={onCancel}>취소</Button>
     </div>
-    <p className={styles.hint}>{picked.length ? '고른 주택형은 지금 공급대상·모집 수·금액을 그대로 가져옵니다. ' : type ? '고른 단지 주택타입에 이어 저장합니다. ' : ''}{askComplex && !lookup.link ? '연결하지 않고 추가하면 단지 정하기에서 등록 단지를 골라야 합니다. ' : ''}{picked.length ? '바뀐 값은 더한 뒤 표에서 고칩니다.' : '모집·예비 수와 금액은 더한 뒤 표에서 적습니다.'}</p>
+    <p className={styles.hint}>{picked.length ? '고른 주택형은 지금 공급대상·모집 수·금액을 그대로 가져옵니다. ' : chosenTypes.length ? '고른 단지 주택타입에 이어 저장합니다. ' : ''}{askComplex && !lookup.link ? '연결하지 않고 추가하면 단지 정하기에서 등록 단지를 골라야 합니다. ' : ''}{picked.length ? '바뀐 값은 더한 뒤 표에서 고칩니다.' : '모집·예비 수와 금액은 더한 뒤 표에서 적습니다.'}</p>
   </fieldset>
 }

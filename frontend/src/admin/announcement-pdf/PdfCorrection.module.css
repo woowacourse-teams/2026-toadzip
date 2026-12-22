@@ -576,3 +576,15 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .eligibilitySource { margin-bottom:var(--ds-space-4); padding:var(--ds-space-3); border:1px solid var(--ds-color-divider); border-radius:var(--admin-radius-control); }
 .eligibilitySource summary { padding:var(--ds-space-2) 0; cursor:pointer; }
 .page .eligibilitySource label { flex-direction:row; align-items:center; margin-top:var(--ds-space-2); }
+.confirmChanges { margin-block:var(--ds-space-3); }
+.confirmChanges > div { max-height:40dvh; margin-top:var(--ds-space-1); }
+.confirmChanges > div :is(th,td) { padding:var(--ds-space-2); overflow-wrap:break-word; }
+.confirmChanges thead th { position:sticky; top:0; background:var(--ds-color-surface-subtle); }
+.confirmChanges > div table { min-width:0; }
+:global(.admin-layout .admin-dialog):has(.confirmChanges) { width:min(760px, calc(100vw - 32px)); }
+/* 좁은 화면에서는 대상을 윗줄에 두고 값이 칸 밖으로 잘리지 않게 줄을 바꾼다. 잘린 금액은 자릿수가 맞는 값처럼 보인다. */
+@media (max-width:600px) {
+  .confirmChanges > div tr { display:grid; grid-template-columns:4rem 1fr 1fr; }
+  .confirmChanges > div tr > :first-child { grid-column:1 / -1; max-width:none; border-bottom:0; padding-bottom:0; }
+  .confirmChanges > div :is(th,td) { overflow-wrap:anywhere; }
+}

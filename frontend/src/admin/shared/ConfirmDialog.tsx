@@ -19,6 +19,7 @@ export type ConfirmRequest = {
  */
 export function useConfirm(): [(request: ConfirmRequest) => Promise<boolean>, ReactNode] {
   const dialog = useRef<HTMLDialogElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
   const settle = useRef<((confirmed: boolean) => void) | null>(null)
   const [request, setRequest] = useState<ConfirmRequest | null>(null)
   const titleId = useId()
@@ -29,7 +30,12 @@ export function useConfirm(): [(request: ConfirmRequest) => Promise<boolean>, Re
     setRequest(next)
   }), [])
 
-  useEffect(() => { if (request && !dialog.current?.open) dialog.current?.showModal() }, [request])
+  useEffect(() => {
+    if (!request || dialog.current?.open) return
+    dialog.current?.showModal()
+    // 본문에 초점을 받는 표가 있어도 취소에서 시작한다.
+    cancel.current?.focus()
+  }, [request])
   // 화면을 떠나면 기다리던 실행은 취소로 끝낸다.
   useEffect(() => () => { settle.current?.(false); settle.current = null }, [])
 
@@ -45,7 +51,7 @@ export function useConfirm(): [(request: ConfirmRequest) => Promise<boolean>, Re
     <h2 id={titleId}>{request.title}</h2>
     {request.body ? <div className="admin-dialog-body">{request.body}</div> : null}
     <div className="admin-dialog-actions">
-      <button type="button" autoFocus onClick={() => close(false)}>{request.cancelLabel ?? '취소'}</button>
+      <button ref={cancel} type="button" onClick={() => close(false)}>{request.cancelLabel ?? '취소'}</button>
       <button type="button" className={request.tone === 'danger' ? 'admin-danger' : 'admin-primary'} onClick={() => close(true)}>{request.confirmLabel}</button>
     </div>
   </dialog> : null

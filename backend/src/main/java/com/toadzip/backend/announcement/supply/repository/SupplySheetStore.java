@@ -91,9 +91,12 @@ public class SupplySheetStore {
         Map<String, SupplyRow> matched = new HashMap<>();
         types.stream().filter(type -> type.supplyRowId() != null)
                 .forEach(type -> matched.put(type.key(), claimById(unclaimed, type.supplyRowId())));
-        types.stream().filter(type -> type.supplyRowId() == null)
-                .forEach(type -> claimBySheetKey(unclaimed, complexes.get(type.key()), type)
-                        .ifPresent(row -> matched.put(type.key(), row)));
+        // 한 단지에 이름이 같은 주택형이 둘일 수 있어, 같은 주택타입에 이은 행을 모두 찾은 뒤에 이름만 같은 행을 찾는다.
+        for (boolean sameLink : new boolean[] {true, false}) {
+            types.stream().filter(type -> type.supplyRowId() == null && !matched.containsKey(type.key()))
+                    .forEach(type -> claimBySheetKey(unclaimed, complexes.get(type.key()), type, sameLink)
+                            .ifPresent(row -> matched.put(type.key(), row)));
+        }
         Map<String, Long> ids = new LinkedHashMap<>();
         types.forEach(type -> ids.put(type.key(),
                 write(announcement, matched.get(type.key()), complexes.get(type.key()), type).getId()));
@@ -134,9 +137,11 @@ public class SupplySheetStore {
     }
 
     private static Optional<SupplyRow> claimBySheetKey(List<SupplyRow> unclaimed, AnnouncementComplex complex,
-            HousingTypeRow type) {
+            HousingTypeRow type, boolean sameLink) {
         Optional<SupplyRow> row = unclaimed.stream()
-                .filter(candidate -> candidate.sameSheetHousingType(complex, type.typeName())).findFirst();
+                .filter(candidate -> candidate.sameSheetHousingType(complex, type.typeName()))
+                .filter(candidate -> !sameLink || candidate.getHousingType() != null
+                        && candidate.getHousingType().getId().equals(type.housingTypeId())).findFirst();
         row.ifPresent(unclaimed::remove);
         return row;
     }

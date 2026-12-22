@@ -29,3 +29,13 @@ it('취소하면 실행하지 않고 창을 닫는다', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(run).not.toHaveBeenCalled()
 })
+
+it('본문에 초점을 받는 영역이 있어도 취소에서 시작한다', () => {
+  function Host() {
+    const [confirm, confirmDialog] = useConfirm()
+    return <><button type="button" onClick={() => void confirm({ title: '저장할까요?', body: <div tabIndex={0}>바뀌는 값</div>, confirmLabel: '저장' })}>열기</button>{confirmDialog}</>
+  }
+  render(<Host />)
+  fireEvent.click(screen.getByRole('button', { name: '열기' }))
+  expect(screen.getByRole('button', { name: '취소' })).toHaveFocus()
+})

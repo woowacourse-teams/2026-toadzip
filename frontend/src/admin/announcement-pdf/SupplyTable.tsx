@@ -5,6 +5,7 @@ import { fieldName, typeSummary } from './supplyView'
 import { AdminIcon } from '../shared/AdminIcon'
 import { housingTypeLabel } from '../ingest/housingTypeLabel'
 import { useConfirm } from '../shared/ConfirmDialog'
+import { MoneyInput } from '../shared/MoneyInput'
 import type { QuotaKind } from '../supply/supplySheet'
 import { orderedGroups, targetGroupLabels, targetGroups, toggledGroup, type TargetGroup } from '../supply/targetGroups'
 import { groupCount, groupsOf, nextGroupId, type CountGroup } from './countGroups'
@@ -22,7 +23,6 @@ const moneyFields: [field: string, label: string][] = [['rentalDeposit', '보증
 const kindLabel: Record<QuotaKind, string> = { WINNER: '모집', RESERVE: '예비' }
 const countFieldOf = (kind: QuotaKind) => kind === 'WINNER' ? 'winner' : 'reserve'
 const digits = (value: string) => value.replace(/\D/g, '')
-const formatted = (value: string) => /^\d+$/.test(value) ? Number(value).toLocaleString('ko-KR') : value
 const canUseExtracted = (cell: Cell) => validCellValue(cell.kind, cell.extracted.value) && !['invalid', 'unresolved', 'notApplicable'].includes(cell.extracted.state)
 const differsFromNow = (cell: Cell) => cell.before !== null && JSON.stringify(cell.before) !== JSON.stringify(cell.extracted.value)
 /** 주택형 이름을 이은 글(26A·26B·26C 함께)이 이름 중간에서 꺾이지 않게 가운뎃점 뒤에서만 줄을 바꾼다. */
@@ -236,7 +236,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     // 같은 판단인 금액 확인은 확인이 남은 칸 중 처음 칸에서 한 번만 묻는다.
     const asking = pendingMoney(review, cell, field)
     return <td key={field} className={styles.stMoney} data-same={shared || undefined}>
-      <MoneyInput label={`${where(cell)} ${label}`} value={cellText(item)} pending={asking} invalid={item?.state === 'invalid'}
+      <MoneyInput className={styles.stNumber} placeholder="없음" aria-label={`${where(cell)} ${label}`} value={cellText(item)} data-pending={asking || undefined} aria-invalid={item?.state === 'invalid' || undefined}
         onChange={value => onChange(setMoney(review, cell, field, value))} onFocus={() => focusCell(key, item)} />
       {note(key, item, mates.length ? `${mates.length <= 2 ? mates.map(where).join(', ') : `${where(mates[0])} 외 ${mates.length - 1}칸`}에도 이 답(공고문 값·지금 값)이 함께 적용됩니다. 직접 고치면 이 줄만 바뀝니다.` : null,
         next => onChange(chooseMoney(review, cell, field, next.mode)), true)}
@@ -333,13 +333,6 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
       {lines[at - 1]?.row !== line.row && manageCell(line.row, spans.get(line.row)!)}
     </tr>)}</tbody>
   </table>{confirmDialog}</div>
-}
-
-/** 금액 입력칸. 고르지 않았을 때는 세 자리마다 쉼표를 넣어 보이고, 고치는 동안은 숫자만 보인다. */
-function MoneyInput({ label, value, pending, invalid, onChange, onFocus }: { label: string; value: string; pending: boolean; invalid: boolean; onChange: (value: string) => void; onFocus: () => void }) {
-  const [editing, setEditing] = useState(false)
-  return <input className={styles.stNumber} inputMode="numeric" aria-label={label} aria-invalid={invalid || undefined} value={editing ? value : formatted(value)} placeholder="없음" data-pending={pending || undefined}
-    onChange={event => onChange(event.target.value.replace(/[,\s]/g, ''))} onFocus={() => { setEditing(true); onFocus() }} onBlur={() => setEditing(false)} />
 }
 
 /** 주택형 아래에서 공급대상을 고른다. 다른 주택형을 펼치는 것만으로는 모집 수가 바뀌지 않는다. */
