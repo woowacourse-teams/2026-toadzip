@@ -286,8 +286,9 @@ class PdfEligibilityPublicationIntegrationTest {
         Candidate candidate = fixture.candidate();
         Announcement notice = candidate.notice();
         long job = succeededJob(candidate);
-        Request prepared = proposals.prepare(corrections.workspace(notice.getId()), verifiedExtraction(candidate),
-                OffsetDateTime.now(), job);
+        ObjectNode tree = verifiedExtraction(candidate);
+        Request prepared = proposals.prepare(corrections.workspace(notice.getId()), tree, OffsetDateTime.now(), job,
+                proposals.lookUpParcels(notice.getId(), tree));
         var document = prepared.document();
         var basics = document.announcement();
         var withoutWinner = new AdminAnnouncementImportRequest(document.schemaVersion(), document.source(),
@@ -430,7 +431,8 @@ class PdfEligibilityPublicationIntegrationTest {
         Map<String, Object> row = jdbc.sql("SELECT announcement_id, pdf_sha256 FROM ai_jobs WHERE id = ?").param(job)
                 .query().singleRow();
         long id = ((Number) row.get("announcement_id")).longValue();
-        Request prepared = proposals.prepare(corrections.workspace(id), tree, OffsetDateTime.now(), job);
+        Request prepared = proposals.prepare(corrections.workspace(id), tree, OffsetDateTime.now(), job,
+                proposals.lookUpParcels(id, tree));
         Request request = new Request(prepared.snapshotToken(), prepared.document(), prepared.fields(), prepared.schedules(),
                 prepared.attachments(), prepared.correction(), prepared.housingTypeValues(), publish);
         return new Apply(request, corrections.preview(id, request).confirmationToken(), (String) row.get("pdf_sha256"),

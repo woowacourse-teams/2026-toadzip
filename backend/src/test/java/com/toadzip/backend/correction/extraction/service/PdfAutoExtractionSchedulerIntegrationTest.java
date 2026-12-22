@@ -63,6 +63,8 @@ import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
+import com.toadzip.backend.location.domain.JusoAddress;
+import com.toadzip.backend.location.repository.external.JusoAddressClient;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
@@ -133,6 +135,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     @Autowired private WriteOwnershipService ownership;
     @Autowired private HousingComplexRepository housingComplexes;
     @Autowired private AnnouncementAttachmentClient client;
+    @Autowired private JusoAddressClient juso;
     /**
      * 신청자격 작성·공개는 운영 스키마의 JDBC 전용 테이블과 함수가 필요해 PdfEligibilityPublicationIntegrationTest가 실제로 확인한다.
      * 여기서는 공고 적용을 보므로 신청자격은 공개된 것으로 돌려준다. 이 빈은 메서드 보안 프록시라 공용 스파이로 스텁할 수 없어 이
@@ -1197,6 +1200,27 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         assertThat(transactionActive).containsExactly(false);
         assertThat(decisionsOf(job)).singleElement()
                 .satisfies(decision -> assertThat(decision.get("outcome")).isEqualTo("PUBLISHED"));
+    }
+
+    @Test
+    void 지번으로_적힌_단지_주소를_주소_검색으로_찾는_동안에는_DB_트랜잭션을_잡지_않고_찾아_둔_필지로_단지를_잇는다() {
+        Candidate candidate = fixture.candidate();
+        String lot = "서울특별시 중구 태평로1가 757";
+        // 주소 검색이 돌려준 필지의 도로명주소가 후보 단지의 주소다.
+        var parcel = new JusoAddress(candidate.address(), lot, "1114010100", "111403100001", false, 1, 0, false, 757, 0);
+        List<Boolean> transactionActive = new ArrayList<>();
+        doAnswer(invocation -> {
+            transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive());
+            return List.of(parcel);
+        }).when(juso).search(lot, 5);
+        long job = fixture.succeededJob(candidate, extractionFor(candidate, candidate.complexName(), lot));
+
+        publication.process();
+
+        assertThat(transactionActive).containsExactly(false);
+        assertThat(decisionsOf(job)).singleElement()
+                .satisfies(decision -> assertThat(decision.get("outcome")).as("%s", decision.get("reason"))
+                        .isEqualTo("PUBLISHED"));
     }
 
     @Test

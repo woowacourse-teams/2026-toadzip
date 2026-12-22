@@ -21,6 +21,7 @@ import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Reque
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Selection;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Workspace;
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
+import com.toadzip.backend.correction.apply.service.LotParcels;
 import com.toadzip.backend.correction.apply.service.PdfComplexLinking;
 import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.NoticeComplex;
 import com.toadzip.backend.correction.publication.domain.PublicationHold;
@@ -63,9 +64,9 @@ class PublicationCorrection {
      * 워커가 쓴 추출 결과를 서버 보정 형식으로 읽는 경계다. 읽지 못한 값의 JDK·JSON 오류 문구는 운영자에게 보이지 않게 한다.
      * 단지·주택형을 찾는 조회의 DB 실패는 추출 결과의 문제가 아니므로 감싸지 않는다. 일시 오류면 다음 주기에 다시 판정한다.
      */
-    Request prepare(Workspace workspace, JsonNode tree, OffsetDateTime at, long jobId) {
+    Request prepare(Workspace workspace, JsonNode tree, OffsetDateTime at, long jobId, LotParcels parcels) {
         try {
-            return read(workspace, tree, at, jobId);
+            return read(workspace, tree, at, jobId, parcels);
         } catch (PublicationHold | DataAccessException | TransactionException passed) {
             throw passed;
         } catch (RuntimeException unreadable) {
@@ -73,7 +74,17 @@ class PublicationCorrection {
         }
     }
 
-    private Request read(Workspace workspace, JsonNode tree, OffsetDateTime at, long jobId) {
+    /**
+     * 공고문 단지 개요 주소와 준비 단지 주소 가운데 지번으로 적힌 주소의 필지를 주소 검색으로 찾아 둔다. 외부 호출이라 판정
+     * 트랜잭션을 열기 전에 부르고 결과를 {@link #prepare}에 넘긴다. 추출 결과의 형식은 여기서 따지지 않고 읽히는 주소만 본다.
+     */
+    LotParcels lookUpParcels(long announcementId, JsonNode tree) {
+        List<String> addresses = tree.path("data").path("complexes").valueStream()
+                .map(item -> item.path("address").asString(null)).toList();
+        return complexLinking.lookUpParcels(announcementId, addresses);
+    }
+
+    private Request read(Workspace workspace, JsonNode tree, OffsetDateTime at, long jobId, LotParcels parcels) {
         var current = workspace.detail().data();
         var review = tree.path("publicationReview");
         var data = tree.path("data");
@@ -96,7 +107,7 @@ class PublicationCorrection {
         var source = new SourceRequest(current.originalUrl(), "pdf-job-" + jobId, at);
         var document = new AdminAnnouncementImportRequest("admin-announcement-import/v1", source, metadata, places,
                 null, List.of(), schedules, List.of(), List.of());
-        var sheet = sheet(workspace, data, metadata.rentalType());
+        var sheet = sheet(workspace, data, metadata.rentalType(), parcels);
         var correction = new SupplyCorrection.Request(UUID.randomUUID(), workspace.supply().snapshotToken(),
                 "JEV 원문 대조 통과 · PDF 추출 #" + jobId, current.originalUrl(), null, sheet);
         var fields = new ArrayList<>(List.of("applicationStartDate", "applicationEndDate", "winnerAnnouncementDate",
@@ -140,13 +151,13 @@ class PublicationCorrection {
         return comparableType && overlapping;
     }
 
-    private SupplySheetInput sheet(Workspace workspace, JsonNode data, RentalType rentalType) {
+    private SupplySheetInput sheet(Workspace workspace, JsonNode data, RentalType rentalType, LotParcels parcels) {
         var sheet = data.path("supplySheet");
         verifySupplySheetEmpty(workspace.supply().supplyConfirmed(),
                 !workspace.supply().sheet().housingTypes().isEmpty());
         var housingTypes = array(sheet, "housingTypes");
         require(!housingTypes.isEmpty(), "공급표에 주택형이 없습니다.");
-        var resolutions = pdfComplexes(workspace, data, housingTypes, rentalType);
+        var resolutions = pdfComplexes(workspace, data, housingTypes, rentalType, parcels);
         var rows = new ArrayList<SupplySheetInput.HousingType>();
         var seen = new HashSet<Long>();
         for (var row : housingTypes) {
@@ -209,12 +220,12 @@ class PublicationCorrection {
 
     /** 공급표 단지명(PDF 단지)별 단지 찾기 결과. 모든 단지가 하나로 정해져야 한다({@link AutoPublicationCheck#verifyComplexes}). */
     private Map<String, SupplyCorrection.ComplexResolution> pdfComplexes(Workspace workspace, JsonNode data,
-            List<JsonNode> housingTypes, RentalType rentalType) {
+            List<JsonNode> housingTypes, RentalType rentalType, LotParcels parcels) {
         var overviews = data.path("complexes").valueStream().map(item -> new PdfComplexes.Overview(
                 item.path("sourceComplexName").asString(""), item.path("address").asString(null),
                 integer(item, "totalHouseholdCount"))).toList();
         var pdf = PdfComplexes.read(overviews, housingTypes.stream().map(PublicationCorrection::pdfName).toList());
-        var found = complexLinking.resolve(workspace.detail().summary().id(), rentalType, pdf);
+        var found = complexLinking.resolve(workspace.detail().summary().id(), rentalType, pdf, parcels);
         verifyComplexes(found.missingFromSheet(), found.complexes().stream()
                 .map(resolution -> new NoticeComplex(resolution.name(),
                         resolution.outcome() == SupplyCorrection.ComplexOutcome.LINKED, resolution.reason()))
