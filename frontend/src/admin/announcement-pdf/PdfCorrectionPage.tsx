@@ -662,7 +662,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
             }} />
             {!eligibilityOpen && <div className={styles.filters} role="group" aria-label="검토 항목 필터">{filterLabels.map(([key, label]) => <Button data-design-system key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); scrollReviewTop() }}>{label}{key !== 'all' && ` ${key === 'pending' ? pending.length : counts[key]}`}</Button>)}</div>}
           </div>
-          {!eligibilityOpen && section === 'supply' && <SupplyStatus review={review} pending={pending} onNext={nextPending} />}
+          {!eligibilityOpen && section === 'supply' && <SupplyStatus review={review} workspace={workspace} pending={pending} onNext={nextPending} />}
         </div>
         <fieldset disabled={busy || blocked} className={styles.reviewFields}><div role="tabpanel" id="pdf-review-panel" aria-labelledby="pdf-review-tab-active">
           {eligibilityOpen && <>

@@ -166,12 +166,13 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
  * 공급정보 탭 위에 고정되는 상태 줄. 확인할 곳이 몇 개 남았는지와 어느 주택형인지 알리고, 다음 확인할 칸으로 옮긴다.
  * 확인할 것이 없으면 그대로 반영된다는 것만 알린다.
  */
-export function SupplyStatus({ review, pending, onNext }: { review: Review; pending: PendingItem[]; onNext: () => void }) {
+export function SupplyStatus({ review, workspace, pending, onNext }: { review: Review; workspace: JsonWorkspace; pending: PendingItem[]; onNext: () => void }) {
   const left = pending.filter(item => item.section === 'supply'), sheet = review.extraction.sheet
   const empty = (review.regrouped ?? []).filter(edit => edit.members.length > 0 && groupCount(edit.input) === null).length
   const edited = (review.regrouped?.length ?? 0) > 0 || (review.removedTypes?.length ?? 0) > 0 || (review.keepTypes?.length ?? 0) > 0 || (review.dropTypes?.length ?? 0) > 0 || review.rows.some(row => [...row.cells, ...row.targets.flatMap(target => target.cells)].some(cell => cell.edited)) || review.shared.some(entry => entry.cell.edited) || review.labels.some(entry => entry.cells.some(cell => cell.edited) || entry.groupsEdited)
-  const headline = !review.rows.length ? '공급정보 직접 입력 필요' : left.length ? `확인할 것 ${left.length}개` : edited ? '직접 고친 값이 있습니다' : '확인할 것 없음'
-  const detail = !review.rows.length ? '' : left.length ? (empty ? `빈 모집수 ${empty}개 포함` : '주황색 칸을 확인하세요.')
+  const noTypes = review.rows.every((_, index) => removedType(review, index))
+  const headline = noTypes ? (savesNoSupply(review, workspace) ? '공급정보 직접 입력 필요' : '지금 공급정보 유지') : left.length ? `확인할 것 ${left.length}개` : edited ? '직접 고친 값이 있습니다' : '확인할 것 없음'
+  const detail = noTypes ? '' : left.length ? (empty ? `빈 모집수 ${empty}개 포함` : '주황색 칸을 확인하세요.')
     : edited ? '수정한 값도 함께 반영합니다.' : `주택형 ${review.rows.length}줄 · 대상별 칸 ${sheet.cells.length}개`
   return <div className={styles.supplyStatus} role="status" data-tone={left.length ? 'pending' : 'done'}>
     <p><strong>{headline}</strong><span>{detail}</span></p>

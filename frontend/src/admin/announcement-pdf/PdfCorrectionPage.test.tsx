@@ -1241,6 +1241,8 @@ function withoutSupply() {
 it('공급표가 없는 정정공고는 이미 확정한 공급정보를 지우지 않고 일정만 적용한다', async () => {
   await open(withoutSupply())
   expect(screen.getByText(/지금 공급정보를 그대로 둡니다/)).toBeVisible()
+  expect(screen.getByText('지금 공급정보 유지')).toBeVisible()
+  expect(screen.queryByText('공급정보 직접 입력 필요')).not.toBeInTheDocument()
   await applyCorrection()
   await screen.findByRole('heading', { name: '공고 보정을 적용했습니다.' })
   const sent = (api.applyJsonUpdate.mock.calls[0][1] as JsonUpdateInput).correction.sheet
