@@ -379,7 +379,8 @@ function rowReview(extraction: Extraction, index: number, workspace: JsonWorkspa
     }
     const modified = (field: string) => { const kind = countKind(field); return Boolean(match && (kind ? ownQuota(sheet, match.key, kind)?.adminModified : savedLease?.adminModified)) }
     // 공고문이 이 대상의 수를 다른 칸과 함께 적었으면 대상만의 수는 없다. 지금 대상별 수를 남기면 함께 쓰는 수와 두 번 센다.
-    const grouped = (field: string) => { const kind = countKind(field); return kind ? pdf.quotas.find(quota => quota.kind === kind && quota.members.length > 1 && quota.members.includes(pdfCell.key)) : undefined }
+    // 직접 이은 줄은 지금 수를 그대로 가져온 것이라 대상별 수와 함께 쓰는 수가 겹쳐도 둘 다 남긴다.
+    const grouped = (field: string) => { const kind = countKind(field); return kind && !manualType(extraction, index) ? pdf.quotas.find(quota => quota.kind === kind && quota.members.length > 1 && quota.members.includes(pdfCell.key)) : undefined }
     return { cell: n, existing: match?.key ?? null, cells: cells(extraction, `${prefix}.cells[${n}]`, cellFields, own, current, { lookup }).map(cell => {
       const group = cell.value === null ? grouped(cell.field) : undefined
       return group ? notApplicable(cell, `${sharedLabel(pdf, group)} ${group.count}에 들어 있어 대상만의 수는 따로 두지 않습니다.`) : protect(cell, modified(cell.field))
@@ -415,19 +416,23 @@ export function sharedLabel(sheet: SupplySheet, quota: { kind: QuotaKind; member
   const names = types.length > 1 ? `${types.join('·')}${targets.length === 1 ? ` ${targets[0]}` : ''}` : `${types[0] ?? ''} ${targets.join('·')}`
   return `${names} 함께 ${quota.kind === 'WINNER' ? '모집' : '예비'}`
 }
-/** 이 PDF 묶음이 주택형 모집수(한 주택형의 모든 칸이 함께 쓰는 모집 수)인지. 주택형 모집수는 주택형 칸에서 검토한다. */
-function typeCountQuota(pdf: SupplySheet, at: number) {
+/**
+ * 이 PDF 묶음이 주택형 모집수(한 주택형의 모든 칸이 함께 쓰는 모집 수)인지. 주택형 모집수는 주택형 칸에서 검토한다.
+ * 직접 더한 주택형은 주택형 모집수 칸을 쓰지 않으므로 함께 쓰는 수로 검토한다.
+ */
+function typeCountQuota(extraction: Pick<Extraction, 'sheet'>, pdf: SupplySheet, at: number) {
+  if (extraction.sheet.quotas[at].members.some(member => manualType(extraction, extraction.sheet.cells[member].housingType))) return false
   const quota = pdf.quotas[at], types = new Set(quota.members.map(member => pdf.cells.find(cell => cell.key === member)?.housingType))
   return quota.kind === 'WINNER' && types.size === 1 && wholeTypeQuota(pdf, [...types][0]!) === quota
 }
 /** PDF 묶음 quota가 주택형 모집수(한 주택형의 모든 칸이 함께 쓰는 모집 수)인지. 표가 그 묶음의 수를 주택형 모집수 칸에서 읽는다. */
-export function isTypeCountQuota(review: Pick<Review, 'extraction'>, quota: number) { return typeCountQuota(pdfSheet(review.extraction), quota) }
+export function isTypeCountQuota(review: Pick<Review, 'extraction'>, quota: number) { return typeCountQuota(review.extraction, pdfSheet(review.extraction), quota) }
 /** 칸 여럿이 함께 쓰는 수. 지금 공급표에 같은 칸들이 함께 쓰는 같은 종류의 수가 있으면 그 값과 비교한다. */
 function sharedReviews(extraction: Extraction, workspace: JsonWorkspace, rows: RowReview[]): SharedReview[] {
   const pdf = pdfSheet(extraction), sheet = workspace.supply.sheet
   const existingCell = new Map(rows.flatMap(row => row.targets.map(target => [pdfKey.cell(target.cell), target.existing] as const)))
   return pdf.quotas.flatMap((quota, at) => {
-    if (quota.members.length < 2 || typeCountQuota(pdf, at)) return []
+    if (quota.members.length < 2 || typeCountQuota(extraction, pdf, at)) return []
     const members = quota.members.map(member => existingCell.get(member) ?? null)
     const current = members.every(member => member !== null) ? sheet.quotas.find(item => item.kind === quota.kind && sameMembers(item.members, members as string[])) : undefined
     const [cell] = cells(extraction, `quotas[${at}]`, [['count', sharedLabel(pdf, quota), 'count']], { count: quota.count }, current ? { count: current.count } : {})
@@ -470,7 +475,7 @@ export function createReview(extraction: Extraction, workspace: JsonWorkspace, h
 }
 /**
  * 직접 더할 주택형. complexName은 단지 표의 PDF 단지 이름(새 단지면 운영자가 적은 이름), targets는 이 공고 공급대상 순번이나 새 대상 이름이다.
- * existing은 이 줄로 이어 갈 지금 공급정보 주택형의 key다(PDF 공급표에서 빠진 주택형을 다시 넣을 때).
+ * existing은 이 줄로 이어 갈 지금 공급정보 주택형의 key다(PDF 공급표에서 빠진 주택형을 다시 넣을 때). 지금 공급대상은 저절로 이어지므로 targets에는 더할 대상만 적는다.
  */
 export type AddedHousingType = { complexName: string | null; name: string; exclusiveArea: number | null; targets: AddedTarget[]; existing?: string }
 /** 더할 공급대상: 이 공고 공급대상 순번이나, 새로 만들 대상 이름 */
@@ -482,18 +487,28 @@ function groupsOfName(name: string): TargetGroup[] {
 /**
  * 공급표 끝에 housingType 주택형의 칸을 targets마다 하나씩 붙인다. 이 공고에 지금 이름(nameOf, 공백 무시)이 같은 대상이 있으면 그 대상을 쓰고,
  * 없으면 공급대상 목록에 새로 더한다. 직접 입력한 '일반'이 추출된 '일반'과 따로 생기지 않게 한다.
+ * linked는 이은 주택형이 지금 쓰는 대상(targets)과 지금 공급표의 모든 대상(current)이다. 칸 검토가 지금 칸을 찾는 규칙(pairedTarget)으로 짝인 추출 대상을 쓰되,
+ * 운영자가 이름이나 신청 조건을 바꾼 추출 대상은 다른 대상이 된 것이라 쓰지 않고 새로 더한다. 저장할 때 이름·신청 조건이 같은 대상은 하나로 합친다.
  * 새 대상의 분류는 이름이 분류 이름과 같으면('일반') 그 분류로 두어, 표에서 '분류 없음'을 다시 고치지 않게 한다.
  */
 const compactName = (text: string) => text.replace(/\s+/g, '')
-function withAddedCells(extraction: Extraction, housingType: number, targets: AddedTarget[], nameOf: (target: number) => string): { extraction: Extraction; created: number[] } {
+function withAddedCells(extraction: Extraction, housingType: number, targets: AddedTarget[], nameOf: (target: number) => string, linked: { targets: SheetTarget[]; current: SheetTarget[]; conditionOf: (target: number) => string } = { targets: [], current: [], conditionOf: () => '' }): { extraction: Extraction; created: number[] } {
   const sheet = extraction.sheet, addedTargets = [...sheet.targets], cells = [...sheet.cells], created: number[] = []
+  const nameAt = (at: number) => at < sheet.targets.length ? nameOf(at) : addedTargets[at].label
+  const create = (target: Pick<SheetTarget, 'label' | 'applicationCondition' | 'groups'>) => {
+    created.push(addedTargets.length)
+    return addedTargets.push({ key: `${manualPrefix}g${addedTargets.length}`, ...target }) - 1
+  }
+  const savedAt = (at: number) => at < sheet.targets.length ? { label: nameOf(at), applicationCondition: linked.conditionOf(at) } : addedTargets[at]
+  for (const { key, label, applicationCondition, groups } of linked.targets) {
+    const found = addedTargets.findIndex((item, at) => pairedTarget(linked.current, item, addedTargets)?.key === key && sameTarget(savedAt(at), { label, applicationCondition }))
+    cells.push({ housingType, target: found < 0 ? create({ label, applicationCondition, groups }) : found })
+  }
+  const linkedNames = new Set(linked.targets.map(target => compactName(target.label)))
   for (const value of targets) {
-    let target = typeof value === 'number' ? value : addedTargets.findIndex((item, at) => compactName(at < sheet.targets.length ? nameOf(at) : item.label) === compactName(value))
-    if (target < 0) {
-      target = addedTargets.length
-      addedTargets.push({ key: `${manualPrefix}g${target}`, label: (value as string).trim(), applicationCondition: '', groups: groupsOfName((value as string).trim()) })
-      created.push(target)
-    }
+    if (linkedNames.has(compactName(typeof value === 'number' ? nameAt(value) : value))) continue
+    let target = typeof value === 'number' ? value : addedTargets.findIndex((_, at) => compactName(nameAt(at)) === compactName(value))
+    if (target < 0) target = create({ label: String(value).trim(), applicationCondition: '', groups: groupsOfName(String(value).trim()) })
     if (!cells.some(cell => cell.housingType === housingType && cell.target === target)) cells.push({ housingType, target })
   }
   return { extraction: { ...extraction, sheet: { ...sheet, targets: addedTargets, cells } }, created }
@@ -503,28 +518,92 @@ const labelName = (review: Review) => (target: number) => {
   const label = review.labels[target]?.cells.find(cell => cell.field === 'label'), value = label ? savedValue(label) : null
   return typeof value === 'string' ? value.trim() : review.extraction.sheet.targets[target]?.label ?? ''
 }
-/** 새로 만든 대상(created)의 이름·신청 조건 검토. 이름은 운영자가 적은 값이라 직접 입력으로 두어 근거 확인을 묻지 않는다. */
+/** 공급대상의 저장될 신청 조건 */
+const labelCondition = (review: Review) => (target: number) => {
+  const cell = review.labels[target]?.cells.find(item => item.field === 'applicationCondition'), value = cell ? savedValue(cell) : null
+  return typeof value === 'string' ? value.trim() : ''
+}
+/** 새로 만든 대상(created)의 이름·신청 조건 검토. 이름은 운영자가 적은 값이라 직접 입력으로 두어 근거 확인을 묻지 않는다. 지금 대상과 같으면 고친 값이 아니다. */
 function addedLabels(review: Review, extraction: Extraction, workspace: JsonWorkspace, created: number[]): TargetLabelReview[] {
   if (!created.length) return review.labels
   const fresh = labelReviews(extraction, workspace)
-  return [...review.labels, ...created.map(target => ({ ...fresh[target], cells: fresh[target].cells.map(cell => cell.field === 'label' ? editCell(cell, extraction.sheet.targets[target].label) : cell) }))]
+  return [...review.labels, ...created.map(target => ({ ...fresh[target], cells: fresh[target].cells.map(cell => cell.field === 'label' && cell.state !== 'same' ? editCell(cell, extraction.sheet.targets[target].label) : cell) }))]
+}
+/** 직접 이은 줄의 지금 칸 키와 검토 칸 순번 */
+function linkedCells(extraction: Extraction, rows: RowReview[]) {
+  return new Map(rows.flatMap((row, at) => manualType(extraction, at) ? row.targets.flatMap(target => target.existing ? [[target.existing, target.cell] as const] : []) : []))
+}
+/**
+ * 이은 주택형(index)의 칸이 다른 칸과 함께 쓰던 지금 수와 임대조건을 공급표에 옮긴다. 대상 하나만의 수와 금액은 칸 검토가 지금 값으로 유지하지만,
+ * 함께 쓰는 수는 칸에 없어 옮기지 않으면 사라지고, 함께 쓰는 임대조건은 나누면 서버가 관리자가 고친 금액으로 알아보지 못한다.
+ * 함께 쓰는 칸이 모두 직접 이은 줄에 있을 때만 옮긴다. PDF가 읽은 주택형의 수는 PDF를 따르므로 섞지 않고, 옮기지 못한 수는 저장할 때 묻는다(requireSharedCounts).
+ * 먼저 이은 줄에서 운영자가 이미 수를 정한 칸이 있으면 두 번 세지 않게 옮기지 않는다. 옮기는 묶음의 칸에 대상만의 수도 있으면 표가 두 수를 모두 보이도록 함께 옮긴다.
+ */
+function withCurrentShared(extraction: Extraction, workspace: JsonWorkspace, index: number, existing: SheetHousingType, review: Review): Extraction {
+  const { sheet } = extraction, current = workspace.supply.sheet
+  const own = new Map(sheet.cells.flatMap((cell, n) => {
+    const match = cell.housingType === index ? sameTargetCell(current, existing.key, sheet.targets[cell.target], sheet.targets) : null
+    return match ? [[match.key, n] as const] : []
+  }))
+  const linked = new Map([...linkedCells(extraction, review.rows), ...own])
+  const moved = ({ members }: { members: string[] }) => members.length > 1 && members.every(member => linked.has(member)) && members.some(member => own.has(member))
+  const at = (members: string[]) => members.map(member => linked.get(member)!).sort((a, b) => a - b)
+  const shared = current.quotas.filter(quota => moved(quota) && !quota.members.some(member => answeredCount(review, linked.get(member)!, quota.kind)))
+  const single = current.quotas.filter(quota => quota.members.length === 1 && shared.some(item => item.kind === quota.kind && item.members.includes(quota.members[0]))
+    && !sheet.quotas.some(item => item.kind === quota.kind && item.members.length === 1 && item.members[0] === linked.get(quota.members[0])))
+  return { ...extraction, sheet: { ...sheet,
+    quotas: [...sheet.quotas, ...[...shared, ...single].map(({ kind, count, members }) => ({ kind, count, members: at(members) }))],
+    leaseTerms: [...sheet.leaseTerms, ...current.leaseTerms.filter(moved).map(({ rentalDeposit, monthlyRent, convertedDeposit, members }) => ({ rentalDeposit, monthlyRent, convertedDeposit, members: at(members) }))] } }
+}
+/** 운영자가 이 칸의 수를 정했는지. 칸에 직접 적었거나, 다시 묶었거나, 이 칸이 든 함께 쓰는 수에 답했으면 정한 것이다. */
+function answeredCount(review: Review, cell: number, kind: QuotaKind) {
+  return review.rows.some(row => row.targets.some(target => target.cell === cell && target.cells.some(item => countKind(item.field) === kind && item.mode === 'manual')))
+    || Boolean(review.regrouped?.some(edit => edit.kind === kind && edit.members.includes(cell)))
+    || review.shared.some(entry => { const quota = review.extraction.sheet.quotas[entry.quota]; return entry.cell.reviewed && quota.kind === kind && quota.members.includes(cell) })
+}
+/**
+ * 이은 주택형이 이어지지 않은 주택형과 함께 쓰던 수는 이 주택형 몫을 알 수 없어 옮기지 못한다. 조용히 비우지 않고, 운영자가 그 칸의 수를 적거나
+ * 다시 묶을 때까지 저장을 막는다.
+ */
+function requireSharedCounts(review: Review, workspace: JsonWorkspace) {
+  const linked = linkedCells(review.extraction, review.rows)
+  for (const quota of workspace.supply.sheet.quotas) {
+    if (quota.members.length < 2) continue
+    const members = quota.members.flatMap(member => linked.get(member) ?? [])
+    if (members.length === quota.members.length && review.extraction.sheet.quotas.some(item => item.kind === quota.kind && item.members.length === members.length && members.every(member => item.members.includes(member)))) continue
+    for (const [index, row] of review.rows.entries()) for (const [at, entry] of row.targets.entries()) {
+      if (!members.includes(entry.cell) || !shownTarget(review, entry) || answeredCount(review, entry.cell, quota.kind)) continue
+      const kind = quota.kind === 'WINNER' ? '모집' : '예비'
+      throw new ReviewError(`${rowName(review, index)}: 다른 주택형과 함께 쓰던 ${kind} ${quota.count}세대 중 이 주택형 몫을 알 수 없습니다. ${kind} 수를 적거나 함께 모집하는 대상을 묶으세요.`, `target:${index}:${at}`)
+    }
+  }
+}
+/** 칸이나 함께 쓰는 수가 늘어난 추출로 함께 쓰는 수 검토를 다시 만들고 이미 고른 값은 이어 간다. */
+function refreshedShared(review: Review, extraction: Extraction, workspace: JsonWorkspace, rows: RowReview[]): SharedReview[] {
+  return sharedReviews(extraction, workspace, rows).map(entry => {
+    const previous = review.shared.find(item => item.quota === entry.quota)
+    return previous ? { ...entry, cell: preserveCellChoice(entry.cell, previous.cell) } : entry
+  })
 }
 /**
  * 공고문에 없는 주택형을 직접 더한다. 칸 순번으로 이어진 검토 구조(주택형·칸·공급대상)를 그대로 쓰도록 추출 공급표 끝에 붙이고,
  * 그 주택형의 검토 줄과(새 대상이면) 공급대상 검토, (새 단지면) 단지 검토를 만든다. 이름·면적·새 대상 이름은 운영자가 적은 값이라
  * 직접 입력으로 두어 근거 확인을 묻지 않는다. 공급대상은 고른 만큼 칸을 만들고 모집·금액은 표에서 적는다.
+ * 지금 주택형과 짝지으면 지금 공급대상·모집 수·금액을 그대로 가져와, 이은 것만으로 값이 지워지지 않게 한다.
  */
 export function addHousingType(review: Review, workspace: JsonWorkspace, housing: HousingCandidates, added: AddedHousingType): Review {
   const sheet = review.extraction.sheet, index = sheet.housingTypes.length, complexName = added.complexName?.trim() || null
   const typed: Extraction = { ...review.extraction, sheet: { ...sheet,
     housingTypes: [...sheet.housingTypes, { key: `${manualPrefix}t${index}`, complexName, name: added.name.trim(), exclusiveArea: added.exclusiveArea, commonArea: null, supplyArea: null,
       givenSupplyArea: null, constructedHouseholdCount: null, expectedMoveInMonth: null, houseTypes: [] }] } }
-  const { extraction, created } = withAddedCells(typed, index, added.targets, labelName(review))
   // 추출에서 빠진 주택형을 다시 넣는 경우가 많아, 운영자가 고른 지금 주택형이나 같은 단지·이름의 지금 주택형이 아직 짝이 없으면 그 주택형으로 짝짓는다.
   // 이름으로 짝짓는 규칙은 초안을 다시 열 때(rebaseReview → createReview)와 같아 다시 열어도 같은 주택형을 고친다.
   const matched = added.existing !== undefined ? workspace.supply.sheet.housingTypes.find(type => type.key === added.existing) ?? null
-    : matchExisting(extraction, workspace, review.resolutions)[index]
+    : matchExisting(typed, workspace, review.resolutions)[index]
   const existing = matched && !review.rows.some(row => row.existing?.key === matched.key) ? matched : null
+  const currentTargets = existing ? cellsOf(workspace.supply.sheet, existing.key).flatMap(cell => workspace.supply.sheet.targets.find(target => target.key === cell.target) ?? []) : []
+  const { extraction: celled, created } = withAddedCells(typed, index, added.targets, labelName(review), { targets: currentTargets, current: workspace.supply.sheet.targets, conditionOf: labelCondition(review) })
+  const extraction = existing ? withCurrentShared(celled, workspace, index, existing, review) : celled
   const key = complexKey(complexName)
   // 새 단지는 고른 지금 주택형이 있으면 그 주택형의 단지 연결을 이어 받는다.
   const complexes = review.complexes[key] ? review.complexes
@@ -537,7 +616,8 @@ export function addHousingType(review: Review, workspace: JsonWorkspace, housing
   const typedCell = (cell: Cell) => cell.field === 'name' ? editCell(cell, added.name.trim()) : cell.field === 'exclusiveArea' && added.exclusiveArea !== null ? editCell(cell, String(added.exclusiveArea)) : cell
   // 그대로 두기로 고른 지금 주택형과 짝지으면 그 선택은 더한 줄이 대신한다. 남겨 두면 더한 줄을 뺄 때 고른 것과 반대로 지워진다.
   const keepTypes = existing ? review.keepTypes?.filter(key => key !== existing.key) : review.keepTypes
-  return { ...next, keepTypes, rows: [...review.rows, { ...row, cells: row.cells.map(typedCell) }], labels: addedLabels(review, extraction, workspace, created) }
+  const rows = [...review.rows, { ...row, cells: row.cells.map(typedCell) }]
+  return { ...next, keepTypes, rows, shared: refreshedShared(review, extraction, workspace, rows), labels: addedLabels(review, extraction, workspace, created) }
 }
 /**
  * 이미 있는 주택형 줄(index)에 공급대상 칸을 더한다. 이 줄에서 고친 값은 그대로 두고 새 칸의 검토만 붙인다. 모집·금액은 표에서 적는다.
@@ -558,11 +638,7 @@ export function addTargets(review: Review, workspace: JsonWorkspace, index: numb
   const current = review.rows[index], fresh = rowReview(extraction, index, workspace, current.existing, current.candidates)
   const added = fresh.targets.filter(target => target.cell >= before)
   const rows = review.rows.map((row, at) => at === index ? { ...row, targets: [...row.targets, ...added] } : row)
-  const shared = sharedReviews(extraction, workspace, rows).map(entry => {
-    const previous = review.shared.find(item => item.quota === entry.quota)
-    return previous ? { ...entry, cell: preserveCellChoice(entry.cell, previous.cell) } : entry
-  })
-  return { ...review, extraction, rows, shared, labels: addedLabels(review, extraction, workspace, created) }
+  return { ...review, extraction, rows, shared: refreshedShared(review, extraction, workspace, rows), labels: addedLabels(review, extraction, workspace, created) }
 }
 /**
  * 단지를 정한 뒤 그 단지의 주택형 검토에 주택타입 후보를 넣는다. 연결 주택타입 칸은 단지가 바뀌면 지금 선택을 버린다.
@@ -1354,6 +1430,7 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
   //    이 PDF 단지에서 PDF에 없는 지금 주택형 중 그대로 두기로 고른 주택형도 같이 옮긴다.
   sheet = withKeptTypes(sheet, current, [...others.filter(group => !group.remove).flatMap(group => group.types), ...keptMissingTypes(review, workspace)],
     Math.min(...current.housingTypes.filter(type => !outside.has(type.key)).map(type => type.displayOrder)))
+  requireSharedCounts(review, workspace)
   // 9. 같은 단지에 이름이 같은 주택형 줄은 한 주택형으로 합친다. 서버는 한 단지에 주택형(신청형) 이름 하나만 받는다.
   sheet = mergedSameNameTypes(sheet, review)
   // 10. 어느 칸도 쓰지 않는 공급대상은 뺀다.
@@ -1459,7 +1536,7 @@ function withCellLeases(sheet: SupplySheet, edits: Map<string, Partial<Record<Le
 /**
  * 지금 공급표의 주택형(kept)을 칸·묶음·임대조건과 함께 sheet에 더한다. 옮기는 칸은 지금 공급대상에 두어 서버가 같은 칸으로 짝짓게 한다.
  * PDF가 그 대상의 표기를 바꿨으면 지금 대상을 저장된 순서 그대로 따로 보낸다(1단계가 표기가 다른 PDF 대상에 새 키를 주므로 키가 겹치지 않는다).
- * 묶음·임대조건은 멤버가 모두 옮기는 칸일 때만 옮긴다. 이 PDF 단지 칸과 함께 묶인 수는 어느 쪽 몫인지 몰라 저장을 막는다.
+ * 함께 쓰는 수는 멤버가 모두 옮기는 칸일 때만 옮긴다. 이 PDF 단지 칸과 함께 묶인 수는 어느 쪽 몫인지 몰라 저장을 막는다. 임대조건은 칸마다 같은 금액이라 옮기는 칸만 나눠 옮긴다.
  * 순서는 지금 공급표에서 이 PDF 단지의 첫 주택형(first, 없으면 Infinity)보다 앞에 있던 주택형은 PDF 주택형 앞에, 나머지는 뒤에 둔다.
  */
 function withKeptTypes(sheet: SupplySheet, current: SupplySheet, kept: SheetHousingType[], first: number): SupplySheet {
@@ -1473,18 +1550,19 @@ function withKeptTypes(sheet: SupplySheet, current: SupplySheet, kept: SheetHous
     if (!target) { target = saved; targets.push(target) }
     targetOf.set(cell.target, target.key)
   }
-  const within = <T extends { members: string[] }>(items: T[]) => items.flatMap(item => {
+  const quotas = current.quotas.flatMap(item => {
     const members = item.members.filter(member => cellKeys.has(member))
     if (members.length && members.length < item.members.length) {
       const name = kept.find(type => cells.some(cell => cell.housingType === type.key && members.includes(cell.key)))?.complexName || '그대로 둘 단지'
-      throw new ReviewError(`${name}의 수가 다른 단지와 함께 묶여 있어 그대로 둘 수 없습니다. 이 PDF에 없는 단지 안내에서 그 단지를 지우기로 고르세요.`, 'notices')
+      throw new ReviewError(`${name}의 수가 다른 단지와 함께 묶여 있어 그대로 둘 수 없습니다. 함께 모집하는 주택형을 모두 잇거나, 이 PDF에 없는 단지 안내에서 그 단지를 지우기로 고르세요.`, 'notices')
     }
     return members.length ? [item] : []
   })
+  const leaseTerms = current.leaseTerms.map(lease => ({ ...lease, members: lease.members.filter(member => cellKeys.has(member)) })).filter(lease => lease.members.length)
   const housingTypes = [...kept.filter(type => type.displayOrder < first), ...sheet.housingTypes, ...kept.filter(type => type.displayOrder >= first)]
     .map((type, displayOrder) => ({ ...type, displayOrder }))
   return { housingTypes, targets, cells: [...sheet.cells, ...cells.map(cell => ({ ...cell, target: targetOf.get(cell.target)! }))],
-    quotas: [...sheet.quotas, ...within(current.quotas)], leaseTerms: [...sheet.leaseTerms, ...within(current.leaseTerms)] }
+    quotas: [...sheet.quotas, ...quotas], leaseTerms: [...sheet.leaseTerms, ...leaseTerms] }
 }
 /** 미확정 공고를 보정과 함께 공개할 때 정하는 공급·모집 유형. 미확정 공고는 보정을 적용하면 곧바로 공개한다. */
 export type ReleaseChoice = { rentalType: string; recruitmentType: string }

@@ -638,6 +638,23 @@ it('단지 추가에서 공급표에 빠진 지금 공급정보 주택형을 여
   expect(latest().rows.length).toBe(review.rows.length + 2)
 })
 
+it('지금 공급대상이 있는 주택형을 이으면 공급대상을 다시 묻지 않고 지금 대상과 금액을 그대로 가져온다', () => {
+  const found = daegu(), current = found.workspace.supply.sheet
+  const type = { ...current.housingTypes[0], key: 'row:9000', id: 9000, announcementComplexId: null, complexName: '양산물금2 H-1BL', housingComplexId: 900, housingComplexName: '양산물금2 H-1BL', housingTypeId: null, name: '36A', exclusiveArea: 36, displayOrder: 100 }
+  const sheet = { ...current, housingTypes: [...current.housingTypes, type], targets: [...current.targets, { key: 'target:9000', id: 9000, label: '신혼부부·한부모가족', applicationCondition: '', groups: [], displayOrder: 100 }],
+    cells: [...current.cells, { key: 'cell:9000', id: 9000, housingType: 'row:9000', target: 'target:9000', displayOrder: 0 }],
+    leaseTerms: [...current.leaseTerms, { key: 'lease:9000', id: 9000, rentalDeposit: '59200000', monthlyRent: '298960', convertedDeposit: '35000000', members: ['cell:9000'], adminModified: false }] }
+  const { saved } = renderSupply({ ...found, workspace: { ...found.workspace, supply: { ...found.workspace.supply, sheet } } })
+  fireEvent.click(screen.getByRole('button', { name: '단지 추가' }))
+  const form = within(screen.getByRole('group', { name: '단지 추가' }))
+  expect(form.getByRole('group', { name: '공급대상' })).toBeInTheDocument()
+  fireEvent.click(form.getByRole('checkbox', { name: '양산물금2 H-1BL · 36A · 전용 36㎡' }))
+  expect(form.queryByRole('group', { name: '공급대상' })).not.toBeInTheDocument()
+  fireEvent.click(form.getByRole('button', { name: '주택형 1개 추가' }))
+  expect(saved().cells.filter(cell => cell.housingType === 'row:9000').map(cell => cell.key)).toEqual(['cell:9000'])
+  expect(saved().leaseTerms.find(lease => lease.members.includes('cell:9000'))).toMatchObject({ rentalDeposit: '59200000', monthlyRent: '298960', convertedDeposit: '35000000' })
+})
+
 it('단지 추가 중 공고문 이름으로 후보를 비교하고 고른 단지에 새 주택형을 연결한다', async ({ onTestFinished }) => {
   onTestFinished(() => { vi.restoreAllMocks() })
   const api = await import('../management/api')
