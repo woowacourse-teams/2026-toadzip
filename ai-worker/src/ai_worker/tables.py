@@ -42,7 +42,7 @@ _AREA_FIELDS = ("exclusiveArea", "commonArea", "supplyArea")
 # 모집 열이 없는 표의 '공급 호수' 열(학익 SK VIEW 재개발임대: 주택유형 | 주택형 | 공급 호수 | 호별 주택면적). 상위 머리글로
 # 아래 줄마다 다시 이어 붙고(공급호수공급호수) 데이터 줄 숫자가 뒤에 붙어 읽힌다. 우선·일반 하위 열이나 당첨자·예비자 하위 열이
 # 붙은 머리글은 아니다.
-_SUPPLY_COUNT_HEADER = re.compile(r"(?:금회)?(?:공급(?:호수|세대수))+[\d,]*")
+_SUPPLY_COUNT_HEADER = re.compile(r"(?:금회)?공급(?:호수|세대수)(?:공급(?:호수|세대수)|[\d,])*")
 # 주택형 칸 하나에 세부 타입을 묶고(26B/C) 면적 칸마다 그 순서대로 값을 적은 칸(26.70/ 26.71)의 구분
 _SLASH = re.compile(r"\s*/\s*")
 # 전환가능 보증금 한도액 칸은 증액(+)·감액(-) 한도를 한 칸에 함께 적거나("(+) 5,000,000 (-) 26,000,000") 위아래 줄로 나누고,
@@ -157,7 +157,7 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
     fields = {
         # 리츠·통합공공임대 공급표는 단지명 대신 첫 열을 '블록'(동탄2 A40BL)이나 '단지'·'지구'로 둔다.
         # 영구임대 임대조건표는 '모집 단지'로 둔다(전주 평화). 이 열을 읽지 못하면 공급행의 단지명을 원문에서 확인하지 못한다.
-        "complexName": lambda header: bool(re.search(r"단지명|^(?:모집\s*)?(?:블록|단지|지구)(?!.*(?:면적|형|호수))", header)),
+        "complexName": lambda header: bool(re.search(r"단지명|^(?:모집\s*)?(?:블록|단지|지구)(?!.*(?:면적|형|호수|규모))", header)),
         "housingType": lambda header: bool(re.search(r"청약구분|주택형|공급유형", header)),
         # 공고의 주택형(신청형, 059.9000A)을 나눈 단지 주택타입(59A·59A1) 열
         "houseType": lambda header: bool(re.search(r"주택타입", header)),
@@ -195,8 +195,9 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
         "address": lambda header: bool(re.search(r"소재지|건설위치|단지주소|단지위치|사업위치|공급위치|^위치$", header)
             and not re.search(r"접수|문의|견본|홍보|모델", header)),
         "parkingCount": lambda header: bool(re.search(r"주차대수|주차호수", header)),
+        # 장기전세 공급표는 보증금을 '전세금액 > 계·계약금·잔금'으로 적는다(SH 제52차 장기전세). 상위 머리글과 같은 열인 '계'가 전체 금액이다.
         "rentalDeposit": lambda header: bool(
-            re.search(r"임대보증금", header) and not re.search(r"전환|증액|최소|최대", header)
+            re.search(r"임대보증금|^전세금", header) and not re.search(r"전환|증액|최소|최대", header)
         ),
         "monthlyRent": lambda header: bool(
             re.search(r"월임대료", header) and not re.search(r"전환|증액|최소|최대", header)
@@ -215,6 +216,12 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
         # 주택형 열을 "공급형별(㎡)"로만 적은 표가 있다. "공급형"은 다른 머리글에도 섞여 다른 주택형 열이 없을 때만 본다.
         if name == "housingType" and not indexes:
             indexes = _matching_columns(normalized_headers, lambda header: bool(_HOUSING_TYPE_FALLBACK.match(header)))
+            indexes = indexes or _application_type_columns(rows, normalized_headers)
+        if name == "exclusiveArea" and len(indexes) == 2:
+            type_number = _type_number_column(rows, normalized_headers, indexes)
+            if type_number is not None:
+                columns.setdefault("housingType", type_number)
+                indexes = [column for column in indexes if column != type_number]
         if name == "convertedDeposit" and len(indexes) > 1:
             indexes = _conversion_limit_columns(rows, normalized_headers, indexes)
         # 후보가 하나면 전세형 조건만 적은 표라도 그 열이 임대조건이라 거르지 않는다.
@@ -222,6 +229,11 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
             indexes = _standard_rent_columns(normalized_headers, indexes)
         if len(indexes) == 1:
             columns[name] = indexes[0]
+    # 면적 열 하나에 형 번호만 적은 표(SH 영구임대: 전용 면적 25·33)는 그 형 번호가 주택형이다.
+    # 지난 공고의 당락점수를 참고로 적은 표는 이번 공급표가 아니다.
+    if "housingType" not in columns and "exclusiveArea" in columns and not any("당락" in header for header in normalized_headers) \
+            and _holds_type_numbers(rows, columns["exclusiveArea"], "전용"):
+        columns["housingType"] = columns["exclusiveArea"]
     # 모집수를 읽을 다른 수량 열이 없을 때만 '공급 호수' 열이 이번 공고 모집수다. 건설호수·대기 중인 예비자수는 모집수가 아니다.
     if not {"totalSupplyHouseholdCount", "supplyHouseholdCount", "reserveCount", "priorityCount", "generalCount"} & columns.keys():
         indexes = _matching_columns(normalized_headers, lambda header: bool(_SUPPLY_COUNT_HEADER.fullmatch(header)))
@@ -254,6 +266,33 @@ def _table_field_columns(rows: list[list[str | None]], row_index: int | None = N
     if house_type is not None:
         columns["houseType"] = house_type
     return columns
+
+
+def _application_type_columns(rows: list[list[str | None]], headers: list[str]) -> list[int]:
+    """주택형을 '신청 유형(㎡)' 열에 형 번호로 적은 표(SH 재개발임대·국민임대: 29·39)의 그 열. '신청 유형'은 신청자 구분에도 쓰는
+    말이라 머리글 아래 값이 모두 형 번호일 때만 본다."""
+    return [column for column in _matching_columns(headers, lambda header: header.startswith("신청유형"))
+            if _holds_type_numbers(rows, column, "신청유형")]
+
+
+def _holds_type_numbers(rows: list[list[str | None]], column: int, header: str) -> bool:
+    """header로 시작하는 머리글 칸을 뺀 그 열의 값이 모두 형 번호(29·59A)인지."""
+    written = [cell.strip() for row in rows if (cell := _cell(row, column)) and cell.strip()]
+    values = [cell for cell in written if not _compact(cell).startswith(header)]
+    return bool(values) and all(_HOUSE_TYPE_CODE.fullmatch(cell) for cell in values)
+
+
+def _type_number_column(rows: list[list[str | None]], headers: list[str], indexes: list[int]) -> int | None:
+    """전용면적 후보 두 열 가운데 형 번호 열. SH 공급표는 주택형 열 없이 '전용 면적(㎡)' 열에 형 번호(49)를, '세대당 계약면적 >
+    주거 전용' 열에 실제 면적(49.45)을 적는다. 머리글로는 둘 다 전용면적이라, 면적이 적힌 줄마다 앞 열이 형 번호일 때만 나눈다."""
+    named = [column for column in indexes if not re.search(r"계약면적", headers[column])]
+    if len(named) != 1:
+        return None
+    area = next(column for column in indexes if column != named[0])
+    cells = [_cell(row, named[0]) for row in rows if _LONE_AREA.fullmatch((_cell(row, area) or "").strip())]
+    # 형 번호 칸은 아래 줄까지 병합될 수 있다(일반·주거약자 두 줄이 84 한 칸을 함께 쓴다).
+    written = [cell.strip() for cell in cells if cell is not None]
+    return named[0] if written and all(_HOUSE_TYPE_CODE.fullmatch(cell) for cell in written) else None
 
 
 def _house_type_code_column(rows: list[list[str | None]], columns: dict[str, int]) -> int | None:

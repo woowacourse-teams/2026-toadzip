@@ -699,3 +699,102 @@ def test_first_column_under_a_header_that_does_not_name_a_complex_gives_no_compl
     brackets = [["구간", "임대보증금", "월임대료"], ["1구간", "10,000,000", "100,000"], ["2구간", "20,000,000", "200,000"]]
     found = found_on_page(monkeypatch, income, steps, brackets)
     assert len(found.supply_tables) == 3 and found.complex_candidates == []
+
+
+# SH 제52차 장기전세주택 공고의 공급표 모양. '전용 면적' 열에는 형 번호(49)를, '세대당 계약면적 > 주거 전용' 열에 실제 면적을 적고
+# 보증금은 '전세금액 > 계'(천원)다.
+_JEONSE_HEADER = [
+    ["자치구", "단지명", "전용 면적\n(㎡)", "유형", "공급\n호수", "전세금액(천원)", None, None, "세대 당 계약면적(㎡)", None, None, None],
+    [None, None, None, None, None, "계", "계약금\n(계약시)\n10%", "잔금\n(입주시)\n90%", "주거\n전용", "주거\n공용", "기타\n공용", "합계"],
+]
+_JEONSE_ROWS = [
+    ["", "계", "", "", "240", "", "", "", "", "", "", ""],
+    ["강서구", "마곡 16단지", "51", "일반", "60", "426,660", "42,666", "383,994", "51.30", "22.63", "45.05", "118.98"],
+    [None, None, "59", "일반", "134", "483,600", "48,360", "435,240", "59.55", "25.91", "52.29", "137.75"],
+    [None, None, None, "주거약자", "12", "483,600", "48,360", "435,240", "59.55", "25.91", "52.29", "137.75"],
+]
+
+
+def test_jeonse_supply_table_reads_type_number_area_and_deposit_from_their_own_columns():
+    rows = _JEONSE_HEADER + _JEONSE_ROWS
+
+    values = [tables._table_row_field_values(rows, index) for index in (3, 4, 5)]
+
+    assert [row.get("housingType") for row in values] == ["51", "59", None]
+    assert [row["exclusiveArea"] for row in values] == ["51.30", "59.55", "59.55"]
+    assert [row["commonArea"] for row in values] == ["22.63", "25.91", "25.91"]
+    # 계약금·잔금이 아니라 전세금 전체이고 단위는 머리글의 천원이다.
+    assert [row["rentalDeposit"] for row in values] == ["426,660", "483,600", "483,600"]
+    assert {row["rentalDepositUnit"] for row in values} == {"천원"}
+    # 앞의 데이터 줄 숫자가 머리글 뒤에 이어 붙어도 공급호수 열을 놓치지 않는다.
+    assert [row["totalSupplyHouseholdCount"] for row in values] == ["60", "134", "12"]
+
+
+def test_two_exclusive_area_columns_with_decimal_areas_are_not_split_into_a_type_number():
+    rows = [row[:2] + [area] + row[3:] for row, area in zip(_JEONSE_HEADER + _JEONSE_ROWS,
+                                                         ["전용 면적", None, "", "51.30", "59.55", None])]
+
+    columns = tables._table_field_columns(rows)
+
+    assert "housingType" not in columns and "exclusiveArea" not in columns
+
+
+def test_a_housing_type_column_is_kept_beside_a_type_number_column():
+    rows = [["주택형", *row[1:]] if index == 0 else [f"{51 + index}A", *row[1:]] for index, row in
+            enumerate(_JEONSE_HEADER + _JEONSE_ROWS)]
+
+    columns = tables._table_field_columns(rows)
+
+    assert (columns["housingType"], columns["exclusiveArea"]) == (0, 8)
+
+
+@pytest.mark.parametrize("winner, value, added", [("-", 4, True), ("-", 0, False), ("3", 7, True), ("3", 3, False)])
+def test_total_that_adds_reserve_is_recognized_even_when_the_winner_cell_is_a_dash(winner, value, added):
+    assert source_check.adds_reserve(value, {"supplyHouseholdCount": winner, "reserveCount": "4"}) is added
+
+
+def test_application_type_column_holding_only_type_numbers_is_the_housing_type():
+    rows = [["자치구", "연번", "단지명", "신청 유형\n(㎡)", "모집세대수", "주거 전용"],
+            ["", "", "합 계", "", "3,821", ""],
+            ["강동구", "1", "천호동아코아", "29", "7", "29.25"],
+            [None, "2", "천호삼성", "32", "4", "32.10"]]
+
+    assert tables._table_row_field_values(rows, 2)["housingType"] == "29"
+    assert tables._table_row_field_values(rows, 3)["housingType"] == "32"
+
+
+def test_application_type_column_naming_applicants_is_not_the_housing_type():
+    rows = [["단지명", "신청 유형", "보증금"], ["천호동아코아", "일반", "1,000"], ["천호삼성", "29", "1,000"]]
+
+    assert "housingType" not in tables._table_field_columns(rows)
+
+
+# SH 영구임대 예비입주자 모집 공고: 전용 면적 열에 형 번호만 있고, 금액은 신청자 묶음마다 나뉜다.
+_PERMANENT_RENTAL = [
+    ["구별", "단지명", "단지\n규모\n(호)", "전용\n면적\n(㎡)", "예비입주자 모집호수", "임대가격(원)", None, None, None],
+    [None, None, None, None, None, "생계·의료급여 수급자 등", None, "일반 등", None],
+    [None, None, None, None, None, "임대보증금", "월임대료", "임대보증금", "월임대료"],
+    ["강남", "대치1", "1,623", "25", "155", "1,700,000", "41,900", "5,120,000", "70,700"],
+]
+
+
+def test_table_with_only_type_numbers_in_its_area_column_reads_them_as_the_housing_type_beside_the_complex_size():
+    values = tables._table_row_field_values(_PERMANENT_RENTAL, 3)
+
+    assert (values["complexName"], values["housingType"], values["exclusiveArea"]) == ("대치1", "25", "25")
+
+
+def test_reference_table_of_past_cutoff_scores_has_no_housing_type():
+    rows = [["단지명", "전용면적\n(㎡)", "모집호수", "당락점수"], ["성산", "25", "50", "86"], [None, "32", "100", "86"]]
+
+    assert "housingType" not in tables._table_field_columns(rows)
+
+
+@pytest.mark.parametrize("condition, deposit", [
+    ("생계·의료급여 수급자 등", "1,700,000"), ("일반 등", "5,120,000"), ("고령, 일반 등", "5,120,000"), (None, None)])
+def test_amounts_split_by_applicant_group_are_found_by_the_application_condition(condition, deposit):
+    groups = {"row": tables._row_target_group_values(_PERMANENT_RENTAL, 3)}
+
+    cells = source_check.target_cells("무장애 고령자", "row", {"row": {}}, groups, condition)
+
+    assert cells.get("rentalDeposit") == deposit

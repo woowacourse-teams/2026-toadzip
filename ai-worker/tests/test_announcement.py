@@ -100,14 +100,13 @@ def test_result_has_contract_keys_and_original_page_numbers():
         key: value for key, value in EXTRACTION["data"].items() if key != "supplyRows"}
     # 대상 구분이 없는 주택형은 '전체' 칸 하나다.
     sheet = tree["data"]["supplySheet"]
-    assert [(item["key"], item["name"]) for item in sheet["housingTypes"]] == [("h0", None)]
+    assert [(item["key"], item["name"]) for item in sheet["housingTypes"]] == [("h0", "16A")]
     assert sheet["cells"] == [{"housingType": "h0", "target": "t0"}]
     assert sheet["targets"] == [{"key": "t0", "label": "전체", "applicationCondition": None, "groups": []}]
-    assert sheet["quotas"] == []
     assert tree["data"]["eligibility"] == EMPTY_ELIGIBILITY_DATA
-    # 인식된 원문 표 행은 남지만, 모델 값이 해당 열과 일치하지 않아 미확인으로 둔다.
+    # 인식된 원문 표 행은 남지만, 모델 값이 해당 열과 일치하지 않아 값은 두고 미확인으로 남긴다.
     assert sheet["evidence"] and sheet["evidence"][0]["page"] == 3
-    assert {item["path"] for item in sheet["unresolvedFields"]} >= {"housingTypes[0].name", "cells[0].winner"}
+    assert {item["path"] for item in sheet["unresolvedFields"]} >= {"housingTypes[0].name", "quotas[0].count"}
     # 공급정보는 공급표로만 나간다. 공급행 결과와 그 경로를 가리키던 항목은 결과에 없다.
     assert "supplyRows" not in tree["data"] and "sharedCounts" not in tree
     assert not [item for item in tree["evidence"] + tree["data"]["unresolvedFields"] + tree["notApplicable"]
@@ -152,8 +151,8 @@ def test_pdf_rows_stand_on_their_own_when_the_table_has_a_row_per_housing_type()
     result = AnnouncementPdfExtractor(model).extract(job(pdf(COVER, SUPPLY, RENT)))
 
     sheet = supply_sheet(result)
-    assert [item["name"] for item in sheet["housingTypes"]] == [None] * 3
-    assert sheet["quotas"] == []
+    assert [item["name"] for item in sheet["housingTypes"]] == ["051.9800A", "059.9100A", "059.9300B"]
+    assert [quota["count"] for quota in sheet["quotas"]] == [200, 25, 15]
     assert any("같은 의미의 원문 표 열에서 확인되지 않음" in item["reason"] for item in sheet["unresolvedFields"])
 
 
@@ -183,8 +182,8 @@ def test_shared_count_for_several_types_stays_one_row_without_warning():
 
     [housing_type] = supply_sheet(result)["housingTypes"]
     assert len(housing_type["houseTypes"]) == 2
-    assert supply_sheet(result)["quotas"] == []
-    assert "cells[0].winner" in unresolved(result)
+    assert [quota["count"] for quota in supply_sheet(result)["quotas"]] == [240]
+    assert "quotas[0].count" in unresolved(result)
 
 
 def test_whole_document_is_sent_with_warning_when_tables_are_not_found():
@@ -491,9 +490,9 @@ def test_one_pdf_row_written_twice_by_the_model_comes_out_once(monkeypatch):
     sheet = supply_sheet(result)
     [housing_type] = sheet["housingTypes"]
     assert (housing_type["name"], housing_type["exclusiveArea"]) == ("26", 26.37)
-    # 이 공급표에는 공급대상 열이 없어 대상 이름은 미확인(빈 표기)이고, 같은 칸에 든 두 항목은 칸 하나다.
-    assert [(item["label"], item["applicationCondition"]) for item in sheet["targets"]] == [("", None)]
-    assert len(sheet["cells"]) == 1 and "targets[0].label" in unresolved(result)
+    # 이 공급표에는 공급대상 열이 없어 대상 이름은 미확인이고, 모델이 다르게 적은 두 이름은 다른 대상이다.
+    assert [(item["label"], item["applicationCondition"]) for item in sheet["targets"]] == [("가군", None), ("나군", None)]
+    assert len(sheet["cells"]) == 2 and {"targets[0].label", "targets[1].label"} <= unresolved(result)
 
 
 
@@ -762,8 +761,8 @@ SOURCE_CHECKED_TREE = {
 SOURCE_CHECKED_WARNINGS = ['공급표·임대조건표 쪽을 찾지 못해 전체 1쪽을 보냈습니다.',
  'announcement.name: 첨부한 쪽 범위를 벗어난 근거 쪽 번호(99)',
  'complexes[0].address: 표·본문 단계의 값이 달라 미확인으로 남김',
- '이름을 확인하지 못한 주택형: 응답의 원문 표 행 ID가 입력 표와 일치하지 않음',
- '이름을 확인하지 못한 주택형 표기를 확인하지 못한 공급대상: 응답의 원문 표 행 ID가 입력 표와 일치하지 않음',
+ 'Test 26A(원본 1쪽 표 1의 9행): 응답의 원문 표 행 ID가 입력 표와 일치하지 않음',
+ 'Test 26A(원본 1쪽 표 1의 9행) 청년: 응답의 원문 표 행 ID가 입력 표와 일치하지 않음',
  'announcement.name: 첨부한 쪽 범위를 벗어난 근거 쪽 번호(99)']
 
 
@@ -791,23 +790,26 @@ def test_source_check_findings_reach_the_result_once():
     assert tree["data"]["unresolvedFields"] == [
         item for item in SOURCE_CHECKED_TREE["data"]["unresolvedFields"] if not item["path"].startswith("supplyRows")]
     assert tree["evidence"] == [item for item in SOURCE_CHECKED_TREE["evidence"] if not item["path"].startswith("supplyRows")]
-    # 행 ID가 입력 표에 없는 주택형은 값을 모두 비운다. 다른 주택형의 대상 모집수는 모델이 빠뜨려 이 주택형만 가리키는
-    # 원문 행의 모집호수 칸에서 읽고, 모델이 낸 주택형 모집수(99)는 원문과 달라 비운다.
-    assert [(item["complexName"], item["name"]) for item in sheet["housingTypes"]] == [("", None), ("Test", "26A")]
-    assert readable(sheet) == {"cells": ["None/", "26A/청년"], "quotas": [("WINNER", 20, ["26A/청년"])], "leaseTerms": []}
+    # 행 ID가 입력 표에 없는 주택형은 값을 그대로 두고 모두 미확인으로 남긴다. 다른 주택형의 대상 모집수는 모델이 빠뜨려 이 주택형만 가리키는
+    # 원문 행의 모집호수 칸에서 읽고, 모델이 낸 주택형 모집수(99)는 확인한 20과 맞지 않아 비운다.
+    assert [(item["complexName"], item["name"]) for item in sheet["housingTypes"]] == [("Test", "26A"), ("Test", "26A")]
+    assert readable(sheet) == {
+        "cells": ["26A/청년", "26A/청년"], "leaseTerms": [],
+        "quotas": [("RESERVE", 20, ["26A/청년"]), ("WINNER", 20, ["26A/청년"])]}
     assert [(item["path"], item["page"]) for item in sheet["evidence"]] == [
-        ("housingTypes[0]", 1), ("cells[0]", 1), ("housingTypes[1]", 1), ("cells[1]", 1), ("quotas[0]", 1)]
+        ("housingTypes[0]", 1), ("cells[0]", 1), ("housingTypes[1]", 1), ("cells[1]", 1), ("quotas[0]", 1), ("quotas[1]", 1)]
     # 공급행 결과의 미확인 항목은 공급표에서 그 값이 된 자리(주택형·대상·칸)를 가리킨다.
     assert [item["path"] for item in sheet["unresolvedFields"]] == [
         "housingTypes[0].complexName", "housingTypes[0].name", "targets[0].label", "cells[1].reserve",
-        "housingTypes[0]", "cells[0]", "cells[0].reserve", "cells[1].winner"]
+        "housingTypes[0]", "housingTypes[0].name", "housingTypes[0].complexName", "cells[0]", "targets[0].label",
+        "quotas[0].count", "cells[1].winner"]
     # 원문 대조 검산을 공급 단계 조립에서 한 번만 하므로 그 경고는 본문 쪽 번호·단지 병합 경고보다 앞에 온다.
     # 내용과 개수는 두 번 검산하던 때(SOURCE_CHECKED_WARNINGS)와 같다.
     assert sorted(result["warnings"]) == sorted(SOURCE_CHECKED_WARNINGS)
     assert result["warnings"] == [
         "공급표·임대조건표 쪽을 찾지 못해 전체 1쪽을 보냈습니다.",
-        "이름을 확인하지 못한 주택형: 응답의 원문 표 행 ID가 입력 표와 일치하지 않음",
-        "이름을 확인하지 못한 주택형 표기를 확인하지 못한 공급대상: 응답의 원문 표 행 ID가 입력 표와 일치하지 않음",
+        "Test 26A(원본 1쪽 표 1의 9행): 응답의 원문 표 행 ID가 입력 표와 일치하지 않음",
+        "Test 26A(원본 1쪽 표 1의 9행) 청년: 응답의 원문 표 행 ID가 입력 표와 일치하지 않음",
         "announcement.name: 첨부한 쪽 범위를 벗어난 근거 쪽 번호(99)",
         "complexes[0].address: 표·본문 단계의 값이 달라 미확인으로 남김",
         "announcement.name: 첨부한 쪽 범위를 벗어난 근거 쪽 번호(99)",

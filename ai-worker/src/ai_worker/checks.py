@@ -107,6 +107,8 @@ def _check_sheet_quotes(sheet: "SupplySheet", page_count: int, texts: list[str],
             warnings.append(PdfDefect(f"{label}: 근거 인용문의 {', '.join(missing[:3])}이(가) {page}쪽 원문에 없음"))
     for shared in sheet.shared:
         page = shared.page
+        if page is None:
+            continue  # 원문 쪽을 만들지 못한 공통 수량이다. 조립이 이미 미확인으로 남겼다.
         if not isinstance(page, int) or isinstance(page, bool) or not 1 <= page <= page_count:
             names = ", ".join(sheet.label(owner) for owner in shared.owners)
             warnings.append(PdfDefect(f"공통 수량({names}): 첨부한 쪽 범위를 벗어난 근거 쪽 번호({page})"))

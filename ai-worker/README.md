@@ -13,8 +13,8 @@ Postgres `ai_jobs` 작업 큐를 처리하는 Python 워커다. Spring은 작업
 - `src/ai_worker/stage_prompts.py`: 단계별 프롬프트. 본문 단계 스키마를 그 단계 필드로 줄이고, LH 공고의 공급 단계에 LH 행을 번호 없는 참고 목록으로 붙인다.
 - `src/ai_worker/supply_assembly.py`: 모델 답(`supply_answer.py`)과 코드가 읽은 표(`supply_grouping.py`)가 만든 칸 초안(`Draft`)을 공급표 모델과 단지로 조립하고(`assemble`), 값마다 그 칸이 있는 원문 표 행을 근거로 둔다. 원문 대조 검산(`source_check.py`)은 여기서 한 번만 한다.
 - `src/ai_worker/supply_sheet.py`: 공급표 모델(모집 단위 `Unit`·공급대상 `Entry`·함께 쓰는 수량 `Shared`와 그 미확인·근거). `merge.py`·`checks.py`·`source_frame.py`가 이 모델 위에서 신청 조건·검산·GH 식별자를 다루고, 마지막에 `emit`이 `data.supplySheet`로 내보낸다. 공급표 경고는 경로 대신 단지·주택형·공급대상 이름으로 알린다.
-- `src/ai_worker/source_check.py`: 조립 중인 값을 같은 의미의 원문 표 칸과 대조하고(`check_source_rows`), 확인하지 못한 값은 비우고 미확인으로 남긴다.
-- `src/ai_worker/merge.py`: 공급 단계와 본문 단계 결과를 합치고(`merge`) 단지 경로를 합친 순번으로 고친다. 신청자격 조건을 공급표 대상의 신청 조건에 붙인다.
+- `src/ai_worker/source_check.py`: 조립 중인 값을 같은 의미의 원문 표 칸과 대조하고(`check_source_rows`), 확인하지 못한 값은 추출한 그대로 두고 미확인으로 남긴다. 전환 뒤 총액일 수 있는 전환보증금과 예비자를 더한 모집수만 비운다. 확인한 수와 맞지 않는 모집수, 원문 대상 칸과 달라 다른 대상과 겹치는 이름은 `supply_assembly.py`가 비운다.
+- `src/ai_worker/merge.py`: 공급 단계와 본문 단계 결과를 합치고(`merge`) 단지 경로를 합친 순번으로 고친다. 단지 하나만 모집하는 공고에서 원문 표로 확인하지 못한 단지명이 하나뿐이면 비운다. 신청자격 조건을 공급표 대상의 신청 조건에 붙인다.
 - `src/ai_worker/source_frame.py`: Spring이 넘긴 기관 공급 원천 행(`SourceFrame`)을 읽는다. LH 행은 공급행을 정하지 않는 참고 자료라 공급 단계 모델의 참고 목록과 `checks.py`의 같은 전용면적 모집수 검산에만 쓰고, GH 공급행 틀은 공급표 모집 단위와 지구명·주택형으로 맞춰 식별자를 채운다(`sourceRow`).
 - `src/ai_worker/prompts/`: 추출 프롬프트·응답 스키마와 텍스트 입력용 앞뒤 문구. 모델·문구·쪽 입력을 바꾸면 대표 PDF로 정확도를 다시 확인한다.
 

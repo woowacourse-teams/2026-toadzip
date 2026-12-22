@@ -1,7 +1,9 @@
 """공급표 모델의 모집 단위·공급대상 값을 원문 표 칸과 대조한다(원문 대조 검산).
 
 단위·대상의 근거(원문 행 ID·인용·쪽)가 원문 표 행에서 확인되면 단지명·주택형·공급대상 표기는 같은 의미의 원문 칸과,
-수치는 같은 의미의 머리글 열과 비교한다. 확인되지 않은 값은 비우고 그 단위·대상의 미확인(Finding)으로 남긴다.
+수치는 같은 의미의 머리글 열과 비교한다. 확인되지 않은 값은 지우지 않고 추출한 그대로 두며 그 단위·대상의 미확인(Finding)으로
+남긴다(사용자 결정: 모델이 읽은 값을 그대로 쓴다). 머리글을 읽지 못한 표(SH 공고)에서는 맞는 값도 확인되지 않아, 지우면 관리자가 모두 다시 적어야 한다.
+다른 뜻의 값으로 드러난 전환보증금(_CLEARED)과 예비자를 더한 모집수(adds_reserve)만 비운다.
 """
 
 import re
@@ -13,19 +15,22 @@ from ai_worker.supply_sheet import AMOUNT_FIELDS, AREA_FIELDS, TOTAL, Cite, Entr
 
 _UNIT_NUMBERS = (TOTAL, *AREA_FIELDS)
 _ENTRY_NUMBERS = ("supplyHouseholdCount", "reserveCount", *AMOUNT_FIELDS)
-# 대조하는 표기: (속성, 같은 의미의 원문 칸, 미확인 필드, 확인하지 못했을 때 둘 값)
-_UNIT_TEXTS = (("name", "housingType", "name", None), ("complex_name", "complexName", "complexName", ""))
-_ENTRY_TEXTS = (("label", "target", "label", ""),)
+# 확인하지 못하면 비우는 값. 전환보증금은 증액 한도인데 "최대전환 시 보증금"(전환 뒤 총액)만 적은 표가 많아, 그 총액을 한도로
+# 보이지 않게 비운다(사용자 결정).
+_CLEARED = ("convertedDeposit",)
+# 대조하는 표기: (속성, 같은 의미의 원문 칸, 미확인 필드)
+_UNIT_TEXTS = (("name", "housingType", "name"), ("complex_name", "complexName", "complexName"))
+_ENTRY_TEXTS = (("label", "target", "label"),)
 
 
 def check_source(owner: Unit | Entry, row_ids: set[str], cite: Cite | None, selected: pages.PromptPages,
                  headings: "Headings | None", confirmed: dict) -> tuple[list[Finding], str | None]:
     """모집 단위나 공급대상 하나를 원문과 대조한다. row_ids는 그 값들이 적힌 원문 표 행, cite는 그 전체의 첫 근거다.
-    근거(행 ID·인용·쪽)를 원문 표 행에서 확인하면 값을 같은 의미의 원문 칸과 대조하고, 확인하지 못하면 모든 값을 비운다.
+    근거(행 ID·인용·쪽)를 원문 표 행에서 확인하면 값을 같은 의미의 원문 칸과 대조하고, 확인하지 못하면 모든 값이 미확인이다.
     confirmed는 원문 칸 하나에는 없지만 코드가 원문 칸들에서 정한 값(주택타입 행 수량의 합, 병합 모집 단위의 공통 형명)이다.
     그 필드는 원문 칸 대신 이 값과 대조하고, None이면 어떤 값도 확인하지 못한다.
     headings는 단지명 열이 없는 표의 단지명을 표 위 가장 가까운 제목과 대조할 때 쓴다(Headings).
-    확인하지 못한 값은 비우고 미확인으로 돌려준다. 근거를 확인하지 못하면 그 사유도 돌려준다(조립이 경고로 알린다)."""
+    확인하지 못한 값은 그대로 두고 미확인으로 돌려준다. 근거를 확인하지 못하면 그 사유도 돌려준다(조립이 경고로 알린다)."""
     findings: list[Finding] = []
     reason = _unsupported(row_ids, cite, selected.supply_row_text)
     if reason is None:
@@ -33,16 +38,20 @@ def check_source(owner: Unit | Entry, row_ids: set[str], cite: Cite | None, sele
         _check_numbers(owner, row_ids, selected, confirmed, findings)
         return findings, None
     findings.append(Finding(owner, "", reason))
-    for attribute, _, name, empty in _texts(owner):
+    for attribute, _, name in _texts(owner):
         value = getattr(owner, attribute)
         if isinstance(value, str) and value:
-            setattr(owner, attribute, empty)
             findings.append(Finding(owner, name, f"{reason}; 문자열 원문을 확인하지 못함"))
     for name in _numbers(owner):
         if owner.values.get(name) is not None:
-            owner.values[name] = None
-            findings.append(Finding(owner, name, f"{reason}; 수치 원문을 확인하지 못함"))
+            findings.append(_unconfirmed(owner, name, f"{reason}; 수치 원문을 확인하지 못함"))
     return findings, reason
+
+
+def _unconfirmed(owner: Unit | Entry, name: str, reason: str) -> Finding:
+    if name in _CLEARED:
+        owner.values[name] = None
+    return Finding(owner, name, reason)
 
 
 def _unsupported(row_ids: set[str], cite: Cite | None, row_text: dict[str, str]) -> str | None:
@@ -64,7 +73,7 @@ def _unsupported(row_ids: set[str], cite: Cite | None, row_text: dict[str, str])
     return "근거 쪽과 원문 표 행 ID의 쪽이 일치하지 않음"
 
 
-def _texts(owner: Unit | Entry) -> tuple[tuple[str, str, str, str | None], ...]:
+def _texts(owner: Unit | Entry) -> tuple[tuple[str, str, str], ...]:
     return _UNIT_TEXTS if isinstance(owner, Unit) else _ENTRY_TEXTS
 
 
@@ -76,7 +85,7 @@ def _check_texts(owner: Unit | Entry, row_ids: set[str], selected: pages.PromptP
                  confirmed: dict, findings: list[Finding]) -> None:
     """단지명·주택형·공급대상은 해당 의미의 원문 셀과 비교한다. 단지명 칸이 없는 행의 단지명은 표 위 가장 가까운 제목과 비교한다."""
     values = selected.supply_row_values
-    for attribute, source_field, name, empty in _texts(owner):
+    for attribute, source_field, name in _texts(owner):
         value = getattr(owner, attribute)
         if not isinstance(value, str) or not value or confirmed.get(name) == value:
             continue
@@ -86,7 +95,6 @@ def _check_texts(owner: Unit | Entry, row_ids: set[str], selected: pages.PromptP
             continue
         if source_field == "complexName" and headings is not None and headings.confirms(value, row_ids, values):
             continue
-        setattr(owner, attribute, empty)
         findings.append(Finding(owner, name, "추출한 값이 같은 의미의 원문 표 열에서 확인되지 않음"))
 
 
@@ -94,6 +102,7 @@ def _check_numbers(owner: Unit | Entry, row_ids: set[str], selected: pages.Promp
                    findings: list[Finding]) -> None:
     """수치는 같은 의미의 머리글 열 칸과 같아야 한다. 대상은 그 대상의 신청자 묶음 열 칸과 대조한다(target_cells)."""
     label = owner.label if isinstance(owner, Entry) else None
+    condition = owner.values.get("applicationCondition") if isinstance(owner, Entry) else None
     for name in _numbers(owner):
         value = owner.values.get(name)
         if value is None:
@@ -102,11 +111,12 @@ def _check_numbers(owner: Unit | Entry, row_ids: set[str], selected: pages.Promp
             if confirmed[name] is not None and value == confirmed[name]:
                 continue
         elif any(source_cell_matches(value, target_cells(label, row_id, selected.supply_row_values,
-                                                         selected.supply_row_target_values), name)
+                                                         selected.supply_row_target_values, condition), name)
                  for row_id in row_ids):
             continue
-        owner.values[name] = None
-        findings.append(Finding(owner, name, "추출한 수치가 같은 의미의 원문 표 열에서 확인되지 않음"))
+        if name in HOUSEHOLD_COUNTS and any(adds_reserve(value, selected.supply_row_values.get(row_id, {})) for row_id in row_ids):
+            owner.values[name] = None
+        findings.append(_unconfirmed(owner, name, "추출한 수치가 같은 의미의 원문 표 열에서 확인되지 않음"))
 
 
 @dataclass(frozen=True)
@@ -239,6 +249,15 @@ def source_cell_matches(value: object, cells: dict[str, str], field: str) -> boo
     return any(numeric_cell_matches(value, cell, field) for cell in candidates)
 
 
+def adds_reserve(value: object, cells: dict[str, str]) -> bool:
+    """모집수로 낸 수가 그 행의 모집수에 예비자를 더한 '계'인지. 모집수에 예비자를 넣지 않는다는 사용자 결정과 어긋나는 것이
+    원문 칸으로 드러나는 값이라, 확인하지 못한 다른 값과 달리 남기지 않는다."""
+    recruited, reserve = recruitment_count(cells), count_cell(cells.get("reserveCount"))
+    if recruited is None and count_or_dash(cells.get("supplyHouseholdCount")) == 0:
+        recruited = 0  # 모집호수 칸이 '-'이면 예비자만 뽑는 줄이다(SH 제52차 장기전세: 계 4 | 모집 호수 - | 예비 4).
+    return recruited is not None and bool(reserve) and value == recruited + reserve
+
+
 def recruitment_count(cells: dict[str, str]) -> int | None:
     """한 원문 행의 이번 공고 모집수: 입주자(당첨자) 수다. 예비자는 넣지 않는다(사용자 결정, source_cell_matches와 같은 규칙).
     같은 행에 예비자 칸이 없으면 모집호수 칸이 먼저다(주택형 줄의 계가 대상별 당첨자 칸의 합인 표). 예비자 칸이 있으면 그 모집호수
@@ -297,14 +316,17 @@ def source_texts(field: str, row_ids, row_values: dict[str, dict[str, str]],
 
 
 def target_cells(target: object, row_id: str, row_values: dict[str, dict[str, str]],
-                 target_values: dict[str, dict[str, dict[str, str]]] | None) -> dict[str, str]:
-    """대상과 대조할 행의 원문 칸. 대상 이름이 그 행의 신청자 묶음 이름이면 묶음 열의 금액 칸을 행 칸 위에 둔다."""
+                 target_values: dict[str, dict[str, dict[str, str]]] | None, condition: object = None) -> dict[str, str]:
+    """대상과 대조할 행의 원문 칸. 대상 이름이 그 행의 신청자 묶음 이름이면 묶음 열의 금액 칸을 행 칸 위에 둔다.
+    대상을 다른 열로 나누고 금액 묶음은 신청 조건에 적은 대상(SH 영구임대: 일반·무장애 고령자 × '생계·의료급여 수급자 등')은
+    조건으로 찾는다. 조건은 쉼표로 여럿 적기도 한다(고령, 일반 등). 조건이 묶음을 더 좁히므로 이름보다 먼저 본다."""
     cells = row_values.get(row_id, {})
-    if not isinstance(target, str) or not normalize_source_text(target):
-        return cells
-    for label, group in (target_values or {}).get(row_id, {}).items():
-        if normalize_source_text(target) in {normalize_source_text(name) for name in _group_names(label)}:
-            return {**cells, **group}
+    conditions = [condition, *condition.split(",")] if isinstance(condition, str) else []
+    groups = {normalize_source_text(name): group for label, group in (target_values or {}).get(row_id, {}).items()
+              for name in _group_names(label)}
+    for name in (*conditions, target):
+        if isinstance(name, str) and normalize_source_text(name) in groups:
+            return {**cells, **groups[normalize_source_text(name)]}
     return cells
 
 
