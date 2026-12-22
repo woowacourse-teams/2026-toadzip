@@ -404,6 +404,18 @@ class Deployment:
                     if Path(name).exists():
                         Path(name).unlink()
 
+    def stop_failed_candidate(self, candidate, failure):
+        # Its restart policy would keep it retrying Flyway after the failed deployment, so a migration waiting for a
+        # lock could change the shared schema later while the active backend still serves traffic.
+        try:
+            target = self.find_container(candidate, include_stopped=True)
+            if target:
+                docker("stop", "--time", "40", target, timeout=50)
+        except (DeploymentError, subprocess.TimeoutExpired) as error:
+            raise DeploymentError(f"Candidate failed to start ({failure}) and {candidate} is still running; "
+                                  "stop it before it retries its migrations") from error
+        raise DeploymentError(f"Candidate failed to start ({failure}); {candidate} stopped, route unchanged") from failure
+
     def retire(self, previous, target):
         if previous == target:
             return
@@ -538,11 +550,15 @@ class Deployment:
         if inactive:
             self.archive_assets(inactive)
         environment = dict(self.environment, **{self.service.upper() + "_" + color.upper() + "_IMAGE": image})
-        self.compose(
-            "up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate",
-            "--wait", "--wait-timeout", "180", self.service + "-" + color,
-            environment=environment, timeout=210,
-        )
+        candidate = self.service + "-" + color
+        try:
+            self.compose(
+                "up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate",
+                "--wait", "--wait-timeout", "180", candidate,
+                environment=environment, timeout=210,
+            )
+        except (Exception, KeyboardInterrupt) as failure:
+            self.stop_failed_candidate(candidate, failure)
         self.switch(color, before)
 
 
