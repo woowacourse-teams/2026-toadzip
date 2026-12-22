@@ -125,14 +125,14 @@ it('보정 내용 적용을 누르면 서버 검증 뒤 확인 창에서 실행�
   await act(async () => finish(previewResult({ warnings: ['공급표를 보내면 그 공급표에 없는 주택형·공급대상은 지웁니다.', "단지 이름 '익산한스빌'을(를) 공고의 단지명 '익산 한스빌'(으)로 바꿉니다."], housingTypeWarnings: ['26: 관리자가 고친 세대수를 유지합니다.'], fields: [{ field: 'applicationStartDate', before: '2026-10-20', after: '2026-10-27' }],
     housingTypes: [{ rowKey: 'row:1', housingTypeId: 10353, typeName: '26', before: { name: '26', supplyArea: null, householdCount: null }, after: { name: '26A', supplyArea: 52.5, householdCount: 120 } }],
     supply: { confirmationToken: 'supply', before: { housingTypes: [] } as never, after: { housingTypes: [] } as never,
-      warnings: ["주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.", '접수 일정 단지의 연결을 확인하세요.', "주택타입 '59': 공급 구분을 확인하세요."],
-      replacedHousingTypes: ["주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다."] } })))
+      warnings: ["단지 '익산한스빌'의 주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.", '접수 일정 단지의 연결을 확인하세요.', "주택타입 '59': 공급 구분을 확인하세요."],
+      replacedHousingTypes: ["단지 '익산한스빌'의 주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다."] } })))
   const dialog = await screen.findByRole('dialog', { name: '보정 내용을 적용할까요?' })
   expect(dialog).toHaveTextContent('기본정보 1개 값을 바꿉니다.')
   expect(dialog).toHaveTextContent('단지의 주택타입 1개를 이 공고 값으로 맞춥니다.')
   expect(dialog).toHaveTextContent("단지 이름 '익산한스빌'을(를) 공고의 단지명 '익산 한스빌'(으)로 바꿉니다.")
   expect(dialog).not.toHaveTextContent('공급표를 보내면')
-  expect(dialog).toHaveTextContent("주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.")
+  expect(dialog).toHaveTextContent("단지 '익산한스빌'의 주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.")
   expect(dialog).not.toHaveTextContent('접수 일정 단지의 연결')
   // 휴지통 이동 안내는 문장 모양이 아니라 서버가 따로 내려준 목록으로 고른다.
   expect(dialog).not.toHaveTextContent("주택타입 '59'")
@@ -1135,7 +1135,8 @@ it('임시저장 중에는 주택형 저장도 막고 저장이 끝나면 다시
   await waitFor(() => expect(save).toBeEnabled())
 })
 
-it('공급표가 비면 기존 공급을 지우지 않고 직접 입력으로 연결한다', async () => {
+it('공급표가 비고 지금 공급정보도 없으면 적용을 막고 직접 입력으로 연결한다', async () => {
+  api.loadJsonWorkspace.mockResolvedValue({ ...workspace, supply: { ...workspace.supply, sheet: { housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] } } })
   const data = structuredClone(fixtures.hansville.extraction)
   for (const rows of Object.values(data.data.supplySheet)) if (Array.isArray(rows)) rows.splice(0)
   await open(JSON.stringify(data))
@@ -1174,14 +1175,21 @@ it('신청자격 추출이 있으면 대조 전에는 저장하지 않고 요건
 })
 
 it('전용면적이 다른 단지 주택타입에 연결할 때 별도로 취소하면 서버에 적용하지 않는다', async () => {
-  matchingTypes.getMatchingHousingTypes.mockResolvedValue([{ id: 22, name: '26A', exclusiveArea: 26.52, supplyArea: null }])
+  matchingTypes.getMatchingHousingTypes.mockResolvedValue([{ id: 22, name: '26A', exclusiveArea: 26.53, supplyArea: null }])
   await open()
   fireEvent.click(screen.getByRole('button', { name: '보정 내용 적용' }))
   const dialog = await screen.findByRole('dialog', { name: /전용면적이 다른/ })
   expect(dialog).toHaveTextContent('26.5195㎡')
-  expect(dialog).toHaveTextContent('26.52㎡')
+  expect(dialog).toHaveTextContent('26.53㎡')
   fireEvent.click(within(dialog).getByRole('button', { name: '취소' }))
   expect(api.applyJsonUpdate).not.toHaveBeenCalled()
+})
+
+it('반올림하면 같은 전용면적이면 면적 차이를 묻지 않는다', async () => {
+  matchingTypes.getMatchingHousingTypes.mockResolvedValue([{ id: 22, name: '26A', exclusiveArea: 26.52, supplyArea: null }])
+  await open()
+  fireEvent.click(screen.getByRole('button', { name: '보정 내용 적용' }))
+  expect(await screen.findByRole('dialog', { name: '보정 내용을 적용할까요?' })).toBeVisible()
 })
 
 it('운영자가 유지한 전용면적과 연결할 타입의 면적을 비교한다', async () => {
@@ -1222,4 +1230,69 @@ it('적용 결과는 이번 알림 발송을 단정하지 않고 공고별 기�
   await applyCorrection()
   expect(await screen.findByText(/푸시 제공자 접수 1건 · 발송 실패 1건/)).toBeVisible()
   expect(screen.getByRole('link', { name: '전체 발송 기록' })).toHaveAttribute('href', '/admin/notification-deliveries?announcementId=29')
+})
+
+/** PDF에서 공급표를 읽지 못한 추출 결과 */
+function withoutSupply() {
+  const data = structuredClone(fixtures.hansville.extraction)
+  for (const rows of Object.values(data.data.supplySheet)) if (Array.isArray(rows)) rows.splice(0)
+  return JSON.stringify(data)
+}
+it('공급표가 없는 정정공고는 이미 확정한 공급정보를 지우지 않고 일정만 적용한다', async () => {
+  await open(withoutSupply())
+  expect(screen.getByText(/지금 공급정보를 그대로 둡니다/)).toBeVisible()
+  await applyCorrection()
+  await screen.findByRole('heading', { name: '공고 보정을 적용했습니다.' })
+  const sent = (api.applyJsonUpdate.mock.calls[0][1] as JsonUpdateInput).correction.sheet
+  expect(sent.housingTypes.map(type => type.id)).toEqual([1, 2])
+  expect(sent.cells).toHaveLength(workspace.supply.sheet.cells.length)
+  expect(sent.quotas).toHaveLength(workspace.supply.sheet.quotas.length)
+})
+
+it('전용면적을 읽지 못한 주택형은 기존 주택타입에 연결하면 적용하고, 새 주택타입이면 면적을 묻는다', async () => {
+  const data = structuredClone(fixtures.hansville.extraction) as unknown as { data: { supplySheet: { housingTypes: { exclusiveArea: number | null }[] } } }
+  data.data.supplySheet.housingTypes[0].exclusiveArea = null
+  const sheet = structuredClone(workspace.supply.sheet)
+  sheet.housingTypes[0] = { ...sheet.housingTypes[0], exclusiveArea: null, housingTypeId: null }
+  api.loadJsonWorkspace.mockResolvedValue({ ...workspace, supply: { ...workspace.supply, sheet } })
+  matchingTypes.getMatchingHousingTypes.mockResolvedValue([{ id: 22, name: '다른 이름', exclusiveArea: 26.5195, supplyArea: null }])
+  await open(JSON.stringify(data))
+  fireEvent.click(screen.getByRole('button', { name: '보정 내용 적용' }))
+  expect(await screen.findByText(/전용면적을 입력하거나 기존 주택타입에 연결하세요/)).toBeVisible()
+  expect(api.previewJsonUpdate).not.toHaveBeenCalled()
+  fireEvent.change(screen.getAllByRole('combobox', { name: /연결 주택타입$/ })[0], { target: { value: '22' } })
+  await applyCorrection()
+  const sent = (api.applyJsonUpdate.mock.calls[0][1] as JsonUpdateInput).correction.sheet.housingTypes[0]
+  expect(sent).toMatchObject({ housingTypeId: 22, exclusiveArea: null })
+})
+
+it.each(['초안', '이전 결과'])('%s 검토에 쓴 PDF가 지금 PDF와 달라 막혀도 안내대로 그 파일을 열면 고친 값을 그대로 이어 적용한다', async source => {
+  const used = 'a'.repeat(64)
+  extractor.loadLatestExtraction.mockResolvedValue(savedResult(used))
+  if (source === '초안') draftApi.loadCorrectionDraft.mockResolvedValue(storedDraft({ pdfSha256: used }))
+  renderPage()
+  if (source === '초안') fireEvent.click(await screen.findByRole('button', { name: '임시저장본 복원' }))
+  else {
+    fireEvent.click(await screen.findByRole('button', { name: '이전 결과 불러오기' }))
+    await review(false)
+  }
+  await screen.findByRole('heading', { name: '공급정보' })
+  manual('주택형 1', '주택형')
+  fireEvent.change(screen.getByLabelText('주택형 1 주택형 수정'), { target: { value: '26A 고침' } })
+  fireEvent.click(screen.getByRole('button', { name: '보정 내용 적용' }))
+  expect(await screen.findByText(/이전 추출과 현재 PDF가 다릅니다/)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'PDF 다시 선택' }))
+  // 엉뚱한 파일을 먼저 골라도 검토를 버리지 않는다.
+  extractor.pdfSha256.mockResolvedValue('b'.repeat(64))
+  const choose = (name: string) => fireEvent.change(screen.getByLabelText('내 PC에서 PDF 고르기'), { target: { files: [new File(['%PDF'], name, { type: 'application/pdf' })] } })
+  await act(async () => choose('다른 공고문.pdf'))
+  expect(screen.getByRole('button', { name: '추출 결과 검토하기' })).toBeDisabled()
+  extractor.pdfSha256.mockResolvedValue(used)
+  await act(async () => choose('지난 공고문.pdf'))
+  expect(await screen.findByText('검토하던 내용이 있습니다')).toBeVisible()
+  await review(false)
+  openTypeValues(1)
+  expect(screen.getByLabelText('주택형 1 주택형 수정')).toHaveValue('26A 고침')
+  await applyCorrection()
+  expect((api.applyJsonUpdate.mock.calls[0][1] as JsonUpdateInput).correction.sheet.housingTypes[0].name).toBe('26A 고침')
 })

@@ -595,7 +595,10 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
     }
 
     @Test
-    void 반올림해야만_면적이_같은_기존_주택형은_휴지통에_넣지_않는다() throws Exception {
+    void 반올림하면_면적이_같은_숫자_형명은_휴지통으로_옮기고_반올림해도_다르면_남긴다() throws Exception {
+        var different = HousingTypeFixtures.createFromAnnouncement(complex, "source-37", "37", new BigDecimal("36.92"), null, null);
+        entities.persist(different);
+        entities.flush();
         var request = request();
         var input = firstType(request);
         input.putNull("housingTypeId");
@@ -603,11 +606,25 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         input.putObject("newHousingType").put("name", "36A").put("exclusiveArea", new BigDecimal("36.914"));
 
         var preview = preview(request);
-        assertThat(preview.path("supply").path("replacedHousingTypes").size()).isZero();
+        assertThat(preview.path("supply").path("replacedHousingTypes").valueStream().map(JsonNode::asText).toList())
+                .containsExactly("단지 '" + complex.getName() + "'의 주택타입 '36'(전용 36.91㎡)은(는) 공고문 주택타입 '36A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.");
         apply(request, preview).andExpect(status().isOk());
         entities.flush();
         assertThat(jdbc.queryForObject("SELECT admin_deleted FROM housing_types WHERE id = ?", Boolean.class, type.getId()))
+                .isTrue();
+        assertThat(jdbc.queryForObject("SELECT admin_deleted FROM housing_types WHERE id = ?", Boolean.class, different.getId()))
                 .isFalse();
+    }
+
+    @Test
+    void 전용면적을_읽지_못한_주택형도_기존_주택타입에_연결하면_저장한다() throws Exception {
+        var request = request();
+        firstType(request).put("housingTypeId", type.getId()).putNull("exclusiveArea").putNull("supplyArea");
+
+        apply(request, preview(request)).andExpect(status().isOk());
+        entities.flush();
+        entities.clear();
+        assertThat(entities.find(SupplyRow.class, row.getId()).getHousingType().getId()).isEqualTo(type.getId());
     }
 
     @Test
@@ -686,8 +703,8 @@ class AnnouncementHousingTypeUpdateIntegrationTest {
         // 적용 확인 창이 문장 모양에 기대지 않도록 휴지통 이동 안내만 따로 내려준다.
         assertThat(preview.path("supply").path("replacedHousingTypes").valueStream().map(JsonNode::asText).toList())
                 .containsExactlyInAnyOrder(
-                        "주택타입 '55'(전용 55.91㎡)은(는) 공고문 주택타입 '55B'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.",
-                        "주택타입 '26'(전용 26.37㎡)은(는) 공고문 주택타입 '39.04'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.");
+                        "단지 '" + complex.getName() + "'의 주택타입 '55'(전용 55.91㎡)은(는) 공고문 주택타입 '55B'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.",
+                        "단지 '" + complex.getName() + "'의 주택타입 '26'(전용 26.37㎡)은(는) 공고문 주택타입 '39.04'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.");
         apply(request, preview).andExpect(status().isOk());
         entities.flush(); entities.clear();
 

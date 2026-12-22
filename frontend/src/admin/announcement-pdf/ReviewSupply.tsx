@@ -8,7 +8,7 @@ import { countGroups, groupCount } from './countGroups'
 import { type Evidence } from './extraction'
 import { type ComplexLabels, type HousingCandidates } from './matching'
 import { reviewChecks } from './reviewChecks'
-import { areaOnlyNote, chooseCellValue, addTargets, complexFor, complexGroups, missingTypes, otherComplexes, pendingCell, pendingItems, removedType, rowOfReviewId, rowPendingItems, setTypesRemoved, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
+import { areaOnlyNote, chooseCellValue, addTargets, complexFor, complexGroups, keepsMissing, missingTypes, otherComplexes, pendingCell, pendingItems, removedType, rowOfReviewId, rowPendingItems, savesNoSupply, setMissingKept, setTypesRemoved, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
 import { SupplyTable, type TablePop } from './SupplyTable'
 import { cellText, countTotal } from './supplyTableModel'
 import { SupplyTypeDetail } from './SupplyTypeDetail'
@@ -75,12 +75,12 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
   const shownChecks = reviewChecks(review, warnings, filter === 'all')
   const names = review.rows.flatMap((row, index) => removedType(review, index) ? [] :
     row.cells.filter(cell => cell.field === 'name' && pendingCell(cell) && cell.note === areaOnlyNote && !cell.edited))
-  const emptySupply = review.rows.every((_, index) => removedType(review, index))
+  const emptySupply = savesNoSupply(review, workspace), noTypes = review.rows.every((_, index) => removedType(review, index))
   // PDF에 없는 주택형은 단지마다가 아니라 공고 전체에서 한 번 알리고, 주택형마다 그대로 둘지 고른다(기본은 지움).
   // 이 PDF에 없는 단지의 주택형은 그 단지 안내에서 고르므로, 주택형 안내에는 이 PDF 단지에서 빠진 주택형만 보인다.
   const others = otherComplexes(review, workspace), removing = others.filter(group => group.remove).length
-  const missing = missingTypes(review, workspace), keeping = missing.filter(type => review.keepTypes?.includes(type.key)).length
-  const keepType = (key: string, keep: boolean) => onChange({ ...review, keepTypes: keep ? [...(review.keepTypes ?? []).filter(item => item !== key), key] : (review.keepTypes ?? []).filter(item => item !== key) })
+  const missing = missingTypes(review, workspace), keeping = missing.filter(type => keepsMissing(review, type.key)).length
+  const keepType = (key: string, keep: boolean) => onChange(setMissingKept(review, key, keep))
   const noticesOpen = jump?.id === 'notices' && jump.nonce > noticesChoice.nonce || noticesChoice.open
   const notices: { key: string; label: string; tone: 'info' | 'warning'; body: ReactNode }[] = [
     ...shownChecks.length ? [{ key: 'checks', label: `검산 확인 ${shownChecks.length}건`, tone: 'warning' as const, body: <div className={`${styles.pending} ${styles.checks}`} role="note" aria-label="검산 결과">
@@ -99,7 +99,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
     ...missing.length ? [{ key: 'removed', label: `PDF에 없는 주택형 ${missing.length}개 ${keeping === 0 ? '삭제' : keeping === missing.length ? '그대로 둠' : `중 ${missing.length - keeping}개 삭제`}`,
       tone: keeping === missing.length ? 'info' as const : 'warning' as const, body: <div className={styles.pending} data-tone={keeping === missing.length ? 'info' : 'warning'} role="group" aria-label="PDF에 없는 주택형">
       <p><strong>PDF에 없는 주택형</strong> 지금 공급정보에는 있지만 이 PDF 공급표에는 없어 저장하면 지웁니다. 남길 주택형은 그대로 두기를 고르세요.</p>
-      <ul className={styles.otherComplexes}>{missing.map(type => <li key={type.key}><label><input type="checkbox" checked={review.keepTypes?.includes(type.key) ?? false}
+      <ul className={styles.otherComplexes}>{missing.map(type => <li key={type.key}><label><input type="checkbox" checked={keepsMissing(review, type.key)}
         onChange={event => keepType(type.key, event.target.checked)} />{`${type.complexName || '단지 이름 없음'} · ${type.name} 그대로 두기`}</label></li>)}</ul></div> }] : [],
   ]
   return <>
@@ -117,11 +117,12 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
       <Button data-design-system onClick={() => onChange({ ...review, rows: review.rows.map(row => ({ ...row,
         cells: row.cells.map(cell => names.includes(cell) ? chooseCellValue(cell, 'extracted') : cell) })) })}>표시한 이름 모두 PDF 추출값 사용</Button>
     </details>}
+    {noTypes && !emptySupply && <p role="status" className={styles.hint}>이 PDF에서 읽은 주택형이 없어 지금 공급정보를 그대로 둡니다. 일정과 접수처만 적용할 수 있습니다.</p>}
     {emptySupply && <p role="alert" className={styles.warningNote}>저장할 주택형이 없습니다. PDF 공급표에서 단지·주택형·전용면적을 확인해 직접 추가하세요.</p>}
     {/* 여러 단지의 연결 상태와 저장 전에 정할 단지는 어느 필터에서도 숨기지 않는다. */}
     <ComplexDecisions review={review} workspace={workspace} rentalType={rentalType} onChange={onChange}>
       {adding === 'complex' ? <AddHousingTypeForm review={review} workspace={workspace} rentalType={rentalType || undefined} housing={housing} onAdd={next => { onChange(next); setAdding(null) }} onCancel={() => setAdding(null)} />
-        : <div className={styles.typeEdits}><Button data-design-system className={styles.quietButton} onClick={() => setAdding('complex')}><AdminIcon name="plus" />{emptySupply ? '단지와 주택형 직접 입력' : '단지 추가'}</Button></div>}
+        : <div className={styles.typeEdits}><Button data-design-system className={styles.quietButton} onClick={() => setAdding('complex')}><AdminIcon name="plus" />{noTypes ? '단지와 주택형 직접 입력' : '단지 추가'}</Button></div>}
     </ComplexDecisions>
     {groups.map(group => {
       const kept = group.indexes.filter(index => !removedType(review, index)), dropped = group.indexes.filter(index => removedType(review, index))
@@ -156,7 +157,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
       </section>
     })}
     {review.rows.length > 0 && anyVisible && <p className={styles.hint}>이름과 숫자는 그 칸을 눌러 바로 고칩니다. 공동 모집은 한 칸에 합계를 적고 ‘묶기’에서 함께 모집하는 대상을 선택하세요.</p>}
-    {!emptySupply && !anyVisible && <p className={styles.hint}>{empty}</p>}
+    {!noTypes && !anyVisible && <p className={styles.hint}>{empty}</p>}
   </>
 }
 
@@ -167,7 +168,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
 export function SupplyStatus({ review, pending, onNext }: { review: Review; pending: PendingItem[]; onNext: () => void }) {
   const left = pending.filter(item => item.section === 'supply'), sheet = review.extraction.sheet
   const empty = (review.regrouped ?? []).filter(edit => edit.members.length > 0 && groupCount(edit.input) === null).length
-  const edited = (review.regrouped?.length ?? 0) > 0 || (review.removedTypes?.length ?? 0) > 0 || (review.keepTypes?.length ?? 0) > 0 || review.rows.some(row => [...row.cells, ...row.targets.flatMap(target => target.cells)].some(cell => cell.edited)) || review.shared.some(entry => entry.cell.edited) || review.labels.some(entry => entry.cells.some(cell => cell.edited) || entry.groupsEdited)
+  const edited = (review.regrouped?.length ?? 0) > 0 || (review.removedTypes?.length ?? 0) > 0 || (review.keepTypes?.length ?? 0) > 0 || (review.dropTypes?.length ?? 0) > 0 || review.rows.some(row => [...row.cells, ...row.targets.flatMap(target => target.cells)].some(cell => cell.edited)) || review.shared.some(entry => entry.cell.edited) || review.labels.some(entry => entry.cells.some(cell => cell.edited) || entry.groupsEdited)
   const headline = !review.rows.length ? '공급정보 직접 입력 필요' : left.length ? `확인할 것 ${left.length}개` : edited ? '직접 고친 값이 있습니다' : '확인할 것 없음'
   const detail = !review.rows.length ? '' : left.length ? (empty ? `빈 모집수 ${empty}개 포함` : '주황색 칸을 확인하세요.')
     : edited ? '수정한 값도 함께 반영합니다.' : `주택형 ${review.rows.length}줄 · 대상별 칸 ${sheet.cells.length}개`

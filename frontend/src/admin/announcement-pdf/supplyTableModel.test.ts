@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { extractionOf, savedSheet, workspaceOf } from './fixtures/workspace'
+import { extractionOf, savedSheet, sheetResponse, workspaceOf } from './fixtures/workspace'
 import { countGroups, groupsOf, regroup, type RegroupedQuota } from './countGroups'
-import { addHousingType, assembledSheet, chooseCellValue, createReview, decideComplex, editCell, missingTypes, pendingChanges, pendingItems, rebaseReview, regroupedQuota, removedHousingTypes, ReviewError, setTypesRemoved, type Cell, type Review } from './review'
+import { addHousingType, assembledSheet, chooseCellValue, createReview, decideComplex, editCell, missingTypes, pendingChanges, pendingItems, rebaseReview, regroupedQuota, removedHousingTypes, ReviewError, savesNoSupply, setMissingKept, setTypesRemoved, type Cell, type Review } from './review'
 import { cellText, chooseMoney, countColumn, countTotal, groupNumber, moneySummary, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell } from './supplyTableModel'
 
 /**
@@ -477,5 +477,36 @@ describe('주택형·단지 빼기와 직접 더하기', () => {
     const both = setTypesRemoved(fixed, [1, 2], true)
     expect(quotasOf(both, workspace)).toEqual([['WINNER', 10, [0]], ['WINNER', 10, [4]]])
     expect(pendingChanges(both, workspace).filter(change => change.cell.path.startsWith('regrouped:'))).toEqual([])
+  })
+})
+
+describe('PDF에서 주택형을 하나도 읽지 못한 검토', () => {
+  const types = [{ name: '26A', area: 26.37, count: 4 }, { name: '31A', area: 31.52, count: 3 }]
+  const workspace = workspaceOf(savedSheet(extractionOf(sheetResponse('가람', types)), { id: 8, name: '가람' }))
+  const unread = createReview(extractionOf(sheetResponse('가람', [])), workspace, { 8: [] })
+  const ids = (review: Review) => assembledSheet(review, workspace).housingTypes.map(type => type.id)
+  // 화면처럼 더한 주택형의 단지를 지금 공고의 단지로 정한다.
+  const linked = (review: Review) => decideComplex(review, '가람', { ...review.complexes['가람'], housingComplexId: 8, housingComplexName: '가람', chosen: true, chosenFrom: null }, [])
+  const add = (name: string, existing?: string) => linked(addHousingType(unread, workspace, { 8: [] }, { complexName: '가람', name, exclusiveArea: 44.2, targets: ['일반'], ...existing ? { existing } : {} }))
+
+  it('같은 단지에 주택형을 직접 더해도 나머지 지금 주택형을 지우지 않는다', () => {
+    const added = add('44A')
+    expect(ids(added).sort()).toEqual([1, 2, null].sort())
+    expect(removedHousingTypes(added, workspace)).toEqual([])
+    expect(ids(rebaseReview(added, workspace, { 8: [] })).sort()).toEqual([1, 2, null].sort())
+    expect(ids(add('26A', workspace.supply.sheet.housingTypes[0].key)).sort()).toEqual([1, 2])
+  })
+
+  it('지우기로 고른 주택형만 지우고 다시 맞춰도 그 선택을 이어 간다', () => {
+    const dropped = setMissingKept(add('44A'), workspace.supply.sheet.housingTypes[1].key, false)
+    expect(removedHousingTypes(dropped, workspace).map(type => type.id)).toEqual([2])
+    expect(removedHousingTypes(rebaseReview(dropped, workspace, { 8: [] }), workspace).map(type => type.id)).toEqual([2])
+    expect(removedHousingTypes(setMissingKept(dropped, workspace.supply.sheet.housingTypes[1].key, true), workspace)).toEqual([])
+  })
+
+  it('더한 주택형을 다시 삭제하면 지금 공급정보를 그대로 두고 적용할 수 있다', () => {
+    const undone = setTypesRemoved(add('44A'), [0], true)
+    expect(savesNoSupply(undone, workspace)).toBe(false)
+    expect(ids(undone)).toEqual([1, 2])
   })
 })

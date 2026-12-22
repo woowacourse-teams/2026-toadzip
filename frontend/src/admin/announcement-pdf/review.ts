@@ -66,7 +66,9 @@ export type Review = { extraction: Extraction; rows: RowReview[]; labels: Target
   removedTargets?: number[]
   acknowledgedChecks?: string[]
   /** 이 PDF 단지에 있지만 PDF 공급표에는 없는 지금 주택형 중 그대로 둘 주택형 키. 고르지 않은 주택형은 저장할 때 지운다. */
-  keepTypes?: string[] }
+  keepTypes?: string[]
+  /** PDF에서 주택형을 하나도 읽지 못한 검토에서 지우기로 고른 지금 주택형 키. 이때는 고르지 않은 주택형을 그대로 둔다. */
+  dropTypes?: string[] }
 export const cellStates: Record<Cell['state'], string> = { confirm: '확인 필요', unresolved: '미확인 · 현재값 유지', notApplicable: '해당 없음', invalid: '형식 확인 필요', same: '같음', changed: '변경', new: '추가' }
 /** 접수 방식·일정 유형의 화면 표기 */
 export const choices = {
@@ -949,7 +951,7 @@ export function otherComplexes(review: Pick<Review, 'extraction' | 'complexes' |
   const inPdf = (type: SheetHousingType) => pdf.some(complex => complex.announcementComplexId !== null && complex.announcementComplexId === type.announcementComplexId
     || complex.housingComplexId !== null && complex.housingComplexId === type.housingComplexId || complexKey(complex.complexName) !== '' && complexKey(complex.complexName) === complexKey(type.complexName))
   // 신청서 양식·정정 공고 같은 다른 PDF는 단지를 나눠 싣지 않으므로 공고문 PDF만 센다.
-  const removeByDefault = (workspace.detail.attachments ?? []).filter(file => /\.pdf(?:$|[?\s])/i.test(file.fileName) && (file.fileType === 'ANNOUNCEMENT' || file.fileType === '공고문')).length <= 1
+  const removeByDefault = readsTypes(review.extraction) && (workspace.detail.attachments ?? []).filter(file => /\.pdf(?:$|[?\s])/i.test(file.fileName) && (file.fileType === 'ANNOUNCEMENT' || file.fileType === '공고문')).length <= 1
   const groups = new Map<string, OtherComplex>()
   for (const type of [...workspace.supply.sheet.housingTypes].sort((left, right) => left.displayOrder - right.displayOrder)) {
     if (inPdf(type)) continue
@@ -963,10 +965,19 @@ export function otherComplexes(review: Pick<Review, 'extraction' | 'complexes' |
  * 저장하면 지워지는 지금 공급표 주택형. 이 PDF 단지에서 PDF에 없는 주택형(그대로 두기로 고른 주택형 제외), 빼 둔 PDF 주택형과 짝인 주택형,
  * 지우기로 한 다른 단지의 주택형이다.
  */
-export function removedHousingTypes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes' | 'removedTypes' | 'keepTypes'>, workspace: JsonWorkspace) {
+export function removedHousingTypes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes' | 'removedTypes' | 'keepTypes' | 'dropTypes'>, workspace: JsonWorkspace) {
   const kept = new Set([...review.rows.flatMap((row, index) => row.existing && !removedType(review, index) ? [row.existing.key] : []), ...keptMissingTypes(review, workspace).map(type => type.key),
     ...otherComplexes(review, workspace).filter(group => !group.remove).flatMap(group => group.types.map(type => type.key))])
   return workspace.supply.sheet.housingTypes.filter(type => !kept.has(type.key))
+}
+/**
+ * 저장하면 공급표가 비거나 확정할 공급표가 없는지. PDF에서 주택형을 읽지 못했어도 이미 확정한 공고의 지금 공급정보가 남으면
+ * 일정·접수처만 고쳐 저장할 수 있다.
+ */
+export function savesNoSupply(review: Review, workspace: JsonWorkspace) {
+  if (review.rows.some((_, index) => !removedType(review, index))) return false
+  return readsTypes(review.extraction) || workspace.detail.summary.announcement?.releaseStatus === 'UNCONFIRMED'
+    || removedHousingTypes(review, workspace).length === workspace.supply.sheet.housingTypes.length
 }
 /** 이 PDF 단지의 지금 주택형 중 PDF 공급표에 짝이 없는 주택형. 주택형마다 그대로 둘지(keepTypes) 고른다. */
 export function missingTypes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes'>, workspace: JsonWorkspace) {
@@ -975,8 +986,21 @@ export function missingTypes(review: Pick<Review, 'extraction' | 'complexes' | '
   return workspace.supply.sheet.housingTypes.filter(type => !paired.has(type.key) && !outside.has(type.key))
 }
 /** PDF 공급표에 없지만 그대로 두기로 고른 지금 주택형 */
-function keptMissingTypes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes' | 'keepTypes'>, workspace: JsonWorkspace) {
-  return review.keepTypes?.length ? missingTypes(review, workspace).filter(type => review.keepTypes!.includes(type.key)) : []
+function keptMissingTypes(review: Pick<Review, 'extraction' | 'complexes' | 'rows' | 'removeComplexes' | 'keepTypes' | 'dropTypes'>, workspace: JsonWorkspace) {
+  return missingTypes(review, workspace).filter(type => keepsMissing(review, type.key))
+}
+/**
+ * PDF에서 주택형을 하나라도 읽었는지. 공급표를 읽지 못한 PDF(일정만 고친 정정공고 등)는 지금 단지·주택형이 빠졌다는 근거가 되지 않으므로,
+ * 직접 더한 주택형이 있어도 나머지를 지우지 않는다.
+ */
+function readsTypes(extraction: Pick<Extraction, 'sheet'>) { return extraction.sheet.housingTypes.some((_, index) => !manualType(extraction, index)) }
+/** PDF 공급표에 없는 지금 주택형을 그대로 두는지. PDF에서 주택형을 읽었으면 고른 것만 두고, 읽지 못했으면 지우기로 고른 것만 지운다. */
+export function keepsMissing(review: Pick<Review, 'extraction' | 'keepTypes' | 'dropTypes'>, key: string) {
+  return readsTypes(review.extraction) ? review.keepTypes?.includes(key) ?? false : !review.dropTypes?.includes(key)
+}
+export function setMissingKept(review: Review, key: string, keep: boolean): Review {
+  const field = readsTypes(review.extraction) ? 'keepTypes' : 'dropTypes', rest = (review[field] ?? []).filter(item => item !== key)
+  return { ...review, [field]: keep === (field === 'keepTypes') ? [...rest, key] : rest }
 }
 /** 직접 더한 주택형인지. 공고문 근거가 없고, 빼면 그대로 빠진다. */
 export function manualType(extraction: Pick<Extraction, 'sheet'>, index: number) { return extraction.sheet.housingTypes[index]?.key.startsWith(manualPrefix) ?? false }
@@ -1585,6 +1609,7 @@ export function rebaseReview(previous: Review, workspace: JsonWorkspace, housing
   if (previous.acknowledgedChecks) next.acknowledgedChecks = previous.acknowledgedChecks
   if (previous.removedTypes) next.removedTypes = previous.removedTypes
   if (previous.keepTypes) next.keepTypes = previous.keepTypes
+  if (previous.dropTypes) next.dropTypes = previous.dropTypes
   return next
 }
 

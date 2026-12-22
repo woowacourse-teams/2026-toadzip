@@ -4,6 +4,7 @@ import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
 import com.toadzip.backend.announcement.supply.repository.SupplyRowRepository;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
+import com.toadzip.backend.housing.domain.HousingTypeAreas;
 import com.toadzip.backend.housing.domain.HousingTypeNames;
 import com.toadzip.backend.housing.dto.response.AdminHousingComplexDetail;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
@@ -113,7 +114,7 @@ class ReplacedNumberOnlyTypes {
             }
             announced.stream()
                     .filter(item -> item.complexId() == candidate.getHousingComplex().getId()
-                            && candidate.getExclusiveArea() != null && candidate.getExclusiveArea().compareTo(item.exclusiveArea()) == 0)
+                            && HousingTypeAreas.sameArea(candidate.getExclusiveArea(), item.exclusiveArea()))
                     .findFirst()
                     .filter(item -> !inUse.test(candidate))
                     .ifPresent(item -> result.add(new Replaced(candidate, item.name())));
@@ -121,14 +122,14 @@ class ReplacedNumberOnlyTypes {
         return result;
     }
 
-    // 검색 후보를 고를 때의 반올림은 휴지통 이동에 쓰지 않는다.
     private static boolean agreesWithSheet(BigDecimal sheetArea, BigDecimal typeArea) {
-        return typeArea != null && (sheetArea == null || sheetArea.compareTo(typeArea) == 0);
+        return typeArea != null && (sheetArea == null || HousingTypeAreas.sameArea(sheetArea, typeArea));
     }
 
     private static String warning(Replaced item) {
         var type = item.type();
-        return "주택타입 '" + type.getName() + "'(전용 " + type.getExclusiveArea().stripTrailingZeros().toPlainString()
+        // 단지가 여럿인 공고는 단지마다 같은 이름의 주택타입이 있어 단지를 함께 알린다.
+        return "단지 '" + type.getHousingComplex().getName() + "'의 주택타입 '" + type.getName() + "'(전용 " + type.getExclusiveArea().stripTrailingZeros().toPlainString()
                 + "㎡)은(는) 공고문 주택타입 '" + item.replacedBy() + "'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.";
     }
 

@@ -95,7 +95,7 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
       <option value="">직접 입력</option>
       {types.map(item => <option key={item.id} value={String(item.id)}>{housingTypeLabel(item, types)}</option>)}</select></label>}
     {!picked.length && !type && <><label>주택형 이름<input value={values.name} maxLength={100} placeholder="예: 59A" onChange={set('name')} /></label>
-    <label>전용면적 (㎡)<input value={values.area} inputMode="decimal" placeholder="적용 전 필수" onChange={set('area')} /></label>
+    <label>전용면적 (㎡)<input value={values.area} inputMode="decimal" placeholder="새 주택타입이면 필수" onChange={set('area')} /></label>
     </>}
     <TargetPicker review={review} values={chosenTargets} name={values.targetName} onChange={next => { setChosenTargets(next); setError('') }}
       onName={targetName => setValues(current => ({ ...current, targetName }))} />

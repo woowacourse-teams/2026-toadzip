@@ -18,7 +18,7 @@ import { useCorrectionDraft, type DraftStatus } from './useCorrectionDraft'
 import { evidenceContext, evidenceFor, evidenceQuery, readExtraction, type Evidence, type Extraction } from './extraction'
 import { cancelExtraction, extractAnnouncementPdf, loadLatestExtraction, pdfFileProblem, pdfSha256, OtherPdfJobError, preferredPdf, rememberedJob, resumeExtraction, type ExtractionOptions, type ExtractionState, type PdfExtraction, type SavedExtraction } from './extractionApi'
 import { checkAnnouncement, type ComplexLabels, type HousingCandidates } from './matching'
-import { applicableCells, assembleReview, fieldNeeds, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, removedType, rowPendingItems, cellMatches, complexLinkWarnings, createReview, pendingChanges, pendingItems, rebaseReview, receptionCells, removedHousingTypes, upgradeDraftReview, withResolutions, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
+import { applicableCells, assembleReview, fieldNeeds, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, removedType, rowPendingItems, cellMatches, complexLinkWarnings, createReview, pendingChanges, pendingItems, rebaseReview, savesNoSupply, receptionCells, removedHousingTypes, upgradeDraftReview, withResolutions, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
 import { ReviewCells } from './ReviewCells'
 import { ReviewReception } from './ReviewReception'
 import { ReviewSupply, SupplyStatus } from './ReviewSupply'
@@ -422,22 +422,30 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     return () => observer.disconnect()
   })
   // 복원한 초안처럼 추출 상태 없이 검토 중인 입력이 있으면, 같은 PDF·응답일 때 다시 추출하지 않고 그 입력으로 돌아간다.
-  const resumable = Boolean(review && pdf && reviewedWith === `${pdf.url}\n${text}`)
+  // 다른 파일을 봤다가 검토에 쓴 PDF를 다시 열면 주소는 바뀌어도 해시가 같다. 새로 추출한 결과가 없으면 고친 값을 버리지 않고 그 검토로 돌아간다.
+  const reopened = Boolean(draftPdf && draftPdf === pdfHash && extraction.status !== 'running' && (!text || text === restoredText.current))
+  const resumable = Boolean(review && pdf && (reviewedWith === `${pdf.url}\n${text}` || reopened))
   function change(next: Review) { edits.record(next); setError('') }
   // 단지 찾기 결과를 받은 공급유형. 관리자가 공개 전 확인에서 공급유형을 바꾸면 단지를 다시 찾는다.
   const rentalChoice = unconfirmed(workspace) ? release.rentalType : ''
   const resolvedWith = useRef<string | null>(null)
   async function start() {
-    if (!parsed.ok || !workspace || !pdf || busy) return
+    if (!workspace || !pdf || busy) return
+    if (resumable) {
+      const source = text || restoredText.current
+      setMobileView('review'); setText(source); setReviewedWith(`${pdf.url}\n${source}`); setPhase('review'); setError(''); return
+    }
+    if (!parsed.ok) return
     setMobileView('review')
-    if (review && reviewedWith === `${pdf.url}\n${text}`) { setPhase('review'); setError(''); return }
     setBusy(true)
     const found = await resolvedComplexes(id, parsed.value, rentalChoice, housing).finally(() => setBusy(false))
     resolvedWith.current = rentalChoice; setHousing(found.housing)
     const next = createReview(parsed.value, workspace, found.housing, found.resolutions)
     setReview(next); edits.reset(); setReviewedWith(`${pdf.url}\n${text}`); setReason(`${pdf.name} · AI 자동 추출 후 PDF와 대조`); setReasonInput(!validEvidenceUrl(sourceUrl.trim()))
     setSourcePage([...new Set(parsed.value.evidence.map(item => item.page))].sort((a, b) => a - b).join(', ').slice(0, 100))
-    setDraftPdf(null); setCheckedEligibility(null)
+    // 검토에 쓴 PDF와 원문을 남겨, PDF를 다시 골라도 같은 파일이면 이 검토로 돌아오게 한다.
+    setDraftPdf((extraction.status === 'done' ? extraction.saved?.pdfSha256 : null) ?? (pdfHash || null))
+    restoredText.current = text; setRestoredWarnings(workerWarnings); setCheckedEligibility(null)
     setPhase('review'); setSection('supply'); setFilter('all'); setError(''); setNotice('')
   }
   // 공급유형이 바뀌었거나 단지 찾기 없이 만든 검토(임시저장본 복원)면 단지를 다시 찾는다. 관리자가 고른 단지는 그대로 둔다.
@@ -475,10 +483,10 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     let input: JsonUpdateInput | undefined, preview: JsonPreview
     try {
       input = assembleReview(review, workspace, { reason: reason.trim(), sourceUrl: sourceUrl.trim(), sourcePage: sourcePage.trim() || null }, unconfirmed(workspace) ? release : undefined)
-      const missing = input.correction.sheet.housingTypes.find(type => !type.exclusiveArea && review.rows.some(row => row.key === type.key))
+      const missing = input.correction.sheet.housingTypes.find(type => !type.exclusiveArea && type.housingTypeId === null && review.rows.some(row => row.key === type.key))
       if (missing) {
         const index = review.rows.findIndex(row => row.key === missing.key)
-        if (index >= 0) throw new ReviewError(`${missing.name}의 전용면적을 PDF에서 확인해 입력하세요.`, `cell:housingTypes[${index}].exclusiveArea`)
+        if (index >= 0) throw new ReviewError(`${missing.name}의 전용면적을 입력하거나 기존 주택타입에 연결하세요.`, `cell:housingTypes[${index}].exclusiveArea`)
       }
       preview = await previewJsonUpdate(id, input)
       if (previewOnly) { setImpact({ review, release, preview }); setBusy(false); return }
@@ -591,7 +599,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   const warnings = review ? [...workerWarnings, ...missingComplexWarnings(review), ...complexLinkWarnings(review)] : []
   const outstanding = review ? reviewChecks(review, warnings) : []
   const checkCount = outstanding.length
-  const emptySupply = !review || review.rows.every((_, index) => removedType(review, index))
+  const emptySupply = !review || !workspace || savesNoSupply(review, workspace)
   const conflicts = review ? areaConflicts(review) : []
   const eligibilityCount = extractedEligibility ? extractedEligibility.groups.reduce((total, group) =>
     total + group.requirements.length + group.qualifications.length, extractedEligibility.exclusions.length) : 0
@@ -678,7 +686,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
       </div>}
       </PdfWorkbench>
     </>}
-    {phase === 'prepare' && <PreparationFooter ready={Boolean(pdf) && parsed.ok && (extraction.status === 'done' || resumable) && !busy} needsRepair={extraction.status === 'done' && !parsed.ok} status={extraction.status} onReview={() => void start()} />}
+    {phase === 'prepare' && <PreparationFooter ready={Boolean(pdf) && (resumable || parsed.ok && extraction.status === 'done') && !busy} resuming={resumable} needsRepair={extraction.status === 'done' && !parsed.ok} status={extraction.status} onReview={() => void start()} />}
     {active && review && <>
       {/* 화면에서 하단 버튼 위에 놓이므로 문서 순서도 버튼 앞에 둬 Tab 이동이 보이는 순서를 따른다. */}
       {/* 근거는 추출할 때 자동으로 채운다. 원문 URL이 없을 때처럼 저장을 막는 값만 직접 입력하게 한다. */}
