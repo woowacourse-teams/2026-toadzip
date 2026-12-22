@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -42,6 +43,7 @@ import java.util.stream.Collectors;
  *   <li>요청의 id, 없으면 자연 키로 저장된 개체를 찾는다. 주택형은 (공고 단지 또는 단지명, 신청형 이름), 공급대상은 (표기, 신청 조건),
  *       칸은 (주택형, 공급대상), 수량 묶음은 (종류, 멤버 칸), 임대조건은 멤버 칸으로 맞춘다. 공급표 쓰기와 같은 기준이라 ID가 유지된다.</li>
  *   <li>관리자 수정 표시는 {@link SupplySheetProtection} 규칙으로 정한다. 주택형 값 비교에서 표시 순서는 뺀다.</li>
+ *   <li>공고가 한 이름으로 단지 여러 곳을 부르면(SH 지구) 그 주택형은 단지와 단지 주택형을 비운다. 면적으로 고르지도 새로 만들지도 않는다.</li>
  *   <li>단지는 있고 주택형이 없는 새·고친 주택형은 같은 이름·면적 주택형을 고르거나 새 주택형을 만든다({@link HousingTypeAreas#pick}).</li>
  * </ul>
  */
@@ -79,9 +81,10 @@ final class SupplySheetRules {
 
     /**
      * 규칙이 정한 저장할 공급표. housingTypeKeys는 요청 주택형 key → after 주택형 key, targetAdminModified는 after 공급대상 key별
-     * 관리자 수정 표시다. 변경 여부·경고·관리자 연결은 저장값을 더 읽어 planner가 정하고 {@link SupplySheetPlan}으로 묶는다.
+     * 관리자 수정 표시다. severalComplexIds는 단지 여러 곳을 가리키는 after 주택형 key별 그 단지 ID다. 변경 여부·경고·관리자 연결은 저장값을 더 읽어 planner가 정하고 {@link SupplySheetPlan}으로 묶는다.
      */
-    record Sheet(SupplySheetView after, Map<String, String> housingTypeKeys, Map<String, Boolean> targetAdminModified) {
+    record Sheet(SupplySheetView after, Map<String, String> housingTypeKeys, Map<String, Boolean> targetAdminModified,
+            Map<String, Set<Long>> severalComplexIds) {
     }
 
     Sheet sheet(SupplySheetView before, SupplySheetInput input) {
@@ -90,6 +93,7 @@ final class SupplySheetRules {
         unique(input.cells().stream().map(SupplySheetInput.Cell::key).toList(), "칸");
         unique(input.complexes().stream().map(complex -> complex.name().strip()).toList(), "PDF 단지");
         var housingTypes = housingTypes(before, input.housingTypes());
+        var severalComplexIds = severalComplexIds(input.complexes(), housingTypes.values());
         Map<String, Boolean> targetFlags = new HashMap<>();
         var targets = targets(before, input, targetFlags);
         var cells = cells(before, input.cells(), housingTypes, targets);
@@ -99,11 +103,59 @@ final class SupplySheetRules {
                 leases(before, input.leaseTerms(), cells));
         var housingTypeKeys = new LinkedHashMap<String, String>();
         housingTypes.forEach((key, type) -> housingTypeKeys.put(key, type.key()));
-        return new Sheet(after, Map.copyOf(housingTypeKeys), Map.copyOf(targetFlags));
+        return new Sheet(after, Map.copyOf(housingTypeKeys), Map.copyOf(targetFlags), Map.copyOf(severalComplexIds));
     }
 
     /**
-     * 공고 단지 하나는 단지 하나에 이어진다(공고↔단지 연결은 공고 단지로 정한다). 주택형이 고른 단지는 저장 뒤 그 공고 단지의 연결 단지
+     * 단지 여러 곳을 가리키는 주택형의 key별 단지 ID. 요청이 고른 단지가 먼저이고, 요청이 말하지 않은 공고 단지는 지금 연결을 따른다.
+     * 요청이 여러 곳을 고른 이름의 주택형은 단지를 비워야 한다. 지금 여러 곳에 이은 공고 단지를 한 곳으로 바꾸려면 그 주택형이 모두 그
+     * 단지를 골라야 한다. 일부만 고르면 나머지 단지의 연결이 말없이 사라진다.
+     */
+    private Map<String, Set<Long>> severalComplexIds(List<SupplySheetInput.Complex> requested,
+            Collection<SupplySheetView.HousingType> types) {
+        Map<String, Set<Long>> chosen = new LinkedHashMap<>();
+        for (var complex : requested) {
+            if (!complex.namesSeveralComplexes()) { continue; }
+            Set<Long> ids = new TreeSet<>(complex.housingComplexIds());
+            if (ids.size() != complex.housingComplexIds().size()) {
+                throw new AdminDataInvalidException(complex.name().strip() + ": 같은 단지를 두 번 골랐습니다.");
+            }
+            ids.forEach(this::complex);
+            chosen.put(complex.name().strip(), ids);
+        }
+        Map<Long, AnnouncementComplex> own = stored.announcementComplexes().stream()
+                .collect(Collectors.toMap(AnnouncementComplex::getId, Function.identity()));
+        Map<String, List<SupplySheetView.HousingType>> byPlace = types.stream().collect(Collectors.groupingBy(
+                type -> placeName(type, own), LinkedHashMap::new, Collectors.toList()));
+        Map<String, Set<Long>> result = new HashMap<>();
+        byPlace.forEach((name, members) -> {
+            var current = own.get(members.getFirst().announcementComplexId());
+            var ids = chosen.remove(name);
+            boolean requestedNow = ids != null;
+            if (!requestedNow && (current == null || !current.linksSeveralComplexes()
+                    || members.stream().allMatch(type -> type.housingComplexId() != null))) {
+                return;
+            }
+            if (members.stream().anyMatch(type -> type.housingComplexId() != null)) {
+                throw new AdminDataInvalidException(name + ": 단지 여러 곳을 함께 부르는 이름입니다. 일부 주택형만 단지 하나에 연결할 수 없습니다.");
+            }
+            var linked = requestedNow ? ids : current.linkedComplexIds();
+            members.forEach(type -> result.put(type.key(), linked));
+        });
+        if (!chosen.isEmpty()) {
+            throw new AdminDataInvalidException(String.join(", ", chosen.keySet()) + ": 공급표에 이 단지의 주택형이 없습니다.");
+        }
+        return result;
+    }
+
+    /** 주택형이 드는 공고 단지의 이름. 저장 때 만들 공고 단지는 주택형의 단지명이 이름이 된다. */
+    private static String placeName(SupplySheetView.HousingType type, Map<Long, AnnouncementComplex> own) {
+        var complex = type.announcementComplexId() == null ? null : own.get(type.announcementComplexId());
+        return (complex == null ? type.complexName() : complex.getSourceComplexName()).strip();
+    }
+
+    /**
+     * 주택형이 단지를 고르면 같은 공고 단지의 주택형은 모두 같은 단지를 골라야 한다(공고↔단지 연결은 공고 단지로 정한다). 주택형이 고른 단지는 저장 뒤 그 공고 단지의 연결 단지
      * (이번 관리자 연결, 없으면 지금 연결)와 같아야 한다. 아직 단지에 이어지지 않은 공고 단지와 저장 때 만들 공고 단지(단지명)는 처음 고른
      * 단지로 이어지므로 같은 공고 단지의 주택형이 서로 다른 단지를 고르면 막는다. 이번 관리자 연결을 따라갈 주택형(plan.fillKeys)은
      * 보지 않는다.
@@ -112,8 +164,8 @@ final class SupplySheetRules {
             List<AnnouncementComplexAdminLinks.Plan> links) {
         Map<String, Long> linked = new HashMap<>();
         stored.announcementComplexes().stream()
-                .filter(complex -> complex.linkedComplex() != null)
-                .forEach(complex -> linked.put("ac:" + complex.getId(), complex.linkedComplex().getId()));
+                .filter(complex -> complex.soleComplex() != null)
+                .forEach(complex -> linked.put("ac:" + complex.getId(), complex.soleComplex().getId()));
         links.forEach(link -> linked.put("ac:" + link.target().getId(), link.complex().getId()));
         Set<String> following = links.stream().flatMap(link -> link.fillKeys().stream()).collect(Collectors.toSet());
         for (var type : types) {
@@ -249,8 +301,8 @@ final class SupplySheetRules {
         if (typeId != null) { existingType(typeId, complex); }
         if (announcementComplexId == null && previous == null && complex != null) {
             // 새 주택형은 공고에서 그 단지에 연결된 공고 단지가 하나일 때 그 공고 단지를 가리킨다.
-            var linked = ownComplexes.values().stream().filter(candidate -> candidate.linkedComplex() != null
-                    && candidate.linkedComplex().getId().equals(complex.getId())).toList();
+            var linked = ownComplexes.values().stream().filter(candidate -> candidate.soleComplex() != null
+                    && candidate.soleComplex().getId().equals(complex.getId())).toList();
             if (linked.size() == 1) { announcementComplexId = linked.getFirst().getId(); }
         }
         if (announcementComplexId == null) {
@@ -501,16 +553,19 @@ final class SupplySheetRules {
     /**
      * 저장 경고. 바꾸는 저장이 접수 일정이 걸린 단지(scheduledComplexIds)의 연결을 없애면 거절한다. 지금 공급표 그대로인 저장은 막지 않는다.
      */
-    List<String> warnings(SupplySheetView after, boolean changed, Set<Long> scheduledComplexIds) {
+    List<String> warnings(Sheet sheet, boolean changed, Set<Long> scheduledComplexIds) {
+        var after = sheet.after();
         var linked = after.housingTypes().stream().map(SupplySheetView.HousingType::housingComplexId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
+        sheet.severalComplexIds().values().forEach(linked::addAll);
         if (changed && !linked.containsAll(scheduledComplexIds)) {
             throw new AdminDataConflictException("연결을 바꾸거나 지울 단지에 접수 일정이 있습니다. 일정 적용 단지를 먼저 수정하세요.");
         }
         List<String> warnings = new ArrayList<>();
         Set<String> withCells = after.cells().stream().map(SupplySheetView.Cell::housingType).collect(Collectors.toSet());
         for (var type : after.housingTypes()) {
-            if (type.housingComplexId() == null || type.housingTypeId() == null && type.newHousingType() == null) {
+            boolean several = sheet.severalComplexIds().containsKey(type.key());
+            if (!several && (type.housingComplexId() == null || type.housingTypeId() == null && type.newHousingType() == null)) {
                 warnings.add(type.complexName() + " · " + type.name() + ": 단지 또는 주택형 연결이 미확정입니다.");
             }
             if (!withCells.contains(type.key())) {

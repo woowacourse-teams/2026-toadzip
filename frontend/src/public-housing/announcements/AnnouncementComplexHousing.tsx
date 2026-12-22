@@ -1,6 +1,6 @@
 import { useId, useState, type MouseEvent } from 'react'
 import type { AnnouncementSupplyTarget, SharedTargetCount } from '../../housing/publicHousing.ts'
-import type { HousingAnnouncementSupplyComplexGroup } from './announcementDetailPresentation.ts'
+import { announcedComplexCount, type HousingAnnouncementSupplyComplexGroup } from './announcementDetailPresentation.ts'
 import { formatHousingArea as formatArea, type AreaUnit } from '../../housing/housingArea'
 import { formatHousingMoney, formatHousingMoneyReadable } from '../../housing/housingMoney'
 import { MISSING_DATA_LABEL } from '../../housing/missingData'
@@ -68,7 +68,7 @@ export function AnnouncementComplexHousing({
       actions={groups.length > 0 ? <AreaUnitToggle unit={areaUnit} onToggle={onToggleAreaUnit} /> : undefined}
       aside={pending
         ? linkedComplexCount > 0 ? `${linkedComplexCount.toLocaleString('ko-KR')}개 단지` : undefined
-        : `${groups.length.toLocaleString('ko-KR')}개 단지 · ${supplyHouseholdSummary(supplyHouseholdCount, waitlistOnly)}`}
+        : `${announcedComplexCount(groups).toLocaleString('ko-KR')}개 단지 · ${supplyHouseholdSummary(supplyHouseholdCount, waitlistOnly)}`}
     >
       {pending && (
         <p className={styles.unconfirmed}>
@@ -131,6 +131,7 @@ function ComplexCard({ group, rows, areaUnit, chosen, waitlistOnly, initiallyOpe
   const imageUrl = toHttpUrl(group.overviewImageUrl)
   const unavailable = chosen !== null && rows.length === 0
   const canOpenComplex = group.complexId !== null && onOpenComplex !== undefined
+  const together = group.togetherComplexes
 
   return (
     <li className={styles.card} data-unavailable={unavailable || undefined}>
@@ -147,12 +148,12 @@ function ComplexCard({ group, rows, areaUnit, chosen, waitlistOnly, initiallyOpe
           )}
           <h4>{group.name}</h4>
         </header>
-        <p className={styles.address} data-missing={group.address === null || undefined}>
+        <p className={styles.address} data-missing={group.address === null && together.length === 0 || undefined}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" focusable="false">
             <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
             <circle cx="12" cy="9.5" r="2.5" />
           </svg>
-          <span>{group.address ?? `주소: ${MISSING_DATA_LABEL}`}</span>
+          <span>{together.length > 0 ? `${together.length.toLocaleString('ko-KR')}개 단지에서 함께 모집` : group.address ?? `주소: ${MISSING_DATA_LABEL}`}</span>
         </p>
 
         {unavailable ? (
@@ -202,6 +203,20 @@ function ComplexCard({ group, rows, areaUnit, chosen, waitlistOnly, initiallyOpe
         </div>
 
         <div id={detailId} className={styles.detail} hidden={!open}>
+          {open && together.length > 0 && (
+            <ul className={styles.together} aria-label={`${group.name} 단지 목록`}>
+              {together.map((complex) => (
+                <li key={complex.complexId}>
+                  {onOpenComplex ? (
+                    <button type="button" data-detail-return-focus={`complex:${complex.complexId}`}
+                      onClick={() => onOpenComplex(complex.complexId)}>
+                      {complex.name ?? MISSING_DATA_LABEL} <ChevronIcon direction="right" />
+                    </button>
+                  ) : complex.name ?? MISSING_DATA_LABEL}
+                </li>
+              ))}
+            </ul>
+          )}
           {open && group.rows.map((row) => (
             <HousingTypeDetail key={row.supplyRowId} complexName={group.name} row={row} areaUnit={areaUnit}
               chosen={chosen} waitlistOnly={waitlistOnly} onOpenFloorPlan={onOpenFloorPlan} />

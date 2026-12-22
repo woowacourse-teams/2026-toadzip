@@ -90,10 +90,6 @@ class SupplyRowCanonicalColumnsMigrationTest {
                     List<String> linksAfter = rows(query, PUBLIC_LINKS);
                     assertThat(linksAfter).containsAll(linksBefore);
                     assertThat(linksAfter).containsExactly("1 905", "2 905", "3 906");
-                    // 표현만 바뀐 검토 값은 옮겨져 확인한 그대로이고, 이미 낡았던 검토는 낡은 채다.
-                    assertThat(rows(query, "SELECT target || ' ' || status FROM (" + SupplyReviewSql.EVALUATED
-                            + ") evaluated WHERE latest ORDER BY target")).containsExactly(
-                            "row:11 STALE", "row:12 VERIFIED", "row:21 VERIFIED");
                     assertThat(rows(query, """
                             SELECT column_name FROM information_schema.columns WHERE table_name = 'supply_rows'
                             ORDER BY column_name
@@ -116,6 +112,14 @@ class SupplyRowCanonicalColumnsMigrationTest {
                     assertThat(rows(query,
                             "SELECT count(*)::text FROM announcement_complexes WHERE announcement_id = 3"))
                             .containsExactly("0");
+                }
+
+                // 검토 상태는 지금 스키마에서 읽으므로 끝까지 옮긴 뒤 본다. 표현만 바뀐 검토 값은 확인한 그대로이고, 이미 낡았던 검토는 낡은 채다.
+                migration(database).load().migrate();
+                try (Connection connection = connect(database); Statement query = connection.createStatement()) {
+                    assertThat(rows(query, "SELECT target || ' ' || status FROM (" + SupplyReviewSql.EVALUATED
+                            + ") evaluated WHERE latest ORDER BY target")).containsExactly(
+                            "row:11 STALE", "row:12 VERIFIED", "row:21 VERIFIED");
                 }
             } finally {
                 statement.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
@@ -140,11 +144,11 @@ class SupplyRowCanonicalColumnsMigrationTest {
         seed.execute("""
                 INSERT INTO announcements (id, name, original_url, posted_date, provider,
                     source_announcement_identifier, status, view_count, release_status, supply_confirmed_at)
-                VALUES (1, '확정 공고', 'https://example.com/1', DATE '2026-11-01', 'LH', 'canonical-1', 'ORIGINAL', 0,
+                VALUES (1, '확정 공고', 'https://example.com/1', DATE '2026-11-01', 'LH', 'LH:canonical-1', 'ORIGINAL', 0,
                         'UNCONFIRMED', CURRENT_TIMESTAMP),
-                    (2, '확정 전 공고', 'https://example.com/2', DATE '2026-11-01', 'LH', 'canonical-2', 'ORIGINAL', 0,
+                    (2, '확정 전 공고', 'https://example.com/2', DATE '2026-11-01', 'LH', 'LH:canonical-2', 'ORIGINAL', 0,
                         'UNCONFIRMED', NULL),
-                    (3, '단지 없는 행 공고', 'https://example.com/3', DATE '2026-11-01', 'LH', 'canonical-3', 'ORIGINAL',
+                    (3, '단지 없는 행 공고', 'https://example.com/3', DATE '2026-11-01', 'LH', 'LH:canonical-3', 'ORIGINAL',
                         0, 'UNCONFIRMED', CURRENT_TIMESTAMP)
                 """);
         seed.execute("""

@@ -2,6 +2,7 @@ package com.toadzip.backend.announcement.complex.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -31,6 +32,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -102,7 +104,7 @@ class AnnouncementComplexAdminLinkIntegrationTest {
                 .containsEntry("housing_complex_id", chosen.getId()).containsEntry("link_method", "ADMIN")
                 .containsEntry("linked_by", "admin");
         var empty = entities.find(SupplyRow.class, emptyRow.getId());
-        assertThat(empty.getAnnouncementComplex().getHousingComplex()).extracting(HousingComplex::getId)
+        assertThat(empty.getAnnouncementComplex().soleComplex()).extracting(HousingComplex::getId)
                 .isEqualTo(chosen.getId());
         assertThat(empty.getHousingType()).extracting(HousingType::getName).isEqualTo("36");
     }
@@ -361,14 +363,108 @@ class AnnouncementComplexAdminLinkIntegrationTest {
                 Long.class, id)).isOne();
     }
 
+    @Test
+    void 이름_하나가_단지_여러_곳을_부르면_모두_잇고_그_공고_단지의_주택형은_단지_주택형에서_뗀다() throws Exception {
+        long id = announcement.getId();
+        var request = severalRequest(id);
+
+        var preview = preview(id, request);
+        assertThat(preview.get("warnings").toString()).contains("화성 리츠: 공고 단지를 단지 2곳(");
+        apply(id, request, preview).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+
+        assertThat(linkedComplexIds()).containsExactly(autoComplex.getId(), chosen.getId());
+        assertThat(jdbc.queryForMap("SELECT housing_complex_id, link_method FROM announcement_complexes WHERE id = ?",
+                announcementComplex.getId())).containsEntry("housing_complex_id", null).containsEntry("link_method", "ADMIN");
+        assertThat(jdbc.queryForList("SELECT housing_type_id FROM supply_rows WHERE announcement_id = ?", Long.class, id))
+                .containsOnlyNulls();
+        var history = jdbc.queryForMap("SELECT before_value, after_value FROM admin_data_changes "
+                + "WHERE resource_type = 'ANNOUNCEMENT_COMPLEX' AND resource_id = ?", announcementComplex.getId());
+        assertThat(json.readTree(history.get("before_value").toString()).get("housingComplexId").asLong())
+                .isEqualTo(autoComplex.getId());
+        assertThat(json.readTree(history.get("after_value").toString()).get("housingComplexIds").toString())
+                .isEqualTo("[" + autoComplex.getId() + "," + chosen.getId() + "]");
+    }
+
+    @Test
+    void 여러_곳에_이은_뒤_다른_값만_고쳐_저장해도_연결은_그대로다() throws Exception {
+        long id = announcement.getId();
+        var first = severalRequest(id);
+        apply(id, first, preview(id, first)).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+
+        var second = request(id);
+        winner(second, linkedRow, 7);
+        apply(id, second, preview(id, second)).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+
+        assertThat(linkedComplexIds()).containsExactly(autoComplex.getId(), chosen.getId());
+    }
+
+    @Test
+    void 연결_바꾸기로_여러_곳을_고르면_주택형을_떼고_한_곳을_고르면_같은_면적_주택형에_다시_잇는다() throws Exception {
+        long id = announcement.getId();
+
+        relink(id, body -> body.putArray("housingComplexIds").add(chosen.getId()).add(autoComplex.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.announcementComplexes[0].housingComplexId").value(nullValue()))
+                .andExpect(jsonPath("$.data.announcementComplexes[0].housingComplexes.length()").value(2));
+        assertThat(entities.find(SupplyRow.class, linkedRow.getId()).getHousingType()).isNull();
+
+        relink(id, body -> body.put("housingComplexId", chosen.getId())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.announcementComplexes[0].housingComplexId").value(chosen.getId()));
+        assertThat(entities.find(SupplyRow.class, linkedRow.getId()).getHousingType().getId()).isEqualTo(chosenType.getId());
+        assertThat(linkedComplexIds()).containsExactly(chosen.getId());
+    }
+
+    @Test
+    void 여러_곳에_이은_공고_단지의_주택형이_모두_한_단지를_고르면_그_단지의_주택형에_잇는다() throws Exception {
+        long id = announcement.getId();
+        relink(id, body -> body.putArray("housingComplexIds").add(chosen.getId()).add(autoComplex.getId()))
+                .andExpect(status().isOk());
+        var request = request(id);
+        select(typeOf(request, linkedRow), chosen.getId(), chosenType.getId());
+        select(typeOf(request, emptyRow), chosen.getId(), null);
+
+        apply(id, request, preview(id, request)).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+
+        assertThat(linkedComplexIds()).containsExactly(chosen.getId());
+        assertThat(entities.find(SupplyRow.class, linkedRow.getId()).getHousingType().getId()).isEqualTo(chosenType.getId());
+    }
+
+    /** '화성 리츠'가 두 단지를 함께 부른다고 고른 요청. 그 이름의 주택형은 단지를 비운다. */
+    private ObjectNode severalRequest(long id) throws Exception {
+        var request = request(id);
+        for (var row : List.of(linkedRow, emptyRow)) {
+            typeOf(request, row).putNull("housingComplexId").putNull("housingTypeId");
+        }
+        ((ObjectNode) request.get("sheet")).putArray("complexes").addObject().put("name", "화성 리츠")
+                .putArray("housingComplexIds").add(autoComplex.getId()).add(chosen.getId());
+        return request;
+    }
+
+    private ResultActions relink(long id, Consumer<ObjectNode> choice) throws Exception {
+        var body = json.createObjectNode().put("snapshotToken", request(id).get("snapshotToken").asString());
+        choice.accept(body);
+        var result = mvc.perform(post(root(id) + "/announcement-complexes/" + announcementComplex.getId() + "/link")
+                .with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(body)));
+        entities.flush(); entities.clear();
+        return result;
+    }
+
+    private List<Long> linkedComplexIds() {
+        return jdbc.queryForList("SELECT housing_complex_id FROM announcement_complex_links "
+                + "WHERE announcement_complex_id = ? ORDER BY housing_complex_id", Long.class, announcementComplex.getId());
+    }
+
     /** 예전 자동·이관 연결이 남아 있는 정본 공고 단지. 지금은 관리자 연결만 새로 생기므로 저장된 상태를 직접 만든다. */
     private static AnnouncementComplex linkedAnnouncementComplex(Announcement announcement, String name, String address,
             HousingComplex linked, ComplexLinkMethod method, String actor, Instant at) {
         var complex = AnnouncementComplex.declare(announcement, name, address, null);
-        ReflectionTestUtils.setField(complex, "housingComplex", linked);
+        complex.linkByAdmin(List.of(linked), actor, at);
         ReflectionTestUtils.setField(complex, "linkMethod", method);
-        ReflectionTestUtils.setField(complex, "linkedBy", actor);
-        ReflectionTestUtils.setField(complex, "linkedAt", at);
         return complex;
     }
 

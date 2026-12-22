@@ -64,7 +64,8 @@ public final class SupplySheet {
                 .sorted(Comparator.comparingInt(SupplyRow::getDisplayOrder).thenComparing(SupplyRow::getId))
                 .map(row -> new Row(row.getId(), row.getAnnouncementComplex().getSourceComplexName(),
                         row.getHousingTypeName(), row.getHousingTypeName(),
-                        row.getAnnouncementComplex().linkedComplex(), row.getHousingType(), row.getExpectedMoveInMonth(), row.getSupplyCategory(),
+                        row.getAnnouncementComplex().soleComplex(),
+                        row.getAnnouncementComplex().linkedComplexes(), row.getHousingType(), row.getExpectedMoveInMonth(), row.getSupplyCategory(),
                         row.getExclusiveArea(), row.getSupplyArea(), row.isAdminModified()))
                 .toList();
         return new SupplySheet(visible,
@@ -177,11 +178,16 @@ public final class SupplySheet {
 
     /**
      * 보이는 공급행 하나. 이름·면적은 화면에 보일 값으로, 공고 단지 이름과 행의 신청형 이름·면적이다. 원천 단지명·형명은 공개 응답의
-     * 원문 칸이다. 단지는 공고 단지가 이은 단지다(공고↔단지 연결은 공고 단지로 정한다).
+     * 원문 칸이다. 단지는 공고 단지가 이은 단지다(공고↔단지 연결은 공고 단지로 정한다). complexes는 이은 단지 전부이고, complex는 한 곳만
+     * 이었을 때 그 단지다. 여러 곳을 이은 행의 모집수와 금액은 그 단지들을 합친 것이라 단지 하나의 값으로 쓰지 않는다.
      */
     public record Row(long id, String sourceComplexName, String sourceHousingTypeName, String displayTypeName,
-            HousingComplex complex, HousingType housingType, YearMonth expectedMoveInMonth,
+            HousingComplex complex, List<HousingComplex> complexes, HousingType housingType, YearMonth expectedMoveInMonth,
             SupplyCategory supplyCategory, BigDecimal exclusiveArea, BigDecimal supplyArea, boolean adminModified) {
+
+        public Row {
+            complexes = List.copyOf(complexes);
+        }
     }
 
     /** 공급표 칸: 이 공급행의 이 공급대상. groups는 공급대상 분류다. */

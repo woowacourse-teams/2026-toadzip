@@ -1,11 +1,12 @@
-import type { ComplexResolution } from '../supply/supplyCorrectionApi'
+import { severalLabel, type ComplexResolution, type LinkedComplex } from '../supply/supplyCorrectionApi'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../../design-system/components/Button'
 import type { JsonWorkspace } from '../announcement-json/api'
 import { AdminIcon } from '../shared/AdminIcon'
 import { ComplexPicker } from '../management/ComplexPicker'
+import { SeveralComplexPicker } from '../management/SeveralComplexPicker'
 import { complexFacts } from '../management/fields'
-import { applyComplexLink, loadComplexLink } from './complexLookup'
+import { applyComplexLink, applySeveralComplexes, loadComplexLink } from './complexLookup'
 import { complexFor, complexGroups, needsComplex, removalDeletes, removedType, resolutionOf, setTypesRemoved, type Review } from './review'
 import { NewComplexRegistration } from './NewComplexRegistration'
 import { useConfirm } from '../shared/ConfirmDialog'
@@ -70,7 +71,7 @@ function ComplexDecision({ compact, groupKey, name, indexes, review, workspace, 
   useEffect(() => () => request.current?.abort(), [])
   const resolution = resolutionOf(review, groupKey)
   const current = review.complexes[groupKey]
-  const decided = current?.housingComplexId != null ? current : undefined
+  const decided = current && (current.housingComplexId != null || current.several) ? current : undefined
   const undecided = indexes.filter(index => needsComplex(review, index))
   const types = indexes.map(index => typeSummary(review, index).name).join(' · ')
   // 기관 원천이 주소와 함께 알려 준 준비 단지. 그 이름이 공고의 단지명이고, 그 준비 단지가 이어진 단지에 연결하면 적용할 때 이름을 바꿀 수 있다.
@@ -107,13 +108,13 @@ function ComplexDecision({ compact, groupKey, name, indexes, review, workspace, 
   const picking = undecided.length > 0 && !compact || changing
   const linked = [...new Set(indexes.map(index => {
     const complex = complexFor(review, index)
-    return complex.housingComplexName || complex.complexName
+    return complex.several ? severalLabel(complex.several) : complex.housingComplexName || complex.complexName
   }))].join(', ')
   return <div className={styles.complexDecision} role="group" aria-label={`PDF 단지 ${name}`}>
     <header>
       <strong>{name}</strong>
       <span title={types}>주택형 {indexes.length}개</span>
-      <p ref={decidedLine} tabIndex={-1} className={styles.decided}>
+      <p ref={decidedLine} tabIndex={-1} className={styles.decided} title={current?.several?.map(complex => complex.name).join(', ')}>
         {undecided.length ? '연결 필요' : <><span aria-hidden="true">→ </span>{linked}</>}
       </p>
       <span title={decided?.auto ? '공고문 주소로 찾은 단지' : undefined}>
@@ -144,18 +145,23 @@ function ComplexDecision({ compact, groupKey, name, indexes, review, workspace, 
     </div>}
     {picking && !selection && review.resolutions === null && <p className={styles.hint}>공고문 주소로 단지를 찾지 못했습니다. 이름으로 찾으세요.</p>}
     {picking && !selection && <ComplexSearch review={review} workspace={workspace} groupKey={groupKey} index={indexes[0]} rentalType={rentalType}
-      resolution={resolution} decidedId={decided?.housingComplexId} busy={busy} linking={linking} setCreating={setCreating}
+      resolution={resolution} decidedId={decided?.housingComplexId} several={current?.several} busy={busy} linking={linking} setCreating={setCreating}
+      onSeveral={current?.complexName ? complexes => { onChange(applySeveralComplexes(review, groupKey, complexes)); setChanging(false); focusNext.current = 'decided' } : undefined}
       select={select} onCreated={complex => void choose(complex.id, complex.name, true)} />}
     {error && <p role="alert" className={styles.error}>{error}</p>}
   </div>
 }
 
-export function ComplexSearch({ review, workspace, groupKey, index, rentalType, resolution, decidedId, busy, linking, setCreating, select, onCreated }: {
+export function ComplexSearch({ review, workspace, groupKey, index, rentalType, resolution, decidedId, several, busy, linking, setCreating, select, onSeveral, onCreated }: {
   review: Review; workspace: JsonWorkspace; groupKey: string; index: number; rentalType: string; resolution?: ComplexResolution; decidedId?: number | null
   busy: boolean; linking: boolean; setCreating: (creating: boolean) => void; select: (id: number, name: string) => void
   onCreated: (complex: { id: number; name: string }) => void
+  /** 지금 이 이름에 이은 단지 여러 곳 */
+  several?: LinkedComplex[]
+  /** 이 이름을 단지 여러 곳에 잇는다. 공고에 단지명이 없으면 함께 부르는 이름도 없어 고를 수 없다. */
+  onSeveral?: (complexes: LinkedComplex[]) => void
 }) {
-  const [mode, setMode] = useState<'search' | 'register' | null>(null)
+  const [mode, setMode] = useState<'search' | 'several' | 'register' | null>(several ? 'several' : null)
   // 공고문 단지 개요. 단지 찾기가 짝지은 개요(주소가 같은 개요)를, 결과가 없으면 이름이 같은 개요나 하나뿐인 개요를 쓴다.
   const overviews = review.extraction.complexes
   const overview = (resolution?.address ? overviews.find(item => item.address === resolution.address) : undefined)
@@ -166,17 +172,20 @@ export function ComplexSearch({ review, workspace, groupKey, index, rentalType, 
 
   // 등록된 단지가 없다고 나온 단지는 누르지 않아도 등록을 연다.
   const registrationOpen = mode === 'register' || (mode === null && decidedId == null && resolution?.outcome === 'NEW')
+  const severalOpen = mode === 'several' && Boolean(onSeveral)
   return <>
-      {decidedId == null && resolution?.reason && <p className={styles.hint}>{resolution.reason}</p>}
+      {decidedId == null && !several && resolution?.reason && <p className={styles.hint}>{resolution.reason}</p>}
 
       <div className={styles.modeRow}>
         <div className={styles.filters} role="group" aria-label="단지 연결 방법">
-          <Button data-design-system disabled={busy} aria-pressed={!registrationOpen} onClick={() => { if (registrationOpen) setMode('search') }}>기존 단지 검색</Button>
+          <Button data-design-system disabled={busy} aria-pressed={!registrationOpen && !severalOpen} onClick={() => { if (registrationOpen || severalOpen) setMode('search') }}>기존 단지 검색</Button>
+          {onSeveral && <Button data-design-system disabled={busy} aria-pressed={severalOpen} onClick={() => setMode('several')}>여러 단지에 연결</Button>}
           <Button data-design-system disabled={busy} aria-pressed={registrationOpen} onClick={() => setMode('register')}>새 단지 등록</Button>
         </div>
         {!registrationOpen && <span>{address ?? (decidedId != null ? '' : '주소 미확인')}</span>}
       </div>
-      {!registrationOpen && candidates.length > 0 && <div className={styles.pending} data-tone="info" role="group" aria-label="단지 찾기 후보">
+      {severalOpen && <SeveralComplexPicker initial={several} initialQuery={groupKey} rental={rentalType} disabled={busy} onConfirm={onSeveral!} />}
+      {!registrationOpen && !severalOpen && candidates.length > 0 && <div className={styles.pending} data-tone="info" role="group" aria-label="단지 찾기 후보">
         <p><strong>단지 찾기 후보</strong> · 하나를 고르세요</p>
         <ul className={styles.existingComplexes}>{candidates.map(item => <li key={item.housingComplexId}>
           <span>{[item.name, item.roadAddress, complexFacts(item.supplyType, item.totalHouseholdCount)].filter(Boolean).join(' · ')}</span>
@@ -184,7 +193,7 @@ export function ComplexSearch({ review, workspace, groupKey, index, rentalType, 
             ? <span className={styles.hint}>연결됨</span>
             : <Button data-design-system className={styles.secondaryButton} disabled={busy} onClick={() => select(item.housingComplexId, item.name)}>{`${item.name}에 연결`}</Button>}</li>)}</ul>
       </div>}
-      <div hidden={registrationOpen}>
+      <div hidden={registrationOpen || severalOpen}>
         <ComplexPicker hasCandidates={candidates.length > 0} disabled={busy} rental={rentalType} initialQuery={groupKey || resolution?.name || ''}
           onSelect={item => select(item.id, item.name)}
           onInitialResults={items => { if (!items.length && !candidates.length && decidedId == null) setMode(current => current ?? 'register') }} />
@@ -208,7 +217,7 @@ function BatchLinks({ review, keys, onChange }: { review: Review; keys: string[]
   useEffect(() => () => request.current?.abort(), [review])
   const choices = keys.flatMap(key => {
     const resolution = resolutionOf(review, key)
-    if (review.complexes[key]?.housingComplexId != null || resolution?.outcome !== 'CHOOSE' || !resolution.address) return []
+    if (review.complexes[key]?.housingComplexId != null || review.complexes[key]?.several || resolution?.outcome !== 'CHOOSE' || !resolution.address) return []
     const candidates = resolution.candidates.filter(candidate => candidate.roadAddress === resolution.address)
     if (!candidates.length || !review.rows.some((_, index) =>
       review.extraction.sheet.housingTypes[index].complexName?.trim() === key && !removedType(review, index))) return []

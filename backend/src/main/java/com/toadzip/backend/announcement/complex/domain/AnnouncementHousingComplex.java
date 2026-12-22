@@ -27,7 +27,7 @@ import org.hibernate.annotations.Synchronize;
 @Entity
 @Immutable
 @Subselect(AnnouncementHousingComplex.LINKS)
-@Synchronize({"announcement_complexes", "agency_complexes", "announcements", "supply_rows"})
+@Synchronize({"announcement_complexes", "announcement_complex_links", "agency_complexes", "announcements", "supply_rows"})
 @IdClass(AnnouncementHousingComplex.Key.class)
 @NoArgsConstructor(access = PROTECTED)
 public class AnnouncementHousingComplex {
@@ -35,15 +35,15 @@ public class AnnouncementHousingComplex {
     /**
      * (announcement_id, housing_complex_id) 연결 집합. 공고 공급표(정본)를 확정한 공고는 단지에 이어진 공고 단지
      * (announcement_complexes) 중 제외하지 않은 공급행이 있는 것만 연결이다(관리자가 한 단지의 행을 모두 제외하거나 지우면 그 단지가
-     * 빠진다). 확정 전 공고는 기관 준비 단지(agency_complexes) 중 원천에 아직 있는 것이다(기관이 정정으로 뺀 단지는 빠진다). 이
+     * 빠진다). 공고 단지 하나가 단지 여러 곳을 가리키면 단지마다 하나씩이다. 확정 전 공고는 기관 준비 단지(agency_complexes) 중 원천에 아직 있는 것이다(기관이 정정으로 뺀 단지는 빠진다). 이
      * 판단은 여기에만 둔다. 한 공고가 같은 단지를 여러 단지로 가리켜도 한 번만 낸다.
      */
     public static final String LINKS = """
-            SELECT link.announcement_id, link.housing_complex_id
+            SELECT link.announcement_id, linked.housing_complex_id
             FROM announcement_complexes link
+            JOIN announcement_complex_links linked ON linked.announcement_complex_id = link.id
             JOIN announcements link_announcement ON link_announcement.id = link.announcement_id
-            WHERE link.housing_complex_id IS NOT NULL
-              AND link_announcement.supply_confirmed_at IS NOT NULL
+            WHERE link_announcement.supply_confirmed_at IS NOT NULL
               AND EXISTS (SELECT 1 FROM supply_rows link_row
                   WHERE link_row.announcement_complex_id = link.id AND link_row.admin_excluded = false)
             UNION

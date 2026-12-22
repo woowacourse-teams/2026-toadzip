@@ -106,3 +106,24 @@ it('그사이 공급정보가 바뀌었으면 다시 불러오라고 알린다',
   fireEvent.click(screen.getByRole('button', { name: '효자5국민임대 B2블록 연결 맞음' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('그사이 공급정보가 바뀌었습니다. 공급정보를 다시 불러온 뒤 연결하세요.')
 })
+
+it('여러 단지에 이은 공고 단지는 미연결로 세지 않고, 여러 단지를 골라 함께 저장한다', async () => {
+  const together = [{ id: 7, name: '전주효자 휴먼시아6단지' }, { id: 9, name: '전주효자 휴먼시아5단지' }]
+  const district: AnnouncementComplex = { ...auto, linkMethod: 'ADMIN', housingComplexId: null, housingComplexName: null, housingComplexes: together }
+  vi.mocked(linkAnnouncementComplex).mockResolvedValue({ ...structuredClone(workspace),
+    sheet: { ...workspace.sheet, housingTypes: [{ ...type, housingComplexId: null, housingComplexName: null, housingTypeId: null }] }, announcementComplexes: [district] })
+  await setup()
+  fireEvent.click(screen.getByRole('button', { name: '효자5국민임대 B2블록 단지 바꾸기' }))
+  const picker = screen.getByRole('group', { name: '효자5국민임대 B2블록 연결 단지 찾기' })
+  fireEvent.click(within(picker).getByRole('button', { name: '여러 단지에 연결' }))
+  fireEvent.click(await within(picker).findByRole('button', { name: '선택: 전주효자 휴먼시아5단지' }))
+  fireEvent.click(within(picker).getByRole('button', { name: '단지 2곳에 연결' }))
+  const dialog = screen.getByRole('dialog', { name: "'효자5국민임대 B2블록'을(를) '전주효자 휴먼시아6단지 외 1곳'에 연결할까요?" })
+  expect(dialog).toHaveTextContent('모집수와 금액은 단지마다 나누지 않고')
+  fireEvent.click(within(dialog).getByRole('button', { name: '연결' }))
+
+  await waitFor(() => expect(linkAnnouncementComplex).toHaveBeenCalledWith('131', 239, { snapshotToken: 'before', housingComplexIds: [7, 9] }))
+  expect(await screen.findByText('→ 전주효자 휴먼시아6단지 외 1곳', { exact: false })).toBeInTheDocument()
+  expect(screen.queryByText(/등록 단지와 연결하지 않은 공고 단지/)).not.toBeInTheDocument()
+  expect(screen.getByRole('table', { name: '공급정보 표' })).not.toHaveTextContent('주택형 연결')
+})

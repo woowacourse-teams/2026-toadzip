@@ -100,7 +100,7 @@ public class SupplyRow {
     /**
      * 공고 공급표가 정한 주택형 값으로 맞춘다. 공고 단지는 이 공고의 것이어야 하고, 주택타입은 공급표가 고른 단지(housing)의
      * 주택타입이어야 한다. 단지 자체는 공고 단지의 연결로 정하므로 행에 두지 않는다. 공급표가 면적을 주지 않으면 연결 주택타입의
-     * 면적을 공고 면적으로 쓴다. 공급표가 다루지 않는 열(관리자 제외·수정 표시)은 그대로 둔다.
+     * 면적을 공고 면적으로 쓴다. 공고 단지가 단지 여러 곳을 가리키면 어느 단지의 주택형인지 알 수 없어 주택타입을 둘 수 없다. 공급표가 다루지 않는 열(관리자 제외·수정 표시)은 그대로 둔다.
      */
     public void applySheet(SupplySheetDraft.HousingTypeRow values, AnnouncementComplex complex, HousingComplex housing,
             HousingType type) {
@@ -112,6 +112,9 @@ public class SupplyRow {
         }
         if (type != null && (housing == null || !Objects.equals(idOf(type.getHousingComplex()), idOf(housing)))) {
             throw new IllegalArgumentException("주택형은 연결한 단지의 주택형이어야 한다.");
+        }
+        if (type != null && complex.linksSeveralComplexes()) {
+            throw new IllegalArgumentException("단지 여러 곳을 가리키는 공고 단지의 행은 주택형에 잇지 않는다.");
         }
         announcementComplex = complex;
         housingType = type;

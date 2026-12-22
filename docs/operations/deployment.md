@@ -235,6 +235,29 @@ python3 -B scripts/rollback-bluegreen.py \
 6. 마이그레이션이 중간에 실패하면 앞서 커밋된 버전 때문에 이전 백엔드도 정상 동작하지 않을 수 있다. 고친 릴리스로 전방 수정하거나
    백엔드를 멈춘 뒤 4의 백업을 복원하고 이전 이미지를 다시 연결한다. 복원은 백업 이후 쓰기를 잃으므로 그 범위를 먼저 확인한다.
 
+### 공고 단지 연결 표 다시 맞추기
+
+`V20261223_01`은 공고 단지의 연결을 `announcement_complexes.housing_complex_id`에서 `announcement_complex_links`로 옮긴다. 두 색상이 함께
+떠 있는 동안 이전 백엔드로 들어온 연결은 옛 열에만 적히고 새 백엔드는 읽지 않는다. 이 마이그레이션을 처음 적용한 배포에서는 이전 백엔드가
+완전히 멈춘 직후, 롤백했다가 다시 배포했을 때도 같은 때에 아래를 한 번 실행한다. 옛 열에 값이 있으면 표보다 옛 열이 최신이다. 새 백엔드는 한 곳만
+이은 공고 단지의 옛 열과 표에 같은 단지를 적으므로, 둘이 다르면 이전 백엔드가 이은 것이다.
+
+```sql
+BEGIN;
+-- 이전 백엔드가 이었거나 다른 단지로 바꾼 공고 단지
+DELETE FROM announcement_complex_links link USING announcement_complexes complex
+WHERE link.announcement_complex_id = complex.id AND complex.housing_complex_id IS NOT NULL
+  AND link.housing_complex_id <> complex.housing_complex_id;
+INSERT INTO announcement_complex_links (announcement_complex_id, housing_complex_id)
+SELECT id, housing_complex_id FROM announcement_complexes WHERE housing_complex_id IS NOT NULL
+ON CONFLICT DO NOTHING;
+-- 이전 백엔드가 푼 공고 단지. 옛 열이 비었는데 표에 두 곳 이상이면 새 백엔드가 여러 곳에 이은 것이므로 둔다.
+DELETE FROM announcement_complex_links link USING announcement_complexes complex
+WHERE link.announcement_complex_id = complex.id AND complex.housing_complex_id IS NULL
+  AND (SELECT count(*) FROM announcement_complex_links other WHERE other.announcement_complex_id = complex.id) = 1;
+COMMIT;
+```
+
 ## 배포 실패 시
 
 Actions의 실패 단계와 서버의 실제 브랜치·커밋·컨테이너 상태·로그를 확인한다.

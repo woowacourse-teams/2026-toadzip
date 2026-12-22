@@ -7,7 +7,16 @@ import { parseSupplySheet, toSheetInput, type SupplySheet, type SupplySheetInput
  * linkMethod는 연결 방법(AUTO 주소 규칙·ADMIN 관리자·MIGRATED 기존 연결 이관), 연결이 없으면 null이다. rowCount는 이 공고 단지의 주택형 수다.
  */
 export type ComplexLinkMethod = 'AUTO' | 'ADMIN' | 'MIGRATED'
-export type AnnouncementComplex = { id: number; name: string; roadAddress: string | null; housingComplexId: number | null; housingComplexName: string | null; linkMethod: ComplexLinkMethod | null; rowCount: number }
+export type AnnouncementComplex = { id: number; name: string; roadAddress: string | null; housingComplexId: number | null; housingComplexName: string | null; linkMethod: ComplexLinkMethod | null; rowCount: number
+  /** 이은 단지 전부. 두 곳부터면 housingComplexId는 null이다. 이전 서버 응답에는 없다. */
+  housingComplexes?: LinkedComplex[] }
+export type LinkedComplex = { id: number; name: string }
+/** 공고가 이름 하나로 함께 부르는 단지들. 한 곳이거나 잇지 않았으면 없다. */
+export function severalComplexes(complex: Pick<AnnouncementComplex, 'housingComplexes'>) {
+  return complex.housingComplexes && complex.housingComplexes.length > 1 ? complex.housingComplexes : undefined
+}
+/** 여러 단지를 한 줄로 부르는 말. 이름을 다 늘어놓으면 줄이 길어져 첫 단지와 나머지 수로 줄인다. */
+export function severalLabel(complexes: LinkedComplex[]) { return `${complexes[0].name} 외 ${complexes.length - 1}곳` }
 /**
  * 공급 보정 작업실. supplyConfirmed가 false면 공고문으로 확인한 공고 공급표가 아직 없어 sheet가 비어 있고, 사용자 화면에는 공급정보가 보이지 않는다.
  * 이 필드가 없는 이전 응답은 확정한 공고로 읽는다.
@@ -28,7 +37,9 @@ function invalid(): never { throw new Error('공급정보 보정 응답이 올�
 function complex(value: unknown): AnnouncementComplex {
   if (!isRecord(value) || !count(value.id) || value.id <= 0 || typeof value.name !== 'string' || !nullableText(value.roadAddress)
     || !nullableId(value.housingComplexId) || !nullableText(value.housingComplexName)
-    || ![null, 'AUTO', 'ADMIN', 'MIGRATED'].includes(value.linkMethod as string | null) || !count(value.rowCount)) invalid()
+    || ![null, 'AUTO', 'ADMIN', 'MIGRATED'].includes(value.linkMethod as string | null) || !count(value.rowCount)
+    || !(value.housingComplexes === undefined || Array.isArray(value.housingComplexes)
+      && value.housingComplexes.every(item => isRecord(item) && count(item.id) && typeof item.name === 'string'))) invalid()
   return value as AnnouncementComplex
 }
 export function parseSupplyWorkspace(value: unknown): SupplyWorkspace {
@@ -92,8 +103,8 @@ export function parseComplexResolutions(value: unknown): ComplexResolutions {
 export async function resolveComplexes(id: string, input: ComplexResolutionInput, signal?: AbortSignal): Promise<ComplexResolutions> {
   return parseComplexResolutions(await requestManagementApi(`${path(id)}/complex-resolutions`, 'POST', input, signal))
 }
-/** 공고 단지 하나를 관리자가 정한 단지에 연결한다. 화면이 본 뒤 공급정보가 바뀌었으면 409(ADMIN_DATA_STALE)다. */
-export async function linkAnnouncementComplex(id: string, announcementComplexId: number, input: { snapshotToken: string; housingComplexId: number }): Promise<SupplyWorkspace> {
+/** 공고 단지 하나를 관리자가 정한 단지에 연결한다. 여러 곳을 함께 부르는 이름이면 housingComplexIds로 두 곳부터 보낸다. 화면이 본 뒤 공급정보가 바뀌었으면 409(ADMIN_DATA_STALE)다. */
+export async function linkAnnouncementComplex(id: string, announcementComplexId: number, input: { snapshotToken: string } & ({ housingComplexId: number } | { housingComplexIds: number[] })): Promise<SupplyWorkspace> {
   return parseSupplyWorkspace(await requestManagementApi(`${path(id)}/announcement-complexes/${announcementComplexId}/link`, 'POST', input))
 }
 export async function previewSupply(id: string, input: SupplyCorrectionInput): Promise<SupplyPreview> {

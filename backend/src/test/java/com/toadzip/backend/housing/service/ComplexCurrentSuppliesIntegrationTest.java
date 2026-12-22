@@ -329,6 +329,31 @@ class ComplexCurrentSuppliesIntegrationTest {
         }
     }
 
+    @Test
+    void 단지_여러_곳을_함께_모집하는_공급행은_구성_단지마다_현재_공고로_들지만_어느_단지의_금액과_대상도_아니다() {
+        HousingComplex first = persistComplex("마곡1단지");
+        HousingComplex second = persistComplex("마곡2단지");
+        setBasicPrice(persistHousingType(first, "49A", "49.90"), 2000L, 20L);
+        Announcement announcement = persistAnnouncement(null, "ORIGINAL", "district", TODAY, TODAY, TODAY.plusDays(2));
+        var district = AnnouncementComplex.declare(announcement, "마곡지구", null, null);
+        district.linkByAdmin(List.of(first, second), "admin", Instant.parse("2026-08-01T00:00:00Z"));
+        entityManager.persist(district);
+        SupplyRow row = SupplyRowSeed.create(district, null, 1, "49", null, null, SupplyCategory.NEW_SUPPLY);
+        entityManager.persist(row);
+        persistSupplyTarget(row, "신혼부부", "7000", "70", null, 1);
+
+        for (HousingComplex complex : List.of(first, second)) {
+            var result = read(complex);
+            assertThat(repository.findCurrentAnnouncements(complex.getId(), TODAY)).hasSize(1);
+            assertThat(result.unconfirmedAnnouncementIds()).isEmpty();
+            assertThat(result.conditions()).isEmpty();
+            assertThat(result.targets()).isEmpty();
+        }
+        assertThat(priceRange(listed(first, null, TODAY))).usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .containsExactly(new BigDecimal("2000"), new BigDecimal("2000"), new BigDecimal("20"), new BigDecimal("20"));
+        assertThat(matches(first, null, TODAY, "7000", null, null)).isFalse();
+    }
+
     /**
      * 36A는 기본 임대조건(1000/10)이 있고 접수 중인 공고가 청년 3000/30, 대학생 2000/20, 고령자 월 임대료만 40을 낸다. 44B는 기본
      * 임대조건(5000/50)뿐이고, 접수가 끝난 공고의 9000/90과 접수 중인 공고에서 관리자가 제외한 공급행의 8000/80이 이어져 있다.

@@ -173,6 +173,22 @@ describe('HousingAnnouncementDetailPanel', () => {
     expect(within(first).getByRole('rowheader', { name: /44.1㎡/ })).toBeVisible()
   })
 
+  it('단지 여러 곳을 함께 모집하는 묶음은 단지 수로 알리고, 펼치면 각 단지 상세로 간다', () => {
+    const onOpenComplex = vi.fn()
+    const base = supplyRow().complex!
+    render(<HousingAnnouncementDetailPanel detail={detail({ supplyComplexCount: 2, supplyRows: [supplyRow({ sourceComplexName: '마곡지구', complex: null, housingType: null,
+      complexes: [{ ...base, complexId: '101', name: '마곡1단지' }, { ...base, complexId: '102', name: '마곡2단지' }] })] })} onClose={vi.fn()} onOpenComplex={onOpenComplex} />)
+
+    const card = screen.getByRole('article', { name: '마곡지구 단지' })
+    expect(card).toHaveTextContent('2개 단지에서 함께 모집')
+    expect(card).not.toHaveTextContent('주소: 공고문 확인')
+    expect(screen.getByText(/^2개 단지 · /)).toBeVisible()
+    expect(within(card).queryByRole('button', { name: /단지 상세 보기/ })).not.toBeInTheDocument()
+
+    fireEvent.click(within(within(card).getByRole('list', { name: '마곡지구 단지 목록' })).getByRole('button', { name: '마곡2단지' }))
+    expect(onOpenComplex).toHaveBeenCalledWith('102')
+  })
+
   it('평 전환 시 누락된 면적을 0평으로 만들지 않고 실제 0은 보존한다', () => {
     const row = supplyRow()
     render(<HousingAnnouncementDetailPanel detail={detail({ supplyRows: [

@@ -4,18 +4,23 @@ import com.toadzip.backend.announcement.complex.service.AnnouncementComplexAdmin
 import com.toadzip.backend.announcement.supply.domain.LeaseTerms;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetDraft;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetView;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * 공급표 보정 요청을 저장된 공급표에 맞춘 결과. after는 저장할 공급표이고, 저장된 개체에 맞춘 개체는 보기 key("row:{id}" 등)를,
  * 새 개체는 요청 key를 쓴다. housingTypeKeys는 요청 주택형 key → after 주택형 key, targetAdminModified는 after 공급대상 key별 관리자
  * 수정 표시다(보기에는 싣지 않는다). replacedHousingTypes는 warnings 가운데 저장하면 휴지통으로 옮길 숫자 형명 주택형 안내다.
+ * severalLinks는 이번에 단지 여러 곳에 잇는 공고문 단지이고, severalComplexIds는 단지 여러 곳을 가리키는 after 주택형 key별 단지 ID다.
  * changed가 false면 저장할 공급표가 지금과 같다.
  */
 record SupplySheetPlan(SupplySheetView before, SupplySheetView after, Map<String, String> housingTypeKeys,
         Map<String, Boolean> targetAdminModified, List<String> warnings, List<String> replacedHousingTypes,
-        List<AnnouncementComplexAdminLinks.Plan> links,
+        List<AnnouncementComplexAdminLinks.Plan> links, List<AnnouncementComplexAdminLinks.SeveralPlan> severalLinks,
+        Map<String, Set<Long>> severalComplexIds,
         List<Object> candidates, boolean changed) {
 
     public SupplySheetPlan {
@@ -24,7 +29,18 @@ record SupplySheetPlan(SupplySheetView before, SupplySheetView after, Map<String
         warnings = List.copyOf(warnings);
         replacedHousingTypes = List.copyOf(replacedHousingTypes);
         links = List.copyOf(links);
+        severalLinks = List.copyOf(severalLinks);
+        severalComplexIds = Map.copyOf(severalComplexIds);
         candidates = List.copyOf(candidates);
+    }
+
+    /** 저장한 뒤 이 공고의 주택형이 가리키는 단지 전부. */
+    public Set<Long> linkedComplexIds() {
+        Set<Long> result = new HashSet<>();
+        after.housingTypes().stream().map(SupplySheetView.HousingType::housingComplexId).filter(Objects::nonNull)
+                .forEach(result::add);
+        severalComplexIds.values().forEach(result::addAll);
+        return result;
     }
 
     /** 요청 주택형 key가 가리키는 저장할 주택형. 없으면 null이다. */

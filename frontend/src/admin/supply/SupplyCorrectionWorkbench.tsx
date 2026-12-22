@@ -7,7 +7,7 @@ import { SupplyReviewPanel, type ReviewEvidence } from './SupplyReviewPanel'
 import { changedReviewTargets } from './changedReviewTargets'
 import { SupplyRowDraft } from './SupplyRowDraft'
 import { rebaseCorrection, resolveConflict, type CorrectionConflict } from './rebaseCorrection'
-import { applySupply, loadSupplyWorkspace, previewSupply, type SupplyCorrectionInput, type SupplyPreview, type SupplyWorkspace } from './supplyCorrectionApi'
+import { applySupply, loadSupplyWorkspace, previewSupply, severalComplexes, type AnnouncementComplex, type SupplyCorrectionInput, type SupplyPreview, type SupplyWorkspace } from './supplyCorrectionApi'
 import { cellsOf, housingTypeCount, leaseOf, ownCount, sharedQuotas, toSheetInput, type SheetHousingType, type SupplySheet } from './supplySheet'
 import { addHousingType, cellValues, emptySheet, moveHousingType, removeHousingType, wholeTypeQuota } from './sheetEdits'
 import { unconfirmedLink, useComplexLinks } from './AnnouncementComplexLinks'
@@ -19,10 +19,14 @@ import { useConfirm } from '../shared/ConfirmDialog'
 // 다시 조회하면 풀리는 충돌만 '최신값 비교'로 안내한다. 일정 참조 같은 규칙 위반은 서버 문구를 그대로 보여 준다.
 function isStaleConflict(cause: unknown) { return cause instanceof ManagementError && cause.code === 'ADMIN_DATA_STALE' }
 
+/** 등록 단지에 잇지 않은 공고 단지인지. 여러 곳을 함께 부르는 공고 단지는 이은 것이다. */
+const notLinked = (complex: AnnouncementComplex) => complex.housingComplexId === null && !severalComplexes(complex)
 /** 표의 '확인할 항목'. 공개 결과에 남을 주택형에서 연결·이름·수량이 빠진 것을 알린다. */
-function gaps(sheet: SupplySheet, type: SheetHousingType) {
+function gaps(sheet: SupplySheet, type: SheetHousingType, complexes: AnnouncementComplex[]) {
   const cells = cellsOf(sheet, type.key)
-  return [!type.housingComplexId && '단지 연결', !type.housingTypeId && !type.newHousingType && '주택형 연결', !type.name.trim() && '주택형 표기 없음',
+  // 단지 여러 곳을 함께 부르는 공고 단지의 주택형은 단지와 단지 주택형을 비워 두는 것이 맞다.
+  const several = !type.housingComplexId && complexes.some(complex => complex.id === type.announcementComplexId && severalComplexes(complex))
+  return [!several && !type.housingComplexId && '단지 연결', !several && !type.housingTypeId && !type.newHousingType && '주택형 연결', !type.name.trim() && '주택형 표기 없음',
     !cells.length && '공급대상 없음', cells.some(cell => !cellValues(sheet, cell).label.trim()) && '공급대상 이름 없음',
     cells.length > 0 && !cells.some(cell => leaseOf(sheet, cell.key)) && '임대조건 없음',
     // 주택형 모집수는 그 안 묶음의 합이라 대상별 모집 수와 함께 있으면 두 번 센다.
@@ -132,12 +136,12 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
   // 아직 공고문으로 확인한 공급표가 없으면 모든 단지가 비어 있는 것이 당연하므로 경고하지 않는다.
   const empty = workspace.supplyConfirmed ? emptyGroups(groups) : []
   // 긴 표를 끝까지 내리지 않아도 처리할 곳이 있는지 알 수 있게 표 위에 모아 알린다.
-  const unlinked = complexes.filter(complex => complex.housingComplexId === null).length
-  const flagged = types.filter(type => gaps(sheet, type).length > 0).length
+  const unlinked = complexes.filter(notLinked).length
+  const flagged = types.filter(type => gaps(sheet, type, complexes).length > 0).length
   const unconfirmed = complexes.filter(unconfirmedLink).length
-  const firstUnlinked = complexes.find(complex => complex.housingComplexId === null)
+  const firstUnlinked = complexes.find(notLinked)
   const firstUnconfirmed = complexes.find(unconfirmedLink)
-  const firstFlagged = groups.flatMap(group => group.types).find(type => gaps(sheet, type).length > 0)
+  const firstFlagged = groups.flatMap(group => group.types).find(type => gaps(sheet, type, complexes).length > 0)
   // 각 항목은 표에서 그 종류의 첫 위치로 가는 버튼이다.
   const todo = [empty.length > 0 && { text: `주택형이 없는 공고 단지 ${empty.length}곳`, target: `complex-head-${empty[0].complex?.id}` },
     unlinked > 0 && { text: `등록 단지와 연결하지 않은 공고 단지 ${unlinked}곳`, target: `complex-head-${firstUnlinked?.id}` },
@@ -180,7 +184,7 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
               const across = sharedQuotas(sheet, type.key).filter(item => item.acrossTypes && item.quota.kind === 'WINNER')
               const count = housingTypeCount(sheet, type.key)
               const unknownCount = count === null && across.length === 0
-              const typeGaps = gaps(sheet, type)
+              const typeGaps = gaps(sheet, type, complexes)
               const name = `${type.housingComplexName || type.complexName || '새 주택형'} ${type.name}`.trim()
               return <Fragment key={type.key}><tr>
                 <th scope="row" id={`type-row-${type.key}`} tabIndex={-1}>{type.name || '미입력'}{!group.complex && <small className={`${styles.hint} ${styles.complexAddress}`}>{type.housingComplexName || type.complexName || '단지명 없음'}</small>}</th>

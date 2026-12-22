@@ -4,6 +4,7 @@ import type {
   RawAnnouncementDetail,
 } from '../../housing/publicHousing.ts'
 import {
+  announcedComplexCount,
   groupAnnouncementSupplyRows,
   toHousingAnnouncementDetailData,
 } from './announcementDetailPresentation.ts'
@@ -117,6 +118,18 @@ describe('groupAnnouncementSupplyRows', () => {
     const row = { ...data.supplyRows[0]!, corrected: true, sourceComplexName: '공고 표기 새솔' }
 
     expect(groupAnnouncementSupplyRows([row])[0]?.name).toBe('새솔마을')
+  })
+
+  it('단지 여러 곳을 함께 모집하는 이름은 한 묶음이고, 단지 수는 겹친 단지를 한 번만 센다', () => {
+    const data = toHousingAnnouncementDetailData(announcementDetail())
+    const alone = data.supplyRows[0]!, shared = alone.complex!
+    const district = { ...alone, supplyRowId: '500', sourceComplexName: '마곡지구', complex: null, complexes: [{ ...shared, complexId: '110', name: '마곡10단지' }, { ...shared, complexId: '102', name: '마곡2단지' }, shared] }
+
+    const groups = groupAnnouncementSupplyRows([alone, district, { ...district, supplyRowId: '501' }])
+
+    expect(groups.map(group => [group.name, group.complexId, group.togetherComplexes.map(complex => complex.complexId), group.rows.length]))
+      .toEqual([['새솔마을', '101', [], 1], ['마곡지구', null, ['102', '110', '101'], 2]])
+    expect(announcedComplexCount(groups)).toBe(3)
   })
 })
 

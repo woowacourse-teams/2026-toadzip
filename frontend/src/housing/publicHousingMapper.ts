@@ -205,7 +205,8 @@ function toAnnouncementSupplyRow(
     supplyRowId: canonicalId(raw.supplyRowId),
     sourceComplexName: raw.sourceComplexName,
     sourceHousingTypeName: raw.sourceHousingTypeName,
-    complex: toNullableAnnouncementSupplyComplex(raw.complex),
+    complex: raw.complex === null ? null : toAnnouncementSupplyComplex(raw.complex),
+    ...(raw.complexes ? { complexes: raw.complexes.map(toAnnouncementSupplyComplex) } : {}),
     housingType: toNullableAnnouncementHousingType(raw.housingType),
     occupancyExpectedYearMonth: raw.occupancyExpectedYearMonth,
     supplyType: raw.supplyType,
@@ -214,13 +215,9 @@ function toAnnouncementSupplyRow(
   }
 }
 
-function toNullableAnnouncementSupplyComplex(
-  raw: RawAnnouncementSupplyComplex | null,
-): AnnouncementSupplyComplex | null {
-  if (raw === null) {
-    return null
-  }
-
+function toAnnouncementSupplyComplex(
+  raw: RawAnnouncementSupplyComplex,
+): AnnouncementSupplyComplex {
   return {
     complexId: canonicalId(raw.complexId),
     name: raw.name,

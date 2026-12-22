@@ -144,7 +144,7 @@ public class AdminHousingComplexManagementService {
     @Transactional
     public void trash(long id, long version, boolean restore, String actor) {
         var complex = lock(id, version);
-        if (!restore && (announcementComplexes.existsByHousingComplexIdAndAnnouncementAdminDeletedFalse(id)
+        if (!restore && (announcementComplexes.existsByHousingComplexesIdAndAnnouncementAdminDeletedFalse(id)
                 || agencyComplexes.existsByHousingComplexIdAndAnnouncementAdminDeletedFalse(id))) {
             throw new AdminDataConflictException("연결된 공고가 있습니다. 공고 연결을 변경하거나 공고를 먼저 삭제해 주세요.");
         }

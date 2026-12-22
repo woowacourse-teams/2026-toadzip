@@ -307,7 +307,8 @@ final class AnnouncementResponseMapper {
                 sheet.sharedAcrossRows(row.id(), SupplyQuota.Kind.WINNER)
                         .map(quota -> new SupplyRowResponse.SharedRecruitment(quota.id(), quota.count()))
                         .orElse(null),
-                row.exclusiveArea(), row.supplyArea(), row.adminModified(), row.displayTypeName()
+                row.exclusiveArea(), row.supplyArea(), row.adminModified(), row.displayTypeName(),
+                row.complexes().stream().map(this::supplyComplexResponse).toList()
         );
     }
 

@@ -341,6 +341,35 @@
   display: none;
 }
 
+.together {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.together button {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-body);
+  font-weight: 500;
+  text-align: left;
+}
+
+.together svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ds-color-label);
+}
+
 .housingType {
   /* 머리글과 각 대상 행이 같은 열 폭을 써야 '보증금'·'월 임대료'가 값 바로 위에 선다. */
   --target-columns: minmax(0, 1fr) calc(var(--ds-text-caption) * 7.5) calc(var(--ds-text-caption) * 6.5);

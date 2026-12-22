@@ -412,6 +412,7 @@ export interface RawAnnouncementSupplyRow {
   readonly sourceComplexName: string | null
   readonly sourceHousingTypeName: string | null
   readonly complex: RawAnnouncementSupplyComplex | null
+  readonly complexes?: readonly RawAnnouncementSupplyComplex[]
   readonly housingType: RawAnnouncementHousingType | null
   readonly occupancyExpectedYearMonth: string | null
   readonly supplyType: string | null
@@ -516,7 +517,9 @@ export interface AnnouncementSupplyRow {
   readonly supplyRowId: string
   readonly sourceComplexName: string | null
   readonly sourceHousingTypeName: string | null
+  /** 이 행이 단지 한 곳의 것일 때 그 단지. 여러 곳을 함께 모집하면 null이고 complexes에만 있다. */
   readonly complex: AnnouncementSupplyComplex | null
+  readonly complexes?: readonly AnnouncementSupplyComplex[]
   readonly housingType: AnnouncementHousingType | null
   readonly occupancyExpectedYearMonth: string | null
   readonly supplyType: string | null

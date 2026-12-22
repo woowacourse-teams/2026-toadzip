@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ComplexDecisions } from './ComplexDecision'
@@ -8,7 +8,7 @@ import { createReview, editCell } from './review'
 
 const api = vi.hoisted(() => ({ types: vi.fn() }))
 vi.mock('../ingest/supplyMatchingApi', () => ({ getMatchingHousingTypes: api.types }))
-vi.mock('../supply/supplyCorrectionApi', () => ({ findSameAddressComplexes: async () => [] }))
+vi.mock('../supply/supplyCorrectionApi', async original => ({ ...await original<typeof import('../supply/supplyCorrectionApi')>(), findSameAddressComplexes: async () => [] }))
 vi.mock('../management/api', async original => ({ ...await original<typeof import('../management/api')>(),
   getManagementDetail: async () => ({ data: { address: { pnu: '1114010100100010000' } } }) }))
 vi.mock('../management/ComplexPicker', () => ({ ComplexPicker: ({ onSelect }: { onSelect: (item: { id: number; name: string }) => void }) =>
@@ -96,4 +96,27 @@ it('단지명이 빈 주택형은 PDF 단지 개요가 여럿이면 어느 단�
   render(<MemoryRouter><ComplexDecisions review={review} workspace={workspace} onChange={vi.fn()} /></MemoryRouter>)
 
   expect(await screen.findByText(/주소 미확인/)).toBeVisible()
+})
+
+it('이름 하나가 단지 여러 곳을 부르면 두 곳부터 함께 연결하고, 다시 열면 고른 단지에서 뺄 수 있다', async () => {
+  const { review: initial, workspace } = scenario('hansville')
+  function Harness() {
+    const [current, setCurrent] = useState(initial)
+    return <ComplexDecisions review={current} workspace={workspace} onChange={setCurrent} />
+  }
+  render(<MemoryRouter><Harness /></MemoryRouter>)
+  fireEvent.click(await screen.findByRole('button', { name: '여러 단지에 연결' }))
+  const group = screen.getByRole('group', { name: '함께 모집하는 단지 고르기' })
+  fireEvent.click(within(group).getByRole('button', { name: '단지 선택' }))
+  expect(within(group).getByRole('button', { name: '두 곳부터 연결' })).toBeDisabled()
+  fireEvent.click(within(group).getByRole('button', { name: '다른 단지 선택' }))
+  fireEvent.click(within(group).getByRole('button', { name: '단지 2곳에 연결' }))
+
+  expect(await screen.findByText(/^선택 단지 외 1곳$/)).toBeVisible()
+  expect(screen.queryByText('연결 필요')).not.toBeInTheDocument()
+  expect(api.types).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByRole('button', { name: '변경' }))
+  fireEvent.click(screen.getByRole('button', { name: '빼기: 선택 단지' }))
+  expect(screen.getByRole('button', { name: '두 곳부터 연결' })).toBeDisabled()
 })

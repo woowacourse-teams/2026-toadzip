@@ -397,6 +397,8 @@ function decodeAnnouncementSupplyRow(
     ...(Object.hasOwn(row, 'corrected') ? { corrected: booleanAt(row.corrected, `${path}.corrected`) } : {}),
     ...(Object.hasOwn(row, 'displayHousingTypeName') ? { displayHousingTypeName: nullableStringAt(row.displayHousingTypeName, `${path}.displayHousingTypeName`) } : {}),
     ...(Object.hasOwn(row, 'exclusiveArea') ? { exclusiveArea: nullableFiniteNumberAt(row.exclusiveArea, `${path}.exclusiveArea`), supplyArea: nullableFiniteNumberAt(row.supplyArea, `${path}.supplyArea`) } : {}),
+    ...(Object.hasOwn(row, 'complexes') ? { complexes: arrayAt(row.complexes, `${path}.complexes`)
+      .map((complex, index) => decodeAnnouncementSupplyComplex(complex, `${path}.complexes[${index}]`)) } : {}),
     ...(row.sharedRecruitment != null ? { sharedRecruitment: decodeSharedRecruitment(row.sharedRecruitment, `${path}.sharedRecruitment`) } : {}),
     supplyRowId: positiveSafeIntegerAt(
       recordField(row, 'supplyRowId', path),
@@ -447,10 +449,13 @@ function decodeNullableAnnouncementSupplyComplex(
   value: unknown,
   path: string,
 ): RawAnnouncementSupplyComplex | null {
-  if (value === null) {
-    return null
-  }
+  return value === null ? null : decodeAnnouncementSupplyComplex(value, path)
+}
 
+function decodeAnnouncementSupplyComplex(
+  value: unknown,
+  path: string,
+): RawAnnouncementSupplyComplex {
   const complex = recordAt(value, path)
   return {
     complexId: positiveSafeIntegerAt(

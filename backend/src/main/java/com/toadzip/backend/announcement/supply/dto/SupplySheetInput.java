@@ -32,7 +32,10 @@ public record SupplySheetInput(
         @NotNull @Size(max = 5000) List<@NotNull @Valid Cell> cells,
         @NotNull @Size(max = 5000) List<@NotNull @Valid Quota> quotas,
         @NotNull @Size(max = 5000) List<@NotNull @Valid Lease> leaseTerms,
-        @Size(max = 100) List<@NotNull @Valid Complex> complexes) implements RejectUnknownJsonFields {
+        @Size(max = MAX_COMPLEXES) List<@NotNull @Valid Complex> complexes) implements RejectUnknownJsonFields {
+
+    /** 공고 하나가 부르는 단지 수의 상한. SH 재개발임대 공고 하나가 162곳을 부른다. */
+    public static final int MAX_COMPLEXES = 300;
 
     public SupplySheetInput {
         complexes = complexes == null ? List.of() : List.copyOf(complexes);
@@ -41,9 +44,25 @@ public record SupplySheetInput(
     /**
      * 공고문이 말한 단지(PDF 단지)의 값. 이 저장이 같은 이름의 공고 단지를 새로 만들 때 주소와 세대수로 쓴다. 이미 있는 공고 단지의
      * 값은 바꾸지 않는다. 이름은 같은 요청 안에서 겹치지 않는다.
+     *
+     * <p>housingComplexIds는 이 이름이 단지 여러 곳을 함께 부를 때(SH '마곡지구') 관리자가 고른 단지 전부다. 두 곳부터 보내고, 그 이름의
+     * 주택형은 단지와 단지 주택형을 비워 보낸다. 한 곳이면 주택형의 housingComplexId로 고른다. 없으면 지금 연결을 바꾸지 않는다.
      */
     public record Complex(@NotBlank @Size(max = 255) String name, @Size(max = 500) String roadAddress,
-            @PositiveOrZero Integer totalHouseholdCount) implements RejectUnknownJsonFields {
+            @PositiveOrZero Integer totalHouseholdCount,
+            @Size(min = 2, max = 100) List<@NotNull @Positive Long> housingComplexIds) implements RejectUnknownJsonFields {
+
+        public Complex {
+            housingComplexIds = housingComplexIds == null ? null : List.copyOf(housingComplexIds);
+        }
+
+        public Complex(String name, String roadAddress, Integer totalHouseholdCount) {
+            this(name, roadAddress, totalHouseholdCount, null);
+        }
+
+        public boolean namesSeveralComplexes() {
+            return housingComplexIds != null;
+        }
     }
 
     /** 연결한 단지에 이 저장에서 새로 만들 주택형. 기존 주택형(housingTypeId)과 함께 두지 않는다. */

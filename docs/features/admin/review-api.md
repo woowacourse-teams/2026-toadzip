@@ -63,7 +63,7 @@ PDF 추출(`POST /api/admin/announcements/{id}/pdf-extractions`, 공고 첨부�
 
 - GET `/api/admin/announcements/{id}/supply-corrections`는 `{snapshotToken, version, sheet, announcementComplexes, applicationTypeNames, warnings}`를 준다.
 - `sheet`는 공급표 보기다. 개체 키는 `row:{id}`(주택형), `target:{id}`, `cell:{id}`, `quota:{id}`, `lease:{id}`다. 주택형은 공고 단지·단지명·연결 단지·연결 주택타입·이름·공고별 전용·공급면적·입주 예정월·공급 PNU·공급 구분·표시 순서·`adminModified`를 갖는다. 수 묶음은 `{kind, count, members, adminModified}`, 임대조건은 원 단위 정수 문자열 금액과 `members`, `adminModified`다.
-- `announcementComplexes`는 공고 단지 `{id, name, roadAddress, housingComplexId, housingComplexName, linkMethod, rowCount}`다. `linkMethod`는 `AUTO`·`ADMIN`·`MIGRATED`이고 연결이 없으면(휴지통 단지 포함) null이다. `rowCount`는 그 공고 단지의 주택형 수다.
+- `announcementComplexes`는 공고 단지 `{id, name, roadAddress, housingComplexId, housingComplexName, linkMethod, rowCount, housingComplexes}`다. `housingComplexes`는 이은 단지 전부(`[{id, name, roadAddress}]`)이고, `housingComplexId`는 한 곳에만 이었을 때 그 단지다. `linkMethod`는 `AUTO`·`ADMIN`·`MIGRATED`이고 연결이 없으면(휴지통 단지 포함) null이다. `rowCount`는 그 공고 단지의 주택형 수다.
 - `applicationTypeNames`는 주택형 키별 신청형 이름이다. 읽기 전용이며 요청에는 보내지 않는다.
 - `warnings`는 공급 구분이 없는 주택형 같은 저장 전 확인 사항이다.
 
@@ -82,18 +82,23 @@ PDF 추출(`POST /api/admin/announcements/{id}/pdf-extractions`, 공고 첨부�
 - 경고(저장은 막지 않음): 단지·주택타입 연결이 미확정인 주택형, 공급대상 칸이 없는 주택형, 주택형이 없는 공급표.
 - 409 응답의 `code`로 대응을 나눈다. 조회 이후 저장값·원천이 바뀌어 snapshotToken이나 confirmationToken이 맞지 않거나 다른 저장과 겹쳐 DB 잠금에 실패하면 `ADMIN_DATA_STALE`이며, 최신값을 다시 조회해 입력을 맞추면 저장할 수 있다. 접수 일정이 걸린 단지의 연결을 없애는 저장, 같은 작업 번호의 다른 요청 같은 규칙 위반은 `ADMIN_DATA_CONFLICT`이며 다시 조회해도 풀리지 않으므로 `message`를 그대로 보여 준다. 공고나 고른 단지·주택형이 휴지통에 있으면 `ADMIN_DATA_TRASHED`이며, 복구하기 전에는 풀리지 않으므로 `message`를 그대로 보여 준다.
 - 금액은 원 단위 18자리 이하 정수 문자열, 수량은 음수가 아닌 정수다.
+- `sheet.complexes`(선택, 300개까지)는 공고문이 부른 단지 `{name, roadAddress, totalHouseholdCount, housingComplexIds}`다. 주소와 세대수는 이 저장이 같은 이름의 공고 단지를 새로 만들 때만 쓴다.
+- 공고가 이름 하나로 단지 여러 곳을 부르면([여러 단지를 가리키는 공고 단지](../public-rental/model.md#여러-단지를-가리키는-공고-단지)) `housingComplexIds`에 그 단지를 모두 보낸다. 두 곳부터 100곳까지다.
+  - 그 이름의 주택형은 단지·주택타입·새 주택타입을 모두 비워 보낸다. 하나라도 단지를 고르면 400이다. 서버도 면적으로 주택타입을 고르거나 새로 만들지 않는다.
+  - `housingComplexIds`를 보내지 않으면 지금 연결을 바꾸지 않는다. 이미 여러 곳에 이은 공고 단지를 한 곳으로 바꾸려면 그 주택형이 모두 같은 단지를 골라야 하고, 일부만 고르면 400이다.
+  - 공급표에 없는 이름이나 같은 단지를 두 번 보내면 400이다.
 
 ### 적용
 
 - POST `{correction, confirmationToken}`. 공고 행과 고른 단지 행을 잠근 뒤 미리보기를 다시 계산해 확인하고 한 트랜잭션으로 저장한다.
   - 수집·정제가 실행 중이어도 저장한다. 정제가 같은 공고를 고치는 중이면 그 공고의 커밋을 기다리고, 그사이 값이 바뀌었으면 409다. 정제도 공고 행을 잠근 뒤 다시 읽으므로 먼저 저장한 보정을 덮지 않는다.
   - 공급정보 주인을 공고문으로 바꾼다. 이후 LH·GH 정제는 이 공고의 공급표를 다시 만들지 않는다.
-  - 새 주택타입을 만들고(`MANUAL:{operationId}:{요청 키}`), 공급표를 바꾸고, 손댄 주택형이 속한 공고 단지를 관리자 연결로 정한다. 한 공고 단지의 주택형은 같은 단지로 연결해야 하며 아니면 400이다.
+  - 새 주택타입을 만들고(`MANUAL:{operationId}:{요청 키}`), 공급표를 바꾸고, 손댄 주택형이 속한 공고 단지를 관리자 연결로 정한다. 한 공고 단지의 주택형은 같은 단지로 연결해야 하며 아니면 400이다. `housingComplexIds`를 보낸 공고 단지는 그 단지들에 모두 잇고 주택형의 주택타입 연결을 뗀다.
   - 새로 넣거나 이미 관리자가 고친, 또는 이번에 바뀐 주택형·공급대상·수·임대조건은 관리자 수정(`adminModified`)으로 보호한다.
   - `CORRECT_SUPPLY` 이력의 변경 전 값은 `{sheet}`, 변경 후 값은 `{sheet, reason, sourceUrl, sourcePage, operationId}`다. 신규 알림을 만들지 않는다.
 - 같은 작업 UUID·같은 요청은 기존 changeId와 현재 작업실을 `alreadyApplied: true`로 돌려준다. 같은 UUID의 다른 요청은 409다.
-- POST `/complex-resolutions` `{rentalType?, overviews: [{name, address?, totalHouseholdCount?}], sheetComplexNames}`는 공고문 PDF 단지마다 어느 단지인지 찾는다. 자동 공개와 같은 규칙([PDF 단지 찾기](#pdf-단지-찾기))이고, PDF 보정 `단지 정하기`가 결과를 그대로 쓴다. `overviews`는 추출 결과의 단지 개요(100개까지), `sheetComplexNames`는 공급표 주택형의 단지명(빈 문자열 포함, 200개까지)이다. `rentalType`은 관리자가 화면에서 고른 공급유형이고, 보내지 않으면 저장된 공고 값이다. 응답 `complexes`는 요청 단지명 순서(중복 없음)로 `{sheetName, name, address, totalHouseholdCount, agencyComplex, outcome, housingComplexId, housingComplexName, candidates, reason}`이다. `name`은 저장할 공고 단지 이름(공급표 단지명, 비면 짝지은 개요 이름, 비면 짝지은 준비 단지 이름, 모두 없으면 `null`), `agencyComplex`는 주소로 짝지은 이 공고의 기관 준비 단지(`{id, name, roadAddress, housingComplexId, housingComplexName}` 또는 `null`)다. `outcome`은 `LINKED`(단지가 정해짐, `housingComplexId`가 있음), `CHOOSE`(후보 중 관리자가 고름), `CONFLICT`(공고문 주소와 기관 주소가 서로 다른 단지를 가리킴), `NEW`(주소로 한 곳을 정해 찾았지만 등록된 단지 없음)이고, `LINKED`가 아니면 `reason`에 운영자가 읽을 사유가 있다. `candidates`는 단지 ID 순 `[{housingComplexId, name, roadAddress, renamable}]`이며, `renamable`은 관리자가 고치거나 등록하지 않아 공고 단지명으로 바뀔 수 있는 단지인지다(실제로 바꾸는지는 적용 미리보기 경고가 정한다). `missingFromSheet`은 주소가 있는데 공급표에 없는 개요 단지 이름이다.
-- POST `/announcement-complexes/{announcementComplexId}/link` `{snapshotToken, housingComplexId}`는 공고 단지 하나를 관리자가 고른 단지로 다시 연결한다. 그 공고 단지의 주택형은 새 단지에서 LH 대표 전용면적(없으면 공고 면적)과 이름으로 고른 주택타입으로 옮긴다. 같은 이름, 없으면 같은 면적이 하나뿐인 주택타입이며 맞는 주택타입이 없으면 비운다. 지금 연결과 같은 단지면 확인만 하고 주택형 연결은 그대로 둔다. 휴지통 단지는 409 `ADMIN_DATA_TRASHED`다. 이력은 `LINK_BY_ADMIN`으로 주택형의 이전·이후 단지·주택타입과 함께 남는다.
+- POST `/complex-resolutions` `{rentalType?, overviews: [{name, address?, totalHouseholdCount?}], sheetComplexNames}`는 공고문 PDF 단지마다 어느 단지인지 찾는다. 자동 공개와 같은 규칙([PDF 단지 찾기](#pdf-단지-찾기))이고, PDF 보정 `단지 정하기`가 결과를 그대로 쓴다. `overviews`는 추출 결과의 단지 개요, `sheetComplexNames`는 공급표 주택형의 단지명(빈 문자열 포함)이고 각각 300개까지다. SH 장기전세와 재개발임대는 공고 하나가 단지를 백 곳 넘게 부른다. `rentalType`은 관리자가 화면에서 고른 공급유형이고, 보내지 않으면 저장된 공고 값이다. 응답 `complexes`는 요청 단지명 순서(중복 없음)로 `{sheetName, name, address, totalHouseholdCount, agencyComplex, outcome, housingComplexId, housingComplexName, candidates, reason}`이다. `name`은 저장할 공고 단지 이름(공급표 단지명, 비면 짝지은 개요 이름, 비면 짝지은 준비 단지 이름, 모두 없으면 `null`), `agencyComplex`는 주소로 짝지은 이 공고의 기관 준비 단지(`{id, name, roadAddress, housingComplexId, housingComplexName}` 또는 `null`)다. `outcome`은 `LINKED`(단지가 정해짐, `housingComplexId`가 있음), `CHOOSE`(후보 중 관리자가 고름), `CONFLICT`(공고문 주소와 기관 주소가 서로 다른 단지를 가리킴), `NEW`(주소로 한 곳을 정해 찾았지만 등록된 단지 없음)이고, `LINKED`가 아니면 `reason`에 운영자가 읽을 사유가 있다. `candidates`는 단지 ID 순 `[{housingComplexId, name, roadAddress, renamable}]`이며, `renamable`은 관리자가 고치거나 등록하지 않아 공고 단지명으로 바뀔 수 있는 단지인지다(실제로 바꾸는지는 적용 미리보기 경고가 정한다). `missingFromSheet`은 주소가 있는데 공급표에 없는 개요 단지 이름이다.
+- POST `/announcement-complexes/{announcementComplexId}/link` `{snapshotToken, housingComplexId}` 또는 `{snapshotToken, housingComplexIds}`는 공고 단지 하나를 관리자가 고른 단지로 다시 연결한다. 둘 중 하나만 보내며, 여러 곳(`housingComplexIds`, 두 곳부터)에 이으면 그 공고 단지의 주택형은 주택타입에서 뗀다. 한 곳이면 주택형을 새 단지에서 LH 대표 전용면적(없으면 공고 면적)과 이름으로 고른 주택타입으로 옮긴다. 같은 이름, 없으면 같은 면적이 하나뿐인 주택타입이며 맞는 주택타입이 없으면 비운다. 지금 연결과 같은 단지면 확인만 하고 주택형 연결은 그대로 둔다. 휴지통 단지는 409 `ADMIN_DATA_TRASHED`다. 이력은 `LINK_BY_ADMIN`으로 주택형의 이전·이후 단지·주택타입과 함께 남는다.
   - 수집·정제 실행 중이면 409 `INGEST_ALREADY_RUNNING`이다. 공고 행과 새 단지 행을 잠근 뒤 스냅샷을 비교한다.
 
 ### 범위 검토
@@ -271,7 +276,7 @@ JEV에는 추출 결과가 모두 맞는지를 한 번에 묻지 않고 판단�
 공고 적용 직전 서버는 최신 작업, 첨부 식별자와 PDF 해시, 공고 버전, 단지·주택형 연결을 검사한다.
 정정공고도 원공고처럼 자동 보정·공개한다. 정정공고는 정정 내용을 반영한 공고문을 다시 내므로 그 공고문 PDF로 판정하고, 정정 내역 문서가 따로 붙어도 공고문 종류의 PDF를 골랐으면 넘긴다(사용자 결정: "정정도 자동으로"). 취소공고, 취소 문서가 붙은 공고, 정정 문서가 붙은 원공고는 검수함으로 보낸다.
 요약본을 뺀 공고문 종류 PDF가 둘 이상인 LH 공고는 검수함으로 보낸다("공고문 PDF가 여럿입니다. 고른 공고문에 없는 단지가 있는지 확인하세요."). LH가 단지마다 공고문을 따로 붙인 공고는 고른 PDF 하나에 없는 단지가 빠진 채 공개될 수 있기 때문이다. 두 PDF의 공급표가 같은 공고도 함께 보류된다. SH·GH는 접수결과표까지 모든 첨부가 공고문 종류로 들어와 이 조건으로 막지 않는다.
-단지는 [PDF 단지 찾기](#pdf-단지-찾기) 규칙으로 정한다. 주소가 있는 개요 단지가 공급표에 없거나, 저장할 공고 단지 이름을 알 수 없거나, 이름이 겹치면 검수함으로 보낸다. 기준은 기관(LH·SH·GH)마다 같다. 모든 PDF 단지가 `LINKED`일 때만 잇고, 아니면 정해지지 않은 단지마다 `단지명: 사유`를 적어 검수함으로 보낸다. 자동 공개는 공고 단지를 PDF 단지 이름으로 만들고(이미 있으면 그 공고 단지), 소재지 PNU와 공급 구분은 비워 둔다. 연결한 단지의 이름은 관리자 보정과 같은 규칙으로 공고 단지명으로 바꾼다([단지 정하기](data-management.md)).
+단지는 [PDF 단지 찾기](#pdf-단지-찾기) 규칙으로 정한다. 주소가 있는 개요 단지가 공급표에 없거나, 저장할 공고 단지 이름을 알 수 없거나, 이름이 겹치면 검수함으로 보낸다. 기준은 기관(LH·SH·GH)마다 같다. 모든 PDF 단지가 `LINKED`일 때만 잇고, 아니면 정해지지 않은 단지마다 `단지명: 사유`를 적어 검수함으로 보낸다. 자동 공개는 공고 단지를 PDF 단지 이름으로 만들고(이미 있으면 그 공고 단지), 소재지 PNU와 공급 구분은 비워 둔다. 연결한 단지의 이름은 관리자 보정과 같은 규칙으로 공고 단지명으로 바꾼다([단지 정하기](data-management.md)). 지구처럼 이름 하나로 단지 여러 곳을 부르는 공고는 이름으로 구성 단지를 확정할 수 없어 `LINKED`가 되지 않고 검수함으로 간다. 관리자가 구성 단지를 고른다.
 주택형은 단지 주택타입 중 이름과 전용면적이 모두 같은 하나에 잇고, 아니면 검수함으로 보낸다. 다만 면적만 적힌 표기(`26.34`, 워커가 원천 이름으로 확인하는 소수 표기만)는 나눌 이름이 없어, 이름이 같은 주택타입이 없고 전용면적이 같은 주택타입이 하나뿐이며 같은 PDF 단지의 다른 주택형이 그 면적이나 그 주택타입 이름을 쓰지 않을 때 그 주택타입에 잇는다. `26A`처럼 이름이 있는 표기는 면적으로 잇지 않는다. 연결해도 주택타입 이름은 바꾸지 않는다.
 기존 공급표를 교체하거나 기존 기본정보와 충돌하는 변경은 검수함으로 보낸다. 기존 유형이 `ETC`일 때만 워커가 확인한 유형으로 바꾼다. 접수 시작·종료일과 당첨자 발표일은 예외다. 공고문이 정본이라, 원문 대조를 통과한 PDF 날짜가 수집한 날짜와 다르면 PDF 날짜로 바꾼다. 공고일은 수집값을 유지하고, 수집한 공고일과 PDF 모집공고일이 다르면 다른 공고의 PDF일 수 있어 검수함으로 보낸다. 정정공고(공고 상태 `CORRECTION`)는 공고문이 원공고의 공고일을 적기도 해 공고일을 비교하지 않는다. 대신 같은 공고문인지 공고일로 견주지 못하므로, 정정공고의 날짜는 다른 기본정보처럼 비어 있을 때만 채우고 수집한 날짜와 다르면 검수함으로 보낸다. 원공고문을 다시 붙인 정정공고에서 옛 날짜가 기관이 정정한 날짜를 덮지 않게 하려는 것이다. 정정공고의 공고일이 공고문의 모집공고일과 다르면 신청자격의 나이·기간 기준일(모집공고일)을 정할 수 없어 신청자격을 함께 공개하지 못하므로 공고도 검수함으로 보낸다.
 `APPLY`로 공개할 때는 그때의 원천 지문을 확인한 지문으로 둔다. 공고문 날짜로 바꾼 값은 기관 값과 다른 채로 남는데, 같은 원천이면 다음 정제가 이를 원천 검토로 다시 알리지 않고 원천이 바뀌면 알린다.

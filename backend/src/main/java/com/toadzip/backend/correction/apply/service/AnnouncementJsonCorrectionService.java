@@ -181,8 +181,7 @@ public class AnnouncementJsonCorrectionService {
         // 게시일도 이 저장에서 고칠 수 있으므로 고친 뒤의 게시일로 공고 순서를 판단한다.
         var postedDate = metadata.postedDate();
         var typeChanges = housingTypes.plan(postedDate, supplyPlan, request.housingTypeValues(), typeWarnings);
-        correction.verifyPublishable(() -> complexes.findAllById(planned.housingTypes().stream()
-                .map(SupplySheetView.HousingType::housingComplexId).filter(Objects::nonNull).collect(Collectors.toSet())));
+        correction.verifyPublishable(() -> complexes.findAllById(supplyPlan.linkedComplexIds()));
         // 공고에 연결한 기존 단지의 이름을 공고의 단지명으로 맞춘다. 공고 값과 같은지 확인한 보정도 이름이 다르면 바꾼다.
         var renames = complexNames.plan(planned);
         var changes = new PdfCorrection.Changes(supply == null ? null : supply.confirmationToken(), fields.changes(),

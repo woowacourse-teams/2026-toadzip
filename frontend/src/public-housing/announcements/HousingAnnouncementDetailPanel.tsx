@@ -77,6 +77,7 @@ export interface HousingAnnouncementDetailSupplyRow {
   readonly sourceHousingTypeName: string | null
   readonly displayHousingTypeName?: string | null
   readonly complex: AnnouncementSupplyComplex | null
+  readonly complexes?: readonly AnnouncementSupplyComplex[]
   readonly housingType: AnnouncementHousingType | null
   readonly occupancyExpectedYearMonth: string | null
   readonly supplyTypeLabel: string

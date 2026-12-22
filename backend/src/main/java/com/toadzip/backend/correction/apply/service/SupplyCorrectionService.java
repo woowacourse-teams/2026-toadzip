@@ -96,12 +96,15 @@ public class SupplyCorrectionService {
 
     private List<SupplyCorrection.AnnouncementComplexView> announcementComplexes(Announcement announcement, SupplySheetView sheet) {
         return announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement).stream().map(complex -> {
-            var linked = complex.linkedComplex();
+            var linked = complex.soleComplex();
+            var all = complex.linkedComplexes();
             int rowCount = (int) sheet.housingTypes().stream()
                     .filter(type -> complex.getId().equals(type.announcementComplexId())).count();
             return new SupplyCorrection.AnnouncementComplexView(complex.getId(), complex.getSourceComplexName(),
                     complex.getRoadAddress(), linked == null ? null : linked.getId(), linked == null ? null : linked.getName(),
-                    linked == null ? null : complex.getLinkMethod().name(), rowCount);
+                    all.isEmpty() ? null : complex.getLinkMethod().name(), rowCount, all.stream()
+                            .map(item -> new SupplyCorrection.LinkedComplex(item.getId(), item.getName(),
+                                    item.getAddress().getRoadAddress())).toList());
         }).toList();
     }
 
@@ -129,6 +132,7 @@ public class SupplyCorrectionService {
 
     /**
      * 공고 단지 하나의 연결 단지를 관리자가 바꾼다(ADMIN). 그 공고 단지의 주택형도 새 단지로 옮긴다(AnnouncementComplexAdminLinks.relink).
+     * 공고 단지가 여러 곳을 함께 부르면 단지를 여러 곳 고르고, 그 주택형은 단지 주택형에서 뗀다.
      * 화면이 본 뒤 공급정보나 연결이 바뀌었으면 거절한다. 돌려주는 작업실은 옮긴 연결을 보인다.
      * 공급정보 보정은 쓰기 소유권 없이 돌므로 보정과 같은 순서(공고, 단지)로 행을 잠근 뒤 비교하고 연결할 주택형을 고른다.
      */
@@ -138,11 +142,11 @@ public class SupplyCorrectionService {
         var announcement = announcements.findByIdForUpdate(id).orElseThrow(AnnouncementNotFoundException::new);
         announcement.requireOutOfTrash();
         // 잠그기만 한다. 없는 단지와 휴지통 단지는 relink가 거절한다.
-        complexes.findByIdForUpdate(request.housingComplexId());
+        new TreeSet<>(request.complexIds()).forEach(complexes::findByIdForUpdate);
         if (!workspace(id).snapshotToken().equals(request.snapshotToken())) {
             throw new AdminDataStaleException("공급정보가 바뀌었습니다. 최신 값을 다시 불러온 뒤 연결하세요.");
         }
-        adminLinks.relink(announcement, announcementComplexId, request.housingComplexId(), actor);
+        adminLinks.relink(announcement, announcementComplexId, request.complexIds(), actor);
         announcements.flush();
         return workspace(id);
     }
@@ -210,6 +214,8 @@ public class SupplyCorrectionService {
         var complexIds = new TreeSet<Long>();
         sheet.housingTypes().stream().map(SupplySheetInput.HousingType::housingComplexId).filter(Objects::nonNull)
                 .forEach(complexIds::add);
+        sheet.complexes().stream().filter(SupplySheetInput.Complex::namesSeveralComplexes)
+                .forEach(complex -> complexIds.addAll(complex.housingComplexIds()));
         var typeIds = sheet.housingTypes().stream().map(SupplySheetInput.HousingType::housingTypeId).filter(Objects::nonNull)
                 .toList();
         if (!typeIds.isEmpty()) { complexIds.addAll(types.findComplexIdsByIdIn(typeIds)); }
@@ -274,8 +280,9 @@ public class SupplyCorrectionService {
         Map<String, SupplyRow> written = new LinkedHashMap<>();
         saved.housingTypes().forEach((key, rowId) -> written.put(key, rows.findById(rowId).orElseThrow()));
         adminLinks.apply(plan.links(), written, actor);
+        adminLinks.applySeveral(announcement, plan.severalLinks(), actor);
         adminLinks.unlinkEmptied(announcement, plan.before().housingTypes(), plan.after().housingTypes(),
-                announcementComplexIds, actor);
+                announcementComplexIds, plan.severalLinks(), actor);
         announcements.flush();
         List<Long> modified = new ArrayList<>();
         List<Long> unmodified = new ArrayList<>();

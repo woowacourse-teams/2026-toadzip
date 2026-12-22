@@ -293,7 +293,7 @@ class SupplySheetRulesTest {
     void 바꾸는_저장이_접수_일정_단지의_연결을_없애면_충돌로_거절한다() {
         var after = sheet(viewType("new:a", null, 7L, 8L));
 
-        assertThatThrownBy(() -> rules(SupplySheetProtection.WORKBENCH).warnings(after, true, Set.of(7L, 9L)))
+        assertThatThrownBy(() -> rules(SupplySheetProtection.WORKBENCH).warnings(planned(after), true, Set.of(7L, 9L)))
                 .isExactlyInstanceOf(AdminDataConflictException.class)
                 .hasMessage("연결을 바꾸거나 지울 단지에 접수 일정이 있습니다. 일정 적용 단지를 먼저 수정하세요.");
     }
@@ -302,7 +302,7 @@ class SupplySheetRulesTest {
     void 공급표가_그대로인_저장은_접수_일정_단지의_연결이_없어도_막지_않는다() {
         var after = sheet(viewType("new:a", null, 7L, 8L));
 
-        assertThatCode(() -> rules(SupplySheetProtection.WORKBENCH).warnings(after, false, Set.of(9L)))
+        assertThatCode(() -> rules(SupplySheetProtection.WORKBENCH).warnings(planned(after), false, Set.of(9L)))
                 .doesNotThrowAnyException();
     }
 
@@ -312,14 +312,14 @@ class SupplySheetRulesTest {
                 List.of(storedTarget(20, "청년", 0)),
                 List.of(new SupplySheetView.Cell("cell:30", 30L, "row:2", "target:20", 0)), List.of(), List.of());
 
-        var warnings = rules(SupplySheetProtection.WORKBENCH).warnings(after, true, Set.of(7L));
+        var warnings = rules(SupplySheetProtection.WORKBENCH).warnings(planned(after), true, Set.of(7L));
 
         assertThat(warnings).containsExactly("가단지 · 26A: 단지 또는 주택형 연결이 미확정입니다.", "26A: 표시할 공급대상이 없습니다.");
     }
 
     @Test
     void 주택형이_없는_공급표는_단지_검색에_나타나지_않는다고_경고한다() {
-        var warnings = rules(SupplySheetProtection.WORKBENCH).warnings(EMPTY, true, Set.of());
+        var warnings = rules(SupplySheetProtection.WORKBENCH).warnings(planned(EMPTY), true, Set.of());
 
         assertThat(warnings).containsExactly("표시할 주택형이 없어 단지 검색에 공고가 나타나지 않습니다.");
     }
@@ -338,6 +338,78 @@ class SupplySheetRulesTest {
         assertThat((List<?>) candidates.getLast()).singleElement().asInstanceOf(InstanceOfAssertFactories.MAP)
                 .containsEntry("id", stored.getId()).containsEntry("name", "26A")
                 .containsEntry("exclusiveArea", stored.getExclusiveArea());
+    }
+
+    @Test
+    void 단지_여러_곳을_고른_이름의_주택형은_면적이_같은_주택형이_있어도_잇거나_만들지_않는다() {
+        var first = complex("마곡1단지");
+        var second = complex("마곡2단지");
+        type(first, "49A", "49.90");
+        var input = several(List.of(first.getId(), second.getId()),
+                inputType("new:a", null, null, "마곡지구", null, null, "49", "49.90", 0));
+
+        var sheet = rules(SupplySheetProtection.PDF).sheet(EMPTY, input);
+
+        var stored = sheet.after().housingTypes().getFirst();
+        assertThat(stored.housingComplexId()).isNull();
+        assertThat(stored.housingTypeId()).isNull();
+        assertThat(stored.newHousingType()).isNull();
+        assertThat(sheet.severalComplexIds()).containsEntry("new:a", Set.of(first.getId(), second.getId()));
+        assertThat(rules(SupplySheetProtection.PDF).warnings(sheet, true, Set.of(first.getId())))
+                .containsExactly("49: 표시할 공급대상이 없습니다.");
+    }
+
+    @Test
+    void 단지_여러_곳을_고른_이름의_주택형이_단지_하나를_고르면_거절한다() {
+        var first = complex("마곡1단지");
+        var second = complex("마곡2단지");
+        var input = several(List.of(first.getId(), second.getId()),
+                inputType("new:a", null, null, "마곡지구", null, null, "49", null, 0),
+                inputType("new:b", null, null, "마곡지구", first.getId(), null, "59", null, 1));
+
+        assertThatThrownBy(() -> rules(SupplySheetProtection.PDF).sheet(EMPTY, input))
+                .isExactlyInstanceOf(AdminDataInvalidException.class)
+                .hasMessage("마곡지구: 단지 여러 곳을 함께 부르는 이름입니다. 일부 주택형만 단지 하나에 연결할 수 없습니다.");
+    }
+
+    @Test
+    void 이미_여러_곳에_이은_공고_단지는_주택형이_모두_한_단지를_골라야_한_곳으로_바뀐다() {
+        var first = complex("마곡1단지");
+        var place = announcementComplex("마곡지구", null);
+        place.linkByAdmin(List.of(first, complex("마곡2단지")), "admin", NOW);
+        var before = sheet(storedType(10, place.getId(), null, null, "49", null, false),
+                storedType(11, place.getId(), null, null, "59", null, false));
+        var untouched = types(inputType("row:10", 10L, place.getId(), "마곡지구", null, null, "49", null, 0),
+                inputType("row:11", 11L, place.getId(), "마곡지구", null, null, "59", null, 1));
+        var partly = types(inputType("row:10", 10L, place.getId(), "마곡지구", first.getId(), null, "49", null, 0),
+                inputType("row:11", 11L, place.getId(), "마곡지구", null, null, "59", null, 1));
+        var moved = types(inputType("row:10", 10L, place.getId(), "마곡지구", first.getId(), null, "49", null, 0),
+                inputType("row:11", 11L, place.getId(), "마곡지구", first.getId(), null, "59", null, 1));
+
+        assertThat(rules(SupplySheetProtection.WORKBENCH).sheet(before, untouched).severalComplexIds())
+                .containsOnlyKeys("row:10", "row:11");
+        assertThatThrownBy(() -> rules(SupplySheetProtection.WORKBENCH).sheet(before, partly))
+                .isExactlyInstanceOf(AdminDataInvalidException.class).hasMessageContaining("단지 여러 곳을 함께 부르는 이름입니다");
+        assertThat(rules(SupplySheetProtection.WORKBENCH).sheet(before, moved).severalComplexIds()).isEmpty();
+    }
+
+    @Test
+    void 공급표에_없는_이름으로_단지_여러_곳을_고르면_거절한다() {
+        var input = several(List.of(complex("마곡1단지").getId(), complex("마곡2단지").getId()),
+                inputType("new:a", null, null, "가단지", null, null, "49", null, 0));
+
+        assertThatThrownBy(() -> rules(SupplySheetProtection.PDF).sheet(EMPTY, input))
+                .isExactlyInstanceOf(AdminDataInvalidException.class).hasMessage("마곡지구: 공급표에 이 단지의 주택형이 없습니다.");
+    }
+
+    private static SupplySheetInput several(List<Long> complexIds, SupplySheetInput.HousingType... types) {
+        return new SupplySheetInput(List.of(types), List.of(), List.of(), List.of(), List.of(),
+                List.of(new SupplySheetInput.Complex("마곡지구", null, null, complexIds)));
+    }
+
+    /** 단지 여러 곳을 가리키는 주택형이 없는 공급표. */
+    private static SupplySheetRules.Sheet planned(SupplySheetView after) {
+        return new SupplySheetRules.Sheet(after, Map.of(), Map.of(), Map.of());
     }
 
     /** 플래너가 넘기는 모양: 단지는 휴지통 포함, 주택형은 휴지통 제외. */
@@ -374,7 +446,7 @@ class SupplySheetRulesTest {
     private AnnouncementComplex announcementComplex(String name, HousingComplex linked) {
         var complex = AnnouncementComplex.declare(announcement, name, null, null);
         ReflectionTestUtils.setField(complex, "id", nextId++);
-        if (linked != null) { complex.linkByAdmin(linked, "admin", NOW); }
+        if (linked != null) { complex.linkByAdmin(List.of(linked), "admin", NOW); }
         announcementComplexes.add(complex);
         return complex;
     }

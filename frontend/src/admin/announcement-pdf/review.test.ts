@@ -3,6 +3,7 @@ import { daegu, extractionOf, gwangjuLinked, savedSheet, scenario, sheetResponse
 import type { TargetGroup } from '../supply/targetGroups'
 import fixtures from './fixtures/scenarios.json'
 import { readExtraction, type Extraction } from './extraction'
+import { applyComplexLink, applySeveralComplexes } from './complexLookup'
 import { complexLinkWarnings, assembledSheet, assembleReview, chooseCellValue, complexGroups, complexKey, createReview, decideComplex, editCell, extractedBlockReason, foreignCharacters, housingTypePrice, needsComplex, pendingCell, pendingChanges, pendingItems, pendingJumpTarget, pendingSummary, rebaseReview,
   otherComplexes, remapSchedule, removedHousingTypes, ReviewError, serverFieldError, shownDateTime, targetName, validCellValue, type Review } from './review'
 
@@ -866,3 +867,53 @@ describe('접수처 여러 곳', () => {
   })
 })
 
+describe('이름 하나가 단지 여러 곳을 부르는 공고 단지', () => {
+  const together = [{ id: 41, name: '마곡1단지' }, { id: 42, name: '마곡2단지' }]
+
+  it('여러 단지를 고르면 그 이름의 주택형은 단지와 주택타입을 비우고 고른 단지를 단지 목록으로 보낸다', () => {
+    const { review, workspace } = daegu()
+    const chosen = applySeveralComplexes(review, '대구테크노폴리스4', together)
+
+    expect(needsComplex(chosen, 0)).toBe(false)
+    expect(pendingChanges(chosen).find(change => change.cell.field === 'housingComplexId')?.cell).toMatchObject({ before: 41, value: '마곡1단지 외 1곳' })
+    const { sheet } = assembleReview(chosen, workspace, evidence).correction
+    expect(sheet.housingTypes.map(type => [type.housingComplexId, type.housingTypeId, type.newHousingType])).toEqual([[null, null, null], [null, null, null], [null, null, null]])
+    expect(sheet.complexes).toEqual([{ name: '대구테크노폴리스4', roadAddress: null, totalHouseholdCount: null, housingComplexIds: [41, 42] }])
+  })
+
+  it('PDF에 없어 그대로 둔 지금 주택형도 같은 공고 단지면 단지를 비운다', () => {
+    const { review, workspace } = daegu()
+    const chosen = applySeveralComplexes({ ...review, keepTypes: ['row:747'] }, '대구테크노폴리스4', together)
+
+    const kept = assembleReview(chosen, workspace, evidence).correction.sheet.housingTypes.find(type => type.key === 'row:747')
+    expect(kept).toMatchObject({ housingComplexId: null, housingTypeId: null })
+  })
+
+  it('이미 여러 곳에 이은 공고 단지는 다시 열어도 그 단지들로 정해져 있고, 한 단지로 바꾸면 주택타입 후보를 다시 찾는다', () => {
+    const { workspace, housing, extraction } = daegu()
+    workspace.supply.announcementComplexes[0] = { ...workspace.supply.announcementComplexes[0], housingComplexId: null, housingComplexName: null, housingComplexes: together }
+    workspace.supply.sheet.housingTypes[0] = { ...workspace.supply.sheet.housingTypes[0], housingComplexId: null }
+    const review = createReview(extraction, workspace, housing)
+
+    expect(review.complexes['대구테크노폴리스4'].several).toEqual(together)
+    expect(needsComplex(review, 0)).toBe(false)
+    expect(assembleReview(review, workspace, evidence).correction.sheet.complexes?.[0].housingComplexIds).toEqual([41, 42])
+
+    const moved = applyComplexLink(review, '대구테크노폴리스4', { pnu: '', housingTypes: housing[41], id: 41, name: '마곡1단지', created: false })
+    const { sheet } = assembleReview(moved, workspace, evidence).correction
+    expect(sheet.housingTypes.map(type => type.housingComplexId)).toEqual([41, 41, 41])
+    expect(sheet.complexes).toBeUndefined()
+    expect(pendingChanges(moved).find(change => change.cell.field === 'housingComplexId')?.cell).toMatchObject({ before: '마곡1단지 외 1곳', value: 41 })
+  })
+
+  it('최신 공고 값으로 다시 맞춰도 고른 단지들이 남고, 그사이 다른 관리자가 연결을 바꿨으면 최신 연결을 따른다', () => {
+    const { review, workspace, housing } = daegu()
+    const chosen = applySeveralComplexes(review, '대구테크노폴리스4', together)
+
+    expect(rebaseReview(chosen, workspace, housing).complexes['대구테크노폴리스4'].several).toEqual(together)
+
+    const changed = structuredClone(workspace)
+    changed.supply.announcementComplexes[0] = { ...changed.supply.announcementComplexes[0], housingComplexId: 42, housingComplexName: '다른 단지' }
+    expect(rebaseReview(chosen, changed, housing).complexes['대구테크노폴리스4']).toMatchObject({ housingComplexId: 42 })
+  })
+})

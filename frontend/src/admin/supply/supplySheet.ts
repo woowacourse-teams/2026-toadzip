@@ -33,7 +33,9 @@ export type SupplySheetInput = {
   quotas: { kind: QuotaKind; count: number; members: string[] }[]
   leaseTerms: { rentalDeposit: string | null; monthlyRent: string | null; convertedDeposit: string | null; members: string[] }[]
   /** 공고문이 말한 단지(PDF 단지). 이 저장이 같은 이름의 공고 단지를 새로 만들 때만 주소·세대수로 쓴다. 이름은 겹치지 않는다. */
-  complexes?: { name: string; roadAddress: string | null; totalHouseholdCount: number | null }[]
+  complexes?: { name: string; roadAddress: string | null; totalHouseholdCount: number | null
+    /** 이 이름이 단지 여러 곳을 함께 부를 때(SH 지구) 고른 단지 전부. 두 곳부터 보내고 그 이름의 주택형은 단지를 비운다. */
+    housingComplexIds?: number[] }[]
 }
 
 const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0

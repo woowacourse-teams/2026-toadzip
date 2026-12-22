@@ -10,6 +10,7 @@ import type {
 } from './HousingAnnouncementDetailPanel.tsx'
 import type {
   AnnouncementDetail,
+  AnnouncementSupplyComplex,
   AnnouncementSupplyRow,
 } from '../../housing/publicHousing.ts'
 
@@ -20,6 +21,8 @@ export interface HousingAnnouncementSupplyComplexGroup {
   readonly address: string | null
   readonly totalHouseholdCount: number | null
   readonly overviewImageUrl: string | null
+  /** 공고가 이름 하나로 함께 모집하는 단지들(SH '마곡지구'). 단지 한 곳의 묶음이면 비어 있다. */
+  readonly togetherComplexes: readonly AnnouncementSupplyComplex[]
   readonly supplyHouseholdCount: number | null
   readonly rows: readonly HousingAnnouncementDetailSupplyRow[]
 }
@@ -86,6 +89,7 @@ export function groupAnnouncementSupplyRows(
         ?? MISSING_DATA_LABEL,
       overviewImageUrl: complex?.overviewImageUrl ?? null,
       rows: groupedRows,
+      togetherComplexes: complex ? [] : [...first.complexes ?? []].sort((one, other) => (one.name ?? '').localeCompare(other.name ?? '', 'ko', { numeric: true })),
       supplyHouseholdCount: sumNullable(
         [...sharedCounts.values(), ...groupedRows.filter(row => !row.sharedRecruitment)
           .map(row => row.totalSupplyHouseholdCount)],
@@ -93,6 +97,12 @@ export function groupAnnouncementSupplyRows(
       totalHouseholdCount: complex?.totalHouseholdCount ?? null,
     }
   })
+}
+
+/** 공고의 단지 수. 여러 곳을 함께 모집하는 묶음은 그 단지 수로 세고, 다른 묶음과 겹친 단지는 한 번만 센다. */
+export function announcedComplexCount(groups: readonly HousingAnnouncementSupplyComplexGroup[]) {
+  return new Set(groups.flatMap(group => group.complexId ? [group.complexId]
+    : group.togetherComplexes.length > 0 ? group.togetherComplexes.map(complex => complex.complexId) : [group.key])).size
 }
 
 function toReceptionPlace(
@@ -141,6 +151,7 @@ function toSupplyRow(
     ...('exclusiveArea' in row ? { exclusiveArea: row.exclusiveArea, supplyArea: row.supplyArea } : {}),
     ...(row.sharedRecruitment ? { sharedRecruitment: row.sharedRecruitment } : {}),
     complex: row.complex,
+    ...(row.complexes ? { complexes: row.complexes } : {}),
     housingType: row.housingType,
     occupancyExpectedYearMonth: row.occupancyExpectedYearMonth,
     sourceComplexName: row.sourceComplexName,

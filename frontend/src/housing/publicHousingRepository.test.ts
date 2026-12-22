@@ -251,6 +251,7 @@ const ANNOUNCEMENT_DETAIL = {
       sourceComplexName: '미매칭 원문 단지',
       sourceHousingTypeName: '미매칭 44A',
       complex: null,
+      complexes: [{ complexId: 102, name: '마곡1단지', address: null, totalHouseholdCount: null, overviewImageUrl: null }],
       housingType: null,
       occupancyExpectedYearMonth: null,
       supplyType: 'RESUPPLY',
@@ -493,6 +494,7 @@ describe('공공주택 HTTP repository', () => {
         {
           supplyRowId: '302',
           complex: null,
+          complexes: [{ complexId: '102', name: '마곡1단지' }],
           housingType: null,
           occupancyExpectedYearMonth: null,
           targets: [],

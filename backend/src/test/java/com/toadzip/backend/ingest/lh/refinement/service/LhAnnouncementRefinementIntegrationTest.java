@@ -774,7 +774,7 @@ class LhAnnouncementRefinementIntegrationTest {
             assertThat(view.presentInSource()).isTrue();
 
             assertThatThrownBy(() -> supplyCorrections.linkAnnouncementComplex(id, view.id(),
-                    new SupplyCorrection.ComplexLinkRequest(before.snapshotToken(), other.getId()), "operator"))
+                    new SupplyCorrection.ComplexLinkRequest(before.snapshotToken(), other.getId(), null), "operator"))
                     .isInstanceOf(AdminDataInvalidException.class).hasMessageContaining("이 공고의 공고 단지가 아닙니다");
 
             var after = supplyCorrections.workspace(id);

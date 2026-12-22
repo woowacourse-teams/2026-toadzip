@@ -6,12 +6,15 @@ import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
 import com.toadzip.backend.announcement.complex.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.complex.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
+import com.toadzip.backend.announcement.supply.domain.SupplyRowSeed;
 import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.notification.delivery.domain.NotificationAudienceSnapshot.ComplexTarget;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -48,7 +51,7 @@ class NotificationAudienceLinkIntegrationTest {
         HousingComplex first = fixtures.complex("11140", "1114010300");
         HousingComplex second = fixtures.complex("11140", "1114010400");
         var canonical = AnnouncementComplex.declare(announcement, "정본 단지", null, null);
-        canonical.linkByAdmin(canonicalOnly, "admin", Instant.parse("2026-10-01T00:00:00Z"));
+        canonical.linkByAdmin(List.of(canonicalOnly), "admin", Instant.parse("2026-10-01T00:00:00Z"));
         entities.persist(canonical);
         var gone = agency(announcement, "빠진 단지", absent);
         gone.markAbsentFromSource();
@@ -74,6 +77,23 @@ class NotificationAudienceLinkIntegrationTest {
 
         assertThat(audiences.snapshot(announcement.getId(), "제목").complexes()).extracting(ComplexTarget::id)
                 .containsExactly(confirmed.getId());
+    }
+
+    @Test
+    void 단지_여러_곳을_가리키는_공고_단지는_모두_알림_대상이고_다른_공고_단지와_겹친_단지는_한_번만_든다() {
+        var fixtures = new NotificationFixtures(entities, jdbc);
+        Announcement announcement = fixtures.announcement();
+        HousingComplex shared = fixtures.complex("11140", "1114010100");
+        HousingComplex districtOnly = fixtures.complex("11140", "1114010200");
+        fixtures.link(announcement, shared);
+        var district = AnnouncementComplex.declare(announcement, "마곡지구", null, null);
+        district.linkByAdmin(List.of(shared, districtOnly), "admin", Instant.parse("2026-10-01T00:00:00Z"));
+        entities.persist(district);
+        entities.persist(SupplyRowSeed.create(district, null, 5, "49", null, null, SupplyCategory.NEW_SUPPLY));
+        entities.flush();
+
+        assertThat(audiences.snapshot(announcement.getId(), "제목").complexes()).extracting(ComplexTarget::id)
+                .containsExactlyInAnyOrder(shared.getId(), districtOnly.getId());
     }
 
     private AgencyComplex agency(Announcement announcement, String name, HousingComplex complex) {

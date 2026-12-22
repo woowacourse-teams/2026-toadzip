@@ -10,8 +10,10 @@ const searchParams = (keyword: string, rental: string) => new URLSearchParams({ 
 /** initialQuery를 주면 처음 열 때 그 이름으로 바로 검색해 후보를 보여 준다. */
 /** onInitialResults는 처음 검색한 결과를 알린다. 같은 이름의 단지가 없을 때 새 단지 등록을 바로 열 수 있게 한다. */
 /** rental을 주면 그 공급유형의 단지만 찾는다. */
-export function ComplexPicker({ onSelect, disabled = false, initialQuery = '', rental = '', hasCandidates = false, onInitialResults }: { onSelect: (item: ManagementSummary) => void; disabled?: boolean; initialQuery?: string; rental?: string
+/** chosenIds를 주면 여러 단지를 이어서 고른다. 골라도 결과를 닫지 않고, 이미 고른 단지는 다시 고를 수 없다. */
+export function ComplexPicker({ onSelect, disabled = false, initialQuery = '', rental = '', hasCandidates = false, chosenIds, onInitialResults }: { onSelect: (item: ManagementSummary) => void; disabled?: boolean; initialQuery?: string; rental?: string
   hasCandidates?: boolean
+  chosenIds?: number[]
   onInitialResults?: (items: ManagementSummary[]) => void }) {
   const [query, setQuery] = useState(initialQuery)
   const [items, setItems] = useState<ManagementSummary[] | null>(null)
@@ -42,6 +44,6 @@ export function ComplexPicker({ onSelect, disabled = false, initialQuery = '', r
     <button type="button" disabled={disabled || busy} onClick={() => void search()}>{busy ? '검색 중…' : '단지 검색'}</button></div>
     {error ? <p role="alert">{error}</p> : null}{!hasCandidates && items?.length === 0 ? <p role="status">일치하는 단지가 없습니다.</p> : null}
     {items ? <ul className="complex-picker-results">{items.map(item => <li key={item.id}><div><strong>{item.name}</strong><small>{distinction(item)}</small></div>
-      <button type="button" disabled={disabled} onClick={() => { onSelect(item); setItems(null) }}>선택<span className="sr-only">: {item.name}</span></button></li>)}</ul> : null}
+      <button type="button" disabled={disabled || chosenIds?.includes(item.id)} onClick={() => { onSelect(item); if (!chosenIds) setItems(null) }}>{chosenIds?.includes(item.id) ? '고름' : '선택'}<span className="sr-only">: {item.name}</span></button></li>)}</ul> : null}
   </div>
 }

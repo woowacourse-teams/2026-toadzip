@@ -1,7 +1,7 @@
 import { withCommas } from '../shared/moneyText'
 import type { ExtractedAnnouncement, HousingTypeValue, JsonObject, JsonUpdateInput, JsonWorkspace } from '../announcement-json/api'
 import type { MatchingHousingType } from '../ingest/supplyMatchingApi'
-import type { AnnouncementComplex, ComplexResolution, ComplexResolutions } from '../supply/supplyCorrectionApi'
+import { severalComplexes, severalLabel, type AnnouncementComplex, type ComplexResolution, type ComplexResolutions, type LinkedComplex } from '../supply/supplyCorrectionApi'
 import { cellsOf, housingTypeCount, leaseOf, ownCount, toSheetInput, type QuotaKind, type SheetCell, type SheetHousingType, type SheetLeaseTerms, type SheetTarget, type SupplySheet } from '../supply/supplySheet'
 import { cellValues, leaseFields, newKey, setMembersCount, wholeTypeQuota, type LeaseField } from '../supply/sheetEdits'
 import { withoutApplicant } from '../supply/applicationType'
@@ -43,9 +43,11 @@ export type SharedReview = { quota: number; cell: Cell }
 /**
  * PDF 단지 이름 하나가 저장될 단지. 지금 공급표의 같은 단지 주택형, 이름이 같은 공고 단지, 서버 단지 찾기 결과 순서로 정하고,
  * 정하지 못하면 단지 정하기에서 고른다. chosen은 관리자가 단지 정하기에서 고른 단지, auto는 단지 찾기 규칙이 공고문 주소로 정한 단지다.
+ * several은 이 이름이 함께 부르는 단지들(SH 지구)이다. 그때 housingComplexId는 null이고 주택형을 단지 주택타입에 잇지 않는다.
  */
 export type ComplexReview = { announcementComplexId: number | null; complexName: string; housingComplexId: number | null; housingComplexName: string | null
-  supplyPnu: string | null; category: SheetHousingType['category']; chosen?: boolean; auto?: boolean; chosenFrom?: number | null }
+  supplyPnu: string | null; category: SheetHousingType['category']; chosen?: boolean; auto?: boolean; chosenFrom?: number | null
+  several?: LinkedComplex[]; severalFrom?: LinkedComplex[] }
 /**
  * PDF 주택형 하나의 검토. source는 PDF 주택형 순번이고 화면 순번과 같다. key는 저장할 주택형 키로, 지금 공급표의 같은 주택형이면
  * 그 키(row:{id}), 아니면 새 키(new:…)다. candidates는 저장할 단지의 주택타입이다.
@@ -313,6 +315,7 @@ function complexReviews(extraction: Extraction, workspace: JsonWorkspace, existi
     const resolved = resolutionOf({ resolutions }, key), complex = announcementComplexOf(workspace, key, resolved)
     const base = { announcementComplexId: complex?.id ?? null, complexName: complex?.name ?? savedComplexName(key, resolved), supplyPnu: null, category: null }
     result[key] = linked ? complexOfType(linked)
+      : complex && severalComplexes(complex) ? { ...base, housingComplexId: null, housingComplexName: null, several: severalComplexes(complex) }
       : complex?.housingComplexId != null ? { ...base, housingComplexId: complex.housingComplexId, housingComplexName: complex.housingComplexName }
       : resolved?.outcome === 'LINKED' ? { ...base, housingComplexId: resolved.housingComplexId, housingComplexName: resolved.housingComplexName, auto: true }
       : { ...base, housingComplexId: null, housingComplexName: null }
@@ -350,7 +353,10 @@ export function complexFor(review: Pick<Review, 'extraction' | 'complexes' | 'ro
     supplyPnu: existing.supplyPnu ?? decided.supplyPnu, category: existing.category ?? decided.category }
 }
 /** 단지를 아직 정하지 않은 주택형인지. 단지를 정해야 저장할 수 있다. */
-export function needsComplex(review: Pick<Review, 'extraction' | 'complexes' | 'rows'>, index: number) { return complexFor(review, index).housingComplexId === null }
+export function needsComplex(review: Pick<Review, 'extraction' | 'complexes' | 'rows'>, index: number) {
+  const complex = complexFor(review, index)
+  return complex.housingComplexId === null && !complex.several
+}
 
 /** 관리자가 고친 값(보호 값)과 PDF 값이 다르면 확인 필요로 두고 기본은 지금 값을 유지한다. */
 function protect(cell: Cell, modified: boolean): Cell {
@@ -660,7 +666,8 @@ export function addTargets(review: Review, workspace: JsonWorkspace, index: numb
 export function decideComplex(review: Review, key: string, complex: ComplexReview, candidates: MatchingHousingType[]): Review {
   const current = review.complexes[key]
   // 초안을 다시 열 때 그사이 다른 관리자가 바꾼 연결을 덮어쓰지 않는다.
-  const choice = complex.chosen ? { ...complex, chosenFrom: current.chosen ? current.chosenFrom : current.housingComplexId } : complex
+  const choice = complex.chosen ? { ...complex, chosenFrom: current.chosen ? current.chosenFrom : current.housingComplexId,
+    severalFrom: current.chosen ? current.severalFrom : current.several } : complex
   const next = { ...review, complexes: { ...review.complexes, [key]: choice } }
   return { ...next, rows: review.rows.map((row, index) => {
     if (complexKey(review.extraction.sheet.housingTypes[index].complexName) !== key) return row
@@ -1120,10 +1127,11 @@ export function pendingChanges(review: Review, workspace?: JsonWorkspace): Pendi
     ...complexGroups(review).flatMap(({ key, name, indexes }) => {
       const choice = review.complexes[key]
       if (indexes.every(index => removedType(review, index))) return []
-      if (choice.chosenFrom == null || choice.chosenFrom === choice.housingComplexId) return []
-      const value = choice.housingComplexId
+      const before = choice.severalFrom ? severalLabel(choice.severalFrom) : choice.chosenFrom
+      if (before == null || !choice.severalFrom && !choice.several && before === choice.housingComplexId || sameComplexes(choice.severalFrom, choice.several)) return []
+      const value = choice.several ? severalLabel(choice.several) : choice.housingComplexId
       const extracted = { value, state: 'changed' as const, note: '' }
-      const cell: Cell = { path: `complex:${key}`, field: 'housingComplexId', label: '연결 단지', kind: 'text', before: choice.chosenFrom,
+      const cell: Cell = { path: `complex:${key}`, field: 'housingComplexId', label: '연결 단지', kind: 'text', before,
         ...extracted, extracted, selected: true, edited: true, reviewed: true, mode: 'manual', locked: false, evidence: null }
       return list('공급정보', name, [cell])
     }),
@@ -1360,17 +1368,17 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
   const housingTypes = review.rows.flatMap((row, index): SheetHousingType[] => {
     if (removedType(review, index)) return []
     const complex = complexFor(review, index), base = `cell:housingTypes[${index}]`
-    if (complex.housingComplexId === null) throw new ReviewError(`${rowName(review, index)}의 단지를 단지 정하기에서 정하세요.`, `row:${index}`)
+    if (needsComplex(review, index)) throw new ReviewError(`${rowName(review, index)}의 단지를 단지 정하기에서 정하세요.`, `row:${index}`)
     const value = (field: string) => savedCell(row.cells.find(cell => cell.field === field)!, `${base}.${field}`)
     const name = value('name')
     if (typeof name !== 'string' || !name.trim()) throw new ReviewError(`${rowName(review, index)}: 주택형 표기를 입력하세요.`, `${base}.name`)
     const exclusiveArea = value('exclusiveArea') as number | null, supplyArea = value('supplyArea') as number | null
     const selected = row.cells.find(cell => cell.field === 'housingTypeId')!
     if (selected.selected && !selected.locked && selected.value !== null && !row.candidates.some(type => type.id === selected.value)) throw new ReviewError('연결 주택타입이 정한 단지에 없습니다. 주택타입을 다시 고르세요.', `${base}.housingTypeId`)
-    const linked = linkedHousingTypeId(row) ?? expectedHousingType(review, index)?.id ?? null
+    const linked = complex.several ? null : linkedHousingTypeId(row) ?? expectedHousingType(review, index)?.id ?? null
     return [{ ...row.existing ?? { id: null, adminModified: false }, key: row.key, announcementComplexId: complex.announcementComplexId,
       complexName: complex.complexName || complex.housingComplexName || '', housingComplexId: complex.housingComplexId, housingComplexName: complex.housingComplexName,
-      housingTypeId: linked, newHousingType: linked === null ? missingHousingType(complex.housingComplexId, row.candidates, linkName(review, index), exclusiveArea, supplyArea) : null,
+      housingTypeId: linked, newHousingType: linked === null && complex.housingComplexId !== null ? missingHousingType(complex.housingComplexId, row.candidates, linkName(review, index), exclusiveArea, supplyArea) : null,
       name: name.trim(), exclusiveArea, supplyArea, expectedMoveInMonth: value('expectedMoveInMonth') as string | null,
       supplyPnu: complex.supplyPnu, category: complex.category, displayOrder: index }]
   }).map((type, displayOrder) => ({ ...type, displayOrder }))
@@ -1444,6 +1452,7 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
   //    이 PDF 단지에서 PDF에 없는 지금 주택형 중 그대로 두기로 고른 주택형도 같이 옮긴다.
   sheet = withKeptTypes(sheet, current, [...others.filter(group => !group.remove).flatMap(group => group.types), ...keptMissingTypes(review, workspace)],
     Math.min(...current.housingTypes.filter(type => !outside.has(type.key)).map(type => type.displayOrder)))
+  sheet = withPlaceComplexes(sheet, review)
   requireSharedCounts(review, workspace)
   // 9. 같은 단지에 이름이 같은 주택형 줄은 한 주택형으로 합친다. 서버는 한 단지에 주택형(신청형) 이름 하나만 받는다.
   sheet = mergedSameNameTypes(sheet, review)
@@ -1451,6 +1460,27 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
   const used = new Set(sheet.cells.map(cell => cell.target))
   return { ...sheet, targets: sheet.targets.filter(target => used.has(target.key)) }
 }
+/** 저장할 공고 단지 이름마다 이 화면에서 정한 단지. 빼 둔 주택형의 단지는 저장하지 않는다. */
+function decidedPlaces(review: Review) {
+  return new Map(review.rows.flatMap((_, index) => {
+    const complex = complexFor(review, index)
+    return removedType(review, index) || !complex.complexName ? [] : [[complex.complexName.trim(), complex] as const]
+  }))
+}
+/**
+ * PDF에 없어 그대로 둔 지금 주택형도 같은 공고 단지에 있으면 정한 단지를 따른다. 공고 단지 하나가 단지 하나와 여러 곳을 섞어 가리킬 수 없어
+ * 서버가 일부만 바뀐 저장을 거절한다. 단지가 그대로인 주택형은 건드리지 않는다.
+ */
+function withPlaceComplexes(sheet: SupplySheet, review: Review): SupplySheet {
+  const places = decidedPlaces(review)
+  return { ...sheet, housingTypes: sheet.housingTypes.map(type => {
+    const place = places.get(type.complexName.trim())
+    if (!place || !place.several && !place.severalFrom || type.housingComplexId === place.housingComplexId) return type
+    return { ...type, housingComplexId: place.housingComplexId, housingComplexName: place.housingComplexName, housingTypeId: null, newHousingType: null }
+  }) }
+}
+const sameComplexes = (left: LinkedComplex[] | undefined, right: LinkedComplex[] | undefined) => Boolean(left && right)
+  && JSON.stringify(left!.map(item => item.id).sort((a, b) => a - b)) === JSON.stringify(right!.map(item => item.id).sort((a, b) => a - b))
 /** 이름이 같은 두 주택형 줄을 한 주택형으로 볼지: 면적이 같거나 한쪽이 비었고, 연결 주택타입이 같거나 한쪽이 비었다. */
 function sameHousingTypeRow(left: Pick<MergeShape, 'exclusiveArea' | 'housingTypeId'>, right: Pick<MergeShape, 'exclusiveArea' | 'housingTypeId'>) {
   return (left.exclusiveArea === null || right.exclusiveArea === null || sameAreaValue(left.exclusiveArea, right.exclusiveArea))
@@ -1619,10 +1649,16 @@ export function assembleReview(review: Review, workspace: JsonWorkspace, evidenc
     correction: { operationId: crypto.randomUUID(), snapshotToken: workspace.supply.snapshotToken, sheet: { ...toSheetInput(sheet), ...pdfComplexes(review) }, ...evidence }, housingTypeValues, ...release ? { publish: true } : {} }
 }
 
-/** 단지 찾기가 정한 PDF 단지 이름·공고문 주소·세대수. 서버는 이 저장으로 같은 이름의 공고 단지를 새로 만들 때만 쓴다. */
-function pdfComplexes(review: Pick<Review, 'resolutions'>): { complexes?: NonNullable<ReturnType<typeof toSheetInput>['complexes']> } {
+/**
+ * 단지 찾기가 정한 PDF 단지 이름·공고문 주소·세대수와, 이름 하나가 단지 여러 곳을 부르면 고른 단지들. 주소·세대수는 서버가 이 저장으로 같은 이름의
+ * 공고 단지를 새로 만들 때만 쓴다.
+ */
+function pdfComplexes(review: Review): { complexes?: NonNullable<ReturnType<typeof toSheetInput>['complexes']> } {
   const named = (review.resolutions?.complexes ?? []).flatMap(item => item.name?.trim() ? [{ name: item.name.trim(), roadAddress: item.address, totalHouseholdCount: item.totalHouseholdCount }] : [])
-  const complexes = named.filter((item, at) => named.findIndex(other => other.name === item.name) === at)
+  const several = [...decidedPlaces(review)].flatMap(([name, complex]) => complex.several ? [{ name, housingComplexIds: complex.several.map(item => item.id) }] : [])
+  const unnamed = several.filter(item => !named.some(other => other.name === item.name)).map(item => ({ name: item.name, roadAddress: null, totalHouseholdCount: null }))
+  const complexes = [...named.filter((item, at) => named.findIndex(other => other.name === item.name) === at), ...unnamed]
+    .map(item => ({ ...item, ...several.find(other => other.name === item.name) }))
   return complexes.length ? { complexes } : {}
 }
 /**
@@ -1670,15 +1706,16 @@ export function rebaseReview(previous: Review, workspace: JsonWorkspace, housing
   }))
   let next = createReview(previous.extraction, workspace, housing, previous.resolutions, paired, chosen)
   for (const [key, complex] of Object.entries(previous.complexes)) {
-    if (!complex.chosen || complex.housingComplexId === null) continue
+    if (!complex.chosen || complex.housingComplexId === null && !complex.several) continue
     const current = next.complexes[key]
     const indexes = next.rows.flatMap((_, i) => complexKey(next.extraction.sheet.housingTypes[i].complexName) === key ? [i] : [])
     if (!current || !indexes.length) continue
     // 동시 수정으로 다른 단지에 연결됐다면 최신 연결을 우선한다.
     if (indexes.some(i => previous.rows[i].existing?.housingComplexId !== next.rows[i].existing?.housingComplexId)) continue
-    if (current.housingComplexId !== (complex.chosenFrom ?? null)) continue
+    if (current.housingComplexId !== (complex.chosenFrom ?? null) || Boolean(current.several) !== Boolean(complex.severalFrom)
+      || current.several && !sameComplexes(current.several, complex.severalFrom)) continue
     next = decideComplex(next, key, { ...complex, announcementComplexId: current.announcementComplexId, complexName: current.complexName || complex.complexName },
-      housing[complex.housingComplexId] ?? previous.rows[indexes[0]].candidates)
+      complex.housingComplexId === null ? [] : housing[complex.housingComplexId] ?? previous.rows[indexes[0]].candidates)
   }
   const oldCells = new Map(allCells(previous).map(cell => [cell.path, cell]))
   const retain = (cell: Cell): Cell => preserveCellChoice(cell, oldCells.get(cell.path))
@@ -1723,6 +1760,8 @@ type Status = { label: string; tone: 'error' | 'warning' | 'pending' | 'muted' |
 /** 주택형 상태. 확인 필요 → 주택타입 미연결 → 준비됨 순서로 하나만 보인다. */
 export function rowStatus(review: Review, index: number, pendingCells: boolean): Status {
   if (needsComplex(review, index) || pendingCells) return { label: '확인 필요', tone: 'pending' }
+  // 여러 단지를 함께 부르는 이름은 어느 단지의 집인지 공고에 없어 주택타입에 잇지 않는다.
+  if (complexFor(review, index).several) return { label: '준비됨', tone: 'done' }
   // 전용면적이 있으면 저장할 때 같은 이름 주택타입에 잇거나 새로 만들므로, 연결할 주택타입도 면적도 없을 때만 알린다.
   const area = savedOf(review.rows[index], 'exclusiveArea')
   if (linkedHousingTypeId(review.rows[index]) === null && !expectedHousingType(review, index) && !(typeof area === 'number' && area > 0)) return { label: '주택타입 미연결', tone: 'warning' }

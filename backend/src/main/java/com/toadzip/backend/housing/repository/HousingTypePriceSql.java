@@ -25,9 +25,10 @@ final class HousingTypePriceSql {
                        CAST(lease.monthly_rent AS BIGINT) AS monthly_rent
                 FROM latest_leaf announcement
                 JOIN supply_rows supply_row ON supply_row.announcement_id = announcement.id
-                JOIN announcement_complexes supply_complex ON supply_complex.id = supply_row.announcement_complex_id
                 JOIN housing_types supply_type ON supply_type.id = supply_row.housing_type_id
-                 AND supply_type.housing_complex_id = supply_complex.housing_complex_id
+                JOIN announcement_complex_links supply_link
+                  ON supply_link.announcement_complex_id = supply_row.announcement_complex_id
+                 AND supply_link.housing_complex_id = supply_type.housing_complex_id
                 JOIN supply_row_targets supply_cell ON supply_cell.supply_row_id = supply_row.id
                 JOIN lease_term_members lease_member ON lease_member.supply_row_target_id = supply_cell.id
                 JOIN lease_terms lease ON lease.id = lease_member.lease_terms_id
@@ -36,7 +37,7 @@ final class HousingTypePriceSql {
                   AND %s NOT IN (%s)
             )
             """.formatted(ApplicationScheduleSql.status("announcement",
-                    ScheduleScope.complex("supply_complex.housing_complex_id")),
+                    ScheduleScope.complex("supply_link.housing_complex_id")),
                     ApplicationScheduleSql.finishedLiterals());
 
     private HousingTypePriceSql() {
