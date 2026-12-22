@@ -26,6 +26,7 @@ import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck;
 import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.FieldChange;
 import com.toadzip.backend.correction.publication.domain.PublicationHold;
 import com.toadzip.backend.correction.publication.repository.PdfPublicationDecisions;
+import com.toadzip.backend.datachange.exception.AdminDataConflictException;
 import com.toadzip.backend.eligibility.dto.EligibilityRequests.DraftFromExtraction;
 import com.toadzip.backend.eligibility.dto.EligibilityResponses.ExtractionDraft;
 import com.toadzip.backend.eligibility.exception.EligibilityConflictException;
@@ -34,6 +35,7 @@ import com.toadzip.backend.eligibility.service.EligibilityRuleSetService;
 import com.toadzip.backend.writeownership.exception.WriteOwnershipUnavailableException;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService.Execution;
+import jakarta.persistence.EntityManager;
 import jakarta.validation.Validator;
 import java.time.Clock;
 import java.time.Duration;
@@ -47,6 +49,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -82,6 +85,7 @@ public class PdfPublicationService {
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final WriteOwnershipService ownership;
+    private final EntityManager entities;
 
     PdfPublicationService(PdfPublicationDecisions decisions, PdfExtractionJobRepository jobs,
             AnnouncementRepository announcements, AnnouncementAttachmentRepository attachments,
@@ -89,7 +93,7 @@ public class PdfPublicationService {
             AnnouncementJsonCorrectionService corrections, PublicationCorrection proposals,
             EligibilityRuleSetService rules, EligibilityExtractionDraftService eligibility, ObjectMapper json,
             Validator validator, Clock clock, PlatformTransactionManager transactionManager,
-            WriteOwnershipService ownership) {
+            WriteOwnershipService ownership, EntityManager entities) {
         this.decisions = decisions;
         this.jobs = jobs;
         this.announcements = announcements;
@@ -103,10 +107,11 @@ public class PdfPublicationService {
         this.validator = validator;
         this.clock = clock;
         this.transactions = new TransactionTemplate(transactionManager);
-        // 보정 서비스의 REPEATABLE_READ는 이미 열린 트랜잭션에 합류하면 적용되지 않으므로 판정 트랜잭션을 그 격리 수준으로 연다.
-        // 판정 중에 다른 트랜잭션이 같은 행을 바꾸면 직렬화 실패가 나고, 그 작업은 다음 주기에 다시 판정한다.
-        this.transactions.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        // 관리자 보정은 쓰기 소유권 없이 저장하므로 판정 도중에 같은 단지를 바꿀 수 있다. REPEATABLE_READ면 단지를 잠근 뒤에도 판정을
+        // 시작할 때의 공급행을 읽어 방금 연결된 주택형을 휴지통으로 옮긴다. 관리자 보정과 같은 READ COMMITTED로 연다.
+        this.transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.ownership = ownership;
+        this.entities = entities;
     }
 
     /**
@@ -247,11 +252,12 @@ public class PdfPublicationService {
                     "공개 기준 통과 · 모의 판정", null, null);
             return;
         }
-        corrections.apply(id, new Apply(request, preview.confirmationToken()), PdfPublicationScheduler.ACTOR);
+        applyLatest(id, new Apply(request, preview.confirmationToken()));
         // 신청자격 작성은 공급대상과 공고 공개 상태를 DB에서 다시 읽으므로 적용한 공고를 먼저 반영한다.
         announcements.flush();
+        long appliedVersion = announcements.findById(id).orElseThrow().getVersion();
         if (eligibilityBlocker != null) {
-            decisions.record(jobId, "CONFIRMED", "공고 보정 완료 · " + eligibilityBlocker, announcement.getVersion(),
+            decisions.record(jobId, "CONFIRMED", "공고 보정 완료 · " + eligibilityBlocker, appliedVersion,
                     "REVIEW");
             return;
         }
@@ -265,7 +271,22 @@ public class PdfPublicationService {
         // 판정 기록에만 남긴다.
         reasons.addAll(eligibilityDraft.notices());
         decisions.record(jobId, outcome(previouslyPublished, "CONFIRMED", "PUBLISHED"), String.join(" · ", reasons),
-                announcement.getVersion(), "PUBLISHED");
+                appliedVersion, "PUBLISHED");
+    }
+
+    /**
+     * 보정 적용이 단지를 잠근 뒤 단지·주택형을 DB에서 다시 읽도록 미리보기가 읽어 둔 엔티티를 비운다. 비우지 않으면 잠금을 기다리는
+     * 동안 바뀐 주택형을 이전 값으로 비교하고 덮는다. 미리보기와 달라졌으면 다시 하면 풀리는 충돌이라 다음 주기에 다시 판정한다.
+     * 이 뒤로 판정 앞부분에서 읽은 공고는 더 관리되지 않으므로 다시 조회해 쓴다.
+     */
+    private void applyLatest(long id, Apply apply) {
+        entities.flush();
+        entities.clear();
+        try {
+            corrections.apply(id, apply, PdfPublicationScheduler.ACTOR);
+        } catch (AdminDataConflictException changed) {
+            throw new OptimisticLockingFailureException("판정 중에 공고나 단지가 바뀌었습니다.", changed);
+        }
     }
 
     /**

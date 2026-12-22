@@ -47,7 +47,6 @@ public class SupplyCorrectionController {
     }
 
     @PostMapping
-    @WriteLocked
     public ApiResponse<SupplyCorrection.Applied> apply(@PathVariable long id,
             @Valid @RequestBody SupplyCorrection.Apply request, Principal principal) {
         return new ApiResponse<>(service.apply(id, request, principal.getName()));

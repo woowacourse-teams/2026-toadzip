@@ -58,10 +58,12 @@ import com.toadzip.backend.global.config.AutomationEnabledIntegrationTest;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
+import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
+import com.toadzip.backend.notification.NotificationFixtures;
 import com.toadzip.backend.writeownership.repository.WriteOwnershipLock;
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.persistence.EntityManager;
@@ -79,6 +81,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -1555,27 +1560,113 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     }
 
     @Test
-    void 판정_중에_공고_행이_동시에_바뀌어_직렬화에_실패하면_판정을_미루고_다음_실행에서_공개한다() {
+    void 판정을_시작한_직후_공고가_바뀌면_바뀐_공고로_판정해_덮지_않고_검수로_남긴다() {
         Candidate candidate = fixture.candidate();
         long id = candidate.notice().getId();
         long job = fixture.succeededJob(candidate, fixture.passedExtraction(candidate));
-        // 판정 트랜잭션이 작업을 선점해 스냅숏을 잡은 직후 다른 트랜잭션이 공고 행을 고치고 커밋한다.
         doAnswer(invocation -> {
             Object claimed = invocation.callRealMethod();
-            CompletableFuture.runAsync(() -> change(id, "name = name")).join();
+            CompletableFuture.runAsync(() -> change(id, "name = '판정 중 바뀐 이름', version = version + 1")).join();
             return claimed;
         }).doCallRealMethod().when(decisions).claim(job);
 
         publication.process();
 
-        assertThat(decisionsOf(job)).isEmpty();
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision ->
+                assertThat(decision.get("outcome")).isEqualTo("REVIEW"));
         assertThat(published(candidate.notice())).isFalse();
+        assertThat(jdbc.sql("SELECT name FROM announcements WHERE id = ?").param(id).query(String.class).single())
+                .isEqualTo("판정 중 바뀐 이름");
+    }
+
+    /**
+     * 관리자 보정은 자동 공개의 쓰기 소유권을 기다리지 않는다. 같은 단지를 쓰는 다른 공고의 보정이 판정 도중 숫자 형명 주택형을 연결하거나
+     * 공고 값으로 확인하고 커밋하면, 자동 공개는 단지를 잠근 뒤 다시 읽어 그 주택형을 휴지통으로 옮기지 않아야 한다.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "공급행 연결  | UPDATE supply_rows SET housing_type_id = :type WHERE announcement_id = :other",
+            "공고 값 확인 | UPDATE housing_types SET announcement_observed_at = now() WHERE id = :type AND :other > 0"
+    })
+    void 판정_중에_다른_공고의_보정이_숫자_형명_주택형을_쓰면_휴지통으로_옮기지_않고_다음_실행에서_공개한다(String name, String change)
+            throws Exception {
+        Candidate candidate = fixture.candidate();
+        long job = fixture.succeededJob(candidate, fixture.passedExtraction(candidate));
+        long[] ids = numberOnlyTypeAndOtherNotice(candidate);
+
+        processWhileCorrecting(ids[0], () ->
+                jdbc.sql(change).param("type", ids[1]).param("other", ids[2]).update());
+
+        assertThat(trashed(ids[1])).isFalse();
+        assertThat(decisionsOf(job)).isEmpty();
 
         publication.process();
 
-        assertThat(decisionsOf(job)).singleElement().satisfies(decision ->
-                assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo("PUBLISHED"));
+        assertThat(trashed(ids[1])).isFalse();
         assertThat(published(candidate.notice())).isTrue();
+    }
+
+    @Test
+    void 판정_중_충돌이_재시도_기간을_넘기면_바뀐_이유를_남겨_검수에_넘긴다() throws Exception {
+        Candidate candidate = fixture.candidate();
+        long job = fixture.succeededJob(candidate, fixture.passedExtraction(candidate));
+        jdbc.sql("UPDATE ai_jobs SET completed_at = now() - interval '2 hours' WHERE id=?").param(job).update();
+        long[] ids = numberOnlyTypeAndOtherNotice(candidate);
+
+        processWhileCorrecting(ids[0], () -> jdbc.sql("UPDATE supply_rows SET housing_type_id = ? WHERE announcement_id = ?")
+                .params(ids[1], ids[2]).update());
+
+        assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.get("outcome")).isEqualTo("REVIEW");
+            assertThat(decision.get("reason")).asString().contains("다시 미리보기 하세요");
+        });
+        assertThat(published(candidate.notice())).isFalse();
+    }
+
+    /** 후보 단지에 36A와 면적이 같은 숫자 형명 주택형 '36'과, 그 단지에 이어진 다른 공고를 둔다. [단지, '36' 주택형, 다른 공고] ID다. */
+    private long[] numberOnlyTypeAndOtherNotice(Candidate candidate) {
+        return new TransactionTemplate(transactions).execute(status -> {
+            HousingComplex complex = entities.createQuery("SELECT c FROM HousingComplex c WHERE c.name = :name",
+                    HousingComplex.class).setParameter("name", candidate.complexName()).getSingleResult();
+            HousingType numberOnly = HousingTypeFixtures.createFromAnnouncement(complex, UUID.randomUUID().toString(), "36",
+                    new BigDecimal("36"), null, null);
+            entities.persist(numberOnly);
+            var others = new NotificationFixtures(entities, null);
+            Announcement other = others.announcement();
+            others.link(other, complex);
+            return new long[] {complex.getId(), numberOnly.getId(), other.getId()};
+        });
+    }
+
+    private boolean trashed(long housingTypeId) {
+        return jdbc.sql("SELECT admin_deleted FROM housing_types WHERE id = ?").param(housingTypeId).query(Boolean.class)
+                .single();
+    }
+
+    /** 다른 트랜잭션이 단지를 잠그고 change를 커밋하지 않은 동안 자동 공개를 돌린다. 자동 공개가 그 단지를 기다리는 것을 확인한 뒤 커밋한다. */
+    private void processWhileCorrecting(long complexId, Runnable change) throws Exception {
+        var locked = new CountDownLatch(1);
+        var correcting = CompletableFuture.runAsync(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.sql("SELECT id FROM housing_complexes WHERE id = ? FOR NO KEY UPDATE").param(complexId).query(Long.class).single();
+            change.run();
+            locked.countDown();
+            awaitBlockedByThisTransaction();
+        }));
+        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+        publication.process();
+        correcting.get(10, TimeUnit.SECONDS);
+    }
+
+    private void awaitBlockedByThisTransaction() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            if (jdbc.sql("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))")
+                    .query(Boolean.class).single()) {
+                return;
+            }
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
+        throw new AssertionError("자동 공개가 단지 행 잠금을 기다리지 않았다");
     }
 
     /** 유형과 날짜를 수집해 이미 공개한 공고(저장 전). 날짜는 통과한 추출 결과의 날짜와 같다. */

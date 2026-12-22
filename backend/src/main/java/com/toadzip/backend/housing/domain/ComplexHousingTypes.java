@@ -15,8 +15,8 @@ import java.util.Optional;
  *
  * <p>주택형을 만들고({@link #createByAdmin}, {@link #createFromAnnouncement}) 관리자가 고치고({@link #revise}) 복구하는
  * ({@link #restore}) 일은 이 객체로만 한다. 공고 값으로 이름을 바꾸는 PDF 반영은 한 저장에서 바꾸는 이름을 모두 모아
- * {@link #blockedRenames}로 판단한다. 이 쓰기들은 모두 쓰기 소유권 안에서만 돌므로 이 판단과 저장 사이에 다른 요청이 같은 단지에 같은
- * 이름 주택형을 끼워 넣지 않는다. 새 쓰기 경로도 쓰기 소유권 안에서 이 객체로 한다.
+ * {@link #blockedRenames}로 판단한다. 이 쓰기들은 모두 단지 행을 잠근 뒤 주택형을 읽으므로 이 판단과 저장 사이에 다른 요청이 같은 단지에
+ * 같은 이름 주택형을 끼워 넣지 않는다. 새 쓰기 경로도 단지 행을 먼저 잠그고 이 객체로 한다.
  */
 public final class ComplexHousingTypes {
 

@@ -73,6 +73,10 @@ public class PdfPublicationScheduler {
      * 그 밖의 실패 원인은 로그에만 남긴다.
      */
     private static String reasonOf(RuntimeException failure) {
+        // 판정 중 바뀐 충돌은 다시 판정하도록 일시 오류로 감싸 온다. 재시도 기간을 넘겨 검수로 갈 때는 원래 안내를 보인다.
+        if (failure.getCause() instanceof AdminDataConflictException changed) {
+            return reasonOf(changed);
+        }
         boolean readable = failure instanceof PublicationHold || failure instanceof AdminDataConflictException;
         if (readable && failure.getMessage() != null) {
             return failure.getMessage();
