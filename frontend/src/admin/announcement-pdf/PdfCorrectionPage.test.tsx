@@ -1,3 +1,4 @@
+import { sampleSheet } from '../supply/fixtures/sheet'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
@@ -53,6 +54,7 @@ beforeEach(() => {
 function previewResult(more: Partial<JsonPreview> = {}): JsonPreview {
   return { confirmationToken: 'confirmed', fields: [], supply: null, schedules: [], attachments: [], housingTypes: [], housingTypeWarnings: [], warnings: [], ...more }
 }
+const emptySheet: SupplySheet = { housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] }
 /** 보정 내용 적용을 눌러 서버 검증을 받고, 확인 창에서 실행을 눌러 저장한다. */
 async function applyCorrection() {
   fireEvent.click(screen.getByRole('button', { name: '보정 내용 적용' }))
@@ -124,7 +126,7 @@ it('보정 내용 적용을 누르면 서버 검증 뒤 확인 창에서 실행�
   for (const field of ['rows', 'supplyRows', 'saveMode', 'lhSourceRowIdentifier', 'newGroups']) expect(JSON.stringify(input)).not.toContain(`"${field}"`)
   await act(async () => finish(previewResult({ warnings: ['공급표를 보내면 그 공급표에 없는 주택형·공급대상은 지웁니다.', "단지 이름 '익산한스빌'을(를) 공고의 단지명 '익산 한스빌'(으)로 바꿉니다."], housingTypeWarnings: ['26: 관리자가 고친 세대수를 유지합니다.'], fields: [{ field: 'applicationStartDate', before: '2026-10-20', after: '2026-10-27' }],
     housingTypes: [{ rowKey: 'row:1', housingTypeId: 10353, typeName: '26', before: { name: '26', supplyArea: null, householdCount: null }, after: { name: '26A', supplyArea: 52.5, householdCount: 120 } }],
-    supply: { confirmationToken: 'supply', before: { housingTypes: [] } as never, after: { housingTypes: [] } as never,
+    supply: { confirmationToken: 'supply', before: emptySheet, after: emptySheet,
       warnings: ["단지 '익산한스빌'의 주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다.", '접수 일정 단지의 연결을 확인하세요.', "주택타입 '59': 공급 구분을 확인하세요."],
       replacedHousingTypes: ["단지 '익산한스빌'의 주택타입 '26'(전용 26.58㎡)은(는) 공고문 주택타입 '26A'와(과) 같은 집이라 저장하면 휴지통으로 옮깁니다."] } })))
   const dialog = await screen.findByRole('dialog', { name: '보정 내용을 적용할까요?' })
@@ -154,6 +156,26 @@ it('보정 내용 적용을 누르면 서버 검증 뒤 확인 창에서 실행�
   expect(screen.getByRole('link', { name: '저장된 공급정보 확인' }).getAttribute('href')).toContain('section=relations')
   expect(screen.getByRole('link', { name: '출처·수정 이력 보기' }).getAttribute('href')).toContain('section=history')
   expect(within(screen.getByRole('region', { name: '공고로 갱신한 주택타입' })).getAllByRole('listitem').map(item => item.textContent)).toEqual(['#10353 「26」 → 이름 26A · 공급면적 52.5㎡ · 세대수 120', '26: 관리자가 고친 세대수를 유지합니다.'])
+})
+it('확인 창과 적용 영향에 바뀌는 공급정보를 지금 값과 저장할 값으로 보이고, 비워지는 금액과 순서 변경도 알린다', async () => {
+  const before = sampleSheet(), cell = before.cells[0]
+  const lease = before.leaseTerms.find(item => item.members.includes(cell.key))!
+  const after = { ...before, housingTypes: before.housingTypes.map(type => ({ ...type, displayOrder: type.displayOrder + 1 })),
+    leaseTerms: before.leaseTerms.map(item => item === lease ? { ...item, rentalDeposit: '5920000059300000', monthlyRent: null } : item) }
+  api.previewJsonUpdate.mockResolvedValue(previewResult({ supply: { confirmationToken: 'supply', before, after, warnings: [], replacedHousingTypes: [] } }))
+  await open()
+  fireEvent.click(screen.getByRole('button', { name: '적용 영향 보기' }))
+  const shown = (container: HTMLElement) => within(within(container).getByRole('table')).getAllByRole('row').slice(1).map(row => [...row.children].map(item => item.textContent))
+  const impact = await screen.findByRole('region', { name: '적용 영향' })
+  const comma = (value: string | null) => Number(value).toLocaleString('ko-KR')
+  const rows = shown(impact)
+  expect(rows).toHaveLength(lease.members.length * 2)
+  expect(rows[0].slice(1)).toEqual(['보증금 (원)', comma(lease.rentalDeposit), '5,920,000,059,300,000'])
+  expect(rows[1].slice(1)).toEqual(['월 임대료 (원)', comma(lease.monthlyRent), '미확인'])
+  expect(impact).toHaveTextContent('주택형 순서가 바뀝니다.')
+  fireEvent.click(screen.getByRole('button', { name: '보정 내용 적용' }))
+  expect(shown(await screen.findByRole('dialog'))).toEqual(rows)
+  expect(api.applyJsonUpdate).not.toHaveBeenCalled()
 })
 it('확인 창에서 취소하면 저장 요청을 보내지 않고 검토 화면에 남아 다시 적용할 수 있다', async () => {
   await open()

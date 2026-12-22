@@ -20,6 +20,8 @@ import { cancelExtraction, extractAnnouncementPdf, loadLatestExtraction, pdfFile
 import { checkAnnouncement, type ComplexLabels, type HousingCandidates } from './matching'
 import { applicableCells, assembleReview, fieldNeeds, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, removedType, rowPendingItems, cellMatches, complexLinkWarnings, createReview, pendingChanges, pendingItems, rebaseReview, savesNoSupply, receptionCells, removedHousingTypes, upgradeDraftReview, withResolutions, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
 import { ReviewCells } from './ReviewCells'
+import { SupplyChangeTable } from '../supply/SupplyCorrectionPreview'
+import { orderField, supplyDifferences } from '../supply/supplyDifferences'
 import { ReviewReception } from './ReviewReception'
 import { ReviewSupply, SupplyStatus } from './ReviewSupply'
 import { readExtractedEligibility } from './extractedEligibility'
@@ -738,9 +740,13 @@ function ApplyConfirmBody({ preview, eligibility, pendingCount, checkCount, remo
   // 단지 이름 변경은 서버가 주의 문장으로만 알린다. 휴지통으로 옮길 숫자 형명 주택타입은 서버가 따로 내려준다.
   const renames = preview.warnings.filter(warning => warning.startsWith('단지 이름 '))
   const replacedTypes = preview.supply?.replacedHousingTypes ?? []
+  const supplyChanges = preview.supply ? supplyDifferences(preview.supply.before, preview.supply.after) : []
+  // 주택형을 이으면 줄 순서가 함께 밀려 모든 주택형에 순서 변경이 생긴다. 고친 값이 묻히지 않게 한 문장으로만 알린다.
+  const values = supplyChanges.filter(change => change.field !== orderField)
   const changes = [
     ...(preview.fields.length ? [`기본정보 ${preview.fields.length}개 값을 바꿉니다.`] : []),
     ...(preview.supply ? [`공급정보를 바꿉니다(주택형 ${preview.supply.before.housingTypes.length}개 → ${preview.supply.after.housingTypes.length}개).`] : []),
+    ...(values.length < supplyChanges.length ? ['주택형 순서가 바뀝니다.'] : []),
     ...(preview.schedules.length ? [`일정 ${preview.schedules.length}개를 저장합니다.`] : []),
     ...(preview.housingTypes.length ? [`단지의 주택타입 ${preview.housingTypes.length}개를 이 공고 값으로 맞춥니다.`] : []),
     ...renames,
@@ -752,6 +758,7 @@ function ApplyConfirmBody({ preview, eligibility, pendingCount, checkCount, remo
     {!preview.publishes && <p>신규 공고 알림을 보내지 않습니다.</p>}
     {preview.unchanged ? <p>PDF와 지금 값이 같아 값은 바뀌지 않습니다. 공고문으로 확인한 기록만 남깁니다.</p>
       : changes.length > 0 && <ul>{changes.map((change, index) => <li key={index}>{change}</li>)}</ul>}
+    {values.length > 0 && <div className={styles.confirmChanges}><strong>{`공급정보에서 바뀌는 값 ${values.length}개`}</strong><SupplyChangeTable changes={values} /></div>}
     {preview.housingTypeWarnings.map((item, index) => <p key={index}>{item}</p>)}
     {removedCount > 0 && <p>{`주택형 ${removedCount}개를 지웁니다.`}</p>}
     {(pendingCount > 0 || checkCount > 0) && <p>{`남은 확인: ${[pendingCount > 0 ? `미해결 ${pendingCount}개` : '', checkCount > 0 ? `검산 경고 ${checkCount}건` : ''].filter(Boolean).join(', ')}. 이대로 적용합니다.`}</p>}

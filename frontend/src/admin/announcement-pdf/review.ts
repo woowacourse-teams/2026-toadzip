@@ -1,3 +1,4 @@
+import { withCommas } from '../shared/moneyText'
 import type { ExtractedAnnouncement, HousingTypeValue, JsonObject, JsonUpdateInput, JsonWorkspace } from '../announcement-json/api'
 import type { MatchingHousingType } from '../ingest/supplyMatchingApi'
 import type { AnnouncementComplex, ComplexResolution, ComplexResolutions } from '../supply/supplyCorrectionApi'
@@ -84,8 +85,7 @@ export function shownDateTime(value: unknown) {
 export function shown(value: unknown) { return value === null || value === undefined || value === '' ? '미확인' : String(value) }
 /** 금액은 세 자리마다 쉼표를 넣어 기존 값·PDF 값의 자릿수를 바로 대조하게 한다. 숫자가 아니면 그대로 보인다. */
 export function shownMoney(value: unknown) {
-  const text = shown(value)
-  return /^\d+$/.test(text) ? Number(text).toLocaleString('ko-KR') : text
+  return withCommas(shown(value))
 }
 
 /** 저장된 일시는 초까지(10:00:00), PDF와 입력칸은 분까지(10:00) 적으므로 초를 붙여 같은 시각을 변경으로 보지 않는다. */

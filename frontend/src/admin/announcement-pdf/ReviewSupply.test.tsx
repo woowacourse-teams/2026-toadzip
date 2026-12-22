@@ -165,13 +165,13 @@ it('공고문 PDF 하나에 신청서 양식·정정 공고 PDF가 더 있어도
   expect(within(screen.getByRole('list', { name: '안내 요약' })).getByText('이 PDF에 없는 단지 1곳 삭제')).toBeVisible()
 })
 
-it('금액은 표 칸에 세 자리마다 쉼표를 넣어 보이고, 칸을 고르면 쉼표 없는 원 단위 값을 둔다', () => {
+it('금액은 표 칸에 세 자리마다 쉼표를 넣어 보이고, 고치는 동안에도 쉼표를 유지한다', () => {
   renderSupply(scenario('gwangju'))
   expect(screen.getAllByDisplayValue('41,848,000').length).toBeGreaterThan(0)
   expect(screen.queryByDisplayValue('41848000')).not.toBeInTheDocument()
   const input = screen.getAllByDisplayValue('41,848,000')[0]
   fireEvent.focus(input)
-  expect(input).toHaveValue('41848000')
+  expect(input).toHaveValue('41,848,000')
   fireEvent.blur(input)
   expect(input).toHaveValue('41,848,000')
 })
