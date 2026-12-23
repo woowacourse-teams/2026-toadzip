@@ -69,25 +69,31 @@ def test_amount_in_thousands_and_a_deposit_without_a_rent_column():
     assert prices(model_supply(selected, answer(("가람", "59", "일반", 7, "P2:T1:R2")))) == {"가람 59 일반": (253500000, None, False)}
 
 
-@pytest.mark.parametrize("rows, filled", [
-    ([["가람", "59", "청년", "1,000,000", "10,000"]], (1000000, 10000)),
+@pytest.mark.parametrize("rows, filled, told", [
+    ([["가람", "59", "청년", "1,000,000", "10,000"]], (1000000, 10000), False),
     # 같은 이름의 줄 둘이 다른 금액을 말한다.
-    ([["가람", "59", "청년", "1,000,000", "10,000"], ["가람", "59", "청년", "2,000,000", "20,000"]], (None, None)),
+    ([["가람", "59", "청년", "1,000,000", "10,000"], ["가람", "59", "청년", "2,000,000", "20,000"]], (None, None), True),
     # 같은 이름의 줄 둘 가운데 하나를 읽지 못한다.
-    ([["가람", "59", "청년", "1,000,000", "10,000"], ["가람", "59", "청년", "2,000,000~3,000,000", "20,000"]], (None, None)),
+    ([["가람", "59", "청년", "1,000,000", "10,000"], ["가람", "59", "청년", "2,000,000~3,000,000", "20,000"]], (None, None), True),
     # 다른 대상의 금액
-    ([["가람", "59", "고령자", "1,000,000", "10,000"]], (None, None)),
+    ([["가람", "59", "고령자", "1,000,000", "10,000"]], (None, None), True),
     # 다른 단지의 금액
-    ([["나래", "59", "청년", "1,000,000", "10,000"]], (None, None)),
-    # 다른 주택형의 금액
-    ([["가람", "49", "청년", "1,000,000", "10,000"]], (None, None)),
+    ([["나래", "59", "청년", "1,000,000", "10,000"]], (None, None), True),
+    # 다른 주택형의 금액. 이 주택형의 금액은 원문에 없어 알릴 것이 없다.
+    ([["가람", "49", "청년", "1,000,000", "10,000"]], (None, None), False),
     # 범위로 적은 금액
-    ([["가람", "59", "청년", "1,000,000~2,000,000", "10,000~20,000"]], (None, None)),
+    ([["가람", "59", "청년", "1,000,000~2,000,000", "10,000~20,000"]], (None, None), True),
 ])
-def test_amount_is_filled_only_when_the_rows_of_this_target_give_one(rows, filled):
+def test_amount_is_filled_only_when_the_rows_of_this_target_give_one(rows, filled, told):
+    # 채우지 못한 금액이 원문에 있으면 관리자가 볼 수 있게 확인할 칸으로 남긴다.
     selected = notice([SUPPLY, ["가람", "59", "청년", "7"]], [RENT, *rows])
 
-    assert entries(model_supply(selected, answer(("가람", "59", "청년", 7, "P2:T1:R2")))) == {"가람 59 청년": filled}
+    result = model_supply(selected, answer(("가람", "59", "청년", 7, "P2:T1:R2")))
+
+    assert entries(result) == {"가람 59 청년": filled}
+    flagged = {finding["path"] for finding in result.sheet["unresolvedFields"]}
+    assert flagged & {"cells[0].rentalDeposit", "cells[0].monthlyRent"} == (
+        {"cells[0].rentalDeposit", "cells[0].monthlyRent"} if told else set())
 
 
 @pytest.mark.parametrize("target, condition, filled", [
