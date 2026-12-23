@@ -18,7 +18,7 @@ class HousingMapMarkerStatusTest {
     @ValueSource(strings = {"BEFORE_APPLICATION", "APPLYING", "CLOSED", "CONDITIONAL"})
     void 지도_응답은_조회한_대표_공고_상태를_보존한다(ApplicationStatus applicationStatus) {
         ComplexSummaryRow row = new ComplexSummaryRow(
-                17L, "행복 단지", null, "11", "11140", "행복주택", "LH",
+                17L, "행복 단지", null, "11", "11140", "1114010100", "행복주택", "LH",
                 null, null, null, null, null, null, null, null,
                 1L, null, null, null, null, null, applicationStatus, null
         );

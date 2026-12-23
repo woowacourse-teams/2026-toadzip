@@ -2,6 +2,7 @@ package com.toadzip.backend.housing.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
@@ -183,7 +184,7 @@ class ComplexCurrentSuppliesIntegrationTest {
     }
 
     @Test
-    void 목록과_지도의_금액_범위는_상세가_현재_공급조건을_보이는_주택형은_그_금액을_나머지는_기본_임대조건을_쓴다() {
+    void 현재_공급조건이_있는_단지의_목록과_지도_금액_범위는_이번_모집_금액만_쓴다() {
         PricedComplex priced = persistPricedComplex();
 
         assertThat(read(priced.complex()).conditions())
@@ -196,8 +197,25 @@ class ComplexCurrentSuppliesIntegrationTest {
         for (MapBounds bounds : QUERY_PATHS) {
             assertThat(priceRange(listed(priced.complex(), bounds, TODAY)))
                     .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
-                    .containsExactly(new BigDecimal("2000"), new BigDecimal("5000"), new BigDecimal("20"),
-                            new BigDecimal("50"));
+                    .containsExactly(new BigDecimal("2000"), new BigDecimal("3000"), new BigDecimal("20"),
+                            new BigDecimal("40"));
+        }
+    }
+
+    @Test
+    void 모집_중인_단지의_면적_범위와_면적_필터는_이번에_모집하는_주택형만_쓰고_접수가_끝나면_모든_주택형으로_돌아간다() {
+        HousingComplex complex = persistPricedComplex().complex();
+
+        for (MapBounds bounds : QUERY_PATHS) {
+            assertThat(areaRange(listed(complex, bounds, TODAY)))
+                    .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                    .containsExactly(new BigDecimal("36.12"), new BigDecimal("36.12"));
+            assertThat(matches(complex, bounds, TODAY, null, null, "36.12")).isTrue();
+            assertThat(matches(complex, bounds, TODAY, null, null, "44.87")).isFalse();
+            assertThat(areaRange(listed(complex, bounds, AFTER_SUPPLY)))
+                    .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                    .containsExactly(new BigDecimal("36.12"), new BigDecimal("44.87"));
+            assertThat(matches(complex, bounds, AFTER_SUPPLY, null, null, "44.87")).isTrue();
         }
     }
 
@@ -216,7 +234,7 @@ class ComplexCurrentSuppliesIntegrationTest {
     }
 
     @Test
-    void 금액_필터는_현재_공급조건이_있는_주택형은_그_조건_하나의_금액으로_나머지는_기본_임대조건으로_고른다() {
+    void 금액_필터는_현재_공급조건이_있는_단지를_그_조건_하나의_금액으로만_고른다() {
         PricedComplex priced = persistPricedComplex();
         HousingComplex complex = priced.complex();
         entityManager.flush();
@@ -225,14 +243,15 @@ class ComplexCurrentSuppliesIntegrationTest {
             assertThat(List.of(
                     // 현재 공급조건 하나의 보증금·월 임대료 쌍
                     matches(complex, bounds, TODAY, "3000", "30", null),
-                    // 현재 공급이 없는 주택형의 기본 임대조건
-                    matches(complex, bounds, TODAY, "5000", "50", null),
                     // 보증금이 없는 공급조건은 월 임대료로만 고른다
                     matches(complex, bounds, TODAY, null, "40", null),
                     // 공고 접수가 끝나면 기본 임대조건으로 고른다
-                    matches(complex, bounds, AFTER_SUPPLY, "1000", "10", null)
+                    matches(complex, bounds, AFTER_SUPPLY, "1000", "10", null),
+                    matches(complex, bounds, AFTER_SUPPLY, "5000", "50", null)
             )).as("고르는 조건").containsOnly(true);
             assertThat(List.of(
+                    // 이번에 모집하지 않는 주택형의 기본 임대조건
+                    matches(complex, bounds, TODAY, "5000", "50", null),
                     // 현재 공급조건이 있는 주택형의 기본 임대조건
                     matches(complex, bounds, TODAY, "1000", null, null),
                     matches(complex, bounds, TODAY, null, "10", null),
@@ -248,6 +267,82 @@ class ComplexCurrentSuppliesIntegrationTest {
                     // 공고 접수가 끝나면 그 공고의 금액으로 고르지 않는다
                     matches(complex, bounds, AFTER_SUPPLY, "3000", "30", null)
             )).as("고르지 않는 조건").containsOnly(false);
+        }
+    }
+
+    @Test
+    void 금액을_고르면_금액_범위도_고른_조건에_맞는_공급조건만으로_낸다() {
+        HousingComplex complex = persistPricedComplex().complex();
+
+        for (MapBounds bounds : QUERY_PATHS) {
+            assertThat(summaries.findAll(search(bounds, TODAY, "3000", null, null)))
+                    .filteredOn(row -> row.complexId() == complex.getId()).singleElement()
+                    .extracting(this::priceRange, LIST).usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                    .containsExactly(new BigDecimal("3000"), new BigDecimal("3000"), new BigDecimal("30"),
+                            new BigDecimal("30"));
+        }
+    }
+
+    @Test
+    void 보증금과_월세가_모두_0원이면_모르는_금액이라_금액_범위와_필터에서_뺀다() {
+        HousingComplex complex = persistComplex("금액 일부 미상 단지");
+        setBasicPrice(persistHousingType(complex, "36A", "36.12"), 0L, 0L);
+        setBasicPrice(persistHousingType(complex, "44B", "44.87"), 5000L, 50L);
+        HousingComplex rentOnly = persistComplex("보증금 없는 단지");
+        setBasicPrice(persistHousingType(rentOnly, "36A", "36.12"), 0L, 30L);
+        entityManager.flush();
+
+        for (MapBounds bounds : QUERY_PATHS) {
+            assertThat(priceRange(listed(complex, bounds, TODAY)))
+                    .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                    .containsExactly(new BigDecimal("5000"), new BigDecimal("5000"), new BigDecimal("50"),
+                            new BigDecimal("50"));
+            assertThat(matches(complex, bounds, TODAY, "0", null, null)).isFalse();
+            assertThat(matches(complex, bounds, TODAY, null, "0", null)).isFalse();
+            assertThat(matches(rentOnly, bounds, TODAY, "0", "30", null)).isTrue();
+        }
+    }
+
+    @Test
+    void 이번_모집_금액이_모두_0원이면_이전_금액으로_채우지_않고_모르는_금액으로_둔다() {
+        HousingComplex complex = persistComplex("모집 금액 미상 단지");
+        HousingType supplied = persistHousingType(complex, "36A", "36.12");
+        setBasicPrice(supplied, 1000L, 10L);
+        setBasicPrice(persistHousingType(complex, "44B", "44.87"), 5000L, 50L);
+        Announcement announcement = persistAnnouncement(null, "ORIGINAL", "zero", TODAY, TODAY, TODAY.plusDays(2));
+        persistSupplyTarget(persistSupplyRow(announcement, complex, supplied, "zero-row", 1), "청년", "0", "0", null,
+                1);
+        entityManager.flush();
+
+        for (MapBounds bounds : QUERY_PATHS) {
+            assertThat(priceRange(listed(complex, bounds, TODAY))).containsOnlyNulls();
+            assertThat(matches(complex, bounds, TODAY, "0", "0", null)).isFalse();
+            assertThat(matches(complex, bounds, TODAY, "1000", null, null)).isFalse();
+        }
+    }
+
+    @Test
+    void 월세를_적지_않는_장기전세_모집은_월세_0원으로_읽어_월세_필터에서_빠지지_않는다() {
+        HousingComplex jeonse = persistComplex("장기전세 단지", RentalType.LONG_TERM_JEONSE);
+        HousingComplex happy = persistComplex("월세를 모르는 단지");
+        Announcement announcement = persistAnnouncement(null, "ORIGINAL", "jeonse", TODAY, TODAY, TODAY.plusDays(2));
+        SupplySheetSeed seed = new SupplySheetSeed(entityManager);
+        for (HousingComplex complex : List.of(jeonse, happy)) {
+            SupplyRow row = persistSupplyRow(announcement, complex, persistHousingType(complex, "36A", "36.12"),
+                    "jeonse-row", 1);
+            seed.lease(new LeaseTerms.Amounts(new BigDecimal("7000"), null, null),
+                    seed.cell(row, "전체", "신청 조건", 1));
+        }
+        entityManager.flush();
+
+        for (MapBounds bounds : QUERY_PATHS) {
+            assertThat(priceRange(listed(jeonse, bounds, TODAY)))
+                    .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                    .containsExactly(new BigDecimal("7000"), new BigDecimal("7000"), BigDecimal.ZERO,
+                            BigDecimal.ZERO);
+            assertThat(matches(jeonse, bounds, TODAY, "7000", "0", null)).isTrue();
+            assertThat(listed(happy, bounds, TODAY).monthlyRentMin()).isNull();
+            assertThat(matches(happy, bounds, TODAY, "7000", "0", null)).isFalse();
         }
     }
 
@@ -380,6 +475,10 @@ class ComplexCurrentSuppliesIntegrationTest {
                 "https://example.com/notice.pdf", 1));
     }
 
+    private static List<BigDecimal> areaRange(ComplexSummaryRow row) {
+        return List.of(row.exclusiveAreaMin(), row.exclusiveAreaMax());
+    }
+
     /** 보증금·월 임대료·전용면적이 각각 그 값과 같은 주택형이 있는 단지로 골라지는지. null은 조건 없음이다. */
     private boolean matches(HousingComplex complex, MapBounds bounds, LocalDate today, String deposit,
             String monthlyRent, String exclusiveArea) {
@@ -415,7 +514,11 @@ class ComplexCurrentSuppliesIntegrationTest {
     }
 
     private HousingComplex persistComplex(String name) {
-        HousingComplex complex = HousingComplex.create(name, "source-" + name, RentalType.HAPPY_HOUSING,
+        return persistComplex(name, RentalType.HAPPY_HOUSING);
+    }
+
+    private HousingComplex persistComplex(String name, RentalType rentalType) {
+        HousingComplex complex = HousingComplex.create(name, "source-" + name, rentalType,
                 Address.create("서울특별시 중구 세종대로 110", "1114010100100010000", "1114010100", "11", "11140",
                         new BigDecimal("37.500000"), new BigDecimal("126.900000")),
                 100, AgencyCode.LH, LocalDate.of(2020, 1, 1), "개별난방", "아파트", "계단식", true, 80, null, 7);

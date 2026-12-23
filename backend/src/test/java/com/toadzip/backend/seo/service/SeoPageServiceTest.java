@@ -248,7 +248,7 @@ class SeoPageServiceTest {
     }
 
     private static HousingComplexListItemResponse listItem(long complexId, String name) {
-        return new HousingComplexListItemResponse(complexId, null, "서울특별시 중구", name, "HAPPY_HOUSING", null,
+        return new HousingComplexListItemResponse(complexId, null, "서울특별시 중구", null, name, "HAPPY_HOUSING", null,
                 null, null, null, null, null, null, null);
     }
 

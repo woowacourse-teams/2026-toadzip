@@ -13,9 +13,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
+import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.dto.response.CurrentAnnouncementResponse;
 import com.toadzip.backend.housing.dto.response.CurrentSupplyConditionResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexAddressResponse;
@@ -57,10 +57,9 @@ class HousingComplexDetailMapper {
         );
         Map<Long, List<String>> targetsByAnnouncement = groupAnnouncementTargets(announcementTargets);
         List<HousingTypeDetailResponse> types = toHousingTypes(housingTypes, conditionsByHousingType);
-        AmountRange deposit = currentAmountRange(types, CurrentSupplyConditionResponse::deposit,
-                BasicRentalConditionResponse::deposit);
-        AmountRange monthlyRent = currentAmountRange(types, CurrentSupplyConditionResponse::monthlyRent,
-                BasicRentalConditionResponse::monthlyRent);
+        List<CurrentAmount> amounts = currentAmounts(types, isJeonse(complex));
+        AmountRange deposit = amountRange(amounts, CurrentAmount::deposit);
+        AmountRange monthlyRent = amountRange(amounts, CurrentAmount::monthlyRent);
         return new HousingComplexDetailResponse(
                 complex.complexId(),
                 complex.name(),
@@ -138,16 +137,41 @@ class HousingComplexDetailMapper {
     }
 
     /**
-     * 단지의 금액 범위. 현재 공급조건이 있는 주택형은 그 조건들의 금액, 없는 주택형은 기본 임대조건이 지금 금액이다. 목록·지도의 금액
+     * 단지의 지금 금액. 현재 공급조건이 하나라도 있는 단지는 그 조건들의 금액만, 없는 단지는 주택형의 기본 임대조건이다. 목록·지도의 금액
      * 범위와 금액 필터({@code HousingTypePriceSql})와 같은 기준이다.
      */
-    private AmountRange currentAmountRange(
-            List<HousingTypeDetailResponse> types,
-            Function<CurrentSupplyConditionResponse, Long> supplyAmount,
-            Function<BasicRentalConditionResponse, Long> basicAmount
-    ) {
-        List<Long> amounts = types.stream()
-                .flatMap(type -> currentAmounts(type, supplyAmount, basicAmount))
+    private List<CurrentAmount> currentAmounts(List<HousingTypeDetailResponse> types, boolean jeonse) {
+        List<CurrentAmount> supplied = types.stream()
+                .flatMap(type -> type.currentSupplyConditions().stream())
+                .map(condition -> suppliedAmount(condition, jeonse))
+                .toList();
+        if (!supplied.isEmpty()) {
+            return supplied;
+        }
+        return types.stream()
+                .map(HousingTypeDetailResponse::basicRentalCondition)
+                .filter(Objects::nonNull)
+                .map(condition -> new CurrentAmount(condition.deposit(), condition.monthlyRent()))
+                .toList();
+    }
+
+    /** 장기전세 공고는 월 임대료를 적지 않는다. 모르는 것이 아니라 내지 않는 것이라 0원으로 읽는다. */
+    private CurrentAmount suppliedAmount(CurrentSupplyConditionResponse condition, boolean jeonse) {
+        if (jeonse && condition.monthlyRent() == null) {
+            return new CurrentAmount(condition.deposit(), 0L);
+        }
+        return new CurrentAmount(condition.deposit(), condition.monthlyRent());
+    }
+
+    private boolean isJeonse(ComplexDetailRow complex) {
+        return complex.rentalType() != null
+                && RentalType.fromStoredValue(complex.rentalType()) == RentalType.LONG_TERM_JEONSE;
+    }
+
+    private AmountRange amountRange(List<CurrentAmount> current, Function<CurrentAmount, Long> amount) {
+        List<Long> amounts = current.stream()
+                .filter(CurrentAmount::known)
+                .map(amount)
                 .filter(Objects::nonNull)
                 .toList();
         if (amounts.isEmpty()) {
@@ -156,15 +180,16 @@ class HousingComplexDetailMapper {
         return new AmountRange(Collections.min(amounts), Collections.max(amounts));
     }
 
-    private Stream<Long> currentAmounts(
-            HousingTypeDetailResponse type,
-            Function<CurrentSupplyConditionResponse, Long> supplyAmount,
-            Function<BasicRentalConditionResponse, Long> basicAmount
-    ) {
-        if (type.currentSupplyConditions().isEmpty()) {
-            return Stream.ofNullable(type.basicRentalCondition()).map(basicAmount);
+    private record CurrentAmount(Long deposit, Long monthlyRent) {
+
+        /** 원천은 금액을 모를 때 보증금과 월 임대료를 모두 0으로 준다. */
+        boolean known() {
+            return isPositive(deposit) || isPositive(monthlyRent);
         }
-        return type.currentSupplyConditions().stream().map(supplyAmount);
+    }
+
+    private static boolean isPositive(Long amount) {
+        return amount != null && amount > 0;
     }
 
     private record AmountRange(Long min, Long max) {
