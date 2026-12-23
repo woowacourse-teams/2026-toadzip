@@ -53,7 +53,7 @@ def test_sends_prompt_to_sonnet_with_medium_effort_and_maps_usage():
     assert request.headers["x-api-key"] == "test-key"
     assert request.headers["anthropic-version"] == "2026-10-21"
     assert "anthropic-beta" not in request.headers
-    assert (body["model"], body["max_tokens"], body["output_config"]) == ("claude-sonnet-5-5", 64000, {"effort": "medium"})
+    assert (body["model"], body["max_tokens"], body["output_config"]) == ("claude-sonnet-5-6", 64000, {"effort": "medium"})
     assert body["messages"] == [{"role": "user", "content": [{"type": "text", "text": "공고문 쪽 텍스트"}]}]
     # API 버전 2026-10-21은 샘플링 값을 보내면 거절한다.
     assert not {"temperature", "top_p", "top_k", "stream"} & body.keys()
