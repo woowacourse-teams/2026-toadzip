@@ -138,6 +138,27 @@ public class PdfPublicationFixture {
         return tree;
     }
 
+    /** 통과한 추출 결과의 공급대상을 '청년'으로 바꾸고 워커가 확인한 신청자격(공통 무주택, 청년 경로)을 더한다. */
+    public ObjectNode verifiedExtraction(Candidate candidate) {
+        ObjectNode tree = passedExtraction(candidate);
+        ObjectNode data = tree.withObject("data");
+        data.withObject("announcement").put("name", "자동 공개 공고");
+        ObjectNode target = (ObjectNode) data.withObject("supplySheet").withArray("targets").get(0);
+        target.put("label", "청년").putArray("groups").add("YOUTH");
+        data.set("eligibility", json.valueToTree(Map.of(
+                "common", Map.of("requirements", List.of(Map.of("kind", "NO_HOUSE", "scope", "HOUSEHOLD",
+                        "asWritten", "무주택세대구성원")), "qualifications", List.of(), "summary", "무주택세대구성원"),
+                "targets", List.of(Map.of("target", "청년", "supplyTarget", "청년", "supplyTargets", List.of("청년"),
+                        "supplyTargetKeys", List.of("t0"), "groups", List.of("YOUTH"),
+                        "requirements", List.of(Map.of("kind", "OTHER", "asWritten", "입주 전까지 청약통장 가입")),
+                        "qualifications", List.of(), "summary", "청년")),
+                "exclusions", List.of())));
+        tree.putArray("evidence").addObject().put("path", "eligibility.common.requirements[0]").put("page", 1)
+                .put("quote", "무주택세대구성원");
+        tree.withObject("publicationReview").put("eligibilityPublishable", true).putArray("unconfirmedRequirements");
+        return tree;
+    }
+
     /** 공고문 첨부로 넣은 서버 추출 작업이 이 결과로 방금 끝난 상태. */
     public long succeededJob(Candidate candidate, ObjectNode tree) {
         long job = extractions.requestBatch(candidate.notice().getId(), candidate.pdf().getId());

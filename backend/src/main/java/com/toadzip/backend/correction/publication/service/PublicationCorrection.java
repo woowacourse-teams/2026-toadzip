@@ -2,6 +2,7 @@ package com.toadzip.backend.correction.publication.service;
 
 import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.pickHousingType;
 import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifyComplexes;
+import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifyNewHousingType;
 import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifyScheduleOrder;
 import static com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.verifySupplySheetEmpty;
 
@@ -21,6 +22,9 @@ import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Reque
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Selection;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Workspace;
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection;
+import com.toadzip.backend.correction.apply.dto.SupplyCorrection.ComplexOutcome;
+import com.toadzip.backend.correction.apply.dto.SupplyCorrection.ComplexResolution;
+import com.toadzip.backend.correction.apply.dto.SupplyCorrection.ComplexResolutions;
 import com.toadzip.backend.correction.apply.service.LotParcels;
 import com.toadzip.backend.correction.apply.service.PdfComplexLinking;
 import com.toadzip.backend.correction.publication.domain.AutoPublicationCheck.NoticeComplex;
@@ -51,7 +55,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * 기존 보정 미리보기에 전달할 변경안. 공급표가 이미 있거나 대상을 유일하게 연결할 수 없으면 운영자에게 남긴다. 공고문 PDF 단지가 어느
- * 단지인지는 관리자 화면과 같은 규칙({@link PdfComplexLinking})으로 정한다.
+ * 단지인지는 관리자 화면과 같은 규칙({@link PdfComplexLinking})으로 정하고, 등록된 단지가 없으면 {@link NewComplexRegistration}으로
+ * 등록한 뒤 잇는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -59,14 +64,32 @@ class PublicationCorrection {
     private final ObjectMapper json;
     private final HousingTypeRepository types;
     private final PdfComplexLinking complexLinking;
+    private final NewComplexRegistration newComplexes;
+
+    /** 보정 변경안과, 변경안을 만들면서 새로 등록한 단지의 이름. */
+    record Proposal(Request request, List<String> registeredComplexes) { }
+
+    /**
+     * 판정 트랜잭션을 열기 전에 외부 주소 검색으로 찾아 둔 것. parcels는 지번으로 적힌 단지 주소의 필지, newPlaces는 새로 등록할 단지의
+     * 위치다.
+     */
+    record Located(LotParcels parcels, NewComplexPlaces newPlaces) {
+
+        /** 검색을 쓰지 못해 위치를 모르는 주소가 있는지. 나중에 다시 찾으면 판정이 달라질 수 있다. */
+        boolean unavailable() {
+            return parcels.unavailable() || newPlaces.unavailable();
+        }
+    }
 
     /**
      * 워커가 쓴 추출 결과를 서버 보정 형식으로 읽는 경계다. 읽지 못한 값의 JDK·JSON 오류 문구는 운영자에게 보이지 않게 한다.
      * 단지·주택형을 찾는 조회의 DB 실패는 추출 결과의 문제가 아니므로 감싸지 않는다. 일시 오류면 다음 주기에 다시 판정한다.
+     * 등록된 단지가 없는 공고문 단지는 여기서 등록하므로 판정을 되돌리면 등록한 단지도 되돌려지게 판정 트랜잭션 안에서 부른다. 그 단지의
+     * 위치를 아직 찾아 두지 않았으면 {@link NewComplexesFound}를 던진다.
      */
-    Request prepare(Workspace workspace, JsonNode tree, OffsetDateTime at, long jobId, LotParcels parcels) {
+    Proposal prepare(Workspace workspace, JsonNode tree, OffsetDateTime at, long jobId, Located located) {
         try {
-            return read(workspace, tree, at, jobId, parcels);
+            return read(workspace, tree, at, jobId, located);
         } catch (PublicationHold | DataAccessException | TransactionException passed) {
             throw passed;
         } catch (RuntimeException unreadable) {
@@ -84,7 +107,7 @@ class PublicationCorrection {
         return complexLinking.lookUpParcels(announcementId, addresses);
     }
 
-    private Request read(Workspace workspace, JsonNode tree, OffsetDateTime at, long jobId, LotParcels parcels) {
+    private Proposal read(Workspace workspace, JsonNode tree, OffsetDateTime at, long jobId, Located located) {
         var current = workspace.detail().data();
         var review = tree.path("publicationReview");
         var data = tree.path("data");
@@ -107,7 +130,9 @@ class PublicationCorrection {
         var source = new SourceRequest(current.originalUrl(), "pdf-job-" + jobId, at);
         var document = new AdminAnnouncementImportRequest("admin-announcement-import/v1", source, metadata, places,
                 null, List.of(), schedules, List.of(), List.of());
-        var sheet = sheet(workspace, data, metadata.rentalType(), parcels);
+        var housingTypes = suppliedHousingTypes(workspace, data);
+        var complexes = pdfComplexes(workspace, data, housingTypes, metadata.rentalType(), located);
+        var sheet = sheet(data, housingTypes, complexes);
         var correction = new SupplyCorrection.Request(UUID.randomUUID(), workspace.supply().snapshotToken(),
                 "JEV 원문 대조 통과 · PDF 추출 #" + jobId, current.originalUrl(), null, sheet);
         var fields = new ArrayList<>(List.of("applicationStartDate", "applicationEndDate", "winnerAnnouncementDate",
@@ -115,8 +140,9 @@ class PublicationCorrection {
         if (!places.isEmpty() || !current.receptionPlaces().isEmpty()) {
             fields.add("receptionPlaces");
         }
-        return new Request(workspace.snapshotToken(), document, fields, selects, List.of(), correction, List.of(),
-                true);
+        var request = new Request(workspace.snapshotToken(), document, fields, selects, List.of(), correction,
+                List.of(), true);
+        return new Proposal(request, List.copyOf(complexes.registered().values()));
     }
 
     /**
@@ -151,15 +177,20 @@ class PublicationCorrection {
         return comparableType && overlapping;
     }
 
-    private SupplySheetInput sheet(Workspace workspace, JsonNode data, RentalType rentalType, LotParcels parcels) {
-        var sheet = data.path("supplySheet");
+    private static List<JsonNode> suppliedHousingTypes(Workspace workspace, JsonNode data) {
         verifySupplySheetEmpty(workspace.supply().supplyConfirmed(),
                 !workspace.supply().sheet().housingTypes().isEmpty());
-        var housingTypes = array(sheet, "housingTypes");
+        var housingTypes = array(data.path("supplySheet"), "housingTypes");
         require(!housingTypes.isEmpty(), "공급표에 주택형이 없습니다.");
-        var resolutions = pdfComplexes(workspace, data, housingTypes, rentalType, parcels);
+        return housingTypes;
+    }
+
+    private SupplySheetInput sheet(JsonNode data, List<JsonNode> housingTypes, Complexes pdfComplexes) {
+        var sheet = data.path("supplySheet");
+        var resolutions = pdfComplexes.bySheetName();
         var rows = new ArrayList<SupplySheetInput.HousingType>();
         var seen = new HashSet<Long>();
+        var newTypes = new HashSet<String>();
         for (var row : housingTypes) {
             String pdfName = pdfName(row);
             var resolution = resolutions.get(pdfName);
@@ -167,16 +198,15 @@ class PublicationCorrection {
             Long complexId = resolution.housingComplexId();
             String type = row.required("name").asString();
             BigDecimal area = decimal(row, "exclusiveArea");
-            var complexTypes = types.findAllByHousingComplexIdIn(List.of(complexId));
-            var matches = complexTypes.stream()
-                    .filter(t -> type.equals(t.getName()) && area != null && t.getExclusiveArea().compareTo(area) == 0)
-                    .toList();
-            if (matches.isEmpty()) {
-                matches = HousingTypeAreas.areaOnlyPick(complexTypes, type, area, otherRows(housingTypes, row, pdfName))
-                        .stream().toList();
+            boolean severalHouseTypes = !row.path("houseTypes").isEmpty();
+            Long housingTypeId = null;
+            if (pdfComplexes.registered().containsKey(complexId)) {
+                // 방금 등록한 단지에는 주택형이 없다. 주택형을 비워 두면 보정이 공고문의 이름과 전용면적으로 만든다.
+                verifyNewHousingType(newTypes, area, severalHouseTypes, name, type);
+            } else {
+                housingTypeId = pickHousingType(matchingTypeIds(complexId, type, area,
+                        otherRows(housingTypes, row, pdfName)), seen, severalHouseTypes, name, type);
             }
-            long housingTypeId = pickHousingType(matches.stream().map(HousingType::getId).toList(), seen,
-                    !row.path("houseTypes").isEmpty(), name, type);
             YearMonth month = yearMonth(row, "expectedMoveInMonth");
             rows.add(new SupplySheetInput.HousingType(key(row, "key"), null, null, name,
                     complexId, housingTypeId, null, type, area, decimal(row, "supplyArea"),
@@ -205,6 +235,19 @@ class PublicationCorrection {
         return new SupplySheetInput(rows, targets, cells, quotas, leases, complexes);
     }
 
+    /** 이름과 전용면적이 모두 같은 단지 주택형. 없으면 면적만 적힌 표기를 면적으로 찾는다. */
+    private List<Long> matchingTypeIds(long complexId, String type, BigDecimal area,
+            List<HousingTypeAreas.Announced> others) {
+        var complexTypes = types.findAllByHousingComplexIdIn(List.of(complexId));
+        var matches = complexTypes.stream()
+                .filter(t -> type.equals(t.getName()) && area != null && t.getExclusiveArea().compareTo(area) == 0)
+                .toList();
+        if (matches.isEmpty()) {
+            matches = HousingTypeAreas.areaOnlyPick(complexTypes, type, area, others).stream().toList();
+        }
+        return matches.stream().map(HousingType::getId).toList();
+    }
+
     private static String pdfName(JsonNode row) {
         return row.required("complexName").asString().strip();
     }
@@ -218,21 +261,47 @@ class PublicationCorrection {
                 .toList();
     }
 
-    /** 공급표 단지명(PDF 단지)별 단지 찾기 결과. 모든 단지가 하나로 정해져야 한다({@link AutoPublicationCheck#verifyComplexes}). */
-    private Map<String, SupplyCorrection.ComplexResolution> pdfComplexes(Workspace workspace, JsonNode data,
-            List<JsonNode> housingTypes, RentalType rentalType, LotParcels parcels) {
+    /** 공급표 단지명(PDF 단지)마다 이은 단지와, 그 가운데 이번에 새로 등록한 단지의 ID와 이름. */
+    private record Complexes(Map<String, ComplexResolution> bySheetName, Map<Long, String> registered) { }
+
+    /**
+     * 모든 공고문 단지가 단지 하나로 정해져야 한다({@link AutoPublicationCheck#verifyComplexes}). 등록된 단지가 없는 것만 남았으면
+     * 등록한 뒤 다시 찾는다. 다시 찾은 결과로 이어서, 같은 주소의 다음 공고도 이 단지를 찾는다는 것까지 확인한다.
+     */
+    private Complexes pdfComplexes(Workspace workspace, JsonNode data, List<JsonNode> housingTypes,
+            RentalType rentalType, Located located) {
         var overviews = data.path("complexes").valueStream().map(item -> new PdfComplexes.Overview(
                 item.path("sourceComplexName").asString(""), item.path("address").asString(null),
-                integer(item, "totalHouseholdCount"))).toList();
+                integer(item, "totalHouseholdCount"), integer(item, "parkingCount"))).toList();
         var pdf = PdfComplexes.read(overviews, housingTypes.stream().map(PublicationCorrection::pdfName).toList());
-        var found = complexLinking.resolve(workspace.detail().summary().id(), rentalType, pdf, parcels);
-        verifyComplexes(found.missingFromSheet(), found.complexes().stream()
-                .map(resolution -> new NoticeComplex(resolution.name(),
-                        resolution.outcome() == SupplyCorrection.ComplexOutcome.LINKED, resolution.reason()))
-                .toList());
-        Map<String, SupplyCorrection.ComplexResolution> byName = new LinkedHashMap<>();
+        long id = workspace.detail().summary().id();
+        var found = complexLinking.resolve(id, rentalType, pdf, located.parcels());
+        Map<Long, String> registered = Map.of();
+        var unregistered = found.complexes().stream()
+                .filter(complex -> complex.outcome() == ComplexOutcome.NEW).toList();
+        if (!unregistered.isEmpty() && onlyRegistrationLeft(found)) {
+            verify(found, Set.of(ComplexOutcome.LINKED, ComplexOutcome.NEW));
+            var current = workspace.detail().data();
+            registered = newComplexes.register(new NewComplexRegistration.Notice(id, current.name(),
+                    current.agencyCode(), rentalType, pdf), unregistered, located.newPlaces());
+            found = complexLinking.resolve(id, rentalType, pdf, located.parcels());
+        }
+        verify(found, Set.of(ComplexOutcome.LINKED));
+        Map<String, ComplexResolution> byName = new LinkedHashMap<>();
         found.complexes().forEach(resolution -> byName.put(resolution.sheetName(), resolution));
-        return byName;
+        return new Complexes(byName, registered);
+    }
+
+    /** 사람이 골라야 하는 단지(CHOOSE·CONFLICT)가 하나라도 있으면 어차피 보류하므로 새 단지도 등록하지 않는다. */
+    private static boolean onlyRegistrationLeft(ComplexResolutions found) {
+        return found.complexes().stream().map(ComplexResolution::outcome)
+                .allMatch(outcome -> outcome == ComplexOutcome.LINKED || outcome == ComplexOutcome.NEW);
+    }
+
+    private static void verify(ComplexResolutions found, Set<ComplexOutcome> settled) {
+        verifyComplexes(found.missingFromSheet(), found.complexes().stream()
+                .map(resolution -> new NoticeComplex(resolution.name(), settled.contains(resolution.outcome()),
+                        resolution.reason())).toList());
     }
 
     static void require(boolean ok, String reason) {

@@ -1,6 +1,5 @@
 package com.toadzip.backend.correction.apply.service;
 
-import com.toadzip.backend.location.domain.JusoAddress;
 import java.util.Map;
 import java.util.Optional;
 
@@ -10,14 +9,24 @@ import java.util.Optional;
  * 주소)는 필지를 찾지 못한 주소와 같이 다룬다.
  */
 public final class LotParcels {
-    private final Map<String, JusoAddress> byAddress;
+    /** 필지 하나와 그 필지 건물의 도로명주소. 건물이 아직 없으면 도로명주소는 빈 문자열이다. */
+    record Parcel(String pnu, String roadAddress) { }
+
+    private final Map<String, Parcel> byAddress;
+    private final boolean unavailable;
 
     /** byAddress의 주소는 앞뒤 공백이 없다. */
-    LotParcels(Map<String, JusoAddress> byAddress) {
+    LotParcels(Map<String, Parcel> byAddress, boolean unavailable) {
         this.byAddress = Map.copyOf(byAddress);
+        this.unavailable = unavailable;
     }
 
-    Optional<JusoAddress> at(String address) {
+    /** 검색을 쓰지 못해 필지를 모르는 주소가 있는지. 나중에 다시 찾으면 달라질 수 있다. */
+    public boolean unavailable() {
+        return unavailable;
+    }
+
+    Optional<Parcel> at(String address) {
         return Optional.ofNullable(byAddress.get(address.strip()));
     }
 }

@@ -96,6 +96,14 @@ public class PdfComplexLinking {
                 "주소로 찾지 못해 이름이 같은 단지를 후보로 보입니다. 주소를 확인하고 연결하세요.");
     }
 
+    /**
+     * 이 공급유형의 등록된 단지 가운데 names와 이름이 같은 단지. 주소로 찾지 못했어도 공고문 주소가 틀렸거나 옛 주소라 같은 단지일 수
+     * 있으므로, 자동 공개는 이런 단지가 있으면 새 단지로 등록하지 않는다.
+     */
+    public List<HousingComplex> sameNamed(RentalType rentalType, Set<String> names) {
+        return sameName.registered(rentalType).namedLike(names);
+    }
+
     private List<AgencyComplex> presentAgencyComplexes(long announcementId) {
         return agencyComplexes.findAllByAnnouncementIdOrderByIdAsc(announcementId).stream()
                 .filter(AgencyComplex::isPresentInSource).toList();

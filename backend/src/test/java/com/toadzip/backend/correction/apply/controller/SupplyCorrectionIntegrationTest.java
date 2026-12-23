@@ -847,6 +847,21 @@ class SupplyCorrectionIntegrationTest {
     }
 
     @Test
+    void 단지_찾기는_공고문이_옛_광주광역시로_적은_주소를_통합특별시의_자치구_단지로만_찾는다() throws Exception {
+        long id = new NotificationFixtures(entities, jdbc).announcement().getId(); // 국민임대 공고
+        String road = "통합" + UUID.randomUUID().toString().replaceAll("[^0-9]", "").substring(0, 6) + "로 246-7";
+        long gwangju = complexAt("광주 단지", "전남광주통합특별시 광산구 " + road, "NATIONAL_RENTAL");
+        long jeonnam = complexAt("전남 단지", "전남광주통합특별시 고흥군 " + road, "NATIONAL_RENTAL");
+
+        resolution(id, null, "광주광역시 광산구 " + road)
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("LINKED"))
+                .andExpect(jsonPath("$.data.complexes[0].housingComplexId").value(gwangju));
+        resolution(id, null, "전라남도 고흥군 " + road)
+                .andExpect(jsonPath("$.data.complexes[0].outcome").value("LINKED"))
+                .andExpect(jsonPath("$.data.complexes[0].housingComplexId").value(jeonnam));
+    }
+
+    @Test
     void 단지가_162곳인_공고문도_단지마다_찾은_결과를_응답한다() throws Exception {
         long id = new NotificationFixtures(entities, jdbc).announcement().getId();
         String road = "검증" + UUID.randomUUID().toString().replaceAll("[^0-9]", "").substring(0, 8) + "로";

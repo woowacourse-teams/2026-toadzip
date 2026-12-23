@@ -3,7 +3,6 @@ package com.toadzip.backend.correction.apply.service;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
-import com.toadzip.backend.location.domain.JusoAddress;
 import com.toadzip.backend.location.domain.RoadNumberAddress;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -45,7 +44,7 @@ class SameAddressComplexes {
                 byRoad(road.get(), supplyType).forEach(complex -> found.putIfAbsent(complex.getId(), complex));
                 continue;
             }
-            Optional<JusoAddress> parcel = parcels.at(address);
+            Optional<LotParcels.Parcel> parcel = parcels.at(address);
             if (parcel.isEmpty()) {
                 continue;
             }
