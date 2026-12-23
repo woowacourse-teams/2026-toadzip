@@ -1,5 +1,6 @@
 package com.toadzip.backend.region.repository;
 
+import com.toadzip.backend.location.domain.RoadNumberAddress;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -63,7 +64,7 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
         neighborhoods = NeighborhoodRegionCatalog.load(neighborhoodResource, canonicalRegions);
         neighborhoodEquivalences = NeighborhoodRegionCatalog.equivalentCodes(neighborhoods);
         regionsByName = Stream.concat(canonicalRegions.values().stream(), neighborhoods.values().stream())
-                .collect(Collectors.toUnmodifiableMap(RegionSearchResult::displayName, Function.identity(),
+                .collect(Collectors.toUnmodifiableMap(region -> withShortProvince(region.displayName()), Function.identity(),
                         (first, second) -> first));
         List<RegionSearchResult> allRegions = new ArrayList<>(createSearchResults(canonicalRegions));
         allRegions.addAll(neighborhoods.values());
@@ -124,10 +125,24 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
         if (address == null) {
             return Optional.empty();
         }
-        List<String> words = List.of(address.strip().split("\\s+"));
+        List<String> words = List.of(withShortProvince(address.strip()).split("\\s+"));
         return IntStream.iterate(Math.min(words.size(), LONGEST_NAME_WORDS), count -> count > 0, count -> count - 1)
                 .mapToObj(count -> regionsByName.get(String.join(" ", words.subList(0, count))))
                 .filter(Objects::nonNull).findFirst();
+    }
+
+    /**
+     * 맨 앞의 시도를 짧은 표기로 맞춘다. 공고문은 '광주광역시'나 '전라남도'처럼 합치기 전 이름이나 '서울'처럼 줄인 이름을 쓴다.
+     * '세종대로'처럼 도로명으로 시작하는 주소는 시도가 아니라 그대로 둔다.
+     */
+    private static String withShortProvince(String address) {
+        String[] parts = address.split("\\s+", 2);
+        if (!parts[0].matches("[가-힣]{2}|[가-힣]+[시도]")) {
+            return address;
+        }
+        return RoadNumberAddress.province(address)
+                .map(province -> parts.length == 1 ? province : province + " " + parts[1])
+                .orElse(address);
     }
 
     @Override

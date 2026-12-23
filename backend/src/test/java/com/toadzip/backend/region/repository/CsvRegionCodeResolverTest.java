@@ -590,6 +590,20 @@ class CsvRegionCodeResolverTest {
         assertTrue(resolver.findByAddress(null).isEmpty());
     }
 
+    @Test
+    void 공고문이_합치기_전_시도_이름이나_줄인_이름으로_적은_주소도_지금_지역으로_읽는다() {
+        CsvRegionCodeResolver resolver = new CsvRegionCodeResolver(new ClassPathResource("region/regions.csv"),
+                new ClassPathResource("region/region-code-aliases.csv"));
+
+        assertEquals("전남광주통합특별시 북구", regionOf(resolver, "광주광역시 북구 첨단과기로 1"));
+        assertEquals("전남광주통합특별시 목포시", regionOf(resolver, "전라남도 목포시 영산로 1"));
+        assertEquals("전북특별자치도 익산시", regionOf(resolver, "전라북도 익산시 무왕로 1"));
+        assertEquals("서울특별시 마포구 공덕동", regionOf(resolver, "서울 마포구 공덕동 1"));
+        assertEquals("경기도 광주시", regionOf(resolver, "경기 광주시 경안로 1"));
+        assertTrue(resolver.findByAddress("세종대로 110").isEmpty());
+        assertTrue(resolver.findByAddress("광주시 경안로 1").isEmpty());
+    }
+
     private static String regionOf(CsvRegionCodeResolver resolver, String address) {
         return resolver.findByAddress(address).orElseThrow().displayName();
     }
