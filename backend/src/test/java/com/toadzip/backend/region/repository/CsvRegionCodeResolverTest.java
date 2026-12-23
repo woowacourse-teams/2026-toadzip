@@ -570,6 +570,30 @@ class CsvRegionCodeResolverTest {
         assertEquals("전남광주통합특별시 목포시", resolver.resolve("46", "46110").orElseThrow());
     }
 
+    @Test
+    void 법정동_코드의_읍면동_이름과_주소_앞부분의_가장_좁은_지역을_읽는다() {
+        CsvRegionCodeResolver resolver = new CsvRegionCodeResolver(new ClassPathResource("region/regions.csv"),
+                new ClassPathResource("region/region-code-aliases.csv"));
+
+        assertEquals("공덕동", resolver.neighborhoodName("1144010200").orElseThrow());
+        assertEquals("도양읍", resolver.neighborhoodName(
+                resolver.findByAddress("전남광주통합특별시 고흥군 도양읍 용정리").orElseThrow().regionCode()
+                        .substring(0, 8) + "21").orElseThrow());
+        assertTrue(resolver.neighborhoodName("9999999999").isEmpty());
+        assertTrue(resolver.neighborhoodName(null).isEmpty());
+
+        assertEquals("경기도 과천시 주암동", regionOf(resolver, "경기도 과천시 주암동"));
+        assertEquals("충청북도 제천시", regionOf(resolver, "충청북도 제천시 의병대로10길 10(서부동)"));
+        assertEquals("경기도 수원시 장안구", regionOf(resolver, "경기도  수원시 장안구 서부로 2066"));
+        assertEquals("세종특별자치시", regionOf(resolver, "세종특별자치시 한누리대로 1"));
+        assertTrue(resolver.findByAddress("과천주암지구 C2블록").isEmpty());
+        assertTrue(resolver.findByAddress(null).isEmpty());
+    }
+
+    private static String regionOf(CsvRegionCodeResolver resolver, String address) {
+        return resolver.findByAddress(address).orElseThrow().displayName();
+    }
+
     private static CsvRegionCodeResolver resolver(String... rows) {
         String contents = HEADER + "\n" + String.join("\n", rows);
         return resolverWithContents(contents);

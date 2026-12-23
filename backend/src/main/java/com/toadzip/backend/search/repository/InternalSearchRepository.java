@@ -1,6 +1,7 @@
 package com.toadzip.backend.search.repository;
 
 import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLinkSql;
+import com.toadzip.backend.announcement.complex.repository.UnlinkedComplexRegions;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import com.toadzip.backend.announcement.schedule.domain.ClosedAnnouncementFollowUp;
 import com.toadzip.backend.announcement.schedule.repository.ApplicationScheduleSql;
@@ -62,10 +63,17 @@ public class InternalSearchRepository {
                        %s AS application_status,
                        %s AS announcement_phase,
                        COALESCE((
-                           SELECT STRING_AGG(DISTINCT complex.road_address, ' ')
-                           FROM %s link
-                           JOIN housing_complexes complex ON complex.id = link.housing_complex_id
-                           WHERE link.announcement_id = announcement.id
+                           SELECT STRING_AGG(DISTINCT region_address.road_address, ' ')
+                           FROM (
+                               SELECT complex.road_address
+                               FROM %s link
+                               JOIN housing_complexes complex ON complex.id = link.housing_complex_id
+                               WHERE link.announcement_id = announcement.id
+                               UNION ALL
+                               SELECT unlinked_address.road_address
+                               FROM (%s) unlinked_address
+                               WHERE unlinked_address.announcement_id = announcement.id
+                           ) region_address
                        ), '') AS region_names,
                        (
                            SELECT complex.latitude
@@ -91,7 +99,7 @@ public class InternalSearchRepository {
                 WHERE
                 """.formatted(ApplicationScheduleSql.status("announcement", ScheduleScope.wholeAnnouncement()),
                         ApplicationScheduleSql.phase("announcement"),
-                        LINKS, LINKS, LINKS))
+                        LINKS, UnlinkedComplexRegions.ADDRESSES, LINKS, LINKS))
                 .append(LATEST_LEAF);
         addAnnouncementFilters(sql, parameters, condition);
         addAnnouncementOrder(sql);
@@ -188,8 +196,13 @@ public class InternalSearchRepository {
                              WHERE matched_link.announcement_id = announcement.id
                                AND LOWER(matched_complex.road_address) LIKE :%s ESCAPE '\\'
                          )
+                         OR announcement.id IN (
+                             SELECT unlinked_address.announcement_id FROM (%s) unlinked_address
+                             WHERE LOWER(unlinked_address.road_address) LIKE :%s ESCAPE '\\'
+                         )
                      )
-                    """.formatted(parameter, PROVIDER_NAME, parameter, LINKS, parameter));
+                    """.formatted(parameter, PROVIDER_NAME, parameter, LINKS, parameter,
+                            UnlinkedComplexRegions.ADDRESSES, parameter));
             parameters.put(parameter, like(condition.match().tokens().get(index)));
         }
     }

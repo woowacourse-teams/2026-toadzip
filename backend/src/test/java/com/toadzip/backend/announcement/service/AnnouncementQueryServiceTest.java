@@ -26,6 +26,7 @@ import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttach
 import com.toadzip.backend.announcement.complex.domain.AnnouncementComplex;
 import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
 import com.toadzip.backend.announcement.complex.repository.AnnouncementHousingComplexRepository;
+import com.toadzip.backend.announcement.complex.repository.UnlinkedComplexRegions;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementFixture;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
@@ -126,6 +127,9 @@ class AnnouncementQueryServiceTest {
     private AnnouncementHousingComplexRepository links;
 
     @Mock
+    private UnlinkedComplexRegions unlinkedRegions;
+
+    @Mock
     private AnnouncementSupplies supplies;
 
     @Mock
@@ -163,6 +167,7 @@ class AnnouncementQueryServiceTest {
                 announcementScheduleRepository,
                 announcementAttachmentRepository,
                 links,
+                unlinkedRegions,
                 supplies,
                 new AnnouncementResponseMapper(regionCodeResolver),
                 announcementCursorCodec,
@@ -528,6 +533,7 @@ class AnnouncementQueryServiceTest {
                 anyList(),
                 anyMap(),
                 anyMap(),
+                anyMap(),
                 anyList(),
                 anyList(),
                 anyMap()
@@ -558,6 +564,7 @@ class AnnouncementQueryServiceTest {
         );
         verify(announcementResponseMapper).toListItemResponses(
                 eq(List.of(first)),
+                eq(Map.of()),
                 eq(Map.of()),
                 eq(Map.of()),
                 eq(List.of()),
@@ -1147,6 +1154,7 @@ class AnnouncementQueryServiceTest {
                 mock(AnnouncementScheduleRepository.class),
                 mock(AnnouncementAttachmentRepository.class),
                 mock(AnnouncementHousingComplexRepository.class),
+                mock(UnlinkedComplexRegions.class),
                 mock(AnnouncementSupplies.class),
                 announcementResponseMapper,
                 new AnnouncementCursorCodec(),

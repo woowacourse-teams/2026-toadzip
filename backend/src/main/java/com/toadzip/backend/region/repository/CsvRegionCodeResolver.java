@@ -10,9 +10,13 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -32,6 +36,8 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
     private static final int DISPLAY_NAME_INDEX = 3;
     private static final int LEGACY_REGION_CODE_INDEX = 0;
     private static final int CURRENT_REGION_CODE_INDEX = 1;
+    /** "경기도 수원시 장안구 파장동"처럼 시도·시·일반구·동을 모두 적은 이름의 낱말 수. */
+    private static final int LONGEST_NAME_WORDS = 4;
 
     private final Map<String, RegionSearchResult> canonicalRegions;
     private final Map<String, String> regionCodeAliases;
@@ -41,6 +47,7 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
     private final Set<String> registeredProvinceCodes;
     private final Map<String, RegionSearchResult> neighborhoods;
     private final Map<String, Set<String>> neighborhoodEquivalences;
+    private final Map<String, RegionSearchResult> regionsByName;
 
     @Autowired
     CsvRegionCodeResolver(
@@ -55,6 +62,9 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
         regionCodeAliases = loadRegionCodeAliases(aliasResource, canonicalRegions);
         neighborhoods = NeighborhoodRegionCatalog.load(neighborhoodResource, canonicalRegions);
         neighborhoodEquivalences = NeighborhoodRegionCatalog.equivalentCodes(neighborhoods);
+        regionsByName = Stream.concat(canonicalRegions.values().stream(), neighborhoods.values().stream())
+                .collect(Collectors.toUnmodifiableMap(RegionSearchResult::displayName, Function.identity(),
+                        (first, second) -> first));
         List<RegionSearchResult> allRegions = new ArrayList<>(createSearchResults(canonicalRegions));
         allRegions.addAll(neighborhoods.values());
         allRegions.sort(Comparator.comparing(region -> RegionDisplayOrder.key(region.regionCode())));
@@ -96,6 +106,28 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
             return Optional.empty();
         }
         return Optional.ofNullable(provinceCodeEquivalences.get(provinceCode));
+    }
+
+    @Override
+    public Optional<String> neighborhoodName(String legalDongCode) {
+        if (legalDongCode == null || !legalDongCode.matches("[0-9]{10}")) {
+            return Optional.empty();
+        }
+        String neighborhoodCode = legalDongCode.substring(0, 8) + "00";
+        return neighborhoodEquivalences.getOrDefault(neighborhoodCode, Set.of()).stream()
+                .map(neighborhoods::get).filter(Objects::nonNull).findFirst()
+                .map(region -> region.displayName().substring(region.displayName().lastIndexOf(' ') + 1));
+    }
+
+    @Override
+    public Optional<RegionSearchResult> findByAddress(String address) {
+        if (address == null) {
+            return Optional.empty();
+        }
+        List<String> words = List.of(address.strip().split("\\s+"));
+        return IntStream.iterate(Math.min(words.size(), LONGEST_NAME_WORDS), count -> count > 0, count -> count - 1)
+                .mapToObj(count -> regionsByName.get(String.join(" ", words.subList(0, count))))
+                .filter(Objects::nonNull).findFirst();
     }
 
     @Override

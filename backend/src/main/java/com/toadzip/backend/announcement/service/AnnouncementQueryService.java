@@ -4,6 +4,7 @@ import com.toadzip.backend.announcement.attachment.domain.AnnouncementAttachment
 import com.toadzip.backend.announcement.attachment.repository.AnnouncementAttachmentRepository;
 import com.toadzip.backend.announcement.complex.domain.AnnouncementHousingComplex;
 import com.toadzip.backend.announcement.complex.repository.AnnouncementHousingComplexRepository;
+import com.toadzip.backend.announcement.complex.repository.UnlinkedComplexRegions;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.dto.request.AnnouncementSearchRequest;
@@ -56,6 +57,7 @@ public class AnnouncementQueryService {
     private final AnnouncementScheduleRepository announcementScheduleRepository;
     private final AnnouncementAttachmentRepository announcementAttachmentRepository;
     private final AnnouncementHousingComplexRepository links;
+    private final UnlinkedComplexRegions unlinkedRegions;
     private final AnnouncementSupplies supplies;
     private final AnnouncementResponseMapper announcementResponseMapper;
     private final AnnouncementCursorCodec announcementCursorCodec;
@@ -70,6 +72,7 @@ public class AnnouncementQueryService {
             AnnouncementScheduleRepository announcementScheduleRepository,
             AnnouncementAttachmentRepository announcementAttachmentRepository,
             AnnouncementHousingComplexRepository links,
+            UnlinkedComplexRegions unlinkedRegions,
             AnnouncementSupplies supplies,
             AnnouncementResponseMapper announcementResponseMapper,
             AnnouncementCursorCodec announcementCursorCodec,
@@ -83,6 +86,7 @@ public class AnnouncementQueryService {
         this.announcementScheduleRepository = announcementScheduleRepository;
         this.announcementAttachmentRepository = announcementAttachmentRepository;
         this.links = links;
+        this.unlinkedRegions = unlinkedRegions;
         this.supplies = supplies;
         this.announcementResponseMapper = announcementResponseMapper;
         this.announcementCursorCodec = announcementCursorCodec;
@@ -153,6 +157,7 @@ public class AnnouncementQueryService {
                 announcements,
                 supplies.read(announcements),
                 linkedComplexes(announcementIds),
+                unlinkedRegions.findAll(announcementIds),
                 applicationScheduleRepository.findAllByAnnouncementIdIn(announcementIds).stream()
                         .filter(schedule -> condition.regionCodes().isEmpty() || schedule.getHousingComplex() == null
                                 || matchesRegion(condition.regionCodes(), schedule.getHousingComplex().getAddress()))
@@ -180,6 +185,7 @@ public class AnnouncementQueryService {
                 attachments,
                 supplies.read(announcement),
                 linkedComplexes(announcementIds).getOrDefault(announcement.getId(), List.of()),
+                unlinkedRegions.findAll(announcementIds).getOrDefault(announcement.getId(), List.of()),
                 applicationScheduleRepository.findAllByAnnouncementIdIn(announcementIds),
                 progressRepository.findAll(announcementIds, today).get(announcement.getId())
         ).withListPhase(listPhase(announcement.getId(), today));

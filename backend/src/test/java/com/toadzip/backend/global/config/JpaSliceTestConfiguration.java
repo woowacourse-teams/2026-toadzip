@@ -1,5 +1,6 @@
 package com.toadzip.backend.global.config;
 
+import com.toadzip.backend.announcement.complex.repository.UnlinkedComplexRegions;
 import com.toadzip.backend.announcement.repository.AnnouncementSearchRepository;
 import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.housing.map.repository.MapClusteringAggregateQueryRepository;
@@ -41,6 +42,7 @@ import org.springframework.context.annotation.Import;
         JpaAuditingConfig.class,
         JacksonAutoConfiguration.class,
         AnnouncementSearchRepository.class,
+        UnlinkedComplexRegions.class,
         AnnouncementSupplies.class,
         MapClusteringAggregateQueryRepository.class,
         HousingComplexFilterPredicateBuilder.class,

@@ -254,7 +254,7 @@ class SeoPageServiceTest {
 
     private static AnnouncementDetailResponse announcement(ApplicationStatus status) {
         SupplyRowResponse row = new SupplyRowResponse(1, "서울가람", "36A",
-                new SupplyComplexResponse(17, "서울가람", "주소", 100, null), null, null, null, 10, List.of());
+                new SupplyComplexResponse(17, "서울가람", "주소", null, null, 100, null), null, null, null, 10, List.of());
         return new AnnouncementDetailResponse(171, AnnouncementPublicationType.CORRECTION, null, status,
                 RentalType.NATIONAL_RENTAL, RecruitmentType.WAITLIST, "[정정공고] 남동구 국민임대 예비입주자 모집",
                 List.of("인천광역시 남동구"),
