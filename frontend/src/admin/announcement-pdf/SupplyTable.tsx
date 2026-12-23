@@ -10,8 +10,9 @@ import type { QuotaKind } from '../supply/supplySheet'
 import { orderedGroups, targetGroupLabels, targetGroups, toggledGroup, type TargetGroup } from '../supply/targetGroups'
 import { groupCount, groupsOf, nextGroupId, type CountGroup } from './countGroups'
 import type { Evidence } from './extraction'
-import { chooseCellValue, complexFor, editCell, expectedHousingType, linkedHousingType, extractedBlockReason, labelAskedAt, labelOf, linkHousingType, linkedHousingTypeId, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removalDeletes, removedType, rowPendingItems, sameNameMerges, setTypesRemoved, sharedRow, shownMoney, shownTarget, targetName, validCellValue, type AddedTarget, type Cell, type PendingItem, type Review } from './review'
+import { blankName, chooseCellValue, complexFor, editCell, expectedHousingType, linkedHousingType, extractedBlockReason, labelAskedAt, labelOf, linkHousingType, linkedHousingTypeId, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removalDeletes, removedType, rowPendingItems, sameNameMerges, setTypesRemoved, sharedRow, sheetValue, shownMoney, shownTarget, targetName, validCellValue, type AddedTarget, type Cell, type PendingItem, type Review } from './review'
 import { cellText, changeTargetCell, chooseMoney, countColumn, groupNumber, labelText, moneyMates, moneySummary, nameCell, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell, targetUses, type CountBox, type Line } from './supplyTableModel'
+import { applySuggestedTarget, suggestedTargetFor } from './suggestedTarget'
 import styles from './PdfCorrection.module.css'
 
 /**
@@ -29,6 +30,15 @@ const differsFromNow = (cell: Cell) => cell.before !== null && JSON.stringify(ce
 const breakable = (text: string) => text.split('·').flatMap((part, at, parts) => at < parts.length - 1 ? [`${part}·`, <wbr key={at} />] : [part])
 /** 창이 열릴 때 스크롤 영역 밖으로 나가 있으면 보이는 데까지만 옮긴다. 모듈에 두어 창이 열릴 때 한 번만 불린다. */
 const reveal = (element: HTMLElement | null) => element?.scrollIntoView?.({ block: 'nearest' })
+/** 좁은 화면에서 표의 스크롤 상자가 마지막 줄 안내를 잘라 내면 잘린 만큼만 아래에 자리를 낸다. 안내를 닫을 때 자리를 거두면 아래 단지가 올라와 누르던 버튼이 어긋나므로 그대로 둔다. */
+const makeRoom = (element: HTMLElement | null) => {
+  const box = element?.closest<HTMLElement>(`.${styles.stScroll}`)
+  if (!element || !box || getComputedStyle(box).overflowY === 'visible') return
+  const hidden = element.getBoundingClientRect().bottom - (box.getBoundingClientRect().top + box.clientHeight)
+  if (hidden <= 0) return
+  box.style.paddingBottom = `${Math.ceil(hidden + parseFloat(getComputedStyle(box).paddingBottom)) + 8}px`
+  reveal(element)
+}
 /** 넓은 화면에서는 칸을 고르면 공고문 PDF를 그 값의 근거로 옮긴다. 좁은 화면은 PDF 보기로 바뀌어 입력이 가려지므로 옮기지 않는다. */
 const wide = () => typeof window === 'undefined' || typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 901px)').matches
 
@@ -94,7 +104,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     const decided = cell ? !pendingCell(cell) : true
     // 확인할 칸에서는 시스템이 권하는 답(쓸 수 있으면 공고문 값, 아니면 지금 값)을 표시해 한 번에 고르게 한다.
     const recommended = cell && pendingCell(cell) ? canUseExtracted(cell) ? 'extracted' : 'keep' : null
-    return <div className={styles.stNote} role="note" data-st-keep>
+    return <div className={styles.stNote} role="note" data-st-keep ref={makeRoom}>
       {info && <p>{info}</p>}
       {cell?.note && <p>{cell.note}</p>}
       {cell && choices && <div className={styles.stChoices} role="group" aria-label={`${cell.label} 값 고르기`}>
@@ -121,7 +131,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     return <td rowSpan={span} className={styles.stManage}>
       <button type="button" data-st-keep className={styles.stMore} aria-label={`${typeName(row)} 관리`} aria-expanded={shown}
         onClick={() => onPop(shown ? null : { type: 'manage', row })}>⋯</button>
-      {shown && <div className={styles.stPop} data-st-keep ref={reveal}>
+      {shown && <div className={styles.stPop} data-menu data-st-keep ref={reveal}>
         {evidence && <button type="button" onClick={() => { onPop(null); showEvidence(row) }}>PDF {evidence.page}쪽 보기</button>}
         <button type="button" onClick={() => onPop({ type: 'addTarget', row })}>공급대상 추가</button>
         <button type="button" className={styles.stDelete} aria-label={`${typeName(row)} 삭제`} onClick={() => void removeType(row)}>주택형 삭제</button>
@@ -131,10 +141,12 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
   }
 
   function typeCell(row: number, span: number) {
-    const { area } = typeSummary(review, row), targets = review.rows[row].targets.filter(target => shownTarget(review, target)), items = rowPendingItems(pending, row)
+    const { area } = typeSummary(review, row), linkedArea = linkedHousingType(review, row)?.exclusiveArea, targets = review.rows[row].targets.filter(target => shownTarget(review, target)), items = rowPendingItems(pending, row)
     const checks = review.rows[row].cells.filter(cell => items.some(item => item.id === `cell:${cell.path}`))
-    const actions = checks.map(cell => `${fieldName(cell)} ${cell.state === 'invalid' ? '수정' : '확인'}`)
+    const actions = checks.map(cell => `${fieldName(cell)} ${blankName(cell) && cell.extracted.value == null ? '입력' : cell.state === 'invalid' ? '수정' : '확인'}`)
     if (items.some(item => item.id.startsWith('price:'))) actions.push('대표 가격 선택')
+    // 공고문 표기가 그대로 맞는지만 물으면 값 창을 열지 않고 한 번에 답하게 한다.
+    const askedName = checks.find(cell => cell.field === 'name' && pendingCell(cell) && canUseExtracted(cell))
     const waiting = actions.length > 0, needsComplex = items.some(item => item.id.startsWith('row:'))
     const isOpen = open(row) || targets.length <= 1, shown = pop?.type === 'detail' && pop.row === row
     return <th scope="row" rowSpan={span} className={styles.stType} data-review-id={`row:${row}`} tabIndex={-1}>
@@ -145,13 +157,15 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
           <strong>{typeName(row)}</strong>
         </button>
       </div>
-      <small><span>{area != null ? `전용 ${area}㎡` : '면적 미확인'}</span>
+      <small><span>{area != null ? `전용 ${area}㎡` : linkedArea != null ? `전용 ${linkedArea}㎡(단지)` : '면적 미확인'}</span>
         {!review.rows[row].existing && <span className={styles.stNew}>공고에 추가</span>}
       </small>
       {mergesOnSave(row) && <small className={styles.stQuiet}>같은 이름 줄과 저장할 때 한 주택형으로 합칩니다</small>}
       {linkSelect(row)}
       {waiting && <small><button type="button" data-st-keep className={styles.stTextButton} data-pending title={actions.join(' · ')} aria-expanded={shown}
         onClick={() => onPop(shown ? null : { type: 'detail', row })}>{actions[0]}{actions.length > 1 && ` 외 ${actions.length - 1}건`}</button></small>}
+      {askedName && <small><button type="button" className={styles.stTextButton} aria-label={`${typeLabel(row)} 주택형 표기가 공고문과 같음`}
+        onClick={() => onChange({ ...review, rows: review.rows.map((item, at) => at === row ? { ...item, cells: item.cells.map(cell => cell === askedName ? chooseCellValue(cell, 'extracted') : cell) } : item) })}>{`‘${askedName.extracted.value}’ 맞음`}</button></small>}
       {needsComplex && <small className={styles.stAlert}>단지를 정해야 저장됩니다</small>}
       {shown && <div className={styles.stDetail} data-st-keep ref={reveal}>{detail(row)}</div>}
     </th>
@@ -186,12 +200,19 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
 </td>
   }
 
+  /** 같은 주택형에 이름이 같은 공급대상이 또 있으면 이 대상에만 있는 신청 조건. 없으면 두 줄이 중복으로 보인다. */
+  function ownCondition(line: Line) {
+    const parts = (cell: number) => { const value = labelOf(review, cell)?.cells.find(item => item.field === 'applicationCondition'), text = value && (sheetValue(value) ?? value.extracted.value); return typeof text === 'string' ? text.split(' · ') : [] }
+    const twins = review.rows[line.row].targets.filter(item => item.cell !== line.cells[0] && shownTarget(review, item) && nameOf(item.cell) === nameOf(line.cells[0])).flatMap(item => parts(item.cell))
+    return twins.length ? parts(line.cells[0]).filter(part => !twins.includes(part)).join(' · ') : ''
+  }
   function targetTd(line: Line) {
     const cell = line.cells[0], label = nameCell(review, cell), entry = labelOf(review, cell), uses = targetUses(review, cell), key = `name:${cell}`
     const sameTarget = popKey?.startsWith('name:') && popKey !== key && sheet.cells[Number(popKey.slice(5))]?.target === sheet.cells[cell].target
     const labels = orderedGroups(entry?.groups ?? []).map(group => targetGroupLabels[group]), targetOpen = pop?.type === 'target' && pop.cell === cell
     const condition = entry?.cells.find(item => item.field === 'applicationCondition'), asks = labelAskedAt(review, cell)
     const namePending = asks && (!targetName(review, cell) || (label ? pendingCell(label) : false)), conditionPending = Boolean(asks && condition && pendingCell(condition))
+    const suggestion = asks && !targetName(review, cell) && label && !label.locked ? suggestedTargetFor(review, cell) : null
     // 분류가 이름과 같은 글이면(대학생 · 대학생) 줄마다 되풀이하지 않고, 그 줄에 마우스나 초점이 갈 때만 보인다.
     const compact = (text: string) => text.replace(/\s+/g, ''), sameAsName = !conditionPending && labels.length === 1 && compact(labels[0]) === compact(nameOf(cell))
     // 답할 신청 조건이 있으면 그 질문(공고문 조건·고르기·근거)을 창 맨 위에 둔다. 분류 칩 아래에 두면 스크롤해야 질문이 보인다.
@@ -204,16 +225,26 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
           <button type="button" aria-pressed={!pendingCell(condition) && condition.mode === 'keep'} onClick={() => changeLabel(cell, 'applicationCondition', item => chooseCellValue(item, 'keep'))}>지금 조건 유지</button></div></>}
         {condition?.evidence && <button type="button" className={styles.stTextButton} onClick={() => onEvidence(condition.evidence!, condition)}>{`공고문 ${condition.evidence.page}쪽에서 보기`}</button>}
     </>
+    const remove = (!targetName(review, cell) || review.rows[line.row].targets.filter(item => shownTarget(review, item)).length > 1) &&
+      <button type="button" className={styles.stTextButton} aria-label={`${typeName(line.row)} ${nameOf(cell)} 공급대상 삭제`}
+        onClick={() => onChange({ ...review, removedTargets: [...review.removedTargets ?? [], cell] })}>이 줄 삭제</button>
     return <td className={styles.stTarget} data-review-id={`target:${line.row}:${line.at}`} tabIndex={-1} data-same={sameTarget || undefined}>
       <div className={styles.stTargetLine}>
         <input className={styles.stName} aria-label={`${typeName(line.row)} 공급대상 ${line.at! + 1} 이름`} value={labelText(label)} placeholder="공급대상 이름" data-pending={namePending || undefined} aria-description={namePending ? '확인 필요' : undefined}
           onChange={event => changeLabel(cell, 'label', item => editCell(item, event.target.value))} onFocus={() => focusCell(key, label)} />
+        {!suggestion && remove}
         <button type="button" data-st-keep className={styles.stChips} aria-expanded={targetOpen} aria-label={`${nameOf(cell)} 분류·신청 조건 고치기`} data-pending={conditionPending || undefined} aria-description={conditionPending ? '확인 필요' : undefined} data-same-name={sameAsName || undefined}
           onClick={() => onPop(targetOpen ? null : { type: 'target', cell })}>{labels.length ? <>{labels.slice(0, 2).map(item => <span key={item}>{item}</span>)}{labels.length > 2 && <span>{`외 ${labels.length - 2}`}</span>}</> : <span>분류 없음</span>}</button>
       </div>
-      {(!targetName(review, cell) || review.rows[line.row].targets.filter(item => shownTarget(review, item)).length > 1) &&
-        <button type="button" className={styles.stTextButton} aria-label={`${typeName(line.row)} ${nameOf(cell)} 공급대상 삭제`}
-          onClick={() => onChange({ ...review, removedTargets: [...review.removedTargets ?? [], cell] })}>이 줄 삭제</button>}
+      {!conditionPending && ownCondition(line) && <small className={styles.linkSummary}>{ownCondition(line)}</small>}
+      {suggestion && <button type="button" className={styles.stTextButton} aria-label={`${typeName(line.row)} 공급대상 이름을 ${suggestion.name}(으)로 넣기`}
+        onClick={() => onChange(applySuggestedTarget(review, cell, suggestion))}>{`‘${suggestion.name}’ 넣기`}</button>}
+      {conditionPending && !suggestion && !targetOpen && condition && <>
+        {canUseExtracted(condition) ? <><small className={styles.linkSummary}>{`신청 조건: ${condition.extracted.value}`}</small>
+          <button type="button" className={styles.stTextButton} aria-label={`${nameOf(cell)} 신청 조건이 공고문과 같음`} onClick={() => changeLabel(cell, 'applicationCondition', item => chooseCellValue(item, 'extracted'))}>조건 맞음</button></>
+          : <button type="button" data-st-keep className={styles.stTextButton} onClick={() => onPop({ type: 'target', cell })}>신청 조건 확인</button>}</>}
+      {suggestion?.condition && <small className={styles.linkSummary}>{`신청 조건: ${suggestion.condition}`}</small>}
+      {suggestion && remove}
       {note(key, label, uses > 1 ? `이 이름은 ${uses}줄에 쓰입니다. 고치면 모두 바뀝니다.` : null, next => changeLabel(cell, 'label', () => next))}
       {targetOpen && entry && <div className={styles.stPop} data-st-keep ref={reveal} role="dialog" aria-label={`${nameOf(cell)} 분류·신청 조건`}>
         <header><strong>{nameOf(cell)}</strong><button type="button" className={styles.stTextButton} onClick={() => onPop(null)}>닫기</button></header>

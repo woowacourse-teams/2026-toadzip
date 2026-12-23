@@ -95,7 +95,7 @@
 .pdfPane > header .filePickerLabel { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 .pdfPane > header > strong { min-width:0; flex:1; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 .pdfPane > header strong { overflow-wrap:anywhere; font-weight:var(--admin-weight-medium); }
-.reviewPane { min-width:0; min-height:0; overflow:auto; padding:0 var(--ds-space-4) var(--ds-space-5); border:1px solid var(--ds-color-divider); background:var(--ds-color-surface); scrollbar-width:thin; scrollbar-color:var(--ds-color-divider) transparent; container-type:inline-size; }
+.reviewPane { position:relative; min-width:0; min-height:0; overflow:auto; padding:0 var(--ds-space-4) var(--ds-space-5); border:1px solid var(--ds-color-divider); background:var(--ds-color-surface); scrollbar-width:thin; scrollbar-color:var(--ds-color-divider) transparent; container-type:inline-size; }
 .reviewTop { position:sticky; top:0; z-index:5; background:var(--ds-color-surface); margin-bottom:8px; }
 .tabRow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 var(--ds-space-3); border-bottom:1px solid var(--ds-color-divider); }
 .sections { display:flex; flex-wrap:wrap; gap:0 var(--ds-space-3); }
@@ -252,8 +252,19 @@
 
 .complexDecisions { margin:0 0 var(--ds-space-3); }
 .complexDecisions > h3 { margin:0 0 4px; font-size:var(--admin-text-body); }
+.page .complexDecisions > .rentalType { display:flex; flex-direction:row; align-items:center; gap:var(--ds-space-2); margin-block:var(--ds-space-2); font-size:var(--admin-text-meta); }
+.page .rentalType > span { flex:none; }
+.page .rentalType > select:not([multiple]) { width:auto; min-width:180px; }
+.lookupFailed { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--ds-space-2); margin-block:var(--ds-space-2); color:var(--ds-color-status-upcoming); font-size:var(--admin-text-meta); }
+.batchLinks { display:grid; gap:var(--ds-space-2); margin-block:var(--ds-space-2) var(--ds-space-3); padding:var(--ds-space-3); border:1px solid var(--ds-color-divider); border-radius:var(--admin-radius-control); font-size:var(--admin-text-meta); }
+.batchLinks > header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--ds-space-2); }
+.batchLinks ul { max-height:280px; margin:0; padding:0; overflow:auto; list-style:none; scrollbar-width:thin; }
+.batchLinks li + li { border-top:1px solid var(--ds-color-divider); }
+.batchLinks li > label { display:grid; grid-template-columns:20px minmax(0,2fr) minmax(0,3fr); align-items:center; gap:var(--ds-space-2); padding:6px 4px; font-weight:inherit; overflow-wrap:anywhere; }
+.batchLinks li > div { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,3fr) auto; align-items:center; gap:var(--ds-space-2); padding:6px 4px; overflow-wrap:anywhere; }
+.batchLinks li > label > span:last-child { color:var(--pdf-quiet-text); }
 .complexDecision { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; border-bottom:1px solid var(--ds-color-divider); padding:4px 0; overflow-wrap:anywhere; }
-.complexDecision > header { display:grid; grid-template-columns:minmax(0,1fr) 84px minmax(0,1.6fr) 64px auto; align-items:center; gap:4px 8px; min-height:var(--admin-control-height-sm); font-size:var(--admin-text-label); }
+.complexDecision > header { display:grid; grid-template-columns:minmax(0,1.6fr) 84px minmax(0,1fr) 64px auto; align-items:center; gap:4px 8px; min-height:var(--admin-control-height-sm); font-size:var(--admin-text-label); }
 .complexDecision > header > span, .modeRow > span { font-size:var(--admin-text-meta); color:var(--pdf-quiet-text); }
 .page .complexDecision .decided { margin:0; font-size:inherit; }
 .decided > span { color:var(--pdf-quiet-text); margin-right:4px; }
@@ -292,7 +303,9 @@
 .blockReason small { color:var(--pdf-alert-text); flex-basis:100%; }
 .draftOffer { display:grid; gap:var(--ds-space-2); padding:var(--ds-space-3) var(--ds-space-4); margin-bottom:var(--ds-space-3); border:1px solid var(--ds-color-action); border-radius:var(--admin-radius-control); background:var(--ds-color-action-soft); font-size:var(--admin-text-meta); }
 .page .draftOffer p { margin:0; }
-.draftOffer ul { margin:0; padding-left:var(--ds-space-5); }
+@media(min-width:901px) { .draftOffer { grid-template-columns:minmax(0,1fr) auto; align-items:center; } .draftOffer > .warningNote { grid-column:1 / -1; } .draftOffer > .actions { grid-area:1 / 2; } }
+.draftOffer ul { margin:0; padding-left:var(--ds-space-5); max-height:30vh; overflow:auto; }
+.draftOffer summary { cursor:pointer; }
 .draftState { color:var(--ds-color-muted-base); font-size:var(--admin-text-meta); font-variant-numeric:tabular-nums; }
 .draftFailed { display:inline-flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-2); color:var(--pdf-alert-text); font-size:var(--admin-text-meta); }
 .statusBadge { display:inline-block; padding:0 var(--ds-space-2); border-radius:var(--admin-radius-badge); border:0; background:var(--ds-color-surface-subtle); font-size:var(--admin-text-label); line-height:1.7; white-space:nowrap; }
@@ -400,14 +413,20 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .supplyStatus strong { font-size:var(--admin-text-body); }
 .supplyStatus span { color:var(--ds-color-label); font-size:var(--admin-text-meta); }
 .stComplex { --type-height:min(640px, 70dvh, calc(var(--review-body-height, 90dvh) - 48px)); margin-top:var(--ds-space-5); container-type:inline-size; }
+/* 화면 밖 단지는 그리지 않는다. 그리지 않는 동안 상자가 창을 잘라 내므로 창이 열린 단지에는 두지 않는다. */
+.stComplex[data-lazy] { content-visibility:auto; contain-intrinsic-size:auto 220px; }
 .stComplex > header { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:var(--ds-space-1) var(--ds-space-4); margin-bottom:var(--ds-space-2); }
 .page .stComplex > header h3 { margin:0; font-size:var(--admin-text-body); }
 .page .stComplex > header p { margin:0; color:var(--ds-color-label); font-size:var(--admin-text-meta); }
 /* 표가 최소 폭보다 좁아질 때만 가로로 스크롤한다. 스크롤 상자는 창을 잘라 내므로 그때는 열린 창이 들어갈 자리를 아래에 둔다. */
-@container (max-width:679px) { .stScroll { overflow-x:auto; } .stScroll .st thead th { position:static; } .stScroll:has(.stPop, .stDetail) { padding-bottom:max(440px, calc(var(--type-height) + 4px)); } }
-@container (max-width:775px) { .stScroll[data-reserve] { overflow-x:auto; } .stScroll[data-reserve] .st thead th { position:static; } .stScroll[data-reserve]:has(.stPop, .stDetail) { padding-bottom:max(440px, calc(var(--type-height) + 4px)); } }
-@container (max-width:787px) { .stScroll[data-converted] { overflow-x:auto; } .stScroll[data-converted] .st thead th { position:static; } .stScroll[data-converted]:has(.stPop, .stDetail) { padding-bottom:max(440px, calc(var(--type-height) + 4px)); } }
-@container (max-width:883px) { .stScroll[data-reserve][data-converted] { overflow-x:auto; } .stScroll[data-reserve][data-converted] .st thead th { position:static; } .stScroll[data-reserve][data-converted]:has(.stPop, .stDetail) { padding-bottom:max(440px, calc(var(--type-height) + 4px)); } }
+@container (max-width:679px) { .stScroll { overflow-x:auto; } .stScroll .st thead th { position:static; } .stScroll:has(.stPop, .stDetail) { padding-bottom:var(--pop-room); } }
+@container (max-width:775px) { .stScroll[data-reserve] { overflow-x:auto; } .stScroll[data-reserve] .st thead th { position:static; } .stScroll[data-reserve]:has(.stPop, .stDetail) { padding-bottom:var(--pop-room); } }
+@container (max-width:787px) { .stScroll[data-converted] { overflow-x:auto; } .stScroll[data-converted] .st thead th { position:static; } .stScroll[data-converted]:has(.stPop, .stDetail) { padding-bottom:var(--pop-room); } }
+@container (max-width:883px) { .stScroll[data-reserve][data-converted] { overflow-x:auto; } .stScroll[data-reserve][data-converted] .st thead th { position:static; } .stScroll[data-reserve][data-converted]:has(.stPop, .stDetail) { padding-bottom:var(--pop-room); } }
+/* 창 크기만큼만 비운다. 작은 관리 메뉴까지 크게 비우면 아래 단지가 화면 밖으로 밀린다. */
+.stScroll { --pop-room:440px; }
+.stScroll:has(.stDetail) { --pop-room:max(440px, calc(var(--type-height) + 4px)); }
+.stScroll:has(.stPop[data-menu]) { --pop-room:160px; }
 .st { --st-counts:1; --st-moneys:2; --st-min:calc(368px + 96px * var(--st-counts) + 108px * var(--st-moneys)); width:100%; min-width:var(--st-min); border-collapse:collapse; table-layout:fixed; font-size:var(--admin-text-meta); font-variant-numeric:tabular-nums; }
 .stScroll[data-reserve] .st { --st-counts:2; }
 .stScroll[data-converted] .st { --st-moneys:3; }
@@ -455,6 +474,7 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .stToggle[aria-expanded=true] svg { transform:rotate(90deg); }
 @media(prefers-reduced-motion:reduce) { .stToggle svg { transition:none; } }
 .page .stTextButton { all:unset; display:inline-flex; align-items:center; min-height:var(--admin-control-height-sm); border-radius:var(--admin-radius-control); color:var(--ds-color-action); font-size:var(--admin-text-label); cursor:pointer; }
+.page .stTarget > .stTextButton + .stTextButton { margin-inline-start:var(--ds-space-3); }
 .page .stTextButton:hover { text-decoration:underline; text-underline-offset:2px; }
 .page .stTextButton[data-pending] { color:var(--ds-color-status-upcoming); font-weight:var(--admin-weight-medium); }
 .stQuiet { display:inline-block; min-height:var(--admin-control-height-sm); color:var(--ds-color-label); line-height:var(--admin-control-height-sm); }
@@ -539,7 +559,7 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .checkReason button { margin-left:auto; }
 .page .complexDecision > header button, .typeDetail header button { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
 .complexDecision > header button svg, .typeDetail header button svg { width:16px; height:16px; }
-.complexDecision > header button { padding-inline:0; }
+.complexDecision > header button:not(.secondaryButton) { padding-inline:0; }
 .typeDetail > header, .typeDetail > footer { padding:8px 16px; }
 .typeDetail > header { border-bottom:1px solid var(--ds-color-divider); gap:8px; }
 .typeDetail > header h3, .typeDetail > header input { flex:1; min-width:0; }
@@ -569,6 +589,8 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .page .impact p, .impact ul { margin:var(--ds-space-1) 0; }
 .checks li { margin-block:var(--ds-space-2); overflow-wrap:anywhere; }
 .page .checks li .stTextButton { margin-inline-start:var(--ds-space-3); min-height:var(--admin-control-height-sm); }
+.undecided { display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3); padding-block:var(--ds-space-2); }
+.page .stTarget > .linkSummary { display:block; padding-block:var(--ds-space-1); white-space:normal; overflow-wrap:anywhere; line-height:1.5; }
 .page .stLinkType .linkSummary { flex-basis:100%; display:block; white-space:normal; text-overflow:clip; overflow-wrap:anywhere; }
 .page .valueChoices button[data-recommended=true] { color:var(--ds-color-action); background:var(--ds-color-action-soft); font-weight:var(--admin-weight-strong); }
 .footer > div:first-child button { text-align:left; }
@@ -577,10 +599,10 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .eligibilitySource summary { padding:var(--ds-space-2) 0; cursor:pointer; }
 .page .eligibilitySource label { flex-direction:row; align-items:center; margin-top:var(--ds-space-2); }
 .confirmChanges { margin-block:var(--ds-space-3); }
-.confirmChanges > div { max-height:40dvh; margin-top:var(--ds-space-1); }
+.confirmChanges > div { max-height:40dvh; overflow:auto; margin-top:var(--ds-space-1); }
 .confirmChanges > div :is(th,td) { padding:var(--ds-space-2); overflow-wrap:break-word; }
 .confirmChanges thead th { position:sticky; top:0; background:var(--ds-color-surface-subtle); }
-.confirmChanges > div table { min-width:0; }
+.confirmChanges > div table { width:100%; min-width:0; }
 :global(.admin-layout .admin-dialog):has(.confirmChanges) { width:min(760px, calc(100vw - 32px)); }
 /* 좁은 화면에서는 대상을 윗줄에 두고 값이 칸 밖으로 잘리지 않게 줄을 바꾼다. 잘린 금액은 자릿수가 맞는 값처럼 보인다. */
 @media (max-width:600px) {

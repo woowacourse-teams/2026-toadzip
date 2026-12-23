@@ -33,13 +33,14 @@ import org.springframework.stereotype.Component;
  * CHOOSE다. 다만 준비 단지를 주소 없이(PDF·준비 단지가 하나씩이라) 짝지었고 주소로 찾은 단지도 없으면, 준비 단지의 연결은 공고문으로 확인한
  * 것이 아니므로 그 연결 단지를 후보로만 보이는 CHOOSE다. 후보가 없으면 다른 PDF 단지와 짝짓지 않은 준비 단지의 연결 단지를 후보로
  * CHOOSE하고, 그것도 없으면 NEW다. 다만 주소로 한 곳을 정해 찾아보지 못했으면(주소 없음, 번지 없는 주소, 주소 검색 실패) 등록된 단지가
- * 없다고 말할 근거가 없으므로 NEW 대신 후보 없는 CHOOSE로 관리자가 이름으로 찾게 한다.
+ * 없다고 말할 근거가 없으므로 NEW 대신 CHOOSE로 관리자가 정하게 하고, 이름이 같은 단지가 있으면 확인할 후보로 보인다.
  */
 @Component
 @RequiredArgsConstructor
 public class PdfComplexLinking {
     private final AgencyComplexRepository agencyComplexes;
     private final SameAddressComplexes sameAddress;
+    private final SameNameComplexes sameName;
     private final LotParcelLookup lotParcels;
 
     /**
@@ -62,7 +63,37 @@ public class PdfComplexLinking {
         List<HousingComplex> hints = unpairedLinkedComplexes(agency, pdfs);
         List<ComplexResolution> resolutions = pdfs.stream().map(value -> resolve(value, rentalType, hints, parcels))
                 .toList();
-        return new ComplexResolutions(resolutions, pdf.missingFromSheet());
+        return new ComplexResolutions(withSameNameCandidates(pdfs, resolutions, rentalType), pdf.missingFromSheet());
+    }
+
+    /** 고를 후보가 하나도 없는 CHOOSE에 이름이 같은 단지를 후보로 붙인다. 판정(outcome)은 바꾸지 않는다. */
+    private List<ComplexResolution> withSameNameCandidates(List<Pdf> pdfs, List<ComplexResolution> resolutions,
+            RentalType rentalType) {
+        if (resolutions.stream().noneMatch(PdfComplexLinking::withoutCandidates)) {
+            return resolutions;
+        }
+        SameNameComplexes.Registered registered = sameName.registered(rentalType);
+        List<ComplexResolution> result = new ArrayList<>(resolutions);
+        for (int at = 0; at < pdfs.size(); at++) {
+            if (withoutCandidates(resolutions.get(at))) {
+                result.set(at, withSameNames(resolutions.get(at), registered.namedLike(announcedNames(pdfs.get(at)))));
+            }
+        }
+        return result;
+    }
+
+    private static boolean withoutCandidates(ComplexResolution resolution) {
+        return resolution.outcome() == ComplexOutcome.CHOOSE && resolution.candidates().isEmpty();
+    }
+
+    private static ComplexResolution withSameNames(ComplexResolution resolution, List<HousingComplex> named) {
+        if (named.isEmpty()) {
+            return resolution;
+        }
+        return new ComplexResolution(resolution.sheetName(), resolution.name(), resolution.address(),
+                resolution.totalHouseholdCount(), resolution.agencyComplex(), resolution.outcome(), null, null,
+                named.stream().map(complex -> candidate(complex, true)).toList(),
+                "주소로 찾지 못해 이름이 같은 단지를 후보로 보입니다. 주소를 확인하고 연결하세요.");
     }
 
     private List<AgencyComplex> presentAgencyComplexes(long announcementId) {
@@ -190,7 +221,8 @@ public class PdfComplexLinking {
     private static ComplexResolution result(Pdf pdf, ComplexOutcome outcome, List<HousingComplex> candidates,
             HousingComplex linked, String reason) {
         List<ComplexCandidate> sorted = candidates.stream()
-                .sorted(Comparator.comparing(HousingComplex::getId)).map(PdfComplexLinking::candidate).toList();
+                .sorted(Comparator.comparing(HousingComplex::getId)).map(complex -> candidate(complex, false))
+                .toList();
         var overview = pdf.complex().overview();
         return new ComplexResolution(pdf.complex().sheetName(), canonicalName(pdf),
                 overview.map(PdfComplexes.Overview::address).orElse(null),
@@ -215,9 +247,9 @@ public class PdfComplexLinking {
                 linked == null ? null : linked.getId(), linked == null ? null : linked.getName());
     }
 
-    private static ComplexCandidate candidate(HousingComplex complex) {
+    private static ComplexCandidate candidate(HousingComplex complex, boolean sameName) {
         String roadAddress = complex.getAddress() == null ? null : complex.getAddress().getRoadAddress();
         return new ComplexCandidate(complex.getId(), complex.getName(), roadAddress, complex.getSupplyType(),
-                complex.getTotalHouseholdCount(), complex.acceptsAnnouncementName());
+                complex.getTotalHouseholdCount(), complex.acceptsAnnouncementName(), sameName);
     }
 }

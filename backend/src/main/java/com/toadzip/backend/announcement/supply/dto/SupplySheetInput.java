@@ -32,7 +32,7 @@ public record SupplySheetInput(
         @NotNull @Size(max = 5000) List<@NotNull @Valid Cell> cells,
         @NotNull @Size(max = 5000) List<@NotNull @Valid Quota> quotas,
         @NotNull @Size(max = 5000) List<@NotNull @Valid Lease> leaseTerms,
-        @Size(max = 100) List<@NotNull @Valid Complex> complexes) implements RejectUnknownJsonFields {
+        @Size(max = 200) List<@NotNull @Valid Complex> complexes) implements RejectUnknownJsonFields {
 
     public SupplySheetInput {
         complexes = complexes == null ? List.of() : List.copyOf(complexes);

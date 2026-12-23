@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button } from '../../design-system/components/Button'
 import type { JsonWorkspace } from '../announcement-json/api'
 import { AdminIcon } from '../shared/AdminIcon'
@@ -8,11 +8,13 @@ import { countGroups, groupCount } from './countGroups'
 import { type Evidence } from './extraction'
 import { type ComplexLabels, type HousingCandidates } from './matching'
 import { reviewChecks } from './reviewChecks'
-import { areaOnlyNote, chooseCellValue, addTargets, complexFor, complexGroups, keepsMissing, missingTypes, readsTypes, otherComplexes, pendingCell, pendingItems, removedType, rowOfReviewId, rowPendingItems, savesNoSupply, setMissingKept, setTypesRemoved, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
+import { areaOnlyNote, assembledSheet, chooseCellValue, addTargets, complexFor, complexGroups, keepsMissing, missingTypes, readsTypes, otherComplexes, pendingCell, pendingItems, pendingJumpTarget, removedType, rowOfReviewId, rowPendingItems, savesNoSupply, setMissingKept, setTypesRemoved, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
+import { SourceRowsPanel } from './SourceRowsPanel'
 import { SupplyTable, type TablePop } from './SupplyTable'
 import { cellText, countTotal } from './supplyTableModel'
 import { SupplyTypeDetail } from './SupplyTypeDetail'
 import { rowMatches, typeSummary } from './supplyView'
+import { missingSupply } from './typeSupply'
 import styles from './PdfCorrection.module.css'
 
 /** 줄이 이만큼 이하인 공급표는 처음부터 모두 펼친다. 넘으면 확인할 것이 있는 주택형만 펼친다. */
@@ -23,9 +25,17 @@ function popOfJump(id: string): TablePop {
   return match ? { type: 'detail', row: Number(match[1] ?? match[2]) } : null
 }
 
-export function ReviewSupply({ review, workspace, housing, complexes, filter, empty, onChange, onSave = onChange, saveDisabled, onEvidence, warnings = [], jump = null, onJump, rentalType }: { warnings?: string[]
+/** 단지가 이보다 많으면 화면 밖 단지를 그리지 않는다. 백 곳이 넘으면 누를 때마다 몇 초씩 멈춘다. */
+const lazyOver = 8
+export function ReviewSupply({ review, workspace, housing, complexes, filter, empty, onChange, onSave = onChange, saveDisabled, onEvidence, warnings = [], jump = null, onJump, rentalType, onRentalType, onRetryLookup, onRegistering }: { warnings?: string[]
   /** 관리자가 고른 공고의 공급유형(미확정 공고 공개). 단지 정하기의 같은 주소 단지와 새 단지 등록이 쓴다. */
   rentalType?: string
+  /** 저장된 공급유형이 없는 공고에서 단지를 찾을 공급유형을 고른다. 있으면 단지 정하기 위에 보인다. */
+  onRentalType?: (rentalType: string) => void
+  /** 서버 단지 찾기가 실패했을 때 다시 찾는다. */
+  onRetryLookup?: () => void
+  /** 여러 단지를 등록하기 시작하고 끝날 때 알린다. */
+  onRegistering?: (registering: boolean) => void
   onSave?: (review: Review) => void
   saveDisabled?: boolean
   /** 검토 항목(data-review-id)으로 이동한다. 단지 정하기 안내가 쓴다. */
@@ -35,18 +45,20 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
   review: Review; workspace: JsonWorkspace; housing: HousingCandidates; complexes: ComplexLabels; filter: ReviewFilter; empty: string; onChange: (review: Review) => void; onEvidence: (evidence: Evidence, cell?: Cell) => void }) {
   const [noticesChoice, setNoticesOpen] = useState({ open: false, nonce: 0 })
   // 열려 있는 직접 더하기 칸. 단지 묶음 키면 그 단지에 주택형을, 'complex'면 새 단지를 더한다.
-  const [adding, setAdding] = useState<string | null>(null)
+  // 저장할 주택형이 하나도 없으면 할 일이 직접 더하는 것뿐이라 처음부터 연다.
+  const [adding, setAdding] = useState<string | null>(() => savesNoSupply(review, workspace) ? 'complex' : null)
   const pending = pendingItems(review, workspace), sheet = review.extraction.sheet
   const groups = complexGroups(review), small = review.rows.reduce((total, row) => total + Math.max(1, row.targets.length), 0) <= openAllUnder
   const waiting = (index: number) => rowPendingItems(pending, index).length > 0
   // 처음 펼친 주택형은 확인을 마쳐도 접지 않는다. 답하는 동안 줄이 사라지면 어디를 고쳤는지 놓친다.
-  const [ui, setUi] = useState(() => ({ toggled: Object.fromEntries(review.rows.map((_, index) => [index, small || waiting(index)])) as Record<number, boolean>, pop: null as TablePop, nonce: 0, reserve: false, converted: false }))
+  const [ui, setUi] = useState(() => ({ toggled: Object.fromEntries(review.rows.map((_, index) => [index, small || waiting(index)])) as Record<number, boolean>, pop: null as TablePop, popGroup: null as string | null, nonce: 0, reserve: false, converted: false }))
   // 이동 요청은 상태에 옮겨 적지 않고 그리는 순간에 반영한다. 페이지가 같은 렌더에서 그 항목을 찾아 화면을 옮기기 때문이다.
   const fresh = jump !== null && jump.nonce > ui.nonce, jumpRow = fresh ? rowOfReviewId(jump.id) : null
   const open = (row: number) => jumpRow === row || (ui.toggled[row] ?? (small || waiting(row)))
   const pop = fresh ? popOfJump(jump.id) : ui.pop
+  const popGroup = fresh ? groups.find(group => jumpRow !== null && group.indexes.includes(jumpRow))?.key ?? null : ui.popGroup
   type Ui = typeof ui
-  const commit = (change: (state: Ui) => Ui) => setUi(state => change(fresh ? { ...state, nonce: jump.nonce, pop, toggled: jumpRow === null ? state.toggled : { ...state.toggled, [jumpRow]: true } } : state))
+  const commit = (change: (state: Ui) => Ui) => setUi(state => change(fresh ? { ...state, nonce: jump.nonce, pop, popGroup, toggled: jumpRow === null ? state.toggled : { ...state.toggled, [jumpRow]: true } } : state))
   // 창이 바뀔 때마다(칸 창에서 분류 창으로 등) 그 창을 연 요소를 새로 기억하도록 창의 내용으로 효과를 다시 건다.
   const jumpNonce = jump?.nonce ?? 0, popId = pop === null ? null : JSON.stringify(pop)
   useEffect(() => {
@@ -120,8 +132,9 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
     </details>}
     {noTypes && !emptySupply && <p role="status" className={styles.hint}>이 PDF에서 읽은 주택형이 없어 지금 공급정보를 그대로 둡니다. 일정과 접수처만 적용할 수 있습니다.</p>}
     {emptySupply && <p role="alert" className={styles.warningNote}>저장할 주택형이 없습니다. PDF 공급표에서 단지·주택형·전용면적을 확인해 직접 추가하세요.</p>}
+    <SourceRowsPanel review={review} onChange={onChange} onEvidence={onEvidence} />
     {/* 여러 단지의 연결 상태와 저장 전에 정할 단지는 어느 필터에서도 숨기지 않는다. */}
-    <ComplexDecisions review={review} workspace={workspace} rentalType={rentalType} onChange={onChange}>
+    <ComplexDecisions review={review} workspace={workspace} rentalType={rentalType} onRentalType={onRentalType} onRetryLookup={onRetryLookup} onRegistering={onRegistering} onChange={onChange}>
       {adding === 'complex' ? <AddHousingTypeForm review={review} workspace={workspace} rentalType={rentalType || undefined} housing={housing} onAdd={next => { onChange(next); setAdding(null) }} onCancel={() => setAdding(null)} />
         : <div className={styles.typeEdits}><Button data-design-system className={styles.quietButton} onClick={() => setAdding('complex')}><AdminIcon name="plus" />{noTypes ? '단지와 주택형 직접 입력' : '단지 추가'}</Button></div>}
     </ComplexDecisions>
@@ -134,7 +147,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
       const complex = complexFor(review, kept[0]), saved = complex.housingComplexId === null ? null : complex.housingComplexName ?? complexes[complex.housingComplexId] ?? null
       const total = countTotal(review, kept, 'WINNER'), reserve = showReserve ? countTotal(review, kept, 'RESERVE') : null
       const foldable = rows.filter(row => review.rows[row].targets.filter(target => shownTarget(review, target)).length > 1), closed = foldable.some(row => !open(row))
-      return <section key={group.key} className={styles.stComplex} aria-label={`${group.name} 공급정보`}>
+      return <section key={group.key} className={styles.stComplex} data-lazy={groups.length > lazyOver && !(pop !== null && popGroup === group.key) || undefined} aria-label={`${group.name} 공급정보`}>
         <header><div><h3>{group.name}</h3>
           <p>{[complex.housingComplexId === null ? '단지를 아직 정하지 않았습니다' : saved && saved !== group.name ? `${saved}에 저장` : '', `주택형 ${kept.length}개`, `모집 합 ${total ?? '미확인'}`, ...showReserve ? [`예비 합 ${reserve ?? '없음'}`] : []].filter(Boolean).join(' · ')}</p></div>
           <div className={styles.actions}>
@@ -143,7 +156,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
             {foldable.length > 0 && <Button data-design-system className={styles.quietButton} onClick={() => commit(state => ({ ...state, pop: null, toggled: { ...state.toggled, ...Object.fromEntries(foldable.map(row => [row, closed])) } }))}>{closed ? '모두 펼치기' : '모두 접기'}</Button>}
           </div></header>
         <SupplyTable review={review} name={group.name} rows={rows} allRows={kept} pending={pending} open={open} pop={pop} showReserve={showReserve} showConverted={showConverted}
-          onToggle={row => commit(state => ({ ...state, pop: null, toggled: { ...state.toggled, [row]: !open(row) } }))} onPop={next => commit(state => ({ ...state, pop: next }))}
+          onToggle={row => commit(state => ({ ...state, pop: null, toggled: { ...state.toggled, [row]: !open(row) } }))} onPop={next => commit(state => ({ ...state, pop: next, popGroup: group.key }))}
           onOpenRows={touched => commit(state => ({ ...state, toggled: { ...state.toggled, ...Object.fromEntries(touched.map(row => [row, true])) } }))} onChange={onChange} onEvidence={onEvidence}
           onAddTargets={(row, targets) => { onChange(addTargets(review, workspace, row, targets)); commit(state => ({ ...state, toggled: { ...state.toggled, [row]: true } })) }}
           detail={(row): ReactNode => <SupplyTypeDetail key={complexFor(review, row).housingComplexId} onSave={onSave} saveDisabled={saveDisabled} review={review} index={row} workspace={workspace} housing={housing} complexes={complexes} filter={filter}
@@ -166,15 +179,19 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
  * 공급정보 탭 위에 고정되는 상태 줄. 확인할 곳이 몇 개 남았는지와 어느 주택형인지 알리고, 다음 확인할 칸으로 옮긴다.
  * 확인할 것이 없으면 그대로 반영된다는 것만 알린다.
  */
-export function SupplyStatus({ review, workspace, pending, onNext }: { review: Review; workspace: JsonWorkspace; pending: PendingItem[]; onNext: () => void }) {
+export function SupplyStatus({ review, workspace, jeonse, pending, onNext }: { review: Review; jeonse: boolean; workspace: JsonWorkspace; pending: PendingItem[]; onNext: () => void }) {
   const left = pending.filter(item => item.section === 'supply'), sheet = review.extraction.sheet
   const empty = (review.regrouped ?? []).filter(edit => edit.members.length > 0 && groupCount(edit.input) === null).length
   const edited = (review.regrouped?.length ?? 0) > 0 || (review.removedTypes?.length ?? 0) > 0 || (review.keepTypes?.length ?? 0) > 0 || (review.dropTypes?.length ?? 0) > 0 || review.rows.some(row => [...row.cells, ...row.targets.flatMap(target => target.cells)].some(cell => cell.edited)) || review.shared.some(entry => entry.cell.edited) || review.labels.some(entry => entry.cells.some(cell => cell.edited) || entry.groupsEdited)
   const noTypes = review.rows.every((_, index) => removedType(review, index))
-  const headline = noTypes ? (savesNoSupply(review, workspace) ? '공급정보 직접 입력 필요' : '지금 공급정보 유지') : left.length ? `확인할 것 ${left.length}개` : edited ? '직접 고친 값이 있습니다' : '확인할 것 없음'
-  const detail = noTypes ? '' : left.length ? (empty ? `빈 모집수 ${empty}개 포함` : '주황색 칸을 확인하세요.')
+  const complexes = new Set(left.filter(item => item.id.startsWith('row:')).map(item => pendingJumpTarget(item.id, review))).size, onlyComplexes = left.every(item => item.id.startsWith('row:'))
+  // 확인할 것을 모두 마쳐야 저장할 공급표를 만들 수 있다. 빈 값은 저장을 막지 않으므로 마친 뒤에 알린다.
+  const missing = useMemo(() => { try { return left.length || noTypes ? [] : missingSupply(assembledSheet(review, workspace), jeonse) } catch { return [] } }, [left.length, noTypes, review, workspace, jeonse])
+  const headline = noTypes ? (savesNoSupply(review, workspace) ? '공급정보 직접 입력 필요' : '지금 공급정보 유지') : left.length ? `확인할 것 ${left.length}개` : missing.length ? '빈 값이 있습니다' : edited ? '직접 고친 값이 있습니다' : '확인할 것 없음'
+  const detail = noTypes ? '' : left.length ? (empty ? `빈 모집수 ${empty}개 포함` : onlyComplexes ? `단지 ${complexes}곳을 정하세요.` : '주황색 칸을 확인하세요.')
+    : missing.length ? missing.join(' / ')
     : edited ? '수정한 값도 함께 반영합니다.' : `주택형 ${review.rows.length}줄 · 대상별 칸 ${sheet.cells.length}개`
-  return <div className={styles.supplyStatus} role="status" data-tone={left.length ? 'pending' : 'done'}>
+  return <div className={styles.supplyStatus} role="status" data-tone={left.length || missing.length ? 'pending' : 'done'}>
     <p><strong>{headline}</strong><span>{detail}</span></p>
     {left.length > 0 && <Button data-design-system className={styles.secondaryButton} onClick={onNext}>다음 확인할 칸</Button>}
   </div>

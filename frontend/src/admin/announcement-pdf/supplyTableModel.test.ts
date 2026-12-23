@@ -661,7 +661,7 @@ describe('지금 공급정보 주택형에 잇기', () => {
 
   it('이은 주택형에 수를 적은 뒤 짝 주택형을 이어도 함께 쓰던 수를 다시 더하지 않는다', () => {
     const first = setCount(link(['26A']), 0, 'winner', '6'), both = link(['26B'], first)
-    expect(() => assembledSheet(both, workspace)).toThrow(/26B\): 다른 주택형과 함께 쓰던 모집 12세대/)
+    expect(() => assembledSheet(both, workspace)).toThrow(/가람 26B: 다른 주택형과 함께 쓰던 모집 12세대/)
     const saved = setCount(both, 1, 'winner', '5')
     expect(amounts(assembledSheet(saved, workspace)).filter(item => item.cell === 4 || item.cell === 5).map(item => item.quotas)).toEqual([['WINNER 6 cell:4'], ['WINNER 5 cell:5']])
     expect(countTotal(saved, [0, 1], 'WINNER')).toBe(11)

@@ -155,7 +155,7 @@ it('보정 내용 적용을 누르면 서버 검증 뒤 확인 창에서 실행�
   expect(screen.getByRole('link', { name: /공개 공고 확인/ })).toHaveAttribute('href', '/announcements/29')
   expect(screen.getByRole('link', { name: '저장된 공급정보 확인' }).getAttribute('href')).toContain('section=relations')
   expect(screen.getByRole('link', { name: '출처·수정 이력 보기' }).getAttribute('href')).toContain('section=history')
-  expect(within(screen.getByRole('region', { name: '공고로 갱신한 주택타입' })).getAllByRole('listitem').map(item => item.textContent)).toEqual(['#10353 「26」 → 이름 26A · 공급면적 52.5㎡ · 세대수 120', '26: 관리자가 고친 세대수를 유지합니다.'])
+  expect(within(screen.getByRole('region', { name: '공고로 갱신한 주택타입' })).getAllByRole('listitem').map(item => item.textContent)).toEqual(['「26」 → 이름 26A · 공급면적 52.5㎡ · 세대수 120', '26: 관리자가 고친 세대수를 유지합니다.'])
 })
 it('확인 창과 적용 영향에 바뀌는 공급정보를 지금 값과 저장할 값으로 보이고, 비워지는 금액과 순서 변경도 알린다', async () => {
   const before = sampleSheet(), cell = before.cells[0]
@@ -249,6 +249,7 @@ it('미확정 공고는 임대·모집 유형을 고르고 보정을 적용하�
   fireEvent.click(screen.getByRole('button', { name: '보정 내용 적용' }))
   const dialog = await screen.findByRole('dialog', { name: '보정 내용을 적용하고 공고를 공개할까요?' })
   expect(dialog).toHaveTextContent('적용하면 곧바로 사용자 화면에 공개되고 신규 공고 알림이 나갑니다.')
+  expect(dialog).toHaveTextContent(/공급 유형: .+ · 모집 유형: .+/)
   expect(api.applyJsonUpdate).not.toHaveBeenCalled()
   fireEvent.click(within(dialog).getByRole('button', { name: '적용하고 공개' }))
 
@@ -299,11 +300,11 @@ it('미확정 공고는 공고문 주소로 단지를 찾은 뒤 검토를 열�
   const found = { sheetName: '익산한스빌', name: '익산한스빌', address: null, totalHouseholdCount: null, agencyComplex: null }
   management.requestManagementApi.mockImplementation(async (_path: string, _method: string, body: { rentalType?: string }) => ({ missingFromSheet: [], complexes: [body.rentalType === 'HAPPY_HOUSING'
     ? { ...found, outcome: 'CHOOSE', housingComplexId: null, housingComplexName: null, reason: '같은 주소의 단지가 여럿입니다.',
-      candidates: [{ housingComplexId: 41, name: '한스빌 1단지', roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: true }, { housingComplexId: 42, name: '한스빌 2단지', roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: true }] }
-    : { ...found, outcome: 'LINKED', housingComplexId: 3055, housingComplexName: '익산한스빌', reason: null, candidates: [{ housingComplexId: 3055, name: '익산한스빌', roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: true }] }] }))
+      candidates: [{ housingComplexId: 41, name: '한스빌 1단지', roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: true, sameName: false }, { housingComplexId: 42, name: '한스빌 2단지', roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: true, sameName: false }] }
+    : { ...found, outcome: 'LINKED', housingComplexId: 3055, housingComplexName: '익산한스빌', reason: null, candidates: [{ housingComplexId: 3055, name: '익산한스빌', roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: true, sameName: false }] }] }))
   await open()
   expect(management.requestManagementApi).toHaveBeenCalledExactlyOnceWith('/api/admin/announcements/29/supply-corrections/complex-resolutions', 'POST',
-    { overviews: [], sheetComplexNames: ['익산한스빌'] }, undefined)
+    { rentalType: 'NATIONAL_RENTAL', overviews: [], sheetComplexNames: ['익산한스빌'] }, undefined)
   const group = await screen.findByRole('group', { name: 'PDF 단지 익산한스빌' })
   expect(within(group).getByText('익산한스빌', { selector: 'p' })).toBeVisible()
   expect(within(group).getByText('자동 연결')).toBeVisible()
@@ -838,7 +839,7 @@ it('저장된 초안이 있으면 바로 적용하지 않고, 공고가 바뀐 �
   await waitFor(() => expect(draftApi.deleteCorrectionDraft).toHaveBeenCalledWith('29', expect.any(Number)))
 })
 
-it('임시저장본을 복원하지 않고 새로 검토해 적용하면 적용 결과에는 그 임시저장본 복원 안내를 남기지 않고, 고르지 않은 임시저장본은 지우지 않는다', async () => {
+it('임시저장본을 복원하지 않고 새로 검토해 적용하면 고르지 않은 임시저장본도 지워 다시 권하지 않는다', async () => {
   draftApi.loadCorrectionDraft.mockResolvedValue(storedDraft({ revision: 7 }))
   renderPage()
   expect(await screen.findByRole('region', { name: '임시저장한 작업' })).toBeVisible()
@@ -847,7 +848,7 @@ it('임시저장본을 복원하지 않고 새로 검토해 적용하면 적용 
   await applyCorrection()
   await screen.findByRole('heading', { name: '공고 보정을 적용했습니다.' })
   expect(screen.queryByRole('region', { name: '임시저장한 작업' })).not.toBeInTheDocument()
-  expect(draftApi.deleteCorrectionDraft).not.toHaveBeenCalledWith('29', 7)
+  await waitFor(() => expect(draftApi.deleteCorrectionDraft).toHaveBeenCalledWith('29', 7))
 })
 
 it('돌아와 이어 기다리는 중에 임시저장본을 복원하면 기다리기를 멈춰 늦게 온 추출 결과가 복원한 초안을 덮지 않는다', async () => {
@@ -920,10 +921,11 @@ it('저장된 초안을 폐기하면 그 revision으로 지우고 새 작업을 
   expect(draftApi.saveCorrectionDraft.mock.calls[0][1].expectedRevision).toBeNull()
 })
 
-it('같은 보정 요청을 다시 보내 409(ADMIN_DATA_CONFLICT)를 받으면 최신값을 조회해 이미 반영됐는지 알린다', async () => {
+it.each([['같은 요청을 다시 보내 409(ADMIN_DATA_CONFLICT)를 받으면', false], ['저장 응답을 잃은 뒤 최신값을 비교하면', true]])('%s 이미 반영됐는지 알리고 임시저장을 지운다', async (_, lost) => {
+  draftApi.loadCorrectionDraft.mockResolvedValue(storedDraft({ revision: 7 }))
   await open()
   let sent: JsonUpdateInput | undefined
-  api.applyJsonUpdate.mockImplementationOnce(async (_id: string, input: JsonUpdateInput) => { sent = input; throw new ManagementError('이미 처리한 요청입니다.', 409, {}, 'ADMIN_DATA_CONFLICT') })
+  api.applyJsonUpdate.mockImplementationOnce(async (_id: string, input: JsonUpdateInput) => { sent = input; throw lost ? new TypeError('network') : new ManagementError('이미 처리한 요청입니다.', 409, {}, 'ADMIN_DATA_CONFLICT') })
   // 최신값에 공급표·기본정보·일정이 모두 이 요청대로 들어 있다.
   api.loadJsonWorkspace.mockImplementation(async () => {
     const data = structuredClone(workspace.detail.data) as Record<string, unknown>
@@ -935,9 +937,14 @@ it('같은 보정 요청을 다시 보내 409(ADMIN_DATA_CONFLICT)를 받으면 
     return { ...workspace, detail: { ...workspace.detail, data }, events, supply: { ...workspace.supply, sheet: sent!.correction.sheet as unknown as SupplySheet } }
   })
   await applyCorrection()
+  if (lost) fireEvent.click(await screen.findByRole('button', { name: '입력을 유지하고 최신값 비교' }))
   expect(await screen.findByRole('heading', { name: '공고 보정을 적용했습니다.' })).toBeVisible()
   expect(screen.getByText('이 보정은 이미 반영돼 있습니다. 같은 요청을 다시 저장하지 않았습니다.')).toBeVisible()
   expect(api.applyJsonUpdate).toHaveBeenCalledOnce()
+  expect(draftApi.deleteCorrectionDraft).toHaveBeenCalled()
+  const saves = draftApi.saveCorrectionDraft.mock.calls.length
+  await new Promise(resolve => setTimeout(resolve, 1700))
+  expect(draftApi.saveCorrectionDraft).toHaveBeenCalledTimes(saves)
 })
 
 it('409(ADMIN_DATA_CONFLICT) 뒤 공급표는 같아도 고른 기본정보·일정이 최신값에 없으면 반영됐다고 하지 않는다', async () => {
@@ -1040,7 +1047,9 @@ it('검토 탭은 공급정보·일정·접수처와 신청자격 초안만 두�
   expect(['첨단H-1BL', '첨단H-2BL', '첨단H-3BL'].map(name => within(screen.getByRole('region', { name: `${name} 공급정보` })).getAllByRole('rowheader').length)).toEqual([1, 2, 4])
   // 미해결 이동은 첫 확인 항목으로 가고, 그 행은 단지를 아직 정하지 않았으므로 단지 정하기로 간다(상태 배지와 같은 규칙).
   fireEvent.click(screen.getByRole('button', { name: /^미해결 \d+개/ }))
-  expect(document.activeElement).toHaveAttribute('data-review-id', 'complex')
+  expect(document.activeElement).toHaveAttribute('data-review-id', 'complex:첨단H-1BL')
+  fireEvent.click(screen.getByRole('button', { name: /^미해결 \d+개/ }))
+  expect(document.activeElement).not.toHaveAttribute('data-review-id', 'complex:첨단H-1BL')
   fireEvent.keyDown(screen.getByRole('tab', { name: /^공급정보/ }), { key: 'ArrowRight' })
   expect(screen.getByRole('tab', { name: /^일정/ })).toHaveAttribute('aria-selected', 'true')
   expect(screen.queryByRole('button', { name: '다음 확인할 칸' })).not.toBeInTheDocument()
@@ -1060,7 +1069,7 @@ it('단지를 정하지 않은 주택형 칸은 저장하려면 단지를 정해
   fireEvent.click(screen.getByRole('button', { name: /^미해결 \d+개/ }))
   // 단지 정하기는 확인 필요 필터에서도 보이므로 필터를 끄지 않는다.
   expect(within(screen.getByRole('group', { name: '검토 항목 필터' })).getByRole('button', { name: /^확인 필요/ })).toHaveAttribute('aria-pressed', 'true')
-  expect(document.activeElement).toHaveAttribute('data-review-id', 'complex')
+  expect(document.activeElement).toHaveAttribute('data-review-id', 'complex:첨단H-1BL')
 })
 
 it('확인 필요 필터에서 다음 확인할 칸은 확인할 칸을 차례로 빠짐없이 옮겨 가고, 공급정보의 확인이 끝나면 다음 탭으로 간다', async () => {
@@ -1072,14 +1081,22 @@ it('확인 필요 필터에서 다음 확인할 칸은 확인할 칸을 차례�
   // 확인할 칸이 든 주택형만 남는다.
   expect(screen.getAllByRole('rowheader').map(header => header.querySelector('strong')?.textContent)).toEqual(['39(창업인)', '16(대학생,청년)'])
   expect(screen.getByRole('status')).toHaveTextContent('확인할 것 4개')
-  const next = () => { fireEvent.click(screen.getByRole('button', { name: '다음 확인할 칸' })); return document.activeElement?.getAttribute('data-review-id') }
+  // 공급표에서는 줄이 아니라 그 줄에서 답이 남은 칸에 초점이 간다.
+  const at = () => {
+    const active = document.activeElement
+    if (!active?.matches('td [data-pending]')) return active?.getAttribute('data-review-id')
+    return active.closest('tr')?.querySelector('[data-review-id^="target:"]')?.getAttribute('data-review-id')
+  }
+  const next = () => { fireEvent.click(screen.getByRole('button', { name: '다음 확인할 칸' })); return at() }
   expect([next(), next(), next(), next()]).toEqual(['target:0:1', 'target:0:2', 'target:3:1', 'target:3:2'])
   expect(next()).toBe('schedule:3')
   expect(screen.getByRole('heading', { name: '일정' })).toBeVisible()
   // 마지막 확인 다음에는 처음 확인으로 돌아가 공급정보 탭을 다시 연다.
   fireEvent.click(screen.getByRole('button', { name: /^미해결 \d+개/ }))
-  expect(document.activeElement?.getAttribute('data-review-id')).toBe('target:0:1')
+  expect(document.activeElement).toHaveAttribute('data-pending')
+  expect(at()).toBe('target:0:1')
   expect(next()).toBe('target:0:2')
+  expect(document.activeElement).toHaveAttribute('data-pending')
 })
 
 it('표의 칸에 포커스하면 PDF가 그 칸의 근거 쪽으로 옮겨 강조한다', async () => {
@@ -1090,14 +1107,38 @@ it('표의 칸에 포커스하면 PDF가 그 칸의 근거 쪽으로 옮겨 강�
   expect(await screen.findByText(/^PDF \d+쪽 · 강조 (?!없음)/)).toBeVisible()
 })
 
+it('단지 찾기가 실패하면 단지 정하기에 알리고, 다시 찾으면 찾은 단지로 연결한다', async () => {
+  const base = unconfirmedWorkspace()
+  api.loadJsonWorkspace.mockResolvedValue({ ...base, supply: { ...base.supply, sheet: { housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] } } })
+  management.requestManagementApi.mockRejectedValueOnce(new ManagementError('입력값을 확인하세요.', 400, {}, 'VALIDATION_FAILED'))
+  await open()
+  const failed = await screen.findByRole('group', { name: '단지 찾기 실패' })
+  management.requestManagementApi.mockResolvedValue({ missingFromSheet: [], complexes: [{ sheetName: '익산한스빌', name: '익산한스빌', address: null, totalHouseholdCount: null, agencyComplex: null, outcome: 'LINKED', housingComplexId: 3055, housingComplexName: '익산한스빌', reason: null,
+    candidates: [{ housingComplexId: 3055, name: '익산한스빌', roadAddress: null, supplyType: null, totalHouseholdCount: null, renamable: true, sameName: false }] }] })
+  fireEvent.click(within(failed).getByRole('button', { name: '다시 찾기' }))
+  expect(await within(screen.getByRole('group', { name: 'PDF 단지 익산한스빌' })).findByText('자동 연결')).toBeVisible()
+  expect(screen.queryByRole('group', { name: '단지 찾기 실패' })).not.toBeInTheDocument()
+})
+
+it('제목으로 분명한 공급·모집 유형은 미리 고르고 제목으로 골랐다고 밝히며, 다르게 고르면 그 값을 쓴다', async () => {
+  const initial = unconfirmedWorkspace()
+  api.loadJsonWorkspace.mockResolvedValue({ ...initial, detail: { ...initial.detail, data: { ...initial.detail.data, name: '익산한스빌 국민임대주택 예비입주자 모집' } } })
+  await open()
+  const recruitment = screen.getByLabelText<HTMLSelectElement>('모집 유형')
+  expect(within(screen.getByRole('region', { name: '공개 전 확인' })).getByLabelText('공급 유형')).toHaveValue('NATIONAL_RENTAL')
+  expect([recruitment.value, recruitment.selectedOptions[0].text]).toEqual(['WAITLIST', expect.stringMatching(/제목 기준/)])
+  fireEvent.change(recruitment, { target: { value: 'NEW' } })
+  expect([recruitment.value, recruitment.selectedOptions[0].text]).toEqual(['NEW', expect.not.stringMatching(/제목 기준/)])
+})
 it('미확정 공고의 필수값 누락은 미해결로 표시하고 해당 칸으로 안내해 서버에 보내지 않는다', async () => {
   const initial = unconfirmedWorkspace()
-  const empty = { ...initial, detail: { ...initial.detail, data: { ...initial.detail.data, applicationStartDate: null, applicationEndDate: null, winnerAnnouncementDate: null } } }
+  // 제목으로도 공급유형과 모집 유형을 알 수 없는 공고다.
+  const empty = { ...initial, detail: { ...initial.detail, data: { ...initial.detail.data, name: '입주자 모집 공고', applicationStartDate: null, applicationEndDate: null, winnerAnnouncementDate: null } } }
   api.loadJsonWorkspace.mockResolvedValue(empty)
   const sample = fixtures.hansville.extraction
   const missing = { ...sample, data: { ...sample.data, announcement: { ...sample.data.announcement, applicationStartDate: null, applicationEndDate: null, winnerAnnouncementDate: null } } }
   await open(JSON.stringify(missing))
-  expect(screen.getByLabelText('공급 유형')).toHaveAttribute('aria-invalid', 'true')
+  expect(within(screen.getByRole('region', { name: '공개 전 확인' })).getByLabelText('공급 유형')).toHaveAttribute('aria-invalid', 'true')
   expect(screen.getByLabelText('모집 유형')).toHaveAttribute('aria-invalid', 'true')
   expect(screen.queryByText('확인 필요 없음')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '보정 내용 적용' }))
@@ -1136,6 +1177,18 @@ it('기존 초안을 선택하기 전의 주택형 저장 요청이 폐기 후 �
   expect(draftApi.saveCorrectionDraft).not.toHaveBeenCalled()
 })
 
+it('임시저장본을 복원할지 정하지 않은 동안에는 임시저장이 멈춘 이유를 알리고, 주택형 값은 고칠 수 있다', async () => {
+  draftApi.loadCorrectionDraft.mockResolvedValue(storedDraft({ revision: 7 }))
+  await open()
+  expect(screen.getByLabelText('검토 진행')).toHaveTextContent('임시저장 안 됨 · 위 임시저장본을 복원하거나 폐기하세요')
+  openTypeValues(1)
+  const detail = within(screen.getByRole('region', { name: '주택형 1 값' }))
+  fireEvent.click(detail.getByRole('button', { name: /주택형명 수정$/ }))
+  fireEvent.change(detail.getByLabelText('주택형명'), { target: { value: '26Z' } })
+  fireEvent.click(detail.getByRole('button', { name: '저장' }))
+  expect(await screen.findByRole('rowheader', { name: /26Z/ })).toBeVisible()
+  expect(draftApi.saveCorrectionDraft).not.toHaveBeenCalled()
+})
 it('임시저장 중에는 주택형 저장도 막고 저장이 끝나면 다시 허용한다', async () => {
   let finish!: () => void
   draftApi.saveCorrectionDraft.mockImplementationOnce(() => new Promise(resolve => {
@@ -1157,13 +1210,12 @@ it('임시저장 중에는 주택형 저장도 막고 저장이 끝나면 다시
   await waitFor(() => expect(save).toBeEnabled())
 })
 
-it('공급표가 비고 지금 공급정보도 없으면 적용을 막고 직접 입력으로 연결한다', async () => {
+it('공급표가 비고 지금 공급정보도 없으면 적용을 막고 직접 입력을 바로 연다', async () => {
   api.loadJsonWorkspace.mockResolvedValue({ ...workspace, supply: { ...workspace.supply, sheet: { housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] } } })
   const data = structuredClone(fixtures.hansville.extraction)
   for (const rows of Object.values(data.data.supplySheet)) if (Array.isArray(rows)) rows.splice(0)
   await open(JSON.stringify(data))
   expect(screen.getByRole('button', { name: '보정 내용 적용' })).toBeDisabled()
-  fireEvent.click(screen.getByRole('button', { name: '단지와 주택형 직접 입력' }))
   expect(screen.getByRole('group', { name: '단지 추가' })).toBeVisible()
   expect(api.applyJsonUpdate).not.toHaveBeenCalled()
 })
@@ -1183,6 +1235,7 @@ it('신청자격 추출이 있으면 대조 전에는 저장하지 않고 요건
   await open(JSON.stringify({ ...source, data: { ...source.data, eligibility: {
     common: { requirements: [{ kind: 'OTHER', asWritten: '납입인정 6회 이상' }] } } },
     evidence: [...source.evidence, { path: 'eligibility.common.requirements[0]', page: 3, quote: '납입인정 6회 이상' }] }))
+  expect(screen.getByRole('tab', { name: '신청자격 · 확인 1' })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: '보정 내용 적용' }))
   const originals = within(await screen.findByRole('region', { name: '신청자격 원문 대조' }))
   expect(api.applyJsonUpdate).not.toHaveBeenCalled()
@@ -1192,6 +1245,7 @@ it('신청자격 추출이 있으면 대조 전에는 저장하지 않고 요건
   expect(screen.getByText(/PDF 3쪽 · 강조/)).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: '검토표 보기' }))
   fireEvent.click(originals.getByRole('checkbox'))
+  expect(screen.getByRole('tab', { name: '신청자격' })).toBeVisible()
   await applyCorrection()
   expect(await screen.findByText('신청자격을 사용자 화면에 반영했습니다.')).toBeVisible()
 })
@@ -1222,7 +1276,7 @@ it('운영자가 유지한 전용면적과 연결할 타입의 면적을 비교�
   await open()
   fireEvent.click(screen.getByRole('button', { name: '보정 내용 적용' }))
   const dialog = await screen.findByRole('dialog', { name: /전용면적이 다른/ })
-  expect(dialog).toHaveTextContent('전용 26.3㎡ → 단지 26A 전용 26.5195㎡')
+  expect(within(dialog).getAllByRole('row').slice(1).map(row => [...row.children].map(cell => cell.textContent).slice(1))).toEqual([['26.3㎡', '26A · 26.5195㎡', '0.2195㎡']])
   expect(api.applyJsonUpdate).not.toHaveBeenCalled()
 })
 

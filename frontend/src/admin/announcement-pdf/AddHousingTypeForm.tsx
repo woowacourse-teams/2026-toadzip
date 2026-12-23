@@ -22,7 +22,6 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
   /** 더할 주택형들. 지금 공급정보 주택형을 여럿 고르면 한 번에 더한다. */
   onAdd: (next: Review) => void; onCancel: () => void }) {
   const askComplex = complexName === undefined
-  const [values, setValues] = useState({ complex: '', name: '', area: '', targetName: '' })
   const [chosenTargets, setChosenTargets] = useState(() => initialTargets(review))
   const [picked, setPicked] = useState<string[]>([])
   const [typeIds, setTypeIds] = useState<number[]>([])
@@ -38,6 +37,8 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
   const used = new Set(review.extraction.sheet.housingTypes.map(type => complexKey(type.complexName)))
   const suggestions = askComplex ? [...new Set([...review.extraction.complexes.map(item => item.name), ...workspace.supply.announcementComplexes.map(item => item.name)]
     .map(name => name.trim()))].filter(name => name && !used.has(name)) : []
+  // 후보가 하나뿐이면 그 단지를 더하려는 것이므로 채워 둔다.
+  const [values, setValues] = useState({ complex: suggestions.length === 1 ? suggestions[0] : '', name: '', area: '', targetName: '' })
   const key = askComplex && !used.has(values.complex.trim()) ? values.complex.trim() : ''
   const lookup = useAddedComplex(review, workspace, key, rentalType)
   const busy = lookup.creating || lookup.linking

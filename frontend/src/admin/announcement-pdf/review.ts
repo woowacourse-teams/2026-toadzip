@@ -158,6 +158,8 @@ function cells(extraction: Extraction, prefix: string, specs: FieldSpec[], sourc
       && !value.split('·').every(part => quotes.some(quote => quote.includes(typeCore(part))))
     // 면적만 적힌 표기(26.34)는 공고문이 그렇게 적었는지, 모델이 면적을 형명 자리에 넣었는지 사람이 대조해 고른다.
     if (['changed', 'new'].includes(state) && (!evidence || moreDetailed || foreign || unquoted || informational || areaOnly)) state = 'confirm'
+    // 추출이 읽지 못했다고 알린 모집수·전용면적은 비워 둔 채 지나가도 알 수 없어 확인할 칸으로 묻는다. 빈 금액은 저장 전에 따로 알린다(missingSupply).
+    if (state === 'unresolved' && missing && askedWhenUnread.has(field)) state = 'confirm'
     const note = (kind === 'housingType' && value === null ? previous === null ? autoTypeNote : keepTypeNote : undefined) ?? (informational ? `참고: ${informational.reason}` : undefined) ?? unused?.reason ?? (areaOnly && state === 'confirm' ? areaOnlyNote : undefined)
       ?? (foreign && ['confirm'].includes(state) ? `한자·외국 문자(${foreign})가 섞여 있습니다. 원문과 대조해 직접 수정하세요.` : undefined) ?? missing?.reason ?? (value === null && state === 'unresolved' && previous === null && blankFields.has(field) ? absentNote : moreDetailed ? '현재값이 더 자세합니다.' : !evidence ? '이 항목의 PDF 근거를 직접 확인하세요.' : unquoted && state === 'confirm' ? `PDF 발췌문에 ‘${String(value)}’ 표기가 없습니다. 공급표와 비교해 이름을 선택하세요.` : '')
     const selected = state === 'changed' || state === 'new'
@@ -168,12 +170,16 @@ function cells(extraction: Extraction, prefix: string, specs: FieldSpec[], sourc
 export function extractedBlockReason(cell: Cell) {
   if (cell.locked || cell.kind === 'housingType') return ''
   if (cell.extracted.state === 'invalid') return '형식이 올바르지 않습니다. 원문과 대조해 직접 입력하세요.'
-  if (cell.extracted.state !== 'unresolved' || cell.extracted.note === absentNote) return ''
+  // 읽지 못해 확인할 칸으로 묻는 빈 값(askedWhenUnread)은 상태가 확인 필요다.
+  const unread = cell.extracted.state === 'unresolved' || cell.extracted.state === 'confirm' && cell.extracted.value == null
+  if (!unread || cell.extracted.note === absentNote) return ''
   return cell.extracted.value == null ? 'PDF에서 값을 읽지 못했습니다.' : '근거 인용이 없어 원문 위치를 확인할 수 없습니다.'
 }
 export function editCell(cell: Cell, input: string): Cell {
   const value = input === '' ? null : cell.kind === 'area' || cell.kind === 'count' || cell.kind === 'housingType' ? Number(input) : cell.kind === 'datetime' ? fullDateTime(input) : input
   const state = value === null && cell.kind !== 'housingType' ? 'unresolved' : !validCellValue(cell.kind, value) ? 'invalid' : JSON.stringify(value) === JSON.stringify(cell.before) ? 'same' : cell.before === null ? 'new' : 'changed'
+  // 신청 조건은 없는 대상이 많아 지운 칸도 고친 값이다.
+  if (cell.field === 'applicationCondition' && !input.trim()) return { ...cell, input, manualInput: input, value: '', state: cell.before ? 'changed' : 'same', mode: 'manual', selected: Boolean(cell.before), edited: true, reviewed: true, note: '' }
   return { ...cell, input, manualInput: input, value, state, mode: 'manual', selected: state === 'changed' || state === 'new', edited: true, reviewed: true, note: '' }
 }
 export function chooseCellValue(cell: Cell, mode: ValueMode): Cell {
@@ -196,6 +202,8 @@ const protectedNote = '관리자가 직접 고친 값입니다. 기본은 지금
 const noConditionNote = '공고문에 이 대상의 신청 조건이 없습니다.'
 /** 공고문에 없을 수 있고 비워도 저장되는 칸. 추출이 읽다 실패했다고 알리지 않았고 지금 값도 없으면 비워 둔 채 저장한다고 알린다. */
 const blankFields = new Set(['convertedDeposit', 'expectedMoveInMonth'])
+/** 추출이 읽지 못했으면 운영자가 값을 적거나 비워 두기로 정해야 하는 항목 */
+const askedWhenUnread = new Set(['winner', 'exclusiveArea'])
 const absentNote = '공고문에서 찾지 못한 값입니다. 공고문에 없는 항목이면 비워 두면 됩니다.'
 export const areaOnlyNote = '면적만 적힌 표기입니다. 공고문의 주택형 표기가 이 값이면 PDF 추출값을, 다르면 직접 입력을 고르세요.'
 const addedEveryoneNote = '대상 구분이 없는 칸을 묶는 대상이라 공고문 근거가 없습니다.'
@@ -209,9 +217,17 @@ function notApplicable(cell: Cell, note: string): Cell {
 /** PDF 공급표의 키. 화면 안에서만 쓰고 저장할 때 지금 공급표 키나 새 키로 바꾼다. */
 const pdfKey = { type: (at: number) => `pdf:t${at}`, target: (at: number) => `pdf:g${at}`, cell: (at: number) => `pdf:c${at}`, quota: (at: number) => `pdf:q${at}`, lease: (at: number) => `pdf:l${at}` }
 const pdfIndex = (key: string) => Number(key.slice(5))
-/** 추출 공급표를 공급표 모양으로 바꿔 공급표 계산(주택형 모집수·함께 쓰는 수·임대조건)을 그대로 쓴다. */
+const pdfSheets = new WeakMap<Extraction['sheet'], SupplySheet>()
+/**
+ * 추출 공급표를 공급표 모양으로 바꿔 공급표 계산(주택형 모집수·함께 쓰는 수·임대조건)을 그대로 쓴다. 단지가 백 곳이 넘는 공고에서 칸마다
+ * 다시 만들면 화면이 멈추므로, 추출 공급표가 같으면(고칠 때마다 새 객체다) 한 번 만든 것을 함께 쓴다. 돌려받은 표는 고치지 않는다.
+ */
 export function pdfSheet(extraction: Pick<Extraction, 'sheet'>): SupplySheet {
-  const { housingTypes, targets, cells, quotas, leaseTerms } = extraction.sheet
+  const made = pdfSheets.get(extraction.sheet) ?? toPdfSheet(extraction.sheet)
+  pdfSheets.set(extraction.sheet, made)
+  return made
+}
+function toPdfSheet({ housingTypes, targets, cells, quotas, leaseTerms }: Extraction['sheet']): SupplySheet {
   return {
     housingTypes: housingTypes.map((type, at) => ({ key: pdfKey.type(at), id: null, announcementComplexId: null, complexName: type.complexName ?? '', housingComplexId: null, housingComplexName: null,
       housingTypeId: null, newHousingType: null, name: type.name ?? '', exclusiveArea: type.exclusiveArea, supplyArea: type.supplyArea, expectedMoveInMonth: type.expectedMoveInMonth,
@@ -439,7 +455,13 @@ function typeCountQuota(extraction: Pick<Extraction, 'sheet'>, pdf: SupplySheet,
   return quota.kind === 'WINNER' && types.size === 1 && wholeTypeQuota(pdf, [...types][0]!) === quota
 }
 /** PDF 묶음 quota가 주택형 모집수(한 주택형의 모든 칸이 함께 쓰는 모집 수)인지. 표가 그 묶음의 수를 주택형 모집수 칸에서 읽는다. */
-export function isTypeCountQuota(review: Pick<Review, 'extraction'>, quota: number) { return typeCountQuota(review.extraction, pdfSheet(review.extraction), quota) }
+export function isTypeCountQuota(review: Pick<Review, 'extraction'>, quota: number) {
+  const sheet = review.extraction.sheet
+  let found = typeCountQuotas.get(sheet)
+  if (!found) typeCountQuotas.set(sheet, found = new Set(sheet.quotas.flatMap((_, at) => typeCountQuota(review.extraction, pdfSheet(review.extraction), at) ? [at] : [])))
+  return found.has(quota)
+}
+const typeCountQuotas = new WeakMap<Extraction['sheet'], Set<number>>()
 /** 칸 여럿이 함께 쓰는 수. 지금 공급표에 같은 칸들이 함께 쓰는 같은 종류의 수가 있으면 그 값과 비교한다. */
 function sharedReviews(extraction: Extraction, workspace: JsonWorkspace, rows: RowReview[]): SharedReview[] {
   const pdf = pdfSheet(extraction), sheet = workspace.supply.sheet
@@ -1001,9 +1023,11 @@ export function complexGroups(review: Pick<Review, 'extraction'> & Partial<Pick<
   })
   return groups
 }
-/** 확인 항목으로 옮길 곳. 단지 정하기 확인(row:i)은 단지 정하기로 옮긴다. 상태 배지와 하단 미해결 이동이 같이 쓴다. */
-export function pendingJumpTarget(id: string) { return id.startsWith('row:') ? 'complex' : id }
+/** 확인 항목으로 옮길 곳. 단지 정하기 확인(row:i)은 단지 정하기의 그 단지 줄로 옮긴다. */
+export function pendingJumpTarget(id: string, review: Pick<Review, 'extraction'>) { return id.startsWith('row:') ? `complex:${complexKey(review.extraction.sheet.housingTypes[Number(id.slice(4))].complexName)}` : id }
 /** 화면에 보이는 순서(공급정보 단지 묶음 → 일정 → 접수처·기본정보)로 남은 확인 항목을 돌려준다. */
+/** 주택형 이름이 비어 저장할 수 없는 칸. 적용을 눌러야 하나씩 드러나지 않게 처음부터 확인할 것으로 센다. */
+export function blankName(cell: Cell) { const name = savedValue(cell); return cell.field === 'name' && !cell.locked && (typeof name !== 'string' || !name.trim()) }
 export function pendingItems(review: Review, workspace?: JsonWorkspace, release?: ReleaseChoice): PendingItem[] {
   const items: PendingItem[] = []
   complexGroups(review).flatMap(group => group.indexes).forEach(index => {
@@ -1011,7 +1035,7 @@ export function pendingItems(review: Review, workspace?: JsonWorkspace, release?
     if (!row || removedType(review, index)) return
     // 편집 영역 순서(단지 → 값 비교 → 공급대상 칸 → 함께 쓰는 수 → 단지 화면 가격)를 따른다.
     if (needsComplex(review, index)) items.push({ id: `row:${index}`, section: 'supply' })
-    row.cells.filter(cell => pendingCell(cell) && !(cell.field === 'count' && typeCountFromGroups(review, index))).forEach(cell => items.push({ id: `cell:${cell.path}`, section: 'supply' }))
+    row.cells.filter(cell => (pendingCell(cell) || blankName(cell)) && !(cell.field === 'count' && typeCountFromGroups(review, index))).forEach(cell => items.push({ id: `cell:${cell.path}`, section: 'supply' }))
     row.targets.forEach((target, at) => { if (shownTarget(review, target) && pendingTarget(review, target)) items.push({ id: `target:${index}:${at}`, section: 'supply' }) })
     review.shared.forEach(entry => { if (sharedRow(review, entry) === index && pendingShared(review, entry) && !regroupedQuota(review, entry.quota)) items.push({ id: `shared:${index}:${entry.quota}`, section: 'supply' }) })
     if (pendingPrice(review, index)) items.push({ id: `price:${index}`, section: 'supply' })
@@ -1164,8 +1188,11 @@ export function applicableCells(review: Review) {
   return [...review.metadata, ...receptionCells(review.reception), ...review.rows.flatMap(row => [...row.cells, ...row.targets.filter(target => shownTarget(review, target)).flatMap(target => target.cells)]),
     ...review.labels.filter(entry => targetUsers(review, entry.target).some(cell => shownTarget(review, { cell }))).flatMap(entry => entry.cells), ...review.shared.map(entry => entry.cell), ...review.schedules.filter(schedule => schedule.include).flatMap(schedule => schedule.cells)]
 }
-/** 운영자에게 보일 PDF 주택형 이름. 1부터 센 번호와 공고문 주택형 표기다. */
-export function rowName(review: Pick<Review, 'extraction'>, index: number) { return `주택형 ${index + 1}(${review.extraction.sheet.housingTypes[index]?.name ?? '표기 미확인'})` }
+/** 알림에서 주택형을 부르는 이름. 화면에 없는 순번 대신 표에 보이는 단지와 주택형 이름으로 부른다. */
+export function rowName(review: Pick<Review, 'extraction' | 'rows'>, index: number) {
+  const type = review.extraction.sheet.housingTypes[index], cell = review.rows[index]?.cells.find(item => item.field === 'name')
+  return [complexKey(type?.complexName), String((cell && savedValue(cell)) || type?.name || '이름 없는 주택형')].filter(Boolean).join(' ')
+}
 
 /** 새로 만들 단지 주택타입 이름. 한 면적에 주택타입이 여럿이면 첫 표기를 쓰고 끝의 신청자 표기( )·[ ]는 뗀다(서버 newTypeName과 같은 규칙). */
 const createdTypeName = (name: string) => withoutApplicant(name.split('·')[0])
@@ -1300,6 +1327,7 @@ function housingTypeValue(review: Review, index: number, rowKey: string): Housin
 
 /** 저장할 값. 직접 입력이 형식에 맞지 않거나, 고른 PDF 값이 미확인이면 막는다. */
 function savedCell(cell: Cell, reviewId: string) {
+  if (cell.field === 'applicationCondition' && cell.mode === 'manual' && cell.value === '') return ''
   if (!cell.locked && cell.mode === 'manual' && !validCellValue(cell.kind, cell.value)) throw new ReviewError(`${cell.label}의 직접 입력값을 확인하거나 기존 값 사용을 선택하세요.`, reviewId)
   if (cell.selected && !cell.locked && (!validCellValue(cell.kind, cell.value) || ['notApplicable', 'unresolved'].includes(cell.state))) throw new ReviewError(`${cell.label}의 값과 근거를 확인하세요.`, reviewId)
   return savedValue(cell)
@@ -1343,7 +1371,7 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
     const labelCell = entry.cells.find(cell => cell.field === 'label')!, conditionCell = entry.cells.find(cell => cell.field === 'applicationCondition')!
     const rawLabel = savedCell(labelCell, reviewId), rawCondition = savedCell(conditionCell, reviewId)
     const label = typeof rawLabel === 'string' ? canonicalTarget(rawLabel) : '', condition = typeof rawCondition === 'string' ? rawCondition.trim() : ''
-    if (!label) throw new ReviewError(`공급대상 ${entry.target + 1}: 공급대상 이름을 입력하세요.`, reviewId)
+    if (!label) throw new ReviewError(`${rowName(review, Number(reviewId.split(':')[1]))}: 공급대상 이름을 입력하세요.`, reviewId)
     const value = { label, applicationCondition: condition }
     const merged = targets.findIndex(item => sameTarget(item, value))
     if (merged >= 0) {
@@ -1363,7 +1391,7 @@ export function assembledSheet(review: Review, workspace: JsonWorkspace): Supply
     if (complex.housingComplexId === null) throw new ReviewError(`${rowName(review, index)}의 단지를 단지 정하기에서 정하세요.`, `row:${index}`)
     const value = (field: string) => savedCell(row.cells.find(cell => cell.field === field)!, `${base}.${field}`)
     const name = value('name')
-    if (typeof name !== 'string' || !name.trim()) throw new ReviewError(`${rowName(review, index)}: 주택형 표기를 입력하세요.`, `${base}.name`)
+    if (typeof name !== 'string' || !name.trim()) throw new ReviewError(`${rowName(review, index)}: 주택형 표기를 ${row.cells.some(cell => cell.field === 'name' && cell.extracted.value) ? '확인' : '입력'}하세요.`, `${base}.name`)
     const exclusiveArea = value('exclusiveArea') as number | null, supplyArea = value('supplyArea') as number | null
     const selected = row.cells.find(cell => cell.field === 'housingTypeId')!
     if (selected.selected && !selected.locked && selected.value !== null && !row.candidates.some(type => type.id === selected.value)) throw new ReviewError('연결 주택타입이 정한 단지에 없습니다. 주택타입을 다시 고르세요.', `${base}.housingTypeId`)

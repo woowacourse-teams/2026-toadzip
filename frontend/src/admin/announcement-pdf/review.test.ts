@@ -17,6 +17,13 @@ function choose(review: Review, key: string, housingComplexId: number, candidate
 }
 
 describe('공고 공급표 검토', () => {
+  it('신청 조건을 지운 공급대상은 조건 없이 저장한다', () => {
+    const { review, workspace } = scenario('hansville', undefined, hansvilleLinked)
+    for (const before of [null, '무주택세대구성원']) {
+      const labels = review.labels.map(entry => ({ ...entry, cells: entry.cells.map(cell => cell.field === 'applicationCondition' ? editCell({ ...cell, before }, '') : cell) }))
+      expect(assembledSheet({ ...review, labels }, workspace).targets.map(target => target.applicationCondition)).toEqual([''])
+    }
+  })
   it('PDF 주택형은 같은 단지·이름의 지금 주택형과 짝지어 그 키로 저장하고, 짝이 없으면 새 주택형으로 더하며 단지를 정하게 한다', () => {
     const { review, workspace } = scenario('hansville', undefined, hansvilleLinked)
     expect(review.rows.map(row => [row.key, row.existing?.id])).toEqual([['row:1', 1], ['row:2', 2]])
@@ -259,7 +266,7 @@ describe('공고 공급표 검토', () => {
     expect(name).toMatchObject({ state: 'confirm', selected: false, value: '26.37' })
     expect(name.note).toContain('면적만 적힌 표기')
     expect(pendingItems(review).map(item => item.id)).toContain('cell:housingTypes[0].name')
-    expect(() => assembleReview(review, workspace, evidence)).toThrow(expect.objectContaining({ reviewId: 'cell:housingTypes[0].name', message: expect.stringContaining('주택형 표기를 입력하세요') }))
+    expect(() => assembleReview(review, workspace, evidence)).toThrow(expect.objectContaining({ reviewId: 'cell:housingTypes[0].name', message: expect.stringContaining('주택형 표기를 확인하세요') }))
     review.rows[0].cells = review.rows[0].cells.map(cell => cell.field === 'name' ? chooseCellValue(cell, 'extracted') : cell)
     expect(cellOf(review.rows[0].cells, 'name')).toMatchObject({ selected: true, mode: 'extracted' })
     expect(pendingItems(review).map(item => item.id)).not.toContain('cell:housingTypes[0].name')
@@ -509,13 +516,13 @@ describe('공고 공급표 검토', () => {
     // 공급대상 이름은 그 대상을 쓰는 칸의 근거로 고른다. 대상별 칸 확인이 남도록 칸 근거를 지운다.
     const extraction = structuredClone(fixtures.gwangju.extraction)
     extraction.data.supplySheet.evidence = extraction.data.supplySheet.evidence.filter(item => !item.path.startsWith('cells['))
-    const ids = pendingItems(scenario('gwangju', extraction).review).map(item => item.id)
+    const { review } = scenario('gwangju', extraction), ids = pendingItems(review).map(item => item.id)
     expect(ids[0]).toBe('row:0')
     expect(ids.indexOf('cell:housingTypes[2].name')).toBeLessThan(ids.indexOf('target:2:4'))
     expect(ids.indexOf('target:2:4')).toBeLessThan(ids.indexOf('target:3:1'))
     expect(ids.at(-1)).toBe('schedule:3')
-    expect(pendingJumpTarget('row:0')).toBe('complex')
-    expect(pendingJumpTarget('target:2:0')).toBe('target:2:0')
+    expect(pendingJumpTarget('row:0', review)).toBe('complex:첨단H-1BL')
+    expect(pendingJumpTarget('target:2:0', review)).toBe('target:2:0')
   })
 
   it('공급대상 이름·신청 조건 확인은 대상을 쓰는 칸마다가 아니라 대상 하나에 한 번, 화면 순서로 처음 쓰는 칸에서 묻는다', () => {

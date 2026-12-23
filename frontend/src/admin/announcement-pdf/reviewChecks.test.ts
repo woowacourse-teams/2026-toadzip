@@ -26,3 +26,12 @@ it('다른 단지에 같은 이름의 주택형이 있으면 경고에 적힌 �
   expect(reviewChecks(review, warning, false)[0].target).toBe(nameCell(0))
   expect(reviewChecks({ ...review, removedTypes: [0] }, warning, false)[0].target).toBeNull()
 })
+it('추출 과정만 알리는 문장은 빼고, 주택형마다 같은 입주 연월 경고는 한 줄로 묶으며, 숫자 경고는 할 일만 적는다', () => {
+  const { review } = scenario('gwangju'), moveIns = ['가 26A 입주 예정 연월: 공고일보다 이른 연월(2021-03)', '가 36A 입주 예정 연월: 공고일보다 이른 연월(2021-03)', '가 46A 입주 예정 연월: 공고일보다 이른 연월(2020-01)']
+  const warnings = ['공급 표인지 판단이 불확실한 표를 공급·본문 단계 양쪽에 전달했습니다.', '공급표·임대조건표 쪽을 찾지 못해 전체 28쪽을 보냈습니다.', ...moveIns,
+    '신청자격 소득: 숫자 확인 필요. 모델이 적은 문구와 원문 p.25 글에 대조했지만 이 숫자가 맞는지 확정하지 못해 판정하지 않고 목록으로 남깁니다(3인 100%).']
+  const checks = reviewChecks(review, warnings, false)
+  expect(checks.map(check => check.message)).toEqual(['입주 예정 연월이 공고일보다 이릅니다: 2021-03(가 26A, 가 36A) / 2020-01(가 46A)',
+    '신청자격 소득: 숫자 확인 필요. 공고문 25쪽에서 확인하세요. 자동 판정에는 쓰지 않습니다(3인 100%).'])
+  expect(reviewChecks({ ...review, acknowledgedChecks: [checks[0].key] }, warnings, false)).toHaveLength(1)
+})
