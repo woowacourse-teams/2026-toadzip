@@ -5,7 +5,7 @@ import dataclasses
 
 import pytest
 
-from ai_worker import checks, merge, pages, supply_assembly, tables
+from ai_worker import checks, merge, pages, supply_assembly, supply_grouping, supply_sources, tables
 from conftest import evidence_at, model_stage, model_supply, readable, sheet_answer
 
 
@@ -713,8 +713,12 @@ def table_pages(cells, page=5):
     )
 
 
+SPLIT_COUNT_DEPOSITS = {"P5:T1:R3": 269_680_000, "P5:T1:R4": 288_550_000, "P5:T1:R5": 288_550_000}
+
+
 def dasan(selected, *items, shared=()):
-    return supplied(selected, *({"complexName": "다산 진건 데시앙", "target": "일반", **item} for item in items),
+    return supplied(selected, *({"complexName": "다산 진건 데시앙", "target": "일반",
+                                 "rentalDeposit": SPLIT_COUNT_DEPOSITS.get(item["rowIds"][0]), **item} for item in items),
                     shared=shared)
 
 
@@ -1348,7 +1352,8 @@ def test_a_sheet_answer_with_split_columns_and_income_tiers_reaches_one_shared_q
     assert [target["label"] for target in result.sheet["targets"]] == ["대학생", "청년", "청년", "주거급여 수급자"]
     assert readable(result.sheet)["quotas"] == [("WINNER", 56, ["21A/대학생", "21A/청년", "21A/청년"]),
                                                 ("WINNER", 6, ["21A/주거급여 수급자"])]
-    assert result.warnings == []
+    # 표에는 있는데 이 답에 없는 26A 줄은 관리자에게 알린다.
+    assert result.warnings == ["원본 3쪽 표의 모집 줄이 추출 결과에 없을 수 있음: 석남 26A 청년"]
 
 
 def test_a_reserve_only_sheet_answer_takes_the_reserve_count_as_the_recruitment_count():
@@ -1893,3 +1898,1170 @@ def test_an_unconfirmed_count_shared_across_types_is_not_added_to_their_confirme
 
     assert sorted(quota["count"] for quota in result.sheet["quotas"]) == [20, 30]
     assert {path for path in result.unresolved() if path.endswith((".winner", ".count"))}
+
+
+# 마포구 공동체주택: 동마다 표가 따로 있고 표에는 호수만 있다. 동은 표 위 글에 있고 501호는 두 동에 모두 있다.
+_WING_HEADER = [["호 수", "전용 면적", "소득 50%이하", None, "소득 50%초과 ~ 70%이하", None],
+                [None, None, "임대보증금 (원)", "월임대료(원)", "임대보증금 (원)", "월임대료(원)"]]
+
+
+def wing_pages(declared_total):
+    first = tables.SupplyTable.of(2, 1, [*_WING_HEADER, ["501", "46.01", "43,000,000", "443,100", "71,670,000", "738,500"]], None, False)
+    second = tables.SupplyTable.of(2, 2, [*_WING_HEADER, ["501 (청년)", "29.94", "30,230,000", "311,500", "50,400,000", "519,400"]], None, False)
+    rows = [*first.rows, *second.rows]
+    above = {row.id: "○ 가동(1세대)" for row in first.rows} | {row.id: "○ 가동(1세대)\n501\n○ 나동(1세대)" for row in second.rows}
+    return pages.PromptPages(
+        rental_rows=0, supply_text="table", supply_pages=[2], supply_row_ids=frozenset(row.id for row in rows),
+        supply_row_text={row.id: row.text for row in rows}, notice_text="body", notice_pages=[1],
+        complex_candidates=[], table_structure_fallback=False, ambiguous_supply_tables=False,
+        supply_row_values={row.id: row.values for row in rows}, supply_tables=[first, second],
+        supply_row_target_values={row.id: row.target_values for row in rows if row.target_values},
+        supply_row_headings=above, declared_total=declared_total)
+
+
+def wing_answer():
+    bands = ["소득 50% 이하", "소득 50% 초과 ~ 70% 이하"]
+    return {"data": {
+        "housingTypes": [{"key": "h1", "name": "가동 501", "exclusiveArea": 46.01, "rowIds": ["P2:T1:R3"], "targets": ["t1", "t2"]},
+                         {"key": "h2", "name": "나동 501", "exclusiveArea": 29.94, "rowIds": ["P2:T2:R3"], "targets": ["t3", "t4"]}],
+        "targets": [{"key": f"t{at + 1}", "label": "전체" if at < 2 else "청년", "applicationCondition": bands[at % 2]} for at in range(4)],
+        "quotas": [{"kind": "WINNER", "count": 1, "members": [["h1", "t1"], ["h1", "t2"]], "rowIds": ["P2:T1:R3"]},
+                   {"kind": "WINNER", "count": 1, "members": [["h2", "t3"], ["h2", "t4"]], "rowIds": ["P2:T2:R3"]}],
+        "leaseTerms": [{"members": [["h1", "t1"]], "rentalDeposit": 43000000, "monthlyRent": 443100, "rowIds": ["P2:T1:R3"]},
+                       {"members": [["h1", "t2"]], "rentalDeposit": 71670000, "monthlyRent": 738500, "rowIds": ["P2:T1:R3"]},
+                       {"members": [["h2", "t3"]], "rentalDeposit": 30230000, "monthlyRent": 311500, "rowIds": ["P2:T2:R3"]},
+                       {"members": [["h2", "t4"]], "rentalDeposit": 50400000, "monthlyRent": 519400, "rowIds": ["P2:T2:R3"]}]}}
+
+
+def unresolved_names(result):
+    return {field["path"].rsplit(".", 1)[-1] for field in result.sheet["unresolvedFields"]}
+
+
+def test_same_home_number_in_two_wings_stays_two_homes_confirmed_by_the_titles_and_the_stated_total():
+    result = model_supply(wing_pages(declared_total=2), wing_answer())
+
+    assert [housing_type["name"] for housing_type in result.sheet["housingTypes"]] == ["가동 501", "나동 501"]
+    # 단지명은 표에 없어 미확인이다. 이름·모집수·금액·대상은 모두 확인됐다.
+    assert unresolved_names(result) == {"complexName"}
+
+
+@pytest.mark.parametrize("declared_total", [None, 6])
+def test_one_household_per_home_stays_unconfirmed_unless_the_stated_total_matches(declared_total):
+    result = model_supply(wing_pages(declared_total), wing_answer())
+
+    assert [quota["count"] for quota in result.sheet["quotas"]] == [1, 1]
+    assert unresolved_names(result) == {"complexName", "count"}
+
+
+def test_applicant_named_by_a_count_column_keeps_its_name_when_it_is_the_only_one_recruited():
+    # SH 영구임대 대치1: 모집호수를 일반·무장애 고령자 열로 나눈 표에서 일반만 뽑는 줄은 '전체'가 아니라 일반이다.
+    table = tables.SupplyTable.of(2, 1, [
+        ["단지", "주택형", "예비입주자 모집호수", None, "수급자 등", None, "일반 등", None],
+        [None, None, "일반", "무장애 고령자", "임대보증금(원)", "월임대료(원)", "임대보증금(원)", "월임대료(원)"],
+        ["대치1", "25", "150", "-", "1,810,000", "44,300", "4,430,000", "84,200"]], None, False)
+    selected = dataclasses.replace(table_pages([["단지"]]), supply_row_ids=frozenset(row.id for row in table.rows),
+                                   supply_row_text={row.id: row.text for row in table.rows}, supply_tables=[table],
+                                   supply_row_values={row.id: row.values for row in table.rows},
+                                   supply_row_target_values={row.id: row.target_values for row in table.rows if row.target_values})
+    row = ["P2:T1:R3"]
+
+    result = model_supply(selected, {"data": {
+        "housingTypes": [{"key": "h1", "complexName": "대치1", "name": "25", "rowIds": row, "targets": ["t1", "t2"]}],
+        "targets": [{"key": "t1", "label": "일반", "applicationCondition": "수급자 등"},
+                    {"key": "t2", "label": "일반", "applicationCondition": "일반 등"}],
+        "quotas": [{"kind": "RESERVE", "count": 150, "members": [["h1", "t1"], ["h1", "t2"]], "rowIds": row}],
+        "leaseTerms": [{"members": [["h1", "t1"]], "rentalDeposit": 1810000, "monthlyRent": 44300, "rowIds": row},
+                       {"members": [["h1", "t2"]], "rentalDeposit": 4430000, "monthlyRent": 84200, "rowIds": row}]}})
+
+    assert [target["label"] for target in result.sheet["targets"]] == ["일반", "일반"]
+
+
+def test_home_named_after_the_wing_of_the_other_table_is_not_confirmed():
+    answer = wing_answer()
+    answer["data"]["housingTypes"][1]["name"] = "가동 501"
+    answer["data"]["housingTypes"][0]["name"] = "나동 501"
+
+    result = model_supply(wing_pages(declared_total=2), answer)
+
+    assert "name" in unresolved_names(result)
+
+
+def split_pages(cells, declared_total=None):
+    """표 하나짜리 입력. 대상별 묶음(target_values)까지 prompt_pages처럼 싣는다."""
+    table = tables.SupplyTable.of(2, 1, cells, None, False)
+    return dataclasses.replace(table_pages(cells, page=2), supply_tables=[table], declared_total=declared_total,
+                               supply_row_target_values={row.id: row.target_values for row in table.rows if row.target_values})
+
+
+def split_answer(row, name, counts, **values):
+    """counts는 (수량 종류, 대상, 수). 대상마다 수 하나씩 낸 모델 답이다."""
+    labels = list(dict.fromkeys(label for _, label, _ in counts))
+    return {"data": {
+        "housingTypes": [{"key": "h1", "complexName": "가람", "name": name, "rowIds": [row],
+                          "targets": [f"t{at}" for at in range(len(labels))]}],
+        "targets": [{"key": f"t{at}", "label": label, **values.get("condition", {})} for at, label in enumerate(labels)],
+        "quotas": [{"kind": kind, "count": count, "members": [["h1", f"t{labels.index(label)}"]], "rowIds": [row]}
+                   for kind, label, count in counts],
+        "leaseTerms": [{"members": [["h1", f"t{labels.index(label)}"]], "rentalDeposit": deposit, "monthlyRent": rent, "rowIds": [row]}
+                       for label, deposit, rent in values.get("lease", ())]}}
+
+
+def counts_by_label(result):
+    labels = {target["key"]: target["label"] for target in result.sheet["targets"]}
+    return {(quota["kind"], *(labels[member["target"]] for member in quota["members"])): quota["count"] for quota in result.sheet["quotas"]}
+
+
+@pytest.mark.parametrize("header, sub_headers, cells", [
+    ("모집호수", ["신혼부부", "청년"], ["6", "2"]),
+    ("모집세대수", ["신혼부부", "청년"], ["6", "2"]),
+    ("모집호수", ["계", "신혼부부", "청년"], ["8", "6", "2"]),
+    ("공급호수", ["계", "신혼부부", "청년"], ["8", "6", "2"]),
+])
+def test_each_applicant_keeps_the_count_of_its_own_column(header, sub_headers, cells):
+    selected = split_pages([["단지명", "주택형", header, *[None] * (len(cells) - 1)], [None, None, *sub_headers], ["가람", "26A", *cells]])
+
+    result = model_supply(selected, split_answer("P2:T1:R3", "26A", [("WINNER", "신혼부부", 6), ("WINNER", "청년", 2)]))
+
+    assert counts_by_label(result) == {("WINNER", "신혼부부"): 6, ("WINNER", "청년"): 2}
+    assert unresolved_names(result) <= {"reserve"}
+
+
+@pytest.mark.parametrize("header_rows, cells, counts", [
+    # 대상 아래가 우선·일반이나 입주자·예비자로 한 층 더 나뉜 표: 첫 하위 열 하나는 그 대상의 모집수가 아니다.
+    ([["단지명", "주택형", "모집호수", None, None, None], [None, None, "청년", None, "신혼부부", None],
+      [None, None, "우선", "일반", "우선", "일반"]], ["3", "5", "2", "4"], (3, 2)),
+    ([["단지명", "주택형", "모집호수", *[None] * 5], [None, None, "청년", None, None, "신혼부부", None, None],
+      [None, None, "계", "입주자", "예비자", "계", "입주자", "예비자"]], ["8", "3", "5", "6", "2", "4"], (8, 6)),
+    # '-'인 대상 칸 대신 계를 그 대상의 모집수로 보지 않는다.
+    ([["단지명", "주택형", "모집호수", None, None], [None, None, "계", "신혼부부", "청년"]], ["6", "6", "-"], (6, 6)),
+    # 괄호만 다른 두 대상의 수를 서로 바꾸지 않는다.
+    ([["단지명", "주택형", "모집호수", None], [None, None, "신혼부부(주거약자)", "신혼부부"]], ["6", "2"], (6, 2)),
+])
+def test_wrong_applicant_count_is_never_confirmed(header_rows, cells, counts):
+    selected = split_pages([*header_rows, ["가람", "26A", *cells]])
+    labels = ("신혼부부", "신혼부부(주거약자)") if "신혼부부(주거약자)" in header_rows[-1] else ("청년", "신혼부부")
+    row = f"P2:T1:R{len(header_rows) + 1}"
+
+    result = model_supply(selected, split_answer(row, "26A", [("WINNER", label, count) for label, count in zip(labels, counts)]))
+
+    assert unresolved_names(result) & {"winner", "count"}
+
+
+@pytest.mark.parametrize("sub_headers, cells, counts", [
+    (["전체", "신혼부부", "청년"], ["8", "6", "2"], {"신혼부부": 6, "청년": 2}),
+    (["신혼부부", "신혼부부(주거약자)"], ["6", "2"], {"신혼부부": 6, "신혼부부(주거약자)": 2}),
+])
+def test_applicant_columns_beside_a_sum_or_a_similar_name_keep_their_own_counts(sub_headers, cells, counts):
+    selected = split_pages([["단지명", "주택형", "모집호수", *[None] * (len(cells) - 1)], [None, None, *sub_headers], ["가람", "26A", *cells]])
+
+    result = model_supply(selected, split_answer("P2:T1:R3", "26A", [("WINNER", label, count) for label, count in counts.items()]))
+
+    assert counts_by_label(result) == {("WINNER", label): count for label, count in counts.items()}
+    assert unresolved_names(result) <= {"reserve"}
+
+
+def test_unknown_kinds_of_count_are_not_added_up_as_applicants():
+    selected = split_pages([["단지명", "주택형", "공급호수", None], [None, None, "총 공급", "금회 공급"], ["가람", "26A", "100", "8"]])
+    unknown = split_pages([["단지명", "주택형", "공급호수", None], [None, None, "당초", "이번"], ["가람", "26A", "100", "8"]])
+
+    for pages_ in (selected, unknown):
+        result = model_supply(pages_, split_answer("P2:T1:R3", "26A", [("WINNER", "일반", 8)]))
+
+        assert counts_by_label(result) == {("WINNER", "일반"): 8} or counts_by_label(result) == {("WINNER", "전체"): 8}
+
+
+def test_table_continued_without_headers_keeps_the_applicant_count_columns():
+    header = [["단지명", "주택형", "모집호수", None, None], [None, None, "계", "신혼부부", "청년"], ["가람", "26A", "8", "6", "2"]]
+    first = tables.SupplyTable.of(1, 1, header, None, False)
+    table = tables.SupplyTable.of(2, 1, [["나래", "36A", "9", "7", "2"]], first.columns, False, first.applicant_groups)
+    selected = dataclasses.replace(split_pages([["나래", "36A", "9", "7", "2"]]), supply_tables=[table],
+                                   supply_row_values={row.id: row.values for row in table.rows},
+                                   supply_row_target_values={row.id: row.target_values for row in table.rows})
+
+    result = model_supply(selected, split_answer("P2:T1:R1", "36A", [("WINNER", "신혼부부", 7), ("WINNER", "청년", 2)]))
+
+    assert counts_by_label(result) == {("WINNER", "신혼부부"): 7, ("WINNER", "청년"): 2}
+
+
+def test_applicant_count_different_from_its_column_stays_unconfirmed():
+    selected = split_pages([["단지명", "주택형", "모집호수", None, None], [None, None, "계", "신혼부부", "청년"], ["가람", "26A", "8", "6", "2"]])
+
+    result = model_supply(selected, split_answer("P2:T1:R3", "26A", [("WINNER", "신혼부부", 8), ("WINNER", "청년", 2)]))
+
+    # 확인한 단위 모집수 8과 맞지 않아 비우고 미확인으로 남긴다. 청년 2는 그대로다.
+    assert counts_by_label(result)[("WINNER", "청년")] == 2
+    assert "winner" in unresolved_names(result)
+
+
+def test_reserves_recruited_by_applicant_are_the_recruited_count_only_when_nobody_else_is_recruited():
+    # SH 영구임대 대치1: 일반 150, 무장애 고령자 5. 계 155를 두 대상의 공통 수로 두지 않는다.
+    only_reserves = split_pages([["단지명", "주택형", "예비입주자 모집호수", None, None], [None, None, "계", "일반", "무장애 고령자"],
+                                 ["가람", "25", "155", "150", "5 (고령)"]])
+    answer = split_answer("P2:T1:R3", "25", [("WINNER", "일반", 150), ("RESERVE", "일반", 150),
+                                             ("WINNER", "무장애 고령자", 5), ("RESERVE", "무장애 고령자", 5)])
+
+    result = model_supply(only_reserves, answer)
+
+    assert counts_by_label(result) == {("WINNER", "일반"): 150, ("RESERVE", "일반"): 150,
+                                       ("WINNER", "무장애 고령자"): 5, ("RESERVE", "무장애 고령자"): 5}
+    assert unresolved_names(result) == set()
+
+    both = split_pages([["단지명", "주택형", "예비입주자 모집호수", None, "입주자 모집호수", None], [None, None, "일반", "고령자", "일반", "고령자"],
+                        ["가람", "25", "10", "5", "3", "1"]])
+    right = split_answer("P2:T1:R3", "25", [("WINNER", "일반", 3), ("RESERVE", "일반", 10), ("WINNER", "고령자", 1), ("RESERVE", "고령자", 5)])
+    wrong = split_answer("P2:T1:R3", "25", [("WINNER", "일반", 10), ("RESERVE", "일반", 10), ("WINNER", "고령자", 5), ("RESERVE", "고령자", 5)])
+
+    assert counts_by_label(model_supply(both, right))[("WINNER", "일반")] == 3
+    assert unresolved_names(model_supply(both, right)) == set()
+    assert "winner" in unresolved_names(model_supply(both, wrong))
+
+
+def test_household_count_shared_by_all_applicants_stays_shared_when_only_reserves_are_split():
+    selected = split_pages([["단지명", "주택형", "공급호수", "예비입주자 모집호수", None], [None, None, None, "일반", "고령자"],
+                            ["가람", "25", "3", "10", "5"]])
+
+    result = model_supply(selected, split_answer("P2:T1:R3", "25", [("RESERVE", "일반", 10), ("RESERVE", "고령자", 5)]))
+
+    assert counts_by_label(result) == {("WINNER", "일반", "고령자"): 3, ("RESERVE", "일반"): 10, ("RESERVE", "고령자"): 5}
+
+
+def test_applicant_written_beside_the_home_number_is_not_its_building():
+    selected = split_pages([["구분", "호수", "전용면적(㎡)"], ["신혼부부", "202", "42.1"], ["청년", "303", "36.2"]], declared_total=2)
+    answer = {"data": {
+        "housingTypes": [{"key": "h1", "name": "202", "rowIds": ["P2:T1:R2"], "targets": ["t1"]},
+                         {"key": "h2", "name": "303", "rowIds": ["P2:T1:R3"], "targets": ["t2"]}],
+        "targets": [{"key": "t1", "label": "신혼부부"}, {"key": "t2", "label": "청년"}],
+        "quotas": [{"kind": "WINNER", "count": 1, "members": [["h1", "t1"]], "rowIds": ["P2:T1:R2"]},
+                   {"kind": "WINNER", "count": 1, "members": [["h2", "t2"]], "rowIds": ["P2:T1:R3"]}], "leaseTerms": []}}
+
+    result = model_supply(selected, answer)
+
+    assert [target["label"] for target in result.sheet["targets"]] == ["신혼부부", "청년"]
+    assert not any(housing_type.get("complexName") for housing_type in result.sheet["housingTypes"])
+    assert unresolved_names(result) >= {"label"}
+
+
+def test_amounts_and_counts_split_by_the_same_applicants_are_both_checked():
+    selected = split_pages([["단지명", "주택형", "모집호수", None, "가군", None, "나군", None],
+                            [None, None, "가군", "나군", "임대보증금(원)", "월임대료(원)", "임대보증금(원)", "월임대료(원)"],
+                            ["가람", "26A", "6", "2", "1,000,000", "50,000", "3,000,000", "90,000"]])
+
+    result = model_supply(selected, split_answer("P2:T1:R3", "26A", [("WINNER", "가군", 6), ("WINNER", "나군", 2)],
+                                                 lease=[("가군", 1000000, 50000), ("나군", 3000000, 90000)]))
+
+    assert unresolved_names(result) <= {"reserve"}
+
+
+def test_wing_written_above_the_table_is_not_replaced_by_a_wing_the_model_used_elsewhere():
+    selected, answer = wing_pages(declared_total=2), wing_answer()
+    # 둘째 표 위의 동은 다동인데 모델이 나동이라고 냈다. 모델 답에는 다동이 한 번도 없다.
+    selected = dataclasses.replace(selected, supply_row_headings={
+        row_id: text.replace("○ 나동(1세대)", "○ 나동(1세대)\n○ 다동(1세대)") for row_id, text in selected.supply_row_headings.items()})
+
+    assert "name" in unresolved_names(model_supply(selected, answer))
+
+
+APPLICANT_TYPE_CELLS = [
+    ["단지명", "전용 면적 (㎡)", "유형", "모집 호수 (예비)", "전세금액(천원)", "세대 당 계약면적(㎡)"], [None, None, None, None, "계", "주거 전용"],
+    ["천왕이펜하우스", "84", "일반", "30", "422,760", "84.96"], [None, None, "주거약자", "5", "422,760", "84.96"]]
+
+
+def applicant_type_answer(first, second):
+    """주택형 하나를 두 대상이 나눠 뽑는 표의 답. 대상마다 자기 행을 가리킨다."""
+    return {"data": {
+        "housingTypes": [{"key": "h1", "complexName": "천왕이펜하우스", "name": "84", "exclusiveArea": 84.96,
+                          "rowIds": ["P2:T1:R3", "P2:T1:R4"], "targets": ["t1", "t2"]}],
+        "targets": [{"key": "t1", "label": first}, {"key": "t2", "label": second}],
+        "quotas": [{"kind": "RESERVE", "count": 30, "members": [["h1", "t1"]], "rowIds": ["P2:T1:R3"]},
+                   {"kind": "RESERVE", "count": 5, "members": [["h1", "t2"]], "rowIds": ["P2:T1:R4"]}],
+        "leaseTerms": [{"members": [["h1", "t1"], ["h1", "t2"]], "rentalDeposit": 422760000, "monthlyRent": None, "rowIds": ["P2:T1:R3"]}]}}
+
+
+def test_applicants_named_in_a_column_headed_type_are_confirmed():
+    result = model_supply(split_pages(APPLICANT_TYPE_CELLS), applicant_type_answer("일반", "주거약자"))
+
+    counts = counts_by_label(result)
+    assert (counts["RESERVE", "일반"], counts["RESERVE", "주거약자"]) == (30, 5)
+    assert not any(field["path"].startswith("targets") for field in result.sheet["unresolvedFields"])
+
+
+def test_applicants_swapped_between_rows_are_not_confirmed():
+    result = model_supply(split_pages(APPLICANT_TYPE_CELLS), applicant_type_answer("주거약자", "일반"))
+
+    labels = {target["key"]: target["label"] for target in result.sheet["targets"]}
+    unsure = {(quota["kind"], labels[quota["members"][0]["target"]], quota["count"]) for at, quota in enumerate(result.sheet["quotas"])
+              if any(field["path"] == f"quotas[{at}].count" for field in result.sheet["unresolvedFields"])}
+    assert {("RESERVE", "주거약자", 30), ("RESERVE", "일반", 5)} <= unsure
+
+
+GENERAL_AND_PRIORITY_CELLS = [
+    ["단지 이름 (위치)", "전용 면적 (㎡)", "공급호수", None, None, "세대당 계약면적(㎡)"], [None, None, "계", "일반", "우선", "주거 전용"],
+    ["올림픽파크 서한포레스트", "49", "10", "7", "3", "49.45"]]
+
+
+def general_and_priority(first, second, labels=("일반", "우선")):
+    answer = split_answer("P2:T1:R3", "49", [("WINNER", labels[0], first), ("WINNER", labels[1], second)])
+    answer["data"]["housingTypes"][0]["complexName"] = "올림픽파크 서한포레스트"
+    return model_supply(split_pages(GENERAL_AND_PRIORITY_CELLS), answer)
+
+
+def test_general_and_priority_columns_answered_as_applicants_are_confirmed():
+    # SH 장기전세 신규 공급표: 대상 열 없이 공급호수를 일반·우선으로 나눈다.
+    result = general_and_priority(7, 3)
+
+    assert counts_by_label(result) == {("WINNER", "일반"): 7, ("WINNER", "우선"): 3}
+    assert unresolved_names(result) <= {"reserve"}
+
+
+@pytest.mark.parametrize("first, second, labels", [(3, 7, ("일반", "우선")), (7, 3, ("청년", "신혼부부"))])
+def test_general_and_priority_counts_given_to_the_wrong_applicant_are_not_confirmed(first, second, labels):
+    result = general_and_priority(first, second, labels)
+
+    assert unresolved_names(result) - {"reserve"}
+
+
+def test_housing_type_answered_once_per_applicant_keeps_each_count():
+    # SH 장기전세 마곡엠밸리17단지 59: 모델이 일반 24와 주거약자 10을 같은 이름의 주택형 두 줄로 적었다.
+    answer = applicant_type_answer("일반", "주거약자")["data"]
+    whole = answer["housingTypes"][0]
+    answer["housingTypes"] = [{**whole, "rowIds": ["P2:T1:R3"], "targets": ["t1"]},
+                              {**whole, "key": "h2", "rowIds": ["P2:T1:R4", "P2:T1:R3"], "targets": ["t2"]}]
+    answer["quotas"] = [{"kind": kind, "count": count, "members": [member], "rowIds": [row]}
+                        for kind in ("WINNER", "RESERVE")
+                        for count, member, row in ((30, ["h1", "t1"], "P2:T1:R3"), (5, ["h2", "t2"], "P2:T1:R4"))]
+    answer["leaseTerms"][0]["members"] = [["h1", "t1"], ["h2", "t2"]]
+
+    result = model_supply(split_pages(APPLICANT_TYPE_CELLS), {"data": answer})
+
+    assert len(result.sheet["housingTypes"]) == 1
+    assert counts_by_label(result) == {(kind, label): count for kind in ("WINNER", "RESERVE")
+                                       for label, count in (("일반", 30), ("주거약자", 5))}
+    assert result.sheet["unresolvedFields"] == []
+
+
+@pytest.mark.parametrize("last_row, confirmed", [("20 | 서울주택도시개발공사", True), ("나래", False)])
+def test_page_footer_read_as_a_table_row_does_not_share_the_count_above(last_row, confirmed):
+    # SH 제52차 장기전세 20쪽: 쪽 꼬리말이 표의 마지막 줄로 읽혀 위 줄의 칸이 병합된 것처럼 보인다.
+    # 단지 이름만 새로 적힌 줄은 정말로 위 줄의 칸을 함께 쓰는 줄일 수 있다.
+    cells = [["단지명", "주택형", "모집 호수 (예비)", "주거전용면적(㎡)"], ["가람", "114", "7", "114.92"], [last_row, None, None, None]]
+
+    result = model_supply(split_pages(cells), split_answer("P2:T1:R2", "114", [("RESERVE", "전체", 7)]))
+
+    assert (unresolved_names(result) == set()) is confirmed
+
+
+def one_row_each(header, *rows):
+    """대상마다 한 행인 표. 첫 두 열은 두 행이 함께 쓰는 단지명·주택형이다."""
+    return split_pages([["단지명", "주택형", *header], *[["가람" if not at else None, "84" if not at else None, *row] for at, row in enumerate(rows)]])
+
+
+def answer_for(label, rows, *counts, deposit=None, rent=None):
+    """대상 하나만 낸 답. rows에 다른 대상의 행도 넣을 수 있다."""
+    ids = [f"P2:T1:R{row}" for row in rows]
+    return {"data": {"housingTypes": [{"key": "h1", "complexName": "가람", "name": "84", "rowIds": ids, "targets": ["t1"]}],
+                     "targets": [{"key": "t1", "label": label}],
+                     "quotas": [{"kind": kind, "count": count, "members": [["h1", "t1"]], "rowIds": ids} for kind, count in counts],
+                     "leaseTerms": [{"members": [["h1", "t1"]], "rentalDeposit": deposit, "monthlyRent": rent, "rowIds": ids}]
+                     if deposit else []}}
+
+
+@pytest.mark.parametrize("header, rows, answer, wrong", [
+    # 자기 예비자 칸이 비었는데 다른 대상의 60을 냈다.
+    (["유형", "예비자 모집호수"], [["일반", "60"], ["주거약자", ""]], answer_for("주거약자", [2, 3], ("RESERVE", 60)), "count"),
+    (["유형", "입주자 모집호수", "예비자 모집호수"], [["일반", "30", "60"], ["주거약자", "5", ""]],
+     answer_for("주거약자", [2, 3], ("WINNER", 5), ("RESERVE", 60)), "count"),
+    # 모집호수 열만 있는 표에서 일반의 수로 주거약자의 5를 냈다.
+    (["유형", "모집호수"], [["일반", "30"], ["주거약자", "5"]], answer_for("일반", [2, 3], ("WINNER", 5)), "count"),
+    # 유형 칸이 병합된 행(7)은 위 행 대상인 일반의 행이다.
+    (["유형", "모집호수"], [["일반", "30"], [None, "7"], ["주거약자", "5"]], answer_for("주거약자", [3, 4], ("WINNER", 7)), "count"),
+    # 고령자의 금액 칸은 위 행(청년)과 병합됐는데 아래 행(신혼부부)의 금액을 냈다.
+    (["유형", "모집호수", "임대보증금(원)", "월임대료(원)"],
+     [["청년", "3", "1,000,000", "10,000"], ["고령자", "4", None, None], ["신혼부부", "5", "3,000,000", "30,000"]],
+     answer_for("고령자", [3, 4], ("WINNER", 4), deposit=3000000, rent=30000), "rentalDeposit"),
+])
+@pytest.mark.parametrize("target_header", ["유형", "공급대상"])
+def test_number_from_another_applicants_row_is_not_confirmed(header, rows, answer, wrong, target_header):
+    result = model_supply(one_row_each([target_header, *header[1:]], *rows), answer)
+
+    assert wrong in unresolved_names(result)
+
+
+def test_amount_merged_with_the_applicant_above_is_confirmed():
+    selected = one_row_each(["유형", "모집호수", "임대보증금(원)", "월임대료(원)"],
+                            ["청년", "3", "1,000,000", "10,000"], ["고령자", "4", None, None], ["신혼부부", "5", "3,000,000", "30,000"])
+
+    result = model_supply(selected, answer_for("고령자", [2, 3], ("WINNER", 4), deposit=1000000, rent=10000))
+
+    assert unresolved_names(result) <= {"reserve"}
+
+
+@pytest.mark.parametrize("header, name", [("구분", "청년"), ("신청자", "청년"), ("계층", "고령자"), ("구분", "예술인")])
+def test_general_and_priority_are_not_applicants_when_another_column_names_them(header, name):
+    cells = [["단지명", "주택형", header, "공급호수", None, None], [None, None, None, "계", "일반", "우선"], ["가람", "49", name, "10", "7", "3"]]
+
+    result = model_supply(split_pages(cells), split_answer("P2:T1:R3", "49", [("WINNER", "일반", 7), ("WINNER", "우선", 3)]))
+
+    assert "label" in unresolved_names(result)
+
+
+@pytest.mark.parametrize("header, name", [("신청자격", "청년"), ("비고", "청년"), ("신청자격", "예술인")])
+def test_type_column_is_not_the_applicant_when_another_column_names_them(header, name):
+    cells = [["단지명", "주택형", "유형", header, "모집호수"], ["가람", "26", "일반", name, "6"], ["가람", "36", "일반", name, "3"]]
+
+    result = model_supply(split_pages(cells), split_answer("P2:T1:R2", "26", [("WINNER", "일반", 6)]))
+
+    assert "label" in unresolved_names(result)
+
+
+def test_applicant_group_named_with_and_without_its_description_is_one_group():
+    # 수량 열은 '가군', 금액 열은 '가군(생계·의료급여 수급자)'으로 적은 표
+    cells = [["단지명", "주택형", "모집호수", None, "가군(생계·의료급여 수급자)", None, "나군(그 외)", None],
+             [None, None, "가군", "나군", "임대보증금(원)", "월임대료(원)", "임대보증금(원)", "월임대료(원)"],
+             ["가람", "26", "6", "2", "1,000,000", "50,000", "3,000,000", "90,000"]]
+
+    result = model_supply(split_pages(cells), split_answer("P2:T1:R3", "26", [("WINNER", "가군", 6), ("WINNER", "나군", 2)],
+                                                         lease=[("가군", 1000000, 50000), ("나군", 3000000, 90000)]))
+
+    assert counts_by_label(result) == {("WINNER", "가군"): 6, ("WINNER", "나군"): 2}
+    assert unresolved_names(result) <= {"reserve"}
+
+
+SPLIT_COUNT_HEADER = [["단지명", "주택형", "모집호수", None], [None, None, "신혼부부", "청년"]]
+
+
+def test_applicant_whose_own_column_is_a_dash_is_not_confirmed():
+    answer = split_answer("P2:T1:R3", "26A", [("WINNER", "신혼부부", 6)])
+    answer["data"]["targets"].append({"key": "t1", "label": "청년"})
+    answer["data"]["housingTypes"][0]["targets"].append("t1")
+
+    result = model_supply(split_pages([*SPLIT_COUNT_HEADER, ["가람", "26A", "6", "-"]]), answer)
+
+    unsure = {field["path"] for field in result.sheet["unresolvedFields"]}
+    labels = [target["label"] for target in result.sheet["targets"]]
+    assert f"targets[{labels.index('청년')}].label" in unsure
+    assert f"targets[{labels.index('신혼부부')}].label" not in unsure
+
+
+def test_count_is_not_confirmed_when_another_applicants_column_is_merged():
+    cells = [*SPLIT_COUNT_HEADER, ["가람", "26A", "3", "2"], [None, "36A", "6", None]]
+
+    result = model_supply(split_pages(cells), split_answer("P2:T1:R4", "36A", [("WINNER", "신혼부부", 6)]))
+
+    assert "winner" in unresolved_names(result)
+
+
+@pytest.mark.parametrize("deposit, rent, missing", [
+    # SH 국민임대 180번: 여러 단지를 묶은 행은 금액을 범위로 적는다. 비워 두되 비었다는 것을 알린다.
+    ("30,890~32,820", "210,000~231,000", {"rentalDeposit", "monthlyRent"}),
+    # 하나로 읽히는 금액은 코드가 채운다(source_fill).
+    ("30,890", "231,000", set()),
+    # 원문에 금액이 없으면 비어 있는 것이 맞다.
+    ("-", "231,000", {"monthlyRent"}),
+    ("", "추후 공고", set()),
+])
+def test_amount_in_the_source_that_the_model_left_blank_is_reported(deposit, rent, missing):
+    selected = one_row_each(["공급 구분", "모집호수", "임대보증금(천원)", "월임대료(원)"], ["일반", "4", deposit, rent])
+
+    result = model_supply(selected, answer_for("일반", [2], ("WINNER", 4)))
+
+    assert unresolved_names(result) - {"reserve"} == missing
+
+
+def test_range_amount_read_by_code_is_reported_once():
+    selected = split_pages([["단지명", "주택형", "공급대상", "모집호수", "임대보증금(천원)", "월임대료(원)"],
+                            ["가람", "26", "청년", "4", "30,890~32,820", "210,000"], [None, None, "고령자", "5", "31,000", "211,000"]])
+    grouped = supply_grouping.group(selected.supply_tables, selected.supply_row_values, selected.tableless_supply_pages)
+
+    result = supply_sources.CodeSupply(grouped, selected).read()
+
+    assert [field["reason"] for field in result.sheet.emit(None)["unresolvedFields"] if field["path"].endswith("rentalDeposit")] == [
+        "원문 칸을 숫자로 읽지 못함"]
+
+
+HOME_ROWS = [["단지명", "호", "전용면적(㎡)", "임대보증금(원)", "월임대료(원)"], ["가람", "101", "49.97", "28,000,000", "295,000"],
+             [None, "102", "46.33", "27,000,000", "281,000"], [None, "103", "46.33", None, None], ["나래", "101", "39.5", "20,000,000", "200,000"]]
+
+
+def home_answer(name, rows, area, deposit, rent, complex_name="가람"):
+    """집 하나의 답. 실제 답처럼 병합된 단지명을 이어받으려고 윗집 행도 가리킨다."""
+    ids = [f"P2:T1:R{row}" for row in rows]
+    return {"data": {"housingTypes": [{"key": "h1", "complexName": complex_name, "name": name, "exclusiveArea": area, "rowIds": ids,
+                                       "targets": ["t1"]}],
+                     "targets": [{"key": "t1", "label": "전체"}], "quotas": [],
+                     "leaseTerms": [{"members": [["h1", "t1"]], "rentalDeposit": deposit, "monthlyRent": rent, "rowIds": ids[:1]}]}}
+
+
+@pytest.mark.parametrize("answer, wrong", [
+    # SH 구로구 도전숙 178번: 다른 집의 값도 함께 가리킨 윗집 행의 칸에는 있다.
+    (home_answer("102", [3, 2], 49.97, 28000000, 295000), {"exclusiveArea", "rentalDeposit", "monthlyRent"}),
+    (home_answer("102", [3, 2], 46.33, 27000000, 295000), {"monthlyRent"}),
+    # 다른 단지의 같은 호수
+    (home_answer("101", [5, 2], 49.97, 28000000, 295000, "나래"), {"exclusiveArea", "rentalDeposit", "monthlyRent"}),
+    (home_answer("102", [3, 2], 46.33, 27000000, 281000), set()),
+    # 103호의 금액 칸은 102호와 병합돼 있다.
+    (home_answer("103", [4, 3, 2], 46.33, 27000000, 281000), set()),
+    (home_answer("103", [4, 3, 2], 46.33, 28000000, 281000), {"rentalDeposit"}),
+])
+def test_values_of_another_home_whose_row_is_also_cited_are_not_confirmed(answer, wrong):
+    result = model_supply(split_pages(HOME_ROWS), answer)
+
+    assert unresolved_names(result) - {"reserve", "winner", "count"} == wrong
+
+
+def two_tables(counts, amounts):
+    """2쪽 공급표와 3쪽 임대조건표가 따로 있는 입력"""
+    selected = table_pages(counts, page=2)
+    second = tables.SupplyTable.of(3, 1, amounts, None, False)
+    rows = [*selected.supply_tables[0].rows, *second.rows]
+    return dataclasses.replace(
+        selected, supply_pages=[2, 3], supply_tables=[*selected.supply_tables, second], supply_row_ids=frozenset(row.id for row in rows),
+        supply_row_text={row.id: row.text for row in rows}, supply_row_values={row.id: row.values for row in rows})
+
+
+@pytest.mark.parametrize("rows, confirmed", [((2, 3), True), ((3, 2), False)])
+def test_amount_of_another_housing_type_is_unconfirmed_when_the_tables_name_the_types_differently(rows, confirmed):
+    # LH 32번: 29B를 공급표는 29B (주거약자), 임대조건표는 29 (A,B)로 적는다. 37 (A,B) 줄의 금액은 29B의 금액이 아니다.
+    selected = two_tables([["단지명", "주택형", "모집호수"], ["정선", "29B (주거약자)", "5"], [None, "37B (주거약자)", "6"]],
+                          [["단지명", "주택형", "임대보증금(원)", "월임대료(원)"], ["정선", "29 (A,B)", "5,504,000", "118,900"],
+                           [None, "37 (A,B)", "10,238,000", "161,840"]])
+    prices = {2: (5504000, 118900), 3: (10238000, 161840)}
+    answer = {"data": {
+        "housingTypes": [{"key": key, "complexName": "정선", "name": name, "rowIds": [f"P2:T1:R{row}"], "targets": ["t"]}
+                         for key, name, row in (("h1", "29B", 2), ("h2", "37B", 3))],
+        "targets": [{"key": "t", "label": "일반"}],
+        "quotas": [{"kind": "WINNER", "count": count, "members": [[key, "t"]], "rowIds": [f"P2:T1:R{row}"]} for key, count, row in (("h1", 5, 2), ("h2", 6, 3))],
+        "leaseTerms": [{"members": [[key, "t"]], "rentalDeposit": prices[row][0], "monthlyRent": prices[row][1], "rowIds": [f"P3:T1:R{row}"]}
+                       for key, row in zip(("h1", "h2"), rows)]}}
+
+    result = model_supply(selected, answer)
+
+    assert ({"rentalDeposit", "monthlyRent"} & unresolved_names(result) == set()) is confirmed
+
+
+def test_amount_table_naming_the_housing_type_differently_still_confirms_the_amount():
+    # 공급표는 26A, 임대조건표는 26으로 적은 공고. 26A 행에는 금액 칸이 없어 이름이 다른 임대조건표 행의 금액으로 확인한다.
+    selected = two_tables([["단지명", "주택형", "공급대상", "모집호수"], ["가람", "26A", "청년", "5"]],
+                          [["단지명", "주택형", "공급대상", "임대보증금(원)", "월임대료(원)"], ["가람", "26", "청년", "1,000,000", "10,000"]])
+    answer = answer_for("청년", [2], ("WINNER", 5), deposit=1000000, rent=10000)
+    answer["data"]["housingTypes"][0].update(name="26A", rowIds=["P2:T1:R2", "P3:T1:R2"])
+    answer["data"]["leaseTerms"][0]["rowIds"] = ["P3:T1:R2"]
+
+    assert unresolved_names(model_supply(selected, answer)) <= {"reserve"}
+
+
+def cited(answer, housing_type_rows, amount_rows=()):
+    """근거 행을 주택형과 금액마다 따로 적은 답"""
+    data = answer["data"]
+    data["housingTypes"][0]["rowIds"] = list(housing_type_rows)
+    for lease in data["leaseTerms"]:
+        lease["rowIds"] = list(amount_rows)
+    return answer
+
+
+COUNTS_BY_TARGET = [["단지명", "주택형", "공급대상", "모집호수"], ["가람", "84", "청년", "30"], [None, None, "고령자", "5"]]
+
+
+@pytest.mark.parametrize("names", [("청년", "고령자"), ("청년계층", "고령자계층")])
+@pytest.mark.parametrize("amount_row, confirmed", [("P3:T1:R2", True), ("P3:T1:R3", False)])
+def test_amount_of_another_applicant_in_a_separate_amount_table_is_not_confirmed(names, amount_row, confirmed):
+    selected = two_tables(COUNTS_BY_TARGET, [["단지명", "주택형", "공급대상", "임대보증금(원)", "월임대료(원)"],
+                                             ["가람", "84", names[0], "1,000,000", "10,000"], [None, None, names[1], "2,000,000", "20,000"]])
+    deposit, rent = (1000000, 10000) if confirmed else (2000000, 20000)
+    answer = cited(answer_for("청년", [2], ("WINNER", 30), deposit=deposit, rent=rent), ["P2:T1:R2", amount_row], [amount_row])
+
+    assert unresolved_names(model_supply(selected, answer)) - {"reserve"} == (set() if confirmed else {"rentalDeposit", "monthlyRent"})
+
+
+def test_amount_of_another_housing_type_in_a_separate_amount_table_is_not_confirmed():
+    selected = two_tables([["단지명", "주택형", "공급대상", "모집호수"], ["가람", "26A", "청년", "30"], [None, "36A", "청년", "5"]],
+                          [["단지명", "주택형", "공급대상", "임대보증금(원)", "월임대료(원)"],
+                           ["가람", "26", "청년", "1,000,000", "10,000"], [None, "36", "청년", "2,000,000", "20,000"]])
+    answer = cited(answer_for("청년", [2], ("WINNER", 30), deposit=2000000, rent=20000), ["P2:T1:R2", "P3:T1:R3"], ["P3:T1:R3"])
+    answer["data"]["housingTypes"][0]["name"] = "26A"
+
+    assert unresolved_names(model_supply(selected, answer)) - {"reserve"} == {"rentalDeposit", "monthlyRent"}
+
+
+def test_count_partly_merged_with_another_applicants_row_is_not_that_rows_count():
+    # 고령자의 우선 23은 자기 칸이고 일반 칸만 청년과 병합됐다. 청년 행의 5+28은 고령자의 수가 아니다.
+    cells = [["단지명", "주택형", "공급대상", "공급호수", None], [None, None, None, "우선", "일반"],
+             ["가람", "84", "청년", "5", "28"], [None, None, "고령자", "23", None]]
+
+    result = model_supply(split_pages(cells), answer_for("고령자", [3, 4], ("WINNER", 33)))
+
+    assert "count" in unresolved_names(result)
+
+
+@pytest.mark.parametrize("label, wrong", [("가군(1순위)", {"count"}), ("가군(2순위)", {"rentalDeposit", "monthlyRent"})])
+def test_applicant_groups_with_different_descriptions_stay_apart(label, wrong):
+    cells = [["단지명", "주택형", "모집호수", None, "가군(1순위)", None, "나군", None],
+             [None, None, "가군(2순위)", "나군", "임대보증금(원)", "월임대료(원)", "임대보증금(원)", "월임대료(원)"],
+             ["가람", "26", "6", "2", "1,000,000", "50,000", "3,000,000", "90,000"]]
+
+    result = model_supply(split_pages(cells), split_answer("P2:T1:R3", "26", [("WINNER", label, 6)], lease=[(label, 1000000, 50000)]))
+
+    assert unresolved_names(result) - {"reserve", "winner"} == wrong
+
+
+def test_amount_split_by_income_that_the_model_left_blank_is_reported():
+    cells = [["단지명", "주택형", "공급대상", "모집호수", "소득 50% 이하", None, "소득 50% 초과", None],
+             [None, None, None, None, "임대보증금(원)", "월임대료(원)", "임대보증금(원)", "월임대료(원)"],
+             ["가람", "26", "청년", "6", "1,000,000", "50,000", "3,000,000", "90,000"]]
+
+    result = model_supply(split_pages(cells), cited(answer_for("청년", [3], ("WINNER", 6)), ["P2:T1:R3"]))
+
+    assert {"rentalDeposit", "monthlyRent"} <= unresolved_names(result)
+
+
+@pytest.mark.parametrize("amounts, missing", [
+    ([["단지명", "주택형", "임대보증금(원)", "월임대료(원)"], ["가람", "84", "1,000,000~1,200,000", "10,000~12,000"]], {"rentalDeposit", "monthlyRent"}),
+    # 다른 주택형의 금액만 적은 표
+    ([["단지명", "주택형", "임대보증금(원)", "월임대료(원)"], ["가람", "36", "1,000,000", "10,000"]], set()),
+    ([["단지명", "주택형", "임대보증금(원)", "월임대료(원)"], ["가람", "84", "추후 공고", "추후 공고"]], set()),
+])
+def test_amount_table_that_the_model_did_not_cite_is_reported(amounts, missing):
+    # 모집호수 표의 행만 가리키고 금액을 모두 뺀 답
+    selected = two_tables(COUNTS_BY_TARGET, amounts)
+
+    result = model_supply(selected, answer_for("청년", [2], ("WINNER", 30)))
+
+    assert unresolved_names(result) - {"reserve"} == missing
+
+
+def test_serial_number_column_headed_as_division_does_not_hide_the_applicant_column():
+    cells = [["구분", "단지명", "주택형", "유형", "모집호수"], ["1", "가람", "26", "일반", "6"], ["2", "가람", "36", "주거약자", "3"]]
+
+    result = model_supply(split_pages(cells), split_answer("P2:T1:R2", "26", [("WINNER", "일반", 6)]))
+
+    assert unresolved_names(result) == {"reserve"}
+
+
+def test_housing_type_column_holding_complex_names_still_confirms_the_area_and_count():
+    # LH 전주평화: 공급표는 '주택형' 열에 단지 이름을 적고 임대조건표에만 형(26.37)이 있다. '4단지'의 4는 형 번호가 아니다.
+    selected = two_tables([["주택형", "전용면적(㎡)", "모집호수"], ["전주 평화 4단지", "26.37", "300"]],
+                          [["단지명", "주택형", "임대보증금(원)", "월임대료(원)"], ["전주 평화 4단지", "26.37", "2,603,000", "51,760"]])
+    answer = cited(answer_for("전체", [2], ("WINNER", 300), deposit=2603000, rent=51760), ["P2:T1:R2", "P3:T1:R2"], ["P3:T1:R2"])
+    answer["data"]["housingTypes"][0].update(complexName="전주 평화 4단지", name="26.37", exclusiveArea=26.37)
+
+    assert not unresolved_names(model_supply(selected, answer)) & {"count", "winner", "exclusiveArea", "rentalDeposit", "monthlyRent"}
+
+
+@pytest.mark.parametrize("rents", [("149,400", "118,800", "118,800"), ("149,400", "149,400", "149,400")])
+@pytest.mark.parametrize("count, row, confirmed", [(3, 2, True), (2, 5, False)])
+def test_count_shared_by_homes_is_confirmed_only_by_their_own_complexs_row(count, row, confirmed, rents):
+    # SH 도전숙 181번: 금회공급 3호는 4호점의 세 집이, 2호는 5호점의 두 집이 함께 쓴다. 임대조건까지 같은 세 집은 한 모집 단위로 묶인다.
+    selected = split_pages([["공급대상(호점)", "금회공급", "호", "전용면적(㎡)", "공급대상", "월임대료(원)"],
+                            ["4호점", "3호", "101", "10.54", "남성", rents[0]], [None, None, "102", "10.72", "남성", rents[1]],
+                            [None, None, "104", "12.55", "남성", rents[2]],
+                            ["5호점", "2호", "101", "7.31", "여성", "90,000"], [None, None, "103", "8.17", "여성", "90,000"]])
+    homes = [("101", [2]), ("102", [3, 2]), ("104", [4, 2])]
+    answer = {"data": {
+        "housingTypes": [{"key": f"h{at}", "complexName": "4호점", "name": name, "rowIds": [f"P2:T1:R{n}" for n in rows], "targets": ["t1"]}
+                         for at, (name, rows) in enumerate(homes)],
+        "targets": [{"key": "t1", "label": "남성"}],
+        "leaseTerms": [{"members": [[f"h{at}", "t1"]], "monthlyRent": int(rent.replace(",", "")), "rowIds": [f"P2:T1:R{at + 2}"]}
+                       for at, rent in enumerate(rents)],
+        "quotas": [{"kind": "WINNER", "count": count, "members": [[f"h{at}", "t1"] for at in range(3)], "rowIds": [f"P2:T1:R{row}"]}]}}
+
+    result = model_supply(selected, answer)
+
+    assert [(quota["kind"], quota["count"], len(quota["members"])) for quota in result.sheet["quotas"]] == [("WINNER", count, 3)]
+    if confirmed:
+        assert unresolved_names(result) == set()
+    else:
+        assert "quotas[0].count" in {field["path"] for field in result.sheet["unresolvedFields"]}
+
+
+@pytest.mark.parametrize("amount_row, confirmed", [("P3:T1:R3", True), ("P3:T1:R4", False)])
+def test_amount_row_listing_several_housing_types_confirms_each_of_them(amount_row, confirmed):
+    # GH 통합 공고: 임대조건표는 26A1과 26B를 한 칸에 적고, 다른 단지에도 이름이 같은 26A1이 있다.
+    selected = two_tables([["단지명", "주택형", "공급대상", "모집호수"], ["나래", "26A1", "청년", "9"], ["가람", "26A1", "청년", "40"],
+                           ["가람", "26C", "청년", "5"]],
+                          [["단지명", "주택형", "공급대상", "임대보증금(원)", "월임대료(원)"], ["나래", "26A1", "청년", "19,837,000", "89,260"],
+                           ["가람", "26A1 26B", "청년", "28,102,000", "126,460"], ["가람", "26C", "청년", "31,408,000", "141,330"]])
+    amounts = {"P3:T1:R3": (28102000, 126460), "P3:T1:R4": (31408000, 141330)}[amount_row]
+    answer = cited(answer_for("청년", [3], ("WINNER", 40), deposit=amounts[0], rent=amounts[1]), ["P2:T1:R3"], [amount_row])
+    answer["data"]["housingTypes"][0]["name"] = "26A1"
+
+    assert unresolved_names(model_supply(selected, answer)) - {"reserve"} == (set() if confirmed else {"rentalDeposit", "monthlyRent"})
+
+
+@pytest.mark.parametrize("count, row, confirmed", [(7, 2, True), (15, 4, False)])
+def test_reserve_count_merged_over_two_housing_types_is_confirmed_for_income_bands(count, row, confirmed):
+    # GH 광교 원천: 예비자 7은 16A1 대학생과 16A2 청년이 함께 쓰고, 청년의 소득 구간은 임대조건표에만 있다.
+    selected = two_tables([["단지명", "주택형", "공급대상", "예비자 모집호수"], ["가람", "16A1", "대학생", "7"], ["가람", "16A2", "청년", None],
+                           ["가람", "26A", "청년", "15"]],
+                          [["단지명", "주택형", "공급대상", "임대보증금(원)", "월임대료(원)"], ["가람", "16A1", "대학생", "34,680,000", "144,500"],
+                           ["가람", "16A2", "청년(소득 없음)", "34,680,000", "144,500"], ["가람", "16A2", "청년(소득 있음)", "36,720,000", "153,000"]])
+    homes = [("h1", "16A1", "t1", 2, 2), ("h2", "16A2", "t2", 3, 3), ("h2", "16A2", "t3", 3, 4)]
+    answer = {"data": {
+        "housingTypes": [{"key": "h1", "complexName": "가람", "name": "16A1", "rowIds": ["P2:T1:R2"], "targets": ["t1"]},
+                         {"key": "h2", "complexName": "가람", "name": "16A2", "rowIds": ["P2:T1:R3"], "targets": ["t2", "t3"]}],
+        "targets": [{"key": "t1", "label": "대학생"}, {"key": "t2", "label": "청년(소득 없음)"}, {"key": "t3", "label": "청년(소득 있음)"}],
+        "leaseTerms": [{"members": [[home, target]], "rentalDeposit": 36720000 if target == "t3" else 34680000,
+                        "monthlyRent": 153000 if target == "t3" else 144500, "rowIds": [f"P3:T1:R{at}"]} for home, _, target, _, at in homes],
+        "quotas": [{"kind": "RESERVE", "count": count, "members": [[home, target] for home, _, target, _, _ in homes], "rowIds": [f"P2:T1:R{row}"]}]}}
+
+    unresolved = {field["path"].split(".")[0] for field in model_supply(selected, answer).sheet["unresolvedFields"]}
+
+    assert unresolved == (set() if confirmed else {"quotas[0]"})
+
+
+@pytest.mark.parametrize("cells, cited_rows, counts, amounts, wrong", [
+    # SH 세곡지구 180번: 단지명·주택형·공급대상 칸이 빈 합계 줄의 수
+    ([["합계", "", "", "", "", "1,973", "409", "1,564", ""], ["1", "강남", "가람", "49", "일반", "7", "1", "6", "10,000,000"]],
+     [2, 3], (409, 1564), 10000000, {"count"}),
+    ([["합계", "", "", "", "", "1,973", "409", "1,564", ""], ["1", "강남", "가람", "49", "일반", "7", "1", "6", "10,000,000"]],
+     [2, 3], (1, 6), 10000000, set()),
+    # 공급대상 칸만 빈 줄은 누구의 수인지 알 수 없다.
+    ([["1", "강남", "가람", "49", "일반", "7", "1", "6", "10,000,000"], [None, None, None, None, "", "9", "7", "2", "2,000,000"]],
+     [2, 3], (7, 2), 2000000, {"count", "rentalDeposit"}),
+])
+def test_row_without_a_name_does_not_confirm_a_named_row_s_values(cells, cited_rows, counts, amounts, wrong):
+    header = ["연번", "자치구", "단지명", "주택형", "공급대상", "공급호수 계", "입주자 모집호수", "예비자 모집호수", "임대보증금(원)"]
+    answer = answer_for("일반", cited_rows, ("WINNER", counts[0]), ("RESERVE", counts[1]), deposit=amounts)
+    answer["data"]["housingTypes"][0]["name"] = "49"
+    selected = split_pages([header, *cells])
+
+    assert {"count", "rentalDeposit"} & unresolved_names(model_supply(selected, answer)) == wrong
+
+
+@pytest.mark.parametrize("amount_row, deposit, confirmed", [("P3:T1:R2", 1000000, True), ("P3:T1:R3", 2000000, False)])
+def test_amount_table_row_of_another_known_complex_is_not_confirmed(amount_row, deposit, confirmed):
+    # LH 첨단: 자기 단지(H-3BL)의 임대조건은 다음 쪽 표에 있는데 모델이 다른 단지(H-2BL)의 행을 가리켰다. 가람마을은 가람의 다른 표기다.
+    selected = two_tables([["단지명", "주택형", "모집호수"], ["가람", "84", "6"], ["나래", "84", "9"]],
+                          [["단지명", "주택형", "임대보증금(원)", "월임대료(원)"], ["가람마을", "84", "1,000,000", "10,000"],
+                           ["나래", "84", "2,000,000", "20,000"]])
+    answer = cited(answer_for("전체", [2], ("WINNER", 6), deposit=deposit, rent=deposit // 100), ["P2:T1:R2"], [amount_row])
+    answer["data"]["housingTypes"].append({"key": "h2", "complexName": "나래", "name": "84", "rowIds": ["P2:T1:R3"], "targets": ["t1"]})
+
+    first = {field["path"] for field in model_supply(selected, answer).sheet["unresolvedFields"] if field["path"].startswith("leaseTerms")}
+
+    assert bool(first) == (not confirmed)
+
+
+@pytest.mark.parametrize("count, deposit, confirmed", [(6, 1000000, True), (9, 2000000, False)])
+def test_values_under_another_block_s_heading_are_not_confirmed(count, deposit, confirmed):
+    # 단지명 열 없이 블록 제목 아래 표를 둔 LH 공고(광주선운2). 두 블록에 이름이 같은 26A가 있다.
+    header = ["주택형", "공급대상", "모집호수", "임대보증금(원)", "월임대료(원)"]
+    selected = two_tables([header, ["26A", "청년", "6", "1,000,000", "10,000"]], [header, ["26A", "청년", "9", "2,000,000", "20,000"]])
+    selected = dataclasses.replace(selected, supply_row_headings={
+        row_id: "■ A-1블록" if row_id.startswith("P2") else "■ A-3블록" for row_id in selected.supply_row_ids})
+    answer = cited(answer_for("청년", [2], ("WINNER", count), deposit=deposit, rent=deposit // 100), ["P2:T1:R2", "P3:T1:R2"], ["P3:T1:R2"])
+    data = answer["data"]
+    data["quotas"][0]["rowIds"] = ["P3:T1:R2"]
+    data["housingTypes"][0].update(complexName="A-1블록", name="26A")
+    data["housingTypes"].append({"key": "h2", "complexName": "A-3블록", "name": "26A", "rowIds": ["P3:T1:R2"], "targets": ["t1"]})
+    data["quotas"].append({"kind": "WINNER", "count": 9, "members": [["h2", "t1"]], "rowIds": ["P3:T1:R2"]})
+    data["leaseTerms"].append({"members": [["h2", "t1"]], "rentalDeposit": 2000000, "monthlyRent": 20000, "rowIds": ["P3:T1:R2"]})
+
+    names = unresolved_names(model_supply(selected, answer)) & {"count", "rentalDeposit", "monthlyRent"}
+
+    assert names == (set() if confirmed else {"count", "rentalDeposit", "monthlyRent"})
+
+
+@pytest.mark.parametrize("amount_name, deposit, confirmed", [
+    ("26.97A", 1000000, True), ("26", 1000000, True), ("26 (A,B)", 1000000, True), ("26형", 1000000, True), ("26B", 1000000, False),
+    ("26.85B", 1000000, False), ("36A", 1000000, False)])
+def test_amount_row_of_a_type_with_another_letter_is_not_confirmed(amount_name, deposit, confirmed):
+    selected = two_tables([["단지명", "주택형", "모집호수"], ["가람", "26A", "6"]],
+                          [["단지명", "주택형", "임대보증금(원)", "월임대료(원)"], ["가람", amount_name, "1,000,000", "10,000"]])
+    answer = cited(answer_for("전체", [2], ("WINNER", 6), deposit=deposit, rent=10000), ["P2:T1:R2"], ["P3:T1:R2"])
+    answer["data"]["housingTypes"][0]["name"] = "26A"
+
+    assert bool({"rentalDeposit", "monthlyRent"} & unresolved_names(model_supply(selected, answer))) == (not confirmed)
+
+
+PAGE_HEADER = ["단지명", "주택형", "공급대상", "모집호수", "전용면적(㎡)", "임대보증금(원)", "월임대료(원)", "비고"]
+LAST_ROW = ["가람", "84", "청년", "30", "84.95", "1,000,000", "10,000", ""]
+
+
+def continued_pages(cells, before=LAST_ROW, repeat_header=False, page=3):
+    """2쪽 표가 다음 쪽 표(cells)로 이어진 입력"""
+    selected = table_pages([PAGE_HEADER, ["나래", "59", "청년", "7", "59.97", "9,000,000", "90,000", ""], before], page=2)
+    first = selected.supply_tables[0]
+    second = tables.SupplyTable.of(page, 1, [PAGE_HEADER, *cells] if repeat_header else cells, None if repeat_header else first.columns, False)
+    rows = [*first.rows, *second.rows]
+    return dataclasses.replace(
+        selected, supply_pages=[2, page], supply_tables=[first, second], supply_row_ids=frozenset(row.id for row in rows),
+        supply_row_text={row.id: row.text for row in rows}, supply_row_values={row.id: row.values for row in rows})
+
+
+def continued_answer(row, count, area, amounts, complex_name="가람", name="84", target="고령자"):
+    """앞쪽 마지막 행과 다음 쪽의 행(row)을 함께 가리킨 답"""
+    answer = cited(answer_for(target, [3], ("WINNER", count), deposit=amounts[0], rent=amounts[1]), ["P2:T1:R3", row], [row])
+    answer["data"]["quotas"][0]["rowIds"] = [row]
+    answer["data"]["housingTypes"][0].update(complexName=complex_name, name=name, exclusiveArea=area)
+    return answer
+
+
+CONTINUED_NUMBERS = {"count", "winner", "exclusiveArea", "rentalDeposit", "monthlyRent"}
+
+
+@pytest.mark.parametrize("repeat_header", [False, True])
+@pytest.mark.parametrize("blank", ["", None])
+def test_first_row_of_a_continued_page_takes_the_names_above(repeat_header, blank):
+    selected = continued_pages([[blank, blank, "고령자", "3", "84.95", "3,000,000", "30,000", ""],
+                                ["다온", "84", "고령자", "4", "84.90", "4,000,000", "40,000", ""]], repeat_header=repeat_header)
+    answer = continued_answer(f"P3:T1:R{1 + repeat_header}", 3, 84.95, (3000000, 30000))
+
+    assert not CONTINUED_NUMBERS & unresolved_names(model_supply(selected, answer))
+
+
+@pytest.mark.parametrize("first, answer, page, wrong", [
+    # 합계 줄은 앞쪽 이름을 잇지 않는다.
+    (["합계", "", "", "35", "", "", "", ""], {"count": 35, "area": 84.95, "amounts": (1000000, 10000)}, 3, {"count", "label"}),
+    # 새 단지의 행은 앞쪽 단지의 면적을 잇지 않는다.
+    (["다온", "39", "청년", "5", "", "3,000,000", "30,000", ""],
+     {"count": 5, "area": 84.95, "amounts": (3000000, 30000), "complex_name": "다온", "name": "39", "target": "청년"}, 3, {"exclusiveArea"}),
+    # 이어진 쪽이 아니면 앞 표의 이름을 잇지 않는다.
+    (["", "", "고령자", "3", "84.95", "3,000,000", "30,000", ""], {"count": 3, "area": 84.95, "amounts": (3000000, 30000)}, 9, {"count"}),
+])
+def test_row_that_does_not_continue_the_page_above_does_not_take_its_cells(first, answer, page, wrong):
+    selected = continued_pages([first, ["라온", "84", "고령자", "4", "84.90", "4,000,000", "40,000", ""]], page=page)
+
+    assert wrong <= unresolved_names(model_supply(selected, continued_answer(f"P{page}:T1:R1", **answer)))
+
+
+def test_complex_name_split_over_two_pages_is_one_complex():
+    # GH 용인 영덕: 앞쪽 끝 행에 '용인', 다음 쪽 첫 행에 '영덕'이 적혔다.
+    selected = continued_pages([["영덕", "", "", "", "", "", "", ""], [None, "", "고령자", "3", "84.95", "3,000,000", "30,000", ""],
+                                ["다온", "84", "고령자", "4", "84.90", "4,000,000", "40,000", ""]], before=["용인", *LAST_ROW[1:]])
+    answer = continued_answer("P3:T1:R2", 3, 84.95, (3000000, 30000), complex_name="용인 영덕")
+
+    assert not {"count", "winner", "rentalDeposit", "monthlyRent"} & unresolved_names(model_supply(selected, answer))
+
+
+@pytest.mark.parametrize("deposit, confirmed", [(1000000, True), (2000000, False)])
+def test_amount_of_the_other_income_band_under_a_merged_target_cell_is_not_confirmed(deposit, confirmed):
+    # LH 첨단: 대상 칸(청년)은 두 줄에 병합되고 소득 구분은 줄마다 적혔다.
+    selected = split_pages([["단지명", "주택형", "공급대상", None, "모집호수", "임대보증금(원)", "월임대료(원)"],
+                            ["가람", "84", "청 년", "소득(×)", "6", "1,000,000", "10,000"],
+                            [None, None, None, "소득(○)", None, "2,000,000", "20,000"]])
+    answer = answer_for("청년(소득 없음)", [2, 3], ("WINNER", 6), deposit=deposit, rent=deposit // 100)
+
+    assert ({"rentalDeposit", "monthlyRent"} <= unresolved_names(model_supply(selected, answer))) == (not confirmed)
+
+
+@pytest.mark.parametrize("name, count, confirmed", [("84A", 10, True), ("84A", 5, False), ("84B", 5, True), ("84B", 10, False)])
+def test_count_of_another_house_type_under_a_merged_housing_type_cell_is_not_confirmed(name, count, confirmed):
+    selected = split_pages([["단지명", "신청형", "주택타입", "모집호수"], ["가람", "84", "84A", "10"], [None, None, "84B", "5"]])
+    answer = answer_for("전체", [2, 3], ("WINNER", count))
+    answer["data"]["housingTypes"][0]["name"] = name
+
+    assert ("count" not in unresolved_names(model_supply(selected, answer))) == confirmed
+
+
+@pytest.mark.parametrize("title", ["■ A-3블록", "■ 임대조건(A-1블록, A-3블록)"])
+def test_amount_table_shared_by_blocks_confirms_the_type_only_the_other_block_has(title):
+    header = ["주택형", "모집호수"]
+    selected = two_tables([header, ["26A", "6"]], [["주택형", "임대보증금(원)", "월임대료(원)"], ["26A", "1,000,000", "10,000"], ["36A", "2,000,000", "20,000"]])
+    other = tables.SupplyTable.of(2, 2, [header, ["36A", "9"]], None, False)
+    rows = {row.id: row for table in (*selected.supply_tables, other) for row in table.rows}
+    selected = dataclasses.replace(
+        selected, supply_tables=[selected.supply_tables[0], other, selected.supply_tables[1]], supply_row_ids=frozenset(rows),
+        supply_row_text={key: row.text for key, row in rows.items()}, supply_row_values={key: row.values for key, row in rows.items()},
+        supply_row_headings={key: {"P2:T1": "■ A-1블록", "P2:T2": "■ A-1블록 ■ A-3블록"}.get(key.rsplit(":", 1)[0], title) for key in rows})
+    answer = cited(answer_for("전체", [2], ("WINNER", 6), deposit=1000000, rent=10000), ["P2:T1:R2"], ["P3:T1:R2"])
+    data = answer["data"]
+    data["housingTypes"][0].update(complexName="A-1블록", name="26A")
+    data["housingTypes"].append({"key": "h2", "complexName": "A-3블록", "name": "36A", "rowIds": ["P2:T2:R2"], "targets": ["t1"]})
+    data["quotas"].append({"kind": "WINNER", "count": 9, "members": [["h2", "t1"]], "rowIds": ["P2:T2:R2"]})
+    data["leaseTerms"].append({"members": [["h2", "t1"]], "rentalDeposit": 2000000, "monthlyRent": 20000, "rowIds": ["P3:T1:R3"]})
+
+    assert not {"rentalDeposit", "monthlyRent", "count"} & unresolved_names(model_supply(selected, answer))
+
+
+@pytest.mark.parametrize("second, confirmed", [((20000000, 200000), True), ((10000000, 100000), False)])
+def test_amount_of_one_home_copied_to_the_home_sharing_its_count_is_not_confirmed(second, confirmed):
+    # 모집 칸 하나를 49A와 49B가 함께 쓴다. 두 집의 금액이 같게 나오면 한 단위로 묶이지만 원문의 금액은 집마다 다르다.
+    selected = table_pages([["단지명", "주택형", "전용면적(㎡)", "모집호수", "임대보증금(원)", "월임대료(원)"],
+                            ["가람", "49A", "49.1", "70", "10,000,000", "100,000"], [None, "49B", "49.5", None, "20,000,000", "200,000"]], page=2)
+    amounts = [(10000000, 100000), second]
+    answer = {"data": {
+        "housingTypes": [{"key": "h1", "complexName": "가람", "name": "49A", "exclusiveArea": 49.1, "rowIds": ["P2:T1:R2"]},
+                         {"key": "h2", "complexName": "가람", "name": "49B", "exclusiveArea": 49.5, "rowIds": ["P2:T1:R3", "P2:T1:R2"]}],
+        "targets": [{"key": "t1", "label": "전체"}],
+        "quotas": [{"kind": "WINNER", "count": 70, "members": [["h1", "t1"], ["h2", "t1"]], "rowIds": ["P2:T1:R2"]}],
+        "leaseTerms": [{"members": [[f"h{at}", "t1"]], "rentalDeposit": deposit, "monthlyRent": rent, "rowIds": [f"P2:T1:R{at + 1}"]}
+                       for at, (deposit, rent) in enumerate(amounts, 1)]}}
+
+    assert {"rentalDeposit", "monthlyRent"} & unresolved_names(model_supply(selected, answer)) \
+        == (set() if confirmed else {"rentalDeposit", "monthlyRent"})
+
+
+@pytest.mark.parametrize("general, elderly, wrong", [(150, 5, set()), (155, 5, {155}), (150, 155, {155})])
+def test_total_of_target_columns_is_not_confirmed_as_the_count_two_applicant_groups_share(general, elderly, wrong):
+    # SH 영구임대: 모집호수를 대상별 열로 나누고, 일반의 150은 수급자와 그 밖의 신청자가 함께 쓴다. 39의 답이 단지명을 이으려고
+    # 25의 행도 가리켜 코드가 수량 행을 하나로 정하지 못한다.
+    selected = split_pages([["단지명", "주택형", "모집호수", None, None], [None, None, "계", "일반", "무장애 고령자"], ["가람", "25", "33", "30", "3"],
+                            [None, "39", "155", "150", "5"]])
+    counts = {"일반": general, "무장애 고령자": elderly}
+    targets = [{"key": f"t{at}", "label": label, "applicationCondition": condition}
+               for at, (label, condition) in enumerate((label, condition) for label in counts for condition in ("수급자", "그 밖의 신청자"))]
+    answer = {"data": {
+        "housingTypes": [{"key": "h1", "complexName": "가람", "name": "39", "rowIds": ["P2:T1:R4", "P2:T1:R3"], "targets": [target["key"] for target in targets]}],
+        "targets": targets,
+        "quotas": [{"kind": "WINNER", "count": count, "members": [["h1", target["key"]] for target in targets if target["label"] == label],
+                    "rowIds": ["P2:T1:R4"]} for label, count in counts.items()]}}
+
+    sheet = model_supply(selected, answer).sheet
+
+    assert [quota["count"] for quota in sheet["quotas"]] == [general, elderly]
+    assert {sheet["quotas"][at]["count"] for at in range(2) if f"quotas[{at}].count" in {field["path"] for field in sheet["unresolvedFields"]}} == wrong
+
+
+def test_count_of_a_target_column_the_answer_left_out_does_not_go_to_the_other_targets():
+    # 답에 무장애 고령자가 없다. 계 155와의 차이 5를 일반이 함께 쓰는 나머지 모집수로 싣지 않는다.
+    selected = split_pages([["단지명", "주택형", "모집호수", None, None], [None, None, "계", "일반", "무장애 고령자"], ["가람", "25", "155", "150", "5"]])
+    answer = {"data": {
+        "housingTypes": [{"key": "h1", "complexName": "가람", "name": "25", "rowIds": ["P2:T1:R3"], "targets": ["t1", "t2"]}],
+        "targets": [{"key": "t1", "label": "일반", "applicationCondition": "수급자"}, {"key": "t2", "label": "일반", "applicationCondition": "그 밖의 신청자"}],
+        "quotas": [{"kind": "WINNER", "count": 155, "members": [["h1", "t1"], ["h1", "t2"]], "rowIds": ["P2:T1:R3"]}]}}
+
+    result = model_supply(selected, answer)
+
+    assert [quota["count"] for quota in result.sheet["quotas"]] == [150]
+    assert "winner" in unresolved_names(result)
+    assert result.warnings == ["원본 2쪽 표의 모집 줄이 추출 결과에 없을 수 있음: 가람 25 무장애 고령자"]
+
+
+@pytest.mark.parametrize("count, confirmed", [(300, True), (450, False)])
+def test_count_of_another_complex_named_in_the_housing_type_column_is_not_confirmed(count, confirmed):
+    # LH 전주평화: 공급표는 '주택형' 열에 단지 이름을 적는다. 4단지의 답이 1단지 행도 함께 가리킨다.
+    selected = two_tables([["주택형", "전용면적(㎡)", "모집호수"], ["전주 평화 1단지", "26.37", "450"], ["전주 평화 4단지", "26.37", "300"]],
+                          [["단지명", "주택형", "임대보증금(원)", "월임대료(원)"], ["전주 평화 1단지", "26.37", "2,500,000", "50,000"],
+                           ["전주 평화 4단지", "26.37", "2,603,000", "51,760"]])
+    answer = cited(answer_for("전체", [2, 3], ("WINNER", count), deposit=2603000, rent=51760), ["P2:T1:R2", "P2:T1:R3", "P3:T1:R3"], ["P3:T1:R3"])
+    data = answer["data"]
+    data["housingTypes"][0].update(complexName="전주 평화 4단지", name="26.37", exclusiveArea=26.37)
+    data["housingTypes"].append({"key": "h2", "complexName": "전주 평화 1단지", "name": "26.37", "exclusiveArea": 26.37,
+                                 "rowIds": ["P2:T1:R2", "P3:T1:R2"], "targets": ["t1"]})
+    data["quotas"].append({"kind": "WINNER", "count": 450, "members": [["h2", "t1"]], "rowIds": ["P2:T1:R2"]})
+
+    result = model_supply(selected, answer)
+
+    assert [quota["count"] for quota in result.sheet["quotas"]] == [count, 450]
+    assert (unresolved_names(result) & {"count", "winner"} == set()) == confirmed
+
+
+def test_names_met_one_by_one_in_rows_of_other_homes_do_not_confirm_the_count():
+    # SH 180번: 49 주거약자의 답이 49 일반 행과 59 주거약자 행만 가리킨다. 49도 주거약자도 적혀 있지만 49 주거약자의 행은 없다.
+    selected = table_pages([["단지명", "주택형", "공급대상", "모집호수"], ["가람", "49", "일반", "6"], ["가람", "49", "주거약자", "4"],
+                            ["가람", "59", "일반", "9"], ["가람", "59", "주거약자", "2"]], page=2)
+    targets = [{"key": "t1", "label": "일반"}, {"key": "t2", "label": "주거약자"}]
+    answer = {"data": {
+        "housingTypes": [{"key": f"h{name}", "complexName": "가람", "name": name, "rowIds": [f"P2:T1:R{row}" for row in rows], "targets": ["t1", "t2"]}
+                         for name, rows in (("49", [2]), ("59", [4, 5]))],
+        "targets": targets,
+        "quotas": [{"kind": "WINNER", "count": count, "members": [[home, target]], "rowIds": [f"P2:T1:R{row}"]}
+                   for home, target, count, row in (("h49", "t1", 6, 2), ("h49", "t2", 6, 5), ("h59", "t1", 9, 4), ("h59", "t2", 2, 5))]}}
+
+    result = model_supply(selected, answer)
+
+    names = {item["key"]: item["name"] for item in result.sheet["housingTypes"]} | {item["key"]: item["label"] for item in result.sheet["targets"]}
+    wrong = [at for at, quota in enumerate(result.sheet["quotas"]) if [names[key] for key in quota["members"][0].values()] == ["49", "주거약자"]]
+    assert [result.sheet["quotas"][at]["count"] for at in wrong] == [6]
+    assert {f"quotas[{at}].count" for at in wrong} <= {field["path"] for field in result.sheet["unresolvedFields"]}
+
+
+def missing_reasons(result):
+    return {field["path"].rsplit(".", 1)[-1] for field in result.sheet["unresolvedFields"] if field["reason"].startswith("원문 표에는")}
+
+
+@pytest.mark.parametrize("cell, count, told", [("3", 3, set()), ("3호", None, {"winner"}), ("-", None, set()), ("", None, set())])
+def test_recruitment_count_the_answer_left_out_is_filled_or_told(cell, count, told):
+    selected = table_pages([["단지명", "주택형", "공급대상", "모집호수", "예비자"], ["가람", "84", "청년", cell, "5"], ["가람", "84", "고령자", "7", "9"]], page=2)
+    result = model_supply(selected, answer_for("청년", [2], ("RESERVE", 5)))
+
+    assert next((quota["count"] for quota in result.sheet["quotas"] if quota["kind"] == "WINNER"), None) == count
+    assert missing_reasons(result) == told
+
+
+def test_recruitment_count_is_told_for_every_home_and_target_that_lost_it():
+    # 병합된 모집 칸을 함께 쓰는 49A·49B, 임대조건표만 가리켜 모집 줄을 놓친 대상도 저마다 알린다.
+    merged = table_pages([["단지명", "주택형", "전용면적(㎡)", "모집호수"], ["가람", "49A", "49.1", "70"], [None, "49B", "49.5", None]], page=2)
+    homes = {"data": {"targets": [], "quotas": [], "housingTypes": [
+        {"key": f"h{at}", "complexName": "가람", "name": name, "exclusiveArea": area, "rowIds": [f"P2:T1:R{at}"]}
+        for at, name, area in ((2, "49A", 49.1), (3, "49B", 49.5))]}}
+    apart = two_tables([*COUNTS_BY_TARGET, ["나래", "84", "청년", "9"]],
+                       [["단지명", "주택형", "공급대상", "임대보증금(원)", "월임대료(원)"], ["가람", "84", "청년", "1,000,000", "10,000"]])
+    pointing_at_amounts = cited(answer_for("청년", [2], deposit=1000000, rent=10000), ["P3:T1:R2"], ["P3:T1:R2"])
+
+    def told(result):
+        return [field["path"] for field in result.sheet["unresolvedFields"] if field["path"].endswith(".winner")]
+
+    assert told(model_supply(merged, homes)) == ["cells[0].winner", "cells[1].winner"]
+    assert told(model_supply(apart, pointing_at_amounts)) == ["cells[0].winner"]
+
+
+def test_recruitment_count_another_number_tells_is_not_told_again():
+    # 공통 수량이 두 대상의 모집수를 말하고, 예비자만 뽑는 표에서는 예비자 수가 모집수를 말한다.
+    shared = split_pages([["단지명", "주택형", "공급대상", "모집호수"], ["가람", "84", "청년", "30"], [None, None, "고령자", None]])
+    answer = {"data": {"housingTypes": [{"key": "h1", "complexName": "가람", "name": "84", "rowIds": ["P2:T1:R2", "P2:T1:R3"], "targets": ["t1", "t2"]}],
+                       "targets": [{"key": "t1", "label": "청년"}, {"key": "t2", "label": "고령자"}],
+                       "quotas": [{"kind": "WINNER", "count": 30, "members": [["h1", "t1"], ["h1", "t2"]], "rowIds": ["P2:T1:R2"]}]}}
+    reserve_only = table_pages([["단지명", "주택형", "공급대상", "예비자 모집호수"], ["가람", "84", "청년", "5"]], page=2)
+
+    assert not missing_reasons(model_supply(shared, answer))
+    assert not missing_reasons(model_supply(reserve_only, answer_for("청년", [2], ("RESERVE", 5))))
+
+
+def test_home_of_a_table_without_counts_left_without_a_count_is_told():
+    # SH 도전숙: 수량 열이 없는 호수별 표는 집 한 줄이 모집 1호다.
+    answer = wing_answer()
+    del answer["data"]["quotas"][1]
+
+    result = model_supply(wing_pages(declared_total=2), answer)
+
+    assert len(result.sheet["quotas"]) == 1
+    assert "winner" in missing_reasons(result) | unresolved_names(result)
+
+
+@pytest.mark.parametrize("areas, area, told", [((39.3, 39.3), 39.3, False), ((39.3, 39.46), 39.3, True)])
+def test_area_of_nameless_house_types_stays_on_the_housing_type(areas, area, told):
+    # LH 대전산내: 한 형에 면적이 다른 두 줄이 있고 모델은 이름 없는 세부 주택형으로 면적만 냈다.
+    selected = table_pages([["단지명", "주택형", "공급대상", "모집호수", "전용면적(㎡)"], ["가람", "39", "청년", "70", "39.30"], ["가람", "39", "청년", "4", "39.46"]], page=2)
+    answer = answer_for("청년", [2, 3], ("WINNER", 70))
+    answer["data"]["housingTypes"][0].update(name="39", houseTypes=[{"name": None, "exclusiveArea": value} for value in areas])
+
+    result = model_supply(selected, answer)
+
+    assert [housing_type["exclusiveArea"] for housing_type in result.sheet["housingTypes"]] == [area]
+    assert any(field["reason"].startswith("이름 없는 세부 주택형") for field in result.sheet["unresolvedFields"]) == told
+
+
+def test_area_the_answer_left_out_is_filled_or_told():
+    header = ["단지명", "주택형", "공급대상", "모집호수", "전용면적(㎡)"]
+    answer = answer_for("청년", [2, 3], ("WINNER", 70))
+    one = model_supply(table_pages([header, ["가람", "84", "청년", "70", "84.95"], ["가람", "84", "고령자", "4", "84.95"]], page=2), answer)
+    two = model_supply(table_pages([header, ["가람", "84", "청년", "70", "84.95"], ["가람", "84", "고령자", "4", "84.90"]], page=2), answer)
+
+    assert one.sheet["housingTypes"][0]["exclusiveArea"] == 84.95
+    assert two.sheet["housingTypes"][0]["exclusiveArea"] is None and "exclusiveArea" in unresolved_names(two)
+
+
+BUNDLED = [["공급형별", "공급계층", "우선공급", "일반공급", "주거전용(㎡)", "주거공용(㎡)", "입주예정"],
+           ["16A", "대학생", "19", "39", "16.37", "11.2684", "'28.02"],
+           [None, "청년", "19", None, None, None, None],
+           [None, "기존거주자 (철거민)", "1", "-", None, None, None],
+           ["26 A/B/C", "고령자", "1", "1", "(A)26.01 (B)26.10 (C)26.70", "18.0465 19.3184 18.2843", None],
+           [None, "주거급여수급자", "21", "21", None, None, None]]
+
+
+def bundled_answer(**subtype):
+    """LH 49번 답. 입주예정 칸이 첫 행부터 병합돼 있어 모든 주택형이 첫 행을 근거로 적는다."""
+    return {"data": {
+        "housingTypes": [{"key": "h1", "name": "16A", "exclusiveArea": 16.37, "commonArea": 11.2684, "rowIds": ["P2:T1:R2"], "targets": ["t1", "t2", "t3"]},
+                         {"key": "h2", "name": "26 A/B/C", "rowIds": ["P2:T1:R5", "P2:T1:R2"], "targets": ["t4", "t5"], "houseTypes": [
+                             {"name": "26A", "exclusiveArea": 26.01, "commonArea": 18.0465},
+                             {"name": "26B", "exclusiveArea": 26.1, "commonArea": 19.3184, **subtype},
+                             {"name": "26C", "exclusiveArea": 26.7, "commonArea": 18.2843}]}],
+        "targets": [{"key": f"t{at}", "label": label} for at, label in enumerate(("대학생", "청년", "기존거주자 (철거민)", "고령자", "주거급여수급자"), 1)],
+        "quotas": [{"kind": "WINNER", "count": count, "members": members, "rowIds": [f"P2:T1:R{row}"]} for count, members, row in (
+            (19, [["h1", "t1"]], 2), (19, [["h1", "t2"]], 3), (39, [["h1", "t1"], ["h1", "t2"]], 2), (1, [["h1", "t3"]], 4),
+            (1, [["h2", "t4"]], 5), (1, [["h2", "t4"]], 5), (21, [["h2", "t5"]], 6), (21, [["h2", "t5"]], 6))]}}
+
+
+def test_row_cited_only_for_a_merged_cell_does_not_hide_the_counts_of_its_housing_type():
+    result = model_supply(table_pages(BUNDLED, page=2), bundled_answer())
+
+    assert [quota["count"] for quota in result.sheet["quotas"] if quota["kind"] == "WINNER"] == [77, 1, 2, 42]
+    assert not [finding for finding in result.sheet["unresolvedFields"] if finding["path"].endswith(".count")]
+
+
+@pytest.mark.parametrize("subtype, unresolved", [
+    ({}, []),
+    # 26C의 공용면적을 26B에 적었다.
+    ({"commonArea": 18.2843}, ["housingTypes[1].houseTypes[1].commonArea"]),
+    ({"exclusiveArea": 26.7}, ["housingTypes[1].houseTypes[1].exclusiveArea"]),
+    ({"name": "26D"}, ["housingTypes[1].houseTypes", "housingTypes[1].houseTypes[1].commonArea", "housingTypes[1].houseTypes[1].exclusiveArea"]),
+])
+def test_subtypes_written_together_in_one_cell_are_checked_in_the_order_of_their_labels(subtype, unresolved):
+    result = model_supply(table_pages(BUNDLED, page=2), bundled_answer(**subtype))
+
+    assert sorted(finding["path"] for finding in result.sheet["unresolvedFields"] if "houseTypes" in finding["path"]) == unresolved
+
+
+def test_income_split_targets_named_as_in_the_amount_table_still_share_the_row_of_the_count_table():
+    # LH 49번: 공급표는 청년 한 줄, 임대조건표는 대학생·청년(소득無)과 청년(소득有) 두 줄이다.
+    amounts = [["공급형별", "공급계층", "임대보증금(원)", "월임대료(원)"], ["16A", "대학생·청년(소득無)", "31,994,000", "138,640"],
+               [None, "청년(소득有)", "33,876,000", "146,790"], [None, "기존거주자 (철거민)", "37,640,000", "163,100"]]
+    answer = {"data": {
+        "housingTypes": [{"key": "h1", "name": "16A", "rowIds": ["P2:T1:R2"], "targets": ["t1", "t2", "t3", "t4"]}],
+        "targets": [{"key": "t1", "label": "대학생"}, {"key": "t2", "label": "청년", "applicationCondition": "소득 없음"},
+                    {"key": "t3", "label": "청년", "applicationCondition": "소득 있음"}, {"key": "t4", "label": "기존거주자 (철거민)"}],
+        "quotas": [{"kind": "WINNER", "count": count, "members": [["h1", key] for key in keys], "rowIds": [f"P2:T1:R{row}"]}
+                   for count, keys, row in ((19, ["t1"], 2), (19, ["t2", "t3"], 3), (39, ["t1", "t2", "t3"], 2), (1, ["t4"], 4))],
+        "leaseTerms": [{"members": [["h1", key] for key in keys], "rentalDeposit": deposit, "monthlyRent": rent, "rowIds": [f"P3:T1:R{row}"]}
+                       for keys, deposit, rent, row in ((["t1", "t2"], 31994000, 138640, 2), (["t3"], 33876000, 146790, 3), (["t4"], 37640000, 163100, 4))]}}
+
+    result = model_supply(two_tables([row[:4] for row in BUNDLED[:4]], amounts), answer)
+
+    assert [(quota["count"], len(quota["members"])) for quota in result.sheet["quotas"]] == [(77, 3), (1, 1)]
+    assert not [finding for finding in result.sheet["unresolvedFields"] if finding["path"].endswith(".count")]
+
+
+def same_name_answer(*homes):
+    """이름이 같은 주택형 두 줄(LH 46번 대전산내). homes는 (전용면적, 건설세대수, 가군 보증금, 가군 월임대료, 나군 보증금, 나군 월임대료)다."""
+    return {"data": {
+        "housingTypes": [{"key": f"h{at}", "complexName": "산내", "name": "39", "exclusiveArea": area, "constructedHouseholdCount": built,
+                          "rowIds": [f"P2:T1:R{at}"], "targets": ["가군", "나군"]} for at, (area, built, *_) in enumerate(homes, 2)],
+        "targets": [{"key": key, "label": key} for key in ("가군", "나군")],
+        "quotas": [{"kind": "WINNER", "count": 70, "members": [[home, key] for home in ("h2", "h3") for key in ("가군", "나군")], "rowIds": ["P2:T1:R2"]}],
+        "leaseTerms": [{"members": [[f"h{at}", key]], "rentalDeposit": deposit, "monthlyRent": rent, "rowIds": [f"P3:T1:R{at + 1}"]}
+                       for at, (_, _, *prices) in enumerate(homes, 2) for key, deposit, rent in (("가군", *prices[:2]), ("나군", *prices[2:]))]}}
+
+
+def same_name_tables():
+    """주택형 칸(39)과 모집 칸(70)은 병합되고 전용면적·건설세대수·금액은 줄마다 다르다."""
+    selected = two_tables([["단지명", "주택형", "건설 세대수", "전용면적(㎡)", "모집호수"], ["산내", "39", "204", "39.30", "70"], [None, None, "420", "39.69", None]],
+                          [["단지명", "주택형", "가군(생계·의료급여수급자 등)", None, "나군(일반 등)", None],
+                           [None, None, "임대보증금(원)", "월임대료(원)", "임대보증금(원)", "월임대료(원)"],
+                           ["산내", "39", "4,176,000", "83,080", "9,669,000", "133,590"], [None, None, "4,217,000", "83,910", "9,765,000", "134,920"]])
+    return dataclasses.replace(selected, supply_row_target_values={
+        row.id: row.target_values for table in selected.supply_tables for row in table.rows if row.target_values})
+
+
+FIRST, SECOND = (39.3, 204, 4176000, 83080, 9669000, 133590), (39.69, 420, 4217000, 83910, 9765000, 134920)
+
+
+def test_rows_of_one_merged_type_name_with_different_areas_stay_two_housing_types():
+    sheet = model_supply(same_name_tables(), same_name_answer(FIRST, SECOND)).sheet
+
+    areas = {home["key"]: (home["name"], home["exclusiveArea"], home["constructedHouseholdCount"]) for home in sheet["housingTypes"]}
+    assert [(*areas[term["members"][0]["housingType"]], term["rentalDeposit"], term["monthlyRent"]) for term in sheet["leaseTerms"]] == [
+        ("39", 39.3, 204, 4176000, 83080), ("39", 39.3, 204, 9669000, 133590),
+        ("39", 39.69, 420, 4217000, 83910), ("39", 39.69, 420, 9765000, 134920)]
+    assert [(quota["count"], len(quota["members"])) for quota in sheet["quotas"]] == [(70, 4)]
+
+
+@pytest.mark.parametrize("second, told", [
+    # 둘째 줄의 면적이 원문과 다르거나 없으면 다른 주택형이라고 하지 못한다. 한 칸에 모인 금액이 다르면 하나만 남으므로 알린다.
+    ((None, None, *FIRST[2:]), set()),
+    ((39.99, None, *FIRST[2:]), set()),
+    ((None, None, *SECOND[2:]), {"rentalDeposit", "monthlyRent"}),
+])
+def test_same_named_types_without_their_own_areas_are_one_and_a_lost_amount_is_told(second, told):
+    result = model_supply(same_name_tables(), same_name_answer(FIRST, second))
+
+    assert [home["name"] for home in result.sheet["housingTypes"]] == ["39"]
+    assert [term["rentalDeposit"] for term in result.sheet["leaseTerms"]] == [4176000, 9669000]
+    assert {finding["path"].rsplit(".", 1)[-1] for finding in result.sheet["unresolvedFields"] if "다른 줄" in finding["reason"]} == told
+
+
+def test_subtype_area_comes_from_the_row_of_its_own_housing_type():
+    # 26 A/B/C가 병합된 칸 때문에 36 A/B 줄도 가리켰다. 두 줄에 모두 (A)와 (B)가 있다.
+    rows = [["공급형별", "공급계층", "모집호수", "주거전용(㎡)"], ["26 A/B", "고령자", "2", "(A)26.01 (B)26.10"], ["36 A/B", "고령자", "3", "(A)36.02 (B)36.19"]]
+
+    def areas(**area):
+        answer = {"data": {"housingTypes": [{"key": "h1", "name": "26 A/B", "rowIds": ["P2:T1:R2", "P2:T1:R3"], "targets": ["t"],
+                                             "houseTypes": [{"name": "26A", **area}, {"name": "26B"}]}],
+                           "targets": [{"key": "t", "label": "고령자"}],
+                           "quotas": [{"kind": "WINNER", "count": 2, "members": [["h1", "t"]], "rowIds": ["P2:T1:R2"]}]}}
+        sheet = model_supply(table_pages(rows, page=2), answer).sheet
+        return [house["exclusiveArea"] for house in sheet["housingTypes"][0]["houseTypes"]], \
+            [finding["path"] for finding in sheet["unresolvedFields"] if finding["path"].endswith("exclusiveArea")]
+
+    assert areas() == ([26.01, 26.1], [])
+    assert areas(exclusiveArea=36.02) == ([36.02, 26.1], ["housingTypes[0].houseTypes[0].exclusiveArea"])

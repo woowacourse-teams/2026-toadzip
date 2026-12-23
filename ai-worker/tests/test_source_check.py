@@ -18,7 +18,8 @@ ROW_VALUES = {"P1:T1:R2": {"complexName": "Test", "housingType": "26A", "target"
 
 def check(owner, quote, selected, row_ids=("P1:T1:R2",), page=1, headings=None, confirmed=None):
     cite = Cite(owner, "", page, quote) if quote is not None else None
-    return source_check.check_source(owner, set(row_ids), cite, selected, headings, confirmed or {})
+    unit = owner if isinstance(owner, Unit) else Unit("Test", "26A", {})
+    return source_check.check_source(owner, unit, set(row_ids), cite, source_check.NamedRows(selected, headings or source_check.Headings({}, ()), [unit]), confirmed or {})
 
 
 @pytest.mark.parametrize("quote, reserve", [("26A 청년", 99), ("26A 청년 20", 26)])

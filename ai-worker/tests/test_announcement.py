@@ -791,13 +791,15 @@ def test_source_check_findings_reach_the_result_once():
         item for item in SOURCE_CHECKED_TREE["data"]["unresolvedFields"] if not item["path"].startswith("supplyRows")]
     assert tree["evidence"] == [item for item in SOURCE_CHECKED_TREE["evidence"] if not item["path"].startswith("supplyRows")]
     # 행 ID가 입력 표에 없는 주택형은 값을 그대로 두고 모두 미확인으로 남긴다. 다른 주택형의 대상 모집수는 모델이 빠뜨려 이 주택형만 가리키는
-    # 원문 행의 모집호수 칸에서 읽고, 모델이 낸 주택형 모집수(99)는 확인한 20과 맞지 않아 비운다.
+    # 원문 행의 모집호수 칸에서 읽고, 모델이 낸 주택형 모집수(99)는 확인한 20과 맞지 않아 비운다. 금액은 임대조건표의 같은 이름 행에서 채우되
+    # 행 ID가 표에 없는 주택형은 채우지 않는다.
     assert [(item["complexName"], item["name"]) for item in sheet["housingTypes"]] == [("Test", "26A"), ("Test", "26A")]
     assert readable(sheet) == {
-        "cells": ["26A/청년", "26A/청년"], "leaseTerms": [],
+        "cells": ["26A/청년", "26A/청년"], "leaseTerms": [(46920000, 178670, ["26A/청년"])],
         "quotas": [("RESERVE", 20, ["26A/청년"]), ("WINNER", 20, ["26A/청년"])]}
     assert [(item["path"], item["page"]) for item in sheet["evidence"]] == [
-        ("housingTypes[0]", 1), ("cells[0]", 1), ("housingTypes[1]", 1), ("cells[1]", 1), ("quotas[0]", 1), ("quotas[1]", 1)]
+        ("housingTypes[0]", 1), ("cells[0]", 1), ("housingTypes[1]", 1), ("cells[1]", 1), ("quotas[0]", 1), ("quotas[1]", 1),
+        ("leaseTerms[0]", 1)]
     # 공급행 결과의 미확인 항목은 공급표에서 그 값이 된 자리(주택형·대상·칸)를 가리킨다.
     assert [item["path"] for item in sheet["unresolvedFields"]] == [
         "housingTypes[0].complexName", "housingTypes[0].name", "targets[0].label", "cells[1].reserve",

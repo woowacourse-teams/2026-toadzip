@@ -213,7 +213,7 @@ def missing_housing_types(sheet: dict, row_values: dict[str, dict[str, str]]) ->
         housing, house = _text(values.get("housingType")).strip(), _text(values.get("houseType")).strip()
         if housing:
             key = _type_key(housing)
-            if key in _SUMMARY_WORDS or _SUMMARY_ROW.match(key) or key == "-" or key in complexes:
+            if is_summary(key) or key == "-" or key in complexes:
                 current.pop(table, None)
                 continue
             current[table] = housing
@@ -230,6 +230,11 @@ def missing_housing_types(sheet: dict, row_values: dict[str, dict[str, str]]) ->
             warnings.append(PdfDefect(f"원본 {page}쪽 공급표의 주택형 {label}이(가) 추출 결과에 없어 "
                                       "저장하면 지금 공급표의 그 주택형이 지워질 수 있음"))
     return warnings
+
+
+def is_summary(key: str) -> bool:
+    """공백을 뺀 칸 글이 합계 줄의 이름인지. 칸이 붙어 '합계59A5919'로 읽힌 것도 합계다."""
+    return key in _SUMMARY_WORDS or _SUMMARY_ROW.match(key) is not None
 
 
 def _covered(name: str, extracted: set[str]) -> bool:

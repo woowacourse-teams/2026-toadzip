@@ -23,6 +23,7 @@ _TEXT_PREFACE = _prompt_text("text-preface.txt")
 _SCHEMA_SUFFIX = _prompt_text("schema-suffix.txt")
 _ELIGIBILITY_INSTRUCTIONS = _prompt_text("announcement-pdf-eligibility.txt")
 _SUPPLY_TITLES = _prompt_text("announcement-pdf-supply-titles.txt")
+_SUPPLY_UNITS = _prompt_text("announcement-pdf-supply-units.txt")
 
 # 단계마다 공고와 상관없이 글자 하나 다르지 않은 앞부분. 모델 호출은 이 부분을 캐시해 다음 공고가 싸게 읽는다.
 _SUPPLY_HEAD = _TEXT_PREFACE + "[추출 단계: 공급 표]\n" + _SUPPLY_INSTRUCTIONS
@@ -58,7 +59,22 @@ def _project_complex_schema(schema: dict, fields: tuple[str, ...]) -> dict:
 
 
 def supply_prompt(selected: pages.PromptPages) -> str:
-    return _SUPPLY_HEAD + "\n\n" + _table_titles(selected.supply_tables) + selected.supply_text
+    return _SUPPLY_HEAD + "\n\n" + _table_titles(selected.supply_tables) + _unit_tables(selected.supply_tables) \
+        + selected.supply_text
+
+
+def _unit_tables(supply_tables: list[tables.SupplyTable]) -> str:
+    """집마다 호수를 한 줄씩 적은 표(매입임대)가 있는 공고에만 붙는 머리글. 공통 지시문은 주택형 표만 다뤄, 모델이 모집수를 비우고
+    다른 동의 같은 호수(가동 501·나동 501)를 가리지 못했다. 동과 신청 대상은 표 위 글에 있어 함께 준다."""
+    units = [table for table in supply_tables if "unitNumber" in table.columns and (table.header_found or not table.ambiguous)]
+    if not units:
+        return ""
+    return _SUPPLY_UNITS + _title_lines(units) + "\n\n"
+
+
+def _title_lines(supply_tables: list[tables.SupplyTable]) -> str:
+    return "\n".join(f"- [표 {table.number} / 원본 {table.page}쪽] {' / '.join(table.title.splitlines()) or '(없음)'}"
+                     for table in supply_tables)
 
 
 def _table_titles(supply_tables: list[tables.SupplyTable]) -> str:
@@ -68,8 +84,7 @@ def _table_titles(supply_tables: list[tables.SupplyTable]) -> str:
     titled = supply_grouping.tables_titled_apart(supply_tables)
     if not titled:
         return ""
-    lines = [f"- [표 {table.number} / 원본 {table.page}쪽] {' / '.join(table.title.splitlines())}" for table in titled]
-    return _SUPPLY_TITLES + "\n".join(lines) + "\n\n"
+    return _SUPPLY_TITLES + _title_lines(titled) + "\n\n"
 
 
 def notice_prompt(selected: pages.PromptPages) -> str:

@@ -94,10 +94,11 @@ def test_joined_type_values_point_at_each_housing_type():
     selected = table_pages(SHARED_COUNT_TABLE, page=2)
     result = model_supply(selected, answer(
         [housing_type(f"h{number}", label, [f"P2:T1:R{number}"], complexName="탑석 센트럴 자이", **area)
-         for number, label, area in ((3, "49A", {}), (4, "49B", {"exclusiveArea": 49.0}), (5, "49C", {}))], []))
+         for number, label, area in ((3, "49A", {}), (4, "49B", {"exclusiveArea": 49.0}), (5, "49C", {}))], [],
+        [winner(14, ("h3",), ("h4",), ("h5",), row="P2:T1:R3")]))
 
     assert [item["name"] for item in result.sheet["housingTypes"]] == ["49A", "49B", "49C"]
-    assert result.unresolved() == {"housingTypes[1].exclusiveArea"}
+    assert result.unresolved() - {f"cells[{at}].reserve" for at in range(3)} == {"housingTypes[1].exclusiveArea"}
 
 
 def rows(values: dict[str, dict]) -> pages.PromptPages:
