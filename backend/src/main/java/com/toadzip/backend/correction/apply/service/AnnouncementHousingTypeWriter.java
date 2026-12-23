@@ -56,6 +56,95 @@ class AnnouncementHousingTypeWriter {
     private final Clock clock;
 
     /**
+     * 반영할 공고 값. 주택형 세대수 합이 단지 전체 세대수와 맞는 단지에서 공고 세대수가 그 합을 깨면, 공고문의 다른 수(여러 주택형을 합친
+     * 건설호수 등)를 읽은 것이므로 이미 있던 세대수는 바꾸지 않도록 그 값을 빼고 warnings에 남긴다. 비어 있던 세대수와 새 주택형의 세대수는
+     * 공고 값으로 채우되, 그래서 맞던 합이 어긋나면 warnings에 남긴다.
+     * 미리보기와 적용은 이 값으로 {@link #plan}·{@link #apply}를 부른다. 적용은 새 주택형을 만들고 대신한 주택형을 휴지통으로 옮긴 뒤라 그때
+     * 다시 판단하면 미리보기와 답이 달라진다.
+     */
+    List<HousingTypeValue> keepingHouseholdTotals(LocalDate postedDate, SupplySheetPlan planned,
+            List<HousingTypeValue> values, List<String> warnings) {
+        Set<Long> replaced = planned.replacedHousingTypes().stream()
+                .map(ReplacedNumberOnlyTypes.Notice::housingTypeId).collect(Collectors.toSet());
+        Set<Long> kept = new HashSet<>();
+        householdChanges(postedDate, planned, values, replaced)
+                .forEach((complexId, change) -> kept.addAll(keptCounts(complexId, change, replaced, warnings)));
+        return values.stream().map(value -> {
+            Long typeId = planned.housingType(value.rowKey()).housingTypeId();
+            if (typeId == null || !kept.contains(typeId)) { return value; }
+            return new HousingTypeValue(value.rowKey(), value.name(), value.supplyArea(), null, value.basicDeposit(),
+                    value.basicMonthlyRent());
+        }).toList();
+    }
+
+    /** 단지 하나에 반영할 공고 세대수. next는 이미 있는 주택형의 세대수(id별, 지금 값과 같아도 넣는다)이고 added는 새 주택형의 세대수 합이다. */
+    private record HouseholdChange(Map<Long, Integer> next, int added) {
+        static final HouseholdChange NONE = new HouseholdChange(Map.of(), 0);
+
+        HouseholdChange with(HouseholdChange other) {
+            Map<Long, Integer> merged = new LinkedHashMap<>(next);
+            merged.putAll(other.next());
+            return new HouseholdChange(merged, added + other.added());
+        }
+
+        HouseholdChange without(Set<Long> typeIds) {
+            Map<Long, Integer> remaining = new LinkedHashMap<>(next);
+            remaining.keySet().removeAll(typeIds);
+            return new HouseholdChange(remaining, added);
+        }
+    }
+
+    /** 공고 세대수를 받거나 주택형이 새로 생기거나 휴지통으로 가는(replaced) 단지마다의 변경. */
+    private Map<Long, HouseholdChange> householdChanges(LocalDate postedDate, SupplySheetPlan planned,
+            List<HousingTypeValue> values, Set<Long> replaced) {
+        Map<Long, HouseholdChange> result = new TreeMap<>();
+        for (var target : targets(planned, values, new ArrayList<>())) {
+            if (target.housingTypeId() == null) {
+                int added = Objects.requireNonNullElse(target.values().householdCount(), 0);
+                result.merge(target.type().housingComplexId(), new HouseholdChange(Map.of(), added),
+                        HouseholdChange::with);
+                continue;
+            }
+            var type = storedType(target.housingTypeId());
+            Integer next = type.afterAnnouncement(target.values(), postedAt(postedDate)).householdCount();
+            boolean sameAsAnnounced = next != null && next.equals(target.values().householdCount());
+            if (sameAsAnnounced || !Objects.equals(next, type.getTotalHouseholdCount())) {
+                result.merge(type.getHousingComplex().getId(), new HouseholdChange(Map.of(type.getId(), next), 0),
+                        HouseholdChange::with);
+            }
+        }
+        replaced.forEach(id -> result.putIfAbsent(storedType(id).getHousingComplex().getId(), HouseholdChange.NONE));
+        return result;
+    }
+
+    /** 이 단지에서 공고 값으로 바꾸지 않고 둘 주택형. 둔 까닭과, 두고도 맞던 합이 어긋나면 그 사실을 warnings에 남긴다. */
+    private Set<Long> keptCounts(long complexId, HouseholdChange change, Set<Long> replaced, List<String> warnings) {
+        var stored = ComplexHousingTypes.ofIncludingTrash(types.findAllIncludingTrashByHousingComplexId(complexId));
+        Set<Long> kept = new LinkedHashSet<>();
+        var announced = stored.householdTotal(change.next(), replaced, change.added());
+        if (announced.keepsCounts()) {
+            change.next().keySet().stream().filter(id -> storedType(id).getTotalHouseholdCount() != null
+                    && !storedType(id).getTotalHouseholdCount().equals(change.next().get(id))).forEach(kept::add);
+        }
+        for (long typeId : kept) {
+            var type = storedType(typeId);
+            warnings.add(type.getName() + ": 공고 값으로 바꾸면 주택형 세대수 합이 단지 전체 " + announced.complexTotal()
+                    + "세대와 어긋나 세대수 " + type.getTotalHouseholdCount() + "을(를) 유지합니다(공고 "
+                    + change.next().get(typeId) + ").");
+        }
+        var saved = stored.householdTotal(change.without(kept).next(), replaced, change.added());
+        if (saved.breaks()) {
+            warnings.add("주택형 세대수 합 " + saved.after() + "세대가 단지 전체 " + saved.complexTotal()
+                    + "세대와 어긋납니다. 세대수를 확인하세요.");
+        }
+        return kept;
+    }
+
+    private HousingType storedType(long id) {
+        return types.findById(id).orElseThrow(() -> new AdminDataConflictException("연결할 주택형을 찾을 수 없습니다."));
+    }
+
+    /**
      * 저장하면 바뀌는 주택형 값. plan은 저장할 공급표이고, 공고 값은 단지 주택형을 정한 공고 주택형에만 받는다.
      * 관리자 수정값이나 더 최근 공고 값을 유지하는 필드는 warnings에 남긴다.
      */

@@ -44,11 +44,14 @@ class ReplacedNumberOnlyTypes {
     private final ComplexChangeHistory history;
     private final Clock clock;
 
-    /** 저장하면 휴지통으로 옮길 주택형의 미리보기 안내. 새로 만들 주택형은 만들 이름으로 본다. */
-    List<String> warnings(long announcementId, SupplySheetView after) {
+    /** 저장하면 휴지통으로 옮길 단지 주택형과 그 미리보기 안내. */
+    record Notice(long housingTypeId, String message) { }
+
+    /** 저장하면 휴지통으로 옮길 주택형. 새로 만들 주택형은 만들 이름으로 본다. */
+    List<Notice> notices(long announcementId, SupplySheetView after) {
         // 이번 공고의 기존 연결은 저장할 공급표로 교체되므로 다른 공고의 연결만 따로 확인한다.
         return replaced(after, Map.of(), type -> rows.existsInOtherAnnouncement(type.getId(), announcementId))
-                .stream().map(ReplacedNumberOnlyTypes::warning).toList();
+                .stream().map(item -> new Notice(item.type().getId(), warning(item))).toList();
     }
 
     /**

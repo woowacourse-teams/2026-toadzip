@@ -5,9 +5,12 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 한 단지의 주택형과 이름 불변식. 단지 주택타입은 공고문 표기 이름으로 나누므로(59B-1과 59D-1은 면적이 같아도 다르다), 같은
@@ -150,6 +153,56 @@ public final class ComplexHousingTypes {
             }
         });
         return result;
+    }
+
+    /**
+     * 공고 값을 반영하기 전과 뒤의 주택형 세대수 합. next는 이미 있는 주택형의 반영한 뒤 세대수(id별)로, 공고 값이 지금 값과 같은 주택형도
+     * 넣고 공고 값을 받지 않는 주택형은 뺀다. removed는 이 저장에서 휴지통으로 가는 주택형 id, added는 새로 만드는 주택형의 세대수
+     * 합이다. 휴지통 주택형은 세지 않는다.
+     */
+    public HouseholdTotal householdTotal(Map<Long, Integer> next, Set<Long> removed, int added) {
+        var active = types.stream().filter(type -> !type.isAdminDeleted()).toList();
+        var remaining = active.stream().filter(type -> !removed.contains(type.getId())).toList();
+        Integer complexTotal = active.stream().findFirst()
+                .map(type -> type.getHousingComplex().getTotalHouseholdCount()).orElse(null);
+        return new HouseholdTotal(complexTotal, householdSum(active, Map.of()), householdSum(remaining, next) + added,
+                sums(active.stream().filter(type -> type.getTotalHouseholdCount() != null
+                        && type.getTotalHouseholdCount().equals(next.get(type.getId())))
+                        .map(HousingType::getTotalHouseholdCount).toList()));
+    }
+
+    /**
+     * 단지 전체 세대수(모르면 null)와, 공고 값을 반영하기 전과 뒤의 주택형 세대수 합. announcedSums는 지금 값이 공고 값과 같은 주택형
+     * 몇 개의 세대수 합으로 나올 수 있는 수(0 포함)다.
+     */
+    public record HouseholdTotal(Integer complexTotal, int before, int after, Set<Integer> announcedSums) {
+
+        /** 전체와 맞던 합이 어긋나는지. */
+        public boolean breaks() {
+            return complexTotal != null && before == complexTotal && after != complexTotal;
+        }
+
+        /**
+         * 이미 있던 세대수를 그대로 둘지. 전체와 맞던 합이 공고 값으로 어긋날 때 그렇다. 비어 있던 세대수를 이 공고 값으로 채워 합이
+         * 전체를 넘은 단지도 채우기 전에 맞던 단지로 본다. 그러지 않으면 같은 공고를 다시 적용할 때 지켜 둔 세대수가 바뀐다.
+         */
+        public boolean keepsCounts() {
+            return complexTotal != null && announcedSums.contains(before - complexTotal) && after != complexTotal;
+        }
+    }
+
+    /** counts에서 몇 개를 골라 더해 나올 수 있는 합. 하나도 고르지 않은 0을 포함한다. */
+    private static Set<Integer> sums(List<Integer> counts) {
+        Set<Integer> result = new HashSet<>(Set.of(0));
+        for (int count : counts) {
+            result.addAll(result.stream().map(sum -> sum + count).toList());
+        }
+        return result;
+    }
+
+    private static int householdSum(List<HousingType> types, Map<Long, Integer> next) {
+        return types.stream().map(type -> next.getOrDefault(type.getId(), type.getTotalHouseholdCount()))
+                .filter(Objects::nonNull).mapToInt(Integer::intValue).sum();
     }
 
     private static boolean takes(String otherName, Rename other, Rename rename) {
