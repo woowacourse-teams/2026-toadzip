@@ -28,6 +28,10 @@ public record RoadNumberAddress(String province, String road, String buildingNum
             new ProvincePrefix("강원", "강원"), new ProvincePrefix("충북", "충북"), new ProvincePrefix("충남", "충남"),
             new ProvincePrefix("전북", "전북"), new ProvincePrefix("전남", "전남"), new ProvincePrefix("경북", "경북"),
             new ProvincePrefix("경남", "경남"), new ProvincePrefix("제주", "제주"));
+    /**
+     * 전남광주통합특별시의 자치구(동·서·남·북·광산구) 주소. 옛 전라남도에는 구가 없으므로 구가 적혀 있으면 옛 광주광역시다.
+     */
+    private static final Pattern MERGED_GWANGJU = Pattern.compile("전남광주\\S*\\s+[가-힣]+구(?:\\s.*)?");
 
     public static Optional<RoadNumberAddress> parse(String address) {
         if (address == null || address.isBlank()) {
@@ -51,12 +55,18 @@ public record RoadNumberAddress(String province, String road, String buildingNum
     public record LooseKey(String province, String road, String buildingNumber) {
     }
 
-    /** 주소 맨 앞의 시도 표기를 짧은 표기로 맞춘다. 시도로 시작하지 않으면 비어 있다. */
+    /**
+     * 주소 맨 앞의 시도 표기를 짧은 표기로 맞춘다. 시도로 시작하지 않으면 비어 있다. 전남광주통합특별시는 공고문이 아직 옛 이름으로 적고,
+     * 도로명이 옛 시도 안에서만 고유하므로 옛 광주·전남으로 나눠 읽는다.
+     */
     public static Optional<String> province(String address) {
         if (address == null) {
             return Optional.empty();
         }
         String value = address.strip();
+        if (MERGED_GWANGJU.matcher(value).matches()) {
+            return Optional.of("광주");
+        }
         return PROVINCES.stream().filter(prefix -> value.startsWith(prefix.prefix())).map(ProvincePrefix::province).findFirst();
     }
 

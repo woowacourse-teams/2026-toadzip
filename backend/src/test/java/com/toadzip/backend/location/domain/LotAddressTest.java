@@ -33,6 +33,16 @@ class LotAddressTest {
 
     @ParameterizedTest
     @CsvSource({
+            "전남광주통합특별시 광산구 우산동 1600 새집, true",
+            "전남광주통합특별시 북구 우산동 1600, false",
+            "전남광주통합특별시 고흥군 우산동 1600, false"
+    })
+    void 옛_광주광역시로_적은_지번은_통합특별시의_같은_자치구에서만_같은_동이다(String jibunAddress, boolean same) {
+        assertThat(LotAddress.parse("광주광역시 광산구 우산동 1600").orElseThrow().isInSameDong(jibunAddress)).isEqualTo(same);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
             "경기도 광주시 역동 100 새집, true",
             "경기도 성남시 역동 28-3, false",
             "경기도 광주시 역동2가 28-3, false",
