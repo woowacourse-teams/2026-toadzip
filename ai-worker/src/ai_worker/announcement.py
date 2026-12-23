@@ -105,8 +105,7 @@ class AnnouncementPdfExtractor:
         # merge는 페이지 변환 전에 tree를 만들므로, 최종 결과의 근거를 원본 PDF 쪽 번호로 변환한다.
         tree, merge_warnings = merge.merge(supply.tree, supply.sheet, notice_tree, extracted)
         warnings += merge_warnings
-        quote_texts = [read_texts.get(number, text) for number, text in enumerate(texts, 1)]
-        warnings += checks.review(tree, supply.sheet, list(range(1, len(texts) + 1)), quote_texts, selected.rental_rows)
+        warnings += checks.review(tree, supply.sheet, list(read_texts), list(read_texts.values()), selected.rental_rows)
         checks.normalize_note_paths(tree, warnings)
         tree["data"]["supplySheet"] = supply.sheet.emit(tree["data"].get("eligibility"))
         warnings += checks.missing_housing_types(tree["data"]["supplySheet"], supply_grouping.type_cells(selected.supply_tables))

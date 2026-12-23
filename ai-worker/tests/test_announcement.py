@@ -987,6 +987,22 @@ def test_eligibility_stage_reads_only_the_eligibility_section_pages():
     assert '"$schema"' not in prompt and '"properties"' not in prompt
 
 
+def test_income_base_year_is_found_on_a_page_the_eligibility_stage_did_not_receive():
+    """신청자격 절에 기준 연도가 없고 다른 절에만 적힌 공고(LH 46번)는 모델이 연도를 비운다. 추출 결과에는 그 쪽에서 찾은 연도가 담긴다."""
+    pages = [text.replace("전년도 ", "") for text in ELIGIBILITY_PAGES]
+    requirements = [{**item, "year": None, "text": item["text"].replace("전년도 ", "")} if item["kind"] == "INCOME" else item
+                    for item in ELIGIBILITY_REPLY["requirements"]]
+    model = StageReplyModel(None, NOTICE_REPLY, {**ELIGIBILITY_REPLY, "requirements": requirements})
+
+    result = AnnouncementPdfExtractor(model, FakeJudge()).extract(job(with_text_pages(
+        structured_table_pdf(), *pages, "3. 신청방법 및 일정\n2025년도 도시근로자 가구당 월평균소득")))
+
+    assert "2025년도" not in model.eligibility_prompts[0]
+    [income] = [item for item in json.loads(result["json"])["data"]["eligibility"]["common"]["requirements"] if item["kind"] == "INCOME"]
+    assert (income["incomeBaseYear"], income["percent"]) == (2025, 100)
+    assert any("원문 p.7의 '2025년' 표기로" in warning for warning in result["warnings"])
+
+
 class FlakyEligibilityModel(FakeModel):
     """신청자격 단계에서만 정해 둔 오류를 차례로 내고, 다 내면 정상 응답을 준다."""
 

@@ -9,16 +9,16 @@ from ai_worker import eligibility
 _FIRST_SOURCE_PAGE = 11
 
 
-def _normalize(requirements, routes=(), pages=None, posted="2026-09-30", **rest):
+def _normalize(requirements, routes=(), pages=None, posted="2026-09-30", outside=(), **rest):
     """requirements에 id(r1, r2 …)와 첨부 1쪽을 기본으로 붙여 정리한다. pages는 첨부 순서대로의 쪽 글이고,
-    주지 않으면 요건·자격·제한 문구가 모두 적힌 한 쪽이다."""
+    주지 않으면 요건·자격·제한 문구가 모두 적힌 한 쪽이다. outside는 모델에 보내지 않은, 그 뒤 원본 쪽들의 글이다."""
     requirements = [{"id": f"r{index}", "page": 1, **item} for index, item in enumerate(requirements, 1)]
     if pages is None:
         written = [*requirements, *rest.get("qualifications", []), *rest.get("exclusions", []), rest.get("rankLimit") or {}]
         pages = ["\n".join(str(item.get(key, "")) for item in written for key in ("text", "name", "title", "body"))]
     numbers = list(range(_FIRST_SOURCE_PAGE, _FIRST_SOURCE_PAGE + len(pages)))
     return eligibility.normalize({"requirements": requirements, "routes": list(routes), **rest}, posted, numbers,
-                                 dict(zip(numbers, pages)))
+                                 dict(enumerate([*pages, *outside], _FIRST_SOURCE_PAGE)))
 
 
 def _common(result):
@@ -37,6 +37,9 @@ def _unverified(result):
     ("( 24,500 )만원", 245_000_000), ("( 4,542 )만원 이하", 45_420_000),
     # 국민임대 표준 양식은 총자산을 백만원 단위로 적는다(인천논현2단지: 이 표기를 읽지 못해 자산 기준이 원문 그대로 목록에 남았다).
     ("( 345 )백만원 이하", 345_000_000), ("345백만원", 345_000_000),
+    # SH·민간임대 공고는 만 단위 안에 천·백을 한글로 적는다(SH 178번: 이 표기를 읽지 못해 총자산 기준이 목록에 남았다).
+    ("2억4천5백만원 이하", 245_000_000), ("1억 6천만원", 160_000_000), ("3천만원", 30_000_000), ("4천5백42만원", 45_420_000),
+    ("2백5십만원", 2_500_000), ("5천원", 5_000), ("3억만원", None), ("천만원", None),
 ])
 def test_amount_written_in_korean_units_becomes_won(written, expected):
     assert eligibility.amount_krw(written) == expected
@@ -480,6 +483,68 @@ def test_household_size_extra_written_with_the_word_household_is_accepted_withou
     ], pages=["가산비율 : 1인 가구 20%p, 2인 가구 10%p", "월평균소득의 70% 이하"]))
 
     assert income["householdSizeExtraPercent"] == [{"householdSize": 1, "percent": 20}]
+
+
+@pytest.mark.parametrize("written", [
+    # SH 178번: '%p' 없이 두 짝을 이어 적고 '가산'을 끝에 한 번만 적는다. 이를 못 읽어 1·2인 가산이 맞는데도 소득 기준이 목록에 남았다.
+    "※ 가구당 월평균 소득기준은 1인 가구 20%, 2인 가구 10% 가산하여 적용",
+    # LH 장기임대와 SH 175·180번
+    "가구원 수 가산항목 및 비율 : 1인 가구 20% 가산, 2인 가구 10% 가산", "· 1인 가구 : 20%p 가산 · 2인 가구 : 10%p 가산",
+    # 조사를 붙인 SH 176·263번
+    "기준금액에 1인 가구는 20%p 가산, 2인가구는 10%p 가산한 금액임", "가구원수별 기준금액에 1인은 20% 가산, 2인은 10% 가산한 금액임",
+    # 자녀 가산 바로 뒤에 이어 적은 가구원 수 가산
+    "출산자녀 1인 10% 가산, 1인 가구 20% 가산, 2인 가구 10% 가산",
+])
+def test_household_size_extras_written_without_the_point_sign_are_accepted(written):
+    result = _normalize([
+        {"kind": "INCOME", "scope": "HOUSEHOLD", "year": "전년도", "percent": 50,
+         "extraBySize": [{"size": 1, "extra": 20}, {"size": 2, "extra": 10}], "text": "월평균소득 50%이하"},
+    ], pages=["월평균소득 50%이하\n" + written])
+
+    [income] = _common(result)
+    assert (income["percent"], income["householdSizeExtraPercent"]) == (
+        50, [{"householdSize": 1, "percent": 20}, {"householdSize": 2, "percent": 10}])
+    assert _unverified(result) == []
+
+
+@pytest.mark.parametrize("written", [
+    "1인 가구 20%, 2인 가구 10% 공급",  # 가산이라고 적지 않은 비율
+    "출산자녀 2인 이상 20% 가산, 출산자녀 1인 20% 가산",  # 출산자녀 수 가산
+    "출산자녀 1인 가구 20% 가산, 2인 이상 가구 30% 가산", "출생자녀 2인 가구 10%, 1인 가구 20% 가산",  # '가구'를 붙인 출산자녀 수 가산
+    "출산자녀(태아 포함) 1인 가구 20% 가산", "출산자녀 수에 따라 1인 가구 20% 가산",
+])
+def test_percents_that_are_not_household_size_extras_are_not_accepted_without_the_point_sign(written):
+    result = _normalize([
+        {"kind": "INCOME", "scope": "HOUSEHOLD", "year": "전년도", "percent": 50, "extraBySize": [{"size": 1, "extra": 20}],
+         "text": "월평균소득 50%이하"},
+    ], pages=["월평균소득 50%이하\n" + written])
+
+    assert _common(result)[0]["percent"] is None
+    assert "원문 쪽에 없는 가구원 수별 소득 비율(1인 70%)" in _unverified(result)[0]
+
+
+def test_final_percent_moved_into_the_extra_field_is_not_accepted_even_next_to_the_word_extra():
+    """모델이 가산 뒤 최종 비율(90%)을 가산값 칸에 옮기면 1인 가구가 70%+90%로 판정된다. 최종 비율은 기본 비율보다 작을 수 없으므로,
+    기본 비율 이상인 값은 가산값으로 보지 않는다."""
+    result = _normalize([
+        {"kind": "INCOME", "scope": "HOUSEHOLD", "year": "전년도", "percent": 70,
+         "extraBySize": [{"size": 1, "extra": 90}, {"size": 2, "extra": 80}], "text": "월평균소득 70% 이하"},
+    ], pages=["월평균소득 70% 이하\n1인 가구 90%, 2인 가구 80% 가산 적용"])
+
+    assert _common(result)[0]["percent"] is None
+    assert "원문 쪽에 없는 가구원 수별 소득 비율(1인 160%)" in _unverified(result)[0]
+
+
+def test_amount_written_with_korean_thousands_and_hundreds_is_checked_by_value():
+    """'2억4천5백만원'은 값으로 대조한다. 모델이 앞자리를 빠뜨려 '4천5백만원'으로 옮기면 더 큰 금액의 일부라 받지 않는다."""
+    page = "총 자산기준 2억4천5백만원 이하\n자동차가액기준 4,542만원 이하"
+    result = _normalize([
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "24,500만원", "text": "총 자산기준 2억4천5백만원 이하"},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "4천5백만원", "text": "총 자산기준 4천5백만원 이하"},
+        {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "5백만원", "text": "총 자산기준 2억4천5백만원 이하"},
+    ], pages=[page])
+
+    assert [asset["maximumKrw"] for asset in _common(result)] == [245_000_000, None, None]
 
 
 def test_base_percent_taken_from_percents_by_size_must_be_in_the_requirement_text():
@@ -1014,6 +1079,73 @@ def test_income_base_year_not_settled_by_the_source_clears_the_numbers_with_a_wa
     [income] = _common(result)
     assert (income["incomeBaseYear"], income["percent"]) == (None, None)
     assert result.warnings == [f"신청자격 요건 '소득기준 : 기준 중위소득의 150% 이하'(소득): 숫자를 읽지 못해 판정하지 않고 목록으로 남깁니다({reason})."]
+
+
+_URBAN_INCOME = {"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "URBAN_WORKER_MONTHLY_INCOME", "percent": 70,
+                 "text": "월평균소득 70% 이하"}
+
+
+def test_income_base_year_written_only_outside_the_eligibility_pages_is_taken_from_there():
+    """LH 46번은 신청자격 쪽에 '월평균소득 70% 이하'만 적고 '2025년도 도시근로자 …'는 뒤쪽 기준표에 적는다. 모델은 그 쪽을 받지 못해
+    연도를 비운다. 신청자격 쪽에 연도가 없을 때만 나머지 쪽에서 찾고, 어느 쪽에서 찾았는지 알린다."""
+    result = _normalize([_URBAN_INCOME], outside=["신청방법 안내", "2025년도 도시근로자 가구당 월평균소득", "전년도 도시근로자 월평균소득"])
+
+    [income] = _common(result)
+    assert (income["incomeBaseYear"], income["percent"]) == (2025, 70)
+    assert result.warnings == ["신청자격 요건 '월평균소득 70% 이하'(소득): 소득 기준 연도를 모델이 비워, 원문 p.13의 '2025년' 표기로 "
+                               "2025년을 기준 연도로 정했습니다."]
+
+
+@pytest.mark.parametrize("page, outside, year", [
+    # 신청자격 쪽에 적힌 연도가 먼저다. 다른 쪽의 연도(재계약 기준 등)와 달라도 흔들리지 않는다.
+    ("월평균소득 70% 이하\n2025년도 도시근로자 월평균소득", ["2024년도 도시근로자 월평균소득"], 2025),
+    # 뒤에 이어진 '모집공고일'은 쪽 머리말이 아니라 앞의 기준 연도를 빼지 않는다.
+    ("월평균소득 70% 이하\n도시근로자 가구당 월평균소득(2025년도 적용) ※ 입주자 모집공고일 현재 기준",
+     ["2024년도 도시근로자 월평균소득"], 2025),
+    # 나머지 쪽에 연도가 여럿이면 짐작하지 않는다.
+    ("월평균소득 70% 이하", ["2024년도 도시근로자 월평균소득", "2025년도 도시근로자 월평균소득"], None),
+])
+def test_income_base_year_outside_the_eligibility_pages_never_overrides_or_guesses(page, outside, year):
+    [income] = _common(_normalize([_URBAN_INCOME], pages=[page], outside=outside))
+
+    assert (income["incomeBaseYear"], income["percent"]) == (year, 70 if year else None)
+
+
+@pytest.mark.parametrize("written", [
+    "'25년도 도시근로자 가구원수별 가구당 월평균소득", "2025년도 가구원수별 가구당 월평균소득 금액",
+    "소득기준 년도 도시근로자 가구당 월평균소득 [ 2025 ]", "'25년 도시근로자 가구원수별 가구당 월평균소득",
+])
+def test_income_year_the_worker_cannot_settle_on_the_eligibility_pages_is_not_replaced_by_another_page(written):
+    """신청자격 쪽에 연도가 적혀 있는데 워커가 확정하지 못하면, 다른 쪽(재계약 기준 등)의 연도로 바꿔 쓰지 않고 그 표기를 알린다."""
+    result = _normalize([_URBAN_INCOME], pages=["월평균소득 70% 이하\n" + written],
+                        outside=["재계약 기준 : 2024년도 도시근로자 가구원수별 가구당 월평균소득"])
+
+    [income] = _common(result)
+    assert (income["incomeBaseYear"], income["percent"]) == (None, None)
+    assert "25" in result.warnings[0] and "2024" not in result.warnings[0]
+
+
+@pytest.mark.parametrize("outside, year", [
+    # SH 173번 35쪽: 쪽 머리말의 공고 연도는 소득 기준 연도가 아니다.
+    ("35 2026년 재개발임대주택 입주자 모집공고 제출서류 발급처 - 도시근로자 가구당 월평균소득의 70% 이하인 국가유공자", None),
+    ("35 2026년 재개발임대주택 입주자 모집공고 제출서류 발급처 - 전년도 도시근로자 가구당 월평균소득의 70% 이하", 2025),
+])
+def test_announcement_year_in_a_page_header_is_not_the_income_base_year(outside, year):
+    [income] = _common(_normalize([_URBAN_INCOME], outside=[outside]))
+
+    assert (income["incomeBaseYear"], income["percent"]) == (year, 70 if year else None)
+
+
+def test_pages_outside_the_eligibility_section_only_supply_the_base_year():
+    """요건 문구와 가구원 수 가산의 근거는 신청자격 쪽에서만 찾는다. 다른 쪽의 같은 문구는 이번 신청자격의 근거가 아니다."""
+    result = _normalize([
+        {**_URBAN_INCOME, "year": "2025년", "extraBySize": [{"size": 1, "extra": 20}]},
+        {"kind": "AGE", "scope": "APPLICANT", "minimum": 65, "text": "만 65세 이상"},
+    ], pages=["월평균소득 70% 이하"], outside=["1인 가구 20%p 가산", "만 65세 이상"])
+
+    income, age = _common(result)
+    assert (income["percent"], age["minimum"]) == (None, None)
+    assert [item["page"] for item in result.evidence] == [11]
 
 
 def test_income_requirement_without_a_percent_does_not_need_a_base_year():
