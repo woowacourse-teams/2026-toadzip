@@ -25,6 +25,7 @@ import com.toadzip.backend.correction.apply.service.AnnouncementCorrectionApplyS
 import com.toadzip.backend.correction.apply.service.AnnouncementJsonCorrectionService;
 import com.toadzip.backend.correction.publication.repository.PdfPublicationDecisions;
 import com.toadzip.backend.correction.publication.service.PdfPublicationFixture.Candidate;
+import com.toadzip.backend.correction.publication.service.PublicationCorrection.Located;
 import com.toadzip.backend.global.config.MigratedSchemaIntegrationTest;
 import java.io.IOException;
 import java.time.OffsetDateTime;
@@ -104,7 +105,7 @@ class PdfEligibilityPublicationIntegrationTest {
     void 원문으로_뜻을_확인하지_못한_요건이_있어도_신청자격을_공개하고_그_요건은_판정하지_않고_목록으로만_보인다() {
         Candidate candidate = fixture.candidate();
         Announcement notice = candidate.notice();
-        ObjectNode tree = verifiedExtraction(candidate);
+        ObjectNode tree = fixture.verifiedExtraction(candidate);
         tree.withObject("publicationReview").putArray("unconfirmedRequirements").add("eligibility.common.requirements[0]");
         long job = fixture.succeededJob(candidate, tree);
 
@@ -163,7 +164,7 @@ class PdfEligibilityPublicationIntegrationTest {
     void 신청자격_경로가_없는_공급대상이_있어도_공통_요건_경로로_공개하고_안내는_판정_기록에_남긴다() {
         Candidate candidate = fixture.candidate();
         Announcement notice = candidate.notice();
-        ObjectNode tree = verifiedExtraction(candidate);
+        ObjectNode tree = fixture.verifiedExtraction(candidate);
         ObjectNode sheet = tree.withObject("data").withObject("supplySheet");
         sheet.withArray("targets").addObject().put("key", "t1").put("label", "신혼부부").putArray("groups")
                 .add("NEWLYWED");
@@ -187,7 +188,7 @@ class PdfEligibilityPublicationIntegrationTest {
     void 어느_경로도_공급대상과_잇지_못해도_대상마다_공통_요건으로_판정하고_대상_해당은_직접_확인으로_공개한다() {
         Candidate candidate = fixture.candidate();
         Announcement notice = candidate.notice();
-        ObjectNode tree = verifiedExtraction(candidate);
+        ObjectNode tree = fixture.verifiedExtraction(candidate);
         ObjectNode target = (ObjectNode) tree.withObject("data").withObject("eligibility").withArray("targets").get(0);
         target.put("target", "고령자").put("supplyTarget", "고령자").put("summary", "고령자");
         target.putArray("supplyTargets").add("고령자");
@@ -219,7 +220,7 @@ class PdfEligibilityPublicationIntegrationTest {
     void 신청자격을_만들지_못하면_공고_적용까지_되돌려_공고도_공개하지_않고_내부_사유는_검수함에_보이지_않는다() {
         Candidate candidate = fixture.candidate();
         Announcement notice = candidate.notice();
-        ObjectNode tree = verifiedExtraction(candidate);
+        ObjectNode tree = fixture.verifiedExtraction(candidate);
         // 공개해도 된다는 판정과 달리 신청자격이 없는 결과다. 초안 서비스가 관리자 화면용 예외로 거절한다.
         tree.withObject("data").remove("eligibility");
         long job = fixture.succeededJob(candidate, tree);
@@ -267,7 +268,7 @@ class PdfEligibilityPublicationIntegrationTest {
         Announcement notice = candidate.notice();
         long job = succeededJob(candidate);
 
-        Applied applied = applies.apply(notice.getId(), manualApply(job, verifiedExtraction(candidate), false), "admin");
+        Applied applied = applies.apply(notice.getId(), manualApply(job, fixture.verifiedExtraction(candidate), false), "admin");
 
         assertThat(applied.eligibility()).isNotNull()
                 .satisfies(result -> assertThat(result.published()).isTrue());
@@ -286,9 +287,9 @@ class PdfEligibilityPublicationIntegrationTest {
         Candidate candidate = fixture.candidate();
         Announcement notice = candidate.notice();
         long job = succeededJob(candidate);
-        ObjectNode tree = verifiedExtraction(candidate);
+        ObjectNode tree = fixture.verifiedExtraction(candidate);
         Request prepared = proposals.prepare(corrections.workspace(notice.getId()), tree, OffsetDateTime.now(), job,
-                proposals.lookUpParcels(notice.getId(), tree));
+                new Located(proposals.lookUpParcels(notice.getId(), tree), NewComplexPlaces.NOT_LOOKED_UP)).request();
         var document = prepared.document();
         var basics = document.announcement();
         var withoutWinner = new AdminAnnouncementImportRequest(document.schemaVersion(), document.source(),
@@ -321,7 +322,7 @@ class PdfEligibilityPublicationIntegrationTest {
                 INSERT INTO basic_comparison_rule_sets(announcement_id, revision, content) VALUES (?, 3, '{}') RETURNING id
                 """).param(notice.getId()).query(Long.class).single();
 
-        Applied applied = applies.apply(notice.getId(), manualApply(job, verifiedExtraction(candidate), false), "admin");
+        Applied applied = applies.apply(notice.getId(), manualApply(job, fixture.verifiedExtraction(candidate), false), "admin");
 
         assertThat(applied.eligibility()).isNotNull()
                 .satisfies(result -> assertThat(result.published()).isTrue());
@@ -338,7 +339,7 @@ class PdfEligibilityPublicationIntegrationTest {
     void 관리자_PDF_보정에서_신청자격을_만들지_못하면_공개하지_않고_관리자가_고르면_신청자격_없이_공개한다() throws Exception {
         Candidate candidate = fixture.candidate();
         Announcement notice = candidate.notice();
-        ObjectNode tree = verifiedExtraction(candidate);
+        ObjectNode tree = fixture.verifiedExtraction(candidate);
         tree.withObject("data").remove("eligibility");
         long job = fixture.succeededJob(candidate, tree);
         Apply together = manualApply(job, tree, false);
@@ -372,7 +373,7 @@ class PdfEligibilityPublicationIntegrationTest {
     void 이미_공개된_공고의_관리자_PDF_보정은_신청자격을_만들지_못해도_공급표를_적용하고_이유만_알린다(boolean publishRequested) {
         Candidate candidate = fixture.publishedCandidate();
         Announcement notice = candidate.notice();
-        ObjectNode tree = verifiedExtraction(candidate);
+        ObjectNode tree = fixture.verifiedExtraction(candidate);
         tree.withObject("data").remove("eligibility");
         long job = fixture.succeededJob(candidate, tree);
 
@@ -398,7 +399,7 @@ class PdfEligibilityPublicationIntegrationTest {
                 """).param(notice.getId()).update();
         long job = succeededJob(candidate);
 
-        Applied applied = applies.apply(notice.getId(), manualApply(job, verifiedExtraction(candidate), false, false), "admin");
+        Applied applied = applies.apply(notice.getId(), manualApply(job, fixture.verifiedExtraction(candidate), false, false), "admin");
 
         assertThat(applied.eligibility()).isNotNull().satisfies(result -> assertThat(result.published()).isTrue());
         assertThat(ruleSets(notice)).filteredOn(ruleSet -> "PUBLISHED".equals(ruleSet.get("status"))).singleElement()
@@ -432,7 +433,7 @@ class PdfEligibilityPublicationIntegrationTest {
                 .query().singleRow();
         long id = ((Number) row.get("announcement_id")).longValue();
         Request prepared = proposals.prepare(corrections.workspace(id), tree, OffsetDateTime.now(), job,
-                proposals.lookUpParcels(id, tree));
+                new Located(proposals.lookUpParcels(id, tree), NewComplexPlaces.NOT_LOOKED_UP)).request();
         Request request = new Request(prepared.snapshotToken(), prepared.document(), prepared.fields(), prepared.schedules(),
                 prepared.attachments(), prepared.correction(), prepared.housingTypeValues(), publish);
         return new Apply(request, corrections.preview(id, request).confirmationToken(), (String) row.get("pdf_sha256"),
@@ -459,28 +460,7 @@ class PdfEligibilityPublicationIntegrationTest {
 
     /** 방금 끝난 서버 추출 작업. 워커가 원문 대조를 모두 통과시켰고 신청자격도 확인했다. */
     private long succeededJob(Candidate candidate) {
-        return fixture.succeededJob(candidate, verifiedExtraction(candidate));
-    }
-
-    /** 통과한 추출 결과의 공급대상을 '청년'으로 바꾸고 워커가 확인한 신청자격(공통 무주택, 청년 경로)을 더한다. */
-    private ObjectNode verifiedExtraction(Candidate candidate) {
-        ObjectNode tree = fixture.passedExtraction(candidate);
-        ObjectNode data = tree.withObject("data");
-        data.withObject("announcement").put("name", "자동 공개 공고");
-        ObjectNode target = (ObjectNode) data.withObject("supplySheet").withArray("targets").get(0);
-        target.put("label", "청년").putArray("groups").add("YOUTH");
-        data.set("eligibility", json.valueToTree(Map.of(
-                "common", Map.of("requirements", List.of(Map.of("kind", "NO_HOUSE", "scope", "HOUSEHOLD",
-                        "asWritten", "무주택세대구성원")), "qualifications", List.of(), "summary", "무주택세대구성원"),
-                "targets", List.of(Map.of("target", "청년", "supplyTarget", "청년", "supplyTargets", List.of("청년"),
-                        "supplyTargetKeys", List.of("t0"), "groups", List.of("YOUTH"),
-                        "requirements", List.of(Map.of("kind", "OTHER", "asWritten", "입주 전까지 청약통장 가입")),
-                        "qualifications", List.of(), "summary", "청년")),
-                "exclusions", List.of())));
-        tree.putArray("evidence").addObject().put("path", "eligibility.common.requirements[0]").put("page", 1)
-                .put("quote", "무주택세대구성원");
-        tree.withObject("publicationReview").put("eligibilityPublishable", true).putArray("unconfirmedRequirements");
-        return tree;
+        return fixture.succeededJob(candidate, fixture.verifiedExtraction(candidate));
     }
 
     private List<Map<String, Object>> decisions(long job) {

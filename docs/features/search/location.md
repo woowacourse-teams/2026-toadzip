@@ -35,7 +35,7 @@ WGS84 `mapx`·`mapy` 정수 좌표를 10,000,000으로 나누어 경도·위도�
 | 용도 | 환경변수 | 발급처·사용 설정 |
 |---|---|---|
 | 지하철역 | `NAVER_SEARCH_CLIENT_ID`, `NAVER_SEARCH_CLIENT_SECRET` | 네이버 개발자센터, 검색 API |
-| 지역 | `NAVER_MAPS_API_KEY_ID`, `NAVER_MAPS_API_KEY` | 네이버 클라우드 Maps, Geocoding |
+| 지역, [자동 공개의 새 단지 좌표](../admin/review-api.md#자동-공개의-새-단지-등록) | `NAVER_MAPS_API_KEY_ID`, `NAVER_MAPS_API_KEY` | 네이버 클라우드 Maps, Geocoding |
 
 루트 Compose가 백엔드에만 전달한다. 브라우저 환경변수·빌드 인자에는 넣지 않는다.
 지도 SDK용 공개 `VITE_NAVER_MAPS_CLIENT_ID`와 서버의 비공개 키를 구분한다.

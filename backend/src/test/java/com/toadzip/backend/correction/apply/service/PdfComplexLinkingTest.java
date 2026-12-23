@@ -33,7 +33,7 @@ class PdfComplexLinkingTest {
     private static final String PDF_ADDRESS = "서울특별시 중구 검증로 7";
 
     private final AgencyComplexRepository agencyRepository = mock(AgencyComplexRepository.class);
-    private static final LotParcels NO_PARCELS = new LotParcels(Map.of());
+    private static final LotParcels NO_PARCELS = new LotParcels(Map.of(), false);
 
     private final SameAddressComplexes sameAddress = mock(SameAddressComplexes.class);
     private final LotParcelLookup lotParcels = mock(LotParcelLookup.class);

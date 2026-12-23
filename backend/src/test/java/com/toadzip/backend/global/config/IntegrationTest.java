@@ -18,6 +18,7 @@ import com.toadzip.backend.ingest.lh.refinement.service.LhScheduleAttachmentWrit
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineRunner;
 import com.toadzip.backend.ingest.sh.collection.repository.ShAnnouncementExternalRepository;
 import com.toadzip.backend.location.repository.external.JusoAddressClient;
+import com.toadzip.backend.location.repository.external.NaverGeocodingClient;
 import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRepository;
 import com.toadzip.backend.notification.delivery.repository.NotificationScheduleRepository;
 import com.toadzip.backend.privacy.repository.AnalyticsConsentRepository;
@@ -63,7 +64,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         GhAnnouncementExternalRepository.class,
         ShAnnouncementExternalRepository.class,
         AnnouncementAttachmentClient.class,
-        NaverLocationSearchRepository.class
+        NaverLocationSearchRepository.class,
+        NaverGeocodingClient.class
 })
 // 실패 주입·호출 확인이 필요한 내부 빈은 스파이로 둔다. 스텁하지 않으면 실제로 동작하므로 다른 테스트의 협력 객체는 그대로다.
 @MockitoSpyBean(types = {

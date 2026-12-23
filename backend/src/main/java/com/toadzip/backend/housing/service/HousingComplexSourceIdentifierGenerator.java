@@ -10,4 +10,8 @@ class HousingComplexSourceIdentifierGenerator {
     public String generate() {
         return HousingComplex.ADMIN_SOURCE_PREFIX + UUID.randomUUID();
     }
+
+    public String generateForAnnouncement() {
+        return HousingComplex.ANNOUNCEMENT_SOURCE_PREFIX + UUID.randomUUID();
+    }
 }

@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -158,6 +159,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         doAnswer(invocation -> file(attachmentPdf)).when(client).read(anyString());
         doReturn(new ExtractionDraft(null, true, List.of())).when(eligibilityDrafts)
                 .create(anyLong(), any(DraftFromExtraction.class), anySet());
+        // 주소 검색은 되는데 그 주소가 없다는 답이다. 새 단지 등록은 NewComplexPublicationIntegrationTest가 확인한다.
+        doReturn(List.of()).when(juso).search(anyString(), anyInt());
     }
 
     @Test
@@ -778,7 +781,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
                 case "shOtherNotice" -> {
                     assertThat(decision.get("outcome")).isEqualTo("REVIEW");
                     assertThat(decision.get("reason"))
-                            .isEqualTo(candidate.complexName() + ": 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
+                            .isEqualTo(candidate.complexName() + ": 등록된 단지를 찾지 못했고, 이름이 같은 단지('"
+                            + candidate.complexName() + "', 행복주택)가 있어 자동으로 등록하지 않았습니다.");
                 }
                 default -> assertThat(decision.get("outcome")).as("%s", decision.get("reason")).isEqualTo("PUBLISHED");
             }
@@ -800,7 +804,8 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
             assertThat(decision.get("outcome")).isEqualTo("REVIEW");
             assertThat(decision.get("reason"))
-                    .isEqualTo(candidate.complexName() + ": 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
+                    .isEqualTo(candidate.complexName() + ": 등록된 단지를 찾지 못했고, 이름이 같은 단지('"
+                            + candidate.complexName() + "', 행복주택)가 있어 자동으로 등록하지 않았습니다.");
         });
         assertThat(published(candidate.notice())).isFalse();
         assertThat(announcementRow(id)).isEqualTo(before);
@@ -831,7 +836,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
 
         assertThat(decisionsOf(job)).singleElement().satisfies(decision -> {
             assertThat(decision.get("outcome")).isEqualTo("REVIEW");
-            assertThat(decision.get("reason")).isEqualTo("공고문 나: 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.");
+            assertThat(decision.get("reason")).isEqualTo("공고문 나: 등록된 단지를 찾지 못했고, 주소 검색에 같은 주소가 없어 자동으로 등록하지 않았습니다.");
         });
         assertThat(published(candidate.notice())).isFalse();
     }
@@ -874,7 +879,7 @@ class PdfAutoExtractionSchedulerIntegrationTest {
     @CsvSource(delimiter = '|', textBlock = """
             두 단지     | 같은 주소의 단지가 여러 곳입니다. 단지를 확인하세요.
             동 단위     | 단지 주소로 찾아보지 못했습니다. 번지가 없거나 주소 검색을 쓸 수 없었습니다. 이름으로 찾으세요.
-            다른 유형   | 등록된 단지가 없습니다. 새 단지 등록이 필요합니다.
+            다른 유형   | 등록된 단지를 찾지 못했고, 주소 검색에 같은 주소가 없어 자동으로 등록하지 않았습니다.
             주소 불일치 | 공고문 주소와 기관 주소가 서로 다른 단지를 가리킵니다. 단지를 확인하세요.
             """)
     void 같은_주소_후보가_하나로_정해지지_않거나_찾지_못하거나_두_주소가_다른_단지를_가리키면_잇지_않고_검수로_남긴다(
