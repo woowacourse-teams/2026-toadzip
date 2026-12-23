@@ -1,9 +1,10 @@
+import type { JsonWorkspace } from '../announcement-json/api'
 import { getManagementDetail } from '../management/api'
 import { isRecord } from '../management/managementContract'
 import { getMatchingHousingTypes } from '../ingest/supplyMatchingApi'
 import { resolveComplexes } from '../supply/supplyCorrectionApi'
 import type { Extraction } from './extraction'
-import { complexKey, decideComplex, type Review } from './review'
+import { complexKey, decideComplex, pairLinkedTypes, type Review } from './review'
 
 export function lookupComplexes(id: string, extraction: Extraction, rentalType: string, signal?: AbortSignal, adding?: string) {
   const names = new Set(extraction.sheet.housingTypes.map(type => complexKey(type.complexName)))
@@ -21,8 +22,8 @@ export async function loadComplexLink(id: number, signal: AbortSignal) {
 
 export type ComplexLink = Awaited<ReturnType<typeof loadComplexLink>> & { id: number; name: string; created: boolean }
 
-export function applyComplexLink(review: Review, key: string, link: ComplexLink) {
+export function applyComplexLink(review: Review, workspace: JsonWorkspace, key: string, link: ComplexLink) {
   const current = review.complexes[key]
-  return decideComplex(review, key, { ...current, housingComplexId: link.id, housingComplexName: link.name,
-    supplyPnu: link.pnu || null, category: link.created ? 'NEW_SUPPLY' : current.category ?? 'RESUPPLY', chosen: true, auto: false }, link.housingTypes)
+  return pairLinkedTypes(decideComplex(review, key, { ...current, housingComplexId: link.id, housingComplexName: link.name,
+    supplyPnu: link.pnu || null, category: link.created ? 'NEW_SUPPLY' : current.category ?? 'RESUPPLY', chosen: true, auto: false }, link.housingTypes), key, workspace)
 }

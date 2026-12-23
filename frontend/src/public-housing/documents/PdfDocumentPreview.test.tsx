@@ -26,7 +26,10 @@ vi.mock('pdfjs-dist/legacy/web/pdf_viewer.mjs', () => {
     EventBus, ScrollMode: { VERTICAL: 0 }, LinkTarget: { BLANK: 2 },
     FindState: { FOUND: 0, NOT_FOUND: 1, WRAPPED: 2, PENDING: 3 },
     PDFLinkService: class { setViewer() {} setDocument() {} goToDestination = sdk.navigate },
-    PDFFindController: class { match(...args: unknown[]) { return sdk.match(...args) } },
+    PDFFindController: class {
+      match(...args: unknown[]) { return sdk.match(...args) }
+      scrollMatchIntoView({ element }: { element: HTMLElement }) { element.scrollIntoView({ block: 'start', inline: 'center' }) }
+    },
     PDFViewer: class {
       l10n = { destroy: sdk.localizeDestroy }
       pagesPromise = Promise.resolve()
@@ -339,6 +342,55 @@ it('근거의 지정 쪽만 강조하고 숫자가 다른 쪽에 있어도 이�
   fireEvent.click(screen.getByRole('button', { name: '문서 검색' }))
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '170' } })
   expect(controller.match('170', '170', 4)).toEqual([{ index: 0, length: 3 }])
+})
+
+it('같은 줄에서 근거 값을 찾지 못하면 그 줄의 다른 수를 강조한다', async () => {
+  const items = [{ str: '26 15 16,720', hasEOL: true }, { str: '15', hasEOL: true }]
+  sdk.getDocument.mockReturnValue({ promise: Promise.resolve({ numPages: 32, getOutline: sdk.outline, getPage: () => Promise.resolve({ getTextContent: () => Promise.resolve({ items }) }) }), destroy: sdk.destroy })
+  sdk.match.mockImplementation((query, content) => [...String(content).matchAll(new RegExp(String(query), 'g'))].map(({ index }) => ({ index, length: String(query).length })))
+  const focus = { page: 4, query: '15', context: ['16,720'], otherwise: '16,720', nonce: 1 }
+  const { rerender } = render(<PdfDocumentPreview url="blob:notice" name="공고문.pdf" focus={focus} />)
+  await ready()
+  await waitFor(() => expect(sdk.dispatch).toHaveBeenLastCalledWith('find', expect.objectContaining({ query: '15' })))
+  const { findController } = sdk.options.mock.lastCall![0], page = '26 15 16,72015'
+  Object.assign(findController, { _pageDiffs: [] })
+  expect(findController.match('15', page, 3)).toEqual([{ index: 3, length: 2 }])
+
+  rerender(<PdfDocumentPreview url="blob:notice" name="공고문.pdf" focus={{ ...focus, context: ['99,780'], nonce: 2 }} />)
+  expect(findController.match('15', page, 3)).toEqual([{ index: 6, length: 6 }])
+  rerender(<PdfDocumentPreview url="blob:notice" name="공고문.pdf" focus={{ ...focus, context: ['99,780'], otherwise: undefined, nonce: 3 }} />)
+  expect(findController.match('15', page, 3)).toEqual([])
+})
+
+it('근거 값이 이미 보이면 공고문을 움직이지 않고, 가려져 있으면 위아래 줄과 함께 보이게 가운데로 옮긴다', async () => {
+  const { rerender } = render(<PdfDocumentPreview url="blob:notice" name="공고문.pdf" focus={{ page: 4, query: '170', nonce: 1 }} />)
+  await ready()
+  const container = screen.getByRole('region', { name: '공고문.pdf 문서' }), place = (top: number) => ({ top, bottom: top + 10, left: 0, right: 10 }) as DOMRect
+  const pageElement = Object.assign(document.createElement('div'), { className: 'page' })
+  pageElement.dataset.pageNumber = '4'
+  container.querySelector('.pdfViewer')!.append(pageElement)
+  container.getBoundingClientRect = () => ({ top: 100, bottom: 500, left: 0, right: 400 }) as DOMRect
+  pageElement.getBoundingClientRect = () => ({ top: -200, bottom: 600, left: 0, right: 400 }) as DOMRect
+  container.scrollTo = vi.fn() as unknown as typeof container.scrollTo
+  const { findController } = sdk.options.mock.lastCall![0], show = (top: number) => {
+    const element = document.createElement('span')
+    element.getBoundingClientRect = () => place(top); element.scrollIntoView = vi.fn()
+    findController.scrollMatchIntoView({ element, pageIndex: 3, matchIndex: 0 })
+    return element.scrollIntoView
+  }
+
+  sdk.page.mockClear()
+  rerender(<PdfDocumentPreview url="blob:notice" name="공고문.pdf" focus={{ page: 4, query: '170', nonce: 2 }} />)
+  expect(sdk.page).not.toHaveBeenCalled()
+  container.scrollTop = 320
+  act(() => eventBus().dispatch('updatefindcontrolstate', { state: 0, matchesCount: { current: 1, total: 1 }, rawQuery: '170' }))
+  expect(show(300)).not.toHaveBeenCalled()
+  expect(container.scrollTo).toHaveBeenLastCalledWith({ top: 320, left: 0 })
+  expect(show(620)).toHaveBeenCalledWith({ block: 'center', inline: 'center' })
+
+  // 그 쪽에서 값을 찾지 못하면 쪽의 처음을 보인다.
+  act(() => eventBus().dispatch('updatefindcontrolstate', { state: 1, matchesCount: { current: 0, total: 0 }, rawQuery: '170' }))
+  expect(sdk.page).toHaveBeenLastCalledWith(4)
 })
 
 it('근거 금액의 여러 표기는 낱말 단위로, 글자 검색어는 부분 일치로 찾는다', async () => {

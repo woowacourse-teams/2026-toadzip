@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { daegu, extractionOf, gwangjuLinked, savedSheet, scenario, sheetResponse, workspaceOf } from './fixtures/workspace'
 import type { TargetGroup } from '../supply/targetGroups'
 import fixtures from './fixtures/scenarios.json'
+import { applyComplexLink } from './complexLookup'
 import { readExtraction, type Extraction } from './extraction'
 import { complexLinkWarnings, assembledSheet, assembleReview, chooseCellValue, complexGroups, complexKey, createReview, decideComplex, editCell, extractedBlockReason, foreignCharacters, housingTypePrice, needsComplex, pendingCell, pendingChanges, pendingItems, pendingJumpTarget, pendingSummary, rebaseReview,
-  otherComplexes, remapSchedule, removedHousingTypes, ReviewError, serverFieldError, shownDateTime, targetName, validCellValue, type Review } from './review'
+  otherComplexes, remapSchedule, removedHousingTypes, ReviewError, serverFieldError, shownDateTime, targetName, validCellValue, type Cell, type Review } from './review'
 
 const evidence = { reason: '공고문과 대조', sourceUrl: 'https://example.com/notice', sourcePage: '4' }
 /** 이 공고문을 이미 반영해 단지에 연결된 지금 공급표 */
@@ -42,6 +43,66 @@ describe('공고 공급표 검토', () => {
     const chosen = choose(fresh.review, '익산한스빌', 3055, fresh.housing[3055])
     expect(needsComplex(chosen, 1)).toBe(false)
     expect(assembledSheet(chosen, fresh.workspace).housingTypes.map(type => [type.key, type.id, type.housingComplexId])).toEqual([['new:t0', null, 3055], ['new:t1', null, 3055]])
+  })
+
+  it('이름이 다른 단지에 직접 연결하면 그 단지의 같은 주택형과 짝지어 지우고 새로 더하지 않고, 단지를 다시 고르면 짝을 푼다', () => {
+    // 공고문은 '익산한스빌', 지금 공급표는 '한스빌1차'로 적었고 관리자가 전용면적을 고쳐 두었다.
+    const { review, workspace, housing } = scenario('hansville', undefined, extracted => {
+      const sheet = hansvilleLinked(extracted)
+      sheet.housingTypes = sheet.housingTypes.map(type => ({ ...type, complexName: '한스빌1차' }))
+      sheet.housingTypes[0] = { ...sheet.housingTypes[0], exclusiveArea: 26.6, adminModified: true }
+      return sheet
+    })
+    const link = (current: Review, id: number) => applyComplexLink(current, workspace, '익산한스빌', { id, name: '고른 단지', created: false, pnu: '1111010100', housingTypes: [] })
+    const paired = (current: Review) => current.rows.map(row => row.existing?.id ?? null)
+    expect([paired(review), removedHousingTypes(review, workspace).length]).toEqual([[null, null], 2])
+    review.rows[1].cells = review.rows[1].cells.map(cell => cell.field === 'supplyArea' ? editCell(cell, '61.5') : cell)
+
+    const chosen = link(review, 3055)
+    for (const current of [chosen, rebaseReview(chosen, workspace, housing)]) {
+      expect([paired(current), removedHousingTypes(current, workspace)]).toEqual([[1, 2], []])
+      expect(cellOf(current.rows[0].cells, 'exclusiveArea')).toMatchObject({ state: 'confirm', before: 26.6 })
+      expect(assembledSheet(current, workspace).housingTypes.map(type => [type.id, type.housingComplexId, type.supplyArea])).toEqual([[1, 3055, expect.any(Number)], [2, 3055, 61.5]])
+    }
+    expect(paired(link(chosen, 99))).toEqual([null, null])
+  })
+
+  it.each([['다른', undefined], ['없는', null], ['같은', 11_000_000]])('단지를 연결하기 전에 고른 답으로 연결 뒤 나타난 관리자 수정값을 덮거나 확인 없이 남기지 않고, 관리자가 고치지 않은 값에는 그 답을 지킨다(공고문 보증금이 %s 경우)', (_, pdfDeposit) => {
+    const extraction = structuredClone(fixtures.hansville.extraction)
+    if (pdfDeposit !== undefined) extraction.data.supplySheet.leaseTerms.forEach(lease => { (lease as { rentalDeposit: number | null }).rentalDeposit = pdfDeposit })
+    const { review, workspace, housing } = scenario('hansville', extraction, extracted => {
+      const sheet = hansvilleLinked(extracted)
+      sheet.housingTypes = sheet.housingTypes.map((type, at) => ({ ...type, complexName: '한스빌1차', exclusiveArea: type.exclusiveArea! + 0.08, adminModified: at === 0 }))
+      return { ...sheet, quotas: sheet.quotas.map(quota => ({ ...quota, count: quota.count + 5, adminModified: true })),
+        leaseTerms: sheet.leaseTerms.map(lease => ({ ...lease, rentalDeposit: '11000000', adminModified: true })) }
+    })
+    const typed: Record<string, string> = { exclusiveArea: '30.5', rentalDeposit: '9000000', count: '7' }, stored = workspace.supply.sheet
+    const pdfArea = cellOf(review.rows[1].cells, 'exclusiveArea').value
+    for (const mode of ['extracted', 'keep', 'manual'] as const) {
+      const answer = (cell: Cell) => !typed[cell.field] ? cell : mode === 'manual' ? editCell(cell, typed[cell.field]) : chooseCellValue(cell, mode)
+      const answered = { ...review, shared: review.shared.map(entry => ({ ...entry, cell: answer(entry.cell) })),
+        rows: review.rows.map(row => ({ ...row, cells: row.cells.map(cell => cell.field === 'count' ? cell : answer(cell)), targets: row.targets.map(target => ({ ...target, cells: target.cells.map(answer) })) })) }
+      const linked = applyComplexLink(answered, workspace, '익산한스빌', { id: 3055, name: '고른 단지', created: false, pnu: '1111010100', housingTypes: [] })
+      // 앞 판에서 임시저장한 검토는 짝짓지 않은 채 답만 남아 있다.
+      const unpaired = { ...linked, rows: answered.rows, shared: answered.shared }
+      for (const current of [linked, rebaseReview(linked, workspace, housing), rebaseReview(unpaired, workspace, housing)]) {
+        const [first, second] = current.rows, sheet = assembledSheet(current, workspace)
+        expect([first.existing?.id, second.existing?.id]).toEqual([1, 2])
+        expect([cellOf(first.cells, 'exclusiveArea'), current.shared[0].cell].map(pendingCell)).toEqual([true, true])
+        // 공고문 값이 지금 값과 같으면 직접 적은 다른 금액만 다시 묻는다.
+        const asked = pdfDeposit !== 11_000_000 || mode === 'manual'
+        expect([first, second].map(row => pendingCell(cellOf(row.targets[0].cells, 'rentalDeposit')))).toEqual([asked, asked])
+        // 관리자가 고치지 않은 값에는 고른 답을 쓰되, 비워 두기는 거절한 공고문 값으로 바꾸지 않고 다시 묻는다.
+        expect(pendingCell(cellOf(second.cells, 'exclusiveArea'))).toBe(mode === 'keep')
+        expect(sheet.housingTypes.map(type => type.exclusiveArea)).toEqual([stored.housingTypes[0].exclusiveArea, mode === 'manual' ? 30.5 : mode === 'keep' ? stored.housingTypes[1].exclusiveArea : pdfArea])
+        expect(sheet.leaseTerms.map(lease => lease.rentalDeposit)).toEqual(stored.leaseTerms.map(lease => lease.rentalDeposit))
+        expect(sheet.quotas.map(quota => quota.count)).toEqual(stored.quotas.map(quota => quota.count))
+      }
+      // 주택형이 없는 다른 단지로 바꾸면 처음 고른 답으로 돌아간다.
+      const moved = applyComplexLink(linked, workspace, '익산한스빌', { id: 99, name: '다른 단지', created: false, pnu: '1111010100', housingTypes: [] })
+      const answers = (current: Review) => current.rows.map(row => { const { mode, value, reviewed, selected } = cellOf(row.cells, 'exclusiveArea'); return { mode, value, reviewed, selected } })
+      expect(answers(moved)).toEqual(answers(answered))
+    }
   })
 
   it('관리자가 고친 값과 PDF 값이 다르면 확인 필요로 두고 기본은 지금 값을 지키며, PDF 값을 고르면 그 값을 저장한다', () => {
@@ -173,6 +234,19 @@ describe('공고 공급표 검토', () => {
     expect(workspace.supply.sheet.targets.map(target => [target.label, target.applicationCondition])).toEqual([['일반', ''], ['전체', '무주택세대구성원']])
     expect(assembledSheet(review, workspace).targets.map(target => [target.id, target.label, target.applicationCondition]))
       .toEqual([[1, '일반', ''], [null, '전체', ''], [3, '전체', '무주택세대구성원']])
+  })
+
+  it.each([[[] as string[], 1], [['무주택 2순위'], null]])('이름이 같은 대상이 하나씩이면 신청 조건 문구가 달라도 짝지어 관리자가 고친 수를 묻고, 이름이 같은 대상이 더 있으면(%j) 짝짓지 않는다', (more, id) => {
+    const { review, workspace } = scenario('hansville', undefined, extracted => {
+      const sheet = hansvilleLinked(extracted)
+      return { ...sheet, quotas: sheet.quotas.map(quota => ({ ...quota, count: quota.count + 5, adminModified: true })),
+        targets: [{ ...sheet.targets[0], applicationCondition: '무주택 1순위' }, ...more.map((applicationCondition, at) => ({ ...sheet.targets[0], key: `target:${at + 9}`, id: at + 9, applicationCondition }))] }
+    })
+    const kept = workspace.supply.sheet.quotas.map(quota => quota.count)
+    expect(review.rows.map(row => row.targets[0].existing)).toEqual(id ? ['cell:1', 'cell:2'] : [null, null])
+    const sheet = assembledSheet(review, workspace)
+    expect(sheet.targets.map(target => target.id)).toEqual([id])
+    if (id) expect(sheet.quotas.map(quota => quota.count)).toEqual(kept)
   })
 
   it('공급표가 아직 없는 공고에서도 워커가 둔 전체 대상은 신청 조건이 있거나 함께 묶인 대상 이름이 미확인이어도 이름 없음이 아닌 전체로 보이고 저장된다', () => {
@@ -598,6 +672,16 @@ describe('공고 공급표 검토', () => {
     expect(rebased.complexes['익산한스빌']).toMatchObject({ housingComplexId: 3055, chosen: true })
     expect(rebased.shared[0].cell).toMatchObject({ value: 180, mode: 'manual' })
   })
+
+  it('답하지 않은 일정 확인이 최신 공고에서 필요 없어지면 적용 안 함으로 남기지 않고 새 제안을 따른다', () => {
+    const { review, workspace, housing } = scenario('gongju', undefined, gongjuLinked)
+    const at = review.schedules.findIndex(schedule => schedule.include && !schedule.proposal.needsConfirmation)
+    const asked = (reviewed: boolean) => ({ ...review, schedules: review.schedules.map((schedule, index) => index === at
+      ? { ...schedule, include: false, reviewed, proposal: { existingIds: [], needsConfirmation: true, reason: '단지별 기간이 달라 합치지 않습니다.' } } : schedule) })
+    expect(rebaseReview(asked(false), workspace, housing).schedules[at]).toMatchObject({ include: true, proposal: review.schedules[at].proposal })
+    // 적용 안 함을 직접 골랐으면 그 결정을 지킨다.
+    expect(rebaseReview(asked(true), workspace, housing).schedules[at].include).toBe(false)
+  })
 })
 
 it('광주첨단의 단지별 일정은 기존 ID마다 복사하고 새 방문접수도 추가한다', () => {
@@ -799,7 +883,10 @@ describe('접수처 여러 곳', () => {
     // 지금 주소가 더 자세하면(괄호 속 단지명) 기존 주소를 기본으로 둔다. 이름은 공고문 표기로 바꾼다.
     const visit = placed.reception[0].cells
     expect(visit.find(cell => cell.field === 'name')).toMatchObject({ value: '익산 견본주택', selected: true })
-    expect(visit.find(cell => cell.field === 'address')).toMatchObject({ selected: false, note: '현재값이 더 자세합니다.' })
+    // 기존 주소가 PDF 주소를 그대로 담고 있어 확인할 칸으로 묻지 않는다. PDF 주소를 고르면 그 값으로 바꾼다.
+    const address = visit.find(cell => cell.field === 'address')!
+    expect(address).toMatchObject({ selected: false, state: 'same', note: '현재값이 더 자세합니다.' })
+    expect(chooseCellValue(address, 'extracted')).toMatchObject({ selected: true, state: 'changed', value: '익산시 목천로 30-14' })
     expect(assembleReview(placed, workspace, evidence).document.receptionPlaces).toHaveLength(2)
 
     // 예전 보정이 LH 접수처(안내문이 이름이 된 것) 곁에 같은 곳을 따로 더해 둔 공고는, PDF와 짝지은 접수처를 남기고 LH 쪽을 중복으로 뺀다.

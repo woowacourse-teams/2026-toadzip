@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { TargetPicker } from './TargetPicker'
 import { pickedTargets } from './targetChoices'
 import { fieldName, typeSummary } from './supplyView'
@@ -10,9 +10,12 @@ import type { QuotaKind } from '../supply/supplySheet'
 import { orderedGroups, targetGroupLabels, targetGroups, toggledGroup, type TargetGroup } from '../supply/targetGroups'
 import { groupCount, groupsOf, nextGroupId, type CountGroup } from './countGroups'
 import type { Evidence } from './extraction'
+import { firstAmount, holdsSeveralNumbers, isRent, leastDeposit, pastedLeases, type PastedLease } from './pastedLease'
+import { amountUnit, type PdfNumber } from './pdfNumbers'
 import { blankName, chooseCellValue, complexFor, editCell, expectedHousingType, linkedHousingType, extractedBlockReason, labelAskedAt, labelOf, linkHousingType, linkedHousingTypeId, lostSharedMember, pendingCell, pendingMoney, regroupedOwnCount, removalDeletes, removedType, rowPendingItems, sameNameMerges, setTypesRemoved, sharedRow, sheetValue, shownMoney, shownTarget, targetName, validCellValue, type AddedTarget, type Cell, type PendingItem, type Review } from './review'
-import { cellText, changeTargetCell, chooseMoney, countColumn, groupNumber, labelText, moneyMates, moneySummary, nameCell, regroupCells, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell, targetUses, type CountBox, type Line } from './supplyTableModel'
+import { cellText, changeTargetCell, chooseMoney, countColumn, followName, groupNumber, labelText, moneyMates, moneySummary, nameCell, regroupCells, regroupWithReserve, repeatInReserve, setGroupNumber, setMoney, setOwnCount, tableGroups, tableLines, targetCell, targetUses, type CountBox, type Line } from './supplyTableModel'
 import { applySuggestedTarget, suggestedTargetFor } from './suggestedTarget'
+import { copiedUnitType, pdfNumberEvent, takesPdfNumber } from './usePdfNumberPick'
 import styles from './PdfCorrection.module.css'
 
 /**
@@ -20,7 +23,7 @@ import styles from './PdfCorrection.module.css'
  * cell은 고른 입력칸의 안내(같은 금액을 쓰는 칸, 공고문 값·지금 값 고르기)다. addTarget은 주택형에 공급대상을 더하는 창이다.
  */
 export type TablePop = { type: 'manage'; row: number } | { type: 'addTarget'; row: number } | { type: 'detail'; row: number } | { type: 'group'; kind: QuotaKind; id: string; anchor: number } | { type: 'target'; cell: number } | { type: 'cell'; key: string } | null
-const moneyFields: [field: string, label: string][] = [['rentalDeposit', '보증금'], ['monthlyRent', '월세'], ['convertedDeposit', '전환보증금']]
+const moneyFields: [field: keyof PastedLease, label: string][] = [['rentalDeposit', '보증금'], ['monthlyRent', '월세'], ['convertedDeposit', '전환보증금']]
 const kindLabel: Record<QuotaKind, string> = { WINNER: '모집', RESERVE: '예비' }
 const countFieldOf = (kind: QuotaKind) => kind === 'WINNER' ? 'winner' : 'reserve'
 const digits = (value: string) => value.replace(/\D/g, '')
@@ -39,6 +42,19 @@ const makeRoom = (element: HTMLElement | null) => {
   box.style.paddingBottom = `${Math.ceil(hidden + parseFloat(getComputedStyle(box).paddingBottom)) + 8}px`
   reveal(element)
 }
+/** Enter·아래 화살표는 같은 열의 아래 입력칸으로, Shift+Enter·위 화살표는 위로 옮긴다. 단지의 마지막 줄 다음은 아래 단지의 첫 줄이다. 한글을 조합하는 중의 Enter는 글자를 정하는 키라 옮기지 않는다. */
+function moveInColumn(event: KeyboardEvent<HTMLTableElement>) {
+  const input = event.target, down = event.key === 'ArrowDown' || event.key === 'Enter' && !event.shiftKey
+  // Safari는 조합을 끝내는 Enter를 조합이 끝난 뒤에 보내고 keyCode 229로만 알린다.
+  const composing = event.nativeEvent.isComposing || event.keyCode === 229
+  if (!down && event.key !== 'ArrowUp' && event.key !== 'Enter' || composing || event.altKey || event.ctrlKey || event.metaKey) return
+  if (!(input instanceof HTMLInputElement) || !input.dataset.column) return
+  const column = [...document.querySelectorAll<HTMLInputElement>(`table[data-supply-grid] input[data-column="${input.dataset.column}"]`)]
+  const next = column[column.indexOf(input) + (down ? 1 : -1)]
+  event.preventDefault()
+  next?.focus()
+  next?.select()
+}
 /** 넓은 화면에서는 칸을 고르면 공고문 PDF를 그 값의 근거로 옮긴다. 좁은 화면은 PDF 보기로 바뀌어 입력이 가려지므로 옮기지 않는다. */
 const wide = () => typeof window === 'undefined' || typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 901px)').matches
 
@@ -46,11 +62,15 @@ const wide = () => typeof window === 'undefined' || typeof window.matchMedia !==
  * PDF 단지 하나의 공급표. 주택형은 왼쪽 칸에 두고 공급대상마다 한 줄로 펼친다. 이름·수·금액은 그 칸에서 고치고,
  * 수를 함께 쓰는 칸은 이어진 줄끼리 한 칸으로 합쳐 보이며 그 칸의 '함께'를 눌러 함께 쓰는 칸을 고친다.
  */
-export function SupplyTable({ review, name, rows, allRows, pending, open, pop, showReserve, showConverted, onToggle, onPop, onOpenRows, onChange, onAddTargets, onEvidence, detail }: { review: Review; name: string
+export function SupplyTable({ review, name, rows, allRows, pending, open, pop, showReserve, repeatsReserve, showConverted, jeonse, onToggle, onPop, onOpenRows, onChange, onAddTargets, onEvidence, detail }: { review: Review; name: string
   /** 지금 보이는 주택형과, 이 단지의 모든 주택형(함께 쓰는 칸을 고칠 때 더할 수 있는 주택형) */
   rows: number[]; allRows: number[]; pending: PendingItem[]; open: (row: number) => boolean; pop: TablePop
   /** 예비 수 열과 전환보증금 열은 값이 있거나 운영자가 보이게 했을 때만 둔다. */
   showReserve: boolean; showConverted: boolean
+  /** 예비입주자만 모집하는 공고라 예비 열을 접어 둔 표. 모집수를 고치면 예비 수도 함께 고친다. */
+  repeatsReserve: boolean
+  /** 월세가 없는 전세형 공고 */
+  jeonse: boolean
   onToggle: (row: number) => void; onPop: (pop: TablePop) => void; onOpenRows: (rows: number[]) => void; onChange: (review: Review) => void
   /** 주택형 줄(row)에 공급대상 칸을 더한다. */
   onAddTargets: (row: number, targets: AddedTarget[]) => void
@@ -69,6 +89,76 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
   const moneys = showConverted ? moneyFields : moneyFields.filter(([field]) => field !== 'convertedDeposit')
   const groups: Record<QuotaKind, CountGroup[]> = { WINNER: tableGroups(review, 'WINNER'), RESERVE: tableGroups(review, 'RESERVE') }
   const columns: Record<QuotaKind, CountBox[]> = { WINNER: countColumn(lines, groups.WINNER), RESERVE: countColumn(lines, groups.RESERVE) }
+  /** 붙여넣거나 공고문에서 누른 수를 넣지 못했거나 대조할 것이 있으면 그 칸(key)에 알린다. */
+  const [told, setTold] = useState<{ key: string; text: string } | null>(null)
+  const tell = (input: HTMLInputElement, ...texts: (string | false)[]) => {
+    const key = input.dataset.note!, text = texts.filter(Boolean).join(' ')
+    setTold(text ? { key, text } : null)
+    if (text) onPop({ type: 'cell', key })
+  }
+  const manwonNote = '금액 단위를 만원으로 읽었습니다. 보증금을 공고문과 대조하세요.', decreaseNote = '감액 금액이라 넣지 않았습니다.'
+  /** 고치고 있는 공급대상 이름 칸에 처음 있던 이름. 칸을 떠날 때 분류를 새 이름에 맞춘다. */
+  const nameBefore = useRef('')
+  /** 공고문 임대조건표에서 한 줄을 복사해 금액 칸에 붙여넣으면 그 줄의 보증금·월세·전환보증금을 함께 넣는다. */
+  function paste(event: ClipboardEvent<HTMLTableElement>) {
+    const input = event.target, text = event.clipboardData.getData('text')
+    if (!(input instanceof HTMLInputElement) || !input.hasAttribute(takesPdfNumber)) return
+    const unit = Number(event.clipboardData.getData(copiedUnitType)) || amountUnit(text)
+    if (!holdsSeveralNumbers(text)) return pasteAmount(event, input, text, unit)
+    event.preventDefault()
+    if (!input.dataset.money) return tell(input, '수가 여럿이라 넣지 않았습니다. 한 칸만 복사해 붙여넣으세요.')
+    const { leases, unread, withoutDown, guessedUnit, inManwon } = pastedLeases(text, unit), [lease] = leases
+    // 공고문의 대상 순서는 이 표와 다를 수 있어 여러 줄을 차례로 넣지 않는다.
+    if (leases.length > 1) return tell(input, `임대조건이 ${leases.length}줄입니다. 한 줄씩 복사해 붙여넣으세요.`)
+    if (!lease) return tell(input, '붙여넣은 글에서 임대조건을 읽지 못해 넣지 않았습니다.')
+    if (unread) return tell(input, '읽지 못한 금액이 섞여 있어 넣지 않았습니다. 한 줄만 복사해 붙여넣으세요.')
+    setLease(input, lease, guessedUnit && '금액 단위를 몰라 천원으로 읽었습니다. 보증금을 공고문과 대조하세요.', inManwon && manwonNote,
+      withoutDown && '계약금이 빠진 글이라 다른 줄이 섞였을 수 있습니다. 월세를 공고문과 대조하세요.')
+  }
+  /** 천원·만원 표에서 복사한 보증금·전환보증금 하나는 원 단위로 바꿔 넣는다. 그 밖의 수 하나는 입력칸의 보통 붙여넣기다. */
+  function pasteAmount(event: ClipboardEvent<HTMLTableElement>, input: HTMLInputElement, text: string, unit: number | null) {
+    const amount = firstAmount(text), { column, money } = input.dataset
+    if (!money || column === 'monthlyRent' || !amount || amount.sign !== '-' && (amount.value >= leastDeposit || unit === 1)) return
+    event.preventDefault()
+    if (amount.sign === '-') return tell(input, decreaseNote)
+    fill(input, setMoney(review, Number(money), column!, String(amount.value * (unit ?? 1))),
+      unit === null && '금액 단위를 몰라 적힌 그대로 넣었습니다. 공고문과 대조하세요.', unit === 10_000 && manwonNote)
+  }
+  /** 고르던 칸에서 시작한 값을 한 번에 넣는다. 브라우저의 글자 되돌리기로는 돌아가지 않으므로 Ctrl/⌘+Z가 표를 되돌리게 표시한다. */
+  function fill(input: HTMLInputElement, next: Review, ...notes: (string | false)[]) {
+    input.dataset.filled = ''
+    onChange(next)
+    tell(input, ...notes)
+  }
+  function setLease(input: HTMLInputElement, lease: PastedLease, ...notes: (string | false)[]) {
+    const cell = Number(input.dataset.money)
+    // 전세형 공고에는 월세가 없어, 그 자리의 수는 다른 금액이다.
+    const fields = moneyFields.filter(([field]) => lease[field] !== null && !(jeonse && field === 'monthlyRent'))
+    fill(input, fields.reduce((next, [field]) => setMoney(next, cell, field, String(lease[field])), review), ...notes,
+      lease.convertedDeposit === null && cellText(targetCell(review, cell, 'convertedDeposit')) !== '' && '전환보증금은 함께 읽지 못해 그대로 두었습니다.')
+  }
+  /** 고르던 칸에 공고문에서 누른 수를 넣는다. 보증금 칸에서 누른 보증금은 그 줄의 월세·전환보증금도 식으로 확인되면 함께 넣는다. */
+  function takePdfNumber(input: HTMLInputElement, { value, amount, lease, decrease, inManwon }: PdfNumber) {
+    const { column, money, line } = input.dataset
+    if (decrease) return tell(input, decreaseNote)
+    if (column === 'WINNER' || column === 'RESERVE') {
+      input.dataset.filled = ''
+      setTold(null)
+      return writeCount(column, Number(line), String(value))
+    }
+    if (column === 'rentalDeposit' && lease) return setLease(input, lease, inManwon && manwonNote)
+    if (column === 'monthlyRent' && !isRent(value)) return tell(input, '월세로 볼 수 없는 금액이라 넣지 않았습니다.')
+    const won = column === 'monthlyRent' ? value : amount
+    if (won === null) return tell(input, '금액 단위를 알 수 없어 넣지 않았습니다.')
+    fill(input, setMoney(review, Number(money), column!, String(won)), column !== 'monthlyRent' && inManwon && manwonNote)
+  }
+  const table = useRef<HTMLTableElement>(null)
+  useEffect(() => {
+    const element = table.current
+    const take = (event: Event) => { if (event.target instanceof HTMLInputElement) takePdfNumber(event.target, (event as CustomEvent<PdfNumber>).detail) }
+    element?.addEventListener(pdfNumberEvent, take)
+    return () => element?.removeEventListener(pdfNumberEvent, take)
+  })
   const typeName = (row: number) => typeSummary(review, row).name
   const duplicateNames = new Set<string>(), seen = new Set<string>()
   for (const row of allRows) {
@@ -95,18 +185,23 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
   /** 고른 칸 아래의 안내. 알릴 것이 없으면 그리지 않는다. */
   const note = (key: string, cell: Cell | null | undefined, extra: string | null, choose: (next: Cell) => void, money = false) => {
     if (popKey !== key) return null
-    const show = (value: unknown) => value === null || value === undefined || value === '' ? '비어 있음' : money ? shownMoney(value) : String(value)
-    const choices = cell && !cell.locked && (pendingCell(cell) || differsFromNow(cell) || cell.reviewed), blocked = cell ? extractedBlockReason(cell) : ''
+    const blank = (value: unknown) => value === null || value === undefined || value === ''
+    // 직접 더한 줄처럼 근거도 공고문 값도 지금 값도 없는 칸은 고르거나 대조할 것이 없다.
+    const nothing = cell && !cell.evidence && !pendingCell(cell) && blank(cell.extracted.value) && blank(cell.before)
+    const choices = cell && !cell.locked && !nothing && (pendingCell(cell) || differsFromNow(cell) || cell.reviewed), blocked = cell && !nothing ? extractedBlockReason(cell) : ''
     // '함께 바뀝니다' 같은 알림은 답하거나 고칠 때만 띄운다. 칸을 지날 때마다 떠서 아래 줄을 가리지 않게 한다.
     const info = extra && (choices || cell?.edited) ? extra : null
-    if (!info && !cell?.note && !choices && !blocked) return null
+    const said = told?.key === key ? told.text : ''
+    if (!said && !info && (nothing || !cell?.note) && !choices && !blocked) return null
     // 아직 답하지 않은 칸은 어느 선택지도 눌린 것으로 그리지 않는다. 눌려 보이면 이미 답한 것으로 읽힌다.
     const decided = cell ? !pendingCell(cell) : true
     // 확인할 칸에서는 시스템이 권하는 답(쓸 수 있으면 공고문 값, 아니면 지금 값)을 표시해 한 번에 고르게 한다.
     const recommended = cell && pendingCell(cell) ? canUseExtracted(cell) ? 'extracted' : 'keep' : null
+    const show = (value: unknown) => blank(value) ? '비어 있음' : money ? shownMoney(value) : String(value)
     return <div className={styles.stNote} role="note" data-st-keep ref={makeRoom}>
+      {said && <p role="alert">{said}</p>}
       {info && <p>{info}</p>}
-      {cell?.note && <p>{cell.note}</p>}
+      {!nothing && cell?.note && <p>{cell.note}</p>}
       {cell && choices && <div className={styles.stChoices} role="group" aria-label={`${cell.label} 값 고르기`}>
         <button type="button" aria-pressed={decided && cell.mode === 'extracted'} data-recommended={recommended === 'extracted' || undefined} disabled={!canUseExtracted(cell)} onClick={() => choose(chooseCellValue(cell, 'extracted'))}>{`공고문 값 ${show(cell.extracted.value)}`}{recommended === 'extracted' && <>{' '}<small>· 권장</small></>}</button>
         <button type="button" aria-pressed={decided && cell.mode === 'keep'} data-recommended={recommended === 'keep' || undefined} onClick={() => choose(chooseCellValue(cell, 'keep'))}>{cell.before === null ? '비워 두기' : `지금 값 ${show(cell.before)}`}{recommended === 'keep' && <>{' '}<small>· 권장</small></>}</button>
@@ -181,14 +276,17 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     const id = linkedHousingTypeId(review.rows[row]), expected = expectedHousingType(review, row)
     const linked = linkedHousingType(review, row)
     const page = cells.find(item => item.field === 'name')?.evidence?.page
+    // 선택칸에 이미 보이는 이름과 전용면적은 아래에서 되풀이하지 않는다.
+    const label = linked ? housingTypeLabel(linked, candidates) : '', shown = linked ? `${linked.name} · 전용 ${linked.exclusiveArea}㎡` : ''
+    const rest = [label.slice(shown.length).replace(/^ · /, ''), linked && page ? `PDF ${page}쪽` : ''].filter(Boolean).join(' · ')
     return <label className={styles.stLinkType}><span>단지 주택타입</span>
-      <select aria-label={`${typeLabel(row)} 연결 주택타입`} value={id === null ? '' : String(id)} onChange={event => onChange(linkHousingType(review, row, event.target.value === '' ? null : Number(event.target.value)))}>
+      <select aria-label={`${typeLabel(row)} 연결 주택타입`} title={label || undefined} value={id === null ? '' : String(id)} onChange={event => onChange(linkHousingType(review, row, event.target.value === '' ? null : Number(event.target.value)))}>
         <option value="">{expected ? `자동 · ${housingTypeLabel(expected, candidates)}` : '자동 · 새로 만듦'}</option>
         {id !== null && !candidates.some(type => type.id === id) && <option value={String(id)} disabled>기존 연결 유지</option>}
         {candidates.map(type => <option key={type.id} value={String(type.id)}>{housingTypeLabel(type, candidates)}</option>)}
       </select>
       {!linked && !id && <small className={styles.linkSummary}>단지에 새 주택타입 추가</small>}
-      {linked && <small className={styles.linkSummary}>{housingTypeLabel(linked, candidates)}{page ? ` · PDF ${page}쪽` : ''}</small>}
+      {rest && <small className={styles.linkSummary}>{rest}</small>}
     </label>
   }
 
@@ -213,6 +311,8 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     const condition = entry?.cells.find(item => item.field === 'applicationCondition'), asks = labelAskedAt(review, cell)
     const namePending = asks && (!targetName(review, cell) || (label ? pendingCell(label) : false)), conditionPending = Boolean(asks && condition && pendingCell(condition))
     const suggestion = asks && !targetName(review, cell) && label && !label.locked ? suggestedTargetFor(review, cell) : null
+    /** 권한 이름을 넣으면 함께 바뀌는 줄 수. 이름은 대상마다 하나라 그 대상을 쓰는 줄이 모두 바뀐다. */
+    const named = suggestion ? sheet.cells.filter((item, at) => (suggestion.readAs ?? [sheet.cells[cell].target]).includes(item.target) && shownTarget(review, { cell: at })).length : 0
     // 분류가 이름과 같은 글이면(대학생 · 대학생) 줄마다 되풀이하지 않고, 그 줄에 마우스나 초점이 갈 때만 보인다.
     const compact = (text: string) => text.replace(/\s+/g, ''), sameAsName = !conditionPending && labels.length === 1 && compact(labels[0]) === compact(nameOf(cell))
     // 답할 신청 조건이 있으면 그 질문(공고문 조건·고르기·근거)을 창 맨 위에 둔다. 분류 칩 아래에 두면 스크롤해야 질문이 보인다.
@@ -230,15 +330,16 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
         onClick={() => onChange({ ...review, removedTargets: [...review.removedTargets ?? [], cell] })}>이 줄 삭제</button>
     return <td className={styles.stTarget} data-review-id={`target:${line.row}:${line.at}`} tabIndex={-1} data-same={sameTarget || undefined}>
       <div className={styles.stTargetLine}>
-        <input className={styles.stName} aria-label={`${typeName(line.row)} 공급대상 ${line.at! + 1} 이름`} value={labelText(label)} placeholder="공급대상 이름" data-pending={namePending || undefined} aria-description={namePending ? '확인 필요' : undefined}
-          onChange={event => changeLabel(cell, 'label', item => editCell(item, event.target.value))} onFocus={() => focusCell(key, label)} />
+        <input className={styles.stName} data-column="label" title={labelText(label) || undefined} aria-label={`${typeName(line.row)} 공급대상 ${line.at! + 1} 이름`} value={labelText(label)} placeholder="공급대상 이름" data-pending={namePending || undefined} aria-description={namePending ? '확인 필요' : undefined}
+          onChange={event => changeLabel(cell, 'label', item => editCell(item, event.target.value))} onFocus={() => { nameBefore.current = labelText(label); focusCell(key, label) }}
+          onBlur={() => { const next = followName(review, cell, nameBefore.current); if (next !== review) onChange(next) }} />
         {!suggestion && remove}
         <button type="button" data-st-keep className={styles.stChips} aria-expanded={targetOpen} aria-label={`${nameOf(cell)} 분류·신청 조건 고치기`} data-pending={conditionPending || undefined} aria-description={conditionPending ? '확인 필요' : undefined} data-same-name={sameAsName || undefined}
           onClick={() => onPop(targetOpen ? null : { type: 'target', cell })}>{labels.length ? <>{labels.slice(0, 2).map(item => <span key={item}>{item}</span>)}{labels.length > 2 && <span>{`외 ${labels.length - 2}`}</span>}</> : <span>분류 없음</span>}</button>
       </div>
       {!conditionPending && ownCondition(line) && <small className={styles.linkSummary}>{ownCondition(line)}</small>}
       {suggestion && <button type="button" className={styles.stTextButton} aria-label={`${typeName(line.row)} 공급대상 이름을 ${suggestion.name}(으)로 넣기`}
-        onClick={() => onChange(applySuggestedTarget(review, cell, suggestion))}>{`‘${suggestion.name}’ 넣기`}</button>}
+        onClick={() => onChange(applySuggestedTarget(review, cell, suggestion))}>{`‘${suggestion.name}’ ${named > 1 ? `${named}줄에 ` : ''}넣기`}</button>}
       {conditionPending && !suggestion && !targetOpen && condition && <>
         {canUseExtracted(condition) ? <><small className={styles.linkSummary}>{`신청 조건: ${condition.extracted.value}`}</small>
           <button type="button" className={styles.stTextButton} aria-label={`${nameOf(cell)} 신청 조건이 공고문과 같음`} onClick={() => changeLabel(cell, 'applicationCondition', item => chooseCellValue(item, 'extracted'))}>조건 맞음</button></>
@@ -267,7 +368,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     // 같은 판단인 금액 확인은 확인이 남은 칸 중 처음 칸에서 한 번만 묻는다.
     const asking = pendingMoney(review, cell, field)
     return <td key={field} className={styles.stMoney} data-same={shared || undefined}>
-      <MoneyInput className={styles.stNumber} placeholder="없음" aria-label={`${where(cell)} ${label}`} value={cellText(item)} data-pending={asking || undefined} aria-invalid={item?.state === 'invalid' || undefined}
+      <MoneyInput className={styles.stNumber} {...{ [takesPdfNumber]: '' }} data-column={field} data-money={cell} data-note={key} placeholder="없음" aria-label={`${where(cell)} ${label}`} value={cellText(item)} data-pending={asking || undefined} aria-invalid={item?.state === 'invalid' || undefined}
         onChange={value => onChange(setMoney(review, cell, field, value))} onFocus={() => focusCell(key, item)} />
       {note(key, item, mates.length ? `${mates.length <= 2 ? mates.map(where).join(', ') : `${where(mates[0])} 외 ${mates.length - 1}칸`}에도 이 답(공고문 값·지금 값)이 함께 적용됩니다. 직접 고치면 이 줄만 바뀝니다.` : null,
         next => onChange(chooseMoney(review, cell, field, next.mode)), true)}
@@ -285,11 +386,18 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     return `${names.length > 3 ? `${names[0]} 외 ${names.length - 1}` : names.join('·')} 함께`
   }
 
+  function writeCount(kind: QuotaKind, at: number, input: string) {
+    const box = columns[kind][at]
+    const write = (next: Review, members: number[]) => onChange(repeatsReserve ? repeatInReserve(next, members, input) : next)
+    if (box.type === 'none' && box.cell !== null) write(setOwnCount(review, box.cell, kind, input), [box.cell])
+    if (box.type === 'head') write(setGroupNumber(review, box.group, input), box.group.members)
+  }
+
   function countTd(kind: QuotaKind, at: number) {
     const box = columns[kind][at], line = lines[at], key = `${kind}:${at}`, field = countFieldOf(kind)
     if (box.type === 'covered') return null
     const picker = (group: CountGroup, number: string, source = review) => <GroupPopover review={source} group={group} kind={kind} number={number} rows={allRows} typeName={typeLabel} nameOf={nameOf}
-      onChange={(next, touched) => { onChange(next); onOpenRows(touched) }} onClose={() => onPop(null)} />
+      regroup={repeatsReserve && kind === 'WINNER' ? regroupWithReserve : regroupCells} onChange={(next, touched) => { onChange(next); onOpenRows(touched) }} onClose={() => onPop(null)} />
     if (box.type === 'none') {
       if (box.cell === null) return <td key={key} className={styles.stCount}><span className={styles.stQuiet}>없음</span></td>
       const cell = box.cell, item = targetCell(review, cell, field), noteKey = `own:${kind}:${cell}`, live = !regroupedOwnCount(review, cell, field)
@@ -299,13 +407,13 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
       const opened = pop?.type === 'group' && pop.kind === kind && pop.anchor === cell && pop.id === edit.id
       return <td key={key} className={styles.stCount} data-alone>
         <div className={styles.stCountBox}>
-          <input className={styles.stNumber} inputMode="numeric" aria-label={`${where(cell)} ${kindLabel[kind]} 수`} value={input} placeholder="없음" data-pending={live && item && pendingCell(item) || undefined}
-            onChange={event => onChange(setOwnCount(review, cell, kind, digits(event.target.value)))} onFocus={() => focusCell(noteKey, item)} />
+          <input className={styles.stNumber} {...{ [takesPdfNumber]: '' }} data-column={kind} data-line={at} data-note={noteKey} inputMode="numeric" aria-label={`${where(cell)} ${kindLabel[kind]} 수`} value={input} placeholder="없음" data-pending={live && item && pendingCell(item) || undefined}
+            onChange={event => writeCount(kind, at, digits(event.target.value))} onFocus={() => focusCell(noteKey, item)} />
           <button type="button" data-st-keep className={styles.stCaption} aria-expanded={opened} aria-label={`${where(cell)} ${kindLabel[kind]} 대상 묶기`}
             onClick={() => onPop(opened ? null : { type: 'group', kind, id: edit.id, anchor: cell })}>묶기</button>
         </div>
         {opened && picker({ ...edit, edit }, edit.input, { ...review, regrouped: [...(review.regrouped ?? []), edit] })}
-        {live && note(noteKey, item, null, next => onChange(changeTargetCell(review, cell, field, () => next)))}
+        {note(noteKey, live ? item : null, null, next => onChange(changeTargetCell(review, cell, field, () => next)))}
       </td>
     }
     if (box.type === 'mixed') {
@@ -335,8 +443,8 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     return <td key={key} rowSpan={span} className={styles.stCount} data-shared={group.members.length > 1 || undefined} data-alone={alone || undefined}
       {...shared ? { 'data-review-id': `shared:${sharedRow(review, shared)}:${shared.quota}`, tabIndex: -1 } : {}}>
       <div className={styles.stCountBox}>
-        <input className={styles.stNumber} inputMode="numeric" aria-label={`${typeLabel(line.row)} ${group.members.length > 1 ? `함께 쓰는 ${kindLabel[kind]} 수` : `${nameOf(group.members[0])} ${kindLabel[kind]} 수`}`} value={number.text} placeholder="수 적기"
-          data-pending={waiting || undefined} onChange={event => onChange(setGroupNumber(review, group, digits(event.target.value)))} onFocus={() => focusCell(noteKey, number.cell)} />
+        <input className={styles.stNumber} {...{ [takesPdfNumber]: '' }} data-column={kind} data-line={at} data-note={noteKey} inputMode="numeric" aria-label={`${typeLabel(line.row)} ${group.members.length > 1 ? `함께 쓰는 ${kindLabel[kind]} 수` : `${nameOf(group.members[0])} ${kindLabel[kind]} 수`}`} value={number.text} placeholder="수 적기"
+          data-pending={waiting || undefined} onChange={event => writeCount(kind, at, digits(event.target.value))} onFocus={() => focusCell(noteKey, number.cell)} />
         <button type="button" data-st-keep className={styles.stCaption} aria-expanded={popHere} aria-label={`${alone ? where(group.members[0]) : text}. ${kindLabel[kind]} 대상 묶기`} title={`${kindLabel[kind]} 대상 묶기`} onClick={openGroup}>{alone ? '묶기' : <>{breakable(text)}<AdminIcon name="chevronDown" /></>}</button>
       </div>
       {lost && number.cell && <small className={styles.stAlert}>{review.removedTargets?.length ? '삭제한 줄과 함께 쓰던 수입니다.' : '삭제한 주택형과 함께 쓰던 수입니다.'}{' '}
@@ -350,8 +458,9 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
 
   const spans = new Map<number, number>()
   lines.forEach(line => spans.set(line.row, (spans.get(line.row) ?? 0) + 1))
-  return <div className={styles.stScroll} data-reserve={showReserve || undefined} data-converted={showConverted || undefined}><table className={styles.st} aria-label={`${name} 공급표`}>
-    <colgroup><col className={styles.stColType} /><col />{kinds.map(kind => <col key={kind} className={styles.stColCount} />)}{moneys.map(([field]) => <col key={field} className={styles.stColMoney} />)}<col className={styles.stColManage} /></colgroup>
+  return <div className={styles.stScroll} data-reserve={showReserve || undefined} data-converted={showConverted || undefined}><table ref={table} className={styles.st} data-supply-grid aria-label={`${name} 공급표`} onKeyDown={moveInColumn} onPaste={paste}
+    onChange={event => { setTold(null); if (event.target instanceof HTMLElement) delete event.target.dataset.filled }}>
+    <colgroup><col className={styles.stColType} /><col />{kinds.map(kind => <col key={kind} className={styles.stColCount} />)}{moneys.map(([field]) => <col key={field} className={field === 'monthlyRent' ? styles.stColRent : styles.stColMoney} />)}<col className={styles.stColManage} /></colgroup>
     <thead><tr><th scope="col">주택형</th><th scope="col">공급대상</th>{kinds.map(kind => <th scope="col" key={kind}>{kindLabel[kind]}</th>)}{moneys.map(([field, label]) => <th scope="col" key={field}>{label}</th>)}<th scope="col">관리</th></tr></thead>
     <tbody>{lines.map((line, at) => <tr key={`${line.row}:${line.at ?? 'all'}`} data-first={lines[at - 1]?.row !== line.row || undefined}
       onClick={event => {
@@ -367,8 +476,8 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
 }
 
 /** 주택형 아래에서 공급대상을 고른다. 다른 주택형을 펼치는 것만으로는 모집 수가 바뀌지 않는다. */
-function GroupPopover({ review, group, kind, number, rows, typeName, nameOf, onChange, onClose }: { review: Review; group: CountGroup; kind: QuotaKind; number: string; rows: number[]
-  typeName: (row: number) => string; nameOf: (cell: number) => string; onChange: (review: Review, touched: number[]) => void; onClose: () => void }) {
+function GroupPopover({ review, group, kind, number, rows, typeName, nameOf, regroup, onChange, onClose }: { review: Review; group: CountGroup; kind: QuotaKind; number: string; rows: number[]
+  typeName: (row: number) => string; nameOf: (cell: number) => string; regroup: typeof regroupCells; onChange: (review: Review, touched: number[]) => void; onClose: () => void }) {
   const [added, setAdded] = useState<number[]>([])
   const sheet = review.extraction.sheet, rowOf = (cell: number) => sheet.cells[cell].housingType
   const read = group.quota === null ? [] : sheet.quotas[group.quota].members
@@ -377,7 +486,7 @@ function GroupPopover({ review, group, kind, number, rows, typeName, nameOf, onC
   const shown = [...new Set([...group.members, ...read].map(rowOf).concat(added, sameName))].filter(row => !removedType(review, row)).sort((left, right) => left - right)
   const groups = tableGroups(review, kind)
   const deciding = group.members.filter(cell => groupsOf(groups, cell).own?.id === group.id)
-  const change = (cells: number[], on: boolean) => onChange(regroupCells(review, group, cells, on), [...new Set(cells.map(rowOf))])
+  const change = (cells: number[], on: boolean) => onChange(regroup(review, group, cells, on), [...new Set(cells.map(rowOf))])
   const others = rows.filter(row => !shown.includes(row) && review.rows[row].targets.length > 0)
   const title = `${kindLabel[kind]} 대상 묶기`
   const count = groupCount(number)

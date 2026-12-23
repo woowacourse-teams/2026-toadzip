@@ -1,6 +1,6 @@
 import { supplyChecks } from './extraction'
 import { sameArea } from './areas'
-import { linkedHousingType, removedType, savedValue, sheetValue, type Review } from './review'
+import { linkedHousingType, metadataFields, receptionFields, removedType, savedValue, scheduleFields, sheetValue, typeFields, type Review } from './review'
 
 function area(review: Review, index: number, field: string) {
   const cell = review.rows[index].cells.find(item => item.field === field)!
@@ -23,6 +23,31 @@ function warnedType(types: { index: number; name: string | null; complexName: st
   return matches.length === 1 ? matches[0] : undefined
 }
 
+/** 추출 결과의 자리(announcement.applicationEndDate)로 시작하는 경고의 자리 이름과 옮길 곳. 다른 경고는 null이다. */
+function warnedPlace(review: Review, message: string): { label: string; target: string | null; content: string } | null {
+  const match = /^(announcement|schedules|receptionPlaces|complexes|housingTypes|targets|cells|quotas|leaseTerms|supplyRows)(?:\[(\d+)\])?(?:\.(\w+))?(?:\[\d+\](?:\.\w+)?)?: (.+)$/s.exec(message)
+  if (!match) return null
+  const [, kind, at, field, content] = match, index = Number(at), { extraction } = review
+  const named = (place: string, fields: readonly (readonly [string, string, ...unknown[]])[] = [], target: string | null = null) =>
+    ({ label: [place, fields.find(([name]) => name === field)?.[1]].filter(Boolean).join(' '), target, content })
+  if (kind === 'announcement') {
+    const cell = review.metadata.find(item => item.field === field)
+    // 지금 값과 같은 칸은 접혀 있어 옮길 곳이 없다.
+    return named(cell ? '' : '공고 기본정보', metadataFields, cell && !['same', 'notApplicable'].includes(cell.state) ? `cell:${cell.path}` : null)
+  }
+  if (kind === 'schedules') return named(`일정 ${extraction.schedules[index]?.name ?? ''}`.trim(), scheduleFields, review.schedules[index] ? `schedule:${index}` : null)
+  if (kind === 'receptionPlaces') {
+    const place = review.reception.findIndex(entry => entry.extracted === index)
+    return named(String(extraction.receptionPlaces[index]?.name ?? '') || '접수처', receptionFields, place < 0 ? null : `reception:${place}`)
+  }
+  if (kind === 'complexes') return named(`단지 ${extraction.complexes[index]?.name ?? ''}`.trim(), [['totalHouseholdCount', '전체 세대수'], ['address', '주소']])
+  if (kind === 'housingTypes') {
+    const type = extraction.sheet.housingTypes[index]
+    return named([type?.complexName, type?.name].filter(Boolean).join(' ') || '주택형', typeFields, type && !removedType(review, index) ? `cell:housingTypes[${index}].name` : null)
+  }
+  return named({ targets: '공급대상', cells: '대상별 모집수', quotas: '모집수', leaseTerms: '임대조건' }[kind] ?? '공급정보')
+}
+
 /** 추출 과정만 알리는 문장. 관리자가 확인할 것이 없어 보이지 않는다. */
 const processNotes = [/^공급 표인지 판단이 불확실한 표를 .*전달했습니다\.$/, /^공급표·임대조건표 쪽을 찾지 못해 전체 \d+쪽을 보냈습니다\.$/]
 /** 추출이 적은 경고에서 관리자가 할 일만 남긴다. */
@@ -31,10 +56,10 @@ const plainWarning = (message: string) => message.replace(/모델이 적은 문�
 const earlyMoveIn = /^(.*) 입주 예정 연월: 공고일보다 이른 연월\((.+)\)$/
 
 /** 편집 가능한 면적과 삭제한 주택형은 검산에도 반영한다. 원문 대조 결과는 직접 확인할 때까지 남긴다. */
-export function reviewChecks(review: Review, warnings: string[], includeSupply = true) {
+export function reviewChecks(review: Review, warnings: string[], includeSupply = true, waitlistOnly = false) {
   const types = review.extraction.sheet.housingTypes.flatMap((type, index) => removedType(review, index) ? [] :
     [{ ...type, index, exclusiveArea: area(review, index, 'exclusiveArea'), givenSupplyArea: area(review, index, 'supplyArea') }])
-  const checks = includeSupply ? supplyChecks(types, review.extraction.complexes).map(({ type, field, message }) => {
+  const checks = includeSupply ? supplyChecks(types, review.extraction.complexes, waitlistOnly).map(({ type, field, message }) => {
     const index = types.find(item => item === type)!.index
     const target = `cell:housingTypes[${index}].${field}`
     return { key: target + message, target, message }
@@ -44,6 +69,8 @@ export function reviewChecks(review: Review, warnings: string[], includeSupply =
     // 삭제한 주택형까지 놓고 찾아야 다른 단지의 같은 이름 칸으로 옮기지 않는다.
     const type = warnedType(review.extraction.sheet.housingTypes.map((item, index) => ({ ...item, index })), message)
     const target = message.startsWith('신청자격') ? 'eligibility' : type && !removedType(review, type.index) ? `cell:housingTypes[${type.index}].name` : null
+    const place = warnedPlace(review, message)
+    if (place) return { key: message, target: place.target, message: `${place.label}: ${place.content}` }
     if (message !== moveIns[0]) return { key: message, target, message: plainWarning(message) }
     // 확인 한 번으로 모두 넘기므로 주택형과 연월을 하나도 빼지 않는다.
     const months = new Map<string, string[]>()

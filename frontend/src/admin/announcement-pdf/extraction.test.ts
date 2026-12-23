@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import fixtures from './fixtures/scenarios.json'
 import { daegu } from './fixtures/workspace'
 import managerExample from './fixtures/manager-extraction-example.json'
-import { evidenceContext, evidenceFor, evidenceQuery, noteFor, pathCovers, readExtraction, receptionPlacesOf, searchText } from './extraction'
+import { evidenceContext, evidenceFor, amountsBeside, evidenceQuery, noteFor, pathCovers, readExtraction, receptionPlacesOf, searchText, supplyChecks } from './extraction'
 
 describe('AI 추출 응답 읽기', () => {
   it('접수처 주소에 https://가 없으면 붙이고, 주소가 아닌 글과 이미 바른 주소는 그대로 둔다', () => {
@@ -157,6 +157,10 @@ describe('AI 추출 응답 읽기', () => {
       '익산한스빌: 공급 표 건설호수 합계 280세대가 단지 전체 세대수 350세대와 다릅니다. 공급 표에 없는 주택형이 있는지 확인하세요.',
       '26A: 공급면적 42㎡가 전용 + 공용 41.47㎡와 다릅니다. 공고문과 대조하세요.',
     ])
+    // 예비입주자 공고의 공급표는 모집하는 주택형만 적어 합계가 전체보다 적은 것이 보통이다. 전체보다 많으면 여전히 알린다.
+    const { sheet, complexes } = result.value, sums = (total: number) => supplyChecks(sheet.housingTypes, [{ ...complexes[0], totalHouseholdCount: total }], true).map(check => check.message).filter(message => message.includes('건설호수'))
+    expect(sums(350)).toEqual([])
+    expect(sums(270)).toHaveLength(1)
   })
 })
 
@@ -172,4 +176,14 @@ it('주택형 칸의 근거는 그 주택형 표기·전용면적을 문맥으�
   expect(evidenceQuery('051.9800A 468 200', 200, false, ['051.9800A'])).toEqual(['200'])
   // 수량 묶음 칸은 그 묶음의 근거(공급표 경로)를 찾는다.
   expect(evidenceFor(review.extraction.evidence, 'quotas[1].count')).toMatchObject({ path: 'quotas[1].count', page: 3 })
+})
+
+it('모집수는 인용문에 그 수가 있을 때만 같은 줄의 금액과 함께 찾는다', () => {
+  const quote = '26 고령자 18 2 15 16,720 500 16,220 84,430 26.07 14.8626'
+  expect(amountsBeside(quote, 15)).toEqual(['16,720', '16,220', '84,430'])
+  expect(evidenceQuery(quote, 15, false, amountsBeside(quote, 15))).toEqual(['15'])
+  // 인용문에 없는 수, 금액, 금액이 없는 인용문은 지금처럼 그 줄의 긴 수로 찾는다.
+  expect(amountsBeside(quote, 70)).toEqual([])
+  expect(amountsBeside(quote, '16720000')).toEqual([])
+  expect(amountsBeside('39 179 0 50', 50)).toEqual([])
 })

@@ -71,6 +71,12 @@ const day = (value: unknown) => typeof value === 'string' ? value.slice(0, 10) :
 function samePeriod(left: JsonObject, right: JsonObject) {
   return !!day(left.startAt) && day(left.startAt) === day(right.startAt) && day(left.endAt ?? left.startAt) === day(right.endAt ?? right.startAt)
 }
+/** 저장된 일시는 초까지, 공고문 일시는 분까지만 적기도 해 분까지 비교한다. */
+function sameTime(left: JsonObject, right: JsonObject) {
+  const minute = (value: unknown) => typeof value === 'string' ? value.slice(0, 16) : ''
+  return !!minute(left.startAt) && left.scheduleType === right.scheduleType && minute(left.startAt) === minute(right.startAt)
+    && minute(left.endAt ?? left.startAt) === minute(right.endAt ?? right.startAt)
+}
 function overlaps(left: JsonObject, right: JsonObject) {
   return !!day(left.startAt) && !!day(right.startAt) && day(left.startAt) <= day(right.endAt ?? right.startAt)
     && day(right.startAt) <= day(left.endAt ?? left.startAt)
@@ -90,14 +96,28 @@ function scheduleDateMismatch(schedule: JsonObject, quote: string) {
     || (dates.length > 1 && !!schedule.endAt && !dates.some(date => matches(date, schedule.endAt)))
 }
 
-/** 같은 날짜의 시간 보정은 자동 제안하고, 기간이 겹치기만 하는 경우 사람이 확인한다. */
+/**
+ * 같은 날짜의 시간 보정은 자동 제안하고, 기간이 겹치기만 하는 경우 사람이 확인한다.
+ * 공고 전체 일정이 시각까지 같으면 전에 이 공고문으로 저장한 일정이다. 같은 날짜로 기관이 준 단지별 일정보다 먼저 짝짓는다.
+ */
 export function proposeSchedules(extraction: Extraction, events: JsonWorkspace['events']): ScheduleProposal[] {
   const used = new Set<number>()
+  const saved = extraction.schedules.map(schedule => {
+    const same = events.filter(event => event.complexName === null && !used.has(event.id) && sameTime(event.data, schedule))
+    // 시각이 같은 일정이 여럿이면 이름이 같은 것끼리 짝짓는다.
+    const event = same.find(event => event.data.name === schedule.name)
+      ?? same.find(event => !extraction.schedules.some(other => sameTime(event.data, other) && other.name === event.data.name))
+    if (event) used.add(event.id)
+    return event
+  })
   return extraction.schedules.map((schedule, index) => {
     if (!day(schedule.startAt)) return { existingIds: [], needsConfirmation: false, undated: true, reason: '날짜가 없는 안내라 일정으로 저장하지 않습니다.' }
     const sameType = events.filter(event => !used.has(event.id) && event.data.scheduleType === schedule.scheduleType)
-    const exact = sameType.filter(event => samePeriod(event.data, schedule))
-    const matches = exact.length ? exact : sameType.filter(event => overlaps(event.data, schedule))
+    const already = saved[index]
+    const exact = already ? [already] : sameType.filter(event => samePeriod(event.data, schedule))
+    // 공고문의 다른 일정과 날짜가 같은 지금 일정은 그 일정의 것이라 겹쳐도 후보로 보지 않는다.
+    const matches = exact.length ? exact : sameType.filter(event => overlaps(event.data, schedule)
+      && !extraction.schedules.some(other => other.scheduleType === schedule.scheduleType && samePeriod(event.data, other)))
     // 같은 단지에 후보가 둘 이상이면 임의로 기존 일정을 선택하지 않는다.
     const ambiguous = new Set(matches.map(event => event.complexName)).size !== matches.length
     const split = matches.some(event => event.data.startAt !== matches[0].data.startAt || event.data.endAt !== matches[0].data.endAt)

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../design-system/components/Button'
+import type { JsonWorkspace } from '../announcement-json/api'
 import { complexFacts } from '../management/fields'
 import type { ComplexCandidate } from '../supply/supplyCorrectionApi'
 import { applyComplexLink, loadComplexLink, type ComplexLink } from './complexLookup'
@@ -33,7 +34,7 @@ const facts = (candidate: ComplexCandidate) => [candidate.name, candidate.roadAd
 const announced = (choice: Choice) => `${choice.key} · ${choice.address ?? '공고문 주소 없음'}`
 
 /** 후보가 있는 단지를 한 목록에서 주소를 보며 확인하고 함께 잇는다. 고르지 않은 단지는 그대로 남는다. */
-export function ComplexBatchLinks({ review, keys, onChange }: { review: Review; keys: string[]; onChange: (value: Review) => void }) {
+export function ComplexBatchLinks({ review, workspace, keys, onChange }: { review: Review; workspace: JsonWorkspace; keys: string[]; onChange: (value: Review) => void }) {
   const [progress, setProgress] = useState<number | null>(null), [error, setError] = useState('')
   const [picked, setPicked] = useState<Record<string, number | null>>({})
   const request = useRef<AbortController | null>(null)
@@ -61,7 +62,7 @@ export function ComplexBatchLinks({ review, keys, onChange }: { review: Review; 
         if (controller.signal.aborted) return
         setProgress(loaded.length)
       }
-      onChange(loaded.reduce((next, { key, link }) => applyComplexLink(next, key, link), review))
+      onChange(loaded.reduce((next, { key, link }) => applyComplexLink(next, workspace, key, link), review))
     } catch {
       if (!controller.signal.aborted) setError('단지 정보를 불러오지 못해 연결하지 않았습니다. 다시 시도하세요.')
       controller.abort()
