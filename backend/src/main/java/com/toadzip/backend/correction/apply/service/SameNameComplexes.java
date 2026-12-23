@@ -4,8 +4,12 @@ import com.toadzip.backend.correction.apply.domain.AnnouncedComplexName;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -18,20 +22,26 @@ import org.springframework.stereotype.Component;
 class SameNameComplexes {
     private final HousingComplexRepository complexes;
 
-    /** 한 공고의 단지 이름을 모두 견줄 단지들. 공고 하나를 찾는 동안 한 번만 읽는다. */
+    /** 한 공고의 단지 이름을 모두 견줄 단지들. 공고 하나를 찾는 동안 한 번만 읽고 등록된 이름도 한 번만 정리한다. */
     Registered registered(RentalType supplyType) {
         if (supplyType == null) {
-            return new Registered(List.of());
+            return new Registered(Map.of());
         }
-        return new Registered(complexes.findAllBySupplyTypeAndAdminDeletedFalseOrderByIdAsc(supplyType));
+        return new Registered(complexes.findAllBySupplyTypeAndAdminDeletedFalseOrderByIdAsc(supplyType).stream()
+                .collect(Collectors.groupingBy(complex -> AnnouncedComplexName.coreOf(complex.getName()))));
     }
 
-    record Registered(List<HousingComplex> complexes) {
+    /** 표기 차이를 뺀 이름으로 묶은 단지들. */
+    record Registered(Map<String, List<HousingComplex>> byCore) {
 
         List<HousingComplex> namedLike(Set<String> announcedNames) {
-            List<AnnouncedComplexName> names = announcedNames.stream().map(AnnouncedComplexName::new).toList();
-            return complexes.stream().filter(complex -> names.stream().anyMatch(name -> mayMean(name, complex)))
-                    .toList();
+            return announcedNames.stream().map(AnnouncedComplexName::new).flatMap(this::meant).distinct()
+                    .sorted(Comparator.comparing(HousingComplex::getId)).toList();
+        }
+
+        private Stream<HousingComplex> meant(AnnouncedComplexName name) {
+            return name.cores().stream().flatMap(core -> byCore.getOrDefault(core, List.of()).stream())
+                    .filter(complex -> mayMean(name, complex));
         }
 
         private static boolean mayMean(AnnouncedComplexName name, HousingComplex complex) {

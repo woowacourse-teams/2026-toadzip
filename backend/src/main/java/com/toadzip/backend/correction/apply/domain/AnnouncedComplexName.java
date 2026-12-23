@@ -32,9 +32,19 @@ public record AnnouncedComplexName(String written) {
     public boolean mayMean(String registeredName, String roadAddress) {
         String registered = normalized(registeredName);
         String registeredCore = core(registered);
-        return !registeredCore.isEmpty() && names().stream().map(AnnouncedComplexName::core).anyMatch(registeredCore::equals)
+        return !registeredCore.isEmpty() && cores().contains(registeredCore)
                 && agrees(inParentheses(LOT_NUMBER, written), inParentheses(LOT_NUMBER, registered))
                 && agrees(inParentheses(DISTRICT, written), found(DISTRICT, roadAddress));
+    }
+
+    /** 표기 차이를 뺀 이름. 등록된 단지의 {@link #coreOf}가 이 가운데 하나와 같아야 같은 단지일 수 있다. */
+    public Set<String> cores() {
+        return names().stream().map(AnnouncedComplexName::core).collect(Collectors.toSet());
+    }
+
+    /** 등록된 단지 이름에서 표기 차이를 뺀 이름. 단지가 많을 때 {@link #mayMean}으로 견줄 단지를 먼저 추리는 데 쓴다. */
+    public static String coreOf(String registeredName) {
+        return core(normalized(registeredName));
     }
 
     /** 적힌 이름과, 앞에 지구 이름 하나가 붙었으면 그 앞쪽과 뒤쪽 이름. 여러 단지를 묶어 적었으면 없다. */
