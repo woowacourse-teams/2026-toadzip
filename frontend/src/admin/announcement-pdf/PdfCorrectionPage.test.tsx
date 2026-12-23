@@ -1081,14 +1081,22 @@ it('확인 필요 필터에서 다음 확인할 칸은 확인할 칸을 차례�
   // 확인할 칸이 든 주택형만 남는다.
   expect(screen.getAllByRole('rowheader').map(header => header.querySelector('strong')?.textContent)).toEqual(['39(창업인)', '16(대학생,청년)'])
   expect(screen.getByRole('status')).toHaveTextContent('확인할 것 4개')
-  const next = () => { fireEvent.click(screen.getByRole('button', { name: '다음 확인할 칸' })); return document.activeElement?.getAttribute('data-review-id') }
+  // 공급표에서는 줄이 아니라 그 줄에서 답이 남은 칸에 초점이 간다.
+  const at = () => {
+    const active = document.activeElement
+    if (!active?.matches('td [data-pending]')) return active?.getAttribute('data-review-id')
+    return active.closest('tr')?.querySelector('[data-review-id^="target:"]')?.getAttribute('data-review-id')
+  }
+  const next = () => { fireEvent.click(screen.getByRole('button', { name: '다음 확인할 칸' })); return at() }
   expect([next(), next(), next(), next()]).toEqual(['target:0:1', 'target:0:2', 'target:3:1', 'target:3:2'])
   expect(next()).toBe('schedule:3')
   expect(screen.getByRole('heading', { name: '일정' })).toBeVisible()
   // 마지막 확인 다음에는 처음 확인으로 돌아가 공급정보 탭을 다시 연다.
   fireEvent.click(screen.getByRole('button', { name: /^미해결 \d+개/ }))
-  expect(document.activeElement?.getAttribute('data-review-id')).toBe('target:0:1')
+  expect(document.activeElement).toHaveAttribute('data-pending')
+  expect(at()).toBe('target:0:1')
   expect(next()).toBe('target:0:2')
+  expect(document.activeElement).toHaveAttribute('data-pending')
 })
 
 it('표의 칸에 포커스하면 PDF가 그 칸의 근거 쪽으로 옮겨 강조한다', async () => {

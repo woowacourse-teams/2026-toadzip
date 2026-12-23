@@ -30,6 +30,15 @@ const differsFromNow = (cell: Cell) => cell.before !== null && JSON.stringify(ce
 const breakable = (text: string) => text.split('·').flatMap((part, at, parts) => at < parts.length - 1 ? [`${part}·`, <wbr key={at} />] : [part])
 /** 창이 열릴 때 스크롤 영역 밖으로 나가 있으면 보이는 데까지만 옮긴다. 모듈에 두어 창이 열릴 때 한 번만 불린다. */
 const reveal = (element: HTMLElement | null) => element?.scrollIntoView?.({ block: 'nearest' })
+/** 좁은 화면에서 표의 스크롤 상자가 마지막 줄 안내를 잘라 내면 잘린 만큼만 아래에 자리를 낸다. 안내를 닫을 때 자리를 거두면 아래 단지가 올라와 누르던 버튼이 어긋나므로 그대로 둔다. */
+const makeRoom = (element: HTMLElement | null) => {
+  const box = element?.closest<HTMLElement>(`.${styles.stScroll}`)
+  if (!element || !box || getComputedStyle(box).overflowY === 'visible') return
+  const hidden = element.getBoundingClientRect().bottom - (box.getBoundingClientRect().top + box.clientHeight)
+  if (hidden <= 0) return
+  box.style.paddingBottom = `${Math.ceil(hidden + parseFloat(getComputedStyle(box).paddingBottom)) + 8}px`
+  reveal(element)
+}
 /** 넓은 화면에서는 칸을 고르면 공고문 PDF를 그 값의 근거로 옮긴다. 좁은 화면은 PDF 보기로 바뀌어 입력이 가려지므로 옮기지 않는다. */
 const wide = () => typeof window === 'undefined' || typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 901px)').matches
 
@@ -95,7 +104,7 @@ export function SupplyTable({ review, name, rows, allRows, pending, open, pop, s
     const decided = cell ? !pendingCell(cell) : true
     // 확인할 칸에서는 시스템이 권하는 답(쓸 수 있으면 공고문 값, 아니면 지금 값)을 표시해 한 번에 고르게 한다.
     const recommended = cell && pendingCell(cell) ? canUseExtracted(cell) ? 'extracted' : 'keep' : null
-    return <div className={styles.stNote} role="note" data-st-keep>
+    return <div className={styles.stNote} role="note" data-st-keep ref={makeRoom}>
       {info && <p>{info}</p>}
       {cell?.note && <p>{cell.note}</p>}
       {cell && choices && <div className={styles.stChoices} role="group" aria-label={`${cell.label} 값 고르기`}>

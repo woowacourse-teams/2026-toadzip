@@ -106,6 +106,13 @@ async function complexLabels(workspace: JsonWorkspace, signal?: AbortSignal): Pr
     }
   })))
 }
+/** 공급표 줄로 옮길 때 초점을 받을, 그 줄에서 답이 남은 첫 칸. 칸에 초점이 가야 확인할 이유와 선택지가 바로 열린다. */
+function pendingInput(target: HTMLElement, id: string) {
+  if (id.startsWith('shared:')) return target.querySelector<HTMLElement>('[data-pending]')
+  if (!id.startsWith('target:')) return null
+  // 여러 줄이 함께 쓰는 수는 따로 들르므로 이 줄의 칸으로 치지 않는다.
+  return [...target.closest('tr')?.querySelectorAll<HTMLElement>('td [data-pending]') ?? []].find(item => !item.closest('[data-review-id^="shared:"]')) ?? null
+}
 export function PdfCorrectionPage() {
   const { id = '' } = useParams()
   return <PdfCorrectionWorkspace key={id} id={id} />
@@ -371,7 +378,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     const target = reviewPane.current?.querySelector<HTMLElement>(`[data-review-id="${CSS.escape(jump.id)}"]`)
     // 행·조건·일정 묶음은 머리(저장할 위치·확인 안내)가 보이도록 위에 맞추고, 값 칸은 가운데에 둔다.
     if (target) reveal(target, jump.id.startsWith('cell:') ? 'center' : 'start')
-    if (jump.focus !== false) target?.focus({ preventScroll: true })
+    if (jump.focus !== false && target) (pendingInput(target, jump.id) ?? target).focus({ preventScroll: true })
   }, [jump])
   function nextPending() {
     if (!review) return
