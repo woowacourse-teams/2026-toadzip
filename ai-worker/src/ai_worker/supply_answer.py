@@ -98,6 +98,15 @@ class _Draft:
     def _type_cells(self, key: str) -> set[tuple[str, str | None]]:
         return {cell for cell in self.cell_at if cell[0] == key}
 
+    def _listed_per_target(self, key: str) -> bool:
+        """같은 단지·이름의 주택형을 공급대상마다 한 줄씩 적은 답(마곡엠밸리17단지 59: 일반 24 | 주거약자 10)인지. 그 줄의 수는 대상 하나의
+        수라 주택형 모집수가 아니다."""
+        names = {_key(value): (value.get("complexName"), value.get("name")) for value in self.types}
+        targets = {target for _, target in self._type_cells(key)}
+        others = [{target for _, target in self._type_cells(other)} for other, name in names.items()
+                  if other != key and name == names[key]]
+        return bool(others) and None not in targets.union(*others) and all(targets.isdisjoint(other) for other in others)
+
     def _set(self, cell: tuple[str, str | None], field: str, value: object, row_ids: list[str]) -> None:
         """칸 행 하나에 값을 싣는다. 두 수량·임대조건이 같은 칸에 다른 값을 주면 그 값은 미확인이다."""
         item = self.items[self.cell_at[cell]]
@@ -123,7 +132,7 @@ class _Draft:
             self.warnings.append(checks.PdfDefect(f"공급 단계 응답 quotas[{at}]의 종류(kind)나 멤버를 읽지 못해 그 수량을 뺐습니다."))
             return []
         types = list(dict.fromkeys(owner for owner, _ in cells))
-        whole_types = all(self._type_cells(key) <= set(cells) for key in types)
+        whole_types = all(self._type_cells(key) <= set(cells) and not self._listed_per_target(key) for key in types)
         if len(cells) == 1 and not (by_type and kind == "WINNER"):
             # 칸 하나의 수다. 그 칸이 주택형의 유일한 칸이면 주택형 모집수이기도 하다(LH 모집수 검산이 행 모집수를 본다).
             self._set(cells[0], _CELL_FIELDS[kind], count, row_ids)

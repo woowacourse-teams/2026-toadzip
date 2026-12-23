@@ -19,7 +19,7 @@ from ai_worker.extraction import MODEL_RESPONSE_INVALID, PermanentError, Transie
 log = logging.getLogger(__name__)
 
 BASE_URL = "https://api.anthropic.com/v1"
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-sonnet-5-6"
 EFFORT = "medium"
 # 추출 단계마다 쓰는 (모델, effort). 단계의 모델이나 effort를 바꾸면 대표 PDF로 그 단계의 정확도를 다시 잰다.
 # 공급은 금액을, 본문은 단지 주소를 Haiku가 더 놓쳐 Sonnet을 쓴다.

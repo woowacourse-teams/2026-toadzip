@@ -20,6 +20,7 @@ def merge(supply: dict, sheet: SupplySheet, notice: dict,
     supply_data, notice_data = supply["data"], notice["data"]
     supply_complexes = checks.objects(supply_data.get("complexes"))
     notice_complexes = checks.objects(notice_data.get("complexes"))
+    _blank_only_complex_name(sheet, supply_complexes, notice_complexes)
     complexes, supply_indexes, notice_indexes, complex_unresolved, complex_warnings = _merge_complexes(
         sheet, supply_complexes, notice_complexes
     )
@@ -169,6 +170,20 @@ def _joined_within_limit(parts: list[str], own: str | None) -> str:
 
 def _present(value) -> bool:
     return isinstance(value, str) and value.strip() != ""
+
+
+def _blank_only_complex_name(sheet: SupplySheet, supply: list[dict], notice: list[dict]) -> None:
+    """단지 하나만 모집하는 공고의 공급표에는 단지 열이 없어 모델이 공고 제목 등에서 단지명을 써 넣는다. 원문 표에서 확인되지 않은
+    그 이름 하나를 두면 본문 단계가 읽은 단지와 다른 단지가 하나 더 생긴다. 본문의 단지가 하나 이하이고 확인된 이름이 없으며 이름이
+    하나뿐이면 비워, 서버가 공고 단지 하나로 채우게 한다. 주택형 표기(26A)를 단지명으로 잘못 옮긴 값은 이름으로 세지 않는다.
+    이름이 둘 이상이면(SH 매입임대의 건물 이름) 그대로 둔다. supply는 공급 단계가 원문에서 확인한 단지 목록이다."""
+    if supply or len(notice) > 1:
+        return
+    type_names = {complex_key(owner.name) for unit in sheet.units for owner in (unit, *unit.parts) if owner.name}
+    if len({complex_key(unit.complex_name) for unit in sheet.units if unit.complex_name} - type_names) > 1:
+        return
+    for unit in sheet.units:
+        unit.complex_name = ""
 
 
 def _merge_complexes(sheet: SupplySheet, supply: list[dict], notice: list[dict]):

@@ -130,8 +130,9 @@ def test_pages_outside_the_notice_stage_get_their_tables_detected_and_a_failed_d
     result = _read(document, texts, _selected(notice_pages=[1]))
 
     assert (result.pages, result.page_texts) == ([1, 2], ["2. 신청자격", "총자산 3억 3,700만원 이하"])
-    # 그 쪽에서 확인할 수 있는 글은 쪽 전체 글과 모델이 본 글이다. 원본 쪽 번호로 찾는다.
-    assert "3억 3,700만원" in result.source_texts(texts)[2] and set(result.source_texts(texts)) == {1, 2}
+    # 신청자격 쪽에서 확인할 수 있는 글은 쪽 전체 글과 모델이 본 글이고, 나머지 쪽은 쪽 전체 글이다. 원본 쪽 번호로 찾는다.
+    assert result.source_texts([*texts, "붙임 서식"]) == {
+        1: f"{texts[0]}\n2. 신청자격", 2: f"{texts[1]}\n총자산 3억 3,700만원 이하", 3: "붙임 서식"}
 
 
 def test_a_table_on_a_page_outside_the_notice_stage_is_detected_and_placed_once():

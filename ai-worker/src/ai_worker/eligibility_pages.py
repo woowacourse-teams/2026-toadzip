@@ -50,9 +50,10 @@ class EligibilityPages:
                            for index, (number, text) in enumerate(zip(self.pages, self.page_texts), 1))
 
     def source_texts(self, texts: list[str]) -> dict[int, str]:
-        """원본 쪽 번호 → 그 쪽에서 확인할 수 있는 글. texts는 원본 전체 쪽의 글이다.
-        표 칸은 좌표로 읽은 글(모델이 본 글)이 쪽 전체 글보다 정확해(쉼표·소수점 순서) 둘을 함께 둔다."""
-        return {number: texts[number - 1] + "\n" + text for number, text in zip(self.pages, self.page_texts)}
+        """원본 전체 쪽 번호 → 그 쪽에서 확인할 수 있는 글. texts는 원본 전체 쪽의 글이다.
+        신청자격 쪽의 표 칸은 좌표로 읽은 글(모델이 본 글)이 쪽 전체 글보다 정확해(쉼표·소수점 순서) 둘을 함께 둔다."""
+        read = dict(zip(self.pages, self.page_texts))
+        return {number: text + "\n" + read[number] if number in read else text for number, text in enumerate(texts, 1)}
 
 
 def read(document: pymupdf.Document, texts: list[str], selected: pages.PromptPages, deadline: float) -> EligibilityPages:

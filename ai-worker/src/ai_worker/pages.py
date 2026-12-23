@@ -258,6 +258,8 @@ class PromptPages:
     # 모델이 낸 단지명을 표 위의 가장 가까운 제목과 대조한다(source_check). 단지명 열도 표 위 글도 없는 표는 바로 앞까지
     # 이어진 공급표 쪽들의 글이 앞에 붙는다(쪽을 넘어 이어진 표의 제목은 앞 쪽에 있다).
     supply_row_headings: dict[str, str] = field(default_factory=dict)
+    # 공고문이 본문에 적은 총 공급호수(공급호수 : 총 12세대). 적지 않았거나 서로 다른 수가 있으면 None이다.
+    declared_total: int | None = None
     # 고른 쪽마다의 표 인식 결과. 신청자격 단계가 같은 쪽의 표를 다시 찾지 않게 넘긴다(표 찾기가 쪽마다 1초 안팎).
     page_tables: dict[int, tables.PageTables] = field(default_factory=dict)
 
@@ -370,8 +372,18 @@ def prompt_pages(document: pymupdf.Document, pages: list[int], deadline: float) 
         supply_tables=supply_tables,
         tableless_supply_pages=tableless_supply_pages,
         supply_row_headings=supply_row_headings,
+        declared_total=_declared_total("\n".join(notice_parts)),
         page_tables=page_tables,
     )
+
+
+# '공급호수 : 총 162개 단지 3,821세대', '공급호수 8세대', '금회 공급대상 : 총 5호'
+_DECLARED_TOTAL = re.compile(r"공급(?:호수|대상)[:：]?(?:\(전용[^)]*\))?총?(?:\d+개단지)?(\d[\d,]*)(?:세대|호)(?![점선수])")
+
+
+def _declared_total(text: str) -> int | None:
+    found = {int(number.replace(",", "")) for number in _DECLARED_TOTAL.findall(_WHITESPACE.sub("", text))}
+    return found.pop() if len(found) == 1 else None
 
 
 def _text_above(page: pymupdf.Page, box: tuple[float, float, float, float]) -> str:

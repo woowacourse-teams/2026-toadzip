@@ -35,10 +35,19 @@ _KIND_NAMES = {"AGE": "나이", "NO_HOUSE": "무주택", "INCOME": "소득", "AS
 _TEXT_LIMIT = 500
 _NUMBERS = ("minimum", "maximum", "percent", "householdSizeExtraPercent", "maximumKrw", "minimumMonths")
 _SPACES = re.compile(r"\s+")
-_AMOUNT = re.compile(r"(?:(\d+)억)?(?:(\d+)백만)?(?:(\d+)만)?(?:(\d+)천)?(\d+)?원")
-# 글 안의 금액 표기. 10,800만원 안의 800만원처럼 숫자 중간에서 시작하지 않는다.
-_AMOUNT_IN_TEXT = re.compile(
-    r"(?<![\d,억백만천])(?:\d[\d,]*억)?(?:\d[\d,]*백만)?(?:\d[\d,]*만)?(?:\d[\d,]*천)?(?:\d[\d,]*)?원")
+
+
+def _amount_pattern(number: str) -> str:
+    """원으로 끝나는 금액 표기. 만 단위 안과 만 아래의 수는 숫자로만 적거나('24,500', '345백') 천·백·십을 한글로 적는다('4천5백')."""
+    below_man = rf"(?:{number}천)?(?:{number}백)?(?:{number}십)?{number}?"
+    return rf"(?:{number}억)?(?:(?=\d){below_man}만)?{below_man}원"
+
+
+_AMOUNT = re.compile(_amount_pattern(r"(\d+)"))
+# 더 큰 금액의 중간이 아닌 자리. 10,800만원 안의 800만원, 2억4천5백만원 안의 5백만원은 따로 적힌 금액이 아니다.
+_AMOUNT_START = r"(?<![\d,억만천백십])"
+# 글 안의 금액 표기
+_AMOUNT_IN_TEXT = re.compile(_AMOUNT_START + _amount_pattern(r"(?:\d[\d,]*)"))
 _LIMIT_SUFFIX = re.compile(r"(?:이하|미만|이내|까지)$")
 # 금액 열의 단위를 표 머리글에만 적은 표('총자산가액(만원)', '자동차가액(만원)'). 칸에는 '34,500 이하'처럼 숫자만 있다.
 # 머리글 줄은 '금융자산(만원)'처럼 다른 금액 열도 함께 세어야 값의 자리가 맞는다. 어느 요건의 열인지는 머리글 끝의 낱말로 가린다.
@@ -51,18 +60,32 @@ _ROW_LABEL_LENGTH = 6
 _ADULT = re.compile(r"(?<!미)성년")
 _PREVIOUS_YEAR = re.compile(r"전년도|전년|직전\s*연도|직전년도")
 _THIS_YEAR = re.compile(r"당해\s*[연년]도|금년도|올해|해당\s*[연년]도")
-# 원문이 소득 기준 연도를 붙여 적는 기준 낱말. 모델이 연도를 비우면 신청자격 쪽에서 이 낱말 앞뒤의 연도 표기를 찾는다.
+# 원문이 소득 기준 연도를 붙여 적는 기준 낱말. 모델이 연도를 비우면 원문에서 이 낱말 앞뒤의 연도 표기를 찾는다.
 _STANDARD_WORDS = {"STANDARD_MEDIAN_INCOME": "중위소득", "URBAN_WORKER_MONTHLY_INCOME": "도시근로자"}
 # 기준 낱말 앞뒤로 연도를 찾는 거리(글자). '기준 중위소득 (보건복지부 고시 제2025-135호, 2026년 기준 금액)'의 연도까지 닿는다.
 _YEAR_REACH = 60
-# 원문의 연도 표기. 날짜('2026년 10월'), 출생 시점('2024년 이후 출생', '2001년생')과 고시 번호('제2025-135호')는 기준 연도가 아니다.
+# 연도 뒤에 와서 날짜('2026년 10월')나 출생 시점('2024년 이후 출생', '2001년생')임을 알려 주는 말. 이런 연도는 기준 연도가 아니다.
+_NOT_A_DATE = r"(?!\s*(?:\d+\s*월|생|이후|이전|부터|까지))"
+# 원문의 연도 표기. 고시 번호('제2025-135호')와 쪽 머리말의 공고 연도('2026년 재개발임대주택 입주자 모집공고')는 기준 연도가 아니다.
+# 기준 연도 뒤에 이어 적은 '모집공고일 현재'는 머리말이 아니다.
 _YEAR_IN_SOURCE = re.compile(
-    rf"(?<!\d)20\d{{2}}\s*년(?!\s*(?:\d+\s*월|생|이후|이전|부터|까지))|{_PREVIOUS_YEAR.pattern}|{_THIS_YEAR.pattern}")
+    rf"(?<!\d)20\d{{2}}\s*년{_NOT_A_DATE}(?!(?:(?!도시근로자|소득|공고일).){{0,40}}모집\s?공고(?!일))"
+    rf"|{_PREVIOUS_YEAR.pattern}|{_THIS_YEAR.pattern}")
+# 신청자격 쪽에 소득 기준 연도가 적혀 있을 수 있는 자리와 표기. 어느 기준의 연도인지 확정하지는 못해도, 이런 표기가 있으면 다른 쪽에서 찾지 않는다.
+_ANY_INCOME_WORD = r"도시근로자|중위소득|월평균\s?소득"
+_ANY_YEAR = re.compile(
+    rf"{_YEAR_IN_SOURCE.pattern}|(?<!\d)\d{{2}}\s*년도|['’‘]\d{{2}}\s*년{_NOT_A_DATE}|\[\s*20\d{{2}}\s*\]")
 # 가구원 수별 비율만 적은 원문에서 기본 비율로 볼 수 있는 가장 작은 가구원 수('3인 이상')
 _BASE_HOUSEHOLD_SIZE = 3
 # 가산값 짝('1인 10%p')이 무엇의 수인지 알려 주는 앞쪽 낱말. 출산자녀 수 가산은 가구원 수 가산이 아니다.
 _EXTRA_LABEL = re.compile(r"세대원|가구원|자녀|출산|출생")
 _EXTRA_LABEL_REACH = 80
+# '출산자녀 1인 가구 20%', '출산자녀(태아 포함) 1인 가구 20%'처럼 '가구'가 적힌 짝이라도 자녀 낱말 바로 뒤나 거기서 이어진 짝이면 출산자녀 수 가산이다.
+_CHILD_COUNT_PAIR = re.compile(
+    r"(?:자녀|출산|출생)(?:가|수(?:에따라|별)?)?(?:\([^()]{0,10}\))?[(:]?"
+    r"(?:\d인(?:이상)?가구[은는]?[(:]?\d+%(?:[pP]|포인트)?(?:가산)?\)?[,·]?)*$")
+# 가산값 뒤에 오는 말(공백을 뺀 글). '%p'가 없으면 바로 뒤나 이어 적은 짝들 끝의 '가산'이 있어야 가산값이다. 없으면 최종 비율일 수 있다.
+_EXTRA_UNIT = r"%(?:[pP]|포인트|(?:[,·]?\d인(?:가구)?[은는]?\d+%)*가산)"
 # 요건 문구에 단위와 함께 적힌 비율. 가산값('20%p', '20%포인트')은 비율이 아니다.
 _LISTED_PERCENT = re.compile(r"(?<!\d)(\d{1,3})\s*(?:%|퍼센트)(?![pP]|\s*포인트)")
 # 모집 순위 한정 문구에 적힌 순위 숫자('1순위', '1·2순위', '1순위 및 2순위')와 한정하는 말
@@ -98,7 +121,7 @@ class Extracted:
 
 def normalize(reply: dict, posted_date: object, source_pages: list[int], page_texts: dict[int, str]) -> Extracted:
     """reply는 신청자격 단계 응답(requirements, qualifications, routes, rankLimit, exclusions)이다.
-    posted_date는 모집공고일(YYYY-MM-DD), source_pages는 첨부 순서대로의 원본 쪽 번호, page_texts는 원본 쪽 번호 → 글이다."""
+    posted_date는 모집공고일(YYYY-MM-DD), source_pages는 첨부 순서대로의 원본 쪽 번호, page_texts는 원본 쪽 번호 → 글(전체 쪽)이다."""
     if not isinstance(reply.get("requirements"), list) or not isinstance(reply.get("routes"), list):
         return failed("AI 모델 응답의 신청자격 형식이 맞지 않습니다.")
     source = _Source(source_pages, page_texts, _posted_year(posted_date))
@@ -155,7 +178,9 @@ def failed(reason: str) -> Extracted:
 
 @dataclass(frozen=True)
 class _Source:
+    # 신청자격 단계에 보낸 원본 쪽 번호(첨부 순서). 요건의 근거는 이 쪽에서만 찾는다.
     pages: list[int]
+    # 원본 쪽 번호 → 글. 보내지 않은 쪽도 있다.
     texts: dict[int, str]
     posted_year: int | None
 
@@ -172,17 +197,21 @@ class _Source:
                 return page
         return None
 
-    def states_size_extra(self, size: int, extra: int) -> bool:
-        """신청자격 쪽 어디든 '1인 20%p', '1인 가구 20%p', '1인가구(20%p↑)'처럼 가구원 수와 가산값이 짝으로 적혀 있는지.
-        '2인 이상 20%p', 출산자녀 줄의 '1인 10%p'(출산자녀 수 가산)는 가구원 수 가산이 아니라 맞추지 않는다."""
+    def states_size_extra(self, size: int, extra: int, base: int) -> bool:
+        """신청자격 쪽 어디든 '1인 20%p', '1인 가구 20%p', '1인가구(20%p↑)', '1인 가구 20%, 2인 가구 10% 가산'처럼 가구원 수와
+        가산값이 짝으로 적혀 있는지. '2인 이상 20%p', 출산자녀 줄의 '1인 10%p'(출산자녀 수 가산)는 가구원 수 가산이 아니라 맞추지 않는다.
+        가산 뒤 최종 비율은 기본 비율(base)보다 작을 수 없어, 기본 비율 이상인 값은 최종 비율을 잘못 옮긴 것으로 보고 맞추지 않는다."""
+        if extra >= base:
+            return False
         # 소득 기준표 머리글은 '1인가구(20%p↑)'처럼 괄호 안에 적기도 한다.
-        pattern = re.compile(rf"(?<!\d){size}인(가구)?\(?{extra}%(?:[pP]|포인트)")
-        for text in self.texts.values():
-            compact = checks.compact_text(text)
+        pattern = re.compile(rf"(?<!\d){size}인(가구)?[은는]?[(:]?{extra}{_EXTRA_UNIT}")
+        for page in self.pages:
+            compact = checks.compact_text(self.texts.get(page, ""))
             for match in pattern.finditer(compact):
                 # '1인 10%p'는 출산자녀 줄에도 있다. 짝에 '가구'가 없으면 바로 앞 낱말이 세대원·가구원일 때만 가구원 수 가산이다.
-                labels = _EXTRA_LABEL.findall(compact[max(0, match.start() - _EXTRA_LABEL_REACH):match.start()])
-                if match[1] or (labels and labels[-1] in ("세대원", "가구원")):
+                before = compact[max(0, match.start() - _EXTRA_LABEL_REACH):match.start()]
+                labels = _EXTRA_LABEL.findall(before)
+                if (not _CHILD_COUNT_PAIR.search(before) if match[1] else labels and labels[-1] in ("세대원", "가구원")):
                     return True
         return False
 
@@ -531,7 +560,7 @@ def _income_percents(item: dict, text: str, page_text: str, source: _Source, fou
         base = lowest
     by_size = {**{size: base + extra for size, extra in extras.items()}, **finals}
     for size, final in by_size.items():
-        added = size not in finals and source.states_size_extra(size, extras[size])
+        added = size not in finals and source.states_size_extra(size, extras[size], base)
         if not added and not _contains_percent(final, text, page_text):
             found.unverified.append(f"원문 쪽에 없는 가구원 수별 소득 비율({size}인 {final}%)")
     return base, [{"householdSize": size, "percent": final - base} for size, final in sorted(by_size.items()) if final != base]
@@ -551,18 +580,22 @@ def _lowest_listed_base(base: int, extras: dict[int, int], finals: dict[int, int
     lowest = min(listed)
     if listed != {lowest} | {lowest + extra for extra in added.values()}:
         return base
-    return lowest if all(source.states_size_extra(size, extra) for size, extra in added.items()) else base
+    return lowest if all(source.states_size_extra(size, extra, lowest) for size, extra in added.items()) else base
 
 
 def amount_krw(written: str) -> int | None:
-    """원문 금액 표기(10,800만원, 3억 3,700만원, 37,080천원, 1억원, 국민임대 양식의 ( 345 )백만원, 빈칸 양식의 ( 24,500 )만원)를
+    """원문 금액 표기(10,800만원, 3억 3,700만원, 2억4천5백만원, 37,080천원, 1억원, 국민임대 양식의 ( 345 )백만원, 빈칸 양식의 ( 24,500 )만원)를
     원으로 바꾼다. 읽을 수 없으면 None이다."""
     compact = _LIMIT_SUFFIX.sub("", re.sub(r"[\s,()]", "", written))
     match = _AMOUNT.fullmatch(compact)
     if not match or not any(match.groups()):
         return None
-    eok, baekman, man, cheon, won = (int(part) if part else 0 for part in match.groups())
-    return eok * 100_000_000 + baekman * 1_000_000 + man * 10_000 + cheon * 1_000 + won
+    eok, *man, cheon, baek, sip, won = (int(part) if part else 0 for part in match.groups())
+    return eok * 100_000_000 + _below_man(*man) * 10_000 + _below_man(cheon, baek, sip, won)
+
+
+def _below_man(cheon: int, baek: int, sip: int, ones: int) -> int:
+    return cheon * 1_000 + baek * 100 + sip * 10 + ones
 
 
 def _amount_in_text(written: str, text: str, page_text: str, words: tuple[str, ...], found: _Numbers) -> int | None:
@@ -641,7 +674,7 @@ def _amount_problem(value: int, text: str, page_text: str, words: tuple[str, ...
         if after is None or next((amount for start, _, amount in found if start > after), None) != value:
             return "문구의 여러 금액 중 이 요건의 금액인지 확인하지 못한 금액"
     page = re.sub(r"[()]", "", checks.compact_text(page_text))
-    if page and not any(re.search(r"(?<![\d,억만천])" + re.escape(expression), page)
+    if page and not any(re.search(_AMOUNT_START + re.escape(expression), page)
                         for _, expression, amount in found if amount == value):
         return "원문 쪽에서 더 큰 금액의 일부인 금액"
     return None
@@ -688,12 +721,22 @@ def _income_year(written: object, posted_year: int | None, found: _Numbers) -> i
 
 
 def _source_year(standard: str | None, source: _Source, label: str, warnings: list[str], found: _Numbers) -> int | None:
-    """모델이 비운 기준 연도를 신청자격 쪽 원문에서 정한다. 하나로 정하면 근거를 경고로 남기고, 정하지 못하면 공고 게시 연도로
-    짐작하지 않고(공고마다 전년도·당해 연도 기준이 다르다) 숫자로 읽지 못한 값으로 둔다."""
+    """모델이 비운 기준 연도를 원문에서 정한다. 신청자격 쪽을 먼저 보고, 거기 연도가 전혀 없을 때만 나머지 쪽(소득 기준표나 서류 안내)을
+    본다. 어느 기준의 연도인지 확정하지 못한 표기('25년도')라도 신청자격 쪽에 있으면 다른 쪽 연도로 바꿔 쓰지 않는다.
+    하나로 정하면 근거를 경고로 남기고, 정하지 못하면 공고 게시 연도로 짐작하지 않고(공고마다 전년도·당해 연도 기준이 다르다)
+    숫자로 읽지 못한 값으로 둔다."""
     if standard not in _STANDARD_WORDS:
         found.unreadable.append("정하지 못한 소득 기준 종류")
         return None
-    years = _source_years(_STANDARD_WORDS[standard], source)
+    word = _STANDARD_WORDS[standard]
+    years = _source_years(word, source, source.pages)
+    if not years:
+        unsettled = next((written for page in source.pages
+                          for written in _years_near(_ANY_INCOME_WORD, _ANY_YEAR, source.texts.get(page, ""))), None)
+        if unsettled:
+            found.unreadable.append(f"확정하지 못한 소득 기준 연도 표기({unsettled})")
+            return None
+        years = _source_years(word, source, [page for page in sorted(source.texts) if page not in source.pages])
     if len(years) == 1:
         [(year, (page, written))] = years.items()
         warnings.append(f"{label}: 소득 기준 연도를 모델이 비워, 원문 p.{page}의 '{written}' 표기로 {year}년을 기준 연도로 정했습니다.")
@@ -714,18 +757,23 @@ def _year_of(text: str, posted_year: int | None) -> int | None:
     return None
 
 
-def _source_years(word: str, source: _Source) -> dict[int, tuple[int, str]]:
-    """신청자격 쪽에서 기준 낱말(word) 앞뒤에 적힌 연도 → 처음 찾은 (원본 쪽, 표기)."""
+def _source_years(word: str, source: _Source, pages: list[int]) -> dict[int, tuple[int, str]]:
+    """pages에서 기준 낱말(word) 앞뒤에 적힌 연도 → 처음 찾은 (원본 쪽, 표기)."""
     years: dict[int, tuple[int, str]] = {}
-    for page in source.pages:
-        text = _SPACES.sub(" ", source.texts.get(page, ""))
-        for match in re.finditer(word, text):
-            window = text[max(0, match.start() - _YEAR_REACH):match.end() + _YEAR_REACH]
-            for written in _YEAR_IN_SOURCE.finditer(window):
-                year = _year_of(written.group(), source.posted_year)
-                if year is not None:
-                    years.setdefault(year, (page, written.group()))
+    for page in pages:
+        for written in _years_near(word, _YEAR_IN_SOURCE, source.texts.get(page, "")):
+            year = _year_of(written, source.posted_year)
+            if year is not None:
+                years.setdefault(year, (page, written))
     return years
+
+
+def _years_near(word: str, year: re.Pattern, text: str) -> list[str]:
+    """text에서 낱말(word) 앞뒤 _YEAR_REACH 글자 안에 적힌 연도 표기(year)들."""
+    text = _SPACES.sub(" ", text)
+    written = list(year.finditer(text))
+    return [found.group() for match in re.finditer(word, text) for found in written
+            if match.start() - _YEAR_REACH <= found.start() and found.end() <= match.end() + _YEAR_REACH]
 
 
 def _posted_year(posted_date: object) -> int | None:

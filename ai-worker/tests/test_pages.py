@@ -1,3 +1,4 @@
+import dataclasses
 import time
 
 import pymupdf
@@ -607,3 +608,61 @@ def test_includes_small_supply_table_without_common_area_but_excludes_form():
     assert 6 in selection.pages
     assert 7 not in selection.pages
     assert not selection.whole_document
+
+
+@pytest.mark.parametrize("text, total", [
+    ("공급호수 : 총 12세대", 12), ("공급호수\t8세대 (신혼부부 6세대, 청년 2세대)", 8), ("가. 금회 공급대상 : 총 5호", 5),
+    ("공급호수 : 총 162개 단지 3,821세대 (예비입주자 모집세대수 포함)", 3821),
+    ("공급호수 : 총 12세대\n공급호수 : 총 3세대", None),  # 단지마다 적은 수는 총 공급호수가 아니다
+    ("공급대상(호점) 4호점", None), ("임대조건 및 공급호수 안내", None),
+])
+def test_stated_total_is_the_only_supply_count_written_in_the_notice(text, total):
+    assert pages._declared_total(text) == total
+
+
+def test_supply_stage_is_told_how_to_read_homes_only_when_a_table_lists_homes():
+    homes = tables.SupplyTable.of(2, 1, [["주소", "호", "전용면적(㎡)"], ["수유동 1", "202", "42.24"]], None, False)
+    types = tables.SupplyTable.of(2, 1, [["단지명", "주택형", "전용면적(㎡)"], ["가람", "26A", "26.24"]], None, False)
+
+    assert "- [표 1 / 원본 2쪽] ○ 가동(4세대)" in stage_prompts._unit_tables([dataclasses.replace(homes, title="○ 가동(4세대)")])
+    assert stage_prompts._unit_tables([types]) == ""
+
+
+def draw_home_table(page, top, rows, merged=()):
+    """칸 글자를 적은 표를 그린다. merged는 오른쪽 칸과 합친 머리글 칸 (줄, 열)이다."""
+    xs, height = [20, 130, 175, 240, 325, 395, 480, 550], 26
+    for at in range(len(rows) + 1):
+        page.draw_line((xs[0], top + at * height), (xs[-1], top + at * height))
+    for at, row in enumerate(rows):
+        for column, x in enumerate(xs):
+            if (at, column - 1) not in merged:
+                page.draw_line((x, top + at * height), (x, top + (at + 1) * height))
+        for column, value in enumerate(row):
+            if value:
+                page.insert_text((xs[column] + 3, top + at * height + 16), value, fontname="korea", fontsize=6)
+
+
+def home_notice_pdf():
+    """매입임대 공고(강북구·구로구): 본문에 총 공급호수, 집마다 한 줄인 표가 다음 쪽에 머리글 없이 이어진다."""
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((20, 40), "공급호수 : 총 4세대", fontname="korea", fontsize=9)
+    draw_home_table(page, 80, [
+        ["주소", "호수", "전용면적(㎡)", "소득 50% 이하", None, "소득 50% 초과 ~ 100% 이하", None],
+        ["", "", "", "임대보증금(원)", "월임대료(원)", "임대보증금(원)", "월임대료(원)"],
+        ["경인로70 도전숙", "604", "49.97", "28,660,000", "295,400", "47,780,000", "492,300"],
+        ["경인로70 도전숙", "605", "49.97", "28,664,000", "295,400", "47,780,000", "492,300"]], merged={(0, 3), (0, 5)})
+    draw_home_table(document.new_page(), 60, [["경인로70 도전숙", "609", "37.20", "22,570,000", "232,600", "37,620,000", "388,000"],
+                                                   ["경인로70 도전숙", "612", "37.20", "22,570,000", "232,700", "37,620,000", "388,100"]])
+    return document.tobytes()
+
+
+def test_notice_listing_homes_gives_the_stated_total_the_instructions_and_the_income_groups_of_continued_rows():
+    with pages.open_pdf(home_notice_pdf()) as document:
+        split = pages.prompt_pages(document, [1, 2], later())
+
+    assert split.declared_total == 4
+    assert "[호수별 표]" in stage_prompts.supply_prompt(split)
+    last = split.supply_tables[-1].rows[-1]
+    assert (last.values["housingType"], last.values["complexName"]) == ("612", "경인로70 도전숙")
+    assert split.supply_row_target_values[last.id]["소득 50% 초과 ~ 100% 이하"]["monthlyRent"] == "388,100"
