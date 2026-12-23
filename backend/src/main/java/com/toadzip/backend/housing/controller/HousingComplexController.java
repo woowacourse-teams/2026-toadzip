@@ -31,7 +31,7 @@ public class HousingComplexController {
     @GetMapping
     public ApiResponse<HousingComplexListResponse> getComplexes(
             @Valid @ParameterObject @ModelAttribute HousingComplexSearchRequest request,
-            @RequestParam(defaultValue = "LATEST_ANNOUNCEMENT") ComplexSort sort,
+            @RequestParam(defaultValue = "RECRUITING_FIRST") ComplexSort sort,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20")
             @Min(value = 1, message = "1 이상이어야 합니다.")

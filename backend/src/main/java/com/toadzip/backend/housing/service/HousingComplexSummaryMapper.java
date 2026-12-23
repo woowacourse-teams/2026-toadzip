@@ -43,6 +43,7 @@ class HousingComplexSummaryMapper {
                 row.complexId(),
                 row.imageUrl(),
                 resolveRegionName(row),
+                regionCodeResolver.neighborhoodName(row.legalDongCode()).orElse(null),
                 row.name(),
                 codeMapper.toRentalType(row.rentalType()),
                 codeMapper.toAgency(row.agencyCode()),

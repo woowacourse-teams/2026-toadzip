@@ -141,6 +141,7 @@ public class ComplexSummaryQueryRepository {
                 resultSet.getString("image_url"),
                 resultSet.getString("province_code"),
                 resultSet.getString("city_county_district_code"),
+                resultSet.getString("legal_dong_code"),
                 resultSet.getString("rental_type"),
                 resultSet.getString("agency_code"),
                 resultSet.getBigDecimal("latitude"),

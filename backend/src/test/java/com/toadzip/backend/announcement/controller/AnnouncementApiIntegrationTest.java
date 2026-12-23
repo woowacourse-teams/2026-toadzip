@@ -155,6 +155,7 @@ class AnnouncementApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].regionNames[0]").value("서울특별시 중구"))
                 .andExpect(jsonPath("$.data.items[0].supplyComplexCount").value(1))
                 .andExpect(jsonPath("$.data.items[0].supplyHouseholdCount").value(5))
+                .andExpect(jsonPath("$.data.items[0].waitlistCount").value(0))
                 .andExpect(jsonPath("$.data.items[0].actualCompetitionRate").isNumber())
                 .andExpect(jsonPath("$.data.items[0].predictedCompetitionRate").hasJsonPath())
                 .andExpect(jsonPath("$.data.items[0].predictedCompetitionRate").value(nullValue()))
@@ -179,6 +180,8 @@ class AnnouncementApiIntegrationTest {
                 .andExpect(jsonPath("$.data.supplyRows.length()").value(2))
                 .andExpect(jsonPath("$.data.supplyRows[0].supplyRowId").value(matchedRow.getId()))
                 .andExpect(jsonPath("$.data.supplyRows[0].complex.complexId").value(housingComplex.getId()))
+                .andExpect(jsonPath("$.data.supplyRows[0].complex.latitude").value(37.5665))
+                .andExpect(jsonPath("$.data.supplyRows[0].complex.longitude").value(126.978))
                 .andExpect(jsonPath("$.data.supplyRows[0].housingType.housingTypeId").value(housingType.getId()))
                 .andExpect(jsonPath("$.data.supplyRows[0].occupancyExpectedYearMonth").value("2027-03"))
                 .andExpect(jsonPath("$.data.supplyRows[0].targets[0].deposit").value(12_000_000L))
@@ -204,6 +207,25 @@ class AnnouncementApiIntegrationTest {
                 .andExpect(jsonPath("$.data.previousAnnouncementId").doesNotHaveJsonPath());
 
         assertNotNull(announcementController);
+    }
+
+    @Test
+    void 예비입주자_공고의_목록은_모집수가_없는_행의_예비자_수까지_합계와_예비_모집수에_넣는다() throws Exception {
+        Announcement announcement = persist(AnnouncementFixture.announcement()
+                .recruitmentType(RecruitmentType.WAITLIST).build());
+        SupplyRow both = persist(createSupplyRow(announcement, null, null, "both", 0, null));
+        SupplyRow reserveOnly = persist(createSupplyRow(announcement, null, null, "reserve-only", 1, null));
+        SupplySheetSeed sheet = new SupplySheetSeed(entityManager);
+        sheet.target(both, "청년", null, 16, 30, null, null, null, 0);
+        sheet.target(reserveOnly, "청년", null, null, 12, null, null, null, 0);
+        entityManager.flush();
+        entityManager.clear();
+
+        String listed = "$.data.items[?(@.announcementId == " + announcement.getId() + ")]";
+        mockMvc.perform(get("/api/v1/announcements"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(listed + ".supplyHouseholdCount").value(28))
+                .andExpect(jsonPath(listed + ".waitlistCount").value(12));
     }
 
     @Test

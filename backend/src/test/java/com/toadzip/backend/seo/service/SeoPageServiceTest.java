@@ -248,13 +248,13 @@ class SeoPageServiceTest {
     }
 
     private static HousingComplexListItemResponse listItem(long complexId, String name) {
-        return new HousingComplexListItemResponse(complexId, null, "서울특별시 중구", name, "HAPPY_HOUSING", null,
+        return new HousingComplexListItemResponse(complexId, null, "서울특별시 중구", null, name, "HAPPY_HOUSING", null,
                 null, null, null, null, null, null, null);
     }
 
     private static AnnouncementDetailResponse announcement(ApplicationStatus status) {
         SupplyRowResponse row = new SupplyRowResponse(1, "서울가람", "36A",
-                new SupplyComplexResponse(17, "서울가람", "주소", 100, null), null, null, null, 10, List.of());
+                new SupplyComplexResponse(17, "서울가람", "주소", null, null, 100, null), null, null, null, 10, List.of());
         return new AnnouncementDetailResponse(171, AnnouncementPublicationType.CORRECTION, null, status,
                 RentalType.NATIONAL_RENTAL, RecruitmentType.WAITLIST, "[정정공고] 남동구 국민임대 예비입주자 모집",
                 List.of("인천광역시 남동구"),

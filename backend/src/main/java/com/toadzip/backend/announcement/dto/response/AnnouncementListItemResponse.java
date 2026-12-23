@@ -8,7 +8,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-/** supplyConfirmed가 false면 공고문으로 확인하기 전이라 모집수가 없고, 단지 수는 기관 준비 단지로 이어진 단지 수다. */
+/**
+ * supplyConfirmed가 false면 공고문으로 확인하기 전이라 모집수가 없고, 단지 수는 기관 준비 단지로 이어진 단지 수다.
+ * waitlistCount는 supplyHouseholdCount 가운데 예비입주자로 모집하는 수이고, 모집수나 공급표가 없으면 null이다.
+ */
 public record AnnouncementListItemResponse(
         long announcementId,
         AnnouncementPublicationType publicationType,
@@ -25,6 +28,7 @@ public record AnnouncementListItemResponse(
         long viewCount,
         int supplyComplexCount,
         Integer supplyHouseholdCount,
+        Integer waitlistCount,
         AgencyResponse agency,
         BigDecimal actualCompetitionRate,
         BigDecimal predictedCompetitionRate,

@@ -383,6 +383,7 @@ class AnnouncementControllerTest {
                 7L,
                 1,
                 null,
+                null,
                 new AgencyResponse(AgencyCode.LH, "한국토지주택공사"),
                 new BigDecimal("2.5000"),
                 null,
@@ -415,6 +416,8 @@ class AnnouncementControllerTest {
                         101L,
                         "서울 행복주택",
                         "서울특별시 중구 세종대로 110",
+                        new BigDecimal("37.566000"),
+                        new BigDecimal("126.978000"),
                         100,
                         null
                 ),
@@ -512,6 +515,7 @@ class AnnouncementControllerTest {
                       "viewCount": 7,
                       "supplyComplexCount": 1,
                       "supplyHouseholdCount": null,
+                      "waitlistCount": null,
                       "agency": {"code": "LH", "name": "한국토지주택공사"},
                       "actualCompetitionRate": 2.5000,
                       "predictedCompetitionRate": null,
@@ -580,6 +584,8 @@ class AnnouncementControllerTest {
                         "complexId": 101,
                         "name": "서울 행복주택",
                         "address": "서울특별시 중구 세종대로 110",
+                        "latitude": 37.566000,
+                        "longitude": 126.978000,
                         "totalHouseholdCount": 100,
                         "overviewImageUrl": null
                       },

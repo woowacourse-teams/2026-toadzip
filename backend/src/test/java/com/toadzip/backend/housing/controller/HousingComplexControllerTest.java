@@ -112,7 +112,7 @@ class HousingComplexControllerTest {
     void 목록의_정렬_커서_크기_생략값을_Service에_전달한다() throws Exception {
         when(queryService.getComplexes(
                 any(HousingComplexSearchRequest.class),
-                eq(ComplexSort.LATEST_ANNOUNCEMENT),
+                eq(ComplexSort.RECRUITING_FIRST),
                 eq(null),
                 eq(20)
         )).thenReturn(listResponse(20L));
@@ -126,7 +126,7 @@ class HousingComplexControllerTest {
 
         verify(queryService).getComplexes(
                 any(HousingComplexSearchRequest.class),
-                eq(ComplexSort.LATEST_ANNOUNCEMENT),
+                eq(ComplexSort.RECRUITING_FIRST),
                 eq(null),
                 eq(20)
         );
@@ -134,7 +134,7 @@ class HousingComplexControllerTest {
 
     @Test
     void 합치기_전_공공임대_5년_10년_코드는_공공임대로_받는다() throws Exception {
-        when(queryService.getComplexes(any(HousingComplexSearchRequest.class), eq(ComplexSort.LATEST_ANNOUNCEMENT),
+        when(queryService.getComplexes(any(HousingComplexSearchRequest.class), eq(ComplexSort.RECRUITING_FIRST),
                 eq(null), eq(20))).thenReturn(listResponse(20L));
 
         mockMvc.perform(get("/api/v1/complexes")
@@ -147,7 +147,7 @@ class HousingComplexControllerTest {
 
         ArgumentCaptor<HousingComplexSearchRequest> requestCaptor =
                 ArgumentCaptor.forClass(HousingComplexSearchRequest.class);
-        verify(queryService).getComplexes(requestCaptor.capture(), eq(ComplexSort.LATEST_ANNOUNCEMENT), eq(null), eq(20));
+        verify(queryService).getComplexes(requestCaptor.capture(), eq(ComplexSort.RECRUITING_FIRST), eq(null), eq(20));
         assertThat(requestCaptor.getValue().rentalTypes())
                 .containsExactly(RentalType.PUBLIC_RENTAL, RentalType.PUBLIC_RENTAL, RentalType.PUBLIC_RENTAL_50Y);
     }
@@ -200,7 +200,7 @@ class HousingComplexControllerTest {
     void 네_좌표와_크기로_커서_단지_목록_envelope을_조회한다() throws Exception {
         when(queryService.getComplexes(
                 any(HousingComplexSearchRequest.class),
-                eq(ComplexSort.LATEST_ANNOUNCEMENT),
+                eq(ComplexSort.RECRUITING_FIRST),
                 eq("cursor"),
                 eq(2)
         )).thenReturn(listResponse(17L));
@@ -221,6 +221,7 @@ class HousingComplexControllerTest {
                         "complexId",
                         "thumbnailImageUrl",
                         "regionName",
+                        "neighborhoodName",
                         "name",
                         "rentalType",
                         "agency",
@@ -270,7 +271,7 @@ class HousingComplexControllerTest {
     void size를_생략하면_기본값_20으로_단지_목록을_조회한다() throws Exception {
         when(queryService.getComplexes(
                 any(HousingComplexSearchRequest.class),
-                eq(ComplexSort.LATEST_ANNOUNCEMENT),
+                eq(ComplexSort.RECRUITING_FIRST),
                 eq(null),
                 eq(20)
         )).thenReturn(listResponse(20L));
@@ -288,7 +289,7 @@ class HousingComplexControllerTest {
     void 단지_목록_좌표_하나를_생략하면_INVALID_MAP_BOUNDS를_반환한다() throws Exception {
         when(queryService.getComplexes(
                 any(HousingComplexSearchRequest.class),
-                eq(ComplexSort.LATEST_ANNOUNCEMENT),
+                eq(ComplexSort.RECRUITING_FIRST),
                 eq(null),
                 eq(20)
         )).thenThrow(new InvalidMapBoundsException());
@@ -309,7 +310,7 @@ class HousingComplexControllerTest {
     void 잘못된_목록_커서는_INVALID_CURSOR를_반환한다() throws Exception {
         when(queryService.getComplexes(
                 any(HousingComplexSearchRequest.class),
-                eq(ComplexSort.LATEST_ANNOUNCEMENT),
+                eq(ComplexSort.RECRUITING_FIRST),
                 eq("bad"),
                 anyInt()
         ))
@@ -383,7 +384,7 @@ class HousingComplexControllerTest {
                 .andExpect(status().isOk());
 
         verify(queryService).getComplexes(
-                any(HousingComplexSearchRequest.class), eq(ComplexSort.LATEST_ANNOUNCEMENT), eq(null), eq(size)
+                any(HousingComplexSearchRequest.class), eq(ComplexSort.RECRUITING_FIRST), eq(null), eq(size)
         );
     }
 
@@ -555,6 +556,7 @@ class HousingComplexControllerTest {
                         complexId,
                         "https://example.com/image.png",
                         "서울특별시 중구",
+                        "무교동",
                         "행복 단지",
                         "HAPPY_HOUSING",
                         new AgencyResponse("LH", "한국토지주택공사"),

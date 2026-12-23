@@ -58,6 +58,67 @@ class SupplySheetReadTest {
     }
 
     @Test
+    void 예비입주자_공고의_합계는_모집수가_없는_행에서만_예비자_수를_센다() {
+        Announcement announcement = announcement();
+        SupplyRow both = row(announcement, 0);
+        SupplyRow reserveOnly = row(announcement, 1);
+        SupplyRow unknown = row(announcement, 2);
+        writeSource(announcement, SupplyRowSeed.sourceRow(both, 16, List.of(target("청년", 16, 30, null, 0))),
+                SupplyRowSeed.sourceRow(reserveOnly, null, List.of(target("청년", null, 2, null, 0),
+                        target("고령자", null, 10, null, 1))),
+                SupplyRowSeed.sourceRow(unknown, null, List.of()));
+
+        SupplySheet sheet = read(announcement, both, reserveOnly, unknown);
+
+        assertThat(sheet.total(Kind.WINNER)).isEqualTo(16);
+        assertThat(sheet.waitlistTotal()).isEqualTo(28);
+        assertThat(sheet.waitlistCount(true, 28)).isEqualTo(12);
+        assertThat(SupplySheet.empty().waitlistTotal()).isNull();
+    }
+
+    @Test
+    void 기관_분류와_달라도_공급표의_모집수와_예비자_수로_예비입주자로_모집하는_수를_정한다() {
+        Announcement announcement = announcement();
+        SupplyRow first = row(announcement, 0);
+        SupplyRow second = row(announcement, 1);
+
+        writeSource(announcement, SupplyRowSeed.sourceRow(first, 7, List.of(target("청년", 7, 7, null, 0))),
+                SupplyRowSeed.sourceRow(second, null, List.of(target("청년", null, 10, null, 0))));
+        SupplySheet waitlist = read(announcement, first, second);
+        assertThat(waitlist.waitlistCount(false, 17)).isEqualTo(17);
+        assertThat(waitlist.waitlistCount(true, 17)).isEqualTo(17);
+
+        writeSource(announcement, SupplyRowSeed.sourceRow(first, 7, List.of(target("청년", 7, 7, null, 0))),
+                SupplyRowSeed.sourceRow(second, 4, List.of(target("청년", 4, 16, null, 0))));
+        SupplySheet mixed = read(announcement, first, second);
+        assertThat(mixed.waitlistCount(false, 11)).isEqualTo(7);
+        assertThat(mixed.waitlistCount(true, 11)).isEqualTo(7);
+
+        // 모집수만 적은 공고는 다른 근거가 없으므로 기관 분류를 따른다.
+        writeSource(announcement, SupplyRowSeed.sourceRow(first, 7, List.of(target("청년", 7, null, null, 0))),
+                SupplyRowSeed.sourceRow(second, 5, List.of(target("청년", 5, null, null, 0))));
+        SupplySheet winners = read(announcement, first, second);
+        assertThat(winners.waitlistCount(false, 12)).isZero();
+        assertThat(winners.waitlistCount(true, 12)).isEqualTo(12);
+        assertThat(SupplySheet.empty().waitlistCount(true, 5)).isNull();
+        assertThat(winners.waitlistCount(true, null)).isNull();
+    }
+
+    @Test
+    void 모집수를_여러_대상이_함께_쓰고_예비자_수만_따로_적은_행은_예비입주자_모집이_아니다() {
+        Announcement announcement = announcement();
+        SupplyRow row = row(announcement, 0);
+        store.replace(announcement, SupplySheetDraft.of(List.of(SupplyRowSeed.sheetRow("h", row)),
+                List.of(sheetTarget("t1", "청년", 0), sheetTarget("t2", "고령자", 1)),
+                List.of(new Cell("c1", "h", "t1", 0), new Cell("c2", "h", "t2", 1)),
+                List.of(new Quota(Kind.WINNER, 100, List.of("c1", "c2"), false),
+                        new Quota(Kind.RESERVE, 200, List.of("c1"), false),
+                        new Quota(Kind.RESERVE, 150, List.of("c2"), false)), List.of()));
+
+        assertThat(read(announcement, row).waitlistCount(false, 100)).isZero();
+    }
+
+    @Test
     void 대상이_하나뿐인_행의_나머지는_전체_칸이_함께_써서_그_대상의_수로_읽히지_않는다() {
         Announcement announcement = announcement();
         SupplyRow row = row(announcement, 0);

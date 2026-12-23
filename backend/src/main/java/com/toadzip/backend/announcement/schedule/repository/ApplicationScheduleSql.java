@@ -10,7 +10,14 @@ import com.toadzip.backend.announcement.schedule.domain.ApplicationStatus;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 
+/**
+ * 접수 상태와 보일 접수 기간을 정하는 SQL 조각.
+ * 접수 마지막 날에는 날짜만 보지 않고, 마감 시각을 알면 그 시각부터 끝난 접수로 본다. 자정은 시각을 모르는 값이다.
+ * 시각은 DB의 현재 시각을 쓰고, 조회의 오늘이 DB의 오늘과 같을 때만 적용한다.
+ */
 public final class ApplicationScheduleSql {
+
+    private static final String SEOUL_NOW = "(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Seoul')";
 
     private ApplicationScheduleSql() {
     }
@@ -26,7 +33,8 @@ public final class ApplicationScheduleSql {
     public static String status(String announcementAlias, ScheduleScope scope, String todayExpression) {
         String applicable = applicable(announcementAlias, scope);
         String current = applicable + " AND schedule.start_date <= " + todayExpression
-                + " AND schedule.end_date >= " + todayExpression;
+                + " AND schedule.end_date >= " + todayExpression
+                + " AND NOT " + endedEarlierToday(todayExpression);
         return """
                 (CASE
                   WHEN %1$s.id IS NULL THEN NULL
@@ -44,10 +52,12 @@ public final class ApplicationScheduleSql {
                   WHEN %1$s.application_start_date IS NULL OR %1$s.application_end_date IS NULL THEN NULL
                   WHEN %1$s.application_start_date > %4$s THEN %8$s
                   WHEN %1$s.application_end_date < %4$s THEN %9$s
+                  WHEN %1$s.application_end_date = %4$s AND %10$s THEN %9$s
                   ELSE %6$s
                 END)
                 """.formatted(announcementAlias, current, applicable, todayExpression, literal(CANCELLED),
-                literal(APPLYING), literal(CONDITIONAL), literal(BEFORE_APPLICATION), literal(CLOSED));
+                literal(APPLYING), literal(CONDITIONAL), literal(BEFORE_APPLICATION), literal(CLOSED),
+                lastScheduleEndedToday(announcementAlias, todayExpression));
     }
 
     public static String displayPeriodColumns(String announcementAlias) {
@@ -82,7 +92,7 @@ public final class ApplicationScheduleSql {
                     FROM announcement_application_schedules schedule
                     WHERE %1$s.application_schedule_reviewed AND %2$s
                     ORDER BY CASE
-                        WHEN schedule.start_date <= %3$s AND schedule.end_date >= %3$s THEN
+                        WHEN schedule.start_date <= %3$s AND schedule.end_date >= %3$s AND NOT %4$s THEN
                             CASE WHEN schedule.state = 'CONFIRMED' THEN 0 ELSE 1 END
                         WHEN schedule.start_date > %3$s THEN 2
                         ELSE 3
@@ -93,7 +103,8 @@ public final class ApplicationScheduleSql {
                     schedule.end_date DESC, schedule.start_date ASC, schedule.id ASC
                     LIMIT 1
                 ) application_period ON TRUE
-                """.formatted(announcementAlias, applicable(announcementAlias, scope), todayExpression);
+                """.formatted(announcementAlias, applicable(announcementAlias, scope), todayExpression,
+                endedEarlierToday(todayExpression));
     }
 
     /**
@@ -138,6 +149,25 @@ public final class ApplicationScheduleSql {
                     WHERE follow_up_schedule.announcement_id = %1$s.id
                       AND follow_up_schedule.end_at >= %2$s))
                 """.formatted(announcementAlias, cutoffExpression);
+    }
+
+    // 확인된 접수 일정(schedule)이 오늘 마감이고 그 시각이 지났다.
+    private static String endedEarlierToday(String todayExpression) {
+        return """
+                COALESCE(schedule.end_date = %1$s AND %1$s = %2$s::date AND schedule.end_time > TIME '00:00'
+                  AND schedule.end_time <= %2$s::time, FALSE)\
+                """.formatted(todayExpression, SEOUL_NOW);
+    }
+
+    // 오늘 이후에 끝나는 접수 일정이 하나 이상 있고, 모두 시각을 알며 그 시각이 지났다.
+    private static String lastScheduleEndedToday(String announcementAlias, String todayExpression) {
+        return """
+                %2$s = %3$s::date AND (SELECT bool_and(timed_schedule.end_at::time > TIME '00:00'
+                      AND timed_schedule.end_at <= %3$s)
+                    FROM announcement_schedules timed_schedule
+                    WHERE timed_schedule.announcement_id = %1$s.id AND timed_schedule.schedule_type IN ('APPLICATION', '접수')
+                      AND timed_schedule.end_at >= %2$s)\
+                """.formatted(announcementAlias, todayExpression, SEOUL_NOW);
     }
 
     private static String applicable(String announcementAlias, ScheduleScope scope) {

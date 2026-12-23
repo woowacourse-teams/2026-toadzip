@@ -11,6 +11,7 @@ import com.toadzip.backend.housing.query.domain.ComplexSort;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor.DateValue;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor.DecimalValue;
+import com.toadzip.backend.housing.repository.ComplexSummaryCursor.RecruitingDateValue;
 import com.toadzip.backend.housing.repository.ComplexSummaryCursor.SortValue;
 
 final class HousingComplexCursorCodec {
@@ -83,9 +84,19 @@ final class HousingComplexCursorCodec {
             throw new InvalidComplexCursorException();
         }
         return switch (sort) {
+            case RECRUITING_FIRST -> decodeRecruitingDateValue(rawValue);
             case LATEST_ANNOUNCEMENT, COMPLETION_DATE_DESC -> new DateValue(LocalDate.parse(rawValue));
             case DEPOSIT_ASC, MONTHLY_RENT_ASC, AREA_DESC -> decodeDecimalValue(rawValue);
         };
+    }
+
+    private RecruitingDateValue decodeRecruitingDateValue(String rawValue) {
+        RecruitingDateValue value = new RecruitingDateValue(
+                rawValue.startsWith("1"), LocalDate.parse(rawValue.substring(rawValue.indexOf(':') + 1)));
+        if (!value.encodedValue().equals(rawValue)) {
+            throw new InvalidComplexCursorException();
+        }
+        return value;
     }
 
     private SortValue decodeV1PostedDate(String rawPostedDate) {
@@ -123,6 +134,7 @@ final class HousingComplexCursorCodec {
 
     private void requireValueType(ComplexSort sort, SortValue value) {
         switch (sort) {
+            case RECRUITING_FIRST -> requireRecruitingDateValue(value);
             case LATEST_ANNOUNCEMENT, COMPLETION_DATE_DESC -> requireDateValue(value);
             case DEPOSIT_ASC, MONTHLY_RENT_ASC, AREA_DESC -> requireDecimalValue(value);
         }
@@ -130,6 +142,12 @@ final class HousingComplexCursorCodec {
 
     private void requireDateValue(SortValue value) {
         if (!(value instanceof DateValue)) {
+            throw new InvalidComplexCursorException();
+        }
+    }
+
+    private void requireRecruitingDateValue(SortValue value) {
+        if (!(value instanceof RecruitingDateValue)) {
             throw new InvalidComplexCursorException();
         }
     }
