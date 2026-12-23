@@ -158,6 +158,8 @@ function cells(extraction: Extraction, prefix: string, specs: FieldSpec[], sourc
       && !value.split('·').every(part => quotes.some(quote => quote.includes(typeCore(part))))
     // 면적만 적힌 표기(26.34)는 공고문이 그렇게 적었는지, 모델이 면적을 형명 자리에 넣었는지 사람이 대조해 고른다.
     if (['changed', 'new'].includes(state) && (!evidence || moreDetailed || foreign || unquoted || informational || areaOnly)) state = 'confirm'
+    // 추출이 읽지 못했다고 알린 모집수·전용면적은 비워 둔 채 지나가도 알 수 없어 확인할 칸으로 묻는다. 빈 금액은 저장 전에 따로 알린다(missingSupply).
+    if (state === 'unresolved' && missing && askedWhenUnread.has(field)) state = 'confirm'
     const note = (kind === 'housingType' && value === null ? previous === null ? autoTypeNote : keepTypeNote : undefined) ?? (informational ? `참고: ${informational.reason}` : undefined) ?? unused?.reason ?? (areaOnly && state === 'confirm' ? areaOnlyNote : undefined)
       ?? (foreign && ['confirm'].includes(state) ? `한자·외국 문자(${foreign})가 섞여 있습니다. 원문과 대조해 직접 수정하세요.` : undefined) ?? missing?.reason ?? (value === null && state === 'unresolved' && previous === null && blankFields.has(field) ? absentNote : moreDetailed ? '현재값이 더 자세합니다.' : !evidence ? '이 항목의 PDF 근거를 직접 확인하세요.' : unquoted && state === 'confirm' ? `PDF 발췌문에 ‘${String(value)}’ 표기가 없습니다. 공급표와 비교해 이름을 선택하세요.` : '')
     const selected = state === 'changed' || state === 'new'
@@ -168,7 +170,9 @@ function cells(extraction: Extraction, prefix: string, specs: FieldSpec[], sourc
 export function extractedBlockReason(cell: Cell) {
   if (cell.locked || cell.kind === 'housingType') return ''
   if (cell.extracted.state === 'invalid') return '형식이 올바르지 않습니다. 원문과 대조해 직접 입력하세요.'
-  if (cell.extracted.state !== 'unresolved' || cell.extracted.note === absentNote) return ''
+  // 읽지 못해 확인할 칸으로 묻는 빈 값(askedWhenUnread)은 상태가 확인 필요다.
+  const unread = cell.extracted.state === 'unresolved' || cell.extracted.state === 'confirm' && cell.extracted.value == null
+  if (!unread || cell.extracted.note === absentNote) return ''
   return cell.extracted.value == null ? 'PDF에서 값을 읽지 못했습니다.' : '근거 인용이 없어 원문 위치를 확인할 수 없습니다.'
 }
 export function editCell(cell: Cell, input: string): Cell {
@@ -198,6 +202,8 @@ const protectedNote = '관리자가 직접 고친 값입니다. 기본은 지금
 const noConditionNote = '공고문에 이 대상의 신청 조건이 없습니다.'
 /** 공고문에 없을 수 있고 비워도 저장되는 칸. 추출이 읽다 실패했다고 알리지 않았고 지금 값도 없으면 비워 둔 채 저장한다고 알린다. */
 const blankFields = new Set(['convertedDeposit', 'expectedMoveInMonth'])
+/** 추출이 읽지 못했으면 운영자가 값을 적거나 비워 두기로 정해야 하는 항목 */
+const askedWhenUnread = new Set(['winner', 'exclusiveArea'])
 const absentNote = '공고문에서 찾지 못한 값입니다. 공고문에 없는 항목이면 비워 두면 됩니다.'
 export const areaOnlyNote = '면적만 적힌 표기입니다. 공고문의 주택형 표기가 이 값이면 PDF 추출값을, 다르면 직접 입력을 고르세요.'
 const addedEveryoneNote = '대상 구분이 없는 칸을 묶는 대상이라 공고문 근거가 없습니다.'

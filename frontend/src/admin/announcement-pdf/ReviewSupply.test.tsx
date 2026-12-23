@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router'
 import { expect, it, vi } from 'vitest'
 import { ReviewSupply, SupplyStatus } from './ReviewSupply'
-import { daegu, gwangjuLinked, savedSheet, scenario, sheetResponse } from './fixtures/workspace'
+import { daegu, extractionOf, gwangjuLinked, linkedResolutions, rowsSheet, savedSheet, scenario, sheetResponse, workspaceOf } from './fixtures/workspace'
 import fixtures from './fixtures/scenarios.json'
 import type { Extraction } from './extraction'
 import { addTargets, addHousingType, assembledSheet, createReview, decideComplex, editCell, missingTypes, pendingItems, rebaseReview, type Review, type ReviewFilter } from './review'
@@ -1164,4 +1164,43 @@ it('확인할 것을 마쳤어도 빈 보증금·월세가 있으면 상태 줄�
   expect(status(false)).toMatch(/빈 값이 있습니다.*보증금.*26A.*월 임대료.*26A/)
   expect(status(true)).toMatch(/빈 값이 있습니다.*보증금.*26A/)
   expect(status(true)).not.toContain('월 임대료')
+})
+
+/** 워커가 26A의 모집수와 36A의 전용면적이 공고문에 있는데 읽지 못했다고 알린 공급표. 26A는 예비자 수만 읽었다. */
+function unreadValues() {
+  const response = sheetResponse('가람', [{ name: '26A', area: 26.37, count: 5 }, { name: '36A', area: 36.2, count: 7 }]), sheet = response.data.supplySheet
+  sheet.quotas[0].kind = 'RESERVE'
+  Object.assign(sheet.housingTypes[1], { exclusiveArea: null })
+  Object.assign(sheet, { unresolvedFields: [{ path: 'cells[0].winner', reason: '원문 표에는 모집수가 있지만 추출 값이 비어 있음' }, { path: 'housingTypes[1].exclusiveArea', reason: '원문 표에는 전용면적이 있지만 추출 값이 비어 있음' }] })
+  const extraction = extractionOf(response), workspace = workspaceOf(rowsSheet([]))
+  return { extraction, workspace, housing: {}, review: createReview(extraction, workspace, { 1: [] }, linkedResolutions({ 가람: [1, '가람'] })) }
+}
+
+it('공고문에 있는데 읽지 못한 모집수와 전용면적은 확인할 칸으로 알리고, 적은 값을 저장한다', () => {
+  const found = unreadValues()
+  expect(pendingItems(found.review).map(item => item.id)).toEqual(['target:0:0', 'cell:housingTypes[1].exclusiveArea'])
+  const { latest, saved } = renderSupply(found)
+
+  const winner = screen.getByRole('textbox', { name: '26A 일반 모집 수' })
+  expect(winner).toHaveAttribute('data-pending', 'true')
+  fireEvent.focus(winner)
+  expect(screen.getByRole('note')).toHaveTextContent('원문 표에는 모집수가 있지만 추출 값이 비어 있음')
+  fireEvent.change(winner, { target: { value: '3' } })
+  openDetail('36A')
+  expect(screen.getByText('원문 표에는 전용면적이 있지만 추출 값이 비어 있음')).toBeInTheDocument()
+  const area = screen.getByRole('group', { name: /전용면적.*반영 방법$/ }).closest<HTMLElement>('[data-review-id]')!
+  expect(area).toHaveAttribute('data-pending', 'true')
+  fireEvent.click(within(area).getByRole('button', { name: '값 직접 입력' }))
+  fireEvent.change(within(area).getByRole('textbox', { name: /전용면적/ }), { target: { value: '36.2' } })
+
+  expect(pendingItems(latest())).toEqual([])
+  expect(saved().quotas.map(quota => [quota.kind, quota.count])).toEqual(expect.arrayContaining([['WINNER', 3], ['RESERVE', 5], ['WINNER', 7]]))
+  expect(saved().housingTypes.map(type => type.exclusiveArea)).toEqual([26.37, 36.2])
+})
+
+it('읽지 못한 모집수는 비워 두기로 정해도 확인을 마친다', () => {
+  const { latest } = renderSupply(unreadValues())
+  fireEvent.focus(screen.getByRole('textbox', { name: '26A 일반 모집 수' }))
+  fireEvent.click(within(screen.getByRole('group', { name: '모집 값 고르기' })).getByRole('button', { name: /^비워 두기/ }))
+  expect(pendingItems(latest()).map(item => item.id)).toEqual(['cell:housingTypes[1].exclusiveArea'])
 })
