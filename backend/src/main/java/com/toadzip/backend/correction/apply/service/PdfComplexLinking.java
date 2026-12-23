@@ -10,6 +10,8 @@ import com.toadzip.backend.correction.apply.dto.SupplyCorrection.ComplexResoluti
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection.PairedAgencyComplex;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.location.domain.DistrictNames;
+import com.toadzip.backend.region.repository.RegionCodeResolver;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -21,6 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -42,6 +45,7 @@ public class PdfComplexLinking {
     private final SameAddressComplexes sameAddress;
     private final SameNameComplexes sameName;
     private final LotParcelLookup lotParcels;
+    private final RegionCodeResolver regions;
 
     /**
      * 공고문 단지 주소(pdfAddresses, null은 건너뜀)와 공고문 단지와 짝이 될 수 있는 준비 단지의 주소 가운데 지번으로 적힌 주소의
@@ -49,7 +53,8 @@ public class PdfComplexLinking {
      * 열기 전에 부르고, 결과를 {@link #resolve}에 넘긴다.
      */
     public LotParcels lookUpParcels(long announcementId, Collection<String> pdfAddresses) {
-        List<String> addresses = new ArrayList<>(pdfAddresses);
+        List<String> addresses = pdfAddresses.stream().map(regions::withProvince)
+                .collect(Collectors.toCollection(ArrayList::new));
         AgencyComplexPairing.pairableWithLotAddress(presentAgencyComplexes(announcementId))
                 .forEach(agency -> addresses.add(agency.getRoadAddress()));
         return lotParcels.lookUp(addresses);
@@ -109,17 +114,22 @@ public class PdfComplexLinking {
                 .filter(AgencyComplex::isPresentInSource).toList();
     }
 
-    /** searched는 PDF 주소로 한 곳을 정해 찾아봤는지, pairedByAddress는 준비 단지를 PDF 주소로 짝지었는지다. */
-    private record Pdf(PdfComplexes.Complex complex, List<HousingComplex> foundByAddress, boolean searched,
-            Optional<AgencyComplex> agency, boolean pairedByAddress) { }
+    /**
+     * address는 공고문 주소에 시도를 채운 것이고, searched는 그 주소로 한 곳을 정해 찾아봤는지, pairedByAddress는 준비 단지를 PDF 주소로
+     * 짝지었는지다.
+     */
+    private record Pdf(PdfComplexes.Complex complex, Optional<String> address, List<HousingComplex> foundByAddress,
+            boolean searched, Optional<AgencyComplex> agency, boolean pairedByAddress) { }
 
     private Pdf pdf(PdfComplexes.Complex complex, RentalType rentalType, AgencyComplexPairing pairing,
             LotParcels parcels) {
-        SameAddressComplexes.Found found = complex.address()
-                .map(address -> sameAddress.find(List.of(address), rentalType, parcels))
+        // 공고문이 시도를 빼고 적은 주소도 찾는다. 결과에 싣는 주소는 공고문에 적힌 그대로 둔다.
+        Optional<String> address = complex.address().map(regions::withProvince);
+        SameAddressComplexes.Found found = address.map(value -> sameAddress.find(List.of(value), rentalType, parcels))
                 .orElse(SameAddressComplexes.Found.NONE);
-        var pair = pairing.pair(complex, found.complexes());
-        return new Pdf(complex, found.complexes(), found.searched(), pair.map(AgencyComplexPairing.Pair::complex),
+        var pair = pairing.pair(address, found.complexes());
+        return new Pdf(complex, address, found.complexes(), found.searched(),
+                pair.map(AgencyComplexPairing.Pair::complex),
                 pair.map(AgencyComplexPairing.Pair::byAddress).orElse(false));
     }
 
@@ -142,6 +152,10 @@ public class PdfComplexLinking {
             return choose(pdf, pdf.foundByAddress());
         }
         if (agencyFound.byAddress() || (pdf.pairedByAddress() && !fromAgency.isEmpty())) {
+            if (fromAgency.stream().anyMatch(complex -> inOtherCity(pdf, complex))) {
+                return result(pdf, ComplexOutcome.CHOOSE, fromAgency, null,
+                        "기관 자료가 공고문과 시·군이 다른 단지에 이어져 있습니다. 단지를 확인하세요.");
+            }
             return choose(pdf, fromAgency);
         }
         if (!fromAgency.isEmpty()) {
@@ -163,8 +177,17 @@ public class PdfComplexLinking {
                 "공고문과 기관 자료에 단지 주소가 없어 주소로 찾지 못했습니다. 이름으로 찾으세요.");
     }
 
+    /** 단지가 공고문이나 짝지은 준비 단지의 주소와 다른 시·군에 있는지. 도로명과 건물번호는 다른 시에도 똑같이 있다. */
+    private static boolean inOtherCity(Pdf pdf, HousingComplex complex) {
+        if (complex.getAddress() == null || complex.getAddress().getRoadAddress() == null) {
+            return false;
+        }
+        return Stream.concat(pdf.address().stream(), pdf.agency().map(AgencyComplex::getRoadAddress).stream())
+                .anyMatch(address -> DistrictNames.differInCity(address, complex.getAddress().getRoadAddress()));
+    }
+
     private static boolean hasAddress(Pdf pdf) {
-        return pdf.complex().address().isPresent()
+        return pdf.address().isPresent()
                 || pdf.agency().map(AgencyComplex::getRoadAddress).filter(Objects::nonNull).isPresent();
     }
 

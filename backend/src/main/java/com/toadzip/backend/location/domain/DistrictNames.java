@@ -1,6 +1,7 @@
 package com.toadzip.backend.location.domain;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -23,5 +24,20 @@ public final class DistrictNames {
      */
     public static boolean agree(String written, String found) {
         return in(found).containsAll(in(written));
+    }
+
+    /**
+     * 두 주소에 적힌 시·군이 서로 다른지. 한쪽이라도 시·군이 없으면(특별시·광역시) 다르다고 하지 않는다. 군이 시로 바뀐 곳(여주군·여주시)은
+     * 같은 곳이다.
+     */
+    public static boolean differInCity(String one, String other) {
+        Set<String> cities = cities(one);
+        Set<String> others = cities(other);
+        return !cities.isEmpty() && !others.isEmpty() && Collections.disjoint(cities, others);
+    }
+
+    private static Set<String> cities(String address) {
+        return in(address).stream().filter(name -> name.matches("[가-힣]+[시군]"))
+                .map(name -> name.substring(0, name.length() - 1)).collect(Collectors.toUnmodifiableSet());
     }
 }

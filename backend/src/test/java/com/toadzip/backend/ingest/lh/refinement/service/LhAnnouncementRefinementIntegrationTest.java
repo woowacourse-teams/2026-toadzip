@@ -476,6 +476,18 @@ class LhAnnouncementRefinementIntegrationTest {
     }
 
     @Test
+    void 도로명과_건물번호가_같아도_다른_시의_단지에는_준비_단지를_연결하지_않는다() {
+        publish("P1", "안산 행복주택 입주자 모집", today());
+        details("P1", "안산 행복주택 단지", ADDRESS.replace("화성시", "안산시"));
+
+        refinement.refineAll();
+
+        inTransaction(() -> assertThat(agencyComplexes
+                .findAllByAnnouncementOrderByIdAsc(followingLhPan("P1").getFirst())).singleElement()
+                .satisfies(found -> assertThat(found.getHousingComplex()).isNull()));
+    }
+
+    @Test
     void 같은_주소와_유형의_단지가_둘이면_준비_단지를_연결하지_않는다() {
         complex("동탄 행복주택 2", "complex-2", ADDRESS, "HAPPY_HOUSING");
         // 공고일이 7일 넘게 지나 뒤늦게 만든 공고는 새 공고로 알리지 않는다.

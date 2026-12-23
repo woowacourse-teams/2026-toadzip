@@ -138,6 +138,21 @@ class NewComplexPublicationIntegrationTest {
     }
 
     @Test
+    void 공고문이_시도를_빼고_적은_주소도_시도를_채워_위치를_찾고_등록한다() {
+        Candidate candidate = fixture.candidate();
+        String address = "서울특별시 종로구 " + road + " 7";
+        doReturn(List.of(building(address, lotNumber))).when(juso).search(address, 5);
+        long job = fixture.succeededJob(candidate, extraction(candidate, Map.of(name, "종로구 " + road + " 7")));
+
+        publication.process();
+
+        assertThat(decisionOf(job)).containsEntry("outcome", "PUBLISHED")
+                .containsEntry("reason", "공고와 신청자격 공개 완료 · 새 단지 등록: " + name);
+        assertThat(registeredComplexes()).singleElement()
+                .satisfies(complex -> assertThat(complex.getAddress().getRoadAddress()).isEqualTo(address));
+    }
+
+    @Test
     void 등록한_단지는_같은_주소의_다음_공고가_새로_만들지_않고_이어_쓴다() {
         String address = "서울특별시 중구 " + road + " 7";
         doReturn(List.of(building(address, lotNumber))).when(juso).search(address, 5);

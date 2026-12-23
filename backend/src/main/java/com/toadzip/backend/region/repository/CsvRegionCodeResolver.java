@@ -49,6 +49,7 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
     private final Map<String, RegionSearchResult> neighborhoods;
     private final Map<String, Set<String>> neighborhoodEquivalences;
     private final Map<String, RegionSearchResult> regionsByName;
+    private final Map<String, Set<String>> provincesByDistrict;
 
     @Autowired
     CsvRegionCodeResolver(
@@ -66,6 +67,9 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
         regionsByName = Stream.concat(canonicalRegions.values().stream(), neighborhoods.values().stream())
                 .collect(Collectors.toUnmodifiableMap(region -> withShortProvince(region.displayName()), Function.identity(),
                         (first, second) -> first));
+        provincesByDistrict = canonicalRegions.values().stream().filter(region -> region.districtName() != null)
+                .collect(Collectors.groupingBy(region -> firstWord(region.districtName()),
+                        Collectors.mapping(RegionSearchResult::provinceName, Collectors.toUnmodifiableSet())));
         List<RegionSearchResult> allRegions = new ArrayList<>(createSearchResults(canonicalRegions));
         allRegions.addAll(neighborhoods.values());
         allRegions.sort(Comparator.comparing(region -> RegionDisplayOrder.key(region.regionCode())));
@@ -129,6 +133,22 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
         return IntStream.iterate(Math.min(words.size(), LONGEST_NAME_WORDS), count -> count > 0, count -> count - 1)
                 .mapToObj(count -> regionsByName.get(String.join(" ", words.subList(0, count))))
                 .filter(Objects::nonNull).findFirst();
+    }
+
+    @Override
+    public String withProvince(String address) {
+        if (address == null || RoadNumberAddress.province(address).isPresent()) {
+            return address;
+        }
+        Set<String> provinces = provincesByDistrict.getOrDefault(firstWord(address.strip()), Set.of());
+        if (provinces.size() != 1) {
+            return address;
+        }
+        return provinces.iterator().next() + " " + address.strip();
+    }
+
+    private static String firstWord(String value) {
+        return value.split("\\s+", 2)[0];
     }
 
     /**

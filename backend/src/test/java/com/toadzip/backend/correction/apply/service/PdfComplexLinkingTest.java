@@ -10,6 +10,7 @@ import com.toadzip.backend.announcement.complex.domain.AgencyComplex;
 import com.toadzip.backend.announcement.complex.domain.ComplexLinkMethod;
 import com.toadzip.backend.announcement.complex.repository.AgencyComplexRepository;
 import com.toadzip.backend.correction.apply.domain.PdfComplexes;
+import com.toadzip.backend.correction.apply.dto.SupplyCorrection.ComplexCandidate;
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection.ComplexOutcome;
 import com.toadzip.backend.correction.apply.dto.SupplyCorrection.ComplexResolution;
 import com.toadzip.backend.housing.domain.Address;
@@ -17,6 +18,7 @@ import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
+import com.toadzip.backend.region.repository.RegionCodeResolver;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -38,13 +40,15 @@ class PdfComplexLinkingTest {
     private final SameAddressComplexes sameAddress = mock(SameAddressComplexes.class);
     private final LotParcelLookup lotParcels = mock(LotParcelLookup.class);
     private final HousingComplexRepository complexes = mock(HousingComplexRepository.class);
+    private final RegionCodeResolver regions = mock(RegionCodeResolver.class);
     private final PdfComplexLinking linking = new PdfComplexLinking(agencyRepository, sameAddress,
-            new SameNameComplexes(complexes), lotParcels);
+            new SameNameComplexes(complexes), lotParcels, regions);
     private long nextId = 1;
 
     {
         // 따로 정하지 않은 주소는 한 곳으로 정해 찾아봤지만 단지가 없는 주소다.
         when(sameAddress.find(any(), any(), any())).thenReturn(new SameAddressComplexes.Found(List.of(), true));
+        when(regions.withProvince(any())).thenAnswer(call -> call.getArgument(0));
     }
 
     private HousingComplex complex(String name, String roadAddress) {
@@ -112,6 +116,26 @@ class PdfComplexLinkingTest {
         assertThat(result.address()).isEqualTo(PDF_ADDRESS);
         assertThat(result.totalHouseholdCount()).isEqualTo(120);
         assertThat(result.reason()).isNull();
+    }
+
+    @Test
+    void 시도를_빼고_적은_공고문_주소는_시도를_채워_찾고_결과에는_적힌_주소를_싣는다() {
+        when(regions.withProvince("남원시 노송로 1255-9")).thenReturn("전북특별자치도 남원시 노송로 1255-9");
+        when(regions.withProvince("강동구 둔촌동 489")).thenReturn("서울특별시 강동구 둔촌동 489");
+        var registered = complex("남원노암", "전북특별자치도 남원시 노송로 1255-9");
+        found("전북특별자치도 남원시 노송로 1255-9", registered);
+        var agency = agency("남원노암 준비 단지", "전북특별자치도 남원시 노송로 1255-9", null);
+        var elsewhere = agency("다른 준비 단지", "전북특별자치도 남원시 다른로 1", null);
+
+        var result = resolveOne("남원노암", "남원노암", "남원시 노송로 1255-9", agency, elsewhere);
+        linking.lookUpParcels(ANNOUNCEMENT, List.of("강동구 둔촌동 489"));
+
+        assertThat(result.outcome()).isEqualTo(ComplexOutcome.LINKED);
+        assertThat(result.housingComplexId()).isEqualTo(registered.getId());
+        assertThat(result.agencyComplex().id()).isEqualTo(agency.getId());
+        assertThat(result.address()).isEqualTo("남원시 노송로 1255-9");
+        // 필지도 단지를 찾을 때와 같은 주소로 찾아 둔다.
+        verify(lotParcels).lookUp(List.of("서울특별시 강동구 둔촌동 489"));
     }
 
     @Test
@@ -339,6 +363,53 @@ class PdfComplexLinkingTest {
 
         assertThat(result.outcome()).isEqualTo(ComplexOutcome.LINKED);
         assertThat(result.housingComplexId()).isEqualTo(linked.getId());
+    }
+
+    @Test
+    void 도로명과_건물번호가_같아도_시가_다른_준비_단지나_연결_단지와는_짝짓지_않는다() {
+        var ansan = complex("안산 단지", "경기도 안산시 단원구 중앙로 100");
+        found("경기도 안산시 단원구 중앙로 100", ansan);
+        var other = agency("동탄 단지", "경기도 화성시 동탄대로 5", null);
+
+        var byAgency = resolveOne("수원 단지", "수원 단지", "경기도 수원시 중앙로 100", other,
+                agency("안산 단지", "경기도 안산시 단원구 중앙로 100", null));
+        var byLinked = resolveOne("수원 단지", "수원 단지", "경기도 수원시 중앙로 100", other,
+                agency("안산 단지", "경기도 안산시 단원구 고잔동 1", ansan));
+
+        assertThat(byAgency.outcome()).isEqualTo(ComplexOutcome.NEW);
+        assertThat(byAgency.agencyComplex()).isNull();
+        // 짝짓지 못한 준비 단지의 연결 단지는 사람이 고르는 후보로만 보인다.
+        assertThat(byLinked.outcome()).isEqualTo(ComplexOutcome.CHOOSE);
+        assertThat(byLinked.housingComplexId()).isNull();
+        assertThat(byLinked.agencyComplex()).isNull();
+    }
+
+    @Test
+    void 주소로_짝지은_준비_단지에_다른_시의_단지가_이어져_있으면_연결하지_않고_고르게_한다() {
+        var ansan = complex("안산 단지", "경기도 안산시 단원구 중앙로 100");
+
+        for (var address : List.of("경기도 수원시 팔달구 중앙로 100", "수원시 팔달구 중앙로 100")) {
+            var result = resolveOne("수원 단지", "수원 단지", address,
+                    agency("수원 단지", "경기도 수원시 팔달구 중앙로 100", ansan));
+
+            assertThat(result.agencyComplex()).isNotNull();
+            assertThat(result.outcome()).isEqualTo(ComplexOutcome.CHOOSE);
+            assertThat(result.housingComplexId()).isNull();
+            assertThat(result.candidates()).extracting(ComplexCandidate::housingComplexId).containsExactly(ansan.getId());
+        }
+    }
+
+    @Test
+    void 공고문이_시도를_빼고_적어도_시가_다른_준비_단지_쪽_단지에는_연결하지_않는다() {
+        var ansanAddress = "경기도 안산시 단원구 중앙로 100";
+        var ansan = complex("안산 단지", ansanAddress);
+        when(regions.withProvince("수원시 중앙로 100")).thenReturn("경기도 수원시 중앙로 100");
+        found(ansanAddress, ansan);
+
+        var result = resolveOne("수원 단지", "수원 단지", "수원시 중앙로 100", agency("안산 단지", ansanAddress, ansan));
+
+        assertThat(result.outcome()).isEqualTo(ComplexOutcome.CHOOSE);
+        assertThat(result.housingComplexId()).isNull();
     }
 
     @Test

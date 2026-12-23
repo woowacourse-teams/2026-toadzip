@@ -2,6 +2,7 @@ package com.toadzip.backend.region.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -602,6 +603,21 @@ class CsvRegionCodeResolverTest {
         assertEquals("경기도 광주시", regionOf(resolver, "경기 광주시 경안로 1"));
         assertTrue(resolver.findByAddress("세종대로 110").isEmpty());
         assertTrue(resolver.findByAddress("광주시 경안로 1").isEmpty());
+    }
+
+    @Test
+    void 한_시도에만_있는_시군구부터_적은_주소에만_시도를_붙인다() {
+        CsvRegionCodeResolver resolver = new CsvRegionCodeResolver(new ClassPathResource("region/regions.csv"),
+                new ClassPathResource("region/region-code-aliases.csv"));
+
+        assertEquals("전북특별자치도 남원시 노송로 1255-9", resolver.withProvince("남원시 노송로 1255-9"));
+        assertEquals("경기도 수원시 영통구 창룡대로 250", resolver.withProvince(" 수원시 영통구 창룡대로 250"));
+        // 여러 시도에 있는 이름, 광주광역시로도 읽히는 이름, 시도부터 적은 주소, 시·군·구로 시작하지 않는 주소는 그대로 둔다.
+        for (String address : List.of("중구 다산로 32", "강서구 마곡동 1", "고성군 고성읍 1", "광주시 경안로 1",
+                "서울 강남구 도곡로 242", "경상북도 경산시 봉황길 31", "부곡시장1길 38")) {
+            assertEquals(address, resolver.withProvince(address));
+        }
+        assertNull(resolver.withProvince(null));
     }
 
     private static String regionOf(CsvRegionCodeResolver resolver, String address) {
