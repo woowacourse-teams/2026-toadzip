@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import pymupdf
 
-from ai_worker import pages, tables
+from ai_worker import page_text, pages, tables
 
 # 신청할 수 있는 사람을 적는 절. 영구임대·국민임대는 '입주자 선정방법'의 순위 표가 신청 가능한 사람(가~타목)을 나열한다.
 # '입주자격검증 절차 및 소명'은 자격을 확인하는 절차를 적은 절이라 신청자격 절로 보지 않는다.
@@ -136,7 +136,7 @@ def _reading_order_text(page: pymupdf.Page, found: tables.PageTables) -> str:
     torn = {table.bbox for table in found.notice_tables if not table.complete}
     boxes = [pymupdf.Rect(box) for box in found.table_boxes if box not in torn]
     lines: dict[tuple[int, int], list[tuple[int, float, float, float, str]]] = {}
-    for word in page.get_text("words", sort=True):
+    for word in page_text.words(page):
         x0, y0, x1, y1, value, block, line, word_index = word[:8]
         if any(box.contains(pymupdf.Point((x0 + x1) / 2, (y0 + y1) / 2)) for box in boxes):
             continue

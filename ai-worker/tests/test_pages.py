@@ -466,7 +466,7 @@ def test_empty_coordinate_read_keeps_page_text_instead_of_a_table_with_missing_v
     original = pymupdf.Page.get_text
 
     def empty_cell(page, *args, **kwargs):
-        return "" if "clip" in kwargs else original(page, *args, **kwargs)
+        return "" if kwargs.get("clip") else original(page, *args, **kwargs)
 
     monkeypatch.setattr(pymupdf.Page, "get_text", empty_cell)
     with pages.open_pdf(table_pdf()) as document:
@@ -523,9 +523,10 @@ def test_prompt_numbers_selected_pages_in_order():
     with pages.open_pdf(pdf("cover", "notice", "supply", "contact")) as document:
         split = pages.prompt_pages(document, [1, 3, 4], later())
 
-    for text in (split.notice_text, split.supply_text):
-        assert (text.index("[첨부 1쪽 / 원본 1쪽]\ncover") < text.index("[첨부 2쪽 / 원본 3쪽]\nsupply")
-                < text.index("[첨부 3쪽 / 원본 4쪽]\ncontact"))
+    # 공급표의 근거는 원본 쪽이 든 행 ID라 첨부 순번을 적지 않는다.
+    for text, heads in ((split.notice_text, ("[첨부 1쪽 / 원본 1쪽]", "[첨부 2쪽 / 원본 3쪽]", "[첨부 3쪽 / 원본 4쪽]")),
+                        (split.supply_text, ("[원본 1쪽]", "[원본 3쪽]", "[원본 4쪽]"))):
+        assert (text.index(f"{heads[0]}\ncover") < text.index(f"{heads[1]}\nsupply") < text.index(f"{heads[2]}\ncontact"))
         assert "notice" not in text
 
 

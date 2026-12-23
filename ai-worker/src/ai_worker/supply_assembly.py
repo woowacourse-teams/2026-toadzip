@@ -7,14 +7,15 @@
 """
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field as data_field, replace
 
 from ai_worker import checks, pages, tables
 from ai_worker.checks import deduplicate
 from ai_worker.source_check import (
     HOUSEHOLD_COUNTS, MISSING_AMOUNT, MISSING_AREA, MISSING_COUNT,
-    Headings, NamedRows, adds_reserve, canonical_target, check_source, count_cell, count_or_dash, matching_text, named_group, normalize_source_text,
-    numeric_cell_matches, recruitment_count, source_cell_matches, source_texts, target_cells,
+    Headings, NamedRows, adds_reserve, canonical_target, check_source, count_cell, count_or_dash, matching_text, named_group, normalize_source_text, reserve_only_table,
+    numeric_cell_matches, recruitment_cells, recruitment_count, source_cell_matches, source_texts, target_cells,
 )
 from ai_worker.source_coverage import unread_rows
 from ai_worker.source_fill import fill_amounts
@@ -88,6 +89,7 @@ class _Assembly:
         self.wings = Headings(selected.supply_row_headings, tuple(
             wing for item in draft.cells if (wing := _wing(item.housing_type, item.row_ids, selected)))
             + tuple({wing for text in selected.supply_row_headings.values() for wing in _WING.findall(text)}))
+        self.merged_target_lines = _merged_target_lines(draft, selected)
         self.units: list[Unit] = []
         # 단위·대상의 값이 적힌 원문 표 행
         self.rows: dict[Unit | Entry, set[str]] = {}
@@ -144,6 +146,7 @@ class _Assembly:
             self._tell_lost_amounts(unit)
             self._all_applicants_when_no_target_column(unit)
         self._tell_apart_same_names()
+        self._cite_conditions(named_rows)
         sheet = SupplySheet(self.units, self.shared, list(dict.fromkeys(self.findings)), self.cites)
         warnings = [f"{sheet.label(owner)}: {reason}" for owner, reason in failures] + unread
         return tree, sheet, warnings
@@ -176,7 +179,7 @@ class _Assembly:
         """칸 하나를 그 단지·주택형 모집 단위의 공급대상으로 둔다. 원문에서 확인하지 못한 이름도 같은 원문 칸이나 같은 표기면
         한 단위로 모은다. 칸마다 따로 두면 같은 표 행이 대상 수만큼 단위로 중복된다(사천벌리1에서 LH 행마다 같은 행이 나온 경우)."""
         selected = self.selected
-        row_ids = list(dict.fromkeys(item.row_ids))
+        row_ids = list(dict.fromkeys([*item.row_ids, *self.merged_target_lines.get(item, ())]))
         complex_reason = None
         if self.headings.confirms(item.complex_name, row_ids, selected.supply_row_values):
             complex_name = _normalize_source_display(item.complex_name, "complexName")
@@ -449,7 +452,7 @@ class _Assembly:
     def _joined_counts(self, unit: Unit) -> None:
         """묶은 단위의 수량은 열마다 그 행들이 가진 칸(병합 칸은 한 번)의 합이다. 당첨자는 주택형 행마다, 예비자는 세 행에 병합된
         표(49A 5·49B 4·49C 3, 예비자 56)면 모집수는 당첨자 합 12, 예비자 수는 56이다(모집수에 예비자를 넣지 않는다, 사용자 결정).
-        예비자만 모집하는 표는 예비자 합이 모집수다(reserve_only_table). 읽지 못한 칸이 있는 열은 합하지 않는다.
+        예비자만 모집하는 표는 예비자 합이 모집수다(recruitment_cells). 읽지 못한 칸이 있는 열은 합하지 않는다.
         모델이 낸 값은 바꾸지 않고, 합은 원문 칸 하나에 없어 원문 대조가 확인된 값으로 보게 둔다."""
         selected = self.selected
         row_ids = sorted(self.rows[unit])
@@ -458,7 +461,7 @@ class _Assembly:
             return
         ids = [row.id for row in table.rows]
         sums: dict[str, str] = {}
-        for field in _SOURCE_COUNT_FIELDS:
+        for field in tables.COUNT_COLUMNS:
             if field not in table.columns:
                 continue
             starts = {ids[table.column_span(ids.index(row_id), table.columns[field])[0]] for row_id in row_ids}
@@ -466,7 +469,7 @@ class _Assembly:
             if starts <= self.rows[unit] and all(value is not None for value in values):
                 sums[field] = str(sum(values))
         reserve = count_cell(sums.get("reserveCount"))
-        recruited = reserve if reserve_only_table(table) else recruitment_count(sums)
+        recruited = recruitment_count(recruitment_cells(table, sums))
         if recruited is None:
             return
         unit.values.setdefault(TOTAL, recruited)
@@ -499,11 +502,17 @@ class _Assembly:
         own_count_rows = self._own_count_rows(unit)
         if len(own_count_rows) > 1 and len(unit.entries) > 1:
             self._target_counts(unit, own_count_rows)
+        # 수를 대상별 열로 나눈 표는 줄 하나가 주택형 하나라, 함께 가리킨 다른 주택형 줄은 병합된 칸(입주예정)의 근거일 뿐이다(전주
+        # 통합공공임대). 대상을 줄로 나눈 표에서는 그 줄의 수를 잘못 옮긴 것일 수 있어 좁히지 않는다.
+        by_columns = all(selected.supply_row_target_values.get(row_id) for row_id in count_rows)
+        if by_columns:
+            count_rows = own_count_rows
         if len(count_rows) != 1:
             return
         row_id = count_rows[0]
         span = _merged_count_rows(row_id, selected)
-        if any(row_id in self.rows[other] for other in self.units if other is not unit) or not self._own_rows(span, unit):
+        if any(row_id in (self._own_count_rows(other) if by_columns else self.rows[other]) for other in self.units if other is not unit) \
+                or not self._own_rows(span, unit):
             return
         cells = selected.supply_row_values[row_id]
         recruited, reserve = _recruited(row_id, selected), count_cell(cells.get("reserveCount"))
@@ -577,7 +586,7 @@ class _Assembly:
         """수량 행 하나를 여러 대상이 함께 쓰면(공급표는 주택형마다, 임대조건만 가군·나군으로 나눈 표) 그 수는 모든 대상의 공통 수량이다.
         대상마다 수량 표의 다른 행을 가리키면 대상별 수가 따로 있을 수 있어 공통으로 두지 않는다."""
         count_table_rows = {row.id for table in self.selected.supply_tables
-                            if any(field in table.columns for field in _SOURCE_COUNT_FIELDS) for row in table.rows}
+                            if any(field in table.columns for field in tables.COUNT_COLUMNS) for row in table.rows}
         if any((self.rows[entry] & count_table_rows) - span for entry in unit.entries):
             return
         for field, count in (("supplyHouseholdCount", recruited), ("reserveCount", reserve)):
@@ -712,7 +721,7 @@ class _Assembly:
     def _rows_with_counts(self, unit: Unit) -> list[str]:
         """단위가 가리킨 행 가운데 수량이 적힌 행"""
         return [row_id for row_id in sorted(self.rows[unit])
-                if any(count_cell(self.selected.supply_row_values.get(row_id, {}).get(field)) is not None for field in _SOURCE_COUNT_FIELDS)
+                if any(count_cell(self.selected.supply_row_values.get(row_id, {}).get(field)) is not None for field in tables.COUNT_COLUMNS)
                 or any(field in cells for cells in self.selected.supply_row_target_values.get(row_id, {}).values() for field in _TARGET_COUNTS)]
 
     def _own_count_rows(self, unit: Unit) -> list[str]:
@@ -747,11 +756,12 @@ class _Assembly:
                 if table is None:
                     continue
                 ids = [row.id for row in table.rows]
-                for field in _SOURCE_COUNT_FIELDS:
+                for field in tables.COUNT_COLUMNS:
                     if field not in table.columns:
                         continue
                     start, end = table.column_span(ids.index(row_id), table.columns[field])
-                    if set(ids[start:end + 1]) <= self.rows[entry]:
+                    spanned = {ids[at] for at in range(start, end + 1) if not table.is_conversion_line(at)}
+                    if spanned <= self.rows[entry]:
                         continue
                     # 모집수는 당첨자 칸에서 읽어 예비자 칸만 병합되면 예비자 수만 정하지 못한다. 당첨자 열 없이 모집호수 '계'만
                     # 있는 표는 계에서 예비자를 빼 모집수를 정하므로(recruitment_count) 예비자 칸이 병합되면 모집수도 정하지 못한다.
@@ -801,6 +811,19 @@ class _Assembly:
                 areas = set(found.values())
         if len(areas) == 1:
             unit.values["exclusiveArea"] = areas.pop()
+        elif not areas and wanted:
+            self._area_from_complex_overview(unit, wanted)
+
+    def _area_from_complex_overview(self, unit: Unit, wanted: str) -> None:
+        """금회 모집표에 면적 열이 없으면 단지 현황표에서 이 주택형의 면적을 가져온다(익산 행복주택 16형). 현황표에 단지 이름이 있으면 같은
+        단지의 면적만 쓰고, 없을 수 있어 단지가 하나인 공고에서만 쓴다."""
+        found = [area for area in self.selected.type_areas if normalize_source_text(area.housing_type) == wanted
+                 and (not area.complex_name or normalize_source_text(area.complex_name) == normalize_source_text(unit.complex_name or ""))]
+        if len({area.area for area in found}) != 1 or len({normalize_source_text(other.complex_name or "") for other in self.units}) != 1:
+            return
+        unit.values["exclusiveArea"] = found[0].area
+        self._confirm(unit, exclusiveArea=found[0].area)
+        self.cites.append(Cite(unit, "exclusiveArea", found[0].page, found[0].text))
 
     # ---------- 값 정리·근거 ----------
 
@@ -841,6 +864,25 @@ class _Assembly:
             matching = [row_id for row_id in row_ids if source_cell_matches(value, cells[row_id], name)]
             result += self._cites(owner, name, matching or ids)[:1]
         return result
+
+    def _cite_conditions(self, named_rows: NamedRows) -> None:
+        """신청 조건(소득 1구간, 소득無)에 원문 행 근거를 단다. 근거가 없으면 관리자가 조건마다 공고문과 대조해야 한다.
+        그 대상의 보증금과 월세가 그 조건을 적은 행이나 열에 있을 때만 확인한 것으로 본다. 이름과 조건이 같은 대상은 공급표에서 하나라,
+        그 대상을 쓰는 주택형 가운데 하나라도 확인하지 못하면 달지 않는다."""
+        found: dict[tuple, list[tuple[Entry, str | None]]] = {}
+        for unit in self.units:
+            for entry in unit.entries:
+                if condition := entry.values.get("applicationCondition"):
+                    found.setdefault((entry.label or "", condition), []).append((entry, self._condition_row(entry, named_rows)))
+        for uses in found.values():
+            if all(row_id for _, row_id in uses):
+                self.cites += self._cites(uses[0][0], "applicationCondition", [uses[0][1]])
+
+    def _condition_row(self, entry: Entry, named_rows: NamedRows) -> str | None:
+        """이 대상의 보증금과 신청 조건을 함께 적은 행. 보증금이나 월세가 없거나 그런 행에 없으면 None이다."""
+        rows = [next((row_id for row_id in sorted(self.rows[entry]) if named_rows.has_amount_under_condition(row_id, entry, name)), None)
+                for name in ("rentalDeposit", "monthlyRent")]
+        return rows[0] if all(rows) else None
 
     def _complexes(self) -> dict:
         """단위의 단지명마다 단지 하나. 단지 값(소재지·세대수·주차)은 그 단지 단위들의 원문 행 칸이 하나로 정해질 때만 둔다.
@@ -887,6 +929,7 @@ class _Assembly:
         싣지 않는다(source_check.adds_reserve). 함께 쓰는 칸 모두의 행일 수 있는 행의 원문 칸으로만 확인한다. 초안의 공통 수량(병합 칸) 다음에 코드가 원문 칸에서 정한 공통 수량이다."""
         selected = self.selected
         code_owners = {(entry, field) for field, _, entries, _ in self.code_shared for entry in entries}
+        reserve_only: list[Shared] = []
         for shared in self.draft.shared:
             field = shared.field
             count = _compact_number(shared.count, field)
@@ -928,11 +971,47 @@ class _Assembly:
                 for owner in owners:
                     self._find(owner, field, "공통 수량의 원문 쪽과 인용을 만들지 못함")
             self._add_shared(field, count, owners, page, quote, supported)
+            if supported and self._reserve_only_rows(row_ids):
+                reserve_only.append(self.shared[-1])
         for field, count, entries, row_ids in self.code_shared:
             page = int(re.match(r"P(\d+):", row_ids[0]).group(1))
             quote = " ".join(selected.supply_row_text.get(row_id, "").strip() for row_id in row_ids
                              if row_id.startswith(f"P{page}:"))[:500]
             self._add_shared(field, count, list(entries), page, quote)
+            if self._reserve_only_rows(row_ids):
+                reserve_only.append(self.shared[-1])
+        self._pair_reserve_only_counts(reserve_only)
+
+    def _pair_reserve_only_counts(self, reserve_only: list[Shared]) -> None:
+        """예비자만 모집하는 표의 수는 모집수이자 예비자 수다(사용자 결정). 한쪽으로만 실린 수를 다른 쪽도 같은 수로 싣는다.
+        reserve_only는 그런 표에서 확인한 공통 수량이다. 다른 쪽 수를 이미 말하는 칸은 그대로 둔다."""
+        kinds = (("supplyHouseholdCount", "reserveCount"), ("reserveCount", "supplyHouseholdCount"))
+        for shared in reserve_only:
+            units = [unit for unit in self.units if unit in shared.owners or any(entry in shared.owners for entry in unit.entries)]
+            entries = [entry for unit in units for entry in unit.entries if unit in shared.owners or entry in shared.owners]
+            other = next(other for name, other in kinds if COUNT_KINDS[name] == shared.kind)
+            if not any(self._count_told(unit, entry, other, shared.count) for unit in units for entry in unit.entries if entry in entries):
+                for entry in entries:  # 모델이 그 칸의 수를 대상 하나에만 적었어도 함께 쓰는 수다.
+                    entry.values[other] = None
+                self._add_shared(other, shared.count, entries, shared.page, shared.quote)
+        for unit in self.units:
+            for entry in unit.entries:
+                for name, other in kinds:
+                    count = entry.values.get(name)
+                    if count is not None and not self._count_told(unit, entry, other) and self._reserve_only_rows(self.rows[entry]):
+                        entry.values[other] = count
+                        self._drop(entry, other, RESERVE_MISSING)
+
+    def _count_told(self, unit: Unit, entry: Entry, name: str, besides: int | None = None) -> bool:
+        """대상의 모집수·예비자 수를 대상 값(besides와 다른 수)이나 단위 모집수, 공통 수량이 이미 말하는지"""
+        return entry.values.get(name) not in (None, besides) or name == "supplyHouseholdCount" and unit.values.get(TOTAL) is not None \
+            or any(shared.kind == COUNT_KINDS[name] and (unit in shared.owners or entry in shared.owners) for shared in self.shared)
+
+    def _reserve_only_rows(self, row_ids: Iterable[str]) -> bool:
+        """행들의 수량표가 모두 예비자만 모집하는 표인지"""
+        counted = [table for row_id in row_ids if (table := _table_of(row_id, self.selected)) is not None
+                   and any(field in table.columns for field in tables.COUNT_COLUMNS)]
+        return bool(counted) and all(reserve_only_table(table) for table in counted)
 
     def _add_shared(self, field: str, count: int, owners: list, page: int | None, quote: str,
                     confirmed: bool = True) -> None:
@@ -966,17 +1045,15 @@ class _Assembly:
         kinds = {shared.kind for shared in self.shared if any(known is unit or known is owner for known in shared.owners)}
         if unit.values.get(TOTAL) is not None or COUNT_KINDS[TOTAL] in kinds:
             return True
-        counted = [table for row_id in self.rows[owner] if (table := _table_of(row_id, self.selected)) is not None
-                   and any(field in table.columns for field in _SOURCE_COUNT_FIELDS)]
         return (owner.values.get("reserveCount") is not None or COUNT_KINDS["reserveCount"] in kinds) \
-            and bool(counted) and all(reserve_only_table(table) for table in counted)
+            and self._reserve_only_rows(self.rows[owner])
 
     def _confirm_homes_by_declared_total(self) -> None:
         """수량 칸 없는 호수별 표는 집 한 줄이 모집 1호다. 표에는 그 1이 적혀 있지 않지만, 공고문이 적은 총 공급호수가 집 수와 같으면
         확인된 모집수로 본다. 총 공급호수가 없거나 다르면 값은 두고 미확인으로 남긴다."""
         values = self.selected.supply_row_values
         homes = [unit for unit in self.units if self.rows[unit] and all(
-            "unitNumber" in values.get(row_id, {}) and not any(field in values[row_id] for field in _SOURCE_COUNT_FIELDS)
+            "unitNumber" in values.get(row_id, {}) and not any(field in values[row_id] for field in tables.COUNT_COLUMNS)
             for row_id in self.rows[unit])]
         if len(homes) != len(self.units) or len(homes) != self.selected.declared_total:
             return
@@ -1231,13 +1308,9 @@ def _per_house_type_tables(items: list[DraftCell], selected: pages.PromptPages) 
 
 
 def _recruited(row_id: str, selected: pages.PromptPages) -> int | None:
-    """원문 행의 모집수(recruitment_count, 당첨자 수). 예비자만 모집하는 표(reserve_only_table)는 예비자 수가 모집수다
-    (사용자 결정: 예비입주자 모집 공고는 이번에 뽑는 예비자 수를 모집수로 두고, 화면은 '예비입주자 N명'으로만 보인다)."""
-    cells = selected.supply_row_values.get(row_id, {})
-    table = _table_of(row_id, selected)
-    if table is not None and reserve_only_table(table):
-        return count_cell(cells.get("reserveCount"))
-    return recruitment_count(cells)
+    """원문 행의 모집수(recruitment_count, 당첨자 수). 예비자만 모집하는 표는 예비자 수다(recruitment_cells)."""
+    cells, table = selected.supply_row_values.get(row_id, {}), _table_of(row_id, selected)
+    return recruitment_count(cells if table is None else recruitment_cells(table, cells))
 
 
 def _counts_by_target_column(row_id: str, selected: pages.PromptPages) -> dict[str, dict[str, int]]:
@@ -1258,20 +1331,16 @@ def _applicant_columns_read(row_id: str, selected: pages.PromptPages) -> bool:
 
 
 def _reserve_only_view(selected: pages.PromptPages) -> pages.PromptPages:
-    """예비자만 모집하는 표(reserve_only_table)의 행은 모집수 칸을 예비자 칸으로 본다. 원문 대조(source_cell_matches)와 원문 칸
-    채움이 행 단위로 모집수를 읽으므로, 입주자 칸(0)이나 계 대신 예비자 수를 그 행의 모집수로 보게 한다. 표 행 값은 바꾸지 않고
-    복사해 둔다(reserve_only_table이 표 행 값으로 판단한다)."""
-    rows = {row.id: {**{key: value for key, value in row.values.items() if key != "totalSupplyHouseholdCount"},
-                     "supplyHouseholdCount": row.values["reserveCount"]}
-            for table in selected.supply_tables if reserve_only_table(table)
+    """예비자만 모집하는 표의 행은 모집수 칸을 바로잡아(recruitment_cells) 둔다. 원문 대조(source_cell_matches)와 원문 칸 채움이
+    행 단위로 모집수를 읽는다. 표 행 값은 바꾸지 않고 복사해 둔다(reserve_only_table이 표 행 값으로 판단한다)."""
+    reserve_only = [table for table in selected.supply_tables if reserve_only_table(table)]
+    if not reserve_only:
+        return selected
+    rows = {row.id: recruitment_cells(table, row.values) for table in reserve_only
             for row in table.rows if row.values.get("reserveCount") and row.id in selected.supply_row_values}
     # 예비자 수를 대상별 열로 나눈 표(일반 150 | 무장애 고령자 5)는 대상별 예비자 수가 대상별 모집수다.
-    groups = {row.id: {name: {**cells, "supplyHouseholdCount": cells["reserveCount"]} if "reserveCount" in cells else cells
-                       for name, cells in row.target_values.items()}
-              for table in selected.supply_tables if reserve_only_table(table)
-              for row in table.rows if row.id in selected.supply_row_target_values}
-    if not rows and not groups:
-        return selected
+    groups = {row.id: {name: recruitment_cells(table, cells) for name, cells in row.target_values.items()}
+              for table in reserve_only for row in table.rows if row.id in selected.supply_row_target_values}
     return replace(selected, supply_row_values={**selected.supply_row_values, **rows},
                    supply_row_target_values={**selected.supply_row_target_values, **groups})
 
@@ -1297,34 +1366,11 @@ def _copied_entrant_zero(value: object, row_id: str, selected: pages.PromptPages
     return value == 0 and table is not None and reserve_only_table(table)
 
 
-def reserve_only_table(table: "tables.SupplyTable") -> bool:
-    """예비자만 모집하는 표인지. 입주자 열 없이 '금회 모집 예비자'만 적은 표와, 입주자 열이 있지만 모든 행이 0이나 '-'인 표
-    (다산진건 데시앙: 모집호수 계 13 = 입주자 0 + 예비자 13)다. 모집 열을 읽지 못한 표(공급호수 등)에서 예비자 수만 모집수로
-    잡지 않게, 입주자 열이 없으면 다른 수량 열이 없고 예비자 열 머리글에 '모집'이 있을 때만 그렇게 본다."""
-    if "reserveCount" not in table.columns:
-        # 예비자 수를 대상별 열로만 나눈 표(예비입주자 모집호수 > 일반 | 고령자)
-        split = {field for row in table.rows for cells in row.target_values.values() for field in _TARGET_COUNTS if field in cells}
-        return split == {"reserveCount"} and not any(field in table.columns for field in _SOURCE_COUNT_FIELDS)
-    rows = [row.values for row in table.rows]
-    if "supplyHouseholdCount" in table.columns:
-        # 머리글 행('입주자')은 수가 아니라 세지 않는다.
-        winners = [count for cells in rows if (count := count_or_dash(cells.get("supplyHouseholdCount"))) is not None]
-        return bool(winners) and all(count == 0 for count in winners) \
-            and any((count_cell(cells.get("reserveCount")) or 0) > 0 for cells in rows)
-    if any(field in table.columns for field in _SOURCE_COUNT_FIELDS if field != "reserveCount"):
-        return False
-    headers = tables.table_column_headers(table.cells[:6], max(len(row) for row in table.cells))
-    return "모집" in headers[table.columns["reserveCount"]]
-
-
-
 def _table_of(row_id: str, selected: pages.PromptPages) -> "tables.SupplyTable | None":
     return next((table for table in selected.supply_tables if any(row.id == row_id for row in table.rows)), None)
 
 
 _COUNT_FIELDS = ("totalSupplyHouseholdCount", "supplyHouseholdCount", "reserveCount")
-# 모집수를 읽는 원문 칸. 공급호수를 우선·일반 공급으로 나눈 표는 두 칸의 합이 모집수다.
-_SOURCE_COUNT_FIELDS = (*_COUNT_FIELDS, "priorityCount", "generalCount")
 
 
 def _counts_merged_over(block: list[str], selected: pages.PromptPages) -> bool:
@@ -1337,7 +1383,7 @@ def _counts_merged_over(block: list[str], selected: pages.PromptPages) -> bool:
             continue
         first, last = ids.index(block[0]), ids.index(block[-1])
         between = [selected.supply_row_values.get(row_id, {}) for row_id in ids[first:last + 1] if row_id not in block]
-        columns = [table.columns[field] for field in _SOURCE_COUNT_FIELDS if field in table.columns]
+        columns = [table.columns[field] for field in tables.COUNT_COLUMNS if field in table.columns]
         return not any(values.get("housingType") or values.get("houseType") for values in between) and bool(columns) \
             and all(table.column_span(first, column) == (first, last) for column in columns)
     return False
@@ -1352,7 +1398,7 @@ def _merged_count_rows(row_id: str, selected: pages.PromptPages) -> set[str]:
         if row_id not in ids:
             continue
         index = ids.index(row_id)
-        for column in (table.columns[field] for field in _SOURCE_COUNT_FIELDS if field in table.columns):
+        for column in (table.columns[field] for field in tables.COUNT_COLUMNS if field in table.columns):
             start, end = table.column_span(index, column)
             rows.update(ids[start:end + 1])
     return rows
@@ -1434,7 +1480,12 @@ def _source_text(candidate: object, field: str, row_ids: list[str], selected: pa
     source_values = source_texts(field, row_ids, selected.supply_row_values, selected.supply_row_target_values)
     if isinstance(candidate, str) and candidate.strip():
         matched = matching_text(candidate, source_values, field, condition)
+        if matched is None and field == "housingType":
+            matched = _annotated_type(candidate, source_values, selected)
         if matched is not None:
+            # 좁은 머리글 칸은 이름 가운데서 줄이 바뀐다(다자녀 가\n구). 띄어쓰기만 다르면 추출한 표기가 읽기 좋다.
+            if field == "target" and re.sub(r"\s", "", matched) == re.sub(r"\s", "", candidate):
+                matched = candidate.strip()
             return _normalize_source_display(matched, field), None
         return _normalize_source_display(candidate.strip(), field), UNCONFIRMED_TEXT
     if len(source_values) == 1:
@@ -1444,6 +1495,57 @@ def _source_text(candidate: object, field: str, row_ids: list[str], selected: pa
     if len(source_values) > 1:
         return missing_value, "여러 원문 표 값이 있어 하나로 결정하지 못함"
     return missing_value, None
+
+
+# 29B (주거약자), 059.9700B (59B). 괄호 안이 형 목록(29 (A,B))이면 형 하나의 구분이 아니다.
+_ANNOTATED_TYPE = re.compile(r"(?P<name>[^()]+)\((?P<note>[^(),，、·/~]+)\)")
+_TYPE_NAME = re.compile(r"\d{2,3}[A-Z]{0,2}\d?(?:-\d)?")
+
+
+def _annotated_type(name: str, cells: list[str], selected: pages.PromptPages) -> str | None:
+    """괄호 구분을 빼고 적은 주택형 이름(29B)이 가리키는 원문 칸(29B (주거약자)). 공고에 그 이름의 다른 칸이 있으면(26 (청년)·26 (고령자),
+    괄호 없는 29B) 어느 주택형인지 몰라 None이다. 표마다 '용'을 붙이고 빼는 차이(주거약자용)는 같은 칸으로 본다. 괄호 안이 같은 주택형의
+    짧은 이름이면(059.9700B (59B)) 둘 가운데 하나만 적은 이름도, 다른 표의 괄호 없는 칸도 그 주택형이다."""
+    wanted = normalize_source_text(name)
+
+    def note(cell: str) -> str | None:
+        found = _ANNOTATED_TYPE.fullmatch(re.sub(r"\s+", "", cell))
+        names = {normalize_source_text(found["name"]), *([found["note"]] if _TYPE_NAME.fullmatch(found["note"]) else [])} if found else set()
+        return found["note"].removesuffix("용") if wanted in names else None
+
+    every = [value for values in selected.supply_row_values.values() if (value := values.get("housingType"))]
+    notes = {found for cell in every if (found := note(cell)) is not None}
+    if len(notes) != 1 or not _TYPE_NAME.fullmatch(*notes) and any(normalize_source_text(cell) == wanted for cell in every):
+        return None
+    return next((cell for cell in cells if note(cell) is not None), None)
+
+
+def _merged_target_lines(draft: Draft, selected: pages.PromptPages) -> dict[DraftCell, list[str]]:
+    """칸마다 근거에서 빠진 대상 줄. 공급대상 이름만 있고 나머지 칸이 모두 윗줄과 병합된 줄(청년(소득有))은 위아래 줄을 가리킨 주택형의
+    줄인데, 모델이 읽을 값이 없다고 그 줄만 빼면 병합된 수량 칸이 그 주택형 밖까지 이어진 것으로 보인다(LH 398번). 그 대상이 윗줄의
+    대상과 수를 함께 쓴다고 답했을 때만 더한다. 아니면 병합된 수를 윗줄 대상 혼자의 것으로 확인하면 안 된다."""
+    items = draft.cells
+    cited = {row_id for item in items for row_id in item.row_ids}
+    found: dict[DraftCell, list[str]] = {}
+    for table in selected.supply_tables:
+        names = {table.columns[field] for field in ("target", "targetDetail") if field in table.columns}
+        type_column = table.columns.get("housingType")
+        if not names or type_column is None:
+            continue
+        for index, row in enumerate(table.rows):
+            if row.id in cited or not any(cell for cell in table.cells[index]) \
+                    or any(cell is not None and at not in names for at, cell in enumerate(table.cells[index])):
+                continue
+            start, end = table.column_span(index, type_column)
+            above, below = ({other.id for other in table.rows[first:last]} for first, last in ((start, index), (index + 1, end + 1)))
+            owners = [item for item in items if above & set(item.row_ids) and below & set(item.row_ids)]
+            texts = source_texts("target", [row.id], selected.supply_row_values, selected.supply_row_target_values)
+            named = [item for item in owners if isinstance(item.target, str)
+                     and matching_text(item.target, texts, "target", item.values.get("applicationCondition"))]
+            if any(item in shared.cells and above & set(shared.row_ids) for item in named for shared in draft.shared):
+                for item in owners:
+                    found.setdefault(item, []).append(row.id)
+    return found
 
 
 def _compact_number(value: object, field: str) -> int | float | None:

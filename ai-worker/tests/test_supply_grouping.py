@@ -76,9 +76,10 @@ def test_merged_cells_become_shared_counts_area_lines_and_inherited_names_across
     # 아래 면적 줄은 같은 주택형의 다른 면적이라 주택형을 늘리지 않고 첫 면적을 대표로 둔다.
     # 다음 쪽 첫 행의 빈 단지명은 앞 쪽 단지를 이어받고, 격자로 쪼개진 칸의 공용면적을 채운다.
     assert areas(result)[0] == ("26B", 26.4422, 15.2435) and areas(result)[3] == ("44A", 44.1269, 25.4384)
-    # 두 대상에 걸친 모집수 칸은 복제하지 않고 두 칸이 함께 쓰는 수량으로 남긴다.
-    assert readable(result.sheet)["quotas"][:2] == [
-        ("RESERVE", 136, ["36AB/신혼부부", "36AB1/청년"]), ("RESERVE", 39, ["26B/청년"])]
+    # 두 대상에 걸친 모집수 칸은 복제하지 않고 두 칸이 함께 쓰는 수량으로 남긴다. 예비자만 모집하는 표라 그 수는 모집수이기도 하다.
+    assert readable(result.sheet)["quotas"][:4] == [
+        ("RESERVE", 136, ["36AB/신혼부부", "36AB1/청년"]), ("WINNER", 136, ["36AB/신혼부부", "36AB1/청년"]),
+        ("WINNER", 39, ["26B/청년"]), ("RESERVE", 39, ["26B/청년"])]
     assert not {"housingTypes[3].exclusiveArea", "housingTypes[3].commonArea"} & result.unresolved()
     assert result.warnings == []
 
@@ -95,7 +96,8 @@ def test_a_target_cell_merged_down_over_several_types_gives_each_type_that_targe
     result = read(page)
 
     assert cells(result) == [("Alpha", "26A", "청년"), ("Alpha", "36A", "청년")]
-    assert readable(result.sheet)["quotas"] == [("RESERVE", 20, ["26A/청년"]), ("RESERVE", 12, ["36A/청년"])]
+    assert readable(result.sheet)["quotas"] == [("WINNER", 20, ["26A/청년"]), ("RESERVE", 20, ["26A/청년"]),
+                                                ("WINNER", 12, ["36A/청년"]), ("RESERVE", 12, ["36A/청년"])]
     assert result.unresolved() == set()
 
 def test_income_split_rent_rows_are_separate_targets_sharing_the_supply_count():
@@ -360,7 +362,7 @@ def test_subtotal_and_total_rows_are_not_supply_targets():
     result = read(quantity)
 
     assert cells(result) == [("Alpha", "26B", "청년"), ("Alpha", "36A", "고령자")]
-    assert readable(result.sheet)["quotas"] == [("RESERVE", 5, ["26B/청년"])]
+    assert readable(result.sheet)["quotas"] == [("WINNER", 5, ["26B/청년"]), ("RESERVE", 5, ["26B/청년"])]
 
 
 def test_cells_that_are_not_plain_numbers_are_unresolved_instead_of_dropped():
@@ -619,7 +621,8 @@ def test_code_read_sheet_goes_through_merge_and_review_on_the_same_cells():
                              0)
     sheet = supply.sheet.emit(tree["data"]["eligibility"])
 
-    assert readable(sheet)["quotas"] == [("RESERVE", 136, ["36AB/신혼부부", "36AB1/청년"]), ("RESERVE", 39, ["26B/청년"])]
+    assert readable(sheet)["quotas"] == [("RESERVE", 136, ["36AB/신혼부부", "36AB1/청년"]), ("WINNER", 136, ["36AB/신혼부부", "36AB1/청년"]),
+                                         ("WINNER", 39, ["26B/청년"]), ("RESERVE", 39, ["26B/청년"])]
     assert [item["name"] for item in sheet["housingTypes"]] == ["26B", "36AB", "36AB1"]
     labels = {item["key"]: item["label"] for item in sheet["targets"]}
     assert [labels[key] for key in tree["data"]["eligibility"]["targets"][0]["supplyTargetKeys"]] == ["청년"]
@@ -627,4 +630,4 @@ def test_code_read_sheet_goes_through_merge_and_review_on_the_same_cells():
     assert sheet["unresolvedFields"] == []
     assert [(item["path"], item["page"]) for item in sheet["evidence"]] == [
         (path, 4) for path in ("housingTypes[0]", "cells[0]", "housingTypes[1]", "cells[1]", "housingTypes[2]", "cells[2]",
-                               "quotas[1]", "quotas[0]")]
+                               "quotas[2]", "quotas[3]", "quotas[0]", "quotas[1]")]

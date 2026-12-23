@@ -51,6 +51,8 @@ _JOINED = (
     (re.compile(r"일반\s+공급"), "일반공급"),
     (re.compile(r"산업단지\s*근로자"), "산업단지근로자"),
 )
+# 주거약자용이 아닌 대상이라는 표기(주거약자용 外, 주거약자X)
+_NOT_VULNERABLE = re.compile(r"주거약자용?\s*(?:外|외|제외|[Xx×])(?![가-힣A-Za-z])")
 _BRACKETED = re.compile(r"\([^)]*\)|\[[^\]]*\]")
 _SEPARATOR = re.compile(r"[\s·ㆍ・․,/_]+")
 
@@ -62,6 +64,7 @@ def groups(label: object) -> list[str]:
     text = label
     for pattern, replacement in _JOINED:
         text = pattern.sub(replacement, text)
+    text = _NOT_VULNERABLE.sub(" ", text)
     found = {"HOUSING_VULNERABLE"} if "주거약자" in text else set()
     # 괄호 안은 같은 대상의 설명·구분이다(가군(생계·의료급여수급자 등), 청년(소득 없음), 고령자(주거약자용)).
     text = re.sub(r"주거약자용?", " ", _BRACKETED.sub(" ", text))
