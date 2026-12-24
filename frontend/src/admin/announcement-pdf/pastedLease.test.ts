@@ -71,5 +71,5 @@ it.each([
 })
 
 it('공고문이 쓰는 빼기표와 삼각형을 모두 감액으로 읽는다', () => {
-  for (const mark of ['-', '–', '−', '－', '△', '▲']) expect([mark, firstAmount(`${mark}16,000`)?.sign, firstAmount(`(${mark})16,000`)?.sign]).toEqual([mark, '-', '-'])
+  for (const mark of ['-', '–', '−', '－', '△', '▲', '▽', '▼']) expect([mark, firstAmount(`${mark}16,000`)?.sign, firstAmount(`(${mark})16,000`)?.sign]).toEqual([mark, '-', '-'])
 })

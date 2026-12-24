@@ -3430,6 +3430,10 @@ def test_amounts_of_another_housing_type_are_not_confirmed_by_the_cited_row():
     ("13,000,000 39,712,000", 39_712_000, None),
     ("13,000,000 39,712,000", 13_000_000, 13_000_000),
     ("13,000,000 감액 19,000,000", 19_000_000, None),
+    ("13,000,000 △19,000,000", 19_000_000, None),
+    # 한도액 칸에 감액 한도만 적었다. 숫자만 견주면 증액 한도로 확인돼 그대로 공개된다.
+    ("△ 19,000,000", 19_000_000, None),
+    ("감액 19,000,000", 19_000_000, None),
 ])
 def test_conversion_limit_written_beside_another_amount_is_kept_for_review(cell, answered, kept):
     selected = split_pages([["단지명", "주택형", "모집호수", "임대보증금(원)", "월임대료(원)", "전환가능 보증금 한도액(원)"],

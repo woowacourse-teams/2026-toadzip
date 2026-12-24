@@ -286,7 +286,7 @@ def test_a_decrease_line_alone_at_the_top_of_the_next_page_is_not_read_as_the_in
     assert first.rows[1].values["convertedDeposit"] == "5,000,000"
 
 
-@pytest.mark.parametrize("minus", ["-", "−", "–", "－", "(−)", "(–)", "(－)"])
+@pytest.mark.parametrize("minus", ["-", "−", "–", "－", "(−)", "(–)", "(－)", "△", "▲", "▽", "▼", "(△)", "감액", "(감액)"])
 def test_every_kind_of_minus_marks_the_decrease_limit(minus):
     table = tables.SupplyTable.of(4, 1, _damyang_rent(
         ["1구간", "8,545,000", "93,890", "+", minus, "8,545,000", "93,890"], [None, None, None, minus, "5,000,000", "3,545,000", "108,470"],
@@ -295,6 +295,25 @@ def test_every_kind_of_minus_marks_the_decrease_limit(minus):
 
     assert table.rows[4].values["convertedDeposit"] == "5,000,000"
     assert [table.rows[at].values.get("convertedDeposit") for at in (3, 5)] == [None, None]
+
+
+@pytest.mark.parametrize(("cell", "limit"), [
+    ("△ 19,000,000", None), ("▲19,000,000", None), ("▽19,000,000", None), ("▼19,000,000", None), ("(△)19,000,000", None),
+    ("-19,000,000", None), ("감액 19,000,000", None), ("감액 시 19,000,000", None), ("(감액) 19,000,000", None), ("19,000,000(감액)", None),
+    ("5,000,000 (감액 불가)", "5,000,000 (감액 불가)"), ("증액 5,000,000", "증액 5,000,000"), ("(+)5,000,000 △19,000,000", "5,000,000"),
+])
+def test_an_amount_marked_as_a_decrease_in_its_own_cell_is_not_the_increase_limit(cell, limit):
+    table = tables.SupplyTable.of(4, 1, [["주택형", "임대보증금", "월임대료", "전환가능 보증금 한도액"], ["59A", "20,000,000", "300,000", cell]], None, False)
+
+    assert table.rows[1].values.get("convertedDeposit") == limit
+
+
+def test_the_sign_column_can_write_increase_and_decrease_in_words():
+    table = tables.SupplyTable.of(4, 1, _damyang_rent(
+        ["1구간", "8,545,000", "93,890", "증액", "5,000,000", "13,545,000", "68,890"], [None, None, None, "감액", "4,000,000", "4,545,000", "105,550"],
+    ), None, False)
+
+    assert [row.values.get("convertedDeposit") for row in table.rows[2:]] == ["5,000,000", None]
 
 
 def test_a_dash_in_the_rent_column_of_the_jeonse_option_is_not_a_sign():

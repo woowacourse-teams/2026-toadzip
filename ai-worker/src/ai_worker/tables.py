@@ -97,12 +97,15 @@ _ADDRESS = re.compile(r"[가-힣](?:로|길|동)\s*\d")
 # 전환가능 보증금 한도액 칸은 증액(+)·감액(-) 한도를 한 칸에 함께 적거나("(+) 5,000,000 (-) 26,000,000") 위아래 줄로 나누고,
 # 부호를 왼쪽 칸에 따로 적기도 한다("(+)" | "27,000,000", 괄호 없이 "+" | "27,000,000"). 부호 표시는 "( ) , (- )"처럼 쪼개져 나오기도 한다.
 _SIGN_MARK = re.compile(r"\(\s*[+-]?\s*\)")
-# 공고문마다 빼기표 글자가 다르다(- – − －).
-MINUS = "-–−－"
+# 공고문마다 빼기표 글자가 다르다(- – − －). 감액을 세모로 적기도 한다.
+MINUS = "-–−－△▲▽▼"
 _PLAIN_SIGNS = str.maketrans({**dict.fromkeys(MINUS, "-"), "＋": "+"})
+# 금액이나 부호 칸에 글자로 적은 감액('감액 19,000,000', '19,000,000(감액)'). '감액 불가' 같은 설명은 부호가 아니다.
+_DECREASE_WORD = re.compile(r"감액(?=\D*\d)|(?<=\()감액(?=\))|^감액$")
+_DECREASE_AMOUNT = re.compile(r"\s*-\D*\d")
 _INCREASE_LIMIT = re.compile(r"\(\s*\+\s*\)\s*(\d[\d,]*)")
 # 전환 조건 줄의 칸: 부호와 금액뿐이다.
-_CONVERSION_CELL = re.compile(r"[\s\d,()+-]+")
+_CONVERSION_CELL = re.compile(rf"[{MINUS}\s\d,()+]+")
 # 쉼표가 줄바꿈 뒤로 밀린 금액("9000000\n, ,")도 금액 칸이다.
 _AMOUNT = re.compile(r"\d{1,3}(?:,\d{3})+|\d{4,}")
 # 오른쪽 하위 열까지 덮는 병합 머리글. 하위 열 이름만으로는 뜻이 모호하다(최소·최대 보증금, 계약면적·주거 아래 전용).
@@ -559,23 +562,27 @@ def increase_limit(rows: list[list[str | None]], row_index: int, columns: dict[s
     cell = _cell(rows[row_index], column)
     if cell is None:
         return None
-    cell = cell.translate(_PLAIN_SIGNS)
-    sign = (_cell(rows[row_index], column - 1) or "").strip().translate(_PLAIN_SIGNS) if column > 0 else ""
+    cell = _plain_signs(cell)
+    sign = _plain_signs((_cell(rows[row_index], column - 1) or "").strip()) if column > 0 else ""
     if sign in ("+", "-") and _is_sign_column(rows, column - 1, columns):
         sign = f"({sign})"
     if sign and _SIGN_MARK.fullmatch(sign):
         cell = f"{sign} {cell}"
     if not _SIGN_MARK.search(cell):
-        return cell
+        return "" if _DECREASE_AMOUNT.match(cell) else cell
     match = _INCREASE_LIMIT.search(cell)
     return match.group(1) if match else ""
+
+
+def _plain_signs(text: str) -> str:
+    return _DECREASE_WORD.sub("-", text.translate(_PLAIN_SIGNS))
 
 
 def _is_sign_column(rows: list[list[str | None]], column: int, columns: dict[str, int]) -> bool:
     """한도액 왼쪽 열이 한도의 부호만 적는 열인지. 괄호 없는 '-'는 값이 없다는 뜻일 수도 있어(월임대료 '-') 다른 역할이 있는 열은 아니다.
     '+'가 있으면 머리글이 무엇이든(구분·부호) 부호 열이다. 다음 쪽으로 이어진 표에는 '+'도 머리글도 없을 수 있어, '+'가 없으면 다른
     머리글이 없는지로 정한다."""
-    written = [_compact(cell) for row in rows if (cell := _cell(row, column))]
+    written = [_plain_signs(_compact(cell)).replace("증액", "+") for row in rows if (cell := _cell(row, column))]
     if column in columns.values():
         return False
     return "+" in written or not any(_HANGUL.search(text) and not CONVERSION_LIMIT_HEADER.search(text) for text in written)

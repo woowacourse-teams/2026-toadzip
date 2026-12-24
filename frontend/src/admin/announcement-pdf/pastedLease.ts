@@ -7,7 +7,7 @@ export const isRent = (won: number) => won >= leastRent && won <= mostRent
 /** 보증금이 이보다 적은 임대주택은 없다. 더 작게 적은 보증금은 천원이나 만원 단위다. */
 export const leastDeposit = 1_000_000
 /** 감액 금액 앞에 붙는 표시. 정규식 문자 모음 안에 넣어 쓴다. */
-export const decreaseMarks = '\\-–−－△▲'
+export const decreaseMarks = '\\-–−－△▲▽▼'
 type Amount = { value: number; sign: '+' | '-' | null; commas: boolean }
 
 const amountPattern = new RegExp(`([+${decreaseMarks}])\\s*\\)?\\s*(?=\\d)|(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)`, 'g')
