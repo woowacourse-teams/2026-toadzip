@@ -612,8 +612,11 @@ class CsvRegionCodeResolverTest {
 
         assertEquals("전북특별자치도 남원시 노송로 1255-9", resolver.withProvince("남원시 노송로 1255-9"));
         assertEquals("경기도 수원시 영통구 창룡대로 250", resolver.withProvince(" 수원시 영통구 창룡대로 250"));
-        // 여러 시도에 있는 이름, 광주광역시로도 읽히는 이름, 시도부터 적은 주소, 시·군·구로 시작하지 않는 주소는 그대로 둔다.
-        for (String address : List.of("중구 다산로 32", "강서구 마곡동 1", "고성군 고성읍 1", "광주시 경안로 1",
+        // 구 없이 적은 광주시는 경기도 광주시이고, 광주광역시를 줄여 적은 광주시는 구를 적는다.
+        assertEquals("경기도 광주시 광주역8로 14", resolver.withProvince("광주시 광주역8로 14"));
+        // 여러 시도에 있는 이름, 시도부터 적은 주소, 시·군·구로 시작하지 않는 주소는 그대로 둔다.
+        for (String address : List.of("중구 다산로 32", "강서구 마곡동 1", "고성군 고성읍 1", "광주시 광산구 신촌동 709-17",
+                "광주시 북구", "광주시", "광주 북구 첨단과기로 1", "광주광역시 북구 첨단과기로 1",
                 "서울 강남구 도곡로 242", "경상북도 경산시 봉황길 31", "부곡시장1길 38")) {
             assertEquals(address, resolver.withProvince(address));
         }

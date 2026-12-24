@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -39,6 +40,8 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
     private static final int CURRENT_REGION_CODE_INDEX = 1;
     /** "경기도 수원시 장안구 파장동"처럼 시도·시·일반구·동을 모두 적은 이름의 낱말 수. */
     private static final int LONGEST_NAME_WORDS = 4;
+    /** 광주광역시를 줄여 적은 '광주시 광산구 …'는 구가 이어진다. */
+    private static final Pattern GYEONGGI_GWANGJU = Pattern.compile("광주시\\s+(?!\\S+구(?:\\s|$)).+");
 
     private final Map<String, RegionSearchResult> canonicalRegions;
     private final Map<String, String> regionCodeAliases;
@@ -137,7 +140,7 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
 
     @Override
     public String withProvince(String address) {
-        if (address == null || RoadNumberAddress.province(address).isPresent()) {
+        if (address == null || startsWithProvince(address.strip())) {
             return address;
         }
         Set<String> provinces = provincesByDistrict.getOrDefault(firstWord(address.strip()), Set.of());
@@ -145,6 +148,11 @@ public final class CsvRegionCodeResolver implements RegionCodeResolver, RegionSe
             return address;
         }
         return provinces.iterator().next() + " " + address.strip();
+    }
+
+    /** 시도부터 적은 주소인지. 구 없이 적은 '광주시 경안로 1'은 광주광역시가 아니라 경기도 광주시다. */
+    private static boolean startsWithProvince(String address) {
+        return RoadNumberAddress.province(address).isPresent() && !GYEONGGI_GWANGJU.matcher(address).matches();
     }
 
     private static String firstWord(String value) {
