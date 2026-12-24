@@ -37,6 +37,10 @@ describe('검토표 되돌리기', () => {
     expect(result.current.value).toBe('처음')
     fireEvent.keyDown(document.body, { key: 'Z', metaKey: true, shiftKey: true })
     expect(result.current.value).toBe('하나')
+    // 붙여넣거나 공고문에서 눌러 여러 칸을 한 번에 채운 칸은 브라우저가 되돌리지 못한다.
+    field.dataset.filled = ''
+    fireEvent.keyDown(field, { key: 'z', metaKey: true })
+    expect(result.current.value).toBe('처음')
     field.remove()
   })
 

@@ -96,6 +96,8 @@ def _apply_conditions(sheet: SupplySheet, conditions, notice_evidence: list[dict
             continue
         own = entry.values.get("applicationCondition")
         notice_parts = [item["condition"].strip() for item in matched]
+        # 표의 행 근거는 표에 적힌 조건만 확인한다. 본문 조건을 합친 값의 근거로 남기지 않는다.
+        sheet.evidence[:] = [cite for cite in sheet.evidence if cite.owner is not entry or cite.field != "applicationCondition"]
         entry.values["applicationCondition"] = _joined_within_limit(list(dict.fromkeys(notice_parts)),
                                                                     own.strip() if _present(own) else None)
         source = quotes.get(f"applicationConditions[{conditions.index(matched[0])}]")

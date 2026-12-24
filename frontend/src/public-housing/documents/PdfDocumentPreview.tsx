@@ -15,9 +15,9 @@ const scopedViewerStyles = `@scope (.${styles.document}) { ${pdfViewerStyles.rep
 
 /**
  * 외부에서 근거 위치를 지정한다. nonce가 바뀔 때마다 해당 쪽으로 이동하고 query를 강조한다.
- * context가 있으면 같은 텍스트 줄에 그 표기가 있는 값만 강조하고, 찾지 못하면 아무것도 강조하지 않고 quote와 함께 알린다.
+ * context가 있으면 같은 텍스트 줄에 그 표기가 있는 값만 강조한다. 찾지 못하면 otherwise를 강조하고, 그것도 없으면 아무것도 강조하지 않고 quote와 함께 알린다.
  */
-export type PdfFocus = { readonly page: number; readonly query: string | readonly string[]; readonly nonce: number; readonly context?: readonly string[]; readonly quote?: string }
+export type PdfFocus = { readonly page: number; readonly query: string | readonly string[]; readonly nonce: number; readonly context?: readonly string[]; readonly otherwise?: string; readonly quote?: string }
 type PdfPreviewProps = { readonly url: string; readonly name: string; readonly telemetry?: DocumentPreviewTelemetry; readonly focus?: PdfFocus | null }
 
 export default function PdfDocumentPreview(props: PdfPreviewProps) {
@@ -34,16 +34,16 @@ function PdfPreview({ url, name, telemetry, focus }: PdfPreviewProps) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [scale, setScale] = useState('page-width')
-  const { page, firstVisiblePage, pages, ready, error, result, search, closeSearch, setScale: applyScale, goToPage, outline, activeOutlineId, navigateOutline } = usePdfViewer(url, containerRef, viewerRef, telemetry)
+  const { page, firstVisiblePage, pages, ready, error, result, search, closeSearch, setScale: applyScale, goToPage, showPage, outline, activeOutlineId, navigateOutline } = usePdfViewer(url, containerRef, viewerRef, telemetry)
   // 근거가 쪽 하단에 있으면 PDF.js가 더 넓게 보이는 다음 쪽만 현재 쪽으로 알려 준다.
   const pageLabel = focus?.page === firstVisiblePage && firstVisiblePage < page ? `${firstVisiblePage}–${page}` : page
 
   useEffect(() => {
     if (!ready || !focus) return
     // Keep keyboard focus in the review and highlight only on the evidence page.
-    goToPage(focus.page)
-    search(focus.query, false, false, focus.page, focus.context ?? null)
-  }, [ready, focus, goToPage, search])
+    if (focus.query.length) showPage(focus.page); else goToPage(focus.page)
+    search(focus.query, false, false, focus.page, focus.context ?? null, focus.otherwise ?? null)
+  }, [ready, focus, goToPage, showPage, search])
 
   const openSearch = useCallback(() => {
     telemetry?.action('search_open')

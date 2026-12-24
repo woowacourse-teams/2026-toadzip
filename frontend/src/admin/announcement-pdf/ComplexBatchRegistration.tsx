@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../design-system/components/Button'
+import type { JsonWorkspace } from '../announcement-json/api'
 import { createHousingComplex } from '../registration/api'
 import { lookupAddresses, type AddressCandidate } from './addressLookupApi'
 import { namesSeveralComplexes, registrationName } from './complexNames'
@@ -37,7 +38,7 @@ function placeOf(results: AddressCandidate[]): Found {
 const messageOf = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
 
 /** 등록된 단지가 없는 단지들을 공고문 주소로 한 번에 등록하고 잇는다. 주소가 분명하지 않은 단지는 남겨 하나씩 정하게 한다. */
-export function ComplexBatchRegistration({ review, keys, rentalType, agencyCode, onChange, onBusy }: { review: Review; keys: string[]; rentalType: string; agencyCode: string; onChange: (review: Review) => void
+export function ComplexBatchRegistration({ review, workspace, keys, rentalType, agencyCode, onChange, onBusy }: { review: Review; workspace: JsonWorkspace; keys: string[]; rentalType: string; agencyCode: string; onChange: (review: Review) => void
   /** 등록하는 동안 단지 정하기의 다른 조작을 막는다. */
   onBusy: (busy: boolean) => void }) {
   const [found, setFound] = useState<Record<string, Found>>({}), [skipped, setSkipped] = useState<Record<string, boolean>>({})
@@ -84,7 +85,7 @@ export function ComplexBatchRegistration({ review, keys, rentalType, agencyCode,
       // 등록은 되돌릴 수 없으므로 한 곳을 등록할 때마다 바로 잇는다. 뒤에서 실패해도 등록한 단지가 이어지지 않은 채 남지 않는다.
       // 화면을 떠났으면 그 사이 고친 값을 옛 검토로 덮지 않게 잇지 않는다. 다시 찾으면 등록한 단지가 같은 주소의 단지로 나온다.
       if (signal.aborted) return
-      const next = applyComplexLink(latest.current.review, target.key, { id: created.housingComplexId, name: created.name, created: true, pnu: place.pnu, housingTypes: [] })
+      const next = applyComplexLink(latest.current.review, workspace, target.key, { id: created.housingComplexId, name: created.name, created: true, pnu: place.pnu, housingTypes: [] })
       latest.current.onChange(next)
       latest.current = { ...latest.current, review: next }
     } catch (cause) { record(target.key, { place: null, reason: messageOf(cause, '등록하지 못함') }) }

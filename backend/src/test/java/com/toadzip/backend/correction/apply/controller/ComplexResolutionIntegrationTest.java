@@ -56,6 +56,20 @@ class ComplexResolutionIntegrationTest {
     }
 
     @Test
+    void 같은_도의_다른_시에_있는_같은_도로명과_건물번호의_단지에는_잇지_않는다() throws Exception {
+        // 도로명은 시·군 안에서만 고유하다. 안산시 중앙로 100의 단지를 수원시 중앙로 100의 단지로 보면 안 된다.
+        Candidate candidate = fixture.candidateAt("경기도 안산시 단원구 " + fixture.uniqueRoad() + " 100");
+        String sameRoad = candidate.address().replace("안산시 단원구", "수원시 팔달구");
+
+        for (String written : List.of(sameRoad, sameRoad.replace("경기도 ", ""))) {
+            resolution(candidate, written).andExpect(jsonPath("$.data.complexes[0].outcome").value("NEW"));
+        }
+        for (String written : List.of(candidate.address(), candidate.address().replace(" 단원구", ""))) {
+            resolution(candidate, written).andExpect(jsonPath("$.data.complexes[0].outcome").value("LINKED"));
+        }
+    }
+
+    @Test
     void 준비_단지_주소가_지번이어도_트랜잭션을_열기_전에_주소_검색으로_필지를_찾아_그_필지의_단지를_잇는다() throws Exception {
         Candidate candidate = fixture.candidate();
         agencyComplexes.saveAndFlush(AgencyComplex.observe(candidate.notice(), "기관 단지명", LOT, null));

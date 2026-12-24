@@ -1,6 +1,7 @@
 import type { QuotaKind } from '../supply/supplySheet'
-import { countGroups, groupCount, groupsOf, regroup, regroupedCells, setGroupInput, type CountGroup } from './countGroups'
-import { chooseCellValue, editCell, isTypeCountQuota, keptTypeCount, labelOf, moneyMates, pendingCell, savedValue, shownTarget, typeCountFromGroups, sheetValue, shownMoney, targetCell, type Cell, type Review, type ValueMode } from './review'
+import { groupsOfLabel, sameGroups } from '../supply/targetGroups'
+import { countGroups, groupCount, groupsOf, nextGroupId, regroup, regroupedCells, setGroupInput, type CountGroup } from './countGroups'
+import { chooseCellValue, editCell, isTypeCountQuota, keptTypeCount, labelOf, moneyMates, pendingCell, pendingShared, regroupedOwnCount, savedValue, shownTarget, typeCountFromGroups, sheetValue, shownMoney, targetCell, type Cell, type Review, type ValueMode } from './review'
 export { moneyMates, targetCell }
 
 /**
@@ -140,6 +141,46 @@ export function regroupCells(review: Review, group: CountGroup, cells: number[],
 /** 수가 없는 칸에 그 칸만의 수를 적는다. */
 export function setOwnCount(review: Review, cell: number, kind: QuotaKind, input: string): Review { return updateTargetCells(review, [cell], countField(kind), item => editCell(item, input)) }
 
+/** 칸의 수와 그 수를 함께 쓰는 칸들 */
+function countAt(review: Review, groups: CountGroup[], kind: QuotaKind, cell: number) {
+  const { own } = groupsOf(groups, cell), item = targetCell(review, cell, countField(kind))
+  return own ? { members: own.members, ...groupNumber(review, own, groups) } : { members: [cell], text: regroupedOwnCount(review, cell, countField(kind)) ? '' : cellText(item), cell: item ?? null }
+}
+/**
+ * 예비 수가 모집수를 되풀이하는지: 예비 수가 있는 칸마다 같은 칸들이 같은 모집수를 쓰고, 예비 수에 답할 확인이 없다.
+ * 예비입주자만 모집하는 공고는 예비자 수가 곧 모집수라 이때 두 열이 같은 말을 한다. 예비 수가 빈 칸도 서버가 모집수를 예비자 수로 쓴다.
+ */
+export function reserveRepeatsWinner(review: Review): boolean {
+  const winners = tableGroups(review, 'WINNER'), reserves = tableGroups(review, 'RESERVE'), { cells, quotas } = review.extraction.sheet
+  return !review.shared.some(entry => quotas[entry.quota].kind === 'RESERVE' && pendingShared(review, entry))
+    && reserves.every(group => group.members.some(cell => groupsOf(reserves, cell).own === group))
+    && cells.every((_, cell) => {
+      if (!shownTarget(review, { cell })) return true
+      const reserve = countAt(review, reserves, 'RESERVE', cell), winner = countAt(review, winners, 'WINNER', cell)
+      if (reserve.cell && pendingCell(reserve.cell)) return false
+      return reserve.text === '' && reserve.members.length === 1 || reserve.text === winner.text && reserve.members.length === winner.members.length && reserve.members.every(member => winner.members.includes(member))
+    })
+}
+/** 예비 열을 접어 둔 공고에서 모집수를 고칠 때 그 수를 쓰는 칸들(members)의 예비 수도 같은 수로 고친다. 여러 칸이 함께 쓰는 모집수인데 같은 칸들의 예비 묶음이 없으면 한 칸에만 적게 되므로 그대로 둔다. */
+export function repeatInReserve(review: Review, members: number[], input: string): Review {
+  const reserves = tableGroups(review, 'RESERVE')
+  const same = reserves.find(group => group.members.length === members.length && members.every(cell => group.members.includes(cell)))
+  if (same) return setGroupNumber(review, same, input)
+  return members.length > 1 || groupsOf(reserves, members[0]).own ? review : setOwnCount(review, members[0], 'RESERVE', input)
+}
+/** 예비 열을 접어 둔 공고에서 모집 대상을 묶거나 풀 때 예비도 같은 칸들로 묶거나 푼다. 그대로 두면 예비가 모집과 달라져 열이 다시 나타나고 같은 일을 한 번 더 해야 한다. */
+export function regroupWithReserve(review: Review, group: CountGroup, cells: number[], on: boolean): Review {
+  const same = tableGroups(review, 'RESERVE').find(reserve => reserve.members.length === group.members.length && group.members.every(cell => reserve.members.includes(cell)))
+  const edit = { id: nextGroupId(review.regrouped), kind: 'RESERVE' as const, quota: null, members: group.members, input: '' }
+  const ready = same ? review : { ...review, regrouped: [...(review.regrouped ?? []), edit] }
+  const next = regroupCells(regroupCells(ready, group, cells, on), same ?? { ...edit, edit }, cells, on), winners = tableGroups(next, 'WINNER')
+  // 묶음을 바꾸면 모집수가 공고문에서 읽은 수로 돌아가기도 하므로, 예비 수는 바뀐 모집수를 보고 맞춘다.
+  return [...new Set([...group.members, ...cells])].reduce((result, cell) => {
+    const winner = countAt(result, winners, 'WINNER', cell)
+    return countAt(result, tableGroups(result, 'RESERVE'), 'RESERVE', cell).text === winner.text ? result : repeatInReserve(result, winner.members, winner.text)
+  }, next)
+}
+
 /** 금액을 고친다. 금액은 공급대상마다 따로 보므로 그 칸만 바뀐다(저장할 때 금액이 갈라지면 임대조건을 나눈다). */
 export function setMoney(review: Review, cell: number, field: string, input: string): Review { return updateTargetCells(review, [cell], field, item => editCell(item, input)) }
 /**
@@ -168,6 +209,16 @@ export function targetUses(review: Review, cell: number) {
 }
 /** 공급대상 이름 칸 */
 export function nameCell(review: Review, cell: number) { return labelOf(review, cell)?.cells.find(item => item.field === 'label') }
+/**
+ * 공급대상 이름을 before에서 고친 뒤 분류를 새 이름에 맞춘다(분류를 정할 수 없는 이름이면 비운다). 분류가 비었거나 고치기 전 이름대로일 때만 바꿔
+ * 관리자가 따로 고른 분류는 남긴다. 확인하지 못해 비워 둔 이름이면 추출이 그 이름으로 읽고 분류를 정했으므로 읽은 이름과 견준다.
+ */
+export function followName(review: Review, cell: number, before: string): Review {
+  const entry = labelOf(review, cell), item = nameCell(review, cell), name = labelText(item), groups = groupsOfLabel(name)
+  const known = before || String(item?.extracted.value ?? '')
+  if (!entry || name === before || sameGroups(groups, entry.groups) || entry.groups.length > 0 && !sameGroups(entry.groups, groupsOfLabel(known))) return review
+  return { ...review, labels: review.labels.map(item => item === entry ? { ...item, groups, groupsEdited: true } : item) }
+}
 
 /** 주택형들의 수 합. 묶음은 한 번씩 더하고, 묶음에 들지 않은 칸은 그 칸만의 수를 더한다. 모르는 수가 있으면 null이다. */
 export function countTotal(review: Review, rows: number[], kind: QuotaKind): number | null {

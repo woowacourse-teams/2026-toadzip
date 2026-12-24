@@ -42,6 +42,8 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
   const key = askComplex && !used.has(values.complex.trim()) ? values.complex.trim() : ''
   const lookup = useAddedComplex(review, workspace, key, rentalType)
   const busy = lookup.creating || lookup.linking
+  // 등록된 단지를 찾는 동안 더하면 연결 없이 더해져, 이미 있는 단지를 새로 등록하는 칸이 열린다.
+  const searching = key !== '' && lookup.results === undefined
   // 고를 수 있는 단지 주택타입: 새 단지는 연결한 단지의 주택타입, 단지 표에서는 그 단지를 정한 주택형의 후보다.
   const complexAt = askComplex ? -1 : review.rows.findIndex((_, at) => complexKey(review.extraction.sheet.housingTypes[at].complexName) === complexKey(complexName ?? null))
   const complexId = complexAt < 0 ? null : complexFor(review, complexAt).housingComplexId
@@ -107,7 +109,7 @@ export function AddHousingTypeForm({ review, workspace, housing, complexName, re
       onName={targetName => setValues(current => ({ ...current, targetName }))} />}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <div className={styles.actions}>
-      <Button data-design-system className={styles.secondaryButton} disabled={busy || Boolean(lookup.registered && !lookup.link)} onClick={submit}>{picked.length || chosenTypes.length > 1 ? `주택형 ${picked.length || chosenTypes.length}개 추가` : askComplex ? '단지 추가' : '주택형 추가'}</Button>
+      <Button data-design-system className={styles.secondaryButton} disabled={busy || searching || Boolean(lookup.registered && !lookup.link)} onClick={submit}>{picked.length || chosenTypes.length > 1 ? `주택형 ${picked.length || chosenTypes.length}개 추가` : askComplex ? '단지 추가' : '주택형 추가'}</Button>
       <Button data-design-system className={styles.quietButton} disabled={lookup.creating} onClick={onCancel}>취소</Button>
     </div>
     <p className={styles.hint}>{picked.length ? '고른 주택형은 지금 공급대상·모집 수·금액을 그대로 가져옵니다. ' : chosenTypes.length ? '고른 단지 주택타입에 이어 저장합니다. ' : ''}{askComplex && !lookup.link ? '연결하지 않고 추가하면 단지 정하기에서 등록 단지를 골라야 합니다. ' : ''}{picked.length ? '바뀐 값은 더한 뒤 표에서 고칩니다.' : '모집·예비 수와 금액은 더한 뒤 표에서 적습니다.'}</p>

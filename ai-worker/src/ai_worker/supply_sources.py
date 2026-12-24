@@ -13,12 +13,16 @@ from typing import Protocol
 
 from ai_worker import checks, jev, pages, stage_prompts, supply_answer, supply_grouping
 from ai_worker.claude import Reply
-from ai_worker.supply_assembly import assemble
-from ai_worker.supply_sheet import SupplySheet
+from ai_worker.extraction import PermanentError, TransientError
+from ai_worker.source_check import count_cell
+from ai_worker.supply_assembly import Draft, assemble
+from ai_worker.supply_sheet import AMOUNT_FIELDS, SupplySheet
 
 log = logging.getLogger(__name__)
 # 처리 과정 안내다. 공개 판정(publication)은 이 경고를 결과의 결함으로 보지 않는다.
 AMBIGUOUS_TABLE_NOTE = "공급 표인지 판단이 불확실한 표를 공급·본문 단계 양쪽에 전달했습니다."
+# 공급 단계를 다시 부르려면 모델 마감까지 이만큼은 남아야 한다(주택형·소득 구간이 많은 공고의 공급 단계 한 번이 2분 안팎).
+RETRY_MIN_TIME = 150
 
 
 class Model(Protocol):
@@ -63,16 +67,49 @@ class ModelSupply:
 
     def __init__(self, model: Model, selected: pages.PromptPages, deadline: float, pool: Executor):
         self._selected = selected
-        self._future = pool.submit(model.chat, stage_prompts.supply_prompt(selected), deadline)
+        self._future = pool.submit(self._replies, model, deadline)
+
+    def _replies(self, model: Model, deadline: float) -> list[Reply]:
+        """공급 단계 응답. 모델은 같은 입력에도 가끔 임대조건을 통째로 빠뜨린다(대구 통합공공임대 12번 중 3번). 금액표가 있는데 조립한
+        결과에 금액이 하나도 없으면 한 번 다시 부르고, 쓸 응답을 마지막에 둔다. 두 번째 응답에도 금액이 없거나 그 호출이 실패하면 첫
+        응답을 쓴다."""
+        prompt = stage_prompts.supply_prompt(self._selected)
+        first = model.chat(prompt, deadline)
+        if not self._tables_have_amounts() or self._reads_amounts(first) is not False \
+                or deadline - time.monotonic() < RETRY_MIN_TIME:
+            return [first]
+        log.info("공급 단계 결과에 금액이 없어 한 번 다시 부릅니다.")
+        try:
+            second = model.chat(prompt, deadline)
+        except (PermanentError, TransientError) as error:
+            log.warning("다시 부른 공급 단계가 실패해 첫 응답을 씁니다. %s", error.message)
+            return [first]
+        return [first, second] if self._reads_amounts(second) else [second, first]
+
+    def _tables_have_amounts(self) -> bool:
+        return any(count_cell(cells.get(name)) for table in self._selected.supply_tables if not table.ambiguous
+                   for row in table.rows for cells in (row.values, *row.target_values.values()) for name in AMOUNT_FIELDS)
+
+    def _reads_amounts(self, reply: Reply) -> bool | None:
+        """조립한 결과에 금액이 있는지. 읽을 수 없는 응답이면 None이다."""
+        try:
+            _, sheet, _ = assemble(self._draft(reply)[0], self._selected)
+        except PermanentError:
+            return None
+        return any(entry.values.get(name) is not None for unit in sheet.units for entry in unit.entries for name in AMOUNT_FIELDS)
+
+    @staticmethod
+    def _draft(reply: Reply) -> tuple[Draft, list[str]]:
+        return supply_answer.draft(checks.first_json_object(reply.content, {"housingTypes": list}))
 
     def wait(self) -> None:
         """호출 오류(일시 오류 포함)를 응답 형식 오류보다 먼저, 본문 단계 호출 오류보다도 먼저 알린다."""
         self._future.result()
 
     def read(self) -> Supply:
-        reply = self._future.result()
+        replies = self._future.result()
         # 모델은 공고문 표의 칸 단위(공급표 모양)로 답한다. 조립·검산은 코드 경로와 같은 짧은 공급행 목록을 읽는다.
-        draft, warnings = supply_answer.draft(checks.first_json_object(reply.content, {"housingTypes": list}))
+        draft, warnings = self._draft(replies[-1])
         selected = self._selected
         # 코드가 공급표를 읽으면 공급 단계 호출이 없어 이 두 안내는 사실이 아니므로 모델 경로에만 둔다.
         if selected.table_structure_fallback:
@@ -80,7 +117,7 @@ class ModelSupply:
         if selected.ambiguous_supply_tables:
             warnings.append(AMBIGUOUS_TABLE_NOTE)
         tree, sheet, source_warnings = assemble(draft, selected)
-        return Supply(tree, sheet, [*warnings, *source_warnings], [reply.usage], "model")
+        return Supply(tree, sheet, [*warnings, *source_warnings], [reply.usage for reply in replies], "model")
 
 
 class SupplyPlan:

@@ -212,8 +212,8 @@ function summedArea(exclusive: number | null, common: number | null) {
   return Number((exclusive + common).toFixed(digits))
 }
 
-/** 모델 실수를 잡는 검산. 다르면 검토 화면에 확인할 내용으로 보여 준다. */
-export function supplyChecks(housingTypes: SheetSourceType[], complexes: ExtractedComplex[]) {
+/** 모델 실수를 잡는 검산. 다르면 검토 화면에 확인할 내용으로 보여 준다. listsPart면 공급표가 단지의 일부 주택형만 적는 공고라 건설호수 합계가 전체보다 적은 것은 알리지 않는다. */
+export function supplyChecks(housingTypes: SheetSourceType[], complexes: ExtractedComplex[], listsPart = false) {
   const result: { type: SheetSourceType; field: string; message: string }[] = []
   const constructed = (type: SheetSourceType) => type.constructedHouseholdCount
   for (const complex of complexes) {
@@ -221,7 +221,7 @@ export function supplyChecks(housingTypes: SheetSourceType[], complexes: Extract
     const counts = types.map(constructed)
     if (complex.totalHouseholdCount === null || !types.length || counts.some(value => value === null)) continue
     const sum = counts.reduce((total, value) => total! + value!, 0)!
-    if (sum !== complex.totalHouseholdCount) result.push({ type: types[0], field: 'name', message: `${complex.name}: 공급 표 건설호수 합계 ${sum}세대가 단지 전체 세대수 ${complex.totalHouseholdCount}세대와 다릅니다. 공급 표에 없는 주택형이 있는지 확인하세요.` })
+    if (listsPart ? sum > complex.totalHouseholdCount : sum !== complex.totalHouseholdCount) result.push({ type: types[0], field: 'name', message: `${complex.name}: 공급 표 건설호수 합계 ${sum}세대가 단지 전체 세대수 ${complex.totalHouseholdCount}세대와 다릅니다. 공급 표에 없는 주택형이 있는지 확인하세요.` })
   }
   for (const type of housingTypes) {
     if (type.complexNameAbove) result.push({ type, field: 'name', message: `${type.complexName}: 공고문 표의 이 줄에 단지명이 없어 윗줄의 단지로 봤습니다. 공고문과 대조하세요.` })
@@ -302,6 +302,15 @@ export function evidenceContext(extraction: Pick<Extraction, 'sheet'>, path: str
   if (!type) return []
   return [...new Set([...type.name?.split('·') ?? [], ...type.houseTypes.flatMap(house => house.name?.split('·') ?? []),
     type.exclusiveArea !== null ? String(type.exclusiveArea) : null].filter((item): item is string => Boolean(item?.trim())))]
+}
+
+/**
+ * 세 자리 이하 수(모집수)의 자리를 정해 줄 같은 줄의 금액. 짧은 수는 쪽 곳곳에 있어 인용문의 금액과 나란히 적힌 것만 그 칸의 수로 본다.
+ * 인용문에 그 수가 없으면 빈 배열이다.
+ */
+export function amountsBeside(quote: string, value: unknown): string[] {
+  if (value === null || !/^\d{1,3}$/.test(String(value)) || !quote.split(/\s+/).includes(String(value))) return []
+  return [...new Set(quote.match(/\d{1,3}(?:,\d{3})+/g))]
 }
 
 /** 같은 경로 → 가까운 상위 경로 → 첫 하위 경로 순으로 근거를 찾는다. */

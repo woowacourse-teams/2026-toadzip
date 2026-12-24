@@ -25,7 +25,7 @@ const matchingTypes = vi.hoisted(() => ({ getMatchingHousingTypes: vi.fn() }))
 vi.mock('../ingest/supplyMatchingApi', () => matchingTypes)
 const attachment = vi.hoisted(() => vi.fn(async () => new Blob()))
 vi.mock('../../housing/announcementAttachments', () => ({ loadAnnouncementAttachment: attachment, attachmentErrorMessage: () => 'PDF 열기 실패' }))
-vi.mock('../../public-housing/documents/PdfDocumentPreview', () => ({ default: ({ focus }: { focus: { page: number; query: string | string[] } | null }) => <p>PDF {focus?.page ?? 1}쪽 · 강조 {(Array.isArray(focus?.query) ? focus.query.join(' | ') : focus?.query) || '없음'}</p> }))
+vi.mock('../../public-housing/documents/PdfDocumentPreview', () => ({ default: ({ focus }: { focus: { page: number; query: string | string[]; nonce: number } | null }) => <p data-nonce={focus?.nonce}>PDF {focus?.page ?? 1}쪽 · 강조 {(Array.isArray(focus?.query) ? focus.query.join(' | ') : focus?.query) || '없음'}</p> }))
 const management = vi.hoisted(() => ({ requestManagementApi: vi.fn() }))
 vi.mock('../management/api', async original => ({ ...await original<typeof import('../management/api')>(), ...management,
   getManagementPage: async () => ({ items: [{ id: 7, name: '검색 단지', subtitle: '주소 확인' }] }),
@@ -1097,6 +1097,32 @@ it('확인 필요 필터에서 다음 확인할 칸은 확인할 칸을 차례�
   expect(at()).toBe('target:0:1')
   expect(next()).toBe('target:0:2')
   expect(document.activeElement).toHaveAttribute('data-pending')
+})
+
+it('보증금 칸을 고른 채 공고문의 금액을 누르면 그 칸에 넣고, 보던 공고문 자리를 옮기지 않는다', async () => {
+  await open()
+  // 칸을 고르면 검토표에 hidden이 붙는다. 넓은 화면은 CSS가 두 영역을 함께 보이므로, 칸의 자리를 보이는 곳으로 정해 넓은 화면을 흉내 낸다.
+  const deposit = () => screen.getAllByRole<HTMLInputElement>('textbox', { name: / 보증금$/, hidden: true })[0]
+  act(() => deposit().focus())
+  const shown = await screen.findByText('PDF 5쪽 · 강조 4,076,000'), moved = shown.getAttribute('data-nonce')
+  // 실제 PDF 글자 층은 이 시험에서 그리지 않아 공고문 창에 직접 넣는다. 금액 하나만 있어 자리는 모두 같다.
+  const pane = document.querySelector<HTMLElement>('[data-pane=pdf]')!, layer = document.createElement('div')
+  layer.className = 'textLayer'; layer.tabIndex = 0
+  layer.innerHTML = '<span>임대보증금(천원)</span><span>12,920</span>'
+  pane.append(layer)
+  const box = { left: 0, right: 30, top: 0, bottom: 10, height: 10 } as DOMRect, nowhere = { ...box, top: 500, bottom: 510 } as DOMRect
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return this === layer.lastElementChild ? box : nowhere })
+  Range.prototype.getBoundingClientRect = () => box
+  try {
+    // 누르면 초점이 먼저 공고문으로 옮겨 간다.
+    act(() => layer.focus())
+    expect(deposit()).not.toHaveFocus()
+    fireEvent.click(layer.lastElementChild!, { clientX: 5, clientY: 5 })
+  } finally { Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect') }
+
+  expect(deposit()).toHaveValue('12,920,000')
+  expect(deposit()).toHaveFocus()
+  expect(screen.getByText('PDF 5쪽 · 강조 4,076,000')).toHaveAttribute('data-nonce', moved)
 })
 
 it('표의 칸에 포커스하면 PDF가 그 칸의 근거 쪽으로 옮겨 강조한다', async () => {

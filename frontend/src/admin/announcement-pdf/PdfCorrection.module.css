@@ -419,21 +419,23 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .page .stComplex > header h3 { margin:0; font-size:var(--admin-text-body); }
 .page .stComplex > header p { margin:0; color:var(--ds-color-label); font-size:var(--admin-text-meta); }
 /* 표가 최소 폭보다 좁아질 때만 가로로 스크롤한다. 스크롤 상자는 창을 잘라 내므로 그때는 열린 창이 들어갈 자리를 아래에 둔다. */
-@container (max-width:679px) { .stScroll { overflow-x:auto; } .stScroll .st thead th { position:static; } .stScroll:has(.stPop, .stDetail) { padding-bottom:var(--pop-room); } }
-@container (max-width:775px) { .stScroll[data-reserve] { overflow-x:auto; } .stScroll[data-reserve] .st thead th { position:static; } .stScroll[data-reserve]:has(.stPop, .stDetail) { padding-bottom:var(--pop-room); } }
-@container (max-width:787px) { .stScroll[data-converted] { overflow-x:auto; } .stScroll[data-converted] .st thead th { position:static; } .stScroll[data-converted]:has(.stPop, .stDetail) { padding-bottom:var(--pop-room); } }
-@container (max-width:883px) { .stScroll[data-reserve][data-converted] { overflow-x:auto; } .stScroll[data-reserve][data-converted] .st thead th { position:static; } .stScroll[data-reserve][data-converted]:has(.stPop, .stDetail) { padding-bottom:var(--pop-room); } }
+@container (max-width:654px) { .stScroll { overflow-x:auto; } .stScroll .st thead th { position:static; } .stScroll:has(.stPop, .stDetail) { padding-bottom:var(--pop-room); } }
+@container (max-width:750px) { .stScroll[data-reserve] { overflow-x:auto; } .stScroll[data-reserve] .st thead th { position:static; } .stScroll[data-reserve]:has(.stPop, .stDetail) { padding-bottom:var(--pop-room); } }
+@container (max-width:759px) { .stScroll[data-converted] { overflow-x:auto; } .stScroll[data-converted] .st thead th { position:static; } .stScroll[data-converted]:has(.stPop, .stDetail) { padding-bottom:var(--pop-room); } }
+@container (max-width:855px) { .stScroll[data-reserve][data-converted] { overflow-x:auto; } .stScroll[data-reserve][data-converted] .st thead th { position:static; } .stScroll[data-reserve][data-converted]:has(.stPop, .stDetail) { padding-bottom:var(--pop-room); } }
 /* 창 크기만큼만 비운다. 작은 관리 메뉴까지 크게 비우면 아래 단지가 화면 밖으로 밀린다. */
 .stScroll { --pop-room:440px; }
 .stScroll:has(.stDetail) { --pop-room:max(440px, calc(var(--type-height) + 4px)); }
 .stScroll:has(.stPop[data-menu]) { --pop-room:160px; }
-.st { --st-counts:1; --st-moneys:2; --st-min:calc(368px + 96px * var(--st-counts) + 108px * var(--st-moneys)); width:100%; min-width:var(--st-min); border-collapse:collapse; table-layout:fixed; font-size:var(--admin-text-meta); font-variant-numeric:tabular-nums; }
+.st { --st-counts:1; --st-money:195px; --st-min:calc(364px + 96px * var(--st-counts) + var(--st-money)); width:100%; min-width:var(--st-min); border-collapse:collapse; table-layout:fixed; font-size:var(--admin-text-meta); font-variant-numeric:tabular-nums; }
 .stScroll[data-reserve] .st { --st-counts:2; }
-.stScroll[data-converted] .st { --st-moneys:3; }
-.stColType { width:176px; }
-.stColManage { width:48px; }
+.stScroll[data-converted] .st { --st-money:300px; }
+.stColType { width:180px; }
+.stColManage { width:40px; }
 .stColCount { width:96px; }
-.stColMoney { width:108px; }
+/* 아홉 자리 금액(100,000,000)이 잘리지 않는 폭이다. */
+.stColMoney { width:105px; }
+.stColRent { width:90px; }
 /* 표가 길어도 어느 열인지 보이게 열 머리를 고정 막대 아래에 붙인다. 가로로 스크롤하는 좁은 폭에서는 붙지 않는다. */
 /* 가로로 스크롤하는 폭에서는 스크롤 상자 기준으로 붙어 표 가운데에 뜨므로 위 container query에서 붙이지 않는다. */
 .st thead th { position:sticky; top:var(--review-top-height, 0px); z-index:3; padding:var(--ds-space-2); border-bottom:1px solid var(--ds-color-table-line, var(--ds-color-divider)); background:var(--ds-color-table-heading, var(--ds-color-surface-subtle)); color:var(--ds-color-label); font-size:var(--admin-text-label); font-weight:var(--admin-weight-medium); text-align:right; }
@@ -450,10 +452,9 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .stType small { display:block; color:var(--ds-color-label); font-size:var(--admin-text-label); line-height:1.6; word-break:keep-all; }
 .stType .stAlert { color:var(--ds-color-status-upcoming); }
 .stType small > span { white-space:nowrap; }
-/* 연결 주택타입은 좁은 주택형 열에 맞춰 한 줄로 두고, 긴 이름은 말줄임한다. 펼친 목록에는 전체 이름이 보인다. */
-.page .stLinkType { display:flex; flex-flow:row wrap; align-items:center; gap:var(--ds-space-1); margin-top:var(--ds-space-1); color:var(--ds-color-label); font-size:var(--admin-text-label); }
-.page .stLinkType > span { flex:none; }
-.page .stLinkType select { flex:1 1 0; min-width:0; min-height:var(--admin-control-height-sm); padding-block:0; font-size:inherit; text-overflow:ellipsis; }
+/* 연결 주택타입은 이름과 전용면적이 보이게 주택형 열을 다 쓰고, 더 긴 이름은 말줄임한다. 펼친 목록에는 전체 이름이 보인다. */
+.page .stLinkType { display:grid; gap:var(--ds-space-1); margin-top:var(--ds-space-1); color:var(--ds-color-label); font-size:var(--admin-text-label); }
+.page .stLinkType select { width:100%; min-width:0; min-height:var(--admin-control-height-sm); padding:0 28px 0 var(--ds-space-2); font-size:inherit; text-overflow:ellipsis; }
 .page .stType small .stTextButton { min-height:0; font-size:inherit; }
 .stTarget:not(:hover, :focus-within) .stChips[data-same-name] { visibility:hidden; }
 .stQuote { padding:var(--ds-space-2); border-radius:var(--admin-radius-control); background:var(--ds-color-surface-subtle); font-size:var(--admin-text-label); line-height:1.6; }
@@ -490,6 +491,10 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .page .st input:not([type=checkbox]):focus { background:var(--ds-color-surface); }
 .page .st input[aria-invalid=true] { border-color:var(--ds-color-deadline); }
 .page .st input:not([type=checkbox]):focus-visible { border-color:var(--ds-color-action); outline-offset:0; }
+/* 공고문을 누르러 가 초점이 떠난 동안에도 누른 수가 들어갈 칸을 보인다. */
+.page .st input[data-picking] { border-color:var(--ds-color-action); background:var(--ds-color-surface); outline:2px solid var(--ds-color-action); outline-offset:0; }
+.pdfPane [data-pdf-number] :is(span) { cursor:pointer; }
+::highlight(pdf-number) { background-color:color-mix(in srgb, var(--ds-color-action) 30%, transparent); }
 /* 확인할 것은 작은 버튼이 아니라 그 칸 전체를 주황으로 칠해 표를 훑을 때 바로 보이게 한다. 칸 안에 열린 창의 값은 세지 않는다. */
 .st tbody :is(td,th):has([data-pending]:not(:is(.stPop, .stNote, .stDetail) *)) { background:var(--ds-color-status-upcoming-surface); box-shadow:inset 3px 0 0 var(--ds-color-status-upcoming); }
 .page .st :is(input,textarea)[data-pending] { border-color:var(--ds-color-status-upcoming); }
@@ -519,7 +524,7 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .stPop, .stNote, .stDetail { position:absolute; z-index:4; box-sizing:border-box; border:1px solid var(--ds-color-border-base); border-radius:var(--admin-radius-control); background:var(--ds-color-surface); box-shadow:var(--admin-shadow-overlay); text-align:left; font-weight:400; }
 .stPop { top:calc(100% + 2px); left:0; display:grid; gap:var(--ds-space-2); width:min(360px, calc(100cqw - 150px)); padding:var(--ds-space-3); }
 /* 수 열 왼쪽(주택형·공급대상 열 위)에 연다. 폭은 그 두 열을 넘지 않게 해 표 밖으로 나가지 않는다. */
-.stPop[data-side=left] { top:0; left:auto; right:calc(100% + 4px); width:min(400px, calc(max(100cqw, var(--st-min)) - 96px * var(--st-counts) - 108px * var(--st-moneys) - 56px)); }
+.stPop[data-side=left] { top:0; left:auto; right:calc(100% + 4px); width:min(400px, calc(max(100cqw, var(--st-min)) - 96px * var(--st-counts) - var(--st-money) - 48px)); }
 .stPop > header, .typeDetail > header { display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3); }
 .page :is(.stPop,.stNote) p { margin:0; }
 .stNote { top:calc(100% - 2px); right:0; display:grid; gap:var(--ds-space-1); width:max-content; max-width:min(320px, 80cqw); padding:var(--ds-space-2) var(--ds-space-3); border-color:transparent; background:var(--ds-color-status-applying-surface); font-size:var(--admin-text-label); line-height:1.6; }
@@ -591,7 +596,7 @@ fieldset.addTypeSuggestions legend { float:left; margin-right:var(--ds-space-2);
 .page .checks li .stTextButton { margin-inline-start:var(--ds-space-3); min-height:var(--admin-control-height-sm); }
 .undecided { display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3); padding-block:var(--ds-space-2); }
 .page .stTarget > .linkSummary { display:block; padding-block:var(--ds-space-1); white-space:normal; overflow-wrap:anywhere; line-height:1.5; }
-.page .stLinkType .linkSummary { flex-basis:100%; display:block; white-space:normal; text-overflow:clip; overflow-wrap:anywhere; }
+.page .stLinkType .linkSummary { display:block; white-space:normal; text-overflow:clip; overflow-wrap:anywhere; }
 .page .valueChoices button[data-recommended=true] { color:var(--ds-color-action); background:var(--ds-color-action-soft); font-weight:var(--admin-weight-strong); }
 .footer > div:first-child button { text-align:left; }
 .coordinateMap { height:260px; width:100%; }

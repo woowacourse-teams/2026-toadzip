@@ -46,6 +46,12 @@ public record RoadNumberAddress(String province, String road, String buildingNum
         return Optional.of(new RoadNumberAddress(province.get(), road.group(1).replaceAll("\\s+", ""), road.group(2)));
     }
 
+    /** 두 도로명주소가 같은 곳인지. 도로명은 시·군 안에서만 고유해, 키가 같아도 적힌 시·군이 다르면 다른 곳이다. */
+    public static boolean samePlace(String one, String other) {
+        Optional<RoadNumberAddress> key = parse(one);
+        return key.isPresent() && key.equals(parse(other)) && !DistrictNames.differInCity(one, other);
+    }
+
     /** 도로명의 숫자를 뺀 느슨한 키. 공고문이 도로명 숫자를 빠뜨려도(`광주역8로`↔`광주역로`) 같은 곳으로 맞춘다. */
     public LooseKey looseKey() {
         return new LooseKey(province, road.replaceAll("[0-9]", ""), buildingNumber);

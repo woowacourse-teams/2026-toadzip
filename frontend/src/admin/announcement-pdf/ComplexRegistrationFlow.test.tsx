@@ -331,9 +331,9 @@ function newComplexes(pnus: string[]) {
   const view = render(<div />)
   const show = () => view.rerender(<ComplexDecisions review={review} workspace={workspace} onChange={onChange} />)
   show()
-  return { names, view, onChange, latest: () => review, change: (next: (current: Review) => Review) => act(() => { review = next(review); show() }) }
+  return { names, view, onChange, latest: () => review, change: (next: (current: Review, workspace: JsonWorkspace) => Review) => act(() => { review = next(review, workspace); show() }) }
 }
-const linkTo = (key: string, id: number, pnu = '') => (review: Review) => applyComplexLink(review, key, { id, name: '직접 고른 단지', created: false, pnu, housingTypes: [] })
+const linkTo = (key: string, id: number, pnu = '') => (review: Review, workspace: JsonWorkspace) => applyComplexLink(review, workspace, key, { id, name: '직접 고른 단지', created: false, pnu, housingTypes: [] })
 async function lookUpAll() {
   vi.useFakeTimers()
   try {
@@ -399,7 +399,7 @@ it('공고문 주소가 있는데 이름만 같은 단지와 다른 단지가 �
     outcome: 'CHOOSE', housingComplexId: null, housingComplexName: null, reason: null,
     candidates: [{ housingComplexId: ids[index], name, roadAddress: `서울특별시 등록로 ${index}`, supplyType: null, totalHouseholdCount: null, renamable: true, sameName: true }] }))
   api.getManagementPage.mockResolvedValue({ items: [] })
-  renderDecisions(linkTo(names[0], 5)(createReview(extraction, workspace, {}, { complexes, missingFromSheet: [] })), workspace)
+  renderDecisions(linkTo(names[0], 5)(createReview(extraction, workspace, {}, { complexes, missingFromSheet: [] }), workspace), workspace)
   const panel = within(screen.getByRole('region', { name: '여러 단지 함께 연결' }))
   expect(panel.getAllByRole('checkbox', { checked: false })).toHaveLength(2)
   expect(panel.getByText(`${names[1]} · 부산광역시 어느동 1`)).toBeVisible()
@@ -429,7 +429,7 @@ it('여러 단지를 묶은 이름은 번호를 뗀 이름으로 기존 단지�
 })
 it('단지가 많으면 정하지 않은 단지를 확인 뒤 한 번에 삭제하고, 정한 단지는 남기며 단지마다 되돌릴 수 있다', async () => {
   const names = Array.from({ length: 9 }, (_, at) => `단지${at + 1}`), { review: original, workspace } = undecidedComplexes(names)
-  let latest = applyComplexLink(original, '단지1', { id: 99, name: '정한 단지', pnu: '1114010100100010000', created: false, types: [] } as never)
+  let latest = applyComplexLink(original, workspace, '단지1', { id: 99, name: '정한 단지', pnu: '1114010100100010000', created: false, types: [] } as never)
   function Test() {
     const [review, setReview] = useState(latest)
     return <ComplexDecisions review={review} workspace={workspace} onChange={next => { latest = next; setReview(next) }} />
@@ -463,7 +463,7 @@ it('모두 삭제를 확인하는 사이 단지 찾기가 정한 단지는 삭�
   const { rerender } = render(<ComplexDecisions review={review} workspace={workspace} onChange={onChange} />)
   fireEvent.click(within(screen.getByText('아직 정하지 않은 단지 9곳').parentElement!).getByRole('button', { name: '모두 삭제' }))
   const dialog = await screen.findByRole('dialog')
-  const found = applyComplexLink(review, '단지1', { id: 99, name: '정한 단지', pnu: '1114010100100010000', created: false, types: [] } as never)
+  const found = applyComplexLink(review, workspace, '단지1', { id: 99, name: '정한 단지', pnu: '1114010100100010000', created: false, types: [] } as never)
   rerender(<ComplexDecisions review={found} workspace={workspace} onChange={onChange} />)
   fireEvent.click(within(dialog).getByRole('button', { name: '모두 삭제' }))
   await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))

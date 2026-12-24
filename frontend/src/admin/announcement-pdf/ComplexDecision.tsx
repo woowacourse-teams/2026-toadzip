@@ -61,8 +61,8 @@ export function ComplexDecisions({ review, workspace, only, rentalType, onRental
         {!rentalType && <option value="">골라야 단지를 찾습니다</option>}{rentals.map(type => <option key={type} value={type}>{labels[type] ?? type}</option>)}</select></label>}
     {review.resolutions === null && onRetryLookup && <div role="group" aria-label="단지 찾기 실패" className={styles.lookupFailed}><span>단지 찾기가 실패해 자동으로 연결하지 못했습니다.</span>
       <Button data-design-system className={styles.secondaryButton} onClick={onRetryLookup}>다시 찾기</Button></div>}
-    {groups.length > 1 && <ComplexBatchLinks review={review} keys={groups.map(group => group.key)} onChange={onChange} />}
-    {groups.length > 1 && <ComplexBatchRegistration review={review} keys={groups.map(group => group.key)} rentalType={rentalType || String(workspace.detail.data.rentalType ?? '')} agencyCode={String(workspace.detail.data.agencyCode ?? '')} onChange={onChange} onBusy={busy => { setRegistering(busy); onRegistering?.(busy) }} />}
+    {groups.length > 1 && <ComplexBatchLinks review={review} workspace={workspace} keys={groups.map(group => group.key)} onChange={onChange} />}
+    {groups.length > 1 && <ComplexBatchRegistration review={review} workspace={workspace} keys={groups.map(group => group.key)} rentalType={rentalType || String(workspace.detail.data.rentalType ?? '')} agencyCode={String(workspace.detail.data.agencyCode ?? '')} onChange={onChange} onBusy={busy => { setRegistering(busy); onRegistering?.(busy) }} />}
     {many && undecided.length > 1 && <div className={styles.undecided}><span>{`아직 정하지 않은 단지 ${undecided.length}곳`}</span>
       <Button data-design-system className={styles.quietDelete} disabled={registering} onClick={() => void removeUndecided()}><AdminIcon name="trash" />모두 삭제</Button></div>}
     <div inert={registering}>{groups.map(group => {
@@ -115,7 +115,7 @@ function ComplexDecision({ compact, groupKey, name, indexes, review, workspace, 
     try {
       const detail = await loadComplexLink(id, controller.signal)
       if (controller.signal.aborted) return
-      onChange(applyComplexLink(latest.current, groupKey, { ...detail, id, name: complexName, created }))
+      onChange(applyComplexLink(latest.current, workspace, groupKey, { ...detail, id, name: complexName, created }))
       setSelection(null); setChanging(false)
       focusNext.current = 'decided'
     } catch (cause) {

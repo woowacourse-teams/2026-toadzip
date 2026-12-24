@@ -80,10 +80,10 @@ UNRESOLVED_HOLDS = ("announcement.", "receptionPlaces", "supplySheet")
 # 접수 기간과 당첨자 발표일은 일정 목록이 아니라 공고 날짜(announcement.)로 따로 확인한다.
 SCHEDULE = re.compile(r"(?:data\.)?schedules(?:\[(\d+|\*)])?(?![\w\[])")
 COMPLEX_NAME = re.compile(r"housingTypes\[\d+]\.complexName")
-# 확인하지 못해도 공개하는 공급표 값. 서버 자동 보정은 건설호수·공용면적을 적용하지 않고, 전환보증금은 추출이 비워 빈 값으로
-# 적용한다. 공급면적은 서버가 적용하므로 확인하지 못한 값이 남아 있으면 보류하고(_applied_unconfirmed) 비어 있으면 빈 채로 공개한다.
+# 확인하지 못해도 공개하는 공급표 값. 서버 자동 보정은 건설호수·공용면적을 적용하지 않는다. 공급면적과 전환보증금은 서버가
+# 적용하므로 확인하지 못한 값이 남아 있으면 보류하고(_applied_unconfirmed) 비어 있으면 빈 채로 공개한다.
 # 서버가 이 값을 쓰게 바뀌면 여기도 고친다. 세부 주택타입이 있는 주택형은 서버가 값과 상관없이 보류하므로 넘기지 않는다. 전용면적은 단지 주택타입을 잇는 값이라 보류한다.
-SUPPLY_AREA = re.compile(r"housingTypes\[(\d+)]\.supplyArea")
+APPLIED_VALUE = re.compile(r"(housingTypes)\[(\d+)]\.(supplyArea)|(leaseTerms|cells)\[(\d+)]\.(convertedDeposit)")
 OPTIONAL_VALUE = re.compile(r"housingTypes\[\d+]\.(?:commonArea|supplyArea|constructedHouseholdCount)"
                             r"|(?:leaseTerms|cells)\[\d+]\.convertedDeposit")
 
@@ -230,9 +230,11 @@ def held_by_extraction(data, texts, warnings):
 
 
 def _applied_unconfirmed(sheet, path):
-    """원문에서 확인하지 못한 공급면적 값이 남아 있는지. 공개하면 서버가 그 값을 그대로 적용한다."""
-    found = SUPPLY_AREA.fullmatch(path)
-    return found is not None and sheet["housingTypes"][int(found[1])].get("supplyArea") is not None
+    """원문에서 확인하지 못한 공급면적이나 전환보증금 값이 남아 있는지. 공개하면 서버가 그 값을 그대로 적용한다."""
+    if not (found := APPLIED_VALUE.fullmatch(path)):
+        return False
+    rows, at, name = filter(None, found.groups())
+    return any(row.get(name) is not None for row in sheet.get(rows, [])[int(at):int(at) + 1])
 
 
 def unresolved(fields):

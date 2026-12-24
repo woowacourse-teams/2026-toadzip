@@ -33,6 +33,14 @@ public interface RegionCodeResolver {
         return Optional.empty();
     }
 
+    /**
+     * 시·군·구부터 적은 주소("강남구 도곡로 242") 앞에 시도를 붙인다. 맨 앞 시·군·구 이름이 한 시도에만 있을 때만 붙이고, 여러 시도에
+     * 있는 이름("중구")이나 시도부터 적은 주소는 그대로 돌려준다. "광주시"는 뒤에 구가 없으면 경기도 광주시로 본다.
+     */
+    default String withProvince(String address) {
+        return address;
+    }
+
     default boolean isRegisteredProvinceCode(String provinceCode) {
         return false;
     }

@@ -8,7 +8,7 @@ import pymupdf
 
 import pytest
 
-from ai_worker import announcement, checks, claude, jev, publication, stage_prompts, tables
+from ai_worker import announcement, checks, claude, jev, publication, stage_prompts, supply_sources, tables
 from ai_worker.announcement import AnnouncementPdfExtractor
 from ai_worker.extraction import ATTEMPT_BUDGET, INCOMPLETE, PermanentError, TransientError
 from ai_worker.claude import Reply
@@ -113,7 +113,8 @@ def test_result_has_contract_keys_and_original_page_numbers():
                 if item["path"].startswith("supplyRows")]
     supply_prompt = stage_prompt(model, "supply")
     notice_prompt = stage_prompt(model, "notice")
-    assert "[첨부 1쪽 / 원본 3쪽]" in supply_prompt
+    # 공급표의 근거는 원본 쪽이 든 행 ID라, 모델이 행 ID에 첨부 순번을 쓰지 않도록 첨부 순번을 적지 않는다.
+    assert "[원본 3쪽]" in supply_prompt and "[첨부 " not in supply_prompt
     assert "[첨부 1쪽 / 원본 1쪽]" in notice_prompt
     assert "[추출 단계: 공급 표]" in supply_prompt
     assert "[추출 단계: 공고 본문]" in notice_prompt
@@ -601,8 +602,10 @@ def test_supply_table_continued_without_header_and_a_tableless_next_page_reach_t
     assert len(model.prompts) == 1
     assert [(item["complexName"], item["name"], item["exclusiveArea"]) for item in sheet["housingTypes"]] == [
         ("Alpha", "26A", 26.73), ("Alpha", "36A", 36.92), ("Beta", "44A", 44.81)]
-    assert readable(sheet)["quotas"] == [("RESERVE", 20, ["26A/청년"]), ("RESERVE", 3, ["36A/고령자"]),
-                                         ("RESERVE", 4, ["44A/청년"])]
+    # 이어진 표도 앞 표처럼 예비자만 모집하는 표라, 예비자 수가 모집수다.
+    assert readable(sheet)["quotas"] == [("WINNER", 20, ["26A/청년"]), ("RESERVE", 20, ["26A/청년"]),
+                                         ("WINNER", 3, ["36A/고령자"]), ("RESERVE", 3, ["36A/고령자"]),
+                                         ("WINNER", 4, ["44A/청년"]), ("RESERVE", 4, ["44A/청년"])]
     assert "원본 3쪽의 공급표를 표로 읽지 못해 공급행이 빠졌을 수 있습니다. 원본을 확인해 주세요." in result["warnings"]
     # 머리글 없는 이어짐 표는 앞 표와 같은 열이라 Jev에 다시 묻지 않는다.
     assert len(judge.calls) == 1
@@ -619,7 +622,8 @@ def test_supply_table_goes_to_the_model_unless_jev_confirms_the_count_column(jud
 
     AnnouncementPdfExtractor(model, judge).extract(job(structured_table_pdf()))
 
-    assert len(model.prompts) == 2 and any("[추출 단계: 공급 표]" in prompt for prompt in model.prompts)
+    # 이 모델의 답은 표의 금액을 옮기지 않아 공급 단계를 한 번 더 부른다. 여기서는 어느 단계를 부르는지만 본다.
+    assert len(set(model.prompts)) == 2 and any("[추출 단계: 공급 표]" in prompt for prompt in model.prompts)
 
 
 def test_jev_is_asked_about_the_mapped_count_column_with_its_header_and_rows():
@@ -1001,6 +1005,90 @@ def test_income_base_year_is_found_on_a_page_the_eligibility_stage_did_not_recei
     [income] = [item for item in json.loads(result["json"])["data"]["eligibility"]["common"]["requirements"] if item["kind"] == "INCOME"]
     assert (income["incomeBaseYear"], income["percent"]) == (2025, 100)
     assert any("원문 p.7의 '2025년' 표기로" in warning for warning in result["warnings"])
+
+
+def income_step_rent_pdf():
+    """임대조건을 소득 구간으로만 나눠 적은 공고(대구 통합공공임대 모양). 표에 주택형이 없어 코드가 금액을 채우지 못한다."""
+    document = pymupdf.open()
+    grid_page(document, [["단지명", "주택형", "공급대상", "모집호수", "주거전용", "주거공용"], ["Alpha", "26A", "청년", "20", "26.73", "13.07"]])
+    grid_page(document, [["구간", "임대보증금", "계약금", "잔금", "월임대료", "비고"],
+                         ["1구간", "12,438,000", "621,900", "11,816,100", "144,360", ""],
+                         ["2구간", "14,214,000", "710,700", "13,503,300", "164,990", ""]])
+    return document.tobytes()
+
+
+class SupplyRepliesModel(FakeModel):
+    """공급 단계를 부를 때마다 정해 둔 것을 차례로 내는 모델: 임대조건을 넣은 답(True), 뺀 답(False), 읽을 수 없는 글, 오류."""
+
+    def __init__(self, *replies):
+        super().__init__()
+        self.replies = list(replies)
+
+    def chat(self, prompt, deadline):
+        if "[추출 단계: 공급 표]" not in prompt:
+            return super().chat(prompt, deadline)
+        self.prompts.append(prompt)
+        planned = self.replies.pop(0)
+        if isinstance(planned, Exception):
+            raise planned
+        if isinstance(planned, str):
+            return Reply(planned, USAGE)
+        return Reply(json.dumps({"data": {
+            "housingTypes": [{"key": "h1", "complexName": "Alpha", "name": "26A", "rowIds": ["P1:T1:R2"], "targets": ["t1"]}],
+            "targets": [{"key": "t1", "label": "청년", "applicationCondition": "1구간"}],
+            "quotas": [{"kind": "WINNER", "count": 20, "members": [["h1", "t1"]], "rowIds": ["P1:T1:R2"]}],
+            "leaseTerms": [{"members": [["h1", "t1"]], "rentalDeposit": 12438000, "monthlyRent": 144360, "rowIds": ["P2:T1:R2"]}]
+            if planned else []}}, ensure_ascii=False), USAGE)
+
+
+@pytest.mark.parametrize(("replies", "calls", "leases"), [
+    ((False, True), 2, 1),  # 첫 답이 임대조건을 통째로 빠뜨렸다.
+    ((True,), 1, 1),
+    ((False, False), 2, 0),  # 두 번 다 빠뜨리면 거기서 멈춘다.
+    ((False, TransientError("MODEL_UNAVAILABLE", "AI 모델이 잠시 요청을 받지 못합니다.")), 2, 0),
+    ((False, "읽을 수 없는 응답"), 2, 0),
+], ids=["left-out", "read", "left-out-twice", "second-fails", "second-unreadable"])
+def test_supply_stage_is_called_again_once_when_the_result_has_no_amount_at_all(replies, calls, leases):
+    model = SupplyRepliesModel(*replies)
+
+    result = AnnouncementPdfExtractor(model).extract(job(income_step_rent_pdf()))
+
+    sheet = supply_sheet(result)
+    assert sum("[추출 단계: 공급 표]" in prompt for prompt in model.prompts) == calls and not model.replies
+    assert len(sheet["leaseTerms"]) == leases and [item["name"] for item in sheet["housingTypes"]] == ["26A"]
+    # 다시 부른 호출의 토큰도 사용량에 넣는다. 실패한 호출은 토큰을 쓰지 않았다.
+    answered = calls - sum(isinstance(reply, Exception) for reply in replies) + 2
+    assert result["usage"] == {key: value * answered for key, value in USAGE.items()}
+
+
+def test_supply_stage_is_called_again_when_the_amounts_are_only_in_columns_by_applicant():
+    document = pymupdf.open()
+    grid_page(document, [["단지명", "주택형", "공급대상", "모집호수", "주거전용", "주거공용"], ["Alpha", "26A", "청년", "20", "26.73", "13.07"]])
+    page = document.new_page()  # 구간 | 청년(임대보증금 | 월임대료) | 고령자(임대보증금 | 월임대료)
+    for left, top, right, bottom, text in [
+            (20, 48, 110, 108, "구간"), (110, 48, 290, 78, "청년"), (290, 48, 470, 78, "고령자"),
+            *((110 + 90 * at, 78, 200 + 90 * at, 108, name) for at, name in enumerate(["임대보증금", "월임대료"] * 2)),
+            *((20 + 90 * at, 108, 110 + 90 * at, 138, cell) for at, cell in enumerate(["1구간", "12,438,000", "144,360", "11,000,000", "120,000"]))]:
+        page.draw_rect(pymupdf.Rect(left, top, right, bottom))
+        page.insert_text((left + 2, top + 18), text, fontname="korea", fontsize=7)
+    model = SupplyRepliesModel(False, True)
+
+    AnnouncementPdfExtractor(model).extract(job(document.tobytes()))
+
+    assert not model.replies
+
+
+def test_supply_stage_is_not_called_again_without_time_left_or_amounts_to_read(monkeypatch):
+    # 표에 금액이 없는 공고와, 답에 없어도 코드가 표에서 금액을 채운 공고
+    for source in (reserve_tables_pdf("모집호수"), structured_table_pdf()):
+        model = SupplyRepliesModel(False)
+        AnnouncementPdfExtractor(model).extract(job(source))
+        assert not model.replies
+
+    monkeypatch.setattr(supply_sources, "RETRY_MIN_TIME", ATTEMPT_BUDGET.total_seconds())
+    late = SupplyRepliesModel(False)
+    AnnouncementPdfExtractor(late).extract(job(income_step_rent_pdf()))
+    assert not late.replies
 
 
 class FlakyEligibilityModel(FakeModel):

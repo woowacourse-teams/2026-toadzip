@@ -91,3 +91,22 @@ it('접수일이 같아도 시간이 다른 두 단지를 묶지 않고 종료�
   schedule.endAt = '2026-10-24T18:00:00'
   expect(proposeSchedules(input, [])[0].needsConfirmation).toBe(true)
 })
+
+it('전에 저장한 공고 전체 일정은 같은 날짜로 기관이 준 단지별 일정이 있어도 그 일정과 짝짓는다', () => {
+  const { extraction } = scenario('hansville')
+  const plan = (name: string, startAt: string, endAt: string) => ({ ...extraction.schedules[0], scheduleType: 'APPLICATION', name, startAt, endAt })
+  const onSite = plan('현장·인터넷 접수', '2026-12-01T10:00:00', '2026-12-02T16:00:00')
+  const online = plan('인터넷 접수', '2026-11-30T10:00:00', '2026-12-01T16:00:00')
+  const input = { ...extraction, schedules: [online, onSite], evidence: [
+    { path: 'schedules[0]', page: 1, quote: "'26.11.30. ~ '26.12.01." }, { path: 'schedules[1]', page: 1, quote: "'26.12.01. ~ '26.12.02." }] }
+  const agency = ['13단지', '14단지'].map((complexName, index) => ({ id: index + 1, complexName, data: { ...onSite, name: '접수', endAt: '2026-12-02T16:10:00' } }))
+  const saved = { id: 9, complexName: null, data: { ...onSite, startAt: '2026-12-01T10:00' } }
+
+  expect(proposeSchedules(input, [...agency, saved])).toMatchObject([
+    // 기관의 단지별 일정은 현장·인터넷 접수와 날짜가 같다. 기간이 겹친다고 인터넷 접수로 고치자고 하지 않는다.
+    { existingIds: [], needsConfirmation: false }, { existingIds: [9], needsConfirmation: false }])
+
+  // 시각까지 같은 두 일정은 이름으로 나누어 짝짓고, 저장한 일정 하나를 두 번 쓰지 않는다.
+  const twin = { ...input, schedules: [{ ...onSite, name: '방문 접수' }, onSite], evidence: input.evidence.map(item => ({ ...item, quote: "'26.12.01. ~ '26.12.02." })) }
+  expect(proposeSchedules(twin, [saved]).map(item => item.existingIds)).toEqual([[], [9]])
+})

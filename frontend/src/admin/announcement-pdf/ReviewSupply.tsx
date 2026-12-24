@@ -11,7 +11,7 @@ import { reviewChecks } from './reviewChecks'
 import { areaOnlyNote, assembledSheet, chooseCellValue, addTargets, complexFor, complexGroups, keepsMissing, missingTypes, readsTypes, otherComplexes, pendingCell, pendingItems, pendingJumpTarget, removedType, rowOfReviewId, rowPendingItems, savesNoSupply, setMissingKept, setTypesRemoved, shownTarget, type Cell, type PendingItem, type Review, type ReviewFilter } from './review'
 import { SourceRowsPanel } from './SourceRowsPanel'
 import { SupplyTable, type TablePop } from './SupplyTable'
-import { cellText, countTotal } from './supplyTableModel'
+import { cellText, countTotal, reserveRepeatsWinner } from './supplyTableModel'
 import { SupplyTypeDetail } from './SupplyTypeDetail'
 import { rowMatches, typeSummary } from './supplyView'
 import { missingSupply } from './typeSupply'
@@ -27,7 +27,11 @@ function popOfJump(id: string): TablePop {
 
 /** 단지가 이보다 많으면 화면 밖 단지를 그리지 않는다. 백 곳이 넘으면 누를 때마다 몇 초씩 멈춘다. */
 const lazyOver = 8
-export function ReviewSupply({ review, workspace, housing, complexes, filter, empty, onChange, onSave = onChange, saveDisabled, onEvidence, warnings = [], jump = null, onJump, rentalType, onRentalType, onRetryLookup, onRegistering }: { warnings?: string[]
+export function ReviewSupply({ review, workspace, housing, complexes, filter, empty, onChange, onSave = onChange, saveDisabled, onEvidence, warnings = [], jump = null, onJump, rentalType, waitlistOnly = false, jeonse = false, onRentalType, onRetryLookup, onRegistering }: { warnings?: string[]
+  /** 예비입주자만 모집하는 공고인지. 이런 공고는 예비자 수가 곧 모집수이고, 공급표에 모집하는 주택형만 적는다. */
+  waitlistOnly?: boolean
+  /** 월세가 없는 전세형 공고인지 */
+  jeonse?: boolean
   /** 관리자가 고른 공고의 공급유형(미확정 공고 공개). 단지 정하기의 같은 주소 단지와 새 단지 등록이 쓴다. */
   rentalType?: string
   /** 저장된 공급유형이 없는 공고에서 단지를 찾을 공급유형을 고른다. 있으면 단지 정하기 위에 보인다. */
@@ -79,12 +83,14 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
   }, [popId, jumpNonce])
   const hasReserve = countGroups(sheet, review.regrouped, 'RESERVE').length > 0
     || review.rows.some(row => row.targets.some(target => { const cell = target.cells.find(item => item.field === 'reserve'); return cell !== undefined && (cellText(cell) !== '' || cell.before !== null || pendingCell(cell)) }))
-  const showReserve = hasReserve || ui.reserve
+  const differs = hasReserve && !(waitlistOnly && reserveRepeatsWinner(review)), showReserve = differs || ui.reserve, repeatsReserve = waitlistOnly && !showReserve
+  // 한 번 보인 예비 열은 두 수가 다시 같아져도 두어, 적는 도중에 칸이 사라지지 않게 한다.
+  if (waitlistOnly && differs && !ui.reserve) setUi(state => ({ ...state, reserve: true }))
   // 전환보증금은 적지 않는 공고가 많다. 값이 하나도 없으면 열을 두지 않아 표가 좁은 화면에도 들어가게 한다.
   const showConverted = ui.converted || review.rows.some(row => row.targets.some(target => { const cell = target.cells.find(item => item.field === 'convertedDeposit'); return cell !== undefined && (cellText(cell) !== '' || cell.before !== null || pendingCell(cell)) }))
   const visible = (index: number) => filter === 'pending' ? waiting(index) : rowMatches(review, index, filter)
   const anyVisible = groups.some(group => group.indexes.some(index => !removedType(review, index) && visible(index)))
-  const shownChecks = reviewChecks(review, warnings, filter === 'all')
+  const shownChecks = reviewChecks(review, warnings, filter === 'all', waitlistOnly)
   const names = review.rows.flatMap((row, index) => removedType(review, index) ? [] :
     row.cells.filter(cell => cell.field === 'name' && pendingCell(cell) && cell.note === areaOnlyNote && !cell.edited))
   const emptySupply = savesNoSupply(review, workspace), noTypes = review.rows.every((_, index) => removedType(review, index))
@@ -93,6 +99,8 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
   const others = otherComplexes(review, workspace), removing = others.filter(group => group.remove).length
   const missing = missingTypes(review, workspace), keeping = missing.filter(type => keepsMissing(review, type.key)).length
   const keepType = (key: string, keep: boolean) => onChange(setMissingKept(review, key, keep))
+  /** 더한 주택형은 표 맨 아래에 붙으므로, 그 줄의 빈 칸으로 옮겨 바로 채우게 한다. */
+  const showAdded = (next: Review) => { onChange(next); setAdding(null); onJump?.(`target:${review.rows.length}:0`) }
   const noticesOpen = jump?.id === 'notices' && jump.nonce > noticesChoice.nonce || noticesChoice.open
   const notices: { key: string; label: string; tone: 'info' | 'warning'; body: ReactNode }[] = [
     ...shownChecks.length ? [{ key: 'checks', label: `검산 확인 ${shownChecks.length}건`, tone: 'warning' as const, body: <div className={`${styles.pending} ${styles.checks}`} role="note" aria-label="검산 결과">
@@ -135,7 +143,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
     <SourceRowsPanel review={review} onChange={onChange} onEvidence={onEvidence} />
     {/* 여러 단지의 연결 상태와 저장 전에 정할 단지는 어느 필터에서도 숨기지 않는다. */}
     <ComplexDecisions review={review} workspace={workspace} rentalType={rentalType} onRentalType={onRentalType} onRetryLookup={onRetryLookup} onRegistering={onRegistering} onChange={onChange}>
-      {adding === 'complex' ? <AddHousingTypeForm review={review} workspace={workspace} rentalType={rentalType || undefined} housing={housing} onAdd={next => { onChange(next); setAdding(null) }} onCancel={() => setAdding(null)} />
+      {adding === 'complex' ? <AddHousingTypeForm review={review} workspace={workspace} rentalType={rentalType || undefined} housing={housing} onAdd={showAdded} onCancel={() => setAdding(null)} />
         : <div className={styles.typeEdits}><Button data-design-system className={styles.quietButton} onClick={() => setAdding('complex')}><AdminIcon name="plus" />{noTypes ? '단지와 주택형 직접 입력' : '단지 추가'}</Button></div>}
     </ComplexDecisions>
     {groups.map(group => {
@@ -155,7 +163,7 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
             {!showConverted && <Button data-design-system className={styles.quietButton} onClick={() => commit(state => ({ ...state, converted: true }))}>전환보증금 칸 보이기</Button>}
             {foldable.length > 0 && <Button data-design-system className={styles.quietButton} onClick={() => commit(state => ({ ...state, pop: null, toggled: { ...state.toggled, ...Object.fromEntries(foldable.map(row => [row, closed])) } }))}>{closed ? '모두 펼치기' : '모두 접기'}</Button>}
           </div></header>
-        <SupplyTable review={review} name={group.name} rows={rows} allRows={kept} pending={pending} open={open} pop={pop} showReserve={showReserve} showConverted={showConverted}
+        <SupplyTable review={review} name={group.name} rows={rows} allRows={kept} pending={pending} open={open} pop={pop} showReserve={showReserve} repeatsReserve={repeatsReserve} showConverted={showConverted} jeonse={jeonse}
           onToggle={row => commit(state => ({ ...state, pop: null, toggled: { ...state.toggled, [row]: !open(row) } }))} onPop={next => commit(state => ({ ...state, pop: next, popGroup: group.key }))}
           onOpenRows={touched => commit(state => ({ ...state, toggled: { ...state.toggled, ...Object.fromEntries(touched.map(row => [row, true])) } }))} onChange={onChange} onEvidence={onEvidence}
           onAddTargets={(row, targets) => { onChange(addTargets(review, workspace, row, targets)); commit(state => ({ ...state, toggled: { ...state.toggled, [row]: true } })) }}
@@ -167,10 +175,10 @@ export function ReviewSupply({ review, workspace, housing, complexes, filter, em
           {adding !== group.key && <Button data-design-system className={styles.quietButton} onClick={() => setAdding(group.key)}>주택형 추가</Button>}
         </div>
         {adding === group.key && <AddHousingTypeForm review={review} workspace={workspace} complexName={sheet.housingTypes[group.indexes[0]].complexName}
-          housing={housing} onAdd={next => { onChange(next); setAdding(null) }} onCancel={() => setAdding(null)} />}
+          housing={housing} onAdd={showAdded} onCancel={() => setAdding(null)} />}
       </section>
     })}
-    {review.rows.length > 0 && anyVisible && <p className={styles.hint}>이름과 숫자는 그 칸을 눌러 바로 고칩니다. 공동 모집은 한 칸에 합계를 적고 ‘묶기’에서 함께 모집하는 대상을 선택하세요.</p>}
+    {review.rows.length > 0 && anyVisible && <p className={styles.hint}>이름과 숫자는 그 칸을 눌러 바로 고칩니다. 숫자 칸을 고른 채 공고문의 숫자를 눌러도 들어갑니다. 공동 모집은 한 칸에 합계를 적고 ‘묶기’에서 함께 모집하는 대상을 선택하세요.</p>}
     {!noTypes && !anyVisible && <p className={styles.hint}>{empty}</p>}
   </>
 }

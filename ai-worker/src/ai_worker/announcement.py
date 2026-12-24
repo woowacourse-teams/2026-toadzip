@@ -139,7 +139,7 @@ def page_tables(pdf: bytes):
     """공개 판정이 날짜의 절차를 물을 때 쓰는, 원본 쪽 번호 → 그 쪽의 표 칸. 물을 때만 PDF를 다시 연다."""
     def read(number):
         with pages.open_pdf(pdf) as original:
-            return [table.cells for table in tables.detected_tables(original[number - 1])[0]]
+            return [table.cells for table in tables.detected_tables(original[number - 1])[0] if not table.overview]
     return read
 
 

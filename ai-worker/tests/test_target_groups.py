@@ -23,6 +23,17 @@ def test_label_becomes_its_contract_groups(case):
     assert groups(case["label"]) == case["groups"]
 
 
+@pytest.mark.parametrize(("label", "expected"), [
+    ("고령자 (주거약자용 外)", ["ELDERLY"]), ("고령자(주거약자용 외)", ["ELDERLY"]), ("고령자(주거약자 제외)", ["ELDERLY"]),
+    ("주거급여수급자(주거약자X)", ["HOUSING_BENEFIT_RECIPIENT"]), ("고령자(주거약자용外)", ["ELDERLY"]),
+    ("고령자(주거약자용)", ["ELDERLY", "HOUSING_VULNERABLE"]),
+])
+def test_label_excluding_the_housing_vulnerable_is_not_in_that_group(label, expected):
+    # 양산·익산 행복주택은 주거약자용이 아닌 대상을 '주거약자용 外', '주거약자X'로 적는다. 이미 끝난 서버 이행(V20261116_01)이 읽지 않는
+    # 표기라 계약 예시(supply-target-groups.json)에는 넣지 않는다.
+    assert groups(label) == expected
+
+
 @pytest.mark.parametrize("label", ["", "  ", None])
 def test_empty_label_has_no_groups(label):
     assert groups(label) == []

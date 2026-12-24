@@ -23,6 +23,7 @@ import com.toadzip.backend.correction.apply.domain.CorrectionSelections.Kind;
 import com.toadzip.backend.correction.apply.domain.PdfCorrection;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Apply;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Event;
+import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.HousingTypeValue;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Preview;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Request;
 import com.toadzip.backend.correction.apply.dto.AnnouncementJsonCorrection.Selection;
@@ -105,7 +106,8 @@ public class AnnouncementJsonCorrectionService {
             written = supplies.writeWithoutHistory(id, plan.supply(), supplyApply, actor);
         }
         // 값이 같은 주택형도 반영한 공고 게시 시각을 남겨야 더 이른 공고가 나중에 값을 되돌리지 않는다. 공고 값이 없으면 아무것도 쓰지 않는다.
-        housingTypes.apply(announcement, plan.metadata().postedDate(), plan.supply(), request.housingTypeValues(), written, actor);
+        housingTypes.apply(announcement, plan.metadata().postedDate(), plan.supply(), plan.housingTypeValues(), written,
+                actor);
         if (!plan.preview().fields().isEmpty()) {
             announcement.reviseByAdmin(plan.metadata().basics(), clock.instant());
         }
@@ -180,7 +182,9 @@ public class AnnouncementJsonCorrectionService {
         var typeWarnings = new ArrayList<String>();
         // 게시일도 이 저장에서 고칠 수 있으므로 고친 뒤의 게시일로 공고 순서를 판단한다.
         var postedDate = metadata.postedDate();
-        var typeChanges = housingTypes.plan(postedDate, supplyPlan, request.housingTypeValues(), typeWarnings);
+        var typeValues = housingTypes.keepingHouseholdTotals(postedDate, supplyPlan, request.housingTypeValues(),
+                typeWarnings);
+        var typeChanges = housingTypes.plan(postedDate, supplyPlan, typeValues, typeWarnings);
         correction.verifyPublishable(() -> complexes.findAllById(planned.housingTypes().stream()
                 .map(SupplySheetView.HousingType::housingComplexId).filter(Objects::nonNull).collect(Collectors.toSet())));
         // 공고에 연결한 기존 단지의 이름을 공고의 단지명으로 맞춘다. 공고 값과 같은지 확인한 보정도 이름이 다르면 바꾼다.
@@ -189,10 +193,10 @@ public class AnnouncementJsonCorrectionService {
                 eventChanges, attachmentChanges, typeChanges, renames);
         // 공고문과 지금 값이 같으면 거절하지 않고 '변경 없음'으로 끝낸다. 적용도 아무것도 쓰지 않는다(사용자 결정).
         boolean unchanged = correction.unchanged(changes,
-                housingTypes.advancesObservation(postedDate, supplyPlan, request.housingTypeValues()));
+                housingTypes.advancesObservation(postedDate, supplyPlan, typeValues));
         var warnings = correction.warnings(before.detail().scheduleReviewed(), complexNames.warnings(renames));
         String token = hash(correction.confirmationContents(request, changes));
-        return new Prepared(before, metadata, supplyPlan, renames, new Preview(token, fields.changes(), supply,
+        return new Prepared(before, metadata, supplyPlan, typeValues, renames, new Preview(token, fields.changes(), supply,
                 eventChanges, attachmentChanges, typeChanges, List.copyOf(typeWarnings), warnings,
                 correction.publishes(), unchanged));
     }
@@ -302,5 +306,6 @@ public class AnnouncementJsonCorrectionService {
 
     private String hash(Object value) { return importJson.hash(json.writeValueAsString(value)); }
     private record Prepared(Workspace before, AdminAnnouncementUpdateRequest metadata, SupplySheetPlan supply,
-            List<AnnouncementComplexNames.Rename> renames, Preview preview) { }
+            List<HousingTypeValue> housingTypeValues, List<AnnouncementComplexNames.Rename> renames,
+            Preview preview) { }
 }

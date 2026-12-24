@@ -17,6 +17,7 @@ import com.toadzip.backend.housing.service.ComplexChangeHistory;
 import com.toadzip.backend.location.domain.AddressPlace;
 import com.toadzip.backend.location.domain.LotAddress;
 import com.toadzip.backend.location.domain.RoadNumberAddress;
+import com.toadzip.backend.region.repository.RegionCodeResolver;
 import com.toadzip.backend.location.dto.AddressPlaceResult;
 import com.toadzip.backend.location.dto.AddressPlaceResult.Outcome;
 import com.toadzip.backend.location.service.AddressPlaceLookup;
@@ -58,6 +59,7 @@ class NewComplexRegistration {
     private final HousingComplexRepository complexes;
     private final AdminHousingComplexRegistrationService registrations;
     private final ComplexChangeHistory history;
+    private final RegionCodeResolver regions;
 
     /** 단지를 등록할 공고. rentalType은 새 단지의 공급유형이고 pdf는 공고문의 단지 개요다. */
     record Notice(long id, String name, AgencyCode agency, RentalType rentalType, PdfComplexes pdf) {
@@ -97,7 +99,7 @@ class NewComplexRegistration {
             throw new PublicationHold("등록된 단지가 없는 단지가 " + unregistered.size() + "곳입니다. 단지를 확인하세요.");
         }
         holdIfAny(unregistered.stream().flatMap(complex -> problem(complex, nameProblem(notice, complex))).toList());
-        Set<String> addresses = unregistered.stream().flatMap(NewComplexRegistration::addresses)
+        Set<String> addresses = unregistered.stream().flatMap(this::addresses)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         if (!places.covers(addresses)) {
             throw new NewComplexesFound(addresses);
@@ -193,9 +195,9 @@ class NewComplexRegistration {
     }
 
     private Stream<HousingComplex> sameRoad(AddressPlace place) {
-        Optional<RoadNumberAddress> road = RoadNumberAddress.parse(place.address());
-        return road.stream().flatMap(key -> complexes.findAllIncludingTrashByAddressPart(key.road()).stream())
-                .filter(complex -> RoadNumberAddress.parse(complex.getAddress().getRoadAddress()).equals(road));
+        return RoadNumberAddress.parse(place.address()).stream()
+                .flatMap(key -> complexes.findAllIncludingTrashByAddressPart(key.road()).stream())
+                .filter(complex -> RoadNumberAddress.samePlace(place.address(), complex.getAddress().getRoadAddress()));
     }
 
     private Stream<HousingComplex> sameLot(AddressPlace place) {
@@ -244,8 +246,9 @@ class NewComplexRegistration {
                 .filter(name -> !name.isBlank());
     }
 
-    private static Stream<String> addresses(ComplexResolution complex) {
-        return Stream.concat(Stream.ofNullable(complex.address()),
+    /** 위치를 찾을 주소. 단지 찾기({@link PdfComplexLinking})처럼 공고문이 뺀 시도를 채운다. */
+    private Stream<String> addresses(ComplexResolution complex) {
+        return Stream.concat(Stream.ofNullable(complex.address()).map(regions::withProvince),
                         Stream.ofNullable(complex.agencyComplex()).map(PairedAgencyComplex::roadAddress))
                 .filter(Objects::nonNull).map(String::strip).filter(address -> !address.isEmpty()).distinct();
     }

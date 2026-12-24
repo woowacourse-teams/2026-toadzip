@@ -31,6 +31,7 @@ export function usePdfViewer(url: string, containerRef: RefObject<HTMLDivElement
   const queryRef = useRef<string | string[]>('')
   const searchPageRef = useRef<number | null>(null)
   const contextRef = useRef<readonly string[] | null>(null)
+  const otherwiseRef = useRef<string | null>(null)
   const documentRef = useRef<PDFDocumentProxy | null>(null)
   // 문맥 검색은 줄 구분(hasEOL)이 필요한데 pdf.js find 내용에는 줄바꿈이 없어, 근거 쪽의 텍스트 항목을 따로 읽어 둔다.
   const pageItemsRef = useRef(new Map<number, readonly PdfTextItem[]>())
@@ -66,8 +67,23 @@ export function usePdfViewer(url: string, containerRef: RefObject<HTMLDivElement
           if (!matches || !contextRef.current?.length) return matches
           const items = pageItemsRef.current.get(pageIndex)
           const diffs = (this as unknown as { _pageDiffs: PdfFindDiffs[] })._pageDiffs[pageIndex]
-          return items ? matchesInContext(items, diffs, matches, contextRef.current) : []
+          const kept = items ? matchesInContext(items, diffs, matches, contextRef.current) : []
+          return kept.length || !otherwiseRef.current ? kept : super.match(otherwiseRef.current, content, pageIndex)
         }
+        // pdf.js는 찾은 값을 맨 위로 올려 표 머리글을 가린다. 근거가 이미 보이면 읽던 자리에 두고, 아니면 가운데로 옮긴다.
+        override scrollMatchIntoView(match: { element: HTMLElement; pageIndex: number; matchIndex: number }) {
+          const { element: found } = match
+          if (searchPageRef.current === null || !found) return super.scrollMatchIntoView(match)
+          super.scrollMatchIntoView({ ...match, element: { scrollIntoView: () => showEvidence(found) } as unknown as HTMLElement })
+        }
+      }
+      // pdf.js가 찾은 값으로 옮기며 그 쪽의 처음으로 먼저 가므로, 옮기기 직전에 읽던 자리를 적어 둔다.
+      let reading = { top: 0, left: 0 }
+      const showEvidence = (found: HTMLElement) => {
+        container.scrollTo(reading)
+        const box = found.getBoundingClientRect(), view = container.getBoundingClientRect()
+        if (box.top >= view.top && box.bottom <= view.bottom && box.left >= view.left && box.right <= view.right) return
+        found.scrollIntoView({ block: 'center', inline: 'center' })
       }
       const findController = new EvidenceFindController({ eventBus: events, linkService })
       // 6.3.289 supports abortSignal at runtime; its generated options type omits it.
@@ -100,7 +116,10 @@ export function usePdfViewer(url: string, containerRef: RefObject<HTMLDivElement
       events.on('updatefindcontrolstate', ({ state, matchesCount, rawQuery }: {
         state: number; matchesCount: { current: number; total: number }; rawQuery: string | string[]
       }) => {
-        if (!lifecycle.signal.aborted && rawQuery === queryRef.current && rawQuery) {
+        if (lifecycle.signal.aborted) return
+        reading = { top: container.scrollTop, left: container.scrollLeft }
+        if (state === FindState.NOT_FOUND && searchPageRef.current !== null && viewer) viewer.currentPageNumber = searchPageRef.current
+        if (rawQuery === queryRef.current && rawQuery) {
           setResult({ ...matchesCount, pending: state === FindState.PENDING, notFound: state === FindState.NOT_FOUND })
         }
       })
@@ -143,7 +162,7 @@ export function usePdfViewer(url: string, containerRef: RefObject<HTMLDivElement
   }, [url, containerRef, viewerRef, telemetry])
 
   // 검색어 여러 개(근거 금액의 원·천원·만원 표기)는 그중 하나와 맞으면 되고, 다른 숫자 안에서 맞지 않게 낱말 단위로 찾는다.
-  const search = useCallback((query: string | readonly string[], again = false, previous = false, pageNumber: number | null = null, context: readonly string[] | null = null) => {
+  const search = useCallback((query: string | readonly string[], again = false, previous = false, pageNumber: number | null = null, context: readonly string[] | null = null, otherwise: string | null = null) => {
     const id = ++searchIdRef.current
     const dispatch = () => {
       if (id !== searchIdRef.current) return
@@ -151,6 +170,7 @@ export function usePdfViewer(url: string, containerRef: RefObject<HTMLDivElement
       // 같은 검색어라도 쪽·문맥이 다를 수 있고, 같은 근거를 다시 눌러도 그 위치로 다시 가도록 이전 결과를 버린다.
       if (!again && runtime.current) runtime.current.findController._dirtyMatch = true
       contextRef.current = context
+      otherwiseRef.current = otherwise
       const terms = typeof query === 'string' ? query : [...query]
       queryRef.current = terms
       if (!terms.length) setResult(emptyResult)
@@ -180,6 +200,12 @@ export function usePdfViewer(url: string, containerRef: RefObject<HTMLDivElement
     if (!current || !Number.isFinite(pageNumber)) return
     current.viewer.currentPageNumber = Math.min(Math.max(1, Math.trunc(pageNumber)), current.viewer.pagesCount)
   }, [])
+  /** 근거가 있는 쪽을 보인다. 그 쪽이 이미 보이면 읽던 자리를 둔다. */
+  const showPage = useCallback((pageNumber: number) => {
+    const view = containerRef.current?.getBoundingClientRect()
+    const box = viewerRef.current?.querySelector(`.page[data-page-number="${pageNumber}"]`)?.getBoundingClientRect()
+    if (!view || !box || box.bottom <= view.top || box.top >= view.bottom) goToPage(pageNumber)
+  }, [containerRef, viewerRef, goToPage])
   const navigateOutline = useCallback((id: string) => {
     const entry = outline.find((item) => item.id === id)
     const current = runtime.current
@@ -189,5 +215,5 @@ export function usePdfViewer(url: string, containerRef: RefObject<HTMLDivElement
     }).catch(() => {})
   }, [outline, containerRef])
   const activeOutlineId = activePdfOutlineId(outline, location)
-  return { page, firstVisiblePage: location.pageNumber, pages, ready, error, result, search, closeSearch, setScale, goToPage, outline, activeOutlineId, navigateOutline }
+  return { page, firstVisiblePage: location.pageNumber, pages, ready, error, result, search, closeSearch, setScale, goToPage, showPage, outline, activeOutlineId, navigateOutline }
 }

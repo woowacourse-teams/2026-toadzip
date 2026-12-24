@@ -144,7 +144,15 @@ def _check_numbers(owner: Unit | Entry, unit: Unit, row_ids: set[str], named_row
             continue
         if name in HOUSEHOLD_COUNTS and any(adds_reserve(value, selected.supply_row_values.get(row_id, {})) for row_id in row_ids):
             owner.values[name] = None
-        findings.append(_unconfirmed(owner, name, "추출한 수치가 같은 의미의 원문 표 열에서 확인되지 않음"))
+        unconfirmed = "추출한 수치가 같은 의미의 원문 표 열에서 확인되지 않음"
+        deposit, converted = owner.values.get("rentalDeposit"), name == "convertedDeposit"
+        if all(any(_is_among(value, row, name, deposit) and not (converted and not named_rows.limits_conversion(row_id))
+                   for row_id, row in zip(ids, found)) for ids, found in zip(rows, cells)):
+            if not converted or not all(any(named_rows.adds_up_to_full_conversion(row_id, deposit, value, row)
+                                            for row_id, row in zip(ids, found)) for ids, found in zip(rows, cells)):
+                findings.append(Finding(owner, name, unconfirmed))
+        else:
+            findings.append(_unconfirmed(owner, name, unconfirmed))
 
 
 def _left_blank(name: str, cells: list[dict[str, str]], row_ids: set[str], owner: Unit | Entry, unit: Unit, rows: "NamedRows") -> str | None:
@@ -164,7 +172,7 @@ def recruits(cells: dict[str, str]) -> bool:
     count = recruitment_count(cells)
     if count is not None:
         return count > 0
-    if "unitNumber" in cells and not any(name in cells for name in (*_RECRUITED_CELLS, "reserveCount")):
+    if "unitNumber" in cells and not any(name in cells for name in tables.COUNT_COLUMNS):
         return True
     # 예비자 칸이 있는 행의 모집호수 '계'는 예비자를 더한 수다.
     return any(re.match(r"\s*[1-9]", cells.get(name) or "") for name in _RECRUITED_CELLS if name != TOTAL or not cells.get("reserveCount"))
@@ -205,6 +213,8 @@ class NamedRows:
     def of(self, owner: Unit | Entry, unit: Unit, row_ids: set[str], name: str, home: object = None) -> set[str]:
         """가리킨 행 가운데 단위(unit)나 그 공급대상의 수치 name이 적힐 수 있는 행. 단지, 주택형, 대상 이름으로 차례로 좁힌다.
         home은 여러 주택형을 묶은 단위에서 볼 주택형 하나다."""
+        if name in AMOUNT_FIELDS:
+            row_ids = row_ids | self._sharing_cell(row_ids, home or unit.name, name)
         rows = self._naming(unit.complex_name, _COMPLEX_COLUMNS, None, set(self._types), row_ids, row_ids, name)
         others = self._types.get(_name_key(unit.complex_name), set()) - _own_types(unit)
         rows = self._naming(home or unit.name, _TYPE_COLUMNS, None, others, rows, row_ids, name)
@@ -212,6 +222,21 @@ class NamedRows:
             labels = {key for entry in unit.entries for key in _target_keys(entry.label, entry.values.get("applicationCondition"))}
             rows = self._naming(owner.label, _TARGET_COLUMNS, owner.values.get("applicationCondition"), labels, rows, row_ids, name)
         return rows
+
+    def _sharing_cell(self, row_ids: set[str], home: object, name: str) -> set[str]:
+        """가리킨 행과 금액 칸 하나를 세로로 함께 쓰는 이 주택형의 행. 모델은 59A·59B의 금액이 한 칸이면 그 칸이 시작하는 59A의 행만
+        가리키기도 한다. 이름이 정확히 이 주택형인 행만 보고, 병합되지 않은 옆 주택형의 금액은 보지 않는다."""
+        found = set()
+        for row_id in row_ids & self._tables.keys():
+            table = self._tables[row_id]
+            if not home or name not in table.columns:
+                continue
+            # 전환 한도 칸은 보증금 칸 하나를 함께 쓰는 주택형들 사이에서도 증액(59A 줄)과 감액(59B 줄)으로 나뉜다.
+            shared = table.columns.get("rentalDeposit", table.columns[name]) if name == "convertedDeposit" else table.columns[name]
+            start, end = table.column_span(next(at for at, row in enumerate(table.rows) if row.id == row_id), shared)
+            if start >= _first_data_row(table):
+                found |= {row.id for row in table.rows[start:end + 1] if self._is_named(row.id, home, _TYPE_COLUMNS, None)}
+        return found
 
     def _naming(self, wanted: object, columns: tuple[str, ...], condition: object, known: set[str], row_ids: set[str], cited: set[str],
                 name: str) -> set[str]:
@@ -271,6 +296,40 @@ class NamedRows:
                 or columns == _COMPLEX_COLUMNS and self._named_elsewhere(self._tables[row_id], {row_id}, name, columns, condition)
         return not any(is_other(name or "", columns, condition, known) for name, columns, condition, known in wanted)
 
+    def adds_up_to_full_conversion(self, row_id: str, deposit: object, limit: object, cells: dict[str, str]) -> bool:
+        """그 행에 '보증금 + 한도 = 최대전환 시 보증금'인 총액이 다른 칸에 적혀 있는지. 증액 줄과 감액 줄이 한 칸으로 합쳐 읽혀
+        (13,000,000 19,000,000) 어느 쪽 한도인지 모를 때, 더해서 총액이 되는 쪽이 증액 한도다. 감액 한도는 빼야 총액이 된다."""
+        if row_id not in self._tables or not source_cell_matches(deposit, cells, "rentalDeposit"):
+            return False
+        table, unit = self._tables[row_id], cells.get("convertedDepositUnit")
+        row = next(cells for source, cells in zip(table.rows, table.cells) if source.id == row_id)
+        own = {table.columns.get("rentalDeposit"), table.columns.get("convertedDeposit")}
+        return any(numeric_cell_matches(deposit + limit, amount, "convertedDeposit", unit)
+                   for column, text in enumerate(row) if column not in own
+                   for amount in re.findall(r"(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])", text or ""))
+
+    def has_amount_under_condition(self, row_id: str, entry: Entry, name: str) -> bool:
+        """그 행에 이 대상의 금액 name이 있고, 그 행의 칸(위 행에서 병합돼 내려온 칸 포함)이나 그 금액 열의 머리글이 이 대상의 신청 조건을
+        적었는지"""
+        value, condition = entry.values.get(name), entry.values.get("applicationCondition")
+        row_values, groups = self.selected.supply_row_values, self.selected.supply_row_target_values
+        if value is None or not condition or row_id not in self._tables \
+                or not source_cell_matches(value, target_cells(entry.label, row_id, row_values, groups, condition), name):
+            return False
+        by_name, heading = applicant_groups_of(entry.label, condition, groups.get(row_id, {}))
+        # 이름과 조건을 한 머리글에 적기도 한다(가군(생계·의료급여수급자 등)).
+        if by_name and normalize_source_text(by_name) == normalize_source_text(f"{entry.label}({condition})"):
+            heading = by_name
+        # 금액 열은 조건의 한 조각만 같아도 찾지만, 근거는 머리글이 조건 전체를 적었을 때만 된다.
+        elif heading and not (names_condition(heading, condition) or _names_income_range(heading, condition)):
+            heading = None
+        if heading and name in groups[row_id][heading]:
+            return True
+        table = self._tables[row_id]
+        at, first = next(index for index, row in enumerate(table.rows) if row.id == row_id), _first_data_row(table)
+        starts = ((table.column_span(at, column)[0], column) for column in range(len(table.cells[at])))
+        return any(start >= first and names_condition(table.cells[start][column], condition) for start, column in starts)
+
     def written_counts(self, owner: Unit | Entry, unit: Unit) -> Iterator[dict[str, str]]:
         """이 단위나 공급대상의 주택형이 적힌 원문 줄마다의 수량 칸. 가리키지 않은 줄도 보고, 위 줄과 병합된 칸은 그 칸의 수를 읽는다."""
         for table in self.selected.supply_tables:
@@ -298,7 +357,8 @@ class NamedRows:
         if titled is None or "convertedDeposit" not in table.columns:
             return False
         headers = tables.table_column_headers(titled.cells[:_first_data_row(titled)], max(map(len, titled.cells)))
-        return bool(re.search(r"한도|증액", headers[table.columns["convertedDeposit"]]))
+        header = headers[table.columns["convertedDeposit"]]
+        return bool(tables.CONVERSION_LIMIT_HEADER.search(header) or "증액" in header)
 
     def names_complex(self, row_id: str) -> bool:
         return any(self._texts(row_id, column) for column in _COMPLEX_COLUMNS)
@@ -348,11 +408,23 @@ class NamedRows:
             return True
         key, own = (_text_key, _target_keys(wanted, condition)) if columns == _TARGET_COLUMNS else (_name_key, [_name_key(wanted)])
         if all(key(text) in known.difference(own) for text in texts):
-            return False
+            return columns == _TYPE_COLUMNS and self._repeats(row_id, wanted)
         if columns == _TARGET_COLUMNS:
             groups, other = ({group for text in found for group in target_groups.groups(text.replace("계층", " "))} for found in ([wanted], texts))
             return not groups or not other or bool(groups & other)
         return columns != _TYPE_COLUMNS or any(_may_be_type(wanted, text) for text in texts)
+
+    def _repeats(self, row_id: str, wanted: str) -> bool:
+        """공급표가 26A와 26A (주거약자)로 나눈 형을 임대조건표가 구분 없이 26A | 26A로 되풀이해 적은 줄인지. 어느 줄이 어느 형인지는 적혀 있지
+        않으므로, 되풀이한 줄들의 금액이 모두 같아 어느 줄로 봐도 같을 때만 그렇다."""
+        plain = re.sub(r"\s*\([^)]*\)\s*$", "", wanted)
+        columns, table = (*_COMPLEX_COLUMNS, *_TYPE_COLUMNS), self._tables.get(row_id)
+        if plain == wanted or table is None or not self._is_named(row_id, plain, _TYPE_COLUMNS, None):
+            return False
+        place, values = self._place(row_id, columns), self.selected.supply_row_values
+        repeated = [tuple(values[row.id].get(field) for field in AMOUNT_FIELDS) for row in table.rows
+                    if any(self.starts(row.id, column) for column in _TYPE_COLUMNS) and self._place(row.id, columns) == place]
+        return len(repeated) > 1 and len(set(repeated)) == 1
 
     def _named_elsewhere(self, table: tables.SupplyTable, row_ids: set[str], wanted: str, columns: tuple[str, ...], condition: object) -> bool:
         """가리킨 행(row_ids)이 있는 표에 그 이름의 행이 따로 있는지. 주택형은 같은 단지, 대상은 같은 단지·주택형의 행에서만 찾는다."""
@@ -415,12 +487,13 @@ def _cell_origins(selected: pages.PromptPages, complexes: set[str]) -> dict[tupl
     for table in selected.supply_tables:
         first = _first_data_row(table)
         continued = previous is not None and previous.columns == table.columns and previous.page + 1 == table.page
+        columns = recruitment_cells(table, table.columns)
         # 이어받을지는 바깥 이름부터 정한다.
-        for column in sorted(table.columns, key=lambda name: _NAME_COLUMNS.index(name) if name in _NAME_COLUMNS else len(_NAME_COLUMNS)):
+        for column in sorted(columns, key=lambda name: _NAME_COLUMNS.index(name) if name in _NAME_COLUMNS else len(_NAME_COLUMNS)):
             carried = next((origins[row.id, column] for row in reversed(previous.rows) if (row.id, column) in origins), None) \
                 if continued and column in _CARRIED_WITHIN else None
             for index, row in enumerate(table.rows[first:], first):
-                start = table.column_span(index, table.columns[column])[0]
+                start = table.column_span(index, columns[column])[0]
                 if start < first:  # 머리글 칸과 병합된 것으로 읽힌 칸에는 머리글 글자(단지명)가 채워져 있다.
                     origins.pop((row.id, column), None)
                 origin = origins.get((row.id, column)) or (origins.get((table.rows[start].id, column)) if start >= first else None)
@@ -527,22 +600,23 @@ def _heading_ends(heading: str, names) -> dict[str, int]:
 
 def normalize_source_text(value: str) -> str:
     value = value.replace("「", "").replace("」", "")
-    return re.sub(r"[\s,，、․·]+", "", value)
+    return re.sub(r"[\s,，、․·‧ㆍ]+", "", value)
 
 
 def matching_text(candidate: str, cells: list[str], field: str, condition: object = None) -> str | None:
     """표기(candidate)와 같은 원문 칸 표기. 공백·쉼표·가운뎃점 차이는 무시한다. 공급대상은 소득 유무 표기(소득無·소득 없음)도
     하나로 맞춰 비교하고(canonical_target), 쉼표로 여러 대상을 나열한 칸(대학생, 청년(소득無))이면 괄호 밖 쉼표로 나눈 이름 하나와도
     맞댄다. 없으면 None이다.
-    소득 유무로 보증금이 나뉘면 대상이 둘이다(사용자 결정). 그래서 가리킨 칸 가운데 소득 구분이 적힌 칸이 있으면, 나열 칸을 나눈
-    조각 가운데 소득 구분이 없는 이름(공급표 '대학생, 청년, 주거급여 수급자'의 청년)은 근거로 쓰지 않는다.
+    소득 유무로 보증금이 나뉘면 대상이 둘이다(사용자 결정). 그래서 가리킨 칸에 소득 구분을 붙여 적은 이름은, 나열 칸을 나눈 조각에
+    소득 구분 없이 적혔으면(공급표 '대학생, 청년, 주거급여 수급자'의 청년) 근거로 쓰지 않는다. 소득으로 나뉘지 않는 이름(대학생)은 쓴다.
     공급 단계는 소득 구간을 이름 대신 신청 조건(condition: 소득無)에 적는다. 이름에 소득 구분이 없고 조건이 소득 구분이면
     이름과 조건을 합친 이름(청년(소득有))으로도 맞대고, 그때는 원문 칸의 이름을 돌려준다."""
     if field != "target":
         wanted = normalize_source_text(candidate)
         return next((cell for cell in cells if normalize_source_text(cell) == wanted), None)
-    income = any(_has_income(cell) for cell in cells)
-    parts = [*cells, *(part for cell in cells for part in listed_targets(cell)[1:] if not income or _has_income(part))]
+    listed = [part for cell in cells for part in listed_targets(cell)[1:]]
+    split = {_text_key(_INCOME.match(name)["base"]) for cell in cells for name in applicants(cell) if _has_income(name)}
+    parts = [*cells, *(part for part in listed if _has_income(part) or _text_key(part) not in split)]
     for key in _target_keys(candidate, condition):
         found = next((part for part in parts if part.strip() and _text_key(part) == key), None)
         if found is not None:
@@ -597,6 +671,18 @@ def _text_key(value: str) -> str:
     return normalize_source_text(canonical_target(value))
 
 
+def _is_among(value: object, cells: dict[str, str], field: str, deposit: object) -> bool:
+    """여러 금액이 한 칸으로 읽힌 칸에 그 금액이 그대로 적혀 있는지. 증액 줄과 감액 줄의 한도가 한 칸으로 합쳐 읽히면(13,000,000 19,000,000)
+    어느 줄의 금액인지 몰라 확인된 값은 아니지만, 그 칸에 적힌 한도라 비우지 않는다. 감액으로 적힌 금액과, 그 칸의 다른 금액에
+    보증금(deposit)을 더한 전환 뒤의 총액은 한도가 아니다."""
+    cell, unit, amount = cells.get(field, ""), cells.get(f"{field}Unit"), r"(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])"
+    if field == "convertedDeposit" and isinstance(deposit, (int, float)) and isinstance(value, (int, float)) \
+            and any(numeric_cell_matches(value - deposit, limit, field, unit) for limit in re.findall(amount, cell)):
+        return False
+    increases = re.sub(rf"(?:[{tables.MINUS}]\s*\)?\s*|감액\D*)\d[\d,]*", " ", cell)
+    return any(numeric_cell_matches(value, written, field, unit) for written in re.findall(amount, increases))
+
+
 def numeric_cell_matches(value: object, cell: str, field: str, unit: str | None = None) -> bool:
     if not isinstance(cell, str) or not isinstance(value, (int, float)) or isinstance(value, bool):
         return False
@@ -641,12 +727,40 @@ def adds_reserve(value: object, cells: dict[str, str]) -> bool:
     return recruited is not None and bool(reserve) and value == recruited + reserve
 
 
+def reserve_only_table(table: "tables.SupplyTable") -> bool:
+    """예비자만 모집하는 표인지. 입주자 열 없이 '금회 모집 예비자'만 적은 표와, 입주자 열이 있지만 모든 행이 0이나 '-'인 표
+    (다산진건 데시앙: 모집호수 계 13 = 입주자 0 + 예비자 13)다. 모집 열을 읽지 못한 표(공급호수 등)에서 예비자 수만 모집수로
+    잡지 않게, 입주자 열이 없으면 다른 수량 열이 없고 예비자 열 머리글에 '모집'이 있을 때만 그렇게 본다."""
+    if "reserveCount" not in table.columns:
+        # 예비자 수를 대상별 열로만 나눈 표(예비입주자 모집호수 > 일반 | 고령자)
+        split = {field for row in table.rows for cells in row.target_values.values() for field in _TARGET_COUNTS if field in cells}
+        return split == {"reserveCount"} and not any(field in table.columns for field in tables.COUNT_COLUMNS)
+    rows = [row.values for row in table.rows]
+    if "supplyHouseholdCount" in table.columns:
+        # 머리글 행('입주자')은 수가 아니라 세지 않는다.
+        winners = [count for cells in rows if (count := count_or_dash(cells.get("supplyHouseholdCount"))) is not None]
+        return bool(winners) and all(count == 0 for count in winners) \
+            and any((count_cell(cells.get("reserveCount")) or 0) > 0 for cells in rows)
+    if any(field in table.columns for field in tables.COUNT_COLUMNS if field != "reserveCount"):
+        return False
+    return table.recruits_reserve
+
+
+def recruitment_cells[T](table: "tables.SupplyTable", by_field: dict[str, T]) -> dict[str, T]:
+    """칸 이름별 값(행의 칸이나 열 번호)에서 모집수를 읽을 칸을 바로잡는다. 예비자만 모집하는 표는 이번에 뽑는 예비자 수가 모집수라
+    (사용자 결정), 입주자 칸(0)과 계를 빼고 예비자 칸을 모집수 칸으로도 둔다. 다른 표는 그대로다."""
+    if not reserve_only_table(table):
+        return by_field
+    others = {name: value for name, value in by_field.items() if name not in _RECRUITED_CELLS}
+    return {**others, "supplyHouseholdCount": by_field["reserveCount"]} if "reserveCount" in by_field else others
+
+
 def recruitment_count(cells: dict[str, str]) -> int | None:
     """한 원문 행의 이번 공고 모집수: 입주자(당첨자) 수다. 예비자는 넣지 않는다(사용자 결정, source_cell_matches와 같은 규칙).
     같은 행에 예비자 칸이 없으면 모집호수 칸이 먼저다(주택형 줄의 계가 대상별 당첨자 칸의 합인 표). 예비자 칸이 있으면 그 모집호수
     칸은 당첨자·예비자를 합한 '계'라(하위 열 없는 모집호수는 tables가 당첨자 열로 둔다) 당첨자 칸을 쓰고, 당첨자 칸이 없으면 계에서
     예비자 수를 뺀다. 공급호수를 우선·일반 공급으로 나눈 표는 두 칸의 합이다. 한 칸이라도 비었거나 병합으로 위 행에서 내려왔으면 정하지 않는다.
-    예비자만 모집하는 표는 supply_assembly.reserve_only_table이 본다."""
+    예비자만 모집하는 표는 recruitment_cells로 바로잡은 칸을 넘긴다."""
     total = count_cell(cells.get("totalSupplyHouseholdCount"))
     winners = count_cell(cells.get("supplyHouseholdCount"))
     reserve = count_cell(cells.get("reserveCount"))
@@ -751,12 +865,30 @@ def named_group(name: object, labels) -> str | None:
 
 
 def _group_names(label: str) -> list[str]:
-    short = re.sub(r"\s*\(.*\)\s*$", "", label)
+    short = "일반" if normalize_source_text(label) == "일반공급" else re.sub(r"\s*\(.*\)\s*$", "", label)
     return [label, short] if short else [label]
 
 
 _INCOME = re.compile(r"^(?P<base>.*?)[\s(]*소득\s*\(?\s*(?P<mark>無|有|없음|있음|무|유|×|✕|[xX]|○|◯|[oO])\s*\)?\s*\)?$")
 _INCOME_NONE = {"無", "없음", "무", "×", "✕", "x", "X"}
+
+
+def names_condition(text: str | None, condition: str) -> bool:
+    """원문 칸이 이 신청 조건을 적은 칸인지. 소득 유무는 표기(소득無·소득(×))가 달라도 같은 말이고, 모델은 소득 구간 칸(1구간)을
+    '소득 1구간'으로 적기도 한다. 그 밖에는 띄어쓰기만 달라야 한다."""
+    if not text or not text.strip():
+        return False
+    written, wanted = _INCOME.match(text.strip()), _INCOME.match(condition.strip())
+    if written or wanted:
+        return bool(written and wanted) and (written["mark"] in _INCOME_NONE) == (wanted["mark"] in _INCOME_NONE)
+    return normalize_source_text(text).removeprefix("소득") == normalize_source_text(condition).removeprefix("소득")
+
+
+def _names_income_range(text: str, condition: str) -> bool:
+    """머리글(소득 50% 초과 ~ 소득 100% 이하)을 줄여 적은 소득 구간 조건(50% 초과 ~ 100% 이하)인지. 조건에 자산이나 나이처럼 머리글에 없는
+    말이 더 있으면 아니다."""
+    added = re.search(r"자산|자동차|금액", condition) or _INCOME_WORDS.sub("", normalize_source_text(condition))
+    return not added and bool(_bounds(condition)) and _bounds(condition) == _bounds(text)
 
 
 def canonical_target(name: str) -> str:

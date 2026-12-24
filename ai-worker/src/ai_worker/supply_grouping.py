@@ -12,7 +12,8 @@ import re
 from dataclasses import dataclass, field
 
 from ai_worker.checks import PdfDefect
-from ai_worker.supply_assembly import Draft, DraftCell, SharedCount, reserve_only_table
+from ai_worker.source_check import reserve_only_table
+from ai_worker.supply_assembly import Draft, DraftCell, SharedCount
 from ai_worker.tables import (SupplyTable, increase_limit, source_row_id, supply_type_qualifier, table_column_headers,
                               with_supply_type_qualifier)
 
@@ -318,7 +319,7 @@ def _read_rows(tables: list[SupplyTable]) -> list[_SourceRow]:
             value = {name: cells[column] if column < len(cells) else None for name, column in columns.items()}
             if value.get("convertedDeposit") is not None:
                 # 한도액 칸의 증액(+) 한도만 전환보증금이다. 감액(-) 한도 줄은 빈칸으로 읽혀 위 줄 값과 어긋나지 않는다.
-                value["convertedDeposit"] = increase_limit(cells, columns["convertedDeposit"])
+                value["convertedDeposit"] = increase_limit(table.cells, index, columns)
             row_id = source_row_id(table.page, table.number, index + 1)
             complex_name, housing, target = value.get("complexName"), value.get("housingType"), value.get("target")
             detail = value.get("targetDetail")

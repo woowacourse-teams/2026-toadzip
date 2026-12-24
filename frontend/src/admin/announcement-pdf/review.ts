@@ -8,13 +8,13 @@ import { withoutApplicant } from '../supply/applicationType'
 import { evidenceFor, normalizePath, noteFor, receptionPlacesOf, type Evidence, type Extraction } from './extraction'
 import { duplicateOf, normalizedMethod, samePlace } from './receptionPlaces'
 import { namedHousingType, sameArea as sameAreaValue, sameAreaType, sameTypeName } from './areas'
-import { groupOfName, orderedGroups, type TargetGroup } from '../supply/targetGroups'
+import { groupsOfLabel, orderedGroups, type TargetGroup } from '../supply/targetGroups'
 import { countGroups, droppedCell, groupCount, ownCountRegrouped, regroupedCells, type RegroupedQuota } from './countGroups'
 import { addedEveryone, areaValue, canonicalTarget, EVERYONE, missingHousingType, originalDate, proposeSchedules, typeKey, type HousingCandidates, type ScheduleProposal } from './matching'
 type Kind = 'text' | 'count' | 'area' | 'money' | 'date' | 'datetime' | 'month' | 'method' | 'scheduleType' | 'url' | 'housingType'
 export type CellState = 'unresolved' | 'notApplicable' | 'invalid' | 'confirm' | 'same' | 'changed' | 'new'
 export type ValueMode = 'keep' | 'extracted' | 'manual'
-export type Cell = { path: string; field: string; label: string; kind: Kind; before: unknown; value: unknown; selected: boolean; edited: boolean; reviewed: boolean; mode: ValueMode; input?: string; manualInput?: string; extracted: { value: unknown; state: CellState; note: string }; locked: boolean; note: string; state: CellState; evidence: Evidence | null }
+export type Cell = { path: string; field: string; label: string; kind: Kind; before: unknown; value: unknown; selected: boolean; edited: boolean; reviewed: boolean; mode: ValueMode; input?: string; manualInput?: string; extracted: { value: unknown; state: CellState; note: string }; locked: boolean; note: string; state: CellState; evidence: Evidence | null; /** 지금 값이 관리자가 고친 값 */ adminModified?: boolean; /** 다시 묻는 칸에 앞서 한 답과 그때 본 지금 값 */ answered?: { mode: ValueMode; before: unknown } }
 type FieldSpec = [field: string, label: string, kind: Kind, target?: string]
 /** 주택형(신청형) 칸. 검토 경로는 housingTypes[i].필드다. 모집수는 이 주택형 칸끼리만 쓰는 모집 묶음의 합이다. */
 export const typeFields: FieldSpec[] = [['name', '주택형', 'text'], ['exclusiveArea', '전용면적 (㎡)', 'area'], ['supplyArea', '공급면적 (㎡)', 'area'], ['expectedMoveInMonth', '입주 예정월', 'month'], ['count', '모집수', 'count'], ['housingTypeId', '연결 주택타입', 'housingType']]
@@ -157,11 +157,13 @@ function cells(extraction: Extraction, prefix: string, specs: FieldSpec[], sourc
     const unquoted = typeName && typeof value === 'string' && evidence !== null && [prefix, path].includes(evidence.path)
       && !value.split('·').every(part => quotes.some(quote => quote.includes(typeCore(part))))
     // 면적만 적힌 표기(26.34)는 공고문이 그렇게 적었는지, 모델이 면적을 형명 자리에 넣었는지 사람이 대조해 고른다.
-    if (['changed', 'new'].includes(state) && (!evidence || moreDetailed || foreign || unquoted || informational || areaOnly)) state = 'confirm'
+    if (['changed', 'new'].includes(state) && (!evidence || foreign || unquoted || informational || areaOnly)) state = 'confirm'
     // 추출이 읽지 못했다고 알린 모집수·전용면적은 비워 둔 채 지나가도 알 수 없어 확인할 칸으로 묻는다. 빈 금액은 저장 전에 따로 알린다(missingSupply).
     if (state === 'unresolved' && missing && askedWhenUnread.has(field)) state = 'confirm'
     const note = (kind === 'housingType' && value === null ? previous === null ? autoTypeNote : keepTypeNote : undefined) ?? (informational ? `참고: ${informational.reason}` : undefined) ?? unused?.reason ?? (areaOnly && state === 'confirm' ? areaOnlyNote : undefined)
       ?? (foreign && ['confirm'].includes(state) ? `한자·외국 문자(${foreign})가 섞여 있습니다. 원문과 대조해 직접 수정하세요.` : undefined) ?? missing?.reason ?? (value === null && state === 'unresolved' && previous === null && blankFields.has(field) ? absentNote : moreDetailed ? '현재값이 더 자세합니다.' : !evidence ? '이 항목의 PDF 근거를 직접 확인하세요.' : unquoted && state === 'confirm' ? `PDF 발췌문에 ‘${String(value)}’ 표기가 없습니다. 공급표와 비교해 이름을 선택하세요.` : '')
+    // 지금 값이 PDF 값을 그대로 담고 더 자세하면 두 값이 맞는 것이라 묻지 않고 지금 값을 둔다. PDF 값을 고르면 바뀐 값이 된다(chooseCellValue).
+    if (moreDetailed && state === 'changed') state = 'same'
     const selected = state === 'changed' || state === 'new'
     return { path, field, label, kind, before: previous, value, selected, edited: false, reviewed: false, mode: selected ? 'extracted' : 'keep', extracted: { value, state, note }, locked: false, note, state, evidence }
   })
@@ -187,17 +189,29 @@ export function chooseCellValue(cell: Cell, mode: ValueMode): Cell {
   if (mode === 'keep') return { ...cell, ...cell.extracted, mode, selected: false, edited: false, reviewed: true, input: undefined }
   if (mode === 'manual') return editCell(cell, cell.manualInput ?? String(cell.value ?? ''))
   const original = cell.extracted
-  return { ...cell, ...original, mode, input: undefined, edited: false, reviewed: true, selected: validCellValue(cell.kind, original.value) && !['unresolved', 'notApplicable', 'invalid'].includes(original.state) }
+  const state = original.state === 'same' && JSON.stringify(original.value) !== JSON.stringify(cell.before) ? 'changed' : original.state
+  return { ...cell, ...original, state, mode, input: undefined, edited: false, reviewed: true, selected: validCellValue(cell.kind, original.value) && !['unresolved', 'notApplicable', 'invalid'].includes(original.state) }
 }
-/** 관리자가 고른 칸만 그 선택을 이어받는다. 손대지 않은 칸은 이전 기본값을 입히지 않고 지금 규칙의 기본값을 쓴다. */
+/**
+ * 관리자가 고른 칸만 그 선택을 이어받는다. 손대지 않은 칸은 이전 기본값을 입히지 않고 지금 규칙의 기본값을 쓴다.
+ * 답한 뒤에 지금 값이 달라졌으면(단지를 연결해 저장된 값이 나타났거나 다른 관리자가 고쳤으면) 그 값을 보고 한 답이 아니다. 비워 두기로 했거나 관리자가
+ * 고친 값과 다르면 지금 값을 둔 채 다시 묻는다.
+ */
 export function preserveCellChoice(fresh: Cell, previous?: Cell): Cell {
-  if (!previous?.reviewed) return fresh
-  const updated = chooseCellValue({ ...fresh, manualInput: previous.manualInput }, previous.mode)
-  return { ...updated, reviewed: previous.reviewed, selected: !fresh.locked && updated.selected }
+  const answer = previous?.reviewed ? { mode: previous.mode, before: previous.before } : previous?.answered
+  if (!previous || !answer) return fresh
+  const updated = chooseCellValue({ ...fresh, manualInput: previous.manualInput }, answer.mode)
+  const same = (one: unknown, other: unknown) => JSON.stringify(one ?? '') === JSON.stringify(other ?? '')
+  const unseen = !fresh.locked && fresh.state !== 'notApplicable' && !same(fresh.before, null) && !same(fresh.before, answer.before)
+  if (unseen && (answer.mode === 'keep' ? same(answer.before, null) && fresh.state !== 'same' : fresh.adminModified && !same(updated.value, fresh.before))) {
+    return { ...askAgain(fresh, unseenNote), manualInput: previous.manualInput, answered: answer }
+  }
+  return { ...updated, reviewed: true, selected: !fresh.locked && updated.selected }
 }
 /** 연결 주택타입 칸이 비어 있을 때. */
 const keepTypeNote = '지금 연결한 주택타입을 유지합니다. 다른 주택타입에 연결할 때만 직접 고르세요.'
 const autoTypeNote = '저장하면 같은 단지에서 이름이 같은 주택타입에 연결하고, 없으면 PDF 주택타입·면적으로 새로 만듭니다. 다른 주택타입에 연결할 때만 직접 고르세요.'
+const unseenNote = '앞서 고른 답과 지금 저장된 값이 달라 지금 값을 두었습니다. 맞는 값을 고르세요.'
 const protectedNote = '관리자가 직접 고친 값입니다. 기본은 지금 값을 유지합니다. 공고문 값이 맞으면 PDF 값을 고르세요.'
 const noConditionNote = '공고문에 이 대상의 신청 조건이 없습니다.'
 /** 공고문에 없을 수 있고 비워도 저장되는 칸. 추출이 읽다 실패했다고 알리지 않았고 지금 값도 없으면 비워 둔 채 저장한다고 알린다. */
@@ -255,6 +269,13 @@ type TargetName = Pick<SheetTarget, 'label' | 'applicationCondition'>
 function pairedTarget<T extends TargetName>(saved: T[], target: TargetName, pdfTargets: TargetName[]) {
   return saved.find(item => sameTarget(item, target))
     ?? (addedEveryone(target) ? saved.find(item => canonicalTarget(item.label) === EVERYONE && !pdfTargets.some(other => sameTarget(item, other))) : undefined)
+    ?? onlyNamed(saved, target, pdfTargets)
+}
+/** 이름이 같은 대상이 양쪽에 하나씩이면 그 대상. 신청 조건은 추출마다 문구가 조금씩 달라, 다르다고 짝짓지 않으면 관리자가 고친 수를 묻지 않고 새 대상으로 덮는다. */
+function onlyNamed<T extends TargetName>(saved: T[], target: TargetName, pdfTargets: TargetName[]) {
+  const named = <N extends TargetName>(targets: N[]) => targets.filter(item => item.label.trim() && targetKeyOf(item.label, '') === targetKeyOf(target.label, ''))
+  const same = named(saved)
+  return same.length === 1 && named(pdfTargets).length === 1 ? same[0] : undefined
 }
 /** 지금 공급표의 이 주택형 칸 중 공급대상이 짝인 칸 */
 function sameTargetCell(sheet: SupplySheet, housingTypeKey: string, target: TargetName, pdfTargets: TargetName[]) {
@@ -289,14 +310,15 @@ function announcementComplexOf(workspace: JsonWorkspace, key: string, resolved: 
  * 키가 null이면 이미 짝이 없다고 정한 줄이라 다시 찾지 않는다(줄을 더할 때 앞줄이 새 줄의 짝을 가져가지 않게).
  * chosen은 운영자가 단지 주택타입을 골라 더한 주택형 순번과 그 주택타입 ID다. 단지에 이름이 같은 주택타입이 여럿이면(55.81㎡·55.96㎡ 두 '55')
  * 이름만 같은 다른 집의 모집 수·금액을 가져오게 되므로, 다른 주택타입에 이어진 지금 주택형과는 짝짓지 않는다.
+ * decided는 관리자가 정한 PDF 단지 이름과 그 단지 ID다. 단지 찾기가 정한 단지보다 먼저 쓴다.
  */
-function matchExisting(extraction: Extraction, workspace: JsonWorkspace, resolutions: ComplexResolutions | null | undefined, paired: Map<number, string | null> = new Map(), chosen: Map<number, number> = new Map()): (SheetHousingType | null)[] {
+function matchExisting(extraction: Extraction, workspace: JsonWorkspace, resolutions: ComplexResolutions | null | undefined, paired: Map<number, string | null> = new Map(), chosen: Map<number, number> = new Map(), decided: Map<string, number> = new Map()): (SheetHousingType | null)[] {
   const used = new Set([...paired.values()]), existing = [...workspace.supply.sheet.housingTypes].sort((left, right) => left.displayOrder - right.displayOrder)
   const sameName = (index: number) => {
     const type = extraction.sheet.housingTypes[index]
     if (!type.name) return []
     const key = complexKey(type.complexName), resolved = resolutionOf({ resolutions }, key), complex = announcementComplexOf(workspace, key, resolved)
-    const linkedId = resolved?.outcome === 'LINKED' ? resolved.housingComplexId : null, typeId = chosen.get(index)
+    const linkedId = decided.get(key) ?? (resolved?.outcome === 'LINKED' ? resolved.housingComplexId : null), typeId = chosen.get(index)
     const inComplex = (item: SheetHousingType) => !key || (complex !== undefined && item.announcementComplexId === complex.id) || complexKey(item.complexName) === key
       || (linkedId !== null && item.housingComplexId === linkedId)
     const named = (item: SheetHousingType) => typeKey(item.name) === typeKey(type.name) || sameTypeName(item.name, type.name, item.exclusiveArea, type.exclusiveArea)
@@ -370,8 +392,13 @@ export function needsComplex(review: Pick<Review, 'extraction' | 'complexes' | '
 
 /** 관리자가 고친 값(보호 값)과 PDF 값이 다르면 확인 필요로 두고 기본은 지금 값을 유지한다. */
 function protect(cell: Cell, modified: boolean): Cell {
-  if (!modified || cell.kind === 'housingType' || cell.before === null || !['changed', 'confirm'].includes(cell.state)) return cell
-  return { ...cell, state: 'confirm', selected: false, mode: 'keep', note: protectedNote, extracted: { ...cell.extracted, state: 'confirm', note: protectedNote } }
+  if (!modified || cell.kind === 'housingType' || cell.before === null) return cell
+  const marked = { ...cell, adminModified: true }
+  return ['changed', 'confirm'].includes(cell.state) ? askAgain(marked, protectedNote) : marked
+}
+/** 지금 값을 둔 채 확인 필요로 묻는 칸 */
+function askAgain(cell: Cell, note: string): Cell {
+  return { ...cell, state: 'confirm', selected: false, mode: 'keep', note, extracted: { ...cell.extracted, state: 'confirm', note } }
 }
 /** 칸 하나만 멤버인 묶음(그 대상만의 수) */
 const ownQuota = (sheet: SupplySheet, cellKey: string, kind: QuotaKind) => sheet.quotas.find(quota => quota.kind === kind && quota.members.length === 1 && quota.members[0] === cellKey)
@@ -516,16 +543,12 @@ export function createReview(extraction: Extraction, workspace: JsonWorkspace, h
 export type AddedHousingType = { complexName: string | null; name: string; exclusiveArea: number | null; targets: AddedTarget[]; housingTypeId?: number; existing?: string }
 /** 더할 공급대상: 이 공고 공급대상 순번이나, 새로 만들 대상 이름 */
 export type AddedTarget = number | string
-/** 직접 적은 대상 이름의 분류. '신혼부부·한부모가족'처럼 가운뎃점·쉼표·빗금으로 이은 이름은 나눈 이름마다 분류를 찾는다. */
-function groupsOfName(name: string): TargetGroup[] {
-  return orderedGroups(name.split(/[·,/]/).map(part => groupOfName(part)).filter(group => group !== null))
-}
 /**
  * 공급표 끝에 housingType 주택형의 칸을 targets마다 하나씩 붙인다. 이 공고에 지금 이름(nameOf, 공백 무시)이 같은 대상이 있으면 그 대상을 쓰고,
  * 없으면 공급대상 목록에 새로 더한다. 직접 입력한 '일반'이 추출된 '일반'과 따로 생기지 않게 한다.
  * linked는 이은 주택형이 지금 쓰는 대상(targets)과 지금 공급표의 모든 대상(current)이다. 칸 검토가 지금 칸을 찾는 규칙(pairedTarget)으로 짝인 추출 대상을 쓰되,
  * 운영자가 이름이나 신청 조건을 바꾼 추출 대상은 다른 대상이 된 것이라 쓰지 않고 새로 더한다. 저장할 때 이름·신청 조건이 같은 대상은 하나로 합친다.
- * 새 대상의 분류는 이름이 분류 이름과 같으면('일반') 그 분류로 두어, 표에서 '분류 없음'을 다시 고치지 않게 한다.
+ * 새 대상의 분류는 이름이 말하는 분류('일반', '신혼부부·한부모가족')로 두어, 표에서 '분류 없음'을 다시 고치지 않게 한다.
  */
 const compactName = (text: string) => text.replace(/\s+/g, '')
 function withAddedCells(extraction: Extraction, housingType: number, targets: AddedTarget[], nameOf: (target: number) => string, linked: { targets: SheetTarget[]; current: SheetTarget[]; conditionOf: (target: number) => string } = { targets: [], current: [], conditionOf: () => '' }): { extraction: Extraction; created: number[] } {
@@ -544,7 +567,7 @@ function withAddedCells(extraction: Extraction, housingType: number, targets: Ad
   for (const value of targets) {
     if (linkedNames.has(compactName(typeof value === 'number' ? nameAt(value) : value))) continue
     let target = typeof value === 'number' ? value : addedTargets.findIndex((_, at) => compactName(nameAt(at)) === compactName(value))
-    if (target < 0) target = create({ label: String(value).trim(), applicationCondition: '', groups: groupsOfName(String(value).trim()) })
+    if (target < 0) target = create({ label: String(value).trim(), applicationCondition: '', groups: groupsOfLabel(String(value)) })
     if (!cells.some(cell => cell.housingType === housingType && cell.target === target)) cells.push({ housingType, target })
   }
   return { extraction: { ...extraction, sheet: { ...sheet, targets: addedTargets, cells } }, created }
@@ -698,6 +721,27 @@ export function decideComplex(review: Review, key: string, complex: ComplexRevie
   }) }
 }
 /**
+ * 정한 단지에 이미 저장된 같은 주택형을 이 PDF 단지의 줄과 짝짓는다. 짝짓지 않으면 같은 주택형을 지우고 새로 더하게 되고, 관리자가 고친 지금 값도
+ * 보이지 않는다. 단지를 다시 정하면 앞서 정한 단지에서 온 짝은 푼다. 직접 더한 줄은 운영자가 이은 짝을 그대로 둔다.
+ */
+export function pairLinkedTypes(review: Review, key: string, workspace: JsonWorkspace): Review {
+  const { extraction } = review, complexId = review.complexes[key]?.housingComplexId ?? null
+  const paired = new Map(review.rows.flatMap((row, index) => complexKey(extraction.sheet.housingTypes[index].complexName) === key && !manualType(extraction, index)
+    ? [] : [[index, row.existing?.key ?? null] as const]))
+  // 단지를 정하기 전부터 짝인 줄은 단지를 바꿔도 그 짝을 지킨다(공고 안의 줄은 그대로 두고 연결만 바꾼다).
+  matchExisting(extraction, workspace, review.resolutions, paired).forEach((type, index) => { if (type) paired.set(index, type.key) })
+  const existing = matchExisting(extraction, workspace, review.resolutions, paired, undefined, new Map(complexId === null ? [] : [[key, complexId]]))
+  if (review.rows.every((row, index) => row.existing?.key === existing[index]?.key)) return review
+  const rows = review.rows.map((row, index) => {
+    if (row.existing?.key === existing[index]?.key) return row
+    const old = new Map([...row.cells, ...row.targets.flatMap(target => target.cells)].map(cell => [cell.path, cell]))
+    const retain = (cell: Cell) => cell.kind === 'housingType' ? cell : preserveCellChoice(cell, old.get(cell.path))
+    const fresh = rowReview(extraction, index, workspace, existing[index], row.candidates)
+    return { ...fresh, cells: fresh.cells.map(retain), targets: fresh.targets.map(target => ({ ...target, cells: target.cells.map(retain) })) }
+  })
+  return { ...review, rows, shared: refreshedShared(review, extraction, workspace, rows) }
+}
+/**
  * 공급유형이 바뀌는 등으로 다시 받은 단지 찾기 결과를 검토에 넣는다. 관리자가 고르지 않은 단지는 새 결과로 다시 정하고(정한 단지가
  * 바뀌면 그 주택형의 주택타입 선택을 버린다), 단지는 같은데 주택타입 후보를 아직 받지 못한 주택형에는 후보만 넣는다.
  */
@@ -707,7 +751,7 @@ export function withResolutions(review: Review, workspace: JsonWorkspace, resolu
   for (const [key, complex] of Object.entries(fresh)) {
     const current = review.complexes[key]
     if (current?.chosen || JSON.stringify(current) === JSON.stringify(complex)) continue
-    next = decideComplex(next, key, complex, complex.housingComplexId === null ? [] : housing[complex.housingComplexId] ?? [])
+    next = pairLinkedTypes(decideComplex(next, key, complex, complex.housingComplexId === null ? [] : housing[complex.housingComplexId] ?? []), key, workspace)
   }
   return { ...next, rows: next.rows.map((row, index) => {
     const id = complexFor(next, index).housingComplexId
@@ -1702,11 +1746,12 @@ export function rebaseReview(previous: Review, workspace: JsonWorkspace, housing
     const current = next.complexes[key]
     const indexes = next.rows.flatMap((_, i) => complexKey(next.extraction.sheet.housingTypes[i].complexName) === key ? [i] : [])
     if (!current || !indexes.length) continue
-    // 동시 수정으로 다른 단지에 연결됐다면 최신 연결을 우선한다.
-    if (indexes.some(i => previous.rows[i].existing?.housingComplexId !== next.rows[i].existing?.housingComplexId)) continue
+    // 동시 수정으로 다른 단지에 연결됐다면 최신 연결을 우선한다. 고른 단지에서 온 짝(pairLinkedTypes)은 아래에서 다시 짝짓는다.
+    if (indexes.some(i => next.rows[i].existing?.housingComplexId !== previous.rows[i].existing?.housingComplexId
+      && (next.rows[i].existing || previous.rows[i].existing?.housingComplexId !== complex.housingComplexId))) continue
     if (current.housingComplexId !== (complex.chosenFrom ?? null)) continue
-    next = decideComplex(next, key, { ...complex, announcementComplexId: current.announcementComplexId, complexName: current.complexName || complex.complexName },
-      housing[complex.housingComplexId] ?? previous.rows[indexes[0]].candidates)
+    next = pairLinkedTypes(decideComplex(next, key, { ...complex, announcementComplexId: current.announcementComplexId, complexName: current.complexName || complex.complexName },
+      housing[complex.housingComplexId] ?? previous.rows[indexes[0]].candidates), key, workspace)
   }
   const oldCells = new Map(allCells(previous).map(cell => [cell.path, cell]))
   const retain = (cell: Cell): Cell => preserveCellChoice(cell, oldCells.get(cell.path))
@@ -1730,9 +1775,10 @@ export function rebaseReview(previous: Review, workspace: JsonWorkspace, housing
   next.shared = next.shared.map(entry => ({ ...entry, cell: retain(entry.cell) }))
   next.schedules = next.schedules.map((schedule, index) => {
     const old = previous.schedules[index]
-    if (!old.reviewed && schedule.proposal.needsConfirmation && !schedule.proposal.existingIds.length && old.proposal.existingIds.length) {
-      return { ...schedule, cells: schedule.cells.map(retain) }
-    }
+    // 답하지 않은 확인은 이어받을 결정이 없다. 이제 묻지 않아도 되는 일정을 '적용 안 함'으로 남기지 않고 새 제안을 따른다.
+    const settled = old.proposal.needsConfirmation && !schedule.proposal.needsConfirmation
+    const unlinked = schedule.proposal.needsConfirmation && !schedule.proposal.existingIds.length && old.proposal.existingIds.length
+    if (!old.reviewed && (settled || unlinked)) return { ...schedule, cells: schedule.cells.map(retain) }
     schedule = remapSchedule(next, index, old.proposal.existingIds.filter(id => workspace.events.some(event => event.id === id)), workspace)
     return { ...schedule, include: old.include, reviewed: old.reviewed, cells: schedule.cells.map(retain) }
   })

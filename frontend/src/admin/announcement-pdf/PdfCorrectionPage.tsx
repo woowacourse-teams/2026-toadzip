@@ -16,7 +16,7 @@ import { recruitmentTypeOfTitle, rentalTypeOfTitle } from './rentalTypeTitle'
 import { useUnsavedChanges } from '../management/useUnsavedChanges'
 import { baseSheetChanges, draftBaseSheet, draftVersion, loadCorrectionDraft, type CorrectionDraft } from './correctionDraftApi'
 import { useCorrectionDraft, type DraftStatus } from './useCorrectionDraft'
-import { evidenceContext, evidenceFor, evidenceQuery, readExtraction, type Evidence, type Extraction } from './extraction'
+import { amountsBeside, evidenceContext, evidenceFor, evidenceQuery, readExtraction, searchText, type Evidence, type Extraction } from './extraction'
 import { cancelExtraction, extractAnnouncementPdf, loadLatestExtraction, pdfFileProblem, pdfSha256, OtherPdfJobError, preferredPdf, rememberedJob, resumeExtraction, type ExtractionOptions, type ExtractionState, type PdfExtraction, type SavedExtraction } from './extractionApi'
 import { checkAnnouncement, type ComplexLabels, type HousingCandidates } from './matching'
 import { applicableCells, assembleReview, fieldNeeds, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, removedType, rowPendingItems, cellMatches, complexLinkWarnings, createReview, pendingChanges, pendingItems, rebaseReview, savesNoSupply, receptionCells, removedHousingTypes, upgradeDraftReview, withResolutions, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
@@ -106,12 +106,14 @@ async function complexLabels(workspace: JsonWorkspace, signal?: AbortSignal): Pr
     }
   })))
 }
-/** 공급표 줄로 옮길 때 초점을 받을, 그 줄에서 답이 남은 첫 칸. 칸에 초점이 가야 확인할 이유와 선택지가 바로 열린다. */
+/** 공급표 줄로 옮길 때 초점을 받을, 그 줄에서 답이 남은 첫 칸. 없으면 비어 있는 첫 칸이다. 칸에 초점이 가야 확인할 이유와 선택지가 바로 열린다. */
 function pendingInput(target: HTMLElement, id: string) {
   if (id.startsWith('shared:')) return target.querySelector<HTMLElement>('[data-pending]')
   if (!id.startsWith('target:')) return null
   // 여러 줄이 함께 쓰는 수는 따로 들르므로 이 줄의 칸으로 치지 않는다.
-  return [...target.closest('tr')?.querySelectorAll<HTMLElement>('td [data-pending]') ?? []].find(item => !item.closest('[data-review-id^="shared:"]')) ?? null
+  const row = target.closest('tr')
+  return [...row?.querySelectorAll<HTMLElement>('td [data-pending]') ?? []].find(item => !item.closest('[data-review-id^="shared:"]'))
+    ?? [...row?.querySelectorAll<HTMLInputElement>('input[data-column]') ?? []].find(input => !input.value) ?? null
 }
 export function PdfCorrectionPage() {
   const { id = '' } = useParams()
@@ -161,7 +163,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   const [restoredWarnings, setRestoredWarnings] = useState<string[]>([])
   // lastSave는 응답이 불분명했던 적용 요청과 그 미리보기다.
   const lastSave = useRef<{ input: JsonUpdateInput; preview: JsonPreview } | null>(null), [registering, setRegistering] = useState(false)
-  const reviewPane = useRef<HTMLDivElement>(null)
+  const reviewPane = useRef<HTMLDivElement>(null), returningFocus = useRef(false)
   const lastPending = useRef<string | null>(null)
   // 공급유형이 없는 미확정 공고는 제목이 말하는 유형으로 시작해 단지를 바로 찾는다. 단지 정하기와 공개 전 확인에서 바꿀 수 있다.
   const titled = useMemo((): ReleaseChoice => {
@@ -410,13 +412,21 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     if (problem) return
     setFocus(null); setLocalPdf({ url: URL.createObjectURL(file), name: file.name, file })
   }
+  /** 공고문에서 수를 누른 뒤 고르던 칸으로 초점을 돌려준다. 보던 자리를 잃지 않게 그 칸의 근거로 옮기지 않는다. */
+  function returnFocus(input: HTMLInputElement) {
+    returningFocus.current = true
+    input.focus({ preventScroll: true })
+    returningFocus.current = false
+  }
   function evidence(item: Evidence, cell?: Cell) {
+    if (returningFocus.current) return
     focusEvidence(item, cell)
     setMobileView('pdf')
   }
   function focusEvidence(item: Evidence, cell?: Cell) {
-    const context = cell && review ? evidenceContext(review.extraction, cell.path) : []
-    setFocus(previous => ({ page: item.page, query: evidenceQuery(item.quote, cell ? cell.extracted.value : undefined, cell?.kind === 'money', context), context, quote: item.quote, nonce: (previous?.nonce ?? 0) + 1 }))
+    const type = cell && review ? evidenceContext(review.extraction, cell.path) : [], beside = cell && !type.length ? amountsBeside(item.quote, cell.extracted.value) : []
+    const context = type.length ? type : beside
+    setFocus(previous => ({ page: item.page, query: evidenceQuery(item.quote, cell ? cell.extracted.value : undefined, cell?.kind === 'money', context), context, otherwise: beside.length ? searchText(item.quote) : undefined, quote: item.quote, nonce: (previous?.nonce ?? 0) + 1 }))
   }
   /** 영역 탭이나 단지를 바꾸면 새 영역의 처음부터 보이게 검토 영역을 맨 위로 올린다. */
   function scrollReviewTop() { if (reviewPane.current) reviewPane.current.scrollTop = 0 }
@@ -630,7 +640,8 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   const removedCount = review ? removedHousingTypes(review, workspace).length : 0
   const skippedCount = review?.rows.filter((_, index) => removedType(review, index)).length ?? 0
   const warnings = review ? [...workerWarnings, ...missingComplexWarnings(review), ...complexLinkWarnings(review)] : []
-  const outstanding = review ? reviewChecks(review, warnings) : []
+  const waitlistOnly = (workspace.detail.data.recruitmentType || release.recruitmentType) === 'WAITLIST'
+  const outstanding = review ? reviewChecks(review, warnings, true, waitlistOnly) : []
   const checkCount = outstanding.length
   const emptySupply = !review || !workspace || savesNoSupply(review, workspace)
   const conflicts = review ? areaConflicts(review) : []
@@ -686,7 +697,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
         <Button data-design-system aria-pressed={mobileView === 'pdf'} onClick={() => setMobileView('pdf')}>PDF 보기</Button>
         <Button data-design-system aria-pressed={mobileView === 'review'} onClick={() => setMobileView('review')}>{active ? '검토표 보기' : '추출 보기'}</Button>
       </div>
-      <PdfWorkbench pdf={pdfPane}>
+      <PdfWorkbench pdf={pdfPane} onReturnFocus={returnFocus}>
       {phase === 'prepare' && <div className={styles.reviewPane} hidden={mobileView !== 'review'} data-pane="prepare"><RequestPreparation announcementName={workspace.detail.summary.name} pdf={pdf} extraction={extraction} onExtract={extract} onCancel={() => void cancelExtract()} parsed={parsed} checks={checks} saved={saved} samePdf={saved && pdfHash ? saved.pdfSha256 === pdfHash : null} onLoadSaved={loadSaved} /></div>}
       {active && review &&
       <div ref={reviewPane} className={styles.reviewPane} hidden={mobileView !== 'review'} data-pane="review">
@@ -715,7 +726,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
                 warnings={workerWarnings.filter(item => item.startsWith('신청자격'))} />}
           </>}
           {!eligibilityOpen && <>
-          {section === 'supply' && <ReviewSupply onRegistering={setRegistering} onSave={saveHousingType} saveDisabled={savingBlocked} warnings={warnings} review={review} workspace={workspace} housing={housing} complexes={complexes} filter={filter} empty={empty} onChange={change} onEvidence={evidence} jump={jump} onJump={goTo} rentalType={unconfirmed(workspace) ? release.rentalType || undefined : undefined}
+          {section === 'supply' && <ReviewSupply waitlistOnly={waitlistOnly} jeonse={jeonse} onRegistering={setRegistering} onSave={saveHousingType} saveDisabled={savingBlocked} warnings={warnings} review={review} workspace={workspace} housing={housing} complexes={complexes} filter={filter} empty={empty} onChange={change} onEvidence={evidence} jump={jump} onJump={goTo} rentalType={unconfirmed(workspace) ? release.rentalType || undefined : undefined}
             onRentalType={unconfirmed(workspace) && !workspace!.detail.data.rentalType ? rentalType => setRelease({ ...release, rentalType }) : undefined} onRetryLookup={() => { resolvedWith.current = null; setLookupAttempt(value => value + 1) }} />}
           {section === 'schedule' && <><h2>일정</h2><p>공고문 일정과 같은 지금 일정은 공고문 값으로 고치고, 같은 일정이 없으면 새로 더합니다.</p>{review.extraction.undatedSchedules.length > 0 && <p className={styles.hint}>날짜 없이 안내한 일정: {review.extraction.undatedSchedules.join(' · ')}</p>}<ReviewSchedules review={review} workspace={workspace} filter={filter} empty={empty} onChange={change} onEvidence={evidence} /></>}
           {section === 'reception' && <><h2>접수처·기본정보</h2><p>{unconfirmed(workspace) ? '미확정 공고는 접수 시작일·접수 종료일을 채워야 저장됩니다. 당첨자를 개별 안내하는 공고는 당첨자 발표일을 비워 둘 수 있습니다. 공급·모집 유형은 공개 전 확인에서 선택하세요.' : '임대유형·모집유형·기관·공고명은 현재값을 유지합니다.'} 접수처는 인터넷 접수와 현장 접수처를 따로 저장합니다. PDF 접수처는 접수 방식과 이름이 같은 기존 접수처와 대조하고(아니면 새 접수처로 더함), PDF에 없는 기존 접수처는 빼기를 고르면 지웁니다.</p>{visibleIn(receptionCells(review.reception)) && <h3>접수처</h3>}<ReviewReception review={review} workspace={workspace} needs={fieldNeed} filter={filter} onChange={change} onEvidence={evidence} />{visibleIn(review.metadata) && <h3>공고 기본 일정</h3>}<ReviewCells cells={review.metadata} scope="기본정보" needs={fieldNeed} filter={filter} onChange={metadata => change({ ...review, metadata })} onEvidence={evidence} />{!visibleIn(receptionCells(review.reception)) && !visibleIn(review.metadata) && <p className={styles.hint}>{empty}</p>}</>}

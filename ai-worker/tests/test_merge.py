@@ -1,6 +1,6 @@
 from ai_worker import checks, merge
 from ai_worker.eligibility import Extracted
-from ai_worker.supply_sheet import Entry, SupplySheet, Unit
+from ai_worker.supply_sheet import Cite, Entry, SupplySheet, Unit
 
 
 def complex_sheet(*names):
@@ -132,6 +132,17 @@ def test_announcement_wide_and_target_conditions_fill_each_target_condition_with
     assert "applicationConditions" not in tree["data"]
     assert [(item["path"], item["page"]) for item in sheet.emit(None)["evidence"]] == [
         ("targets[0].applicationCondition", 4), ("targets[1].applicationCondition", 4)]
+
+
+def test_table_row_evidence_does_not_vouch_for_an_uncited_notice_condition():
+    # 표에 적힌 '일반 등'은 표의 행이 근거다. 근거 없는 본문 조건을 앞에 합치면 그 행은 합친 값의 근거가 아니다.
+    supply, sheet, notice, extracted = _condition_stages([{"target": "나군", "condition": "전주시 거주자"}], [("나군", "일반 등"), ("가군", "수급자 등")], [])
+    sheet.evidence += [Cite(entry, "applicationCondition", 2, "표의 행") for entry in sheet.units[0].entries]
+
+    merge.merge(supply, sheet, notice, extracted)
+
+    assert emitted_targets(sheet) == [("나군", "전주시 거주자 · 일반 등"), ("가군", "수급자 등")]
+    assert [item["path"] for item in sheet.emit(None)["evidence"]] == ["targets[1].applicationCondition"]
 
 
 def test_long_conditions_are_cut_at_a_separator_within_255_characters():

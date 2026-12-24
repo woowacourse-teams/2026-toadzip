@@ -68,4 +68,15 @@ class RoadNumberAddressTest {
         var second = RoadNumberAddress.parse("경기도 남양주시 다산중앙로 145번길 38").orElseThrow();
         assertThat(first.looseKey()).isNotEqualTo(second.looseKey());
     }
+
+    @Test
+    void 도로명과_건물번호가_같아도_적힌_시군이_다르면_같은_곳이_아니다() {
+        String suwon = "경기도 수원시 팔달구 중앙로 100";
+
+        assertThat(RoadNumberAddress.samePlace(suwon, "경기도 안산시 단원구 중앙로 100")).isFalse();
+        assertThat(RoadNumberAddress.samePlace(suwon, "경기 수원시 중앙로 100")).isTrue();
+        assertThat(RoadNumberAddress.samePlace(suwon, "경기도 중앙로 100")).isTrue();
+        assertThat(RoadNumberAddress.samePlace("경기도 여주군 여흥로 1", "경기도 여주시 여흥로 1")).isTrue();
+        assertThat(RoadNumberAddress.samePlace(suwon, null)).isFalse();
+    }
 }

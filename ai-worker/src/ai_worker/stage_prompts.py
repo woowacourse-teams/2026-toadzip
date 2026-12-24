@@ -26,7 +26,8 @@ _SUPPLY_TITLES = _prompt_text("announcement-pdf-supply-titles.txt")
 _SUPPLY_UNITS = _prompt_text("announcement-pdf-supply-units.txt")
 
 # 단계마다 공고와 상관없이 글자 하나 다르지 않은 앞부분. 모델 호출은 이 부분을 캐시해 다음 공고가 싸게 읽는다.
-_SUPPLY_HEAD = _TEXT_PREFACE + "[추출 단계: 공급 표]\n" + _SUPPLY_INSTRUCTIONS
+# 공급 단계의 근거는 원본 쪽이 들어 있는 행 ID다. 첨부 순번 안내(_TEXT_PREFACE)를 함께 주면 모델이 행 ID에 첨부 순번을 쓰기도 한다.
+_SUPPLY_HEAD = "[추출 단계: 공급 표]\n" + _SUPPLY_INSTRUCTIONS
 _NOTICE_HEAD = _TEXT_PREFACE + "[추출 단계: 공고 본문]\n" + _INSTRUCTIONS + "\n\n"
 _ELIGIBILITY_HEAD = "[추출 단계: 신청자격]\n" + _ELIGIBILITY_INSTRUCTIONS + "\n"
 FIXED_HEADS = (_SUPPLY_HEAD, _NOTICE_HEAD, _ELIGIBILITY_HEAD)
