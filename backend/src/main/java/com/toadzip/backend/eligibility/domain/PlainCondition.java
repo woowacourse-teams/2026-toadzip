@@ -51,9 +51,15 @@ final class PlainCondition {
     /** 영구임대 순위 표가 임대조건 칸에 적는 말: '생계·의료급여수급자 선정기준액 이하인 자 : 「가」군 · 그 외 : 「나」군'. */
     private static final Pattern RENT_GROUP_BY_INCOME = Pattern.compile(
             "선정\\s*기준액?\\s*이하인\\s*자\\s*:\\s*「?([가-하])」?\\s*군.*그\\s*외\\s*:\\s*「?([가-하])」?\\s*군");
-    private static final Pattern BULLET = Pattern.compile("^[\\s·ㆍ•□○※①-⑳-]+");
-    /** 줄이 뭉개진 표: '1인 (+20%p) 170% 160% 150% - 170%…'. 어느 칸의 비율인지 알 수 없다. */
-    private static final Pattern FLATTENED_TABLE = Pattern.compile("(?:\\d+%[\\s-]+){2,}\\d+%");
+    /** 항목 앞의 번호와 글머리: '➀-㉯ (사회초년생) …', '소득: ③ 신청자 부모와…'. 따로 떼어 보이면 가리키는 곳이 없다. */
+    private static final Pattern BULLET = Pattern.compile("^(\\S+(?: \\S+)?: )?[\\s·ㆍ•□○※①-⑳➀-➓㉮-㉻-]+");
+    private static final String HOMELESS_HOUSEHOLD = "세대원 모두 무주택";
+    /** 주택 면적마다 나눠 적은 상한: '(전용면적 60㎡ 이하) 해당 무주택세대구성원의 월평균소득이…'. */
+    private static final Pattern AREA_SCOPE = Pattern.compile("^\\((전용면적[^()]*)\\)");
+    /** 줄이 뭉개진 표: '1인 (+20%p) 170% 160% 150% - 170%…', '41,700만원 이하 4,542만원 이하'. 어느 칸의 값인지 알 수 없다. */
+    private static final Pattern FLATTENED_TABLE = Pattern.compile("(?:\\d+%[\\s-]+){2,}\\d+%|만원 이하 [\\d,]+만원 이하");
+    /** 공고문이 붙인 꼬리표: '총 5년(【완화조건】 7년(2~3순위)) 이내'. */
+    private static final Pattern LABEL_MARK = Pattern.compile("【([^】]*)】");
     /** 통합공공임대가 자리만 비워 둔 우대비율: '100% 이하 + @% (우대비율, 우대항목 중복 시 합산 적용)'. */
     private static final Pattern BLANK_EXTRA = Pattern.compile("\\s*\\+\\s*@\\s*%\\s*(?:\\([^)]*우대[^)]*\\))?");
     /** 항목 이름을 되풀이하는 머리: '소득: 소득기준 : …'. */
@@ -82,16 +88,27 @@ final class PlainCondition {
 
     /** 소득·자산·자동차 상한이 아닌 조건. */
     List<String> who(List<ProfileCheck> checks) {
+        boolean engaged = checks.stream().anyMatch(check -> forEngaged(check.rule()));
         return checks.stream().filter(check -> limited(check.rule()).isEmpty())
                 .filter(check -> checks.stream().noneMatch(other -> narrower(other.rule(), check.rule())))
                 .sorted(Comparator.comparingInt(PlainCondition::readingOrder))
-                .map(check -> phrase(check.rule()).orElse(check.label())).distinct().toList();
+                .map(check -> phrase(check.rule()).orElse(check.label()))
+                // 예비부부의 무주택은 지금 함께 사는 세대가 아니라 결혼해서 꾸릴 세대를 본다.
+                .map(text -> engaged && text.equals(HOMELESS_HOUSEHOLD)
+                        ? HOMELESS_HOUSEHOLD + "(예비부부는 결혼해서 꾸릴 세대)" : text)
+                .distinct().toList();
+    }
+
+    private static boolean forEngaged(ProfileRule rule) {
+        return rule instanceof Equals equals && equals.field() == ProfileField.FAMILY_TYPE
+                && equals.expected().equals("COUPLE_OR_ENGAGED")
+                || rule.children().stream().anyMatch(PlainCondition::forEngaged);
     }
 
     /** 소득·자산·자동차 상한. 소득, 자산, 자동차 순서다. */
     List<Limit> limits(List<ProfileCheck> checks) {
         return checks.stream().flatMap(check -> limited(check.rule()).stream()
-                        .map(base -> Map.entry(base.field(), limit(base, check.rule()))))
+                        .map(base -> Map.entry(base.field(), limit(base, check))))
                 .sorted(Comparator.comparingInt(entry -> kind(entry.getKey()).ordinal()))
                 .map(Map.Entry::getValue).distinct().toList();
     }
@@ -118,7 +135,8 @@ final class PlainCondition {
             int kind = item.indexOf(": ");
             return (kind < 0 ? "자세한" : item.substring(0, kind)) + " 기준은 공고문의 표에서 확인해 주세요";
         }
-        String text = REPEATED_KIND.matcher(BULLET.matcher(item).replaceFirst("")).replaceFirst("$1: ");
+        String text = REPEATED_KIND.matcher(BULLET.matcher(item).replaceFirst("$1")).replaceFirst("$1: ");
+        text = LABEL_MARK.matcher(text).replaceAll("$1");
         text = SUBSCRIPTION.matcher(text).replaceFirst(PlainCondition::subscription);
         text = MISSING_LIST.matcher(text).replaceAll("공고문에 적힌 경우 중 하나에");
         text = MISSING_STANDARDS.matcher(text).replaceAll("공고문에 적힌 기준을");
@@ -161,7 +179,7 @@ final class PlainCondition {
                 .allMatch(child -> child instanceof Combination all && all.kind() == Combination.Kind.ALL);
     }
 
-    private Limit limit(FieldRule base, ProfileRule rule) {
+    private Limit limit(FieldRule base, ProfileCheck check) {
         List<String> details = new ArrayList<>();
         String text = switch (base) {
             case IncomeCeiling income -> income(income.limit(), details);
@@ -169,8 +187,9 @@ final class PlainCondition {
             default -> "없어야 해요";
         };
         whose(base.field()).ifPresent(details::add);
-        raisedFor(rule).ifPresent(details::add);
-        return new Limit(kind(base.field()).label, text, details);
+        details.addAll(raisedFor(check.rule()));
+        Matcher area = AREA_SCOPE.matcher(check.label());
+        return new Limit(kind(base.field()).label, area.find() ? area.group(1) + " 주택은 " + text : text, details);
     }
 
     /** 가구원 수별 금액. 기준표에 금액이 없으면 비율로 쓴다. */
@@ -229,9 +248,9 @@ final class PlainCondition {
     }
 
     /** 기본 상한보다 높은 기준을 받는 가구. */
-    private static Optional<String> raisedFor(ProfileRule rule) {
+    private static List<String> raisedFor(ProfileRule rule) {
         if (!(rule instanceof Combination group)) {
-            return Optional.empty();
+            return List.of();
         }
         Set<ProfileField> fields = group.children().stream().skip(1).flatMap(PlainCondition::fields)
                 .collect(Collectors.toCollection(() -> EnumSet.noneOf(ProfileField.class)));
@@ -244,8 +263,7 @@ final class PlainCondition {
         if (fields.contains(ProfileField.IS_DUAL_INCOME)) {
             households.add("맞벌이 부부");
         }
-        return households.isEmpty() ? Optional.empty()
-                : Optional.of(String.join(", ", households) + "는 기준이 더 높아요");
+        return households.stream().map(household -> household + "는 기준이 더 높아요").toList();
     }
 
     private static Stream<ProfileField> fields(ProfileRule rule) {
@@ -299,7 +317,7 @@ final class PlainCondition {
                 default -> null;
             };
             case APPLICANT_OWNS_HOUSE -> yes ? null : "본인 무주택";
-            case FAMILY_OWNS_HOUSE -> yes ? null : "세대원 모두 무주택";
+            case FAMILY_OWNS_HOUSE -> yes ? null : HOMELESS_HOUSEHOLD;
             case IS_UNIVERSITY_STUDENT -> yes ? "대학생" : "대학생이 아닌 사람";
             case IS_JOB_SEEKER -> yes ? "취업준비생" : null;
             case HAS_CHILDREN_OR_PREGNANCY -> yes ? "자녀가 있거나 임신 중" : null;

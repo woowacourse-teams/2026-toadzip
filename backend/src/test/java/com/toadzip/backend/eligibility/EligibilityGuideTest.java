@@ -157,6 +157,9 @@ class EligibilityGuideTest {
             1인 (+20%p) 170% 160% 150% - 170% 160% - - 170% 2인 (+10%p)            | 소득 기준은 공고문의 표에서 확인해 주세요
             부동산 (건물+토지) 215,500천원 이하                                      | 소득: 부동산 (건물+토지) 2억 1,550만원 이하
             월 1,234,567원 이하                                                    | 소득: 월 1,234,567원 이하
+            그 밖의 경우 - 41,700만원 이하 4,542만원 이하                              | 소득 기준은 공고문의 표에서 확인해 주세요
+            총 5년(【완화조건】 7년(2~3순위)) 이내인 자                                 | 소득: 총 5년(완화조건 7년(2~3순위)) 이내인 자
+            ③ 신청자 부모와 본인의 월평균소득 합계가 100% 이하                          | 소득: 신청자 부모와 본인의 월평균소득 합계가 100% 이하
             """)
     void 판정하지_않는_항목은_뜻을_바꾸지_않고_읽기_쉽게만_고친다(String written, String shown) {
         String requirement = "{\"kind\": \"INCOME\", \"scope\": \"HOUSEHOLD\", \"asWritten\": \"" + written + "\"}";
@@ -250,6 +253,32 @@ class EligibilityGuideTest {
                 + " \"asWritten\": \"혼인 중이거나 혼인을 계획 중인 사람\"}"), List.of(), "전체");
 
         assertThat(only(EligibilityGuide.of(content, STANDARDS, Map.of())).who()).containsExactly("부부 또는 예비부부");
+    }
+
+    @Test
+    void 예비부부의_무주택은_결혼해서_꾸릴_세대를_본다고_적는다() {
+        String couple = "{\"kind\": \"FAMILY_TYPE\", \"familyTypes\": [\"COUPLE_OR_ENGAGED\"],"
+                + " \"asWritten\": \"혼인을 계획 중인 사람\"}";
+        String singleParent = "{\"kind\": \"FAMILY_TYPE\", \"familyTypes\": [\"SINGLE_PARENT\"], \"asWritten\": \"한부모가족\"}";
+
+        EligibilityGuide guide = guide(List.of(NO_HOUSE), List.of(route("예비신혼부부", "신혼부부", List.of(couple), List.of()),
+                route("한부모가족", "신혼부부", List.of(singleParent), List.of())), "신혼부부");
+
+        // 부모와 함께 사는 예비부부가 지금 세대에 집이 있다고 신청을 포기하지 않아야 한다.
+        assertThat(guide.targets().getFirst().applicants()).extracting(Applicant::who).containsExactly(
+                List.of("부부 또는 예비부부", "세대원 모두 무주택(예비부부는 결혼해서 꾸릴 세대)"),
+                List.of("한부모가족", "세대원 모두 무주택"));
+    }
+
+    @Test
+    void 주택_면적마다_다른_상한은_어느_주택의_금액인지_밝힌다() {
+        EligibilityContent content = content(List.of(
+                income(100, "").replace("월평균소득 기준", "(전용면적 60㎡ 이하) 월평균소득의 100% 이하"),
+                income(150, "").replace("월평균소득 기준", "(전용면적 60㎡ 초과) 월평균소득의 150% 이하")), List.of(), "전체");
+
+        assertThat(only(EligibilityGuide.of(content, STANDARDS, Map.of())).limits()).extracting(Limit::text).containsExactly(
+                "전용면적 60㎡ 이하 주택은 가구원 수별 1인 382만원, 2인 587만원, 3인 817만원, 4인 881만원 이하",
+                "전용면적 60㎡ 초과 주택은 가구원 수별 1인 573만원, 2인 880만원, 3인 1,226만원, 4인 1,321만원 이하");
     }
 
     private static ProfileCheck check(ProfileRule rule, ProfileRule appliesWhen) {
