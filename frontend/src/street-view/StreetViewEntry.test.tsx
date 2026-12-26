@@ -94,6 +94,20 @@ function sendRuntimeMessage(payload: Record<string, unknown>) {
 }
 
 describe('StreetViewEntry', () => {
+  it('다른 상세를 불러오는 동안 앞 단지의 버튼을 그대로 두되 열지는 않는다', async () => {
+    function Leaving({ target }: { readonly target: typeof properties | null }) {
+      const controller = useStreetView({ target, mobile: false, supported: true })
+      return <><StreetViewEntry controller={controller} name={properties.name} appearance="action" />{controller.active && <StreetViewPanel controller={controller} />}</>
+    }
+    const { rerender } = render(<Leaving target={properties} />)
+    await act(async () => {})
+    rerender(<Leaving target={null} />)
+    const button = screen.getByRole('button', { name: `${properties.name} 주변 거리뷰 보기` })
+    expect(button).toHaveAttribute('aria-disabled', 'false')
+    await openView()
+    expect(screen.queryByTitle('네이버 단지 주변 거리뷰')).not.toBeInTheDocument()
+  })
+
   it('행동 줄용 버튼 모양에서도 같은 이름과 열기 동작을 유지한다', async () => {
     render(<EntryFixture {...properties} appearance="action" />)
     await act(async () => {})

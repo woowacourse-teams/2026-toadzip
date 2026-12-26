@@ -982,323 +982,200 @@ a {
   }
 }
 
+/* 상태색은 머리글과 테두리에만 쓴다. 접수중 파랑, 공고중 노랑, 모집 없음 회색. */
 .housing-map-marker {
-  --marker-border: #333333;
-  --marker-background: #333333;
-  --marker-text: #ffffff;
-  --marker-expanded-width: max(136px, var(--marker-width, 76px));
-  --marker-motion-duration: 150ms;
-  --marker-motion-easing: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --marker-border: #7b8794;
+  --marker-header: #e6eaee;
+  --marker-header-text: var(--ds-color-text);
+  --marker-card-shift: 0px;
+  --marker-easing: cubic-bezier(0.2, 0.8, 0.2, 1);
   position: relative;
   display: block;
   flex: none;
   width: var(--marker-width, 76px);
-  height: 54px;
+  height: 55px;
   padding: 0;
   border: 0;
   background: transparent;
+  color: var(--ds-color-text);
   font-family: var(--ds-font-family-ui);
-  text-align: left;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
   cursor: pointer;
 }
 
+.housing-map-marker[data-application-status="BEFORE_APPLICATION"] {
+  --marker-border: #e5a02b;
+  --marker-header: #fff0c9;
+  --marker-header-text: #914706;
+}
+
+.housing-map-marker[data-application-status="APPLYING"] {
+  --marker-border: #2460e6;
+  --marker-header: #2460e6;
+  --marker-header-text: #ffffff;
+}
+
+.housing-map-marker__box {
+  position: absolute;
+  bottom: 7px;
+  left: calc(50% - var(--marker-width, 76px) / 2);
+  display: block;
+  width: var(--marker-width, 76px);
+  box-sizing: border-box;
+  height: 48px;
+  overflow: hidden;
+  border: 1.5px solid var(--marker-border);
+  border-radius: 8px;
+  background: var(--ds-color-surface);
+  box-shadow: 0 1px 2px rgb(26 39 51 / 12%), 0 2px 8px rgb(26 39 51 / 12%);
+  transform-origin: 50% 100%;
+  transition: opacity 120ms ease-out, transform 160ms var(--marker-easing);
+}
+
+.housing-map-marker__header {
+  display: block;
+  background: var(--marker-header);
+  color: var(--marker-header-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+
+.housing-map-marker__price {
+  display: block;
+  color: var(--ds-color-label);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 25px;
+  text-align: center;
+}
+
+.housing-map-marker__deposit {
+  color: var(--ds-color-text);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.housing-map-marker__tail {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border: solid var(--marker-border);
+  border-width: 0 1.5px 1.5px 0;
+  border-radius: 0 0 2px;
+  background: var(--ds-color-surface);
+  transform: rotate(45deg);
+}
+
+/* 옆 상자에 묶인 단지는 자기 위치에서 사라졌다가, 확대해 묶음이 갈라지면 그 자리에서 나타난다. */
+.housing-map-marker.is-collapsed { width: 0; height: 0; }
+.housing-map-marker.is-collapsed .housing-map-marker__box { opacity: 0; transform: scale(0.85); }
+/* 목록에서 가리켜 카드만 뜰 때는 꼬리로 단지 위치를 짚는다. */
+.housing-map-marker.is-collapsed:is(:not(.is-highlighted), [data-card-side='below']) .housing-map-marker__tail { display: none; }
+
+/* 고른 단지는 상태색을 그대로 두고 바깥에 검은 테두리를 두른다. */
+.housing-map-marker.is-selected .housing-map-marker__box {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4.5px var(--ds-color-text), 0 6px 16px rgb(26 39 51 / 28%);
+}
+
+.housing-map-marker.is-selected .housing-map-marker__tail {
+  bottom: -2px;
+  border-color: var(--ds-color-text);
+  border-width: 0 2.5px 2.5px 0;
+}
+
+.housing-map-marker:not(.is-selected):active .housing-map-marker__box {
+  box-shadow: 0 0 0 1.5px var(--marker-border), 0 1px 2px rgb(26 39 51 / 12%);
+}
+
+/* 펼친 카드는 꼬리 끝에서 커지며 나타나고, 원래 상자는 그 밑에서 사라진다. */
 .housing-map-marker__card {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  box-sizing: border-box;
-  width: var(--marker-expanded-width);
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: #1c2b3d;
-  white-space: nowrap;
-  isolation: isolate;
+  bottom: 6px;
+  left: 50%;
+  z-index: 1;
+  width: 232px;
+  margin-left: calc(-116px + var(--marker-card-shift));
+  overflow: hidden;
+  border: 1.5px solid var(--marker-border);
+  border-radius: 10px;
+  background: var(--ds-color-surface);
+  box-shadow: 0 4px 10px rgb(26 39 51 / 10%), 0 12px 32px rgb(26 39 51 / 20%);
+  opacity: 0;
   pointer-events: none;
-}
-
-/* The viewport reveals fixed-size content; glyphs never translate, scale, or fade. */
-.housing-map-marker__content {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  clip-path: inset(calc(100% - 52px) calc(100% - var(--marker-width, 76px) + 2px) 0 0 round 5px);
-  pointer-events: auto;
-}
-
-.housing-map-marker__surface {
-  position: absolute;
-  bottom: -1px;
-  left: -1px;
-  z-index: -1;
-  box-sizing: border-box;
-  width: var(--marker-width, 76px);
-  height: 54px;
-  border: 1px solid var(--marker-border);
-  border-radius: 6px;
-  background: #ffffff;
-  box-shadow: 0 2px 3px #0000000a;
-  pointer-events: none;
-}
-
-.housing-map-marker__card::after {
-  position: absolute;
-  bottom: -4px;
-  left: calc(var(--marker-anchor-x, 16px) - 4.5px);
-  box-sizing: border-box;
-  width: 7px;
-  height: 7px;
-  transform: rotate(45deg);
-  border-right: 1px solid var(--marker-border);
-  border-bottom: 1px solid var(--marker-border);
-  border-radius: 0 0 1px;
-  background: #ffffff;
-  pointer-events: none;
-  content: "";
-}
-
-.housing-map-marker__top {
-  display: flex;
-  grid-area: 1 / 1;
-  flex-direction: column;
-  padding: 4px 5px;
-  border-radius: 5px 5px 0 0;
-  color: var(--marker-text);
+  text-align: left;
+  transform: scale(0.9);
+  transform-origin: calc(50% - var(--marker-card-shift)) calc(100% + 6px);
+  transition: opacity 80ms ease-in, transform 80ms ease-in, visibility 0s 80ms;
   visibility: hidden;
-  background: var(--marker-background);
 }
 
-.housing-map-marker__compact {
-  position: absolute;
-  bottom: 36px;
-  left: 0;
-  box-sizing: border-box;
-  display: block;
-  width: calc(var(--marker-width, 76px) - 2px);
-  padding-inline: 5px;
-  border-radius: 5px 5px 0 0;
-  background: var(--marker-background);
+.housing-map-marker[data-card-side='below'] .housing-map-marker__card {
+  top: calc(100% + 8px);
+  bottom: auto;
+  transform-origin: calc(50% - var(--marker-card-shift)) -8px;
+}
+
+.housing-map-marker:is(.is-previewing, .is-highlighted) .housing-map-marker__card {
+  opacity: 1;
+  transform: none;
+  transition: opacity 90ms ease-out, transform 160ms var(--marker-easing), visibility 0s;
   visibility: visible;
 }
 
-.housing-map-marker__metadata {
-  position: relative;
-  box-sizing: border-box;
-  display: grid;
-  flex: none;
-  grid-template-columns: minmax(0, max-content) minmax(0, max-content);
-  height: 16px;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
+.housing-map-marker:is(.is-previewing, .is-highlighted):not([data-card-side='below']) .housing-map-marker__box {
+  opacity: 0;
+  transition: opacity 0s 45ms;
+}
+
+.housing-map-marker:is(.is-previewing, .is-highlighted):not([data-card-side='below']) .housing-map-marker__tail {
+  z-index: 2;
 }
 
 .housing-map-marker__name {
   display: block;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 550;
-  line-height: 16px;
-  text-align: center;
-  text-overflow: ellipsis;
+  padding: 8px 12px;
+  background: var(--marker-header);
+  color: var(--marker-header-text);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
-.housing-map-marker__metadata[data-missing-summary] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.housing-map-marker__metadata[data-missing-position] {
-  gap: 3px;
-  padding-inline: 4px;
-}
-
-.housing-map-marker__metadata[data-missing-position="first"] {
-  grid-template-columns: auto minmax(0, 1fr);
-}
-
-.housing-map-marker__metadata[data-missing-position="last"] {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.housing-map-marker__metadata[data-missing-summary] .housing-map-marker__name,
-.housing-map-marker__metadata[data-missing-position] .housing-map-marker__name {
-  width: auto;
-}
-
-.housing-map-marker__body {
-  box-sizing: border-box;
-  display: grid;
-  grid-area: 2 / 1;
-  flex: none;
-  width: 100%;
-  gap: 0;
-  padding: 2px 5px;
-}
-
-.housing-map-marker__row {
-  display: grid;
-  width: calc(var(--marker-width, 76px) - 12px);
-  grid-template-columns: 11px minmax(0, 1fr);
-  align-items: baseline;
-  column-gap: 4px;
-  line-height: 16px;
-}
-
-.housing-map-marker__label {
-  color: #566577;
-  font-size: 12px;
-  font-weight: 550;
-  line-height: 16px;
-}
-
-.housing-map-marker__amount {
-  display: grid;
-  grid-template-columns: minmax(max-content, 1fr) max-content 8px;
-  align-items: baseline;
-  column-gap: 1px;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.25px;
-  text-align: right;
-}
-
-.housing-map-marker__unit {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0;
-}
-
-.housing-map-marker__from {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0;
-}
-
-.housing-map-marker__missing {
-  padding-right: 0;
-  color: #566577;
-  font-size: 12px;
-  font-weight: 550;
-  text-align: right;
-}
-
-.housing-map-marker[data-application-status="BEFORE_APPLICATION"] {
-  --marker-border: var(--ds-color-status-upcoming);
-  --marker-background: var(--ds-color-status-upcoming);
-}
-
-.housing-map-marker[data-application-status="APPLYING"] {
-  --marker-border: var(--ds-color-status-applying);
-  --marker-background: var(--ds-color-status-applying);
-}
-
-.housing-map-marker.is-selected {
-  --marker-border: var(--ds-color-action);
-  --marker-background: var(--ds-color-brand);
-  --marker-text: var(--ds-color-on-brand);
-}
-
-.housing-map-marker__title-reveal,
-.housing-map-marker__details {
+.housing-map-marker__info {
   display: block;
-  visibility: hidden;
-}
-
-.housing-map-marker__title,
-.housing-map-marker__detail-content {
-  display: block;
-  min-height: 0;
-  width: calc(var(--marker-expanded-width) - 12px);
-  overflow: hidden;
-}
-
-.housing-map-marker__title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  padding: 8px 12px 10px;
+  color: var(--ds-color-label);
   font-size: 13px;
-  font-weight: 800;
-  line-height: 15px;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  font-weight: 500;
+  line-height: 20px;
 }
 
-.housing-map-marker__area {
-  display: block;
-  font-size: 11px;
-  line-height: 15px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.housing-map-marker__summary-row {
+.housing-map-marker__kind {
   display: flex;
-  min-height: 16px;
+  min-height: 22px;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-}
-
-.housing-map-marker__summary {
-  min-width: 0;
-  color: #566577;
-  font-size: 12px;
-  line-height: 17px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.housing-map-marker__agency[data-agency='LH'] { color: var(--ds-color-agency-lh); }
-.housing-map-marker__agency[data-agency='SH'] { color: var(--ds-color-agency-sh); }
-.housing-map-marker__agency[data-agency='GH'] { color: var(--ds-color-agency-gh); }
-
-.housing-map-marker:is(.is-previewing, .is-highlighted) .housing-map-marker__content {
-  clip-path: inset(0 0 0 0 round 5px);
-  transition: clip-path var(--marker-motion-duration) var(--marker-motion-easing);
-}
-
-.housing-map-marker:is(.is-previewing, .is-highlighted) .housing-map-marker__surface {
-  width: calc(100% + 2px);
-  height: calc(100% + 2px);
-  box-shadow: 0 4px 12px rgb(18 37 47 / 18%);
-  transition:
-    width var(--marker-motion-duration) var(--marker-motion-easing),
-    height var(--marker-motion-duration) var(--marker-motion-easing),
-    box-shadow var(--marker-motion-duration) var(--marker-motion-easing);
-}
-
-.housing-map-marker:is(.is-previewing, .is-highlighted) .housing-map-marker__top {
-  visibility: visible;
-}
-
-.housing-map-marker:is(.is-previewing, .is-highlighted) .housing-map-marker__compact {
-  visibility: hidden;
-}
-
-.housing-map-marker:is(.is-previewing, .is-highlighted) .housing-map-marker__title-reveal,
-.housing-map-marker:is(.is-previewing, .is-highlighted) .housing-map-marker__details {
-  visibility: visible;
-}
-
-.housing-map-marker:is(.is-previewing, .is-highlighted) .housing-map-marker__row {
-  width: 100%;
-}
-
-.housing-map-marker__details {
-  margin-bottom: 3px;
+  gap: 8px;
 }
 
 .housing-map-marker__status {
   flex: none;
-  padding: 1px 4px;
-  border-radius: 3px;
+  padding: 0 7px;
+  border-radius: 6px;
   background: var(--ds-color-status-upcoming-surface);
   color: var(--ds-color-status-upcoming);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
-  line-height: 14px;
+  line-height: 22px;
 }
 
 .housing-map-marker[data-application-status="APPLYING"] .housing-map-marker__status {
@@ -1306,55 +1183,99 @@ a {
   color: var(--ds-color-status-applying);
 }
 
+.housing-map-marker__area {
+  display: block;
+}
+
+.housing-map-marker__amounts {
+  display: block;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--ds-color-divider);
+}
+
+.housing-map-marker__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  line-height: 22px;
+}
+
+.housing-map-marker__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.housing-map-marker__amount {
+  flex: none;
+  color: var(--ds-color-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
 .housing-map-marker:focus-visible {
   outline: none;
 }
 
-.housing-map-marker:focus-visible .housing-map-marker__card {
+.housing-map-marker:focus-visible :is(.housing-map-marker__box, .housing-map-marker__card) {
   outline: 3px solid var(--ds-color-action);
   outline-offset: 3px;
 }
 
+/* 옅은 민트 면 하나에 이름은 회색, 단지 수는 크게 초록으로 적는다. 파랑과 노랑은 단지의 모집 상태에만 쓴다. */
 .housing-map-aggregate {
   position: relative;
   display: grid;
-  width: 92px;
-  min-height: 52px;
+  width: var(--aggregate-width);
+  height: 52px;
+  box-sizing: border-box;
   padding: 0;
-  overflow: visible;
-  border: 2px solid rgb(255 255 255 / 96%);
-  border-radius: 6px;
-  background: #172b4d;
-  box-shadow: 0 3px 8px rgb(18 37 47 / 20%);
-  color: #ffffff;
-  line-height: 1;
-  place-items: center;
-  transition: box-shadow 130ms ease, transform 130ms ease;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 85%);
+  border-radius: 10px;
+  background: #e6f7ee;
+  box-shadow: 0 1px 2px rgb(26 39 51 / 16%), 0 3px 10px rgb(26 39 51 / 18%);
+  text-align: center;
+  align-content: center;
+  font-variant-numeric: tabular-nums;
+  transition: box-shadow 130ms ease, transform 130ms ease, translate 140ms ease-out;
 }
 
-.housing-map-aggregate:hover {
-  box-shadow: 0 5px 12px rgb(18 37 47 / 26%);
+@media (hover: hover) {
+  .housing-map-aggregate:hover {
+    box-shadow: 0 6px 16px rgb(26 39 51 / 32%);
+    transform: translateY(-2px);
+  }
 }
 
-.housing-map-aggregate__label,
-.housing-map-aggregate__count {
-  position: relative;
-  z-index: 1;
+.housing-map-aggregate:active {
+  transform: none;
 }
 
 .housing-map-aggregate__label {
-  max-width: 80px;
   overflow: hidden;
-  font-size: 12px;
-  font-weight: 800;
+  color: var(--ds-color-label);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 17px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .housing-map-aggregate__count {
-  font-size: 14px;
-  font-weight: 900;
+  color: var(--ds-color-action);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 22px;
 }
+
+/* 붐비는 배율에서는 모든 지역 상자를 함께 줄인다. */
+.housing-map-aggregate.is-collapsed { width: var(--aggregate-small-width); height: 36px; border-radius: 8px; }
+.housing-map-aggregate.is-collapsed .housing-map-aggregate__label { font-size: 11px; line-height: 13px; }
+.housing-map-aggregate.is-collapsed .housing-map-aggregate__label span { display: none; }
+.housing-map-aggregate.is-collapsed .housing-map-aggregate__count { font-size: 15px; line-height: 17px; }
 
 .housing-map-aggregate:focus-visible {
   outline: 3px solid #ffffff;
@@ -1616,18 +1537,16 @@ a {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .housing-map-marker {
-    --marker-motion-duration: 0s;
-  }
-
   .housing-marker-enter,
   .housing-detail-layer > aside {
     animation: none;
   }
 
-  .housing-map-marker__content,
-  .housing-map-marker__surface,
+  .housing-map-marker .housing-map-marker__box { transition: none; }
+
+  .housing-map-marker .housing-map-marker__card,
   .housing-map-aggregate {
+    transform: none;
     transition: none;
   }
 
@@ -2067,7 +1986,7 @@ button {
 /* Restoring focus after a touch can inherit the previous focus-visible state.
    Preserve the focus target, and restore its ring as soon as a key is used. */
 .housing-explorer[data-focus-input="pointer"] :is(button, a, [tabindex]):focus-visible,
-.housing-explorer[data-focus-input="pointer"] .housing-map-marker:focus-visible .housing-map-marker__card {
+.housing-explorer[data-focus-input="pointer"] .housing-map-marker:focus-visible :is(.housing-map-marker__box, .housing-map-marker__card) {
   outline: none;
 }
 

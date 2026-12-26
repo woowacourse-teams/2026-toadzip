@@ -3,16 +3,7 @@ export interface MapMarkerAmountParts {
   readonly unit: '원' | '만' | '천' | '억'
 }
 
-export function formatAmount(amountWon: number | null | undefined, mode: 'COMPACT'): string {
-  switch (mode) {
-    case 'COMPACT': {
-      const parts = compactMarkerAmountParts(amountWon)
-      return parts === null ? '-' : `${parts.digits}${parts.unit}`
-    }
-  }
-}
-
-/** 마커·단지 목록 표기만 버림 처리하며 원본 금액은 바꾸지 않는다. */
+/** 마커 상자의 짧은 표기만 버림 처리하며 원본 금액은 바꾸지 않는다. */
 export function compactMarkerAmountParts(
   amountWon: number | null | undefined,
 ): MapMarkerAmountParts | null {

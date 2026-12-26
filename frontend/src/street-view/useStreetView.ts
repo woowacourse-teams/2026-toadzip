@@ -42,6 +42,8 @@ export function useStreetView({ target, mobile, supported }: {
   const current = identity.current.complexId === complexId && identity.current.mobile === mobile
     && identity.current.supported === supported
   const visible = complexId !== null && !mobile && supported
+  // 다른 상세를 불러오는 동안은 볼 단지가 없다. 이때 화면에는 앞 단지가 잠깐 남아 있다.
+  const changing = complexId === null && !mobile && supported
   const active = current && visible && state !== null
   const available = current && visible && availability.kind === 'loaded' && availability.configuration.enabled
 
@@ -174,7 +176,7 @@ export function useStreetView({ target, mobile, supported }: {
   }, [active, state])
 
   return {
-    active, state: active ? state : null, available, availability, visible,
+    active, state: active ? state : null, available, availability, visible, changing,
     description: availabilityDescription(availability), buttonRef, panelRef, panelFocusedRef, panelId,
     open, close, refresh: () => setRefreshCount(value => value + 1),
     onReady: (aligned: boolean) => setState(value => value?.kind === 'viewing' ? { ...value, ready: true, aligned } : value),

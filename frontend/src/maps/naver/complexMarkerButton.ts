@@ -1,48 +1,171 @@
 import type { MapMarkerAmount } from '../mapMarkerPresentation.ts'
 import { MISSING_DATA_LABEL } from '../../housing/missingData.ts'
+import { splitComplexName } from '../../housing/complexName.ts'
+import { hasMonthlyRent } from '../../housing/rentalTypeLabel.ts'
 import type { NaverMapComplexMarker } from './naverMapTypes.ts'
 
-export const COMPLEX_MARKER_ANCHOR_X = 16
-export const COMPLEX_MARKER_HEIGHT = 58
+/** 꼬리 끝까지의 높이. 지도 좌표는 꼬리 끝이 가리킨다. */
+export const COMPLEX_MARKER_HEIGHT = 55
+const PREVIEW_CARD_WIDTH = 232
+const PREVIEW_CARD_GAP = 8
+/** 모집하지 않는 단지는 지금 확인할 공고문이 없다. */
+const missingLabel = (marker: NaverMapComplexMarker) => markerStatusLabel(marker) === null ? '정보 없음' : MISSING_DATA_LABEL
+const missingAmount = (marker: NaverMapComplexMarker) => `금액 ${missingLabel(marker)}`
+/** 묶음 카드에 이름을 적는 단지 수 */
+const LISTED_MEMBERS = 5
 
-/** SDK 연결 없이도 서비스와 같은 마커 표시를 재사용한다. */
+/**
+ * SDK 연결 없이도 서비스와 같은 마커 표시를 재사용한다.
+ * 평소에는 상자(모집 상태 · 기관 유형 / 보증금·월세)만 보이고, 마우스를 올리면 꼬리 끝에서 단지 카드로 바뀐다.
+ */
 export function createComplexMarkerButton(marker: NaverMapComplexMarker): HTMLButtonElement {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = markerClassName(marker)
-  const width = markerWidth(marker)
-  button.style.setProperty('--marker-width', `${width}px`)
-  button.style.setProperty('--marker-anchor-x', `${COMPLEX_MARKER_ANCHOR_X}px`)
-  button.setAttribute('aria-label', markerAriaLabel(marker))
-  button.setAttribute('aria-pressed', String(Boolean(marker.selected)))
   button.dataset.complexId = marker.id
-  button.dataset.mapComplexMarker = 'true'
-  if (marker.applicationStatus) {
-    button.dataset.applicationStatus = marker.applicationStatus
-  }
-  const card = document.createElement('span')
-  card.className = 'housing-map-marker__card'
-  const surface = document.createElement('span')
-  surface.className = 'housing-map-marker__surface'
-  surface.setAttribute('aria-hidden', 'true')
-  const content = document.createElement('span')
-  content.className = 'housing-map-marker__content'
-  content.append(
-    createMarkerTop(marker),
-    createMarkerBody(marker),
-  )
-  card.append(surface, content)
-  button.append(card)
+  if (marker.applicationStatus) button.dataset.applicationStatus = marker.applicationStatus
+  button.append(createNode('box'), createNode('tail'), createNode('card'))
+  showMarkerMembers(button, [marker])
+  fillMarkerCard(button, [marker])
   return button
 }
 
-export function markerWidth(marker: NaverMapComplexMarker) {
-  // Reserve room for every digit, the full unit, row label, and padding.
-  // Keep the SDK overlay size in sync with the visible button.
-  const amountWidths = [marker.deposit, marker.monthlyRent].map((amount) => (
-    amount === null ? 0 : amount.digits.length * 7.5 + amount.unit.length * 12 + 32
-  ))
-  return Math.ceil(Math.max(76, ...amountWidths))
+/** 상자에 보일 단지를 바꾼다. 첫 단지가 이 마커의 단지이고, 둘 이상이면 묶음 상자로 보인다. */
+export function showMarkerMembers(button: HTMLButtonElement, members: readonly NaverMapComplexMarker[]) {
+  const { header, deposit, rest } = boxText(members)
+  const price = createNode('price')
+  if (deposit) price.append(createNode('deposit', deposit))
+  price.append(rest)
+  button.querySelector('.housing-map-marker__box')?.replaceChildren(createNode('header', header), price)
+  button.style.setProperty('--marker-width', `${markerWidth(members)}px`)
+  if (members.length === 1) {
+    button.dataset.mapComplexMarker = 'true'
+    button.setAttribute('aria-label', markerAriaLabel(members[0]))
+    button.setAttribute('aria-pressed', String(button.classList.contains('is-selected')))
+  } else {
+    // 묶음은 단지 하나를 가리키지 않아 단지 호버 기록과 선택 상태에서 뺀다.
+    delete button.dataset.mapComplexMarker
+    button.setAttribute('aria-label', bundleAriaLabel(members))
+    button.removeAttribute('aria-pressed')
+  }
+}
+
+/** 글자가 잘리지 않는 상자 너비. 지도 SDK에 알려 주는 크기와 보이는 크기가 같아야 해서 미리 계산한다. */
+export function markerWidth(members: readonly NaverMapComplexMarker[]) {
+  const width = boxWidth(boxText(members))
+  return members.length > 1 ? Math.min(width, bundleWidth(members[0])) : width
+}
+
+/** 묶음 상자가 넘지 않는 폭. 폭이 늘면 지도에 보이는 상자 수가 달라진다. */
+function bundleWidth(marker: NaverMapComplexMarker) {
+  return boxWidth({
+    header: widestBundleTitle(markerStatusLabel(marker)),
+    deposit: '',
+    rest: marker.deposit === null ? missingAmount(marker) : '',
+  })
+}
+
+/** 혼자일 때와 묶음일 때 가운데 넓은 쪽의 너비. 차지하는 자리가 묶인 수에 따라 달라지면 묶음이 이리저리 바뀐다. */
+export function reservedMarkerWidth(marker: NaverMapComplexMarker) {
+  return Math.max(markerWidth([marker]), bundleWidth(marker))
+}
+
+/** 제목이 상자 폭보다 이만큼(px) 길어도 좌우 안쪽 여백에 들어간다. */
+const BUNDLE_TITLE_SLACK = 5
+
+/** 묶음 상자에 미리 잡아 두는 폭만큼의 글자. 폭이 바뀌면 지도에 보이는 상자 수가 달라지므로, 이보다 긴 제목은 줄여 적는다. */
+function widestBundleTitle(status: string | null) {
+  return status === null ? '단지 999곳' : `${status} 포함 999곳`
+}
+
+function boxWidth({ header, deposit, rest }: ReturnType<typeof boxText>) {
+  return Math.ceil(Math.max(76, textWidth(header, 12) + 21, textWidth(deposit, 16) + textWidth(rest, 13) + 21))
+}
+
+/** 카드를 열기 직전에 내용을 채우고 자리를 잡는다. */
+export function openMarkerCard(button: HTMLButtonElement, members: readonly NaverMapComplexMarker[]) {
+  fillMarkerCard(button, members)
+  placeMarkerPreview(button)
+}
+
+/** 카드가 지도 밖으로 나가지 않게 옆으로 밀고, 위가 좁으면 아래에 연다. */
+export function placeMarkerPreview(button: HTMLButtonElement) {
+  const card = button.querySelector<HTMLElement>('.housing-map-marker__card')
+  const area = button.closest('.map-surface')?.getBoundingClientRect()
+  if (!card || !area || area.width === 0) return
+  const rect = button.getBoundingClientRect()
+  const center = rect.left + rect.width / 2
+  const half = PREVIEW_CARD_WIDTH / 2 + PREVIEW_CARD_GAP
+  // 닫히는 중인 패널이 지도를 다 덮고 있으면 피할 자리가 없으니 지도 폭만 본다.
+  const panelRight = visibleLeft(button, area.left)
+  const left = area.right - panelRight >= half * 2 ? panelRight : area.left
+  const shift = Math.max(0, left + half - center) - Math.max(0, center - (area.right - half))
+  button.style.setProperty('--marker-card-shift', `${Math.round(shift)}px`)
+  button.dataset.cardSide = rect.bottom - card.offsetHeight < visibleTop(button, area.top) ? 'below' : 'above'
+}
+
+/** 지도 왼쪽을 덮은 목록·상세 패널의 오른쪽 끝 */
+function visibleLeft(button: HTMLElement, left: number) {
+  const panels = button.closest('.housing-explorer')
+    ?.querySelectorAll('.housing-results[aria-hidden="false"]:not([data-mobile]), .housing-detail-layer > aside') ?? []
+  return Math.max(left, ...[...panels].map((panel) => panel.getBoundingClientRect().right))
+}
+
+/** 지도 위쪽 필터 줄의 아래 끝 */
+function visibleTop(button: HTMLElement, top: number) {
+  const toolbar = button.closest('.housing-explorer')?.querySelector('.housing-map-filter [role="toolbar"]')
+  return toolbar ? Math.max(top, toolbar.getBoundingClientRect().bottom) : top
+}
+
+/** 상자에 적을 글. 보증금만 크게 적는다. */
+function boxText(members: readonly NaverMapComplexMarker[]) {
+  const [marker] = members
+  if (members.length > 1) {
+    const lowest = lowestDeposit(members)
+    return { header: bundleTitle(members), deposit: lowest ? `${amountText(lowest)}~` : '', rest: lowest ? '' : missingAmount(marker) }
+  }
+  return { header: headerText(marker), ...priceText(marker) }
+}
+
+function priceText(marker: NaverMapComplexMarker) {
+  return marker.deposit === null && marker.monthlyRent === null
+    ? { deposit: '', rest: missingAmount(marker) }
+    : { deposit: amountText(marker.deposit), rest: rentText(marker) }
+}
+
+/** 첫 단지의 모집 상태가 묶음에서 가장 앞선다. 아래 금액이 그 단지들의 것임을 알 수 있게 나머지는 '외 N곳'으로 뗀다. */
+function bundleTitle(members: readonly NaverMapComplexMarker[]) {
+  const status = markerStatusLabel(members[0])
+  if (status === null) return `단지 ${members.length}곳`
+  const leading = members.filter((member) => markerStatusLabel(member) === status).length
+  if (leading === members.length) return `${status} ${leading}곳`
+  const title = `${status} ${leading}곳 외`
+  const counted = `${title} ${members.length - leading}곳`
+  return textWidth(counted, 12) <= textWidth(widestBundleTitle(status), 12) + BUNDLE_TITLE_SLACK ? counted : title
+}
+
+function bundleAriaLabel(members: readonly NaverMapComplexMarker[]) {
+  const recruiting = ['접수중', '공고중'].flatMap((status) => {
+    const count = members.filter((member) => markerStatusLabel(member) === status).length
+    return count > 0 ? [`${status} ${count}곳`] : []
+  })
+  const lowest = lowestDeposit(members)
+  return [`단지 ${members.length}곳`, ...recruiting,
+    `${markerStatusLabel(members[0]) ? `${markerStatusLabel(members[0])} ` : ''}보증금 ${lowest ? `${amountText(lowest)}부터` : missingLabel(members[0])}`, '확대해서 보기'].join(', ')
+}
+
+/** 제목 맨 앞에 적은 상태의 단지 가운데에서만 고른다. 다른 단지의 금액을 모집 금액처럼 보이지 않는다. */
+function lowestDeposit(members: readonly NaverMapComplexMarker[]) {
+  const status = markerStatusLabel(members[0])
+  return members.filter((member) => markerStatusLabel(member) === status).reduce<MapMarkerAmount | null>(
+    (lowest, { deposit }) => depositOrder(deposit) < depositOrder(lowest) ? deposit : lowest, null)
+}
+
+const UNIT_WON = { 원: 1, 만: 10_000, 천: 10_000_000, 억: 100_000_000 }
+
+/** 보증금이 낮은 순서. 짧은 표기로도 크기 순서는 같고, 모르는 금액은 맨 뒤다. */
+function depositOrder(deposit: MapMarkerAmount | null) {
+  return deposit === null ? Number.MAX_VALUE : Number(deposit.digits.replaceAll(',', '')) * UNIT_WON[deposit.unit]
 }
 
 function markerAriaLabel(marker: NaverMapComplexMarker) {
@@ -54,14 +177,13 @@ export function markerSummary(marker: NaverMapComplexMarker) {
     && marker.rentalTypeName === MISSING_DATA_LABEL
     ? `공급기관 및 임대유형 ${MISSING_DATA_LABEL}`
     : `${marker.agencyName} · ${marker.rentalTypeName}`
-  const statusLabel = markerStatusLabel(marker)
   return [
     marker.name,
-    statusLabel,
+    markerStatusLabel(marker),
     metadata,
     `전용면적 ${marker.exclusiveAreaLabel ?? MISSING_DATA_LABEL}`,
-    `보증금 ${markerAmountSummary(marker.deposit)}`,
-    `월 임대료 ${markerAmountSummary(marker.monthlyRent)}`,
+    `보증금 ${markerAmountSummary(marker, marker.deposit)}`,
+    hasMonthlyRent(marker.rentalTypeName) ? `월세 ${markerAmountSummary(marker, marker.monthlyRent)}` : null,
   ].filter((part) => part !== null).join(', ')
 }
 
@@ -71,96 +193,87 @@ function markerStatusLabel(marker: NaverMapComplexMarker) {
     : marker.applicationStatus === 'BEFORE_APPLICATION' ? '공고중' : null
 }
 
-function markerAmountSummary(amount: MapMarkerAmount | null) {
-  return amount === null ? MISSING_DATA_LABEL : `최소 ${amount.exactLabel}`
+function markerAmountSummary(marker: NaverMapComplexMarker, amount: MapMarkerAmount | null) {
+  if (amount === null) return missingLabel(marker)
+  return amount.isRange || amount.isSingle ? amount.exactLabel : `최소 ${amount.exactLabel}`
 }
 
-function createMarkerTop(marker: NaverMapComplexMarker) {
-  const top = document.createElement('span')
-  top.className = 'housing-map-marker__top'
-  const title = document.createElement('span')
-  title.className = 'housing-map-marker__title-reveal'
-  title.append(createMarkerText('title', marker.name))
-  top.append(title)
-  const compact = document.createElement('span')
-  compact.className = 'housing-map-marker__compact'
-  const metadata = document.createElement('span')
-  metadata.className = 'housing-map-marker__metadata'
-  compact.append(metadata)
-  top.append(compact)
-  const agencyMissing = marker.agencyLabel === MISSING_DATA_LABEL
-  const rentalTypeMissing = marker.rentalTypeLabel === MISSING_DATA_LABEL
-  if (agencyMissing && rentalTypeMissing) {
-    metadata.dataset.missingSummary = 'true'
-    metadata.append(createMarkerText('name', MISSING_DATA_LABEL))
-    return top
-  }
-  if (agencyMissing || rentalTypeMissing) {
-    metadata.dataset.missingPosition = agencyMissing ? 'first' : 'last'
-  }
-  metadata.append(
-    createMarkerText('name', marker.agencyLabel),
-    createMarkerText('name', marker.rentalTypeLabel),
-  )
-  return top
+function fillMarkerCard(button: HTMLButtonElement, members: readonly NaverMapComplexMarker[]) {
+  const card = button.querySelector('.housing-map-marker__card')
+  // 단지 정보는 버튼의 접근성 이름이 이미 모두 읽어 준다.
+  card?.setAttribute('aria-hidden', 'true')
+  card?.replaceChildren(...members.length > 1
+    ? [createNode('name', bundleTitle(members)), createBundleList(members)]
+    : [createNode('name', members[0].name), createComplexInfo(members[0])])
 }
 
-function createMarkerBody(marker: NaverMapComplexMarker) {
-  const body = document.createElement('span')
-  body.className = 'housing-map-marker__body'
-  const details = document.createElement('span')
-  details.className = 'housing-map-marker__details'
-  const detailContent = document.createElement('span')
-  detailContent.className = 'housing-map-marker__detail-content'
-  const summaryRow = document.createElement('span')
-  summaryRow.className = 'housing-map-marker__summary-row'
-  const metadata = createMarkerText('summary', '')
-  if (marker.agencyLabel === MISSING_DATA_LABEL && marker.rentalTypeLabel === MISSING_DATA_LABEL) {
-    metadata.textContent = MISSING_DATA_LABEL
-  } else {
-    const agency = createMarkerText('agency', marker.agencyLabel)
-    agency.dataset.agency = marker.agencyLabel
-    metadata.append(agency, ` · ${marker.rentalTypeLabel}`)
-  }
-  summaryRow.append(metadata)
+/** 모집하는 단지, 보증금이 낮은 단지부터 적는다. 주소가 같은 단지는 이름도 같은 일이 많아 임대유형을 앞에 붙인다. */
+function createBundleList(members: readonly NaverMapComplexMarker[]) {
+  const listed = [...members].sort((left, right) => statusOrder(left) - statusOrder(right)
+    || depositOrder(left.deposit) - depositOrder(right.deposit)).slice(0, LISTED_MEMBERS)
+  const list = createNode('info')
+  list.append(...listed.map((member) => {
+    const { deposit, rest } = priceText(member)
+    const type = member.rentalTypeLabel === MISSING_DATA_LABEL ? '' : `${member.rentalTypeLabel} `
+    return createRow(`${type}${splitComplexName(member.name).name}`, deposit ? `${deposit}${rest}` : missingLabel(member))
+  }))
+  if (members.length > listed.length) list.append(createNode('row', `외 ${members.length - listed.length}곳`))
+  return list
+}
+
+/** 접수중, 공고중, 모집하지 않는 단지 순서 */
+export function statusOrder(marker: NaverMapComplexMarker) {
+  return marker.applicationStatus === 'APPLYING' ? 0 : marker.applicationStatus === 'BEFORE_APPLICATION' ? 1 : 2
+}
+
+function createComplexInfo(marker: NaverMapComplexMarker) {
+  const kind = createNode('kind')
+  const labels = [marker.agencyLabel, marker.rentalTypeName].filter((label) => label !== MISSING_DATA_LABEL)
+  kind.append(createNode('type', labels.join(' · ') || `기관·임대유형 ${MISSING_DATA_LABEL}`))
   const status = markerStatusLabel(marker)
-  if (status) summaryRow.append(createMarkerText('status', status))
-  detailContent.append(
-    summaryRow,
-    createMarkerText('area', `전용 ${marker.exclusiveAreaLabel ?? MISSING_DATA_LABEL}`),
-  )
-  details.append(detailContent)
-  body.append(details)
-  body.append(
-    createMarkerAmountRow('보', marker.deposit),
-    createMarkerAmountRow('월', marker.monthlyRent),
-  )
+  if (status) kind.append(createNode('status', status))
+  const amounts = createNode('amounts')
+  amounts.append(createAmountRow(marker, '보증금', marker.deposit))
+  if (hasMonthlyRent(marker.rentalTypeName)) amounts.append(createAmountRow(marker, '월세', marker.monthlyRent))
+  const body = createNode('info')
+  body.append(kind, createNode('area', `전용 ${marker.exclusiveAreaLabel ?? MISSING_DATA_LABEL}`), amounts)
   return body
 }
 
-function createMarkerAmountRow(label: string, amount: MapMarkerAmount | null) {
-  const row = document.createElement('span')
-  row.className = 'housing-map-marker__row'
-  row.append(createMarkerText('label', label))
-  if (amount === null) {
-    row.append(createMarkerText('missing', '-'))
-    return row
-  }
-  const value = document.createElement('span')
-  value.className = 'housing-map-marker__amount'
-  value.append(
-    createMarkerText('digits', amount.digits),
-    createMarkerText('unit', amount.unit),
-    createMarkerText('from', '~'),
-  )
-  row.append(value)
+function createAmountRow(marker: NaverMapComplexMarker, label: string, amount: MapMarkerAmount | null) {
+  return createRow(label, amount === null ? missingLabel(marker) : `${amount.exactLabel}${amount.isRange || amount.isSingle ? '' : '부터'}`)
+}
+
+function createRow(label: string, amount: string) {
+  const row = createNode('row')
+  row.append(createNode('label', label), createNode('amount', amount))
   return row
 }
 
-function createMarkerText(className: string, text: string) {
+function headerText(marker: NaverMapComplexMarker) {
+  const kind = [marker.agencyLabel, marker.rentalTypeLabel].filter((label) => label !== MISSING_DATA_LABEL).join(' ')
+  return [markerStatusLabel(marker), kind || '유형 확인 필요'].filter(Boolean).join(' · ')
+}
+
+/** 장기전세는 월세가 없어 보증금만 적는다. */
+function rentText(marker: NaverMapComplexMarker) {
+  return hasMonthlyRent(marker.rentalTypeName) ? ` /${amountText(marker.monthlyRent)}` : ''
+}
+
+function amountText(amount: MapMarkerAmount | null) {
+  return amount === null ? '-' : `${amount.digits}${amount.unit}`
+}
+
+/** Pretendard 굵은 글자의 폭을 넉넉하게 어림한다. */
+function textWidth(text: string, size: number) {
+  return [...text].reduce((width, character) => width + size * (
+    /[가-힣]/.test(character) ? 0.9 : /\d/.test(character) ? 0.64 : /[A-Z]/.test(character) ? 0.7 : 0.34), 0)
+}
+
+function createNode(className: string, text = '') {
   const node = document.createElement('span')
   node.className = `housing-map-marker__${className}`
-  node.textContent = text
+  if (text) node.textContent = text
   return node
 }
 

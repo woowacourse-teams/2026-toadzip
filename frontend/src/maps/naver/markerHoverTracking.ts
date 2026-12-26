@@ -35,16 +35,14 @@ export function observeMarkerHovers(container: HTMLElement, analytics: MarkerHov
       if (getComputedStyle(element).opacity === '0') return false
       if (element === container) break
     }
-    // The button stays 54px high; the revealed content extends above and beside it.
-    const content = button.querySelector<HTMLElement>('.housing-map-marker__content')
-    const rectangles = [button.getBoundingClientRect(), ...(content ? [content.getBoundingClientRect()] : [])]
-      .filter(rectangle => rectangle.width > 0 && rectangle.height > 0)
-    if (rectangles.length === 0) return false
+    // The preview card ignores the pointer, so only the marker box itself can be hovered.
+    const rectangle = button.getBoundingClientRect()
+    if (rectangle.width <= 0 || rectangle.height <= 0) return false
     const map = container.getBoundingClientRect()
-    const left = Math.max(Math.min(...rectangles.map(rectangle => rectangle.left)), map.left, 0)
-    const right = Math.min(Math.max(...rectangles.map(rectangle => rectangle.right)), map.right, window.innerWidth)
-    const top = Math.max(Math.min(...rectangles.map(rectangle => rectangle.top)), map.top, 0)
-    const bottom = Math.min(Math.max(...rectangles.map(rectangle => rectangle.bottom)), map.bottom, window.innerHeight)
+    const left = Math.max(rectangle.left, map.left, 0)
+    const right = Math.min(rectangle.right, map.right, window.innerWidth)
+    const top = Math.max(rectangle.top, map.top, 0)
+    const bottom = Math.min(rectangle.bottom, map.bottom, window.innerHeight)
     if (left >= right || top >= bottom) return false
     const hitMarker = (x: number, y: number) => {
       const hit = document.elementFromPoint(x, y)
