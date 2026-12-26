@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { type ComponentProps, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AnnouncementFilterPanel } from './AnnouncementFilterPanel.tsx'
+import { searchFiltersSignature } from './searchFilterLocation.ts'
 
 const GYEONGGI_REGIONS = [
   {
@@ -37,61 +38,50 @@ const GYEONGGI_REGIONS = [
 ] as const
 
 describe('AnnouncementFilterPanel', () => {
-  it('renders the 지원 가능 switch with the same look as the sort button', () => {
-    const onToggle = vi.fn()
-    render(<AnnouncementFilterPanel filters={{}} onApply={vi.fn()} regionRepository={{ search: vi.fn().mockResolvedValue([]) }}
-      eligibilityFilter={{ checked: true, onToggle }} />)
-    const toggle = screen.getByRole('switch', { name: '불러온 공고 중 지원 가능한 공고' })
-    expect(toggle).toHaveAttribute('aria-checked', 'true')
-    expect(toggle.className).toBe(screen.getByRole('button', { name: /최신순/ }).className)
-    fireEvent.click(toggle)
-    expect(onToggle).toHaveBeenCalled()
+  it('정렬은 거르는 조건이 아니므로 필터 창에 두지 않는다', () => {
+    render(<AnnouncementFilterPanel filters={{ sort: 'LATEST' }} onApply={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
+    expect(screen.queryByRole('group', { name: '정렬' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: '최근 올라온 순' })).not.toBeInTheDocument()
   })
 
-  it('기본 마감임박순에서 최신순만 양방향으로 전환하고 적용된 지역을 유지한다', () => {
-    const onApply = vi.fn()
-    function SortedFilters() {
-      const [filters, setFilters] = useState<ComponentProps<typeof AnnouncementFilterPanel>['filters']>({ regionCode: '11' })
-      return <AnnouncementFilterPanel filters={filters} onApply={(next) => { onApply(next); setFilters(next) }} />
-    }
-    render(<SortedFilters />)
-    const sorting = within(screen.getByRole('group', { name: '공고 정렬' }))
-    const latest = sorting.getByRole('button', { name: '최신순' })
-    expect(sorting.getAllByRole('button')).toHaveLength(1)
-    expect(latest).toHaveAttribute('aria-pressed', 'false')
-    expect(latest).toHaveAccessibleDescription(/마감임박순/)
-    fireEvent.click(latest)
-    expect(onApply).toHaveBeenLastCalledWith({ regionCode: '11', sort: 'LATEST' })
-    expect(latest).toHaveAttribute('aria-pressed', 'true')
-    expect(latest).toHaveAccessibleDescription(/내림차순/)
-    fireEvent.click(latest)
-    expect(onApply).toHaveBeenLastCalledWith({ regionCode: '11', sort: 'LATEST_ASC' })
-    expect(latest).toHaveAccessibleDescription(/오름차순/)
-    fireEvent.click(latest)
-    expect(onApply).toHaveBeenLastCalledWith({ regionCode: '11', sort: 'LATEST' })
-  })
-
-  it('정렬을 바꿔도 편집 중인 필터를 보존하고 적용과 초기화 뒤에도 정렬을 유지한다', () => {
-    const onApply = vi.fn()
-    function SortedFilters() {
+  it('공고 보기를 누르면 목록이 고른 조건으로 바뀔 때 함께 닫는다', () => {
+    function LoadingFilters() {
       const [filters, setFilters] = useState<ComponentProps<typeof AnnouncementFilterPanel>['filters']>({})
+      const [shown, setShown] = useState(searchFiltersSignature({}))
+      return <>
+        <AnnouncementFilterPanel filters={filters} onApply={setFilters} shownFiltersKey={shown} />
+        <button type="button" onClick={() => setShown(searchFiltersSignature(filters))}>목록 도착</button>
+      </>
+    }
+    render(<LoadingFilters />)
+    fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '국민임대' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '행복주택' }))
+    fireEvent.click(screen.getByRole('button', { name: '공고 보기' }))
+    expect(screen.getByRole('heading', { name: '공고 필터' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: '목록 도착' }))
+    expect(screen.queryByRole('heading', { name: '공고 필터' })).not.toBeInTheDocument()
+  })
+
+  it('오래된 순으로 공유된 주소의 정렬은 적용과 초기화 뒤에도 유지한다', () => {
+    const onApply = vi.fn()
+    function SortedFilters() {
+      const [filters, setFilters] = useState<ComponentProps<typeof AnnouncementFilterPanel>['filters']>({ sort: 'LATEST_ASC' })
       return <AnnouncementFilterPanel filters={filters} onApply={(next) => { onApply(next); setFilters(next) }} />
     }
     render(<SortedFilters />)
     fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'LH' }))
-    fireEvent.click(screen.getByRole('button', { name: '최신순' }))
-    fireEvent.click(screen.getByRole('button', { name: '최신순' }))
-    expect(screen.getByRole('checkbox', { name: 'LH' })).toBeChecked()
-    fireEvent.click(screen.getByRole('button', { name: '공고 필터 적용' }))
+    fireEvent.click(screen.getByRole('button', { name: '공고 보기' }))
     expect(onApply).toHaveBeenLastCalledWith({ agencyCodes: ['LH'], sort: 'LATEST_ASC' })
+    fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
     fireEvent.click(screen.getByRole('button', { name: '초기화' }))
     expect(onApply).toHaveBeenLastCalledWith({ sort: 'LATEST_ASC' })
     expect(screen.getByRole('checkbox', { name: 'LH' })).not.toBeChecked()
-    expect(screen.getByRole('button', { name: '최신순' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('적용과 초기화로 입력 폼이 교체되어도 패널 안에 포커스를 유지하고 Escape로 되돌린다', () => {
+  it('적용하면 닫고 열기 버튼으로 초점을 돌리며, 초기화는 패널 안에 초점을 유지하고 Escape로 되돌린다', () => {
     function AppliedFilters() {
       const [filters, setFilters] = useState<ComponentProps<typeof AnnouncementFilterPanel>['filters']>({})
       return <AnnouncementFilterPanel filters={filters} onApply={setFilters} />
@@ -99,10 +89,13 @@ describe('AnnouncementFilterPanel', () => {
     render(<AppliedFilters />)
     fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'LH' }))
-    const apply = screen.getByRole('button', { name: '공고 필터 적용' })
+    const apply = screen.getByRole('button', { name: '공고 보기' })
     apply.focus()
     fireEvent.click(apply)
-    expect(screen.getByRole('button', { name: '공고 필터 닫기' })).toHaveFocus()
+    expect(screen.queryByRole('checkbox', { name: 'LH' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '공고 필터 열기' })).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
+    expect(screen.getByRole('checkbox', { name: 'LH' })).toBeChecked()
     const reset = screen.getByRole('button', { name: '초기화' })
     reset.focus()
     fireEvent.click(reset)
@@ -127,7 +120,7 @@ describe('AnnouncementFilterPanel', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: '국민임대' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'LH' }))
     expect(onApply).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: '공고 필터 적용' }))
+    fireEvent.click(screen.getByRole('button', { name: '공고 보기' }))
     expect(onApply).toHaveBeenLastCalledWith({
       agencyCodes: ['LH', 'SH'], recruitmentTypes: ['WAITLIST'],
     })
@@ -152,7 +145,7 @@ describe('AnnouncementFilterPanel', () => {
     expect(screen.getByRole('checkbox', { name: 'LH' })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: '공고중' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'GH' })).toBeChecked()
-    fireEvent.click(screen.getByRole('button', { name: '공고 필터 적용' }))
+    fireEvent.click(screen.getByRole('button', { name: '공고 보기' }))
     expect(onApply).toHaveBeenLastCalledWith({
       applicationStatuses: ['BEFORE_APPLICATION'], agencyCodes: ['GH'],
     })
@@ -168,7 +161,7 @@ describe('AnnouncementFilterPanel', () => {
       .not.toBeInTheDocument()
     fireEvent.click(statusGroup.getByRole('checkbox', { name: '공고중' }))
     fireEvent.click(statusGroup.getByRole('checkbox', { name: '접수중' }))
-    fireEvent.click(screen.getByRole('button', { name: '공고 필터 적용' }))
+    fireEvent.click(screen.getByRole('button', { name: '공고 보기' }))
 
     expect(onApply).toHaveBeenLastCalledWith({
       applicationStatuses: ['BEFORE_APPLICATION', 'APPLYING'],
@@ -183,9 +176,10 @@ describe('AnnouncementFilterPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
     expect(screen.queryByRole('group', { name: '모집상태' })).not.toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('group', { name: '공급기관' })).getByRole('checkbox', { name: 'LH' }))
-    fireEvent.click(screen.getByRole('button', { name: '공고 필터 적용' }))
+    fireEvent.click(screen.getByRole('button', { name: '공고 보기' }))
     expect(onApply).toHaveBeenLastCalledWith({ agencyCodes: ['LH'], closed: true })
 
+    fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
     fireEvent.click(screen.getByRole('button', { name: '초기화' }))
     expect(onApply).toHaveBeenLastCalledWith({ closed: true })
   })
@@ -199,12 +193,13 @@ describe('AnnouncementFilterPanel', () => {
       .getByRole('checkbox', { name: '행복주택' }))
     fireEvent.click(within(screen.getByRole('group', { name: '모집상태' }))
       .getByRole('checkbox', { name: '접수중' }))
-    fireEvent.click(screen.getByRole('button', { name: '공고 필터 적용' }))
+    fireEvent.click(screen.getByRole('button', { name: '공고 보기' }))
 
     expect(onApply).toHaveBeenLastCalledWith({
       rentalTypes: ['HAPPY_HOUSING'],
       applicationStatuses: ['APPLYING'],
     })
+    fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
     fireEvent.click(screen.getByRole('button', { name: '초기화' }))
     expect(onApply).toHaveBeenLastCalledWith({})
     expect(screen.getByRole('checkbox', { name: '행복주택' })).not.toBeChecked()
@@ -258,11 +253,14 @@ describe('AnnouncementFilterPanel', () => {
       name: '수원시 장안구',
     })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: '공고 필터 적용' }))
+    fireEvent.click(screen.getByRole('button', { name: '공고 보기' }))
     expect(onApply).toHaveBeenLastCalledWith({ regionCode: '41' })
 
-    fireEvent.change(districtSelect, { target: { value: '41110' } })
-    fireEvent.click(screen.getByRole('button', { name: '공고 필터 적용' }))
+    fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
+    fireEvent.change(screen.getByLabelText('시·도'), { target: { value: '41' } })
+    await screen.findByRole('option', { name: '수원시' })
+    fireEvent.change(screen.getByLabelText('시·군·구'), { target: { value: '41110' } })
+    fireEvent.click(screen.getByRole('button', { name: '공고 보기' }))
     expect(onApply).toHaveBeenLastCalledWith({ regionCode: '41110' })
   })
 
@@ -343,7 +341,6 @@ describe('모바일 공고 필터 즉시 적용', () => {
     expect(applied()).toEqual({ agencyCodes: ['LH'], sort: 'LATEST' })
     fireEvent.click(screen.getByRole('button', { name: '초기화' }))
     expect(applied()).toEqual({ sort: 'LATEST' })
-    expect(screen.getByRole('button', { name: '최신순' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('선택 즉시 적용하며 입력 DOM·포커스·패널을 유지하고 초기화도 즉시 반영한다', () => {
@@ -358,8 +355,10 @@ describe('모바일 공고 필터 즉시 적용', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'SH' }))
     fireEvent.click(screen.getByRole('checkbox', { name: '접수중' }))
     expect(applied()).toEqual({ agencyCodes: ['LH', 'SH'], applicationStatuses: ['APPLYING'] })
-    expect(screen.queryByRole('button', { name: '공고 필터 적용' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '공고 필터 닫기' }))
+    // 모바일의 '공고 보기'는 이미 적용된 목록으로 돌아가는 단추다.
+    fireEvent.click(screen.getByRole('button', { name: '공고 보기' }))
+    expect(screen.queryByRole('checkbox', { name: 'LH' })).not.toBeInTheDocument()
+    expect(applied()).toEqual({ agencyCodes: ['LH', 'SH'], applicationStatuses: ['APPLYING'] })
     fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
     expect(screen.getByRole('checkbox', { name: 'LH' })).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: '초기화' }))

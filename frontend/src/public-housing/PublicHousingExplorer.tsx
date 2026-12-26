@@ -74,6 +74,7 @@ import { ComplexFilterToolbar } from './filters/ComplexFilterToolbar.tsx'
 import { AnnouncementFilterPanel } from './filters/AnnouncementFilterPanel.tsx'
 import { ConditionListBanner } from './announcements/ConditionListBanner'
 import { AnnouncementPhaseTabs } from './announcements/AnnouncementPhaseTabs'
+import { AnnouncementSortOptions } from './announcements/AnnouncementSortOptions'
 import { useConditionListResults } from './announcements/useConditionListResults'
 import { listResultText } from './announcements/comparisonPresentation'
 import { useConditions } from '../user/conditions/ConditionsContext'
@@ -1577,6 +1578,10 @@ export function PublicHousingExplorer({
   const selectedAnnouncementId = detailLocation.kind === 'announcement'
     ? detailLocation.announcementId
     : null
+  const changeAnnouncementSort = (sort: AnnouncementSearchFilters['sort']) => {
+    const { sort: _sort, ...rest } = announcementFilters
+    applyAnnouncementFilters(sort === 'DEADLINE' ? rest : { ...rest, sort })
+  }
   const resultSummary = (
     <>
       {activeResultTab !== 'announcements' && <span>조회 결과</span>}
@@ -1800,19 +1805,18 @@ export function PublicHousingExplorer({
               hidden={activeResultTab !== 'announcements'}
             >
               <div className="housing-results__body">
-                <AnnouncementPhaseTabs
-                  closed={announcementClosed}
-                  panelId={ANNOUNCEMENT_LIST_PANEL_ID}
-                  onChange={(closed) => applyAnnouncementFilters(withAnnouncementPhase(announcementFilters, closed))}
-                />
                 {!announcementClosed && <ConditionListBanner items={announcementResults.state.items} results={conditionList.results} loading={comparingList} error={conditionList.status === 'error'} onRetry={conditionList.retry}
                   filtering={filteringMatched} onToggleFilter={toggleMatched} />}
                 <AnnouncementFilterPanel
                   filters={announcementFilters}
                   onApply={applyAnnouncementFilters}
                   regionRepository={regionRepository}
-                  resultSummary={activeResultTab === 'announcements' ? resultSummary : null}
-                  eligibilityFilter={conditions.mode === 'disabled' || announcementClosed ? undefined : { checked: filteringMatched, onToggle: toggleMatched }}
+                  resultCount={announcementResults.state.totalCount}
+                  tabs={<AnnouncementPhaseTabs
+                    closed={announcementClosed}
+                    panelId={ANNOUNCEMENT_LIST_PANEL_ID}
+                    onChange={(closed) => applyAnnouncementFilters(withAnnouncementPhase(announcementFilters, closed))}
+                  />}
                 />
                 <div
                   ref={announcementResultsScrollRef}
@@ -1823,6 +1827,8 @@ export function PublicHousingExplorer({
                   aria-busy={announcementResults.state.status === 'loading'
                     || announcementResults.state.status === 'loading-more'}
                 >
+                  {!announcementClosed && !(announcementResults.state.status === 'ready' && announcementResults.state.items.length === 0)
+                    && <AnnouncementSortOptions sort={announcementFilters.sort} onChange={changeAnnouncementSort} />}
                   <AnnouncementResultContent
                     state={announcementResults.state}
                     closed={announcementClosed}

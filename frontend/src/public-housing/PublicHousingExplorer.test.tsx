@@ -1088,7 +1088,7 @@ describe('PublicHousingExplorer', () => {
     await waitFor(() => expect(repository.findMap).toHaveBeenCalled())
     await waitFor(() => expect(repository.findMap).toHaveBeenCalledOnce())
     fireEvent.click(screen.getByRole('button', { name: '가격 필터 열기' }))
-    fireEvent.change(screen.getByRole('slider', { name: '임대보증금 최솟값' }), { target: { value: '100000000' } })
+    fireEvent.change(screen.getByRole('slider', { name: '보증금 최솟값' }), { target: { value: '100000000' } })
     await waitFor(() => expect(repository.findComplexPage).toHaveBeenCalledTimes(2))
     expect(repository.findComplexPage).toHaveBeenLastCalledWith(
       null, null, 20, expect.any(AbortSignal), { regionCode: '11', minDeposit: 100000000 },
@@ -1349,16 +1349,13 @@ describe('PublicHousingExplorer', () => {
     })).toBeVisible()
   })
 
-  it('공고 조회 건수와 필터를 함께 표시하고 필터를 펼쳐도 건수를 유지한다', async () => {
+  it('공고 필터를 접으면 연 버튼으로 초점이 돌아온다', async () => {
     renderExplorer(createRepository())
     fireEvent.click(screen.getByRole('button', { name: '공고 목록' }))
 
     const panel = screen.getByRole('region', { name: '공고 목록' })
     const toolbar = within(panel).getByRole('group', { name: '공고 목록 도구' })
-    expect(await within(toolbar).findByLabelText('전체 공고 1건')).toHaveTextContent('전체 1건')
     fireEvent.click(within(toolbar).getByRole('button', { name: '공고 필터 열기' }))
-
-    expect(await within(toolbar).findByLabelText('전체 공고 1건')).toHaveTextContent('전체 1건')
     const collapse = within(toolbar).getByRole('button', { name: '공고 필터 접기' })
     expect(collapse).toHaveAttribute('aria-expanded', 'true')
     fireEvent.click(collapse)
@@ -1426,10 +1423,10 @@ describe('PublicHousingExplorer', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '가격 필터 열기' }))
     fireEvent.change(screen.getByRole('slider', {
-      name: '임대보증금 최솟값',
+      name: '보증금 최솟값',
     }), { target: { value: '100000000' } })
     fireEvent.change(screen.getByRole('slider', {
-      name: '임대보증금 최댓값',
+      name: '보증금 최댓값',
     }), { target: { value: '200000000' } })
 
     await act(async () => vi.advanceTimersByTimeAsync(99))
@@ -1509,7 +1506,7 @@ describe('PublicHousingExplorer', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '지역 필터 열기' }))
     const detailFilter = screen.getByRole('region', {
-      name: '지역 필터',
+      name: '지역',
     })
     expect(within(detailFilter).getByRole('radio', { name: '경기' })).toBeChecked()
     fireEvent.click(within(detailFilter).getByRole('button', { name: '시·군·구 선택' }))
@@ -1523,7 +1520,7 @@ describe('PublicHousingExplorer', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '임대유형 필터 열기' }))
     const rentalFilter = screen.getByRole('region', {
-      name: '임대유형 필터',
+      name: '임대유형',
     })
     expect(within(rentalFilter).getByRole('checkbox', {
       name: '국민임대',
@@ -1655,7 +1652,7 @@ describe('PublicHousingExplorer', () => {
     await screen.findByRole('heading', { name: '서울가람 행복주택' })
     vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: '가격 필터 열기' }))
-    const slider = screen.getByRole('slider', { name: '임대보증금 최솟값' })
+    const slider = screen.getByRole('slider', { name: '보증금 최솟값' })
     fireEvent.change(slider, { target: { value: '10000000' } })
     await act(async () => vi.advanceTimersByTimeAsync(50))
     fireEvent.change(slider, { target: { value: '20000000' } })
@@ -1678,17 +1675,17 @@ describe('PublicHousingExplorer', () => {
     vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: '가격 필터 열기' }))
     const minimum = screen.getByRole('slider', {
-      name: '임대보증금 최솟값',
+      name: '보증금 최솟값',
     })
     const maximum = screen.getByRole('slider', {
-      name: '임대보증금 최댓값',
+      name: '보증금 최댓값',
     })
     fireEvent.change(maximum, { target: { value: '100000000' } })
     fireEvent.change(minimum, { target: { value: '300000000' } })
 
     expect(minimum).toHaveValue('100000000')
     expect(screen.getByRole('status', {
-      name: '임대보증금 선택 범위',
+      name: '보증금 선택 범위',
     })).toHaveTextContent('1억~1억')
 
     await act(async () => vi.advanceTimersByTimeAsync(99))
@@ -1741,7 +1738,7 @@ describe('PublicHousingExplorer', () => {
     fireEvent.click(screen.getByRole('checkbox', {
       name: '예비입주자 모집',
     }))
-    fireEvent.click(screen.getByRole('button', { name: '공고 필터 적용' }))
+    fireEvent.click(screen.getByRole('button', { name: '공고 보기' }))
 
     await waitFor(() => {
       expect(repository.findAnnouncementPage).toHaveBeenCalledTimes(2)
@@ -1768,17 +1765,19 @@ describe('PublicHousingExplorer', () => {
     expect(scroll.scrollTop).toBe(0)
 
     scroll.scrollTop = 80
-    fireEvent.click(screen.getByRole('button', { name: '공고 필터 적용' }))
+    fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
+    fireEvent.click(screen.getByRole('button', { name: '공고 보기' }))
     expect(scroll.scrollTop).toBe(80)
     expect(repository.findAnnouncementPage).toHaveBeenCalledTimes(2)
 
     fireEvent.click(screen.getByRole('button', { name: /단지 목록 보기$/ }))
     fireEvent.click(screen.getByRole('button', { name: '지역 필터 열기' }))
     expect(within(screen.getByRole('region', {
-      name: '지역 필터',
+      name: '지역',
     })).getByRole('radio', { name: '전체' })).toBeChecked()
     fireEvent.keyDown(document, { key: 'Escape' })
     fireEvent.click(screen.getByRole('button', { name: '공고 목록' }))
+    fireEvent.click(screen.getByRole('button', { name: '공고 필터 열기' }))
     expect(within(announcementFilter).getByLabelText('시·도'))
       .toHaveValue('41')
   })
@@ -1982,7 +1981,7 @@ describe('PublicHousingExplorer', () => {
     await screen.findByRole('heading', { name: '서울가람 행복주택' })
     const request = screen.getByTestId('map-camera-request').textContent
     fireEvent.click(screen.getByRole('button', { name: '가격 필터 열기' }))
-    fireEvent.change(screen.getByRole('slider', { name: '임대보증금 최댓값' }), { target: { value: '200000000' } })
+    fireEvent.change(screen.getByRole('slider', { name: '보증금 최댓값' }), { target: { value: '200000000' } })
     expectCurrentSearch({ boundaryRegionCode: '41110', complexMaxDeposit: '200000000' })
     fireEvent.click(screen.getByRole('button', { name: '임대유형 필터 열기' }))
     fireEvent.click(screen.getByRole('checkbox', { name: '행복주택' }))
@@ -3208,7 +3207,7 @@ describe('PublicHousingExplorer', () => {
     const detailState = screen.getByRole('complementary', {
       name: '단지 상세 정보',
     })
-    expect(detailState).toHaveFocus()
+    await waitFor(() => expect(detailState).toHaveFocus())
     expect(screen.queryByRole('button', { name: '다시 시도' }))
       .not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: '공공임대주택 지도' })).toBeVisible()
@@ -3353,7 +3352,6 @@ describe('PublicHousingExplorer', () => {
       await act(async () => resolveNext(announcementBatch(21, 20, 'next-40', 60)))
       expect(within(panel).getAllByRole('listitem')).toHaveLength(40)
       expect(scroll.scrollTop).toBe(1200)
-      expect(within(panel).getByLabelText('전체 공고 60건')).toHaveTextContent('전체 60건')
       const nextObserver = observers.findLast((entry) => panel.contains(entry.root))!
       await act(async () => nextObserver.notify(true))
       expect(within(panel).getAllByRole('listitem')).toHaveLength(60)
@@ -3379,7 +3377,7 @@ describe('PublicHousingExplorer', () => {
       await within(panel).findByRole('heading', { name: '자동 조회 공고 20' })
       const oldObserver = observers.findLast((entry) => panel.contains(entry.root))!
       // 새 목록의 DOM뿐 아니라 자동 조회 감지기의 교체까지 마친 뒤 교차 알림을 보낸다.
-      await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: '최신순' })) })
+      await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: '최근 올라온 순' })) })
       await within(panel).findByRole('heading', { name: '자동 조회 공고 120' })
       expect(within(panel).queryByRole('heading', { name: '자동 조회 공고 1' })).not.toBeInTheDocument()
       expect(repository.findAnnouncementPage).toHaveBeenLastCalledWith(
@@ -3395,7 +3393,6 @@ describe('PublicHousingExplorer', () => {
         { applicationStatuses: ['BEFORE_APPLICATION', 'APPLYING'], sort: 'LATEST' },
       )
       expect(within(panel).getAllByRole('listitem')).toHaveLength(40)
-      expect(within(panel).getByLabelText('전체 공고 40건')).toHaveTextContent('전체 40건')
     })
 
     it('추가 조회 실패는 목록 끝에서 재시도하며 자동 재요청을 반복하지 않는다', async () => {
@@ -3448,18 +3445,6 @@ describe('PublicHousingExplorer', () => {
     })
   })
 
-  it('공고 목록은 필터된 전체 건수만 보여준다', async () => {
-    const repository = createRepository()
-    repository.findAnnouncementPage.mockResolvedValueOnce({
-      ...announcementPage(), totalCount: 1234, hasNext: true, nextCursor: 'next',
-    })
-    renderExplorer(repository)
-    fireEvent.click(screen.getByRole('button', { name: '공고 목록' }))
-    expect(await screen.findByLabelText('전체 공고 1,234건')).toBeVisible()
-    expect(screen.getByLabelText('전체 공고 1,234건'))
-      .toHaveTextContent('전체 1,234건')
-  })
-
   it('공고 탭을 처음 열 때 지도와 분리된 공고 cursor 목록을 불러와 유지한다', async () => {
     const repository = createRepository()
     renderSearchedExplorer(repository)
@@ -3475,8 +3460,7 @@ describe('PublicHousingExplorer', () => {
     })
     expect(announcementHeading).toBeVisible()
     expect(announcementTab).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByLabelText('전체 공고 1건'))
-      .toHaveTextContent('전체 1건')
+    expect(screen.getByRole('tab', { name: '모집중', selected: true })).toBeVisible()
     expect(screen.getByText('공급 75세대')).toBeVisible()
     expect(screen.queryByText('공급 단지')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /입주자 모집 공고 상세 보기/ }))
@@ -3887,9 +3871,7 @@ describe('PublicHousingExplorer', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '공고 목록' }))
 
-    const count = screen.getByLabelText('공고 목록 불러오는 중')
-    expect(count).toHaveTextContent('불러오는 중')
-    expect(count).not.toHaveTextContent('0건')
+    expect(screen.queryByText(/0건/)).not.toBeInTheDocument()
   })
 
   it('공고 메뉴는 키보드로 접근 가능한 기본 버튼으로 열림 상태와 제어 대상을 알린다', async () => {
@@ -3967,7 +3949,7 @@ describe('PublicHousingExplorer', () => {
 
 function applyProvinceFilter(provinceCode: string) {
   fireEvent.click(screen.getByRole('button', { name: '지역 필터 열기' }))
-  const detailFilter = screen.getByRole('region', { name: '지역 필터' })
+  const detailFilter = screen.getByRole('region', { name: '지역' })
   fireEvent.click(within(detailFilter).getByRole('radio', {
     name: provinceCode === '41' ? '경기' : provinceCode === '11' ? '서울' : '전체',
   }))
