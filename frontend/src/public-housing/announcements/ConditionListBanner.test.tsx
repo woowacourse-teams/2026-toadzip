@@ -71,7 +71,7 @@ describe('ConditionListBanner', () => {
 
   it('맞는 공고만 볼 때 숨긴 수와 되돌리는 단추를 보인다', () => {
     const { onToggleFilter } = renderBanner(context(), { filtering: true })
-    expect(screen.getByText('내 조건과 맞지 않는 공고 2건을 숨겼어요')).toBeVisible()
+    expect(screen.getByText('내 조건에 맞는 공고만 보고 있어요 · 2건 숨김')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '모든 공고 보기' }))
     expect(onToggleFilter).toHaveBeenCalledOnce()
   })
