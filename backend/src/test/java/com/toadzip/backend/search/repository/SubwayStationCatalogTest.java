@@ -50,12 +50,18 @@ class SubwayStationCatalogTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"서울시청, 서울특별시 중구", "부산시청역, 부산광역시 연제구", "대전시 시청, 대전광역시 서구"})
-    void 지역을_붙여_적거나_줄여_적어도_그_지역의_역만_나온다(String query, String regionName) {
+    @CsvSource({"서울시청, 시청, 서울특별시 중구", "부산시청역, 시청, 부산광역시 연제구", "대전시 시청, 시청, 대전광역시 서구",
+            "광주공항, 공항, 전남광주통합특별시 광산구"})
+    void 지역을_붙여_적거나_줄여_적어도_그_지역의_역만_나온다(String query, String name, String regionName) {
         assertThat(search(query)).singleElement().satisfies(station -> {
-            assertThat(station.name()).isEqualTo("시청");
+            assertThat(station.name()).isEqualTo(name);
             assertThat(station.regionName()).isEqualTo(regionName);
         });
+    }
+
+    @Test
+    void 줄인_시도_이름으로_시작하는_역_이름도_입력하는_대로_찾는다() {
+        assertThat(titles("인천시")).containsExactly("인천시청역");
     }
 
     @Test
