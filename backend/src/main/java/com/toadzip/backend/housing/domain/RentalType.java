@@ -15,6 +15,8 @@ public enum RentalType implements LegacyStoredValue {
     INTEGRATED_PUBLIC_RENTAL("통합공공임대"),
     REDEVELOPMENT_RENTAL("재개발임대"),
     LONG_TERM_JEONSE("장기전세"),
+    /** 이미 지어진 집을 사거나 새로 짓게 해 산 집을 빌려준다. 단지는 건물 하나(도로명주소)다. */
+    PURCHASED_RENTAL("매입임대"),
     ETC("기타");
 
     private final String legacyStoredValue;
@@ -33,6 +35,7 @@ public enum RentalType implements LegacyStoredValue {
             case "INTEGRATED_PUBLIC_RENTAL", "통합공공임대" -> INTEGRATED_PUBLIC_RENTAL;
             case "REDEVELOPMENT_RENTAL", "재개발임대" -> REDEVELOPMENT_RENTAL;
             case "LONG_TERM_JEONSE", "장기전세" -> LONG_TERM_JEONSE;
+            case "PURCHASED_RENTAL", "매입임대" -> PURCHASED_RENTAL;
             case "ETC", "기타" -> ETC;
             default -> throw new IllegalArgumentException("알 수 없는 임대유형 코드다.");
         };

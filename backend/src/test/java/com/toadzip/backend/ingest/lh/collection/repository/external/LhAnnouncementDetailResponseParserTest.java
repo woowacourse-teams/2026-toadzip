@@ -31,6 +31,34 @@ class LhAnnouncementDetailResponseParserTest {
     }
 
     @Test
+    void 매입임대_실응답은_단지_없이_안내와_접수_일정과_주택목록_첨부를_보존한다() throws Exception {
+        try (var input = getClass().getResourceAsStream("/ingest/lh/detail-131-excerpt.json")) {
+            var sources = parser.parse(objectMapper.readTree(input));
+
+            assertThat(sources).extracting(source -> source.datasetType()).containsExactly("ETC_INFO", "SCHEDULE",
+                    "RECEPTION", "ANNOUNCEMENT_FILE", "ANNOUNCEMENT_FILE", "ANNOUNCEMENT_FILE", "ANNOUNCEMENT_FILE");
+            assertThat(sources.get(0).etcContents()).startsWith("시중 시세 40∼50% 수준의 임대료")
+                    .contains("\n2년, 재계약 4회 가능");
+            assertThat(sources.get(1).applicationPeriod()).isEqualTo("2026.10.12 10:00 ~ 2026.10.14 16:10");
+            assertThat(sources.get(3)).satisfies(file -> {
+                assertThat(file.name()).isEqualTo("(전북지역본부)26년3차청년매입임대공급주택목록.xlsx");
+                assertThat(file.url()).isEqualTo("https://apply.lh.or.kr/lhapply/lhFile.do?fileid=68782483");
+            });
+        }
+    }
+
+    @Test
+    void 빈_매입임대_안내_행은_생략하고_접수_일정을_보존한다() {
+        var root = objectMapper.readTree("""
+                [{"dsEtcInfo":[{"ETC_CTS2":"","ARAG_RCR_HSH_CTS":"","LSC_CTS":"","ETC_CTS3":"","CRC_RSN":"",
+                  "LSTR_CTS":"","CAU_FCTS":""}],"dsSplScdl":[{"SBSC_ACP_ST_DT":"2026.10.27"}]}]
+                """);
+
+        assertThat(parser.parse(root)).singleElement()
+                .satisfies(source -> assertThat(source.applicationBeginDate()).isEqualTo("2026.10.27"));
+    }
+
+    @Test
     @DisplayName("LH 공고 상세 dataset을 정해진 순서의 원천 데이터로 파싱한다")
     void parsesDetailSourcesInDatasetOrder() {
         var root = objectMapper.readTree("""
