@@ -25,6 +25,18 @@
 
 공유 이미지의 SVG는 같은 로고 원본을 내장한다. SVG 수정 후 PNG도 함께 렌더링한다. `index.html`의 Open Graph와 Twitter Card는 `http://bokduckbang.com/brand/social-card.png?v=20261008-rounded-mark`를 사용한다. 운영 URL을 HTTPS로 전환할 때 관련 메타 태그의 프로토콜도 함께 바꾼다.
 
+## 공급기관 로고
+
+공고와 단지가 어느 기관의 것인지 알리는 칸(`AgencyLogo`)에서만 쓴다. 각 기관이 공개한 원본을 웹 형식으로 바꿨고 색과 비율은 고치지 않았다.
+
+| 파일 | 원본 |
+| --- | --- |
+| `public/agency/lh.png` | [LH](https://www.lh.or.kr) CI 안내의 LH 마크 AI |
+| `public/agency/sh.svg` | [SH CI 자료](https://www.i-sh.co.kr/main/com/file/innoFD.do?fileNm=images/user/publicity/Signature/CI/25_BS04.ai) BS04 |
+| `public/agency/gh.svg` | GH CI 자료 `Basic_ai.zip`의 BS 1-01 심벌마크 |
+
+기관마다 로고 사용 조건이 다를 수 있다. 외부에 공개하기 전에 세 기관의 사용 허락이 필요한지 확인한다.
+
 ## 이전 자산
 
 `public/brand/`의 `logo-bok*`, `logo-on-dark*`, `toad-*`, `app-icon*`, `favicon-toad.png`와 `src/assets/brand/`의 이전 이미지는 과거 디자인 자산이다. 현재 화면과 파비콘에서는 사용하지 않는다. 새 사용처에는 `public/logo-bok-search.svg`를 사용한다.

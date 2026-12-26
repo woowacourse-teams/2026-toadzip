@@ -22,6 +22,7 @@ export interface RawComplexListItem {
   readonly complexId: number
   readonly thumbnailImageUrl: string | null
   readonly regionName: string | null
+  readonly neighborhoodName?: string | null
   readonly name: string | null
   readonly rentalType: string | null
   readonly agency: HousingAgency | null
@@ -73,6 +74,8 @@ export interface ComplexListItem {
   readonly complexId: string
   readonly thumbnailImageUrl: string | null
   readonly regionName: string | null
+  /** 단지가 있는 읍·면·동 이름('공덕동') */
+  readonly neighborhoodName?: string | null
   readonly name: string | null
   readonly rentalType: string | null
   readonly agency: HousingAgency | null
@@ -270,6 +273,8 @@ export interface RawAnnouncementListItem {
   readonly viewCount: number
   readonly supplyComplexCount: number
   readonly supplyHouseholdCount: number | null
+  /** supplyHouseholdCount 가운데 예비입주자로 모집하는 수. 공급표를 확인하기 전이면 null이다. */
+  readonly waitlistCount?: number | null
   readonly agency: HousingAgency | null
   readonly actualCompetitionRate: number | null
   readonly predictedCompetitionRate: number | null
@@ -301,6 +306,8 @@ export interface AnnouncementListItem {
   readonly viewCount: number
   readonly supplyComplexCount: number
   readonly supplyHouseholdCount: number | null
+  /** supplyHouseholdCount 가운데 예비입주자로 모집하는 수. 공급표를 확인하기 전이면 null이다. */
+  readonly waitlistCount?: number | null
   readonly agency: HousingAgency | null
   readonly actualCompetitionRate: number | null
   readonly predictedCompetitionRate: number | null
@@ -369,6 +376,8 @@ export interface RawAnnouncementSupplyComplex {
   readonly complexId: number
   readonly name: string | null
   readonly address: string | null
+  readonly latitude?: number | null
+  readonly longitude?: number | null
   readonly totalHouseholdCount: number | null
   readonly overviewImageUrl: string | null
 }
@@ -480,6 +489,8 @@ export interface AnnouncementSupplyComplex {
   readonly complexId: string
   readonly name: string | null
   readonly address: string | null
+  readonly latitude?: number | null
+  readonly longitude?: number | null
   readonly totalHouseholdCount: number | null
   readonly overviewImageUrl: string | null
 }

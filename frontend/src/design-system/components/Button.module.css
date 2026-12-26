@@ -34,8 +34,11 @@
   font-size: var(--ds-text-control-lg);
 }
 
-.root:hover:not(:disabled):not(:where(:global(.admin-layout) *)) {
-  background: var(--ds-color-brand-hover);
+/* 휴대폰에서는 누른 뒤 손을 떼도 hover가 남아 눌린 것처럼 보인다. */
+@media (hover: hover) {
+  .root:hover:not(:disabled):not(:where(:global(.admin-layout) *)) {
+    background: var(--ds-color-brand-hover);
+  }
 }
 
 .secondary {
@@ -44,9 +47,11 @@
   color: var(--ds-color-text);
 }
 
-.secondary:hover:not(:disabled):not(:where(:global(.admin-layout) *)) {
-  border-color: var(--ds-color-label);
-  background: var(--ds-color-surface-subtle);
+@media (hover: hover) {
+  .secondary:hover:not(:disabled):not(:where(:global(.admin-layout) *)) {
+    border-color: var(--ds-color-label);
+    background: var(--ds-color-surface-subtle);
+  }
 }
 
 .root:focus-visible {

@@ -1,0 +1,8 @@
+/* 심볼마다 비율이 달라 폭과 높이를 함께 묶어야 같은 크기로 보인다. */
+.logo {
+  width: auto;
+  height: auto;
+  max-width: 32px;
+  max-height: 22px;
+  flex: none;
+}
