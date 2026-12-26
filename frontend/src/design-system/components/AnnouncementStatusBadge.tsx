@@ -26,7 +26,7 @@ export function AnnouncementStatusBadge({
             aria-label={countdown.accessible}
           >
             {/* 마감이 아니라 시작까지 남은 날이면 무엇의 D-day인지 함께 적는다. */}
-            {tone === 'upcoming' && !countdown.visible.startsWith('접수 시작') && '접수 시작 '}{countdown.visible}
+            {tone === 'upcoming' && '접수 시작 '}{countdown.visible}
           </span>
         </>
       )}

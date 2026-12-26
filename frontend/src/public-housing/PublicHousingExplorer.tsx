@@ -1720,7 +1720,6 @@ export function PublicHousingExplorer({
                   selectedComplexId={selectedComplexId}
                   highlightedComplexIds={highlightedComplexIds}
                   onSelect={openComplexDetail}
-                  onOpenAnnouncement={openAnnouncementDetail}
                   onHover={setCardHighlightedComplexId}
                   onCardRef={(complexId, node) => {
                     setComplexCardRef(complexCardRefsRef.current, complexId, node)
@@ -1885,18 +1884,16 @@ export function PublicHousingExplorer({
             <a className="housing-map-credits" href="/map-data-credits.html" target="_blank" rel="noreferrer">저작권</a>
           )}
         </div>
-        {showingRecentComplex ? <HousingComplexSummarySheet
-          key={recentPreview.complexId}
+        {showingComplexSummary ? <HousingComplexSummarySheet
+          complexId={recentPreview.complexId}
           returnToMyPage={mypageReturn !== null}
-          expanded={recentPreview.expanded}
-          onBackToSummary={returnToComplexSummary}
           recent={recentComplexes.find((recent) => recent.complexId === recentPreview?.complexId)}
           detail={complexDetail.detail}
           status={complexDetail.status}
           onExpand={expandComplexSummary}
           onClose={closeDetail}
           onRetry={() => { captureProductEvent('exploration_retry_clicked', { surface: 'detail' }); setDetailRetryRevision((current) => current + 1) }}
-        >{complexDetailLayer}</HousingComplexSummarySheet> : complexDetailLayer}
+        /> : complexDetailLayer}
         <AnnouncementDetailLayer
           returnToMyPage={mypageReturn !== null}
           mobile={mobile}
@@ -1956,7 +1953,7 @@ function ComplexDetailLayer({ returnToMyPage, state, onClose, onOpenAnnouncement
         ? <HousingComplexDetailPanel
             returnToMyPage={returnToMyPage}
             key={state.detail.complexId}
-            mobile={mobile}
+            onShowMap={onBackToSummary}
             streetView={streetView}
             onEscape={streetView?.active ? () => streetView.close('USER_CLOSED', true, 'escape') : undefined}
             backButton={backButton}
@@ -2272,7 +2269,6 @@ function ComplexResultContent({
   selectedComplexId,
   highlightedComplexIds,
   onSelect,
-  onOpenAnnouncement,
   onHover,
   onCardRef,
 }: {
@@ -2280,7 +2276,6 @@ function ComplexResultContent({
   selectedComplexId: string | null
   highlightedComplexIds: ReadonlySet<string>
   onSelect: (complexId: string) => void
-  onOpenAnnouncement: (announcementId: string) => void
   onHover: (complexId: string | null) => void
   onCardRef: (complexId: string, node: HTMLElement | null) => void
 }) {
@@ -2316,7 +2311,6 @@ function ComplexResultContent({
             hovered={highlightedComplexIds.has(complex.complexId)}
             cardRef={(node) => onCardRef(complex.complexId, node)}
             onSelect={onSelect}
-            onOpenAnnouncement={onOpenAnnouncement}
             onHover={onHover}
           />
         </li>

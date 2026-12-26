@@ -1,50 +1,20 @@
 import { rentalTypeLabel } from '../../housing/rentalTypeLabel.ts'
-import type {
-  HousingComplexDetailData,
-  HousingComplexDetailHousingType,
-} from './HousingComplexDetailPanel.tsx'
-import { formatHousingArea, type AreaUnit } from '../../housing/housingArea.ts'
+import type { HousingComplexDetailData } from './HousingComplexDetailPanel.tsx'
 import type { ComplexDetail } from '../../housing/publicHousing.ts'
 
-export function formatRentalConditionCollectedDate(value: string | null): string | null {
+/** 금액을 가져온 날짜(한국 시간). 예: '2026년 9월 30일' */
+export function formatRentalConditionDate(value: string | null): string | null {
   if (value === null) return null
   const date = new Date(value)
   if (!Number.isFinite(date.getTime())) return null
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(date).replaceAll('-', '.')
+  return new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'long' }).format(date)
 }
 
-/** 좁은 비교표의 업데이트일 열에 쓰는 짧은 날짜(YY.MM.DD). 기준 시각은 수집일과 같은 한국 시간이다. */
-export function formatRentalConditionUpdatedDate(value: string | null): string | null {
-  return formatRentalConditionCollectedDate(value)?.slice(2) ?? null
-}
-
-type LabeledHousingType = Pick<HousingComplexDetailHousingType, 'housingTypeId' | 'name' | 'exclusiveArea' | 'supplyArea'>
-
-/**
- * 주택형 표시 이름. 마이홈 단지 원천은 면적만 다른 같은 이름의 주택형을 따로 주므로(ADR-001),
- * 단지 안에서 이름이 겹칠 때만 전용면적을, 전용면적까지 같으면 공급면적을 붙여 구분한다.
- */
-export function housingTypeLabels(
-  housingTypes: readonly LabeledHousingType[],
-  unit: AreaUnit,
-): ReadonlyMap<string, string> {
-  const labels = new Map<string, string>()
-  for (const housingType of housingTypes) {
-    const name = housingType.name ?? ''
-    const siblings = housingTypes.filter((other) => other !== housingType && name !== '' && other.name === name)
-    if (siblings.length === 0) {
-      labels.set(housingType.housingTypeId, name)
-      continue
-    }
-    const sameExclusiveArea = siblings.some((other) => other.exclusiveArea === housingType.exclusiveArea)
-    const area = sameExclusiveArea ? housingType.supplyArea : housingType.exclusiveArea
-    const formatted = formatHousingArea(area, unit, '')
-    labels.set(
-      housingType.housingTypeId,
-      formatted === '' ? name : `${name} · ${sameExclusiveArea ? '공급' : '전용'} ${formatted}`,
-    )
-  }
-  return labels
+/** 단지에 지금 모집이 있는지. 접수 중인 공고가 하나라도 있으면 접수중으로 본다. */
+export function complexRecruitment(announcements: readonly { readonly applicationStatus: string | null }[]) {
+  if (announcements.some(({ applicationStatus }) => applicationStatus === 'APPLYING')) return { label: '접수중', tone: 'applying' } as const
+  if (announcements.some(({ applicationStatus }) => applicationStatus === 'BEFORE_APPLICATION')) return { label: '공고중', tone: 'upcoming' } as const
+  return { label: '모집 없음', tone: 'closed' } as const
 }
 
 export function toHousingComplexDetailData(
@@ -67,7 +37,6 @@ export function toHousingComplexDetailData(
     images: detail.images,
     moveOutCountLastYear: detail.moveOutCountLastYear,
     name: detail.name ?? '',
-    overviewImageUrl: detail.overviewImageUrl,
     regionName: detail.address?.regionName ?? '',
     rentalTypeLabel: rentalTypeLabel(detail.rentalType) ?? '',
     roadAddress: detail.address?.roadAddress ?? '',

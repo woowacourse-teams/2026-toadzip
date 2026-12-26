@@ -2271,28 +2271,6 @@ describe('PublicHousingExplorer', () => {
     )
   })
 
-  it('목록의 기관 코드와 이미지를 카드에 전달하고 상세 요청 없이 표시한다', async () => {
-    const repository = createRepository()
-    const page = complexPage()
-    repository.findComplexPage.mockResolvedValueOnce({
-      ...page,
-      items: page.items.map((item) => ({
-        ...item,
-        thumbnailImageUrl: 'https://example.com/complex.jpg',
-      })),
-    })
-    renderSearchedExplorer(repository)
-    fireEvent.click(screen.getByRole('button', { name: '초기 영역 알림' }))
-    await waitFor(() => expect(repository.findMap).toHaveBeenCalled())
-
-    const card = await screen.findByRole('article', { name: '서울가람 행복주택' })
-    expect(within(card).getByRole('img')).toHaveAttribute(
-      'src', 'https://example.com/complex.jpg',
-    )
-    expect(within(card).getByText('LH')).toBeInTheDocument()
-    expect(repository.findComplexDetail).not.toHaveBeenCalled()
-  })
-
   it('검색 지역 페이지를 더 읽는 동안 최소 건수를 표시하고 마지막 페이지에서 확정한다', async () => {
     const repository = createRepository()
     const items = Array.from({ length: 45 }, (_, index) => complexPageFor(index + 1, `단지 ${index + 1}`).items[0])
@@ -2584,7 +2562,7 @@ describe('PublicHousingExplorer', () => {
       const opener = await within(recent).findByRole('button', { name: /서울가람 행복주택/ })
       opener.focus()
       fireEvent.click(opener)
-      if (breakpoint === 767) fireEvent.click(await screen.findByRole('button', { name: '단지 상세 펼치기' }))
+      if (breakpoint === 767) fireEvent.click(await screen.findByRole('button', { name: '단지 자세히 보기' }))
       await screen.findByRole('region', { name: /상세 내용$/ })
       expect(toggle).toHaveAttribute('aria-expanded', 'false')
       fireEvent.click(screen.getByRole('button', { name: '단지 상세 닫기' }))
@@ -2621,24 +2599,17 @@ describe('PublicHousingExplorer', () => {
       fireEvent.click(opener)
       const summary = await screen.findByRole('region', { name: '단지 요약' })
       expect(summary).toHaveTextContent('서울가람 행복주택')
-      expect(summary).toHaveTextContent('LH')
+      expect(within(summary).getByRole('img', { name: 'LH' })).toBeVisible()
       const marker = await screen.findByRole('button', { name: '서울가람 행복주택 지도 마커 선택' })
       expect(marker).toHaveAttribute('data-selected', 'true')
       expect(screen.getByText('카메라 37.5,126.9')).toBeVisible()
       expect(JSON.parse(screen.getByTestId('map-camera-offset').textContent ?? '{}')).toEqual({ x: 0, y: -51 })
       expect(screen.queryByRole('region', { name: '단지 상세 페이지' })).not.toBeInTheDocument()
-      fireEvent.click(within(summary).getByRole('button', { name: '단지 미리보기 접기' }))
-      expect(summary).toHaveAttribute('data-collapsed', 'true')
-      expect(marker).toHaveAttribute('data-selected', 'true')
-      fireEvent.click(within(summary).getByRole('button', { name: '단지 미리보기 펼치기' }))
-      fireEvent.click(within(summary).getByRole('button', { name: '단지 상세 펼치기' }))
+      fireEvent.click(await within(summary).findByRole('button', { name: '단지 자세히 보기' }))
       expect(await screen.findByRole('region', { name: '단지 상세 페이지' })).toBeVisible()
-      expect(summary).toContainElement(screen.getByRole('region', { name: '단지 상세 페이지' }))
-      expect(screen.getByRole('button', { name: '단지 미리보기로 접기' }).closest('[inert]')).toBeNull()
       expect(screen.queryByRole('region', { name: '공공임대주택 지도' })).not.toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: '단지 요약으로 돌아가기' }))
       expect(screen.getByRole('region', { name: '단지 요약' })).toBeVisible()
-      expect(screen.getByRole('region', { name: '단지 요약' })).toBe(summary)
       expect(marker).toHaveAttribute('data-selected', 'true')
       expect(repository.findComplexDetail).toHaveBeenCalledTimes(1)
       mapHeight = 500
@@ -2679,7 +2650,7 @@ describe('PublicHousingExplorer', () => {
       await waitFor(() => expect(repository.findMap).toHaveBeenCalled())
       fireEvent.click(screen.getByRole('button', { name: '최근 본 단지' }))
       fireEvent.click(within(screen.getByRole('region', { name: '최근 본 단지' })).getByRole('button', { name: /서울가람/ }))
-      fireEvent.click(await screen.findByRole('button', { name: '단지 상세 펼치기' }))
+      fireEvent.click(await screen.findByRole('button', { name: '단지 자세히 보기' }))
       await screen.findByRole('region', { name: /상세 내용$/ })
       fireEvent.click(screen.getByRole('button', { name: '브라우저 뒤로' }))
       expect(screen.getByRole('region', { name: '단지 요약' })).toBeVisible()
@@ -2689,15 +2660,15 @@ describe('PublicHousingExplorer', () => {
       fireEvent.click(screen.getByRole('button', { name: '단지 상세 닫기' }))
       expect(screen.getByRole('region', { name: '최근 본 단지' })).toBeVisible()
       fireEvent.click(screen.getByRole('button', { name: '브라우저 뒤로' }))
-      expect(screen.getByRole('region', { name: '단지 요약' })).toBeVisible()
+      expect(await screen.findByRole('region', { name: '단지 요약' })).toBeVisible()
       expect(screen.queryByRole('region', { name: '최근 본 단지' })).not.toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: '단지 상세 펼치기' }))
+      fireEvent.click(await screen.findByRole('button', { name: '단지 자세히 보기' }))
       await screen.findByRole('region', { name: '단지 상세 페이지' })
       act(() => {
         fireEvent.click(screen.getByRole('button', { name: '단지 상세 닫기' }))
         fireEvent.click(screen.getByRole('button', { name: '브라우저 뒤로' }))
       })
-      expect(screen.getByRole('region', { name: '단지 요약' })).toBeVisible()
+      expect(await screen.findByRole('region', { name: '단지 요약' })).toBeVisible()
       expect(screen.getByRole('button', { name: '서울가람 행복주택 지도 마커 선택' })).toHaveAttribute('data-selected', 'true')
     } finally { vi.unstubAllGlobals() }
   })
@@ -2741,8 +2712,8 @@ describe('PublicHousingExplorer', () => {
       renderExplorer(repository)
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: '최근 본 단지' })) })
       await act(async () => { fireEvent.click(within(screen.getByRole('region', { name: '최근 본 단지' })).getByRole('button', { name: /서울가람/ })) })
-      await act(async () => { fireEvent.click(await screen.findByRole('button', { name: '단지 상세 펼치기' })) })
-      const openAnnouncement = await screen.findByRole('button', { name: '성남 청년 행복주택 입주자 모집 공고 상세 보기' })
+      await act(async () => { fireEvent.click(await screen.findByRole('button', { name: '단지 자세히 보기' })) })
+      const openAnnouncement = await screen.findByRole('button', { name: /, 성남 청년 행복주택 입주자 모집 공고 공고 보기$/ })
       openAnnouncement.focus()
       await act(async () => { fireEvent.click(openAnnouncement) })
       const openOther = await screen.findByRole('button', { name: '다른 단지 단지 상세 보기' })
@@ -3109,32 +3080,6 @@ describe('PublicHousingExplorer', () => {
     expect(screen.queryByRole('complementary', {
       name: '서울가람 행복주택 단지 상세 정보',
     })).not.toBeInTheDocument()
-  })
-
-  it('단지 카드의 대표 공고를 닫으면 원래 단지 탭과 action으로 돌아간다', async () => {
-    const repository = createRepository()
-    renderSearchedExplorer(repository)
-    fireEvent.click(screen.getByRole('button', { name: '초기 영역 알림' }))
-    await waitFor(() => expect(repository.findMap).toHaveBeenCalled())
-    await screen.findByRole('heading', { name: '서울가람 행복주택' })
-
-    const openAnnouncement = screen.getByRole('button', {
-      name: '대표 공고 상세 보기',
-    })
-    openAnnouncement.focus()
-    fireEvent.click(openAnnouncement)
-    expect(await screen.findByRole('complementary', {
-      name: '성남 청년 행복주택 입주자 모집 공고 상세 정보',
-    })).toBeVisible()
-    expectCurrentSearch({ boundaryRegionCode: '11', announcementId: '117' })
-
-    fireEvent.click(screen.getByRole('button', { name: '공고 상세 닫기' }))
-
-    await waitFor(() => expect(openAnnouncement).toHaveFocus())
-    expect(screen.getByRole('button', { name: /단지 목록 보기$/ }))
-      .toHaveAttribute('aria-expanded', 'true')
-    expectCurrentSearch({ boundaryRegionCode: '11',})
-    expect(repository.findAnnouncementPage).not.toHaveBeenCalled()
   })
 
   it('내부에서 연 상세은 뒤로 갔다가 앞으로 온 뒤에도 닫기로 원래 목록에 복귀한다', async () => {
@@ -3626,7 +3571,7 @@ describe('PublicHousingExplorer', () => {
     fireEvent.click(complexButton)
 
     const openAnnouncement = await screen.findByRole('button', {
-      name: '성남 청년 행복주택 입주자 모집 공고 상세 보기',
+      name: /, 성남 청년 행복주택 입주자 모집 공고 공고 보기$/,
     })
     openAnnouncement.focus()
     fireEvent.click(openAnnouncement)
@@ -3645,7 +3590,7 @@ describe('PublicHousingExplorer', () => {
     expect(screen.getByRole('button', { name: /단지 목록 보기$/ }))
       .toHaveAttribute('aria-expanded', 'true')
     const restoredOpenAnnouncement = screen.getByRole('button', {
-      name: '성남 청년 행복주택 입주자 모집 공고 상세 보기',
+      name: /, 성남 청년 행복주택 입주자 모집 공고 공고 보기$/,
     })
     await waitFor(() => expect(restoredOpenAnnouncement).toHaveFocus())
     expect(repository.findAnnouncementPage).not.toHaveBeenCalled()
@@ -3662,7 +3607,7 @@ describe('PublicHousingExplorer', () => {
     repository.findAnnouncementDetail.mockReturnValueOnce(announcementResponse.promise)
 
     fireEvent.click(within(complexPanel).getByRole('button', {
-      name: '성남 청년 행복주택 입주자 모집 공고 상세 보기',
+      name: /, 성남 청년 행복주택 입주자 모집 공고 공고 보기$/,
     }))
 
     expect(screen.getByRole('complementary', { name: '서울가람 행복주택 단지 상세 정보' })).toBeVisible()
@@ -3712,7 +3657,7 @@ describe('PublicHousingExplorer', () => {
     await act(async () => { fireEvent.click(firstOpenComplex) })
     const complexPanel = screen.getByRole('complementary', { name: '서울가람 행복주택 단지 상세 정보' })
     const firstOpenAnnouncement = within(complexPanel).getByRole('button', {
-      name: '성남 청년 행복주택 입주자 모집 공고 상세 보기',
+      name: /, 성남 청년 행복주택 입주자 모집 공고 공고 보기$/,
     })
     firstOpenAnnouncement.focus()
     await act(async () => { fireEvent.click(firstOpenAnnouncement) })
@@ -3720,7 +3665,7 @@ describe('PublicHousingExplorer', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '← 단지로 돌아가기' })) })
     const restoredComplexPanel = screen.getByRole('complementary', { name: '서울가람 행복주택 단지 상세 정보' })
     const restoredOpenAnnouncement = within(restoredComplexPanel).getByRole('button', {
-      name: '성남 청년 행복주택 입주자 모집 공고 상세 보기',
+      name: /, 성남 청년 행복주택 입주자 모집 공고 공고 보기$/,
     })
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     expect(restoredOpenAnnouncement).toHaveFocus()
