@@ -1,0 +1,75 @@
+.applicants {
+  margin-top: var(--ds-space-3);
+}
+
+.applicants b {
+  color: var(--ds-color-text);
+  font-weight: 500;
+}
+
+.lead,
+.hint {
+  margin: 0;
+  color: var(--ds-color-label);
+}
+
+.cases {
+  display: grid;
+  gap: var(--ds-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lead + .cases,
+.cases + .lead,
+.shared .cases {
+  margin-top: var(--ds-space-2);
+}
+
+.cases li,
+.shared {
+  display: grid;
+  gap: 2px;
+  line-height: 1.55;
+}
+
+.shared {
+  margin-top: var(--ds-space-4);
+}
+
+.shared + .hint,
+.cases + .hint {
+  margin-top: var(--ds-space-1);
+}
+
+.limits {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin: var(--ds-space-1) 0;
+}
+
+.limits > div {
+  display: grid;
+  grid-template-columns: 4em 1fr;
+  gap: var(--ds-space-2);
+}
+
+.limits dt {
+  color: var(--ds-color-label);
+}
+
+.limits dd {
+  margin: 0;
+  color: var(--ds-color-text);
+}
+
+.limits small {
+  display: block;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+}
+
+.document {
+  margin-top: var(--ds-space-3);
+}
