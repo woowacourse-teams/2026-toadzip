@@ -8,7 +8,6 @@ const HANDOFF_AGE = 30 * 60 * 1000
 const DRAFT_AGE = 7 * 24 * 60 * 60 * 1000
 const NUDGE_SHOWN_KEY = 'toadzip:condition-nudge-shown'
 const NUDGE_SNOOZE_KEY = 'toadzip:condition-nudge-snooze-until'
-const BANNER_HIDDEN_KEY = 'toadzip:condition-banner-hidden'
 const draftKey = (userId: string) => `toadzip:condition-draft:${userId}`
 
 export interface LoginHandoff {
@@ -92,12 +91,4 @@ export function snoozeNudge(now = new Date()) {
 export function nudgeSnoozed(now = new Date()): boolean {
   const until = readJson(localStorage, NUDGE_SNOOZE_KEY)
   return typeof until === 'number' && until > now.getTime()
-}
-
-export function hideBannerThisVisit() {
-  write(sessionStorage, BANNER_HIDDEN_KEY, true)
-}
-
-export function bannerHiddenThisVisit(): boolean {
-  return readJson(sessionStorage, BANNER_HIDDEN_KEY) === true
 }

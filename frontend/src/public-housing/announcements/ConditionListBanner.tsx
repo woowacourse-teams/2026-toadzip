@@ -1,71 +1,64 @@
-import { useState, type ReactNode } from 'react'
+import { ActionRow } from '../../design-system/components/ActionRow'
 import { useConditions } from '../../user/conditions/ConditionsContext'
-import { ChevronRightIcon, CloseIcon, StatusMark } from '../../user/conditions/conditionIcons'
-import { bannerHiddenThisVisit, hideBannerThisVisit } from '../../user/conditions/conditionStorage'
 import type { ListConditionResult } from '../../user/conditions/conditionsModel'
-import { HouseCharacterIcon } from './HouseCharacterIcon'
 import type { AnnouncementListItem } from '../../housing/publicHousing'
+import { ConditionCallout } from './ConditionCallout'
 import styles from './ConditionListBanner.module.css'
 
-export function ConditionListBanner({ items, results, loading = false, error = false, rechecking = false, onRetry, filtering, onToggleFilter }: {
+/** 공고 목록 맨 위에서 내 조건에 맞는 공고만 보도록 잇는 줄 */
+export function ConditionListBanner({ items, results, loading = false, error = false, hasMore = false, onRetry, filtering, onToggleFilter }: {
   readonly items: readonly AnnouncementListItem[]
   readonly results: ReadonlyMap<string, ListConditionResult>
   /** 불러온 공고를 내 조건과 비교하는 중 */
   readonly loading?: boolean
   readonly error?: boolean
-  readonly rechecking?: boolean
+  /** 아직 불러오지 않은 공고가 남아 있음. 이때 센 수는 전체가 아니다. */
+  readonly hasMore?: boolean
   readonly onRetry?: () => void
   readonly filtering: boolean
   readonly onToggleFilter: () => void
 }) {
-  const { mode, hasProfile, memberDraft, openInput, openNudge, notify } = useConditions()
-  const missing = [...new Set([...results.values()].flatMap((item) => item.missingInputs))]
-  const [hidden, setHidden] = useState(bannerHiddenThisVisit)
-  if (mode === 'disabled' || mode === 'loading' || mode === 'error') return null
-  const compared = mode === 'member' && hasProfile
-  if (compared && hidden) return null
+  const { mode, hasProfile, memberDraft, openInput, openNudge } = useConditions()
+  // 무엇을 보일지 정해지기 전에도 자리를 둔다. 나중에 끼어들면 첫 공고가 밀린다.
+  if (mode === 'loading') return <div className={styles.banner} />
+  if (mode === 'disabled' || mode === 'error') return null
 
-  const fill = () => missing.length
-    ? openInput({ mode: 'partial', fields: missing, origin: 'list' }, {})
-    : openInput({ mode: 'full', step: 1, origin: 'list' }, {})
-  const shell = (icon: ReactNode, title: string, sub: ReactNode, action: ReactNode) => <div className={styles.banner} data-closable={compared || undefined}>
-    <span className={styles.icon}>{icon}</span>
-    <div className={styles.text}><b>{title}</b>{sub}</div>
-    {action}
-    {compared && <button type="button" className={styles.close} aria-label="안내 닫기" onClick={() => {
-      hideBannerThisVisit()
-      setHidden(true)
-      notify('이번 방문 동안 안내를 숨겼어요')
-    }}><CloseIcon size={16} /></button>}
-  </div>
-
-  if (!compared) {
-    const draft = mode === 'member' ? memberDraft : null
-    if (draft) {
-      return shell(<HouseCharacterIcon size={22} />, '작성하던 내 조건이 있어요',
-        <span className={styles.sub}>{draft.step > 3 ? '입력 완료 · 저장만 남았어요' : `${draft.step}단계까지 입력했어요`}</span>,
-        <button type="button" className={styles.action} onClick={() => openInput({ mode: 'full', step: 1, origin: 'list' }, { resume: true })}>이어서</button>)
+  if (mode !== 'member' || !hasProfile) {
+    if (mode === 'member' && memberDraft) {
+      return <div className={styles.banner}><ConditionCallout title="쓰던 내 조건 이어서 입력하기" action="이어서"
+        description={memberDraft.step > 3 ? '입력은 끝났고 저장만 남았어요' : `${memberDraft.step}단계까지 입력했어요`}
+        onClick={() => openInput({ mode: 'full', step: 1, origin: 'list' }, { resume: true })} /></div>
     }
-    return shell(<HouseCharacterIcon size={22} />, '나에게 맞는 공고 찾기', <span className={styles.sub}>3분 입력하면 조건을 비교해 드려요</span>,
-      <button type="button" className={styles.action} onClick={() => openNudge('list')}>시작</button>)
+    return <div className={styles.banner}><ConditionCallout title="나에게 맞는 공고 찾기" action="시작"
+      description="3분 입력하면 조건을 비교해 드려요" onClick={() => openNudge('list')} /></div>
   }
 
-  if (error) return shell(<StatusMark status="tri" size={20} />, '신청자격을 불러오지 못했어요',
-    <span className={styles.sub}>실패한 조회를 다시 확인해 주세요.</span>, <button type="button" className={styles.action} onClick={onRetry}>다시 시도</button>)
+  if (error) return <div className={styles.banner}><ActionRow description="눌러서 다시 비교해 주세요" onClick={onRetry}>내 조건과 비교하지 못했어요</ActionRow></div>
+  if (loading) return <div className={styles.banner}><p className={styles.status} role="status">내 조건과 비교하고 있어요</p></div>
 
-  if (loading || rechecking) {
-    return shell(<HouseCharacterIcon size={22} />, '내 조건과 비교하고 있어요', <span className={styles.sub}>불러온 공고에서 지원 가능 공고를 찾고 있어요</span>, null)
-  }
   const matched = items.filter((item) => results.get(item.announcementId)?.eligibleInRegion).length
-  if (matched > 0) {
-    const applying = items.filter((item) => results.get(item.announcementId)?.eligibleInRegion && item.applicationStatus === 'APPLYING').length
-    return shell(<StatusMark status="ok" size={20} className={styles.mark} />, `불러온 공고 중 지원 가능 ${matched}건`,
-      missing.length
-        ? <button type="button" className={styles.subLink} onClick={fill}>이 공고들에 필요한 미입력 {missing.length}개 확인<ChevronRightIcon size={14} /></button>
-        : <span className={styles.sub}>접수 중 공고 {applying}건 · 내 조건 기준</span>,
-      <button type="button" className={styles.action} data-variant={filtering ? 'secondary' : undefined} onClick={onToggleFilter}>{filtering ? '전체 보기' : `${matched}건 보기`}</button>)
+  const missing = [...new Set([...results.values()].flatMap((item) => item.missingInputs))]
+  const editConditions = () => openInput(missing.length
+    ? { mode: 'partial', fields: missing, origin: 'list' }
+    : { mode: 'full', step: 1, origin: 'list' }, {})
+  const editLabel = missing.length ? `내 조건 ${missing.length}개 더 입력` : '내 조건 수정'
+
+  if (filtering) {
+    const hidden = items.length - matched
+    return <div className={styles.banner}><div className={styles.filtering}>
+      <p>{hidden > 0 ? `내 조건과 맞지 않는 공고 ${hidden}건을 숨겼어요` : '모두 내 조건에 맞는 공고예요'}</p>
+      <div className={styles.links}>
+        <button type="button" onClick={editConditions}>{editLabel}</button>
+        <button type="button" onClick={onToggleFilter}>모든 공고 보기</button>
+      </div>
+    </div></div>
   }
-  return shell(<StatusMark status="tri" size={20} className={styles.mark} />, '불러온 공고 중 지원 가능 0건',
-    <span className={styles.sub}>{missing.length ? `이 공고들에 필요한 미입력 ${missing.length}개가 있어요` : '전체 공고의 지원 가능 건수는 아니에요'}</span>,
-    <button type="button" className={styles.action} onClick={fill}>{missing.length ? '채우기' : '수정'}</button>)
+  if (matched > 0) {
+    return <div className={styles.banner}><ConditionCallout title={<>내 조건에 맞는 공고 {matched}건</>} action="보기"
+      description={hasMore ? `지금까지 불러온 공고 ${items.length}건에서 찾았어요` : undefined}
+      onClick={onToggleFilter} /></div>
+  }
+  return <div className={styles.banner}><ActionRow description={editLabel} onClick={editConditions}>
+    {hasMore ? '불러온 공고 중에는 내 조건에 맞는 공고가 없어요' : '내 조건에 맞는 공고가 없어요'}
+  </ActionRow></div>
 }

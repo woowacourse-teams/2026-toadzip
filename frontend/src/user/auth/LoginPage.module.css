@@ -1,14 +1,17 @@
 .page {
   display: flex; flex-direction: column; box-sizing: border-box;
-  min-height: 100dvh; max-width: 480px; margin: 0 auto;
-  padding: max(16px, env(safe-area-inset-top, 0px)) 24px max(20px, env(safe-area-inset-bottom, 0px));
+  min-height: 100dvh;
+  padding: max(16px, env(safe-area-inset-top, 0px)) 0 max(20px, env(safe-area-inset-bottom, 0px));
   color: var(--ds-color-text); background: var(--ds-color-surface);
   font-family: var(--ds-font-family-ui);
 }
 .header { position: relative; display: flex; align-items: center; justify-content: center; min-height: 44px; }
 .header h1 { margin: 0; font-size: 16px; font-weight: 600; }
-.back { position: absolute; left: -8px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; color: var(--ds-color-label); font-size: 24px; text-decoration: none; }
-.content { display: grid; gap: 28px; width: 100%; margin: auto 0; padding: 48px 0; }
-.footer { padding-top: 24px; border-top: 1px solid var(--ds-color-divider); }
+/* 뒤로 가기는 본문이 아니라 화면 왼쪽 끝을 기준으로, 마이페이지 하위 화면과 같은 자리에 둔다. */
+.back { position: absolute; left: 8px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; color: var(--ds-color-label); font-size: 24px; text-decoration: none; }
+.content, .footer { box-sizing: border-box; width: min(100% - 48px, 432px); }
+.content { display: grid; gap: 28px; margin: auto; padding: 48px 0; }
+.footer { margin: 0 auto; padding-top: 24px; border-top: 1px solid var(--ds-color-divider); }
 .back:focus-visible { outline: 2px solid var(--ds-color-action); outline-offset: 3px; }
 @media (orientation: landscape) and (max-height: 500px) { .content { padding: 20px 0; gap: 16px; } }
+.over { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; overflow: auto; border: 0; background: var(--ds-color-surface); }

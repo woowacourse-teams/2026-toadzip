@@ -39,8 +39,9 @@ export function formatMonthDay(iso: string): string {
   return `${month}월 ${day}일`
 }
 
-export function withJosa(word: string, pair: '을/를' | '이/가' | '은/는'): string {
-  const code = word.charCodeAt(word.length - 1)
+/** '청년(소득 있음)'처럼 괄호로 끝나면 괄호 안 마지막 글자를 읽는다. */
+export function withJosa(word: string, pair: '을/를' | '이/가' | '은/는' | '과/와'): string {
+  const code = word.replace(/\)+$/, '').at(-1)?.charCodeAt(0) ?? 0
   const hasFinal = code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0
   const [withFinal, withoutFinal] = pair.split('/')
   return word + (hasFinal ? withFinal : withoutFinal)

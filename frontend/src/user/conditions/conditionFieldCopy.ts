@@ -7,6 +7,8 @@ export interface FieldCopy {
   readonly label: string
   readonly question: string
   readonly kind: FieldKind
+  /** 날짜 칸에 보일 예시 */
+  readonly example?: string
   readonly help?: string
   /** "나중에 입력할게요"를 고를 수 있는 항목 */
   readonly skippable?: boolean
@@ -22,10 +24,10 @@ export interface FieldCopy {
 }
 
 export const FIELD_COPY: Record<ProfileField, FieldCopy> = {
-  BIRTH_DATE: { label: '생년월일', question: '생년월일을 알려주세요', kind: 'date', help: '만 19세 이상부터 이용할 수 있어요.' },
+  BIRTH_DATE: { label: '생년월일', question: '생년월일을 알려주세요', kind: 'date', example: '1996.03.02', help: '만 19세 이상부터 이용할 수 있어요.' },
   RESIDENCE_REGION: { label: '거주지역', question: '어디에 살고 있나요?', kind: 'region', help: '주민등록상 주소 기준이에요.' },
   CURRENT_REGION_RESIDENCE_MONTHS: { label: '현재 지역 거주기간', question: '현재 지역에서 얼마나 살았나요?', kind: 'count', min: 0, countUnit: '개월', skippable: true, help: '현재 거주지역에서 계속 거주한 완료 개월 수예요. 현재 집에서 산 기간과는 달라요.' },
-  CURRENT_LEASE_END_DATE: { label: '현재 집 계약 종료일', question: '현재 사는 집의 계약은 언제 끝나나요?', kind: 'date', skippable: true, notApplicableLabel: '계약 종료일이 없어요', help: '현재 집의 계약 종료일이에요. 모르면 나중에 입력할 수 있어요.' },
+  CURRENT_LEASE_END_DATE: { label: '현재 집 계약 종료일', question: '현재 사는 집의 계약은 언제 끝나나요?', kind: 'date', example: '2027.03.02', skippable: true, notApplicableLabel: '계약 종료일이 없어요', help: '현재 집의 계약 종료일이에요. 모르면 나중에 입력할 수 있어요.' },
   IS_UNIVERSITY_STUDENT: { label: '대학생 여부', question: '대학생인가요?', kind: 'bool', help: '휴학생·졸업 예정자 인정 여부는 공고마다 달라요.' },
   IS_JOB_SEEKER: { label: '취업준비생 여부', question: '취업을 준비하고 있나요?', kind: 'bool', help: "학교를 졸업·중퇴한 지 2년 이내이고 지금 소득 활동을 하지 않으면 '예'예요. 인정 기준은 공고마다 달라요." },
   APPLICANT_OWNS_HOUSE: { label: '본인 주택 소유', question: '본인 명의의 주택이 있나요?', kind: 'bool', help: '분양권·입주권을 주택으로 보는지는 공고마다 달라요.' },

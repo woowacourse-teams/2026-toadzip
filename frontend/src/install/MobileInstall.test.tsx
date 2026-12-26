@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MobileInstallProvider } from './MobileInstallProvider'
 import { MobileInstallAction, MobileInstallCard } from './MobileInstall'
+import { DISMISSED } from '../feedback/feedbackPromptSession'
 
 let width: MediaQueryList
 let display: MediaQueryList
@@ -137,13 +138,23 @@ it('iOS 홈 화면 앱으로 실행하면 설치 안내를 숨긴다', () => {
   } finally { Reflect.deleteProperty(navigator, 'standalone') }
 })
 
-it('떠 있는 설치 카드는 윗변 위치를 알려 다른 안내가 그 위에 뜨게 하고 닫히면 지운다', () => {
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 600, bottom: 700, left: 0, right: 375, width: 375, height: 100, x: 0, y: 600, toJSON: () => ({}) })
-  vi.stubGlobal('innerHeight', 812)
+it('지도에 뜬 설치 카드만 다른 안내를 가리는 표시를 달고 닫히면 지운다', () => {
+  const { unmount } = render(<MobileInstallProvider><MobileInstallCard /></MobileInstallProvider>)
+  expect(document.querySelector('[data-install-card]')).toBeNull()
+  unmount()
   render(<MobileInstallProvider><MobileInstallCard floating /></MobileInstallProvider>)
-  expect(document.documentElement.style.getPropertyValue('--floating-prompt-bottom')).toBe('220px')
+  expect(document.querySelector('[data-install-card]')).not.toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '홈 화면 추가 안내 닫기' }))
-  expect(document.documentElement.style.getPropertyValue('--floating-prompt-bottom')).toBe('')
+  expect(document.querySelector('[data-install-card]')).toBeNull()
+})
+
+it('지도에 뜬 설치 카드를 닫으면 이번 방문에서는 의견 요청도 띄우지 않는다', () => {
+  sessionStorage.clear()
+  render(<MobileInstallProvider><MobileInstallCard floating /></MobileInstallProvider>)
+  expect(sessionStorage.getItem(DISMISSED)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '홈 화면 추가 안내 닫기' }))
+  expect(sessionStorage.getItem(DISMISSED)).toBe('true')
+  sessionStorage.clear()
 })
 
 it('떠 있는 설치 카드는 현위치 버튼과 같은 바닥에서 그보다 앞에 놓는다', async () => {

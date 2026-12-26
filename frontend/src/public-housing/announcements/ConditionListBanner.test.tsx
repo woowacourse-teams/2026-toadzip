@@ -1,15 +1,10 @@
-/// <reference types="node" />
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ConditionsContext, type ConditionsContextValue } from '../../user/conditions/ConditionsContext'
 import { LATER, emptyDraft, setAnswer, setFamilyDetails, toProfile } from '../../user/conditions/conditionDraft'
 import { EMPTY_PROFILE, type ConditionsRepository, type ListConditionResult } from '../../user/conditions/conditionsModel'
 import type { AnnouncementListItem } from '../../housing/publicHousing'
 import { ConditionListBanner } from './ConditionListBanner'
-
-afterEach(() => sessionStorage.clear())
 
 const items = [{ announcementId: '1', applicationStatus: 'APPLYING' }, { announcementId: '2', applicationStatus: 'APPLYING' }, { announcementId: '3', applicationStatus: 'CLOSED' }] as AnnouncementListItem[]
 const result = (id: string, eligibleInRegion: boolean): [string, ListConditionResult] => [id, { announcementId: id, availability: 'AVAILABLE', freshness: 'CURRENT', missingInputs: [], eligibleInRegion, best: null }]
@@ -34,83 +29,89 @@ function context(extra: Partial<ConditionsContextValue> = {}): ConditionsContext
   }
 }
 
-function renderBanner(value: ConditionsContextValue, results = new Map([result('1', true), result('2', false)]), filtering = false, loading = false) {
+function renderBanner(value: ConditionsContextValue, props: Partial<Parameters<typeof ConditionListBanner>[0]> = {}) {
   const onToggleFilter = vi.fn()
-  render(<ConditionsContext value={value}><ConditionListBanner items={items} results={results} loading={loading} filtering={filtering} onToggleFilter={onToggleFilter} /></ConditionsContext>)
-  return onToggleFilter
+  const view = render(<ConditionsContext value={value}><ConditionListBanner items={items}
+    results={new Map([result('1', true), result('2', false)])} filtering={false} onToggleFilter={onToggleFilter} {...props} /></ConditionsContext>)
+  return { ...view, onToggleFilter }
 }
 
+const needing = (id: string, eligible: boolean): [string, ListConditionResult] => [id, { ...result(id, eligible)[1], missingInputs: ['APPLICANT_ASSETS'] }]
+
 describe('ConditionListBanner', () => {
-  it('invites guests without a close button and opens the list nudge', () => {
+  it('비회원에게는 내 조건 입력을 권하는 창을 연다', () => {
     const value = context({ mode: 'guest', hasProfile: false, stored: null })
-    renderBanner(value, new Map())
-    expect(screen.getByText('나에게 맞는 공고 찾기')).toBeInTheDocument()
-    expect(screen.getByText('3분 입력하면 조건을 비교해 드려요')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '안내 닫기' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '시작' }))
+    renderBanner(value, { results: new Map() })
+    fireEvent.click(screen.getByRole('button', { name: /나에게 맞는 공고 찾기/ }))
     expect(value.openNudge).toHaveBeenCalledWith('list')
   })
 
-  it('shows the service logo as the guest banner icon', () => {
-    const { container } = render(<ConditionsContext value={context({ mode: 'guest', hasProfile: false, stored: null })}>
-      <ConditionListBanner items={items} results={new Map()} filtering={false} onToggleFilter={vi.fn()} />
-    </ConditionsContext>)
-    expect(container.querySelector('img')).toHaveAttribute('src', '/logo-bok-search.svg')
-  })
-
-  it('offers to resume a member draft', () => {
-    const value = context({ hasProfile: false, stored: { version: 0, savedAt: null, profile: EMPTY_PROFILE }, memberDraft: { step: 2 } })
-    renderBanner(value, new Map())
-    expect(screen.getByText('작성하던 내 조건이 있어요')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '이어서' }))
+  it.each([
+    [2, '2단계까지 입력했어요'],
+    [4, '입력은 끝났고 저장만 남았어요'],
+  ])('쓰던 내 조건(%s단계)이 있으면 이어서 입력하게 한다', (step, description) => {
+    const value = context({ hasProfile: false, stored: { version: 0, savedAt: null, profile: EMPTY_PROFILE }, memberDraft: { step } })
+    renderBanner(value, { results: new Map() })
+    const row = screen.getByRole('button', { name: /쓰던 내 조건 이어서 입력하기/ })
+    expect(row).toHaveTextContent(description)
+    fireEvent.click(row)
     expect(value.openInput).toHaveBeenCalledWith({ mode: 'full', step: 1, origin: 'list' }, { resume: true })
   })
 
-  it('shows the matched count with N건 보기 and toggles the filter', () => {
+  it('맞는 공고 수를 알리고 누르면 그 공고만 보게 한다', () => {
+    const { onToggleFilter } = renderBanner(context())
+    fireEvent.click(screen.getByRole('button', { name: '내 조건에 맞는 공고 1건' }))
+    expect(onToggleFilter).toHaveBeenCalledOnce()
+  })
+
+  it('아직 다 불러오지 않았으면 센 범위를 함께 알린다', () => {
+    renderBanner(context(), { hasMore: true })
+    expect(screen.getByRole('button', { name: /내 조건에 맞는 공고 1건/ })).toHaveTextContent('지금까지 불러온 공고 3건에서 찾았어요')
+  })
+
+  it('맞는 공고만 볼 때 숨긴 수와 되돌리는 단추를 보인다', () => {
+    const { onToggleFilter } = renderBanner(context(), { filtering: true })
+    expect(screen.getByText('내 조건과 맞지 않는 공고 2건을 숨겼어요')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: '모든 공고 보기' }))
+    expect(onToggleFilter).toHaveBeenCalledOnce()
+  })
+
+  it('비교에 모자란 항목이 있으면 그 항목만 입력하게 한다', () => {
     const value = context()
-    const needed = result('2', false)
-    const onToggle = renderBanner(value, new Map([result('1', true), [needed[0], { ...needed[1], missingInputs: ['APPLICANT_ASSETS'] }]]))
-    expect(screen.getByText('불러온 공고 중 지원 가능 1건')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '이 공고들에 필요한 미입력 1개 확인' }))
+    renderBanner(value, { filtering: true, results: new Map([result('1', true), needing('2', false)]) })
+    fireEvent.click(screen.getByRole('button', { name: '내 조건 1개 더 입력' }))
     expect(value.openInput).toHaveBeenCalledWith({ mode: 'partial', fields: ['APPLICANT_ASSETS'], origin: 'list' }, {})
-    fireEvent.click(screen.getByRole('button', { name: '1건 보기' }))
-    expect(onToggle).toHaveBeenCalled()
   })
 
-  it('switches the action to 전체 보기 while filtering and counts applying announcements', () => {
-    renderBanner(context({ stored: { version: 1, savedAt: null, profile: profile(false) } }), undefined, true)
-    expect(screen.getByRole('button', { name: '전체 보기' })).toBeInTheDocument()
-    expect(screen.getByText('접수 중 공고 1건 · 내 조건 기준')).toBeInTheDocument()
-  })
-
-  it('offers to fill missing answers when nothing matches', () => {
+  it('맞는 공고가 없으면 0건 대신 내 조건을 고치거나 채우게 한다', () => {
     const value = context()
-    const needed = result('1', false)
-    renderBanner(value, new Map([[needed[0], { ...needed[1], missingInputs: ['APPLICANT_ASSETS'] }]]))
-    expect(screen.getByText('불러온 공고 중 지원 가능 0건')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '채우기' }))
+    renderBanner(value, { results: new Map([needing('1', false)]) })
+    const row = screen.getByRole('button', { name: /내 조건에 맞는 공고가 없어요/ })
+    expect(row).toHaveTextContent('내 조건 1개 더 입력')
+    fireEvent.click(row)
     expect(value.openInput).toHaveBeenCalledWith({ mode: 'partial', fields: ['APPLICANT_ASSETS'], origin: 'list' }, {})
   })
 
-  it('does not show a count while comparing the loaded announcements', () => {
-    renderBanner(context(), new Map(), false, true)
-    expect(screen.getByText('내 조건과 비교하고 있어요')).toBeInTheDocument()
-    expect(screen.queryByText(/지원 가능 공고 \d+건/)).not.toBeInTheDocument()
+  it('비교하는 동안에는 수를 말하지 않는다', () => {
+    renderBanner(context(), { results: new Map(), loading: true })
+    expect(screen.getByRole('status')).toHaveTextContent('내 조건과 비교하고 있어요')
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it('hides the member banner for this visit after closing it', () => {
-    const value = context()
-    renderBanner(value)
-    fireEvent.click(screen.getByRole('button', { name: '안내 닫기' }))
-    expect(screen.queryByText('불러온 공고 중 지원 가능 1건')).not.toBeInTheDocument()
-    expect(value.notify).toHaveBeenCalledWith('이번 방문 동안 안내를 숨겼어요')
-    expect(sessionStorage.getItem('toadzip:condition-banner-hidden')).toBe('true')
+  it('비교에 실패하면 다시 비교하게 한다', () => {
+    const onRetry = vi.fn()
+    renderBanner(context(), { error: true, onRetry })
+    fireEvent.click(screen.getByRole('button', { name: /내 조건과 비교하지 못했어요/ }))
+    expect(onRetry).toHaveBeenCalledOnce()
   })
 
-  it('keeps a gap below the list header and does not shrink', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/public-housing/announcements/ConditionListBanner.module.css'), 'utf8')
-    const banner = css.match(/\.banner\s*\{[^}]*\}/)?.[0] ?? ''
-    expect(banner).toMatch(/margin:\s*var\(--ds-space-3\) var\(--ds-space-4\) var\(--ds-space-2\);/)
-    expect(banner).toMatch(/flex:\s*0 0 auto;/)
+  it('무엇을 보일지 정해지기 전에는 글 없이 자리만 둔다', () => {
+    const { container } = renderBanner(context({ mode: 'loading' }))
+    expect(container.firstElementChild).toBeInTheDocument()
+    expect(container).toHaveTextContent('')
+  })
+
+  it.each(['disabled', 'error'] as const)('내 조건을 쓸 수 없을 때(%s)는 아무것도 보이지 않는다', (mode) => {
+    expect(renderBanner(context({ mode })).container).toBeEmptyDOMElement()
   })
 })

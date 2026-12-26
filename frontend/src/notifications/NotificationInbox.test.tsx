@@ -119,7 +119,7 @@ it('일정 알림은 일정명과 기간·대상·조건·원문을 분리해 �
   const schedule = { kind: 'DOCUMENT_SUBMISSION' as const, name: '예비 입주자 서류 제출', startDate: '2026-10-14', endDate: '2026-10-15', startTime: '10:00:00', endTime: '17:00:00', scope: '경희궁자이 · 1순위', condition: '서류 제출 대상자', sourceUrl: 'https://example.com/notice', sourcePage: 3, phase: 'START' as const }
   setup({ list: vi.fn(async () => ({ items: [{ ...item, type: 'SCHEDULE_REMINDER' as const, content: { type: 'SCHEDULE_REMINDER', targetType: 'ANNOUNCEMENT', targetId: '23', targetName: schedule.name, message: '내일 서류 제출 일정이 시작돼요.', schedule } }], nextCursor: null, readThrough: '10', totalCount: 1 })) })
   expect(await screen.findByText('예비 입주자 서류 제출')).toBeVisible()
-  expect(screen.getByText('2026년 10월 14일(수) 10:00 – 10월 15일(목) 17:00')).toBeVisible()
+  expect(screen.getByText('2026년 10월 14일(수) 오전 10시 – 10월 15일(목) 오후 5시')).toBeVisible()
   expect(screen.getByText('경희궁자이 · 1순위')).toBeVisible()
   expect(screen.getByText('서류 제출 대상자')).toBeVisible()
   expect(screen.queryByRole('link', { name: /원문 확인/ })).not.toBeInTheDocument()
@@ -128,11 +128,11 @@ it('일정 알림은 일정명과 기간·대상·조건·원문을 분리해 �
   expect(screen.queryByText('내일 서류 제출 일정이 시작돼요.')).not.toBeInTheDocument()
 })
 
-it('같은 날 일정은 날짜를 한 번만 쓰고 시간이 미정이면 원문 확인을 안내한다', async () => {
+it('같은 날 일정은 날짜를 한 번만 쓰고 시간이 미정이면 공고문 확인을 안내한다', async () => {
   const schedule = { kind: 'WINNER_ANNOUNCEMENT' as const, name: '당첨자 발표', startDate: '2026-12-04', endDate: '2026-12-04', startTime: '14:00:00', endTime: null, scope: null, condition: null, sourceUrl: null, sourcePage: null, phase: 'START_END' as const }
   setup({ list: vi.fn(async () => ({ items: [{ ...item, type: 'SCHEDULE_REMINDER' as const, content: { type: 'SCHEDULE_REMINDER', targetType: 'ANNOUNCEMENT', targetId: '23', targetName: schedule.name, message: '', schedule } }], nextCursor: null, readThrough: '10', totalCount: 1 })) })
-  expect(await screen.findByText('2026년 12월 4일(금) 14:00')).toBeVisible()
-  expect(screen.getByText('한국 시간 · 미정 시간은 원문에서 확인')).toBeVisible()
+  expect(await screen.findByText('2026년 12월 4일(금) 오후 2시')).toBeVisible()
+  expect(screen.getByText('시간은 공고문에서 확인해 주세요')).toBeVisible()
   expect(screen.queryByRole('link', { name: /원문 확인/ })).not.toBeInTheDocument()
 })
 
@@ -174,9 +174,9 @@ describe('공고별 알림 묶음', () => {
     const toggle = await screen.findByRole('button', { name: '춘천시, 홍천군지역 국민임대주택 예비입주자 모집 알림 3개 펼치기' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     const group = toggle.closest('li')!
-    expect(within(group).getByText('서류 제출 · 마감 안내')).toBeVisible()
+    expect(within(group).getByText('서류 제출 마감 · 10월 21일')).toBeVisible()
     expect(within(group).getByText('안 읽음 2')).toBeVisible()
-    expect(within(group).queryByText('서류 제출 · 시작 안내')).not.toBeInTheDocument()
+    expect(within(group).queryByText('서류 제출 시작 · 10월 17일')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /서울 새 공고/ })).toBeVisible()
   })
 
@@ -186,7 +186,7 @@ describe('공고별 알림 묶음', () => {
     const list = screen.getByRole('list', { name: '춘천시, 홍천군지역 국민임대주택 예비입주자 모집 알림' })
     const rows = within(list).getAllByRole('listitem')
     expect(rows.map((row) => row.getAttribute('data-notification-id'))).toEqual(['13', '12', '11'])
-    expect(within(list).queryByText('서류 제출 · 시작 안내')).not.toBeInTheDocument()
+    expect(within(list).queryByText('서류 제출 시작 · 10월 17일')).not.toBeInTheDocument()
     expect(within(list).queryByText('춘천시, 홍천군지역 국민임대주택 예비입주자 모집')).not.toBeInTheDocument()
     expect(within(rows[2]).getByText('서울 새 공고가 올라왔어요.')).toBeVisible()
     expect(within(rows[0]).getByText('서류제출')).toBeVisible()
@@ -238,7 +238,7 @@ describe('공고별 알림 묶음', () => {
     fireEvent.click(screen.getByRole('button', { name: /알림 3개 펼치기/ }))
     const list = screen.getByRole('list', { name: '춘천시, 홍천군지역 국민임대주택 예비입주자 모집 알림' })
     expect(within(list).queryByRole('button', { name: '공고 보기' })).not.toBeInTheDocument()
-    fireEvent.click(within(list).getByRole('checkbox', { name: '서류 제출 · 시작 안내 선택' }))
+    fireEvent.click(within(list).getByRole('checkbox', { name: '서류 제출 시작 · 10월 17일 선택' }))
     expect(screen.getByText('1개 선택')).toBeVisible()
     expect(groupBox().checked).toBe(false)
     expect(groupBox().indeterminate).toBe(true)
@@ -247,7 +247,7 @@ describe('공고별 알림 묶음', () => {
     expect(within(list).getByRole('checkbox', { name: '서울 새 공고가 올라왔어요. 선택' })).toBeChecked()
     fireEvent.click(groupBox())
     expect(screen.getByText('0개 선택')).toBeVisible()
-    expect(within(list).getByRole('checkbox', { name: '서류 제출 · 마감 안내 선택' })).not.toBeChecked()
+    expect(within(list).getByRole('checkbox', { name: '서류 제출 마감 · 10월 21일 선택' })).not.toBeChecked()
   })
 
   it('전체 선택 뒤 묶음을 해제하면 그 공고 알림만 삭제에서 뺀다', async () => {

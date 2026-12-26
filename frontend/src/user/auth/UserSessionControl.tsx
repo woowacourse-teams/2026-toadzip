@@ -1,7 +1,8 @@
 import { FeedbackLink } from '../../feedback/FeedbackLink'
 import { captureProductEvent, setProductAuthState, setReplaySensitive } from '../../analytics/productAnalytics'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { createPath, Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import type { InboxView } from '../../notifications/NotificationInbox'
 import { NotificationBadge } from '../../notifications/NotificationBadge'
 import { getCurrentUser, logoutUser } from './api'
 import { AdminMenuLink } from './AdminMenuLink'
@@ -11,6 +12,9 @@ import { MemberMenuModal } from './MemberMenuModal'
 import { useMobileViewport } from '../../design-system/useMobileViewport'
 import { PrivacyLinks } from '../../privacy/Privacy'
 import { clearLoginReturn, loginPageUrl, readLoginReturn, rememberLoginReturn, rememberExplorerPath } from './loginReturn'
+import { announcementPath, parseDetailPath } from '../../explorer-location/detailLocation'
+import { keepBehind, type InboxReturn } from '../../explorer-location/pageBehind'
+import { useMyPageReturnState } from '../mypage/mypageNavigation'
 import { useExplorerReturn } from '../../explorer-location/ExplorerReturnContext'
 import { MobileInstallAction } from '../../install/MobileInstall'
 
@@ -27,7 +31,8 @@ export function UserSessionControl({ onLogout, presentation = 'default', session
   const mobile = useMobileViewport()
   const explorerReturn = useExplorerReturn()
   const [searchParams] = useSearchParams()
-  const { pathname, search, hash } = useLocation()
+  const location = useLocation()
+  const { pathname, search, hash } = location
   const navigate = useNavigate()
   const loginButtonRef = useRef<HTMLButtonElement>(null)
   const inboxRequested = searchParams.get('inbox') === 'open'
@@ -60,8 +65,10 @@ export function UserSessionControl({ onLogout, presentation = 'default', session
       ? readLoginReturn(true) ?? explorerReturn?.current ?? pathname + search + hash
       : explorerReturn?.current ?? pathname + search + hash
     rememberLoginReturn(returnTo)
-    void navigate(loginPageUrl(returnTo, loginResult === 'failed'), { replace: !isLoginOpen })
-  }, [mobile, isLoginOpen, loginRequested, inboxRequested, session, loginResult, pathname, search, hash, navigate, explorerReturn])
+    void navigate(loginPageUrl(returnTo, loginResult === 'failed'), isLoginOpen ? { state: keepBehind(location) } : { replace: true })
+    // 지도가 뒤에 남으므로, 돌아온 뒤 로그인 화면이 다시 열리지 않게 끈다.
+    setIsLoginOpen(false)
+  }, [mobile, isLoginOpen, loginRequested, inboxRequested, session, loginResult, pathname, search, hash, location, navigate, explorerReturn])
 
   useEffect(() => {
     if (sessionOverride !== undefined) return
@@ -101,12 +108,30 @@ export function UserSessionControl({ onLogout, presentation = 'default', session
     }
   }
 
+  /** 알림에서 공고를 열며 떠난 보관함의 모습 */
+  const [leftInbox, setLeftInbox] = useState<InboxView | null>(null)
+  const myPageReturnState = useMyPageReturnState()
+  // 모바일에서 마이페이지 위로 공고 상세가 올라오는 동안에는 아래에 마이페이지가 그대로 보인다.
+  const myPageShown = pathname.startsWith('/mypage') || (mobile && myPageReturnState !== undefined && parseDetailPath(pathname).kind === 'announcement')
+  function openFromInbox(announcementId: string, left: InboxView) {
+    setLeftInbox(left)
+    setMemberView(null)
+    // 닫거나 뒤로 가면 보관함으로 돌아오게, 떠나는 자리에 보관함이 열려 있었다고 남긴다.
+    const params = new URLSearchParams(searchParams)
+    params.set('inbox', 'open')
+    const here = { pathname, search: `?${params}`, hash }
+    void navigate(here, { replace: true, state: location.state })
+    const inboxReturn: InboxReturn = { to: createPath(here), index: (window.history.state as { idx?: number } | null)?.idx ?? null }
+    void navigate(announcementPath(announcementId), { state: { ...myPageReturnState, inboxReturn } })
+  }
+
   function closeMember() {
     setMemberView(null)
+    setLeftInbox(null)
     if (!inboxRequested) return
     const params = new URLSearchParams(searchParams)
     params.delete('inbox')
-    void navigate({ search: params.toString(), hash }, { replace: true })
+    void navigate({ search: params.toString(), hash }, { replace: true, state: location.state })
   }
 
   useEffect(() => { if (session !== 'signed-in') setMemberView(null) }, [session])
@@ -152,12 +177,12 @@ export function UserSessionControl({ onLogout, presentation = 'default', session
         </button>
       )}
       {session === 'signed-in' && presentation === 'rail' && <button type="button" className="service-notification-inbox" aria-label="알림 보관함" aria-haspopup="dialog"
-        onClick={(event) => { memberTrigger.current = event.currentTarget; setMemberView('inbox') }}>
+        onClick={(event) => { memberTrigger.current = event.currentTarget; setLeftInbox(null); setMemberView('inbox') }}>
         <span className="service-notification-inbox__icon"><Icon name="inbox" active={memberView === 'inbox' || inboxRequested} /><NotificationBadge /></span><span className="housing-navigation__multiline-label">{mobile ? '알림' : <>알림<span className="housing-navigation__label-break" /> 보관함</>}</span>
       </button>}
       {session === 'signed-in' && presentation === 'rail' && !mobile && memberId && <AdminMenuLink key={memberId} />}
-      {session === 'signed-in' && (presentation === 'default' ? accountActions : <Link className="service-login-link" to="/mypage" aria-current={pathname.startsWith('/mypage') ? 'page' : undefined} onClick={() => { rememberExplorerPath(explorerReturn?.current ?? pathname + search + hash); captureProductEvent('account_menu_opened') }}><Icon name="user" active={pathname.startsWith('/mypage')} /><span className="housing-navigation__multiline-label">마이<span className="housing-navigation__label-break" />페이지</span></Link>)}
-      {session === 'signed-in' && (memberView || inboxRequested) && <MemberMenuModal inboxOnly={presentation === 'rail'} key={memberView === 'account' ? 'account' : 'notifications'} view={memberView ?? 'inbox'} onClose={closeMember} returnFocusRef={memberTrigger}>
+      {session === 'signed-in' && (presentation === 'default' ? accountActions : <Link className="service-login-link" to="/mypage" aria-current={myPageShown ? 'page' : undefined} onClick={() => { rememberExplorerPath(explorerReturn?.current ?? pathname + search + hash); captureProductEvent('account_menu_opened') }}><Icon name="user" active={myPageShown} /><span className="housing-navigation__multiline-label">마이<span className="housing-navigation__label-break" />페이지</span></Link>)}
+      {session === 'signed-in' && (memberView || inboxRequested) && <MemberMenuModal inboxOnly={presentation === 'rail'} key={memberView === 'account' ? 'account' : 'notifications'} view={memberView ?? 'inbox'} onClose={closeMember} onOpenAnnouncement={openFromInbox} restoredInbox={memberView === null ? leftInbox : null} returnFocusRef={memberTrigger}>
         {accountActions}
         {logoutError && <p role="alert">로그아웃하지 못했어요. 다시 시도해 주세요.</p>}
       </MemberMenuModal>}

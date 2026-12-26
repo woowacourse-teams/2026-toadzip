@@ -7,11 +7,14 @@ import { notificationInterestRepository, NotificationRequestError, type Notifica
 import { getCurrentUser } from '../../user/auth/api'
 import { UserSessionControl } from '../../user/auth/UserSessionControl'
 import { LoginModal } from '../../user/auth/LoginModal'
+import { buttonClassName } from '../../design-system/components/buttonClassName'
 import { Icon } from '../../design-system/components/Icon'
 import { findRegionBoundaryName } from '../../housing/regionBoundaryCatalog'
 import styles from './NotificationInterest.module.css'
 
 import { InterestContext, type Selection } from './NotificationInterestContext'
+import { Button } from '../../design-system/components/Button'
+import { closeDialog, showDialog } from '../../design-system/exitMotion'
 
 interface Action extends Selection {
   readonly event: NotificationInterestEvent
@@ -419,29 +422,29 @@ export function NotificationInterestProvider({ children, repository = notificati
     {dialog === 'confirm' && selection && <InterestDialog onDismiss={dismiss} label={`${selection.target.type === 'REGION' ? '지역' : selection.target.type === 'ANNOUNCEMENT' ? '공고' : '단지'} 알림을 신청할까요?`}>
       <h2>{selection.target.type === 'REGION' ? '지역' : selection.target.type === 'ANNOUNCEMENT' ? '공고' : '단지'} 알림을 신청할까요?</h2>
       <div className={styles.target}>{selection.target.name}</div>
-      <p className={styles.description}>{selection.target.type === 'ANNOUNCEMENT' ? '접수·서류 제출·당첨 발표·계약 일정을 전날 오전 9시에 알려 드려요.' : '새 공고가 올라오면 알림 보관함에 알려 드려요.'}</p>
+      <p className={styles.description}>{selection.target.type === 'ANNOUNCEMENT' ? '접수·서류 제출·당첨 발표·계약 일정을 전날 오전 9시에 알림 보관함으로 알려 드려요.' : '새 공고가 올라오면 알림 보관함에 알려 드려요.'}</p>
       <div className={styles.actions}>
-        <button className={styles.cancel} type="button" disabled={busy} onClick={dismiss}>취소</button>
-        <button className={styles.submit} type="button" disabled={busy || !noticeVersion} onClick={() => {
+        <Button variant="secondary" disabled={busy} onClick={dismiss}>취소</Button>
+        <Button disabled={busy || !noticeVersion} onClick={() => {
           const action: Action = { ...selection, event: eventFor(selection, 'CONFIRMED'), authState: 'member',
             pageName: window.location.pathname === '/mypage/notifications' ? 'notification_settings' : 'explorer',
             completeAnalytics: prepareNotificationCompletion() }
           void send(action)
-        }}>신청하기</button>
+        }}>신청하기</Button>
       </div>
       {!noticeVersion && <p className={styles.hint} role="status">신청 안내를 확인하고 있어요.</p>}
     </InterestDialog>}
     {dialog === 'completed' && selection && <InterestDialog onDismiss={dismiss}>
       <h2 id="notification-interest-title">알림을 설정했어요</h2>
       <p className={styles.description} role="status">{selection.target.name}의 {selection.target.type === 'ANNOUNCEMENT' ? '주요 일정을' : '새 공고를'} 알림 보관함으로 알려드려요.</p>
-      <div className={styles.actions}><button className={styles.submit} type="button" onClick={dismiss}>확인</button></div>
+      <div className={styles.actions}><Button onClick={dismiss}>확인</Button></div>
     </InterestDialog>}
     {failed && <InterestDialog label="알림 요청 오류" onDismiss={dismiss}>
       <div className={styles.error} role="alert"><p>{failed.reloadRequired ? '알림 대상이나 안내가 변경됐어요. 새로고침한 뒤 다시 신청해 주세요.' : failed.event.eventType === 'CANCELLED'
         ? '알림 해제를 완료하지 못했어요. 다시 시도해 주세요.' : '알림 설정을 저장하지 못했어요. 다시 시도해 주세요.'}</p></div>
       <div className={styles.actions}>
-        <button className={styles.submit} type="button" onClick={() => { if (failed.reloadRequired) window.location.reload(); else void send(failed) }}>{failed.reloadRequired ? '새로고침' : '다시 시도'}</button>
-        <button className={styles.cancel} type="button" onClick={dismiss}>닫기</button>
+        <Button onClick={() => { if (failed.reloadRequired) window.location.reload(); else void send(failed) }}>{failed.reloadRequired ? '새로고침' : '다시 시도'}</Button>
+        <Button variant="secondary" onClick={dismiss}>닫기</Button>
       </div>
     </InterestDialog>}
     {!dialog && !failed && message && (feedbackContainer
@@ -455,9 +458,9 @@ function InterestDialog({ children, onDismiss, label }: { readonly children: Rea
   useLayoutEffect(() => {
     const element = panel.current
     setReplaySensitive('notification_form', true)
-    element?.showModal()
+    showDialog(element)
     element?.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)')?.focus()
-    return () => { element?.close(); setReplaySensitive('notification_form', false) }
+    return () => { closeDialog(element); setReplaySensitive('notification_form', false) }
   }, [])
 
   function keyDown(event: KeyboardEvent<HTMLDialogElement>) {
@@ -471,18 +474,24 @@ function InterestDialog({ children, onDismiss, label }: { readonly children: Rea
     if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
   }
 
-  return (
+  // body 바로 아래에 띄워야 다른 창과 같은 움직임으로 나타난다.
+  return createPortal(
       <dialog ref={panel} className={`${styles.dialog} ph-no-capture`} aria-modal="true" aria-label={label} aria-labelledby={label ? undefined : 'notification-interest-title'} onKeyDown={keyDown}
         onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onDismiss() }}>
         {children}
-      </dialog>
+      </dialog>,
+    document.body,
   )
 }
 
-export function NotificationInterestButton({ target, source, iconOnly = false }: {
+export function NotificationInterestButton({ target, source, iconOnly = false, appearance, label = '알림 받기' }: {
+  /** 무엇의 알림인지 버튼에서 밝혀야 할 때 */
+  readonly label?: string
   readonly target: NotificationTarget
   readonly source: NotificationEventSource
   readonly iconOnly?: boolean
+  /** 상세 아래 행동 줄에서 공용 버튼 모양으로 보일 때. 알림을 받고 있으면 늘 secondary다. */
+  readonly appearance?: 'primary' | 'secondary'
 }) {
   const context = useContext(InterestContext)
   const button = useRef<HTMLButtonElement>(null)
@@ -515,13 +524,13 @@ export function NotificationInterestButton({ target, source, iconOnly = false }:
 
   if (!context) return null
   return (
-    <button ref={button} type="button" className={iconOnly ? styles.bell : styles.button}
+    <button ref={button} type="button" className={iconOnly ? styles.bell : appearance ? buttonClassName({ size: 'lg', variant: isRequested ? 'secondary' : appearance }) : styles.button}
       aria-label={`${name} 알림 ${isRequested ? '취소' : '받기'}`} title={iconOnly ? (isRequested ? '알림 취소' : '알림 받기') : undefined}
       aria-pressed={isRequested} data-requested={isRequested}
       disabled={context.mode === 'error' ? context.retrying : context.blocked} aria-busy={context.retrying || context.updating || undefined}
       onClick={(event) => context.request({ target, source }, event.currentTarget)}>
-      <Icon name="bell" filled={isRequested} data-state={isRequested ? 'requested' : 'idle'} />
-      {!iconOnly && (isRequested ? '알림 취소' : '알림 받기')}
+      {!appearance && <Icon name="bell" filled={isRequested} data-state={isRequested ? 'requested' : 'idle'} />}
+      {!iconOnly && (isRequested ? '알림 취소' : label)}
     </button>
   )
 }

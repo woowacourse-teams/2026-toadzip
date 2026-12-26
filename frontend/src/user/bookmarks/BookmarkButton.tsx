@@ -2,6 +2,7 @@ import { useExplorerReturn } from '../../explorer-location/ExplorerReturnContext
 import { useLocation, useNavigate } from 'react-router'
 import { useMobileViewport } from '../../design-system/useMobileViewport'
 import { loginPageUrl, rememberLoginReturn } from '../auth/loginReturn'
+import { keepBehind } from '../../explorer-location/pageBehind'
 import { useRef, useState } from 'react'
 import { LoginModal } from '../auth/LoginModal'
 import { Icon } from '../../design-system/components/Icon'
@@ -27,7 +28,7 @@ function BookmarkControl({ type, targetId, name, iconOnly = false, size = 'sm', 
   return <span className={`${styles.wrapper}${iconOnly && size === 'md' ? ` ${styles.iconWrapper}` : ''}`}>
     <button ref={trigger} type="button" className={iconOnly ? size === 'md' ? `${styles.button} ${styles.iconButton}` : styles.icon : styles.button} aria-label={`${name} ${label}`} title={iconOnly ? label : undefined}
       aria-pressed={saved} aria-busy={pending || undefined} disabled={context.mode === 'loading' || context.mode === 'member' && context.listStatus === 'loading' || pending}
-      onClick={() => { if (context.mode === 'guest') { if (mobile) { const returnTo = explorerReturn?.current ?? location.pathname + location.search + location.hash; rememberLoginReturn(returnTo); void navigate(loginPageUrl(returnTo)) } else setLogin(true) } else if (context.mode === 'error' || context.listStatus === 'error') context.reload(); else void context.toggle(type, targetId) }}>
+      onClick={() => { if (context.mode === 'guest') { if (mobile) { const returnTo = explorerReturn?.current ?? location.pathname + location.search + location.hash; rememberLoginReturn(returnTo); void navigate(loginPageUrl(returnTo), { state: keepBehind(location) }) } else setLogin(true) } else if (context.mode === 'error' || context.listStatus === 'error') context.reload(); else void context.toggle(type, targetId) }}>
       <Icon name="save" filled={saved} />
       {!iconOnly && (retry ? '북마크 다시 확인' : saved ? '저장됨' : '북마크')}
     </button>

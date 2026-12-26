@@ -3,14 +3,13 @@
 }
 
 .grouped {
-  padding-left: 14px;
-  border-left: 2px solid var(--ds-color-brand-tint);
+  padding-left: 16px;
 }
 
 .question {
   margin: 0;
   color: var(--ds-color-text);
-  font-size: 15.5px;
+  font-size: var(--ds-text-section);
   font-weight: var(--ds-weight-strong);
   line-height: 1.45;
   word-break: keep-all;
@@ -18,15 +17,15 @@
 
 .question small {
   margin-left: 6px;
-  color: var(--ds-color-muted);
-  font-size: 12.5px;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
   font-weight: 500;
 }
 
 .help {
   margin: 3px 0 0;
-  color: var(--ds-color-muted);
-  font-size: var(--ds-text-caption);
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-body);
   line-height: 1.5;
   word-break: keep-all;
 }
@@ -65,18 +64,19 @@
 
 .option {
   display: flex;
-  min-height: 48px;
+  min-height: 52px;
   align-items: center;
   justify-content: center;
   padding: 0 12px;
   border: 1px solid var(--ds-color-border-base);
-  border-radius: var(--ds-radius-control);
+  border-radius: 12px;
   background: var(--ds-color-surface);
   color: var(--ds-color-text);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--ds-text-section);
   font-weight: 500;
   cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
 }
 
 .option:hover:not(:disabled) {
@@ -84,8 +84,9 @@
 }
 
 .option[aria-checked='true'] {
-  border: 2px solid var(--ds-color-brand);
-  background: var(--ds-color-action-soft);
+  border-color: var(--ds-color-text);
+  background: var(--ds-color-selected);
+  box-shadow: inset 0 0 0 1px var(--ds-color-text);
   font-weight: var(--ds-weight-strong);
 }
 
@@ -115,7 +116,7 @@
 }
 
 .cards .option span {
-  color: var(--ds-color-muted);
+  color: var(--ds-color-label);
   font-size: var(--ds-text-caption);
   font-weight: 400;
 }
@@ -126,7 +127,7 @@
 
 .input {
   width: 100%;
-  height: 48px;
+  height: 52px;
   box-sizing: border-box;
   padding: 0 14px;
   border: 1px solid var(--ds-color-border-base);
@@ -145,7 +146,7 @@
 
 .input:disabled {
   background: var(--ds-color-surface-subtle);
-  color: var(--ds-color-muted);
+  color: var(--ds-color-label);
 }
 
 .eventDate {
@@ -175,16 +176,16 @@
 .readingInside {
   position: absolute;
   left: 14px;
-  color: var(--ds-color-action);
-  font-size: var(--ds-text-caption);
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-body);
   font-weight: 600;
   pointer-events: none;
 }
 
 .reading {
   margin: 6px 0 0;
-  color: var(--ds-color-action);
-  font-size: var(--ds-text-caption);
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-body);
   font-weight: 600;
 }
 
@@ -215,7 +216,7 @@
 
 .checkbox {
   display: inline-flex;
-  min-height: 32px;
+  min-height: 44px;
   align-items: center;
   gap: 8px;
   padding: 0;
@@ -237,18 +238,18 @@
   border: 1.5px solid var(--ds-color-border-base);
   border-radius: 5px;
   background: var(--ds-color-surface);
-  color: var(--ds-color-on-brand);
+  color: var(--ds-color-surface);
 }
 
 .checkbox[aria-checked='true'] .box {
-  border-color: var(--ds-color-brand);
-  background: var(--ds-color-brand);
+  border-color: var(--ds-color-text);
+  background: var(--ds-color-text);
 }
 
 .later {
   margin-left: auto;
   color: var(--ds-color-label);
-  font-size: 13.5px;
+  font-size: var(--ds-text-body);
   white-space: nowrap;
 }
 
@@ -345,7 +346,7 @@
 .dropdownButton {
   display: flex;
   width: 100%;
-  height: 48px;
+  height: 52px;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -367,7 +368,7 @@
 }
 
 .dropdownButton .placeholder {
-  color: var(--ds-color-muted);
+  color: var(--ds-color-label);
 }
 
 .dropdownButton svg {
@@ -397,7 +398,7 @@
 
 .dropdownButton:disabled {
   background: var(--ds-color-surface-subtle);
-  color: var(--ds-color-muted);
+  color: var(--ds-color-label);
   cursor: not-allowed;
 }
 
@@ -443,20 +444,16 @@
 }
 
 .list li[aria-selected='true'] {
-  background: var(--ds-color-action-soft);
+  background: var(--ds-color-selected);
   font-weight: var(--ds-weight-strong);
 }
 
 .list li svg {
-  color: var(--ds-color-action);
+  color: var(--ds-color-text);
 }
 
 .gate {
   margin-top: 28px;
-  padding: 18px 16px 20px;
-  border: 1px solid var(--ds-color-divider);
-  border-radius: 12px;
-  background: var(--ds-color-surface-subtle);
 }
 
 .gate > .question {
@@ -482,13 +479,14 @@
   border-radius: 4px;
   background: var(--ds-color-status-neutral-surface);
   color: var(--ds-color-status-neutral);
-  font-size: 11.5px;
+  font-size: var(--ds-text-caption);
   font-weight: var(--ds-weight-strong);
   vertical-align: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .reveal { animation: none; }
+  .option { transition: none; }
   .dropdownButton svg { transition: none; }
 }
 

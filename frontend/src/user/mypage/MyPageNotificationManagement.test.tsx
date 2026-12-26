@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { InterestContext } from '../../notifications/interest/NotificationInterestContext'
 import { NotificationPushContext } from '../../notifications/NotificationPushContext'
 import { NotificationInboxContext } from '../../notifications/NotificationInboxContext'
@@ -11,7 +11,9 @@ import { BookmarkProvider } from '../bookmarks/BookmarkProvider'
 import { MyPageView } from './MyPageView'
 
 vi.mock('../../notifications/firebasePushSdk', () => ({ pushUiEnabled: true }))
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+// 올해가 아닌 날짜에는 '작년'이나 '내년'이 붙으므로 오늘을 고정한다.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T03:00:00Z') }) })
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers() })
 function Location() { const location = useLocation(); return <output aria-label="주소">{location.search}</output> }
 function setup(status: 'on' | 'off' = 'off', path = '/mypage/notifications') {
   const clearAll = vi.fn()
@@ -76,7 +78,8 @@ it('기기 탭 직접 접근과 키보드 이동을 지원한다', async () => {
 
 it('체크 일부·전체 선택과 취소를 지원하고 탭 전환 시 선택과 확인을 초기화한다', async () => {
   const { clearAll } = setup()
-  const first = await screen.findByRole('checkbox', { name: '첫 단지 선택' })
+  fireEvent.click(await screen.findByRole('button', { name: '편집' }))
+  const first = screen.getByRole('checkbox', { name: '첫 단지 선택' })
   expect(screen.queryByRole('button', { name: /알림 끄기|^알림 해제$/ })).not.toBeInTheDocument()
   fireEvent.click(first)
   expect(screen.getByRole('checkbox', { name: '전체 선택' })).toBePartiallyChecked()
@@ -97,8 +100,9 @@ it('체크 일부·전체 선택과 취소를 지원하고 탭 전환 시 선택
   fireEvent.click(screen.getByRole('button', { name: '알림 끄기 (2)' }))
   fireEvent.click(screen.getByRole('tab', { name: '공고 1' }))
   expect(screen.queryByRole('group', { name: '알림 해제 확인' })).not.toBeInTheDocument()
-  expect(screen.getByRole('checkbox', { name: '공고 선택' })).not.toBeChecked()
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('tab', { name: '단지 2' }))
+  fireEvent.click(screen.getByRole('button', { name: '편집' }))
   expect(screen.getByRole('checkbox', { name: '첫 단지 선택' })).not.toBeChecked()
   expect(screen.queryByRole('button', { name: /알림 끄기|^알림 해제$/ })).not.toBeInTheDocument()
 })
@@ -116,12 +120,12 @@ it('차단된 알림 권한은 버튼을 누른 뒤에만 안내하고 다시 �
   expect(enable).toHaveFocus()
 })
 
-it('북마크에 없는 공고 알림도 최신 상태를 조회하고 접수 상태와 일정을 표시한다', async () => {
+it('북마크에 없는 공고 알림도 최신 상태를 조회하고 접수 상태와 마감일을 표시한다', async () => {
   const { refreshStatus } = setup()
   const alarms = within(await screen.findByRole('region', { name: '알림 관리' }))
   fireEvent.click(await alarms.findByRole('tab', { name: '공고 1' }))
   expect(refreshStatus).toHaveBeenCalledOnce()
   expect(alarms.getByText('접수중')).toBeVisible()
-  expect(alarms.getByText('접수 10.20 ~ 10.30')).toBeVisible()
-  expect(alarms.getByRole('button', { name: /접수중\s*공고/ })).toBeEnabled()
+  expect(alarms.getByText('10월 30일 접수 마감')).toBeVisible()
+  expect(alarms.getByRole('button', { name: /접수중.*10월 30일 접수 마감.*공고/ })).toBeEnabled()
 })

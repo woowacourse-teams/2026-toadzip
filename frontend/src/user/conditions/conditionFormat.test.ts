@@ -29,5 +29,7 @@ describe('conditionFormat', () => {
   it('picks the particle by the final consonant', () => {
     expect(withJosa('본인 자산', '을/를')).toBe('본인 자산을')
     expect(withJosa('자동차', '이/가')).toBe('자동차가')
+    expect(withJosa('청년(소득 있음)', '과/와')).toBe('청년(소득 있음)과')
+    expect(withJosa('주거급여수급자', '과/와')).toBe('주거급여수급자와')
   })
 })

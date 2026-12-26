@@ -31,10 +31,10 @@ it('북마크 관리는 단지를 먼저 보여주고 탭으로 공고를 고르
   expect(screen.getByLabelText('주소')).toHaveTextContent('/mypage/bookmarks?type=ANNOUNCEMENT')
   expect(within(saved).getByText('가을 공고').closest('button')).toBeDisabled()
   expect(within(saved).getByText('지금은 상세 정보를 볼 수 없어요')).toBeVisible()
-  expect(within(saved).getByText('접수마감')).toBeVisible()
+  expect(within(saved).getByText('접수 마감')).toBeVisible()
 })
 
-it('공고 북마크는 접수 마감이 가까운 순서로 정렬하고 가장 급한 공고를 요약에 D-day와 함께 보여준다', async () => {
+it('공고 북마크는 접수 마감이 가까운 순서로 정렬하고 가장 급한 공고를 요약에 마감일과 함께 보여준다', async () => {
   const applyingLater = { ...announcement, targetId: '3', name: '늦게 마감하는 공고', available: true, status: 'APPLYING', applicationStartDate: '2026-10-20', applicationEndDate: '2026-11-05' }
   const applyingSoon = { ...applyingLater, targetId: '4', name: '곧 마감하는 행복주택', applicationEndDate: '2026-10-31' }
   const upcoming = { ...applyingLater, targetId: '5', name: '접수 전 공고', status: 'BEFORE_APPLICATION', applicationStartDate: '2026-11-10', applicationEndDate: '2026-11-15' }
@@ -43,10 +43,10 @@ it('공고 북마크는 접수 마감이 가까운 순서로 정렬하고 가장
   await within(saved).findByText('곧 마감하는 행복주택')
   expect(within(saved).getAllByRole('listitem').map(item => item.querySelector('strong')?.textContent))
     .toEqual(['곧 마감하는 행복주택', '늦게 마감하는 공고', '접수 전 공고', '가을 공고'])
-  expect(within(saved).queryByText('D-4')).not.toBeInTheDocument()
-  const urgent = screen.getByText('곧 마감하는 공고').closest('section')!
-  expect(within(urgent).getByLabelText('접수 마감까지 4일')).toHaveTextContent('D-4')
-  fireEvent.click(within(urgent).getByRole('button', { name: /곧 마감하는 행복주택/ }))
+  expect(within(saved).getByText('11월 10일')).toBeVisible()
+  const urgent = screen.getByRole('button', { name: /북마크한 공고/ })
+  expect(urgent).toHaveTextContent('곧 마감하는 행복주택북마크한 공고 · 10월 31일 접수 마감')
+  fireEvent.click(urgent)
   expect(handlers.onOpenAnnouncement).toHaveBeenCalledWith('4')
 })
 
@@ -126,7 +126,7 @@ it('내 조건 관리를 허브에서 열고 새로고침해도 /mypage/conditio
     <ConditionsProvider createRepository={() => conditionRepository}><MyPageView {...handlers} /><Location /></ConditionsProvider>
   </BookmarkProvider></MemoryRouter>)
   const row = await screen.findByRole('link', { name: /내 조건 관리/ })
-  await waitFor(() => expect(row).toHaveTextContent('미입력'))
+  await waitFor(() => expect(row).toHaveTextContent('입력하면 신청할 수 있는 공고를 찾아 드려요'))
   fireEvent.click(row)
   expect(screen.getByLabelText('주소')).toHaveTextContent('/mypage/conditions')
   expect(await screen.findByText('아직 입력한 내 조건이 없어요')).toBeInTheDocument()

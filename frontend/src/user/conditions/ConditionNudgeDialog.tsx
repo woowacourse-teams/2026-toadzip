@@ -1,9 +1,10 @@
 import { useId, useRef } from 'react'
 import { Button } from '../../design-system/components/Button'
+import { Icon } from '../../design-system/components/Icon'
 import { IconButton } from '../../design-system/components/IconButton'
 import { ConditionModal } from './ConditionModal'
 import type { NudgeVariant } from './ConditionsContext'
-import { CloseIcon, StatusMark } from './conditionIcons'
+import { StatusMark } from './conditionIcons'
 import styles from './ConditionNudgeDialog.module.css'
 
 function Title({ variant, draftExists }: { readonly variant: NudgeVariant; readonly draftExists: boolean }) {
@@ -24,7 +25,7 @@ export function ConditionNudgeDialog({ variant, draftExists, onStart, onLater }:
   const titleRef = useRef<HTMLHeadingElement>(null)
   return <ConditionModal variant="sheet" labelledBy={titleId} focusRef={titleRef} onCancel={onLater}>
     <div className={styles.content}>
-      <div className={styles.close}><IconButton label="닫기" onClick={onLater}><CloseIcon size={24} /></IconButton></div>
+      <div className={styles.close}><IconButton label="닫기" onClick={onLater}><Icon name="close" size={24} /></IconButton></div>
       <h2 id={titleId} ref={titleRef} tabIndex={-1}><Title variant={variant} draftExists={draftExists} /></h2>
       <div className={styles.preview} aria-hidden="true">
         <small>결과는 이렇게 보여요</small>

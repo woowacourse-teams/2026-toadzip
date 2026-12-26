@@ -5,6 +5,7 @@ import { Button } from '../../design-system/components/Button'
 import { IconButton } from '../../design-system/components/IconButton'
 import { Icon } from '../../design-system/components/Icon'
 import { captureProductEvent } from '../../analytics/productAnalytics'
+import { ActionRow } from '../../design-system/components/ActionRow'
 import { AnnouncementStatusBadge } from '../../design-system/components/AnnouncementStatusBadge'
 import { RequestError } from '../../design-system/components/RequestError'
 import { useMobileViewport } from '../../design-system/useMobileViewport'
@@ -23,6 +24,7 @@ import { PrivacyLinks } from '../../privacy/Privacy'
 import { logoutUser } from '../auth/api'
 import { LoginModal } from '../auth/LoginModal'
 import { clearLoginReturn, lastExplorerPath, loginPageUrl, readLoginReturn, rememberLoginReturn } from '../auth/loginReturn'
+import { keepBehind } from '../../explorer-location/pageBehind'
 import { BookmarkButton } from '../bookmarks/BookmarkButton'
 import { useBookmarks } from '../bookmarks/BookmarkContext'
 import type { BookmarkItem, BookmarkType } from '../bookmarks/bookmarkRepository'
@@ -30,6 +32,10 @@ import { useMyPageReturnState } from './mypageNavigation'
 import { ConditionManagement } from './ConditionManagement'
 import { useConditions } from '../conditions/ConditionsContext'
 import { fromProfile, missingFields } from '../conditions/conditionDraft'
+import { FIELD_COPY } from '../conditions/conditionFieldCopy'
+import { readableAnnouncementTitle } from '../../housing/announcementTitle'
+import { applicationNotice } from '../../housing/applicationNotice'
+import { shortRegionName } from '../../housing/regionLabel'
 import styles from './MyPageView.module.css'
 
 type Kind = NotificationTargetType
@@ -63,7 +69,10 @@ export function MyPageView({ onOpenComplex, onOpenAnnouncement, onBrowseAnnounce
   const bookmarks = useBookmarks()
   const interests = useNotificationInterests()
   const conditions = useConditions()
-  const location = useLocation()
+  const route = useLocation()
+  // 고른 상세가 준비될 때까지 이 화면이 남아 있는 동안에는 떠난 화면을 그대로 보인다.
+  const [location, setLocation] = useState(route)
+  if (route !== location && route.pathname.startsWith('/mypage')) setLocation(route)
   const navigate = useNavigate()
   const mobile = useMobileViewport()
   const returnState = useMyPageReturnState()
@@ -98,7 +107,8 @@ export function MyPageView({ onOpenComplex, onOpenAnnouncement, onBrowseAnnounce
     if (!mobile || mode !== 'guest' || !(login || loginRequested)) return
     const returnTo = location.pathname + location.search
     rememberLoginReturn(returnTo)
-    void navigate(loginPageUrl(returnTo, loginResult === 'failed'), { replace: loginRequested })
+    void navigate(loginPageUrl(returnTo, loginResult === 'failed'), loginRequested ? { replace: true } : { state: keepBehind(location) })
+    setLogin(false)
   }, [mobile, mode, login, loginRequested, location, navigate, loginResult])
   function closeLogin() {
     setLogin(false)
@@ -132,8 +142,8 @@ export function MyPageView({ onOpenComplex, onOpenAnnouncement, onBrowseAnnounce
     {header}
     <div className={styles.single}>
       {mode === 'loading' && <p className={styles.status} role="status">마이페이지를 불러오는 중…</p>}
-      {mode === 'error' && <section className={styles.card}><RequestError title="마이페이지를 불러오지 못했어요" onRetry={() => bookmarks?.reload()} /></section>}
-      {mode === 'guest' && <section className={`${styles.card} ${styles.guest}`}>
+      {mode === 'error' && <section><RequestError title="마이페이지를 불러오지 못했어요" onRetry={() => bookmarks?.reload()} /></section>}
+      {mode === 'guest' && <section className={styles.guest}>
         <strong>로그인하고 관심 주택을 챙겨 보세요</strong>
         <p>저장한 단지·공고와 새 공고 알림을 한곳에서 관리할 수 있어요.</p>
         <Button ref={loginButton} onClick={() => setLogin(true)}>로그인</Button>
@@ -152,35 +162,35 @@ export function MyPageView({ onOpenComplex, onOpenAnnouncement, onBrowseAnnounce
     <div className={styles.columns}>
       <aside className={styles.hub}>
         {header}
-        <section className={`${styles.card} ${styles.account}`} aria-label="계정">
+        <section className={styles.account} aria-label="계정">
           <span>{bookmarks?.user?.email ?? '등록된 이메일이 없어요'}</span>
-          <Button variant="secondary" disabled={loggingOut} onClick={() => void logout()}>로그아웃</Button>
+          <button type="button" className={styles.textButton} disabled={loggingOut} onClick={() => void logout()}>로그아웃</button>
         </section>
         {logoutError && <p className={styles.error} role="alert">{logoutError}</p>}
         <UrgentCard onOpenAnnouncement={onOpenAnnouncement} onBrowseAnnouncements={onBrowseAnnouncements} />
-        <nav className={`${styles.card} ${styles.counts}`} aria-label="내 관심 주택">
+        <nav className={styles.menu} aria-label="내 관심 주택">
           <HubRow to={{ section: 'bookmarks', kind: savedKind }} current={sub.section === 'bookmarks'} label="북마크 관리"
-            value={saved ? `${saved.length}개` : '—'} detail={saved ? breakdown(saved, ['COMPLEX', 'ANNOUNCEMENT']) : undefined} />
+            detail={saved ? breakdown(saved, ['COMPLEX', 'ANNOUNCEMENT']) : '불러오는 중'} />
           <HubRow to={{ section: 'notifications', kind: alarmKind }} current={sub.section === 'notifications'} label="알림 관리"
-            value={alarms ? `${alarms.length}개` : '—'} detail={alarms ? breakdown(alarms, ['COMPLEX', 'ANNOUNCEMENT', 'REGION']) : undefined} />
+            detail={alarms ? breakdown(alarms, ['COMPLEX', 'ANNOUNCEMENT', 'REGION']) : '불러오는 중'} />
           {conditions.mode !== 'disabled' && <HubRow to={{ section: 'conditions', kind: null }} current={sub.section === 'conditions'} label="내 조건 관리"
-            value={conditionsValue(conditions)} />}
+            detail={conditionsSummary(conditions)} />}
         </nav>
-        <nav className={`${styles.card} ${styles.feedback}`} aria-label="서비스">
+        <nav className={styles.service} aria-label="서비스">
           <FeedbackLink className={styles.row} state={returnState}><span className={styles.rowLabel}>의견 보내기</span><Chevron /></FeedbackLink>
         </nav>
         <footer className={styles.privacy}><PrivacyLinks /></footer>
       </aside>
 
       <main className={styles.lists}>
-        <section id="mypage-saved" className={`${styles.card} ${styles.sub}`} aria-labelledby="mypage-saved-title" data-current={sub.section === 'bookmarks' || undefined}>
+        <section id="mypage-saved" className={styles.sub} aria-labelledby="mypage-saved-title" data-current={sub.section === 'bookmarks' || undefined}>
           <header className={styles.subHeader}>
             <Link className={styles.back} to="/mypage" aria-label="마이페이지로 돌아가기"><Chevron back /></Link>
             <h2 id="mypage-saved-title">{subTitle({ section: 'bookmarks', kind: savedKind })}</h2>
           </header>
           <BookmarkList kind={savedKind} onSelectKind={kind => selectKind({ section: 'bookmarks', kind })} onOpenComplex={onOpenComplex} onOpenAnnouncement={onOpenAnnouncement} />
         </section>
-        <section id="mypage-notifications" className={`${styles.card} ${styles.sub}`} aria-labelledby="mypage-alarm-title" data-current={sub.section === 'notifications' || undefined}>
+        <section id="mypage-notifications" className={styles.sub} aria-labelledby="mypage-alarm-title" data-current={sub.section === 'notifications' || undefined}>
           <header className={styles.subHeader}>
             <Link className={styles.back} to="/mypage" aria-label="마이페이지로 돌아가기"><Chevron back /></Link>
             <h2 id="mypage-alarm-title">{subTitle({ section: 'notifications', kind: alarmKind })}</h2>
@@ -188,12 +198,12 @@ export function MyPageView({ onOpenComplex, onOpenAnnouncement, onBrowseAnnounce
           </header>
           <AlarmList kind={alarmKind} onSelectKind={kind => selectKind({ section: 'notifications', kind })} onOpenComplex={onOpenComplex} onOpenAnnouncement={onOpenAnnouncement} />
         </section>
-        {conditions.mode !== 'disabled' && <section id="mypage-conditions" className={`${styles.card} ${styles.sub}`} aria-labelledby="mypage-conditions-title" data-current={sub.section === 'conditions' || undefined}>
+        {conditions.mode !== 'disabled' && <section id="mypage-conditions" className={styles.sub} aria-labelledby="mypage-conditions-title" data-current={sub.section === 'conditions' || undefined}>
           <header className={styles.subHeader}>
             <Link className={styles.back} to="/mypage" aria-label="마이페이지로 돌아가기"><Chevron back /></Link>
             <h2 id="mypage-conditions-title">내 조건 관리</h2>
           </header>
-          <div className={styles.subBody}><ConditionManagement onBrowseAnnouncements={onBrowseAnnouncements} /></div>
+          <ConditionManagement onBrowseAnnouncements={onBrowseAnnouncements} />
         </section>}
       </main>
     </div>
@@ -201,19 +211,19 @@ export function MyPageView({ onOpenComplex, onOpenAnnouncement, onBrowseAnnounce
 }
 
 
-function conditionsValue(conditions: ReturnType<typeof useConditions>): string {
-  if (conditions.mode !== 'member') return '—'
-  if (!conditions.hasProfile || !conditions.stored) return '미입력'
-  const missing = missingFields(fromProfile(conditions.stored.profile)).length
-  return missing ? `미입력 ${missing}` : '입력 완료'
+function conditionsSummary(conditions: ReturnType<typeof useConditions>): string {
+  if (conditions.mode !== 'member') return conditions.mode === 'error' ? '불러오지 못했어요' : '불러오는 중'
+  if (!conditions.hasProfile || !conditions.stored) return '입력하면 신청할 수 있는 공고를 찾아 드려요'
+  const missing = missingFields(fromProfile(conditions.stored.profile))
+  if (missing.length === 0) return '모두 입력했어요'
+  return missing.length === 1 ? `${FIELD_COPY[missing[0]].label}만 남았어요` : `${missing.length}개 항목이 비어 있어요`
 }
 
-function HubRow({ to, current, label, value, detail }: {
-  readonly to: Sub; readonly current: boolean; readonly label: string; readonly value: string; readonly detail?: string
+function HubRow({ to, current, label, detail }: {
+  readonly to: Sub; readonly current: boolean; readonly label: string; readonly detail: string
 }) {
   return <Link className={styles.row} to={subPath(to)} aria-current={current ? 'page' : undefined}>
-    <span className={styles.rowLabel}>{label}{detail && <small>{detail}</small>}</span>
-    <span className={styles.rowValue}>{value}</span><Chevron />
+    <span className={styles.rowLabel}>{label}<small>{detail}</small></span><Chevron />
   </Link>
 }
 
@@ -223,22 +233,13 @@ function UrgentCard({ onOpenAnnouncement, onBrowseAnnouncements }: {
 }) {
   const bookmarks = useBookmarks()
   if (bookmarks?.listStatus !== 'ready') return null
-  const urgent = bookmarks.items.filter(item => item.type === 'ANNOUNCEMENT' && item.available
-    && (item.status === 'APPLYING' || item.status === 'BEFORE_APPLICATION')).sort(byApplicationUrgency)[0]
-  if (!urgent) return <section className={`${styles.card} ${styles.urgent}`}>
-    <p className={styles.urgentLabel}>곧 마감하는 공고</p>
-    <strong>지금 접수 중인 저장 공고가 없어요</strong>
-    <button type="button" className={styles.inlineLink} onClick={onBrowseAnnouncements}>공고 찾아보기<Chevron /></button>
-  </section>
-  return <section className={`${styles.card} ${styles.urgent}`}>
-    <p className={styles.urgentLabel}>{urgent.status === 'APPLYING' ? '곧 마감하는 공고' : '곧 접수를 시작하는 공고'}</p>
-    <button type="button" className={styles.urgentBody} onClick={() => onOpenAnnouncement(urgent.targetId)}>
-      <AnnouncementBadge item={urgent} />
-      <strong>{urgent.name}</strong>
-      <span className={styles.meta}>{scheduleText(urgent)}</span>
-      <Chevron />
-    </button>
-  </section>
+  const urgent = bookmarks.items.filter(item => item.type === 'ANNOUNCEMENT' && item.available && isRecruiting(item)).sort(byApplicationUrgency)[0]
+  if (!urgent) return <ActionRow description="북마크한 공고 중에 모집하는 공고가 없어요" onClick={onBrowseAnnouncements}>모집 중인 공고 찾아보기</ActionRow>
+  const notice = noticeOf(urgent)
+  return <ActionRow onClick={() => onOpenAnnouncement(urgent.targetId)}
+    description={<>북마크한 공고{notice?.schedule && <> · <span className={styles.schedule} data-urgent={notice.urgent || undefined}>{notice.schedule}</span></>}</>}>
+    {readableAnnouncementTitle(urgent.name)}
+  </ActionRow>
 }
 
 function BookmarkList({ kind, onSelectKind, onOpenComplex, onOpenAnnouncement }: {
@@ -264,6 +265,7 @@ function BookmarkTargets({ kind, onOpenComplex, onOpenAnnouncement }: {
   const bookmarks = useBookmarks()!
   const items = bookmarks.items.filter(item => item.type === kind)
   if (kind === 'ANNOUNCEMENT') items.sort(byApplicationUrgency)
+  const [editing, setEditing] = useState(false)
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const [confirming, setConfirming] = useState<readonly BookmarkItem[] | null>(null)
   const allCheckbox = useRef<HTMLInputElement>(null)
@@ -273,12 +275,13 @@ function BookmarkTargets({ kind, onOpenComplex, onOpenAnnouncement }: {
     if (allCheckbox.current) allCheckbox.current.indeterminate = selected.length > 0 && selected.length < items.length
   }, [selected.length, items.length])
   return <>
-    {items.length > 0 && <div className={styles.alarmToolbar}>
-      <label className={styles.selectAll}><input ref={allCheckbox} type="checkbox" checked={selected.length === items.length}
-        disabled={blocked || confirming !== null} onChange={event => setChecked(new Set(event.target.checked ? items.map(item => item.targetId) : []))} />전체 선택</label>
+    {items.length > 0 && <div className={styles.toolbar}>
+      {editing && <label className={styles.selectAll}><input ref={allCheckbox} type="checkbox" checked={selected.length === items.length}
+        disabled={blocked || confirming !== null} onChange={event => setChecked(new Set(event.target.checked ? items.map(item => item.targetId) : []))} />전체 선택</label>}
       {selected.length > 0 && <div className={styles.batchActions}>
         <Button variant="secondary" disabled={blocked || confirming !== null} onClick={() => setConfirming(selected)}>북마크 삭제 ({selected.length})</Button>
       </div>}
+      <button type="button" className={styles.textButton} aria-pressed={editing} onClick={() => { setEditing(!editing); setChecked(new Set()); setConfirming(null) }}>{editing ? '완료' : '편집'}</button>
     </div>}
     {confirming && <div className={styles.clearAll} role="group" aria-label="북마크 해제 확인">
       <p>{kindLabels[kind]} 북마크 {confirming.length}개를 해제할까요?</p>
@@ -294,17 +297,16 @@ function BookmarkTargets({ kind, onOpenComplex, onOpenAnnouncement }: {
       <p>상세에서 북마크 아이콘을 누르면 여기에 모여요.</p>
     </div> : <ul className={styles.list}>
     {items.map(item => <li key={item.targetId} data-closed={item.status === 'CLOSED' || item.status === 'CANCELLED' || undefined}>
-      <label className={styles.alarmCheckbox}><input type="checkbox" aria-label={`${item.name} 선택`} checked={checked.has(item.targetId)}
+      {editing && <label className={styles.checkbox}><input type="checkbox" aria-label={`${item.name} 선택`} checked={checked.has(item.targetId)}
         disabled={blocked || confirming !== null} onChange={() => setChecked(previous => {
           const next = new Set(previous); if (next.has(item.targetId)) next.delete(item.targetId); else next.add(item.targetId); return next
-        })} /></label>
+        })} /></label>}
       <button type="button" className={styles.item} disabled={!item.available}
         onClick={() => kind === 'COMPLEX' ? onOpenComplex(item.targetId) : onOpenAnnouncement(item.targetId)}>
-        <span className={styles.titleLine}>
-          {kind === 'ANNOUNCEMENT' && <AnnouncementBadge item={item} countdown={false} />}
-          <strong className={styles.name}>{item.name}</strong>
-        </span>
-        <span className={styles.meta}>{!item.available ? '지금은 상세 정보를 볼 수 없어요' : kind === 'COMPLEX' ? item.address ?? '주소 정보 없음' : scheduleText(item)}</span>
+        {kind === 'ANNOUNCEMENT'
+          ? <AnnouncementLines name={item.name} item={item} unavailable={!item.available} />
+          : <><strong className={styles.name}>{item.name}</strong>
+            {(!item.available || item.address) && <span className={styles.meta}>{item.available ? shortRegionName(item.address!) : UNAVAILABLE}</span>}</>}
       </button>
       <div className={styles.actions} onClickCapture={() => focusSelectedTab('mypage-saved')}>
         {item.available && <NotificationInterestButton iconOnly target={{ type: item.type, id: item.targetId, name: item.name, status: item.status, applicationStartDate: item.applicationStartDate, applicationEndDate: item.applicationEndDate }} source="SETTING" />}
@@ -343,6 +345,7 @@ function AlarmTargets({ kind, onOpenComplex, onOpenAnnouncement }: {
 }) {
   const context = useNotificationInterests()!
   const targets = context.targets.filter(target => target.type === kind)
+  const [editing, setEditing] = useState(false)
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const [confirming, setConfirming] = useState<readonly NotificationTarget[] | null>(null)
   const allCheckbox = useRef<HTMLInputElement>(null)
@@ -354,12 +357,13 @@ function AlarmTargets({ kind, onOpenComplex, onOpenAnnouncement }: {
     setChecked(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next })
   }
   return <>
-    {targets.length > 0 && <div className={styles.alarmToolbar}>
-      <label className={styles.selectAll}><input ref={allCheckbox} type="checkbox" checked={selected.length === targets.length}
-        disabled={context.blocked || confirming !== null} onChange={event => setChecked(new Set(event.target.checked ? targets.map(target => target.id) : []))} />전체 선택</label>
+    {targets.length > 0 && <div className={styles.toolbar}>
+      {editing && <label className={styles.selectAll}><input ref={allCheckbox} type="checkbox" checked={selected.length === targets.length}
+        disabled={context.blocked || confirming !== null} onChange={event => setChecked(new Set(event.target.checked ? targets.map(target => target.id) : []))} />전체 선택</label>}
       {selected.length > 0 && <div className={styles.batchActions}>
         <Button variant="secondary" disabled={context.blocked || confirming !== null} onClick={() => setConfirming(selected)}>알림 끄기 ({selected.length})</Button>
       </div>}
+      <button type="button" className={styles.textButton} aria-pressed={editing} onClick={() => { setEditing(!editing); setChecked(new Set()); setConfirming(null) }}>{editing ? '완료' : '편집'}</button>
     </div>}
     {confirming && <div className={styles.clearAll} role="group" aria-label="알림 해제 확인">
       <p>{kindLabels[kind]} 알림 {confirming.length}개를 해제할까요?</p>
@@ -372,16 +376,13 @@ function AlarmTargets({ kind, onOpenComplex, onOpenAnnouncement }: {
       ? <div className={styles.empty}><strong>등록한 {kindLabels[kind]} 알림이 없어요.</strong><p>상세나 지역 검색에서 종 아이콘을 누르면 새 공고를 알려드려요.</p></div>
       : <ul className={styles.list}>
         {targets.map(target => <li key={target.id}>
-          <label className={styles.alarmCheckbox}><input type="checkbox" aria-label={`${target.name} 선택`} checked={checked.has(target.id)}
-            disabled={context.blocked || confirming !== null} onChange={() => toggle(target.id)} /></label>
+          {editing && <label className={styles.checkbox}><input type="checkbox" aria-label={`${target.name} 선택`} checked={checked.has(target.id)}
+            disabled={context.blocked || confirming !== null} onChange={() => toggle(target.id)} /></label>}
           {target.type === 'REGION'
-            ? <div className={styles.item}><strong className={styles.name}>{target.name}</strong><span className={styles.meta}>이 지역의 새 공고</span></div>
+            ? <div className={styles.item}><strong className={styles.name}>{shortRegionName(target.name)}</strong><span className={styles.meta}>새 공고가 올라오면 알려 드려요</span></div>
             : <button type="button" className={styles.item} onClick={() => target.type === 'COMPLEX' ? onOpenComplex(target.id) : onOpenAnnouncement(target.id)}>
-              <span className={styles.titleLine}>
-                {target.type === 'ANNOUNCEMENT' && <AnnouncementBadge item={target} countdown={false} />}
-                <strong className={styles.name}>{target.name}</strong>
-              </span>
-              <span className={styles.meta}>{target.type === 'COMPLEX' ? '이 단지의 새 공고' : scheduleText(target)}</span>
+              {target.type === 'ANNOUNCEMENT' ? <AnnouncementLines name={target.name} item={target} />
+                : <><strong className={styles.name}>{target.name}</strong><span className={styles.meta}>새 공고가 올라오면 알려 드려요</span></>}
             </button>}
           <div className={styles.actions} onClickCapture={() => focusSelectedTab('mypage-notifications')}><NotificationInterestButton iconOnly target={target} source="SETTING" /></div>
         </li>)}
@@ -457,34 +458,34 @@ function Chevron({ back = false }: { readonly back?: boolean }) {
 
 type AnnouncementSchedule = Partial<Pick<BookmarkItem, 'status' | 'applicationStartDate' | 'applicationEndDate'>>
 
-function AnnouncementBadge({ item, countdown: showCountdown = true }: { readonly item: AnnouncementSchedule; readonly countdown?: boolean }) {
-  const tone = item.status === 'APPLYING' ? 'applying' : item.status === 'BEFORE_APPLICATION' ? 'upcoming'
-    : item.status === 'CLOSED' ? 'closed' : item.status === 'CANCELLED' ? 'cancelled' : 'unknown'
-  const label = { applying: '접수중', upcoming: '공고중', closed: '접수마감', cancelled: '공고취소', unknown: '공고문 확인' }[tone]
-  const target = tone === 'applying' ? item.applicationEndDate : tone === 'upcoming' ? item.applicationStartDate : null
-  const days = target ? daysUntil(target) : null
-  const countdown = !showCountdown || days === null || days < 0 ? null : {
-    visible: `${tone === 'upcoming' ? '접수 시작 ' : ''}${days === 0 ? 'D-Day' : `D-${days}`}`,
-    accessible: days === 0 ? `${tone === 'upcoming' ? '접수 시작일' : '접수 마감일'} 당일` : `접수 ${tone === 'upcoming' ? '시작' : '마감'}까지 ${days}일`,
-  }
-  return <AnnouncementStatusBadge label={label} tone={tone} countdown={countdown} />
+const UNAVAILABLE = '지금은 상세 정보를 볼 수 없어요'
+
+function isRecruiting(item: AnnouncementSchedule): item is AnnouncementSchedule & { status: 'APPLYING' | 'BEFORE_APPLICATION' } {
+  return item.status === 'APPLYING' || item.status === 'BEFORE_APPLICATION'
 }
 
-function scheduleText(item: AnnouncementSchedule) {
-  return item.applicationStartDate && item.applicationEndDate
-    ? `접수 ${formatDate(item.applicationStartDate)} ~ ${formatDate(item.applicationEndDate)}` : '접수 일정 미정'
+function noticeOf(item: AnnouncementSchedule) {
+  return isRecruiting(item) ? applicationNotice(item.status, (item.status === 'APPLYING' ? item.applicationEndDate : item.applicationStartDate) ?? null) : null
 }
+
+/** 공고 목록처럼 상태와 다음 날짜를 먼저, 이름을 그 아래에 보인다. */
+function AnnouncementLines({ name, item, unavailable = false }: { readonly name: string; readonly item: AnnouncementSchedule; readonly unavailable?: boolean }) {
+  const notice = noticeOf(item)
+  const ended = item.status === 'CLOSED' ? '접수 마감' : item.status === 'CANCELLED' ? '공고취소' : null
+  return <>
+    {(notice || ended) && <span className={styles.statusLine}>
+      <AnnouncementStatusBadge label={notice?.label ?? ended!} tone={notice?.tone ?? (item.status === 'CANCELLED' ? 'cancelled' : 'closed')} countdown={notice?.countdown ?? null} />
+      {notice?.besideBadge && <span className={styles.schedule} data-urgent={notice.urgent || undefined}>{notice.besideBadge}</span>}
+    </span>}
+    <strong className={styles.name}>{readableAnnouncementTitle(name)}</strong>
+    {unavailable && <span className={styles.meta}>{UNAVAILABLE}</span>}
+  </>
+}
+
 const urgencyOrder: Record<string, number> = { APPLYING: 0, BEFORE_APPLICATION: 1 }
 function byApplicationUrgency(a: BookmarkItem, b: BookmarkItem) {
   const order = (urgencyOrder[a.status ?? ''] ?? 2) - (urgencyOrder[b.status ?? ''] ?? 2)
   if (order !== 0) return order
   const date = (item: BookmarkItem) => (item.status === 'APPLYING' ? item.applicationEndDate : item.applicationStartDate) ?? '9999-12-31'
   return a.status === 'APPLYING' || a.status === 'BEFORE_APPLICATION' ? date(a).localeCompare(date(b)) : date(b).localeCompare(date(a))
-}
-function daysUntil(date: string) {
-  const today = new Date(); today.setHours(0, 0, 0, 0)
-  return Math.round((new Date(`${date}T00:00:00`).getTime() - today.getTime()) / 86_400_000)
-}
-function formatDate(date: string) {
-  return date.slice(5).replace('-', '.')
 }

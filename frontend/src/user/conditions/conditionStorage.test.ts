@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { emptyDraft, setAnswer } from './conditionDraft'
 import {
-  bannerHiddenThisVisit,
   clearMemberDraft,
-  hideBannerThisVisit,
   loadMemberDraft,
   markNudgeShown,
   nudgeShownThisVisit,
@@ -59,11 +57,5 @@ describe('visit flags', () => {
     snoozeNudge(at('2026-11-06T00:00:00Z'))
     expect(nudgeSnoozed(at('2026-11-12T00:00:00Z'))).toBe(true)
     expect(nudgeSnoozed(at('2026-11-14T00:00:00Z'))).toBe(false)
-  })
-
-  it('hides the list banner for this visit', () => {
-    expect(bannerHiddenThisVisit()).toBe(false)
-    hideBannerThisVisit()
-    expect(bannerHiddenThisVisit()).toBe(true)
   })
 })

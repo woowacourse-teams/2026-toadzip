@@ -1,5 +1,5 @@
 import { useMyPageReturnState } from '../user/mypage/mypageNavigation'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '../design-system/components/Button'
 import { Icon } from '../design-system/components/Icon'
@@ -10,11 +10,20 @@ import { NotificationScheduleDetails } from './NotificationScheduleDetails'
 import { NotificationApiError, type NotificationItem, type NotificationPageResult, type NotificationSchedule } from './notificationRepository'
 import styles from './NotificationInbox.module.css'
 import { captureCampaignStat } from '../analytics/campaignStats'
+import { readableAnnouncementTitle } from '../housing/announcementTitle'
+import { clockLabel } from '../housing/clockLabel'
 import { announcementPath } from '../explorer-location/detailLocation'
 
 const empty: NotificationPageResult = { items: [], nextCursor: null, readThrough: '0', totalCount: 0 }
 interface EditSelection { readonly userId: string; readonly bound: string; readonly total: number; readonly all: boolean; readonly ids: ReadonlySet<string> }
-export function NotificationInbox({ onNavigate }: { readonly onNavigate?: () => void }) {
+/** 공고를 열며 떠난 보관함의 모습. 돌아오면 다시 불러오지 않고 이어 본다. */
+export interface InboxView { readonly userId: string; readonly page: NotificationPageResult; readonly openGroups: ReadonlySet<string>; readonly scrollTop: number }
+
+export function NotificationInbox({ onOpen, restored }: {
+  /** 창에서 공고를 열 때. 없으면 바로 공고 주소로 간다. */
+  readonly onOpen?: (announcementId: string, left: InboxView) => void
+  readonly restored?: InboxView | null
+}) {
   const context = useNotificationInbox()
   const userId = context?.userId ?? null
   const repository = context?.repository
@@ -23,7 +32,8 @@ export function NotificationInbox({ onNavigate }: { readonly onNavigate?: () => 
   const count = context?.unreadCount
   const navigate = useNavigate()
   const returnState = useMyPageReturnState()
-  const [state, setState] = useState({ userId, page: empty, loading: true, error: '' })
+  const kept = restored?.userId === userId ? restored : null
+  const [state, setState] = useState({ userId, page: kept?.page ?? empty, loading: !kept, error: '' })
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [message, setMessage] = useState('')
@@ -31,7 +41,10 @@ export function NotificationInbox({ onNavigate }: { readonly onNavigate?: () => 
   const [retry, setRetry] = useState(0)
   const [selection, setSelection] = useState<EditSelection | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set())
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(kept?.openGroups ?? new Set())
+  const root = useRef<HTMLElement>(null)
+  const keptView = useRef(kept)
+  useLayoutEffect(() => { if (keptView.current && root.current?.parentElement) root.current.parentElement.scrollTop = keptView.current.scrollTop }, [])
   const generation = useRef(0)
   const controller = useRef<AbortController | null>(null)
   const requestId = useRef(0)
@@ -71,6 +84,7 @@ export function NotificationInbox({ onNavigate }: { readonly onNavigate?: () => 
   }, [userId])
   useEffect(() => {
     if (editBound) return
+    if (keptView.current) { keptView.current = null; return }
     const abort = new AbortController()
     void loadPage(null, abort.signal)
     return () => { abort.abort() }
@@ -97,15 +111,21 @@ export function NotificationInbox({ onNavigate }: { readonly onNavigate?: () => 
       if (signal.aborted || version !== generation.current) return
       if (item) captureCampaignStat('notification_opened')
       const now = new Date().toISOString()
-      setState(current => ({ ...current, page: { ...current.page, items: current.page.items.map(value =>
-        (!item && BigInt(value.id) <= BigInt(page.readThrough)) || ids.includes(value.id) ? { ...value, readAt: value.readAt ?? now } : value) } }))
+      const markRead = (current: NotificationPageResult) => ({ ...current, items: current.items.map(value =>
+        (!item && BigInt(value.id) <= BigInt(page.readThrough)) || ids.includes(value.id) ? { ...value, readAt: value.readAt ?? now } : value) })
+      setState(current => ({ ...current, page: markRead(current.page) }))
       context?.invalidate()
-      if (item?.targetAvailable) { onNavigate?.(); void navigate(announcementPath(String(item.announcementId)), { state: returnState }) }
+      if (item?.targetAvailable) openAnnouncement(item, markRead(page))
     } catch (error) {
       if (signal.aborted || version !== generation.current) return
       if (error instanceof NotificationApiError && error.status === 401) sessionExpired?.()
       setActionError('읽음 처리하지 못했어요. 다시 시도해 주세요.'); setFailedItem(item ?? null)
     } finally { if (version === generation.current) setBusy(false) }
+  }
+  function openAnnouncement(item: NotificationItem, left: NotificationPageResult) {
+    const id = String(item.announcementId)
+    if (onOpen && userId) onOpen(id, { userId, page: left, openGroups, scrollTop: root.current?.parentElement?.scrollTop ?? 0 })
+    else void navigate(announcementPath(id), { state: returnState })
   }
   function isSelected(id: string) { return !!edit && (edit.all ? !edit.ids.has(id) : edit.ids.has(id)) }
   /** 전체 선택 중이면 ids는 뺀 알림, 아니면 고른 알림이다. */
@@ -153,7 +173,7 @@ export function NotificationInbox({ onNavigate }: { readonly onNavigate?: () => 
       : <div className={styles.scheduleDetails}><div className={styles.scheduleHead}>
         <p className={styles.scheduleName}>{item.content?.message || item.title}</p>
         {open && <button type="button" className={`${buttonClassName({ variant: 'secondary', size: 'sm' })} ${styles.sourceButton}`} disabled={busy} onClick={open}>공고 보기</button>}
-      </div><time className={styles.nestedTime} dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleDateString('ko-KR')}</time></div>
+      </div><time className={styles.nestedTime} dateTime={item.createdAt}>{receivedOn(item.createdAt)}</time></div>
     const name = item.content?.schedule ? scheduleLabel(item.content.schedule) : item.content?.message || item.title
     return <li key={item.id} data-notification-id={item.id} className={item.readAt ? styles.nestedRead : styles.nestedUnread}>
       {!item.readAt && <span className={styles.srOnly}>읽지 않음</span>}
@@ -170,7 +190,7 @@ export function NotificationInbox({ onNavigate }: { readonly onNavigate?: () => 
   }
   function finishEditing() { if (!busy) { setSelection(null); setConfirmDelete(false); setActionError('') } }
   if (!userId) return <p>로그인한 사용자만 이용할 수 있어요.</p>
-  return <section className={`${styles.inbox} ph-no-capture`} aria-label="받은 알림 목록">
+  return <section ref={root} className={`${styles.inbox} ph-no-capture`} aria-label="받은 알림 목록">
     <div className={edit ? styles.editHeader : undefined}>
     <div className={styles.toolbar}>
       <p>{edit ? `${selectedCount.toLocaleString()}개 선택` : '90일 동안 보관해요.'}</p>
@@ -187,7 +207,7 @@ export function NotificationInbox({ onNavigate }: { readonly onNavigate?: () => 
     </div>}
     </div>
     {message && <p className={styles.feedback} role="status">{message}</p>}
-    {actionError && !confirmDelete && <p className={styles.feedback} role="alert">{actionError} {failedItem?.targetAvailable && <Link state={returnState} to={announcementPath(String(failedItem.announcementId))} onClick={onNavigate}>공고만 보기</Link>}</p>}
+    {actionError && !confirmDelete && <p className={styles.feedback} role="alert">{actionError} {failedItem?.targetAvailable && <Link state={returnState} to={announcementPath(String(failedItem.announcementId))} onClick={(event) => { event.preventDefault(); openAnnouncement(failedItem, page) }}>공고만 보기</Link>}</p>}
     {state.error && <p role="alert">{state.error} <button className={styles.textButton} type="button" onClick={() => { finishEditing(); setRetry(value => value + 1) }}>다시 시도</button></p>}
     {!loading && !state.error && !page.items.length && <div className={styles.empty}><p>아직 받은 알림이 없어요.</p><p>관심 단지·지역의 새 공고와 신청한 공고 일정을 알려 드릴게요.</p></div>}
     <ul className={styles.list}>{groupByAnnouncement(page.items).map(group => group.length === 1 ? renderItem(group[0])
@@ -202,6 +222,13 @@ export function NotificationInbox({ onNavigate }: { readonly onNavigate?: () => 
     </NotificationDialog>}
   </section>
 }
+/** 받은 날. 올해면 연도를 뺀다. */
+function receivedOn(createdAt: string) {
+  const date = new Date(createdAt)
+  const day = `${date.getMonth() + 1}월 ${date.getDate()}일`
+  return date.getFullYear() === new Date().getFullYear() ? day : `${date.getFullYear()}년 ${day}`
+}
+
 /** 받은 순서(최신 먼저)를 유지하며 같은 공고의 알림을 하나로 묶는다. */
 function groupByAnnouncement(items: readonly NotificationItem[]): NotificationItem[][] {
   const groups = new Map<string, NotificationItem[]>()
@@ -228,7 +255,7 @@ function NotificationGroup({ items, open, onToggle, renderItem, selection }: {
       aria-label={`${latest.title} 알림 ${items.length}개 ${open ? '접기' : '펼치기'}`}>
       <span className={styles.content}><NotificationContent item={latest} /></span>
       <span className={styles.groupMeta}>
-        {unread > 0 && <b className={styles.groupUnread}>안 읽음 {unread}</b>}
+        {unread > 0 && <span className={styles.groupUnread}>안 읽음 {unread}</span>}
         <span className={styles.groupCount}>알림 {items.length}개<Icon name="down" className={styles.chevron} data-open={open || undefined} /></span>
       </span>
     </button>
@@ -244,17 +271,19 @@ function NotificationGroup({ items, open, onToggle, renderItem, selection }: {
 
 function NotificationContent({ item }: { readonly item: NotificationItem }) {
   return <>
-    {!item.readAt && <span className={styles.unreadLabel}>읽지 않음</span>}
-    {item.content?.schedule && <span className={styles.scheduleLabel}>{scheduleLabel(item.content.schedule)}</span>}
-    <strong>{item.title}</strong>
-    {item.content?.message && !item.content.schedule && <span className={styles.announcementMessage}>{item.content.message}</span>}
-    <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleDateString('ko-KR')}</time>
+    {!item.readAt && <span className={styles.srOnly}>읽지 않음</span>}
+    <strong>{item.content?.schedule ? scheduleLabel(item.content.schedule) : item.content?.message || '새 공고'}</strong>
+    <span>{readableAnnouncementTitle(item.title)}</span>
+    <time dateTime={item.createdAt}>{receivedOn(item.createdAt)}</time>
     {!item.targetAvailable && <span className={styles.unavailable}>현재 확인할 수 없는 공고예요.</span>}
   </>
 }
 
 const kinds = { APPLICATION: '접수', DOCUMENT_SUBMISSION: '서류 제출', WINNER_ANNOUNCEMENT: '당첨자 발표', CONTRACT: '계약' }
 function scheduleLabel(schedule: NotificationSchedule) {
-  const phase = schedule.kind === 'WINNER_ANNOUNCEMENT' ? '예정' : schedule.phase === 'END' ? '마감 안내' : schedule.phase === 'START_END' ? '당일 일정' : '시작 안내'
-  return `${kinds[schedule.kind]} · ${phase}`
+  const ends = schedule.phase === 'END'
+  const phase = schedule.kind === 'WINNER_ANNOUNCEMENT' || schedule.phase === 'START_END' ? '' : ends ? ' 마감' : ' 시작'
+  const [, month, day] = (ends ? schedule.endDate : schedule.startDate).split('-').map(Number)
+  const time = ends ? schedule.endTime : schedule.startTime
+  return `${kinds[schedule.kind]}${phase} · ${month}월 ${day}일${time ? ` ${clockLabel(time)}` : ''}`
 }

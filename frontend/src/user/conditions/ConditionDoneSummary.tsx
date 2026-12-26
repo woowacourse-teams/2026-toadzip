@@ -4,11 +4,12 @@ import { FIELD_COPY, STEP_COPY, type StepNumber } from './conditionFieldCopy'
 import { displayAnswer } from './conditionDisplay'
 import { applicableFields, missingFields, stepFields, type ConditionDraft } from './conditionDraft'
 import { BigCheckIcon, LockIcon } from './conditionIcons'
+import type { InputOrigin } from './conditionInput'
 import type { ProfileField } from './conditionsModel'
 import styles from './ConditionDoneSummary.module.css'
 
 /** 입력 완료 화면: 단계별 작은 표. 나중에 채울 항목은 같은 자리에 빨간 "미입력". */
-export function ConditionDoneSummary({ draft, today, onEdit }: { readonly draft: ConditionDraft; readonly today: string; readonly onEdit: (step: StepNumber) => void }) {
+export function ConditionDoneSummary({ origin, draft, today, onEdit }: { readonly origin: InputOrigin; readonly draft: ConditionDraft; readonly today: string; readonly onEdit: (step: StepNumber) => void }) {
   const missing = new Set(missingFields(draft))
   const total = applicableFields(draft).length
   const filled = total - missing.size
@@ -16,7 +17,7 @@ export function ConditionDoneSummary({ draft, today, onEdit }: { readonly draft:
     <div className={styles.hero}>
       <span className={styles.big}><BigCheckIcon size={30} /></span>
       <h3>입력을 마쳤어요</h3>
-      <p>이제 이 공고와 비교할 준비가 됐어요.</p>
+      <p>이제 {origin === 'detail' ? '이 공고와' : '공고와'} 비교할 준비가 됐어요.</p>
     </div>
     <div className={styles.meter}>
       <p><span>입력한 항목 <b>{filled}</b> / {total}</span>{missing.size > 0 && <span className={styles.later}>미입력 {missing.size}개는 나중에 채울 수 있어요</span>}</p>
