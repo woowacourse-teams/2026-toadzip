@@ -391,7 +391,7 @@ export function SearchGroup({
                   </span>
                 )}
                 <strong>{item.type === 'ANNOUNCEMENT' ? readableAnnouncementTitle(item.title) : item.type === 'REGION' ? shortRegionName(item.title) : item.title}</strong>
-                {item.subtitle && item.type !== 'REGION' && <span>{item.type === 'COMPLEX' ? shortRegionName(item.subtitle) : item.type === 'ANNOUNCEMENT' ? [announcement?.regionLabel, announcement?.rentalTypeLabel, agencyLabel(null, item.subtitle)].filter(Boolean).join(' · ') : item.subtitle}</span>}
+                {item.subtitle && item.type !== 'REGION' && <span>{item.type === 'COMPLEX' || item.type === 'SUBWAY_STATION' ? shortRegionName(item.subtitle) : item.type === 'ANNOUNCEMENT' ? [announcement?.regionLabel, announcement?.rentalTypeLabel, agencyLabel(null, item.subtitle)].filter(Boolean).join(' · ') : item.subtitle}</span>}
                 {announcement ? <span className={styles.period}>접수기간 <b>{announcement.applicationPeriod ?? '공고문에서 확인'}</b></span>
                   : item.publishedAt && <time dateTime={item.publishedAt}>{yearPrefix(item.publishedAt)}{momentLabel(item.publishedAt)} 공고</time>}
                 {unavailable && <span>위치 정보 준비 중</span>}

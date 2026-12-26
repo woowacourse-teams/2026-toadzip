@@ -28,8 +28,8 @@ describe('IntegratedSearch', () => {
       if (url.pathname === '/api/v1/locations/search' && url.searchParams.get('type') === 'SUBWAY_STATION') {
         return new Response(JSON.stringify({ data: {
           items: Array.from({ length: 5 }, (_, index) => ({
-            type: 'SUBWAY_STATION', id: `naver-subway:${index}`, title: `서울역 ${index + 1}`,
-            subtitle: '지하철역 · 서울 중구', latitude: 37.5547, longitude: 126.9707,
+            type: 'SUBWAY_STATION', id: `I1104-${index}`, title: `서울역 ${index + 1}`,
+            subtitle: '서울특별시 중구 · 1호선', latitude: 37.5547, longitude: 126.9707,
           })), page: 0, size: 5, hasNext: false, totalCount: 5,
         } }))
       }
@@ -71,11 +71,11 @@ describe('IntegratedSearch', () => {
   })
 
   it('지하철역의 이름과 주소를 표시하고 선택한 지하철역을 전달한다', async () => {
-    const station = { ...item('SUBWAY_STATION', '123', '서울역'), subtitle: '지하철역 · 서울 중구' }
+    const station = { ...item('SUBWAY_STATION', '123', '서울역'), subtitle: '서울특별시 중구 · 1호선, 4호선' }
     const onSelect = vi.fn()
     render(<IntegratedSearch repository={repositoryWith({ ...response([], [], []), subwayStations: [station] })} onSelect={onSelect} />)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '서울역' } })
-    fireEvent.click(await screen.findByRole('button', { name: /서울역.*지하철역.*서울 중구/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /서울역.*서울 중구 · 1호선, 4호선/ }))
 
     expect(onSelect).toHaveBeenCalledWith(station)
     expect(screen.getByRole('searchbox')).toHaveValue('')
