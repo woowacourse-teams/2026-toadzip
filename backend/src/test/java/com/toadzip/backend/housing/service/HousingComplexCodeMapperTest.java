@@ -128,7 +128,7 @@ class HousingComplexCodeMapperTest {
 
     @Test
     void 모르는_저장값은_다른_코드로_대신하지_않고_서버_상태_오류로_알린다() {
-        assertThatThrownBy(() -> mapper.toRentalType("매입임대"))
+        assertThatThrownBy(() -> mapper.toRentalType("전세임대"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("지원하지 않는 공급유형 저장값이다.");
         assertThatThrownBy(() -> mapper.toAgency("인천도시공사"))
