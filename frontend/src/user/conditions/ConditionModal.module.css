@@ -49,6 +49,7 @@
     height: 100dvh;
     max-height: none;
     margin: 0;
+    padding: var(--covered-top, 0) 0 var(--covered-bottom, 0);
     border-radius: 0;
   }
 

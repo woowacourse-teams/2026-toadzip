@@ -65,7 +65,10 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 22px 24px 32px;
+  --side: 24px;
+  padding: 22px var(--side) 32px;
+  /* 아래 끝에 붙는 버튼과, 칸 바로 아래에서 값을 읽어 주는 두 줄까지 보이게 한다. */
+  scroll-padding-bottom: 134px;
   background:
     linear-gradient(transparent, var(--ds-color-surface) 60%) bottom / 100% 32px no-repeat local,
     linear-gradient(transparent, rgb(0 0 0 / 10%)) bottom / 100% 12px no-repeat scroll;
@@ -82,9 +85,29 @@
   word-break: keep-all;
 }
 
+/* 답 바로 아래에 두되, 휴대폰 자판이 올라와 자리가 모자라면 보이는 자리의 아래 끝에 붙인다. */
+.actions {
+  position: sticky;
+  /* 본문 아래 여백까지 내려 붙인다. */
+  bottom: -32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 calc(-1 * var(--side));
+  padding: 12px var(--side);
+  background: linear-gradient(transparent, var(--ds-color-surface) 12px);
+}
+
 .next {
-  width: 100%;
-  margin-top: 12px;
+  flex: 1;
+}
+
+.actions .later {
+  margin: 0;
+}
+
+.actions .later:only-child {
+  margin: 0 auto;
 }
 
 .later {
@@ -223,7 +246,8 @@
   }
 
   .body {
-    padding: 20px 20px 32px;
+    --side: 20px;
+    padding-top: 20px;
   }
 
   .foot {

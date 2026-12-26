@@ -45,16 +45,22 @@ export function saveLoginHandoff(handoff: LoginHandoff, now = new Date()) {
   write(sessionStorage, HANDOFF_KEY, { ...handoff, expiresAt: now.getTime() + HANDOFF_AGE })
 }
 
-export function takeLoginHandoff(now = new Date()): LoginHandoff | null {
+function readLoginHandoff(now: Date): LoginHandoff | null {
   const value = readJson(sessionStorage, HANDOFF_KEY) as Partial<LoginHandoff & { expiresAt: number }> | null
-  remove(sessionStorage, HANDOFF_KEY)
   if (!value || typeof value !== 'object' || typeof value.expiresAt !== 'number' || value.expiresAt <= now.getTime()) return null
   if (!isDraft(value.draft) || !['detail', 'list', 'mypage'].includes(value.origin as string)) return null
   return { draft: value.draft, origin: value.origin as InputOrigin, announcementId: typeof value.announcementId === 'string' ? value.announcementId : null }
 }
 
-export function hasLoginHandoff(): boolean {
-  return readJson(sessionStorage, HANDOFF_KEY) !== null
+export function takeLoginHandoff(now = new Date()): LoginHandoff | null {
+  const handoff = readLoginHandoff(now)
+  remove(sessionStorage, HANDOFF_KEY)
+  return handoff
+}
+
+/** 로그인하면 이어서 저장할 입력이 있는지. 기한이 지난 입력은 저장하지 않으므로 없는 것으로 본다. */
+export function hasLoginHandoff(now = new Date()): boolean {
+  return readLoginHandoff(now) !== null
 }
 
 export function saveMemberDraft(userId: string, saved: MemberDraft, now = new Date()) {

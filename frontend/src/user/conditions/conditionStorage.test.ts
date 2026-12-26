@@ -6,6 +6,7 @@ import {
   markNudgeShown,
   nudgeShownThisVisit,
   nudgeSnoozed,
+  hasLoginHandoff,
   saveLoginHandoff,
   saveMemberDraft,
   snoozeNudge,
@@ -26,6 +27,8 @@ describe('login handoff', () => {
 
   it('ignores an expired or malformed login handoff', () => {
     saveLoginHandoff({ draft, origin: 'list', announcementId: null }, at('2026-11-06T00:00:00Z'))
+    expect(hasLoginHandoff(at('2026-11-06T00:29:00Z'))).toBe(true)
+    expect(hasLoginHandoff(at('2026-11-06T00:31:00Z'))).toBe(false)
     expect(takeLoginHandoff(at('2026-11-06T00:31:00Z'))).toBeNull()
     sessionStorage.setItem('toadzip:condition-handoff', '{"draft":{"answers":3},"origin":"detail","expiresAt":9999999999999}')
     expect(takeLoginHandoff()).toBeNull()

@@ -451,6 +451,18 @@ describe('ConditionInputDialog partial mode', () => {
     expect(screen.getByRole('textbox', { name: '년' })).toHaveValue('2')
   })
 
+  it('saves with Enter like the full dialog', () => {
+    const handlers = renderDialog({ request: { mode: 'partial', fields: ['HOUSEHOLD_MONTHLY_INCOME'], origin: 'mypage' }, initialDraft: filled, member: true })
+    const input = screen.getByRole<HTMLInputElement>('textbox')
+    fireEvent.change(input, { target: { value: '' } })
+    // Enter는 칸이 든 form을 기본 버튼으로 제출한다. jsdom은 이 동작을 흉내 내지 않아 제출을 직접 부른다.
+    input.form?.requestSubmit()
+    expect(handlers.onSubmit).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: '350' } })
+    input.form?.requestSubmit()
+    expect(toProfile(handlers.onSubmit.mock.calls[0][0]).facts.HOUSEHOLD_MONTHLY_INCOME).toEqual(known(3_500_000))
+  })
+
   it.each<[string, ProfileField, () => void, string]>([
     ['the region is only half chosen', 'RESIDENCE_REGION', () => { press('서울, 시·도 다시 고르기'); press('부산') }, '시·군·구까지 골라 주세요.'],
     ['the birth date is cleared', 'BIRTH_DATE', () => fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } }), '날짜를 여덟 자리로 입력해 주세요.'],

@@ -60,6 +60,13 @@ export function ConditionInputDialog(props: ConditionInputDialogProps) {
   return props.request.mode === 'partial' ? <PartialDialog {...props} fields={props.request.fields} /> : <FullDialog {...props} />
 }
 
+/** 답할 칸으로, 고르는 질문이면 제목으로 초점을 옮긴다. 자판이 올라와 있어 칸이 버튼에 가리면 보이는 자리까지 올린다. */
+function focusAnswer(body: HTMLElement | null, heading: HTMLElement | null) {
+  const input = body?.querySelector<HTMLElement>('[data-first-input]')
+  ;(input ?? heading)?.focus({ preventScroll: true })
+  input?.scrollIntoView?.({ block: 'nearest' })
+}
+
 function FullDialog({ initialDraft, editing, member, today, saving, error = null, request, onDraftChange, onSubmit, onLogin, onClose }: ConditionInputDialogProps) {
   const titleId = useId()
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -92,12 +99,12 @@ function FullDialog({ initialDraft, editing, member, today, saving, error = null
       return
     }
     if (bodyRef.current) bodyRef.current.scrollTop = 0
-    ;(bodyRef.current?.querySelector<HTMLElement>('[data-first-input]') ?? headingRef.current)?.focus({ preventScroll: true })
+    focusAnswer(bodyRef.current, headingRef.current)
   }, [view])
 
   // 확인 창이 닫히며 초점을 닫기 버튼에 돌려준 뒤, 답할 자리로 옮긴다.
   useEffect(() => {
-    if (refused) (bodyRef.current?.querySelector<HTMLElement>('[data-first-input]') ?? headingRef.current)?.focus({ preventScroll: true })
+    if (refused) focusAnswer(bodyRef.current, headingRef.current)
   }, [refused])
 
   const order = questionOrder(draft, today)
@@ -122,13 +129,12 @@ function FullDialog({ initialDraft, editing, member, today, saving, error = null
   }
   const openFromSummary = (question: Question) => { openedRow.current = question; go(question); setBefore(draft) }
   const problemOf = (question: Question, answered: ConditionDraft) => (isAnswered(question, answered) ? carValueProblem(question, answered) : problem ?? missingMessage(question))
-  const focusInput = () => bodyRef.current?.querySelector<HTMLElement>('[data-first-input]')?.focus({ preventScroll: true })
   const finish = (question: Question, answered: ConditionDraft) => {
     const next = settle(answered, question)
     const message = problemOf(question, next)
     if (message === null) { go(nextView(question, next, before, today), next); return }
     setProblem(message)
-    focusInput()
+    focusAnswer(bodyRef.current, headingRef.current)
   }
   /** 닫으려다 저장하기를 골랐을 때. 아직 답할 것이 있으면 저장하지 않고 그 질문을 보인다. */
   const saveEdits = () => {
@@ -210,11 +216,14 @@ function QuestionForm({ question, draft, today, problem, nextLabel, headingRef, 
   // 이미 답이 적힌 질문을 다시 열었으면 숨긴다. '지금은 안 고칠래요'로 알고 누르면 답이 지워진다.
   const [answeredBefore] = useState(() => isFilled(question, shown))
   const skippable = isSkippable(question, draft) && !(answeredBefore && isFilled(question, shown))
+  const answerable = typed || isAnswered(question, shown)
   const submit = (event: FormEvent) => { event.preventDefault(); onFinish(draft) }
   return <form noValidate onSubmit={submit}>
     <ConditionQuestion question={question} draft={draft} error={problem} today={today} titleRef={headingRef} fresh onChange={onChange} onPick={onFinish} onError={onProblem}>
-      {(typed || isAnswered(question, shown)) && <Button type="submit" size="lg" className={styles.next}>{nextLabel}</Button>}
-      {skippable && <button type="button" className={styles.later} onClick={onSkip}>나중에 입력할게요</button>}
+      {(answerable || skippable) && <div className={styles.actions}>
+        {skippable && <button type="button" className={styles.later} onClick={onSkip}>나중에 입력할게요</button>}
+        {answerable && <Button type="submit" size="lg" className={styles.next}>{nextLabel}</Button>}
+      </div>}
     </ConditionQuestion>
   </form>
 }
