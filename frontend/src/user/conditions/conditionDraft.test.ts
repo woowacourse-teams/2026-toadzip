@@ -1,20 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import {
   LATER,
-  applicableFields,
   emptyDraft,
+  firstQuestions,
   fromProfile,
   isAnswered,
+  laterQuestions,
+  livesAlone,
   missingFields,
+  questionOf,
+  questionOrder,
   setAnswer,
-  stepComplete,
   toProfile,
   todayInSeoul,
   validateDate,
-  visibleItems,
   type ConditionDraft,
 } from './conditionDraft'
+import { QUESTION_RANGE } from './conditionQuestions'
 
+const TODAY = '2026-11-06'
 const base: ConditionDraft = {
   ...emptyDraft(),
   answers: {
@@ -34,28 +38,56 @@ const base: ConditionDraft = {
   },
   familyDetails: 'SKIPPED',
 }
+const couple = setAnswer(base, 'FAMILY_TYPE', 'COUPLE_OR_ENGAGED')
 
-describe('visibleItems', () => {
-  it('shows the parents income only for a separated student with no income', () => {
-    expect(visibleItems(3, base)).not.toContain('PARENTS_MONTHLY_INCOME')
-    const student = { ...base, answers: { ...base.answers, IS_UNIVERSITY_STUDENT: true, APPLICANT_MONTHLY_INCOME: 0 } }
-    expect(visibleItems(3, student)).toEqual(['FAMILY_TYPE', 'IS_HOUSEHOLD_SEPARATED', 'PARENTS_MONTHLY_INCOME', 'REGISTERED_FAMILY_COUNT', 'HOUSEHOLD_MONTHLY_INCOME', 'FAMILY_GATE'])
+describe('first questions', () => {
+  it('asks an unmarried applicant only what most announcements compare', () => {
+    expect(firstQuestions(base, TODAY)).toEqual({
+      1: ['BIRTH_DATE', 'RESIDENCE_REGION', 'IS_UNIVERSITY_STUDENT'],
+      2: ['FAMILY_TYPE', 'REGISTERED_FAMILY_COUNT'],
+      3: ['FAMILY_OWNS_HOUSE', 'FAMILY_OWNS_CAR', 'HOUSEHOLD_MONTHLY_INCOME', 'FAMILY_TOTAL_ASSETS'],
+    })
   })
 
-  it('asks the car value only when the applicant owns a car', () => {
-    expect(visibleItems(2, base)).toEqual(['APPLICANT_OWNS_HOUSE', 'APPLICANT_OWNS_CAR', 'APPLICANT_ASSETS', 'APPLICANT_MONTHLY_INCOME'])
-    const withCar = setAnswer(base, 'APPLICANT_OWNS_CAR', true)
-    expect(visibleItems(2, withCar)).toContain('APPLICANT_CAR_VALUE')
+  it('adds the marriage, children and second income of a couple', () => {
+    expect(firstQuestions(couple, TODAY)[2]).toEqual(['FAMILY_TYPE', 'MARRIAGE_EVENT', 'CHILDREN_COUNT_INCLUDING_FETUS', 'REGISTERED_FAMILY_COUNT'])
+    expect(firstQuestions(couple, TODAY)[3]).toContain('IS_DUAL_INCOME')
+    expect(firstQuestions(setAnswer(couple, 'HAS_CHILDREN_OR_PREGNANCY', true), TODAY)[2]).toContain('YOUNGEST_CHILD')
+    expect(firstQuestions(setAnswer(base, 'FAMILY_TYPE', 'SINGLE_PARENT'), TODAY)[2]).toEqual(['FAMILY_TYPE', 'CHILDREN_COUNT_INCLUDING_FETUS', 'YOUNGEST_CHILD', 'REGISTERED_FAMILY_COUNT'])
   })
 
-  it('branches the family step by family type and family details', () => {
-    const couple = setAnswer(base, 'FAMILY_TYPE', 'COUPLE_OR_ENGAGED')
-    expect(visibleItems(3, couple)).toEqual(['FAMILY_TYPE', 'REGISTERED_FAMILY_COUNT', 'MARRIAGE_EVENT', 'HAS_CHILDREN_OR_PREGNANCY', 'IS_DUAL_INCOME', 'HOUSEHOLD_MONTHLY_INCOME', 'FAMILY_GATE'])
-    const withChild = setAnswer(couple, 'HAS_CHILDREN_OR_PREGNANCY', true)
-    expect(visibleItems(3, withChild)).toContain('YOUNGEST_CHILD')
-    const provided = { ...withChild, familyDetails: 'PROVIDED' as const }
-    expect(visibleItems(3, provided).slice(-3)).toEqual(['FAMILY_OWNS_HOUSE', 'FAMILY_OWNS_CAR', 'FAMILY_TOTAL_ASSETS'])
-    expect(visibleItems(3, setAnswer(base, 'FAMILY_TYPE', 'SINGLE_PARENT'))).toEqual(['FAMILY_TYPE', 'REGISTERED_FAMILY_COUNT', 'CHILDREN_COUNT_INCLUDING_FETUS', 'YOUNGEST_CHILD', 'HOUSEHOLD_MONTHLY_INCOME', 'FAMILY_GATE'])
+  it('leaves marriage and children for later when a couple is 65 or older', () => {
+    const senior = setAnswer(couple, 'BIRTH_DATE', '1961-11-06')
+    expect(firstQuestions(senior, TODAY)[2]).toEqual(['FAMILY_TYPE', 'REGISTERED_FAMILY_COUNT'])
+    expect(laterQuestions(senior, TODAY)).toEqual(expect.arrayContaining(['MARRIAGE_EVENT', 'CHILDREN_COUNT_INCLUDING_FETUS']))
+    expect(firstQuestions(setAnswer(couple, 'BIRTH_DATE', '1961-11-07'), TODAY)[2]).toContain('MARRIAGE_EVENT')
+  })
+
+  it('asks the car value only when the family owns a car', () => {
+    expect(questionOrder(base, TODAY)).not.toContain('FAMILY_CAR_VALUE')
+    expect(questionOrder(setAnswer(base, 'FAMILY_OWNS_CAR', true), TODAY)).toContain('FAMILY_CAR_VALUE')
+  })
+
+  it('announces the real range of question counts', () => {
+    const longest = setAnswer(setAnswer(couple, 'HAS_CHILDREN_OR_PREGNANCY', true), 'FAMILY_OWNS_CAR', true)
+    expect([questionOrder(base, TODAY).length, questionOrder(longest, TODAY).length]).toEqual([QUESTION_RANGE.min, QUESTION_RANGE.max])
+  })
+})
+
+describe('later questions', () => {
+  it('keeps the applicant amounts for later unless the applicant lives alone', () => {
+    expect(livesAlone(base)).toBe(true)
+    expect(questionOf('APPLICANT_ASSETS', base)).toBe('FAMILY_TOTAL_ASSETS')
+    expect(laterQuestions(base, TODAY)).toEqual(['CURRENT_REGION_RESIDENCE_MONTHS', 'CURRENT_LEASE_END_DATE', 'IS_HOUSEHOLD_SEPARATED'])
+    const withParents = setAnswer(base, 'REGISTERED_FAMILY_COUNT', 3)
+    expect(questionOf('APPLICANT_ASSETS', withParents)).toBe('APPLICANT_ASSETS')
+    expect(laterQuestions(withParents, TODAY)).toEqual(['CURRENT_REGION_RESIDENCE_MONTHS', 'CURRENT_LEASE_END_DATE', 'APPLICANT_ASSETS', 'APPLICANT_MONTHLY_INCOME', 'IS_HOUSEHOLD_SEPARATED'])
+  })
+
+  it('offers the parents income only for a separated student with no income', () => {
+    expect(laterQuestions(base, TODAY)).not.toContain('PARENTS_MONTHLY_INCOME')
+    const student = setAnswer(setAnswer(base, 'IS_UNIVERSITY_STUDENT', true), 'APPLICANT_MONTHLY_INCOME', 0)
+    expect(laterQuestions(student, TODAY)).toContain('PARENTS_MONTHLY_INCOME')
   })
 })
 
@@ -76,12 +108,8 @@ describe('answers', () => {
   })
 
   it('counts later answers as answered and a date event without a date as unanswered', () => {
-    expect(isAnswered('APPLICANT_ASSETS', setAnswer(base, 'APPLICANT_ASSETS', LATER))).toBe(true)
-    const couple = setAnswer(base, 'FAMILY_TYPE', 'COUPLE_OR_ENGAGED')
+    expect(isAnswered('CURRENT_LEASE_END_DATE', setAnswer(base, 'CURRENT_LEASE_END_DATE', LATER))).toBe(true)
     expect(isAnswered('MARRIAGE_EVENT', setAnswer(couple, 'MARRIAGE_EVENT', { kind: 'PLANNED', date: '' }))).toBe(false)
-    expect(isAnswered('FAMILY_GATE', base)).toBe(true)
-    expect(stepComplete(1, base)).toBe(true)
-    expect(stepComplete(3, { ...base, familyDetails: null })).toBe(false)
   })
 })
 
@@ -99,7 +127,7 @@ describe('toProfile', () => {
 
   it('does not turn UNKNOWN family type into a couple flow', () => {
     const draft = fromProfile({ familyDetailsState: 'NOT_STARTED', facts: { FAMILY_TYPE: { state: 'UNKNOWN' } } })
-    expect(visibleItems(3, draft)).not.toContain('MARRIAGE_EVENT')
+    expect(questionOrder(draft, TODAY)).not.toContain('MARRIAGE_EVENT')
     expect(isAnswered('FAMILY_TYPE', draft)).toBe(false)
   })
 
@@ -108,6 +136,7 @@ describe('toProfile', () => {
     expect(toProfile(updated).facts.CURRENT_REGION_RESIDENCE_MONTHS?.state).not.toBe('PROVIDED')
     expect(setAnswer(base, 'RESIDENCE_REGION', '11140').answers.CURRENT_REGION_RESIDENCE_MONTHS).toBe(24)
   })
+
   it('keeps unconfirmed counts missing when an unrelated amount changes', () => {
     const loaded = fromProfile({ familyDetailsState: 'NOT_STARTED', facts: {
       FAMILY_TYPE: { state: 'PROVIDED', value: 'COUPLE_OR_ENGAGED' },
@@ -134,15 +163,15 @@ describe('toProfile', () => {
   })
 
   it('drops answers of inactive branches from the saved profile', () => {
-    const couple = setAnswer(setAnswer(base, 'FAMILY_TYPE', 'COUPLE_OR_ENGAGED'), 'MARRIAGE_EVENT', { kind: 'REGISTERED', date: '2025-04-01' })
-    const switchedToUnmarried = setAnswer(couple, 'FAMILY_TYPE', 'UNMARRIED')
+    const married = setAnswer(couple, 'MARRIAGE_EVENT', { kind: 'REGISTERED', date: '2025-04-01' })
+    const switchedToUnmarried = setAnswer(married, 'FAMILY_TYPE', 'UNMARRIED')
     expect(switchedToUnmarried.answers.MARRIAGE_EVENT).toBeDefined()
     expect(toProfile(switchedToUnmarried).facts.MARRIAGE_EVENT).toBeUndefined()
   })
 
   it('stores NOT_APPLICABLE for car value without a car and for children fields without children', () => {
-    const couple = setAnswer(setAnswer(base, 'FAMILY_TYPE', 'COUPLE_OR_ENGAGED'), 'HAS_CHILDREN_OR_PREGNANCY', false)
-    const facts = toProfile({ ...couple, familyDetails: 'PROVIDED', answers: { ...couple.answers, FAMILY_OWNS_CAR: false } }).facts
+    const childless = setAnswer(couple, 'HAS_CHILDREN_OR_PREGNANCY', false)
+    const facts = toProfile({ ...childless, familyDetails: 'PROVIDED', answers: { ...childless.answers, FAMILY_OWNS_CAR: false } }).facts
     expect(facts.APPLICANT_CAR_VALUE).toEqual({ state: 'NOT_APPLICABLE' })
     expect(facts.FAMILY_CAR_VALUE).toEqual({ state: 'NOT_APPLICABLE' })
     expect(facts.CHILDREN_COUNT_INCLUDING_FETUS).toEqual({ state: 'NOT_APPLICABLE' })
@@ -154,35 +183,37 @@ describe('toProfile', () => {
   })
 
   it('stores later answers as UNKNOWN and omits family facts when family details are skipped', () => {
-    const profile = toProfile({ ...setAnswer(base, 'APPLICANT_ASSETS', LATER), answers: { ...setAnswer(base, 'APPLICANT_ASSETS', LATER).answers, FAMILY_OWNS_HOUSE: false } })
+    const later = setAnswer(base, 'APPLICANT_ASSETS', LATER)
+    const profile = toProfile({ ...later, answers: { ...later.answers, FAMILY_OWNS_HOUSE: false } })
     expect(profile.facts.APPLICANT_ASSETS).toEqual({ state: 'UNKNOWN' })
     expect(profile.facts.FAMILY_OWNS_HOUSE).toBeUndefined()
     expect(profile.familyDetailsState).toBe('SKIPPED')
   })
 
-  it('round-trips a stored profile', () => {
-    const draft = setAnswer(base, 'APPLICANT_ASSETS', LATER)
-    const back = fromProfile(toProfile(draft))
-    expect(back.answers).toEqual({ ...draft.answers, APPLICANT_CAR_VALUE: 'NOT_APPLICABLE' })
+  it('round-trips a stored profile and asks the car value again once a car appears', () => {
+    const back = fromProfile(toProfile(setAnswer(base, 'APPLICANT_ASSETS', LATER)))
+    expect(back.answers).toEqual({ ...base.answers, APPLICANT_ASSETS: LATER })
     expect(back.familyDetails).toBe('SKIPPED')
     expect(back.provinceCode).toBe('11')
+    const childless = fromProfile(toProfile(setAnswer(couple, 'HAS_CHILDREN_OR_PREGNANCY', false)))
+    expect(isAnswered('YOUNGEST_CHILD', setAnswer(childless, 'HAS_CHILDREN_OR_PREGNANCY', true))).toBe(false)
   })
 })
 
 describe('missingFields', () => {
-  it('counts skipped family fields and later answers as missing', () => {
-    const draft = setAnswer(base, 'APPLICANT_ASSETS', LATER)
-    expect(missingFields(draft)).toEqual(['APPLICANT_ASSETS', 'HOUSEHOLD_MONTHLY_INCOME', 'FAMILY_OWNS_HOUSE', 'FAMILY_OWNS_CAR', 'FAMILY_TOTAL_ASSETS'])
-    expect(applicableFields(draft)).toHaveLength(17)
+  it('counts first questions without a value and leaves out what only some announcements need', () => {
+    const { CURRENT_LEASE_END_DATE: _, ...answers } = base.answers
+    expect(missingFields({ ...base, answers }, TODAY)).toEqual(['FAMILY_OWNS_HOUSE', 'FAMILY_OWNS_CAR', 'HOUSEHOLD_MONTHLY_INCOME', 'FAMILY_TOTAL_ASSETS'])
+    expect(missingFields(setAnswer(base, 'RESIDENCE_REGION', undefined), TODAY)).toContain('RESIDENCE_REGION')
   })
 })
 
 describe('validateDate', () => {
   it('rejects a future actual date and an applicant younger than 19', () => {
-    expect(validateDate('BIRTH_DATE', '2010-01-01', null, '2026-11-06')).toBe('만 19세 이상부터 이용할 수 있어요.')
-    expect(validateDate('BIRTH_DATE', '2026-02-30', null, '2026-11-06')).toBe('올바른 날짜를 입력해 주세요.')
-    expect(validateDate('MARRIAGE_EVENT', '2027-03-01', 'REGISTERED', '2026-11-06')).toBe('미래 날짜는 입력할 수 없어요.')
-    expect(validateDate('MARRIAGE_EVENT', '2027-03-01', 'PLANNED', '2026-11-06')).toBeNull()
+    expect(validateDate('BIRTH_DATE', '2010-01-01', null, TODAY)).toBe('만 19세 이상부터 이용할 수 있어요.')
+    expect(validateDate('BIRTH_DATE', '2026-02-30', null, TODAY)).toBe('올바른 날짜를 입력해 주세요.')
+    expect(validateDate('MARRIAGE_EVENT', '2027-03-01', 'REGISTERED', TODAY)).toBe('미래 날짜는 입력할 수 없어요.')
+    expect(validateDate('MARRIAGE_EVENT', '2027-03-01', 'PLANNED', TODAY)).toBeNull()
   })
 
   it('reads today in Seoul time', () => {

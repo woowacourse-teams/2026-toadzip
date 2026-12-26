@@ -1,0 +1,289 @@
+.question + .question {
+  margin-top: 36px;
+}
+
+.title {
+  margin: 0;
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-heading);
+  font-weight: var(--ds-weight-strong);
+  letter-spacing: -0.02em;
+  line-height: 1.4;
+  outline: none;
+  word-break: keep-all;
+}
+
+.help {
+  margin: 6px 0 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-body);
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.control {
+  margin-top: 20px;
+}
+
+.error {
+  margin: 8px 0 0;
+  color: var(--ds-color-error-text);
+  font-size: var(--ds-text-body);
+  font-weight: 600;
+}
+
+.note {
+  margin: 12px 0 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.fresh {
+  animation: appear 0.2s ease-out both;
+}
+
+@keyframes appear {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+.list,
+.grid,
+.pair {
+  display: grid;
+  gap: 8px;
+}
+
+.grid {
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+}
+
+.pair {
+  grid-template-columns: 1fr 1fr;
+}
+
+.pair + .input,
+.pair + .money {
+  margin-top: 8px;
+}
+
+.option {
+  display: flex;
+  min-width: 0;
+  min-height: 52px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border: 1px solid var(--ds-color-border-base);
+  border-radius: 12px;
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  font: inherit;
+  font-size: var(--ds-text-section);
+  font-weight: 500;
+  line-height: 1.4;
+  word-break: keep-all;
+  cursor: pointer;
+}
+
+.grid .option,
+.pair .option {
+  font-size: var(--ds-text-control-lg);
+}
+
+.pair .option,
+.region .option {
+  min-height: 44px;
+}
+
+.list .option {
+  min-height: 60px;
+  align-items: flex-start;
+  padding: 10px 16px;
+  text-align: left;
+}
+
+.option small {
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  font-weight: 400;
+}
+
+/* 고르면 같은 자리에 다음 질문의 답이 오므로, 가리킨 답이 고른 답처럼 보이지 않게 면만 옅게 바꾼다. */
+@media (hover: hover) {
+  .option:hover:not([aria-pressed='true']),
+  .shortcut:hover:not([aria-pressed='true']) {
+    background: var(--ds-color-control-hover);
+  }
+}
+
+.option[aria-pressed='true'],
+.shortcut[aria-pressed='true'] {
+  border-color: var(--ds-color-text);
+  background: var(--ds-color-selected);
+  box-shadow: inset 0 0 0 1px var(--ds-color-text);
+}
+
+.question[data-error] .option:not([aria-pressed='true']),
+.question[data-error] .input {
+  border-color: var(--ds-color-deadline);
+}
+
+.option:focus-visible,
+.shortcut:focus-visible,
+.province:focus-visible,
+.stepper button:focus-visible {
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: 2px;
+}
+
+.input {
+  width: 100%;
+  height: 52px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid var(--ds-color-border-base);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  font: inherit;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.input::placeholder {
+  color: var(--ds-color-muted);
+}
+
+.input:focus {
+  border-color: var(--ds-color-action);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-color-brand) 22%, transparent);
+}
+
+.money {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.money .input {
+  padding-right: 56px;
+}
+
+.unit {
+  position: absolute;
+  right: 14px;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-control-lg);
+  pointer-events: none;
+}
+
+/* 값을 읽어 주는 줄은 비어 있을 때도 자리를 잡아 아래 버튼이 움직이지 않게 한다. */
+.reading {
+  min-height: 1.5em;
+  margin: 6px 0 0;
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-body);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* 휴대폰 자판이 '다음'을 가리지 않도록 읽어 주는 줄과 '없어요'를 한 줄에 둔다. */
+.under {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shortcut {
+  flex: 0 0 auto;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--ds-color-border-base);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  font: inherit;
+  font-size: var(--ds-text-body);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 56px;
+  align-items: center;
+  margin-top: 8px;
+  overflow: hidden;
+  border: 1px solid var(--ds-color-border-base);
+  border-radius: var(--ds-radius-control);
+}
+
+.stepper output {
+  font-size: var(--ds-text-section);
+  font-weight: var(--ds-weight-strong);
+  text-align: center;
+}
+
+.stepper button {
+  height: 50px;
+  border: 0;
+  background: var(--ds-color-surface-subtle);
+  color: var(--ds-color-text);
+  font: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.stepper button:hover:not(:disabled) {
+  background: var(--ds-color-control-hover);
+}
+
+.stepper button:disabled {
+  color: var(--ds-color-border-base);
+  cursor: not-allowed;
+}
+
+.region {
+  outline: none;
+}
+
+.province {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ds-color-text);
+  font: inherit;
+  font-size: var(--ds-text-section);
+  cursor: pointer;
+}
+
+.province span {
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-body);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fresh { animation: none; }
+}
+
+@media (forced-colors: active) {
+  .option[aria-pressed='true'],
+  .shortcut[aria-pressed='true'] {
+    border: 2px solid Highlight;
+  }
+}

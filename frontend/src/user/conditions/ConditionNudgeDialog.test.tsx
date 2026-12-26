@@ -9,7 +9,7 @@ describe('ConditionNudgeDialog', () => {
     render(<ConditionNudgeDialog variant="detail" draftExists={false} onStart={onStart} onLater={onLater} />)
     const dialog = screen.getByRole('dialog', { name: '이 공고, 나도 신청할 수 있을까?' })
     expect(within(dialog).getByText('결과는 이렇게 보여요')).toBeInTheDocument()
-    expect(within(dialog).getAllByRole('listitem', { hidden: true }).map((item) => item.textContent)).toEqual(['청년지원 가능', '신혼부부입력 필요', '고령자미충족'])
+    expect(within(dialog).getAllByRole('listitem', { hidden: true }).map((item) => item.textContent)).toEqual(['청년지원 가능', '신혼부부입력 필요', '고령자맞지 않음'])
     fireEvent.click(within(dialog).getByRole('button', { name: '지금 입력해 보기' }))
     expect(onStart).toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole('button', { name: '다음에 할게요' }))

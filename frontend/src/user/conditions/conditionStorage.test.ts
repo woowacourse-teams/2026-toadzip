@@ -36,14 +36,14 @@ describe('login handoff', () => {
 
 describe('member draft', () => {
   it('keeps a member first draft for 7 days per user', () => {
-    saveMemberDraft('7', { draft, step: 2, maxStep: 2 }, at('2026-11-06T00:00:00Z'))
-    expect(loadMemberDraft('7', at('2026-11-12T23:00:00Z'))).toEqual({ draft, step: 2, maxStep: 2 })
+    saveMemberDraft('7', { draft, step: 2 }, at('2026-11-06T00:00:00Z'))
+    expect(loadMemberDraft('7', at('2026-11-12T23:00:00Z'))).toEqual({ draft, step: 2 })
     expect(loadMemberDraft('8', at('2026-11-07T00:00:00Z'))).toBeNull()
     expect(loadMemberDraft('7', at('2026-11-13T01:00:00Z'))).toBeNull()
   })
 
   it('clears the member draft', () => {
-    saveMemberDraft('7', { draft, step: 1, maxStep: 1 })
+    saveMemberDraft('7', { draft, step: 1 })
     clearMemberDraft('7')
     expect(loadMemberDraft('7')).toBeNull()
   })

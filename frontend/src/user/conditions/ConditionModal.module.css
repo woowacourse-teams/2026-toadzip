@@ -23,8 +23,8 @@
 }
 
 .full {
-  width: 640px;
-  height: min(740px, calc(100dvh - 48px));
+  width: 520px;
+  height: min(660px, calc(100dvh - 48px));
 }
 
 .sheet {

@@ -52,7 +52,6 @@ interface OpenInput {
   readonly announcementId: string | null
   readonly initialDraft: ConditionDraft
   readonly editing: boolean
-  readonly initialMaxStep: number
 }
 
 interface SaveMeta {
@@ -282,37 +281,26 @@ export function ConditionsProvider({ children, createRepository = defaultReposit
   const openInput = useCallback((request: InputRequest, options: OpenInputOptions = {}) => {
     setNudge(null)
     setSaveError(null)
-    let initialDraft = emptyDraft()
-    let editing = false
-    let maxStep = request.mode === 'full' && request.step === 4 ? 4 : 1
-    let next = request
-    if (hasProfile && stored) {
-      initialDraft = fromProfile(stored.profile)
-      editing = request.mode === 'full'
-      maxStep = 4
-    } else if (sessionMode === 'member' && memberDraft && request.mode === 'full') {
-      initialDraft = memberDraft.draft
-      const step = options.resume ? Math.min(4, Math.max(1, memberDraft.step)) as 1 | 2 | 3 | 4 : request.step
-      next = { ...request, step }
-      maxStep = Math.max(memberDraft.maxStep, step)
-    }
+    const saved = hasProfile && stored ? fromProfile(stored.profile) : null
+    // 작성하던 내용이 있으면 아직 답하지 않은 질문부터 이어서 연다.
+    const unfinished = sessionMode === 'member' && request.mode === 'full' && options.resume ? memberDraft?.draft : undefined
     currentDraft.current = null
-    setInput({ key: Date.now(), request: next, announcementId: options.announcementId ?? null, initialDraft, editing, initialMaxStep: maxStep })
+    setInput({ key: Date.now(), request, announcementId: options.announcementId ?? null, initialDraft: saved ?? unfinished ?? emptyDraft(), editing: saved !== null && request.mode === 'full' })
   }, [hasProfile, memberDraft, sessionMode, stored])
 
   const restartInput = useCallback((origin: InputOrigin, announcementId: string | null = null) => {
     if (userId !== null) clearMemberDraft(userId)
     setMemberDraft(null)
     currentDraft.current = null
-    setInput({ key: Date.now(), request: { mode: 'full', step: 1, origin }, announcementId, initialDraft: emptyDraft(), editing: false, initialMaxStep: 1 })
+    setInput({ key: Date.now(), request: { mode: 'full', step: 1, origin }, announcementId, initialDraft: emptyDraft(), editing: false })
     notify('임시 저장한 내용을 지우고 처음부터 시작해요')
   }, [notify, userId])
 
-  const onDraftChange = useCallback((draft: ConditionDraft, step: number, maxStep: number) => {
+  const onDraftChange = useCallback((draft: ConditionDraft, step: number) => {
     currentDraft.current = { draft, step }
     if (!input || input.editing || input.request.mode !== 'full' || sessionMode !== 'member' || userId === null || !draftHasAnswers(draft)) return
-    saveMemberDraft(userId, { draft, step, maxStep })
-    setMemberDraft({ draft, step, maxStep })
+    saveMemberDraft(userId, { draft, step })
+    setMemberDraft({ draft, step })
   }, [input, sessionMode, userId])
 
   const closeInput = useCallback(() => {
@@ -391,8 +379,8 @@ export function ConditionsProvider({ children, createRepository = defaultReposit
   return <ConditionsContext value={value}>
     {children}
     {input && uiOwner === userId && <ConditionInputDialog key={input.key} request={input.request} initialDraft={input.initialDraft} editing={input.editing}
-      member={sessionMode === 'member'} initialMaxStep={input.initialMaxStep} today={today} saving={saving} error={saveError}
-      onDraftChange={onDraftChange} onSubmit={submit} onClose={closeInput} />}
+      member={sessionMode === 'member'} today={today} saving={saving} error={saveError}
+      onDraftChange={onDraftChange} onSubmit={submit} onLogin={openLogin} onClose={closeInput} />}
     {nudge && uiOwner === userId && !input && <ConditionNudgeDialog variant={nudge.variant} draftExists={sessionMode === 'member' && memberDraft !== null}
       onStart={startFromNudge} onLater={laterFromNudge} />}
     {loginOpen && <LoginModal loginFailed={false} sessionError={false} onClose={closeLogin} returnFocusRef={loginTrigger} />}

@@ -1,0 +1,53 @@
+.progress {
+  margin-top: 8px;
+}
+
+.progress p {
+  margin: 0 0 6px;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+}
+
+.progress ol {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progress li {
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+}
+
+.progress li[aria-current] {
+  color: var(--ds-color-text);
+  font-weight: var(--ds-weight-strong);
+}
+
+.bar {
+  display: block;
+  height: 4px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--ds-color-divider);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ds-color-text);
+  transition: width 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar span { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .bar span { background: Highlight; }
+}

@@ -8,11 +8,11 @@ import { closeDialog, showDialog } from '../../design-system/exitMotion'
 export function ConditionModal({ labelledBy, describedBy, variant, role, onCancel, stepsTaken = 0, onStepBack, children, focusRef }: {
   readonly labelledBy: string
   readonly describedBy?: string
-  /** full: 3단계 입력 · sheet: 부분 입력·유도 · confirm: 확인 */
+  /** full: 처음 입력·전체 수정 · sheet: 부분 입력·유도 · confirm: 확인 */
   readonly variant: 'full' | 'sheet' | 'confirm'
   readonly role?: 'dialog' | 'alertdialog'
   readonly onCancel: () => void
-  /** 창을 연 뒤 나아간 단계 수. 뒤로 가기는 이만큼 앞 단계로 가고 나서 창을 닫는다. */
+  /** 창을 연 뒤 나아간 질문 수. 뒤로 가기는 이만큼 앞 질문으로 가고 나서 창을 닫는다. */
   readonly stepsTaken?: number
   readonly onStepBack?: () => void
   readonly children: ReactNode

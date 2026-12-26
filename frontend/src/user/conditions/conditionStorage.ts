@@ -19,7 +19,6 @@ export interface LoginHandoff {
 export interface MemberDraft {
   readonly draft: ConditionDraft
   readonly step: number
-  readonly maxStep: number
 }
 
 function isDraft(value: unknown): value is ConditionDraft {
@@ -69,7 +68,7 @@ export function loadMemberDraft(userId: string, now = new Date()): MemberDraft |
     remove(localStorage, draftKey(userId))
     return null
   }
-  return { draft: value.draft, step: Number(value.step) || 1, maxStep: Number(value.maxStep) || 1 }
+  return { draft: value.draft, step: Number(value.step) || 1 }
 }
 
 export function clearMemberDraft(userId: string) {
