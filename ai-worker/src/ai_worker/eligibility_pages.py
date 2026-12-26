@@ -6,11 +6,12 @@
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pymupdf
 
-from ai_worker import page_text, pages, tables
+from ai_worker import page_text, pages, rank_groups, tables
+from ai_worker.rank_groups import RentGroup
 
 # 신청할 수 있는 사람을 적는 절. 영구임대·국민임대는 '입주자 선정방법'의 순위 표가 신청 가능한 사람(가~타목)을 나열한다.
 # '입주자격검증 절차 및 소명'은 자격을 확인하는 절차를 적은 절이라 신청자격 절로 보지 않는다.
@@ -42,6 +43,8 @@ class EligibilityPages:
     applicant_groups: list[str]
     # 신청자격 절 제목을 찾았는지. 못 찾으면 본문 단계가 고른 쪽을 그대로 읽는다.
     section_found: bool
+    # 순위 표의 목(가~타) → 임대조건 칸이 적은 신청자 묶음. 칸이 없거나 확실히 읽지 못하면 비어 있다.
+    rank_groups: dict[str, RentGroup] = field(default_factory=dict)
 
     @property
     def text(self) -> str:
@@ -62,13 +65,15 @@ def read(document: pymupdf.Document, texts: list[str], selected: pages.PromptPag
     found = bool(numbers)
     numbers = numbers or list(selected.notice_pages)
     page_texts = []
+    rent_groups: dict[str, RentGroup] = {}
     for number in numbers:
         page = document[number - 1]
         found_tables = selected.page_tables.get(number) or tables.page_tables(page, number, None)
         page_texts.append(_reading_order_text(page, found_tables))
+        rent_groups = rent_groups or rank_groups.read(page, number)
         pages.check_deadline(deadline)
     groups = [name for name in selected.applicant_groups() if _APPLICANT_GROUP.match(name)]
-    return EligibilityPages(numbers, page_texts, groups, found)
+    return EligibilityPages(numbers, page_texts, groups, found, rent_groups)
 
 
 def section_pages(texts: list[str]) -> list[int]:

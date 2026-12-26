@@ -4,12 +4,13 @@ from importlib.resources import files
 import pytest
 
 from ai_worker import eligibility
+from ai_worker.eligibility import SupplyGroups
 
 # 첨부 순번 N은 원본 N + 10쪽이다. 쪽 번호를 그대로 쓰면 첨부 순번을 원본 쪽으로 바꾸지 않아도 테스트가 통과한다.
 _FIRST_SOURCE_PAGE = 11
 
 
-def _normalize(requirements, routes=(), pages=None, posted="2026-09-30", outside=(), **rest):
+def _normalize(requirements, routes=(), pages=None, posted="2026-09-30", outside=(), supply_groups=None, **rest):
     """requirements에 id(r1, r2 …)와 첨부 1쪽을 기본으로 붙여 정리한다. pages는 첨부 순서대로의 쪽 글이고,
     주지 않으면 요건·자격·제한 문구가 모두 적힌 한 쪽이다. outside는 모델에 보내지 않은, 그 뒤 원본 쪽들의 글이다."""
     requirements = [{"id": f"r{index}", "page": 1, **item} for index, item in enumerate(requirements, 1)]
@@ -18,7 +19,7 @@ def _normalize(requirements, routes=(), pages=None, posted="2026-09-30", outside
         pages = ["\n".join(str(item.get(key, "")) for item in written for key in ("text", "name", "title", "body"))]
     numbers = list(range(_FIRST_SOURCE_PAGE, _FIRST_SOURCE_PAGE + len(pages)))
     return eligibility.normalize({"requirements": requirements, "routes": list(routes), **rest}, posted, numbers,
-                                 dict(enumerate([*pages, *outside], _FIRST_SOURCE_PAGE)))
+                                 dict(enumerate([*pages, *outside], _FIRST_SOURCE_PAGE)), supply_groups)
 
 
 def _common(result):
@@ -185,7 +186,7 @@ def test_requirements_shared_by_every_route_become_common_and_the_rest_stay_with
         ("eligibility.targets[1].requirements[0]", 13, "대학에 재학 중인 사람"),
         ("eligibility.exclusions[0]", 13, "공공임대 당첨자")]
     # 하위 경로(취업준비생)의 요약은 그 경로가 속한 공급표 대상(대학생)에 붙는다.
-    assert result.conditions == [{"target": "고령자", "condition": "65세 이상"}, {"target": "대학생", "condition": "재학 중"}]
+    assert [(item["target"], item["condition"]) for item in result.conditions] == [("고령자", "65세 이상"), ("대학생", "재학 중")]
     assert [(item["path"], item["page"]) for item in result.condition_evidence] == [
         ("applicationConditions[0]", 12), ("applicationConditions[1]", 13)]
     assert result.warnings == []
@@ -204,7 +205,7 @@ def test_a_single_unnamed_route_applies_to_the_whole_announcement_and_a_single_n
     assert whole.conditions == [{"target": None, "condition": "무주택 수급자"}]
     # 경로가 하나여도 이름이 있으면 그 대상의 요건이다. 공고 전체로 올리면 공급표의 다른 대상에도 적용된다.
     assert _common(single) == [] and [item["kind"] for item in single.data["targets"][0]["requirements"]] == ["NO_HOUSE"]
-    assert single.conditions == [{"target": "고령자", "condition": "무주택 고령자"}]
+    assert [(item["target"], item["condition"]) for item in single.conditions] == [("고령자", "무주택 고령자")]
 
 
 def test_unlinked_and_unknown_items_are_dropped_with_readable_warnings():
@@ -1165,3 +1166,23 @@ def test_income_whose_numbers_are_cleared_anyway_keeps_its_own_warning_without_a
     [income] = _common(result)
     assert (income["incomeBaseYear"], income["percent"]) == (None, None)
     assert len(result.warnings) == 1 and "원문 쪽에 없는 가구원 수별 소득 비율" in _unverified(result)[0]
+
+
+def test_the_rent_column_of_the_rank_table_decides_the_supply_group_of_each_item():
+    """앞쪽 문장('가목~라목')으로 고른 소속 대상보다 순위 표의 임대조건 칸이 먼저다. 소득에 따라 갈리는 목은 두 대상에 모두 속하고,
+    어느 쪽이 적용되는지는 판정하지 않는 요건으로 원문 그대로 남긴다."""
+    ga, na, split = "가군(생계·의료급여수급자 등)", "나군(일반 등)", "수급자 선정기준액 이하인 자 : 「가」군 그 외 : 「나」군"
+    result = _normalize(
+        [{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": "무주택세대구성원"}],
+        [{"name": "나. 국가유공자 등", "supplyTarget": ga, "requires": ["r1"], "summary": "국가유공자"},
+         {"name": "사. 65세 이상 직계존속 부양자", "supplyTarget": na, "requires": ["r1"], "summary": "부양자"},
+         {"name": "청년", "supplyTarget": na, "requires": ["r1"], "summary": "청년"}],
+        pages=["무주택세대구성원 " + split],
+        supply_groups={"나": SupplyGroups([ga, na], split, 11), "사": SupplyGroups([ga], "「가」군", 11)})
+
+    assert [target["supplyTarget"] for target in result.data["targets"]] == [ga, ga, na]
+    assert result.split_targets == {0: [ga, na]}
+    assert [target["requirements"] for target in result.data["targets"]] == [[{"kind": "OTHER", "asWritten": split}], [], []]
+    assert {"path": "eligibility.targets[0].requirements[0]", "page": 11, "quote": split} in result.evidence
+    assert [(item["target"], item["name"]) for item in result.conditions] == [
+        (ga, "국가유공자 등"), (na, "국가유공자 등"), (ga, "65세 이상 직계존속 부양자"), (na, "청년")]

@@ -1,3 +1,5 @@
+import pytest
+
 from ai_worker import checks, merge
 from ai_worker.eligibility import Extracted
 from ai_worker.supply_sheet import Cite, Entry, SupplySheet, Unit
@@ -274,3 +276,79 @@ def test_eligibility_path_links_both_income_split_targets_of_its_supply_target()
 
     assert [target["supplyTargets"] for target in tree["data"]["eligibility"]["targets"]] == [
         ["청년(소득 없음)", "청년(소득 있음)"]]
+
+
+def test_summaries_that_do_not_fit_are_replaced_by_the_names_so_no_applicant_disappears():
+    """영구임대 나군처럼 신청할 수 있는 사람이 많으면 요약을 다 싣지 못한다. 뒤쪽 대상(일반입주자)을 버리지 않고 이름만 싣는다."""
+    routes = [("국가유공자 등", "국" * 70), ("장애인", "장" * 70), ("북한이탈주민", "북" * 70), ("일반입주자", "일" * 70)]
+    supply, sheet, notice, extracted = _condition_stages(
+        [{"target": None, "condition": "무주택세대구성원"},
+         *({"target": "나군", "condition": condition, "name": name} for name, condition in routes)],
+        [("나군", "일반 등"), ("가군", None)], [])
+
+    merge.merge(supply, sheet, notice, extracted)
+
+    assert emitted_targets(sheet) == [
+        ("나군", "무주택세대구성원 · 국가유공자 등 · 장애인 · 북한이탈주민 · 일반입주자 · 일반 등"), ("가군", "무주택세대구성원")]
+
+
+def test_linking_a_path_by_a_looser_name_does_not_change_the_condition_that_identifies_the_target():
+    """신청 조건은 저장된 공급대상을 알아보는 키다. 경로만 느슨한 이름으로 잇고 조건은 표에 적힌 그대로 둔다."""
+    supply, sheet, notice, _ = _condition_stages([], [("신혼 부부 등", "1구간"), ("북한이탈 주민 등", None)], [])
+    group = {"requirements": [], "qualifications": [], "summary": None}
+    routes = [("신혼부부ㆍ한부모가족", ["NEWLYWED"]), ("장기복무 제대군인, 북한이탈주민 등", [])]
+    data = {"common": dict(group), "exclusions": [], "targets": [
+        {"target": name, "supplyTarget": name, "groups": groups, **group} for name, groups in routes]}
+
+    tree, _ = merge.merge(supply, sheet, notice, Extracted(
+        data, conditions=[{"target": name, "condition": f"{name}에 해당하는 사람"} for name, _ in routes]))
+
+    assert [target["supplyTargets"] for target in tree["data"]["eligibility"]["targets"]] == [["신혼 부부 등"], ["북한이탈 주민 등"]]
+    assert emitted_targets(sheet) == [("신혼 부부 등", "1구간"), ("북한이탈 주민 등", None)]
+
+
+def test_summaries_without_names_are_still_cut_by_condition():
+    supply, sheet, notice, extracted = _condition_stages(
+        [{"target": "일반", "condition": letter * 100} for letter in "가나다"], [("일반", None)], [])
+
+    merge.merge(supply, sheet, notice, extracted)
+
+    assert emitted_targets(sheet) == [("일반", f"{'가' * 100} · {'나' * 100}")]
+
+
+def test_a_path_whose_rent_terms_depend_on_income_links_every_group_it_belongs_to():
+    supply, sheet, notice, _ = _condition_stages([], [("가군", None), ("나군", None)], [])
+    data = {"common": {"requirements": [], "qualifications": [], "summary": None}, "exclusions": [], "targets": [
+        {"target": name, "supplyTarget": "가군(생계·의료급여수급자 등)", "groups": ["GA_CLASS"]}
+        for name in ("가. 생계급여 수급자", "나. 국가유공자 등")]}
+
+    tree, _ = merge.merge(supply, sheet, notice, Extracted(
+        data, split_targets={1: ["가군(생계·의료급여수급자 등)", "나군(일반 등)"]}))
+
+    assert [target["supplyTargets"] for target in tree["data"]["eligibility"]["targets"]] == [["가군"], ["가군", "나군"]]
+
+
+@pytest.mark.parametrize("route, supply_target, groups, linked", [
+    # 좁은 칸에서 줄이 바뀐 이름은 띄어 읽힌다.
+    ("우선공급 신혼부부", "신혼부부ㆍ한부모가족", ["NEWLYWED", "SINGLE_PARENT"], ["신혼 부부 등"]),
+    ("주거약자용", "주거약자용", ["HOUSING_VULNERABLE"], ["주거 약자"]),
+    # 공급 구분 낱말이 붙은 이름과 여러 대상을 묶어 적은 이름
+    ("우선공급 기초생활보장제도 급여수급자 등", "기초생활보장제도 급여수급자 등", [], ["급여 수급자 등"]),
+    ("다자녀가구 특별공급", "다자녀가구 특별공급", [], ["다자녀 가구 등"]),
+    ("장기복무 제대군인, 북한이탈주민 등", "장기복무 제대군인, 북한이탈주민 등", [], ["장기 복무 제대 군인", "북한이탈 주민 등"]),
+    # 표의 '청년'은 우선공급 청년이다. 일반공급 청년은 '일반 공급' 대상에 신청한다.
+    ("우선공급 청년", "청년", ["YOUTH"], ["청년"]),
+    ("일반공급 청년", "청년", ["GENERAL", "YOUTH"], ["일반 공급"]),
+    ("일반공급 신혼부부ㆍ한부모가족", "신혼부부ㆍ한부모가족", ["GENERAL", "NEWLYWED", "SINGLE_PARENT"], ["일반 공급"]),
+    # 이름의 일부만 같은 대상에는 잇지 않는다.
+    ("청년 창업인", "청년 창업인", [], []),
+])
+def test_integrated_rental_paths_link_the_target_written_in_the_supply_table(route, supply_target, groups, linked):
+    labels = ["장기 복무 제대 군인", "북한이탈 주민 등", "다자녀 가구 등", "급여 수급자 등", "청년", "신혼 부부 등", "일반 공급", "주거 약자"]
+    supply, sheet, notice, _ = _condition_stages([], [(label, None) for label in labels], [])
+    data = {"common": {"requirements": [], "qualifications": [], "summary": None}, "exclusions": [],
+            "targets": [{"target": route, "supplyTarget": supply_target, "groups": groups}]}
+
+    tree, _ = merge.merge(supply, sheet, notice, Extracted(data))
+
+    assert tree["data"]["eligibility"]["targets"][0]["supplyTargets"] == linked
