@@ -7,14 +7,14 @@ import styles from './HwpDocumentPreview.module.css'
 import { useDocumentScrollActivity } from './useDocumentScrollActivity.ts'
 import scrollbarStyles from './DocumentScrollbar.module.css'
 
-export default function HwpDocumentPreview(props: { readonly url: string; readonly name: string; readonly telemetry?: DocumentPreviewTelemetry; readonly onRetry?: () => void }) {
+export default function HwpDocumentPreview(props: { readonly url: string; readonly name: string; readonly telemetry?: DocumentPreviewTelemetry; readonly onShown?: () => void; readonly onRetry?: () => void }) {
   return <HwpPreview key={props.url} {...props} />
 }
-function HwpPreview(props: { readonly url: string; readonly name: string; readonly telemetry?: DocumentPreviewTelemetry; readonly onRetry?: () => void }) {
+function HwpPreview(props: { readonly url: string; readonly name: string; readonly telemetry?: DocumentPreviewTelemetry; readonly onShown?: () => void; readonly onRetry?: () => void }) {
   const [attempt, setAttempt] = useState(0)
   return <Document key={attempt} {...props} retry={props.onRetry ?? (() => setAttempt(attempt + 1))} />
 }
-function Document({ url, name, retry, telemetry }: { readonly url: string; readonly name: string; readonly telemetry?: DocumentPreviewTelemetry; readonly onRetry?: () => void; readonly retry: () => void }) {
+function Document({ url, name, retry, telemetry, onShown }: { readonly url: string; readonly name: string; readonly telemetry?: DocumentPreviewTelemetry; readonly onShown?: () => void; readonly onRetry?: () => void; readonly retry: () => void }) {
   const { pages, outline, images, failed, result, requestPages, search, fail, moveMatch } = useHwpDocument(url)
   const lastNavigation = useRef<typeof result | null>(null)
   const root = useRef<HTMLElement>(null)
@@ -32,6 +32,7 @@ function Document({ url, name, retry, telemetry }: { readonly url: string; reado
   const [query, setQuery] = useState('')
   const [debouncing, setDebouncing] = useState(false)
   const ready = pages.length > 0 && !failed
+  useEffect(() => { if (ready || failed) onShown?.() }, [ready, failed, onShown])
   const layout = useMemo(() => {
     let top = 12
     return pages.map((size) => {

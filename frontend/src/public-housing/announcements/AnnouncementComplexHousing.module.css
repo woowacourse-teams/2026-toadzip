@@ -1,504 +1,325 @@
-.empty {
+.targets {
+  margin-top: var(--ds-space-4);
+}
+
+.targets h4 {
   margin: 0;
-  color: var(--ds-color-muted);
-}
-
-.unconfirmed {
-  display: grid;
-  gap: var(--ds-space-1);
-  margin: 0 0 var(--ds-space-3);
-  padding: var(--ds-space-3);
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-color-status-upcoming-surface);
-  color: var(--ds-color-label);
-  font-size: var(--ds-text-caption);
-  overflow-wrap: anywhere;
-}
-
-.unconfirmed strong {
-  color: var(--ds-color-status-upcoming);
+  font-size: var(--ds-text-body);
   font-weight: 700;
 }
 
-.unconfirmed a {
-  justify-self: start;
-  color: var(--ds-color-action);
-  text-underline-offset: 3px;
+.hint {
+  margin: 0;
+  color: var(--ds-color-label);
+}
+
+.picked {
+  margin: var(--ds-space-3) 0 0;
+  color: var(--ds-color-label);
+}
+
+.picked:empty {
+  margin: 0;
 }
 
 .chips {
-  display: grid;
-  gap: var(--ds-space-2);
-  margin-bottom: var(--ds-space-3);
-}
-
-.chips p {
-  margin: 0;
-  color: var(--ds-color-label);
-  font-size: var(--ds-text-caption);
-  font-weight: 600;
-}
-
-.chips [role='group'] {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
+  margin-top: var(--ds-space-3);
 }
 
 .chips button {
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--ds-color-divider);
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--ds-color-border-base);
   border-radius: 999px;
   background: var(--ds-color-surface);
-  color: var(--ds-color-label);
-  font-size: var(--ds-text-caption);
+  color: var(--ds-color-text);
+  font: inherit;
+  font-size: var(--ds-text-body);
   font-weight: 500;
   cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.chips button:hover {
+  border-color: var(--ds-color-text);
+}
+
+.chips button:active {
+  background: var(--ds-color-selected);
 }
 
 .chips button[aria-pressed='true'] {
-  border-color: var(--ds-color-action);
-  background: var(--ds-color-action-selected);
-  box-shadow: inset 0 0 0 0.5px var(--ds-color-action);
-  color: var(--ds-color-text);
-  font-weight: 600;
-}
-
-@media (hover: hover) {
-  .chips button:hover:not([aria-pressed='true']) {
-    background: var(--ds-color-action-soft);
-  }
+  border-color: var(--ds-color-text);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-text);
+  font-weight: 700;
 }
 
 .cards {
   display: grid;
   gap: var(--ds-space-3);
-  margin: 0;
+  margin: var(--ds-space-3) 0 0;
   padding: 0;
   list-style: none;
 }
 
-.card > article {
-  display: grid;
+.card {
   min-width: 0;
-  gap: var(--ds-space-3);
-  padding: 14px;
-  border: 1px solid var(--ds-color-divider);
-  border-radius: 16px;
-  background: var(--ds-color-surface);
+  padding: 0 14px;
+  border: 1px solid var(--ds-color-table-line);
+  border-radius: 14px;
 }
 
-.card[data-unavailable='true'] > article {
-  border-style: dashed;
-  background: var(--ds-color-surface-subtle);
+/* 좁은 화면에서도 금액이 잘리지 않게 표를 카드 끝까지 쓴다. */
+.card table {
+  width: calc(100% + 28px);
+  margin: 0 -14px;
 }
 
-.card[data-unavailable='true'] .unavailable {
-  background: var(--ds-color-surface);
+.card table thead th {
+  border-radius: 0;
 }
 
-.image {
-  width: 100%;
-  aspect-ratio: 16 / 7;
-  border-radius: 10px;
-  object-fit: cover;
+.card table :is(thead th, tbody tr > *):first-child {
+  padding-left: 14px;
 }
 
-.cardHeading {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--ds-space-3);
+.card table :is(thead th, tbody tr > *):last-child {
+  padding-right: 14px;
 }
 
-.cardHeading h4 {
-  margin: 0;
-  font-size: var(--ds-text-section);
-  font-weight: var(--ds-weight-strong);
-  letter-spacing: -0.02em;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
+/* 단지마다 몇 명을 뽑는지 이름보다 먼저 보인다. */
 .countTile {
-  display: flex;
+  display: grid;
+  width: 68px;
+  min-height: 60px;
+  box-sizing: border-box;
   flex: none;
-  min-width: 52px;
-  padding: 0 6px;
-  height: 52px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 12px;
+  place-content: center;
+  justify-items: center;
+  padding: 6px 4px;
+  border-radius: 10px;
   background: var(--ds-color-action-soft);
   color: var(--ds-color-action);
-  flex-direction: column;
-  line-height: 1.1;
+  text-align: center;
 }
 
 .countTile b {
-  font-size: 17px;
+  font-size: var(--ds-text-heading);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--ds-weight-strong);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
 }
 
-.countTile span {
-  font-size: 11px;
-  font-weight: 500;
+.countTile small {
+  font-size: var(--ds-text-label-md);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
-.address {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0;
-  color: var(--ds-color-text);
-  font-weight: 500;
-}
-
-.address svg {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
+.countTile[data-unknown] {
+  background: var(--ds-color-status-neutral-surface);
   color: var(--ds-color-label);
 }
 
-.address span {
+.complexName {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--ds-space-3);
+  padding: 14px 0 12px;
+  border: 0;
+  background: none;
+  color: var(--ds-color-text);
+  font: inherit;
+  text-align: left;
+}
+
+.complexText {
+  display: grid;
   min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+button.complexName {
+  cursor: pointer;
+}
+
+.arrow {
+  flex: none;
+  color: var(--ds-color-label);
+  transition: transform 160ms ease;
+}
+
+button.complexName:hover .arrow {
+  transform: translateX(3px);
+}
+
+button.complexName:hover strong {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.complexText strong {
+  font-size: var(--ds-text-section);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
-.address[data-missing='true'] {
-  color: var(--ds-color-muted);
-  font-weight: 400;
-}
-
-/* 열 폭을 고정해 단지 카드끼리, 대상을 바꿔도 같은 열이 같은 자리에 선다. */
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
+.complexText > span {
+  display: flex;
+  align-items: flex-start;
+  gap: 3px;
+  color: var(--ds-color-label);
   font-size: var(--ds-text-caption);
-  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
-.table caption {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.table thead th {
-  padding: 7px 4px;
-  background: var(--ds-color-table-heading);
-  color: var(--ds-color-label);
-  font-weight: 500;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.table thead th:nth-child(1) { width: 24%; }
-.table thead th:nth-child(2) { width: 12%; }
-.table thead th:nth-child(3) { width: 35%; }
-
-/* '예비입주자'는 '공급'보다 길어 그 열을 넓혀 한 줄로 둔다. */
-.table[data-waitlist] thead th:nth-child(2) { width: 22%; }
-.table[data-waitlist] thead th:nth-child(3) { width: 29%; }
-
-.table thead th:first-child {
-  padding-left: 8px;
-  border-radius: 8px 0 0 8px;
-  text-align: left;
-}
-
-.table thead th:last-child {
-  padding-right: 8px;
-  border-radius: 0 8px 8px 0;
-}
-
-.table tbody tr + tr {
-  border-top: 1px solid var(--ds-color-divider);
-}
-
-.table tbody :is(th, td) {
-  padding: 10px 4px;
-  vertical-align: top;
-}
-
-.table tbody th {
-  padding-left: 8px;
-  font-weight: var(--ds-weight-strong);
-  text-align: left;
-  word-break: keep-all;
-}
-
-.table tbody th .area {
-  font-weight: inherit;
-  white-space: nowrap;
-}
-
-.table tbody th span {
-  display: block;
-  overflow: hidden;
-  color: var(--ds-color-muted);
-  font-size: 11px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 좁은 화면에서는 금액이 '만' 단위 띄어쓰기에서 줄을 바꿔 표가 카드 폭 안에 머문다. */
-.table tbody td {
-  font-weight: var(--ds-weight-strong);
-  text-align: right;
-  word-break: keep-all;
-}
-
-.table tbody td:nth-child(2) {
-  color: var(--ds-color-label);
-  font-weight: 500;
-}
-
-.table tbody td:last-child {
-  padding-right: 8px;
-}
-
-.table tbody td[data-missing='true'] {
-  color: var(--ds-color-muted);
-  font-weight: 500;
+.complexText svg {
+  flex: none;
+  margin-top: 1px;
 }
 
 .unavailable {
   margin: 0;
-  padding: var(--ds-space-3);
-  border-radius: 10px;
-  background: var(--ds-color-surface-subtle);
+  padding: 0 0 var(--ds-space-3);
   color: var(--ds-color-label);
-  font-size: var(--ds-text-caption);
 }
 
-.actions {
-  display: grid;
-  gap: var(--ds-space-2);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.actions[data-single='true'] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.complexButton,
-.toggleButton {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 0 var(--ds-space-2);
-  border: 0;
-  border-radius: var(--ds-radius-control);
-  font-size: var(--ds-text-body);
-  cursor: pointer;
-}
-
-.complexButton svg,
-.toggleButton svg {
-  flex: none;
-  width: 16px;
-  height: 16px;
-}
-
-.complexButton {
-  background: var(--ds-color-action-soft);
-  color: var(--ds-color-action);
-  font-weight: var(--ds-weight-strong);
-}
-
-.toggleButton {
-  background: var(--ds-color-section-divider);
+.condition {
+  margin: var(--ds-space-3) 0 0;
   color: var(--ds-color-text);
+  line-height: 1.55;
+}
+
+/* 고른 대상의 자격이 끝나고 단지가 시작되는 곳을 띄운다. */
+.targets > .condition {
+  margin-block: var(--ds-space-4) var(--ds-space-5);
+}
+
+.condition > strong {
   font-weight: 600;
 }
 
-@media (hover: hover) {
-  .complexButton:hover { background: var(--ds-color-action-selected); }
-  .toggleButton:hover { background: var(--ds-color-divider); }
-}
-
-.detail {
+/* 누가 신청하는지를 먼저, 소득·자산 같은 기준은 그 아래 한 줄씩 둔다. */
+.clauses {
   display: grid;
+  flex: 1 0 100%;
   gap: var(--ds-space-2);
-  padding-top: var(--ds-space-3);
-  border-top: 1px solid var(--ds-color-divider);
+  margin-top: var(--ds-space-1);
 }
 
-.detail[hidden] {
-  display: none;
-}
-
-.housingType {
-  /* 머리글과 각 대상 행이 같은 열 폭을 써야 '보증금'·'월 임대료'가 값 바로 위에 선다. */
-  --target-columns: minmax(0, 1fr) calc(var(--ds-text-caption) * 7.5) calc(var(--ds-text-caption) * 6.5);
+.clauses p {
   display: grid;
-  gap: var(--ds-space-2);
-  padding: var(--ds-space-3);
-  border-radius: 12px;
-  background: var(--ds-color-surface-subtle);
+  margin: 0;
+  line-height: 1.55;
 }
 
-.housingType > header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--ds-space-2);
-}
-
-.housingType > header > div {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.housingType > header strong {
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--ds-weight-strong);
-}
-
-.housingType > header strong span,
-.housingType > header > div > span {
-  color: var(--ds-color-label);
-  font-size: var(--ds-text-caption);
+.clauses b {
+  color: var(--ds-color-text);
   font-weight: 500;
 }
 
-.housingType > header button {
-  flex: none;
-  min-height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--ds-color-table-line);
-  border-radius: var(--ds-radius-control);
+.clauses em {
+  color: var(--ds-color-label);
+  font-style: normal;
+}
+
+.clauses span {
+  color: var(--ds-color-label);
+}
+
+.unconfirmed {
+  margin-top: var(--ds-space-2);
+}
+
+.unconfirmed strong {
+  font-weight: 600;
+}
+
+.unconfirmed p {
+  margin: 0;
+  color: var(--ds-color-label);
+}
+
+.unconfirmed a {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  color: var(--ds-color-text);
+  font-weight: 500;
+  text-underline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chips button,
+  .arrow {
+    transition: none;
+  }
+}
+
+/* 단지가 많은 공고에서 내가 살 지역만 골라 본다. */
+.districtPicker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  margin: var(--ds-space-3) 0;
+  font-weight: 500;
+}
+
+.districtPicker select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 40px 0 12px;
+  appearance: none;
+  border: 1px solid var(--ds-color-border-base);
+  border-radius: 8px;
   background: var(--ds-color-surface);
   color: var(--ds-color-text);
-  font-size: var(--ds-text-caption);
-  font-weight: 600;
-  cursor: pointer;
+  font: inherit;
 }
 
-.housingFacts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px var(--ds-space-3);
-  margin: 0;
-  font-size: var(--ds-text-caption);
-}
-
-.housingFacts div {
-  display: flex;
-  gap: 6px;
-}
-
-.housingFacts dt {
+.districtPicker svg {
+  position: absolute;
+  right: 12px;
   color: var(--ds-color-label);
+  pointer-events: none;
 }
 
-.housingFacts dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
+.districtPicker select:focus-visible {
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: 1px;
 }
 
-.note {
-  margin: 0;
-  color: var(--ds-color-muted);
-  font-size: 12px;
+.district {
+  margin: var(--ds-space-5) 0 0;
+  font-size: var(--ds-text-control-lg);
+  font-weight: 700;
+  line-height: 1.4;
 }
 
-.targetHead {
-  display: grid;
-  gap: var(--ds-space-3);
-  color: var(--ds-color-muted);
-  font-size: 12px;
-  grid-template-columns: var(--target-columns);
-}
-
-.targetHead span + span {
-  text-align: right;
-}
-
-.targets {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.targets li {
-  display: grid;
-  gap: 2px;
-  padding: 8px 0;
-}
-
-.targets li + li {
-  border-top: 1px solid var(--ds-color-divider);
-}
-
-.targetMain {
-  display: grid;
-  align-items: baseline;
-  gap: var(--ds-space-3);
-  font-size: var(--ds-text-caption);
-  font-variant-numeric: tabular-nums;
-  grid-template-columns: var(--target-columns);
-}
-
-.targetMain strong {
+.district small {
   color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
   font-weight: 500;
 }
 
-.targetMain strong span {
-  font-weight: 400;
+.document {
+  margin-top: 10px;
 }
 
-.targetMain > span {
-  font-weight: var(--ds-weight-strong);
-  text-align: right;
-  word-break: keep-all;
-}
-
-.targets li[data-chosen='true'] .targetMain strong {
-  color: var(--ds-color-text);
-  font-weight: var(--ds-weight-strong);
-}
-
-.targetMeta {
-  margin: 0;
-  color: var(--ds-color-muted);
-  font-size: 12px;
-}
-
-/* 모바일에서는 보이는 크기를 유지한 채 칩과 평면도 버튼의 터치 높이를 44px로 넓힌다. */
-@media (max-width: 767px) {
-  .chips [role='group'] {
-    row-gap: 12px;
-  }
-
-  .chips button {
-    position: relative;
-  }
-
-  .chips button::before {
-    position: absolute;
-    inset: -6px 0;
-    content: '';
-  }
-
-  .housingType > header button {
-    min-height: 44px;
-  }
+.showAll {
+  width: 100%;
+  margin-top: 12px;
 }

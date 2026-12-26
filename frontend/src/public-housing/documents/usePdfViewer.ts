@@ -23,6 +23,7 @@ export function usePdfViewer(url: string, containerRef: RefObject<HTMLDivElement
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(0)
   const [ready, setReady] = useState(false)
+  const [drawn, setDrawn] = useState(false)
   const [error, setError] = useState(false)
   const [result, setResult] = useState(emptyResult)
   const [outline, setOutline] = useState<readonly PdfOutlineEntry[]>([])
@@ -107,6 +108,7 @@ export function usePdfViewer(url: string, containerRef: RefObject<HTMLDivElement
       })
       events.on('pagerendered', ({ error: renderError, source }: { error?: unknown; source?: { div?: unknown } }) => {
         if (lifecycle.signal.aborted) return
+        setDrawn(true)
         if (renderError) fail()
         else if (source?.div instanceof HTMLElement) telemetry?.rendered(source.div)
       })
@@ -215,5 +217,5 @@ export function usePdfViewer(url: string, containerRef: RefObject<HTMLDivElement
     }).catch(() => {})
   }, [outline, containerRef])
   const activeOutlineId = activePdfOutlineId(outline, location)
-  return { page, firstVisiblePage: location.pageNumber, pages, ready, error, result, search, closeSearch, setScale, goToPage, showPage, outline, activeOutlineId, navigateOutline }
+  return { page, firstVisiblePage: location.pageNumber, pages, ready, drawn, error, result, search, closeSearch, setScale, goToPage, showPage, outline, activeOutlineId, navigateOutline }
 }

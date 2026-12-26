@@ -19,8 +19,8 @@ import {
   typeStatusText,
   verdictCopy,
 } from './comparisonPresentation'
-import { HouseCharacterIcon } from './HouseCharacterIcon'
 import { RequestError } from '../../design-system/components/RequestError'
+import { ConditionCallout } from './ConditionCallout'
 import { useConditionComparison } from './useConditionComparison'
 import { hasLoginHandoff, markNudgeShown, nudgeShownThisVisit, nudgeSnoozed } from '../../user/conditions/conditionStorage'
 import styles from './EligibilityComparisonSection.module.css'
@@ -40,7 +40,7 @@ export interface EvidenceTarget {
 
 type Open = ReturnType<typeof useConditions>['openInput']
 
-export function EligibilityComparisonSection({ detail, onOpenEvidence }: { readonly detail: EligibilitySectionDetail; readonly onOpenEvidence: (target: EvidenceTarget) => void }) {
+export function EligibilityComparisonSection({ detail, unread = false, onOpenEvidence }: { readonly detail: EligibilitySectionDetail; /** 공고에서 신청 자격을 읽지 못함 */ readonly unread?: boolean; readonly onOpenEvidence: (target: EvidenceTarget) => void }) {
   const conditions = useConditions()
   const headingId = useId()
   const ref = useMemo<AnnouncementRef>(() => ({
@@ -66,12 +66,12 @@ export function EligibilityComparisonSection({ detail, onOpenEvidence }: { reado
   if (!compared && closed) return null
 
   const head = (extra: React.ReactNode = null, sub: string | null = null) => <div className={styles.head}>
-    <h3 id={headingId}>내 조건 비교</h3>{extra}{sub && <p className={styles.sub}>{sub}</p>}
+    <h3 id={headingId}>내 조건과 비교</h3>{extra}{sub && <p className={styles.sub}>{sub}</p>}
   </div>
 
   let body: React.ReactNode = null
   if (mode === 'guest') {
-    body = <Invite detail={detail} />
+    return <section className={styles.section} aria-label="내 조건과 비교">{unread ? <OtherAnnouncements /> : <Invite detail={detail} />}</section>
   } else if (mode === 'error') {
     body = <RequestError title="내 조건을 불러오지 못했어요" onRetry={conditions.retryProfile ?? retry} />
   } else if (status === 'error') {
@@ -79,7 +79,7 @@ export function EligibilityComparisonSection({ detail, onOpenEvidence }: { reado
   } else if (!view) {
     body = <p role="status">현재 정보의 신청자격 판정을 불러오고 있어요.</p>
   } else if (view.availability === 'NOT_STRUCTURED') {
-    body = <div className={styles.soon}><span className={styles.soonIcon}><HouseCharacterIcon size={22} /></span><div><strong>자격 비교 준비 중</strong>신청 자격은 공고문에서 확인해 주세요.</div></div>
+    body = <p className={styles.soon}>이 공고는 아직 비교할 수 없어요. 신청 자격은 공고문에서 확인해 주세요.</p>
   } else if (view.availability === 'CANCELLED' || view.availability === 'NOT_PUBLISHED' || view.freshness === 'NOT_AVAILABLE') {
     body = <p>{view.availability === 'CANCELLED' ? '취소된 모집이에요.' : '현재 신청자격 판정 대상이 아니에요.'} 신청 일정과 공고문을 확인해 주세요.</p>
   } else if (view.freshness === 'RECHECKING') {
@@ -99,16 +99,22 @@ export function EligibilityComparisonSection({ detail, onOpenEvidence }: { reado
   return <section className={styles.section} aria-labelledby={headingId}>{head()}{body}</section>
 }
 
+/** 비교할 수 없는 공고에서는 된다고 말하지 않고, 비교할 수 있는 다른 공고로 잇는다. */
+function OtherAnnouncements() {
+  const { openInput } = useConditions()
+  return <ConditionCallout title="나에게 맞는 다른 공고 찾기" action="시작" description="이 공고는 자격을 아직 정리하지 못해 비교할 수 없어요"
+    onClick={() => openInput({ mode: 'full', step: 1, origin: 'list' }, { resume: true })} />
+}
+
 function Invite({ detail }: { readonly detail: EligibilitySectionDetail }) {
   const { memberDraft, mode, openInput, restartInput } = useConditions()
   const draft = mode === 'member' ? memberDraft : null
   const done = draft !== null && draft.step > 3
-  return <div className={styles.invite}>
-    <p className={styles.inviteTitle}>{done ? '입력 완료! 결과만 남았어요' : draft ? '작성하던 내 조건이 있어요' : '이 공고, 나도 신청할 수 있을까?'}</p>
-    <p className={styles.inviteSub}>{done ? '저장한 정보로 신청자격을 확인해 드려요' : draft ? `${draft.step}단계까지 입력했어요` : '모집 선택지별 신청자격을 확인해 드려요'}</p>
-    <Button size="lg" className={styles.wide} onClick={() => openInput({ mode: 'full', step: 1, origin: 'detail' }, { announcementId: detail.announcementId, resume: true })}>
-      {done ? '저장하고 결과 보기' : draft ? '이어서 입력하기' : '지금 확인해 보기'}
-    </Button>
+  return <div>
+    <ConditionCallout action={done ? '저장' : draft ? '이어서' : '시작'}
+      description={done ? '입력은 끝났고 저장만 남았어요' : draft ? `${draft.step}단계까지 입력했어요` : '나이·소득·자산을 넣으면 신청할 수 있는지 알려 드려요'}
+      title={done ? '저장하고 내 조건과 비교하기' : draft ? '쓰던 내 조건 이어서 입력하기' : '내 조건과 비교하기'}
+      onClick={() => openInput({ mode: 'full', step: 1, origin: 'detail' }, { announcementId: detail.announcementId, resume: true })} />
     {draft && <button type="button" className={styles.textButton} onClick={() => restartInput('detail', detail.announcementId)}>처음부터 다시 입력</button>}
   </div>
 }

@@ -1,3 +1,4 @@
+import { recruitsBeyondWaitlist, recruitsOnlyWaitlist } from './recruitmentCount'
 import { isWaitlistOnly } from './supplyCountLabel'
 import { rentalTypeLabel } from '../../housing/rentalTypeLabel.ts'
 import { MISSING_DATA_LABEL } from '../../housing/missingData.ts'
@@ -19,8 +20,6 @@ export interface HousingAnnouncementSupplyComplexGroup {
   readonly name: string
   readonly address: string | null
   readonly totalHouseholdCount: number | null
-  readonly overviewImageUrl: string | null
-  readonly supplyHouseholdCount: number | null
   readonly rows: readonly HousingAnnouncementDetailSupplyRow[]
 }
 
@@ -41,20 +40,19 @@ export function toHousingAnnouncementDetailData(
     documentLinkUrl: detail.documentLinkUrl,
     publicationTypeLabel: publicationTypeLabel(detail.publicationType),
     publishedAt: detail.publishedAt,
+    viewCount: detail.viewCount,
     receptionPlaces: detail.receptionPlaces.map(toReceptionPlace),
-    recruitmentTypeLabel: recruitmentTypeLabel(detail.recruitmentType),
     regionNames: detail.regionNames,
     rentalTypeLabel: rentalTypeLabel(detail.rentalType) ?? MISSING_DATA_LABEL,
     schedules: detail.schedules.map(toSchedule),
     applicationSchedules: detail.applicationSchedules ?? [],
     supplyComplexCount: detail.supplyComplexCount,
     supplyHouseholdCount: detail.supplyHouseholdCount,
-    waitlistOnly: isWaitlistOnly(detail.recruitmentType),
+    waitlistOnly: (isWaitlistOnly(detail.recruitmentType) && !recruitsBeyondWaitlist(detail.supplyRows)) || recruitsOnlyWaitlist(detail.supplyRows),
     supplyRows: detail.supplyRows.map(toSupplyRow),
     supplyConfirmed: detail.supplyConfirmed,
     targets: detail.targets,
     title: detail.title,
-    viewCount: detail.viewCount,
     winnerAnnouncementAt: detail.winnerAnnouncementAt,
   }
 }
@@ -75,8 +73,6 @@ export function groupAnnouncementSupplyRows(
       throw new Error('공급 행 그룹에는 한 개 이상의 행이 필요합니다.')
     }
     const complex = first.complex
-    const sharedCounts = new Map(groupedRows.flatMap(row => row.sharedRecruitment ? [row.sharedRecruitment] : [])
-      .map(group => [group.id, group.householdCount]))
     return {
       address: complex?.address ?? null,
       complexId: complex?.complexId ?? null,
@@ -84,12 +80,7 @@ export function groupAnnouncementSupplyRows(
       name: complex?.name
         ?? first.sourceComplexName
         ?? MISSING_DATA_LABEL,
-      overviewImageUrl: complex?.overviewImageUrl ?? null,
       rows: groupedRows,
-      supplyHouseholdCount: sumNullable(
-        [...sharedCounts.values(), ...groupedRows.filter(row => !row.sharedRecruitment)
-          .map(row => row.totalSupplyHouseholdCount)],
-      ),
       totalHouseholdCount: complex?.totalHouseholdCount ?? null,
     }
   })
@@ -147,7 +138,6 @@ function toSupplyRow(
     sourceHousingTypeName: row.sourceHousingTypeName,
     displayHousingTypeName: row.displayHousingTypeName,
     supplyRowId: row.supplyRowId,
-    supplyTypeLabel: supplyTypeLabel(row.supplyType),
     targets: row.targets,
     totalSupplyHouseholdCount: row.totalSupplyHouseholdCount,
   }
@@ -160,21 +150,13 @@ function supplyComplexKey(row: HousingAnnouncementDetailSupplyRow) {
   return `source:${row.sourceComplexName ?? 'unknown'}`
 }
 
-function sumNullable(values: readonly (number | null)[]) {
-  const known = values.filter((value): value is number => value !== null)
-  if (known.length === 0) {
-    return null
-  }
-  return known.reduce((total, value) => total + value, 0)
-}
-
 export function applicationStatusLabel(value: string | null) {
   return codeLabel(value, {
     APPLYING: '접수중',
     BEFORE_APPLICATION: '공고중',
     CANCELLED: '공고취소',
     CONDITIONAL: '조건부 접수',
-    CLOSED: '접수마감',
+    CLOSED: '접수 마감',
   }, MISSING_DATA_LABEL)
 }
 
@@ -183,14 +165,6 @@ function publicationTypeLabel(value: string | null) {
     CANCELLATION: '취소공고',
     CORRECTION: '정정공고',
     ORIGINAL: '원공고',
-  }, MISSING_DATA_LABEL)
-}
-
-function recruitmentTypeLabel(value: string | null) {
-  return codeLabel(value, {
-    ETC: '기타 모집',
-    NEW: '신규 입주자 모집',
-    WAITLIST: '예비입주자 모집',
   }, MISSING_DATA_LABEL)
 }
 
@@ -209,7 +183,7 @@ function receptionMethodLabel(value: string | null) {
   return codeLabel(value, {
     ETC: '기타',
     MAIL: '우편',
-    ONLINE: '온라인',
+    ONLINE: '인터넷',
     VISIT: '방문',
   }, MISSING_DATA_LABEL)
 }
@@ -221,13 +195,6 @@ function attachmentTypeLabel(value: string | null) {
     CORRECTION: '정정공고문',
     ETC: '기타 첨부파일',
     REFERENCE: '참고자료',
-  }, MISSING_DATA_LABEL)
-}
-
-function supplyTypeLabel(value: string | null) {
-  return codeLabel(value, {
-    NEW: '신규공급',
-    RESUPPLY: '재공급',
   }, MISSING_DATA_LABEL)
 }
 

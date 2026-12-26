@@ -1,0 +1,170 @@
+.panel {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  flex-direction: column;
+  font-family: var(--ds-font-family-ui);
+  font-size: var(--ds-text-body);
+  font-weight: 400;
+  line-height: var(--ds-line-height-body);
+}
+
+.panel button {
+  font-family: inherit;
+}
+
+.header {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-4) var(--ds-space-3) var(--ds-space-3) var(--ds-space-5);
+  background: var(--ds-color-surface);
+}
+
+.headerMain {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.headerBadges {
+  display: flex;
+  min-height: 28px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--ds-space-2);
+  margin: 0 0 6px;
+}
+
+.headerBadges:empty {
+  display: none;
+}
+
+.headerContext {
+  display: flex;
+  min-width: 0;
+  min-height: 22px;
+  align-items: center;
+  gap: var(--ds-space-2);
+  margin: 6px 0 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  line-height: 1.5;
+}
+
+.headerMain h2 {
+  margin: 0;
+  font-size: var(--ds-text-heading);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.headerActions {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.scroll {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: calc(var(--ds-space-7) + var(--ds-space-1));
+  padding: var(--ds-space-3) var(--ds-space-5) var(--ds-space-6);
+  border-top: 1px solid transparent;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #d5d7dc transparent;
+  scrollbar-width: thin;
+}
+
+.scroll > * {
+  flex: 0 0 auto;
+}
+
+/* 내용을 내리면 머리 아래에 옅은 선을 보여, 잘린 글자가 머리와 이어 읽히지 않게 한다. */
+@supports (animation-timeline: scroll()) {
+  .scroll {
+    animation: header-edge linear both;
+    animation-range: 0 1px;
+    animation-timeline: scroll(self);
+  }
+}
+
+@keyframes header-edge {
+  to {
+    border-top-color: var(--ds-color-divider);
+  }
+}
+
+.actions {
+  display: grid;
+  flex: 0 0 auto;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-3) var(--ds-space-5) var(--ds-space-4);
+  border-top: 1px solid var(--ds-color-divider);
+  background: var(--ds-color-surface);
+}
+
+/* 먼저 권하는 행동을 넓게 둔다. */
+.actions > * {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.actions:has(> :nth-child(2)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* 본문 안의 바깥 링크는 색 대신 밑줄로 알린다. */
+.scroll p a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.panel :is(button, a, [tabindex='0']):focus-visible {
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: 2px;
+}
+
+/* 자동 포커스 대상은 낭독기 위치만 옮긴다. 조작 요소의 키보드 테두리는 유지한다. */
+.headerMain h2:focus {
+  outline: none;
+}
+
+.scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .header {
+    padding-right: var(--ds-space-2);
+  }
+}
+
+.header h2 small {
+  display: block;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-body);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.headerAddress {
+  margin: 2px 0 0;
+  color: var(--ds-color-label);
+  overflow-wrap: anywhere;
+}
