@@ -469,6 +469,11 @@ function decodeNullableAnnouncementSupplyComplex(
       recordField(complex, 'totalHouseholdCount', path),
       `${path}.totalHouseholdCount`,
     ),
+    // 위치와 예비 모집 구분을 주지 않는 이전 서버의 응답도 읽는다.
+    ...(complex.latitude === undefined ? {} : {
+      latitude: nullableFiniteNumberAt(complex.latitude, `${path}.latitude`),
+      longitude: nullableFiniteNumberAt(complex.longitude, `${path}.longitude`),
+    }),
     overviewImageUrl: nullableStringAt(
       recordField(complex, 'overviewImageUrl', path),
       `${path}.overviewImageUrl`,
@@ -928,6 +933,10 @@ function decodeComplexListItem(
       recordField(item, 'regionName', path),
       `${path}.regionName`,
     ),
+    // 이 값을 주지 않는 이전 서버의 응답도 읽는다.
+    ...(item.neighborhoodName === undefined ? {} : {
+      neighborhoodName: nullableStringAt(item.neighborhoodName, `${path}.neighborhoodName`),
+    }),
     name: nullableStringAt(recordField(item, 'name', path), `${path}.name`),
     rentalType: nullableStringAt(
       recordField(item, 'rentalType', path),
@@ -1034,6 +1043,9 @@ function decodeAnnouncementListItem(
       recordField(item, 'supplyHouseholdCount', path),
       `${path}.supplyHouseholdCount`,
     ),
+    ...(item.waitlistCount === undefined ? {} : {
+      waitlistCount: nullableSafeIntegerAt(item.waitlistCount, `${path}.waitlistCount`),
+    }),
     agency: decodeNullableAgency(
       recordField(item, 'agency', path),
       `${path}.agency`,

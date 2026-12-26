@@ -34,5 +34,5 @@
 }
 
 .countdown {
-  color: var(--ds-color-deadline);
+  color: var(--ds-color-error-text);
 }

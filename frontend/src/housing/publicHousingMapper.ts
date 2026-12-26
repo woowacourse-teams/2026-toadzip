@@ -126,11 +126,12 @@ function toComplexListItem(raw: RawComplexListItem): ComplexListItem {
     complexId: canonicalId(raw.complexId),
     thumbnailImageUrl: raw.thumbnailImageUrl,
     regionName: raw.regionName,
+    neighborhoodName: raw.neighborhoodName,
     name: raw.name,
     rentalType: raw.rentalType,
     agency: raw.agency,
-    exclusiveAreaMin: raw.exclusiveAreaMin,
-    exclusiveAreaMax: raw.exclusiveAreaMax,
+    exclusiveAreaMin: knownArea(raw.exclusiveAreaMin),
+    exclusiveAreaMax: knownArea(raw.exclusiveAreaMax),
     depositMin: raw.depositMin,
     depositMax: raw.depositMax,
     monthlyRentMin: raw.monthlyRentMin,
@@ -161,6 +162,7 @@ function toAnnouncementListItem(
     viewCount: raw.viewCount,
     supplyComplexCount: raw.supplyComplexCount,
     supplyHouseholdCount: raw.supplyHouseholdCount,
+    waitlistCount: raw.waitlistCount,
     agency: raw.agency,
     actualCompetitionRate: raw.actualCompetitionRate,
     predictedCompetitionRate: raw.predictedCompetitionRate,
@@ -225,6 +227,8 @@ function toNullableAnnouncementSupplyComplex(
     complexId: canonicalId(raw.complexId),
     name: raw.name,
     address: raw.address,
+    latitude: raw.latitude,
+    longitude: raw.longitude,
     totalHouseholdCount: raw.totalHouseholdCount,
     overviewImageUrl: raw.overviewImageUrl,
   }
@@ -240,7 +244,7 @@ function toNullableAnnouncementHousingType(
   return {
     housingTypeId: canonicalId(raw.housingTypeId),
     name: raw.name,
-    exclusiveArea: raw.exclusiveArea,
+    exclusiveArea: knownArea(raw.exclusiveArea),
     supplyArea: raw.supplyArea,
     floorPlanImageUrl: raw.floorPlanImageUrl,
     floorPlan3dImageUrl: raw.floorPlan3dImageUrl,
@@ -250,14 +254,15 @@ function toNullableAnnouncementHousingType(
 function toAnnouncementSupplyTarget(
   raw: RawAnnouncementSupplyTarget,
 ): AnnouncementSupplyTarget {
+  const amountKnown = hasKnownAmount(raw)
   return {
     supplyTargetId: canonicalId(raw.supplyTargetId),
     target: raw.target,
     priority: raw.priority,
     supplyHouseholdCount: raw.supplyHouseholdCount,
     waitlistCount: raw.waitlistCount,
-    deposit: raw.deposit,
-    monthlyRent: raw.monthlyRent,
+    deposit: amountKnown ? raw.deposit : null,
+    monthlyRent: amountKnown ? raw.monthlyRent : null,
     convertibleDeposit: raw.convertibleDeposit,
     applicationCondition: raw.applicationCondition,
     ...raw.sharedSupplyHouseholdCount ? { sharedSupplyHouseholdCount: raw.sharedSupplyHouseholdCount } : {},
@@ -285,17 +290,17 @@ function toComplexHousingType(raw: RawComplexHousingType): ComplexHousingType {
   return {
     housingTypeId: canonicalId(raw.housingTypeId),
     name: raw.name,
-    exclusiveArea: raw.exclusiveArea,
+    exclusiveArea: knownArea(raw.exclusiveArea),
     supplyArea: raw.supplyArea,
     floorPlanImageUrl: raw.floorPlanImageUrl,
     floorPlan3dImageUrl: raw.floorPlan3dImageUrl,
     isDuplex: raw.isDuplex,
     maintenanceFee: raw.maintenanceFee,
-    basicRentalCondition: raw.basicRentalCondition,
+    basicRentalCondition: hasKnownAmount(raw.basicRentalCondition) ? raw.basicRentalCondition : null,
     currentSupplyConditions: raw.currentSupplyConditions.map((condition) => ({
       target: condition.target,
-      deposit: condition.deposit,
-      monthlyRent: condition.monthlyRent,
+      deposit: hasKnownAmount(condition) ? condition.deposit : null,
+      monthlyRent: hasKnownAmount(condition) ? condition.monthlyRent : null,
       convertibleDeposit: condition.convertibleDeposit,
       postedDate: condition.postedDate,
       supplyConfirmed: condition.supplyConfirmed ?? true,
@@ -329,14 +334,26 @@ export function toMapComplex(raw: RawMapComplex): MapComplex {
     longitude: raw.longitude,
     rentalType: raw.rentalType,
     agency: raw.agency,
-    exclusiveAreaMin: raw.exclusiveAreaMin,
-    exclusiveAreaMax: raw.exclusiveAreaMax,
+    exclusiveAreaMin: knownArea(raw.exclusiveAreaMin),
+    exclusiveAreaMax: knownArea(raw.exclusiveAreaMax),
     depositMin: raw.depositMin,
     depositMax: raw.depositMax,
     monthlyRentMin: raw.monthlyRentMin,
     monthlyRentMax: raw.monthlyRentMax,
     raw,
   }
+}
+
+const LARGEST_HOUSING_AREA = 300
+
+/** '30.49㎡'가 소수점이 빠진 '3,049㎡'로 오기도 한다. 임대주택 면적일 수 없는 값은 모르는 값으로 둔다. */
+function knownArea(area: number | null) {
+  return area !== null && area > LARGEST_HOUSING_AREA ? null : area
+}
+
+/** 원천은 금액을 모를 때 보증금과 월세를 모두 0으로 준다. 한쪽만 0이면 실제 0원이다. */
+function hasKnownAmount(condition: { readonly deposit: number | null; readonly monthlyRent: number | null } | null) {
+  return condition !== null && !(condition.deposit === 0 && condition.monthlyRent === 0)
 }
 
 function canonicalId(id: number): string {
