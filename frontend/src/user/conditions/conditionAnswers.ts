@@ -12,9 +12,14 @@ export type Situation = 'student' | 'seeker' | 'none'
 const APPLICANT_OWNS = { FAMILY_OWNS_HOUSE: 'APPLICANT_OWNS_HOUSE', FAMILY_OWNS_CAR: 'APPLICANT_OWNS_CAR' } as const
 const HOUSEHOLD_FIELDS: readonly ProfileField[] = [...FAMILY_DETAIL_FIELDS, 'HOUSEHOLD_MONTHLY_INCOME']
 
+/** 혼자 사는지에 따라 묻는 사람이 달라지는 질문. 혼자 사는지가 바뀌면 답을 비운다. */
+export function asksHousehold(question: Question): boolean {
+  return HOUSEHOLD_FIELDS.includes(question)
+}
+
 function write(draft: ConditionDraft, values: readonly (readonly [ProfileField, DraftAnswer | undefined])[]): ConditionDraft {
   let next = draft
-  if (values.some(([field]) => FAMILY_DETAIL_FIELDS.includes(field))) next = { ...next, familyDetails: 'PROVIDED' }
+  if (values.some(([field, value]) => value !== undefined && FAMILY_DETAIL_FIELDS.includes(field))) next = { ...next, familyDetails: 'PROVIDED' }
   for (const [field, value] of values) next = setAnswer(next, field, value)
   // 혼자 사는지가 바뀌면 가족 기준 답이 가리키는 사람이 달라지므로 다시 묻는다.
   if (livesAlone(next) !== livesAlone(draft)) for (const field of HOUSEHOLD_FIELDS) next = setAnswer(next, field, undefined)

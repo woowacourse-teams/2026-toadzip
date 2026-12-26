@@ -1,13 +1,16 @@
-import { carValueProblem } from './conditionAnswers'
+import { carValueProblem, settle } from './conditionAnswers'
 import { FIELD_COPY, type StepNumber } from './conditionFieldCopy'
 import {
+  fieldsOf,
   firstQuestions,
   isAnswered,
   isApplicable,
   isFilled,
   laterQuestions,
+  livesAlone,
   questionOf,
   questionOrder,
+  toProfile,
   type ConditionDraft,
   type Question,
 } from './conditionDraft'
@@ -89,30 +92,49 @@ export function partialQuestions(requested: readonly ProfileField[], shown: read
     .filter((question) => isApplicable(question, draft) && (wanted.includes(question) || carValueProblem(question, draft) !== null))
 }
 
+/** 비교에 쓰는 값이 달라졌는지. 모르는 값은 답하지 않은 것과 같다. */
+export function changedFrom(start: ConditionDraft, draft: ConditionDraft): boolean {
+  const known = (target: ConditionDraft) => JSON.stringify(Object.entries(toProfile(target).facts).filter(([, fact]) => fact.state !== 'UNKNOWN'))
+  return known(start) !== known(draft)
+}
+
+/** 모르면 나중에 입력하기로 넘길 수 있는 질문인지. 혼자 살면 내 집과 내 차만 묻는 것이라 모를 일이 없다. */
+export function isSkippable(question: Question, draft: ConditionDraft): boolean {
+  if (livesAlone(draft) && FIELD_COPY[question].kind === 'bool') return false
+  return fieldsOf(question, draft).every((field) => FIELD_COPY[field].skippable)
+}
+
+/** 부분 입력 창을 열 때부터 비어 있어 이번에도 비워 둘 수 있는 질문인지 */
+export function isOptional(question: Question, start: ConditionDraft): boolean {
+  return isApplicable(question, start) && !isFilled(question, settle(start, question))
+}
+
 /**
- * 부분 입력 창에서 저장을 막는 오류. 비어 있던 질문 가운데 하나라도 답했으면 나머지는 비워 둘 수 있다.
+ * 부분 입력 창에서 저장을 막는 이유. `errors`는 질문마다, `nothing`은 답한 것이 하나도 없을 때다.
+ * 전에 답했거나 바꾼 답 때문에 새로 묻는 질문은 비워 둘 수 없다. 비운 채 저장하면 적어 둔 답이 말없이 사라진다.
  * `typed`는 칸에 적은 값의 오류, `unfinished`는 날짜를 적다 만 질문이다.
  */
-export function partialErrors({ requested, questions, start, draft, typed, unfinished }: {
+export function partialProblems({ requested, questions, start, draft, typed, unfinished }: {
   readonly requested: readonly ProfileField[]
   readonly questions: readonly Question[]
   readonly start: ConditionDraft
   readonly draft: ConditionDraft
   readonly typed: QuestionErrors
   readonly unfinished: readonly Question[]
-}): QuestionErrors {
+}): { readonly errors: QuestionErrors; readonly nothing: boolean } {
   const errors: QuestionErrors = {}
   for (const question of questions) {
-    const message = typed[question] ?? (unfinished.includes(question) ? missingMessage(question) : undefined)
+    const blank = unfinished.includes(question) || !isOptional(question, start) && !isAnswered(question, draft)
+    const message = typed[question] ?? (blank ? missingMessage(question) : undefined)
     if (message) errors[question] = message
   }
   const conflict = questions.findLast((question) => carValueProblem(question, draft) !== null)
   if (conflict) errors[conflict] = carValueProblem(conflict, draft) ?? undefined
-  if (Object.keys(errors).length > 0) return errors
+  if (Object.keys(errors).length > 0) return { errors, nothing: false }
   const asked = askedQuestions(requested, draft)
-  const empty = questions.filter((question) => asked.includes(question) && !isFilled(question, start))
-  if (empty.length > 0 && !empty.some((question) => isFilled(question, draft))) errors[empty[0]] = empty.length > 1 ? '하나 이상 입력해 주세요.' : missingMessage(empty[0])
-  return errors
+  const empty = questions.filter((question) => asked.includes(question) && !isFilled(question, draft))
+  if (empty.length === 0 || changedFrom(start, draft)) return { errors, nothing: false }
+  return empty.length > 1 ? { errors, nothing: true } : { errors: { [empty[0]]: missingMessage(empty[0]) }, nothing: false }
 }
 
 export function partialTitle(requested: readonly ProfileField[], original: ConditionDraft): string {

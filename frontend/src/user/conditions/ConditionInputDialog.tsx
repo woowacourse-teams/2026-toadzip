@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '../../design-system/components/Button'
 import { Icon } from '../../design-system/components/Icon'
 import { IconButton } from '../../design-system/components/IconButton'
@@ -7,26 +7,27 @@ import { ConditionModal } from './ConditionModal'
 import { ConditionProgress } from './ConditionProgress'
 import { ConditionQuestion } from './ConditionQuestion'
 import { ConditionRows } from './ConditionRows'
-import { answerLater, carValueProblem, dropUnknownRegion, settle } from './conditionAnswers'
+import { answerLater, asksHousehold, carValueProblem, dropUnknownRegion, settle } from './conditionAnswers'
 import {
   draftHasAnswers,
-  fieldsOf,
   isAnswered,
   isFilled,
   laterQuestions,
   livesAlone,
   questionOrder,
-  toProfile,
   type ConditionDraft,
   type Question,
 } from './conditionDraft'
 import { FIELD_COPY, type StepNumber } from './conditionFieldCopy'
 import { LockIcon, TickIcon } from './conditionIcons'
 import {
+  changedFrom,
   firstView,
+  isOptional,
+  isSkippable,
   missingMessage,
   nextView,
-  partialErrors,
+  partialProblems,
   partialQuestions,
   partialTitle,
   stepOf,
@@ -55,8 +56,6 @@ export interface ConditionInputDialogProps {
   readonly onClose: () => void
 }
 
-const changedFrom = (start: ConditionDraft, draft: ConditionDraft) => JSON.stringify(toProfile(draft)) !== JSON.stringify(toProfile(start))
-
 export function ConditionInputDialog(props: ConditionInputDialogProps) {
   return props.request.mode === 'partial' ? <PartialDialog {...props} fields={props.request.fields} /> : <FullDialog {...props} />
 }
@@ -75,6 +74,7 @@ function FullDialog({ initialDraft, editing, member, today, saving, error = null
   const openedRow = useRef<Question | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<'leave' | 'discard' | null>(null)
+  const [refused, setRefused] = useState(0)
   const changeRef = useRef(onDraftChange)
   useEffect(() => { changeRef.current = onDraftChange })
   useEffect(() => { changeRef.current(draft, stepOf(view, draft, today)) }, [draft, view, today])
@@ -95,6 +95,11 @@ function FullDialog({ initialDraft, editing, member, today, saving, error = null
     ;(bodyRef.current?.querySelector<HTMLElement>('[data-first-input]') ?? headingRef.current)?.focus({ preventScroll: true })
   }, [view])
 
+  // 확인 창이 닫히며 초점을 닫기 버튼에 돌려준 뒤, 답할 자리로 옮긴다.
+  useEffect(() => {
+    if (refused) (bodyRef.current?.querySelector<HTMLElement>('[data-first-input]') ?? headingRef.current)?.focus({ preventScroll: true })
+  }, [refused])
+
   const order = questionOrder(draft, today)
   const placeOf = (target: View) => (target === 'summary' ? order.length : Math.max(0, order.indexOf(target)))
   const startPlace = editing ? order.length : placeOf(opened)
@@ -110,16 +115,37 @@ function FullDialog({ initialDraft, editing, member, today, saving, error = null
     setView(target)
   }
   const goBack = () => {
-    if (inDistricts) setDraft({ ...draft, provinceCode: null })
+    if (inDistricts) { setDraft({ ...draft, provinceCode: null }); return }
+    // 답을 마치지 않고 돌아가면 고치기 전 답으로 되돌린다.
+    if (before && view !== 'summary' && !(problemOf(view, draft) === null && nextView(view, draft, before, today) === 'summary')) go('summary', before)
     else if (previous) go(previous)
   }
   const openFromSummary = (question: Question) => { openedRow.current = question; go(question); setBefore(draft) }
+  const problemOf = (question: Question, answered: ConditionDraft) => (isAnswered(question, answered) ? carValueProblem(question, answered) : problem ?? missingMessage(question))
+  const focusInput = () => bodyRef.current?.querySelector<HTMLElement>('[data-first-input]')?.focus({ preventScroll: true })
   const finish = (question: Question, answered: ConditionDraft) => {
     const next = settle(answered, question)
-    const message = isAnswered(question, next) ? carValueProblem(question, next) : problem ?? missingMessage(question)
+    const message = problemOf(question, next)
     if (message === null) { go(nextView(question, next, before, today), next); return }
     setProblem(message)
-    bodyRef.current?.querySelector<HTMLElement>('[data-first-input]')?.focus({ preventScroll: true })
+    focusInput()
+  }
+  /** 닫으려다 저장하기를 골랐을 때. 아직 답할 것이 있으면 저장하지 않고 그 질문을 보인다. */
+  const saveEdits = () => {
+    setConfirm(null)
+    if (view === 'summary') { onSubmit(draft); return }
+    const next = settle(draft, view)
+    const message = problemOf(view, next)
+    const target = message === null ? nextView(view, next, before, today) : view
+    if (target !== 'summary') {
+      go(target, next)
+      setProblem(message ?? missingMessage(target))
+      setRefused((value) => value + 1)
+      return
+    }
+    // 저장하지 못하면 모아 본 화면에서 이유를 보고 다시 저장할 수 있다.
+    go('summary', next)
+    onSubmit(next)
   }
   const skip = (question: Question) => {
     const next = answerLater(draft, question)
@@ -157,7 +183,7 @@ function FullDialog({ initialDraft, editing, member, today, saving, error = null
     </div>}
     {confirm === 'leave' && <ConditionConfirmDialog title="입력을 그만둘까요?" body="로그인하지 않으면 입력한 내용은 저장되지 않아요."
       cancelLabel="그만두기" confirmLabel="계속 입력하기" onCancel={onClose} onConfirm={() => setConfirm(null)} onDismiss={() => setConfirm(null)} />}
-    {confirm === 'discard' && <UnsavedDialog onDiscard={onClose} onSave={() => { setConfirm(null); onSubmit(draft) }} onDismiss={() => setConfirm(null)} />}
+    {confirm === 'discard' && <UnsavedDialog onDiscard={onClose} onSave={saveEdits} onDismiss={() => setConfirm(null)} />}
   </ConditionModal>
 }
 
@@ -180,13 +206,14 @@ function QuestionForm({ question, draft, today, problem, nextLabel, headingRef, 
   readonly onSkip: () => void
 }) {
   const typed = ['date', 'dateEvent', 'money', 'months'].includes(FIELD_COPY[question].kind)
-  // 혼자 살면 내 집과 내 차만 묻는 것이라 모를 일이 없다.
-  const known = livesAlone(draft) && FIELD_COPY[question].kind === 'bool'
-  const skippable = !known && fieldsOf(question, draft).every((field) => FIELD_COPY[field].skippable)
+  const shown = settle(draft, question)
+  // 이미 답이 적힌 질문을 다시 열었으면 숨긴다. '지금은 안 고칠래요'로 알고 누르면 답이 지워진다.
+  const [answeredBefore] = useState(() => isFilled(question, shown))
+  const skippable = isSkippable(question, draft) && !(answeredBefore && isFilled(question, shown))
   const submit = (event: FormEvent) => { event.preventDefault(); onFinish(draft) }
   return <form noValidate onSubmit={submit}>
     <ConditionQuestion question={question} draft={draft} error={problem} today={today} titleRef={headingRef} fresh onChange={onChange} onPick={onFinish} onError={onProblem}>
-      {(typed || isAnswered(question, settle(draft, question))) && <Button type="submit" size="lg" className={styles.next}>{nextLabel}</Button>}
+      {(typed || isAnswered(question, shown)) && <Button type="submit" size="lg" className={styles.next}>{nextLabel}</Button>}
       {skippable && <button type="button" className={styles.later} onClick={onSkip}>나중에 입력할게요</button>}
     </ConditionQuestion>
   </form>
@@ -229,6 +256,7 @@ function PartialDialog({ fields: requested, initialDraft, today, saving, error =
   /** 칸에 적은 값의 오류와, 저장을 눌렀을 때 찾은 오류 */
   const [typed, setTyped] = useState<QuestionErrors>({})
   const [found, setFound] = useState<QuestionErrors>({})
+  const [nothing, setNothing] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [confirming, setConfirming] = useState(false)
   useEffect(() => {
@@ -239,45 +267,60 @@ function PartialDialog({ fields: requested, initialDraft, today, saving, error =
   }, [attempt])
   const change = (next: ConditionDraft) => {
     setDraft(next)
+    setNothing(false)
     setQuestions((shown) => partialQuestions(requested, shown, start, next, today))
-    // 혼자 사는지가 바뀌면 적던 글자를 비우므로 그 글자의 오류도 지운다.
-    if (livesAlone(next) !== livesAlone(draft)) setTyped({})
+    // 혼자 사는지가 바뀌면 가족 기준 칸에 적던 글자를 비우므로 그 글자의 오류도 지운다.
+    if (livesAlone(next) !== livesAlone(draft)) setTyped((current) => Object.fromEntries(Object.entries(current).filter(([question]) => !asksHousehold(question as Question))))
   }
   const setProblem = (question: Question, message: string | null) => {
     setTyped((current) => ({ ...current, [question]: message ?? undefined }))
     setFound((current) => ({ ...current, [question]: undefined }))
   }
-  const unfinished = () => questions.filter((question) => ['date', 'dateEvent'].includes(FIELD_COPY[question].kind) && !isFilled(question, draft)
+  const unfinished = () => questions.filter((question) => ['date', 'dateEvent'].includes(FIELD_COPY[question].kind) && !isAnswered(question, draft)
     && Boolean(bodyRef.current?.querySelector<HTMLInputElement>(`[data-condition-question="${question}"] input`)?.value))
   const save = () => {
     // 화면에 골라져 있는 답까지 채운 뒤 검사한다.
     const settled = questions.reduce(settle, draft)
-    const errors = partialErrors({ requested, questions, start, draft: settled, typed, unfinished: unfinished() })
-    setFound(errors)
-    if (Object.keys(errors).length > 0) setAttempt((value) => value + 1)
-    else onSubmit(settled)
+    const problems = partialProblems({ requested, questions, start, draft: settled, typed, unfinished: unfinished() })
+    setFound(problems.errors)
+    setNothing(problems.nothing)
+    if (Object.keys(problems.errors).length > 0) setAttempt((value) => value + 1)
+    else if (!problems.nothing) onSubmit(settled)
   }
-  const close = () => { if (changedFrom(start, draft)) setConfirming(true); else onClose() }
+  const close = () => {
+    if (changedFrom(start, draft) || Object.values(typed).some(Boolean) || unfinished().length > 0) setConfirming(true)
+    else onClose()
+  }
+  const brought = questions.find((question) => !firstQuestions.includes(question))
   return <ConditionModal variant="sheet" labelledBy={titleId} focusRef={titleRef} onCancel={close}>
     <div className={styles.head}>
       <div className={styles.top}>
         <div>
           <h2 id={titleId} ref={titleRef} tabIndex={-1}>{partialTitle(requested, start)}</h2>
-          <p className={styles.subtitle}>{firstQuestions.length > 1 && '아는 것만 입력해도 돼요. '}{request.origin === 'detail' ? '저장하면 이 공고와 바로 다시 비교해요.' : '저장하면 공고 비교에 바로 반영돼요.'}</p>
+          <p className={styles.subtitle}>{firstQuestions.filter((question) => isOptional(question, start)).length > 1 && '아는 것만 입력해도 돼요. '}{request.origin === 'detail' ? '저장하면 이 공고와 바로 다시 비교해요.' : '저장하면 공고 비교에 바로 반영돼요.'}</p>
         </div>
         <IconButton size="lg" className={styles.close} label="닫기" onClick={close}><Icon name="close" size={24} /></IconButton>
       </div>
     </div>
-    <div ref={bodyRef} className={styles.body}>
-      {/* 혼자 사는지가 바뀌면 가족 기준 답을 비우므로 적던 글자도 함께 비운다. */}
-      {questions.map((question) => <ConditionQuestion key={`${question}-${livesAlone(draft)}`} question={question} draft={draft} today={today} error={typed[question] ?? found[question] ?? null}
-        fresh={!firstQuestions.includes(question)} onChange={change} onPick={change} onError={(message) => setProblem(question, message)} />)}
-    </div>
-    {error && <p className={`${styles.saveError} ${styles.saveErrorBar}`} role="alert">{error}</p>}
-    <div className={styles.foot}>
-      <Button size="lg" variant="secondary" className={styles.cancel} onClick={close}>취소</Button>
-      <Button size="lg" className={styles.wide} disabled={saving} onClick={save}>{submitLabel(request, false, true)}</Button>
-    </div>
+    <form className={styles.form} noValidate onSubmit={(event) => { event.preventDefault(); save() }}>
+      <div ref={bodyRef} className={styles.body}>
+        {questions.map((question) => <Fragment key={`${question}-${asksHousehold(question) && livesAlone(draft)}`}>
+          {question === brought && <p className={styles.brought} role="status">바꾼 답에 따라 아래 질문도 함께 답해 주세요.</p>}
+          <ConditionQuestion question={question} draft={draft} today={today} error={typed[question] ?? found[question] ?? null}
+            fresh={!firstQuestions.includes(question)} onChange={change} onPick={change} onError={(message) => setProblem(question, message)}>
+            {!isOptional(question, start) && isSkippable(question, draft) && !isFilled(question, settle(draft, question))
+              && <button type="button" className={styles.later} aria-pressed={isAnswered(question, draft)} onClick={() => { setProblem(question, null); change(answerLater(draft, question)) }}>
+                {isAnswered(question, draft) && <TickIcon size={12} />}나중에 입력할게요
+              </button>}
+          </ConditionQuestion>
+        </Fragment>)}
+      </div>
+      {(nothing || error) && <p className={`${styles.saveError} ${styles.saveErrorBar}`} role="alert">{nothing ? '아는 항목을 하나 이상 입력해 주세요.' : error}</p>}
+      <div className={styles.foot}>
+        <Button size="lg" variant="secondary" className={styles.cancel} onClick={close}>취소</Button>
+        <Button type="submit" size="lg" className={styles.wide} disabled={saving}>{submitLabel(request, false, true)}</Button>
+      </div>
+    </form>
     {confirming && <UnsavedDialog onDiscard={onClose} onSave={() => { setConfirming(false); save() }} onDismiss={() => setConfirming(false)} />}
   </ConditionModal>
 }

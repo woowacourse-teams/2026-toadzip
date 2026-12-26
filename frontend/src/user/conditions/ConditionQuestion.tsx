@@ -371,7 +371,7 @@ function RegionControl(props: ControlProps) {
   const name = province === null ? null : shortProvinceName(province)
   return <div ref={groupRef} tabIndex={-1} role="group" aria-label={name ? `${name} 시·군·구` : '시·도'} aria-describedby={props.describedBy} className={styles.region}>
     {province === null
-      ? <Choices layout="grid" options={provinceOptions().map(([value]) => ({ value, label: shortProvinceName(value) }))} selected={null} aria-labelledby={props.titleId} onSelect={pickProvince} />
+      ? <Choices layout="grid" options={provinceOptions().map(([value]) => ({ value, label: shortProvinceName(value) }))} selected={typeof code === 'string' ? code.slice(0, 2) : null} aria-labelledby={props.titleId} onSelect={pickProvince} />
       : <>
         <button type="button" className={styles.province} aria-label={`${name}, 시·도 다시 고르기`} onClick={() => onChange({ ...draft, provinceCode: null })}><b>{name}</b><span>시·도 다시 고르기</span></button>
         <Choices layout="grid" options={districtOptions(province).map(([value, label]) => ({ value, label }))} selected={typeof code === 'string' ? code : null} aria-labelledby={props.titleId}

@@ -147,7 +147,7 @@ describe('ConditionInputDialog full mode', () => {
   })
 
   it('lets someone who does not know what the family owns move on', () => {
-    const handlers = renderDialog({ initialDraft: { ...filled, familyDetails: 'SKIPPED', answers: { ...filled.answers, REGISTERED_FAMILY_COUNT: 3 } }, member: true })
+    const handlers = renderDialog({ initialDraft: { ...filled, familyDetails: 'SKIPPED', answers: { ...filled.answers, REGISTERED_FAMILY_COUNT: 3, FAMILY_OWNS_HOUSE: undefined, FAMILY_OWNS_CAR: undefined, FAMILY_TOTAL_ASSETS: undefined } }, member: true })
     expect(question('집을 가진 가족이 있나요?')).toBeInTheDocument()
     press('나중에 입력할게요'); press('나중에 입력할게요'); press('다음')
     expect(question('가족의 자산은 모두 얼마인가요?')).toBeInTheDocument()
@@ -311,6 +311,46 @@ describe('ConditionInputDialog editing a saved profile', () => {
     expect(handlers.onSubmit).toHaveBeenCalledWith(expect.objectContaining({ answers: expect.objectContaining({ IS_UNIVERSITY_STUDENT: true }) }))
   })
 
+  it('restores the saved answer when going back before finishing a new one', () => {
+    const handlers = edit()
+    press(/^생년월일/)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '1994' } })
+    press('입력한 내용으로 돌아가기')
+    expect(screen.getByRole('button', { name: /^생년월일 1996.03.02/ })).toHaveFocus()
+    press(/^등본상 가족 수/)
+    press('3명')
+    press('입력한 내용으로 돌아가기')
+    expect(screen.getByRole('button', { name: '등본상 가족 수 1명 수정' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '월소득 월 230만 원 수정' })).toBeInTheDocument()
+    press('닫기')
+    expect(handlers.onClose).toHaveBeenCalled()
+  })
+
+  it('does not save an unfinished answer from the close question', () => {
+    const handlers = edit()
+    const saveFromClose = () => { press('닫기'); fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '저장하기' })) }
+    press(/^생년월일/)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '20100101' } })
+    saveFromClose()
+    expect(handlers.onSubmit).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('만 19세 이상부터 이용할 수 있어요.')
+    expect(screen.getByRole('textbox')).toHaveFocus()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '19950302' } })
+    saveFromClose()
+    expect(toProfile(handlers.onSubmit.mock.calls[0][0]).facts.BIRTH_DATE).toEqual(known('1995-03-02'))
+    // 저장하지 못하면 이유와 저장 버튼이 있는 화면에 남는다.
+    expect(question('고칠 항목을 골라 주세요')).toBeInTheDocument()
+  })
+
+  it('hides the skip button on a question that is already answered until it is cleared', () => {
+    edit()
+    press(/^총자산/)
+    expect(screen.queryByRole('button', { name: '나중에 입력할게요' })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } })
+    press('나중에 입력할게요')
+    expect(screen.getByRole('button', { name: '총자산 입력하기' })).toHaveFocus()
+  })
+
   it('closes quietly when nothing changed', () => {
     const handlers = edit()
     press(/^거주지역/)
@@ -337,7 +377,8 @@ describe('ConditionInputDialog partial mode', () => {
   })
 
   it('saves what is known when several items are asked at once', () => {
-    const handlers = renderDialog({ request: { mode: 'partial', fields: ['FAMILY_OWNS_HOUSE', 'FAMILY_TOTAL_ASSETS'], origin: 'mypage' }, initialDraft: { ...family, familyDetails: 'SKIPPED' }, member: true })
+    const handlers = renderDialog({ request: { mode: 'partial', fields: ['FAMILY_OWNS_HOUSE', 'FAMILY_TOTAL_ASSETS'], origin: 'mypage' },
+      initialDraft: { ...family, familyDetails: 'SKIPPED', answers: { ...family.answers, FAMILY_OWNS_HOUSE: undefined, FAMILY_TOTAL_ASSETS: undefined } }, member: true })
     expect(screen.getByRole('heading', { name: '추가 정보 입력' })).toBeInTheDocument()
     expect(screen.getByText(/아는 것만 입력해도 돼요/)).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('group', { name: '집을 가진 가족이 있나요?' })).getByRole('button', { name: '아무도 없어요' }))
@@ -386,8 +427,10 @@ describe('ConditionInputDialog partial mode', () => {
     const handlers = renderDialog({ request: { mode: 'partial', fields: ['FAMILY_OWNS_HOUSE', 'HOUSEHOLD_MONTHLY_INCOME'], origin: 'detail' },
       initialDraft: { ...family, answers: { ...family.answers, FAMILY_OWNS_HOUSE: undefined, APPLICANT_OWNS_HOUSE: undefined, HOUSEHOLD_MONTHLY_INCOME: undefined } }, member: true })
     press('저장하고 다시 비교')
-    expect(screen.getByRole('alert')).toHaveTextContent('하나 이상 입력해 주세요.')
+    expect(screen.getByRole('alert')).toHaveTextContent('아는 항목을 하나 이상 입력해 주세요.')
+    expect(handlers.onSubmit).not.toHaveBeenCalled()
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '400' } })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     press('저장하고 다시 비교')
     expect(toProfile(handlers.onSubmit.mock.calls[0][0]).facts).toMatchObject({ HOUSEHOLD_MONTHLY_INCOME: known(4_000_000) })
   })
@@ -406,6 +449,45 @@ describe('ConditionInputDialog partial mode', () => {
     press('종로구')
     fireEvent.change(screen.getByRole('textbox', { name: '년' }), { target: { value: '2' } })
     expect(screen.getByRole('textbox', { name: '년' })).toHaveValue('2')
+  })
+
+  it.each<[string, ProfileField, () => void, string]>([
+    ['the region is only half chosen', 'RESIDENCE_REGION', () => { press('서울, 시·도 다시 고르기'); press('부산') }, '시·군·구까지 골라 주세요.'],
+    ['the birth date is cleared', 'BIRTH_DATE', () => fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } }), '날짜를 여덟 자리로 입력해 주세요.'],
+  ])('does not erase a saved answer when %s', (_, field, clear, message) => {
+    const handlers = renderDialog({ request: { mode: 'partial', fields: [field], origin: 'mypage' }, initialDraft: filled, member: true })
+    clear()
+    press('저장하기')
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+    expect(handlers.onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('makes the user answer or skip what a changed answer brings up', () => {
+    const handlers = renderDialog({ request: { mode: 'partial', fields: ['REGISTERED_FAMILY_COUNT'], origin: 'mypage' }, initialDraft: filled, member: true })
+    screen.getByRole('button', { name: '3명' }).focus()
+    press('3명')
+    expect(screen.getByRole('button', { name: '3명' })).toHaveFocus()
+    expect(screen.getByRole('status')).toHaveTextContent('바꾼 답에 따라 아래 질문도 함께 답해 주세요.')
+    press('저장하기')
+    expect(handlers.onSubmit).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('alert')).toHaveLength(4)
+    for (const button of screen.getAllByRole('button', { name: '나중에 입력할게요' })) fireEvent.click(button)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    press('저장하기')
+    expect(toProfile(handlers.onSubmit.mock.calls[0][0]).facts).toMatchObject({ REGISTERED_FAMILY_COUNT: known(3), HOUSEHOLD_MONTHLY_INCOME: { state: 'UNKNOWN' }, APPLICANT_MONTHLY_INCOME: known(2_300_000) })
+  })
+
+  it('counts a mistyped amount as something to lose but not one typed and cleared', () => {
+    const skipped: ConditionDraft = { ...family, familyDetails: 'SKIPPED', answers: { ...family.answers, FAMILY_TOTAL_ASSETS: undefined } }
+    const handlers = renderDialog({ request: { mode: 'partial', fields: ['FAMILY_TOTAL_ASSETS'], origin: 'mypage' }, initialDraft: skipped, member: true })
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '90000000' } })
+    press('취소')
+    press('저장하지 않고 닫기')
+    expect(handlers.onClose).toHaveBeenCalledTimes(1)
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '저장하기' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } })
+    press('취소')
+    expect(handlers.onClose).toHaveBeenCalledTimes(2)
   })
 
   it('asks before closing only when something changed', () => {

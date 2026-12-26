@@ -55,12 +55,31 @@
   color: var(--ds-color-text);
 }
 
+/* 본문과 버튼 줄은 창의 세로 배치를 그대로 따른다. */
+.form {
+  display: contents;
+}
+
+/* 아래에 내용이 더 있으면 끝선에 옅은 그늘을 보인다. 끝까지 내리면 함께 움직이는 바탕색이 그늘을 덮는다. */
 .body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding: 22px 24px 32px;
+  background:
+    linear-gradient(transparent, var(--ds-color-surface) 60%) bottom / 100% 32px no-repeat local,
+    linear-gradient(transparent, rgb(0 0 0 / 10%)) bottom / 100% 12px no-repeat scroll;
   scrollbar-width: thin;
+}
+
+.brought {
+  margin: 28px 0 20px;
+  padding: 10px 12px;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface-subtle);
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-body);
+  word-break: keep-all;
 }
 
 .next {
@@ -105,6 +124,16 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.later svg {
+  margin-right: 4px;
+}
+
+.later[aria-pressed='true'] {
+  color: var(--ds-color-text);
+  font-weight: 600;
+  text-decoration: none;
 }
 
 .later:focus-visible,
