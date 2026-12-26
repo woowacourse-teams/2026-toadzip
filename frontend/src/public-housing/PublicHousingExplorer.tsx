@@ -756,8 +756,9 @@ export function PublicHousingExplorer({
     announcementResultsScrollRef.current?.querySelector('[aria-current="true"]')
       ?.scrollIntoView?.({ block: 'nearest' })
   }, [announcementResults.state.status, announcementResults.state.items])
-  const [onlyMatched, setOnlyMatched] = useState(false)
-  const filteringMatched = onlyMatched && conditionsCompared && !announcementClosed
+  /** 'if-found'는 공고 상세에서 맞는 공고를 찾아온 때. 비교가 끝나 맞는 공고가 없으면 빈 목록 대신 모집 중인 공고를 모두 보인다. */
+  const [onlyMatched, setOnlyMatched] = useState<boolean | 'if-found'>(false)
+  const filteringMatched = onlyMatched !== false && conditionsCompared && !announcementClosed
   const toggleMatched = useCallback(() => {
     if (conditionsCompared) setOnlyMatched((current) => !current)
     else conditions.openNudge('list')
@@ -1896,7 +1897,7 @@ export function PublicHousingExplorer({
   ]
   // 넓은 화면은 목록 위에 두고, 작은 화면은 목록과 함께 올려 공고 카드를 가리지 않게 한다.
   const conditionBanner = !announcementView.closed && <ConditionListBanner items={announcementResults.state.items} results={conditionList.results} loading={comparingList} error={conditionList.status === 'error'} onRetry={conditionList.retry}
-    hasMore={announcementResults.state.hasNext} filtering={filteringMatched} onToggleFilter={toggleMatched} />
+    hasMore={announcementResults.state.hasNext} filtering={filteringMatched} onToggleFilter={toggleMatched} quiet={!mobile && announcementDetail.status !== 'closed'} />
   // 기본 정렬(마감 임박순)은 주소에 남기지 않는다.
   const changeAnnouncementSort = (sort: AnnouncementSearchFilters['sort']) => {
     const { sort: _sort, ...rest } = announcementFilters
@@ -1905,6 +1906,18 @@ export function PublicHousingExplorer({
   const browseUnplacedAnnouncements = () => {
     if (unplacedFilters === null) return
     applyAnnouncementFilters({ ...unplacedFilters, sort: announcementFilters.sort })
+    prepareListEntry('region_label')
+    selectResultTab('announcements')
+  }
+  useEffect(() => {
+    if (onlyMatched !== 'if-found' || !conditionsCompared || comparingList || conditionList.status === 'error' || !announcementResults.state.items.length) return
+    setOnlyMatched(announcementResults.state.items.some((item) => conditionList.results.get(item.announcementId)?.eligibleInRegion))
+  }, [onlyMatched, conditionsCompared, comparingList, conditionList, announcementResults.state.items])
+  /** 공고 상세에서 맞는 유형이 없을 때, 상세를 닫고 내 조건에 맞는 공고만 남긴 목록을 연다. 뒤로 가면 보던 공고로 돌아온다. */
+  const browseMatchedAnnouncements = () => {
+    const query = setAnnouncementSearchFilters(clearDetailQuery(new URLSearchParams(location.search)), withAnnouncementPhase(announcementFilters, false))
+    navigate({ hash: location.hash, pathname: location.pathname, search: toSearchString(query) }, { state: { ...withRecentComplexPreview(clearDetailHistoryState(location.state), null), browsedFromDetail: true } })
+    setOnlyMatched('if-found')
     prepareListEntry('region_label')
     selectResultTab('announcements')
   }
@@ -1956,8 +1969,13 @@ export function PublicHousingExplorer({
     beforeMyPageRef.current = null
     navigate({ pathname: '/explore' }, { replace: true })
   }
+  function backFromResults() {
+    collapseResults()
+    // 공고 상세에서 다른 공고를 찾아온 목록이면 지도에 멈추지 않고 보던 공고로 돌아간다.
+    if (location.state?.browsedFromDetail) navigate(-1)
+  }
   // 모바일의 공고와 최근 본 단지는 지도를 덮는 화면이다. 뒤로 가면 사이트를 떠나지 않고 지도로 돌아간다.
-  useBackToClose(mobile && showListPage && detailLocation.kind === 'none' && (activeResultTab === 'announcements' || activeResultTab === 'recent'), collapseResults)
+  useBackToClose(mobile && showListPage && detailLocation.kind === 'none' && (activeResultTab === 'announcements' || activeResultTab === 'recent'), backFromResults)
 
   const complexDetailLayer = <ComplexDetailLayer
     returnToMyPage={returnsToMyPage}
@@ -2271,6 +2289,7 @@ export function PublicHousingExplorer({
           onLeave={setAnnouncementPosition}
           onComplexHover={setCardHighlightedComplexId}
           onDistrictChange={showAnnouncementComplexes}
+          onBrowseMatched={browseMatchedAnnouncements}
           returnToMyPage={returnsToMyPage}
           mobile={mobile}
           state={detailView.announcementDetail}
@@ -2343,7 +2362,8 @@ function ComplexDetailLayer({ returnToMyPage, state, onClose, onOpenAnnouncement
   )
 }
 
-function AnnouncementDetailLayer({ returnToMyPage, state, onClose, onOpenComplex, onRetry, backTarget, onBack, mobile, position, onLeave, onComplexHover, onDistrictChange }: {
+function AnnouncementDetailLayer({ returnToMyPage, state, onClose, onOpenComplex, onRetry, backTarget, onBack, mobile, position, onLeave, onComplexHover, onDistrictChange, onBrowseMatched }: {
+  onBrowseMatched: () => void
   onComplexHover: (complexId: string | null) => void
   onDistrictChange: (complexIds: readonly string[] | null) => void
   position: AnnouncementReadingPosition | null
@@ -2370,6 +2390,7 @@ function AnnouncementDetailLayer({ returnToMyPage, state, onClose, onOpenComplex
             onLeave={onLeave}
             onComplexHover={onComplexHover}
             onDistrictChange={onDistrictChange}
+            onBrowseMatched={onBrowseMatched}
             onClose={onClose} onOpenComplex={onOpenComplex} />
         : <HousingDetailStatePanel returnToMyPage={returnToMyPage} kind="announcement" id={state.announcementId} backButton={<DetailBackButton backTarget={backTarget} onBack={onBack} />}
             status={state.status} errorMessage={state.errorMessage} onClose={onClose} onRetry={onRetry} />}
@@ -2506,7 +2527,7 @@ function conditionLineOf(result: ListConditionResult | undefined) {
 
 function NoMatchedAnnouncements() {
   return <div className="housing-results__state" role="status">
-    <strong>불러온 공고에는 선택 지역의 지원 가능한 모집 선택지가 없어요</strong>
+    <strong>불러온 공고 중에는 내 조건에 맞는 공고가 없어요</strong>
     <span>현재 불러온 목록에만 적용한 결과예요. 필터를 해제해 다른 공고도 확인해 주세요.</span>
   </div>
 }

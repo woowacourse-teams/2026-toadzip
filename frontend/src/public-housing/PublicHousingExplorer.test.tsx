@@ -3212,6 +3212,34 @@ describe('PublicHousingExplorer', () => {
     } finally { observer.disconnect(); vi.unstubAllGlobals() }
   })
 
+  it.each([[true, false], [true, true], [false, true]])('맞는 유형이 없는 공고에서 다른 공고를 찾으면 맞는 공고만 보이고, 없으면 모두 보인다 (맞는 공고 %s, 모바일 %s)', async (found, mobile) => {
+    if (mobile) vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 767px)' || query === '(max-width: 1023px)' }))
+    const conditions = {
+      mode: 'member', hasProfile: true, memberDraft: null, revision: 1, lastSave: null, stored: null,
+      repository: {
+        loadListResults: async () => new Map([['201', { announcementId: '201', availability: 'AVAILABLE', freshness: 'CURRENT', missingInputs: [], eligibleInRegion: found, best: null }]]),
+        loadComparison: async () => ({ announcementId: '201', availability: 'AVAILABLE', referenceDate: '2026-08-01', freshness: 'CURRENT', status: 'INELIGIBLE', profileVersion: 1, evaluatedProfileVersion: 1, eligibleOptionIdsInRegion: [], scopeNote: null,
+          types: [{ key: 'senior', label: '고령자', status: 'INELIGIBLE', units: '', guidances: [], checks: [{ id: 'age', label: '나이', status: 'NOT_SATISFIED', mine: '만 30세', criterion: '만 65세 이상', basis: null, evidence: null, fields: ['BIRTH_DATE'], missingReason: null }] }] }),
+      },
+      openInput: vi.fn(), restartInput: vi.fn(), openNudge: vi.fn(), clearProfile: vi.fn(), notify: vi.fn(),
+    } as unknown as ConditionsContextValue
+    const repository = createRepository()
+    try {
+      render(<ConditionsContext value={conditions}><MemoryRouter initialEntries={['/?announcementId=201']}>
+        <PublicHousingExplorer mapRepository={repository} regionRepository={createRegionRepository()} repository={separateUnplacedLookup(repository)} />
+      </MemoryRouter></ConditionsContext>)
+      fireEvent.click(await screen.findByRole('button', { name: '나에게 맞는 다른 공고 찾기' }))
+      const list = await screen.findByRole('region', { name: '공고 목록' })
+      expect(await within(list).findByText(found ? '모두 내 조건에 맞는 공고예요' : '내 조건에 맞는 공고가 없어요')).toBeVisible()
+      expect(await within(list).findByRole('button', { name: /공고 상세 보기$/ })).toBeVisible()
+      await waitFor(() => expect(screen.queryByRole('region', { name: /공고 상세 내용$/ })).not.toBeInTheDocument())
+      if (!mobile) return
+      // 지도에 멈추지 않고 보던 공고로 한 번에 돌아간다.
+      window.history.back()
+      expect(await screen.findByRole('region', { name: /공고 상세 내용$/ })).toBeVisible()
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('모바일 최근 본 요약은 조회 오류에도 닫기와 재시도를 제공한다', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     localStorage.setItem('toadzip.recent-complexes.v1', JSON.stringify([{ complexId: '17', name: '서울가람 행복주택', address: null }]))
