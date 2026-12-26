@@ -32,8 +32,17 @@
 지도 집계 후보는 상위 시군구로 찾되 DB 집계에는 읍면동 필터를 유지한다.
 
 읍면동 지도 이동 좌표는 해당 지역의 등록된 단지 좌표 범위 중심이다.
-공식 행정구역 중심점이 아니며, 단지가 없으면 좌표를 제공하지 않는다.
+단지가 없으면 `region/neighborhood-points.csv`의 대표 지점을 쓴다. 둘 다 공식 행정구역 중심점이 아니다.
 읍면동 경계 도형은 이 카탈로그에 포함하지 않는다.
+
+### 읍면동 대표 지점
+
+- 원천: 국토교통부/K-Geo플랫폼 [법정구역정보](https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?svcCde=NA&dsId=21)
+  2026-11-09 전국 자료의 읍면동(EMD) 도형, [CC BY 2.0 KR](https://creativecommons.org/licenses/by/2.0/kr/).
+- 코드 5,067개가 읍면동 목록과 모두 일치한다. 이름 표기가 다른 5곳은 목록의 이름을 그대로 쓴다.
+- 가장 큰 덩어리의 무게중심을 쓴다. 섬이 많은 면은 가장 큰 섬에 놓인다.
+- 무게중심이 도형 밖에 놓이는 40곳은 같은 위도에서 가장 넓은 안쪽 구간의 가운데를 쓴다.
+- 원천에서 화성시 병점구 능동과 동탄구 능동은 도형이 같아 지점도 같다.
 
 ## 갱신과 재현
 
@@ -47,7 +56,14 @@
 python3 scripts/regions/import_catalog.py /path/to/official-source
 ```
 
-스크립트는 백엔드 CSV와 프론트엔드 JSON을 함께 생성한다.
+읍면동 대표 지점은 법정구역정보 전체 ZIP으로 따로 만든다. 좌표계·코드가 다르거나 지점이 도형 밖이면 중단한다.
+출처와 SHA-256은 `region/neighborhood-points-provenance.json`에 기록한다.
+
+```bash
+python3 scripts/regions/import_neighborhood_points.py /path/to/AL_D001_00_YYYYMMDD.zip
+```
+
+`import_catalog.py`는 백엔드 CSV와 프론트엔드 JSON을 함께 생성한다.
 `region/catalog-provenance.json`에 URL, 취득일, 원문 SHA-256을 기록한다.
 공식 자료의 명칭·코드·부모 관계를 검증하고 불일치하면 생성을 중단한다.
 원문 ZIP을 실행 파일로 사용하지 않는다.
