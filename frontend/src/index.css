@@ -43,8 +43,8 @@
   gap: 10px;
   padding: 0 16px;
   border: 1px solid transparent;
-  border-radius: 999px;
-  background: #f5f5f7;
+  border-radius: 12px;
+  background: var(--ds-color-control-hover);
 }
 
 .integrated-search__input:focus-within {
@@ -74,8 +74,7 @@
 }
 
 .integrated-search__input input::placeholder {
-  color: #909296;
-  font-weight: 500;
+  color: var(--ds-color-label);
   opacity: 1;
 }
 
@@ -128,6 +127,19 @@ body,
 
 /* 지도 앱 화면은 문서가 스크롤되지 않는다. 트랙패드 바운스가 루트에 걸리면
    absolute인 레일 로고·하단 메뉴만 튀고 fixed인 탭·패널은 그대로라 레일이 어긋나 보인다. */
+/* 누른 표시는 브라우저의 파란 네모 대신 부품 모양 그대로 살짝 어두워진다. 지도 마커는 저마다의 누름 움직임이 있다. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: none) {
+  /* 카드 전체를 누르는 버튼은 제목이 아니라 카드가 어두워진다. */
+  :is(button, a, summary):active:not(:disabled, [class*="housing-map-"], [data-covers-card]),
+  article:has([data-covers-card]:active) {
+    background-image: linear-gradient(rgb(20 35 48 / 7%), rgb(20 35 48 / 7%)) !important;
+  }
+}
+
 html:has(.app-shell) {
   overscroll-behavior: none;
 }
@@ -193,7 +205,7 @@ a {
 .brand-name {
   margin-left: 9px;
   font-size: 17px;
-  font-weight: 750;
+  font-weight: 700;
   letter-spacing: -0.025em;
   white-space: nowrap;
 }
@@ -291,7 +303,7 @@ a {
   background: #fff;
   color: #40544c;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 .service-logout-button:hover,
@@ -358,7 +370,7 @@ a {
   border-radius: 8px;
   background: var(--brand);
   color: var(--ds-color-on-brand);
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .local-public-housing-state button:focus-visible {
@@ -366,43 +378,13 @@ a {
   outline-offset: 2px;
 }
 
-.housing-results__count {
-  color: var(--ds-color-text);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.housing-results__total-count {
-  color: var(--ds-color-action);
-  font-weight: var(--ds-weight-strong);
-}
-
-.housing-results__list-header {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  padding: 4px var(--list-inset);
-  padding-left: var(--list-start-inset, var(--list-inset));
-  min-height: 45px;
-  border-bottom: 1px solid var(--list-divider);
-  color: var(--list-text);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.5;
-}
-
 .housing-results__list,
-.housing-results__list-header,
 .housing-results__tabs,
 .integrated-search {
   font-family: var(--ds-font-family-ui);
 }
 
 .housing-results__browse {
-  --list-text: var(--ds-color-text);
-  --list-muted: var(--ds-color-muted);
   --list-divider: var(--ds-color-divider);
   --list-inset: var(--ds-space-7);
 }
@@ -470,9 +452,11 @@ a {
   font-weight: 500;
 }
 
-.housing-results__tabs button:hover:not(:disabled) {
-  background: var(--ds-color-action-soft);
-  color: var(--ds-color-action);
+@media (hover: hover) {
+  .housing-results__tabs button:hover:not(:disabled) {
+    background: var(--ds-color-action-soft);
+    color: var(--ds-color-action);
+  }
 }
 
 .housing-results__tabs button.is-active {
@@ -490,6 +474,7 @@ a {
 .housing-results__panel,
 .housing-results__body,
 .housing-results__content {
+  position: relative;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -510,12 +495,50 @@ a {
   flex: 1;
 }
 
+.housing-results__list-end > span {
+  display: block;
+}
+
+.housing-results__wider {
+  display: flex;
+  justify-content: center;
+  padding-bottom: var(--ds-space-6);
+}
+
 .housing-results__list-end {
   min-height: var(--ds-control-height-md);
   padding-block: var(--ds-space-4);
-  color: var(--ds-color-muted);
+  color: var(--ds-color-label);
   font-size: var(--ds-text-caption);
   text-align: center;
+}
+
+.housing-results__note {
+  margin: 0;
+  padding-block: var(--ds-space-2) var(--ds-space-1);
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  line-height: 1.5;
+}
+
+/* 바로 위 머리줄의 선과 겹치지 않게 위쪽 선은 뺀다. */
+.housing-results__unplaced > button {
+  border-top: 0;
+}
+
+.housing-results__group {
+  margin: 0;
+  padding-block: 24px 4px;
+  padding-inline: var(--list-start-inset, var(--list-inset)) var(--list-inset);
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-title);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.4;
+}
+
+.housing-results__list + .housing-results__group {
+  border-top: 8px solid var(--ds-color-section-divider);
 }
 
 .housing-results__list {
@@ -538,12 +561,12 @@ a {
   content: "";
 }
 
-.housing-results__scroll > :not(.housing-results__list) {
+.housing-results__scroll > :not(.housing-results__list, [data-flush]) {
   margin-right: var(--list-inset);
   margin-left: var(--list-start-inset, var(--list-inset));
 }
 
-.housing-results__scroll > :first-child:not(.housing-results__list) {
+.housing-results__scroll > :first-child:not(.housing-results__list, [data-flush]) {
   margin-top: 16px;
 }
 
@@ -553,10 +576,17 @@ a {
   align-items: center;
   justify-content: center;
   padding: 32px 24px;
-  color: var(--muted);
+  color: var(--ds-color-label);
   text-align: center;
   flex: 1;
   flex-direction: column;
+}
+
+/* 금방 오는 응답에 안내가 스치고 지나가지 않게, 잠깐 기다린 뒤에 보인다. */
+.housing-results__state--waiting { animation: housing-results-wait 300ms; }
+@keyframes housing-results-wait {
+  from,
+  to { visibility: hidden; }
 }
 
 .housing-results__state strong {
@@ -572,13 +602,14 @@ a {
 
 .housing-results__state button,
 .housing-results__inline-error button {
-  min-height: 40px;
+  min-height: 44px;
   margin-top: 16px;
   padding: 0 16px;
-  border: 1px solid #58616a;
-  border-radius: 6px;
+  border: 1px solid var(--ds-color-control-border);
+  border-radius: 8px;
   background: #ffffff;
   color: #1e2124;
+  font-weight: var(--ds-weight-strong);
 }
 
 .housing-results__state--error strong,
@@ -755,111 +786,12 @@ a {
   border-radius: 6px;
   background: transparent;
   color: var(--ds-color-label);
-  font-size: 28px;
-  line-height: 1;
   cursor: pointer;
 }
 
+.housing-detail-back svg { width: 22px; height: 22px; }
 .housing-detail-back:hover { background: var(--ds-color-surface-subtle); }
 .housing-detail-back:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-
-.housing-recent {
-  overflow: hidden;
-  border-bottom: 1px solid var(--list-divider, #e9eaed);
-  background: #fff;
-  color: var(--list-text, #202124);
-  font-family: var(--ds-font-family-ui);
-}
-
-.housing-results__scroll > .housing-recent {
-  margin: 0 var(--list-inset) 16px;
-  padding-bottom: 8px;
-}
-
-.housing-results__scroll > .housing-recent:first-child {
-  margin-top: 0;
-}
-
-.housing-recent button {
-  width: 100%;
-  border: 0;
-  padding: var(--ds-space-3);
-  background: transparent;
-  color: inherit;
-  font-family: inherit;
-  line-height: 1.5;
-  text-align: left;
-  cursor: pointer;
-}
-
-.housing-recent ul {
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.housing-recent li button {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr) fit-content(45%);
-  align-items: baseline;
-  gap: 4px 12px;
-  border-top: 1px solid var(--list-divider, #e9eaed);
-}
-
-.housing-recent li:first-child button { border-top: 0; }
-
-.housing-recent__name {
-  font-size: var(--ds-text-control-lg);
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.housing-recent__address {
-  grid-column: 1 / -1;
-  color: var(--list-muted, #777c84);
-  font-size: var(--ds-text-caption);
-  overflow-wrap: anywhere;
-}
-
-.housing-recent__meta {
-  display: inline-flex;
-  min-width: 0;
-  justify-self: end;
-  align-items: baseline;
-  gap: 7px;
-  color: #646971;
-  font-size: var(--ds-text-caption);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  white-space: nowrap;
-}
-
-.housing-recent__meta strong,
-.housing-recent__meta > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.housing-recent__meta strong[data-agency='LH'] { color: var(--ds-color-agency-lh); }
-.housing-recent__meta strong[data-agency='SH'] { color: var(--ds-color-agency-sh); }
-.housing-recent__meta strong[data-agency='GH'] { color: var(--ds-color-agency-gh); }
-.housing-recent__meta i { color: #b4b7bc; font-style: normal; }
-
-.housing-recent button:hover {
-  background: #f7f8f9;
-}
-
-.housing-recent button[aria-current="true"] {
-  background: #fff;
-  box-shadow: inset 2px 0 0 var(--list-text, #202124);
-}
-
-.housing-results .housing-recent button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
 
 .housing-detail-state {
   display: flex;
@@ -885,7 +817,6 @@ a {
   justify-content: space-between;
   gap: 16px;
   padding: 11px 14px 11px 18px;
-  border-bottom: 1px solid #e1e4e8;
 }
 
 .housing-detail-state > header > :last-child {
@@ -898,10 +829,10 @@ a {
   min-width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid #d8dde2;
-  border-radius: 12px;
-  background: #ffffff;
-  color: #656b74;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ds-color-text);
   place-items: center;
 }
 
@@ -917,8 +848,7 @@ a {
   align-items: center;
   justify-content: center;
   padding: 32px;
-  background: #f7f7f8;
-  color: var(--muted);
+  color: var(--ds-color-label);
   text-align: center;
   flex: 1;
   flex-direction: column;
@@ -951,9 +881,9 @@ a {
   outline-offset: 2px;
 }
 
-/* Detail panels rise in when opened or replaced; each detail ID remounts its panel.
+/* 상세를 처음 열 때만 올라온다. 다른 단지·공고로 바뀔 때는 패널을 그대로 두고 내용만 바꾼다.
    No fill mode, so the finished panel keeps no transform for its fixed descendants. */
-.housing-detail-layer > aside {
+.housing-detail-layer:not([data-replaced]) {
   animation: housing-detail-appear 220ms ease-out;
 }
 
@@ -961,6 +891,46 @@ a {
   from {
     opacity: 0;
     transform: translateY(8px);
+  }
+}
+
+/* 로그인·알림 신청처럼 화면 가운데 뜨는 창. 창과 뒤를 덮는 면이 함께 옅게 나타난다. */
+:where(body > dialog:modal) {
+  animation: housing-detail-appear 180ms ease-out;
+}
+
+body > dialog:modal::backdrop {
+  animation: dialog-backdrop-appear 180ms ease-out;
+}
+
+/* 화면을 다 덮는 창은 뒤를 어둡게 하지 않고 모바일 상세처럼 올라온다. */
+@media (prefers-reduced-motion: no-preference) {
+  body > dialog[data-page]:not([data-continued]):modal {
+    animation: housing-page-rise 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+body > dialog[data-page]:not([data-continued]):modal::backdrop {
+  background: none;
+  animation: none;
+}
+
+/* 다른 창에서 이어진 창이면 흰 면과 뒤를 덮은 면은 이미 있던 것이다. 크기만 `showDialog`가 이어 준다. */
+body > dialog[data-continued]:modal,
+body > dialog[data-continued]:modal::backdrop {
+  animation: none;
+}
+
+@keyframes dialog-backdrop-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 모바일 상세는 화면을 덮으며 올라오고, 닫으면 다시 내려간다. */
+@keyframes housing-page-rise {
+  from {
+    transform: translateY(var(--detail-rise, 100dvh));
   }
 }
 
@@ -1370,7 +1340,7 @@ a {
   background: #fff0ed;
   color: #b42318;
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 700;
   place-items: center;
 }
 
@@ -1538,7 +1508,9 @@ a {
 
 @media (prefers-reduced-motion: reduce) {
   .housing-marker-enter,
-  .housing-detail-layer > aside {
+  .housing-detail-layer:not([data-replaced]),
+  body > dialog:modal,
+  body > dialog:modal::backdrop {
     animation: none;
   }
 
@@ -1571,6 +1543,7 @@ button {
   --explorer-rail-width: 72px;
   --explorer-search-width: var(--explorer-panel-width);
   --explorer-top: var(--explorer-gutter);
+  --explorer-shadow: 0 1px 2px rgb(26 39 51 / 10%), 0 4px 14px rgb(26 39 51 / 10%);
   font-size: var(--ds-text-body);
   grid-template-columns: var(--explorer-rail-width) minmax(0, 1fr);
 }
@@ -1601,16 +1574,19 @@ button {
   padding: 10px 4px; border: 0; border-radius: 12px;
   background: transparent; color: var(--ds-color-label); flex-direction: column; align-items: center; gap: 6px;
 }
-.service-rail-account .service-login-link:hover { background: var(--ds-color-action-soft); }
+/* 손가락으로 누른 자리에 호버 바탕이 남으면 고른 메뉴가 둘로 보인다. */
+@media (hover: hover) {
+  .service-rail-account :is(.service-login-link, .service-feedback-link):hover,
+  .housing-navigation .housing-results__tabs button:hover:not(:disabled) { background: var(--ds-color-rail-active); color: var(--ds-color-text); }
+}
 /* 레일 아래쪽 메뉴도 위쪽 공고·최근 본 단지와 같은 글자 크기·굵기·모서리를 쓴다. */
 .service-rail-account :is(.service-feedback-link, .service-notification-inbox, .service-login-link) {
-  border-radius: 12px; color: var(--ds-color-label); font-size: 11.5px; font-weight: 650; line-height: normal; text-align: center;
+  border-radius: 12px; color: var(--ds-color-label); font-size: 11.5px; font-weight: 600; line-height: normal; text-align: center;
 }
 .service-rail-account :is(.service-feedback-link, .service-notification-inbox, .service-login-link, .service-session-retry) svg {
   width: 24px; height: 24px; flex: none;
 }
-.service-rail-account .service-login-link[aria-current="page"] { box-shadow: inset 0 0 0 1px var(--ds-color-brand); background: var(--ds-color-action-soft); color: var(--ds-color-text); }
-.service-rail-account .service-login-link[aria-current="page"] svg { color: var(--ds-color-action); }
+.service-rail-account .service-login-link[aria-current="page"] { background: var(--ds-color-rail-active); color: var(--ds-color-text); }
 .service-rail-account .service-user-loading { text-align: center; font-size: 11px; }
 .app-shell .housing-explorer { position: relative; display: block; width: 100%; height: 100%; }
 .app-shell .housing-map-workspace { width: 100%; height: 100%; }
@@ -1624,16 +1600,15 @@ button {
   align-items: center; justify-content: center; gap: 6px; padding: 9px 4px;
   border: 1px solid transparent; border-radius: 12px;
   background: transparent; color: var(--ds-color-label); text-decoration: none;
-  font-size: 11.5px; font-weight: 650;
+  font-size: 11.5px; font-weight: 600;
 }
 .housing-navigation .housing-results__tabs svg { width: 24px; height: 24px; }
 .housing-navigation__multiline-label { white-space: nowrap; line-height: 1.4; }
 .housing-navigation__label-break { display: block; }
 .housing-navigation .housing-results__tabs { display: flex; flex-direction: column; gap: 8px; padding: 0; border: 0; }
 .housing-navigation .housing-results__tabs button.is-active {
-  border-color: var(--ds-color-brand); background: var(--ds-color-action-soft); color: var(--ds-color-text);
+  background: var(--ds-color-rail-active); color: var(--ds-color-text);
 }
-.housing-navigation .housing-results__tabs button.is-active svg { color: var(--ds-color-action); }
 .housing-search-overlay {
   position: absolute; z-index: 350; top: var(--explorer-top, 20px); left: 20px;
   width: min(var(--explorer-search-width, 360px), calc(100% - 40px));
@@ -1641,11 +1616,17 @@ button {
 }
 .housing-search-overlay .integrated-search { width: 100%; min-height: 0; padding: 0; background: transparent; pointer-events: auto; }
 .housing-search-overlay .integrated-search__input {
-  height: calc(var(--explorer-ui-unit) * 3.25); border: 1px solid var(--ds-color-brand); border-radius: 999px;
-  background: var(--ds-color-surface); box-shadow: 0 3px 14px rgb(20 35 25 / 12%);
+  height: calc(var(--explorer-ui-unit) * 3); border: 0; border-radius: 12px;
+  background: var(--ds-color-surface); box-shadow: var(--explorer-shadow);
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+/* 목록이나 상세가 열려 흰 패널 위에 놓이면 그림자 대신 옅은 면으로 구분한다. */
+.has-results-page .housing-search-overlay .integrated-search__input,
+.has-detail .housing-search-overlay .integrated-search__input {
+  background: var(--ds-color-control-hover); box-shadow: none;
 }
 .housing-search-overlay .integrated-search.is-active {
-  padding-bottom: 8px; border-radius: 26px 26px 14px 14px; background: var(--ds-color-surface);
+  padding-bottom: 8px; border-radius: 12px; background: var(--ds-color-surface);
   box-shadow: 0 6px 24px rgb(20 35 25 / 16%);
 }
 .housing-search-overlay .integrated-search__body { max-height: calc(100dvh - 190px); border-radius: 0 0 14px 14px; }
@@ -1659,17 +1640,17 @@ button {
   box-shadow: 0 6px 24px rgb(20 35 25 / 16%);
 }
 .app-shell .housing-results[hidden] { display: none; }
-.housing-results__region-notice {
-  flex-shrink: 0; margin: 0; padding: 16px 20px 12px var(--list-start-inset, 20px);
-  border-bottom: 1px solid var(--ds-color-divider); color: var(--ds-color-muted);
-  font-size: var(--ds-text-caption); line-height: 1.55;
-}
-.housing-results__region-notice strong { color: var(--ds-color-text); margin-right: 4px; }
 .app-shell .housing-map-filter {
-  top: var(--explorer-top); right: var(--explorer-gutter); bottom: var(--explorer-gutter); left: calc(var(--explorer-search-width) + 2 * var(--explorer-gutter));
+  top: var(--explorer-top); right: var(--explorer-gutter); bottom: var(--explorer-gutter); left: calc(var(--explorer-search-width) + 2 * var(--explorer-gutter) + 12px);
 }
 .app-shell .housing-map-filter:has([aria-expanded="true"]) { z-index: 500; }
 .app-shell .housing-explorer.has-detail .housing-map-filter { visibility: visible; pointer-events: none; }
+/* 상세를 닫으면 필터가 상세가 있던 자리로 옮겨 온다. 상세가 사라진 뒤에 나타나야 글자가 겹치지 않는다. */
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .app-shell .housing-map-filter[data-after-detail] { animation: map-filter-return 140ms ease-out 120ms backwards; }
+}
+@keyframes map-filter-return { from { opacity: 0; } }
+@keyframes map-filter-move { from { opacity: 0; } }
 .app-shell .housing-detail-layer {
   position: absolute; right: auto; margin: 0;
   top: var(--explorer-panel-top); bottom: var(--explorer-gutter); left: var(--explorer-gutter);
@@ -1693,8 +1674,11 @@ button {
   .housing-search-overlay .integrated-search__input { height: 48px; padding-inline: 12px; }
   .housing-search-overlay .integrated-search__input input { font-size: var(--ds-text-body); }
   .app-shell .housing-map-filter { top: calc(var(--explorer-search-bottom, 60px) + 2px); left: 10px; right: 10px; }
+  /* 단지 카드가 떠 있는 동안은 지도 위이므로 검색창도 흰 상자로 둔다. */
+  .housing-explorer:has([data-complex-summary]) .housing-search-overlay .integrated-search__input { background: var(--ds-color-surface); box-shadow: var(--explorer-shadow); }
   .app-shell .housing-results, .app-shell .housing-detail-layer { left: 10px; bottom: 10px; width: calc(100% - 20px); }
   .app-shell .housing-explorer.has-detail .map-region { display: block; visibility: visible; }
+  .app-shell .housing-explorer.has-detail .housing-results[data-page][aria-hidden="false"] { visibility: visible; }
   .app-shell .housing-explorer.has-detail .housing-map-credits { display: block; visibility: visible; }
   .app-shell .housing-explorer:has(#announcement-results-panel:not([hidden]) #announcement-search-filter-panel) { display: block; }
   .app-shell .housing-explorer:not(.has-detail):has(.housing-results__browse:not([hidden]) #announcement-results-panel:not([hidden]) #announcement-search-filter-panel) .housing-map-workspace { display: flex; visibility: visible; }
@@ -1719,14 +1703,15 @@ button {
   border: 1px solid var(--ds-color-divider); border-radius: 12px;
   background: var(--ds-color-surface); box-shadow: 0 6px 24px rgb(20 35 25 / 16%);
 }
-.housing-search-overlay [aria-label="검색 지역 표시"] { margin-top: 8px; padding-inline: 12px; border-radius: 10px; box-shadow: 0 3px 14px rgb(20 35 25 / 10%); }
+.housing-search-overlay [aria-label="검색 지역 표시"] { margin-top: 8px; padding-inline: 12px; border-radius: 12px; background: var(--ds-color-surface); box-shadow: 0 3px 14px rgb(20 35 25 / 10%); }
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
   .service-rail-account .service-session-retry { font-size: 11px; }
 }
 
 
 @media (min-width: 768px) and (not ((hover: none) and (pointer: coarse))) {
-  .housing-explorer { --list-start-inset: var(--ds-space-2); }
+  .housing-explorer { --list-start-inset: var(--explorer-gutter); }
+  .app-shell .housing-results__browse { --list-inset: var(--explorer-gutter); }
 }
 
 /* Keep search anchored while the page surface and its list slide in and out. */
@@ -1749,7 +1734,6 @@ button {
   position: relative; inset: auto; flex: 0 0 auto;
   width: 100%; max-height: 100%; padding: var(--explorer-top) var(--explorer-gutter) 0 var(--list-start-inset, var(--explorer-gutter)); box-sizing: border-box;
 }
-.app-shell .has-results-page .housing-search-overlay .integrated-search__input { box-shadow: none; }
 .app-shell .has-results-page .housing-search-overlay [aria-label="검색 지역 표시"] {
   margin-top: 0; padding-inline: 0; border-radius: 0; box-shadow: none;
 }
@@ -1770,6 +1754,14 @@ button {
 }
 .housing-results__page-header h2 { margin: 0; font-size: var(--ds-text-section); font-weight: 700; }
 .housing-results__sheet-top { flex-shrink: 0; }
+.housing-results__region-title { display: flex; align-items: center; gap: 0.28em; }
+.housing-results__region-title > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.housing-results__region-title > :last-child { flex-shrink: 0; white-space: nowrap; }
+.housing-results__page-header h2 { min-width: 0; }
+/* 목록 안에 탭이나 제목이 이미 있으면 머리글은 이름만 남기고 접기 버튼을 그 줄 끝에 얹는다. */
+[data-headerless] .housing-results__page-header { position: absolute; z-index: 2; top: 6px; right: 12px; min-height: 0; padding: 0; border: 0; }
+[data-headerless] .housing-results__page-header h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-headerless]:not([data-page]) .housing-results__browse { --list-actions-inset: 52px; }
 .housing-results__collapse {
   display: grid; place-items: center; width: 32px; height: 32px;
   padding: 0; border: 0; border-radius: 6px; background: transparent;
@@ -1778,9 +1770,10 @@ button {
 .housing-results__collapse svg { width: 22px; height: 22px; }
 .housing-results__collapse:hover { color: var(--ds-color-action); background: var(--ds-color-action-soft); }
 .housing-results__collapse:focus-visible { outline: 2px solid var(--ds-color-action); outline-offset: 2px; }
+.housing-results[data-page] .housing-results__page-header h2 { font-size: var(--ds-text-heading); }
 .housing-results__empty-region { padding: 32px 20px 32px var(--list-start-inset, 20px); }
 .housing-results__empty-region strong { font-size: var(--ds-text-section); }
-.housing-results__empty-region p { color: var(--ds-color-muted); font-size: var(--ds-text-body); line-height: 1.6; }
+.housing-results__empty-region p { color: var(--ds-color-label); font-size: var(--ds-text-body); line-height: 1.6; }
 .housing-results__empty-region button {
   margin-top: 8px; padding: 10px 16px; border: 1px solid var(--ds-color-divider); border-radius: 8px;
   color: var(--ds-color-action); background: var(--ds-color-surface); cursor: pointer;
@@ -1788,33 +1781,58 @@ button {
 /* Slide the page over a stable map viewport; resizing the GL canvas repaints and queries on every frame. */
 /* 필터 줄은 목록·상세를 열고 닫아도 검색창 오른쪽 같은 자리에 둔다. */
 .app-shell .has-results-page .housing-map-filter {
-  top: var(--explorer-top); left: calc(var(--explorer-search-width) + 2 * var(--explorer-gutter)); right: var(--explorer-gutter);
+  top: var(--explorer-top); left: calc(var(--explorer-search-width) + 2 * var(--explorer-gutter) + 12px); right: var(--explorer-gutter);
 }
 @media (min-width: 768px) and (not ((hover: none) and (pointer: coarse))) {
+  /* 상세만 열면 검색창 아래 같은 자리를 채운다. */
   .app-shell .housing-explorer {
-    --explorer-detail-width: calc(var(--explorer-search-width) + var(--explorer-gutter) - var(--list-start-inset));
+    --explorer-column-width: calc(var(--explorer-search-width) + 2 * var(--explorer-gutter));
+    --explorer-detail-width: var(--explorer-column-width);
   }
   .app-shell .housing-explorer .housing-detail-layer {
-    z-index: 360;
-    top: var(--explorer-panel-top);
-    left: var(--list-start-inset);
-    width: min(
-      var(--explorer-detail-width),
-      calc(100% - var(--explorer-gutter) - var(--list-start-inset))
-    );
-    visibility: visible;
+    z-index: 360; top: calc(var(--explorer-search-bottom, 72px) + 8px); bottom: 0; left: 0;
+    width: min(calc(var(--explorer-column-width) - 1px), 100%); visibility: visible;
   }
+  /* 목록 없이 연 상세는 검색창 뒤의 흰 면까지 한 판이다. 상세와 함께 나타나고 사라진다. */
+  .app-shell .housing-explorer:not(.has-results-page) .housing-detail-layer { z-index: 340; }
+  .housing-detail-layer::before {
+    position: absolute; right: -1px; bottom: 100%; left: 0; content: "";
+    height: calc(var(--explorer-search-bottom, 72px) + 8px);
+    background: var(--ds-color-surface); border-right: 1px solid var(--ds-color-divider);
+  }
+  .housing-detail-layer > aside { border: 0; border-radius: 0; box-shadow: none; }
+  /* 마이페이지는 목록과 상세 두 칸을 한 번에 덮고 걷는다. */
+  .app-shell .housing-explorer.has-mypage .housing-map-filter {
+    left: calc(var(--explorer-column-width) + var(--explorer-detail-width) + var(--explorer-gutter));
+  }
+  .app-shell .housing-explorer[data-list-instant] .housing-detail-layer { transition: none; }
+  .housing-explorer[data-from-mypage] .housing-detail-layer:not([data-replaced]) { animation: none; }
+  /* 목록 바탕이 지도와의 경계선을 덮지 않게 한다. 위쪽 그림자는 목록이 미끄러질 때 검색창과의 사이로 지도가 비치지 않게 메운다. */
+  .app-shell .housing-browse-panel .housing-results { width: calc(100% - 1px); box-shadow: 0 -4px 0 var(--ds-color-surface); }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  /* 목록 위를 덮는 상세는 검색창을 가리지 않는다. */
+  .has-results-page .housing-detail-layer::before { display: none; }
+  /* 닫을 때는 돌아오는 목록 아래에서 사라져야 두 화면의 글자가 겹치지 않는다. */
+  .app-shell .housing-explorer.has-results-page .housing-detail-layer[data-leaving] { z-index: 340; }
 }
 @media (min-width: 1024px) and (not ((hover: none) and (pointer: coarse))) {
-  /* 목록 옆 상세는 하단을 고정하고 검색창 상단까지 높이를 늘린다. */
+  /* 목록 옆에 열리는 상세는 위아래를 꽉 채운 두 번째 칸이다. */
   .app-shell .housing-explorer.has-results-page .housing-detail-layer {
-    top: var(--explorer-top);
-    left: calc(var(--explorer-search-width) + 2 * var(--explorer-gutter) + var(--explorer-panel-gap));
-    width: min(var(--explorer-detail-width), calc(100% - var(--explorer-search-width) - 3 * var(--explorer-gutter) - var(--explorer-panel-gap)));
+    top: 0; left: 0; translate: var(--explorer-column-width);
+    width: min(calc(var(--explorer-detail-width) - 1px), calc(100% - var(--explorer-column-width)));
   }
+  /* 목록을 접고 펼 때 상세는 크기를 바꾸지 않고 검색창 뒤로 미끄러진다. */
+  /* 목록과 같은 방식으로 움직여야 두 판 사이가 벌어지지 않는다. 자리(left)로 옮기면 한 박자 늦게 그려진다. */
+  .app-shell .housing-explorer .housing-detail-layer { z-index: 340; transition: translate 220ms ease-out, top 220ms ease-out; }
+  .has-results-page .housing-detail-layer > aside { box-shadow: 6px 0 24px rgb(26 39 51 / 8%); }
   .app-shell .housing-explorer.has-results-page.has-detail .housing-map-filter {
-    left: calc(var(--explorer-search-width) + var(--explorer-detail-width) + 2 * var(--explorer-gutter) + 2 * var(--explorer-panel-gap));
+    left: calc(var(--explorer-column-width) + var(--explorer-detail-width) + var(--explorer-gutter));
   }
+}
+/* 상세를 열어 필터 줄이 옆으로 비켜날 때도 닫을 때처럼 상세와 함께 나타난다. */
+@media (min-width: 1024px) and (not ((hover: none) and (pointer: coarse))) and (prefers-reduced-motion: no-preference) {
+  .housing-explorer.has-results-page.has-detail:not([data-from-mypage]) .housing-map-filter { animation: map-filter-move 140ms ease-out 120ms backwards; }
 }
 .app-shell .has-results-page.is-searching .housing-search-overlay { flex: 1 1 0; padding-bottom: 0; }
 .app-shell .is-searching .housing-browse-panel .housing-results { display: none; }
@@ -1845,6 +1863,8 @@ button {
   .housing-browse-panel::before,
   .app-shell .housing-detail-layer,
   .app-shell .has-results-page .housing-detail-layer,
+  .app-shell .housing-explorer .housing-detail-layer,
+  .has-results-page .housing-browse-panel::before,
   .app-shell .housing-browse-panel .housing-results { transition: none; }
 }
 
@@ -1856,7 +1876,7 @@ button {
   }
   .app-shell {
     --explorer-nav-inset: max(12px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
-    --explorer-nav-item-width: calc((100vw - 2 * var(--explorer-nav-inset)) / 3);
+    --explorer-nav-item-width: calc((100vw - 2 * var(--explorer-nav-inset)) / 4);
     --explorer-map-control-right: max(12px, env(safe-area-inset-right, 0px));
     --explorer-map-control-bottom: 12px;
     --explorer-map-control-size: 48px;
@@ -1880,8 +1900,8 @@ button {
   .service-rail-account { left: auto; right: var(--explorer-nav-inset); width: var(--explorer-nav-item-width); display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; padding-inline: 4px; }
   .service-rail-account .service-login-link { min-height: 56px; padding: 4px; gap: 4px; align-items: center; justify-content: center; text-align: center; }
   .service-account-menu__panel { left: auto; right: 4px; bottom: calc(100% + 8px); }
-  .housing-navigation { left: var(--explorer-nav-inset); width: calc(2 * var(--explorer-nav-item-width)); justify-content: center; }
-  .housing-navigation .housing-results__tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-inline: 4px; }
+  .housing-navigation { left: var(--explorer-nav-inset); width: calc(3 * var(--explorer-nav-item-width)); justify-content: center; }
+  .housing-navigation .housing-results__tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding-inline: 0; }
   .housing-navigation .housing-results__tabs button { width: 100%; min-height: 56px; padding: 4px; gap: 4px; margin-inline: 0; font-size: 11px; }
   .housing-navigation__multiline-label { line-height: 1.2; }
   .housing-navigation__label-break { display: none; }
@@ -1899,6 +1919,8 @@ button {
   .housing-browse-panel:has(.housing-results[aria-hidden="false"][data-search-covered="true"]) .housing-search-overlay,
   .housing-explorer:has(.housing-results[aria-hidden="false"][data-search-covered="true"]) .housing-map-filter {
     visibility: hidden;
+    /* 올라오는 시트가 덮은 뒤에 숨긴다. */
+    transition: visibility 0s 220ms;
   }
   .app-shell .housing-browse-panel .housing-results {
     --sheet-max-height: calc(100dvh - var(--explorer-footer-height) - max(8px, env(safe-area-inset-top, 0px)));
@@ -1926,6 +1948,18 @@ button {
     transform: translateY(100%);
     transition-delay: 0s, 0s, 220ms;
   }
+  /* 공고·최근 본 단지는 지도 위 시트가 아니라 검색창 아래를 채우는 한 화면이다. */
+  .app-shell .housing-browse-panel .housing-results[data-page] {
+    top: calc(var(--explorer-search-bottom, 76px) + 4px);
+    height: auto; max-height: none;
+    border: 0; border-radius: 0; box-shadow: none;
+    transform: none;
+    transition: none;
+  }
+  .housing-explorer:has(.housing-results[data-page][aria-hidden="false"]) .housing-map-filter { visibility: hidden; }
+  .housing-browse-panel:has(.housing-results[data-page][aria-hidden="false"])::before {
+    display: block; position: fixed; inset: 0 0 var(--explorer-footer-height); transform: none; visibility: visible; border: 0; transition: none;
+  }
   .housing-results__sheet-handle {
     display: grid;
     height: 28px;
@@ -1938,12 +1972,12 @@ button {
   .housing-results__sheet-handle:focus-visible { outline: 2px solid var(--ds-color-action); outline-offset: -3px; }
   .housing-results__sheet-top { touch-action: none; user-select: none; cursor: ns-resize; }
   .housing-results__collapse { width: 44px; height: 44px; }
+  /* 절반 높이 시트에서도 다음에 누를 단추까지 보인다. */
+  .housing-results__state { min-height: 0; padding-block: var(--ds-space-3); }
   .housing-results__collapse svg { transform: rotate(-90deg); }
-  .app-shell .has-results-page .housing-search-overlay .integrated-search__input {
-    box-shadow: 0 3px 14px rgb(20 35 25 / 12%);
-  }
-  .app-shell .has-results-page .housing-search-overlay [aria-label="검색 지역 표시"] {
-    margin-top: 8px; padding-inline: 10px; border-radius: 10px; box-shadow: 0 3px 14px rgb(20 35 25 / 10%);
+  /* 지도 위 시트일 때는 검색창이 지도 위에 남는다. */
+  .has-results-page:not(:has(.housing-results[data-page][aria-hidden="false"])):not(.is-searching) .housing-search-overlay .integrated-search__input {
+    background: var(--ds-color-surface); box-shadow: var(--explorer-shadow);
   }
   .app-shell .has-results-page.is-searching .housing-search-overlay {
     flex: 1 1 0;
@@ -1969,6 +2003,32 @@ button {
     overflow: hidden;
     border-radius: 0;
   }
+  .housing-detail-layer[data-mobile-page] {
+    translate: 0 var(--drag-y, 0px);
+  }
+  .housing-detail-layer[data-mobile-page]:not([data-dragging]) {
+    transition: translate 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .housing-detail-layer[data-mobile-page]:not([data-replaced]) {
+    animation: housing-page-rise 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .housing-detail-layer[data-mobile-page][data-dragging] {
+    user-select: none;
+  }
+  .housing-detail-layer[data-mobile-page] > aside > header {
+    touch-action: none;
+  }
+  .housing-detail-grip {
+    position: absolute;
+    z-index: 400;
+    top: calc(env(safe-area-inset-top) + 6px);
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+    border-radius: 99px;
+    background: var(--ds-color-border-base);
+    pointer-events: none;
+  }
   .housing-detail-layer[data-mobile-page] > aside {
     border: 0;
     border-radius: 0;
@@ -1981,6 +2041,9 @@ button {
 }
 @media (max-width: 767px) and (prefers-reduced-motion: reduce), (hover: none) and (pointer: coarse) and (prefers-reduced-motion: reduce) {
   .app-shell .housing-browse-panel .housing-results { transition: none; }
+  /* 끄는 중에도 꺼 두어야 손을 댄 순간 등장 움직임이 처음부터 돌지 않는다. */
+  .housing-detail-layer[data-mobile-page]:not([data-replaced]) { animation: none; }
+  .housing-detail-layer[data-mobile-page]:not([data-dragging]) { transition: none; }
 }
 
 /* Restoring focus after a touch can inherit the previous focus-visible state.
@@ -2004,8 +2067,8 @@ button {
 .service-notification-inbox:focus-visible { outline: 2px solid var(--ds-color-action); outline-offset: 2px; }
 .service-notification-management { display: block; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; padding: 10px 0; color: var(--ds-color-action); white-space: nowrap; }
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
-  .app-shell:has(.service-notification-inbox) .housing-navigation { width: calc((100vw - 2 * var(--explorer-nav-inset)) / 2); }
-  .service-rail-account:has(.service-notification-inbox) { left: auto; width: calc((100vw - 2 * var(--explorer-nav-inset)) / 2); }
+  .app-shell:has(.service-notification-inbox) .housing-navigation { width: calc((100vw - 2 * var(--explorer-nav-inset)) * 3 / 5); }
+  .service-rail-account:has(.service-notification-inbox) { left: auto; width: calc((100vw - 2 * var(--explorer-nav-inset)) * 2 / 5); }
   .service-rail-account > .service-feedback-link { display: none; }
   .service-rail-account .service-user-control:has(.service-notification-inbox) { flex-direction: row; gap: 0; }
   .service-rail-account .service-user-control[data-session="signed-in"] > :is(.service-notification-inbox, .service-login-link) { box-sizing: border-box; flex: 0 0 50%; width: 50%; min-width: 0; height: 56px; }
@@ -2060,7 +2123,10 @@ button {
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
   .housing-results__page-header h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ds-text-body); }
-  .housing-results__region-title { display: flex; align-items: center; }
-  .housing-results__region-title > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .housing-results__region-title > :last-child { flex-shrink: 0; white-space: pre; }
 }
+
+/* 상세는 지도 영역을 기준으로 놓인다. 감싼 칸은 자리를 차지하지 않는다. */
+.housing-detail-stack { display: contents; }
+/* 마이페이지를 걷거나 공고 주소로 바로 들어오면 목록과 시트가 제자리에 바로 있어야 한다. */
+.app-shell .housing-explorer[data-list-instant] .housing-browse-panel::before,
+.app-shell .housing-explorer[data-list-instant] .housing-browse-panel .housing-results { transition: none; }

@@ -12,14 +12,14 @@ export function useExplorerLocation() {
 export function useExplorerNavigate(): NavigateFunction {
   const navigate = useNavigate()
   const location = useLocation()
-  // 이동 함수는 지도 화면 경로가 바뀔 때만 새로 만든다. 지역 주소 유지 판단에 쓰는 현재 주소는 ref로 읽는다.
-  const current = useRef(location)
-  useLayoutEffect(() => { current.current = location }, [location])
-  const explorerPathname = toExplorerQueryLocation(location).pathname
+  // 라우터는 경로가 바뀔 때마다 이동 함수를 새로 준다. 그대로 쓰면 마이페이지에 다녀오기만 해도 상세를 다시 불러오므로 늘 같은 함수를 쓴다.
+  const current = useRef({ navigate, location })
+  useLayoutEffect(() => { current.current = { navigate, location } }, [navigate, location])
   return useCallback((to: To | number, options?: NavigateOptions) => {
+    const { navigate, location } = current.current
     if (typeof to === 'number') return navigate(to)
-    return navigate(toPublicTo(to, explorerPathname, current.current), options)
-  }, [navigate, explorerPathname]) as NavigateFunction
+    return navigate(toPublicTo(to, toExplorerQueryLocation(location).pathname, location), options)
+  }, []) as NavigateFunction
 }
 
 function toPublicTo(to: To, explorerPathname: string, current: { pathname: string; search: string }): To {

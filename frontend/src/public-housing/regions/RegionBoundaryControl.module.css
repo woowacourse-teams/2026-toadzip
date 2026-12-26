@@ -1,137 +1,123 @@
-.control {
-  flex: 0 0 auto;
-  min-width: 0;
-  padding: 0;
-  border-bottom: 1px solid var(--ds-color-divider);
-  background: var(--ds-color-surface);
-  color: var(--ds-color-text);
+.headerAction {
+  position: relative;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+.row,
+.actions {
+  display: flex;
   align-items: center;
-  column-gap: 4px;
 }
 
-.name {
-  min-width: 0;
-  padding: 0;
-  color: var(--ds-color-text);
-  text-align: left;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  overflow: hidden;
-  font-size: var(--ds-text-caption);
-  font-weight: 650;
-  line-height: 1.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.actions {
+  flex-shrink: 0;
 }
 
-.control button {
-  min-height: var(--ds-control-height-md);
+.actions button,
+.feedback button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
   border: 0;
   border-radius: 8px;
   background: transparent;
-  font-family: inherit;
-  line-height: 1.5;
+  color: var(--ds-color-label);
+  font: inherit;
+  font-size: var(--ds-text-caption);
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.recenter,
-.retry {
-  padding: 0 var(--ds-space-2);
-  color: var(--ds-color-action);
-  font-size: var(--ds-text-caption);
-  font-weight: 650;
-  white-space: nowrap;
+.actions button:hover,
+.feedback button:hover {
+  color: var(--ds-color-text);
+  background: var(--ds-color-surface-subtle);
 }
 
-.clear {
-  padding: 0 var(--ds-space-2);
-  color: var(--ds-color-label);
-  font-size: var(--ds-text-caption);
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.control button:not(:disabled):hover {
-  background: var(--ds-color-action-soft);
-}
-
-.control button:disabled {
-  color: var(--ds-color-muted);
-  opacity: 0.5;
-  cursor: default;
-}
-
-.message {
-  margin: 0;
-  color: var(--ds-color-label);
-  font-size: var(--ds-text-caption);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+.actions button:focus-visible,
+.reopen:focus-visible,
+.feedback button:focus-visible {
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: -2px;
 }
 
 .feedback {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0 4px;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
 }
 
-.control button:focus-visible {
-  outline: 2px solid var(--ds-color-action);
-  outline-offset: 2px;
+.headerAction .feedback {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  right: 0;
+  padding-left: 12px;
+  border: 1px solid var(--ds-color-divider);
+  border-radius: 8px;
+  background: var(--ds-color-surface);
+  white-space: nowrap;
 }
 
 .collapsed {
-  position: fixed;
-  z-index: 460;
-  left: 12px;
-  right: 72px;
-  bottom: calc(var(--explorer-footer-height) + 12px);
-  max-width: 340px;
-  min-height: 48px;
-  padding: 0 4px 0 12px;
-  border: 1px solid var(--ds-color-divider);
-  border-radius: 14px;
-  background: var(--ds-color-surface);
-  box-shadow: 0 2px 12px rgb(20 35 25 / 12%);
+  min-width: 0;
 }
+
+.collapsed[data-swipeable] { touch-action: none; }
+
 .reopen {
   display: flex;
   flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
-  min-height: 48px;
+  min-height: 44px;
   padding: 0;
-  background: none;
   border: 0;
+  background: none;
   color: var(--ds-color-text);
   font: inherit;
-  font-size: var(--ds-text-caption);
+  font-size: var(--ds-text-body);
+  text-align: left;
   cursor: pointer;
 }
-.reopen strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.reopen span { flex-shrink: 0; color: var(--ds-color-action); }
-.headerAction { flex-shrink: 0; }
-.mobileRow, .mobileActions { display: flex; align-items: center; }
-.mobileActions { flex-shrink: 0; }
-.mobileActions button, .mobileFeedback button {
-  min-width: 44px; min-height: 44px; padding: 0 6px;
-  border: 0; border-radius: 8px; background: transparent;
-  color: var(--ds-color-action); font: inherit; font-size: var(--ds-text-caption);
-  white-space: nowrap; cursor: pointer;
+
+.reopen strong {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.mobileActions button:last-child { color: var(--ds-color-label); }
-.mobileActions button:hover, .mobileFeedback button:hover { background: var(--ds-color-action-soft); }
-.mobileActions button:disabled { opacity: .5; cursor: default; }
-.mobileMessage, .mobileFeedback { margin: 0; color: var(--ds-color-label); font-size: var(--ds-text-caption); }
-.mobileFeedback { display: flex; align-items: center; }
-.mobileActions button:focus-visible, .reopen:focus-visible, .mobileFeedback button:focus-visible { outline: 2px solid var(--ds-color-action); outline-offset: 2px; }
+
+.reopen strong span {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.reopen svg {
+  flex-shrink: 0;
+  color: var(--ds-color-label);
+}
+
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .collapsed {
+    position: fixed;
+    z-index: 440; /* 내려가는 목록 시트가 이 막대를 덮고 지나간다. */
+    left: 12px;
+    right: 72px;
+    bottom: calc(var(--explorer-footer-height) + 12px);
+    max-width: 340px;
+    padding: 0 4px 0 14px;
+    border-radius: 12px;
+    background: var(--ds-color-surface);
+    box-shadow: 0 2px 12px rgb(20 35 25 / 12%);
+  }
+
+  /* 모바일은 누르면 목록이 아래에서 올라온다. */
+  .reopen svg {
+    transform: rotate(180deg);
+  }
+}

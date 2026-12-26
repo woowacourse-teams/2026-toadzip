@@ -21,7 +21,7 @@
 
 - `GET /api/v1/announcements?applicationStatuses=CLOSED`는 위 기간 안의 마감 공고만 돌려주고 `totalCount`도 같은 기준으로 센다.
 - `sort=CLOSED_RECENT`는 접수 종료일 내림차순, 같으면 게시일·ID 내림차순이다. 확인된 접수 일정이 있는 공고도 접수 종료일이 가장 늦은 일정 종료일로 맞춰져 있어 같은 값으로 정렬한다.
-- 목록 항목의 `winnerAnnouncementAt`은 결과 발표일로, 공고의 당첨자 발표일과 `당첨자 발표` 일정 중 늦은 날짜다. 화면은 값이 있을 때 접수마감 공고 카드의 접수기간 아래에 보여 준다.
+- 목록 항목의 `winnerAnnouncementAt`은 결과 발표일로, 공고의 당첨자 발표일과 `당첨자 발표` 일정 중 늦은 날짜다. 화면은 값이 있을 때 접수마감 공고 카드에 `당첨 발표 …`로 접수 마감일 앞에 적는다.
 - `GET /api/v1/search` 공고 항목의 `pastAnnouncement`가 `true`면 과거 공고다. 이전 응답처럼 값이 없으면 과거 공고가 아닌 것으로 읽는다.
 - `GET /api/v1/announcements/{id}`의 `listPhase`는 그 공고가 보이는 공고 목록 탭이다. `RECRUITING`(모집 중: 공고중·접수중), `CLOSED`(접수마감), `NONE`(어느 탭에도 없음: 과거 공고, 취소, 후속 공고가 있는 공고, 조건부 접수)이다. 목록 조회와 같은 조건식으로 판정한다(`AnnouncementSearchRepository.isListed`).
 

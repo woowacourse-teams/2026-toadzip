@@ -7,6 +7,8 @@ import type {
 } from '../../housing/publicHousingRepository.ts'
 import { searchFiltersSignature } from '../filters/searchFilterLocation.ts'
 import type { AnnouncementListItem } from '../../housing/publicHousing.ts'
+import { sortByDeadline } from './announcementDateGroups.ts'
+import { findEveryAnnouncement } from './findEveryAnnouncement.ts'
 
 const PAGE_SIZE = 20
 
@@ -23,6 +25,8 @@ export interface AnnouncementResultsState {
   readonly hasNext: boolean
   readonly items: readonly AnnouncementListItem[]
   readonly nextCursor: string | null
+  /** 이 목록을 받을 때 쓴 조건 */
+  readonly requestKey: string | null
   readonly status: AnnouncementRequestStatus
 }
 
@@ -31,6 +35,7 @@ const INITIAL_STATE: AnnouncementResultsState = {
   hasNext: false,
   items: [],
   nextCursor: null,
+  requestKey: null,
   status: 'idle',
   totalCount: null,
 }
@@ -94,16 +99,18 @@ export function useAnnouncementResults(
       hasNext: false,
       items: [],
       nextCursor: null,
+      requestKey: filtersKey,
       status: 'loading',
       totalCount: null,
     }))
 
-    const request = repository.findAnnouncementPage(
-      null,
-      PAGE_SIZE,
-      controller.signal,
-      activeAnnouncementFilters(filters),
-    )
+    const activeFilters = activeAnnouncementFilters(filters)
+    // 서버의 마감순은 접수 전 공고를 접수 시작일로 늘어놓는다. 마감일로 다시 늘어놓으려면 모집중 공고를 다 받아야 한다.
+    const request = activeFilters.sort === undefined || activeFilters.sort === 'DEADLINE'
+      ? findEveryAnnouncement(repository, controller.signal, activeFilters).then((items) => ({
+        hasNext: false, items: sortByDeadline(items), nextCursor: null, totalCount: items.length,
+      }))
+      : repository.findAnnouncementPage(null, PAGE_SIZE, controller.signal, activeFilters)
 
     request
       .then((page) => {
@@ -119,6 +126,7 @@ export function useAnnouncementResults(
           items: mergeViewCounts(page.items),
           totalCount: page.totalCount ?? (page.hasNext ? null : page.items.length),
           nextCursor: page.nextCursor,
+          requestKey: filtersKey,
           status: 'ready',
         })
       })
@@ -186,6 +194,7 @@ export function useAnnouncementResults(
             items,
             totalCount: page.totalCount ?? (page.hasNext ? current.totalCount : items.length),
             nextCursor: page.nextCursor,
+            requestKey: current.requestKey,
             status: 'ready',
           }
         })
@@ -222,7 +231,8 @@ export function useAnnouncementResults(
 
   useEffect(() => {
     return () => {
-      cancelInFlightRequests()
+      // 끊은 요청을 받은 것으로 여기지 않아야 다시 붙었을 때 새로 받는다.
+      if (cancelInFlightRequests()) requestedFiltersKeyRef.current = null
     }
   }, [cancelInFlightRequests])
 
@@ -230,7 +240,10 @@ export function useAnnouncementResults(
     ? loadMore
     : loadFirstPage
 
-  return { loadMore, retry, state, updateViewCount }
+  // 조건을 바꾼 순간의 목록은 아직 앞 조건의 것이다.
+  const loading = state.status === 'loading' || (enabled && state.requestKey !== null && state.requestKey !== filtersKey)
+
+  return { loading, loadMore, retry, state, updateViewCount }
 }
 
 function activeAnnouncementFilters(

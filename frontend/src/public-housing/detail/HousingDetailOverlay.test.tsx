@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createPortal } from 'react-dom'
-import type { ComponentProps } from 'react'
+import { StrictMode, type ComponentProps } from 'react'
 import { useMobileViewport } from '../../design-system/useMobileViewport'
 import { afterEach, expect, it, vi } from 'vitest'
 import { HousingDetailOverlay } from './HousingDetailOverlay'
+import { riseDetailFrom } from './detailRise'
 
 function ResponsiveDetail(props: Omit<ComponentProps<typeof HousingDetailOverlay>, 'mobile'>) {
   return <HousingDetailOverlay {...props} mobile={useMobileViewport()} />
@@ -82,4 +83,55 @@ it('페이지가 열린 뒤에 추가된 배경 링크도 접근을 막고 닫�
   rendered.rerender(view(false, true))
   expect(link.inert).toBeFalsy()
   expect(screen.getByRole('link', { name: '지도 저작권' })).toBeVisible()
+})
+
+it('모바일 상세는 머리글을 아래로 충분히 끌면 놓은 자리에서 닫는다', () => {
+  vi.stubGlobal('PointerEvent', class extends MouseEvent {
+    pointerId: number
+    isPrimary = true
+    constructor(type: string, options: PointerEventInit = {}) { super(type, options); this.pointerId = options.pointerId ?? 1 }
+  })
+  const close = vi.fn()
+  const pullDown = vi.fn()
+  const content = <><aside><header><h2>가람</h2><button type="button">닫기</button></header><p>본문</p></aside>
+    {createPortal(<dialog open aria-label="첨부파일"><header>첨부 머리글</header></dialog>, document.body)}</>
+  const { rerender } = render(<HousingDetailOverlay label="단지 상세" mobile onClose={close}>{content}</HousingDetailOverlay>)
+  const page = screen.getByRole('region', { name: '단지 상세 페이지' })
+  const drag = (target: Element, from: number, to: number, pointerId: number) => {
+    fireEvent.pointerDown(target, { clientY: from, pointerId, button: 0 })
+    fireEvent.pointerMove(target, { clientY: to, pointerId })
+    fireEvent.pointerUp(target, { clientY: to, pointerId })
+  }
+  drag(screen.getByText('본문'), 100, 300, 1)
+  drag(screen.getByRole('button', { name: '닫기' }), 20, 220, 2)
+  drag(screen.getByText('첨부 머리글'), 20, 220, 3)
+  drag(screen.getByRole('heading', { name: '가람' }), 220, 20, 4)
+  drag(screen.getByRole('heading', { name: '가람' }), 20, 40, 5)
+  expect(close).not.toHaveBeenCalled()
+  expect(page.style.getPropertyValue('--drag-y')).toBe('')
+  drag(screen.getByRole('heading', { name: '가람' }), 20, 120, 6)
+  expect(close).toHaveBeenCalledOnce()
+  expect(page.style.getPropertyValue('--drag-y')).toBe('100px')
+
+  // 지도 카드에서 펼친 상세는 닫지 않고 카드로 돌아간다.
+  rerender(<HousingDetailOverlay label="단지 상세" mobile onClose={close} onPullDown={pullDown}>{content}</HousingDetailOverlay>)
+  drag(screen.getByRole('heading', { name: '가람' }), 20, 120, 7)
+  expect(pullDown).toHaveBeenCalledOnce()
+  expect(close).toHaveBeenCalledOnce()
+})
+
+it('같은 상세를 떼었다 다시 붙여도 올라오는 움직임을 지키고, 카드에서 펼치면 카드 높이에서 올라온다', () => {
+  // 앞 테스트에서 닫은 상세와 이어진 것으로 보지 않게 시간을 띄운다.
+  vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000)
+  riseDetailFrom(320)
+  const { unmount } = render(<StrictMode><HousingDetailOverlay label="단지 상세" mobile onClose={vi.fn()}>내용</HousingDetailOverlay></StrictMode>)
+  const page = screen.getByRole('region', { name: '단지 상세 페이지' })
+  expect(page).not.toHaveAttribute('data-replaced')
+  expect(page.style.getPropertyValue('--detail-rise')).toBe('320px')
+  unmount()
+
+  render(<HousingDetailOverlay label="공고 상세" mobile onClose={vi.fn()}>내용</HousingDetailOverlay>)
+  const next = screen.getByRole('region', { name: '공고 상세 페이지' })
+  expect(next).toHaveAttribute('data-replaced')
+  expect(next.style.getPropertyValue('--detail-rise')).toBe('')
 })

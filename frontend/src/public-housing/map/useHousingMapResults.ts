@@ -54,8 +54,17 @@ interface PendingRequest {
 interface RequestCandidate {
   readonly baseSignature: string
   readonly query: HousingMapQuery
+  /** 화면에 보이는 범위와 고른 필터 그대로의 조건 */
+  readonly viewQuery: HousingMapQuery
   readonly signature: string
 }
+
+// 서버가 시·군·구로 묶기 시작하는 배율(10.0)에 이전 단계 유지 폭(0.2)을 더해도 넘는 값
+const DISTRICT_STAGE_ZOOM = 10.5
+// 고른 시·도를 보는 배율. 이보다 멀리서 보면 전국을 둘러보는 것이므로 다른 시·도도 보여 준다.
+const PROVINCE_VIEW_MIN_ZOOM = 7
+// 이보다 멀리서 보면 시·군·구 표시가 너무 붙어 시·도 하나로 둔다. 좁은 화면에 경기 전체를 맞춘 배율(약 7.5)은 넘지 않는다.
+export const PROVINCE_DISTRICT_MIN_ZOOM = 7.4
 
 // Keep recent views during exploration without retaining old counts indefinitely.
 const RESULT_CACHE_LIMIT = 20
@@ -123,7 +132,7 @@ export function useHousingMapResults(
       return
     }
     pendingRequestRef.current = null
-    const applied = { query: candidate.query, result }
+    const applied = { query: candidate.viewQuery, result }
     // The response stage becomes the next request's previous stage. Preserve
     // both keys, without sharing results across unobserved stage transitions.
     const signatures = [
@@ -175,6 +184,7 @@ export function useHousingMapResults(
   const request = useCallback((
     viewport: ViewportSnapshot,
     filters: ComplexSearchFilters = {},
+    provinceCode: string | null = null,
   ): HousingMapRequestOutcome => {
     if (profileRef.current !== profile) return 'ignored'
     const candidate = requestCandidate(
@@ -182,6 +192,7 @@ export function useHousingMapResults(
       filters,
       resolvedStageRef.current,
       profile,
+      provinceCode,
     )
     if (candidate === null) {
       return 'ignored' as const
@@ -261,27 +272,34 @@ function requestCandidate(
   filters: ComplexSearchFilters,
   previousResolvedStage: HousingMapResult['resolvedStage'] | null,
   profile: MapClusteringProfile,
+  provinceCode: string | null,
 ): RequestCandidate | null {
   const decision = evaluateServerMapRequest(viewport)
   if (!decision.allowed) {
     return null
   }
   const filtersSignature = searchFiltersSignature(filters)
+  const focused = provinceCode !== null && viewport.zoom >= PROVINCE_VIEW_MIN_ZOOM && viewport.zoom < DISTRICT_STAGE_ZOOM
   const baseSignature = [
     profile,
+    focused ? provinceCode : '',
     decision.boundsSignature,
     viewport.zoom,
     filtersSignature,
   ].join('|')
-  const query = {
+  const viewQuery = {
     bounds: viewport.bounds,
     zoom: viewport.zoom,
     ...(profile === 'MOBILE' ? { clusteringProfile: profile } : {}),
     ...(previousResolvedStage === null ? {} : { previousResolvedStage }),
     ...(hasSearchFilters(filters) ? { filters } : {}),
   }
+  // 시·도 전체를 보는 배율에서는 서버가 시·도 하나로 묶는다. 고른 시·도만 받아 시·군·구로 나눈다.
+  const query = focused
+    ? { ...viewQuery, zoom: viewport.zoom >= PROVINCE_DISTRICT_MIN_ZOOM ? DISTRICT_STAGE_ZOOM : viewport.zoom, filters: { ...filters, regionCode: filters.regionCode ?? provinceCode } }
+    : viewQuery
   const signature = requestSignature(baseSignature, previousResolvedStage)
-  return { baseSignature, query, signature }
+  return { baseSignature, query, viewQuery, signature }
 }
 
 function requestSignature(

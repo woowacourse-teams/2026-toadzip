@@ -1,0 +1,76 @@
+.group {
+  color: var(--ds-color-text);
+  font-family: var(--ds-font-family-ui);
+}
+
+/* 날짜가 바뀌는 자리는 공고 사이 선보다 넓은 띠로 나눈다. */
+.group + .group {
+  border-top: 8px solid var(--ds-color-section-divider);
+}
+
+.heading {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0;
+  padding-block: 24px 4px;
+  padding-inline: var(--list-start-inset, var(--list-inset, 20px)) var(--list-inset, 20px);
+  background: var(--ds-color-surface);
+  font-size: var(--ds-text-title);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.4;
+}
+
+/* 날짜가 위에 붙은 동안에만 아래에 옅은 선을 보인다. 밑으로 지나가는 다른 공고가 그 날짜의 첫 공고처럼 읽히지 않게 한다. */
+@supports (animation-timeline: view()) {
+  .group {
+    view-timeline: --date-group block;
+  }
+
+  .heading::after {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    border-bottom: 1px solid var(--ds-color-divider);
+    animation: stuck-edge linear both;
+    animation-range: exit-crossing 0px exit-crossing 1px;
+    animation-timeline: --date-group;
+    content: '';
+  }
+}
+
+@keyframes stuck-edge {
+  from {
+    opacity: 0;
+  }
+}
+
+.heading[data-urgent] .date {
+  color: var(--ds-color-error-text);
+}
+
+.note {
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-body);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items > li + li::before {
+  display: block;
+  margin-inline: var(--list-start-inset, var(--list-inset, 20px)) var(--list-inset, 20px);
+  border-top: 1px solid var(--ds-color-divider);
+  content: '';
+}

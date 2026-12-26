@@ -18,7 +18,7 @@
   overflow: auto;
 }
 
-.dialog::backdrop { background: rgb(32 33 36 / 40%); }
+.dialog::backdrop { background: var(--ds-color-scrim); }
 
 .content {
   display: flex;

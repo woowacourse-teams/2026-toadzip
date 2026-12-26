@@ -3,13 +3,13 @@ import { RequestError } from '../design-system/components/RequestError'
 import { MyPageView } from '../user/mypage/MyPageView'
 import { lastExplorerPath } from '../user/auth/loginReturn'
 import { useExplorerReturn } from '../explorer-location/ExplorerReturnContext'
+import { clearInboxReturn, inboxReturn } from '../explorer-location/pageBehind.ts'
 import { MobileInstallCard } from '../install/MobileInstall'
 import { useListMeasurement } from './results/useListMeasurement'
 import { captureProductEvent } from '../analytics/productAnalytics'
 import { useMarkerHoverAnalytics, type MarkerHoverAttribution } from '../analytics/markerHoverAnalytics'
 import { useProductDetailAnalytics } from './detail/useProductDetailAnalytics'
 import { findCatalogRegion } from '../housing/publicHousingRegion'
-import { rentalTypeLabel } from '../housing/rentalTypeLabel.ts'
 import {
   clearDetailHistoryState,
   popDetailHistoryState,
@@ -21,22 +21,27 @@ import {
 } from './navigation/detailHistory.ts'
 import { HousingDetailStatePanel, type DetailStatus } from './detail/HousingDetailStatePanel.tsx'
 import { useDelayedLoadingView } from './results/useDelayedIndicator.ts'
-import { toHousingComplexCardData } from './complexes/complexPresentation.ts'
+import { recentComplexCardData, recentSnapshot, toHousingComplexCardData } from './complexes/complexPresentation.ts'
 import { MISSING_DATA_LABEL } from '../housing/missingData.ts'
+import type { ComplexListItem } from '../housing/publicHousing.ts'
+import { districtOfAddress, shortRegionName } from '../housing/regionLabel.ts'
 import {
+  startTransition,
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react'
 import { useNavigationType } from 'react-router'
 import { useExplorerLocation, useExplorerNavigate } from './navigation/useExplorerLocation.ts'
 import { useStreetView, type StreetViewController } from '../street-view/useStreetView'
 import { StreetViewPanel } from '../street-view/StreetViewPanel'
+import { useBackToClose } from '../design-system/useBackToClose'
 import { isMobileViewport, useMobileViewport } from '../design-system/useMobileViewport'
-import { COMPLEX_MARKER_HEIGHT } from '../maps/naver/complexMarkerButton'
 import type { DetailEntryPoint } from './detail/useProductDetailAnalytics'
 import NaverMap, {
   type NaverMapAggregateMarker,
@@ -60,8 +65,10 @@ import {
   type AnnouncementResultsState,
   useAnnouncementResults,
 } from './announcements/useAnnouncementResults.ts'
-import { HousingAnnouncementDetailPanel } from './announcements/HousingAnnouncementDetailPanel.tsx'
+import { HousingAnnouncementDetailPanel, type AnnouncementReadingPosition } from './announcements/HousingAnnouncementDetailPanel.tsx'
 import { HousingAnnouncementCard } from './announcements/HousingAnnouncementCard.tsx'
+import { AnnouncementDateGroupList } from './announcements/AnnouncementDateGroupList'
+import type { AnnouncementGrouping } from './announcements/announcementDateGroups'
 import {
   HousingComplexCard,
 } from './complexes/HousingComplexCard.tsx'
@@ -73,8 +80,14 @@ import { readRecentComplexPreview, withRecentComplexPreview } from './navigation
 import { ComplexFilterToolbar } from './filters/ComplexFilterToolbar.tsx'
 import { AnnouncementFilterPanel } from './filters/AnnouncementFilterPanel.tsx'
 import { ConditionListBanner } from './announcements/ConditionListBanner'
-import { AnnouncementPhaseTabs } from './announcements/AnnouncementPhaseTabs'
 import { AnnouncementSortOptions } from './announcements/AnnouncementSortOptions'
+import { RecruitingSummaryCard } from './home/RecruitingSummaryCard'
+import { EmptyMapNotice } from './map/EmptyMapNotice'
+import { NotificationInterestButton } from '../notifications/interest/NotificationInterest'
+import { useRecruitingAnnouncements } from './announcements/useRecruitingAnnouncements'
+import { ActionRow } from '../design-system/components/ActionRow'
+import { AnnouncementRegionScope } from './announcements/AnnouncementRegionScope'
+import { AnnouncementPhaseTabs } from './announcements/AnnouncementPhaseTabs'
 import { useConditionListResults } from './announcements/useConditionListResults'
 import { listResultText } from './announcements/comparisonPresentation'
 import { useConditions } from '../user/conditions/ConditionsContext'
@@ -93,7 +106,9 @@ import {
   evaluateServerMapRequest,
   type ViewportSnapshot,
 } from '../maps/viewportPolicy.ts'
-import { useHousingMapResults } from './map/useHousingMapResults.ts'
+import { boundaryScreenPadding, detailScreenOffset, isMarkerCovered, visibleCenterOffset, zoomToFit } from './map/mapFraming.ts'
+import { useAnnouncementCamera } from './map/useAnnouncementCamera.ts'
+import { PROVINCE_DISTRICT_MIN_ZOOM, useHousingMapResults, type AppliedHousingMapResult } from './map/useHousingMapResults.ts'
 import { useCurrentLocation } from './map/useCurrentLocation.ts'
 import { CurrentLocationControl } from './map/CurrentLocationControl.tsx'
 import type {
@@ -122,8 +137,9 @@ import {
   presentMapComplexMarker,
 } from '../maps/mapMarkerPresentation.ts'
 import { enrichRecentComplexes, readRecentComplexes, rememberComplex } from './navigation/recentComplexes.ts'
+import { recruitingComplexes, type LocatedComplex } from './announcements/recruitingComplexes.ts'
 import { IntegratedSearch } from './search/IntegratedSearch.tsx'
-import { useRegionComplexResults, type ComplexResultsState } from './complexes/useRegionComplexResults'
+import { COMPLEX_RESULTS_LOADING, useRegionComplexResults, type ComplexResultsState } from './complexes/useRegionComplexResults'
 import { FirstVisitWelcome } from './onboarding/FirstVisitWelcome.tsx'
 import type { StarterPlace } from './onboarding/starterPlaces.ts'
 import {
@@ -132,23 +148,27 @@ import {
   type SearchResultItem,
 } from './search/integratedSearchRepository.ts'
 import { parseRegionBoundaryCode, setRegionBoundaryCode } from './navigation/regionBoundaryLocation.ts'
-import { findRegionBoundaryMetadata, findRegionBoundaryName, regionBoundaryRepository } from '../housing/regionBoundaryCatalog.ts'
+import { findRegionBoundaryMetadata, findRegionBoundaryName, findRegionBounds, parentRegionCode, regionBoundaryRepository } from '../housing/regionBoundaryCatalog.ts'
 import type { RegionBoundaryRepository } from '../housing/regionBoundaryRepository.ts'
 import { useRegionBoundary } from './regions/useRegionBoundary.ts'
 import { RegionBoundaryControl } from './regions/RegionBoundaryControl.tsx'
 
+const EVERY_RECRUITING: AnnouncementSearchFilters = {}
 const EMPTY_MAP_ITEMS: readonly MapComplex[] = []
 // 목록 끝 몇 장 전에 다음 페이지를 요청해 스크롤이 로딩 문구에서 멈추지 않게 한다.
 const LIST_PREFETCH_ROOT_MARGIN = '0px 0px 600px 0px'
 // Match the BASIC_REGION → INDIVIDUAL expansion in the map policy.
 const REGION_FOCUS_ZOOM = 12.6
 const COMPLEX_FOCUS_ZOOM = 12.7
+// 현재 위치로 옮기면 걸어갈 만한 동네의 단지를 하나씩 보인다.
+const CURRENT_LOCATION_ZOOM = 14
+// 처음 열 때 서울의 구별 단지 수가 보이는 배율. 더 가까우면 도심이라 단지가 하나도 안 보인다.
 const DEFAULT_MAP_LOCATION = {
   center: {
     latitude: 37.5666103,
     longitude: 126.9783882,
   },
-  zoom: 14,
+  zoom: 11,
 }
 
 type ResultTab = 'complexes' | 'announcements'
@@ -211,12 +231,21 @@ export function PublicHousingExplorer({
   searchRepository,
   streetViewSupported = true,
 }: PublicHousingExplorerProps) {
-  const location = useExplorerLocation()
-  const mypageReturn = myPageReturnPath(location.state)
+  const route = useExplorerLocation()
+  const mobile = useMobileViewport()
+  const onMyPageRoute = route.pathname.startsWith('/mypage')
+  const mypageReturn = myPageReturnPath(route.state)
+  /** 마이페이지와 거기서 연 상세를 뺀, 마지막으로 보던 지도 화면의 주소 */
+  const [browsed, setBrowsed] = useState(route)
+  if (!onMyPageRoute && mypageReturn === null && browsed !== route) setBrowsed(route)
+  // 마이페이지는 지도 화면을 덮을 뿐이다. 보는 동안 뒤 화면은 떠나기 전 주소에 머물러, 닫으면 지도·목록·상세가 보던 그대로다.
+  // 모바일 상세는 다른 화면을 모두 막으므로 남겨 두지 않는다.
+  const behindMyPage = onMyPageRoute && !browsed.pathname.startsWith('/mypage')
+    && !(mobile && parseDetailLocation(new URLSearchParams(browsed.search)).kind !== 'none')
+  const location = behindMyPage ? browsed : route
   const markerHoverAnalytics = useMarkerHoverAnalytics()
   const navigate = useExplorerNavigate()
   const navigationType = useNavigationType()
-  const mobile = useMobileViewport()
   const [mapCameraTarget, setMapCameraTarget] = useState<NaverMapCameraTarget>(
     () => {
       const initialMapLocation = parseMapLocation(
@@ -240,20 +269,29 @@ export function PublicHousingExplorer({
   const explorerReturn = useExplorerReturn()
   useEffect(() => {
     if (!explorerReturn) return
-    const params = new URLSearchParams(location.search)
+    const params = new URLSearchParams(route.search)
     params.set('mapLat', String(viewport?.center.latitude ?? mapCameraTarget.latitude))
     params.set('mapLng', String(viewport?.center.longitude ?? mapCameraTarget.longitude))
     params.set('mapZoom', String(viewport?.zoom ?? mapCameraTarget.zoom))
-    const publicLocation = toDetailPathLocation({ pathname: location.pathname, search: `?${params}` })
-    explorerReturn.current = publicLocation.pathname + publicLocation.search + location.hash
-  }, [explorerReturn, location.pathname, location.search, location.hash, viewport, mapCameraTarget])
+    const publicLocation = toDetailPathLocation({ pathname: route.pathname, search: `?${params}` })
+    explorerReturn.current = publicLocation.pathname + publicLocation.search + route.hash
+  }, [explorerReturn, route.pathname, route.search, route.hash, viewport, mapCameraTarget])
   const viewportRef = useRef<ViewportSnapshot | null>(null)
+  /** 옮기라고 했지만 지도가 아직 도착을 알리지 않은 자리. 사용자가 지도를 직접 움직여도 null */
+  const headingRef = useRef<NaverMapCameraTarget | null>(null)
+  /** 나중에 돌아올 지도 자리. 옮겨 가는 중이면 옮기기 전 자리가 아니라 옮겨 갈 자리이고, 지도가 아직 뜨지 않았으면 null이다. */
+  const settledCamera = useCallback((): NaverMapCameraTarget | null => viewportRef.current
+    && (headingRef.current ?? { ...viewportRef.current.center, zoom: viewportRef.current.zoom }), [])
   const viewportRevisionRef = useRef(0)
   const viewportTimerRef = useRef<number | null>(null)
   const mapWorkspaceRef = useRef<HTMLElement>(null)
   const searchOverlayRef = useRef<HTMLDivElement>(null)
   const initialDetail = parseDetailLocation(new URLSearchParams(location.search))
-  const pendingDetailCameraRef = useRef<{ id: string; revision: number } | null>(
+  const aggregateMapShownRef = useRef(false)
+  // 모바일 필터에서 고른 지역의 단지가 0곳이면, 지도에는 옆 동네 단지만 보이므로 목록을 열어 없다고 알린다.
+  const openListWhenEmptyRef = useRef(false)
+  /** `returns`는 상세를 닫으면 지금 자리로 돌아올지. 지도에서 고른 단지는 보던 지도에 머문다. */
+  const pendingDetailCameraRef = useRef<{ id: string; revision: number; onlyIfCovered?: boolean; returns?: boolean } | null>(
     initialDetail.kind === 'complex'
       ? { id: initialDetail.complexId, revision: 0 }
       : null,
@@ -275,11 +313,10 @@ export function PublicHousingExplorer({
   })
   const applyCurrentLocation = useCallback((center: { latitude: number; longitude: number }) => {
     pendingDetailCameraRef.current = null
-    const padding = boundaryScreenPadding(mapWorkspaceRef.current, true)
     setMapCameraTarget({
       ...center,
-      zoom: DEFAULT_MAP_LOCATION.zoom,
-      screenOffset: { x: (padding.left - padding.right) / 2, y: (padding.top - padding.bottom) / 2 },
+      zoom: CURRENT_LOCATION_ZOOM,
+      screenOffset: visibleCenterOffset(mapWorkspaceRef.current),
     })
     setCameraRequestId(current => current + 1)
   }, [])
@@ -290,6 +327,7 @@ export function PublicHousingExplorer({
   const [selectedSearchComplex, setSelectedSearchComplex] =
     useState<SearchResultItem | null>(null)
   const [integratedSearchActive, setIntegratedSearchActive] = useState(false)
+  const { items: recruitingInSearch } = useRecruitingAnnouncements(repository, integratedSearchActive ? EVERY_RECRUITING : null)
   const [searchRevision, setSearchRevision] = useState(0)
   const pendingListTriggerFocusRef = useRef<ResultList | null>(null)
   useLayoutEffect(() => {
@@ -313,9 +351,12 @@ export function PublicHousingExplorer({
       window.removeEventListener('resize', measureSearch)
     }
   }, [])
-  const [activeResultTab, setActiveResultTab] =
-    useState<ResultList>(() => location.pathname.startsWith('/mypage') ? 'mypage' : mobile && readRecentComplexPreview(location.state) ? 'recent' : 'complexes')
-  const [announcementListRequested, setAnnouncementListRequested] = useState(false)
+  const boundaryRegionCode = parseRegionBoundaryCode(new URLSearchParams(location.search))
+  // PC에서 지역도 상세도 없이 들어오면 공고 목록부터 보인다.
+  const startsWithAnnouncements = !mobile && boundaryRegionCode === null && initialDetail.kind === 'none'
+  const [selectedResultTab, setActiveResultTab] =
+    useState<ResultList>(() => location.pathname.startsWith('/mypage') ? 'mypage' : mobile && readRecentComplexPreview(location.state) ? 'recent' : startsWithAnnouncements ? 'announcements' : 'complexes')
+  const [announcementListOpened, setAnnouncementListRequested] = useState(startsWithAnnouncements)
   const [listPanelMode, setListPanelMode] = useState<'auto' | 'open' | 'collapsed'>(() => location.pathname.startsWith('/mypage') ? 'open' : (
     (initialDetail.kind === 'complex' || initialDetail.kind === 'announcement')
       && (isMobileViewport() || window.matchMedia?.('(max-width: 1023px)').matches) ? 'collapsed' : 'auto'
@@ -336,8 +377,6 @@ export function PublicHousingExplorer({
   } = useHousingMapResults(mapRepository, mobile ? 'MOBILE' : 'DEFAULT')
   const clusterTransitionRef = useRef(false)
   const transitionWaitingForIdleRef = useRef(false)
-  const activeResultTabRef = useRef<ResultList>(activeResultTab)
-  activeResultTabRef.current = activeResultTab
   const locationSearchRef = useRef(location.search)
   locationSearchRef.current = location.search
   const locationStateRef = useRef(location.state)
@@ -356,6 +395,7 @@ export function PublicHousingExplorer({
   const [detailRetryRevision, setDetailRetryRevision] = useState(0)
   const complexResultsScrollRef = useRef<HTMLDivElement | null>(null)
   const announcementResultsScrollRef = useRef<HTMLDivElement | null>(null)
+  const recentResultsScrollRef = useRef<HTMLDivElement>(null)
   const complexListEndRef = useRef<HTMLDivElement>(null)
   const announcementListEndRef = useRef<HTMLDivElement | null>(null)
   const previousDetailKindRef = useRef<ResultTab | null>(null)
@@ -381,18 +421,30 @@ export function PublicHousingExplorer({
     () => parseDetailLocation(new URLSearchParams(detailLocationSearch)),
     [detailLocationSearch],
   )
+  const closeSearch = useCallback(() => {
+    if (!integratedSearchActive) return
+    setSearchRevision((revision) => revision + 1)
+    setIntegratedSearchActive(false)
+  }, [integratedSearchActive])
+  // 지역을 풀면 보일 단지 목록이 없으므로 PC에서는 공고 목록으로 돌아간다. 모바일은 지도가 그 자리다.
+  const leavesRegionList = !mobile && selectedResultTab === 'complexes' && boundaryRegionCode === null && detailLocation.kind === 'none'
+  const activeResultTab = leavesRegionList ? 'announcements' : selectedResultTab
+  const announcementListRequested = leavesRegionList || announcementListOpened
+  const activeResultTabRef = useRef<ResultList>(activeResultTab)
+  activeResultTabRef.current = activeResultTab
+  const detailLocationRef = useRef(detailLocation)
+  detailLocationRef.current = detailLocation
   const recentPreview = readRecentComplexPreview(location.state)
-  const showingRecentComplex = mobile && recentPreview !== null
+  const showingComplexSummary = mobile && recentPreview !== null && !recentPreview.expanded
     && detailLocation.kind === 'complex' && detailLocation.complexId === recentPreview.complexId
-  const showingComplexSummary = showingRecentComplex && !recentPreview.expanded
   useLayoutEffect(() => {
     if (!mobile || (detailLocation.kind !== 'complex' && detailLocation.kind !== 'announcement')) return
+    if (activeResultTab !== 'recent' && !showingComplexSummary) return
     mobileDetailListModeRef.current ??= listPanelMode
     setListPanelMode('collapsed')
-  }, [mobile, detailLocation, listPanelMode])
+  }, [activeResultTab, mobile, detailLocation, listPanelMode, showingComplexSummary])
   useLayoutEffect(() => {
     if (showingComplexSummary && detailLocation.kind === 'complex') {
-      setActiveResultTab('recent')
       setSelectedComplexId(detailLocation.complexId)
       pendingDetailCameraRef.current ??= { id: detailLocation.complexId, revision: viewportRevisionRef.current }
     }
@@ -406,16 +458,32 @@ export function PublicHousingExplorer({
     supported: streetViewSupported,
   })
   const closeStreetView = streetView.close
+  useLayoutEffect(() => { headingRef.current = mapCameraTarget.bounds ? null : mapCameraTarget }, [mapCameraTarget, cameraRequestId])
+  const handleMapInteraction = useCallback(() => {
+    headingRef.current = null
+    cancelCurrentLocation()
+  }, [cancelCurrentLocation])
+  const moveCamera = useCallback((target: NaverMapCameraTarget) => {
+    setMapCameraTarget(target)
+    setCameraRequestId((request) => request + 1)
+  }, [])
+  /** 검색에서 지역이나 역을 골라 떠난 자리. 뒤로 오면 보던 결과와 지도로 되돌린다. */
+  const leftSearchRef = useRef<{ readonly key: string; readonly camera: NaverMapCameraTarget | null } | null>(null)
+  const [searchReturns, setSearchReturns] = useState(0)
   const previousLocationKey = useRef(location.key)
   useLayoutEffect(() => {
     if (previousLocationKey.current === location.key) return
     previousLocationKey.current = location.key
     // Browser navigation leaves this temporary view; map URL synchronization does not.
-    if (navigationType === 'POP') {
-      cancelCurrentLocation()
-      closeStreetView('USER_CLOSED', false)
-    }
-  }, [location.key, navigationType, closeStreetView, cancelCurrentLocation])
+    if (navigationType !== 'POP') return
+    cancelCurrentLocation()
+    closeStreetView('USER_CLOSED', false)
+    const left = leftSearchRef.current
+    if (left?.key !== location.key) return
+    leftSearchRef.current = null
+    setSearchReturns((current) => current + 1)
+    if (left.camera) moveCamera(left.camera)
+  }, [location.key, navigationType, closeStreetView, cancelCurrentLocation, moveCamera])
 
   const handleSearchActiveChange = useCallback((active: boolean) => {
     if (active) {
@@ -437,7 +505,6 @@ export function PublicHousingExplorer({
     () => parseMapLocation(new URLSearchParams(location.search)),
     [location.search],
   )
-  const boundaryRegionCode = parseRegionBoundaryCode(new URLSearchParams(location.search))
   const boundaryMetadata = boundaryRegionCode ? findRegionBoundaryMetadata(boundaryRegionCode) : null
   const [selectedSearchRegion, setSelectedSearchRegion] = useState<SearchResultItem | null>(null)
   const boundarySelectionRef = useRef<Pick<SearchResultItem, 'id' | 'regionCode' | 'latitude' | 'longitude'> | null>(null)
@@ -457,6 +524,10 @@ export function PublicHousingExplorer({
     locateCurrentPosition()
   }, [locateCurrentPosition])
 
+  /** 검색에서 고른 뒤 목록을 기다리는 지역 */
+  const [awaitedRegion, setAwaitedRegion] = useState<string | null>(null)
+  /** 목록과 상세가 밀려 들어오지 않고 바로 제자리에 놓이게 한다. */
+  const [listInstant, setListInstant] = useState(false)
   const focusBoundary = useCallback((code: string) => {
     explicitCameraBoundaryRef.current = null
     cancelCurrentLocation()
@@ -468,16 +539,23 @@ export function PublicHousingExplorer({
     pendingDetailCameraRef.current = null
     const selectedPoint = item && (item.regionCode ?? item.id) === code
       && item.latitude !== null && item.longitude !== null ? item : null
-    const bounds = metadata?.bounds
-    const latitude = selectedPoint?.latitude ?? metadata?.representativePoint?.latitude ?? (bounds ? (bounds.southWestLat + bounds.northEastLat) / 2 : null)
-    const longitude = selectedPoint?.longitude ?? metadata?.representativePoint?.longitude ?? (bounds ? (bounds.southWestLng + bounds.northEastLng) / 2 : null)
+    const bounds = findRegionBounds(code)
+    // 자기 위치를 모르는 읍·면·동은 속한 시·군·구 한가운데를 가까이 보이지 않고, 시·군·구가 다 보이게 연다.
+    const ownsPoint = selectedPoint !== null || metadata !== null
+    // 시·도는 전체가 보여야 하므로 대표 지점이 아니라 범위의 가운데에, 아래 목록까지 뺀 자리에 맞춘다.
+    const wholeProvince = code.length === 2 && bounds ? bounds : null
+    const latitude = wholeProvince ? (wholeProvince.southWestLat + wholeProvince.northEastLat) / 2 : selectedPoint?.latitude ?? metadata?.representativePoint?.latitude ?? (bounds ? (bounds.southWestLat + bounds.northEastLat) / 2 : null)
+    const longitude = wholeProvince ? (wholeProvince.southWestLng + wholeProvince.northEastLng) / 2 : selectedPoint?.longitude ?? metadata?.representativePoint?.longitude ?? (bounds ? (bounds.southWestLng + bounds.northEastLng) / 2 : null)
     if (latitude !== null && longitude !== null) {
-      const padding = boundaryScreenPadding(mapWorkspaceRef.current)
+      const padding = boundaryScreenPadding(mapWorkspaceRef.current, wholeProvince !== null)
+      // 좁은 화면에서는 시·군·구 표시가 덜 붙도록 좌우를 끝까지 쓴다.
+      if (wholeProvince && isMobileViewport()) Object.assign(padding, { left: 8, right: 8 })
       // A region's area must not push the camera back below the individual-marker threshold.
       setMapCameraTarget({
         latitude,
         longitude,
-        zoom: code.length === 2 ? 11 : code.length === 10 ? 14 : Math.max(regionFocusZoom, zoom),
+        // 넓은 시·도는 끝이 조금 잘려도, 합친 수 하나가 아니라 시·군·구마다의 수가 보이게 한다.
+        zoom: wholeProvince ? Math.max(PROVINCE_DISTRICT_MIN_ZOOM, zoomToFit(wholeProvince, mapWorkspaceRef.current, padding)) : code.length === 10 && ownsPoint ? 14 : Math.max(regionFocusZoom, zoom),
         screenOffset: { x: (padding.left - padding.right) / 2, y: (padding.top - padding.bottom) / 2 },
       })
       setCameraRequestId((current) => current + 1)
@@ -486,6 +564,7 @@ export function PublicHousingExplorer({
 
   useLayoutEffect(() => {
     // Read padding after search/list visibility commits, including reselecting the same region.
+    if (awaitedRegion !== null) return
     if (pendingBoundaryCameraRef.current && pendingBoundaryCameraRef.current.code !== boundaryRegionCode) {
       return
     }
@@ -536,9 +615,14 @@ export function PublicHousingExplorer({
     navigate({ pathname: location.pathname, hash: location.hash, search: toSearchString(query) }, { state: location.state })
   }, [location.hash, location.pathname, location.search, location.state, navigate, closeStreetView])
 
-  const complexFilters = useMemo(
-    () => parseComplexSearchFilters(new URLSearchParams(location.search)),
-    [location.search],
+  const complexFilters = useMemo(() => {
+    const { regionCode: _legacyRegion, ...filters } = parseComplexSearchFilters(new URLSearchParams(location.search))
+    return filters
+  }, [location.search])
+  // 도구모음의 '지역'은 검색이나 지역 고르기로 연 지역과 같은 것을 보이고 바꾼다.
+  const toolbarFilters = useMemo<ComplexSearchFilters>(
+    () => boundaryRegionCode === null ? complexFilters : { ...complexFilters, regionCode: boundaryRegionCode },
+    [complexFilters, boundaryRegionCode],
   )
   const announcementFilters = useMemo(
     () => parseAnnouncementSearchFilters(new URLSearchParams(location.search)),
@@ -549,11 +633,38 @@ export function PublicHousingExplorer({
     [complexFilters],
   )
   const regionResults = useRegionComplexResults(repository, boundaryRegionCode, complexFilters)
-  const complexResults = regionResults.state
   const loadMore = regionResults.loadMore
+  // 단지와 이어지지 않은 공고는 지도에도 단지 목록에도 없으므로, 고른 지역에 있으면 단지 목록에서 따로 알린다.
+  const unplacedFilters = useMemo<AnnouncementSearchFilters | null>(() => {
+    if (boundaryRegionCode === null || activeResultTab !== 'complexes') return null
+    const { rentalTypes, agencyCodes, recruitmentTypes } = complexFilters
+    return { regionCode: boundaryRegionCode, rentalTypes, agencyCodes, recruitmentTypes }
+  }, [boundaryRegionCode, activeResultTab, complexFilters])
+  const { items: regionAnnouncements, settled: announcementsSettled } = useRecruitingAnnouncements(repository, unplacedFilters)
+  // 단지 목록이 먼저 와도 모집 소식까지 함께 그린다. 나중에 끼어들면 누르려던 카드가 밀린다.
+  const requestedComplexes = regionResults.state.status === 'ready' && !announcementsSettled ? COMPLEX_RESULTS_LOADING : regionResults.state
+  const selectedRegionName = findRegionBoundaryName(boundaryRegionCode ?? '') ?? selectedBoundarySearchItem?.title ?? '선택한 지역'
+  // 조건이나 지역을 바꿔도 새 목록이 곧 오면 앞 목록을 지역 이름과 함께 두었다가 한 번에 바꾼다.
+  const requestedView = useMemo(() => ({
+    state: requestedComplexes, regionCode: boundaryRegionCode, regionName: selectedRegionName, filters: complexFilters, announcements: regionAnnouncements, key: regionResults.key,
+  }), [requestedComplexes, boundaryRegionCode, selectedRegionName, complexFilters, regionAnnouncements, regionResults.key])
+  const heldView = useDelayedLoadingView(requestedView, requestedComplexes.status === 'loading', true)
+  if (awaitedRegion !== null && boundaryRegionCode === awaitedRegion && heldView.regionCode === awaitedRegion) {
+    // 검색 결과를 걷고 목록을 보이는 일을 한 번에 한다.
+    setAwaitedRegion(null)
+    setIntegratedSearchActive(false)
+  }
+  // 지역을 처음 고르거나 풀었을 때, 앞 지역을 아직 불러오던 때에는 이어 둘 목록이 없다.
+  const keepsPreviousRegion = heldView.regionCode !== null && boundaryRegionCode !== null && heldView.state.status !== 'loading'
+  const complexView = heldView.regionCode === boundaryRegionCode || keepsPreviousRegion ? heldView : requestedView
+  const complexResults = complexView.state
+  const unplacedAnnouncementCount = complexView.announcements.filter(({ supplyComplexCount }) => supplyComplexCount === 0).length
   const retryComplexResults = regionResults.retry
   useLayoutEffect(() => {
-    if (complexResultsScrollRef.current) complexResultsScrollRef.current.scrollTop = 0
+    // 지역을 풀면 목록은 보이던 모습 그대로 내려간다.
+    if (complexView.regionCode !== null && complexResultsScrollRef.current) complexResultsScrollRef.current.scrollTop = 0
+  }, [complexView.key, complexView.regionCode])
+  useLayoutEffect(() => {
     setCardHighlightedComplexId(null)
     setMarkerHighlightedComplexId(null)
   }, [regionResults.key])
@@ -562,13 +673,22 @@ export function PublicHousingExplorer({
     [announcementFilters],
   )
 
-  useLayoutEffect(() => {
-    if (announcementResultsScrollRef.current) {
-      announcementResultsScrollRef.current.scrollTop = 0
-    }
-  }, [announcementFiltersKey])
+  const announcementFiltersWithoutChoices: AnnouncementSearchFilters = {
+    regionCode: announcementFilters.regionCode, applicationStatuses: announcementFilters.applicationStatuses, closed: announcementFilters.closed, sort: announcementFilters.sort,
+  }
+  const announcementNarrowed = announcementFiltersKey !== searchFiltersSignature(announcementFiltersWithoutChoices)
+
   const showListPage = !streetView.active && !integratedSearchActive && listPanelMode !== 'collapsed'
     && (activeResultTab === 'recent' || activeResultTab === 'mypage' || (activeResultTab === 'announcements' ? announcementListRequested : boundaryRegionCode !== null))
+  // PC에서 지역을 고르면 그 지역의 단지가 올 때까지 보던 목록을 두었다가 한 번에 바꾼다.
+  const [frontList, setFrontList] = useState<ResultList | null>(null)
+  const shownResultTab = !mobile && activeResultTab === 'complexes' && boundaryRegionCode !== null && heldView.regionCode !== boundaryRegionCode
+    && (frontList === 'announcements' || frontList === 'recent') ? frontList : activeResultTab
+  const nextFrontList = showListPage ? shownResultTab : null
+  if (frontList !== nextFrontList) setFrontList(nextFrontList)
+  const holdsFrontList = shownResultTab !== activeResultTab
+  const [frontListInRegion, setFrontListInRegion] = useState(false)
+  if (!holdsFrontList && frontListInRegion !== (boundaryRegionCode !== null)) setFrontListInRegion(boundaryRegionCode !== null)
   const prepareListEntry = useListMeasurement(showListPage && activeResultTab !== 'mypage', activeResultTab === 'complexes' ? 'region_complex' : activeResultTab === 'announcements' ? 'announcement' : 'recent', activeResultTab === 'complexes' ? regionResults.key : activeResultTab === 'announcements' ? announcementFiltersKey : 'recent')
 
   const announcementResults = useAnnouncementResults(
@@ -586,24 +706,24 @@ export function PublicHousingExplorer({
 
   // 데스크톱에서 공고 상세 주소로 처음 들어오면 그 공고가 보이는 목록 탭(모집 중·접수마감)을 펼친다.
   // 탭은 상세 응답의 listPhase(백엔드가 목록과 같은 기준으로 판정)를 따르고, 응답 뒤에 한 번만 적용한다.
-  const entryAnnouncementRef = useRef(initialDetail.kind === 'announcement' && listPanelMode !== 'collapsed'
+  const [entryAnnouncementId, setEntryAnnouncementId] = useState(initialDetail.kind === 'announcement' && listPanelMode !== 'collapsed'
     ? initialDetail.announcementId
     : null)
   const scrollToSelectedAnnouncementRef = useRef(false)
   const entryTabAppliedRef = useRef(false)
-  useEffect(() => {
-    const entryId = entryAnnouncementRef.current
-    if (entryId === null) return
-    if (detailLocation.kind !== 'announcement' || detailLocation.announcementId !== entryId) {
-      entryAnnouncementRef.current = null
+  // 상세가 처음 그려지기 전에 목록을 함께 연다. 그린 뒤에 열면 상세가 옆 칸으로 밀려난다.
+  useLayoutEffect(() => {
+    if (entryAnnouncementId === null) return
+    if (detailLocation.kind !== 'announcement' || detailLocation.announcementId !== entryAnnouncementId) {
+      setEntryAnnouncementId(null)
       return
     }
-    if (announcementDetail.announcementId !== entryId || announcementDetail.status === 'loading') return
+    if (announcementDetail.announcementId !== entryAnnouncementId || announcementDetail.status === 'loading') return
     const phase = announcementDetail.detail?.listPhase ?? 'NONE'
     // 그사이 사용자가 목록을 직접 열었거나 접었으면 건드리지 않는다.
     if (announcementDetail.status !== 'ready' || phase === 'NONE'
-      || announcementListRequested || listPanelMode === 'collapsed') {
-      entryAnnouncementRef.current = null
+      || announcementListRequested || listPanelMode === 'collapsed' || behindMyPage) {
+      setEntryAnnouncementId(null)
       return
     }
     const closed = phase === 'CLOSED'
@@ -611,7 +731,7 @@ export function PublicHousingExplorer({
       // 탭을 주소에 먼저 반영하고 다음 렌더에서 목록을 연다. 다른 탭을 먼저 불러오지 않게 한다.
       // 반영되지 않으면(다시 이 분기에 오면) 한 번만 시도하고 멈춘다.
       if (entryTabAppliedRef.current) {
-        entryAnnouncementRef.current = null
+        setEntryAnnouncementId(null)
         return
       }
       entryTabAppliedRef.current = true
@@ -621,13 +741,14 @@ export function PublicHousingExplorer({
         { replace: true, state: location.state })
       return
     }
-    entryAnnouncementRef.current = null
+    setEntryAnnouncementId(null)
+    setListInstant(true)
     setActiveResultTab('announcements')
     setAnnouncementListRequested(true)
     setListPanelMode('open')
     scrollToSelectedAnnouncementRef.current = true
-  }, [announcementClosed, announcementDetail, announcementFilters, announcementListRequested, detailLocation,
-    listPanelMode, location.hash, location.pathname, location.search, location.state, navigate])
+  }, [announcementClosed, announcementDetail, announcementFilters, announcementListRequested, behindMyPage, detailLocation,
+    entryAnnouncementId, listPanelMode, location.hash, location.pathname, location.search, location.state, navigate])
   // 첫 페이지에 그 공고가 있으면 선택된 카드로 스크롤한다. 뒤 페이지는 이어 불러오지 않는다.
   useEffect(() => {
     if (!scrollToSelectedAnnouncementRef.current || announcementResults.state.status !== 'ready') return
@@ -643,6 +764,25 @@ export function PublicHousingExplorer({
   }, [conditions, conditionsCompared])
   const updateAnnouncementViewCount = announcementResults.updateViewCount
   const loadMoreAnnouncements = announcementResults.loadMore
+  // 탭이나 조건을 바꿔도 새 목록이 곧 오면 앞 목록을 두었다가 바로 바꾼다. 목록이 비었다 차면 화면이 깜빡인다.
+  const announcementGrouping: AnnouncementGrouping | null = announcementClosed ? null
+    : announcementFilters.sort === 'LATEST' || announcementFilters.sort === 'LATEST_ASC' ? 'published' : 'schedule'
+  const announcementState = announcementResults.state
+  const announcementView = useDelayedLoadingView(
+    useMemo(() => ({ state: announcementState, closed: announcementClosed, grouping: announcementGrouping, narrowed: announcementNarrowed, filtersKey: announcementFiltersKey }), [announcementState, announcementClosed, announcementGrouping, announcementNarrowed, announcementFiltersKey]),
+    announcementResults.loading, true)
+  /** '모집중'과 '접수 마감'을 오갈 때 떠난 탭에서 보던 자리 */
+  const leftPhaseScrollRef = useRef(new Map<string, number>())
+  const changeAnnouncementPhase = (closed: boolean) => {
+    leftPhaseScrollRef.current.set(announcementView.filtersKey, announcementResultsScrollRef.current?.scrollTop ?? 0)
+    applyAnnouncementFilters(withAnnouncementPhase(announcementFilters, closed))
+  }
+  // 앞 목록을 둔 채 먼저 올리면 앞 목록이 맨 위로 튄 뒤에 바뀐다.
+  useLayoutEffect(() => {
+    const left = leftPhaseScrollRef.current
+    if (announcementResultsScrollRef.current) announcementResultsScrollRef.current.scrollTop = left.get(announcementView.filtersKey) ?? 0
+    left.delete(announcementView.filtersKey)
+  }, [announcementView.filtersKey])
 
   useEffect(() => {
     if (!mobile || !showListPage || activeResultTab !== 'complexes'
@@ -664,9 +804,9 @@ export function PublicHousingExplorer({
     if (
       !showListPage
       || activeResultTab !== 'announcements'
-      || announcementResults.state.status !== 'ready'
-      || !announcementResults.state.hasNext
-      || !announcementResults.state.nextCursor
+      || announcementView.state.status !== 'ready'
+      || !announcementView.state.hasNext
+      || !announcementView.state.nextCursor
       || typeof IntersectionObserver === 'undefined'
     ) return
     const root = announcementResultsScrollRef.current
@@ -684,8 +824,8 @@ export function PublicHousingExplorer({
       active = false
       observer.disconnect()
     }
-  }, [activeResultTab, loadMoreAnnouncements, announcementResults.state.hasNext,
-    announcementResults.state.nextCursor, announcementResults.state.status, showListPage])
+  }, [activeResultTab, loadMoreAnnouncements, announcementView.state.hasNext,
+    announcementView.state.nextCursor, announcementView.state.status, showListPage])
 
   useEffect(() => {
     setRecentComplexes((current) => enrichRecentComplexes(current, complexResults.items.map((item) => ({
@@ -820,6 +960,7 @@ export function PublicHousingExplorer({
             agencyCode: detail.agency?.code ?? null,
             agencyName: detail.agency?.name ?? null,
             rentalType: detail.rentalType,
+            snapshot: recentSnapshot(detail),
           }))
           setComplexDetail({
             complexId,
@@ -898,7 +1039,9 @@ export function PublicHousingExplorer({
     const pending = pendingListFocusRef.current
     if (detailLocation.kind !== 'none'
       || pending === null
-      || pending.resultTab !== activeResultTab) {
+      || pending.resultTab !== activeResultTab
+      // 모바일 상세가 덮고 있는 동안에는 뒤 목록이 초점을 받지 못한다.
+      || complexDetail.status !== 'closed' || announcementDetail.status !== 'closed') {
       return
     }
     const timeout = window.setTimeout(() => {
@@ -916,7 +1059,7 @@ export function PublicHousingExplorer({
       pendingListFocusRef.current = null
     }, 0)
     return () => window.clearTimeout(timeout)
-  }, [activeResultTab, detailLocation])
+  }, [activeResultTab, detailLocation, complexDetail.status, announcementDetail.status])
 
   useEffect(() => {
     const previousStack = previousDetailReturnFocusStackRef.current
@@ -937,13 +1080,16 @@ export function PublicHousingExplorer({
   const openDetail = useCallback((kind: ResultTab, id: string, entryPoint: DetailEntryPoint, hover?: MarkerHoverAttribution) => {
     cancelCurrentLocation()
     closeStreetView('TARGET_CHANGED', false)
-    if (isMobileViewport() || window.matchMedia?.('(max-width: 1023px)').matches) {
+    // 모바일에서는 고른 목록을 그대로 두고 상세를 그 위로 올려, 닫으면 보던 자리에서 바로 이어 본다.
+    const keepsListBehind = isMobileViewport() && (entryPoint === 'list' || entryPoint === 'detail' || activeResultTabRef.current === 'announcements')
+    if (!keepsListBehind && (isMobileViewport() || window.matchMedia?.('(max-width: 1023px)').matches)) {
       mobileDetailListModeRef.current ??= listPanelMode
       setListPanelMode('collapsed')
     }
     const leavingMyPage = mypageReturn !== null && entryPoint !== 'detail'
+    const currentState = entryPoint === 'detail' ? location.state : clearInboxReturn(location.state)
     const originState = leavingMyPage
-      ? clearMyPageReturnState(clearDetailHistoryState(location.state)) : location.state
+      ? clearMyPageReturnState(clearDetailHistoryState(currentState)) : currentState
     const currentSearch = new URLSearchParams(location.search)
     const activeElement = document.activeElement
     const opener = activeElement instanceof HTMLElement
@@ -951,13 +1097,20 @@ export function PublicHousingExplorer({
       ? activeElement
       : null
     const currentDetail = toDetailReturnFocusLocation(detailLocation)
-    const actionKey = opener?.dataset.detailReturnFocus ?? null
+    // 공고를 보며 지도의 단지를 눌러도, 공고의 단지 줄을 눌렀을 때처럼 공고로 돌아갈 수 있게 한다.
+    // Safari는 버튼을 눌러도 초점을 주지 않아, 상세에서 연 것이면 초점이 없어도 돌아갈 자리를 남긴다.
+    const actionKey = opener?.dataset.detailReturnFocus
+      ?? (entryPoint === 'detail' || (entryPoint === 'map' && currentDetail?.kind === 'announcement') ? `${detailKind(kind)}:${id}` : null)
     const returnFocus = !leavingMyPage && currentDetail
       && currentDetail.kind !== detailKind(kind)
       && actionKey
       ? { ...currentDetail, actionKey }
       : null
-    if (kind === 'complexes' && currentDetail === null) {
+    const currentKind = detailResultTab(detailLocation)
+    // 상세를 연 채 목록에서 다른 것을 고르면, 닫을 때 마지막에 고른 자리로 돌아간다.
+    const rememberOpener = currentDetail === null || (currentKind === kind && entryPoint !== 'detail'
+      && (kind === 'complexes' ? complexDetailOpenerIdRef : announcementDetailOpenerIdRef).current !== null)
+    if (kind === 'complexes' && rememberOpener) {
       complexDetailOpenerRef.current = opener
       complexDetailOpenerIdRef.current = id
       complexDetailOpenerWasMarkerRef.current = Boolean(
@@ -965,17 +1118,16 @@ export function PublicHousingExplorer({
       )
       setSelectedComplexId(id)
     }
-    if (kind === 'announcements' && currentDetail === null) {
+    if (kind === 'announcements' && rememberOpener) {
       announcementDetailOpenerRef.current = opener
       announcementDetailOpenerIdRef.current = id
     }
-    const currentKind = detailResultTab(detailLocation)
     const replace = currentKind === kind
     const detailState = replace
       ? originState
       : withDetailHistoryState(originState, returnFocus)
     const internalState = withRecentComplexPreview(detailState,
-      mobile && entryPoint === 'recent' && kind === 'complexes' ? { complexId: id, expanded: false }
+      mobile && (entryPoint === 'recent' || entryPoint === 'map') && kind === 'complexes' ? { complexId: id, expanded: false }
         : entryPoint === 'detail' ? readRecentComplexPreview(location.state) : null)
     const nextSearch = kind === 'complexes'
       ? setComplexIdQuery(currentSearch, id)
@@ -1008,8 +1160,34 @@ export function PublicHousingExplorer({
   const applyComplexFilters = useCallback((filters: ComplexSearchFilters) => {
     cancelCurrentLocation()
     const currentSearch = new URLSearchParams(location.search)
-    const nextSearch = setComplexSearchFilters(currentSearch, filters)
+    const { regionCode = null, ...conditions } = filters
+    openListWhenEmptyRef.current = mobile && regionCode !== null
+    if (regionCode !== (toolbarFilters.regionCode ?? null)) {
+      // 지역을 고르면 검색에서 고른 것과 같이 지도를 옮기고 그 지역의 단지 목록을 연다.
+      closeStreetView('USER_CLOSED', false)
+      boundarySelectionRef.current = null
+      setSelectedSearchRegion(null)
+      if (regionCode !== null) {
+        prepareListEntry('filter')
+        // 모바일의 필터 창은 '지도에서 보기'로 닫히므로 목록 대신 지도를 남긴다.
+        // 주소와 함께 바뀌어야 접힌 목록이 앞 목록이 아니라 고른 지역의 이름으로 펴진다.
+        startTransition(() => {
+          setListPanelMode(mobile ? 'collapsed' : 'auto')
+          setActiveResultTab('complexes')
+        })
+      }
+      const query = setRegionBoundaryCode(setComplexSearchFilters(clearDetailQuery(currentSearch), conditions), regionCode)
+      navigate({ hash: location.hash, pathname: location.pathname, search: toSearchString(query) },
+        { state: clearDetailHistoryState(location.state) })
+      return
+    }
+    const nextSearch = setRegionBoundaryCode(setComplexSearchFilters(currentSearch, conditions), regionCode)
     if (nextSearch.toString() === currentSearch.toString()) {
+      return
+    }
+    if (behindMyPage) {
+      // 마이페이지는 그대로 두고 뒤 지도의 조건만 바꾼다. 닫으면 바꾼 조건으로 이어 본다.
+      setBrowsed({ ...location, search: toSearchString(nextSearch) })
       return
     }
     navigate({
@@ -1018,12 +1196,14 @@ export function PublicHousingExplorer({
       search: toSearchString(nextSearch),
     }, { state: location.state })
   }, [
+    behindMyPage,
+    location,
     cancelCurrentLocation,
-    location.hash,
-    location.pathname,
-    location.search,
-    location.state,
+    closeStreetView,
+    mobile,
     navigate,
+    prepareListEntry,
+    toolbarFilters,
   ])
 
   const applyAnnouncementFilters = useCallback((
@@ -1051,24 +1231,51 @@ export function PublicHousingExplorer({
     pendingDetailCameraRef.current = {
       id: complexId,
       revision: viewportRevisionRef.current,
+      returns: true,
     }
     setDetailCameraRevision((current) => current + 1)
     openDetail('complexes', complexId, entryPoint)
   }, [openDetail])
 
   const openComplexMarker = useCallback((complexId: string, hover?: MarkerHoverAttribution) => {
-    pendingDetailCameraRef.current = null
+    // 누른 마커가 보이면 지도를 그대로 두고, 상세 패널에 가려질 때만 비켜 준다.
+    // 공고의 모집 단지는 넓은 배율에서도 낱개로 보이므로, 상세로 넘어가 지역 묶음으로 돌아가기 전에 그 단지로 다가간다.
+    pendingDetailCameraRef.current = isMobileViewport() ? null
+      : { id: complexId, revision: viewportRevisionRef.current, onlyIfCovered: !aggregateMapShownRef.current }
     captureProductEvent('map_marker_selected', { marker_type: 'complex', complex_id: complexId })
     openDetail('complexes', complexId, 'map', hover)
   }, [openDetail])
 
+  const mapResultRef = useRef(serverMapState.applied)
+  useLayoutEffect(() => { mapResultRef.current = serverMapState.applied }, [serverMapState.applied])
+  /** 상세를 닫아 지도가 되돌아가는 동안 대신 보일, 열기 전의 자료. 새 자료가 오면 끝난다. */
+  const [returningMap, setReturningMap] = useState<{ readonly shown: AppliedHousingMapResult; readonly until: AppliedHousingMapResult | null } | null>(null)
+  const showMapBeforeDetail = useCallback((shown: AppliedHousingMapResult | null) => {
+    const until = mapResultRef.current
+    // 상세를 보는 동안 조건을 바꿨으면 열기 전 자료는 맞지 않는다.
+    const sameFilters = searchFiltersSignature(shown?.query.filters ?? {}) === searchFiltersSignature(until?.query.filters ?? {})
+    setReturningMap(shown && sameFilters ? { shown, until } : null)
+  }, [])
+  const { follow: followAnnouncement, showComplexes: showAnnouncementComplexes, remember: rememberMap, forget: forgetMapBefore, restore: returnMapBeforeDetail } = useAnnouncementCamera({
+    initialAnnouncementId: initialDetail.kind === 'announcement' && parseMapLocation(new URLSearchParams(location.search)).kind !== 'valid'
+      ? initialDetail.announcementId : null,
+    openAnnouncementId: detailLocation.kind === 'announcement' ? detailLocation.announcementId : null,
+    detailClosed: detailLocation.kind === 'none',
+    ready: announcementDetail.status === 'ready' ? announcementDetail.detail : null,
+    listOpening: entryAnnouncementId !== null,
+    mobile, workspaceRef: mapWorkspaceRef, viewportRef, settledCamera, mapResultRef, moveCamera, onRestore: showMapBeforeDetail,
+  })
+
   const openAnnouncementDetail = useCallback((announcementId: string, entryPoint: DetailEntryPoint = 'list') => {
     pendingDetailCameraRef.current = null
+    // 단지 상세에서 넘어온 공고는 보고 있던 단지 위치를 지킨다.
+    followAnnouncement(entryPoint === 'detail' ? null : announcementId)
     openDetail('announcements', announcementId, entryPoint)
-  }, [openDetail])
+  }, [followAnnouncement, openDetail])
 
   const closeDetail = useCallback(() => {
     trackDetailAction('detail_closed')
+    if (!mypageReturn) returnMapBeforeDetail()
     closeStreetView('USER_CLOSED', false)
     pendingDetailCameraRef.current = null
     setSelectedComplexId(null)
@@ -1076,6 +1283,14 @@ export function PublicHousingExplorer({
     setCardHighlightedComplexId(null)
     setMarkerHighlightedComplexId(null)
 
+    const inbox = inboxReturn(location.state)
+    if (inbox) {
+      // 보관함에서 바로 온 것이면 되돌아간다. 새로 쌓으면 보관함을 닫고 뒤로 갈 때 보관함이 또 열린다.
+      const { idx } = (window.history.state ?? {}) as { idx?: number }
+      if (inbox.index !== null && idx === inbox.index + 1) navigate(-1)
+      else navigate(inbox.to, { replace: true })
+      return
+    }
     if (mypageReturn) {
       navigate(mypageReturn, { replace: true })
       return
@@ -1098,31 +1313,45 @@ export function PublicHousingExplorer({
     closeStreetView,
     trackDetailAction,
     mypageReturn,
+    returnMapBeforeDetail,
   ])
 
-  const onMyPageRoute = location.pathname.startsWith('/mypage')
-  useEffect(() => {
+  const closeSearchRef = useRef(closeSearch)
+  useLayoutEffect(() => { closeSearchRef.current = closeSearch })
+  /** 마이페이지에 들어가기 전에 보던 목록 */
+  const beforeMyPageRef = useRef<{ readonly tab: ResultList; readonly mode: typeof listPanelMode } | null>(null)
+  useLayoutEffect(() => {
+    // 마이페이지에서 연 상세는 목록을 접어 두므로, 처음 들어갈 때 보던 목록을 그대로 둔다.
+    if (onMyPageRoute || activeResultTab === 'mypage' || (mypageReturn !== null && listPanelMode === 'collapsed')) return
+    beforeMyPageRef.current = { tab: activeResultTab, mode: listPanelMode }
+  }, [onMyPageRoute, activeResultTab, listPanelMode, mypageReturn])
+  useLayoutEffect(() => {
     if (!onMyPageRoute) return
-    setIntegratedSearchActive(false)
+    closeSearchRef.current()
+    closeStreetView('USER_CLOSED', false)
     setListPanelMode('open')
     setActiveResultTab('mypage')
-  }, [onMyPageRoute])
-  // 로고·뒤로가기처럼 페이지 밖에서 /mypage를 벗어나도 마이페이지 화면을 닫는다.
+  }, [onMyPageRoute, closeStreetView])
+  /** 마이페이지에서 단지를 열며 지도를 옮기기 전의 자리 */
+  const beforeMyPageDetailRef = useRef<NaverMapCameraTarget | null>(null)
   useEffect(() => {
-    if (onMyPageRoute || activeResultTab !== 'mypage') return
-    setActiveResultTab('complexes')
-    setListPanelMode('collapsed')
-  }, [onMyPageRoute, activeResultTab])
+    const before = beforeMyPageDetailRef.current
+    if (!before || mypageReturn !== null) return
+    beforeMyPageDetailRef.current = null
+    // 그 단지에서 지도를 더 둘러보러 나갔으면 되돌리지 않는다.
+    if (onMyPageRoute) moveCamera(before)
+  }, [onMyPageRoute, mypageReturn, moveCamera])
   // 마이페이지에서 연 상세는 마지막 지도 위치 위에 열고, 닫기 버튼이 출발한 마이페이지 화면으로 돌아가게 한다.
   // 단지는 최근 본 단지와 같이 지도를 단지로 옮기고, 모바일에서는 요약 미리보기부터 보여준다.
   function openDetailFromMyPage(kind: ResultTab, id: string) {
-    const mapPath = new URL(lastExplorerPath(), window.location.origin)
-    const search = kind === 'complexes'
-      ? setComplexIdQuery(clearDetailQuery(mapPath.searchParams), id)
-      : setAnnouncementIdQuery(clearDetailQuery(mapPath.searchParams), id)
-    const state = { mypageReturn: location.pathname + location.search }
-    setListPanelMode('collapsed')
+    const query = clearDetailQuery(new URLSearchParams(behindMyPage ? location.search : new URL(lastExplorerPath(), window.location.origin).search))
+    const search = kind === 'complexes' ? setComplexIdQuery(query, id) : setAnnouncementIdQuery(query, id)
+    const state = { mypageReturn: route.pathname + route.search }
+    // 모바일 공고 상세는 마이페이지 위에 열리므로, 닫으면 누른 줄로 초점이 돌아간다.
+    const pressed = document.activeElement
+    if (mobile && kind === 'announcements' && pressed instanceof HTMLElement && pressed !== document.body) announcementDetailOpenerRef.current = pressed
     if (kind === 'complexes') {
+      beforeMyPageDetailRef.current ??= settledCamera()
       pendingDetailCameraRef.current = { id, revision: viewportRevisionRef.current }
       setDetailCameraRevision((current) => current + 1)
     }
@@ -1139,19 +1368,19 @@ export function PublicHousingExplorer({
     if (onMyPageRoute && previous === 'mypage' && activeResultTab !== 'mypage') navigate({ pathname: '/explore' }, { replace: true })
   }, [onMyPageRoute, activeResultTab, navigate])
 
+  /** 모바일에서 공고·최근 본 단지로 가기 전에 지역 단지 시트를 펴 두었는지 */
+  const regionSheetOpenRef = useRef(false)
   const selectResultTab = useCallback((tab: ResultList) => {
     closeStreetView('USER_CLOSED', false)
     mobileDetailListModeRef.current = null
     if (showingComplexSummary) closeDetail()
+    if (activeResultTab === 'complexes' || !showListPage) regionSheetOpenRef.current = showListPage
     setListPanelMode('open')
-    if (integratedSearchActive) {
-      pendingListTriggerFocusRef.current = tab
-      setSearchRevision((revision) => revision + 1)
-    }
-    setIntegratedSearchActive(false)
+    if (integratedSearchActive) pendingListTriggerFocusRef.current = tab
+    closeSearch()
     if (tab === 'announcements') setAnnouncementListRequested(true)
     setActiveResultTab(tab)
-  }, [integratedSearchActive, closeStreetView, showingComplexSummary, closeDetail])
+  }, [integratedSearchActive, closeStreetView, showingComplexSummary, closeDetail, closeSearch, activeResultTab, showListPage])
 
   const returnToDetail = useCallback(() => {
     trackDetailAction('detail_back_used')
@@ -1220,6 +1449,8 @@ export function PublicHousingExplorer({
       pendingDetailCameraRef.current = null
       return
     }
+    // 검색 결과는 자리를 이미 알지만, 상세 패널이 나온 뒤에 옮겨야 마커가 패널 뒤로 숨지 않는다.
+    if (!isMobileViewport() && complexDetail.status === 'loading') return
     const searchItem = selectedSearchComplex?.id === pending.id ? selectedSearchComplex : null
     const target = searchItem?.latitude != null && searchItem.longitude !== null
       ? { latitude: searchItem.latitude, longitude: searchItem.longitude }
@@ -1228,19 +1459,30 @@ export function PublicHousingExplorer({
       return
     }
     pendingDetailCameraRef.current = null
-    setMapCameraTarget({
+    if (pending.onlyIfCovered && !isMarkerCovered(mapWorkspaceRef.current, pending.id)) return
+    const currentZoom = viewportRef.current?.zoom ?? 0
+    const camera = {
       ...target,
-      zoom: Math.max(isMobileViewport() ? 12.2 : COMPLEX_FOCUS_ZOOM, viewportRef.current?.zoom ?? 0),
+      zoom: pending.onlyIfCovered ? currentZoom : Math.max(isMobileViewport() ? 12.2 : COMPLEX_FOCUS_ZOOM, currentZoom),
       screenOffset: detailScreenOffset(mapWorkspaceRef.current),
-    })
+    }
+    if (pending.returns) rememberMap(camera)
+    setMapCameraTarget(camera)
     setCameraRequestId((current) => current + 1)
-  }, [complexDetail, detailCameraRevision, selectedSearchComplex, showingComplexSummary])
+  }, [complexDetail, detailCameraRevision, selectedSearchComplex, showingComplexSummary, rememberMap])
+  // 모바일 요약 카드에서는 지도를 함께 본다. 카드를 닫아도 보던 지도에 머문다.
+  useLayoutEffect(() => { if (showingComplexSummary) forgetMapBefore() }, [showingComplexSummary, complexDetail, forgetMapBefore])
 
   // 필터를 바꾸면 같은 화면의 마커를 다시 거르는 것이므로, 남는 마커는 그대로 두고 새 마커도 등장 효과 없이 바꾼다.
   const [animateMarkerEntry, setAnimateMarkerEntry] = useState(true)
-  const mapRequestContextKey = `${mobile ? 'MOBILE' : 'DEFAULT'}|${complexFiltersKey}`
+  const provinceCode = boundaryRegionCode?.length === 2 ? boundaryRegionCode : null
+  const mapRequestContextKey = `${mobile ? 'MOBILE' : 'DEFAULT'}|${complexFiltersKey}|${provinceCode ?? ''}`
   const previousMapFiltersKeyRef = useRef(mapRequestContextKey)
+  const previousMapRegionRef = useRef(boundaryRegionCode)
   useLayoutEffect(() => {
+    // 지역을 고르면 지도가 곧 그리로 옮겨 가 새 자료를 받는다. 옮기기 전 범위로 먼저 받으면 더 넓은 지역의 수가 끼어들었다 사라진다.
+    const mapWillMove = boundaryRegionCode !== null && previousMapRegionRef.current !== boundaryRegionCode
+    previousMapRegionRef.current = boundaryRegionCode
     if (previousMapFiltersKeyRef.current === mapRequestContextKey) return
     previousMapFiltersKeyRef.current = mapRequestContextKey
     setAnimateMarkerEntry(false)
@@ -1252,10 +1494,10 @@ export function PublicHousingExplorer({
       cancelServerMapRequest()
       viewportTimerRef.current = window.setTimeout(() => {
         viewportTimerRef.current = null
-        requestServerMap(viewport, complexFilters)
-      }, 100)
+        requestServerMap(viewport, complexFilters, provinceCode)
+      }, mapWillMove ? 1_500 : 100)
     }
-  }, [mapRequestContextKey, complexFilters, viewport, requestServerMap, cancelServerMapRequest])
+  }, [mapRequestContextKey, boundaryRegionCode, complexFilters, provinceCode, viewport, requestServerMap, cancelServerMapRequest])
 
   const finishClusterTransition = useCallback(() => {
     clusterTransitionRef.current = false
@@ -1294,8 +1536,11 @@ export function PublicHousingExplorer({
       handledBoundaryCodeRef.current = null
       boundarySelectionRef.current = { id: code, regionCode: code, latitude: marker.latitude, longitude: marker.longitude }
       setSelectedSearchRegion(null)
-      setListPanelMode('auto')
-      setActiveResultTab('complexes')
+      closeSearch()
+      startTransition(() => {
+        setListPanelMode('auto')
+        setActiveResultTab('complexes')
+      })
       const query = setRegionBoundaryCode(clearDetailQuery(new URLSearchParams(location.search)), code)
       navigate({ pathname: location.pathname, hash: location.hash, search: toSearchString(query) }, {
         replace: code === boundaryRegionCode,
@@ -1310,7 +1555,7 @@ export function PublicHousingExplorer({
       zoom: marker.expansionZoom,
     })
     setCameraRequestId((current) => current + 1)
-  }, [boundaryRegionCode, cancelServerMapRequest, location, navigate, prepareListEntry, cancelCurrentLocation])
+  }, [boundaryRegionCode, cancelServerMapRequest, location, navigate, prepareListEntry, cancelCurrentLocation, closeSearch])
 
   const interruptClusterTransition = useCallback(() => {
     if (!clusterTransitionRef.current) {
@@ -1321,6 +1566,7 @@ export function PublicHousingExplorer({
   }, [cancelServerMapRequest])
 
   const handleViewportChange = useCallback((nextViewport: ViewportSnapshot) => {
+    headingRef.current = null
     const previous = viewportRef.current
     if (previous !== null
       && createBoundsSignature(previous.bounds) === createBoundsSignature(nextViewport.bounds)
@@ -1348,7 +1594,7 @@ export function PublicHousingExplorer({
       if (clusterTransitionRef.current) {
         transitionWaitingForIdleRef.current = false
       }
-      const outcome = requestServerMap(nextViewport, complexFilters)
+      const outcome = requestServerMap(nextViewport, complexFilters, provinceCode)
       if (outcome === 'applied') {
         setAnimateMarkerEntry(false)
       }
@@ -1357,7 +1603,7 @@ export function PublicHousingExplorer({
       }
       // 지도가 멈추면(idle) 기다리지 않고 바로 핀을 받는다. 이어서 또 움직이면 앞 요청은 위에서 취소된다.
     }, 0)
-  }, [cancelServerMapRequest, complexFilters, finishClusterTransition, requestServerMap])
+  }, [cancelServerMapRequest, complexFilters, provinceCode, finishClusterTransition, requestServerMap])
 
   const handleStarterPlaceSelect = useCallback((place: StarterPlace) => {
     cancelCurrentLocation()
@@ -1377,8 +1623,13 @@ export function PublicHousingExplorer({
 
   const handleIntegratedSearchSelect = useCallback((item: SearchResultItem) => {
     cancelCurrentLocation()
+    const leaveSearch = () => {
+      if (!integratedSearchActive) return
+      leftSearchRef.current = { key: location.key, camera: settledCamera() }
+    }
     if (item.type === 'SUBWAY_STATION' || (item.type === 'REGION' && item.regionCode === null)) {
       if (item.latitude !== null && item.longitude !== null) {
+        leaveSearch()
         pendingDetailCameraRef.current = null
         boundarySelectionRef.current = null
         setSelectedSearchRegion(null)
@@ -1407,8 +1658,9 @@ export function PublicHousingExplorer({
       setSelectedSearchRegion(item)
       if (code === boundaryRegionCode) {
         handledBoundaryCodeRef.current = null
-      }
+      } else leaveSearch()
       const query = setRegionBoundaryCode(clearDetailQuery(new URLSearchParams(location.search)), code)
+      if (integratedSearchActive) setAwaitedRegion(parseRegionBoundaryCode(query))
       navigate({ pathname: location.pathname, hash: location.hash, search: toSearchString(query) }, {
         replace: code === boundaryRegionCode,
         state: clearDetailHistoryState(location.state),
@@ -1416,17 +1668,12 @@ export function PublicHousingExplorer({
       return
     }
     if (item.type === 'ANNOUNCEMENT') {
-      if (item.latitude !== null && item.longitude !== null) {
-        setMapCameraTarget({ latitude: item.latitude, longitude: item.longitude, zoom: 14 })
-        setCameraRequestId((current) => current + 1)
-      }
       openAnnouncementDetail(item.id, 'search')
       return
     }
     setSelectedSearchComplex(item)
     openComplexDetail(item.id, 'search')
-  }, [boundaryRegionCode, location, navigate, openAnnouncementDetail, openComplexDetail, closeStreetView, prepareListEntry, cancelCurrentLocation])
-
+  }, [boundaryRegionCode, location, navigate, openAnnouncementDetail, openComplexDetail, closeStreetView, prepareListEntry, cancelCurrentLocation, integratedSearchActive, settledCamera])
   useEffect(() => {
     return () => {
       if (viewportTimerRef.current !== null) {
@@ -1435,7 +1682,9 @@ export function PublicHousingExplorer({
     }
   }, [])
 
-  const serverMapResult = serverMapState.applied?.result ?? null
+  if (returningMap && returningMap.until !== serverMapState.applied) setReturningMap(null)
+  const appliedMap = returningMap?.shown ?? serverMapState.applied
+  const serverMapResult = appliedMap?.result ?? null
   const aggregateMapResult = serverMapResult?.representation === 'AGGREGATE'
     ? serverMapResult
     : null
@@ -1443,6 +1692,7 @@ export function PublicHousingExplorer({
     ? serverMapResult.nodes
     : EMPTY_MAP_ITEMS
   const aggregateMapActive = aggregateMapResult !== null
+  useEffect(() => { aggregateMapShownRef.current = aggregateMapActive }, [aggregateMapActive])
   const viewportDecision = viewport
     ? evaluateServerMapRequest(viewport)
     : null
@@ -1454,17 +1704,34 @@ export function PublicHousingExplorer({
     cardHighlightedComplexId,
     markerHighlightedComplexId,
   ])
+  // 공고를 보는 동안에는 지도에 그 공고가 모집하는 단지만 보인다. 넓게 흩어져 있어도 지역 묶음으로 뭉치지 않는다.
+  const readyAnnouncementComplexes = useMemo(() => {
+    const complexes = announcementDetail.status === 'ready' && announcementDetail.detail
+      ? recruitingComplexes(announcementDetail.detail) : []
+    return complexes.length > 0 ? complexes : null
+  }, [announcementDetail])
+  // 다른 공고로 바꾸는 동안에는 앞 공고의 단지를 그대로 둔다. 잠깐 모든 단지를 그렸다가 다시 지우지 않는다.
+  const [shownAnnouncementComplexes, setAnnouncementComplexes] = useState(readyAnnouncementComplexes)
+  if (announcementDetail.status !== 'loading' && shownAnnouncementComplexes !== readyAnnouncementComplexes) setAnnouncementComplexes(readyAnnouncementComplexes)
+  // 단지를 보고 그 공고로 돌아올 때도, 자료가 다시 오기 전의 다른 마커가 끼어들지 않게 한다.
+  const [lastRecruiting, setLastRecruiting] = useState<{ readonly announcementId: string; readonly complexes: readonly LocatedComplex[] } | null>(null)
+  if (readyAnnouncementComplexes && announcementDetail.announcementId !== null && lastRecruiting?.complexes !== readyAnnouncementComplexes) {
+    setLastRecruiting({ announcementId: announcementDetail.announcementId, complexes: readyAnnouncementComplexes })
+  }
+  const announcementComplexes = shownAnnouncementComplexes
+    ?? (detailLocation.kind === 'announcement' && lastRecruiting?.announcementId === detailLocation.announcementId ? lastRecruiting.complexes : null)
   const markers = useMemo(
-    () => requestBlocked
+    () => requestBlocked && !announcementComplexes
       ? []
       : toNaverMapMarkers(
-          mapItems,
+          announcementComplexes ?? mapItems,
           selectedComplexId,
           highlightedComplexIds,
           complexDetail.detail,
           selectedSearchComplex,
         ),
     [
+      announcementComplexes,
       complexDetail.detail,
       highlightedComplexIds,
       mapItems,
@@ -1473,37 +1740,45 @@ export function PublicHousingExplorer({
       selectedSearchComplex,
     ],
   )
-  const baseResultCount = resultCountLabel(
-    activeResultTab,
-    complexResults,
-    announcementResults.state,
-    recentComplexes.length,
-
-  )
-  const comparingList = conditionsCompared && (conditionList.status === 'loading' || conditionList.rechecking)
-  const resultCount = filteringMatched && activeResultTab === 'announcements'
-    ? conditionList.status === 'error'
-      ? { accessibleLabel: '신청자격 조회 실패', visibleLabel: '신청자격 조회 실패' }
-      : comparingList
-      ? { accessibleLabel: '지원 가능 공고 확인 중', visibleLabel: '지원 가능 확인 중' }
-      : { accessibleLabel: `불러온 공고 중 지원 가능 ${conditionList.matchedIds.size}건`, visibleLabel: `불러온 공고 중 지원 가능 ${conditionList.matchedIds.size}건` }
-    : baseResultCount
-  const complexFilterResultCountLabel = mapFilterResultCountLabel({
-    aggregateMapActive,
-    requestBlocked,
-    serverMapResult,
-  })
-  const naverMapProps: NaverMapProps = aggregateMapResult !== null
+  useEffect(() => {
+    if (!openListWhenEmptyRef.current || complexResults.status !== 'ready') return
+    openListWhenEmptyRef.current = false
+    if (complexResults.totalCount === 0) setListPanelMode('open')
+  }, [complexResults.status, complexResults.totalCount])
+  // 공고가 오기 전의 빈 목록은 비교가 끝난 것이 아니다.
+  const comparingList = conditionsCompared && (announcementResults.state.status === 'idle' || announcementResults.loading || conditionList.status === 'loading' || conditionList.rechecking)
+  // 지역을 골랐으면 지도에 걸친 옆 지역 단지까지 세지 않고, 목록에 나올 그 지역의 단지 수를 쓴다.
+  const complexFilterResultCountLabel = boundaryRegionCode !== null
+    ? complexResults.totalCount === null ? undefined : `${complexResults.totalCount.toLocaleString('ko-KR')}곳`
+    : mapFilterResultCountLabel({
+        aggregateMapActive,
+        requestBlocked,
+        serverMapResult,
+      })
+  // 단지가 없는 지역은 '0곳'으로 자리를 차지하지 않게 뺀다.
+  const aggregateMarkers = useMemo(() => (aggregateMapResult?.nodes ?? []).filter((node) => node.uniqueComplexCount > 0), [aggregateMapResult])
+  // 지역을 골랐으면 단지 목록이 0곳임을 알린다. 지도만 보는 동안에는 비어 있는 까닭을 지도 위에서 알린다.
+  const mapEmptiedByFilters = boundaryRegionCode === null && !announcementComplexes && !requestBlocked
+    && complexFiltersKey !== searchFiltersSignature({}) && serverMapState.status !== 'error'
+    && (aggregateMapResult ? aggregateMarkers.length === 0 : serverMapResult !== null && mapItems.length === 0)
+  // 모바일에서는 카드나 목록 바깥의 지도를 누르면 닫힌다.
+  const dismissMobileSheet = () => {
+    if (!mobile) return
+    if (showingComplexSummary) closeDetail()
+    else if (showListPage && boundaryRegionCode !== null && activeResultTab === 'complexes') setListPanelMode('collapsed')
+  }
+  const naverMapProps: NaverMapProps = aggregateMapResult !== null && !announcementComplexes
     ? {
         markerHoverAnalytics,
-        aggregateMarkers: aggregateMapResult.nodes,
+        aggregateMarkers: aggregateMarkers,
         animateMarkerEntry,
         cameraRequestId,
         cameraTarget: mapCameraTarget,
         dataBusy: serverMapState.status === 'loading',
         onAggregateMarkerSelect: selectAggregateMarker,
         onTransitionInterrupt: interruptClusterTransition,
-        onUserInteraction: cancelCurrentLocation,
+        onUserInteraction: handleMapInteraction,
+        onBackgroundSelect: dismissMobileSheet,
         onViewportChange: handleViewportChange,
         representation: 'AGGREGATE',
         transitioning: clusterTransitioning,
@@ -1518,23 +1793,65 @@ export function PublicHousingExplorer({
         onMarkerHighlight: setMarkerHighlightedComplexId,
         onMarkerSelect: openComplexMarker,
         onTransitionInterrupt: interruptClusterTransition,
-        onUserInteraction: cancelCurrentLocation,
+        onUserInteraction: handleMapInteraction,
+        onBackgroundSelect: dismissMobileSheet,
         onViewportChange: handleViewportChange,
         representation: 'INDIVIDUAL',
         transitioning: clusterTransitioning,
+        visibleCenterOffset: () => visibleCenterOffset(mapWorkspaceRef.current),
       }
   // 상세 영역은 로딩 문구를 띄우기 전까지 직전 화면을 유지한다. 단지↔공고 전환도 한 화면으로 다룬다.
+  // 주소로 바로 연 공고는 목록의 탭이 맞춰진 뒤에 목록과 함께 보인다. 먼저 보이면 목록이 열릴 때 상세가 옆 칸으로 밀려난다.
+  const entryPhase = announcementDetail.announcementId === entryAnnouncementId ? announcementDetail.detail?.listPhase ?? 'NONE' : 'NONE'
+  const awaitsEntryTab = entryPhase !== 'NONE' && announcementClosed !== (entryPhase === 'CLOSED')
   const detailState = useMemo(
-    () => ({ complexDetail, announcementDetail }),
-    [announcementDetail, complexDetail],
+    () => ({ complexDetail, announcementDetail: awaitsEntryTab ? { ...announcementDetail, detail: null, status: 'loading' as const } : announcementDetail }),
+    [announcementDetail, awaitsEntryTab, complexDetail],
   )
   const detailView = useDelayedLoadingView(
     detailState,
-    complexDetail.status === 'loading' || announcementDetail.status === 'loading',
+    complexDetail.status === 'loading' || detailState.announcementDetail.status === 'loading',
     complexDetail.status !== 'closed' || announcementDetail.status !== 'closed',
   )
+  // 주소가 가리키는 상세가 화면에 나온 뒤에, 닫을 때는 상세가 걷힌 뒤에 돌아가기 버튼을 바꾼다. 먼저 바꾸면 보이던 상세의 제목이 옆으로 밀린다.
+  const shownComplex = detailView.complexDetail
+  const shownAnnouncement = detailView.announcementDetail
+  const showsLocationDetail = detailLocation.kind === 'complex' ? shownComplex.status !== 'closed' && shownComplex.complexId === detailLocation.complexId
+    : detailLocation.kind === 'announcement' ? shownAnnouncement.status !== 'closed' && shownAnnouncement.announcementId === detailLocation.announcementId
+      : shownComplex.status === 'closed' && shownAnnouncement.status === 'closed'
+  const locationBackTarget = detailReturnFocusStack.at(-1)
+  const [heldBackTarget, setHeldBackTarget] = useState(locationBackTarget)
+  if (showsLocationDetail && heldBackTarget !== locationBackTarget) setHeldBackTarget(locationBackTarget)
+  const shownBackTarget = showsLocationDetail ? locationBackTarget : heldBackTarget
+  const [heldMyPageReturn, setHeldMyPageReturn] = useState(mypageReturn !== null)
+  if (showsLocationDetail && heldMyPageReturn !== (mypageReturn !== null)) setHeldMyPageReturn(mypageReturn !== null)
+  const returnsToMyPage = showsLocationDetail ? mypageReturn !== null : heldMyPageReturn
+  const summary = detailView.complexDetail
   const hasDetail = detailView.complexDetail.status !== 'closed'
     || detailView.announcementDetail.status !== 'closed'
+  // PC에서는 마이페이지에서 고른 상세가 준비될 때까지 마이페이지를 두었다가 한 번에 바꾼다.
+  // 모바일 상세는 화면을 다 덮으므로 아래에 그대로 두고, 닫으면 보던 자리에서 바로 이어 본다.
+  const leavingMyPage = !onMyPageRoute && mypageReturn !== null && activeResultTab === 'mypage'
+    && (mobile ? detailLocation.kind !== 'none' && !showingComplexSummary : !(hasDetail && showsLocationDetail))
+  // 로고·뒤로가기처럼 페이지 밖에서 /mypage를 벗어나도 마이페이지 화면을 닫고, 들어가기 전에 보던 목록을 다시 보인다.
+  useLayoutEffect(() => {
+    if (onMyPageRoute || leavingMyPage || activeResultTab !== 'mypage') return
+    const before = mypageReturn === null ? beforeMyPageRef.current : null
+    if (before || mypageReturn !== null) setListInstant(true)
+    setActiveResultTab(before?.tab ?? 'complexes')
+    setListPanelMode(before?.mode ?? 'collapsed')
+  }, [onMyPageRoute, leavingMyPage, activeResultTab, mypageReturn])
+  // 마이페이지는 한 번에 덮고 걷는다. 걷은 자리의 목록이나 상세가 옆에서 밀려 들어오지 않게 한다.
+  useEffect(() => {
+    if (!listInstant) return
+    const timer = window.setTimeout(() => setListInstant(false), 100)
+    return () => window.clearTimeout(timer)
+  }, [listInstant])
+  // 설치 안내는 단지나 공고를 한 번 열어 본 뒤에만 권한다. 그전에는 어디부터 볼지 알려 준다.
+  const [announcementPosition, setAnnouncementPosition] = useState<AnnouncementReadingPosition | null>(null)
+  if (!hasDetail && announcementPosition) setAnnouncementPosition(null)
+  const [openedDetail, setOpenedDetail] = useState(false)
+  if (hasDetail && !openedDetail) setOpenedDetail(true)
 
   useEffect(() => {
     const pending = pendingDetailReturnFocusRef.current
@@ -1557,19 +1874,50 @@ export function PublicHousingExplorer({
     return () => window.clearTimeout(timeout)
   }, [detailView, detailLocation])
 
-  const selectedRegionName = findRegionBoundaryName(boundaryRegionCode ?? '') ?? selectedBoundarySearchItem?.title ?? '선택한 지역'
-  const mobileRegionTitle = <span className="housing-results__region-title">
-    <span title={selectedRegionName}>{selectedRegionName.split(' ').at(-1)}</span>
-    <span>{complexResults.totalCount === null ? ' · 단지 목록' : ` · 단지 ${complexResults.totalCount.toLocaleString('ko-KR')}개`}</span>
+  const regionLabel = shortRegionName(selectedRegionName.replace(/ 전체$/, ''))
+  // 단지 수와 나란히 적는 이름은 보이는 목록의 지역이다.
+  const listedRegionLabel = shortRegionName(complexView.regionName.replace(/ 전체$/, ''))
+  const announcementRegionName = announcementFilters.regionCode ? findRegionBoundaryName(announcementFilters.regionCode) : null
+  const widerRegionCode = boundaryRegionCode === null ? null : parentRegionCode(boundaryRegionCode)
+  const widerRegionName = widerRegionCode === null ? null : findRegionBoundaryName(widerRegionCode)
+  const widerRegion = widerRegionCode === null || widerRegionName === null ? null
+    : { name: shortRegionName(widerRegionName).split(' ').at(-1)!, open: () => changeBoundarySelection(widerRegionCode) }
+  const regionTitle = <span className="housing-results__region-title">
+    <span title={complexView.regionName}>{mobile ? listedRegionLabel.split(' ').at(-1) : listedRegionLabel}</span>
+    {' '}
+    <span>단지{complexResults.totalCount !== null && ` ${complexResults.totalCount.toLocaleString('ko-KR')}곳`}</span>
   </span>
-  const regionControl = (presentation: 'desktop' | 'mobile-header' | 'mobile-collapsed') => boundaryRegionCode !== null && (
-              <RegionBoundaryControl presentation={presentation}
+  // 지도에서 고른 지역과 공고 필터에서 고른 지역. 같으면 한 번만 보인다.
+  // 곧 단지 목록으로 바뀔 동안에는 없던 줄을 끼워 공고를 밀지 않는다.
+  const announcementScopeRegions = [
+    ...(boundaryRegionCode === null || (holdsFrontList && !frontListInRegion) ? [] : [{ code: boundaryRegionCode, name: regionLabel }]),
+    ...(announcementRegionName === null || announcementFilters.regionCode === boundaryRegionCode ? []
+      : [{ code: announcementFilters.regionCode!, name: shortRegionName(announcementRegionName) }]),
+  ]
+  // 넓은 화면은 목록 위에 두고, 작은 화면은 목록과 함께 올려 공고 카드를 가리지 않게 한다.
+  const conditionBanner = !announcementView.closed && <ConditionListBanner items={announcementResults.state.items} results={conditionList.results} loading={comparingList} error={conditionList.status === 'error'} onRetry={conditionList.retry}
+    hasMore={announcementResults.state.hasNext} filtering={filteringMatched} onToggleFilter={toggleMatched} />
+  // 기본 정렬(마감 임박순)은 주소에 남기지 않는다.
+  const changeAnnouncementSort = (sort: AnnouncementSearchFilters['sort']) => {
+    const { sort: _sort, ...rest } = announcementFilters
+    applyAnnouncementFilters(sort === 'DEADLINE' ? rest : { ...rest, sort })
+  }
+  const browseUnplacedAnnouncements = () => {
+    if (unplacedFilters === null) return
+    applyAnnouncementFilters({ ...unplacedFilters, sort: announcementFilters.sort })
+    prepareListEntry('region_label')
+    selectResultTab('announcements')
+  }
+  const openRegionComplexes = () => { prepareListEntry('region_label'); selectResultTab('complexes') }
+  const regionControl = (presentation: 'header' | 'collapsed') => boundaryRegionCode !== null && (
+              <RegionBoundaryControl presentation={presentation} swipeable={mobile}
                 listExpanded={showListPage && activeResultTab === 'complexes'}
-                onOpenList={() => { prepareListEntry('region_label'); selectResultTab('complexes') }}
-                name={findRegionBoundaryName(boundaryRegionCode) ?? selectedBoundarySearchItem?.title ?? `지역 ${boundaryRegionCode}`}
+                onOpenList={openRegionComplexes}
+                name={listedRegionLabel}
+                shortName={mobile ? listedRegionLabel.split(' ').at(-1)! : listedRegionLabel}
+                complexCount={complexResults.totalCount}
                 status={boundaryState.status}
-                supported={boundaryMetadata !== null}
-                canRecenter={boundaryMetadata !== null || (selectedBoundarySearchItem?.latitude != null && selectedBoundarySearchItem?.longitude != null)}
+                canRecenter={findRegionBounds(boundaryRegionCode) !== null || (selectedBoundarySearchItem?.latitude != null && selectedBoundarySearchItem?.longitude != null)}
                 onRecenter={() => { captureProductEvent('region_boundary_action', { operation: 'recenter' }); focusBoundary(boundaryRegionCode) }}
                 onClear={() => { captureProductEvent('region_boundary_action', { operation: 'clear' }); changeBoundarySelection(null) }}
                 onRetry={() => { captureProductEvent('exploration_retry_clicked', { surface: 'region_boundary' }); boundaryState.retry() }}
@@ -1578,53 +1926,62 @@ export function PublicHousingExplorer({
   const selectedAnnouncementId = detailLocation.kind === 'announcement'
     ? detailLocation.announcementId
     : null
-  const changeAnnouncementSort = (sort: AnnouncementSearchFilters['sort']) => {
-    const { sort: _sort, ...rest } = announcementFilters
-    applyAnnouncementFilters(sort === 'DEADLINE' ? rest : { ...rest, sort })
-  }
-  const resultSummary = (
-    <>
-      {activeResultTab !== 'announcements' && <span>조회 결과</span>}
-      <span
-        className="housing-results__count"
-        aria-label={resultCount.accessibleLabel}
-      >
-        {resultCount.visibleLabel}
-      </span>
-    </>
-  )
-  const listHeader = (
-    <div className="housing-results__list-header">
-      {resultSummary}
-
-    </div>
-  )
-
+  const openedInSearch = useMemo(() => detailLocation.kind === 'complex' ? { type: 'COMPLEX', id: detailLocation.complexId } as const
+    : detailLocation.kind === 'announcement' ? { type: 'ANNOUNCEMENT', id: detailLocation.announcementId } as const : null, [detailLocation])
+  const mapTabActive = !(showListPage && activeResultTab !== 'complexes')
   const showResultPage = !streetView.active && (integratedSearchActive || showListPage)
+  // 목록 옆에 열린 상세를 닫을 때만 필터 줄의 자리가 바뀐다.
+  const [detailBesideList, setDetailBesideList] = useState(false)
+  if (hasDetail && detailBesideList !== showResultPage) setDetailBesideList(showResultPage)
+  const mapOnlyVisible = detailLocation.kind === 'none' && !hasDetail && !showResultPage && !streetView.active
+  // 상세 주소로 바로 들어온 사람에게는 지도 카드가 쓸 공고를 미리 묻지 않는다.
+  const [mapSeen, setMapSeen] = useState(false)
+  if (mapOnlyVisible && !mapSeen) setMapSeen(true)
+
+  /** 보고 있는 메뉴를 다시 눌렀을 때. PC는 옆 목록을 접고, 한 화면인 모바일은 맨 위로 올린다. */
+  function pressCurrentTab(list: HTMLElement | null) {
+    if (!mobile) return collapseResults()
+    list?.scrollTo?.({ top: 0, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }
 
   function collapseResults() {
     mobileDetailListModeRef.current = null
+    if (mobile && regionSheetOpenRef.current && boundaryRegionCode !== null && (activeResultTab === 'announcements' || activeResultTab === 'recent')) {
+      setActiveResultTab('complexes')
+      return
+    }
     pendingListTriggerFocusRef.current = activeResultTab
     setListPanelMode('collapsed')
-    if (onMyPageRoute) navigate({ pathname: '/explore' }, { replace: true })
+    if (!onMyPageRoute) return
+    beforeMyPageRef.current = null
+    navigate({ pathname: '/explore' }, { replace: true })
   }
+  // 모바일의 공고와 최근 본 단지는 지도를 덮는 화면이다. 뒤로 가면 사이트를 떠나지 않고 지도로 돌아간다.
+  useBackToClose(mobile && showListPage && detailLocation.kind === 'none' && (activeResultTab === 'announcements' || activeResultTab === 'recent'), collapseResults)
 
   const complexDetailLayer = <ComplexDetailLayer
-    returnToMyPage={mypageReturn !== null}
+    returnToMyPage={returnsToMyPage}
     mobile={mobile}
     streetView={streetViewSupported && !mobile ? streetView : undefined}
     state={detailView.complexDetail}
     onClose={closeDetail}
-    backTarget={detailReturnFocusStack.at(-1)}
+    backTarget={shownBackTarget}
     onBack={returnToDetail}
     onBackToSummary={mobile && recentPreview?.expanded && recentPreview.complexId === complexDetail.complexId
       && detailReturnFocusStack.length === 0 ? returnToComplexSummary : undefined}
-    onOpenAnnouncement={(id) => openAnnouncementDetail(id, 'detail')}
+    onOpenAnnouncement={(id) => {
+      // 단지가 많은 공고에서도 보던 단지를 다시 찾지 않게, 그 단지의 시·군·구를 고른 채로 연다.
+      const address = complexDetail.detail?.address
+      const district = districtOfAddress(address?.roadAddress ?? address?.regionName ?? null)
+      setAnnouncementPosition((current) => current?.announcementId === id ? current : { announcementId: id, target: null, district, scrollTop: 0 })
+      openAnnouncementDetail(id, 'detail')
+    }}
     onRetry={() => { captureProductEvent('exploration_retry_clicked', { surface: 'detail' }); setDetailRetryRevision((current) => current + 1) }}
   />
 
   return (
-    <div className={`housing-explorer${hasDetail ? ' has-detail' : ''}${showResultPage ? ' has-results-page' : ''}${integratedSearchActive ? ' is-searching' : ''}${streetView.active ? ' has-street-view' : ''}`}
+    <div className={`housing-explorer${hasDetail ? ' has-detail' : ''}${showResultPage ? ' has-results-page' : ''}${integratedSearchActive ? ' is-searching' : ''}${streetView.active ? ' has-street-view' : ''}${showListPage && activeResultTab === 'mypage' ? ' has-mypage' : ''}`}
+      data-list-instant={listInstant || undefined} data-from-mypage={(!mobile && mypageReturn !== null) || undefined}
       onPointerDownCapture={(event) => { event.currentTarget.dataset.focusInput = 'pointer' }}
       onKeyDownCapture={(event) => {
         if (!event.altKey && !event.ctrlKey && !event.metaKey && !['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) {
@@ -1644,48 +2001,63 @@ export function PublicHousingExplorer({
       )}
       <nav className="housing-navigation" aria-label="주요 메뉴">
         <div className="housing-results__tabs">
+          {mobile && <button id="complexes-list-trigger" type="button" aria-label="지도"
+            className={mapTabActive ? 'is-active' : undefined}
+            aria-current={mapTabActive ? 'page' : undefined}
+            onClick={() => { if (showListPage) collapseResults() }}>
+            <Icon name="map" active={mapTabActive} />
+            <span>지도</span>
+          </button>}
           <button id="announcement-list-trigger" type="button"
             aria-controls="announcement-results-panel"
-            aria-expanded={showListPage && activeResultTab === 'announcements'}
-            className={showListPage && activeResultTab === 'announcements' ? 'is-active' : undefined}
+            aria-expanded={showListPage && shownResultTab === 'announcements'}
+            className={showListPage && shownResultTab === 'announcements' ? 'is-active' : undefined}
             onClick={() => {
-              if (showListPage && activeResultTab === 'announcements') collapseResults()
+              if (showListPage && shownResultTab === 'announcements') pressCurrentTab(announcementResultsScrollRef.current)
               else { prepareListEntry('navigation'); selectResultTab('announcements') }
             }}>
-            <Icon name="notice" active={showListPage && activeResultTab === 'announcements'} />
+            <Icon name="notice" active={showListPage && shownResultTab === 'announcements'} />
             <span aria-hidden="true">공고</span><span className="visually-hidden">공고 목록</span>
           </button>
           <button id="recent-list-trigger" type="button" aria-label="최근 본 단지" aria-controls="recent-results-panel"
-            aria-expanded={showListPage && activeResultTab === 'recent'}
-            className={showListPage && activeResultTab === 'recent' ? 'is-active' : undefined}
+            aria-expanded={showListPage && shownResultTab === 'recent'}
+            className={showListPage && shownResultTab === 'recent' ? 'is-active' : undefined}
             onClick={() => {
-              if (showListPage && activeResultTab === 'recent') collapseResults()
+              if (showListPage && shownResultTab === 'recent') pressCurrentTab(recentResultsScrollRef.current)
               else { prepareListEntry('navigation'); selectResultTab('recent') }
             }}>
-            <Icon name="clock" active={showListPage && activeResultTab === 'recent'} />
+            <Icon name="clock" active={showListPage && shownResultTab === 'recent'} />
             <span className="housing-navigation__multiline-label">최근 본<span className="housing-navigation__label-break" /> 단지</span>
           </button>
         </div>
       </nav>
-      {onMyPageRoute && showListPage && activeResultTab === 'mypage' && <MyPageView
+      {(onMyPageRoute || leavingMyPage) && showListPage && activeResultTab === 'mypage' && <MyPageView
         onOpenComplex={(id) => openDetailFromMyPage('complexes', id)}
         onOpenAnnouncement={(id) => openDetailFromMyPage('announcements', id)}
         onBrowseAnnouncements={() => selectResultTab('announcements')}
-        onClose={() => { setListPanelMode('collapsed'); navigate(lastExplorerPath()) }} />}
+        onClose={() => behindMyPage
+          ? navigate({ pathname: location.pathname, hash: location.hash, search: location.search }, { state: location.state })
+          : navigate(lastExplorerPath())} />}
       <div className="housing-browse-panel">
         <div className="housing-search-overlay" ref={searchOverlayRef}>
           <IntegratedSearch
             key={searchRevision}
             onActiveChange={handleSearchActiveChange}
             onSelect={handleIntegratedSearchSelect}
+            openedResult={openedInSearch}
+            awaitingRegion={awaitedRegion !== null}
+            returns={searchReturns}
             repository={searchRepository}
-            selectionControl={!mobile && regionControl('desktop')}
+            recruitingAnnouncements={recruitingInSearch}
+            selectionControl={!mobile && !(showListPage && activeResultTab !== 'recent') && !integratedSearchActive && regionControl('collapsed')}
           />
         </div>
         <HousingResultsPanel visible={showListPage && activeResultTab !== 'mypage'} onCollapse={collapseResults}
-          initialMobileHeightPercent={activeResultTab === 'complexes' && complexResults.status !== 'error' ? 25 : 50}
-          headerActions={mobile && activeResultTab === 'complexes' ? regionControl('mobile-header') : undefined}
-          title={mobile && activeResultTab === 'complexes' ? mobileRegionTitle : activeResultTab === 'recent' ? '최근 본 단지' : activeResultTab === 'complexes' ? '단지 목록' : '공고 목록'}>
+          initialMobileHeightPercent={shownResultTab === 'complexes' && complexResults.status !== 'error' ? 38 : 50}
+          mobilePage={shownResultTab !== 'complexes'}
+          headerless={shownResultTab === 'announcements'}
+          headerActions={shownResultTab === 'complexes' ? regionControl('header') : undefined}
+          title={shownResultTab === 'recent' ? '최근 본 단지' : shownResultTab === 'complexes' ? regionTitle : '공고 목록'}>
           <div className="housing-results__browse">
 
             <div
@@ -1693,37 +2065,36 @@ export function PublicHousingExplorer({
               id="complex-results-panel"
               role="region"
               aria-label="단지 목록"
-              hidden={activeResultTab !== 'complexes'}
+              hidden={shownResultTab !== 'complexes'}
             >
-              {!mobile && activeResultTab === 'complexes' && boundaryRegionCode !== null && <>
-                <p className="housing-results__region-notice">
-                  <strong>{findRegionBoundaryName(boundaryRegionCode ?? '') ?? selectedBoundarySearchItem?.title ?? '검색한 지역'}</strong>
-                  내 단지만 표시합니다. 지도에는 현재 화면에 보이는 단지도 함께 표시됩니다.
-                </p>
-                {listHeader}
-              </>}
               <div
                 ref={complexResultsScrollRef}
                 className="housing-results__scroll"
                 aria-busy={complexResults.status === 'loading' || complexResults.status === 'loading-more'}
               >
-                {boundaryRegionCode === null && (
-                  <div className="housing-results__empty-region">
-                    <strong>어느 지역의 단지를 찾으세요?</strong>
-                    <p>지역을 검색하면 해당 지역의 단지를 볼 수 있어요.</p>
-                    <button type="button" onClick={() => searchOverlayRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()}>지역 검색하기</button>
-                  </div>
-                )}
                 {boundaryRegionCode !== null && (!mobile || complexResults.items.length === 0) && <ComplexRequestFeedback state={complexResults} onRetry={() => { captureProductEvent('exploration_retry_clicked', { surface: 'region_complex_list' }); retryComplexResults() }} />}
+                {unplacedAnnouncementCount > 0 && complexResults.status !== 'loading' && <div className="housing-results__unplaced">
+                  <ActionRow description="단지와 금액을 정리하고 있어 공고에서만 볼 수 있어요" onClick={browseUnplacedAnnouncements}>
+                    모집 중인데 지도에 아직 없는 공고 {unplacedAnnouncementCount}건
+                  </ActionRow>
+                </div>}
                 {boundaryRegionCode !== null && <ComplexResultContent
                   state={complexResults}
                   selectedComplexId={selectedComplexId}
                   highlightedComplexIds={highlightedComplexIds}
                   onSelect={openComplexDetail}
-                  onHover={setCardHighlightedComplexId}
+                  // 모바일은 목록과 지도를 번갈아 보므로, 목록에서 가리킨 단지를 지도에 펼치지 않는다.
+                  onHover={mobile ? undefined : setCardHighlightedComplexId}
                   onCardRef={(complexId, node) => {
                     setComplexCardRef(complexCardRefsRef.current, complexId, node)
                   }}
+                  regionName={complexView.regionName.replace(/ 전체$/, '')}
+                  announcements={complexView.announcements}
+                  widerRegion={widerRegion}
+                  filters={complexView.filters}
+                  onClearFilters={() => applyComplexFilters({ regionCode: boundaryRegionCode })}
+                  notification={<NotificationInterestButton target={{ type: 'REGION', id: boundaryRegionCode, name: selectedRegionName.replace(/ 전체$/, '') }}
+                    source="REGION_SEARCH" appearance="secondary" label={`${regionLabel} 새 공고 알림 받기`} />}
                 />}
                 {mobile && complexResults.items.length > 0 && <>
                   {complexResults.status === 'error'
@@ -1749,7 +2120,7 @@ export function PublicHousingExplorer({
                     : '단지 더 보기'}</span>
                   <span className="housing-results__progress"
                     aria-label={`현재 표시 ${complexResults.items.length}곳, 전체 ${complexResults.totalCount ?? '집계 중'}${complexResults.totalCount === null ? '' : '곳'}`}>
-                    ({complexResults.items.length.toLocaleString('ko-KR')} | {complexResults.totalCount?.toLocaleString('ko-KR') ?? '—'})
+                    {complexResults.items.length.toLocaleString('ko-KR')}{complexResults.totalCount !== null && ` / ${complexResults.totalCount.toLocaleString('ko-KR')}`}곳
                   </span>
                   <Icon name="down" />
                 </button>
@@ -1757,35 +2128,15 @@ export function PublicHousingExplorer({
             </div>
 
             <div className="housing-results__panel" id="recent-results-panel" role="region"
-              aria-label="최근 본 단지" hidden={activeResultTab !== 'recent'}>
-              <div className="housing-results__scroll">
+              aria-label="최근 본 단지" hidden={shownResultTab !== 'recent'}>
+              <div ref={recentResultsScrollRef} className="housing-results__scroll">
                 {recentComplexes.length > 0 && (
-                  <section className="housing-recent">
-                    <ul id="recent-complexes">
-                      {recentComplexes.map((recent) => {
-                        const listed = complexResults.items.find((item) => item.complexId === recent.complexId)
-                        const agencyCode = (recent.agencyCode ?? listed?.agency?.code)?.trim().toUpperCase() || null
-                        const agency = agencyCode ?? recent.agencyName ?? listed?.agency?.name ?? MISSING_DATA_LABEL
-                        const rental = rentalTypeLabel(recent.rentalType ?? listed?.rentalType ?? null) ?? MISSING_DATA_LABEL
-                        return (
-                          <li key={recent.complexId}>
-                            <button type="button" aria-current={selectedComplexId === recent.complexId ? 'true' : undefined}
-                              onClick={() => openComplexDetail(recent.complexId, 'recent')}>
-                              <strong className="housing-recent__name">{recent.name}</strong>
-                              <span className="housing-recent__meta" aria-label={`공급기관 ${agency}, 임대유형 ${rental}`}>
-                                <strong data-agency={agencyCode}>{agency}</strong>
-                                {!(agency === MISSING_DATA_LABEL && rental === MISSING_DATA_LABEL) && <>
-                                  <i aria-hidden="true">·</i>
-                                  <span>{rental}</span>
-                                </>}
-                              </span>
-                              {recent.address && <span className="housing-recent__address">{recent.address}</span>}
-                            </button>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </section>
+                  <ul id="recent-complexes" className="housing-results__list" data-flush>
+                    {recentComplexes.map((recent) => <li key={recent.complexId}>
+                      <HousingComplexCard complex={recentComplexCardData(recent)} selected={selectedComplexId === recent.complexId}
+                        onSelect={(id) => openComplexDetail(id, 'recent')} />
+                    </li>)}
+                  </ul>
                 )}
                 {recentComplexes.length === 0 && (
                   <div className="housing-results__empty-region">
@@ -1801,22 +2152,26 @@ export function PublicHousingExplorer({
               id="announcement-results-panel"
               role="region"
               aria-label="공고 목록"
-              hidden={activeResultTab !== 'announcements'}
+              hidden={shownResultTab !== 'announcements'}
             >
               <div className="housing-results__body">
-                {!announcementClosed && <ConditionListBanner items={announcementResults.state.items} results={conditionList.results} loading={comparingList} error={conditionList.status === 'error'} onRetry={conditionList.retry}
-                  filtering={filteringMatched} onToggleFilter={toggleMatched} />}
                 <AnnouncementFilterPanel
                   filters={announcementFilters}
                   onApply={applyAnnouncementFilters}
                   regionRepository={regionRepository}
                   resultCount={announcementResults.state.totalCount}
+                  shownFiltersKey={announcementView.filtersKey}
                   tabs={<AnnouncementPhaseTabs
                     closed={announcementClosed}
                     panelId={ANNOUNCEMENT_LIST_PANEL_ID}
-                    onChange={(closed) => applyAnnouncementFilters(withAnnouncementPhase(announcementFilters, closed))}
+                    onChange={changeAnnouncementPhase}
                   />}
                 />
+                {announcementScopeRegions.length > 0 && <AnnouncementRegionScope regions={announcementScopeRegions}
+                  selected={announcementFilters.regionCode ?? null}
+                  onSelect={(regionCode) => applyAnnouncementFilters({ ...announcementFilters, regionCode })}
+                  complexes={boundaryRegionCode === null ? null : { regionName: listedRegionLabel, count: complexResults.totalCount, onOpen: openRegionComplexes }} />}
+                {!mobile && conditionBanner}
                 <div
                   ref={announcementResultsScrollRef}
                   id={ANNOUNCEMENT_LIST_PANEL_ID}
@@ -1826,11 +2181,14 @@ export function PublicHousingExplorer({
                   aria-busy={announcementResults.state.status === 'loading'
                     || announcementResults.state.status === 'loading-more'}
                 >
-                  {!announcementClosed && !(announcementResults.state.status === 'ready' && announcementResults.state.items.length === 0)
-                    && <AnnouncementSortOptions sort={announcementFilters.sort} onChange={changeAnnouncementSort} />}
+                  {mobile && conditionBanner && <div data-flush>{conditionBanner}</div>}
+                  {announcementScopeNote(complexFilters, announcementFilters) && <p className="housing-results__note">{announcementScopeNote(complexFilters, announcementFilters)}</p>}
+                  {!announcementView.closed && !(announcementView.state.status === 'ready' && announcementView.state.items.length === 0)
+                    && <div data-flush><AnnouncementSortOptions sort={announcementFilters.sort} onChange={changeAnnouncementSort} /></div>}
                   <AnnouncementResultContent
-                    state={announcementResults.state}
-                    closed={announcementClosed}
+                    state={announcementView.state}
+                    closed={announcementView.closed}
+                    grouping={announcementView.grouping}
                     conditionResults={conditionsCompared ? conditionList.results : null}
                     matchedIds={filteringMatched ? conditionList.matchedIds : null}
                     comparing={filteringMatched && comparingList}
@@ -1846,14 +2204,22 @@ export function PublicHousingExplorer({
                       )
                     }}
                     onRetry={() => { captureProductEvent('exploration_retry_clicked', { surface: 'announcement_list' }); announcementResults.retry() }}
+                    onClearFilters={announcementView.narrowed ? () => applyAnnouncementFilters(announcementFiltersWithoutChoices) : null}
                   />
-                  {filteringMatched && announcementResults.state.hasNext && <Button size="sm" variant="secondary" onClick={loadMoreAnnouncements}
-                    disabled={announcementResults.state.status === 'loading-more'}>다음 공고도 불러와 확인하기</Button>}
-                  {announcementResults.state.items.length > 0 && announcementResults.state.status !== 'error' && (
+                  {filteringMatched && announcementView.state.hasNext && <Button size="sm" variant="secondary" onClick={loadMoreAnnouncements}
+                    disabled={announcementView.state.status === 'loading-more'}>다음 공고도 불러와 확인하기</Button>}
+                  {announcementView.state.items.length > 0 && announcementView.state.status !== 'error' && (
                     <div ref={announcementListEndRef} className="housing-results__list-end" role="status" aria-atomic="true">
-                      {announcementResults.state.status === 'loading-more'
+                      {announcementView.state.status === 'loading-more'
                         ? '다음 공고를 불러오고 있어요.'
-                        : !announcementResults.state.hasNext ? '모든 공고를 확인했어요.' : null}
+                        : !announcementView.state.hasNext ? '모든 공고를 확인했어요.' : null}
+                      {!announcementView.state.hasNext && announcementFilters.regionCode
+                        && <span>지역이 아직 적히지 않은 공고는 여기에 나오지 않아요.</span>}
+                    </div>
+                  )}
+                  {announcementView.state.status === 'ready' && !announcementView.state.hasNext && announcementFilters.regionCode && (
+                    <div className="housing-results__wider">
+                      <Button size="sm" variant="secondary" onClick={() => applyAnnouncementFilters({ ...announcementFilters, regionCode: null })}>모든 지역 공고 보기</Button>
                     </div>
                   )}
                 </div>
@@ -1863,17 +2229,19 @@ export function PublicHousingExplorer({
         </HousingResultsPanel>
       </div>
 
-      {mobile && !showListPage && !hasDetail && !integratedSearchActive && !streetView.active && regionControl('mobile-collapsed')}
+      {mobile && !showListPage && !hasDetail && !integratedSearchActive && !streetView.active && regionControl('collapsed')}
 
       <main ref={mapWorkspaceRef} className="housing-map-workspace">
-        {!hasDetail && !showResultPage && !integratedSearchActive && !streetView.active && <MobileInstallCard floating />}
-        <div className="housing-map-filter" hidden={streetView.active} inert={streetView.active}>
+        {openedDetail ? <MobileInstallCard floating hidden={!mapOnlyVisible} /> : mobile && mapSeen && boundaryRegionCode === null && <RecruitingSummaryCard repository={repository}
+          hidden={!mapOnlyVisible} onBrowse={() => { prepareListEntry('navigation'); selectResultTab('announcements') }} />}
+        <div className="housing-map-filter" data-after-detail={(detailBesideList && !hasDetail) || undefined} hidden={streetView.active} inert={streetView.active}>
           <ComplexFilterToolbar
-            filters={complexFilters}
+            filters={toolbarFilters}
             onApply={applyComplexFilters}
             regionRepository={regionRepository}
             resultCountLabel={complexFilterResultCountLabel}
           />
+          {mapEmptiedByFilters && <EmptyMapNotice excludesUnknownAmounts={filtersByAmount(complexFilters)} onClearFilters={() => applyComplexFilters({})} />}
         </div>
         <div className="housing-map-base" inert={streetView.active} aria-hidden={streetView.active || undefined}>
           <NaverMap {...naverMapProps} currentLocation={currentPosition} regionBoundary={boundaryState.boundary} />
@@ -1884,26 +2252,35 @@ export function PublicHousingExplorer({
             <a className="housing-map-credits" href="/map-data-credits.html" target="_blank" rel="noreferrer">저작권</a>
           )}
         </div>
-        {showingComplexSummary ? <HousingComplexSummarySheet
-          complexId={recentPreview.complexId}
-          returnToMyPage={mypageReturn !== null}
-          recent={recentComplexes.find((recent) => recent.complexId === recentPreview?.complexId)}
-          detail={complexDetail.detail}
-          status={complexDetail.status}
+        {/* 요약 카드는 내용이 다 온 뒤 한 번에 올라온다. 오래 걸릴 때만 불러오는 중이라고 먼저 알린다. */}
+        {showingComplexSummary && summary.status !== 'closed' && <HousingComplexSummarySheet
+          complexId={summary.complexId}
+          returnToMyPage={returnsToMyPage}
+          recent={recentComplexes.find((recent) => recent.complexId === summary.complexId)}
+          detail={summary.detail}
+          status={summary.status}
           onExpand={expandComplexSummary}
           onClose={closeDetail}
           onRetry={() => { captureProductEvent('exploration_retry_clicked', { surface: 'detail' }); setDetailRetryRevision((current) => current + 1) }}
-        /> : complexDetailLayer}
+        />}
+        <div className="housing-detail-stack" inert={behindMyPage} aria-hidden={behindMyPage || undefined}>
+        {/* 닫을 때는 주소가 먼저 지워진다. 남은 자료로 상세를 한 번 더 그리면 닫는 화면 위로 번쩍 나타난다. */}
+        {!showingComplexSummary && detailLocation.kind !== 'none' && complexDetailLayer}
         <AnnouncementDetailLayer
-          returnToMyPage={mypageReturn !== null}
+          position={announcementPosition}
+          onLeave={setAnnouncementPosition}
+          onComplexHover={setCardHighlightedComplexId}
+          onDistrictChange={showAnnouncementComplexes}
+          returnToMyPage={returnsToMyPage}
           mobile={mobile}
           state={detailView.announcementDetail}
           onClose={closeDetail}
-          backTarget={detailReturnFocusStack.at(-1)}
+          backTarget={shownBackTarget}
           onBack={returnToDetail}
           onOpenComplex={(id) => openComplexDetail(id, 'detail')}
           onRetry={() => { captureProductEvent('exploration_retry_clicked', { surface: 'detail' }); setDetailRetryRevision((current) => current + 1) }}
         />
+        </div>
         {streetView.active && <div className="housing-street-view-layer">
           <StreetViewPanel controller={streetView} />
         </div>}
@@ -1924,7 +2301,7 @@ function DetailBackButton({ backTarget, onBack }: DetailBackProps) {
   return (
     <button type="button" className="housing-detail-back" onClick={onBack}
       aria-label={`← ${backTarget.kind === 'announcement' ? '공고' : '단지'}로 돌아가기`}>
-      <span aria-hidden="true">←</span>
+      <Icon name="left" />
     </button>
   )
 }
@@ -1948,7 +2325,7 @@ function ComplexDetailLayer({ returnToMyPage, state, onClose, onOpenAnnouncement
       </button>
     : <DetailBackButton backTarget={backTarget} onBack={onBack} />
   return (
-    <HousingDetailOverlay label="단지 상세" mobile={mobile} onClose={onClose}>
+    <HousingDetailOverlay label="단지 상세" mobile={mobile} onClose={onClose} onPullDown={onBackToSummary}>
       {state.status === 'ready' && state.detail
         ? <HousingComplexDetailPanel
             returnToMyPage={returnToMyPage}
@@ -1966,7 +2343,11 @@ function ComplexDetailLayer({ returnToMyPage, state, onClose, onOpenAnnouncement
   )
 }
 
-function AnnouncementDetailLayer({ returnToMyPage, state, onClose, onOpenComplex, onRetry, backTarget, onBack, mobile }: {
+function AnnouncementDetailLayer({ returnToMyPage, state, onClose, onOpenComplex, onRetry, backTarget, onBack, mobile, position, onLeave, onComplexHover, onDistrictChange }: {
+  onComplexHover: (complexId: string | null) => void
+  onDistrictChange: (complexIds: readonly string[] | null) => void
+  position: AnnouncementReadingPosition | null
+  onLeave: (position: AnnouncementReadingPosition) => void
   state: AnnouncementDetailState
   returnToMyPage: boolean
   mobile: boolean
@@ -1985,6 +2366,10 @@ function AnnouncementDetailLayer({ returnToMyPage, state, onClose, onOpenComplex
             key={state.detail.announcementId}
             backButton={<DetailBackButton backTarget={backTarget} onBack={onBack} />}
             detail={toHousingAnnouncementDetailData(state.detail)}
+            initialPosition={position?.announcementId === state.detail.announcementId ? position : null}
+            onLeave={onLeave}
+            onComplexHover={onComplexHover}
+            onDistrictChange={onDistrictChange}
             onClose={onClose} onOpenComplex={onOpenComplex} />
         : <HousingDetailStatePanel returnToMyPage={returnToMyPage} kind="announcement" id={state.announcementId} backButton={<DetailBackButton backTarget={backTarget} onBack={onBack} />}
             status={state.status} errorMessage={state.errorMessage} onClose={onClose} onRetry={onRetry} />}
@@ -1995,6 +2380,7 @@ function AnnouncementDetailLayer({ returnToMyPage, state, onClose, onOpenComplex
 function AnnouncementResultContent({
   state,
   closed,
+  grouping,
   conditionResults,
   matchedIds,
   comparing,
@@ -2004,10 +2390,14 @@ function AnnouncementResultContent({
   onSelect,
   onCardRef,
   onRetry,
+  onClearFilters,
 }: {
   state: AnnouncementResultsState
+  /** 지역은 두고 고른 조건만 지운다. 고른 조건이 없으면 null */
+  onClearFilters: (() => void) | null
   /** 접수마감 탭 */
   closed: boolean
+  grouping: AnnouncementGrouping | null
   conditionResults: ReadonlyMap<string, ListConditionResult> | null
   /** 지원 가능 공고만 볼 때 남길 공고 */
   matchedIds: ReadonlySet<string> | null
@@ -2022,7 +2412,7 @@ function AnnouncementResultContent({
 }) {
   if (state.status === 'idle') {
     return (
-      <div className="housing-results__state" role="status">
+      <div className="housing-results__state housing-results__state--waiting" role="status">
         <strong>공고 목록을 준비하고 있어요.</strong>
       </div>
     )
@@ -2030,7 +2420,7 @@ function AnnouncementResultContent({
 
   if (state.status === 'loading' && state.items.length === 0) {
     return (
-      <div className="housing-results__state" role="status">
+      <div className="housing-results__state housing-results__state--waiting" role="status">
         <strong>공고를 불러오고 있어요.</strong>
         <span>현재 제공되는 최신 공고를 확인하고 있어요.</span>
       </div>
@@ -2044,6 +2434,13 @@ function AnnouncementResultContent({
   }
 
   if (state.status === 'ready' && state.items.length === 0) {
+    if (onClearFilters) return (
+      <div className="housing-results__state" role="status">
+        <strong>조건에 맞는 {closed ? '마감 ' : ''}공고가 없어요.</strong>
+        <span>고른 조건을 지우면 다른 공고를 볼 수 있어요.</span>
+        <button type="button" onClick={onClearFilters}>조건 지우기</button>
+      </div>
+    )
     return closed ? (
       <div className="housing-results__state" role="status">
         <strong>일정이 남은 마감 공고가 없어요.</strong>
@@ -2072,19 +2469,15 @@ function AnnouncementResultContent({
 
   return (
     <>
-      <ul className="housing-results__list">
-        {items.map((announcement) => (
-          <li key={announcement.announcementId}>
-            <HousingAnnouncementCard
-              announcement={toHousingAnnouncementCardData(announcement)}
-              conditionLine={conditionLineOf(conditionResults?.get(announcement.announcementId))}
-              selected={selectedAnnouncementId === announcement.announcementId}
-              cardRef={(node) => onCardRef(announcement.announcementId, node)}
-              onSelect={onSelect}
-            />
-          </li>
-        ))}
-      </ul>
+      <AnnouncementDateGroupList items={items} grouping={grouping} renderItem={(announcement) => (
+        <HousingAnnouncementCard
+          announcement={toHousingAnnouncementCardData(announcement)}
+          conditionLine={conditionLineOf(conditionResults?.get(announcement.announcementId))}
+          selected={selectedAnnouncementId === announcement.announcementId}
+          cardRef={(node) => onCardRef(announcement.announcementId, node)}
+          onSelect={onSelect}
+        />
+      )} />
       {state.status === 'error' && (
         <RequestError title="공고를 더 불러오지 못했어요." onRetry={onRetry} />
       )}
@@ -2116,78 +2509,6 @@ function NoMatchedAnnouncements() {
     <strong>불러온 공고에는 선택 지역의 지원 가능한 모집 선택지가 없어요</strong>
     <span>현재 불러온 목록에만 적용한 결과예요. 필터를 해제해 다른 공고도 확인해 주세요.</span>
   </div>
-}
-
-function resultCountLabel(
-  activeTab: ResultList,
-  complexes: ComplexResultsState,
-  announcements: AnnouncementResultsState,
-  recentCount: number,
-) {
-  if (activeTab === 'recent') {
-    return { accessibleLabel: `최근 본 단지 ${recentCount}곳`, visibleLabel: `${recentCount}곳` }
-  }
-  if (
-    activeTab === 'announcements'
-    && (announcements.status === 'idle' || announcements.status === 'loading')
-  ) {
-    return {
-      accessibleLabel: '공고 목록 불러오는 중',
-      visibleLabel: '불러오는 중',
-    }
-  }
-  if (
-    activeTab === 'announcements'
-    && announcements.status === 'error'
-    && announcements.items.length === 0
-  ) {
-    return {
-      accessibleLabel: '공고 목록 불러오기 실패',
-      visibleLabel: '불러오기 실패',
-    }
-  }
-  if (activeTab === 'announcements') {
-    if (announcements.totalCount !== null) {
-      const total = announcements.totalCount.toLocaleString('ko-KR')
-      return {
-        accessibleLabel: `전체 공고 ${total}건`,
-        visibleLabel: (
-          <>
-            전체 <strong className="housing-results__total-count">{total}건</strong>
-          </>
-        ),
-      }
-    }
-    return {
-      accessibleLabel: '공고 전체 건수 확인 불가',
-      visibleLabel: '전체 건수 확인 불가',
-    }
-  }
-  if (complexes.status === 'idle' || (
-    complexes.status === 'loading' && complexes.items.length === 0
-  )) {
-    return {
-      accessibleLabel: '단지 목록 불러오는 중',
-      visibleLabel: '불러오는 중',
-    }
-  }
-  if (complexes.status === 'error' && complexes.items.length === 0) {
-    return {
-      accessibleLabel: '단지 목록 불러오기 실패',
-      visibleLabel: '불러오기 실패',
-    }
-  }
-  const count = `${complexes.items.length.toLocaleString('ko-KR')}곳${complexes.hasNext ? ' 이상' : ''}`
-  if (complexes.status === 'loading') {
-    return {
-      accessibleLabel: `단지 목록 갱신 중, 이전 결과 ${count}`,
-      visibleLabel: `${count} · 갱신 중`,
-    }
-  }
-  return {
-    accessibleLabel: `조회된 단지 ${count}`,
-    visibleLabel: count,
-  }
 }
 
 function mapFilterResultCountLabel({
@@ -2271,17 +2592,33 @@ function ComplexResultContent({
   onSelect,
   onHover,
   onCardRef,
+  regionName,
+  announcements,
+  widerRegion,
+  filters,
+  onClearFilters,
+  notification,
 }: {
+  /** 단지가 없을 때 이 지역의 새 공고를 기다리는 버튼 */
+  notification: ReactNode
+  /** 지역은 두고 고른 조건만 지운다 */
+  onClearFilters: () => void
+  regionName: string
+  /** 이 지역에서 모집 중인 공고. 공급정보를 아직 옮기지 못한 공고의 단지는 예전 금액을 보이고 있다. */
+  announcements: readonly AnnouncementListItem[]
+  /** 단지가 없을 때 대신 볼 더 넓은 지역 */
+  widerRegion: { readonly name: string; readonly open: () => void } | null
+  filters: ComplexSearchFilters
   state: ComplexResultsState
   selectedComplexId: string | null
   highlightedComplexIds: ReadonlySet<string>
   onSelect: (complexId: string) => void
-  onHover: (complexId: string | null) => void
+  onHover?: (complexId: string | null) => void
   onCardRef: (complexId: string, node: HTMLElement | null) => void
 }) {
   if (state.status === 'idle' || (state.status === 'loading' && state.items.length === 0)) {
     return (
-      <div className="housing-results__state">
+      <div className="housing-results__state housing-results__state--waiting">
         <strong>단지를 불러오고 있어요.</strong>
         <span>검색한 지역의 단지를 확인하고 있어요.</span>
       </div>
@@ -2293,34 +2630,82 @@ function ComplexResultContent({
   }
 
   if (state.status === 'ready' && state.items.length === 0) {
+    const filtered = searchFiltersSignature(filters) !== searchFiltersSignature({})
     return (
       <div className="housing-results__state">
-        <strong>이 지역에서 확인되는 단지가 없어요.</strong>
-        <span>다른 지역을 검색하거나 검색 조건을 변경해 주세요.</span>
+        <strong>{regionName.split(' ').at(-1)}에는 {filtered ? '조건에 맞는' : '확인되는'} 단지가 없어요.</strong>
+        <span>{widerRegion ? '지도에 보이는 단지는 옆 동네에 있어요.' : '다른 지역을 검색하거나 검색 조건을 바꿔 주세요.'}</span>
+        {filtersByAmount(filters) && <span>금액을 모르는 단지는 뺐어요.</span>}
+        {filtered && <button type="button" onClick={onClearFilters}>조건 지우기</button>}
+        {notification}
+        {widerRegion && <button type="button" onClick={widerRegion.open}>{widerRegion.name} 단지 보기</button>}
       </div>
     )
   }
 
-  return (
-    <ul className="housing-results__list">
-      {state.items.map((complex) => (
-        <li key={complex.complexId}>
-          <HousingComplexCard
-            complex={toHousingComplexCardData(complex)}
-            selected={selectedComplexId === complex.complexId}
-            hovered={highlightedComplexIds.has(complex.complexId)}
-            cardRef={(node) => onCardRef(complex.complexId, node)}
-            onSelect={onSelect}
-            onHover={onHover}
-          />
-        </li>
-      ))}
-    </ul>
-  )
+  const note = filteredAmountNote(filters)
+  return <>
+    {note && <p className="housing-results__note">{note}</p>}
+    {Boolean(filters.applicationStatuses?.length) && <p className="housing-results__note">새로 짓는 단지는 빠졌을 수 있어요. 공고도 함께 봐 주세요.</p>}
+    {recruitmentSections(state.items).map(({ label, items }) => <Fragment key={label}>
+      {!filters.applicationStatuses?.length && <p className="housing-results__group" data-flush>{label}</p>}
+      <ul className="housing-results__list" aria-label={label}>
+        {items.map((complex) => (
+          <li key={complex.complexId}>
+            <HousingComplexCard
+              complex={toHousingComplexCardData(complex, undefined, regionName, hasPastAmounts(complex, announcements))}
+              selected={selectedComplexId === complex.complexId}
+              hovered={highlightedComplexIds.has(complex.complexId)}
+              cardRef={(node) => onCardRef(complex.complexId, node)}
+              onSelect={onSelect}
+              onHover={onHover}
+            />
+          </li>
+        ))}
+      </ul>
+    </Fragment>)}
+  </>
+}
+
+function hasPastAmounts({ representativeAnnouncement }: ComplexListItem, announcements: readonly AnnouncementListItem[]) {
+  return announcements.some(({ announcementId, supplyConfirmed }) => !supplyConfirmed && announcementId === representativeAnnouncement?.announcementId)
+}
+
+/** 지금 신청할 수 있는 집과 아닌 집을 나눈다. 모집하는 단지를 먼저 주는 서버 순서는 바꾸지 않는다. */
+function recruitmentSections(items: readonly ComplexListItem[]) {
+  const recruiting = items.filter(isRecruiting)
+  return [
+    { label: '모집 중인 단지', items: recruiting },
+    { label: '지금은 모집하지 않는 단지', items: items.filter((item) => !isRecruiting(item)) },
+  ].filter((section) => section.items.length > 0)
+}
+
+function isRecruiting({ representativeAnnouncement }: ComplexListItem) {
+  return representativeAnnouncement?.applicationStatus === 'APPLYING' || representativeAnnouncement?.applicationStatus === 'BEFORE_APPLICATION'
+}
+
+/** 가격으로 좁힌 목록의 금액은 단지 상세의 가장 낮은 금액과 다를 수 있어, 무엇의 금액이고 무엇이 빠졌는지 알린다. */
+function filteredAmountNote(filters: ComplexSearchFilters) {
+  return filtersByAmount(filters) ? '고른 가격에 맞는 집의 금액이에요. 금액을 모르는 단지는 뺐어요.' : null
+}
+
+/** 지도에서 고른 조건은 공고 목록에 걸리지 않는다. 목록이 그대로인 까닭과 공고를 좁힐 방법을 알린다. */
+function announcementScopeNote(map: ComplexSearchFilters, list: AnnouncementSearchFilters) {
+  if (filtersByAmount(map) || map.minExclusiveArea != null || map.maxExclusiveArea != null) {
+    return '지도에서 고른 가격과 면적은 단지에만 적용돼요. 공고는 열어서 금액을 확인해 주세요.'
+  }
+  const narrowed = (chosen: readonly string[] | undefined, applied: readonly string[] | undefined) =>
+    Boolean(chosen?.length) && chosen!.some((value) => !applied?.includes(value))
+  return narrowed(map.rentalTypes, list.rentalTypes) || narrowed(map.agencyCodes, list.agencyCodes)
+    ? '지도 조건은 단지에만 적용돼요. 공고는 위 필터에서 골라 주세요.' : null
+}
+
+function filtersByAmount({ minDeposit, maxDeposit, minMonthlyRent, maxMonthlyRent }: ComplexSearchFilters) {
+  return [minDeposit, maxDeposit, minMonthlyRent, maxMonthlyRent].some((value) => value != null)
 }
 
 function toNaverMapMarkers(
-  complexes: readonly MapComplex[],
+  complexes: readonly LocatedComplex[],
   selectedComplexId: string | null,
   highlightedComplexIds: ReadonlySet<string>,
   detail: ComplexDetail | null,
@@ -2424,82 +2809,6 @@ function pickDetailLocationQuery(search: string) {
     }
   })
   return detailSearch.toString()
-}
-
-function boundaryScreenPadding(workspace: HTMLElement | null, includeMobileResults = false) {
-  const padding = { top: 24, right: 24, bottom: 24, left: 24 }
-  const map = workspace?.querySelector('.map-surface')?.getBoundingClientRect()
-  if (!map || map.width <= 0 || map.height <= 0) {
-    return padding
-  }
-  // Measure the anchored page shell, not the list's in-flight slide transform.
-  const panels = workspace?.closest('.housing-explorer')?.querySelectorAll('.housing-browse-panel:has(.housing-results[aria-hidden="false"]), .housing-search-overlay, .housing-detail-layer, .housing-map-filter [role="toolbar"], .housing-map-filter [data-topic], .housing-map-filter [role="dialog"]'
-    + (includeMobileResults ? ', .housing-results[aria-hidden="false"]' : '')) ?? []
-  for (const panel of panels) {
-    const style = window.getComputedStyle(panel)
-    if (style.visibility === 'hidden' || style.display === 'none') {
-      continue
-    }
-    const rect = panel.getBoundingClientRect()
-    // A full-screen mobile list is temporary; fit for the map revealed when it is folded.
-    if (panel.classList.contains('housing-browse-panel') && rect.width >= map.width * 0.8) {
-      continue
-    }
-    if (rect.width <= 0 || rect.height <= 0 || rect.right <= map.left || rect.left >= map.right
-      || rect.bottom <= map.top || rect.top >= map.bottom) {
-      continue
-    }
-    // The mobile half sheet uses viewport height, including the footer. Its
-    // top can be above the map's midpoint while it still covers the bottom.
-    if (includeMobileResults && panel.classList.contains('housing-results')
-      && rect.width >= map.width * 0.8) {
-      padding.bottom = Math.max(padding.bottom, map.bottom - rect.top + 16)
-    } else if (rect.height > map.height / 2 && rect.width < map.width * 0.8) {
-      if (rect.left < map.left + map.width / 2) {
-        padding.left = Math.max(padding.left, rect.right - map.left + 16)
-      } else {
-        padding.right = Math.max(padding.right, map.right - rect.left + 16)
-      }
-    } else if (rect.top < map.top + map.height / 2) {
-      padding.top = Math.max(padding.top, rect.bottom - map.top + 16)
-    } else {
-      padding.bottom = Math.max(padding.bottom, map.bottom - rect.top + 16)
-    }
-  }
-  // Only reduce padding when the overlays leave no usable map area.
-  const horizontalScale = Math.min(1, Math.max(0, map.width - 48) / (padding.left + padding.right))
-  const verticalScale = Math.min(1, Math.max(0, map.height - 48) / (padding.top + padding.bottom))
-  padding.left *= horizontalScale
-  padding.right *= horizontalScale
-  padding.top *= verticalScale
-  padding.bottom *= verticalScale
-  return padding
-}
-
-function detailScreenOffset(workspace: HTMLElement | null) {
-  if (isMobileViewport()) {
-    const map = workspace?.querySelector('.map-surface')?.getBoundingClientRect()
-    const summary = workspace?.querySelector('[data-complex-summary]')?.getBoundingClientRect()
-    if (!map || !summary || map.height <= 0 || summary.height <= 0) return undefined
-    const controls = workspace?.closest('.housing-explorer')?.querySelectorAll('.housing-search-overlay, .housing-map-filter [role="toolbar"]') ?? []
-    let top = map.top + 24
-    for (const control of controls) top = Math.max(top, control.getBoundingClientRect().bottom + 16)
-    const bottom = Math.min(map.bottom - 24, summary.top - 16)
-    if (bottom <= top) return undefined
-    // The SDK anchors the marker at its bottom; center the visible card, not its tip.
-    return { x: 0, y: (top + bottom + COMPLEX_MARKER_HEIGHT) / 2 - (map.top + map.height / 2) }
-  }
-  const map = workspace?.querySelector('.map-surface')?.getBoundingClientRect()
-  const panel = workspace?.querySelector('.housing-detail-layer')?.getBoundingClientRect()
-  if (!map || !panel || map.width <= 0) {
-    return undefined
-  }
-  const left = Math.max(0, panel.right - map.left + 16)
-  const right = map.width - 24
-  if (left >= right) {
-    return undefined
-  }
-  return { x: (left + right - map.width) / 2, y: 0 }
 }
 
 function detailResultTab(
@@ -2703,9 +3012,13 @@ function focusComplexCard(card: HTMLElement | undefined) {
 }
 
 function focusListTrigger(kind: ResultList) {
-  const trigger = kind === 'mypage' ? document.querySelector<HTMLElement>('.service-rail-account .service-login-link') : document.getElementById(kind === 'recent' ? 'recent-list-trigger' : kind === 'complexes' ? 'region-complex-list-trigger' : 'announcement-list-trigger')
-  const target = isAvailableFocusTarget(trigger) ? trigger
-    : document.querySelector<HTMLInputElement>('.housing-search-overlay input[type="search"]')
+  const triggers = kind === 'mypage' ? [document.querySelector<HTMLElement>('.service-rail-account .service-login-link')]
+    : kind === 'recent' ? [document.getElementById('recent-list-trigger')]
+    : kind === 'announcements' ? [document.getElementById('announcement-list-trigger')]
+    // 접힌 지역 표시가 있으면 그곳으로, 없으면 '지도' 메뉴로 돌아간다.
+    : [document.getElementById('region-complex-list-trigger'), document.getElementById('complexes-list-trigger')]
+  const target = triggers.find(isAvailableFocusTarget)
+    ?? document.querySelector<HTMLInputElement>('.housing-search-overlay input[type="search"]')
   target?.focus({ preventScroll: true })
 }
 
