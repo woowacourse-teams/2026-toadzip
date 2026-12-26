@@ -725,6 +725,15 @@ describe('공공주택 HTTP repository', () => {
     expect(page.items[0]).toMatchObject({ exclusiveAreaMin: 30.49, exclusiveAreaMax: null })
   })
 
+  it('임대주택 면적으로 읽는 가장 큰 값은 300㎡다', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({
+      data: { items: [{ ...LIST_ITEM, exclusiveAreaMin: 300, exclusiveAreaMax: 300.01 }], nextCursor: null, hasNext: false },
+    }))
+    const page = await createRepository(fetchMock, 'https://api.example.test')
+      .findComplexPage(null, null, 20, new AbortController().signal, { regionCode: '11' })
+    expect(page.items[0]).toMatchObject({ exclusiveAreaMin: 300, exclusiveAreaMax: null })
+  })
+
   it('단지 목록 필터를 query로 직렬화한다', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(
