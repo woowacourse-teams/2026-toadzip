@@ -1,4 +1,5 @@
 .card { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0; padding: 14px 10px 14px 14px; border: 1px solid var(--ds-color-divider); border-radius: 16px; background: var(--ds-color-surface); color: var(--ds-color-text); font-family: var(--ds-font-family-ui); text-align: left; box-shadow: 0 4px 20px rgb(20 35 25 / 7%); }
+.card[hidden] { display: none; }
 .logo { border: 1px solid var(--ds-color-divider); border-radius: 10px; flex-shrink: 0; }
 .copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 5px; font-size: 12px; line-height: 1.5; }
 .copy strong { font-size: 14px; font-weight: 700; }
@@ -6,6 +7,8 @@
 .card svg { width: 16px; height: 16px; }
 .add { align-self: flex-start; margin-top: 4px; min-height: 36px; padding: 6px 12px; background: var(--ds-color-action); color: white; border-color: transparent; font-size: 12px; }
 .floating { position: absolute; left: 12px; right: 12px; bottom: calc(var(--explorer-map-control-bottom, 12px) + env(safe-area-inset-bottom, 0px)); z-index: 110; margin: 0; }
+/* 고른 지역 표시가 아래에 있으면 그 위에 둔다. */
+:global(body:has([data-map-bottom-card])) .floating { bottom: calc(var(--explorer-map-control-bottom, 12px) + 56px + env(safe-area-inset-bottom, 0px)); }
 .action > button { display: flex; justify-content: space-between; width: 100%; padding: 12px 0; border: 0; background: none; color: var(--ds-color-action); font: inherit; cursor: pointer; text-align: left; }
 .action p { font-size: 12px; }
 .stepHeading { margin: 18px 0 12px; }

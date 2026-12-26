@@ -1,0 +1,60 @@
+.callout {
+  display: grid;
+  width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 12px 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--ds-color-brand) 40%, var(--ds-color-surface));
+  border-radius: 12px;
+  background: var(--ds-color-action-soft);
+  color: var(--ds-color-text);
+  font: inherit;
+  font-size: var(--ds-text-body);
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+
+.callout:focus-visible {
+  outline: 3px solid var(--ds-color-action);
+  outline-offset: 2px;
+}
+
+.symbol {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ds-color-surface);
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  word-break: keep-all;
+}
+
+.text strong {
+  font-size: var(--ds-text-money);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.4;
+}
+
+.text > span {
+  color: var(--ds-color-label);
+}
+
+.action {
+  display: inline-grid;
+  place-items: center;
+  white-space: nowrap;
+}
+
+.callout:hover .action {
+  background: var(--ds-color-brand-hover);
+}

@@ -17,6 +17,8 @@ it('회원은 이메일 없이 저장하고 신청 완료 안내를 확인한다
   expect(repository.record).not.toHaveBeenCalled()
   const confirmation = screen.getByRole('dialog', { name: '단지 알림을 신청할까요?' })
   expect(confirmation).toHaveTextContent('서울 단지')
+  // 창이 나타나는 움직임은 body 바로 아래의 창에만 걸려 있다.
+  expect(confirmation.parentElement).toBe(document.body)
   expect(confirmation).toHaveTextContent('새 공고가 올라오면 알림 보관함에 알려 드려요.')
   expect(confirmation).not.toHaveTextContent('이용자 ID와 선택한 대상')
   expect(within(confirmation).queryByRole('link', { name: '개인정보처리방침' })).not.toBeInTheDocument()

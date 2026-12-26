@@ -25,8 +25,8 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  color: var(--ds-color-muted);
-  font-size: 12px;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
 }
 
 .bar {
@@ -38,11 +38,11 @@
 
 .bars li[data-state='done'] .bar,
 .bars li[data-state='current'] .bar {
-  background: var(--ds-color-brand);
+  background: var(--ds-color-text);
 }
 
 .bars li[data-state='ahead'] .bar {
-  background: var(--ds-color-brand-tint);
+  background: var(--ds-color-border-base);
 }
 
 .bars li[data-state='current'] {
@@ -61,7 +61,7 @@
   background: none;
   color: var(--ds-color-label);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ds-text-caption);
   text-align: left;
   cursor: pointer;
 }
@@ -75,7 +75,7 @@
 }
 
 .label svg {
-  color: var(--ds-color-action);
+  color: var(--ds-color-text);
 }
 
 .segment:hover .label {

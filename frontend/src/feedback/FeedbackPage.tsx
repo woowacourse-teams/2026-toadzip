@@ -2,7 +2,8 @@ import { captureProductEvent, createAnalyticsId } from '../analytics/productAnal
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
-import { feedbackBackground, feedbackTarget, feedbackTargetLabels } from './feedbackNavigation'
+import { pageBehind } from '../explorer-location/pageBehind'
+import { feedbackTarget, feedbackTargetLabels } from './feedbackNavigation'
 import { dismissFeedbackPrompt } from './feedbackPromptSession'
 import { isMobileViewport } from '../design-system/useMobileViewport'
 import { IconButton } from '../design-system/components/IconButton'
@@ -11,6 +12,8 @@ import { lastExplorerPath } from '../user/auth/loginReturn'
 import { Button } from '../design-system/components/Button'
 import { submitFeedback } from './api'
 import styles from './FeedbackPage.module.css'
+import { releaseBack } from '../design-system/dialogBack'
+import { closeDialog, showDialog } from '../design-system/exitMotion'
 
 const MAX_LENGTH = 2000
 
@@ -28,7 +31,7 @@ export function FeedbackPage() {
   const inFlight = useRef(false)
   const location = useLocation()
   const navigate = useNavigate()
-  const background = feedbackBackground(location.state)
+  const background = pageBehind(location.state)
   const [target] = useState(() => feedbackTarget(location.state))
   function close() {
     if (inFlight.current) return
@@ -38,12 +41,14 @@ export function FeedbackPage() {
   useLayoutEffect(() => {
     const previous = document.activeElement
     const dialog = dialogRef.current
-    dialog?.showModal()
+    showDialog(dialog)
+    // 이 창은 자기 주소가 있어 라우터의 뒤로 가기가 닫는다.
+    if (dialog) releaseBack(dialog)
     headingRef.current?.focus({ preventScroll: true })
     // 의견 창을 열면 같은 세션에서 의견 요청 말풍선을 다시 띄우지 않는다.
     dismissFeedbackPrompt()
     return () => {
-      dialog?.close()
+      closeDialog(dialog)
       const target = previous instanceof HTMLElement && previous !== document.body && previous.isConnected
         ? previous : document.querySelector<HTMLElement>('.service-feedback-link')
       target?.focus({ preventScroll: true })

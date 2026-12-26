@@ -1,48 +1,30 @@
-import { useLayoutEffect, useRef } from 'react'
 import { Button } from '../design-system/components/Button'
 import { IconButton } from '../design-system/components/IconButton'
 import { Icon } from '../design-system/components/Icon'
+import { dismissFeedbackPrompt } from '../feedback/feedbackPromptSession'
 import { useMobileInstall } from './MobileInstallContext'
 import styles from './MobileInstall.module.css'
 
-export function MobileInstallCard({ floating = false }: { readonly floating?: boolean }) {
+/** `hidden`은 지도를 덮은 화면에 잠깐 가려진 동안이다. 위치 버튼이 오르내리지 않게 자리는 지킨다. */
+export function MobileInstallCard({ floating = false, hidden = false }: { readonly floating?: boolean; readonly hidden?: boolean }) {
   const install = useMobileInstall()
   if (!install?.visible || install.dismissed) return null
-  return <InstallCard install={install} floating={floating} />
+  return <InstallCard install={install} floating={floating} hidden={hidden} />
 }
 
-const PROMPT_BOTTOM = '--floating-prompt-bottom'
-const PROMPT_GAP = 8
-
-/** 지도 위에 뜬 설치 카드의 윗변을 알려 의견 요청 같은 다른 안내가 그 위에 뜨게 한다. */
-function useFloatingOffset(ref: React.RefObject<HTMLElement | null>, enabled: boolean) {
-  useLayoutEffect(() => {
-    const element = ref.current
-    if (!enabled || !element) return
-    const root = document.documentElement
-    const update = () => root.style.setProperty(PROMPT_BOTTOM, `${Math.round(window.innerHeight - element.getBoundingClientRect().top + PROMPT_GAP)}px`)
-    update()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
-    observer?.observe(element)
-    window.addEventListener('resize', update)
-    return () => {
-      observer?.disconnect()
-      window.removeEventListener('resize', update)
-      root.style.removeProperty(PROMPT_BOTTOM)
-    }
-  }, [ref, enabled])
-}
-
-function InstallCard({ install, floating }: { readonly install: NonNullable<ReturnType<typeof useMobileInstall>>; readonly floating: boolean }) {
-  const card = useRef<HTMLElement>(null)
-  useFloatingOffset(card, floating)
-  return <aside ref={card} className={`${styles.card} ${floating ? styles.floating : ''}`} aria-label="복덕방 홈 화면 추가">
+function InstallCard({ install, floating, hidden }: { readonly install: NonNullable<ReturnType<typeof useMobileInstall>>; readonly floating: boolean; readonly hidden: boolean }) {
+  function dismiss() {
+    install.dismiss()
+    // 안내 하나를 닫자마자 같은 자리에 의견 요청이 뜨지 않게, 이번 방문에서는 묻지 않는다.
+    if (floating) dismissFeedbackPrompt()
+  }
+  return <aside hidden={hidden} data-install-card={floating || undefined} className={`${styles.card} ${floating ? styles.floating : ''}`} aria-label="복덕방 홈 화면 추가">
     <img className={styles.logo} src="/apple-touch-icon.png" width="40" height="40" alt="" />
     <div className={styles.copy}><strong>복덕방을 앱처럼 편하게 열어보세요</strong>
       <Button className={styles.add} disabled={install.busy} onClick={install.open}>{install.busy ? '설치창 여는 중…' : install.platform === 'android' && install.canPrompt ? '복덕방 설치하기' : '앱처럼 사용하기'}</Button>
       {install.message && <span role="status">{install.message}</span>}
     </div>
-    <IconButton label="홈 화면 추가 안내 닫기" onClick={install.dismiss}><Icon name="close" /></IconButton>
+    <IconButton label="홈 화면 추가 안내 닫기" onClick={dismiss}><Icon name="close" /></IconButton>
   </aside>
 }
 

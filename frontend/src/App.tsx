@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PdfCorrectionPage } from './admin/announcement-pdf/PdfCorrectionPage'
 import { FailureReviewPage } from './admin/ingest/FailureReviewPage'
 import { IngestPage } from './admin/ingest/IngestPage'
@@ -19,7 +19,7 @@ import { UserDetailPage } from './admin/users/UserDetailPage'
 import { NotificationManagementPage } from './admin/notifications/NotificationSubscriptions'
 import { FeedbackPage } from './feedback/FeedbackPage'
 import { FeedbackLink } from './feedback/FeedbackLink'
-import { feedbackBackground } from './feedback/feedbackNavigation'
+import { pageBehind } from './explorer-location/pageBehind'
 import { FeedbackPrompt } from './feedback/FeedbackPrompt'
 import { NotificationDeliveriesPage } from './admin/notifications/NotificationDeliveriesPage'
 import { OperationsHome } from './admin/operations/OperationsHome'
@@ -31,6 +31,7 @@ import { PublicNotificationLayout } from './notifications/PublicNotificationLayo
 import { LandingPage } from './landing/LandingPage'
 import { hasExplorerState } from './landing/explorerState'
 import { LoginPage as UserLoginPage } from './user/auth/LoginPage'
+import { noteRoute } from './design-system/dialogBack'
 import { useMobileViewport } from './design-system/useMobileViewport'
 import { isInvalidExplorerPath, toExplorerQueryLocation, toPublicLocation } from './explorer-location/detailLocation'
 import { clearLoginReturn, isAdminPath, loginReturnForBack, safeLoginReturn } from './user/auth/loginReturn'
@@ -88,13 +89,13 @@ function NotFound() {
   )
 }
 
-function LegacyLoginRedirect() {
+function LegacyLoginRedirect({ over = false }: { readonly over?: boolean }) {
   const { search, hash } = useLocation()
   const mobile = useMobileViewport()
   const params = new URLSearchParams(search)
   const returnTo = params.get('returnTo')
   // 관리자 화면에는 소셜 로그인 창이 없으므로 화면 크기와 관계없이 로그인 화면을 연다.
-  if (mobile || isAdminPath(new URL(safeLoginReturn(returnTo), window.location.origin).pathname)) return <UserLoginPage />
+  if (mobile || isAdminPath(new URL(safeLoginReturn(returnTo), window.location.origin).pathname)) return <UserLoginPage over={over} />
   if (returnTo) {
     const target = new URL(safeLoginReturn(returnTo), window.location.origin)
     target.searchParams.set('login', params.get('login') === 'failed' ? 'failed' : 'required')
@@ -153,7 +154,10 @@ function AdminRoutes() {
 export default function App() {
   const location = useLocation()
   const { pathname, search, hash, state } = location
-  const background = pathname === '/feedback' ? feedbackBackground(state) : null
+  // 의견 보내기와 모바일 로그인은 보던 지도를 남겨 둔 채 그 위에 연다. 돌아올 때 지도를 다시 그리지 않는다.
+  const background = pathname === '/feedback' || pathname === '/login' ? pageBehind(state) : null
+  const over = background !== null
+  useLayoutEffect(() => noteRoute(over), [location, over])
   // Use the same matching rules as Routes, including encoded paths, before
   // mounting privacy and analytics on the canonical public path.
   if (pathname !== '/explore' && matchRoutes([{ path: '/explore' }], { pathname })) {
@@ -190,7 +194,7 @@ export default function App() {
       <Route path="/admin/*" element={<AdminRoutes />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
-    {background && <FeedbackPage />}
+    {background && (pathname === '/login' ? <LegacyLoginRedirect over /> : <FeedbackPage />)}
     </MobileInstallProvider>
   )
 }

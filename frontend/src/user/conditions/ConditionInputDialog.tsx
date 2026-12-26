@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '../../design-system/components/Button'
+import { Icon } from '../../design-system/components/Icon'
 import { IconButton } from '../../design-system/components/IconButton'
 import { ConditionConfirmDialog } from './ConditionConfirmDialog'
 import { ConditionDoneSummary } from './ConditionDoneSummary'
@@ -8,7 +9,7 @@ import { ConditionModal } from './ConditionModal'
 import { ConditionStepProgress } from './ConditionStepProgress'
 import { STEP_COPY, type StepNumber } from './conditionFieldCopy'
 import { draftHasAnswers, toProfile, visibleItems, type ConditionDraft, type DraftItem } from './conditionDraft'
-import { BackIcon, CloseIcon, TickIcon } from './conditionIcons'
+import { TickIcon } from './conditionIcons'
 import {
   partialErrors,
   partialFields,
@@ -113,28 +114,30 @@ function FullDialog({ startStep, initialDraft, editing, member, initialMaxStep, 
     : <ConditionField key={item} field={item} draft={draft} error={errors[item] ?? null} today={today} grouped={grouped} fresh={isFresh(item)}
       onChange={setDraft} onFieldError={setFieldError} />
 
-  return <ConditionModal variant="full" labelledBy={titleId} focusRef={titleRef} onCancel={close}>
+  return <ConditionModal variant="full" labelledBy={titleId} focusRef={titleRef} onCancel={close}
+    stepsTaken={Math.max(0, step - startStep)} onStepBack={() => goTo((step - 1) as StepNumber)}>
     <div className={styles.head}>
       <div className={styles.top}>
         <div className={styles.titleRow}>
-          {step > 1 && <IconButton className={styles.back} label="이전 단계" onClick={() => goTo((step - 1) as StepNumber)}><BackIcon size={24} /></IconButton>}
+          {step > 1 && <IconButton className={styles.back} label="이전 단계" onClick={() => goTo((step - 1) as StepNumber)}><Icon name="left" size={24} /></IconButton>}
           <h2 id={titleId} ref={titleRef} tabIndex={-1}>{editing ? '내 조건 수정' : '내 조건 입력'}</h2>
           {member && !editing && draftHasAnswers(draft) && <span className={styles.autosave} role="status"><TickIcon size={12} />자동 저장됨</span>}
         </div>
-        <IconButton label="닫기" onClick={close}><CloseIcon size={24} /></IconButton>
+        <IconButton label="닫기" onClick={close}><Icon name="close" size={24} /></IconButton>
       </div>
       <ConditionStepProgress step={step} maxStep={maxStep} draft={draft} onGo={goTo} />
     </div>
     <div ref={bodyRef} className={styles.body}>
       {step <= 3 ? <>
-        <div className={styles.intro}><h3>{STEP_COPY[step as StepNumber].title}</h3><p>{STEP_COPY[step as StepNumber].description}</p></div>
+        <div className={styles.intro}><h3>{STEP_COPY[step as StepNumber].title}</h3><p>{STEP_COPY[step as StepNumber].description}</p>
+          {step === 1 && !member && <p>입력을 마치고 로그인하면 저장하고 비교해 드려요.</p>}</div>
         {main.map((item) => fieldOf(item))}
         {gateIndex >= 0 && <>
           <hr className={styles.divider} aria-hidden="true" />
           <FamilyGate draft={draft} error={errors.FAMILY_GATE ?? null} fresh={isFresh('FAMILY_GATE')} onChange={(next) => { setDraft(next); setErrors(({ FAMILY_GATE: _, ...rest }) => rest) }} />
           {family.map((item) => fieldOf(item, true))}
         </>}
-      </> : <ConditionDoneSummary draft={draft} today={today} onEdit={goTo} />}
+      </> : <ConditionDoneSummary origin={request.origin} draft={draft} today={today} onEdit={goTo} />}
     </div>
     {step <= 3
       ? <div className={styles.foot}><Button size="lg" className={styles.wide} onClick={() => goTo((step + 1) as StepNumber | 4)}>{step === 3 ? '입력 완료' : '다음'}</Button></div>
@@ -177,7 +180,7 @@ function PartialDialog({ fields: requested, initialDraft, today, saving, error =
           <h2 id={titleId} ref={titleRef} tabIndex={-1}>{partialTitle(requested, initialDraft)}</h2>
           <p className={styles.subtitle}>{request.origin === 'detail' ? '저장하면 이 공고와 바로 다시 비교해요.' : '저장하면 공고 비교에 바로 반영돼요.'}</p>
         </div>
-        <IconButton label="닫기" onClick={onClose}><CloseIcon size={24} /></IconButton>
+        <IconButton label="닫기" onClick={onClose}><Icon name="close" size={24} /></IconButton>
       </div>
     </div>
     <div ref={bodyRef} className={`${styles.body} ${styles.partialBody}`}>

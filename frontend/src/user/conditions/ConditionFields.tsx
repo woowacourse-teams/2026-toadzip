@@ -111,7 +111,7 @@ function DateControl({ field, draft, questionId, today, partial = false, onChang
     onChange(setAnswer(draft, field, message ? undefined : iso))
   }
   return <>
-    <input className={styles.input} inputMode="numeric" placeholder={laterOn ? '나중에 입력해요' : '예) 1996.03.02'} aria-labelledby={questionId}
+    <input className={styles.input} inputMode="numeric" placeholder={laterOn ? '나중에 입력해요' : `예) ${FIELD_COPY[field].example}`} aria-labelledby={questionId}
       disabled={laterOn || notApplicableOn} maxLength={10} value={raw} onChange={(event) => change(event.target.value)} />
     {date && field === 'BIRTH_DATE' && <p className={styles.reading}>{formatAge(date, today)}</p>}
     {(FIELD_COPY[field].skippable || FIELD_COPY[field].notApplicableLabel) && <div className={styles.foot}>

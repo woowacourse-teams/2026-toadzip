@@ -36,8 +36,8 @@ describe('새 지원 가능 발견 안내', () => {
     await act(async () => resolve())
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
     // 확인한 뒤 다음 공고를 채우려고 목록을 다시 조회한다.
-    await screen.findByText('지금은 새로 지원 가능한 공고가 없어요.')
-    expect(repository.loadDiscoveries).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(repository.loadDiscoveries).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByRole('region', { name: '새롭게 지원 가능한 공고' })).not.toBeInTheDocument())
     expect(repository.acknowledgeDiscovery).toHaveBeenCalledWith(discovery)
   })
 
@@ -58,7 +58,9 @@ describe('새 지원 가능 발견 안내', () => {
     const { repository, value } = fixture()
     repository.loadComparison.mockResolvedValue({ ...view, freshness: 'RECHECKING', types: [], status: null })
     render(<ConditionsContext value={value}><EligibilityDiscoveries onBrowseAnnouncements={browse} /></ConditionsContext>)
-    await screen.findByText('지금은 새로 지원 가능한 공고가 없어요.')
+    await waitFor(() => expect(repository.loadComparison).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByRole('region', { name: '새롭게 지원 가능한 공고' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 

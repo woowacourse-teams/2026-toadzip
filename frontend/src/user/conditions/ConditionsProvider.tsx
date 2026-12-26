@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { useMobileViewport } from '../../design-system/useMobileViewport'
 import { LoginModal } from '../auth/LoginModal'
 import { loginPageUrl, rememberLoginReturn } from '../auth/loginReturn'
+import { keepBehind } from '../../explorer-location/pageBehind'
 import { useBookmarks } from '../bookmarks/BookmarkContext'
 import { ConditionConfirmDialog } from './ConditionConfirmDialog'
 import { ConditionInputDialog } from './ConditionInputDialog'
@@ -217,7 +218,7 @@ export function ConditionsProvider({ children, createRepository = defaultReposit
     if (mobile) {
       const returnTo = location.pathname + location.search + location.hash
       rememberLoginReturn(returnTo)
-      void navigate(loginPageUrl(returnTo))
+      void navigate(loginPageUrl(returnTo), { state: keepBehind(location) })
       return
     }
     setLoginOpen(true)

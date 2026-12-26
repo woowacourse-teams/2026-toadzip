@@ -8,6 +8,7 @@ import { useLocation } from 'react-router'
 import { rememberLoginReturn } from './loginReturn'
 import { LoginContent } from './LoginContent'
 import styles from './LoginModal.module.css'
+import { closeDialog, showDialog } from '../../design-system/exitMotion'
 
 interface Props {
   readonly entryPoint?: 'button' | 'failed_return' | 'required_redirect'
@@ -34,13 +35,13 @@ export function LoginModal({ loginFailed, sessionError, onClose, returnFocusRef,
     const returnTarget = returnFocusRef.current
     const dialog = dialogRef.current
     setReplaySensitive('login_modal', true)
-    dialog?.showModal()
+    showDialog(dialog)
     captureProductEvent('login_modal_opened', { entry_point: initialEntryPoint.current, login_modal_id: modalId },
       { dedupeKey: `login-modal:${modalId}` })
     const initialFocus = alertRef.current ?? providerRef.current
     initialFocus?.focus({ preventScroll: true })
     return () => {
-      dialog?.close()
+      closeDialog(dialog)
       setReplaySensitive('login_modal', false)
       const target = returnTarget ?? trigger
       if (target instanceof HTMLElement && target.isConnected) target.focus({ preventScroll: true })

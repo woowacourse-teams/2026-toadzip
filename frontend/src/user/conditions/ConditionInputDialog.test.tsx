@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { ConditionInputDialog, type ConditionInputDialogProps } from './ConditionInputDialog'
 import { LATER, emptyDraft, type ConditionDraft } from './conditionDraft'
@@ -23,6 +24,24 @@ function renderDialog(props: Partial<ConditionInputDialogProps> = {}) {
 const next = () => fireEvent.click(screen.getByRole('button', { name: '다음' }))
 
 describe('ConditionInputDialog full mode', () => {
+  it('returns focus to the opening button when leaving from the confirm dialog', async () => {
+    function Page() {
+      const [open, setOpen] = useState(false)
+      return <><button type="button" onClick={() => setOpen(true)}>내 조건과 비교하기</button>
+        {open && <ConditionInputDialog request={{ mode: 'full', step: 1, origin: 'detail' }} initialDraft={filled} editing={false} member={false}
+          initialMaxStep={1} today="2026-11-06" saving={false} onDraftChange={vi.fn()} onSubmit={vi.fn()} onClose={() => setOpen(false)} />}</>
+    }
+    render(<Page />)
+    const opener = screen.getByRole('button', { name: '내 조건과 비교하기' })
+    opener.focus()
+    fireEvent.click(opener)
+    const close = screen.getByRole('button', { name: '닫기' })
+    close.focus()
+    fireEvent.click(close)
+    fireEvent.click(screen.getByRole('button', { name: '그만두기' }))
+    await waitFor(() => expect(opener).toHaveFocus())
+  })
+
   it('blocks moving forward until the current step is answered', () => {
     renderDialog()
     next()
@@ -123,6 +142,14 @@ describe('ConditionInputDialog full mode', () => {
     fireEvent.click(screen.getByRole('button', { name: '닫기' }))
     fireEvent.click(screen.getByRole('button', { name: '그만두기' }))
     expect(handlers.onClose).toHaveBeenCalled()
+  })
+
+  it('closes only the question when Escape is pressed on it', () => {
+    const handlers = renderDialog({ initialDraft: filled })
+    fireEvent(screen.getByRole('dialog', { name: '내 조건 입력' }), new Event('cancel', { cancelable: true }))
+    fireEvent(screen.getByRole('alertdialog'), new Event('cancel', { cancelable: true }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(handlers.onClose).not.toHaveBeenCalled()
   })
 
   it('asks to save when closing an edited profile', () => {
