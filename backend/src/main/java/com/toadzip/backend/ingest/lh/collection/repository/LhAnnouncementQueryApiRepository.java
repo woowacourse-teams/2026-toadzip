@@ -28,6 +28,11 @@ public class LhAnnouncementQueryApiRepository {
         return fetch("lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1", query);
     }
 
+    /** 매입임대 공고의 주택군별 공급호수와 모집인원, 또는 집 목록. */
+    public JsonNode supply(LhAnnouncementQuery query) {
+        return fetch("lhLeaseNoticeSplInfo1/getLeaseNoticeSplInfo1", query);
+    }
+
     private JsonNode fetch(String path, LhAnnouncementQuery query) {
         var parameters = new LinkedMultiValueMap<String, String>();
         query.parameters().forEach(parameters::add);
