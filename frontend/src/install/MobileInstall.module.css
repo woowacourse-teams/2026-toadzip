@@ -1,4 +1,5 @@
 .card { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0; padding: 14px 10px 14px 14px; border: 1px solid var(--ds-color-divider); border-radius: 16px; background: var(--ds-color-surface); color: var(--ds-color-text); font-family: var(--ds-font-family-ui); text-align: left; box-shadow: 0 4px 20px rgb(20 35 25 / 7%); }
+.card[hidden] { display: none; }
 .logo { border: 1px solid var(--ds-color-divider); border-radius: 10px; flex-shrink: 0; }
 .copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 5px; font-size: 12px; line-height: 1.5; }
 .copy strong { font-size: 14px; font-weight: 700; }

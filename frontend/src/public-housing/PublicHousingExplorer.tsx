@@ -2232,7 +2232,7 @@ export function PublicHousingExplorer({
       {mobile && !showListPage && !hasDetail && !integratedSearchActive && !streetView.active && regionControl('collapsed')}
 
       <main ref={mapWorkspaceRef} className="housing-map-workspace">
-        {openedDetail ? mapOnlyVisible && <MobileInstallCard floating /> : mobile && mapSeen && boundaryRegionCode === null && <RecruitingSummaryCard repository={repository}
+        {openedDetail ? <MobileInstallCard floating hidden={!mapOnlyVisible} /> : mobile && mapSeen && boundaryRegionCode === null && <RecruitingSummaryCard repository={repository}
           hidden={!mapOnlyVisible} onBrowse={() => { prepareListEntry('navigation'); selectResultTab('announcements') }} />}
         <div className="housing-map-filter" data-after-detail={(detailBesideList && !hasDetail) || undefined} hidden={streetView.active} inert={streetView.active}>
           <ComplexFilterToolbar

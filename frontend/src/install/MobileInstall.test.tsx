@@ -148,6 +148,11 @@ it('지도에 뜬 설치 카드만 다른 안내를 가리는 표시를 달고 �
   expect(document.querySelector('[data-install-card]')).toBeNull()
 })
 
+it('목록에 잠깐 가려진 설치 카드는 보이지 않지만 의견 요청이 대신 뜨지 않게 표시는 남긴다', () => {
+  render(<MobileInstallProvider><MobileInstallCard floating hidden /></MobileInstallProvider>)
+  expect(document.querySelector('[data-install-card]')).toHaveAttribute('hidden')
+})
+
 it('지도에 뜬 설치 카드를 닫으면 이번 방문에서는 의견 요청도 띄우지 않는다', () => {
   sessionStorage.clear()
   render(<MobileInstallProvider><MobileInstallCard floating /></MobileInstallProvider>)

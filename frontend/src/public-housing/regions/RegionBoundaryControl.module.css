@@ -116,6 +116,9 @@
     box-shadow: 0 2px 12px rgb(20 35 25 / 12%);
   }
 
+  /* 앱 설치·의견 안내(445)에 덮여 있어도 키보드로 들어온 버튼은 보여야 한다. */
+  :global(.housing-explorer:not([data-focus-input="pointer"])) .collapsed:has(:focus-visible) { z-index: 446; }
+
   /* 모바일은 누르면 목록이 아래에서 올라온다. */
   .reopen svg {
     transform: rotate(180deg);

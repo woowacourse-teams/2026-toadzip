@@ -35,6 +35,11 @@
   outline-offset: 2px;
 }
 
+/* 의견 안내(445)에 덮여 있어도 키보드로 들어오면 보여야 한다. */
+:global(.housing-explorer:not([data-focus-input="pointer"])) .card:focus-visible {
+  z-index: 446;
+}
+
 .card strong,
 .card small {
   display: block;

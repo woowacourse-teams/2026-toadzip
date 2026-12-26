@@ -976,6 +976,7 @@ body > dialog[data-continued]:modal::backdrop {
   --marker-header: #e6eaee;
   --marker-header-text: var(--ds-color-text);
   --marker-card-shift: 0px;
+  --marker-card-top: 0px;
   --marker-easing: cubic-bezier(0.2, 0.8, 0.2, 1);
   position: relative;
   display: block;
@@ -1085,7 +1086,7 @@ body > dialog[data-continued]:modal::backdrop {
 /* 펼친 카드는 꼬리 끝에서 커지며 나타나고, 원래 상자는 그 밑에서 사라진다. */
 .housing-map-marker__card {
   position: absolute;
-  bottom: 6px;
+  top: var(--marker-card-top);
   left: 50%;
   z-index: 1;
   width: 232px;
@@ -1105,8 +1106,6 @@ body > dialog[data-continued]:modal::backdrop {
 }
 
 .housing-map-marker[data-card-side='below'] .housing-map-marker__card {
-  top: calc(100% + 8px);
-  bottom: auto;
   transform-origin: calc(50% - var(--marker-card-shift)) -8px;
 }
 
@@ -1690,6 +1689,8 @@ button {
   .housing-navigation .housing-results__tabs button { min-height: 52px; font-size: 10px; }
   .housing-search-overlay { left: 10px; width: calc(100% - 20px); }
   /* 아래 카드 위, 지도 버튼 묶음의 왼쪽에 둔다. 상자의 바깥 여백 12px을 빼 아래 카드와 왼쪽 끝을 맞춘다. */
+  /* 지역 경계가 있을 때만 나오는 링크라 고른 지역 막대(44px) 바로 위에 둔다. */
+  .housing-map-credits { right: var(--explorer-map-control-right); bottom: calc(var(--explorer-bottom-card-gap) + 52px); }
   .housing-map-feedback { right: auto; bottom: 124px; left: calc(var(--explorer-nav-inset) - 12px); }
   .housing-search-overlay .integrated-search__input { height: 48px; padding-inline: 12px; }
   .housing-search-overlay .integrated-search__input input { font-size: var(--ds-text-body); }
