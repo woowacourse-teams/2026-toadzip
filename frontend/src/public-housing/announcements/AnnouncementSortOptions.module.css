@@ -1,0 +1,54 @@
+.options {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+  /* 아래 날짜 제목의 위쪽 여백과 겹쳐, 줄 사이가 너무 벌어지지 않게 한다. */
+  margin-block: 4px -12px;
+  padding-inline: var(--list-start-inset, var(--list-inset, 20px)) var(--list-inset, 20px);
+  font-family: var(--ds-font-family-ui);
+}
+
+.option {
+  position: relative;
+  z-index: 2;
+  min-height: var(--ds-control-height-md);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ds-color-label);
+  font: inherit;
+  font-size: var(--ds-text-body);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.option[aria-pressed='true'] {
+  color: var(--ds-color-text);
+  font-weight: 700;
+}
+
+/* 굵은 글자의 폭을 미리 잡아, 고른 순서가 바뀌어도 옆 글자가 움직이지 않는다. */
+.label {
+  display: grid;
+}
+
+.label::after {
+  height: 0;
+  overflow: hidden;
+  content: attr(data-label) / '';
+  font-weight: 700;
+  visibility: hidden;
+}
+
+@media (hover: hover) {
+  .option:hover {
+    color: var(--ds-color-text);
+  }
+}
+
+.option:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: 2px;
+}

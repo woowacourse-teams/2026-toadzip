@@ -93,7 +93,6 @@ describe('ComplexFilterToolbar', () => {
     const trigger = screen.getByRole('button', { name: '모바일 임대유형 필터 열기' })
     fireEvent.click(trigger)
     const happy = screen.getByRole('checkbox', { name: '행복주택' })
-    expect(happy.closest('[data-appearance]')).toHaveAttribute('data-appearance', 'grid')
     expect(happy.closest('label')).not.toHaveTextContent('✓')
     happy.focus()
     fireEvent.click(happy)
@@ -109,7 +108,7 @@ describe('ComplexFilterToolbar', () => {
   })
 
   it.each([
-    ['가격', '임대보증금 최댓값', '100000000', { maxDeposit: 100_000_000 }],
+    ['가격', '보증금 최댓값', '100000000', { maxDeposit: 100_000_000 }],
     ['전용면적', '전용면적 최댓값', '66', { maxExclusiveArea: 66 }],
   ] as const)('모바일 %s 슬라이더는 손을 놓을 때 적용하고 패널을 유지한다', (topic, label, value, expected) => {
     const onApply = vi.fn()
@@ -121,7 +120,7 @@ describe('ComplexFilterToolbar', () => {
     expect(onApply).not.toHaveBeenCalled()
     fireEvent.pointerUp(slider)
     expect(appliedFilters()).toEqual({ agencyCodes: ['LH'], ...expected })
-    expect(screen.getByRole('dialog', { name: `${topic} 필터` })).toBeVisible()
+    expect(screen.getByRole('dialog', { name: topic })).toBeVisible()
     expect(screen.queryByRole('button', { name: /적용$/ })).not.toBeInTheDocument()
   })
 
@@ -156,7 +155,8 @@ describe('ComplexFilterToolbar', () => {
     const toolbar = screen.getByRole('toolbar', { name: mode === 'desktop' ? '단지 검색 필터' : '모바일 단지 검색 필터' })
     const toggle = within(toolbar).getByRole('switch', { name: '모집중', checked: false })
 
-    expect(toolbar.lastElementChild).toContainElement(toggle)
+    // '모집중'은 가장 자주 쓰는 조건이라 맨 앞에 둔다.
+    expect(toolbar.querySelector('button')).toBe(toggle)
     expect(toggle).toHaveTextContent(/^모집중$/)
     fireEvent.click(toggle)
     expect(toggle).toHaveTextContent(/^모집중$/)
@@ -165,7 +165,6 @@ describe('ComplexFilterToolbar', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/public-housing/filters/ComplexFilterToolbar.module.css'), 'utf8')
     expect(css).toMatch(/\.toolbar \{[^}]*flex-direction: column;/)
     expect(css).toMatch(/\.mobileToolbar \{[^}]*flex-direction: row;/)
-    expect(css).toMatch(/\.recruitingRow \{[^}]*flex: none;/)
   })
 
   it.each(['desktop', 'mobile'])('%s 전체 패널은 모집상태 선택 없이 다른 조건을 변경해도 모집중을 유지하고 전체 초기화로 해제한다', (mode) => {
@@ -217,7 +216,7 @@ describe('ComplexFilterToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: '전체 필터 초기화' }))
     expect(trigger).toHaveTextContent(/^전체$/)
     expect(appliedFilters()).toEqual({})
-    expect(screen.getByRole(mode === 'desktop' ? 'region' : 'dialog', { name: '전체 필터' })).toBeVisible()
+    expect(screen.getByRole(mode === 'desktop' ? 'region' : 'dialog', { name: '필터' })).toBeVisible()
   })
 
   it('개별 필터를 바로 적용하거나 해제하면 전체 배지에도 반영한다', () => {
@@ -236,14 +235,14 @@ describe('ComplexFilterToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: mode === 'desktop' ? '전체 필터 열기' : '모바일 전체 필터 열기' }))
     expect(screen.getByRole('radio', { name: '서울' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: '국민임대' })).toBeChecked()
-    expect(screen.getByRole('slider', { name: '임대보증금 최솟값' })).toHaveValue('100000000')
+    expect(screen.getByRole('slider', { name: '보증금 최솟값' })).toHaveValue('100000000')
     expect(screen.getByLabelText('최소 준공년도')).toHaveValue('2019')
     fireEvent.click(screen.getByRole('button', { name: '전체 필터 초기화' }))
     expect(screen.getByRole('button', { name: '전체 필터 초기화' })).toHaveFocus()
     expect(appliedFilters()).toEqual({})
     expect(screen.getByRole('radio', { name: '전체' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: '국민임대' })).not.toBeChecked()
-    expect(screen.getByRole('slider', { name: '임대보증금 최솟값' })).toHaveValue('0')
+    expect(screen.getByRole('slider', { name: '보증금 최솟값' })).toHaveValue('0')
     expect(screen.getByLabelText('최소 준공년도')).toHaveValue('')
     expect(appliedFilters()).toEqual({})
   })
@@ -257,8 +256,8 @@ describe('ComplexFilterToolbar', () => {
     expect(appliedFilters().rentalTypes).toEqual(['HAPPY_HOUSING'])
     fireEvent.click(screen.getByRole('checkbox', { name: 'SH' }))
     expect(appliedFilters().agencyCodes).toEqual(['SH'])
-    fireEvent.click(screen.getByRole('button', { name: '1억 이하' }))
-    expect(appliedFilters().maxDeposit).toBe(100_000_000)
+    fireEvent.click(screen.getByRole('button', { name: '3천만원 이하' }))
+    expect(appliedFilters().maxDeposit).toBe(30_000_000)
     fireEvent.change(screen.getByLabelText('최소 준공년도'), { target: { value: '2025' } })
     expect(screen.getByRole('alert')).toHaveTextContent('최소 준공년도')
     expect(appliedFilters()).toMatchObject({ builtYearFrom: 2019, builtYearTo: 2024 })
@@ -267,11 +266,21 @@ describe('ComplexFilterToolbar', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('최소 준공년도')
     fireEvent.change(screen.getByLabelText('최대 준공년도'), { target: { value: '2026' } })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(appliedFilters()).toEqual({ regionCode: '41', rentalTypes: ['HAPPY_HOUSING'], agencyCodes: ['LH', 'SH'], recruitmentTypes: ['NEW'], maxDeposit: 100_000_000, builtYearFrom: 2025, builtYearTo: 2026 })
+    expect(appliedFilters()).toEqual({ regionCode: '41', rentalTypes: ['HAPPY_HOUSING'], agencyCodes: ['LH', 'SH'], recruitmentTypes: ['NEW'], maxDeposit: 30_000_000, builtYearFrom: 2025, builtYearTo: 2026 })
     fireEvent.keyDown(document, { key: 'Escape' })
     fireEvent.click(screen.getByRole('button', { name: mode === 'desktop' ? '전체 필터 열기' : '모바일 전체 필터 열기' }))
     expect(screen.getByRole('checkbox', { name: '행복주택' })).toBeChecked()
     expect(screen.getByLabelText('최소 준공년도')).toHaveValue('2025')
+  })
+
+  it.each(['desktop', 'mobile'])('%s 필터는 뒤로 가기로 닫히고 고른 조건은 남는다', async (mode) => {
+    render(<StatefulToolbar initialFilters={{}} />)
+    fireEvent.click(screen.getByRole('button', { name: mode === 'desktop' ? '전체 필터 열기' : '모바일 전체 필터 열기' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '국민임대' }))
+    await act(async () => {})
+    window.history.back()
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: '국민임대' })).not.toBeInTheDocument())
+    expect(appliedFilters()).toEqual({ rentalTypes: ['NATIONAL_RENTAL'] })
   })
 
   it.each(['desktop', 'mobile'])('%s 전체 패널에서 초기화 후 닫고 다시 열어도 조건은 비어 있다', (mode) => {
@@ -315,7 +324,7 @@ describe('ComplexFilterToolbar', () => {
     const onApply = vi.fn()
     render(<StatefulToolbar initialFilters={{ agencyCodes: ['LH'], maxMonthlyRent: 700_000 }} onApply={onApply} />)
     fireEvent.click(screen.getByRole('button', { name: mode === 'desktop' ? '전체 필터 열기' : '모바일 전체 필터 열기' }))
-    const slider = screen.getByRole('slider', { name: '임대보증금 최솟값' })
+    const slider = screen.getByRole('slider', { name: '보증금 최솟값' })
     slider.focus()
     if (interaction === 'pointer') fireEvent.pointerDown(slider)
     else fireEvent.keyDown(slider, { key: 'ArrowRight' })
@@ -325,7 +334,7 @@ describe('ComplexFilterToolbar', () => {
     if (interaction === 'pointer') fireEvent.pointerUp(slider)
     else fireEvent.keyUp(slider, { key: 'ArrowRight' })
     expect(onApply).toHaveBeenCalledExactlyOnceWith({ agencyCodes: ['LH'], maxMonthlyRent: 700_000, minDeposit: 200_000_000 })
-    expect(screen.getByRole('slider', { name: '임대보증금 최솟값' })).toBe(slider)
+    expect(screen.getByRole('slider', { name: '보증금 최솟값' })).toBe(slider)
     expect(slider).toHaveFocus()
   })
 
@@ -335,7 +344,7 @@ describe('ComplexFilterToolbar', () => {
     const opener = mode === 'desktop' ? '전체 필터 열기' : '모바일 전체 필터 열기'
     fireEvent.click(screen.getByRole('button', { name: opener }))
     rerender(<ComplexFilterToolbar filters={{ agencyCodes: ['SH'] }} onApply={onApply} />)
-    expect(screen.queryByRole(mode === 'desktop' ? 'region' : 'dialog', { name: '전체 필터' })).not.toBeInTheDocument()
+    expect(screen.queryByRole(mode === 'desktop' ? 'region' : 'dialog', { name: '필터' })).not.toBeInTheDocument()
     expect(onApply).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: opener }))
     expect(screen.getByRole('checkbox', { name: '행복주택' })).not.toBeChecked()
@@ -405,7 +414,7 @@ describe('ComplexFilterToolbar', () => {
     fireEvent.click(happy)
 
     expect(appliedFilters()).toEqual({ agencyCodes: ['SH'], rentalTypes: ['HAPPY_HOUSING'] })
-    expect(screen.getByRole('region', { name: '임대유형 필터' })).toBeVisible()
+    expect(screen.getByRole('region', { name: '임대유형' })).toBeVisible()
     expect(happy).toHaveFocus()
     expect(screen.queryByRole('button', { name: '임대유형 필터 적용' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('checkbox', { name: '국민임대' }))
@@ -429,7 +438,7 @@ describe('ComplexFilterToolbar', () => {
       minMonthlyRent: 610_000, maxMonthlyRent: 700_000,
     }} />)
     fireEvent.click(screen.getByRole('button', { name: '가격 필터 열기' }))
-    const minimum = screen.getByRole('slider', { name: '임대보증금 최솟값' })
+    const minimum = screen.getByRole('slider', { name: '보증금 최솟값' })
     minimum.focus()
     fireEvent.change(minimum, { target: { value: '160000000' } })
     expect(appliedFilters()).toEqual({
@@ -437,7 +446,7 @@ describe('ComplexFilterToolbar', () => {
       minMonthlyRent: 610_000, maxMonthlyRent: 700_000,
     })
     expect(minimum).toHaveFocus()
-    expect(screen.getByRole('slider', { name: '임대보증금 최솟값' })).toBe(minimum)
+    expect(screen.getByRole('slider', { name: '보증금 최솟값' })).toBe(minimum)
     fireEvent.change(minimum, { target: { value: '120000000' } })
     expect(appliedFilters()).toEqual({
       minDeposit: 120_000_000, maxDeposit: 160_000_000,
@@ -460,13 +469,13 @@ describe('ComplexFilterToolbar', () => {
     const onApply = vi.fn()
     renderToolbar({ onApply })
     fireEvent.click(screen.getByRole('button', { name: '가격 필터 열기' }))
-    const minimum = screen.getByRole('slider', { name: '임대보증금 최솟값' })
+    const minimum = screen.getByRole('slider', { name: '보증금 최솟값' })
     if (interaction === 'pointer') fireEvent.pointerDown(minimum)
     else fireEvent.keyDown(minimum, { key: 'ArrowRight' })
     fireEvent.change(minimum, { target: { value: '100000000' } })
     fireEvent.change(minimum, { target: { value: '200000000' } })
     expect(onApply).not.toHaveBeenCalled()
-    expect(screen.getByRole('status', { name: '임대보증금 선택 범위' })).toHaveTextContent('2억 이상')
+    expect(screen.getByRole('status', { name: '보증금 선택 범위' })).toHaveTextContent('2억 이상')
 
     if (interaction === 'pointer') fireEvent.pointerUp(minimum)
     else fireEvent.keyUp(minimum, { key: 'ArrowRight' })
@@ -476,8 +485,8 @@ describe('ComplexFilterToolbar', () => {
   })
 
   it.each([
-    ['desktop', '가격', '임대보증금 최솟값', '10000000', '20000000'],
-    ['mobile', '가격', '임대보증금 최솟값', '10000000', '20000000'],
+    ['desktop', '가격', '보증금 최솟값', '10000000', '20000000'],
+    ['mobile', '가격', '보증금 최솟값', '10000000', '20000000'],
     ['desktop', '전용면적', '전용면적 최솟값', '33', '66'],
     ['mobile', '전용면적', '전용면적 최솟값', '33', '66'],
   ])('%s %s 연속 변경의 이전 적용이 늦게 도착해도 필터를 닫지 않는다', (mode, topic, label, first, second) => {
@@ -502,13 +511,13 @@ describe('ComplexFilterToolbar', () => {
     const onApply = vi.fn()
     const { rerender } = renderToolbar({ onApply })
     fireEvent.click(screen.getByRole('button', { name: `${mode === 'mobile' ? '모바일 ' : ''}전체 필터 열기` }))
-    fireEvent.change(screen.getByRole('slider', { name: '임대보증금 최솟값' }), { target: { value: '10000000' } })
+    fireEvent.change(screen.getByRole('slider', { name: '보증금 최솟값' }), { target: { value: '10000000' } })
     fireEvent.click(screen.getByRole('checkbox', { name: 'LH' }))
     expect(onApply).toHaveBeenLastCalledWith({ minDeposit: 10000000, agencyCodes: ['LH'] })
     // A transition may skip the intermediate commit altogether.
     rerender(<ComplexFilterToolbar filters={onApply.mock.calls[1][0]} onApply={onApply} />)
     expect(screen.getByRole('checkbox', { name: 'LH' })).toBeChecked()
-    expect(screen.getByRole('slider', { name: '임대보증금 최솟값' })).toHaveValue('10000000')
+    expect(screen.getByRole('slider', { name: '보증금 최솟값' })).toHaveValue('10000000')
   })
 
   it('외부 탐색으로 조건이 바뀌면 이전 기본 필터 입력을 닫고 새 조건을 표시한다', () => {
@@ -518,30 +527,30 @@ describe('ComplexFilterToolbar', () => {
 
     rerender(<ComplexFilterToolbar filters={{ maxDeposit: 200_000_000 }} onApply={onApply} />)
 
-    expect(screen.queryByRole('region', { name: '가격 필터' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '가격' })).not.toBeInTheDocument()
     expect(onApply).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: '가격 필터 열기' }))
-    expect(screen.getByRole('slider', { name: '임대보증금 최솟값' })).toHaveValue('0')
-    expect(screen.getByRole('slider', { name: '임대보증금 최댓값' })).toHaveValue('200000000')
+    expect(screen.getByRole('slider', { name: '보증금 최솟값' })).toHaveValue('0')
+    expect(screen.getByRole('slider', { name: '보증금 최댓값' })).toHaveValue('200000000')
   })
 
   it('한 번에 하나의 개별 팝오버만 연다', () => {
     renderToolbar()
     fireEvent.click(screen.getByRole('button', { name: '전체 필터 열기' }))
-    expect(screen.getByRole('region', { name: '전체 필터' })).toBeVisible()
+    expect(screen.getByRole('region', { name: '필터' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '임대유형 필터 열기' }))
-    expect(screen.queryByRole('region', { name: '전체 필터' })).not.toBeInTheDocument()
-    expect(screen.getByRole('region', { name: '임대유형 필터' })).toBeVisible()
+    expect(screen.queryByRole('region', { name: '필터' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '임대유형' })).toBeVisible()
     expect(screen.getByRole('button', { name: '전체 필터 열기' })).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('전체 필터는 데스크톱에서는 마지막, 모바일에서는 맨 왼쪽에 표시한다', () => {
+  it('전체 필터는 데스크톱과 모바일에서 모두 마지막에 표시한다', () => {
     renderToolbar()
     const desktop = screen.getByRole('toolbar', { name: '단지 검색 필터' })
     expect(within(desktop).getAllByRole('button').at(-1)).toHaveAccessibleName('전체 필터 열기')
     const mobile = screen.getByRole('toolbar', { name: '모바일 단지 검색 필터' })
     expect(within(mobile).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual([
-      '모바일 전체 필터 열기', '모바일 지역 필터 열기', '모바일 임대유형 필터 열기', '모바일 가격 필터 열기', '모바일 전용면적 필터 열기',
+      '모바일 지역 필터 열기', '모바일 임대유형 필터 열기', '모바일 가격 필터 열기', '모바일 전용면적 필터 열기', '모바일 전체 필터 열기',
     ])
     for (const toolbar of [desktop, mobile]) {
       expect(within(toolbar).queryByRole('button', { name: /초기화|전체 해제/ })).not.toBeInTheDocument()
@@ -555,7 +564,7 @@ describe('ComplexFilterToolbar', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: '행복주택' }))
     fireEvent.click(screen.getByRole('button', { name: '임대유형 필터 패널 닫기' }))
 
-    expect(screen.queryByRole('region', { name: '임대유형 필터' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '임대유형' })).not.toBeInTheDocument()
     expect(appliedFilters()).toEqual({ rentalTypes: ['HAPPY_HOUSING'] })
     expect(trigger).toHaveFocus()
     fireEvent.click(trigger)
@@ -577,7 +586,7 @@ describe('ComplexFilterToolbar', () => {
 
     fireEvent.click(price)
 
-    const popover = screen.getByRole('region', { name: '가격 필터' })
+    const popover = screen.getByRole('region', { name: '가격' })
     expect(popover).toHaveAttribute('data-topic', 'price')
     expect(popover.style.getPropertyValue('--popover-anchor-x')).toBe('250px')
     expect(popover.style.getPropertyValue('--popover-width')).toBe('320px')
@@ -613,7 +622,7 @@ describe('ComplexFilterToolbar', () => {
     )
 
     fireEvent.click(price)
-    const popover = screen.getByRole('region', { name: '가격 필터' })
+    const popover = screen.getByRole('region', { name: '가격' })
     expect(popover.style.getPropertyValue('--popover-anchor-x')).toBe('120px')
     expect(popover.style.getPropertyValue('--popover-width')).toBe('320px')
     expect(popover.style.getPropertyValue('--popover-left')).toBe('80px')
@@ -635,13 +644,13 @@ describe('ComplexFilterToolbar', () => {
     vi.spyOn(trigger, 'getBoundingClientRect').mockImplementation(() => domRect({ left: triggerLeft, width: 120 }))
 
     fireEvent.click(trigger)
-    const popover = screen.getByRole('region', { name: '임대유형 필터' })
+    const popover = screen.getByRole('region', { name: '임대유형' })
     triggerLeft = 240
     fireEvent.click(screen.getByRole('checkbox', { name: '50년 공공임대' }))
     expect(popover.style.getPropertyValue('--popover-left')).toBe('200px')
     fireEvent.click(screen.getByRole('button', { name: '임대유형 필터 패널 닫기' }))
     fireEvent.click(trigger)
-    const reopened = screen.getByRole('region', { name: '임대유형 필터' })
+    const reopened = screen.getByRole('region', { name: '임대유형' })
     expect(reopened.style.getPropertyValue('--popover-left')).toBe('140px')
     triggerLeft = 300
     fireEvent.click(screen.getByRole('checkbox', { name: '50년 공공임대' }))
@@ -660,7 +669,7 @@ describe('ComplexFilterToolbar', () => {
     vi.spyOn(trigger, 'getBoundingClientRect').mockImplementation(() => domRect({ left: triggerLeft, width: 118 }))
 
     fireEvent.click(trigger)
-    const popover = screen.getByRole('region', { name: '지역 필터' })
+    const popover = screen.getByRole('region', { name: '지역' })
     triggerLeft = 240
     await act(async () => { await response })
     expect(trigger).toHaveTextContent('경기 수원시')
@@ -682,7 +691,7 @@ describe('ComplexFilterToolbar', () => {
 
     fireEvent.click(detail)
 
-    const popover = screen.getByRole('region', { name: '지역 필터' })
+    const popover = screen.getByRole('region', { name: '지역' })
     expect(popover.style.getPropertyValue('--popover-anchor-x')).toBe('300px')
     expect(popover.style.getPropertyValue('--popover-width')).toBe('320px')
     expect(popover.style.getPropertyValue('--popover-left')).toBe('40px')
@@ -712,7 +721,7 @@ describe('ComplexFilterToolbar', () => {
 
     expect(onApply).toHaveBeenCalledOnce()
     expect(onApply).toHaveBeenCalledWith(expected)
-    expect(screen.getByRole('region', { name: `${topic} 필터` })).toBeVisible()
+    expect(screen.getByRole('region', { name: topic })).toBeVisible()
     expect(screen.queryByRole('button', { name: `${topic} 필터 적용` })).not.toBeInTheDocument()
   })
 
@@ -729,7 +738,7 @@ describe('ComplexFilterToolbar', () => {
     expect(onApply).toHaveBeenCalledExactlyOnceWith({ ...BASE_FILTERS, [key]: value })
     if (option) expect(field).toHaveFocus()
     else await waitFor(() => expect(screen.getByRole('button', { name: '시·군·구 선택' })).toHaveFocus())
-    expect(screen.getByRole(mode === 'desktop' ? 'region' : 'dialog', { name: `${topic === '지역' ? topic : '전체'} 필터` })).toBeVisible()
+    expect(screen.getByRole(mode === 'desktop' ? 'region' : 'dialog', { name: topic === '지역' ? topic : '필터' })).toBeVisible()
     expect(screen.queryByRole('button', { name: mode === 'desktop' ? `${topic === '지역' ? topic : '전체'} 필터 적용` : `${topic} 적용` })).not.toBeInTheDocument()
     fireEvent.keyDown(document, { key: 'Escape' })
     fireEvent.click(screen.getByRole('button', { name: mode === 'desktop' ? '전체 필터 열기' : '모바일 전체 필터 열기' }))
@@ -744,7 +753,7 @@ describe('ComplexFilterToolbar', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'LH' }))
     expect(appliedFilters()).toEqual({ recruitmentTypes: ['NEW'], agencyCodes: ['LH'] })
     const reset = screen.getByRole('button', { name: '전체 필터 초기화' })
-    expect(reset).toHaveTextContent(/^$/)
+    expect(reset).toHaveTextContent(/^초기화$/)
     fireEvent.click(reset)
     expect(appliedFilters()).toEqual({})
     expect(screen.getByRole('button', { name: '전체 필터 초기화' })).toHaveFocus()
@@ -753,7 +762,7 @@ describe('ComplexFilterToolbar', () => {
   const resetCases = [
     { topic: '지역', keys: ['regionCode'], control: '현재 지역', empty: '전국' },
     { topic: '임대유형', keys: ['rentalTypes'], control: '국민임대', empty: false },
-    { topic: '가격', keys: ['minDeposit', 'maxDeposit', 'minMonthlyRent', 'maxMonthlyRent'], control: '임대보증금 최솟값', empty: '0' },
+    { topic: '가격', keys: ['minDeposit', 'maxDeposit', 'minMonthlyRent', 'maxMonthlyRent'], control: '보증금 최솟값', empty: '0' },
     { topic: '전용면적', keys: ['minExclusiveArea', 'maxExclusiveArea'], control: '전용면적 최솟값', empty: '0' },
   ] as const
 
@@ -763,13 +772,13 @@ describe('ComplexFilterToolbar', () => {
       render(<StatefulToolbar initialFilters={BASE_FILTERS} />)
       fireEvent.click(screen.getByRole('button', { name: `${mode === 'mobile' ? '모바일 ' : ''}${topic} 필터 열기` }))
       const reset = screen.getByRole('button', { name: `${topic} 필터 초기화` })
-      expect(reset).toHaveTextContent(/^$/)
+      expect(reset).toHaveTextContent(/^초기화$/)
       fireEvent.click(reset)
       const expected = { ...BASE_FILTERS }
       keys.forEach(key => delete expected[key])
       expect(appliedFilters()).toEqual(expected)
       expect(screen.getByRole('button', { name: `${topic} 필터 초기화` })).toHaveFocus()
-      expect(screen.getByRole(mode === 'mobile' ? 'dialog' : 'region', { name: `${topic} 필터` })).toBeVisible()
+      expect(screen.getByRole(mode === 'mobile' ? 'dialog' : 'region', { name: topic })).toBeVisible()
       if (empty === false) expect(screen.getByRole('checkbox', { name: control })).not.toBeChecked()
       else if (topic === '지역') expect(screen.getByRole('status', { name: control })).toHaveTextContent(empty)
       else expect(screen.getByRole('slider', { name: control })).toHaveValue(empty)
@@ -787,7 +796,7 @@ describe('ComplexFilterToolbar', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     fireEvent.click(screen.getByRole('button', { name: `${prefix}가격 필터 열기` }))
     fireEvent.click(screen.getByRole('button', { name: '가격 필터 초기화' }))
-    expect(screen.getByRole('slider', { name: '임대보증금 최솟값' })).toHaveValue('0')
+    expect(screen.getByRole('slider', { name: '보증금 최솟값' })).toHaveValue('0')
     const expected = { ...BASE_FILTERS, rentalTypes: ['HAPPY_HOUSING', 'NATIONAL_RENTAL'] }
     delete expected.minDeposit
     delete expected.maxDeposit
@@ -808,7 +817,7 @@ describe('ComplexFilterToolbar', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'SH' }))
     fireEvent.pointerDown(document.body)
     expect(appliedFilters().agencyCodes).toEqual(['LH'])
-    expect(screen.queryByRole('region', { name: '전체 필터' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '필터' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '전체 필터 열기' }))
     expect(screen.getByRole('checkbox', { name: 'SH' })).not.toBeChecked()
   })
@@ -818,38 +827,39 @@ describe('ComplexFilterToolbar', () => {
     renderToolbar({ filters: BASE_FILTERS, onApply })
 
     fireEvent.click(screen.getByRole('button', { name: '가격 필터 열기' }))
-    const popover = screen.getByRole('region', { name: '가격 필터' })
+    const popover = screen.getByRole('region', { name: '가격' })
     fireEvent.click(within(within(popover).getByRole('group', {
-      name: '임대보증금 빠른 선택',
-    })).getByRole('button', { name: '2~3억' }))
+      name: '보증금 빠른 선택',
+    })).getByRole('button', { name: '1~3억' }))
     fireEvent.click(within(within(popover).getByRole('group', {
-      name: '월 임대료 빠른 선택',
+      name: '월세 빠른 선택',
     })).getByRole('button', { name: '40~60만원' }))
 
     expect(onApply).toHaveBeenCalledWith({
       ...BASE_FILTERS,
-      minDeposit: 200_000_000,
+      // 고른 구간을 이어 넓히므로 앞서 고른 아래 끝은 그대로다.
+      minDeposit: 100_000_000,
       maxDeposit: 300_000_000,
-      minMonthlyRent: 400_000,
+      minMonthlyRent: 200_000,
       maxMonthlyRent: 590_000,
     })
   })
 
-  it('가격 빠른 선택은 전체 중복 없이 범위별 4~5개만 한 번에 제공한다', () => {
+  it('가격 빠른 선택은 전체 중복 없이 범위별 5개만 한 번에 제공한다', () => {
     renderToolbar()
 
     fireEvent.click(screen.getByRole('button', { name: '가격 필터 열기' }))
-    const popover = screen.getByRole('region', { name: '가격 필터' })
+    const popover = screen.getByRole('region', { name: '가격' })
     const depositPresets = within(popover).getByRole('group', {
-      name: '임대보증금 빠른 선택',
+      name: '보증금 빠른 선택',
     })
     const rentPresets = within(popover).getByRole('group', {
-      name: '월 임대료 빠른 선택',
+      name: '월세 빠른 선택',
     })
 
     expect(within(depositPresets).getAllByRole('button').map(
       (button) => button.textContent,
-    )).toEqual(['1억 이하', '1~2억', '2~3억', '3~5억', '5억 이상'])
+    )).toEqual(['3천만원 이하', '3~5천만원', '5천만~1억', '1~3억', '3억 이상'])
     expect(within(rentPresets).getAllByRole('button').map(
       (button) => button.textContent,
     )).toEqual(['10만원 이하', '10~20만원', '20~30만원', '30~40만원', '40~60만원'])
@@ -893,7 +903,7 @@ describe('ComplexFilterToolbar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '가격 필터 열기' }))
     fireEvent.change(screen.getByRole('slider', {
-      name: '임대보증금 최솟값',
+      name: '보증금 최솟값',
     }), { target: { value: '160000000' } })
 
     expect(onApply).toHaveBeenCalledWith({
@@ -911,7 +921,7 @@ describe('ComplexFilterToolbar', () => {
     fireEvent.click(screen.getByRole('button', {
       name: '전용면적 필터 열기',
     }))
-    const popover = screen.getByRole('region', { name: '전용면적 필터' })
+    const popover = screen.getByRole('region', { name: '전용면적' })
     fireEvent.click(within(within(popover).getByRole('group', {
       name: '전용면적 빠른 선택',
     })).getByRole('button', { name: '60평 이상' }))
@@ -926,7 +936,8 @@ describe('ComplexFilterToolbar', () => {
       maxDeposit: 200_000_000,
       minMonthlyRent: 200_000,
       maxMonthlyRent: 300_000,
-      minExclusiveArea: 198,
+      // 고른 구간을 이어 넓히므로 앞서 고른 아래 끝은 그대로다.
+      minExclusiveArea: BASE_FILTERS.minExclusiveArea,
       builtYearFrom: 2019,
       builtYearTo: 2024,
     })
@@ -984,7 +995,7 @@ describe('ComplexFilterToolbar', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       '최소 준공년도는 최대 준공년도보다 클 수 없어요.',
     )
-    expect(screen.getByRole('region', { name: '전체 필터' }))
+    expect(screen.getByRole('region', { name: '필터' }))
       .toBeInTheDocument()
   })
 
@@ -1063,7 +1074,7 @@ describe('ComplexFilterToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: '지역 필터 열기' }))
     fireEvent.click(screen.getByRole('radio', { name: '경기' }))
 
-    const district = screen.getByRole('group', { name: '시·군·구 선택' })
+    const district = await screen.findByRole('group', { name: '시·군·구 선택' })
     await waitFor(() => {
       expect(regionRepository.search).toHaveBeenLastCalledWith(
         '경기도',
@@ -1177,15 +1188,15 @@ describe('ComplexFilterToolbar', () => {
     const toolbar = screen.getByRole('toolbar', { name: '모바일 단지 검색 필터' })
     expect(within(toolbar).getAllByRole('button')).toHaveLength(5)
     fireEvent.click(within(toolbar).getByRole('button', { name: '모바일 가격 필터 열기' }))
-    const sheet = screen.getByRole('dialog', { name: '가격 필터' })
+    const sheet = screen.getByRole('dialog', { name: '가격' })
     expect(within(sheet).getByRole('button', { name: '단지 필터 닫기' })).toHaveFocus()
-    expect(within(sheet).getByRole('slider', { name: '임대보증금 최솟값' })).toBeVisible()
+    expect(within(sheet).getByRole('slider', { name: '보증금 최솟값' })).toBeVisible()
     expect(within(sheet).queryByRole('slider', { name: '전용면적 최댓값' })).not.toBeInTheDocument()
-    fireEvent.click(within(sheet).getByRole('button', { name: '1억 이하' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: '3천만원 이하' }))
     expect(within(sheet).queryByRole('button', { name: '가격 적용' })).not.toBeInTheDocument()
     const { minDeposit, ...expected } = BASE_FILTERS
     void minDeposit
-    expect(onApply).toHaveBeenCalledExactlyOnceWith({ ...expected, maxDeposit: 100_000_000 })
+    expect(onApply).toHaveBeenCalledExactlyOnceWith({ ...expected, maxDeposit: 30_000_000 })
     expect(sheet).toBeVisible()
   })
 
@@ -1203,7 +1214,7 @@ describe('ComplexFilterToolbar', () => {
     fireEvent.click(screen.getByRole('button', {
       name: '모바일 지역 필터 열기',
     }))
-    expect(screen.getByRole('dialog', { name: '지역 필터' }))
+    expect(screen.getByRole('dialog', { name: '지역' }))
       .toBeInTheDocument()
 
     rerender(
@@ -1214,7 +1225,7 @@ describe('ComplexFilterToolbar', () => {
       />,
     )
 
-    expect(screen.queryByRole('dialog', { name: '지역 필터' }))
+    expect(screen.queryByRole('dialog', { name: '지역' }))
       .not.toBeInTheDocument()
     expect(onApply).not.toHaveBeenCalled()
   })
@@ -1248,13 +1259,13 @@ describe('ComplexFilterToolbar', () => {
     } as MediaQueryList))
     renderToolbar()
     fireEvent.click(screen.getByRole('button', { name: '모바일 전체 필터 열기' }))
-    const sheet = screen.getByRole('dialog', { name: '전체 필터' })
+    const sheet = screen.getByRole('dialog', { name: '필터' })
     const close = screen.getByRole('button', { name: '단지 필터 닫기' })
     expect(close).toHaveFocus()
     innerWidth.mockReturnValue(844)
     fireEvent(window, new Event('resize'))
     fireEvent(window, new Event('resize'))
-    expect(screen.getByRole('dialog', { name: '전체 필터' })).toBe(sheet)
+    expect(screen.getByRole('dialog', { name: '필터' })).toBe(sheet)
     expect(close).toHaveFocus()
     expect(document.body.style.overflow).toBe('hidden')
     innerWidth.mockRestore()
@@ -1271,9 +1282,9 @@ describe('ComplexFilterToolbar', () => {
     }))
     renderToolbar()
     fireEvent.click(screen.getByRole('button', { name: '모바일 전체 필터 열기' }))
-    expect(screen.getByRole('dialog', { name: '전체 필터' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: '필터' })).toBeInTheDocument()
     act(() => { touch = false; inputChanged?.() })
-    expect(screen.queryByRole('dialog', { name: '전체 필터' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: '필터' })).not.toBeInTheDocument()
     expect(document.body.style.overflow).toBe('')
     await waitFor(() => expect(screen.getByRole('button', { name: '전체 필터 열기' })).toHaveFocus())
     expect(inputChanged).toBeUndefined()
@@ -1286,13 +1297,13 @@ describe('ComplexFilterToolbar', () => {
     fireEvent.click(screen.getByRole('button', {
       name: '모바일 지역 필터 열기',
     }))
-    expect(screen.getByRole('dialog', { name: '지역 필터' }))
+    expect(screen.getByRole('dialog', { name: '지역' }))
       .toBeInTheDocument()
 
     innerWidth.mockReturnValue(768)
     fireEvent(window, new Event('resize'))
 
-    expect(screen.queryByRole('dialog', { name: '지역 필터' }))
+    expect(screen.queryByRole('dialog', { name: '지역' }))
       .not.toBeInTheDocument()
     innerWidth.mockRestore()
   })
@@ -1327,6 +1338,8 @@ describe('ComplexFilterToolbar', () => {
     fireEvent.keyDown(rentalType, { key: 'ArrowRight' })
     expect(screen.getByRole('button', { name: '가격 필터 열기' })).toHaveFocus()
     fireEvent.keyDown(rentalType, { key: 'End' })
+    expect(detail).toHaveFocus()
+    fireEvent.keyDown(detail, { key: 'ArrowRight' })
     expect(applicationStatus).toHaveFocus()
     fireEvent.keyDown(applicationStatus, { key: 'ArrowRight' })
     expect(region).toHaveFocus()
@@ -1335,7 +1348,7 @@ describe('ComplexFilterToolbar', () => {
     fireEvent.keyDown(detail, { key: 'ArrowLeft' })
     expect(screen.getByRole('button', { name: '전용면적 필터 열기' })).toHaveFocus()
     fireEvent.keyDown(detail, { key: 'Home' })
-    expect(region).toHaveFocus()
+    expect(applicationStatus).toHaveFocus()
   })
 })
 

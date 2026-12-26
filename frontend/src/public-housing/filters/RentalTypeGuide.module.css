@@ -1,0 +1,49 @@
+.guide {
+  margin-top: var(--ds-space-2);
+  font-size: var(--ds-text-body);
+}
+
+.guide summary {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 4px;
+  color: var(--ds-color-label);
+  cursor: pointer;
+  font-weight: 500;
+  list-style: none;
+}
+
+.guide summary::-webkit-details-marker {
+  display: none;
+}
+
+.guide summary svg {
+  transition: transform 160ms ease;
+}
+
+.guide[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.guide dl {
+  display: grid;
+  gap: var(--ds-space-3);
+  margin: var(--ds-space-1) 0 0;
+}
+
+.guide dt {
+  font-weight: 600;
+}
+
+.guide dd {
+  margin: 0;
+  color: var(--ds-color-label);
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guide summary svg {
+    transition: none;
+  }
+}

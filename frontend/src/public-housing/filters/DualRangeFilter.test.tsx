@@ -325,7 +325,7 @@ describe('DualRangeFilter', () => {
     expect(hiddenMaximum).toHaveValue('')
   })
 
-  it('preset의 null을 domain 끝으로 해석하고 현재 preset을 aria-pressed로 알린다', () => {
+  it('preset의 null을 domain 끝으로 해석하고 다시 누르면 풀며 이어 고르면 범위를 넓힌다', () => {
     const {
       hiddenMaximum,
       hiddenMinimum,
@@ -345,13 +345,13 @@ describe('DualRangeFilter', () => {
     const minimumPreset = within(presets).getByRole('button', {
       name: '5천만 원 이상',
     })
-    const allPreset = within(presets).getByRole('button', { name: '전체' })
 
     expect(intervalPreset).toHaveAttribute('aria-pressed', 'true')
-    expect(allPreset).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(intervalPreset)
+    expect(intervalPreset).toHaveAttribute('aria-pressed', 'false')
+    expect(output).toHaveTextContent('전체')
 
     fireEvent.click(maximumPreset)
-
     expect(maximumPreset).toHaveAttribute('aria-pressed', 'true')
     expect(minimumInput).toHaveValue('0')
     expect(maximumInput).toHaveValue('50')
@@ -359,8 +359,8 @@ describe('DualRangeFilter', () => {
     expect(hiddenMaximum).toHaveValue('50')
     expect(output).toHaveTextContent('5000만 원 이하')
 
+    fireEvent.click(maximumPreset)
     fireEvent.click(minimumPreset)
-
     expect(minimumPreset).toHaveAttribute('aria-pressed', 'true')
     expect(minimumInput).toHaveValue('50')
     expect(maximumInput).toHaveValue('100')
@@ -368,9 +368,8 @@ describe('DualRangeFilter', () => {
     expect(hiddenMaximum).toHaveValue('')
     expect(output).toHaveTextContent('5000만 원 이상')
 
-    fireEvent.click(allPreset)
-
-    expect(allPreset).toHaveAttribute('aria-pressed', 'true')
+    // 남은 구간까지 고르면 전체 범위가 되어 조건이 사라진다.
+    fireEvent.click(maximumPreset)
     expect(hiddenMinimum).toHaveValue('')
     expect(hiddenMaximum).toHaveValue('')
     expect(output).toHaveTextContent('전체')

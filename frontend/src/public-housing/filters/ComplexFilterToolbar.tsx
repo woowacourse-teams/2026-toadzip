@@ -1,6 +1,9 @@
 import { isMobileViewport } from '../../design-system/useMobileViewport'
 import { useFilterMeasurement } from './useFilterMeasurement'
 import { createPortal } from 'react-dom'
+import { leaveAsModalSheet, leaveAsPopover } from '../../design-system/exitMotion'
+import { useBackToClose } from '../../design-system/useBackToClose'
+import { Button } from '../../design-system/components/Button'
 import { IconButton } from '../../design-system/components/IconButton'
 import { Icon } from '../../design-system/components/Icon'
 import {
@@ -8,6 +11,7 @@ import {
   Fragment,
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -25,8 +29,8 @@ import {
 } from './searchFilterForm.ts'
 import {
   type DesktopFilterTopic, type FilterTopic, type ToolbarTopic,
-  ALL_FILTER_TOPICS, DESKTOP_PRIMARY_TOPICS, RECRUITING_APPLICATION_STATUSES,
-  MOBILE_PRIMARY_TOPICS, MOBILE_SHEET_TOPICS, POPOVER_WIDTHS, TOPICS, TOPIC_KEYS,
+  ALL_FILTER_TOPICS, PRIMARY_TOPICS, RECRUITING_APPLICATION_STATUSES,
+  MOBILE_SHEET_TOPICS, POPOVER_WIDTHS, TOPICS, TOPIC_KEYS,
   desktopTopicFor, desktopTopicLabel,
 } from './complexFilterTopics.ts'
 import { topicSummary } from './complexFilterPresentation.ts'
@@ -44,6 +48,7 @@ export function ComplexFilterToolbar({
   filters,
   onApply,
   regionRepository = publicHousingRegionRepository,
+  resultCountLabel,
 }: ComplexFilterToolbarProps) {
   const filtersSignature = searchFiltersSignature(filters)
   const [openTopic, setOpenTopic] = useState<DesktopFilterTopic | null>(null)
@@ -114,6 +119,16 @@ export function ComplexFilterToolbar({
     }
   }, [filtersSignature, openTopic, mobileSheetOpen])
 
+  const dismissTopic = useCallback(() => {
+    if (openTopic === null) return
+    measurement.reason('escape')
+    setOpenTopic(null)
+    setErrorMessage(null)
+    triggerRefs.current[openTopic]?.focus()
+  }, [openTopic, measurement])
+  useBackToClose(openTopic !== null, dismissTopic)
+  useBackToClose(mobileSheetOpen, () => closeMobileSheet('escape'))
+
   useEffect(() => {
     if (openTopic === null) {
       return
@@ -134,11 +149,7 @@ export function ComplexFilterToolbar({
         return
       }
       event.preventDefault()
-      const trigger = triggerRefs.current[openTopic]
-      measurement.reason('escape')
-      setOpenTopic(null)
-      setErrorMessage(null)
-      trigger?.focus()
+      dismissTopic()
     }
 
     document.addEventListener('pointerdown', closeFromOutside, true)
@@ -147,7 +158,7 @@ export function ComplexFilterToolbar({
       document.removeEventListener('pointerdown', closeFromOutside, true)
       document.removeEventListener('keydown', closeFromEscape)
     }
-  }, [openTopic, measurement])
+  }, [openTopic, measurement, dismissTopic])
 
   useEffect(() => {
     if (!mobileSheetOpen) {
@@ -347,7 +358,7 @@ export function ComplexFilterToolbar({
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
       return
     }
-    const visibleTopics = DESKTOP_PRIMARY_TOPICS.filter(([topic]) => {
+    const visibleTopics = PRIMARY_TOPICS.filter(([topic]) => {
       const trigger = triggerRefs.current[topic]
       return trigger && window.getComputedStyle(trigger).display !== 'none'
     })
@@ -384,7 +395,7 @@ export function ComplexFilterToolbar({
     setMobileSheetOpen(true)
   }
 
-  function closeMobileSheet(reason: 'close_button' | 'outside' = 'close_button') {
+  function closeMobileSheet(reason: 'close_button' | 'outside' | 'escape' = 'close_button') {
     measurement.reason(reason)
     const opener = mobileTriggerRef.current
     setMobileSheetOpen(false)
@@ -491,7 +502,8 @@ export function ComplexFilterToolbar({
           if (node === null) delete triggerRefs.current.recruiting
           else triggerRefs.current.recruiting = node
         }}
-        className={`${mobile ? styles.mobileTrigger : styles.trigger} ${styles.recruitingToggle}`}
+        className={mobile ? styles.mobileTrigger : styles.trigger}
+        data-topic="recruiting"
         type="button"
         aria-label="모집중"
         role="switch"
@@ -531,8 +543,8 @@ export function ComplexFilterToolbar({
           <div className={styles.scrollArea}>
           <div className={styles.scroller}>
             <div className={styles.primaryFilters}>
-              {DESKTOP_PRIMARY_TOPICS.map(([topic, label]) => {
-                if (topic === 'recruiting') return null
+              {PRIMARY_TOPICS.map(([topic, label]) => {
+                if (topic === 'recruiting') return recruitingSwitch(false)
                 const expanded = topic === openTopic
                 const summary = topic === 'all' ? null : topicSummary(
                   filters,
@@ -582,12 +594,7 @@ export function ComplexFilterToolbar({
                       {topic === 'all' && appliedFilterCount > 0 && (
                         <span className={styles.filterCount} aria-hidden="true">{appliedFilterCount}</span>
                       )}
-                      <span
-                        className={`${styles.chevron}${
-                          expanded ? ` ${styles.chevronExpanded}` : ''
-                        }`}
-                        aria-hidden="true"
-                      />
+                      {topic !== 'all' && <Icon name="down" size={16} className={styles.chevron} />}
                     </button>
                     {summary !== null && (
                       <span className={styles.visuallyHidden} id={summaryId}>
@@ -600,11 +607,11 @@ export function ComplexFilterToolbar({
             </div>
           </div>
           </div>
-          <div className={styles.recruitingRow}>{recruitingSwitch(false)}</div>
         </div>
 
         {openTopic !== null && openLabel !== null && headingId !== undefined && (
           <section
+            ref={leaveAsPopover}
             className={styles.popover}
             id={`complex-${openTopic}-filter-popover`}
             aria-labelledby={headingId}
@@ -624,18 +631,18 @@ export function ComplexFilterToolbar({
               onChange={changeFilter}
             >
               <header className={styles.popoverHeader}>
-                <IconButton
+                <h2 className={styles.popoverHeading} id={headingId}>
+                  {openTopic === 'all' ? '필터' : openLabel}
+                </h2>
+                <button
                   ref={desktopResetRef}
                   className={styles.reset}
                   type="button"
-                  label={`${openLabel} 필터 초기화`}
+                  aria-label={`${openLabel} 필터 초기화`}
                   onClick={resetDesktopFilters}
                 >
-                  <ResetFiltersIcon />
-                </IconButton>
-                <h2 className={styles.popoverHeading} id={headingId}>
-                  {openLabel} 필터
-                </h2>
+                  초기화
+                </button>
                 <IconButton
                   className={styles.close}
                   type="button"
@@ -650,7 +657,7 @@ export function ComplexFilterToolbar({
                   <Icon name="close" />
                 </IconButton>
               </header>
-              <div className={styles.fields}>
+              <div className={styles.fields} data-single-topic={openTopic !== 'all' || undefined}>
                 {openTopic === 'all'
                   ? <AllFilterFields filters={desktopInitialFilters} regionRepository={regionRepository}
                     onRegionReset={resetRegionDescendants}
@@ -672,8 +679,8 @@ export function ComplexFilterToolbar({
         aria-label="모바일 단지 검색 필터"
       >
         <div className={styles.mobileScroller}>
-        {MOBILE_PRIMARY_TOPICS.map(([topic, label]) => {
-          if (topic === 'recruiting') return null
+        {PRIMARY_TOPICS.map(([topic, label]) => {
+          if (topic === 'recruiting') return recruitingSwitch(true)
           const summary = topic === 'all' ? null : topicSummary(filters, topic, resolvedRegionName)
           return (
             <button
@@ -691,6 +698,7 @@ export function ComplexFilterToolbar({
             >
               {topic === 'all' && <AllFiltersIcon />}
               <span>{summary ?? label}</span>
+              {topic !== 'all' && <Icon name="down" size={16} className={styles.chevron} />}
               {topic === 'all' && appliedFilterCount > 0 && (
                 <span className={styles.filterCount} aria-hidden="true">{appliedFilterCount}</span>
               )}
@@ -698,11 +706,11 @@ export function ComplexFilterToolbar({
           )
         })}
         </div>
-        <div className={styles.recruitingRow}>{recruitingSwitch(true)}</div>
       </div>
 
       {mobileSheetOpen && createPortal(
         <div
+          ref={leaveAsModalSheet}
           className={styles.mobileBackdrop}
           onPointerDown={(event) => {
             if (event.target === event.currentTarget) {
@@ -722,21 +730,22 @@ export function ComplexFilterToolbar({
               key={`mobile-${mobileFormRevision}-${searchFiltersSignature(mobileDraftFilters)}`}
               ref={mobileFormRef}
               className={styles.mobileForm}
+              data-topic={mobileInitialTopic}
               aria-label="단지 필터 조건"
               onSubmit={event => event.preventDefault()}
               onChange={changeFilter}
             >
               <header className={styles.mobileSheetHeader}>
-                <IconButton size="lg"
+                <h2 id="mobile-complex-filter-heading">{mobileInitialTopic === 'all' ? '필터' : desktopTopicLabel(mobileInitialTopic)}</h2>
+                <button
                   ref={mobileResetRef}
-                  className={styles.mobileReset}
+                  className={styles.reset}
                   type="button"
-                  label={`${desktopTopicLabel(mobileInitialTopic)} 필터 초기화`}
+                  aria-label={`${desktopTopicLabel(mobileInitialTopic)} 필터 초기화`}
                   onClick={resetMobileSheet}
                 >
-                  <ResetFiltersIcon />
-                </IconButton>
-                <h2 id="mobile-complex-filter-heading">{desktopTopicLabel(mobileInitialTopic)} 필터</h2>
+                  초기화
+                </button>
                 <IconButton size="lg"
                   ref={mobileCloseRef}
                   className={styles.mobileClose}
@@ -751,6 +760,7 @@ export function ComplexFilterToolbar({
               <div
                 ref={mobileSheetBodyRef}
                 className={styles.mobileSheetBody}
+                data-single-topic={mobileInitialTopic !== 'all' || undefined}
               >
                 {(mobileInitialTopic === 'all'
                   ? ALL_FILTER_TOPICS
@@ -760,9 +770,7 @@ export function ComplexFilterToolbar({
                     className={styles.mobileTopic}
                     data-mobile-topic={topic}
                   >
-                    {(topic === 'region' || topic === 'price') && (
-                      <h3>{label}</h3>
-                    )}
+                    {mobileInitialTopic === 'all' && topic === 'region' && <h3>{label}</h3>}
                     <ComplexFilterFields
                       filters={mobileDraftFilters}
                       regionRepository={regionRepository}
@@ -778,7 +786,9 @@ export function ComplexFilterToolbar({
                   </p>
                 )}
               </div>
-
+              <footer className={styles.mobileActions}>
+                <Button size="lg" onClick={() => closeMobileSheet()}>{resultCountLabel ? `지도에서 단지 ${resultCountLabel} 보기` : '지도에서 보기'}</Button>
+              </footer>
             </form>
           </section>
         </div>,
@@ -786,10 +796,6 @@ export function ComplexFilterToolbar({
       )}
     </section>
   )
-}
-
-function ResetFiltersIcon() {
-  return <Icon name="reset" />
 }
 
 function AllFiltersIcon() {

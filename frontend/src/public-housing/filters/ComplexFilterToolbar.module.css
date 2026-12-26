@@ -18,12 +18,11 @@
 }
 
 .desktopFilters .scroller,
-.desktopFilters .recruitingToggle,
 .desktopFilters .popover {
   pointer-events: auto;
 }
 
-/* 실제 버튼 너비만큼 묶어 오른쪽에 정렬하고, 버튼 사이 간격은 유지한다. */
+/* 검색 패널 바로 옆에서 시작해 모집 상태부터 읽힌다. */
 .toolbar {
   position: relative;
   display: flex;
@@ -31,10 +30,8 @@
   align-items: stretch;
   width: max-content;
   max-width: 100%;
-  margin-inline-start: auto;
   margin-top: 1px;
   padding: 0;
-  gap: 8px;
 }
 
 .scroller {
@@ -63,50 +60,48 @@
   position: relative;
   display: inline-flex;
   width: auto;
-  height: 40px;
+  height: 44px;
   box-sizing: border-box;
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
   padding: 0 var(--ds-space-4);
-  border: 1px solid #e1e3e7;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: var(--ds-color-surface);
-  box-shadow: 0 2px 6px rgb(32 33 36 / 8%);
+  box-shadow: var(--explorer-shadow);
   color: var(--ds-color-text);
-  font-size: var(--ds-text-body);
-  font-weight: 700;
+  font-size: var(--ds-text-control-lg);
+  font-weight: 600;
   white-space: nowrap;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
 
 .trigger:hover {
-  border-color: var(--ds-color-action);
-  background: var(--ds-color-action-soft);
+  border-color: var(--ds-color-control-border);
+}
+
+.trigger:active,
+.mobileTrigger:active {
+  background: var(--ds-color-selected);
 }
 
 .trigger:focus-visible {
-  border-color: var(--focus);
   outline: 3px solid var(--ds-color-action);
   outline-offset: 1px;
 }
 
-.trigger[data-active='true'],
-.trigger[aria-expanded='true'] {
-  border-color: var(--ds-color-brand);
-  background: var(--ds-color-action-selected);
-  color: var(--ds-color-text);
-}
-
-.detailTrigger {
-  position: relative;
-  width: 40px;
-  justify-content: center;
-  padding: 0;
+/* 적용한 조건은 색을 채우지 않고 검은 테두리와 굵은 글자로 표시한다. */
+.trigger:is([data-active='true'], [aria-expanded='true'], [aria-checked='true']),
+.mobileTrigger:is([data-active='true'], [aria-expanded='true'], [aria-checked='true']) {
+  border-color: var(--ds-color-text);
+  box-shadow: inset 0 0 0 0.75px var(--ds-color-text), var(--explorer-shadow);
+  font-weight: 700;
 }
 
 .detailIcon {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   flex: 0 0 auto;
   stroke: currentcolor;
   stroke-width: 1.8;
@@ -126,8 +121,8 @@
   padding: 0 5px;
   border: 2px solid var(--ds-color-surface);
   border-radius: 999px;
-  background: var(--ds-color-brand);
-  color: var(--ds-color-on-brand);
+  background: var(--ds-color-text);
+  color: #ffffff;
   font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -153,18 +148,12 @@
 }
 
 .chevron {
-  width: 7px;
-  height: 7px;
   flex: 0 0 auto;
-  margin-top: -4px;
-  border-right: 2px solid currentcolor;
-  border-bottom: 2px solid currentcolor;
-  transform: rotate(45deg);
+  transition: transform 180ms ease;
 }
 
-.chevronExpanded {
-  margin-top: 4px;
-  transform: rotate(225deg);
+[aria-expanded='true'] > .chevron {
+  transform: rotate(180deg);
 }
 
 .popover {
@@ -181,6 +170,12 @@
   border-radius: 12px;
   background: var(--ds-color-surface);
   box-shadow: 0 10px 28px rgb(32 33 36 / 16%);
+  transform-origin: 24px 0;
+  animation: popover-open 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes popover-open {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
 }
 
 .form {
@@ -199,17 +194,21 @@
 }
 
 .popover[data-topic='price'] .form {
-  max-height: 540px;
+  max-height: 600px;
+}
+
+/* 서울 25개 구가 한눈에 들어오는 높이. */
+.popover[data-topic='region'] .form {
+  max-height: 740px;
 }
 
 .popoverHeader,
 .mobileSheetHeader {
   display: grid;
   min-width: 0;
-  min-height: 64px;
-  padding: 8px 20px;
-  border-bottom: 1px solid var(--ds-color-divider);
-  grid-template-columns: var(--ds-icon-control-md) minmax(0, 1fr) var(--ds-icon-control-md);
+  min-height: 60px;
+  padding: 8px 10px 0 20px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
 }
@@ -226,7 +225,6 @@
   font-size: var(--ds-text-title);
   font-weight: 700;
   line-height: 1.4;
-  text-align: center;
   word-break: keep-all;
 }
 
@@ -235,6 +233,14 @@
   padding: 20px;
   overflow-y: auto;
   grid-area: fields;
+}
+
+/* 아래로 더 있을 때만 아래 가장자리에 그림자가 보인다. 끝까지 내리면 흰 바탕이 덮어 사라진다. */
+.fields,
+.mobileSheetBody {
+  background:
+    linear-gradient(var(--ds-color-surface), var(--ds-color-surface)) bottom / 100% 24px no-repeat local,
+    linear-gradient(to top, rgb(32 33 36 / 14%), transparent) bottom / 100% 16px no-repeat scroll;
 }
 
 .detailFields {
@@ -277,17 +283,25 @@
   font-weight: 700;
 }
 
+/* 창 제목이 이미 같은 이름이면 안쪽 제목은 낭독기에만 남긴다. */
+[data-single-topic] .choiceGroup legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .choices {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .choice {
   position: relative;
   display: flex;
   min-width: 0;
-  width: 100%;
   cursor: pointer;
 }
 
@@ -298,71 +312,37 @@
   opacity: 0;
 }
 
+/* 고르는 칩은 모두 같은 모양이다. 고르면 검은 테두리와 굵은 글자로 바뀐다. */
 .choice > span {
   display: inline-flex;
-  width: 100%;
   min-width: 0;
   min-height: 40px;
   align-items: center;
   justify-content: center;
-  padding: 8px 6px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: var(--ds-color-control-hover);
-  color: var(--ds-color-muted);
-  font-size: var(--ds-text-caption);
-  font-weight: 500;
-  line-height: 1.45;
-  text-align: center;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-
-
-/*
- * 선택지 두 가지 모양(체크 표시 없음).
- * grid(임대유형): 회색 칸, 고르면 흰 바탕·먹색 테두리·굵은 글자.
- * pill(그 외): 흰 알약, 고르면 먹색 2px 테두리·굵은 글자.
- */
-.choices[data-appearance='pill'] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.choices[data-appearance='pill'] .choice {
-  width: auto;
-}
-
-.choices[data-appearance='pill'] .choice > span {
-  min-height: 32px;
-  padding: 4px 12px;
-  font-size: var(--ds-text-caption);
-  border-color: var(--ds-color-table-line);
+  padding: 4px 16px;
+  border: 1px solid var(--ds-color-border-base);
   border-radius: 999px;
   background: var(--ds-color-surface);
   color: var(--ds-color-text);
+  font-size: var(--ds-text-body);
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: nowrap;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .choice:hover > span {
-  background: color-mix(in srgb, var(--ds-color-control-hover) 70%, var(--ds-color-divider));
+  border-color: var(--ds-color-control-border);
 }
 
-.choices[data-appearance='pill'] .choice:hover > span {
-  border-color: var(--ds-color-muted);
-  background: var(--ds-color-surface);
+.choice:active > span {
+  background: var(--ds-color-selected);
 }
 
 .choice input:checked + span {
   border-color: var(--ds-color-text);
-  background: var(--ds-color-surface);
   box-shadow: inset 0 0 0 0.5px var(--ds-color-text);
-  color: var(--ds-color-text);
   font-weight: 700;
-}
-
-.choices[data-appearance='pill'] .choice input:checked + span {
-  box-shadow: inset 0 0 0 1px var(--ds-color-text);
 }
 
 .choice input:focus-visible + span {
@@ -463,11 +443,27 @@
   background: var(--ds-color-surface);
 }
 
-.reset,
-.mobileReset {
-  --ds-icon-size: 20px;
-  --ds-color-text: var(--ds-color-label);
-  justify-self: start;
+.reset {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ds-color-label);
+  font: inherit;
+  font-size: var(--ds-text-body);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.reset:hover {
+  background: var(--ds-color-surface-subtle);
+  color: var(--ds-color-text);
+}
+
+.reset:focus-visible {
+  outline: 2px solid var(--ds-color-action);
 }
 
 .close,
@@ -509,7 +505,7 @@
   justify-content: flex-start;
   min-width: 0;
   flex: 1 1 auto;
-  gap: 4px;
+  gap: 6px;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-inline: contain;
@@ -520,35 +516,29 @@
   display: none;
 }
 
-.mobileTrigger,
-.mobileAllTrigger {
+/* 지도를 덜 가리게 PC보다 작게 두고, 누르는 자리는 위아래로 넓혀 44px을 지킨다. */
+.mobileTrigger {
+  position: relative;
   display: inline-flex;
-  min-width: 44px;
-  height: 34px;
+  height: 36px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  padding: 0 10px;
-  border: 1px solid #e1e3e7;
+  gap: 4px;
+  padding: 0 12px;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: var(--ds-color-surface);
-  box-shadow: 0 2px 6px rgb(32 33 36 / 8%);
+  box-shadow: var(--explorer-shadow);
   color: var(--ds-color-text);
-  font-size: var(--ds-text-caption);
+  font-size: var(--ds-text-body);
   font-weight: 600;
   white-space: nowrap;
 }
 
-.mobileTrigger {
-  position: relative;
-  gap: 4px;
-}
-
-.mobileTrigger::after {
-  /* Keep a 44px touch target around the compact chip. */
+.mobileTrigger::before {
   position: absolute;
   inset: -5px 0;
-  border-radius: inherit;
   content: '';
 }
 
@@ -562,17 +552,7 @@
   white-space: nowrap;
 }
 
-.mobileTrigger[data-active='true'],
-.mobileAllTrigger[data-active='true'],
-.mobileTrigger[aria-expanded='true'],
-.mobileAllTrigger[aria-expanded='true'] {
-  border-color: var(--ds-color-brand);
-  background: var(--ds-color-action-selected);
-  color: var(--ds-color-text);
-}
-
-.mobileTrigger:focus-visible,
-.mobileAllTrigger:focus-visible {
+.mobileTrigger:focus-visible {
   outline: 3px solid var(--ds-color-action);
   outline-offset: 1px;
 }
@@ -584,6 +564,11 @@
   font-family: var(--ds-font-family-ui);
   align-items: flex-end;
   background: rgb(20 27 34 / 48%);
+  animation: backdrop-open 260ms ease-out;
+}
+
+@keyframes backdrop-open {
+  from { background-color: transparent; }
 }
 
 .mobileSheet {
@@ -593,25 +578,42 @@
   border-radius: 20px 20px 0 0;
   background: var(--ds-color-surface);
   box-shadow: 0 -12px 36px rgb(18 37 47 / 24%);
+  animation: sheet-open 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes sheet-open {
+  from { transform: translateY(100%); }
 }
 
 .mobileForm {
   display: grid;
   max-height: min(86dvh, 720px);
   overflow: clip;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+/* 시·도를 고르면 시·군·구가 늘거나 준다. 창 높이가 튀지 않게 처음부터 같은 높이로 둔다. */
+.mobileForm[data-topic="region"] {
+  height: min(86dvh, 720px);
 }
 
 .mobileSheetHeader {
-  grid-template-columns: var(--ds-icon-control-lg) minmax(0, 1fr) var(--ds-icon-control-lg);
+  min-height: 64px;
 }
 
 .mobileSheetBody {
   min-height: 0;
-  padding: 0 20px max(20px, env(safe-area-inset-bottom, 0px));
+  padding: 0 20px 20px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+}
+
+/* 고른 조건은 바로 적용되므로 이 단추는 결과 수를 알리고 창을 닫는다. */
+.mobileActions {
+  display: grid;
+  padding: 12px 20px max(16px, env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--ds-color-divider);
 }
 
 .mobileTopic {
@@ -701,52 +703,32 @@
   width: 100%;
 }
 
-.recruitingRow {
-  display: flex;
-  flex: none;
-  justify-content: flex-end;
-  padding: 0 5px;
-  pointer-events: none;
-}
-
-.mobileToolbar .recruitingRow {
-  padding-top: 3px;
-  padding-right: 4px;
-}
-
-/* 지도 확대·축소와 같은 크기의 네모 버튼으로 모집중 상태를 표시한다. */
-.trigger.recruitingToggle,
-.mobileTrigger.recruitingToggle {
-  width: var(--ds-icon-control-lg);
-  height: var(--ds-icon-control-lg);
-  max-width: none;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4px;
-  padding: 0;
-  border-radius: var(--ds-radius-icon-control);
-  font-size: var(--ds-text-caption);
-  font-weight: var(--ds-weight-strong);
-  pointer-events: auto;
-}
-
-.recruitingToggle[aria-checked='true'] {
-  border-color: var(--ds-color-brand);
-  background: var(--ds-color-action-selected);
-}
-
 @media (forced-colors: active) {
-  .recruitingToggle[aria-checked='true'] {
+  [aria-checked='true']:is(.trigger, .mobileTrigger) {
     background: Highlight;
     color: HighlightText;
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .trigger,
+  .choice > span,
+  .chevron {
+    transition: none;
+  }
+
+  .popover,
+  .mobileBackdrop,
+  .mobileSheet {
+    animation: none;
+  }
+}
+
 /* 데스크톱의 좁은 지도에서는 주요 필터를 전체 패널에서 제공한다. 모바일은 칩을 스크롤한다. */
-@container complex-filters (max-width: 740px) {
+@container complex-filters (max-width: 700px) {
   .trigger[data-topic='exclusiveArea'] { display: none; }
 }
-@container complex-filters (max-width: 600px) {
+@container complex-filters (max-width: 570px) {
   .trigger[data-topic='price'] { display: none; }
 }
 @container complex-filters (max-width: 470px) {

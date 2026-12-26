@@ -2,18 +2,20 @@ import type { PublicHousingRegionRepository } from '../../housing/publicHousingR
 import type { ComplexSearchFilters } from '../../housing/publicHousingRepository.ts'
 import { formatHousingMoney } from '../../housing/housingMoney.ts'
 import { DualRangeFilter, type DualRangeFilterPreset } from './DualRangeFilter.tsx'
+import type { ReactNode } from 'react'
 import { AGENCY_OPTIONS, RECRUITMENT_TYPE_OPTIONS, RENTAL_TYPE_OPTIONS } from '../../housing/searchFilterOptions.ts'
 import { ALL_FILTER_TOPICS, DETAIL_FILTER_TOPICS, type FilterTopic } from './complexFilterTopics.ts'
 import { AREA_SLIDER_MAXIMUM, formatArea, formatAreaTick, formatDepositTick, formatMonthlyRentTick } from './complexFilterPresentation.ts'
 import { RegionFilterFields } from './RegionFilterFields.tsx'
+import { RentalTypeGuide } from './RentalTypeGuide.tsx'
 import styles from './ComplexFilterToolbar.module.css'
 
 const DEPOSIT_PRESETS = [
-  { label: '1억 이하', minimum: null, maximum: 100_000_000 },
-  { label: '1~2억', minimum: 100_000_000, maximum: 200_000_000 },
-  { label: '2~3억', minimum: 200_000_000, maximum: 300_000_000 },
-  { label: '3~5억', minimum: 300_000_000, maximum: 490_000_000 },
-  { label: '5억 이상', minimum: 500_000_000, maximum: null },
+  { label: '3천만원 이하', minimum: null, maximum: 30_000_000 },
+  { label: '3~5천만원', minimum: 30_000_000, maximum: 50_000_000 },
+  { label: '5천만~1억', minimum: 50_000_000, maximum: 100_000_000 },
+  { label: '1~3억', minimum: 100_000_000, maximum: 300_000_000 },
+  { label: '3억 이상', minimum: 300_000_000, maximum: null },
 ] as const satisfies readonly DualRangeFilterPreset[]
 
 const MONTHLY_RENT_PRESETS = [
@@ -67,7 +69,7 @@ export function AllFilterFields({ filters, regionRepository, onRangeChange, onRe
     <div className={styles.detailFields}>
       {ALL_FILTER_TOPICS.map(([topic, label]) => (
         <section className={styles.detailTopic} key={topic}>
-          {(topic === 'region' || topic === 'price') && <h3>{label}</h3>}
+          {topic === 'region' && <h3>{label}</h3>}
           <ComplexFilterFields filters={filters} regionRepository={regionRepository} topic={topic}
             onRegionReset={onRegionReset}
             onRangeChange={(values) => onRangeChange(topic, values)} />
@@ -108,16 +110,16 @@ export function ComplexFilterFields({
         />
       )
     case 'rentalType':
-      return <ChoiceGroup label="임대유형" name="rentalTypes" values={filters.rentalTypes} options={RENTAL_TYPE_OPTIONS} appearance="grid" />
+      return <ChoiceGroup label="임대유형" name="rentalTypes" values={filters.rentalTypes} options={RENTAL_TYPE_OPTIONS} footer={<RentalTypeGuide />} />
     case 'agency':
-      return <ChoiceGroup label="공급기관" name="agencyCodes" values={filters.agencyCodes} options={AGENCY_OPTIONS} appearance="grid" />
+      return <ChoiceGroup label="공급기관" name="agencyCodes" values={filters.agencyCodes} options={AGENCY_OPTIONS} />
     case 'recruitmentType':
       return <ChoiceGroup label="모집유형" name="recruitmentTypes" values={filters.recruitmentTypes} options={RECRUITMENT_TYPE_OPTIONS} />
     case 'price':
       return (
         <div className={styles.rangeStack}>
           <DualRangeFilter
-            legend="임대보증금"
+            legend="보증금"
             maximumName="maxDeposit"
             minimumName="minDeposit"
             minimum={0}
@@ -135,7 +137,7 @@ export function ComplexFilterFields({
             preserveInitialValuesUntilChange
           />
           <DualRangeFilter
-            legend="월 임대료"
+            legend="월세"
             maximumName="maxMonthlyRent"
             minimumName="minMonthlyRent"
             minimum={0}
@@ -185,20 +187,19 @@ function ChoiceGroup({
   name,
   options,
   values = [],
-  appearance = 'pill',
+  footer,
 }: {
   readonly label: string
   readonly name: string
+  readonly footer?: ReactNode
   readonly options: readonly (readonly [string, string])[]
   readonly values?: readonly string[]
-  /** grid: 임대유형처럼 칸을 맞춘 회색 칸, pill: 나머지 선택지는 알약 칩 */
-  readonly appearance?: 'grid' | 'pill'
 }) {
   const selected = new Set(values)
   return (
     <fieldset className={styles.choiceGroup}>
       <legend>{label}</legend>
-      <div className={styles.choices} data-appearance={appearance}>
+      <div className={styles.choices}>
         {options.map(([value, optionLabel]) => (
           <label key={value} className={styles.choice}>
             <input
@@ -211,6 +212,7 @@ function ChoiceGroup({
           </label>
         ))}
       </div>
+      {footer}
     </fieldset>
   )
 }
