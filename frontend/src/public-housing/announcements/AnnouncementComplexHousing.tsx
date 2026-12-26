@@ -11,13 +11,14 @@ import { MISSING_DATA_LABEL } from '../../housing/missingData'
 import { districtOfAddress, shortRegionName } from '../../housing/regionLabel'
 import { hasMonthlyRent } from '../../housing/rentalTypeLabel'
 import { Button } from '../../design-system/components/Button'
-import { ExpandPanel } from '../../design-system/components/ExpandPanel'
 import { Icon } from '../../design-system/components/Icon'
 import type { HousingAnnouncementDetailSupplyRow } from './HousingAnnouncementDetailPanel.tsx'
-import { anyCaseQualifies, codeNameMeaning, conditionClauses, incomeRatioBasis, incomeSuffix, splitPeople, summarizeCondition, tableNameOf, type ConditionClause } from './applicationCondition'
+import { incomeSuffix } from './applicationCondition'
+import { applicantsFor, type EligibilityGuide } from './eligibilityGuide'
+import { CodeNames, EligibilitySection } from './EligibilitySection'
 import { complexRecruitmentCount, recruitmentCount, recruitsOnlyWaitlist, type RecruitmentCount } from './recruitmentCount'
 import { supplyCountLabel } from './supplyCountLabel'
-import { EVERY_TARGET, hasUnknownTarget, hasUnreadTargets, isCodeName, sharedCondition, targetEligibility, type TargetEligibility } from './supplyEligibility'
+import { EVERY_TARGET, hasUnknownTarget, hasUnreadTargets, isCodeName, sharedCondition, targetEligibility, targetsNamed } from './supplyEligibility'
 import styles from './AnnouncementComplexHousing.module.css'
 
 interface AnnouncementComplexHousingProps {
@@ -40,15 +41,18 @@ interface AnnouncementComplexHousingProps {
   readonly onShowAll: () => void
   /** 순위마다 접수일이 다른 공고 */
   readonly ranked?: boolean
-  /** 공고문을 바로 여는 버튼. 열 파일이 없으면 두지 않는다. */
-  readonly onOpenDocument?: () => void
+  /** 공고의 신청자격 안내. 정리한 자격이 없으면 null, 받는 중이거나 받지 못했으면 undefined */
+  readonly guide?: EligibilityGuide | null
+  readonly guideFailed?: boolean
+  /** 공고문을 바로 여는 버튼. 자격이 적힌 쪽을 알면 그 쪽을 연다. 열 파일이 없으면 두지 않는다. */
+  readonly onOpenDocument?: (page?: number) => void
   readonly onComplexHover?: (complexId: string | null) => void
   readonly onOpenComplex?: (complexId: string) => void
 }
 
 /** 단지마다 주택형 금액을 바로 보이고, 신청 대상을 고르면 모든 단지의 금액을 그 대상 기준으로 바꾼다. */
 export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOnly = false, supplyConfirmed = true, linkedComplexCount,
-  target, onTargetChange, district: districtChoice, onDistrictChange, showsAll, onShowAll, ranked = false, onOpenDocument, onComplexHover, onOpenComplex }: AnnouncementComplexHousingProps) {
+  target, onTargetChange, district: districtChoice, onDistrictChange, showsAll, onShowAll, ranked = false, guide, guideFailed = false, onOpenDocument, onComplexHover, onOpenComplex }: AnnouncementComplexHousingProps) {
   // 단지 대부분의 신청 대상을 읽지 못했으면, 읽은 몇 곳의 대상이 공고 전체의 대상처럼 보이지 않게 고르기를 두지 않는다.
   const targetsUnread = hasUnreadTargets(groups)
   const targetNames = targetsUnread ? [] : distinctTargetNames(groups)
@@ -92,9 +96,9 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
   const showsRent = hasMonthlyRent(rentalTypeLabel)
   const commonCondition = sharedCondition(groups)
   // 고른 대상이 없으면, 대상을 나누지 않거나 모두에게 자격이 같은 공고에서만 자격을 보인다.
+  const eligibilityName = commonCondition === null ? chosen : null
   const eligibility = targetsUnread && commonCondition === null ? 'unread'
-    : commonCondition !== null || targetNames.length <= 1 ? targetEligibility(groups, null)
-      : chosen !== null ? targetEligibility(groups, chosen) : null
+    : eligibilityName !== null || commonCondition !== null || targetNames.length <= 1 ? targetEligibility(groups, eligibilityName) : null
   const lowestOnly = cards.some(({ rows }) => rows.some(({ targets }) => variesByTarget(targets)))
   const countsWaitlist = showsCount && cards.some(({ rows }) => rows.some(({ row }) => waitlistOnly || recruitsOnlyWaitlist([row])))
   const mixesTargets = cards.some(({ rows }) => rows.some(({ row, targets }) => row.sharedRecruitment || recruitmentCount(row, targets)?.shared))
@@ -130,11 +134,11 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
     <section className={tableStyles.section}>
         <h3>단지·주택형</h3>
         <div className={styles.targets}>
-          {targetNames.length > 1
-            ? <TargetChips names={targetNames} chosen={chosen} onChoose={onTargetChange} />
-            : typeof eligibility === 'object' && <h4>{[onlyTarget, '신청 자격'].filter(Boolean).join(' ')}</h4>}
+          {targetNames.length > 1 && <TargetChips names={targetNames} chosen={chosen} onChoose={onTargetChange} />}
           {eligibility !== null
-            ? <Eligibility name={chosen ?? onlyTarget} eligibility={eligibility} rentalTypeLabel={rentalTypeLabel} ranked={ranked} onOpenDocument={onOpenDocument} />
+            ? <EligibilitySection key={chosen} name={chosen ?? onlyTarget} headed={targetNames.length <= 1} eligibility={eligibility}
+              guide={guide} guideFailed={guideFailed} applicants={guide ? applicantsFor(guide, targetsNamed(groups, targetsUnread && commonCondition === null ? EVERY_TARGET : eligibilityName)) : null}
+              rentalTypeLabel={rentalTypeLabel} ranked={ranked} onOpenDocument={onOpenDocument} />
             : <CodeNames groups={groups} names={targetNames.filter(isCodeName)} />}
           {targetNames.length > 1 && <p className={styles.picked} aria-live="polite">{[chosen !== null && picked.length > 1 && (uncertainCount > 0
             ? `단지 ${recruitingCount}곳에서 모집해요. ${uncertainCount}곳은 공고문에서 확인해 주세요.`
@@ -205,24 +209,6 @@ function TargetChips({ names, chosen, onChoose }: {
       ))}
     </div>
   </>
-}
-
-/** 공고문은 같은 사람도 소득에 따라 가군이나 나군에 넣는다. 어느 군인지 여기서 단정하지 않는다. */
-const CHECK_CODE_NAME = '어느 군에 해당하는지는 공고문에서 확인해 주세요.'
-
-/** '가군', '나군'이 누구인지. 대상을 고르기 전에 뜻부터 알 수 있게 한다. */
-function CodeNames({ groups, names }: { groups: readonly HousingAnnouncementSupplyComplexGroup[], names: readonly string[] }) {
-  if (names.length === 0) return null
-  const known = names.flatMap((name) => {
-    const eligibility = targetEligibility(groups, name)
-    return typeof eligibility === 'string' ? [] : [{ name, meaning: codeNameMeaning(eligibility.condition) }]
-  })
-  return <div className={styles.eligibility}>
-    {known.length > 0 && <dl className={styles.codeNames}>
-      {known.map(({ name, meaning }) => <div key={name}><dt>{name}</dt><dd>{meaning}</dd></div>)}
-    </dl>}
-    <p className={styles.criteria}>{CHECK_CODE_NAME}</p>
-  </div>
 }
 
 function ComplexCard({ group, rows, uncertain, count, chosen, waitlistOnly, showsCount, showsRent, onOpenComplex, onHover }: {
@@ -339,89 +325,6 @@ function HousingTypeDetail({ complexName, row, chosen, waitlistOnly, showsRent }
       }))} />}
     </article>
   )
-}
-
-/** 먼저 보이는 경우의 수. 하나만 넘치면 줄이지 않고 다 보인다. */
-const SUMMARY_CASES = 3
-
-/** 누가 신청하는지와 함께 보는 기준의 이름만 먼저 보인다. 금액과 비율은 펼치면 보이고, 내 자격은 위의 내 조건 비교가 판단한다. */
-function Eligibility({ name, eligibility, rentalTypeLabel, ranked, onOpenDocument }: {
-  name: string | null
-  eligibility: TargetEligibility
-  rentalTypeLabel: string
-  ranked: boolean
-  onOpenDocument?: () => void
-}) {
-  const [open, setOpen] = useState(false)
-  const contentId = useId()
-  const documentButton = (subject: string) => onOpenDocument && <Button size="sm" variant="secondary" className={styles.document} onClick={onOpenDocument}>
-    공고문에서 {subject} 확인하기
-  </Button>
-  if (typeof eligibility === 'string') return <div className={styles.eligibility}>
-    <p className={styles.criteria}>{eligibility === 'varied' ? '신청 자격이 주택형마다 다를 수 있어요.' : '신청 자격을 아직 정리하지 못했어요.'}{!onOpenDocument && ' 공고문에서 확인해 주세요.'}</p>
-    {documentButton(ranked ? '자격과 순위' : '자격')}
-  </div>
-  const { condition } = eligibility
-  const clauses = conditionClauses(condition)
-  const ratioBasis = incomeRatioBasis(condition, rentalTypeLabel)
-  const title = [name, '신청 자격'].filter(Boolean).join(' ')
-  return <div className={styles.eligibility} role="group" aria-label={title}>
-    {name !== null && isCodeName(name)
-      ? <><p>{codeNameMeaning(condition)}</p><p className={styles.criteria}>{CHECK_CODE_NAME}</p></>
-      : <Summary condition={condition} />}
-    {/* 사람 한 줄이 자격의 전부면 펼쳐도 새로 볼 것이 없다. */}
-    {clauses.length === 1 && clauses[0]!.limits.length === 0 ? documentButton('자격과 순위') : <>
-      <button type="button" className={tableStyles.more} aria-expanded={open} aria-controls={contentId}
-        aria-label={`${title} ${open ? '접기' : '자세히 보기'}`} onClick={() => setOpen((value) => !value)}>
-        {open ? '접기' : '신청 자격 자세히 보기'}<Icon name="down" size={16} />
-      </button>
-      <ExpandPanel id={contentId} open={open}>
-        <ConditionList clauses={clauses} others={otherCases(name, clauses, tableNameOf(condition))} />
-        {ratioBasis !== null && <p className={tableStyles.note}>{ratioBasis} 1·2인 가구나 맞벌이는 소득 기준이 더 높을 수 있어요.</p>}
-        {documentButton('자격과 순위')}
-      </ExpandPanel>
-    </>}
-  </div>
-}
-
-function Summary({ condition }: { condition: string }) {
-  const { people, criteria, partialCriteria, waived } = summarizeCondition(condition)
-  const shown = people.length > SUMMARY_CASES + 1 ? people.slice(0, SUMMARY_CASES) : people
-  const partial = partialCriteria.length > 0 && `경우에 따라 ${partialCriteria.join(', ')} 기준도 있어요.`
-  const others = [
-    shown.length < people.length && '이 밖에 다른 경우도 있어요.',
-    criteria.length > 0 && `${criteria.join(', ')} ${partial ? '기준이 있고,' : '기준도 있어요.'}`,
-    partial,
-    waived.length > 0 && `${waived.join('·')} 기준은 없어요.`,
-    '빠진 조건이 있을 수 있어요.',
-  ].filter(Boolean)
-  return <>
-    {shown.length > 1 && anyCaseQualifies(conditionClauses(condition)) && <p className={styles.criteria}>아래 중 하나에 해당하면 돼요.</p>}
-    {shown.length === 1 ? <p>{shown[0]}</p> : <ul>{shown.map((person) => <li key={person}>{person}</li>)}</ul>}
-    <p className={styles.criteria}>{others.join(' ')}</p>
-  </>
-}
-
-/** 위에 적은 '일반 신청자 등'이 아래 경우들과 어떻게 이어지는지 */
-function otherCases(name: string | null, clauses: readonly ConditionClause[], tableName: string | null) {
-  if (tableName === null) return null
-  // 경우가 하나뿐이면 가군과 나군에 똑같이 적힌 공통 조건이다.
-  if (clauses.length === 1 && name !== null && isCodeName(name)) return `이 가운데 ${tableName}이 ${name}이에요.`
-  const listed = clauses.some(({ people }) => people.some((person) => person.includes(tableName.replace(/ 등$/, ''))))
-  return `이 밖에 ${listed ? '다른 경우' : tableName}도 있어요.`
-}
-
-function ConditionList({ clauses, others }: { clauses: readonly ConditionClause[], others: string | null }) {
-  return <div className={styles.clauses}>
-    {clauses.map((clause) => {
-      const { own, common } = splitPeople(clause)
-      return <p key={`${clause.people.join()}:${clause.limits.join()}`}>
-        <b>{own || common.join(', ')}</b>
-        {[own && common.join(', '), ...clause.limits].filter(Boolean).map((line) => <span key={line}>{line}</span>)}
-      </p>
-    })}
-    {others && <em>{others}</em>}
-  </div>
 }
 
 /**

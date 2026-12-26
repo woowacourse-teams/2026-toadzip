@@ -190,83 +190,6 @@ button.complexName:hover strong {
   color: var(--ds-color-label);
 }
 
-.eligibility {
-  margin-top: var(--ds-space-3);
-}
-
-.eligibility > p {
-  margin: 0;
-}
-
-.eligibility ul {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding-left: 1.1em;
-}
-
-.eligibility li::marker {
-  color: var(--ds-color-muted);
-}
-
-.eligibility .criteria {
-  color: var(--ds-color-label);
-}
-
-.eligibility ul + .criteria,
-.codeNames + .criteria {
-  margin-top: var(--ds-space-1);
-}
-
-/* '가군', '나군'을 이름과 뜻으로 나란히 적는다. */
-.codeNames {
-  display: grid;
-  gap: var(--ds-space-2);
-  margin: 0;
-}
-
-.codeNames > div {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--ds-space-3);
-}
-
-.codeNames dt {
-  font-weight: 700;
-}
-
-.codeNames dd {
-  margin: 0;
-}
-
-/* 누가 신청하는지를 먼저, 소득·자산 같은 기준은 그 아래 한 줄씩 둔다. */
-.clauses {
-  display: grid;
-  flex: 1 0 100%;
-  gap: var(--ds-space-2);
-  margin-top: var(--ds-space-1);
-}
-
-.clauses p {
-  display: grid;
-  margin: 0;
-  line-height: 1.55;
-}
-
-.clauses b {
-  color: var(--ds-color-text);
-  font-weight: 500;
-}
-
-.clauses em {
-  color: var(--ds-color-label);
-  font-style: normal;
-}
-
-.clauses span {
-  color: var(--ds-color-label);
-}
-
 .unconfirmed {
   margin-top: var(--ds-space-2);
 }
@@ -342,15 +265,6 @@ button.complexName:hover strong {
   color: var(--ds-color-label);
   font-size: var(--ds-text-caption);
   font-weight: 500;
-}
-
-.document {
-  margin-top: 10px;
-}
-
-/* 펼침 칸이 넘친 부분을 잘라 포커스 테두리를 안쪽에 그린다. */
-.eligibility .clauses ~ .document:focus-visible {
-  outline-offset: -2px;
 }
 
 .showAll {

@@ -8,17 +8,19 @@ export interface ConditionClause {
 }
 
 /** 처음에 보일 짧은 신청 자격. 원문의 조각은 사람이나 기준 이름 가운데 한쪽에는 반드시 남는다. */
-export interface ConditionSummary {
+export interface EligibilitySummary {
   /** 신청할 수 있는 경우마다 한 줄 */
   readonly people: readonly string[]
+  /** 경우 가운데 하나만 맞으면 되는지. 원문만으로 알 수 없으면 false */
+  readonly anyCase: boolean
   /** 모든 경우에 적힌 기준의 이름. 금액과 비율은 자세한 자격에만 적는다. */
   readonly criteria: readonly string[]
   /** 일부 경우에만 적힌 기준의 이름 */
   readonly partialCriteria: readonly string[]
   /** 모든 경우에 보지 않는 기준 */
   readonly waived: readonly string[]
-  /** 공고문의 금액 표가 이 대상에 붙인 이름. '가군 (생계·의료급여수급자 등)'의 괄호 안이다. */
-  readonly tableName: string | null
+  /** 요약이 다 적지 못했음을 알리는 끝 문장 */
+  readonly note: string
 }
 
 /** 소득이 있는지만 적은 조각. '소득 無', '소득(×)' */
@@ -78,8 +80,7 @@ export function incomeRatioBasis(condition: string, rentalTypeLabel: string) {
 
 /** 한 문단으로 온 신청 자격을 경우마다 나누고, 경우 안에서 사람과 기준을 가른다. 원문은 경우를 ' · '로, 그 안의 조각을 쉼표로 잇는다. */
 export function conditionClauses(condition: string): readonly ConditionClause[] {
-  const clauses = clauseTexts(condition)
-  return (tableNameOf(condition) === null ? clauses : clauses.slice(0, -1)).map(splitClause)
+  return clauseTexts(condition).map(splitClause)
 }
 
 function clauseTexts(condition: string) {
@@ -87,8 +88,8 @@ function clauseTexts(condition: string) {
   return withoutIncomeMark(condition)?.split(CLAUSE_BREAK) ?? []
 }
 
-/** 자격 문장 끝에 딸려 온 '일반 등'. 자격이 아니라 공고문의 금액 표가 '가군', '나군' 옆에 적은 이름이다. */
-export function tableNameOf(condition: string) {
+/** 가군·나군의 자격 문장 끝에 딸려 온 '일반 등'. 자격이 아니라 공고문의 금액 표가 그 이름 옆에 적은 말이다. */
+function tableNameOf(condition: string) {
   const clauses = clauseTexts(condition)
   const name = clauses.length > 1 ? /^([^,]+)\s등$/.exec(clauses.at(-1)!)?.[1] : undefined
   return name === undefined ? null : `${name === '일반' ? '일반 신청자' : plainWords(name)} 등`
@@ -98,7 +99,7 @@ export function tableNameOf(condition: string) {
  * 나눈 경우 가운데 하나만 맞으면 되는지. 원문은 모두에게 걸리는 공통 조건도 ' · '로 앞에 붙이므로, 나뉘었다는 것만으로는 알 수 없다.
  * 하나만 맞으면 되는 경우들은 무주택·미혼·소득 같은 기준을 저마다 되풀이해 적는다. 되풀이한 기준이 둘 이상일 때만 그렇다고 본다.
  */
-export function anyCaseQualifies(clauses: readonly ConditionClause[]) {
+function anyCaseQualifies(clauses: readonly ConditionClause[]) {
   if (clauses.length < 2) return false
   // '청약저축 가입'과 '본인 청약저축 가입'처럼 적은 말만 다른 기준도 되풀이한 것으로 본다.
   const criteria = clauses.map((clause) => new Set([...splitPeople(clause).common, ...clause.people.map(withoutCommonTerms).filter(Boolean), ...clause.limits.flatMap(limitNames)]))
@@ -111,26 +112,34 @@ export function splitPeople({ people }: ConditionClause) {
 }
 
 /** 누가 신청할 수 있는지와 함께 보는 기준의 이름만 남긴다. 사람을 가르지 못하는 무주택·거주지·성인은 기준 쪽으로 옮긴다. */
-export function summarizeCondition(condition: string): ConditionSummary {
-  const cases = conditionClauses(condition).map((clause) => ({
+export function summarizeCondition(condition: string): EligibilitySummary {
+  const clauses = conditionClauses(condition)
+  const cases = clauses.map((clause) => ({
     ...splitPeople(clause),
     limits: clause.limits.flatMap(limitNames),
     waived: clause.limits.flatMap((limit) => WAIVED.exec(limit)?.[1].split('·') ?? []),
   }))
   const described = cases.some(({ own }) => own)
-  const criteria = sortByPresence(sameHomelessName(cases.map(({ common, limits }) => described ? [...common, ...limits] : limits)))
+  // '일반공급 신혼부부 요건과 주거약자 요건을 모두 갖춘 자'는 앞 경우의 기준을 물려받는다. 기준이 없는 경우로 세지 않는다.
+  const stated = cases.filter(({ own }) => !/요건.*갖춘/.test(own))
+  const criteria = sortByPresence(sameHomelessName((stated.length > 0 ? stated : cases).map(({ common, limits }) => described ? [...common, ...limits] : limits)))
   return {
+    anyCase: anyCaseQualifies(clauses),
     people: [...new Set(cases.map(({ own, common }) => described ? own : common.join(', ')).filter(Boolean))],
     criteria: criteria.inEvery, partialCriteria: criteria.inSome,
     waived: sortByPresence(cases.map(({ waived }) => waived)).inEvery,
-    tableName: tableNameOf(condition),
+    note: '빠진 조건이 있을 수 있어요.',
   }
 }
 
-/** '가군'이 누구인지. 공고문의 금액 표가 적은 이름이 있으면 그 이름을, 없으면 맨 앞에 적힌 사람을 적는다. */
-export function codeNameMeaning(condition: string) {
-  const { people: [first, ...others], tableName } = summarizeCondition(condition)
-  return tableName ?? (first === undefined ? null : `${first}${others.length > 0 ? ' 등' : ''}`)
+/**
+ * '가군'이 누구인지. 공고문의 금액 표가 적은 이름이 있으면 그 이름을, 없으면 맨 앞에 적힌 사람을 적는다.
+ * '가군(생계·의료급여수급자 등)'처럼 이름에 이미 적혀 있으면 null
+ */
+export function codeNameMeaning(name: string, condition: string) {
+  if (name.includes('(')) return null
+  const { people: [first, ...others] } = summarizeCondition(condition)
+  return tableNameOf(condition) ?? (first === undefined ? null : `${first}${others.length > 0 ? ' 등' : ''}`)
 }
 
 function splitClause(clause: string): ConditionClause {
@@ -183,10 +192,10 @@ function withoutCommonTerms(person: string) {
   return [REGION, HOMELESS_HOUSEHOLD, HOMELESS_SELF, ADULT].reduce((rest, pattern) => rest.replace(pattern, ' '), person).replace(/\s+/g, ' ').trim()
 }
 
-const CRITERIA_ORDER = ['성인', '세대원 모두 무주택', '결혼해서 꾸릴 세대 모두 무주택', '본인 무주택', '무주택', '소득', '총자산', '자산', '자동차', '청약저축']
+const CRITERIA_ORDER = ['성인', '세대원 모두 무주택', '결혼해서 꾸릴 세대 모두 무주택', '본인 무주택', '무주택', '소득', '월소득', '총자산', '자산', '자동차', '청약저축', '청약통장', '거주지역']
 
 /** 경우마다 적힌 이름을 모든 경우에 있는 것과 일부에만 있는 것으로 나눈다. */
-function sortByPresence(cases: readonly (readonly string[])[]) {
+export function sortByPresence(cases: readonly (readonly string[])[]) {
   const names = [...new Set(cases.flat())].sort((left, right) => CRITERIA_ORDER.indexOf(left) - CRITERIA_ORDER.indexOf(right))
   const inEvery = names.filter((name) => cases.every((others) => others.includes(name)))
   return { inEvery, inSome: names.filter((name) => !inEvery.includes(name)) }

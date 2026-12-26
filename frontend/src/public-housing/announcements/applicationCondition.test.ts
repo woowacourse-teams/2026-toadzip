@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { anyCaseQualifies, codeNameMeaning, conditionClauses, incomeRatioBasis, incomeSuffix, splitPeople, summarizeCondition } from './applicationCondition.ts'
+import { codeNameMeaning, conditionClauses, incomeRatioBasis, incomeSuffix, splitPeople, summarizeCondition } from './applicationCondition.ts'
 
 const PERMANENT_RENTAL_GROUP = '생계급여 또는 의료급여 수급자인 무주택세대구성원 성년자 · 국가유공자 등으로 월평균소득 70%(1인 90%, 2인 80%) 이하, 자산요건 충족 · 일본군위안부 피해자인 무주택세대구성원 성년자 · 생계·의료급여수급자 등'
 
@@ -31,7 +31,7 @@ it('소득이 있는지로만 나뉜 대상은 이름 뒤에 붙일 말을 돌�
 })
 
 it('기준을 저마다 되풀이해 적은 경우들만 하나에 해당하면 된다고 본다', () => {
-  const qualifies = (condition: string) => anyCaseQualifies(conditionClauses(condition))
+  const qualifies = (condition: string) => summarizeCondition(condition).anyCase
   expect(qualifies('본인 무주택, 19~39세, 미혼, 청약저축 가입 · 본인 무주택, 소득 업무 종사 총 7년 이내, 미혼, 청약저축 가입')).toBe(true)
   // 적은 말이 조금 달라도 같은 기준을 되풀이한 것이다.
   expect(qualifies('무주택세대구성원, 혼인중, 자동차가액 4,542만원 이하, 청약저축 · 혼인 예정, 혼인세대 구성원 모두 무주택, 자동차 4,542만원 이하, 본인 청약저축 가입')).toBe(true)
@@ -52,10 +52,16 @@ it('어려운 말은 뜻이 같은 쉬운 말로 바꾼다', () => {
 it('요약은 경우마다 다른 사람만 줄로 남기고, 무주택과 나머지 기준은 모든 경우에 있는지로 나눠 이름만 모은다', () => {
   expect(summarizeCondition('무주택자, 19~39세, 미혼, 소득 100% 이하, 총자산 25,100만원 이하, 자동차 4,542만원 이하, 청약저축 가입 · 무주택자, 소득 업무 종사 총 5년 이내, 미혼, 소득·자산 기준, 청약저축 가입')).toEqual({
     people: ['19~39세, 미혼', '소득 있는 일을 한 기간 총 5년 이내, 미혼'],
-    criteria: ['본인 무주택', '소득', '자산', '청약저축'], partialCriteria: ['자동차'], waived: [], tableName: null,
+    criteria: ['본인 무주택', '소득', '자산', '청약저축'], partialCriteria: ['자동차'], waived: [], anyCase: true, note: '빠진 조건이 있을 수 있어요.',
   })
   expect(summarizeCondition('무주택세대구성원 혼인 중, 6세 이하 자녀, 청약저축 · 혼인 예정, 구성될 세대 전원 무주택, 청약저축')).toMatchObject({
     people: ['혼인 중, 6세 이하 자녀', '혼인 예정'], criteria: ['무주택', '청약저축'],
+  })
+})
+
+it('앞 경우의 요건을 가리키는 경우를 기준이 없는 경우로 세지 않는다', () => {
+  expect(summarizeCondition('혼인 중, 소득 100%·자산 3억원 이하 · 혼인 예정, 소득 100%·자산 3억원 이하 · 일반공급 신혼부부 요건과 주거약자 요건을 모두 갖춘 자')).toMatchObject({
+    people: ['혼인 중', '혼인 예정', '일반공급 신혼부부 요건과 주거약자 요건을 모두 갖춘 자'], criteria: ['소득', '자산'], partialCriteria: [],
   })
 })
 
@@ -75,21 +81,20 @@ it('요약에서 본인만 보는 무주택과 세대원 모두 보는 무주택
 
 it('무주택을 뺀 사람이 남지 않으면 무주택과 성인이 곧 신청할 수 있는 사람이고, 보지 않는 기준은 있다고 하지 않는다', () => {
   expect(summarizeCondition('성년자인 무주택세대구성원으로서 자동차가액 4,542만원 이하(소득·총자산 요건 배제)')).toEqual({
-    people: ['성인, 세대원 모두 무주택'], criteria: ['자동차'], partialCriteria: [], waived: ['소득', '총자산'], tableName: null,
+    people: ['성인, 세대원 모두 무주택'], criteria: ['자동차'], partialCriteria: [], waived: ['소득', '총자산'], anyCase: false, note: '빠진 조건이 있을 수 있어요.',
   })
   expect(summarizeCondition('무주택세대구성원인 주거급여수급자')).toMatchObject({ people: ['주거급여 수급자'], criteria: ['세대원 모두 무주택'] })
   // 일부 경우만 보지 않는 기준은 없다고 하지 않는다.
   expect(summarizeCondition('철거민, 자동차 4,542만원 이하(소득 배제) · 신혼부부, 소득 100% 이하')).toMatchObject({ partialCriteria: ['소득', '자동차'], waived: [] })
 })
 
-it("끝에 딸려 온 '…등'은 자격이 아니라 공고문의 금액 표가 붙인 이름으로 읽는다", () => {
-  expect(summarizeCondition(PERMANENT_RENTAL_GROUP)).toMatchObject({
-    people: ['생계·의료급여 수급자', '국가유공자 등', '일본군위안부 피해자'], tableName: '생계·의료급여 수급자 등',
-  })
-  expect(codeNameMeaning('전주시 거주 성년자인 무주택세대구성원 · 일반 등')).toBe('일반 신청자 등')
-  expect(codeNameMeaning('생계급여 또는 의료급여 수급자 · 국가유공자')).toBe('생계·의료급여 수급자 등')
+it("'가군'의 뜻은 공고문의 금액 표가 붙인 '…등'에서 읽고, 없으면 맨 앞에 적힌 사람을 적는다", () => {
+  expect(codeNameMeaning('가군', PERMANENT_RENTAL_GROUP)).toBe('생계·의료급여 수급자 등')
+  expect(codeNameMeaning('나군', '전주시 거주 성년자인 무주택세대구성원 · 일반 등')).toBe('일반 신청자 등')
+  expect(codeNameMeaning('가군', '생계급여 또는 의료급여 수급자 · 국가유공자')).toBe('생계·의료급여 수급자 등')
   // 자격 문장이 하나뿐이면 '등'으로 끝나도 그 문장이 자격이다.
-  expect(summarizeCondition('국가유공자 등')).toMatchObject({ people: ['국가유공자 등'], tableName: null })
+  expect(codeNameMeaning('가군', '국가유공자 등')).toBe('국가유공자 등')
+  expect(codeNameMeaning('나군(일반 등)', '북한이탈주민 · 장애인')).toBeNull()
 })
 
 it('소득 비율이 있으면 무엇을 100%로 보는지 임대유형에 맞게 알린다', () => {

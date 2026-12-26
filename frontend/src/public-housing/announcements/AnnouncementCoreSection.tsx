@@ -82,7 +82,7 @@ function targetSummary(names: readonly string[], groups: readonly HousingAnnounc
   if (!rows.some(({ applicationCondition }) => applicationCondition?.trim())) return `${targets.join(' · ')} (자격은 공고문에서 확인)`
   return targets.map((name) => {
     const condition = rows.find(({ target, applicationCondition }) => target?.trim() === name && applicationCondition?.trim())?.applicationCondition
-    return [name, codeNameMeaning(condition ?? '')].filter(Boolean).join(': ')
+    return [name, codeNameMeaning(name, condition ?? '')].filter(Boolean).join(': ')
   }).join('\n')
 }
 
