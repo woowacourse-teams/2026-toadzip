@@ -2245,7 +2245,6 @@ export function PublicHousingExplorer({
         </div>
         <div className="housing-map-base" inert={streetView.active} aria-hidden={streetView.active || undefined}>
           <NaverMap {...naverMapProps} currentLocation={currentPosition} regionBoundary={boundaryState.boundary} />
-          {naverMapProps.representation === 'INDIVIDUAL' && markers.length > 0 && <p className="housing-map-legend">최저 보증금 / 월세</p>}
           <CurrentLocationControl state={currentLocationState} onLocate={requestCurrentLocation} />
           <div className="housing-map-feedback" hidden={streetView.active}><HousingMapRequestFeedback errorMessage={serverMapState.errorMessage}
             onRetry={() => { captureProductEvent('exploration_retry_clicked', { surface: 'map_results' }); return retryServerMap() }} status={serverMapState.status} /></div>

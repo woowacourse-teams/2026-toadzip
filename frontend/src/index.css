@@ -1625,11 +1625,6 @@ button {
 .has-detail .housing-search-overlay .integrated-search__input {
   background: var(--ds-color-control-hover); box-shadow: none;
 }
-.housing-map-legend {
-  position: absolute; z-index: 100; left: calc(var(--explorer-search-width) + 2 * var(--explorer-gutter) + 16px); bottom: 16px;
-  margin: 0; padding: 4px 10px; border-radius: 6px; background: var(--ds-color-surface); box-shadow: var(--explorer-shadow);
-  color: var(--ds-color-label); font-size: var(--ds-text-caption); font-weight: 500; line-height: 1.5; pointer-events: none;
-}
 .housing-search-overlay .integrated-search.is-active {
   padding-bottom: 8px; border-radius: 12px; background: var(--ds-color-surface);
   box-shadow: 0 6px 24px rgb(20 35 25 / 16%);
@@ -1679,7 +1674,6 @@ button {
   .housing-search-overlay .integrated-search__input { height: 48px; padding-inline: 12px; }
   .housing-search-overlay .integrated-search__input input { font-size: var(--ds-text-body); }
   .app-shell .housing-map-filter { top: calc(var(--explorer-search-bottom, 60px) + 2px); left: 10px; right: 10px; }
-  .housing-map-legend { left: 12px; top: calc(var(--explorer-search-bottom, 60px) + 54px); bottom: auto; }
   /* 단지 카드가 떠 있는 동안은 지도 위이므로 검색창도 흰 상자로 둔다. */
   .housing-explorer:has([data-complex-summary]) .housing-search-overlay .integrated-search__input { background: var(--ds-color-surface); box-shadow: var(--explorer-shadow); }
   .app-shell .housing-results, .app-shell .housing-detail-layer { left: 10px; bottom: 10px; width: calc(100% - 20px); }
