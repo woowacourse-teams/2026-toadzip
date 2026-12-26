@@ -202,6 +202,10 @@ class IngestFailureReviewControllerIntegrationTest {
                        (:notice, '미연결 단지', NULL, NULL, CURRENT_TIMESTAMP)
                 """).param("notice", notice).param("complex", complexId).update();
         jdbc.sql("""
+                INSERT INTO announcement_complex_links (announcement_complex_id, housing_complex_id)
+                SELECT id, housing_complex_id FROM announcement_complexes WHERE housing_complex_id IS NOT NULL
+                """).update();
+        jdbc.sql("""
                 INSERT INTO supply_rows (announcement_id, announcement_complex_id, display_order, housing_type_name,
                     supply_pnu, supply_category)
                 SELECT :notice, ac.id, row_value.display_order, row_value.type_name, 'pnu', 'NEW_SUPPLY'

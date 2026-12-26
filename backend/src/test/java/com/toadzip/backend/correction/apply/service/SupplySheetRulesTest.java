@@ -374,7 +374,7 @@ class SupplySheetRulesTest {
     private AnnouncementComplex announcementComplex(String name, HousingComplex linked) {
         var complex = AnnouncementComplex.declare(announcement, name, null, null);
         ReflectionTestUtils.setField(complex, "id", nextId++);
-        if (linked != null) { complex.linkByAdmin(linked, "admin", NOW); }
+        if (linked != null) { complex.linkByAdmin(List.of(linked), "admin", NOW); }
         announcementComplexes.add(complex);
         return complex;
     }

@@ -66,17 +66,17 @@ class EligibilityDraftUnits {
                 .or(() -> complex.map(HousingComplex::getName)).orElse(null);
         return new Unit(key, complexLabel, row.displayTypeName(), row.exclusiveArea(),
                 complex.map(HousingComplex::getId).orElse(null), type.map(HousingType::getId).orElse(null),
-                rentalType(announcement, complex),
-                complex.map(HousingComplex::getAddress).map(address -> address.getCityCountyDistrictCode()).stream()
-                        .toList(),
+                rentalType(announcement, row.complexes()),
+                row.complexes().stream().map(linked -> linked.getAddress().getCityCountyDistrictCode()).distinct().toList(),
                 targets);
     }
 
     /** 저장된 공급유형 코드 원문: 공고의 공급유형, 없으면 단지의 공급유형이다. 서비스가 화면 이름으로 바꾼다. */
-    private static String rentalType(Announcement announcement, Optional<HousingComplex> complex) {
+    private static String rentalType(Announcement announcement, List<HousingComplex> complexes) {
         if (announcement.getSupplyType() != null) {
             return announcement.getSupplyType().legacyStoredValue();
         }
-        return complex.map(found -> found.getSupplyType().name()).orElse(null);
+        List<String> types = complexes.stream().map(found -> found.getSupplyType().name()).distinct().toList();
+        return types.size() == 1 ? types.getFirst() : null;
     }
 }

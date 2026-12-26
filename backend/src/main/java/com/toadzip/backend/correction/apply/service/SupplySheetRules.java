@@ -112,8 +112,8 @@ final class SupplySheetRules {
             List<AnnouncementComplexAdminLinks.Plan> links) {
         Map<String, Long> linked = new HashMap<>();
         stored.announcementComplexes().stream()
-                .filter(complex -> complex.linkedComplex() != null)
-                .forEach(complex -> linked.put("ac:" + complex.getId(), complex.linkedComplex().getId()));
+                .filter(complex -> complex.soleComplex() != null)
+                .forEach(complex -> linked.put("ac:" + complex.getId(), complex.soleComplex().getId()));
         links.forEach(link -> linked.put("ac:" + link.target().getId(), link.complex().getId()));
         Set<String> following = links.stream().flatMap(link -> link.fillKeys().stream()).collect(Collectors.toSet());
         for (var type : types) {
@@ -249,8 +249,8 @@ final class SupplySheetRules {
         if (typeId != null) { existingType(typeId, complex); }
         if (announcementComplexId == null && previous == null && complex != null) {
             // 새 주택형은 공고에서 그 단지에 연결된 공고 단지가 하나일 때 그 공고 단지를 가리킨다.
-            var linked = ownComplexes.values().stream().filter(candidate -> candidate.linkedComplex() != null
-                    && candidate.linkedComplex().getId().equals(complex.getId())).toList();
+            var linked = ownComplexes.values().stream().filter(candidate -> candidate.soleComplex() != null
+                    && candidate.soleComplex().getId().equals(complex.getId())).toList();
             if (linked.size() == 1) { announcementComplexId = linked.getFirst().getId(); }
         }
         if (announcementComplexId == null) {

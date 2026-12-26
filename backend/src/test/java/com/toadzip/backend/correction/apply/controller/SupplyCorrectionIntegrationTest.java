@@ -322,7 +322,7 @@ class SupplyCorrectionIntegrationTest {
     @Test
     void 지번을_모르는_단지의_주택형은_소재지_PNU를_비워_저장한다() throws Exception {
         var row = fixture(); long id = row.getAnnouncement().getId();
-        jdbc.update("UPDATE housing_complexes SET pnu = NULL WHERE id = ?", row.getAnnouncementComplex().getHousingComplex().getId());
+        jdbc.update("UPDATE housing_complexes SET pnu = NULL WHERE id = ?", row.getAnnouncementComplex().soleComplex().getId());
         jdbc.update("UPDATE supply_rows SET supply_pnu = NULL WHERE id = ?", row.getId());
         entities.clear();
         var request = request(id);
@@ -401,7 +401,7 @@ class SupplyCorrectionIntegrationTest {
     @Test
     void 휴지통_주택형은_고르거나_면적으로_자동_연결하지_않는다() throws Exception {
         var row = fixture(); long id = row.getAnnouncement().getId();
-        var trashed = HousingTypeFixtures.createFromAnnouncement(row.getAnnouncementComplex().getHousingComplex(),
+        var trashed = HousingTypeFixtures.createFromAnnouncement(row.getAnnouncementComplex().soleComplex(),
                 UUID.randomUUID().toString(), "40", new BigDecimal("40.5000"), null, null);
         entities.persist(trashed);
         trashed.moveToTrash();
@@ -436,7 +436,7 @@ class SupplyCorrectionIntegrationTest {
     @Test
     void 미리보기_후_연결후보가_바뀌면_적용을_거절한다() throws Exception {
         var row = fixture(); var other = fixture(); long id = row.getAnnouncement().getId(); var request = request(id);
-        type(request, 0).put("housingComplexId", other.getAnnouncementComplex().getHousingComplex().getId())
+        type(request, 0).put("housingComplexId", other.getAnnouncementComplex().soleComplex().getId())
                 .put("housingTypeId", other.getHousingType().getId());
         var preview = preview(id, request);
         var otherType = other.getHousingType();
@@ -486,7 +486,7 @@ class SupplyCorrectionIntegrationTest {
     @Test
     void 확인한_일정이_참조하는_마지막_단지연결을_지울_수_없다() throws Exception {
         var row = fixture();
-        entities.persist(AnnouncementApplicationSchedule.verified(row.getAnnouncement(), row.getAnnouncementComplex().getHousingComplex(), null,
+        entities.persist(AnnouncementApplicationSchedule.verified(row.getAnnouncement(), row.getAnnouncementComplex().soleComplex(), null,
                 ApplicationScheduleState.CONFIRMED, null, LocalDate.of(2026, 10, 19), LocalDate.of(2026, 10, 20), null, null,
                 "https://example.com/notice.pdf", 3));
         entities.flush();
@@ -603,9 +603,9 @@ class SupplyCorrectionIntegrationTest {
     @Test
     void 공급행이_연결된_주택형은_공고별_면적을_보호해도_공통_면적을_바꿀_수_없고_이름은_바꿀_수_있다() throws Exception {
         var row = fixture(); long id = row.getAnnouncement().getId();
-        String path = "/api/admin/housing-complexes/" + row.getAnnouncementComplex().getHousingComplex().getId()
+        String path = "/api/admin/housing-complexes/" + row.getAnnouncementComplex().soleComplex().getId()
                 + "/housing-types/" + row.getHousingType().getId();
-        var update = json.createObjectNode().put("version", row.getAnnouncementComplex().getHousingComplex().getVersion())
+        var update = json.createObjectNode().put("version", row.getAnnouncementComplex().soleComplex().getVersion())
                 .put("name", "26 공통").put("exclusiveArea", 27).put("impactToken", impactToken(path));
         mvc.perform(MockMvcRequestBuilders.put(path)
                 .with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json")
@@ -632,9 +632,9 @@ class SupplyCorrectionIntegrationTest {
     @Test
     void 공급행이_가리키는_주택형은_전용면적을_바꿀_수_없다() throws Exception {
         var row = fixture();
-        String path = "/api/admin/housing-complexes/" + row.getAnnouncementComplex().getHousingComplex().getId()
+        String path = "/api/admin/housing-complexes/" + row.getAnnouncementComplex().soleComplex().getId()
                 + "/housing-types/" + row.getHousingType().getId();
-        var update = json.createObjectNode().put("version", row.getAnnouncementComplex().getHousingComplex().getVersion())
+        var update = json.createObjectNode().put("version", row.getAnnouncementComplex().soleComplex().getVersion())
                 .put("name", "26").put("exclusiveArea", 27).put("impactToken", impactToken(path));
         mvc.perform(MockMvcRequestBuilders.put(path)
                 .with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json")
@@ -695,10 +695,10 @@ class SupplyCorrectionIntegrationTest {
 
     /** 같은 공고·단지의 둘째 주택형(36). */
     private SupplyRow second(SupplyRow first) {
-        var type = HousingTypeFixtures.createFromAnnouncement(first.getAnnouncementComplex().getHousingComplex(), UUID.randomUUID().toString(), "36",
+        var type = HousingTypeFixtures.createFromAnnouncement(first.getAnnouncementComplex().soleComplex(), UUID.randomUUID().toString(), "36",
                 new BigDecimal("36.9100"), null, null);
         entities.persist(type);
-        var row = SupplyRowSeed.create(entities, first.getAnnouncement(), first.getAnnouncementComplex().getHousingComplex(), type, 1,
+        var row = SupplyRowSeed.create(entities, first.getAnnouncement(), first.getAnnouncementComplex().soleComplex(), type, 1,
                 first.getAnnouncementComplex().getSourceComplexName(), "36", "1114010100100010000", null, SupplyCategory.NEW_SUPPLY);
         entities.persist(row);
         new SupplySheetSeed(entities).target(row, "일반", "공고문 확인", 5, null, new BigDecimal("150000000"),

@@ -924,9 +924,9 @@ class AnnouncementQueryRepositoryTest {
         assertTrue(entityManagerFactory.getPersistenceUnitUtil().isLoaded(supplyRows.getFirst(), "announcementComplex"));
         assertTrue(entityManagerFactory.getPersistenceUnitUtil().isLoaded(supplyRows.getFirst(), "housingType"));
         entityManager.clear();
-        assertEquals("조회 단지", supplyRows.getFirst().getAnnouncementComplex().getHousingComplex().getName());
+        assertEquals("조회 단지", supplyRows.getFirst().getAnnouncementComplex().soleComplex().getName());
         assertEquals("36A", supplyRows.getFirst().getHousingType().getName());
-        assertNull(supplyRows.get(1).getAnnouncementComplex().getHousingComplex());
+        assertNull(supplyRows.get(1).getAnnouncementComplex().soleComplex());
         assertNull(supplyRows.get(1).getHousingType());
     }
 

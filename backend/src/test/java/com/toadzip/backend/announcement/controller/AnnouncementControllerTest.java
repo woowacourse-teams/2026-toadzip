@@ -602,6 +602,15 @@ class AnnouncementControllerTest {
                       "totalSupplyHouseholdCount": 5,
                       "exclusiveArea": null, "supplyArea": null, "corrected": false,
                       "displayHousingTypeName": "36A",
+                      "complexes": [{
+                        "complexId": 101,
+                        "name": "서울 행복주택",
+                        "address": "서울특별시 중구 세종대로 110",
+                        "latitude": 37.566000,
+                        "longitude": 126.978000,
+                        "totalHouseholdCount": 100,
+                        "overviewImageUrl": null
+                      }],
                       "targets": [{
                         "supplyTargetId": 401,
                         "target": "청년",
@@ -626,6 +635,7 @@ class AnnouncementControllerTest {
                       "totalSupplyHouseholdCount": null,
                       "exclusiveArea": null, "supplyArea": null, "corrected": false,
                       "displayHousingTypeName": "미매칭 44A",
+                      "complexes": [],
                       "targets": []
                     }],
                     "competition": {"actualRate": 2.5000, "predictedRate": null},
