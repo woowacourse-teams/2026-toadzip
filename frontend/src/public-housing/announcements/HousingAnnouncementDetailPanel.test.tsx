@@ -175,7 +175,7 @@ describe('HousingAnnouncementDetailPanel', () => {
       target('b', '나군', { applicationCondition: '북한이탈주민으로 세대 월평균소득 70%(1인 90%, 2인 80%) 이하, 자산요건 충족' }),
     ] })]
     renderDetail({ targets: ['가군', '나군'], supplyRows: rows })
-    expect(fact('신청 대상')).toBe('가군: 의료급여 수급자인 무주택세대구성원 등\n나군: 북한이탈주민')
+    expect(fact('신청 대상')).toBe('가군: 의료급여 수급자 등\n나군: 북한이탈주민')
   })
 
   it('이름만으로 뜻을 알 수 없는 대상의 자격을 모르면 공고문에서 확인하라고 한다', () => {
@@ -186,7 +186,12 @@ describe('HousingAnnouncementDetailPanel', () => {
 
   it('대상을 나누지 않는 모집은 모두에게 같은 자격을 신청 대상으로 적는다', () => {
     renderDetail({ targets: [], supplyRows: [supplyRow({ targets: [target('a', '전체', { applicationCondition: '무주택세대구성원인 성년자로, 자동차 4,542만원 이하' })] })] })
-    expect(fact('신청 대상')).toBe('무주택세대구성원인 성년자')
+    expect(fact('신청 대상')).toBe('성인, 세대원 모두 무주택')
+  })
+
+  it('대상을 나누지 않는 모집의 신청 대상에서 무주택을 빠뜨리지 않는다', () => {
+    renderDetail({ targets: [], supplyRows: [supplyRow({ targets: [target('all', '전체', { applicationCondition: '만 19세 이상 무주택세대구성원으로 소득 70% 이하' })] })] })
+    expect(fact('신청 대상')).toBe('만 19세 이상, 세대원 모두 무주택')
   })
 
   it('접수일이 단지마다 다를 때만 핵심 정보에서 내 단지의 날짜를 확인하라고 한다', () => {
@@ -392,7 +397,7 @@ describe('HousingAnnouncementDetailPanel', () => {
       supplyRow({ supplyRowId: '3', complex: complex('3', '다마을'), targets: [target('e', '고령자')] }),
     ] })
     fireEvent.click(screen.getByRole('button', { name: '청년(소득 없음)' }))
-    expect(screen.getByRole('heading', { name: '신청 대상' }).parentElement).toHaveTextContent('1곳은 모집이 확인됐어요. 1곳은 모집 대상을 공고문에서 확인')
+    expect(screen.getByRole('heading', { name: '신청 대상' }).parentElement).toHaveTextContent('단지 1곳에서 모집해요. 1곳은 공고문에서 확인해 주세요.')
   })
 
   it('올해가 아닌 날짜에는 모두 내년을 붙인다', () => {
@@ -485,7 +490,7 @@ describe('HousingAnnouncementDetailPanel', () => {
       target('n', '신혼부부', { deposit: 18_005_000, monthlyRent: 200_000 }),
     ] })] })
     expect(rowTexts()[0].slice(2)).toEqual(['1,800만원', '180,000원'])
-    expect(screen.getByText('신청 대상별 금액 중 가장 낮은 금액이에요. 보증금은 만원 아래를 뺐어요.')).toBeVisible()
+    expect(screen.getByText('가장 낮은 금액이에요. 대상을 고르면 금액이 바뀌어요.')).toBeVisible()
     const toggle = screen.getByRole('button', { name: '새솔마을 대상별 금액과 모집 수 보기' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(toggle)
@@ -493,17 +498,61 @@ describe('HousingAnnouncementDetailPanel', () => {
     const [young, newlywed] = within(screen.getByRole('list', { name: '대상별 공급 조건' })).getAllByRole('listitem')
     expect(young).toHaveTextContent('청년보증금 1억 8,000만원월세 180,000원')
     expect(newlywed).toHaveTextContent('신혼부부보증금 1,800만 5,000원월세 200,000원')
+    fireEvent.click(screen.getByRole('button', { name: '청년' }))
+    expect(rowTexts()[0].slice(2)).toEqual(['1억 8,000만원', '180,000원'])
+    expect(screen.queryByText(/가장 낮은 금액이에요/)).not.toBeInTheDocument()
+    // 화면 낭독기에도 금액이 바뀐 것을 알린다.
+    expect(screen.getByText('청년 기준으로 바꿨어요.').closest('[aria-live]')).not.toBeNull()
   })
 
-  it('자격이 모두 같으면 표 위에 한 번만, 다르면 대상마다 경우를 나눠 적는다', () => {
-    const { rerender } = renderDetail({ supplyRows: [supplyRow({ targets: [target('y', '청년'), target('n', '신혼부부')] })] })
-    expect(screen.getAllByText('무주택 세대구성원')).toHaveLength(1)
-    rerender(<HousingAnnouncementDetailPanel onClose={vi.fn()} detail={detail({ supplyRows: [supplyRow({ targets: [
-      target('y', '청년', { applicationCondition: '무주택자 19~39세 미혼, 소득 100% 이하 · 5년 이내 사회초년생' }), target('n', '신혼부부'),
-    ] })] })} />)
+  it('자격이 모두 같으면 고르지 않아도 한 번만 보이고, 단지 카드 안에서는 되풀이하지 않는다', () => {
+    const condition = '무주택자, 19~39세, 미혼, 소득 100% 이하'
+    renderDetail({ supplyRows: [supplyRow({ targets: [target('y', '청년', { applicationCondition: condition }), target('n', '신혼부부', { applicationCondition: condition })] })] })
+    expect(screen.getByRole('group', { name: '신청 자격' })).toHaveTextContent('19~39세, 미혼본인 무주택, 소득 기준도 있어요.')
     fireEvent.click(screen.getByRole('button', { name: /대상별 금액과 모집 수 보기/ }))
-    const young = within(screen.getByRole('list', { name: '대상별 공급 조건' })).getAllByRole('listitem')[0]
-    expect(['무주택자 19~39세 미혼', '소득 100% 이하', '5년 이내 사회초년생'].every((text) => within(young).getByText(text))).toBe(true)
+    expect(within(screen.getByRole('list', { name: '모집 단지' })).queryByText(/19~39세/)).not.toBeInTheDocument()
+  })
+
+  it('신청 자격은 짧게 먼저 보이고, 펼치면 그 아래에 경우마다 기준과 공고문 단추를 보인다', () => {
+    renderDetail({ supplyRows: [supplyRow({ targets: [target('y', '청년', {
+      applicationCondition: '무주택자, 19~39세, 미혼, 소득 100% 이하 · 무주택자, 5년 이내 사회초년생, 미혼, 소득 100% 이하' })] })] })
+    expect(screen.getByRole('heading', { name: '청년 신청 자격' })).toBeVisible()
+    const eligibility = screen.getByRole('group', { name: '청년 신청 자격' })
+    expect(within(eligibility).getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual(['19~39세, 미혼', '5년 이내 사회초년생, 미혼'])
+    expect(eligibility).toHaveTextContent('아래 중 하나에 해당하면 돼요.')
+    expect(eligibility).toHaveTextContent('본인 무주택, 소득 기준도 있어요. 빠진 조건이 있을 수 있어요.')
+    const detail = within(eligibility).getByText('5년 이내 사회초년생, 미혼', { selector: 'b' }).parentElement!
+    expect(detail.closest('[inert]')).not.toBeNull()
+    fireEvent.click(within(eligibility).getByRole('button', { name: '청년 신청 자격 자세히 보기' }))
+    expect(detail.closest('[inert]')).toBeNull()
+    expect(detail).toHaveTextContent('5년 이내 사회초년생, 미혼본인 무주택소득 100% 이하')
+    // 소득 비율만 보고 신청하지 못한다고 여기지 않게 한다.
+    expect(eligibility).toHaveTextContent('1·2인 가구나 맞벌이는 소득 기준이 더 높을 수 있어요.')
+    // 펼쳐도 누구의 자격인지는 그대로 보인다.
+    expect(within(eligibility).getAllByRole('listitem')).toHaveLength(2)
+    fireEvent.click(within(eligibility).getByRole('button', { name: '공고문에서 자격과 순위 확인하기' }))
+    expect(screen.getByRole('dialog')).toBeVisible()
+  })
+
+  it('경우가 많으면 셋만 먼저 보이고, 저장된 자격이 잘렸을 수 있어 몇 가지가 더 있다고 단정하지 않는다', () => {
+    renderDetail({ supplyRows: [supplyRow({ targets: [target('n', '신혼부부', { applicationCondition: '혼인 중 · 혼인 예정 · 한부모 · 주거약자 · 예비 주거약자' })] })] })
+    const eligibility = screen.getByRole('group', { name: '신혼부부 신청 자격' })
+    expect(within(eligibility).getAllByRole('listitem')).toHaveLength(3)
+    expect(eligibility).toHaveTextContent('이 밖에 다른 경우도 있어요.')
+    // 하나만 맞으면 되는지 알 수 없으면 그렇다고 적지 않는다.
+    expect(eligibility).not.toHaveTextContent('하나에 해당하면 돼요')
+  })
+
+  it('펼쳐도 더 볼 자격이 없으면 펼침 단추 대신 공고문 단추를 바로 보인다', () => {
+    renderDetail({ supplyRows: [supplyRow({ targets: [target('s', '수급자', { applicationCondition: '무주택세대구성원인 주거급여수급자' })] })] })
+    const eligibility = screen.getByRole('group', { name: '수급자 신청 자격' })
+    expect(eligibility).toHaveTextContent('주거급여 수급자세대원 모두 무주택 기준도 있어요.')
+    expect(within(eligibility).getAllByRole('button').map(({ textContent }) => textContent)).toEqual(['공고문에서 자격과 순위 확인하기'])
+  })
+
+  it('일부 경우에만 있는 기준은 모두에게 걸리는 것처럼 적지 않는다', () => {
+    renderDetail({ supplyRows: [supplyRow({ targets: [target('s', '창업인·수급자', { applicationCondition: '무주택세대구성원인 창업자, 소득 기준 충족, 청약저축 가입 · 무주택세대구성원인 주거급여수급자' })] })] })
+    expect(screen.getByRole('group', { name: '창업인·수급자 신청 자격' })).toHaveTextContent('세대원 모두 무주택 기준이 있고, 경우에 따라 소득, 청약저축 기준도 있어요.')
   })
 
   it('함께 쓰는 예비자 수는 대상마다 나누지 않고 누구와 함께인지 적는다', () => {
@@ -543,7 +592,7 @@ describe('HousingAnnouncementDetailPanel', () => {
       supplyRow({ supplyRowId: 'b', complex: place('2', '나눔마을'), targets: [target('g', '일반'), target('w', '주거약자용')] }),
     ] })
     fireEvent.click(screen.getByRole('button', { name: '주거약자용' }))
-    expect(screen.getByText('단지 2곳 중 1곳은 모집이 확인됐어요. 1곳은 모집 대상을 공고문에서 확인해 주세요.')).toBeVisible()
+    expect(screen.getByText('단지 1곳에서 모집해요. 1곳은 공고문에서 확인해 주세요.')).toBeVisible()
     expect(amounts()).toHaveTextContent('나눔마을')
     expect(amounts()).not.toHaveTextContent('모름마을')
     fireEvent.click(screen.getByRole('button', { name: '대상을 확인해야 하는 단지 1곳 보기' }))
@@ -615,18 +664,38 @@ describe('HousingAnnouncementDetailPanel', () => {
     expect(rowTexts()).toHaveLength(6)
   })
 
-  it('대상을 고르면 그 대상의 신청 자격을 보이고, 주택형마다 다르면 보이지 않는다', () => {
+  it("'가군'처럼 이름만으로 알 수 없는 대상은 고르기 전에 뜻을 보이고, 어느 군인지와 군별 기준을 단정하지 않는다", () => {
     const other = { ...supplyRow().complex!, complexId: '102', name: '봇들마을' }
     renderDetail({ supplyRows: [
-      supplyRow({ targets: [target('a', '가군', { applicationCondition: '생계·의료급여수급자' }), target('b', '나군', { applicationCondition: '월평균소득 70% 이하' })] }),
-      supplyRow({ supplyRowId: 'other', complex: other, targets: [target('a2', '가군', { applicationCondition: '생계·의료급여수급자' }), target('b2', '나군', { applicationCondition: '월평균소득 50% 이하' })] }),
+      supplyRow({ targets: [target('a', '가군', { applicationCondition: '생계·의료급여수급자 · 국가유공자, 자산요건 충족 · 생계·의료급여수급자 등' }), target('b', '나군', { applicationCondition: '월평균소득 70% 이하' })] }),
+      supplyRow({ supplyRowId: 'other', complex: other, targets: [target('a2', '가군', { applicationCondition: '생계·의료급여수급자 · 국가유공자, 자산요건 충족 · 생계·의료급여수급자 등' }), target('b2', '나군', { applicationCondition: '월평균소득 50% 이하' })] }),
     ] })
     const section = screen.getByRole('heading', { name: '신청 대상' }).parentElement!
-    expect(section).toHaveTextContent('고르면 신청 자격과 그 대상의 금액을 볼 수 있어요.')
+    // 단지마다 자격이 다른 나군은 한쪽 자격을 전체의 뜻처럼 적지 않는다.
+    expect(within(section).getAllByRole('term').map((term) => [term.textContent, term.nextElementSibling!.textContent])).toEqual([['가군', '생계·의료급여 수급자 등']])
+    expect(section).toHaveTextContent('어느 군에 해당하는지는 공고문에서 확인해 주세요.')
     fireEvent.click(within(section).getByRole('button', { name: '가군' }))
-    expect(section).toHaveTextContent('가군 신청 자격생계·의료급여수급자')
+    expect(within(section).queryByRole('term')).not.toBeInTheDocument()
+    expect(within(section).getByRole('group', { name: '가군 신청 자격' })).toHaveTextContent('생계·의료급여 수급자 등어느 군에 해당하는지는 공고문에서 확인해 주세요.')
+    expect(section).not.toHaveTextContent('기준도 있어요')
+    fireEvent.click(within(section).getByRole('button', { name: '가군 신청 자격 자세히 보기' }))
+    expect(section).toHaveTextContent('생계·의료급여 수급자국가유공자자산요건 충족이 밖에 다른 경우도 있어요.')
     fireEvent.click(within(section).getByRole('button', { name: '나군' }))
-    expect(section).not.toHaveTextContent('나군 신청 자격')
+    expect(section).toHaveTextContent('신청 자격이 주택형마다 다를 수 있어요.')
+    expect(within(section).getByRole('button', { name: '공고문에서 자격 확인하기' })).toBeVisible()
+  })
+
+  it('가군·나군을 펼치면 공고문의 금액 표가 적은 사람이 목록과 어떻게 이어지는지 적는다', () => {
+    const common = '전주시 거주 성년자인 무주택세대구성원, 자동차 4,542만원 이하'
+    renderDetail({ supplyRows: [supplyRow({ targets: [
+      target('a', '가군', { applicationCondition: `${common} · 생계·의료급여수급자 등` }),
+      target('b', '나군', { applicationCondition: '북한이탈주민 · 장애인등록증 교부자 · 일반 등' }),
+    ] })] })
+    // 두 군에 똑같이 적힌 공통 조건만으로 가군이라고 읽히지 않게 한다.
+    fireEvent.click(screen.getByRole('button', { name: '가군' }))
+    expect(screen.getByRole('group', { name: '가군 신청 자격' })).toHaveTextContent('자동차 4,542만원 이하이 가운데 생계·의료급여 수급자 등이 가군이에요.')
+    fireEvent.click(screen.getByRole('button', { name: '나군' }))
+    expect(screen.getByRole('group', { name: '나군 신청 자격' })).toHaveTextContent('북한이탈주민등록 장애인이 밖에 일반 신청자 등도 있어요.')
   })
 
   it('단지 대부분의 신청 대상을 읽지 못했으면 대상 고르기 대신 공고문에서 확인하라고 알린다', () => {
@@ -635,7 +704,7 @@ describe('HousingAnnouncementDetailPanel', () => {
     const unread = (index: number) => rowIn(index, [target(`u${index}`, '전체', { applicationCondition: null })])
     renderDetail({ supplyRows: [rowIn(0, [target('g', '일반'), target('w', '주거약자용')]), unread(1), unread(2)] })
     expect(screen.queryByRole('button', { name: '일반' })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '신청 대상' }).parentElement).toHaveTextContent('신청하기 전에 공고문에서 자격을 확인해 주세요')
+    expect(amounts()).toHaveTextContent('신청 자격을 아직 정리하지 못했어요.')
     // 핵심 정보에도 '일반'이라고 적어 누구나 되는 것처럼 보이게 하지 않는다.
     expect(fact('신청 대상')).toBe('공고문에서 확인')
     expect(rowTexts()).toHaveLength(3)
@@ -687,14 +756,15 @@ describe('HousingAnnouncementDetailPanel', () => {
     expect(amounts()).toHaveTextContent('신혼부부 한부모가족 대상을 모집하는지는 공고문에서 확인해 주세요')
   })
 
-  it('요약한 신청 자격 옆에서 빠지기 쉬운 기준을 밝히고, 자격을 읽지 못한 대상도 공고문으로 안내한다', () => {
-    renderDetail({ supplyRows: [supplyRow({ targets: [target('a', '청년', { applicationCondition: '무주택자, 세대 소득 100% 이하' }), target('b', '수급자', { applicationCondition: null })] })] })
+  it('소득 유무만 다른 모집은 같은 자격으로 보이고, 자격을 읽지 못한 대상은 공고문으로 안내한다', () => {
+    renderDetail({ supplyRows: [supplyRow({ targets: [target('a', '청년', { applicationCondition: '무주택자, 미혼 · 소득(×)' }),
+      target('a2', '청년', { applicationCondition: '무주택자, 미혼 · 소득(○)' }), target('b', '수급자', { applicationCondition: null })] })] })
     const section = screen.getByRole('heading', { name: '신청 대상' }).parentElement!
-    expect(section).not.toHaveTextContent('당첨 순위는 공고문에서 확인')
     fireEvent.click(screen.getByRole('button', { name: '청년' }))
-    expect(section).toHaveTextContent('가구원 수와 맞벌이에 따른 소득 기준, 당첨 순위는 공고문에서 확인해 주세요.')
+    expect(within(section).getByRole('group', { name: '청년 신청 자격' })).toHaveTextContent('미혼본인 무주택 기준도 있어요.')
     fireEvent.click(screen.getByRole('button', { name: '수급자' }))
-    expect(section).toHaveTextContent('수급자 신청 자격아직 정리하지 못했어요. 공고문에서 확인해 주세요.')
+    expect(section).toHaveTextContent('신청 자격을 아직 정리하지 못했어요.')
+    expect(within(section).getByRole('button', { name: '공고문에서 자격 확인하기' })).toBeVisible()
   })
 
   it('단지를 열면 돌아올 자리를 남기고, 받은 자리에서 다시 시작한다', () => {

@@ -8,11 +8,6 @@
   font-weight: 700;
 }
 
-.hint {
-  margin: 0;
-  color: var(--ds-color-label);
-}
-
 .picked {
   margin: var(--ds-space-3) 0 0;
   color: var(--ds-color-label);
@@ -195,19 +190,53 @@ button.complexName:hover strong {
   color: var(--ds-color-label);
 }
 
-.condition {
-  margin: var(--ds-space-3) 0 0;
-  color: var(--ds-color-text);
-  line-height: 1.55;
+.eligibility {
+  margin-top: var(--ds-space-3);
 }
 
-/* 고른 대상의 자격이 끝나고 단지가 시작되는 곳을 띄운다. */
-.targets > .condition {
-  margin-block: var(--ds-space-4) var(--ds-space-5);
+.eligibility > p {
+  margin: 0;
 }
 
-.condition > strong {
-  font-weight: 600;
+.eligibility ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: 1.1em;
+}
+
+.eligibility li::marker {
+  color: var(--ds-color-muted);
+}
+
+.eligibility .criteria {
+  color: var(--ds-color-label);
+}
+
+.eligibility ul + .criteria,
+.codeNames + .criteria {
+  margin-top: var(--ds-space-1);
+}
+
+/* '가군', '나군'을 이름과 뜻으로 나란히 적는다. */
+.codeNames {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin: 0;
+}
+
+.codeNames > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ds-space-3);
+}
+
+.codeNames dt {
+  font-weight: 700;
+}
+
+.codeNames dd {
+  margin: 0;
 }
 
 /* 누가 신청하는지를 먼저, 소득·자산 같은 기준은 그 아래 한 줄씩 둔다. */
@@ -317,6 +346,11 @@ button.complexName:hover strong {
 
 .document {
   margin-top: 10px;
+}
+
+/* 펼침 칸이 넘친 부분을 잘라 포커스 테두리를 안쪽에 그린다. */
+.eligibility .clauses ~ .document:focus-visible {
+  outline-offset: -2px;
 }
 
 .showAll {
