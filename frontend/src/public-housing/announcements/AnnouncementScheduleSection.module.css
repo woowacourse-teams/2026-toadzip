@@ -1,0 +1,169 @@
+.section {
+  container: schedule / inline-size;
+  color: var(--ds-color-text);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--ds-text-title);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.4;
+}
+
+.explain {
+  margin: var(--ds-space-2) 0 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-body);
+  line-height: 1.5;
+}
+
+/* 이름 칸 폭을 모든 묶음에서 맞춰 날짜가 한 세로줄에서 시작하게 한다. */
+.groups {
+  display: grid;
+  grid-template-columns: 24px minmax(0, max-content) minmax(0, 1fr);
+}
+
+.group {
+  display: grid;
+  margin-top: var(--ds-space-4);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.group h4 {
+  grid-column: 1 / -1;
+  margin: 0 0 var(--ds-space-2);
+  font-size: var(--ds-text-body);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.list {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  margin: 0;
+  font-size: var(--ds-text-body);
+  line-height: 1.55;
+}
+
+/* 점과 선으로 지난 일정, 지금, 다음 일정을 잇는다. */
+.list > div {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding-block: 7px;
+}
+
+.list > div::before {
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  margin-top: calc((1.55em - 12px) / 2);
+  box-sizing: border-box;
+  border: 2px solid var(--ds-color-control-border);
+  border-radius: 50%;
+  background: var(--ds-color-surface);
+  content: '';
+}
+
+.list > div:not(:last-child)::after {
+  position: absolute;
+  top: calc(7px + 1.55em / 2);
+  bottom: calc(-7px - 1.55em / 2);
+  left: 5px;
+  width: 2px;
+  background: var(--ds-color-divider);
+  content: '';
+}
+
+.list > [data-phase='past']::before {
+  border-color: var(--ds-color-border-base);
+  background: var(--ds-color-border-base);
+}
+
+.list > [data-phase='now']::before {
+  border-color: var(--ds-color-status-applying);
+  background: var(--ds-color-status-applying);
+  box-shadow: 0 0 0 4px var(--ds-color-status-applying-surface);
+}
+
+.list > [data-phase='next']::before {
+  border-color: var(--ds-color-status-upcoming);
+  box-shadow: 0 0 0 4px var(--ds-color-status-upcoming-surface);
+}
+
+.list dt {
+  max-width: 11em;
+  padding-right: var(--ds-space-5);
+  color: var(--ds-color-label);
+}
+
+.list dt em {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--ds-color-status-upcoming-surface);
+  color: var(--ds-color-status-upcoming);
+  font-size: var(--ds-text-label-md);
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.list > [data-phase='now'] dt em {
+  background: var(--ds-color-status-applying-surface);
+  color: var(--ds-color-status-applying);
+}
+
+.list dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+.list > [data-phase='past'] dd {
+  color: var(--ds-color-label);
+}
+
+.list > :is([data-phase='now'], [data-phase='next']) :is(dt, dd) {
+  color: var(--ds-color-text);
+  font-weight: 700;
+}
+
+.list dd > span {
+  white-space: nowrap;
+}
+
+.list dd > small {
+  display: block;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  font-weight: 400;
+}
+
+.list dd > a {
+  display: inline-block;
+  padding-block: 4px;
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-caption);
+  font-weight: 500;
+  text-underline-offset: 3px;
+}
+
+/* 좁은 폭에서는 날짜를 이름 아래로 내려 시각이 화면 밖으로 잘리지 않게 한다. */
+@container schedule (max-width: 300px) {
+  .groups {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  .list dt {
+    max-width: none;
+    padding-right: 0;
+  }
+
+  .list dd {
+    grid-column: 2;
+  }
+}

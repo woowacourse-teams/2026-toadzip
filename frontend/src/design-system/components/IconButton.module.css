@@ -24,17 +24,11 @@
   height: var(--ds-icon-size);
 }
 
-.root:hover:not(:disabled) {
-  background: var(--ds-color-control-hover);
-}
-
-.filled {
-  background: var(--ds-color-brand);
-  color: var(--ds-color-on-brand);
-}
-
-.filled:hover:not(:disabled) {
-  background: var(--ds-color-brand-hover);
+/* 휴대폰에서는 누른 뒤 손을 떼도 hover가 남아 눌린 것처럼 보인다. */
+@media (hover: hover) {
+  .root:hover:not(:disabled) {
+    background: var(--ds-color-control-hover);
+  }
 }
 
 .root:focus-visible {

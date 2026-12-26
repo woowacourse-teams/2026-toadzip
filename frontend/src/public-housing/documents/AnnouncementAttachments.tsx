@@ -1,14 +1,17 @@
 import { captureProductEvent, createAnalyticsId } from '../../analytics/productAnalytics'
 import { useDocumentPreviewTelemetry } from './documentAnalytics'
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '../../design-system/components/Button.tsx'
+import { ExpandPanel } from '../../design-system/components/ExpandPanel.tsx'
+import { Icon } from '../../design-system/components/Icon.tsx'
 import { IconButton } from '../../design-system/components/IconButton.tsx'
 import { attachmentErrorMessage, hasAttachmentUrl, loadAnnouncementAttachment } from '../../housing/announcementAttachments.ts'
 import { DetailCloseButton } from '../detail/DetailPrimitives.tsx'
 import { PdfPreviewBoundary } from './PdfPreviewBoundary.tsx'
 import styles from './AnnouncementAttachments.module.css'
 import type { PdfFocus } from './PdfDocumentPreview.tsx'
+import { closeDialog, showDialog } from '../../design-system/exitMotion.ts'
 
 export interface HousingAnnouncementDetailAttachment {
   readonly attachmentId: string
@@ -41,31 +44,42 @@ export function AttachmentList({ announcementId, attachments }: AttachmentsProps
       <h3 id={titleId}>
         <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(!expanded)}>
           <span>첨부파일 <small>{attachments.length}개</small></span>
-          <span className={styles.chevron} data-expanded={expanded} aria-hidden="true">⌄</span>
+          <span className={styles.chevron} data-expanded={expanded} aria-hidden="true"><Icon name="down" size={20} /></span>
         </button>
       </h3>
-      <div id={listId} hidden={!expanded}>
-        {expanded && <ul className={styles.downloadList}>
-          {attachments.map((attachment) => <li key={attachment.attachmentId}>
-            <div><small>{attachment.fileTypeLabel}</small><strong>{attachment.fileName ?? '이름 없는 파일'}</strong></div>
-            <div className={styles.attachmentActions}>
-              <IconButton size="lg" variant="filled" label={`${attachment.fileName ?? '첨부파일'} 보기`} title="보기"
+      <ExpandPanel id={listId} open={expanded}>
+        {attachmentGroups(attachments).map(({ label, files }) => <div key={label} className={styles.fileGroup}>
+          <h4>{label}</h4>
+          <ul aria-label={label}>
+            {files.map((attachment) => <li key={attachment.attachmentId}>
+              <button type="button" className={styles.file} aria-label={`${attachment.fileName ?? '첨부파일'} 보기`}
                 disabled={!hasAttachmentUrl(attachment)} onClick={() => setSelectedId(attachment.attachmentId)}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                  <path d="M12 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l6 6v4M14 2v6h6" />
-                  <circle cx="16" cy="17" r="3" />
-                  <path d="m18.5 19.5 2.5 2.5" />
-                </svg>
-              </IconButton>
+                <span className={styles.format}>{fileFormat(attachment.fileName)}</span>
+                <span>{attachment.fileName?.replace(EXTENSION, '') ?? '이름 없는 파일'}</span>
+              </button>
               <DownloadButton announcementId={announcementId} attachment={attachment} iconOnly />
-            </div>
-          </li>)}
-        </ul>}
-      </div>
+            </li>)}
+          </ul>
+        </div>)}
+      </ExpandPanel>
       {selected && <AttachmentDialog key={selected.attachmentId} announcementId={announcementId}
         attachments={[selected]} initialSelectionMethod="manual" onClose={() => setSelectedId(null)} />}
     </section>
   )
+}
+
+const EXTENSION = /\.([a-z0-9]+)$/i
+
+/** 'PDF', 'HWPX'. 확장자가 없으면 '파일' */
+function fileFormat(name: string | null) {
+  return EXTENSION.exec(name?.trim() ?? '')?.[1]?.toUpperCase() ?? '파일'
+}
+
+/** 종류마다 한 번만 제목을 적는다. 꼭 읽어야 하는 공고문을 먼저 두고, 나머지는 받은 순서를 지킨다. */
+function attachmentGroups(attachments: readonly HousingAnnouncementDetailAttachment[]) {
+  const labels = [...new Set(attachments.map(({ fileTypeLabel }) => fileTypeLabel))]
+    .sort((left, right) => Number(right.includes('공고문')) - Number(left.includes('공고문')))
+  return labels.map((label) => ({ label, files: attachments.filter(({ fileTypeLabel }) => fileTypeLabel === label) }))
 }
 
 export function AttachmentDialog({ announcementId, attachments, onClose, initialSelectionMethod = 'automatic', initialAttachmentId, focus = null }: AttachmentsProps & {
@@ -83,16 +97,16 @@ export function AttachmentDialog({ announcementId, attachments, onClose, initial
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const trigger = document.activeElement
     const dialog = dialogRef.current
-    dialog?.showModal()
+    showDialog(dialog)
     if (initialSelection) captureProductEvent('document_attachment_selected', {
       announcement_id: announcementId, attachment_id: initialSelection,
       selection_method: initialSelectionMethod, document_dialog_id: dialogId,
     }, { dedupeKey: `attachment-selection:${dialogId}` })
     return () => {
-      dialog?.close()
+      closeDialog(dialog)
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true })
     }
   }, [announcementId, initialSelection, initialSelectionMethod, dialogId])
@@ -166,8 +180,10 @@ function AttachmentPreview({ announcementId, attachment, onLoad, documentOpenId,
 }) {
   const [state, setState] = useState<PreviewState>({ type: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const [shown, setShown] = useState(false)
+  const show = useCallback(() => setShown(true), [])
   const telemetry = useDocumentPreviewTelemetry(announcementId, attachment.attachmentId, documentOpenId, attempt)
-  const extension = attachment.fileName?.trim().match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase()
+  const extension = attachment.fileName?.trim().match(EXTENSION)?.[1]?.toLowerCase()
   const hwp = extension === 'hwp' || extension === 'hwpx'
   const unsupported = extension !== undefined && extension !== 'pdf' && !hwp
   const available = hasAttachmentUrl(attachment)
@@ -203,24 +219,28 @@ function AttachmentPreview({ announcementId, attachment, onLoad, documentOpenId,
   function retry() {
     telemetry.action('retry')
     setState({ type: 'loading' })
+    setShown(false)
     setAttempt((current) => current + 1)
   }
 
   if (!hasAttachmentUrl(attachment)) return <p className={styles.message}>파일을 사용할 수 없어요. 공고 원문에서 확인해 주세요.</p>
   if (unsupported) return <p className={styles.message}>이 파일은 미리보기를 지원하지 않아요. 다운로드해서 확인해 주세요.</p>
-  if (state.type === 'loading') return <p role="status" className={styles.message}>{hwp ? '한글 문서를 불러오는 중…' : 'PDF를 불러오는 중…'}</p>
   if (state.type === 'error') return <div className={styles.message}>
     <p role="alert">{state.message}</p>
     <button type="button" onClick={retry}>다시 시도</button>
   </div>
+  // 파일, 뷰어, 첫 쪽을 차례로 기다리는 동안 안내는 하나로 두고, 볼 수 있게 되면 한 번에 바꾼다.
   return <div className={styles.preview}>
+    {!shown && <p role="status" className={`${styles.message} ${styles.cover}`}>{hwp ? '한글 문서를 불러오는 중…' : 'PDF를 불러오는 중…'}</p>}
+    {state.type === 'ready' && <div className={styles.viewer} inert={!shown}>
     {hwp ? <p className={styles.viewerHint}>원본과 글꼴·페이지 나눔이 다를 수 있어요. 정확한 서식은 다운로드해서 확인해 주세요.</p> : <p className={styles.viewerHint}>미리보기가 표시되지 않으면 <a href={state.url} target="_blank" rel="noreferrer">PDF 새 창에서 보기</a>를 이용해 주세요.</p>}
-    <PdfPreviewBoundary key={state.url} onFailure={() => telemetry.failed('viewer_failed')} label={hwp ? '한글' : 'PDF'}>
-      <Suspense fallback={<p role="status" className={styles.message}>{hwp ? '한글 뷰어를 준비하는 중…' : 'PDF 뷰어를 준비하는 중…'}</p>}>
-        {hwp ? <HwpDocumentPreview telemetry={telemetry} onRetry={retry} url={state.url} name={attachment.fileName ?? '첨부파일'} />
-          : <PdfDocumentPreview telemetry={telemetry} url={state.url} name={attachment.fileName ?? '첨부파일'} focus={focus} />}
+    <PdfPreviewBoundary key={state.url} onFailure={() => { telemetry.failed('viewer_failed'); show() }} label={hwp ? '한글' : 'PDF'}>
+      <Suspense fallback={null}>
+        {hwp ? <HwpDocumentPreview onShown={show} telemetry={telemetry} onRetry={retry} url={state.url} name={attachment.fileName ?? '첨부파일'} />
+          : <PdfDocumentPreview onShown={show} telemetry={telemetry} url={state.url} name={attachment.fileName ?? '첨부파일'} focus={focus} />}
       </Suspense>
     </PdfPreviewBoundary>
+    </div>}
   </div>
 }
 
@@ -264,7 +284,7 @@ function DownloadButton({ announcementId, attachment, originalBlob, iconOnly = f
   }
 
   return <div className={iconOnly ? styles.iconDownloadAction : styles.downloadAction}>
-    {iconOnly ? <IconButton size="lg" variant="filled" disabled={pending || !hasAttachmentUrl(attachment)}
+    {iconOnly ? <IconButton size="lg" disabled={pending || !hasAttachmentUrl(attachment)}
       label={`${attachment.fileName ?? '첨부파일'} 다운로드`} title={pending ? '다운로드 준비 중…' : '다운로드'}
       aria-busy={pending} onClick={() => void download()}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">

@@ -18,13 +18,15 @@ const scopedViewerStyles = `@scope (.${styles.document}) { ${pdfViewerStyles.rep
  * context가 있으면 같은 텍스트 줄에 그 표기가 있는 값만 강조한다. 찾지 못하면 otherwise를 강조하고, 그것도 없으면 아무것도 강조하지 않고 quote와 함께 알린다.
  */
 export type PdfFocus = { readonly page: number; readonly query: string | readonly string[]; readonly nonce: number; readonly context?: readonly string[]; readonly otherwise?: string; readonly quote?: string }
-type PdfPreviewProps = { readonly url: string; readonly name: string; readonly telemetry?: DocumentPreviewTelemetry; readonly focus?: PdfFocus | null }
+type PdfPreviewProps = { readonly url: string; readonly name: string; readonly telemetry?: DocumentPreviewTelemetry; readonly focus?: PdfFocus | null
+  /** 첫 쪽을 그렸거나 그리지 못한 것을 알게 됐을 때 */
+  readonly onShown?: () => void }
 
 export default function PdfDocumentPreview(props: PdfPreviewProps) {
   return <PdfPreview key={props.url} {...props} />
 }
 
-function PdfPreview({ url, name, telemetry, focus }: PdfPreviewProps) {
+function PdfPreview({ url, name, telemetry, focus, onShown }: PdfPreviewProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<HTMLDivElement>(null)
@@ -34,9 +36,11 @@ function PdfPreview({ url, name, telemetry, focus }: PdfPreviewProps) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [scale, setScale] = useState('page-width')
-  const { page, firstVisiblePage, pages, ready, error, result, search, closeSearch, setScale: applyScale, goToPage, showPage, outline, activeOutlineId, navigateOutline } = usePdfViewer(url, containerRef, viewerRef, telemetry)
+  const { page, firstVisiblePage, pages, ready, drawn, error, result, search, closeSearch, setScale: applyScale, goToPage, showPage, outline, activeOutlineId, navigateOutline } = usePdfViewer(url, containerRef, viewerRef, telemetry)
   // 근거가 쪽 하단에 있으면 PDF.js가 더 넓게 보이는 다음 쪽만 현재 쪽으로 알려 준다.
   const pageLabel = focus?.page === firstVisiblePage && firstVisiblePage < page ? `${firstVisiblePage}–${page}` : page
+
+  useEffect(() => { if (drawn || error) onShown?.() }, [drawn, error, onShown])
 
   useEffect(() => {
     if (!ready || !focus) return

@@ -1,6 +1,3 @@
-/// <reference types="node" />
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConditionsContext, type ConditionsContextValue } from '../../user/conditions/ConditionsContext'
@@ -56,21 +53,29 @@ function renderSection(value: ConditionsContextValue, item = detail(), onOpenEvi
 const flushEffects = () => act(async () => {})
 
 describe('EligibilityComparisonSection', () => {
-  it('invites guests to check their eligibility', async () => {
-    const value = context({ loadComparison: vi.fn(async () => happyView([youthNeed, newlywedNot, seniorMatched])) }, { mode: 'guest', hasProfile: false, stored: null })
+  it('invites guests to compare without loading a comparison', () => {
+    const value = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { mode: 'guest', hasProfile: false, stored: null })
     renderSection(value)
-    expect(await screen.findByText('이 공고, 나도 신청할 수 있을까?')).toBeInTheDocument()
-    expect(screen.getByText('모집 선택지별 신청자격을 확인해 드려요')).toBeInTheDocument()
-    expect(value.repository.loadComparison).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: '지금 확인해 보기' }))
+    fireEvent.click(screen.getByRole('button', { name: /^내 조건과 비교하기/ }))
     expect(value.openInput).toHaveBeenCalledWith({ mode: 'full', step: 1, origin: 'detail' }, { announcementId: '1', resume: true })
+    expect(value.repository.loadComparison).not.toHaveBeenCalled()
+  })
+
+  it('비교할 수 없는 공고에서는 비회원에게 비교된다고 하지 않고 다른 공고로 잇는다', () => {
+    const value = context({}, { mode: 'guest', hasProfile: false, stored: null })
+    render(<ConditionsContext value={value}><EligibilityComparisonSection unread detail={detail()} onOpenEvidence={vi.fn()} /></ConditionsContext>)
+    expect(screen.queryByRole('button', { name: /^내 조건과 비교하기/ })).not.toBeInTheDocument()
+    const other = screen.getByRole('button', { name: /다른 공고 찾기/ })
+    expect(other).toHaveTextContent('비교할 수 없어요')
+    fireEvent.click(other)
+    expect(value.openInput).toHaveBeenCalledWith({ mode: 'full', step: 1, origin: 'list' }, { resume: true })
   })
 
   it('offers to resume a member draft', async () => {
     const value = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { hasProfile: false, memberDraft: { step: 2 } })
     renderSection(value)
-    expect(await screen.findByText('작성하던 내 조건이 있어요')).toBeInTheDocument()
-    expect(screen.getByText('2단계까지 입력했어요')).toBeInTheDocument()
+    const resume = await screen.findByRole('button', { name: /쓰던 내 조건 이어서 입력하기/ })
+    expect(resume).toHaveTextContent('2단계까지 입력했어요')
     expect(screen.queryByRole('list', { name: '이 공고의 신청 유형' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('미확인')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '처음부터 다시 입력' }))
@@ -81,7 +86,7 @@ describe('EligibilityComparisonSection', () => {
     const load = vi.fn(async () => happyView([youthNeed]))
     renderSection(context({ loadComparison: load }, { mode: 'guest', hasProfile: false, stored: null }), detail({ applicationStatus: 'CLOSED' }))
     await act(async () => {})
-    expect(screen.queryByText('이 공고, 나도 신청할 수 있을까?')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^내 조건과 비교하기/ })).not.toBeInTheDocument()
   })
 
   it('orders type tabs with matched types first and keeps status text for screen readers', async () => {
@@ -97,7 +102,7 @@ describe('EligibilityComparisonSection', () => {
   it('shows the verdict band and rows with my value and the criterion', async () => {
     renderSection(context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }))
     expect(await screen.findByText('입력하면 확인할 수 있어요')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '내 조건 비교' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '내 조건과 비교' })).toBeInTheDocument()
     expect(screen.getByText('거의 다 왔어요. 1개만 채우면 바로 알려드릴게요.')).toBeInTheDocument()
     const rows = within(screen.getByRole('list', { name: '청년 항목별 비교' })).getAllByRole('listitem')
     expect(within(rows[0]).getByRole('img', { name: '정보 부족' })).toBeInTheDocument()
@@ -245,8 +250,7 @@ describe('EligibilityComparisonSection', () => {
 
   it('shows the preparing notice for NOT_STRUCTURED', async () => {
     renderSection(context({ loadComparison: vi.fn(async () => happyView([], { availability: 'NOT_STRUCTURED' })) }, { hasProfile: false }))
-    expect(await screen.findByText('자격 비교 준비 중')).toBeInTheDocument()
-    expect(screen.getByText('신청 자격은 공고문에서 확인해 주세요.')).toBeInTheDocument()
+    expect(await screen.findByText('이 공고는 아직 비교할 수 없어요. 신청 자격은 공고문에서 확인해 주세요.')).toBeInTheDocument()
   })
 
   it('ignores a late comparison for a previous announcement', async () => {
@@ -274,12 +278,12 @@ describe('EligibilityComparisonSection', () => {
     sessionStorage.clear(); localStorage.clear()
     const value = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { hasProfile: false })
     const { unmount } = renderSection(value)
-    await screen.findByText('이 공고, 나도 신청할 수 있을까?')
+    await screen.findByRole('button', { name: /^내 조건과 비교하기/ })
     await waitFor(() => expect(value.openNudge).toHaveBeenCalledWith('detail', { announcementId: '1' }))
     unmount()
     const again = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { hasProfile: false })
     renderSection(again)
-    await screen.findByText('이 공고, 나도 신청할 수 있을까?')
+    await screen.findByRole('button', { name: /^내 조건과 비교하기/ })
     await flushEffects()
     expect(again.openNudge).not.toHaveBeenCalled()
   })
@@ -289,7 +293,7 @@ describe('EligibilityComparisonSection', () => {
     sessionStorage.setItem('toadzip:condition-handoff', JSON.stringify({ draft: { answers: {}, familyDetails: null, provinceCode: null }, origin: 'detail', announcementId: '1', expiresAt: Date.now() + 60_000 }))
     const value = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { hasProfile: false })
     renderSection(value)
-    await screen.findByText('이 공고, 나도 신청할 수 있을까?')
+    await screen.findByRole('button', { name: /^내 조건과 비교하기/ })
     await flushEffects()
     expect(value.openNudge).not.toHaveBeenCalled()
     sessionStorage.clear()
@@ -300,14 +304,14 @@ describe('EligibilityComparisonSection', () => {
     localStorage.setItem('toadzip:condition-nudge-snooze-until', String(Date.now() + 60_000))
     const member = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { hasProfile: false })
     const { unmount } = renderSection(member)
-    await screen.findByText('이 공고, 나도 신청할 수 있을까?')
+    await screen.findByRole('button', { name: /^내 조건과 비교하기/ })
     await flushEffects()
     expect(member.openNudge).not.toHaveBeenCalled()
     unmount()
     localStorage.clear()
     const guest = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { mode: 'guest', hasProfile: false, stored: null })
     renderSection(guest)
-    await screen.findByText('이 공고, 나도 신청할 수 있을까?')
+    await screen.findByRole('button', { name: /^내 조건과 비교하기/ })
     await flushEffects()
     expect(guest.openNudge).not.toHaveBeenCalled()
   })
@@ -315,11 +319,5 @@ describe('EligibilityComparisonSection', () => {
   it('renders nothing without the conditions feature', () => {
     const { container } = render(<EligibilityComparisonSection detail={detail()} onOpenEvidence={vi.fn()} />)
     expect(container).toBeEmptyDOMElement()
-  })
-
-  it('keeps a gap above the invite button', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/public-housing/announcements/EligibilityComparisonSection.module.css'), 'utf8')
-    expect(css).not.toMatch(/\.invite > \.wide:first-of-type/)
-    expect(css).toMatch(/\.wide\s*\{[^}]*margin-top:\s*var\(--ds-space-4\);/)
   })
 })

@@ -23,6 +23,15 @@ describe('toHousingAnnouncementDetailData', () => {
     expect(toHousingAnnouncementDetailData(announcementDetail({ rentalType })).rentalTypeLabel).toBe(expected)
   })
 
+  it('예비입주자 모집으로 분류된 공고도 바로 계약하는 집이 있으면 예비입주자만 모집한다고 하지 않는다', () => {
+    const row = announcementDetail().supplyRows[0]!
+    const withCounts = (supplyHouseholdCount: number, waitlistCount: number) => toHousingAnnouncementDetailData(announcementDetail({
+      recruitmentType: 'WAITLIST', supplyRows: [{ ...row, targets: [{ ...row.targets[0]!, supplyHouseholdCount, waitlistCount }] }],
+    }))
+    expect(withCounts(30, 30)).toMatchObject({ waitlistOnly: true })
+    expect(withCounts(16, 30)).toMatchObject({ waitlistOnly: false })
+  })
+
   it('공고 상세 DTO의 코드와 중첩 데이터를 시안 B 표시 모델로 변환한다', () => {
     const result = toHousingAnnouncementDetailData(announcementDetail())
 
@@ -31,16 +40,14 @@ describe('toHousingAnnouncementDetailData', () => {
       agencyName: '한국토지주택공사',
       applicationStatusLabel: '접수중',
       publicationTypeLabel: '정정공고',
-      recruitmentTypeLabel: '예비입주자 모집',
       rentalTypeLabel: '행복주택',
     })
     expect(result.schedules[0]).toMatchObject({
       type: 'DOCUMENT_SUBMISSION',
       typeLabel: '서류 제출',
     })
-    expect(result.receptionPlaces[0]?.methodLabel).toBe('온라인')
+    expect(result.receptionPlaces[0]?.methodLabel).toBe('인터넷')
     expect(result.attachments[0]?.fileTypeLabel).toBe('공고문')
-    expect(result.supplyRows[0]?.supplyTypeLabel).toBe('신규공급')
     expect(result).not.toHaveProperty('competition')
     expect(result).not.toHaveProperty('predictedCompetitionRate')
   })
@@ -61,18 +68,16 @@ describe('toHousingAnnouncementDetailData', () => {
     expect(result).toMatchObject({
       applicationStatusLabel: '공고문 확인',
       publicationTypeLabel: '공고문 확인',
-      recruitmentTypeLabel: '공고문 확인',
       rentalTypeLabel: '공고문 확인',
     })
     expect(result.schedules[0]?.typeLabel).toBe('공고문 확인')
     expect(result.attachments[0]?.fileTypeLabel).toBe('공고문 확인')
     expect(result.receptionPlaces[0]?.methodLabel).toBe('공고문 확인')
-    expect(result.supplyRows[0]?.supplyTypeLabel).toBe('공고문 확인')
   })
 })
 
 describe('groupAnnouncementSupplyRows', () => {
-  it('A/B가 공유하는 모집170은 단지 합계에 한 번만 더하고 각 행에는 미확정을 유지한다', () => {
+  it('A/B가 공유하는 모집170은 각 행에 나눠 적지 않고 미확정을 유지한다', () => {
     const source = announcementDetail()
     const original = source.supplyRows[0]!
     const detail = announcementDetail({ supplyRows: ['26A', '26B'].map((name, index) => ({
@@ -82,11 +87,10 @@ describe('groupAnnouncementSupplyRows', () => {
     const data = toHousingAnnouncementDetailData(detail)
     const groups = groupAnnouncementSupplyRows(data.supplyRows)
     expect(groups).toHaveLength(1)
-    expect(groups[0]?.supplyHouseholdCount).toBe(170)
     expect(data.supplyRows.map(row => row.totalSupplyHouseholdCount)).toEqual([null, null])
     expect(data.supplyRows.map(row => row.sourceHousingTypeName)).toEqual(['26A', '26B'])
   })
-  it('같은 단지의 행을 묶고 0을 유지하며 공급 세대수를 합산한다', () => {
+  it('같은 단지의 행을 하나로 묶는다', () => {
     const data = toHousingAnnouncementDetailData(announcementDetail())
     const secondRow = {
       ...data.supplyRows[0]!,
@@ -100,16 +104,8 @@ describe('groupAnnouncementSupplyRows', () => {
     expect(groups[0]).toMatchObject({
       complexId: '101',
       name: '새솔마을',
-      supplyHouseholdCount: 12,
     })
     expect(groups[0]?.rows).toHaveLength(2)
-  })
-
-  it('공급 세대수가 전부 null이면 합계도 null로 유지한다', () => {
-    const data = toHousingAnnouncementDetailData(announcementDetail())
-    const row = { ...data.supplyRows[0]!, totalSupplyHouseholdCount: null }
-
-    expect(groupAnnouncementSupplyRows([row])[0]?.supplyHouseholdCount).toBeNull()
   })
 
   it('관리자가 보정한 공급행도 단지명은 연결된 단지 이름으로 보여 준다', () => {

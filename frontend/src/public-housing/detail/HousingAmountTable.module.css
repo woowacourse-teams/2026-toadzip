@@ -1,0 +1,252 @@
+.section {
+  container: housing-amounts / inline-size;
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-body);
+  line-height: 1.55;
+}
+
+.section > h3 {
+  margin: 0;
+  font-size: var(--ds-text-title);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.4;
+}
+
+.note {
+  margin: var(--ds-space-3) 0 0;
+  color: var(--ds-color-label);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.table {
+  position: relative;
+  width: 100%;
+  margin-top: var(--ds-space-2);
+  border-collapse: collapse;
+}
+
+.table thead th {
+  padding: 6px 0;
+  background: var(--ds-color-table-heading);
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 단지마다 표가 따로여도 같은 칸이 같은 자리에 오게 폭을 나눠 둔다. */
+.table thead th:nth-child(2):nth-last-child(3) {
+  width: 17%;
+}
+
+.table thead th:nth-child(3):nth-last-child(2) {
+  width: 29%;
+}
+
+.table thead th:nth-child(4) {
+  width: 26%;
+}
+
+.table thead th:first-child {
+  padding-left: 10px;
+  border-radius: 6px 0 0 6px;
+  text-align: left;
+}
+
+.table thead th:last-child {
+  padding-right: 10px;
+  border-radius: 0 6px 6px 0;
+}
+
+.row > * {
+  padding: var(--ds-space-2) 0;
+  font-weight: 500;
+  text-align: right;
+  vertical-align: baseline;
+}
+
+.row > * + * {
+  padding-left: 14px;
+}
+
+.row > th {
+  padding-left: 10px;
+  text-align: left;
+}
+
+.row > :last-child {
+  padding-right: 10px;
+}
+
+.row + .row > * {
+  border-top: 1px solid var(--ds-color-divider);
+}
+
+.area {
+  font-size: var(--ds-text-control-lg);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.area small {
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  display: block;
+  font-weight: 400;
+  line-height: 1.35;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.count {
+  color: var(--ds-color-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.moreCell {
+  padding: 0;
+}
+
+.more {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-color-label);
+  font: inherit;
+  font-size: var(--ds-text-caption);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.more:hover {
+  color: var(--ds-color-text);
+}
+
+.more svg {
+  transition: transform 200ms ease;
+}
+
+.more[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+/* 휴대폰 폭에서는 금액이 서로 붙거나 카드 밖으로 나가지 않게 덧붙은 말을 위로 올린다. */
+@container housing-amounts (max-width: 360px) {
+  .count small {
+    display: block;
+  }
+}
+
+@container housing-amounts (max-width: 300px) {
+  .row > * + * {
+    padding-left: 8px;
+  }
+
+  .row > th {
+    padding-left: 8px;
+  }
+
+  .row > :last-child {
+    padding-right: 8px;
+  }
+}
+
+.housingType {
+  padding: 0 0 var(--ds-space-4);
+}
+
+.housingType h4 {
+  margin: 0;
+  font-size: var(--ds-text-body);
+  font-weight: 600;
+}
+
+.housingType > p {
+  margin: 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+}
+
+.housingType ul {
+  margin: var(--ds-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 대상마다 금액을 위아래로 견주도록 이름, 보증금, 월세를 같은 세로줄에 둔다. */
+.targets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(108px, auto) minmax(72px, auto);
+  column-gap: 14px;
+  margin-top: var(--ds-space-2);
+}
+
+.targets > *,
+.targets li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.targetsHead {
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+}
+
+.targetsHead > :not(:first-child),
+.targetAmount {
+  text-align: right;
+}
+
+.targets li {
+  align-items: baseline;
+  padding: var(--ds-space-2) 0;
+  border-top: 1px solid var(--ds-color-divider);
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.targets li > strong {
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-body);
+  font-weight: 500;
+  word-break: keep-all;
+}
+
+.targetAmount {
+  position: relative;
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-body);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.targetNote {
+  grid-column: 1 / -1;
+}
+
+.targets li[data-chosen] > strong {
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .more svg {
+    transition: none;
+  }
+}

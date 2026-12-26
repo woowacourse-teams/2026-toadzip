@@ -1,0 +1,32 @@
+.amount {
+  display: inline-block;
+  font-size: var(--ds-text-money);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.amount[data-changed] {
+  animation: amount-change 220ms ease-out;
+}
+
+.missing {
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+}
+
+/* 휴대폰 폭의 금액 표에서는 열 사이가 붙지 않게 조금 줄인다. */
+@container housing-amounts (max-width: 360px) {
+  .amount {
+    font-size: var(--ds-text-control-lg);
+  }
+}
+
+@keyframes amount-change {
+  from { opacity: 0.25; transform: translateY(3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .amount[data-changed] { animation: none; }
+}

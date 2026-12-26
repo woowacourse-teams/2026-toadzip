@@ -11,9 +11,9 @@ vi.mock('../../analytics/productAnalytics', async (importOriginal) => ({
 }))
 
 vi.mock('./PdfDocumentPreview.tsx', () => ({
-  default: ({ name, url, focus }: { name: string; url: string; focus?: { page: number; query: string } | null }) => {
+  default: ({ name, url, focus, onShown }: { name: string; url: string; focus?: { page: number; query: string } | null; onShown?: () => void }) => {
     if (name === '깨진.pdf') throw new Error('Viewer failed')
-    return <div title={`${name} 미리보기`} data-url={url} data-focus-page={focus?.page} data-focus-query={focus?.query} />
+    return <div title={`${name} 미리보기`} data-url={url} data-focus-page={focus?.page} data-focus-query={focus?.query}><button type="button" onClick={onShown}>첫 쪽 그림</button></div>
   },
 }))
 // Its core is replaced above, so the dependent web viewer is also an SDK boundary double.
@@ -82,6 +82,17 @@ describe('첨부파일', () => {
     trigger.remove()
   })
 
+  it('첫 쪽을 그릴 때까지 안내 하나로 덮어 두었다가 한 번에 보여 준다', async () => {
+    render(<AttachmentDialog announcementId="201" attachments={[pdf]} onClose={vi.fn()} />)
+    const message = screen.getByRole('status')
+    const preview = await screen.findByTitle('모집공고.pdf 미리보기')
+    expect(screen.getByRole('status')).toBe(message)
+    expect(preview.closest('[inert]')).not.toBeNull()
+    fireEvent.click(screen.getByText('첫 쪽 그림'))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(preview.closest('[inert]')).toBeNull()
+  })
+
   it('여러 개면 자동으로 파일을 고르지 않고 선택한 파일만 연다', async () => {
     vi.mocked(loadAnnouncementAttachment).mockClear()
     render(<AttachmentDialog announcementId="201" attachments={[pdf, reference]} onClose={vi.fn()} />)
@@ -134,9 +145,10 @@ describe('첨부파일', () => {
     render(<AttachmentList announcementId="201" attachments={[pdf]} />)
     const toggle = screen.getByRole('button', { name: '첨부파일 1개' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('button', { name: /모집공고.pdf 다운로드/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /모집공고.pdf 다운로드/ }).closest('[inert]')).not.toBeNull()
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /모집공고.pdf 다운로드/ }).closest('[inert]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '모집공고.pdf 다운로드' }))
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     expect(loadAnnouncementAttachment).toHaveBeenCalledWith('201', '1', true, expect.any(AbortSignal))
@@ -145,18 +157,28 @@ describe('첨부파일', () => {
     expect(anchor.download).toBe('모집공고.pdf')
     expect(anchor.href).toBe('blob:preview')
     fireEvent.click(toggle)
-    expect(within(screen.getByRole('region', { name: '첨부파일 1개' })).queryByRole('button', { name: /다운로드/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /다운로드/ }).closest('[inert]')).not.toBeNull()
   })
 
-  it('목록의 보기 아이콘은 해당 파일을 바로 열고 닫으면 포커스를 돌려준다', async () => {
+  it('종류마다 한 번만 제목을 적고 공고문을 먼저 두며, 형식은 이름에서 떼어 앞에 보인다', () => {
+    const file = (attachmentId: string, fileName: string | null, fileTypeLabel: string) => ({ attachmentId, fileName, fileTypeLabel, fileUrl: 'https://example.com/file' })
+    render(<AttachmentList announcementId="201" attachments={[
+      file('1', '[양식2]위임장.hwpx', '참고자료'), file('2', '모집공고(20261207).pdf', '정정공고문'), file('3', null, '참고자료'), file('4', '안내문', '참고자료'),
+    ]} />)
+    fireEvent.click(screen.getByRole('button', { name: '첨부파일 4개' }))
+    expect(screen.getAllByRole('heading', { level: 4 }).map((heading) => heading.textContent)).toEqual(['정정공고문', '참고자료'])
+    const rows = (name: string) => within(screen.getByRole('list', { name })).getAllByRole('button', { name: /보기$/ })
+      .map((button) => [...button.children].map((part) => part.textContent))
+    expect(rows('정정공고문')).toEqual([['PDF', '모집공고(20261207)']])
+    expect(rows('참고자료')).toEqual([['HWPX', '[양식2]위임장'], ['파일', '이름 없는 파일'], ['파일', '안내문']])
+  })
+
+  it('목록에서 파일 이름을 누르면 바로 열고 닫으면 포커스를 돌려준다', async () => {
     render(<AttachmentList announcementId="201" attachments={[pdf, reference]} />)
     fireEvent.click(screen.getByRole('button', { name: '첨부파일 2개' }))
     const preview = screen.getByRole('button', { name: '참고자료.pdf 보기' })
     const download = screen.getByRole('button', { name: '참고자료.pdf 다운로드' })
-    expect(preview).toHaveAttribute('title', '보기')
     expect(download).toHaveAttribute('title', '다운로드')
-    expect(preview.textContent).toBe('')
-    expect(download.textContent).toBe('')
     preview.focus()
     fireEvent.click(preview)
     const dialog = screen.getByRole('dialog', { name: '첨부파일' })

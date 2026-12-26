@@ -3461,7 +3461,7 @@ describe('PublicHousingExplorer', () => {
     expect(announcementHeading).toBeVisible()
     expect(announcementTab).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('tab', { name: '모집중', selected: true })).toBeVisible()
-    expect(screen.getByText('공급 75세대')).toBeVisible()
+    expect(screen.getByText(/모집 75세대$/)).toBeVisible()
     expect(screen.queryByText('공급 단지')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /입주자 모집 공고 상세 보기/ }))
       .toBeVisible()
