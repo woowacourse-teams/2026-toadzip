@@ -39,6 +39,18 @@ describe('ConditionQuestion', () => {
     expect(latest.answers.HOUSEHOLD_MONTHLY_INCOME).toBe(32_000_000)
   })
 
+  it('refuses an amount typed in won instead of 만원 and says what to type', () => {
+    render(<Harness question="HOUSEHOLD_MONTHLY_INCOME" initial={couple} />)
+    const input = screen.getByRole('textbox')
+    type(input, '5600000')
+    expect(input).toHaveValue('5600000')
+    expect(latest.answers.HOUSEHOLD_MONTHLY_INCOME).toBeUndefined()
+    expect(screen.getByRole('alert')).toHaveTextContent('5,600,000원이면 560이라고 적어 주세요.')
+    type(input, '560')
+    expect(latest.answers.HOUSEHOLD_MONTHLY_INCOME).toBe(5_600_000)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('finishes with zero when there is no income', () => {
     picked.mockClear()
     render(<Harness question="APPLICANT_MONTHLY_INCOME" />)
@@ -56,6 +68,21 @@ describe('ConditionQuestion', () => {
     expect(screen.getByText('만 30세 · 청년 공고도 함께 비교해 드려요')).toBeInTheDocument()
     type(input, '19580520')
     expect(screen.getByText('만 68세 · 고령자 공고도 함께 비교해 드려요')).toBeInTheDocument()
+  })
+
+  it('keeps the cursor where a digit in the middle of a date was fixed', () => {
+    render(<Harness question="BIRTH_DATE" initial={setAnswer(emptyDraft(), 'BIRTH_DATE', '1994-08-11')} />)
+    const input = screen.getByRole<HTMLInputElement>('textbox')
+    const edit = (value: string, cursor: number) => fireEvent.change(input, { target: { value, selectionStart: cursor, selectionEnd: cursor } })
+    edit('199.08.11', 3)
+    expect(input.selectionStart).toBe(3)
+    edit(`${input.value.slice(0, 3)}6${input.value.slice(3)}`, 4)
+    expect(input).toHaveValue('1996.08.11')
+    expect(input.selectionStart).toBe(4)
+    // 점 바로 뒤에서 지우면 앞 숫자가 지워진다.
+    edit('199608.11', 4)
+    expect(input).toHaveValue('1990.81.1')
+    expect(input.selectionStart).toBe(3)
   })
 
   it('ties an invalid date error to the input and keeps no value', () => {

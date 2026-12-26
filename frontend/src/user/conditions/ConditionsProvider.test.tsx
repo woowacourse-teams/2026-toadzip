@@ -54,6 +54,7 @@ function Probe() {
     <p>draft:{conditions.memberDraft ? `${conditions.memberDraft.step}` : 'none'}</p>
     <button type="button" onClick={() => conditions.openInput({ mode: 'full', step: 4, origin: 'detail' }, { announcementId: '1' })}>완료 화면 열기</button>
     <button type="button" onClick={() => conditions.openInput({ mode: 'full', step: 1, origin: 'detail' }, { resume: true })}>입력 열기</button>
+    <button type="button" onClick={() => conditions.openInput({ mode: 'partial', fields: ['FAMILY_TOTAL_ASSETS'], origin: 'mypage' })}>자산만 열기</button>
     <button type="button" onClick={() => conditions.openNudge('list')}>목록 유도 열기</button>
     <button type="button" onClick={() => conditions.openNudge('detail', { announcementId: '1' })}>상세 유도 열기</button>
   </>
@@ -240,6 +241,58 @@ describe('ConditionsProvider', () => {
     fireEvent.click(screen.getByRole('button', { name: '닫기' }))
     expect(screen.getByRole('status')).toHaveTextContent('작성하던 내용은 이 기기에 저장해 뒀어요')
     expect(JSON.parse(localStorage.getItem('toadzip:condition-draft:7') ?? '{}').draft.answers.RESIDENCE_REGION).toBe('11140')
+  })
+
+  // 3단계 입력 창이 남긴 임시 저장이다. 본인 소득·자산을 먼저 묻고, 가족 정보는 통째로 건너뛸 수 있었다.
+  const oldDraft = {
+    answers: {
+      BIRTH_DATE: '1996-03-02', RESIDENCE_REGION: '11140', CURRENT_REGION_RESIDENCE_MONTHS: 26, CURRENT_LEASE_END_DATE: 'NOT_APPLICABLE',
+      IS_UNIVERSITY_STUDENT: false, IS_JOB_SEEKER: false, APPLICANT_OWNS_HOUSE: false, APPLICANT_OWNS_CAR: true, APPLICANT_CAR_VALUE: 9_000_000,
+      APPLICANT_ASSETS: 'LATER', APPLICANT_MONTHLY_INCOME: 2_300_000, FAMILY_TYPE: 'UNMARRIED', IS_HOUSEHOLD_SEPARATED: false,
+      REGISTERED_FAMILY_COUNT: 3, HOUSEHOLD_MONTHLY_INCOME: 5_000_000,
+    },
+    familyDetails: 'SKIPPED',
+    provinceCode: '11',
+  }
+
+  it('resumes a draft saved by the previous three-step dialog without losing an answer', async () => {
+    localStorage.setItem('toadzip:condition-draft:7', JSON.stringify({ draft: oldDraft, step: 4, maxStep: 4, savedAt: Date.now() }))
+    const repository = fakeRepository()
+    renderProvider(repository)
+    await screen.findByText('draft:4')
+    fireEvent.click(screen.getByRole('button', { name: '입력 열기' }))
+    // 건너뛴 가족의 집부터 묻는다. 모르면 넘기고, 적어 둔 답은 그대로 둔다.
+    fireEvent.click(screen.getByRole('button', { name: '나중에 입력할게요' }))
+    expect(screen.getByRole('button', { name: '나에게 있어요' })).toHaveAttribute('aria-pressed', 'true')
+    for (const name of ['다음', '나중에 입력할게요', '다음', '나중에 입력할게요', '이 공고와 비교하기']) fireEvent.click(screen.getByRole('button', { name }))
+    await screen.findByText('revision:1')
+    const { facts } = repository.saveProfile.mock.calls[0][0].profile
+    expect(facts).toMatchObject({
+      CURRENT_REGION_RESIDENCE_MONTHS: { value: 26 }, CURRENT_LEASE_END_DATE: { state: 'NOT_APPLICABLE' }, IS_HOUSEHOLD_SEPARATED: { value: false },
+      APPLICANT_OWNS_HOUSE: { value: false }, FAMILY_OWNS_HOUSE: { state: 'UNKNOWN' }, APPLICANT_CAR_VALUE: { value: 9_000_000 }, FAMILY_OWNS_CAR: { value: true }, FAMILY_CAR_VALUE: { state: 'UNKNOWN' },
+      APPLICANT_ASSETS: { state: 'UNKNOWN' }, APPLICANT_MONTHLY_INCOME: { value: 2_300_000 }, HOUSEHOLD_MONTHLY_INCOME: { value: 5_000_000 },
+    })
+  })
+
+  it('saves a login handoff written by the previous dialog as it was', async () => {
+    sessionStorage.setItem('toadzip:condition-handoff', JSON.stringify({ draft: oldDraft, origin: 'detail', announcementId: '1', expiresAt: Date.now() + 60_000 }))
+    const repository = fakeRepository()
+    renderProvider(repository)
+    await screen.findByText('revision:1')
+    const { familyDetailsState, facts } = repository.saveProfile.mock.calls[0][0].profile
+    expect(familyDetailsState).toBe('SKIPPED')
+    expect(facts).toMatchObject({ APPLICANT_CAR_VALUE: { value: 9_000_000 }, HOUSEHOLD_MONTHLY_INCOME: { value: 5_000_000 }, CURRENT_REGION_RESIDENCE_MONTHS: { value: 26 } })
+    expect(facts.FAMILY_OWNS_CAR?.value).toBeUndefined()
+  })
+
+  it('names the saved item the way the dialog named it', async () => {
+    const alone = toProfile({ ...emptyDraft(), answers: { FAMILY_TYPE: 'UNMARRIED', REGISTERED_FAMILY_COUNT: 1 } })
+    renderProvider(fakeRepository({ version: 1, savedAt: null, profile: alone }))
+    await screen.findByText('profile:true')
+    fireEvent.click(screen.getByRole('button', { name: '자산만 열기' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '자산은 모두 얼마인가요?' }), { target: { value: '3000' } })
+    fireEvent.click(screen.getByRole('button', { name: '저장하기' }))
+    expect(await screen.findByText(/^총자산을 저장했어요/)).toBeInTheDocument()
   })
 
   it('clears the member draft on logout', async () => {

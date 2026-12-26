@@ -1,6 +1,6 @@
 .head {
   flex: 0 0 auto;
-  padding: 14px 20px 14px 24px;
+  padding: 14px 24px;
   border-bottom: 1px solid var(--ds-color-divider);
 }
 
@@ -33,8 +33,14 @@
   gap: 4px 10px;
 }
 
+/* 그림은 본문 끝선에 맞추고 누르는 자리만 밖으로 넓힌다. */
 .back {
   margin: -8px -4px -8px -10px;
+}
+
+.close {
+  flex: 0 0 auto;
+  margin: -8px -10px -8px 0;
 }
 
 .autosave {
@@ -150,7 +156,7 @@
   display: flex;
   flex: 0 0 auto;
   gap: 8px;
-  padding: 12px 20px;
+  padding: 12px 24px;
   border-top: 1px solid var(--ds-color-divider);
   background: var(--ds-color-surface);
 }
@@ -179,7 +185,12 @@
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
   .head {
-    padding: 20px 12px 12px 20px;
+    padding: 20px 20px 12px;
+  }
+
+  /* 홈 화면에 추가한 앱에서는 상태 표시줄이 창 위에 겹친다. */
+  .fullHead {
+    padding-top: max(20px, calc(8px + env(safe-area-inset-top)));
   }
 
   .body {

@@ -17,10 +17,10 @@ import {
   type NudgeVariant,
   type OpenInputOptions,
 } from './ConditionsContext'
-import { FIELD_COPY } from './conditionFieldCopy'
-import { draftHasAnswers, emptyDraft, fromProfile, toProfile, todayInSeoul, type ConditionDraft } from './conditionDraft'
+import { draftHasAnswers, emptyDraft, fromProfile, questionOf, toProfile, todayInSeoul, type ConditionDraft } from './conditionDraft'
 import { withJosa } from './conditionFormat'
 import type { InputOrigin, InputRequest } from './conditionInput'
+import { questionCopy } from './conditionQuestions'
 import {
   clearMemberDraft,
   loadMemberDraft,
@@ -64,9 +64,14 @@ interface SaveMeta {
   readonly draft?: ConditionDraft
 }
 
+/** 창에서 보던 이름. 혼자 살면 '가족 총자산'이 아니라 '총자산'이다. */
+function savedItem({ fields, draft }: SaveMeta): string {
+  return fields.length === 1 && draft ? questionCopy(questionOf(fields[0], draft), draft).label : '추가 정보'
+}
+
 function saveMessage(meta: SaveMeta): string {
   const head = meta.kind === 'clear' ? '입력 정보를 모두 지웠어요'
-    : meta.kind === 'partial' ? `${withJosa(meta.fields.length === 1 ? FIELD_COPY[meta.fields[0]].label : '추가 정보', '을/를')} 저장했어요`
+    : meta.kind === 'partial' ? `${withJosa(savedItem(meta), '을/를')} 저장했어요`
     : meta.afterLogin ? '로그인하고 내 조건을 저장했어요' : '내 조건을 저장했어요'
   return `${head} · 현재 정보로 다시 확인하고 있어요`
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from 'react'
 import {
   answer,
   answerChildren,
@@ -41,8 +41,11 @@ export function ConditionQuestion({ question, draft, error, today, titleRef, fre
   const id = useId()
   const copy = questionCopy(question, draft)
   const describedBy = [copy.help && `${id}-help`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
+  const message = error && <p id={`${id}-error`} className={styles.error} role="alert">{error}</p>
+  // 읽어 주는 줄이 있는 칸은 그 자리에 오류를 보여, 휴대폰 자판 위의 '다음'이 밀려나지 않게 한다.
+  const reads = FIELD_COPY[question].kind === 'money' || question === 'BIRTH_DATE'
   const props: ControlProps = {
-    question, draft, today, titleId: id, describedBy, invalid: Boolean(error),
+    question, draft, today, titleId: id, describedBy, invalid: Boolean(error), message: reads ? message : null,
     onChange: (next) => { onError(null); onChange(next) },
     onPick: (next) => { onError(null); onPick(next) },
     onError,
@@ -51,7 +54,7 @@ export function ConditionQuestion({ question, draft, error, today, titleRef, fre
     <h3 id={id} ref={titleRef} tabIndex={-1} className={styles.title}>{copy.title}</h3>
     {copy.help && <p id={`${id}-help`} className={styles.help}>{copy.help}</p>}
     <div className={styles.control}><Control {...props} /></div>
-    {error && <p id={`${id}-error`} className={styles.error} role="alert">{error}</p>}
+    {!reads && message}
     {copy.note && <p className={styles.note}>{copy.note}</p>}
     {children}
   </section>
@@ -64,6 +67,8 @@ interface ControlProps {
   readonly titleId: string
   readonly describedBy: string | undefined
   readonly invalid: boolean
+  /** 읽어 주는 줄 자리에 보일 오류 */
+  readonly message: ReactNode
   readonly onChange: (next: ConditionDraft) => void
   readonly onPick: (next: ConditionDraft) => void
   readonly onError: (message: string | null) => void
@@ -176,10 +181,37 @@ function toIso(text: string): string | null {
   return digits.length === 8 ? `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}` : null
 }
 
+/** 숫자 사이에 점을 넣는다. 가운데를 고쳐도 커서는 고치던 숫자 옆에 남는다. */
 function DateInput({ value, example, onType, label, ...props }: { readonly value: string; readonly example: string | undefined; readonly onType: (text: string) => void; readonly label?: string } & Pick<ControlProps, 'titleId' | 'describedBy' | 'invalid'>) {
-  return <input data-first-input className={styles.input} inputMode="numeric" autoComplete="off" placeholder={`예) ${example}`} maxLength={10} value={value}
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [caret, setCaret] = useState<{ readonly digitsBefore: number } | null>(null)
+  useLayoutEffect(() => {
+    const input = inputRef.current
+    if (!caret || !input) return
+    let position = 0
+    for (let seen = 0; position < input.value.length && seen < caret.digitsBefore; position += 1) if (input.value[position] !== '.') seen += 1
+    input.setSelectionRange(position, position)
+  }, [caret])
+  const change = (event: ChangeEvent<HTMLInputElement>) => {
+    const { value: raw, selectionStart } = event.target
+    let digits = raw.replace(/\D/g, '')
+    let digitsBefore = raw.slice(0, selectionStart ?? raw.length).replace(/\D/g, '').length
+    // 점만 지웠으면 그 앞 숫자를 지우려던 것이다.
+    if (raw.length < value.length && digits === value.replace(/\D/g, '') && digitsBefore > 0) {
+      digits = digits.slice(0, digitsBefore - 1) + digits.slice(digitsBefore)
+      digitsBefore -= 1
+    }
+    onType(formatDigitsAsDate(digits.slice(0, 8)))
+    setCaret({ digitsBefore })
+  }
+  return <input ref={inputRef} data-first-input className={styles.input} inputMode="numeric" autoComplete="off" placeholder={`예) ${example}`} maxLength={10} value={value}
     aria-label={label} aria-labelledby={label ? undefined : props.titleId} aria-describedby={props.describedBy} aria-invalid={props.invalid || undefined}
-    onChange={(event) => onType(formatDigitsAsDate(event.target.value.replace(/\D/g, '').slice(0, 8)))} />
+    onChange={change} />
+}
+
+/** 적은 값을 사람 말로 읽어 주는 줄. 비어 있을 때도 자리를 지키고, 오류가 나면 그 자리에 오류를 보인다. */
+function Reading({ message, children }: { readonly message: ReactNode; readonly children: ReactNode }) {
+  return <div className={styles.reading}><span aria-live="polite">{message ? null : children}</span>{message}</div>
 }
 
 function ageReading(birth: string, today: string): string {
@@ -203,7 +235,7 @@ function DateControl(props: ControlProps) {
   }
   return <>
     <DateInput {...props} value={text} example={example} onType={type} />
-    {question === 'BIRTH_DATE' && <p className={styles.reading} aria-live="polite">{date && ageReading(date, today)}</p>}
+    {question === 'BIRTH_DATE' && <Reading message={props.message}>{date && ageReading(date, today)}</Reading>}
     {notApplicableLabel && <Shortcut pressed={saved === NOT_APPLICABLE} onClick={() => { setText(''); props.onPick(answer(draft, question, NOT_APPLICABLE)) }}>{notApplicableLabel}</Shortcut>}
   </>
 }
@@ -240,36 +272,50 @@ function DateEventControl(props: ControlProps) {
 }
 
 /** 연봉으로 적으면 12로 나눠 만원 단위로 맞춘 한 달 금액을 저장한다. */
-function toWon(text: string, yearly: boolean): number | undefined {
-  if (!text) return undefined
-  return (yearly ? Math.round(Number(text) / 12) : Number(text)) * 10_000
+function toWon(digits: string, yearly: boolean): number {
+  return (yearly ? Math.round(Number(digits) / 12) : Number(digits)) * 10_000
+}
+
+/** 공공임대를 신청하는 사람에게 나올 수 없는 금액. 만원 칸에 원 단위로 적은 것으로 본다. */
+const TOO_MUCH = { monthly: 1_000_000_000, total: 10_000_000_000 } as const
+
+function unitMessage(digits: string): string {
+  const won = Number(digits)
+  return won % 10_000 === 0 ? `${won.toLocaleString('ko-KR')}원이면 ${(won / 10_000).toLocaleString('ko-KR')}이라고 적어 주세요.` : '만원 단위로 적어 주세요.'
 }
 
 function MoneyControl(props: ControlProps) {
-  const { question, draft, titleId, describedBy, invalid, onChange, onPick } = props
+  const { question, draft, titleId, describedBy, invalid, onChange, onPick, onError } = props
   const { monthly = false, example, zeroLabel } = FIELD_COPY[question]
   const saved = shownAnswer(draft, question)
   const won = typeof saved === 'number' ? saved : null
   const [text, setText] = useState(() => (won ? String(won / 10_000) : ''))
   const [yearly, setYearly] = useState(false)
+  const write = (digits: string, perYear: boolean) => {
+    const amount = digits ? toWon(digits, perYear) : undefined
+    const tooMuch = amount !== undefined && amount >= (monthly ? TOO_MUCH.monthly : TOO_MUCH.total)
+    onChange(answer(draft, question, tooMuch ? undefined : amount))
+    if (tooMuch) onError(unitMessage(digits))
+  }
   const type = (next: string) => {
-    const digits = next.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 7)
+    const digits = next.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
     setText(digits)
-    onChange(answer(draft, question, toWon(digits, yearly)))
+    write(digits, yearly)
   }
   const measure = (next: boolean) => {
     setYearly(next)
-    if (text) onChange(answer(draft, question, toWon(text, next)))
+    if (text) write(text, next)
   }
+  const sample = Number(example) * (yearly ? 12 : 1)
   return <>
     {monthly && <Choices layout="pair" options={[{ value: false, label: '한 달 금액' }, { value: true, label: '연봉' }]} selected={yearly} aria-label="금액 단위" onSelect={measure} />}
     <div className={styles.money}>
-      <input data-first-input className={styles.input} inputMode="numeric" autoComplete="off" placeholder={`예) ${yearly ? Number(example) * 12 : example}`} maxLength={8} value={text}
+      <input data-first-input className={styles.input} inputMode="numeric" autoComplete="off" placeholder={`예) ${sample}${sample >= 10_000 ? ` (${formatWon(sample * 10_000)})` : ''}`} maxLength={13} value={text}
         aria-labelledby={titleId} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(event) => type(event.target.value)} />
       <span className={styles.unit}>만원</span>
     </div>
     <div className={styles.under}>
-      <p className={styles.reading} aria-live="polite">{won ? `${monthly ? '월 ' : ''}${formatWon(won)}` : ''}</p>
+      <Reading message={props.message}>{won ? `${monthly ? '월 ' : ''}${formatWon(won)}` : null}</Reading>
       {zeroLabel && <Shortcut pressed={won === 0} onClick={() => { setText(''); onPick(answer(draft, question, 0)) }}>{zeroLabel}</Shortcut>}
     </div>
   </>

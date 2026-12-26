@@ -1,7 +1,6 @@
-import { carValuesConflict } from './conditionAnswers'
+import { carValueProblem } from './conditionAnswers'
 import { FIELD_COPY, type StepNumber } from './conditionFieldCopy'
 import {
-  fieldsOf,
   firstQuestions,
   isAnswered,
   isApplicable,
@@ -31,19 +30,28 @@ export type QuestionErrors = Partial<Record<Question, string>>
 export function firstView(request: InputRequest, draft: ConditionDraft, { editing, today }: { readonly editing: boolean; readonly today: string }): View {
   if (request.mode === 'full' && editing && request.step === 3) return 'FAMILY_TYPE'
   if (editing || request.mode === 'full' && request.step === 4) return 'summary'
-  return questionOrder(draft, today).find((question) => !isAnswered(question, draft)) ?? 'summary'
+  return unansweredQuestions(draft, today)[0] ?? 'summary'
 }
 
-export function unansweredQuestions(draft: ConditionDraft, today: string): Question[] {
-  return questionOrder(draft, today).filter((question) => !isAnswered(question, draft))
+function unansweredQuestions(draft: ConditionDraft, today: string): Question[] {
+  return questionOrder(draft, today).filter((question) => !isAnswered(question, draft) || carValueProblem(question, draft) !== null)
+}
+
+/** 고친 답 때문에 새로 묻게 된 질문. 지역을 바꿔 비운 거주기간처럼 전에 답했던 것도 다시 묻는다. */
+function broughtQuestions(before: ConditionDraft, draft: ConditionDraft, today: string): Question[] {
+  const emptyBefore = unansweredQuestions(before, today)
+  return [
+    ...unansweredQuestions(draft, today).filter((question) => !emptyBefore.includes(question)),
+    ...laterQuestions(draft, today).filter((question) => !isAnswered(question, draft) && isApplicable(question, before) && isFilled(question, before)),
+  ]
 }
 
 /**
  * 답한 뒤 갈 곳. 처음 입력할 때는 다음 질문이다.
- * 모아 본 화면에서 하나만 고치러 왔으면(`skipped`) 그 답 때문에 새로 생긴 질문만 더 묻고 돌아간다.
+ * 모아 본 화면에서 하나만 고치러 왔으면 고치기 전(`before`)과 견줘 새로 묻게 된 질문만 더 묻고 돌아간다.
  */
-export function nextView(view: Question, draft: ConditionDraft, skipped: readonly Question[] | null, today: string): View {
-  if (skipped) return unansweredQuestions(draft, today).find((question) => !skipped.includes(question)) ?? 'summary'
+export function nextView(view: Question, draft: ConditionDraft, before: ConditionDraft | null, today: string): View {
+  if (before) return broughtQuestions(before, draft, today)[0] ?? 'summary'
   const order = questionOrder(draft, today)
   return order[order.indexOf(view) + 1] ?? 'summary'
 }
@@ -74,27 +82,36 @@ function askedQuestions(requested: readonly ProfileField[], draft: ConditionDraf
   })
 }
 
-/** 부분 입력 창에 보일 질문. 고친 답 때문에 새로 생긴 질문은 이어서 보인다. */
-export function partialQuestions(requested: readonly ProfileField[], start: ConditionDraft, draft: ConditionDraft, today: string): Question[] {
-  const asked = askedQuestions(requested, draft)
-  const order = questionOrder(draft, today)
-  const emptyBefore = unansweredQuestions(start, today)
-  const changed = (question: Question) => fieldsOf(question, draft).some((field) => JSON.stringify(start.answers[field]) !== JSON.stringify(draft.answers[field]))
-  const brought = order.filter((question) => !emptyBefore.includes(question) && (!isAnswered(question, draft) || changed(question)))
-  return [...order, ...laterQuestions(draft, today)].filter((question) => isApplicable(question, draft) && (asked.includes(question) || brought.includes(question)))
+/** 부분 입력 창에 보일 질문. 고친 답 때문에 새로 묻게 된 질문은 이어서 보이고, 한 번 보인 질문(`shown`)은 답한 뒤에도 남긴다. */
+export function partialQuestions(requested: readonly ProfileField[], shown: readonly Question[], start: ConditionDraft, draft: ConditionDraft, today: string): Question[] {
+  const wanted = [...askedQuestions(requested, draft), ...shown, ...broughtQuestions(start, draft, today)]
+  return [...questionOrder(draft, today), ...laterQuestions(draft, today)]
+    .filter((question) => isApplicable(question, draft) && (wanted.includes(question) || carValueProblem(question, draft) !== null))
 }
 
-/** 비어 있던 질문 가운데 하나라도 답해야 저장한다. 여럿을 한 번에 물을 때 모르는 것은 비워 둘 수 있다. */
-export function partialErrors(requested: readonly ProfileField[], start: ConditionDraft, draft: ConditionDraft, current: QuestionErrors, today: string): QuestionErrors {
-  const questions = partialQuestions(requested, start, draft, today)
+/**
+ * 부분 입력 창에서 저장을 막는 오류. 비어 있던 질문 가운데 하나라도 답했으면 나머지는 비워 둘 수 있다.
+ * `typed`는 칸에 적은 값의 오류, `unfinished`는 날짜를 적다 만 질문이다.
+ */
+export function partialErrors({ requested, questions, start, draft, typed, unfinished }: {
+  readonly requested: readonly ProfileField[]
+  readonly questions: readonly Question[]
+  readonly start: ConditionDraft
+  readonly draft: ConditionDraft
+  readonly typed: QuestionErrors
+  readonly unfinished: readonly Question[]
+}): QuestionErrors {
   const errors: QuestionErrors = {}
-  for (const question of questions) if (current[question]) errors[question] = current[question]
-  if (questions.includes('FAMILY_CAR_VALUE') && questions.includes('APPLICANT_CAR_VALUE') && carValuesConflict(draft)) {
-    errors.APPLICANT_CAR_VALUE = '가족 차량 최고 가격보다 높을 수 없어요.'
+  for (const question of questions) {
+    const message = typed[question] ?? (unfinished.includes(question) ? missingMessage(question) : undefined)
+    if (message) errors[question] = message
   }
+  const conflict = questions.findLast((question) => carValueProblem(question, draft) !== null)
+  if (conflict) errors[conflict] = carValueProblem(conflict, draft) ?? undefined
+  if (Object.keys(errors).length > 0) return errors
   const asked = askedQuestions(requested, draft)
   const empty = questions.filter((question) => asked.includes(question) && !isFilled(question, start))
-  if (!Object.keys(errors).length && empty.length && !empty.some((question) => isFilled(question, draft))) errors[empty[0]] = missingMessage(empty[0])
+  if (empty.length > 0 && !empty.some((question) => isFilled(question, draft))) errors[empty[0]] = empty.length > 1 ? '하나 이상 입력해 주세요.' : missingMessage(empty[0])
   return errors
 }
 

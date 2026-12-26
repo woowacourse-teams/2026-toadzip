@@ -15,7 +15,7 @@ export function ConditionRows({ questions, draft, today, onOpen }: {
     {questions.map((question) => {
       const value = displayAnswer(question, draft, today)
       const action = value !== null ? '수정' : isFilled(question, draft) ? '다시 고르기' : '입력하기'
-      return <li key={question}><button type="button" onClick={() => onOpen(question)}>
+      return <li key={question}><button type="button" data-condition-row={question} onClick={() => onOpen(question)}>
         <span className={styles.label}>{questionCopy(question, draft).label}</span>{' '}
         {value !== null
           ? <><span className={styles.value}>{value}</span>{' '}<span className="visually-hidden">{action}</span></>

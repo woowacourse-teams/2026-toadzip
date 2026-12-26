@@ -1,6 +1,7 @@
 import { findCatalogRegion } from '../../housing/publicHousingRegion'
 import { FAMILY_DETAIL_FIELDS } from './conditionFieldCopy'
-import { fieldsOf, hasValue, livesAlone, setAnswer, type ConditionDraft, type DraftAnswer, type Question } from './conditionDraft'
+import { LATER, answerOf, fieldsOf, hasValue, livesAlone, setAnswer, type ConditionDraft, type DraftAnswer, type Question } from './conditionDraft'
+import { formatWon } from './conditionFormat'
 import type { ProfileField } from './conditionsModel'
 
 export type OwnerQuestion = 'FAMILY_OWNS_HOUSE' | 'FAMILY_OWNS_CAR'
@@ -25,12 +26,21 @@ export function answer(draft: ConditionDraft, question: Question, value: DraftAn
   return write(draft, fieldsOf(question, draft).map((field) => [field, value]))
 }
 
+/** 지금은 답하지 않기로 한다. 전에 본인 값만 적어 두었으면 그 값은 남긴다. */
+export function answerLater(draft: ConditionDraft, question: Question): ConditionDraft {
+  const fields = fieldsOf(question, draft)
+  const empty = fields.filter((field) => !hasValue(answerOf(field, draft)))
+  return write(draft, (empty.length > 0 ? empty : fields).map((field) => [field, LATER]))
+}
+
 export function ownerOf(draft: ConditionDraft, question: OwnerQuestion): Owner | null {
-  const family = draft.familyDetails === 'PROVIDED' ? draft.answers[question] : undefined
+  const family = answerOf(question, draft)
   const mine = draft.answers[APPLICANT_OWNS[question]]
   if (mine === true) return 'me'
-  if (family === false || livesAlone(draft) && mine === false) return 'none'
-  return family === true && mine === false ? 'others' : null
+  if (family === false) return 'none'
+  if (mine !== false) return null
+  if (family === true) return 'others'
+  return livesAlone(draft) ? 'none' : null
 }
 
 export function answerOwner(draft: ConditionDraft, question: OwnerQuestion, owner: Owner): ConditionDraft {
@@ -70,12 +80,14 @@ export function dropUnknownRegion(draft: ConditionDraft): ConditionDraft {
 }
 
 /** 내 차가 가족의 가장 비싼 차보다 비쌀 수는 없다. 서버도 받지 않는다. */
-export function carValuesConflict({ answers }: ConditionDraft): boolean {
+export function carValueProblem(question: Question, { answers }: ConditionDraft): string | null {
   const { APPLICANT_CAR_VALUE: mine, FAMILY_CAR_VALUE: family } = answers
-  return typeof mine === 'number' && typeof family === 'number' && mine > family
+  if (answers.APPLICANT_OWNS_CAR !== true || typeof mine !== 'number' || typeof family !== 'number' || mine <= family) return null
+  if (question === 'FAMILY_CAR_VALUE') return `내 자동차(${formatWon(mine)})보다 낮을 수 없어요.`
+  return question === 'APPLICANT_CAR_VALUE' ? `가족의 가장 비싼 자동차(${formatWon(family)})보다 높을 수 없어요.` : null
 }
 
-/** 화면에 보이는 답으로 질문을 마친다. 그 질문이 정하는 항목을 모두 채우고, 답이 없으면 그대로 돌려준다. */
+/** 화면에 보이는 답으로 질문을 마친다. 그 질문이 정하는 항목 가운데 빈 것을 채우고, 답이 없으면 그대로 돌려준다. */
 export function settle(draft: ConditionDraft, question: Question): ConditionDraft {
   if (question === 'FAMILY_OWNS_HOUSE' || question === 'FAMILY_OWNS_CAR') {
     const owner = ownerOf(draft, question)
@@ -83,8 +95,7 @@ export function settle(draft: ConditionDraft, question: Question): ConditionDraf
   }
   if (question === 'IS_UNIVERSITY_STUDENT' || question === 'CHILDREN_COUNT_INCLUDING_FETUS') return draft
   const shown = shownAnswer(draft, question)
-  const next = shown === undefined ? draft : answer(draft, question, shown)
-  if (!carValuesConflict(next)) return next
-  // 방금 적은 값이 맞으므로 먼저 적어 둔 쪽을 비워 다시 묻는다.
-  return setAnswer(next, question === 'APPLICANT_CAR_VALUE' ? 'FAMILY_CAR_VALUE' : 'APPLICANT_CAR_VALUE', undefined)
+  if (shown === undefined || shown === LATER) return draft
+  // 예전에 본인 값과 가족 값을 다르게 적어 두었으면, 새로 고르기 전에는 바꾸지 않는다.
+  return write(draft, fieldsOf(question, draft).filter((field) => !hasValue(answerOf(field, draft))).map((field) => [field, shown]))
 }

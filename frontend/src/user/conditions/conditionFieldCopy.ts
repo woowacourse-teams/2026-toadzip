@@ -25,8 +25,8 @@ export const FIELD_COPY: Record<ProfileField, FieldCopy> = {
   CURRENT_LEASE_END_DATE: { label: '현재 집 계약 종료일', kind: 'date', example: '2027.03.02', skippable: true, notApplicableLabel: '계약 종료일이 없어요' },
   IS_UNIVERSITY_STUDENT: { label: '대학생 여부', kind: 'bool' },
   IS_JOB_SEEKER: { label: '취업준비생 여부', kind: 'bool' },
-  APPLICANT_OWNS_HOUSE: { label: '본인 주택 소유', kind: 'bool' },
-  APPLICANT_OWNS_CAR: { label: '본인 자동차 소유', kind: 'bool' },
+  APPLICANT_OWNS_HOUSE: { label: '본인 주택 소유', kind: 'bool', skippable: true },
+  APPLICANT_OWNS_CAR: { label: '본인 자동차 소유', kind: 'bool', skippable: true },
   APPLICANT_CAR_VALUE: { label: '본인 차량 가격', kind: 'money', example: '1500', skippable: true },
   APPLICANT_ASSETS: { label: '본인 자산', kind: 'money', example: '3000', skippable: true, zeroLabel: '자산이 없어요' },
   APPLICANT_MONTHLY_INCOME: { label: '본인 월소득', kind: 'money', example: '250', monthly: true, skippable: true, zeroLabel: '소득이 없어요' },
@@ -39,8 +39,8 @@ export const FIELD_COPY: Record<ProfileField, FieldCopy> = {
   CHILDREN_COUNT_INCLUDING_FETUS: { label: '자녀 수', kind: 'count' },
   YOUNGEST_CHILD: { label: '막내 생년월일', kind: 'dateEvent', example: '2024.05.10', skippable: true, kinds: [['BORN', '태어났어요'], ['EXPECTED', '출산 예정이에요']] },
   IS_DUAL_INCOME: { label: '맞벌이 여부', kind: 'bool' },
-  FAMILY_OWNS_HOUSE: { label: '가족 주택 소유', kind: 'bool' },
-  FAMILY_OWNS_CAR: { label: '가족 자동차 소유', kind: 'bool' },
+  FAMILY_OWNS_HOUSE: { label: '가족 주택 소유', kind: 'bool', skippable: true },
+  FAMILY_OWNS_CAR: { label: '가족 자동차 소유', kind: 'bool', skippable: true },
   FAMILY_CAR_VALUE: { label: '가족 차량 최고 가격', kind: 'money', example: '1500', skippable: true },
   FAMILY_TOTAL_ASSETS: { label: '가족 총자산', kind: 'money', example: '10000', skippable: true, zeroLabel: '자산이 없어요' },
   HOUSEHOLD_MONTHLY_INCOME: { label: '세대 합산 월소득', kind: 'money', example: '400', monthly: true, skippable: true, zeroLabel: '소득이 없어요' },
@@ -49,7 +49,7 @@ export const FIELD_COPY: Record<ProfileField, FieldCopy> = {
 export const STEP_NAMES: Record<StepNumber, string> = { 1: '본인 정보', 2: '가족', 3: '집·소득·자산' }
 
 export const FAMILY_TYPE_COPY: Record<FamilyType, { readonly label: string; readonly description: string }> = {
-  UNMARRIED: { label: '미혼', description: '결혼하지 않았어요 (이혼·사별 포함)' },
+  UNMARRIED: { label: '미혼', description: '지금 배우자가 없어요 (이혼·사별 포함)' },
   SINGLE_PARENT: { label: '한부모', description: '혼자 자녀를 키우고 있어요 (미혼모·미혼부 포함)' },
   COUPLE_OR_ENGAGED: { label: '부부·예비부부', description: '혼인신고를 했거나 할 예정이에요' },
 }

@@ -113,6 +113,16 @@ export function questionOrder(draft: ConditionDraft, today?: string): Question[]
   return Object.values(firstQuestions(draft, today)).flat()
 }
 
+/** 전체 질문 수의 가장 적은 경우와 많은 경우. 가족 형태·자녀·자동차를 답할수록 좁혀진다. */
+export function questionRange(draft: ConditionDraft, today?: string): readonly [number, number] {
+  const count = (guess: ConditionDraft['answers']) => questionOrder({ ...draft, answers: { ...guess, ...draft.answers } }, today).length
+  const most = { HAS_CHILDREN_OR_PREGNANCY: true, FAMILY_OWNS_CAR: true }
+  return [
+    count({ FAMILY_TYPE: 'UNMARRIED' }),
+    Math.max(count({ FAMILY_TYPE: 'COUPLE_OR_ENGAGED', ...most }), count({ FAMILY_TYPE: 'SINGLE_PARENT', ...most })),
+  ]
+}
+
 /** 일부 공고만 보는 항목. 처음에는 묻지 않고, 비교 결과와 마이페이지에서 채운다. */
 export function laterQuestions(draft: ConditionDraft, today?: string): Question[] {
   const asked = new Set(questionOrder(draft, today))
@@ -130,7 +140,7 @@ export function isApplicable(question: Question, draft: ConditionDraft): boolean
 }
 
 /** 가족 정보를 입력하지 않기로 한 예전 답에는 가족 항목이 없는 것과 같다. */
-function answerOf(field: ProfileField, draft: ConditionDraft): DraftAnswer | undefined {
+export function answerOf(field: ProfileField, draft: ConditionDraft): DraftAnswer | undefined {
   return FAMILY_DETAIL_FIELDS.includes(field) && draft.familyDetails !== 'PROVIDED' ? undefined : draft.answers[field]
 }
 
@@ -231,6 +241,8 @@ export function validateDate(field: ProfileField, iso: string, kind: DateEventKi
   if (!validIso(iso)) return '올바른 날짜를 입력해 주세요.'
   const actual = field === 'BIRTH_DATE' || kind === 'REGISTERED' || kind === 'BORN'
   if (actual && iso > today) return '미래 날짜는 입력할 수 없어요.'
+  if (kind === 'PLANNED' && iso < today) return "지난 날짜예요. 이미 신고했으면 '신고했어요'를 골라 주세요."
+  if (kind === 'EXPECTED' && iso < today) return "지난 날짜예요. 이미 태어났으면 '태어났어요'를 골라 주세요."
   if (field === 'BIRTH_DATE' && iso < '1900-01-01') return '생년월일을 다시 확인해 주세요.'
   if (field === 'BIRTH_DATE' && ageAt(iso, today) < 19) return '만 19세 이상부터 이용할 수 있어요.'
   return null

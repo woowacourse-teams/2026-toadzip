@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { answer, answerChildren, answerOwner, answerSituation, childrenOf, ownerOf, settle, shownAnswer, situationOf } from './conditionAnswers'
-import { emptyDraft, isAnswered, setAnswer, toProfile, type ConditionDraft } from './conditionDraft'
+import { answer, answerChildren, answerLater, answerOwner, answerSituation, carValueProblem, childrenOf, ownerOf, settle, shownAnswer, situationOf } from './conditionAnswers'
+import { LATER, emptyDraft, isAnswered, questionOrder, setAnswer, toProfile, type ConditionDraft } from './conditionDraft'
 
 const family = (type: string, count: number) => answer(answer(emptyDraft(), 'FAMILY_TYPE', type), 'REGISTERED_FAMILY_COUNT', count)
 const alone = family('UNMARRIED', 1)
@@ -64,13 +64,39 @@ describe('household amounts', () => {
     expect(settled.familyDetails).toBe('PROVIDED')
   })
 
-  it('drops the older car value when my car would cost more than the most expensive family car', () => {
-    const owner = answer(answerOwner(withParents, 'FAMILY_OWNS_CAR', 'me'), 'FAMILY_CAR_VALUE', 18_000_000)
-    const raised = settle(answer(owner, 'APPLICANT_CAR_VALUE', 20_000_000), 'APPLICANT_CAR_VALUE')
-    expect(raised.answers).toMatchObject({ APPLICANT_CAR_VALUE: 20_000_000 })
-    expect(raised.answers.FAMILY_CAR_VALUE).toBeUndefined()
-    const lowered = settle(answer(settle(answer(owner, 'APPLICANT_CAR_VALUE', 18_000_000), 'APPLICANT_CAR_VALUE'), 'FAMILY_CAR_VALUE', 9_000_000), 'FAMILY_CAR_VALUE')
-    expect(lowered.answers.FAMILY_CAR_VALUE).toBe(9_000_000)
-    expect(lowered.answers.APPLICANT_CAR_VALUE).toBeUndefined()
+  it('keeps different applicant and household amounts until one is typed again', () => {
+    const saved: ConditionDraft = { ...alone, familyDetails: 'PROVIDED', answers: { ...alone.answers, APPLICANT_MONTHLY_INCOME: 0, HOUSEHOLD_MONTHLY_INCOME: 10_000_000 } }
+    expect(settle(saved, 'HOUSEHOLD_MONTHLY_INCOME').answers).toMatchObject({ APPLICANT_MONTHLY_INCOME: 0, HOUSEHOLD_MONTHLY_INCOME: 10_000_000 })
+    expect(answer(saved, 'HOUSEHOLD_MONTHLY_INCOME', 5_000_000).answers).toMatchObject({ APPLICANT_MONTHLY_INCOME: 5_000_000, HOUSEHOLD_MONTHLY_INCOME: 5_000_000 })
+  })
+
+  it('leaves the family details untouched when nothing is answered', () => {
+    const skipped: ConditionDraft = { ...withParents, familyDetails: 'SKIPPED', answers: { ...withParents.answers, FAMILY_TOTAL_ASSETS: LATER } }
+    expect(settle(skipped, 'FAMILY_TOTAL_ASSETS').familyDetails).toBe('SKIPPED')
+    expect(settle(skipped, 'FAMILY_OWNS_HOUSE').familyDetails).toBe('SKIPPED')
+  })
+
+  it('points at my car when it costs more than the most expensive family car', () => {
+    const owner = answer(answer(answerOwner(withParents, 'FAMILY_OWNS_CAR', 'me'), 'FAMILY_CAR_VALUE', 18_000_000), 'APPLICANT_CAR_VALUE', 20_000_000)
+    expect(carValueProblem('APPLICANT_CAR_VALUE', owner)).toBe('가족의 가장 비싼 자동차(1,800만 원)보다 높을 수 없어요.')
+    expect(carValueProblem('FAMILY_CAR_VALUE', owner)).toBe('내 자동차(2,000만 원)보다 낮을 수 없어요.')
+    expect(carValueProblem('APPLICANT_CAR_VALUE', answer(owner, 'FAMILY_CAR_VALUE', 20_000_000))).toBeNull()
+    expect(carValueProblem('FAMILY_CAR_VALUE', answerOwner(owner, 'FAMILY_OWNS_CAR', 'others'))).toBeNull()
+  })
+})
+
+describe('answering later', () => {
+  it('keeps what the applicant already said and leaves only the household unknown', () => {
+    const saved = setAnswer(withParents, 'APPLICANT_OWNS_HOUSE', false)
+    const later = answerLater(saved, 'FAMILY_OWNS_HOUSE')
+    expect(isAnswered('FAMILY_OWNS_HOUSE', later)).toBe(true)
+    expect(ownerOf(later, 'FAMILY_OWNS_HOUSE')).toBeNull()
+    expect(toProfile(later)).toMatchObject({ familyDetailsState: 'PROVIDED', facts: { APPLICANT_OWNS_HOUSE: { value: false }, FAMILY_OWNS_HOUSE: { state: 'UNKNOWN' } } })
+  })
+
+  it('does not ask the car value while nobody is known to own a car', () => {
+    const later = answerLater(withParents, 'FAMILY_OWNS_CAR')
+    expect(questionOrder(later)).not.toContain('FAMILY_CAR_VALUE')
+    expect(toProfile(later).facts.FAMILY_CAR_VALUE).toBeUndefined()
   })
 })

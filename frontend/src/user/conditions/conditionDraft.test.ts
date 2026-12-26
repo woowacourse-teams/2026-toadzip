@@ -10,13 +10,13 @@ import {
   missingFields,
   questionOf,
   questionOrder,
+  questionRange,
   setAnswer,
   toProfile,
   todayInSeoul,
   validateDate,
   type ConditionDraft,
 } from './conditionDraft'
-import { QUESTION_RANGE } from './conditionQuestions'
 
 const TODAY = '2026-11-06'
 const base: ConditionDraft = {
@@ -68,9 +68,14 @@ describe('first questions', () => {
     expect(questionOrder(setAnswer(base, 'FAMILY_OWNS_CAR', true), TODAY)).toContain('FAMILY_CAR_VALUE')
   })
 
-  it('announces the real range of question counts', () => {
+  it('narrows the range of question counts as the family type, children and car are answered', () => {
+    expect(questionRange(emptyDraft(), TODAY)).toEqual([9, 14])
+    expect(questionRange(setAnswer(emptyDraft(), 'BIRTH_DATE', '1958-05-20'), TODAY)).toEqual([9, 12])
+    expect(questionRange(base, TODAY)).toEqual([9, 10])
+    expect(questionRange(couple, TODAY)).toEqual([12, 14])
     const longest = setAnswer(setAnswer(couple, 'HAS_CHILDREN_OR_PREGNANCY', true), 'FAMILY_OWNS_CAR', true)
-    expect([questionOrder(base, TODAY).length, questionOrder(longest, TODAY).length]).toEqual([QUESTION_RANGE.min, QUESTION_RANGE.max])
+    expect(questionRange(longest, TODAY)).toEqual([14, 14])
+    expect(questionOrder(longest, TODAY)).toHaveLength(14)
   })
 })
 
@@ -214,6 +219,12 @@ describe('validateDate', () => {
     expect(validateDate('BIRTH_DATE', '2026-02-30', null, TODAY)).toBe('올바른 날짜를 입력해 주세요.')
     expect(validateDate('MARRIAGE_EVENT', '2027-03-01', 'REGISTERED', TODAY)).toBe('미래 날짜는 입력할 수 없어요.')
     expect(validateDate('MARRIAGE_EVENT', '2027-03-01', 'PLANNED', TODAY)).toBeNull()
+  })
+
+  it('rejects a planned event that has already passed', () => {
+    expect(validateDate('MARRIAGE_EVENT', '2023-04-01', 'PLANNED', TODAY)).toMatch(/'신고했어요'를 골라/)
+    expect(validateDate('YOUNGEST_CHILD', '2020-01-01', 'EXPECTED', TODAY)).toMatch(/'태어났어요'를 골라/)
+    expect(validateDate('YOUNGEST_CHILD', TODAY, 'EXPECTED', TODAY)).toBeNull()
   })
 
   it('reads today in Seoul time', () => {

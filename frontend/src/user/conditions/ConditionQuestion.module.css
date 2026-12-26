@@ -30,6 +30,8 @@
   color: var(--ds-color-error-text);
   font-size: var(--ds-text-body);
   font-weight: 600;
+  line-height: 1.5;
+  word-break: keep-all;
 }
 
 .note {
@@ -127,7 +129,9 @@
   box-shadow: inset 0 0 0 1px var(--ds-color-text);
 }
 
-.question[data-error] .option:not([aria-pressed='true']),
+/* 날짜 종류나 금액 단위처럼 이미 골라진 버튼은 오류의 원인이 아니다. */
+.question[data-error] .list .option:not([aria-pressed='true']),
+.question[data-error] .grid .option:not([aria-pressed='true']),
 .question[data-error] .input {
   border-color: var(--ds-color-deadline);
 }
@@ -145,7 +149,7 @@
   height: 52px;
   box-sizing: border-box;
   padding: 0 14px;
-  border: 1px solid var(--ds-color-border-base);
+  border: 1px solid var(--ds-color-control-border);
   border-radius: var(--ds-radius-control);
   background: var(--ds-color-surface);
   color: var(--ds-color-text);
@@ -190,6 +194,10 @@
   font-size: var(--ds-text-body);
   font-weight: 600;
   line-height: 1.5;
+}
+
+.reading .error {
+  margin: 0;
 }
 
 /* 휴대폰 자판이 '다음'을 가리지 않도록 읽어 주는 줄과 '없어요'를 한 줄에 둔다. */

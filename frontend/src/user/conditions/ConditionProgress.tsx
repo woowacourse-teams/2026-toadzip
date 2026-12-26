@@ -1,6 +1,5 @@
-import { firstQuestions, type ConditionDraft, type Question } from './conditionDraft'
+import { firstQuestions, questionRange, type ConditionDraft, type Question } from './conditionDraft'
 import { STEP_NAMES } from './conditionFieldCopy'
-import { QUESTION_RANGE } from './conditionQuestions'
 import styles from './ConditionProgress.module.css'
 
 /** 가족 형태를 고르기 전에는 가족 질문이 몇 개인지 몰라, 고른 뒤 막대가 줄지 않게 가장 긴 경우로 센다. */
@@ -9,10 +8,10 @@ const MOST_FAMILY_QUESTIONS = 5
 /** 지금 어느 묶음이고 질문이 몇 개 남았는지 */
 export function ConditionProgress({ question, draft, today }: { readonly question: Question; readonly draft: ConditionDraft; readonly today: string }) {
   const steps = firstQuestions(draft, today)
-  const order = Object.values(steps).flat()
-  const left = order.length - order.indexOf(question)
+  const place = Object.values(steps).flat().indexOf(question)
+  const [least, most] = questionRange(draft, today).map((total) => total - place)
+  const text = most === 1 ? '마지막 질문이에요' : `남은 질문 ${least === most ? most : `${least}~${most}`}개`
   const known = draft.answers.FAMILY_TYPE !== undefined
-  const text = !known ? `질문은 모두 ${QUESTION_RANGE.min}~${QUESTION_RANGE.max}개예요` : left === 1 ? '마지막 질문이에요' : `남은 질문 ${left}개`
   const current = ([1, 2, 3] as const).find((step) => steps[step].includes(question)) ?? 1
   const filled = (step: 1 | 2 | 3) => {
     if (step !== current) return step < current ? 1 : 0
