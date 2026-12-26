@@ -48,11 +48,11 @@
 .zoomControls {
   position: absolute;
   z-index: 3;
-  right: var(--ds-space-4);
-  bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+  right: var(--map-controls-right);
+  bottom: var(--map-controls-bottom);
   display: flex;
   flex-direction: column;
-  width: var(--ds-icon-control-lg);
+  width: var(--map-control-size);
   box-sizing: border-box;
   border: 1px solid rgb(0 0 0 / 10%);
   border-radius: 12px;
@@ -64,7 +64,7 @@
   display: grid;
   place-items: center;
   width: 100%;
-  height: var(--ds-icon-control-lg);
+  height: var(--map-control-size);
   box-sizing: border-box;
   padding: 0;
   border: 0;
@@ -72,10 +72,12 @@
   background: transparent;
   color: var(--ds-color-text);
   cursor: pointer;
+  /* 연달아 눌러도 화면 전체가 확대되지 않는다. */
+  touch-action: manipulation;
 }
 
 .zoomControls button + button {
-  height: calc(var(--ds-icon-control-lg) + 1px);
+  height: calc(var(--map-control-size) + 1px);
   border-top: 1px solid var(--ds-color-divider);
   border-radius: 0 0 11px 11px;
 }
@@ -87,7 +89,7 @@
 }
 
 :global(.housing-map-base:has([data-current-location-control])) .zoomControls button:first-child {
-  height: calc(var(--ds-icon-control-lg) + 1px);
+  height: calc(var(--map-control-size) + 1px);
   border-top: 1px solid var(--ds-color-divider);
   border-radius: 0;
 }
@@ -97,9 +99,11 @@
   height: var(--ds-icon-size);
 }
 
-.zoomControls button:hover {
-  background: var(--ds-color-action-soft);
-  color: var(--ds-color-action);
+@media (hover: hover) {
+  .zoomControls button:hover {
+    background: var(--ds-color-action-soft);
+    color: var(--ds-color-action);
+  }
 }
 
 .zoomControls button:active {
@@ -113,6 +117,33 @@
   outline-offset: -2px;
 }
 
-@media (max-width: 767px), (hover: none) and (pointer: coarse) {
-  .zoomControls { display: none; }
+@media (max-width: 767px) and (max-height: 650px),
+  (hover: none) and (pointer: coarse) and (max-height: 650px) {
+  .zoomControls {
+    flex-direction: row;
+    width: calc(2 * var(--map-control-size) + 3px);
+    height: var(--map-control-size);
+  }
+
+  .zoomControls button,
+  .zoomControls button + button,
+  :global(.housing-map-base:has([data-current-location-control])) .zoomControls button:first-child {
+    height: 100%;
+    border-top: 0;
+    border-radius: 0 11px 11px 0;
+  }
+
+  .zoomControls button:first-child { border-radius: 11px 0 0 11px; }
+  .zoomControls button + button { border-left: 1px solid var(--ds-color-divider); }
+
+  :global(.housing-map-base:has([data-current-location-control])) .zoomControls {
+    border-top: 1px solid rgb(0 0 0 / 10%);
+    border-left: 0;
+    border-radius: 0 12px 12px 0;
+  }
+
+  :global(.housing-map-base:has([data-current-location-control])) .zoomControls button:first-child {
+    border-left: 1px solid var(--ds-color-divider);
+    border-radius: 0;
+  }
 }

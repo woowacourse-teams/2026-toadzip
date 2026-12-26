@@ -106,10 +106,10 @@
   .collapsed {
     position: fixed;
     z-index: 440; /* 내려가는 목록 시트가 이 막대를 덮고 지나간다. */
-    left: 12px;
-    right: 72px;
-    bottom: calc(var(--explorer-footer-height) + 12px);
-    max-width: 340px;
+    left: var(--explorer-nav-inset);
+    right: var(--explorer-nav-inset);
+    bottom: calc(var(--explorer-footer-height) + var(--explorer-bottom-card-gap));
+    max-width: 480px;
     padding: 0 4px 0 14px;
     border-radius: 12px;
     background: var(--ds-color-surface);

@@ -1,9 +1,9 @@
 .card {
   position: absolute;
   z-index: 110;
-  right: 12px;
-  bottom: calc(var(--explorer-map-control-bottom, 12px) + env(safe-area-inset-bottom, 0px));
-  left: 12px;
+  right: var(--explorer-nav-inset, 12px);
+  bottom: var(--explorer-bottom-card-gap, 12px);
+  left: var(--explorer-nav-inset, 12px);
   display: flex;
   box-sizing: border-box;
   min-height: 76px;

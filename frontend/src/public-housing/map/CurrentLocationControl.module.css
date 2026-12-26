@@ -1,10 +1,10 @@
 .control {
   position: absolute;
   z-index: 4;
-  right: var(--ds-space-4);
-  bottom: calc(48px + 2 * var(--ds-icon-control-lg) + 3px + env(safe-area-inset-bottom, 0px));
-  width: var(--ds-icon-control-lg);
-  height: var(--ds-icon-control-lg);
+  right: var(--map-controls-right);
+  bottom: calc(var(--map-controls-bottom) + 2 * var(--map-control-size) + 3px);
+  width: var(--map-control-size);
+  height: var(--map-control-size);
   box-sizing: border-box;
   border: 1px solid rgb(0 0 0 / 10%);
   border-radius: 12px;
@@ -18,9 +18,11 @@
   border-radius: 11px;
 }
 
-.control > button:hover:not(:disabled) {
-  background: var(--ds-color-action-soft);
-  color: var(--ds-color-action);
+@media (hover: hover) {
+  .control > button:hover:not(:disabled) {
+    background: var(--ds-color-action-soft);
+    color: var(--ds-color-action);
+  }
 }
 
 .control > button:active:not(:disabled) {
@@ -33,7 +35,7 @@
 }
 
 :global(.housing-map-base:has([data-map-zoom-controls])) .control {
-  height: calc(var(--ds-icon-control-lg) + 1px);
+  height: calc(var(--map-control-size) + 1px);
   border-bottom: 0;
   border-radius: 12px 12px 0 0;
   box-shadow: none;
@@ -128,33 +130,46 @@
 .guidance .note { color: var(--ds-color-label); font-size: var(--ds-text-caption); }
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
-  .control,
-  :global(.housing-map-base:has([data-map-zoom-controls])) .control {
-    top: auto;
-    right: var(--explorer-map-control-right);
-    bottom: var(--explorer-map-control-bottom);
-    width: var(--explorer-map-control-size);
-    height: var(--explorer-map-control-size);
-    border: 1px solid rgb(0 0 0 / 10%);
-    border-radius: 12px;
-    box-shadow: 0 2px 8px rgb(20 35 48 / 13%), 0 1px 3px rgb(20 35 48 / 8%);
+  /* 안내는 버튼 옆에서 아래로 펼치고, 아래 카드가 쓰는 자리 위에서 멈춘다. */
+  .status {
+    top: 0;
+    bottom: auto;
+    max-height: calc(var(--map-controls-bottom) + var(--map-controls-height) - 132px);
   }
 
-  /* 지도 아래를 가로로 채우는 카드가 있으면 그 위로 비켜선다. 카드가 잠깐 감춰진 동안에도 자리를 지킨다. */
-  :global(.housing-map-workspace:has([data-recruiting-card])) .control {
-    bottom: calc(var(--explorer-map-control-bottom) + 84px + env(safe-area-inset-bottom, 0px));
-  }
-
-  :global(.housing-map-workspace:has([data-install-card])) .control {
-    bottom: calc(var(--explorer-map-control-bottom) + 112px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .control > button,
-  :global(.housing-map-base:has([data-map-zoom-controls])) .control > button {
-    border-radius: 11px;
+  /* 읽고 닫는 동안 단지 요약(460)과 목록 시트보다 앞에 둔다. 지도를 덮은 화면(검색, 공고, 끝까지 편 목록, 거리뷰) 위로는 나오지 않는다. */
+  :global(.housing-explorer:not(.is-searching, .has-street-view, :has(.housing-results:is([data-page], [data-search-covered="true"])[aria-hidden="false"]))) .control:has(.status:not([hidden])) {
+    z-index: 465;
   }
 }
 
-@media ((max-width: 767px) or ((hover: none) and (pointer: coarse))) and (prefers-reduced-motion: no-preference) {
-  .control { transition: bottom 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (max-width: 767px) and (max-height: 650px),
+  (hover: none) and (pointer: coarse) and (max-height: 650px) {
+  .control {
+    right: calc(var(--map-controls-right) + 2 * var(--map-control-size) + 3px);
+    bottom: var(--map-controls-bottom);
+  }
+
+  :global(.housing-map-base:has([data-map-zoom-controls])) .control {
+    width: calc(var(--map-control-size) + 1px);
+    height: var(--map-control-size);
+    border-right: 0;
+    border-bottom: 1px solid rgb(0 0 0 / 10%);
+    border-radius: 12px 0 0 12px;
+  }
+
+  :global(.housing-map-base:has([data-map-zoom-controls])) .control > button {
+    border-radius: 11px 0 0 11px;
+  }
+
+  .status { max-height: calc(var(--map-controls-bottom) + var(--map-controls-height) - 12px); }
+}
+
+/* 좁고 낮은 화면은 늘어놓은 버튼 왼쪽에 자리가 없어 버튼 아래로 펼친다. */
+@media (max-width: 767px) and (max-height: 650px) and (orientation: portrait) {
+  .status {
+    top: calc(100% + var(--ds-space-2));
+    right: calc(-2 * var(--map-control-size) - 3px);
+    max-height: calc(var(--map-controls-bottom) - 20px);
+  }
 }

@@ -17,14 +17,12 @@
 }
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
-  /* 오른쪽 아래의 현재 위치 버튼을 가리지 않는다. */
-  .prompt { left: var(--explorer-nav-inset, 12px); }
-  /* 지도 아래에 카드나 지역 표시가 있으면 그 위에 띄운다. */
-  :global(body:has([data-map-bottom-card])) .prompt { bottom: calc(var(--explorer-footer-height, 84px) + 94px); }
+  /* 앱 설치 안내처럼 지도 아래 카드 자리에서 다른 카드보다 앞에 뜬다. */
+  .prompt { left: var(--explorer-nav-inset, 12px); right: var(--explorer-nav-inset, 12px); bottom: calc(var(--explorer-footer-height, 84px) + var(--explorer-bottom-card-gap, 12px)); z-index: 445; max-width: none; }
 }
 
 /* 앱 설치 안내가 떠 있는 동안에는 겹쳐 띄우지 않는다. */
-:global(body:has([data-install-card]:not([hidden]))) .prompt { display: none; }
+:global(body:has([data-install-card])) .prompt { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .prompt { animation: none; }

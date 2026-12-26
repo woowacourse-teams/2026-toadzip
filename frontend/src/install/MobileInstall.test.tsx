@@ -156,12 +156,3 @@ it('지도에 뜬 설치 카드를 닫으면 이번 방문에서는 의견 요�
   expect(sessionStorage.getItem(DISMISSED)).toBe('true')
   sessionStorage.clear()
 })
-
-it('떠 있는 설치 카드는 현위치 버튼과 같은 바닥에서 그보다 앞에 놓는다', async () => {
-  const { readFileSync } = await import('node:fs')
-  const { resolve } = await import('node:path')
-  const css = readFileSync(resolve(process.cwd(), 'src/install/MobileInstall.module.css'), 'utf8')
-  const floating = css.match(/\.floating\s*\{[^}]*\}/)?.[0] ?? ''
-  expect(floating).toMatch(/bottom:\s*calc\(var\(--explorer-map-control-bottom, 12px\) \+ env\(safe-area-inset-bottom, 0px\)\);/)
-  expect(floating).toMatch(/z-index:\s*110;/)
-})

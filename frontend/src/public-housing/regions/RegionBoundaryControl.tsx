@@ -37,7 +37,7 @@ export function RegionBoundaryControl({ presentation, name, shortName, complexCo
   } : null
   return <div className={collapsed ? styles.collapsed : styles.headerAction}
     role={collapsed ? 'region' : undefined} aria-label={collapsed ? '검색 지역 표시' : undefined}
-    data-map-bottom-card={collapsed || undefined} data-swipeable={swipe ? '' : undefined} {...swipe}>
+    data-swipeable={swipe ? '' : undefined} {...swipe}>
     <div className={styles.row}>
       {collapsed && <button type="button" className={styles.reopen}
         id="region-complex-list-trigger" title={name} aria-label={`${name} 단지 목록 보기`}

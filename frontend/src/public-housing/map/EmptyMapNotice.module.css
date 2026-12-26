@@ -40,12 +40,21 @@
 }
 
 @media (max-width: 767px) {
+  /* 오른쪽의 현재 위치·확대·축소 버튼을 가리지 않는다. */
   .notice {
-    right: 0;
     left: 0;
-    max-width: none;
+    max-width: min(420px, calc(100% - 58px));
     justify-content: space-between;
   }
+}
+
+/* 낮은 화면은 버튼을 필터 줄 아래에 옆으로 늘어놓는다. */
+@media (max-width: 767px) and (max-height: 650px) {
+  .notice { max-width: min(420px, calc(100% - 164px)); }
+}
+
+@media (max-width: 767px) and (max-height: 650px) and (orientation: portrait) {
+  .notice { top: 114px; max-width: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

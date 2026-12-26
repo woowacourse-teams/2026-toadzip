@@ -21,7 +21,7 @@ export function RecruitingSummaryCard({ hidden = false, repository, onBrowse }: 
     : `접수중 ${applyingCount.toLocaleString('ko-KR')}건, ${applying ? '첫 마감은' : '다음 접수는'}`
   const date = applyingCount === 0 ? schedule : schedule?.replace(/ 접수 (?:마감|시작)$/, '')
   return (
-    <button type="button" className={styles.card} hidden={hidden} data-recruiting-card data-map-bottom-card={hidden ? undefined : true} onClick={onBrowse}>
+    <button type="button" className={styles.card} hidden={hidden} onClick={onBrowse}>
       <span>
         <strong>모집중인 공고 {totalCount.toLocaleString('ko-KR')}건 보기</strong>
         {nearest.dDay !== null && date && <small>{lead} <em data-urgent={urgent || undefined}>{date}</em>이에요</small>}
