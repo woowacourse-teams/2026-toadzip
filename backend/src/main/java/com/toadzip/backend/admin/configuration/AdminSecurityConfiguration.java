@@ -57,6 +57,7 @@ public class AdminSecurityConfiguration {
             "/api/v1/announcements",
             "/api/v1/announcements/{announcementId}",
             "/api/v1/announcements/{announcementId}/attachments/{attachmentId}/content",
+            "/api/v2/announcements/{announcementId}/eligibility-guide",
             "/api/v1/complexes",
             "/api/v1/complexes/{complexId}",
             "/api/v1/complexes/{complexId}/street-view",

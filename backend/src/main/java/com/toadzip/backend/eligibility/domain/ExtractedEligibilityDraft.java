@@ -63,6 +63,10 @@ import java.util.stream.Stream;
  * 이어지는 경로가 없는 공급대상(표기 '일반' 등)은 공통 요건만 담은 경로를 받아, 그 대상의 사용자도 무주택 등 공통 요건으로 판정된다.
  */
 public final class ExtractedEligibilityDraft {
+    /** 경로 이름이 곧 자격이라 해당하는지 직접 확인해야 하는 항목의 앞머리. */
+    static final String MEMBERSHIP_CHECK = "신청 대상 '";
+    /** 어느 공급대상과도 잇지 못한 경로의 항목. 공고 전체 목록에 경로 이름을 앞에 붙여 둔다. */
+    static final Pattern UNLINKED_ITEM = Pattern.compile("^'(?<route>.+?)' 대상 · (?<item>.+)$", Pattern.DOTALL);
     private static final String DOCUMENT_ID = "pdf";
     private static final String SCOPE_NOTE = "공고문의 신청자격 장을 바탕으로 구조화했어요. 우선순위·배점·제출서류는 담지 않았어요.";
     private static final String EVERYONE = "전체";
@@ -196,6 +200,10 @@ public final class ExtractedEligibilityDraft {
                 source.incomeTables(), source.regionCodes())).content();
     }
 
+    static String membershipCheck(String name) {
+        return MEMBERSHIP_CHECK + displayName(name) + "'에 해당하는지";
+    }
+
     /** 출산자녀 가산 원문에서 출산자녀 수별 가산 비율을 읽는다. 읽는 법은 가산 반영(RuleAdjustments)이 갖고 있다. */
     public static Map<Integer, Integer> childbirthPercents(String asWritten) {
         return RuleAdjustments.childbirthPercents(asWritten);
@@ -238,7 +246,7 @@ public final class ExtractedEligibilityDraft {
                 if (route.name() != null && checks.isEmpty() && alternative.qualificationIds().isEmpty()
                         && scope.direct.isEmpty()) {
                     // 경로 이름이 곧 자격인데 요건을 하나도 못 뽑은 경로다. 공통 조건만으로 지원 가능이 되지 않게 직접 확인을 둔다.
-                    scope.direct.add("신청 대상 '" + displayName(route.name()) + "'에 해당하는지");
+                    scope.direct.add(membershipCheck(route.name()));
                 }
                 paths.add(new EligibilityPath(pathId, alternative.label(), PathKind.APPLICATION, checks,
                         alternative.qualificationIds()));
@@ -264,7 +272,7 @@ public final class ExtractedEligibilityDraft {
             Scope scope = new Scope(pathId, new GuidanceTarget(TargetScope.PATH, pathId, null),
                     source.eligibility().common().evidencePath());
             if (!RouteTargets.general(target)) {
-                scope.direct.add("신청 대상 '" + displayName(target.label()) + "'에 해당하는지");
+                scope.direct.add(membershipCheck(target.label()));
             }
             String label = limit(displayName(target.label()), 300);
             paths.add(new EligibilityPath(pathId, label, PathKind.APPLICATION, List.of(), List.of()));
@@ -324,7 +332,7 @@ public final class ExtractedEligibilityDraft {
      * ('마. 북한이탈주민 · 북한이탈주민' 대신 '북한이탈주민'), 공고문 목차 기호('가.', '1)', '(나)', '①')는 뗀다.
      */
     private List<Alternative> alternatives(Route route, boolean announcementWide) {
-        String base = route.name() == null ? "신청자격" : displayName(route.name());
+        String base = route.name() == null ? EligibilityGuide.WHOLE_ANNOUNCEMENT : displayName(route.name());
         if (route.group().qualifications().isEmpty()) {
             return List.of(new Alternative(limit(base, 300), limit(base, 300), List.of()));
         }
