@@ -47,9 +47,9 @@ describe('ConditionListBanner', () => {
   })
 
   it.each([
-    [2, '2단계까지 입력했어요'],
+    [2, '입력하던 내용이 남아 있어요'],
     [4, '입력은 끝났고 저장만 남았어요'],
-  ])('쓰던 내 조건(%s단계)이 있으면 이어서 입력하게 한다', (step, description) => {
+  ])('쓰던 내 조건(묶음 %s)이 있으면 이어서 입력하게 한다', (step, description) => {
     const value = context({ hasProfile: false, stored: { version: 0, savedAt: null, profile: EMPTY_PROFILE }, memberDraft: { step } })
     renderBanner(value, { results: new Map() })
     const row = screen.getByRole('button', { name: /쓰던 내 조건 이어서 입력하기/ })

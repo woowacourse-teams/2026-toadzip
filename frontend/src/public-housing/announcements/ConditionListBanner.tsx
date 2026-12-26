@@ -28,11 +28,11 @@ export function ConditionListBanner({ items, results, loading = false, error = f
   if (mode !== 'member' || !hasProfile) {
     if (mode === 'member' && memberDraft) {
       return <div className={styles.banner}><ConditionCallout quiet={quiet} title="쓰던 내 조건 이어서 입력하기" action="이어서"
-        description={memberDraft.step > 3 ? '입력은 끝났고 저장만 남았어요' : `${memberDraft.step}단계까지 입력했어요`}
+        description={memberDraft.step > 3 ? '입력은 끝났고 저장만 남았어요' : '입력하던 내용이 남아 있어요'}
         onClick={() => openInput({ mode: 'full', step: 1, origin: 'list' }, { resume: true })} /></div>
     }
     return <div className={styles.banner}><ConditionCallout quiet={quiet} title="나에게 맞는 공고 찾기" action="찾기"
-      description="3분 입력하고 맞는 공고만 보세요" onClick={() => openNudge('list')} /></div>
+      description="질문 9~14개에 답하고 맞는 공고만 보세요" onClick={() => openNudge('list')} /></div>
   }
 
   if (error) return <div className={styles.banner}><ActionRow description="눌러서 다시 비교해 주세요" onClick={onRetry}>내 조건과 비교하지 못했어요</ActionRow></div>

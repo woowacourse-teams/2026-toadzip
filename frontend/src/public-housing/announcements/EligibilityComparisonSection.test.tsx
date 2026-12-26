@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ConditionsContext, type ConditionsContextValue } from '../../user/conditions/ConditionsContext'
+import { ConditionsContext, type ConditionsContextValue, type LastSave } from '../../user/conditions/ConditionsContext'
 import { EMPTY_PROFILE, type CheckView, type ComparisonView, type ConditionsRepository, type FactValue, type ProfileField, type TypeView } from '../../user/conditions/conditionsModel'
 import { EligibilityComparisonSection, type EligibilitySectionDetail } from './EligibilityComparisonSection'
 
@@ -48,6 +48,15 @@ function context(repository: Partial<ConditionsRepository>, extra: Partial<Condi
   }
 }
 
+/** 저장하면 정보 버전과 갱신 번호가 함께 오른다. */
+function afterSave(value: ConditionsContextValue, save: Partial<LastSave> = {}): ConditionsContextValue {
+  const revision = value.revision + 1
+  return { ...value, hasProfile: true, stored: { ...value.stored!, version: value.stored!.version + 1 }, revision,
+    lastSave: { revision, origin: 'detail', kind: 'partial', fields: ['APPLICANT_ASSETS'], announcementId: '1', ...save } }
+}
+/** 서버는 저장한 뒤 재판정한다. 끝나면 정보 버전은 그대로 두고 갱신 번호만 오른다. */
+const afterReevaluation = (value: ConditionsContextValue): ConditionsContextValue => ({ ...value, revision: value.revision + 1 })
+
 function renderSection(value: ConditionsContextValue, item = detail(), onOpenEvidence = vi.fn()) {
   const view = render(<ConditionsContext value={value}><EligibilityComparisonSection detail={item} onOpenEvidence={onOpenEvidence} /></ConditionsContext>)
   return { ...view, onOpenEvidence, rerenderWith: (next: ConditionsContextValue, nextItem = item) => view.rerender(<ConditionsContext value={next}><EligibilityComparisonSection detail={nextItem} onOpenEvidence={onOpenEvidence} /></ConditionsContext>) }
@@ -79,7 +88,7 @@ describe('EligibilityComparisonSection', () => {
     const value = context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }, { hasProfile: false, memberDraft: { step: 2 } })
     renderSection(value)
     const resume = await screen.findByRole('button', { name: /쓰던 내 조건 이어서 입력하기/ })
-    expect(resume).toHaveTextContent('2단계까지 입력했어요')
+    expect(resume).toHaveTextContent('입력하던 내용이 남아 있어요')
     fireEvent.click(screen.getByRole('button', { name: '처음부터 다시 입력' }))
     expect(value.restartInput).toHaveBeenCalledWith('detail', '1')
   })
@@ -94,7 +103,7 @@ describe('EligibilityComparisonSection', () => {
     const guest = context({}, { mode: 'guest', hasProfile: false, stored: null })
     const { rerenderWith } = renderSection(guest, detail({ targets: ['대학생', '청년', '고령자'] }))
     const invite = () => screen.getByRole('button', { name: /^나도 신청할 수 있을까/ })
-    expect(invite()).toHaveTextContent('3분 입력하면 3개 유형 중 내게 맞는 유형을 찾아 드려요')
+    expect(invite()).toHaveTextContent('질문 9~14개에 답하면 3개 유형 중 내게 맞는 유형을 찾아 드려요')
     rerenderWith(guest, detail({ targets: ['가군', '나군'] }))
     expect(invite()).toHaveTextContent('공고 기준과 비교해 알려 드려요')
   })
@@ -131,7 +140,7 @@ describe('EligibilityComparisonSection', () => {
     const value = context({ loadComparison: load })
     const { rerenderWith } = renderSection(value)
     await screen.findByText('고령자 유형에 지원할 수 있어요')
-    rerenderWith({ ...value, revision: 2, lastSave: { revision: 2, origin: 'detail', kind: 'partial', fields: ['APPLICANT_ASSETS'], announcementId: '1' } })
+    rerenderWith(afterSave(value))
     await waitFor(() => expect(value.notify).toHaveBeenCalledWith('본인 자산을 저장했어요'))
   })
 
@@ -197,7 +206,7 @@ describe('EligibilityComparisonSection', () => {
     fireEvent.click(await screen.findByRole('button', { name: '나에게 맞는 다른 공고 찾기' }))
     expect(before.openInput).toHaveBeenCalledWith({ mode: 'full', step: 1, origin: 'list' }, { announcementId: '1', resume: true })
     expect(browse).not.toHaveBeenCalled()
-    const saved = { ...before, hasProfile: true, revision: 2, lastSave: { revision: 2, origin: 'list' as const, kind: 'full' as const, fields: [], announcementId: '1' } }
+    const saved = afterSave(before, { origin: 'list', kind: 'full', fields: [] })
     view.rerender(at(saved))
     await waitFor(() => expect(browse).toHaveBeenCalledTimes(1))
     // 뒤로 돌아와 같은 공고를 다시 열어도 또 보내지 않는다.
@@ -221,7 +230,7 @@ describe('EligibilityComparisonSection', () => {
     const value = context({ loadComparison: vi.fn(async () => happyView([seniorMatched])) }, { hasProfile: false })
     const { rerenderWith } = renderSection(value)
     await screen.findByRole('button', { name: /^나도 신청할 수 있을까/ })
-    rerenderWith({ ...value, hasProfile: true, revision: 2, lastSave: { revision: 2, origin: 'detail', kind: 'full', fields: [], announcementId: '1' } })
+    rerenderWith(afterSave(value, { kind: 'full', fields: [] }))
     await waitFor(() => expect(screen.getByRole('group', { name: '이 공고에 지원할 수 있어요' })).toHaveFocus())
     // 저장했다는 알림은 입력 창을 닫으며 이미 나왔다.
     expect(value.notify).not.toHaveBeenCalled()
@@ -279,7 +288,7 @@ describe('EligibilityComparisonSection', () => {
     expect(value.openInput).toHaveBeenCalledWith({ mode: 'partial', fields: ['APPLICANT_ASSETS'], origin: 'detail' }, { announcementId: '1' })
     const matched = type('youth', '청년', 'ELIGIBLE', youthNeed.checks.map((item) => item.id === '본인 자산' ? { ...item, status: 'SATISFIED' as const, mine: '3,000만 원' } : item))
     load.mockImplementation(async () => happyView([matched]))
-    rerenderWith({ ...value, revision: 2, lastSave: { revision: 2, origin: 'detail', kind: 'partial', fields: ['APPLICANT_ASSETS'], announcementId: '1' } })
+    rerenderWith(afterSave(value))
     expect((await screen.findByText('3,000만 원', { exact: false })).closest('li')).toHaveTextContent('3,000만 원')
     expect(screen.queryByRole('button', { name: '본인 자산 입력하기' })).not.toBeInTheDocument()
     expect(screen.getByText('방금 확인했어요')).toBeInTheDocument()
@@ -298,7 +307,7 @@ describe('EligibilityComparisonSection', () => {
     fireEvent(row, new Event('toggle'))
     let finish: (view: ComparisonView) => void = () => {}
     load.mockImplementation(() => new Promise<ComparisonView>((resolve) => { finish = resolve }))
-    rerenderWith({ ...value, revision: 2, lastSave: { revision: 2, origin: 'detail', kind: 'partial', fields: ['APPLICANT_ASSETS'], announcementId: '1' } })
+    rerenderWith(afterSave(value))
     // 다시 비교하는 동안 이전 판정은 보이지 않는다.
     expect(await screen.findByRole('status')).toHaveTextContent('불러오고 있어요')
     expect(screen.queryByRole('list', { name: '신청 유형' })).not.toBeInTheDocument()
@@ -310,6 +319,47 @@ describe('EligibilityComparisonSection', () => {
     expect(value.notify).toHaveBeenCalledWith('본인 자산을 저장했어요 · 청년: 지원 가능')
   })
 
+  it('저장 뒤 재판정이 끝날 때까지 보던 결과와 초점을 그대로 둔다', async () => {
+    const load = vi.fn(async () => happyView([youthNeed, newlywedNot]))
+    const value = context({ loadComparison: load })
+    const { rerenderWith } = renderSection(value)
+    await screen.findByText('청년', { selector: 'summary strong' })
+    const matched = [{ ...youthNeed, status: 'ELIGIBLE' as const, checks: youthNeed.checks.map((item) => ({ ...item, status: 'SATISFIED' as const })) }, newlywedNot]
+    load.mockImplementation(async () => happyView(matched))
+    const saved = afterSave(value)
+    rerenderWith(saved)
+    const youth = () => screen.getByText('청년', { selector: 'summary strong' }).closest('summary')
+    await waitFor(() => expect(youth()).toHaveFocus())
+    let finish: (view: ComparisonView) => void = () => {}
+    load.mockImplementation(() => new Promise<ComparisonView>((resolve) => { finish = resolve }))
+    rerenderWith(afterReevaluation(saved))
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(3))
+    expect(youth()).toHaveFocus()
+    expect(screen.queryByText(/불러오고 있어요/)).not.toBeInTheDocument()
+    await act(async () => finish(happyView(matched)))
+    expect(youth()).toHaveFocus()
+    expect(value.notify).toHaveBeenCalledTimes(1)
+  })
+
+  it('재판정이 끝나야 결과가 오는 공고에서도 바뀐 결과를 알리고 초점을 옮긴다', async () => {
+    const load = vi.fn(async () => happyView([youthNeed, newlywedNot]))
+    const value = context({ loadComparison: load })
+    const { rerenderWith } = renderSection(value)
+    await screen.findByText('청년', { selector: 'summary strong' })
+    load.mockImplementation(async () => happyView([], { freshness: 'RECHECKING' }))
+    const saved = afterSave(value)
+    rerenderWith(saved)
+    // 고친 정보로 판정하기 전에는 이전 판정을 보이지 않는다.
+    expect(await screen.findByText('현재 정보로 다시 확인하고 있어요.')).toBeVisible()
+    expect(screen.queryByRole('list', { name: '신청 유형' })).not.toBeInTheDocument()
+    load.mockImplementation(async () => happyView([{ ...youthNeed, status: 'ELIGIBLE', checks: youthNeed.checks.map((item) => ({ ...item, status: 'SATISFIED' as const })) }, newlywedNot]))
+    rerenderWith(afterReevaluation(saved))
+    const youth = (await screen.findByText('청년', { selector: 'summary strong' })).closest('details')!
+    expect(youth.querySelector('summary')).toHaveFocus()
+    expect(within(youth).getByText('방금 확인했어요')).toBeInTheDocument()
+    expect(value.notify).toHaveBeenCalledWith('본인 자산을 저장했어요 · 청년: 지원 가능')
+  })
+
   it('does not highlight rows after a full save', async () => {
     const load = vi.fn(async () => happyView([youthNeed]))
     const value = context({ loadComparison: load })
@@ -317,7 +367,7 @@ describe('EligibilityComparisonSection', () => {
     await screen.findByText('본인 자산만 입력하면 알 수 있어요')
     const matched = type('youth', '청년', 'ELIGIBLE', youthNeed.checks.map((item) => ({ ...item, status: 'SATISFIED' as const, mine: '값' })))
     load.mockImplementation(async () => happyView([matched]))
-    rerenderWith({ ...value, revision: 2, lastSave: { revision: 2, origin: 'detail', kind: 'full', fields: [], announcementId: '1' } })
+    rerenderWith(afterSave(value, { kind: 'full', fields: [] }))
     expect(await screen.findByText('이 공고에 지원할 수 있어요')).toBeInTheDocument()
     expect(screen.queryByText('방금 확인했어요')).not.toBeInTheDocument()
   })

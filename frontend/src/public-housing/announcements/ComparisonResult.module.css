@@ -264,7 +264,7 @@ details[open] > summary > .chevron {
   font: inherit;
   font-weight: 600;
   text-align: left;
-  word-break: keep-all;
+  white-space: nowrap;
   cursor: pointer;
 }
 

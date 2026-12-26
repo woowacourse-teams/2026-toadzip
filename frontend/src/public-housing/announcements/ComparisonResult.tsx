@@ -124,7 +124,8 @@ function useSavedChange(root: React.RefObject<HTMLElement | null>, announcementI
     const before = previous.current
     const checks = new Map(groups.flatMap((group) => group.type.checks.map((check) => [`${group.key}:${check.id}`, check.status] as const)))
     previous.current = { revision, checks, types: new Map(groups.map((group) => [group.key, group.state])) }
-    if (!lastSave || lastSave.revision !== revision || before?.revision === revision) return
+    // 저장 바로 뒤에는 재판정 중이라 결과가 없을 수 있어, 저장한 뒤 처음 받은 결과에 한 번만 반응한다.
+    if (!lastSave || revision < lastSave.revision || before && before.revision >= lastSave.revision) return
     const changed = groups.filter((group) => before?.types.has(group.key) && before.types.get(group.key) !== group.state)
     if (before && lastSave.kind === 'partial') {
       setJust(new Set([...checks].filter(([key, status]) => before.checks.has(key) && before.checks.get(key) !== status).map(([key]) => key)))
@@ -231,7 +232,7 @@ function CheckRow({ announcementId, check, just }: { readonly announcementId: st
 }
 
 function openFix(openInput: ReturnType<typeof useConditions>['openInput'], fields: readonly ProfileField[], announcementId: string) {
-  // 가족 형태는 뒤 질문이 모두 바뀌므로 3단계 전체를 연다.
+  // 가족 형태는 뒤 질문이 모두 바뀌므로 전체 입력을 가족 형태부터 연다.
   if (fields.includes('FAMILY_TYPE')) openInput({ mode: 'full', step: 3, origin: 'detail' }, { announcementId })
   else openInput({ mode: 'partial', fields, origin: 'detail' }, { announcementId })
 }

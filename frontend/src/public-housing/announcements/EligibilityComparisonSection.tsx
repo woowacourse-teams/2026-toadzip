@@ -131,7 +131,7 @@ function Invite({ detail }: { readonly detail: EligibilitySectionDetail }) {
   return <div>
     <ConditionCallout action={done ? '저장하기' : draft ? '이어서' : '비교하기'}
       title={done ? '저장하고 내 조건과 비교하기' : draft ? '쓰던 내 조건 이어서 입력하기' : '나도 신청할 수 있을까?'}
-      description={done ? '입력은 끝났고 저장만 남았어요' : draft ? `${draft.step}단계까지 입력했어요` : inviteText(detail.targets)}
+      description={done ? '입력은 끝났고 저장만 남았어요' : draft ? '입력하던 내용이 남아 있어요' : inviteText(detail.targets)}
       onClick={() => openInput({ mode: 'full', step: 1, origin: 'detail' }, { announcementId: detail.announcementId, resume: true })} />
     {draft && <button type="button" className={styles.textButton} onClick={() => restartInput('detail', detail.announcementId)}>처음부터 다시 입력</button>}
   </div>
@@ -140,5 +140,5 @@ function Invite({ detail }: { readonly detail: EligibilitySectionDetail }) {
 /** 무엇을 하면 무엇을 알게 되는지 함께 말한다. '가군'처럼 이름만으로 뜻을 모르는 구분은 유형으로 세지 않는다. */
 function inviteText(targets: readonly string[]) {
   const named = targets.length > 1 && !targets.some((target) => /^(.군|전체|일반)$/.test(target.trim()))
-  return named ? `3분 입력하면 ${targets.length}개 유형 중 내게 맞는 유형을 찾아 드려요` : '나이·소득·자산을 넣으면 공고 기준과 비교해 알려 드려요'
+  return named ? `질문 9~14개에 답하면 ${targets.length}개 유형 중 내게 맞는 유형을 찾아 드려요` : '나이·소득·자산을 넣으면 공고 기준과 비교해 알려 드려요'
 }
