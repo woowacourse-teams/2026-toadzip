@@ -331,7 +331,7 @@ export function SearchGroup({
             hasNext: response.hasNext,
             totalCount: response.totalCount,
             items: page === 0
-              ? type === 'REGION' ? namedFirst(responseItems(response, type), query) : recruitingFirst(responseItems(response, type))
+              ? recruitingFirst(responseItems(response, type))
               : appendUnique(current.items, recruitingFirst(responseItems(response, type))),
             kind: 'ready',
           }))
@@ -439,13 +439,6 @@ export function SearchGroup({
       )}
     </section>
   )
-}
-
-/** 자기 이름이 검색어로 시작하는 지역을 큰 지역부터 앞에 둔다. '수원'에서 '가수원동'이 '수원시'보다 먼저 나오지 않게 한다. */
-function namedFirst(items: readonly SearchResultItem[], query: string) {
-  const name = query.split(' ').at(-1)!
-  const order = ({ id, regionCode, title }: SearchResultItem) => title.replace(/ 전체$/, '').split(' ').at(-1)!.startsWith(name) ? (regionCode ?? id).length : Infinity
-  return [...items].sort((a, b) => order(a) === order(b) ? 0 : order(a) - order(b))
 }
 
 /** 지금 신청할 수 있는 공고를 끝난 공고보다 먼저 보인다. 그 안의 순서는 검색 순서 그대로 둔다. */

@@ -384,20 +384,20 @@ describe('IntegratedSearch', () => {
     expect(repository.search).toHaveBeenCalledTimes(4)
   })
 
-  it('이름이 검색어로 시작하는 큰 지역을 먼저 두어 Enter로 바로 간다', async () => {
+  it('지역은 서버가 정한 순서 그대로 보이고 Enter로 맨 앞 지역에 간다', async () => {
     const regions = [
-      item('REGION', '3017011400', '대전광역시 서구 가수원동'), item('REGION', '41110', '경기도 수원시'),
-      item('REGION', '41111', '경기도 수원시 장안구'), item('REGION', '26', '수원광역시 전체'),
+      item('REGION', '41110', '경기도 수원시'), item('REGION', '41111', '경기도 수원시 장안구'),
+      item('REGION', '3017011400', '대전광역시 서구 가수원동'),
     ]
     const onSelect = vi.fn()
     render(<IntegratedSearch repository={repositoryWith(response([], [], regions))} onSelect={onSelect} />)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '수원' } })
     const list = await screen.findByRole('region', { name: '지역' })
     await waitFor(() => expect(within(list).getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
-      expect.stringContaining('수원광역시'), expect.stringMatching(/수원시$/), expect.stringContaining('가수원동'), expect.stringContaining('장안구'),
+      expect.stringMatching(/수원시$/), expect.stringContaining('장안구'), expect.stringContaining('가수원동'),
     ]))
     fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' })
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith(regions[3])
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(regions[0])
   })
 
   it('지역 선택은 검색 결과를 닫고 좌표 없는 지역도 선택할 수 있다', async () => {
