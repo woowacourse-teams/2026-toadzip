@@ -670,6 +670,12 @@ a {
   display: flex;
   min-width: 0;
   min-height: 0;
+  /* 현재 위치·확대·축소 버튼 묶음의 자리와 크기는 여기서만 정한다. 단지 요약도 이 값으로 버튼을 피한다. */
+  --map-control-size: var(--ds-icon-control-lg);
+  --map-controls-right: var(--ds-space-4);
+  --map-controls-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+  --map-controls-width: var(--map-control-size);
+  --map-controls-height: calc(3 * var(--map-control-size) + 4px);
 }
 
 .housing-map-base {
@@ -678,12 +684,6 @@ a {
   display: flex;
   min-width: 0;
   min-height: 0;
-  /* 현재 위치·확대·축소 버튼 묶음의 자리와 크기는 여기서만 정한다. */
-  --map-control-size: var(--ds-icon-control-lg);
-  --map-controls-right: var(--ds-space-4);
-  --map-controls-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
-  --map-controls-width: var(--map-control-size);
-  --map-controls-height: calc(3 * var(--map-control-size) + 4px);
 }
 
 .housing-map-base:has([data-map-zoom-controls]):has([data-current-location-control])::after {
@@ -700,7 +700,7 @@ a {
 }
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
-  .housing-map-base {
+  .housing-map-workspace {
     --map-control-size: var(--explorer-map-control-size);
     --map-controls-right: var(--explorer-map-control-right);
     /* 처음 높이(38dvh)의 목록 시트와 이름이 긴 단지 요약(310px)보다 위, 필터 줄보다 아래. 무엇이 떠도 옮기지 않는다.
@@ -711,7 +711,7 @@ a {
 /* 낮은 화면(작은 휴대폰, 가로로 눕힌 휴대폰)은 세로로 쌓을 자리가 없어 옆으로 늘어놓는다. */
 @media (max-width: 767px) and (max-height: 650px),
   (hover: none) and (pointer: coarse) and (max-height: 650px) {
-  .housing-map-base {
+  .housing-map-workspace {
     --map-controls-width: calc(3 * var(--map-control-size) + 4px);
     --map-controls-height: var(--map-control-size);
   }
