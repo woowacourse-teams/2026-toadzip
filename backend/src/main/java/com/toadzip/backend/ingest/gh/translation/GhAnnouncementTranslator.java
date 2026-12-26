@@ -54,13 +54,17 @@ public class GhAnnouncementTranslator implements AgencyAnnouncementTranslator<Gh
                 source.getDistricts() == null ? null : districts(JSON.readTree(source.getDistricts()))));
     }
 
-    /** 수집이 저장한 공급유형 값. 모르는 값이면 null이다. */
+    /**
+     * 수집이 저장한 공급유형 값. 모르는 값이면 null이다. GH의 '매입임대'는 재개발 단지 안의 임대분까지 부르는 이름이라, 집마다 신청하는
+     * 매입임대인지 여기서 정하지 않고 null로 둔다.
+     */
     private static RentalType rentalType(String stored) {
         if (stored == null) {
             return null;
         }
         try {
-            return RentalType.fromStoredValue(stored);
+            RentalType type = RentalType.fromStoredValue(stored);
+            return type == RentalType.PURCHASED_RENTAL ? null : type;
         }
         catch (IllegalArgumentException unknown) {
             return null;
