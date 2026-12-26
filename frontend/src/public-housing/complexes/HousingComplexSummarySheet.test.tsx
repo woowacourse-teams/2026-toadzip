@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HousingComplexSummarySheet } from './HousingComplexSummarySheet'
 import { MemoryRouter } from 'react-router'
+import type { ComplexDetail } from '../../housing/publicHousing'
 import { toComplexDetail } from '../../housing/publicHousingMapper'
 import { MINIMAL_PUBLIC_HOUSING_SNAPSHOT } from '../../test/minimalPublicHousingSnapshot'
 
@@ -22,122 +23,121 @@ afterEach(() => {
   delete (HTMLElement.prototype as Partial<HTMLElement>).setPointerCapture
 })
 
-function renderSummary(withDetail = false) {
+function renderSummary(withDetail = false, changes: Partial<ComplexDetail> = {}) {
   const expand = vi.fn()
   const close = vi.fn()
-  render(<MemoryRouter><HousingComplexSummarySheet recent={{ complexId: '17', name: '가람', address: null }}
-    detail={withDetail ? toComplexDetail(MINIMAL_PUBLIC_HOUSING_SNAPSHOT.complexDetails[0]) : null}
+  render(<MemoryRouter><HousingComplexSummarySheet complexId="17" recent={{ complexId: '17', name: '가람', address: null }}
+    detail={withDetail ? { ...toComplexDetail(MINIMAL_PUBLIC_HOUSING_SNAPSHOT.complexDetails[0]), ...changes } : null}
     status="ready" onExpand={expand} onClose={close} onRetry={() => {}} /></MemoryRouter>)
-  return { expand, close, handle: screen.getByRole('button', { name: '단지 상세 펼치기' }) }
+  return { expand, close, sheet: screen.getByRole('region', { name: '단지 요약' }) }
 }
 
-it('별도 이동 버튼이나 설명 없이 실제 상세 앞부분을 같은 순서로 잘라 보여준다', () => {
-  renderSummary(true)
-  const summary = screen.getByRole('region', { name: '단지 요약' })
-  expect(screen.queryByRole('button', { name: '단지 상세 보기' })).not.toBeInTheDocument()
-  expect(screen.queryByText('위로 올려 상세 정보를 확인하세요')).not.toBeInTheDocument()
-  expect(summary.querySelector('[data-preview]')).toBeInTheDocument()
-  const contents = summary.querySelector('[data-preview]')?.textContent ?? ''
-  expect(contents.indexOf('서울가람 행복주택')).toBeLessThan(contents.indexOf('LH'))
-  expect(contents.indexOf('LH')).toBeLessThan(contents.indexOf('서울특별시 중구 세종대로 110'))
-  expect(contents.indexOf('서울가람 행복주택')).toBeLessThan(contents.indexOf('서울특별시 중구 세종대로 110'))
-  expect(contents.indexOf('서울특별시 중구 세종대로 110')).toBeLessThan(contents.indexOf('현재 모집 공고'))
-  expect(contents.indexOf('현재 모집 공고')).toBeLessThan(contents.indexOf('단지 기본 정보'))
-  expect(summary.querySelector('[inert]')).toHaveAttribute('aria-hidden', 'true')
-  expect(summary).toHaveAccessibleDescription(/서울특별시 중구 세종대로 110.*현재 모집 공고 1건/)
-  expect(summary).toHaveAccessibleDescription(/LH.*행복주택/)
-  expect(screen.getByRole('button', { name: '단지 요약 닫기' })).toBeEnabled()
+function drag(target: Element, from: number, to: number, pointerId = 1) {
+  fireEvent.pointerDown(target, { clientY: from, pointerId, button: 0 })
+  fireEvent.pointerMove(target, { clientY: to, pointerId })
+  fireEvent.pointerUp(target, { clientY: to, pointerId })
+}
+
+it('지도에서 고른 단지의 이름·상태·금액과 자세히 보기를 한 카드에 보인다', () => {
+  const { expand, close, sheet } = renderSummary(true)
+  expect(sheet).toHaveFocus()
+  expect(within(sheet).getByRole('heading', { name: '서울가람 행복주택' })).toBeVisible()
+  expect(within(sheet).getByRole('img', { name: 'LH' })).toBeVisible()
+  expect(within(sheet).getByText(/^서울 중구 · 행복주택$/)).toBeVisible()
+  expect(within(sheet).getByText('접수중')).toBeVisible()
+  expect(within(sheet).getByLabelText('오늘 접수 마감')).toHaveTextContent('D-DAY')
+  expect(within(sheet).getByText('오늘 접수 마감')).toBeVisible()
+  expect(within(sheet).getByText('보증금')).toBeVisible()
+  fireEvent.click(within(sheet).getByRole('button', { name: '단지 자세히 보기' }))
+  expect(expand).toHaveBeenCalledOnce()
+  fireEvent.click(within(sheet).getByRole('button', { name: '단지 요약 닫기' }))
+  expect(close).toHaveBeenCalledOnce()
 })
 
-it('콘텐츠에서도 위로 끌어 펼치며 닫기 버튼 조작은 펼침을 일으키지 않는다', () => {
+it('모집 중이지만 이번 공고의 금액을 모르면 지난 금액이라고 적는다', () => {
+  const housingTypes = toComplexDetail(MINIMAL_PUBLIC_HOUSING_SNAPSHOT.complexDetails[0]).housingTypes.map((type) => ({ ...type, currentSupplyConditions: [] }))
+  const { sheet } = renderSummary(true, { housingTypes })
+  expect(within(sheet).getByText('지난 보증금')).toBeVisible()
+  expect(within(sheet).queryByText('보증금')).not.toBeInTheDocument()
+})
+
+it('위로 끌면 상세를 열고 아래로 끌면 닫는다', () => {
+  const { expand, close, sheet } = renderSummary()
+  drag(sheet, 600, 480)
+  expect(expand).toHaveBeenCalledOnce()
+  expect(close).not.toHaveBeenCalled()
+  drag(sheet, 500, 620, 2)
+  expect(close).toHaveBeenCalledOnce()
+  expect(expand).toHaveBeenCalledOnce()
+})
+
+it('끌어내려 닫을 때는 놓은 자리에서 이어 내려가도록 위치를 남긴다', () => {
+  const { sheet } = renderSummary()
+  drag(sheet, 500, 620)
+  expect(sheet.style.getPropertyValue('--drag-y')).toBe('120px')
+})
+
+it('위로 끌 때는 조금만 늘어난다', () => {
+  const { sheet } = renderSummary()
+  fireEvent.pointerDown(sheet, { clientY: 700, pointerId: 1, button: 0 })
+  for (const clientY of [600, 200]) {
+    fireEvent.pointerMove(sheet, { clientY, pointerId: 1 })
+    expect(Number.parseFloat(sheet.style.getPropertyValue('--drag-y'))).toBeGreaterThan(-81)
+    expect(Number.parseFloat(sheet.style.getPropertyValue('--drag-y'))).toBeLessThan(-50)
+  }
+})
+
+it('다른 단지를 고르면 카드는 그대로 두고 내용만 바꾸며 초점을 카드로 옮긴다', () => {
+  const Summary = ({ id, name }: { readonly id: string; readonly name: string }) => <MemoryRouter><button>마커</button><HousingComplexSummarySheet complexId={id}
+    recent={{ complexId: id, name, address: null }} detail={null} status="ready" onExpand={() => {}} onClose={() => {}} onRetry={() => {}} /></MemoryRouter>
+  const { rerender } = render(<Summary id="17" name="가람" />)
+  const sheet = screen.getByRole('region', { name: '단지 요약' })
+  screen.getByRole('button', { name: '마커' }).focus()
+  rerender(<Summary id="18" name="나래" />)
+  expect(screen.getByRole('region', { name: '단지 요약' })).toBe(sheet)
+  expect(within(sheet).getByRole('heading', { name: '나래' })).toBeVisible()
+  expect(sheet).toHaveFocus()
+})
+
+it('짧게 끌거나 취소되거나 다른 손가락이면 아무 일도 없이 제자리로 돌아온다', () => {
+  const { expand, close, sheet } = renderSummary()
+  fireEvent.pointerDown(sheet, { clientY: 600, pointerId: 1, button: 0 })
+  fireEvent.pointerUp(sheet, { clientY: 590, pointerId: 1 })
+  fireEvent.pointerDown(sheet, { clientY: 600, pointerId: 2, button: 0 })
+  fireEvent.pointerMove(sheet, { clientY: 300, pointerId: 2 })
+  fireEvent.pointerUp(sheet, { clientY: 300, pointerId: 3 })
+  fireEvent.pointerCancel(sheet, { clientY: 300, pointerId: 2 })
+  expect(expand).not.toHaveBeenCalled()
+  expect(close).not.toHaveBeenCalled()
+  expect(sheet.style.getPropertyValue('--drag-y')).toBe('')
+})
+
+it('카드 안의 단추에서 시작한 움직임은 카드를 끌지 않는다', () => {
   const { expand, close } = renderSummary(true)
-  const title = screen.getByRole('heading', { name: '서울가람 행복주택' })
-  fireEvent.pointerDown(title, { clientY: 600, pointerId: 1, button: 0 })
-  fireEvent.pointerMove(title, { clientY: 480, pointerId: 1 })
-  fireEvent.pointerUp(title, { clientY: 480, pointerId: 1 })
-  expect(expand).toHaveBeenCalledOnce()
-  const closeButton = screen.getByRole('button', { name: '단지 요약 닫기' })
-  fireEvent.pointerDown(closeButton, { clientY: 600, pointerId: 2, button: 0 })
-  fireEvent.pointerUp(closeButton, { clientY: 480, pointerId: 2 })
-  fireEvent.click(closeButton)
-  expect(close).toHaveBeenCalledOnce()
-  expect(expand).toHaveBeenCalledOnce()
-})
-
-it('위로 끌어 상세를 펼치고 뒤따르는 클릭은 중복 탐색하지 않는다', () => {
-  const { expand, handle } = renderSummary()
-  fireEvent.pointerDown(handle, { clientY: 600, pointerId: 1, button: 0 })
-  fireEvent.pointerMove(handle, { clientY: 450, pointerId: 1 })
-  fireEvent.pointerUp(handle, { clientY: 450, pointerId: 1 })
-  expect(expand).toHaveBeenCalledOnce()
-  fireEvent.click(handle)
-  expect(expand).toHaveBeenCalledOnce()
-})
-
-it('짧은 드래그와 취소는 펼치지 않고 방향키로 펼칠 수 있다', () => {
-  const { expand, handle } = renderSummary()
-  fireEvent.pointerDown(handle, { clientY: 600, pointerId: 1, button: 0 })
-  fireEvent.pointerUp(handle, { clientY: 590, pointerId: 1 })
+  drag(screen.getByRole('button', { name: '단지 요약 닫기' }), 600, 480)
   expect(expand).not.toHaveBeenCalled()
-  fireEvent.pointerDown(handle, { clientY: 600, pointerId: 2, button: 0 })
-  fireEvent.pointerMove(handle, { clientY: 300, pointerId: 2 })
-  fireEvent.pointerCancel(handle, { pointerId: 2 })
-  expect(expand).not.toHaveBeenCalled()
-  fireEvent.keyDown(handle, { key: 'ArrowUp' })
-  expect(expand).toHaveBeenCalledOnce()
-})
-
-it('아래로 끌면 단지명만 남기고 접으며 위로 끌면 미리보기를 복원한다', () => {
-  const { expand, close, handle } = renderSummary()
-  fireEvent.pointerDown(handle, { clientY: 500, pointerId: 1, button: 0 })
-  fireEvent.pointerMove(handle, { clientY: 650, pointerId: 1 })
-  fireEvent.pointerUp(handle, { clientY: 650, pointerId: 1 })
-  fireEvent.click(handle)
-  expect(screen.getByRole('heading', { name: '가람' })).toBeVisible()
-  expect(screen.queryByRole('button', { name: '단지 상세 펼치기' })).not.toBeInTheDocument()
   expect(close).not.toHaveBeenCalled()
-  expect(expand).not.toHaveBeenCalled()
-  const foldedHandle = screen.getByRole('button', { name: '단지 미리보기 펼치기' })
-  fireEvent.pointerDown(foldedHandle, { clientY: 650, pointerId: 2, button: 0 })
-  fireEvent.pointerMove(foldedHandle, { clientY: 500, pointerId: 2 })
-  fireEvent.pointerUp(foldedHandle, { clientY: 500, pointerId: 2 })
-  expect(screen.getByRole('button', { name: '단지 상세 펼치기' })).toBeVisible()
-  expect(expand).not.toHaveBeenCalled()
 })
 
-it('아래 방향 드래그 취소와 다른 포인터는 미리보기를 접지 않는다', () => {
-  const { handle } = renderSummary()
-  fireEvent.pointerDown(handle, { clientY: 500, pointerId: 1, button: 0 })
-  fireEvent.pointerMove(handle, { clientY: 700, pointerId: 2 })
-  fireEvent.pointerUp(handle, { clientY: 700, pointerId: 2 })
-  fireEvent.pointerCancel(handle, { pointerId: 1 })
-  expect(screen.getByRole('button', { name: '단지 상세 펼치기' })).toBeVisible()
-})
-
-it('접기 버튼과 방향키로 미리보기를 접고 다시 펼칠 수 있다', () => {
-  const { close, handle } = renderSummary()
-  fireEvent.click(screen.getByRole('button', { name: '단지 미리보기 접기' }))
-  expect(screen.queryByRole('button', { name: '단지 상세 펼치기' })).not.toBeInTheDocument()
-  fireEvent.keyDown(handle, { key: 'ArrowUp' })
-  expect(screen.getByRole('button', { name: '단지 상세 펼치기' })).toBeVisible()
-  fireEvent.keyDown(handle, { key: 'ArrowDown' })
-  expect(screen.queryByRole('button', { name: '단지 상세 펼치기' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: '단지 요약 닫기' }))
+it('Escape로 닫는다', () => {
+  const { close, sheet } = renderSummary()
+  fireEvent.keyDown(sheet, { key: 'Escape' })
   expect(close).toHaveBeenCalledOnce()
 })
 
-it('확대한 상세를 아래로 끌면 닫지 않고 미리보기로 돌아간다', () => {
-  const back = vi.fn()
-  const close = vi.fn()
-  render(<HousingComplexSummarySheet recent={undefined} detail={null} status="ready" expanded
-    onExpand={() => {}} onBackToSummary={back} onClose={close} onRetry={() => {}}>
-    <p>선택한 단지의 상세 내용</p>
-  </HousingComplexSummarySheet>)
-  const handle = screen.getByRole('button', { name: '단지 미리보기로 접기' })
-  fireEvent.pointerDown(handle, { clientY: 20, pointerId: 1, button: 0 })
-  fireEvent.pointerMove(handle, { clientY: 180, pointerId: 1 })
-  fireEvent.pointerUp(handle, { clientY: 180, pointerId: 1 })
-  fireEvent.click(handle)
-  expect(back).toHaveBeenCalledOnce()
-  expect(close).not.toHaveBeenCalled()
+it.each([
+  ['not-found', '단지를 찾을 수 없어요.', false],
+  ['error', '단지 정보를 불러오지 못했어요.', true],
+] as const)('%s이면 이유를 알리고 다시 시도할 수 있을 때만 단추를 둔다', (status, message, retryable) => {
+  const retry = vi.fn()
+  render(<MemoryRouter><HousingComplexSummarySheet complexId="17" recent={undefined} detail={null} status={status}
+    onExpand={() => {}} onClose={() => {}} onRetry={retry} /></MemoryRouter>)
+  expect(screen.getByRole('alert')).toHaveTextContent(message)
+  const button = screen.queryByRole('button', { name: '다시 시도' })
+  if (!retryable) {
+    expect(button).not.toBeInTheDocument()
+    return
+  }
+  fireEvent.click(button!)
+  expect(retry).toHaveBeenCalledOnce()
 })

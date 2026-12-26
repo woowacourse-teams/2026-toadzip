@@ -221,7 +221,6 @@ PostHog에서는 `campaign_activity`, `measurement_kind=campaign_counts_v1`, 목
 | `view_complex` | 대상 데이터와 일치하는 단지 상세가 실제 전경에 표시 | `complex_id`, `detail_visit_id`, `entry_point` |
 | `view_announcement` | 대상 데이터와 일치하는 공고 상세가 실제 전경에 표시 | `announcement_id`, `detail_visit_id`, `entry_point` |
 | `detail_scrolled` | 같은 상세 방문 중 첫 사용자 스크롤 | `target_type`, `target_id`, `detail_visit_id` |
-| `housing_type_selected` | 최초 선택 이후 실제 다른 주택형 선택 | `complex_id`, `housing_type_id`, `detail_visit_id` |
 | `detail_back_used` | 상세 간 이전 화면으로 복귀 | `target_type`, `complex_id` 또는 `announcement_id`, `detail_visit_id` |
 | `detail_closed` | 현재 상세 닫기 | 위 상세 복귀 속성 |
 | `announcement_source_clicked` | 외부 공고 원문 링크 클릭. 외부 도착·읽기 완료를 뜻하지 않음 | `announcement_id`, `detail_visit_id` |

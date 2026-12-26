@@ -1,79 +1,153 @@
 .sheet {
   position: fixed;
   z-index: 460;
-  inset: auto 0 var(--explorer-footer-height, calc(64px + env(safe-area-inset-bottom)));
-  display: flex;
-  flex-direction: column;
-  height: min(45dvh, calc(100dvh - var(--explorer-footer-height, calc(64px + env(safe-area-inset-bottom))) - 176px));
-  max-height: calc(100dvh - var(--explorer-footer-height, 64px));
-  overflow: hidden;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(var(--explorer-footer-height, calc(64px + env(safe-area-inset-bottom))) + 12px);
+  left: max(12px, env(safe-area-inset-left));
   box-sizing: border-box;
-  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
-  border: 1px solid var(--ds-color-divider);
-  border-bottom: 0;
-  border-radius: 20px 20px 0 0;
+  padding: 0 20px 20px;
+  border-radius: 16px;
   background: var(--ds-color-surface);
-  box-shadow: 0 -4px 24px rgb(20 35 25 / 16%);
+  box-shadow: 0 2px 6px rgb(26 39 51 / 10%), 0 12px 32px rgb(26 39 51 / 20%);
   color: var(--ds-color-text);
   font-family: var(--ds-font-family-ui);
   outline: none;
-  transition: height 300ms cubic-bezier(.22, 1, .36, 1), bottom 300ms cubic-bezier(.22, 1, .36, 1), border-radius 300ms ease;
-}
-.sheet:not([data-expanded="true"]) { touch-action: none; }
-.sheet[data-collapsed="true"] { height: 84px; }
-.sheet[data-expanded="true"] {
-  z-index: 700;
-  bottom: 0;
-  height: 100dvh;
-  max-height: 100dvh;
-  border: 0;
-  border-radius: 0;
-  padding-top: env(safe-area-inset-top);
-}
-.sheet[data-dragging="true"] { height: var(--summary-drag-height); transition: none; }
-.summary { display: flex; flex: 1; min-height: 0; flex-direction: column; }
-.summary[hidden] { display: none; }
-.detail { flex: 1; min-height: 0; animation: reveal 180ms ease-out; }
-/* The same surface grows into the page; the map and the sheet stay mounted. */
-.sheet[data-expanded="true"] .detail :global(.housing-detail-layer) {
-  position: absolute;
-  inset: calc(32px + env(safe-area-inset-top)) 0 0;
-  width: 100%;
-  height: auto;
-  padding-top: 0;
-  background: transparent;
-}
-@keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
-.handle {
-  display: grid;
-  flex: 0 0 32px;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 20px 20px 0 0;
-  background: transparent;
-  place-items: center;
   touch-action: none;
-  user-select: none;
-  cursor: ns-resize;
+  transform: translateY(var(--drag-y, 0px));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: sheet-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.handle span { width: 40px; height: 4px; border-radius: 99px; background: #b9bec4; }
-.handle:focus-visible { outline: 2px solid var(--ds-color-action); outline-offset: -3px; }
-.header { display: flex; flex-shrink: 0; align-items: flex-start; gap: var(--ds-space-1); padding: 0 var(--ds-space-3) 0 var(--ds-space-5); touch-action: none; user-select: none; }
-.header h2 { flex: 1; min-width: 0; margin: 4px 0 8px; font-size: var(--ds-text-title); line-height: 1.4; overflow-wrap: anywhere; }
-.sheet[data-collapsed="true"] .header h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.content { min-height: 0; overflow: auto; padding: 0 var(--ds-space-5) var(--ds-space-3); overscroll-behavior: contain; }
-.preview { min-height: 0; overflow: hidden; }
-.preview[aria-hidden="true"], .content[aria-hidden="true"] { visibility: hidden; }
-.metadata { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-2); margin: 0; font-size: var(--ds-text-body); }
-.metadata strong[data-agency="LH"] { color: var(--ds-color-agency-lh); }
-.metadata strong[data-agency="SH"] { color: var(--ds-color-agency-sh); }
-.address, .status { margin: var(--ds-space-2) 0 0; color: var(--ds-color-muted); font-size: var(--ds-text-caption); line-height: 1.5; }
-.status p { margin: 0; }
-.status button { min-height: 44px; border: 0; padding-inline: 0; background: transparent; color: var(--ds-color-action); text-decoration: underline; cursor: pointer; }
-.accessibleDescription { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* 내용이 오면 갑자기 커지지 않게 처음부터 그만큼 자리를 둔다. */
+.sheet[data-loading] {
+  min-height: 240px;
+}
+
+/* 카드를 위로 끌면 아래도 이어져, 떠오른 상자가 아니라 펼쳐지는 면으로 보인다. */
+.sheet::after {
+  position: absolute;
+  top: calc(100% - 16px);
+  right: 0;
+  left: 0;
+  height: calc(16px + max(0px, -1 * var(--drag-y, 0px)));
+  border-radius: 0 0 16px 16px;
+  background: inherit;
+  content: '';
+  pointer-events: none;
+}
+
+.sheet[data-dragging] {
+  transition: none;
+}
+
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(32px); }
+}
+
+.grip {
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 4px;
+  border-radius: 99px;
+  background: var(--ds-color-border-base);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-right: -10px;
+}
+
+.header > div {
+  min-width: 0;
+  flex: 1;
+  user-select: none;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--ds-space-2);
+  margin: 6px 0;
+  font-size: var(--ds-text-body);
+  font-weight: 600;
+}
+
+.context {
+  display: flex;
+  min-height: 22px;
+  align-items: center;
+  gap: var(--ds-space-2);
+  margin: 6px 0 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+}
+
+.header h2 {
+  margin: 0;
+  font-size: var(--ds-text-heading);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 12px 0 0;
+  user-select: none;
+}
+
+.facts dt {
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+}
+
+.facts dd {
+  margin: 0;
+  font-size: var(--ds-text-money);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.facts[data-past] > [data-amount] dd {
+  --ds-color-text: var(--ds-color-label);
+  color: var(--ds-color-label);
+  font-weight: 600;
+}
+
+.facts small {
+  margin-left: 2px;
+  font-size: var(--ds-text-caption);
+  font-weight: 500;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--ds-space-2);
+  margin-top: 16px;
+}
+
+.status {
+  margin: 12px 0 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-body);
+}
+
+.status p {
+  margin: 0 0 8px;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet { transition: none; }
-  .detail { animation: none; }
+  .sheet {
+    animation: none;
+    transition: none;
+  }
 }
