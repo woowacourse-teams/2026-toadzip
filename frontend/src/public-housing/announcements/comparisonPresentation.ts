@@ -1,11 +1,11 @@
-import { visibleItems } from '../../user/conditions/conditionDraft'
+import { applicableFields, fromProfile } from '../../user/conditions/conditionDraft'
 import { FIELD_COPY } from '../../user/conditions/conditionFieldCopy'
 import type { MarkStatus } from '../../user/conditions/conditionMarks'
 import {
   CHECK_STATUS_ORDER,
   type CheckView,
+  type ConditionProfile,
   type EvidenceRef,
-  type FactValue,
   type GuidanceKind,
   type ListConditionResult,
   type ProfileField,
@@ -45,7 +45,12 @@ export interface TypeGroup {
   readonly regionCodes: readonly string[]
 }
 
-/** 지원할 수 있는 유형부터 놓는다. 상태가 같으면 공고에 적힌 순서를 지킨다. */
+/** 입력만으로 답이 나오는지. 공고문에서 확인할 자격이나 조건이 따로 있으면 입력해도 답이 나오지 않는다. */
+function answeredByInput({ state, type }: TypeGroup) {
+  return state === 'NEED' && !type.qualifications?.length && !type.checks.some((check) => check.status === 'DIRECT_CHECK_REQUIRED')
+}
+
+/** 지원할 수 있는 유형, 입력만 하면 알 수 있는 유형부터 놓는다. 그다음은 공고에 적힌 순서를 지킨다. */
 export function groupTypes(types: readonly TypeView[]): TypeGroup[] {
   const names = unitNames(types)
   const groups = new Map<string, { type: TypeView; units: Set<string>; regionCodes: Set<string> }>()
@@ -63,7 +68,7 @@ export function groupTypes(types: readonly TypeView[]): TypeGroup[] {
     const ambiguous = !labels[index] || labels.filter((label) => label === labels[index]).length > 1
     const name = ambiguous ? [labels[index], summarize([...units], 2)].filter(Boolean).join(' ') : labels[index]
     return { key: type.key, name: name || type.label, state: stateOf(type), type, units: [...units], regionCodes: [...regionCodes] }
-  }).sort((left, right) => STATE_ORDER[left.state] - STATE_ORDER[right.state])
+  }).sort((left, right) => STATE_ORDER[left.state] - STATE_ORDER[right.state] || Number(answeredByInput(right)) - Number(answeredByInput(left)))
 }
 
 /** '일반입주자 신청자격'은 '일반입주자'로 부른다. '신청자격'뿐이면 빈 이름이다. */
@@ -103,12 +108,19 @@ export function sortChecks(checks: readonly CheckView[]): CheckView[] {
     .map(({ check }) => check)
 }
 
-const familyQuestions = (family?: FactValue) => visibleItems(3, { answers: { FAMILY_TYPE: family, HAS_CHILDREN_OR_PREGNANCY: true }, familyDetails: 'PROVIDED', provinceCode: null })
-
-/** 이 가족 형태의 사람에게 묻는 항목인지. 미혼에게 혼인신고일을 넣으라고 하면 고를 답이 없다. */
-export function isAskedOf(family: FactValue | undefined, field: ProfileField): boolean {
-  if (family === undefined || familyQuestions(family).includes(field)) return true
-  return !['UNMARRIED', 'SINGLE_PARENT', 'COUPLE_OR_ENGAGED'].some((other) => familyQuestions(other).includes(field))
+/**
+ * 지금 고치면 저장되는 항목. 미혼의 혼인신고일처럼 묻지 않는 항목은 저장할 때 빠지므로, 고치게 하면 넣은 값이 저장된 줄 안다.
+ * 자녀가 없다고 답한 사람의 자녀 수와 나이는 자녀가 있는지부터 고친다.
+ */
+export function editableFields(profile: ConditionProfile | undefined, fields: readonly ProfileField[]): ProfileField[] {
+  if (!profile) return [...fields]
+  const asked = new Set(applicableFields(fromProfile(profile)))
+  return [...new Set(fields.flatMap((field): ProfileField[] => {
+    // 자동차가액은 입력 창이 자동차가 있는지와 함께 묻는다.
+    if (asked.has(field) || field === 'APPLICANT_CAR_VALUE' || field === 'FAMILY_CAR_VALUE') return [field]
+    const aboutChildren = field === 'CHILDREN_COUNT_INCLUDING_FETUS' || field === 'YOUNGEST_CHILD'
+    return aboutChildren && asked.has('HAS_CHILDREN_OR_PREGNANCY') ? ['HAS_CHILDREN_OR_PREGNANCY'] : []
+  }))]
 }
 
 export interface ComparisonAnswer {
@@ -132,8 +144,7 @@ export function comparisonAnswer(groups: readonly TypeGroup[]): ComparisonAnswer
     case 'MATCHED':
       return answer(`${where}에 지원할 수 있어요`, `입력한 조건이 모두 맞${single ? '아요' : '는 유형이에요'}. 최종 자격은 공고문에서 확인해 주세요.`)
     case 'NEED': {
-      // 입력만으로 답이 나오는 유형을 먼저 묻는다. 공고문에서 확인할 자격이 따로 있으면 입력해도 답이 나오지 않는다.
-      const answerable = best.filter(({ type }) => !type.qualifications?.length && !type.checks.some((check) => check.status === 'DIRECT_CHECK_REQUIRED'))
+      const answerable = best.filter(answeredByInput)
       const asked = answerable.length ? answerable : best
       const fields = [...new Set(asked.flatMap(({ type }) => missingFieldsOf(type)))]
       const what = fields.length === 1 ? `${FIELD_COPY[fields[0]].label}만` : fields.length > 3 ? `${fields.length}가지를` : `${fields.length}가지만`

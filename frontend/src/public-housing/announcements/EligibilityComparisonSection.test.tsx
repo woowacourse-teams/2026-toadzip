@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConditionsContext, type ConditionsContextValue } from '../../user/conditions/ConditionsContext'
-import { EMPTY_PROFILE, type CheckView, type ComparisonView, type ConditionsRepository, type TypeView } from '../../user/conditions/conditionsModel'
+import { EMPTY_PROFILE, type CheckView, type ComparisonView, type ConditionsRepository, type FactValue, type ProfileField, type TypeView } from '../../user/conditions/conditionsModel'
 import { EligibilityComparisonSection, type EligibilitySectionDetail } from './EligibilityComparisonSection'
 
 afterEach(() => vi.useRealTimers())
@@ -31,6 +31,11 @@ const newlywedNot = type('newlywed', '신혼부부', 'INELIGIBLE', [
   check('무주택 세대', 'INPUT_NEEDED', { missingReason: 'FAMILY_SKIPPED', fields: ['FAMILY_OWNS_HOUSE'] }),
 ])
 const seniorMatched = type('senior', '고령자', 'ELIGIBLE', [check('나이', 'SATISFIED', { mine: '만 70세', fields: ['BIRTH_DATE'] })])
+
+const storedWith = (values: Partial<Record<ProfileField, FactValue>>) => ({
+  version: 1, savedAt: '2026-11-06T00:00:00.000Z',
+  profile: { ...EMPTY_PROFILE, facts: Object.fromEntries(Object.entries(values).map(([field, value]) => [field, { state: 'PROVIDED' as const, value }])) },
+})
 
 function context(repository: Partial<ConditionsRepository>, extra: Partial<ConditionsContextValue> = {}): ConditionsContextValue {
   return {
@@ -67,7 +72,7 @@ describe('EligibilityComparisonSection', () => {
     expect(screen.queryByRole('button', { name: /^나도 신청할 수 있을까/ })).not.toBeInTheDocument()
     expect(screen.getByText(/비교할 수 없는 공고예요/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '나에게 맞는 다른 공고 찾기' }))
-    expect(value.openInput).toHaveBeenCalledWith({ mode: 'full', step: 1, origin: 'list' }, { resume: true })
+    expect(value.openInput).toHaveBeenCalledWith({ mode: 'full', step: 1, origin: 'list' }, { announcementId: '1', resume: true })
   })
 
   it('offers to resume a member draft', async () => {
@@ -152,19 +157,74 @@ describe('EligibilityComparisonSection', () => {
     expect(leading).toHaveBeenLastCalledWith(false)
   })
 
-  it('지금 가족 형태에 묻지 않는 항목은 입력하라고 하지 않는다', async () => {
+  // 서버는 가족 형태 때문에 묻지 않은 항목을 '입력 필요'가 아니라 미충족(해당 없음)으로 돌려준다.
+  it('저장할 때 빠지는 항목은 고치게 하지 않고 값만 보인다', async () => {
     const newlywed = type('newlywed', '신혼부부', 'INELIGIBLE', [
       check('가족 형태', 'NOT_SATISFIED', { mine: '미혼', fields: ['FAMILY_TYPE'] }),
-      check('혼인기간', 'INPUT_NEEDED', { fields: ['MARRIAGE_EVENT'] }),
+      check('혼인기간', 'NOT_SATISFIED', { mine: '해당 없음', fields: ['MARRIAGE_EVENT'] }),
       check('무주택 세대', 'INPUT_NEEDED', { fields: ['FAMILY_OWNS_HOUSE'] }),
     ])
-    const stored = { version: 1, savedAt: '2026-11-06T00:00:00.000Z', profile: { ...EMPTY_PROFILE, facts: { FAMILY_TYPE: { state: 'PROVIDED' as const, value: 'UNMARRIED' } } } }
-    renderSection(context({ loadComparison: vi.fn(async () => happyView([newlywed])) }, { stored }))
+    renderSection(context({ loadComparison: vi.fn(async () => happyView([newlywed])) }, { stored: storedWith({ FAMILY_TYPE: 'UNMARRIED' }) }))
     const rows = within(await screen.findByRole('list', { name: '신혼부부 항목별 비교' })).getAllByRole('listitem')
+    expect(within(rows[0]).getByRole('button', { name: '가족 형태 수정, 지금 값 미혼' })).toBeInTheDocument()
     expect(within(rows[1]).queryByRole('button')).not.toBeInTheDocument()
-    expect(rows[1]).toHaveTextContent('가족 형태가 맞으면 확인할 수 있어요')
-    // 가족 형태와 상관없이 묻는 항목은 그대로 입력할 수 있다.
+    expect(rows[1]).toHaveTextContent('해당 없음')
     expect(within(rows[2]).getByRole('button', { name: '가족 주택 소유 입력하기' })).toBeInTheDocument()
+  })
+
+  it('내 값이 길면 단추에 넣지 않고 되풀이 없이 기준 아래에 적는다', async () => {
+    const wed = type('wed', '신혼부부', 'INELIGIBLE', [check('신혼부부 또는 한부모가족', 'NOT_SATISFIED', { mine: '부부·예비부부 · 2010-05-20 · 부부·예비부부 · 해당 없음', fields: ['FAMILY_TYPE', 'MARRIAGE_EVENT'] })])
+    renderSection(context({ loadComparison: vi.fn(async () => happyView([wed])) }))
+    const fix = await screen.findByRole('button', { name: '신혼부부 또는 한부모가족 수정, 지금 값 부부·예비부부 · 2010-05-20 · 해당 없음' })
+    expect(fix).toHaveTextContent(/^수정하기$/)
+    expect(screen.getByText('내 정보 부부·예비부부 · 2010-05-20 · 해당 없음')).toBeInTheDocument()
+  })
+
+  it('자녀가 없다고 답한 부부의 자녀 수는 자녀가 있는지부터 고친다', async () => {
+    const parent = type('parent', '다자녀', 'INELIGIBLE', [check('자녀 수', 'NOT_SATISFIED', { mine: '해당 없음', fields: ['CHILDREN_COUNT_INCLUDING_FETUS'] })])
+    const value = context({ loadComparison: vi.fn(async () => happyView([parent])) }, { stored: storedWith({ FAMILY_TYPE: 'COUPLE_OR_ENGAGED', HAS_CHILDREN_OR_PREGNANCY: false }) })
+    renderSection(value)
+    fireEvent.click(within(await screen.findByRole('list', { name: '다자녀 항목별 비교' })).getByRole('button'))
+    expect(value.openInput).toHaveBeenCalledWith({ mode: 'partial', fields: ['HAS_CHILDREN_OR_PREGNANCY'], origin: 'detail' }, { announcementId: '1' })
+  })
+
+  it('비교할 수 없는 공고에서 시작한 입력을 저장하면 맞는 공고로 한 번만 보낸다', async () => {
+    const browse = vi.fn()
+    const at = (value: ConditionsContextValue) => <ConditionsContext value={value}><EligibilityComparisonSection detail={detail()} onOpenEvidence={vi.fn()} onBrowseMatched={browse} /></ConditionsContext>
+    const load = vi.fn(async () => happyView([], { availability: 'NOT_STRUCTURED' }))
+    const before = context({ loadComparison: load }, { hasProfile: false })
+    const view = render(at(before))
+    fireEvent.click(await screen.findByRole('button', { name: '나에게 맞는 다른 공고 찾기' }))
+    expect(before.openInput).toHaveBeenCalledWith({ mode: 'full', step: 1, origin: 'list' }, { announcementId: '1', resume: true })
+    expect(browse).not.toHaveBeenCalled()
+    const saved = { ...before, hasProfile: true, revision: 2, lastSave: { revision: 2, origin: 'list' as const, kind: 'full' as const, fields: [], announcementId: '1' } }
+    view.rerender(at(saved))
+    await waitFor(() => expect(browse).toHaveBeenCalledTimes(1))
+    // 뒤로 돌아와 같은 공고를 다시 열어도 또 보내지 않는다.
+    view.unmount()
+    render(at(saved))
+    await screen.findByRole('button', { name: '나에게 맞는 다른 공고 찾기' })
+    await flushEffects()
+    expect(browse).toHaveBeenCalledTimes(1)
+  })
+
+  it('목록에서 시작한 입력을 저장했을 때는 보던 공고를 떠나지 않는다', async () => {
+    const browse = vi.fn()
+    const value = context({ loadComparison: vi.fn(async () => happyView([seniorMatched])) }, { revision: 2, lastSave: { revision: 2, origin: 'list', kind: 'full', fields: [], announcementId: null } })
+    render(<ConditionsContext value={value}><EligibilityComparisonSection detail={detail()} onOpenEvidence={vi.fn()} onBrowseMatched={browse} /></ConditionsContext>)
+    await screen.findByText('이 공고에 지원할 수 있어요')
+    await flushEffects()
+    expect(browse).not.toHaveBeenCalled()
+  })
+
+  it('처음 입력해 비교한 뒤 갈 곳을 잃은 초점을 답으로 옮긴다', async () => {
+    const value = context({ loadComparison: vi.fn(async () => happyView([seniorMatched])) }, { hasProfile: false })
+    const { rerenderWith } = renderSection(value)
+    await screen.findByRole('button', { name: /^나도 신청할 수 있을까/ })
+    rerenderWith({ ...value, hasProfile: true, revision: 2, lastSave: { revision: 2, origin: 'detail', kind: 'full', fields: [], announcementId: '1' } })
+    await waitFor(() => expect(screen.getByRole('group', { name: '이 공고에 지원할 수 있어요' })).toHaveFocus())
+    // 저장했다는 알림은 입력 창을 닫으며 이미 나왔다.
+    expect(value.notify).not.toHaveBeenCalled()
   })
 
   it('모두 맞지 않으면 함께 걸리는 조건을 말하고 맞는 다른 공고로 잇는다', async () => {
@@ -196,7 +256,7 @@ describe('EligibilityComparisonSection', () => {
   it('keeps a group condition in one row with one input button that opens every missing item', async () => {
     const group = check('혼인기간 또는 자녀 나이', 'INPUT_NEEDED', { criterion: '혼인 7년 이내 또는 막내 자녀 만 6세 이하',
       fields: ['MARRIAGE_EVENT', 'YOUNGEST_CHILD'], missingReason: 'UNANSWERED' })
-    const value = context({ loadComparison: vi.fn(async () => happyView([type('newlywed', '신혼부부', 'UNDETERMINED', [group])])) })
+    const value = context({ loadComparison: vi.fn(async () => happyView([type('newlywed', '신혼부부', 'UNDETERMINED', [group])])) }, { stored: storedWith({ FAMILY_TYPE: 'COUPLE_OR_ENGAGED', HAS_CHILDREN_OR_PREGNANCY: true }) })
     renderSection(value)
     const list = await screen.findByRole('list', { name: '신혼부부 항목별 비교' })
     const rows = within(list).getAllByRole('listitem')

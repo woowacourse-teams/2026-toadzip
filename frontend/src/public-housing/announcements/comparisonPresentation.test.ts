@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { CheckView, ListConditionResult, TypeView } from '../../user/conditions/conditionsModel'
-import { GUIDANCE_KIND_LABEL, comparisonAnswer, evidenceGroups, evidenceLabel, groupTypes, isAskedOf, listResultText, sortChecks, typeSummary, withTypeSuffix } from './comparisonPresentation'
+import type { CheckView, FactValue, ListConditionResult, ProfileField, TypeView } from '../../user/conditions/conditionsModel'
+import { GUIDANCE_KIND_LABEL, comparisonAnswer, editableFields, evidenceGroups, evidenceLabel, groupTypes, listResultText, sortChecks, typeSummary, withTypeSuffix } from './comparisonPresentation'
 
 const check = (status: CheckView['status'], extra: Partial<CheckView> = {}): CheckView => ({
   id: status, label: '세대 소득', status, mine: null, criterion: '', basis: null, evidence: null, fields: ['HOUSEHOLD_MONTHLY_INCOME'], missingReason: null, ...extra,
@@ -93,6 +93,15 @@ describe('유형 묶기', () => {
     expect(groupTypes(types.map(([key, status]) => type(status, { key, label: key }))).map((group) => group.key)).toEqual(['c', 'b', 'e', 'a', 'd'])
   })
 
+  it('입력만 하면 답이 나오는 유형을 자격도 확인해야 하는 유형보다 먼저 둔다', () => {
+    const missing = check('INPUT_NEEDED')
+    const groups = groupTypes([
+      type('UNDETERMINED', { key: 'q', label: '국가유공자', checks: [missing], qualifications: [{ title: '국가유공자', body: '', items: [], evidence: null }] }),
+      type('UNDETERMINED', { key: 'n', label: '일반', checks: [missing] }),
+    ])
+    expect(groups.map((group) => group.name)).toEqual(['일반', '국가유공자'])
+  })
+
   it('주택형 이름 끝에만 형을 붙인다', () => {
     expect(withTypeSuffix('증평송산5단지 국민임대 29 (주거약자)')).toBe('증평송산5단지 국민임대 29형(주거약자)')
     expect(withTypeSuffix('행복단지 26A-1')).toBe('행복단지 26A-1형')
@@ -115,12 +124,17 @@ describe('유형 줄과 조건 표시', () => {
     expect(summaryOf(type('UNDETERMINED', { checks: [check('DIRECT_CHECK_REQUIRED', { label: '차량 용도' })] }))).toBe('공고문 확인 필요 · 차량 용도')
   })
 
-  it('가족 형태마다 묻는 항목이 다르고, 가족 형태를 모르면 모두 묻는다', () => {
-    expect(isAskedOf('UNMARRIED', 'MARRIAGE_EVENT')).toBe(false)
-    expect(isAskedOf('SINGLE_PARENT', 'YOUNGEST_CHILD')).toBe(true)
-    expect(isAskedOf('COUPLE_OR_ENGAGED', 'IS_HOUSEHOLD_SEPARATED')).toBe(false)
-    expect(isAskedOf('UNMARRIED', 'APPLICANT_ASSETS')).toBe(true)
-    expect(isAskedOf(undefined, 'MARRIAGE_EVENT')).toBe(true)
+  it('고쳐도 저장되지 않는 항목은 빼고, 자녀가 없다고 답했으면 자녀가 있는지부터 묻는다', () => {
+    const profile = (values: Partial<Record<ProfileField, FactValue>>) => ({ familyDetailsState: 'SKIPPED' as const,
+      facts: Object.fromEntries(Object.entries(values).map(([field, value]) => [field, { state: 'PROVIDED' as const, value }])) })
+    const single = profile({ FAMILY_TYPE: 'UNMARRIED' })
+    expect(editableFields(single, ['MARRIAGE_EVENT', 'IS_DUAL_INCOME', 'YOUNGEST_CHILD'])).toEqual([])
+    expect(editableFields(single, ['FAMILY_TYPE', 'MARRIAGE_EVENT'])).toEqual(['FAMILY_TYPE'])
+    // 건너뛴 가족 정보와 자동차가액은 입력 창이 이어서 묻는다.
+    expect(editableFields(single, ['FAMILY_OWNS_HOUSE', 'APPLICANT_CAR_VALUE', 'APPLICANT_ASSETS'])).toEqual(['FAMILY_OWNS_HOUSE', 'APPLICANT_CAR_VALUE', 'APPLICANT_ASSETS'])
+    const childless = profile({ FAMILY_TYPE: 'COUPLE_OR_ENGAGED', HAS_CHILDREN_OR_PREGNANCY: false })
+    expect(editableFields(childless, ['CHILDREN_COUNT_INCLUDING_FETUS', 'YOUNGEST_CHILD'])).toEqual(['HAS_CHILDREN_OR_PREGNANCY'])
+    expect(editableFields(profile({ FAMILY_TYPE: 'SINGLE_PARENT' }), ['YOUNGEST_CHILD'])).toEqual(['YOUNGEST_CHILD'])
   })
 
   it('확인된 미충족을 미입력보다 먼저 보여준다', () => {

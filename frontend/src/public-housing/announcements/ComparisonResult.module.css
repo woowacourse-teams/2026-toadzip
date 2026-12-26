@@ -196,6 +196,20 @@ details[open] > summary > .chevron {
   min-width: 0;
 }
 
+.check[data-wide] .main {
+  display: contents;
+}
+
+.check[data-wide] .main p {
+  grid-column: 2 / -1;
+}
+
+.check[data-wide] > .mine,
+.check[data-wide] > .editChip {
+  grid-row: 1;
+  grid-column: 3;
+}
+
 .top {
   display: flex;
   flex-wrap: wrap;
@@ -216,6 +230,11 @@ details[open] > summary > .chevron {
   color: var(--ds-color-label);
   line-height: 1.5;
   word-break: keep-all;
+}
+
+.main .ownValue {
+  color: var(--ds-color-text);
+  font-weight: 600;
 }
 
 .mine {

@@ -6,6 +6,7 @@ import { formatDots, formatMonthDay } from '../../user/conditions/conditionForma
 import { InfoIcon } from '../../user/conditions/conditionIcons'
 import type { AnnouncementRef, EvidenceRef } from '../../user/conditions/conditionsModel'
 import { hasLoginHandoff, markNudgeShown, nudgeShownThisVisit, nudgeSnoozed } from '../../user/conditions/conditionStorage'
+import { claimSave } from './claimSave'
 import { comparisonAnswer, groupTypes } from './comparisonPresentation'
 import { ComparisonResult } from './ComparisonResult'
 import { ConditionCallout } from './ConditionCallout'
@@ -42,7 +43,7 @@ export function EligibilityComparisonSection({ detail, unread = false, onOpenEvi
     applicationStatus: detail.applicationStatus, targets: detail.targets,
   }), [detail.announcementId, detail.title, detail.rentalTypeLabel, detail.applicationStatus, detail.targets])
   const { status, view, loadedRevision, retry } = useConditionComparison(conditions.mode === 'member' ? ref : null)
-  const { mode, hasProfile, openInput, openNudge } = conditions
+  const { mode, hasProfile, lastSave, openInput, openNudge } = conditions
   const ended = detail.applicationStatus === 'CLOSED' || detail.applicationStatus === 'CANCELLED'
   const comparable = view?.availability === 'AVAILABLE' && !ended
 
@@ -63,6 +64,12 @@ export function EligibilityComparisonSection({ detail, unread = false, onOpenEvi
   const leading = uncompared ? !ended && !notComparable : groups !== null && comparisonAnswer(groups).state === 'NEED'
   useLayoutEffect(() => onLeadingChange?.(leading), [leading, onLeadingChange])
 
+  // 비교할 수 없는 공고에서 다른 공고를 찾으려고 입력했다면, 저장한 뒤 맞는 공고 목록으로 바로 잇는다.
+  useEffect(() => {
+    if (!onBrowseMatched || !hasProfile || lastSave?.origin !== 'list' || lastSave.announcementId !== detail.announcementId || !claimSave(lastSave)) return
+    onBrowseMatched()
+  }, [detail.announcementId, hasProfile, lastSave, onBrowseMatched])
+
   if (mode === 'disabled') return null
   if (!compared && ended) return null
 
@@ -70,7 +77,7 @@ export function EligibilityComparisonSection({ detail, unread = false, onOpenEvi
     // 아직 입력하지 않은 사람에게는 빈 판정 대신 무엇을 알 수 있는지만 보인다.
     return <section className={styles.section} aria-label="내 조건과 비교">
       {notComparable
-        ? <NotComparable onAction={() => openInput({ mode: 'full', step: 1, origin: 'list' }, { resume: true })} />
+        ? <NotComparable onAction={() => openInput({ mode: 'full', step: 1, origin: 'list' }, { announcementId: detail.announcementId, resume: true })} />
         : <Invite detail={detail} />}
     </section>
   }

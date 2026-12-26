@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../design-system/components/Button'
 import { Icon } from '../../design-system/components/Icon'
 import { useConditions } from '../../user/conditions/ConditionsContext'
@@ -13,13 +13,14 @@ import {
   GUIDANCE_KIND_LABEL,
   MARK_OF_STATE,
   comparisonAnswer,
+  editableFields,
   evidenceGroups,
   evidenceLabel,
-  isAskedOf,
   sortChecks,
   typeSummary,
   type TypeGroup,
 } from './comparisonPresentation'
+import { claimSave } from './claimSave'
 import type { EvidenceTarget } from './EligibilityComparisonSection'
 import styles from './ComparisonResult.module.css'
 
@@ -37,6 +38,7 @@ export function ComparisonResult({ announcementId, groups, revision, onOpenEvide
   readonly onBrowseMatched?: () => void
 }) {
   const { openInput } = useConditions()
+  const id = useId()
   const root = useRef<HTMLDivElement>(null)
   const answer = useMemo(() => groups && comparisonAnswer(groups), [groups])
   const [openTypes, setOpenTypes] = useState<ReadonlySet<string>>(new Set())
@@ -50,11 +52,11 @@ export function ComparisonResult({ announcementId, groups, revision, onOpenEvide
   const detailOf = (group: TypeGroup) => <TypeDetail announcementId={announcementId} group={group} regional={regional} just={just} onOpenEvidence={onOpenEvidence} />
 
   return <div ref={root} className={styles.result}>
-    <div className={styles.answer} data-state={answer.state} tabIndex={-1}>
+    <div className={styles.answer} data-state={answer.state} role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-message`} tabIndex={-1}>
       <StatusMark status={MARK_OF_STATE[answer.state]} size={28} className={styles.mark} />
       <div>
-        <strong>{answer.title}</strong>
-        <p>{answer.message}</p>
+        <strong id={`${id}-title`}>{answer.title}</strong>
+        <p id={`${id}-message`}>{answer.message}</p>
         {answer.fields.length > 0 && <Button size="md" onClick={() => openInput({ mode: 'partial', fields: answer.fields, origin: 'detail' }, { announcementId })}>
           {answer.fields.length === 1 ? `${FIELD_COPY[answer.fields[0]].label} 입력하기` : `${answer.fields.length}가지 한 번에 입력하기`}</Button>}
         {answer.state === 'NOT' && onBrowseMatched && <Button size="md" variant="secondary" onClick={onBrowseMatched}>나에게 맞는 다른 공고 찾기</Button>}
@@ -116,17 +118,22 @@ function useSavedChange(root: React.RefObject<HTMLElement | null>, announcementI
   const { lastSave, notify } = useConditions()
   const previous = useRef<{ revision: number; checks: Map<string, string>; types: Map<string, string> } | null>(null)
   const [just, setJust] = useState<ReadonlySet<string>>(new Set())
-  useEffect(() => {
+  // 새 결과와 바뀐 표시를 한 번에 그린다.
+  useLayoutEffect(() => {
     if (!groups) return
     const before = previous.current
     const checks = new Map(groups.flatMap((group) => group.type.checks.map((check) => [`${group.key}:${check.id}`, check.status] as const)))
     previous.current = { revision, checks, types: new Map(groups.map((group) => [group.key, group.state])) }
-    if (!before || before.revision === revision || lastSave?.kind !== 'partial' || lastSave.revision !== revision) return
-    setJust(new Set([...checks].filter(([key, status]) => before.checks.has(key) && before.checks.get(key) !== status).map(([key]) => key)))
-    if (lastSave.origin !== 'detail' || lastSave.announcementId !== announcementId) return
-    const changed = groups.filter((group) => before.types.has(group.key) && before.types.get(group.key) !== group.state)
-    const label = lastSave.fields.length === 1 ? FIELD_COPY[lastSave.fields[0]].label : '추가 정보'
-    notify([`${withJosa(label, '을/를')} 저장했어요`, changedText(groups, changed)].filter(Boolean).join(' · '))
+    if (!lastSave || lastSave.revision !== revision || before?.revision === revision) return
+    const changed = groups.filter((group) => before?.types.has(group.key) && before.types.get(group.key) !== group.state)
+    if (before && lastSave.kind === 'partial') {
+      setJust(new Set([...checks].filter(([key, status]) => before.checks.has(key) && before.checks.get(key) !== status).map(([key]) => key)))
+    }
+    if (lastSave.origin !== 'detail' || lastSave.announcementId !== announcementId || !claimSave(lastSave)) return
+    if (before && lastSave.kind === 'partial') {
+      const label = lastSave.fields.length === 1 ? FIELD_COPY[lastSave.fields[0]].label : '추가 정보'
+      notify([`${withJosa(label, '을/를')} 저장했어요`, changedText(groups, changed)].filter(Boolean).join(' · '))
+    }
     if (document.activeElement !== document.body) return
     const rows = [...root.current?.querySelectorAll<HTMLElement>('summary[data-type]') ?? []]
     const target = rows.find((row) => row.dataset.type === changed[0]?.key) ?? root.current?.querySelector<HTMLElement>('[tabindex="-1"]')
@@ -189,28 +196,35 @@ function Units({ units }: { readonly units: readonly string[] }) {
   return <>{units.slice(0, UNITS_SHOWN).join(', ')} <button type="button" className={styles.link} onClick={() => setShowsAll(true)}>외 {units.length - UNITS_SHOWN}개 모두 보기</button></>
 }
 
+/** 이보다 긴 내 값은 오른쪽 칸에서 여러 줄로 꺾여 기준 글을 밀어내므로 기준 아래에 적는다. */
+const SIDE_VALUE_LENGTH = 14
+/** 이보다 긴 기준은 오른쪽 칸과 나란히 두면 좁게 꺾이므로 그 아래에서 폭을 다 쓴다. */
+const SIDE_CRITERION_LENGTH = 40
+
 function CheckRow({ announcementId, check, just }: { readonly announcementId: string; readonly check: CheckView; readonly just: boolean }) {
   const { openInput, stored } = useConditions()
-  const family = stored?.profile.facts.FAMILY_TYPE
-  // 고칠 조건은 그대로 열고, 비어 있는 조건은 지금 가족 형태에 묻는 항목만 연다.
-  const askable = check.fields.filter((item) => isAskedOf(family?.state === 'PROVIDED' ? family.value : undefined, item))
+  const editable = editableFields(stored?.profile, check.fields)
+  // '또는'으로 묶인 조건은 갈래마다 같은 값을 되풀이한다.
+  const mine = check.mine && [...new Set(check.mine.split(' · '))].join(' · ')
+  const beside = mine && mine.length <= SIDE_VALUE_LENGTH ? mine : null
+  const criterion = `기준 ${check.criterion}${check.basis ? ` (${check.basis})` : ''}`
   const field = check.fields[0]
   // 묶음 조건은 여러 항목을 함께 열므로 항목 이름 대신 줄 이름으로 부른다.
   const name = field && check.fields.length === 1 ? FIELD_COPY[field].label : check.label
-  const side = check.status === 'NOT_SATISFIED' && field
-    ? <button type="button" className={styles.editChip} aria-label={`${name} 수정${check.mine ? `, 지금 값 ${check.mine}` : ''}`}
-      onClick={() => openFix(openInput, check.fields, announcementId)}>{check.mine ?? '수정하기'}<PencilIcon size={14} /></button>
-    : check.status === 'INPUT_NEEDED' && askable.length > 0
+  const side = check.status === 'NOT_SATISFIED' && editable.length > 0
+    ? <button type="button" className={styles.editChip} aria-label={`${name} 수정${mine ? `, 지금 값 ${mine}` : ''}`}
+      onClick={() => openFix(openInput, editable, announcementId)}>{beside ?? '수정하기'}<PencilIcon size={14} /></button>
+    : check.status === 'INPUT_NEEDED' && editable.length > 0
     ? <button type="button" className={styles.editChip} aria-label={`${name} 입력하기`}
-      onClick={() => openInput({ mode: 'partial', fields: askable, origin: 'detail' }, { announcementId })}>입력하기<PlusIcon size={14} /></button>
-    : check.status === 'SATISFIED' && check.mine ? <b className={styles.mine}>{check.mine}</b>
+      onClick={() => openInput({ mode: 'partial', fields: editable, origin: 'detail' }, { announcementId })}>입력하기<PlusIcon size={14} /></button>
+    : (check.status === 'SATISFIED' || check.status === 'NOT_SATISFIED') && beside ? <b className={styles.mine}>{beside}</b>
     : null
-  return <li className={styles.check} data-just={just || undefined}>
+  return <li className={styles.check} data-just={just || undefined} data-wide={criterion.length > SIDE_CRITERION_LENGTH || undefined}>
     <StatusMark status={markOfCheck(check.status)} size={20} label={CHECK_STATUS_LABEL[check.status]} className={styles.mark} />
     <div className={styles.main}>
       <div className={styles.top}><strong>{check.label}</strong>{just && <span className={styles.justTag}>방금 확인했어요</span>}</div>
-      <p>기준 {check.criterion}{check.basis ? ` (${check.basis})` : ''}</p>
-      {check.status === 'INPUT_NEEDED' && field && !askable.length && <p>가족 형태가 맞으면 확인할 수 있어요</p>}
+      <p>{criterion}</p>
+      {mine && !beside && (check.status === 'SATISFIED' || check.status === 'NOT_SATISFIED') && <p className={styles.ownValue}>내 정보 {mine}</p>}
     </div>
     {side}
   </li>
