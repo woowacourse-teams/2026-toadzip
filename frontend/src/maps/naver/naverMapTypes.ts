@@ -54,6 +54,8 @@ interface NaverMapCommonProps {
   onMarkerSelect?: (complexId: string, hover?: MarkerHoverAttribution) => void
   onTransitionInterrupt?: () => void
   onUserInteraction?: () => void
+  /** 마커가 아닌 지도 바탕을 눌렀을 때 */
+  onBackgroundSelect?: () => void
   onViewportChange?: (viewport: ViewportSnapshot) => void
   regionBoundary?: RegionBoundary | null
   transitioning?: boolean
@@ -64,6 +66,7 @@ interface NaverMapAggregateProps extends NaverMapCommonProps {
   markers?: never
   onAggregateMarkerSelect: (marker: NaverMapAggregateMarker) => void
   representation: 'AGGREGATE'
+  visibleCenterOffset?: never
 }
 
 interface NaverMapIndividualProps extends NaverMapCommonProps {
@@ -71,6 +74,8 @@ interface NaverMapIndividualProps extends NaverMapCommonProps {
   markers: readonly NaverMapMarker[]
   onAggregateMarkerSelect?: never
   representation: 'INDIVIDUAL'
+  /** 패널에 가리지 않는 자리의 가운데가 지도 가운데에서 떨어진 거리(px). 묶음을 펼칠 때 쓴다. */
+  visibleCenterOffset?: () => { readonly x: number; readonly y: number }
 }
 
 export type NaverMapProps =

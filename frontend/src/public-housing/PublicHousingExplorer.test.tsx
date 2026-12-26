@@ -2603,7 +2603,7 @@ describe('PublicHousingExplorer', () => {
       const marker = await screen.findByRole('button', { name: '서울가람 행복주택 지도 마커 선택' })
       expect(marker).toHaveAttribute('data-selected', 'true')
       expect(screen.getByText('카메라 37.5,126.9')).toBeVisible()
-      expect(JSON.parse(screen.getByTestId('map-camera-offset').textContent ?? '{}')).toEqual({ x: 0, y: -51 })
+      expect(JSON.parse(screen.getByTestId('map-camera-offset').textContent ?? '{}')).toEqual({ x: 0, y: -52.5 })
       expect(screen.queryByRole('region', { name: '단지 상세 페이지' })).not.toBeInTheDocument()
       fireEvent.click(await within(summary).findByRole('button', { name: '단지 자세히 보기' }))
       expect(await screen.findByRole('region', { name: '단지 상세 페이지' })).toBeVisible()
@@ -2615,7 +2615,7 @@ describe('PublicHousingExplorer', () => {
       mapHeight = 500
       summaryTop = 300
       fireEvent(window, new Event('resize'))
-      await waitFor(() => expect(JSON.parse(screen.getByTestId('map-camera-offset').textContent ?? '{}')).toEqual({ x: 0, y: -11 }))
+      await waitFor(() => expect(JSON.parse(screen.getByTestId('map-camera-offset').textContent ?? '{}')).toEqual({ x: 0, y: -12.5 }))
       fireEvent.click(screen.getByRole('button', { name: '단지 요약 닫기' }))
       expect(screen.getByRole('region', { name: '최근 본 단지' })).toBeVisible()
       await waitFor(() => expect(opener).toHaveFocus())

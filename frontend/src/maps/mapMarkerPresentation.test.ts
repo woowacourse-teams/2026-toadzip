@@ -21,7 +21,7 @@ describe('map marker presentation', () => {
 
   it('상세 주택형 면적 범위를 구하되 현재 공고 목록으로 지도 대표 상태를 추정하지 않는다', () => {
     const detail = {
-      agency: null, rentalType: null, depositMin: null, monthlyRentMin: null,
+      agency: null, rentalType: null, depositMin: null, monthlyRentMin: null, monthlyRentMax: null,
       housingTypes: [{ exclusiveArea: 44.87 }, { exclusiveArea: null }, { exclusiveArea: 36.12 }],
       currentAnnouncements: [{ applicationStatus: 'BEFORE_APPLICATION' }, { applicationStatus: 'APPLYING' }],
     }
@@ -37,9 +37,16 @@ describe('map marker presentation', () => {
       agencyName: '한국토지주택공사',
       rentalTypeLabel: '행복',
       rentalTypeName: '행복주택',
-      deposit: { digits: '5', unit: '천', exactLabel: '50,000,000원' },
+      deposit: { digits: '5', unit: '천', exactLabel: '5,000만원' },
       monthlyRent: { digits: '20', unit: '만', exactLabel: '200,000원' },
     })
+  })
+
+  it('보증금만 내는 집이 섞인 단지는 월세를 0원부터가 아니라 범위로 적는다', () => {
+    expect(presentMapComplexMarker(mapComplex({ monthlyRentMin: 0, monthlyRentMax: 246_900 })).monthlyRent)
+      .toEqual({ digits: '0~24', unit: '만', exactLabel: '0~246,900원', isRange: true })
+    expect(presentMapComplexMarker(mapComplex({ monthlyRentMin: 0, monthlyRentMax: 0 })).monthlyRent)
+      .toEqual({ digits: '0', unit: '원', exactLabel: '0원', isSingle: true })
   })
 
   it('최소가 없으면 최대 금액으로 대체하지 않는다', () => {
@@ -86,7 +93,7 @@ describe('map marker presentation', () => {
     ['HAPPY_HOUSING', '행복', '행복주택'],
     ['NATIONAL_RENTAL', '국민', '국민임대'],
     ['PERMANENT_RENTAL', '영구', '영구임대'],
-    ['PUBLIC_RENTAL', '분양', '분양전환 공공임대'],
+    ['PUBLIC_RENTAL', '분양전환', '분양전환 공공임대'],
     ['PUBLIC_RENTAL_50Y', '50년', '50년 공공임대'],
     ['INTEGRATED_PUBLIC_RENTAL', '통합', '통합공공임대'],
     ['REDEVELOPMENT_RENTAL', '재개발', '재개발임대'],
@@ -128,17 +135,23 @@ describe('map marker presentation', () => {
     [999_999_999_999_999, '9,999,999.9', '억'],
     [1_000_000_000_000_000, '10,000,000', '억'],
     [Number.MAX_SAFE_INTEGER, '90,071,992.5', '억'],
-  ])('%s원을 COMPACT로 표시하며 원 금액을 보존한다', (value, digits, unit) => {
-    const result = presentMapComplexMarker(mapComplex({ depositMin: value, monthlyRentMin: value }))
-    const expected = { digits, unit, exactLabel: `${value.toLocaleString('ko-KR')}원` }
-    expect(result.deposit).toEqual(expected)
-    expect(result.monthlyRent).toEqual(expected)
+  ])('%s원을 COMPACT로 표시하며 월세는 원 단위까지 보존한다', (value, digits, unit) => {
+    const result = presentMapComplexMarker(mapComplex({ depositMin: value, monthlyRentMin: value, monthlyRentMax: value }))
+    expect(result.deposit).toMatchObject({ digits, unit })
+    expect(result.monthlyRent).toEqual({ digits, unit, isSingle: true, exactLabel: `${value.toLocaleString('ko-KR')}원` })
   })
+
+  it.each([[682_500_000, '6억 8,250만원'], [24_567_000, '2,456만원'], [9_999, '9,999원']])(
+    '보증금 %s원은 목록·상세와 같은 %s으로 적는다',
+    (depositMin, exactLabel) => {
+      expect(presentMapComplexMarker(mapComplex({ depositMin })).deposit).toMatchObject({ exactLabel })
+    },
+  )
 
   it.each([null, -1, 0.1, 10_000.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
     '유효하지 않은 금액 %s을 무료 조건으로 표시하지 않는다',
     value => {
-      expect(presentMapComplexMarker(mapComplex({ depositMin: value, monthlyRentMin: value })))
+      expect(presentMapComplexMarker(mapComplex({ depositMin: value, monthlyRentMin: value, monthlyRentMax: value })))
         .toMatchObject({ deposit: null, monthlyRent: null })
     },
   )
@@ -149,6 +162,7 @@ describe('map marker presentation', () => {
       rentalType: 'NATIONAL_RENTAL',
       depositMin: 10_000_000,
       monthlyRentMin: 180_000,
+      monthlyRentMax: 180_000,
     })).toEqual({
       applicationStatus: null,
       exclusiveAreaLabel: '공고문 확인',
@@ -156,13 +170,13 @@ describe('map marker presentation', () => {
       agencyName: '서울주택도시공사',
       rentalTypeLabel: '국민',
       rentalTypeName: '국민임대',
-      deposit: { digits: '1', unit: '천', exactLabel: '10,000,000원' },
-      monthlyRent: { digits: '18', unit: '만', exactLabel: '180,000원' },
+      deposit: { digits: '1', unit: '천', exactLabel: '1,000만원' },
+      monthlyRent: { digits: '18', unit: '만', exactLabel: '180,000원', isSingle: true },
     })
   })
 
   it('상세의 0원은 유지하고 마이홈 금액이 없으면 결측으로 표시한다', () => {
-    const detail = { agency: null, rentalType: null, depositMin: 0, monthlyRentMin: 0 }
+    const detail = { agency: null, rentalType: null, depositMin: 0, monthlyRentMin: 0, monthlyRentMax: 0 }
     expect(presentComplexDetailMarker(detail)).toMatchObject({
       deposit: { digits: '0', unit: '원', exactLabel: '0원' },
       monthlyRent: { digits: '0', unit: '원', exactLabel: '0원' },

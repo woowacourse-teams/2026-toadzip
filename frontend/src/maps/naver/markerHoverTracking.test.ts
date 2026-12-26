@@ -150,22 +150,15 @@ describe('마커 호버 사용 기회와 원본 시간', () => {
     clock += 300; pointer('pointerout')
     expect(ended()).toEqual([expect.objectContaining({ duration_ms: 1000 })])
   })
-  it('원래 버튼 밖으로 펼쳐진 정보 영역만 보여도 그 위에서는 계속 측정한다', async () => {
+  it('버튼 밖으로 나온 미리보기 카드 위는 호버로 세지 않는다', async () => {
     hovered = true; pointer('pointerover')
-    const original = analytics.attribution('17')
-    const content = button.firstElementChild as HTMLElement
-    content.className = 'housing-map-marker__content'
-    vi.spyOn(content, 'getBoundingClientRect').mockReturnValue({ ...markerRect, top: 20, right: 300, width: 220, height: 110 })
-    Object.defineProperty(document, 'elementFromPoint', { configurable: true,
-      value: (x: number, y: number) => x === 250 && y === 50 ? content : document.body })
-    const move = new MouseEvent('pointermove', { bubbles: true, clientX: 250, clientY: 50 })
-    Object.defineProperty(move, 'pointerType', { value: 'mouse' })
-    content.dispatchEvent(move)
-    clock += 700; await paint()
-    expect(analytics.attribution('17')).toEqual(original)
-    expect(ended()).toHaveLength(0)
-    clock += 300; pointer('pointerout', content, 'mouse', document.body)
-    expect(ended()).toEqual([expect.objectContaining({ duration_ms: 1000 })])
+    const card = button.firstElementChild as HTMLElement
+    card.className = 'housing-map-marker__card'
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({ ...markerRect, top: 20, right: 300, width: 220, height: 110 })
+    clock += 700; hovered = false
+    pointer('pointerout', button, 'mouse', document.body)
+    await paint()
+    expect(ended()).toEqual([expect.objectContaining({ duration_ms: 700 })])
   })
 })
 

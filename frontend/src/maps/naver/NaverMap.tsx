@@ -166,10 +166,12 @@ export default function NaverMap({
   onMarkerSelect,
   onTransitionInterrupt,
   onUserInteraction,
+  onBackgroundSelect,
   onViewportChange,
   regionBoundary,
   representation,
   transitioning = false,
+  visibleCenterOffset,
 }: NaverMapProps) {
   const interactionId = useRef(createAnalyticsId())
   const markerInteractionGroup = useRef<MarkerInteractionGroup>({ deactivate: null })
@@ -223,6 +225,10 @@ export default function NaverMap({
   const onTransitionInterruptRef = useRef(onTransitionInterrupt)
   const onUserInteractionRef = useRef(onUserInteraction)
   onUserInteractionRef.current = onUserInteraction
+  const visibleCenterOffsetRef = useRef(visibleCenterOffset)
+  visibleCenterOffsetRef.current = visibleCenterOffset
+  const onBackgroundSelectRef = useRef(onBackgroundSelect)
+  onBackgroundSelectRef.current = onBackgroundSelect
   const handleUserInteraction = useCallback(() => {
     // User input supersedes camera requests still waiting for SDK projection.
     // A subsequent explicit request has a new ID and remains actionable.
@@ -288,6 +294,8 @@ export default function NaverMap({
     let mapInstance: naver.maps.Map | null = null
     let resizeObserver: ResizeObserver | null = null
     let dragEndListener: naver.maps.MapEventListener | null = null
+    let zoomListener: naver.maps.MapEventListener | null = null
+    let clickListener: naver.maps.MapEventListener | null = null
     let dragStartListener: naver.maps.MapEventListener | null = null
     let idleListener: naver.maps.MapEventListener | null = null
     let initListener: naver.maps.MapEventListener | null = null
@@ -313,6 +321,8 @@ export default function NaverMap({
     }
 
     const removeTransitionInterruptListeners = () => {
+      if (clickListener && mapsRef.current) { mapsRef.current.Event.removeListener(clickListener); clickListener = null }
+      if (zoomListener && mapsRef.current) { mapsRef.current.Event.removeListener(zoomListener); zoomListener = null }
       if (dragEndListener && mapsRef.current) { mapsRef.current.Event.removeListener(dragEndListener); dragEndListener = null }
       if (dragStartListener && mapsRef.current) {
         mapsRef.current.Event.removeListener(dragStartListener)
@@ -399,6 +409,8 @@ export default function NaverMap({
               speedUpWheelZoom(createdMap)
               stopRasterTileRetry = retryFailedRasterTiles(createdMap)
               setInitializedAttempt(attempt)
+              // idle은 지도 그림을 다 받은 뒤에야 온다. 옮길 카메라가 남아 있지 않으면 단지를 먼저 불러온다.
+              if (appliedCameraRequestIdRef.current === cameraRequestIdRef.current) emitViewport()
             }
           })
 
@@ -408,6 +420,7 @@ export default function NaverMap({
             if (!cancelled && mapInstance === createdMap) setInitializedAttempt(attempt)
             transitionInterruptedRef.current = false
             const viewport = readViewport(createdMap)
+            applyMarkerPresentation(createdMarkersRef.current, markersRef.current, createdMap.getZoom())
             if (viewport) {
               const old = appliedCameraTargetRef.current
               if (old && (old.latitude !== viewport.center.latitude || old.longitude !== viewport.center.longitude || old.zoom !== viewport.zoom)) interactionId.current = createAnalyticsId()
@@ -428,6 +441,15 @@ export default function NaverMap({
             'idle',
             emitViewport,
           )
+          // 확대·축소하는 동안에도 상자가 겹쳐 쌓이지 않게, 배율이 눈에 띄게 달라질 때마다 다시 나눈다.
+          let arrangedZoom = createdMap.getZoom()
+          zoomListener = maps.Event.addListener(createdMap, 'zoom_changed', () => {
+            const zoom = createdMap.getZoom()
+            // 지역 묶음은 멈춘 뒤 새 묶음과 함께 한 번만 바꾼다.
+            if (representationRef.current === 'AGGREGATE' || Math.abs(zoom - arrangedZoom) < 0.25) return
+            arrangedZoom = zoom
+            applyMarkerPresentation(createdMarkersRef.current, markersRef.current, zoom)
+          })
           const interruptTransition = () => {
             if (
               !transitioningRef.current ||
@@ -449,6 +471,7 @@ export default function NaverMap({
             if (dragStart && end && (end.latitude !== dragStart.latitude || end.longitude !== dragStart.longitude)) captureProductEvent('map_panned', { source: 'drag' })
             dragStart = null
           })
+          clickListener = maps.Event.addListener(createdMap, 'click', () => onBackgroundSelectRef.current?.())
           mapSurface = mapContainerRef.current
           wheelListener = () => { handleUserInteraction(); zoomSource.current = 'other_user'; interruptTransition() }
           mapSurface.addEventListener('wheel', wheelListener, { passive: true })
@@ -603,6 +626,7 @@ export default function NaverMap({
           onAggregateMarkerSelectRef.current?.(aggregateMarker)
         },
         previewScopeId: () => interactionId.current,
+        visibleCenterOffset: () => visibleCenterOffsetRef.current?.(),
         hoverAttribution: complexId => markerHoverAnalyticsRef.current?.attribution(complexId),
         onMarkerHighlight: (complexId) => {
           onMarkerHighlightRef.current?.(complexId)
@@ -616,21 +640,22 @@ export default function NaverMap({
     if (removedInteraction) {
       const activeMarker = createdMarkers.find(({ button }) => button === document.activeElement)
         ?? createdMarkers.find(({ isInteracting }) => isInteracting())
-      onMarkerHighlightRef.current?.(activeMarker?.rendered.kind === 'complex'
-        ? activeMarker.rendered.marker.id
+      onMarkerHighlightRef.current?.(activeMarker?.members.length === 1
+        ? activeMarker.members[0].id
         : null)
     }
     updateAggregateMarkerAvailability(
       createdMarkers,
       dataBusyRef.current || transitioningRef.current,
     )
-    applyMarkerPresentation(createdMarkers, markersRef.current)
+    applyMarkerPresentation(createdMarkers, markersRef.current, mapInstance.getZoom())
     createdMarkersRef.current = createdMarkers
     markerFocusTimerRef.current = restoreMarkerFocus(createdMarkers, previousFocus)
   }, [markerContentKey, status.kind])
 
   useEffect(() => {
-    applyMarkerPresentation(createdMarkersRef.current, markers)
+    const mapInstance = mapInstanceRef.current
+    if (mapInstance) applyMarkerPresentation(createdMarkersRef.current, markers, mapInstance.getZoom())
   }, [markers])
 
   useEffect(() => {
