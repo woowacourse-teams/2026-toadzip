@@ -140,8 +140,21 @@
     box-shadow: 0 2px 8px rgb(20 35 48 / 13%), 0 1px 3px rgb(20 35 48 / 8%);
   }
 
+  /* 지도 아래를 가로로 채우는 카드가 있으면 그 위로 비켜선다. 카드가 잠깐 감춰진 동안에도 자리를 지킨다. */
+  :global(.housing-map-workspace:has([data-recruiting-card])) .control {
+    bottom: calc(var(--explorer-map-control-bottom) + 84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  :global(.housing-map-workspace:has([data-install-card])) .control {
+    bottom: calc(var(--explorer-map-control-bottom) + 112px + env(safe-area-inset-bottom, 0px));
+  }
+
   .control > button,
   :global(.housing-map-base:has([data-map-zoom-controls])) .control > button {
     border-radius: 11px;
   }
+}
+
+@media ((max-width: 767px) or ((hover: none) and (pointer: coarse))) and (prefers-reduced-motion: no-preference) {
+  .control { transition: bottom 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 }

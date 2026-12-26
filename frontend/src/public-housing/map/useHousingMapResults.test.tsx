@@ -109,6 +109,15 @@ describe('useHousingMapResults', () => {
     expect(result.current.state.applied?.result).toBe(individualResult)
   })
 
+  it.each([[7.5, 10.5], [7.3, 7.3]])('고른 시·도는 좁은 화면에 전체를 맞춘 배율(%s)에서도 시·군·구로 나눠 받는다', async (zoom, requestedZoom) => {
+    const repository = createRepository()
+    repository.findMap.mockResolvedValue(aggregateResult)
+    const { result } = renderHook(() => useHousingMapResults(repository, 'MOBILE'))
+    await act(async () => { result.current.request(viewport(zoom), {}, '41') })
+    expect(repository.findMap).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ zoom: requestedZoom, filters: { regionCode: '41' } }), expect.any(AbortSignal))
+  })
+
   it('다른 영역 조회를 마친 뒤 돌아오면 이전 결과를 로딩 없이 즉시 재사용한다', async () => {
     const repository = createRepository()
     const otherResult = { ...aggregateResult, nodes: [] }

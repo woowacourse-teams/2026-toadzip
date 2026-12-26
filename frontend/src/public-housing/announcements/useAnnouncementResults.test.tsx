@@ -1,4 +1,5 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type {
   AnnouncementSearchFilters,
@@ -10,15 +11,59 @@ import type {
   RawAnnouncementListItem,
   RawAnnouncementPage,
 } from '../../housing/publicHousing.ts'
+import { LARGEST_PAGE_SIZE } from './findEveryAnnouncement.ts'
 import { useAnnouncementResults } from './useAnnouncementResults.ts'
 
+/** 마감순은 한 번에 다 받으므로 나눠 받기는 최신순으로 확인한다. */
+const LATEST: AnnouncementSearchFilters = { sort: 'LATEST' }
+
 describe('useAnnouncementResults', () => {
+  it('화면이 떨어지며 첫 요청을 끊었으면 다시 붙었을 때 새로 받는다', async () => {
+    const repository = createRepository()
+    repository.findAnnouncementPage.mockImplementation((_cursor, _size, signal) => new Promise((resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(new DOMException('끊음', 'AbortError')))
+      queueMicrotask(() => resolve(announcementPage(['101'], null, false)))
+    }))
+    // StrictMode는 붙였다 떼고 다시 붙인다.
+    const { result } = renderHook(() => useAnnouncementResults(repository, true), { wrapper: StrictMode })
+    await waitFor(() => expect(result.current.state.status).toBe('ready'))
+    expect(result.current.state.items.map((item) => item.announcementId)).toEqual(['101'])
+  })
+
+  it('마감순은 모집중 공고를 끝까지 받은 뒤 접수 전 공고도 마감일 순서로 보인다', async () => {
+    const repository = createRepository()
+    const listed = (ids: readonly string[], changes: Partial<AnnouncementListItem>, cursor: string | null) => {
+      const page = announcementPage(ids, cursor, cursor !== null)
+      return { ...page, items: page.items.map((item) => ({ ...item, ...changes })) }
+    }
+    const upcoming = { applicationStatus: 'BEFORE_APPLICATION' }
+    repository.findAnnouncementPage
+      .mockResolvedValueOnce(listed(['1'], { applicationEndAt: '2027-01-15' }, 'next'))
+      .mockResolvedValueOnce(listed(['2'], { ...upcoming, applicationStartAt: '2026-12-28', applicationEndAt: '2027-01-28' }, 'more'))
+      .mockResolvedValueOnce(listed(['3'], { ...upcoming, applicationStartAt: '2026-12-29', applicationEndAt: '2026-12-30' }, null))
+    const { result } = renderHook(() => useAnnouncementResults(repository, true))
+    await waitFor(() => expect(result.current.state.status).toBe('ready'))
+    expect(result.current.state.items.map((item) => item.announcementId)).toEqual(['3', '1', '2'])
+    expect(result.current.state).toMatchObject({ hasNext: false, totalCount: 3 })
+    expect(repository.findAnnouncementPage.mock.calls.map(([cursor, size]) => [cursor, size]))
+      .toEqual([[null, LARGEST_PAGE_SIZE], ['next', LARGEST_PAGE_SIZE], ['more', LARGEST_PAGE_SIZE]])
+  })
+
+  it('새 공고 없이 다음 쪽이 있다는 응답이 되풀이되면 그만 받는다', async () => {
+    const repository = createRepository()
+    repository.findAnnouncementPage.mockResolvedValue(announcementPage(['101'], 'next', true))
+    const { result } = renderHook(() => useAnnouncementResults(repository, true))
+    await waitFor(() => expect(result.current.state.status).toBe('ready'))
+    expect(result.current.state.items).toHaveLength(1)
+    expect(repository.findAnnouncementPage).toHaveBeenCalledTimes(2)
+  })
+
   it('렌더 전에 연속으로 도착한 추가 조회 요청을 중복 실행하지 않는다', async () => {
     const next = deferred<AnnouncementPage>()
     const repository = createRepository()
     repository.findAnnouncementPage.mockResolvedValueOnce(announcementPage(['101'], 'next', true))
       .mockReturnValue(next.promise)
-    const { result } = renderHook(() => useAnnouncementResults(repository, true))
+    const { result } = renderHook(() => useAnnouncementResults(repository, true, LATEST))
     await waitFor(() => expect(result.current.state.status).toBe('ready'))
     act(() => { result.current.loadMore(); result.current.loadMore() })
     expect(repository.findAnnouncementPage).toHaveBeenCalledTimes(2)
@@ -34,7 +79,7 @@ describe('useAnnouncementResults', () => {
       .mockResolvedValueOnce({ ...announcementPage(['102'], 'more', true), totalCount: 30 })
       .mockReturnValueOnce(nextFilter.promise)
     const { result, rerender } = renderHook(({ regionCode }) =>
-      useAnnouncementResults(repository, true, { regionCode }), { initialProps: { regionCode: '11' } })
+      useAnnouncementResults(repository, true, { ...LATEST, regionCode }), { initialProps: { regionCode: '11' } })
     await waitFor(() => expect(result.current.state.status).toBe('ready'))
     expect(result.current.state.totalCount).toBe(30)
     act(() => result.current.loadMore())
@@ -64,7 +109,7 @@ describe('useAnnouncementResults', () => {
     const repository = createRepository()
     repository.findAnnouncementPage.mockResolvedValueOnce(announcementPage(['101'], 'next', true))
       .mockResolvedValueOnce(announcementPage(['101', '102'], null, false))
-    const { result } = renderHook(() => useAnnouncementResults(repository, true))
+    const { result } = renderHook(() => useAnnouncementResults(repository, true, LATEST))
     await waitFor(() => expect(result.current.state.status).toBe('ready'))
     expect(result.current.state.totalCount).toBeNull()
     act(() => result.current.loadMore())
@@ -98,7 +143,7 @@ describe('useAnnouncementResults', () => {
     await screen.findByText('101')
     expect(repository.findAnnouncementPage).toHaveBeenCalledWith(
       null,
-      20,
+      LARGEST_PAGE_SIZE,
       expect.any(AbortSignal),
       { applicationStatuses: ['BEFORE_APPLICATION', 'APPLYING'] },
     )
@@ -135,7 +180,7 @@ describe('useAnnouncementResults', () => {
     repository.findAnnouncementPage
       .mockResolvedValueOnce(announcementPage(['101'], 'next', true))
       .mockResolvedValueOnce(announcementPage(['101', '102'], null, false))
-    render(<Harness enabled repository={repository} />)
+    render(<Harness enabled filters={LATEST} repository={repository} />)
     await screen.findByText('101')
 
     fireEvent.click(screen.getByRole('button', { name: '더 보기' }))
@@ -146,7 +191,7 @@ describe('useAnnouncementResults', () => {
       'next',
       20,
       expect.any(AbortSignal),
-      { applicationStatuses: ['BEFORE_APPLICATION', 'APPLYING'] },
+      { applicationStatuses: ['BEFORE_APPLICATION', 'APPLYING'], sort: 'LATEST' },
     )
   })
 
@@ -156,16 +201,16 @@ describe('useAnnouncementResults', () => {
     repository.findAnnouncementPage
       .mockResolvedValueOnce(announcementPage(['101'], 'next', true))
       .mockReturnValueOnce(nextPage.promise)
-    const { rerender } = render(<Harness enabled repository={repository} />)
+    const { rerender } = render(<Harness enabled filters={LATEST} repository={repository} />)
     await screen.findByText('101')
 
     fireEvent.click(screen.getByRole('button', { name: '더 보기' }))
     const paginationSignal = repository.findAnnouncementPage.mock.calls[1][2]
-    rerender(<Harness enabled={false} repository={repository} />)
+    rerender(<Harness enabled={false} filters={LATEST} repository={repository} />)
 
     expect(paginationSignal.aborted).toBe(true)
     expect(screen.getByText('ready')).toBeVisible()
-    rerender(<Harness enabled repository={repository} />)
+    rerender(<Harness enabled filters={LATEST} repository={repository} />)
     expect(repository.findAnnouncementPage).toHaveBeenCalledTimes(2)
     expect(screen.getByText('101')).toBeVisible()
   })
@@ -177,10 +222,12 @@ describe('useAnnouncementResults', () => {
       .mockResolvedValueOnce(announcementPage(['102'], null, false))
       .mockResolvedValueOnce(announcementPage(['201'], null, false))
     const seoulFilters: AnnouncementSearchFilters = {
+      ...LATEST,
       regionCode: '11',
       rentalTypes: ['HAPPY_HOUSING'],
     }
     const gyeonggiFilters: AnnouncementSearchFilters = {
+      ...LATEST,
       regionCode: '41',
       rentalTypes: ['NATIONAL_RENTAL'],
     }
@@ -266,7 +313,7 @@ describe('useAnnouncementResults', () => {
     expect(repository.findAnnouncementPage).toHaveBeenCalledTimes(2)
     expect(repository.findAnnouncementPage).toHaveBeenLastCalledWith(
       null,
-      20,
+      LARGEST_PAGE_SIZE,
       expect.any(AbortSignal),
       { applicationStatuses: ['BEFORE_APPLICATION', 'APPLYING'] },
     )
@@ -278,7 +325,7 @@ describe('useAnnouncementResults', () => {
       .mockResolvedValueOnce(announcementPage(['101'], 'next', true))
       .mockRejectedValueOnce(new Error('다음 공고 실패'))
       .mockResolvedValueOnce(announcementPage(['102'], null, false))
-    render(<Harness enabled repository={repository} />)
+    render(<Harness enabled filters={LATEST} repository={repository} />)
     await screen.findByText('101')
     fireEvent.click(screen.getByRole('button', { name: '더 보기' }))
     await screen.findByText('잠시 후 다시 시도해 주세요.')
@@ -291,7 +338,7 @@ describe('useAnnouncementResults', () => {
       'next',
       20,
       expect.any(AbortSignal),
-      { applicationStatuses: ['BEFORE_APPLICATION', 'APPLYING'] },
+      { applicationStatuses: ['BEFORE_APPLICATION', 'APPLYING'], sort: 'LATEST' },
     )
   })
 
@@ -310,7 +357,7 @@ describe('useAnnouncementResults', () => {
 
     expect(repository.findAnnouncementPage).toHaveBeenLastCalledWith(
       null,
-      20,
+      LARGEST_PAGE_SIZE,
       expect.any(AbortSignal),
       { applicationStatuses: expected },
     )
@@ -319,7 +366,7 @@ describe('useAnnouncementResults', () => {
 
     expect(repository.findAnnouncementPage).toHaveBeenLastCalledWith(
       null,
-      20,
+      LARGEST_PAGE_SIZE,
       expect.any(AbortSignal),
       { applicationStatuses: ['BEFORE_APPLICATION', 'APPLYING'] },
     )

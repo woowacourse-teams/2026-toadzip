@@ -1,7 +1,8 @@
 import type { NotificationInterestRepository } from '../../notifications/interest/notificationInterestRepository'
 import { MemoryRouter } from 'react-router'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AnnouncementListItem } from '../../housing/publicHousing.ts'
 import { IntegratedSearch } from './IntegratedSearch.tsx'
 import { NotificationInterestProvider } from '../../notifications/interest/NotificationInterest'
 import { createIntegratedSearchRepository } from './integratedSearchRepository'
@@ -12,10 +13,14 @@ import type {
 } from './integratedSearchRepository.ts'
 
 vi.mock('../../housing/regionBoundaryCatalog.ts', () => ({
-  findRegionBoundaryMetadata: (code: string) => code === '41111' ? { regionCode: code } : null,
+  findRegionBounds: (code: string) => ['41110', '41111'].includes(code) ? {} : null,
 }))
 
 describe('IntegratedSearch', () => {
+  // 올해가 아닌 날짜에는 '작년'이나 '내년'이 붙으므로 오늘을 고정한다.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T03:00:00Z') }) })
+  afterEach(() => { vi.useRealTimers() })
+
   it('네이버 위치 응답을 해석해 최대 5개 지하철역을 표시하고 더보기 없이 지도 선택으로 전달한다', async () => {
     const onSelect = vi.fn()
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async (input) => {
@@ -37,7 +42,7 @@ describe('IntegratedSearch', () => {
     render(<IntegratedSearch repository={createIntegratedSearchRepository(fetcher)} onSelect={onSelect} />)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '서울역' } })
 
-    const subwayStations = screen.getByRole('region', { name: '지하철역' })
+    const subwayStations = await screen.findByRole('region', { name: '지하철역' })
     expect(await within(subwayStations).findByRole('button', { name: /서울역 5/ })).toBeEnabled()
     expect(within(subwayStations).getAllByRole('listitem')).toHaveLength(5)
     expect(within(subwayStations).queryByRole('button', { name: /더보기/ })).not.toBeInTheDocument()
@@ -47,6 +52,22 @@ describe('IntegratedSearch', () => {
     }))
     expect(screen.getByRole('searchbox')).toHaveValue('')
     expect(screen.getByRole('searchbox')).toHaveFocus()
+  })
+
+  it('지금 신청할 수 있는 공고를 끝난 공고보다 먼저 두고, D-day와 접수기간을 함께 보인다', async () => {
+    const closed = { ...item('ANNOUNCEMENT', '1', '구미 마감 공고'), subtitle: '한국토지주택공사', publishedAt: '2026-12-04', applicationStatus: 'CLOSED' }
+    const open = { ...closed, id: '2', title: '구미 행복주택 모집', applicationStatus: 'BEFORE_APPLICATION' }
+    const recruiting = {
+      announcementId: '2', title: open.title, applicationStatus: 'BEFORE_APPLICATION', applicationStartAt: '2026-12-28', applicationEndAt: '2026-12-30',
+      dDay: 5, publishedAt: '2026-12-15', publicationType: 'ORIGINAL', recruitmentType: 'WAITLIST', rentalType: 'HAPPY_HOUSING',
+      regionNames: ['경상북도 구미시'], supplyHouseholdCount: 77, viewCount: 0,
+    } as unknown as AnnouncementListItem
+    render(<IntegratedSearch repository={repositoryWith(response([closed, open], [], []))} recruitingAnnouncements={[recruiting]} onSelect={vi.fn()} />)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '구미' } })
+    const [first, second] = within(await screen.findByRole('region', { name: '공고' })).getAllByRole('listitem')
+    expect(first).toHaveTextContent('구미 행복주택 모집경북 구미시 · 행복주택 · LH접수기간 12월 28일 ~ 30일')
+    expect(first).toHaveTextContent('D-5')
+    expect(second).toHaveTextContent('접수 마감구미 마감 공고LH12월 4일 공고')
   })
 
   it('지하철역의 이름과 주소를 표시하고 선택한 지하철역을 전달한다', async () => {
@@ -62,15 +83,16 @@ describe('IntegratedSearch', () => {
   })
 
   it('공고 결과의 접수 상태와 게시일을 목록·상세와 같은 표기로 보여 준다', async () => {
-    const closed = { ...item('ANNOUNCEMENT', '2', '마감된 공고'), applicationStatus: 'CLOSED' }
+    const closed = { ...item('ANNOUNCEMENT', '2', '마감된 공고'), applicationStatus: 'CLOSED', subtitle: '한국토지주택공사' }
     render(<IntegratedSearch repository={repositoryWith(response([item('ANNOUNCEMENT', '1', '서울 공고'), closed], [], []))} onSelect={vi.fn()} />)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '서울' } })
 
     const announcements = await screen.findByRole('region', { name: '공고' })
     const applying = await within(announcements).findByRole('button', { name: /서울 공고/ })
     expect(within(applying).getByText('접수중')).toBeVisible()
-    expect(within(applying).getByText('2026.09.01')).toHaveAttribute('dateTime', '2026-09-01')
-    expect(within(within(announcements).getByRole('button', { name: /마감된 공고/ })).getByText('접수마감')).toBeVisible()
+    expect(within(applying).getByText('9월 1일 공고')).toHaveAttribute('dateTime', '2026-09-01')
+    expect(within(within(announcements).getByRole('button', { name: /마감된 공고/ })).getByText('접수 마감')).toBeVisible()
+    expect(within(announcements).getByText('LH')).toBeVisible()
   })
 
   it('접수마감 목록에서 내려간 공고는 과거 공고로 구분해 보여 준다', async () => {
@@ -87,8 +109,8 @@ describe('IntegratedSearch', () => {
     render(<IntegratedSearch repository={repositoryWith(response([item('ANNOUNCEMENT', '1', '서울 공고')], [], []))} onSelect={vi.fn()} />)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '서울' } })
 
-    const summary = await screen.findByText('지역·지하철역·단지 검색 결과가 없어요.')
-    const announcements = screen.getByRole('region', { name: '공고' })
+    const announcements = await screen.findByRole('region', { name: '공고' })
+    const summary = screen.getByText('지역·지하철역·단지 검색 결과가 없어요.')
     expect(within(announcements).getByRole('button', { name: /서울 공고/ })).toBeVisible()
     expect(screen.queryByRole('region', { name: '지역' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: '단지' })).not.toBeInTheDocument()
@@ -148,7 +170,7 @@ describe('IntegratedSearch', () => {
     render(<IntegratedSearch onSelect={onSelect} repository={repositoryWith(response([], [], [region]))} />)
     const input = screen.getByRole('searchbox')
     fireEvent.change(input, { target: { value: '서울' } })
-    const suggestion = await screen.findByRole('button', { name: /서울특별시 전체/ })
+    const suggestion = await screen.findByRole('button', { name: /서울 전체/ })
     fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
     expect(onSelect).not.toHaveBeenCalled()
     fireEvent.keyDown(input, { key: 'ArrowDown' })
@@ -160,7 +182,7 @@ describe('IntegratedSearch', () => {
     expect(input).toHaveValue('')
   })
 
-  it('검색창만 표시하다 공백을 제외한 두 글자부터 검색하고 지우면 목록을 닫는다', async () => {
+  it('검색창만 표시하다 공백을 제외한 두 글자부터 검색하고 닫기를 누르면 목록을 닫는다', async () => {
     vi.useFakeTimers()
     try {
       const repository = repositoryWith(response([], [], []))
@@ -184,7 +206,7 @@ describe('IntegratedSearch', () => {
       expect(repository.search).toHaveBeenCalledWith('서 울', false, 0, expect.any(AbortSignal), 'REGION')
       expect(screen.getByRole('heading', { name: '검색 결과' })).toBeVisible()
 
-      fireEvent.change(input, { target: { value: '' } })
+      fireEvent.click(screen.getByRole('button', { name: '검색 결과 닫기' }))
       expect(searchRegion.querySelector('.integrated-search__body')).toBeNull()
       expect(screen.queryByRole('heading', { name: '검색 결과' })).not.toBeInTheDocument()
     } finally {
@@ -233,7 +255,7 @@ describe('IntegratedSearch', () => {
       .querySelector('.integrated-search__body')
     expect(body).not.toBeNull()
 
-    expect(body).toContainElement(screen.getByText('지역 검색 중이에요.'))
+    expect(body).toContainElement(screen.getByText('검색 중이에요.'))
     expect(body).toContainElement(await screen.findByRole('alert'))
     expect(screen.queryByText(/Harness API|\/api\/v1\/regions/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '지역 다시 시도' }))
@@ -250,8 +272,8 @@ describe('IntegratedSearch', () => {
     render(<IntegratedSearch repository={repository} onSelect={onSelect} />)
 
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '  서울  ' } })
-    await screen.findByText('서울 행복주택 공고')
-    expect(await screen.findByText('지하철역 검색 결과가 없어요.')).toBeVisible()
+    await screen.findByRole('region', { name: '공고' })
+    expect(screen.getByText('지하철역 검색 결과가 없어요.')).toBeVisible()
 
     expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
       '검색 결과', '지역', '공고', '단지',
@@ -286,34 +308,96 @@ describe('IntegratedSearch', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
-  it.each(['REGION', 'COMPLEX', 'ANNOUNCEMENT'] as const)('%s 결과를 선택하면 검색을 닫고 다시 검색할 수 있다', async (type) => {
+  it.each(['COMPLEX', 'ANNOUNCEMENT'] as const)('%s 결과를 열면 결과를 그대로 두고 고른 줄을 표시한다', async (type) => {
     const selected = item(type, '11', '서울 선택 결과')
-    const repository = repositoryWith(response(
-      type === 'ANNOUNCEMENT' ? [selected] : [],
-      type === 'COMPLEX' ? [selected] : [],
-      type === 'REGION' ? [selected] : [],
-    ))
+    const repository = repositoryWith(response(type === 'ANNOUNCEMENT' ? [selected] : [], type === 'COMPLEX' ? [selected] : [], []))
     const onActiveChange = vi.fn()
-    let activeAtSelection: unknown
-    const onSelect = vi.fn(() => { activeAtSelection = onActiveChange.mock.lastCall?.[0] })
+    const props = { repository, onSelect: vi.fn(), onActiveChange }
+    const { rerender } = render(<IntegratedSearch {...props} />)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '서울' } })
+    const row = await screen.findByRole('button', { name: /서울 선택 결과/ })
+    fireEvent.click(row)
+    rerender(<IntegratedSearch {...props} openedResult={{ type, id: '11' }} />)
+
+    expect(props.onSelect).toHaveBeenCalledExactlyOnceWith(selected)
+    expect(screen.getByRole('searchbox')).toHaveValue('서울')
+    expect(row).toBeVisible()
+    expect(row).toHaveAttribute('aria-current', 'true')
+    expect(onActiveChange).toHaveBeenLastCalledWith(true)
+  })
+
+  it('고른 지역의 목록이 준비될 때까지 결과를 두었다가 닫는다', async () => {
+    const repository = repositoryWith(response([], [], [item('REGION', '11', '서울 선택 결과')]))
+    const props = { repository, onSelect: vi.fn(), onActiveChange: vi.fn() }
+    const { rerender } = render(<IntegratedSearch {...props} />)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '서울' } })
+    const row = await screen.findByRole('button', { name: /서울 선택 결과/ })
+    props.onSelect.mockImplementation(() => rerender(<IntegratedSearch {...props} awaitingRegion />))
+    fireEvent.click(row)
+    expect(row).toBeVisible()
+    expect(props.onActiveChange).toHaveBeenLastCalledWith(true)
+
+    rerender(<IntegratedSearch {...props} />)
+    expect(screen.getByRole('searchbox')).toHaveValue('')
+    expect(screen.queryByRole('button', { name: /서울 선택 결과/ })).not.toBeInTheDocument()
+    expect(props.onActiveChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('지역 결과를 선택하면 검색을 닫고 다시 검색할 수 있다', async () => {
+    const selected = item('REGION', '11', '서울 선택 결과')
+    const repository = repositoryWith(response([], [], [selected]))
+    const onActiveChange = vi.fn()
+    const onSelect = vi.fn()
     render(<IntegratedSearch repository={repository} onSelect={onSelect} onActiveChange={onActiveChange} />)
     const input = screen.getByRole('searchbox')
     fireEvent.change(input, { target: { value: '서울' } })
-    fireEvent.click(await screen.findByRole('button', { name: /서울 선택 결과.*서울특별시/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /서울 선택 결과/ }))
 
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(selected)
-    expect(activeAtSelection).toBe(false)
     expect(input).toHaveValue('')
     expect(input).toHaveFocus()
     expect(screen.queryByRole('heading', { name: '검색 결과' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /서울 선택 결과.*서울특별시/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /서울 선택 결과/ })).not.toBeInTheDocument()
     expect(onActiveChange).toHaveBeenLastCalledWith(false)
-    expect(vi.mocked(repository.search).mock.calls.every((call) => call[3].aborted)).toBe(true)
 
     fireEvent.change(input, { target: { value: '서울' } })
-    expect(await screen.findByRole('button', { name: /서울 선택 결과.*서울특별시/ })).toBeVisible()
+    expect(vi.mocked(repository.search).mock.calls.slice(0, 4).every((call) => call[3].aborted)).toBe(true)
+    expect(await screen.findByRole('button', { name: /서울 선택 결과/ })).toBeVisible()
     expect(onActiveChange).toHaveBeenLastCalledWith(true)
     expect(repository.search).toHaveBeenCalledTimes(8)
+  })
+
+  it('지역을 골라 떠났다가 뒤로 오면 다시 묻지 않고 보던 결과를 이어 보인다', async () => {
+    const repository = repositoryWith(response([], [], [item('REGION', '11', '서울 선택 결과')]))
+    const { rerender } = render(<IntegratedSearch repository={repository} onSelect={vi.fn()} returns={0} />)
+    const input = screen.getByRole('searchbox')
+    fireEvent.change(input, { target: { value: '서울' } })
+    fireEvent.click(await screen.findByRole('button', { name: /서울 선택 결과/ }))
+    expect(screen.queryByRole('button', { name: /서울 선택 결과/ })).not.toBeInTheDocument()
+    // 숨겨 둔 결과가 키보드에 걸리면 빈 검색창에서 Enter로 지역이 바뀐다.
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(input).toHaveValue('')
+
+    rerender(<IntegratedSearch repository={repository} onSelect={vi.fn()} returns={1} />)
+    expect(input).toHaveValue('서울')
+    expect(screen.getByRole('button', { name: /서울 선택 결과/ })).toBeVisible()
+    expect(repository.search).toHaveBeenCalledTimes(4)
+  })
+
+  it('이름이 검색어로 시작하는 큰 지역을 먼저 두어 Enter로 바로 간다', async () => {
+    const regions = [
+      item('REGION', '3017011400', '대전광역시 서구 가수원동'), item('REGION', '41110', '경기도 수원시'),
+      item('REGION', '41111', '경기도 수원시 장안구'), item('REGION', '26', '수원광역시 전체'),
+    ]
+    const onSelect = vi.fn()
+    render(<IntegratedSearch repository={repositoryWith(response([], [], regions))} onSelect={onSelect} />)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '수원' } })
+    const list = await screen.findByRole('region', { name: '지역' })
+    await waitFor(() => expect(within(list).getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
+      expect.stringContaining('수원광역시'), expect.stringMatching(/수원시$/), expect.stringContaining('가수원동'), expect.stringContaining('장안구'),
+    ]))
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' })
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(regions[3])
   })
 
   it('지역 선택은 검색 결과를 닫고 좌표 없는 지역도 선택할 수 있다', async () => {
@@ -325,7 +409,7 @@ describe('IntegratedSearch', () => {
       onSelect={onSelect}
     />)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '수원' } })
-    fireEvent.click(await screen.findByRole('button', { name: /^수원시\s*서울/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^수원시/ }))
 
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(region)
     expect(screen.getByRole('searchbox')).toHaveValue('')
@@ -379,7 +463,7 @@ describe('IntegratedSearch', () => {
     await waitFor(() => expect(search).toHaveBeenCalledTimes(5))
     expect(search).toHaveBeenLastCalledWith('서울', false, 1, expect.any(AbortSignal), 'COMPLEX')
     expect(complexGroup.getAllByRole('listitem')).toHaveLength(5)
-    expect(screen.getByText('서울특별시')).toBeVisible()
+    expect(screen.getByRole('button', { name: '서울' })).toBeVisible()
     expect(screen.getByRole('button', { name: /^단지 더보기/ })).toBeDisabled()
     next.resolve({ ...response([], secondPage, []), hasNext: true, totalCount: 11 })
 
@@ -451,7 +535,7 @@ describe('IntegratedSearch', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^단지 더보기/ }))
     await waitFor(() => expect(search).toHaveBeenCalledTimes(5))
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '부산' } })
-    expect(await screen.findByText('부산 단지')).toBeVisible()
+    expect(await screen.findByRole('button', { name: /부산 단지/ })).toBeVisible()
 
     await act(async () => previousPage.resolve(response([], [item('COMPLEX', 'old', '서울 추가 단지')], [])))
 
@@ -460,6 +544,105 @@ describe('IntegratedSearch', () => {
     expect(screen.queryByText('서울 추가 단지')).not.toBeInTheDocument()
     expect(screen.getByText('부산 단지')).toBeVisible()
     expect(search).toHaveBeenCalledWith('부산', false, 0, expect.any(AbortSignal), 'COMPLEX')
+  })
+
+  it('검색어를 고치는 동안 앞 결과를 두었다가 새 결과가 모두 오면 한 번에 바꾸고, 그사이 Enter로 앞 결과를 고르지 않는다', async () => {
+    const lateRegion = deferred<IntegratedSearchResponse>()
+    const search = vi.fn<IntegratedSearchRepository['search']>().mockImplementation(async (query, _preview, _page, _signal, type) =>
+      query === '강남구' && type === 'REGION' ? lateRegion.promise : response([], [item('COMPLEX', query, `${query} 단지`)], []))
+    const onSelect = vi.fn()
+    render(<IntegratedSearch repository={{ search }} onSelect={onSelect} />)
+    const input = screen.getByRole('searchbox')
+    fireEvent.change(input, { target: { value: '강남' } })
+    expect(await screen.findByRole('button', { name: /강남 단지/ })).toBeVisible()
+
+    fireEvent.change(input, { target: { value: '강남구' } })
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(8))
+    await act(async () => {})
+    // 단지는 벌써 왔지만 지역이 아직이다.
+    expect(screen.getByRole('button', { name: /강남 단지/ })).toBeVisible()
+    expect(screen.queryByRole('button', { name: /강남구 단지/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('검색 중이에요.')).not.toBeInTheDocument()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSelect).not.toHaveBeenCalled()
+
+    await act(async () => lateRegion.resolve(response([], [], [])))
+    expect(screen.getByRole('button', { name: /강남구 단지/ })).toBeVisible()
+    expect(screen.queryByText('강남 단지')).not.toBeInTheDocument()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: '강남구' }))
+  })
+
+  it('고치느라 한 글자만 남거나 자음만 친 동안에는 앞 검색을 그대로 둔다', async () => {
+    const search = vi.fn<IntegratedSearchRepository['search']>().mockImplementation(async (query) =>
+      response([], [item('COMPLEX', query, `${query} 단지`)], []))
+    const onSelect = vi.fn()
+    const onActiveChange = vi.fn()
+    render(<IntegratedSearch repository={{ search }} onSelect={onSelect} onActiveChange={onActiveChange} />)
+    const input = screen.getByRole('searchbox')
+    fireEvent.change(input, { target: { value: '강남' } })
+    expect(await screen.findByRole('button', { name: /강남 단지/ })).toBeVisible()
+    onActiveChange.mockClear()
+
+    for (const value of ['강', '강ㅅ']) {
+      fireEvent.change(input, { target: { value } })
+      expect(screen.getByRole('button', { name: /강남 단지/ })).toBeVisible()
+      // 입력 칸의 글자와 다른 결과이므로 Enter로 고르지 않는다.
+      fireEvent.keyDown(input, { key: 'Enter' })
+    }
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(onActiveChange).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: '강서' } })
+    expect(await screen.findByRole('button', { name: /강서 단지/ })).toBeVisible()
+    fireEvent.change(input, { target: { value: '강서ㄱ' } })
+    expect(screen.getByRole('button', { name: /강서 단지/ })).toBeVisible()
+    expect(new Set(search.mock.calls.map(([query]) => query))).toEqual(new Set(['강남', '강서']))
+  })
+
+  it('검색어를 다 지우고 다시 쓰는 동안 앞 결과를 두고, 지운 채 검색창을 떠나거나 Esc를 누르면 닫는다', async () => {
+    const search = vi.fn<IntegratedSearchRepository['search']>().mockImplementation(async (query) =>
+      response([], [item('COMPLEX', query, `${query} 단지`)], []))
+    const onActiveChange = vi.fn()
+    render(<><IntegratedSearch repository={{ search }} onSelect={vi.fn()} onActiveChange={onActiveChange} /><button>지도</button></>)
+    const input = screen.getByRole('searchbox')
+    const clear = async (query: string) => {
+      act(() => input.focus())
+      fireEvent.change(input, { target: { value: query } })
+      await screen.findByRole('button', { name: new RegExp(`${query} 단지`) })
+      onActiveChange.mockClear()
+      fireEvent.change(input, { target: { value: '' } })
+      expect(screen.getByRole('button', { name: new RegExp(`${query} 단지`) })).toBeVisible()
+    }
+    await clear('강남')
+    fireEvent.change(input, { target: { value: '과' } })
+    expect(screen.getByRole('button', { name: /강남 단지/ })).toBeVisible()
+    fireEvent.change(input, { target: { value: '과천' } })
+    expect(await screen.findByRole('button', { name: /과천 단지/ })).toBeVisible()
+    expect(onActiveChange).not.toHaveBeenCalled()
+
+    // 남은 결과를 누르러 가는 것은 떠난 것이 아니다. Safari는 이때 초점이 갈 곳을 알려 주지 않는다.
+    await clear('과천')
+    fireEvent.pointerDown(screen.getByRole('button', { name: /과천 단지/ }))
+    act(() => input.blur())
+    expect(screen.getByRole('button', { name: /과천 단지/ })).toBeVisible()
+
+    await clear('수원')
+    act(() => screen.getByRole('button', { name: '지도' }).focus())
+    expect(screen.queryByRole('heading', { name: '검색 결과' })).not.toBeInTheDocument()
+
+    await clear('안양')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.queryByRole('heading', { name: '검색 결과' })).not.toBeInTheDocument()
+  })
+
+  it('한 묶음이 1초 넘게 늦으면 온 결과부터 보인다', async () => {
+    const search = vi.fn<IntegratedSearchRepository['search']>().mockImplementation(async (query, _preview, _page, _signal, type) =>
+      type === 'SUBWAY_STATION' ? new Promise(() => {}) : response([], [item('COMPLEX', query, `${query} 단지`)], []))
+    render(<IntegratedSearch repository={{ search }} onSelect={vi.fn()} />)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '강남' } })
+    expect(await screen.findByRole('button', { name: /강남 단지/ }, { timeout: 2000 })).toBeVisible()
+    expect(screen.getByText('지하철역 검색 중이에요.')).toBeVisible()
   })
 
   it('검색 결과를 닫은 뒤 늦게 끝난 요청 결과를 표시하지 않는다', async () => {
@@ -487,7 +670,7 @@ describe('IntegratedSearch', () => {
 
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '서울' } })
 
-    expect(await screen.findByText('서울 단지')).toBeVisible()
+    expect(await screen.findByRole('button', { name: /서울 단지/ })).toBeVisible()
     expect(screen.queryByText(/Harness API|\/api\/v1\/regions/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '지역 다시 시도' }))
     await waitFor(() => expect(repository.search).toHaveBeenCalledTimes(5))
