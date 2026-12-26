@@ -20,6 +20,7 @@ public record SubwayStation(
         MapCoordinate coordinate
 ) {
     private static final String SUFFIX = "역";
+    private static final int PROVINCE_PREFIX_LENGTH = 2;
     private static final int EXACT_NAME = 0;
     private static final int EXACT_ALTERNATIVE_NAME = 1;
     private static final int NAME_PREFIX = 2;
@@ -32,10 +33,10 @@ public record SubwayStation(
 
     /**
      * 검색어와 맞는 정도. 작을수록 잘 맞고, 맞지 않으면 비어 있다.
-     * '부산 시청'처럼 지역이나 노선을 함께 적을 수 있지만 한 단어는 역 이름이어야 한다.
+     * '부산 시청'처럼 지역이나 노선을 함께 적을 수 있지만 한 단어는 역 이름이어야 한다. '부산시청'처럼 붙여 적어도 된다.
      */
     public OptionalInt rank(SearchMatch match) {
-        List<String> words = match.tokens().stream().filter(token -> !token.equals(SUFFIX))
+        List<String> words = match.withOfficialProvinceNames().tokens().stream().filter(token -> !token.equals(SUFFIX))
                 .map(SubwayStation::withoutSuffix).toList();
         if (!words.stream().allMatch(word -> nameRank(word).isPresent() || describes(word))) {
             return OptionalInt.empty();
@@ -58,7 +59,7 @@ public record SubwayStation(
     }
 
     private OptionalInt nameRank(String word) {
-        if (name.equalsIgnoreCase(word)) {
+        if (name.equalsIgnoreCase(word) || (provincePrefix() + name).equalsIgnoreCase(word)) {
             return OptionalInt.of(EXACT_NAME);
         }
         if (alternativeName.equalsIgnoreCase(word)) {
@@ -74,6 +75,10 @@ public record SubwayStation(
             return OptionalInt.of(PARTIAL_ALTERNATIVE_NAME);
         }
         return OptionalInt.empty();
+    }
+
+    private String provincePrefix() {
+        return regionName.substring(0, PROVINCE_PREFIX_LENGTH);
     }
 
     private boolean describes(String word) {

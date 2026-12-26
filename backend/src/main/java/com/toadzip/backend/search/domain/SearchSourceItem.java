@@ -22,6 +22,9 @@ public record SearchSourceItem(
     private static final int INHERITED_NAME_PENALTY = 100;
 
     boolean matches(SearchMatch match) {
+        if (type == SearchType.REGION) {
+            return match.withOfficialProvinceNames().matches(title, subtitle, address);
+        }
         return match.matches(title, subtitle, address);
     }
 
@@ -49,7 +52,7 @@ public record SearchSourceItem(
         if (type != SearchType.REGION) {
             return 0;
         }
-        if (RegionKeywordMatch.isNamedBy(match, regionCode, title)) {
+        if (RegionKeywordMatch.isNamedBy(match.withOfficialProvinceNames(), regionCode, title)) {
             return regionCode.length();
         }
         return INHERITED_NAME_PENALTY + regionCode.length();

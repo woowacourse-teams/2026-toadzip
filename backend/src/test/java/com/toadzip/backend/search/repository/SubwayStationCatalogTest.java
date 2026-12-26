@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
@@ -46,6 +47,20 @@ class SubwayStationCatalogTest {
     void 이름이_같아도_갈아탈_수_없는_역은_따로_나온다() {
         assertThat(descriptions("신촌")).contains("서울특별시 서대문구 · 2호선", "서울특별시 서대문구 · 경의중앙선");
         assertThat(descriptions("양평")).contains("서울특별시 영등포구 · 5호선", "경기도 양평군 · 경의중앙선");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"서울시청, 서울특별시 중구", "부산시청역, 부산광역시 연제구", "대전시 시청, 대전광역시 서구"})
+    void 지역을_붙여_적거나_줄여_적어도_그_지역의_역만_나온다(String query, String regionName) {
+        assertThat(search(query)).singleElement().satisfies(station -> {
+            assertThat(station.name()).isEqualTo("시청");
+            assertThat(station.regionName()).isEqualTo(regionName);
+        });
+    }
+
+    @Test
+    void 지역_이름으로_시작하는_역_이름은_다른_역으로_넓히지_않는다() {
+        assertThat(titles("서울대입구")).containsExactly("서울대입구역");
     }
 
     @Test

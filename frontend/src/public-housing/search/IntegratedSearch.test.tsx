@@ -21,16 +21,17 @@ describe('IntegratedSearch', () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T03:00:00Z') }) })
   afterEach(() => { vi.useRealTimers() })
 
-  it('네이버 위치 응답을 해석해 최대 5개 지하철역을 표시하고 더보기 없이 지도 선택으로 전달한다', async () => {
+  it('지하철역은 더보기로 다음 페이지를 이어 붙이고 고른 역의 좌표를 지도 선택으로 전달한다', async () => {
     const onSelect = vi.fn()
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async (input) => {
       const url = new URL(String(input))
       if (url.pathname === '/api/v1/locations/search' && url.searchParams.get('type') === 'SUBWAY_STATION') {
+        const page = Number(url.searchParams.get('page'))
         return new Response(JSON.stringify({ data: {
-          items: Array.from({ length: 5 }, (_, index) => ({
-            type: 'SUBWAY_STATION', id: `I1104-${index}`, title: `서울역 ${index + 1}`,
+          items: Array.from({ length: page === 0 ? 5 : 2 }, (_, index) => ({
+            type: 'SUBWAY_STATION', id: `I1104-${page}-${index}`, title: `서울역 ${page * 5 + index + 1}`,
             subtitle: '서울특별시 중구 · 1호선', latitude: 37.5547, longitude: 126.9707,
-          })), page: 0, size: 5, hasNext: false, totalCount: 5,
+          })), page, size: 5, hasNext: page === 0, totalCount: 7,
         } }))
       }
       return new Response(JSON.stringify({ data: {
@@ -45,6 +46,9 @@ describe('IntegratedSearch', () => {
     const subwayStations = await screen.findByRole('region', { name: '지하철역' })
     expect(await within(subwayStations).findByRole('button', { name: /서울역 5/ })).toBeEnabled()
     expect(within(subwayStations).getAllByRole('listitem')).toHaveLength(5)
+    fireEvent.click(within(subwayStations).getByRole('button', { name: /더보기/ }))
+    expect(await within(subwayStations).findByRole('button', { name: /서울역 7/ })).toBeEnabled()
+    expect(within(subwayStations).getAllByRole('listitem')).toHaveLength(7)
     expect(within(subwayStations).queryByRole('button', { name: /더보기/ })).not.toBeInTheDocument()
     fireEvent.click(within(subwayStations).getByRole('button', { name: /서울역 1/ }))
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({

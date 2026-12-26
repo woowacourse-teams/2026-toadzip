@@ -181,7 +181,8 @@ def build(source):
         # 승강장마다 다른 좌표를 평균 내지 않고, 다른 승강장들과 가장 가까운 실제 좌표를 쓴다.
         center = min(group, key=lambda row: sum(meters(row, other) for other in group))
         code = region_code(center, boundaries, districts)
-        alternatives = sorted({row['alternative'] for row in group if row['alternative']}, key=len)
+        alternatives = sorted({row['alternative'] for row in group if row['alternative']},
+                              key=lambda name: (len(name), '.' in name, name))
         lines = sorted({row['line'] for row in group}, key=lambda line: (not line[0].isdigit(), line))
         stations.append((order[code], dict(
             stationId=min(row['id'] for row in group), name=center['name'],
