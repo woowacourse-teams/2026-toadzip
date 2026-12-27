@@ -34,9 +34,13 @@ export interface TargetAmount {
   readonly note?: ReactNode
 }
 
+/** 이보다 긴 이름은 휴대폰 폭에서 금액 옆에 두면 세 줄 넘게 쪼개진다. */
+const LONG_NAME = 12
+
 /** 신청 대상마다 다른 보증금과 월세를 위아래로 견주는 목록 */
 export function TargetAmounts({ targets, showsRent }: { readonly targets: readonly TargetAmount[], readonly showsRent: boolean }) {
-  return <div className={styles.targets}>
+  const longNames = targets.some(({ name }) => name.length > LONG_NAME)
+  return <div className={styles.targets} data-long-names={longNames || undefined}>
     <div className={styles.targetsHead} aria-hidden="true"><span>신청 대상</span><span>보증금</span>{showsRent && <span>월세</span>}</div>
     <ul aria-label="대상별 공급 조건">
       {targets.map(({ key, name, deposit, monthlyRent, chosen, note }) => <li key={key} data-chosen={chosen || undefined}>

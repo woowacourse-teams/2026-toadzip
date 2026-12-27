@@ -44,7 +44,7 @@ function applicationPeriod({ applicationStartAt: start, applicationEndAt: end }:
 }
 
 /** 모집 수가 있으면 수로, 없으면 모집 종류로 보인다. 둘 다 모르면 null. */
-function recruitmentLabel({ supplyHouseholdCount: count, waitlistCount, recruitmentType, title }: AnnouncementListItem) {
+function recruitmentLabel({ supplyHouseholdCount: count, waitlistCount, recruitmentType, rentalType, title }: AnnouncementListItem) {
   // 공급표로 확인한 예비입주자 수가 있으면 바로 입주할 집과 나눠 적고, 확인하기 전에만 원천의 분류를 쓴다.
   if (count !== null && waitlistCount != null) {
     if (waitlistCount === 0) return supplyCountLabel(count, false)
@@ -56,5 +56,6 @@ function recruitmentLabel({ supplyHouseholdCount: count, waitlistCount, recruitm
   if (waitlistOnly && !title?.includes('예비')) return count === null ? null : `모집 ${count.toLocaleString('ko-KR')}명`
   if (count !== null && Number.isInteger(count) && count >= 0) return supplyCountLabel(count, waitlistOnly)
   if (waitlistOnly) return '예비입주자'
-  return recruitmentType === 'NEW' ? '신규 모집' : null
+  // 매입임대는 신규 모집으로 분류돼도 예비입주자만 뽑기도 해서 수를 모르면 단정하지 않는다.
+  return recruitmentType === 'NEW' && rentalType !== 'PURCHASED_RENTAL' ? '신규 모집' : null
 }

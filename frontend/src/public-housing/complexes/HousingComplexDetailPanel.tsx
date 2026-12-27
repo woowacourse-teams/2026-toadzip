@@ -227,8 +227,7 @@ function RecruitedHomes({ detail, chosenTarget }: { detail: HousingComplexDetail
       const chosen = chosenTarget?.announcementId === announcementId && chosenTarget.target !== null
         && homes.every(({ leases }) => leases.some(({ target }) => target === chosenTarget.target)) ? chosenTarget.target : null
       const varies = homes.some(({ leases }) => (['deposit', 'monthlyRent'] as const).some((field) => new Set(leases.map((lease) => lease[field])).size > 1))
-      const waitlistCount = groups.length === 1 ? groups[0].waitlistCount : null
-      const notes = [recruitmentUnitNote(groups.map((group) => group.name)), waitlistCount !== null && `예비입주자 ${waitlistCount.toLocaleString('ko-KR')}명을 뽑아요.`,
+      const notes = [recruitmentUnitNote(groups.map((group) => group.name)), groups.length === 1 && (groups[0].waitlistCount === null ? '모집 수는 공고문에서 확인해 주세요.' : `예비입주자 ${groups[0].waitlistCount.toLocaleString('ko-KR')}명을 뽑아요.`),
         varies && (chosen === null ? '신청 대상별 금액 중 가장 낮은 금액이에요.' : `'${chosen}'에 맞춘 금액이에요.`)].filter(Boolean).join(' ')
       return <div key={announcementId}>
         {current.length > 1 && <h4 className={styles.homesTitle}>{name}</h4>}

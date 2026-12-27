@@ -304,7 +304,7 @@ describe('HousingComplexDetailPanel', () => {
   it('주택군으로 신청하는 건물은 신청 단위와 금액의 기준을 표 앞에 적고, 공고에서 고른 대상의 금액을 이어서 보인다', () => {
     const lease = (target: string, deposit: number) => ({ supplyTargetId: target, target, deposit, monthlyRent: 100_000,
       maxConvertedDeposit: null, minConvertedMonthlyRent: null, noDepositMonthlyRent: null })
-    const detail = detailWith({ rentalTypeLabel: '매입임대', housingTypes: [], currentHomes: [{ announcementId: '201', groups: [{ name: '익산시', waitlistCount: 16 }], homes: [{ complexId: '17', buildingDong: null,
+    let detail = detailWith({ rentalTypeLabel: '매입임대', housingTypes: [], currentHomes: [{ announcementId: '201', groups: [{ name: '익산시', waitlistCount: 16 }], homes: [{ complexId: '17', buildingDong: null,
       unitNumber: '301', unitTypeName: null, exclusiveArea: 20, roomCount: null, floorLabel: null, elevatorInstalled: null, genderLimit: null, leases: [lease('1순위', 1_000_000), lease('2순위', 2_000_000)] }] }] })
     const shown = (chosenTarget: { announcementId: string, target: string | null } | null) => {
       const { unmount } = render(<HousingComplexDetailPanel detail={detail} onClose={vi.fn()} chosenTarget={chosenTarget} />)
@@ -319,6 +319,8 @@ describe('HousingComplexDetailPanel', () => {
     expect(shown({ announcementId: '201', target: '2순위' })).toEqual([`${unit}'2순위'에 맞춘 금액이에요.`, '200만원'])
     expect(shown({ announcementId: '999', target: '2순위' })).toEqual(lowest)
     expect(shown({ announcementId: '201', target: '3순위' })).toEqual(lowest)
+    detail = { ...detail, currentHomes: detail.currentHomes!.map((current) => ({ ...current, groups: [{ name: '익산시', waitlistCount: null }] })) }
+    expect(shown(null)[0]).toContain('모집 수는 공고문에서 확인해 주세요.')
   })
 
   it('장기전세는 월세 칸을 두지 않는다', () => {

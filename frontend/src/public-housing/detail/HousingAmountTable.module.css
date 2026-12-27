@@ -156,11 +156,11 @@
   }
 
   /* 긴 대상 이름이 여러 줄로 쪼개지지 않게 이름을 금액 위 한 줄로 올린다. */
-  .targets li > strong {
+  .targets[data-long-names] li > strong {
     grid-column: 1 / -1;
   }
 
-  .targets li > strong + .targetAmount {
+  .targets[data-long-names] li > strong + .targetAmount {
     grid-column: 2;
   }
 }

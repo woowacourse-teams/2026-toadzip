@@ -55,6 +55,10 @@ describe('toHousingAnnouncementCardData', () => {
     expect(toHousingAnnouncementCardData(announcement({ title: '행복주택 예비입주자 모집', recruitmentType, supplyHouseholdCount })).recruitmentLabel).toBe(expected)
   })
 
+  it('매입임대는 모집 수를 모르면 신규 모집으로 분류돼도 새 집을 모집한다고 단정하지 않는다', () => {
+    expect(toHousingAnnouncementCardData(announcement({ rentalType: 'PURCHASED_RENTAL', recruitmentType: 'NEW', supplyHouseholdCount: null })).recruitmentLabel).toBeNull()
+  })
+
   it.each([
     ['NEW', 17, '예비입주자 17명'],
     ['WAITLIST', 0, '모집 17세대'],
