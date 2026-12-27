@@ -2,7 +2,7 @@
   position: absolute;
   z-index: 110;
   right: var(--explorer-nav-inset, 12px);
-  bottom: var(--explorer-bottom-card-gap, 12px);
+  bottom: var(--explorer-bottom-card-gap, 20px);
   left: var(--explorer-nav-inset, 12px);
   display: flex;
   box-sizing: border-box;

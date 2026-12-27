@@ -2,7 +2,7 @@
   position: fixed;
   z-index: 460;
   right: max(12px, env(safe-area-inset-right));
-  bottom: calc(var(--explorer-footer-height, calc(64px + env(safe-area-inset-bottom))) + 12px);
+  bottom: calc(var(--explorer-footer-height, calc(64px + env(safe-area-inset-bottom))) + var(--explorer-bottom-card-gap, 20px));
   left: max(12px, env(safe-area-inset-left));
   box-sizing: border-box;
   padding: 0 20px 20px;

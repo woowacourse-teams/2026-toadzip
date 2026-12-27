@@ -18,7 +18,7 @@
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
   /* 앱 설치 안내처럼 지도 아래 카드 자리에서 다른 카드보다 앞에 뜬다. */
-  .prompt { left: var(--explorer-nav-inset, 12px); right: var(--explorer-nav-inset, 12px); bottom: calc(var(--explorer-footer-height, 84px) + var(--explorer-bottom-card-gap, 12px)); z-index: 445; max-width: none; }
+  .prompt { left: var(--explorer-nav-inset, 12px); right: var(--explorer-nav-inset, 12px); bottom: calc(var(--explorer-footer-height, 84px) + var(--explorer-bottom-card-gap, 20px)); z-index: 445; max-width: none; }
 }
 
 /* 앱 설치 안내가 떠 있는 동안에는 겹쳐 띄우지 않는다. */

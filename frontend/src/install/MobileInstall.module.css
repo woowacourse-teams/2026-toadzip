@@ -7,7 +7,7 @@
 .card svg { width: 16px; height: 16px; }
 .add { align-self: flex-start; margin-top: 4px; min-height: 36px; padding: 6px 12px; background: var(--ds-color-action); color: white; border-color: transparent; font-size: 12px; }
 /* 지도 아래 카드 자리에서 다른 카드(고른 지역 440)보다 앞에 뜬다. 올라오고 내려가는 목록 시트(450)는 이 위를 지나간다. */
-.floating { position: absolute; left: var(--explorer-nav-inset, 12px); right: var(--explorer-nav-inset, 12px); bottom: var(--explorer-bottom-card-gap, 12px); z-index: 445; margin: 0; }
+.floating { position: absolute; left: var(--explorer-nav-inset, 12px); right: var(--explorer-nav-inset, 12px); bottom: var(--explorer-bottom-card-gap, 20px); z-index: 445; margin: 0; }
 .action > button { display: flex; justify-content: space-between; width: 100%; padding: 12px 0; border: 0; background: none; color: var(--ds-color-action); font: inherit; cursor: pointer; text-align: left; }
 .action p { font-size: 12px; }
 .stepHeading { margin: 18px 0 12px; }

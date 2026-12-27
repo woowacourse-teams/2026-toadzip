@@ -1899,8 +1899,8 @@ button {
     --explorer-nav-inset: max(12px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
     --explorer-nav-item-width: calc((100vw - 2 * var(--explorer-nav-inset)) / 4);
     --explorer-map-control-right: max(12px, env(safe-area-inset-right, 0px));
-    /* 지도 아래 카드(공고 안내, 고른 지역, 앱 설치, 의견 요청)가 함께 쓰는 자리 */
-    --explorer-bottom-card-gap: 12px;
+    /* 지도 아래 카드(공고 안내, 고른 지역, 앱 설치, 의견 요청, 단지 요약)가 함께 쓰는 자리. 지도 맨 아래 17px에 있는 네이버 로고를 가리지 않는다. */
+    --explorer-bottom-card-gap: 20px;
     --explorer-map-control-size: 48px;
     --explorer-map-control-gap: 8px;
     grid-template-columns: minmax(0, 1fr);
