@@ -108,6 +108,34 @@ PDF 추출(`POST /api/admin/announcements/{id}/pdf-extractions`, 공고 첨부�
 
 조건부 자동 되돌리기, 전체 보호 해제와 원천값 채택 API는 아직 없다.
 
+## 매입임대 공고의 주택목록
+
+집마다 면적과 금액이 다른 매입임대 공고는 공고에 첨부된 주택목록 엑셀의 집을 저장한다. 공급유형이 `PURCHASED_RENTAL`인 공고에만 저장하고, 저장은 관리자가 확인한 뒤에만 일어난다.
+
+| 요청 | 하는 일 |
+|---|---|
+| `GET /api/admin/announcements/{id}/homes` | 저장한 집·건물·모집단위 수와 공고 `version`, 공개 여부 |
+| `GET /api/admin/announcements/{id}/homes/attachments/{attachmentId}/preview` | 수집한 `.xlsx` 첨부를 내려받아 읽는다. 저장하지 않는다 |
+| `POST /api/admin/announcements/{id}/homes/preview` | 관리자가 올린 10MB 이하 `.xlsx`(`file`)를 같은 방식으로 읽는다. 저장하지 않는다 |
+| `PUT /api/admin/announcements/{id}/homes` | 미리보기의 `list`와 건물마다 정한 단지로 저장한다. `publish`가 `true`면 공고도 공개한다 |
+| `DELETE /api/admin/announcements/{id}/homes?version=` | 집만 지운다. 공급표와 단지 연결은 남는다 |
+
+열은 제목의 이름으로 찾는다. `주소`나 `호` 열이 없거나, 주소를 읽지 못하거나, 호가 비었거나, 같은 집이 두 번 있으면 줄 번호와 까닭을 담아 400으로 거절한다. 집이 조용히 빠진 목록을 저장하지 않기 위해서다. 면적과 금액이 숫자가 아니면(`임대조건 산정중`) 그 값만 비우고 받는다.
+
+미리보기는 읽은 목록과 함께 확인할 값을 준다.
+
+- `buildings`는 `list.buildings`와 같은 순서다. `registered`는 같은 도로명주소에 이미 등록된 단지이고, `pnu`와 `totalHouseholdCount`는 마이홈 매입임대 원천의 같은 주소에서 찾은 필지와 임대 세대수다. 한 주소에 필지가 둘 이상이면 비운다.
+- `groups`는 `list.groups`와 같은 순서다. `homeCount`는 목록의 집 수, `agencyHomeCount`는 LH 공급정보 API의 공급호수다. 이름은 띄어쓰기를 무시하고 맞춘다. 두 수가 같을 때만 `reserveCount`에 LH가 준 예비입주자 모집인원을 채운다.
+- LH 공급정보를 받지 못하면 기관 값만 비운다. 목록은 그대로 저장할 수 있다.
+
+저장 규칙은 다음과 같다.
+
+- `buildings`는 건물 순서대로 등록된 단지(`housingComplexId`)나 새 건물(`name`, `address`)이다. 같은 도로명주소와 공급유형의 단지가 이미 있는데 새 건물로 보내면 409로 거절한다.
+- `reserveCounts`는 주택군 순서의 예비입주자 모집인원이고 모르면 `null`이다. 한 주택군의 모든 공급대상이 함께 쓰는 수로 저장한다. 집 수는 모집수가 아니므로 당첨 모집수는 비운다.
+- 공급표를 목록으로 새로 만든다. 주택군이 있으면 주택군마다, 없으면 집마다 모집단위 하나이고 공급대상은 금액 열의 이름이다. 새 목록에 없는 공고 단지는 지운다.
+- 집이 있는 동안 공급표 저장은 그 주택형·공급대상을 지우거나 단지 주택타입·임대조건을 붙이는 변경을 거절하고, 단지 연결 변경은 409로 거절한다. 바꾸려면 주택목록을 다시 저장하거나 지운다.
+- 저장과 삭제는 바꾸기 전후의 집을 수정 이력(`REPLACE_HOMES`, `CLEAR_HOMES`)에 남긴다.
+
 ## 공고 전체 JSON 선택 갱신
 
 - GET `/api/admin/announcements/{id}/json-corrections`: 공고 상세·공급 작업실·일반 일정과 전체 `snapshotToken`을 반환한다.
