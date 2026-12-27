@@ -40,7 +40,7 @@ export function FeedbackPrompt() {
       window.removeEventListener(DISMISS_EVENT, dismiss)
     }
   }, [used])
-  return visible && !reading ? <aside className={styles.prompt} aria-label="의견 요청">
+  return visible && !reading ? <aside className={styles.prompt} data-map-bottom-card aria-label="의견 요청">
     <button type="button" className={styles.close} aria-label="의견 요청 닫기" onClick={dismissFeedbackPrompt}><Icon name="close" size={20} /></button>
     <p>복덕방, 써 보니 어떠셨나요?</p>
     <FeedbackLink onClick={dismissFeedbackPrompt}>의견을 들려주세요 <Icon name="right" size={18} /></FeedbackLink>

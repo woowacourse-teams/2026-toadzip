@@ -1,6 +1,6 @@
 .head {
   flex: 0 0 auto;
-  padding: 14px 20px 14px 24px;
+  padding: 14px 24px;
   border-bottom: 1px solid var(--ds-color-divider);
 }
 
@@ -33,8 +33,14 @@
   gap: 4px 10px;
 }
 
+/* 그림은 본문 끝선에 맞추고 누르는 자리만 밖으로 넓힌다. */
 .back {
   margin: -8px -4px -8px -10px;
+}
+
+.close {
+  flex: 0 0 auto;
+  margin: -8px -10px -8px 0;
 }
 
 .autosave {
@@ -49,42 +55,193 @@
   color: var(--ds-color-text);
 }
 
+/* 본문과 버튼 줄은 창의 세로 배치를 그대로 따른다. */
+.form {
+  display: contents;
+}
+
+/* 아래에 내용이 더 있으면 끝선에 옅은 그늘을 보인다. 끝까지 내리면 함께 움직이는 바탕색이 그늘을 덮는다. */
 .body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 22px 24px 32px;
+  --side: 24px;
+  padding: 22px var(--side) 32px;
+  /* 아래 끝에 붙는 버튼과, 칸 바로 아래에서 값을 읽어 주는 줄까지 보이게 한다. */
+  scroll-padding-bottom: 130px;
+  background:
+    linear-gradient(transparent, var(--ds-color-surface) 60%) bottom / 100% 32px no-repeat local,
+    linear-gradient(transparent, rgb(0 0 0 / 10%)) bottom / 100% 12px no-repeat scroll;
   scrollbar-width: thin;
 }
 
-.partialBody {
-  padding-top: 2px;
-}
-
-.intro h3 {
+/* 자리가 모자라면 답이 아니라 항목 이름을 줄인다. */
+.answered {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin: 0;
-  font-size: var(--ds-text-heading);
-  font-weight: var(--ds-weight-strong);
-  letter-spacing: -0.03em;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  white-space: nowrap;
 }
 
-.intro p {
-  margin: 4px 0 0;
+.answered:not(:empty) {
+  margin-bottom: 10px;
+}
+
+.answered span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.answered b,
+.answered svg {
+  flex: 0 0 auto;
+  color: var(--ds-color-text);
+  font-weight: 600;
+}
+
+/* 작은 휴대폰에서 자판이 뜨면 질문과 칸이 먼저 보이게 접는다. */
+@container (max-height: 340px) {
+  .answered { display: none; }
+}
+
+.brought {
+  margin: 28px 0 20px;
+  padding: 10px 12px;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface-subtle);
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-body);
+  word-break: keep-all;
+}
+
+/* 넘기기 버튼 하나만 채우고 그 아래에 글자로 '나중에'를 둔다. 답 바로 아래에 두되, 휴대폰 자판이 올라와 자리가 모자라면 보이는 자리의 아래 끝에 붙인다. */
+.actions {
+  position: sticky;
+  /* 본문 아래 여백까지 내려 붙인다. */
+  bottom: -32px;
+  display: flex;
+  flex-direction: column;
+  margin: 0 calc(-1 * var(--side));
+  padding: 12px var(--side) 4px;
+  background: linear-gradient(transparent, var(--ds-color-surface) 12px);
+}
+
+.later {
+  min-height: 44px;
+  margin: 0 auto;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ds-color-label);
+  font: inherit;
+  font-size: var(--ds-text-body);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.guest {
+  margin: 20px 0 0;
   color: var(--ds-color-label);
   font-size: var(--ds-text-body);
+  line-height: 1.6;
+  word-break: keep-all;
 }
 
-.divider {
-  margin: 36px 0 0;
+.guest button {
+  min-height: 44px;
+  margin: -12px 0;
+  padding: 0;
   border: 0;
-  border-top: 1px solid var(--ds-color-divider);
+  border-radius: 4px;
+  background: none;
+  color: var(--ds-color-text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.laterToggle {
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--ds-color-border-base);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  font: inherit;
+  font-size: var(--ds-text-body);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.laterToggle svg {
+  margin-right: 4px;
+}
+
+.laterToggle[aria-pressed='true'] {
+  border-color: var(--ds-color-text);
+  background: var(--ds-color-selected);
+  box-shadow: inset 0 0 0 1px var(--ds-color-text);
+}
+
+.later:focus-visible,
+.laterToggle:focus-visible,
+.guest button:focus-visible {
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: 2px;
+}
+
+.doneTitle {
+  margin: 0 0 4px;
+  font-size: var(--ds-text-heading);
+  font-weight: var(--ds-weight-strong);
+  letter-spacing: -0.02em;
+  outline: none;
+}
+
+.doneNote {
+  margin: 0 0 8px;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-body);
+  word-break: keep-all;
+}
+
+.laterGroup {
+  margin-top: 28px;
+}
+
+.laterGroup h4 {
+  margin: 0;
+  font-size: var(--ds-text-section);
+}
+
+.privacy {
+  display: flex;
+  gap: 6px;
+  margin: 16px 0 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.privacy svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
 }
 
 .foot {
   display: flex;
   flex: 0 0 auto;
   gap: 8px;
-  padding: 12px 20px;
+  padding: 12px 24px;
   border-top: 1px solid var(--ds-color-divider);
   background: var(--ds-color-surface);
 }
@@ -99,10 +256,6 @@
   width: 100%;
 }
 
-.cancel {
-  flex: 0 0 32%;
-}
-
 .footNote {
   margin: 0 0 8px;
   color: var(--ds-color-label);
@@ -113,11 +266,17 @@
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
   .head {
-    padding: 20px 12px 12px 20px;
+    padding: 20px 20px 12px;
+  }
+
+  /* 홈 화면에 추가한 앱에서는 상태 표시줄이 창 위에 겹친다. */
+  .fullHead {
+    padding-top: max(20px, calc(8px + env(safe-area-inset-top)));
   }
 
   .body {
-    padding: 20px 20px 32px;
+    --side: 20px;
+    padding-top: 20px;
   }
 
   .foot {

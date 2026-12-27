@@ -54,6 +54,13 @@
   }
 }
 
+/* 아직 누를 때가 아닌 버튼. disabled와 달리 누르면 호출자가 무엇이 빠졌는지 알린다. */
+.root[aria-disabled='true']:not(.secondary) {
+  background: var(--ds-color-selected);
+  color: var(--ds-color-status-neutral);
+  cursor: default;
+}
+
 .root:focus-visible {
   outline: 2px solid var(--ds-color-action);
   outline-offset: 2px;

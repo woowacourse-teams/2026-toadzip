@@ -98,5 +98,5 @@ it('앱 설치 안내가 떠 있는 동안에는 겹쳐 뜨지 않는다', async
   const { readFileSync } = await import('node:fs')
   const { resolve } = await import('node:path')
   const css = readFileSync(resolve(process.cwd(), 'src/feedback/FeedbackPrompt.module.css'), 'utf8')
-  expect(css).toMatch(/:global\(body:has\(\[data-install-card\]:not\(\[hidden\]\)\)\) \.prompt\s*\{[^}]*display:\s*none;/)
+  expect(css).toMatch(/:global\(body:has\(\[data-install-card\]\)\) \.prompt\s*\{[^}]*display:\s*none;/)
 })

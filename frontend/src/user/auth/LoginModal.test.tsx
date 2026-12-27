@@ -3,6 +3,8 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { privacyApi, type ConsentContext, type Notice } from '../../privacy/api'
 import { consentStore } from '../../privacy/consentStore'
+import { emptyDraft, setAnswer } from '../conditions/conditionDraft'
+import { saveLoginHandoff } from '../conditions/conditionStorage'
 import { LoginModal } from './LoginModal'
 
 const policy: Notice = {
@@ -48,6 +50,13 @@ it('정책 조회 중에도 기존 로그인 URL과 정책 링크를 바로 제�
   expectLegacyLoginLinks()
   expect(screen.getByRole('dialog', { name: '로그인' })).toHaveAccessibleDescription(/관심있는 공고를 저장하고\s*새 소식을 받아보세요\./)
   expect(screen.getByRole('link', { name: '카카오톡으로 로그인' })).toHaveFocus()
+})
+
+it('내 조건을 입력하고 로그인하러 왔으면 그 조건으로 비교한다고 알린다', () => {
+  vi.spyOn(privacyApi, 'notices').mockReturnValue(new Promise(() => {}))
+  saveLoginHandoff({ draft: setAnswer(emptyDraft(), 'BIRTH_DATE', '1996-03-02'), origin: 'detail', announcementId: '1' })
+  renderLogin()
+  expect(screen.getByRole('dialog', { name: '로그인' })).toHaveAccessibleDescription(/로그인하면 입력한 조건으로\s*바로 비교해 드려요\./)
 })
 
 it('정책 조회 실패는 로그인과 분리해 안내하고 재조회한 버전의 링크를 표시한다', async () => {

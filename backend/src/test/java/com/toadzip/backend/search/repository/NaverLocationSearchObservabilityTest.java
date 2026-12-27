@@ -8,7 +8,6 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.toadzip.backend.global.config.RestClientConfiguration;
-import com.toadzip.backend.search.domain.LocationSearchType;
 import com.toadzip.backend.search.exception.LocationSearchUnavailableException;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.observation.DefaultMeterObservationHandler;
@@ -37,35 +36,15 @@ class NaverLocationSearchObservabilityTest {
     @Test
     void 주입한_Builder의_관측_설정을_유지하며_검색어를_메트릭_라벨에_넣지_않는다() {
         RestClient.Builder builder = observedBuilder().requestInterceptor((request, body, execution) ->
-                jsonResponse("{\"total\":0,\"items\":[]}"));
+                jsonResponse("{\"status\":\"OK\",\"meta\":{\"totalCount\":0},\"addresses\":[]}"));
         NaverLocationSearchRepository repository = repository(builder);
 
-        repository.search("private-search-term", LocationSearchType.SUBWAY_STATION, 0, 5);
+        repository.searchRegions("private-search-term", 0, 5);
 
-        Timer timer = meters.get("http.client.requests").tag("client.name", "openapi.naver.com")
+        Timer timer = meters.get("http.client.requests").tag("client.name", "maps.apigw.ntruss.com")
                 .tag("status", "200").timer();
         assertThat(timer.count()).isEqualTo(1);
-        assertThat(timer.getId().getTags().toString()).doesNotContain("private-search-term", "search-secret");
-    }
-
-    @Test
-    void 두_기관_클라이언트가_Builder를_공유해도_각_호스트의_호출을_구분한다() {
-        RestClient.Builder builder = observedBuilder().requestInterceptor((request, body, execution) -> {
-            String response = "{\"total\":0,\"items\":[]}";
-            if (request.getURI().getHost().equals("maps.apigw.ntruss.com")) {
-                response = "{\"status\":\"OK\",\"meta\":{\"totalCount\":0},\"addresses\":[]}";
-            }
-            return jsonResponse(response);
-        });
-        NaverLocationSearchRepository repository = repository(builder);
-
-        repository.search("private-search-term", LocationSearchType.SUBWAY_STATION, 0, 5);
-        repository.search("private-region-term", LocationSearchType.REGION, 0, 5);
-
-        assertThat(meters.get("http.client.requests").tag("client.name", "openapi.naver.com").timer().count())
-                .isEqualTo(1);
-        assertThat(meters.get("http.client.requests").tag("client.name", "maps.apigw.ntruss.com").timer().count())
-                .isEqualTo(1);
+        assertThat(timer.getId().getTags().toString()).doesNotContain("private-search-term", "maps-secret");
     }
 
     @Test
@@ -78,13 +57,13 @@ class NaverLocationSearchObservabilityTest {
                             HttpStatus.SERVICE_UNAVAILABLE));
 
             assertThatThrownBy(() -> repository(builder)
-                    .search("private-search-term", LocationSearchType.SUBWAY_STATION, 0, 5))
+                    .searchRegions("private-search-term", 0, 5))
                     .isInstanceOf(LocationSearchUnavailableException.class);
 
             assertThat(logs.list).singleElement().satisfies(event -> assertThat(event.getFormattedMessage())
-                    .contains("event=external_api.request.failed", "provider=naver", "operation=SUBWAY_STATION",
+                    .contains("event=external_api.request.failed", "provider=naver", "operation=REGION",
                             "failure=upstream_http", "upstreamStatus=503", "durationMs=")
-                    .doesNotContain("private-upstream-body", "private-search-term", "search-secret"));
+                    .doesNotContain("private-upstream-body", "private-search-term", "maps-secret"));
             assertThat(meters.get("http.client.requests").tag("status", "503").timer().count()).isEqualTo(1);
         } finally {
             logger.detachAppender(logs);
@@ -102,7 +81,7 @@ class NaverLocationSearchObservabilityTest {
             });
 
             assertThatThrownBy(() -> repository(builder)
-                    .search("private-search-term", LocationSearchType.SUBWAY_STATION, 0, 5))
+                    .searchRegions("private-search-term", 0, 5))
                     .isInstanceOf(LocationSearchUnavailableException.class);
             assertThat(logs.list).singleElement().satisfies(event -> assertThat(event.getFormattedMessage())
                     .contains("failure=timeout", "upstreamStatus=none")
@@ -128,7 +107,7 @@ class NaverLocationSearchObservabilityTest {
 
     private NaverLocationSearchRepository repository(RestClient.Builder builder) {
         return new NaverLocationSearchRepository(builder,
-                new NaverSearchProperties("search-id", "search-secret", "maps-id", "maps-secret"));
+                new NaverSearchProperties("maps-id", "maps-secret"));
     }
 
     private ListAppender<ILoggingEvent> attach(Logger logger) {

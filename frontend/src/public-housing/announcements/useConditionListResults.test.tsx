@@ -17,7 +17,7 @@ function value(load: ConditionsRepository['loadListResults'], extra: Partial<Con
 }
 
 const result = (announcementId: string, eligibleInRegion: boolean): ListConditionResult => ({
-  announcementId, availability: 'AVAILABLE', freshness: 'CURRENT', missingInputs: [], eligibleInRegion, best: { label: '청년', status: eligibleInRegion ? 'ELIGIBLE' : 'UNDETERMINED' },
+  announcementId, availability: 'AVAILABLE', freshness: 'CURRENT', hasUnconfirmedTypes: false, missingInputs: [], eligibleInRegion, best: { label: '청년', status: eligibleInRegion ? 'ELIGIBLE' : 'UNDETERMINED' },
 })
 
 describe('useConditionListResults', () => {

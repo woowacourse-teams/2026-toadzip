@@ -42,8 +42,28 @@ export function removeManualCheck(content: Content, scopeId: string, checkId: st
   return withScopeChecks(content, scopeId, scopeChecks(content, scopeId).filter(check => check.id !== checkId || !isManualCheck(check)))
 }
 
-const leaf = (operator: string, field: string, values: Partial<Rule>): Rule =>
+const leaf = (operator: string, field: string | null, values: Partial<Rule>): Rule =>
   ({ operator, field, expected: null, minimum: null, maximum: null, regions: [], incomeLimit: null, children: [], ...values })
+
+/** 다른 조건과 묶인 '미혼' 비교 하나. 새로 고를 수는 없고, 이미 있으면 그대로 보인다. */
+export const UNMARRIED_ONLY = 'UNMARRIED_ONLY'
+
+/** 고를 수 있는 가족 형태. 공고의 미혼은 '혼인 중이 아닐 것'이라, 회원이 '한부모'로 입력하는 자녀를 혼자 키우는 사람도 함께 받는다. */
+export const FAMILY_CHOICES: Record<string, string> = { UNMARRIED: '미혼 또는 한부모', SINGLE_PARENT: '한부모', COUPLE_OR_ENGAGED: '부부·예비부부' }
+
+const family = (expected: string): Rule => leaf('EQUALS', 'FAMILY_TYPE', { expected })
+
+export function familyRule(choice: string): Rule {
+  return choice === 'UNMARRIED' ? { ...leaf('ANY', null, {}), children: [family('UNMARRIED'), family('SINGLE_PARENT')] } : family(choice)
+}
+
+/** 조건이 가족 형태 하나를 고르는 모양이면 그 선택, 아니면 null이다. '미혼 또는 한부모' 묶음은 두 칸이 아니라 선택 하나로 본다. */
+export function familyChoice(rule: Rule): string | null {
+  const types = (rule.operator === 'ANY' ? rule.children : [rule])
+    .map(item => item.operator === 'EQUALS' && item.field === 'FAMILY_TYPE' ? item.expected : null)
+  if (rule.operator === 'ANY') return types.length === 2 && types.includes('UNMARRIED') && types.includes('SINGLE_PARENT') ? 'UNMARRIED' : null
+  return types[0] === 'UNMARRIED' ? UNMARRIED_ONLY : types[0]
+}
 
 /**
  * 더할 수 있는 조건. 사용자가 늘 입력하는 항목만 둔다(자녀·혼인처럼 일부 사용자만 입력하는 항목은 서버가 대체 안내를 요구한다).
@@ -60,7 +80,7 @@ export const CHECK_PRESETS: { key: string; name: string; rule: Rule }[] = [
   { key: 'applicant-assets', name: '본인 자산 상한', rule: leaf('MONEY_CEILING', 'APPLICANT_ASSETS', { maximum: Number.NaN }) },
   { key: 'family-car', name: '가족 차량가액 상한', rule: leaf('MONEY_CEILING', 'FAMILY_CAR_VALUE', { maximum: Number.NaN }) },
   { key: 'applicant-car', name: '본인 차량가액 상한', rule: leaf('MONEY_CEILING', 'APPLICANT_CAR_VALUE', { maximum: Number.NaN }) },
-  { key: 'family-type', name: '가족 형태', rule: leaf('EQUALS', 'FAMILY_TYPE', { expected: 'UNMARRIED' }) },
+  { key: 'family-type', name: '가족 형태', rule: familyRule('UNMARRIED') },
   { key: 'student', name: '대학생', rule: leaf('EQUALS', 'IS_UNIVERSITY_STUDENT', { expected: 'true' }) },
   { key: 'job-seeker', name: '취업준비생', rule: leaf('EQUALS', 'IS_JOB_SEEKER', { expected: 'true' }) },
 ]

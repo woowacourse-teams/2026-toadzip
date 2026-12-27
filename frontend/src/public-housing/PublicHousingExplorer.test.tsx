@@ -265,6 +265,17 @@ afterEach(() => {
   localStorage.clear()
 })
 
+/** 공고 201의 유형은 나이가 맞지 않고, 목록에서는 found에 따라 맞는 공고인 회원 */
+const mismatchedMember = (found: boolean) => ({
+  mode: 'member', hasProfile: true, memberDraft: null, revision: 1, lastSave: null, stored: null,
+  repository: {
+    loadListResults: async () => new Map([['201', { announcementId: '201', availability: 'AVAILABLE', freshness: 'CURRENT', missingInputs: [], eligibleInRegion: found, best: null }]]),
+    loadComparison: async () => ({ announcementId: '201', availability: 'AVAILABLE', referenceDate: '2026-08-01', freshness: 'CURRENT', status: 'INELIGIBLE', profileVersion: 1, evaluatedProfileVersion: 1, eligibleOptionIdsInRegion: [], scopeNote: null,
+      types: [{ key: 'senior', label: '고령자', status: 'INELIGIBLE', units: '', guidances: [], checks: [{ id: 'age', label: '나이', status: 'NOT_SATISFIED', mine: '만 30세', criterion: '만 65세 이상', basis: null, evidence: null, fields: ['BIRTH_DATE'], missingReason: null }] }] }),
+  },
+  openInput: vi.fn(), restartInput: vi.fn(), openNudge: vi.fn(), clearProfile: vi.fn(), notify: vi.fn(),
+} as unknown as ConditionsContextValue)
+
 describe('PublicHousingExplorer', () => {
   describe('현재 위치 지도', () => {
     const originalGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation')
@@ -2958,7 +2969,13 @@ describe('PublicHousingExplorer', () => {
     const original = HTMLElement.prototype.getBoundingClientRect
     let mapHeight = 780
     let summaryTop = 500
+    let landscape = false
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (landscape) {
+        if (this.classList.contains('map-surface')) return new DOMRect(0, 0, 667, 318)
+        if (this.hasAttribute('data-complex-summary')) return new DOMRect(12, 81, 480, 226)
+        if (this.getAttribute('role') === 'toolbar') return new DOMRect(10, 60, 647, 47)
+      }
       if (this.classList.contains('map-surface')) return new DOMRect(0, 0, 390, mapHeight)
       if (this.hasAttribute('data-complex-summary')) return new DOMRect(0, summaryTop, 390, 280)
       if (this.classList.contains('housing-search-overlay')) return new DOMRect(10, 12, 370, 58)
@@ -2994,6 +3011,10 @@ describe('PublicHousingExplorer', () => {
       summaryTop = 300
       fireEvent(window, new Event('resize'))
       await waitFor(() => expect(JSON.parse(screen.getByTestId('map-camera-offset').textContent ?? '{}')).toEqual({ x: 0, y: -12.5 }))
+      // 가로로 눕혀 요약 위에 자리가 없으면 요약(오른쪽 끝 492) 옆에 남은 지도 가운데로 옮긴다.
+      landscape = true
+      fireEvent(window, new Event('resize'))
+      await waitFor(() => expect(JSON.parse(screen.getByTestId('map-camera-offset').textContent ?? '{}')).toEqual({ x: 242, y: 77 }))
       fireEvent.click(screen.getByRole('button', { name: '단지 요약 닫기' }))
       expect(screen.getByRole('region', { name: '최근 본 단지' })).toBeVisible()
       await waitFor(() => expect(opener).toHaveFocus())
@@ -3200,6 +3221,26 @@ describe('PublicHousingExplorer', () => {
       announcements.resolve(announcementPage())
       expect(await screen.findByText('내 조건에 맞는 공고가 없어요')).toBeVisible()
     } finally { observer.disconnect(); vi.unstubAllGlobals() }
+  })
+
+  it.each([[true, false], [true, true], [false, true]])('맞는 유형이 없는 공고에서 다른 공고를 찾으면 맞는 공고만 보이고, 없으면 모두 보인다 (맞는 공고 %s, 모바일 %s)', async (found, mobile) => {
+    if (mobile) vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 767px)' || query === '(max-width: 1023px)' }))
+    const conditions = mismatchedMember(found)
+    const repository = createRepository()
+    try {
+      render(<ConditionsContext value={conditions}><MemoryRouter initialEntries={['/?announcementId=201']}>
+        <PublicHousingExplorer mapRepository={repository} regionRepository={createRegionRepository()} repository={separateUnplacedLookup(repository)} />
+      </MemoryRouter></ConditionsContext>)
+      fireEvent.click(await screen.findByRole('button', { name: '나에게 맞는 다른 공고 찾기' }))
+      const list = await screen.findByRole('region', { name: '공고 목록' })
+      expect(await within(list).findByText(found ? '모두 내 조건에 맞는 공고예요' : '내 조건에 맞는 공고가 없어요')).toBeVisible()
+      expect(await within(list).findByRole('button', { name: /공고 상세 보기$/ })).toBeVisible()
+      await waitFor(() => expect(screen.queryByRole('region', { name: /공고 상세 내용$/ })).not.toBeInTheDocument())
+      if (!mobile) return
+      // 지도에 멈추지 않고 보던 공고로 한 번에 돌아간다.
+      window.history.back()
+      expect(await screen.findByRole('region', { name: /공고 상세 내용$/ })).toBeVisible()
+    } finally { vi.unstubAllGlobals() }
   })
 
   it('모바일 최근 본 요약은 조회 오류에도 닫기와 재시도를 제공한다', async () => {
@@ -4986,6 +5027,20 @@ describe('상세 고유 주소', () => {
     expect(screen.getByTestId('address-search')).not.toHaveTextContent('announcementTab')
   })
 
+  it('접수마감 공고에서 다른 공고를 찾아도 접수중 목록에서 맞는 공고만 보인다', async () => {
+    const repository = createRepository()
+    repository.findAnnouncementDetail.mockResolvedValue({ ...announcementDetail(), listPhase: 'CLOSED' })
+    const explorer = <PublicHousingExplorer repository={repository} mapRepository={repository} regionRepository={createRegionRepository()} />
+    render(<ConditionsContext value={mismatchedMember(true)}><MemoryRouter initialEntries={['/announcements/201']}><Routes>
+      <Route path="/explore" element={explorer} /><Route path="/announcements/:announcementId" element={explorer} />
+    </Routes><AddressProbe /></MemoryRouter></ConditionsContext>)
+    await waitFor(() => expect(screen.getByTestId('address-search')).toHaveTextContent('announcementTab=closed'))
+    const list = screen.getByRole('region', { name: '공고 목록' })
+    await within(list).findByRole('button', { name: /공고 상세 보기$/ })
+    fireEvent.click(await screen.findByRole('button', { name: '나에게 맞는 다른 공고 찾기' }))
+    expect(await within(list).findByText('모두 내 조건에 맞는 공고예요')).toBeVisible()
+  })
+
   it('데스크톱에서 접수마감 공고 주소로 들어오면 접수마감 탭을 펼치고 주소에 탭을 남긴다', async () => {
     const repository = renderAddressExplorer('/announcements/201', (target) => {
       target.findAnnouncementDetail.mockResolvedValue({ ...announcementDetail(), listPhase: 'CLOSED' })
@@ -5002,7 +5057,8 @@ describe('상세 고유 주소', () => {
   it.each(['RECRUITING', 'CLOSED'] as const)('데스크톱에서 %s 공고 주소로 들어오면 목록과 상세가 한 번에 나온다', async (listPhase) => {
     const listWhenDetailAppears: (string | null)[] = []
     const observer = new MutationObserver(() => {
-      if (document.querySelector('.housing-detail-layer')) listWhenDetailAppears.push(document.querySelector('#housing-list-page')!.getAttribute('aria-hidden'))
+      // 응답이 늦으면 불러오는 중이라는 안내가 먼저 나온다. 상세 내용이 나온 순간만 본다.
+      if (document.querySelector('.housing-detail-layer')?.textContent?.includes('공고 핵심 정보')) listWhenDetailAppears.push(document.querySelector('#housing-list-page')!.getAttribute('aria-hidden'))
     })
     observer.observe(document.body, { childList: true, subtree: true })
     try {
