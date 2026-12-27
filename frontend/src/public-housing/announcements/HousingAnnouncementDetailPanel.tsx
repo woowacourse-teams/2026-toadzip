@@ -248,6 +248,7 @@ export function HousingAnnouncementDetailPanel({
           rentalTypeLabel={detail.rentalTypeLabel}
           waitlistOnly={detail.waitlistOnly === true}
           supplyConfirmed={detail.supplyConfirmed !== false}
+          sourceUrl={detail.documentLinkUrl}
           linkedComplexCount={detail.supplyComplexCount}
           target={target}
           onTargetChange={setTarget}

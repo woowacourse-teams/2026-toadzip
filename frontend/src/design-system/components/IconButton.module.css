@@ -26,7 +26,7 @@
 
 /* 휴대폰에서는 누른 뒤 손을 떼도 hover가 남아 눌린 것처럼 보인다. */
 @media (hover: hover) {
-  .root:hover:not(:disabled) {
+  .root:hover:not(:disabled, [aria-disabled='true']) {
     background: var(--ds-color-control-hover);
   }
 }
@@ -36,7 +36,12 @@
   outline-offset: 2px;
 }
 
-.root:disabled {
+.root:active:not(:disabled, [aria-disabled='true']) {
+  background: var(--ds-color-selected);
+}
+
+.root:disabled,
+.root[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }

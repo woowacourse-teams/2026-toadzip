@@ -15,6 +15,8 @@ import { Button } from '../../design-system/components/Button'
 import { NotificationInterestButton } from '../../notifications/interest/NotificationInterest'
 import { StreetViewEntry } from '../../street-view/StreetViewEntry'
 import type { StreetViewController } from '../../street-view/useStreetView'
+import { FloorPlanButton } from '../floor-plans/FloorPlanButton'
+import { useFloorPlans, type HousingTypeFloorPlans } from '../floor-plans/useFloorPlans'
 import type { ComplexBasicRentalCondition, ComplexCurrentHomes } from '../../housing/publicHousing'
 import { readableAnnouncementTitle } from '../../housing/announcementTitle'
 import { formatHousingArea } from '../../housing/housingArea'
@@ -174,7 +176,7 @@ export function HousingComplexDetailPanel({
           ))}
         </section>}
         <RecruitedHomes detail={detail} chosenTarget={chosenTarget} />
-        <HousingAmounts housingTypes={detail.housingTypes} rentalTypeLabel={detail.rentalTypeLabel} pastOnly={showsPastAmounts(detail)}
+        <HousingAmounts complexId={detail.complexId} complexName={detail.name} housingTypes={detail.housingTypes} rentalTypeLabel={detail.rentalTypeLabel} pastOnly={showsPastAmounts(detail)}
           recruitsHomes={(detail.currentHomes ?? []).length > 0} />
         <ComplexFacts detail={detail} />
         {onShowMap && address && <ActionRow description={shortRegionName(address)} onClick={onShowMap}>지도에서 위치 보기</ActionRow>}
@@ -241,7 +243,9 @@ function RecruitedHomes({ detail, chosenTarget }: { detail: HousingComplexDetail
 /** 지난 금액이 많으면 이만큼만 먼저 보인다. 이번 모집과 단지 정보가 멀어지지 않게 한다. */
 const PAST_ROWS = 5
 
-function HousingAmounts({ housingTypes, rentalTypeLabel, pastOnly, recruitsHomes }: {
+function HousingAmounts({ complexId, complexName, housingTypes, rentalTypeLabel, pastOnly, recruitsHomes }: {
+  complexId: string
+  complexName: string
   housingTypes: readonly HousingComplexDetailHousingType[]
   rentalTypeLabel: string | null
   /** 모집 중이지만 이번 공고의 금액이 하나도 없는지 */
@@ -264,22 +268,29 @@ function HousingAmounts({ housingTypes, rentalTypeLabel, pastOnly, recruitsHomes
   const lowestOnly = housingTypes.some(variesByTarget)
   const explainable = housingTypes.filter(hasMoreToTell)
   const source = basicConditionSource(housingTypes)
-  if (housingTypes.length === 0) return null
+  const rows = recruitingSome ? recruiting : housingTypes
+  const [rechecked, setRechecked] = useState(false)
+  const floorPlans = useFloorPlans({ complexId, complexName, housingTypes: separatesPast ? [...recruiting, ...others] : housingTypes })
+  if (housingTypes.length === 0) return floorPlans.open
+    ? <div><ActionRow onClick={floorPlans.open}>평면도 보기</ActionRow>{floorPlans.viewer}</div> : null
   return (
     <section className={tableStyles.section}>
-      <h3>주택형</h3>
+      <div className={tableStyles.heading}>
+        <h3>주택형</h3>
+        {floorPlans.open && <FloorPlanButton placement="heading" autoFocus={rechecked} onOpen={floorPlans.open} />}
+      </div>
       <table className={tableStyles.table}>
         <caption className={tableStyles.visuallyHidden}>주택형별 금액</caption>
         <thead><tr><th scope="col">전용면적</th>{known && <th scope="col">보증금</th>}{showsRent && <th scope="col">월세</th>}</tr></thead>
         {(!separatesPast || recruitingSome) && <tbody className={styles.rows}>
-          {(recruitingSome ? recruiting : housingTypes).map((type) => <AmountRow key={type.housingTypeId} type={type} known={known} showsRent={showsRent} />)}
+          {rows.map((type) => <AmountRow key={type.housingTypeId} type={type} known={known} showsRent={showsRent} floorPlans={floorPlans.ofType(type.housingTypeId)} />)}
         </tbody>}
         {others.length > 0 && <tbody className={styles.rows} data-past>
           <tr><th scope="rowgroup" colSpan={1 + Number(known) + Number(showsRent)} className={styles.past}>
             <strong>지난 금액</strong>
             <span>{recruitingSome ? '이번 공고에 금액이 따로 없는 주택형이에요.' : recruitsHomes ? '이번에 모집하는 집의 금액이 아니에요.' : '이번 공고 금액이 아니에요. 공고문에서 확인해 주세요.'}{sharesArea && ' 면적이 같은 집은 공고가 타입을 나눠 적지 않았을 수 있어요.'}</span>
           </th></tr>
-          {shownPast.map((type) => <AmountRow key={type.housingTypeId} type={type} known={known} showsRent={showsRent} />)}
+          {shownPast.map((type) => <AmountRow key={type.housingTypeId} type={type} known={known} showsRent={showsRent} floorPlans={floorPlans.ofType(type.housingTypeId)} />)}
           {shownPast.length < others.length && <tr><td colSpan={1 + Number(known) + Number(showsRent)} className={tableStyles.moreCell}>
             <button type="button" className={tableStyles.more} onClick={() => setShowsAllPast(true)}>
               지난 금액 {others.length - shownPast.length}개 더 보기<Icon name="down" size={16} />
@@ -297,15 +308,25 @@ function HousingAmounts({ housingTypes, rentalTypeLabel, pastOnly, recruitsHomes
       {explainable.length > 0 && <AmountDisclosure label={lowestOnly ? '대상별 금액과 주택형 정보' : '주택형 정보'} accessibleLabel={lowestOnly ? '대상별 금액과 주택형 정보' : '주택형 정보'}>
         {explainable.map((type) => <HousingTypeDetail key={type.housingTypeId} housingType={type} showsRent={showsRent} />)}
       </AmountDisclosure>}
+      {floorPlans.retry && <p className={tableStyles.note} aria-live="polite">
+        {floorPlans.retrying ? '평면도가 있는지 다시 확인하고 있어요.' : '평면도가 있는지 확인하지 못했어요.'}{' '}
+        <button type="button" className={styles.retry} onClick={() => { setRechecked(true); floorPlans.retry?.() }}>다시 확인</button>
+      </p>}
+      {floorPlans.viewer}
     </section>
   )
 }
 
-function AmountRow({ type, known, showsRent }: { type: HousingComplexDetailHousingType, known: boolean, showsRent: boolean }) {
+function AmountRow({ type, known, showsRent, floorPlans }: {
+  type: HousingComplexDetailHousingType
+  known: boolean
+  showsRent: boolean
+  floorPlans?: HousingTypeFloorPlans
+}) {
   const conditions = amountConditions(type)
   return (
     <tr className={tableStyles.row}>
-      <th scope="row"><HousingAreaLabel area={type.exclusiveArea} type={type.name || MISSING_DATA_LABEL} /></th>
+      <th scope="row"><HousingAreaLabel area={type.exclusiveArea} type={type.name || MISSING_DATA_LABEL} floorPlans={floorPlans} /></th>
       {known && <td><AmountCell kind="deposit" values={conditions.map((condition) => condition.deposit)} /></td>}
       {showsRent && <td><AmountCell kind="rent" values={conditions.map((condition) => condition.monthlyRent)} /></td>}
     </tr>
