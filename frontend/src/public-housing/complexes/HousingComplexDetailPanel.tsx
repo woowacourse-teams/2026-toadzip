@@ -7,7 +7,7 @@ import { DetailCloseButton } from '../detail/DetailPrimitives'
 import { DetailPanelHeader } from '../detail/DetailPanelHeader'
 import { AmountCell } from '../detail/AmountCell'
 import { AmountDisclosure, HousingAreaLabel, TargetAmounts } from '../detail/HousingAmountTable'
-import { typeNameWithoutArea } from '../detail/housingTypeName.ts'
+import { typeNameBesideArea } from '../detail/housingTypeName.ts'
 import { ActionRow } from '../../design-system/components/ActionRow'
 import { AnnouncementStatusBadge } from '../../design-system/components/AnnouncementStatusBadge'
 import { Button } from '../../design-system/components/Button'
@@ -18,7 +18,7 @@ import type { ComplexBasicRentalCondition } from '../../housing/publicHousing'
 import { readableAnnouncementTitle } from '../../housing/announcementTitle'
 import { formatHousingArea } from '../../housing/housingArea'
 import { agencyLabelBesideLogo } from '../../housing/agencyLabel'
-import { hasMonthlyRent, rentalTypeDescription } from '../../housing/rentalTypeLabel'
+import { hasMonthlyRent } from '../../housing/rentalTypeLabel'
 import { formatHousingMoneyReadable } from '../../housing/housingMoney'
 import { toHttpUrl } from '../../housing/httpUrl.ts'
 import { MISSING_DATA_LABEL } from '../../housing/missingData'
@@ -207,7 +207,6 @@ function HousingAmounts({ housingTypes, rentalTypeLabel, pastOnly }: {
   /** 모집 중이지만 이번 공고의 금액이 하나도 없는지 */
   pastOnly: boolean
 }) {
-  const typeDescription = rentalTypeDescription(rentalTypeLabel)
   const known = housingTypes.some((type) => amountConditions(type).some(({ deposit, monthlyRent }) => deposit !== null || monthlyRent !== null))
   const showsRent = known && hasMonthlyRent(rentalTypeLabel)
   // 이번에 모집하는 주택형을 먼저 보이고, 이번 공고의 금액이 없는 주택형은 지난 금액으로 따로 묶는다.
@@ -227,7 +226,6 @@ function HousingAmounts({ housingTypes, rentalTypeLabel, pastOnly }: {
   return (
     <section className={tableStyles.section}>
       <h3>주택형</h3>
-      {typeDescription && <p className={tableStyles.note}>{typeDescription}</p>}
       <table className={tableStyles.table}>
         <caption className={tableStyles.visuallyHidden}>주택형별 금액</caption>
         <thead><tr><th scope="col">전용면적</th>{known && <th scope="col">보증금</th>}{showsRent && <th scope="col">월세</th>}</tr></thead>
@@ -276,7 +274,7 @@ function HousingTypeDetail({ housingType, showsRent }: { housingType: HousingCom
   const area = housingType.exclusiveArea === null ? null : formatHousingArea(housingType.exclusiveArea)
   return (
     <article className={tableStyles.housingType}>
-      <h4>{area ? [area, housingType.name].filter(Boolean).join(' ') : typeNameWithoutArea(housingType.name ?? '') || MISSING_DATA_LABEL}</h4>
+      <h4>{[area, typeNameBesideArea(housingType.name ?? '', housingType.exclusiveArea)].filter(Boolean).join(' ') || MISSING_DATA_LABEL}</h4>
       <p>{housingTypeFacts(housingType).join(' · ')}</p>
       {housingType.currentSupplyConditions.length > 0 && <TargetAmounts showsRent={showsRent}
         targets={distinctConditions(housingType.currentSupplyConditions).map((condition, index) => ({

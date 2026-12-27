@@ -27,6 +27,7 @@ import { MISSING_DATA_LABEL } from '../../housing/missingData'
 import { AnnouncementCoreSection } from './AnnouncementCoreSection'
 import { AnnouncementComplexHousing } from './AnnouncementComplexHousing'
 import { isEligibilityUnread } from './supplyEligibility'
+import { useEligibilityGuide } from './useEligibilityGuide'
 import { AnnouncementReceptionSection } from './AnnouncementReceptionSection'
 import { AnnouncementScheduleSection } from './AnnouncementScheduleSection'
 import { CorrectionBadge } from './CorrectionBadge'
@@ -151,6 +152,9 @@ export function HousingAnnouncementDetailPanel({
     [detail.supplyRows],
   )
   const eligibilityUnread = isEligibilityUnread(groups)
+  const { guide, failed: guideFailed } = useEligibilityGuide(detail.announcementId)
+  // 안내를 받았으면 회원의 비교와 같은 값으로, 비교할 수 있는 공고인지 안다.
+  const notComparable = guide === undefined ? eligibilityUnread : guide === null
   const [attachmentAnnouncementId, setAttachmentAnnouncementId] = useState<string | null>(null)
   const announcementFiles = detail.attachments.filter((attachment) =>
     attachment.fileTypeLabel.includes('공고문') && hasAttachmentUrl(attachment))
@@ -214,7 +218,7 @@ export function HousingAnnouncementDetailPanel({
         aria-label={`${title} 상세 내용`}
         tabIndex={0}
       >
-        <EligibilityComparisonSection detail={detail} unread={eligibilityUnread} onOpenEvidence={openEvidence} />
+        <EligibilityComparisonSection detail={detail} unread={notComparable} onOpenEvidence={openEvidence} />
         <AnnouncementCoreSection detail={detail} groups={groups} eligibilityUnread={eligibilityUnread} />
         <ReasonNotice key={`reason:${detail.announcementId}`} detail={detail} />
         <AnnouncementScheduleSection detail={detail} complexes={groups} />
@@ -235,7 +239,9 @@ export function HousingAnnouncementDetailPanel({
           showsAll={showsAll}
           onShowAll={() => setShowsAll(true)}
           ranked={detail.schedules.some(({ name }) => name?.includes('순위'))}
-          onOpenDocument={primaryAttachment && (() => setAttachmentAnnouncementId(detail.announcementId))}
+          guide={guide} guideFailed={guideFailed}
+          onOpenDocument={primaryAttachment && ((page) => page === undefined ? setAttachmentAnnouncementId(detail.announcementId)
+            : openEvidence({ evidence: { page, location: null, fileName: null }, label: '' }))}
           onComplexHover={onComplexHover}
           onOpenComplex={onOpenComplex && ((complexId) => {
             onComplexHover?.(null)
