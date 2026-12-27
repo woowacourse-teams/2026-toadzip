@@ -3,7 +3,8 @@
 모델은 요건을 한 번씩만 쓰고 신청 경로가 id로 가리키는 간결한 형식으로 답한다(출력 토큰이 추출 시간을 좌우한다).
 이 모듈이 그것을 모든 경로의 공통 요건(common)과 경로별 요건(targets)으로 펼친다. 요건의 text는 원문 표기(asWritten)이자 근거 인용이다.
 
-근거는 원문에서 찾은 것만 붙인다. text의 낱말이 모두 신청자격 쪽 한 곳에 있어야 그 쪽과 인용이 근거로 붙는다.
+근거는 원문에서 찾은 것만 붙인다. text의 낱말이 모두 신청자격 쪽 한 곳에 있어야 그 쪽과 인용이 근거로 붙는다. 무주택 요건을
+완화한 공고의 완화 조건만 전체 쪽에서 찾는다(_Source.relaxed_no_house).
 근거가 없는 요건은 숫자를 비우고, 서버가 판정에 쓰지 않고 목록으로만 보인다.
 근거가 있는 요건도 숫자를 원문과 대조해 맞는지 확정하지 못하면 숫자를 비우고 숫자 확인 필요 경고를 남긴다. 보정을 적용하면 관리자 확인 없이
 곧바로 공개되므로, 잘못 옮긴 숫자로 판정하기보다 목록으로 보이는 쪽을 택했다. 모델이 읽은 숫자는 경고에 남는다.
@@ -19,8 +20,9 @@
 import copy
 import re
 from dataclasses import dataclass, field
+from functools import cached_property
 
-from ai_worker import checks, target_groups
+from ai_worker import checks, no_house_relaxation, target_groups
 
 KINDS = frozenset({"AGE", "NO_HOUSE", "INCOME", "ASSETS", "CAR_VALUE", "NO_CAR", "RESIDENCE", "MARRIAGE_PERIOD",
                    "FAMILY_TYPE", "UNIVERSITY_STUDENT", "JOB_SEEKER", "ANY_OF", "OTHER"})
@@ -227,6 +229,13 @@ class _Source:
         found = [match.start() for match in re.finditer(re.escape(needle), whole)] if needle else []
         waived = [next((waived for start, end, waived in rules if start <= at and at + len(needle) <= end), None) for at in found]
         return None not in waived and any(waived)
+
+    @cached_property
+    def relaxed_no_house(self) -> dict | None:
+        """무주택 요건을 완화한다고 적은 문구의 근거 {page, quote}. 없으면 None이다. 신청자격 절은 '무주택세대구성원'이라고만 쓰고 완화
+        조건은 첫 쪽 요약표에만 적는 공고가 있어(양산 행복주택) 신청자격 쪽이 아닌 쪽에서도 찾는다."""
+        found = no_house_relaxation.clearest(self.texts, self.pages)
+        return {"page": found[0], "quote": found[1]} if found else None
 
 
 @dataclass(frozen=True)
@@ -444,12 +453,27 @@ def _fold_bonus_tiers(items: list[tuple[dict, list[dict | None]]], warnings: lis
     return [item for index, item in enumerate(items) if index not in dropped]
 
 
+def _relaxed_no_house(item: dict, text: str, source: _Source) -> dict | None:
+    """무주택 요건(text)을 완화한 공고의 완화 조건 근거 {page, quote}. 완화하지 않았으면 None이다.
+    요건 문구에 완화 조건이 적혀 있으면 그 문구를 쓴다. '무주택세대구성원'만 옮긴 요건은 그대로 보이면 완화 전 조건으로 읽히므로
+    공고의 완화 문구로 바꾼다."""
+    page = source.page_with(item, text) if no_house_relaxation.statements(text) else None
+    return {"page": page, "quote": text} if page is not None else source.relaxed_no_house
+
+
 def _requirement(item: dict, source: _Source, warnings: list[str], nested: bool) -> tuple[dict, dict | None]:
     """근거 쪽이 없거나, 읽을 수 없거나 원문과 맞는지 확정하지 못한 숫자가 하나라도 있으면 그 요건의 숫자를 모두 비운다."""
     text = _limited(item.get("text"))
     kind = item.get("kind") if item.get("kind") in KINDS else "OTHER"
     if kind == "ANY_OF" and nested:
         kind = "OTHER"
+    relaxed = _relaxed_no_house(item, text, source) if kind == "NO_HOUSE" else None
+    if relaxed:
+        # 서버의 무주택 조건은 집이 한 채라도 있으면 미충족이다. 회원 정보에는 집의 지역과 가격이 없어 완화 조건은 판정하지 못하므로
+        # 판정하지 않는 목록(OTHER)으로 둔다.
+        warnings.append(f"신청자격: 무주택 요건을 완화한 공고라 무주택 요건('{_short(text)}')을 판정에 쓰지 않습니다."
+                        f" 완화 조건은 공고문 p.{relaxed['page']}의 '{_short(relaxed['quote'])}'입니다.")
+        return {"kind": "OTHER", "asWritten": relaxed["quote"]}, dict(relaxed)
     page = source.page_with(item, text)
     page_text = source.texts.get(page, "") if page is not None else ""
     label = _warning_label(text, kind)
