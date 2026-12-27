@@ -60,6 +60,8 @@ export interface HousingAnnouncementDetailSupplyRow {
   readonly complexes?: readonly AnnouncementSupplyComplex[]
   /** 이 행으로 모집하는 집. 집마다 면적과 금액이 다른 매입임대에만 있다. */
   readonly homes?: readonly AnnouncementHome[]
+  /** 집들을 묶어 신청받는 주택군인지 */
+  readonly homesGrouped?: boolean
   /** 이 줄이 집 한 채일 때 그 집 */
   readonly home?: AnnouncementHome
   readonly exclusiveArea?: number | null

@@ -465,6 +465,8 @@ export interface RawAnnouncementSupplyRow {
   readonly complexes?: readonly RawAnnouncementSupplyComplex[]
   /** 집마다 면적과 금액이 다른 공고(매입임대)에만 있다. */
   readonly homes?: readonly RawAnnouncementHome[]
+  /** homes가 있을 때만 있다. true면 집들을 묶어 신청받는 주택군, false면 집 한 채에 따로 신청한다. */
+  readonly homesGrouped?: boolean
   readonly displayHousingTypeName?: string | null
   readonly corrected?: boolean
   readonly exclusiveArea?: number | null
@@ -575,6 +577,7 @@ export interface AnnouncementSupplyRow {
   readonly complexes?: readonly AnnouncementSupplyComplex[]
   /** 이 행으로 모집하는 집. 있으면 면적과 금액은 이 집들의 값이고 행과 대상의 값은 비어 있다. */
   readonly homes?: readonly AnnouncementHome[]
+  readonly homesGrouped?: boolean
   readonly displayHousingTypeName?: string | null
   readonly corrected?: boolean
   readonly exclusiveArea?: number | null

@@ -30,7 +30,10 @@ public record SupplyRowResponse(
         List<SupplyComplexResponse> complexes,
         // 이 행으로 모집하는 집들. 집마다 면적과 금액이 다른 공고(매입임대)에만 있고, 그때 행의 면적과 금액은 비어 있다.
         @JsonInclude(JsonInclude.Include.NON_EMPTY)
-        List<HomeResponse> homes
+        List<HomeResponse> homes,
+        // true면 homes를 한데 묶어 신청받는 주택군, false면 집 한 채에 따로 신청하는 행이다. homes가 있을 때만 있다.
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        Boolean homesGrouped
 ) {
 
     public SupplyRowResponse {
@@ -46,6 +49,6 @@ public record SupplyRowResponse(
             SupplyType supplyType, Integer totalSupplyHouseholdCount, List<SupplyTargetResponse> targets) {
         this(supplyRowId, sourceComplexName, sourceHousingTypeName, complex, housingType, occupancyExpectedYearMonth,
                 supplyType, totalSupplyHouseholdCount, targets, null, null, null, false, sourceHousingTypeName,
-                complex == null ? List.of() : List.of(complex), List.of());
+                complex == null ? List.of() : List.of(complex), List.of(), null);
     }
 }

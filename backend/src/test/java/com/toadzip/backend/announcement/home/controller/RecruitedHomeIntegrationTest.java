@@ -197,10 +197,10 @@ class RecruitedHomeIntegrationTest {
 
     @Test
     void 집마다_신청하는_목록은_호마다_모집단위를_만들고_건물마다_한_단지에_잇는다() throws Exception {
-        ObjectNode request = request(XlsxFixture.sheet().row("주소", "호", "전용면적", "임대보증금", "월임대료")
-                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201, 19.8, 2507000, 48530)
-                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 302, 29.8, 3507000, 58530)
-                .row("서울특별시 중구 을지로 30", 101, 39.8, 4507000, 68530).bytes());
+        ObjectNode request = request(XlsxFixture.sheet().row("주소", "동", "호", "전용면적", "임대보증금", "월임대료")
+                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 101, 201, 19.8, 2507000, 48530)
+                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 101, 302, 29.8, 3507000, 58530)
+                .row("서울특별시 중구 을지로 30", null, 101, 39.8, 4507000, 68530).bytes());
         request.put("publish", true);
         save(request).andExpect(status().isOk());
         flushAndClear();
@@ -214,11 +214,12 @@ class RecruitedHomeIntegrationTest {
                 JOIN housing_complexes building ON building.id = link.housing_complex_id
                 JOIN recruited_home_leases lease ON lease.recruited_home_id = home.id
                 WHERE home.announcement_id = ? ORDER BY home.display_order""", String.class, announcementId))
-                .containsExactly("두꺼비빌|201호|두꺼비빌|2507000", "두꺼비빌|302호|두꺼비빌|3507000",
+                .containsExactly("두꺼비빌|101동 201호|두꺼비빌|2507000", "두꺼비빌|101동 302호|두꺼비빌|3507000",
                         "을지로 30|101호|을지로 30|4507000");
         // 신청 대상을 나누지 않은 목록이어도 화면이 집의 금액을 이 칸으로 찾는다.
         JsonNode row = data(mvc.perform(get("/api/v1/announcements/{id}", announcementId)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.targets", hasSize(0)))
+                .andExpect(jsonPath("$.data.supplyRows[*].homesGrouped", contains(false, false, false)))
                 .andExpect(jsonPath("$.data.supplyRows[0].homes[0].leases[0].deposit").value(2507000))).at("/supplyRows/0");
         assertThat(row.at("/targets")).hasSize(1);
         assertThat(row.at("/targets/0/supplyTargetId")).isEqualTo(row.at("/homes/0/leases/0/supplyTargetId"));
@@ -254,6 +255,7 @@ class RecruitedHomeIntegrationTest {
         save(partial).andExpect(status().isOk());
         flushAndClear();
         mvc.perform(get("/api/v1/announcements/{id}", announcementId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.supplyRows[*].homesGrouped", contains(true, true)))
                 .andExpect(jsonPath("$.data.supplyHouseholdCount").isEmpty());
 
         JsonNode again = data(preview(twoGroups));
@@ -422,6 +424,23 @@ class RecruitedHomeIntegrationTest {
         request.put("version", version());
         save(request).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message", containsString("이미 등록된 건물")));
+    }
+
+    @Test
+    void 이미_등록된_건물은_주소에_구를_빼고_적었어도_찾고_새_건물로_저장하지_않는다() throws Exception {
+        byte[] list = XlsxFixture.sheet().row("주소", "호", "임대보증금").row("경기도 화성시 동탄대로 10", 201, 1000000).bytes();
+        ObjectNode request = request(list);
+        save(request).andExpect(status().isOk());
+        flushAndClear();
+        request.put("version", version());
+        ((ObjectNode) request.at("/buildings/0/address")).put("roadAddress", "경기도 화성시 동탄구 동탄대로 10")
+                .put("cityCountyDistrictCode", "41597");
+        save(request).andExpect(status().isConflict()).andExpect(jsonPath("$.message", containsString("이미 등록된 건물")));
+
+        JsonNode found = data(preview(XlsxFixture.sheet().row("주소", "호", "임대보증금")
+                .row("경기도 화성시 동탄구 동탄대로 10", 201, 1000000).row("경기도 수원시 동탄대로 10", 201, 1000000).bytes()));
+        assertThat(found.at("/buildings/0/registered")).hasSize(1);
+        assertThat(found.at("/buildings/1/registered")).as("도로명이 같아도 다른 시의 건물이다").isEmpty();
     }
 
     private static byte[] groupedList() {

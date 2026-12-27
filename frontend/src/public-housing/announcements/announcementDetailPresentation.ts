@@ -2,7 +2,7 @@ import { countsOnlyWaitlist, recruitmentCount, recruitsBeyondWaitlist, recruitsO
 import { isWaitlistOnly } from './supplyCountLabel'
 import { rentalTypeLabel } from '../../housing/rentalTypeLabel.ts'
 import { MISSING_DATA_LABEL } from '../../housing/missingData.ts'
-import { homeName, rowsByHome } from '../../housing/recruitedHome.ts'
+import { rowsByHome } from '../../housing/recruitedHome.ts'
 import type { HousingAnnouncementDetailAttachment } from '../documents/AnnouncementAttachments.tsx'
 import type {
   HousingAnnouncementDetailData,
@@ -107,9 +107,9 @@ export function groupAnnouncementSupplyRows(
   })
 }
 
-/** 집마다 따로 신청하는 목록은 공급 행이 집 한 채이고 이름도 그 집 이름이라 묶는 단위가 없다. */
+/** 집마다 따로 신청하는 공고는 묶는 단위가 없다. */
 function supplyUnit(row: HousingAnnouncementDetailSupplyRow): HousingAnnouncementSupplyUnit | null {
-  if (!row.homes?.length || (row.homes.length === 1 && row.sourceHousingTypeName === homeName(row.homes[0]))) return null
+  if (!row.homes?.length || !row.homesGrouped) return null
   return {
     name: row.sourceComplexName ?? MISSING_DATA_LABEL,
     homeCount: row.homes.length,
@@ -165,7 +165,7 @@ function toSupplyRow(
     ...(row.sharedRecruitment ? { sharedRecruitment: row.sharedRecruitment } : {}),
     complex: row.complex,
     ...(row.complexes ? { complexes: row.complexes } : {}),
-    ...(row.homes ? { homes: row.homes } : {}),
+    ...(row.homes ? { homes: row.homes, homesGrouped: row.homesGrouped } : {}),
     housingType: row.housingType,
     occupancyExpectedYearMonth: row.occupancyExpectedYearMonth,
     sourceComplexName: row.sourceComplexName,

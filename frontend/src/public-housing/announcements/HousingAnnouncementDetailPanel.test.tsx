@@ -732,7 +732,7 @@ describe('HousingAnnouncementDetailPanel', () => {
     const waiting = { supplyHouseholdCount: null, waitlistCount: null, deposit: null, monthlyRent: null, sharedWaitlistCount: { count: 24, targets: ['1순위', '2순위'] } }
     const unit = (id: string, name: string, complexes: ReturnType<typeof building>[], homes: ReturnType<typeof home>[]) => supplyRow({
       supplyRowId: id, sourceComplexName: name, sourceHousingTypeName: '주택군', complex: complexes.length === 1 ? complexes[0] : null, complexes, housingType: null,
-      totalSupplyHouseholdCount: null, homes, targets: [target(`${id}1`, '1순위', waiting), target(`${id}2`, '2순위', waiting)] })
+      totalSupplyHouseholdCount: null, homes, homesGrouped: true, targets: [target(`${id}1`, '1순위', waiting), target(`${id}2`, '2순위', waiting)] })
     const both = (id: string, deposit: number, rent: number) => [lease(`${id}1`, '1순위', deposit, rent), lease(`${id}2`, '2순위', deposit * 2, rent + 50_000)]
     const purchased = (changes: Partial<HousingAnnouncementDetailData> = {}) => detail({ rentalTypeLabel: '매입임대', supplyComplexCount: 3, supplyHouseholdCount: null, targets: ['1순위', '2순위'], supplyRows: [
       unit('7', '전주시 덕진구', [building('31', '푸른빌', '전북특별자치도 전주시 덕진구 가로 1'), building('32', '하늘빌', '전북특별자치도 전주시 덕진구 가로 2')],
@@ -792,7 +792,7 @@ describe('HousingAnnouncementDetailPanel', () => {
 
     it('집마다 따로 신청하는 공고는 건물만으로 나누고, 정해지지 않은 금액은 0원으로 적지 않는다', () => {
       const place = building('41', '푸른빌', '강원특별자치도 강릉시 가로 1')
-      const single = (id: string, unitNumber: string, leases: ReturnType<typeof lease>[]) => supplyRow({ supplyRowId: id, sourceComplexName: '푸른빌', sourceHousingTypeName: `${unitNumber}호`,
+      const single = (id: string, unitNumber: string, leases: ReturnType<typeof lease>[]) => supplyRow({ supplyRowId: id, sourceComplexName: '푸른빌', sourceHousingTypeName: `${unitNumber}호`, homesGrouped: false,
         complex: place, complexes: [place], housingType: null, totalSupplyHouseholdCount: null, homes: [home('41', unitNumber, 20, leases)],
         targets: [target(id, '전체', { supplyHouseholdCount: null, deposit: null, monthlyRent: null })] })
       renderPurchased({ supplyComplexCount: 1, supplyRows: [single('1', '201', [lease('1', null, 1_000_000, 100_000)]), single('2', '202', [])] })

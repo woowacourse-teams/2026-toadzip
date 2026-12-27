@@ -400,7 +400,9 @@ function decodeAnnouncementSupplyRow(
     ...(Object.hasOwn(row, 'exclusiveArea') ? { exclusiveArea: nullableFiniteNumberAt(row.exclusiveArea, `${path}.exclusiveArea`), supplyArea: nullableFiniteNumberAt(row.supplyArea, `${path}.supplyArea`) } : {}),
     ...(Object.hasOwn(row, 'complexes') ? { complexes: arrayAt(row.complexes, `${path}.complexes`)
       .map((complex, index) => decodeAnnouncementSupplyComplex(complex, `${path}.complexes[${index}]`)) } : {}),
-    ...(Object.hasOwn(row, 'homes') ? { homes: decodeHomes(row.homes, `${path}.homes`) } : {}),
+    ...(Object.hasOwn(row, 'homes') ? {
+      homes: decodeHomes(row.homes, `${path}.homes`), homesGrouped: booleanAt(recordField(row, 'homesGrouped', path), `${path}.homesGrouped`),
+    } : {}),
     ...(row.sharedRecruitment != null ? { sharedRecruitment: decodeSharedRecruitment(row.sharedRecruitment, `${path}.sharedRecruitment`) } : {}),
     supplyRowId: positiveSafeIntegerAt(
       recordField(row, 'supplyRowId', path),

@@ -30,6 +30,14 @@ public class RecruitedHomes {
         return bySupplyRow(homes.findAllByBuildingAndAnnouncements(complexId, announcementIds));
     }
 
+    /**
+     * 공급행이 여러 집을 묶어 신청받는 주택군인지. 집마다 따로 신청하는 공고는 공급행이 집 한 채이고 이름도 그 집 이름이다({@link HomeSupplySheet}).
+     * 공고와 단지 상세가 같은 답을 내도록 여기서만 가린다.
+     */
+    public static boolean grouped(String supplyRowName, List<HomeResponse> homesOfRow) {
+        return homesOfRow.stream().anyMatch(home -> !home.name().equals(supplyRowName));
+    }
+
     private static Map<Long, List<HomeResponse>> bySupplyRow(List<RecruitedHome> found) {
         return found.stream().collect(Collectors.groupingBy(home -> home.getSupplyRow().getId(),
                 Collectors.mapping(HomeResponse::from, Collectors.toList())));

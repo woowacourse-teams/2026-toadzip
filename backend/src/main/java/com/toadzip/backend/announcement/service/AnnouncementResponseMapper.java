@@ -19,6 +19,7 @@ import com.toadzip.backend.announcement.dto.response.SupplyComplexResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.home.dto.HomeResponse;
+import com.toadzip.backend.announcement.home.service.RecruitedHomes;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationProgress;
@@ -323,7 +324,8 @@ final class AnnouncementResponseMapper {
                         .orElse(null),
                 row.exclusiveArea(), row.supplyArea(), row.adminModified(), row.displayTypeName(),
                 row.complexes().stream().map(this::supplyComplexResponse).toList(),
-                homes
+                homes,
+                homes.isEmpty() ? null : RecruitedHomes.grouped(row.sourceHousingTypeName(), homes)
         );
     }
 

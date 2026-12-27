@@ -213,7 +213,7 @@ function toAnnouncementSupplyRow(
     sourceHousingTypeName: raw.sourceHousingTypeName,
     complex: raw.complex === null ? null : toAnnouncementSupplyComplex(raw.complex),
     ...(raw.complexes ? { complexes: raw.complexes.map(toAnnouncementSupplyComplex) } : {}),
-    ...(raw.homes ? { homes: raw.homes.map(toAnnouncementHome) } : {}),
+    ...(raw.homes ? { homes: raw.homes.map(toAnnouncementHome), homesGrouped: raw.homesGrouped } : {}),
     housingType: toNullableAnnouncementHousingType(raw.housingType),
     occupancyExpectedYearMonth: raw.occupancyExpectedYearMonth,
     supplyType: raw.supplyType,

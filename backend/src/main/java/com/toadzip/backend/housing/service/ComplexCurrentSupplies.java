@@ -86,10 +86,9 @@ class ComplexCurrentSupplies {
         return new Result(List.copyOf(conditions), List.copyOf(targets), List.copyOf(currentHomes), Set.copyOf(unconfirmed));
     }
 
-    /** 집마다 따로 신청하는 공고는 공급행이 집 한 채이고 이름도 그 집 이름이라 묶는 단위가 없다. */
     private static List<CurrentAnnouncementHomesResponse.Group> groups(SupplySheet sheet, Map<Long, List<HomeResponse>> homesByRow) {
-        return sheet.rows().stream().filter(row -> homesByRow.getOrDefault(row.id(), List.of()).stream()
-                        .anyMatch(home -> !home.name().equals(row.sourceHousingTypeName())))
+        return sheet.rows().stream()
+                .filter(row -> RecruitedHomes.grouped(row.sourceHousingTypeName(), homesByRow.getOrDefault(row.id(), List.of())))
                 .map(row -> new CurrentAnnouncementHomesResponse.Group(row.sourceComplexName(),
                         sheet.rowCount(row.id(), SupplyQuota.Kind.RESERVE))).toList();
     }
