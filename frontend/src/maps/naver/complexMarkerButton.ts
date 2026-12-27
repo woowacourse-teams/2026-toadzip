@@ -1,4 +1,5 @@
 import type { MapMarkerAmount } from '../mapMarkerPresentation.ts'
+import { isMobileViewport } from '../../design-system/useMobileViewport'
 import { MISSING_DATA_LABEL } from '../../housing/missingData.ts'
 import { splitComplexName } from '../../housing/complexName.ts'
 import { hasMonthlyRent } from '../../housing/rentalTypeLabel.ts'
@@ -8,6 +9,8 @@ import type { NaverMapComplexMarker } from './naverMapTypes.ts'
 export const COMPLEX_MARKER_HEIGHT = 55
 const PREVIEW_CARD_WIDTH = 232
 const PREVIEW_CARD_GAP = 8
+/** 위에 연 카드가 꼬리 끝에서 떨어진 거리 */
+const PREVIEW_CARD_TAIL = 6
 /** 모집하지 않는 단지는 지금 확인할 공고문이 없다. */
 const missingLabel = (marker: NaverMapComplexMarker) => markerStatusLabel(marker) === null ? '정보 없음' : MISSING_DATA_LABEL
 const missingAmount = (marker: NaverMapComplexMarker) => `금액 ${missingLabel(marker)}`
@@ -88,33 +91,65 @@ export function openMarkerCard(button: HTMLButtonElement, members: readonly Nave
   placeMarkerPreview(button)
 }
 
-/** 카드가 지도 밖으로 나가지 않게 옆으로 밀고, 위가 좁으면 아래에 연다. */
+/** 카드가 지도 밖이나 지도 위에 떠 있는 것 밑으로 들어가지 않게 밀고, 위가 좁으면 아래에 연다. */
 export function placeMarkerPreview(button: HTMLButtonElement) {
   const card = button.querySelector<HTMLElement>('.housing-map-marker__card')
   const area = button.closest('.map-surface')?.getBoundingClientRect()
   if (!card || !area || area.width === 0) return
   const rect = button.getBoundingClientRect()
+  const height = card.offsetHeight
   const center = rect.left + rect.width / 2
   const half = PREVIEW_CARD_WIDTH / 2 + PREVIEW_CARD_GAP
   // 닫히는 중인 패널이 지도를 다 덮고 있으면 피할 자리가 없으니 지도 폭만 본다.
   const panelRight = visibleLeft(button, area.left)
   const left = area.right - panelRight >= half * 2 ? panelRight : area.left
-  const shift = Math.max(0, left + half - center) - Math.max(0, center - (area.right - half))
+  const controls = mapControls(button)
+  const roomBesideControls = controls !== null && controls.left - left >= half * 2
+  // 낮은 화면은 버튼을 필터 줄 바로 아래에 늘어놓아, 옆이 좁으면 그 줄까지 피한다.
+  const controlsAcrossTop = controls !== null && !roomBesideControls && controls.bottom < area.top + area.height / 2
+  const top = Math.max(visibleTop(button, area.top), controlsAcrossTop ? controls.bottom : area.top)
+  const above = rect.bottom - height >= top
+  const atMarker = above ? rect.bottom - PREVIEW_CARD_TAIL - height : rect.bottom + PREVIEW_CARD_GAP
+  const lowest = visibleBottom(area.bottom) - PREVIEW_CARD_GAP - height
+  // 위아래가 모두 좁으면 이름이 있는 카드 위쪽이 보이게 한다.
+  const cardTop = Math.max(above ? top : top + PREVIEW_CARD_GAP, Math.min(atMarker, lowest))
+  const avoidsControls = roomBesideControls && cardTop < controls.bottom && cardTop + height > controls.top
+  const right = avoidsControls ? controls.left : area.right
+  const shift = Math.max(0, left + half - center) - Math.max(0, center - (right - half))
   button.style.setProperty('--marker-card-shift', `${Math.round(shift)}px`)
-  button.dataset.cardSide = rect.bottom - card.offsetHeight < visibleTop(button, area.top) ? 'below' : 'above'
+  button.style.setProperty('--marker-card-top', `${Math.round(cardTop - rect.top)}px`)
+  button.dataset.cardSide = above ? 'above' : 'below'
+}
+
+function rectsOf(root: ParentNode | null, selector: string) {
+  return [...root?.querySelectorAll(selector) ?? []]
+    .map((element) => element.getBoundingClientRect()).filter(({ width }) => width > 0)
 }
 
 /** 지도 왼쪽을 덮은 목록·상세 패널의 오른쪽 끝 */
 function visibleLeft(button: HTMLElement, left: number) {
-  const panels = button.closest('.housing-explorer')
-    ?.querySelectorAll('.housing-results[aria-hidden="false"]:not([data-mobile]), .housing-detail-layer > aside') ?? []
-  return Math.max(left, ...[...panels].map((panel) => panel.getBoundingClientRect().right))
+  return Math.max(left, ...rectsOf(button.closest('.housing-explorer'), '.housing-results[aria-hidden="false"]:not([data-mobile]), .housing-detail-layer > aside').map(({ right }) => right))
 }
 
-/** 지도 위쪽 필터 줄의 아래 끝 */
+/** 지도 위쪽 필터 줄의 아래 끝. PC와 모바일의 줄이 함께 있고 한쪽은 크기가 없다. */
 function visibleTop(button: HTMLElement, top: number) {
-  const toolbar = button.closest('.housing-explorer')?.querySelector('.housing-map-filter [role="toolbar"]')
-  return toolbar ? Math.max(top, toolbar.getBoundingClientRect().bottom) : top
+  return Math.max(top, ...rectsOf(button.closest('.housing-explorer'), '.housing-map-filter [role="toolbar"]').map(({ bottom }) => bottom))
+}
+
+/** 지도 아래에 뜬 카드·안내·단지 요약·목록 시트의 위 끝. 지도 폭을 채우는 모바일에서만 피한다. */
+function visibleBottom(bottom: number) {
+  if (!isMobileViewport()) return bottom
+  return Math.min(bottom, ...rectsOf(document, '[data-map-bottom-card], [data-install-card], [data-complex-summary], .housing-results[aria-hidden="false"][data-mobile]').map(({ top }) => top))
+}
+
+/** 현재 위치·확대·축소 버튼이 함께 차지한 자리 */
+function mapControls(button: HTMLElement) {
+  const rects = rectsOf(button.closest('.housing-explorer'), '[data-current-location-control], [data-map-zoom-controls]')
+  return rects.length === 0 ? null : {
+    left: Math.min(...rects.map(({ left }) => left)),
+    top: Math.min(...rects.map(({ top }) => top)),
+    bottom: Math.max(...rects.map(({ bottom }) => bottom)),
+  }
 }
 
 /** 상자에 적을 글. 보증금만 크게 적는다. */

@@ -2958,7 +2958,13 @@ describe('PublicHousingExplorer', () => {
     const original = HTMLElement.prototype.getBoundingClientRect
     let mapHeight = 780
     let summaryTop = 500
+    let landscape = false
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (landscape) {
+        if (this.classList.contains('map-surface')) return new DOMRect(0, 0, 667, 318)
+        if (this.hasAttribute('data-complex-summary')) return new DOMRect(12, 81, 480, 226)
+        if (this.getAttribute('role') === 'toolbar') return new DOMRect(10, 60, 647, 47)
+      }
       if (this.classList.contains('map-surface')) return new DOMRect(0, 0, 390, mapHeight)
       if (this.hasAttribute('data-complex-summary')) return new DOMRect(0, summaryTop, 390, 280)
       if (this.classList.contains('housing-search-overlay')) return new DOMRect(10, 12, 370, 58)
@@ -2994,6 +3000,10 @@ describe('PublicHousingExplorer', () => {
       summaryTop = 300
       fireEvent(window, new Event('resize'))
       await waitFor(() => expect(JSON.parse(screen.getByTestId('map-camera-offset').textContent ?? '{}')).toEqual({ x: 0, y: -12.5 }))
+      // 가로로 눕혀 요약 위에 자리가 없으면 요약(오른쪽 끝 492) 옆에 남은 지도 가운데로 옮긴다.
+      landscape = true
+      fireEvent(window, new Event('resize'))
+      await waitFor(() => expect(JSON.parse(screen.getByTestId('map-camera-offset').textContent ?? '{}')).toEqual({ x: 242, y: 77 }))
       fireEvent.click(screen.getByRole('button', { name: '단지 요약 닫기' }))
       expect(screen.getByRole('region', { name: '최근 본 단지' })).toBeVisible()
       await waitFor(() => expect(opener).toHaveFocus())
@@ -5002,7 +5012,8 @@ describe('상세 고유 주소', () => {
   it.each(['RECRUITING', 'CLOSED'] as const)('데스크톱에서 %s 공고 주소로 들어오면 목록과 상세가 한 번에 나온다', async (listPhase) => {
     const listWhenDetailAppears: (string | null)[] = []
     const observer = new MutationObserver(() => {
-      if (document.querySelector('.housing-detail-layer')) listWhenDetailAppears.push(document.querySelector('#housing-list-page')!.getAttribute('aria-hidden'))
+      // 응답이 늦으면 불러오는 중이라는 안내가 먼저 나온다. 상세 내용이 나온 순간만 본다.
+      if (document.querySelector('.housing-detail-layer')?.textContent?.includes('공고 핵심 정보')) listWhenDetailAppears.push(document.querySelector('#housing-list-page')!.getAttribute('aria-hidden'))
     })
     observer.observe(document.body, { childList: true, subtree: true })
     try {
