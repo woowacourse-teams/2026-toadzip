@@ -34,6 +34,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 추출 결과로 만든 신청자격 내용을, 신청할 사람이 읽을 문장으로 옮긴 결과를 고정한다. */
@@ -305,6 +306,83 @@ class EligibilityGuideTest {
                 base.qualifications());
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            소형 · 저가주택 허용 및 해당지역 또는 연접지역에 주택이 없을 경우 허용 | 이 주택이 있는 지역과 그 옆 지역(연접지역)에 집이 없거나, 작고 값이 낮은 집(소형·저가주택)만 있으면
+            해당지역과 연접지역*에 주택이 없거나 소형⸱저가주택*은 무주택 간주 | 이 주택이 있는 지역과 그 옆 지역(연접지역)에 집이 없거나, 작고 값이 낮은 집(소형·저가주택)만 있으면
+            주택건설지역 또는 연접지역에 주택이 없을 것(소형· 저가주택은 무주택 간주) | 이 주택이 있는 지역과 그 옆 지역(연접지역)에 집이 없거나, 작고 값이 낮은 집(소형·저가주택)만 있으면
+            소형·저가주택*은 무주택으로 간주하고(「주택공급에 관한 규칙」제53조 제9호), ∘해당지역(익산시) 또는 연접지역에 주택이 없을 경우 허용 | 이 주택이 있는 지역과 그 옆 지역(연접지역)에 집이 없거나, 작고 값이 낮은 집(소형·저가주택)만 있으면
+            해당지역(전북 군산시) 또는 연접지역(김제시, 익산시, 서천군)에 주택이 없을 경우 허용, 소형·저가주택은 무주택 간주 | 이 주택이 있는 지역과 그 옆 지역(연접지역)에 집이 없거나, 작고 값이 낮은 집(소형·저가주택)만 있으면
+            무주택세대구성원(단, 연접지역 내 주택이 없을 경우 허용) | 이 주택이 있는 지역과 그 옆 지역(연접지역)에 집이 없으면
+            해당지역 및 연접지역에 주택이 없으면 입주허용 및 소형·저가주택 허용 | 이 주택이 있는 지역과 그 옆 지역(연접지역)에 집이 없거나, 작고 값이 낮은 집(소형·저가주택)만 있으면
+            소형·저가주택 허용, 해당 또는 연접지역에 주택이 없을 경우 허용 | 이 주택이 있는 지역과 그 옆 지역(연접지역)에 집이 없거나, 작고 값이 낮은 집(소형·저가주택)만 있으면
+            소형·저가 주택인 경우 무주택자로 간주 | 작고 값이 낮은 집(소형·저가주택)만 있으면
+            소형ㆍ저가주택은 무주택으로 간주 | 작고 값이 낮은 집(소형·저가주택)만 있으면
+            해당지역 또는 연접지역에 주택이 없을 경우 허용 | 이 주택이 있는 지역과 그 옆 지역(연접지역)에 집이 없으면
+            """)
+    void 집이_있어도_신청할_수_있는_모집은_어떤_집인지_쉬운_말로_알린다(String written, String relieved) {
+        EligibilityGuide guide = guide(List.of(other(written)), List.of(route("청년", "청년", List.of(ADULT), List.of())), "청년");
+
+        assertThat(guide.others()).containsExactly(
+                "집이 없어야 해요. 다만 " + relieved + " 집이 있어도 신청할 수 있어요. 자세한 기준은 공고문에서 확인해 주세요");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "소형·저가주택 소유자는 무주택으로 간주하지 않습니다",
+        "연접지역에 주택이 없을 경우 허용하며 총자산 요건은 배제",
+        "소형·저가주택을 소유한 사람은 증빙서류를 제출",
+        "소형·저가주택 미허용",
+        "소형·저가주택은 허용 안 함",
+        "해당지역(충북 충주시)과 연접지역(충북 음성군, 제천시)에 주택이 없거나 소형·저가주택 또는 분양권의 경우 무주택으로 간주",
+        "해당지역 및 연접지역에 주택이 없을 경우 허용(소형·저가주택은 주택으로 봄)",
+        "65세 이상인 무주택세대구성원(소형·저가주택은 무주택 간주)",
+        "공고일부터 입주할 때까지 무주택세대구성원 자격을 유지해야 함(소형·저가주택은 무주택 간주)",
+    })
+    void 집이_있는_사람을_받는다는_말이_아니거나_다른_조건이_섞였으면_공고문_문구를_그대로_둔다(String written) {
+        EligibilityGuide guide = guide(List.of(other(written)), List.of(route("청년", "청년", List.of(ADULT), List.of())), "청년");
+
+        assertThat(guide.others()).containsExactly(written);
+    }
+
+    @Test
+    void 공고_전체에_걸린_확인_항목은_대상에_되풀이하지_않는다() {
+        String relieved = other("소형·저가주택은 무주택 간주");
+
+        EligibilityGuide guide = guide(List.of(relieved), List.of(route("청년", "청년", List.of(relieved, ADULT), List.of())), "청년");
+
+        assertThat(guide.others()).hasSize(1);
+        assertThat(only(guide).others()).isEmpty();
+    }
+
+    @Test
+    void 주거약자용_신청자가_하나뿐이어도_주거약자에_드는_자격만으로_신청할_수_있다고_적지_않는다() {
+        assertThat(only(guide(List.of(vulnerable("주거약자용 신혼부부", ADULT)), "55AS (주거약자)")).names())
+                .containsExactly("주거약자용 신혼부부 · 고령자", "주거약자용 신혼부부 · 장애인");
+    }
+
+    @Test
+    void 주거약자용_주택형을_신청할_수_있는_사람과_없는_사람을_나누어_알린다() {
+        List<String> routes = List.of(
+                route("신혼부부", "신혼부부", List.of(ADULT), List.of()).replace("{\"target\"", "{\"groups\": [\"NEWLYWED\"], \"target\""),
+                vulnerable("주거약자용 신혼부부", ADULT), vulnerable("주거약자용 한부모가족", NO_HOUSE));
+
+        EligibilityGuide mixed = guide(routes, "55A", "55AS (주거약자)");
+        EligibilityGuide only = guide(routes, "55A-1 (주거약자)");
+
+        List<String> couples = List.of("주거약자용 신혼부부 · 고령자", "주거약자용 신혼부부 · 장애인");
+        List<String> singleParents = List.of("주거약자용 한부모가족 · 고령자", "주거약자용 한부모가족 · 장애인");
+        assertThat(mixed.targets()).singleElement().satisfies(target -> assertThat(target.applicants())
+                .extracting(Applicant::names, Applicant::who).containsExactly(
+                        tuple(List.of("신혼부부"), List.of("만 19세 이상", "주거약자용 주택형은 신청 불가")),
+                        tuple(couples, List.of("만 19세 이상", "주거약자용 주택형만 신청 가능")),
+                        tuple(singleParents, List.of("세대원 모두 무주택", "주거약자용 주택형만 신청 가능"))));
+        // 주거약자용 주택형만 모집하면 어느 주택형인지 말할 필요가 없다.
+        assertThat(only.targets()).singleElement().satisfies(target -> assertThat(target.applicants())
+                .extracting(Applicant::names, Applicant::who).containsExactly(
+                        tuple(couples, List.of("만 19세 이상")), tuple(singleParents, List.of("세대원 모두 무주택"))));
+    }
+
     private static Applicant only(EligibilityGuide guide) {
         return guide.targets().getFirst().applicants().getFirst();
     }
@@ -327,11 +405,32 @@ class EligibilityGuideTest {
                         .map(qualification -> "{\"exactName\": \"" + qualification + "\"}").toList()) + "]}";
     }
 
+    private static String other(String asWritten) {
+        return "{\"kind\": \"OTHER\", \"asWritten\": \"" + asWritten + "\"}";
+    }
+
+    private static String vulnerable(String name, String requirement) {
+        return route(name, "신혼부부", List.of(requirement), List.of("고령자", "장애인"))
+                .replace("{\"target\"", "{\"groups\": [\"NEWLYWED\", \"HOUSING_VULNERABLE\"], \"target\"");
+    }
+
+    /** 주택형마다 '신혼부부' 대상을 모집하는 공고의 안내. 단지 이름의 '·'은 주택형을 이은 표시가 아니다. */
+    private static EligibilityGuide guide(List<String> routes, String... typeLabels) {
+        return EligibilityGuide.of(content(List.of(), routes, IntStream.range(0, typeLabels.length).mapToObj(index ->
+                new Unit(String.valueOf(index + 1), "광주·전남혁신", typeLabels[index], new BigDecimal("55.9"), null, null, "행복주택",
+                        List.of(), List.of(new Target("신혼부부", null, 10)))).toList()), STANDARDS, Map.of());
+    }
+
     private static EligibilityGuide guide(List<String> common, List<String> routes, String... targets) {
         return EligibilityGuide.of(content(common, routes, targets), STANDARDS, Map.of());
     }
 
     private static EligibilityContent content(List<String> common, List<String> routes, String... targets) {
+        return content(common, routes, List.of(new Unit("1", "인천부평", "16A", new BigDecimal("16.37"), null, null, "영구임대",
+                List.of(), Stream.of(targets).map(label -> new Target(label, null, 78)).toList())));
+    }
+
+    private static EligibilityContent content(List<String> common, List<String> routes, List<Unit> units) {
         Stream<String> evidence = Stream.concat(paths("eligibility.common.requirements", common.size(), 4),
                 IntStream.range(0, routes.size()).boxed().flatMap(index ->
                         paths("eligibility.targets[" + index + "].requirements", 10, 5)));
@@ -340,8 +439,7 @@ class EligibilityGuideTest {
                 + String.join(",", evidence.toList()) + "]}";
         return ExtractedEligibilityDraft.build(new Source(LocalDate.of(2026, 9, 30),
                 new Document("notice.pdf", "https://apply.lh.or.kr/notice.pdf", 35, "a".repeat(64)),
-                List.of(new Unit("1", "인천부평", "16A", new BigDecimal("16.37"), null, null, "영구임대", List.of(),
-                        Stream.of(targets).map(label -> new Target(label, null, 78)).toList())),
+                units,
                 new ExtractedEligibilityReader(JsonMapper.builder().build()).read(extraction),
                 Map.of("URBAN_WORKER_MONTHLY_INCOME:2025", 1L), name -> List.of("51210"))).content();
     }

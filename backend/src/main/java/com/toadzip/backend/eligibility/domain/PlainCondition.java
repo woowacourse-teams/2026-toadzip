@@ -130,6 +130,10 @@ final class PlainCondition {
 
     /** 판정하지 않는 확인 항목. 공고문 문구를 두되, 자주 나오는 읽기 어려운 투만 뜻이 같은 말로 풀어 쓴다. */
     String readable(String item) {
+        Optional<String> relieved = HomeOwnerRelief.plain(item);
+        if (relieved.isPresent()) {
+            return relieved.get();
+        }
         Matcher rentGroup = RENT_GROUP_BY_INCOME.matcher(item);
         if (rentGroup.find()) {
             return "소득이 생계·의료급여 수급자 기준 이하이면 " + rentGroup.group(1) + "군, 넘으면 " + rentGroup.group(2)

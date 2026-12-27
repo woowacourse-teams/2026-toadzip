@@ -1,13 +1,16 @@
 package com.toadzip.backend.eligibility.domain;
 
+import static com.toadzip.backend.eligibility.domain.AnnouncementLabels.vulnerableHousing;
 import static com.toadzip.backend.eligibility.domain.ExtractedEligibilityDraft.UNLINKED_ITEM;
 
+import com.toadzip.backend.eligibility.domain.AnnouncementLabels.VulnerableHousing;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.ApplicationOption;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.EligibilityPath;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.Evidence;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.Guidance;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.GuidanceKind;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.GuidanceTarget;
+import com.toadzip.backend.eligibility.domain.EligibilityContent.PhysicalHousing;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.ProfileCheck;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.Qualification;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.SupplyTarget;
@@ -18,6 +21,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -70,6 +74,10 @@ public record EligibilityGuide(List<TargetApplicants> targets, List<Applicant> u
 
         private Applicant withNames(List<String> merged) {
             return new Applicant(merged, who, limits, others, page, unresolved);
+        }
+
+        private Applicant withWho(Stream<String> replaced) {
+            return new Applicant(names, replaced.toList(), limits, others, page, unresolved);
         }
 
         /** 이름과 쪽만 다르고 조건이 같은지 가리는 키. */
@@ -129,12 +137,41 @@ public record EligibilityGuide(List<TargetApplicants> targets, List<Applicant> u
             Map<List<Object>, Applicant> merged = new LinkedHashMap<>();
             for (EligibilityPath path : paths.values()) {
                 if (pathIds.contains(path.id())) {
-                    Applicant applicant = applicant(path, targets);
+                    Applicant written = applicant(path, targets);
+                    Applicant applicant = written.withWho(
+                            Stream.concat(written.who().stream(), housingNote(path, targets).stream()));
                     merged.merge(applicant.conditions(), applicant, (first, next) -> first.withNames(
                             Stream.concat(first.names().stream(), next.names().stream()).distinct().toList()));
                 }
             }
             return List.copyOf(merged.values());
+        }
+
+        /** 한 대상의 주택형 가운데 주거약자용이 섞여 있으면 이 경로가 어느 쪽에 신청하는지. 이름이 같은 대상이라 말하지 않으면 알 수 없다. */
+        private Optional<String> housingNote(EligibilityPath path, List<SupplyTarget> targets) {
+            Set<VulnerableHousing> offered = housings(targets, option -> true);
+            if (!offered.containsAll(Set.of(VulnerableHousing.ONLY, VulnerableHousing.NONE))) {
+                return Optional.empty();
+            }
+            Set<VulnerableHousing> applied = housings(targets, option -> option.pathId().equals(path.id()));
+            if (applied.equals(Set.of(VulnerableHousing.ONLY))) {
+                return Optional.of("주거약자용 주택형만 신청 가능");
+            }
+            return applied.contains(VulnerableHousing.NONE) && !applied.contains(VulnerableHousing.ONLY)
+                    ? Optional.of("주거약자용 주택형은 신청 불가") : Optional.empty();
+        }
+
+        private Set<VulnerableHousing> housings(List<SupplyTarget> targets, Predicate<ApplicationOption> scope) {
+            return content.options().stream().filter(scope)
+                    .filter(option -> targets.isEmpty() ? option.supplyTargets().isEmpty()
+                            : option.supplyTargets().containsAll(targets))
+                    .map(option -> vulnerableHousing(typeLabel(units.get(option.supplyUnitId()))))
+                    .collect(Collectors.toSet());
+        }
+
+        /** 단지 이름을 뺀 주택형 이름. 주택형 연결이 없는 단위만 단지 이름이 붙은 이름을 쓴다. */
+        private static String typeLabel(SupplyUnit unit) {
+            return unit.housingTypes().stream().map(PhysicalHousing::typeLabel).findFirst().orElse(unit.label());
         }
 
         private Applicant applicant(EligibilityPath path, List<SupplyTarget> targets) {
