@@ -140,7 +140,7 @@ export function questionsFor(fields: readonly ProfileField[], profile: Condition
 }
 
 /** 이 공고에 지원할 수 있는지 한 줄로 답한다. 서버가 낸 유형별 결과만 쓰고 자격을 다시 판정하지 않는다. */
-export function comparisonAnswer(groups: readonly TypeGroup[], profile?: ConditionProfile): ComparisonAnswer {
+export function comparisonAnswer(groups: readonly TypeGroup[], profile?: ConditionProfile, unconfirmed: readonly string[] = []): ComparisonAnswer {
   const state = groups[0]?.state ?? 'NONE'
   const best = groups.filter((group) => group.state === state)
   const single = groups.length === 1
@@ -171,13 +171,22 @@ export function comparisonAnswer(groups: readonly TypeGroup[], profile?: Conditi
     case 'NOT': {
       const [first, ...rest] = groups.map(({ type }) => new Set(unmetLabels(type)))
       const shared = [...first].filter((label) => rest.every((labels) => labels.has(label)))
-      return answer(single ? '이 공고는 내 조건과 맞지 않아요' : '내 조건에 맞는 유형이 없어요', shared.length
+      // 비교하지 못한 유형이 있으면 공고 전체가 맞지 않는다고 말하지 않는다.
+      const title = unconfirmed.length ? '비교한 유형은 내 조건과 맞지 않아요' : single ? '이 공고는 내 조건과 맞지 않아요' : '내 조건에 맞는 유형이 없어요'
+      return answer(title, shared.length
         ? `${single ? '' : '모든 유형에서 '}${shared.join(', ')} 조건이 맞지 않아요.`
         : '유형마다 맞지 않는 조건을 확인해 주세요.')
     }
     case 'NONE':
       return answer('비교한 조건이 없어요', '이번 모집 여부를 공고문에서 확인해 주세요.')
   }
+}
+
+/** 비교하지 않은 유형을 말없이 빼지 않고 알린다. 이름이 '신청자격'뿐인 유형은 이름을 적지 않는다. */
+export function unconfirmedText(labels: readonly string[]): string {
+  const names = labels.map(typeName).filter(Boolean)
+  const what = names.length ? `${summarize(names, 3)} 유형` : '일부 유형'
+  return `${what}은 이번에 모집하는지 확인하지 못해 비교하지 않았어요. 공고문에서 확인해 주세요.`
 }
 
 function nameTypes(groups: readonly TypeGroup[]) {
@@ -192,7 +201,8 @@ function unmetLabels(type: TypeView) {
 export function typeSummary({ name, state, type, units }: TypeGroup, profile?: ConditionProfile): { readonly status: string; readonly reason: string } {
   const titles = [...new Set(type.qualifications?.map(({ title }) => title) ?? [])]
   switch (state) {
-    case 'MATCHED': return { status: '지원 가능', reason: [summarize(units, 3), type.guidances.length ? '직접 확인할 것 있음' : ''].filter(Boolean).join(' · ') }
+    case 'MATCHED': return { status: '지원 가능', reason: [summarize(units, 3), // 줄 끝에 '있음'만 떨어지지 않게 한 덩어리로 넘긴다.
+      type.guidances.length ? '확인할\u00a0것\u00a0있음' : ''].filter(Boolean).join(' · ') }
     case 'NEED': return { status: '입력 필요', reason: summarize(questionsFor(missingFieldsOf(type), profile), 2) }
     case 'QUALIFICATION': return { status: '자격 확인 필요', reason: titles.join() === name ? '' : summarize(titles, 2) }
     case 'CHECK': return { status: '공고문 확인 필요', reason: summarize([...titles,

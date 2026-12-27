@@ -215,7 +215,7 @@ function conditionsSummary(conditions: ReturnType<typeof useConditions>): string
   if (conditions.mode !== 'member') return conditions.mode === 'error' ? '불러오지 못했어요' : '불러오는 중'
   if (!conditions.hasProfile || !conditions.stored) return '입력하면 신청할 수 있는 공고를 찾아 드려요'
   const missing = missingFields(fromProfile(conditions.stored.profile))
-  if (missing.length === 0) return '모두 입력했어요'
+  if (missing.length === 0) return '기본 질문에 모두 답했어요'
   return missing.length === 1 ? `${FIELD_COPY[missing[0]].label}만 남았어요` : `${missing.length}개 항목이 비어 있어요`
 }
 

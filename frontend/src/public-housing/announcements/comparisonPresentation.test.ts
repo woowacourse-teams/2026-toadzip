@@ -116,7 +116,7 @@ describe('유형 줄과 조건 표시', () => {
   it('펼치지 않아도 상태와 까닭을 적는다', () => {
     expect(summaryOf(type('ELIGIBLE', { units: '26A' }))).toBe('지원 가능 · 26A형')
     const guidance = { kind: 'REQUIRED_CHECK' as const, title: '공고문에서 확인할 자격', body: '', items: [], evidence: null }
-    expect(summaryOf(type('ELIGIBLE', { units: '26A', guidances: [guidance] }))).toBe('지원 가능 · 26A형 · 직접 확인할 것 있음')
+    expect(summaryOf(type('ELIGIBLE', { units: '26A', guidances: [guidance] }))).toBe('지원 가능 · 26A형 · 확인할\u00a0것\u00a0있음')
     expect(summaryOf(type('UNDETERMINED', { checks: [check('INPUT_NEEDED')] }))).toBe('입력 필요 · 세대 합산 월소득')
     expect(summaryOf(type('INELIGIBLE', { checks: [check('NOT_SATISFIED', { label: '나이' }), check('INPUT_NEEDED')] }))).toBe('맞지 않음 · 나이')
     // '대학생' 유형의 '대학생' 조건은 묻는 항목 이름으로 적어 까닭으로 읽히게 한다.

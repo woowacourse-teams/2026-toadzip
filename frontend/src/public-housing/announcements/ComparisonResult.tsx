@@ -19,6 +19,7 @@ import {
   questionsFor,
   sortChecks,
   typeSummary,
+  unconfirmedText,
   type TypeGroup,
 } from './comparisonPresentation'
 import { claimSave } from './claimSave'
@@ -31,9 +32,11 @@ type OpenEvidence = (target: EvidenceTarget) => void
  * 비교 결과. 이 공고에 지원할 수 있는지 먼저 답하고, 유형마다 까닭을 한 줄로 보인 뒤 펼쳐서 조건을 본다.
  * 다시 비교하는 동안에는 이전 판정을 보이지 않지만(groups=null), 펼친 유형과 직전 결과를 기억하도록 계속 붙어 있어야 한다.
  */
-export function ComparisonResult({ announcementId, groups, revision, onOpenEvidence, onBrowseMatched }: {
+export function ComparisonResult({ announcementId, groups, unconfirmed, revision, onOpenEvidence, onBrowseMatched }: {
   readonly announcementId: string
   readonly groups: readonly TypeGroup[] | null
+  /** 모집하는지 몰라 비교하지 않은 유형의 이름 */
+  readonly unconfirmed: readonly string[]
   readonly revision: number
   readonly onOpenEvidence: OpenEvidence
   readonly onBrowseMatched?: () => void
@@ -42,10 +45,10 @@ export function ComparisonResult({ announcementId, groups, revision, onOpenEvide
   const profile = stored?.profile
   const id = useId()
   const root = useRef<HTMLDivElement>(null)
-  const answer = useMemo(() => groups && comparisonAnswer(groups, profile), [groups, profile])
+  const answer = useMemo(() => groups && comparisonAnswer(groups, profile, unconfirmed), [groups, profile, unconfirmed])
   const [openTypes, setOpenTypes] = useState<ReadonlySet<string>>(new Set())
   const [showsAll, setShowsAll] = useState(false)
-  const just = useSavedChange(root, announcementId, groups, revision)
+  const just = useSavedChange(root, announcementId, groups, unconfirmed, revision)
 
   if (!groups || !answer) return null
 
@@ -64,7 +67,8 @@ export function ComparisonResult({ announcementId, groups, revision, onOpenEvide
         {answer.state === 'NOT' && onBrowseMatched && <Button size="md" variant="secondary" onClick={onBrowseMatched}>나에게 맞는 다른 공고 찾기</Button>}
       </div>
     </div>
-    {groups.length === 1 ? detailOf(groups[0]) : <TypeList groups={groups} profile={profile} detailOf={detailOf} openTypes={openTypes} showsAll={showsAll} onShowAll={() => setShowsAll(true)}
+    {groups.length === 1 && detailOf(groups[0])}
+    {groups.length > 1 && <TypeList groups={groups} profile={profile} detailOf={detailOf} openTypes={openTypes} showsAll={showsAll} onShowAll={() => setShowsAll(true)}
       onToggle={(key, open) => setOpenTypes((current) => {
         if (current.has(key) === open) return current
         const next = new Set(current)
@@ -72,6 +76,7 @@ export function ComparisonResult({ announcementId, groups, revision, onOpenEvide
         else next.delete(key)
         return next
       })} />}
+    {unconfirmed.length > 0 && <p className={styles.unconfirmed}>{unconfirmedText(unconfirmed)}</p>}
   </div>
 }
 
@@ -117,7 +122,7 @@ function TypeList({ groups, profile, detailOf, openTypes, onToggle, showsAll, on
  * 이 공고에서 항목을 채우거나 고친 뒤, 무엇이 바뀌었는지 알린다. 바뀐 조건은 6초 동안 표시한다.
  * 결과가 새로 그려지며 누른 단추가 사라지므로, 갈 곳을 잃은 초점은 바뀐 유형이나 답으로 옮긴다.
  */
-function useSavedChange(root: React.RefObject<HTMLElement | null>, announcementId: string, groups: readonly TypeGroup[] | null, revision: number) {
+function useSavedChange(root: React.RefObject<HTMLElement | null>, announcementId: string, groups: readonly TypeGroup[] | null, unconfirmed: readonly string[], revision: number) {
   const { lastSave, notify, stored } = useConditions()
   const profile = stored?.profile
   const previous = useRef<{ revision: number; checks: Map<string, string>; types: Map<string, string> } | null>(null)
@@ -138,13 +143,13 @@ function useSavedChange(root: React.RefObject<HTMLElement | null>, announcementI
     if (before && lastSave.kind === 'partial') {
       const saved = questionsFor(lastSave.fields, profile)
       const label = saved.length === 1 ? saved[0] : '추가 정보'
-      notify([`${withJosa(label, '을/를')} 저장했어요`, changedText(groups, changed, profile)].filter(Boolean).join(' · '))
+      notify([`${withJosa(label, '을/를')} 저장했어요`, changedText(groups, changed, profile, unconfirmed)].filter(Boolean).join(' · '))
     }
     if (document.activeElement !== document.body) return
     const rows = [...root.current?.querySelectorAll<HTMLElement>('summary[data-type]') ?? []]
     const target = rows.find((row) => row.dataset.type === changed[0]?.key) ?? root.current?.querySelector<HTMLElement>('[tabindex="-1"]')
     target?.focus({ preventScroll: true })
-  }, [root, announcementId, groups, revision, lastSave, notify, profile])
+  }, [root, announcementId, groups, revision, lastSave, notify, profile, unconfirmed])
   useEffect(() => {
     if (!just.size) return
     const timer = setTimeout(() => setJust(new Set()), 6000)
@@ -154,9 +159,9 @@ function useSavedChange(root: React.RefObject<HTMLElement | null>, announcementI
 }
 
 /** 방금 입력으로 결과가 바뀐 유형만 말한다. 전부터 맞던 유형을 말하면 입력 덕분에 맞게 된 것처럼 들린다. */
-function changedText(groups: readonly TypeGroup[], changed: readonly TypeGroup[], profile: ConditionProfile | undefined) {
+function changedText(groups: readonly TypeGroup[], changed: readonly TypeGroup[], profile: ConditionProfile | undefined, unconfirmed: readonly string[]) {
   if (!changed.length) return ''
-  if (groups.length === 1) return comparisonAnswer(groups, profile).title
+  if (groups.length === 1) return comparisonAnswer(groups, profile, unconfirmed).title
   return changed.length === 1 ? `${changed[0].name}: ${typeSummary(changed[0]).status}` : `${changed.length}개 유형의 결과가 바뀌었어요`
 }
 
@@ -271,12 +276,17 @@ function EvidenceLink({ evidence, label, onOpen }: EvidenceTarget & { readonly o
   </button>
 }
 
+/** 공고문에서 옮긴 자격 목록에 서버가 붙이는 제목. 묶음 제목과 뜻이 같아 목록만 보인다. */
+const LISTED_QUALIFICATIONS = '신청 전에 확인할 자격'
+
 function Guidance({ guidance, onOpen }: { readonly guidance: GuidanceView; readonly onOpen: OpenEvidence }) {
   // '신청 전 확인'은 묶음 제목과 같은 말이라 되풀이하지 않는다.
   const kind = guidance.kind === 'REQUIRED_CHECK' || guidance.kind === 'APPLICATION_EXCLUSION' ? null : GUIDANCE_KIND_LABEL[guidance.kind]
   return <li>
-    <strong>{guidance.title}{kind && <span className={styles.kind}>{kind}</span>}</strong>
-    <p>{guidance.body}</p>
+    {guidance.title !== LISTED_QUALIFICATIONS && <>
+      <strong>{guidance.title}{kind && <span className={styles.kind}>{kind}</span>}</strong>
+      <p>{guidance.body}</p>
+    </>}
     {guidance.items.length > 0 && <ul>{guidance.items.map((item) => <li key={item}>{item}</li>)}</ul>}
     {guidance.evidence && <EvidenceLink evidence={guidance.evidence} label={guidance.title} onOpen={onOpen} />}
   </li>

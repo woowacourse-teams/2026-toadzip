@@ -92,6 +92,8 @@ export function EligibilityComparisonSection({ detail, unread = false, onOpenEvi
     body = <p role="status">현재 정보의 신청자격 판정을 불러오고 있어요.</p>
   } else if (view.availability === 'NOT_STRUCTURED') {
     return <section className={styles.section} aria-label="내 조건과 비교"><NotComparable onAction={onBrowseMatched} /></section>
+  } else if (detail.applicationStatus === 'CLOSED' && view.availability === 'AVAILABLE' && view.freshness === 'NOT_AVAILABLE') {
+    body = <Unavailable text="접수가 끝난 공고라 비교하지 않아요." onAction={onBrowseMatched} />
   } else if (view.availability === 'CANCELLED' || view.availability === 'NOT_PUBLISHED' || view.freshness === 'NOT_AVAILABLE') {
     body = <p>{view.availability === 'CANCELLED' ? '취소된 모집이에요.' : '현재 신청자격 판정 대상이 아니에요.'} 신청 일정과 공고문을 확인해 주세요.</p>
   } else if (view.freshness === 'RECHECKING') {
@@ -101,7 +103,7 @@ export function EligibilityComparisonSection({ detail, unread = false, onOpenEvi
     edit = <Button size="sm" variant="secondary" onClick={() => openInput({ mode: 'full', step: 1, origin: 'detail' }, { announcementId: detail.announcementId })}>내 조건 수정</Button>
     body = <>
       {view.scopeNote && <p className={styles.note}>{view.scopeNote}</p>}
-      <p className={styles.note}><InfoIcon size={15} /><span>{saved} 공고 기준일({formatDots(view.referenceDate)})로 비교했어요. 최종 자격과 순위는 공고문과 공적 자료로 확정돼요.</span></p>
+      <p className={styles.note}><InfoIcon size={15} /><span>{saved} 공고 기준일({formatDots(view.referenceDate)})로 비교했어요.</span></p>
     </>
   }
   return <section className={styles.section} aria-labelledby={headingId}>
@@ -109,17 +111,25 @@ export function EligibilityComparisonSection({ detail, unread = false, onOpenEvi
       <h3 id={headingId}>내 조건과 비교</h3>
       {edit}
     </div>
-    <ComparisonResult key={detail.announcementId} announcementId={detail.announcementId} groups={groups} revision={loadedRevision}
+    <ComparisonResult key={detail.announcementId} announcementId={detail.announcementId} groups={groups} unconfirmed={view?.unconfirmedTypes ?? NONE_UNCONFIRMED} revision={loadedRevision}
       onOpenEvidence={onOpenEvidence} onBrowseMatched={onBrowseMatched} />
     {body}
   </section>
 }
 
+const NONE_UNCONFIRMED: readonly string[] = []
+
 /** 비교할 수 없는 공고. 된다고 말하지 않고, 이 공고를 읽는 데 방해되지 않게 한 줄로 알린다. */
 function NotComparable({ onAction }: { readonly onAction?: () => void }) {
   return <>
     <div className={styles.head}><h3>내 조건과 비교</h3></div>
-    <p className={styles.soon}>자격을 아직 정리하지 못해 비교할 수 없는 공고예요. 신청 자격은 공고문에서 확인해 주세요.</p>
+    <Unavailable text="자격을 아직 정리하지 못해 비교할 수 없는 공고예요. 신청 자격은 공고문에서 확인해 주세요." onAction={onAction} />
+  </>
+}
+
+function Unavailable({ text, onAction }: { readonly text: string; readonly onAction?: () => void }) {
+  return <>
+    <p className={styles.soon}>{text}</p>
     {onAction && <button type="button" className={styles.textButton} onClick={onAction}>나에게 맞는 다른 공고 찾기</button>}
   </>
 }
@@ -140,5 +150,6 @@ function Invite({ detail }: { readonly detail: EligibilitySectionDetail }) {
 /** 무엇을 하면 무엇을 알게 되는지 함께 말한다. '가군'처럼 이름만으로 뜻을 모르는 구분은 유형으로 세지 않는다. */
 function inviteText(targets: readonly string[]) {
   const named = targets.length > 1 && !targets.some((target) => /^(.군|전체|일반)$/.test(target.trim()))
-  return named ? `질문 9~14개에 답하면 ${targets.length}개 유형 중 내게 맞는 유형을 찾아 드려요` : '나이·소득·자산을 넣으면 공고 기준과 비교해 알려 드려요'
+  // 공고에 적힌 대상과 비교하는 유형의 수가 달라 몇 개인지는 적지 않는다.
+  return named ? '질문 9~14개에 답하면 내게 맞는 유형을 찾아 드려요' : '나이·소득·자산을 넣으면 공고 기준과 비교해 알려 드려요'
 }

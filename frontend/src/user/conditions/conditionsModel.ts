@@ -140,6 +140,8 @@ export interface ComparisonView {
   readonly scopeNote: string | null
   readonly referenceDate: string
   readonly types: readonly TypeView[]
+  /** 이번에 모집하는지 공고문에서 확인하지 못해 비교하지 않은 유형의 이름 */
+  readonly unconfirmedTypes: readonly string[]
 }
 
 export interface ListConditionResult {

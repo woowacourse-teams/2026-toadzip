@@ -292,19 +292,19 @@ function mapComparison(value: unknown): ComparisonView {
     eligibleOptionIdsInRegion: result ? strings(data.eligibleOptionIdsInRegion) : [],
     referenceDate: result ? text(result.referenceDate) : content ? text(object(content.metadata).referenceDate) : '',
     scopeNote: content ? nullableText(object(content.metadata).scopeNote) : null }
-  if (!result || !content) return { ...base, types: [] }
+  if (!result || !content) return { ...base, types: [], unconfirmedTypes: [] }
   const authoredPaths = list(content.paths).map(object)
   const paths = list(result.paths).map(object)
   const common = list(result.commonChecks).map((check) => mapCheck(check, list(content.commonChecks).map(object), content))
   const guidances = list(content.guidances).map(object)
   const qualifications = list(content.qualifications).map(object)
-  // 이번 공고에서 모집하지 않거나 모집 여부를 알 수 없는 선택지는 판정하지 않으므로 신청 유형 탭에 두지 않는다.
-  const recruited = list(result.options).filter((raw) => {
-    const recruitment = object(raw).recruitmentStatus
-    return recruitment == null || recruitment === 'RECRUITING' || recruitment === 'UPCOMING'
-  })
-  return { ...base, types: recruited.map((raw) => {
-    const option = object(raw)
+  // 이번 공고에서 모집하지 않거나 모집 여부를 알 수 없는 선택지는 판정하지 않으므로 신청 유형에 두지 않는다.
+  const options = list(result.options).map(object)
+  const recruited = options.filter(({ recruitmentStatus }) => recruitmentStatus == null || recruitmentStatus === 'RECRUITING' || recruitmentStatus === 'UPCOMING')
+  // 모집 여부를 모르는 유형까지 말없이 빼면 그 유형인 사람은 자기 답이 없는 까닭을 알 수 없다.
+  const compared = new Set(recruited.map((option) => option.pathLabel))
+  const unconfirmedTypes = [...new Set(options.filter((option) => option.recruitmentStatus === 'UNKNOWN' && !compared.has(option.pathLabel)).map((option) => text(option.pathLabel)))]
+  return { ...base, unconfirmedTypes, types: recruited.map((option) => {
     const path = paths.find((item) => item.pathId === option.pathId)
     const authored = authoredPaths.find((item) => item.id === option.pathId)
     const requiredIds = strings(option.requiredQualificationIds)

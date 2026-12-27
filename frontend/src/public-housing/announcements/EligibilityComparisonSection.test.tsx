@@ -18,7 +18,7 @@ const type = (key: string, label: string, status: TypeView['status'], checks: Ch
 })
 
 const happyView = (types: TypeView[], extra: Partial<ComparisonView> = {}): ComparisonView => ({
-  announcementId: '1', availability: 'AVAILABLE', referenceDate: '2026-11-06', freshness: 'CURRENT', status: 'ELIGIBLE', profileVersion: 1, evaluatedProfileVersion: 1, eligibleOptionIdsInRegion: ['youth'], scopeNote: null, types, ...extra,
+  announcementId: '1', availability: 'AVAILABLE', referenceDate: '2026-11-06', freshness: 'CURRENT', status: 'ELIGIBLE', profileVersion: 1, evaluatedProfileVersion: 1, eligibleOptionIdsInRegion: ['youth'], scopeNote: null, unconfirmedTypes: [], types, ...extra,
 })
 
 const youthNeed = type('youth', '청년', 'UNDETERMINED', [
@@ -103,7 +103,7 @@ describe('EligibilityComparisonSection', () => {
     const guest = context({}, { mode: 'guest', hasProfile: false, stored: null })
     const { rerenderWith } = renderSection(guest, detail({ targets: ['대학생', '청년', '고령자'] }))
     const invite = () => screen.getByRole('button', { name: /^나도 신청할 수 있을까/ })
-    expect(invite()).toHaveTextContent('질문 9~14개에 답하면 3개 유형 중 내게 맞는 유형을 찾아 드려요')
+    expect(invite()).toHaveTextContent('질문 9~14개에 답하면 내게 맞는 유형을 찾아 드려요')
     rerenderWith(guest, detail({ targets: ['가군', '나군'] }))
     expect(invite()).toHaveTextContent('공고 기준과 비교해 알려 드려요')
   })
@@ -246,6 +246,30 @@ describe('EligibilityComparisonSection', () => {
     expect(onBrowseMatched).toHaveBeenCalledOnce()
   })
 
+  it('모집하는지 몰라 비교하지 않은 유형을 알리고, 그때는 맞는 유형이 없다고 말하지 않는다', async () => {
+    const region = check('거주지역', 'NOT_SATISFIED', { fields: ['RESIDENCE_REGION'], mine: '서울' })
+    const types = [type('a', '청년', 'INELIGIBLE', [region]), type('b', '고령자', 'INELIGIBLE', [region])]
+    renderSection(context({ loadComparison: vi.fn(async () => happyView(types, { unconfirmedTypes: ['대학생', '취업준비생 신청자격'] })) }))
+    expect(await screen.findByText('비교한 유형은 내 조건과 맞지 않아요')).toBeInTheDocument()
+    expect(screen.queryByText('내 조건에 맞는 유형이 없어요')).not.toBeInTheDocument()
+    expect(screen.getByText('대학생, 취업준비생 유형은 이번에 모집하는지 확인하지 못해 비교하지 않았어요. 공고문에서 확인해 주세요.')).toBeInTheDocument()
+  })
+
+  it('비교할 유형이 하나도 없는 공고도 비교하지 못한 유형을 알리며 열린다', async () => {
+    renderSection(context({ loadComparison: vi.fn(async () => happyView([], { status: 'NOT_EVALUATED', unconfirmedTypes: ['청년', '사회초년생'] })) }))
+    expect(await screen.findByText('비교한 조건이 없어요')).toBeInTheDocument()
+    expect(screen.getByText(/^청년, 사회초년생 유형은 이번에 모집하는지 확인하지 못해/)).toBeInTheDocument()
+  })
+
+  it('접수가 끝난 공고를 연 회원에게는 맞는 다른 공고를 찾게 한다', async () => {
+    const onBrowseMatched = vi.fn()
+    const value = context({ loadComparison: vi.fn(async () => happyView([], { freshness: 'NOT_AVAILABLE' })) })
+    render(<ConditionsContext value={value}><EligibilityComparisonSection detail={detail({ applicationStatus: 'CLOSED' })} onOpenEvidence={vi.fn()} onBrowseMatched={onBrowseMatched} /></ConditionsContext>)
+    expect(await screen.findByText('접수가 끝난 공고라 비교하지 않아요.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '나에게 맞는 다른 공고 찾기' }))
+    expect(onBrowseMatched).toHaveBeenCalledOnce()
+  })
+
   it('유형이 하나면 바로 조건을 펼쳐 내 값과 기준을 보인다', async () => {
     renderSection(context({ loadComparison: vi.fn(async () => happyView([youthNeed])) }))
     expect(await screen.findByText('본인 자산만 입력하면 알 수 있어요')).toBeInTheDocument()
@@ -258,7 +282,7 @@ describe('EligibilityComparisonSection', () => {
     // 맞는 항목은 오른쪽에 내 값만 진하게 보인다.
     expect(rows[2].querySelector('b')).toHaveTextContent(/^월 230만 원$/)
     expect(rows[2]).not.toHaveTextContent('내 정보')
-    expect(screen.getByText(/11월 6일에 저장한 내 조건을 공고 기준일\(2026.11.06\)로 비교했어요. 최종 자격과 순위는 공고문과 공적 자료로 확정돼요./)).toBeInTheDocument()
+    expect(screen.getByText(/11월 6일에 저장한 내 조건을 공고 기준일\(2026.11.06\)로 비교했어요\./)).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: '신청 유형' })).not.toBeInTheDocument()
   })
 
@@ -425,7 +449,8 @@ describe('EligibilityComparisonSection', () => {
     const first = await screen.findByText('세대원이 가진 자동차는 한 대씩 따져 모두 가액이 4,542만원 이하')
     expect(first.tagName).toBe('LI')
     expect(screen.getByText('외국인은 신청 불가합니다.').tagName).toBe('LI')
-    expect(screen.getByText('판정에 넣지 않은 자격이에요.')).toBeInTheDocument()
+    // 묶음 제목이 이미 직접 확인할 것이라고 말하므로 목록 제목과 설명은 되풀이하지 않는다.
+    expect(screen.queryByText('신청 전에 확인할 자격')).not.toBeInTheDocument()
   })
 
   it('이름이 신청자격뿐인 유형은 주택형으로 부른다', async () => {

@@ -147,6 +147,16 @@ details[open] > summary > .chevron {
   }
 }
 
+.unconfirmed {
+  margin: 0;
+  border-top: 1px solid var(--ds-color-divider);
+  padding: 12px 16px;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
 .detail {
   display: grid;
   gap: var(--ds-space-4);
