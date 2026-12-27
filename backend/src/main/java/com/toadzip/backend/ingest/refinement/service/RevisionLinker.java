@@ -3,6 +3,7 @@ package com.toadzip.backend.ingest.refinement.service;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.housing.domain.AgencyCode;
 import com.toadzip.backend.ingest.refinement.domain.RevisionRule;
 import java.time.LocalDate;
 import java.util.Comparator;
@@ -20,6 +21,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class RevisionLinker {
 
+    /** 저장한 공고의 ID는 1부터다. */
+    private static final long NOT_SAVED = 0;
+
     private final AnnouncementRepository announcements;
 
     public LinkResult link(Announcement revision, RevisionRule rule) {
@@ -30,9 +34,8 @@ public class RevisionLinker {
         if (revision.getPreviousAnnouncement() != null) {
             return LinkResult.ALREADY_LINKED;
         }
-        String base = rule.baseName(revision.getName());
-        List<Announcement> candidates = candidates(revision, rule).stream()
-                .filter(candidate -> rule.baseName(candidate.getName()).equals(base))
+        List<Announcement> candidates = candidates(revision.getProvider(), revision.getId(), revision.getName(),
+                revision.getPostedDate(), rule).stream()
                 // 이미 정정공고를 거쳐 이어진 공고를 원공고로 고르면 서로를 가리키는 순환이 생기므로 후손은 후보에서 뺀다.
                 .filter(candidate -> !candidate.descendsFrom(revision))
                 .toList();
@@ -49,10 +52,16 @@ public class RevisionLinker {
         return LinkResult.ALREADY_LINKED;
     }
 
-    private List<Announcement> candidates(Announcement revision, RevisionRule rule) {
-        LocalDate posted = revision.getPostedDate();
-        return announcements.findLinkableOriginals(revision.getProvider(), revision.getId(),
-                rule.earliestOriginal(posted), posted);
+    /** 아직 만들지 않은 공고가 정정·취소공고이고 이을 원공고가 있는지. */
+    public boolean hasOriginal(AgencyCode provider, String name, LocalDate posted, RevisionRule rule) {
+        return name != null && posted != null && rule.publicationType(name).isPresent()
+                && !candidates(provider, NOT_SAVED, name, posted, rule).isEmpty();
+    }
+
+    private List<Announcement> candidates(AgencyCode provider, long revisionId, String name, LocalDate posted, RevisionRule rule) {
+        String base = rule.baseName(name);
+        return announcements.findLinkableOriginals(provider, revisionId, rule.earliestOriginal(posted), posted).stream()
+                .filter(candidate -> rule.baseName(candidate.getName()).equals(base)).toList();
     }
 
     public enum LinkResult {

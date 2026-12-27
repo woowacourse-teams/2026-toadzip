@@ -81,6 +81,10 @@ public class AgencyAnnouncementRefiner {
             return Result.held(Kind.TRASHED);
         }
         AgencyAnnouncementSnapshot snapshot = translation.snapshot();
+        if (existing.isEmpty() && translation.continuesOnly()
+                && !revisionLinker.hasOriginal(key.agency(), snapshot.name(), snapshot.postedDate(), revisionRule)) {
+            return Result.held(Kind.NOT_STARTED);
+        }
         if (existing.isEmpty() && !identifies(snapshot)) {
             return Result.held(Kind.VALUES_MISSING);
         }
@@ -137,6 +141,8 @@ public class AgencyAnnouncementRefiner {
         ADOPTED,
         /** 따르는 공고가 모두 휴지통이다. */
         TRASHED,
+        /** 이미 있는 공고에만 쓸 번역인데 이어 갈 공고가 없다. */
+        NOT_STARTED,
         /** 새 공고를 만들 공고명·게시일·원문 URL이 없다. */
         VALUES_MISSING
     }

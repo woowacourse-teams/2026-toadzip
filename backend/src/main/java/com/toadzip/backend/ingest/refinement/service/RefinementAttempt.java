@@ -21,6 +21,7 @@ public final class RefinementAttempt {
         this.link = result.link();
         return switch (result.kind()) {
             case TRASHED -> RefinementOutcome.TRASHED;
+            case NOT_STARTED -> RefinementOutcome.UNTRANSLATABLE;
             case VALUES_MISSING -> RefinementOutcome.VALUES_MISSING;
             case CREATED -> RefinementOutcome.CREATED;
             case ADOPTED -> {

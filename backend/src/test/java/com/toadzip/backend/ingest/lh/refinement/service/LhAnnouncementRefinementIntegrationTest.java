@@ -703,6 +703,42 @@ class LhAnnouncementRefinementIntegrationTest {
                 .isInstanceOf(AnnouncementNotFoundException.class);
     }
 
+    @Test
+    void 주택목록이_없는_매입임대는_새로_만들지_않지만_이미_만든_공고의_변경과_취소는_반영한다() throws IOException {
+        purchased("P1", "청년매입임대주택 예비입주자 모집공고", true);
+        purchased("P3", "[취소공고] 목록 없이 올라온 매입임대 모집공고", false);
+        refinement.refineAll();
+        assertThat(followingLhPan("P3")).as("원공고를 받은 적이 없다").isEmpty();
+
+        purchased("P1", "청년매입임대주택 예비입주자 모집공고(접수 연장)", false);
+        purchased("P2", "[취소공고] 청년매입임대주택 예비입주자 모집공고(접수 연장)", false);
+        purchased("P4", "목록 없는 매입임대 모집공고", false);
+        AnnouncementRefinementReport report = refinement.refineAll();
+
+        assertThat(report.held()).containsExactly(Map.entry("UNTRANSLATABLE", 2));
+        assertThat(followingLhPan("P4")).isEmpty();
+        inTransaction(() -> {
+            Announcement original = followingLhPan("P1").getFirst();
+            assertThat(original.getName()).endsWith("(접수 연장)");
+            Announcement cancelled = followingLhPan("P2").getFirst();
+            assertThat(cancelled.getStatus()).isEqualTo(AnnouncementPublicationType.CANCELLATION);
+            assertThat(cancelled.getPreviousAnnouncement()).isEqualTo(original);
+            assertThat(cancelled.isPublished()).isFalse();
+        });
+    }
+
+    private void purchased(String panId, String name, boolean withHomeList) throws IOException {
+        catalogEntries.removeIf(entry -> entry.snapshot().panId().equals(panId));
+        catalogEntries.add(new Entry(new LhAnnouncementCatalogSnapshot(panId, "03", "13", "26", "131", name, "공고중",
+                "2026.09.30", "2026.09.30", "2026.10.14", "https://apply.lh.or.kr/" + panId, ""), "{}"));
+        catalog.store(List.copyOf(catalogEntries));
+        try (InputStream response = getClass().getResourceAsStream("/ingest/lh/detail-131-excerpt.json")) {
+            lhStorage.replaceDetails(panId, new LhAnnouncementRequest(panId, "03", "13", "26", "131").requestDescription(),
+                    LhAnnouncementDetailFixtures.sources(panId, JsonMapper.builder().build().readTree(response)).stream()
+                            .filter(row -> withHomeList || row.getName() == null || !row.getName().endsWith(".xlsx")).toList());
+        }
+    }
+
     /** 게시판(SH·GH)은 정정공고보다 90일 넘게 이른 원공고를 잇지 않지만 LH는 기간 제한 없이 같은 기관 공고에서 찾는다. */
     @Test
     void 정정공고는_90일보다_오래된_LH_원공고에도_잇는다() {

@@ -88,7 +88,7 @@ class LhAnnouncementTranslatorTest {
     }
 
     @Test
-    void 매입임대는_첨부한_주택목록이_있을_때만_접수_기간과_함께_번역한다() throws IOException {
+    void 매입임대는_접수_기간과_함께_번역하고_주택목록이_없으면_이미_있는_공고에만_쓰게_한다() throws IOException {
         List<LhAnnouncementDetailSourceView> details = LhAnnouncementDetailFixtures.sources(PAN_ID,
                 response("/ingest/lh/detail-136-excerpt.json"));
         List<LhAnnouncementDetailSourceView> withoutHomeList = details.stream()
@@ -102,7 +102,8 @@ class LhAnnouncementTranslatorTest {
                 LocalDate.of(2026, 10, 27), LocalDate.of(2026, 10, 29), LocalDate.of(2026, 11, 26)));
         assertThat(translation.complexHints()).isEmpty();
         assertThat(withoutHomeList).hasSize(details.size() - 1);
-        assertThat(translator.translate(translator.source(purchasedCatalog(), withoutHomeList))).isEmpty();
+        assertThat(translation.continuesOnly()).isFalse();
+        assertThat(translator.translate(translator.source(purchasedCatalog(), withoutHomeList)).orElseThrow().continuesOnly()).isTrue();
     }
 
     private static LhAnnouncementCatalogSourceView purchasedCatalog() {
