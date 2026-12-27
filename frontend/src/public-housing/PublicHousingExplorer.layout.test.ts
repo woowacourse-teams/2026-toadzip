@@ -49,6 +49,8 @@ describe('모바일 지도 위에 떠 있는 것들의 자리', () => {
     expect(controls).not.toMatch(/\.zoomControls\s*\{\s*display:\s*none/)
     // 화면 높이에 맞춰 띄우면 평소에 지도 한가운데로 올라간다. 아래 카드 바로 위에 둔다.
     expect(css('index.css')).toMatch(/--map-controls-bottom: calc\(var\(--explorer-bottom-card-gap\) \+ \d+px\);/)
+    const conditional = css('index.css').match(/[^{}]*:has\([^{}]*\{[^{}]*\}/g) ?? []
+    expect(conditional.filter((rule) => rule.includes('--map-controls-bottom:'))).toEqual([])
   })
 
   it('앱 설치와 의견 요청은 카드 자리를 그대로 쓰고, 다른 카드보다 앞이자 목록 시트보다 뒤에 뜬다', () => {

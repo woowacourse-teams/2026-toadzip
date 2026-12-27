@@ -707,9 +707,9 @@ a {
     --map-controls-bottom: calc(var(--explorer-bottom-card-gap) + 104px);
   }
 }
-/* 낮은 화면(작은 휴대폰, 가로로 눕힌 휴대폰)은 세로로 쌓을 자리가 없어 옆으로 늘어놓는다. */
-@media (max-width: 767px) and (max-height: 650px),
-  (hover: none) and (pointer: coarse) and (max-height: 650px) {
+/* 가로로 눕힌 휴대폰은 세로로 쌓을 자리가 없어 옆으로 늘어놓는다. 세로 화면은 주소창이 보여 낮아져도 같은 자리에 둔다. */
+@media (max-width: 767px) and (max-height: 480px),
+  (hover: none) and (pointer: coarse) and (max-height: 480px) {
   .housing-map-workspace {
     --map-controls-width: calc(3 * var(--map-control-size) + 4px);
     --map-controls-height: var(--map-control-size);
@@ -719,7 +719,7 @@ a {
 }
 
 /* 단지 요약은 이름 길이에 따라 높이가 달라, 덮인 버튼의 윗부분만 요약 위로 나오지 않게 함께 가린다. */
-@media (max-width: 767px) and (min-height: 651px) {
+@media (max-width: 767px) and (min-height: 481px) {
   .housing-explorer:has([data-complex-summary]) :is([data-map-zoom-controls], [data-current-location-control]:not(:has([data-location-status]:not([hidden])))),
   .housing-explorer:has([data-complex-summary]) .housing-map-base::after { visibility: hidden; }
 }

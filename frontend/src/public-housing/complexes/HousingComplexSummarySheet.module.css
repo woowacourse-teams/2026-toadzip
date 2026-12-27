@@ -169,7 +169,7 @@
 }
 
 /* 가로로 눕힌 휴대폰은 위아래로 피할 자리가 없어 버튼 묶음 왼쪽까지만 쓴다. */
-@media (max-height: 650px) and (min-width: 560px) {
+@media (max-height: 480px) and (min-width: 560px) {
   .sheet {
     right: calc(var(--map-controls-right) + var(--map-controls-width) + 12px);
     max-width: 480px;
