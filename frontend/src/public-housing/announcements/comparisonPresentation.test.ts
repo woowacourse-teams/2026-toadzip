@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CheckView, FactValue, ListConditionResult, ProfileField, TypeView } from '../../user/conditions/conditionsModel'
+import type { CheckView, ConditionProfile, FactValue, ListConditionResult, ProfileField, TypeView } from '../../user/conditions/conditionsModel'
 import { GUIDANCE_KIND_LABEL, comparisonAnswer, editableFields, evidenceGroups, evidenceLabel, groupTypes, listResultText, sortChecks, typeSummary, withTypeSuffix } from './comparisonPresentation'
 
 const check = (status: CheckView['status'], extra: Partial<CheckView> = {}): CheckView => ({
@@ -122,6 +122,17 @@ describe('유형 줄과 조건 표시', () => {
     // '대학생' 유형의 '대학생' 조건은 묻는 항목 이름으로 적어 까닭으로 읽히게 한다.
     expect(summaryOf(type('INELIGIBLE', { label: '대학생', checks: [check('NOT_SATISFIED', { label: '대학생', fields: ['IS_UNIVERSITY_STUDENT'] })] }))).toBe('맞지 않음 · 대학생 여부')
     expect(summaryOf(type('UNDETERMINED', { checks: [check('DIRECT_CHECK_REQUIRED', { label: '차량 용도' })] }))).toBe('공고문 확인 필요 · 차량 용도')
+  })
+
+  it('한 질문이 정하는 항목은 한 가지로 세고 입력 창과 같은 이름으로 부른다', () => {
+    const alone: ConditionProfile = { familyDetailsState: 'PROVIDED', facts: {
+      FAMILY_TYPE: { state: 'PROVIDED', value: 'UNMARRIED' }, REGISTERED_FAMILY_COUNT: { state: 'PROVIDED', value: 1 } } }
+    const groups = groupTypes([
+      type('UNDETERMINED', { key: 'a', label: '대학생', checks: [check('INPUT_NEEDED', { fields: ['APPLICANT_ASSETS'] })] }),
+      type('UNDETERMINED', { key: 'b', label: '청년', checks: [check('INPUT_NEEDED', { fields: ['FAMILY_TOTAL_ASSETS'] })] }),
+    ])
+    expect(comparisonAnswer(groups, alone)).toMatchObject({ title: '총자산만 입력하면 알 수 있어요', questions: ['총자산'], fields: ['APPLICANT_ASSETS', 'FAMILY_TOTAL_ASSETS'] })
+    expect(comparisonAnswer(groups).questions).toHaveLength(2)
   })
 
   it('고쳐도 저장되지 않는 항목은 빼고, 자녀가 없다고 답했으면 자녀가 있는지부터 묻는다', () => {

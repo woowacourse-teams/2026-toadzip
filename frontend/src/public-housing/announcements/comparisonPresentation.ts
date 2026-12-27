@@ -1,5 +1,6 @@
-import { collects, fromProfile } from '../../user/conditions/conditionDraft'
+import { collects, emptyDraft, fromProfile } from '../../user/conditions/conditionDraft'
 import { FIELD_COPY } from '../../user/conditions/conditionFieldCopy'
+import { askedLabels } from '../../user/conditions/conditionInput'
 import type { MarkStatus } from '../../user/conditions/conditionMarks'
 import {
   CHECK_STATUS_ORDER,
@@ -129,17 +130,24 @@ export interface ComparisonAnswer {
   readonly message: string
   /** 채우면 판정할 수 있는 입력. NEED가 아니면 비어 있다. */
   readonly fields: readonly ProfileField[]
+  /** 그 입력을 묻는 질문의 이름. 한 질문이 여러 항목을 정하기도 해 항목보다 적을 수 있다. */
+  readonly questions: readonly string[]
+}
+
+/** 저장한 조건으로 볼 때 이 항목들을 채우려면 답할 질문 */
+export function questionsFor(fields: readonly ProfileField[], profile: ConditionProfile | undefined): string[] {
+  return askedLabels(fields, profile ? fromProfile(profile) : emptyDraft())
 }
 
 /** 이 공고에 지원할 수 있는지 한 줄로 답한다. 서버가 낸 유형별 결과만 쓰고 자격을 다시 판정하지 않는다. */
-export function comparisonAnswer(groups: readonly TypeGroup[]): ComparisonAnswer {
+export function comparisonAnswer(groups: readonly TypeGroup[], profile?: ConditionProfile): ComparisonAnswer {
   const state = groups[0]?.state ?? 'NONE'
   const best = groups.filter((group) => group.state === state)
   const single = groups.length === 1
   const where = single ? '이 공고' : nameTypes(best)
   // 아래에 맞지 않는 유형도 함께 보이므로 어느 유형 이야기인지 밝힌다.
   const subject = single ? '' : `${where}은 `
-  const answer = (title: string, message: string, fields: readonly ProfileField[] = []): ComparisonAnswer => ({ state, title, message, fields })
+  const answer = (title: string, message: string, fields: readonly ProfileField[] = [], questions: readonly string[] = []): ComparisonAnswer => ({ state, title, message, fields, questions })
   switch (state) {
     case 'MATCHED':
       return answer(`${where}에 지원할 수 있어요`, `입력한 조건이 모두 맞${single ? '아요' : '는 유형이에요'}. 최종 자격은 공고문에서 확인해 주세요.`)
@@ -147,10 +155,11 @@ export function comparisonAnswer(groups: readonly TypeGroup[]): ComparisonAnswer
       const answerable = best.filter(answeredByInput)
       const asked = answerable.length ? answerable : best
       const fields = [...new Set(asked.flatMap(({ type }) => missingFieldsOf(type)))]
-      const what = fields.length === 1 ? `${FIELD_COPY[fields[0]].label}만` : fields.length > 3 ? `${fields.length}가지를` : `${fields.length}가지만`
+      const questions = questionsFor(fields, profile)
+      const what = questions.length === 1 ? `${questions[0]}만` : questions.length > 3 ? `${questions.length}가지를` : `${questions.length}가지만`
       return answerable.length
-        ? answer(`${what} 입력하면 알 수 있어요`, `${single ? '이 공고' : nameTypes(asked)}에 지원할 수 있는지 바로 알려 드릴게요.`, fields)
-        : answer(`${what} 입력해 주세요`, '입력한 조건을 비교한 뒤 공고문에서 자격도 확인해야 해요.', fields)
+        ? answer(`${what} 입력하면 알 수 있어요`, `${single ? '이 공고' : nameTypes(asked)}에 지원할 수 있는지 바로 알려 드릴게요.`, fields, questions)
+        : answer(`${what} 입력해 주세요`, '입력한 조건을 비교한 뒤 공고문에서 자격도 확인해야 해요.', fields, questions)
     }
     case 'QUALIFICATION': {
       const titles = best.flatMap(({ type }) => type.qualifications?.map(({ title }) => title) ?? [])
@@ -180,11 +189,11 @@ function unmetLabels(type: TypeView) {
 }
 
 /** 유형 줄에 적는 상태와 그 까닭. 펼치지 않아도 무엇이 걸리는지 알 수 있게 한다. */
-export function typeSummary({ name, state, type, units }: TypeGroup): { readonly status: string; readonly reason: string } {
+export function typeSummary({ name, state, type, units }: TypeGroup, profile?: ConditionProfile): { readonly status: string; readonly reason: string } {
   const titles = [...new Set(type.qualifications?.map(({ title }) => title) ?? [])]
   switch (state) {
     case 'MATCHED': return { status: '지원 가능', reason: [summarize(units, 3), type.guidances.length ? '직접 확인할 것 있음' : ''].filter(Boolean).join(' · ') }
-    case 'NEED': return { status: '입력 필요', reason: summarize(missingFieldsOf(type).map((field) => FIELD_COPY[field].label), 2) }
+    case 'NEED': return { status: '입력 필요', reason: summarize(questionsFor(missingFieldsOf(type), profile), 2) }
     case 'QUALIFICATION': return { status: '자격 확인 필요', reason: titles.join() === name ? '' : summarize(titles, 2) }
     case 'CHECK': return { status: '공고문 확인 필요', reason: summarize([...titles,
       ...type.checks.filter((check) => check.status === 'DIRECT_CHECK_REQUIRED').map((check) => check.label)], 2) }

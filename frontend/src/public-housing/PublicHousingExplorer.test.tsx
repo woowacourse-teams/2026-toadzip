@@ -3212,7 +3212,7 @@ describe('PublicHousingExplorer', () => {
     } finally { observer.disconnect(); vi.unstubAllGlobals() }
   })
 
-  it.each([[true, false], [true, true], [false, true]])('맞는 유형이 없는 공고에서 다른 공고를 찾으면 맞는 공고만 보이고, 없으면 모두 보인다 (맞는 공고 %s, 모바일 %s)', async (found, mobile) => {
+  it.each([[true, false, ''], [true, true, ''], [false, true, ''], [true, false, '&announcementTab=closed']])('맞는 유형이 없는 공고에서 다른 공고를 찾으면 맞는 공고만 보이고, 없으면 모두 보인다 (맞는 공고 %s, 모바일 %s, 시작한 목록 %s)', async (found, mobile, tab) => {
     if (mobile) vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 767px)' || query === '(max-width: 1023px)' }))
     const conditions = {
       mode: 'member', hasProfile: true, memberDraft: null, revision: 1, lastSave: null, stored: null,
@@ -3225,7 +3225,7 @@ describe('PublicHousingExplorer', () => {
     } as unknown as ConditionsContextValue
     const repository = createRepository()
     try {
-      render(<ConditionsContext value={conditions}><MemoryRouter initialEntries={['/?announcementId=201']}>
+      render(<ConditionsContext value={conditions}><MemoryRouter initialEntries={[`/?announcementId=201${tab}`]}>
         <PublicHousingExplorer mapRepository={repository} regionRepository={createRegionRepository()} repository={separateUnplacedLookup(repository)} />
       </MemoryRouter></ConditionsContext>)
       fireEvent.click(await screen.findByRole('button', { name: '나에게 맞는 다른 공고 찾기' }))

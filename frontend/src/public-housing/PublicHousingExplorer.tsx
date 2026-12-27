@@ -1910,9 +1910,10 @@ export function PublicHousingExplorer({
     selectResultTab('announcements')
   }
   useEffect(() => {
-    if (onlyMatched !== 'if-found' || !conditionsCompared || comparingList || conditionList.status === 'error' || !announcementResults.state.items.length) return
+    // 접수마감 목록에서 넘어오는 동안은 아직 비교하지 않은 목록이라 맞는 공고가 없다고 정하지 않는다.
+    if (onlyMatched !== 'if-found' || announcementClosed || !conditionsCompared || comparingList || conditionList.status === 'error' || !announcementResults.state.items.length) return
     setOnlyMatched(announcementResults.state.items.some((item) => conditionList.results.get(item.announcementId)?.eligibleInRegion))
-  }, [onlyMatched, conditionsCompared, comparingList, conditionList, announcementResults.state.items])
+  }, [onlyMatched, announcementClosed, conditionsCompared, comparingList, conditionList, announcementResults.state.items])
   /** 공고 상세에서 맞는 유형이 없을 때, 상세를 닫고 내 조건에 맞는 공고만 남긴 목록을 연다. 뒤로 가면 보던 공고로 돌아온다. */
   const browseMatchedAnnouncements = () => {
     const query = setAnnouncementSearchFilters(clearDetailQuery(new URLSearchParams(location.search)), withAnnouncementPhase(announcementFilters, false))

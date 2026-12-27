@@ -157,6 +157,17 @@ export function partialTitle(requested: readonly ProfileField[], original: Condi
   return editing ? '정보 수정' : '추가 정보 입력'
 }
 
+/** 항목들을 채우려면 답할 질문의 이름. 한 질문이 여러 항목을 정하면 한 번만 적는다. */
+export function askedLabels(fields: readonly ProfileField[], draft: ConditionDraft): string[] {
+  const labels = new Map<Question, string>()
+  for (const field of fields) {
+    const question = questionOf(field, draft)
+    // 고르는 질문의 이름('주택', '맞벌이')은 떼어 놓으면 무엇을 답하는지 모호해 항목 이름을 쓴다.
+    if (!labels.has(question)) labels.set(question, FIELD_COPY[question].kind === 'bool' ? FIELD_COPY[field].label : questionCopy(question, draft).label)
+  }
+  return [...labels.values()]
+}
+
 export function submitLabel(request: InputRequest, editing: boolean, member: boolean): string {
   if (request.mode === 'partial') return request.origin === 'detail' ? '저장하고 다시 비교' : '저장하기'
   if (editing || request.origin === 'mypage') return '저장하기'

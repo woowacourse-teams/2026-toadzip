@@ -7,7 +7,7 @@ import { withJosa } from '../../user/conditions/conditionFormat'
 import { DocIcon, PencilIcon, PlusIcon, StatusMark } from '../../user/conditions/conditionIcons'
 import { markOfCheck } from '../../user/conditions/conditionMarks'
 import { regionLabel } from '../../user/conditions/conditionRegions'
-import type { CheckView, GuidanceView, ProfileField, RequiredQualification, TypeView } from '../../user/conditions/conditionsModel'
+import type { CheckView, ConditionProfile, GuidanceView, ProfileField, RequiredQualification, TypeView } from '../../user/conditions/conditionsModel'
 import {
   CHECK_STATUS_LABEL,
   GUIDANCE_KIND_LABEL,
@@ -16,6 +16,7 @@ import {
   editableFields,
   evidenceGroups,
   evidenceLabel,
+  questionsFor,
   sortChecks,
   typeSummary,
   type TypeGroup,
@@ -37,10 +38,11 @@ export function ComparisonResult({ announcementId, groups, revision, onOpenEvide
   readonly onOpenEvidence: OpenEvidence
   readonly onBrowseMatched?: () => void
 }) {
-  const { openInput } = useConditions()
+  const { openInput, stored } = useConditions()
+  const profile = stored?.profile
   const id = useId()
   const root = useRef<HTMLDivElement>(null)
-  const answer = useMemo(() => groups && comparisonAnswer(groups), [groups])
+  const answer = useMemo(() => groups && comparisonAnswer(groups, profile), [groups, profile])
   const [openTypes, setOpenTypes] = useState<ReadonlySet<string>>(new Set())
   const [showsAll, setShowsAll] = useState(false)
   const just = useSavedChange(root, announcementId, groups, revision)
@@ -58,11 +60,11 @@ export function ComparisonResult({ announcementId, groups, revision, onOpenEvide
         <strong id={`${id}-title`}>{answer.title}</strong>
         <p id={`${id}-message`}>{answer.message}</p>
         {answer.fields.length > 0 && <Button size="md" onClick={() => openInput({ mode: 'partial', fields: answer.fields, origin: 'detail' }, { announcementId })}>
-          {answer.fields.length === 1 ? `${FIELD_COPY[answer.fields[0]].label} 입력하기` : `${answer.fields.length}가지 한 번에 입력하기`}</Button>}
+          {answer.questions.length === 1 ? `${answer.questions[0]} 입력하기` : `${answer.questions.length}가지 한 번에 입력하기`}</Button>}
         {answer.state === 'NOT' && onBrowseMatched && <Button size="md" variant="secondary" onClick={onBrowseMatched}>나에게 맞는 다른 공고 찾기</Button>}
       </div>
     </div>
-    {groups.length === 1 ? detailOf(groups[0]) : <TypeList groups={groups} detailOf={detailOf} openTypes={openTypes} showsAll={showsAll} onShowAll={() => setShowsAll(true)}
+    {groups.length === 1 ? detailOf(groups[0]) : <TypeList groups={groups} profile={profile} detailOf={detailOf} openTypes={openTypes} showsAll={showsAll} onShowAll={() => setShowsAll(true)}
       onToggle={(key, open) => setOpenTypes((current) => {
         if (current.has(key) === open) return current
         const next = new Set(current)
@@ -78,8 +80,9 @@ const TYPES_SHOWN = 6
 /** 모두 맞지 않으면 답에서 까닭을 이미 말했으므로 더 적게 보인다. */
 const UNMATCHED_TYPES_SHOWN = 3
 
-function TypeList({ groups, detailOf, openTypes, onToggle, showsAll, onShowAll }: {
+function TypeList({ groups, profile, detailOf, openTypes, onToggle, showsAll, onShowAll }: {
   readonly groups: readonly TypeGroup[]
+  readonly profile: ConditionProfile | undefined
   readonly detailOf: (group: TypeGroup) => React.ReactNode
   readonly openTypes: ReadonlySet<string>
   readonly onToggle: (key: string, open: boolean) => void
@@ -92,7 +95,7 @@ function TypeList({ groups, detailOf, openTypes, onToggle, showsAll, onShowAll }
   return <>
     <ul className={styles.types} aria-label="신청 유형">
       {shown.map((group) => {
-        const { status, reason } = typeSummary(group)
+        const { status, reason } = typeSummary(group, profile)
         return <li key={group.key}><details open={openTypes.has(group.key)} onToggle={(event) => {
           // 안쪽 '신청 불가능한 특수 경우'를 펼친 것은 세지 않는다.
           if (event.target === event.currentTarget) onToggle(group.key, event.currentTarget.open)
@@ -115,7 +118,8 @@ function TypeList({ groups, detailOf, openTypes, onToggle, showsAll, onShowAll }
  * 결과가 새로 그려지며 누른 단추가 사라지므로, 갈 곳을 잃은 초점은 바뀐 유형이나 답으로 옮긴다.
  */
 function useSavedChange(root: React.RefObject<HTMLElement | null>, announcementId: string, groups: readonly TypeGroup[] | null, revision: number) {
-  const { lastSave, notify } = useConditions()
+  const { lastSave, notify, stored } = useConditions()
+  const profile = stored?.profile
   const previous = useRef<{ revision: number; checks: Map<string, string>; types: Map<string, string> } | null>(null)
   const [just, setJust] = useState<ReadonlySet<string>>(new Set())
   // 새 결과와 바뀐 표시를 한 번에 그린다.
@@ -132,14 +136,15 @@ function useSavedChange(root: React.RefObject<HTMLElement | null>, announcementI
     }
     if (lastSave.origin !== 'detail' || lastSave.announcementId !== announcementId || !claimSave(lastSave)) return
     if (before && lastSave.kind === 'partial') {
-      const label = lastSave.fields.length === 1 ? FIELD_COPY[lastSave.fields[0]].label : '추가 정보'
-      notify([`${withJosa(label, '을/를')} 저장했어요`, changedText(groups, changed)].filter(Boolean).join(' · '))
+      const saved = questionsFor(lastSave.fields, profile)
+      const label = saved.length === 1 ? saved[0] : '추가 정보'
+      notify([`${withJosa(label, '을/를')} 저장했어요`, changedText(groups, changed, profile)].filter(Boolean).join(' · '))
     }
     if (document.activeElement !== document.body) return
     const rows = [...root.current?.querySelectorAll<HTMLElement>('summary[data-type]') ?? []]
     const target = rows.find((row) => row.dataset.type === changed[0]?.key) ?? root.current?.querySelector<HTMLElement>('[tabindex="-1"]')
     target?.focus({ preventScroll: true })
-  }, [root, announcementId, groups, revision, lastSave, notify])
+  }, [root, announcementId, groups, revision, lastSave, notify, profile])
   useEffect(() => {
     if (!just.size) return
     const timer = setTimeout(() => setJust(new Set()), 6000)
@@ -149,9 +154,9 @@ function useSavedChange(root: React.RefObject<HTMLElement | null>, announcementI
 }
 
 /** 방금 입력으로 결과가 바뀐 유형만 말한다. 전부터 맞던 유형을 말하면 입력 덕분에 맞게 된 것처럼 들린다. */
-function changedText(groups: readonly TypeGroup[], changed: readonly TypeGroup[]) {
+function changedText(groups: readonly TypeGroup[], changed: readonly TypeGroup[], profile: ConditionProfile | undefined) {
   if (!changed.length) return ''
-  if (groups.length === 1) return comparisonAnswer(groups).title
+  if (groups.length === 1) return comparisonAnswer(groups, profile).title
   return changed.length === 1 ? `${changed[0].name}: ${typeSummary(changed[0]).status}` : `${changed.length}개 유형의 결과가 바뀌었어요`
 }
 

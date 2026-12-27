@@ -2,6 +2,7 @@ import { ActionRow } from '../../design-system/components/ActionRow'
 import { useConditions } from '../../user/conditions/ConditionsContext'
 import type { ListConditionResult } from '../../user/conditions/conditionsModel'
 import type { AnnouncementListItem } from '../../housing/publicHousing'
+import { questionsFor } from './comparisonPresentation'
 import { ConditionCallout } from './ConditionCallout'
 import styles from './ConditionListBanner.module.css'
 
@@ -20,7 +21,7 @@ export function ConditionListBanner({ items, results, loading = false, error = f
   /** 옆에 공고 상세가 열려 있어 그쪽 비교 상자가 먼저 보여야 함 */
   readonly quiet?: boolean
 }) {
-  const { mode, hasProfile, memberDraft, openInput, openNudge } = useConditions()
+  const { mode, hasProfile, memberDraft, openInput, openNudge, stored } = useConditions()
   // 무엇을 보일지 정해지기 전에도 자리를 둔다. 나중에 끼어들면 첫 공고가 밀린다.
   if (mode === 'loading') return <div className={styles.banner} />
   if (mode === 'disabled' || mode === 'error') return null
@@ -43,7 +44,7 @@ export function ConditionListBanner({ items, results, loading = false, error = f
   const editConditions = () => openInput(missing.length
     ? { mode: 'partial', fields: missing, origin: 'list' }
     : { mode: 'full', step: 1, origin: 'list' }, {})
-  const editLabel = missing.length ? `내 조건 ${missing.length}개 더 입력` : '내 조건 수정'
+  const editLabel = missing.length ? `내 조건 ${questionsFor(missing, stored?.profile).length}개 더 입력` : '내 조건 수정'
 
   if (filtering) {
     // 숨긴 공고에는 입력이 더 필요한 공고와 비교할 수 없는 공고도 있어 '맞지 않는 공고'라고 하지 않는다.
