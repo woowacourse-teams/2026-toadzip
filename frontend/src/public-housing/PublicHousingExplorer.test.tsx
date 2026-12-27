@@ -265,6 +265,17 @@ afterEach(() => {
   localStorage.clear()
 })
 
+/** 공고 201의 유형은 나이가 맞지 않고, 목록에서는 found에 따라 맞는 공고인 회원 */
+const mismatchedMember = (found: boolean) => ({
+  mode: 'member', hasProfile: true, memberDraft: null, revision: 1, lastSave: null, stored: null,
+  repository: {
+    loadListResults: async () => new Map([['201', { announcementId: '201', availability: 'AVAILABLE', freshness: 'CURRENT', missingInputs: [], eligibleInRegion: found, best: null }]]),
+    loadComparison: async () => ({ announcementId: '201', availability: 'AVAILABLE', referenceDate: '2026-08-01', freshness: 'CURRENT', status: 'INELIGIBLE', profileVersion: 1, evaluatedProfileVersion: 1, eligibleOptionIdsInRegion: [], scopeNote: null,
+      types: [{ key: 'senior', label: '고령자', status: 'INELIGIBLE', units: '', guidances: [], checks: [{ id: 'age', label: '나이', status: 'NOT_SATISFIED', mine: '만 30세', criterion: '만 65세 이상', basis: null, evidence: null, fields: ['BIRTH_DATE'], missingReason: null }] }] }),
+  },
+  openInput: vi.fn(), restartInput: vi.fn(), openNudge: vi.fn(), clearProfile: vi.fn(), notify: vi.fn(),
+} as unknown as ConditionsContextValue)
+
 describe('PublicHousingExplorer', () => {
   describe('현재 위치 지도', () => {
     const originalGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation')
@@ -3212,20 +3223,12 @@ describe('PublicHousingExplorer', () => {
     } finally { observer.disconnect(); vi.unstubAllGlobals() }
   })
 
-  it.each([[true, false, ''], [true, true, ''], [false, true, ''], [true, false, '&announcementTab=closed']])('맞는 유형이 없는 공고에서 다른 공고를 찾으면 맞는 공고만 보이고, 없으면 모두 보인다 (맞는 공고 %s, 모바일 %s, 시작한 목록 %s)', async (found, mobile, tab) => {
+  it.each([[true, false], [true, true], [false, true]])('맞는 유형이 없는 공고에서 다른 공고를 찾으면 맞는 공고만 보이고, 없으면 모두 보인다 (맞는 공고 %s, 모바일 %s)', async (found, mobile) => {
     if (mobile) vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 767px)' || query === '(max-width: 1023px)' }))
-    const conditions = {
-      mode: 'member', hasProfile: true, memberDraft: null, revision: 1, lastSave: null, stored: null,
-      repository: {
-        loadListResults: async () => new Map([['201', { announcementId: '201', availability: 'AVAILABLE', freshness: 'CURRENT', missingInputs: [], eligibleInRegion: found, best: null }]]),
-        loadComparison: async () => ({ announcementId: '201', availability: 'AVAILABLE', referenceDate: '2026-08-01', freshness: 'CURRENT', status: 'INELIGIBLE', profileVersion: 1, evaluatedProfileVersion: 1, eligibleOptionIdsInRegion: [], scopeNote: null,
-          types: [{ key: 'senior', label: '고령자', status: 'INELIGIBLE', units: '', guidances: [], checks: [{ id: 'age', label: '나이', status: 'NOT_SATISFIED', mine: '만 30세', criterion: '만 65세 이상', basis: null, evidence: null, fields: ['BIRTH_DATE'], missingReason: null }] }] }),
-      },
-      openInput: vi.fn(), restartInput: vi.fn(), openNudge: vi.fn(), clearProfile: vi.fn(), notify: vi.fn(),
-    } as unknown as ConditionsContextValue
+    const conditions = mismatchedMember(found)
     const repository = createRepository()
     try {
-      render(<ConditionsContext value={conditions}><MemoryRouter initialEntries={[`/?announcementId=201${tab}`]}>
+      render(<ConditionsContext value={conditions}><MemoryRouter initialEntries={['/?announcementId=201']}>
         <PublicHousingExplorer mapRepository={repository} regionRepository={createRegionRepository()} repository={separateUnplacedLookup(repository)} />
       </MemoryRouter></ConditionsContext>)
       fireEvent.click(await screen.findByRole('button', { name: '나에게 맞는 다른 공고 찾기' }))
@@ -5022,6 +5025,20 @@ describe('상세 고유 주소', () => {
       expect.objectContaining({ applicationStatuses: ['BEFORE_APPLICATION', 'APPLYING'] }))
     expect(screen.getByTestId('address-path')).toHaveTextContent('/announcements/201')
     expect(screen.getByTestId('address-search')).not.toHaveTextContent('announcementTab')
+  })
+
+  it('접수마감 공고에서 다른 공고를 찾아도 접수중 목록에서 맞는 공고만 보인다', async () => {
+    const repository = createRepository()
+    repository.findAnnouncementDetail.mockResolvedValue({ ...announcementDetail(), listPhase: 'CLOSED' })
+    const explorer = <PublicHousingExplorer repository={repository} mapRepository={repository} regionRepository={createRegionRepository()} />
+    render(<ConditionsContext value={mismatchedMember(true)}><MemoryRouter initialEntries={['/announcements/201']}><Routes>
+      <Route path="/explore" element={explorer} /><Route path="/announcements/:announcementId" element={explorer} />
+    </Routes><AddressProbe /></MemoryRouter></ConditionsContext>)
+    await waitFor(() => expect(screen.getByTestId('address-search')).toHaveTextContent('announcementTab=closed'))
+    const list = screen.getByRole('region', { name: '공고 목록' })
+    await within(list).findByRole('button', { name: /공고 상세 보기$/ })
+    fireEvent.click(await screen.findByRole('button', { name: '나에게 맞는 다른 공고 찾기' }))
+    expect(await within(list).findByText('모두 내 조건에 맞는 공고예요')).toBeVisible()
   })
 
   it('데스크톱에서 접수마감 공고 주소로 들어오면 접수마감 탭을 펼치고 주소에 탭을 남긴다', async () => {
