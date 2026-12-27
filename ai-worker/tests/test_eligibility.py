@@ -1165,3 +1165,144 @@ def test_income_whose_numbers_are_cleared_anyway_keeps_its_own_warning_without_a
     [income] = _common(result)
     assert (income["incomeBaseYear"], income["percent"]) == (None, None)
     assert len(result.warnings) == 1 and "원문 쪽에 없는 가구원 수별 소득 비율" in _unverified(result)[0]
+
+
+_YANGSAN_NO_HOUSE = "예비입주자 모집공고일(2026.12.15.) 현재, 무주택세대구성원(예비신혼부부의 경우 혼인으로 구성될 세대의 세대 구성원 모두 무주택자)"
+_YANGSAN_SUMMARY_PAGE = (
+    "양산시 행복주택 입주자격완화 예비입주자 모집\n(소득·총자산 배제, 무주택요건 완화)\n"
+    "소형 · 저가주택 허용 및 해당지역 또는 연접지역에 주택이 없을 경우 허용\n무주택 요건\n"
+    "* 양산시 및 연접지역외 주택은 모두 무주택으로 간주\n")
+
+
+def _relaxed_warnings(result):
+    return [warning for warning in result.warnings if "무주택 요건을 완화한 공고" in warning]
+
+
+def test_no_house_requirement_of_a_relaxed_notice_is_listed_with_the_relaxed_condition_from_its_first_page():
+    """양산 행복주택 실측: 신청자격 절은 '무주택세대구성원'이라고만 쓰고, 집이 있어도 받는 조건은 신청자격 단계에 보내지 않는 첫 쪽
+    요약표에만 있다. 그대로 두면 다른 지역에 집이 있는 사람이 미충족으로 판정된다. 완화 조건을 첫 쪽 근거와 함께 목록으로 남기고,
+    함께 적힌 다른 요건은 그대로 판정에 쓴다."""
+    age = {"kind": "AGE", "scope": "APPLICANT", "minimum": 65, "text": "65세 이상인 사람"}
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": _YANGSAN_NO_HOUSE}, age],
+                        pages=[f"{_YANGSAN_NO_HOUSE}\n65세 이상인 사람"], outside=[_YANGSAN_SUMMARY_PAGE])
+
+    relaxed = "소형 · 저가주택 허용 및 해당지역 또는 연접지역에 주택이 없을 경우 허용"
+    house, senior = _common(result)
+    assert house == {"kind": "OTHER", "asWritten": relaxed}
+    assert (senior["kind"], senior["minimum"]) == ("AGE", 65)
+    assert result.evidence[0] == {"path": "eligibility.common.requirements[0]", "page": _FIRST_SOURCE_PAGE + 1, "quote": relaxed}
+    [warning] = _relaxed_warnings(result)
+    assert _YANGSAN_NO_HOUSE[:40] in warning and f"p.{_FIRST_SOURCE_PAGE + 1}" in warning
+
+
+def test_no_house_requirement_that_states_its_own_relaxed_condition_keeps_its_text_and_page():
+    """익산인화 행복주택 실측: 계층마다 '【완화조건】 … 연접지역에 주택이 없을 것'을 요건으로 적는다. 모델은 이것도 무주택으로 분류한다."""
+    text = "⑤ 【완화조건】 주택건설지역 또는 연접지역에 주택이 없을 것(소형· 저가주택은 무주택 간주)"
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "APPLICANT", "text": text}], pages=[text], outside=[
+        "해당지역(익산시) 또는 연접지역(전주시, 군산시, 김제시, 논산시, 완주군)에 주택이 없을 경우 허용, 소형·저가주택은 무주택 간주"])
+
+    assert _common(result) == [{"kind": "OTHER", "asWritten": text}]
+    assert [(item["page"], item["quote"]) for item in result.evidence] == [(_FIRST_SOURCE_PAGE, text)]
+
+
+@pytest.mark.parametrize("page, quote", [
+    ("·주택건설지역 또는 연접지역에\n주택이 없을 경우 허용, 소형· 저가주택은 무주택 간주\n·(주택건설지역 또는 연접지역에 주택이 없을 경우)",
+     "주택건설지역 또는 연접지역에 주택이 없을 경우 허용, 소형· 저가주택은 무주택 간주"),
+    ("∘소형·저가주택*은 무주택으로 간주하고(「주택공급에 관한 규칙」 제53조제9호), ∘해당지역(익산시) 또는 연접지역에 주택이 없을 경우 허용",
+     "소형·저가주택*은 무주택으로 간주하고(「주택공급에 관한 규칙」 제53조제9호), ∘해당지역(익산시) 또는 연접지역에 주택이 없을 경우 허용"),
+    ("해당지역(충북 충주시)과 연접지역(충북 음성군, 제천시)에 주택이 없거나, 전용면적 60㎡이하 주택으로 가격이 1억원 이하의 주택을 소유한 "
+     "경우 무주택으로 간주됩니다.",
+     "해당지역(충북 충주시)과 연접지역(충북 음성군, 제천시)에 주택이 없거나, 전용면적 60㎡이하 주택으로 가격이 1억원 이하의 주택을 소유한 "
+     "경우 무주택으로 간주"),
+    # 앞의 지역 이름이 빠지면 그 지역에는 집이 있어도 되는 것처럼 읽힌다.
+    ("무주택인 세대 •군산시 또는 연접지역(김제시, 익산시, 서천군)에 주택 또는 분양권 등이 없을 경우 허용",
+     "군산시 또는 연접지역(김제시, 익산시, 서천군)에 주택 또는 분양권 등이 없을 경우 허용"),
+    # 저가주택 설명이 괄호로 끼고 '무주택으로 간주'에 따옴표가 있다(삼척도계 국민임대).
+    ("단, 해당지역과 연접지역에 주택이 없으면 입주허용 및 소형·저가주택(전용 60㎡이하이고, 가격이 1억원(수도권 1억 6천만원) 이하의 "
+     "주택을 소유한 자)은 “무주택으로 간주”",
+     "해당지역과 연접지역에 주택이 없으면 입주허용 및 소형·저가주택(전용 60㎡이하이고, 가격이 1억원(수도권 1억 6천만원) 이하의 "
+     "주택을 소유한 자)은 “무주택으로 간주”"),
+    ("세대원 전원 무주택(단, 소형⸱저가주택*은 무주택 간주)", "소형⸱저가주택*은 무주택 간주"),
+    # 앞 항목이 재계약 안내여도 새 항목에서 시작한 이번 모집의 완화다.
+    ("입주 후 2년 단위로 갱신계약 가능합니다.\n■ 입주자격 완화내용(금회 모집에 한하여 적용)\n소형·저가주택 허용", "소형·저가주택 허용"),
+    # 부정하는 말이 있지만 완화를 뒤집지 않는다.
+    ("해당지역 또는 연접지역에 주택이 없을 것(주거용 오피스텔은 주택으로 간주하지 않음)", "해당지역 또는 연접지역에 주택이 없을 것"),
+    ("해당지역 또는 연접지역에 주택이 없을 경우 허용하며 소득요건은 적용하지 않음", "해당지역 또는 연접지역에 주택이 없을 경우 허용"),
+])
+def test_relaxed_condition_is_quoted_as_the_notice_writes_it(page, quote):
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": "무주택세대구성원"}],
+                        pages=[f"무주택세대구성원\n{page}"])
+
+    assert _common(result) == [{"kind": "OTHER", "asWritten": quote}]
+
+
+@pytest.mark.parametrize("page", [
+    # 소득·기간만 완화하고 무주택은 그대로 둔 공고(양산사송 A-8BL)
+    "입주자격요건(소득, 자산, 기간 등)을 완화하여 모집하오니\n구분 완화내용 주택요건 무주택세대구성원 소득요건 배제",
+    # 앞선 완화 모집으로 들어온 입주자의 재계약 안내
+    "(무주택요건 완화 입주자) 공고일 전 취득한 주택에 한해 1회차까지 재계약이 가능하며",
+    "무주택 완화 입주자의 재계약 요건\n구분 모집 시 1회차 재계약 2회차 재계약\n소형·저가주택 허용 및 해당지역 또는 연접지역에 주택이 없을 경우 허용",
+    "해당지역 또는 연접지역에 주택이 없을 경우 재계약 허용",
+    "소형저가주택(60㎡이하의 주택으로 공시가격 1억원 이하)을 소유하고 있는 경우에 갱신계약이 불가하고",
+    # 집이 있는 사람을 받지 않는다는 문장
+    "소형·저가주택은 무주택으로 간주하지 않습니다",
+    "소형·저가주택은 무주택 간주 대상이 아닙니다",
+    "소형·저가주택은 무주택 간주 제외",
+    "소형·저가주택은 무주택 간주 규정 미적용",
+    "분양주택 청약 시 소형·저가주택은 무주택으로 간주되나, 임대주택은 적용되지 않습니다",
+    "해당지역 또는 연접지역에 주택이 없거나 소형·저가주택인 경우에도 무주택으로 간주하지 않습니다",
+    # 연접지역은 순위를 가르는 거주지 기준에도 쓰인다.
+    "1순위 해당 주택건설지역(양산시) 또는 연접지역(밀양시, 김해시)이 거주지나 소득근거지인 자",
+])
+def test_no_house_requirement_is_still_judged_when_the_notice_does_not_accept_house_owners(page):
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": "무주택세대구성원"}],
+                        pages=["무주택세대구성원"], outside=[page])
+
+    assert _common(result) == [{"kind": "NO_HOUSE", "asWritten": "무주택세대구성원", "scope": "HOUSEHOLD"}]
+    assert _relaxed_warnings(result) == []
+
+
+def test_relaxed_condition_that_names_both_kinds_of_houses_is_chosen_over_one_that_names_only_one():
+    """삼척도계 국민임대 실측: 첫 쪽 요약표에는 다른 지역 주택만, 신청자격 쪽에는 소형·저가주택까지 적혀 있다. 하나만 보이면
+    소형·저가주택이 있는 사람이 신청할 수 없다고 읽는다."""
+    both = "해당지역과 연접지역에 주택이 없으면 입주허용 및 소형·저가주택은 무주택으로 간주"
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": "무주택세대구성원"}],
+                        pages=["무주택세대구성원"], outside=[
+        "해당지역(강원특별자치도 삼척시) 및 연접지역(강원특별자치도 동해시, 태백시, 정선군, 경상북도 울진군, 봉화군)에 주택이 없으면 입주허용", both])
+
+    assert _common(result) == [{"kind": "OTHER", "asWritten": both}]
+
+
+def test_no_house_requirement_that_states_the_relaxed_condition_is_listed_even_when_the_page_text_mixes_table_cells():
+    """PDF 글은 표의 옆 칸을 섞어 뽑기도 해서 쪽 글에서는 완화 문구가 이어지지 않는다. 요건의 근거는 낱말마다 찾으므로 붙는다."""
+    text = "주택건설지역 또는 연접지역에 주택이 없을 것"
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": text}],
+                        pages=["주택건설지역 또는 자격\n연접지역에 기준\n주택이 없을 것"])
+
+    assert _common(result) == [{"kind": "OTHER", "asWritten": text}]
+    assert [(item["page"], item["quote"]) for item in result.evidence] == [(_FIRST_SOURCE_PAGE, text)]
+
+
+def test_relaxed_no_house_option_is_not_judged_either():
+    """선택지 하나가 판정하지 않는 요건이면 서버는 그 선택 요건 전체를 목록으로 둔다."""
+    result = _normalize([
+        {"kind": "ANY_OF", "text": "무주택자 또는 65세 이상인 자", "options": ["r2", "r3"]},
+        {"kind": "NO_HOUSE", "scope": "APPLICANT", "text": "무주택자"},
+        {"kind": "AGE", "scope": "APPLICANT", "minimum": 65, "text": "65세 이상인 자"},
+    ], routes=[{"name": "고령자", "supplyTarget": "고령자", "requires": ["r1"]}],
+        pages=["무주택자 또는 65세 이상인 자"], outside=["소형·저가주택 허용"])
+
+    [any_of] = result.data["targets"][0]["requirements"]
+    assert [option["kind"] for option in any_of["options"]] == ["OTHER", "AGE"]
+    [warning] = _relaxed_warnings(result)
+    assert "소형·저가주택 허용" in warning
+
+
+def test_relaxed_condition_is_quoted_from_the_eligibility_page_when_both_pages_state_it_in_full():
+    """충주 매입임대 실측: 신청자격 쪽에는 온전한 문장이, 다른 쪽 표에는 옆 칸 글자가 섞인 같은 내용이 있다."""
+    condition = "해당지역 또는 연접지역에 주택이 없을 경우 허용, 소형·저가주택은 무주택 간주"
+    result = _normalize([{"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": "무주택세대구성원"}],
+                        pages=[f"무주택세대구성원\n{condition}"], outside=["소형·저가주택 허용, 연접지역에 주택이 없을 경우 허용"])
+
+    assert _common(result) == [{"kind": "OTHER", "asWritten": condition}]
+    assert result.evidence[0]["page"] == _FIRST_SOURCE_PAGE
