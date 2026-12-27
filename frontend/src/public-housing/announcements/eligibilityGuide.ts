@@ -43,6 +43,12 @@ export async function fetchEligibilityGuide(announcementId: string, signal: Abor
     `${getApiBaseUrl()}/api/v2/announcements/${encodeURIComponent(announcementId)}/eligibility-guide`, signal)
   const data = object(object(payload, '$').data, 'data')
   if (data.availability !== 'AVAILABLE') return null
+  // 정정 전 공고를 열면 정정공고의 안내가 온다. 그 쪽수로 지금 연 공고문을 펴면 다른 내용이 나온다.
+  const corrected = String(data.announcementId) !== announcementId
+  const applicant = (item: unknown, path: string) => {
+    const read = readApplicant(item, path)
+    return corrected ? { ...read, page: null } : read
+  }
   return {
     targets: list(data.targets, 'targets', (item, path) => {
       const target = object(item, path)
@@ -207,7 +213,7 @@ function same(left: string | null, right: string | null) {
   return (left?.trim() ?? '') === (right?.trim() ?? '')
 }
 
-function applicant(value: unknown, path: string): EligibilityApplicant {
+function readApplicant(value: unknown, path: string): EligibilityApplicant {
   const { names, who, limits, others, page, unresolved } = object(value, path)
   // 빠진 값을 false로 읽으면 누가 해당하는지 모르는 대상이 누구나 신청할 수 있는 것처럼 보인다.
   if (typeof unresolved !== 'boolean') throw new PublicHousingContractError(`${path}.unresolved`)

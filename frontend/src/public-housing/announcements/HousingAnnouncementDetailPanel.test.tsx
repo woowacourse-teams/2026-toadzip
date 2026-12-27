@@ -78,7 +78,7 @@ function applicant(changes: Partial<EligibilityApplicant> = {}): EligibilityAppl
 /** 신청자격 안내의 응답을 [공급대상 이름, 자격 문장, 신청할 수 있는 사람들]로 정한다. */
 function respondGuide(targets: readonly (readonly [string, string | null, readonly EligibilityApplicant[]])[], changes: Record<string, unknown> = {}) {
   return vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ data: {
-    availability: 'AVAILABLE', unlinked: [], others: [],
+    announcementId: 201, availability: 'AVAILABLE', unlinked: [], others: [],
     targets: targets.map(([label, applicationCondition, applicants]) => ({ supplyTargets: [{ label, applicationCondition }], applicants })), ...changes,
   } })))
 }

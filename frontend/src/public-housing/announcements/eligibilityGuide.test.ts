@@ -42,6 +42,14 @@ it('정리한 자격이 없으면 null이고, 모양이 다른 응답은 빈 안
   }))).rejects.toThrow()
 })
 
+it('정정공고의 안내를 받으면 그 쪽수로 지금 연 공고문을 펴지 않게 쪽수를 뺀다', async () => {
+  const pageFrom = async (announcementId: number) => (await fetchEligibilityGuide('7', new AbortController().signal, respond({
+    announcementId, availability: 'AVAILABLE', targets: [], unlinked: [person(['청년'])], others: [],
+  })))!.unlinked[0].page
+  await expect(pageFrom(7)).resolves.toBe(8)
+  await expect(pageFrom(9)).resolves.toBeNull()
+})
+
 it('요약은 사람마다 다른 조건만 줄로 남기고, 상한은 모든 사람에게 있는지로 나눠 이름만 모은다', () => {
   expect(summarizeApplicants([
     person(['청년'], { who: ['만 19~39세', '미혼', '본인 무주택'], limits: [income, assets] }),
