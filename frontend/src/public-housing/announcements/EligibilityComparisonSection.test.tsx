@@ -252,6 +252,7 @@ describe('EligibilityComparisonSection', () => {
     renderSection(context({ loadComparison: vi.fn(async () => happyView(types, { unconfirmedTypes: ['대학생', '취업준비생 신청자격'] })) }))
     expect(await screen.findByText('비교한 유형은 내 조건과 맞지 않아요')).toBeInTheDocument()
     expect(screen.queryByText('내 조건에 맞는 유형이 없어요')).not.toBeInTheDocument()
+    expect(screen.getByText('비교한 유형 모두 거주지역 조건이 맞지 않아요.')).toBeInTheDocument()
     expect(screen.getByText('대학생, 취업준비생 유형은 이번에 모집하는지 확인하지 못해 비교하지 않았어요. 공고문에서 확인해 주세요.')).toBeInTheDocument()
   })
 

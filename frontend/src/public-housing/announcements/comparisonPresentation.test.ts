@@ -171,10 +171,11 @@ describe('유형 줄과 조건 표시', () => {
   })
 
   it('처리 중과 대상 밖을 개인 미충족으로 표시하지 않는다', () => {
-    const result = (extra: Partial<ListConditionResult> = {}): ListConditionResult => ({ announcementId: '1', availability: 'AVAILABLE', freshness: 'CURRENT', best: { label: '청년', status: 'ELIGIBLE' }, eligibleInRegion: true, missingInputs: [], ...extra })
+    const result = (extra: Partial<ListConditionResult> = {}): ListConditionResult => ({ announcementId: '1', availability: 'AVAILABLE', freshness: 'CURRENT', best: { label: '청년', status: 'ELIGIBLE' }, hasUnconfirmedTypes: false, eligibleInRegion: true, missingInputs: [], ...extra })
     expect(listResultText(result())).toBe('지원할 수 있어요 · 청년')
     expect(listResultText(result({ best: { label: '청년', status: 'UNDETERMINED' } }))).toBe('확인이 더 필요해요 · 청년')
     expect(listResultText(result({ best: { label: '청년', status: 'INELIGIBLE' } }))).toBe('내 조건과 맞지 않아요')
+    expect(listResultText(result({ best: { label: '청년', status: 'INELIGIBLE' }, hasUnconfirmedTypes: true }))).toBe('비교한 유형은 맞지 않아요')
     expect(listResultText(result({ freshness: 'RECHECKING' }))).toBe('현재 정보로 다시 확인 중')
     expect(listResultText(result({ availability: 'NOT_STRUCTURED' }))).toBe('아직 비교할 수 없는 공고예요')
     expect(listResultText(result({ availability: 'CANCELLED' }))).toBe('취소된 모집이에요')

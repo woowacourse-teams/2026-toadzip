@@ -174,7 +174,7 @@ export function comparisonAnswer(groups: readonly TypeGroup[], profile?: Conditi
       // 비교하지 못한 유형이 있으면 공고 전체가 맞지 않는다고 말하지 않는다.
       const title = unconfirmed.length ? '비교한 유형은 내 조건과 맞지 않아요' : single ? '이 공고는 내 조건과 맞지 않아요' : '내 조건에 맞는 유형이 없어요'
       return answer(title, shared.length
-        ? `${single ? '' : '모든 유형에서 '}${shared.join(', ')} 조건이 맞지 않아요.`
+        ? `${single ? '' : unconfirmed.length ? '비교한 유형 모두 ' : '모든 유형에서 '}${shared.join(', ')} 조건이 맞지 않아요.`
         : '유형마다 맞지 않는 조건을 확인해 주세요.')
     }
     case 'NONE':
@@ -243,7 +243,7 @@ export function listResultText(result: ListConditionResult): string | null {
     case 'ELIGIBLE': return ['지원할 수 있어요', name].filter(Boolean).join(' · ')
     case 'UNDETERMINED': return ['확인이 더 필요해요', name].filter(Boolean).join(' · ')
     // 가장 나은 유형이 맞지 않으면 나머지도 맞지 않는다. 유형 하나의 이름만 적으면 다른 유형은 될 것처럼 읽힌다.
-    case 'INELIGIBLE': return '내 조건과 맞지 않아요'
+    case 'INELIGIBLE': return result.hasUnconfirmedTypes ? '비교한 유형은 맞지 않아요' : '내 조건과 맞지 않아요'
     case 'NOT_EVALUATED': return '비교한 조건이 없어요'
   }
 }

@@ -7,7 +7,7 @@ import type { AnnouncementListItem } from '../../housing/publicHousing'
 import { ConditionListBanner } from './ConditionListBanner'
 
 const items = [{ announcementId: '1', applicationStatus: 'APPLYING' }, { announcementId: '2', applicationStatus: 'APPLYING' }, { announcementId: '3', applicationStatus: 'CLOSED' }] as AnnouncementListItem[]
-const result = (id: string, eligibleInRegion: boolean): [string, ListConditionResult] => [id, { announcementId: id, availability: 'AVAILABLE', freshness: 'CURRENT', missingInputs: [], eligibleInRegion, best: null }]
+const result = (id: string, eligibleInRegion: boolean): [string, ListConditionResult] => [id, { announcementId: id, availability: 'AVAILABLE', freshness: 'CURRENT', hasUnconfirmedTypes: false, missingInputs: [], eligibleInRegion, best: null }]
 
 const fullAnswers = {
   BIRTH_DATE: '1996-03-02', RESIDENCE_REGION: '11140', IS_UNIVERSITY_STUDENT: false, IS_JOB_SEEKER: false, APPLICANT_OWNS_HOUSE: false,

@@ -380,6 +380,7 @@ export function createEligibilityRepository(fetcher: typeof fetch = (...args) =>
             const best = [...view.types].sort((left, right) => TYPE_STATUS_ORDER[left.status] - TYPE_STATUS_ORDER[right.status])[0]
             results.set(String(number(object(raw).requestedAnnouncementId)), { announcementId: view.announcementId, availability: view.availability,
               freshness: view.freshness, best: best ? { label: best.label, status: best.status } : null,
+              hasUnconfirmedTypes: view.unconfirmedTypes.length > 0,
               eligibleInRegion: view.freshness === 'CURRENT' && view.eligibleOptionIdsInRegion.length > 0,
               missingInputs: [...new Set(view.types.flatMap((item) => item.missingInputs ?? []))] })
           }
