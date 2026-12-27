@@ -15,7 +15,7 @@ export interface LastSave {
 
 export interface OpenInputOptions {
   readonly announcementId?: string | null
-  /** 작성하던 내용이 있으면 멈춘 단계에서 이어서 연다 */
+  /** 작성하던 내용이 있으면 아직 답하지 않은 질문부터 이어서 연다 */
   readonly resume?: boolean
 }
 
@@ -28,7 +28,7 @@ export interface ConditionsContextValue {
   readonly repository: ConditionsRepository
   readonly stored: StoredConditionProfile | null
   readonly hasProfile: boolean
-  /** 회원이 처음 입력하다 멈춘 단계(4는 입력 완료) */
+  /** 회원이 처음 입력하다 멈춘 묶음(1 본인 정보, 2 가족, 3 집·소득·자산, 4는 입력 완료) */
   readonly memberDraft: { readonly step: number } | null
   /** 저장할 때마다 늘어난다. 비교 결과를 다시 불러오는 신호 */
   readonly revision: number
@@ -44,7 +44,7 @@ const noop = () => {}
 const disabledRepository: ConditionsRepository = {
   loadProfile: async () => ({ version: 0, savedAt: null, profile: EMPTY_PROFILE }),
   saveProfile: async () => ({ version: 0, savedAt: null, profile: EMPTY_PROFILE }),
-  loadComparison: async (ref) => ({ announcementId: ref.announcementId, availability: 'NOT_STRUCTURED', freshness: 'NOT_AVAILABLE', status: null, profileVersion: 0, evaluatedProfileVersion: null, eligibleOptionIdsInRegion: [], scopeNote: null, referenceDate: '', types: [] }),
+  loadComparison: async (ref) => ({ announcementId: ref.announcementId, availability: 'NOT_STRUCTURED', freshness: 'NOT_AVAILABLE', status: null, profileVersion: 0, evaluatedProfileVersion: null, eligibleOptionIdsInRegion: [], scopeNote: null, referenceDate: '', types: [], unconfirmedTypes: [] }),
   loadListResults: async () => new Map(),
   loadProcessing: async () => ({ profileVersion: 0, requestedVersion: 0, state: 'DONE', failedAttempts: 0 }),
   loadDiscoveries: async () => ({ items: [], nextCursor: 0, hasMore: false }),

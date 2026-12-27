@@ -34,6 +34,12 @@ def test_label_excluding_the_housing_vulnerable_is_not_in_that_group(label, expe
     assert groups(label) == expected
 
 
+def test_label_joined_with_a_conjunction_has_both_groups():
+    # 광주우산 행복주택 44형. 서버 이행이 읽지 않은 표기라 계약 예시에는 넣지 않는다.
+    assert groups("신혼부부 및 한부모가족") == ["NEWLYWED", "SINGLE_PARENT"]
+    assert groups("청년 및 창업인") == []
+
+
 @pytest.mark.parametrize("label", ["", "  ", None])
 def test_empty_label_has_no_groups(label):
     assert groups(label) == []

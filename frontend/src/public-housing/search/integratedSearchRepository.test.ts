@@ -21,10 +21,10 @@ describe('integratedSearchRepository', () => {
     expect(result.regions[0]?.title).toBe('서울 강남구 역삼동')
     expect(new URL(fetcher.mock.calls[1][0]).pathname).toBe('/api/v1/locations/search')
   })
-  it('지하철역은 네이버 위치 검색 첫 페이지를 조회하고 더보기를 종료한다', async () => {
+  it('지하철역은 위치 검색에서 받고 전체 수와 다음 페이지 여부를 그대로 전달한다', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: {
-      items: [{ type: 'SUBWAY_STATION', id: '123', title: '서울역', subtitle: '지하철역 · 서울 중구', latitude: 37.5, longitude: 127 }],
-      page: 0, size: 5, hasNext: false, totalCount: 1,
+      items: [{ type: 'SUBWAY_STATION', id: '123', title: '서울역', subtitle: '서울특별시 중구 · 1호선, 4호선', latitude: 37.5, longitude: 127 }],
+      page: 0, size: 5, hasNext: true, totalCount: 7,
     } })))
     const signal = new AbortController().signal
 
@@ -35,8 +35,8 @@ describe('integratedSearchRepository', () => {
     expect(result.regions).toEqual([])
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(new URL(fetcher.mock.calls[0][0]).searchParams.get('page')).toBe('0')
-    expect(result.hasNext).toBe(false)
-    expect(result.totalCount).toBe(1)
+    expect(result.hasNext).toBe(true)
+    expect(result.totalCount).toBe(7)
     expect(fetcher.mock.calls[0][1].signal).toBe(signal)
   })
 

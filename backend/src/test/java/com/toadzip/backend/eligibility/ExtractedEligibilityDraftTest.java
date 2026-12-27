@@ -64,6 +64,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** AI 추출 신청자격으로 만든 초안을 실제 판정기에 넣어, 변환이 판정 결과를 넓히거나 좁히지 않는지 본다. */
 class ExtractedEligibilityDraftTest {
@@ -582,6 +583,103 @@ class ExtractedEligibilityDraftTest {
     }
 
     @Test
+    void 주택형_이름에만_적은_주거약자용_모집은_주거약자용_경로만_신청하고_나머지_주택형은_나머지_경로만_신청한다() {
+        // 과천 신혼희망타운: 대상 이름은 두 주택형이 같고, 공고문은 주거약자가 아닌 사람이 55AS를 신청하면 탈락시킨다.
+        Target couples = new Target("신혼부부·한부모가족", 5);
+
+        EligibilityContent content = draft(evidence(), coupleRoutes(),
+                List.of(unit("1", "55A", couples), unit("2", "55AS (주거약자)", couples)));
+
+        assertThat(content.options()).extracting(option -> label(content, option), ApplicationOption::supplyUnitId)
+                .containsExactly(tuple("신혼부부", "unit-1"), tuple("주거약자용 신혼부부", "unit-2"));
+    }
+
+    @Test
+    void 대상을_나누지_않은_공급행도_주택형_이름의_주거약자용_표기로_가른다() {
+        EligibilityContent content = draft(evidence(), coupleRoutes(),
+                List.of(unit("1", "55A"), unit("2", "55A(주거약자용)")));
+
+        assertThat(content.options()).extracting(option -> label(content, option), ApplicationOption::supplyUnitId)
+                .containsExactly(tuple("신혼부부", "unit-1"), tuple("주거약자용 신혼부부", "unit-2"));
+    }
+
+    @Test
+    void 주거약자용_주택형만_모집하면_나머지_경로는_사용자에게_보이지_않고_관리자에게_알린다() {
+        // 광주선운2 신혼희망타운: 신혼부부 요건과 주거약자 요건을 모두 갖춘 사람만 신청한다.
+        ExtractedEligibilityDraft.Draft draft = build(coupleRoutes(),
+                List.of(unit("1", "55A-1 (주거약자)", new Target("신혼부부·한부모가족", 10))));
+
+        assertThat(draft.content().paths()).extracting(EligibilityContent.EligibilityPath::label)
+                .containsExactly("주거약자용 신혼부부");
+        assertThat(draft.content().guidances()).flatExtracting(Guidance::items).noneMatch(item -> item.startsWith("'신혼부부'"));
+        assertThat(draft.notices()).containsExactly(
+                "모집하는 주택형에 신청할 수 없어 넣지 않은 신청자격 경로: 신혼부부. 주거약자용 주택형을 바르게 나눴는지 공고문에서 확인해 주세요.");
+    }
+
+    @Test
+    void 주거약자용_경로를_일부만_뽑았으면_짝이_없는_신청자는_주거약자용_주택형에서도_빼지_않는다() {
+        // 모델이 '주거약자용 한부모가족'을 빠뜨렸다. 한부모가족을 빼면 주거약자인 한부모가족이 신청할 곳을 찾지 못한다.
+        Target couples = new Target("신혼부부·한부모가족", 5);
+        List<Route> routes = Stream.concat(coupleRoutes().stream(), Stream.of(
+                new Route("한부모가족", List.of("신혼부부·한부모가족"), List.of(), List.of(SupplyTargetGroup.SINGLE_PARENT),
+                        new Group(WELFARE, List.of(), List.of())))).toList();
+
+        EligibilityContent both = draft(evidence(), routes,
+                List.of(unit("1", "55A", couples), unit("2", "55AS (주거약자)", couples)));
+        EligibilityContent vulnerableOnly = draft(evidence(), routes, List.of(unit("1", "55AS (주거약자)", couples)));
+
+        assertThat(units(both, "신혼부부")).containsExactly("unit-1");
+        assertThat(units(both, "한부모가족")).containsExactly("unit-1", "unit-2");
+        assertThat(units(vulnerableOnly, "한부모가족")).containsExactly("unit-1");
+    }
+
+    @Test
+    void 주거약자용_경로가_누구인지_나누지_않았으면_모든_신청자의_짝으로_본다() {
+        Target couples = new Target("신혼부부·한부모가족", 5);
+        List<Route> routes = List.of(coupleRoutes().getFirst(),
+                new Route("주거약자용", List.of("신혼부부·한부모가족"), List.of(), List.of(SupplyTargetGroup.HOUSING_VULNERABLE),
+                        new Group(WELFARE, List.of(), List.of())));
+
+        EligibilityContent content = draft(evidence(), routes,
+                List.of(unit("1", "55A", couples), unit("2", "55AS (주거약자)", couples)));
+
+        assertThat(units(content, "신혼부부")).containsExactly("unit-1");
+        assertThat(units(content, "주거약자용")).containsExactly("unit-2");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"55A1 · 55C(주거약자)", "26A, 26B(주거약자)", "26A/26B(주거약자)", "26A(일반·주거약자)", "26A(주거약자용 포함)",
+        "26A(주거약자 우선)"})
+    void 주거약자용이_아닌_주택형을_함께_적은_이름은_어느_경로도_빼지_않는다(String mixed) {
+        Target couples = new Target("신혼부부·한부모가족", 5);
+
+        EligibilityContent content = draft(evidence(), coupleRoutes(),
+                List.of(unit("1", mixed, couples), unit("2", "55AS (주거약자)", couples), unit("3", "26A(비주거약자)", couples)));
+
+        assertThat(units(content, "신혼부부")).containsExactly("unit-1", "unit-3");
+        assertThat(units(content, "주거약자용 신혼부부")).containsExactly("unit-1", "unit-2");
+    }
+
+    @Test
+    void 주택형_이름만으로_주거약자용을_가를_수_없으면_신청할_수_있는_사람을_줄이지_않는다() {
+        Target couples = new Target("신혼부부·한부모가족", 5);
+        List<Route> withoutVulnerable = List.of(coupleRoutes().getFirst());
+        Target vulnerable = new Target("신혼부부·한부모가족(주거약자용)", "",
+                List.of(SupplyTargetGroup.NEWLYWED, SupplyTargetGroup.HOUSING_VULNERABLE), 5);
+
+        // 주거약자용 경로를 뽑지 못했다. '주거약자 외'는 주거약자용 주택형이 아니다.
+        assertThat(units(draft(evidence(), withoutVulnerable, List.of(unit("1", "55A", couples), unit("2", "55AS (주거약자)", couples))),
+                "신혼부부")).containsExactly("unit-1", "unit-2");
+        assertThat(units(draft(evidence(), coupleRoutes(),
+                List.of(unit("1", "55A", couples), unit("2", "55B(주거약자 외)", couples))), "신혼부부"))
+                .containsExactly("unit-1", "unit-2");
+        // 대상 이름이 이미 주거약자용을 나눈 공급행은 그 이름을 따른다.
+        assertThat(units(draft(evidence(), coupleRoutes(),
+                List.of(unit("1", "26A", couples, vulnerable), unit("2", "26B (주거약자)", couples))), "주거약자용 신혼부부"))
+                .containsExactly("unit-1", "unit-2");
+    }
+
+    @Test
     void 분류로_잇는_경로도_다른_경로가_워커_키로_가리킨_공급대상에는_잇지_않는다() {
         List<SupplyTargetGroup> couples = List.of(SupplyTargetGroup.NEWLYWED, SupplyTargetGroup.PRE_NEWLYWED,
                 SupplyTargetGroup.SINGLE_PARENT);
@@ -689,6 +787,22 @@ class ExtractedEligibilityDraftTest {
         // 자녀 입력을 받지 않는 미혼은 출산자녀 가산 대상이 아니므로 기본 상한으로 판정한다.
         assertThat(youth(content, with(unmarried, HOUSEHOLD_MONTHLY_INCOME, 6_452_897L))).isEqualTo(Status.ELIGIBLE);
         assertThat(youth(content, with(unmarried, HOUSEHOLD_MONTHLY_INCOME, 6_452_898L))).isEqualTo(Status.INELIGIBLE);
+    }
+
+    @Test
+    void 혼인_중이_아니어야_하는_대상은_혼자_자녀를_키우는_사람도_지원할_수_있고_부부는_지원할_수_없다() {
+        EligibilityContent content = draft(evidence(), List.of(Requirement.of(RequirementKind.FAMILY_TYPE, null, null, null,
+                null, null, null, null, Map.of(), List.of(), null, List.of(), List.of("UNMARRIED"), List.of(),
+                "혼인 중이 아닐 것", YOUTH + ".requirements[1]")));
+
+        // 이혼·사별했거나 결혼하지 않고 자녀를 혼자 키우는 사람은 입력에서 '한부모'를 고른다.
+        assertThat(youth(content, with(with(b(), FAMILY_TYPE, "SINGLE_PARENT"), HAS_CHILDREN_OR_PREGNANCY, true)))
+                .isEqualTo(Status.ELIGIBLE);
+        assertThat(youth(content, with(b(), FAMILY_TYPE, "UNMARRIED"))).isEqualTo(Status.ELIGIBLE);
+        assertThat(youth(content, with(b(), FAMILY_TYPE, "COUPLE_OR_ENGAGED"))).isEqualTo(Status.INELIGIBLE);
+        EligibilityDecision.OptionDecision unknown = option(content, without(b(), FAMILY_TYPE), "청년");
+        assertThat(unknown.status()).isEqualTo(Status.UNDETERMINED);
+        assertThat(unknown.missingInputs()).containsExactly(FAMILY_TYPE);
     }
 
     @Test
@@ -1001,17 +1115,49 @@ class ExtractedEligibilityDraftTest {
 
     /** 주어진 경로와 공급행들로 만든 초안. 공통 요건은 기본 픽스처와 같다. */
     private static EligibilityContent draft(Map<String, Quote> quotes, List<Route> routes, Collection<Unit> units) {
+        return build(quotes, routes, units).content();
+    }
+
+    private static ExtractedEligibilityDraft.Draft build(List<Route> routes, List<Unit> units) {
+        return build(evidence(), routes, units);
+    }
+
+    private static ExtractedEligibilityDraft.Draft build(Map<String, Quote> quotes, List<Route> routes,
+            Collection<Unit> units) {
         Source base = source(quotes, null, List.of());
         ExtractedEligibility eligibility = new ExtractedEligibility(base.eligibility().common(), routes, List.of(), quotes, List.of());
-        EligibilityContent content = ExtractedEligibilityDraft.build(new Source(base.referenceDate(), base.document(),
-                List.copyOf(units), eligibility, base.incomeTables(), base.regionCodes())).content();
-        validate(content);
-        return content;
+        ExtractedEligibilityDraft.Draft draft = ExtractedEligibilityDraft.build(new Source(base.referenceDate(), base.document(),
+                List.copyOf(units), eligibility, base.incomeTables(), base.regionCodes()));
+        validate(draft.content());
+        return draft;
     }
 
     private static Unit unit(String key, Target... targets) {
-        return new Unit(key, "인천석남", "21A", new BigDecimal("21.00"), 10L, 20L, "행복주택", List.of("28237"),
-                List.of(targets));
+        return unit(key, "21A", targets);
+    }
+
+    private static Unit unit(String key, String typeLabel, Target... targets) {
+        return new Unit(key, "인천석남", typeLabel, new BigDecimal("21.00"), 10L, 20L, "행복주택", List.of("28237"),
+                List.of(targets), 5);
+    }
+
+    /** 신혼부부와 주거약자용 신혼부부. 공고문이 소속 대상을 나누지 않아 둘 다 같은 공급대상을 가리킨다. */
+    private static List<Route> coupleRoutes() {
+        return List.of(
+                new Route("신혼부부", List.of("신혼부부·한부모가족"), List.of(), List.of(SupplyTargetGroup.NEWLYWED),
+                        new Group(COUPLE, List.of(family(COUPLE + ".requirements[0]")), List.of())),
+                new Route("주거약자용 신혼부부", List.of("신혼부부·한부모가족"), List.of(),
+                        List.of(SupplyTargetGroup.NEWLYWED, SupplyTargetGroup.HOUSING_VULNERABLE),
+                        new Group(WELFARE, List.of(), List.of())));
+    }
+
+    private static String label(EligibilityContent content, ApplicationOption option) {
+        return content.paths().stream().filter(path -> path.id().equals(option.pathId())).findFirst().orElseThrow().label();
+    }
+
+    private static List<String> units(EligibilityContent content, String pathLabel) {
+        return content.options().stream().filter(option -> label(content, option).equals(pathLabel))
+                .map(ApplicationOption::supplyUnitId).toList();
     }
 
     private static ExtractedEligibilityDraft.Draft build(Map<String, Quote> quotes) {

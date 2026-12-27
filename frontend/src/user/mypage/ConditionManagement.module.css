@@ -15,21 +15,13 @@
 .meter p { margin: 10px 0 0; color: var(--ds-color-label); word-break: keep-all; }
 .fillAll { margin-top: var(--ds-space-3); }
 
-.group header { display: flex; min-height: 44px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--ds-color-border-base); }
-.group h3 { margin: 0; font-size: var(--ds-text-section); }
-.group dl { margin: 0; }
-.row { display: grid; min-height: 44px; grid-template-columns: minmax(0, 9em) minmax(0, 1fr); align-items: center; gap: var(--ds-space-3); border-bottom: 1px solid var(--ds-color-divider); }
-.row dt { color: var(--ds-color-label); }
-.row dd { margin: 0; padding-block: 8px; font-weight: 600; word-break: keep-all; }
-.row dd:has(> button) { padding-block: 0; }
+.group h3 { margin: 0; padding-bottom: var(--ds-space-2); border-bottom: 1px solid var(--ds-color-border-base); font-size: var(--ds-text-section); }
 
-.edit, .fillValue, .clear { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ds-color-text); font: inherit; font-weight: 600; cursor: pointer; }
-.fillValue { margin-left: -4px; text-decoration: underline; text-underline-offset: 3px; }
-.clear { color: var(--ds-color-error-text); }
-.edit:hover, .clear:hover { text-decoration: underline; text-underline-offset: 3px; }
-.edit:focus-visible, .fillValue:focus-visible, .clear:focus-visible { border-radius: 4px; outline: 2px solid var(--ds-color-action); outline-offset: -2px; }
+.clear { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ds-color-error-text); font: inherit; font-weight: 600; cursor: pointer; }
+.clear:hover { text-decoration: underline; text-underline-offset: 3px; }
+.clear:focus-visible { border-radius: 4px; outline: 2px solid var(--ds-color-action); outline-offset: -2px; }
 
-.danger { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--ds-space-4); margin-inline: -4px; }
+.danger { margin-inline: -4px; }
 
 @media (prefers-reduced-motion: reduce) { .track span { transition: none; } }
 @media (forced-colors: active) { .track span { background: Highlight; } }

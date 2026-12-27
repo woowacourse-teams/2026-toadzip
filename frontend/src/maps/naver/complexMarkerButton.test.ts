@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createComplexMarkerButton, markerWidth, openMarkerCard, placeMarkerPreview, reservedMarkerWidth, showMarkerMembers } from './complexMarkerButton.ts'
 import { presentMapComplexMarker } from '../mapMarkerPresentation.ts'
 import type { MapComplex } from '../../housing/publicHousing.ts'
@@ -131,26 +131,63 @@ describe('호버 카드 위치', () => {
   const rect = (left: number, top: number, width: number, height: number) => ({
     left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}),
   })
-  function place(left: number, top: number) {
-    document.body.innerHTML = '<div class="housing-explorer"><section class="housing-results" aria-hidden="false"></section><div class="map-surface"></div></div>'
+  function place(left: number, top: number, { surroundings = '<section class="housing-results" aria-hidden="false" data-rect="0 0 300 800"></section>', outside = '', width = 1000, height = 800 } = {}) {
+    document.body.innerHTML = `<div class="housing-explorer">${surroundings}<div class="map-surface"></div></div>${outside}`
+    for (const element of document.querySelectorAll<HTMLElement>('[data-rect]')) {
+      const [x, y, w, h] = element.dataset.rect!.split(' ').map(Number)
+      element.getBoundingClientRect = () => rect(x, y, w, h)
+    }
     const button = createComplexMarkerButton(marker())
     document.querySelector('.map-surface')!.append(button)
-    document.querySelector('.map-surface')!.getBoundingClientRect = () => rect(0, 0, 1000, 800)
-    document.querySelector('.housing-results')!.getBoundingClientRect = () => rect(0, 0, 300, 800)
+    document.querySelector('.map-surface')!.getBoundingClientRect = () => rect(0, 0, width, height)
     button.getBoundingClientRect = () => rect(left, top, 80, 55)
     Object.defineProperty(button.querySelector('.housing-map-marker__card'), 'offsetHeight', { value: 180 })
     placeMarkerPreview(button)
-    return { shift: button.style.getPropertyValue('--marker-card-shift'), side: button.dataset.cardSide }
+    const shift = Number.parseFloat(button.style.getPropertyValue('--marker-card-shift'))
+    const cardTop = top + Number.parseFloat(button.style.getPropertyValue('--marker-card-top'))
+    return { shift: `${shift}px`, side: button.dataset.cardSide, right: left + 40 + shift + 116, top: cardTop, bottom: cardTop + 180 }
   }
-
   it('자리가 넉넉하면 마커 위 가운데에 연다', () => {
-    expect(place(600, 400)).toEqual({ shift: '0px', side: 'above' })
+    expect(place(600, 400)).toMatchObject({ shift: '0px', side: 'above', bottom: 449 })
   })
   it('목록 패널과 지도 오른쪽 끝에 가리지 않게 옆으로 민다', () => {
     expect(place(310, 400).shift).toBe('74px')
     expect(place(910, 400).shift).toBe('-74px')
   })
   it('위쪽이 좁으면 아래에 연다', () => {
-    expect(place(600, 60).side).toBe('below')
+    expect(place(600, 60)).toMatchObject({ side: 'below', top: 123 })
+  })
+
+  it('PC에서는 왼쪽 아래 작은 의견 요청 때문에 카드를 밀지 않는다', () => {
+    expect(place(600, 700, { outside: '<aside data-map-bottom-card data-rect="82 602 225 102"></aside>' })).toMatchObject({ side: 'above', bottom: 749 })
+  })
+
+  describe('모바일 지도 위에 떠 있는 것들', () => {
+    beforeEach(() => vi.stubGlobal('matchMedia', () => ({ matches: true })))
+    afterEach(() => vi.unstubAllGlobals())
+    // PC용 필터 줄은 모바일에서도 문서에 남아 있고 크기만 0이다.
+    const filters = '<div class="housing-map-filter"><div role="toolbar" data-rect="0 0 0 0"></div><div role="toolbar" data-rect="10 70 355 53"></div></div>'
+    const recruiting = (top: number, width: number) => `<button data-map-bottom-card data-rect="12 ${top} ${width - 24} 76"></button>`
+
+    it('필터 줄에 가릴 만큼 위가 좁으면 아래에 연다', () => {
+      expect(place(150, 200, { surroundings: filters, width: 375, height: 728 })).toMatchObject({ side: 'below', top: 263 })
+    })
+    it('현재 위치·확대·축소 버튼과 높이가 겹칠 때만 버튼 왼쪽으로 비킨다', () => {
+      const surroundings = `${filters}<div data-current-location-control data-rect="315 258 48 49"></div><div data-map-zoom-controls data-rect="315 307 48 99"></div>`
+      expect(place(270, 420, { surroundings, width: 375, height: 728 }).right).toBeLessThanOrEqual(315 - 8)
+      expect(place(270, 640, { surroundings, width: 375, height: 728 }).right).toBe(375 - 8)
+    })
+    it('지도 화면 밖에 그려지는 의견 요청도 피해 그 위에 연다', () => {
+      const outside = '<aside data-map-bottom-card data-rect="12 622 351 102"></aside>'
+      expect(place(150, 600, { surroundings: filters, outside, width: 375, height: 728 }).bottom).toBeLessThanOrEqual(622)
+    })
+    it('낮은 화면에서 옆으로 비킬 자리가 없으면 가로로 놓인 버튼과 아래 카드 사이에 연다', () => {
+      const surroundings = `${filters}<div data-current-location-control data-rect="160 124 49 48"></div><div data-map-zoom-controls data-rect="209 124 99 48"></div>${recruiting(396, 320)}`
+      for (const markerTop of [140, 230, 270, 380]) {
+        const card = place(60, markerTop, { surroundings, width: 320, height: 484 })
+        expect(card.top).toBeGreaterThanOrEqual(172)
+        expect(card.bottom).toBeLessThanOrEqual(396)
+      }
+    })
   })
 })

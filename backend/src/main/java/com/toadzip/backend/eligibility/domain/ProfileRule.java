@@ -329,7 +329,6 @@ public sealed interface ProfileRule permits ProfileRule.Combination, ProfileRule
             Objects.requireNonNull(limit);
         }
 
-        /** 상한은 가구원수의 기준 금액 × (비율 + 가구원수 가산)을 원 단위로 반올림한 값이다. */
         @Override
         public RuleReading compare(FieldValue value, ProfileRuleEvaluator evaluator) {
             Long familyCount = limit.fixedFamilyCount();
@@ -341,19 +340,15 @@ public sealed interface ProfileRule permits ProfileRule.Combination, ProfileRule
                 familyCount = count.get();
             }
             IncomeStandard standard = evaluator.standard(limit.standardTableId());
-            Optional<BigDecimal> standardAmount = standard.amount(familyCount);
-            if (standardAmount.isEmpty()) {
+            Optional<BigDecimal> ceiling = limit.maximum(standard, familyCount);
+            if (ceiling.isEmpty()) {
                 return RuleReading.manual();
             }
-            int percentage = limit.percent() + limit.sizeExtraPercent().getOrDefault(familyCount, 0);
-            BigDecimal ceiling = standardAmount.get()
-                    .multiply(BigDecimal.valueOf(percentage))
-                    .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
-            return atMost(field, value.number(), ceiling, Map.of(
+            return atMost(field, value.number(), ceiling.get(), Map.of(
                     "standardKind", standard.kind(),
                     "standardYear", standard.baseYear(),
                     "familyCount", familyCount,
-                    "percent", percentage));
+                    "percent", limit.percentFor(familyCount)));
         }
 
         @Override
@@ -384,7 +379,18 @@ public sealed interface ProfileRule permits ProfileRule.Combination, ProfileRule
             sizeExtraPercent = Map.copyOf(sizeExtraPercent);
         }
 
-        /** 가구원수는 등본상 가족 수 입력이나 고정 인원 중 하나로 정한다. */
+        /** 이 가구원수의 상한: 기준 금액 × (비율 + 가구원수 가산)을 원 단위로 반올림한 값. 기준표에 금액이 없으면 비어 있다. */
+        Optional<BigDecimal> maximum(IncomeStandard standard, long familyCount) {
+            return standard.amount(familyCount).map(amount -> amount
+                    .multiply(BigDecimal.valueOf(percentFor(familyCount)))
+                    .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP));
+        }
+
+        private int percentFor(long familyCount) {
+            return percent + sizeExtraPercent.getOrDefault(familyCount, 0);
+        }
+
+        /** 가구원수는 가족 수 입력이나 고정 인원 중 하나로 정한다. */
         void validate(Set<Long> knownStandardIds) {
             require(knownStandardIds.contains(standardTableId), "소득 기준표를 찾을 수 없습니다.");
             require(percent > 0 && percent <= 1000, "소득 비율이 올바르지 않습니다.");

@@ -118,6 +118,10 @@
   white-space: nowrap;
 }
 
+.count small {
+  font-size: var(--ds-text-label-md);
+}
+
 .moreCell {
   padding: 0;
 }

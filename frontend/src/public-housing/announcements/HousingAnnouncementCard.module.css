@@ -153,15 +153,22 @@
   font-weight: 600;
 }
 
+/* 비교하지 못한 공고가 더 많을 때도 맞는 공고의 줄이 먼저 보이게 한다. */
 .conditionLine[data-condition-status='NOT_EVALUATED'] {
   color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  font-weight: 400;
+}
+
+.conditionLine[data-condition-status='INELIGIBLE'] {
+  color: var(--ds-color-label);
+  font-weight: 500;
 }
 
 .conditionMark { flex: none; }
 .conditionMark[data-mark='ok'] { color: var(--ds-color-action); }
 .conditionMark[data-mark='no'] { color: var(--ds-color-label); }
 .conditionMark[data-mark='tri'] { color: var(--ds-color-status-upcoming); }
-.conditionMark[data-mark='na'] { color: var(--ds-color-label); }
 
 @media (prefers-reduced-motion: reduce) {
   .card {

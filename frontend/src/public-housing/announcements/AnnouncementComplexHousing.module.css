@@ -8,11 +8,6 @@
   font-weight: 700;
 }
 
-.hint {
-  margin: 0;
-  color: var(--ds-color-label);
-}
-
 .picked {
   margin: var(--ds-space-3) 0 0;
   color: var(--ds-color-label);
@@ -195,49 +190,6 @@ button.complexName:hover strong {
   color: var(--ds-color-label);
 }
 
-.condition {
-  margin: var(--ds-space-3) 0 0;
-  color: var(--ds-color-text);
-  line-height: 1.55;
-}
-
-/* 고른 대상의 자격이 끝나고 단지가 시작되는 곳을 띄운다. */
-.targets > .condition {
-  margin-block: var(--ds-space-4) var(--ds-space-5);
-}
-
-.condition > strong {
-  font-weight: 600;
-}
-
-/* 누가 신청하는지를 먼저, 소득·자산 같은 기준은 그 아래 한 줄씩 둔다. */
-.clauses {
-  display: grid;
-  flex: 1 0 100%;
-  gap: var(--ds-space-2);
-  margin-top: var(--ds-space-1);
-}
-
-.clauses p {
-  display: grid;
-  margin: 0;
-  line-height: 1.55;
-}
-
-.clauses b {
-  color: var(--ds-color-text);
-  font-weight: 500;
-}
-
-.clauses em {
-  color: var(--ds-color-label);
-  font-style: normal;
-}
-
-.clauses span {
-  color: var(--ds-color-label);
-}
-
 .unconfirmed {
   margin-top: var(--ds-space-2);
 }
@@ -313,10 +265,6 @@ button.complexName:hover strong {
   color: var(--ds-color-label);
   font-size: var(--ds-text-caption);
   font-weight: 500;
-}
-
-.document {
-  margin-top: 10px;
 }
 
 .showAll {

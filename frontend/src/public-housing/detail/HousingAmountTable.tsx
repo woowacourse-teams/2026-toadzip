@@ -3,17 +3,16 @@ import { ExpandPanel } from '../../design-system/components/ExpandPanel'
 import { Icon } from '../../design-system/components/Icon'
 import { formatHousingArea } from '../../housing/housingArea'
 import { formatHousingMoneyReadable, formatHousingMoneyWon } from '../../housing/housingMoney'
-import { MISSING_DATA_LABEL } from '../../housing/missingData'
-import { typeNameWithoutArea } from './housingTypeName.ts'
+import { typeNameBesideArea } from './housingTypeName.ts'
 import styles from './HousingAmountTable.module.css'
 
-/** 면적은 ㎡와 평을 함께 보이고, 주택형 이름은 면적만으로 가를 수 없을 때('26A')만 덧붙인다. */
+/** 면적은 ㎡와 평을 함께 보이고, 주택형 이름은 면적을 되풀이하지 않을 때('26A')만 덧붙인다. */
 export function HousingAreaLabel({ area, type }: { readonly area: number | null, readonly type: string }) {
-  if (area === null) return <span className={styles.area}>{typeNameWithoutArea(type)}</span>
-  const redundant = type === String(Math.trunc(area)) || type === MISSING_DATA_LABEL
+  const name = typeNameBesideArea(type, area)
+  if (area === null) return <span className={styles.area}>{name}</span>
   return <span className={styles.area}>
     {formatHousingArea(area)}
-    <small>{`${(area * 0.3025).toFixed(1)}평`}{!redundant && <> · {breakBeforeNote(type)}</>}</small>
+    <small>{`${(area * 0.3025).toFixed(1)}평`}{name && <> · {breakBeforeNote(name)}</>}</small>
   </span>
 }
 
