@@ -661,7 +661,7 @@ describe('HousingAnnouncementDetailPanel', () => {
     first.unmount()
     respondGuide([['전체', null, [applicant({ who: ['만 19세 이상'] })]]])
     const second = show(null)
-    await waitFor(() => expect(compare()).toHaveTextContent('내 조건과 비교하기'))
+    await waitFor(() => expect(compare()).toHaveTextContent('나도 신청할 수 있을까?'))
     second.unmount()
     respondGuide([], { availability: 'NOT_STRUCTURED' })
     show('무주택세대구성원')

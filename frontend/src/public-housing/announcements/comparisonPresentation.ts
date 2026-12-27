@@ -1,4 +1,4 @@
-import { applicableFields, fromProfile } from '../../user/conditions/conditionDraft'
+import { collects, fromProfile } from '../../user/conditions/conditionDraft'
 import { FIELD_COPY } from '../../user/conditions/conditionFieldCopy'
 import type { MarkStatus } from '../../user/conditions/conditionMarks'
 import {
@@ -114,12 +114,12 @@ export function sortChecks(checks: readonly CheckView[]): CheckView[] {
  */
 export function editableFields(profile: ConditionProfile | undefined, fields: readonly ProfileField[]): ProfileField[] {
   if (!profile) return [...fields]
-  const asked = new Set(applicableFields(fromProfile(profile)))
+  const draft = fromProfile(profile)
   return [...new Set(fields.flatMap((field): ProfileField[] => {
     // 자동차가액은 입력 창이 자동차가 있는지와 함께 묻는다.
-    if (asked.has(field) || field === 'APPLICANT_CAR_VALUE' || field === 'FAMILY_CAR_VALUE') return [field]
+    if (collects(field, draft) || field === 'APPLICANT_CAR_VALUE' || field === 'FAMILY_CAR_VALUE') return [field]
     const aboutChildren = field === 'CHILDREN_COUNT_INCLUDING_FETUS' || field === 'YOUNGEST_CHILD'
-    return aboutChildren && asked.has('HAS_CHILDREN_OR_PREGNANCY') ? ['HAS_CHILDREN_OR_PREGNANCY'] : []
+    return aboutChildren && collects('HAS_CHILDREN_OR_PREGNANCY', draft) ? ['HAS_CHILDREN_OR_PREGNANCY'] : []
   }))]
 }
 

@@ -38,7 +38,7 @@ export function hasValue(value: DraftAnswer | undefined): value is FactValue {
 }
 
 /** 지금 답으로 볼 때 서버가 받는 항목인지. 가족 형태나 '없음'이라는 답에 딸려 묻지 않는 항목은 저장하지 않는다. */
-function collects(field: ProfileField, { answers: a }: ConditionDraft): boolean {
+export function collects(field: ProfileField, { answers: a }: ConditionDraft): boolean {
   const couple = a.FAMILY_TYPE === 'COUPLE_OR_ENGAGED'
   switch (field) {
     case 'APPLICANT_CAR_VALUE': return a.APPLICANT_OWNS_CAR !== false
