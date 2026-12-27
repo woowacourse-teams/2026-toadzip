@@ -37,7 +37,8 @@ export function useListMeasurement(visible: boolean, type: 'region_complex' | 'a
       if (!visible || !content || !isForegroundElement(content)) return
       if (visit.current) captureProductEvent('list_closed', { list_view_id: visit.current.id, list_type: visit.current.type })
       visit.current = null
-      entry.current = 'detail_return'
+      // 상세에서 고른 길이 따로 있으면 그 이름을 남긴다. PC는 목록이 이미 열려 있어 여기서 처음 센다.
+      if (entry.current === 'navigation') entry.current = 'detail_return'
       measure()
     }
     function intent(event: Event) {

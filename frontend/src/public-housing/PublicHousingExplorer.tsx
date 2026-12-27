@@ -1918,7 +1918,7 @@ export function PublicHousingExplorer({
     const query = setAnnouncementSearchFilters(clearDetailQuery(new URLSearchParams(location.search)), withAnnouncementPhase(announcementFilters, false))
     navigate({ hash: location.hash, pathname: location.pathname, search: toSearchString(query) }, { state: { ...withRecentComplexPreview(clearDetailHistoryState(location.state), null), browsedFromDetail: true } })
     setOnlyMatched('if-found')
-    prepareListEntry('region_label')
+    prepareListEntry('announcement_detail')
     selectResultTab('announcements')
   }
   const openRegionComplexes = () => { prepareListEntry('region_label'); selectResultTab('complexes') }
