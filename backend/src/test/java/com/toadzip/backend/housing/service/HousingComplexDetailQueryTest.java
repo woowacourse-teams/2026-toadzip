@@ -72,7 +72,7 @@ class HousingComplexDetailQueryTest {
         HousingComplexDetailMapper detailMapper = new HousingComplexDetailMapper(codeMapper, regionCodeResolver);
         ComplexCurrentSupplies currentSupplies = mock(ComplexCurrentSupplies.class);
         when(currentSupplies.read(eq(COMPLEX_ID), anyList()))
-                .thenAnswer(invocation -> new ComplexCurrentSupplies.Result(conditions, targets, unconfirmed));
+                .thenAnswer(invocation -> new ComplexCurrentSupplies.Result(conditions, targets, List.of(), unconfirmed));
         RegionCodeResolver noOpSearchRegionCodeResolver = (provinceCode, cityCountyDistrictCode) -> Optional.empty();
         service = new HousingComplexQueryService(
                 summaryRepository,

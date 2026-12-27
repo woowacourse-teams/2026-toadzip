@@ -2,8 +2,10 @@ package com.toadzip.backend.announcement.home.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -75,6 +77,9 @@ class RecruitedHomeIntegrationTest {
     private static final String LIST_URL = "https://apply.lh.or.kr/lhapply/lhFile.do?fileid=1";
     private static final LhAnnouncementQuery QUERY = new LhAnnouncementQuery(PAN_ID, "03", "13", "26", "131");
 
+    /** 단지 목록 응답에서 이름이 '두꺼비빌'인 건물. */
+    private static final String DUKKEOBI = "$.data.items[?(@.name == '두꺼비빌')]";
+
     private long announcementId;
     private long attachmentId;
 
@@ -118,7 +123,12 @@ class RecruitedHomeIntegrationTest {
                 .andExpect(jsonPath("$.data.supplyRows[0].housingType").isEmpty())
                 .andExpect(jsonPath("$.data.supplyRows[0].totalSupplyHouseholdCount").isEmpty())
                 .andExpect(jsonPath("$.data.supplyRows[0].complexes", hasSize(2)))
-                .andExpect(jsonPath("$.data.supplyRows[0].targets[*].target", contains("1순위", "2순위")));
+                .andExpect(jsonPath("$.data.supplyRows[0].targets[*].target", contains("1순위", "2순위")))
+                .andExpect(jsonPath("$.data.supplyRows[0].homes[*].unitNumber", contains("201", "302", "101")))
+                .andExpect(jsonPath("$.data.supplyRows[0].homes[0].exclusiveArea").value(19.8))
+                .andExpect(jsonPath("$.data.supplyRows[0].homes[0].leases[0].target").value("1순위"))
+                .andExpect(jsonPath("$.data.supplyRows[0].homes[0].leases[0].deposit").value(1000000))
+                .andExpect(jsonPath("$.data.supplyRows[0].homes[0].leases[1].monthlyRent").value(180000));
         assertThat(jdbc.queryForList("SELECT supply_type || ':' || name FROM housing_complexes ORDER BY id", String.class))
                 .contains("PURCHASED_RENTAL:두꺼비빌", "PURCHASED_RENTAL:을지로 30");
         assertThat(jdbc.queryForList("""
@@ -290,6 +300,79 @@ class RecruitedHomeIntegrationTest {
     }
 
     @Test
+    void 모집_중인_집의_면적과_금액이_건물의_목록과_필터와_상세에_같게_나오고_접수가_끝나면_빠진다() throws Exception {
+        ObjectNode request = request(groupedList());
+        request.put("publish", true);
+        save(request).andExpect(status().isOk());
+        flushAndClear();
+        applicationPeriod("2020-01-01", "2099-12-31");
+
+        buildings("", "두꺼비빌", "을지로 30").andExpect(jsonPath(DUKKEOBI + ".exclusiveAreaMin").value(19.8))
+                .andExpect(jsonPath(DUKKEOBI + ".exclusiveAreaMax").value(29.8))
+                .andExpect(jsonPath(DUKKEOBI + ".depositMin").value(1000000))
+                .andExpect(jsonPath(DUKKEOBI + ".depositMax").value(2100000))
+                .andExpect(jsonPath(DUKKEOBI + ".monthlyRentMin").value(150000))
+                .andExpect(jsonPath(DUKKEOBI + ".monthlyRentMax").value(190000));
+        buildings("maxExclusiveArea=20", "두꺼비빌");
+        buildings("maxDeposit=1000000&maxMonthlyRent=150000", "두꺼비빌");
+        // 201호의 1순위 보증금(100만)과 2순위 월 임대료(18만)는 서로 다른 조건이라 함께 맞는 집이 없다.
+        buildings("maxDeposit=1000000&minMonthlyRent=180000");
+
+        long building = building("두꺼비빌");
+        detail(building).andExpect(jsonPath("$.data.depositMin").value(1000000))
+                .andExpect(jsonPath("$.data.monthlyRentMax").value(190000))
+                .andExpect(jsonPath("$.data.currentAnnouncements[0].targets", contains("1순위", "2순위")))
+                .andExpect(jsonPath("$.data.currentHomes", hasSize(1)))
+                .andExpect(jsonPath("$.data.currentHomes[0].announcementId").value(announcementId))
+                .andExpect(jsonPath("$.data.currentHomes[0].homes[*].unitNumber", contains("201", "302")));
+
+        applicationPeriod("2020-01-01", "2020-01-02");
+        buildings("", "두꺼비빌", "을지로 30").andExpect(jsonPath(DUKKEOBI + ".depositMin").value(contains(nullValue())));
+        detail(building).andExpect(jsonPath("$.data.depositMin").isEmpty()).andExpect(jsonPath("$.data.currentHomes").doesNotExist());
+    }
+
+    @Test
+    void 집을_모집하는_동안_건물의_주택형_기본_금액과_면적은_섞지_않고_접수가_끝나면_돌아온다() throws Exception {
+        ObjectNode request = request(groupedList());
+        request.put("publish", true);
+        save(request).andExpect(status().isOk());
+        flushAndClear();
+        long building = building("두꺼비빌");
+        jdbc.update("""
+                INSERT INTO housing_types (housing_complex_id, name, exclusive_area, basic_deposit, basic_monthly_rent,
+                    rental_condition_collected_at, rental_condition_source)
+                VALUES (?, '59', 59.9, 9000000, 990000, CURRENT_TIMESTAMP, 'MYHOME')""", building);
+        applicationPeriod("2020-01-01", "2099-12-31");
+
+        buildings("", "두꺼비빌", "을지로 30").andExpect(jsonPath(DUKKEOBI + ".exclusiveAreaMax").value(29.8))
+                .andExpect(jsonPath(DUKKEOBI + ".depositMax").value(2100000));
+        buildings("minDeposit=9000000");
+        detail(building).andExpect(jsonPath("$.data.depositMax").value(2100000));
+
+        applicationPeriod("2020-01-01", "2020-01-02");
+        buildings("minDeposit=9000000", "두꺼비빌").andExpect(jsonPath(DUKKEOBI + ".exclusiveAreaMax").value(59.9));
+        detail(building).andExpect(jsonPath("$.data.depositMax").value(9000000));
+    }
+
+    @Test
+    void 금액이_정해지지_않은_집은_면적으로만_찾고_관리자가_뺀_모집단위의_집은_목록과_상세에서_함께_빠진다() throws Exception {
+        ObjectNode request = request(XlsxFixture.sheet().row("주소", "호", "전용면적", "임대보증금", "월임대료")
+                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201, 19.8, "임대조건 산정중", null).bytes());
+        request.put("publish", true);
+        save(request).andExpect(status().isOk());
+        flushAndClear();
+        applicationPeriod("2020-01-01", "2099-12-31");
+
+        buildings("maxExclusiveArea=20", "두꺼비빌").andExpect(jsonPath(DUKKEOBI + ".depositMin").value(contains(nullValue())));
+        buildings("maxExclusiveArea=20&maxDeposit=99999999");
+
+        jdbc.update("UPDATE supply_rows SET admin_excluded = true WHERE announcement_id = ?", announcementId);
+        flushAndClear();
+        buildings("maxExclusiveArea=20");
+        detail(building("두꺼비빌")).andExpect(jsonPath("$.data.currentHomes").doesNotExist());
+    }
+
+    @Test
     void 낡은_화면과_같은_주소의_새_건물은_거절한다() throws Exception {
         ObjectNode request = request(groupedList());
         save(request).andExpect(status().isOk());
@@ -428,6 +511,29 @@ class RecruitedHomeIntegrationTest {
                 .with(user("admin").roles("ADMIN")).with(csrf()));
         flushAndClear();
         return response;
+    }
+
+    private void applicationPeriod(String start, String end) {
+        jdbc.update("UPDATE announcements SET application_start_date = ?::date, application_end_date = ?::date WHERE id = ?",
+                start, end, announcementId);
+        flushAndClear();
+    }
+
+    /** 매입임대 건물을 조건으로 찾아 목록과 지도가 같은 건물을 내는지 보고 목록 응답을 돌려준다. */
+    private ResultActions buildings(String filters, String... names) throws Exception {
+        String query = "?southWestLat=37.56&southWestLng=126.97&northEastLat=37.57&northEastLng=126.98&rentalTypes=PURCHASED_RENTAL&" + filters;
+        mvc.perform(get("/api/v2/complexes/map" + query + "&zoom=18")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nodes[*].name", containsInAnyOrder(names)));
+        return mvc.perform(get("/api/v1/complexes" + query)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[*].name", containsInAnyOrder(names)));
+    }
+
+    private ResultActions detail(long housingComplexId) throws Exception {
+        return mvc.perform(get("/api/v1/complexes/{id}", housingComplexId)).andExpect(status().isOk());
+    }
+
+    private long building(String name) {
+        return jdbc.queryForObject("SELECT id FROM housing_complexes WHERE name = ?", Long.class, name);
     }
 
     private List<Long> rowIds() {
