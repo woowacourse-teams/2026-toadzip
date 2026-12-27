@@ -184,7 +184,7 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
       {section === 'schedules' && resource === 'announcements' ? <ScheduleEditor key={String(value.data.version)} value={value} id={id} onSaved={saved} onBusyChange={setBusy} /> : null}
       {section === 'relations' ? resource === 'complexes' ? <ComplexRelationsEditor value={value} id={id} onSaved={saved} onBusyChange={setBusy} /> : value.summary.deleted
         ? <p>휴지통에 있는 공고는 복구한 후 공급정보를 수정할 수 있습니다.</p>
-        : <SupplyCorrectionWorkbench key={id} id={id} sourceUrl={String(value.data.originalUrl ?? '')}
+        : <SupplyCorrectionWorkbench key={id} id={id} sourceUrl={String(value.data.originalUrl ?? '')} homeList={hasHomeList(value)}
             onChanged={reloadDetail}
             onBusyChange={setExtendedBusy} onDirtyChange={setExtendedDirty} /> : null}
       {section === 'history' ? <div className="admin-history-sections">

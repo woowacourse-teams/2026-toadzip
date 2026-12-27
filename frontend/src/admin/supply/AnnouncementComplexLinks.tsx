@@ -48,7 +48,7 @@ export function useComplexLinks({ id, workspace, disabled, onLinked, onBusyChang
   /** 단지 묶음 머리 행. columns는 표의 열 수, warning은 머리 아래 경고 한 줄이다. */
   function head(target: AnnouncementComplex, columns: number, warning: ReactNode) {
     return <Fragment key={`head:${target.id}`}><tr className={styles.groupHead}><th scope="rowgroup" colSpan={columns} id={`complex-head-${target.id}`} tabIndex={-1}><div className={styles.groupHeadLine}>
-      <span className={styles.groupName}>{target.name}<small className={`${styles.hint} ${styles.complexAddress}`}>{target.roadAddress ?? '주소 미확인'}</small></span>
+      <span className={styles.groupName}>{target.name}{(target.roadAddress || !fromHomeList(target)) && <small className={`${styles.hint} ${styles.complexAddress}`}>{target.roadAddress ?? '주소 미확인'}</small>}</span>
       <span className={styles.groupLink}>→ {linkedName(target) ?? <span className={styles.linkBadge} data-plain>미연결</span>}{fromHomeList(target) && ` · 집 ${target.homeCount!.toLocaleString()}채`}
         {unconfirmedLink(target) && <span className={styles.linkBadge}>{unconfirmedLabels[target.linkMethod]}</span>}</span>
       {fromHomeList(target) ? <Link to={`/admin/announcements/${id}?section=homes`}>주택목록에서 수정</Link> : <div className={styles.rowActions}>

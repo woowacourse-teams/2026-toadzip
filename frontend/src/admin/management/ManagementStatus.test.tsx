@@ -25,6 +25,15 @@ it('기관 공고는 공급표를 공고문으로 확정했는지 알려 사용�
   expect(screen.getByText('공급정보: 공고문 확정')).toBeInTheDocument()
 })
 
+it('매입임대 공고는 공고문 대신 주택목록에서 확정한다고 알린다', () => {
+  const purchased = { ...summary, rental: 'PURCHASED_RENTAL', announcement: { ...summary.announcement!, supplyConfirmed: false, releaseStatus: 'UNCONFIRMED' as const } }
+  const { rerender } = render(<><AnnouncementOwnership summary={purchased} /><ManagementStatus summary={purchased} /></>)
+  expect(screen.getByText('공급정보: 확인 전')).toHaveAttribute('title', expect.stringContaining('주택목록 탭'))
+  expect(screen.getByText('미확정')).toHaveAttribute('title', expect.stringContaining('주택목록 탭'))
+  rerender(<AnnouncementOwnership summary={{ ...purchased, announcement: { ...purchased.announcement, supplyConfirmed: true } }} />)
+  expect(screen.getByText('공급정보: 확정')).toBeInTheDocument()
+})
+
 it('기관이 공급정보를 보내지 않는 공고에는 공급정보 확정 여부를 표시하지 않는다', () => {
   const { rerender } = render(<AnnouncementOwnership summary={{ ...summary, announcement: { ...summary.announcement!,
     origin: 'ADMIN_ENTRY', supplyOwner: 'ANNOUNCEMENT_DOCUMENT', supplyConfirmed: true } }} />)

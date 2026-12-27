@@ -209,6 +209,7 @@ it('주택목록으로 저장한 공고 단지는 건물 수와 집 수를 보�
   await setup(false)
   const table = within(screen.getByRole('table', { name: '공급정보 표' }))
   expect(table.getByText(/건물 36곳 · 집 63채/)).toBeVisible()
+  expect(table.queryByText('주소 미확인')).not.toBeInTheDocument()
   expect(table.getByRole('rowheader', { name: '주택군' }).closest('tr')).toHaveTextContent('예비 66집마다 다름')
   expect(table.getByRole('link', { name: '주택목록에서 수정' })).toHaveAttribute('href', '/admin/announcements/21?section=homes')
   expect(table.queryByText('미연결')).not.toBeInTheDocument()
@@ -265,6 +266,13 @@ it('공급표가 확정된 공고에는 확인 전 안내를 보이지 않고, �
   expect(within(notice).queryByRole('button')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /기관 제공 정보/ })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: '직접 추가' })).toBeEnabled()
+})
+
+it('매입임대 공고의 빈 공급표는 PDF 보정이 아니라 주택목록 탭으로 안내한다', async () => {
+  vi.mocked(loadSupplyWorkspace).mockResolvedValue(structuredClone(unconfirmed))
+  render(<MemoryRouter><SupplyCorrectionWorkbench id="21" sourceUrl="" homeList onChanged={vi.fn()} onBusyChange={vi.fn()} onDirtyChange={vi.fn()} /></MemoryRouter>)
+  expect(await screen.findByRole('region', { name: '공고문 확인 전 공급정보' })).toHaveTextContent('‘주택목록’ 탭에서 엑셀을 확인해 저장하면 공급표가 만들어집니다.')
+  expect(screen.queryByText(/PDF로 보정/)).not.toBeInTheDocument()
 })
 
 it('확인할 곳의 각 항목을 누르면 표에서 그 종류의 첫 위치로 초점이 간다', async () => {

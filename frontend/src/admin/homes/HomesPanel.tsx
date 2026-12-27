@@ -132,7 +132,7 @@ export function HomesPanel({ id, detail, onChanged, onBusyChange, onOpenBasics }
     {!preview && !deleted ? files.length ? <ul className={styles.files} aria-label="첨부된 엑셀">{files.map(file => <li key={file.attachmentId}><span>{file.fileName}</span>
       <button type="button" className="admin-tonal" disabled={locked} onClick={() => void read(signal => readCollectedHomes(id, file.attachmentId, signal))}>
         {summary?.homeCount ? '다시 읽기' : '읽기'}<span className="sr-only">: {file.fileName}</span></button></li>)}</ul>
-      : <p>첨부된 엑셀이 없습니다. 공식 원문에서 주택목록을 받아 올려 주세요.</p> : null}
+      : summary?.homeCount === 0 ? <p>첨부된 엑셀이 없습니다. 공식 원문에서 주택목록을 받아 올려 주세요.</p> : null : null}
     {work === 'reading' ? <p role="status">엑셀을 읽는 중…</p> : null}
     {preview ? <>
       <p>집 {count(preview.homes.length, '채')} · 건물 {count(preview.buildings.length, '곳')}{noLease ? ` · 금액 없는 집 ${count(noLease, '채')}` : ''}</p>
@@ -144,9 +144,9 @@ export function HomesPanel({ id, detail, onChanged, onBusyChange, onOpenBasics }
           <td>{group.agencyHomeCount === null ? '확인 못 함' : count(group.agencyHomeCount, '채')}
             {group.agencyHomeCount !== null && group.agencyHomeCount !== group.homeCount ? <small className={styles.differs}>목록과 다름</small> : null}</td>
           <td><span className={styles.reserve}><input type="number" min={0} step={1} inputMode="numeric" aria-label={`${group.name} 예비입주자 모집인원`} value={reserves[index]} disabled={locked}
-            onChange={event => { const { value } = event.target; setTouched(true); setReserves(current => replaced(current, index, value)) }} />명</span>
-            {reserves[index] === '' ? <small>공고문을 보고 입력해 주세요. 비워 두면 공고문 확인으로 보입니다.</small> : null}</td>
+            onChange={event => { const { value } = event.target; setTouched(true); setReserves(current => replaced(current, index, value)) }} />명</span></td>
         </tr>)}</tbody></table></div> : null}
+      {preview.groups.some(group => group.reserveCount === null) ? <small>예비입주자 모집인원은 공고문을 보고 입력해 주세요. 비워 두면 사용자 화면에 공고문 확인으로 보입니다.</small> : null}
       {searching > 0 ? <p role="status">건물 주소 확인 중… {count(searching, '곳')} 남음</p> : null}
       {open.length ? <section className={styles.open} aria-label="확인이 필요한 건물"><h3>확인이 필요한 건물 {count(open.length, '곳')}</h3><ul className={styles.buildings}>{open.map(place)}</ul></section> : null}
       {settled.length ? <details className={styles.settled}><summary>정해진 건물 {count(settled.length, '곳')}</summary><ul className={styles.buildings}>{settled.map(place)}</ul></details> : null}
