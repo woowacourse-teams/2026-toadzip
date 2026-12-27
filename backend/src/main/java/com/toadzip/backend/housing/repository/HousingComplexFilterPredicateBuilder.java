@@ -106,7 +106,12 @@ public final class HousingComplexFilterPredicateBuilder {
                     WHERE matched_offer.housing_complex_id = housing_complex.id
             """;
 
+    /**
+     * OFFSET 0은 DB가 이 EXISTS를 조인으로 바꾸지 못하게 해, 단지마다 그 단지의 주택형과 집만 색인으로 찾게 한다. 조인으로 바뀌면 되풀이해 실행한
+     * 질의(공용 실행 계획)가 단지마다 모든 주택형과 집을 다시 훑어 단지 2천 곳에 20초가 걸린다.
+     */
     private static final String EXISTS_END = """
+                    OFFSET 0
               )
             """;
 

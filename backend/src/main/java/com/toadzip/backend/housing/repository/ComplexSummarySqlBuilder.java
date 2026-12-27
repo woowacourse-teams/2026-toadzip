@@ -38,19 +38,11 @@ final class ComplexSummarySqlBuilder {
     /** 조회마다 고른 금액·면적 조건으로 바꿔 넣는 자리. */
     private static final String PRICE_AREA_SCOPE = "/* price area scope */";
 
-    private static final String AREA_RANGE_QUERY = """
-            , area_range AS (
-                SELECT offer.housing_complex_id,
-            """ + AREA_RANGE_COLUMNS + "FROM " + HousingTypePriceSql.OFFERS + " offer\nWHERE TRUE\n" + PRICE_AREA_SCOPE + """
-                GROUP BY offer.housing_complex_id
-            )
-            """;
-
+    /**
+     * 단지마다 그 단지의 주택형과 집만 색인으로 찾아 금액·면적 범위를 낸다. 모든 단지의 범위를 한 번에 묶어 두고 잇는 방식은, 되풀이해 실행한
+     * 질의(공용 실행 계획)가 단지마다 그 묶음을 처음부터 다시 읽어 목록이 열 배 넘게 느려진다.
+     */
     private static final String AREA_RANGE_JOIN = """
-            LEFT JOIN area_range ON area_range.housing_complex_id = housing_complex.id
-            """;
-
-    private static final String MAP_AREA_RANGE_JOIN = """
             LEFT JOIN LATERAL (
                 SELECT
             """ + AREA_RANGE_COLUMNS + "FROM " + HousingTypePriceSql.OFFERS + """
@@ -93,10 +85,10 @@ final class ComplexSummarySqlBuilder {
             """;
 
     private static final String BASE_SUMMARY_QUERY = HousingComplexRepresentativeSql.WITH_CLAUSE
-            + AREA_RANGE_QUERY + summaryQuery("housing_complexes", AREA_RANGE_JOIN);
+            + summaryQuery("housing_complexes");
 
     private static final String MAP_SUMMARY_QUERY = HousingComplexRepresentativeSql.WITH_CLAUSE
-            + VIEWPORT_QUERY + summaryQuery("viewport_complexes", MAP_AREA_RANGE_JOIN);
+            + VIEWPORT_QUERY + summaryQuery("viewport_complexes");
 
     /** {@link ComplexSummaryCursor.RecruitingDateValue}와 같은 글자. 이어진 공고가 없는 단지는 null이라 맨 뒤다. */
     private static final String RECRUITING_FIRST_KEY = """
@@ -148,10 +140,10 @@ final class ComplexSummarySqlBuilder {
                 "SELECT COUNT(*) FROM (" + query.sql() + ") matching_complexes", query.parameters());
     }
 
-    private static String summaryQuery(String complexTable, String areaRangeJoin) {
+    private static String summaryQuery(String complexTable) {
         return SUMMARY_QUERY.formatted(
                 ApplicationScheduleSql.status("representative", ScheduleScope.complex("housing_complex.id")),
-                ApplicationScheduleSql.displayPeriodColumns("representative"), complexTable, areaRangeJoin);
+                ApplicationScheduleSql.displayPeriodColumns("representative"), complexTable, AREA_RANGE_JOIN);
     }
 
     private String boundsPredicate(MapBounds bounds) {
