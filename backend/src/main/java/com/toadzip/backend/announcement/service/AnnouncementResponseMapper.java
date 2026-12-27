@@ -247,14 +247,15 @@ final class AnnouncementResponseMapper {
         List<SupplyRowResponse> responses = new ArrayList<>();
         Set<String> targets = new LinkedHashSet<>();
         for (SupplySheet.Row row : sheet.rows()) {
+            List<HomeResponse> homes = homesByRow.getOrDefault(row.id(), List.of());
             // 대상 구분이 없는 표의 '전체' 칸은 대상이 아니다. 금액이나 따로 센 수가 있을 때만 그 값을 보이려고 남긴다.
             List<SupplySheet.Cell> cells = sheet.cells(row.id()).stream()
-                    .filter(cell -> !cell.everyone() || carriesValues(cell, sheet))
+                    .filter(cell -> !cell.everyone() || carriesValues(cell, sheet) || carriesHomeLeases(cell, homes))
                     .toList();
             List<SupplyTargetResponse> targetResponses = cells.stream()
                     .map(cell -> supplyTargetResponse(cell, sheet))
                     .toList();
-            responses.add(supplyRowResponse(row, sheet, targetResponses, homesByRow.getOrDefault(row.id(), List.of())));
+            responses.add(supplyRowResponse(row, sheet, targetResponses, homes));
             cells.stream().filter(cell -> !cell.everyone()).map(SupplySheet.Cell::label).forEach(targets::add);
         }
         if (targets.isEmpty()) {
@@ -383,6 +384,10 @@ final class AnnouncementResponseMapper {
     private static boolean carriesValues(SupplySheet.Cell cell, SupplySheet sheet) {
         return sheet.lease(cell).isPresent() || sheet.ownCount(cell, SupplyQuota.Kind.RESERVE) != null
                 || sheet.ownCount(cell, SupplyQuota.Kind.WINNER) != null && sheet.cells(cell.rowId()).size() > 1;
+    }
+
+    private static boolean carriesHomeLeases(SupplySheet.Cell cell, List<HomeResponse> homes) {
+        return homes.stream().flatMap(home -> home.leases().stream()).anyMatch(lease -> lease.supplyTargetId() == cell.id());
     }
 
     private static String blankToNull(String value) {

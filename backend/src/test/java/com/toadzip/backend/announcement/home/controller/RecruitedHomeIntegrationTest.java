@@ -197,10 +197,13 @@ class RecruitedHomeIntegrationTest {
 
     @Test
     void 집마다_신청하는_목록은_호마다_모집단위를_만들고_건물마다_한_단지에_잇는다() throws Exception {
-        save(request(XlsxFixture.sheet().row("주소", "호", "전용면적", "임대보증금", "월임대료")
+        ObjectNode request = request(XlsxFixture.sheet().row("주소", "호", "전용면적", "임대보증금", "월임대료")
                 .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201, 19.8, 2507000, 48530)
                 .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 302, 29.8, 3507000, 58530)
-                .row("서울특별시 중구 을지로 30", 101, 39.8, 4507000, 68530).bytes())).andExpect(status().isOk());
+                .row("서울특별시 중구 을지로 30", 101, 39.8, 4507000, 68530).bytes());
+        request.put("publish", true);
+        save(request).andExpect(status().isOk());
+        flushAndClear();
 
         assertThat(jdbc.queryForList("""
                 SELECT complex.source_complex_name || '|' || supply_row.housing_type_name || '|' || building.name || '|'
@@ -213,6 +216,12 @@ class RecruitedHomeIntegrationTest {
                 WHERE home.announcement_id = ? ORDER BY home.display_order""", String.class, announcementId))
                 .containsExactly("두꺼비빌|201호|두꺼비빌|2507000", "두꺼비빌|302호|두꺼비빌|3507000",
                         "을지로 30|101호|을지로 30|4507000");
+        // 신청 대상을 나누지 않은 목록이어도 화면이 집의 금액을 이 칸으로 찾는다.
+        JsonNode row = data(mvc.perform(get("/api/v1/announcements/{id}", announcementId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.targets", hasSize(0)))
+                .andExpect(jsonPath("$.data.supplyRows[0].homes[0].leases[0].deposit").value(2507000))).at("/supplyRows/0");
+        assertThat(row.at("/targets")).hasSize(1);
+        assertThat(row.at("/targets/0/supplyTargetId")).isEqualTo(row.at("/homes/0/leases/0/supplyTargetId"));
     }
 
     @Test
