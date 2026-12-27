@@ -4,10 +4,14 @@ import { parseSupplySheet, toSheetInput, type SupplySheet, type SupplySheetInput
 
 /**
  * 공고 단지. 주택형의 complexName이 이 name이며, PDF 단지를 주소로 대응할 때 쓴다.
- * linkMethod는 연결 방법(AUTO 주소 규칙·ADMIN 관리자·MIGRATED 기존 연결 이관), 연결이 없으면 null이다. rowCount는 이 공고 단지의 주택형 수다.
+ * linkMethod는 연결 방법(AUTO 주소 규칙·ADMIN 관리자·MIGRATED 기존 연결 이관), 연결이 없거나 여러 곳이면 null이다. rowCount는 이 공고 단지의 주택형 수다.
+ * homeCount는 주택목록으로 저장한 집 수, buildingCount는 연결한 건물 수다. 둘 다 이전 응답에는 없다.
  */
 export type ComplexLinkMethod = 'AUTO' | 'ADMIN' | 'MIGRATED'
-export type AnnouncementComplex = { id: number; name: string; roadAddress: string | null; housingComplexId: number | null; housingComplexName: string | null; linkMethod: ComplexLinkMethod | null; rowCount: number }
+export type AnnouncementComplex = { id: number; name: string; roadAddress: string | null; housingComplexId: number | null; housingComplexName: string | null; linkMethod: ComplexLinkMethod | null; rowCount: number
+  buildingCount?: number; homeCount?: number }
+/** 집마다 면적·금액·건물이 따로 있어 공급표가 아니라 주택목록에서 바꾸는 공고 단지인지. */
+export const fromHomeList = (complex: AnnouncementComplex | null) => (complex?.homeCount ?? 0) > 0
 /**
  * 공급 보정 작업실. supplyConfirmed가 false면 공고문으로 확인한 공고 공급표가 아직 없어 sheet가 비어 있고, 사용자 화면에는 공급정보가 보이지 않는다.
  * 이 필드가 없는 이전 응답은 확정한 공고로 읽는다.
@@ -28,7 +32,8 @@ function invalid(): never { throw new Error('공급정보 보정 응답이 올�
 function complex(value: unknown): AnnouncementComplex {
   if (!isRecord(value) || !count(value.id) || value.id <= 0 || typeof value.name !== 'string' || !nullableText(value.roadAddress)
     || !nullableId(value.housingComplexId) || !nullableText(value.housingComplexName)
-    || ![null, 'AUTO', 'ADMIN', 'MIGRATED'].includes(value.linkMethod as string | null) || !count(value.rowCount)) invalid()
+    || ![null, 'AUTO', 'ADMIN', 'MIGRATED'].includes(value.linkMethod as string | null) || !count(value.rowCount)
+    || ![value.buildingCount, value.homeCount].every(item => item === undefined || count(item))) invalid()
   return value as AnnouncementComplex
 }
 export function parseSupplyWorkspace(value: unknown): SupplyWorkspace {

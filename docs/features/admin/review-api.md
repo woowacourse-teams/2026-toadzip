@@ -63,7 +63,7 @@ PDF 추출(`POST /api/admin/announcements/{id}/pdf-extractions`, 공고 첨부�
 
 - GET `/api/admin/announcements/{id}/supply-corrections`는 `{snapshotToken, version, sheet, announcementComplexes, applicationTypeNames, warnings}`를 준다.
 - `sheet`는 공급표 보기다. 개체 키는 `row:{id}`(주택형), `target:{id}`, `cell:{id}`, `quota:{id}`, `lease:{id}`다. 주택형은 공고 단지·단지명·연결 단지·연결 주택타입·이름·공고별 전용·공급면적·입주 예정월·공급 PNU·공급 구분·표시 순서·`adminModified`를 갖는다. 수 묶음은 `{kind, count, members, adminModified}`, 임대조건은 원 단위 정수 문자열 금액과 `members`, `adminModified`다.
-- `announcementComplexes`는 공고 단지 `{id, name, roadAddress, housingComplexId, housingComplexName, linkMethod, rowCount}`다. `linkMethod`는 `AUTO`·`ADMIN`·`MIGRATED`이고 연결이 없으면(휴지통 단지 포함) null이다. `rowCount`는 그 공고 단지의 주택형 수다.
+- `announcementComplexes`는 공고 단지 `{id, name, roadAddress, housingComplexId, housingComplexName, linkMethod, rowCount, buildingCount, homeCount}`다. `linkMethod`는 `AUTO`·`ADMIN`·`MIGRATED`이고 연결이 없거나(휴지통 단지 포함) 여러 곳이면 null이다. `rowCount`는 그 공고 단지의 주택형 수, `buildingCount`는 연결한 단지 수, `homeCount`는 주택목록으로 저장한 집 수다. `homeCount`가 0보다 크면 주택형·금액·단지를 주택목록에서만 바꾼다.
 - `applicationTypeNames`는 주택형 키별 신청형 이름이다. 읽기 전용이며 요청에는 보내지 않는다.
 - `warnings`는 공급 구분이 없는 주택형 같은 저장 전 확인 사항이다.
 

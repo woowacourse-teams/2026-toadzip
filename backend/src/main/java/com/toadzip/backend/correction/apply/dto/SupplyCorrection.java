@@ -27,9 +27,12 @@ public final class SupplyCorrection {
             List<AnnouncementComplexView> announcementComplexes, List<AgencyComplexView> agencyComplexes,
             List<String> applicationTypeNames, List<String> warnings, boolean supplyConfirmed) { }
 
-    /** linkMethod는 AUTO·ADMIN·MIGRATED, 연결이 없으면(휴지통 단지 포함) null이다. rowCount는 이 공고 단지의 주택형 수다. */
+    /**
+     * linkMethod는 AUTO·ADMIN·MIGRATED, 연결이 없거나(휴지통 단지 포함) 여러 곳이면 null이다. rowCount는 이 공고 단지의 주택형 수다. homeCount는
+     * 주택목록으로 저장한 집 수이고, 0보다 크면 연결한 건물 buildingCount곳과 집마다의 면적·금액을 주택목록에서 바꾼다.
+     */
     public record AnnouncementComplexView(long id, String name, String roadAddress, Long housingComplexId, String housingComplexName,
-            String linkMethod, int rowCount) { }
+            String linkMethod, int rowCount, int buildingCount, int homeCount) { }
     /** 기관(LH·GH) 준비 단지. 화면이 참고하는 힌트이며 관리자가 연결을 바꾸지 않는다. linkMethod는 연결이 없으면(휴지통 단지 포함) null이다. */
     public record AgencyComplexView(long id, String name, String roadAddress, Long housingComplexId,
             String housingComplexName, String linkMethod, boolean presentInSource) { }

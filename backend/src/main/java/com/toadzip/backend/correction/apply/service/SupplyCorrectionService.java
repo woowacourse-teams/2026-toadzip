@@ -5,6 +5,8 @@ import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexRe
 import com.toadzip.backend.announcement.complex.service.AnnouncementComplexAdminLinks;
 import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
+import com.toadzip.backend.announcement.home.dto.HomeCount;
+import com.toadzip.backend.announcement.home.repository.RecruitedHomeRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.supply.domain.SupplyRow;
 import com.toadzip.backend.announcement.supply.dto.SupplySheetInput;
@@ -40,6 +42,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -73,6 +76,7 @@ public class SupplyCorrectionService {
     private final AnnouncementComplexAdminLinks adminLinks;
     private final AnnouncementComplexRepository announcementComplexes;
     private final AgencyComplexRepository agencyComplexes;
+    private final RecruitedHomeRepository recruitedHomes;
     private final EntityManager entities;
     private final PdfComplexLinking complexLinking;
     private final ReplacedNumberOnlyTypes replacedNumberOnlyTypes;
@@ -95,13 +99,16 @@ public class SupplyCorrectionService {
     }
 
     private List<SupplyCorrection.AnnouncementComplexView> announcementComplexes(Announcement announcement, SupplySheetView sheet) {
+        Map<Long, Integer> homeCounts = recruitedHomes.countByAnnouncementComplex(announcement.getId()).stream()
+                .collect(Collectors.toMap(HomeCount::announcementComplexId, count -> Math.toIntExact(count.homes())));
         return announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement).stream().map(complex -> {
             var linked = complex.soleComplex();
             int rowCount = (int) sheet.housingTypes().stream()
                     .filter(type -> complex.getId().equals(type.announcementComplexId())).count();
             return new SupplyCorrection.AnnouncementComplexView(complex.getId(), complex.getSourceComplexName(),
                     complex.getRoadAddress(), linked == null ? null : linked.getId(), linked == null ? null : linked.getName(),
-                    linked == null ? null : complex.getLinkMethod().name(), rowCount);
+                    linked == null ? null : complex.getLinkMethod().name(), rowCount, complex.linkedComplexes().size(),
+                    homeCounts.getOrDefault(complex.getId(), 0));
         }).toList();
     }
 

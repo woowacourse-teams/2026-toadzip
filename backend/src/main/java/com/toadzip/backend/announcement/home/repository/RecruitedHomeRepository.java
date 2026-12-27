@@ -1,6 +1,7 @@
 package com.toadzip.backend.announcement.home.repository;
 
 import com.toadzip.backend.announcement.home.domain.RecruitedHome;
+import com.toadzip.backend.announcement.home.dto.HomeCount;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -36,6 +37,15 @@ public interface RecruitedHomeRepository extends JpaRepository<RecruitedHome, Lo
             """)
     List<RecruitedHome> findAllByBuildingAndAnnouncements(@Param("complexId") long complexId,
             @Param("announcementIds") Collection<Long> announcementIds);
+
+    /** 공고 단지마다 모집하는 집 수. 집이 없는 공고 단지는 나오지 않는다. */
+    @Query("""
+            SELECT new com.toadzip.backend.announcement.home.dto.HomeCount(home.supplyRow.announcementComplex.id, COUNT(home))
+            FROM RecruitedHome home
+            WHERE home.announcement.id = :announcementId
+            GROUP BY home.supplyRow.announcementComplex.id
+            """)
+    List<HomeCount> countByAnnouncementComplex(@Param("announcementId") long announcementId);
 
     /** 금액은 외래키가 함께 지운다. 새 목록을 넣기 전에 DB에서 먼저 지워 같은 집의 유일 제약에 걸리지 않게 한다. */
     @Modifying(flushAutomatically = true)

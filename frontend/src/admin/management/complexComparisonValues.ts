@@ -12,7 +12,7 @@ const lhFields: Record<string, string> = { name: 'complex_label', rentalType: 's
 const codes: Record<string, string> = { 한국토지주택공사: 'LH', 서울주택도시공사: 'SH', SH공사: 'SH', 경기주택도시공사: 'GH',
   행복주택: 'HAPPY_HOUSING', 국민임대: 'NATIONAL_RENTAL', 영구임대: 'PERMANENT_RENTAL', '5년임대': 'PUBLIC_RENTAL', '10년임대': 'PUBLIC_RENTAL',
   '50년임대': 'PUBLIC_RENTAL_50Y', '50년공공임대': 'PUBLIC_RENTAL_50Y', 통합공공임대: 'INTEGRATED_PUBLIC_RENTAL', 재개발임대: 'REDEVELOPMENT_RENTAL',
-  장기전세: 'LONG_TERM_JEONSE', 개별난방: 'INDIVIDUAL', 중앙난방: 'CENTRAL', 지역난방: 'DISTRICT', 아파트: 'APARTMENT', 오피스텔: 'OFFICETEL',
+  장기전세: 'LONG_TERM_JEONSE', 매입임대: 'PURCHASED_RENTAL', 개별난방: 'INDIVIDUAL', 중앙난방: 'CENTRAL', 지역난방: 'DISTRICT', 아파트: 'APARTMENT', 오피스텔: 'OFFICETEL',
   계단식: 'STAIR', 복도식: 'CORRIDOR', 혼합식: 'MIXED', 기타: 'ETC' }
 export function comparisonText(value: JsonValue | undefined): string {
   if (value === null || value === undefined || value === '') return '미확인'
