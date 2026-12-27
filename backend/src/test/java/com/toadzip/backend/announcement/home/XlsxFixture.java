@@ -31,6 +31,10 @@ public final class XlsxFixture {
     }
 
     public byte[] bytes() {
+        return bytes(null);
+    }
+
+    public byte[] bytes(String secondSheet) {
         List<String> shared = new ArrayList<>();
         StringBuilder sheet = new StringBuilder("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
         for (int row = 0; row < rows.size(); row++) {
@@ -52,13 +56,21 @@ public final class XlsxFixture {
         sheet.append("</mergeCells></worksheet>");
         StringBuilder strings = new StringBuilder("<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
         shared.forEach(value -> strings.append("<si><t>").append(value.replace("&", "&amp;").replace("<", "&lt;")).append("</t></si>"));
-        return zip(sheet.toString(), strings.append("</sst>").toString());
+        return zip(sheet.toString(), strings.append("</sst>").toString(), secondSheet);
     }
 
     public static byte[] zip(String sheet, String sharedStrings) {
+        return zip(sheet, sharedStrings, null);
+    }
+
+    /** 둘째 시트가 있는 파일. 둘째 시트는 글자를 시트 안에 적은 XML이다. */
+    public static byte[] zip(String sheet, String sharedStrings, String secondSheet) {
         try (ByteArrayOutputStream file = new ByteArrayOutputStream(); ZipOutputStream zip = new ZipOutputStream(file)) {
             write(zip, "xl/sharedStrings.xml", sharedStrings);
             write(zip, "xl/worksheets/sheet1.xml", sheet);
+            if (secondSheet != null) {
+                write(zip, "xl/worksheets/sheet2.xml", secondSheet);
+            }
             zip.finish();
             return file.toByteArray();
         } catch (IOException exception) {

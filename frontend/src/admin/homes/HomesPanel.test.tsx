@@ -16,11 +16,12 @@ const PNU = '1'.repeat(19)
 const address = { roadAddress: '경기도 수원시 팔달구 중앙로 20', jibunAddress: '', pnu: PNU, legalDongCode: '4111510100', provinceCode: '41',
   cityCountyDistrictCode: '41115', latitude: 37.20000012, longitude: 127, matchesKeyword: true, registeredComplexes: [] }
 const excel = (attachmentId: number, fileName: string) => ({ attachmentId, fileName, fileType: 'ETC', fileUrl: 'https://apply.lh.or.kr/1' })
-let addresses: unknown[] | Error, group: Record<string, unknown>, stored: Record<string, unknown>
+let addresses: unknown[] | Error, group: Record<string, unknown>, stored: Record<string, unknown>, agencyTotal: number | null
 
 beforeEach(() => {
   addresses = [address]
   group = { homeCount: 2, agencyHomeCount: 2, reserveCount: 4, savedReserveCount: null }
+  agencyTotal = null
   stored = { version: 7, published: false, homeCount: 0, buildingCount: 0 }
   request.mockReset()
   request.mockImplementation(async (path, method = 'GET') => {
@@ -28,7 +29,7 @@ beforeEach(() => {
       if (addresses instanceof Error) throw addresses
       return addresses
     }
-    if (path.endsWith('/preview')) return { version: 7, list, agencyHomeCount: group.agencyHomeCount, groups: [group], buildings: [
+    if (path.endsWith('/preview')) return { version: 7, list, agencyHomeCount: agencyTotal ?? group.agencyHomeCount, groups: [group], buildings: [
       { registered: [{ housingComplexId: 11, name: '푸른빌', roadAddress: '경기도 수원시 팔달구 중앙로 10', rentalType: 'PURCHASED_RENTAL' }], pnu: null, totalHouseholdCount: null },
       { registered: [], pnu: PNU, totalHouseholdCount: 8 }] }
     return method === 'PUT' ? { version: 8, published: true, homeCount: 2, buildingCount: 2 } : stored
@@ -74,6 +75,13 @@ it('LH 공급호수가 목록과 다르면 알리고, 관리자가 적은 모집
   fireEvent.click(screen.getByRole('button', { name: '비공개로 저장' }))
 
   await waitFor(() => expect(saved()).toMatchObject({ reserveCounts: [6], publish: false }))
+})
+
+it('읽은 주택군의 수가 모두 맞아도 LH가 알려 준 전체 집 수와 다르면 알린다', async () => {
+  group = { homeCount: 2, agencyHomeCount: 2, reserveCount: 4, savedReserveCount: null }
+  agencyTotal = 5
+  open()
+  expect(await screen.findByText(/LH가 알려 준 집 수\(5채\)와 다릅니다/)).toBeVisible()
 })
 
 it('다시 읽어도 앞서 저장한 모집인원이 지워지지 않고, LH 값과 다르면 함께 보인다', async () => {

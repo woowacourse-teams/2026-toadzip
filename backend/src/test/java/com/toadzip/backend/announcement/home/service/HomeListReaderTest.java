@@ -129,6 +129,45 @@ class HomeListReaderTest {
     }
 
     @Test
+    void 읽지_못한_시트가_섞여_있으면_그_시트의_집을_빼고_읽지_않고_거절한다() {
+        XlsxFixture list = XlsxFixture.sheet().row("주소", "호").row("경기도 수원시 팔달구 중앙로 10", 201);
+        String second = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>%s</t></is></c></row></sheetData></worksheet>";
+
+        assertThatThrownBy(() -> reader.read(list.bytes(second.formatted("소재지"))))
+                .isInstanceOf(AdminDataInvalidException.class).hasMessageContaining("읽지 못한 시트");
+        assertThat(reader.read(list.bytes(second.formatted(" "))).homes()).as("빈 시트는 괜찮다").hasSize(1);
+    }
+
+    @Test
+    void 이름이_같은_금액_열이_둘이면_뒤쪽_금액을_버리지_않고_거절한다() {
+        XlsxFixture list = XlsxFixture.sheet().row(null, null, "청년", null, null, null, "신혼부부", null, null, null)
+                .row(null, null, "1순위", null, "2순위", null, "1순위", null, "2순위", null)
+                .row("주소", "호", "임대보증금", "월임대료", "임대보증금", "월임대료", "임대보증금", "월임대료", "임대보증금", "월임대료")
+                .row("경기도 수원시 팔달구 중앙로 10", 201, 1, 2, 3, 4, 5, 6, 7, 8)
+                .merge("C1:F1").merge("G1:J1").merge("C2:D2").merge("E2:F2").merge("G2:H2").merge("I2:J2");
+        assertInvalid(list, "1순위 임대보증금 열이 두 개");
+
+        HomeList merged = reader.read(XlsxFixture.sheet().row("주소", "호", "임대보증금", null, "월임대료")
+                .row("경기도 수원시 팔달구 중앙로 10", 201, 1000000, null, 50000).merge("C1:D1").bytes());
+        assertThat(merged.homes().getFirst().leases()).as("머리글 한 칸을 두 열에 걸쳐 병합한 것은 열 하나다")
+                .containsExactly(new HomeList.Lease(0, new BigDecimal(1000000), new BigDecimal(50000), null, null, null));
+    }
+
+    @Test
+    void 전세라고_적힌_목록도_알아보지_못한_임대료_열이_있으면_월세를_0원으로_적지_않고_거절한다() {
+        assertInvalid(XlsxFixture.sheet().row("신혼부부매입임대Ⅱ(전세형) 공급대상주택 목록").row("주소", "호", "임대보증금", "월 임대료(원/월)")
+                .row("경상남도 양산시 물금읍 서남3길 15", 201, 100000000, 128110), "월 임대료(원/월)");
+    }
+
+    @Test
+    void 주소_뒤에_괄호_없이_적은_법정동은_건물_이름과_동이_아니다() {
+        HomeList list = reader.read(XlsxFixture.sheet().row("주소", "호").row("광주광역시 광산구 목련로 5, 신가동", 201)
+                .row("광주광역시 광산구 목련로 7 우리빌가동", 201).bytes());
+        assertThat(list.buildings()).extracting(HomeList.Building::name).containsExactly("목련로 5", "우리빌");
+        assertThat(list.homes()).extracting(HomeList.Home::buildingDong).containsExactly("", "가");
+    }
+
+    @Test
     void 주택목록이_아니거나_믿을_수_없는_파일은_거절한다() {
         assertThatThrownBy(() -> reader.read("엑셀 아님".getBytes())).isInstanceOf(AdminDataInvalidException.class);
         assertThatThrownBy(() -> reader.read(XlsxFixture.sheet().row("이름", "금액").bytes()))

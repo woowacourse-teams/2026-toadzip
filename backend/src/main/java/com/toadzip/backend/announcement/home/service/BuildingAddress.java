@@ -19,6 +19,9 @@ record BuildingAddress(Place place, String text, String name, String dong) {
     private static final Pattern NAMED_DONG = Pattern.compile("(.+?)\\s*([A-Za-z]|[가나다라마바사아자차]|[0-9]{1,4})동");
     private static final Pattern LEGAL_DONG = Pattern.compile("[가-힣0-9·]+(?:동|리|읍|면|동[0-9]+가|로[0-9]+가)");
 
+    /** 괄호 없이 적은 법정동(`신가동`). `천수빌가동`처럼 건물 이름에 붙은 동과 헷갈리지 않게 두 글자 이름만 법정동으로 본다. */
+    private static final Pattern BARE_LEGAL_DONG = Pattern.compile("[가-힣]{2}동");
+
     /** region은 주소가 시·도부터 시작하지 않을 때 앞에 붙일 시·도다. */
     static Optional<BuildingAddress> parse(String address, String region) {
         String full = withProvince(address.strip(), region);
@@ -47,7 +50,7 @@ record BuildingAddress(Place place, String text, String name, String dong) {
 
     private static String name(String rest) {
         String outside = trim(PARENTHESES.matcher(rest).replaceAll(" "));
-        if (!outside.isEmpty()) {
+        if (!outside.isEmpty() && !BARE_LEGAL_DONG.matcher(outside).matches()) {
             return outside;
         }
         return PARENTHESES.matcher(rest).results().map(result -> Stream.of(result.group(1).split(","))

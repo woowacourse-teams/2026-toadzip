@@ -141,7 +141,7 @@ export function HomesPanel({ id, detail, onChanged, onBusyChange, onOpenBasics }
     {work === 'reading' ? <p role="status">엑셀을 읽는 중…</p> : null}
     {preview ? <>
       <p>집 {count(preview.homes.length, '채')} · 건물 {count(preview.buildings.length, '곳')}{noLease ? ` · 금액 없는 집 ${count(noLease, '채')}` : ''}</p>
-      {agencyDiffers && preview.groups.length === 0 ? <p className="admin-warning">LH가 알려 준 집 수({count(preview.agencyHomeCount!, '채')})와 다릅니다. 정정된 목록이 있는지 공식 원문에서 확인해 주세요.</p> : null}
+      {agencyDiffers && differing.length === 0 ? <p className="admin-warning">LH가 알려 준 집 수({count(preview.agencyHomeCount!, '채')})와 다릅니다. 정정된 목록이 있는지 공식 원문에서 확인해 주세요.</p> : null}
       {differing.length ? <p className="admin-warning">LH 공급호수와 다른 주택군 {count(differing.length, '곳')}: {differing.map(group => group.name).join(', ')}. 정정된 목록이 있는지 공식 원문에서 확인해 주세요.</p> : null}
       {preview.groups.length ? <div className="admin-table-scroll"><table className="admin-table"><caption className="sr-only">주택군별 모집</caption>
         <thead><tr><th scope="col">주택군</th><th scope="col">목록의 집</th><th scope="col">LH 공급호수</th><th scope="col">예비입주자 모집인원</th></tr></thead>
