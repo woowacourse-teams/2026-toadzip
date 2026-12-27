@@ -692,6 +692,22 @@ class ExtractedEligibilityDraftTest {
     }
 
     @Test
+    void 혼인_중이_아니어야_하는_대상은_혼자_자녀를_키우는_사람도_지원할_수_있고_부부는_지원할_수_없다() {
+        EligibilityContent content = draft(evidence(), List.of(Requirement.of(RequirementKind.FAMILY_TYPE, null, null, null,
+                null, null, null, null, Map.of(), List.of(), null, List.of(), List.of("UNMARRIED"), List.of(),
+                "혼인 중이 아닐 것", YOUTH + ".requirements[1]")));
+
+        // 이혼·사별했거나 결혼하지 않고 자녀를 혼자 키우는 사람은 입력에서 '한부모'를 고른다.
+        assertThat(youth(content, with(with(b(), FAMILY_TYPE, "SINGLE_PARENT"), HAS_CHILDREN_OR_PREGNANCY, true)))
+                .isEqualTo(Status.ELIGIBLE);
+        assertThat(youth(content, with(b(), FAMILY_TYPE, "UNMARRIED"))).isEqualTo(Status.ELIGIBLE);
+        assertThat(youth(content, with(b(), FAMILY_TYPE, "COUPLE_OR_ENGAGED"))).isEqualTo(Status.INELIGIBLE);
+        EligibilityDecision.OptionDecision unknown = option(content, without(b(), FAMILY_TYPE), "청년");
+        assertThat(unknown.status()).isEqualTo(Status.UNDETERMINED);
+        assertThat(unknown.missingInputs()).containsExactly(FAMILY_TYPE);
+    }
+
+    @Test
     void 맞벌이_가산은_맞벌이_부부만_기본_상한을_넘어도_지원_가능으로_보고_한부모와_맞벌이_아닌_부부는_기본_상한으로_판정한다() {
         EligibilityContent content = draft(evidence(), dualIncome());
         EligibilityProfile couple = with(b(), HOUSEHOLD_MONTHLY_INCOME, 6_000_000L);

@@ -289,7 +289,10 @@ public record ExtractedEligibility(
             }
         }
 
-        /** 가족 형태 중 하나. */
+        /**
+         * 가족 형태 중 하나. 공고의 UNMARRIED는 '혼인 중이 아닐 것'이라 자녀를 혼자 키우는 사람도 맞는다. 회원 입력은 이 사람을 미혼이
+         * 아니라 한부모로 받으므로 둘 다 받는 조건으로 바꾼다.
+         */
         record FamilyTypes(Common common, List<String> familyTypes) implements Requirement {
             public FamilyTypes {
                 familyTypes = EligibilityContent.immutable(familyTypes);
@@ -300,7 +303,11 @@ public record ExtractedEligibility(
                 if (familyTypes.isEmpty()) {
                     return Optional.empty();
                 }
-                List<ProfileRule> rules = familyTypes.stream()
+                Set<String> accepted = new LinkedHashSet<>(familyTypes);
+                if (accepted.contains("UNMARRIED")) {
+                    accepted.add("SINGLE_PARENT");
+                }
+                List<ProfileRule> rules = accepted.stream()
                         .<ProfileRule>map(type -> new Equals(ProfileField.FAMILY_TYPE, type))
                         .toList();
                 if (rules.size() == 1) {
