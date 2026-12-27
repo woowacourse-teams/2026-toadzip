@@ -1,5 +1,6 @@
 import { ActionRow } from '../../design-system/components/ActionRow'
 import { useConditions } from '../../user/conditions/ConditionsContext'
+import { questionCountText } from '../../user/conditions/conditionDraft'
 import type { ListConditionResult } from '../../user/conditions/conditionsModel'
 import type { AnnouncementListItem } from '../../housing/publicHousing'
 import { questionsFor } from './comparisonPresentation'
@@ -33,7 +34,7 @@ export function ConditionListBanner({ items, results, loading = false, error = f
         onClick={() => openInput({ mode: 'full', step: 1, origin: 'list' }, { resume: true })} /></div>
     }
     return <div className={styles.banner}><ConditionCallout quiet={quiet} title="나에게 맞는 공고 찾기" action="찾기"
-      description="질문 9~14개에 답하고 맞는 공고만 보세요" onClick={() => openNudge('list')} /></div>
+      description={`질문 ${questionCountText()}에 답하고 맞는 공고만 보세요`} onClick={() => openNudge('list')} /></div>
   }
 
   if (error) return <div className={styles.banner}><ActionRow description="눌러서 다시 비교해 주세요" onClick={onRetry}>내 조건과 비교하지 못했어요</ActionRow></div>

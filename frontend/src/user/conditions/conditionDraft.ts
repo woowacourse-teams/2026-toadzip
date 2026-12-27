@@ -127,6 +127,11 @@ export function questionRange(draft: ConditionDraft, today?: string): readonly [
   ]
 }
 
+/** 아직 답하지 않은 사람에게 알리는 질문 수. 예: '9~14개' */
+export function questionCountText(): string {
+  return `${questionRange(emptyDraft()).join('~')}개`
+}
+
 /** 일부 공고만 보는 항목. 처음에는 묻지 않고, 비교 결과와 마이페이지에서 채운다. */
 export function laterQuestions(draft: ConditionDraft, today?: string): Question[] {
   const asked = new Set(questionOrder(draft, today))

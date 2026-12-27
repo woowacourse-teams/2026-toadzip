@@ -104,8 +104,10 @@ describe('EligibilityComparisonSection', () => {
     const { rerenderWith } = renderSection(guest, detail({ targets: ['대학생', '청년', '고령자'] }))
     const invite = () => screen.getByRole('button', { name: /^나도 신청할 수 있을까/ })
     expect(invite()).toHaveTextContent('질문 9~14개에 답하면 내게 맞는 유형을 찾아 드려요')
-    rerenderWith(guest, detail({ targets: ['가군', '나군'] }))
-    expect(invite()).toHaveTextContent('공고 기준과 비교해 알려 드려요')
+    for (const targets of [['가군', '나군'], ['가군 (생계·의료급여수급자 등)', '나군(일반 등)']]) {
+      rerenderWith(guest, detail({ targets }))
+      expect(invite()).toHaveTextContent('공고 기준과 비교해 알려 드려요')
+    }
   })
 
   it('입력하지 않은 회원에게는 빈 판정 대신 비회원과 같은 진입 상자만 보인다', async () => {

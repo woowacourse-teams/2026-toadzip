@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo } from 'react'
 import { Button } from '../../design-system/components/Button'
 import { RequestError } from '../../design-system/components/RequestError'
 import { useConditions } from '../../user/conditions/ConditionsContext'
+import { questionCountText } from '../../user/conditions/conditionDraft'
 import { formatDots, formatMonthDay } from '../../user/conditions/conditionFormat'
 import { InfoIcon } from '../../user/conditions/conditionIcons'
 import type { AnnouncementRef, EvidenceRef } from '../../user/conditions/conditionsModel'
@@ -10,6 +11,7 @@ import { claimSave } from './claimSave'
 import { comparisonAnswer, groupTypes } from './comparisonPresentation'
 import { ComparisonResult } from './ComparisonResult'
 import { ConditionCallout } from './ConditionCallout'
+import { isCodeName } from './supplyEligibility'
 import { useConditionComparison } from './useConditionComparison'
 import styles from './EligibilityComparisonSection.module.css'
 
@@ -149,7 +151,7 @@ function Invite({ detail }: { readonly detail: EligibilitySectionDetail }) {
 
 /** 무엇을 하면 무엇을 알게 되는지 함께 말한다. '가군'처럼 이름만으로 뜻을 모르는 구분은 유형으로 세지 않는다. */
 function inviteText(targets: readonly string[]) {
-  const named = targets.length > 1 && !targets.some((target) => /^(.군|전체|일반)$/.test(target.trim()))
+  const named = targets.length > 1 && !targets.some((target) => isCodeName(target.trim()) || ['전체', '일반'].includes(target.trim()))
   // 공고에 적힌 대상과 비교하는 유형의 수가 달라 몇 개인지는 적지 않는다.
-  return named ? '질문 9~14개에 답하면 내게 맞는 유형을 찾아 드려요' : '나이·소득·자산을 넣으면 공고 기준과 비교해 알려 드려요'
+  return named ? `질문 ${questionCountText()}에 답하면 내게 맞는 유형을 찾아 드려요` : '나이·소득·자산을 넣으면 공고 기준과 비교해 알려 드려요'
 }
