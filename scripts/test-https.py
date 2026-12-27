@@ -252,7 +252,7 @@ def check_runtime(directory, image, configurations):
         ready(DOMAINS[0], local_port)
         require(run("docker", "exec", local, "id", "-u").stdout.strip() != "0",
                 "Frontend image must run as a non-root user")
-        home = request(DOMAINS[0], local_port, "/")
+        home = request(DOMAINS[0], local_port, "/explore")
         require(home.status == 200 and "<html" in home.body.lower(), "Frontend image must contain the app")
         require(request(DOMAINS[0], local_port, "/arbitrary/route").body == home.body,
                 "Local SPA fallback failed")

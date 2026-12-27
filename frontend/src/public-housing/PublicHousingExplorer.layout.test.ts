@@ -57,7 +57,7 @@ describe('모바일 지도 위에 떠 있는 것들의 자리', () => {
     const region = Math.max(...zIndexes(css('public-housing/regions/RegionBoundaryControl.module.css'), '\\.collapsed'))
     const recruiting = Math.max(...zIndexes(css('public-housing/home/RecruitingSummaryCard.module.css'), '\\.card'))
     const listSheet = Math.max(...zIndexes(css('index.css'), '\\.app-shell \\.housing-browse-panel'))
-    for (const [notice, selector] of [[notices.install, '\\.floating'], [notices.feedback, '\\.prompt']] as const) {
+    for (const [notice, selector] of [[notices.install, '\\.card'], [notices.feedback, '\\.prompt']] as const) {
       expect(notice).not.toMatch(/:has\([^)]*bottom-card/)
       expect(notice).toMatch(/bottom: [^;]*--explorer-bottom-card-gap/)
       const mobile = zIndexes(notice, selector).at(-1)!

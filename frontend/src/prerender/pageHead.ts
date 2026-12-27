@@ -4,10 +4,6 @@ const SITE_NAME = '공공주택 복덕방'
 
 // 색인 대상 경로의 검색 결과 제목과 설명. 경로를 추가하면 여기에도 추가해야 빌드된다.
 export const PAGE_METADATA: Record<PublicRoute, { readonly title: string; readonly description: string }> = {
-  '/': {
-    title: `${SITE_NAME} | 공공임대주택 지도와 모집공고를 한곳에서`,
-    description: '지역과 임대 조건부터 모집공고와 신청 일정까지, 내게 맞는 공공주택을 복덕방에서 찾아보세요.',
-  },
   '/explore': {
     title: `공공임대주택 지도·모집공고 찾기 | ${SITE_NAME}`,
     description: '지역, 임대유형, 가격, 전용면적으로 공공임대주택 단지와 모집 중인 공고를 지도에서 찾아보세요.',
@@ -32,7 +28,8 @@ export function applyPageHead(template: string, route: PublicRoute) {
       (_, before: string, after: string) => before + escapeHtml(value) + after, key)
   }
   const additions = [`<link rel="canonical" href="${escapeHtml(url)}" />`]
-  if (route === '/') {
+  // 사이트 이름은 검색엔진이 첫 주소에서 읽는다. 첫 주소가 옮겨 가는 화면에 넣는다.
+  if (route === '/explore') {
     // `<`를 이스케이프해 값에 `</script>`가 들어와도 스크립트가 끊기지 않게 한다.
     additions.push(`<script type="application/ld+json">${JSON.stringify(siteStructuredData()).replace(/</g, '\\u003c')}</script>`)
   }
@@ -60,7 +57,7 @@ function siteStructuredData() {
     '@graph': [
       {
         '@type': 'WebSite', '@id': `${url}#website`, url, name: SITE_NAME, inLanguage: 'ko-KR',
-        description: PAGE_METADATA['/'].description, publisher: { '@id': `${url}#organization` },
+        description: PAGE_METADATA['/explore'].description, publisher: { '@id': `${url}#organization` },
       },
       { '@type': 'Organization', '@id': `${url}#organization`, url, name: SITE_NAME, logo: `${SITE_ORIGIN}/brand/favicon-mark.png` },
     ],

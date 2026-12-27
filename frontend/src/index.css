@@ -202,23 +202,8 @@ a {
   object-fit: contain;
 }
 
-.brand-name {
-  margin-left: 9px;
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  white-space: nowrap;
-}
-
 .service-header:has([aria-controls="notification-settings"]) .brand-link {
   min-width: 0;
-}
-
-.service-header:has([aria-controls="notification-settings"]) .brand-name {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .service-header:has([aria-controls="notification-settings"]) .service-user-control {
@@ -1581,7 +1566,6 @@ button {
   display: flex; width: var(--explorer-rail-width); justify-content: center;
 }
 .service-rail-brand .brand-logo { display: block; width: 48px; height: 48px; object-fit: contain; }
-.service-rail-brand .brand-name, .service-rail-brand .brand-tagline { display: none; }
 .service-rail-account {
   position: absolute; z-index: 410; bottom: 22px; left: 6px;
   width: calc(var(--explorer-rail-width) - 12px);
