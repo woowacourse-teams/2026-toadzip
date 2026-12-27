@@ -160,7 +160,7 @@ public class IntegratedSearchService {
 
     private List<SearchSourceItem> matchingRegions(SearchMatch match) {
         List<List<RegionSearchResult>> matchesByToken = new ArrayList<>();
-        for (String token : match.tokens()) {
+        for (String token : match.withOfficialProvinceNames().tokens()) {
             matchesByToken.add(regionSearchRepository.findByKeyword(token));
         }
         return RegionKeywordMatch.matchingAllTokens(matchesByToken, RegionSearchResult::regionCode).stream()

@@ -23,6 +23,11 @@ public record SearchMatch(String normalizedQuery, List<String> tokens) {
         );
     }
 
+    /** 지역 이름과 비교할 때 쓴다. '경남'이나 '서울시'처럼 줄여 적은 시·도를 정식 이름으로 바꾼다. */
+    public SearchMatch withOfficialProvinceNames() {
+        return new SearchMatch(normalizedQuery, tokens.stream().map(ProvinceAlias::officialName).toList());
+    }
+
     public boolean matches(String... fields) {
         List<String> normalizedFields = normalizedFields(fields);
         return tokens.stream().allMatch(token -> normalizedFields.stream().anyMatch(field -> field.contains(token)));

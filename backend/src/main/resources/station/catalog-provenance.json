@@ -1,0 +1,13 @@
+{
+  "acquiredAt": "2026-12-27",
+  "dataset": "https://www.data.go.kr/data/15013205/standard.do",
+  "source": "https://data.kric.go.kr/rips/M_01_01/detail.do?id=32",
+  "provider": "국가철도공단",
+  "license": "이용허락범위 제한 없음",
+  "boundaryVersion": "vworld-20260909-3f8952dfda77-p3",
+  "sourceRows": 1099,
+  "stations": 942,
+  "sha256": {
+    "전체_도시철도역사정보_20260630.xlsx": "2ad3ec24612e8cd1fc128500e31be373288c54cc2c9cfc01865843cc8ef32819"
+  }
+}
