@@ -952,12 +952,12 @@ describe('HousingAnnouncementDetailPanel', () => {
       const show = (applicationCondition: string | null) => render(<ConditionsContext value={guest}><HousingAnnouncementDetailPanel onClose={vi.fn()}
         detail={purchased({ supplyRows: purchased().supplyRows.map((row) => ({ ...row, targets: row.targets.map((each) => ({ ...each, applicationCondition })) })) })} /></ConditionsContext>)
       const { unmount } = show(null)
-      expect(screen.queryByRole('button', { name: /^내 조건과 비교하기/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /나도 신청할 수 있을까/ })).not.toBeInTheDocument()
       expect(screen.getByText(/비교할 수 없는 공고예요/)).toBeVisible()
       expect(fact('신청 대상')).toBe('1순위 · 2순위')
       unmount()
       show('무주택세대구성원')
-      expect(screen.getByRole('button', { name: /^내 조건과 비교하기/ })).toBeVisible()
+      expect(screen.getByRole('button', { name: /나도 신청할 수 있을까/ })).toBeVisible()
     })
 
     it('신청 대상을 고르면 모든 집의 금액이 그 대상의 금액으로 바뀐다', () => {
