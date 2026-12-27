@@ -80,11 +80,12 @@ it('다시 읽어도 앞서 저장한 모집인원이 지워지지 않고, LH �
   group = { homeCount: 2, agencyHomeCount: null, reserveCount: null, savedReserveCount: 6 }
   open()
   expect(await screen.findByLabelText('수원시 예비입주자 모집인원')).toHaveValue(6)
+  expect(screen.getByText('앞서 저장한 값 6명')).toBeVisible()
 
   group = { homeCount: 2, agencyHomeCount: 2, reserveCount: 4, savedReserveCount: 6 }
   fireEvent.click(screen.getByRole('button', { name: '취소' }))
   fireEvent.click(await screen.findByRole('button', { name: '읽기: 1. 공급주택목록.xlsx' }))
-  expect(await screen.findByText('저장된 값 6명')).toBeVisible()
+  expect(await screen.findByText('앞서 저장한 값 6명')).toBeVisible()
   expect(screen.getByLabelText('수원시 예비입주자 모집인원')).toHaveValue(4)
 })
 

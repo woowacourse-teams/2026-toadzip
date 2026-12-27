@@ -33,6 +33,8 @@ export function HomesPanel({ id, detail, onChanged, onBusyChange, onOpenBasics }
   const [preview, setPreview] = useState<HomeListPreview | null>(null)
   const [decisions, setDecisions] = useState<(BuildingDecision | null)[]>([])
   const [reserves, setReserves] = useState<string[]>([])
+  /** 저장한 집이 있는지 물어본 뒤에 파일을 보인다. 실패해도 관리자가 직접 읽을 수 있다. */
+  const [checked, setChecked] = useState(false)
   const [work, setWork] = useState<'reading' | 'saving' | null>(null)
   const [touched, setTouched] = useState(false)
   const [error, setError] = useState('')
@@ -69,9 +71,9 @@ export function HomesPanel({ id, detail, onChanged, onBusyChange, onOpenBasics }
     const controller = new AbortController()
     getHomesSummary(id, controller.signal).then(saved => {
       if (controller.signal.aborted) return
-      setSummary(saved)
+      setSummary(saved); setChecked(true)
       if (saved.homeCount === 0 && onlyFile !== null && !deleted) void read(signal => readCollectedHomes(id, onlyFile, signal))
-    }, cause => { if (!controller.signal.aborted) setError(message(cause)) })
+    }, cause => { if (!controller.signal.aborted) { setError(message(cause)); setChecked(true) } })
     return () => { controller.abort(); reading.current?.abort() }
   }, [id, onlyFile, deleted, read])
 
@@ -132,7 +134,7 @@ export function HomesPanel({ id, detail, onChanged, onBusyChange, onOpenBasics }
     </div>
     {error ? <p role="alert" className="admin-alert">{error}</p> : null}
     {!preview && summary && summary.homeCount > 0 ? <p>집 {count(summary.homeCount, '채')} · 건물 {count(summary.buildingCount, '곳')} · {summary.published ? '공개 중' : '저장됨, 비공개'}</p> : null}
-    {!preview && !deleted && (summary || error) ? files.length ? <ul className={styles.files} aria-label="첨부된 엑셀">{files.map(file => <li key={file.attachmentId}><span>{file.fileName}</span>
+    {!preview && !deleted && checked ? files.length ? <ul className={styles.files} aria-label="첨부된 엑셀">{files.map(file => <li key={file.attachmentId}><span>{file.fileName}</span>
       <button type="button" className="admin-tonal" disabled={locked} onClick={() => void read(signal => readCollectedHomes(id, file.attachmentId, signal))}>
         {summary?.homeCount ? '다시 읽기' : '읽기'}<span className="sr-only">: {file.fileName}</span></button></li>)}</ul>
       : summary?.homeCount === 0 ? <p>첨부된 엑셀이 없습니다. 공식 원문에서 주택목록을 받아 올려 주세요.</p> : null : null}
@@ -149,7 +151,7 @@ export function HomesPanel({ id, detail, onChanged, onBusyChange, onOpenBasics }
             {groupDiffers(group) ? <small className={styles.differs}>목록과 다름</small> : null}</td>
           <td><span className={styles.reserve}><input type="number" min={0} step={1} inputMode="numeric" aria-label={`${group.name} 예비입주자 모집인원`} value={reserves[index]} disabled={locked}
             onChange={event => { const { value } = event.target; setTouched(true); setReserves(current => replaced(current, index, value)) }} />명</span>
-            {group.reserveCount !== null && group.savedReserveCount !== null && group.savedReserveCount !== group.reserveCount ? <small>저장된 값 {count(group.savedReserveCount, '명')}</small> : null}</td>
+            {group.savedReserveCount !== null && group.savedReserveCount !== group.reserveCount ? <small>앞서 저장한 값 {count(group.savedReserveCount, '명')}</small> : null}</td>
         </tr>)}</tbody></table></div> : null}
       {reserves.some((value, index) => value === '' || preview.groups[index].reserveCount === null) ? <small>예비입주자 모집인원은 공고문을 보고 입력해 주세요. 한 곳이라도 비우면 공고 전체의 모집 수는 사용자 화면에 '공고문에서 확인'으로 보입니다.</small> : null}
       {searching > 0 ? <p role="status">건물 주소 확인 중… {count(searching, '곳')} 남음</p> : null}
