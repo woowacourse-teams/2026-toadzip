@@ -32,6 +32,44 @@ it('peek 또는 모바일 상세 뒤 목록은 세지 않고 실제로 다시 �
   await waitFor(() => expect(count('list_opened')).toBe(2))
   expect(document.getElementById('housing-list-page')?.dataset.listViewId).not.toBe(first)
 })
+// 모바일처럼 상세가 목록을 덮는다. 닫힌 상세는 내려가는 동안 복제본으로 잠깐 남는다(exitMotion).
+function Covered({ detail, onPrepare }: { detail: 'none' | 'open' | 'leaving'; onPrepare?: (prepare: (source: string) => void) => void }) {
+  const prepare = useListMeasurement(detail !== 'open', 'announcement', 'test-key')
+  onPrepare?.(prepare)
+  return <><aside id="housing-list-page"><div id="housing-list-content"><div data-testid="scroll" className="housing-results__scroll">목록</div></div></aside>
+    {detail === 'open' && <div className="housing-detail-layer" data-detail-visit-id="detail-1">상세</div>}
+    {detail === 'leaving' && <div className="housing-detail-layer" data-detail-visit-id="detail-1" data-leaving="">상세</div>}</>
+}
+it('모바일에서 상세를 닫고 돌아온 목록은 굴려도 한 번만 세고 상세에서 돌아왔다고 남긴다', async () => {
+  const view = render(<Covered detail="none" />)
+  await waitFor(() => expect(count('list_opened')).toBe(1))
+  for (const detail of ['open', 'none', 'leaving', 'none'] as const) { view.rerender(<Covered detail={detail} />); await act(async () => {}) }
+  expect(count('list_opened')).toBe(2)
+  expect(capture).toHaveBeenLastCalledWith('list_opened', expect.objectContaining({ entry_point: 'detail_return' }))
+  fireEvent.wheel(view.getByTestId('scroll')); fireEvent.scroll(view.getByTestId('scroll'))
+  expect(count('list_opened')).toBe(2)
+  expect(count('list_closed')).toBe(1)
+  expect(count('list_scrolled')).toBe(1)
+})
+it('상세를 본 뒤 메뉴로 연 목록은 메뉴로 열었다고 남긴다', async () => {
+  let prepare = (_source: string) => {}
+  const keep = (next: typeof prepare) => { prepare = next }
+  const view = render(<Covered detail="open" onPrepare={keep} />)
+  await act(async () => {})
+  prepare('navigation')
+  view.rerender(<Covered detail="none" onPrepare={keep} />)
+  await waitFor(() => expect(capture).toHaveBeenLastCalledWith('list_opened', expect.objectContaining({ entry_point: 'navigation' })))
+})
+it('상세가 옆에 열린 채 다른 탭에 다녀온 것은 상세에서 돌아왔다고 하지 않는다', async () => {
+  const view = render(<Probe />)
+  await waitFor(() => expect(count('list_opened')).toBe(1))
+  const beside = document.createElement('aside')
+  beside.className = 'housing-detail-layer'; beside.dataset.detailVisitId = 'detail-1'; view.container.append(beside)
+  await act(async () => {})
+  for (const state of ['hidden', 'visible'] as const) { vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state); fireEvent(document, new Event('visibilitychange')) }
+  expect(count('list_opened')).toBe(2)
+  expect(capture).toHaveBeenLastCalledWith('list_opened', expect.objectContaining({ entry_point: 'navigation' }))
+})
 it.each([[null, 'detail_return'], ['announcement_detail', 'announcement_detail']])('상세 옆에 열려 있던 목록은 상세를 닫고 다시 쓸 때 새 방문으로 세고 고른 길을 남긴다 (%s)', async (source, entryPoint) => {
   let prepare = (_source: string) => {}
   function Beside({ detail = false }: { detail?: boolean }) {

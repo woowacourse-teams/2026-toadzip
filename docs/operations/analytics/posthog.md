@@ -182,7 +182,7 @@ PostHog에서는 `campaign_activity`, `measurement_kind=campaign_counts_v1`, 목
 | `search_more_failed` | 추가 페이지 응답 실패 | 위 요청 속성 |
 | `search_closed` | 통합 검색을 닫거나 선택·탐색 이동으로 종료 | `search_id`, `surface`, `query_length_bucket`, `reason` |
 | `region_selected` | 검색 또는 행정구역 집계 마커에서 실제 지역 선택 | `entry_point`, `region_code`, 가능한 `region_level`, `surface` |
-| `list_opened` | 지역 단지·공고·최근 본 목록이 실제 탐색 가능한 상태로 열림. 공고 상세의 '나에게 맞는 다른 공고 찾기'로 온 방문은 `entry_point`가 `announcement_detail`이며, 목록이 이미 열려 있는 PC에서는 목록을 다시 쓰기 시작할 때 센다 | `list_view_id`, `list_type`, `entry_point` |
+| `list_opened` | 지역 단지·공고·최근 본 목록이 실제 탐색 가능한 상태로 열림. 상세를 닫고 돌아온 방문은 `entry_point`가 `detail_return`이고, 돌아올 때마다 한 번만 센다. 공고 상세의 '나에게 맞는 다른 공고 찾기'로 온 방문은 `announcement_detail`이다. 목록이 이미 열려 있는 PC에서는 두 경우 모두 목록을 다시 쓰기 시작할 때 센다 | `list_view_id`, `list_type`, `entry_point` |
 | `list_closed` | 현재 목록 탐색 구간이 종료되거나 목록 종류·조건 변경 | `list_view_id`, `list_type` |
 | `list_scrolled` | 목록 탐색 구간에서 첫 사용자 스크롤. 숨김·inert·프로그램 스크롤 제외 | `list_view_id`, `list_type` |
 | `list_more_requested` | 목록의 더보기 요청 시작 | `list_view_id`, `list_type`, `request_id` |
