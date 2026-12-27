@@ -769,6 +769,19 @@ describe('HousingAnnouncementDetailPanel', () => {
       expect(fact('예비입주자')).toBe('공고문에서 확인')
     })
 
+    it('대상 이름만 있고 자격이 없으면 비회원에게 내 조건과 비교된다고 권하지 않는다', () => {
+      const guest: ConditionsContextValue = { ...evidenceConditions(), mode: 'guest', hasProfile: false, stored: null }
+      const show = (applicationCondition: string | null) => render(<ConditionsContext value={guest}><HousingAnnouncementDetailPanel onClose={vi.fn()}
+        detail={purchased({ supplyRows: purchased().supplyRows.map((row) => ({ ...row, targets: row.targets.map((each) => ({ ...each, applicationCondition })) })) })} /></ConditionsContext>)
+      const { unmount } = show(null)
+      expect(screen.queryByRole('button', { name: /^내 조건과 비교하기/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /다른 공고 찾기/ })).toHaveTextContent('비교할 수 없어요')
+      expect(fact('신청 대상')).toBe('1순위 · 2순위')
+      unmount()
+      show('무주택세대구성원')
+      expect(screen.getByRole('button', { name: /^내 조건과 비교하기/ })).toBeVisible()
+    })
+
     it('신청 대상을 고르면 모든 집의 금액이 그 대상의 금액으로 바뀐다', () => {
       renderPurchased()
       fireEvent.click(screen.getByRole('button', { name: '2순위' }))

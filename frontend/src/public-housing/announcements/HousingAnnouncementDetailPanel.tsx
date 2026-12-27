@@ -27,7 +27,7 @@ import { groupAnnouncementSupplyRows } from './announcementDetailPresentation.ts
 import { MISSING_DATA_LABEL } from '../../housing/missingData'
 import { AnnouncementCoreSection } from './AnnouncementCoreSection'
 import { AnnouncementComplexHousing } from './AnnouncementComplexHousing'
-import { isEligibilityUnread } from './supplyEligibility'
+import { isComparisonUnavailable, isEligibilityUnread } from './supplyEligibility'
 import { AnnouncementReceptionSection } from './AnnouncementReceptionSection'
 import { AnnouncementScheduleSection } from './AnnouncementScheduleSection'
 import { CorrectionBadge } from './CorrectionBadge'
@@ -226,7 +226,7 @@ export function HousingAnnouncementDetailPanel({
         aria-label={`${title} 상세 내용`}
         tabIndex={0}
       >
-        <EligibilityComparisonSection detail={detail} unread={eligibilityUnread} onOpenEvidence={openEvidence} />
+        <EligibilityComparisonSection detail={detail} unread={isComparisonUnavailable(groups)} onOpenEvidence={openEvidence} />
         <AnnouncementCoreSection detail={detail} groups={groups} eligibilityUnread={eligibilityUnread} />
         <ReasonNotice key={`reason:${detail.announcementId}`} detail={detail} />
         <AnnouncementScheduleSection detail={detail} complexes={groups} />
