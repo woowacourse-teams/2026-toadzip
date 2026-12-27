@@ -96,7 +96,7 @@ public class HomeListReader {
                 boolean known = Stream.of(LeaseField.values()).anyMatch(field -> field.titles.contains(compact(title)));
                 if (compact(title).contains("임대료") && !known && !title.equals(grid.text(above, addressColumn))) {
                     throw new AdminDataInvalidException("임대료 열의 이름을 알아보지 못했습니다: " + title.strip()
-                            + ". 열 이름을 '월임대료'로 고쳐 다시 올려 주세요.");
+                            + ". 열 이름이면 '월임대료'로 고치고, 안내문이면 그 줄을 지운 뒤 다시 올려 주세요.");
                 }
             }
         }
