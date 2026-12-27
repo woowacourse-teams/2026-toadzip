@@ -24,6 +24,8 @@ _DIGITS = re.compile(r"\d+")
 _HANGUL = re.compile(r"[가-힣]")
 _RENT_HEADER = re.compile(r"임대조건|월임대료")
 _SUPPLY_TABLE_HEADER = re.compile(r"공급형|공급유형|주택형|모집\s*(?:호수|세대수|인원|가구)|임대보증금|월\s*임대료")
+# 머리글 없이 시작하는 소득·자산 기준표의 첫 칸('4인 | 8,802,202')
+_CRITERIA_ROW = re.compile(r"\d+(?:인|순위)")
 _HOUSING_TYPE_HEAD = re.compile(r"공급형|주택형|공급유형")
 _LONE_AREA = re.compile(r"(?<![\d.])\d{2,3}\.\d{2,4}(?![\d.])")  # 날짜(2026.11.10)는 면적이 아니다
 _MONTH_DAY = re.compile(r"(?<![\d.])(?:0[1-9]|1[0-2])\.(?:0[1-9]|[12]\d|3[01])(?![\d.])")
@@ -1183,8 +1185,8 @@ def _looks_like_supply_grid(cells: list[list[str | None]]) -> bool:
 def _mark_supply_tables(tables: list[DetectedTable], page_number: int,
                         previous_supply: SupplyContinuation | None) -> list[DetectedTable]:
     """표 머리글을 우선 보고, 바로 앞 공급표와 열 수가 같은 머리글 없는 이어짐도 공급표로 분류한다.
-    이어짐으로 본 표에 면적이 없으면 열 수만 같은 소득·자산 기준표일 수 있다. 금액 없는 머리글로 시작하거나 앞 쪽이 공급표로 끝나지
-    않았으면 불확실한 표로 두어 신청자격 단계에도 보낸다. 공급표로만 보면 소득·자산 상한이 경고 없이 사라진다."""
+    이어짐으로 본 표에 면적이 없으면 열 수만 같은 소득·자산 기준표일 수 있다. 금액 없는 머리글이나 가구원 수·순위로 시작하거나 앞 쪽이
+    공급표로 끝나지 않았으면 불확실한 표로 두어 신청자격 단계에도 보낸다. 공급표로만 보면 소득·자산 상한이 경고 없이 사라진다."""
     marked = []
     for table in tables:
         columns = max((len(row) for row in table.cells), default=0)
@@ -1202,7 +1204,9 @@ def _mark_supply_tables(tables: list[DetectedTable], page_number: int,
         wide_data = columns >= 5 and (area_values >= 2 or money_values >= 3)
         supply = explicit or continued or wide_data
         if continued:
-            uncertain = area_values < 2 and (previous_supply.ambiguous or not any(_MONEY_CELL.search(cell or "") for cell in table.cells[0]))
+            first = [_compact(cell) for cell in table.cells[0]]
+            uncertain = area_values < 2 and (previous_supply.ambiguous or not any(map(_MONEY_CELL.search, first))
+                                             or bool(_CRITERIA_ROW.match(next(filter(None, first), ""))))
         else:
             uncertain = wide_data
         marked.append(replace(table, supply=supply, ambiguous=uncertain and not explicit))
