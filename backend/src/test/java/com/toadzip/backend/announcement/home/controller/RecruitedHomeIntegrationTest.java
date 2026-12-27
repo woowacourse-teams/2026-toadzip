@@ -135,6 +135,9 @@ class RecruitedHomeIntegrationTest {
                 FROM supply_quotas quota JOIN supply_quota_members member ON member.supply_quota_id = quota.id
                 WHERE quota.announcement_id = ? GROUP BY quota.id""", String.class, announcementId))
                 .as("예비입주자 모집인원 하나를 두 순위가 함께 쓴다").containsExactly("RESERVE:6:2");
+        JsonNode complex = workspace().at("/announcementComplexes/0");
+        assertThat(complex.at("/buildingCount").asInt()).isEqualTo(2);
+        assertThat(complex.at("/homeCount").asInt()).isEqualTo(3);
     }
 
     @Test

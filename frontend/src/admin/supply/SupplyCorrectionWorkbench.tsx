@@ -7,10 +7,10 @@ import { SupplyReviewPanel, type ReviewEvidence } from './SupplyReviewPanel'
 import { changedReviewTargets } from './changedReviewTargets'
 import { SupplyRowDraft } from './SupplyRowDraft'
 import { rebaseCorrection, resolveConflict, type CorrectionConflict } from './rebaseCorrection'
-import { applySupply, loadSupplyWorkspace, previewSupply, type SupplyCorrectionInput, type SupplyPreview, type SupplyWorkspace } from './supplyCorrectionApi'
-import { cellsOf, housingTypeCount, leaseOf, ownCount, sharedQuotas, toSheetInput, type SheetHousingType, type SupplySheet } from './supplySheet'
+import { applySupply, fromHomeList, loadSupplyWorkspace, previewSupply, type SupplyCorrectionInput, type SupplyPreview, type SupplyWorkspace } from './supplyCorrectionApi'
+import { cellsOf, housingTypeCount, leaseOf, ownCount, reserveCount, sharedQuotas, toSheetInput, type SheetHousingType, type SupplySheet } from './supplySheet'
 import { addHousingType, cellValues, emptySheet, moveHousingType, removeHousingType, wholeTypeQuota } from './sheetEdits'
-import { unconfirmedLink, useComplexLinks } from './AnnouncementComplexLinks'
+import { unconfirmedLink, unlinkedComplex, useComplexLinks } from './AnnouncementComplexLinks'
 import { emptyGroups, groupSupply } from './supplyGroups'
 import styles from './SupplyCorrection.module.css'
 import { NewWindowMark } from '../shared/AdminIcon'
@@ -132,17 +132,16 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
   // 아직 공고문으로 확인한 공급표가 없으면 모든 단지가 비어 있는 것이 당연하므로 경고하지 않는다.
   const empty = workspace.supplyConfirmed ? emptyGroups(groups) : []
   // 긴 표를 끝까지 내리지 않아도 처리할 곳이 있는지 알 수 있게 표 위에 모아 알린다.
-  const unlinked = complexes.filter(complex => complex.housingComplexId === null).length
-  const flagged = types.filter(type => gaps(sheet, type).length > 0).length
+  const unlinked = complexes.filter(unlinkedComplex).length
+  const flaggedTypes = groups.filter(group => !fromHomeList(group.complex)).flatMap(group => group.types).filter(type => gaps(sheet, type).length > 0)
   const unconfirmed = complexes.filter(unconfirmedLink).length
-  const firstUnlinked = complexes.find(complex => complex.housingComplexId === null)
+  const firstUnlinked = complexes.find(unlinkedComplex)
   const firstUnconfirmed = complexes.find(unconfirmedLink)
-  const firstFlagged = groups.flatMap(group => group.types).find(type => gaps(sheet, type).length > 0)
   // 각 항목은 표에서 그 종류의 첫 위치로 가는 버튼이다.
   const todo = [empty.length > 0 && { text: `주택형이 없는 공고 단지 ${empty.length}곳`, target: `complex-head-${empty[0].complex?.id}` },
     unlinked > 0 && { text: `등록 단지와 연결하지 않은 공고 단지 ${unlinked}곳`, target: `complex-head-${firstUnlinked?.id}` },
     unconfirmed > 0 && { text: `연결을 확인하지 않은 공고 단지 ${unconfirmed}곳`, target: `complex-head-${firstUnconfirmed?.id}` },
-    flagged > 0 && { text: `확인할 항목이 있는 주택형 ${flagged}개`, target: `type-row-${firstFlagged?.key}` }].filter(item => item !== false)
+    flaggedTypes.length > 0 && { text: `확인할 항목이 있는 주택형 ${flaggedTypes.length}개`, target: `type-row-${flaggedTypes[0].key}` }].filter(item => item !== false)
   function jumpTo(target: string) { const element = document.getElementById(target); element?.scrollIntoView?.({ block: 'center' }); element?.focus() }
   function addType() {
     const complex = complexes[0]
@@ -175,7 +174,8 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
               && '공급표에 이 단지의 주택형이 없습니다. 다른 단지에 잘못 붙은 행이 있으면 그 행의 ‘편집’에서 단지를 고치고, 이 공고에서 모집하지 않는 단지면 그대로 두세요.')
               : <tr className={styles.groupHead}><th scope="rowgroup" colSpan={5}><span className={styles.groupName}>단지 미지정
                 <small className={`${styles.hint} ${styles.complexAddress}`}>공고 단지에 속하지 않은 주택형입니다. ‘편집’에서 공고 단지를 고르세요.</small></span></th></tr>}
-            {group.types.map(type => {
+            {fromHomeList(group.complex) ? group.types.map(type => <tr key={type.key}><th scope="row">{type.name}</th>
+              <td>{reserveCount(sheet, type.key) === null ? '—' : `예비 ${reserveCount(sheet, type.key)!.toLocaleString()}`}</td><td>집마다 다름</td><td>—</td><td>—</td></tr>) : group.types.map(type => {
               const cells = cellsOf(sheet, type.key)
               const across = sharedQuotas(sheet, type.key).filter(item => item.acrossTypes && item.quota.kind === 'WINNER')
               const count = housingTypeCount(sheet, type.key)

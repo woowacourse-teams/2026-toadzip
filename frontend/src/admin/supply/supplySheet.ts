@@ -102,11 +102,20 @@ export function ownCount(sheet: SupplySheet, cellKey: string, kind: QuotaKind): 
 
 /** 주택형 모집수: 멤버가 모두 이 주택형의 칸인 당첨 묶음의 합. 없으면 null이다. */
 export function housingTypeCount(sheet: SupplySheet, housingTypeKey: string): number | null {
+  return countWithin(sheet, housingTypeKey, 'WINNER')
+}
+
+function countWithin(sheet: SupplySheet, housingTypeKey: string, kind: QuotaKind): number | null {
   const own = sheet.quotas.filter(quota => {
     const types = typesOf(sheet, quota)
-    return quota.kind === 'WINNER' && types.size === 1 && types.has(housingTypeKey)
+    return quota.kind === kind && types.size === 1 && types.has(housingTypeKey)
   })
   return own.length ? own.reduce((sum, quota) => sum + quota.count, 0) : null
+}
+
+/** 주택형 예비입주자 모집인원: 멤버가 모두 이 주택형의 칸인 예비 묶음의 합. 없으면 null이다. */
+export function reserveCount(sheet: SupplySheet, housingTypeKey: string): number | null {
+  return countWithin(sheet, housingTypeKey, 'RESERVE')
 }
 
 /**
