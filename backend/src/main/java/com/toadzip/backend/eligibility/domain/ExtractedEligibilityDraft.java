@@ -531,7 +531,8 @@ public final class ExtractedEligibilityDraft {
             }
             List<Adjustment> uncomputed = new ArrayList<>();
             ProfileRule judged = ruleAdjustments.withAdjustments(rule.get(), requirement.adjustments(), uncomputed);
-            if (!uncomputed.isEmpty()) {
+            boolean acceptsOutside = requirement.kind() == RequirementKind.AGE && !uncomputed.isEmpty();
+            if (!uncomputed.isEmpty() && !acceptsOutside) {
                 // 높아지는 기준을 계산하지 못한 가산만 알린다. 자산·자동차처럼 같은 원문 문구를 쓰는 요건도 구분되게 어느 기준인지 밝힌다.
                 scope.list(uncomputedAdjustmentText(requirement, uncomputed), evidence);
             }
@@ -548,8 +549,10 @@ public final class ExtractedEligibilityDraft {
                         Stream.concat(first.evidenceIds().stream(), Stream.of(evidence)).distinct().toList()));
                 continue;
             }
-            checks.add(new ProfileCheck(scope.id + "-" + (checks.size() + 1), limit(text, 300), judged, null,
-                    judged.needsFallback() ? scope.fallbackId() : null, List.of(evidence)));
+            // 나이 요건에 붙은 예외(성년 요건의 '세대주인 미성년자도 신청 가능')는 높아지는 기준이 아니라 기준 밖에서도 받는 사람이다.
+            checks.add(new ProfileCheck(scope.id + "-" + (checks.size() + 1), limit(text, 300), judged,
+                    acceptsOutside ? judged : null,
+                    acceptsOutside || judged.needsFallback() ? scope.fallbackId() : null, List.of(evidence)));
         }
         // 이미 같은 조건으로 판정하는 요건(공고일 현재 무주택을 판정하는데 '입주 때까지 무주택 유지'를 확인하지 못함)은
         // 목록에 다시 두지 않는다. 사용자에게 같은 말이 두 번 보이지 않게 한다.

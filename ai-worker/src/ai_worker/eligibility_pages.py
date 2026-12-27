@@ -69,6 +69,8 @@ def read(document: pymupdf.Document, texts: list[str], selected: pages.PromptPag
     for number in numbers:
         page = document[number - 1]
         found_tables = selected.page_tables.get(number) or tables.page_tables(page, number, None)
+        if selected.homes_in_attachment:
+            found_tables = found_tables.without_supply()
         page_texts.append(_reading_order_text(page, found_tables))
         rent_groups = rent_groups or rank_groups.read(page, number)
         pages.check_deadline(deadline)

@@ -24,6 +24,8 @@ _DIGITS = re.compile(r"\d+")
 _HANGUL = re.compile(r"[가-힣]")
 _RENT_HEADER = re.compile(r"임대조건|월임대료")
 _SUPPLY_TABLE_HEADER = re.compile(r"공급형|공급유형|주택형|모집\s*(?:호수|세대수|인원|가구)|임대보증금|월\s*임대료")
+# 머리글 없이 시작하는 소득·자산 기준표의 첫 칸('4인 | 8,802,202')
+_CRITERIA_ROW = re.compile(r"\d+(?:인|순위)")
 _HOUSING_TYPE_HEAD = re.compile(r"공급형|주택형|공급유형")
 _LONE_AREA = re.compile(r"(?<![\d.])\d{2,3}\.\d{2,4}(?![\d.])")  # 날짜(2026.11.10)는 면적이 아니다
 _MONTH_DAY = re.compile(r"(?<![\d.])(?:0[1-9]|1[0-2])\.(?:0[1-9]|[12]\d|3[01])(?![\d.])")
@@ -981,6 +983,8 @@ class SupplyContinuation:
     group_width: int = 0
     # 그 쪽 마지막 공급표의 예비자 열이 이번에 모집하는 수인지(SupplyTable.recruits_reserve). 칸 수가 같은 표만 물려받는다.
     recruits_reserve: bool = False
+    # 그 쪽의 맨 아래 표가 확실한 공급표가 아니다. 다음 쪽의 표는 그 공급표가 아니라 아래에 있던 다른 표에서 이어졌을 수 있다.
+    ambiguous: bool = False
 
 
 @dataclass(frozen=True)
@@ -1019,6 +1023,13 @@ class PageTables:
     continuation: SupplyContinuation | None
     type_areas: list[TypeArea] = field(default_factory=list)
     end: PageEnd | None = None
+    # 공급표까지 든 쪽의 모든 표
+    all_tables: list[NoticeTable] = field(default_factory=list)
+
+    def without_supply(self) -> "PageTables":
+        """공급 단계가 없는 공고의 쪽. 공급표로 본 표도 읽을 단계가 있게 본문·신청자격 단계로 보낸다."""
+        return replace(self, notice_tables=self.all_tables, supply_tables=[], complex_candidates=[], rental_keys=set(),
+                       continuation=None)
 
 
 def page_tables(page: pymupdf.Page, page_number: int, previous: SupplyContinuation | None, earlier: PageEnd | None = None) -> PageTables:
@@ -1045,24 +1056,26 @@ def page_tables(page: pymupdf.Page, page_number: int, previous: SupplyContinuati
             recruits_reserve = supply_table.recruits_reserve
             supply_tables.append(supply_table)
             candidates.extend(_complex_name_candidates(table.cells, supply_table.columns))
+        lowest = max(detected, key=lambda table: table.bbox[3])
         continuation = SupplyContinuation(
             page_number, max(len(table.cells[0]) if table.cells else 0 for table in page_supply_tables), last_columns,
-            groups, group_width, recruits_reserve)
+            groups, group_width, recruits_reserve, not lowest.supply or lowest.ambiguous)
     rental: set[tuple[str, str]] = set()
     for table in detected:
         if not table.rent_limit:
             rental |= _rental_keys(table.cells)
+    all_tables = [NoticeTable(table.bbox, _render_table(table.cells, index), table.complete) for index, table in enumerate(detected, 1)]
     return PageTables(
         failed=failed,
         table_boxes=[table.bbox for table in detected],
-        notice_tables=[NoticeTable(table.bbox, _render_table(table.cells, index), table.complete)
-                       for index, table in enumerate(detected, 1) if not table.supply or table.ambiguous],
+        notice_tables=[text for text, table in zip(all_tables, detected) if not table.supply or table.ambiguous],
         supply_tables=supply_tables,
         complex_candidates=candidates,
         rental_keys=rental,
         continuation=continuation,
         type_areas=[area for table in found if table.overview for area in _type_areas(table.cells, page_number)],
         end=None if failed else _page_end(page, page_number, [*detected, *(table for table in found if table.overview)]),
+        all_tables=all_tables,
     )
 
 
@@ -1136,6 +1149,11 @@ def _holds_housing_types(text: str) -> bool:
     return bool(_HOUSING_TYPE_HEAD.search(_WHITESPACE.sub("", text)) and (_areas(text) or _MONEY_CELL.search(text)))
 
 
+def lists_housing_types(text: str) -> bool:
+    """표로 찾지 못한 글이 주택형마다의 면적을 늘어놓았는지. 주택형을 한 번 말하기만 한 문장과 가린다."""
+    return bool(_HOUSING_TYPE_HEAD.search(_WHITESPACE.sub("", text))) and len(_areas(text)) >= 2
+
+
 def _areas(text: str) -> list[str]:
     """글에 적힌 면적. 날짜(2026.11.10, 10.14)는 면적처럼 보이지만 세지 않는다."""
     return _LONE_AREA.findall(_MONTH_DAY.sub("", text))
@@ -1166,7 +1184,9 @@ def _looks_like_supply_grid(cells: list[list[str | None]]) -> bool:
 
 def _mark_supply_tables(tables: list[DetectedTable], page_number: int,
                         previous_supply: SupplyContinuation | None) -> list[DetectedTable]:
-    """표 머리글을 우선 보고, 바로 앞 공급표와 열 수가 같은 머리글 없는 이어짐도 공급표로 분류한다."""
+    """표 머리글을 우선 보고, 바로 앞 공급표와 열 수가 같은 머리글 없는 이어짐도 공급표로 분류한다.
+    이어짐으로 본 표에 면적이 없으면 열 수만 같은 소득·자산 기준표일 수 있다. 금액 없는 머리글이나 가구원 수·순위로 시작하거나 앞 쪽이
+    공급표로 끝나지 않았으면 불확실한 표로 두어 신청자격 단계에도 보낸다. 공급표로만 보면 소득·자산 상한이 경고 없이 사라진다."""
     marked = []
     for table in tables:
         columns = max((len(row) for row in table.cells), default=0)
@@ -1183,7 +1203,13 @@ def _mark_supply_tables(tables: list[DetectedTable], page_number: int,
         )
         wide_data = columns >= 5 and (area_values >= 2 or money_values >= 3)
         supply = explicit or continued or wide_data
-        marked.append(replace(table, supply=supply, ambiguous=wide_data and not explicit and not continued))
+        if continued:
+            first = [_compact(cell) for cell in table.cells[0]]
+            uncertain = area_values < 2 and (previous_supply.ambiguous or not any(map(_MONEY_CELL.search, first))
+                                             or bool(_CRITERIA_ROW.match(next(filter(None, first), ""))))
+        else:
+            uncertain = wide_data
+        marked.append(replace(table, supply=supply, ambiguous=uncertain and not explicit))
     return marked
 
 

@@ -200,6 +200,11 @@ public record EligibilityContent(
         public ProfileCheck {
             evidenceIds = immutable(evidenceIds);
         }
+
+        /** 누구나 따지는 기준이지만 기준 밖인 사람 일부도 받는 조건인지. 기준 밖인 사람은 미충족 대신 직접 확인으로 둔다. */
+        public boolean acceptsOutside() {
+            return rule.equals(appliesWhen);
+        }
     }
 
     public record Guidance(

@@ -335,6 +335,91 @@ def test_text_only_supply_fallback_fails_before_paid_call(monkeypatch):
     assert model.prompts == []
 
 
+HOMES_ATTACHED = "주택소재지, 면적, 임대조건 등 세부내역은 첨부 “주택내역” 참조"
+_RENT_BY_RANK = [["임대조건", "1순위", "2순위", "3순위", "계약기간", "비고"],
+                 ["임대보증금", "1,000,000", "2,000,000", "2,000,000", "2년", "시세의40%"]]
+
+
+def homes_attached_pdf(*tables_in_notice, written=HOMES_ATTACHED):
+    """매입임대 공고(전북 청년): 모집하는 집과 금액은 첨부 주택목록에만 있고 공고문에는 자격과 순위별 임대조건 비율만 있다."""
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((20, 60), "2026년 청년 매입임대주택 입주자 모집공고", fontname="korea", fontsize=8)
+    page.insert_text((20, 90), "공급대상 : 청년 58호, 월임대료 100,000 ~ 200,000", fontname="korea", fontsize=8)
+    page.insert_text((20, 120), written, fontname="korea", fontsize=8)
+    for rows in tables_in_notice:
+        grid_page(document, rows)
+    return document.tobytes()
+
+
+@pytest.mark.parametrize("written", [HOMES_ATTACHED, "공급주택별 임대조건은 첨부 “공급주택목록”을 참조하시기 바랍니다.",
+                                     "주택소재지, 면적 등은 첨부\n “공급가능주택 목록” 참고"])
+def test_a_notice_whose_homes_are_in_an_attached_list_is_read_without_a_supply_stage(written):
+    model = FakeModel()
+
+    result = AnnouncementPdfExtractor(model).extract(job(homes_attached_pdf(written=written)))
+
+    assert [prompt for prompt in model.prompts if "[추출 단계: 공급 표]" in prompt] == []
+    assert len(model.eligibility_prompts) == 1
+    tree = json.loads(result["json"])
+    assert tree["data"]["supplySheet"]["housingTypes"] == []
+    assert [warning for warning in result["warnings"] if "첨부 주택목록" in warning and checks.holds_publication(warning)]
+
+
+def test_tables_of_a_notice_whose_homes_are_attached_all_reach_the_notice_and_eligibility_stages():
+    # 공급 단계를 부르지 않으므로 '임대보증금' 칸 때문에 공급표로 가린 표도 읽을 단계가 있어야 한다.
+    model = FakeModel()
+
+    AnnouncementPdfExtractor(model).extract(job(homes_attached_pdf(_RENT_BY_RANK)))
+
+    assert "시세의40%" in stage_prompt(model, "notice")
+    assert "시세의40%" in model.eligibility_prompts[0]
+
+
+@pytest.mark.parametrize("homes", [
+    # SH처럼 집마다 한 줄인 표를 공고문에도 싣는 공고는 그 표를 읽는다.
+    [["주소", "호수", "전용면적(㎡)", "임대보증금(원)", "월임대료(원)", "비고"], ["경인로70 도전숙", "604", "49.97", "28,660,000", "295,400", ""]],
+    [["주소", "방수", "층", "임대보증금(원)", "월임대료(원)", "비고"], ["경인로70 도전숙", "2", "3", "28,660,000", "295,400", ""]],
+    [["단지명", "공급대상", "모집호수", "임대보증금", "월임대료", "비고"], ["경인로70 도전숙", "청년", "20", "28,660,000", "295,400", ""]],
+])
+def test_a_notice_that_lists_its_homes_still_has_a_supply_stage_when_it_mentions_the_attached_list(homes):
+    model = FakeModel()
+
+    AnnouncementPdfExtractor(model).extract(job(homes_attached_pdf(homes)))
+
+    assert "28,660,000" in stage_prompt(model, "supply")
+
+
+@pytest.mark.parametrize("beside", [[], [["항목", "내용", "비고"], ["문의", "마이홈 콜센터", "평일"]]])
+def test_a_supply_list_without_table_lines_stops_the_extraction_even_when_the_notice_mentions_an_attached_list(beside):
+    document = pymupdf.open("pdf", homes_attached_pdf())
+    page = grid_page(document, beside) if beside else document.new_page()
+    for line, text in enumerate(["주택형 전용면적 모집호수 임대보증금 월임대료", "26A 26.44 39 15,878,000 86,000", "36A 36.59 10 25,878,000 126,000"]):
+        page.insert_text((20, 300 + 20 * line), text, fontname="korea", fontsize=8)
+    model = FakeModel()
+
+    with pytest.raises(PermanentError) as error:
+        AnnouncementPdfExtractor(model).extract(job(document.tobytes()))
+
+    assert error.value.code == announcement.SUPPLY_TABLE_UNSTRUCTURED
+    assert model.prompts == []
+
+
+def test_a_broken_supply_table_stops_the_extraction_even_when_the_notice_mentions_an_attached_list(monkeypatch):
+    class BrokenTable:
+        def extract(self):
+            raise ValueError("table")
+
+    monkeypatch.setattr(pymupdf.Page, "find_tables", lambda page: SimpleNamespace(tables=[BrokenTable()]))
+    model = FakeModel()
+
+    with pytest.raises(PermanentError) as error:
+        AnnouncementPdfExtractor(model).extract(job(homes_attached_pdf(_RENT_BY_RANK)))
+
+    assert error.value.code == announcement.SUPPLY_TABLE_UNSTRUCTURED
+    assert model.prompts == []
+
+
 def test_missing_targets_against_rent_table_is_warning_not_failure(monkeypatch):
     # 표 인식기가 쪽마다 좌표 없는 임대조건표 하나를 찾은 것처럼 한다(쪽 전체가 표 영역).
     monkeypatch.setattr(tables, "detected_tables",

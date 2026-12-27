@@ -270,7 +270,7 @@ function CheckRow({ check, content, warnings, numbers, evidenceButton, onExclude
     <div className={layout.main}>
       <p className={layout.rule}>
         {view.label && <strong className={layout.label}>{view.label}</strong>}<span>{view.value}</span>
-        {check.appliesWhen && <span className={styles.hint}> (가산 대상은 공고문에서 확인)</span>}
+        {check.appliesWhen && <span className={styles.hint}>{check.rule.operator === 'AGE_RANGE' ? ' (예외 대상은 공고문에서 확인)' : ' (가산 대상은 공고문에서 확인)'}</span>}
       </p>
       {view.tiers.length > 0 && <ul className={layout.tiers}>{view.tiers.map((tier, index) => <li key={index}>{`${tier.when}: ${tier.value}`}
         {tier.doubled && <span className={layout.doubled}><strong>확인 필요</strong> 같은 조건에 기준이 둘 적혀 있어 느슨한 쪽으로 판정합니다. 공고문과 다르면 직접 수정하세요.</span>}</li>)}</ul>}

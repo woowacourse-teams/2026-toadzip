@@ -200,3 +200,16 @@ def test_only_applicant_group_names_of_the_supply_table_are_passed_on():
 
     assert _read(document, texts, _selected(target_values=grouped)).applicant_groups == ["「가」군", "나군(일반)"]
     assert _read(document, texts, _selected(target_values=by_target)).applicant_groups == []
+
+
+def test_a_table_on_a_page_the_other_stages_did_not_choose_is_read_when_the_homes_are_attached():
+    # 공급 단계가 없는 공고다. '임대보증금' 칸 때문에 공급표로 본 표를 빼면 읽을 단계가 없다.
+    document = pymupdf.open()
+    document.new_page().insert_text((20, 60), "세부내역은 첨부 “주택내역” 참조", fontname="korea", fontsize=8)
+    page = grid_page(document, [["순위", "임대보증금", "총자산", "자동차", "나이", "비고"], ["2순위", "2,000,000", "345,000,000", "45,420,000", "19", ""]])
+    page.insert_text((20, 30), "3. 신청자격", fontname="korea", fontsize=8)
+    deadline = time.monotonic() + 60
+    texts = pages.page_texts(document, deadline)
+    selected = pages.prompt_pages(document, [1], deadline)
+
+    assert "345,000,000" in eligibility_pages.read(document, texts, selected, deadline).text

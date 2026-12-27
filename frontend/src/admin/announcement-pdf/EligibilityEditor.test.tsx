@@ -55,6 +55,16 @@ describe('신청자격 편집 내용', () => {
     expect(removeGuidanceItem(withFallback, 'check-common', 0).guidances.map(item => item.id)).toEqual(['direct-common', 'check-common'])
   })
 
+  it('예외가 있는 나이 기준을 고치면 예외 표시를 떼어 적은 기준대로 판정하고, 가산 대상을 뺀 조건은 남긴다', () => {
+    const adult = rule({ minimum: 19 })
+    const noChildren = rule({ operator: 'EQUALS', field: 'HAS_CHILDREN_OR_PREGNANCY', expected: 'false' })
+    const check = { label: '성년자', fallbackGuidanceId: 'check-common', evidenceIds: ['ev-1'] }
+    const value = { ...content(), commonChecks: [{ ...check, id: 'common-1', rule: adult, appliesWhen: { ...adult } }, { ...check, id: 'common-2', rule: assets, appliesWhen: noChildren }] }
+
+    expect(updateRule(value, 'common', 'common-1', [], { maximum: 39 }).commonChecks[0]).toMatchObject({ rule: { minimum: 19, maximum: 39 }, appliesWhen: null })
+    expect(updateRule(value, 'common', 'common-2', [], { maximum: 1 }).commonChecks[1]).toMatchObject({ rule: { maximum: 1 }, appliesWhen: noChildren })
+  })
+
   it('최소가 최대보다 크거나 이름을 비우면 저장 전에 알린다', () => {
     const wrong = updateRule(content(), 'path-1', 'path-1-1', [], { minimum: 40 })
     expect(editProblems(wrong)).toEqual(['청년: 만 40~39세 — 최소가 최대보다 커요.'])

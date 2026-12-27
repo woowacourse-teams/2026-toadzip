@@ -228,6 +228,17 @@ class EligibilityGuideTest {
     }
 
     @Test
+    void 미성년자를_받는_예외가_있는_성년_요건은_예외가_있다고_함께_적는다() {
+        String adult = ADULT.replace("\"asWritten\"", "\"adjustments\": [{\"kind\": \"OTHER\", \"asWritten\": "
+                + "\"단, 아래의 경우 세대주인 미성년자도 신청 가능합니다.\"}], \"asWritten\"");
+
+        Applicant applicant = only(guide(List.of(NO_HOUSE, adult), List.of(), "일반"));
+
+        assertThat(applicant.who()).containsExactly("만 19세 이상(일부 예외 있음)", "세대원 모두 무주택");
+        assertThat(applicant.others()).isEmpty();
+    }
+
+    @Test
     void 일부에게만_걸리는_상한을_누구나_갖출_조건으로_적지_않는다() {
         EligibilityContent content = with(content(List.of(NO_HOUSE), List.of(), "전체"), List.of(), List.of(
                 check(new MoneyCeiling(ProfileField.FAMILY_TOTAL_ASSETS, 345_000_000),

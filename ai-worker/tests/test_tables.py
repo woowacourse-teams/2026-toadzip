@@ -362,10 +362,10 @@ def test_continued_table_page_reuses_the_previous_page_header_columns():
                       "exclusiveArea": "26.0000", "commonArea": "15.0000"}
 
 
-def found_on_page(monkeypatch, *cells, page_number=1, previous=None):
-    """표 인식기가 그 쪽에서 cells 표들을 찾은 것처럼 해 쪽 표 읽기 결과를 돌려준다."""
-    monkeypatch.setattr(tables, "detected_tables",
-                        lambda page: ([tables.DetectedTable(table, (0, 0, 600, 800)) for table in cells], False))
+def found_on_page(monkeypatch, *cells, page_number=1, previous=None, bottom_first=False):
+    """표 인식기가 그 쪽에서 위부터 cells 표들을 찾은 것처럼 해 쪽 표 읽기 결과를 돌려준다."""
+    found = [tables.DetectedTable(table, (0, 100 * index, 600, 100 * index + 90)) for index, table in enumerate(cells)]
+    monkeypatch.setattr(tables, "detected_tables", lambda page: (found[::-1] if bottom_first else found, False))
     return tables.page_tables(pymupdf.open().new_page(), page_number, previous)
 
 
@@ -882,6 +882,95 @@ def test_a_continued_supply_table_whose_common_area_looks_like_a_date_is_still_a
     selected = _notice(([head, ["가람", "26A", "청년", "20", "26.73", "13.07"]],), ([["가람", "36A", "고령자", "3", "36.92", "12.10"]],))
 
     assert [row.values.get("housingType") for table in selected.supply_tables for row in table.rows][-1] == "36A"
+
+
+_RENT_BY_RANK = [["임대조건", "1순위", "2·3순위"], ["임대보증금", "1,000,000", "2,000,000"]]
+
+
+@pytest.mark.parametrize(("criteria", "written"), [
+    ([["순위", "소득기준", "자산기준"], ["2순위", "100% 이하 4,576,036원", "총자산 34,500만원 이하"], ["3순위", "4,576,036원", "4,084,215원"]],
+     "총자산 34,500만원 이하"),
+    ([["평가항목", "평가요소", "배점"], ["소득수준", "2,669,354원, 3,519,762원, 4,084,215원", "3점"]], "2,669,354원"),
+    ([["가구\n원수", "50%", "100%"], ["1인", "2,669,354", "4,576,036"], ["2인", "3,519,762", "6,452,897"]], "6,452,897"),
+    ([["구분", "1인가구", "2인가구"], ["130%", "5,720,045원", "8,212,778원"], ["200%", "8,389,399원", "12,319,167원"]], "12,319,167원"),
+    ([["구분", "총자산", "자동차"], ["청년", "251,000,000원", "45,420,000원"], ["신혼부부", "345,000,000원", "45,420,000원"]], "345,000,000원"),
+    ([["신청할 수 있는 금액 상한", None, None], ["순위", "소득기준", "자산기준"], ["2순위", "4,576,036원", "345,000,000원"], ["3순위", "4,576,036원", "-"]],
+     "345,000,000원"),
+    ([["가구원수", "1", "2"], ["100%", "4,576,036원", "6,452,897원"], ["120%", "5,491,243원", "7,743,476원"]], "7,743,476원"),
+    # 머리글이 표 밖 글에만 있는 기준표는 가구원 수나 순위로 시작한다.
+    ([["4인", "8,802,202", "9,682,422"], ["5인", "9,326,985", "10,259,684"]], "10,259,684"),
+    ([["3순위", "4,576,036원", "251,000,000원"], ["4순위", "-", "251,000,000원"]], "251,000,000원"),
+])
+def test_eligibility_criteria_after_a_supply_table_with_as_many_columns_reach_the_eligibility_stage(monkeypatch, criteria, written):
+    # 전북 청년 매입임대: 앞 쪽 임대조건 표와 칸 수가 같은 소득·자산 기준표를 그 이어짐으로 보고 신청자격 단계에서 뺐다.
+    # 총자산·자동차 상한이 경고 없이 사라졌다.
+    before = found_on_page(monkeypatch, _RENT_BY_RANK)
+    assert before.supply_tables
+
+    found = found_on_page(monkeypatch, criteria, page_number=2, previous=before.continuation)
+
+    assert written in "".join(table.text for table in found.notice_tables)
+
+
+@pytest.mark.parametrize("rest", [
+    [["4인", "8,802,202", "9,682,422"], ["5인", "9,326,985", "10,259,684"]],
+    [["100%", "4,576,036원", "6,452,897원"], ["120%", "5,491,243원", "7,743,476원"]],
+    [["청년", "251,000,000원", "45,420,000원"], ["신혼부부", "345,000,000원", "45,420,000원"]],
+])
+@pytest.mark.parametrize("bottom_first", [False, True])
+def test_the_rest_of_criteria_that_began_below_a_rent_table_reach_the_eligibility_stage(monkeypatch, rest, bottom_first):
+    # 다음 쪽 첫 표는 앞 쪽의 맨 아래 표에서 이어진다. 그 위의 임대조건 표에서 이어진 것이 아니다. 표 인식기는 표를 위부터 주지 않기도 한다.
+    before = found_on_page(monkeypatch, _RENT_BY_RANK, [["구분", "소득기준", "자산기준"], ["장애인", "상담", "상담"]], bottom_first=bottom_first)
+
+    found = found_on_page(monkeypatch, rest, page_number=2, previous=before.continuation)
+
+    assert rest[1][1] in "".join(table.text for table in found.notice_tables)
+
+
+def test_the_rest_of_criteria_on_the_next_page_reach_the_eligibility_stage(monkeypatch):
+    # 광주첨단 행복주택: 최종 소득·자산 기준표가 두 쪽에 걸친다. 다음 쪽에는 머리글이 없다.
+    head = ["구분", "가구원 수", "출생자녀 수", "최종 소득·자산기준", "총자산", "자동차"]
+    rows = [["세대원(본인)", size, "0인", "120%", "251,000,000원", "45,420,000원"] for size in ("1인", "2인", "3인")]
+    before = found_on_page(monkeypatch, [head, *rows])
+
+    found = found_on_page(monkeypatch, rows, page_number=2, previous=before.continuation)
+
+    assert "45,420,000원" in "".join(table.text for table in found.notice_tables)
+
+
+@pytest.mark.parametrize("target", ["청년(소득기준 100% 이하)", "1인가구, 2인가구 청년"])
+def test_a_continued_rent_row_that_names_an_income_criterion_is_still_only_a_supply_table(monkeypatch, target):
+    before = found_on_page(monkeypatch, [["주택형", "공급대상", "임대보증금", "월임대료"], ["26A", "청년", "15,878,000", "86,000"]])
+
+    found = found_on_page(monkeypatch, [["36A", target, "25,878,000", "126,000"], ["36B", "고령자", "24,000,000", "120,000"]],
+                          page_number=2, previous=before.continuation)
+
+    assert [row.values.get("housingType") for row in found.supply_tables[0].rows] == ["36A", "36B"]
+    assert not found.supply_tables[0].ambiguous and found.notice_tables == []
+
+
+def test_a_continued_supply_table_whose_first_row_has_no_area_or_amount_is_still_only_a_supply_table(monkeypatch):
+    # GH 행복주택: 이어진 공급표의 첫 줄은 면적 칸이 위 칸과 병합돼 비어 있다.
+    head = ["주택형", "공급대상", "모집호수", "주거전용", "주거공용"]
+    before = found_on_page(monkeypatch, [head, ["26A", "청년", "39", "26.44", "15.24"]])
+
+    found = found_on_page(monkeypatch, [["26B", "고령자", "2", None, None], ["36A", "청년", "10", "36.59", "20.32"]],
+                          page_number=2, previous=before.continuation)
+
+    assert [row.values.get("housingType") for row in found.supply_tables[0].rows] == ["26B", "36A"]
+    assert found.notice_tables == []
+
+
+@pytest.mark.parametrize("first_row", [["26B", "고령자", None, None, None], [None, "1인가구 청년", "2", "26.44", "15.24"]])
+def test_a_supply_table_that_continues_over_three_pages_is_only_a_supply_table_on_each_page(monkeypatch, first_row):
+    # 불확실한 표로 두면 주택형 누락 검사(type_cells)가 그 쪽과 뒤쪽의 주택형을 세지 않는다.
+    first = found_on_page(monkeypatch, [["주택형", "공급대상", "모집호수", "주거전용", "주거공용"], ["26A", "청년", "39", "26.44", "15.24"]])
+    second = found_on_page(monkeypatch, [first_row, ["36A", "청년", "10", "36.59", "20.32"]], page_number=2, previous=first.continuation)
+
+    third = found_on_page(monkeypatch, [["46A", "청년", "10", "46.59", "20.32"]], page_number=3, previous=second.continuation)
+
+    assert [table.ambiguous for found in (second, third) for table in found.supply_tables] == [False, False]
+    assert third.supply_tables[0].rows[0].values["housingType"] == "46A"
 
 
 @pytest.mark.parametrize("counts", [("우선공급", "일반공급"), ("다자녀가구", "신혼부부")])

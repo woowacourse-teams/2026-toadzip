@@ -96,7 +96,7 @@ final class PlainCondition {
         return checks.stream().filter(check -> limited(check.rule()).isEmpty())
                 .filter(check -> checks.stream().noneMatch(other -> narrower(other.rule(), check.rule())))
                 .sorted(Comparator.comparingInt(PlainCondition::readingOrder))
-                .map(check -> phrase(check.rule()).orElse(check.label()))
+                .map(check -> phrase(check.rule()).orElse(check.label()) + (check.acceptsOutside() ? "(일부 예외 있음)" : ""))
                 // 예비부부의 무주택은 지금 함께 사는 세대가 아니라 결혼해서 꾸릴 세대를 본다.
                 .map(text -> engaged && text.equals(HOMELESS_HOUSEHOLD)
                         ? HOMELESS_HOUSEHOLD + "(예비부부는 결혼해서 꾸릴 세대)" : text)

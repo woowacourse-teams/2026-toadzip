@@ -59,7 +59,7 @@ ID는 같은 작성 단위 안에서 참조한다. `documents.downloadUrl`은 �
 | 수집하는 사용자 값으로 비교할 조건 | commonChecks 또는 paths[].checks | 조건 기준과 입력을 비교 |
 | 미수집 필수 자격 | qualifications에 정확한 명칭·요구 조건·근거, paths[].qualificationIds로 연결 | 해당 자격 직접 확인. 가족 형태나 필터로 충족 추정 금지 |
 | 미수집 신청 제한 이력 등 특수 경우 | APPLICATION_EXCLUSION guidance와 적용 범위 | 신청 불가능한 특수 경우로 별도 안내 |
-| 적용 범위를 자동 결정할 수 없는 비교(가산 대상 등) | appliesWhen과 fallbackGuidanceId | 적용 조건 밖인 사람은 판정을 막지 않고 연결한 안내를 신청 전 확인으로 보임. 적용 조건을 판단할 수 없으면 직접 확인 |
+| 적용 범위를 자동 결정할 수 없는 비교(가산 대상 등) | appliesWhen과 fallbackGuidanceId | 적용 조건 밖인 사람은 판정을 막지 않고 연결한 안내를 신청 전 확인으로 보임. 적용 조건을 기준과 같게 두면 기준 밖에서도 일부를 받는다는 뜻이라, 기준 밖인 사람은 직접 확인. 적용 조건을 판단할 수 없으면 직접 확인 |
 | 절차·우선공급 기회·다른 경로 설명 | 해당 guidance 종류와 범위 | 설명을 실제 필수 신청 조건으로 바꾸지 않음 |
 
 `qualificationIds`에 여러 자격을 연결하면 그 경로의 요구 자격으로 다룬다. 원문이 대안 자격을

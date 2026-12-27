@@ -157,6 +157,11 @@ public final class BasicComparisonEvaluator {
                 if (base.status() == RuleReading.Status.SATISFIED) {
                     return new CheckResult(check.id(), check.label(), base, check.evidenceIds(), null);
                 }
+                if (check.acceptsOutside()) {
+                    // 기준 밖에서 받는 사람은 일부다. 예외에 드는지 알 수 없어 지원 가능으로도 미충족으로도 정하지 않는다.
+                    return new CheckResult(check.id(), check.label(), RuleReading.outside(base), check.evidenceIds(),
+                            check.fallbackGuidanceId());
+                }
                 return new CheckResult(check.id(), check.label(), RuleReading.notApplied(base), check.evidenceIds(),
                         check.fallbackGuidanceId());
             }

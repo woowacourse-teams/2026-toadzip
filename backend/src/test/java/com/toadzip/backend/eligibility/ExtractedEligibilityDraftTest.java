@@ -214,6 +214,11 @@ class ExtractedEligibilityDraftTest {
                         "본인이 가진 자동차 가액이 3,708만원 이하"),
                 Arguments.of(RequirementKind.CAR_VALUE, "HOUSEHOLD", 37_080_000L, "자동차가액 3,708만원 이하",
                         "세대원이 가진 자동차 가액이 3,708만원 이하"),
+                // 부모 자산은 입력받지 않아 판정하지 않는다. 금액 줄에는 누구 자산인지 없으므로 문구에 부모를 밝힌다.
+                Arguments.of(RequirementKind.ASSETS, "APPLICANT_AND_PARENTS", 345_000_000L,
+                        "총자산 34,500만원 이하, 자동차 4,542만원 이하", "본인과 부모 자산을 모두 합쳐 3억 4,500만원 이하"),
+                Arguments.of(RequirementKind.CAR_VALUE, "APPLICANT_AND_PARENTS", 45_420_000L,
+                        "총자산 34,500만원 이하, 자동차 4,542만원 이하", "본인과 부모가 가진 자동차 가액이 4,542만원 이하"),
                 Arguments.of(RequirementKind.NO_HOUSE, "APPLICANT", null, "본인이 무주택자일 것", "본인 무주택"),
                 Arguments.of(RequirementKind.NO_CAR, "HOUSEHOLD", null, "세대구성원 전원이 자동차를 소유하지 않을 것",
                         "세대원 모두 자동차 없음"),
@@ -410,6 +415,32 @@ class ExtractedEligibilityDraftTest {
         assertThat(youth(content, with(b(), HOUSEHOLD_MONTHLY_INCOME, 5_900_000L))).isEqualTo(Status.INELIGIBLE);
         assertThat(guidance(content, "list-path-1").items())
                 .containsExactly("장애인 등 가구는 소득 기준이 더 높아요. 얼마나 높은지는 공고문에서 확인해 주세요.");
+    }
+
+    @Test
+    void 미성년자를_받는_예외가_있는_성년_요건은_성인을_그대로_판정하고_미성년자는_미충족_대신_확인하게_한다() {
+        Requirement adult = Requirement.of(RequirementKind.AGE, "APPLICANT", 19, null, null, null, null, null, Map.of(),
+                List.of(new Adjustment(AdjustmentKind.OTHER, "단, 아래의 경우 세대주인 미성년자도 신청 가능합니다.")), null,
+                List.of(), List.of(), List.of(), "미성년자(19세 미만)는 공급 신청할 수 없습니다.", MISSING + ".requirements[0]");
+        Map<String, Quote> quotes = evidence();
+        quotes.put(MISSING + ".requirements[0]", new Quote(3, "미성년자(19세 미만)는 공급 신청할 수 없습니다."));
+        EligibilityContent content = draft(quotes, List.of(new Route("일반", List.of("청년"),
+                new Group(MISSING, List.of(adult), List.of()))), List.of(new Target("청년", 10)));
+        // 입력은 오늘 만 19세 이상만 받지만 공고 기준일에는 만 18세였을 수 있다.
+        EligibilityProfile minor = with(b(), BIRTH_DATE, LocalDate.of(2007, 10, 1));
+
+        EligibilityDecision.OptionDecision adults = option(content, with(b(), BIRTH_DATE, LocalDate.of(2007, 9, 30)), "일반");
+        assertThat(adults.status()).isEqualTo(Status.ELIGIBLE);
+        assertThat(adults.directCheckGuidanceIds()).doesNotContain("check-path-1");
+        // 예외에 드는 미성년자는 일부라 지원 가능으로 확정하지 않는다.
+        assertThat(option(content, minor, "일반").status()).isEqualTo(Status.UNDETERMINED);
+        assertThat(option(content, minor, "일반").directCheckGuidanceIds()).contains("check-path-1");
+        EligibilityDecision.OptionDecision unknown = option(content, without(b(), BIRTH_DATE), "일반");
+        assertThat(unknown.status()).isEqualTo(Status.UNDETERMINED);
+        assertThat(unknown.missingInputs()).containsExactly(BIRTH_DATE);
+        // 기준이 높아지는 가산이 아니라서 '기준이 더 높아요' 안내를 만들지 않는다.
+        assertThat(content.guidances()).flatExtracting(Guidance::items).noneMatch(item -> item.contains("기준이 더 높아요")
+                && item.contains("나이"));
     }
 
     @Test
