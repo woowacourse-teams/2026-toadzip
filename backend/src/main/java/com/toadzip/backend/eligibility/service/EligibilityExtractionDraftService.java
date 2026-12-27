@@ -22,6 +22,7 @@ import com.toadzip.backend.eligibility.repository.ExtractedEligibilityReader;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.region.repository.RegionSearchRepository;
 import com.toadzip.backend.region.repository.RegionSearchResult;
+import com.toadzip.backend.search.domain.ProvinceAlias;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -103,7 +104,7 @@ public class EligibilityExtractionDraftService {
             // 보정을 적용하면 신청자격도 곧바로 사용자에게 반영한다(사용자 결정). 공고가 아직 공개 전이면 저장만 한다.
             if (!ruleSets.publishable(announcementId)) {
                 List<String> notices = new ArrayList<>(draft.notices());
-                notices.add("공고가 아직 공개 전이라 신청자격은 저장만 했습니다. 공고를 공개한 뒤 보정을 다시 적용하면 사용자에게 반영됩니다.");
+                notices.add("공고가 아직 공개 전이라 신청자격은 저장만 했습니다. 공고를 공개한 뒤 신청자격을 다시 반영하면 사용자에게 보입니다.");
                 return new ExtractionDraft(saved, false, List.copyOf(notices));
             }
             RuleSet published = ruleSets.publish(announcementId, new DraftVersion(saved.id(), saved.revision()));
@@ -217,7 +218,7 @@ public class EligibilityExtractionDraftService {
             if (region.regionCode().length() != 5) {
                 continue;
             }
-            if (wanted.equals(region.provinceName())) {
+            if (isProvince(region.provinceName(), wanted)) {
                 provinces.add(region.regionCode().substring(0, 2));
             } else if (wanted.equals(region.displayName()) || region.displayName().startsWith(wanted + " ")
                     || wanted.equals(region.districtName())
@@ -230,5 +231,14 @@ public class EligibilityExtractionDraftService {
         }
         long provinceCount = districts.stream().map(code -> code.substring(0, 2)).distinct().count();
         return provinceCount == 1 ? List.copyOf(districts) : List.of();
+    }
+
+    /**
+     * 공고문은 시·도를 정식 이름 말고 '부산', '경남', '전라남도'로도 적는다(LH 모집권역 목록은 모두 두 글자 이름이다). '광주'는 광주광역시로
+     * 읽는다. 경기도 광주시는 '광주시'로 적혀 시군구 이름으로 찾는다.
+     */
+    private static boolean isProvince(String provinceName, String wanted) {
+        return provinceName.equals(ProvinceAlias.officialName(wanted))
+                || wanted.length() == 2 && provinceName.contains(wanted);
     }
 }

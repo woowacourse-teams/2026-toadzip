@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({ getManagementDetail: vi.fn(), getManagementHisto
 vi.mock('./api', async original => ({ ...(await original<typeof import('./api')>()), ...api }))
 vi.mock('../supply/SupplyCorrectionWorkbench', () => ({ SupplyCorrectionWorkbench: () => <section aria-label="공급정보 편집표">편집표</section> }))
 vi.mock('../quality/QualityComparisonPanel', () => ({ QualityComparisonPanel: () => <section aria-label="공고 원천 비교 내용">수집값 확인</section> }))
+vi.mock('../homes/HomesEligibility', () => ({ HomesEligibility: () => <section aria-label="매입임대 신청자격" /> }))
 const detail: ManagementDetailData = { summary: { id: 7, name: '검토 단지', subtitle: '서울', provider: 'LH', rental: 'HAPPY_HOUSING',
   deleted: false, modified: false, reviewRequired: false, updatedAt: null }, sourceIdentifier: 'source', data: { version: 1, name: '검토 단지' },
   housingTypes: [], announcements: [], supplySheet: { housingTypes: [], targets: [], cells: [], quotas: [], leaseTerms: [] }, scheduleReviewed: false, schedules: [] }
@@ -143,4 +144,10 @@ it('원천 변경 확인 띠에서 같은 공고의 수집 원천 비교로 바�
   expect(search.get('comparison')).toBe('source')
   expect(search.get('provider')).toBe('LH')
   expect(await screen.findByLabelText('공고 원천 비교 내용')).toBeVisible()
+})
+it.each([['PURCHASED_RENTAL', true], ['HAPPY_HOUSING', false]])('%s 공고의 신청자격 탭은 매입임대일 때만 공고문을 바로 읽는 화면을 연다', async (rentalType, direct) => {
+  api.getManagementDetail.mockResolvedValue({ ...detail, data: { ...detail.data, rentalType } })
+  show('/admin/announcements/7?section=eligibility')
+  expect(await screen.findByRole('button', { name: '신청자격' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByRole('region', { name: '매입임대 신청자격' }) !== null).toBe(direct)
 })

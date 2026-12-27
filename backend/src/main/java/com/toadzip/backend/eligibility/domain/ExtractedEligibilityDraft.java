@@ -2,6 +2,7 @@ package com.toadzip.backend.eligibility.domain;
 
 import static com.toadzip.backend.eligibility.domain.AnnouncementLabels.compact;
 import static com.toadzip.backend.eligibility.domain.AnnouncementLabels.displayName;
+import static com.toadzip.backend.eligibility.domain.AnnouncementLabels.targetCore;
 import static com.toadzip.backend.eligibility.domain.ListedRequirementText.listedText;
 import static com.toadzip.backend.eligibility.domain.ListedRequirementText.uncomputedAdjustmentText;
 
@@ -44,6 +45,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -75,6 +77,8 @@ public final class ExtractedEligibilityDraft {
             "(?:아래|다음)(?:의|와 같은)?\\s*(?:어느|각\\s*[호목]|중\\s*하나|사항|요건|경우)");
     private static final Pattern WIDENING = Pattern.compile("가능|신청할\\s*수\\s*있");
     private static final Pattern RESTRICTING = Pattern.compile("불가|없|제외|제한|아니");
+    /** 유형의 뜻을 적은 요건("신생아 가구 : 2년 이내 출산한 자녀가 있는 가구")의 이름 부분. */
+    private static final Pattern DEFINED_NAME = Pattern.compile("^([^:：]{2,30})[:：]");
     /** UNRESOLVED 전의 워커가 같은 자리에 OTHER로 둔 문구. 다시 추출하지 않은 결과도 목록으로 새지 않게 판정을 막는다. */
     private static final Set<String> EARLIER_UNRESOLVED_TEXTS = Set.of(
             "모델 응답에서 빠진 요건이 있습니다. 공고문에서 신청자격을 확인해 주세요.",
@@ -220,7 +224,7 @@ public final class ExtractedEligibilityDraft {
         List<String> openOnly = new ArrayList<>(linked.openOnly());
         Scope common = new Scope("common", new GuidanceTarget(TargetScope.ANNOUNCEMENT, null, null),
                 source.eligibility().common().evidencePath(), List.of());
-        List<ProfileCheck> commonChecks = checks(source.eligibility().common().requirements(), common, List.of());
+        List<ProfileCheck> commonChecks = checks(source.eligibility().common().requirements(), null, common, List.of());
         List<String> commonQualifications = names(source.eligibility().common().qualifications());
         if (!routes.isEmpty() && !commonQualifications.isEmpty()) {
             common.direct.add("다음 자격 중 하나: " + String.join(", ", commonQualifications));
@@ -243,7 +247,7 @@ public final class ExtractedEligibilityDraft {
                 }
                 Scope scope = new Scope(pathId, new GuidanceTarget(TargetScope.PATH, pathId, null),
                         route.group().evidencePath(), common.listed);
-                List<ProfileCheck> checks = checks(route.group().requirements(), scope, commonChecks);
+                List<ProfileCheck> checks = checks(route.group().requirements(), route.name(), scope, commonChecks);
                 if (route.name() != null && checks.isEmpty() && alternative.qualificationIds().isEmpty()
                         && scope.direct.isEmpty()) {
                     // 경로 이름이 곧 자격인데 요건을 하나도 못 뽑은 경로다. 공통 조건만으로 지원 가능이 되지 않게 직접 확인을 둔다.
@@ -309,6 +313,11 @@ public final class ExtractedEligibilityDraft {
         if (open > 0 && !source.eligibility().routes().isEmpty()) {
             notices.add("공급대상 구분이 없는 공급행 " + open + "개에는 모든 신청자격 경로를 이었습니다. "
                     + "경로마다 신청할 수 있는 공급행이 맞는지 확인해 주세요.");
+        }
+        List<String> acrossTiers = routeTargets.acrossTiers(routes);
+        if (!acrossTiers.isEmpty()) {
+            notices.add("임대료 구분을 가리지 못해 모든 구분에 이은 신청자격 경로: " + String.join(", ", acrossTiers)
+                    + ". 정해진 구분에만 신청할 수 있는 경로가 있는지 공고문에서 확인해 주세요.");
         }
         openOnly.removeAll(unmatched);
         if (!openOnly.isEmpty()) {
@@ -503,16 +512,32 @@ public final class ExtractedEligibilityDraft {
     /** 판정하지 않고 목록으로 보일 요건. rule은 원문 대조 없이 바꿔 본 판정 조건으로, 같은 조건을 이미 판정하면 목록에서 뺀다. */
     private record Unjudged(ProfileRule rule, String text, String evidenceId) {}
 
-    /** inherited는 이 범위보다 먼저 모든 경로에 적용되는 조건(공통 조건)이다. 같은 판정 조건은 다시 두지 않는다. */
-    private List<ProfileCheck> checks(List<Requirement> requirements, Scope scope, List<ProfileCheck> inherited) {
+    /**
+     * 입력으로 판정하지 못하는 요건이 경로 이름의 뜻을 적은 것인지. '유자녀 혼인가구'의 "혼인가구 : 공고일 현재 혼인한 가구"처럼 이름의
+     * 일부를 풀어 쓴 것도 든다. 이 요건을 목록으로만 두면 그 유형이 아닌 사람도 소득·자산만으로 지원 가능이 된다.
+     */
+    private static boolean definesRoute(Requirement requirement, String routeName) {
+        if (requirement.kind() != RequirementKind.OTHER || routeName == null || requirement.asWritten() == null) {
+            return false;
+        }
+        Matcher name = DEFINED_NAME.matcher(displayName(requirement.asWritten()));
+        return name.find() && compact(routeName).contains(targetCore(name.group(1)));
+    }
+
+    /**
+     * routeName은 요건이 든 경로의 이름이고 공통 요건이면 null이다. inherited는 이 범위보다 먼저 모든 경로에 적용되는 조건(공통 조건)이다.
+     * 같은 판정 조건은 다시 두지 않는다.
+     */
+    private List<ProfileCheck> checks(List<Requirement> requirements, String routeName, Scope scope,
+            List<ProfileCheck> inherited) {
         List<ProfileCheck> checks = new ArrayList<>();
         List<Unjudged> unjudged = new ArrayList<>();
         for (Requirement requirement : requirements) {
             String text = firstText(requirement.asWritten(), writtenKind(requirement));
             String evidence = evidenceIds.get(requirement.evidencePath());
-            // 워커가 판정에 쓸 요건을 잃은 자리(UNRESOLVED)는 판정을 막는 직접 확인으로 둔다.
+            // 워커가 판정에 쓸 요건을 잃은 자리(UNRESOLVED)와 유형의 뜻을 적은 요건은 판정을 막는 직접 확인으로 둔다.
             if (requirement.kind() == RequirementKind.UNRESOLVED || requirement.kind() == RequirementKind.OTHER
-                    && EARLIER_UNRESOLVED_TEXTS.contains(requirement.asWritten())) {
+                    && EARLIER_UNRESOLVED_TEXTS.contains(requirement.asWritten()) || definesRoute(requirement, routeName)) {
                 scope.direct.add(text);
                 continue;
             }

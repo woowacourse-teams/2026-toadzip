@@ -270,7 +270,7 @@ describe('EligibilityDraftPanel', () => {
     api.load.mockResolvedValue(draft(content('REVIEWED')))
     api.apply.mockImplementation(async (_id: string, _current: RuleSet, value: Content) => ({ ruleSet: draft(value, 2), published: false, saved: true, reason: '요청이 충돌했습니다.' }))
     render(<EligibilityDraftPanel announcementId="12" pdfSha256={'a'.repeat(64)}
-      applied={{ published: false, notices: ['공고가 아직 공개 전이라 신청자격은 저장만 했습니다. 공고를 공개한 뒤 보정을 다시 적용하면 사용자에게 반영됩니다.'], error: null }} />)
+      applied={{ published: false, notices: ['공고가 아직 공개 전이라 신청자격은 저장만 했습니다. 공고를 공개한 뒤 신청자격을 다시 반영하면 사용자에게 보입니다.'], error: null }} />)
 
     expect(await screen.findByText('신청자격을 저장했습니다.')).toBeInTheDocument()
     expect(screen.getByText(/아직 사용자 화면에 반영되지 않은 신청자격입니다/)).toBeInTheDocument()
