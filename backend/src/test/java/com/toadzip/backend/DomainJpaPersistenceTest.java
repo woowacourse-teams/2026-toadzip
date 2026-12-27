@@ -327,10 +327,10 @@ class DomainJpaPersistenceTest {
                         foundCorrectedAnnouncement.getPreviousSourceAnnouncementIdentifier()
                 ),
                 () -> assertEquals(housingComplex.getId(),
-                        foundMatchedSupplyRow.getAnnouncementComplex().getHousingComplex().getId()),
+                        foundMatchedSupplyRow.getAnnouncementComplex().soleComplex().getId()),
                 () -> assertEquals(housingTypeId, foundMatchedSupplyRow.getHousingType().getId()),
                 () -> assertEquals(YearMonth.of(2027, 3), foundMatchedSupplyRow.getExpectedMoveInMonth()),
-                () -> assertNull(foundUnmatchedSupplyRow.getAnnouncementComplex().getHousingComplex()),
+                () -> assertNull(foundUnmatchedSupplyRow.getAnnouncementComplex().soleComplex()),
                 () -> assertNull(foundUnmatchedSupplyRow.getHousingType()),
                 () -> assertEquals(matchedSupplyRowId, foundSupplyTarget.getSupplyRow().getId()),
                 () -> assertEquals(correctedAnnouncementId, foundAnnouncementSchedule.getAnnouncement().getId()),

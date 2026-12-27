@@ -105,21 +105,28 @@ final class SupplySheetRules {
     /**
      * 공고 단지 하나는 단지 하나에 이어진다(공고↔단지 연결은 공고 단지로 정한다). 주택형이 고른 단지는 저장 뒤 그 공고 단지의 연결 단지
      * (이번 관리자 연결, 없으면 지금 연결)와 같아야 한다. 아직 단지에 이어지지 않은 공고 단지와 저장 때 만들 공고 단지(단지명)는 처음 고른
-     * 단지로 이어지므로 같은 공고 단지의 주택형이 서로 다른 단지를 고르면 막는다. 이번 관리자 연결을 따라갈 주택형(plan.fillKeys)은
-     * 보지 않는다.
+     * 단지로 이어지므로 같은 공고 단지의 주택형이 서로 다른 단지를 고르면 막는다. 건물 여러 곳에 이은 공고 단지는 이번 관리자 연결 없이
+     * 단지를 고르면 막는다(고른 한 곳만 남고 나머지 연결이 사라진다). 이번 관리자 연결을 따라갈 주택형(plan.fillKeys)은 보지 않는다.
      */
     void checkOneComplexPerAnnouncementComplex(List<SupplySheetView.HousingType> types,
             List<AnnouncementComplexAdminLinks.Plan> links) {
         Map<String, Long> linked = new HashMap<>();
         stored.announcementComplexes().stream()
-                .filter(complex -> complex.linkedComplex() != null)
-                .forEach(complex -> linked.put("ac:" + complex.getId(), complex.linkedComplex().getId()));
+                .filter(complex -> complex.soleComplex() != null)
+                .forEach(complex -> linked.put("ac:" + complex.getId(), complex.soleComplex().getId()));
         links.forEach(link -> linked.put("ac:" + link.target().getId(), link.complex().getId()));
+        Set<String> severalBuildings = stored.announcementComplexes().stream()
+                .filter(complex -> complex.linkedComplexIds().size() > 1).map(complex -> "ac:" + complex.getId())
+                .filter(place -> !linked.containsKey(place)).collect(Collectors.toSet());
         Set<String> following = links.stream().flatMap(link -> link.fillKeys().stream()).collect(Collectors.toSet());
         for (var type : types) {
             if (type.housingComplexId() == null || following.contains(type.key())) { continue; }
             String place = type.announcementComplexId() != null ? "ac:" + type.announcementComplexId()
                     : "name:" + type.complexName();
+            if (severalBuildings.contains(place)) {
+                throw new AdminDataInvalidException(type.complexName() + " · " + type.name()
+                        + ": 건물 여러 곳에 이어진 공고 단지입니다. 단지를 비워 두면 이어진 건물을 그대로 따릅니다.");
+            }
             Long complexId = linked.putIfAbsent(place, type.housingComplexId());
             if (complexId != null && !complexId.equals(type.housingComplexId())) {
                 throw new AdminDataInvalidException(type.complexName() + " · " + type.name()
@@ -249,8 +256,8 @@ final class SupplySheetRules {
         if (typeId != null) { existingType(typeId, complex); }
         if (announcementComplexId == null && previous == null && complex != null) {
             // 새 주택형은 공고에서 그 단지에 연결된 공고 단지가 하나일 때 그 공고 단지를 가리킨다.
-            var linked = ownComplexes.values().stream().filter(candidate -> candidate.linkedComplex() != null
-                    && candidate.linkedComplex().getId().equals(complex.getId())).toList();
+            var linked = ownComplexes.values().stream().filter(candidate -> candidate.soleComplex() != null
+                    && candidate.soleComplex().getId().equals(complex.getId())).toList();
             if (linked.size() == 1) { announcementComplexId = linked.getFirst().getId(); }
         }
         if (announcementComplexId == null) {

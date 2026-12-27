@@ -32,7 +32,8 @@ public class UnlinkedComplexRegions {
                 SELECT confirmed.announcement_id, confirmed.road_address
                 FROM announcement_complexes confirmed
                 JOIN announcements announcement ON announcement.id = confirmed.announcement_id
-                WHERE confirmed.housing_complex_id IS NULL
+                WHERE NOT EXISTS (SELECT 1 FROM announcement_complex_links link
+                      WHERE link.announcement_complex_id = confirmed.id)
                   AND announcement.supply_confirmed_at IS NOT NULL
                   AND EXISTS (SELECT 1 FROM supply_rows supply_row
                       WHERE supply_row.announcement_complex_id = confirmed.id AND supply_row.admin_excluded = false)

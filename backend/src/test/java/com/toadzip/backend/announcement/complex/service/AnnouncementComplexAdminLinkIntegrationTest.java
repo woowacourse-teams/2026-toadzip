@@ -102,7 +102,7 @@ class AnnouncementComplexAdminLinkIntegrationTest {
                 .containsEntry("housing_complex_id", chosen.getId()).containsEntry("link_method", "ADMIN")
                 .containsEntry("linked_by", "admin");
         var empty = entities.find(SupplyRow.class, emptyRow.getId());
-        assertThat(empty.getAnnouncementComplex().getHousingComplex()).extracting(HousingComplex::getId)
+        assertThat(empty.getAnnouncementComplex().soleComplex()).extracting(HousingComplex::getId)
                 .isEqualTo(chosen.getId());
         assertThat(empty.getHousingType()).extracting(HousingType::getName).isEqualTo("36");
     }
@@ -380,14 +380,65 @@ class AnnouncementComplexAdminLinkIntegrationTest {
                 Long.class, id)).isOne();
     }
 
+    @Test
+    void 건물_여러_곳에_이은_공고_단지는_다른_값만_고쳐_저장해도_연결이_그대로고_한_곳으로_다시_이을_수_있다() throws Exception {
+        long id = announcement.getId();
+        entities.find(SupplyRow.class, linkedRow.getId()).relinkByAdminMatch(null);
+        entities.find(AnnouncementComplex.class, announcementComplex.getId())
+                .linkByAdmin(List.of(autoComplex, chosen), "admin", Instant.parse("2026-10-01T00:00:00Z"));
+        entities.flush(); entities.clear();
+
+        var request = request(id);
+        winner(request, linkedRow, 7);
+        apply(id, request, preview(id, request)).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+        assertThat(linkedComplexIds()).containsExactly(autoComplex.getId(), chosen.getId());
+
+        var body = json.createObjectNode().put("snapshotToken", request(id).get("snapshotToken").asString())
+                .put("housingComplexId", chosen.getId());
+        mvc.perform(post(root(id) + "/announcement-complexes/" + announcementComplex.getId() + "/link")
+                .with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(body))).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+        assertThat(linkedComplexIds()).containsExactly(chosen.getId());
+        assertThat(entities.find(SupplyRow.class, linkedRow.getId()).getHousingType().getId()).isEqualTo(chosenType.getId());
+    }
+
+    @Test
+    void 건물_여러_곳에_이은_공고_단지에_더한_주택형이_단지를_고르면_거절하고_비워_두면_이어진_건물을_따른다() throws Exception {
+        long id = announcement.getId();
+        entities.find(SupplyRow.class, linkedRow.getId()).relinkByAdminMatch(null);
+        entities.find(AnnouncementComplex.class, announcementComplex.getId())
+                .linkByAdmin(List.of(autoComplex, chosen), "admin", Instant.parse("2026-10-01T00:00:00Z"));
+        entities.flush(); entities.clear();
+        var request = request(id);
+        addHousingType(request, "26B", chosen.getId());
+
+        mvc.perform(post(root(id) + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType("application/json").content(json.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("26B: 건물 여러 곳에 이어진 공고 단지입니다.")));
+
+        for (var type : request.get("sheet").get("housingTypes")) {
+            if (type.get("name").asString().equals("26B")) { ((ObjectNode) type).putNull("housingComplexId"); }
+        }
+        apply(id, request, preview(id, request)).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+        assertThat(newTypeComplexes(id)).containsExactly(announcementComplex.getId());
+        assertThat(linkedComplexIds()).containsExactly(autoComplex.getId(), chosen.getId());
+    }
+
+    private List<Long> linkedComplexIds() {
+        return jdbc.queryForList("SELECT housing_complex_id FROM announcement_complex_links "
+                + "WHERE announcement_complex_id = ? ORDER BY housing_complex_id", Long.class, announcementComplex.getId());
+    }
+
     /** 예전 자동·이관 연결이 남아 있는 정본 공고 단지. 지금은 관리자 연결만 새로 생기므로 저장된 상태를 직접 만든다. */
     private static AnnouncementComplex linkedAnnouncementComplex(Announcement announcement, String name, String address,
             HousingComplex linked, ComplexLinkMethod method, String actor, Instant at) {
         var complex = AnnouncementComplex.declare(announcement, name, address, null);
-        ReflectionTestUtils.setField(complex, "housingComplex", linked);
+        complex.linkByAdmin(List.of(linked), actor, at);
         ReflectionTestUtils.setField(complex, "linkMethod", method);
-        ReflectionTestUtils.setField(complex, "linkedBy", actor);
-        ReflectionTestUtils.setField(complex, "linkedAt", at);
         return complex;
     }
 

@@ -96,7 +96,7 @@ public class SupplyCorrectionService {
 
     private List<SupplyCorrection.AnnouncementComplexView> announcementComplexes(Announcement announcement, SupplySheetView sheet) {
         return announcementComplexes.findAllByAnnouncementOrderByIdAsc(announcement).stream().map(complex -> {
-            var linked = complex.linkedComplex();
+            var linked = complex.soleComplex();
             int rowCount = (int) sheet.housingTypes().stream()
                     .filter(type -> complex.getId().equals(type.announcementComplexId())).count();
             return new SupplyCorrection.AnnouncementComplexView(complex.getId(), complex.getSourceComplexName(),
