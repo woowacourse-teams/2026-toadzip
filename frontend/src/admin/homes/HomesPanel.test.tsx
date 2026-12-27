@@ -20,7 +20,7 @@ let addresses: unknown[] | Error, group: Record<string, unknown>, stored: Record
 
 beforeEach(() => {
   addresses = [address]
-  group = { homeCount: 2, agencyHomeCount: 2, reserveCount: 4 }
+  group = { homeCount: 2, agencyHomeCount: 2, reserveCount: 4, savedReserveCount: null }
   stored = { version: 7, published: false, homeCount: 0, buildingCount: 0 }
   request.mockReset()
   request.mockImplementation(async (path, method = 'GET') => {
@@ -29,7 +29,7 @@ beforeEach(() => {
       return addresses
     }
     if (path.endsWith('/preview')) return { version: 7, list, agencyHomeCount: group.agencyHomeCount, groups: [group], buildings: [
-      { registered: [{ housingComplexId: 11, name: '푸른빌', roadAddress: null, rentalType: 'PURCHASED_RENTAL' }], pnu: null, totalHouseholdCount: null },
+      { registered: [{ housingComplexId: 11, name: '푸른빌', roadAddress: '경기도 수원시 팔달구 중앙로 10', rentalType: 'PURCHASED_RENTAL' }], pnu: null, totalHouseholdCount: null },
       { registered: [], pnu: PNU, totalHouseholdCount: 8 }] }
     return method === 'PUT' ? { version: 8, published: true, homeCount: 2, buildingCount: 2 } : stored
   })
@@ -62,17 +62,36 @@ it('열면 첨부 엑셀을 스스로 읽고, 묻지 않아도 정해진 건물�
 })
 
 it('LH 공급호수가 목록과 다르면 알리고, 관리자가 적은 모집인원을 보낸다', async () => {
-  group = { homeCount: 2, agencyHomeCount: 3, reserveCount: null }
+  group = { homeCount: 2, agencyHomeCount: 3, reserveCount: null, savedReserveCount: null }
   open()
   const reserve = await screen.findByLabelText('수원시 예비입주자 모집인원')
   expect(reserve).toHaveValue(null)
   expect(screen.getByText('목록과 다름')).toBeVisible()
+  expect(screen.getByText(/LH 공급호수와 다른 주택군 1곳: 수원시/)).toBeVisible()
 
   fireEvent.change(reserve, { target: { value: '6' } })
   await waitFor(() => expect(screen.getByRole('button', { name: '비공개로 저장' })).toBeEnabled())
   fireEvent.click(screen.getByRole('button', { name: '비공개로 저장' }))
 
   await waitFor(() => expect(saved()).toMatchObject({ reserveCounts: [6], publish: false }))
+})
+
+it('다시 읽어도 앞서 저장한 모집인원이 지워지지 않고, LH 값과 다르면 함께 보인다', async () => {
+  group = { homeCount: 2, agencyHomeCount: null, reserveCount: null, savedReserveCount: 6 }
+  open()
+  expect(await screen.findByLabelText('수원시 예비입주자 모집인원')).toHaveValue(6)
+
+  group = { homeCount: 2, agencyHomeCount: 2, reserveCount: 4, savedReserveCount: 6 }
+  fireEvent.click(screen.getByRole('button', { name: '취소' }))
+  fireEvent.click(await screen.findByRole('button', { name: '읽기: 1. 공급주택목록.xlsx' }))
+  expect(await screen.findByText('저장된 값 6명')).toBeVisible()
+  expect(screen.getByLabelText('수원시 예비입주자 모집인원')).toHaveValue(4)
+})
+
+it('정해진 건물에는 이은 단지의 주소와 새로 등록할 건물 수를 보인다', async () => {
+  open()
+  const settled = (await screen.findByText('정해진 건물 2곳 · 새로 등록할 건물 1곳 포함')).closest('details')!
+  expect(settled).toHaveTextContent('등록된 단지 · 푸른빌경기도 수원시 팔달구 중앙로 10')
 })
 
 it('주소를 찾지 못한 건물은 관리자가 고를 때까지 저장할 수 없다', async () => {

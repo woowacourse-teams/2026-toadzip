@@ -54,7 +54,7 @@ export function HomesPanel({ id, detail, onChanged, onBusyChange, onOpenBasics }
     }
     if (controller.signal.aborted) return
     const first = next.buildings.map(building => decideBuilding(rental, building, null))
-    setDecisions(first); setReserves(next.groups.map(group => group.reserveCount === null ? '' : String(group.reserveCount)))
+    setDecisions(first); setReserves(next.groups.map(group => String(group.reserveCount ?? group.savedReserveCount ?? '')))
     setPreview(next); setWork(null)
     // 등록된 단지로 정해지지 않은 건물만 주소를 하나씩 검색한다.
     for (const [index, building] of next.buildings.entries()) {
@@ -115,7 +115,10 @@ export function HomesPanel({ id, detail, onChanged, onBusyChange, onOpenBasics }
   }
   const indexes = preview?.buildings.map((_, index) => index) ?? []
   const open = indexes.filter(index => decisions[index]?.choice.kind === 'choose'), settled = indexes.filter(index => buildings[index] !== null)
+  const newBuildings = decisions.filter(decision => decision?.choice.kind === 'new').length
   const noLease = preview?.homes.filter(home => !home.hasLease).length ?? 0
+  const groupDiffers = (group: HomeListPreview['groups'][number]) => group.agencyHomeCount !== null && group.agencyHomeCount !== group.homeCount
+  const differing = preview?.groups.filter(groupDiffers) ?? []
   const agencyDiffers = preview !== null && preview.agencyHomeCount !== null && preview.agencyHomeCount !== preview.homes.length
 
   return <section className={styles.panel} aria-label="주택목록">
@@ -129,7 +132,7 @@ export function HomesPanel({ id, detail, onChanged, onBusyChange, onOpenBasics }
     </div>
     {error ? <p role="alert" className="admin-alert">{error}</p> : null}
     {!preview && summary && summary.homeCount > 0 ? <p>집 {count(summary.homeCount, '채')} · 건물 {count(summary.buildingCount, '곳')} · {summary.published ? '공개 중' : '저장됨, 비공개'}</p> : null}
-    {!preview && !deleted ? files.length ? <ul className={styles.files} aria-label="첨부된 엑셀">{files.map(file => <li key={file.attachmentId}><span>{file.fileName}</span>
+    {!preview && !deleted && (summary || error) ? files.length ? <ul className={styles.files} aria-label="첨부된 엑셀">{files.map(file => <li key={file.attachmentId}><span>{file.fileName}</span>
       <button type="button" className="admin-tonal" disabled={locked} onClick={() => void read(signal => readCollectedHomes(id, file.attachmentId, signal))}>
         {summary?.homeCount ? '다시 읽기' : '읽기'}<span className="sr-only">: {file.fileName}</span></button></li>)}</ul>
       : summary?.homeCount === 0 ? <p>첨부된 엑셀이 없습니다. 공식 원문에서 주택목록을 받아 올려 주세요.</p> : null : null}
@@ -137,19 +140,21 @@ export function HomesPanel({ id, detail, onChanged, onBusyChange, onOpenBasics }
     {preview ? <>
       <p>집 {count(preview.homes.length, '채')} · 건물 {count(preview.buildings.length, '곳')}{noLease ? ` · 금액 없는 집 ${count(noLease, '채')}` : ''}</p>
       {agencyDiffers && preview.groups.length === 0 ? <p className="admin-warning">LH가 알려 준 집 수({count(preview.agencyHomeCount!, '채')})와 다릅니다. 정정된 목록이 있는지 공식 원문에서 확인해 주세요.</p> : null}
+      {differing.length ? <p className="admin-warning">LH 공급호수와 다른 주택군 {count(differing.length, '곳')}: {differing.map(group => group.name).join(', ')}. 정정된 목록이 있는지 공식 원문에서 확인해 주세요.</p> : null}
       {preview.groups.length ? <div className="admin-table-scroll"><table className="admin-table"><caption className="sr-only">주택군별 모집</caption>
         <thead><tr><th scope="col">주택군</th><th scope="col">목록의 집</th><th scope="col">LH 공급호수</th><th scope="col">예비입주자 모집인원</th></tr></thead>
         <tbody>{preview.groups.map((group, index) => <tr key={group.name}>
           <th scope="row">{group.name}</th><td>{count(group.homeCount, '채')}</td>
           <td>{group.agencyHomeCount === null ? '확인 못 함' : count(group.agencyHomeCount, '채')}
-            {group.agencyHomeCount !== null && group.agencyHomeCount !== group.homeCount ? <small className={styles.differs}>목록과 다름</small> : null}</td>
+            {groupDiffers(group) ? <small className={styles.differs}>목록과 다름</small> : null}</td>
           <td><span className={styles.reserve}><input type="number" min={0} step={1} inputMode="numeric" aria-label={`${group.name} 예비입주자 모집인원`} value={reserves[index]} disabled={locked}
-            onChange={event => { const { value } = event.target; setTouched(true); setReserves(current => replaced(current, index, value)) }} />명</span></td>
+            onChange={event => { const { value } = event.target; setTouched(true); setReserves(current => replaced(current, index, value)) }} />명</span>
+            {group.reserveCount !== null && group.savedReserveCount !== null && group.savedReserveCount !== group.reserveCount ? <small>저장된 값 {count(group.savedReserveCount, '명')}</small> : null}</td>
         </tr>)}</tbody></table></div> : null}
-      {preview.groups.some(group => group.reserveCount === null) ? <small>예비입주자 모집인원은 공고문을 보고 입력해 주세요. 비워 두면 사용자 화면에 공고문 확인으로 보입니다.</small> : null}
+      {reserves.some((value, index) => value === '' || preview.groups[index].reserveCount === null) ? <small>예비입주자 모집인원은 공고문을 보고 입력해 주세요. 한 곳이라도 비우면 공고 전체의 모집 수는 사용자 화면에 '공고문에서 확인'으로 보입니다.</small> : null}
       {searching > 0 ? <p role="status">건물 주소 확인 중… {count(searching, '곳')} 남음</p> : null}
       {open.length ? <section className={styles.open} aria-label="확인이 필요한 건물"><h3>확인이 필요한 건물 {count(open.length, '곳')}</h3><ul className={styles.buildings}>{open.map(place)}</ul></section> : null}
-      {settled.length ? <details className={styles.settled}><summary>정해진 건물 {count(settled.length, '곳')}</summary><ul className={styles.buildings}>{settled.map(place)}</ul></details> : null}
+      {settled.length ? <details className={styles.settled}><summary>정해진 건물 {count(settled.length, '곳')}{newBuildings ? ` · 새로 등록할 건물 ${count(newBuildings, '곳')} 포함` : ''}</summary><ul className={styles.buildings}>{settled.map(place)}</ul></details> : null}
       <div className="admin-save-bar">
         <p className={styles.reason}>{undecided > 0 ? `건물 ${count(undecided, '곳')}을 정하면 저장할 수 있습니다.`
           : !summary?.published && missing.length ? <>공개하려면 {missing.join('·')}을 먼저 채워야 합니다. <button type="button" data-admin-navigation onClick={onOpenBasics}>기본정보로 이동</button></> : null}</p>

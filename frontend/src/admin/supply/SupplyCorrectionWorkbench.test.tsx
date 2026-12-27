@@ -211,7 +211,7 @@ it('주택목록으로 저장한 공고 단지는 건물 수와 집 수를 보�
   expect(table.getByText(/건물 36곳 · 집 63채/)).toBeVisible()
   expect(table.queryByText('주소 미확인')).not.toBeInTheDocument()
   expect(table.getByRole('rowheader', { name: '주택군' }).closest('tr')).toHaveTextContent('예비 66집마다 다름')
-  expect(table.getByRole('link', { name: '주택목록에서 수정' })).toHaveAttribute('href', '/admin/announcements/21?section=homes')
+  expect(table.getByRole('link', { name: '주택목록 보기' })).toHaveAttribute('href', '/admin/announcements/21?section=homes')
   expect(table.queryByText('미연결')).not.toBeInTheDocument()
   expect(table.queryByRole('button')).not.toBeInTheDocument()
   expect(screen.queryByText(/^확인할 곳:/)).not.toBeInTheDocument()

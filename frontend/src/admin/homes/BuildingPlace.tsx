@@ -14,7 +14,7 @@ export function BuildingPlace({ building, rental, decision, disabled, onChoose, 
   if (!decision) return null
   const { choice, registered, addresses, problem } = decision
   if (choice.kind !== 'choose') return <div className={styles.place}>
-    <span>{choice.kind === 'existing' ? `등록된 단지 · ${choice.complex.name}` : `새 건물 · ${choice.address.roadAddress}`}</span>
+    <span>{choice.kind === 'existing' ? <>등록된 단지 · {choice.complex.name}{choice.complex.roadAddress ? <small>{choice.complex.roadAddress}</small> : null}</> : `새 건물 · ${choice.address.roadAddress}`}</span>
     <button type="button" disabled={disabled} onClick={() => onChoose({ kind: 'choose' })}>바꾸기<span className="sr-only">: {building.name}</span></button>
   </div>
   const usable = addresses.filter(address => address.latitude !== null)
@@ -39,7 +39,7 @@ function AddressSearch({ building, disabled, onSearched }: { building: HomeListB
     setBusy(false)
     onSearched(found)
   }
-  return <div className="admin-inline"><label>새 건물 주소<input value={keyword} disabled={disabled || busy} onChange={event => setKeyword(event.target.value)}
+  return <div className="admin-inline"><label>새 건물 주소<input value={keyword} disabled={disabled} readOnly={busy} onChange={event => setKeyword(event.target.value)}
     onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (!busy && !disabled && keyword.trim()) void search() } }} /></label>
     <button type="button" disabled={disabled || busy || !keyword.trim()} onClick={() => void search()}>{busy ? '검색 중…' : '주소 검색'}</button></div>
 }

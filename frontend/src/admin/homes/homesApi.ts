@@ -7,8 +7,8 @@ export type HomesSummary = { version: number; published: boolean; homeCount: num
 export type HomeListBuilding = { address: string; name: string; buildingType: string | null; hasElevator: boolean | null }
 /** 건물을 단지로 정할 근거. pnu와 totalHouseholdCount는 마이홈의 같은 주소에서 찾은 필지와 임대 세대수이고 없으면 null이다. */
 export type BuildingMatch = { registered: RegisteredComplex[]; pnu: string | null; totalHouseholdCount: number | null }
-/** agencyHomeCount는 LH가 따로 알려 준 공급호수, reserveCount는 두 집 수가 같을 때만 서버가 채운 예비입주자 모집인원이다. */
-export type GroupMatch = { homeCount: number; agencyHomeCount: number | null; reserveCount: number | null }
+/** agencyHomeCount는 LH가 따로 알려 준 공급호수, reserveCount는 두 집 수가 같을 때만 LH가 알려 준 예비입주자 모집인원, savedReserveCount는 앞서 저장한 모집인원이다. */
+export type GroupMatch = { homeCount: number; agencyHomeCount: number | null; reserveCount: number | null; savedReserveCount: number | null }
 export type HomeListPreview = {
   version: number
   /** 서버가 엑셀에서 읽은 목록. 저장할 때 그대로 돌려보낸다. */
