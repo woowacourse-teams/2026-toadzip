@@ -33,8 +33,8 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * V20261222_01이 이미 저장된 신청자격에서 공고문의 '혼인 중이 아닐 것'(미혼) 조건만 한부모도 받게 바꾸는지 본다. 원본 JSON과 경로 투영이 함께
- * 바뀌고, 바뀐 공개본의 공고만 다시 판정하며, 관리자가 직접 더한 조건과 나머지 내용은 그대로여야 한다.
+ * V20261222_01이 이미 저장된 신청자격에서 '혼인 중이 아닐 것'(미혼) 조건만 한부모도 받게 바꾸는지 본다. 공고문에서 추출한 조건과 관리자가 직접
+ * 더한 조건을 모두 바꾼다. 원본 JSON과 경로 투영이 함께 바뀌고, 바뀐 공개본의 공고만 다시 판정하며, 나머지 내용은 그대로여야 한다.
  */
 class UnmarriedRuleAcceptsSingleParentMigrationTest {
     private static final Instant SAVED_AT = Instant.parse("2026-12-20T00:00:00Z");
@@ -113,7 +113,7 @@ class UnmarriedRuleAcceptsSingleParentMigrationTest {
                         check("youth-4", any(UNMARRIED, STUDENT)),
                         check("youth-5", NOT_MARRIED),
                         conditional("youth-6", age(BIRTH_DATE, 19, 39)),
-                        check("manual-youth-1", UNMARRIED)));
+                        named("manual-youth-1", "가족 형태 미혼", UNMARRIED)));
     }
 
     private static EligibilityContent after() {
@@ -128,12 +128,13 @@ class UnmarriedRuleAcceptsSingleParentMigrationTest {
                 check("youth-5", NOT_MARRIED),
                 // 적용 조건을 넓히면 한부모에게 조건이 더 붙어 오히려 좁아지므로 그대로 둔다.
                 conditional("youth-6", age(BIRTH_DATE, 19, 39)),
-                check("manual-youth-1", UNMARRIED));
+                // 관리자가 직접 더한 조건의 이름은 조건 문장이므로 함께 바꾼다.
+                named("manual-youth-1", "가족 형태 미혼 또는 한부모", NOT_MARRIED));
     }
 
     private static EligibilityContent unaffected() {
         return content(List.of(), List.of(check("youth-1", NOT_MARRIED), check("youth-2", COUPLE),
-                conditional("youth-3", STUDENT), check("manual-youth-1", UNMARRIED)));
+                conditional("youth-3", STUDENT), named("manual-youth-1", "가족 형태 부부·예비부부", COUPLE)));
     }
 
     /** 신혼부부 경로는 조건이 없고(빈 목록 유지), 청년 경로와 공통 조건만 바꿔 넣는다. */
@@ -147,7 +148,11 @@ class UnmarriedRuleAcceptsSingleParentMigrationTest {
     }
 
     private static ProfileCheck check(String id, ProfileRule rule) {
-        return new ProfileCheck(id, "공고 원문 " + id, rule, null, null, List.of("source"));
+        return named(id, "공고 원문 " + id, rule);
+    }
+
+    private static ProfileCheck named(String id, String label, ProfileRule rule) {
+        return new ProfileCheck(id, label, rule, null, null, List.of("source"));
     }
 
     private static ProfileCheck conditional(String id, ProfileRule rule) {

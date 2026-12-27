@@ -300,7 +300,7 @@ export function ruleText(rule: Rule): string {
       if (rule.field === 'CURRENT_REGION_RESIDENCE_MONTHS') return `현재 지역 ${rule.minimum}개월 이상 거주`
       return COUNT_FIELDS.has(rule.field ?? '') ? `${field} ${people(rule)}` : `${field} ${rule.minimum}~${rule.maximum}`
     case 'ALL': return childTier(rule) ?? rule.children.map(grouped).join(' 그리고 ')
-    case 'ANY': return rule.children.map(grouped).join(' 또는 ')
+    case 'ANY': return familyNames(rule) ?? rule.children.map(grouped).join(' 또는 ')
     default: return field || rule.operator
   }
 }
@@ -316,6 +316,12 @@ function childTier(rule: Rule): string | null {
   const rest = rule.children.filter(child => child !== youngest && child !== count)
   if (rest.length === 0) return null
   return `막내 만 ${youngest.maximum}세 이하 자녀(태아 포함) ${people(count)}이면 ${rest.map(grouped).join(' 그리고 ')}`
+}
+
+/** 가족 형태만 묶인 조건은 항목 이름을 한 번만 적어 '가족 형태 미혼 또는 한부모'로 읽는다. */
+function familyNames(rule: Rule): string | null {
+  if (!rule.children.every(child => child.operator === 'EQUALS' && child.field === 'FAMILY_TYPE')) return null
+  return `가족 형태 ${rule.children.map(child => FAMILY[child.expected ?? ''] ?? child.expected).join(' 또는 ')}`
 }
 
 /** 묶음 안의 묶음은 괄호로 감싸 '그리고'·'또는'이 어디까지인지 보이게 한다. */

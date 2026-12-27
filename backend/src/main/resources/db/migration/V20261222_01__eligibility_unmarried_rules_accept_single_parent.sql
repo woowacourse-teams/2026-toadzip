@@ -1,7 +1,8 @@
 -- 공고문의 '혼인 중이 아닐 것'은 '가족 형태 = 미혼'으로 저장되어, 이혼·사별 뒤 자녀를 혼자 키우는 회원(입력은 '한부모')이 '맞지 않음'으로
 -- 판정됐다. PDF 추출 변환(ExtractedEligibility.FamilyTypes)은 이제 '미혼 또는 한부모'로 저장하므로, 이미 저장된 공개본과 초안도 같은 뜻으로 바꾼다.
--- 바꾸는 것: 공통 조건과 신청 경로 조건의 판정식(rule)에 있는 '미혼' 비교. 한부모를 이미 함께 받는 묶음은 그대로다.
--- 두는 것: 관리자가 직접 더한 조건(ID가 'manual-'로 시작)과 적용 조건(appliesWhen). 적용 조건을 넓히면 한부모에게 조건이 더 붙어 좁아진다.
+-- 바꾸는 것: 공통 조건과 신청 경로 조건의 판정식(rule)에 있는 '미혼' 비교. 관리자가 직접 더한 조건(ID가 'manual-'로 시작)도 같다. 이 조건의
+-- 이름(label)은 조건 문장이고 사용자 화면에 보이므로 함께 바꾼다. 추출한 조건의 이름은 공고 원문이라 둔다.
+-- 두는 것: 한부모를 이미 함께 받는 묶음과 적용 조건(appliesWhen). 적용 조건을 넓히면 한부모에게 조건이 더 붙어 좁아진다.
 -- 바뀐 행은 revision을 올려, 열어 둔 관리자 화면이 예전 조건으로 덮어쓰지 못하게 한다. updated_at은 관리자 화면이 '더 새로운 추출이 있는지'
 -- 비교하는 저장 시각이라 두고, 다시 공개한 것이 아니므로 version과 published_at도 둔다.
 -- 공개본이 바뀐 공고는 comparison_structure_changed 트리거가 회원 판정을 다시 계산하게 한다.
@@ -38,8 +39,9 @@ END $$;
 
 CREATE FUNCTION pg_temp.accept_single_parent_in_checks(checks JSONB) RETURNS JSONB LANGUAGE sql IMMUTABLE AS $$
     SELECT COALESCE(jsonb_agg(
-        CASE WHEN entry->>'id' LIKE 'manual-%' THEN entry
-             ELSE jsonb_set(entry, '{rule}', pg_temp.accept_single_parent(entry->'rule')) END
+        jsonb_set(entry, '{rule}', pg_temp.accept_single_parent(entry->'rule'))
+            || CASE WHEN entry->>'id' LIKE 'manual-%' AND entry->>'label' = '가족 형태 미혼'
+                    THEN '{"label": "가족 형태 미혼 또는 한부모"}' ELSE '{}' END::JSONB
         ORDER BY nth), '[]')
     FROM jsonb_array_elements(checks) WITH ORDINALITY AS item(entry, nth)
 $$;
