@@ -55,6 +55,16 @@
   white-space: nowrap;
 }
 
-.callout:hover .action {
+/* 옆에 같은 상자가 열려 있을 때. 자리와 크기는 그대로 두고 색만 뺀다. */
+.callout[data-quiet] {
+  border-color: var(--ds-color-divider);
+  background: var(--ds-color-surface);
+}
+
+.callout[data-quiet] .symbol {
+  background: var(--ds-color-surface-subtle);
+}
+
+.callout:not([data-quiet]):hover .action {
   background: var(--ds-color-brand-hover);
 }

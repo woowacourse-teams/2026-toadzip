@@ -12,6 +12,13 @@ export function formatWon(won: number): string {
   return parts.join(' ') + (rest ? '원' : ' 원')
 }
 
+/** 26개월은 "2년 2개월" */
+export function formatMonths(total: number): string {
+  const years = Math.floor(total / 12)
+  const months = total % 12
+  return [years && `${years}년`, (months || !years) && `${months}개월`].filter(Boolean).join(' ')
+}
+
 export function formatDots(iso: string): string {
   return iso.replaceAll('-', '.')
 }

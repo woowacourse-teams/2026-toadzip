@@ -169,12 +169,12 @@ export function MyPageView({ onOpenComplex, onOpenAnnouncement, onBrowseAnnounce
         {logoutError && <p className={styles.error} role="alert">{logoutError}</p>}
         <UrgentCard onOpenAnnouncement={onOpenAnnouncement} onBrowseAnnouncements={onBrowseAnnouncements} />
         <nav className={styles.menu} aria-label="내 관심 주택">
+          {conditions.mode !== 'disabled' && <HubRow to={{ section: 'conditions', kind: null }} current={sub.section === 'conditions'} label="내 조건 관리"
+            detail={conditionsSummary(conditions)} />}
           <HubRow to={{ section: 'bookmarks', kind: savedKind }} current={sub.section === 'bookmarks'} label="북마크 관리"
             detail={saved ? breakdown(saved, ['COMPLEX', 'ANNOUNCEMENT']) : '불러오는 중'} />
           <HubRow to={{ section: 'notifications', kind: alarmKind }} current={sub.section === 'notifications'} label="알림 관리"
             detail={alarms ? breakdown(alarms, ['COMPLEX', 'ANNOUNCEMENT', 'REGION']) : '불러오는 중'} />
-          {conditions.mode !== 'disabled' && <HubRow to={{ section: 'conditions', kind: null }} current={sub.section === 'conditions'} label="내 조건 관리"
-            detail={conditionsSummary(conditions)} />}
         </nav>
         <nav className={styles.service} aria-label="서비스">
           <FeedbackLink className={styles.row} state={returnState}><span className={styles.rowLabel}>의견 보내기</span><Chevron /></FeedbackLink>
@@ -215,7 +215,7 @@ function conditionsSummary(conditions: ReturnType<typeof useConditions>): string
   if (conditions.mode !== 'member') return conditions.mode === 'error' ? '불러오지 못했어요' : '불러오는 중'
   if (!conditions.hasProfile || !conditions.stored) return '입력하면 신청할 수 있는 공고를 찾아 드려요'
   const missing = missingFields(fromProfile(conditions.stored.profile))
-  if (missing.length === 0) return '모두 입력했어요'
+  if (missing.length === 0) return '기본 질문에 모두 답했어요'
   return missing.length === 1 ? `${FIELD_COPY[missing[0]].label}만 남았어요` : `${missing.length}개 항목이 비어 있어요`
 }
 

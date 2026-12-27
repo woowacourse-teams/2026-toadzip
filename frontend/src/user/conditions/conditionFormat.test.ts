@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAge, formatDigitsAsDate, formatDots, formatMonthDay, formatWon, withJosa } from './conditionFormat'
+import { formatAge, formatDigitsAsDate, formatDots, formatMonthDay, formatMonths, formatWon, withJosa } from './conditionFormat'
 
 describe('conditionFormat', () => {
   it('formats won in 억·만 units', () => {
@@ -7,6 +7,10 @@ describe('conditionFormat', () => {
     expect(formatWon(2_564_238)).toBe('256만 4,238원')
     expect(formatWon(38_030_000)).toBe('3,803만 원')
     expect(formatWon(0)).toBe('0원')
+  })
+
+  it('reads a number of months as years and months', () => {
+    expect([0, 5, 24, 26].map(formatMonths)).toEqual(['0개월', '5개월', '2년', '2년 2개월'])
   })
 
   it('formats dates with dots and digits while typing', () => {

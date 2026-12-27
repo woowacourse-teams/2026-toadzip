@@ -70,7 +70,7 @@ class ConfigurationPropertiesBindingTest {
             assertThat(announcement.autoRun().enabled()).isTrue();
             assertThat(announcement.pdfPublication().mode()).isEqualTo(PublicationMode.SHADOW);
             assertThat(announcement.pdfAutoExtraction().maxInFlight()).isEqualTo(2);
-            assertThat(context.getBean(NaverSearchProperties.class)).isEqualTo(new NaverSearchProperties("", "", "", ""));
+            assertThat(context.getBean(NaverSearchProperties.class)).isEqualTo(new NaverSearchProperties("", ""));
             assertThat(context.getBean(JusoProperties.class)).isEqualTo(new JusoProperties("", ""));
             assertThat(context.getBean(SocialOAuthProperties.class)).isEqualTo(new SocialOAuthProperties(
                     new SocialOAuthProperties.Client(null, null), new SocialOAuthProperties.Client(null, null), null,
@@ -85,7 +85,6 @@ class ConfigurationPropertiesBindingTest {
                 "ingest.board-announcement.refetch-after=3d",
                 "ingest.gh.lookback-days=10", "ingest.gh.request-interval=2s",
                 "ingest.sh.lookback-days=20", "ingest.sh.request-interval=3s",
-                "app.search.naver-client-id=search-id", "app.search.naver-client-secret=search-secret",
                 "app.search.naver-maps-api-key-id=maps-id", "app.search.naver-maps-api-key=maps-key",
                 "app.location.juso-search-api-key=juso-search", "app.location.juso-coordinate-api-key=juso-coordinate",
                 "app.user.oauth.google.client-id=google-id", "app.user.oauth.google.client-secret=google-secret",
@@ -99,7 +98,7 @@ class ConfigurationPropertiesBindingTest {
             assertThat(context.getBean(ShCollectionProperties.class))
                     .isEqualTo(new ShCollectionProperties(20, Duration.ofSeconds(3)));
             assertThat(context.getBean(NaverSearchProperties.class))
-                    .isEqualTo(new NaverSearchProperties("search-id", "search-secret", "maps-id", "maps-key"));
+                    .isEqualTo(new NaverSearchProperties("maps-id", "maps-key"));
             assertThat(context.getBean(JusoProperties.class)).isEqualTo(new JusoProperties("juso-search", "juso-coordinate"));
             SocialOAuthProperties oauth = context.getBean(SocialOAuthProperties.class);
             assertThat(oauth.google()).isEqualTo(new SocialOAuthProperties.Client("google-id", "google-secret"));

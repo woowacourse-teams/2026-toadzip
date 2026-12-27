@@ -80,16 +80,24 @@ it('맞지 않는 항목이 하나라도 있으면 선택지 결과가 확인 �
   expect(view.types[0].status).toBe('INELIGIBLE')
 })
 
-it('이번 공고에서 모집하지 않거나 모집 여부를 모르는 선택지는 신청 유형에서 뺀다', async () => {
+it('모집하지 않거나 모집 여부를 모르는 선택지는 신청 유형에서 빼고, 모르는 유형은 이름을 남긴다', async () => {
   const option = current.result.options[0]
   const data = { ...current, result: { ...current.result, options: [option,
     { ...option, optionId: 'unknown', recruitmentStatus: 'UNKNOWN', status: 'NOT_EVALUATED' },
+    { ...option, optionId: 'unknown-student', pathLabel: '대학생', recruitmentStatus: 'UNKNOWN', status: 'NOT_EVALUATED' },
     { ...option, optionId: 'closed', recruitmentStatus: 'NOT_RECRUITING', status: 'NOT_EVALUATED' },
     { ...option, optionId: 'cancelled', recruitmentStatus: 'CANCELLED', status: 'NOT_EVALUATED' },
     { ...option, optionId: 'upcoming', recruitmentStatus: 'UPCOMING' }] } }
   const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response(data))
   const view = await createEligibilityRepository(fetcher).loadComparison(ref)
   expect(view.types.map((type) => type.key)).toEqual(['ordinary', 'upcoming'])
+  // 다른 주택형에서 모집해 이미 비교한 유형은 다시 적지 않는다.
+  expect(view.unconfirmedTypes).toEqual(['대학생'])
+
+  // 목록 카드도 비교하지 않은 유형이 있는지 알아야 공고 전체가 맞지 않는다고 말하지 않는다.
+  const listed = (raw: object) => createEligibilityRepository(vi.fn<typeof fetch>().mockResolvedValue(response([{ ...raw, requestedAnnouncementId: 5 }]))).loadListResults([ref])
+  expect((await listed(data)).get('5')?.hasUnconfirmedTypes).toBe(true)
+  expect((await listed(current)).get('5')?.hasUnconfirmedTypes).toBe(false)
 })
 
 it('법정 필수 자격과 신청 제한 안내를 별도로 보존한다', async () => {

@@ -4,15 +4,42 @@ import styles from './ConditionModal.module.css'
 import { holdBack } from '../../design-system/dialogBack'
 import { closeDialog, showDialog } from '../../design-system/exitMotion'
 
+/**
+ * 휴대폰 자판은 창 위에 겹쳐 뜬다. 가려진 위아래를 창 안쪽 여백으로 비워, 답할 칸과 버튼이 보이는 자리에 남게 한다.
+ * 손가락으로 확대한 화면에서는 보이는 넓이가 자판과 상관없이 줄어드므로 그대로 둔다.
+ */
+function keepAboveKeyboard(dialog: HTMLDialogElement): () => void {
+  const viewport = window.visualViewport
+  if (!viewport) return () => {}
+  const fit = () => {
+    const zoomed = viewport.scale > 1
+    const top = zoomed ? 0 : viewport.offsetTop
+    const bottom = zoomed ? 0 : Math.max(0, dialog.clientHeight - top - viewport.height)
+    dialog.style.setProperty('--covered-top', `${top}px`)
+    dialog.style.setProperty('--covered-bottom', `${bottom}px`)
+  }
+  const resize = () => {
+    fit()
+    const focused = document.activeElement
+    if (focused instanceof HTMLInputElement && dialog.contains(focused)) focused.scrollIntoView({ block: 'nearest' })
+  }
+  viewport.addEventListener('resize', resize)
+  viewport.addEventListener('scroll', fit)
+  return () => {
+    viewport.removeEventListener('resize', resize)
+    viewport.removeEventListener('scroll', fit)
+  }
+}
+
 /** 화면 위에 뜨는 창. 열 때 제목으로 초점을 옮기고 닫으면 원래 자리로 돌려준다. */
 export function ConditionModal({ labelledBy, describedBy, variant, role, onCancel, stepsTaken = 0, onStepBack, children, focusRef }: {
   readonly labelledBy: string
   readonly describedBy?: string
-  /** full: 3단계 입력 · sheet: 부분 입력·유도 · confirm: 확인 */
+  /** full: 처음 입력·전체 수정 · sheet: 부분 입력·유도 · confirm: 확인 */
   readonly variant: 'full' | 'sheet' | 'confirm'
   readonly role?: 'dialog' | 'alertdialog'
   readonly onCancel: () => void
-  /** 창을 연 뒤 나아간 단계 수. 뒤로 가기는 이만큼 앞 단계로 가고 나서 창을 닫는다. */
+  /** 창을 연 뒤 나아간 질문 수. 뒤로 가기는 이만큼 앞 질문으로 가고 나서 창을 닫는다. */
   readonly stepsTaken?: number
   readonly onStepBack?: () => void
   readonly children: ReactNode
@@ -39,6 +66,7 @@ export function ConditionModal({ labelledBy, describedBy, variant, role, onCance
     // Android Chrome은 뒤로 가기를 창의 cancel로 바꿔 단계를 건너뛴다. 휴대폰에서는 방문 기록으로만 받는다.
     if (stepped && window.matchMedia?.('(pointer: coarse)').matches) dialogRef.current?.setAttribute('closedby', 'none')
   }, [stepped])
+  useEffect(() => (variant === 'full' && dialogRef.current ? keepAboveKeyboard(dialogRef.current) : undefined), [variant])
   useEffect(() => { if (dialogRef.current) holdBack(dialogRef.current, () => backRef.current(), 1 + stepsTaken) }, [stepsTaken])
   return createPortal(
     <dialog ref={dialogRef} role={role} aria-labelledby={labelledBy} aria-describedby={describedBy} className={`${styles.dialog} ${styles[variant]} ph-no-capture`}

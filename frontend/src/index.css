@@ -670,6 +670,12 @@ a {
   display: flex;
   min-width: 0;
   min-height: 0;
+  /* 현재 위치·확대·축소 버튼 묶음의 자리와 크기는 여기서만 정한다. 단지 요약도 이 값으로 버튼을 피한다. */
+  --map-control-size: var(--ds-icon-control-lg);
+  --map-controls-right: var(--ds-space-4);
+  --map-controls-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+  --map-controls-width: var(--map-control-size);
+  --map-controls-height: calc(3 * var(--map-control-size) + 4px);
 }
 
 .housing-map-base {
@@ -684,19 +690,38 @@ a {
   content: "";
   position: absolute;
   z-index: 2;
-  right: var(--ds-space-4);
-  bottom: calc(48px + env(safe-area-inset-bottom, 0px));
-  width: var(--ds-icon-control-lg);
-  height: calc(3 * var(--ds-icon-control-lg) + 4px);
+  right: var(--map-controls-right);
+  bottom: var(--map-controls-bottom);
+  width: var(--map-controls-width);
+  height: var(--map-controls-height);
   border-radius: 12px;
   box-shadow: 0 2px 8px rgb(20 35 48 / 13%), 0 1px 3px rgb(20 35 48 / 8%);
   pointer-events: none;
 }
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
-  .housing-map-base:has([data-map-zoom-controls]):has([data-current-location-control])::after {
-    display: none;
+  .housing-map-workspace {
+    --map-control-size: var(--explorer-map-control-size);
+    --map-controls-right: var(--explorer-map-control-right);
+    /* 아래 카드(공고 안내, 앱 설치, 의견 요청) 바로 위. 무엇이 떠도 옮기지 않고, 더 큰 단지 요약과 목록 시트는 버튼 앞을 덮는다. */
+    --map-controls-bottom: calc(var(--explorer-bottom-card-gap) + 104px);
   }
+}
+/* 가로로 눕힌 휴대폰은 세로로 쌓을 자리가 없어 옆으로 늘어놓는다. 세로 화면은 주소창이 보여 낮아져도 같은 자리에 둔다. */
+@media (max-width: 767px) and (max-height: 480px),
+  (hover: none) and (pointer: coarse) and (max-height: 480px) {
+  .housing-map-workspace {
+    --map-controls-width: calc(3 * var(--map-control-size) + 4px);
+    --map-controls-height: var(--map-control-size);
+    /* 단지 요약이 버튼과 나란히 놓이는 화면이라, 요약보다 위에 두되 필터 줄은 넘지 않는다. */
+    --map-controls-bottom: min(max(38dvh + 8px, 330px), 100dvh - var(--explorer-footer-height) - var(--explorer-search-bottom, 68px) - 56px - var(--map-controls-height));
+  }
+}
+
+/* 단지 요약은 이름 길이에 따라 높이가 달라, 덮인 버튼의 윗부분만 요약 위로 나오지 않게 함께 가린다. */
+@media (max-width: 767px) and (min-height: 481px) {
+  .housing-explorer:has([data-complex-summary]) :is([data-map-zoom-controls], [data-current-location-control]:not(:has([data-location-status]:not([hidden])))),
+  .housing-explorer:has([data-complex-summary]) .housing-map-base::after { visibility: hidden; }
 }
 
 .housing-map-filter[hidden], .housing-map-feedback[hidden] { display: none; }
@@ -958,6 +983,7 @@ body > dialog[data-continued]:modal::backdrop {
   --marker-header: #e6eaee;
   --marker-header-text: var(--ds-color-text);
   --marker-card-shift: 0px;
+  --marker-card-top: 0px;
   --marker-easing: cubic-bezier(0.2, 0.8, 0.2, 1);
   position: relative;
   display: block;
@@ -1067,7 +1093,7 @@ body > dialog[data-continued]:modal::backdrop {
 /* 펼친 카드는 꼬리 끝에서 커지며 나타나고, 원래 상자는 그 밑에서 사라진다. */
 .housing-map-marker__card {
   position: absolute;
-  bottom: 6px;
+  top: var(--marker-card-top);
   left: 50%;
   z-index: 1;
   width: 232px;
@@ -1087,8 +1113,6 @@ body > dialog[data-continued]:modal::backdrop {
 }
 
 .housing-map-marker[data-card-side='below'] .housing-map-marker__card {
-  top: calc(100% + 8px);
-  bottom: auto;
   transform-origin: calc(50% - var(--marker-card-shift)) -8px;
 }
 
@@ -1671,6 +1695,10 @@ button {
   .housing-navigation { top: 62px; }
   .housing-navigation .housing-results__tabs button { min-height: 52px; font-size: 10px; }
   .housing-search-overlay { left: 10px; width: calc(100% - 20px); }
+  /* 아래 카드 위, 지도 버튼 묶음의 왼쪽에 둔다. 상자의 바깥 여백 12px을 빼 아래 카드와 왼쪽 끝을 맞춘다. */
+  /* 지역 경계가 있을 때만 나오는 링크라 고른 지역 막대(44px) 바로 위에 둔다. */
+  .housing-map-credits { right: var(--explorer-map-control-right); bottom: calc(var(--explorer-bottom-card-gap) + 52px); }
+  .housing-map-feedback { right: auto; bottom: 124px; left: calc(var(--explorer-nav-inset) - 12px); }
   .housing-search-overlay .integrated-search__input { height: 48px; padding-inline: 12px; }
   .housing-search-overlay .integrated-search__input input { font-size: var(--ds-text-body); }
   .app-shell .housing-map-filter { top: calc(var(--explorer-search-bottom, 60px) + 2px); left: 10px; right: 10px; }
@@ -1878,7 +1906,8 @@ button {
     --explorer-nav-inset: max(12px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
     --explorer-nav-item-width: calc((100vw - 2 * var(--explorer-nav-inset)) / 4);
     --explorer-map-control-right: max(12px, env(safe-area-inset-right, 0px));
-    --explorer-map-control-bottom: 12px;
+    /* 지도 아래 카드(공고 안내, 고른 지역, 앱 설치, 의견 요청, 단지 요약)가 함께 쓰는 자리. 지도 맨 아래 17px에 있는 네이버 로고를 가리지 않는다. */
+    --explorer-bottom-card-gap: 20px;
     --explorer-map-control-size: 48px;
     --explorer-map-control-gap: 8px;
     grid-template-columns: minmax(0, 1fr);
@@ -2089,6 +2118,11 @@ button {
     --explorer-nav-bottom: max(4px, env(safe-area-inset-bottom, 0px));
     --explorer-footer-height: calc(52px + var(--explorer-nav-bottom));
   }
+  /* 필터 줄과 아래 카드 사이에 들어가게 한 줄로 낮춘다. */
+  .housing-map-feedback { bottom: 118px; max-width: 420px; }
+  .housing-map-feedback > [role="alert"] { flex-direction: row; gap: 16px; margin: 0 12px; padding: 12px; text-align: left; }
+  .housing-map-feedback p { margin-top: 0; }
+  .housing-map-feedback button { flex-shrink: 0; }
   .service-rail-account,
   .housing-navigation { height: 48px; }
   .housing-navigation .housing-results__tabs button,

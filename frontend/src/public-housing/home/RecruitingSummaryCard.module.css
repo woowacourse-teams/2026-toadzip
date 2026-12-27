@@ -1,9 +1,9 @@
 .card {
   position: absolute;
   z-index: 110;
-  right: 12px;
-  bottom: calc(var(--explorer-map-control-bottom, 12px) + env(safe-area-inset-bottom, 0px));
-  left: 12px;
+  right: var(--explorer-nav-inset, 12px);
+  bottom: var(--explorer-bottom-card-gap, 20px);
+  left: var(--explorer-nav-inset, 12px);
   display: flex;
   box-sizing: border-box;
   min-height: 76px;
@@ -33,6 +33,11 @@
 .card:focus-visible {
   outline: 2px solid var(--ds-color-action);
   outline-offset: 2px;
+}
+
+/* 의견 안내(445)에 덮여 있어도 키보드로 들어오면 보여야 한다. */
+:global(.housing-explorer:not([data-focus-input="pointer"])) .card:focus-visible {
+  z-index: 446;
 }
 
 .card strong,

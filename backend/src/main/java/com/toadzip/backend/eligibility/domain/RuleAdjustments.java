@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  */
 final class RuleAdjustments {
     /** 공공임대 출산가구 가산의 출산자녀 기준일. 이날 이후 출산한 미성년자녀(태아 포함)를 출산자녀로 센다. */
-    private static final LocalDate CHILDBIRTH_SINCE = LocalDate.of(2023, 3, 28);
+    static final LocalDate CHILDBIRTH_SINCE = LocalDate.of(2023, 3, 28);
     // "맞벌이 부부 120퍼센트 이하", "맞벌이 2인 가구의 경우 130퍼센트 이하", "맞벌이 가구 20%p 가산".
     // 그룹 1은 가구원 수, 그룹 3이 있으면 기본 비율에 더하는 값이다.
     private static final Pattern DUAL_INCOME_PERCENT = Pattern.compile(
