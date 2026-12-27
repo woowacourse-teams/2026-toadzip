@@ -18,11 +18,17 @@ public record SearchSourceItem(
         String regionCode,
         boolean pastAnnouncement
 ) {
+    /** 가장 긴 지역 코드(10자리)보다 커서, 상위 지역 이름으로만 걸린 지역은 모두 뒤로 간다. */
+    private static final int INHERITED_NAME_PENALTY = 100;
+
     boolean matches(SearchMatch match) {
+        if (type == SearchType.REGION) {
+            return match.withOfficialProvinceNames().matches(title, subtitle, address);
+        }
         return match.matches(title, subtitle, address);
     }
 
-    /** 지역은 일치도로 가르지 않고 공식 지역 순서로만 둔다. */
+    /** 지역은 이 일치도로 가르지 않고 {@link #regionPrecedence}로 순서를 정한다. */
     int rank(SearchMatch match) {
         if (type == SearchType.REGION) {
             return 0;
@@ -39,6 +45,17 @@ public record SearchSourceItem(
             return 1;
         }
         return 0;
+    }
+
+    /** 자기 이름으로 걸린 지역을 앞에 두고, 그 안팎에서 시도, 시군구, 읍면동 순으로 둔다. 작을수록 앞이다. */
+    int regionPrecedence(SearchMatch match) {
+        if (type != SearchType.REGION) {
+            return 0;
+        }
+        if (RegionKeywordMatch.isNamedBy(match.withOfficialProvinceNames(), regionCode, title)) {
+            return regionCode.length();
+        }
+        return INHERITED_NAME_PENALTY + regionCode.length();
     }
 
     String regionOrder(UnaryOperator<String> regionOrderKey) {

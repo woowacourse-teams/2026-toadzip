@@ -1,0 +1,13 @@
+{
+  "acquiredAt": "2026-12-27",
+  "source": "https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?svcCde=NA&dsId=21",
+  "provider": "국토교통부/K-Geo플랫폼 (VWorld 법정구역정보)",
+  "license": "CC BY 2.0 KR",
+  "layer": "EMD",
+  "projection": "EPSG:5186",
+  "neighborhoods": 5067,
+  "centroidOutside": 40,
+  "sha256": {
+    "AL_D001_00_20261109.zip": "45a11f43b62782dd8fbe5d678c22a3aa058bac4325da1d96ceea377c79d7b1eb"
+  }
+}

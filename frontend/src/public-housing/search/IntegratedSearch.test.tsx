@@ -21,16 +21,17 @@ describe('IntegratedSearch', () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T03:00:00Z') }) })
   afterEach(() => { vi.useRealTimers() })
 
-  it('네이버 위치 응답을 해석해 최대 5개 지하철역을 표시하고 더보기 없이 지도 선택으로 전달한다', async () => {
+  it('지하철역은 더보기로 다음 페이지를 이어 붙이고 고른 역의 좌표를 지도 선택으로 전달한다', async () => {
     const onSelect = vi.fn()
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async (input) => {
       const url = new URL(String(input))
       if (url.pathname === '/api/v1/locations/search' && url.searchParams.get('type') === 'SUBWAY_STATION') {
+        const page = Number(url.searchParams.get('page'))
         return new Response(JSON.stringify({ data: {
-          items: Array.from({ length: 5 }, (_, index) => ({
-            type: 'SUBWAY_STATION', id: `naver-subway:${index}`, title: `서울역 ${index + 1}`,
-            subtitle: '지하철역 · 서울 중구', latitude: 37.5547, longitude: 126.9707,
-          })), page: 0, size: 5, hasNext: false, totalCount: 5,
+          items: Array.from({ length: page === 0 ? 5 : 2 }, (_, index) => ({
+            type: 'SUBWAY_STATION', id: `I1104-${page}-${index}`, title: `서울역 ${page * 5 + index + 1}`,
+            subtitle: '서울특별시 중구 · 1호선', latitude: 37.5547, longitude: 126.9707,
+          })), page, size: 5, hasNext: page === 0, totalCount: 7,
         } }))
       }
       return new Response(JSON.stringify({ data: {
@@ -45,6 +46,9 @@ describe('IntegratedSearch', () => {
     const subwayStations = await screen.findByRole('region', { name: '지하철역' })
     expect(await within(subwayStations).findByRole('button', { name: /서울역 5/ })).toBeEnabled()
     expect(within(subwayStations).getAllByRole('listitem')).toHaveLength(5)
+    fireEvent.click(within(subwayStations).getByRole('button', { name: /더보기/ }))
+    expect(await within(subwayStations).findByRole('button', { name: /서울역 7/ })).toBeEnabled()
+    expect(within(subwayStations).getAllByRole('listitem')).toHaveLength(7)
     expect(within(subwayStations).queryByRole('button', { name: /더보기/ })).not.toBeInTheDocument()
     fireEvent.click(within(subwayStations).getByRole('button', { name: /서울역 1/ }))
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({
@@ -71,11 +75,11 @@ describe('IntegratedSearch', () => {
   })
 
   it('지하철역의 이름과 주소를 표시하고 선택한 지하철역을 전달한다', async () => {
-    const station = { ...item('SUBWAY_STATION', '123', '서울역'), subtitle: '지하철역 · 서울 중구' }
+    const station = { ...item('SUBWAY_STATION', '123', '서울역'), subtitle: '서울특별시 중구 · 1호선, 4호선' }
     const onSelect = vi.fn()
     render(<IntegratedSearch repository={repositoryWith({ ...response([], [], []), subwayStations: [station] })} onSelect={onSelect} />)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '서울역' } })
-    fireEvent.click(await screen.findByRole('button', { name: /서울역.*지하철역.*서울 중구/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /서울역.*서울 중구 · 1호선, 4호선/ }))
 
     expect(onSelect).toHaveBeenCalledWith(station)
     expect(screen.getByRole('searchbox')).toHaveValue('')
@@ -384,20 +388,20 @@ describe('IntegratedSearch', () => {
     expect(repository.search).toHaveBeenCalledTimes(4)
   })
 
-  it('이름이 검색어로 시작하는 큰 지역을 먼저 두어 Enter로 바로 간다', async () => {
+  it('지역은 서버가 정한 순서 그대로 보이고 Enter로 맨 앞 지역에 간다', async () => {
     const regions = [
-      item('REGION', '3017011400', '대전광역시 서구 가수원동'), item('REGION', '41110', '경기도 수원시'),
-      item('REGION', '41111', '경기도 수원시 장안구'), item('REGION', '26', '수원광역시 전체'),
+      item('REGION', '41110', '경기도 수원시'), item('REGION', '41111', '경기도 수원시 장안구'),
+      item('REGION', '3017011400', '대전광역시 서구 가수원동'),
     ]
     const onSelect = vi.fn()
     render(<IntegratedSearch repository={repositoryWith(response([], [], regions))} onSelect={onSelect} />)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '수원' } })
     const list = await screen.findByRole('region', { name: '지역' })
     await waitFor(() => expect(within(list).getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
-      expect.stringContaining('수원광역시'), expect.stringMatching(/수원시$/), expect.stringContaining('가수원동'), expect.stringContaining('장안구'),
+      expect.stringMatching(/수원시$/), expect.stringContaining('장안구'), expect.stringContaining('가수원동'),
     ]))
     fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' })
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith(regions[3])
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(regions[0])
   })
 
   it('지역 선택은 검색 결과를 닫고 좌표 없는 지역도 선택할 수 있다', async () => {
@@ -672,6 +676,8 @@ describe('IntegratedSearch', () => {
 
     expect(await screen.findByRole('button', { name: /서울 단지/ })).toBeVisible()
     expect(screen.queryByText(/Harness API|\/api\/v1\/regions/)).not.toBeInTheDocument()
+    // 불러오지 못한 묶음은 찾은 결과 뒤에 둔다.
+    expect(screen.getAllByRole('heading', { level: 3 }).map(({ textContent }) => textContent)).toEqual(['단지', '지역'])
     fireEvent.click(screen.getByRole('button', { name: '지역 다시 시도' }))
     await waitFor(() => expect(repository.search).toHaveBeenCalledTimes(5))
     expect(repository.search).toHaveBeenLastCalledWith('서울', false, 0, expect.any(AbortSignal), 'REGION')

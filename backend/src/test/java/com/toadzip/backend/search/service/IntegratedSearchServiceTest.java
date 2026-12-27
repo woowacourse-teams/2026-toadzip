@@ -39,7 +39,7 @@ import org.junit.jupiter.api.Test;
 class IntegratedSearchServiceTest {
 
     @Test
-    void 지역_검색은_이름순이나_일치도순이_아닌_공식_지역순서로_페이지를_나눈다() {
+    void 지역_검색은_넓은_지역부터_공식_지역순서로_놓은_뒤_페이지를_나눈다() {
         when(regionRepository.findByKeyword(any())).thenReturn(List.of(
                 region("11680", "서울특별시 강남구"),
                 region("11110", "서울특별시 종로구"),
@@ -47,9 +47,9 @@ class IntegratedSearchServiceTest {
         ));
         var first = service.search(typedRequest("서울", SearchType.REGION, 0, 2));
         var second = service.search(typedRequest("서울", SearchType.REGION, 1, 2));
-        assertEquals(List.of("11110", "1111010100"), first.regions().stream()
+        assertEquals(List.of("11110", "11680"), first.regions().stream()
                 .map(item -> item.regionCode()).toList());
-        assertEquals(List.of("11680"), second.regions().stream().map(item -> item.regionCode()).toList());
+        assertEquals(List.of("1111010100"), second.regions().stream().map(item -> item.regionCode()).toList());
     }
 
     private InternalSearchRepository internalRepository;
@@ -291,9 +291,9 @@ class IntegratedSearchServiceTest {
                 new MapCoordinate(new BigDecimal("37.58690000"), new BigDecimal("126.97000000"))
         ));
 
-        IntegratedSearchResponse response = service.search(typedRequest("서울", SearchType.REGION, 0, 2));
+        IntegratedSearchResponse response = service.search(typedRequest("서울", SearchType.REGION, 0, 3));
 
-        assertEquals(List.of("11110", "1111010100"),
+        assertEquals(List.of("11110", "11680", "1111010100"),
                 response.regions().stream().map(item -> item.regionCode()).toList());
         assertEquals(new BigDecimal("37.58690000"), response.regions().getLast().latitude());
         assertEquals(new BigDecimal("126.97000000"), response.regions().getLast().longitude());
