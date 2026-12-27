@@ -130,11 +130,9 @@
 .guidance .note { color: var(--ds-color-label); font-size: var(--ds-text-caption); }
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
-  /* 안내는 버튼 옆에서 아래로 펼치고, 아래 카드가 쓰는 자리 위에서 멈춘다. */
+  /* 안내는 버튼 옆에서 위로 펼치고, 필터 줄 아래에서 멈춘다. */
   .status {
-    top: 0;
-    bottom: auto;
-    max-height: calc(var(--map-controls-bottom) + var(--map-controls-height) - 132px);
+    max-height: calc(100dvh - var(--explorer-footer-height) - var(--explorer-search-bottom, 68px) - 68px - var(--map-controls-bottom) - 2 * var(--map-control-size));
   }
 
   /* 읽고 닫는 동안 단지 요약(460)과 목록 시트보다 앞에 둔다. 지도를 덮은 화면(검색, 공고, 끝까지 편 목록, 거리뷰) 위로는 나오지 않는다. */
@@ -162,7 +160,12 @@
     border-radius: 11px 0 0 11px;
   }
 
-  .status { max-height: calc(var(--map-controls-bottom) + var(--map-controls-height) - 12px); }
+  /* 버튼이 필터 줄 바로 아래에 있어 아래로 펼친다. */
+  .status {
+    top: 0;
+    bottom: auto;
+    max-height: calc(var(--map-controls-bottom) + var(--map-controls-height) - 12px);
+  }
 }
 
 /* 좁고 낮은 화면은 늘어놓은 버튼 왼쪽에 자리가 없어 버튼 아래로 펼친다. */

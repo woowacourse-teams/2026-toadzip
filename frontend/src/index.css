@@ -703,9 +703,8 @@ a {
   .housing-map-workspace {
     --map-control-size: var(--explorer-map-control-size);
     --map-controls-right: var(--explorer-map-control-right);
-    /* 처음 높이(38dvh)의 목록 시트와 이름이 긴 단지 요약(310px)보다 위, 필터 줄보다 아래. 무엇이 떠도 옮기지 않는다.
-       화면이 낮아 둘 다 피할 수 없으면 필터 줄 바로 아래에 붙인다. */
-    --map-controls-bottom: min(max(38dvh + 8px, 330px), 100dvh - var(--explorer-footer-height) - var(--explorer-search-bottom, 68px) - 56px - var(--map-controls-height));
+    /* 아래 카드(공고 안내, 앱 설치, 의견 요청) 바로 위. 무엇이 떠도 옮기지 않고, 더 큰 단지 요약과 목록 시트는 버튼 앞을 덮는다. */
+    --map-controls-bottom: calc(var(--explorer-bottom-card-gap) + 104px);
   }
 }
 /* 낮은 화면(작은 휴대폰, 가로로 눕힌 휴대폰)은 세로로 쌓을 자리가 없어 옆으로 늘어놓는다. */
@@ -714,7 +713,15 @@ a {
   .housing-map-workspace {
     --map-controls-width: calc(3 * var(--map-control-size) + 4px);
     --map-controls-height: var(--map-control-size);
+    /* 단지 요약이 버튼과 나란히 놓이는 화면이라, 요약보다 위에 두되 필터 줄은 넘지 않는다. */
+    --map-controls-bottom: min(max(38dvh + 8px, 330px), 100dvh - var(--explorer-footer-height) - var(--explorer-search-bottom, 68px) - 56px - var(--map-controls-height));
   }
+}
+
+/* 단지 요약은 이름 길이에 따라 높이가 달라, 덮인 버튼의 윗부분만 요약 위로 나오지 않게 함께 가린다. */
+@media (max-width: 767px) and (min-height: 651px) {
+  .housing-explorer:has([data-complex-summary]) :is([data-map-zoom-controls], [data-current-location-control]:not(:has([data-location-status]:not([hidden])))),
+  .housing-explorer:has([data-complex-summary]) .housing-map-base::after { visibility: hidden; }
 }
 
 .housing-map-filter[hidden], .housing-map-feedback[hidden] { display: none; }
