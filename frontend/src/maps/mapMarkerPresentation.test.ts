@@ -98,6 +98,7 @@ describe('map marker presentation', () => {
     ['INTEGRATED_PUBLIC_RENTAL', '통합', '통합공공임대'],
     ['REDEVELOPMENT_RENTAL', '재개발', '재개발임대'],
     ['LONG_TERM_JEONSE', '전세', '장기전세'],
+    ['PURCHASED_RENTAL', '매입', '매입임대'],
     ['ETC', '기타', '기타 공공임대'],
     ['NEW_RENTAL_TYPE', '공고문 확인', 'NEW_RENTAL_TYPE'],
     ['__proto__', '공고문 확인', '__proto__'],

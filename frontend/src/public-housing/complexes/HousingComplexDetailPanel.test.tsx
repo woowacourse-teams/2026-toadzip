@@ -287,6 +287,20 @@ describe('HousingComplexDetailPanel', () => {
     expect(panel).toHaveTextContent('아직 알 수 있는 금액이 없어요.')
   })
 
+  it('매입임대 건물은 이번에 모집하는 집마다 금액을 보이고, 주택형의 예전 금액은 지난 금액으로 나눈다', () => {
+    const lease = (target: string, deposit: number, monthlyRent: number) => ({ supplyTargetId: target, target, deposit, monthlyRent,
+      maxConvertedDeposit: null, minConvertedMonthlyRent: null, noDepositMonthlyRent: null })
+    const home = (unitNumber: string, exclusiveArea: number, deposit: number) => ({ complexId: '17', buildingDong: '101', unitNumber, unitTypeName: null, exclusiveArea,
+      roomCount: null, floorLabel: null, elevatorInstalled: null, genderLimit: null, leases: [lease('1순위', deposit, 100_000), lease('2순위', deposit * 2, 150_000)] })
+    const past = { ...BASE_DETAIL.housingTypes[1], basicRentalCondition: BASIC }
+    const { panel } = renderPanel(detailWith({ rentalTypeLabel: '매입임대', housingTypes: [past], currentHomes: [{ announcementId: '201', homes: [home('201', 19.8, 1_000_000), home('302', 30, 2_000_000)] }] }))
+
+    const homes = within(within(panel).getByRole('table', { name: '집별 금액' })).getAllByRole('row').slice(1).map((row) => [...row.children].map((cell) => cell.textContent))
+    expect(homes).toEqual([['101동 201호19.8㎡ · 6.0평', '100만원', '100,000원'], ['101동 302호30㎡ · 9.1평', '200만원', '100,000원']])
+    expect(within(panel).getByRole('table', { name: '주택형별 금액' })).toHaveTextContent('지난 금액이번에 모집하는 집의 금액이 아니에요.')
+    expect(within(panel).getByRole('article', { name: '서울가람 행복주택 101동 302호' })).toHaveTextContent('2순위보증금 400만원월세 150,000원')
+  })
+
   it('장기전세는 월세 칸을 두지 않는다', () => {
     const { panel } = renderPanel(detailWith({ rentalTypeLabel: '장기전세' }))
     expect(within(panel).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['전용면적', '보증금'])

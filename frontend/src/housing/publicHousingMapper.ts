@@ -5,6 +5,7 @@ import type {
   AnnouncementListItem,
   AnnouncementPage,
   AnnouncementSchedule,
+  AnnouncementHome,
   AnnouncementSupplyComplex,
   AnnouncementSupplyRow,
   AnnouncementSupplyTarget,
@@ -20,6 +21,7 @@ import type {
   RawAnnouncementListItem,
   RawAnnouncementPage,
   RawAnnouncementSchedule,
+  RawAnnouncementHome,
   RawAnnouncementSupplyComplex,
   RawAnnouncementSupplyRow,
   RawAnnouncementSupplyTarget,
@@ -117,6 +119,8 @@ export function toComplexDetail(raw: RawComplexDetail): ComplexDetail {
     currentAnnouncements: raw.currentAnnouncements.map(
       toComplexCurrentAnnouncement,
     ),
+    ...(raw.currentHomes ? { currentHomes: raw.currentHomes.map(({ announcementId, homes }) =>
+      ({ announcementId: canonicalId(announcementId), homes: homes.map(toAnnouncementHome) })) } : {}),
     raw,
   }
 }
@@ -207,7 +211,9 @@ function toAnnouncementSupplyRow(
     supplyRowId: canonicalId(raw.supplyRowId),
     sourceComplexName: raw.sourceComplexName,
     sourceHousingTypeName: raw.sourceHousingTypeName,
-    complex: toNullableAnnouncementSupplyComplex(raw.complex),
+    complex: raw.complex === null ? null : toAnnouncementSupplyComplex(raw.complex),
+    ...(raw.complexes ? { complexes: raw.complexes.map(toAnnouncementSupplyComplex) } : {}),
+    ...(raw.homes ? { homes: raw.homes.map(toAnnouncementHome) } : {}),
     housingType: toNullableAnnouncementHousingType(raw.housingType),
     occupancyExpectedYearMonth: raw.occupancyExpectedYearMonth,
     supplyType: raw.supplyType,
@@ -216,13 +222,15 @@ function toAnnouncementSupplyRow(
   }
 }
 
-function toNullableAnnouncementSupplyComplex(
-  raw: RawAnnouncementSupplyComplex | null,
-): AnnouncementSupplyComplex | null {
-  if (raw === null) {
-    return null
+function toAnnouncementHome({ housingComplexId, leases, ...home }: RawAnnouncementHome): AnnouncementHome {
+  return {
+    ...home,
+    complexId: canonicalId(housingComplexId),
+    leases: leases.map((lease) => ({ ...lease, supplyTargetId: canonicalId(lease.supplyTargetId) })),
   }
+}
 
+function toAnnouncementSupplyComplex(raw: RawAnnouncementSupplyComplex): AnnouncementSupplyComplex {
   return {
     complexId: canonicalId(raw.complexId),
     name: raw.name,

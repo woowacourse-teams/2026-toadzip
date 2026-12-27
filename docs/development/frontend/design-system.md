@@ -215,6 +215,7 @@ import { IconButton } from '../design-system/components/IconButton'
 - 접수 일정: 일정을 점과 선으로 이은 순서로 보인다. 지난 일정은 흐리게, 지금이거나 다음인 일정은 상태색 점과 굵은 글자로 구분한다. 공식 날짜·시각을 대상·순위로 묶어 날짜순으로 적는다. 시각이 없으면 날짜만 적고, 확정되지 않은 일정은 그렇다고 밝힌다. 단지명이 없는 일정을 전체 공통으로 추정하지 않고 `대상 단지는 공고문에서 확인` 아래에 둔다. 어느 단지를 모집하는지 모르는 공고는 나누지 않고 적는다.
 - 접수 시각: 공고문과 맞춰 보지 않은 공고(`supplyConfirmed`가 false)는 기관 목록의 시각을 믿지 않고 날짜만 적는다. 순위별 접수가 따로 있는 공고에서 이름 없는 접수는 모든 순위를 합친 기간이라고 밝히고 날짜만 적는다(`withCheckedTimes`).
 - 단지·주택형: 단지마다 카드를 두고 모집 수, 이름, 주소, 총 세대수를 먼저 적는다. 여러 단지를 묶어 뽑아 단지별 수를 모르면 모집 수 자리에 건물 아이콘을 둔다. 접힌 상태에서도 주택형별 면적·모집 수·보증금·월세 표를 보인다. 대상별 금액은 펼쳐서 본다. 신청 대상 칩을 고르면 모든 단지의 표가 그 대상의 금액으로 바뀐다. `신혼부부·한부모가족`처럼 묶어 뽑는 대상은 묶인 말 하나만 골라도 함께 보인다. 단지가 10곳을 넘으면 시·군·구로 묶어 한 지역만 골라 볼 수 있다. 지역을 고르지 않았으면 5곳만 먼저 보이고 `단지 N곳 모두 보기`로 펼쳐, 아래의 첨부파일이 멀어지지 않게 한다. 단지 상세에서 연 공고는 그 단지의 시·군·구를 고른 채로 연다. 고른 대상을 모집하는지 읽지 못한 단지는 접어 둔다. 한 대상이 소득 유무로 나뉘고 한쪽만 적힌 단지는 모집하지 않는다고 단정하지 않는다. 신청 대상을 고르면 그 대상의 신청 자격을 칩 바로 아래에 보인다. 주택형마다 자격이 다르면 보이지 않는다.
+- 매입임대의 건물·집: 집마다 면적과 금액이 다르므로 주택형 대신 집(`101동 201호`)을 한 줄로 적는다. 건물마다 카드를 두고 모집하는 집 수, 이름, 주소를 먼저 적으며, 집은 5채만 먼저 보이고 `집 N채 더 보기`로 펼친다. 여러 건물을 한 단위로 묶어 신청하면 단위 이름 아래에 건물을 모으고, 모집 수는 건물이나 집에 나눠 적지 않고 단위 제목에 `집 12채 · 예비입주자 24명`처럼 한 번만 적는다. 단위가 여럿이면 시·군·구 대신 `신청할 곳`으로 고른다. 대상별 금액과 보증금을 바꿨을 때의 월세는 펼쳐서 본다. 화면에서는 `단지`가 아니라 `건물`이라고 적는다.
 - 여러 문장이 한 덩어리로 온 신청 자격은 경우마다, 기준마다 나눠 적는다. 원문에 없는 순위·대상·자격은 채우지 않는다.
 
 단지 목록은 `모집 중인 단지`와 `지금은 모집하지 않는 단지`로 나눈다. 모집중만 볼 때는 나누지 않는다.
@@ -228,7 +229,7 @@ import { IconButton } from '../design-system/components/IconButton'
 | 단지 목록 | [HousingComplexCard](../../../frontend/src/public-housing/complexes/HousingComplexCard.tsx): 카드 전체가 단지 선택. 상태와 남은 날, 이름, 동네·유형, 보증금·월세, 접수 시기와 면적 순서 |
 | 공고 목록 | [HousingAnnouncementCard](../../../frontend/src/public-housing/announcements/HousingAnnouncementCard.tsx): 상태와 남은 날, 이름, 지역·임대유형, 접수기간, 모집 수와 조회수 순서. [묶음 제목](../../../frontend/src/public-housing/announcements/AnnouncementDateGroupList.tsx)은 날짜만 적는다 |
 | 접수 상태 표시 | [AnnouncementStatusBadge](../../../frontend/src/design-system/components/AnnouncementStatusBadge.tsx): label·tone·countdown을 전달. 상태 판단은 호출자에서 수행 |
-| 상세 머리·금액 표·닫기 | [DetailPanelHeader](../../../frontend/src/public-housing/detail/DetailPanelHeader.tsx), [HousingAmountTable](../../../frontend/src/public-housing/detail/HousingAmountTable.tsx), [DetailPrimitives](../../../frontend/src/public-housing/detail/DetailPrimitives.tsx): 단지·공고 상세가 함께 쓴다. 대상별 금액은 `TargetAmounts`로 이름·보증금·월세를 같은 세로줄에 두어 견준다. 표의 열 간격은 14px 이상이고, 표가 360px보다 좁으면 금액 글자를 줄여 카드 밖으로 나가지 않게 한다 |
+| 상세 머리·금액 표·닫기 | [DetailPanelHeader](../../../frontend/src/public-housing/detail/DetailPanelHeader.tsx), [HousingAmountTable](../../../frontend/src/public-housing/detail/HousingAmountTable.tsx), [DetailPrimitives](../../../frontend/src/public-housing/detail/DetailPrimitives.tsx): 단지·공고 상세가 함께 쓴다. 대상별 금액은 `TargetAmounts`로 이름·보증금·월세를 같은 세로줄에 두어 견준다. 매입임대의 집별 표는 [HomeAmounts](../../../frontend/src/public-housing/detail/HomeAmounts.tsx)를 쓴다. 표의 열 간격은 14px 이상이고, 표가 360px보다 좁으면 금액 글자를 줄여 카드 밖으로 나가지 않게 한다 |
 | 다른 화면·창으로 이어지는 한 줄 | [ActionRow](../../../frontend/src/design-system/components/ActionRow.tsx): 위아래 선과 오른쪽 화살표로 누를 수 있음을 알린다 |
 | 패널이 닫힐 때의 움직임 | [exitMotion](../../../frontend/src/design-system/exitMotion.ts): 패널은 바로 없애고 복제본만 140~240ms 동안 빠져나간다. 모바일 상세는 비치지 않고 화면 아래로 내려간다 |
 | 자료를 기다리는 동안 | [useDelayedIndicator](../../../frontend/src/public-housing/results/useDelayedIndicator.ts): 상세, 모바일 요약 카드, 공고 목록, 단지 목록은 300ms 안에 자료가 오면 앞 화면을 두었다가 한 번에 바꾼다. 단지 목록은 지역을 바꿀 때도 앞 지역의 이름과 단지를 함께 두었다가 바꾼다. 더 걸릴 때만 불러오는 중이라고 알린다. 앞 화면이 없는 첫 목록도 300ms 뒤에 안내를 보인다(`housing-results__state--waiting`). 검색은 검색어를 고치는 동안(한 글자만 남았거나 자음만 친 때 포함) 앞 결과를 두고, 묶음이 모두 오면 한 번에 바꾼다. 하나가 늦으면 1초 뒤에 온 것부터 보인다 |
@@ -249,6 +250,7 @@ import { IconButton } from '../design-system/components/IconButton'
 
 단지 상세의 주택형 표는 주택형마다 공고의 현재 공급 조건이 있으면 그 조건만, 없으면 기본 임대조건을 적는다.
 일부 주택형만 모집하면 나머지는 평소 기준이라고 밝힌다. 공고 조건의 누락 금액을 기본 조건으로 채우지 않는다. 표 아래에는 금액의 출처와 기준일을 한 줄로 둔다. 모집 중인 주택형은 이번 공고문 금액이라고 밝힌다.
+매입임대 건물은 주택형 표 위에 이번에 모집하는 집을 집별 표로 보이고, 그동안 주택형의 금액은 `지난 금액`으로 구분한다.
 단지 정보에서 모르는 값은 항목을 숨긴다. 주차 0대도 원천이 모를 때 주는 값이라 숨긴다.
 면적은 ㎡와 평을 함께 적으며 단위를 바꾸는 버튼은 두지 않는다. 주택형 이름은 면적만으로 가를 수 없을 때만 덧붙인다.
 

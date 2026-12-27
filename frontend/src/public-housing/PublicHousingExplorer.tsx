@@ -1973,7 +1973,8 @@ export function PublicHousingExplorer({
       // 단지가 많은 공고에서도 보던 단지를 다시 찾지 않게, 그 단지의 시·군·구를 고른 채로 연다.
       const address = complexDetail.detail?.address
       const district = districtOfAddress(address?.roadAddress ?? address?.regionName ?? null)
-      setAnnouncementPosition((current) => current?.announcementId === id ? current : { announcementId: id, target: null, district, scrollTop: 0 })
+      setAnnouncementPosition((current) => current?.announcementId === id ? current : { announcementId: id, target: null, district, scrollTop: 0,
+        ...(complexDetail.complexId ? { fromComplexId: complexDetail.complexId } : {}) })
       openAnnouncementDetail(id, 'detail')
     }}
     onRetry={() => { captureProductEvent('exploration_retry_clicked', { surface: 'detail' }); setDetailRetryRevision((current) => current + 1) }}

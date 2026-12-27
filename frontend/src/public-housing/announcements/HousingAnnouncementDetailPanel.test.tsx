@@ -10,6 +10,7 @@ import {
   type RenderOptions,
 } from '@testing-library/react'
 import type { ReactElement } from 'react'
+import type { AnnouncementHomeLease } from '../../housing/publicHousing'
 import { captureProductEvent } from '../../analytics/productAnalytics'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -719,6 +720,96 @@ describe('HousingAnnouncementDetailPanel', () => {
     renderDetail({ supplyRows: [supplyRow({ complex: null, sourceComplexName: '가나다' }), supplyRow({ complex: null, sourceComplexName: '라마바', supplyRowId: '402' })] }, { onOpenComplex: vi.fn() })
     expect(complexNames()).toEqual(['가나다', '라마바'])
     expect(screen.queryByRole('button', { name: /단지 상세 보기/ })).not.toBeInTheDocument()
+  })
+
+  describe('집마다 면적과 금액이 다른 매입임대', () => {
+    const building = (complexId: string, name: string, address: string) => ({ ...supplyRow().complex!, complexId, name, address, totalHouseholdCount: null })
+    const lease = (supplyTargetId: string, name: string | null, deposit: number | null, monthlyRent: number | null): AnnouncementHomeLease => ({
+      supplyTargetId, target: name, deposit, monthlyRent, maxConvertedDeposit: null, minConvertedMonthlyRent: null, noDepositMonthlyRent: null })
+    const home = (complexId: string, unitNumber: string, exclusiveArea: number, leases: ReturnType<typeof lease>[]) => ({
+      complexId, buildingDong: null, unitNumber, unitTypeName: null, exclusiveArea, roomCount: 2, floorLabel: '3층', elevatorInstalled: false, genderLimit: null, leases })
+    const waiting = { supplyHouseholdCount: null, waitlistCount: null, deposit: null, monthlyRent: null, sharedWaitlistCount: { count: 24, targets: ['1순위', '2순위'] } }
+    const unit = (id: string, name: string, complexes: ReturnType<typeof building>[], homes: ReturnType<typeof home>[]) => supplyRow({
+      supplyRowId: id, sourceComplexName: name, sourceHousingTypeName: '주택군', complex: complexes.length === 1 ? complexes[0] : null, complexes, housingType: null,
+      totalSupplyHouseholdCount: null, homes, targets: [target(`${id}1`, '1순위', waiting), target(`${id}2`, '2순위', waiting)] })
+    const both = (id: string, deposit: number, rent: number) => [lease(`${id}1`, '1순위', deposit, rent), lease(`${id}2`, '2순위', deposit * 2, rent + 50_000)]
+    const purchased = (changes: Partial<HousingAnnouncementDetailData> = {}) => detail({ rentalTypeLabel: '매입임대', supplyComplexCount: 3, supplyHouseholdCount: null, targets: ['1순위', '2순위'], supplyRows: [
+      unit('7', '전주시 덕진구', [building('31', '푸른빌', '전북특별자치도 전주시 덕진구 가로 1'), building('32', '하늘빌', '전북특별자치도 전주시 덕진구 가로 2')],
+        [home('31', '201', 29.5, both('7', 1_000_000, 200_000)), home('32', '302', 45.1, both('7', 3_000_000, 250_000)), home('31', '101', 19.8, both('7', 2_000_000, 150_000))]),
+      unit('8', '김제시', [building('33', '바다빌', '전북특별자치도 김제시 나로 3')], [home('33', '401', 33, both('8', 5_000_000, 90_000))]),
+    ], ...changes })
+    const homeRows = (card: HTMLElement) => within(within(card).getByRole('table', { name: /집별 금액/ })).getAllByRole('row').slice(1)
+      .map((row) => [...row.children].map((cell) => cell.textContent))
+    const buildings = () => screen.getAllByRole('list', { name: /모집 건물$/ }).flatMap((list) => [...list.children] as HTMLElement[])
+
+    it('신청할 곳마다 건물을 모으고, 건물 카드에서 집마다 면적과 가장 낮은 금액을 견준다', () => {
+      renderPurchased()
+
+      expect(screen.getByRole('heading', { name: '전주시 덕진구 집 3채 · 예비입주자 24명' })).toBeVisible()
+      expect(screen.getByRole('heading', { name: '김제시 집 1채 · 예비입주자 24명' })).toBeVisible()
+      const [first] = buildings()
+      expect(first).toHaveTextContent('2모집하는 집푸른빌')
+      expect(first).toHaveTextContent('엘리베이터 없음')
+      expect(homeRows(first)).toEqual([
+        ['201호29.5㎡ · 8.9평3층 · 방 2개', '100만원', '200,000원'],
+        ['101호19.8㎡ · 6.0평3층 · 방 2개', '200만원', '150,000원'],
+      ])
+      expect(fact('모집하는 집')).toBe('건물 3곳 · 집 4채')
+      expect([fact('보증금'), fact('월세')]).toEqual(['100만원부터', '90,000원부터'])
+    })
+
+    it('신청 대상을 고르면 모든 집의 금액이 그 대상의 금액으로 바뀐다', () => {
+      renderPurchased()
+      fireEvent.click(screen.getByRole('button', { name: '2순위' }))
+      expect(buildings().map((card) => homeRows(card).map(([, ...amount]) => amount))).toEqual([
+        [['200만원', '250,000원'], ['400만원', '200,000원']], [['600만원', '300,000원']], [['1,000만원', '140,000원']],
+      ])
+    })
+
+    it('신청할 곳을 고르면 그곳의 건물만 남기고 지도에도 그 건물만 알린다', () => {
+      const onDistrictChange = vi.fn()
+      renderPurchased({}, { onDistrictChange })
+      fireEvent.change(screen.getByRole('combobox', { name: '신청할 곳' }), { target: { value: '김제시' } })
+      expect(buildings().map((card) => card.querySelector('strong')!.textContent)).toEqual(['바다빌'])
+      expect(onDistrictChange).toHaveBeenCalledWith(['33'])
+    })
+
+    it('건물 상세에서 열면 그 건물을 모집하는 곳을 고른 채로 연다', () => {
+      renderPurchased({}, { initialPosition: { announcementId: '201', target: null, district: '김제시 없는구', fromComplexId: '33', scrollTop: 0 } })
+      expect(screen.getByRole('combobox', { name: '신청할 곳' })).toHaveValue('김제시')
+    })
+
+    it('집마다 따로 신청하는 공고는 건물만으로 나누고, 정해지지 않은 금액은 0원으로 적지 않는다', () => {
+      const place = building('41', '푸른빌', '강원특별자치도 강릉시 가로 1')
+      const single = (id: string, unitNumber: string, leases: ReturnType<typeof lease>[]) => supplyRow({ supplyRowId: id, sourceComplexName: '푸른빌', sourceHousingTypeName: `${unitNumber}호`,
+        complex: place, complexes: [place], housingType: null, totalSupplyHouseholdCount: null, homes: [home('41', unitNumber, 20, leases)],
+        targets: [target(id, '전체', { supplyHouseholdCount: null, deposit: null, monthlyRent: null })] })
+      renderPurchased({ supplyComplexCount: 1, supplyRows: [single('1', '201', [lease('1', null, 1_000_000, 100_000)]), single('2', '202', [])] })
+
+      expect(buildings()).toHaveLength(1)
+      expect(homeRows(buildings()[0]).map(([, ...amount]) => amount)).toEqual([['100만원', '100,000원'], ['공고문 확인', '공고문 확인']])
+      expect(screen.queryByRole('combobox', { name: '신청할 곳' })).not.toBeInTheDocument()
+    })
+
+    it('한 건물에 집이 많으면 몇 채만 먼저 보이고 눌러서 모두 본다', () => {
+      const place = building('51', '큰빌', '강원특별자치도 원주시 가로 1')
+      renderPurchased({ supplyRows: [unit('9', '원주시', [place], Array.from({ length: 9 }, (_, index) => home('51', `${index + 1}01`, 20, both('9', 1_000_000, 100_000))))] })
+      expect(homeRows(buildings()[0])).toHaveLength(6)
+      fireEvent.click(screen.getByRole('button', { name: '집 4채 더 보기' }))
+      expect(homeRows(buildings()[0])).toHaveLength(9)
+    })
+
+    it('보증금을 올리거나 없앨 수 있으면 그때의 월세를 펼친 내용에 적는다', () => {
+      const place = building('61', '전환빌', '강원특별자치도 원주시 가로 1')
+      const converted = { ...lease('91', '1순위', 1_000_000, 200_000), maxConvertedDeposit: 11_000_000, minConvertedMonthlyRent: 150_000, noDepositMonthlyRent: 204_000 }
+      renderPurchased({ supplyRows: [unit('9', '원주시', [place], [home('61', '101', 20, [converted])])] })
+      fireEvent.click(screen.getByRole('button', { name: '전환빌 보증금 전환 보기' }))
+      expect(screen.getByRole('article', { name: '전환빌 101호' })).toHaveTextContent('보증금을 1,100만원까지 올리면 월세 150,000원 · 보증금 없이는 월세 204,000원')
+    })
+
+    function renderPurchased(changes: Partial<HousingAnnouncementDetailData> = {}, props: Partial<Parameters<typeof HousingAnnouncementDetailPanel>[0]> = {}) {
+      return render(<HousingAnnouncementDetailPanel detail={purchased(changes)} onClose={vi.fn()} {...props} />)
+    }
   })
 
   it('장기전세는 월세 칸을 두지 않는다', () => {

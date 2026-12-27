@@ -48,7 +48,9 @@ export function areaRangeLabel(minimum: number | null, maximum: number | null) {
 
 /** 최근 본 단지 목록에 금액과 모집 기간을 보이려고 볼 때 함께 남기는 값 */
 export function recentSnapshot(detail: ComplexDetail): RecentComplexSnapshot {
-  const areas = detail.housingTypes.map(({ exclusiveArea }) => exclusiveArea).filter((area): area is number => area !== null)
+  // 집을 모집하는 동안에는 목록·지도처럼 그 집들의 면적만 보인다.
+  const homes = (detail.currentHomes ?? []).flatMap((current) => current.homes)
+  const areas = (homes.length > 0 ? homes : detail.housingTypes).map(({ exclusiveArea }) => exclusiveArea).filter((area): area is number => area !== null)
   const announcement = detail.currentAnnouncements.find(({ applicationStatus }) => applicationStatus === 'APPLYING')
     ?? detail.currentAnnouncements[0]
   return {
@@ -84,11 +86,13 @@ export function recentComplexCardData(recent: RecentComplex, now = new Date()): 
 }
 
 /** 모집하고 있지만 이번 공고의 금액은 아직 모르는 단지. 이때 보이는 금액은 예전에 모은 값이다. */
-export function showsPastAmounts({ currentAnnouncements, housingTypes }: {
+export function showsPastAmounts({ currentAnnouncements, housingTypes, currentHomes = [] }: {
   readonly currentAnnouncements: readonly RecruitingAnnouncement[]
   readonly housingTypes: readonly { readonly currentSupplyConditions: readonly unknown[] }[]
+  /** 집마다 금액이 다른 매입임대에서 지금 모집하는 집 */
+  readonly currentHomes?: readonly unknown[]
 }) {
-  return currentRecruitment(currentAnnouncements) !== null
+  return currentRecruitment(currentAnnouncements) !== null && currentHomes.length === 0
     && housingTypes.every(({ currentSupplyConditions }) => currentSupplyConditions.length === 0)
 }
 

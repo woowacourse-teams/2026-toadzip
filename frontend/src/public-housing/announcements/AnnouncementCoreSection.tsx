@@ -24,11 +24,12 @@ export function AnnouncementCoreSection({ detail: source, groups, eligibilityUnr
   const headline = applicationHeadline(detail)
   const { start, end } = applicationMoments(detail)
   const ranked = detail.schedules.some(({ type, name }) => type === 'APPLICATION' && name?.includes('순위'))
-  const amounts = amountFacts(detail)
+  const amounts = amountFacts(groups, detail.rentalTypeLabel)
+  const homeCount = groups.reduce((sum, { rows }) => sum + rows.filter(({ home }) => home).length, 0)
   const facts: readonly (readonly [string, string | null])[] = [
     ['접수 시작', start && unbrokenTime(start)],
     ['접수 마감', end && unbrokenTime(end)],
-    ['공급 단지', detail.supplyComplexCount > 0 ? `${detail.supplyComplexCount.toLocaleString('ko-KR')}곳` : null],
+    homeCount > 0 ? ['모집하는 집', `건물 ${detail.supplyComplexCount.toLocaleString('ko-KR')}곳 · 집 ${homeCount.toLocaleString('ko-KR')}채`] : ['공급 단지', detail.supplyComplexCount > 0 ? `${detail.supplyComplexCount.toLocaleString('ko-KR')}곳` : null],
     recruitmentFact(detail),
     ...amounts,
     ['지역', regionSummary(detail.regionNames)],
@@ -101,8 +102,8 @@ function recruitmentFact({ supplyHouseholdCount: total, supplyRows, waitlistOnly
 }
 
 /** 가장 낮은 보증금과 월세. 주택형·신청 대상에 따라 다르면 '부터'를 붙인다. */
-function amountFacts({ supplyRows, rentalTypeLabel }: HousingAnnouncementDetailData): readonly (readonly [string, string | null])[] {
-  const targets = supplyRows.flatMap((row) => row.targets)
+function amountFacts(groups: readonly HousingAnnouncementSupplyComplexGroup[], rentalTypeLabel: string): readonly (readonly [string, string | null])[] {
+  const targets = groups.flatMap(({ rows }) => rows.flatMap((row) => row.targets))
   const known = (values: readonly (number | null)[]) => values.filter((value): value is number => value !== null && Number.isFinite(value) && value >= 0)
   const from = (values: readonly number[], format: (value: number) => string) => values.length === 0 ? null
     : `${format(Math.min(...values))}${new Set(values).size > 1 ? '부터' : ''}`

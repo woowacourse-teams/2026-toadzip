@@ -6,6 +6,7 @@ import { useDetailScrollAnalytics } from '../detail/detailAnalytics'
 import { DetailCloseButton } from '../detail/DetailPrimitives'
 import { DetailPanelHeader } from '../detail/DetailPanelHeader'
 import { AmountCell } from '../detail/AmountCell'
+import { HomeAmountTable, HomeLeaseDisclosure } from '../detail/HomeAmounts'
 import { AmountDisclosure, HousingAreaLabel, TargetAmounts } from '../detail/HousingAmountTable'
 import { typeNameWithoutArea } from '../detail/housingTypeName.ts'
 import { ActionRow } from '../../design-system/components/ActionRow'
@@ -14,7 +15,7 @@ import { Button } from '../../design-system/components/Button'
 import { NotificationInterestButton } from '../../notifications/interest/NotificationInterest'
 import { StreetViewEntry } from '../../street-view/StreetViewEntry'
 import type { StreetViewController } from '../../street-view/useStreetView'
-import type { ComplexBasicRentalCondition } from '../../housing/publicHousing'
+import type { ComplexBasicRentalCondition, ComplexCurrentHomes } from '../../housing/publicHousing'
 import { readableAnnouncementTitle } from '../../housing/announcementTitle'
 import { formatHousingArea } from '../../housing/housingArea'
 import { agencyLabelBesideLogo } from '../../housing/agencyLabel'
@@ -22,6 +23,7 @@ import { hasMonthlyRent, rentalTypeDescription } from '../../housing/rentalTypeL
 import { formatHousingMoneyReadable } from '../../housing/housingMoney'
 import { toHttpUrl } from '../../housing/httpUrl.ts'
 import { MISSING_DATA_LABEL } from '../../housing/missingData'
+import { homeName } from '../../housing/recruitedHome'
 import { shortRegionName } from '../../housing/regionLabel'
 import { CorrectionBadge } from '../announcements/CorrectionBadge'
 import { applicationHeadline } from '../announcements/schedulePhrases'
@@ -84,6 +86,8 @@ export interface HousingComplexDetailData {
   readonly images: readonly string[]
   readonly housingTypes: readonly HousingComplexDetailHousingType[]
   readonly currentAnnouncements: readonly HousingComplexDetailAnnouncement[]
+  /** 공고마다 이 건물에서 모집하는 집. 집마다 금액이 다른 매입임대에만 있다. */
+  readonly currentHomes?: readonly ComplexCurrentHomes[]
 }
 
 export interface HousingComplexDetailPanelProps {
@@ -160,7 +164,9 @@ export function HousingComplexDetailPanel({
             <AnnouncementRow key={announcement.announcementId} announcement={announcement} onOpen={onOpenAnnouncement} />
           ))}
         </section>}
-        <HousingAmounts housingTypes={detail.housingTypes} rentalTypeLabel={detail.rentalTypeLabel} pastOnly={showsPastAmounts(detail)} />
+        <RecruitedHomes detail={detail} />
+        <HousingAmounts housingTypes={detail.housingTypes} rentalTypeLabel={detail.rentalTypeLabel} pastOnly={showsPastAmounts(detail)}
+          recruitsHomes={(detail.currentHomes ?? []).length > 0} />
         <ComplexFacts detail={detail} />
         {onShowMap && address && <ActionRow description={shortRegionName(address)} onClick={onShowMap}>지도에서 위치 보기</ActionRow>}
         <DetailFeedbackLink target={{ resource: 'COMPLEX', id: Number(detail.complexId), name: detail.name }} />
@@ -198,23 +204,49 @@ function AnnouncementRow({ announcement, onOpen }: {
   )
 }
 
+/** 이번 공고가 이 건물에서 모집하는 집. 공고가 여럿이면 공고마다 나눠 보인다. */
+function RecruitedHomes({ detail }: { detail: HousingComplexDetailData }) {
+  const current = detail.currentHomes ?? []
+  if (current.length === 0) return null
+  const typeDescription = rentalTypeDescription(detail.rentalTypeLabel)
+  const varies = current.some(({ homes }) => homes.some(({ leases }) =>
+    (['deposit', 'monthlyRent'] as const).some((field) => new Set(leases.map((lease) => lease[field])).size > 1)))
+  return <section className={tableStyles.section}>
+    <h3>모집하는 집</h3>
+    {typeDescription && <p className={tableStyles.note}>{typeDescription}</p>}
+    {current.map(({ announcementId, homes }) => {
+      const title = detail.currentAnnouncements.find((announcement) => announcement.announcementId === announcementId)?.title
+      const name = title ? readableAnnouncementTitle(title) : '모집 공고'
+      return <div key={announcementId}>
+        {current.length > 1 && <h4 className={styles.homesTitle}>{name}</h4>}
+        <HomeAmountTable caption={`${current.length > 1 ? `${name} ` : ''}집별 금액`}
+          homes={homes.map((home) => ({ key: homeName(home), home, amounts: home.leases }))} />
+        <HomeLeaseDisclosure buildingName={current.length > 1 ? name : detail.name} homes={homes} />
+      </div>
+    })}
+    {varies && <p className={tableStyles.note}>신청 대상별 금액 중 가장 낮은 금액이에요.</p>}
+  </section>
+}
+
 /** 지난 금액이 많으면 이만큼만 먼저 보인다. 이번 모집과 단지 정보가 멀어지지 않게 한다. */
 const PAST_ROWS = 5
 
-function HousingAmounts({ housingTypes, rentalTypeLabel, pastOnly }: {
+function HousingAmounts({ housingTypes, rentalTypeLabel, pastOnly, recruitsHomes }: {
   housingTypes: readonly HousingComplexDetailHousingType[]
   rentalTypeLabel: string | null
   /** 모집 중이지만 이번 공고의 금액이 하나도 없는지 */
   pastOnly: boolean
+  /** 이번에 모집하는 집을 위에 따로 보였는지. 여기 금액은 모두 지난 금액이다. */
+  recruitsHomes: boolean
 }) {
-  const typeDescription = rentalTypeDescription(rentalTypeLabel)
+  const typeDescription = recruitsHomes ? null : rentalTypeDescription(rentalTypeLabel)
   const known = housingTypes.some((type) => amountConditions(type).some(({ deposit, monthlyRent }) => deposit !== null || monthlyRent !== null))
   const showsRent = known && hasMonthlyRent(rentalTypeLabel)
   // 이번에 모집하는 주택형을 먼저 보이고, 이번 공고의 금액이 없는 주택형은 지난 금액으로 따로 묶는다.
   // 공고가 대표 면적만 적고 세부 타입은 추첨하기도 해서, 모집에서 빠졌다고 말할 수 없다.
   const recruiting = housingTypes.filter((type) => type.currentSupplyConditions.length > 0)
   const recruitingSome = recruiting.length > 0
-  const separatesPast = recruitingSome || (pastOnly && known)
+  const separatesPast = recruitingSome || ((pastOnly || recruitsHomes) && known)
   const others = separatesPast ? housingTypes.filter((type) => type.currentSupplyConditions.length === 0) : []
   const [showsAllPast, setShowsAllPast] = useState(false)
   const shownPast = showsAllPast || others.length <= PAST_ROWS + 1 ? others : others.slice(0, PAST_ROWS)
@@ -237,7 +269,7 @@ function HousingAmounts({ housingTypes, rentalTypeLabel, pastOnly }: {
         {others.length > 0 && <tbody className={styles.rows} data-past>
           <tr><th scope="rowgroup" colSpan={1 + Number(known) + Number(showsRent)} className={styles.past}>
             <strong>지난 금액</strong>
-            <span>{recruitingSome ? '이번 공고에 금액이 따로 없는 주택형이에요.' : '이번 공고 금액이 아니에요. 공고문에서 확인해 주세요.'}{sharesArea && ' 면적이 같은 집은 공고가 타입을 나눠 적지 않았을 수 있어요.'}</span>
+            <span>{recruitingSome ? '이번 공고에 금액이 따로 없는 주택형이에요.' : recruitsHomes ? '이번에 모집하는 집의 금액이 아니에요.' : '이번 공고 금액이 아니에요. 공고문에서 확인해 주세요.'}{sharesArea && ' 면적이 같은 집은 공고가 타입을 나눠 적지 않았을 수 있어요.'}</span>
           </th></tr>
           {shownPast.map((type) => <AmountRow key={type.housingTypeId} type={type} known={known} showsRent={showsRent} />)}
           {shownPast.length < others.length && <tr><td colSpan={1 + Number(known) + Number(showsRent)} className={tableStyles.moreCell}>

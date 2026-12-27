@@ -1,0 +1,51 @@
+import type { AnnouncementHome, AnnouncementHomeLease, AnnouncementSupplyComplex, AnnouncementSupplyTarget } from './publicHousing.ts'
+import { formatHousingMoneyReadable, formatHousingMoneyWon } from './housingMoney.ts'
+
+/** 집 이름. 동이 있는 건물만 동을 앞에 붙인다. */
+export function homeName({ buildingDong, unitNumber }: Pick<AnnouncementHome, 'buildingDong' | 'unitNumber'>) {
+  return buildingDong ? `${buildingDong}동 ${unitNumber}호` : `${unitNumber}호`
+}
+
+/** 집을 고를 때 견주는 층·방 수·성별 제한. 목록에 없는 값은 뺀다. */
+export function homeNote({ floorLabel, roomCount, genderLimit }: AnnouncementHome) {
+  return [floorLabel, roomCount && `방 ${roomCount}개`, genderLimit].filter(Boolean).join(' · ')
+}
+
+/** 보증금을 올리거나 없앴을 때의 금액. 목록에 없으면 null */
+export function conversionNote({ maxConvertedDeposit, minConvertedMonthlyRent, noDepositMonthlyRent }: AnnouncementHomeLease) {
+  const raised = maxConvertedDeposit !== null && minConvertedMonthlyRent !== null
+    && `보증금을 ${formatHousingMoneyReadable(maxConvertedDeposit)}까지 올리면 월세 ${formatHousingMoneyWon(minConvertedMonthlyRent)}`
+  const none = noDepositMonthlyRent !== null && `보증금 없이는 월세 ${formatHousingMoneyWon(noDepositMonthlyRent)}`
+  return [raised, none].filter(Boolean).join(' · ') || null
+}
+
+interface RowWithHomes {
+  readonly supplyRowId: string
+  readonly complex: AnnouncementSupplyComplex | null
+  readonly complexes?: readonly AnnouncementSupplyComplex[]
+  readonly homes?: readonly AnnouncementHome[]
+  readonly targets: readonly AnnouncementSupplyTarget[]
+}
+
+/**
+ * 집마다 면적과 금액이 다른 모집(매입임대)을 집 한 채가 한 줄인 공급 행으로 나눈다. 모집 수는 집마다 정해지지 않으므로 비운다.
+ * 집이 없는 행은 그대로 한 줄이다.
+ */
+export function rowsByHome<Row extends RowWithHomes>(row: Row): readonly (Row & { readonly home?: AnnouncementHome })[] {
+  if (!row.homes?.length) return [row]
+  const buildings = new Map((row.complexes ?? []).map((complex) => [complex.complexId, complex]))
+  return row.homes.map((home, index) => ({
+    ...row,
+    supplyRowId: `${row.supplyRowId}:${index}`,
+    complex: buildings.get(home.complexId) ?? null,
+    exclusiveArea: home.exclusiveArea,
+    displayHousingTypeName: homeName(home),
+    totalSupplyHouseholdCount: null,
+    targets: row.targets.map((target) => {
+      const lease = home.leases.find(({ supplyTargetId }) => supplyTargetId === target.supplyTargetId)
+      return { ...target, deposit: lease?.deposit ?? null, monthlyRent: lease?.monthlyRent ?? null,
+        supplyHouseholdCount: null, waitlistCount: null, sharedSupplyHouseholdCount: null, sharedWaitlistCount: null }
+    }),
+    home,
+  }))
+}

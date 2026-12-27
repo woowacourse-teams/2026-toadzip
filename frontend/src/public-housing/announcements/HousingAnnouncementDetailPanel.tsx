@@ -19,6 +19,7 @@ import { Button } from '../../design-system/components/Button.tsx'
 import type {
   AnnouncementApplicationSchedule,
   AnnouncementHousingType,
+  AnnouncementHome,
   AnnouncementSupplyComplex,
   AnnouncementSupplyTarget,
 } from '../../housing/publicHousing.ts'
@@ -56,6 +57,11 @@ export interface HousingAnnouncementDetailSchedule {
 }
 
 export interface HousingAnnouncementDetailSupplyRow {
+  readonly complexes?: readonly AnnouncementSupplyComplex[]
+  /** 이 행으로 모집하는 집. 집마다 면적과 금액이 다른 매입임대에만 있다. */
+  readonly homes?: readonly AnnouncementHome[]
+  /** 이 줄이 집 한 채일 때 그 집 */
+  readonly home?: AnnouncementHome
   readonly exclusiveArea?: number | null
   readonly supplyArea?: number | null
   readonly corrected?: boolean
@@ -109,6 +115,8 @@ export interface AnnouncementReadingPosition {
   readonly target: string | null
   /** 단지가 많은 공고에서 고른 시·군·구 */
   readonly district: string | null
+  /** 단지 상세에서 열었을 때 그 단지. 매입임대는 이 건물이 든 신청 단위를 고른 채로 연다. */
+  readonly fromComplexId?: string
   /** 지역을 고르지 않고 모든 단지를 펼쳤는지 */
   readonly showsAll?: boolean
   readonly scrollTop: number
@@ -141,7 +149,6 @@ export function HousingAnnouncementDetailPanel({
   onDistrictChange,
 }: HousingAnnouncementDetailPanelProps) {
   const [target, setTarget] = useState(initialPosition?.target ?? null)
-  const [district, setDistrict] = useState(initialPosition?.district ?? null)
   const [showsAll, setShowsAll] = useState(initialPosition?.showsAll ?? false)
   const initialPositionRef = useRef(initialPosition)
   const scrollAnalytics = useDetailScrollAnalytics('ANNOUNCEMENT', detail.announcementId)
@@ -150,6 +157,9 @@ export function HousingAnnouncementDetailPanel({
     () => groupAnnouncementSupplyRows(detail.supplyRows),
     [detail.supplyRows],
   )
+  const [district, setDistrict] = useState(() =>
+    groups.find(({ unit, complexId }) => unit !== undefined && complexId === initialPosition?.fromComplexId)?.unit?.name
+      ?? initialPosition?.district ?? null)
   const eligibilityUnread = isEligibilityUnread(groups)
   const [attachmentAnnouncementId, setAttachmentAnnouncementId] = useState<string | null>(null)
   const announcementFiles = detail.attachments.filter((attachment) =>
