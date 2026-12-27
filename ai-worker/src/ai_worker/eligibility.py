@@ -19,7 +19,7 @@
 
 import copy
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 
 from ai_worker import checks, no_house_relaxation, target_groups
@@ -108,6 +108,8 @@ _WAIVED = {"INCOME": "소득요건배제", "ASSETS": "자산요건배제"}
 UNRESOLVED = "UNRESOLVED"
 _MISSING_REQUIREMENT = "모델 응답에서 빠진 요건이 있습니다. 공고문에서 신청자격을 확인해 주세요."
 _PER_ROUTE_REQUIREMENT = "신청 대상마다 다른 요건이 있습니다. 공고문에서 신청자격을 확인해 주세요."
+# 영구임대·국민임대 순위 표의 목에서 나온 경로 이름의 목 기호('사. 65세 이상 직계존속 부양자')
+_ITEM_NAME = re.compile(r"^([가-하])\s*\.\s*")
 
 
 @dataclass(frozen=True)
@@ -119,11 +121,25 @@ class Extracted:
     conditions: list[dict] = field(default_factory=list)
     condition_evidence: list[dict] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    # data.targets의 순번 → 그 경로가 함께 속한 공급대상 이름들. 소득에 따라 임대조건이 갈리는 경로(가군 또는 나군)에만 있고,
+    # 없는 경로는 supplyTarget 하나에 속한다.
+    split_targets: dict[int, list[str]] = field(default_factory=dict)
 
 
-def normalize(reply: dict, posted_date: object, source_pages: list[int], page_texts: dict[int, str]) -> Extracted:
+@dataclass(frozen=True)
+class SupplyGroups:
+    """순위 표의 임대조건 칸이 적은, 한 목이 신청하는 공급표 신청자 묶음. 소득에 따라 갈리면 이름이 둘이다."""
+
+    names: list[str]
+    text: str
+    page: int
+
+
+def normalize(reply: dict, posted_date: object, source_pages: list[int], page_texts: dict[int, str],
+              supply_groups: dict[str, SupplyGroups] | None = None) -> Extracted:
     """reply는 신청자격 단계 응답(requirements, qualifications, routes, rankLimit, exclusions)이다.
-    posted_date는 모집공고일(YYYY-MM-DD), source_pages는 첨부 순서대로의 원본 쪽 번호, page_texts는 원본 쪽 번호 → 글(전체 쪽)이다."""
+    posted_date는 모집공고일(YYYY-MM-DD), source_pages는 첨부 순서대로의 원본 쪽 번호, page_texts는 원본 쪽 번호 → 글(전체 쪽)이다.
+    supply_groups는 순위 표의 목 글자 → 그 목의 신청자 묶음이다. 있으면 모델이 앞쪽 문장으로 고른 소속 대상보다 먼저 쓴다."""
     if not isinstance(reply.get("requirements"), list) or not isinstance(reply.get("routes"), list):
         return failed("AI 모델 응답의 신청자격 형식이 맞지 않습니다.")
     source = _Source(source_pages, page_texts, _posted_year(posted_date))
@@ -153,11 +169,20 @@ def normalize(reply: dict, posted_date: object, source_pages: list[int], page_te
             common["requirements"].append({"kind": UNRESOLVED, "asWritten": _PER_ROUTE_REQUIREMENT})
     # 경로 분류는 경로 이름이 먼저다(주거약자용 신혼부부의 소속 대상이 '신혼부부·한부모가족'이어도 주거약자다). 이름으로 정하지 못하면
     # 그 경로가 속한 공급대상 이름으로 정한다(1순위 → 가군). 서버는 이 분류로 경로를 공급대상에 잇는다.
+    grouped = [(supply_groups or {}).get(_item_letter(route.name)) for route in named]
+    named = [replace(route, supply_target=group.names[0]) if group else route for route, group in zip(named, grouped)]
     targets = [{"target": route.name, "supplyTarget": route.supply_target or route.name,
                 "groups": target_groups.groups(route.name) or target_groups.groups(route.supply_target),
                 **answer.group(f"eligibility.targets[{index}]", [name for name in route.requires if name not in shared],
                                route.qualifications, route.summary, evidence)}
                for index, route in enumerate(named)]
+    split_targets = {index: group.names for index, group in enumerate(grouped) if group and len(group.names) > 1}
+    for index in split_targets:
+        # 어느 군의 임대조건이 적용되는지는 신청자의 소득에 달려 있다. 판정하지 않고 원문 그대로 목록에 보인다.
+        requirements = targets[index]["requirements"]
+        evidence.append({"path": f"eligibility.targets[{index}].requirements[{len(requirements)}]",
+                         "page": grouped[index].page, "quote": grouped[index].text})
+        requirements.append({"kind": "OTHER", "asWritten": grouped[index].text})
     answer.warn_unused(written)
     exclusions = []
     for item in checks.objects(reply.get("exclusions")):
@@ -170,8 +195,8 @@ def normalize(reply: dict, posted_date: object, source_pages: list[int], page_te
             evidence.append({"path": f"eligibility.exclusions[{len(exclusions)}]", "page": page, "quote": body or title})
         exclusions.append({"title": title, "body": body})
     data = {"common": common, "targets": targets, "exclusions": exclusions}
-    conditions, condition_evidence = _conditions(data, evidence)
-    return Extracted(data, evidence, conditions, condition_evidence, list(dict.fromkeys(warnings)))
+    conditions, condition_evidence = _conditions(data, evidence, split_targets)
+    return Extracted(data, evidence, conditions, condition_evidence, list(dict.fromkeys(warnings)), split_targets)
 
 
 def failed(reason: str) -> Extracted:
@@ -805,11 +830,19 @@ def _posted_year(posted_date: object) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def _conditions(data: dict, evidence: list[dict]) -> tuple[list[dict], list[dict]]:
+def _item_letter(name: str) -> str | None:
+    """순위 표의 목에서 나온 경로 이름('사. 65세 이상 직계존속 부양자')의 목 글자."""
+    match = _ITEM_NAME.match(name)
+    return match[1] if match else None
+
+
+def _conditions(data: dict, evidence: list[dict], split_targets: dict[int, list[str]]) -> tuple[list[dict], list[dict]]:
     """요약을 applicationCondition 합치기 형식으로 바꾼다. 대상은 그 경로가 속한 공급대상(supplyTarget)이라
-    하위 경로(대학생 계층의 취업준비생)의 요약도 공급표 대상(대학생)에 붙는다. 요약의 근거는 그 묶음 첫 근거다."""
+    하위 경로(대학생 계층의 취업준비생)의 요약도 공급표 대상(대학생)에 붙는다. 소득에 따라 임대조건이 갈리는 경로는 속한 대상마다 붙는다.
+    요약의 근거는 그 묶음 첫 근거다. name은 요약을 다 싣지 못할 때 대신 쓰는 대상 이름이고, 임대조건 칸에서 군을 읽은 공고에만 둔다."""
     groups = [(None, "eligibility.common", data["common"])] + [
-        (target["supplyTarget"], f"eligibility.targets[{index}]", target) for index, target in enumerate(data["targets"])]
+        (name, f"eligibility.targets[{index}]", target) for index, target in enumerate(data["targets"])
+        for name in split_targets.get(index, [target["supplyTarget"]])]
     conditions, condition_evidence = [], []
     for target, path, group in groups:
         if not group["summary"]:
@@ -817,7 +850,10 @@ def _conditions(data: dict, evidence: list[dict]) -> tuple[list[dict], list[dict
         source = next((item for item in evidence if item["path"].startswith(path + ".")), None)
         if source:
             condition_evidence.append({**source, "path": f"applicationConditions[{len(conditions)}]"})
-        conditions.append({"target": target, "condition": group["summary"]})
+        condition = {"target": target, "condition": group["summary"]}
+        if split_targets and target is not None:
+            condition["name"] = _ITEM_NAME.sub("", group["target"])
+        conditions.append(condition)
     return conditions, condition_evidence
 
 

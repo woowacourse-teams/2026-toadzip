@@ -9,6 +9,7 @@
 |---|---|---|
 | 상세의 내 조건 수정·항목 입력, 마이페이지 `/mypage/conditions` | GET/PUT `/api/v2/me/eligibility-profile`, 입력 계약 3·expectedVersion·CSRF | 공통 사용자 정보. 해당 공고에 필요한 항목만 부분 입력 가능 |
 | 공고 상세 `/announcements/{id}` | GET `/api/v2/announcements/{id}/eligibility` | 공고 결과, 실제 모집 선택지, 경로, 공통·경로별 조건과 근거 |
+| 로그인하지 않은 공고 상세 | GET `/api/v2/announcements/{id}/eligibility-guide` | 공급대상별로 신청할 수 있는 사람과 조건을 풀어 쓴 안내. 판정 결과는 없음 |
 | 정보 저장 이후 | GET `/api/v2/eligibility/processing`와 상세 재조회 | 저장 완료와 현재 정보의 재판정 완료를 구분 |
 | 공고 목록·배너·지원 가능 스위치 | v1 공고 검색 후, GET `/api/v2/eligibility/announcements`로 불러온 공고의 최신 판정 조회 | **현재 불러온 목록 안에서만** 개인 판정 필터·건수 제공 |
 | 내 조건 관리의 새 지원 가능 안내 | GET `/api/v2/eligibility/discoveries` | 현재 정보로 새로 확인됐으며 아직 확인 처리하지 않은 공고와 선택지 |
@@ -17,6 +18,23 @@
 [eligibilityRepository](../../../frontend/src/user/conditions/eligibilityRepository.ts)는 API의 응답을
 화면 모델로 변환한다. 사용자 정보의 조건식 계산과 경로·공고 집계는 서버가 맡는다.
 입력 화면은 현재 계약의 항목·흐름을 명시적으로 구성하며, 카탈로그로 입력 UI를 자동 생성하지 않는다.
+
+## 로그인 없이 보는 신청자격 안내
+
+`eligibility-guide`는 관리자가 공개한 신청자격을 회원 정보 없이 읽기 쉬운 말로 풀어 쓴다. 판정과 같은 공개본과 같은
+소득 기준표를 쓰므로 안내의 금액과 판정 기준이 어긋나지 않는다.
+
+- `targets[]`: 공급대상(`supplyTargets`의 `label`·`applicationCondition`, 공급표 대상의 자연 키)과 그 대상에 신청할 수 있는
+  사람들(`applicants`). 사람들이 똑같은 대상은 한 항목에 모은다. `supplyTargets`가 비어 있으면 관리자가 대상을 정하지 않은
+  공개본이다. 여러 대상의 사람들이 섞여 있을 수 있으므로 어느 한 대상의 자격으로 보이지 않는다.
+- `applicants[]`: 하나에만 해당하면 된다. `names`는 부르는 이름, `who`는 모두 갖춰야 하는 조건, `limits`는 소득·총자산·자동차
+  상한, `others`는 판정하지 않는 확인 항목, `page`는 조건이 적힌 공고문 쪽이다. `unresolved`가 참이면
+  대상의 이름만 알고 누가 해당하는지는 정리하지 못했다는 뜻이므로, 누구나 신청할 수 있는 것처럼 보이지 않게 함께 알린다.
+- `limits[]`: 소득은 비율 대신 가구원 수별 금액으로 쓴다. 만원 미만은 올려서, 상한 언저리의 사람이 넘은 것으로 읽지 않게 한다.
+  비율, 큰 가구의 금액, 누구의 소득인지는 `details`에 둔다.
+- `unlinked[]`: 공고문에는 있지만 공급표의 어느 대상인지 확인하지 못한 사람들. 요건이나 자격이 하나도 적히지 않은 경로는
+  여기에도 없고 관리자 검토 안내에만 남는다. `others[]`: 공고 전체에 걸린 확인 항목.
+- 자격을 정리하지 않은 공고(NOT_STRUCTURED)와 취소 공고는 목록이 비어 있고, 공개하지 않은 공고는 404다.
 
 ## 결과와 입력 상태
 

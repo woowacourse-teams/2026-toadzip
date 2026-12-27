@@ -583,6 +583,40 @@ def test_eligibility_route_carries_the_keys_of_every_supply_target_with_the_same
     assert len(set(data["eligibility"]["targets"][0]["supplyTargetKeys"])) == 2
 
 
+def test_rent_group_column_of_the_rank_table_corrects_the_supply_target_the_model_chose(monkeypatch):
+    """모델이 앞쪽 문장만 보고 모두 가군으로 답해도, 순위 표의 임대조건 칸이 소득에 따라 나눈 목은 가군과 나군에 모두 이어진다."""
+    from test_rank_groups import GA, SPLIT, _page
+    from test_tables import SACHEON_RENT_CELLS, SACHEON_SUPPLY_CELLS
+    cells = {1: SACHEON_SUPPLY_CELLS, 2: SACHEON_RENT_CELLS}
+    monkeypatch.setattr(tables, "detected_tables", lambda page: (
+        [tables.DetectedTable(cells[page.number], tuple(page.rect))] if page.number in cells else [], False))
+    rank_page = _page([(140, "가. 생계급여수급자"), (175, "나. 국가유공자")], [(140, GA), (175, SPLIT)])
+    rank_page.insert_text((36, 60), "3. 신청자격", fontname="korea", fontsize=10)
+    document = pymupdf.open(stream=text_pdf(COVER, SUPPLY, RENT), filetype="pdf")
+    document.insert_pdf(rank_page.parent)
+    supply = {"data": {
+        "housingTypes": [{"key": "h1", "rowIds": ["P2:T1:R4"], "name": "26", "targets": ["t1", "t2"]}],
+        "targets": [{"key": "t1", "label": "가군"}, {"key": "t2", "label": "나군"}],
+        "quotas": [{"kind": "RESERVE", "count": 110, "members": [["h1"]], "rowIds": ["P2:T1:R4"]}],
+        "leaseTerms": [
+            {"members": [["h1", "t1"]], "rentalDeposit": 2520000, "monthlyRent": 50160, "rowIds": ["P3:T1:R4"]},
+            {"members": [["h1", "t2"]], "rentalDeposit": 7648000, "monthlyRent": 115940, "rowIds": ["P3:T1:R4"]}]}}
+    notice = {"data": {"announcement": {}, "receptionPlaces": [], "complexes": [], "schedules": [], "unresolvedFields": []},
+              "notApplicable": [], "evidence": []}
+    eligibility = {
+        "requirements": [{"id": "r1", "kind": "OTHER", "text": "생계급여수급자", "page": 1},
+                         {"id": "r2", "kind": "OTHER", "text": "국가유공자", "page": 1}],
+        "routes": [{"name": name, "supplyTarget": "가군", "requires": [requirement], "summary": name}
+                   for name, requirement in (("가. 생계급여수급자", "r1"), ("나. 국가유공자", "r2"))]}
+
+    result = AnnouncementPdfExtractor(StageReplyModel(supply, notice, eligibility)).extract(job(document.tobytes(), {}))
+
+    data = json.loads(result["json"])["data"]
+    labels = {item["key"]: item["label"] for item in data["supplySheet"]["targets"]}
+    assert [(item["target"], [labels[key] for key in item["supplyTargetKeys"]]) for item in data["eligibility"]["targets"]] == [
+        ("가. 생계급여수급자", ["가군"]), ("나. 국가유공자", ["가군", "나군"])]
+
+
 def test_supply_table_continued_without_header_and_a_tableless_next_page_reach_the_result():
     document = pymupdf.open()
     grid_page(document, [

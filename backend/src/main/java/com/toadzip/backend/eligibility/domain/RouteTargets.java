@@ -2,9 +2,11 @@ package com.toadzip.backend.eligibility.domain;
 
 import static com.toadzip.backend.eligibility.domain.AnnouncementLabels.compact;
 import static com.toadzip.backend.eligibility.domain.AnnouncementLabels.displayName;
+import static com.toadzip.backend.eligibility.domain.AnnouncementLabels.vulnerableHousing;
 
 import com.toadzip.backend.announcement.supply.domain.AnnouncementSupplyTarget;
 import com.toadzip.backend.announcement.supply.domain.SupplyTargetGroup;
+import com.toadzip.backend.eligibility.domain.AnnouncementLabels.VulnerableHousing;
 import com.toadzip.backend.eligibility.domain.EligibilityContent.SupplyTarget;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Group;
 import com.toadzip.backend.eligibility.domain.ExtractedEligibility.Route;
@@ -18,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * 신청자격 경로가 공고 공급표의 어느 공급대상을 가리키는지 판단한다. 워커가 이은 대상 키, 대상 이름, 공급대상 분류 순으로 맞추고,
@@ -124,6 +127,55 @@ final class RouteTargets {
             return sameTarget(targetNames(route), target.label());
         }
         return SupplyTargetGroup.linked(route.groups(), target.groups());
+    }
+
+    /**
+     * 경로의 사람들이 이 주택형에 신청할 수 있는지. 공고가 주거약자용을 공급대상 이름이 아니라 주택형 이름에만 적으면('55AS (주거약자)')
+     * 두 주택형의 대상이 같아 {@link #wants}로는 갈리지 않는다. 그런 공고에서 주거약자용 주택형은 주거약자용 경로만, 나머지 주택형은
+     * 나머지 경로만 신청한다. 이 경로의 사람들이 그 주택형에 신청할 다른 경로(신혼부부 ↔ 주거약자용 신혼부부)를 뽑지 못했으면 빼지 않는다.
+     * 빼면 신청할 수 있는 사람이 자기 경로를 찾지 못한다. 대상 이름이 이미 주거약자용을 나눴으면 그 이름을 따른다.
+     */
+    boolean accepts(Unit unit, Route route) {
+        VulnerableHousing housing = vulnerableHousing(unit.typeLabel());
+        if (housing == VulnerableHousing.UNKNOWN || vulnerable(route) == (housing == VulnerableHousing.ONLY)
+                || dividedByTarget(unit) || units.stream().noneMatch(other -> !dividedByTarget(other)
+                        && vulnerableHousing(other.typeLabel()) == VulnerableHousing.ONLY)) {
+            return true;
+        }
+        List<Route> counterparts = extractedRoutes.stream().filter(other -> vulnerable(other) != vulnerable(route))
+                .filter(other -> open(unit) || unit.targets().stream().anyMatch(target -> wants(other, target))).toList();
+        return !covered(route, counterparts);
+    }
+
+    private static boolean dividedByTarget(Unit unit) {
+        return unit.targets().stream().anyMatch(target -> target.groups().contains(SupplyTargetGroup.HOUSING_VULNERABLE));
+    }
+
+    /** 경로의 사람들이 모두 다른 경로(others)로 신청하는지. 분류가 주거약자뿐인 경로는 누구인지 나누지 않은 것이라 모두의 짝이다. */
+    private static boolean covered(Route route, List<Route> others) {
+        Set<SupplyTargetGroup> people = people(route);
+        if (others.stream().anyMatch(other -> vulnerable(other) && people(other).isEmpty())) {
+            return true;
+        }
+        if (people.isEmpty()) {
+            return vulnerable(route) && !others.isEmpty();
+        }
+        return others.stream().flatMap(other -> people(other).stream()).collect(Collectors.toSet()).containsAll(people);
+    }
+
+    /** 주거약자 구분을 뺀 경로의 분류. */
+    private static Set<SupplyTargetGroup> people(Route route) {
+        return route.groups().stream().filter(group -> group != SupplyTargetGroup.HOUSING_VULNERABLE)
+                .collect(Collectors.toSet());
+    }
+
+    private static boolean vulnerable(Route route) {
+        return route.groups().contains(SupplyTargetGroup.HOUSING_VULNERABLE);
+    }
+
+    /** '주거약자용 신혼부부'처럼 주거약자이면서 다른 분류에도 드는 사람만 신청하는 경로인지. */
+    static boolean vulnerableAmong(Route route) {
+        return vulnerable(route) && !people(route).isEmpty();
     }
 
     /** 키가 없는 경로의 이름이 이 공고 공급표의 어느 대상과 맞는지. */

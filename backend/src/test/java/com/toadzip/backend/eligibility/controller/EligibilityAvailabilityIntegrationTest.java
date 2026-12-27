@@ -76,6 +76,39 @@ class EligibilityAvailabilityIntegrationTest extends EligibilityIntegrationSuppo
     }
 
     @Test
+    void 신청자격_안내는_로그인하지_않아도_관리자가_공개한_내용만_보인다() throws Exception {
+        long notice = structuredNotice();
+        long draftOnly = announcement();
+        saveDraft(draftOnly, null, 0, EligibilityFixtures.d05());
+
+        guide(notice).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.announcementId").value(notice))
+                .andExpect(jsonPath("$.data.availability").value("AVAILABLE"))
+                .andExpect(jsonPath("$.data.targets[0].applicants").isNotEmpty());
+        guide(draftOnly).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.availability").value("NOT_STRUCTURED"))
+                .andExpect(jsonPath("$.data.targets").isEmpty())
+                .andExpect(jsonPath("$.data.unlinked").isEmpty())
+                .andExpect(jsonPath("$.data.others").isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "lifecycle_state = 'UNCONFIRMED'", "lifecycle_state = 'CONFIRMED_PENDING'", "admin_deleted = TRUE"
+    })
+    void 공개_전이거나_휴지통에_있는_공고의_신청자격_안내는_찾을_수_없다(String change) throws Exception {
+        long notice = structuredNotice();
+
+        jdbc.update("UPDATE announcements SET " + change + " WHERE id = ?", notice);
+
+        guide(notice).andExpect(status().isNotFound());
+    }
+
+    private ResultActions guide(long notice) throws Exception {
+        return mvc.perform(get("/api/v2/announcements/" + notice + "/eligibility-guide"));
+    }
+
+    @Test
     void 공개_전인_취소공고는_NOT_PUBLISHED가_먼저다() throws Exception {
         long notice = structuredNotice();
 
