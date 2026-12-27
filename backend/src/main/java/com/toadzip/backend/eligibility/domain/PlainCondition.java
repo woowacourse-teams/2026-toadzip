@@ -32,6 +32,7 @@ import java.util.stream.Stream;
 
 /**
  * 판정 조건을 신청할 사람이 바로 읽는 짧은 말로 바꾼다. 소득은 비율 대신 가구원 수별 금액으로 쓴다(1인 가구 월 458만원 이하).
+ * 공고 상세 화면(eligibilityGuide.ts)이 이 말의 모양으로 조건의 종류를 가린다. 말을 바꾸면 화면도 함께 본다.
  * 말로 바꾸지 못하는 조건은 공고문 문구를 그대로 쓴다.
  */
 final class PlainCondition {
