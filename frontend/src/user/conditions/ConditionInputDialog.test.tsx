@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { askedLabels } from './conditionInput'
 import { ConditionInputDialog, type ConditionInputDialogProps } from './ConditionInputDialog'
 import { LATER, emptyDraft, setAnswer, toProfile, type ConditionDraft } from './conditionDraft'
 import type { Fact, ProfileField } from './conditionsModel'
@@ -410,6 +411,19 @@ describe('ConditionInputDialog editing a saved profile', () => {
 
 describe('ConditionInputDialog partial mode', () => {
   const family: ConditionDraft = setAnswer({ ...filled, answers: { ...filled.answers, APPLICANT_ASSETS: LATER } }, 'REGISTERED_FAMILY_COUNT', 2)
+
+  it('자녀가 있는지 모르는 부부에게 막내 생년월일이 필요하면 자녀부터 묻는다', () => {
+    const answers = { ...filled.answers, BIRTH_DATE: '1955-05-20', FAMILY_TYPE: 'COUPLE_OR_ENGAGED', HAS_CHILDREN_OR_PREGNANCY: undefined, CHILDREN_COUNT_INCLUDING_FETUS: undefined, YOUNGEST_CHILD: undefined } as const
+    const couple: ConditionDraft = { ...filled, answers }
+    expect(askedLabels(['YOUNGEST_CHILD'], couple)).toEqual(['자녀 수'])
+    const handlers = renderDialog({ request: { mode: 'partial', fields: ['YOUNGEST_CHILD'], origin: 'detail' }, initialDraft: couple, member: true })
+    expect(screen.queryByText('막내의 생년월일을 알려 주세요')).not.toBeInTheDocument()
+    press('1명')
+    expect(screen.getByText('막내의 생년월일을 알려 주세요')).toBeInTheDocument()
+    press('없어요')
+    press('저장하고 다시 비교')
+    expect(toProfile(handlers.onSubmit.mock.calls[0][0]).facts.HAS_CHILDREN_OR_PREGNANCY).toEqual(known(false))
+  })
 
   it('asks only the requested item and requires a value', () => {
     const handlers = renderDialog({ request: { mode: 'partial', fields: ['APPLICANT_ASSETS'], origin: 'detail' }, initialDraft: family, member: true })
