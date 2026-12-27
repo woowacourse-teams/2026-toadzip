@@ -218,6 +218,15 @@ def test_conflicting_rent_rows_for_one_target_stay_unresolved():
     assert result.unresolved() == {"cells[0].rentalDeposit", "cells[0].monthlyRent"}
 
 
+def test_rent_rows_that_name_the_targets_of_every_supply_row_differently_are_left_to_the_model():
+    # 광주첨단 행복주택: 수량표는 여러 대상을 한 칸에 적고 임대조건표는 대상마다 줄을 나눴다. 코드로 읽으면 보증금·임대료가 모두 빈다.
+    quantities = table(2, [["첨단 H-2BL", "16", "대학생,청년", "30", "16.80", "10.88"]])
+    rents = table(3, [["첨단 H-2BL", "16", "대학생", None, "15,878", "86,000"], ["첨단 H-2BL", "16", "청년", None, "15,878", "86,000"]],
+                  header=RENT_HEADER)
+
+    assert left_to_the_model(quantities, rents)
+
+
 def test_tables_the_code_cannot_place_are_left_to_the_model():
     area_table = table(3, [["39", "44", "39.85", "15.5"]],
                        header=[["주택형", "건설호수", "주거전용", "주거공용"]])

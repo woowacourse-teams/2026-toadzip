@@ -884,6 +884,50 @@ def test_a_continued_supply_table_whose_common_area_looks_like_a_date_is_still_a
     assert [row.values.get("housingType") for table in selected.supply_tables for row in table.rows][-1] == "36A"
 
 
+_RENT_BY_RANK = [["임대조건", "1순위", "2·3순위"], ["임대보증금", "1,000,000", "2,000,000"]]
+
+
+@pytest.mark.parametrize(("criteria", "written"), [
+    ([["순위", "소득기준", "자산기준"], ["2순위", "100% 이하 4,576,036원", "총자산 34,500만원 이하"], ["3순위", "4,576,036원", "4,084,215원"]],
+     "총자산 34,500만원 이하"),
+    ([["평가항목", "평가요소", "배점"], ["소득수준", "2,669,354원, 3,519,762원, 4,084,215원", "3점"]], "2,669,354원"),
+    ([["가구\n원수", "50%", "100%"], ["1인", "2,669,354", "4,576,036"], ["2인", "3,519,762", "6,452,897"]], "6,452,897"),
+    ([["구분", "1인가구", "2인가구"], ["130%", "5,720,045원", "8,212,778원"], ["200%", "8,389,399원", "12,319,167원"]], "12,319,167원"),
+])
+def test_eligibility_criteria_after_a_supply_table_with_as_many_columns_reach_the_eligibility_stage(monkeypatch, criteria, written):
+    # 전북 청년 매입임대: 앞 쪽 임대조건 표와 칸 수가 같은 소득·자산 기준표를 그 이어짐으로 보고 신청자격 단계에서 뺐다.
+    # 총자산·자동차 상한이 경고 없이 사라졌다.
+    before = found_on_page(monkeypatch, _RENT_BY_RANK)
+    assert before.supply_tables
+
+    found = found_on_page(monkeypatch, criteria, page_number=2, previous=before.continuation)
+
+    assert written in "".join(table.text for table in found.notice_tables)
+
+
+def test_the_rest_of_criteria_on_the_next_page_reach_the_eligibility_stage(monkeypatch):
+    # 광주첨단 행복주택: 최종 소득·자산 기준표가 두 쪽에 걸친다. 다음 쪽에는 머리글이 없다.
+    head = ["구분", "가구원 수", "출생자녀 수", "최종 소득·자산기준", "총자산", "자동차"]
+    rows = [["세대원(본인)", size, "0인", "120%", "251,000,000원", "45,420,000원"] for size in ("1인", "2인", "3인")]
+    before = found_on_page(monkeypatch, [head, *rows])
+
+    found = found_on_page(monkeypatch, rows, page_number=2, previous=before.continuation)
+
+    assert "45,420,000원" in "".join(table.text for table in found.notice_tables)
+
+
+def test_a_continued_supply_table_whose_first_row_has_no_area_or_amount_is_still_only_a_supply_table(monkeypatch):
+    # GH 행복주택: 이어진 공급표의 첫 줄은 면적 칸이 위 칸과 병합돼 비어 있다.
+    head = ["주택형", "공급대상", "모집호수", "주거전용", "주거공용"]
+    before = found_on_page(monkeypatch, [head, ["26A", "청년", "39", "26.44", "15.24"]])
+
+    found = found_on_page(monkeypatch, [["26B", "고령자", "2", None, None], ["36A", "청년", "10", "36.59", "20.32"]],
+                          page_number=2, previous=before.continuation)
+
+    assert [row.values.get("housingType") for row in found.supply_tables[0].rows] == ["26B", "36A"]
+    assert found.notice_tables == []
+
+
 @pytest.mark.parametrize("counts", [("우선공급", "일반공급"), ("다자녀가구", "신혼부부")])
 def test_a_missed_table_that_splits_its_count_beside_the_constructed_households_is_a_supply_table(monkeypatch, counts):
     _only_first_table_found(monkeypatch)

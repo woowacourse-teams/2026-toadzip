@@ -2,6 +2,7 @@
 
 공급표 구조를 코드가 확신하면(supply_grouping) 숫자를 셀에서 직접 읽고 공급 단계 모델 호출을 생략한다(CodeSupply).
 정규식이 고른 수량 열의 뜻을 Jev가 확인하지 못하면 공급 단계를 모델에 맡긴다(ModelSupply).
+모집하는 집이 첨부 주택목록에만 있으면 읽을 공급표가 없어 빈 결과를 낸다(AttachmentSupply).
 어느 쪽이든 공급행은 공고문 PDF에서만 읽는다. 기관 공급 API 행은 쓰지 않는다.
 """
 
@@ -21,6 +22,8 @@ from ai_worker.supply_sheet import AMOUNT_FIELDS, SupplySheet
 log = logging.getLogger(__name__)
 # 처리 과정 안내다. 공개 판정(publication)은 이 경고를 결과의 결함으로 보지 않는다.
 AMBIGUOUS_TABLE_NOTE = "공급 표인지 판단이 불확실한 표를 공급·본문 단계 양쪽에 전달했습니다."
+# 공급행이 비어 있으므로 자동 공개를 보류한다.
+HOMES_IN_ATTACHMENT = checks.PdfDefect("모집하는 집과 금액이 첨부 주택목록에 있는 공고라 공급표를 비워 두었습니다.")
 # 공급 단계를 다시 부르려면 모델 마감까지 이만큼은 남아야 한다(주택형·소득 구간이 많은 공고의 공급 단계 한 번이 2분 안팎).
 RETRY_MIN_TIME = 150
 
@@ -43,7 +46,7 @@ class Supply:
     # 코드가 표를 읽으며 남긴 경고나 공급 단계에 보낸 입력에 대한 안내, 그다음 원문 대조 검산 경고
     warnings: list[str]
     usage: list[dict]
-    # 로그에 남기는 공급표 처리 방식(code·model)
+    # 로그에 남기는 공급표 처리 방식(code·model·attachment)
     kind: str
 
 
@@ -60,6 +63,21 @@ class CodeSupply:
     def read(self) -> Supply:
         tree, sheet, source_warnings = assemble(self._grouped.draft, self._selected)
         return Supply(tree, sheet, [*self._grouped.warnings, *source_warnings], [], "code")
+
+
+class AttachmentSupply:
+    """모집하는 집이 첨부 주택목록에만 있는 공고. 옮길 행이 없는데 공급 단계 모델을 부르면 다른 표의 값을 공급행으로 낼 수 있어
+    부르지 않는다."""
+
+    def __init__(self, selected: pages.PromptPages):
+        self._selected = selected
+
+    def wait(self) -> None:
+        """기다릴 모델 호출이 없다."""
+
+    def read(self) -> Supply:
+        tree, sheet, source_warnings = assemble(Draft([], []), self._selected)
+        return Supply(tree, sheet, [HOMES_IN_ATTACHMENT, *source_warnings], [], "attachment")
 
 
 class ModelSupply:
@@ -122,7 +140,7 @@ class ModelSupply:
 
 class SupplyPlan:
     """공급표를 읽을 곳을 정한다. 만들 때 외부 호출 없이 코드로 행을 묶어 두고(본문 단계 호출 전),
-    start에서 Jev로 수량 열의 뜻을 확인해 CodeSupply나 ModelSupply를 돌려준다.
+    start에서 Jev로 수량 열의 뜻을 확인해 CodeSupply나 ModelSupply를 돌려준다. 읽을 공급표가 없는 공고는 AttachmentSupply다.
     first_pages는 공고 앞 쪽 원문이다(예비자만 모집하는 공고인지 본다)."""
 
     def __init__(self, model: Model, column_judge: ColumnJudge | None, selected: pages.PromptPages,
@@ -134,9 +152,11 @@ class SupplyPlan:
         self._grouped = supply_grouping.group(
             selected.supply_tables, selected.supply_row_values, selected.tableless_supply_pages)
 
-    def start(self, cutoff: float, deadline: float, pool: Executor) -> CodeSupply | ModelSupply:
+    def start(self, cutoff: float, deadline: float, pool: Executor) -> CodeSupply | ModelSupply | AttachmentSupply:
         """본문 단계 호출을 보낸 뒤에 부른다. Jev 확인은 본문 단계 호출과 겹쳐 돈다.
         cutoff는 Jev에 물을 수 있는 마지막 시각, deadline은 모델 호출 마감이다."""
+        if self._selected.homes_in_attachment:
+            return AttachmentSupply(self._selected)
         if self._grouped and _counts_confirmed(self._column_judge, self._grouped, self._first_pages, cutoff):
             return CodeSupply(self._grouped, self._selected)
         return ModelSupply(self._model, self._selected, deadline, pool)

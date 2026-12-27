@@ -262,6 +262,8 @@ class PromptPages:
     type_areas: list[tables.TypeArea] = field(default_factory=list)
     # 공고문이 본문에 적은 총 공급호수(공급호수 : 총 12세대). 적지 않았거나 서로 다른 수가 있으면 None이다.
     declared_total: int | None = None
+    # 모집하는 집과 금액이 공고문이 아니라 첨부 주택목록에 있는 공고(LH 매입임대). 읽을 공급표가 없다.
+    homes_in_attachment: bool = False
     # 고른 쪽마다의 표 인식 결과. 신청자격 단계가 같은 쪽의 표를 다시 찾지 않게 넘긴다(표 찾기가 쪽마다 1초 안팎).
     page_tables: dict[int, tables.PageTables] = field(default_factory=dict)
 
@@ -279,19 +281,19 @@ def prompt_pages(document: pymupdf.Document, pages: list[int], deadline: float) 
     supply_row_target_values, supply_row_subtypes, supply_row_headings = {}, {}, {}
     notice_pages, supply_pages, fallback_pages, unstructured_supply_pages = [], [], [], []
     supply_tables, tableless_supply_pages = [], []
-    previous_supply: tables.SupplyContinuation | None = None
-    previous_end: tables.PageEnd | None = None
     ambiguous_table = False
-    page_tables = {}
+    page_tables = _page_tables(document, pages, deadline)
+    homes_in_attachment = _homes_in_attachment(document, page_tables)
+    if homes_in_attachment:
+        page_tables = {number: found.without_supply() for number, found in page_tables.items()}
     # 바로 앞까지 이어진 공급표 쪽들의 글과 그 마지막 쪽
     earlier_pages, earlier_page = "", None
 
-    for number in pages:
+    for number, found in page_tables.items():
         page = document[number - 1]
         if earlier_page != number - 1:
             earlier_pages = ""
         text = page_text.text(page, sort=False)
-        found = page_tables[number] = tables.page_tables(page, number, previous_supply, previous_end)
         if found.failed:
             fallback_pages.append(number)
             notice_body = text
@@ -338,12 +340,11 @@ def prompt_pages(document: pymupdf.Document, pages: list[int], deadline: float) 
             candidates.extend(found.complex_candidates)
             earlier_pages = (earlier_pages + page_text.text(page) + "\n")[-_EARLIER_PAGES_CHARS:]
             earlier_page = number
-        previous_supply, previous_end = found.continuation, found.end
         rental |= found.rental_keys
         check_deadline(deadline)
 
     fallback = bool(fallback_pages)
-    if not supply_row_ids:
+    if not supply_row_ids and not homes_in_attachment:
         # 표 셀 ID가 없으면 선별 쪽 원문도 보존한다. 공급표처럼 보이는 쪽은 호출자가 모델 실행 전에 실패시킨다.
         fallback = True
         fallback_pages = list(dict.fromkeys([*fallback_pages, *pages]))
@@ -377,9 +378,38 @@ def prompt_pages(document: pymupdf.Document, pages: list[int], deadline: float) 
         tableless_supply_pages=tableless_supply_pages,
         supply_row_headings=supply_row_headings,
         declared_total=_declared_total("\n".join(notice_parts)),
+        homes_in_attachment=homes_in_attachment,
         page_tables=page_tables,
         type_areas=[area for found in page_tables.values() for area in found.type_areas],
     )
+
+
+def _page_tables(document: pymupdf.Document, pages: list[int], deadline: float) -> dict[int, tables.PageTables]:
+    """고른 쪽마다의 표. 앞 쪽의 이어짐 상태를 넘기며 차례로 찾는다."""
+    found_tables: dict[int, tables.PageTables] = {}
+    previous_supply, previous_end = None, None
+    for number in pages:
+        found = found_tables[number] = tables.page_tables(document[number - 1], number, previous_supply, previous_end)
+        previous_supply, previous_end = found.continuation, found.end
+        check_deadline(deadline)
+    return found_tables
+
+
+# '세부내역은 첨부 “주택내역” 참조', '첨부 “공급주택목록”을 참조하시기 바랍니다', '첨부 “공급가능주택 목록” 참고'
+_ATTACHED_HOMES = re.compile(r"첨부[“”\"'‘’「『]?(?:공급)?(?:가능|대상)?주택(?:내역|목록)[“”\"'‘’」』]?을?참[조고]")
+# 이 가운데 하나라도 있는 표는 모집하는 집이나 주택형을 적은 표다.
+_HOME_COLUMNS = frozenset({"housingType", "houseType", "unitNumber", "exclusiveArea"})
+
+
+def _homes_in_attachment(document: pymupdf.Document, page_tables: dict[int, tables.PageTables]) -> bool:
+    """모집하는 집을 첨부 주택목록에만 적은 공고인지. 집을 적은 표가 공고문에도 있거나, 공급표로 보이는 쪽의 표를 읽지 못했으면
+    아니라고 본다. 그 공고는 표를 읽거나, 읽지 못했다고 알려야 한다."""
+    texts = {number: page_text.text(document[number - 1], sort=False) for number in page_tables}
+    if any(found.failed and _has_supply_table_text(texts[number])
+           or any(_HOME_COLUMNS & table.columns.keys() for table in found.supply_tables)
+           for number, found in page_tables.items()):
+        return False
+    return any(_ATTACHED_HOMES.search(_WHITESPACE.sub("", text)) for text in texts.values())
 
 
 # '공급호수 : 총 162개 단지 3,821세대', '공급호수 8세대', '금회 공급대상 : 총 5호'

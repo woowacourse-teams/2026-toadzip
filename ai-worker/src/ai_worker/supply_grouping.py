@@ -136,6 +136,8 @@ def group(tables: list[SupplyTable], row_values: dict[str, dict[str, str]],
             unmatched_pages.append(rental.table.page)
         for quantity in owners:
             matched.setdefault(id(quantity), []).append(rental)
+    if rentals and not matched:
+        return None  # 두 표가 대상을 다르게 나눠 적어(한 칸의 '대학생,청년'과 줄마다의 대학생·청년) 금액이 모두 빈다.
 
     rows, item_indexes = [], {}
     for quantity in quantities:

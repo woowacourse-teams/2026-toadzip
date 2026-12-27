@@ -24,6 +24,8 @@ _DIGITS = re.compile(r"\d+")
 _HANGUL = re.compile(r"[가-힣]")
 _RENT_HEADER = re.compile(r"임대조건|월임대료")
 _SUPPLY_TABLE_HEADER = re.compile(r"공급형|공급유형|주택형|모집\s*(?:호수|세대수|인원|가구)|임대보증금|월\s*임대료")
+# 신청자격 기준표(소득·자산 기준, 가구원수별 소득 금액, 배점)의 머리글
+_CRITERIA_HEADER = re.compile(r"소득기준|자산기준|배점|가구원수|세대원수|1인가구.*2인가구")
 _HOUSING_TYPE_HEAD = re.compile(r"공급형|주택형|공급유형")
 _LONE_AREA = re.compile(r"(?<![\d.])\d{2,3}\.\d{2,4}(?![\d.])")  # 날짜(2026.11.10)는 면적이 아니다
 _MONTH_DAY = re.compile(r"(?<![\d.])(?:0[1-9]|1[0-2])\.(?:0[1-9]|[12]\d|3[01])(?![\d.])")
@@ -981,6 +983,8 @@ class SupplyContinuation:
     group_width: int = 0
     # 그 쪽 마지막 공급표의 예비자 열이 이번에 모집하는 수인지(SupplyTable.recruits_reserve). 칸 수가 같은 표만 물려받는다.
     recruits_reserve: bool = False
+    # 그 쪽 마지막 공급표가 공급표인지 불확실했다. 이어진 표도 불확실하다.
+    ambiguous: bool = False
 
 
 @dataclass(frozen=True)
@@ -1019,6 +1023,13 @@ class PageTables:
     continuation: SupplyContinuation | None
     type_areas: list[TypeArea] = field(default_factory=list)
     end: PageEnd | None = None
+    # 공급표까지 든 쪽의 모든 표
+    all_tables: list[NoticeTable] = field(default_factory=list)
+
+    def without_supply(self) -> "PageTables":
+        """공급 단계가 없는 공고의 쪽. 공급표로 본 표도 읽을 단계가 있게 본문·신청자격 단계로 보낸다."""
+        return replace(self, notice_tables=self.all_tables, supply_tables=[], complex_candidates=[], rental_keys=set(),
+                       continuation=None)
 
 
 def page_tables(page: pymupdf.Page, page_number: int, previous: SupplyContinuation | None, earlier: PageEnd | None = None) -> PageTables:
@@ -1047,22 +1058,23 @@ def page_tables(page: pymupdf.Page, page_number: int, previous: SupplyContinuati
             candidates.extend(_complex_name_candidates(table.cells, supply_table.columns))
         continuation = SupplyContinuation(
             page_number, max(len(table.cells[0]) if table.cells else 0 for table in page_supply_tables), last_columns,
-            groups, group_width, recruits_reserve)
+            groups, group_width, recruits_reserve, supply_tables[-1].ambiguous)
     rental: set[tuple[str, str]] = set()
     for table in detected:
         if not table.rent_limit:
             rental |= _rental_keys(table.cells)
+    all_tables = [NoticeTable(table.bbox, _render_table(table.cells, index), table.complete) for index, table in enumerate(detected, 1)]
     return PageTables(
         failed=failed,
         table_boxes=[table.bbox for table in detected],
-        notice_tables=[NoticeTable(table.bbox, _render_table(table.cells, index), table.complete)
-                       for index, table in enumerate(detected, 1) if not table.supply or table.ambiguous],
+        notice_tables=[text for text, table in zip(all_tables, detected) if not table.supply or table.ambiguous],
         supply_tables=supply_tables,
         complex_candidates=candidates,
         rental_keys=rental,
         continuation=continuation,
         type_areas=[area for table in found if table.overview for area in _type_areas(table.cells, page_number)],
         end=None if failed else _page_end(page, page_number, [*detected, *(table for table in found if table.overview)]),
+        all_tables=all_tables,
     )
 
 
@@ -1166,7 +1178,8 @@ def _looks_like_supply_grid(cells: list[list[str | None]]) -> bool:
 
 def _mark_supply_tables(tables: list[DetectedTable], page_number: int,
                         previous_supply: SupplyContinuation | None) -> list[DetectedTable]:
-    """표 머리글을 우선 보고, 바로 앞 공급표와 열 수가 같은 머리글 없는 이어짐도 공급표로 분류한다."""
+    """표 머리글을 우선 보고, 바로 앞 공급표와 열 수가 같은 머리글 없는 이어짐도 공급표로 분류한다. 신청자격 기준표는 열 수가 같아도
+    이어짐이 아니다. 이어짐으로 보면 신청자격 단계에서 빠져 소득·자산 상한이 경고 없이 사라진다."""
     marked = []
     for table in tables:
         columns = max((len(row) for row in table.cells), default=0)
@@ -1180,10 +1193,12 @@ def _mark_supply_tables(tables: list[DetectedTable], page_number: int,
             and previous_supply.page + 1 == page_number
             and previous_supply.column_count == columns
             and (area_values >= 2 or money_values >= 3)
+            and not _CRITERIA_HEADER.search(" ".join(_compact(cell) for cell in table.cells[0]))
         )
         wide_data = columns >= 5 and (area_values >= 2 or money_values >= 3)
         supply = explicit or continued or wide_data
-        marked.append(replace(table, supply=supply, ambiguous=wide_data and not explicit and not continued))
+        uncertain = previous_supply.ambiguous if continued else wide_data
+        marked.append(replace(table, supply=supply, ambiguous=uncertain and not explicit))
     return marked
 
 
