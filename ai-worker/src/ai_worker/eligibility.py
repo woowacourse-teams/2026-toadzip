@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 
-from ai_worker import checks, no_house_relaxation, target_groups
+from ai_worker import checks, no_house_relaxation, recruit_zones, target_groups
 
 KINDS = frozenset({"AGE", "NO_HOUSE", "INCOME", "ASSETS", "CAR_VALUE", "NO_CAR", "RESIDENCE", "MARRIAGE_PERIOD",
                    "FAMILY_TYPE", "UNIVERSITY_STUDENT", "JOB_SEEKER", "ANY_OF", "OTHER"})
@@ -254,6 +254,10 @@ class _Source:
         found = [match.start() for match in re.finditer(re.escape(needle), whole)] if needle else []
         waived = [next((waived for start, end, waived in rules if start <= at and at + len(needle) <= end), None) for at in found]
         return None not in waived and any(waived)
+
+    @cached_property
+    def recruit_zones(self) -> recruit_zones.RecruitZones | None:
+        return recruit_zones.read(self.texts)
 
     @cached_property
     def relaxed_no_house(self) -> dict | None:
@@ -533,6 +537,11 @@ def _requirement(item: dict, source: _Source, warnings: list[str], nested: bool)
         result["maximumKrw"] = _amount_in_text(written, text, page_text, _AMOUNT_WORDS[kind], found)
     if kind == "RESIDENCE":
         result["regions"] = [region.strip() for region in item.get("regions") or [] if isinstance(region, str) and region.strip()]
+        if source.recruit_zones and source.recruit_zones.limits(text, result["regions"]):
+            result["regions"] = list(source.recruit_zones.recruited)
+            warnings.append(f"{label}: 공고문의 모집권역 목록에서 공고 제목의 지역본부가 속한 권역({'·'.join(result['regions'])})만 거주지역으로 두었습니다."
+                            if result["regions"] else
+                            f"{label}: 이 공고가 모집하는 권역을 공고 제목에서 정하지 못해 판정하지 않고 목록으로 남깁니다.")
         months = item.get("months")
         result["minimumMonths"] = months if _whole(months) and months >= 0 else None
         if months is not None and result["minimumMonths"] is None:

@@ -433,6 +433,39 @@ def test_residence_months_that_are_not_a_number_clear_the_regions_too():
     assert (residence["regions"], residence["minimumMonths"]) == ([], None)
 
 
+_ZONES = """주민등록표등본상 거주하고 있
+는 모집권역에 한하여 신청 가능
+* 모집권역 구분  : ❶서울·인천·경기 ❷대전·세종·충남 ❸충북 ❹광주·전남·제주 ❺ 전북
+❻ 대구·경북 ❼ 부산·울산·경남 ❽ 강원
+☞ 거주지 모집권역 이외 지역에 신청하는 경우 무효 처리"""
+_EVERY_REGION = "서울 인천 경기 대전 세종 충남 충북 광주 전남 제주 전북 대구 경북 부산 울산 경남 강원".split()
+
+
+@pytest.mark.parametrize(("title", "regions"), [
+    ("경남지역본부 든든전세주택 입주자 모집공고(비분양전환형)", ["부산", "울산", "경남"]),
+    ("LH 경기남부지역본부 든든전세주택 입주자 모집공고", ["서울", "인천", "경기"]),
+    # 권역을 하나로 정하지 못하면 전국 목록을 남기지 않고 판정하지 않는다.
+    ("든든전세주택 입주자 모집공고", []),
+    ("충북지역본부·강원지역본부 든든전세주택 입주자 모집공고", []),
+])
+@pytest.mark.parametrize("text", ["거주하고 있 는 모집권역에 한하여 신청 가능", "주민등록표등본상 거주"])
+def test_a_notice_open_to_its_recruit_zone_does_not_accept_residents_of_the_whole_country(title, regions, text):
+    # 경남 든든전세: 모델이 권역 목록의 17개 시·도를 모두 옮겨 전국 누구나 거주 요건을 충족했다.
+    result = _normalize([{"kind": "RESIDENCE", "regions": _EVERY_REGION, "text": text}], pages=[title + "\n" + _ZONES])
+
+    [residence] = _common(result)
+    assert residence["regions"] == regions
+    assert [warning for warning in result.warnings if "권역" in warning]
+
+
+def test_a_narrower_residence_requirement_beside_the_recruit_zones_is_kept():
+    page = "경남지역본부 든든전세주택 입주자 모집공고\n" + _ZONES + "\n창원시에 거주하는 자"
+
+    [residence] = _common(_normalize([{"kind": "RESIDENCE", "regions": ["창원시"], "text": "창원시에 거주하는 자"}], pages=[page]))
+
+    assert residence["regions"] == ["창원시"]
+
+
 def test_extra_percent_without_a_unit_on_the_page_and_an_amount_inside_eok_are_not_accepted():
     """쪽 글에 단위 없는 숫자(120세대)만 있으면 가구원 수별 비율로 인정하지 않고, '3억 3,700만원' 안의 '3,700만원'도 맞추지 않는다.
     맞지 않은 숫자는 비우고 숫자 확인 필요로 알린다."""
