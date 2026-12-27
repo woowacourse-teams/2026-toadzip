@@ -19,6 +19,7 @@ final class LhRentalTypes {
             case "09" -> Optional.of(RentalType.PERMANENT_RENTAL);
             case "10", "42" -> Optional.of(RentalType.HAPPY_HOUSING);
             case "48", "51" -> Optional.of(RentalType.INTEGRATED_PUBLIC_RENTAL);
+            case "26" -> Optional.of(RentalType.PURCHASED_RENTAL);
             case "08" -> publicRentalTerm(supplyInfoTypeCode);
             default -> Optional.empty();
         };

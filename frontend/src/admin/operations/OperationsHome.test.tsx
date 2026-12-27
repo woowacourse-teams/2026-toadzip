@@ -31,7 +31,7 @@ beforeEach(() => {
     { agency: 'GH', lastSuccessAt: asOf, latestStartedAt: asOf, latestStatus: 'COMPLETED' },
   ], asOf })
   vi.mocked(loadUserOverview).mockImplementation(async days => userOverview(days))
-  vi.mocked(loadTasksOverview).mockResolvedValue({ stages: { PDF_MISSING: 1, NOT_EXTRACTED: 46, EXTRACTING: 2, EXTRACTION_FAILED: 3, REVIEW_PENDING: 4, CONFIRMED: 8 },
+  vi.mocked(loadTasksOverview).mockResolvedValue({ stages: { PDF_MISSING: 1, NOT_EXTRACTED: 46, EXTRACTING: 2, EXTRACTION_FAILED: 3, REVIEW_PENDING: 4, HOME_LIST_PENDING: 5, CONFIRMED: 8 },
     queue: { waiting: 2, running: 1, oldestWaitSeconds: 754, recentFailed: 5 }, unresolvedFailures: 7, asOf })
   vi.mocked(listFeedback).mockResolvedValue(page)
   vi.mocked(listDeliveries).mockImplementation(async params => ({ ...page, totalElements: params.get('status') === 'FAILED' ? 2 : 4 }))
@@ -62,12 +62,13 @@ it('운영 홈에는 자동 수집·추출 토글만 두고 새로고침하면 �
 it('처리할 일은 마감 전 공고 단계별 수를 같은 범위의 공고 목록 필터로 연결하고 AI 큐와 미해결 실패를 보인다', async () => {
   show()
   const tasks = screen.getByRole('region', { name: '처리할 일' })
-  await waitFor(() => expect(within(tasks).getByText('마감 전 공고 64')).toBeInTheDocument())
+  await waitFor(() => expect(within(tasks).getByText('마감 전 공고 69')).toBeInTheDocument())
   const stages = within(within(tasks).getByRole('list', { name: '공고 처리 단계' }))
   expect(stages.getByRole('link', { name: '추출 실패 3' })).toHaveAttribute('href', '/admin/announcements?applicationStatus=OPEN&stage=EXTRACTION_FAILED')
   expect(stages.getByRole('link', { name: '검토 대기 4' })).toHaveAttribute('data-action', 'true')
   expect(stages.getByRole('link', { name: '추출 전 46' })).not.toHaveAttribute('data-action')
-  expect(stages.getAllByRole('link')).toHaveLength(6)
+  expect(stages.getByRole('link', { name: '주택목록 확인 대기 5' })).toHaveAttribute('data-action', 'true')
+  expect(stages.getAllByRole('link')).toHaveLength(7)
   expect(within(tasks).getByText('AI 추출 대기').parentElement).toHaveTextContent('처리 중 1 · 최장 대기 12분 · 최근 24시간 실패 5')
   expect(within(tasks).getByRole('link', { name: '미해결 공고 문제 7' })).toHaveAttribute('href', '/admin/failures?domain=announcement&category=all')
   expect(within(tasks).getByRole('link', { name: '단지 문제 보기' })).toHaveAttribute('href', '/admin/failures?domain=complex&category=all')
@@ -76,7 +77,7 @@ it('처리할 일은 마감 전 공고 단계별 수를 같은 범위의 공고 
 })
 it('처리할 공고가 없는 단계는 강조하지 않고 목록 링크를 유지한다', async () => {
   vi.mocked(loadTasksOverview).mockResolvedValueOnce({
-    stages: { PDF_MISSING: 0, NOT_EXTRACTED: 0, EXTRACTING: 0, EXTRACTION_FAILED: 0, REVIEW_PENDING: 0, CONFIRMED: 10 },
+    stages: { PDF_MISSING: 0, NOT_EXTRACTED: 0, EXTRACTING: 0, EXTRACTION_FAILED: 0, REVIEW_PENDING: 0, HOME_LIST_PENDING: 0, CONFIRMED: 10 },
     queue: { waiting: 0, running: 0, oldestWaitSeconds: null, recentFailed: 0 }, unresolvedFailures: 0, asOf,
   })
   show()

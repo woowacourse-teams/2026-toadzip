@@ -47,7 +47,7 @@
 적용한 조건은 개별 해제하거나 초기화할 수 있다. 초기화는 현재 보관함·문제 대상을 유지하며 상세 복귀 시 조건과 페이지를 복원한다.
 
 - 단지 목록 API는 `recruiting=true`, `missingCoordinates=true`를 지원한다. 모집중은 공개된 공고중·접수중 공고에 연결된 단지를 중복 제거하며 후속 공개 공고로 대체된 공고는 제외한다. 좌표 미확인은 위도 또는 경도가 없는 경우다. 현재 스키마는 두 좌표를 필수로 저장하므로 이 조건은 0건이다.
-- 공고 목록 API는 `applicationStatus=OPEN|BEFORE_APPLICATION|APPLYING|CLOSED|CONDITIONAL|CANCELLED|UNKNOWN`, `attention=ANY|SCHEDULE_MISSING|SUPPLY_MISSING|UNCONFIRMED`와 `stage=PDF_MISSING|NOT_EXTRACTED|EXTRACTING|EXTRACTION_FAILED|REVIEW_PENDING|CONFIRMED`를 지원한다. `OPEN`은 마감 전(접수마감·공고취소가 아닌 공고)이다. 상태는 한국 날짜로 계산한다. `ANY`는 사유가 하나 이상인 공고를 중복 제거한다. 기존 `unconfirmed=true`도 지원한다.
+- 공고 목록 API는 `applicationStatus=OPEN|BEFORE_APPLICATION|APPLYING|CLOSED|CONDITIONAL|CANCELLED|UNKNOWN`, `attention=ANY|SCHEDULE_MISSING|SUPPLY_MISSING|UNCONFIRMED`와 `stage=PDF_MISSING|NOT_EXTRACTED|EXTRACTING|EXTRACTION_FAILED|REVIEW_PENDING|HOME_LIST_PENDING|CONFIRMED`를 지원한다. `HOME_LIST_PENDING`은 주택목록을 아직 확인하지 않은 매입임대 공고다. `OPEN`은 마감 전(접수마감·공고취소가 아닌 공고)이다. 상태는 한국 날짜로 계산한다. `ANY`는 사유가 하나 이상인 공고를 중복 제거한다. 기존 `unconfirmed=true`도 지원한다.
 - 운영 홈의 단지·공고 숫자는 동일한 집계 기준의 목록 필터로 연결한다. 공고 목록 요약의 `applicationStatus`·`attentionReasons`·`processingStage`가 접수 상태, 확인 사유와 처리 단계를 제공한다. 처리할 일의 단계 숫자는 `applicationStatus=OPEN&stage=…` 목록으로 연결한다.
 
 ### 공고문과 PDF 보정

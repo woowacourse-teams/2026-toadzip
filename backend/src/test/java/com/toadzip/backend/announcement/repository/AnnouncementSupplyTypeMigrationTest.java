@@ -26,21 +26,21 @@ class AnnouncementSupplyTypeMigrationTest {
     private DataSource dataSource;
 
     @Test
-    void 공고_공급유형_제약은_장기전세를_포함한_모든_공급유형과_옛_한글_값을_허용한다() throws Exception {
+    void 공고_공급유형_제약은_매입임대를_포함한_모든_공급유형과_옛_한글_값을_허용한다() throws Exception {
         try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
             statement.execute("CREATE SCHEMA announcement_supply_type_migration_test");
             statement.execute("SET search_path TO announcement_supply_type_migration_test");
             try {
-                // V20261101_01이 남긴 제약(장기전세 없음)을 흉내 낸다.
+                // V20261107_03이 남긴 제약(매입임대 없음)을 흉내 낸다.
                 statement.execute("""
                         CREATE TABLE announcements (supply_type varchar(255),
                         CONSTRAINT announcements_supply_type_check CHECK (supply_type IN ('HAPPY_HOUSING', '행복주택')))
                         """);
-                assertThatThrownBy(() -> statement.execute("INSERT INTO announcements VALUES ('LONG_TERM_JEONSE')"))
+                assertThatThrownBy(() -> statement.execute("INSERT INTO announcements VALUES ('PURCHASED_RENTAL')"))
                         .isInstanceOf(SQLException.class);
 
                 ScriptUtils.executeSqlScript(connection, new ClassPathResource(
-                        "db/migration/V20261107_03__announcement_long_term_jeonse_supply_type.sql"));
+                        "db/migration/V20261227_02__announcement_purchased_rental_supply_type.sql"));
 
                 for (RentalType type : RentalType.values()) {
                     for (String value : type.storedValues()) {

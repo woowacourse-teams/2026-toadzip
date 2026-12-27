@@ -1,0 +1,79 @@
+[
+  {
+    "dsSch": [
+      {
+        "PAN_ID": "2015122300020821",
+        "CCR_CNNT_SYS_DS_CD": "03",
+        "SPL_INF_TP_CD": "131",
+        "UPP_AIS_TP_CD": "13",
+        "AIS_TP_CD": "26"
+      }
+    ]
+  },
+  {
+    "dsCtrtPlc": [
+      {
+        "CTRT_PLC_DTL_ADR": "",
+        "SIL_OFC_GUD_FCTS": "청년 매입임대는 인터넷(https://apply.lh.or.kr) 또는 모바일 앱(LH청약플러스)으로 신청 가능하며, 현장접수는 받지 않습니다.",
+        "CTRT_PLC_ADR": "",
+        "TSK_ST_DTTM": "",
+        "TSK_ED_DTTM": "",
+        "SIL_OFC_TLNO": ""
+      }
+    ],
+    "dsSplScdl": [
+      {
+        "PPR_SBM_OPE_ANC_DT": "2026.10.16",
+        "PPR_ACP_CLSG_DT": "2026.10.21",
+        "PZWR_ANC_DT": "2026.12.10",
+        "CTRT_ED_DT": "",
+        "SBSC_ACP_ST_DT": "2026.10.12",
+        "ACP_DTTM": "2026.10.12 10:00 ~ 2026.10.14 16:10",
+        "HS_VIE_ED_DT": "",
+        "HS_VIE_ST_DT": "",
+        "SBSC_ACP_CLSG_DT": "2026.10.14",
+        "CTRT_ST_DT": "",
+        "PPR_ACP_ST_DT": "2026.10.19"
+      }
+    ],
+    "dsEtcInfo": [
+      {
+        "ETC_CTS2": "",
+        "ARAG_RCR_HSH_CTS": "",
+        "LSC_CTS": "시중 시세 40∼50% 수준의 임대료 및 임대보증금으로 입주 순위에 따라 차등 (자세한 내용은 모집공고문 및 주택목록 참조)",
+        "ETC_CTS3": "",
+        "CRC_RSN": "",
+        "LSTR_CTS": "2년, 재계약 4회 가능(자격 충족 시 최장 10년 거주)   - 입주 후 혼인한 경우 재계약 5회 추가연장 가능(자격 충족 시 최장 20년 거주)",
+        "CAU_FCTS": ""
+      }
+    ],
+    "resHeader": [
+      {
+        "RS_DTTM": "20261227050646",
+        "SS_CODE": "Y"
+      }
+    ],
+    "dsAhflInfo": [
+      {
+        "AHFL_URL": "https://apply.lh.or.kr/lhapply/lhFile.do?fileid=68782483",
+        "SL_PAN_AHFL_DS_CD_NM": "기타 첨부파일",
+        "CMN_AHFL_NM": "(전북지역본부)26년3차청년매입임대공급주택목록.xlsx"
+      },
+      {
+        "AHFL_URL": "https://apply.lh.or.kr/lhapply/lhFile.do?fileid=68782484",
+        "SL_PAN_AHFL_DS_CD_NM": "공고문(hwp)",
+        "CMN_AHFL_NM": "(전북지역본부)26년3차청년매입임대예비입주자모집공고문.hwpx"
+      },
+      {
+        "AHFL_URL": "https://apply.lh.or.kr/lhapply/lhFile.do?fileid=68782485",
+        "SL_PAN_AHFL_DS_CD_NM": "공고문(PDF)",
+        "CMN_AHFL_NM": "(전북지역본부)26년3차청년매입임대예비입주자모집공고문.pdf"
+      },
+      {
+        "AHFL_URL": "https://apply.lh.or.kr/lhapply/lhFile.do?fileid=68782486",
+        "SL_PAN_AHFL_DS_CD_NM": "기타 첨부파일",
+        "CMN_AHFL_NM": "26년청년매입임대_QnA.hwpx"
+      }
+    ]
+  }
+]

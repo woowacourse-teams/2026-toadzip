@@ -62,6 +62,17 @@ class LhAnnouncementCollectionCandidateResolverTest {
         assertThat(catalogAnnouncement("05", "05", "050", "").isRentalHousingAnnouncement()).isFalse();
     }
 
+    @Test
+    void 매입임대는_집_목록을_첨부하는_공급유형만_공고목록_수집_대상이다() {
+        for (String supply : List.of("131", "132", "134", "136", "141", "142", "144", "1315")) {
+            assertThat(catalogAnnouncement("13", "26", supply, "").isRentalHousingAnnouncement()).as(supply).isTrue();
+        }
+        // 지역으로 모집하는 일반형과 집을 공고문에만 적는 청년신혼부부 리츠, 매입임대가 아닌 주거복지 공고는 받지 않는다.
+        assertThat(catalogAnnouncement("13", "26", "135", "").isRentalHousingAnnouncement()).isFalse();
+        assertThat(catalogAnnouncement("13", "26", "130", "").isRentalHousingAnnouncement()).isFalse();
+        assertThat(catalogAnnouncement("13", "17", "131", "").isRentalHousingAnnouncement()).isFalse();
+    }
+
     private LhAnnouncementCatalogSourceView catalogAnnouncement(String upper, String type, String supply, String closingDate) {
         return LhSourceViews.announcementCatalog(NOW, new LhAnnouncementCatalogSnapshot(
                 "200", "03", upper, type, supply, "공고", "공고중", "2026.09.01", "2026.09.01", closingDate, "", ""));

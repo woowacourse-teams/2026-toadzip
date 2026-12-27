@@ -22,6 +22,10 @@ public class LhDetailResponseParser {
             "dsSbdAhfl"
     );
 
+    /** 매입임대 기타 안내 행의 칸: 모집지역, 임대조건, 임대기간, 주의사항, 기타사항, 공동생활가정 운영기관. */
+    private static final List<String> PURCHASED_RENTAL_ETC_FIELDS = List.of(
+            "ARAG_RCR_HSH_CTS", "LSC_CTS", "LSTR_CTS", "CAU_FCTS", "ETC_CTS2", "ETC_CTS3");
+
     public List<LhAnnouncementDetailSourceSnapshot> parse(JsonNode root) {
         requireAnyDataset(root, DETAIL_DATASET_KEYS, "LH 공고 상세");
         List<LhAnnouncementDetailSourceSnapshot> sources = new ArrayList<>();
@@ -73,14 +77,17 @@ public class LhDetailResponseParser {
     }
 
     private String etcContents(JsonNode row) {
-        return Stream.of(text(row, "ETC_CTS"), text(row, "ETC_FCTS"), text(row, "PAN_DTL_CTS"))
+        return Stream.concat(Stream.of("ETC_CTS", "ETC_FCTS", "PAN_DTL_CTS"), PURCHASED_RENTAL_ETC_FIELDS.stream())
+                .map(field -> text(row, field))
                 .filter(value -> value != null && !value.isBlank())
                 .collect(Collectors.joining("\n"));
     }
 
     private boolean isKnownEmptyEtcInfo(JsonNode row) {
         return isKnownEmptyRow(row, List.of("CRC_RSN", "ETC_CTS"))
-                || isKnownEmptyRow(row, List.of("ETC_FCTS", "PAN_DTL_CTS"));
+                || isKnownEmptyRow(row, List.of("ETC_FCTS", "PAN_DTL_CTS"))
+                || isKnownEmptyRow(row, Stream.concat(Stream.of("CRC_RSN"), PURCHASED_RENTAL_ETC_FIELDS.stream())
+                        .toList());
     }
 
     private boolean isKnownEmptyRow(JsonNode row, List<String> fields) {

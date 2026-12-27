@@ -173,6 +173,11 @@ class PdfAutoExtractionSchedulerIntegrationTest {
         fixture.attach(confirmed, "공고문.pdf", AttachmentType.ANNOUNCEMENT, 0);
         stateChanges().apply(confirmed.getId(), a -> a.confirmSupply(FIXED_NOW));
         fixture.attach(announcement(TODAY.plusDays(5)), "공고문.hwp", AttachmentType.ANNOUNCEMENT, 0);
+        // 매입임대는 주택목록으로 확정하므로 유료 추출을 넣지 않는다.
+        Announcement purchased = announcement(TODAY.plusDays(5));
+        fixture.attach(purchased, "공고문.pdf", AttachmentType.ANNOUNCEMENT, 0);
+        jdbc.sql("UPDATE announcements SET supply_type = 'PURCHASED_RENTAL' WHERE id = :id")
+                .param("id", purchased.getId()).update();
 
         scheduler.enqueueDue();
 

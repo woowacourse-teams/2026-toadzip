@@ -30,6 +30,7 @@ import com.toadzip.backend.announcement.domain.AnnouncementPublicationType;
 import com.toadzip.backend.announcement.domain.SourceKey;
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
+import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.service.AnnouncementQueryService;
 import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
@@ -54,6 +55,7 @@ import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
+import com.toadzip.backend.ingest.collection.fixture.LhAnnouncementDetailFixtures;
 import com.toadzip.backend.ingest.collection.fixture.LhSourceViews;
 import com.toadzip.backend.ingest.collection.fixture.dto.LhAnnouncementCatalogPage.Entry;
 import com.toadzip.backend.ingest.collection.fixture.repository.LhCatalogStorageFixtures;
@@ -71,6 +73,7 @@ import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRe
 import com.toadzip.backend.writeownership.service.WriteOwnershipService;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -670,6 +673,34 @@ class LhAnnouncementRefinementIntegrationTest {
         assertThat(report.failed()).isZero();
         assertThat(followingLhPan("P1")).isEmpty();
         assertThat(refinementFailures()).isEmpty();
+    }
+
+    @Test
+    void 매입임대_공고는_주택목록_첨부와_접수_일정을_가진_미확정_공고로_만들고_공개하지_않는다() throws IOException {
+        catalog.store(List.of(new Entry(new LhAnnouncementCatalogSnapshot("P1", "03", "13", "26", "131",
+                "[전북지역본부]2026년 3차 청년매입임대주택 예비입주자 모집공고", "공고중", "2026.09.30", "2026.09.30",
+                "2026.10.14", "https://apply.lh.or.kr/P1", ""), "{}")));
+        try (InputStream response = getClass().getResourceAsStream("/ingest/lh/detail-131-excerpt.json")) {
+            lhStorage.replaceDetails("P1",
+                    new LhAnnouncementRequest("P1", "03", "13", "26", "131").requestDescription(),
+                    LhAnnouncementDetailFixtures.sources("P1", JsonMapper.builder().build().readTree(response)));
+        }
+
+        AnnouncementRefinementReport report = refinement.refineAll();
+
+        assertThat(report.created()).isOne();
+        long id = computeInTransaction(() -> {
+            Announcement announcement = followingLhPan("P1").getFirst();
+            assertThat(announcement.getSupplyType()).isEqualTo(RentalType.PURCHASED_RENTAL);
+            assertThat(announcement.isPublished()).isFalse();
+            return announcement.getId();
+        });
+        assertThat(scheduleRows(id)).contains("접수|2026-10-12 10:00:00|2026-10-14 16:10:00");
+        assertThat(jdbc.sql("SELECT file_name FROM announcement_attachments WHERE announcement_id = :id")
+                .param("id", id).query(String.class).list())
+                .contains("(전북지역본부)26년3차청년매입임대공급주택목록.xlsx").hasSize(4);
+        assertThatThrownBy(() -> publicAnnouncements.getAnnouncement(id))
+                .isInstanceOf(AnnouncementNotFoundException.class);
     }
 
     /** 게시판(SH·GH)은 정정공고보다 90일 넘게 이른 원공고를 잇지 않지만 LH는 기간 제한 없이 같은 기관 공고에서 찾는다. */
