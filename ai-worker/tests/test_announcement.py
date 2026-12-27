@@ -390,11 +390,12 @@ def test_a_notice_that_lists_its_homes_still_has_a_supply_stage_when_it_mentions
     assert "28,660,000" in stage_prompt(model, "supply")
 
 
-def test_a_supply_list_without_table_lines_stops_the_extraction_even_when_the_notice_mentions_an_attached_list():
+@pytest.mark.parametrize("beside", [[], [["항목", "내용", "비고"], ["문의", "마이홈 콜센터", "평일"]]])
+def test_a_supply_list_without_table_lines_stops_the_extraction_even_when_the_notice_mentions_an_attached_list(beside):
     document = pymupdf.open("pdf", homes_attached_pdf())
-    page = document.new_page()
+    page = grid_page(document, beside) if beside else document.new_page()
     for line, text in enumerate(["주택형 전용면적 모집호수 임대보증금 월임대료", "26A 26.44 39 15,878,000 86,000", "36A 36.59 10 25,878,000 126,000"]):
-        page.insert_text((20, 60 + 20 * line), text, fontname="korea", fontsize=8)
+        page.insert_text((20, 300 + 20 * line), text, fontname="korea", fontsize=8)
     model = FakeModel()
 
     with pytest.raises(PermanentError) as error:

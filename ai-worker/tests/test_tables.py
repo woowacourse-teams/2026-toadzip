@@ -362,10 +362,10 @@ def test_continued_table_page_reuses_the_previous_page_header_columns():
                       "exclusiveArea": "26.0000", "commonArea": "15.0000"}
 
 
-def found_on_page(monkeypatch, *cells, page_number=1, previous=None):
-    """표 인식기가 그 쪽에서 cells 표들을 찾은 것처럼 해 쪽 표 읽기 결과를 돌려준다."""
-    monkeypatch.setattr(tables, "detected_tables",
-                        lambda page: ([tables.DetectedTable(table, (0, 0, 600, 800)) for table in cells], False))
+def found_on_page(monkeypatch, *cells, page_number=1, previous=None, bottom_first=False):
+    """표 인식기가 그 쪽에서 위부터 cells 표들을 찾은 것처럼 해 쪽 표 읽기 결과를 돌려준다."""
+    found = [tables.DetectedTable(table, (0, 100 * index, 600, 100 * index + 90)) for index, table in enumerate(cells)]
+    monkeypatch.setattr(tables, "detected_tables", lambda page: (found[::-1] if bottom_first else found, False))
     return tables.page_tables(pymupdf.open().new_page(), page_number, previous)
 
 
@@ -896,9 +896,7 @@ _RENT_BY_RANK = [["임대조건", "1순위", "2·3순위"], ["임대보증금", 
     ([["구분", "총자산", "자동차"], ["청년", "251,000,000원", "45,420,000원"], ["신혼부부", "345,000,000원", "45,420,000원"]], "345,000,000원"),
     ([["신청할 수 있는 금액 상한", None, None], ["순위", "소득기준", "자산기준"], ["2순위", "4,576,036원", "345,000,000원"], ["3순위", "4,576,036원", "-"]],
      "345,000,000원"),
-    # 앞 쪽에 임대조건 표와 기준표가 함께 있으면 기준표의 나머지 줄이 머리글 없이 온다.
-    ([["4인", "8,802,202", "9,682,422"], ["5인", "9,326,985", "10,259,684"]], "8,802,202"),
-    ([["3순위", "4,576,036원", "251,000,000원"], ["4순위", "4,576,036원", "-"]], "251,000,000원"),
+    ([["가구원수", "1", "2"], ["100%", "4,576,036원", "6,452,897원"], ["120%", "5,491,243원", "7,743,476원"]], "7,743,476원"),
 ])
 def test_eligibility_criteria_after_a_supply_table_with_as_many_columns_reach_the_eligibility_stage(monkeypatch, criteria, written):
     # 전북 청년 매입임대: 앞 쪽 임대조건 표와 칸 수가 같은 소득·자산 기준표를 그 이어짐으로 보고 신청자격 단계에서 뺐다.
@@ -909,6 +907,21 @@ def test_eligibility_criteria_after_a_supply_table_with_as_many_columns_reach_th
     found = found_on_page(monkeypatch, criteria, page_number=2, previous=before.continuation)
 
     assert written in "".join(table.text for table in found.notice_tables)
+
+
+@pytest.mark.parametrize("rest", [
+    [["4인", "8,802,202", "9,682,422"], ["5인", "9,326,985", "10,259,684"]],
+    [["100%", "4,576,036원", "6,452,897원"], ["120%", "5,491,243원", "7,743,476원"]],
+    [["청년", "251,000,000원", "45,420,000원"], ["신혼부부", "345,000,000원", "45,420,000원"]],
+])
+@pytest.mark.parametrize("bottom_first", [False, True])
+def test_the_rest_of_criteria_that_began_below_a_rent_table_reach_the_eligibility_stage(monkeypatch, rest, bottom_first):
+    # 다음 쪽 첫 표는 앞 쪽의 맨 아래 표에서 이어진다. 그 위의 임대조건 표에서 이어진 것이 아니다. 표 인식기는 표를 위부터 주지 않기도 한다.
+    before = found_on_page(monkeypatch, _RENT_BY_RANK, [["구분", "소득기준", "자산기준"], ["장애인", "상담", "상담"]], bottom_first=bottom_first)
+
+    found = found_on_page(monkeypatch, rest, page_number=2, previous=before.continuation)
+
+    assert rest[1][1] in "".join(table.text for table in found.notice_tables)
 
 
 def test_the_rest_of_criteria_on_the_next_page_reach_the_eligibility_stage(monkeypatch):
@@ -943,6 +956,18 @@ def test_a_continued_supply_table_whose_first_row_has_no_area_or_amount_is_still
 
     assert [row.values.get("housingType") for row in found.supply_tables[0].rows] == ["26B", "36A"]
     assert found.notice_tables == []
+
+
+@pytest.mark.parametrize("first_row", [["26B", "고령자", None, None, None], [None, "1인가구 청년", "2", "26.44", "15.24"]])
+def test_a_supply_table_that_continues_over_three_pages_is_only_a_supply_table_on_each_page(monkeypatch, first_row):
+    # 불확실한 표로 두면 주택형 누락 검사(type_cells)가 그 쪽과 뒤쪽의 주택형을 세지 않는다.
+    first = found_on_page(monkeypatch, [["주택형", "공급대상", "모집호수", "주거전용", "주거공용"], ["26A", "청년", "39", "26.44", "15.24"]])
+    second = found_on_page(monkeypatch, [first_row, ["36A", "청년", "10", "36.59", "20.32"]], page_number=2, previous=first.continuation)
+
+    third = found_on_page(monkeypatch, [["46A", "청년", "10", "46.59", "20.32"]], page_number=3, previous=second.continuation)
+
+    assert [table.ambiguous for found in (second, third) for table in found.supply_tables] == [False, False]
+    assert third.supply_tables[0].rows[0].values["housingType"] == "46A"
 
 
 @pytest.mark.parametrize("counts", [("우선공급", "일반공급"), ("다자녀가구", "신혼부부")])

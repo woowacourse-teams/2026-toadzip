@@ -409,7 +409,9 @@ def _homes_in_attachment(document: pymupdf.Document, page_tables: dict[int, tabl
     for number, found in page_tables.items():
         if any(_HOME_COLUMNS & table.columns.keys() or _RENT_COLUMNS <= table.columns.keys() for table in found.supply_tables):
             return False
-        if found.failed and _has_supply_table_text(texts[number]) or not found.table_boxes and tables.lists_housing_types(texts[number]):
+        if found.failed and _has_supply_table_text(texts[number]):
+            return False
+        if tables.lists_housing_types(_text_without_tables(document[number - 1], found.table_boxes)):
             return False
     return any(_ATTACHED_HOMES.search(_WHITESPACE.sub("", text)) for text in texts.values())
 

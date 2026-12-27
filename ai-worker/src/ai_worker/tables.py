@@ -24,8 +24,6 @@ _DIGITS = re.compile(r"\d+")
 _HANGUL = re.compile(r"[가-힣]")
 _RENT_HEADER = re.compile(r"임대조건|월임대료")
 _SUPPLY_TABLE_HEADER = re.compile(r"공급형|공급유형|주택형|모집\s*(?:호수|세대수|인원|가구)|임대보증금|월\s*임대료")
-# 앞 쪽에서 이어진 소득·자산 기준표의 줄('4인 | 8,802,202')이 시작하는 말
-_CRITERIA_ROW = re.compile(r"\d+(?:인|순위)")
 _HOUSING_TYPE_HEAD = re.compile(r"공급형|주택형|공급유형")
 _LONE_AREA = re.compile(r"(?<![\d.])\d{2,3}\.\d{2,4}(?![\d.])")  # 날짜(2026.11.10)는 면적이 아니다
 _MONTH_DAY = re.compile(r"(?<![\d.])(?:0[1-9]|1[0-2])\.(?:0[1-9]|[12]\d|3[01])(?![\d.])")
@@ -983,7 +981,7 @@ class SupplyContinuation:
     group_width: int = 0
     # 그 쪽 마지막 공급표의 예비자 열이 이번에 모집하는 수인지(SupplyTable.recruits_reserve). 칸 수가 같은 표만 물려받는다.
     recruits_reserve: bool = False
-    # 그 쪽 마지막 공급표가 공급표인지 불확실했다. 이어진 표도 불확실하다.
+    # 그 쪽의 맨 아래 표가 확실한 공급표가 아니다. 다음 쪽의 표는 그 공급표가 아니라 아래에 있던 다른 표에서 이어졌을 수 있다.
     ambiguous: bool = False
 
 
@@ -1056,9 +1054,10 @@ def page_tables(page: pymupdf.Page, page_number: int, previous: SupplyContinuati
             recruits_reserve = supply_table.recruits_reserve
             supply_tables.append(supply_table)
             candidates.extend(_complex_name_candidates(table.cells, supply_table.columns))
+        lowest = max(detected, key=lambda table: table.bbox[3])
         continuation = SupplyContinuation(
             page_number, max(len(table.cells[0]) if table.cells else 0 for table in page_supply_tables), last_columns,
-            groups, group_width, recruits_reserve, supply_tables[-1].ambiguous)
+            groups, group_width, recruits_reserve, not lowest.supply or lowest.ambiguous)
     rental: set[tuple[str, str]] = set()
     for table in detected:
         if not table.rent_limit:
@@ -1181,18 +1180,11 @@ def _looks_like_supply_grid(cells: list[list[str | None]]) -> bool:
     return bool(_HOUSING_TYPE_HEAD.search(head)) or areas >= 2
 
 
-def _starts_with_supply_row(cells: list[list[str | None]]) -> bool:
-    """이어진 공급표처럼 호수·면적·금액이 든 줄로 시작하는지. 글자뿐인 첫 줄은 다른 표의 머리글일 수 있다."""
-    first = [_compact(cell) for cell in cells[0]]
-    if _CRITERIA_ROW.match(next(filter(None, first), "")):
-        return False
-    return any(_COUNT_CELL.fullmatch(cell) or _LONE_AREA.search(cell) or _MONEY_CELL.search(cell) for cell in first)
-
-
 def _mark_supply_tables(tables: list[DetectedTable], page_number: int,
                         previous_supply: SupplyContinuation | None) -> list[DetectedTable]:
-    """표 머리글을 우선 보고, 바로 앞 공급표와 열 수가 같은 머리글 없는 이어짐도 공급표로 분류한다. 열 수가 같은
-    신청자격 기준표일 수도 있으면 불확실한 표로 두어 신청자격 단계에도 보낸다. 공급표로만 보면 소득·자산 상한이 경고 없이 사라진다."""
+    """표 머리글을 우선 보고, 바로 앞 공급표와 열 수가 같은 머리글 없는 이어짐도 공급표로 분류한다.
+    이어짐으로 본 표에 면적이 없으면 열 수만 같은 소득·자산 기준표일 수 있다. 금액 없는 머리글로 시작하거나 앞 쪽이 공급표로 끝나지
+    않았으면 불확실한 표로 두어 신청자격 단계에도 보낸다. 공급표로만 보면 소득·자산 상한이 경고 없이 사라진다."""
     marked = []
     for table in tables:
         columns = max((len(row) for row in table.cells), default=0)
@@ -1209,7 +1201,10 @@ def _mark_supply_tables(tables: list[DetectedTable], page_number: int,
         )
         wide_data = columns >= 5 and (area_values >= 2 or money_values >= 3)
         supply = explicit or continued or wide_data
-        uncertain = previous_supply.ambiguous or not _starts_with_supply_row(table.cells) if continued else wide_data
+        if continued:
+            uncertain = area_values < 2 and (previous_supply.ambiguous or not any(_MONEY_CELL.search(cell or "") for cell in table.cells[0]))
+        else:
+            uncertain = wide_data
         marked.append(replace(table, supply=supply, ambiguous=uncertain and not explicit))
     return marked
 
