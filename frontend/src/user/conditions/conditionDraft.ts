@@ -54,6 +54,10 @@ function collects(field: ProfileField, { answers: a }: ConditionDraft): boolean 
   }
 }
 
+export function isCouple({ answers }: ConditionDraft): boolean {
+  return answers.FAMILY_TYPE === 'COUPLE_OR_ENGAGED'
+}
+
 /** 등본에 혼자인 미혼이면 가족 기준 값과 본인 값이 같은 것을 가리킨다. */
 export function livesAlone({ answers }: ConditionDraft): boolean {
   return answers.FAMILY_TYPE === 'UNMARRIED' && answers.REGISTERED_FAMILY_COUNT === 1

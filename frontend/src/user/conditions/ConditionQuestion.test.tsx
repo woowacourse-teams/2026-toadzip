@@ -217,6 +217,19 @@ describe('ConditionQuestion', () => {
     expect(picked).toHaveBeenCalledOnce()
   })
 
+  it('asks a couple to count the spouse even on another register', () => {
+    const { unmount } = render(<Harness question="REGISTERED_FAMILY_COUNT" initial={couple} />)
+    expect(screen.getByText(/배우자와 등본이 다르면 배우자와 그 등본에 있는 자녀도 넣고/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '나 혼자' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '1명' })).not.toBeInTheDocument()
+    press('2명')
+    expect(latest.answers.REGISTERED_FAMILY_COUNT).toBe(2)
+    unmount()
+    render(<Harness question="REGISTERED_FAMILY_COUNT" />)
+    press('나 혼자')
+    expect(latest.answers.REGISTERED_FAMILY_COUNT).toBe(1)
+  })
+
   it('lets only a couple answer that there are no children', () => {
     const { unmount } = render(<Harness question="CHILDREN_COUNT_INCLUDING_FETUS" initial={couple} />)
     press('없어요')

@@ -7,13 +7,12 @@ import { ConditionModal } from './ConditionModal'
 import { ConditionProgress } from './ConditionProgress'
 import { ConditionQuestion } from './ConditionQuestion'
 import { ConditionRows } from './ConditionRows'
-import { answerLater, asksHousehold, carValueProblem, dropUnknownRegion, settle } from './conditionAnswers'
+import { answerLater, asksHousehold, carValueProblem, dropUnknownRegion, householdOf, settle } from './conditionAnswers'
 import {
   draftHasAnswers,
   isAnswered,
   isFilled,
   laterQuestions,
-  livesAlone,
   questionOrder,
   type ConditionDraft,
   type Question,
@@ -285,8 +284,8 @@ function PartialDialog({ fields: requested, initialDraft, today, saving, error =
     setDraft(next)
     setNothing(false)
     setQuestions((shown) => partialQuestions(requested, shown, start, next, today))
-    // 혼자 사는지가 바뀌면 가족 기준 칸에 적던 글자를 비우므로 그 글자의 오류도 지운다.
-    if (livesAlone(next) !== livesAlone(draft)) setTyped((current) => Object.fromEntries(Object.entries(current).filter(([question]) => !asksHousehold(question as Question))))
+    // 가족 기준이 되는 사람이 바뀌면 칸에 적던 글자를 비우므로 그 글자의 오류도 지운다.
+    if (householdOf(next) !== householdOf(draft)) setTyped((current) => Object.fromEntries(Object.entries(current).filter(([question]) => !asksHousehold(question as Question))))
   }
   const setProblem = (question: Question, message: string | null) => {
     setTyped((current) => ({ ...current, [question]: message ?? undefined }))
@@ -322,7 +321,7 @@ function PartialDialog({ fields: requested, initialDraft, today, saving, error =
     </div>
     <form className={styles.form} noValidate onSubmit={(event) => { event.preventDefault(); save() }}>
       <div ref={bodyRef} className={styles.body}>
-        {questions.map((question) => <Fragment key={`${question}-${asksHousehold(question) && livesAlone(draft)}`}>
+        {questions.map((question) => <Fragment key={`${question}-${asksHousehold(question) && householdOf(draft)}`}>
           {question === brought && <p className={styles.brought} role="status">바꾼 답에 따라 아래 질문도 함께 답해 주세요.</p>}
           <ConditionQuestion question={question} draft={draft} today={today} error={typed[question] ?? found[question] ?? null}
             fresh={!firstQuestions.includes(question)} onChange={change} onPick={change} onError={(message) => setProblem(question, message)}>

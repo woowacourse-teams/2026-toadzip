@@ -1,6 +1,6 @@
 import { findCatalogRegion } from '../../housing/publicHousingRegion'
 import { FAMILY_DETAIL_FIELDS } from './conditionFieldCopy'
-import { LATER, answerOf, fieldsOf, hasValue, livesAlone, setAnswer, type ConditionDraft, type DraftAnswer, type Question } from './conditionDraft'
+import { LATER, answerOf, fieldsOf, hasValue, isCouple, livesAlone, setAnswer, type ConditionDraft, type DraftAnswer, type Question } from './conditionDraft'
 import { formatWon } from './conditionFormat'
 import type { ProfileField } from './conditionsModel'
 
@@ -12,7 +12,13 @@ export type Situation = 'student' | 'seeker' | 'none'
 const APPLICANT_OWNS = { FAMILY_OWNS_HOUSE: 'APPLICANT_OWNS_HOUSE', FAMILY_OWNS_CAR: 'APPLICANT_OWNS_CAR' } as const
 const HOUSEHOLD_FIELDS: readonly ProfileField[] = [...FAMILY_DETAIL_FIELDS, 'HOUSEHOLD_MONTHLY_INCOME']
 
-/** 혼자 사는지에 따라 묻는 사람이 달라지는 질문. 혼자 사는지가 바뀌면 답을 비운다. */
+/** 가족 기준 질문이 가리키는 사람들. 이것이 바뀌면 가족 기준 답과 칸에 적던 글자를 비우고 다시 묻는다. */
+export function householdOf(draft: ConditionDraft): 'alone' | 'couple' | 'family' {
+  if (isCouple(draft)) return 'couple'
+  return livesAlone(draft) ? 'alone' : 'family'
+}
+
+/** `householdOf`에 따라 묻는 사람이 달라지는 질문 */
 export function asksHousehold(question: Question): boolean {
   return HOUSEHOLD_FIELDS.includes(question)
 }
@@ -21,8 +27,9 @@ function write(draft: ConditionDraft, values: readonly (readonly [ProfileField, 
   let next = draft
   if (values.some(([field, value]) => value !== undefined && FAMILY_DETAIL_FIELDS.includes(field))) next = { ...next, familyDetails: 'PROVIDED' }
   for (const [field, value] of values) next = setAnswer(next, field, value)
-  // 혼자 사는지가 바뀌면 가족 기준 답이 가리키는 사람이 달라지므로 다시 묻는다.
-  if (livesAlone(next) !== livesAlone(draft)) for (const field of HOUSEHOLD_FIELDS) next = setAnswer(next, field, undefined)
+  // 가족 수에 배우자를 넣는지가 바뀌면 가족 수부터 다시 묻는다.
+  if (isCouple(next) !== isCouple(draft)) next = setAnswer(next, 'REGISTERED_FAMILY_COUNT', undefined)
+  if (householdOf(next) !== householdOf(draft)) for (const field of HOUSEHOLD_FIELDS) next = setAnswer(next, field, undefined)
   return next
 }
 

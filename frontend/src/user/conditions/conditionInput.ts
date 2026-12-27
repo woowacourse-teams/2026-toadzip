@@ -5,6 +5,7 @@ import {
   firstQuestions,
   isAnswered,
   isApplicable,
+  isCouple,
   isFilled,
   laterQuestions,
   livesAlone,
@@ -40,9 +41,13 @@ function unansweredQuestions(draft: ConditionDraft, today: string): Question[] {
   return questionOrder(draft, today).filter((question) => !isAnswered(question, draft) || carValueProblem(question, draft) !== null)
 }
 
-/** 고친 답 때문에 새로 묻게 된 질문. 지역을 바꿔 비운 거주기간처럼 전에 답했던 것도 다시 묻는다. */
+/**
+ * 고친 답 때문에 새로 묻게 된 질문. 지역을 바꿔 비운 거주기간처럼 전에 답했던 것도 다시 묻는다.
+ * 부부인지가 바뀌면 가족 수는 전에 비어 있었어도 묻는다. 그 뒤에 묻는 집·소득이 가족 수에 따라 달라진다.
+ */
 function broughtQuestions(before: ConditionDraft, draft: ConditionDraft, today: string): Question[] {
-  const emptyBefore = unansweredQuestions(before, today)
+  const recount = isCouple(before) !== isCouple(draft)
+  const emptyBefore = unansweredQuestions(before, today).filter((question) => !(recount && question === 'REGISTERED_FAMILY_COUNT'))
   return [
     ...unansweredQuestions(draft, today).filter((question) => !emptyBefore.includes(question)),
     ...laterQuestions(draft, today).filter((question) => !isAnswered(question, draft) && isApplicable(question, before) && isFilled(question, before)),

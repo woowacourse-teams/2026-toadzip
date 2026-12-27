@@ -35,7 +35,7 @@ export const FIELD_COPY: Record<ProfileField, FieldCopy> = {
   FAMILY_TYPE: { label: '가족 형태', kind: 'familyType' },
   IS_HOUSEHOLD_SEPARATED: { label: '세대분리 여부', kind: 'bool' },
   PARENTS_MONTHLY_INCOME: { label: '부모님 월소득 합계', kind: 'money', example: '400', monthly: true, skippable: true, zeroLabel: '소득이 없어요' },
-  REGISTERED_FAMILY_COUNT: { label: '등본상 가족 수', kind: 'count' },
+  REGISTERED_FAMILY_COUNT: { label: '가족 수', kind: 'count' },
   MARRIAGE_EVENT: { label: '혼인신고일', kind: 'dateEvent', example: '2023.04.01', skippable: true, kinds: [['REGISTERED', '신고했어요'], ['PLANNED', '신고 예정이에요']] },
   HAS_CHILDREN_OR_PREGNANCY: { label: '자녀·임신 여부', kind: 'bool' },
   CHILDREN_COUNT_INCLUDING_FETUS: { label: '자녀 수', kind: 'count' },

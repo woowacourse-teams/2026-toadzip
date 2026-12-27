@@ -25,6 +25,18 @@ describe('login handoff', () => {
     expect(takeLoginHandoff(at('2026-11-06T00:29:00Z'))).toBeNull()
   })
 
+  it('asks a couple again when an older draft counted only the applicant', () => {
+    const couple = setAnswer(setAnswer(draft, 'FAMILY_TYPE', 'COUPLE_OR_ENGAGED'), 'REGISTERED_FAMILY_COUNT', 1)
+    saveLoginHandoff({ draft: couple, origin: 'list', announcementId: null })
+    saveMemberDraft('7', { draft: couple, step: 3 })
+    const recounted = setAnswer(couple, 'REGISTERED_FAMILY_COUNT', undefined)
+    expect(takeLoginHandoff()?.draft).toEqual(recounted)
+    expect(loadMemberDraft('7')?.draft).toEqual(recounted)
+    const alone = setAnswer(couple, 'FAMILY_TYPE', 'UNMARRIED')
+    saveMemberDraft('7', { draft: alone, step: 3 })
+    expect(loadMemberDraft('7')?.draft).toEqual(alone)
+  })
+
   it('ignores an expired or malformed login handoff', () => {
     saveLoginHandoff({ draft, origin: 'list', announcementId: null }, at('2026-11-06T00:00:00Z'))
     expect(hasLoginHandoff(at('2026-11-06T00:29:00Z'))).toBe(true)

@@ -128,7 +128,7 @@ describe('ConditionInputDialog full mode', () => {
     renderDialog({ initialDraft: { ...filled, answers: { ...filled.answers, REGISTERED_FAMILY_COUNT: undefined, FAMILY_OWNS_HOUSE: undefined, APPLICANT_OWNS_HOUSE: undefined } } })
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
     press('3명')
-    expect(screen.getByRole('status')).toHaveTextContent('등본상 가족 수 3명')
+    expect(screen.getByRole('status')).toHaveTextContent('가족 수 3명')
     press('나중에 입력할게요')
     expect(screen.getByRole('status')).toHaveTextContent('주택 나중에 입력')
     press('이전 질문')
@@ -254,7 +254,7 @@ describe('ConditionInputDialog full mode', () => {
 
   it('asks only the questions a fixed answer brings before coming back', () => {
     renderDialog({ initialDraft: filled, member: true })
-    press(/^등본상 가족 수/)
+    press(/^가족 수/)
     press('2명')
     expect(question('집을 가진 가족이 있나요?')).toBeInTheDocument()
     press('아무도 없어요'); press('아무도 없어요'); write('500', '다음: 가족 총자산'); write('9000', '이 답으로 바꾸기')
@@ -360,10 +360,10 @@ describe('ConditionInputDialog editing a saved profile', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '1994' } })
     press('입력한 내용으로 돌아가기')
     expect(screen.getByRole('button', { name: /^생년월일 1996.03.02/ })).toHaveFocus()
-    press(/^등본상 가족 수/)
+    press(/^가족 수/)
     press('3명')
     press('입력한 내용으로 돌아가기')
-    expect(screen.getByRole('button', { name: '등본상 가족 수 1명 수정' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '가족 수 1명 수정' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '월소득 월 230만 원 수정' })).toBeInTheDocument()
     press('닫기')
     expect(handlers.onClose).toHaveBeenCalled()
@@ -542,6 +542,24 @@ describe('ConditionInputDialog partial mode', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     press('저장하기')
     expect(toProfile(handlers.onSubmit.mock.calls[0][0]).facts).toMatchObject({ REGISTERED_FAMILY_COUNT: known(3), HOUSEHOLD_MONTHLY_INCOME: { state: 'UNKNOWN' }, APPLICANT_MONTHLY_INCOME: known(2_300_000) })
+  })
+
+  it('clears an amount typed for the couple when the applicant is no longer a couple', () => {
+    const withParents = setAnswer({ ...filled, familyDetails: 'PROVIDED' }, 'REGISTERED_FAMILY_COUNT', 3)
+    renderDialog({ request: { mode: 'partial', fields: ['FAMILY_TYPE'], origin: 'mypage' }, initialDraft: withParents, member: true })
+    press(/^부부·예비부부/)
+    const income = () => screen.getByRole('textbox', { name: /가족 한 달 소득/ })
+    fireEvent.change(income(), { target: { value: '700' } })
+    press(/^미혼/)
+    expect(income()).toHaveValue('')
+  })
+
+  it('asks the family count with a changed family type even if it was empty before', () => {
+    const recounted: ConditionDraft = { ...setAnswer(filled, 'FAMILY_TYPE', 'COUPLE_OR_ENGAGED'), answers: { ...filled.answers, FAMILY_TYPE: 'COUPLE_OR_ENGAGED', REGISTERED_FAMILY_COUNT: undefined } }
+    renderDialog({ initialDraft: recounted, editing: true, member: true })
+    press(/^가족 형태/)
+    press(/^미혼/)
+    expect(question('등본에 함께 있는 가족은 몇 명인가요?')).toBeInTheDocument()
   })
 
   it('counts a mistyped amount as something to lose but not one typed and cleared', () => {

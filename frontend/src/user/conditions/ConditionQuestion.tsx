@@ -13,7 +13,7 @@ import {
   type OwnerQuestion,
   type Situation,
 } from './conditionAnswers'
-import { NOT_APPLICABLE, isAnswered, isDateEvent, livesAlone, setAnswer, validateDate, type ConditionDraft, type Question } from './conditionDraft'
+import { NOT_APPLICABLE, isAnswered, isCouple, isDateEvent, livesAlone, setAnswer, validateDate, type ConditionDraft, type Question } from './conditionDraft'
 import { FAMILY_TYPE_COPY, FIELD_COPY } from './conditionFieldCopy'
 import { ageAt, formatAge, formatDigitsAsDate, formatDots, formatWon } from './conditionFormat'
 import { missingMessage } from './conditionInput'
@@ -192,7 +192,8 @@ function CountControl(props: ControlProps) {
   const write = (next: number) => children ? answerChildren(draft, next) : answer(draft, question, next)
   const options: Option<number>[] = []
   if (children && draft.answers.FAMILY_TYPE === 'COUPLE_OR_ENGAGED') options.push({ value: 0, label: '없어요' })
-  for (let n = 1; n < most; n += 1) options.push({ value: n, label: !children && n === 1 ? '나 혼자' : `${n}명` })
+  // 부부의 가족 수에는 배우자가 들어가 2명부터다.
+  for (let n = !children && isCouple(draft) ? 2 : 1; n < most; n += 1) options.push({ value: n, label: !children && n === 1 ? '나 혼자' : `${n}명` })
   options.push({ value: most, label: `${most}명 이상` })
   return <>
     <Choices layout="grid" options={options} selected={count === null ? null : Math.min(count, most)} {...groupLabel(props)}

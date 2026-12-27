@@ -1,5 +1,5 @@
 import { asksHousehold } from './conditionAnswers'
-import { livesAlone, type ConditionDraft, type Question } from './conditionDraft'
+import { isCouple, livesAlone, type ConditionDraft, type Question } from './conditionDraft'
 
 export interface QuestionCopy {
   /** 입력한 내용을 모아 볼 때의 이름 */
@@ -22,7 +22,7 @@ const COPY: Record<Question, QuestionCopy> = {
   MARRIAGE_EVENT: { label: '혼인신고일', title: '혼인신고일을 알려 주세요', help: '신혼부부인지는 혼인신고일로 따져요.' },
   CHILDREN_COUNT_INCLUDING_FETUS: { label: '자녀 수', title: '자녀는 몇 명인가요?', help: '배 속의 아이도 함께 세어 주세요.' },
   YOUNGEST_CHILD: { label: '막내 생년월일', title: '막내의 생년월일을 알려 주세요', help: '어린 자녀가 있는 가족에게 따로 주는 집이 있어요.' },
-  REGISTERED_FAMILY_COUNT: { label: '등본상 가족 수', title: '등본에 함께 있는 가족은 몇 명인가요?', help: '나를 포함하고 배 속의 아이는 빼 주세요. 소득 기준이 가족 수에 따라 달라져요.' },
+  REGISTERED_FAMILY_COUNT: { label: '가족 수', title: '등본에 함께 있는 가족은 몇 명인가요?', help: '나를 포함하고 배 속의 아이는 빼 주세요. 소득 기준이 가족 수에 따라 달라져요.' },
   FAMILY_OWNS_HOUSE: { label: '주택', title: '집을 가진 가족이 있나요?', help: '나와 등본에 함께 있는 가족 기준이에요.', note: CHECK_HOUSE },
   FAMILY_OWNS_CAR: { label: '자동차', title: '자동차를 가진 가족이 있나요?', help: '나와 등본에 함께 있는 가족 기준이에요.' },
   FAMILY_CAR_VALUE: { label: '가족 차량 최고 가격', title: '가장 비싼 자동차는 얼마인가요?', help: '가족의 자동차가 여러 대라면 가장 비싼 한 대만 적어 주세요.' },
@@ -48,11 +48,15 @@ const ALONE: Partial<Record<Question, QuestionCopy>> = {
 }
 
 /** 배우자는 등본이 달라도 함께 본다. 모집공고문의 세대구성원 기준이다. */
-const COUPLE: Partial<Record<Question, string>> = {
-  FAMILY_OWNS_HOUSE: '나와 배우자, 등본에 함께 있는 가족 기준이에요. 배우자는 등본이 달라도 넣어 주세요.',
-  FAMILY_OWNS_CAR: '나와 배우자, 등본에 함께 있는 가족 기준이에요. 배우자는 등본이 달라도 넣어 주세요.',
-  HOUSEHOLD_MONTHLY_INCOME: '나와 배우자, 등본에 함께 있는 가족의 세금 떼기 전 금액을 더해 주세요.',
-  FAMILY_TOTAL_ASSETS: `나와 배우자, 등본에 함께 있는 가족의 ${ASSETS}`,
+const COUPLE: Partial<Record<Question, Partial<QuestionCopy>>> = {
+  REGISTERED_FAMILY_COUNT: {
+    title: '배우자까지 가족은 모두 몇 명인가요?',
+    help: '나와 배우자, 등본에 함께 있는 가족을 세어 주세요. 배우자와 등본이 다르면 배우자와 그 등본에 있는 자녀도 넣고, 배 속의 아이는 빼 주세요.',
+  },
+  FAMILY_OWNS_HOUSE: { help: '나와 배우자, 등본에 함께 있는 가족 기준이에요. 배우자는 등본이 달라도 넣어 주세요.' },
+  FAMILY_OWNS_CAR: { help: '나와 배우자, 등본에 함께 있는 가족 기준이에요. 배우자는 등본이 달라도 넣어 주세요.' },
+  HOUSEHOLD_MONTHLY_INCOME: { help: '나와 배우자, 등본에 함께 있는 가족의 세금 떼기 전 금액을 더해 주세요.' },
+  FAMILY_TOTAL_ASSETS: { help: `나와 배우자, 등본에 함께 있는 가족의 ${ASSETS}` },
 }
 
 /** 금액 칸 바로 위에 적는 이름. 휴대폰 자판에 밀려 질문이 안 보여도 누구의 무엇인지 알 수 있게 적는다. */
@@ -65,7 +69,7 @@ export function moneyLabel(question: Question, draft: ConditionDraft, yearly: bo
 }
 
 export function questionCopy(question: Question, draft: ConditionDraft): QuestionCopy {
-  const couple = draft.answers.FAMILY_TYPE === 'COUPLE_OR_ENGAGED' ? COUPLE[question] : undefined
-  if (couple) return { ...COPY[question], help: couple }
+  const couple = isCouple(draft) ? COUPLE[question] : undefined
+  if (couple) return { ...COPY[question], ...couple }
   return (livesAlone(draft) ? ALONE[question] : undefined) ?? COPY[question]
 }

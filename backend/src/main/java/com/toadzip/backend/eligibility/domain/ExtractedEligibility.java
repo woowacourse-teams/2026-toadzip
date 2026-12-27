@@ -230,7 +230,7 @@ public record ExtractedEligibility(
 
         /**
          * 소득 기준표(기준·연도)의 비율 상한과 가구원수별 가산. 세대 소득만 판정한다. 본인 소득 기준이 몇 인 가구 금액인지 추출 결과에
-         * 없어, 등본 가족 수로 판정하지 않고 목록으로 보인다.
+         * 없어, 입력한 가족 수로 판정하지 않고 목록으로 보인다.
          */
         record Income(Common common, String scope, String standard, Integer baseYear, Integer percent,
                 Map<Long, Integer> householdSizeExtraPercent) implements Requirement {

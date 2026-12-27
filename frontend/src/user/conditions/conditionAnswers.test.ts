@@ -54,6 +54,15 @@ describe('household amounts', () => {
     expect(answer(answered, 'REGISTERED_FAMILY_COUNT', 1).answers.HOUSEHOLD_MONTHLY_INCOME).toBe(2_300_000)
   })
 
+  it('counts the family again with the spouse when the applicant becomes a couple or stops being one', () => {
+    const single = answer(answerOwner(withParents, 'FAMILY_OWNS_HOUSE', 'none'), 'HOUSEHOLD_MONTHLY_INCOME', 5_000_000)
+    const couple = answer(single, 'FAMILY_TYPE', 'COUPLE_OR_ENGAGED')
+    for (const field of ['REGISTERED_FAMILY_COUNT', 'HOUSEHOLD_MONTHLY_INCOME', 'FAMILY_OWNS_HOUSE'] as const) expect(couple.answers[field]).toBeUndefined()
+    expect(answer(family('COUPLE_OR_ENGAGED', 2), 'FAMILY_TYPE', 'UNMARRIED').answers.REGISTERED_FAMILY_COUNT).toBeUndefined()
+    // 배우자를 넣지 않는 것은 같으므로 다시 묻지 않는다.
+    expect(answer(single, 'FAMILY_TYPE', 'SINGLE_PARENT').answers).toMatchObject({ REGISTERED_FAMILY_COUNT: 3, HOUSEHOLD_MONTHLY_INCOME: 5_000_000 })
+  })
+
   it('shows what an applicant living alone already saved and fills the household with it', () => {
     const saved: ConditionDraft = { ...setAnswer(setAnswer(alone, 'APPLICANT_ASSETS', 30_000_000), 'APPLICANT_OWNS_HOUSE', false), familyDetails: 'SKIPPED' }
     expect(shownAnswer(saved, 'FAMILY_TOTAL_ASSETS')).toBe(30_000_000)
