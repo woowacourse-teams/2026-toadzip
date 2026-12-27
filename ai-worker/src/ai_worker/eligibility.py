@@ -106,6 +106,7 @@ _WAIVED = {"INCOME": "소득요건배제", "ASSETS": "자산요건배제"}
 # 판정에 쓸 요건을 잃은 자리에 두는 판단 보류 요건(kind UNRESOLVED). 서버는 세세한 요건(OTHER)은 판정을 막지 않는 목록으로만
 # 보이지만, 이 요건은 판정을 막는다. 요건을 그냥 빼거나 목록으로 돌리면 남은 요건만으로 지원 가능이 된다.
 UNRESOLVED = "UNRESOLVED"
+_WITH_PARENTS = "APPLICANT_AND_PARENTS"
 # 원문에서 찾아 넣는 소득·자산 검증 예외의 요건 id. 모델이 쓰는 id(r1, r2 …)와 겹치지 않는다.
 _NOT_REVIEWED_ID = "not-reviewed"
 _MISSING_REQUIREMENT = "모델 응답에서 빠진 요건이 있습니다. 공고문에서 신청자격을 확인해 주세요."
@@ -146,7 +147,8 @@ def normalize(reply: dict, posted_date: object, source_pages: list[int], page_te
         return failed("AI 모델 응답의 신청자격 형식이 맞지 않습니다.")
     source = _Source(source_pages, page_texts, _posted_year(posted_date))
     warnings: list[str] = []
-    reply = _with_not_reviewed(_without_waived_general_rules(reply, source, warnings), source, warnings)
+    reply = _with_parents_assets(_without_waived_general_rules(reply, source, warnings), source, warnings)
+    reply = _with_not_reviewed(reply, source, warnings)
     answer = _Answer(reply, source, warnings)
     written = _routes(reply)
     routes = _recruited(written, reply.get("rankLimit"), source, warnings)
@@ -270,6 +272,10 @@ class _Source:
         return next(filter(None, (eligibility_exceptions.not_reviewed(self.texts.get(page, "")) for page in self.pages)), None)
 
     @cached_property
+    def counts_parents_assets(self) -> bool:
+        return any(eligibility_exceptions.counts_parents_assets(self.texts.get(page, "")) for page in self.pages)
+
+    @cached_property
     def relaxed_no_house(self) -> dict | None:
         """무주택 요건을 완화한다고 적은 문구의 근거 {page, quote}. 없으면 None이다. 신청자격 절은 '무주택세대구성원'이라고만 쓰고 완화
         조건은 첫 쪽 요약표에만 적는 공고가 있어(양산 행복주택) 신청자격 쪽이 아닌 쪽에서도 찾는다."""
@@ -337,6 +343,39 @@ def _with_not_reviewed(reply: dict, source: _Source, warnings: list[str]) -> dic
     routes = [{**route, "requires": [*_names(route.get("requires")), _NOT_REVIEWED_ID]} if applies else route
               for route, applies in zip(routes, used, strict=True)]
     return {**reply, "requirements": [*requirements, {"id": _NOT_REVIEWED_ID, "kind": "OTHER", "text": found.text}], "routes": routes}
+
+
+def _with_parents_assets(reply: dict, source: _Source, warnings: list[str]) -> dict:
+    """순위표는 '본인과 부모의 자산이 … 자산기준을 충족'이라 하고 금액은 다른 표에 적은 공고에서, 모델은 금액 줄만 보고 세대 자산으로
+    옮긴다(LH 청년 매입임대 2순위 실측). 부모와 따로 사는 청년은 부모 자산을 모른 채 충족으로 나온다. 소득을 부모까지 합쳐 보는 경로의
+    자산·자동차가액을 본인과 부모의 것으로 바로잡는다. 서버는 부모 자산을 입력받지 않아 이 요건을 판정하지 않고 목록에 둔다.
+    부모 소득을 보지 않는 경로도 같은 요건을 직접이나 선택지로 가리키면 그 경로에는 모델이 옮긴 요건을 그대로 둔다."""
+    requirements, routes = checks.objects(reply["requirements"]), checks.objects(reply["routes"])
+    incomes = {item.get("id") for item in requirements if item.get("kind") == "INCOME" and item.get("scope") == _WITH_PARENTS}
+    if not incomes or not source.counts_parents_assets:
+        return reply
+    wanted = [_names(route.get("requires")) for route in routes]
+    counting = [bool(incomes.intersection(names)) for names in wanted]
+    options = {name for item in requirements if item.get("kind") == "ANY_OF" for name in _names(item.get("options"))}
+    corrected, renamed = [], {}
+    for item in requirements:
+        name, text = item.get("id"), _limited(item.get("text"))
+        used = [counts for counts, names in zip(counting, wanted, strict=True) if name in names]
+        own = item.get("scope") == "APPLICANT" and "본인" in text and "부모" not in text
+        # 경로가 없는 공고는 요건을 모두 공통으로 싣는다.
+        if item.get("kind") not in ("ASSETS", "CAR_VALUE") or item.get("scope") == _WITH_PARENTS or own or (routes and not any(used)):
+            corrected.append(item)
+            continue
+        warnings.append(f"{_warning_label(text, item['kind'])}: 공고문이 본인과 부모의 자산을 함께 본다고 적어"
+                        " 부모 소득까지 보는 대상에서는 판정하지 않고 목록으로 남깁니다.")
+        if not routes or (all(used) and name not in options):
+            corrected.append({**item, "scope": _WITH_PARENTS})
+        else:
+            renamed[name] = f"{name}-parents"
+            corrected += [item, {**item, "id": renamed[name], "scope": _WITH_PARENTS}]
+    routes = [{**route, "requires": [renamed.get(name, name) for name in names]} if counts else route
+              for route, names, counts in zip(routes, wanted, counting, strict=True)]
+    return {**reply, "requirements": corrected, "routes": routes}
 
 
 def _general_rules(whole: str, waived: str) -> list[tuple[int, int, bool]]:
@@ -475,6 +514,7 @@ class _Answer:
                     options = [self._option(option) for option in _names(item.get("options"))]
                     value["options"] = [option for option, _ in options]
                     quotes += [option_quote for _, option_quote in options]
+                    value, quotes = _adult_or_excepted_minor(value, quotes, self.source)
                 self.converted[name] = (value, quotes)
         return self.converted[name]
 
@@ -509,6 +549,27 @@ def _fold_bonus_tiers(items: list[tuple[dict, list[dict | None]]], warnings: lis
         warnings.append(f"{_warning_label(base['asWritten'], base['kind'])}: 가산 기준 {len(tiers)}개({written})를 따로 판정하지 않고"
                         " 이 요건의 가산으로 붙였습니다.")
     return [item for index, item in enumerate(items) if index not in dropped]
+
+
+def _is_adult(requirement: dict) -> bool:
+    return (requirement["kind"] == "AGE" and requirement["scope"] == "APPLICANT"
+            and (requirement["minimum"], requirement["maximum"]) == (19, None))
+
+
+def _adult_or_excepted_minor(value: dict, quotes: list[dict | None], source: _Source) -> tuple[dict, list[dict | None]]:
+    """모델은 '미성년자는 신청할 수 없습니다. 단, … 미성년자도 신청 가능합니다'를 성년 요건 하나로도, 성년이거나 예외에 드는 미성년이라는
+    선택 요건으로도 옮긴다(LH 매입임대 같은 공고의 두 답). 선택 요건은 서버가 판정하지 않는 목록으로 두어 나이가 안내에서 빠지므로,
+    두 답이 같은 결과가 되게 예외가 붙은 성년 요건으로 바꾼다."""
+    adults = [index for index, option in enumerate(value["options"]) if _is_adult(option)]
+    others = [option for option in value["options"] if not _is_adult(option)]
+    exception = source.minors_accepted or (value["asWritten"] if quotes[0] else None)
+    # 문구에 '미성년'만 있어서는 안 된다. '세대주인 미성년자 또는 외국국적동포'처럼 나이와 무관한 길을 함께 적기도 한다.
+    minors_only = (eligibility_exceptions.minors_accepted(value["asWritten"])
+                   or all("미성년" in option["asWritten"] for option in others))
+    if len(adults) != 1 or not others or any(option["kind"] != "OTHER" for option in others) or not minors_only or not exception:
+        return value, quotes
+    adult = {**value["options"][adults[0]], "adjustments": [{"kind": "OTHER", "asWritten": exception}]}
+    return adult, [quotes[adults[0] + 1]]
 
 
 def _relaxed_no_house(item: dict, text: str, source: _Source) -> dict | None:
@@ -548,7 +609,7 @@ def _requirement(item: dict, source: _Source, warnings: list[str], nested: bool)
         for name in ("minimum", "maximum") if kind == "AGE" else ("maximum",):
             adult = kind == "AGE" and name == "minimum" and item.get(name) == 19 and _ADULT.search(text)
             result[name] = 19 if adult else _number_in_text(item.get(name), text, found)
-    if kind == "AGE" and not nested and scope == "APPLICANT" and (result["minimum"], result["maximum"]) == (19, None) and source.minors_accepted:
+    if not nested and _is_adult(result) and source.minors_accepted:
         result["adjustments"] = [{"kind": "OTHER", "asWritten": source.minors_accepted}]
     if kind == "INCOME":
         result["incomeStandard"] = item.get("standard") if item.get("standard") in INCOME_STANDARDS else None

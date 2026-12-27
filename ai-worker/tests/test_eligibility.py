@@ -1464,6 +1464,118 @@ def test_an_adult_among_choices_carries_no_exception():
     assert choice["kind"] == "ANY_OF" and all("adjustments" not in option for option in choice["options"])
 
 
+@pytest.mark.parametrize("choice, minors, exception", [
+    # LH 매입임대: 예외 문장을 선택 요건의 문구로, 예외마다 선택지로 옮겼다. 서버는 가리키는 말뿐인 이 문구를 목록에 두지 않아 나이 요건이 통째로 사라졌다.
+    ("단, 아래의 어느 하나에 해당하는 경우에는 미성년자도 공급 신청 가능합니다.", ["자녀가 있는 미성년 세대주", "형제·자매를 부양하여야 하는 미성년 세대주"],
+     "단, 아래의 어느 하나에 해당하는 경우에는 미성년자도 공급 신청 가능합니다."),
+    # 부산송정 행복주택: 예외 문장이 따로 없으면 선택 요건의 문구가 예외를 적은 원문이다.
+    ("성년자(만19세 이상)인 무주택 세대구성원 또는 세대주인 미성년자(자녀양육)의 경우 청약이 가능", ["세대주인 미성년자(자녀양육)"],
+     "성년자(만19세 이상)인 무주택 세대구성원 또는 세대주인 미성년자(자녀양육)의 경우 청약이 가능"),
+])
+def test_an_adult_or_an_excepted_minor_is_the_adult_requirement_with_its_exception(choice, minors, exception):
+    page = "\n".join([_ADULTS_ONLY, choice, *minors])
+    result = _normalize([{"kind": "AGE", "scope": "APPLICANT", "minimum": 19, "text": _ADULTS_ONLY},
+                         *({"kind": "OTHER", "text": text} for text in minors),
+                         {"kind": "ANY_OF", "text": choice, "options": [f"r{index + 1}" for index in range(len(minors) + 1)]}],
+                        [{"requires": [f"r{len(minors) + 2}"]}], pages=[page])
+
+    [age] = _common(result)
+    assert (age["kind"], age["minimum"], age["asWritten"]) == ("AGE", 19, _ADULTS_ONLY)
+    assert age["adjustments"] == [{"kind": "OTHER", "asWritten": exception}]
+    assert [item["quote"] for item in result.evidence if ".requirements[" in item["path"]] == [_ADULTS_ONLY]
+    assert result.warnings == []
+
+
+_PARENTS_INCOME = {"kind": "INCOME", "scope": "APPLICANT_AND_PARENTS", "standard": "URBAN_WORKER_MONTHLY_INCOME", "year": "전년도", "percent": 100,
+                   "text": "본인과 부모의 월평균소득이 전년도 도시근로자 월평균소득의 100% 이하"}
+_OWN_INCOME = {**_PARENTS_INCOME, "scope": "APPLICANT", "text": "본인의 월평균소득이 전년도 도시근로자 월평균소득의 100% 이하"}
+_RENTAL_LIMITS = "국민임대주택 자산기준 충족 - 총자산 34,500만원 이하, 자동차 4,542만원 이하"
+_LIMITS = [{"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "34,500만원", "text": _RENTAL_LIMITS},
+           {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "4,542만원", "text": _RENTAL_LIMITS}]
+
+
+_PARENTS_PAGE = "\n".join(["본인과 부모의 자산이 국민임대주택 자산기준을 충족하는 자", _PARENTS_INCOME["text"], _OWN_INCOME["text"], _RENTAL_LIMITS])
+
+
+def _amount_scopes(result):
+    """묶음마다 자산·자동차가액 요건의 (scope, 금액)"""
+    return {target["target"]: [(item["scope"], item["maximumKrw"]) for item in target["requirements"] if item["kind"] in ("ASSETS", "CAR_VALUE")]
+            for target in [{"target": "공통", **result.data["common"]}, *result.data["targets"]]}
+
+
+@pytest.mark.parametrize("written", ["HOUSEHOLD", "APPLICANT"])
+def test_the_assets_of_the_parents_are_not_read_as_the_assets_of_someone_else(written):
+    # LH 청년 매입임대 2순위: 순위표는 '본인과 부모의 자산'을 보는데 모델은 금액만 적힌 기준표 줄을 세대 자산으로 옮겼다.
+    # 부모와 따로 사는 청년이 부모 자산을 모른 채 충족으로 나온다. 지시문의 자산 scope는 세대·본인뿐이라 본인으로 옮길 수도 있다.
+    limits = [{**limit, "scope": written} for limit in _LIMITS]
+    result = _normalize([_PARENTS_INCOME, _OWN_INCOME, *limits],
+                        [{"name": "1순위", "requires": []}, {"name": "2순위", "requires": ["r1", "r3", "r4"]},
+                         {"name": "3순위", "requires": ["r2", "r3", "r4"]}], pages=[_PARENTS_PAGE])
+
+    # 부모 소득을 보지 않는 3순위가 같은 요건을 함께 가리켜도 그 경로의 기준은 모델이 옮긴 대로다.
+    assert _amount_scopes(result) == {"공통": [], "1순위": [], "2순위": [("APPLICANT_AND_PARENTS", 345_000_000), ("APPLICANT_AND_PARENTS", 45_420_000)],
+                                      "3순위": [(written, 345_000_000), (written, 45_420_000)]}
+    assert [warning.split("(")[-1].split(")")[0] for warning in result.warnings] == ["자산", "자동차가액"]
+
+
+@pytest.mark.parametrize("second, common, own", [
+    # 모든 경로가 부모까지 보면 공고 전체의 부모 자산이고, 한 경로만 보면 경로마다 따로 둔다.
+    ({**_PARENTS_INCOME, "percent": 120, "text": "본인과 부모의 월평균소득이 전년도 도시근로자 월평균소득의 120% 이하"}, "APPLICANT_AND_PARENTS", None),
+    (_OWN_INCOME, None, "HOUSEHOLD"),
+])
+def test_assets_every_route_shares_count_the_parents_only_where_the_income_does(second, common, own):
+    result = _normalize([_PARENTS_INCOME, second, *_LIMITS],
+                        [{"name": "2순위", "requires": ["r1", "r3", "r4"]}, {"name": "3순위", "requires": ["r2", "r3", "r4"]}],
+                        pages=[f"{_PARENTS_PAGE}\n{second['text']}"])
+
+    scopes = {target: [scope for scope, _ in amounts] for target, amounts in _amount_scopes(result).items()}
+    parents = "APPLICANT_AND_PARENTS"
+    assert scopes == {"공통": [common] * 2 if common else [], "2순위": [] if common else [parents] * 2, "3순위": [own] * 2 if own else []}
+
+
+def test_another_routes_choice_keeps_the_assets_it_was_written_with():
+    # 2순위가 직접 쓰는 요건을 3순위는 선택지로 쓴다. 부모 소득을 보지 않는 3순위의 선택지는 그대로여야 판정된다.
+    student = {"kind": "UNIVERSITY_STUDENT", "text": "대학생"}
+    result = _normalize([_PARENTS_INCOME, _OWN_INCOME, _LIMITS[0], student, {"kind": "ANY_OF", "text": "둘 중 하나", "options": ["r3", "r4"]}],
+                        [{"name": "2순위", "requires": ["r1", "r3"]}, {"name": "3순위", "requires": ["r2", "r5"]}],
+                        pages=[f"{_PARENTS_PAGE}\n대학생\n둘 중 하나"])
+
+    assert _amount_scopes(result)["2순위"] == [("APPLICANT_AND_PARENTS", 345_000_000)]
+    [choice] = [item for item in result.data["targets"][1]["requirements"] if item["kind"] == "ANY_OF"]
+    assert [option.get("scope") for option in choice["options"]] == ["HOUSEHOLD", None]
+
+
+def test_assets_written_as_the_applicants_own_do_not_count_the_parents():
+    # 소득은 부모까지, 자산은 본인만 보는 대상이 부모 자산을 보는 순위와 한 공고에 있어도 문구가 말하는 대로 둔다.
+    own = {"kind": "ASSETS", "scope": "APPLICANT", "amount": "10,800만원", "text": "본인의 총자산 10,800만원 이하"}
+    result = _normalize([_PARENTS_INCOME, *_LIMITS, own],
+                        [{"name": "대학생", "requires": ["r1", "r4"]}, {"name": "2순위", "requires": ["r1", "r2", "r3"]}],
+                        pages=[f"{_PARENTS_PAGE}\n{own['text']}"])
+
+    assert _amount_scopes(result)["대학생"] == [("APPLICANT", 108_000_000)]
+
+
+def test_the_assets_stay_with_the_household_when_only_the_income_counts_the_parents():
+    # 행복주택 대학생: 소득은 부모까지 합치고 자산은 합치지 않는다.
+    page = "\n".join([_PARENTS_INCOME["text"], _RENTAL_LIMITS])
+    items = _common(_normalize([_PARENTS_INCOME, *_LIMITS], [{"requires": ["r1", "r2", "r3"]}], pages=[page]))
+
+    assert [item["scope"] for item in items[1:]] == ["HOUSEHOLD", "HOUSEHOLD"]
+
+
+@pytest.mark.parametrize("choice, other", [
+    ("만 19세 이상 또는 보호종료아동", "보호종료아동"),
+    ("성년자, 세대주인 미성년자 또는 외국국적동포로서 거소신고를 한 사람", "외국국적동포로서 거소신고를 한 사람"),
+])
+def test_a_choice_that_is_not_about_minors_stays_a_choice(choice, other):
+    # 예외가 붙은 성년 요건으로 바꾸면 나이 말고 신청할 수 있는 길이 안내에서 사라진다.
+    page = f"성년자(만 19세 이상)\n{choice}\n단, 아래의 경우 세대주인 미성년자도 신청 가능합니다."
+    [kept] = _common(_normalize([{"kind": "AGE", "scope": "APPLICANT", "minimum": 19, "text": "성년자(만 19세 이상)"}, {"kind": "OTHER", "text": other},
+                                 {"kind": "ANY_OF", "text": choice, "options": ["r1", "r2"]}], [{"requires": ["r3"]}], pages=[page]))
+
+    assert kept["kind"] == "ANY_OF" and [option["asWritten"] for option in kept["options"]] == ["성년자(만 19세 이상)", other]
+
+
 def test_the_model_already_listing_who_is_not_reviewed_is_not_repeated():
     page = f"전년도 도시근로자 월평균소득의 130% 이하\n* {_NO_REVIEW}"
     written = {"kind": "OTHER", "text": "수급자, 지원대상 한부모가족, 차상위계층은 소득·자산 검증 불필요"}

@@ -24,6 +24,8 @@ _RECIPIENTS = r"(?:기초생활(?:보장)?)?(?:(?:생계|의료|주거|교육)(?
 _NOT_REVIEWED = re.compile(
     rf"(?P<papers>(?:제출|증빙|증명)[가-힣]{{0,6}})?{_BESIDE_RECIPIENTS}{_RECIPIENTS}(?:(?!제출|증빙|증명|아닌){_IN_SENTENCE}){{0,50}}?"
     r"[은는](?P<income>소득[·ㆍ‧,/및과와]?)?자산(?:기준)?검증[을은]?(?:불필요|생략|하지않(?:습니다|음))(?:\([^()]{1,30}\))?")
+# 청년 매입임대 2순위: '본인과 부모의 자산이 국민임대주택 자산기준을 충족하는 자'. 소득만 부모까지 합치는 공고(행복주택 대학생)에는 없는 말이다.
+_PARENTS_ASSETS = re.compile(r"본인[과와및]부모의?(?:총)?자산")
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,10 @@ def minors_accepted(text: str) -> str | None:
     # 쪽 글에는 같은 문장이 두 번(쪽 전체 글과 모델이 본 글) 들어 있기도 하다. 두 단으로 짠 쪽의 전체 글에는 옆 단의 글이 끼어 있어 짧은 것을 고른다.
     found = _find(_MINORS, text, _length)
     return found[1] if found else None
+
+
+def counts_parents_assets(text: str) -> bool:
+    return bool(_PARENTS_ASSETS.search("".join(text.split())))
 
 
 def not_reviewed(text: str) -> NotReviewed | None:

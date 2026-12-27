@@ -214,6 +214,11 @@ class ExtractedEligibilityDraftTest {
                         "본인이 가진 자동차 가액이 3,708만원 이하"),
                 Arguments.of(RequirementKind.CAR_VALUE, "HOUSEHOLD", 37_080_000L, "자동차가액 3,708만원 이하",
                         "세대원이 가진 자동차 가액이 3,708만원 이하"),
+                // 부모 자산은 입력받지 않아 판정하지 않는다. 금액 줄에는 누구 자산인지 없으므로 문구에 부모를 밝힌다.
+                Arguments.of(RequirementKind.ASSETS, "APPLICANT_AND_PARENTS", 345_000_000L,
+                        "총자산 34,500만원 이하, 자동차 4,542만원 이하", "본인과 부모 자산을 모두 합쳐 3억 4,500만원 이하"),
+                Arguments.of(RequirementKind.CAR_VALUE, "APPLICANT_AND_PARENTS", 45_420_000L,
+                        "총자산 34,500만원 이하, 자동차 4,542만원 이하", "본인과 부모가 가진 자동차 가액이 4,542만원 이하"),
                 Arguments.of(RequirementKind.NO_HOUSE, "APPLICANT", null, "본인이 무주택자일 것", "본인 무주택"),
                 Arguments.of(RequirementKind.NO_CAR, "HOUSEHOLD", null, "세대구성원 전원이 자동차를 소유하지 않을 것",
                         "세대원 모두 자동차 없음"),
