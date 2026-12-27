@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { StrictMode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -26,47 +26,15 @@ function open(path = '/') {
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); sessionStorage.clear() })
 
-it('비로그인 첫 방문에는 API 없이 서비스 소개와 시작하기를 표시한다', () => {
-  const fetcher = vi.fn()
-  vi.stubGlobal('fetch', fetcher)
-  open()
-  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('공공주택 찾기,이제 한곳에서.')
-  expect(screen.getAllByRole('link', { name: '시작하기' })).toHaveLength(3)
-  expect(screen.getByRole('region', { name: '복덕방 사용법' })).toBeVisible()
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(fetcher).not.toHaveBeenCalled()
-})
-
-it('기술 소개 없이 마지막 시작하기 영역으로 본문을 끝낸다', () => {
-  vi.stubGlobal('fetch', vi.fn())
-  open()
-  const navigation = screen.getByRole('navigation', { name: '랜딩페이지 메뉴' })
-  expect(within(navigation).getAllByRole('link').map(link => link.textContent)).toEqual([
-    '서비스 소개', '사용법', '시작하기↗',
-  ])
-  const closing = screen.getByRole('region', { name: /살고 싶은 동네에,.*기다리고 있던 내 집/ })
-  expect(within(closing).getByRole('link', { name: '시작하기' })).toHaveAttribute('href', '/explore')
-  expect(closing.nextElementSibling).toBeNull()
-  expect(screen.queryByRole('region', { name: /기술/ })).not.toBeInTheDocument()
-})
-
-it('푸터에서 지도·의견 보내기·개인정보처리방침으로 이동할 수 있다', () => {
-  vi.stubGlobal('fetch', vi.fn())
-  open()
-  const footerLinks = within(screen.getByRole('navigation', { name: '사이트 안내' })).getAllByRole('link')
-  expect(footerLinks.map(link => [link.textContent, link.getAttribute('href')])).toEqual([
-    ['공공주택 지도', '/explore'], ['의견 보내기', '/feedback'], ['개인정보처리방침', '/privacy'],
-  ])
-})
-
-it('시작하기는 로그인 없이 지도를 열고 뒤로가기는 랜딩으로 돌아온다', () => {
+it.each([
+  ['/', '/explore'],
+  ['/?utm_source=share#how-it-works', '/explore?utm_source=share#how-it-works'],
+])('첫 주소 %s는 소개 화면 없이 지도를 연다', (path, expected) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
-  open()
-  fireEvent.click(screen.getAllByRole('link', { name: '시작하기' })[0])
-  expect(screen.getByLabelText('현재 주소')).toHaveTextContent('/explore')
+  open(path)
+  expect(screen.getByLabelText('현재 주소').textContent).toBe(expected)
   expect(screen.getByRole('heading', { name: '공공임대주택 지도' })).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: '뒤로' }))
-  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('공공주택 찾기,')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
 it.each([
@@ -83,17 +51,6 @@ it.each([
   expect(screen.getByRole('heading', { name: '공공임대주택 지도' })).toBeVisible()
 })
 
-it('캠페인 파라미터나 사용법 앵커로 방문해도 랜딩을 표시한다', () => {
-  open('/?utm_source=share#how-it-works')
-  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('공공주택 찾기,')
-})
-
-it('일반 루트 방문은 예전 로그인 복귀 표식이 남아 있어도 랜딩을 표시한다', () => {
-  sessionStorage.setItem('toadzip:login-return-until', String(Date.now() + 60_000))
-  open()
-  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('공공주택 찾기,')
-})
-
 it.each(['카카오톡으로 로그인', 'Google로 로그인'])('%s 선택 후 서버가 지정한 탐색 주소로 복귀한다', async (provider) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
   const { unmount } = open('/explore')
@@ -107,23 +64,15 @@ it.each(['카카오톡으로 로그인', 'Google로 로그인'])('%s 선택 후 
   expect(sessionStorage.getItem('toadzip:login-return-until')).toBeNull()
 })
 
-it('저장소 접근이 차단되어도 랜딩에서 탐색을 시작할 수 있다', () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
-  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
-  vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('blocked') })
-  open()
-  fireEvent.click(screen.getAllByRole('link', { name: '시작하기' })[0])
-  expect(screen.getByRole('heading', { name: '공공임대주택 지도' })).toBeVisible()
-})
-
-it.each(['/explore', '/?login=failed'])('저장소가 차단되어도 로그인 복귀 주소 %s에서 탐색할 수 있다', path => {
+it.each([
+  ['/', '/explore'], ['/explore', '/explore'], ['/?login=failed', '/explore?login=failed'],
+])('저장소가 차단되어도 %s에서 탐색할 수 있다', (path, expected) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
   vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
   open(path)
-  expect(screen.getByLabelText('현재 주소').textContent).toBe(path === '/explore' ? '/explore' : '/explore?login=failed')
+  expect(screen.getByLabelText('현재 주소').textContent).toBe(expected)
 })
-
 
 it.each(['/explore/', '/EXPLORE///', '/%65xplore', '/explor%65/'])('탐색 주소 %s를 정규화하면서 공유 조건과 앵커를 보존한다', (path) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
@@ -131,11 +80,11 @@ it.each(['/explore/', '/EXPLORE///', '/%65xplore', '/explor%65/'])('탐색 주�
   expect(screen.getByLabelText('현재 주소').textContent).toBe('/complexes/7?mapZoom=12#detail')
 })
 
-it('탐색 주소 정규화는 뒤로가기에 중간 주소를 남기지 않는다', () => {
+it.each(['/', '/explore/?complexId=7'])('%s에서 옮겨 간 뒤 뒤로 가면 그 전 화면으로 돌아간다', (path) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
-  render(<MemoryRouter initialEntries={['/', '/explore/?complexId=7']}><App /><NavigationProbe /></MemoryRouter>)
+  render(<MemoryRouter initialEntries={['/unknown', path]}><App /><NavigationProbe /></MemoryRouter>)
   fireEvent.click(screen.getByRole('button', { name: '뒤로' }))
-  expect(screen.getByLabelText('현재 주소').textContent).toBe('/')
+  expect(screen.getByLabelText('현재 주소').textContent).toBe('/unknown')
 })
 
 it.each([

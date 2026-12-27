@@ -28,8 +28,6 @@ import { PrivacyBoundary, PrivacyPolicyPage, PrivacySettingsPage } from './priva
 import { ProductAnalyticsBoundary } from './analytics/ProductAnalyticsBoundary'
 import { CampaignStatsBoundary } from './analytics/CampaignStatsBoundary'
 import { PublicNotificationLayout } from './notifications/PublicNotificationLayout'
-import { LandingPage } from './landing/LandingPage'
-import { hasExplorerState } from './landing/explorerState'
 import { LoginPage as UserLoginPage } from './user/auth/LoginPage'
 import { noteRoute } from './design-system/dialogBack'
 import { useMobileViewport } from './design-system/useMobileViewport'
@@ -38,14 +36,6 @@ import { clearLoginReturn, isAdminPath, loginReturnForBack, safeLoginReturn } fr
 import { ExplorerReturnContext } from './explorer-location/ExplorerReturnContext'
 import { MobileInstallProvider } from './install/MobileInstallProvider'
 import { Icon } from './design-system/components/Icon'
-
-function LandingEntry() {
-  const { search, hash } = useLocation()
-  // Keep existing detail, filter, map and authentication links usable.
-  return hasExplorerState(search)
-    ? <Navigate to={{ pathname: '/explore', search, hash }} replace />
-    : <LandingPage />
-}
 
 // `/explore`와 상세·지역 주소는 같은 Home을 써서 상세를 여닫을 때 지도를 다시 만들지 않는다.
 function Home() {
@@ -160,7 +150,8 @@ export default function App() {
   useLayoutEffect(() => noteRoute(over), [location, over])
   // Use the same matching rules as Routes, including encoded paths, before
   // mounting privacy and analytics on the canonical public path.
-  if (pathname !== '/explore' && matchRoutes([{ path: '/explore' }], { pathname })) {
+  // 첫 주소(`/`)도 지도다. 운영에서는 nginx/app.conf가 먼저 `/explore`로 보낸다.
+  if (pathname !== '/explore' && matchRoutes([{ path: '/' }, { path: '/explore' }], { pathname })) {
     return <Navigate to={{ pathname: '/explore', search, hash }} state={state} replace />
   }
   // 예전 상세 링크(`/explore?complexId=1`)는 상세 주소로 바꿔 열고, 상세·지역 주소에 겹쳐 붙은 쿼리는 지운다.
@@ -170,11 +161,10 @@ export default function App() {
   }
   return (
     <MobileInstallProvider>
-    {pathname !== '/' && <PrivacyBoundary />}
+    <PrivacyBoundary />
     <ProductAnalyticsBoundary />
     <CampaignStatsBoundary />
     <Routes location={background ?? location}>
-      <Route path="/" element={<LandingEntry />} />
       <Route element={<PublicNotificationLayout />}>
         <Route path="/explore" element={<Home />} />
         <Route path="/complexes/:complexId" element={<Home />} />

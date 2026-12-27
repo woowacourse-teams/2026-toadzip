@@ -73,7 +73,6 @@ describe('App', () => {
     expect(screen.getByRole('navigation', { name: '주요 메뉴' })).toBeVisible()
     const homeLink = screen.getByRole('link', { name: '공공주택 복덕방 홈' })
     expect(homeLink).toBeVisible()
-    expect(homeLink.querySelector('.brand-name')).not.toBeInTheDocument()
     expect(homeLink.querySelector('img')).toHaveAttribute('src', '/logo-bok-search.svg')
     expect(
       screen.getByRole('searchbox', { name: '지역, 지하철역, 단지, 공고 검색' }),
@@ -114,7 +113,6 @@ describe('App', () => {
       screen.getByRole('heading', { name: '페이지를 찾을 수 없어요.' }),
     ).toBeVisible()
     const brand = screen.getByRole('link', { name: '공공주택 복덕방 홈' })
-    expect(brand.querySelector('.brand-name')).not.toBeInTheDocument()
     expect(brand.querySelector('img'))
       .toHaveAttribute('src', '/logo-bok-search.svg')
     expect(screen.getByRole('link', { name: '지도로 돌아가기' })).toHaveAttribute(
@@ -129,7 +127,6 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: '단지 관리' })).toBeVisible()
     const adminBrand = screen.getByRole('link', { name: '관리자 운영 홈으로' })
     expect(adminBrand).toHaveAttribute('href', '/admin/operations')
-    expect(adminBrand.querySelector('.brand-name')).not.toBeInTheDocument()
     expect(adminBrand.querySelector('img'))
       .toHaveAttribute('src', '/logo-bok-search.svg')
   })

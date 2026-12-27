@@ -138,24 +138,21 @@ it('iOS 홈 화면 앱으로 실행하면 설치 안내를 숨긴다', () => {
   } finally { Reflect.deleteProperty(navigator, 'standalone') }
 })
 
-it('지도에 뜬 설치 카드만 다른 안내를 가리는 표시를 달고 닫히면 지운다', () => {
-  const { unmount } = render(<MobileInstallProvider><MobileInstallCard /></MobileInstallProvider>)
-  expect(document.querySelector('[data-install-card]')).toBeNull()
-  unmount()
-  render(<MobileInstallProvider><MobileInstallCard floating /></MobileInstallProvider>)
+it('설치 카드는 다른 안내를 가리는 표시를 달고 닫히면 지운다', () => {
+  render(<MobileInstallProvider><MobileInstallCard /></MobileInstallProvider>)
   expect(document.querySelector('[data-install-card]')).not.toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '홈 화면 추가 안내 닫기' }))
   expect(document.querySelector('[data-install-card]')).toBeNull()
 })
 
 it('목록에 잠깐 가려진 설치 카드는 보이지 않지만 의견 요청이 대신 뜨지 않게 표시는 남긴다', () => {
-  render(<MobileInstallProvider><MobileInstallCard floating hidden /></MobileInstallProvider>)
+  render(<MobileInstallProvider><MobileInstallCard hidden /></MobileInstallProvider>)
   expect(document.querySelector('[data-install-card]')).toHaveAttribute('hidden')
 })
 
-it('지도에 뜬 설치 카드를 닫으면 이번 방문에서는 의견 요청도 띄우지 않는다', () => {
+it('설치 카드를 닫으면 이번 방문에서는 의견 요청도 띄우지 않는다', () => {
   sessionStorage.clear()
-  render(<MobileInstallProvider><MobileInstallCard floating /></MobileInstallProvider>)
+  render(<MobileInstallProvider><MobileInstallCard /></MobileInstallProvider>)
   expect(sessionStorage.getItem(DISMISSED)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '홈 화면 추가 안내 닫기' }))
   expect(sessionStorage.getItem(DISMISSED)).toBe('true')
