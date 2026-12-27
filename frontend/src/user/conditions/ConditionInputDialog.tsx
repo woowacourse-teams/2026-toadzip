@@ -26,6 +26,7 @@ import {
   isOptional,
   isSkippable,
   missingMessage,
+  nextLabel,
   nextView,
   partialProblems,
   partialQuestions,
@@ -79,6 +80,8 @@ function FullDialog({ initialDraft, editing, member, today, saving, error = null
   const [before, setBefore] = useState<ConditionDraft | null>(editing && opened !== 'summary' ? initialDraft : null)
   /** 모아 본 화면에서 고르고 들어온 줄. 돌아오면 그 줄로 초점을 돌린다. */
   const openedRow = useRef<Question | null>(null)
+  /** 바로 앞에서 답하거나 넘긴 질문 */
+  const [answered, setAnswered] = useState<Question | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<'leave' | 'discard' | null>(null)
   const [refused, setRefused] = useState(0)
@@ -115,8 +118,9 @@ function FullDialog({ initialDraft, editing, member, today, saving, error = null
   const previous: View | null = before ? 'summary' : view === 'summary' && editing ? null : order[placeOf(view) - 1] ?? null
   const stepsTaken = Math.max(0, (before ? order.length + 1 : placeOf(view)) - startPlace) + (inDistricts ? 1 : 0)
 
-  const go = (target: View, next = draft) => {
+  const go = (target: View, next = draft, from: Question | null = null) => {
     setProblem(null)
+    setAnswered(from)
     setDraft(target === 'RESIDENCE_REGION' ? dropUnknownRegion(next) : next)
     if (target === 'summary') setBefore(null)
     setView(target)
@@ -132,7 +136,7 @@ function FullDialog({ initialDraft, editing, member, today, saving, error = null
   const finish = (question: Question, answered: ConditionDraft) => {
     const next = settle(answered, question)
     const message = problemOf(question, next)
-    if (message === null) { go(nextView(question, next, before, today), next); return }
+    if (message === null) { go(nextView(question, next, before, today), next, question); return }
     setProblem(message)
     focusAnswer(bodyRef.current, headingRef.current)
   }
@@ -155,7 +159,7 @@ function FullDialog({ initialDraft, editing, member, today, saving, error = null
   }
   const skip = (question: Question) => {
     const next = answerLater(draft, question)
-    go(nextView(question, next, before, today), next)
+    go(nextView(question, next, before, today), next, question)
   }
   const close = () => {
     if (!member && draftHasAnswers(draft)) { setConfirm('leave'); return }
@@ -173,12 +177,12 @@ function FullDialog({ initialDraft, editing, member, today, saving, error = null
         </div>
         <IconButton size="lg" className={styles.close} label="닫기" onClick={close}><Icon name="close" size={24} /></IconButton>
       </div>
-      {view !== 'summary' && !before && <ConditionProgress question={view} draft={draft} today={today} />}
+      {view !== 'summary' && !before && <ConditionProgress question={view} answered={answered} draft={draft} today={today} />}
     </div>
     <div ref={bodyRef} className={styles.body}>
       {view === 'summary'
         ? <Summary headingRef={headingRef} draft={draft} today={today} editing={editing} guest={!member} order={order} onOpen={openFromSummary} />
-        : <QuestionForm key={view} question={view} draft={draft} today={today} problem={problem} headingRef={headingRef} nextLabel={before ? '확인' : '다음'}
+        : <QuestionForm key={view} question={view} draft={draft} today={today} problem={problem} headingRef={headingRef} label={nextLabel(view, draft, before, today)}
           onChange={setDraft} onProblem={setProblem} onFinish={(next) => finish(view, next)} onSkip={() => skip(view)} />}
       {view === order[0] && !before && !member && <p className={styles.guest}>비교 결과는 로그인한 뒤에 볼 수 있어요. 전에 저장한 조건이 있다면 <button type="button" onClick={onLogin}>먼저 로그인하기</button></p>}
     </div>
@@ -198,13 +202,16 @@ function UnsavedDialog({ onDiscard, onSave, onDismiss }: { readonly onDiscard: (
     cancelLabel="저장하지 않고 닫기" confirmLabel="저장하기" onCancel={onDiscard} onConfirm={onSave} onDismiss={onDismiss} />
 }
 
-/** 질문 하나. 고르는 질문은 누르면 바로 넘어가고, 쓰는 질문과 이미 답한 질문은 버튼으로 넘어간다. */
-function QuestionForm({ question, draft, today, problem, nextLabel, headingRef, onChange, onProblem, onFinish, onSkip }: {
+/**
+ * 질문 하나. 고르는 질문은 누르면 바로 넘어가고, 쓰는 질문과 이미 답한 질문은 버튼으로 넘어간다.
+ * 답이 아직 없으면 버튼을 회색으로 두되, 누르면 무엇이 빠졌는지 칸 바로 아래에 알린다.
+ */
+function QuestionForm({ question, draft, today, problem, label, headingRef, onChange, onProblem, onFinish, onSkip }: {
   readonly question: Question
   readonly draft: ConditionDraft
   readonly today: string
   readonly problem: string | null
-  readonly nextLabel: string
+  readonly label: string
   readonly headingRef: React.RefObject<HTMLHeadingElement | null>
   readonly onChange: (next: ConditionDraft) => void
   readonly onProblem: (message: string | null) => void
@@ -213,16 +220,16 @@ function QuestionForm({ question, draft, today, problem, nextLabel, headingRef, 
 }) {
   const typed = ['date', 'dateEvent', 'money', 'months'].includes(FIELD_COPY[question].kind)
   const shown = settle(draft, question)
-  // 이미 답이 적힌 질문을 다시 열었으면 숨긴다. '지금은 안 고칠래요'로 알고 누르면 답이 지워진다.
-  const [answeredBefore] = useState(() => isFilled(question, shown))
-  const skippable = isSkippable(question, draft) && !(answeredBefore && isFilled(question, shown))
-  const answerable = typed || isAnswered(question, shown)
+  const skippable = isSkippable(question, draft)
+  // 답이 적혀 있으면 자리만 남기고 숨긴다. 위 버튼과 붙어 있어 잘못 누르면 적은 답이 지워진다.
+  const laterStyle = isFilled(question, shown) ? { visibility: 'hidden' } as const : undefined
+  const ready = isAnswered(question, shown)
   const submit = (event: FormEvent) => { event.preventDefault(); onFinish(draft) }
   return <form noValidate onSubmit={submit}>
-    <ConditionQuestion question={question} draft={draft} error={problem} today={today} titleRef={headingRef} fresh onChange={onChange} onPick={onFinish} onError={onProblem}>
-      {(answerable || skippable) && <div className={styles.actions}>
-        {skippable && <button type="button" className={styles.later} onClick={onSkip}>나중에 입력할게요</button>}
-        {answerable && <Button type="submit" size="lg" className={styles.next}>{nextLabel}</Button>}
+    <ConditionQuestion question={question} draft={draft} error={problem} today={today} titleRef={headingRef} fresh moves onChange={onChange} onPick={onFinish} onError={onProblem}>
+      {(typed || ready || skippable) && <div className={styles.actions}>
+        {(typed || ready) && <Button type="submit" size="lg" aria-disabled={!ready || undefined}>{label}</Button>}
+        {skippable && <button type="button" className={styles.later} style={laterStyle} onClick={onSkip}>나중에 입력할게요</button>}
       </div>}
     </ConditionQuestion>
   </form>
@@ -287,9 +294,11 @@ function PartialDialog({ fields: requested, initialDraft, today, saving, error =
   }
   const unfinished = () => questions.filter((question) => ['date', 'dateEvent'].includes(FIELD_COPY[question].kind) && !isAnswered(question, draft)
     && Boolean(bodyRef.current?.querySelector<HTMLInputElement>(`[data-condition-question="${question}"] input`)?.value))
+  // 화면에 골라져 있는 답까지 채운 뒤 검사한다.
+  const settled = questions.reduce(settle, draft)
+  const left = partialProblems({ requested, questions, start, draft: settled, typed, unfinished: [] })
+  const ready = !left.nothing && Object.keys(left.errors).length === 0 && !questions.some((question) => found[question])
   const save = () => {
-    // 화면에 골라져 있는 답까지 채운 뒤 검사한다.
-    const settled = questions.reduce(settle, draft)
     const problems = partialProblems({ requested, questions, start, draft: settled, typed, unfinished: unfinished() })
     setFound(problems.errors)
     setNothing(problems.nothing)
@@ -318,7 +327,7 @@ function PartialDialog({ fields: requested, initialDraft, today, saving, error =
           <ConditionQuestion question={question} draft={draft} today={today} error={typed[question] ?? found[question] ?? null}
             fresh={!firstQuestions.includes(question)} onChange={change} onPick={change} onError={(message) => setProblem(question, message)}>
             {!isOptional(question, start) && isSkippable(question, draft) && !isFilled(question, settle(draft, question))
-              && <button type="button" className={styles.later} aria-pressed={isAnswered(question, draft)} onClick={() => { setProblem(question, null); change(answerLater(draft, question)) }}>
+              && <button type="button" className={styles.laterToggle} aria-pressed={isAnswered(question, draft)} onClick={() => { setProblem(question, null); change(answerLater(draft, question)) }}>
                 {isAnswered(question, draft) && <TickIcon size={12} />}나중에 입력할게요
               </button>}
           </ConditionQuestion>
@@ -326,8 +335,7 @@ function PartialDialog({ fields: requested, initialDraft, today, saving, error =
       </div>
       {(nothing || error) && <p className={`${styles.saveError} ${styles.saveErrorBar}`} role="alert">{nothing ? '아는 항목을 하나 이상 입력해 주세요.' : error}</p>}
       <div className={styles.foot}>
-        <Button size="lg" variant="secondary" className={styles.cancel} onClick={close}>취소</Button>
-        <Button type="submit" size="lg" className={styles.wide} disabled={saving}>{submitLabel(request, false, true)}</Button>
+        <Button type="submit" size="lg" className={styles.wide} disabled={saving} aria-disabled={!ready || undefined}>{submitLabel(request, false, true)}</Button>
       </div>
     </form>
     {confirming && <UnsavedDialog onDiscard={onClose} onSave={() => { setConfirming(false); save() }} onDismiss={() => setConfirming(false)} />}

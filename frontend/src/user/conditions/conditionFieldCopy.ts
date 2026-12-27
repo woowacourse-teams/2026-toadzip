@@ -7,6 +7,8 @@ export type StepNumber = 1 | 2 | 3
 export interface FieldCopy {
   readonly label: string
   readonly kind: FieldKind
+  /** 칸 바로 위에 적는 이름. 날짜는 자릿수를 함께 적는다. 금액은 `moneyLabel`이 정한다. */
+  readonly inputLabel?: string
   /** 빈칸에 보일 예시. 금액은 만원 단위 */
   readonly example?: string
   /** "나중에 입력할게요"를 고를 수 있는 항목 */
@@ -19,10 +21,10 @@ export interface FieldCopy {
 }
 
 export const FIELD_COPY: Record<ProfileField, FieldCopy> = {
-  BIRTH_DATE: { label: '생년월일', kind: 'date', example: '1996.03.02' },
+  BIRTH_DATE: { label: '생년월일', kind: 'date', inputLabel: '생년월일 8자리', example: '1996.03.02' },
   RESIDENCE_REGION: { label: '거주지역', kind: 'region' },
-  CURRENT_REGION_RESIDENCE_MONTHS: { label: '현재 지역 거주기간', kind: 'months', skippable: true },
-  CURRENT_LEASE_END_DATE: { label: '현재 집 계약 종료일', kind: 'date', example: '2027.03.02', skippable: true, notApplicableLabel: '계약 종료일이 없어요' },
+  CURRENT_REGION_RESIDENCE_MONTHS: { label: '현재 지역 거주기간', kind: 'months', inputLabel: '이어서 산 기간', skippable: true },
+  CURRENT_LEASE_END_DATE: { label: '현재 집 계약 종료일', kind: 'date', inputLabel: '계약 종료일 8자리', example: '2027.03.02', skippable: true, notApplicableLabel: '계약 종료일이 없어요' },
   IS_UNIVERSITY_STUDENT: { label: '대학생 여부', kind: 'bool' },
   IS_JOB_SEEKER: { label: '취업준비생 여부', kind: 'bool' },
   APPLICANT_OWNS_HOUSE: { label: '본인 주택 소유', kind: 'bool', skippable: true },

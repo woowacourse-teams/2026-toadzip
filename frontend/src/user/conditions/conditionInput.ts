@@ -59,6 +59,14 @@ export function nextView(view: Question, draft: ConditionDraft, before: Conditio
   return order[order.indexOf(view) + 1] ?? 'summary'
 }
 
+/** 넘기기 버튼에 적을 말. 누르면 어디로 가는지 알린다. */
+export function nextLabel(view: Question, draft: ConditionDraft, before: ConditionDraft | null, today: string): string {
+  const target = before ? broughtQuestions(before, draft, today).find((question) => question !== view) ?? 'summary' : nextView(view, draft, null, today)
+  if (target !== 'summary') return `다음: ${questionCopy(target, draft).label}`
+  if (!before) return '입력한 내용 확인하기'
+  return isFilled(view, before) ? '이 답으로 바꾸기' : '이 답 넣기'
+}
+
 /** 몇 번째 묶음을 답하는 중인지. 4는 입력을 마친 것 */
 export function stepOf(view: View, draft: ConditionDraft, today: string): StepNumber | 4 {
   if (view === 'summary') return 4

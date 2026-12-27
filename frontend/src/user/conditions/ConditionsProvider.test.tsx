@@ -264,7 +264,7 @@ describe('ConditionsProvider', () => {
     // 건너뛴 가족의 집부터 묻는다. 모르면 넘기고, 적어 둔 답은 그대로 둔다.
     fireEvent.click(screen.getByRole('button', { name: '나중에 입력할게요' }))
     expect(screen.getByRole('button', { name: '나에게 있어요' })).toHaveAttribute('aria-pressed', 'true')
-    for (const name of ['다음', '나중에 입력할게요', '다음', '나중에 입력할게요', '이 공고와 비교하기']) fireEvent.click(screen.getByRole('button', { name }))
+    for (const name of ['다음: 가족 차량 최고 가격', '나중에 입력할게요', '다음: 가족 총자산', '나중에 입력할게요', '이 공고와 비교하기']) fireEvent.click(screen.getByRole('button', { name }))
     await screen.findByText('revision:1')
     const { facts } = repository.saveProfile.mock.calls[0][0].profile
     expect(facts).toMatchObject({
@@ -290,7 +290,7 @@ describe('ConditionsProvider', () => {
     renderProvider(fakeRepository({ version: 1, savedAt: null, profile: alone }))
     await screen.findByText('profile:true')
     fireEvent.click(screen.getByRole('button', { name: '자산만 열기' }))
-    fireEvent.change(screen.getByRole('textbox', { name: '자산은 모두 얼마인가요?' }), { target: { value: '3000' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /자산은 모두 얼마인가요\?/ }), { target: { value: '3000' } })
     fireEvent.click(screen.getByRole('button', { name: '저장하기' }))
     expect(await screen.findByText(/^총자산을 저장했어요/)).toBeInTheDocument()
   })

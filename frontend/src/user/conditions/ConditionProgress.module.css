@@ -2,8 +2,42 @@
   margin-top: 8px;
 }
 
+/* 작은 휴대폰에서 자판이 뜨면 칸 이름과 칸이 보이도록 머리말에서 진행 표시를 접는다. */
+@container (max-height: 340px) {
+  .progress { display: none; }
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  white-space: nowrap;
+}
+
+/* 자리가 모자라면 답이 아니라 항목 이름을 줄인다. */
+.answered {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.answered span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.answered b,
+.answered svg {
+  flex: 0 0 auto;
+  color: var(--ds-color-text);
+  font-weight: 600;
+}
+
 .progress p {
-  margin: 0 0 6px;
+  margin: 0;
   color: var(--ds-color-label);
   font-size: var(--ds-text-caption);
 }

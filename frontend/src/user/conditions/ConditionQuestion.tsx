@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from 'react'
+import { Icon } from '../../design-system/components/Icon'
 import {
   answer,
   answerChildren,
@@ -12,10 +13,11 @@ import {
   type OwnerQuestion,
   type Situation,
 } from './conditionAnswers'
-import { NOT_APPLICABLE, isDateEvent, livesAlone, setAnswer, validateDate, type ConditionDraft, type Question } from './conditionDraft'
+import { NOT_APPLICABLE, isAnswered, isDateEvent, livesAlone, setAnswer, validateDate, type ConditionDraft, type Question } from './conditionDraft'
 import { FAMILY_TYPE_COPY, FIELD_COPY } from './conditionFieldCopy'
 import { ageAt, formatAge, formatDigitsAsDate, formatDots, formatWon } from './conditionFormat'
-import { questionCopy } from './conditionQuestions'
+import { missingMessage } from './conditionInput'
+import { moneyLabel, questionCopy } from './conditionQuestions'
 import { districtOptions, provinceOptions, shortProvinceName } from './conditionRegions'
 import type { DateEventKind, FamilyType } from './conditionsModel'
 import styles from './ConditionQuestion.module.css'
@@ -28,6 +30,8 @@ export interface ConditionQuestionProps {
   readonly titleRef?: RefObject<HTMLHeadingElement | null>
   /** 새로 나타난 질문 */
   readonly fresh?: boolean
+  /** 고르면 바로 다음 질문으로 넘어가는지 */
+  readonly moves?: boolean
   /** 값이 바뀔 때마다 */
   readonly onChange: (next: ConditionDraft) => void
   /** 하나를 골라 답이 끝났을 때 */
@@ -37,20 +41,31 @@ export interface ConditionQuestionProps {
   readonly children?: ReactNode
 }
 
-export function ConditionQuestion({ question, draft, error, today, titleRef, fresh = false, onChange, onPick, onError, children }: ConditionQuestionProps) {
+/** 금액을 치는 동안에는 오류를 미루고, 이만큼 멈추거나 칸을 떠나면 보인다. */
+const TYPING_PAUSE = 700
+
+export function ConditionQuestion({ question, draft, error, today, titleRef, fresh = false, moves = false, onChange, onPick, onError, children }: ConditionQuestionProps) {
   const id = useId()
+  const [held, setHeld] = useState<string | null>(null)
+  useEffect(() => {
+    if (held === null) return
+    const timer = setTimeout(() => setHeld(null), TYPING_PAUSE)
+    return () => clearTimeout(timer)
+  }, [held])
+  const shownError = error === held ? null : error
   const copy = questionCopy(question, draft)
-  const describedBy = [copy.help && `${id}-help`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
-  const message = error && <p id={`${id}-error`} className={styles.error} role="alert">{error}</p>
-  // 읽어 주는 줄이 있는 칸은 그 자리에 오류를 보여, 휴대폰 자판 위의 '다음'이 밀려나지 않게 한다.
-  const reads = FIELD_COPY[question].kind === 'money' || question === 'BIRTH_DATE'
+  const describedBy = [copy.help && `${id}-help`, shownError && `${id}-error`].filter(Boolean).join(' ') || undefined
+  const message = shownError && <p id={`${id}-error`} className={styles.error} role="alert">{shownError}</p>
+  // 읽어 주는 줄이 있는 칸은 그 자리에 오류를 보인다. 칸을 떠나며 버튼을 누를 때 버튼이 밀려 빗나가지 않게 한다.
+  const reads = ['money', 'date', 'dateEvent'].includes(FIELD_COPY[question].kind)
   const props: ControlProps = {
-    question, draft, today, titleId: id, describedBy, invalid: Boolean(error), message: reads ? message : null,
+    question, draft, today, titleId: id, describedBy, invalid: Boolean(shownError), message: reads ? message : null, moves,
     onChange: (next) => { onError(null); onChange(next) },
     onPick: (next) => { onError(null); onPick(next) },
     onError,
+    onHoldError: setHeld,
   }
-  return <section data-condition-question={question} data-error={error ? 'true' : undefined} className={fresh ? `${styles.question} ${styles.fresh}` : styles.question}>
+  return <section data-condition-question={question} data-error={shownError ? 'true' : undefined} className={fresh ? `${styles.question} ${styles.fresh}` : styles.question}>
     <h3 id={id} ref={titleRef} tabIndex={-1} className={styles.title}>{copy.title}</h3>
     {copy.help && <p id={`${id}-help`} className={styles.help}>{copy.help}</p>}
     <div className={styles.control}><Control {...props} /></div>
@@ -69,9 +84,12 @@ interface ControlProps {
   readonly invalid: boolean
   /** 읽어 주는 줄 자리에 보일 오류 */
   readonly message: ReactNode
+  readonly moves: boolean
   readonly onChange: (next: ConditionDraft) => void
   readonly onPick: (next: ConditionDraft) => void
   readonly onError: (message: string | null) => void
+  /** 아직 치는 중이라 보이지 않을 오류. null이면 바로 보인다. */
+  readonly onHoldError: (message: string | null) => void
 }
 
 function Control(props: ControlProps) {
@@ -96,10 +114,12 @@ interface Option<T> {
   readonly description?: string
 }
 
-function Choices<T extends string | number | boolean>({ options, selected, layout, onSelect, ...group }: {
+function Choices<T extends string | number | boolean>({ options, selected, layout, moves = false, onSelect, ...group }: {
   readonly options: readonly Option<T>[]
   readonly selected: T | null
-  readonly layout: 'list' | 'grid' | 'pair'
+  /** segment: 답이 아니라 아래 칸을 어떻게 적을지 고르는 것 */
+  readonly layout: 'list' | 'grid' | 'segment'
+  readonly moves?: boolean
   readonly onSelect: (value: T) => void
   readonly 'aria-labelledby'?: string
   readonly 'aria-label'?: string
@@ -109,12 +129,21 @@ function Choices<T extends string | number | boolean>({ options, selected, layou
     {options.map(({ value, label, description }) => <button key={String(value)} type="button" className={styles.option} aria-pressed={selected === value}
       // 두 번 누른 뒤쪽 클릭은 방금 나타난 다음 질문에 떨어지므로 답으로 받지 않는다.
       onClick={(event) => { if (event.detail < 2) onSelect(value) }}>
-      <span>{label}</span>{description && <small>{description}</small>}
+      <span>{label}</span>{description && <small>{description}</small>}{moves && <Icon name="right" size={18} />}
     </button>)}
   </div>
 }
 
 const groupLabel = ({ titleId, describedBy }: ControlProps) => ({ 'aria-labelledby': titleId, 'aria-describedby': describedBy })
+
+/** 칸에 적기 시작해도 사라지지 않게 칸 바로 위에 두는 이름. 화면을 읽어 줄 때는 질문과 이어 읽는다. `aside`는 적을 값이 없을 때 누르는 버튼이다. */
+function FieldLabel({ titleId, aside, children }: { readonly titleId: string; readonly aside?: ReactNode; readonly children: ReactNode }) {
+  return <div className={styles.labelRow}><label id={`${titleId}-label`} htmlFor={`${titleId}-input`} className={styles.label}>{children}</label>{aside}</div>
+}
+
+const fieldProps = ({ titleId, describedBy, invalid }: Pick<ControlProps, 'titleId' | 'describedBy' | 'invalid'>) => ({
+  id: `${titleId}-input`, 'aria-labelledby': `${titleId} ${titleId}-label`, 'aria-describedby': describedBy, 'aria-invalid': invalid || undefined,
+})
 
 const SITUATIONS: readonly Option<Situation>[] = [
   { value: 'student', label: '대학생이에요', description: '휴학생·졸업 예정자를 인정하는지는 공고마다 달라요' },
@@ -123,7 +152,7 @@ const SITUATIONS: readonly Option<Situation>[] = [
 ]
 
 function SituationControl(props: ControlProps) {
-  return <Choices layout="list" options={SITUATIONS} selected={situationOf(props.draft)} {...groupLabel(props)}
+  return <Choices layout="list" options={SITUATIONS} moves={props.moves} selected={situationOf(props.draft)} {...groupLabel(props)}
     onSelect={(value) => props.onPick(answerSituation(props.draft, value))} />
 }
 
@@ -136,20 +165,20 @@ const OWNERS_ALONE: readonly Option<Owner>[] = [{ value: 'none', label: '없어�
 
 function OwnerControl(props: ControlProps & { readonly question: OwnerQuestion }) {
   const { question, draft } = props
-  return <Choices layout="list" options={livesAlone(draft) ? OWNERS_ALONE : OWNERS} selected={ownerOf(draft, question)} {...groupLabel(props)}
+  return <Choices layout="list" options={livesAlone(draft) ? OWNERS_ALONE : OWNERS} moves={props.moves} selected={ownerOf(draft, question)} {...groupLabel(props)}
     onSelect={(owner) => props.onPick(answerOwner(draft, question, owner))} />
 }
 
 function BoolControl(props: ControlProps) {
   const value = shownAnswer(props.draft, props.question)
-  return <Choices layout="list" options={[{ value: true, label: '예' }, { value: false, label: '아니요' }]} selected={typeof value === 'boolean' ? value : null} {...groupLabel(props)}
+  return <Choices layout="list" options={[{ value: true, label: '예' }, { value: false, label: '아니요' }]} moves={props.moves} selected={typeof value === 'boolean' ? value : null} {...groupLabel(props)}
     onSelect={(next) => props.onPick(answer(props.draft, props.question, next))} />
 }
 
 const FAMILY_TYPES = (Object.keys(FAMILY_TYPE_COPY) as FamilyType[]).map((value) => ({ value, ...FAMILY_TYPE_COPY[value] }))
 
 function FamilyTypeControl(props: ControlProps) {
-  return <Choices layout="list" options={FAMILY_TYPES} selected={(props.draft.answers.FAMILY_TYPE as FamilyType | undefined) ?? null} {...groupLabel(props)}
+  return <Choices layout="list" options={FAMILY_TYPES} moves={props.moves} selected={(props.draft.answers.FAMILY_TYPE as FamilyType | undefined) ?? null} {...groupLabel(props)}
     onSelect={(value) => props.onPick(answer(props.draft, 'FAMILY_TYPE', value))} />
 }
 
@@ -182,7 +211,7 @@ function toIso(text: string): string | null {
 }
 
 /** 숫자 사이에 점을 넣는다. 가운데를 고쳐도 커서는 고치던 숫자 옆에 남는다. */
-function DateInput({ value, example, onType, label, ...props }: { readonly value: string; readonly example: string | undefined; readonly onType: (text: string) => void; readonly label?: string } & Pick<ControlProps, 'titleId' | 'describedBy' | 'invalid'>) {
+function DateInput({ value, example, onType, onLeave, label, aside, ...props }: { readonly value: string; readonly example: string | undefined; readonly onType: (text: string) => void; readonly onLeave: () => void; readonly label: string | undefined; readonly aside?: ReactNode } & Pick<ControlProps, 'titleId' | 'describedBy' | 'invalid'>) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [caret, setCaret] = useState<{ readonly digitsBefore: number } | null>(null)
   useLayoutEffect(() => {
@@ -204,9 +233,11 @@ function DateInput({ value, example, onType, label, ...props }: { readonly value
     onType(formatDigitsAsDate(digits.slice(0, 8)))
     setCaret({ digitsBefore })
   }
-  return <input ref={inputRef} data-first-input className={styles.input} inputMode="numeric" autoComplete="off" placeholder={`예) ${example}`} maxLength={10} value={value}
-    aria-label={label} aria-labelledby={label ? undefined : props.titleId} aria-describedby={props.describedBy} aria-invalid={props.invalid || undefined}
-    onChange={change} />
+  return <>
+    <FieldLabel titleId={props.titleId} aside={aside}>{label}</FieldLabel>
+    <input ref={inputRef} data-first-input className={styles.input} inputMode="numeric" autoComplete="off" placeholder={`예) ${example}`} maxLength={10} value={value}
+      {...fieldProps(props)} onChange={change} onBlur={onLeave} />
+  </>
 }
 
 /** 적은 값을 사람 말로 읽어 주는 줄. 비어 있을 때도 자리를 지키고, 오류가 나면 그 자리에 오류를 보인다. */
@@ -220,9 +251,14 @@ function ageReading(birth: string, today: string): string {
   return target ? `${formatAge(birth, today)} · ${target} 공고도 함께 비교해 드려요` : formatAge(birth, today)
 }
 
+/** 날짜를 적다 만 채 칸을 떠나면 알린다. 빈칸은 모르는 것일 수 있어 두고, 넘기려 할 때 알린다. */
+function leaveDate({ question, draft, onError }: ControlProps, text: string) {
+  if (text && !toIso(text) && !isAnswered(question, draft)) onError(missingMessage(question))
+}
+
 function DateControl(props: ControlProps) {
   const { question, draft, today, onChange, onError } = props
-  const { example, notApplicableLabel } = FIELD_COPY[question]
+  const { example, inputLabel, notApplicableLabel } = FIELD_COPY[question]
   const saved = shownAnswer(draft, question)
   const date = typeof saved === 'string' && toIso(saved) ? saved : null
   const [text, setText] = useState(() => (date ? formatDots(date) : ''))
@@ -234,9 +270,9 @@ function DateControl(props: ControlProps) {
     if (message) onError(message)
   }
   return <>
-    <DateInput {...props} value={text} example={example} onType={type} />
-    {question === 'BIRTH_DATE' && <Reading message={props.message}>{date && ageReading(date, today)}</Reading>}
-    {notApplicableLabel && <Shortcut pressed={saved === NOT_APPLICABLE} onClick={() => { setText(''); props.onPick(answer(draft, question, NOT_APPLICABLE)) }}>{notApplicableLabel}</Shortcut>}
+    <DateInput {...props} label={inputLabel} value={text} example={example} onType={type} onLeave={() => leaveDate(props, text)}
+      aside={notApplicableLabel && <Shortcut pressed={saved === NOT_APPLICABLE} onClick={() => { setText(''); props.onPick(answer(draft, question, NOT_APPLICABLE)) }}>{notApplicableLabel}</Shortcut>} />
+    <Reading message={props.message}>{question === 'BIRTH_DATE' && date ? ageReading(date, today) : null}</Reading>
   </>
 }
 
@@ -245,6 +281,11 @@ function Shortcut({ pressed, onClick, children }: { readonly pressed: boolean; r
 }
 
 const EVENT_DATE_LABEL: Record<DateEventKind, string> = { REGISTERED: '혼인신고일', PLANNED: '혼인신고 예정일', BORN: '막내 생년월일', EXPECTED: '출산 예정일' }
+
+function eventReading({ kind, date }: { readonly kind: DateEventKind; readonly date: string }, today: string): string | null {
+  if (kind === 'REGISTERED') return `혼인 ${ageAt(date, today) + 1}년 차`
+  return kind === 'BORN' ? formatAge(date, today) : null
+}
 
 function DateEventControl(props: ControlProps) {
   const { question, draft, today, onChange, onError } = props
@@ -265,9 +306,10 @@ function DateEventControl(props: ControlProps) {
     if (message) onError(message)
   }
   return <>
-    <Choices layout="pair" options={kinds.map(([value, label]) => ({ value, label }))} selected={kind} aria-label="날짜 종류"
+    <Choices layout="segment" options={kinds.map(([value, label]) => ({ value, label }))} selected={kind} aria-label="날짜 종류"
       onSelect={(next) => { setPicked(next); write(text, next) }} />
-    <DateInput {...props} label={EVENT_DATE_LABEL[kind]} value={text} example={example} onType={(next) => { setText(next); write(next, picked) }} />
+    <DateInput {...props} label={`${EVENT_DATE_LABEL[kind]} 8자리`} value={text} example={example} onType={(next) => { setText(next); write(next, picked) }} onLeave={() => leaveDate(props, text)} />
+    <Reading message={props.message}>{current && eventReading(current, today)}</Reading>
   </>
 }
 
@@ -285,7 +327,7 @@ function unitMessage(digits: string): string {
 }
 
 function MoneyControl(props: ControlProps) {
-  const { question, draft, titleId, describedBy, invalid, onChange, onPick, onError } = props
+  const { question, draft, onChange, onPick, onError, onHoldError } = props
   const { monthly = false, example, zeroLabel } = FIELD_COPY[question]
   const saved = shownAnswer(draft, question)
   const won = typeof saved === 'number' ? saved : null
@@ -300,6 +342,7 @@ function MoneyControl(props: ControlProps) {
   const type = (next: string) => {
     const digits = next.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
     setText(digits)
+    onHoldError(unitMessage(digits))
     write(digits, yearly)
   }
   const measure = (next: boolean) => {
@@ -308,16 +351,14 @@ function MoneyControl(props: ControlProps) {
   }
   const sample = Number(example) * (yearly ? 12 : 1)
   return <>
-    {monthly && <Choices layout="pair" options={[{ value: false, label: '한 달 금액' }, { value: true, label: '연봉' }]} selected={yearly} aria-label="금액 단위" onSelect={measure} />}
+    {monthly && <Choices layout="segment" options={[{ value: false, label: '한 달 금액' }, { value: true, label: '연봉' }]} selected={yearly} aria-label="금액 단위" onSelect={measure} />}
+    <FieldLabel titleId={props.titleId} aside={zeroLabel && <Shortcut pressed={won === 0} onClick={() => { setText(''); onPick(answer(draft, question, 0)) }}>{zeroLabel}</Shortcut>}>{moneyLabel(question, draft, yearly)}</FieldLabel>
     <div className={styles.money}>
       <input data-first-input className={styles.input} inputMode="numeric" autoComplete="off" placeholder={`예) ${sample}${sample >= 10_000 ? ` (${formatWon(sample * 10_000)})` : ''}`} maxLength={13} value={text}
-        aria-labelledby={titleId} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(event) => type(event.target.value)} />
+        {...fieldProps(props)} onChange={(event) => type(event.target.value)} onBlur={() => onHoldError(null)} />
       <span className={styles.unit}>만원</span>
     </div>
-    <div className={styles.under}>
-      <Reading message={props.message}>{won ? `${monthly ? '월 ' : ''}${formatWon(won)}` : null}</Reading>
-      {zeroLabel && <Shortcut pressed={won === 0} onClick={() => { setText(''); onPick(answer(draft, question, 0)) }}>{zeroLabel}</Shortcut>}
-    </div>
+    <Reading message={props.message}>{won ? `${monthly ? '월 ' : ''}${formatWon(won)}` : null}</Reading>
   </>
 }
 
@@ -342,9 +383,12 @@ function MonthsControl(props: ControlProps) {
       aria-label={unit} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(event) => onType(event.target.value.replace(/\D/g, ''))} />
     <span className={styles.unit}>{unit}</span>
   </div>
-  return <div role="group" aria-labelledby={props.titleId} className={styles.pair}>
-    {box(years, '년', true, (digits) => write(digits, months))}
-    {box(months, '개월', false, (digits) => write(years, digits))}
+  return <div role="group" aria-labelledby={props.titleId}>
+    <span className={styles.label}>{FIELD_COPY[question].inputLabel}</span>
+    <div className={styles.pair}>
+      {box(years, '년', true, (digits) => write(digits, months))}
+      {box(months, '개월', false, (digits) => write(years, digits))}
+    </div>
   </div>
 }
 
@@ -373,7 +417,7 @@ function RegionControl(props: ControlProps) {
     {province === null
       ? <Choices layout="grid" options={provinceOptions().map(([value]) => ({ value, label: shortProvinceName(value) }))} selected={typeof code === 'string' ? code.slice(0, 2) : null} aria-labelledby={props.titleId} onSelect={pickProvince} />
       : <>
-        <button type="button" className={styles.province} aria-label={`${name}, 시·도 다시 고르기`} onClick={() => onChange({ ...draft, provinceCode: null })}><b>{name}</b><span>시·도 다시 고르기</span></button>
+        <button type="button" className={styles.province} aria-label={`${name}, 시·도 다시 고르기`} onClick={() => onChange({ ...draft, provinceCode: null })}><b>{name}</b><span>시·도 다시 고르기<Icon name="right" size={18} /></span></button>
         <Choices layout="grid" options={districtOptions(province).map(([value, label]) => ({ value, label }))} selected={typeof code === 'string' ? code : null} aria-labelledby={props.titleId}
           onSelect={(next) => pickDistrict(draft, next)} />
       </>}

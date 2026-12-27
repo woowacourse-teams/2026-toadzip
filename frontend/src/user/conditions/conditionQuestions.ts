@@ -1,3 +1,4 @@
+import { asksHousehold } from './conditionAnswers'
 import { livesAlone, type ConditionDraft, type Question } from './conditionDraft'
 
 export interface QuestionCopy {
@@ -52,6 +53,15 @@ const COUPLE: Partial<Record<Question, string>> = {
   FAMILY_OWNS_CAR: '나와 배우자, 등본에 함께 있는 가족 기준이에요. 배우자는 등본이 달라도 넣어 주세요.',
   HOUSEHOLD_MONTHLY_INCOME: '나와 배우자, 등본에 함께 있는 가족의 세금 떼기 전 금액을 더해 주세요.',
   FAMILY_TOTAL_ASSETS: `나와 배우자, 등본에 함께 있는 가족의 ${ASSETS}`,
+}
+
+/** 금액 칸 바로 위에 적는 이름. 휴대폰 자판에 밀려 질문이 안 보여도 누구의 무엇인지 알 수 있게 적는다. */
+export function moneyLabel(question: Question, draft: ConditionDraft, yearly: boolean): string {
+  const family = asksHousehold(question) && !livesAlone(draft)
+  if (question === 'FAMILY_CAR_VALUE' || question === 'APPLICANT_CAR_VALUE') return family ? '가장 비싼 자동차 가격' : '내 자동차 가격'
+  const who = question === 'PARENTS_MONTHLY_INCOME' ? '부모님' : family ? '가족' : '내'
+  if (question === 'FAMILY_TOTAL_ASSETS' || question === 'APPLICANT_ASSETS') return `${who} 자산 합계`
+  return `${who} ${yearly ? '연봉' : '한 달 소득'}${who === '내' ? '' : ' 합계'}`
 }
 
 export function questionCopy(question: Question, draft: ConditionDraft): QuestionCopy {

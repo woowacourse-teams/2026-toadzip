@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConditionQuestion } from './ConditionQuestion'
 import { answer } from './conditionAnswers'
 import { NOT_APPLICABLE, emptyDraft, setAnswer, type ConditionDraft, type Question } from './conditionDraft'
@@ -22,9 +22,11 @@ const type = (input: HTMLElement, value: string) => fireEvent.change(input, { ta
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 
 describe('ConditionQuestion', () => {
+  afterEach(() => { vi.useRealTimers() })
+
   it('converts 만원 input to won and reads it back', () => {
     render(<Harness question="APPLICANT_ASSETS" />)
-    type(screen.getByRole('textbox', { name: '내 자산은 모두 얼마인가요?' }), '25400')
+    type(screen.getByRole('textbox', { name: /내 자산은 모두 얼마인가요\?/ }), '25400')
     expect(latest.answers.APPLICANT_ASSETS).toBe(254_000_000)
     expect(screen.getByText('2억 5,400만 원')).toBeInTheDocument()
   })
@@ -32,7 +34,7 @@ describe('ConditionQuestion', () => {
   it('takes a yearly salary as a monthly income', () => {
     render(<Harness question="HOUSEHOLD_MONTHLY_INCOME" initial={alone} />)
     press('연봉')
-    type(screen.getByRole('textbox', { name: '한 달 소득은 얼마인가요?' }), '3200')
+    type(screen.getByRole('textbox', { name: /한 달 소득은 얼마인가요\?/ }), '3200')
     expect(latest.answers).toMatchObject({ HOUSEHOLD_MONTHLY_INCOME: 2_670_000, APPLICANT_MONTHLY_INCOME: 2_670_000 })
     expect(screen.getByText('월 267만 원')).toBeInTheDocument()
     press('한 달 금액')
@@ -43,12 +45,38 @@ describe('ConditionQuestion', () => {
     render(<Harness question="HOUSEHOLD_MONTHLY_INCOME" initial={couple} />)
     const input = screen.getByRole('textbox')
     type(input, '5600000')
+    fireEvent.blur(input)
     expect(input).toHaveValue('5600000')
     expect(latest.answers.HOUSEHOLD_MONTHLY_INCOME).toBeUndefined()
     expect(screen.getByRole('alert')).toHaveTextContent('5,600,000원이면 560이라고 적어 주세요.')
     type(input, '560')
     expect(latest.answers.HOUSEHOLD_MONTHLY_INCOME).toBe(5_600_000)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('waits until the typing stops before calling an amount wrong', () => {
+    vi.useFakeTimers()
+    render(<Harness question="HOUSEHOLD_MONTHLY_INCOME" initial={couple} />)
+    const input = screen.getByRole('textbox')
+    type(input, '560000')
+    act(() => { vi.advanceTimersByTime(500) })
+    type(input, '5600000')
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(input).not.toHaveAttribute('aria-invalid')
+    act(() => { vi.advanceTimersByTime(300) })
+    expect(screen.getByRole('alert')).toHaveTextContent('5,600,000원이면 560이라고 적어 주세요.')
+    expect(input).toHaveAccessibleDescription(/560이라고 적어 주세요/)
+  })
+
+  it('names the field above it by whose money it is and how it is counted', () => {
+    const { unmount } = render(<Harness question="HOUSEHOLD_MONTHLY_INCOME" initial={couple} />)
+    expect(screen.getByText('가족 한 달 소득 합계')).toBeVisible()
+    press('연봉')
+    expect(screen.getByRole('textbox', { name: /가족 연봉 합계$/ })).toBeInTheDocument()
+    unmount()
+    render(<Harness question="HOUSEHOLD_MONTHLY_INCOME" initial={alone} />)
+    expect(screen.getByText('내 한 달 소득')).toBeVisible()
   })
 
   it('finishes with zero when there is no income', () => {
@@ -61,7 +89,7 @@ describe('ConditionQuestion', () => {
 
   it('formats digits as a date and tells what the age opens', () => {
     render(<Harness question="BIRTH_DATE" />)
-    const input = screen.getByRole('textbox', { name: '생년월일을 알려 주세요' })
+    const input = screen.getByRole('textbox', { name: /생년월일을 알려 주세요/ })
     type(input, '19960302')
     expect(input).toHaveValue('1996.03.02')
     expect(latest.answers.BIRTH_DATE).toBe('1996-03-02')
@@ -87,13 +115,39 @@ describe('ConditionQuestion', () => {
 
   it('ties an invalid date error to the input and keeps no value', () => {
     render(<Harness question="BIRTH_DATE" />)
-    const input = screen.getByRole('textbox', { name: '생년월일을 알려 주세요' })
+    const input = screen.getByRole('textbox', { name: /생년월일을 알려 주세요/ })
     type(input, '20100101')
     expect(latest.answers.BIRTH_DATE).toBeUndefined()
     expect(screen.getByRole('alert')).toHaveTextContent('만 19세 이상부터 이용할 수 있어요.')
     expect(input).toHaveAccessibleDescription(/만 19세 이상부터/)
     type(input, '1996')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('tells that a date is unfinished only after its field is left', () => {
+    render(<Harness question="BIRTH_DATE" />)
+    const input = screen.getByRole('textbox')
+    fireEvent.blur(input)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    type(input, '960302')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.blur(input)
+    expect(screen.getByRole('alert')).toHaveTextContent('날짜를 여덟 자리로 입력해 주세요.')
+    type(input, '19960302')
+    fireEvent.blur(input)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('reads a marriage or birth date back so that a wrong year stands out', () => {
+    const { unmount } = render(<Harness question="MARRIAGE_EVENT" initial={couple} />)
+    type(screen.getByRole('textbox'), '20250401')
+    expect(screen.getByText('혼인 2년 차')).toBeInTheDocument()
+    type(screen.getByRole('textbox'), '20270301')
+    expect(screen.queryByText(/년 차/)).not.toBeInTheDocument()
+    unmount()
+    render(<Harness question="YOUNGEST_CHILD" initial={answer(couple, 'CHILDREN_COUNT_INCLUDING_FETUS', 1)} />)
+    type(screen.getByRole('textbox'), '20250310')
+    expect(screen.getByText('만 1세')).toBeInTheDocument()
   })
 
   it('reopens a saved date and a home without a lease end', () => {
@@ -107,11 +161,11 @@ describe('ConditionQuestion', () => {
 
   it('reads a future marriage date as planned until the kind is chosen', () => {
     render(<Harness question="MARRIAGE_EVENT" initial={couple} />)
-    type(screen.getByRole('textbox', { name: '혼인신고일' }), '20250401')
+    type(screen.getByRole('textbox', { name: /혼인신고일/ }), '20250401')
     expect(latest.answers.MARRIAGE_EVENT).toEqual({ kind: 'REGISTERED', date: '2025-04-01' })
-    type(screen.getByRole('textbox', { name: '혼인신고일' }), '20270301')
+    type(screen.getByRole('textbox', { name: /혼인신고일/ }), '20270301')
     expect(latest.answers.MARRIAGE_EVENT).toEqual({ kind: 'PLANNED', date: '2027-03-01' })
-    expect(screen.getByRole('textbox', { name: '혼인신고 예정일' })).toHaveValue('2027.03.01')
+    expect(screen.getByRole('textbox', { name: /혼인신고 예정일/ })).toHaveValue('2027.03.01')
     press('신고했어요')
     expect(latest.answers.MARRIAGE_EVENT).toBeUndefined()
     expect(screen.getByRole('alert')).toHaveTextContent('미래 날짜는 입력할 수 없어요.')
@@ -121,7 +175,7 @@ describe('ConditionQuestion', () => {
     render(<Harness question="CURRENT_REGION_RESIDENCE_MONTHS" />)
     type(screen.getByRole('textbox', { name: '년' }), '2')
     expect(latest.answers.CURRENT_REGION_RESIDENCE_MONTHS).toBe(24)
-    type(screen.getByRole('textbox', { name: '개월' }), '2')
+    type(screen.getByRole('textbox', { name: /개월/ }), '2')
     expect(latest.answers.CURRENT_REGION_RESIDENCE_MONTHS).toBe(26)
     type(screen.getByRole('textbox', { name: '년' }), '151')
     expect(latest.answers.CURRENT_REGION_RESIDENCE_MONTHS).toBeUndefined()
