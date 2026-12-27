@@ -676,6 +676,8 @@ describe('IntegratedSearch', () => {
 
     expect(await screen.findByRole('button', { name: /서울 단지/ })).toBeVisible()
     expect(screen.queryByText(/Harness API|\/api\/v1\/regions/)).not.toBeInTheDocument()
+    // 불러오지 못한 묶음은 찾은 결과 뒤에 둔다.
+    expect(screen.getAllByRole('heading', { level: 3 }).map(({ textContent }) => textContent)).toEqual(['단지', '지역'])
     fireEvent.click(screen.getByRole('button', { name: '지역 다시 시도' }))
     await waitFor(() => expect(repository.search).toHaveBeenCalledTimes(5))
     expect(repository.search).toHaveBeenLastCalledWith('서울', false, 0, expect.any(AbortSignal), 'REGION')

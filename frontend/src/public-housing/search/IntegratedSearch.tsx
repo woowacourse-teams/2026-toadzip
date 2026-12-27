@@ -223,6 +223,8 @@ export function IntegratedSearch({
   )
 }
 
+type SearchOutcome = 'found' | 'empty' | 'failed'
+
 /** 한 검색어의 결과. 묶음마다 따로 도착하므로 모두 올 때까지 숨겨 두고, 하나가 늦으면 온 것부터 보인다. */
 function SearchResults({ hidden, onReady, onSelect, openedResult, recruiting, repository, search }: {
   readonly openedResult: IntegratedSearchProps['openedResult']
@@ -233,11 +235,11 @@ function SearchResults({ hidden, onReady, onSelect, openedResult, recruiting, re
   readonly repository: IntegratedSearchRepository
   readonly search: Search
 }) {
-  const [emptyByType, setEmptyByType] = useState<ReadonlyMap<SearchType, boolean>>(() => new Map())
-  const settle = useCallback((type: SearchType, empty: boolean) => {
-    setEmptyByType((current) => current.get(type) === empty ? current : new Map(current).set(type, empty))
+  const [outcomes, setOutcomes] = useState<ReadonlyMap<SearchType, SearchOutcome>>(() => new Map())
+  const settle = useCallback((type: SearchType, outcome: SearchOutcome) => {
+    setOutcomes((current) => current.get(type) === outcome ? current : new Map(current).set(type, outcome))
   }, [])
-  const allSettled = emptyByType.size === searchTypes.length
+  const allSettled = outcomes.size === searchTypes.length
   useEffect(() => {
     if (allSettled) {
       onReady(search)
@@ -246,10 +248,13 @@ function SearchResults({ hidden, onReady, onSelect, openedResult, recruiting, re
     const timer = window.setTimeout(() => onReady(search), LONGEST_WAIT_MS)
     return () => window.clearTimeout(timer)
   }, [allSettled, onReady, search])
-  const emptyLabels = searchTypes.filter((type) => emptyByType.get(type)).map(typeLabel)
+  const emptyLabels = searchTypes.filter((type) => outcomes.get(type) === 'empty').map(typeLabel)
+  // 불러오지 못한 묶음의 안내가 찾은 결과를 아래로 밀어내지 않게 맨 뒤에 둔다.
+  const failed = (type: SearchType) => outcomes.get(type) === 'failed'
+  const orderedTypes = [...searchTypes.filter((type) => !failed(type)), ...searchTypes.filter(failed)]
   return (
     <div className="integrated-search__results" hidden={hidden}>
-      {searchTypes.map((type) => (
+      {orderedTypes.map((type) => (
         <SearchGroup
           key={type}
           measurement={search.measurement}
@@ -287,7 +292,7 @@ export function SearchGroup({
   /** 모집중인 공고의 자료. 공고 번호로 찾는다. */
   readonly recruiting?: ReadonlyMap<string, AnnouncementListItem>
   /** 지정하면 결과가 없는 그룹을 숨기고 부모가 한 줄로 모아 안내한다. */
-  readonly onSettle?: (type: SearchType, empty: boolean) => void
+  readonly onSettle?: (type: SearchType, outcome: SearchOutcome) => void
   readonly onSelect: (item: SearchResultItem) => void
   readonly query: string
   readonly repository: IntegratedSearchRepository
@@ -355,10 +360,12 @@ export function SearchGroup({
   }, [label, page, query, repository, retryRevision, type, measurement])
 
   const empty = state.kind === 'ready' && state.items.length === 0
-  const settled = state.kind !== 'loading'
+  // 더보기만 실패한 묶음에는 이미 찾은 결과가 있다.
+  const outcome: SearchOutcome | null = state.kind === 'loading' ? null
+    : state.items.length > 0 ? 'found' : state.kind === 'error' ? 'failed' : 'empty'
   useEffect(() => {
-    if (settled) onSettle?.(type, empty)
-  }, [empty, onSettle, settled, type])
+    if (outcome) onSettle?.(type, outcome)
+  }, [onSettle, outcome, type])
   // 상태와 요청은 유지한 채 빈 그룹만 화면에서 뺀다.
   if (empty && onSettle) return null
 
