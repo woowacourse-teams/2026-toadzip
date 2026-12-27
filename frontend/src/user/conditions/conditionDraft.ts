@@ -38,7 +38,7 @@ export function hasValue(value: DraftAnswer | undefined): value is FactValue {
 }
 
 /** 지금 답으로 볼 때 서버가 받는 항목인지. 가족 형태나 '없음'이라는 답에 딸려 묻지 않는 항목은 저장하지 않는다. */
-function collects(field: ProfileField, { answers: a }: ConditionDraft): boolean {
+export function collects(field: ProfileField, { answers: a }: ConditionDraft): boolean {
   const couple = a.FAMILY_TYPE === 'COUPLE_OR_ENGAGED'
   switch (field) {
     case 'APPLICANT_CAR_VALUE': return a.APPLICANT_OWNS_CAR !== false
@@ -125,6 +125,11 @@ export function questionRange(draft: ConditionDraft, today?: string): readonly [
     count({ FAMILY_TYPE: 'UNMARRIED' }),
     Math.max(count({ FAMILY_TYPE: 'COUPLE_OR_ENGAGED', ...most }), count({ FAMILY_TYPE: 'SINGLE_PARENT', ...most })),
   ]
+}
+
+/** 아직 답하지 않은 사람에게 알리는 질문 수. 예: '9~14개' */
+export function questionCountText(): string {
+  return `${questionRange(emptyDraft()).join('~')}개`
 }
 
 /** 일부 공고만 보는 항목. 처음에는 묻지 않고, 비교 결과와 마이페이지에서 채운다. */

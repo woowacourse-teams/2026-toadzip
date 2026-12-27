@@ -90,10 +90,16 @@ export function missingMessage(question: Question): string {
   }
 }
 
+/** 항목을 채우려면 먼저 답할 질문. 자녀가 있는지 모르는 부부에게는 막내 생년월일보다 자녀를 먼저 묻는다. */
+function questionFor(field: ProfileField, draft: ConditionDraft): Question {
+  const childrenUnknown = field === 'YOUNGEST_CHILD' && draft.answers.FAMILY_TYPE === 'COUPLE_OR_ENGAGED' && !isApplicable('YOUNGEST_CHILD', draft)
+  return childrenUnknown ? 'CHILDREN_COUNT_INCLUDING_FETUS' : questionOf(field, draft)
+}
+
 /** 요청한 항목을 정하는 질문. 차량 가격은 차가 있는지와 함께 묻는다. */
 function askedQuestions(requested: readonly ProfileField[], draft: ConditionDraft): Question[] {
   return requested.flatMap((field): Question[] => {
-    const question = questionOf(field, draft)
+    const question = questionFor(field, draft)
     return question === 'FAMILY_CAR_VALUE' || question === 'APPLICANT_CAR_VALUE' ? ['FAMILY_OWNS_CAR', question] : [question]
   })
 }
@@ -151,10 +157,21 @@ export function partialProblems({ requested, questions, start, draft, typed, unf
 }
 
 export function partialTitle(requested: readonly ProfileField[], original: ConditionDraft): string {
-  const questions = [...new Set(requested.map((field) => questionOf(field, original)))]
+  const questions = [...new Set(requested.map((field) => questionFor(field, original)))]
   const editing = questions.every((question) => isFilled(question, original))
   if (questions.length === 1) return `${questionCopy(questions[0], original).label} ${editing ? '수정' : '입력'}`
   return editing ? '정보 수정' : '추가 정보 입력'
+}
+
+/** 항목들을 채우려면 답할 질문의 이름. 한 질문이 여러 항목을 정하면 한 번만 적는다. */
+export function askedLabels(fields: readonly ProfileField[], draft: ConditionDraft): string[] {
+  const labels = new Map<Question, string>()
+  for (const field of fields) {
+    const question = questionFor(field, draft)
+    // 고르는 질문의 이름('주택', '맞벌이')은 떼어 놓으면 무엇을 답하는지 모호해 항목 이름을 쓴다.
+    if (!labels.has(question)) labels.set(question, FIELD_COPY[question].kind === 'bool' ? FIELD_COPY[field].label : questionCopy(question, draft).label)
+  }
+  return [...labels.values()]
 }
 
 export function submitLabel(request: InputRequest, editing: boolean, member: boolean): string {

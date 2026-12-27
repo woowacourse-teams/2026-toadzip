@@ -127,6 +127,7 @@ it('내 조건 관리를 허브에서 열고 새로고침해도 /mypage/conditio
   </BookmarkProvider></MemoryRouter>)
   const row = await screen.findByRole('link', { name: /내 조건 관리/ })
   await waitFor(() => expect(row).toHaveTextContent('입력하면 신청할 수 있는 공고를 찾아 드려요'))
+  expect(within(screen.getByRole('navigation', { name: '내 관심 주택' })).getAllByRole('link')[0]).toBe(row)
   fireEvent.click(row)
   expect(screen.getByLabelText('주소')).toHaveTextContent('/mypage/conditions')
   expect(await screen.findByText('아직 입력한 내 조건이 없어요')).toBeInTheDocument()

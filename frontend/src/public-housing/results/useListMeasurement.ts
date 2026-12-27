@@ -4,7 +4,8 @@ import { isForegroundElement } from '../detail/useProductDetailAnalytics'
 
 export function useListMeasurement(visible: boolean, type: 'region_complex' | 'announcement' | 'recent', key: string) {
   const visit = useRef<{ id: string; key: string; type: string; scrolled: boolean } | null>(null)
-  const entry = useRef('navigation')
+  // 연 길을 따로 알리지 않았으면 null이다.
+  const entry = useRef<string | null>(null)
   const lastDetail = useRef<string | null>(null)
   const resumeAfterDetail = useRef(false)
   useEffect(() => {
@@ -14,7 +15,8 @@ export function useListMeasurement(visible: boolean, type: 'region_complex' | 'a
     let inputUntil = 0
     function measure() {
       if (cancelled || !panel) return
-      const detail = document.querySelector<HTMLElement>('.housing-detail-layer:not(dialog), dialog.housing-detail-layer[open]')?.dataset.detailVisitId ?? null
+      // 닫힌 상세가 내려가는 동안 남는 복제본(data-leaving)은 새로 연 상세가 아니다.
+      const detail = document.querySelector<HTMLElement>('.housing-detail-layer:not(dialog, [data-leaving]), dialog.housing-detail-layer[open]:not([data-leaving])')?.dataset.detailVisitId ?? null
       if (detail !== null && detail !== lastDetail.current) resumeAfterDetail.current = true
       lastDetail.current = detail
       const content = panel.querySelector<HTMLElement>('#housing-list-content')
@@ -27,8 +29,10 @@ export function useListMeasurement(visible: boolean, type: 'region_complex' | 'a
       if (!exposed || visit.current) return
       visit.current = { id: createAnalyticsId(), key, type, scrolled: false }
       panel.dataset.listViewId = visit.current.id
-      captureProductEvent('list_opened', { list_view_id: visit.current.id, list_type: type, entry_point: entry.current })
-      entry.current = 'navigation'
+      // 모바일은 상세가 목록을 덮는다. 상세를 닫아 다시 보이는 목록은 상세에서 돌아온 방문이다.
+      const returned = resumeAfterDetail.current && detail === null
+      captureProductEvent('list_opened', { list_view_id: visit.current.id, list_type: type, entry_point: entry.current ?? (returned ? 'detail_return' : 'navigation') })
+      entry.current = null
       resumeAfterDetail.current = false
     }
     function resume() {
@@ -37,7 +41,8 @@ export function useListMeasurement(visible: boolean, type: 'region_complex' | 'a
       if (!visible || !content || !isForegroundElement(content)) return
       if (visit.current) captureProductEvent('list_closed', { list_view_id: visit.current.id, list_type: visit.current.type })
       visit.current = null
-      entry.current = 'detail_return'
+      // 상세에서 고른 길이 따로 있으면 그 이름을 남긴다. PC는 목록이 이미 열려 있어 여기서 처음 센다.
+      if (entry.current === null || entry.current === 'navigation') entry.current = 'detail_return'
       measure()
     }
     function intent(event: Event) {

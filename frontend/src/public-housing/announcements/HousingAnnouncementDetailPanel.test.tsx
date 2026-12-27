@@ -27,7 +27,7 @@ const render = ((ui: ReactElement, options?: RenderOptions) =>
 
 
 function evidenceConditions(): ConditionsContextValue {
-  const view: ComparisonView = { announcementId: '101', availability: 'AVAILABLE', referenceDate: '2026-11-06', freshness: 'CURRENT', status: 'ELIGIBLE', profileVersion: 1, evaluatedProfileVersion: 1, eligibleOptionIdsInRegion: ['youth'], scopeNote: null, types: [{
+  const view: ComparisonView = { announcementId: '101', availability: 'AVAILABLE', referenceDate: '2026-11-06', freshness: 'CURRENT', status: 'ELIGIBLE', profileVersion: 1, evaluatedProfileVersion: 1, eligibleOptionIdsInRegion: ['youth'], scopeNote: null, unconfirmedTypes: [], types: [{
     key: 'youth', label: '청년', status: 'ELIGIBLE', units: '', guidances: [],
     checks: [{ id: 'income', label: '본인 소득', status: 'SATISFIED', mine: '월 230만 원', criterion: '월 256만 원 이하', basis: null, evidence: { page: 6, location: '소득표', fileName: null }, fields: ['APPLICANT_MONTHLY_INCOME'], missingReason: null }],
   }] }
@@ -661,7 +661,7 @@ describe('HousingAnnouncementDetailPanel', () => {
     first.unmount()
     respondGuide([['전체', null, [applicant({ who: ['만 19세 이상'] })]]])
     const second = show(null)
-    await waitFor(() => expect(compare()).toHaveTextContent('내 조건과 비교하기'))
+    await waitFor(() => expect(compare()).toHaveTextContent('나도 신청할 수 있을까?'))
     second.unmount()
     respondGuide([], { availability: 'NOT_STRUCTURED' })
     show('무주택세대구성원')

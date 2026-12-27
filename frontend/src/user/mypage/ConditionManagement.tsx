@@ -35,7 +35,7 @@ export function ConditionManagement({ onBrowseAnnouncements }: { readonly onBrow
       : processing?.state === 'DONE' && processing.profileVersion === stored.version ? null
       : '바뀐 조건으로 공고를 다시 비교하고 있어요.'}</p>
     <div className={styles.meter}>
-      <div className={styles.meterTop}><strong>{missing.length ? `${total}개 중 ${filled}개 입력했어요` : '모두 입력했어요'}</strong>{stored.savedAt && <span>{formatMonthDay(stored.savedAt)} 저장</span>}</div>
+      <div className={styles.meterTop}><strong>{missing.length ? `${total}개 중 ${filled}개 입력했어요` : '기본 질문에 모두 답했어요'}</strong>{stored.savedAt && <span>{formatMonthDay(stored.savedAt)} 저장</span>}</div>
       <div className={styles.track}><span style={{ width: `${total ? Math.round((filled / total) * 100) : 0}%` }} /></div>
       <p>{missing.length
         ? '비어 있는 항목이 있으면 신청할 수 있는지 알 수 없는 공고가 생겨요.'
