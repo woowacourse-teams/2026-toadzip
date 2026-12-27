@@ -23,8 +23,9 @@
 }
 
 .full {
-  width: 640px;
-  height: min(740px, calc(100dvh - 48px));
+  container-type: size;
+  width: 520px;
+  height: min(660px, calc(100dvh - 48px));
 }
 
 .sheet {
@@ -49,6 +50,7 @@
     height: 100dvh;
     max-height: none;
     margin: 0;
+    padding: var(--covered-top, 0) 0 var(--covered-bottom, 0);
     border-radius: 0;
   }
 

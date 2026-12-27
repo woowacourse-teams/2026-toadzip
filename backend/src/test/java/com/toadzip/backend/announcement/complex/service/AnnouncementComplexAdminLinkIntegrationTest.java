@@ -404,6 +404,30 @@ class AnnouncementComplexAdminLinkIntegrationTest {
         assertThat(entities.find(SupplyRow.class, linkedRow.getId()).getHousingType().getId()).isEqualTo(chosenType.getId());
     }
 
+    @Test
+    void 건물_여러_곳에_이은_공고_단지에_더한_주택형이_단지를_고르면_거절하고_비워_두면_이어진_건물을_따른다() throws Exception {
+        long id = announcement.getId();
+        entities.find(SupplyRow.class, linkedRow.getId()).relinkByAdminMatch(null);
+        entities.find(AnnouncementComplex.class, announcementComplex.getId())
+                .linkByAdmin(List.of(autoComplex, chosen), "admin", Instant.parse("2026-10-01T00:00:00Z"));
+        entities.flush(); entities.clear();
+        var request = request(id);
+        addHousingType(request, "26B", chosen.getId());
+
+        mvc.perform(post(root(id) + "/preview").with(user("admin").roles("ADMIN")).with(csrf())
+                        .contentType("application/json").content(json.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("26B: 건물 여러 곳에 이어진 공고 단지입니다.")));
+
+        for (var type : request.get("sheet").get("housingTypes")) {
+            if (type.get("name").asString().equals("26B")) { ((ObjectNode) type).putNull("housingComplexId"); }
+        }
+        apply(id, request, preview(id, request)).andExpect(status().isOk());
+        entities.flush(); entities.clear();
+        assertThat(newTypeComplexes(id)).containsExactly(announcementComplex.getId());
+        assertThat(linkedComplexIds()).containsExactly(autoComplex.getId(), chosen.getId());
+    }
+
     private List<Long> linkedComplexIds() {
         return jdbc.queryForList("SELECT housing_complex_id FROM announcement_complex_links "
                 + "WHERE announcement_complex_id = ? ORDER BY housing_complex_id", Long.class, announcementComplex.getId());

@@ -129,10 +129,14 @@ export function detailScreenOffset(workspace: HTMLElement | null) {
     const controls = workspace?.closest('.housing-explorer')?.querySelectorAll('.housing-search-overlay, .housing-map-filter [role="toolbar"]') ?? []
     let top = map.top + 24
     for (const control of controls) top = Math.max(top, control.getBoundingClientRect().bottom + 16)
-    const bottom = Math.min(map.bottom - 24, summary.top - 16)
-    if (bottom <= top) return undefined
     // The SDK anchors the marker at its bottom; center the visible card, not its tip.
-    return { x: 0, y: (top + bottom + COMPLEX_MARKER_HEIGHT) / 2 - (map.top + map.height / 2) }
+    const middle = (bottom: number) => (top + bottom + COMPLEX_MARKER_HEIGHT) / 2 - (map.top + map.height / 2)
+    const above = Math.min(map.bottom - 24, summary.top - 16)
+    if (above > top) return { x: 0, y: middle(above) }
+    // 가로로 눕힌 휴대폰은 요약이 필터 줄까지 올라온다. 그 오른쪽에 남은 지도 가운데에 둔다.
+    const left = summary.right + 16
+    const right = map.right - 24
+    return left < right ? { x: (left + right) / 2 - (map.left + map.width / 2), y: middle(map.bottom - 24) } : undefined
   }
   const map = workspace?.querySelector('.map-surface')?.getBoundingClientRect()
   const panel = workspace?.querySelector('.housing-detail-layer:not([data-leaving])')?.getBoundingClientRect()

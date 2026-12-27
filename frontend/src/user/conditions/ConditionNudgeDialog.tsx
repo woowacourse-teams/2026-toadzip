@@ -32,7 +32,7 @@ export function ConditionNudgeDialog({ variant, draftExists, onStart, onLater }:
         <ul>
           <li><StatusMark status="ok" size={18} className={styles.mark} />청년<span className={styles.pill} data-status="ok">지원 가능</span></li>
           <li><StatusMark status="tri" size={18} className={styles.mark} />신혼부부<span className={styles.pill} data-status="tri">입력 필요</span></li>
-          <li><StatusMark status="no" size={18} className={styles.mark} />고령자<span className={styles.pill} data-status="no">미충족</span></li>
+          <li><StatusMark status="no" size={18} className={styles.mark} />고령자<span className={styles.pill} data-status="no">맞지 않음</span></li>
         </ul>
       </div>
       <div className={styles.actions}>

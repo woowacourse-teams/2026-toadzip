@@ -34,6 +34,10 @@ public record EligibilityProfile(
                         normalized.put(field, input.normalize(field));
                     });
         }
+        // 부부의 가족 수에는 등본이 다른 배우자도 넣으므로 2명 이상이다. 1명은 배우자를 빼고 센 답이라 모르는 값으로 두고 다시 묻는다.
+        if (holds(normalized, FAMILY_TYPE, "COUPLE_OR_ENGAGED") && holds(normalized, REGISTERED_FAMILY_COUNT, 1L)) {
+            normalized.put(REGISTERED_FAMILY_COUNT, InputValue.unknown());
+        }
         if (familyDetailsState != FamilyDetailsState.PROVIDED
                 && normalized.entrySet().stream()
                         .anyMatch(
@@ -54,7 +58,12 @@ public record EligibilityProfile(
 
     /** 항목에 이 값(여부·코드·수의 원시값)을 입력했는지. */
     public boolean provided(ProfileField field, Object expected) {
-        return value(field).hasValue() && Objects.equals(value(field).value().raw(), expected);
+        return holds(facts, field, expected);
+    }
+
+    private static boolean holds(Map<ProfileField, InputValue> facts, ProfileField field, Object expected) {
+        InputValue input = facts.get(field);
+        return input.hasValue() && Objects.equals(input.value().raw(), expected);
     }
 
     /** 입력한 수. 입력하지 않았으면 비어 있다. */

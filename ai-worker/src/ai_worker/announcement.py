@@ -7,6 +7,7 @@ supply_sources, 본문·신청자격 단계 프롬프트는 stage_prompts, 신�
 
 import json
 import logging
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -100,7 +101,7 @@ class AnnouncementPdfExtractor:
         warnings += _remap_stage_pages(notice_tree, selected.notice_pages, texts)
         # 신청자격 단계는 쪽 글을 읽는 순서로 다시 만들어 보냈다. 요건 근거와 마지막 근거 검사가 그 쪽은 같은 글에서 찾는다.
         read_texts = eligibility_source.source_texts(texts)
-        extracted = _eligibility(eligibility_reply, eligibility_error, notice_tree, eligibility_source.pages, read_texts)
+        extracted = _eligibility(eligibility_reply, eligibility_error, notice_tree, eligibility_source, read_texts)
         warnings += extracted.warnings
         # merge는 페이지 변환 전에 tree를 만들므로, 최종 결과의 근거를 원본 PDF 쪽 번호로 변환한다.
         tree, merge_warnings = merge.merge(supply.tree, supply.sheet, notice_tree, extracted)
@@ -163,7 +164,7 @@ def _optional_reply(future) -> tuple[claude.Reply | None, str | None]:
 
 
 def _eligibility(reply: claude.Reply | None, error: str | None, notice_tree: dict,
-                 source_pages: list[int], page_texts: dict[int, str]) -> eligibility.Extracted:
+                 source: eligibility_pages.EligibilityPages, page_texts: dict[int, str]) -> eligibility.Extracted:
     if reply is None:
         return eligibility.failed(error or "응답 없음")
     try:
@@ -171,7 +172,15 @@ def _eligibility(reply: claude.Reply | None, error: str | None, notice_tree: dic
     except PermanentError as invalid:
         return eligibility.failed(invalid.message)
     posted_date = (notice_tree.get("data", {}).get("announcement") or {}).get("postedDate")
-    return eligibility.normalize(answer, posted_date, source_pages, page_texts)
+    return eligibility.normalize(answer, posted_date, source.pages, page_texts,
+                                 _supply_groups(source))
+
+
+def _supply_groups(source: eligibility_pages.EligibilityPages) -> dict[str, eligibility.SupplyGroups]:
+    """순위 표의 목 → 그 목이 신청하는 공급표 신청자 묶음 이름들. 공급표에 없는 군이 적힌 목은 뺀다."""
+    names = {match[0]: name for name in source.applicant_groups if (match := re.search(r"[가-하]", name))}
+    return {item: eligibility.SupplyGroups([names[group] for group in rent.groups], rent.text, rent.page)
+            for item, rent in source.rank_groups.items() if all(group in names for group in rent.groups)}
 
 
 def _remap_stage_pages(tree: dict, source_pages: list[int], texts: list[str]) -> list[str]:

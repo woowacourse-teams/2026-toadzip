@@ -94,6 +94,12 @@ class ExtractedRequirementRuleTest {
                 Arguments.of(family(List.of("COUPLE_OR_ENGAGED", "SINGLE_PARENT")),
                         List.of(new Combination(Combination.Kind.ANY, List.of(
                                 new Equals(FAMILY_TYPE, "COUPLE_OR_ENGAGED"), new Equals(FAMILY_TYPE, "SINGLE_PARENT"))))),
+                // 공고의 '혼인 중이 아닐 것'은 자녀를 혼자 키우는 사람도 맞는다. 입력은 미혼과 한부모를 나눠 받는다.
+                Arguments.of(family(List.of("UNMARRIED")), List.of(new Combination(Combination.Kind.ANY, List.of(
+                        new Equals(FAMILY_TYPE, "UNMARRIED"), new Equals(FAMILY_TYPE, "SINGLE_PARENT"))))),
+                Arguments.of(family(List.of("UNMARRIED", "SINGLE_PARENT")),
+                        List.of(new Combination(Combination.Kind.ANY, List.of(
+                                new Equals(FAMILY_TYPE, "UNMARRIED"), new Equals(FAMILY_TYPE, "SINGLE_PARENT"))))),
                 Arguments.of(family(List.of()), List.of()),
                 Arguments.of(scoped(RequirementKind.UNIVERSITY_STUDENT, null),
                         List.of(new Equals(IS_UNIVERSITY_STUDENT, "true"))),
