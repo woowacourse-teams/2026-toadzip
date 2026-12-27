@@ -6,6 +6,13 @@ export function homeName({ buildingDong, unitNumber }: Pick<AnnouncementHome, 'b
   return buildingDong ? `${buildingDong}동 ${unitNumber}호` : `${unitNumber}호`
 }
 
+/** 집마다가 아니라 여러 집을 묶은 모집(주택군)에 신청하는 공고의 안내. 묶음이 없으면 null */
+export function recruitmentUnitNote(names: readonly string[]) {
+  if (names.length === 0) return null
+  const quoted = names.map((name) => `'${name}'`).join(', ')
+  return names.length === 1 ? `집 하나가 아니라 ${quoted} 모집에 신청해요.` : `집 하나가 아니라 ${quoted} 가운데 하나를 골라 신청해요.`
+}
+
 /** 집을 고를 때 견주는 층·방 수·성별 제한. 목록에 없는 값은 뺀다. */
 export function homeNote({ floorLabel, roomCount, genderLimit }: AnnouncementHome) {
   return [floorLabel, roomCount && `방 ${roomCount}개`, genderLimit].filter(Boolean).join(' · ')

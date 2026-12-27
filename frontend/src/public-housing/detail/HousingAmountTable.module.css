@@ -57,6 +57,10 @@
   width: 26%;
 }
 
+.homes thead th + th {
+  width: 30%;
+}
+
 .table thead th:first-child {
   padding-left: 10px;
   border-radius: 6px 0 0 6px;
@@ -149,6 +153,15 @@
 @container housing-amounts (max-width: 360px) {
   .count small {
     display: block;
+  }
+
+  /* 긴 대상 이름이 여러 줄로 쪼개지지 않게 이름을 금액 위 한 줄로 올린다. */
+  .targets li > strong {
+    grid-column: 1 / -1;
+  }
+
+  .targets li > strong + .targetAmount {
+    grid-column: 2;
   }
 }
 

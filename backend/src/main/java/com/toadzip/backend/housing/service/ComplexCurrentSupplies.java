@@ -4,6 +4,7 @@ import com.toadzip.backend.announcement.domain.Announcement;
 import com.toadzip.backend.announcement.home.dto.HomeResponse;
 import com.toadzip.backend.announcement.home.service.RecruitedHomes;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.announcement.supply.domain.SupplyQuota;
 import com.toadzip.backend.announcement.supply.domain.SupplySheet;
 import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.housing.dto.response.CurrentAnnouncementHomesResponse;
@@ -57,7 +58,8 @@ class ComplexCurrentSupplies {
             List<HomeResponse> recruited = sheet.rows().stream()
                     .flatMap(row -> homesByRow.getOrDefault(row.id(), List.of()).stream()).toList();
             if (!recruited.isEmpty()) {
-                currentHomes.add(new CurrentAnnouncementHomesResponse(announcement.announcementId(), recruited));
+                currentHomes.add(new CurrentAnnouncementHomesResponse(announcement.announcementId(),
+                        groups(sheet, homesByRow), recruited));
             }
             Set<String> seenLabels = new HashSet<>();
             for (SupplySheet.Row row : sheet.rows()) {
@@ -82,6 +84,14 @@ class ComplexCurrentSupplies {
             }
         }
         return new Result(List.copyOf(conditions), List.copyOf(targets), List.copyOf(currentHomes), Set.copyOf(unconfirmed));
+    }
+
+    /** 집마다 따로 신청하는 공고는 공급행이 집 한 채이고 이름도 그 집 이름이라 묶는 단위가 없다. */
+    private static List<CurrentAnnouncementHomesResponse.Group> groups(SupplySheet sheet, Map<Long, List<HomeResponse>> homesByRow) {
+        return sheet.rows().stream().filter(row -> homesByRow.getOrDefault(row.id(), List.of()).stream()
+                        .anyMatch(home -> !home.name().equals(row.sourceHousingTypeName())))
+                .map(row -> new CurrentAnnouncementHomesResponse.Group(row.sourceComplexName(),
+                        sheet.rowCount(row.id(), SupplyQuota.Kind.RESERVE))).toList();
     }
 
     /** unconfirmedAnnouncementIds는 공고문으로 확정하기 전이라 공급조건과 공급대상이 없는 공고다. */

@@ -23,7 +23,7 @@ import { hasMonthlyRent, rentalTypeDescription } from '../../housing/rentalTypeL
 import { formatHousingMoneyReadable } from '../../housing/housingMoney'
 import { toHttpUrl } from '../../housing/httpUrl.ts'
 import { MISSING_DATA_LABEL } from '../../housing/missingData'
-import { homeName } from '../../housing/recruitedHome'
+import { homeName, recruitmentUnitNote } from '../../housing/recruitedHome'
 import { shortRegionName } from '../../housing/regionLabel'
 import { CorrectionBadge } from '../announcements/CorrectionBadge'
 import { applicationHeadline } from '../announcements/schedulePhrases'
@@ -90,11 +90,19 @@ export interface HousingComplexDetailData {
   readonly currentHomes?: readonly ComplexCurrentHomes[]
 }
 
+interface ChosenTarget {
+  readonly announcementId: string
+  /** null이면 고르지 않았다. */
+  readonly target: string | null
+}
+
 export interface HousingComplexDetailPanelProps {
   readonly returnToMyPage?: boolean
   readonly detail: HousingComplexDetailData
   readonly onClose: () => void
   readonly backButton?: ReactNode
+  /** 공고 상세에서 고르고 온 신청 대상. 그 공고의 집은 같은 대상의 금액으로 보인다. */
+  readonly chosenTarget?: ChosenTarget | null
   readonly onOpenAnnouncement?: (announcementId: string) => void
   readonly streetView?: StreetViewController
   readonly onEscape?: () => void
@@ -112,6 +120,7 @@ export function HousingComplexDetailPanel({
   streetView,
   onEscape,
   onShowMap,
+  chosenTarget = null,
 }: HousingComplexDetailPanelProps) {
   const scrollAnalytics = useDetailScrollAnalytics('COMPLEX', detail.complexId)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -164,7 +173,7 @@ export function HousingComplexDetailPanel({
             <AnnouncementRow key={announcement.announcementId} announcement={announcement} onOpen={onOpenAnnouncement} />
           ))}
         </section>}
-        <RecruitedHomes detail={detail} />
+        <RecruitedHomes detail={detail} chosenTarget={chosenTarget} />
         <HousingAmounts housingTypes={detail.housingTypes} rentalTypeLabel={detail.rentalTypeLabel} pastOnly={showsPastAmounts(detail)}
           recruitsHomes={(detail.currentHomes ?? []).length > 0} />
         <ComplexFacts detail={detail} />
@@ -205,26 +214,30 @@ function AnnouncementRow({ announcement, onOpen }: {
 }
 
 /** 이번 공고가 이 건물에서 모집하는 집. 공고가 여럿이면 공고마다 나눠 보인다. */
-function RecruitedHomes({ detail }: { detail: HousingComplexDetailData }) {
+function RecruitedHomes({ detail, chosenTarget }: { detail: HousingComplexDetailData, chosenTarget: ChosenTarget | null }) {
   const current = detail.currentHomes ?? []
   if (current.length === 0) return null
   const typeDescription = rentalTypeDescription(detail.rentalTypeLabel)
-  const varies = current.some(({ homes }) => homes.some(({ leases }) =>
-    (['deposit', 'monthlyRent'] as const).some((field) => new Set(leases.map((lease) => lease[field])).size > 1)))
   return <section className={tableStyles.section}>
     <h3>모집하는 집</h3>
     {typeDescription && <p className={tableStyles.note}>{typeDescription}</p>}
-    {current.map(({ announcementId, homes }) => {
+    {current.map(({ announcementId, groups, homes }) => {
       const title = detail.currentAnnouncements.find((announcement) => announcement.announcementId === announcementId)?.title
       const name = title ? readableAnnouncementTitle(title) : '모집 공고'
+      const chosen = chosenTarget?.announcementId === announcementId && chosenTarget.target !== null
+        && homes.every(({ leases }) => leases.some(({ target }) => target === chosenTarget.target)) ? chosenTarget.target : null
+      const varies = homes.some(({ leases }) => (['deposit', 'monthlyRent'] as const).some((field) => new Set(leases.map((lease) => lease[field])).size > 1))
+      const waitlistCount = groups.length === 1 ? groups[0].waitlistCount : null
+      const notes = [recruitmentUnitNote(groups.map((group) => group.name)), waitlistCount !== null && `예비입주자 ${waitlistCount.toLocaleString('ko-KR')}명을 뽑아요.`,
+        varies && (chosen === null ? '신청 대상별 금액 중 가장 낮은 금액이에요.' : `'${chosen}'에 맞춘 금액이에요.`)].filter(Boolean).join(' ')
       return <div key={announcementId}>
         {current.length > 1 && <h4 className={styles.homesTitle}>{name}</h4>}
+        {notes && <p className={tableStyles.note}>{notes}</p>}
         <HomeAmountTable caption={`${current.length > 1 ? `${name} ` : ''}집별 금액`}
-          homes={homes.map((home) => ({ key: homeName(home), home, amounts: home.leases }))} />
-        <HomeLeaseDisclosure buildingName={current.length > 1 ? name : detail.name} homes={homes} />
+          homes={homes.map((home) => ({ key: homeName(home), home, amounts: chosen === null ? home.leases : home.leases.filter(({ target }) => target === chosen) }))} />
+        <HomeLeaseDisclosure buildingName={current.length > 1 ? name : detail.name} homes={homes} chosen={chosen} />
       </div>
     })}
-    {varies && <p className={tableStyles.note}>신청 대상별 금액 중 가장 낮은 금액이에요.</p>}
   </section>
 }
 
@@ -335,7 +348,7 @@ function ComplexFacts({ detail }: { detail: HousingComplexDetailData }) {
   if (facts.length === 0) return null
   return (
     <section className={tableStyles.section}>
-      <h3>단지 정보</h3>
+      <h3>{detail.rentalTypeLabel === '매입임대' ? '건물 정보' : '단지 정보'}</h3>
       <dl className={styles.facts}>
         {facts.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}
       </dl>

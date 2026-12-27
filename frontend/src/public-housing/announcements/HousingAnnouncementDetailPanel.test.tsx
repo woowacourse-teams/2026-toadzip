@@ -486,7 +486,8 @@ describe('HousingAnnouncementDetailPanel', () => {
       target('n', '신혼부부', { deposit: 18_005_000, monthlyRent: 200_000 }),
     ] })] })
     expect(rowTexts()[0].slice(2)).toEqual(['1,800만원', '180,000원'])
-    expect(screen.getByText('신청 대상별 금액 중 가장 낮은 금액이에요. 보증금은 만원 아래를 뺐어요.')).toBeVisible()
+    expect(screen.getByRole('group', { name: '신청 대상' }).nextElementSibling).toHaveTextContent('신청 대상별 금액 중 가장 낮은 금액이에요.')
+    expect(screen.getByText('보증금은 만원 아래를 뺐어요.')).toBeVisible()
     const toggle = screen.getByRole('button', { name: '새솔마을 대상별 금액과 모집 수 보기' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(toggle)
@@ -755,7 +756,17 @@ describe('HousingAnnouncementDetailPanel', () => {
         ['101호19.8㎡ · 6.0평3층 · 방 2개', '200만원', '150,000원'],
       ])
       expect(fact('모집하는 집')).toBe('건물 3곳 · 집 4채')
+      expect(screen.getByText("집 하나가 아니라 '신청할 곳' 하나를 골라 신청해요.")).toBeVisible()
       expect([fact('보증금'), fact('월세')]).toEqual(['100만원부터', '90,000원부터'])
+    })
+
+    it('모집 수를 모르는 곳이 있으면 그곳과 공고 전체의 수를 공고문에서 확인하라고 적는다', () => {
+      const [known, unknown] = purchased().supplyRows
+      const blank = { ...unknown, targets: unknown.targets.map((each) => ({ ...each, sharedWaitlistCount: null })) }
+      renderPurchased({ waitlistOnly: true, supplyRows: [known, blank] })
+      expect(screen.getByRole('heading', { name: '전주시 덕진구 집 3채 · 예비입주자 24명' })).toBeVisible()
+      expect(screen.getByRole('heading', { name: '김제시 집 1채 · 모집 수는 공고문에서 확인' })).toBeVisible()
+      expect(fact('예비입주자')).toBe('공고문에서 확인')
     })
 
     it('신청 대상을 고르면 모든 집의 금액이 그 대상의 금액으로 바뀐다', () => {
@@ -789,6 +800,7 @@ describe('HousingAnnouncementDetailPanel', () => {
       expect(buildings()).toHaveLength(1)
       expect(fact('모집하는 집')).toBe('건물 1곳 · 집 2채')
       expect(screen.queryByText('공급 세대')).not.toBeInTheDocument()
+      expect(screen.queryByText(/모집 수는 공고문에서|집 하나가 아니라/)).not.toBeInTheDocument()
       expect(homeRows(buildings()[0]).map(([, ...amount]) => amount)).toEqual([['100만원', '100,000원'], ['공고문 확인', '공고문 확인']])
       expect(screen.queryByRole('combobox', { name: '신청할 곳' })).not.toBeInTheDocument()
     })

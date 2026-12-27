@@ -190,7 +190,7 @@ export interface RawComplexDetail {
   readonly housingTypes: readonly RawComplexHousingType[]
   readonly currentAnnouncements: readonly RawComplexCurrentAnnouncement[]
   /** 이 건물에서 지금 모집하는 집. 집마다 금액이 다른 매입임대 건물에만 있다. */
-  readonly currentHomes?: readonly { readonly announcementId: number, readonly homes: readonly RawAnnouncementHome[] }[]
+  readonly currentHomes?: readonly { readonly announcementId: number, readonly groups: readonly RecruitmentGroup[], readonly homes: readonly RawAnnouncementHome[] }[]
 }
 
 export type ComplexAddress = RawComplexAddress
@@ -234,8 +234,16 @@ export interface ComplexCurrentAnnouncement {
 }
 
 /** 현재 공고 하나가 이 건물에서 모집하는 집 */
+/** 여러 집을 묶어 신청받는 주택군. 예비입주자 수는 이 건물만이 아니라 주택군 전체의 수다. */
+export interface RecruitmentGroup {
+  readonly name: string
+  readonly waitlistCount: number | null
+}
+
 export interface ComplexCurrentHomes {
   readonly announcementId: string
+  /** 집마다 따로 신청하면 비어 있다. */
+  readonly groups: readonly RecruitmentGroup[]
   readonly homes: readonly AnnouncementHome[]
 }
 

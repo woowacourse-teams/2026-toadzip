@@ -401,7 +401,11 @@ final class AnnouncementResponseMapper {
         return amount.longValueExact();
     }
 
+    /** 매입임대는 신청하는 곳마다 수를 따로 적는다. 관리자가 한 곳이라도 비워 두면 아는 수만 더해 전체처럼 보이지 않게 모른다고 한다. */
     private static Integer recruitmentCount(Announcement announcement, SupplySheet sheet) {
+        if (announcement.getSupplyType() == RentalType.PURCHASED_RENTAL && !sheet.countsEveryRow()) {
+            return null;
+        }
         return sheet.recruitmentTotal(announcement.getRecruitmentType() == RecruitmentType.WAITLIST);
     }
 

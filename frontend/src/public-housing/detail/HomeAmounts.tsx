@@ -21,7 +21,7 @@ export interface HomeAmount {
 export function HomeAmountTable({ caption, homes }: { readonly caption: string, readonly homes: readonly HomeAmount[] }) {
   const [showsAll, setShowsAll] = useState(false)
   const shown = showsAll || homes.length <= FIRST_HOMES + 1 ? homes : homes.slice(0, FIRST_HOMES)
-  return <table className={styles.table}>
+  return <table className={`${styles.table} ${styles.homes}`}>
     <caption className={styles.visuallyHidden}>{caption}</caption>
     <thead><tr><th scope="col">집</th><th scope="col">보증금</th><th scope="col">월세</th></tr></thead>
     <tbody>

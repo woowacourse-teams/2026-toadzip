@@ -31,7 +31,7 @@ export function AnnouncementCoreSection({ detail: source, groups, eligibilityUnr
     ['접수 마감', end && unbrokenTime(end)],
     homeCount > 0 ? ['모집하는 집', `건물 ${detail.supplyComplexCount.toLocaleString('ko-KR')}곳 · 집 ${homeCount.toLocaleString('ko-KR')}채`] : ['공급 단지', detail.supplyComplexCount > 0 ? `${detail.supplyComplexCount.toLocaleString('ko-KR')}곳` : null],
     // 집마다 따로 신청하는 공고는 모집하는 집 수가 곧 모집 수다.
-    ...(homeCount > 0 && detail.supplyHouseholdCount === null ? [] : [recruitmentFact(detail)]),
+    ...(homeCount > 0 && groups.every(({ unit }) => !unit) && detail.supplyHouseholdCount === null ? [] : [recruitmentFact(detail)]),
     ...amounts,
     ['지역', regionSummary(detail.regionNames)],
     ['공사', agencyLabel(detail.agencyCode, detail.agencyName)],

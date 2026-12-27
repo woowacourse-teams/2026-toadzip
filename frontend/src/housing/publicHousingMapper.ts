@@ -119,8 +119,8 @@ export function toComplexDetail(raw: RawComplexDetail): ComplexDetail {
     currentAnnouncements: raw.currentAnnouncements.map(
       toComplexCurrentAnnouncement,
     ),
-    ...(raw.currentHomes ? { currentHomes: raw.currentHomes.map(({ announcementId, homes }) =>
-      ({ announcementId: canonicalId(announcementId), homes: homes.map(toAnnouncementHome) })) } : {}),
+    ...(raw.currentHomes ? { currentHomes: raw.currentHomes.map(({ announcementId, groups, homes }) =>
+      ({ announcementId: canonicalId(announcementId), groups, homes: homes.map(toAnnouncementHome) })) } : {}),
     raw,
   }
 }

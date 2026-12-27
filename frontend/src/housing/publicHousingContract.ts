@@ -748,6 +748,11 @@ function decodeComplexDetail(value: unknown, path: string): RawComplexDetail {
       const current = recordAt(item, homesPath)
       return {
         announcementId: positiveSafeIntegerAt(recordField(current, 'announcementId', homesPath), `${homesPath}.announcementId`),
+        groups: arrayAt(recordField(current, 'groups', homesPath), `${homesPath}.groups`).map((group, groupIndex) => {
+          const groupPath = `${homesPath}.groups[${groupIndex}]`
+          const { name, waitlistCount } = recordAt(group, groupPath)
+          return { name: stringAt(name, `${groupPath}.name`), waitlistCount: nullableSafeIntegerAt(waitlistCount, `${groupPath}.waitlistCount`) }
+        }),
         homes: decodeHomes(recordField(current, 'homes', homesPath), `${homesPath}.homes`),
       }
     }) } : {}),

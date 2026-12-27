@@ -175,6 +175,11 @@ public final class SupplySheet {
         return classifiedAsWaitlist || total == null ? waitlistTotal() : total;
     }
 
+    /** 모든 공급행에 모집수나 예비자 수가 있는지. 하나라도 모르면 {@link #recruitmentTotal}은 실제보다 적다. */
+    public boolean countsEveryRow() {
+        return rows.stream().allMatch(row -> cells(row.id()).stream().anyMatch(cell -> quotasByCell.containsKey(cell.id())));
+    }
+
     /**
      * 예비입주자만 모집하는 공고의 모집수 합계. 공고문이 행마다 모집수나 예비자 수 가운데 하나만 적기도 해서, 모집수가 없는 행은 예비자
      * 수를 모집수로 센다. 둘 다 적은 행은 같은 사람을 두 번 세지 않게 모집수만 센다.

@@ -25,6 +25,11 @@ public record HomeResponse(
         leases = List.copyOf(leases);
     }
 
+    /** 이 집을 가리키는 이름. 집마다 따로 신청하는 공고는 공급행의 이름이 이것이다. */
+    public String name() {
+        return RecruitedHome.Unit.name(buildingDong, unitNumber);
+    }
+
     public static HomeResponse from(RecruitedHome home) {
         RecruitedHome.Unit unit = home.getUnit();
         return new HomeResponse(home.getBuilding().getId(), unit.buildingDong().isEmpty() ? null : unit.buildingDong(),

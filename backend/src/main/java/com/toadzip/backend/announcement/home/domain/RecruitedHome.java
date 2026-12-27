@@ -134,6 +134,11 @@ public class RecruitedHome {
             }
         }
 
+        /** 집 이름. 동이 있는 건물만 동을 앞에 붙인다. */
+        public static String name(String buildingDong, String unitNumber) {
+            return buildingDong == null || buildingDong.isEmpty() ? unitNumber + "호" : buildingDong + "동 " + unitNumber + "호";
+        }
+
         private static void requireLength(String name, String value, int limit) {
             if (value != null && value.length() > limit) {
                 throw new IllegalArgumentException(name + " " + limit + "자 이하여야 한다.");

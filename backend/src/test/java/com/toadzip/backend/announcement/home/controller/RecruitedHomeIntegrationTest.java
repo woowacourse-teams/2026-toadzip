@@ -222,6 +222,9 @@ class RecruitedHomeIntegrationTest {
                 .andExpect(jsonPath("$.data.supplyRows[0].homes[0].leases[0].deposit").value(2507000))).at("/supplyRows/0");
         assertThat(row.at("/targets")).hasSize(1);
         assertThat(row.at("/targets/0/supplyTargetId")).isEqualTo(row.at("/homes/0/leases/0/supplyTargetId"));
+        applicationPeriod("2020-01-01", "2099-12-31");
+        detail(building("두꺼비빌")).andExpect(jsonPath("$.data.currentHomes[0].homes", hasSize(2)))
+                .andExpect(jsonPath("$.data.currentHomes[0].groups", hasSize(0)));
     }
 
     @Test
@@ -238,6 +241,31 @@ class RecruitedHomeIntegrationTest {
         assertThat(rowIds()).isEqualTo(rows);
         assertThat(count("SELECT count(*) FROM housing_complexes WHERE supply_type = 'PURCHASED_RENTAL'")).isEqualTo(2);
         assertThat(count("SELECT count(*) FROM admin_data_changes WHERE action = 'REPLACE_HOMES'")).isEqualTo(2);
+    }
+
+    @Test
+    void 주택군_하나라도_예비_모집인원을_비우면_아는_수만_더해_전체로_보이지_않고_다시_읽을_때_저장한_수를_알려_준다() throws Exception {
+        byte[] twoGroups = XlsxFixture.sheet().row("주택군", "주소", "호", "임대보증금")
+                .row("서울 중구", "서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201, 1000000)
+                .row("서울 중구(여성)", "서울특별시 중구 을지로 30", 101, 1200000).bytes();
+        ObjectNode partial = request(twoGroups);
+        partial.putArray("reserveCounts").add(6).addNull();
+        partial.put("publish", true);
+        save(partial).andExpect(status().isOk());
+        flushAndClear();
+        mvc.perform(get("/api/v1/announcements/{id}", announcementId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.supplyHouseholdCount").isEmpty());
+
+        JsonNode again = data(preview(twoGroups));
+        assertThat(again.at("/groups/0/reserveCount").isNull()).as("기관이 알려 준 수는 없다").isTrue();
+        assertThat(again.at("/groups/0/savedReserveCount").asInt()).isEqualTo(6);
+        assertThat(again.at("/groups/1/savedReserveCount").isNull()).isTrue();
+
+        ObjectNode every = request(again);
+        every.putArray("reserveCounts").add(6).add(3);
+        save(every).andExpect(status().isOk());
+        flushAndClear();
+        mvc.perform(get("/api/v1/announcements/{id}", announcementId)).andExpect(jsonPath("$.data.supplyHouseholdCount").value(9));
     }
 
     @Test
@@ -312,6 +340,7 @@ class RecruitedHomeIntegrationTest {
     void 모집_중인_집의_면적과_금액이_건물의_목록과_필터와_상세에_같게_나오고_접수가_끝나면_빠진다() throws Exception {
         ObjectNode request = request(groupedList());
         request.put("publish", true);
+        request.putArray("reserveCounts").add(6);
         save(request).andExpect(status().isOk());
         flushAndClear();
         applicationPeriod("2020-01-01", "2099-12-31");
@@ -333,6 +362,8 @@ class RecruitedHomeIntegrationTest {
                 .andExpect(jsonPath("$.data.currentAnnouncements[0].targets", contains("1순위", "2순위")))
                 .andExpect(jsonPath("$.data.currentHomes", hasSize(1)))
                 .andExpect(jsonPath("$.data.currentHomes[0].announcementId").value(announcementId))
+                .andExpect(jsonPath("$.data.currentHomes[0].groups[*].name", contains("서울 중구")))
+                .andExpect(jsonPath("$.data.currentHomes[0].groups[0].waitlistCount").value(6))
                 .andExpect(jsonPath("$.data.currentHomes[0].homes[*].unitNumber", contains("201", "302")));
 
         applicationPeriod("2020-01-01", "2020-01-02");
@@ -404,9 +435,13 @@ class RecruitedHomeIntegrationTest {
 
     /** 관리자가 올린 파일을 읽어 저장 요청을 만든다. */
     private ObjectNode request(byte[] file) throws Exception {
-        return request(data(mvc.perform(multipart("/api/admin/announcements/{id}/homes/preview", announcementId)
+        return request(data(preview(file)));
+    }
+
+    private ResultActions preview(byte[] file) throws Exception {
+        return mvc.perform(multipart("/api/admin/announcements/{id}/homes/preview", announcementId)
                 .file(new MockMultipartFile("file", "목록.xlsx", null, file)).with(user("admin").roles("ADMIN")).with(csrf()))
-                .andExpect(status().isOk())));
+                .andExpect(status().isOk());
     }
 
     /** 미리보기 결과로 저장 요청을 만든다. 등록된 건물이 있으면 그 단지를, 없으면 새 건물을 고른다. */

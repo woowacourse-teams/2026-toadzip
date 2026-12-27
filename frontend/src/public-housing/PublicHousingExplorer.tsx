@@ -1964,6 +1964,7 @@ export function PublicHousingExplorer({
     mobile={mobile}
     streetView={streetViewSupported && !mobile ? streetView : undefined}
     state={detailView.complexDetail}
+    chosenTarget={announcementPosition}
     onClose={closeDetail}
     backTarget={shownBackTarget}
     onBack={returnToDetail}
@@ -2307,8 +2308,9 @@ function DetailBackButton({ backTarget, onBack }: DetailBackProps) {
   )
 }
 
-function ComplexDetailLayer({ returnToMyPage, state, onClose, onOpenAnnouncement, onRetry, backTarget, onBack, streetView, mobile, onBackToSummary }: {
+function ComplexDetailLayer({ returnToMyPage, state, chosenTarget, onClose, onOpenAnnouncement, onRetry, backTarget, onBack, streetView, mobile, onBackToSummary }: {
   state: ComplexDetailState
+  chosenTarget: AnnouncementReadingPosition | null
   returnToMyPage: boolean
   mobile: boolean
   streetView?: StreetViewController
@@ -2336,6 +2338,7 @@ function ComplexDetailLayer({ returnToMyPage, state, onClose, onOpenAnnouncement
             onEscape={streetView?.active ? () => streetView.close('USER_CLOSED', true, 'escape') : undefined}
             backButton={backButton}
             detail={toHousingComplexDetailData(state.detail)}
+            chosenTarget={chosenTarget}
             onClose={onClose} onOpenAnnouncement={onOpenAnnouncement} />
         : <HousingDetailStatePanel returnToMyPage={returnToMyPage} kind="complex" id={state.complexId} backButton={backButton}
             status={state.status} errorMessage={state.errorMessage}
