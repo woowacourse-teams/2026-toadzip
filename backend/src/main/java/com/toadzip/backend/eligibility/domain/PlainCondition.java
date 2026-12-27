@@ -53,6 +53,9 @@ final class PlainCondition {
             "선정\\s*기준액?\\s*이하인\\s*자\\s*:\\s*「?([가-하])」?\\s*군.*그\\s*외\\s*:\\s*「?([가-하])」?\\s*군");
     /** 항목 앞의 번호와 글머리: '➀-㉯ (사회초년생) …', '소득: ③ 신청자 부모와…'. 따로 떼어 보이면 가리키는 곳이 없다. */
     private static final Pattern BULLET = Pattern.compile("^(\\S+(?: \\S+)?: )?[\\s·ㆍ•□○※①-⑳➀-➓㉮-㉻-]+");
+    /** 공고문의 '혼인 중이 아닐 것'을 저장하는 두 가족 형태({@link ExtractedEligibility}). */
+    private static final List<ProfileRule> NOT_MARRIED = List.of(
+            new Equals(ProfileField.FAMILY_TYPE, "UNMARRIED"), new Equals(ProfileField.FAMILY_TYPE, "SINGLE_PARENT"));
     private static final String HOMELESS_HOUSEHOLD = "세대원 모두 무주택";
     /** 주택 면적마다 나눠 적은 상한: '(전용면적 60㎡ 이하) 해당 무주택세대구성원의 월평균소득이…'. */
     private static final Pattern AREA_SCOPE = Pattern.compile("^\\((전용면적[^()]*)\\)");
@@ -282,7 +285,14 @@ final class PlainCondition {
     private Optional<String> phrase(ProfileRule rule) {
         return switch (rule) {
             case Combination group -> {
-                List<Optional<String>> parts = group.children().stream().map(this::phrase).toList();
+                // '혼인 중이 아닐 것'은 미혼과 자녀를 혼자 키우는 사람을 함께 받는 묶음으로 저장된다. 둘을 나눠 적으면 이혼·사별하고
+                // 자녀가 없는 사람이 자기는 아니라고 읽는다.
+                boolean notMarried = group.kind() == Combination.Kind.ANY && group.children().containsAll(NOT_MARRIED);
+                List<Optional<String>> parts = group.children().stream()
+                        .filter(child -> !notMarried || !child.equals(NOT_MARRIED.getLast()))
+                        .map(child -> notMarried && child.equals(NOT_MARRIED.getFirst())
+                                ? Optional.of("미혼(이혼·사별 포함)") : phrase(child))
+                        .toList();
                 if (parts.stream().anyMatch(Optional::isEmpty)) {
                     yield Optional.empty();
                 }

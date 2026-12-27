@@ -60,7 +60,7 @@ class EligibilityGuideTest {
                 "{\"kind\": \"OTHER\", \"asWritten\": \"주택청약종합저축에 가입한 사람\"}"), List.of())), "청년"));
 
         assertThat(youth.names()).containsExactly("청년");
-        assertThat(youth.who()).containsExactly("만 19~39세", "미혼", "세대원 모두 무주택");
+        assertThat(youth.who()).containsExactly("만 19~39세", "미혼(이혼·사별 포함)", "세대원 모두 무주택");
         assertThat(youth.limits()).containsExactly(
                 // 원 단위 상한을 만원 단위로 올려 쓴다. 상한 언저리의 사람이 넘은 것으로 읽지 않게 한다.
                 new Limit("월소득", "가구원 수별 1인 458만원, 2인 646만원, 3인 817만원, 4인 881만원 이하", List.of(
@@ -215,6 +215,15 @@ class EligibilityGuideTest {
         assertThat(only(EligibilityGuide.of(content, STANDARDS, Map.of("52110", "전북특별자치도 전주시",
                 "52111", "전북특별자치도 전주시 완산구", "52113", "전북특별자치도 전주시 덕진구", "47", "경상북도"))).who())
                 .containsExactly("전북특별자치도 전주시 또는 경상북도 거주", "세대원 모두 무주택");
+    }
+
+    @Test
+    void 자녀를_혼자_키우는_사람을_받지_않는_예전_미혼_조건은_넓게_적지_않는다() {
+        EligibilityContent content = with(content(List.of(NO_HOUSE), List.of(), "전체"), List.of(), List.of(
+                check(new Equals(ProfileField.FAMILY_TYPE, "UNMARRIED"), null)));
+
+        assertThat(only(EligibilityGuide.of(content, STANDARDS, Map.of())).who())
+                .contains("미혼").doesNotContain("미혼(이혼·사별 포함)");
     }
 
     @Test
