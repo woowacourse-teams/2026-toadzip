@@ -1,6 +1,8 @@
 package com.toadzip.backend.eligibility.service;
 
 import com.toadzip.backend.announcement.domain.Announcement;
+import com.toadzip.backend.announcement.home.dto.HomeResponse;
+import com.toadzip.backend.announcement.home.service.RecruitedHomes;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import com.toadzip.backend.announcement.supply.domain.SupplyQuota;
 import com.toadzip.backend.announcement.supply.domain.SupplySheet;
@@ -11,6 +13,7 @@ import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
@@ -26,10 +29,12 @@ class EligibilityDraftUnits {
 
     private final AnnouncementRepository announcements;
     private final AnnouncementSupplies supplies;
+    private final RecruitedHomes homes;
 
-    EligibilityDraftUnits(AnnouncementRepository announcements, AnnouncementSupplies supplies) {
+    EligibilityDraftUnits(AnnouncementRepository announcements, AnnouncementSupplies supplies, RecruitedHomes homes) {
         this.announcements = announcements;
         this.supplies = supplies;
+        this.homes = homes;
     }
 
     List<Unit> units(long announcementId) {
@@ -38,10 +43,12 @@ class EligibilityDraftUnits {
 
     private List<Unit> units(Announcement announcement) {
         SupplySheet sheet = supplies.read(announcement).sheet();
+        Map<Long, List<HomeResponse>> homesByRow = homes.ofAnnouncement(announcement.getId());
         List<Unit> units = new ArrayList<>();
         for (SupplySheet.Row row : sheet.rows()) {
+            int homeCount = homesByRow.getOrDefault(row.id(), List.of()).size();
             List<Target> targets = sheet.cells(row.id()).stream().map(cell -> new Target(cell.label(),
-                    cell.applicationCondition(), cell.groups(), recruitingCount(sheet, cell))).toList();
+                    cell.applicationCondition(), cell.groups(), recruitingCount(sheet, cell, homeCount))).toList();
             if (!targets.isEmpty()) {
                 units.add(unit(announcement, row, Long.toString(row.id()), targets));
             }
@@ -51,11 +58,15 @@ class EligibilityDraftUnits {
 
     /**
      * 신청자격 경로를 이을지 정하는 대상의 모집수. 모집수(당첨자)가 0이어도 예비자를 모집하면 신청할 수 있는 대상이라 예비자 수를 쓴다
-     * (예비입주자 모집 공고에 모집수 0이 저장된 경우).
+     * (예비입주자 모집 공고에 모집수 0이 저장된 경우). 주택목록에 집이 있는 공급행(매입임대)은 당첨자 수가 없고 예비자 수도 비어 있을 수 있어,
+     * 예비자 수를 모르면 목록에 있는 집 수를 쓴다.
      */
-    private static Integer recruitingCount(SupplySheet sheet, SupplySheet.Cell cell) {
+    private static Integer recruitingCount(SupplySheet sheet, SupplySheet.Cell cell, int homeCount) {
         Integer winners = sheet.smallestCount(cell, SupplyQuota.Kind.WINNER);
         Integer reserves = sheet.smallestCount(cell, SupplyQuota.Kind.RESERVE);
+        if (winners == null && homeCount > 0) {
+            return reserves != null ? reserves : homeCount;
+        }
         return winners != null && winners == 0 && reserves != null && reserves > 0 ? reserves : winners;
     }
 

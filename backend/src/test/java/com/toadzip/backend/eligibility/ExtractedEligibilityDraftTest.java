@@ -1030,6 +1030,87 @@ class ExtractedEligibilityDraftTest {
                 "공급대상을 나눈 공급행에는 잇지 못한 신청자격 경로: 사라진 대상");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"청년 2순위, 3순위", "청년 2, 3순위", "청년 2·3순위"})
+    void 매입임대의_순위별_금액_구분에는_그_순위의_경로만_잇는다(String secondAndThird) {
+        // 공고문은 세 순위의 대상을 모두 '청년'이라 적고, 주택목록은 금액 열을 순위로 나눈다.
+        List<Route> routes = List.of(tierRoute("청년 1순위", "청년"), tierRoute("청년 2순위", "청년"), tierRoute("청년 3순위", "청년"));
+
+        var built = build(routes, List.of(purchased(new Target("청년 1순위", null), new Target(secondAndThird, null))));
+
+        assertThat(targetsOf(built.content(), "청년 1순위")).containsExactly("청년 1순위");
+        assertThat(targetsOf(built.content(), "청년 2순위")).containsExactly(secondAndThird);
+        assertThat(targetsOf(built.content(), "청년 3순위")).containsExactly(secondAndThird);
+        assertThat(built.notices()).isEmpty();
+    }
+
+    @Test
+    void 매입임대의_소득별_금액_구분에는_모든_경로를_잇고_검토_안내로_알린다() {
+        List<Route> routes = List.of(tierRoute("신혼부부", "신혼부부"), tierRoute("신생아 가구", "신생아 가구"));
+
+        var built = build(routes, List.of(purchased(new Target("신혼부부Ⅱ(전세형) 소득80%이하", null),
+                new Target("신혼부부Ⅱ(전세형) 소득80%초과", null))));
+
+        assertThat(built.content().paths()).extracting(EligibilityContent.EligibilityPath::label)
+                .containsExactly("신혼부부", "신생아 가구");
+        assertThat(targetsOf(built.content(), "신혼부부"))
+                .containsExactly("신혼부부Ⅱ(전세형) 소득80%이하", "신혼부부Ⅱ(전세형) 소득80%초과");
+        assertThat(targetsOf(built.content(), "신생아 가구"))
+                .containsExactly("신혼부부Ⅱ(전세형) 소득80%이하", "신혼부부Ⅱ(전세형) 소득80%초과");
+        assertThat(built.notices()).containsExactly("임대료 구분을 가리지 못해 모든 구분에 이은 신청자격 경로: 신혼부부, 신생아 가구. "
+                + "정해진 구분에만 신청할 수 있는 경로가 있는지 공고문에서 확인해 주세요.");
+    }
+
+    @Test
+    void 매입임대의_금액_구분이_경로_이름을_적었으면_그_구분에만_잇는다() {
+        List<Route> routes = List.of(tierRoute("지원대상 한부모가족", "지원대상 한부모가족"), tierRoute("한부모가족", "한부모가족"));
+
+        var built = build(routes, List.of(purchased(new Target("수급자, 지원대상 한부모가족, 차상위계층", null),
+                new Target("그 외(소득70%이하)", null))));
+
+        assertThat(targetsOf(built.content(), "지원대상 한부모가족")).containsExactly("수급자, 지원대상 한부모가족, 차상위계층");
+        // 지원대상이 아닌 한부모가족도 수급자면 앞 구분의 금액을 내므로 두 구분에 모두 잇는다.
+        assertThat(targetsOf(built.content(), "한부모가족"))
+                .containsExactly("수급자, 지원대상 한부모가족, 차상위계층", "그 외(소득70%이하)");
+        assertThat(built.notices()).singleElement().asString().contains("이은 신청자격 경로: 한부모가족.");
+    }
+
+    @Test
+    void 매입임대가_아니면_이름이_어긋난_경로를_다른_공급대상에_잇지_않는다() {
+        List<Route> routes = List.of(tierRoute("청년 2순위", "없는 대상"), tierRoute("신혼부부", "신혼부부"));
+
+        var built = build(routes, List.of(unit("1", new Target("고령자 2순위", 5), new Target("신혼부부", 5))));
+
+        assertThat(targetsOf(built.content(), "신혼부부")).containsExactly("신혼부부");
+        assertThat(targetsOf(built.content(), "청년 2순위")).isEmpty();
+        assertThat(built.notices()).contains("공급대상과 잇지 못한 신청자격 경로: 청년 2순위");
+    }
+
+    @Test
+    void 유형의_뜻을_적은_요건은_목록으로_넘기지_않고_해당하는지_직접_확인하게_한다() {
+        // 소득·자산만 판정하면 자녀가 없는 1인 가구도 '신생아 가구'로 지원 가능이 된다(신혼·신생아 매입임대 공고).
+        Requirement definition = requirement(RequirementKind.OTHER, null, YOUTH + ".requirements[1]",
+                "신생아 가구 : 2년 이내 출산한 자녀가 있는 가구");
+        Requirement marriage = requirement(RequirementKind.OTHER, null, YOUTH + ".requirements[1]",
+                "혼인가구 : 공고일 현재 혼인한 가구");
+        Requirement notice = requirement(RequirementKind.OTHER, null, YOUTH + ".requirements[1]",
+                "소득기준 : 우대항목은 중복 시 합산 적용");
+        Requirement outlined = requirement(RequirementKind.OTHER, null, YOUTH + ".requirements[1]",
+                "① 신생아 가구 : 2년 이내 출산한 자녀가 있는 가구");
+        List<Unit> units = List.of(purchased(new Target("전체", 10)));
+
+        for (var route : Map.of("신생아 가구", definition, "유자녀 혼인가구", marriage, "신생아", outlined).entrySet()) {
+            EligibilityContent content = build(List.of(new Route(route.getKey(), List.of(), new Group(YOUTH,
+                    List.of(age(YOUTH + ".requirements[0]"), route.getValue()), List.of()))), units).content();
+
+            assertThat(status(content, b(), route.getKey())).isEqualTo(Status.UNDETERMINED);
+            assertThat(guidance(content, "direct-path-1").items()).containsExactly(route.getValue().asWritten());
+        }
+        EligibilityContent listed = build(List.of(new Route("신생아 가구", List.of(), new Group(YOUTH,
+                List.of(age(YOUTH + ".requirements[0]"), notice), List.of()))), units).content();
+        assertThat(status(listed, b(), "신생아 가구")).isEqualTo(Status.ELIGIBLE);
+    }
+
     @Test
     void 자기_조건이_없는_경로는_지원_가능으로_확정하지_않는다() {
         var units = List.of(new Unit("1", "공주옥룡", "26", new BigDecimal("26.00"), 10L, 20L, "영구임대", List.of("28237"),
@@ -1170,6 +1251,20 @@ class ExtractedEligibilityDraftTest {
     private static Unit unit(String key, String typeLabel, Target... targets) {
         return new Unit(key, "인천석남", typeLabel, new BigDecimal("21.00"), 10L, 20L, "행복주택", List.of("28237"),
                 List.of(targets), 5);
+    }
+
+    /** 매입임대 주택군 하나. 당첨 모집수가 없고 공급대상은 주택목록의 금액 열 이름이다. */
+    private static Unit purchased(Target... targets) {
+        return new Unit("1", "모집단위 A", "주택군", null, null, null, "매입임대", List.of("28237"), List.of(targets));
+    }
+
+    private static Route tierRoute(String name, String supplyTarget) {
+        return new Route(name, List.of(supplyTarget), new Group(YOUTH, List.of(age(YOUTH + ".requirements[0]")), List.of()));
+    }
+
+    private static List<String> targetsOf(EligibilityContent content, String pathLabel) {
+        return content.options().stream().filter(option -> label(content, option).equals(pathLabel))
+                .flatMap(option -> option.supplyTargets().stream()).map(EligibilityContent.SupplyTarget::label).toList();
     }
 
     /** 신혼부부와 주거약자용 신혼부부. 공고문이 소속 대상을 나누지 않아 둘 다 같은 공급대상을 가리킨다. */
