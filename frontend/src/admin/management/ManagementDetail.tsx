@@ -16,6 +16,7 @@ import { ComplexVerificationPanel } from './ComplexVerificationPanel'
 import { ComplexVerificationBadge } from './ComplexVerificationBadge'
 import { AddressPicker } from '../registration/AddressPicker'
 import { AnnouncementDocuments } from './AnnouncementDocuments'
+import { HomesEligibility } from '../homes/HomesEligibility'
 import { HomesPanel } from '../homes/HomesPanel'
 import { EligibilityDraftPanel } from '../announcement-pdf/EligibilityDraftPanel'
 import { ComplexComparisonEditor } from './ComplexComparisonEditor'
@@ -132,7 +133,8 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
       <div className="management-detail-content" role="region" aria-label={`${resource === 'complexes' ? '단지' : '공고'} 상세 내용`} tabIndex={0}>
       {section === 'documents' && resource === 'announcements' ? <AnnouncementDocuments key={id} id={id} detail={value} /> : null}
       {section === 'homes' && resource === 'announcements' && hasHomeList(value) ? <HomesPanel key={id} id={id} detail={value} onChanged={reloadDetail} onBusyChange={setExtendedBusy} onOpenBasics={() => openSection('info')} /> : null}
-      {section === 'eligibility' && resource === 'announcements' ? <EligibilityDraftPanel key={id} announcementId={id} pdfSha256={null} pdfActions={false} /> : null}
+      {section === 'eligibility' && resource === 'announcements' ? hasHomeList(value) ? <HomesEligibility key={id} id={id} detail={value} onOpenHomes={() => openSection('homes')} />
+        : <EligibilityDraftPanel key={id} announcementId={id} pdfSha256={null} pdfActions={false} /> : null}
       {section === 'verification' && (!editing || embedded) && resource === 'complexes' ? <>
         {reviewDirty ? <p className="admin-warning">작성 중인 검토 기록을 저장하거나 취소한 뒤 값을 수정할 수 있습니다.</p> : null}
         <fieldset className="admin-verification-group" disabled={reviewDirty || extendedDirty}>

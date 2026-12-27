@@ -17,7 +17,8 @@ import { useUnsavedChanges } from '../management/useUnsavedChanges'
 import { baseSheetChanges, draftBaseSheet, draftVersion, loadCorrectionDraft, type CorrectionDraft } from './correctionDraftApi'
 import { useCorrectionDraft, type DraftStatus } from './useCorrectionDraft'
 import { amountsBeside, evidenceContext, evidenceFor, evidenceQuery, readExtraction, searchText, type Evidence, type Extraction } from './extraction'
-import { cancelExtraction, extractAnnouncementPdf, loadLatestExtraction, pdfFileProblem, pdfSha256, OtherPdfJobError, preferredPdf, rememberedJob, resumeExtraction, type ExtractionOptions, type ExtractionState, type PdfExtraction, type SavedExtraction } from './extractionApi'
+import { extractAnnouncementPdf, loadLatestExtraction, pdfFileProblem, pdfSha256, preferredPdf, rememberedJob, resumeExtraction, type ExtractionOptions, type ExtractionState, type PdfExtraction, type SavedExtraction } from './extractionApi'
+import { useExtractionRun } from './extractionRun'
 import { checkAnnouncement, type ComplexLabels, type HousingCandidates } from './matching'
 import { applicableCells, assembleReview, fieldNeeds, pendingField, pendingJumpTarget, serverFieldError, serverFieldsError, removedType, rowPendingItems, cellMatches, complexLinkWarnings, createReview, pendingChanges, pendingItems, rebaseReview, savesNoSupply, receptionCells, removedHousingTypes, upgradeDraftReview, withResolutions, ReviewError, reviewSection, type Cell, type ReleaseChoice, type PendingChange, type Review, type ReviewFilter, type ReviewSection } from './review'
 import { ReviewCells } from './ReviewCells'
@@ -141,7 +142,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   const [localPdf, setLocalPdf] = useState<SelectedPdf | null>(null), [localPdfError, setLocalPdfError] = useState(''), [dragging, setDragging] = useState(false)
   const pdf = localPdf ?? attachmentPdf
   const [extraction, setExtraction] = useState<ExtractionState>({ status: 'idle' })
-  const extractionRun = useRef<AbortController | null>(null)
+  const extractionRun = useExtractionRun(id)
   // 같은 PDF를 다시 추출하는 비용을 아끼려고 서버에 남긴 최근 결과를 불러올 수 있게 한다.
   const [saved, setSaved] = useState<SavedExtraction | null>(null), [pdfHash, setPdfHash] = useState('')
   const [focus, setFocus] = useState<PdfFocus | null>(null), [mobileView, setMobileView] = useState<'pdf' | 'review'>('review')
@@ -218,11 +219,10 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   useLayoutEffect(() => {
     // 초안을 먼저 복원한 뒤 첨부 PDF가 도착해도 검토 중인 원문을 지우지 않는다.
     if (phase === 'review') return
-    extractionRun.current?.abort(); setExtraction({ status: 'idle' }); setText('')
+    extractionRun.stop(); setExtraction({ status: 'idle' }); setText('')
     // 기본 화면으로 돌아갈 때에는 같은 파일의 검토를 이어갈 수 있어야 한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pdf])
-  useEffect(() => () => extractionRun.current?.abort(), [])
   useEffect(() => {
     const controller = new AbortController(); setSaved(null)
     if (!/^[1-9]\d*$/.test(id)) return
@@ -269,7 +269,7 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   function restoreDraft() {
     if (!storedDraft || !workspace) return
     // 기다리던 추출 결과가 늦게 와서 복원한 초안을 덮지 않게 한다.
-    extractionRun.current?.abort(); rememberedJob.clear(id)
+    extractionRun.stop(); rememberedJob.clear(id)
     const value = storedDraft.payload
     let next = value.review
     // 공고가 그대로여도 검토를 다시 만들어 고른 것만 이어받는다. 저장 당시 칸을 그대로 쓰면 그 뒤 바뀐 검토 규칙(확인 필요·안내)이 반영되지 않는다.
@@ -311,35 +311,21 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
   }, [pdf])
   function loadSaved() {
     if (!saved) return
-    extractionRun.current?.abort(); rememberedJob.clear(id)
+    extractionRun.stop(); rememberedJob.clear(id)
     setText(saved.extraction.json); setExtraction({ status: 'done', result: saved.extraction, saved })
   }
-  /**
-   * 추출 작업을 기다려 결과를 화면에 넣는다. 기다리는 작업 번호는 탭에 남겨, 화면을 떠났다 돌아와도 이어서 기다린다.
-   * 화면을 떠나며 기다리기를 멈춘 것은 작업이 끝난 것이 아니므로 남긴 번호를 지우지 않는다.
-   */
-  function runExtraction(target: SelectedPdf, start: (signal: AbortSignal, options: ExtractionOptions) => Promise<PdfExtraction>) {
-    extractionRun.current?.abort()
-    const controller = new AbortController(); extractionRun.current = controller
+  /** 추출 작업을 기다려 결과를 화면에 넣는다. */
+  function runExtraction(target: SelectedPdf, begin: (signal: AbortSignal, options: ExtractionOptions) => Promise<PdfExtraction>) {
     setExtraction({ status: 'running', startedAt: Date.now() }); setText('')
-    const onNotice = (message: string | null) => {
-      if (!controller.signal.aborted) setExtraction(previous => previous.status === 'running' ? { ...previous, notice: message ?? undefined } : previous)
-    }
-    const onJob = (jobId: number) => {
-      if (controller.signal.aborted) return
-      rememberedJob.set(id, jobId)
-      setExtraction(previous => previous.status === 'running' ? { ...previous, jobId } : previous)
-    }
-    void start(controller.signal, { attachmentId: target.attachmentId, onNotice, onJob }).then(result => {
-      if (controller.signal.aborted) return
-      rememberedJob.clear(id)
-      setText(result.json); setExtraction({ status: 'done', result })
-      void pdfSha256(target.file).then(hash => { if (!controller.signal.aborted) setSaved({ fileName: target.name, pdfSha256: hash, createdAt: new Date().toISOString(), extraction: result }) }).catch(() => {})
-    }).catch(cause => {
-      if (controller.signal.aborted) return
-      rememberedJob.clear(id)
-      if (cause instanceof OtherPdfJobError) { setExtraction({ status: 'idle' }); return }
-      setExtraction({ status: 'failed', message: cause instanceof Error ? cause.message : 'PDF에서 값을 추출하지 못했습니다.' })
+    extractionRun.start((signal, options) => begin(signal, { ...options, attachmentId: target.attachmentId }), {
+      notice: message => setExtraction(previous => previous.status === 'running' ? { ...previous, notice: message ?? undefined } : previous),
+      job: jobId => setExtraction(previous => previous.status === 'running' ? { ...previous, jobId } : previous),
+      done: (result, signal) => {
+        setText(result.json); setExtraction({ status: 'done', result })
+        void pdfSha256(target.file).then(hash => { if (!signal.aborted) setSaved({ fileName: target.name, pdfSha256: hash, createdAt: new Date().toISOString(), extraction: result }) }).catch(() => {})
+      },
+      failed: cause => setExtraction(cause === null ? { status: 'idle' }
+        : { status: 'failed', message: cause instanceof Error ? cause.message : 'PDF에서 값을 추출하지 못했습니다.' }),
     })
   }
   function extract() {
@@ -357,18 +343,13 @@ export function PdfCorrectionWorkspace({ id }: { id: string }) {
     // 첫 PDF가 준비됐을 때만 본다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pdf])
-  /** 진행 중인 추출을 서버에서 끝내고 기다림을 멈춘다. 그사이 끝난 작업이면 기다리던 결과를 그대로 받는다. */
   async function cancelExtract() {
     if (extraction.status !== 'running' || extraction.jobId === undefined) return
-    // 응답을 기다리는 사이 PDF를 바꾸거나 다시 추출했으면, 늦은 응답이 새 실행을 끊거나 덮지 않게 한다.
-    const run = extractionRun.current
-    const current = () => run !== null && extractionRun.current === run && !run.signal.aborted
     try {
-      const message = await cancelExtraction(id, extraction.jobId)
-      if (message === null || !current()) return
-      run!.abort(); rememberedJob.clear(id); setExtraction({ status: 'failed', message })
+      const message = await extractionRun.cancel(extraction.jobId)
+      if (message !== null) setExtraction({ status: 'failed', message })
     } catch (cause) {
-      if (current()) setExtraction(previous => previous.status === 'running' ? { ...previous, notice: cause instanceof Error ? `추출을 취소하지 못했습니다. ${cause.message}` : '추출을 취소하지 못했습니다.' } : previous)
+      setExtraction(previous => previous.status === 'running' ? { ...previous, notice: cause instanceof Error ? `추출을 취소하지 못했습니다. ${cause.message}` : '추출을 취소하지 못했습니다.' } : previous)
     }
   }
   useEffect(() => {
