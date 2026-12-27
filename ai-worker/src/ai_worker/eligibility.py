@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 
-from ai_worker import checks, no_house_relaxation, recruit_zones, target_groups
+from ai_worker import checks, eligibility_exceptions, no_house_relaxation, recruit_zones, target_groups
 
 KINDS = frozenset({"AGE", "NO_HOUSE", "INCOME", "ASSETS", "CAR_VALUE", "NO_CAR", "RESIDENCE", "MARRIAGE_PERIOD",
                    "FAMILY_TYPE", "UNIVERSITY_STUDENT", "JOB_SEEKER", "ANY_OF", "OTHER"})
@@ -106,6 +106,8 @@ _WAIVED = {"INCOME": "소득요건배제", "ASSETS": "자산요건배제"}
 # 판정에 쓸 요건을 잃은 자리에 두는 판단 보류 요건(kind UNRESOLVED). 서버는 세세한 요건(OTHER)은 판정을 막지 않는 목록으로만
 # 보이지만, 이 요건은 판정을 막는다. 요건을 그냥 빼거나 목록으로 돌리면 남은 요건만으로 지원 가능이 된다.
 UNRESOLVED = "UNRESOLVED"
+# 원문에서 찾아 넣는 소득·자산 검증 예외의 요건 id. 모델이 쓰는 id(r1, r2 …)와 겹치지 않는다.
+_NOT_REVIEWED_ID = "not-reviewed"
 _MISSING_REQUIREMENT = "모델 응답에서 빠진 요건이 있습니다. 공고문에서 신청자격을 확인해 주세요."
 _PER_ROUTE_REQUIREMENT = "신청 대상마다 다른 요건이 있습니다. 공고문에서 신청자격을 확인해 주세요."
 # 영구임대·국민임대 순위 표의 목에서 나온 경로 이름의 목 기호('사. 65세 이상 직계존속 부양자')
@@ -144,7 +146,7 @@ def normalize(reply: dict, posted_date: object, source_pages: list[int], page_te
         return failed("AI 모델 응답의 신청자격 형식이 맞지 않습니다.")
     source = _Source(source_pages, page_texts, _posted_year(posted_date))
     warnings: list[str] = []
-    reply = _without_waived_general_rules(reply, source, warnings)
+    reply = _with_not_reviewed(_without_waived_general_rules(reply, source, warnings), source, warnings)
     answer = _Answer(reply, source, warnings)
     written = _routes(reply)
     routes = _recruited(written, reply.get("rankLimit"), source, warnings)
@@ -260,6 +262,14 @@ class _Source:
         return recruit_zones.read(self.texts)
 
     @cached_property
+    def minors_accepted(self) -> str | None:
+        return next(filter(None, (eligibility_exceptions.minors_accepted(self.texts.get(page, "")) for page in self.pages)), None)
+
+    @cached_property
+    def not_reviewed(self) -> eligibility_exceptions.NotReviewed | None:
+        return next(filter(None, (eligibility_exceptions.not_reviewed(self.texts.get(page, "")) for page in self.pages)), None)
+
+    @cached_property
     def relaxed_no_house(self) -> dict | None:
         """무주택 요건을 완화한다고 적은 문구의 근거 {page, quote}. 없으면 None이다. 신청자격 절은 '무주택세대구성원'이라고만 쓰고 완화
         조건은 첫 쪽 요약표에만 적는 공고가 있어(양산 행복주택) 신청자격 쪽이 아닌 쪽에서도 찾는다."""
@@ -308,6 +318,25 @@ def _without_waived_general_rules(reply: dict, source: _Source, warnings: list[s
     routes = [{**route, "requires": [name for name in _names(route.get("requires")) if name not in waived]}
               for route in checks.objects(reply["routes"])]
     return {**reply, "requirements": kept, "routes": routes}
+
+
+def _with_not_reviewed(reply: dict, source: _Source, warnings: list[str]) -> dict:
+    """수급자 등은 소득·자산을 검증하지 않는다고 적은 문장을 모델이 빠뜨렸으면, 그 기준이 붙은 경로에 판정하지 않는 요건으로 넣는다.
+    기준은 그대로 판정한다. 누가 수급자인지 입력받지 않아, 기준을 풀면 기준을 넘은 사람이 모두 지원 가능으로 나온다."""
+    found, requirements = source.not_reviewed, checks.objects(reply["requirements"])
+    if not found or any(eligibility_exceptions.not_reviewed(_limited(item.get("text"))) for item in requirements):
+        return reply
+    limited = {item.get("id") for item in requirements if item.get("kind") in found.kinds}
+    limited |= {item.get("id") for item in requirements if item.get("kind") == "ANY_OF" and limited.intersection(_names(item.get("options")))}
+    routes = checks.objects(reply["routes"])
+    used = [bool(limited.intersection(_names(route.get("requires")))) for route in routes]
+    # 어느 경로도 쓰지 않는 기준은 결과에 남지 않는다. 경로가 없는 공고는 요건을 모두 공통으로 싣는다.
+    if not limited or (routes and not any(used)):
+        return reply
+    warnings.append(f"신청자격: 모델이 빠뜨린 소득·자산 검증 예외를 원문에서 찾아 목록에 넣었습니다('{_short(found.text)}').")
+    routes = [{**route, "requires": [*_names(route.get("requires")), _NOT_REVIEWED_ID]} if applies else route
+              for route, applies in zip(routes, used, strict=True)]
+    return {**reply, "requirements": [*requirements, {"id": _NOT_REVIEWED_ID, "kind": "OTHER", "text": found.text}], "routes": routes}
 
 
 def _general_rules(whole: str, waived: str) -> list[tuple[int, int, bool]]:
@@ -519,6 +548,8 @@ def _requirement(item: dict, source: _Source, warnings: list[str], nested: bool)
         for name in ("minimum", "maximum") if kind == "AGE" else ("maximum",):
             adult = kind == "AGE" and name == "minimum" and item.get(name) == 19 and _ADULT.search(text)
             result[name] = 19 if adult else _number_in_text(item.get(name), text, found)
+    if kind == "AGE" and not nested and scope == "APPLICANT" and (result["minimum"], result["maximum"]) == (19, None) and source.minors_accepted:
+        result["adjustments"] = [{"kind": "OTHER", "asWritten": source.minors_accepted}]
     if kind == "INCOME":
         result["incomeStandard"] = item.get("standard") if item.get("standard") in INCOME_STANDARDS else None
         result["incomeBaseYear"] = _income_year(item.get("year"), source.posted_year, found)

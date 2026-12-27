@@ -413,6 +413,32 @@ class ExtractedEligibilityDraftTest {
     }
 
     @Test
+    void 미성년자를_받는_예외가_있는_성년_요건은_성인을_그대로_판정하고_미성년자는_미충족_대신_확인하게_한다() {
+        Requirement adult = Requirement.of(RequirementKind.AGE, "APPLICANT", 19, null, null, null, null, null, Map.of(),
+                List.of(new Adjustment(AdjustmentKind.OTHER, "단, 아래의 경우 세대주인 미성년자도 신청 가능합니다.")), null,
+                List.of(), List.of(), List.of(), "미성년자(19세 미만)는 공급 신청할 수 없습니다.", MISSING + ".requirements[0]");
+        Map<String, Quote> quotes = evidence();
+        quotes.put(MISSING + ".requirements[0]", new Quote(3, "미성년자(19세 미만)는 공급 신청할 수 없습니다."));
+        EligibilityContent content = draft(quotes, List.of(new Route("일반", List.of("청년"),
+                new Group(MISSING, List.of(adult), List.of()))), List.of(new Target("청년", 10)));
+        // 입력은 오늘 만 19세 이상만 받지만 공고 기준일에는 만 18세였을 수 있다.
+        EligibilityProfile minor = with(b(), BIRTH_DATE, LocalDate.of(2007, 10, 1));
+
+        EligibilityDecision.OptionDecision adults = option(content, with(b(), BIRTH_DATE, LocalDate.of(2007, 9, 30)), "일반");
+        assertThat(adults.status()).isEqualTo(Status.ELIGIBLE);
+        assertThat(adults.directCheckGuidanceIds()).doesNotContain("check-path-1");
+        // 예외에 드는 미성년자는 일부라 지원 가능으로 확정하지 않는다.
+        assertThat(option(content, minor, "일반").status()).isEqualTo(Status.UNDETERMINED);
+        assertThat(option(content, minor, "일반").directCheckGuidanceIds()).contains("check-path-1");
+        EligibilityDecision.OptionDecision unknown = option(content, without(b(), BIRTH_DATE), "일반");
+        assertThat(unknown.status()).isEqualTo(Status.UNDETERMINED);
+        assertThat(unknown.missingInputs()).containsExactly(BIRTH_DATE);
+        // 기준이 높아지는 가산이 아니라서 '기준이 더 높아요' 안내를 만들지 않는다.
+        assertThat(content.guidances()).flatExtracting(Guidance::items).noneMatch(item -> item.contains("기준이 더 높아요")
+                && item.contains("나이"));
+    }
+
+    @Test
     void 출산자녀_가산_비율을_읽어_출산자녀_수별로_높아진_자동차가액_기준으로_판정한다() {
         // 인천논현2단지 국민임대 공고문: 자동차가액 4,542만원 이하, 자산기준 출산자녀 2인 이상 20%·1인 10% 가산.
         EligibilityContent content = draft(evidence(), List.of(carValue("출산자녀 2인 이상 20% 가산, 출산자녀 1인 10% 가산")));

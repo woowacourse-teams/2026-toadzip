@@ -35,6 +35,11 @@ public record RuleReading(
         return new RuleReading(Status.DIRECT_CHECK_REQUIRED, Set.of(), Map.of());
     }
 
+    /** 기준 밖이지만 공고가 일부를 예외로 받아 정하지 못하는 조건. 판정을 막고, 근거로 기준과 비교한 값(base)을 그대로 싣는다. */
+    public static RuleReading outside(RuleReading base) {
+        return new RuleReading(Status.DIRECT_CHECK_REQUIRED, Set.of(), base.comparedValues);
+    }
+
     /**
      * 적용 조건(appliesWhen) 밖이라 기본 기준을 충족하지 않아도 막지 않는 조건. 가산 대상처럼 기준이 달라지는
      * 사람이라 직접 확인으로 보이지만 판정을 막지 않는다. 근거로 기본 기준과 비교한 값(base)을 그대로 싣는다.

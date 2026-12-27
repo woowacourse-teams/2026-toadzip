@@ -177,7 +177,7 @@ public record EligibilityGuide(List<TargetApplicants> targets, List<Applicant> u
         private Applicant applicant(EligibilityPath path, List<SupplyTarget> targets) {
             Map<Boolean, List<ProfileCheck>> checks = Stream
                     .concat(path.checks().stream(), content.commonChecks().stream())
-                    .collect(Collectors.partitioningBy(check -> check.appliesWhen() == null));
+                    .collect(Collectors.partitioningBy(check -> check.appliesWhen() == null || check.acceptsOutside()));
             Predicate<GuidanceTarget> onPath = target -> path.id().equals(target.pathId());
             List<String> names = path.label().equals(WHOLE_ANNOUNCEMENT)
                     ? List.of() : List.of(plain.name(path.label()));

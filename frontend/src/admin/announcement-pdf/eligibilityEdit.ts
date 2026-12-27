@@ -30,12 +30,17 @@ export function renameQualification(content: Content, qualificationId: string, e
   return { ...content, qualifications: content.qualifications.map(item => item.id === qualificationId ? { ...item, exactName } : item) }
 }
 
-/** at은 묶음(ALL·ANY) 안에서 고칠 비교까지의 자식 순번이다. 빈 배열이면 조건의 맨 위 비교다. */
+/**
+ * at은 묶음(ALL·ANY) 안에서 고칠 비교까지의 자식 순번이다. 빈 배열이면 조건의 맨 위 비교다.
+ * 적용 조건이 기준과 같으면 기준 밖인 사람 일부도 받는다는 표시다(성년 요건의 미성년 예외). 기준을 고치면 떼어, 관리자가 적은 기준대로 판정한다.
+ */
 export function updateRule(content: Content, scopeId: string, checkId: string, at: number[], patch: Partial<Rule>): Content {
   const patched = (rule: Rule, rest: number[]): Rule => rest.length === 0
     ? { ...rule, ...patch }
     : { ...rule, children: rule.children.map((child, index) => index === rest[0] ? patched(child, rest.slice(1)) : child) }
-  return withScopeChecks(content, scopeId, scopeChecks(content, scopeId).map(check => check.id === checkId ? { ...check, rule: patched(check.rule, at) } : check))
+  return withScopeChecks(content, scopeId, scopeChecks(content, scopeId).map(check => check.id !== checkId ? check : {
+    ...check, rule: patched(check.rule, at), appliesWhen: JSON.stringify(check.appliesWhen) === JSON.stringify(check.rule) ? null : check.appliesWhen,
+  }))
 }
 
 export function removeManualCheck(content: Content, scopeId: string, checkId: string): Content {

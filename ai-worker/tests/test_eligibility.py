@@ -1362,3 +1362,122 @@ def test_relaxed_condition_is_quoted_from_the_eligibility_page_when_both_pages_s
 
     assert _common(result) == [{"kind": "OTHER", "asWritten": condition}]
     assert result.evidence[0]["page"] == _FIRST_SOURCE_PAGE
+
+
+_ADULTS_ONLY = "「민법」상 미성년자(19세 미만)는 공급 신청할 수 없습니다."
+
+
+@pytest.mark.parametrize("rule, page, exception", [
+    # LH 매입임대: 모델이 예외 문장을 빼고 옮겨, 자녀가 있는 미성년 세대주도 신청할 수 없는 것으로 읽혔다.
+    (_ADULTS_ONLY, f"※ {_ADULTS_ONLY} 단, 다음 중 하나에 해당하는 경우에는\n미성년자도 공급 신청 가능합니다.\n- 자녀가 있는 미성년 세대주",
+     "단, 다음 중 하나에 해당하는 경우에는 미성년자도 공급 신청 가능합니다."),
+    ("신청자는 민법상 성년자(만19세)이어야 합니다.", "신청자는 민법상 성년자(만19세)이어야 합니다. 단, 아래의 경우 세대주인 미성년자도 신청 가능합니다.\n○ 미성년자가",
+     "단, 아래의 경우 세대주인 미성년자도 신청 가능합니다."),
+    # 두 단으로 짠 쪽에서는 옆 단의 문장이 '다만,'과 '미성년자도' 사이에 끼기도 한다.
+    ("「민법」상 미성년자(19세 미만)는 신청하실 수 없습니다.",
+     "• 다만, 사업주체가 확인한 입주자격은 또는 대리를 통해 미성년자도 공급신청이 가능합니다.\n• 「민법」상 미성년자(19세 미만)는 신청하실 수 없습니다."
+     " 다만, 아래의 어느 하나에 해당하는 경우에는 법정대리인의 동의\n또는 대리를 통해 미성년자도 공급신청이 가능합니다.",
+     "다만, 아래의 어느 하나에 해당하는 경우에는 법정대리인의 동의 또는 대리를 통해 미성년자도 공급신청이 가능합니다."),
+    # 두 단으로 짠 쪽의 전체 글에는 옆 단의 표가 끼고, 그 뒤에 모델이 본 글이 다시 온다.
+    ("주택공급신청자는 성년자", "주택공급신청자는 성년자(형제자매를 32,708,000 21A 부양하여야 하는 세대주인 미성년자를 포함)인"
+     "\n주택공급신청자는 성년자(형제자매를 부양하여야 하는 세대주인 미성년자를 포함)인", "성년자(형제자매를 부양하여야 하는 세대주인 미성년자를 포함)"),
+    # 행복주택: 성년자의 뜻에 세대주인 미성년자를 넣고, 대학생·청년은 미성년자도 받는다.
+    ("주택공급신청자는 성년자", "주택공급신청자는 성년자(형제자매를\n부양하여야 하는 세대주인 미성년자, 미성년자녀가(내국인)이 세대주인 경우 포함)인 무주택세대구성원을 말하며"
+     " 단, 대학생, 청년은 성년자가 아닌 경우에도 신청가능합니다.",
+     "성년자(형제자매를 부양하여야 하는 세대주인 미성년자, 미성년자녀가(내국인)이 세대주인 경우 포함)인 무주택세대구성원을 말하며"
+     " 단, 대학생, 청년은 성년자가 아닌 경우에도 신청가능합니다."),
+])
+def test_the_adult_requirement_carries_the_minors_the_notice_accepts(rule, page, exception):
+    [age] = _common(_normalize([{"kind": "AGE", "scope": "APPLICANT", "minimum": 19, "text": rule}], pages=[page]))
+
+    assert (age["minimum"], age["asWritten"]) == (19, rule)
+    assert age["adjustments"] == [{"kind": "OTHER", "asWritten": exception}]
+
+
+@pytest.mark.parametrize("item, page", [
+    ({"minimum": 19, "text": _ADULTS_ONLY}, f"{_ADULTS_ONLY} 미성년자는 계약 시에 법정대리인 동의서를 지참해야 합니다."),
+    # 청년의 나이 범위는 성년 요건이 아니다. 세대주인 미성년자도 청년 공급대상은 아니다.
+    ({"minimum": 19, "maximum": 39, "text": "만 19세 이상 39세 이하"}, "만 19세 이상 39세 이하 단, 아래의 경우 세대주인 미성년자도 신청 가능합니다."),
+    ({"minimum": 65, "text": "65세 이상"}, "65세 이상 단, 아래의 경우 세대주인 미성년자도 신청 가능합니다."),
+])
+def test_an_age_requirement_without_an_exception_for_minors_carries_none(item, page):
+    [age] = _common(_normalize([{"kind": "AGE", "scope": "APPLICANT", **item}], pages=[page]))
+
+    assert "adjustments" not in age
+
+
+_NO_REVIEW = "수급자, 지원대상 한부모가족, 차상위계층은 소득·자산 검증 불필요(예비신혼부부 제외)"
+_INCOME = {"kind": "INCOME", "scope": "HOUSEHOLD", "standard": "URBAN_WORKER_MONTHLY_INCOME", "year": "전년도", "percent": 130,
+           "text": "전년도 도시근로자 월평균소득의 130% 이하"}
+
+
+def test_the_routes_with_an_income_limit_list_who_is_not_reviewed_for_it():
+    # LH 신혼·신생아 매입임대: 모델이 이 문장을 빠뜨리면 수급자도 소득·자산 기준을 갖춰야 하는 것으로 읽힌다.
+    page = f"혼인 7년 이내 전년도 도시근로자 월평균소득의 130% 이하 무주택세대구성원\n* {_NO_REVIEW}\n※ 자산기준"
+    result = _normalize([_INCOME, {"kind": "NO_HOUSE", "scope": "HOUSEHOLD", "text": "무주택세대구성원"}],
+                        [{"name": "신혼부부", "requires": ["r1", "r2"]}, {"name": "지원대상 한부모가족", "requires": ["r2"]}], pages=[page])
+
+    listed = {target["target"]: [item["asWritten"] for item in target["requirements"] if item["kind"] == "OTHER"] for target in result.data["targets"]}
+    assert listed == {"신혼부부": [_NO_REVIEW], "지원대상 한부모가족": []}
+    assert {"page": _FIRST_SOURCE_PAGE, "quote": _NO_REVIEW} in [{key: item[key] for key in ("page", "quote")} for item in result.evidence]
+
+
+def test_who_is_not_reviewed_is_listed_for_the_whole_notice_when_no_route_divides_it():
+    page = f"전년도 도시근로자 월평균소득의 130% 이하\n• 수급자, 차상위계층은 자산검증을 하지 않습니다."
+    assets = {"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "1억원", "text": "총자산 1억원 이하"}
+
+    income_only = _common(_normalize([_INCOME], [{"requires": ["r1"]}], pages=[page]))
+    both = _common(_normalize([_INCOME, assets], [{"requires": ["r1", "r2"]}], pages=[page + "\n총자산 1억원 이하"]))
+
+    assert [item["kind"] for item in income_only] == ["INCOME"]
+    assert [item["asWritten"] for item in both][2:] == ["수급자, 차상위계층은 자산검증을 하지 않습니다"]
+
+
+@pytest.mark.parametrize("notice", [
+    "지원대상 한부모가족(한부모가족 증명서), 기초생활수급자, 차상위계층은 소득·자산 검증 불필요",
+    # 자산만 면제한다는 문장이 함께 있어도 소득까지 면제하는 문장을 싣는다.
+    "수급자는 자산 검증 불필요\n* 수급자, 지원대상 한부모가족, 차상위계층은 소득·자산 검증 불필요",
+])
+def test_everyone_the_notice_does_not_review_is_quoted(notice):
+    [_, listed] = _common(_normalize([_INCOME], [{"requires": ["r1"]}], pages=[f"전년도 도시근로자 월평균소득의 130% 이하\n* {notice}"]))
+
+    assert listed["asWritten"] == notice.split("\n* ")[-1]
+
+
+def test_a_route_with_the_limits_only_as_choices_lists_who_is_not_reviewed():
+    page = f"총자산 1억원 이하\n자동차가액 1천만원 이하\n둘 중 하나\n* {_NO_REVIEW}"
+    result = _normalize([{"kind": "ASSETS", "scope": "HOUSEHOLD", "amount": "1억원", "text": "총자산 1억원 이하"},
+                         {"kind": "CAR_VALUE", "scope": "HOUSEHOLD", "amount": "1천만원", "text": "자동차가액 1천만원 이하"},
+                         {"kind": "ANY_OF", "text": "둘 중 하나", "options": ["r1", "r2"]}], [{"name": "일반", "requires": ["r3"]}], pages=[page])
+
+    assert [item["asWritten"] for item in [*_common(result), *(q for t in result.data["targets"] for q in t["requirements"])]
+            if item["kind"] == "OTHER"] == [_NO_REVIEW]
+    assert not [warning for warning in result.warnings if "쓰이지 않은" in warning]
+
+
+def test_an_adult_among_choices_carries_no_exception():
+    page = "만 19세 이상 단, 아래의 경우 세대주인 미성년자도 신청 가능합니다.\n대학생\n둘 중 하나"
+    [choice] = _common(_normalize([{"kind": "AGE", "scope": "APPLICANT", "minimum": 19, "text": "만 19세 이상"},
+                                   {"kind": "UNIVERSITY_STUDENT", "text": "대학생"},
+                                   {"kind": "ANY_OF", "text": "둘 중 하나", "options": ["r1", "r2"]}], [{"requires": ["r3"]}], pages=[page]))
+
+    assert choice["kind"] == "ANY_OF" and all("adjustments" not in option for option in choice["options"])
+
+
+def test_the_model_already_listing_who_is_not_reviewed_is_not_repeated():
+    page = f"전년도 도시근로자 월평균소득의 130% 이하\n* {_NO_REVIEW}"
+    written = {"kind": "OTHER", "text": "수급자, 지원대상 한부모가족, 차상위계층은 소득·자산 검증 불필요"}
+
+    assert len(_common(_normalize([_INCOME, written], [{"requires": ["r1", "r2"]}], pages=[page]))) == 2
+
+
+@pytest.mark.parametrize("notice", [
+    # 영구임대 제출서류 안내: 증빙을 내면 검증을 생략한다는 말이지 요건을 면제한다는 말이 아니다.
+    "가목(생계급여수급자), 나목(국군귀환포로)의 경우 관련 신분증빙자료 제출하면 소득자산검증이 생략됩니다.",
+    "증빙서류를 제출한 수급자는 소득·자산 검증 생략", "수급자 증명서를 제출하는 경우는 소득·자산 검증을 생략합니다.", "수급자증명서 제출 시에는 소득·자산 검증 생략",
+    "수급자가 아닌 1순위 신청자는 소득·자산 검증을 하지 않습니다.",
+])
+def test_a_document_that_replaces_the_review_is_not_an_exemption(notice):
+    page = f"전년도 도시근로자 월평균소득의 130% 이하\n{notice}"
+
+    assert [item["kind"] for item in _common(_normalize([_INCOME], [{"requires": ["r1"]}], pages=[page]))] == ["INCOME"]
