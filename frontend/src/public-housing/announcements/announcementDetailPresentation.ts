@@ -1,4 +1,4 @@
-import { recruitmentCount, recruitsBeyondWaitlist, recruitsOnlyWaitlist } from './recruitmentCount'
+import { countsOnlyWaitlist, recruitmentCount, recruitsBeyondWaitlist, recruitsOnlyWaitlist } from './recruitmentCount'
 import { isWaitlistOnly } from './supplyCountLabel'
 import { rentalTypeLabel } from '../../housing/rentalTypeLabel.ts'
 import { MISSING_DATA_LABEL } from '../../housing/missingData.ts'
@@ -61,7 +61,7 @@ export function toHousingAnnouncementDetailData(
     applicationSchedules: detail.applicationSchedules ?? [],
     supplyComplexCount: detail.supplyComplexCount,
     supplyHouseholdCount: detail.supplyHouseholdCount,
-    waitlistOnly: (isWaitlistOnly(detail.recruitmentType) && !recruitsBeyondWaitlist(detail.supplyRows)) || recruitsOnlyWaitlist(detail.supplyRows),
+    waitlistOnly: (isWaitlistOnly(detail.recruitmentType) && !recruitsBeyondWaitlist(detail.supplyRows)) || recruitsOnlyWaitlist(detail.supplyRows) || countsOnlyWaitlist(detail.supplyRows),
     supplyRows: detail.supplyRows.map(toSupplyRow),
     supplyConfirmed: detail.supplyConfirmed,
     targets: detail.targets,
@@ -114,7 +114,7 @@ function supplyUnit(row: HousingAnnouncementDetailSupplyRow): HousingAnnouncemen
     name: row.sourceComplexName ?? MISSING_DATA_LABEL,
     homeCount: row.homes.length,
     recruitmentCount: recruitmentCount(row, row.targets)?.count ?? null,
-    waitlistOnly: row.targets.every(({ supplyHouseholdCount, sharedSupplyHouseholdCount }) => supplyHouseholdCount === null && sharedSupplyHouseholdCount == null),
+    waitlistOnly: countsOnlyWaitlist([row]),
   }
 }
 

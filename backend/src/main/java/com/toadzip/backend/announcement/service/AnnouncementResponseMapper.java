@@ -397,10 +397,7 @@ final class AnnouncementResponseMapper {
     }
 
     private static Integer recruitmentCount(Announcement announcement, SupplySheet sheet) {
-        if (announcement.getRecruitmentType() == RecruitmentType.WAITLIST) {
-            return sheet.waitlistTotal();
-        }
-        return sheet.total(SupplyQuota.Kind.WINNER);
+        return sheet.recruitmentTotal(announcement.getRecruitmentType() == RecruitmentType.WAITLIST);
     }
 
     private ListAggregate aggregate(List<HousingComplex> linkedComplexes, List<RegionSearchResult> unlinkedRegions,

@@ -787,6 +787,8 @@ describe('HousingAnnouncementDetailPanel', () => {
       renderPurchased({ supplyComplexCount: 1, supplyRows: [single('1', '201', [lease('1', null, 1_000_000, 100_000)]), single('2', '202', [])] })
 
       expect(buildings()).toHaveLength(1)
+      expect(fact('모집하는 집')).toBe('건물 1곳 · 집 2채')
+      expect(screen.queryByText('공급 세대')).not.toBeInTheDocument()
       expect(homeRows(buildings()[0]).map(([, ...amount]) => amount)).toEqual([['100만원', '100,000원'], ['공고문 확인', '공고문 확인']])
       expect(screen.queryByRole('combobox', { name: '신청할 곳' })).not.toBeInTheDocument()
     })

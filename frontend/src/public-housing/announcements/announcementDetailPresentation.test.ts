@@ -32,6 +32,17 @@ describe('toHousingAnnouncementDetailData', () => {
     expect(withCounts(16, 30)).toMatchObject({ waitlistOnly: false })
   })
 
+  it('신규 모집으로 분류된 공고도 모집 수 없이 여러 대상이 함께 쓰는 예비입주자 수만 있으면 예비입주자 모집이다', () => {
+    const row = announcementDetail().supplyRows[0]!
+    const waitlistOnly = (sharedSupplyHouseholdCount: { count: number, targets: string[] } | null, sharedWaitlistCount: { count: number, targets: string[] } | null) =>
+      toHousingAnnouncementDetailData(announcementDetail({ recruitmentType: 'NEW', supplyRows: [{ ...row, targets: ['1순위', '2순위'].map((target) => ({
+        ...row.targets[0]!, target, supplyHouseholdCount: null, waitlistCount: null, sharedSupplyHouseholdCount, sharedWaitlistCount })) }] })).waitlistOnly
+    const shared = { count: 69, targets: ['1순위', '2순위'] }
+    expect(waitlistOnly(null, shared)).toBe(true)
+    expect(waitlistOnly(shared, shared)).toBe(false)
+    expect(waitlistOnly(null, null)).toBe(false)
+  })
+
   it('공고 상세 DTO의 코드와 중첩 데이터를 시안 B 표시 모델로 변환한다', () => {
     const result = toHousingAnnouncementDetailData(announcementDetail())
 
