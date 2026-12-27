@@ -63,6 +63,7 @@ import com.toadzip.backend.announcement.supply.domain.SupplyRowTarget;
 import com.toadzip.backend.announcement.supply.domain.SupplySheet;
 import com.toadzip.backend.announcement.supply.domain.SupplySheetFixture;
 import com.toadzip.backend.announcement.supply.domain.SupplyType;
+import com.toadzip.backend.announcement.home.service.RecruitedHomes;
 import com.toadzip.backend.announcement.supply.service.AnnouncementSupplies;
 import com.toadzip.backend.housing.domain.Address;
 import com.toadzip.backend.housing.domain.AgencyCode;
@@ -169,6 +170,7 @@ class AnnouncementQueryServiceTest {
                 links,
                 unlinkedRegions,
                 supplies,
+                mock(RecruitedHomes.class),
                 new AnnouncementResponseMapper(regionCodeResolver),
                 announcementCursorCodec,
                 fixedClock(),
@@ -1156,6 +1158,7 @@ class AnnouncementQueryServiceTest {
                 mock(AnnouncementHousingComplexRepository.class),
                 mock(UnlinkedComplexRegions.class),
                 mock(AnnouncementSupplies.class),
+                mock(RecruitedHomes.class),
                 announcementResponseMapper,
                 new AnnouncementCursorCodec(),
                 fixedClock(),

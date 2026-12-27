@@ -12,11 +12,18 @@ import java.util.List;
  * @param attachments 공고문으로 붙일 원천 첨부. 원천이 첨부를 읽지 못했거나 첨부를 원천 행으로 맞추는 기관(LH)이면 null이고, 정제는 이미
  *         붙인 첨부를 그대로 둔다.
  * @param complexHints 원천 순서의 준비 단지 힌트. 원천이 단지를 주지 않거나 읽지 못했으면 null이고, 정제는 준비 단지를 그대로 둔다.
+ * @param continuesOnly 이미 있는 공고를 고치거나 그 공고를 정정·취소할 때만 쓸 번역인지. 새 공고로 다루기에는 원천이 모자란 공고다.
  */
 public record AgencyAnnouncementTranslation(
         SourceKey key,
         AgencyAnnouncementSnapshot snapshot,
         List<SourceAttachment> attachments,
-        List<ComplexHint> complexHints
+        List<ComplexHint> complexHints,
+        boolean continuesOnly
 ) {
+
+    public AgencyAnnouncementTranslation(SourceKey key, AgencyAnnouncementSnapshot snapshot,
+            List<SourceAttachment> attachments, List<ComplexHint> complexHints) {
+        this(key, snapshot, attachments, complexHints, false);
+    }
 }

@@ -184,7 +184,7 @@ public class RecruitedHomeService {
             HomeList.Home home = list.homes().get(index);
             SupplyRow row = rowById.get(rowIds.get(index));
             try {
-                result.add(RecruitedHome.create(row, places.get(home.building()), home.unit(),
+                result.add(RecruitedHome.create(row, places.get(home.building()), home.unit(), home.group() != null,
                         leases(home, cellsOf.get(row.getId()), targetOfColumn), index));
             } catch (IllegalArgumentException exception) {
                 throw new AdminDataInvalidException(home.unitNumber() + "호: " + exception.getMessage());

@@ -1,7 +1,8 @@
-import { recruitsBeyondWaitlist, recruitsOnlyWaitlist } from './recruitmentCount'
+import { countsOnlyWaitlist, recruitmentCount, recruitsBeyondWaitlist, recruitsOnlyWaitlist } from './recruitmentCount'
 import { isWaitlistOnly } from './supplyCountLabel'
 import { rentalTypeLabel } from '../../housing/rentalTypeLabel.ts'
 import { MISSING_DATA_LABEL } from '../../housing/missingData.ts'
+import { rowsByHome } from '../../housing/recruitedHome.ts'
 import type { HousingAnnouncementDetailAttachment } from '../documents/AnnouncementAttachments.tsx'
 import type {
   HousingAnnouncementDetailData,
@@ -14,7 +15,19 @@ import type {
   AnnouncementSupplyRow,
 } from '../../housing/publicHousing.ts'
 
+/** 신청자가 고르는 단위. 매입임대는 '전주시 덕진구'처럼 건물 여러 곳을 묶어 신청받고 그 안에서 집을 정하기도 한다. */
+export interface HousingAnnouncementSupplyUnit {
+  readonly name: string
+  readonly homeCount: number
+  /** 이 단위에서 뽑는 수. 모르면 null */
+  readonly recruitmentCount: number | null
+  /** 뽑는 수가 바로 입주할 집이 아니라 예비입주자 수인지 */
+  readonly waitlistOnly: boolean
+}
+
 export interface HousingAnnouncementSupplyComplexGroup {
+  /** 건물 여러 곳을 묶어 신청받을 때만 있다. */
+  readonly unit?: HousingAnnouncementSupplyUnit
   readonly key: string
   readonly complexId: string | null
   readonly name: string
@@ -48,7 +61,7 @@ export function toHousingAnnouncementDetailData(
     applicationSchedules: detail.applicationSchedules ?? [],
     supplyComplexCount: detail.supplyComplexCount,
     supplyHouseholdCount: detail.supplyHouseholdCount,
-    waitlistOnly: (isWaitlistOnly(detail.recruitmentType) && !recruitsBeyondWaitlist(detail.supplyRows)) || recruitsOnlyWaitlist(detail.supplyRows),
+    waitlistOnly: (isWaitlistOnly(detail.recruitmentType) && !recruitsBeyondWaitlist(detail.supplyRows)) || recruitsOnlyWaitlist(detail.supplyRows) || countsOnlyWaitlist(detail.supplyRows),
     supplyRows: detail.supplyRows.map(toSupplyRow),
     supplyConfirmed: detail.supplyConfirmed,
     targets: detail.targets,
@@ -61,11 +74,17 @@ export function groupAnnouncementSupplyRows(
   rows: readonly HousingAnnouncementDetailSupplyRow[],
 ): readonly HousingAnnouncementSupplyComplexGroup[] {
   const groups = new Map<string, HousingAnnouncementDetailSupplyRow[]>()
-  rows.forEach((row) => {
-    const key = supplyComplexKey(row)
-    const current = groups.get(key) ?? []
-    groups.set(key, [...current, row])
-  })
+  const units = new Map<string, HousingAnnouncementSupplyUnit>()
+  for (const row of rows) {
+    const unit = supplyUnit(row)
+    for (const split of rowsByHome(row)) {
+      const key = `${unit ? `unit:${row.supplyRowId}:` : ''}${supplyComplexKey(split)}`
+      if (unit) units.set(key, unit)
+      const current = groups.get(key)
+      if (current) current.push(split)
+      else groups.set(key, [split])
+    }
+  }
 
   return [...groups.entries()].map(([key, groupedRows]) => {
     const first = groupedRows[0]
@@ -73,7 +92,9 @@ export function groupAnnouncementSupplyRows(
       throw new Error('공급 행 그룹에는 한 개 이상의 행이 필요합니다.')
     }
     const complex = first.complex
+    const unit = units.get(key)
     return {
+      ...(unit ? { unit } : {}),
       address: complex?.address ?? null,
       complexId: complex?.complexId ?? null,
       key,
@@ -84,6 +105,17 @@ export function groupAnnouncementSupplyRows(
       totalHouseholdCount: complex?.totalHouseholdCount ?? null,
     }
   })
+}
+
+/** 집마다 따로 신청하는 공고는 묶는 단위가 없다. */
+function supplyUnit(row: HousingAnnouncementDetailSupplyRow): HousingAnnouncementSupplyUnit | null {
+  if (!row.homes?.length || !row.homesGrouped) return null
+  return {
+    name: row.sourceComplexName ?? MISSING_DATA_LABEL,
+    homeCount: row.homes.length,
+    recruitmentCount: recruitmentCount(row, row.targets)?.count ?? null,
+    waitlistOnly: countsOnlyWaitlist([row]),
+  }
 }
 
 function toReceptionPlace(
@@ -132,6 +164,8 @@ function toSupplyRow(
     ...('exclusiveArea' in row ? { exclusiveArea: row.exclusiveArea, supplyArea: row.supplyArea } : {}),
     ...(row.sharedRecruitment ? { sharedRecruitment: row.sharedRecruitment } : {}),
     complex: row.complex,
+    ...(row.complexes ? { complexes: row.complexes } : {}),
+    ...(row.homes ? { homes: row.homes, homesGrouped: row.homesGrouped } : {}),
     housingType: row.housingType,
     occupancyExpectedYearMonth: row.occupancyExpectedYearMonth,
     sourceComplexName: row.sourceComplexName,

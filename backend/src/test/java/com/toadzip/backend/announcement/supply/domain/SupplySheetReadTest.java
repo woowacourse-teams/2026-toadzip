@@ -71,9 +71,11 @@ class SupplySheetReadTest {
         SupplySheet sheet = read(announcement, both, reserveOnly, unknown);
 
         assertThat(sheet.total(Kind.WINNER)).isEqualTo(16);
-        assertThat(sheet.waitlistTotal()).isEqualTo(28);
+        assertThat(sheet.recruitmentTotal(true)).isEqualTo(28);
+        assertThat(sheet.recruitmentTotal(false)).isEqualTo(16);
         assertThat(sheet.waitlistCount(true, 28)).isEqualTo(12);
-        assertThat(SupplySheet.empty().waitlistTotal()).isNull();
+        assertThat(SupplySheet.empty().recruitmentTotal(true)).isNull();
+        assertThat(SupplySheet.empty().recruitmentTotal(false)).isNull();
     }
 
     @Test
@@ -102,6 +104,21 @@ class SupplySheetReadTest {
         assertThat(winners.waitlistCount(true, 12)).isEqualTo(12);
         assertThat(SupplySheet.empty().waitlistCount(true, 5)).isNull();
         assertThat(winners.waitlistCount(true, null)).isNull();
+    }
+
+    @Test
+    void 모집수_없이_여러_대상이_함께_쓰는_예비자_수만_있으면_기관_분류와_상관없이_예비입주자_모집이다() {
+        Announcement announcement = announcement();
+        SupplyRow row = row(announcement, 0);
+        store.replace(announcement, SupplySheetDraft.of(List.of(SupplyRowSeed.sheetRow("h", row)),
+                List.of(sheetTarget("t1", "1순위", 0), sheetTarget("t2", "2순위", 1)),
+                List.of(new Cell("c1", "h", "t1", 0), new Cell("c2", "h", "t2", 1)),
+                List.of(new Quota(Kind.RESERVE, 69, List.of("c1", "c2"), false)), List.of()));
+
+        SupplySheet sheet = read(announcement, row);
+        assertThat(sheet.recruitmentTotal(false)).isEqualTo(69);
+        assertThat(sheet.waitlistCount(false, 69)).isEqualTo(69);
+        assertThat(sheet.recruitmentTotal(true)).isEqualTo(69);
     }
 
     @Test

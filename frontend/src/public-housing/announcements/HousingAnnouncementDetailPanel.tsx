@@ -19,6 +19,7 @@ import { Button } from '../../design-system/components/Button.tsx'
 import type {
   AnnouncementApplicationSchedule,
   AnnouncementHousingType,
+  AnnouncementHome,
   AnnouncementSupplyComplex,
   AnnouncementSupplyTarget,
 } from '../../housing/publicHousing.ts'
@@ -26,7 +27,7 @@ import { groupAnnouncementSupplyRows } from './announcementDetailPresentation.ts
 import { MISSING_DATA_LABEL } from '../../housing/missingData'
 import { AnnouncementCoreSection } from './AnnouncementCoreSection'
 import { AnnouncementComplexHousing } from './AnnouncementComplexHousing'
-import { isEligibilityUnread } from './supplyEligibility'
+import { isComparisonUnavailable, isEligibilityUnread } from './supplyEligibility'
 import { useEligibilityGuide } from './useEligibilityGuide'
 import { AnnouncementReceptionSection } from './AnnouncementReceptionSection'
 import { AnnouncementScheduleSection } from './AnnouncementScheduleSection'
@@ -57,6 +58,13 @@ export interface HousingAnnouncementDetailSchedule {
 }
 
 export interface HousingAnnouncementDetailSupplyRow {
+  readonly complexes?: readonly AnnouncementSupplyComplex[]
+  /** 이 행으로 모집하는 집. 집마다 면적과 금액이 다른 매입임대에만 있다. */
+  readonly homes?: readonly AnnouncementHome[]
+  /** 집들을 묶어 신청받는 주택군인지 */
+  readonly homesGrouped?: boolean
+  /** 이 줄이 집 한 채일 때 그 집 */
+  readonly home?: AnnouncementHome
   readonly exclusiveArea?: number | null
   readonly supplyArea?: number | null
   readonly corrected?: boolean
@@ -110,6 +118,8 @@ export interface AnnouncementReadingPosition {
   readonly target: string | null
   /** 단지가 많은 공고에서 고른 시·군·구 */
   readonly district: string | null
+  /** 단지 상세에서 열었을 때 그 단지. 매입임대는 이 건물이 든 신청 단위를 고른 채로 연다. */
+  readonly fromComplexId?: string
   /** 지역을 고르지 않고 모든 단지를 펼쳤는지 */
   readonly showsAll?: boolean
   readonly scrollTop: number
@@ -145,7 +155,6 @@ export function HousingAnnouncementDetailPanel({
   onBrowseMatched,
 }: HousingAnnouncementDetailPanelProps) {
   const [target, setTarget] = useState(initialPosition?.target ?? null)
-  const [district, setDistrict] = useState(initialPosition?.district ?? null)
   const [showsAll, setShowsAll] = useState(initialPosition?.showsAll ?? false)
   const initialPositionRef = useRef(initialPosition)
   const scrollAnalytics = useDetailScrollAnalytics('ANNOUNCEMENT', detail.announcementId)
@@ -154,10 +163,13 @@ export function HousingAnnouncementDetailPanel({
     () => groupAnnouncementSupplyRows(detail.supplyRows),
     [detail.supplyRows],
   )
+  const [district, setDistrict] = useState(() =>
+    groups.find(({ unit, complexId }) => unit !== undefined && complexId === initialPosition?.fromComplexId)?.unit?.name
+      ?? initialPosition?.district ?? null)
   const eligibilityUnread = isEligibilityUnread(groups)
   const { guide, failed: guideFailed } = useEligibilityGuide(detail.announcementId)
   // 안내를 받았으면 회원의 비교와 같은 값으로, 비교할 수 있는 공고인지 안다.
-  const notComparable = guide === undefined ? eligibilityUnread : guide === null
+  const notComparable = guide === undefined ? isComparisonUnavailable(groups) : guide === null
   const [attachmentAnnouncementId, setAttachmentAnnouncementId] = useState<string | null>(null)
   const announcementFiles = detail.attachments.filter((attachment) =>
     attachment.fileTypeLabel.includes('공고문') && hasAttachmentUrl(attachment))

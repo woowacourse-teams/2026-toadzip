@@ -18,6 +18,8 @@ import com.toadzip.backend.announcement.dto.response.ReceptionPlaceResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyComplexResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
+import com.toadzip.backend.announcement.home.dto.HomeResponse;
+import com.toadzip.backend.announcement.home.service.RecruitedHomes;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationProgress;
@@ -89,13 +91,14 @@ final class AnnouncementResponseMapper {
             List<AnnouncementSchedule> schedules,
             List<AnnouncementAttachment> attachments,
             AnnouncementSupply supply,
+            Map<Long, List<HomeResponse>> homesByRow,
             List<HousingComplex> linkedComplexes,
             List<RegionSearchResult> unlinkedRegions,
             List<AnnouncementApplicationSchedule> applicationSchedules,
             ApplicationProgress progress
     ) {
         ListAggregate aggregate = aggregate(linkedComplexes, unlinkedRegions, recruitmentCount(announcement, supply.sheet()));
-        SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), announcement.getSupplyType());
+        SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), homesByRow, announcement.getSupplyType());
         return new AnnouncementDetailResponse(
                 announcement.getId(),
                 announcement.getStatus(),
@@ -240,18 +243,20 @@ final class AnnouncementResponseMapper {
         );
     }
 
-    private SupplyComposition composeSupplyRows(SupplySheet sheet, RentalType supplyType) {
+    private SupplyComposition composeSupplyRows(SupplySheet sheet, Map<Long, List<HomeResponse>> homesByRow,
+            RentalType supplyType) {
         List<SupplyRowResponse> responses = new ArrayList<>();
         Set<String> targets = new LinkedHashSet<>();
         for (SupplySheet.Row row : sheet.rows()) {
+            List<HomeResponse> homes = homesByRow.getOrDefault(row.id(), List.of());
             // 대상 구분이 없는 표의 '전체' 칸은 대상이 아니다. 금액이나 따로 센 수가 있을 때만 그 값을 보이려고 남긴다.
             List<SupplySheet.Cell> cells = sheet.cells(row.id()).stream()
-                    .filter(cell -> !cell.everyone() || carriesValues(cell, sheet))
+                    .filter(cell -> !cell.everyone() || carriesValues(cell, sheet) || carriesHomeLeases(cell, homes))
                     .toList();
             List<SupplyTargetResponse> targetResponses = cells.stream()
                     .map(cell -> supplyTargetResponse(cell, sheet))
                     .toList();
-            responses.add(supplyRowResponse(row, sheet, targetResponses));
+            responses.add(supplyRowResponse(row, sheet, targetResponses, homes));
             cells.stream().filter(cell -> !cell.everyone()).map(SupplySheet.Cell::label).forEach(targets::add);
         }
         if (targets.isEmpty()) {
@@ -301,7 +306,8 @@ final class AnnouncementResponseMapper {
     private SupplyRowResponse supplyRowResponse(
             SupplySheet.Row row,
             SupplySheet sheet,
-            List<SupplyTargetResponse> targetResponses
+            List<SupplyTargetResponse> targetResponses,
+            List<HomeResponse> homes
     ) {
         return new SupplyRowResponse(
                 row.id(),
@@ -317,7 +323,9 @@ final class AnnouncementResponseMapper {
                         .map(quota -> new SupplyRowResponse.SharedRecruitment(quota.id(), quota.count()))
                         .orElse(null),
                 row.exclusiveArea(), row.supplyArea(), row.adminModified(), row.displayTypeName(),
-                row.complexes().stream().map(this::supplyComplexResponse).toList()
+                row.complexes().stream().map(this::supplyComplexResponse).toList(),
+                homes,
+                homes.isEmpty() ? null : RecruitedHomes.grouped(homes)
         );
     }
 
@@ -380,6 +388,10 @@ final class AnnouncementResponseMapper {
                 || sheet.ownCount(cell, SupplyQuota.Kind.WINNER) != null && sheet.cells(cell.rowId()).size() > 1;
     }
 
+    private static boolean carriesHomeLeases(SupplySheet.Cell cell, List<HomeResponse> homes) {
+        return homes.stream().flatMap(home -> home.leases().stream()).anyMatch(lease -> lease.supplyTargetId() == cell.id());
+    }
+
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value;
     }
@@ -391,11 +403,12 @@ final class AnnouncementResponseMapper {
         return amount.longValueExact();
     }
 
+    /** 매입임대는 신청하는 곳마다 수를 따로 적는다. 관리자가 한 곳이라도 비워 두면 아는 수만 더해 전체처럼 보이지 않게 모른다고 한다. */
     private static Integer recruitmentCount(Announcement announcement, SupplySheet sheet) {
-        if (announcement.getRecruitmentType() == RecruitmentType.WAITLIST) {
-            return sheet.waitlistTotal();
+        if (announcement.getSupplyType() == RentalType.PURCHASED_RENTAL && !sheet.countsEveryRow()) {
+            return null;
         }
-        return sheet.total(SupplyQuota.Kind.WINNER);
+        return sheet.recruitmentTotal(announcement.getRecruitmentType() == RecruitmentType.WAITLIST);
     }
 
     private ListAggregate aggregate(List<HousingComplex> linkedComplexes, List<RegionSearchResult> unlinkedRegions,

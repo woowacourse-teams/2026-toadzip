@@ -7,6 +7,8 @@ import com.toadzip.backend.announcement.home.dto.AgencyHomeSupply;
 import com.toadzip.backend.announcement.home.dto.HomeList;
 import com.toadzip.backend.announcement.home.dto.HomeListPreview;
 import com.toadzip.backend.announcement.home.dto.HomeListPreview.GroupMatch;
+import com.toadzip.backend.announcement.home.dto.SavedReserve;
+import com.toadzip.backend.announcement.home.repository.RecruitedHomeRepository;
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +29,7 @@ public class HomeListPreviewService {
     private final HomeListReader reader;
     private final PurchasedBuildings buildings;
     private final AgencyHomeSupplies agencySupplies;
+    private final RecruitedHomeRepository homes;
 
     /** 수집이 받아 둔 첨부로 읽는다. */
     public HomeListPreview collected(long announcementId, long attachmentId) {
@@ -43,20 +46,22 @@ public class HomeListPreviewService {
         announcement.requireOutOfTrash();
         HomeList list = reader.read(file);
         Optional<AgencyHomeSupply> agency = agencySupplies.find(announcement.sourceKey());
+        List<SavedReserve> saved = homes.findReservesByAnnouncementId(announcementId);
         return new HomeListPreview(announcement.getVersion(), list,
                 buildings.match(list.buildings().stream().map(HomeList.Building::address).toList()),
-                list.groups().stream().map(group -> match(list, group, agency)).toList(),
+                list.groups().stream().map(group -> match(list, group, agency, saved)).toList(),
                 agency.map(AgencyHomeSupply::homeCount).orElse(null));
     }
 
-    private static GroupMatch match(HomeList list, String group, Optional<AgencyHomeSupply> agency) {
+    private static GroupMatch match(HomeList list, String group, Optional<AgencyHomeSupply> agency, List<SavedReserve> saved) {
         int homes = (int) list.homes().stream().filter(home -> group.equals(home.group())).count();
         List<AgencyHomeSupply.Group> named = agency.stream().flatMap(supply -> supply.groups().stream())
                 .filter(candidate -> sameName(candidate.name(), group)).toList();
         // 기관은 여성전용처럼 신청 자격이 갈리는 주택군을 같은 이름의 여러 줄로 나눠 준다.
         Integer known = total(named, AgencyHomeSupply.Group::homeCount);
         boolean same = known != null && known == homes;
-        return new GroupMatch(homes, known, same ? total(named, AgencyHomeSupply.Group::reserveCount) : null);
+        return new GroupMatch(homes, known, same ? total(named, AgencyHomeSupply.Group::reserveCount) : null,
+                saved.stream().filter(reserve -> sameName(reserve.groupName(), group)).map(SavedReserve::count).findFirst().orElse(null));
     }
 
     /** 하나라도 모르면 합을 알 수 없다. */

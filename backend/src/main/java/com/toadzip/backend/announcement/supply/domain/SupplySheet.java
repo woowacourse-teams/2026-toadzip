@@ -168,10 +168,23 @@ public final class SupplySheet {
     }
 
     /**
+     * 공고의 모집수 합계. 기관이 예비입주자 모집으로 분류하지 않았어도 공급표에 모집수가 하나도 없고 예비자 수만 있으면 예비입주자 모집이다.
+     */
+    public Integer recruitmentTotal(boolean classifiedAsWaitlist) {
+        Integer total = total(Kind.WINNER);
+        return classifiedAsWaitlist || total == null ? waitlistTotal() : total;
+    }
+
+    /** 모든 공급행에 모집수나 예비자 수가 있는지. 하나라도 모르면 {@link #recruitmentTotal}은 실제보다 적다. */
+    public boolean countsEveryRow() {
+        return rows.stream().allMatch(row -> cells(row.id()).stream().anyMatch(cell -> quotasByCell.containsKey(cell.id())));
+    }
+
+    /**
      * 예비입주자만 모집하는 공고의 모집수 합계. 공고문이 행마다 모집수나 예비자 수 가운데 하나만 적기도 해서, 모집수가 없는 행은 예비자
      * 수를 모집수로 센다. 둘 다 적은 행은 같은 사람을 두 번 세지 않게 모집수만 센다.
      */
-    public Integer waitlistTotal() {
+    private Integer waitlistTotal() {
         List<Quota> reserveOnly = reserveOnlyQuotas();
         Integer total = total(Kind.WINNER);
         if (reserveOnly.isEmpty()) {
@@ -194,13 +207,13 @@ public final class SupplySheet {
 
     /**
      * 모집수 합계({@code total}) 가운데 예비입주자로 모집하는 수. 모집수와 예비자 수가 같은 칸은 같은 사람을 두 번 적은 것이라 예비입주자
-     * 모집이다. 모집수를 다른 칸과 함께 쓰는 칸은 바로 입주할 집을 모집하는 것이다. 공고 전체가 예비입주자 모집이면 합계와 같고, 합계나 공급표를 모르면 null이다.
+     * 모집이다. 모집수를 다른 칸과 함께 쓰는 칸은 바로 입주할 집을 모집하는 것이다. 모집수가 하나도 없거나 공고 전체가 예비입주자 모집이면 합계와 같고, 합계나 공급표를 모르면 null이다.
      */
     public Integer waitlistCount(boolean classifiedAsWaitlist, Integer total) {
         if (total == null || rows.stream().allMatch(row -> cells(row.id()).isEmpty())) {
             return null;
         }
-        if (recruitsWaitlistOnly(classifiedAsWaitlist)) {
+        if (total(Kind.WINNER) == null || recruitsWaitlistOnly(classifiedAsWaitlist)) {
             return total;
         }
         int waitlist = 0;

@@ -101,6 +101,15 @@ final class XlsxGrid {
         return merged.stream().filter(range -> range.contains(row, column)).findFirst().map(Range::bottom).orElse(row);
     }
 
+    /** 한 행의 두 칸이 병합한 칸 하나인지. */
+    boolean sameCell(int row, int one, int other) {
+        return merged.stream().anyMatch(range -> range.contains(row, one) && range.contains(row, other));
+    }
+
+    boolean isEmpty() {
+        return cells.isEmpty();
+    }
+
     int rows() {
         return cells.isEmpty() ? 0 : cells.lastKey() + 1;
     }

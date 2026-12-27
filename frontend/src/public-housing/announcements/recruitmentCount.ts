@@ -86,3 +86,10 @@ export function splitRecruitment(rows: readonly CountedRow[], total: number | nu
   const supply = countOf(rows.filter((row) => !recruitsOnlyWaitlist([row])))
   return waitlist !== null && supply !== null && waitlist > 0 && supply > 0 && waitlist + supply === total ? { supply, waitlist } : null
 }
+
+/** 모집 수는 하나도 없고 예비입주자 수만 적힌 공급표인지. 여러 대상이 함께 쓰는 수도 본다. */
+export function countsOnlyWaitlist(rows: readonly { readonly targets: readonly AnnouncementSupplyTarget[] }[]) {
+  const targets = rows.flatMap((row) => row.targets)
+  return targets.every(({ supplyHouseholdCount, sharedSupplyHouseholdCount }) => supplyHouseholdCount === null && sharedSupplyHouseholdCount == null)
+    && targets.some(({ waitlistCount, sharedWaitlistCount }) => waitlistCount !== null || sharedWaitlistCount != null)
+}

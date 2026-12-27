@@ -4,7 +4,7 @@ import com.toadzip.backend.announcement.complex.repository.AnnouncementComplexLi
 
 /**
  * 단지 검색 조회(목록·지도·지도 집계)가 함께 시작하는 WITH 절. 지도 집계 SQL(MapClusteringAggregateSqlBuilder)도 이 CTE 이름
- * representative와 단지 별칭 housing_complex에 문자열로 기댄다. 금액 범위와 금액 필터가 쓰는 현재 공급조건 CTE도 여기에 두어
+ * representative와 단지 별칭 housing_complex에 문자열로 기댄다. 금액 범위와 금액 필터가 쓰는 현재 공급조건·집 CTE도 여기에 두어
  * 필터 술어를 쓰는 모든 조회에서 보인다. {@code :today}가 필요하다.
  */
 public final class HousingComplexRepresentativeSql {
@@ -35,7 +35,8 @@ public final class HousingComplexRepresentativeSql {
                 JOIN latest_leaf announcement ON announcement.id = link.announcement_id
                 ORDER BY link.housing_complex_id, announcement.posted_date DESC, announcement.id DESC
             )
-            """.formatted(AnnouncementComplexLinkSql.LINKS) + HousingTypePriceSql.CURRENT_SUPPLY_CTE;
+            """.formatted(AnnouncementComplexLinkSql.LINKS) + HousingTypePriceSql.CURRENT_SUPPLY_CTE
+            + HousingTypePriceSql.CURRENT_HOME_CTE;
 
     public static final String LEFT_JOIN = """
             LEFT JOIN representative ON representative.housing_complex_id = housing_complex.id

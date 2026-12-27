@@ -97,22 +97,21 @@ public final class HousingComplexFilterPredicateBuilder {
             )
             """.formatted(AnnouncementComplexLinkSql.LINKS).strip();
 
-    private static final String MATCHED_TYPE_START = """
+    /** 지금 볼 수 있는 면적과 금액 한 벌({@link HousingTypePriceSql#OFFERS})이 모든 금액·면적 조건에 맞아야 한다. */
+    private static final String MATCHED_OFFER_START = """
               AND EXISTS (
                     SELECT 1
-                    FROM housing_types matched_housing_type
+                    FROM """ + " " + HousingTypePriceSql.OFFERS + """
+                     matched_offer
+                    WHERE matched_offer.housing_complex_id = housing_complex.id
             """;
 
-    /** 주택형의 지금 금액 한 행({@link HousingTypePriceSql})이 모든 금액·면적 조건에 맞아야 한다. */
-    private static final String MATCHED_PRICE_JOIN = "        "
-            + HousingTypePriceSql.join("matched_housing_type", "matched_price");
-
-    private static final String MATCHED_TYPE_WHERE = """
-                    WHERE matched_housing_type.housing_complex_id = housing_complex.id
-                      AND matched_housing_type.admin_deleted = false
-            """;
-
+    /**
+     * OFFSET 0은 DB가 이 EXISTS를 조인으로 바꾸지 못하게 해, 단지마다 그 단지의 주택형과 집만 색인으로 찾게 한다. 조인으로 바뀌면 되풀이해 실행한
+     * 질의(공용 실행 계획)가 단지마다 모든 주택형과 집을 다시 훑어 단지 2천 곳에 20초가 걸린다.
+     */
     private static final String EXISTS_END = """
+                    OFFSET 0
               )
             """;
 
@@ -244,13 +243,13 @@ public final class HousingComplexFilterPredicateBuilder {
     }
 
     /**
-     * 고른 금액·면적 조건을 주택형의 지금 금액 한 행에 거는 AND 절. 단지를 고를 때와 그 단지의 금액·면적 범위를 낼 때 함께 써서,
-     * 목록에 보이는 금액이 언제나 고른 조건 안의 금액이 되게 한다. 이름 붙은 인자는 {@link #build}가 채운다.
+     * 고른 금액·면적 조건을 지금 볼 수 있는 면적과 금액 한 벌({@link HousingTypePriceSql#OFFERS}의 한 행)에 거는 AND 절. 단지를 고를 때와 그
+     * 단지의 금액·면적 범위를 낼 때 함께 써서, 목록에 보이는 금액이 언제나 고른 조건 안의 금액이 되게 한다. 이름 붙은 인자는 {@link #build}가 채운다.
      */
-    String priceAreaConditions(HousingComplexFilterCondition condition, String typeAlias, String priceAlias) {
-        String deposit = HousingTypePriceSql.deposit(typeAlias, priceAlias);
-        String monthlyRent = HousingTypePriceSql.monthlyRent(typeAlias, priceAlias);
-        String exclusiveArea = HousingTypePriceSql.exclusiveArea(typeAlias, priceAlias);
+    String priceAreaConditions(HousingComplexFilterCondition condition, String offerAlias) {
+        String deposit = offerAlias + ".deposit";
+        String monthlyRent = offerAlias + ".monthly_rent";
+        String exclusiveArea = offerAlias + ".exclusive_area";
         return bound(condition.minDeposit(), deposit + " >= :minDeposit")
                 + bound(condition.maxDeposit(), deposit + " <= :maxDeposit")
                 + bound(condition.minMonthlyRent(), monthlyRent + " >= :minMonthlyRent")
@@ -271,12 +270,11 @@ public final class HousingComplexFilterPredicateBuilder {
             StringBuilder sql,
             Map<String, Object> parameters
     ) {
-        String conditions = priceAreaConditions(condition, "matched_housing_type", "matched_price");
+        String conditions = priceAreaConditions(condition, "matched_offer");
         if (conditions.isEmpty()) {
             return;
         }
-        sql.append(MATCHED_TYPE_START).append(MATCHED_PRICE_JOIN).append(MATCHED_TYPE_WHERE)
-                .append(conditions).append(EXISTS_END);
+        sql.append(MATCHED_OFFER_START).append(conditions).append(EXISTS_END);
         putPresent(parameters, "minDeposit", condition.minDeposit());
         putPresent(parameters, "maxDeposit", condition.maxDeposit());
         putPresent(parameters, "minMonthlyRent", condition.minMonthlyRent());

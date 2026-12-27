@@ -35,8 +35,9 @@ function blocker(sheet: SupplySheet) {
   return ''
 }
 
-export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChange, onDirtyChange }: {
-  id: string; sourceUrl: string; onChanged: () => void; onBusyChange: (value: boolean) => void; onDirtyChange: (value: boolean) => void
+export function SupplyCorrectionWorkbench({ id, sourceUrl, homeList = false, onChanged, onBusyChange, onDirtyChange }: {
+  id: string; sourceUrl: string; /** 주택목록 엑셀로 공급표를 만드는 공고(매입임대)인지. */ homeList?: boolean
+  onChanged: () => void; onBusyChange: (value: boolean) => void; onDirtyChange: (value: boolean) => void
 }) {
   const [workspace, setWorkspace] = useState<SupplyWorkspace | null>(null)
   const [sheet, setSheet] = useState<SupplySheet>(emptySheet)
@@ -160,7 +161,7 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
     </div></div>
     {notice && <p role="status">{notice}</p>}
     {!workspace.supplyConfirmed && <section className={styles.unconfirmed} aria-label="공고문 확인 전 공급정보">
-      <p><strong>아직 공고문으로 확인한 공급표가 없습니다.</strong> 사용자 화면에는 공급정보가 보이지 않습니다. 위 ‘PDF로 보정’으로 공급표를 만들거나 직접 추가해 저장하면 공급표가 확정됩니다.</p>
+      {homeList ? <p><strong>아직 공급표가 없습니다.</strong> 사용자 화면에는 공급정보가 보이지 않습니다. ‘주택목록’ 탭에서 엑셀을 확인해 저장하면 공급표가 만들어집니다.</p> : <p><strong>아직 공고문으로 확인한 공급표가 없습니다.</strong> 사용자 화면에는 공급정보가 보이지 않습니다. 위 ‘PDF로 보정’으로 공급표를 만들거나 직접 추가해 저장하면 공급표가 확정됩니다.</p>}
     </section>}
     {workspace.warnings.length > 0 && <ul aria-label="공급정보 확인 안내">{workspace.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
     {todo.length > 0 && <p role="status" className={styles.groupWarning}>확인할 곳: {todo.map((item, index) => <Fragment key={item.target}>{index > 0 && ' · '}<button type="button" className={styles.todoLink} onClick={() => jumpTo(item.target)}>{item.text}</button></Fragment>)}. 아래 표에서 표시가 붙은 곳을 확인하세요.</p>}
@@ -168,7 +169,7 @@ export function SupplyCorrectionWorkbench({ id, sourceUrl, onChanged, onBusyChan
     <form onSubmit={event => { event.preventDefault(); void inspect() }}>
       <fieldset disabled={busy || uncertain} className={styles.editor}><legend className={styles.srOnly}>공고별 공급정보 편집</legend>
         <div className={styles.tableScroll}><table aria-label="공급정보 표"><thead><tr><th scope="col">주택형</th><th scope="col">모집수</th><th scope="col">임대조건</th><th scope="col">확인할 항목</th><th scope="col">편집</th></tr></thead><tbody>
-          {!types.length && !complexes.length && <tr><td colSpan={5}><div className={styles.empty}><strong>등록된 공급정보가 없습니다.</strong><p>위 ‘PDF로 보정’을 쓰거나 직접 추가해 첫 주택형을 만드세요.</p></div></td></tr>}
+          {!types.length && !complexes.length && <tr><td colSpan={5}><div className={styles.empty}><strong>등록된 공급정보가 없습니다.</strong><p>{homeList ? '‘주택목록’ 탭에서 엑셀을 저장하면 채워집니다.' : '위 ‘PDF로 보정’을 쓰거나 직접 추가해 첫 주택형을 만드세요.'}</p></div></td></tr>}
           {groups.map(group => <Fragment key={group.complex?.id ?? 'unassigned'}>
             {group.complex ? links.head(group.complex, 5, workspace.supplyConfirmed && group.types.length === 0
               && '공급표에 이 단지의 주택형이 없습니다. 다른 단지에 잘못 붙은 행이 있으면 그 행의 ‘편집’에서 단지를 고치고, 이 공고에서 모집하지 않는 단지면 그대로 두세요.')

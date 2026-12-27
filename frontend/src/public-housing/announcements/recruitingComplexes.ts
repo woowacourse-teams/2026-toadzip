@@ -1,4 +1,5 @@
 import type { AnnouncementDetail, MapComplex } from '../../housing/publicHousing.ts'
+import { rowsByHome } from '../../housing/recruitedHome.ts'
 
 /** 지도에 보일 단지 한 곳. 서버 지도 응답의 단지와 같은 모양이다. */
 export type LocatedComplex = Omit<MapComplex, 'raw'>
@@ -6,7 +7,7 @@ export type LocatedComplex = Omit<MapComplex, 'raw'>
 /** 공고가 모집하는 단지 가운데 위치를 아는 곳을, 이번 모집 금액과 함께 지도에 보일 모양으로 모은다. */
 export function recruitingComplexes(detail: AnnouncementDetail): LocatedComplex[] {
   const rows = new Map<string, AnnouncementDetail['supplyRows'][number][]>()
-  for (const row of detail.supplyRows) {
+  for (const row of detail.supplyRows.flatMap(rowsByHome)) {
     if (row.complex) rows.set(row.complex.complexId, [...rows.get(row.complex.complexId) ?? [], row])
   }
   return [...rows].flatMap(([complexId, supplied]) => {

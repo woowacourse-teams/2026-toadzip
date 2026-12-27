@@ -124,6 +124,12 @@
   font-size: var(--ds-text-caption);
 }
 
+.homesTitle {
+  margin: var(--ds-space-4) 0 0;
+  font-size: var(--ds-text-body);
+  font-weight: 600;
+}
+
 .facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

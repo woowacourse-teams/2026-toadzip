@@ -16,14 +16,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
  * 기관이 공고에 붙이는 공급주택목록 엑셀을 읽는다. 지역본부마다 열의 순서와 이름, 제목 행 수가 달라 자리로 읽지 않고 '주소' 칸이 있는 행을 머리글로
  * 삼아 열 이름으로 찾는다. 금액 열은 위 행에 병합된 이름(`청년 1순위`)으로 가른다.
  *
- * <p>모르는 값은 비워 둔다. 임대조건 칸에 `임대조건 산정중`처럼 금액 대신 글이 있으면 그 집의 금액이 없는 것이다. 주소나 호를 읽지 못한 줄이 있으면
- * 그 줄만 빼지 않고 파일 전체를 거절한다. 집이 조용히 빠진 공고가 공개되면 안 되기 때문이다.
+ * <p>모르는 값은 비워 둔다. 임대조건 칸에 `임대조건 산정중`처럼 금액 대신 글이 있으면 그 집의 금액이 없는 것이다. 든든전세처럼 제목이 전세이고 월임대료
+ * 열이 없는 목록만 월세를 0원으로 읽는다. 읽지 못한 줄이나 시트, 어느 대상의 것인지 모르는 금액 열이 있으면
+ * 그것만 빼지 않고 파일 전체를 거절한다. 집이나 금액이 조용히 빠진 공고가 공개되면 안 되기 때문이다.
  */
 @Component
 public class HomeListReader {
@@ -33,12 +35,16 @@ public class HomeListReader {
     private static final Set<String> PLAIN_LEASE_TITLES = Set.of("임대조건", "기본임대조건", "주택정보", "공급주택", "비고");
 
     public HomeList read(byte[] file) {
-        List<HomeList> found = XlsxGrid.sheets(file).stream().map(this::read).flatMap(Optional::stream).toList();
+        List<XlsxGrid> sheets = XlsxGrid.sheets(file).stream().filter(sheet -> !sheet.isEmpty()).toList();
+        List<HomeList> found = sheets.stream().map(this::read).flatMap(Optional::stream).toList();
         if (found.isEmpty()) {
             throw new AdminDataInvalidException("주택목록을 찾지 못했습니다. '주소'와 '호' 열이 있는 시트가 필요합니다.");
         }
         if (found.size() > 1) {
             throw new AdminDataInvalidException("주택목록 시트가 여러 개입니다. 이 공고의 시트만 남겨 다시 올려 주세요.");
+        }
+        if (sheets.size() > 1) {
+            throw new AdminDataInvalidException("읽지 못한 시트가 있습니다. '주소'와 '호' 열이 있는 주택목록 시트만 남겨 다시 올려 주세요.");
         }
         return found.getFirst();
     }
@@ -62,15 +68,38 @@ public class HomeListReader {
             }
             for (LeaseField field : LeaseField.values()) {
                 if (field.titles.contains(title)) {
-                    leases.computeIfAbsent(leaseTitle(grid, row, column, addressColumn), key -> new EnumMap<>(LeaseField.class))
-                            .putIfAbsent(field, column);
+                    String name = leaseTitle(grid, row, column, addressColumn);
+                    Integer known = leases.computeIfAbsent(name, key -> new EnumMap<>(LeaseField.class)).putIfAbsent(field, column);
+                    if (known != null && !grid.sameCell(row, known, column)) {
+                        throw new AdminDataInvalidException((name + " " + title).strip()
+                                + " 열이 두 개입니다. 신청 대상마다 이름을 다르게 적어 다시 올려 주세요.");
+                    }
                 }
             }
         }
         if (leases.keySet().stream().anyMatch(title -> title.length() > HomeList.MAX_NAME_LENGTH)) {
             throw new AdminDataInvalidException("금액 열의 이름은 " + HomeList.MAX_NAME_LENGTH + "자 이하여야 합니다.");
         }
-        return new Header(row, fields, leases);
+        boolean rentless = leases.values().stream().noneMatch(columns -> columns.containsKey(LeaseField.RENT));
+        boolean jeonse = rentless && grid.first(text -> text.contains("전세")).filter(title -> title.row() < row).isPresent();
+        if (jeonse) {
+            requireNoRentColumn(grid, row, addressColumn);
+        }
+        return new Header(row, fields, leases, jeonse);
+    }
+
+    /** 제목이 전세여도 월세를 받는 공고가 있다(신혼부부 매입임대Ⅱ 전세형). 이름을 알아보지 못한 임대료 열이 있으면 월세가 0원이 아니다. */
+    private static void requireNoRentColumn(XlsxGrid grid, int row, int addressColumn) {
+        for (int column = 0; column < grid.columns(); column++) {
+            for (int above = row; above >= Math.max(0, row - GROUP_NAME_ROWS); above--) {
+                String title = grid.text(above, column);
+                boolean known = Stream.of(LeaseField.values()).anyMatch(field -> field.titles.contains(compact(title)));
+                if (compact(title).contains("임대료") && !known && !title.equals(grid.text(above, addressColumn))) {
+                    throw new AdminDataInvalidException("임대료 열의 이름을 알아보지 못했습니다: " + title.strip()
+                            + ". 열 이름이면 '월임대료'로 고치고, 안내문이면 그 줄을 지운 뒤 다시 올려 주세요.");
+                }
+            }
+        }
     }
 
     /** 금액 열 바로 위에 병합된 대상 이름. 대상을 가르지 않는 제목이거나 주소 열까지 걸친 문서 제목이면 이름이 없다. */
@@ -223,7 +252,7 @@ public class HomeListReader {
         }
     }
 
-    private record Header(int row, Map<Field, Integer> fields, Map<String, Map<LeaseField, Integer>> leases) {
+    private record Header(int row, Map<Field, Integer> fields, Map<String, Map<LeaseField, Integer>> leases, boolean jeonse) {
 
         Integer column(Field field) {
             return fields.get(field);
@@ -255,7 +284,9 @@ public class HomeListReader {
             // '무보증월세여부'가 N인 집의 전환임대료 칸에는 0이 적혀 있다. 무료가 아니라 고를 수 없다는 뜻이다.
             boolean noDeposit = !columns.containsKey(LeaseField.NO_DEPOSIT)
                     || yes(grid.text(row, columns.get(LeaseField.NO_DEPOSIT))).orElse(false);
-            HomeList.Lease lease = new HomeList.Lease(index, amount.apply(LeaseField.DEPOSIT), amount.apply(LeaseField.RENT),
+            BigDecimal deposit = amount.apply(LeaseField.DEPOSIT);
+            HomeList.Lease lease = new HomeList.Lease(index, deposit,
+                    header.jeonse() && deposit != null ? BigDecimal.ZERO : amount.apply(LeaseField.RENT),
                     amount.apply(LeaseField.MAX_DEPOSIT), amount.apply(LeaseField.MIN_RENT),
                     noDeposit ? amount.apply(LeaseField.NO_DEPOSIT_RENT) : null);
             boolean empty = lease.rentalDeposit() == null && lease.monthlyRent() == null && lease.maxConvertedDeposit() == null

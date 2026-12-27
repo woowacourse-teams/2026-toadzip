@@ -1,15 +1,17 @@
 import { useId, useState } from 'react'
 import { AmountCell } from '../detail/AmountCell'
+import { HomeAmountTable, HomeLeaseDisclosure } from '../detail/HomeAmounts'
 import { AmountDisclosure, HousingAreaLabel, TargetAmounts } from '../detail/HousingAmountTable'
 import tableStyles from '../detail/HousingAmountTable.module.css'
 import { typeNameBesideArea } from '../detail/housingTypeName.ts'
-import type { AnnouncementSupplyTarget, SharedTargetCount } from '../../housing/publicHousing.ts'
-import type { HousingAnnouncementSupplyComplexGroup } from './announcementDetailPresentation.ts'
+import type { AnnouncementHome, AnnouncementSupplyTarget, SharedTargetCount } from '../../housing/publicHousing.ts'
+import type { HousingAnnouncementSupplyComplexGroup, HousingAnnouncementSupplyUnit } from './announcementDetailPresentation.ts'
 import { formatHousingArea as formatArea } from '../../housing/housingArea'
 import { withJosa } from '../../user/conditions/conditionFormat'
 import { MISSING_DATA_LABEL } from '../../housing/missingData'
 import { districtOfAddress, shortRegionName } from '../../housing/regionLabel'
 import { hasMonthlyRent } from '../../housing/rentalTypeLabel'
+import { recruitmentUnitNote } from '../../housing/recruitedHome'
 import { Button } from '../../design-system/components/Button'
 import { Icon } from '../../design-system/components/Icon'
 import type { HousingAnnouncementDetailSupplyRow } from './HousingAnnouncementDetailPanel.tsx'
@@ -50,7 +52,7 @@ interface AnnouncementComplexHousingProps {
   readonly onOpenComplex?: (complexId: string) => void
 }
 
-/** 단지마다 주택형 금액을 바로 보이고, 신청 대상을 고르면 모든 단지의 금액을 그 대상 기준으로 바꾼다. */
+/** 단지마다 주택형 금액을(매입임대는 건물마다 집별 금액을) 바로 보이고, 신청 대상을 고르면 모든 단지의 금액을 그 대상 기준으로 바꾼다. */
 export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOnly = false, supplyConfirmed = true, linkedComplexCount,
   target, onTargetChange, district: districtChoice, onDistrictChange, showsAll, onShowAll, ranked = false, guide, guideFailed = false, onOpenDocument, onComplexHover, onOpenComplex }: AnnouncementComplexHousingProps) {
   // 단지 대부분의 신청 대상을 읽지 못했으면, 읽은 몇 곳의 대상이 공고 전체의 대상처럼 보이지 않게 고르기를 두지 않는다.
@@ -68,11 +70,13 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
   // 고른 대상을 모집하는지 공고에서 읽지 못한 단지만, 모집하는 단지가 묻히지 않게 뒤로 보내 접어 둔다.
   const uncertainCount = picked.filter(({ uncertain }) => uncertain).length
   const [uncertainOpenFor, setUncertainOpenFor] = useState<string | null>(null)
+  const recruitsHomes = groups.some(isHomeGroup)
+  const place = recruitsHomes ? '건물' : '단지'
   // 접어 둔 단지는 지역별 수에도 넣지 않아, 고른 대상과 숫자가 맞게 한다.
   const hidesUncertain = uncertainCount > 0 && uncertainCount < picked.length && uncertainOpenFor !== chosen
   const countedGroups = (hidesUncertain ? picked.filter(({ uncertain }) => !uncertain) : picked).map(({ group }) => group)
   // 대상을 바꿔도 고른 지역이 말없이 풀리지 않게, 지역은 공고의 모든 단지로 정하고 수만 지금 보이는 단지로 센다.
-  const districts = longListDistricts(groups).map(({ name }) => ({ name, count: countedGroups.filter((group) => districtName(group) === name).length }))
+  const districts = listSections(groups).map((section) => ({ ...section, count: countedGroups.filter((group) => districtName(group) === section.name).length }))
   const district = districts.some(({ name }) => name === districtChoice) ? districtChoice : null
   const nearby = picked.filter(({ group }) => district === null || districtName(group) === district)
   const certain = nearby.filter(({ uncertain }) => !uncertain)
@@ -101,10 +105,13 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
     : eligibilityName !== null || commonCondition !== null || targetNames.length <= 1 ? targetEligibility(groups, eligibilityName) : null
   const lowestOnly = cards.some(({ rows }) => rows.some(({ targets }) => variesByTarget(targets)))
   const countsWaitlist = showsCount && cards.some(({ rows }) => rows.some(({ row }) => waitlistOnly || recruitsOnlyWaitlist([row])))
+  const waitsForHome = groups.some(({ unit }) => unit?.waitlistOnly)
   const mixesTargets = cards.some(({ rows }) => rows.some(({ row, targets }) => row.sharedRecruitment || recruitmentCount(row, targets)?.shared))
   const lowestNote = !lowestOnly ? null
     : targetNames.length > 1 && chosen === null ? '가장 낮은 금액이에요. 대상을 고르면 금액이 바뀌어요.' : '신청 대상별 금액 중 가장 낮은 금액이에요.'
-  const notes = [countsWaitlist && '예비는 빈집이 나면 순번대로 입주해요.', !showsCount && '모집 수는 공고문에서 확인해 주세요.', mixesTargets && "'공통'은 다른 신청 대상이나 주택형과 합쳐서 뽑는 수예요.", targetNames.length <= 1 && lowestNote].filter(Boolean).join(' ')
+  const units = districts.flatMap(({ unit }) => unit ? [unit.name] : [])
+  const unitNote = units.length > 1 ? "집 하나가 아니라 '신청할 곳' 하나를 골라 신청해요." : recruitmentUnitNote(units)
+  const notes = [countsWaitlist && '예비는 빈집이 나면 순번대로 입주해요.', !showsCount && !recruitsHomes && '모집 수는 공고문에서 확인해 주세요.', waitsForHome && '예비입주자는 빈집이 나면 순번대로 입주해요.', mixesTargets && "'공통'은 다른 신청 대상이나 주택형과 합쳐서 뽑는 수예요.", targetNames.length <= 1 && lowestNote].filter(Boolean).join(' ')
   function chooseDistrict(name: string | null) {
     onDistrictChange(name, name === null ? null : countedGroups.flatMap((group) => districtName(group) === name && group.complexId !== null ? [group.complexId] : []))
   }
@@ -118,10 +125,10 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
   // 단지가 많으면 몇 곳만 먼저 보여, 아래의 내 조건 비교와 신청 방법까지 멀지 않게 한다.
   const ordered = byDistrict(certain, districts).flatMap((group) => group.cards)
   const previews = districts.length > 0 && district === null && !showsAll && ordered.length > PREVIEW_COUNT
-  const complexCards = (shown: typeof picked, total = shown) => byDistrict(shown, districts).map(({ name, cards: inDistrict }) => (
+  const complexCards = (shown: typeof picked, total = shown) => byDistrict(shown, districts).map(({ name, unit, cards: inDistrict }) => (
     <div key={name ?? 'all'}>
-      {name !== null && <h4 className={styles.district}>{name} <small>{total.filter(({ group }) => districtName(group) === name).length}곳</small></h4>}
-      <ul className={styles.cards} aria-label={name === null ? '모집 단지' : `${name} 모집 단지`}>
+      {name !== null && <h4 className={styles.district}>{name} <small>{unit ? unitSummary(unit) : `${total.filter(({ group }) => districtName(group) === name).length}곳`}</small></h4>}
+      <ul className={styles.cards} aria-label={name === null ? `모집 ${place}` : `${name} 모집 ${place}`}>
         {inDistrict.map(({ group, rows, uncertain: unread }) => (
           <ComplexCard key={group.key} group={group} rows={rows} uncertain={unread} chosen={chosen} waitlistOnly={waitlistOnly}
             count={spansComplexes(group) ? null : complexRecruitmentCount(rows, group.rows)}
@@ -132,7 +139,8 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
   ))
   return (
     <section className={tableStyles.section}>
-        <h3>단지·주택형</h3>
+        <h3>{recruitsHomes ? '모집하는 집' : '단지·주택형'}</h3>
+        {unitNote && <p className={tableStyles.note}>{unitNote}</p>}
         <div className={styles.targets}>
           {targetNames.length > 1 && <TargetChips names={targetNames} chosen={chosen} onChoose={onTargetChange} />}
           {eligibility !== null
@@ -141,24 +149,24 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
               rentalTypeLabel={rentalTypeLabel} ranked={ranked} onOpenDocument={onOpenDocument} />
             : <CodeNames groups={groups} names={targetNames.filter(isCodeName)} />}
           {targetNames.length > 1 && <p className={styles.picked} aria-live="polite">{[chosen !== null && picked.length > 1 && (uncertainCount > 0
-            ? `단지 ${recruitingCount}곳에서 모집해요. ${uncertainCount}곳은 공고문에서 확인해 주세요.`
-            : `단지 ${picked.length}곳 중 ${recruitingCount}곳에서 모집해요.`), lowestNote].filter(Boolean).join(' ')}
+            ? `${place} ${recruitingCount}곳에서 모집해요. ${uncertainCount}곳은 공고문에서 확인해 주세요.`
+            : `${place} ${picked.length}곳 중 ${recruitingCount}곳에서 모집해요.`), lowestNote].filter(Boolean).join(' ')}
             {chosen !== null && <span className={tableStyles.visuallyHidden}>{`${chosen} 기준으로 바꿨어요.`}</span>}</p>}
         </div>
-        {districts.length > 0 && <label className={styles.districtPicker}>
-          <span>지역</span>
+        {districts.length > 1 && <label className={styles.districtPicker}>
+          <span>{districts.some(({ unit }) => unit) ? '신청할 곳' : '지역'}</span>
           <select value={district ?? ''} onChange={(event) => chooseDistrict(event.currentTarget.value || null)}>
-            <option value="">전체 {countedGroups.length}곳</option>
-            {districts.filter(({ name, count }) => count > 0 || name === district).map(({ name, count }) => <option key={name} value={name}>{name} {count}곳</option>)}
+            <option value="">전체{districts.some(({ unit }) => unit) ? ` ${districts.length}곳` : ` ${countedGroups.length}곳`}</option>
+            {districts.filter(({ name, count }) => count > 0 || name === district).map(({ name, count, unit }) => <option key={name} value={name}>{name}{unit ? ` · 집 ${unit.homeCount}채` : ` ${count}곳`}</option>)}
           </select>
           <Icon name="down" size={18} />
         </label>}
         {complexCards(previews ? ordered.slice(0, PREVIEW_COUNT) : certain, certain)}
-        {previews && <Button size="lg" variant="secondary" className={styles.showAll} onClick={onShowAll}>단지 {ordered.length.toLocaleString('ko-KR')}곳 모두 보기</Button>}
-        {nearby.length > 0 && cards.length === 0 && <p className={tableStyles.note}>{district}에는 {chosen} 대상 모집이 확인된 단지가 없어요</p>}
+        {previews && <Button size="lg" variant="secondary" className={styles.showAll} onClick={onShowAll}>{place} {ordered.length.toLocaleString('ko-KR')}곳 모두 보기</Button>}
+        {nearby.length > 0 && cards.length === 0 && <p className={tableStyles.note}>{district}에는 {chosen} 대상 모집이 확인된 {place}{recruitsHomes ? '이' : '가'} 없어요</p>}
         {uncertain.length > 0 && uncertainCount < picked.length && <button type="button" className={tableStyles.more} aria-expanded={showsUncertain}
           onClick={() => setUncertainOpenFor(showsUncertain ? null : chosen)}>
-          {showsUncertain ? '대상을 확인해야 하는 단지 접기' : `대상을 확인해야 하는 단지 ${uncertain.length}곳 보기`}<Icon name="down" size={16} />
+          {showsUncertain ? `대상을 확인해야 하는 ${place} 접기` : `대상을 확인해야 하는 ${place} ${uncertain.length}곳 보기`}<Icon name="down" size={16} />
         </button>}
         {showsUncertain && complexCards(uncertain)}
         {notes && <p className={tableStyles.note}>{notes}</p>}
@@ -172,24 +180,40 @@ const LONG_LIST = 10
 const PREVIEW_COUNT = 5
 const UNKNOWN_DISTRICT = '지역 확인 필요'
 
+/** 목록을 나누는 이름. 건물 여러 곳을 묶어 신청받는 공고는 그 묶음, 아니면 시·군·구다. */
 function districtName(group: HousingAnnouncementSupplyComplexGroup) {
-  return districtOfAddress(group.address) ?? UNKNOWN_DISTRICT
+  return group.unit?.name ?? districtOfAddress(group.address) ?? UNKNOWN_DISTRICT
 }
 
-/** 단지가 많은 공고의 시·군·구와 단지 수. 가나다순이고, 묶을 필요가 없으면 비어 있다. */
-function longListDistricts(groups: readonly HousingAnnouncementSupplyComplexGroup[]) {
+interface ListSection {
+  readonly name: string
+  readonly unit?: HousingAnnouncementSupplyUnit
+}
+
+/** 신청 단위가 있으면 공고 순서대로 그 단위, 없으면 단지가 많은 공고의 시·군·구를 가나다순으로. 묶을 필요가 없으면 비어 있다. */
+function listSections(groups: readonly HousingAnnouncementSupplyComplexGroup[]): readonly ListSection[] {
+  const units = new Map(groups.flatMap(({ unit }) => unit ? [[unit.name, unit] as const] : []))
+  if (units.size > 0) return [...units.values()].map((unit) => ({ name: unit.name, unit }))
   if (groups.length <= LONG_LIST) return []
   const counts = new Map<string, number>()
   for (const group of groups) counts.set(districtName(group), (counts.get(districtName(group)) ?? 0) + 1)
   if (counts.size < 2) return []
-  return [...counts].map(([name, count]) => ({ name, count })).sort((left, right) =>
+  return [...counts.keys()].map((name) => ({ name })).sort((left, right) =>
     Number(left.name === UNKNOWN_DISTRICT) - Number(right.name === UNKNOWN_DISTRICT) || left.name.localeCompare(right.name, 'ko'))
 }
 
 /** 묶지 않는 공고는 원래 순서 그대로 한 묶음이다. */
-function byDistrict<Card extends { readonly group: HousingAnnouncementSupplyComplexGroup }>(cards: readonly Card[], districts: readonly { readonly name: string }[]) {
-  if (districts.length === 0) return [{ name: null, cards }]
-  return districts.map(({ name }) => ({ name, cards: cards.filter(({ group }) => districtName(group) === name) })).filter((district) => district.cards.length > 0)
+function byDistrict<Card extends { readonly group: HousingAnnouncementSupplyComplexGroup }>(cards: readonly Card[], districts: readonly ListSection[]) {
+  if (districts.length === 0) return [{ name: null, unit: undefined, cards }]
+  return districts.map(({ name, unit }) => ({ name, unit, cards: cards.filter(({ group }) => districtName(group) === name) })).filter((district) => district.cards.length > 0)
+}
+
+function unitSummary({ homeCount, recruitmentCount: count, waitlistOnly }: HousingAnnouncementSupplyUnit) {
+  return [`집 ${homeCount.toLocaleString('ko-KR')}채`, count === null ? '모집 수는 공고문에서 확인' : supplyCountLabel(count, waitlistOnly)].join(' · ')
+}
+
+function isHomeGroup(group: HousingAnnouncementSupplyComplexGroup) {
+  return group.rows.some(({ home }) => home !== undefined)
 }
 
 function TargetChips({ names, chosen, onChoose }: {
@@ -226,13 +250,18 @@ function ComplexCard({ group, rows, uncertain, count, chosen, waitlistOnly, show
   readonly onOpenComplex?: (complexId: string) => void
 }) {
   const unavailable = chosen !== null && rows.length === 0 && !uncertain
-  const canExplain = !unavailable && group.rows.some((row) => visibleTargets(row).length > 0 || row.housingType !== null)
+  const homes = group.rows.flatMap(({ home }) => home ?? [])
+  const canExplain = homes.length === 0 && !unavailable && group.rows.some((row) => visibleTargets(row).length > 0 || row.housingType !== null)
   const moreLabel = group.rows.some((row) => visibleTargets(row).length > 1) ? '대상별 금액과 모집 수' : '주택형 정보'
   const waitlistRows = waitlistOnly ? rows.length : rows.filter(({ row }) => recruitsOnlyWaitlist([row])).length
   const countLabel = count?.shared ? (waitlistRows === rows.length ? '공통 예비' : '공통 모집') : waitlistRows === 0 ? '모집 세대' : waitlistRows === rows.length ? '예비입주자' : '예비 포함'
+  const facts = [group.totalHouseholdCount && `총 ${group.totalHouseholdCount.toLocaleString('ko-KR')}세대`, elevatorLabel(homes)].filter(Boolean)
   const heading = <>
-    <span className={styles.countTile} data-unknown={count === null || undefined}>
-      {count === null ? <Icon name="building" size={26} /> : <>
+    <span className={styles.countTile} data-unknown={(homes.length === 0 && count === null) || undefined}>
+      {homes.length > 0 ? <>
+        <b>{homes.length.toLocaleString('ko-KR')}</b>
+        <small>모집하는 집</small>
+      </> : count === null ? <Icon name="building" size={26} /> : <>
         <b>{count.count.toLocaleString('ko-KR')}</b>
         <small>{countLabel}</small>
       </>}
@@ -240,7 +269,7 @@ function ComplexCard({ group, rows, uncertain, count, chosen, waitlistOnly, show
     <span className={styles.complexText}>
       <strong>{group.name}</strong>
       {group.address && <span><Icon name="pin" size={16} />{shortRegionName(group.address)}</span>}
-      {group.totalHouseholdCount && <span><Icon name="building" size={16} />총 {group.totalHouseholdCount.toLocaleString('ko-KR')}세대</span>}
+      {facts.length > 0 && <span><Icon name="building" size={16} />{facts.join(' · ')}</span>}
     </span>
   </>
 
@@ -249,13 +278,16 @@ function ComplexCard({ group, rows, uncertain, count, chosen, waitlistOnly, show
     onPointerLeave={(event) => { if (event.pointerType === 'mouse') onHover?.(null) }}>
     {group.complexId !== null && onOpenComplex
       ? <button type="button" className={styles.complexName} data-detail-return-focus={`complex:${group.complexId}`}
-        aria-label={`${group.name} 단지 상세 보기`} onClick={() => onOpenComplex(group.complexId!)}>
+        aria-label={`${group.name} ${homes.length > 0 ? '건물' : '단지'} 상세 보기`} onClick={() => onOpenComplex(group.complexId!)}>
         {heading}<Icon name="right" size={20} className={styles.arrow} />
       </button>
       : <div className={styles.complexName}>{heading}</div>}
     {unavailable && <p className={styles.unavailable}>{chosen} 대상은 모집하지 않아요</p>}
     {uncertain && <p className={styles.unavailable}>{chosen} 대상을 모집하는지는 공고문에서 확인해 주세요</p>}
-    {rows.length > 0 && <table className={tableStyles.table}>
+    {homes.length > 0 && rows.length > 0 && <HomeAmountTable caption={`${group.name} 집별 금액${chosen ? ` (${chosen})` : ''}`}
+      homes={rows.flatMap(({ row, targets }) => row.home ? [{ key: row.supplyRowId, home: row.home, amounts: targets }] : [])} />}
+    {homes.length > 0 && <HomeLeaseDisclosure buildingName={group.name} homes={homes} chosen={chosen} />}
+    {homes.length === 0 && rows.length > 0 && <table className={tableStyles.table}>
       <caption className={tableStyles.visuallyHidden}>{group.name} 주택형별 금액{chosen ? ` (${chosen})` : ''}</caption>
       <thead>
         <tr>
@@ -280,6 +312,12 @@ function ComplexCard({ group, rows, uncertain, count, chosen, waitlistOnly, show
       {group.rows.map((row) => <HousingTypeDetail key={row.supplyRowId} complexName={group.name} row={row} chosen={chosen} waitlistOnly={waitlistOnly} showsRent={showsRent} />)}
     </AmountDisclosure>}
   </li>
+}
+
+/** 건물의 모든 집이 같을 때만 건물의 값으로 적는다. */
+function elevatorLabel(homes: readonly AnnouncementHome[]) {
+  const [installed, ...others] = new Set(homes.map(({ elevatorInstalled }) => elevatorInstalled))
+  return installed == null || others.length > 0 ? null : `엘리베이터 ${installed ? '있음' : '없음'}`
 }
 
 function CountCell({ row, targets, waitlistOnly }: { row: HousingAnnouncementDetailSupplyRow, targets: readonly AnnouncementSupplyTarget[], waitlistOnly: boolean }) {

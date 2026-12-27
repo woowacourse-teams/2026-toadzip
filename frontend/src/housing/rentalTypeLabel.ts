@@ -7,6 +7,7 @@ const RENTAL_TYPE_LABELS: Readonly<Record<string, string>> = {
   PERMANENT_RENTAL: '영구임대',
   PUBLIC_RENTAL: '분양전환 공공임대',
   PUBLIC_RENTAL_50Y: '50년 공공임대',
+  PURCHASED_RENTAL: '매입임대',
   REDEVELOPMENT_RENTAL: '재개발임대',
 }
 
@@ -18,6 +19,7 @@ const RENTAL_TYPE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   장기전세: '월세 없이 전세 보증금만 내고 사는 집이에요. 살 수 있는 기간은 공고마다 달라요.',
   '분양전환 공공임대': '5년이나 10년을 빌려 산 뒤 그 집을 분양받을 수 있어요.',
   '50년 공공임대': '50년 동안 빌려주는 집이에요. 분양받을 수는 없어요.',
+  매입임대: '공사가 동네의 다세대주택이나 오피스텔 등을 사서 시세보다 싸게 빌려주는 집이에요.',
   재개발임대: '재개발한 지역에 지은 임대주택이에요.',
 }
 

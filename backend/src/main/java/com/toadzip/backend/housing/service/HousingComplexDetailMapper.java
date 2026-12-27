@@ -13,9 +13,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.housing.dto.response.CurrentAnnouncementHomesResponse;
 import com.toadzip.backend.housing.dto.response.CurrentAnnouncementResponse;
 import com.toadzip.backend.housing.dto.response.CurrentSupplyConditionResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexAddressResponse;
@@ -49,6 +51,7 @@ class HousingComplexDetailMapper {
             List<CurrentSupplyConditionRow> supplyConditions,
             List<CurrentAnnouncementRow> announcements,
             List<CurrentAnnouncementTargetRow> announcementTargets,
+            List<CurrentAnnouncementHomesResponse> homes,
             Set<Long> unconfirmedAnnouncementIds,
             LocalDate today
     ) {
@@ -57,7 +60,7 @@ class HousingComplexDetailMapper {
         );
         Map<Long, List<String>> targetsByAnnouncement = groupAnnouncementTargets(announcementTargets);
         List<HousingTypeDetailResponse> types = toHousingTypes(housingTypes, conditionsByHousingType);
-        List<CurrentAmount> amounts = currentAmounts(types, isJeonse(complex));
+        List<CurrentAmount> amounts = currentAmounts(types, homes, isJeonse(complex));
         AmountRange deposit = amountRange(amounts, CurrentAmount::deposit);
         AmountRange monthlyRent = amountRange(amounts, CurrentAmount::monthlyRent);
         return new HousingComplexDetailResponse(
@@ -81,7 +84,8 @@ class HousingComplexDetailMapper {
                 toImages(complex.imageUrl()),
                 null,
                 types,
-                toAnnouncements(announcements, targetsByAnnouncement, unconfirmedAnnouncementIds, today)
+                toAnnouncements(announcements, targetsByAnnouncement, unconfirmedAnnouncementIds, today),
+                homes
         );
     }
 
@@ -137,15 +141,18 @@ class HousingComplexDetailMapper {
     }
 
     /**
-     * 단지의 지금 금액. 현재 공급조건이 하나라도 있는 단지는 그 조건들의 금액만, 없는 단지는 주택형의 기본 임대조건이다. 목록·지도의 금액
-     * 범위와 금액 필터({@code HousingTypePriceSql})와 같은 기준이다.
+     * 단지의 지금 금액. 현재 공급조건이나 지금 모집하는 집이 하나라도 있는 단지는 그 조건과 집의 금액만, 없는 단지는 주택형의 기본 임대조건이다.
+     * 목록·지도의 금액 범위와 금액 필터({@code HousingTypePriceSql})와 같은 기준이다.
      */
-    private List<CurrentAmount> currentAmounts(List<HousingTypeDetailResponse> types, boolean jeonse) {
-        List<CurrentAmount> supplied = types.stream()
+    private List<CurrentAmount> currentAmounts(List<HousingTypeDetailResponse> types,
+            List<CurrentAnnouncementHomesResponse> homes, boolean jeonse) {
+        Stream<CurrentAmount> homeAmounts = homes.stream().flatMap(current -> current.homes().stream())
+                .flatMap(home -> home.leases().stream())
+                .map(lease -> new CurrentAmount(lease.deposit(), lease.monthlyRent()));
+        List<CurrentAmount> supplied = Stream.concat(homeAmounts, types.stream()
                 .flatMap(type -> type.currentSupplyConditions().stream())
-                .map(condition -> suppliedAmount(condition, jeonse))
-                .toList();
-        if (!supplied.isEmpty()) {
+                .map(condition -> suppliedAmount(condition, jeonse))).toList();
+        if (!supplied.isEmpty() || !homes.isEmpty()) {
             return supplied;
         }
         return types.stream()

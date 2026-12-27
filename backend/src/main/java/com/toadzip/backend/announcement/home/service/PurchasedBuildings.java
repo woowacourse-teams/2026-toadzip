@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -42,8 +43,8 @@ class PurchasedBuildings {
         knownBuildings.findAllAt(places.stream().flatMap(Optional::stream).map(place -> place.road() + " " + place.number())
                 .distinct().toList()).forEach(building -> place(building.roadAddress())
                         .ifPresent(place -> known.computeIfAbsent(place, ignored -> new ArrayList<>()).add(building)));
-        return places.stream().map(place -> match(place.map(this::registeredAt).orElse(List.of()),
-                place.map(known::get).orElse(null))).toList();
+        return IntStream.range(0, places.size()).mapToObj(index -> match(registeredAt(addresses.get(index)),
+                places.get(index).map(known::get).orElse(null))).toList();
     }
 
     /** 한 주소의 필지가 둘 이상이면 어느 필지의 건물인지 알 수 없어 비워 둔다. */
@@ -57,9 +58,9 @@ class PurchasedBuildings {
     }
 
     /** 같은 도로명주소에 이미 등록된 단지. 공급유형이 다른 단지도 함께 돌려주어 관리자가 고르게 한다. */
-    private List<RegisteredBuilding> registeredAt(Place place) {
-        return complexes.findAllActiveByRoad(place.road()).stream()
-                .filter(complex -> place(complex.getAddress().getRoadAddress()).equals(Optional.of(place)))
+    private List<RegisteredBuilding> registeredAt(String address) {
+        return RoadNumberAddress.parse(address).stream().flatMap(road -> complexes.findAllActiveByRoad(road.road()).stream())
+                .filter(complex -> RoadNumberAddress.samePlace(address, complex.getAddress().getRoadAddress()))
                 .map(complex -> new RegisteredBuilding(complex.getId(), complex.getName(),
                         complex.getAddress().getRoadAddress(), complex.getSupplyType().name())).toList();
     }
@@ -103,8 +104,7 @@ class PurchasedBuildings {
                 .orElseThrow(() -> new AdminDataInvalidException("새 건물은 도로명주소가 필요합니다: " + address.roadAddress()));
         complexes.findAllActiveByRoadName(address.provinceCode(), road.road()).stream()
                 .filter(complex -> complex.getSupplyType() == announcement.getSupplyType()
-                        && address.cityCountyDistrictCode().equals(complex.getAddress().getCityCountyDistrictCode())
-                        && RoadNumberAddress.parse(complex.getAddress().getRoadAddress()).equals(Optional.of(road)))
+                        && RoadNumberAddress.samePlace(address.roadAddress(), complex.getAddress().getRoadAddress()))
                 .findFirst().ifPresent(complex -> {
                     throw new AdminDataConflictException("같은 주소에 이미 등록된 건물이 있습니다: " + complex.getName());
                 });

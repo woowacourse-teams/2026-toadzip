@@ -20,6 +20,13 @@ export function isEligibilityUnread(groups: readonly HousingAnnouncementSupplyCo
   return groups.length === 0 || (hasUnreadTargets(groups) && sharedCondition(groups) === null)
 }
 
+/** 주택목록에는 대상 이름만 있고 자격이 없다. 자격을 적은 대상이 없으면 이름이 있어도 내 조건과 비교할 수 없다. */
+export function isComparisonUnavailable(groups: readonly HousingAnnouncementSupplyComplexGroup[]) {
+  const rows = groups.flatMap((group) => group.rows)
+  return isEligibilityUnread(groups)
+    || (rows.some(({ homes }) => homes?.length) && rows.every(({ targets }) => targets.every(({ applicationCondition }) => !applicationCondition?.trim())))
+}
+
 /** 모든 주택형과 대상의 자격이 같으면 그 문장. 하나라도 다르거나 없으면 null */
 export function sharedCondition(groups: readonly HousingAnnouncementSupplyComplexGroup[]) {
   const conditions = new Set(groups.flatMap((group) => group.rows.flatMap((row) => row.targets.map((target) => target.applicationCondition?.trim() || null))))

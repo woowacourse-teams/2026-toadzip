@@ -30,8 +30,9 @@ public record HomeListPreview(long version, HomeList list, List<BuildingMatch> b
 
     /**
      * 주택군 하나의 집 수. agencyHomeCount는 기관이 따로 알려 준 공급호수이고 모르면 null이다. reserveCount는 예비입주자 모집인원이고, 두 집 수가
-     * 같을 때만 채운다. 다르면 목록과 기관 값 가운데 어느 쪽이 지금 모집인지 알 수 없다.
+     * 같을 때만 채운다. 다르면 목록과 기관 값 가운데 어느 쪽이 지금 모집인지 알 수 없다. savedReserveCount는 앞서 이 공고의 같은 주택군에 저장해 둔
+     * 모집인원이고 없으면 null이다. 저장하면 공급표를 새로 쓰므로, 화면이 이 값을 이어 쓰지 않으면 지워진다.
      */
-    public record GroupMatch(int homeCount, Integer agencyHomeCount, Integer reserveCount) {
+    public record GroupMatch(int homeCount, Integer agencyHomeCount, Integer reserveCount, Integer savedReserveCount) {
     }
 }

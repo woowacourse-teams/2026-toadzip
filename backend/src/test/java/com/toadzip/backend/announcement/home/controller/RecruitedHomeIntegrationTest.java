@@ -2,8 +2,10 @@ package com.toadzip.backend.announcement.home.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -75,6 +77,9 @@ class RecruitedHomeIntegrationTest {
     private static final String LIST_URL = "https://apply.lh.or.kr/lhapply/lhFile.do?fileid=1";
     private static final LhAnnouncementQuery QUERY = new LhAnnouncementQuery(PAN_ID, "03", "13", "26", "131");
 
+    /** 단지 목록 응답에서 이름이 '두꺼비빌'인 건물. */
+    private static final String DUKKEOBI = "$.data.items[?(@.name == '두꺼비빌')]";
+
     private long announcementId;
     private long attachmentId;
 
@@ -118,7 +123,12 @@ class RecruitedHomeIntegrationTest {
                 .andExpect(jsonPath("$.data.supplyRows[0].housingType").isEmpty())
                 .andExpect(jsonPath("$.data.supplyRows[0].totalSupplyHouseholdCount").isEmpty())
                 .andExpect(jsonPath("$.data.supplyRows[0].complexes", hasSize(2)))
-                .andExpect(jsonPath("$.data.supplyRows[0].targets[*].target", contains("1순위", "2순위")));
+                .andExpect(jsonPath("$.data.supplyRows[0].targets[*].target", contains("1순위", "2순위")))
+                .andExpect(jsonPath("$.data.supplyRows[0].homes[*].unitNumber", contains("201", "302", "101")))
+                .andExpect(jsonPath("$.data.supplyRows[0].homes[0].exclusiveArea").value(19.8))
+                .andExpect(jsonPath("$.data.supplyRows[0].homes[0].leases[0].target").value("1순위"))
+                .andExpect(jsonPath("$.data.supplyRows[0].homes[0].leases[0].deposit").value(1000000))
+                .andExpect(jsonPath("$.data.supplyRows[0].homes[0].leases[1].monthlyRent").value(180000));
         assertThat(jdbc.queryForList("SELECT supply_type || ':' || name FROM housing_complexes ORDER BY id", String.class))
                 .contains("PURCHASED_RENTAL:두꺼비빌", "PURCHASED_RENTAL:을지로 30");
         assertThat(jdbc.queryForList("""
@@ -187,10 +197,13 @@ class RecruitedHomeIntegrationTest {
 
     @Test
     void 집마다_신청하는_목록은_호마다_모집단위를_만들고_건물마다_한_단지에_잇는다() throws Exception {
-        save(request(XlsxFixture.sheet().row("주소", "호", "전용면적", "임대보증금", "월임대료")
-                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201, 19.8, 2507000, 48530)
-                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 302, 29.8, 3507000, 58530)
-                .row("서울특별시 중구 을지로 30", 101, 39.8, 4507000, 68530).bytes())).andExpect(status().isOk());
+        ObjectNode request = request(XlsxFixture.sheet().row("주소", "동", "호", "전용면적", "임대보증금", "월임대료")
+                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 101, 201, 19.8, 2507000, 48530)
+                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 101, 302, 29.8, 3507000, 58530)
+                .row("서울특별시 중구 을지로 30", null, 101, 39.8, 4507000, 68530).bytes());
+        request.put("publish", true);
+        save(request).andExpect(status().isOk());
+        flushAndClear();
 
         assertThat(jdbc.queryForList("""
                 SELECT complex.source_complex_name || '|' || supply_row.housing_type_name || '|' || building.name || '|'
@@ -201,8 +214,34 @@ class RecruitedHomeIntegrationTest {
                 JOIN housing_complexes building ON building.id = link.housing_complex_id
                 JOIN recruited_home_leases lease ON lease.recruited_home_id = home.id
                 WHERE home.announcement_id = ? ORDER BY home.display_order""", String.class, announcementId))
-                .containsExactly("두꺼비빌|201호|두꺼비빌|2507000", "두꺼비빌|302호|두꺼비빌|3507000",
+                .containsExactly("두꺼비빌|101동 201호|두꺼비빌|2507000", "두꺼비빌|101동 302호|두꺼비빌|3507000",
                         "을지로 30|101호|을지로 30|4507000");
+        // 신청 대상을 나누지 않은 목록이어도 화면이 집의 금액을 이 칸으로 찾는다.
+        JsonNode row = data(mvc.perform(get("/api/v1/announcements/{id}", announcementId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.targets", hasSize(0)))
+                .andExpect(jsonPath("$.data.supplyRows[*].homesGrouped", contains(false, false, false)))
+                .andExpect(jsonPath("$.data.supplyRows[0].homes[0].leases[0].deposit").value(2507000))).at("/supplyRows/0");
+        assertThat(row.at("/targets")).hasSize(1);
+        assertThat(row.at("/targets/0/supplyTargetId")).isEqualTo(row.at("/homes/0/leases/0/supplyTargetId"));
+        applicationPeriod("2020-01-01", "2099-12-31");
+        detail(building("두꺼비빌")).andExpect(jsonPath("$.data.currentHomes[0].homes", hasSize(2)))
+                .andExpect(jsonPath("$.data.currentHomes[0].groups", hasSize(0)));
+    }
+
+    @Test
+    void 공급표에서_집_이름을_고쳐도_집마다_따로_신청하는_공고로_보인다() throws Exception {
+        ObjectNode request = request(XlsxFixture.sheet().row("주소", "호").row("서울특별시 중구 을지로 30", 101).bytes());
+        request.put("publish", true);
+        save(request).andExpect(status().isOk());
+        flushAndClear();
+
+        correct(sheet -> ((ObjectNode) sheet.get("housingTypes").get(0)).put("name", "101호(1형)"))
+                .andExpect(status().isOk());
+        flushAndClear();
+
+        mvc.perform(get("/api/v1/announcements/{id}", announcementId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.supplyRows[0].sourceHousingTypeName").value("101호(1형)"))
+                .andExpect(jsonPath("$.data.supplyRows[0].homesGrouped").value(false));
     }
 
     @Test
@@ -222,18 +261,50 @@ class RecruitedHomeIntegrationTest {
     }
 
     @Test
+    void 주택군_하나라도_예비_모집인원을_비우면_아는_수만_더해_전체로_보이지_않고_다시_읽을_때_저장한_수를_알려_준다() throws Exception {
+        byte[] twoGroups = XlsxFixture.sheet().row("주택군", "주소", "호", "임대보증금")
+                .row("서울 중구", "서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201, 1000000)
+                .row("서울 중구(여성)", "서울특별시 중구 을지로 30", 101, 1200000).bytes();
+        ObjectNode partial = request(twoGroups);
+        partial.putArray("reserveCounts").add(6).addNull();
+        partial.put("publish", true);
+        save(partial).andExpect(status().isOk());
+        flushAndClear();
+        mvc.perform(get("/api/v1/announcements/{id}", announcementId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.supplyRows[*].homesGrouped", contains(true, true)))
+                .andExpect(jsonPath("$.data.supplyHouseholdCount").isEmpty());
+
+        JsonNode again = data(preview(twoGroups));
+        assertThat(again.at("/groups/0/reserveCount").isNull()).as("기관이 알려 준 수는 없다").isTrue();
+        assertThat(again.at("/groups/0/savedReserveCount").asInt()).isEqualTo(6);
+        assertThat(again.at("/groups/1/savedReserveCount").isNull()).isTrue();
+
+        ObjectNode every = request(again);
+        every.putArray("reserveCounts").add(6).add(3);
+        save(every).andExpect(status().isOk());
+        flushAndClear();
+        mvc.perform(get("/api/v1/announcements/{id}", announcementId)).andExpect(jsonPath("$.data.supplyHouseholdCount").value(9));
+    }
+
+    @Test
     void 다시_올린_목록에서_빠진_건물은_공고에서_떨어져_휴지통으로_옮길_수_있다() throws Exception {
-        XlsxFixture both = XlsxFixture.sheet().row("주소", "호").row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201)
-                .row("서울특별시 중구 을지로 30", 101);
+        XlsxFixture both = XlsxFixture.sheet().row(null, null, "1순위", "2순위").row("주소", "호", "임대보증금", "임대보증금")
+                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201, 1000000, 2000000)
+                .row("서울특별시 중구 을지로 30", 101, 1100000, 2100000);
         save(request(both.bytes())).andExpect(status().isOk());
         flushAndClear();
         long dropped = jdbc.queryForObject("SELECT id FROM housing_complexes WHERE name = '을지로 30'", Long.class);
         trashBuilding(dropped).andExpect(status().isConflict());
 
-        save(request(XlsxFixture.sheet().row("주소", "호").row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201).bytes()))
-                .andExpect(status().isOk());
+        save(request(XlsxFixture.sheet().row(null, null, "1순위").row("주소", "호", "임대보증금")
+                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201, 1200000).bytes())).andExpect(status().isOk());
         flushAndClear();
 
+        assertThat(jdbc.queryForList("""
+                SELECT target.label || '|' || lease.rental_deposit FROM recruited_home_leases lease
+                JOIN supply_row_targets cell ON cell.id = lease.supply_row_target_id
+                JOIN announcement_supply_targets target ON target.id = cell.supply_target_id""", String.class))
+                .containsExactly("1순위|1200000");
         assertThat(jdbc.queryForList("SELECT source_complex_name FROM announcement_complexes WHERE announcement_id = ?",
                 String.class, announcementId)).containsExactly("두꺼비빌");
         assertThat(jdbc.queryForList("SELECT before_value::jsonb ->> 'housingComplexId' FROM admin_data_changes WHERE action = 'REMOVE_UNUSED'",
@@ -290,6 +361,82 @@ class RecruitedHomeIntegrationTest {
     }
 
     @Test
+    void 모집_중인_집의_면적과_금액이_건물의_목록과_필터와_상세에_같게_나오고_접수가_끝나면_빠진다() throws Exception {
+        ObjectNode request = request(groupedList());
+        request.put("publish", true);
+        request.putArray("reserveCounts").add(6);
+        save(request).andExpect(status().isOk());
+        flushAndClear();
+        applicationPeriod("2020-01-01", "2099-12-31");
+
+        buildings("", "두꺼비빌", "을지로 30").andExpect(jsonPath(DUKKEOBI + ".exclusiveAreaMin").value(19.8))
+                .andExpect(jsonPath(DUKKEOBI + ".exclusiveAreaMax").value(29.8))
+                .andExpect(jsonPath(DUKKEOBI + ".depositMin").value(1000000))
+                .andExpect(jsonPath(DUKKEOBI + ".depositMax").value(2100000))
+                .andExpect(jsonPath(DUKKEOBI + ".monthlyRentMin").value(150000))
+                .andExpect(jsonPath(DUKKEOBI + ".monthlyRentMax").value(190000));
+        buildings("maxExclusiveArea=20", "두꺼비빌");
+        buildings("maxDeposit=1000000&maxMonthlyRent=150000", "두꺼비빌");
+        // 201호의 1순위 보증금(100만)과 2순위 월 임대료(18만)는 서로 다른 조건이라 함께 맞는 집이 없다.
+        buildings("maxDeposit=1000000&minMonthlyRent=180000");
+
+        long building = building("두꺼비빌");
+        detail(building).andExpect(jsonPath("$.data.depositMin").value(1000000))
+                .andExpect(jsonPath("$.data.monthlyRentMax").value(190000))
+                .andExpect(jsonPath("$.data.currentAnnouncements[0].targets", contains("1순위", "2순위")))
+                .andExpect(jsonPath("$.data.currentHomes", hasSize(1)))
+                .andExpect(jsonPath("$.data.currentHomes[0].announcementId").value(announcementId))
+                .andExpect(jsonPath("$.data.currentHomes[0].groups[*].name", contains("서울 중구")))
+                .andExpect(jsonPath("$.data.currentHomes[0].groups[0].waitlistCount").value(6))
+                .andExpect(jsonPath("$.data.currentHomes[0].homes[*].unitNumber", contains("201", "302")));
+
+        applicationPeriod("2020-01-01", "2020-01-02");
+        buildings("", "두꺼비빌", "을지로 30").andExpect(jsonPath(DUKKEOBI + ".depositMin").value(contains(nullValue())));
+        detail(building).andExpect(jsonPath("$.data.depositMin").isEmpty()).andExpect(jsonPath("$.data.currentHomes").doesNotExist());
+    }
+
+    @Test
+    void 집을_모집하는_동안_건물의_주택형_기본_금액과_면적은_섞지_않고_접수가_끝나면_돌아온다() throws Exception {
+        ObjectNode request = request(groupedList());
+        request.put("publish", true);
+        save(request).andExpect(status().isOk());
+        flushAndClear();
+        long building = building("두꺼비빌");
+        jdbc.update("""
+                INSERT INTO housing_types (housing_complex_id, name, exclusive_area, basic_deposit, basic_monthly_rent,
+                    rental_condition_collected_at, rental_condition_source)
+                VALUES (?, '59', 59.9, 9000000, 990000, CURRENT_TIMESTAMP, 'MYHOME')""", building);
+        applicationPeriod("2020-01-01", "2099-12-31");
+
+        buildings("", "두꺼비빌", "을지로 30").andExpect(jsonPath(DUKKEOBI + ".exclusiveAreaMax").value(29.8))
+                .andExpect(jsonPath(DUKKEOBI + ".depositMax").value(2100000));
+        buildings("minDeposit=9000000");
+        detail(building).andExpect(jsonPath("$.data.depositMax").value(2100000));
+
+        applicationPeriod("2020-01-01", "2020-01-02");
+        buildings("minDeposit=9000000", "두꺼비빌").andExpect(jsonPath(DUKKEOBI + ".exclusiveAreaMax").value(59.9));
+        detail(building).andExpect(jsonPath("$.data.depositMax").value(9000000));
+    }
+
+    @Test
+    void 금액이_정해지지_않은_집은_면적으로만_찾고_관리자가_뺀_모집단위의_집은_목록과_상세에서_함께_빠진다() throws Exception {
+        ObjectNode request = request(XlsxFixture.sheet().row("주소", "호", "전용면적", "임대보증금", "월임대료")
+                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201, 19.8, "임대조건 산정중", null).bytes());
+        request.put("publish", true);
+        save(request).andExpect(status().isOk());
+        flushAndClear();
+        applicationPeriod("2020-01-01", "2099-12-31");
+
+        buildings("maxExclusiveArea=20", "두꺼비빌").andExpect(jsonPath(DUKKEOBI + ".depositMin").value(contains(nullValue())));
+        buildings("maxExclusiveArea=20&maxDeposit=99999999");
+
+        jdbc.update("UPDATE supply_rows SET admin_excluded = true WHERE announcement_id = ?", announcementId);
+        flushAndClear();
+        buildings("maxExclusiveArea=20");
+        detail(building("두꺼비빌")).andExpect(jsonPath("$.data.currentHomes").doesNotExist());
+    }
+
+    @Test
     void 낡은_화면과_같은_주소의_새_건물은_거절한다() throws Exception {
         ObjectNode request = request(groupedList());
         save(request).andExpect(status().isOk());
@@ -299,6 +446,23 @@ class RecruitedHomeIntegrationTest {
         request.put("version", version());
         save(request).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message", containsString("이미 등록된 건물")));
+    }
+
+    @Test
+    void 이미_등록된_건물은_주소에_구를_빼고_적었어도_찾고_새_건물로_저장하지_않는다() throws Exception {
+        byte[] list = XlsxFixture.sheet().row("주소", "호", "임대보증금").row("경기도 화성시 동탄대로 10", 201, 1000000).bytes();
+        ObjectNode request = request(list);
+        save(request).andExpect(status().isOk());
+        flushAndClear();
+        request.put("version", version());
+        ((ObjectNode) request.at("/buildings/0/address")).put("roadAddress", "경기도 화성시 동탄구 동탄대로 10")
+                .put("cityCountyDistrictCode", "41597");
+        save(request).andExpect(status().isConflict()).andExpect(jsonPath("$.message", containsString("이미 등록된 건물")));
+
+        JsonNode found = data(preview(XlsxFixture.sheet().row("주소", "호", "임대보증금")
+                .row("경기도 화성시 동탄구 동탄대로 10", 201, 1000000).row("경기도 수원시 동탄대로 10", 201, 1000000).bytes()));
+        assertThat(found.at("/buildings/0/registered")).hasSize(1);
+        assertThat(found.at("/buildings/1/registered")).as("도로명이 같아도 다른 시의 건물이다").isEmpty();
     }
 
     private static byte[] groupedList() {
@@ -312,9 +476,13 @@ class RecruitedHomeIntegrationTest {
 
     /** 관리자가 올린 파일을 읽어 저장 요청을 만든다. */
     private ObjectNode request(byte[] file) throws Exception {
-        return request(data(mvc.perform(multipart("/api/admin/announcements/{id}/homes/preview", announcementId)
+        return request(data(preview(file)));
+    }
+
+    private ResultActions preview(byte[] file) throws Exception {
+        return mvc.perform(multipart("/api/admin/announcements/{id}/homes/preview", announcementId)
                 .file(new MockMultipartFile("file", "목록.xlsx", null, file)).with(user("admin").roles("ADMIN")).with(csrf()))
-                .andExpect(status().isOk())));
+                .andExpect(status().isOk());
     }
 
     /** 미리보기 결과로 저장 요청을 만든다. 등록된 건물이 있으면 그 단지를, 없으면 새 건물을 고른다. */
@@ -428,6 +596,29 @@ class RecruitedHomeIntegrationTest {
                 .with(user("admin").roles("ADMIN")).with(csrf()));
         flushAndClear();
         return response;
+    }
+
+    private void applicationPeriod(String start, String end) {
+        jdbc.update("UPDATE announcements SET application_start_date = ?::date, application_end_date = ?::date WHERE id = ?",
+                start, end, announcementId);
+        flushAndClear();
+    }
+
+    /** 매입임대 건물을 조건으로 찾아 목록과 지도가 같은 건물을 내는지 보고 목록 응답을 돌려준다. */
+    private ResultActions buildings(String filters, String... names) throws Exception {
+        String query = "?southWestLat=37.56&southWestLng=126.97&northEastLat=37.57&northEastLng=126.98&rentalTypes=PURCHASED_RENTAL&" + filters;
+        mvc.perform(get("/api/v2/complexes/map" + query + "&zoom=18")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nodes[*].name", containsInAnyOrder(names)));
+        return mvc.perform(get("/api/v1/complexes" + query)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[*].name", containsInAnyOrder(names)));
+    }
+
+    private ResultActions detail(long housingComplexId) throws Exception {
+        return mvc.perform(get("/api/v1/complexes/{id}", housingComplexId)).andExpect(status().isOk());
+    }
+
+    private long building(String name) {
+        return jdbc.queryForObject("SELECT id FROM housing_complexes WHERE name = ?", Long.class, name);
     }
 
     private List<Long> rowIds() {

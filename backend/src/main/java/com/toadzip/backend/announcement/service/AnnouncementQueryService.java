@@ -13,6 +13,7 @@ import com.toadzip.backend.announcement.dto.response.AnnouncementListItemRespons
 import com.toadzip.backend.announcement.dto.response.AnnouncementListResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
 import com.toadzip.backend.announcement.exception.InvalidAnnouncementRequestException;
+import com.toadzip.backend.announcement.home.service.RecruitedHomes;
 import com.toadzip.backend.announcement.query.domain.AnnouncementListPhase;
 import com.toadzip.backend.announcement.query.domain.AnnouncementSort;
 import com.toadzip.backend.announcement.repository.AnnouncementDeadlineRow;
@@ -59,6 +60,7 @@ public class AnnouncementQueryService {
     private final AnnouncementHousingComplexRepository links;
     private final UnlinkedComplexRegions unlinkedRegions;
     private final AnnouncementSupplies supplies;
+    private final RecruitedHomes homes;
     private final AnnouncementResponseMapper announcementResponseMapper;
     private final AnnouncementCursorCodec announcementCursorCodec;
     private final Clock clock;
@@ -74,6 +76,7 @@ public class AnnouncementQueryService {
             AnnouncementHousingComplexRepository links,
             UnlinkedComplexRegions unlinkedRegions,
             AnnouncementSupplies supplies,
+            RecruitedHomes homes,
             AnnouncementResponseMapper announcementResponseMapper,
             AnnouncementCursorCodec announcementCursorCodec,
             Clock clock,
@@ -88,6 +91,7 @@ public class AnnouncementQueryService {
         this.links = links;
         this.unlinkedRegions = unlinkedRegions;
         this.supplies = supplies;
+        this.homes = homes;
         this.announcementResponseMapper = announcementResponseMapper;
         this.announcementCursorCodec = announcementCursorCodec;
         this.clock = clock;
@@ -184,6 +188,7 @@ public class AnnouncementQueryService {
                 schedules,
                 attachments,
                 supplies.read(announcement),
+                homes.ofAnnouncement(announcementId),
                 linkedComplexes(announcementIds).getOrDefault(announcement.getId(), List.of()),
                 unlinkedRegions.findAll(announcementIds).getOrDefault(announcement.getId(), List.of()),
                 applicationScheduleRepository.findAllByAnnouncementIdIn(announcementIds),

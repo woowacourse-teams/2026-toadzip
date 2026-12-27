@@ -1983,6 +1983,7 @@ export function PublicHousingExplorer({
     mobile={mobile}
     streetView={streetViewSupported && !mobile ? streetView : undefined}
     state={detailView.complexDetail}
+    chosenTarget={announcementPosition}
     onClose={closeDetail}
     backTarget={shownBackTarget}
     onBack={returnToDetail}
@@ -1992,7 +1993,8 @@ export function PublicHousingExplorer({
       // 단지가 많은 공고에서도 보던 단지를 다시 찾지 않게, 그 단지의 시·군·구를 고른 채로 연다.
       const address = complexDetail.detail?.address
       const district = districtOfAddress(address?.roadAddress ?? address?.regionName ?? null)
-      setAnnouncementPosition((current) => current?.announcementId === id ? current : { announcementId: id, target: null, district, scrollTop: 0 })
+      setAnnouncementPosition((current) => current?.announcementId === id ? current : { announcementId: id, target: null, district, scrollTop: 0,
+        ...(complexDetail.complexId ? { fromComplexId: complexDetail.complexId } : {}) })
       openAnnouncementDetail(id, 'detail')
     }}
     onRetry={() => { captureProductEvent('exploration_retry_clicked', { surface: 'detail' }); setDetailRetryRevision((current) => current + 1) }}
@@ -2326,8 +2328,9 @@ function DetailBackButton({ backTarget, onBack }: DetailBackProps) {
   )
 }
 
-function ComplexDetailLayer({ returnToMyPage, state, onClose, onOpenAnnouncement, onRetry, backTarget, onBack, streetView, mobile, onBackToSummary }: {
+function ComplexDetailLayer({ returnToMyPage, state, chosenTarget, onClose, onOpenAnnouncement, onRetry, backTarget, onBack, streetView, mobile, onBackToSummary }: {
   state: ComplexDetailState
+  chosenTarget: AnnouncementReadingPosition | null
   returnToMyPage: boolean
   mobile: boolean
   streetView?: StreetViewController
@@ -2355,6 +2358,7 @@ function ComplexDetailLayer({ returnToMyPage, state, onClose, onOpenAnnouncement
             onEscape={streetView?.active ? () => streetView.close('USER_CLOSED', true, 'escape') : undefined}
             backButton={backButton}
             detail={toHousingComplexDetailData(state.detail)}
+            chosenTarget={chosenTarget}
             onClose={onClose} onOpenAnnouncement={onOpenAnnouncement} />
         : <HousingDetailStatePanel returnToMyPage={returnToMyPage} kind="complex" id={state.complexId} backButton={backButton}
             status={state.status} errorMessage={state.errorMessage}

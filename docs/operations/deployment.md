@@ -258,6 +258,45 @@ WHERE link.announcement_complex_id = complex.id AND complex.housing_complex_id I
 COMMIT;
 ```
 
+### 매입임대를 저장한 뒤 이전 버전으로 되돌리기
+
+`V20261227_02` 이전의 백엔드는 공급유형 `PURCHASED_RENTAL`을 모른다. 매입임대 공고나 건물이 하나라도 있으면 그 행이 든 공고 목록, 단지 목록과
+지도가 통째로 실패하고, 롤백 도구도 공고 조회에 실패해 전환하지 않는다.
+이전 버전에서는 매입임대가 '기타'로 보이고 집별 면적과 금액은 보이지 않는다. 저장한 집은 지우지 않는다.
+
+1. 운영 홈의 `자동 수집·추출`을 끄고, 새 버전을 다시 배포해 공급유형을 되돌릴 때까지 켜지 않는다. 이전 버전은 매입임대 공고문도 AI로 추출하고, 자동 공개가 켜져 있으면 판정을
+   통과하면 건설임대 공급표로 공개한다. 그동안 다른 공고의 자동 수집·추출도 멈춘다.
+2. 관리자 저장을 멈추고, 되돌리기 직전에 아래를 한 번 실행한다. 도로명주소와 이름이 같은 '기타' 단지가 있으면 중복 제약으로 전체가 취소되니, 오류에 나온
+   단지를 먼저 확인한다.
+
+```sql
+BEGIN;
+CREATE TABLE IF NOT EXISTS purchased_rental_rollback (source TEXT NOT NULL, id BIGINT NOT NULL, PRIMARY KEY (source, id));
+INSERT INTO purchased_rental_rollback
+SELECT 'announcements', id FROM announcements WHERE supply_type IN ('PURCHASED_RENTAL', '매입임대')
+UNION ALL
+SELECT 'housing_complexes', id FROM housing_complexes WHERE supply_type IN ('PURCHASED_RENTAL', '매입임대')
+ON CONFLICT DO NOTHING;
+UPDATE announcements SET supply_type = 'ETC'
+WHERE id IN (SELECT id FROM purchased_rental_rollback WHERE source = 'announcements');
+UPDATE housing_complexes SET supply_type = 'ETC'
+WHERE id IN (SELECT id FROM purchased_rental_rollback WHERE source = 'housing_complexes');
+COMMIT;
+```
+
+새 버전을 다시 배포해 이전 백엔드가 멈춘 뒤에는 공급유형을 되돌리고, 위의 [공고 단지 연결 표 다시 맞추기](#공고-단지-연결-표-다시-맞추기)도 실행한다.
+그다음 `자동 수집·추출`을 다시 켠다.
+
+```sql
+BEGIN;
+UPDATE announcements SET supply_type = 'PURCHASED_RENTAL'
+WHERE supply_type = 'ETC' AND id IN (SELECT id FROM purchased_rental_rollback WHERE source = 'announcements');
+UPDATE housing_complexes SET supply_type = 'PURCHASED_RENTAL'
+WHERE supply_type = 'ETC' AND id IN (SELECT id FROM purchased_rental_rollback WHERE source = 'housing_complexes');
+DROP TABLE purchased_rental_rollback;
+COMMIT;
+```
+
 ## 배포 실패 시
 
 Actions의 실패 단계와 서버의 실제 브랜치·커밋·컨테이너 상태·로그를 확인한다.

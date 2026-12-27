@@ -117,6 +117,7 @@ public class HousingComplexQueryService {
                 supplies.conditions(),
                 announcements,
                 supplies.targets(),
+                supplies.homes(),
                 supplies.unconfirmedAnnouncementIds(),
                 today
         );

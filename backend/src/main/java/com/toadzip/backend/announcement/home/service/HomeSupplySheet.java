@@ -1,6 +1,7 @@
 package com.toadzip.backend.announcement.home.service;
 
 import com.toadzip.backend.announcement.domain.RecruitmentType;
+import com.toadzip.backend.announcement.home.domain.RecruitedHome;
 import com.toadzip.backend.announcement.home.dto.HomeList;
 import com.toadzip.backend.announcement.supply.domain.SourceSupplySheet;
 import com.toadzip.backend.announcement.supply.domain.SupplyCategory;
@@ -75,8 +76,8 @@ record HomeSupplySheet(SupplySheetDraft draft, List<String> rowKeyOfHome) {
     }
 
     private static String unitName(HomeList.Home home) {
-        return home.buildingDong() == null || home.buildingDong().isBlank() ? home.unitNumber() + "호"
-                : home.buildingDong() + "동 " + home.unitNumber() + "호";
+        RecruitedHome.Unit unit = home.unit();
+        return RecruitedHome.Unit.name(unit.buildingDong(), unit.unitNumber());
     }
 
     /** 공고 단지는 이름으로 구분하므로 이름이 같은 건물은 주소를 붙여 가른다. */

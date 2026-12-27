@@ -92,7 +92,7 @@ class SeoPageServiceTest {
                 complex.rentalType(), new AgencyResponse("ETC", "기타"), complex.address(), complex.completionDate(),
                 complex.buildingType(), complex.hasElevator(), complex.heatingType(), complex.corridorType(),
                 complex.moveOutCountLastYear(), complex.totalHouseholdCount(), complex.totalParkingCount(), null, null,
-                null, null, List.of(), null, List.of(), complex.currentAnnouncements()));
+                null, null, List.of(), null, List.of(), complex.currentAnnouncements(), List.of()));
 
         String html = service.complexPage(17).html();
 
@@ -244,7 +244,7 @@ class SeoPageServiceTest {
                 null, null, null, null, List.of(), null, List.of(),
                 List.of(new CurrentAnnouncementResponse(171, "남동구 국민임대", "ORIGINAL", ApplicationStatus.APPLYING,
                         List.of(),
-                        LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 17), 6, null, true)));
+                        LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 17), 6, null, true)), List.of());
     }
 
     private static HousingComplexListItemResponse listItem(long complexId, String name) {
