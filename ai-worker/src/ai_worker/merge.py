@@ -125,8 +125,19 @@ def _matching_names(route, target, groups, names: list[str]) -> list[str]:
             return general
     parts = _name_parts(target)
     return ([name for name in names if _condition_applies(target, name)]
-            or [name for name in names if target_groups.linked(groups, target_groups.groups(name))]
+            or _names_by_group(groups, target, names)
             or [name for name in names if parts & _name_parts(name)])
+
+
+def _names_by_group(groups, target, names: list[str]) -> list[str]:
+    """경로 분류(groups)가 이어지는 공급표 대상 이름들. 공급표는 함께 신청하는 사람을 다 적지 않고 대표 이름만 적기도 한다(광주우산 36형
+    '신혼부부 계층'에는 한부모가족도 신청한다). 그 경로만 신청하는 대상이 따로 없으면 모델이 답한 소속 대상(target)의 대표 분류
+    ('신혼부부·한부모가족'이면 신혼부부, GROUPS에서 앞선 것)로도 잇는다. 나머지 분류까지 쓰면 예비신혼부부가 한부모가족만 받는 모집에
+    이어진다. 주거약자용인지는 소속 대상이 아니라 경로를 따른다."""
+    offered = {name: target_groups.groups(name) for name in names}
+    if groups and groups not in offered.values():
+        groups = [*groups, *[group for group in target_groups.groups(target) if group != "HOUSING_VULNERABLE"][:1]]
+    return [name for name in names if target_groups.linked(groups, offered[name])]
 
 
 # 같은 대상을 부를 때 붙기도 하고 빠지기도 하는 말

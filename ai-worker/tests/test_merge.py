@@ -248,6 +248,50 @@ def test_eligibility_paths_whose_supply_target_name_matches_nothing_link_by_grou
         ["신혼부부 예비신혼부부 한부모가족(주거약자용)"], []]
 
 
+def test_applicants_answered_as_one_supply_target_link_every_target_that_bundles_any_of_them():
+    """광주우산 행복주택: 공급표는 같은 신청자를 44형 '신혼부부 및 한부모가족', 36형 '신혼부부 계층'으로 적고, 모델은 세 경로의 소속 대상을
+    모두 '신혼부부·한부모가족'으로 답한다. 이름에 자기 분류가 없는 대상에도 소속 대상으로 잇는다. 빠뜨리면 신청할 수 있는 사람이 자기 자격을 못 본다."""
+    supply, sheet, notice, _ = _condition_stages([], [
+        ("신혼부부 계층", None), ("신혼부부 및 한부모가족", None), ("고령자", None)], [])
+    group = {"requirements": [], "qualifications": [], "summary": None}
+    data = {"common": dict(group), "exclusions": [], "targets": [
+        {"target": name, "supplyTarget": "신혼부부·한부모가족", "groups": [kind], **group}
+        for name, kind in (("신혼부부", "NEWLYWED"), ("예비신혼부부", "PRE_NEWLYWED"), ("한부모가족", "SINGLE_PARENT"))]}
+
+    tree, _ = merge.merge(supply, sheet, notice, Extracted(data))
+
+    assert [target["supplyTargets"] for target in tree["data"]["eligibility"]["targets"]] == [
+        ["신혼부부 계층", "신혼부부 및 한부모가족"]] * 3
+
+
+@pytest.mark.parametrize("couples", ["신혼부부 계층", "신혼부부·예비신혼부부"])
+def test_an_applicant_with_its_own_supply_target_is_not_linked_to_the_others_it_was_answered_with(couples):
+    """공급표가 신혼부부와 한부모가족을 따로 모집하면, 모델이 소속 대상을 '신혼부부·한부모가족'으로 묶어 답해도 한부모가족은 신혼부부 모집에,
+    예비신혼부부는 한부모가족 모집에 신청할 수 없다. 주거약자용 대상에도 소속 대상 이름만으로 잇지 않는다."""
+    supply, sheet, notice, _ = _condition_stages([], [
+        (couples, None), ("한부모가족 계층", None), ("신혼부부 계층(주거약자용)", None)], [])
+    group = {"requirements": [], "qualifications": [], "summary": None}
+    data = {"common": dict(group), "exclusions": [], "targets": [
+        {"target": name, "supplyTarget": "신혼부부·한부모가족", "groups": [kind], **group}
+        for name, kind in (("신혼부부", "NEWLYWED"), ("예비신혼부부", "PRE_NEWLYWED"), ("한부모가족", "SINGLE_PARENT"))]}
+
+    tree, _ = merge.merge(supply, sheet, notice, Extracted(data))
+
+    assert [target["supplyTargets"] for target in tree["data"]["eligibility"]["targets"]] == [
+        [couples], [couples], ["한부모가족 계층"]]
+
+
+def test_a_supply_target_answered_as_housing_vulnerable_does_not_turn_the_path_into_a_housing_vulnerable_one():
+    supply, sheet, notice, _ = _condition_stages([], [("고령자·주거급여수급자", None), ("고령자(주거약자용)", None)], [])
+    group = {"requirements": [], "qualifications": [], "summary": None}
+    data = {"common": dict(group), "exclusions": [], "targets": [
+        {"target": "고령자", "supplyTarget": "주거약자용", "groups": ["ELDERLY"], **group}]}
+
+    tree, _ = merge.merge(supply, sheet, notice, Extracted(data))
+
+    assert tree["data"]["eligibility"]["targets"][0]["supplyTargets"] == ["고령자·주거급여수급자"]
+
+
 def test_eligibility_path_without_supply_target_links_every_target_even_if_its_name_holds_a_qualifier():
     """소속 대상(supplyTarget)을 적지 않은 경로는 모든 대상에 잇는다. 경로 이름에 괄호 표기(주거약자용)가 들어 있어도 그 대상 하나로
     좁히지 않고, 다른 경로에서 그 대상을 빼지도 않는다."""
