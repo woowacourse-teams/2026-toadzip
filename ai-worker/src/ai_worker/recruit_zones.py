@@ -27,7 +27,7 @@ class RecruitZones:
 
     def limits(self, text: str, regions: Collection[str]) -> bool:
         """거주 요건(문구와 지역)이 모집권역을 말하는지. 문구에 그 말이 없어도 지역이 두 권역에 걸치면 권역 목록을 옮긴 것이다."""
-        touched = [zone for zone in self.zones if any(name in region for name in zone for region in regions)]
+        touched = [zone for zone in self.zones if any(region.startswith(zone) for region in regions)]
         return "모집권역" in _WHITESPACE.sub("", text) or len(touched) > 1
 
 

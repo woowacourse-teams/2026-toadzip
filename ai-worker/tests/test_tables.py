@@ -893,6 +893,12 @@ _RENT_BY_RANK = [["임대조건", "1순위", "2·3순위"], ["임대보증금", 
     ([["평가항목", "평가요소", "배점"], ["소득수준", "2,669,354원, 3,519,762원, 4,084,215원", "3점"]], "2,669,354원"),
     ([["가구\n원수", "50%", "100%"], ["1인", "2,669,354", "4,576,036"], ["2인", "3,519,762", "6,452,897"]], "6,452,897"),
     ([["구분", "1인가구", "2인가구"], ["130%", "5,720,045원", "8,212,778원"], ["200%", "8,389,399원", "12,319,167원"]], "12,319,167원"),
+    ([["구분", "총자산", "자동차"], ["청년", "251,000,000원", "45,420,000원"], ["신혼부부", "345,000,000원", "45,420,000원"]], "345,000,000원"),
+    ([["신청할 수 있는 금액 상한", None, None], ["순위", "소득기준", "자산기준"], ["2순위", "4,576,036원", "345,000,000원"], ["3순위", "4,576,036원", "-"]],
+     "345,000,000원"),
+    # 앞 쪽에 임대조건 표와 기준표가 함께 있으면 기준표의 나머지 줄이 머리글 없이 온다.
+    ([["4인", "8,802,202", "9,682,422"], ["5인", "9,326,985", "10,259,684"]], "8,802,202"),
+    ([["3순위", "4,576,036원", "251,000,000원"], ["4순위", "4,576,036원", "-"]], "251,000,000원"),
 ])
 def test_eligibility_criteria_after_a_supply_table_with_as_many_columns_reach_the_eligibility_stage(monkeypatch, criteria, written):
     # 전북 청년 매입임대: 앞 쪽 임대조건 표와 칸 수가 같은 소득·자산 기준표를 그 이어짐으로 보고 신청자격 단계에서 뺐다.
@@ -914,6 +920,17 @@ def test_the_rest_of_criteria_on_the_next_page_reach_the_eligibility_stage(monke
     found = found_on_page(monkeypatch, rows, page_number=2, previous=before.continuation)
 
     assert "45,420,000원" in "".join(table.text for table in found.notice_tables)
+
+
+@pytest.mark.parametrize("target", ["청년(소득기준 100% 이하)", "1인가구, 2인가구 청년"])
+def test_a_continued_rent_row_that_names_an_income_criterion_is_still_only_a_supply_table(monkeypatch, target):
+    before = found_on_page(monkeypatch, [["주택형", "공급대상", "임대보증금", "월임대료"], ["26A", "청년", "15,878,000", "86,000"]])
+
+    found = found_on_page(monkeypatch, [["36A", target, "25,878,000", "126,000"], ["36B", "고령자", "24,000,000", "120,000"]],
+                          page_number=2, previous=before.continuation)
+
+    assert [row.values.get("housingType") for row in found.supply_tables[0].rows] == ["36A", "36B"]
+    assert not found.supply_tables[0].ambiguous and found.notice_tables == []
 
 
 def test_a_continued_supply_table_whose_first_row_has_no_area_or_amount_is_still_only_a_supply_table(monkeypatch):

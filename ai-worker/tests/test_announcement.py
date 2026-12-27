@@ -376,15 +376,32 @@ def test_tables_of_a_notice_whose_homes_are_attached_all_reach_the_notice_and_el
     assert "시세의40%" in model.eligibility_prompts[0]
 
 
-def test_a_notice_that_lists_its_homes_still_has_a_supply_stage_when_it_mentions_the_attached_list():
+@pytest.mark.parametrize("homes", [
     # SH처럼 집마다 한 줄인 표를 공고문에도 싣는 공고는 그 표를 읽는다.
-    homes = [["주소", "호수", "전용면적(㎡)", "임대보증금(원)", "월임대료(원)", "비고"],
-             ["경인로70 도전숙", "604", "49.97", "28,660,000", "295,400", ""]]
+    [["주소", "호수", "전용면적(㎡)", "임대보증금(원)", "월임대료(원)", "비고"], ["경인로70 도전숙", "604", "49.97", "28,660,000", "295,400", ""]],
+    [["주소", "방수", "층", "임대보증금(원)", "월임대료(원)", "비고"], ["경인로70 도전숙", "2", "3", "28,660,000", "295,400", ""]],
+    [["단지명", "공급대상", "모집호수", "임대보증금", "월임대료", "비고"], ["경인로70 도전숙", "청년", "20", "28,660,000", "295,400", ""]],
+])
+def test_a_notice_that_lists_its_homes_still_has_a_supply_stage_when_it_mentions_the_attached_list(homes):
     model = FakeModel()
 
     AnnouncementPdfExtractor(model).extract(job(homes_attached_pdf(homes)))
 
     assert "28,660,000" in stage_prompt(model, "supply")
+
+
+def test_a_supply_list_without_table_lines_stops_the_extraction_even_when_the_notice_mentions_an_attached_list():
+    document = pymupdf.open("pdf", homes_attached_pdf())
+    page = document.new_page()
+    for line, text in enumerate(["주택형 전용면적 모집호수 임대보증금 월임대료", "26A 26.44 39 15,878,000 86,000", "36A 36.59 10 25,878,000 126,000"]):
+        page.insert_text((20, 60 + 20 * line), text, fontname="korea", fontsize=8)
+    model = FakeModel()
+
+    with pytest.raises(PermanentError) as error:
+        AnnouncementPdfExtractor(model).extract(job(document.tobytes()))
+
+    assert error.value.code == announcement.SUPPLY_TABLE_UNSTRUCTURED
+    assert model.prompts == []
 
 
 def test_a_broken_supply_table_stops_the_extraction_even_when_the_notice_mentions_an_attached_list(monkeypatch):

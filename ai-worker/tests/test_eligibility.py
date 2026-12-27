@@ -458,12 +458,14 @@ def test_a_notice_open_to_its_recruit_zone_does_not_accept_residents_of_the_whol
     assert [warning for warning in result.warnings if "권역" in warning]
 
 
-def test_a_narrower_residence_requirement_beside_the_recruit_zones_is_kept():
-    page = "경남지역본부 든든전세주택 입주자 모집공고\n" + _ZONES + "\n창원시에 거주하는 자"
+# '경기도 광주시'에는 다른 권역의 지역 이름(광주)도 들어 있다.
+@pytest.mark.parametrize("region", ["창원시", "경기도 광주시"])
+def test_a_narrower_residence_requirement_beside_the_recruit_zones_is_kept(region):
+    page = f"경남지역본부 든든전세주택 입주자 모집공고\n{_ZONES}\n{region}에 거주하는 자"
 
-    [residence] = _common(_normalize([{"kind": "RESIDENCE", "regions": ["창원시"], "text": "창원시에 거주하는 자"}], pages=[page]))
+    [residence] = _common(_normalize([{"kind": "RESIDENCE", "regions": [region], "text": f"{region}에 거주하는 자"}], pages=[page]))
 
-    assert residence["regions"] == ["창원시"]
+    assert residence["regions"] == [region]
 
 
 def test_extra_percent_without_a_unit_on_the_page_and_an_amount_inside_eok_are_not_accepted():

@@ -397,18 +397,20 @@ def _page_tables(document: pymupdf.Document, pages: list[int], deadline: float) 
 
 # '세부내역은 첨부 “주택내역” 참조', '첨부 “공급주택목록”을 참조하시기 바랍니다', '첨부 “공급가능주택 목록” 참고'
 _ATTACHED_HOMES = re.compile(r"첨부[“”\"'‘’「『]?(?:공급)?(?:가능|대상)?주택(?:내역|목록)[“”\"'‘’」』]?을?참[조고]")
-# 이 가운데 하나라도 있는 표는 모집하는 집이나 주택형을 적은 표다.
-_HOME_COLUMNS = frozenset({"housingType", "houseType", "unitNumber", "exclusiveArea"})
+# 이 열이 있는 표는 모집하는 집이나 주택형을 적은 표다. 열 이름을 읽지 못한 표도 줄마다 보증금과 월임대료가 있으면 그렇다.
+_HOME_COLUMNS = frozenset({"complexName", "housingType", "houseType", "unitNumber", "exclusiveArea"})
+_RENT_COLUMNS = frozenset({"rentalDeposit", "monthlyRent"})
 
 
 def _homes_in_attachment(document: pymupdf.Document, page_tables: dict[int, tables.PageTables]) -> bool:
-    """모집하는 집을 첨부 주택목록에만 적은 공고인지. 집을 적은 표가 공고문에도 있거나, 공급표로 보이는 쪽의 표를 읽지 못했으면
-    아니라고 본다. 그 공고는 표를 읽거나, 읽지 못했다고 알려야 한다."""
+    """모집하는 집을 첨부 주택목록에만 적은 공고인지. 집을 적은 표가 공고문에도 있거나, 그런 표를 읽지 못한 쪽이 있으면 아니라고 본다.
+    그 공고는 표를 읽거나, 읽지 못했다고 알려야 한다."""
     texts = {number: page_text.text(document[number - 1], sort=False) for number in page_tables}
-    if any(found.failed and _has_supply_table_text(texts[number])
-           or any(_HOME_COLUMNS & table.columns.keys() for table in found.supply_tables)
-           for number, found in page_tables.items()):
-        return False
+    for number, found in page_tables.items():
+        if any(_HOME_COLUMNS & table.columns.keys() or _RENT_COLUMNS <= table.columns.keys() for table in found.supply_tables):
+            return False
+        if found.failed and _has_supply_table_text(texts[number]) or not found.table_boxes and tables.lists_housing_types(texts[number]):
+            return False
     return any(_ATTACHED_HOMES.search(_WHITESPACE.sub("", text)) for text in texts.values())
 
 
