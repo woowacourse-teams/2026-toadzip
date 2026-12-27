@@ -237,7 +237,7 @@ python3 -B scripts/rollback-bluegreen.py \
 
 ### 공고 단지 연결 표 다시 맞추기
 
-`V20261227_02`은 공고 단지의 연결을 `announcement_complexes.housing_complex_id`에서 `announcement_complex_links`로 옮긴다. 두 색상이 함께
+`V20261227_03`은 공고 단지의 연결을 `announcement_complexes.housing_complex_id`에서 `announcement_complex_links`로 옮긴다. 두 색상이 함께
 떠 있는 동안 이전 백엔드로 들어온 연결은 옛 열에만 적히고 새 백엔드는 읽지 않는다. 이 마이그레이션을 처음 적용한 배포에서는 이전 백엔드가
 완전히 멈춘 직후, 롤백했다가 다시 배포했을 때도 같은 때에 아래를 한 번 실행한다. 옛 열에 값이 있으면 표보다 옛 열이 최신이다. 새 백엔드는 한 곳만
 이은 공고 단지의 옛 열과 표에 같은 단지를 적으므로, 둘이 다르면 이전 백엔드가 이은 것이다.
