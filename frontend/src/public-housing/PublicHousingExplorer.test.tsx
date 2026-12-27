@@ -5012,7 +5012,8 @@ describe('상세 고유 주소', () => {
   it.each(['RECRUITING', 'CLOSED'] as const)('데스크톱에서 %s 공고 주소로 들어오면 목록과 상세가 한 번에 나온다', async (listPhase) => {
     const listWhenDetailAppears: (string | null)[] = []
     const observer = new MutationObserver(() => {
-      if (document.querySelector('.housing-detail-layer')) listWhenDetailAppears.push(document.querySelector('#housing-list-page')!.getAttribute('aria-hidden'))
+      // 응답이 늦으면 불러오는 중이라는 안내가 먼저 나온다. 상세 내용이 나온 순간만 본다.
+      if (document.querySelector('.housing-detail-layer')?.textContent?.includes('공고 핵심 정보')) listWhenDetailAppears.push(document.querySelector('#housing-list-page')!.getAttribute('aria-hidden'))
     })
     observer.observe(document.body, { childList: true, subtree: true })
     try {
