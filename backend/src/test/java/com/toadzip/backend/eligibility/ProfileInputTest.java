@@ -58,6 +58,16 @@ class ProfileInputTest {
         assertThat(profile.value(APPLICANT_ASSETS)).isEqualTo(InputValue.unknown());
     }
 
+    @Test
+    void 부부의_가족_수_1명은_배우자를_빼고_센_답이라_모르는_값으로_읽는다() {
+        assertThat(profile(facts(FAMILY_TYPE, "COUPLE_OR_ENGAGED", REGISTERED_FAMILY_COUNT, 1)).value(REGISTERED_FAMILY_COUNT))
+                .isEqualTo(InputValue.unknown());
+        assertThat(profile(facts(FAMILY_TYPE, "COUPLE_OR_ENGAGED", REGISTERED_FAMILY_COUNT, 2)).number(REGISTERED_FAMILY_COUNT))
+                .contains(2L);
+        assertThat(profile(facts(FAMILY_TYPE, "UNMARRIED", REGISTERED_FAMILY_COUNT, 1)).number(REGISTERED_FAMILY_COUNT))
+                .contains(1L);
+    }
+
     static Stream<Arguments> malformedValues() {
         return Stream.of(
                 Arguments.of(IS_JOB_SEEKER, "true", "입력 값의 타입이 올바르지 않습니다."),

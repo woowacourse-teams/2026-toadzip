@@ -1,0 +1,48 @@
+.progress {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 작은 휴대폰에서 자판이 뜨면 칸 이름과 칸이 보이도록 머리말에서 진행 표시를 접는다. */
+@container (max-height: 340px) {
+  .progress { display: none; }
+}
+
+.progress li {
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+}
+
+.progress li[aria-current] {
+  color: var(--ds-color-text);
+  font-weight: var(--ds-weight-strong);
+}
+
+.bar {
+  display: block;
+  height: 6px;
+  margin-bottom: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--ds-color-divider);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ds-color-text);
+  transition: width 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar span { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .bar span { background: Highlight; }
+}

@@ -390,7 +390,7 @@ public sealed interface ProfileRule permits ProfileRule.Combination, ProfileRule
             return percent + sizeExtraPercent.getOrDefault(familyCount, 0);
         }
 
-        /** 가구원수는 등본상 가족 수 입력이나 고정 인원 중 하나로 정한다. */
+        /** 가구원수는 가족 수 입력이나 고정 인원 중 하나로 정한다. */
         void validate(Set<Long> knownStandardIds) {
             require(knownStandardIds.contains(standardTableId), "소득 기준표를 찾을 수 없습니다.");
             require(percent > 0 && percent <= 1000, "소득 비율이 올바르지 않습니다.");

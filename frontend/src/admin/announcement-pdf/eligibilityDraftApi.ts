@@ -252,7 +252,7 @@ export const FIELDS: Record<string, string> = {
   APPLICANT_CAR_VALUE: '본인 차량가액', FAMILY_CAR_VALUE: '가족 차량가액', APPLICANT_MONTHLY_INCOME: '본인 월평균소득',
   HOUSEHOLD_MONTHLY_INCOME: '세대 월평균소득', RESIDENCE_REGION: '거주지역', CURRENT_REGION_RESIDENCE_MONTHS: '현재 지역 거주기간',
   MARRIAGE_EVENT: '혼인기간', FAMILY_TYPE: '가족 형태', HAS_CHILDREN_OR_PREGNANCY: '자녀가 있거나 임신 중', IS_UNIVERSITY_STUDENT: '대학생', IS_JOB_SEEKER: '취업준비생',
-  CHILDREN_COUNT_INCLUDING_FETUS: '자녀 수(태아 포함)', REGISTERED_FAMILY_COUNT: '본인 포함 등본상 가족 수', IS_HOUSEHOLD_SEPARATED: '세대분리',
+  CHILDREN_COUNT_INCLUDING_FETUS: '자녀 수(태아 포함)', REGISTERED_FAMILY_COUNT: '본인 포함 가족 수', IS_HOUSEHOLD_SEPARATED: '세대분리',
   IS_DUAL_INCOME: '맞벌이', PARENTS_MONTHLY_INCOME: '부모님 월평균소득', CURRENT_LEASE_END_DATE: '현재 집 계약 종료일',
 }
 /** 사람 수를 세는 항목. 서버는 상한이 없는 범위를 아주 큰 상한(1800)으로 저장하므로 그 값은 '이상'으로 읽는다. */

@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { districtOptions, provinceOptions, regionLabel } from './conditionRegions'
+import { districtOptions, provinceOptions, regionLabel, shortProvinceName } from './conditionRegions'
 
 describe('conditionRegions', () => {
   it('lists every province in the service order', () => {
     expect(provinceOptions()[0]).toEqual(['11', '서울특별시'])
     expect(provinceOptions()).toHaveLength(16)
+  })
+
+  it('has a short name for every province', () => {
+    const names = provinceOptions().map(([code]) => shortProvinceName(code))
+    expect(names[0]).toBe('서울')
+    expect(names.every((name) => /^[가-힣]+$/.test(name))).toBe(true)
   })
 
   it('lists five-digit districts of a province', () => {
