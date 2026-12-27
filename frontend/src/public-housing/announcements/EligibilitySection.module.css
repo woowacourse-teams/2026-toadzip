@@ -1,0 +1,121 @@
+.eligibility {
+  margin-top: var(--ds-space-3);
+}
+
+/* 안내가 오면 요약과 단추가 들어올 만큼 미리 비워, 아래 단지 목록이 크게 밀리지 않게 한다. */
+.eligibility[data-waiting] {
+  min-height: 128px;
+}
+
+.eligibility > p {
+  margin: 0;
+}
+
+.eligibility ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: 1.1em;
+}
+
+.eligibility li::marker {
+  color: var(--ds-color-muted);
+}
+
+.eligibility .criteria {
+  color: var(--ds-color-label);
+}
+
+.eligibility ul + .criteria,
+.codeNames + .criteria {
+  margin-top: var(--ds-space-1);
+}
+
+/* '가군', '나군'을 이름과 뜻으로 나란히 적는다. */
+.codeNames {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin: 0;
+}
+
+.codeNames > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ds-space-3);
+}
+
+.codeNames dt {
+  font-weight: 700;
+}
+
+.codeNames dd {
+  margin: 0;
+}
+
+/* 누가 신청하는지를 먼저, 소득·자산 같은 기준은 그 아래 한 줄씩 둔다. */
+.clauses {
+  display: grid;
+  flex: 1 0 100%;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-1);
+}
+
+.clauses > div {
+  display: grid;
+  line-height: 1.55;
+}
+
+.clauses h5 {
+  margin: 0;
+  font-size: inherit;
+  color: var(--ds-color-text);
+  font-weight: 500;
+}
+
+/* 조건을 묶은 제목이 앞의 사람들과 이어져 보이지 않게 띄운다. */
+.clauses > [data-group]:not(:first-child) {
+  margin-top: var(--ds-space-2);
+}
+
+.clauses em {
+  color: var(--ds-color-label);
+  font-style: normal;
+}
+
+.clauses span,
+.limits dt,
+.clauses small {
+  color: var(--ds-color-label);
+}
+
+/* 소득·자산·자동차의 상한. 이름과 금액을 나란히 둔다. */
+.limits {
+  display: grid;
+  gap: var(--ds-space-1);
+  margin: var(--ds-space-1) 0;
+}
+
+.limits > div {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr);
+  gap: var(--ds-space-2);
+}
+
+.limits dd {
+  margin: 0;
+  color: var(--ds-color-text);
+}
+
+.clauses small {
+  display: block;
+  font-size: var(--ds-text-caption);
+}
+
+.document {
+  margin-top: 10px;
+}
+
+/* 펼침 칸이 넘친 부분을 잘라 포커스 테두리를 안쪽에 그린다. */
+.eligibility .clauses ~ .document:focus-visible {
+  outline-offset: -2px;
+}

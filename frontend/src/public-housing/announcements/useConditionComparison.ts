@@ -9,7 +9,10 @@ interface ComparisonState {
   readonly status: 'loading' | 'ready' | 'error'
 }
 
-/** Only the response for the current member, input revision and requested notice is visible. */
+/**
+ * 지금 회원·정보 버전·공고에 대한 응답만 보인다.
+ * 정보를 저장하면 버전이 바뀌어 이전 판정을 바로 치우고, 재판정이 끝나 갱신 번호만 오르면 같은 정보의 판정이므로 새 응답이 올 때까지 둔다.
+ */
 export function useConditionComparison(ref: AnnouncementRef | null) {
   const { repository, revision, mode, sessionKey, stored } = useConditions()
   const active = ref !== null && mode === 'member'
@@ -21,7 +24,7 @@ export function useConditionComparison(ref: AnnouncementRef | null) {
     if (!active || !ref) return
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
-    setState({ key, revision, view: null, status: 'loading' })
+    setState((current) => current?.key === key && current.view ? current : { key, revision, view: null, status: 'loading' })
     const refresh = async () => {
       try {
         const view = await repository.loadComparison(ref, controller.signal)
@@ -38,6 +41,6 @@ export function useConditionComparison(ref: AnnouncementRef | null) {
   }, [active, ref, repository, revision, key, attempt])
 
   const retry = useCallback(() => setAttempt((value) => value + 1), [])
-  const current = active && state?.key === key && state.revision === revision ? state : null
+  const current = active && state?.key === key ? state : null
   return { status: current?.status ?? 'loading', view: current?.view ?? null, loadedRevision: current?.revision ?? 0, retry }
 }

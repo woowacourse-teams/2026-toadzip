@@ -7,7 +7,7 @@ import type { AnnouncementListItem } from '../../housing/publicHousing'
 import { ConditionListBanner } from './ConditionListBanner'
 
 const items = [{ announcementId: '1', applicationStatus: 'APPLYING' }, { announcementId: '2', applicationStatus: 'APPLYING' }, { announcementId: '3', applicationStatus: 'CLOSED' }] as AnnouncementListItem[]
-const result = (id: string, eligibleInRegion: boolean): [string, ListConditionResult] => [id, { announcementId: id, availability: 'AVAILABLE', freshness: 'CURRENT', missingInputs: [], eligibleInRegion, best: null }]
+const result = (id: string, eligibleInRegion: boolean): [string, ListConditionResult] => [id, { announcementId: id, availability: 'AVAILABLE', freshness: 'CURRENT', hasUnconfirmedTypes: false, missingInputs: [], eligibleInRegion, best: null }]
 
 const fullAnswers = {
   BIRTH_DATE: '1996-03-02', RESIDENCE_REGION: '11140', IS_UNIVERSITY_STUDENT: false, IS_JOB_SEEKER: false, APPLICANT_OWNS_HOUSE: false,
@@ -47,9 +47,9 @@ describe('ConditionListBanner', () => {
   })
 
   it.each([
-    [2, '2단계까지 입력했어요'],
+    [2, '입력하던 내용이 남아 있어요'],
     [4, '입력은 끝났고 저장만 남았어요'],
-  ])('쓰던 내 조건(%s단계)이 있으면 이어서 입력하게 한다', (step, description) => {
+  ])('쓰던 내 조건(묶음 %s)이 있으면 이어서 입력하게 한다', (step, description) => {
     const value = context({ hasProfile: false, stored: { version: 0, savedAt: null, profile: EMPTY_PROFILE }, memberDraft: { step } })
     renderBanner(value, { results: new Map() })
     const row = screen.getByRole('button', { name: /쓰던 내 조건 이어서 입력하기/ })
@@ -71,7 +71,7 @@ describe('ConditionListBanner', () => {
 
   it('맞는 공고만 볼 때 숨긴 수와 되돌리는 단추를 보인다', () => {
     const { onToggleFilter } = renderBanner(context(), { filtering: true })
-    expect(screen.getByText('내 조건과 맞지 않는 공고 2건을 숨겼어요')).toBeVisible()
+    expect(screen.getByText('내 조건에 맞는 공고만 보고 있어요 · 2건 숨김')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '모든 공고 보기' }))
     expect(onToggleFilter).toHaveBeenCalledOnce()
   })

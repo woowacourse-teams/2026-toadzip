@@ -21,12 +21,13 @@ const SHORT_PROVINCE: Record<string, string> = {
   41: '경기', 51: '강원', 43: '충북', 44: '충남', 52: '전북', 47: '경북', 48: '경남', 50: '제주',
 }
 
+/** 시·도를 고르는 칸에 적는 짧은 이름 */
+export function shortProvinceName(code: string): string {
+  return SHORT_PROVINCE[code] ?? code
+}
+
 export function regionLabel(code: string): string {
   const region = regions.find((item) => item.regionCode === code)
   if (!region) return code
   return [SHORT_PROVINCE[code.slice(0, 2)] ?? region.provinceName, region.districtName].filter(Boolean).join(' ')
-}
-
-export function provinceOf(code: string): string {
-  return code.slice(0, 2)
 }

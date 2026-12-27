@@ -17,7 +17,7 @@ import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.junit.jupiter.api.Test;
 
 /**
- * V20261227_02이 공고 단지의 연결 단지를 연결 표로 옮긴 뒤에도 사용자 화면의 공고↔단지 연결과 관리자의 연결 기록(방법·사람·시각)이 그대로인지
+ * V20261227_03이 공고 단지의 연결 단지를 연결 표로 옮긴 뒤에도 사용자 화면의 공고↔단지 연결과 관리자의 연결 기록(방법·사람·시각)이 그대로인지
  * 본다. 옮기기 전 공개 규칙은 확정한 공고의 제외하지 않은 공급행이 있는 공고 단지다(LINKS_BEFORE).
  */
 class AnnouncementComplexLinksMigrationTest {
@@ -42,7 +42,7 @@ class AnnouncementComplexLinksMigrationTest {
         try (Connection admin = connect("postgres"); Statement statement = admin.createStatement()) {
             statement.execute("CREATE DATABASE " + database);
             try {
-                migration(database).target("20261227.01").load().migrate();
+                migration(database).target("20261227.02").load().migrate();
                 List<String> linksBefore;
                 List<String> recordsBefore;
                 try (Connection connection = connect(database); Statement seed = connection.createStatement()) {
@@ -51,7 +51,7 @@ class AnnouncementComplexLinksMigrationTest {
                     recordsBefore = rows(seed, RECORDS);
                 }
 
-                Flyway flyway = migration(database).target("20261227.02").load();
+                Flyway flyway = migration(database).target("20261227.03").load();
                 assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
 
                 try (Connection connection = connect(database); Statement query = connection.createStatement()) {

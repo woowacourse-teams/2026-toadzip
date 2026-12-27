@@ -88,7 +88,7 @@ export function HousingAnnouncementCard({
         <small>조회 {viewCount.toLocaleString('ko-KR')}</small>
       </p>
       {conditionLine && <p className={styles.conditionLine} data-condition-status={conditionLine.status}>
-        <StatusMark status={markOfType(conditionLine.status)} size={16} className={styles.conditionMark} />{conditionLine.text}
+        {conditionLine.status !== 'NOT_EVALUATED' && <StatusMark status={markOfType(conditionLine.status)} size={16} className={styles.conditionMark} />}{conditionLine.text}
       </p>}
     </article>
   )

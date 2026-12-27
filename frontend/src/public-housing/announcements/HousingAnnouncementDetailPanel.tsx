@@ -27,6 +27,7 @@ import { MISSING_DATA_LABEL } from '../../housing/missingData'
 import { AnnouncementCoreSection } from './AnnouncementCoreSection'
 import { AnnouncementComplexHousing } from './AnnouncementComplexHousing'
 import { isEligibilityUnread } from './supplyEligibility'
+import { useEligibilityGuide } from './useEligibilityGuide'
 import { AnnouncementReceptionSection } from './AnnouncementReceptionSection'
 import { AnnouncementScheduleSection } from './AnnouncementScheduleSection'
 import { CorrectionBadge } from './CorrectionBadge'
@@ -127,6 +128,8 @@ export interface HousingAnnouncementDetailPanelProps {
   readonly onClose: () => void
   readonly backButton?: ReactNode
   readonly onOpenComplex?: (complexId: string) => void
+  /** 내 조건에 맞는 공고만 남긴 목록으로 보낸다 */
+  readonly onBrowseMatched?: () => void
 }
 
 export function HousingAnnouncementDetailPanel({
@@ -139,6 +142,7 @@ export function HousingAnnouncementDetailPanel({
   onLeave,
   onComplexHover,
   onDistrictChange,
+  onBrowseMatched,
 }: HousingAnnouncementDetailPanelProps) {
   const [target, setTarget] = useState(initialPosition?.target ?? null)
   const [district, setDistrict] = useState(initialPosition?.district ?? null)
@@ -151,6 +155,9 @@ export function HousingAnnouncementDetailPanel({
     [detail.supplyRows],
   )
   const eligibilityUnread = isEligibilityUnread(groups)
+  const { guide, failed: guideFailed } = useEligibilityGuide(detail.announcementId)
+  // 안내를 받았으면 회원의 비교와 같은 값으로, 비교할 수 있는 공고인지 안다.
+  const notComparable = guide === undefined ? eligibilityUnread : guide === null
   const [attachmentAnnouncementId, setAttachmentAnnouncementId] = useState<string | null>(null)
   const announcementFiles = detail.attachments.filter((attachment) =>
     attachment.fileTypeLabel.includes('공고문') && hasAttachmentUrl(attachment))
@@ -160,6 +167,8 @@ export function HousingAnnouncementDetailPanel({
   const [evidence, setEvidence] = useState<{ readonly announcementId: string; readonly attachment: HousingAnnouncementDetailAttachment; readonly focus: PdfFocus | null } | null>(null)
   const [documentReadId, setDocumentReadId] = useState<string | null>(null)
   const { notify } = useConditions()
+  // 비교하거나 입력할 것이 남아 있으면 위의 비교 상자가 먼저 할 일이라, 아래 버튼은 주색을 쓰지 않는다.
+  const [comparisonLeads, setComparisonLeads] = useState(false)
   // 근거의 원문 파일이 첨부에 있으면 그 파일, 없으면 대표 공고문을 근거 쪽으로 연다.
   const openEvidence = ({ evidence: ref, label }: EvidenceTarget) => {
     const normalize = (name: string) => name.replace(/\s/g, '').toLowerCase()
@@ -214,7 +223,7 @@ export function HousingAnnouncementDetailPanel({
         aria-label={`${title} 상세 내용`}
         tabIndex={0}
       >
-        <EligibilityComparisonSection detail={detail} unread={eligibilityUnread} onOpenEvidence={openEvidence} />
+        <EligibilityComparisonSection detail={detail} unread={notComparable} onOpenEvidence={openEvidence} onBrowseMatched={onBrowseMatched} onLeadingChange={setComparisonLeads} />
         <AnnouncementCoreSection detail={detail} groups={groups} eligibilityUnread={eligibilityUnread} />
         <ReasonNotice key={`reason:${detail.announcementId}`} detail={detail} />
         <AnnouncementScheduleSection detail={detail} complexes={groups} />
@@ -235,7 +244,9 @@ export function HousingAnnouncementDetailPanel({
           showsAll={showsAll}
           onShowAll={() => setShowsAll(true)}
           ranked={detail.schedules.some(({ name }) => name?.includes('순위'))}
-          onOpenDocument={primaryAttachment && (() => setAttachmentAnnouncementId(detail.announcementId))}
+          guide={guide} guideFailed={guideFailed}
+          onOpenDocument={primaryAttachment && ((page) => page === undefined ? setAttachmentAnnouncementId(detail.announcementId)
+            : openEvidence({ evidence: { page, location: null, fileName: null }, label: '' }))}
           onComplexHover={onComplexHover}
           onOpenComplex={onOpenComplex && ((complexId) => {
             onComplexHover?.(null)
@@ -251,7 +262,7 @@ export function HousingAnnouncementDetailPanel({
       </div>
 
       {documentReadId === detail.announcementId && <SaveSuggestion key={detail.announcementId} announcementId={detail.announcementId} name={title} />}
-      <DetailActions detail={detail} name={title} hasAnnouncementFile={primaryAttachment !== undefined}
+      <DetailActions detail={detail} name={title} hasAnnouncementFile={primaryAttachment !== undefined} quiet={comparisonLeads}
         onOpenAttachments={() => setAttachmentAnnouncementId(detail.announcementId)} />
       {attachmentAnnouncementId === detail.announcementId && primaryAttachment && (
         <AttachmentDialog key={detail.announcementId} announcementId={detail.announcementId} attachments={[primaryAttachment]}
@@ -345,17 +356,19 @@ function SourceLink({ detail }: { detail: HousingAnnouncementDetailData }) {
 }
 
 /** 접수 전에는 잊지 않게 알림을, 접수가 시작된 뒤에는 신청에 필요한 공고문을 먼저 권한다. */
-function DetailActions({ detail, name, hasAnnouncementFile, onOpenAttachments }: {
+function DetailActions({ detail, name, hasAnnouncementFile, quiet, onOpenAttachments }: {
   detail: HousingAnnouncementDetailData
   name: string
   hasAnnouncementFile: boolean
+  /** 화면의 다른 버튼이 주 행동일 때 */
+  quiet: boolean
   onOpenAttachments: () => void
 }) {
   const notifyFirst = detail.applicationStatus === 'BEFORE_APPLICATION'
-  const documentButton = <Button size="lg" variant={notifyFirst ? 'secondary' : 'primary'} disabled={!hasAnnouncementFile}
+  const documentButton = <Button size="lg" variant={notifyFirst || quiet ? 'secondary' : 'primary'} disabled={!hasAnnouncementFile}
     onClick={onOpenAttachments}>공고문 보기</Button>
   const notifyButton = <NotificationInterestButton target={{ type: 'ANNOUNCEMENT', id: detail.announcementId, name }}
-    source="ANNOUNCEMENT_DETAIL" appearance={notifyFirst ? 'primary' : 'secondary'} />
+    source="ANNOUNCEMENT_DETAIL" appearance={notifyFirst && !quiet ? 'primary' : 'secondary'} />
   return (
     <footer className={panelStyles.actions}>
       {notifyFirst ? <>{notifyButton}{documentButton}</> : <>{documentButton}{notifyButton}</>}

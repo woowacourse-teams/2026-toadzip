@@ -2,7 +2,7 @@
   position: fixed;
   z-index: 460;
   right: max(12px, env(safe-area-inset-right));
-  bottom: calc(var(--explorer-footer-height, calc(64px + env(safe-area-inset-bottom))) + 12px);
+  bottom: calc(var(--explorer-footer-height, calc(64px + env(safe-area-inset-bottom))) + var(--explorer-bottom-card-gap, 20px));
   left: max(12px, env(safe-area-inset-left));
   box-sizing: border-box;
   padding: 0 20px 20px;
@@ -143,6 +143,41 @@
 
 .status p {
   margin: 0 0 8px;
+}
+
+/* 지도 버튼을 필터 줄 아래에 늘어놓는 낮은 화면. 요약이 버튼까지 올라오지 않게, 상태와 버튼을 한 줄에 두고
+   이름은 자르지 않고 그 아래 전체 폭으로 내린다. */
+@media (max-height: 650px) {
+  .sheet { padding-bottom: 16px; }
+
+  .header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 0;
+  }
+
+  .header > div { display: contents; }
+  .header > :not(:first-child) { grid-row: 1; grid-column: 2; }
+  .header > :last-child { grid-column: 3; }
+  .badges { grid-row: 1; grid-column: 1; margin: 0 0 4px; }
+  .header h2, .context { grid-column: 1 / -1; }
+  .context { margin-top: 2px; }
+  .facts { margin-top: 8px; }
+  .actions { margin-top: 12px; }
+}
+
+/* 가로로 눕힌 휴대폰은 위아래로 피할 자리가 없어 버튼 묶음 왼쪽까지만 쓴다. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .sheet {
+    right: calc(var(--map-controls-right) + var(--map-controls-width) + 12px);
+    max-width: 480px;
+  }
+
+  .sheet[data-loading] { min-height: 0; }
+  .grip { margin: 6px auto 0; }
+  .actions { margin-top: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -13,6 +13,7 @@ vi.mock('./eligibilityDraftApi', async original => ({
 const rule = (values: Partial<Rule>): Rule => ({ operator: 'AGE_RANGE', field: 'BIRTH_DATE', expected: null, minimum: null, maximum: null, regions: [], incomeLimit: null, children: [], ...values })
 const age = rule({ minimum: 19, maximum: 39 })
 const assets = rule({ operator: 'MONEY_CEILING', field: 'FAMILY_TOTAL_ASSETS', maximum: 345_000_000 })
+const family = (expected: string) => rule({ operator: 'EQUALS', field: 'FAMILY_TYPE', expected })
 
 function content(): Content {
   return {
@@ -133,6 +134,54 @@ describe('신청자격 직접 수정 화면', () => {
     expect(saved.paths[0].checks[1]).toEqual(expect.objectContaining({ id: 'manual-path-1-1', label: '본인 자산 25,400만원 이하', evidenceIds: ['ev-1'],
       fallbackGuidanceId: null, rule: expect.objectContaining({ maximum: 254_000_000 }) }))
     expect(saved.paths[0].checks[0].label).toBe('만 19세 이상 39세 이하')
+  })
+
+  it("가족 형태 조건을 더하면 '미혼 또는 한부모'를 한 칸에서 고르게 하고, 두 경우를 모두 받는 조건으로 저장한다", async () => {
+    api.apply.mockImplementation(async (_id: string, _current: RuleSet, value: Content) => ({ ruleSet: live(value, 2), published: true }))
+    const editor = await openEditor()
+    const scope = within(editor).getByDisplayValue('청년').closest('fieldset') as HTMLElement
+    fireEvent.change(within(scope).getByLabelText('더할 조건'), { target: { value: 'family-type' } })
+    fireEvent.click(within(scope).getByRole('button', { name: '조건 더하기' }))
+
+    const choice = within(scope).getByLabelText('가족 형태')
+    expect(choice).toHaveDisplayValue('미혼 또는 한부모')
+    expect(within(choice).getAllByRole('option').map(option => option.textContent)).toEqual(['미혼 또는 한부모', '한부모', '부부·예비부부'])
+    // 다른 값으로 바꿨다가 돌아와도 두 경우를 모두 받는다.
+    fireEvent.change(choice, { target: { value: 'COUPLE_OR_ENGAGED' } })
+    expect(within(scope).getByText('가족 형태 부부·예비부부')).toBeInTheDocument()
+    fireEvent.change(within(scope).getByLabelText('가족 형태'), { target: { value: 'UNMARRIED' } })
+    fireEvent.click(within(editor).getByRole('button', { name: '저장하고 반영' }))
+
+    await waitFor(() => expect(api.apply).toHaveBeenCalled())
+    const saved: Content = api.apply.mock.calls[0][2]
+    expect(saved.paths[0].checks[1]).toEqual(expect.objectContaining({ id: 'manual-path-1-1', label: '가족 형태 미혼 또는 한부모',
+      rule: rule({ operator: 'ANY', field: null, children: [family('UNMARRIED'), family('SINGLE_PARENT')] }) }))
+  })
+
+  it("추출한 '미혼 또는 한부모' 조건도 한 칸에서 다른 가족 형태로 바꾼다", async () => {
+    api.apply.mockImplementation(async (_id: string, _current: RuleSet, value: Content) => ({ ruleSet: live(value, 2), published: true }))
+    const base = content()
+    const notMarried = rule({ operator: 'ANY', field: null, children: [family('UNMARRIED'), family('SINGLE_PARENT')] })
+    api.load.mockResolvedValue(live({ ...base, commonChecks: [{ ...base.commonChecks[0], rule: notMarried }] }))
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={null} pdfActions={false} />)
+    fireEvent.click(await screen.findByRole('button', { name: '직접 수정' }))
+    fireEvent.change(screen.getByLabelText('가족 형태'), { target: { value: 'COUPLE_OR_ENGAGED' } })
+    fireEvent.click(screen.getByRole('button', { name: '저장하고 반영' }))
+
+    await waitFor(() => expect(api.apply).toHaveBeenCalled())
+    expect((api.apply.mock.calls[0][2] as Content).commonChecks[0].rule).toEqual(family('COUPLE_OR_ENGAGED'))
+  })
+
+  it("다른 조건과 묶인 '미혼'은 묶음에 든 한부모와 나란히 그대로 보인다", async () => {
+    const base = content()
+    const any = rule({ operator: 'ANY', field: null, children: [family('UNMARRIED'), age, family('SINGLE_PARENT')] })
+    api.load.mockResolvedValue(live({ ...base, commonChecks: [{ ...base.commonChecks[0], rule: any }] }))
+    render(<EligibilityDraftPanel announcementId="12" pdfSha256={null} pdfActions={false} />)
+    fireEvent.click(await screen.findByRole('button', { name: '직접 수정' }))
+
+    const [unmarried, singleParent] = screen.getAllByLabelText('가족 형태')
+    expect(unmarried).toHaveDisplayValue('미혼')
+    expect(singleParent).toHaveDisplayValue('한부모')
   })
 
   it('묶음(하나만 충족) 안의 비교는 그 자리만 고쳐 저장한다', async () => {

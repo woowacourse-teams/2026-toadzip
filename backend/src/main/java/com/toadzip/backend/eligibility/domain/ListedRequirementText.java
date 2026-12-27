@@ -101,7 +101,7 @@ final class ListedRequirementText {
     }
 
     /** 45,420,000 → "4,542만원", 345,000,000 → "3억 4,500만원". 만원 단위로 떨어지지 않으면 원 단위로 쓴다. */
-    private static String won(long krw) {
+    static String won(long krw) {
         if (krw % 10_000 != 0) {
             return String.format("%,d원", krw);
         }

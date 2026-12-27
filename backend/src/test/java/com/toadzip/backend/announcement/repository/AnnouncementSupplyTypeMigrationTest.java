@@ -40,7 +40,7 @@ class AnnouncementSupplyTypeMigrationTest {
                         .isInstanceOf(SQLException.class);
 
                 ScriptUtils.executeSqlScript(connection, new ClassPathResource(
-                        "db/migration/V20261227_01__announcement_purchased_rental_supply_type.sql"));
+                        "db/migration/V20261227_02__announcement_purchased_rental_supply_type.sql"));
 
                 for (RentalType type : RentalType.values()) {
                     for (String value : type.storedValues()) {

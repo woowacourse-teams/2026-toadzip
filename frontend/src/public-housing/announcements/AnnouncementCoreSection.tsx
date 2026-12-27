@@ -3,11 +3,11 @@ import { depositLabel, formatHousingMoneyWon, mixedRentLabel } from '../../housi
 import { regionSummary } from '../../housing/regionLabel'
 import { hasMonthlyRent } from '../../housing/rentalTypeLabel'
 import type { HousingAnnouncementSupplyComplexGroup } from './announcementDetailPresentation'
-import { conditionClauses, type ConditionClause } from './applicationCondition'
+import { codeNameMeaning, summarizeCondition } from './applicationCondition'
 import type { HousingAnnouncementDetailData } from './HousingAnnouncementDetailPanel'
 import { recruitsOnlyWaitlist, splitRecruitment } from './recruitmentCount'
 import { applicationHeadline, applicationMoments, dateOnly, momentLabel, withCheckedTimes } from './schedulePhrases'
-import { sharedCondition } from './supplyEligibility'
+import { isCodeName, sharedCondition } from './supplyEligibility'
 import { yearPrefix } from '../../housing/yearPrefix'
 import styles from './AnnouncementCoreSection.module.css'
 
@@ -70,23 +70,20 @@ function splitsByComplex({ schedules, applicationSchedules }: HousingAnnouncemen
   return new Set([...periods.values()].map((dates) => dates.sort().join())).size > 1
 }
 
-/** 신청할 수 있는 사람. '가군'처럼 뜻을 알 수 없는 이름이면 공고문이 맨 앞에 적은 사람을 덧붙인다. */
+/** 신청할 수 있는 사람. '가군'처럼 뜻을 알 수 없는 이름이면 공고문의 금액 표가 적은 이름이나 맨 앞에 적힌 사람을 덧붙인다. */
 function targetSummary(names: readonly string[], groups: readonly HousingAnnouncementSupplyComplexGroup[]) {
   const targets = names.map((name) => name.trim()).filter(Boolean)
-  if (targets.length === 0) return conditionClauses(sharedCondition(groups) ?? '').map(personOnly).join(' · ') || null
-  if (!targets.some((name) => /^[가-힣]군$/.test(name))) return targets.join(' · ')
+  if (targets.length === 0) {
+    const { people, criteria } = summarizeCondition(sharedCondition(groups) ?? '')
+    return [people.join(' · '), ...criteria.filter((name) => name.endsWith('무주택'))].filter(Boolean).join(', ') || null
+  }
+  if (!targets.some(isCodeName)) return targets.join(' · ')
   const rows = groups.flatMap((group) => group.rows.flatMap((row) => row.targets))
   if (!rows.some(({ applicationCondition }) => applicationCondition?.trim())) return `${targets.join(' · ')} (자격은 공고문에서 확인)`
   return targets.map((name) => {
     const condition = rows.find(({ target, applicationCondition }) => target?.trim() === name && applicationCondition?.trim())?.applicationCondition
-    const clauses = conditionClauses(condition ?? '')
-    return clauses.length > 0 ? `${name}: ${personOnly(clauses[0])}${clauses.length > 1 ? ' 등' : ''}` : name
+    return [name, codeNameMeaning(name, condition ?? '')].filter(Boolean).join(': ')
   }).join('\n')
-}
-
-/** '북한이탈주민으로 월평균소득 70% 이하'에서 사람만 남긴다. 소득 기준은 아래 신청 자격에서 모두 보인다. */
-function personOnly({ who }: ConditionClause) {
-  return who.replace(/(?:으로|로)(?:\s+(?:세대\s+)?(?:월평균)?소득.*)?$/, '')
 }
 
 /** 예비입주자를 함께 뽑으면 바로 입주할 집과 나눠 적고, 나눌 수 없으면 더한 수임을 밝힌다. */
