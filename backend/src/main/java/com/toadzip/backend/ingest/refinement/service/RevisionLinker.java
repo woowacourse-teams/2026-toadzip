@@ -52,10 +52,13 @@ public class RevisionLinker {
         return LinkResult.ALREADY_LINKED;
     }
 
-    /** 아직 만들지 않은 공고가 정정·취소공고이고 이을 원공고가 있는지. */
+    public boolean isRevision(String name, RevisionRule rule) {
+        return name != null && rule.publicationType(name).isPresent();
+    }
+
+    /** 아직 만들지 않은 정정·취소공고가 이을 원공고가 있는지. */
     public boolean hasOriginal(AgencyCode provider, String name, LocalDate posted, RevisionRule rule) {
-        return name != null && posted != null && rule.publicationType(name).isPresent()
-                && !candidates(provider, NOT_SAVED, name, posted, rule).isEmpty();
+        return posted != null && !candidates(provider, NOT_SAVED, name, posted, rule).isEmpty();
     }
 
     private List<Announcement> candidates(AgencyCode provider, long revisionId, String name, LocalDate posted, RevisionRule rule) {

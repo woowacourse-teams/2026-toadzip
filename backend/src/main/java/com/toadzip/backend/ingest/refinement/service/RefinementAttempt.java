@@ -47,7 +47,7 @@ public final class RefinementAttempt {
         return key;
     }
 
-    /** 이 원천에서 정정 연결을 시도했으면 그 결과, 아니면(공고를 만들거나 이어받지 않았으면) null. */
+    /** 이 원천의 정정 연결 결과. 원공고를 기다리는 정정·취소공고는 공고를 만들지 않았어도 UNLINKED이고, 그 밖에 만들거나 이어받지 않았으면 null. */
     public LinkResult link() {
         return link;
     }

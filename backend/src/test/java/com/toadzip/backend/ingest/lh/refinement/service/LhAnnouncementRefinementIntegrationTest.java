@@ -79,10 +79,12 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -725,6 +727,30 @@ class LhAnnouncementRefinementIntegrationTest {
             assertThat(cancelled.getPreviousAnnouncement()).isEqualTo(original);
             assertThat(cancelled.isPublished()).isFalse();
         });
+    }
+
+    @Test
+    void 주택목록이_없는_매입임대_취소공고가_원공고보다_먼저_정제되면_마무리에서_만들고_그때까지_정제를_마친_것으로_보지_않는다() throws IOException {
+        purchased("P1", "청년매입임대주택 예비입주자 모집공고", true);
+        purchased("P0", "[취소공고] 청년매입임대주택 예비입주자 모집공고", false);
+        var run = refinement.begin();
+
+        run.refineBundle(List.of("P0"), List.of(sourceKeyOf("P0")));
+        assertThat(followingLhPan("P0")).isEmpty();
+        assertThat(refinedAt("P0")).as("다음 증분 수집이 다시 받아야 한다").isEmpty();
+        run.refineBundle(List.of("P1"), List.of(sourceKeyOf("P1")));
+        run.finish(Instant.MAX, List.of("P0", "P1"), true);
+
+        assertThat(run.report().revisionsLinked()).isOne();
+        assertThat(run.report().revisionsUnlinked()).isZero();
+        assertThat(refinedAt("P1")).isPresent();
+        inTransaction(() -> assertThat(followingLhPan("P0").getFirst().getPreviousAnnouncement().followedSource())
+                .isEqualTo(SourceKey.of(AgencyCode.LH, "P1")));
+    }
+
+    private Optional<LocalDateTime> refinedAt(String panId) {
+        return jdbc.sql("SELECT refined_at FROM lh_announcement_catalog_entries WHERE pan_id = :panId AND refined_at IS NOT NULL")
+                .param("panId", panId).query(LocalDateTime.class).optional();
     }
 
     private void purchased(String panId, String name, boolean withHomeList) throws IOException {
