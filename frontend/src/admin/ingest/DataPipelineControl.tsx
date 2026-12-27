@@ -35,6 +35,7 @@ const pipelineTypes: readonly DataPipelineType[] = [
   'ANNOUNCEMENT_SYNC',
   'SH_ANNOUNCEMENT_COLLECTION',
   'GH_ANNOUNCEMENT_COLLECTION',
+  'FLOOR_PLAN_COLLECTION',
   'ANNOUNCEMENT_REGISTRATION',
 ]
 const complexTypes: readonly DataPipelineType[] = ['COMPLEX_SYNC', 'COMPLEX_COLLECTION', 'COMPLEX_REFINEMENT', 'COMPLEX_REGISTRATION']
@@ -46,6 +47,8 @@ const agencySources: readonly { id: string; title: string; runType: DataPipeline
   // SH·GH는 공식 게시판을 API 키 없이 읽어 원천 저장 뒤 미확정 공고로 정제한다.
   { id: 'sh', title: 'SH', runType: 'SH_ANNOUNCEMENT_COLLECTION', resultTypes: ['SH_ANNOUNCEMENT_COLLECTION'] },
   { id: 'gh', title: 'GH', runType: 'GH_ANNOUNCEMENT_COLLECTION', resultTypes: ['GH_ANNOUNCEMENT_COLLECTION'] },
+  // LH 공고 페이지를 읽고, 저장된 LH·GH 원천으로 단지 평면도를 다시 만든다.
+  { id: 'floor-plan', title: '평면도', runType: 'FLOOR_PLAN_COLLECTION', resultTypes: ['FLOOR_PLAN_COLLECTION'] },
 ]
 
 export function DataPipelineControl({ domain, history }: {
@@ -72,6 +75,7 @@ export function DataPipelineControl({ domain, history }: {
     ANNOUNCEMENT_SYNC: 0,
     SH_ANNOUNCEMENT_COLLECTION: 0,
     GH_ANNOUNCEMENT_COLLECTION: 0,
+    FLOOR_PLAN_COLLECTION: 0,
     ANNOUNCEMENT_REGISTRATION: 0,
   })
   const mounted = useRef(true)
@@ -373,6 +377,7 @@ function initialPipelineStates(): Record<DataPipelineType, PipelineViewState> {
     ANNOUNCEMENT_SYNC: viewState(idleExecution('ANNOUNCEMENT_SYNC')),
     SH_ANNOUNCEMENT_COLLECTION: viewState(idleExecution('SH_ANNOUNCEMENT_COLLECTION')),
     GH_ANNOUNCEMENT_COLLECTION: viewState(idleExecution('GH_ANNOUNCEMENT_COLLECTION')),
+    FLOOR_PLAN_COLLECTION: viewState(idleExecution('FLOOR_PLAN_COLLECTION')),
     ANNOUNCEMENT_REGISTRATION: viewState(idleExecution('ANNOUNCEMENT_REGISTRATION')),
   }
 }

@@ -117,7 +117,8 @@ class DataPipelineTypeTest {
                 DataPipelineStep.COLLECT_LH_ANNOUNCEMENT_DETAILS,
                 DataPipelineStep.COLLECT_REFINE_SH_ANNOUNCEMENTS,
                 DataPipelineStep.COLLECT_REFINE_GH_ANNOUNCEMENTS,
-                DataPipelineStep.COLLECT_REFINE_LH_ANNOUNCEMENTS
+                DataPipelineStep.COLLECT_REFINE_LH_ANNOUNCEMENTS,
+                DataPipelineStep.COLLECT_REFINE_FLOOR_PLANS
         );
     }
 }
