@@ -152,15 +152,20 @@ describe('ConditionInputDialog full mode', () => {
     expect(question('내 이름으로 된 자동차가 있나요?')).toBeInTheDocument()
   })
 
-  it('counts down from the first question and narrows the range with each answer', () => {
+  it('shows how far along the input is as a bar that never goes back, without counting questions', () => {
     renderDialog({ initialDraft: setAnswer({ ...filled, answers: { BIRTH_DATE: '1996-03-02', RESIDENCE_REGION: '11140', IS_UNIVERSITY_STUDENT: false, IS_JOB_SEEKER: false } }, 'FAMILY_TYPE', undefined) })
-    expect(screen.getByText('남은 질문 6~11개')).toBeInTheDocument()
-    press(/^미혼/)
-    expect(screen.getByText('남은 질문 5~6개')).toBeInTheDocument()
-    press('나 혼자'); press('없어요'); press('없어요')
-    expect(screen.getByText('남은 질문 2개')).toBeInTheDocument()
-    write('230')
-    expect(screen.getByText('마지막 질문이에요')).toBeInTheDocument()
+    const steps = () => within(screen.getByRole('list', { name: '입력 순서' })).getAllByRole('listitem')
+    const filled3 = () => steps().reduce((sum, step) => sum + parseFloat(step.querySelector<HTMLElement>('[style]')!.style.width), 0)
+    let last = filled3()
+    expect(steps()[1]).toHaveAttribute('aria-current', 'step')
+    for (const choose of [/^부부·예비부부/, '신고 예정이에요', '2명', '나중에 입력할게요', '3명', '아무도 없어요', '나에게 있어요', '나중에 입력할게요', '예']) {
+      press(choose)
+      if (choose === '신고 예정이에요') press('나중에 입력할게요')
+      expect(filled3()).toBeGreaterThan(last)
+      last = filled3()
+    }
+    expect(steps()[2]).toHaveAttribute('aria-current', 'step')
+    expect(screen.queryByText(/남은 질문/)).not.toBeInTheDocument()
   })
 
   it('skips an amount for later and saves it as unknown', () => {

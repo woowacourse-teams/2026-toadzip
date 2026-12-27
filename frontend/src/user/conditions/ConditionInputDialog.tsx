@@ -18,6 +18,7 @@ import {
   type Question,
 } from './conditionDraft'
 import { FIELD_COPY, type StepNumber } from './conditionFieldCopy'
+import { displayAnswer } from './conditionDisplay'
 import { LockIcon, TickIcon } from './conditionIcons'
 import {
   changedFrom,
@@ -36,6 +37,7 @@ import {
   type QuestionErrors,
   type View,
 } from './conditionInput'
+import { questionCopy } from './conditionQuestions'
 import type { ProfileField } from './conditionsModel'
 import styles from './ConditionInputDialog.module.css'
 
@@ -176,9 +178,10 @@ function FullDialog({ initialDraft, editing, member, today, saving, error = null
         </div>
         <IconButton size="lg" className={styles.close} label="닫기" onClick={close}><Icon name="close" size={24} /></IconButton>
       </div>
-      {view !== 'summary' && !before && <ConditionProgress question={view} answered={answered} draft={draft} today={today} />}
+      {view !== 'summary' && !before && <ConditionProgress question={view} draft={draft} today={today} />}
     </div>
     <div ref={bodyRef} className={styles.body}>
+      {view !== 'summary' && !before && <JustAnswered question={answered} draft={draft} today={today} />}
       {view === 'summary'
         ? <Summary headingRef={headingRef} draft={draft} today={today} editing={editing} guest={!member} order={order} onOpen={openFromSummary} />
         : <QuestionForm key={view} question={view} draft={draft} today={today} problem={problem} headingRef={headingRef} label={nextLabel(view, draft, before, today)}
@@ -194,6 +197,14 @@ function FullDialog({ initialDraft, editing, member, today, saving, error = null
       cancelLabel="그만두기" confirmLabel="계속 입력하기" onCancel={onClose} onConfirm={() => setConfirm(null)} onDismiss={() => setConfirm(null)} />}
     {confirm === 'discard' && <UnsavedDialog onDiscard={onClose} onSave={saveEdits} onDismiss={() => setConfirm(null)} />}
   </ConditionModal>
+}
+
+/** 고른 답은 다음 질문이 뜨며 사라지므로 방금 한 답을 다음 질문 위에 한 줄로 남긴다. */
+function JustAnswered({ question, draft, today }: { readonly question: Question | null; readonly draft: ConditionDraft; readonly today: string }) {
+  const value = question && displayAnswer(question, draft, today)
+  return <p className={styles.answered} role="status">{question && <>
+    {value !== null && <TickIcon size={12} />}<span>{questionCopy(question, draft).label}</span>{' '}<b>{value ?? '나중에 입력'}</b>
+  </>}</p>
 }
 
 function UnsavedDialog({ onDiscard, onSave, onDismiss }: { readonly onDiscard: () => void; readonly onSave: () => void; readonly onDismiss: () => void }) {

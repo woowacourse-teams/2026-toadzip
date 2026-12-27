@@ -75,6 +75,38 @@
   scrollbar-width: thin;
 }
 
+/* 자리가 모자라면 답이 아니라 항목 이름을 줄인다. */
+.answered {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  white-space: nowrap;
+}
+
+.answered:not(:empty) {
+  margin-bottom: 10px;
+}
+
+.answered span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.answered b,
+.answered svg {
+  flex: 0 0 auto;
+  color: var(--ds-color-text);
+  font-weight: 600;
+}
+
+/* 작은 휴대폰에서 자판이 뜨면 질문과 칸이 먼저 보이게 접는다. */
+@container (max-height: 340px) {
+  .answered { display: none; }
+}
+
 .brought {
   margin: 28px 0 20px;
   padding: 10px 12px;
