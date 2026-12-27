@@ -88,7 +88,7 @@ class ComplexCurrentSupplies {
 
     private static List<CurrentAnnouncementHomesResponse.Group> groups(SupplySheet sheet, Map<Long, List<HomeResponse>> homesByRow) {
         return sheet.rows().stream()
-                .filter(row -> RecruitedHomes.grouped(row.sourceHousingTypeName(), homesByRow.getOrDefault(row.id(), List.of())))
+                .filter(row -> RecruitedHomes.grouped(homesByRow.getOrDefault(row.id(), List.of())))
                 .map(row -> new CurrentAnnouncementHomesResponse.Group(row.sourceComplexName(),
                         sheet.rowCount(row.id(), SupplyQuota.Kind.RESERVE))).toList();
     }

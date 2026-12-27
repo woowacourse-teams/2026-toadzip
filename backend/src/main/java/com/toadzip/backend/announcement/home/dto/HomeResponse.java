@@ -4,6 +4,7 @@ import com.toadzip.backend.announcement.home.domain.HomeLease;
 import com.toadzip.backend.announcement.home.domain.RecruitedHome;
 import com.toadzip.backend.announcement.supply.domain.AnnouncementSupplyTarget;
 import com.toadzip.backend.announcement.supply.domain.SupplyRowTarget;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
@@ -19,15 +20,12 @@ public record HomeResponse(
         String floorLabel,
         Boolean elevatorInstalled,
         String genderLimit,
-        List<Lease> leases) {
+        List<Lease> leases,
+        // 공개 응답은 공급행의 homesGrouped로 한 번만 알린다.
+        @JsonIgnore boolean grouped) {
 
     public HomeResponse {
         leases = List.copyOf(leases);
-    }
-
-    /** 이 집을 가리키는 이름. 집마다 따로 신청하는 공고는 공급행의 이름이 이것이다. */
-    public String name() {
-        return RecruitedHome.Unit.name(buildingDong, unitNumber);
     }
 
     public static HomeResponse from(RecruitedHome home) {
@@ -36,7 +34,7 @@ public record HomeResponse(
                 unit.unitNumber(), unit.typeName(), unit.exclusiveArea(), unit.roomCount(), unit.floorLabel(),
                 unit.elevatorInstalled(), unit.genderLimit(),
                 home.getLeases().stream().sorted(Comparator.comparingInt((HomeLease lease) -> lease.getCell().getDisplayOrder())
-                        .thenComparing(lease -> lease.getCell().getId())).map(Lease::from).toList());
+                        .thenComparing(lease -> lease.getCell().getId())).map(Lease::from).toList(), home.isGrouped());
     }
 
     /**

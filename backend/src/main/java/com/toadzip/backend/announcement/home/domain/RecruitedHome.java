@@ -61,6 +61,10 @@ public class RecruitedHome {
     @Embedded
     private Unit unit;
 
+    /** 주택군으로 묶어 신청받는 집인지. 아니면 신청자가 이 집에 따로 신청한다. */
+    @Column(nullable = false)
+    private boolean grouped;
+
     @ElementCollection
     @OnDelete(action = OnDeleteAction.CASCADE)
     @CollectionTable(name = "recruited_home_leases", joinColumns = @JoinColumn(name = "recruited_home_id"))
@@ -69,17 +73,19 @@ public class RecruitedHome {
     @Column(nullable = false)
     private int displayOrder;
 
-    private RecruitedHome(SupplyRow supplyRow, HousingComplex building, Unit unit, List<HomeLease> leases, int displayOrder) {
+    private RecruitedHome(SupplyRow supplyRow, HousingComplex building, Unit unit, boolean grouped, List<HomeLease> leases,
+            int displayOrder) {
         this.announcement = supplyRow.getAnnouncement();
         this.supplyRow = supplyRow;
         this.building = building;
         this.unit = unit;
+        this.grouped = grouped;
         this.leases.addAll(leases);
         this.displayOrder = displayOrder;
     }
 
-    public static RecruitedHome create(SupplyRow supplyRow, HousingComplex building, Unit unit, List<HomeLease> leases,
-            int displayOrder) {
+    public static RecruitedHome create(SupplyRow supplyRow, HousingComplex building, Unit unit, boolean grouped,
+            List<HomeLease> leases, int displayOrder) {
         if (supplyRow == null || building == null || unit == null) {
             throw new IllegalArgumentException("모집 주택은 모집단위와 건물, 호가 필요하다.");
         }
@@ -95,7 +101,7 @@ public class RecruitedHome {
                 throw new IllegalArgumentException("한 집에서 공급대상 하나의 금액은 하나다.");
             }
         }
-        return new RecruitedHome(supplyRow, building, unit, leases, displayOrder);
+        return new RecruitedHome(supplyRow, building, unit, grouped, leases, displayOrder);
     }
 
     /**

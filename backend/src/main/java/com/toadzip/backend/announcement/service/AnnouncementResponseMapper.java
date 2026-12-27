@@ -325,7 +325,7 @@ final class AnnouncementResponseMapper {
                 row.exclusiveArea(), row.supplyArea(), row.adminModified(), row.displayTypeName(),
                 row.complexes().stream().map(this::supplyComplexResponse).toList(),
                 homes,
-                homes.isEmpty() ? null : RecruitedHomes.grouped(row.sourceHousingTypeName(), homes)
+                homes.isEmpty() ? null : RecruitedHomes.grouped(homes)
         );
     }
 

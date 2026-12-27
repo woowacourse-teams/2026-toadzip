@@ -229,6 +229,22 @@ class RecruitedHomeIntegrationTest {
     }
 
     @Test
+    void 공급표에서_집_이름을_고쳐도_집마다_따로_신청하는_공고로_보인다() throws Exception {
+        ObjectNode request = request(XlsxFixture.sheet().row("주소", "호").row("서울특별시 중구 을지로 30", 101).bytes());
+        request.put("publish", true);
+        save(request).andExpect(status().isOk());
+        flushAndClear();
+
+        correct(sheet -> ((ObjectNode) sheet.get("housingTypes").get(0)).put("name", "101호(1형)"))
+                .andExpect(status().isOk());
+        flushAndClear();
+
+        mvc.perform(get("/api/v1/announcements/{id}", announcementId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.supplyRows[0].sourceHousingTypeName").value("101호(1형)"))
+                .andExpect(jsonPath("$.data.supplyRows[0].homesGrouped").value(false));
+    }
+
+    @Test
     void 다시_올리면_집을_바꾸고_이미_만든_건물과_모집단위를_다시_쓴다() throws Exception {
         save(request(groupedList())).andExpect(status().isOk());
         flushAndClear();
@@ -272,17 +288,23 @@ class RecruitedHomeIntegrationTest {
 
     @Test
     void 다시_올린_목록에서_빠진_건물은_공고에서_떨어져_휴지통으로_옮길_수_있다() throws Exception {
-        XlsxFixture both = XlsxFixture.sheet().row("주소", "호").row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201)
-                .row("서울특별시 중구 을지로 30", 101);
+        XlsxFixture both = XlsxFixture.sheet().row(null, null, "1순위", "2순위").row("주소", "호", "임대보증금", "임대보증금")
+                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201, 1000000, 2000000)
+                .row("서울특별시 중구 을지로 30", 101, 1100000, 2100000);
         save(request(both.bytes())).andExpect(status().isOk());
         flushAndClear();
         long dropped = jdbc.queryForObject("SELECT id FROM housing_complexes WHERE name = '을지로 30'", Long.class);
         trashBuilding(dropped).andExpect(status().isConflict());
 
-        save(request(XlsxFixture.sheet().row("주소", "호").row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201).bytes()))
-                .andExpect(status().isOk());
+        save(request(XlsxFixture.sheet().row(null, null, "1순위").row("주소", "호", "임대보증금")
+                .row("서울특별시 중구 세종대로 110 (태평로1가, 두꺼비빌)", 201, 1200000).bytes())).andExpect(status().isOk());
         flushAndClear();
 
+        assertThat(jdbc.queryForList("""
+                SELECT target.label || '|' || lease.rental_deposit FROM recruited_home_leases lease
+                JOIN supply_row_targets cell ON cell.id = lease.supply_row_target_id
+                JOIN announcement_supply_targets target ON target.id = cell.supply_target_id""", String.class))
+                .containsExactly("1순위|1200000");
         assertThat(jdbc.queryForList("SELECT source_complex_name FROM announcement_complexes WHERE announcement_id = ?",
                 String.class, announcementId)).containsExactly("두꺼비빌");
         assertThat(jdbc.queryForList("SELECT before_value::jsonb ->> 'housingComplexId' FROM admin_data_changes WHERE action = 'REMOVE_UNUSED'",
