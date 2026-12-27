@@ -22,7 +22,8 @@ import org.springframework.stereotype.Component;
  * 기관이 공고에 붙이는 공급주택목록 엑셀을 읽는다. 지역본부마다 열의 순서와 이름, 제목 행 수가 달라 자리로 읽지 않고 '주소' 칸이 있는 행을 머리글로
  * 삼아 열 이름으로 찾는다. 금액 열은 위 행에 병합된 이름(`청년 1순위`)으로 가른다.
  *
- * <p>모르는 값은 비워 둔다. 임대조건 칸에 `임대조건 산정중`처럼 금액 대신 글이 있으면 그 집의 금액이 없는 것이다. 주소나 호를 읽지 못한 줄이 있으면
+ * <p>모르는 값은 비워 둔다. 임대조건 칸에 `임대조건 산정중`처럼 금액 대신 글이 있으면 그 집의 금액이 없는 것이다. 든든전세처럼 제목이 전세이고 월임대료
+ * 열이 없는 목록만 월세를 0원으로 읽는다. 주소나 호를 읽지 못한 줄이 있으면
  * 그 줄만 빼지 않고 파일 전체를 거절한다. 집이 조용히 빠진 공고가 공개되면 안 되기 때문이다.
  */
 @Component
@@ -70,7 +71,9 @@ public class HomeListReader {
         if (leases.keySet().stream().anyMatch(title -> title.length() > HomeList.MAX_NAME_LENGTH)) {
             throw new AdminDataInvalidException("금액 열의 이름은 " + HomeList.MAX_NAME_LENGTH + "자 이하여야 합니다.");
         }
-        return new Header(row, fields, leases);
+        boolean rentless = leases.values().stream().noneMatch(columns -> columns.containsKey(LeaseField.RENT));
+        return new Header(row, fields, leases, rentless && grid.first(text -> text.contains("전세"))
+                .filter(title -> title.row() < row).isPresent());
     }
 
     /** 금액 열 바로 위에 병합된 대상 이름. 대상을 가르지 않는 제목이거나 주소 열까지 걸친 문서 제목이면 이름이 없다. */
@@ -223,7 +226,7 @@ public class HomeListReader {
         }
     }
 
-    private record Header(int row, Map<Field, Integer> fields, Map<String, Map<LeaseField, Integer>> leases) {
+    private record Header(int row, Map<Field, Integer> fields, Map<String, Map<LeaseField, Integer>> leases, boolean jeonse) {
 
         Integer column(Field field) {
             return fields.get(field);
@@ -255,7 +258,9 @@ public class HomeListReader {
             // '무보증월세여부'가 N인 집의 전환임대료 칸에는 0이 적혀 있다. 무료가 아니라 고를 수 없다는 뜻이다.
             boolean noDeposit = !columns.containsKey(LeaseField.NO_DEPOSIT)
                     || yes(grid.text(row, columns.get(LeaseField.NO_DEPOSIT))).orElse(false);
-            HomeList.Lease lease = new HomeList.Lease(index, amount.apply(LeaseField.DEPOSIT), amount.apply(LeaseField.RENT),
+            BigDecimal deposit = amount.apply(LeaseField.DEPOSIT);
+            HomeList.Lease lease = new HomeList.Lease(index, deposit,
+                    header.jeonse() && deposit != null ? BigDecimal.ZERO : amount.apply(LeaseField.RENT),
                     amount.apply(LeaseField.MAX_DEPOSIT), amount.apply(LeaseField.MIN_RENT),
                     noDeposit ? amount.apply(LeaseField.NO_DEPOSIT_RENT) : null);
             boolean empty = lease.rentalDeposit() == null && lease.monthlyRent() == null && lease.maxConvertedDeposit() == null

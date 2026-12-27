@@ -11,6 +11,7 @@ import com.toadzip.backend.datachange.exception.AdminDataInvalidException;
 import com.toadzip.backend.housing.domain.BuildingType;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
@@ -75,6 +76,23 @@ class HomeListReaderTest {
                 .containsExactly("서울특별시 중구 세종대로 110", "제주특별자치도 제주시 산천단동3길 8-4");
         assertThat(list.buildings()).extracting(HomeList.Building::buildingType)
                 .containsExactly(BuildingType.OFFICETEL, BuildingType.ETC);
+    }
+
+    @Test
+    void 월임대료_열이_없는_전세_목록만_월세를_0원으로_읽는다() {
+        XlsxFixture jeonse = XlsxFixture.sheet().row("비분양전환형 든든전세주택 공급대상주택 목록")
+                .row("주소", "호", "임대보증금")
+                .row("경상남도 양산시 물금읍 서남3길 15", 201, 100000000)
+                .row("경상남도 양산시 물금읍 서남3길 15", 202, "산정중");
+        List<HomeList.Home> homes = reader.read(jeonse.bytes()).homes();
+        assertThat(homes.getFirst().leases()).extracting(HomeList.Lease::rentalDeposit, HomeList.Lease::monthlyRent)
+                .containsExactly(tuple(BigDecimal.valueOf(100000000), BigDecimal.ZERO));
+        assertThat(homes.getLast().leases()).isEmpty();
+
+        XlsxFixture unknown = XlsxFixture.sheet().row("매입임대주택 공급대상주택 목록").row("주소", "호", "임대보증금")
+                .row("경상남도 양산시 물금읍 서남3길 15", 201, 100000000);
+        assertThat(reader.read(unknown.bytes()).homes().getFirst().leases()).extracting(HomeList.Lease::monthlyRent)
+                .containsExactly((BigDecimal) null);
     }
 
     @Test
