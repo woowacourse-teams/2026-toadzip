@@ -49,7 +49,7 @@ export function isCalculable({ deposit, monthlyRent }: LeaseAmount) {
   return deposit !== null && monthlyRent !== null
 }
 
-/** 관리비는 자료가 없어 더하지 않는다. 보증금이나 월세를 모르면 계산하지 않는다. */
+/** 관리비를 모르는 단지가 더 싸 보이지 않게 관리비는 더하지 않는다. 보증금이나 월세를 모르면 계산하지 않는다. */
 export function monthlyCost({ deposit, monthlyRent }: LeaseAmount, { cash, loanRate }: Budget): MonthlyCost | null {
   if (deposit === null || monthlyRent === null) return null
   const loan = Math.max(0, deposit - cash)

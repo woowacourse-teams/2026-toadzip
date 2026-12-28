@@ -61,7 +61,7 @@ const BASE_DETAIL: HousingComplexDetailData = {
       exclusiveArea: 44.87,
       supplyArea: 60.12,
       isDuplex: true,
-      maintenanceFee: 123_456,
+      maintenanceFee: null,
       basicRentalCondition: null,
       currentSupplyConditions: [],
     },
@@ -481,6 +481,21 @@ describe('HousingComplexDetailPanel', () => {
       expect(await screen.findByRole('button', { name: '평면도 보기' })).toHaveFocus()
       expect(screen.queryByText(/평면도 제공 여부|평면도 확인 중/)).toBeNull()
     })
+  })
+
+  it('관리비는 면적마다 공용관리비를 보이고 출처를 밝힌다', () => {
+    const { panel } = renderPanel(detailWith({
+      housingTypes: BASE_DETAIL.housingTypes.map((type, index) => ({ ...type, maintenanceFee: [75_100, 94_200][index]! })),
+    }))
+
+    const fees = within(panel).getByRole('table', { name: '전용면적별 공용관리비' })
+    expect(within(fees).getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual(['36㎡약 75,100원', '44㎡약 94,200원'])
+    expect(within(panel).getByText('출처 K-apt')).toBeVisible()
+  })
+
+  it('관리비를 모르는 단지에는 관리비를 두지 않는다', () => {
+    const { panel } = renderPanel()
+    expect(within(panel).queryByRole('heading', { name: '관리비' })).not.toBeInTheDocument()
   })
 })
 

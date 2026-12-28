@@ -174,6 +174,7 @@ function toSupplyRow(
     supplyRowId: row.supplyRowId,
     targets: row.targets,
     totalSupplyHouseholdCount: row.totalSupplyHouseholdCount,
+    maintenanceFee: row.maintenanceFee,
   }
 }
 

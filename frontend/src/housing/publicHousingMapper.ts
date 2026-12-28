@@ -218,6 +218,7 @@ function toAnnouncementSupplyRow(
     occupancyExpectedYearMonth: raw.occupancyExpectedYearMonth,
     supplyType: raw.supplyType,
     totalSupplyHouseholdCount: raw.totalSupplyHouseholdCount,
+    ...(raw.maintenanceFee != null ? { maintenanceFee: raw.maintenanceFee } : {}),
     targets: raw.targets.map(toAnnouncementSupplyTarget),
   }
 }

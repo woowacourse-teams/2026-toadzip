@@ -9,9 +9,11 @@ import { typeNameBesideArea } from '../detail/housingTypeName.ts'
 import { FloorPlanButton } from '../floor-plans/FloorPlanButton'
 import { useFloorPlans, type HousingTypeFloorPlans } from '../floor-plans/useFloorPlans'
 import { useNearScreen } from '../floor-plans/useNearScreen'
+import { feeRange } from '../maintenance/maintenanceLabel.ts'
 import type { AnnouncementHome, AnnouncementSupplyTarget, SharedTargetCount } from '../../housing/publicHousing.ts'
 import type { HousingAnnouncementSupplyComplexGroup, HousingAnnouncementSupplyUnit } from './announcementDetailPresentation.ts'
 import { formatHousingArea as formatArea } from '../../housing/housingArea'
+import { formatHousingMoneyWon } from '../../housing/housingMoney'
 import { withJosa } from '../../user/conditions/conditionFormat'
 import { MISSING_DATA_LABEL } from '../../housing/missingData'
 import { isCalculable, leaseAmounts } from '../../housing/monthlyCost'
@@ -128,6 +130,7 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
   const comparable = pastResults != null && isComparable(units, pastResults)
   const comparing = comparable && district === null
   const notes = [(countsWaitlist || waitsForHome) && '예비입주자는 공실이 생기면 순번에 따라 입주해요.', !showsCount && !recruitsHomes && '모집 규모는 공고문에서 확인해 주세요.', mixesTargets && "'공통'은 여러 신청 대상·주택형의 합계예요.", targetNames.length <= 1 && lowestNote].filter(Boolean).join(' ')
+  const showsMaintenanceFee = cards.some(({ rows }) => rows.some(({ row }) => row.maintenanceFee != null))
   function chooseDistrict(name: string | null) {
     onDistrictChange(name, name === null ? null : countedGroups.flatMap((group) => districtName(group) === name && group.complexId !== null ? [group.complexId] : []))
   }
@@ -201,6 +204,7 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
         </button>}
         {showsUncertain && complexCards(uncertain)}
         {notes && <p className={tableStyles.note}>{notes}</p>}
+        {showsMaintenanceFee && <p className={tableStyles.note}>공용관리비 출처 K-apt</p>}
     </section>
   )
 }
@@ -302,6 +306,7 @@ function ComplexCard({ sourceUrl, group, rows, uncertain, count, chosen, targetS
     target: chosen,
   })
   const floorPlanButton = floorPlans.open && <FloorPlanButton placement="row" name={group.name} onOpen={floorPlans.open} />
+  const commonFee = feeRange(rows.map(({ row }) => row.maintenanceFee))
   const facts = [group.totalHouseholdCount && `총 ${group.totalHouseholdCount.toLocaleString('ko-KR')}세대`, elevatorLabel(homes)].filter(Boolean)
   const heading = <>
     <span className={styles.countTile} data-unknown={(homes.length === 0 && count === null) || undefined}>
@@ -360,6 +365,7 @@ function ComplexCard({ sourceUrl, group, rows, uncertain, count, chosen, targetS
         ))}
       </tbody>
     </table>}
+    {showsTable && commonFee && <p className={styles.commonFee}>공용관리비 <span>약 {commonFee}</span></p>}
     {canExplain && <AmountDisclosure label={moreLabel} accessibleLabel={`${group.name} ${moreLabel}`} beside={floorPlanButton}>
       {group.rows.map((row) => <HousingTypeDetail key={row.supplyRowId} complexName={group.name} row={row} chosen={chosen} waitlistOnly={waitlistOnly} showsRent={showsRent}
         floorPlans={floorPlans.ofType(row.housingType?.housingTypeId)} />)}
@@ -407,6 +413,7 @@ function HousingTypeDetail({ complexName, row, chosen, waitlistOnly, showsRent, 
   const facts = [
     row.sharedRecruitment ? '주택형 통합 모집' : row.totalSupplyHouseholdCount === null ? null : supplyCountLabel(row.totalSupplyHouseholdCount, waitlistOnly || recruitsOnlyWaitlist([row])),
     supplyArea !== null && `공급면적 ${formatArea(supplyArea)}`,
+    row.maintenanceFee != null && `공용관리비 약 ${formatHousingMoneyWon(row.maintenanceFee)}`,
     row.occupancyExpectedYearMonth && `첫 입주 ${formatYearMonth(row.occupancyExpectedYearMonth)}`,
   ].filter(Boolean)
   const targets = visibleTargets(row)
