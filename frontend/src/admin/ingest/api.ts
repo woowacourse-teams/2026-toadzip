@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from '../../api/apiBaseUrl'
+import { adminFetch } from '../auth/adminSessionActivity'
 export type DataPipelineType =
   | 'COMPLEX_REGISTRATION'
   | 'COMPLEX_COLLECTION'
@@ -102,7 +103,7 @@ export type LhAnnouncementQuality = {
 }
 
 export async function getLhAnnouncementQuality(): Promise<LhAnnouncementQuality> {
-  const response = await fetch(`${apiBaseUrl}/api/admin/ingest/quality/lh-announcements`, {
+  const response = await adminFetch(`${apiBaseUrl}/api/admin/ingest/quality/lh-announcements`, {
     credentials: 'include',
   })
   const body = await readJson(response)
@@ -140,6 +141,11 @@ type CsrfToken = {
 
 const apiBaseUrl = getApiBaseUrl()
 
+/** 로그인이 풀리면 상태를 되풀이해 조회하지 않는다. 다시 로그인하면 화면이 새로 조회한다. */
+export function isLoggedOut(error: unknown) {
+  return error instanceof DataPipelineApiError && error.status === 401
+}
+
 export class DataPipelineApiError extends Error {
   readonly status: number
   readonly serverResponse: unknown
@@ -173,7 +179,7 @@ export function isExternalDataCollectionReport(value: unknown): value is Externa
 
 export async function startDataPipeline(type: DataPipelineType): Promise<DataPipelineExecution> {
   const csrfToken = await requestCsrfToken()
-  const response = await fetch(`${apiBaseUrl}${pipelinePath(type)}`, {
+  const response = await adminFetch(`${apiBaseUrl}${pipelinePath(type)}`, {
     method: 'POST',
     credentials: 'include',
     headers: { [csrfToken.headerName]: csrfToken.token },
@@ -183,7 +189,7 @@ export async function startDataPipeline(type: DataPipelineType): Promise<DataPip
 
 /** 서버가 공공데이터포털 수집 키를 설정했는지 알려 준다. 키 값은 받지 않는다. */
 export async function getDataPipelineReadiness(): Promise<{ serviceKeyConfigured: boolean }> {
-  const response = await fetch(`${apiBaseUrl}/api/admin/ingest/pipelines/readiness`, { credentials: 'include' })
+  const response = await adminFetch(`${apiBaseUrl}/api/admin/ingest/pipelines/readiness`, { credentials: 'include' })
   const body = await readJson(response)
   if (!response.ok) throw apiError(response.status, body)
   if (!isRecord(body) || typeof body.serviceKeyConfigured !== 'boolean') {
@@ -195,14 +201,14 @@ export async function getDataPipelineReadiness(): Promise<{ serviceKeyConfigured
 export async function getDataPipelineStatus(
   type: DataPipelineType,
 ): Promise<DataPipelineExecution> {
-  const response = await fetch(`${apiBaseUrl}${pipelinePath(type)}`, {
+  const response = await adminFetch(`${apiBaseUrl}${pipelinePath(type)}`, {
     credentials: 'include',
   })
   return readExecutionResponse(response)
 }
 
 export async function getDataPipelineExecution(executionId: string): Promise<DataPipelineExecution> {
-  const response = await fetch(
+  const response = await adminFetch(
     `${apiBaseUrl}/api/admin/ingest/pipelines/executions/${encodeURIComponent(executionId)}`,
     { credentials: 'include' },
   )
@@ -210,7 +216,7 @@ export async function getDataPipelineExecution(executionId: string): Promise<Dat
 }
 
 async function requestCsrfToken(): Promise<CsrfToken> {
-  const response = await fetch(`${apiBaseUrl}/api/admin/auth/csrf`, {
+  const response = await adminFetch(`${apiBaseUrl}/api/admin/auth/csrf`, {
     credentials: 'include',
   })
   const body = await readJson(response)
@@ -368,7 +374,7 @@ function pipelinePath(type: DataPipelineType): string {
 
 export async function stopDataPipeline(executionId: string): Promise<DataPipelineExecution> {
   const csrfToken = await requestCsrfToken()
-  const response = await fetch(
+  const response = await adminFetch(
     `${apiBaseUrl}/api/admin/ingest/pipelines/executions/${encodeURIComponent(executionId)}/stop`,
     {
       method: 'POST',
@@ -400,7 +406,7 @@ export type IngestFailure = {
 export async function getPipelineHistory(page: number, domain?: 'complex' | 'announcement'): Promise<DataPipelineExecution[]> {
   const query = new URLSearchParams({ page: String(page), size: '20' })
   if (domain) query.set('domain', domain)
-  const response = await fetch(`${apiBaseUrl}/api/admin/ingest/pipelines/history?${query}`, {credentials:'include'})
+  const response = await adminFetch(`${apiBaseUrl}/api/admin/ingest/pipelines/history?${query}`, {credentials:'include'})
   const body = await readJson(response)
   if (!response.ok) throw apiError(response.status,body)
   if (!Array.isArray(body) || !body.every(isDataPipelineExecution)) throw new Error('실행 이력 응답 형식이 올바르지 않습니다.')
