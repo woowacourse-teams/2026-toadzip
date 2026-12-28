@@ -140,6 +140,22 @@ export interface ComplexBasicRentalCondition {
   readonly collectedAt: string | null
 }
 
+/** K-apt가 공개한 한 달 관리비에서 단지 전체에 같은 값. 주택형마다 다른 공용관리비는 주택형에 있다. */
+export interface ComplexMaintenance {
+  /** 관리비가 부과된 달(YYYY-MM) */
+  readonly month: string
+  /** 한 세대가 쓴 만큼 낸 전기·수도·난방 등의 평균. 이상한 값이면 null */
+  readonly averageUsageFee: AverageUsageFee | null
+}
+
+export interface AverageUsageFee {
+  readonly total: number
+  readonly electricity: number | null
+  readonly water: number | null
+  /** 개별난방 단지는 가스 회사에 따로 내므로 null */
+  readonly heating: number | null
+}
+
 export interface RawComplexHousingType {
   readonly housingTypeId: number
   readonly name: string | null
@@ -148,6 +164,7 @@ export interface RawComplexHousingType {
   readonly floorPlanImageUrl: string | null
   readonly floorPlan3dImageUrl: string | null
   readonly isDuplex: boolean | null
+  /** 이 전용면적의 한 달 공용관리비 */
   readonly maintenanceFee: number | null
   readonly basicRentalCondition: ComplexBasicRentalCondition | null
   readonly currentSupplyConditions: readonly RawComplexSupplyCondition[]
@@ -188,6 +205,8 @@ export interface RawComplexDetail {
   readonly images: readonly string[]
   readonly overviewImageUrl: string | null
   readonly housingTypes: readonly RawComplexHousingType[]
+  /** 관리비를 아는 단지에만 있다. */
+  readonly maintenance?: ComplexMaintenance | null
   readonly currentAnnouncements: readonly RawComplexCurrentAnnouncement[]
   /** 이 건물에서 지금 모집하는 집. 집마다 금액이 다른 매입임대 건물에만 있다. */
   readonly currentHomes?: readonly { readonly announcementId: number, readonly groups: readonly RecruitmentGroup[], readonly homes: readonly RawAnnouncementHome[] }[]
@@ -214,6 +233,7 @@ export interface ComplexHousingType {
   readonly floorPlanImageUrl: string | null
   readonly floorPlan3dImageUrl: string | null
   readonly isDuplex: boolean | null
+  /** 이 전용면적의 한 달 공용관리비 */
   readonly maintenanceFee: number | null
   readonly basicRentalCondition: ComplexBasicRentalCondition | null
   readonly currentSupplyConditions: readonly ComplexSupplyCondition[]
@@ -290,6 +310,7 @@ export interface ComplexDetail {
   readonly images: readonly string[]
   readonly overviewImageUrl: string | null
   readonly housingTypes: readonly ComplexHousingType[]
+  readonly maintenance?: ComplexMaintenance | null
   readonly currentAnnouncements: readonly ComplexCurrentAnnouncement[]
   readonly currentHomes?: readonly ComplexCurrentHomes[]
   readonly raw: RawComplexDetail
@@ -419,6 +440,8 @@ export interface RawAnnouncementSupplyComplex {
   readonly longitude?: number | null
   readonly totalHouseholdCount: number | null
   readonly overviewImageUrl: string | null
+  /** 관리비를 아는 단지에만 있다. */
+  readonly maintenance?: ComplexMaintenance | null
 }
 
 export interface RawAnnouncementHousingType {
@@ -502,6 +525,8 @@ export interface RawAnnouncementSupplyRow {
   readonly occupancyExpectedYearMonth: string | null
   readonly supplyType: string | null
   readonly totalSupplyHouseholdCount: number | null
+  /** 이 줄의 전용면적으로 나눈 한 달 공용관리비 */
+  readonly maintenanceFee?: number | null
   readonly targets: readonly RawAnnouncementSupplyTarget[]
 }
 
@@ -570,6 +595,8 @@ export interface AnnouncementSupplyComplex {
   readonly longitude?: number | null
   readonly totalHouseholdCount: number | null
   readonly overviewImageUrl: string | null
+  /** 관리비를 아는 단지에만 있다. */
+  readonly maintenance?: ComplexMaintenance | null
 }
 
 export interface AnnouncementHousingType {
@@ -613,6 +640,8 @@ export interface AnnouncementSupplyRow {
   readonly occupancyExpectedYearMonth: string | null
   readonly supplyType: string | null
   readonly totalSupplyHouseholdCount: number | null
+  /** 이 줄의 전용면적으로 나눈 한 달 공용관리비 */
+  readonly maintenanceFee?: number | null
   readonly targets: readonly AnnouncementSupplyTarget[]
 }
 

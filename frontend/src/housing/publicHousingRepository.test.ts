@@ -598,6 +598,18 @@ describe('공공주택 HTTP repository', () => {
     expect(detail.raw).toEqual(COMPLEX_DETAIL)
   })
 
+  it('단지 관리비를 읽고, 모르는 단지는 비워 둔다', async () => {
+    const maintenance = { month: '2026-10', averageUsageFee: { total: 30_300, electricity: 19_900, water: 9_900, heating: null } }
+    const findWith = (value: unknown) => createRepository(
+      vi.fn().mockResolvedValue(jsonResponse({ data: { ...COMPLEX_DETAIL, maintenance: value } })), 'https://api.example.test',
+    ).findComplexDetail('17', new AbortController().signal)
+
+    expect((await findWith(maintenance)).maintenance).toEqual(maintenance)
+    expect((await findWith({ month: '2026-10', averageUsageFee: null })).maintenance).toEqual({ month: '2026-10', averageUsageFee: null })
+    expect((await findWith(null)).maintenance).toBeUndefined()
+    await expect(findWith({ month: '10월', averageUsageFee: null })).rejects.toBeInstanceOf(PublicHousingContractError)
+  })
+
   it('canonical positive Java Long이 아닌 상세 ID는 요청하지 않는다', async () => {
     const fetchMock = vi.fn()
     const repository = createRepository(fetchMock, '')

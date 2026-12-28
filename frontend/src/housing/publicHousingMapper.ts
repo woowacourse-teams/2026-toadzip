@@ -116,6 +116,7 @@ export function toComplexDetail(raw: RawComplexDetail): ComplexDetail {
     images: raw.images,
     overviewImageUrl: raw.overviewImageUrl,
     housingTypes: raw.housingTypes.map(toComplexHousingType),
+    ...(raw.maintenance ? { maintenance: raw.maintenance } : {}),
     currentAnnouncements: raw.currentAnnouncements.map(
       toComplexCurrentAnnouncement,
     ),
@@ -218,6 +219,7 @@ function toAnnouncementSupplyRow(
     occupancyExpectedYearMonth: raw.occupancyExpectedYearMonth,
     supplyType: raw.supplyType,
     totalSupplyHouseholdCount: raw.totalSupplyHouseholdCount,
+    ...(raw.maintenanceFee != null ? { maintenanceFee: raw.maintenanceFee } : {}),
     targets: raw.targets.map(toAnnouncementSupplyTarget),
   }
 }
@@ -239,6 +241,7 @@ function toAnnouncementSupplyComplex(raw: RawAnnouncementSupplyComplex): Announc
     longitude: raw.longitude,
     totalHouseholdCount: raw.totalHouseholdCount,
     overviewImageUrl: raw.overviewImageUrl,
+    ...(raw.maintenance ? { maintenance: raw.maintenance } : {}),
   }
 }
 

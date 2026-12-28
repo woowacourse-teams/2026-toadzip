@@ -33,6 +33,8 @@ export interface HousingAnnouncementSupplyComplexGroup {
   readonly name: string
   readonly address: string | null
   readonly totalHouseholdCount: number | null
+  /** 관리비가 부과된 달(YYYY-MM). 관리비를 모르면 없다. */
+  readonly maintenanceMonth?: string
   readonly rows: readonly HousingAnnouncementDetailSupplyRow[]
 }
 
@@ -95,6 +97,7 @@ export function groupAnnouncementSupplyRows(
     const unit = units.get(key)
     return {
       ...(unit ? { unit } : {}),
+      ...(complex?.maintenance ? { maintenanceMonth: complex.maintenance.month } : {}),
       address: complex?.address ?? null,
       complexId: complex?.complexId ?? null,
       key,
@@ -174,6 +177,7 @@ function toSupplyRow(
     supplyRowId: row.supplyRowId,
     targets: row.targets,
     totalSupplyHouseholdCount: row.totalSupplyHouseholdCount,
+    maintenanceFee: row.maintenanceFee,
   }
 }
 

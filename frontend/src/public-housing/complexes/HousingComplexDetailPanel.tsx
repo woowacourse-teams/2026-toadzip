@@ -18,7 +18,8 @@ import { StreetViewEntry } from '../../street-view/StreetViewEntry'
 import type { StreetViewController } from '../../street-view/useStreetView'
 import { FloorPlanButton } from '../floor-plans/FloorPlanButton'
 import { useFloorPlans, type HousingTypeFloorPlans } from '../floor-plans/useFloorPlans'
-import type { ComplexBasicRentalCondition, ComplexCurrentHomes } from '../../housing/publicHousing'
+import { MaintenanceFees } from '../maintenance/MaintenanceFees'
+import type { ComplexBasicRentalCondition, ComplexCurrentHomes, ComplexMaintenance } from '../../housing/publicHousing'
 import { readableAnnouncementTitle } from '../../housing/announcementTitle'
 import { formatHousingArea } from '../../housing/housingArea'
 import { agencyLabelBesideLogo } from '../../housing/agencyLabel'
@@ -90,6 +91,7 @@ export interface HousingComplexDetailData {
   readonly totalParkingCount: number | null
   readonly images: readonly string[]
   readonly housingTypes: readonly HousingComplexDetailHousingType[]
+  readonly maintenance?: ComplexMaintenance | null
   readonly currentAnnouncements: readonly HousingComplexDetailAnnouncement[]
   /** 공고마다 이 건물에서 모집하는 집. 집마다 금액이 다른 매입임대에만 있다. */
   readonly currentHomes?: readonly ComplexCurrentHomes[]
@@ -181,6 +183,7 @@ export function HousingComplexDetailPanel({
         <RecruitedHomes detail={detail} chosenTarget={chosenTarget} />
         <HousingAmounts complexId={detail.complexId} complexName={detail.name} housingTypes={detail.housingTypes} rentalTypeLabel={detail.rentalTypeLabel} pastOnly={showsPastAmounts(detail)}
           recruitsHomes={(detail.currentHomes ?? []).length > 0} />
+        {detail.maintenance && <MaintenanceFees maintenance={detail.maintenance} housingTypes={detail.housingTypes} />}
         <ComplexFacts detail={detail} />
         {onShowMap && address && <ActionRow description={shortRegionName(address)} onClick={onShowMap}>지도에서 보기</ActionRow>}
         <DetailFeedbackLink target={{ resource: 'COMPLEX', id: Number(detail.complexId), name: detail.name }} />
@@ -411,7 +414,6 @@ function housingTypeFacts(housingType: HousingComplexDetailHousingType) {
   return [
     housingType.supplyArea !== null && `공급면적 ${formatHousingArea(housingType.supplyArea)}`,
     housingType.isDuplex && '복층',
-    housingType.maintenanceFee !== null && `관리비 ${formatHousingMoneyReadable(housingType.maintenanceFee)}`,
   ].filter((fact): fact is string => Boolean(fact))
 }
 

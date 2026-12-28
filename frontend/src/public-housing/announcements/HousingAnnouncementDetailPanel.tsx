@@ -78,6 +78,8 @@ export interface HousingAnnouncementDetailSupplyRow {
   readonly housingType: AnnouncementHousingType | null
   readonly occupancyExpectedYearMonth: string | null
   readonly totalSupplyHouseholdCount: number | null
+  /** 이 줄의 전용면적으로 나눈 한 달 공용관리비 */
+  readonly maintenanceFee?: number | null
   readonly targets: readonly AnnouncementSupplyTarget[]
 }
 

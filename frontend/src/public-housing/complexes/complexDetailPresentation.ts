@@ -36,6 +36,7 @@ export function toHousingComplexDetailData(
     heatingTypeLabel: heatingTypeLabel(detail.heatingType),
     housingTypes: detail.housingTypes,
     images: detail.images,
+    maintenance: detail.maintenance,
     moveOutCountLastYear: detail.moveOutCountLastYear,
     name: detail.name ?? '',
     regionName: detail.address?.regionName ?? '',

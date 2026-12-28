@@ -1,6 +1,8 @@
 import type {
+  AverageUsageFee,
   ComplexBasicRentalCondition,
   ComplexFloorPlan,
+  ComplexMaintenance,
   HousingAgency,
   RawAnnouncementAttachment,
   RawAnnouncementApplicationSchedule,
@@ -463,6 +465,7 @@ function decodeAnnouncementSupplyRow(
       recordField(row, 'totalSupplyHouseholdCount', path),
       `${path}.totalSupplyHouseholdCount`,
     ),
+    ...(row.maintenanceFee == null ? {} : { maintenanceFee: nullableSafeIntegerAt(row.maintenanceFee, `${path}.maintenanceFee`) }),
     targets: decodeAnnouncementSupplyTargets(
       recordField(row, 'targets', path),
       `${path}.targets`,
@@ -546,7 +549,24 @@ function decodeAnnouncementSupplyComplex(value: unknown, path: string): RawAnnou
       recordField(complex, 'overviewImageUrl', path),
       `${path}.overviewImageUrl`,
     ),
+    ...(complex.maintenance == null ? {} : { maintenance: decodeMaintenance(complex.maintenance, `${path}.maintenance`) }),
   }
+}
+
+function decodeMaintenance(value: unknown, path: string): ComplexMaintenance {
+  const maintenance = recordAt(value, path)
+  const month = nullableYearMonthStringAt(recordField(maintenance, 'month', path), `${path}.month`)
+  if (month === null) throw new PublicHousingContractError(`${path}.month`)
+  const average = maintenance.averageUsageFee ?? null
+  return { month, averageUsageFee: average === null ? null : decodeAverageUsageFee(average, `${path}.averageUsageFee`) }
+}
+
+function decodeAverageUsageFee(value: unknown, path: string): AverageUsageFee {
+  const fee = recordAt(value, path)
+  const amount = (key: string) => nullableSafeIntegerAt(fee[key] ?? null, `${path}.${key}`)
+  const total = amount('total')
+  if (total === null) throw new PublicHousingContractError(`${path}.total`)
+  return { total, electricity: amount('electricity'), water: amount('water'), heating: amount('heating') }
 }
 
 function decodeNullableAnnouncementHousingType(
@@ -764,6 +784,7 @@ function decodeComplexDetail(value: unknown, path: string): RawComplexDetail {
       recordField(detail, 'overviewImageUrl', path),
       `${path}.overviewImageUrl`,
     ),
+    ...(detail.maintenance == null ? {} : { maintenance: decodeMaintenance(detail.maintenance, `${path}.maintenance`) }),
     housingTypes: decodeComplexHousingTypes(
       recordField(detail, 'housingTypes', path),
       `${path}.housingTypes`,

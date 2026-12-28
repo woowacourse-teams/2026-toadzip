@@ -1,0 +1,33 @@
+.common td {
+  font-variant-numeric: tabular-nums;
+}
+
+.usage {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px var(--ds-space-4);
+  margin: var(--ds-space-4) 0 0;
+  padding: 0 10px;
+}
+
+.usage dt span,
+.breakdown {
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+}
+
+.usage dt {
+  font-weight: 500;
+}
+
+.usage dd {
+  margin: 0;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage .breakdown {
+  grid-column: 1 / -1;
+  font-weight: 400;
+  word-break: keep-all;
+}
