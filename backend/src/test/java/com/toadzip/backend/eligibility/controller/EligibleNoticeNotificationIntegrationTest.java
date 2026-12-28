@@ -4,6 +4,7 @@ import static com.toadzip.backend.eligibility.domain.EligibilityWork.Kind.NOTICE
 import static com.toadzip.backend.eligibility.domain.EligibilityWork.Kind.PROFILE;
 import static com.toadzip.backend.eligibility.domain.ProfileField.HOUSEHOLD_MONTHLY_INCOME;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -28,6 +29,7 @@ import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRe
 import com.toadzip.backend.notification.delivery.service.EligibleNoticeAudience;
 import com.toadzip.backend.notification.delivery.service.EligibleNoticeNotificationListener;
 import com.toadzip.backend.notification.delivery.service.NotificationDeliveryService;
+import com.toadzip.backend.notification.delivery.service.NotificationMaterializationFailure;
 import com.toadzip.backend.notification.delivery.service.NotificationMaterializationService;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -139,6 +141,23 @@ class EligibleNoticeNotificationIntegrationTest extends EligibilityIntegrationSu
     }
 
     @Test
+    void 휴지통에_넣었다_되돌린_공고는_다시_알리지_않는다() throws Exception {
+        saveProfile(0, 3000000);
+        subscribe(SACHEON, true);
+        long notice = publishedNotice();
+        deliverDiscoveries();
+
+        jdbc.update("UPDATE announcements SET admin_deleted=true WHERE id=?", notice);
+        rejudge(notice);
+        assertThat(results.find(USER, notice).orElseThrow().result()).isNull();
+        jdbc.update("UPDATE announcements SET admin_deleted=false WHERE id=?", notice);
+        rejudge(notice);
+
+        assertThat(results.find(USER, notice).orElseThrow().result()).isNotNull();
+        assertThat(discovered()).hasSize(1);
+    }
+
+    @Test
     void 지원할_수_없던_공고가_정정되어_지원할_수_있게_되면_알린다() throws Exception {
         saveProfile(0, 3000000);
         subscribe(SACHEON, true);
@@ -244,6 +263,23 @@ class EligibleNoticeNotificationIntegrationTest extends EligibilityIntegrationSu
         materializer.materializeNextPage(now.plusSeconds(60), 200);
         assertThat(inboxMessages()).hasSize(1);
         assertThat(discovered()).hasSize(1);
+    }
+
+    @Test
+    void 판정_결과를_읽지_못한_이벤트만_미뤄_뒤의_이벤트를_막지_않는다() throws Exception {
+        saveProfile(0, 3000000);
+        subscribe(SACHEON, true);
+        publishedNotice();
+        appendDiscoveries();
+        jdbc.update("UPDATE comparison_latest_results SET result='{\"unknown\":1}' WHERE user_id=?", USER);
+
+        assertThatThrownBy(() -> materializer.materializeNextPage(now, 200))
+                .isInstanceOfSatisfying(NotificationMaterializationFailure.class,
+                        failure -> materializer.postponeFailed(failure.event(), now));
+
+        assertThat(materializer.materializeNextPage(now, 200)).isEmpty();
+        assertThat(jdbc.queryForList("SELECT status || ':' || last_error_code FROM notification_outbox_events"
+                + " WHERE recipient_user_id=?", String.class, USER)).containsExactly("PENDING:MATERIALIZATION_FAILED");
     }
 
     @Test

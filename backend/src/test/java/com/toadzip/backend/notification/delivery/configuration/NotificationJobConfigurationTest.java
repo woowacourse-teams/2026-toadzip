@@ -7,6 +7,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.toadzip.backend.notification.delivery.domain.PendingNotificationEvent;
+import com.toadzip.backend.notification.delivery.service.NotificationMaterializationFailure;
 import com.toadzip.backend.notification.delivery.service.NotificationMaterializationService;
 import com.toadzip.backend.notification.delivery.service.NotificationScheduleService;
 import java.time.Clock;
@@ -48,6 +50,22 @@ class NotificationJobConfigurationTest {
                 .thenReturn(OptionalInt.of(0), OptionalInt.of(0), OptionalInt.of(3), OptionalInt.empty());
         materializerJob(service, now).materialize();
         verify(service, times(4)).materializeNextPage(now, 200);
+    }
+
+    @Test
+    void 이벤트_하나가_실패하면_그_이벤트만_미루고_이어서_처리한다() {
+        var service = mock(NotificationMaterializationService.class);
+        Instant now = Instant.parse("2026-10-13T00:00:00Z");
+        var event = new PendingNotificationEvent(7, 1, now, null, 0, null, null);
+        var failure = mock(NotificationMaterializationFailure.class);
+        when(failure.event()).thenReturn(event);
+        when(failure.getCause()).thenReturn(new IllegalStateException("읽지 못함"));
+        when(service.materializeNextPage(now, 200)).thenThrow(failure).thenReturn(OptionalInt.of(1), OptionalInt.empty());
+
+        materializerJob(service, now).materialize();
+
+        verify(service).postponeFailed(event, now);
+        verify(service, times(3)).materializeNextPage(now, 200);
     }
 
     private NotificationMaterializerJob materializerJob(NotificationMaterializationService service, Instant now) {

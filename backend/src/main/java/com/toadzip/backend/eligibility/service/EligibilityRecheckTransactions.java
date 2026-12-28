@@ -11,8 +11,10 @@ import com.toadzip.backend.eligibility.repository.EligibilityResultRepository;
 import com.toadzip.backend.eligibility.repository.EligibilityWorkRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
@@ -22,6 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
 /** Short write transactions only. No evaluation or entire fan-out under a row lock. */
 @Service
 public class EligibilityRecheckTransactions {
+    /** 지금은 판정하지 못하지만 나중에 다시 판정할 수 있는 상태. */
+    private static final Set<EligibilityAvailability> JUDGED_LATER = EnumSet.of(
+            EligibilityAvailability.NOT_STRUCTURED, EligibilityAvailability.NOT_PUBLISHED);
+
     private final EligibilityWorkRepository work;
     private final EligibilityResultRepository results;
     private final EligibilitySnapshotService snapshots;
@@ -84,12 +90,13 @@ public class EligibilityRecheckTransactions {
     }
 
     /**
-     * 정정본의 신청자격이 아직 공개되지 않아 판정하지 못했으면 앞서 찾은 발견을 그대로 둔다.
-     * 정정공고는 신청 단위 ID가 모두 바뀌므로, 남아 있는 발견으로 이미 지원할 수 있던 공고인지 가린다.
+     * 정정본의 신청자격이 아직 공개되지 않았거나 공고가 휴지통에 있어 판정하지 못했으면 앞서 찾은 발견을 그대로 둔다.
+     * 정정공고는 신청 단위 ID가 모두 바뀌고 휴지통의 공고는 되돌아올 수 있으므로, 남아 있는 발견으로 이미 지원할 수 있던 공고인지
+     * 가린다. 발견을 읽는 쪽은 판정할 수 있는 공고인지 따로 본다. 취소공고는 되돌아오지 않으므로 지운다.
      */
     private void updateDiscovery(Kind kind, StoredEligibilityResult current,
             Optional<StoredEligibilityResult> previous) {
-        if (current.basis().availability() == EligibilityAvailability.NOT_STRUCTURED) {
+        if (JUDGED_LATER.contains(current.basis().availability())) {
             return;
         }
         var known = results.discovery(current.basis().userId(), current.basis().rootAnnouncementId());

@@ -1,13 +1,16 @@
 package com.toadzip.backend.notification.delivery.configuration;
 
+import com.toadzip.backend.notification.delivery.service.NotificationMaterializationFailure;
 import com.toadzip.backend.notification.delivery.service.NotificationMaterializationService;
 import com.toadzip.backend.notification.delivery.service.NotificationScheduleService;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "app.notification.materializer-enabled", havingValue = "true")
@@ -30,9 +33,22 @@ class NotificationMaterializerJob {
             scheduler = "notificationMaterializerScheduler")
     public void materialize() {
         for (int page = 0; page < MAX_PAGES; page++) {
-            if (service.materializeNextPage(clock.instant(), 200).isEmpty()) {
+            if (!materializeNextPage()) {
                 return;
             }
+        }
+    }
+
+    /** 처리할 이벤트가 남아 있을 수 있는지. 이벤트 하나가 실패하면 그 이벤트만 미루고 이어 간다. */
+    private boolean materializeNextPage() {
+        try {
+            return service.materializeNextPage(clock.instant(), 200).isPresent();
+        }
+        catch (NotificationMaterializationFailure failure) {
+            log.error("notification_materialization_failed eventId={} errorType={}", failure.event().id(),
+                    failure.getCause().getClass().getSimpleName(), failure);
+            service.postponeFailed(failure.event(), clock.instant());
+            return true;
         }
     }
 }

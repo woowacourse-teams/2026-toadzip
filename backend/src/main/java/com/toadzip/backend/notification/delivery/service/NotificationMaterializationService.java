@@ -28,7 +28,11 @@ public class NotificationMaterializationService {
     private final NotificationScheduleRepository schedules;
     private final EligibleNoticeAudience eligibleAudience;
 
-    /** 만든 알림 수. 처리한 이벤트에서 알릴 회원이 없으면 0이고, 처리할 이벤트가 없으면 비어 있다. */
+    /**
+     * 만든 알림 수. 처리한 이벤트에서 알릴 회원이 없으면 0이고, 처리할 이벤트가 없으면 비어 있다.
+     *
+     * @throws NotificationMaterializationFailure 이벤트 하나를 처리하지 못했다. 되돌린 뒤 {@link #postponeFailed}로 미룬다.
+     */
     @Transactional
     public OptionalInt materializeNextPage(Instant now, int pageSize) {
         if (pageSize < 1 || pageSize > 200) {
@@ -38,7 +42,18 @@ public class NotificationMaterializationService {
         if (claimed.isEmpty()) {
             return OptionalInt.empty();
         }
-        return OptionalInt.of(materialize(claimed.get(), now, pageSize));
+        try {
+            return OptionalInt.of(materialize(claimed.get(), now, pageSize));
+        }
+        catch (RuntimeException exception) {
+            throw new NotificationMaterializationFailure(claimed.get(), exception);
+        }
+    }
+
+    /** 처리하지 못한 이벤트를 미뤄 뒤에 쌓인 이벤트가 막히지 않게 한다. */
+    @Transactional
+    public void postponeFailed(PendingNotificationEvent event, Instant now) {
+        outbox.postpone(event, "MATERIALIZATION_FAILED", now);
     }
 
     private int materialize(PendingNotificationEvent event, Instant now, int pageSize) {
