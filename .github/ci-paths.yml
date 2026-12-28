@@ -24,6 +24,8 @@ frontend:
   - 'frontend/**'
   # Frontend tests compare bundled region coordinates with this server-side source.
   - 'backend/src/main/resources/map-clustering/representative-points.csv'
+  # Frontend tests check that every listed floor plan image is published.
+  - 'backend/src/main/resources/floor-plans/lh-public-rental.csv'
   # Frontend tests compare supply target group constants with the worker contract.
   - 'ai-worker/contract/announcement-pdf-extraction/supply-target-groups.json'
   - '!frontend/docs/**'

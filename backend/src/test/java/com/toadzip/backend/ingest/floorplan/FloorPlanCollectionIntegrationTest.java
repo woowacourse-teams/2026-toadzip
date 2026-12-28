@@ -329,6 +329,27 @@ class FloorPlanCollectionIntegrationTest {
     }
 
     @Test
+    void LH_공공데이터_평면도는_분양전환_공공임대_단지에만_붙이고_적힌_면적으로_주택형을_찾는다() throws Exception {
+        String address = "강원특별자치도 원주시 혁신로 346";
+        long happyHousing = complex("같은 주소 행복주택", address);
+        long publicRental = complex("푸른숨9단지", address);
+        jdbc.sql("UPDATE housing_complexes SET supply_type = 'PUBLIC_RENTAL' WHERE id = :id")
+                .param("id", publicRental).update();
+        long typeId = housingType(publicRental, "59", "59.81");
+
+        assertThat(run()).isEqualTo(DataPipelineExecutionStatus.COMPLETED);
+
+        String plan = "$.data.floorPlans[?(@.typeName == '59A')]";
+        floorPlans(happyHousing).andExpect(jsonPath("$.data.floorPlans").isEmpty());
+        floorPlans(publicRental)
+                .andExpect(jsonPath(plan + ".housingTypeIds[*]").value((int) typeId))
+                .andExpect(jsonPath(plan + ".exclusiveArea").value(59.81))
+                .andExpect(jsonPath(plan + ".imageUrl")
+                        .value(Matchers.contains(Matchers.startsWith("/floor-plans/lh/"))))
+                .andExpect(jsonPath(plan + ".source.kind").value("OPEN_DATA"));
+    }
+
+    @Test
     void 없는_단지와_휴지통_단지는_찾을_수_없음이다() throws Exception {
         long complexId = complex("휴지통 단지", HWASEONG);
         jdbc.sql("UPDATE housing_complexes SET admin_deleted = true WHERE id = :id").param("id", complexId).update();
