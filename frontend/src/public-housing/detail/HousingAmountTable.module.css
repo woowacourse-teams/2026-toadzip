@@ -5,7 +5,14 @@
   line-height: 1.55;
 }
 
-.section > h3 {
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+}
+
+.section > h3,
+.heading > h3 {
   margin: 0;
   font-size: var(--ds-text-title);
   font-weight: 700;
@@ -92,8 +99,13 @@
   padding-right: 10px;
 }
 
-.row + .row > * {
+.row + .row > *,
+.costRow + .row > * {
   border-top: 1px solid var(--ds-color-divider);
+}
+
+.costRow > td {
+  padding: 0 10px var(--ds-space-3);
 }
 
 .area {
@@ -112,6 +124,53 @@
   word-break: keep-all;
 }
 
+.row > th:has(> .areaButton) {
+  position: relative;
+}
+
+/* 칸 안의 첫 줄을 기준으로 옆 금액과 줄이 맞게 블록으로 둔다. */
+.areaButton {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--ds-text-control-lg);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 글자만이 아니라 전용면적 칸 전체를 누를 수 있다. */
+.areaButton::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  content: '';
+}
+
+.areaButton:focus-visible {
+  outline: 0;
+}
+
+.areaButton:focus-visible::after {
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: -2px;
+}
+
+.floorPlan {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ds-color-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.areaButton:hover .floorPlan {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
 .count {
   color: var(--ds-color-text);
   font-variant-numeric: tabular-nums;
@@ -124,6 +183,13 @@
 
 .moreCell {
   padding: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--ds-space-3);
 }
 
 .more {
@@ -181,10 +247,20 @@
   .row > :last-child {
     padding-right: 8px;
   }
+
+  .costRow > td {
+    padding-inline: 8px;
+  }
 }
 
 .housingType {
   padding: 0 0 var(--ds-space-4);
+}
+
+.typeHeading {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
 }
 
 .housingType h4 {
@@ -211,6 +287,11 @@
   grid-template-columns: minmax(0, 1fr) minmax(108px, auto) minmax(72px, auto);
   column-gap: 14px;
   margin-top: var(--ds-space-2);
+}
+
+/* 월세가 없는 유형은 보증금을 오른쪽 끝에 둔다. */
+.targets[data-rentless] {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .targets > *,
@@ -256,6 +337,11 @@
 
 .targetNote {
   grid-column: 1 / -1;
+}
+
+/* 보증금을 바꾼 조건은 기본 조건과 한 덩어리로 읽히지 않게 띄운다. */
+.conversion {
+  margin-top: var(--ds-space-2);
 }
 
 .targets li[data-chosen] > strong {

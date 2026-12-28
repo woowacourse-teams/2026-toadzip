@@ -29,6 +29,7 @@ import { AnnouncementCoreSection } from './AnnouncementCoreSection'
 import { AnnouncementComplexHousing } from './AnnouncementComplexHousing'
 import { isComparisonUnavailable, isEligibilityUnread } from './supplyEligibility'
 import { useEligibilityGuide } from './useEligibilityGuide'
+import { usePastResults } from './usePastResults'
 import { AnnouncementReceptionSection } from './AnnouncementReceptionSection'
 import { AnnouncementScheduleSection } from './AnnouncementScheduleSection'
 import { CorrectionBadge } from './CorrectionBadge'
@@ -77,6 +78,8 @@ export interface HousingAnnouncementDetailSupplyRow {
   readonly housingType: AnnouncementHousingType | null
   readonly occupancyExpectedYearMonth: string | null
   readonly totalSupplyHouseholdCount: number | null
+  /** 이 줄의 전용면적으로 나눈 한 달 공용관리비 */
+  readonly maintenanceFee?: number | null
   readonly targets: readonly AnnouncementSupplyTarget[]
 }
 
@@ -168,6 +171,7 @@ export function HousingAnnouncementDetailPanel({
       ?? initialPosition?.district ?? null)
   const eligibilityUnread = isEligibilityUnread(groups)
   const { guide, failed: guideFailed } = useEligibilityGuide(detail.announcementId)
+  const pastResults = usePastResults(detail.announcementId, detail.agencyCode === 'LH' && detail.supplyRows.some(({ homes }) => (homes?.length ?? 0) > 0))
   // 안내를 받았으면 회원의 비교와 같은 값으로, 비교할 수 있는 공고인지 안다.
   const notComparable = guide === undefined ? isComparisonUnavailable(groups) : guide === null
   const [attachmentAnnouncementId, setAttachmentAnnouncementId] = useState<string | null>(null)
@@ -248,6 +252,7 @@ export function HousingAnnouncementDetailPanel({
           rentalTypeLabel={detail.rentalTypeLabel}
           waitlistOnly={detail.waitlistOnly === true}
           supplyConfirmed={detail.supplyConfirmed !== false}
+          sourceUrl={detail.documentLinkUrl}
           linkedComplexCount={detail.supplyComplexCount}
           target={target}
           onTargetChange={setTarget}
@@ -257,6 +262,7 @@ export function HousingAnnouncementDetailPanel({
           onShowAll={() => setShowsAll(true)}
           ranked={detail.schedules.some(({ name }) => name?.includes('순위'))}
           guide={guide} guideFailed={guideFailed}
+          pastResults={pastResults}
           onOpenDocument={primaryAttachment && ((page) => page === undefined ? setAttachmentAnnouncementId(detail.announcementId)
             : openEvidence({ evidence: { page, location: null, fileName: null }, label: '' }))}
           onComplexHover={onComplexHover}
@@ -327,7 +333,7 @@ function ReasonNotice({ detail }: { detail: HousingAnnouncementDetailData }) {
   const reason = readableReason(detail.correctionOrCancellationReason)
   // 긴 정정문이 단지와 주택형을 밀어내지 않게 앞부분만 먼저 보인다.
   const long = reason.length > REASON_PREVIEW_LENGTH || reason.split('\n').length > 3
-  const label = detail.publicationTypeLabel === '취소공고' ? '취소된 이유' : '정정된 내용'
+  const label = detail.publicationTypeLabel === '취소공고' ? '취소 사유' : '정정 내용'
   return (
     <section className={styles.reason} aria-label={label}>
       <h3>{label}</h3>
@@ -349,7 +355,7 @@ function UnknownReception({ detail }: { detail: HousingAnnouncementDetailData })
   if (!showsSourceInReception(detail)) return null
   return <section className={styles.unknownReception} aria-label="신청 방법">
     <h3>신청 방법</h3>
-    <p>신청하는 곳과 필요한 서류는 {agencyLabel(detail.agencyCode, detail.agencyName) ?? '공고'} 사이트에서 확인해 주세요.</p>
+    <p>접수처·제출 서류는 {agencyLabel(detail.agencyCode, detail.agencyName) ?? '공고'} 사이트에서 확인해 주세요.</p>
     <SourceLink detail={detail} />
   </section>
 }
@@ -364,7 +370,7 @@ function SourceLink({ detail }: { detail: HousingAnnouncementDetailData }) {
   if (!sourceUrl) return null
   const agency = agencyLabel(detail.agencyCode, detail.agencyName)
   return <a className={styles.sourceLink} href={sourceUrl} target="_blank" rel="noreferrer"
-    onClick={(event) => captureSourceClick(detail, event.currentTarget)}>{agency ? `${agency} 사이트에서 공고 보기` : '공고 사이트로 이동'}</a>
+    onClick={(event) => captureSourceClick(detail, event.currentTarget)}>{agency ? `${agency} 공고 보기` : '공고 사이트 보기'}</a>
 }
 
 /** 접수 전에는 잊지 않게 알림을, 접수가 시작된 뒤에는 신청에 필요한 공고문을 먼저 권한다. */

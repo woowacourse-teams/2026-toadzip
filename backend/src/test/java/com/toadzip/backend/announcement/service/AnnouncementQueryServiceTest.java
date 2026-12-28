@@ -37,6 +37,7 @@ import com.toadzip.backend.announcement.dto.request.AnnouncementSearchRequest;
 import com.toadzip.backend.announcement.dto.response.AnnouncementDetailResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListItemResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementListResponse;
+import com.toadzip.backend.announcement.dto.response.CalendarEventResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyRowResponse;
 import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.exception.AnnouncementNotFoundException;
@@ -71,6 +72,8 @@ import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeFixtures;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.housing.maintenance.domain.MaintenanceFee;
+import com.toadzip.backend.housing.maintenance.service.MaintenanceFeeReader;
 import com.toadzip.backend.region.domain.RegionCode;
 import com.toadzip.backend.region.exception.InvalidRegionCodeException;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
@@ -139,6 +142,7 @@ class AnnouncementQueryServiceTest {
     private final AnnouncementCursorCodec announcementCursorCodec = new AnnouncementCursorCodec();
     private AnnouncementQueryService announcementQueryService;
     private final SupplySheetFixture sheet = new SupplySheetFixture();
+    private final MaintenanceFeeReader maintenanceFees = mock(MaintenanceFeeReader.class);
     // 진행 상황 조회(조회 SQL)가 공고별로 돌려줄 값. 넣지 않은 공고는 상태를 모르는 값으로 돌려준다.
     private final Map<Long, ApplicationProgress> progresses = new LinkedHashMap<>();
     private long nextId;
@@ -171,6 +175,7 @@ class AnnouncementQueryServiceTest {
                 unlinkedRegions,
                 supplies,
                 mock(RecruitedHomes.class),
+                maintenanceFees,
                 new AnnouncementResponseMapper(regionCodeResolver),
                 announcementCursorCodec,
                 fixedClock(),
@@ -342,6 +347,33 @@ class AnnouncementQueryServiceTest {
                 AnnouncementSort.LATEST).items().getFirst();
 
         assertEquals(2, item.applicationSchedules().size());
+    }
+
+    @Test
+    void 목록은_단지마다_다른_접수일을_달력에_놓을_일정으로_공고마다_나눠_준다() {
+        Announcement first = withId(AnnouncementFixture.announcement()
+                .applicationPeriod(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 2)).build());
+        Announcement second = withId(AnnouncementFixture.announcement()
+                .applicationPeriod(LocalDate.of(2026, 8, 5), LocalDate.of(2026, 8, 6)).build());
+        when(announcementSearchRepository.findSortedLeaves(
+                any(AnnouncementSearchCondition.class), isNull(), isNull(), isNull(), isNull(),
+                eq(21), eq(AnnouncementSort.LATEST)
+        )).thenReturn(sortedRows(List.of(first, second)));
+        when(announcementScheduleRepository.findAllByAnnouncementIdIn(List.of(first.getId(), second.getId())))
+                .thenReturn(List.of(complexSchedule(first, "봉동", LocalDate.of(2026, 8, 1)),
+                        complexSchedule(first, "삼봉", LocalDate.of(2026, 8, 2))));
+
+        List<AnnouncementListItemResponse> items = announcementQueryService.getAnnouncements(noFilters(), null, 20,
+                AnnouncementSort.LATEST).items();
+
+        assertEquals(List.of("봉동 접수", "삼봉 접수", "당첨 발표"),
+                items.getFirst().calendarEvents().stream().map(CalendarEventResponse::name).toList());
+        assertEquals(LocalDate.of(2026, 8, 5).atStartOfDay(), items.getLast().calendarEvents().getFirst().startAt());
+    }
+
+    private AnnouncementSchedule complexSchedule(Announcement announcement, String complexName, LocalDate day) {
+        return withId(AnnouncementSchedule.createFromSource(announcement, null, ScheduleType.APPLICATION, "접수",
+                day.atStartOfDay(), day.atStartOfDay(), 0, complexName));
     }
 
     private AnnouncementApplicationSchedule applicationSchedule(Announcement announcement, LocalDate start,
@@ -718,6 +750,9 @@ class AnnouncementQueryServiceTest {
                 .thenReturn(detailLinks);
         when(regionCodeResolver.resolve("11", "11140")).thenReturn(Optional.of("서울특별시 중구"));
 
+        when(maintenanceFees.findAll(List.of(complex.getId()))).thenReturn(Map.of(complex.getId(),
+                new MaintenanceFee(YearMonth.of(2026, 6), 10_000_000, new BigDecimal("4000"), "A10000001")));
+
         AnnouncementDetailResponse response = announcementQueryService.getAnnouncement(detail.getId());
 
         assertEquals(detail.getId(), response.announcementId());
@@ -783,6 +818,8 @@ class AnnouncementQueryServiceTest {
         assertEquals("서울특별시 중구 세종대로 110", matchedResponse.complex().address());
         assertEquals(100, matchedResponse.complex().totalHouseholdCount());
         assertEquals("https://example.com/detail-complex.png", matchedResponse.complex().overviewImageUrl());
+        assertEquals(90_000L, matchedResponse.maintenanceFee());
+        assertNull(response.supplyRows().getLast().maintenanceFee());
         assertEquals(housingType.getId(), matchedResponse.housingType().housingTypeId());
         assertEquals("36A", matchedResponse.housingType().name());
         // 주택형 면적은 DB 열과 같은 소수 넷째 자리로 맞춘 값이 응답에 나간다.
@@ -1159,6 +1196,7 @@ class AnnouncementQueryServiceTest {
                 mock(UnlinkedComplexRegions.class),
                 mock(AnnouncementSupplies.class),
                 mock(RecruitedHomes.class),
+                mock(MaintenanceFeeReader.class),
                 announcementResponseMapper,
                 new AnnouncementCursorCodec(),
                 fixedClock(),

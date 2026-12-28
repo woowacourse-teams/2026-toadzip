@@ -46,6 +46,9 @@ class BoardRefinementStepMigrationTest {
                 migrate(connection, "V20261104_06__board_announcement_refinement_steps.sql");
                 migrate(connection, "V20261107_01__board_announcement_collect_refine_steps.sql");
                 migrate(connection, "V20261110_01__async_initial_complex_registration.sql");
+                migrate(connection, "V20261228_03__floor_plan_collection.sql");
+                migrate(connection, "V20261228_05__recruitment_result_collection.sql");
+                migrate(connection, "V20261228_08__maintenance_fee_collection.sql");
                 for (var type : DataPipelineType.values()) {
                     insert(connection, "data_pipeline_executions", "type", type.name());
                 }

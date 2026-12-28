@@ -1,0 +1,247 @@
+package com.toadzip.backend.ingest.kapt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import com.toadzip.backend.global.config.IntegrationTest;
+import com.toadzip.backend.global.config.TestClock;
+import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
+import com.toadzip.backend.ingest.kapt.domain.KaptBasicInfo;
+import com.toadzip.backend.ingest.kapt.domain.KaptFeeItem;
+import com.toadzip.backend.ingest.kapt.domain.KaptListing;
+import com.toadzip.backend.ingest.kapt.domain.KaptListingPage;
+import com.toadzip.backend.ingest.kapt.repository.KaptClient;
+import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
+import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
+import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionQueryService;
+import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionService;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
+
+@IntegrationTest
+class MaintenanceFeeCollectionIntegrationTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-28T00:00:00Z");
+    private static final YearMonth OCTOBER = YearMonth.of(2026, 10);
+    private static final String DONG = "4713025631";
+    private static final String CODE = "A78090101";
+    private static final String ADDRESS = "경상북도 경주시 건천읍 대곡용명길 27";
+
+    @Autowired private DataPipelineExecutionService executions;
+    @Autowired private DataPipelineExecutionQueryService query;
+    @Autowired private KaptClient kapt;
+    @Autowired private JdbcClient jdbc;
+    @Autowired private MockMvc mockMvc;
+    @Autowired private TestClock clock;
+    @Autowired @Qualifier("dataPipelineExecutor") private Executor executor;
+    private final AtomicReference<Runnable> task = new AtomicReference<>();
+    private long complexId;
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.sql("""
+                TRUNCATE housing_complexes, kapt_complexes, kapt_maintenance_fees, external_data_collection_failures
+                    CASCADE
+                """).update();
+    }
+
+    @BeforeEach
+    void prepare() {
+        cleanUp();
+        clock.fixAt(NOW);
+        doAnswer(invocation -> {
+            task.set(invocation.getArgument(0));
+            return null;
+        }).when(executor).execute(any());
+        complexId = complex("경주건천 휴먼시아", ADDRESS, 443);
+        listings(new KaptListing(CODE, "건천휴먼시아", DONG), new KaptListing("A00000001", "먼 단지", "1111010100"));
+        when(kapt.fetchBasicInfo(CODE)).thenReturn(new KaptBasicInfo(ADDRESS, 443, new BigDecimal("18209.93")));
+        publish(OCTOBER, 40_863_900);
+    }
+
+    @Test
+    void K_apt가_공개한_관리비를_주소가_같은_단지의_주택형에_보인다() throws Exception {
+        assertThat(run()).isEqualTo(DataPipelineExecutionStatus.COMPLETED);
+
+        assertThat(shownFee()).isEqualTo(89_100);
+        verify(kapt, never()).fetchBasicInfo("A00000001");
+    }
+
+    @Test
+    void 이미_받은_달은_다시_받지_않고_다음_달이_공개되면_새_값으로_바꾼다() throws Exception {
+        run();
+        clearInvocations(kapt);
+
+        run();
+        verify(kapt, never()).fetchListings(anyInt());
+        verify(kapt, never()).fetchBasicInfo(anyString());
+        verify(kapt, never()).fetchFee(anyString(), any(), any());
+
+        clock.advance(Duration.ofDays(5));
+        publish(OCTOBER.plusMonths(1), 50_000_000);
+        run();
+        assertThat(shownFee()).isEqualTo(109_100);
+    }
+
+    @Test
+    void K_apt가_면적을_고치면_석_달_안에_다시_받아_그_면적으로_나눈다() throws Exception {
+        run();
+        when(kapt.fetchBasicInfo(CODE)).thenReturn(new KaptBasicInfo(ADDRESS, 443, new BigDecimal("36419.86")));
+
+        clock.advance(Duration.ofDays(89));
+        run();
+        assertThat(shownFee()).isEqualTo(89_100);
+        clock.advance(Duration.ofDays(1));
+        run();
+
+        assertThat(shownFee()).isEqualTo(44_600);
+    }
+
+    @Test
+    void 아직_올리지_않은_달은_앞서_받은_달을_보이고_일주일_뒤에_다시_받는다() throws Exception {
+        run();
+        clock.advance(Duration.ofDays(5));
+        YearMonth november = OCTOBER.plusMonths(1);
+        publish(november, 0);
+
+        run();
+        assertThat(shownFee()).isEqualTo(89_100);
+
+        publish(november, 50_000_000);
+        clock.advance(Duration.ofDays(6));
+        run();
+        assertThat(shownFee()).isEqualTo(89_100);
+        clock.advance(Duration.ofDays(1));
+        run();
+        assertThat(shownFee()).isEqualTo(109_100);
+    }
+
+    @Test
+    void 한_항목이라도_받지_못하면_저장하지_않고_하루_뒤에_다시_받는다() throws Exception {
+        doThrow(new ExternalDataRequestException("원천 오류")).when(kapt)
+                .fetchFee(CODE, OCTOBER, KaptFeeItem.CLEANING);
+
+        assertThat(run()).isEqualTo(DataPipelineExecutionStatus.FAILED);
+        assertThat(shownFee()).isNull();
+        assertThat(pendingFailures()).containsExactly(
+                "kaptCode=A78090101, searchDate=2026-10, 항목=CLEANING");
+
+        run();
+        verify(kapt, times(1)).fetchFee(CODE, OCTOBER, KaptFeeItem.CLEANING);
+
+        clock.advance(Duration.ofDays(1));
+        publish(OCTOBER, 40_863_900);
+        run();
+        assertThat(shownFee()).isEqualTo(89_100);
+        assertThat(pendingFailures()).isEmpty();
+    }
+
+    @Test
+    void 단지_목록을_모두_받지_못하면_저장하지_않고_다음_실행에서_다시_받는다() {
+        KaptListing listing = new KaptListing(CODE, "건천휴먼시아", DONG);
+        when(kapt.fetchListings(1)).thenReturn(new KaptListingPage(2, List.of(listing)));
+        when(kapt.fetchListings(2)).thenReturn(new KaptListingPage(2, List.of()));
+
+        run();
+        assertThat(count("kapt_complexes")).isZero();
+        assertThat(pendingFailures()).containsExactly("단지 목록");
+
+        listings(listing);
+        run();
+        assertThat(count("kapt_complexes")).isEqualTo(1);
+        assertThat(pendingFailures()).isEmpty();
+    }
+
+    @Test
+    void 면적에_견줘_금액이_말이_안_되는_단지는_관리비를_보이지_않는다() throws Exception {
+        publish(OCTOBER, 1_000_000);
+
+        run();
+
+        assertThat(shownFee()).isNull();
+        assertThat(count("kapt_maintenance_fees")).isEqualTo(1);
+    }
+
+    @Test
+    void 이어진_K_apt_단지가_없어지면_관리비도_비운다() throws Exception {
+        run();
+        jdbc.sql("UPDATE housing_complexes SET road_address = '경상북도 경주시 다른로 1', name = '다른 단지'").update();
+
+        run();
+
+        assertThat(shownFee()).isNull();
+    }
+
+    private DataPipelineExecutionStatus run() {
+        var accepted = executions.start(DataPipelineType.MAINTENANCE_FEE_COLLECTION);
+        task.get().run();
+        return query.find(accepted.executionId()).status();
+    }
+
+    private void listings(KaptListing... listings) {
+        when(kapt.fetchListings(1)).thenReturn(new KaptListingPage(listings.length, List.of(listings)));
+    }
+
+    /** 인건비가 공용관리비 전체인 단지. */
+    private void publish(YearMonth month, long common) {
+        doReturn(Map.of("amount", 0L)).when(kapt).fetchFee(anyString(), eq(month), any());
+        doReturn(Map.of("pay", common)).when(kapt).fetchFee(anyString(), eq(month), eq(KaptFeeItem.LABOR));
+    }
+
+    /** 단지 상세가 39.72㎡ 주택형에 보이는 공용관리비. 모르면 null이다. */
+    private Integer shownFee() throws Exception {
+        return JsonPath.read(mockMvc.perform(get("/api/v1/complexes/" + complexId)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.data.housingTypes[0].maintenanceFee");
+    }
+
+    private List<String> pendingFailures() {
+        return jdbc.sql("SELECT request_description FROM external_data_collection_failures WHERE status = 'PENDING'")
+                .query(String.class).list();
+    }
+
+    private int count(String table) {
+        return jdbc.sql("SELECT COUNT(*) FROM " + table).query(Integer.class).single();
+    }
+
+    private long complex(String name, String address, int households) {
+        long id = jdbc.sql("""
+                INSERT INTO housing_complexes (name, source_complex_identifier, supply_type, road_address,
+                    legal_dong_code, province_code, city_county_district_code, latitude, longitude, provider,
+                    total_household_count)
+                VALUES (:name, :key, 'NATIONAL_RENTAL', :address, :dong, '47', '47130', 35.84, 129.1, 'LH', :households)
+                RETURNING id""")
+                .param("name", name).param("key", UUID.randomUUID().toString()).param("address", address)
+                .param("dong", DONG).param("households", households).query(Long.class).single();
+        jdbc.sql("INSERT INTO housing_types (housing_complex_id, name, exclusive_area) VALUES (:id, '39', 39.72)")
+                .param("id", id).update();
+        return id;
+    }
+}

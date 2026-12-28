@@ -12,6 +12,7 @@ import com.toadzip.backend.announcement.dto.response.AnnouncementListItemRespons
 import com.toadzip.backend.announcement.dto.response.AnnouncementRevisionResponse;
 import com.toadzip.backend.announcement.dto.response.AnnouncementScheduleResponse;
 import com.toadzip.backend.announcement.dto.response.ApplicationScheduleResponse;
+import com.toadzip.backend.announcement.dto.response.CalendarEventResponse;
 import com.toadzip.backend.announcement.dto.response.CompetitionResponse;
 import com.toadzip.backend.announcement.dto.response.HousingTypeResponse;
 import com.toadzip.backend.announcement.dto.response.ReceptionPlaceResponse;
@@ -21,6 +22,7 @@ import com.toadzip.backend.announcement.dto.response.SupplyTargetResponse;
 import com.toadzip.backend.announcement.home.dto.HomeResponse;
 import com.toadzip.backend.announcement.home.service.RecruitedHomes;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementApplicationSchedule;
+import com.toadzip.backend.announcement.schedule.domain.AnnouncementCalendar;
 import com.toadzip.backend.announcement.schedule.domain.AnnouncementSchedule;
 import com.toadzip.backend.announcement.schedule.domain.ApplicationProgress;
 import com.toadzip.backend.announcement.schedule.domain.ScheduleType;
@@ -36,6 +38,7 @@ import com.toadzip.backend.housing.domain.HousingComplex;
 import com.toadzip.backend.housing.domain.HousingType;
 import com.toadzip.backend.housing.domain.HousingTypeNames;
 import com.toadzip.backend.housing.domain.RentalType;
+import com.toadzip.backend.housing.maintenance.domain.MaintenanceFee;
 import com.toadzip.backend.region.repository.RegionCodeResolver;
 import com.toadzip.backend.region.repository.RegionSearchResult;
 import java.math.BigDecimal;
@@ -45,6 +48,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -80,7 +84,8 @@ final class AnnouncementResponseMapper {
                         unlinkedRegions.getOrDefault(announcement.getId(), List.of()),
                         applicationSchedules.stream().filter(schedule ->
                                 schedule.getAnnouncement().getId().equals(announcement.getId())).toList(),
-                        resultAnnouncementDate(announcement, schedules),
+                        schedules.stream().filter(schedule ->
+                                schedule.getAnnouncement().getId().equals(announcement.getId())).toList(),
                         progresses.get(announcement.getId())
                 ))
                 .toList();
@@ -93,12 +98,14 @@ final class AnnouncementResponseMapper {
             AnnouncementSupply supply,
             Map<Long, List<HomeResponse>> homesByRow,
             List<HousingComplex> linkedComplexes,
+            Map<Long, MaintenanceFee> maintenanceFees,
             List<RegionSearchResult> unlinkedRegions,
             List<AnnouncementApplicationSchedule> applicationSchedules,
             ApplicationProgress progress
     ) {
         ListAggregate aggregate = aggregate(linkedComplexes, unlinkedRegions, recruitmentCount(announcement, supply.sheet()));
-        SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), homesByRow, announcement.getSupplyType());
+        SupplyComposition supplyComposition = composeSupplyRows(supply.sheet(), homesByRow, maintenanceFees,
+                announcement.getSupplyType());
         return new AnnouncementDetailResponse(
                 announcement.getId(),
                 announcement.getStatus(),
@@ -139,7 +146,7 @@ final class AnnouncementResponseMapper {
             List<HousingComplex> linkedComplexes,
             List<RegionSearchResult> unlinkedRegions,
             List<AnnouncementApplicationSchedule> applicationSchedules,
-            LocalDate resultAnnouncementDate,
+            List<AnnouncementSchedule> schedules,
             ApplicationProgress progress
     ) {
         ListAggregate aggregate = aggregate(linkedComplexes, unlinkedRegions, recruitmentCount(announcement, supply.sheet()));
@@ -155,7 +162,7 @@ final class AnnouncementResponseMapper {
                 progress.startDate(),
                 progress.endDate(),
                 progress.dDay(),
-                resultAnnouncementDate,
+                resultAnnouncementDate(announcement, schedules),
                 announcement.getViewCount(),
                 aggregate.supplyComplexCount(),
                 aggregate.supplyHouseholdCount(),
@@ -166,6 +173,8 @@ final class AnnouncementResponseMapper {
                 announcement.getPredictedCompetitionRate(),
                 aggregate.thumbnailImageUrl(),
                 applicationSchedules.stream().map(this::applicationScheduleResponse).toList(),
+                AnnouncementCalendar.of(announcement, schedules, applicationSchedules).untilWinner().stream()
+                        .map(CalendarEventResponse::from).toList(),
                 supply.confirmed()
         );
     }
@@ -174,8 +183,7 @@ final class AnnouncementResponseMapper {
     private LocalDate resultAnnouncementDate(Announcement announcement, List<AnnouncementSchedule> schedules) {
         LocalDate result = announcement.getWinnerAnnouncementDate();
         for (AnnouncementSchedule schedule : schedules) {
-            if (!schedule.getAnnouncement().getId().equals(announcement.getId())
-                    || schedule.getScheduleType() != ScheduleType.WINNER_ANNOUNCEMENT) {
+            if (schedule.getScheduleType() != ScheduleType.WINNER_ANNOUNCEMENT) {
                 continue;
             }
             LocalDate scheduled = schedule.getEndAt().toLocalDate();
@@ -244,7 +252,7 @@ final class AnnouncementResponseMapper {
     }
 
     private SupplyComposition composeSupplyRows(SupplySheet sheet, Map<Long, List<HomeResponse>> homesByRow,
-            RentalType supplyType) {
+            Map<Long, MaintenanceFee> maintenanceFees, RentalType supplyType) {
         List<SupplyRowResponse> responses = new ArrayList<>();
         Set<String> targets = new LinkedHashSet<>();
         for (SupplySheet.Row row : sheet.rows()) {
@@ -256,7 +264,7 @@ final class AnnouncementResponseMapper {
             List<SupplyTargetResponse> targetResponses = cells.stream()
                     .map(cell -> supplyTargetResponse(cell, sheet))
                     .toList();
-            responses.add(supplyRowResponse(row, sheet, targetResponses, homes));
+            responses.add(supplyRowResponse(row, sheet, targetResponses, homes, maintenanceFees));
             cells.stream().filter(cell -> !cell.everyone()).map(SupplySheet.Cell::label).forEach(targets::add);
         }
         if (targets.isEmpty()) {
@@ -307,7 +315,8 @@ final class AnnouncementResponseMapper {
             SupplySheet.Row row,
             SupplySheet sheet,
             List<SupplyTargetResponse> targetResponses,
-            List<HomeResponse> homes
+            List<HomeResponse> homes,
+            Map<Long, MaintenanceFee> maintenanceFees
     ) {
         return new SupplyRowResponse(
                 row.id(),
@@ -325,8 +334,18 @@ final class AnnouncementResponseMapper {
                 row.exclusiveArea(), row.supplyArea(), row.adminModified(), row.displayTypeName(),
                 row.complexes().stream().map(this::supplyComplexResponse).toList(),
                 homes,
-                homes.isEmpty() ? null : RecruitedHomes.grouped(homes)
+                homes.isEmpty() ? null : RecruitedHomes.grouped(homes),
+                maintenanceFeeOf(row, maintenanceFees)
         );
+    }
+
+    /** 단지 한 곳에서 한 가지 면적으로 모집하는 행에만 있다. */
+    private static Long maintenanceFeeOf(SupplySheet.Row row, Map<Long, MaintenanceFee> maintenanceFees) {
+        if (row.complex() == null || row.exclusiveArea() == null) {
+            return null;
+        }
+        return Optional.ofNullable(maintenanceFees.get(row.complex().getId()))
+                .map(fee -> fee.commonFeeOf(row.exclusiveArea())).orElse(null);
     }
 
     private SupplyComplexResponse supplyComplexResponse(HousingComplex housingComplex) {

@@ -6,5 +6,5 @@ import { MISSING_DATA_LABEL } from '../../housing/missingData.ts'
  */
 export function typeNameBesideArea(type: string, area: number | null) {
   if (area !== null && (type === String(Math.trunc(area)) || Number(type) === area || type === MISSING_DATA_LABEL)) return null
-  return /^\d+$/.test(type) ? `${type}타입` : type
+  return /^\d+$/.test(type) ? `${type}형` : type
 }

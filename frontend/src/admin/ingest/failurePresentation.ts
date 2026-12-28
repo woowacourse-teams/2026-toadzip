@@ -7,6 +7,8 @@ const sources: Record<string,string> = {
   LH_LEASE_CATALOG:'LH 임대 단지 목록', LH_ANNOUNCEMENT_CATALOG:'LH 공고 목록',
   LH_ANNOUNCEMENT_DETAIL:'LH 공고 상세', LH_ANNOUNCEMENT_SUPPLY:'LH 공급정보',
   SH_ANNOUNCEMENT:'SH 공고 게시판', GH_ANNOUNCEMENT:'GH 공고 게시판',
+  LH_ANNOUNCEMENT_PAGE:'LH 공고 페이지', LH_RECRUITMENT_RESULT:'LH 지난 모집 결과',
+  KAPT_COMPLEX:'K-apt 단지', KAPT_MAINTENANCE_FEE:'K-apt 관리비',
 }
 const supplies: Record<string,string> = {'01':'영구임대','02':'국민임대','03':'50년 공공임대',
   '05':'10년 공공임대','06':'5년 공공임대','10':'행복주택','12':'통합공공임대'}

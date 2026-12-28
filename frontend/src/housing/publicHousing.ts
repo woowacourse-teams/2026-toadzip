@@ -148,6 +148,7 @@ export interface RawComplexHousingType {
   readonly floorPlanImageUrl: string | null
   readonly floorPlan3dImageUrl: string | null
   readonly isDuplex: boolean | null
+  /** 이 전용면적의 한 달 공용관리비 */
   readonly maintenanceFee: number | null
   readonly basicRentalCondition: ComplexBasicRentalCondition | null
   readonly currentSupplyConditions: readonly RawComplexSupplyCondition[]
@@ -214,6 +215,7 @@ export interface ComplexHousingType {
   readonly floorPlanImageUrl: string | null
   readonly floorPlan3dImageUrl: string | null
   readonly isDuplex: boolean | null
+  /** 이 전용면적의 한 달 공용관리비 */
   readonly maintenanceFee: number | null
   readonly basicRentalCondition: ComplexBasicRentalCondition | null
   readonly currentSupplyConditions: readonly ComplexSupplyCondition[]
@@ -247,6 +249,28 @@ export interface ComplexCurrentHomes {
   readonly homes: readonly AnnouncementHome[]
 }
 
+/** 기관이 모집 공고나 공공데이터로 내놓은 평면도 한 장. 그림이 기관 서버에 있으면 열리지 않을 수 있다. */
+export interface ComplexFloorPlan {
+  /** 기관이 적은 주택형 이름. '26A', '청년'처럼 단지의 주택형 이름과 다를 수 있다. */
+  readonly typeName: string
+  /** 기관이 그림과 함께 적은 전용면적 */
+  readonly exclusiveArea: number | null
+  readonly imageUrl: string
+  readonly perspectiveImageUrl: string | null
+  /** 이 평면도로 볼 수 있는 단지 주택형. 확인하지 못하면 비어 있다. */
+  readonly housingTypeIds: readonly string[]
+  readonly source: ComplexFloorPlanSource
+}
+
+export interface ComplexFloorPlanSource {
+  readonly agency: string
+  /** 기관 공고면 ANNOUNCEMENT, 공공데이터면 OPEN_DATA */
+  readonly kind: string
+  readonly name: string
+  readonly publishedDate: string | null
+  readonly url: string
+}
+
 export interface ComplexDetail {
   readonly complexId: string
   readonly name: string | null
@@ -273,6 +297,15 @@ export interface ComplexDetail {
   readonly raw: RawComplexDetail
 }
 
+/** 공고 목록 달력에 놓는 일정. 단지나 순위마다 날짜가 다르면 이름으로 누구의 일정인지 가른다. */
+export interface AnnouncementCalendarEvent {
+  readonly kind: string
+  readonly name: string
+  /** 자정은 시각을 모르는 날짜다. */
+  readonly startAt: string
+  readonly endAt: string
+}
+
 export interface RawAnnouncementListItem {
   readonly announcementId: number
   readonly publicationType: string | null
@@ -296,6 +329,8 @@ export interface RawAnnouncementListItem {
   readonly actualCompetitionRate: number | null
   readonly predictedCompetitionRate: number | null
   readonly thumbnailImageUrl: string | null
+  /** 신청해서 당첨을 확인하기까지의 일정. 이 필드가 없던 이전 API 응답을 위해 생략할 수 있다. */
+  readonly calendarEvents?: readonly AnnouncementCalendarEvent[]
   /** false면 공고문 확인 전이라 공급 세대수가 없다. 이 필드가 없던 이전 API 응답을 위해 생략할 수 있다. */
   readonly supplyConfirmed?: boolean
 }
@@ -329,6 +364,7 @@ export interface AnnouncementListItem {
   readonly actualCompetitionRate: number | null
   readonly predictedCompetitionRate: number | null
   readonly thumbnailImageUrl: string | null
+  readonly calendarEvents: readonly AnnouncementCalendarEvent[]
   /** false면 공고문 확인 전이라 공급 세대수가 없다. 값이 없는 이전 응답은 확인한 정보로 본다. */
   readonly supplyConfirmed: boolean
   readonly raw: RawAnnouncementListItem
@@ -480,6 +516,8 @@ export interface RawAnnouncementSupplyRow {
   readonly occupancyExpectedYearMonth: string | null
   readonly supplyType: string | null
   readonly totalSupplyHouseholdCount: number | null
+  /** 이 줄의 전용면적으로 나눈 한 달 공용관리비 */
+  readonly maintenanceFee?: number | null
   readonly targets: readonly RawAnnouncementSupplyTarget[]
 }
 
@@ -591,6 +629,8 @@ export interface AnnouncementSupplyRow {
   readonly occupancyExpectedYearMonth: string | null
   readonly supplyType: string | null
   readonly totalSupplyHouseholdCount: number | null
+  /** 이 줄의 전용면적으로 나눈 한 달 공용관리비 */
+  readonly maintenanceFee?: number | null
   readonly targets: readonly AnnouncementSupplyTarget[]
 }
 

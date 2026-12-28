@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HousingComplexSummarySheet } from './HousingComplexSummarySheet'
 import { MemoryRouter } from 'react-router'
 import type { ComplexDetail } from '../../housing/publicHousing'
 import { toComplexDetail } from '../../housing/publicHousingMapper'
 import { MINIMAL_PUBLIC_HOUSING_SNAPSHOT } from '../../test/minimalPublicHousingSnapshot'
+import { BookmarkProvider } from '../../user/bookmarks/BookmarkProvider'
 
 beforeEach(() => {
   vi.stubGlobal('PointerEvent', class extends MouseEvent {
@@ -48,16 +49,16 @@ it('지도에서 고른 단지의 이름·상태·금액과 자세히 보기를 
   expect(within(sheet).getByLabelText('오늘 접수 마감')).toHaveTextContent('D-DAY')
   expect(within(sheet).getByText('오늘 접수 마감')).toBeVisible()
   expect(within(sheet).getByText('보증금')).toBeVisible()
-  fireEvent.click(within(sheet).getByRole('button', { name: '단지 자세히 보기' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: '단지 상세 보기' }))
   expect(expand).toHaveBeenCalledOnce()
   fireEvent.click(within(sheet).getByRole('button', { name: '단지 요약 닫기' }))
   expect(close).toHaveBeenCalledOnce()
 })
 
-it('모집 중이지만 이번 공고의 금액을 모르면 지난 금액이라고 적는다', () => {
+it('모집 중이지만 이번 공고의 금액을 모르면 이전 임대 조건이라고 적는다', () => {
   const housingTypes = toComplexDetail(MINIMAL_PUBLIC_HOUSING_SNAPSHOT.complexDetails[0]).housingTypes.map((type) => ({ ...type, currentSupplyConditions: [] }))
   const { sheet } = renderSummary(true, { housingTypes })
-  expect(within(sheet).getByText('지난 보증금')).toBeVisible()
+  expect(within(sheet).getByText('이전 보증금')).toBeVisible()
   expect(within(sheet).queryByText('보증금')).not.toBeInTheDocument()
 })
 
@@ -140,4 +141,18 @@ it.each([
   }
   fireEvent.click(button!)
   expect(retry).toHaveBeenCalledOnce()
+})
+
+it('북마크 저장에 실패하면 이름 줄 밖에서 한 번 알린다', async () => {
+  const repository = { list: vi.fn().mockResolvedValue([]), save: vi.fn().mockRejectedValue(new Error('offline')), remove: vi.fn() }
+  render(<MemoryRouter><BookmarkProvider repository={repository} loadUser={async () => ({ id: 7, email: null })}>
+    <HousingComplexSummarySheet complexId="17" recent={undefined} detail={toComplexDetail(MINIMAL_PUBLIC_HOUSING_SNAPSHOT.complexDetails[0])}
+      status="ready" onExpand={() => {}} onClose={() => {}} onRetry={() => {}} />
+  </BookmarkProvider></MemoryRouter>)
+  const button = screen.getByRole('button', { name: /북마크 저장$/ })
+  await waitFor(() => expect(button).toBeEnabled())
+  fireEvent.click(button)
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('북마크를 변경하지 못했어요. 다시 시도해 주세요.')
+  expect(button.closest('header')).not.toContainElement(alert)
 })

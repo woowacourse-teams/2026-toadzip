@@ -1,5 +1,6 @@
 package com.toadzip.backend.seo.service;
 
+import com.toadzip.backend.global.site.SiteAddress;
 import com.toadzip.backend.housing.dto.response.CurrentAnnouncementResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexAddressResponse;
 import com.toadzip.backend.housing.dto.response.HousingComplexDetailResponse;
@@ -105,7 +106,7 @@ final class ComplexSeoPage {
         data.put("@context", "https://schema.org");
         data.put("@type", "ApartmentComplex");
         data.put("name", complex.name());
-        data.put("url", SeoHtmlDocument.SITE_ORIGIN + path);
+        data.put("url", SiteAddress.ORIGIN + path);
         address().ifPresent(address -> putAddress(data, address));
         return data;
     }

@@ -95,11 +95,11 @@
   transform: translateX(3px);
 }
 
-.rows > tr + tr > * {
+.rows > tr + tr:not([data-monthly-cost]) > * {
   border-top: 1px solid var(--ds-color-divider);
 }
 
-.rows > tr > * {
+.rows > tr:not([data-monthly-cost]) > * {
   padding-block: 10px;
 }
 
@@ -161,4 +161,18 @@
   .arrow {
     transition: none;
   }
+}
+
+.retry {
+  min-height: 44px;
+  margin-block: -12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-color-text);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
 }

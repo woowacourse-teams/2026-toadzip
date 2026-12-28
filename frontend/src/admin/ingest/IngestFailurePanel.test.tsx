@@ -166,6 +166,15 @@ it('기관 공고 정제 실패는 분류·원인과 다시 수집할 안내를 
     '/admin/sources?category=LH_ANNOUNCEMENT_CATALOG&keyword=2026000123', 'refinement:6')
 })
 
+it('원천 데이터 화면이 다루지 않는 출처의 수집 실패에는 원천 링크를 두지 않는다', async () => {
+  fetchFailures.mockResolvedValue(page([{...row, category:'collection', source:'LH_ANNOUNCEMENT_PAGE', raw:{requestDescription:'PAN_ID=2026000123'}}]))
+  render(<IngestFailurePanel initialCategory="collection" executionId={null} />, {wrapper:MemoryRouter})
+  fireEvent.click(await screen.findByRole('button',{name:/^확인·처리: /}))
+  const dialog=within(screen.getByRole('dialog'))
+  expect(dialog.getByRole('link',{name:'API 키 입력·원천 수집'})).toBeVisible()
+  expect(dialog.queryByRole('link',{name:'원천 데이터'})).not.toBeInTheDocument()
+})
+
 const lhFailure: FailureReview = {...row, source:'LH_ANNOUNCEMENT', raw:{panId:'2026000123'},
   sourceKey:'03:06:10:2026000123', detail:'접수 시작 형식이 올바르지 않습니다. 원천 값 20261301'}
 

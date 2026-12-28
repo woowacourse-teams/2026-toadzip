@@ -663,7 +663,7 @@ describe('PublicHousingExplorer', () => {
     expect(await screen.findByRole('article', { name: '서울가람 행복주택' }, { timeout: 2_500 })).toBeVisible()
   })
 
-  it.each([[false, '지난 보증금'], [true, '보증금']])('공급정보 확인이 %s인 공고의 단지는 목록에서 금액을 "%s"으로 적는다', async (supplyConfirmed, label) => {
+  it.each([[false, '이전 보증금'], [true, '보증금']])('공급정보 확인이 %s인 공고의 단지는 목록에서 금액을 "%s"으로 적는다', async (supplyConfirmed, label) => {
     const repository = createRepository()
     const { representativeAnnouncement } = complexPageFor(17, '서울가람 행복주택').items[0]
     render(<MemoryRouter initialEntries={['/?boundaryRegionCode=41']}>
@@ -2597,7 +2597,7 @@ describe('PublicHousingExplorer', () => {
     const cameraRequest = screen.getByTestId('map-camera-request').textContent
     if (pendingCardSelection) {
       fireEvent.click(within(card).getByRole('button', { name: '서울가람 행복주택 단지 상세 보기' }))
-      await screen.findByText('단지 상세를 불러오고 있어요.')
+      await screen.findByText('단지 정보 불러오는 중')
     }
 
     fireEvent.click(screen.getByRole('button', { name: '서울가람 행복주택 지도 마커 선택' }))
@@ -2951,7 +2951,7 @@ describe('PublicHousingExplorer', () => {
       const opener = await within(recent).findByRole('button', { name: /서울가람 행복주택/ })
       opener.focus()
       fireEvent.click(opener)
-      if (breakpoint === 767) fireEvent.click(await screen.findByRole('button', { name: '단지 자세히 보기' }))
+      if (breakpoint === 767) fireEvent.click(await screen.findByRole('button', { name: '단지 상세 보기' }))
       await screen.findByRole('region', { name: /상세 내용$/ })
       expect(toggle).toHaveAttribute('aria-expanded', 'false')
       fireEvent.click(screen.getByRole('button', { name: '단지 상세 닫기' }))
@@ -3000,7 +3000,7 @@ describe('PublicHousingExplorer', () => {
       expect(screen.getByText('카메라 37.5,126.9')).toBeVisible()
       expect(JSON.parse(screen.getByTestId('map-camera-offset').textContent ?? '{}')).toEqual({ x: 0, y: -52.5 })
       expect(screen.queryByRole('region', { name: '단지 상세 페이지' })).not.toBeInTheDocument()
-      fireEvent.click(await within(summary).findByRole('button', { name: '단지 자세히 보기' }))
+      fireEvent.click(await within(summary).findByRole('button', { name: '단지 상세 보기' }))
       expect(await screen.findByRole('region', { name: '단지 상세 페이지' })).toBeVisible()
       expect(screen.queryByRole('region', { name: '공공임대주택 지도' })).not.toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: '단지 요약으로 돌아가기' }))
@@ -3049,7 +3049,7 @@ describe('PublicHousingExplorer', () => {
       await waitFor(() => expect(repository.findMap).toHaveBeenCalled())
       fireEvent.click(screen.getByRole('button', { name: '최근 본 단지' }))
       fireEvent.click(within(screen.getByRole('region', { name: '최근 본 단지' })).getByRole('button', { name: /서울가람/ }))
-      fireEvent.click(await screen.findByRole('button', { name: '단지 자세히 보기' }))
+      fireEvent.click(await screen.findByRole('button', { name: '단지 상세 보기' }))
       await screen.findByRole('region', { name: /상세 내용$/ })
       fireEvent.click(screen.getByRole('button', { name: '브라우저 뒤로' }))
       expect(screen.getByRole('region', { name: '단지 요약' })).toBeVisible()
@@ -3061,7 +3061,7 @@ describe('PublicHousingExplorer', () => {
       fireEvent.click(screen.getByRole('button', { name: '브라우저 뒤로' }))
       expect(await screen.findByRole('region', { name: '단지 요약' })).toBeVisible()
       expect(screen.queryByRole('region', { name: '최근 본 단지' })).not.toBeInTheDocument()
-      fireEvent.click(await screen.findByRole('button', { name: '단지 자세히 보기' }))
+      fireEvent.click(await screen.findByRole('button', { name: '단지 상세 보기' }))
       await screen.findByRole('region', { name: '단지 상세 페이지' })
       act(() => {
         fireEvent.click(screen.getByRole('button', { name: '단지 상세 닫기' }))
@@ -3282,7 +3282,7 @@ describe('PublicHousingExplorer', () => {
       renderExplorer(repository)
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: '최근 본 단지' })) })
       await act(async () => { fireEvent.click(within(screen.getByRole('region', { name: '최근 본 단지' })).getByRole('button', { name: /서울가람/ })) })
-      await act(async () => { fireEvent.click(await screen.findByRole('button', { name: '단지 자세히 보기' })) })
+      await act(async () => { fireEvent.click(await screen.findByRole('button', { name: '단지 상세 보기' })) })
       const openAnnouncement = await screen.findByRole('button', { name: /, 성남 청년 행복주택 입주자 모집 공고 공고 보기$/ })
       openAnnouncement.focus()
       await act(async () => { fireEvent.click(openAnnouncement) })
@@ -3922,7 +3922,7 @@ describe('PublicHousingExplorer', () => {
       .mockResolvedValueOnce(complexDetail())
     renderExplorer(repository, '/?complexId=17')
 
-    expect(await screen.findByText('단지 상세를 불러오지 못했어요.'))
+    expect(await screen.findByText('단지 정보를 불러오지 못했어요.'))
       .toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }))
 
@@ -3942,7 +3942,7 @@ describe('PublicHousingExplorer', () => {
     )
     renderExplorer(repository, '/?complexId=17')
 
-    expect(await screen.findByText('단지 상세를 불러오고 있어요.'))
+    expect(await screen.findByText('단지 정보 불러오는 중'))
       .toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '단지 상세 닫기' }))
     await act(async () => resolveDetail(complexDetail()))
@@ -4088,17 +4088,40 @@ describe('PublicHousingExplorer', () => {
       await within(panel).findAllByRole('article')
       expect(within(sorting()!).getByRole('button', { name: '마감 임박순' })).toHaveAttribute('aria-pressed', 'true')
       const searchOf = () => new URLSearchParams(screen.getByTestId('location-search').textContent ?? '')
-      await act(async () => { fireEvent.click(within(sorting()!).getByRole('button', { name: '최근 올라온 순' })) })
+      await act(async () => { fireEvent.click(within(sorting()!).getByRole('button', { name: '최신순' })) })
       expect(searchOf().get('announcementSort')).toBe('LATEST')
       expect(searchOf().get('announcementRegionCode')).toBe('11')
       await act(async () => { fireEvent.click(within(sorting()!).getByRole('button', { name: '마감 임박순' })) })
       expect(searchOf().has('announcementSort')).toBe(false)
       repository.findAnnouncementPage.mockResolvedValue({ ...announcementPage(), items: [] })
-      await act(async () => { fireEvent.click(within(sorting()!).getByRole('button', { name: '최근 올라온 순' })) })
+      await act(async () => { fireEvent.click(within(sorting()!).getByRole('button', { name: '최신순' })) })
       await within(panel).findByText('현재 확인되는 공고가 없어요.')
       expect(sorting()).toBeNull()
       await act(async () => { fireEvent.click(within(panel).getByRole('tab', { name: '접수 마감' })) })
       await waitFor(() => expect(sorting()).toBeNull())
+    })
+
+    it('달력은 최신순을 풀고 공고를 끝까지 받아 보이고, 접수 마감 탭에서는 목록으로 보인다', async () => {
+      const repository = createRepository()
+      const dated = (start: number, nextCursor: string | null) => {
+        const page = announcementBatch(start, 2, nextCursor, 4)
+        const deadline = { kind: 'APPLICATION', name: '접수', startAt: '2020-01-01T00:00:00', endAt: '2099-12-30T00:00:00' }
+        return { ...page, items: page.items.map((entry) => ({ ...entry, calendarEvents: [deadline] })) }
+      }
+      repository.findAnnouncementPage
+        .mockResolvedValueOnce(dated(1, 'next'))
+        .mockResolvedValueOnce(dated(1, 'next')).mockResolvedValueOnce(dated(3, null))
+      renderSearchedExplorer(repository, '/?announcementSort=LATEST')
+      await act(async () => { openAnnouncements() })
+      const panel = screen.getByRole('region', { name: '공고 목록' })
+      await act(async () => { fireEvent.click(await within(panel).findByRole('button', { name: '달력' })) })
+      expect(await within(panel).findByRole('button', { name: /^2099년 12월 30일 .*마감 4건/ })).toBeVisible()
+      expect(within(panel).getAllByRole('article')).toHaveLength(4)
+      expect(within(panel).queryByRole('group', { name: '공고 정렬' })).toBeNull()
+      expect(screen.getByTestId('location-search').textContent).not.toContain('announcementSort')
+      await act(async () => { fireEvent.click(within(panel).getByRole('tab', { name: '접수 마감' })) })
+      await waitFor(() => expect(within(panel).queryByRole('table')).toBeNull())
+      expect(within(panel).queryByRole('button', { name: '달력' })).toBeNull()
     })
 
     it('정렬을 바꾸면 기존 목록과 커서를 비우고, 최신순은 처음부터 20개씩 이어서 조회한다', async () => {
@@ -4123,7 +4146,7 @@ describe('PublicHousingExplorer', () => {
       expect(within(panel).queryByRole('heading', { name: '자동 조회 공고 1' })).not.toBeInTheDocument()
       act(() => oldObserver.notify(true))
       expect(repository.findAnnouncementPage).toHaveBeenCalledTimes(2)
-      await sortBy('최근 올라온 순')
+      await sortBy('최신순')
       await within(panel).findByRole('heading', { name: '자동 조회 공고 220' })
       expect(repository.findAnnouncementPage).toHaveBeenLastCalledWith(
         null, 20, expect.any(AbortSignal),
@@ -4204,7 +4227,7 @@ describe('PublicHousingExplorer', () => {
     expect(announcementHeading).toBeVisible()
     expect(announcementTab).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('tab', { name: '모집중', selected: true })).toBeVisible()
-    expect(screen.getByText(/모집 75세대$/)).toBeVisible()
+    expect(screen.getByText(/공급 75세대$/)).toBeVisible()
     expect(screen.queryByText('공급 단지')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /입주자 모집 공고 상세 보기/ }))
       .toBeVisible()
@@ -4316,9 +4339,9 @@ describe('PublicHousingExplorer', () => {
 
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: '← 공고로 돌아가기' })) })
       await act(async () => { await vi.advanceTimersByTimeAsync(300) })
-      expect(screen.getByText('공고 상세를 불러오고 있어요.')).toBeVisible()
+      expect(screen.getByText('공고 정보 불러오는 중')).toBeVisible()
       await act(async () => response.resolve(announcementDetail()))
-      expect(screen.getByText('공고 상세를 불러오고 있어요.')).toBeVisible()
+      expect(screen.getByText('공고 정보 불러오는 중')).toBeVisible()
       await act(async () => { await vi.advanceTimersByTimeAsync(500) })
       await act(async () => { await vi.advanceTimersByTimeAsync(0) })
 
@@ -4658,8 +4681,8 @@ describe('PublicHousingExplorer', () => {
     }))
 
     expect(screen.getByRole('complementary', { name: '서울가람 행복주택 단지 상세 정보' })).toBeVisible()
-    expect(screen.queryByText('공고 상세를 불러오고 있어요.')).not.toBeInTheDocument()
-    expect(await screen.findByText('공고 상세를 불러오고 있어요.')).toBeVisible()
+    expect(screen.queryByText('공고 정보 불러오는 중')).not.toBeInTheDocument()
+    expect(await screen.findByText('공고 정보 불러오는 중')).toBeVisible()
     expect(screen.queryByRole('complementary', { name: '서울가람 행복주택 단지 상세 정보' })).not.toBeInTheDocument()
 
     await act(async () => announcementResponse.resolve(announcementDetail()))
@@ -4780,7 +4803,7 @@ describe('PublicHousingExplorer', () => {
       .mockRejectedValueOnce(new Error('연결이 잠시 끊겼습니다.'))
       .mockResolvedValueOnce(announcementDetail())
     renderExplorer(repository, '/?announcementId=201')
-    expect(await screen.findByText('공고 상세를 불러오지 못했어요.'))
+    expect(await screen.findByText('공고 정보를 불러오지 못했어요.'))
       .toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }))
     expect(await screen.findByRole('complementary', {
@@ -4798,7 +4821,7 @@ describe('PublicHousingExplorer', () => {
     )
     renderExplorer(repository, '/?announcementId=201')
 
-    expect(await screen.findByText('공고 상세를 불러오고 있어요.'))
+    expect(await screen.findByText('공고 정보 불러오는 중'))
       .toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '공고 상세 닫기' }))
     await act(async () => resolveDetail(announcementDetail()))
@@ -5058,7 +5081,7 @@ describe('상세 고유 주소', () => {
     const listWhenDetailAppears: (string | null)[] = []
     const observer = new MutationObserver(() => {
       // 응답이 늦으면 불러오는 중이라는 안내가 먼저 나온다. 상세 내용이 나온 순간만 본다.
-      if (document.querySelector('.housing-detail-layer')?.textContent?.includes('공고 핵심 정보')) listWhenDetailAppears.push(document.querySelector('#housing-list-page')!.getAttribute('aria-hidden'))
+      if (document.querySelector('.housing-detail-layer')?.textContent?.includes('공고 요약')) listWhenDetailAppears.push(document.querySelector('#housing-list-page')!.getAttribute('aria-hidden'))
     })
     observer.observe(document.body, { childList: true, subtree: true })
     try {
@@ -5514,7 +5537,7 @@ function announcementListItem(): AnnouncementListItem {
     title: '성남 청년 행복주택 입주자 모집 공고',
     viewCount: 614,
   }
-  return { ...raw, announcementId: '201', supplyConfirmed: true, raw }
+  return { ...raw, announcementId: '201', calendarEvents: [], supplyConfirmed: true, raw }
 }
 
 function complexDetail(): ComplexDetail {
@@ -5987,7 +6010,7 @@ function complexBatch(start: number, size: number, nextCursor: string | null, to
 function announcementBatch(start: number, size: number, nextCursor: string | null, totalCount: number): AnnouncementPage {
   const items = Array.from({ length: size }, (_, index) => {
     const raw = { ...announcementListItem().raw, announcementId: start + index, title: `자동 조회 공고 ${start + index}` }
-    return { ...raw, announcementId: String(raw.announcementId), supplyConfirmed: true, raw }
+    return { ...raw, announcementId: String(raw.announcementId), calendarEvents: [], supplyConfirmed: true, raw }
   })
   const raw = { items: items.map((item) => item.raw), hasNext: nextCursor !== null, nextCursor, totalCount }
   return { ...raw, items, raw }

@@ -8,6 +8,7 @@ import { announcementSections, complexSections, display, formValues, receptionPl
 import { EditFields } from './EditFields'
 import { ReceptionPlacesEditor, ReceptionPlacesView } from './ReceptionPlaces'
 import { ComplexRelationsEditor } from './ComplexRelationsEditor'
+import { FloorPlanLinksEditor } from './FloorPlanLinksEditor'
 import { AnnouncementOwnership, ManagementStatus, PublicationType } from './ManagementStatus'
 import { ChangeHistory } from './ChangeHistory'
 import { SupplyCorrectionWorkbench } from '../supply/SupplyCorrectionWorkbench'
@@ -50,10 +51,11 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
   const [attempt, setAttempt] = useState(0)
   const requestedSection = params.get('section') ?? ''
   const resolvedSection = resource === 'announcements' && requestedSection === 'verification' ? 'history' : requestedSection
-  const sectionKeys = ['info', 'schedules', 'relations', 'history', ...(resource === 'announcements' ? ['documents', 'eligibility', 'homes'] : ['verification'])]
+  const sectionKeys = ['info', 'schedules', 'relations', 'history', ...(resource === 'announcements' ? ['documents', 'eligibility', 'homes'] : ['verification', 'floorPlans'])]
   const knownSection = sectionKeys.includes(resolvedSection)
-  // 주택목록 확인 대기 목록에서 연 공고는 처리할 자리인 주택목록부터 보인다.
-  const firstSection = resource === 'announcements' && params.get('stage') === 'HOME_LIST_PENDING' ? 'homes' : 'info'
+  // 주택목록 확인 대기 목록에서 연 공고는 처리할 자리인 주택목록부터, 평면도 확인이 필요한 단지 목록에서 연 단지는 평면도부터 보인다.
+  const firstSection = resource === 'announcements' && params.get('stage') === 'HOME_LIST_PENDING' ? 'homes'
+    : resource === 'complexes' && params.get('floorPlanReview') === 'true' ? 'floorPlans' : 'info'
   const [section, setSection] = useState(knownSection ? resolvedSection : firstSection)
   // 주소의 섹션이 바뀌면(뒤로 가기·작업 링크) 해당 탭을 연다. 탭 이동은 아래 openSection이 주소에도 남긴다.
   useEffect(() => { setSection(knownSection ? resolvedSection : firstSection) }, [knownSection, resolvedSection, firstSection])
@@ -128,7 +130,7 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
         <p>{value.summary.deleted ? '다시 서비스 조회 대상이 됩니다.' : '서비스 검색·상세에서 제외됩니다. 원천과 수정 이력은 유지되며 다시 복구할 수 있습니다.'}</p>
         {resource === 'complexes' ? <p>연결 공고 {value.announcements.length}건 · 주택형 {value.housingTypes.length}건. 휴지통에 없는 연결 공고가 있으면 삭제할 수 없습니다.</p> : <p>공급정보 주택형 {value.supplySheet.housingTypes.length}건은 함께 보존됩니다.</p>}
         <div className="admin-inline"><button disabled={busy} className="admin-danger" onClick={() => void trash()}>{busy ? '처리 중…' : value.summary.deleted ? '복구 확인' : '휴지통으로 이동'}</button><button disabled={busy} onClick={() => setConfirmation(false)}>취소</button></div></section> : null}
-      {!editing || embedded ? resource === 'announcements' ? <AnnouncementDetailNavigation section={section} homes={hasHomeList(value)} disabled={busy || verificationBusy || extendedBusy} onSelect={openSection} /> : <nav className="admin-section-tabs" aria-label="상세 섹션">{[['info','기본정보'], ['verification', '데이터 검증'], ['relations', '주택형·연결 공고'], ['history','출처·수정 이력']].map(([key,label]) =>
+      {!editing || embedded ? resource === 'announcements' ? <AnnouncementDetailNavigation section={section} homes={hasHomeList(value)} disabled={busy || verificationBusy || extendedBusy} onSelect={openSection} /> : <nav className="admin-section-tabs" aria-label="상세 섹션">{[['info','기본정보'], ['verification', '데이터 검증'], ['relations', '주택형·연결 공고'], ['floorPlans', '평면도'], ['history','출처·수정 이력']].map(([key,label]) =>
         <button data-admin-navigation={section !== key || undefined} disabled={busy || verificationBusy || extendedBusy} key={key} type="button" aria-pressed={section === key} onClick={() => {if (section !== key) openSection(key)}}>{label}</button>)}</nav> : null}
       <div className="management-detail-content" role="region" aria-label={`${resource === 'complexes' ? '단지' : '공고'} 상세 내용`} tabIndex={0}>
       {section === 'documents' && resource === 'announcements' ? <AnnouncementDocuments key={id} id={id} detail={value} /> : null}
@@ -184,6 +186,8 @@ export function ManagementDetail({resource, embedded = false, detailId, onChange
         {resource === 'announcements' ? <ReceptionPlacesEditor data={value.data} errors={errors} disabled={busy} onChange={() => setDirty(true)} /> : null}
         <div className="admin-save-bar"><button className="admin-primary" disabled={busy}>{busy ? '저장 중…' : '변경사항 저장'}</button><button type="button" disabled={busy} onClick={async () => {if(!dirty || await discard('변경사항을 버릴까요?', '버리기')) {if (embedded) setAttempt(current => current + 1); else setEditing(false);setDirty(false);setError('')}}}>{embedded ? '변경 취소' : '취소'}</button></div></form> : null}
       {section === 'schedules' && resource === 'announcements' ? <ScheduleEditor key={String(value.data.version)} value={value} id={id} onSaved={saved} onBusyChange={setBusy} /> : null}
+      {section === 'floorPlans' && resource === 'complexes' ? <FloorPlanLinksEditor key={id} complexId={id} readOnly={value.summary.deleted}
+        onSaved={() => { void getManagementDetail(resource, id).then(setValue).catch(cause => setError(String(cause))); onChanged?.() }} onBusyChange={setExtendedBusy} /> : null}
       {section === 'relations' ? resource === 'complexes' ? <ComplexRelationsEditor value={value} id={id} onSaved={saved} onBusyChange={setBusy} /> : value.summary.deleted
         ? <p>휴지통에 있는 공고는 복구한 후 공급정보를 수정할 수 있습니다.</p>
         : <SupplyCorrectionWorkbench key={id} id={id} sourceUrl={String(value.data.originalUrl ?? '')} homeList={hasHomeList(value)}

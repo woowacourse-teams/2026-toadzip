@@ -9,8 +9,7 @@ export function homeName({ buildingDong, unitNumber }: Pick<AnnouncementHome, 'b
 /** 집마다가 아니라 여러 집을 묶은 모집(주택군)에 신청하는 공고의 안내. 묶음이 없으면 null */
 export function recruitmentUnitNote(names: readonly string[]) {
   if (names.length === 0) return null
-  const quoted = names.map((name) => `'${name}'`).join(', ')
-  return names.length === 1 ? `집 하나가 아니라 ${quoted} 모집에 신청해요.` : `집 하나가 아니라 ${quoted} 가운데 하나를 골라 신청해요.`
+  return names.length === 1 ? `모집단위 ${names[0]} · 호수별 신청 불가` : `모집단위 ${names.join(', ')} 중 1곳에만 신청할 수 있어요.`
 }
 
 /** 집을 고를 때 견주는 층·방 수·성별 제한. 목록에 없는 값은 뺀다. */
@@ -18,12 +17,23 @@ export function homeNote({ floorLabel, roomCount, genderLimit }: AnnouncementHom
   return [floorLabel, roomCount && `방 ${roomCount}개`, genderLimit].filter(Boolean).join(' · ')
 }
 
-/** 보증금을 올리거나 없앴을 때의 금액. 목록에 없으면 null */
-export function conversionNote({ maxConvertedDeposit, minConvertedMonthlyRent, noDepositMonthlyRent }: AnnouncementHomeLease) {
-  const raised = maxConvertedDeposit !== null && minConvertedMonthlyRent !== null
-    && `보증금을 ${formatHousingMoneyReadable(maxConvertedDeposit)}까지 올리면 월세 ${formatHousingMoneyWon(minConvertedMonthlyRent)}`
-  const none = noDepositMonthlyRent !== null && `보증금 없이는 월세 ${formatHousingMoneyWon(noDepositMonthlyRent)}`
-  return [raised, none].filter(Boolean).join(' · ') || null
+/** 보증금을 올리거나 없앴을 때의 임대 조건 */
+export interface LeaseConversion {
+  readonly kind: 'most' | 'none'
+  readonly deposit: number
+  readonly monthlyRent: number
+}
+
+/** 공고에 적힌 전환 조건만 돌려준다. 그 사이의 금액은 공고에 없으므로 셈하지 않는다. */
+export function leaseConversions({ maxConvertedDeposit, minConvertedMonthlyRent, noDepositMonthlyRent }: AnnouncementHomeLease): readonly LeaseConversion[] {
+  return [
+    ...(maxConvertedDeposit !== null && minConvertedMonthlyRent !== null ? [{ kind: 'most', deposit: maxConvertedDeposit, monthlyRent: minConvertedMonthlyRent } as const] : []),
+    ...(noDepositMonthlyRent !== null ? [{ kind: 'none', deposit: 0, monthlyRent: noDepositMonthlyRent } as const] : []),
+  ]
+}
+
+export function conversionLabel({ kind, deposit, monthlyRent }: LeaseConversion) {
+  return `${kind === 'most' ? `최대 보증금 ${formatHousingMoneyReadable(deposit)}` : '보증금 0원'} · 월세 ${formatHousingMoneyWon(monthlyRent)}`
 }
 
 interface RowWithHomes {

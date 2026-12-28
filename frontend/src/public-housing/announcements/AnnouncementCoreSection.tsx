@@ -29,7 +29,7 @@ export function AnnouncementCoreSection({ detail: source, groups, eligibilityUnr
   const facts: readonly (readonly [string, string | null])[] = [
     ['접수 시작', start && unbrokenTime(start)],
     ['접수 마감', end && unbrokenTime(end)],
-    homeCount > 0 ? ['모집하는 집', `건물 ${detail.supplyComplexCount.toLocaleString('ko-KR')}곳 · 집 ${homeCount.toLocaleString('ko-KR')}채`] : ['공급 단지', detail.supplyComplexCount > 0 ? `${detail.supplyComplexCount.toLocaleString('ko-KR')}곳` : null],
+    homeCount > 0 ? ['공급 호수', `건물 ${detail.supplyComplexCount.toLocaleString('ko-KR')}곳 · ${homeCount.toLocaleString('ko-KR')}호`] : ['공급 단지', detail.supplyComplexCount > 0 ? `${detail.supplyComplexCount.toLocaleString('ko-KR')}곳` : null],
     // 집마다 따로 신청하는 공고는 모집하는 집 수가 곧 모집 수다.
     ...(homeCount > 0 && groups.every(({ unit }) => !unit) && detail.supplyHouseholdCount === null ? [] : [recruitmentFact(detail)]),
     ...amounts,
@@ -37,18 +37,18 @@ export function AnnouncementCoreSection({ detail: source, groups, eligibilityUnr
     ['공사', agencyLabel(detail.agencyCode, detail.agencyName)],
     ['신청 대상', eligibilityUnread ? null : targetSummary(detail.targets, groups)],
   ]
-  return <section className={styles.section} aria-label="공고 핵심 정보">
-    <h3 className={styles.title}>공고 핵심 정보</h3>
+  return <section className={styles.section} aria-label="공고 요약">
+    <h3 className={styles.title}>공고 요약</h3>
     <p className={styles.headline} data-status={detail.applicationStatus ?? undefined}>
       <span>{unbrokenTime(headline.title)}</span>
       {headline.countdown && <strong aria-label={headline.countdown.accessible}>{headline.countdown.visible}</strong>}
     </p>
-    {ranked && <p className={styles.explain}>순위마다 접수일이 달라요. 접수 일정에서 내 순위를 확인해 주세요.</p>}
-    {!ranked && splitsByComplex(detail) && <p className={styles.explain}>단지마다 접수일이 달라요. 접수 일정에서 내가 신청할 단지를 확인해 주세요.</p>}
+    {ranked && <p className={styles.explain}>순위별 접수일이 달라요.</p>}
+    {!ranked && splitsByComplex(detail) && <p className={styles.explain}>단지별 접수일이 달라요.</p>}
     <dl className={styles.facts}>
       {facts.map(([term, value]) => <div key={term}><dt>{term}</dt><dd data-unknown={value === null || undefined} data-amount={(value !== null && amounts.some(([name]) => name === term)) || undefined}>{value ?? UNKNOWN}</dd></div>)}
     </dl>
-    <p className={styles.explain}>공고문에서 옮긴 내용이라 빠지거나 다를 수 있어요. 신청하기 전에 공고문을 확인해 주세요.</p>
+    <p className={styles.explain}>일부 내용이 누락되거나 다를 수 있어요. 신청 전 공고문을 확인해 주세요.</p>
     <p className={styles.meta}>
       {detail.publishedAt && <span>게시 {yearPrefix(detail.publishedAt)}{momentLabel(detail.publishedAt)}</span>}
       <span>조회 {detail.viewCount.toLocaleString('ko-KR')}</span>

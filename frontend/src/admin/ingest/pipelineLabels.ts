@@ -11,6 +11,9 @@ export const pipelineLabels: Record<DataPipelineType, string> = {
   ANNOUNCEMENT_REGISTRATION: '공고 단건 등록',
   SH_ANNOUNCEMENT_COLLECTION: 'SH 공고 수집',
   GH_ANNOUNCEMENT_COLLECTION: 'GH 공고 수집',
+  FLOOR_PLAN_COLLECTION: '평면도 수집',
+  RECRUITMENT_RESULT_COLLECTION: '지난 모집 결과 수집',
+  MAINTENANCE_FEE_COLLECTION: '관리비 수집',
 }
 
 // 단지 정제는 지원을 종료했다. 지난 실행 이력과 결과는 계속 보여 준다.

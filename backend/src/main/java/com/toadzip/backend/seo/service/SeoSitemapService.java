@@ -1,5 +1,6 @@
 package com.toadzip.backend.seo.service;
 
+import com.toadzip.backend.global.site.SiteAddress;
 import com.toadzip.backend.housing.service.HousingComplexCodeMapper;
 import com.toadzip.backend.seo.repository.SeoPageQueryRepository;
 import com.toadzip.backend.seo.repository.SeoSitemapEntry;
@@ -57,7 +58,7 @@ public class SeoSitemapService {
     }
 
     private static void url(StringBuilder xml, String path, OffsetDateTime lastModified) {
-        xml.append("  <url><loc>").append(SeoHtml.escape(SeoHtmlDocument.SITE_ORIGIN + path)).append("</loc>");
+        xml.append("  <url><loc>").append(SeoHtml.escape(SiteAddress.ORIGIN + path)).append("</loc>");
         if (lastModified != null) {
             xml.append("<lastmod>").append(lastModified.atZoneSameInstant(SEOUL).toLocalDate()).append("</lastmod>");
         }

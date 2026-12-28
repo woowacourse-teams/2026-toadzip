@@ -12,9 +12,13 @@ export function AmountCell({ kind, values }: {
   const known = values.filter((value): value is number => value !== null && Number.isFinite(value) && value >= 0)
   const lowest = known.length === 0 ? null : Math.min(...known)
   const label = lowest === null ? MISSING_DATA_LABEL : kind === 'deposit' ? depositLabel(lowest) : formatHousingMoneyWon(lowest)
+  if (lowest === null) return <span className={styles.missing}>{label}</span>
+  return <AmountText label={label} title={formatHousingMoneyReadable(lowest)} />
+}
+
+/** 표의 큰 금액. 값이 바뀌면 새로 그려 잠깐 짚어 준다. 처음 열 때는 움직이지 않는다. */
+export function AmountText({ label, title }: { readonly label: string, readonly title?: string }) {
   const [shown, setShown] = useState({ label, changed: false })
   if (shown.label !== label) setShown({ label, changed: true })
-  if (lowest === null) return <span className={styles.missing}>{label}</span>
-  // 값이 바뀌면 새로 그려 잠깐 짚어 준다. 처음 열 때는 움직이지 않는다.
-  return <span key={label} className={styles.amount} data-changed={shown.changed || undefined} title={formatHousingMoneyReadable(lowest)}>{label}</span>
+  return <span key={label} className={styles.amount} data-changed={shown.changed || undefined} title={title}>{label}</span>
 }

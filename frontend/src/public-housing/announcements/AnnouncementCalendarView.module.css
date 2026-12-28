@@ -1,0 +1,170 @@
+.calendar {
+  padding: 12px max(8px, calc(var(--list-inset, 20px) - 8px)) 12px max(8px, calc(var(--list-start-inset, var(--list-inset, 20px)) - 8px));
+  color: var(--ds-color-text);
+  font-family: var(--ds-font-family-ui);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.month {
+  min-width: 112px;
+  margin: 0;
+  font-size: var(--ds-text-title);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  text-align: center;
+}
+
+.table {
+  width: 100%;
+  margin-top: 4px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.table th {
+  height: 32px;
+  padding: 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-label-md);
+  font-weight: 500;
+}
+
+.table td {
+  padding: 1px;
+  vertical-align: top;
+}
+
+.day,
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 일정이 없는 주는 숫자 높이만 차지해, 고른 날짜의 공고가 가까이 보인다. */
+.empty {
+  padding-block: 4px;
+  color: var(--ds-color-label);
+}
+
+.empty[data-muted],
+.day[data-muted] .number {
+  color: var(--ds-color-muted);
+}
+
+.day {
+  gap: 2px;
+  min-height: 48px;
+  padding: 4px 0 6px;
+  border: 0;
+  border-radius: var(--ds-radius-control);
+  background: transparent;
+  color: var(--ds-color-text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.number {
+  display: grid;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  font-size: var(--ds-text-body);
+  font-weight: 500;
+  place-items: center;
+}
+
+.day .number {
+  font-weight: 700;
+}
+
+.number[data-today] {
+  box-shadow: inset 0 0 0 1.5px var(--ds-color-action);
+  color: var(--ds-color-action);
+}
+
+.event {
+  color: var(--ds-color-label);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.event[data-mark='end'] {
+  color: var(--ds-color-error-text);
+}
+
+.event[data-mark='start'] {
+  color: var(--ds-color-status-applying);
+}
+
+.day[data-muted] .event {
+  color: var(--ds-color-muted);
+}
+
+.day[aria-pressed='true'] {
+  background: var(--ds-color-selected);
+}
+
+.day[aria-pressed='true'] .number {
+  background: var(--ds-color-text);
+  box-shadow: none;
+  color: var(--ds-color-surface);
+}
+
+@media (hover: hover) {
+  .day:hover:not([aria-pressed='true']) {
+    background: var(--ds-color-control-hover);
+  }
+}
+
+.day:active {
+  background: var(--ds-color-selected);
+}
+
+.day:focus-visible {
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: -2px;
+}
+
+.month:focus {
+  outline: 0;
+}
+
+.month:focus-visible {
+  border-radius: var(--ds-radius-control);
+  outline: 2px solid var(--ds-color-action);
+}
+
+.none {
+  margin: 0;
+  padding: 32px var(--list-inset, 20px);
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-body);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .table tbody,
+  .results {
+    animation: appear 160ms ease-out;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

@@ -298,7 +298,7 @@ class AdminWriteLockIntegrationTest {
         String complexes = "/api/admin/housing-complexes/";
         String announcements = "/api/admin/announcements/";
         return Stream.of(
-                // AdminHousingComplexController · AdminHousingTypeController
+                // AdminHousingComplexController · AdminHousingTypeController · AdminFloorPlanController
                 endpoint("단지 수정", "AdminHousingComplexController#update", HttpMethod.PUT,
                         ids -> complexes + ids.complex(),
                         ids -> complexUpdate(ids.version()),
@@ -322,6 +322,15 @@ class AdminWriteLockIntegrationTest {
                 endpoint("주택형 복원", "AdminHousingTypeController#restoreHousingType", HttpMethod.POST,
                         ids -> complexes + ids.complex() + "/housing-types/" + ids.type()
                                 + "/restore?version=" + ids.version(),
+                        null,
+                        CONFLICT),
+                endpoint("주택형 평면도 정하기", "AdminFloorPlanController#decide", HttpMethod.PUT,
+                        ids -> complexes + ids.complex() + "/housing-types/" + ids.type() + "/floor-plans",
+                        ids -> "{\"version\":" + ids.version() + ",\"imageUrls\":[]}",
+                        CONFLICT),
+                endpoint("주택형 평면도 자동 연결", "AdminFloorPlanController#followRule", HttpMethod.DELETE,
+                        ids -> complexes + ids.complex() + "/housing-types/" + ids.type()
+                                + "/floor-plans?version=" + ids.version(),
                         null,
                         CONFLICT),
                 endpoint("단지 복원", "AdminHousingComplexController#restore", HttpMethod.POST,

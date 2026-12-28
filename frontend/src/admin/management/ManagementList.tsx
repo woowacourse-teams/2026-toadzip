@@ -99,7 +99,7 @@ export function ManagementList({ resource, embedded = false, compact = false, re
         : applicationStatusFilters[value] ?? labels[value] ?? value
       return [{ key, label }]
     }),
-    ...[['review', '재검토'], ['recruiting', '모집중'], ['missingCoordinates', '좌표 미확인']].flatMap(([key, label]) =>
+    ...[['review', '재검토'], ['recruiting', '모집중'], ['missingCoordinates', '좌표 미확인'], ['floorPlanReview', '평면도 확인 필요']].flatMap(([key, label]) =>
       activeParams.get(key) === 'true' ? [{ key, label }] : []),
     ...(attention ? [{ key: 'attention', label: attentionReasons[attention] ?? attention }] : []),
     ...(activeParams.get('stage') ? [{ key: 'stage', label: processingStages[activeParams.get('stage') ?? ''] ?? activeParams.get('stage') ?? '' }] : []),
@@ -123,7 +123,7 @@ export function ManagementList({ resource, embedded = false, compact = false, re
         updateFilters(next)
       }}>{label}</button>)}</div>}
     <ListFilters key={`${resource}:${keyword}`} keyword={keyword} searchLabel={resource === 'complexes' ? '단지명·주소' : '공고 제목'}
-      initiallyExpanded={['rental', 'verification', 'review', 'unconfirmed', 'attention', 'recruiting', 'missingCoordinates'].some(key => activeParams.has(key))}
+      initiallyExpanded={['rental', 'verification', 'review', 'unconfirmed', 'attention', 'recruiting', 'missingCoordinates', 'floorPlanReview'].some(key => activeParams.has(key))}
       onSearch={value => filter('keyword', value)} applied={applied} onRemove={key => filter(key, '')} onReset={reset}
       primary={<>{providerFilter}{resource === 'complexes' ? regionFilter : <label>접수 상태<select
         value={activeParams.get('applicationStatus') ?? ''} onChange={event => filter('applicationStatus', event.target.value)}>
@@ -142,6 +142,7 @@ export function ManagementList({ resource, embedded = false, compact = false, re
           </select></label>
           <label><input type="checkbox" checked={activeParams.get('recruiting') === 'true'} onChange={event => filter('recruiting', event.target.checked ? 'true' : '')} />모집중</label>
           <label><input type="checkbox" checked={activeParams.get('missingCoordinates') === 'true'} onChange={event => filter('missingCoordinates', event.target.checked ? 'true' : '')} />좌표 미확인</label>
+          <label><input type="checkbox" checked={activeParams.get('floorPlanReview') === 'true'} onChange={event => filter('floorPlanReview', event.target.checked ? 'true' : '')} />평면도 확인 필요</label>
         </>}
         <label><input type="checkbox" checked={activeParams.get('review') === 'true'} onChange={event => filter('review', event.target.checked ? 'true' : '')} />원천 변경 확인 필요</label>
         {resource === 'announcements' && <label>확인 필요<select value={attention} onChange={event => filter('attention', event.target.value)}>

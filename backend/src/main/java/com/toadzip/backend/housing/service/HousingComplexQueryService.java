@@ -16,6 +16,7 @@ import com.toadzip.backend.housing.dto.response.HousingComplexListResponse;
 import com.toadzip.backend.housing.exception.HousingComplexNotFoundException;
 import com.toadzip.backend.housing.query.domain.ComplexSort;
 import com.toadzip.backend.housing.query.domain.MapBounds;
+import com.toadzip.backend.housing.maintenance.service.MaintenanceFeeReader;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import com.toadzip.backend.housing.repository.ComplexDetailRow;
 import com.toadzip.backend.housing.repository.CurrentAnnouncementRow;
@@ -40,6 +41,8 @@ public class HousingComplexQueryService {
 
     private final ComplexCurrentSupplies currentSupplies;
 
+    private final MaintenanceFeeReader maintenanceFees;
+
     private final HousingComplexCursorCodec cursorCodec;
 
     private final HousingComplexSearchRequestNormalizer requestNormalizer;
@@ -53,6 +56,7 @@ public class HousingComplexQueryService {
             ComplexDetailQueryRepository detailRepository,
             HousingComplexDetailMapper detailMapper,
             ComplexCurrentSupplies currentSupplies,
+            MaintenanceFeeReader maintenanceFees,
             HousingComplexSearchRequestNormalizer requestNormalizer,
             Clock clock
     ) {
@@ -61,6 +65,7 @@ public class HousingComplexQueryService {
         this.detailRepository = detailRepository;
         this.detailMapper = detailMapper;
         this.currentSupplies = currentSupplies;
+        this.maintenanceFees = maintenanceFees;
         this.cursorCodec = new HousingComplexCursorCodec();
         this.requestNormalizer = requestNormalizer;
         this.clock = clock;
@@ -72,7 +77,7 @@ public class HousingComplexQueryService {
             HousingComplexSearchRequestNormalizer requestNormalizer,
             Clock clock
     ) {
-        this(repository, summaryMapper, null, null, null, requestNormalizer, clock);
+        this(repository, summaryMapper, null, null, null, null, requestNormalizer, clock);
     }
 
     @Transactional(readOnly = true)
@@ -119,6 +124,7 @@ public class HousingComplexQueryService {
                 supplies.targets(),
                 supplies.homes(),
                 supplies.unconfirmedAnnouncementIds(),
+                maintenanceFees.find(resolvedId),
                 today
         );
     }

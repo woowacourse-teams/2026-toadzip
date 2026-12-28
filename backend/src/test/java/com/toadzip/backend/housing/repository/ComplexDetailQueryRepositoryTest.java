@@ -93,7 +93,6 @@ class ComplexDetailQueryRepositoryTest {
                         null,
                         "https://example.com/36a.png",
                         false,
-                        null,
                         50, null, null, null, null, null
                 ),
                 new HousingTypeDetailRow(
@@ -103,7 +102,6 @@ class ComplexDetailQueryRepositoryTest {
                         null,
                         "https://example.com/36b.png",
                         false,
-                        null,
                         50, null, null, null, null, null
                 ),
                 new HousingTypeDetailRow(
@@ -113,7 +111,6 @@ class ComplexDetailQueryRepositoryTest {
                         new BigDecimal("51.1000"),
                         "https://example.com/44b.png",
                         true,
-                        new BigDecimal("123456.00"),
                         50, null, null, null, null, null
                 )
         ), rows);

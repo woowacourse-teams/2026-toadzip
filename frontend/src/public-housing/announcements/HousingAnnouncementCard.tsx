@@ -25,6 +25,8 @@ export interface HousingAnnouncementCardData {
   readonly recruitmentLabel: string | null
   readonly regionLabel: string | null
   readonly applicationPeriod: string | null
+  /** 달력에서 고른 날짜에 놓인 일정. 있으면 접수 기간 대신 보인다. */
+  readonly schedules?: readonly { readonly name: string; readonly period: string }[]
   /** 접수가 끝난 공고에서 기다리는 당첨 발표일 */
   readonly winnerAnnouncement: string | null
   readonly publishedAt: string | null
@@ -47,7 +49,7 @@ export function HousingAnnouncementCard({
   onSelect,
   conditionLine = null,
 }: HousingAnnouncementCardProps) {
-  const { title, corrected, applicationPeriod, winnerAnnouncement, viewCount, regionLabel, rentalTypeLabel, recruitmentLabel, status } = announcement
+  const { title, corrected, schedules, applicationPeriod, winnerAnnouncement, viewCount, regionLabel, rentalTypeLabel, recruitmentLabel, status } = announcement
   const place = [regionLabel, rentalTypeLabel, agencyLabelBesideLogo(announcement.agencyCode)].filter(Boolean).join(' · ')
   const publishedToday = announcement.publishedAt === seoulToday()
 
@@ -79,12 +81,14 @@ export function HousingAnnouncementCard({
         </button>
       </h4>
       {place && <p className={styles.place}>{place}</p>}
-      <dl className={styles.dates}>
+      {schedules ? <dl className={styles.schedules}>
+        {schedules.map(({ name, period }) => <div key={`${name}:${period}`}><dt>{name}</dt><dd>{period}</dd></div>)}
+      </dl> : <dl className={styles.dates}>
         {winnerAnnouncement && <div><dt>당첨 발표</dt><dd>{winnerAnnouncement}</dd></div>}
-        <div><dt>접수기간</dt><dd>{applicationPeriod ?? '공고문에서 확인'}</dd></div>
-      </dl>
+        <div><dt>접수 기간</dt><dd>{applicationPeriod ?? '공고문에서 확인'}</dd></div>
+      </dl>}
       <p className={styles.foot}>
-        <span>{recruitmentLabel ?? '모집 수는 공고문에서 확인'}</span>
+        <span>{recruitmentLabel ?? '모집 규모는 공고문에서 확인'}</span>
         <small>조회 {viewCount.toLocaleString('ko-KR')}</small>
       </p>
       {conditionLine && <p className={styles.conditionLine} data-condition-status={conditionLine.status}>
