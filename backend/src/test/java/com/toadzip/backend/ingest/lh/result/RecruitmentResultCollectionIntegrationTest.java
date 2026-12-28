@@ -12,11 +12,14 @@ import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
 import com.toadzip.backend.ingest.lh.result.repository.LhRecruitmentResultClient;
 import com.toadzip.backend.ingest.lh.result.repository.LhRecruitmentResultClient.PublishedFile;
+import com.toadzip.backend.ingest.pipeline.domain.DataPipelineCollectionScope;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineExecutionStatus;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineType;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionQueryService;
 import com.toadzip.backend.ingest.pipeline.service.DataPipelineExecutionService;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -76,18 +79,35 @@ class RecruitmentResultCollectionIntegrationTest {
     }
 
     @Test
-    void 새_기준일의_자료가_올라왔을_때만_파일을_받아_통째로_바꾼다() {
+    void 자동_실행은_새_기준일의_자료가_올라왔을_때만_파일을_받아_통째로_바꾼다() {
         published(NOVEMBER, row("청년매입임대", "2026-09-01", "경상남도", "창원시", "창원", 5, 50, ",", ","),
                 row("청년매입임대", "2026-09-01", "경상남도", "김해시", "김해", 5, 50, ",", ","));
-        run();
-        run();
+        runAutomatically();
+        runAutomatically();
         verify(client, times(1)).download(NOVEMBER);
 
         published(DECEMBER, row("청년매입임대", "2026-09-01", "경상남도", "창원시", "창원", 5, 51, ",", ","));
-        run();
+        runAutomatically();
 
         assertThat(jdbc.sql("SELECT unit_name || applicant_count || data_date FROM recruitment_results")
                 .query(String.class).list()).containsExactly("창원512026-12-10");
+    }
+
+    @Test
+    void 관리자가_직접_시작하면_같은_기준일로_고쳐_올린_자료도_다시_받는다() {
+        published(NOVEMBER, row("청년매입임대", "2026-09-01", "경상남도", "창원시", "창원", 5, 50, ",", ","));
+        runAutomatically();
+        published(NOVEMBER, row("청년매입임대", "2026-09-01", "경상남도", "창원시", "창원", 5, 55, ",", ","));
+
+        runAutomatically();
+        assertThat(applicants()).containsExactly(50);
+        run();
+
+        assertThat(applicants()).containsExactly(55);
+    }
+
+    private List<Integer> applicants() {
+        return jdbc.sql("SELECT applicant_count FROM recruitment_results").query(Integer.class).list();
     }
 
     @ParameterizedTest
@@ -131,6 +151,12 @@ class RecruitmentResultCollectionIntegrationTest {
             int recruits, int applicants, String winner, String waitlist) {
         return String.join(",", "지역본부", program, "지난 모집", announced, province, district, unit, "1",
                 Integer.toString(recruits), Integer.toString(applicants), "2026-10-20", winner, waitlist) + "\r\n";
+    }
+
+    private void runAutomatically() {
+        executions.startScheduled(DataPipelineType.RECRUITMENT_RESULT_COLLECTION, Instant.now(),
+                DataPipelineCollectionScope.INCREMENTAL);
+        task.get().run();
     }
 
     private DataPipelineExecutionStatus run() {
