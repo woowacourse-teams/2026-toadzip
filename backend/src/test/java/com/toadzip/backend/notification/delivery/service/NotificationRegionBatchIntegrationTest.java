@@ -36,6 +36,7 @@ class NotificationRegionBatchIntegrationTest {
     @Autowired private NotificationMaterializationService materialization;
     @Autowired private NotificationDeliveryRepository deliveries;
     @Autowired private NotificationAudienceRepository audience;
+    @Autowired private EligibleNoticeAudience eligibleAudience;
     @Autowired private PlatformTransactionManager manager;
     @Autowired private EntityManager entities;
     @Autowired private JdbcTemplate jdbc;
@@ -171,6 +172,7 @@ class NotificationRegionBatchIntegrationTest {
     }
     private NotificationSendResult accepted() { return new NotificationSendResult(Status.ACCEPTED, "test/message", null, null); }
     private NotificationDeliveryService service(Instant now, NotificationPushSender sender) {
-        return new NotificationDeliveryService(deliveries, audience, sender, manager, Clock.fixed(now, ZoneOffset.UTC));
+        return new NotificationDeliveryService(deliveries, audience, eligibleAudience, sender, manager,
+                Clock.fixed(now, ZoneOffset.UTC));
     }
 }

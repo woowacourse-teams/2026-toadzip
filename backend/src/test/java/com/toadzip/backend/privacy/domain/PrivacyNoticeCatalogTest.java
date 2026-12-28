@@ -30,7 +30,7 @@ class PrivacyNoticeCatalogTest {
         assertTrue(!catalog.current("PRIVACY_POLICY").content().contains("알림 전달 기능은 준비 중"));
         assertTrue(catalog.find("NOTIFICATION_NOTICE", "notification-2026-10-10-v1").content().contains("준비 중"));
         assertEquals("privacy-scope-1", catalog.current("PRIVACY_POLICY").scopeVersion());
-        assertEquals("privacy-2026-11-10-v1", catalog.currentVersion("PRIVACY_POLICY"));
+        assertEquals("privacy-2026-12-28-v1", catalog.currentVersion("PRIVACY_POLICY"));
         assertTrue(catalog.current("PRIVACY_POLICY").content().contains("방문자를 구분하는 식별자 없이 PostHog로 전송합니다"));
         assertTrue(!catalog.find("PRIVACY_POLICY", "privacy-2026-10-15-v1").content().contains("식별자 없이 PostHog로"));
         assertEquals("analytics-scope-4", catalog.requiredAnalyticsScope());

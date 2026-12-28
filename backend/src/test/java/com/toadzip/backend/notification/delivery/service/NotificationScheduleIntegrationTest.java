@@ -66,7 +66,7 @@ class NotificationScheduleIntegrationTest {
         assertThat(schedules.publishDue(NOW.minusSeconds(3601))).isZero();
         assertThat(schedules.publishDue(NOW)).isEqualTo(4);
         assertThat(schedules.publishDue(NOW.plusSeconds(60))).isZero();
-        for (int i = 0; i < 4; i++) assertThat(materialization.materializeNextPage(NOW, 200)).isOne();
+        for (int i = 0; i < 4; i++) assertThat(materialization.materializeNextPage(NOW, 200)).hasValue(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM user_notifications WHERE user_id=63001", Long.class)).isEqualTo(4);
         assertThat(jdbc.queryForList("SELECT content FROM user_notifications WHERE user_id=63001", String.class))
                 .allSatisfy(value -> assertThat(value).contains("SCHEDULE_REMINDER", "2026-10-14", "https://example.com/notice"));
@@ -78,7 +78,7 @@ class NotificationScheduleIntegrationTest {
         fixtures.user(63002);
         fixtures.subscribe(63002, "ANNOUNCEMENT", announcement.getId().toString(), NOW);
         assertThat(schedules.publishDue(NOW)).isOne();
-        assertThat(materialization.materializeNextPage(NOW, 200)).isOne();
+        assertThat(materialization.materializeNextPage(NOW, 200)).hasValue(1);
         assertThat(jdbc.queryForList("SELECT user_id FROM user_notifications", Long.class)).containsExactly(63001L);
     }
 
@@ -87,7 +87,7 @@ class NotificationScheduleIntegrationTest {
         schedule(ScheduleType.CONTRACT);
         assertThat(schedules.publishDue(NOW)).isOne();
         jdbc.update("DELETE FROM announcement_schedules WHERE announcement_id=?", announcement.getId());
-        assertThat(materialization.materializeNextPage(NOW, 200)).isZero();
+        assertThat(materialization.materializeNextPage(NOW, 200)).hasValue(0);
         assertThat(jdbc.queryForObject("SELECT status FROM notification_outbox_events", String.class)).isEqualTo("SKIPPED");
     }
 
@@ -113,7 +113,7 @@ class NotificationScheduleIntegrationTest {
         }
         entities.flush();
         assertThat(schedules.publishDue(NOW)).isOne();
-        assertThat(materialization.materializeNextPage(NOW, 200)).isOne();
+        assertThat(materialization.materializeNextPage(NOW, 200)).hasValue(1);
         var item = inbox.findPage(63001, null, 20, NOW).items().getFirst();
         assertThat(item.type()).isEqualTo("SCHEDULE_REMINDER");
         assertThat(item.content().schedule().sourceUrl()).isEqualTo("https://example.com/verified.pdf");
@@ -150,7 +150,7 @@ class NotificationScheduleIntegrationTest {
         schedule(ScheduleType.CONTRACT);
         assertThat(schedules.publishDue(NOW)).isOne();
         jdbc.update("UPDATE notification_subscriptions SET active=false WHERE user_id=63001");
-        assertThat(materialization.materializeNextPage(NOW, 200)).isZero();
+        assertThat(materialization.materializeNextPage(NOW, 200)).hasValue(0);
         assertThat(inbox.countUnread(63001, NOW)).isZero();
     }
 
@@ -169,7 +169,7 @@ class NotificationScheduleIntegrationTest {
                 """, announcement.getId());
 
         assertThat(schedules.publishDue(NOW)).isOne();
-        assertThat(materialization.materializeNextPage(NOW, 200)).isOne();
+        assertThat(materialization.materializeNextPage(NOW, 200)).hasValue(1);
         var schedule = inbox.findPage(63001, null, 20, NOW).items().getFirst().content().schedule();
         assertThat(schedule.startDate()).isEqualTo(LocalDate.of(2026, 10, 14));
         assertThat(schedule.endDate()).isEqualTo(LocalDate.of(2026, 10, 16));

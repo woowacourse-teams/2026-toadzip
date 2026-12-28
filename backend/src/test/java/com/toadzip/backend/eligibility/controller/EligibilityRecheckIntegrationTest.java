@@ -215,7 +215,8 @@ class EligibilityRecheckIntegrationTest extends EligibilityIntegrationSupport {
                 context.getBean(EligibilityReferenceRepository.class),
                 context.getBean(EligibilityRegionMembership.class),
                 context.getBean(EligibilityJsonCodec.class), jobs, futureClock);
-        var futureWrites = new EligibilityRecheckTransactions(jobs, results, futureSnapshots, futureClock, 120);
+        var futureWrites = new EligibilityRecheckTransactions(
+                jobs, results, futureSnapshots, futureClock, context, 120);
         var futureWorker = new EligibilityRecheckWorker(futureWrites, futureSnapshots, jobs, results,
                 announcements, futureClock, 32);
         futureWorker.reconcileOnce();

@@ -38,6 +38,7 @@ class NotificationDeliveryIntegrationTest {
     @Autowired private NotificationMaterializationService materialization;
     @Autowired private NotificationDeliveryRepository deliveries;
     @Autowired private NotificationAudienceRepository audience;
+    @Autowired private EligibleNoticeAudience eligibleAudience;
     @Autowired private PlatformTransactionManager manager;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private EntityManager entities;
@@ -195,7 +196,7 @@ class NotificationDeliveryIntegrationTest {
         // FCM 접수 뒤 프로세스 종료: DB 완료 갱신을 하지 않고 lease 복구로 재전송한다.
         var sender = (NotificationPushSender) delivery ->
                 new NotificationSendResult(Status.ACCEPTED, "projects/test/messages/replayed", null, null);
-        new NotificationDeliveryService(deliveries, audience, sender, manager,
+        new NotificationDeliveryService(deliveries, audience, eligibleAudience, sender, manager,
                 Clock.fixed(NOW.plusSeconds(121), ZoneOffset.UTC)).deliverAvailable(20);
         assertThat(status()).isEqualTo("SENT");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM user_notifications WHERE event_id=?", Long.class, eventId))
@@ -214,7 +215,7 @@ class NotificationDeliveryIntegrationTest {
                 .isTrue();
         jdbc.update("UPDATE notification_deliveries SET status='RETRY',next_attempt_at=? WHERE device_id=?",
                 Timestamp.from(NOW), deviceId);
-        new NotificationDeliveryService(deliveries, audience,
+        new NotificationDeliveryService(deliveries, audience, eligibleAudience,
                 delivery -> { throw new AssertionError("만료된 작업을 발송했습니다."); }, manager,
                 Clock.fixed(NOW.plusSeconds(86400), ZoneOffset.UTC)).deliverAvailable(20);
         assertThat(status()).isEqualTo("FAILED");
@@ -257,7 +258,8 @@ class NotificationDeliveryIntegrationTest {
     }
 
     private NotificationDeliveryService service(NotificationPushSender sender) {
-        return new NotificationDeliveryService(deliveries, audience, sender, manager, Clock.fixed(NOW, ZoneOffset.UTC));
+        return new NotificationDeliveryService(deliveries, audience, eligibleAudience, sender, manager,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private boolean record(ClaimedNotificationDelivery delivery, NotificationSendResult result, Instant now) {

@@ -109,7 +109,7 @@ it('북마크 세션은 정상이어도 알림 초기화 오류는 재시도할 
   const refreshStatus = vi.fn()
   render(<MemoryRouter initialEntries={['/mypage/notifications']}>
     <BookmarkProvider repository={repositoryOf([])} loadUser={async () => ({ id: 7, email: null })}>
-      <InterestContext value={{ mode: 'error', userId: null, blocked: false, clearingAll: false, batchError: '', clearAll: vi.fn(), retrying: false, requested: new Map(), targets: [], resetSession: vi.fn(), refreshStatus, request: vi.fn(), expose: vi.fn() }}>
+      <InterestContext value={{ mode: 'error', userId: null, blocked: false, scopeBlocked: false, clearingAll: false, batchError: '', clearAll: vi.fn(), retrying: false, requested: new Map(), targets: [], resetSession: vi.fn(), refreshStatus, request: vi.fn(), changeEligibleOnly: vi.fn(), expose: vi.fn() }}>
         <MyPageView {...handlers} />
       </InterestContext>
     </BookmarkProvider>

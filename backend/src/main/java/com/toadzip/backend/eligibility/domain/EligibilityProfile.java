@@ -56,6 +56,11 @@ public record EligibilityProfile(
         return facts.get(field);
     }
 
+    /** 답한 항목이 하나도 없는지. 저장한 조건을 모두 지워도 이 상태로 남는다. */
+    public boolean unanswered() {
+        return facts.values().stream().allMatch(InputValue.unknown()::equals);
+    }
+
     /** 항목에 이 값(여부·코드·수의 원시값)을 입력했는지. */
     public boolean provided(ProfileField field, Object expected) {
         return holds(facts, field, expected);

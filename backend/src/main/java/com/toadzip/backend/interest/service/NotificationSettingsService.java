@@ -1,6 +1,7 @@
 package com.toadzip.backend.interest.service;
 
 import com.toadzip.backend.announcement.repository.AnnouncementRepository;
+import com.toadzip.backend.eligibility.repository.EligibilityProfileRepository;
 import com.toadzip.backend.housing.repository.HousingComplexRepository;
 import com.toadzip.backend.interest.domain.NotificationEventType;
 import com.toadzip.backend.interest.domain.NotificationInterestOutcome;
@@ -39,6 +40,7 @@ public class NotificationSettingsService {
     private final RegionCodeResolver regions;
     private final HousingComplexRepository complexes;
     private final AnnouncementRepository announcements;
+    private final EligibilityProfileRepository profiles;
     private final Clock clock;
     private final PrivacyRetentionPolicy retentionPolicy = new PrivacyRetentionPolicy();
 
@@ -55,7 +57,7 @@ public class NotificationSettingsService {
         }
         NotificationSettingCommand command = new NotificationSettingCommand(request.eventId(), userId,
                 request.expectedSettingsRevision(), request.eventType(), request.source(), request.targetType(),
-                request.targetId(), request.noticeVersion());
+                request.targetId(), request.noticeVersion(), request.eligibleOnly());
         long revision = repository.lockUser(userId, clock.instant());
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         Optional<NotificationSettingReceipt> previous = repository.findReceipt(command.eventId());
@@ -84,14 +86,7 @@ public class NotificationSettingsService {
         CurrentTarget current = repository.currentTarget(
                 command.userId(), command.targetType(), command.targetId(), now);
         if (command.eventType() == NotificationEventType.CONFIRMED) {
-            if (current.active()) {
-                return NotificationInterestOutcome.ALREADY_ACTIVE;
-            }
-            subscriptions.activateForMember(command.userId(), command.targetType(), command.targetId(), now);
-            Instant expiry = repository.currentTarget(
-                    command.userId(), command.targetType(), command.targetId(), now).expiresAt();
-            repository.recordNotice(command, now, expiry, retentionPolicy.notificationPurgeAfter(expiry));
-            return NotificationInterestOutcome.ACTIVATED;
+            return confirm(command, current, now);
         }
         if (!current.active()) {
             return NotificationInterestOutcome.UNCHANGED;
@@ -101,12 +96,35 @@ public class NotificationSettingsService {
         return NotificationInterestOutcome.CANCELLED;
     }
 
+    private NotificationInterestOutcome confirm(
+            NotificationSettingCommand command, CurrentTarget current, Instant now) {
+        NotificationInterestOutcome outcome = NotificationInterestOutcome.UPDATED;
+        if (current.active() && !command.changesEligibleOnly(current.eligibleOnly())) {
+            return NotificationInterestOutcome.ALREADY_ACTIVE;
+        }
+        if (!current.active()) {
+            subscriptions.activateForMember(command.userId(), command.targetType(), command.targetId(), now);
+            outcome = NotificationInterestOutcome.ACTIVATED;
+        }
+        if (command.targetType() == NotificationTargetType.REGION) {
+            subscriptions.changeEligibleOnly(command.userId(), command.targetId(), command.wantsEligibleOnly(), now);
+        }
+        Instant expiry = repository.currentTarget(
+                command.userId(), command.targetType(), command.targetId(), now).expiresAt();
+        repository.recordNotice(command, now, expiry, retentionPolicy.notificationPurgeAfter(expiry));
+        return outcome;
+    }
+
     private void validateConfirmation(NotificationSettingCommand command) {
         if (command.eventType() == NotificationEventType.CANCELLED) {
             return;
         }
         if (!notices.isCurrentVersion("NOTIFICATION_NOTICE", command.noticeVersion())
                 || !targetExists(command.targetType(), command.targetId())) {
+            throw new InvalidNotificationInterestException();
+        }
+        // 저장한 조건이 없거나 모두 지웠으면 지원 가능한 공고를 가려낼 수 없어, 켜 두면 아무 알림도 오지 않는다.
+        if (command.wantsEligibleOnly() && profiles.find(command.userId()).profile().unanswered()) {
             throw new InvalidNotificationInterestException();
         }
     }

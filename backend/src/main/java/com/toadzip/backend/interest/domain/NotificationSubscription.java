@@ -34,6 +34,11 @@ public class NotificationSubscription {
     @Column(nullable = false)
     private boolean active;
 
+    /** 관심 지역에서 내 조건에 맞는 공고만 받는다. */
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    private boolean eligibleOnly;
+
     @Column(nullable = false)
     private Instant updatedAt;
 

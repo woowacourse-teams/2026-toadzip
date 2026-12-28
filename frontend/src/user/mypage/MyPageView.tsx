@@ -11,6 +11,7 @@ import { RequestError } from '../../design-system/components/RequestError'
 import { useMobileViewport } from '../../design-system/useMobileViewport'
 import { NotificationInterestButton } from '../../notifications/interest/NotificationInterest'
 import { useNotificationInterests } from '../../notifications/interest/NotificationInterestContext'
+import { EligibleOnlyGuide, EligibleOnlySetting } from '../../notifications/interest/EligibleOnlySetting'
 import type { NotificationTarget, NotificationTargetType } from '../../notifications/interest/notificationInterestRepository'
 import { MobileInstallAction } from '../../install/MobileInstall'
 import { NotificationDeviceList } from '../../notifications/NotificationDeviceList'
@@ -326,13 +327,15 @@ function AlarmList({ kind, onSelectKind, onOpenComplex, onOpenAnnouncement }: {
   const context = useNotificationInterests()
   const refreshStatus = context?.refreshStatus
   useEffect(() => { if (kind === 'ANNOUNCEMENT') refreshStatus?.() }, [kind, refreshStatus])
+  // 지역 줄의 스위치는 내 조건을 알아야 그릴 수 있다. 줄을 먼저 그리면 스위치가 끼어들며 아래 줄이 밀린다.
+  const conditionsLoading = useConditions().mode === 'loading'
   return <KindTabs id="mypage-notifications" label="알림 대상 유형" kinds={['COMPLEX', 'ANNOUNCEMENT', 'REGION', 'DEVICES']} selected={kind} onSelect={onSelectKind}
     count={value => value === 'DEVICES' ? undefined : context?.targets.filter(target => target.type === value).length ?? 0}>
     {kind === 'DEVICES'
       ? <section className={styles.devices} aria-label="기기 관리">
         {pushUiEnabled ? <><NotificationPushControl compact /><MobileInstallAction /><NotificationDeviceList expanded /></> : <p>현재 기기 알림을 사용할 수 없어요.</p>}
       </section>
-      : !context || context.mode === 'loading' ? <p className={styles.status} role="status">불러오는 중…</p>
+      : !context || context.mode === 'loading' || kind === 'REGION' && conditionsLoading ? <p className={styles.status} role="status">불러오는 중…</p>
         : context.mode === 'error' ? <RequestError title="알림을 불러오지 못했어요" onRetry={context.refreshStatus} />
           : context.mode === 'member' ? <AlarmTargets key={`${context.userId}-${kind}`} kind={kind} onOpenComplex={onOpenComplex} onOpenAnnouncement={onOpenAnnouncement} /> : null}
   </KindTabs>
@@ -357,6 +360,7 @@ function AlarmTargets({ kind, onOpenComplex, onOpenAnnouncement }: {
     setChecked(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next })
   }
   return <>
+    {kind === 'REGION' && targets.length > 0 && <EligibleOnlyGuide />}
     {targets.length > 0 && <div className={styles.toolbar}>
       {editing && <label className={styles.selectAll}><input ref={allCheckbox} type="checkbox" checked={selected.length === targets.length}
         disabled={context.blocked || confirming !== null} onChange={event => setChecked(new Set(event.target.checked ? targets.map(target => target.id) : []))} />전체 선택</label>}
@@ -379,7 +383,7 @@ function AlarmTargets({ kind, onOpenComplex, onOpenAnnouncement }: {
           {editing && <label className={styles.checkbox}><input type="checkbox" aria-label={`${target.name} 선택`} checked={checked.has(target.id)}
             disabled={context.blocked || confirming !== null} onChange={() => toggle(target.id)} /></label>}
           {target.type === 'REGION'
-            ? <div className={styles.item}><strong className={styles.name}>{shortRegionName(target.name)}</strong><span className={styles.meta}>새 공고가 올라오면 알려 드려요</span></div>
+            ? <div className={styles.item}><strong className={styles.name}>{shortRegionName(target.name)}</strong><EligibleOnlySetting target={target} /></div>
             : <button type="button" className={styles.item} onClick={() => target.type === 'COMPLEX' ? onOpenComplex(target.id) : onOpenAnnouncement(target.id)}>
               {target.type === 'ANNOUNCEMENT' ? <AnnouncementLines name={target.name} item={target} />
                 : <><strong className={styles.name}>{target.name}</strong><span className={styles.meta}>새 공고가 올라오면 알려 드려요</span></>}

@@ -6,7 +6,6 @@ import com.toadzip.backend.notification.delivery.repository.NotificationOutboxRe
 import com.toadzip.backend.notification.delivery.repository.NotificationScheduleRepository;
 import com.toadzip.backend.notification.domain.ScheduleReminder;
 import java.time.Instant;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +32,7 @@ public class NotificationScheduleService {
             if (!schedules.hasSubscribers(reminder, now)) {
                 continue;
             }
-            var snapshot = new NotificationAudienceSnapshot("", List.of(), List.of(), reminder);
+            var snapshot = NotificationAudienceSnapshot.schedule("", reminder);
             if (outbox.appendSchedule(reminder, snapshot)) {
                 count++;
             }

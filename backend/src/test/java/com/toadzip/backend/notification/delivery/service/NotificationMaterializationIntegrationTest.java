@@ -55,8 +55,8 @@ class NotificationMaterializationIntegrationTest {
             fixtures.subscribe(user, "REGION", "11", NOW.minusSeconds(60));
         }
         fixtures.device(101);
-        assertThat(service.materializeNextPage(NOW, 200)).isEqualTo(2);
-        assertThat(service.materializeNextPage(NOW, 200)).isZero();
+        assertThat(service.materializeNextPage(NOW, 200)).hasValue(2);
+        assertThat(service.materializeNextPage(NOW, 200)).isEmpty();
         assertThat(count("user_notifications")).isEqualTo(2);
         assertThat(count("notification_deliveries")).isEqualTo(1);
     }
@@ -78,7 +78,7 @@ class NotificationMaterializationIntegrationTest {
         fixtures.subscribe(133, "REGION", "11", NOW.minusSeconds(60));
         fixtures.subscribe(133, "REGION", "11140", NOW.minusSeconds(60));
 
-        assertThat(service.materializeNextPage(NOW, 200)).isEqualTo(3);
+        assertThat(service.materializeNextPage(NOW, 200)).hasValue(3);
 
         assertThat(jdbc.queryForList("""
                 SELECT user_id || ':' || (content::jsonb->>'targetType') || ':' || (content::jsonb->>'targetId')
@@ -103,7 +103,7 @@ class NotificationMaterializationIntegrationTest {
         fixtures.subscribe(116, "REGION", "26", NOW.minusSeconds(60));
         jdbc.update("UPDATE notification_subscriptions SET active=false WHERE user_id=114");
         jdbc.update("UPDATE notification_subscriptions SET expires_at=? WHERE user_id=115", Timestamp.from(NOW));
-        assertThat(service.materializeNextPage(NOW, 200)).isEqualTo(2);
+        assertThat(service.materializeNextPage(NOW, 200)).hasValue(2);
         assertThat(jdbc.queryForList("SELECT user_id FROM user_notifications ORDER BY user_id", Long.class))
                 .containsExactly(111L, 112L);
     }
@@ -117,10 +117,10 @@ class NotificationMaterializationIntegrationTest {
             fixtures.user(user);
             fixtures.subscribe(user, "REGION", "11", NOW.minusSeconds(60));
         }
-        assertThat(service.materializeNextPage(NOW, 200)).isEqualTo(200);
+        assertThat(service.materializeNextPage(NOW, 200)).hasValue(200);
         jdbc.update("UPDATE notification_subscriptions SET active=false WHERE user_id=1400");
-        assertThat(service.materializeNextPage(NOW, 200)).isEqualTo(200);
-        assertThat(service.materializeNextPage(NOW, 200)).isEqualTo(49);
+        assertThat(service.materializeNextPage(NOW, 200)).hasValue(200);
+        assertThat(service.materializeNextPage(NOW, 200)).hasValue(49);
         assertThat(count("user_notifications")).isEqualTo(449);
         assertThat(jdbc.queryForObject("SELECT status FROM notification_outbox_events", String.class))
                 .isEqualTo("COMPLETED");
@@ -155,7 +155,7 @@ class NotificationMaterializationIntegrationTest {
         fixtures.event(announcement);
         fixtures.user(121);
         fixtures.subscribe(121, "REGION", "12210", NOW.minusSeconds(60));
-        assertThat(service.materializeNextPage(NOW, 200)).isEqualTo(1);
+        assertThat(service.materializeNextPage(NOW, 200)).hasValue(1);
     }
 
     @Test

@@ -10,18 +10,34 @@ import { LoginModal } from '../../user/auth/LoginModal'
 import { buttonClassName } from '../../design-system/components/buttonClassName'
 import { Icon } from '../../design-system/components/Icon'
 import { findRegionBoundaryName } from '../../housing/regionBoundaryCatalog'
+import { shortRegionName } from '../../housing/regionLabel'
 import styles from './NotificationInterest.module.css'
 
 import { InterestContext, type Selection } from './NotificationInterestContext'
+import { UndecidedExcluded } from './UndecidedExcluded'
 import { Button } from '../../design-system/components/Button'
 import { closeDialog, showDialog } from '../../design-system/exitMotion'
+import { useConditions } from '../../user/conditions/ConditionsContext'
 
 interface Action extends Selection {
   readonly event: NotificationInterestEvent
   readonly authState: 'member'
   readonly pageName: 'explorer' | 'notification_settings'
   readonly completeAnalytics?: ReturnType<typeof prepareNotificationCompletion>
+  /** 이미 받고 있는 알림의 범위만 바꾸는 요청이면 바꾸기 전 범위. 신청 완료로 세지 않는다. */
+  readonly previousScope?: boolean
 }
+
+/** 저장할 차례를 기다리는 지역 알림 범위 */
+interface WaitingScope {
+  readonly target: NotificationTarget
+  readonly previousScope: boolean
+}
+
+/** 해제한 줄이 사라지면 다음 줄의 종이 같은 자리로 올라온다. 이 시간 안에 또 누른 것은 다음 알림의 해제로 받지 않는다. */
+const REPEATED_CANCEL_MS = 600
+
+function rescopes(action: Action) { return action.previousScope !== undefined }
 
 function captureCompletion(action: Action, result: NotificationInterestResult | void) {
   const properties = { target_type: action.target.type, target_id: action.target.id,
@@ -39,6 +55,7 @@ function captureCompletion(action: Action, result: NotificationInterestResult | 
 }
 
 function captureFailure(action: Action) {
+  if (rescopes(action)) return
   captureProductEvent(action.event.eventType === 'CANCELLED' ? 'notification_cancel_failed' : 'notification_preregistration_failed',
     { target_type: action.target.type, target_id: action.target.id, source: action.source,
       notification_action_id: action.event.eventId, failure_reason: 'request_failed' },
@@ -49,7 +66,15 @@ function isApplied(action: Action, result: NotificationInterestResult | void) {
   if (!result?.currentTarget || result.settingsRevision === undefined) return false
   return action.event.eventType === 'CANCELLED'
     ? result.outcome === 'CANCELLED' || result.outcome === 'UNCHANGED'
-    : result.outcome === 'ACTIVATED' || result.outcome === 'ALREADY_ACTIVE'
+    : result.outcome === 'ACTIVATED' || result.outcome === 'UPDATED' || result.outcome === 'ALREADY_ACTIVE'
+}
+
+/** 받고 있던 대상은 목록의 제자리에서 바꾸고, 새 대상은 끝에 넣는다. */
+function withTarget(targets: readonly NotificationTarget[], target: NotificationTarget) {
+  const key = requestedKey(target)
+  return targets.some(item => requestedKey(item) === key)
+    ? targets.map(item => requestedKey(item) === key ? { ...item, ...target } : item)
+    : [...targets, target]
 }
 
 export function NotificationInterestSessionControl({ presentation }: { readonly presentation?: 'default' | 'rail' }) {
@@ -90,6 +115,9 @@ export function NotificationInterestProvider({ children, repository = notificati
   const [targets, setTargets] = useState<readonly NotificationTarget[]>([])
   const [mode, setMode] = useState<'loading' | 'guest' | 'member' | 'error'>('loading')
   const inFlight = useRef(false)
+  const [rescoping, setRescoping] = useState(false)
+  const waitingScopes = useRef(new Map<string, WaitingScope>())
+  const lastCancel = useRef({ key: '', at: 0 })
   const batchInFlight = useRef(false)
   const batchController = useRef<AbortController | null>(null)
   const requestVersion = useRef(0)
@@ -135,6 +163,7 @@ export function NotificationInterestProvider({ children, repository = notificati
       setTargets(member ? status.targets.map((target) => ({
         type: target.targetType, id: target.targetId,
         status: target.status, applicationStartDate: target.applicationStartDate, applicationEndDate: target.applicationEndDate,
+        eligibleOnly: target.eligibleOnly,
         name: (target.targetType === 'REGION' ? findRegionBoundaryName(target.targetId) : target.targetName)
           ?? `${{ REGION: '지역', COMPLEX: '단지', ANNOUNCEMENT: '공고' }[target.targetType]} ${target.targetId}`,
       })) : [])
@@ -164,7 +193,9 @@ export function NotificationInterestProvider({ children, repository = notificati
     batchController.current = null
     restoreFocus.current = false
     batchRetries.current.clear()
+    waitingScopes.current.clear()
     setClearingAll(false); setBatchError('')
+    setRescoping(false)
     setBusy(false); setFailed(null); setDialog(null); setMessage(''); setTargets([]); setMode('loading')
     setProductAuthState('unknown')
     refreshStatus()
@@ -231,6 +262,7 @@ export function NotificationInterestProvider({ children, repository = notificati
       ? { expectedUserId: memberId.current, expectedSettingsRevision: revision.current, ...(eventType === 'CONFIRMED' ? { noticeVersion } : {}) }
       : { sessionId: session.current ?? undefined }),
     targetType: selection.target.type, targetId: selection.target.id,
+    ...(eventType === 'CONFIRMED' && selection.target.eligibleOnly !== undefined ? { eligibleOnly: selection.target.eligibleOnly } : {}),
   }), [noticeVersion])
 
   const send = useCallback(async (action: Action) => {
@@ -241,9 +273,10 @@ export function NotificationInterestProvider({ children, repository = notificati
     const previousTargets = targets
     setTargets(current => {
       const remaining = current.filter(target => requestedKey(target) !== requestedKey(action.target))
-      return action.event.eventType === 'CANCELLED' ? remaining : [...remaining, action.target]
+      return action.event.eventType === 'CANCELLED' ? remaining : withTarget(current, action.target)
     })
     setDialog(null)
+    setRescoping(rescopes(action))
     setBusy(true); setFailed(null); setMessage(''); setBatchError('')
     let refreshAfterResponse = false
     try {
@@ -261,9 +294,13 @@ export function NotificationInterestProvider({ children, repository = notificati
       }
       batchRetries.current.delete(requestedKey(action.target))
       const cancelled = result?.currentTarget ? !result.currentTarget.active : action.event.eventType === 'CANCELLED'
+      if (cancelled) waitingScopes.current.delete(requestedKey(action.target))
+      const saved = { ...action.target, eligibleOnly: result?.currentTarget?.eligibleOnly }
+      // 저장하는 동안 같은 지역을 다시 바꿨으면 그 값을 화면에 남기고 이어서 저장한다.
+      const shown = waitingScopes.current.get(requestedKey(saved))?.target ?? saved
       setTargets((current) => {
         const remaining = current.filter((target) => requestedKey(target) !== requestedKey(action.target))
-        return cancelled ? remaining : [...remaining, action.target]
+        return cancelled ? remaining : withTarget(current, shown)
       })
       if (cancelled !== (action.event.eventType === 'CANCELLED')) {
         setDialog(null)
@@ -273,13 +310,22 @@ export function NotificationInterestProvider({ children, repository = notificati
         setDialog(null)
         restoreFocus.current = true
         setMessage(`${action.target.name} 알림 설정을 해제했어요.`)
+      } else if (rescopes(action)) {
+        setMessage(`${shortRegionName(saved.name)} · ${saved.eligibleOnly ? '내 조건에 맞는 새 공고만' : '모든 새 공고'}`)
       } else {
         setDialog('completed')
       }
     } catch (error) {
       if (version !== requestVersion.current) return
       if (privacyGeneration !== consentStore.generation() || action.event.expectedUserId !== memberId.current) { refreshAfterResponse = true; return }
-      setTargets(previousTargets)
+      if (rescopes(action)) {
+        // 답을 받지 못한 저장 뒤로는 이어서 보내지 않으므로 기다리던 지역도 함께 되돌린다.
+        const undone = [...waitingScopes.current.values(), action]
+        waitingScopes.current.clear()
+        setTargets((current) => undone.reduce((next, { target, previousScope }) => withTarget(next, { ...target, eligibleOnly: previousScope }), current))
+      } else {
+        setTargets(previousTargets)
+      }
       captureFailure(action)
       if (error instanceof NotificationRequestError && [401, 409].includes(error.status)) {
         refreshAfterResponse = true
@@ -288,8 +334,8 @@ export function NotificationInterestProvider({ children, repository = notificati
       } else { setDialog(null); setFailed({ ...action, reloadRequired: error instanceof NotificationRequestError && error.status === 400 }) }
     } finally {
       if (version === requestVersion.current) {
-        inFlight.current = false; setBusy(false)
-        if (refreshAfterResponse) refreshStatus()
+        inFlight.current = false; setBusy(false); setRescoping(false)
+        if (refreshAfterResponse) { waitingScopes.current.clear(); refreshStatus() }
       }
     }
   }, [refreshStatus, repository, targets])
@@ -306,18 +352,48 @@ export function NotificationInterestProvider({ children, repository = notificati
       return
     }
     if (inFlight.current || dialog || failed || mode === 'loading') return
+    const key = requestedKey(selection.target)
+    const isRequested = requested.has(key)
+    const { key: cancelledKey, at } = lastCancel.current
+    if (isRequested && cancelledKey && cancelledKey !== key && performance.now() - at < REPEATED_CANCEL_MS) return
     trigger.current = button
-    const isRequested = requested.has(requestedKey(selection.target))
     captureProductEvent('notification_cta_clicked', { target_type: selection.target.type, target_id: selection.target.id,
       source: selection.source, action: isRequested ? 'cancel' : 'subscribe' })
     if (mode === 'guest') { setDialog('login'); return }
     if (!isRequested) { setSelection(selection); setDialog('confirm'); return }
-    if (isRequested) captureProductEvent('notification_cancel_requested', {
+    lastCancel.current = { key, at: performance.now() }
+    captureProductEvent('notification_cancel_requested', {
       target_type: selection.target.type, target_id: selection.target.id, source: selection.source,
     })
-    void send({ ...selection, event: eventFor(selection, isRequested ? 'CANCELLED' : 'CONFIRMED'), authState: mode,
+    void send({ ...selection, event: eventFor(selection, 'CANCELLED'), authState: mode,
       pageName: window.location.pathname === '/mypage/notifications' ? 'notification_settings' : 'explorer' })
   }, [dialog, eventFor, failed, mode, reconcileStatus, requested, retrying, send])
+
+  const scopeBlocked = mode !== 'member' || dialog !== null || failed !== null || busy && !rescoping
+  const sendScope = useCallback(({ target, previousScope }: WaitingScope) => {
+    const selection: Selection = { target, source: 'SETTING' }
+    void send({ ...selection, event: eventFor(selection, 'CONFIRMED'), authState: 'member', pageName: 'notification_settings', previousScope })
+  }, [eventFor, send])
+
+  const changeEligibleOnly = useCallback((target: NotificationTarget, eligibleOnly: boolean, button: HTMLButtonElement) => {
+    if (scopeBlocked) return
+    if (!noticeVersion) { setMessage('알림 안내를 불러오고 있어요. 잠시 후 다시 눌러 주세요.'); return }
+    trigger.current = button
+    const rescoped = { ...target, eligibleOnly }
+    const previousScope = waitingScopes.current.get(requestedKey(target))?.previousScope ?? target.eligibleOnly === true
+    if (!inFlight.current) { sendScope({ target: rescoped, previousScope }); return }
+    if (eligibleOnly === previousScope) waitingScopes.current.delete(requestedKey(target))
+    else waitingScopes.current.set(requestedKey(target), { target: rescoped, previousScope })
+    setTargets((current) => withTarget(current, rescoped))
+  }, [noticeVersion, scopeBlocked, sendScope])
+
+  useEffect(() => {
+    if (scopeBlocked || inFlight.current) return
+    const [next] = waitingScopes.current
+    if (!next) return
+    waitingScopes.current.delete(next[0])
+    sendScope(next[1])
+  }, [busy, scopeBlocked, sendScope])
 
   useEffect(() => {
     const pending = pendingRequest.current
@@ -412,31 +488,26 @@ export function NotificationInterestProvider({ children, repository = notificati
     }).catch(() => { exposed.current.delete(key) })
   }, [eventFor, repository])
 
-  const context = useMemo(() => ({ userId, updating: busy, blocked: mode === 'loading' || mode === 'error' || busy || dialog !== null || failed !== null,
-    setFeedbackContainer, mode, retrying, requested, targets, request, expose, resetSession, refreshStatus, clearAll, clearingAll, batchError }), [userId, clearAll, clearingAll, batchError, busy, dialog, expose, failed, mode, request, requested, retrying, targets, resetSession, refreshStatus])
+  const context = useMemo(() => ({ userId, updating: busy, blocked: mode === 'loading' || mode === 'error' || busy || dialog !== null || failed !== null, scopeBlocked,
+    setFeedbackContainer, mode, retrying, requested, targets, request, changeEligibleOnly, expose, resetSession, refreshStatus, clearAll, clearingAll, batchError }), [userId, clearAll, clearingAll, batchError, busy, changeEligibleOnly, dialog, expose, failed, mode, request, requested, retrying, scopeBlocked, targets, resetSession, refreshStatus])
   function dismiss() { if (busy) return; restoreFocus.current = true; setDialog(null); setFailed(null); setSelection(null) }
 
   return <InterestContext.Provider value={context}>
     {children}
     {dialog === 'login' && <LoginModal loginFailed={false} sessionError={false} onClose={dismiss} returnFocusRef={trigger} />}
-    {dialog === 'confirm' && selection && <InterestDialog onDismiss={dismiss} label={`${selection.target.type === 'REGION' ? '지역' : selection.target.type === 'ANNOUNCEMENT' ? '공고' : '단지'} 알림을 신청할까요?`}>
-      <h2>{selection.target.type === 'REGION' ? '지역' : selection.target.type === 'ANNOUNCEMENT' ? '공고' : '단지'} 알림을 신청할까요?</h2>
-      <div className={styles.target}>{selection.target.name}</div>
-      <p className={styles.description}>{selection.target.type === 'ANNOUNCEMENT' ? '접수·서류 제출·당첨 발표·계약 일정을 전날 오전 9시에 알림 보관함으로 알려 드려요.' : '새 공고가 올라오면 알림 보관함에 알려 드려요.'}</p>
-      <div className={styles.actions}>
-        <Button variant="secondary" disabled={busy} onClick={dismiss}>취소</Button>
-        <Button disabled={busy || !noticeVersion} onClick={() => {
-          const action: Action = { ...selection, event: eventFor(selection, 'CONFIRMED'), authState: 'member',
-            pageName: window.location.pathname === '/mypage/notifications' ? 'notification_settings' : 'explorer',
-            completeAnalytics: prepareNotificationCompletion() }
-          void send(action)
-        }}>신청하기</Button>
-      </div>
+    {dialog === 'confirm' && selection && <SubscribeDialog target={selection.target} disabled={busy || !noticeVersion} onDismiss={dismiss}
+      onConfirm={(target) => {
+        const confirmed: Selection = { ...selection, target }
+        setSelection(confirmed)
+        void send({ ...confirmed, event: eventFor(confirmed, 'CONFIRMED'), authState: 'member',
+          pageName: window.location.pathname === '/mypage/notifications' ? 'notification_settings' : 'explorer',
+          completeAnalytics: prepareNotificationCompletion() })
+      }}>
       {!noticeVersion && <p className={styles.hint} role="status">신청 안내를 확인하고 있어요.</p>}
-    </InterestDialog>}
+    </SubscribeDialog>}
     {dialog === 'completed' && selection && <InterestDialog onDismiss={dismiss}>
       <h2 id="notification-interest-title">알림을 설정했어요</h2>
-      <p className={styles.description} role="status">{selection.target.name}의 {selection.target.type === 'ANNOUNCEMENT' ? '주요 일정을' : '새 공고를'} 알림 보관함으로 알려드려요.</p>
+      <p className={styles.description} role="status">{selection.target.name}{selection.target.type === 'ANNOUNCEMENT' ? '의 주요 일정을' : selection.target.eligibleOnly ? '에서 내 조건에 맞는 공고를' : '의 새 공고를'} 알림 보관함으로 알려 드려요.</p>
       <div className={styles.actions}><Button onClick={dismiss}>확인</Button></div>
     </InterestDialog>}
     {failed && <InterestDialog label="알림 요청 오류" onDismiss={dismiss}>
@@ -451,6 +522,42 @@ export function NotificationInterestProvider({ children, repository = notificati
       ? createPortal(<p className={styles.inlineFeedback} role="status">{message}</p>, feedbackContainer)
       : <div className={styles.feedback}><p role="status">{message}</p></div>)}
   </InterestContext.Provider>
+}
+
+function SubscribeDialog({ target, disabled, onDismiss, onConfirm, children }: {
+  readonly target: NotificationTarget
+  readonly disabled: boolean
+  readonly onDismiss: () => void
+  readonly onConfirm: (target: NotificationTarget) => void
+  readonly children?: ReactNode
+}) {
+  const conditions = useConditions()
+  const [chosen, setChosen] = useState(false)
+  const eligibleOnly = chosen && conditions.hasProfile
+  const title = `${{ REGION: '지역', ANNOUNCEMENT: '공고', COMPLEX: '단지' }[target.type]} 알림을 신청할까요?`
+  return <InterestDialog onDismiss={onDismiss} label={title}>
+    <h2>{title}</h2>
+    <div className={styles.target}>{target.name}</div>
+    <p className={styles.description}>{target.type === 'ANNOUNCEMENT' ? '접수·서류 제출·당첨 발표·계약 일정을 전날 오전 9시에 알림 보관함으로 알려 드려요.'
+      : `${eligibleOnly ? '내 조건에 맞는' : '새'} 공고가 올라오면 알림 보관함에 알려 드려요.`}</p>
+    {target.type === 'REGION' && conditions.mode === 'member' && <div className={styles.scope}>
+      <label className={styles.choice}>
+        <input type="checkbox" checked={eligibleOnly} disabled={!conditions.hasProfile} onChange={(event) => setChosen(event.target.checked)} />
+        내 조건에 맞는 공고만 받기
+      </label>
+      {eligibleOnly && <UndecidedExcluded chosen />}
+      {!conditions.hasProfile && <Button variant="secondary" size="md" onClick={() => {
+        // 이 범위로 받으려고 조건을 넣으러 가므로, 저장하고 돌아오면 고른 채로 보인다.
+        setChosen(true)
+        conditions.openInput({ mode: 'full', step: 1, origin: 'mypage' }, { resume: true })
+      }}>내 조건 입력</Button>}
+    </div>}
+    <div className={styles.actions}>
+      <Button variant="secondary" onClick={onDismiss}>취소</Button>
+      <Button disabled={disabled} onClick={() => onConfirm(eligibleOnly ? { ...target, eligibleOnly } : target)}>신청하기</Button>
+    </div>
+    {children}
+  </InterestDialog>
 }
 
 function InterestDialog({ children, onDismiss, label }: { readonly children: ReactNode; readonly onDismiss: () => void; readonly label?: string }) {

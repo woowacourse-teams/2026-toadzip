@@ -61,14 +61,15 @@ public class PrivacyNotificationRepository {
         return jdbcTemplate.query("""
                 SELECT subscriptions.active AND subscriptions.expires_at > ?
                     AS currently_active, subscriptions.expires_at AS expires_at,
-                    notices.notice_version, notices.requested_at
+                    notices.notice_version, notices.requested_at, subscriptions.eligible_only
                 FROM notification_subscriptions subscriptions
                 LEFT JOIN privacy_notification_notices notices USING (user_id, target_type, target_id)
                 WHERE subscriptions.user_id = ? AND subscriptions.target_type = ? AND subscriptions.target_id = ?
                 """, (row, number) -> new CurrentTarget(row.getBoolean("currently_active"),
-                instant(row, "expires_at"), row.getString("notice_version"), instant(row, "requested_at")),
+                instant(row, "expires_at"), row.getString("notice_version"), instant(row, "requested_at"),
+                row.getBoolean("eligible_only")),
                 Timestamp.from(now), userId, type.name(), targetId).stream().findFirst()
-                .orElse(new CurrentTarget(false, null, null, null));
+                .orElse(new CurrentTarget(false, null, null, null, false));
     }
 
     public void recordNotice(NotificationSettingCommand command, Instant now, Instant expiresAt, Instant purgeAfter) {
@@ -118,7 +119,7 @@ public class PrivacyNotificationRepository {
                     COALESCE(complex.name, announcement.name) AS target_name,
                     %s AS recruitment_status, %s,
                     notices.notice_version, notices.requested_at,
-                    subscriptions.expires_at AS expires_at
+                    subscriptions.expires_at AS expires_at, subscriptions.eligible_only
                 FROM notification_subscriptions subscriptions
                 LEFT JOIN privacy_notification_notices notices USING (user_id, target_type, target_id)
                 LEFT JOIN housing_complexes complex
@@ -141,7 +142,8 @@ public class PrivacyNotificationRepository {
                         instant(row, "expires_at"),
                         ApplicationStatus.find(row.getString("recruitment_status")).orElse(null),
                         row.getObject("application_start_date", LocalDate.class),
-                        row.getObject("application_end_date", LocalDate.class))).list();
+                        row.getObject("application_end_date", LocalDate.class),
+                        row.getBoolean("eligible_only"))).list();
         return new MemberNotificationSettingsResponse(Long.toString(userId), revision, targets);
     }
 
