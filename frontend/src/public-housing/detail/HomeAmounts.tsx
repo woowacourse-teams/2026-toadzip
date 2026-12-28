@@ -23,7 +23,7 @@ export function HomeAmountTable({ caption, homes }: { readonly caption: string, 
   const shown = showsAll || homes.length <= FIRST_HOMES + 1 ? homes : homes.slice(0, FIRST_HOMES)
   return <table className={`${styles.table} ${styles.homes}`}>
     <caption className={styles.visuallyHidden}>{caption}</caption>
-    <thead><tr><th scope="col">호실</th><th scope="col">보증금</th><th scope="col">월세</th></tr></thead>
+    <thead><tr><th scope="col">호수</th><th scope="col">보증금</th><th scope="col">월세</th></tr></thead>
     <tbody>
       {shown.map(({ key, home, amounts }) => {
         const note = homeNote(home)

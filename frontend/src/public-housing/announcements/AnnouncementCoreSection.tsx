@@ -29,7 +29,7 @@ export function AnnouncementCoreSection({ detail: source, groups, eligibilityUnr
   const facts: readonly (readonly [string, string | null])[] = [
     ['접수 시작', start && unbrokenTime(start)],
     ['접수 마감', end && unbrokenTime(end)],
-    homeCount > 0 ? ['공급 호실', `건물 ${detail.supplyComplexCount.toLocaleString('ko-KR')}곳 · 공급 ${homeCount.toLocaleString('ko-KR')}호`] : ['공급 단지', detail.supplyComplexCount > 0 ? `${detail.supplyComplexCount.toLocaleString('ko-KR')}곳` : null],
+    homeCount > 0 ? ['공급 호수', `건물 ${detail.supplyComplexCount.toLocaleString('ko-KR')}곳 · ${homeCount.toLocaleString('ko-KR')}호`] : ['공급 단지', detail.supplyComplexCount > 0 ? `${detail.supplyComplexCount.toLocaleString('ko-KR')}곳` : null],
     // 집마다 따로 신청하는 공고는 모집하는 집 수가 곧 모집 수다.
     ...(homeCount > 0 && groups.every(({ unit }) => !unit) && detail.supplyHouseholdCount === null ? [] : [recruitmentFact(detail)]),
     ...amounts,

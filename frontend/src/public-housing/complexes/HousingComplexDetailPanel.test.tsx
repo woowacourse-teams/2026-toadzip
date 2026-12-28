@@ -290,7 +290,7 @@ describe('HousingComplexDetailPanel', () => {
     expect(panel).toHaveTextContent('확인된 임대 조건이 없어요.')
   })
 
-  it('매입임대 건물은 이번 공급 호실마다 금액을 보이고, 주택형의 예전 금액은 이전 임대 조건으로 나눈다', () => {
+  it('매입임대 건물은 이번 공급 호수마다 금액을 보이고, 주택형의 예전 금액은 이전 임대 조건으로 나눈다', () => {
     const lease = (target: string, deposit: number, monthlyRent: number) => ({ supplyTargetId: target, target, deposit, monthlyRent,
       maxConvertedDeposit: null, minConvertedMonthlyRent: null, noDepositMonthlyRent: null })
     const home = (unitNumber: string, exclusiveArea: number, deposit: number) => ({ complexId: '17', buildingDong: '101', unitNumber, unitTypeName: null, exclusiveArea,
@@ -298,9 +298,9 @@ describe('HousingComplexDetailPanel', () => {
     const past = { ...BASE_DETAIL.housingTypes[1], basicRentalCondition: BASIC }
     const { panel } = renderPanel(detailWith({ rentalTypeLabel: '매입임대', housingTypes: [past], currentHomes: [{ announcementId: '201', groups: [], homes: [home('201', 19.8, 1_000_000), home('302', 30, 2_000_000)] }] }))
 
-    const homes = within(within(panel).getByRole('table', { name: '호실별 임대 조건' })).getAllByRole('row').slice(1).map((row) => [...row.children].map((cell) => cell.textContent))
+    const homes = within(within(panel).getByRole('table', { name: '호수별 임대 조건' })).getAllByRole('row').slice(1).map((row) => [...row.children].map((cell) => cell.textContent))
     expect(homes).toEqual([['101동 201호19.8㎡ · 6.0평', '100만원', '100,000원'], ['101동 302호30㎡ · 9.1평', '200만원', '100,000원']])
-    expect(within(panel).getByRole('table', { name: '주택형별 임대 조건' })).toHaveTextContent('이전 임대 조건이번 공급 호실의 임대 조건과 달라요.')
+    expect(within(panel).getByRole('table', { name: '주택형별 임대 조건' })).toHaveTextContent('이전 임대 조건이번 공급 호수의 임대 조건과 달라요.')
     expect(within(panel).getByRole('article', { name: '서울가람 행복주택 101동 302호' })).toHaveTextContent('2순위보증금 400만원월세 150,000원')
   })
 
@@ -311,12 +311,12 @@ describe('HousingComplexDetailPanel', () => {
       unitNumber: '301', unitTypeName: null, exclusiveArea: 20, roomCount: null, floorLabel: null, elevatorInstalled: null, genderLimit: null, leases: [lease('1순위', 1_000_000), lease('2순위', 2_000_000)] }] }] })
     const shown = (chosenTarget: { announcementId: string, target: string | null } | null) => {
       const { unmount } = render(<HousingComplexDetailPanel detail={detail} onClose={vi.fn()} chosenTarget={chosenTarget} />)
-      const table = screen.getByRole('table', { name: '호실별 임대 조건' })
+      const table = screen.getByRole('table', { name: '호수별 임대 조건' })
       const text = [table.previousElementSibling!.textContent, within(table).getAllByRole('cell')[0].textContent]
       unmount()
       return text
     }
-    const unit = '모집단위 익산시 · 호실별 신청 불가예비입주자 16명 · '
+    const unit = '모집단위 익산시 · 호수별 신청 불가예비입주자 16명 · '
     const lowest = [`${unit}신청 대상별 최저 금액`, '100만원']
     expect(shown(null)).toEqual(lowest)
     expect(shown({ announcementId: '201', target: '2순위' })).toEqual([`${unit}2순위 기준`, '200만원'])

@@ -9,7 +9,7 @@ export function homeName({ buildingDong, unitNumber }: Pick<AnnouncementHome, 'b
 /** 집마다가 아니라 여러 집을 묶은 모집(주택군)에 신청하는 공고의 안내. 묶음이 없으면 null */
 export function recruitmentUnitNote(names: readonly string[]) {
   if (names.length === 0) return null
-  return names.length === 1 ? `모집단위 ${names[0]} · 호실별 신청 불가` : `모집단위 ${names.join(', ')} 중 1곳에만 신청할 수 있어요.`
+  return names.length === 1 ? `모집단위 ${names[0]} · 호수별 신청 불가` : `모집단위 ${names.join(', ')} 중 1곳에만 신청할 수 있어요.`
 }
 
 /** 집을 고를 때 견주는 층·방 수·성별 제한. 목록에 없는 값은 뺀다. */

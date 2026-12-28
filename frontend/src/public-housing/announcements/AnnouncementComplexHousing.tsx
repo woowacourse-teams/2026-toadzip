@@ -164,7 +164,7 @@ export function AnnouncementComplexHousing({ groups, rentalTypeLabel, waitlistOn
   })
   return (
     <section className={tableStyles.section}>
-        <h3>{recruitsHomes ? '공급 호실' : '단지·주택형'}</h3>
+        <h3>{recruitsHomes ? '공급 호수' : '단지·주택형'}</h3>
         {unitNote && <p className={tableStyles.note}>{unitNote}</p>}
         <div className={styles.targets}>
           {targetNames.length > 1 && <TargetChips names={targetNames} chosen={chosen} onChoose={onTargetChange} />}
@@ -302,7 +302,7 @@ function ComplexCard({ sourceUrl, group, rows, uncertain, count, chosen, waitlis
     <span className={styles.countTile} data-unknown={(homes.length === 0 && count === null) || undefined}>
       {homes.length > 0 ? <>
         <b>{homes.length.toLocaleString('ko-KR')}</b>
-        <small>공급 호실</small>
+        <small>공급 호수</small>
       </> : count === null ? <Icon name="building" size={26} /> : <>
         <b>{count.count.toLocaleString('ko-KR')}</b>
         <small>{countLabel}</small>
@@ -327,7 +327,7 @@ function ComplexCard({ sourceUrl, group, rows, uncertain, count, chosen, waitlis
       : <div className={styles.complexName}>{heading}</div>}
     {unavailable && <p className={styles.unavailable}>{chosen} 모집 없음</p>}
     {uncertain && <p className={styles.unavailable}>{chosen} 모집 여부는 공고문에서 확인</p>}
-    {homes.length > 0 && rows.length > 0 && <HomeAmountTable caption={`${group.name} 호실별 임대 조건${chosen ? ` (${chosen})` : ''}`}
+    {homes.length > 0 && rows.length > 0 && <HomeAmountTable caption={`${group.name} 호수별 임대 조건${chosen ? ` (${chosen})` : ''}`}
       homes={rows.flatMap(({ row, targets }) => row.home ? [{ key: row.supplyRowId, home: row.home, amounts: targets }] : [])} />}
     {homes.length > 0 && <HomeLeaseDisclosure buildingName={group.name} homes={homes} chosen={chosen} />}
     {showsTable && <table className={tableStyles.table}>

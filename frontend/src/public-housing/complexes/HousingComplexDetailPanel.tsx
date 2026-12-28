@@ -220,7 +220,7 @@ function RecruitedHomes({ detail, chosenTarget }: { detail: HousingComplexDetail
   const current = detail.currentHomes ?? []
   if (current.length === 0) return null
   return <section className={tableStyles.section}>
-    <h3>공급 호실</h3>
+    <h3>공급 호수</h3>
     {current.map(({ announcementId, groups, homes }) => {
       const title = detail.currentAnnouncements.find((announcement) => announcement.announcementId === announcementId)?.title
       const name = title ? readableAnnouncementTitle(title) : '모집 공고'
@@ -233,7 +233,7 @@ function RecruitedHomes({ detail, chosenTarget }: { detail: HousingComplexDetail
       return <div key={announcementId}>
         {current.length > 1 && <h4 className={styles.homesTitle}>{name}</h4>}
         {(unitNote || notes) && <p className={tableStyles.note}>{unitNote}{unitNote && notes && <br />}{notes}</p>}
-        <HomeAmountTable caption={`${current.length > 1 ? `${name} ` : ''}호실별 임대 조건`}
+        <HomeAmountTable caption={`${current.length > 1 ? `${name} ` : ''}호수별 임대 조건`}
           homes={homes.map((home) => ({ key: homeName(home), home, amounts: chosen === null ? home.leases : home.leases.filter(({ target }) => target === chosen) }))} />
         <HomeLeaseDisclosure buildingName={current.length > 1 ? name : detail.name} homes={homes} chosen={chosen} />
       </div>
@@ -289,7 +289,7 @@ function HousingAmounts({ complexId, complexName, housingTypes, rentalTypeLabel,
         {others.length > 0 && <tbody className={styles.rows} data-past>
           <tr><th scope="rowgroup" colSpan={1 + Number(known) + Number(showsRent)} className={styles.past}>
             <strong>이전 임대 조건</strong>
-            <span>{recruitingSome ? '이번 공고에 임대 조건이 없는 주택형이에요.' : recruitsHomes ? '이번 공급 호실의 임대 조건과 달라요.' : '이번 임대 조건은 공고문에서 확인해 주세요.'}{sharesArea && ' 같은 면적의 주택형은 공고문에서 구분되지 않을 수 있어요.'}</span>
+            <span>{recruitingSome ? '이번 공고에 임대 조건이 없는 주택형이에요.' : recruitsHomes ? '이번 공급 호수의 임대 조건과 달라요.' : '이번 임대 조건은 공고문에서 확인해 주세요.'}{sharesArea && ' 같은 면적의 주택형은 공고문에서 구분되지 않을 수 있어요.'}</span>
           </th></tr>
           {shownPast.map((type) => <AmountRow key={type.housingTypeId} type={type} known={known} showsRent={showsRent} floorPlans={floorPlans.ofType(type.housingTypeId)} />)}
           {shownPast.length < others.length && <tr><td colSpan={1 + Number(known) + Number(showsRent)} className={tableStyles.moreCell}>

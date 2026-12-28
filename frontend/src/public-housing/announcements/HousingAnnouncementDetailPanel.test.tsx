@@ -984,7 +984,7 @@ describe('HousingAnnouncementDetailPanel', () => {
         [home('31', '201', 29.5, both('7', 1_000_000, 200_000)), home('32', '302', 45.1, both('7', 3_000_000, 250_000)), home('31', '101', 19.8, both('7', 2_000_000, 150_000))]),
       unit('8', '김제시', [building('33', '바다빌', '전북특별자치도 김제시 나로 3')], [home('33', '401', 33, both('8', 5_000_000, 90_000))]),
     ], ...changes })
-    const homeRows = (card: HTMLElement) => within(within(card).getByRole('table', { name: /호실별 임대 조건/ })).getAllByRole('row').slice(1)
+    const homeRows = (card: HTMLElement) => within(within(card).getByRole('table', { name: /호수별 임대 조건/ })).getAllByRole('row').slice(1)
       .map((row) => [...row.children].map((cell) => cell.textContent))
     const buildings = () => screen.getAllByRole('list', { name: /공급 건물$/ }).flatMap((list) => [...list.children] as HTMLElement[])
 
@@ -994,13 +994,13 @@ describe('HousingAnnouncementDetailPanel', () => {
       expect(screen.getByRole('heading', { name: '전주시 덕진구 공급 3호 · 예비입주자 24명' })).toBeVisible()
       expect(screen.getByRole('heading', { name: '김제시 공급 1호 · 예비입주자 24명' })).toBeVisible()
       const [first] = buildings()
-      expect(first).toHaveTextContent('2공급 호실푸른빌')
+      expect(first).toHaveTextContent('2공급 호수푸른빌')
       expect(first).toHaveTextContent('엘리베이터 없음')
       expect(homeRows(first)).toEqual([
         ['201호29.5㎡ · 8.9평3층 · 방 2개', '100만원', '200,000원'],
         ['101호19.8㎡ · 6.0평3층 · 방 2개', '200만원', '150,000원'],
       ])
-      expect(fact('공급 호실')).toBe('건물 3곳 · 공급 4호')
+      expect(fact('공급 호수')).toBe('건물 3곳 · 4호')
       expect(screen.getByText("모집단위 1곳에만 신청할 수 있어요.")).toBeVisible()
       expect([fact('보증금'), fact('월세')]).toEqual(['100만원부터', '90,000원부터'])
     })
@@ -1118,7 +1118,7 @@ describe('HousingAnnouncementDetailPanel', () => {
       renderPurchased({ supplyComplexCount: 1, supplyRows: [single('1', '201', [lease('1', null, 1_000_000, 100_000)]), single('2', '202', [])] })
 
       expect(buildings()).toHaveLength(1)
-      expect(fact('공급 호실')).toBe('건물 1곳 · 공급 2호')
+      expect(fact('공급 호수')).toBe('건물 1곳 · 2호')
       expect(screen.queryByText('공급 세대')).not.toBeInTheDocument()
       expect(screen.queryByText(/모집 규모는 공고문에서|모집단위/)).not.toBeInTheDocument()
       expect(homeRows(buildings()[0]).map(([, ...amount]) => amount)).toEqual([['100만원', '100,000원'], ['공고문 확인', '공고문 확인']])
