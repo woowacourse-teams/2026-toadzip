@@ -126,10 +126,11 @@ describe('API 기본 주소 정책', () => {
   it('관리자 화면의 첨부는 로그인한 관리자 경로로 받는다', async () => {
     vi.stubEnv('VITE_API_BASE_URL', 'https://admin.example.test')
     const { loadAnnouncementAttachment } = await import('../housing/announcementAttachments')
+    const { adminFetch } = await import('../admin/auth/adminSessionActivity')
     const fetcher = vi.fn().mockRejectedValue(new Error('요청 경로 확인'))
     vi.stubGlobal('fetch', fetcher)
 
-    await expect(loadAnnouncementAttachment('1', '2', false, new AbortController().signal, true)).rejects.toThrow()
+    await expect(loadAnnouncementAttachment('1', '2', false, new AbortController().signal, adminFetch)).rejects.toThrow()
     expect(fetcher.mock.calls[0]?.[0]).toBe('https://admin.example.test/api/admin/announcements/1/attachments/2/content?download=false')
     expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ credentials: 'include' })
   })

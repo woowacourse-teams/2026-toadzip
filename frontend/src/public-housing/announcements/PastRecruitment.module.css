@@ -1,0 +1,203 @@
+.past {
+  margin-top: var(--ds-space-2);
+}
+
+.summary,
+.comparison li button {
+  display: flex;
+  width: 100%;
+  min-height: 60px;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: 8px 12px 8px 14px;
+  border: 0;
+  background: none;
+  color: var(--ds-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.summary {
+  border-radius: 14px;
+  background: var(--ds-color-table-heading);
+}
+
+.summary > span,
+.comparison li button > span:first-child {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+/* 수가 줄 끝에서 갈라지지 않게 묶음째 다음 줄로 보낸다. */
+.comparison li small span {
+  display: block;
+}
+
+.outcome {
+  display: grid;
+  flex: none;
+  justify-items: end;
+}
+
+.summary b,
+.comparison li b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.past small,
+.comparison small {
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  word-break: keep-all;
+}
+
+.summary strong,
+.comparison li strong {
+  flex: none;
+  font-size: var(--ds-text-control-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.summary svg,
+.comparison li svg {
+  flex: none;
+  color: var(--ds-color-label);
+}
+
+.summary svg {
+  transition: transform 200ms ease;
+}
+
+.summary[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+@media (hover: hover) {
+  .comparison li button:hover {
+    background: var(--ds-color-control-hover);
+  }
+
+  .summary:hover {
+    background: var(--ds-color-selected);
+  }
+}
+
+.summary:active,
+.comparison li button:active {
+  background: var(--ds-color-selected);
+}
+
+/* 목록 상자가 넘친 테두리를 자르므로 줄 안쪽에 그린다. 상세 창의 공통 초점 규칙보다 앞서야 한다. */
+.comparison li button.choice:focus-visible {
+  outline-offset: -2px;
+}
+
+.rounds {
+  padding: 0 14px var(--ds-space-2);
+}
+
+.rounds p,
+.source {
+  margin: var(--ds-space-2) 0 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  word-break: keep-all;
+}
+
+.rounds table {
+  width: calc(100% + 28px);
+  margin-inline: -14px;
+}
+
+.rounds table :is(thead, tbody) :is(th, td) {
+  width: auto;
+  padding: 9px 0 9px 8px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rounds table thead th {
+  background: none;
+  padding-block: 6px;
+}
+
+.rounds table :is(thead, tbody) tr > :first-child {
+  padding-left: 14px;
+  text-align: left;
+}
+
+.rounds table :is(thead, tbody) tr > :last-child {
+  padding-right: 14px;
+}
+
+/* 남는 폭이 경쟁률 앞에만 몰려 앞의 세 칸이 한 덩어리 숫자로 읽히지 않게 한다. */
+.rounds table :is(thead, tbody) tr > :nth-child(2),
+.rounds table :is(thead, tbody) tr > :nth-child(3) {
+  width: 14%;
+}
+
+.rounds tbody tr > * {
+  border-top: 1px solid var(--ds-color-divider);
+}
+
+.rounds tbody strong {
+  font-weight: 700;
+}
+
+.comparison {
+  margin-top: var(--ds-space-4);
+}
+
+.comparison h4 {
+  margin: 0;
+  font-size: var(--ds-text-body);
+  font-weight: 700;
+}
+
+.comparison ol {
+  margin: var(--ds-space-2) 0 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ds-color-table-line);
+  border-radius: 14px;
+  list-style: none;
+}
+
+.comparison li + li {
+  border-top: 1px solid var(--ds-color-divider);
+}
+
+.source a {
+  color: inherit;
+}
+
+.pending {
+  visibility: hidden;
+}
+
+.pending li {
+  height: 79px;
+}
+
+@container housing-amounts (max-width: 340px) {
+  .rounds table {
+    font-size: var(--ds-text-caption);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summary,
+  .summary svg,
+  .comparison li button {
+    transition: none;
+  }
+}

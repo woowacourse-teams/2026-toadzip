@@ -82,7 +82,7 @@ describe('showsPastAmounts', () => {
   const base = toComplexDetail(MINIMAL_PUBLIC_HOUSING_SNAPSHOT.complexDetails[0])
   const unknown = base.housingTypes.map((type) => ({ ...type, currentSupplyConditions: [] }))
 
-  it('모집 중인데 이번 공고의 금액이 하나도 없을 때만 지난 금액이다', () => {
+  it('모집 중인데 이번 공고의 금액이 하나도 없을 때만 이전 임대 조건이다', () => {
     expect(showsPastAmounts({ ...base, housingTypes: unknown })).toBe(true)
     expect(showsPastAmounts(base)).toBe(false)
     expect(showsPastAmounts({ housingTypes: unknown, currentAnnouncements: [] })).toBe(false)

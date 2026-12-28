@@ -80,10 +80,10 @@ export function HousingComplexCard({ complex, selected = false, hovered = false,
         <AgencyLogo code={complex.agencyCode} />
       </div>
       <dl className={styles.amounts} data-past={complex.pastAmounts || undefined}>
-        <Amount label={complex.pastAmounts ? '지난 보증금' : '보증금'} minimum={complex.depositMin} maximum={complex.depositMax} format={depositLabel} />
+        <Amount label={complex.pastAmounts ? '이전 보증금' : '보증금'} minimum={complex.depositMin} maximum={complex.depositMax} format={depositLabel} />
         {mixedRent
-          ? <div><dt>{complex.pastAmounts ? '지난 월세' : '월세'}</dt><dd>{mixedRent}</dd></div>
-          : <Amount label={complex.pastAmounts ? '지난 월세' : '월세'} minimum={complex.monthlyRentMin} maximum={complex.monthlyRentMax} format={formatHousingMoneyWon} />}
+          ? <div><dt>{complex.pastAmounts ? '이전 월세' : '월세'}</dt><dd>{mixedRent}</dd></div>
+          : <Amount label={complex.pastAmounts ? '이전 월세' : '월세'} minimum={complex.monthlyRentMin} maximum={complex.monthlyRentMax} format={formatHousingMoneyWon} />}
       </dl>
       {(complex.area || complex.recruitment?.schedule) && <p className={styles.foot}>
         {complex.recruitment?.schedule && <strong data-urgent={complex.recruitment.urgent || undefined}>{complex.recruitment.schedule}</strong>}

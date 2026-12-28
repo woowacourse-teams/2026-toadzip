@@ -111,6 +111,14 @@ class AutoCollectionPolicyTest {
     }
 
     @Test
+    void 평면도는_증분으로_받아_여러_번_읽지_못한_공고를_스스로_다시_받지_않는다() {
+        var floorPlan = record(DataPipelineType.FLOOR_PLAN_COLLECTION, List.of(success(Duration.ofHours(5))));
+
+        assertThat(policy.next(NOW, List.of(floorPlan))).map(AutoCollectionPolicy.Plan::collectionScope)
+                .contains(DataPipelineCollectionScope.INCREMENTAL);
+    }
+
+    @Test
     void 실행_간격은_양수여야_한다() {
         assertThatThrownBy(() -> new AutoCollectionPolicy(Duration.ZERO, Duration.ofDays(7)))
                 .isInstanceOf(IllegalArgumentException.class);

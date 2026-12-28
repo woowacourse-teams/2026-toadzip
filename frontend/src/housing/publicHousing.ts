@@ -247,6 +247,28 @@ export interface ComplexCurrentHomes {
   readonly homes: readonly AnnouncementHome[]
 }
 
+/** 기관이 모집 공고나 공공데이터로 내놓은 평면도 한 장. 그림이 기관 서버에 있으면 열리지 않을 수 있다. */
+export interface ComplexFloorPlan {
+  /** 기관이 적은 주택형 이름. '26A', '청년'처럼 단지의 주택형 이름과 다를 수 있다. */
+  readonly typeName: string
+  /** 기관이 그림과 함께 적은 전용면적 */
+  readonly exclusiveArea: number | null
+  readonly imageUrl: string
+  readonly perspectiveImageUrl: string | null
+  /** 이 평면도로 볼 수 있는 단지 주택형. 확인하지 못하면 비어 있다. */
+  readonly housingTypeIds: readonly string[]
+  readonly source: ComplexFloorPlanSource
+}
+
+export interface ComplexFloorPlanSource {
+  readonly agency: string
+  /** 기관 공고면 ANNOUNCEMENT, 공공데이터면 OPEN_DATA */
+  readonly kind: string
+  readonly name: string
+  readonly publishedDate: string | null
+  readonly url: string
+}
+
 export interface ComplexDetail {
   readonly complexId: string
   readonly name: string | null

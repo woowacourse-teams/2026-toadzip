@@ -12,7 +12,7 @@ import java.time.Duration;
 import java.util.function.Supplier;
 
 /**
- * 게시판 수집 한 번의 외부 요청을 보낸다. 요청마다 간격을 두고 중지 요청을 확인한 뒤 재시도 실행기로 보내며, 호출 수와
+ * 기관 웹사이트(게시판·공고 페이지) 수집 한 번의 외부 요청을 보낸다. 요청마다 간격을 두고 중지 요청을 확인한 뒤 재시도 실행기로 보내며, 호출 수와
  * 호출 제한에 걸린 요청 수를 센다. 게시판이 잡아 넘긴 호출 제한도 세므로 수집기는 다음 요청을 멈출 수 있다.
  * 호출 제한에 걸렸거나, 요청이 연속으로 실패했거나, 한 번의 수집이 보낸 호출이 상한에 닿으면 멈춰야 한다고 알린다.
  * 차단되거나 장애인 기관에 남은 글마다 느린 실패를 되풀이하지 않기 위해서다.
@@ -31,7 +31,7 @@ public final class BoardRequests {
     private int rateLimitedCount;
     private int consecutiveFailures;
 
-    BoardRequests(ExternalDataSource source, ExternalDataRetryExecutor retryExecutor, Duration interval) {
+    public BoardRequests(ExternalDataSource source, ExternalDataRetryExecutor retryExecutor, Duration interval) {
         this.source = source;
         this.retryExecutor = retryExecutor;
         this.interval = interval;
@@ -81,11 +81,11 @@ public final class BoardRequests {
         return rateLimitedCount > 0;
     }
 
-    int rateLimitedCount() {
+    public int rateLimitedCount() {
         return rateLimitedCount;
     }
 
-    int callCount() {
+    public int callCount() {
         return calls.count();
     }
 

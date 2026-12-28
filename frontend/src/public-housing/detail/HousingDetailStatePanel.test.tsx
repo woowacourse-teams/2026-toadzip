@@ -11,7 +11,7 @@ describe.each([
   it('로딩을 알리고 패널에 포커스하며 임시 제목과 재시도는 표시하지 않는다', () => {
     render(<HousingDetailStatePanel {...props} status="loading" />)
     expect(screen.getByRole('complementary', { name: `${label} 상세 정보` })).toHaveFocus()
-    expect(screen.getByRole('status')).toHaveTextContent(`${label} 상세를 불러오고 있어요.`)
+    expect(screen.getByRole('status')).toHaveTextContent(`${label} 정보 불러오는 중`)
     expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument()
     expect(screen.queryByText(`${label} 17`)).not.toBeInTheDocument()
   })

@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 
+import com.toadzip.backend.ingest.floorplan.service.FloorPlanRefinementService;
+import com.toadzip.backend.ingest.lh.floorplan.service.LhAnnouncementPageCollectionService;
+import com.toadzip.backend.ingest.lh.result.service.LhRecruitmentResultCollectionService;
 import com.toadzip.backend.ingest.collection.board.service.BoardAnnouncementCollection;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
 import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCatalogCollectionService;
@@ -30,7 +33,10 @@ class IngestEntryPointOwnershipTest {
                 Arguments.of(BoardAnnouncementCollection.class, "collect", 0),
                 Arguments.of(BoardAnnouncementRefinementService.class, "begin", 1),
                 Arguments.of(LhHousingTypeHouseholdEnrichmentService.class, "enrichAll", 0),
-                Arguments.of(LhAnnouncementRefinementService.class, "refineAll", 0)
+                Arguments.of(LhAnnouncementRefinementService.class, "refineAll", 0),
+                Arguments.of(LhAnnouncementPageCollectionService.class, "collect", 0),
+                Arguments.of(FloorPlanRefinementService.class, "refineAll", 0),
+                Arguments.of(LhRecruitmentResultCollectionService.class, "collect", 0)
         );
     }
 

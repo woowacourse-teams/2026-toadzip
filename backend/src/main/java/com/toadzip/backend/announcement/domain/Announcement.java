@@ -390,6 +390,19 @@ public class Announcement {
         return false;
     }
 
+    /** 이 모집을 처음 알린 날. 정정·취소공고는 이어진 이전 공고까지 거슬러 가장 이른 게시일이다. */
+    public LocalDate firstPostedDate() {
+        Set<Long> visited = new HashSet<>();
+        LocalDate first = postedDate;
+        for (Announcement current = previousAnnouncement; current != null && visited.add(current.getId());
+                current = current.getPreviousAnnouncement()) {
+            if (current.getPostedDate().isBefore(first)) {
+                first = current.getPostedDate();
+            }
+        }
+        return first;
+    }
+
     public void moveToTrash(Instant now) {
         adminDeleted = true;
         adminCorrection.recordAdminChange(now);

@@ -14,7 +14,7 @@ export function toHousingAnnouncementCardData(announcement: AnnouncementListItem
   return {
     schedules: events?.map(({ kind, name, startAt, endAt }) => {
       const period = `${yearPrefix(startAt)}${periodLabel(startAt, endAt)}`
-      return { name: name === '접수' ? '접수기간' : name, period: kind === 'APPLICATION' && isSameDay(startAt, endAt) ? onlyThatDay(period) : period }
+      return { name: name === '접수' ? '접수 기간' : name, period: kind === 'APPLICATION' && isSameDay(startAt, endAt) ? onlyThatDay(period) : period }
     }),
     announcementId: announcement.announcementId,
     title: announcement.title?.trim() ? readableAnnouncementTitle(announcement.title) : MISSING_DATA_LABEL,

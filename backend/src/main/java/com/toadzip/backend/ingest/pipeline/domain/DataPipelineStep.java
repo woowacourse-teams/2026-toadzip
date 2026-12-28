@@ -23,7 +23,9 @@ public enum DataPipelineStep {
     MAP_LH_ANNOUNCEMENTS("LH 공고 정제", Kind.REFINEMENT),
     COLLECT_REFINE_SH_ANNOUNCEMENTS("SH 공고 수집·정제", Kind.COLLECTION, true),
     COLLECT_REFINE_GH_ANNOUNCEMENTS("GH 공고 수집·정제", Kind.COLLECTION, true),
-    COLLECT_REFINE_LH_ANNOUNCEMENTS("LH 공고 수집·정제", Kind.LH_ANNOUNCEMENT_COLLECTION, true);
+    COLLECT_REFINE_LH_ANNOUNCEMENTS("LH 공고 수집·정제", Kind.LH_ANNOUNCEMENT_COLLECTION, true),
+    COLLECT_REFINE_FLOOR_PLANS("평면도 수집·정제", Kind.COLLECTION, true),
+    COLLECT_RECRUITMENT_RESULTS("지난 모집 결과 수집", Kind.COLLECTION, true);
 
     /** 지원을 종료해 실행하지 않는 단계. 지난 실행 이력을 읽도록 값만 남긴다. */
     private static final Set<DataPipelineStep> RETIRED = EnumSet.of(

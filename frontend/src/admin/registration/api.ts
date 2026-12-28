@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from '../../api/apiBaseUrl'
+import { adminFetch } from '../auth/adminSessionActivity'
 export type HousingComplexCreateRequest = {
   name: string
   rentalType: string
@@ -124,7 +125,7 @@ async function postWithCsrf(path: string, body: unknown): Promise<Response> {
 
 async function postJsonWithCsrf(path: string, jsonBody: string): Promise<Response> {
   const csrfToken = await requestCsrfToken()
-  const response = await fetch(`${apiBaseUrl}${path}`, {
+  const response = await adminFetch(`${apiBaseUrl}${path}`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -140,7 +141,7 @@ async function postJsonWithCsrf(path: string, jsonBody: string): Promise<Respons
 }
 
 async function requestCsrfToken(): Promise<CsrfToken> {
-  const response = await fetch(`${apiBaseUrl}/api/admin/auth/csrf`, {
+  const response = await adminFetch(`${apiBaseUrl}/api/admin/auth/csrf`, {
     credentials: 'include',
   })
   if (!response.ok) {

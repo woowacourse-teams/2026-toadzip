@@ -146,6 +146,19 @@ describe('DataPipelineControl', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: `${agency} 공고 수집` })).toBeEnabled())
   })
 
+  it('평면도 수집은 키 없이 실행하고, 끝나면 이어서 할 일을 권하지 않는다', async () => {
+    apiMocks.getDataPipelineReadiness.mockResolvedValue({ serviceKeyConfigured: false })
+    apiMocks.startDataPipeline.mockResolvedValue(execution('FLOOR_PLAN_COLLECTION', 'COMPLETED', { totalStepCount: 1 }))
+    render(<MemoryRouter><DataPipelineControl domain="announcement" /></MemoryRouter>)
+    await waitFor(() => expect(screen.getByRole('button', { name: '평면도 수집' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: '평면도 수집' }))
+    expect(apiMocks.startDataPipeline).toHaveBeenCalledExactlyOnceWith('FLOOR_PLAN_COLLECTION')
+    const result = await screen.findByRole('article', { name: '현재 작업 단계' })
+    expect(within(result).getByText('평면도 수집·정제')).toBeVisible()
+    expect(screen.queryByRole('link', { name: '공개 전 확인이 필요한 공고 보기' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /정제 실행/ })).not.toBeInTheDocument()
+  })
+
   it('첫 화면은 기관별 실행 버튼과 마지막 결과만 두고 수집·정제 단독 실행은 두지 않는다', async () => {
     apiMocks.getDataPipelineStatus.mockImplementation((type: DataPipelineType) => Promise.resolve(
       type === 'ANNOUNCEMENT_SYNC' ? execution(type, 'COMPLETED', { startedAt: '2026-10-20T02:00:00Z' })
@@ -340,7 +353,7 @@ describe('DataPipelineControl', () => {
 
   it('시작 응답과 상태 조회를 모두 잃으면 실행 잠금을 유지하며 재조회한다', async () => {
     render(<MemoryRouter><DataPipelineControl domain="announcement" /></MemoryRouter>)
-    await waitFor(() => expect(apiMocks.getDataPipelineStatus).toHaveBeenCalledTimes(10))
+    await waitFor(() => expect(apiMocks.getDataPipelineStatus).toHaveBeenCalledTimes(12))
     await act(async () => {})
     apiMocks.startDataPipeline.mockRejectedValue(new Error('네트워크 연결이 끊겼습니다.'))
     apiMocks.getDataPipelineStatus.mockRejectedValue(new Error('상태를 조회하지 못했습니다.'))

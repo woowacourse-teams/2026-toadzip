@@ -46,7 +46,7 @@ describe('toHousingAnnouncementCardData', () => {
 
   it.each([
     ['WAITLIST', 170, '예비입주자 170명'],
-    ['NEW', 17, '모집 17세대'],
+    ['NEW', 17, '공급 17세대'],
     ['WAITLIST', null, '예비입주자'],
     ['NEW', null, '신규 모집'],
     ['ETC', null, null],
@@ -61,9 +61,9 @@ describe('toHousingAnnouncementCardData', () => {
 
   it.each([
     ['NEW', 17, '예비입주자 17명'],
-    ['WAITLIST', 0, '모집 17세대'],
-    ['NEW', 13, '모집 4세대 · 예비입주자 13명'],
-    ['NEW', null, '모집 17세대'],
+    ['WAITLIST', 0, '공급 17세대'],
+    ['NEW', 13, '공급 4세대 · 예비입주자 13명'],
+    ['NEW', null, '공급 17세대'],
   ])('원천이 %s로 나눠도 17명 가운데 공급표로 확인한 예비입주자가 %s명이면 %s로 보인다', (recruitmentType, waitlistCount, expected) => {
     expect(toHousingAnnouncementCardData(announcement({ title: '입주자 모집', recruitmentType, waitlistCount, supplyHouseholdCount: 17 })).recruitmentLabel).toBe(expected)
   })
@@ -93,7 +93,7 @@ describe('toHousingAnnouncementCardData', () => {
     ['2026-08-28', null, '8월 28일부터'],
     ['2027-01-05', '2027-01-08', '내년 1월 5일 ~ 8일'],
     [null, null, null],
-  ])('접수가 %s에 시작해 %s에 끝나면 접수기간을 %s로 적는다', (applicationStartAt, applicationEndAt, expected) => {
+  ])('접수가 %s에 시작해 %s에 끝나면 접수 기간을 %s로 적는다', (applicationStartAt, applicationEndAt, expected) => {
     expect(toHousingAnnouncementCardData(announcement({ applicationStartAt, applicationEndAt })).applicationPeriod).toBe(expected)
   })
 
@@ -123,7 +123,7 @@ describe('toHousingAnnouncementCardData의 달력 일정', () => {
       { kind: 'APPLICATION', name: '접수', startAt: '2026-08-28T10:00:00', endAt: '2026-08-30T17:00:00' },
       { kind: 'WINNER_ANNOUNCEMENT', name: '예비입주자 발표', startAt: '2027-04-30T14:00:00', endAt: '2027-04-30T14:00:00' },
     )).toEqual([
-      { name: '접수기간', period: '8월 28일 오전 10시 ~ 30일 오후 5시' },
+      { name: '접수 기간', period: '8월 28일 오전 10시 ~ 30일 오후 5시' },
       { name: '예비입주자 발표', period: expect.stringMatching(/4월 30일 오후 2시$/) },
     ])
   })

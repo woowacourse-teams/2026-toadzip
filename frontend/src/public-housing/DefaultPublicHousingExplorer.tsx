@@ -4,6 +4,7 @@ import {
   loadLocalPublicHousingMock,
   localPublicHousingMockEnabled,
 } from '../housing/defaultPublicHousingRepository.ts'
+import { findComplexFloorPlans } from '../housing/complexFloorPlans.ts'
 import {
   housingMapRepository,
   type HousingMapRepository,
@@ -17,6 +18,7 @@ import {
 import { createSnapshotPublicHousingRegionRepository } from '../housing/snapshotPublicHousingRegionRepository.ts'
 import { createSnapshotIntegratedSearchRepository } from './search/snapshotIntegratedSearchRepository.ts'
 import type { IntegratedSearchRepository } from './search/integratedSearchRepository.ts'
+import { ComplexFloorPlansContext, createComplexFloorPlanStore } from './floor-plans/ComplexFloorPlansContext.ts'
 import { PublicHousingExplorer } from './PublicHousingExplorer.tsx'
 
 type LocalSnapshotState =
@@ -37,13 +39,16 @@ interface LocalPublicHousingExplorerProps {
 }
 
 export function DefaultPublicHousingExplorer({ showWelcome = true }: { readonly showWelcome?: boolean }) {
+  const [floorPlans] = useState(() => createComplexFloorPlanStore(findComplexFloorPlans))
   if (!localPublicHousingMockEnabled) {
     return (
-      <PublicHousingExplorer
-        showWelcome={showWelcome}
-        mapRepository={housingMapRepository}
-        repository={defaultPublicHousingRepository}
-      />
+      <ComplexFloorPlansContext value={floorPlans}>
+        <PublicHousingExplorer
+          showWelcome={showWelcome}
+          mapRepository={housingMapRepository}
+          repository={defaultPublicHousingRepository}
+        />
+      </ComplexFloorPlansContext>
     )
   }
   return <LocalPublicHousingExplorer showWelcome={showWelcome} />
