@@ -5,9 +5,19 @@ export type AdminSessionActivity = { activeAt: number | null; expired: boolean }
 
 let activity: AdminSessionActivity = { activeAt: null, expired: false }
 const listeners = new Set<() => void>()
-// 로그인은 탭끼리 함께 쓰므로 다른 탭에서 쓰거나 다시 로그인한 것도 반영한다.
-const otherTabs = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('toadzip-admin-session')
-otherTabs?.addEventListener('message', (event: MessageEvent<AdminSessionActivity>) => apply(event.data))
+let otherTabs: BroadcastChannel | null = null
+
+/**
+ * 로그인은 탭끼리 함께 쓰므로 다른 탭에서 쓰거나 다시 로그인한 것도 반영한다.
+ * 파일을 읽을 때 열면 빌드에서 HTML을 미리 만드는 Node 프로세스가 끝나지 않아, 브라우저에서 처음 쓸 때 연다.
+ */
+function connectOtherTabs() {
+  if (otherTabs === null && typeof BroadcastChannel !== 'undefined') {
+    otherTabs = new BroadcastChannel('toadzip-admin-session')
+    otherTabs.addEventListener('message', (event: MessageEvent<AdminSessionActivity>) => apply(event.data))
+  }
+  return otherTabs
+}
 
 function apply(next: AdminSessionActivity) {
   // 먼저 보낸 요청이 늦게 끝나도 마지막 요청 시각은 뒤로 가지 않는다.
@@ -17,7 +27,7 @@ function apply(next: AdminSessionActivity) {
 
 function record(next: AdminSessionActivity) {
   apply(next)
-  otherTabs?.postMessage(next)
+  connectOtherTabs()?.postMessage(next)
 }
 
 /** 관리자 API는 모두 이 함수로 부른다. 응답은 fetch와 같다. */
@@ -31,6 +41,7 @@ export async function adminFetch(url: string, init?: RequestInit): Promise<Respo
 }
 
 function subscribe(listener: () => void) {
+  connectOtherTabs()
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
