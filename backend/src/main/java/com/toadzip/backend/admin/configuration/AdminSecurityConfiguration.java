@@ -60,6 +60,7 @@ public class AdminSecurityConfiguration {
             "/api/v2/announcements/{announcementId}/eligibility-guide",
             "/api/v1/complexes",
             "/api/v1/complexes/{complexId}",
+            "/api/v1/complexes/{complexId}/floor-plans",
             "/api/v1/complexes/{complexId}/street-view",
             "/api/v2/complexes/map",
             "/api/v1/regions",

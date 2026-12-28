@@ -11,6 +11,7 @@
 | [위치 검색](location.md) | 지역·지하철역 검색 계약과 역 목록 갱신 |
 | [지역 카탈로그](regions.md) | 공식 지역 코드·이름·정렬 기준 |
 | [지역 경계](region-boundaries.md) | 경계 원본·가공·검증·배포와 표시 보정 한계 |
+| [단지 평면도](floor-plans.md) | 평면도 원천·조회 API와 주택형에 잇는 규칙 |
 | [거리뷰 서버 API](street-view-api.md) | 거리뷰 제공 정책·조회 계약과 미지원 처리 |
 | [거리뷰 화면](street-view-ui.md) | SDK·브라우저 상태와 화면 상호작용·정리 |
 
