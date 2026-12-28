@@ -227,6 +227,8 @@ class AnnouncementAutoCollectionSchedulerIntegrationTest {
         finished(DataPipelineType.SH_ANNOUNCEMENT_COLLECTION, DataPipelineExecutionStatus.COMPLETED, Duration.ofMinutes(10));
         finished(DataPipelineType.GH_ANNOUNCEMENT_COLLECTION, DataPipelineExecutionStatus.COMPLETED, Duration.ofMinutes(10));
         finished(DataPipelineType.FLOOR_PLAN_COLLECTION, DataPipelineExecutionStatus.COMPLETED, Duration.ofMinutes(10));
+        finished(DataPipelineType.RECRUITMENT_RESULT_COLLECTION, DataPipelineExecutionStatus.COMPLETED,
+                Duration.ofMinutes(10));
     }
 
     private Instant finished(DataPipelineType type, DataPipelineExecutionStatus status, Duration ago) {

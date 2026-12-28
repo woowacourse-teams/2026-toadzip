@@ -22,7 +22,7 @@ function open(plans: readonly ComplexFloorPlan[], { initialIndex = 0, housingTyp
 
 const heading = () => screen.getByRole('heading').textContent
 const picture = () => screen.getByRole<HTMLImageElement>('img')
-const stage = () => screen.getByRole('group', { name: /그림$/ })
+const stage = () => screen.getByRole('group', { name: /^(평면도|투시도)$/ })
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const loadPicture = () => fireEvent.load(picture())
 const scale = () => Number(/scale\((.+)\)/.exec(picture().style.transform)![1])
@@ -58,7 +58,7 @@ it('공공데이터 평면도는 함께 적힌 면적과 공공데이터임을 �
 
   expect(screen.getByRole('dialog')).toHaveAccessibleDescription('59.92㎡ · 18.1평 · 가람마을')
   expect(screen.getByText('LH 2021년 8월 25일 공공데이터')).toBeVisible()
-  expect(screen.getByRole('link', { name: '공공데이터 자료 보기, 새 창' })).toHaveAttribute('href', 'https://www.data.go.kr/data/15037046/fileData.do')
+  expect(screen.getByRole('link', { name: '공공데이터 보기, 새 창' })).toHaveAttribute('href', 'https://www.data.go.kr/data/15037046/fileData.do')
 })
 
 it('주택형이 하나면 고르기를 두지 않는다', () => {
@@ -74,7 +74,7 @@ it('투시도가 없는 주택형을 거쳐도 투시도를 보던 것을 기억
   expect([heading(), picture().src]).toEqual(['26A 투시도', PERSPECTIVE])
   press('36A')
   expect(heading()).toBe('36A 평면도')
-  expect(screen.queryByRole('group', { name: '그림 종류' })).toBeNull()
+  expect(screen.queryByRole('group', { name: '도면 종류' })).toBeNull()
   press('44A')
   expect(heading()).toBe('44A 투시도')
 })
@@ -102,7 +102,7 @@ it('그림이 늦으면 불러오는 중임을 알린다', () => {
 
   expect(screen.queryByRole('status')).toBeNull()
   act(() => { vi.advanceTimersByTime(300) })
-  expect(screen.getByRole('status')).toHaveTextContent('평면도를 불러오고 있어요.')
+  expect(screen.getByRole('status')).toHaveTextContent('평면도 불러오는 중')
 })
 
 it('단추로 확대하고, 다른 주택형으로 바꾸면 화면에 맞춘 크기로 돌아간다', () => {

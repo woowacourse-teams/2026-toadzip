@@ -49,7 +49,7 @@ export function TargetAmounts({ targets, showsRent }: { readonly targets: readon
   const longNames = targets.some(({ name }) => name.length > LONG_NAME)
   return <div className={styles.targets} data-long-names={longNames || undefined}>
     <div className={styles.targetsHead} aria-hidden="true"><span>신청 대상</span><span>보증금</span>{showsRent && <span>월세</span>}</div>
-    <ul aria-label="대상별 공급 조건">
+    <ul aria-label="대상별 임대 조건">
       {targets.map(({ key, name, deposit, monthlyRent, chosen, note }) => <li key={key} data-chosen={chosen || undefined}>
         <strong>{name}</strong>
         <span className={styles.targetAmount}><span className={styles.visuallyHidden}>보증금 </span>{formatHousingMoneyReadable(deposit)}</span>

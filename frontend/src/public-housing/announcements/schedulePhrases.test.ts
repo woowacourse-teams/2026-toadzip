@@ -48,8 +48,8 @@ describe('applicationHeadline', () => {
   it('오늘 끝난 공고는 마감 시각을 함께 말하고, 지난 공고는 끝났다고만 한다', () => {
     const closed = { ...base, applicationStatus: 'CLOSED', dDay: null,
       schedules: [{ scheduleId: 'a', type: 'APPLICATION', typeLabel: '접수', name: null, startAt: null, endAt: '2026-12-23T15:00:00' }] }
-    expect(applicationHeadline(closed, new Date('2026-12-23T06:30:00Z')).title).toBe('오늘 오후 3시에 접수가 끝났어요')
-    expect(applicationHeadline(closed, new Date('2026-12-23T15:30:00Z')).title).toBe('접수가 끝났어요')
+    expect(applicationHeadline(closed, new Date('2026-12-23T06:30:00Z')).title).toBe('오늘 오후 3시 접수 마감')
+    expect(applicationHeadline(closed, new Date('2026-12-23T15:30:00Z')).title).toBe('접수 마감')
   })
 
   it.each([
@@ -57,11 +57,11 @@ describe('applicationHeadline', () => {
     [{ dDay: 23 }, '12월 23일 접수 마감', 'D-23'],
     [{ dDay: null }, '12월 23일 접수 마감', null],
     [{ dDay: -1 }, '12월 23일 접수 마감', null],
-    [{ applicationEndAt: null }, '접수하고 있어요', null],
+    [{ applicationEndAt: null }, '접수중', null],
     [{ applicationStatus: 'BEFORE_APPLICATION', dDay: 0 }, '오늘 접수 시작', 'D-DAY'],
-    [{ applicationStatus: 'BEFORE_APPLICATION', applicationStartAt: null }, '아직 접수 전이에요', null],
-    [{ applicationStatus: 'CANCELLED' }, '취소된 공고예요', null],
-    [{ applicationStatus: null }, '접수 시기는 공고문에서 확인해 주세요', null],
+    [{ applicationStatus: 'BEFORE_APPLICATION', applicationStartAt: null }, '접수 예정', null],
+    [{ applicationStatus: 'CANCELLED' }, '공고취소', null],
+    [{ applicationStatus: null }, '접수 일정은 공고문에서 확인', null],
   ])('%o은 %s', (changes, title, countdown) => {
     const headline = applicationHeadline({ ...base, ...changes })
     expect([headline.title, headline.countdown?.visible ?? null]).toEqual([title, countdown])

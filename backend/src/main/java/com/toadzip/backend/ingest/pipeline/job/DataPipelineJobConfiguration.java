@@ -10,6 +10,7 @@ import com.toadzip.backend.ingest.lh.collection.leasecatalog.service.LhLeaseCata
 import com.toadzip.backend.ingest.lh.collection.service.LhAnnouncementExternalCollectionService;
 import com.toadzip.backend.ingest.lh.enrichment.service.LhHousingTypeHouseholdEnrichmentService;
 import com.toadzip.backend.ingest.lh.refinement.service.LhAnnouncementRefinementService;
+import com.toadzip.backend.ingest.lh.result.service.LhRecruitmentResultCollectionService;
 import com.toadzip.backend.ingest.pipeline.domain.DataPipelineStep;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -55,5 +56,10 @@ class DataPipelineJobConfiguration {
     ) {
         return DataPipelineJob.of(DataPipelineStep.COLLECT_REFINE_FLOOR_PLANS,
                 () -> new FloorPlanCollectionReport(collection.collect(), refinement.refineAll()));
+    }
+
+    @Bean
+    DataPipelineJob recruitmentResultJob(LhRecruitmentResultCollectionService collection) {
+        return DataPipelineJob.of(DataPipelineStep.COLLECT_RECRUITMENT_RESULTS, collection::collect);
     }
 }

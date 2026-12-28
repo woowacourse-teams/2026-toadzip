@@ -232,7 +232,7 @@ class DataPipelineExecutionServiceTest {
                 eq(List.of(DataPipelineType.ANNOUNCEMENT_COLLECTION, DataPipelineType.ANNOUNCEMENT_REFINEMENT,
                         DataPipelineType.ANNOUNCEMENT_SYNC, DataPipelineType.ANNOUNCEMENT_REGISTRATION,
                         DataPipelineType.SH_ANNOUNCEMENT_COLLECTION, DataPipelineType.GH_ANNOUNCEMENT_COLLECTION,
-                        DataPipelineType.FLOOR_PLAN_COLLECTION)),
+                        DataPipelineType.FLOOR_PLAN_COLLECTION, DataPipelineType.RECRUITMENT_RESULT_COLLECTION)),
                 any()
         );
     }

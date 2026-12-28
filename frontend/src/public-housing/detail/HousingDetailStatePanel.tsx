@@ -18,14 +18,10 @@ interface HousingDetailStatePanelProps {
 const DETAIL_LABELS = {
   complex: {
     name: '단지',
-    loadingDescription: '선택한 단지의 기본 정보와 주택형을 확인하고 있어요.',
-    notFoundDescription: '삭제되었거나 아직 제공되지 않는 단지일 수 있어요.',
     notFoundHeading: '단지를 찾을 수 없어요.',
   },
   announcement: {
     name: '공고',
-    loadingDescription: '접수 일정과 공급 단지 정보를 확인하고 있어요.',
-    notFoundDescription: '삭제되었거나 아직 제공되지 않는 공고일 수 있어요.',
     notFoundHeading: '공고를 찾을 수 없어요.',
   },
 } as const
@@ -36,15 +32,10 @@ export function HousingDetailStatePanel({
   const panelRef = useRef<HTMLElement>(null)
   const labels = DETAIL_LABELS[kind]
   const heading = status === 'loading'
-    ? `${labels.name} 상세를 불러오고 있어요.`
+    ? `${labels.name} 정보 불러오는 중`
     : status === 'not-found'
       ? labels.notFoundHeading
-      : `${labels.name} 상세를 불러오지 못했어요.`
-  const description = status === 'loading'
-    ? labels.loadingDescription
-    : status === 'not-found'
-      ? labels.notFoundDescription
-      : errorMessage ?? '잠시 후 다시 시도해 주세요.'
+      : `${labels.name} 정보를 불러오지 못했어요.`
 
   useEffect(() => {
     panelRef.current?.focus({ preventScroll: true })
@@ -66,8 +57,7 @@ export function HousingDetailStatePanel({
       </header>
       <div className="housing-detail-state__content" role={status === 'loading' ? 'status' : 'alert'}>
         <strong>{heading}</strong>
-        <span>{description}</span>
-        {status === 'error' && <Button onClick={onRetry}>다시 시도</Button>}
+        {status === 'error' && <><span>{errorMessage ?? '잠시 후 다시 시도해 주세요.'}</span><Button onClick={onRetry}>다시 시도</Button></>}
       </div>
     </aside>
   )

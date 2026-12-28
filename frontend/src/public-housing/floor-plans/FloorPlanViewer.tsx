@@ -141,7 +141,7 @@ export function FloorPlanViewer({ plans, initialIndex, complexName, housingTypes
           <h2 id={titleId}>{name} {kind}</h2>
           <p id={descriptionId}>{[area.startsWith(`${name} · `) ? area.slice(name.length + 3) : area, note, complexName].filter(Boolean).join(' · ')}</p>
         </div>
-        <DetailCloseButton label="평면도 닫기" onClose={onClose} />
+        <DetailCloseButton label={`${kind} 닫기`} onClose={onClose} />
       </header>
       {plans.length > 1 && <div ref={chipsRef} className={`${chipStyles.chips} ${styles.types}`} role="group" aria-label="주택형">
         {plans.map((choice, planIndex) => {
@@ -152,7 +152,7 @@ export function FloorPlanViewer({ plans, initialIndex, complexName, housingTypes
       </div>}
       <div ref={canvasRef} className={styles.canvas} aria-busy={status === 'loading'} tabIndex={-1}>
         {!failed && <div {...zoom.stageProps} className={styles.stage} data-zoomed={zoom.canZoomOut || undefined}
-          role="group" aria-label={`${kind} 그림`} tabIndex={zoom.canZoomOut ? 0 : -1}>
+          role="group" aria-label={kind} tabIndex={zoom.canZoomOut ? 0 : -1}>
           {leaving && <img key={leaving.turn} src={leaving.src} alt="" referrerPolicy="no-referrer" draggable={false}
             data-leaving={leaving.direction === 0 ? 'fade' : 'slide'} data-gone={shown || showsLoading || undefined}
             style={{ transform: leaving.transform, '--floor-plan-slide': -leaving.direction } as CSSProperties} />}
@@ -161,13 +161,13 @@ export function FloorPlanViewer({ plans, initialIndex, complexName, housingTypes
             style={{ transform: zoom.transform, '--floor-plan-slide': leaving?.direction ?? 0 } as CSSProperties}
             onLoad={() => setSettled({ turn, loaded: true })} onError={() => setSettled({ turn, loaded: false })} />
         </div>}
-        {showsLoading && <p className={styles.message} role="status">{kind}를 불러오고 있어요.</p>}
+        {showsLoading && <p className={styles.message} role="status">{kind} 불러오는 중</p>}
         {failed && <div className={styles.message}>
           <RequestError title={`${kind}를 불러오지 못했어요.`} onRetry={retry} />
         </div>}
       </div>
       <footer className={styles.footer} data-reserves-kind={plans.some(({ perspectiveImageUrl }) => perspectiveImageUrl !== null) || undefined}>
-        {plan.perspectiveImageUrl !== null && <div className={styles.kinds} role="group" aria-label="그림 종류">
+        {plan.perspectiveImageUrl !== null && <div className={styles.kinds} role="group" aria-label="도면 종류">
           <button type="button" aria-pressed={!prefersPerspective} onClick={() => show({ prefersPerspective: false })}>평면도</button>
           <button type="button" aria-pressed={prefersPerspective} onClick={() => show({ prefersPerspective: true })}>투시도</button>
         </div>}
@@ -177,7 +177,7 @@ export function FloorPlanViewer({ plans, initialIndex, complexName, housingTypes
         </div>
         <p className={styles.source}>
           <span>{sourceLabel(plan.source)}</span>
-          {sourceUrl && <a href={sourceUrl} target="_blank" rel="noopener noreferrer" aria-label={`${sourceNoun(plan.source)} ${sourceLinkLabel(plan.source)}, 새 창`}>{sourceLinkLabel(plan.source)}</a>}
+          {sourceUrl && <a href={sourceUrl} target="_blank" rel="noopener noreferrer" aria-label={`${sourceLinkLabel(plan.source)}, 새 창`}>{sourceLinkLabel(plan.source)}</a>}
         </p>
       </footer>
     </dialog>, document.body,
@@ -214,5 +214,5 @@ function sourceNoun({ kind }: ComplexFloorPlanSource) {
 
 /** 공공데이터 쪽에는 공고 원문이 아니라 내려받을 자료가 있다. */
 function sourceLinkLabel({ kind }: ComplexFloorPlanSource) {
-  return kind === OPEN_DATA ? '자료 보기' : '원문 보기'
+  return kind === OPEN_DATA ? '공공데이터 보기' : '공고 원문 보기'
 }

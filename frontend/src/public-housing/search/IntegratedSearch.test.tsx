@@ -58,7 +58,7 @@ describe('IntegratedSearch', () => {
     expect(screen.getByRole('searchbox')).toHaveFocus()
   })
 
-  it('지금 신청할 수 있는 공고를 끝난 공고보다 먼저 두고, D-day와 접수기간을 함께 보인다', async () => {
+  it('지금 신청할 수 있는 공고를 끝난 공고보다 먼저 두고, D-day와 접수 기간을 함께 보인다', async () => {
     const closed = { ...item('ANNOUNCEMENT', '1', '구미 마감 공고'), subtitle: '한국토지주택공사', publishedAt: '2026-12-04', applicationStatus: 'CLOSED' }
     const open = { ...closed, id: '2', title: '구미 행복주택 모집', applicationStatus: 'BEFORE_APPLICATION' }
     const recruiting = {
@@ -69,7 +69,7 @@ describe('IntegratedSearch', () => {
     render(<IntegratedSearch repository={repositoryWith(response([closed, open], [], []))} recruitingAnnouncements={[recruiting]} onSelect={vi.fn()} />)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '구미' } })
     const [first, second] = within(await screen.findByRole('region', { name: '공고' })).getAllByRole('listitem')
-    expect(first).toHaveTextContent('구미 행복주택 모집경북 구미시 · 행복주택 · LH접수기간 12월 28일 ~ 30일')
+    expect(first).toHaveTextContent('구미 행복주택 모집경북 구미시 · 행복주택 · LH접수 기간 12월 28일 ~ 30일')
     expect(first).toHaveTextContent('D-5')
     expect(second).toHaveTextContent('접수 마감구미 마감 공고LH12월 4일 공고')
   })

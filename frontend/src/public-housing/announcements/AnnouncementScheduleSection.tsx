@@ -47,8 +47,8 @@ export function AnnouncementScheduleSection({ detail: source, complexes }: {
             <Icon name="calendar" size={18} />캘린더에 저장
           </a>}
       </div>
-      {open && detail.supplyConfirmed === false && <p className={styles.explain}>아직 공고문과 맞춰 보지 않은 일정이에요. 접수 시각은 공고문에서 확인해 주세요.</p>}
-      {open && hasUnsplitRanks(detail) && <p className={styles.explain}>순위마다 접수일이 달라요. 내 순위의 날짜는 공고문에서 확인해 주세요.</p>}
+      {open && detail.supplyConfirmed === false && <p className={styles.explain}>공고문 대조 전 일정이에요. 접수 시각은 공고문에서 확인해 주세요.</p>}
+      {open && hasUnsplitRanks(detail) && <p className={styles.explain}>순위별 접수일은 공고문에서 확인해 주세요.</p>}
       <div className={styles.groups}>
         {groups.map((group) => (
           <div className={styles.group} key={group.key}>
@@ -176,7 +176,7 @@ function scheduleRows(all: readonly HousingAnnouncementDetailSchedule[]): Schedu
     const siblings = schedules.filter((other) => other.type === schedule.type).length
     // 누구나 그 기간에 넣을 수 있다고 읽히지 않게 한다.
     if (mergesRanks(schedule, schedules)) {
-      return { key: schedule.scheduleId, term: '모든 순위를 합친 접수 기간', startAt: schedule.startAt, endAt: schedule.endAt, application, reference: ranksTellPeriod(schedule, schedules) }
+      return { key: schedule.scheduleId, term: '전체 순위 접수 기간', startAt: schedule.startAt, endAt: schedule.endAt, application, reference: ranksTellPeriod(schedule, schedules) }
     }
     return {
       key: schedule.scheduleId,
@@ -184,7 +184,7 @@ function scheduleRows(all: readonly HousingAnnouncementDetailSchedule[]): Schedu
       term: (term && siblings === 1 ? term : name ?? term ?? schedule.typeLabel).replace(/서류제출/g, '서류 제출'),
       startAt: schedule.startAt, endAt: schedule.endAt,
       application,
-      note: application && !hasTime(schedule.startAt) && !hasTime(schedule.endAt) ? '시각은 공고문에서 확인' : null,
+      note: application && !hasTime(schedule.startAt) && !hasTime(schedule.endAt) ? '접수 시각은 공고문에서 확인' : null,
     }
   })
 }

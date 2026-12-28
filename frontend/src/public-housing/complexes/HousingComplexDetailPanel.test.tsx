@@ -101,7 +101,7 @@ function detailWith(changes: Partial<HousingComplexDetailData>): HousingComplexD
 }
 
 function amountRows(panel: HTMLElement) {
-  return within(within(panel).getByRole('table', { name: '주택형별 금액' })).getAllByRole('row').slice(1)
+  return within(within(panel).getByRole('table', { name: '주택형별 임대 조건' })).getAllByRole('row').slice(1)
     .map((row) => [...row.children].map((cell) => cell.textContent))
 }
 
@@ -178,8 +178,8 @@ describe('HousingComplexDetailPanel', () => {
       { ...BASE_DETAIL.currentAnnouncements[0], supplyConfirmed: false },
       { ...BASE_DETAIL.currentAnnouncements[0], announcementId: '202', title: '확정 공고', supplyConfirmed: true },
     ] }))
-    expect(within(panel).getByRole('button', { name: /행복주택 입주자 모집 공고/ })).toHaveTextContent('공고문을 확인하고 있어요')
-    expect(within(panel).getByRole('button', { name: /확정 공고/ })).not.toHaveTextContent('확인하고 있어요')
+    expect(within(panel).getByRole('button', { name: /행복주택 입주자 모집 공고/ })).toHaveTextContent('이번 공고 임대 조건 확인 중')
+    expect(within(panel).getByRole('button', { name: /확정 공고/ })).not.toHaveTextContent('확인 중')
   })
 
   it('모집하지 않는 단지는 공고 자리를 비우지 않고 알림 받기를 남긴다', () => {
@@ -189,7 +189,7 @@ describe('HousingComplexDetailPanel', () => {
     expect(within(panel).getByText('모집 없음')).toBeVisible()
   })
 
-  it('이번에 모집하는 주택형을 먼저 보이고, 이번 공고에 금액이 없는 주택형은 모집에서 빠졌다고 하지 않고 지난 금액으로 따로 묶는다', () => {
+  it('이번에 모집하는 주택형을 먼저 보이고, 이번 공고에 금액이 없는 주택형은 모집에서 빠졌다고 하지 않고 이전 임대 조건으로 따로 묶는다', () => {
     const [first, second] = BASE_DETAIL.housingTypes
     const { panel } = renderPanel(detailWith({ housingTypes: [
       { ...first, currentSupplyConditions: [], basicRentalCondition: BASIC },
@@ -197,44 +197,44 @@ describe('HousingComplexDetailPanel', () => {
     ] }))
     expect(amountRows(panel)).toEqual([
       [expect.stringMatching(/^44.87㎡/), '5,000만원', '200,000원'],
-      ['지난 금액이번 공고에 금액이 따로 없는 주택형이에요.'],
+      ['이전 임대 조건이번 공고에 임대 조건이 없는 주택형이에요.'],
       [expect.stringMatching(/^36.12㎡/), '4,200만원', '185,500원'],
     ])
-    expect(panel).toHaveTextContent('모집 중인 주택형은 이번 공고문 금액이에요.')
-    expect(panel).toHaveTextContent('지난 금액은 마이홈포털, 2026년 10월 10일 기준이에요.')
+    expect(panel).toHaveTextContent('공급 주택형은 이번 공고 기준')
+    expect(panel).toHaveTextContent('이전 임대 조건은 마이홈포털, 2026년 10월 10일 기준이에요.')
     expect(within(panel).getByRole('link', { name: /마이홈포털/ })).toHaveAttribute('href', BASIC.sourceUrl)
   })
 
-  it('모집 중이지만 이번 공고의 금액을 하나도 모르면 모든 주택형을 지난 금액으로 보인다', () => {
+  it('모집 중이지만 이번 공고의 금액을 하나도 모르면 모든 주택형을 이전 임대 조건으로 보인다', () => {
     const past = BASE_DETAIL.housingTypes.map((type) => ({ ...type, currentSupplyConditions: [], basicRentalCondition: BASIC }))
     const { panel } = renderPanel(detailWith({ housingTypes: past }))
-    expect(amountRows(panel)[0]).toEqual(['지난 금액이번 공고 금액이 아니에요. 공고문에서 확인해 주세요.'])
+    expect(amountRows(panel)[0]).toEqual(['이전 임대 조건이번 임대 조건은 공고문에서 확인해 주세요.'])
     expect(amountRows(panel)).toHaveLength(1 + past.length)
-    expect(panel).toHaveTextContent('지난 금액은 마이홈포털, 2026년 10월 10일 기준이에요.')
+    expect(panel).toHaveTextContent('이전 임대 조건은 마이홈포털, 2026년 10월 10일 기준이에요.')
   })
 
-  it('모집하지 않는 단지의 금액에는 지난 금액이라고 적지 않는다', () => {
+  it('모집하지 않는 단지의 금액에는 이전 임대 조건이라고 적지 않는다', () => {
     const past = BASE_DETAIL.housingTypes.map((type) => ({ ...type, currentSupplyConditions: [], basicRentalCondition: BASIC }))
-    expect(renderPanel(detailWith({ housingTypes: past, currentAnnouncements: [] })).panel).not.toHaveTextContent('지난 금액')
+    expect(renderPanel(detailWith({ housingTypes: past, currentAnnouncements: [] })).panel).not.toHaveTextContent('이전 임대 조건')
   })
 
-  it('이번에 모집하는 집과 면적이 같은 지난 금액에는 공고가 타입을 나누지 않았을 수 있다고 알린다', () => {
+  it('이번에 모집하는 주택형과 면적이 같은 이전 임대 조건에는 공고가 타입을 나누지 않았을 수 있다고 알린다', () => {
     const [first, second] = BASE_DETAIL.housingTypes
     const { panel } = renderPanel(detailWith({ housingTypes: [
       { ...first, currentSupplyConditions: [SUPPLY] },
       { ...second, exclusiveArea: first.exclusiveArea, currentSupplyConditions: [], basicRentalCondition: BASIC },
     ] }))
-    expect(panel).toHaveTextContent('면적이 같은 집은 공고가 타입을 나눠 적지 않았을 수 있어요.')
+    expect(panel).toHaveTextContent('같은 면적의 주택형은 공고문에서 구분되지 않을 수 있어요.')
   })
 
-  it('지난 금액이 많으면 몇 줄만 먼저 보이고 눌러서 모두 본다', () => {
+  it('이전 임대 조건이 많으면 몇 줄만 먼저 보이고 눌러서 모두 본다', () => {
     const [first, second] = BASE_DETAIL.housingTypes
     const { panel } = renderPanel(detailWith({ housingTypes: [
       { ...first, currentSupplyConditions: [SUPPLY] },
       ...Array.from({ length: 9 }, (_, index) => ({ ...second, housingTypeId: `past-${index}`, currentSupplyConditions: [], basicRentalCondition: BASIC })),
     ] }))
     expect(amountRows(panel).filter((cells) => cells.length === 3)).toHaveLength(1 + 5)
-    fireEvent.click(within(panel).getByRole('button', { name: '지난 금액 4개 더 보기' }))
+    fireEvent.click(within(panel).getByRole('button', { name: '이전 임대 조건 4개 더 보기' }))
     expect(amountRows(panel).filter((cells) => cells.length === 3)).toHaveLength(1 + 9)
     expect(within(panel).queryByRole('button', { name: /더 보기/ })).not.toBeInTheDocument()
   })
@@ -243,7 +243,7 @@ describe('HousingComplexDetailPanel', () => {
     const { panel } = renderPanel(detailWith({ housingTypes: [
       { ...BASE_DETAIL.housingTypes[0], currentSupplyConditions: [SUPPLY, { ...SUPPLY }, { ...SUPPLY, target: '다른 대상' }] },
     ] }))
-    expect(within(panel).getByRole('list', { name: '대상별 공급 조건', hidden: true }).children).toHaveLength(2)
+    expect(within(panel).getByRole('list', { name: '대상별 임대 조건', hidden: true }).children).toHaveLength(2)
   })
 
   it('현재 공급 조건이 있으면 빠진 금액을 평소 금액으로 채우지 않는다', () => {
@@ -260,11 +260,11 @@ describe('HousingComplexDetailPanel', () => {
       SUPPLY, { ...SUPPLY, target: '대학생', deposit: 40_000_000, monthlyRent: 220_000, convertibleDeposit: 18_000_000 },
     ] }] }))
     expect(amountRows(panel)[0].slice(1)).toEqual(['4,000만원', '200,000원'])
-    expect(panel).toHaveTextContent('신청 대상별 금액 중 가장 낮은 금액이에요.')
-    fireEvent.click(within(panel).getByRole('button', { name: '대상별 금액과 주택형 정보 보기' }))
-    expect(within(within(panel).getByRole('list', { name: '대상별 공급 조건' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    expect(panel).toHaveTextContent('신청 대상별 최저 금액')
+    fireEvent.click(within(panel).getByRole('button', { name: '대상별 임대 조건·주택형 정보 보기' }))
+    expect(within(within(panel).getByRole('list', { name: '대상별 임대 조건' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       '청년보증금 5,000만원월세 200,000원',
-      '대학생보증금 4,000만원월세 220,000원전환할 수 있는 보증금 1,800만원',
+      '대학생보증금 4,000만원월세 220,000원전환 가능 보증금 1,800만원',
     ])
   })
 
@@ -273,7 +273,7 @@ describe('HousingComplexDetailPanel', () => {
       ...BASE_DETAIL.housingTypes[0], currentSupplyConditions: [],
       basicRentalCondition: { ...BASIC, source: 'ANNOUNCEMENT', sourceUrl: null, collectedAt: '2026-10-20T15:00:00Z' },
     }] }))
-    expect(panel).toHaveTextContent('공고문, 2026년 10월 21일 기준이에요. 모집할 때 달라질 수 있어요.')
+    expect(panel).toHaveTextContent('공고문, 2026년 10월 21일 기준이에요. 공고에 따라 달라질 수 있어요.')
   })
 
   it.each([null, 'javascript:alert(1)'])('출처 주소 %s는 링크로 만들지 않고 잘못된 날짜는 뺀다', (sourceUrl) => {
@@ -284,13 +284,13 @@ describe('HousingComplexDetailPanel', () => {
     expect(within(panel).queryByRole('link', { name: /마이홈포털/ })).not.toBeInTheDocument()
   })
 
-  it('금액을 하나도 모르면 빈 칸 대신 언제 알 수 있는지 말한다', () => {
+  it('금액을 하나도 모르면 빈 칸 대신 확인된 임대 조건이 없다고 말한다', () => {
     const { panel } = renderPanel(detailWith({ housingTypes: BASE_DETAIL.housingTypes.map((type) => ({ ...type, currentSupplyConditions: [] })) }))
     expect(within(panel).queryByRole('columnheader', { name: '보증금' })).not.toBeInTheDocument()
-    expect(panel).toHaveTextContent('아직 알 수 있는 금액이 없어요.')
+    expect(panel).toHaveTextContent('확인된 임대 조건이 없어요.')
   })
 
-  it('매입임대 건물은 이번에 모집하는 집마다 금액을 보이고, 주택형의 예전 금액은 지난 금액으로 나눈다', () => {
+  it('매입임대 건물은 이번 공급 호수마다 금액을 보이고, 주택형의 예전 금액은 이전 임대 조건으로 나눈다', () => {
     const lease = (target: string, deposit: number, monthlyRent: number) => ({ supplyTargetId: target, target, deposit, monthlyRent,
       maxConvertedDeposit: null, minConvertedMonthlyRent: null, noDepositMonthlyRent: null })
     const home = (unitNumber: string, exclusiveArea: number, deposit: number) => ({ complexId: '17', buildingDong: '101', unitNumber, unitTypeName: null, exclusiveArea,
@@ -298,9 +298,9 @@ describe('HousingComplexDetailPanel', () => {
     const past = { ...BASE_DETAIL.housingTypes[1], basicRentalCondition: BASIC }
     const { panel } = renderPanel(detailWith({ rentalTypeLabel: '매입임대', housingTypes: [past], currentHomes: [{ announcementId: '201', groups: [], homes: [home('201', 19.8, 1_000_000), home('302', 30, 2_000_000)] }] }))
 
-    const homes = within(within(panel).getByRole('table', { name: '집별 금액' })).getAllByRole('row').slice(1).map((row) => [...row.children].map((cell) => cell.textContent))
+    const homes = within(within(panel).getByRole('table', { name: '호수별 임대 조건' })).getAllByRole('row').slice(1).map((row) => [...row.children].map((cell) => cell.textContent))
     expect(homes).toEqual([['101동 201호19.8㎡ · 6.0평', '100만원', '100,000원'], ['101동 302호30㎡ · 9.1평', '200만원', '100,000원']])
-    expect(within(panel).getByRole('table', { name: '주택형별 금액' })).toHaveTextContent('지난 금액이번에 모집하는 집의 금액이 아니에요.')
+    expect(within(panel).getByRole('table', { name: '주택형별 임대 조건' })).toHaveTextContent('이전 임대 조건이번 공급 호수의 임대 조건과 달라요.')
     expect(within(panel).getByRole('article', { name: '서울가람 행복주택 101동 302호' })).toHaveTextContent('2순위보증금 400만원월세 150,000원')
   })
 
@@ -311,19 +311,19 @@ describe('HousingComplexDetailPanel', () => {
       unitNumber: '301', unitTypeName: null, exclusiveArea: 20, roomCount: null, floorLabel: null, elevatorInstalled: null, genderLimit: null, leases: [lease('1순위', 1_000_000), lease('2순위', 2_000_000)] }] }] })
     const shown = (chosenTarget: { announcementId: string, target: string | null } | null) => {
       const { unmount } = render(<HousingComplexDetailPanel detail={detail} onClose={vi.fn()} chosenTarget={chosenTarget} />)
-      const table = screen.getByRole('table', { name: '집별 금액' })
+      const table = screen.getByRole('table', { name: '호수별 임대 조건' })
       const text = [table.previousElementSibling!.textContent, within(table).getAllByRole('cell')[0].textContent]
       unmount()
       return text
     }
-    const unit = "집 하나가 아니라 '익산시' 모집에 신청해요. 예비입주자 16명을 뽑아요. "
-    const lowest = [`${unit}신청 대상별 금액 중 가장 낮은 금액이에요.`, '100만원']
+    const unit = '모집단위 익산시 · 호수별 신청 불가예비입주자 16명 · '
+    const lowest = [`${unit}신청 대상별 최저 금액`, '100만원']
     expect(shown(null)).toEqual(lowest)
-    expect(shown({ announcementId: '201', target: '2순위' })).toEqual([`${unit}'2순위'에 맞춘 금액이에요.`, '200만원'])
+    expect(shown({ announcementId: '201', target: '2순위' })).toEqual([`${unit}2순위 기준`, '200만원'])
     expect(shown({ announcementId: '999', target: '2순위' })).toEqual(lowest)
     expect(shown({ announcementId: '201', target: '3순위' })).toEqual(lowest)
     detail = { ...detail, currentHomes: detail.currentHomes!.map((current) => ({ ...current, groups: [{ name: '익산시', waitlistCount: null }] })) }
-    expect(shown(null)[0]).toContain('모집 수는 공고문에서 확인해 주세요.')
+    expect(shown(null)[0]).toContain('모집 규모는 공고문에서 확인')
   })
 
   it('장기전세는 월세 칸을 두지 않는다', () => {
@@ -342,7 +342,7 @@ describe('HousingComplexDetailPanel', () => {
       buildingTypeLabel: '', corridorTypeLabel: '', heatingTypeLabel: '', completionDate: null,
       hasElevator: false, moveOutCountLastYear: 0, totalHouseholdCount: 100, totalParkingCount: null,
     }))
-    expect(['세대수', '엘리베이터', '최근 1년 퇴거'].map((term) => factValue(panel, term))).toEqual(['100세대', '없음', '0세대'])
+    expect(['총 세대수', '엘리베이터', '최근 1년 퇴거'].map((term) => factValue(panel, term))).toEqual(['100세대', '없음', '0세대'])
     expect(['준공', '주차', '난방', '구조'].map((term) => factValue(panel, term))).toEqual([null, null, null, null])
   })
 
@@ -427,7 +427,7 @@ describe('HousingComplexDetailPanel', () => {
         <HousingComplexDetailPanel detail={detail} onClose={vi.fn()} onOpenAnnouncement={vi.fn()} />
       </ComplexFloorPlansContext>,
     )
-    const amounts = () => screen.getByRole('table', { name: '주택형별 금액' })
+    const amounts = () => screen.getByRole('table', { name: '주택형별 임대 조건' })
 
     it('제목 옆에서는 단지의 평면도를, 면적에서는 그 주택형의 평면도를 연다', async () => {
       renderWith(async () => [floorPlan('36A', { housingTypeIds: ['101'] }), floorPlan('44B', { housingTypeIds: ['102'] })])
@@ -459,11 +459,11 @@ describe('HousingComplexDetailPanel', () => {
       const find = vi.fn<FindComplexFloorPlans>().mockRejectedValueOnce(new Error('연결 끊김')).mockResolvedValue([floorPlan('36A')])
       renderWith(find)
 
-      expect(await screen.findByText(/평면도가 있는지 확인하지 못했어요/)).toBeInTheDocument()
+      expect(await screen.findByText(/평면도 제공 여부를 확인하지 못했어요/)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: '다시 확인' }))
 
       expect(await screen.findByRole('button', { name: '평면도 보기' })).toHaveFocus()
-      expect(screen.queryByText(/평면도가 있는지/)).toBeNull()
+      expect(screen.queryByText(/평면도 제공 여부|평면도 확인 중/)).toBeNull()
     })
   })
 })
