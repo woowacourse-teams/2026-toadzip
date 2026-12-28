@@ -54,7 +54,7 @@ describe('DataPipelineControl', () => {
     expect(screen.getByRole('button', { name: 'LH 공고 갱신 실행 중지' })).toBeEnabled()
   })
 
-  it('서버 수집 키가 없으면 미설정을 알리고 공공데이터포털을 쓰는 LH 갱신만 막는다', async () => {
+  it('서버 수집 키가 없으면 미설정을 알리고 공공데이터포털 API를 쓰는 LH 갱신과 관리비만 막는다', async () => {
     apiMocks.getDataPipelineReadiness.mockResolvedValue({ serviceKeyConfigured: false })
     apiMocks.startDataPipeline.mockResolvedValue(execution('GH_ANNOUNCEMENT_COLLECTION', 'COMPLETED'))
     render(<MemoryRouter><DataPipelineControl domain="announcement" /></MemoryRouter>)
@@ -63,6 +63,7 @@ describe('DataPipelineControl', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('DATA_GO_KR_SERVICE_KEY')
     await waitFor(() => expect(screen.getByRole('button', { name: 'SH 공고 수집' })).toBeEnabled())
     expect(screen.getByRole('button', { name: 'LH 공고 갱신' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '관리비 수집' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'GH 공고 수집' }))
     expect(apiMocks.startDataPipeline).toHaveBeenCalledExactlyOnceWith('GH_ANNOUNCEMENT_COLLECTION')
   })
@@ -353,7 +354,7 @@ describe('DataPipelineControl', () => {
 
   it('시작 응답과 상태 조회를 모두 잃으면 실행 잠금을 유지하며 재조회한다', async () => {
     render(<MemoryRouter><DataPipelineControl domain="announcement" /></MemoryRouter>)
-    await waitFor(() => expect(apiMocks.getDataPipelineStatus).toHaveBeenCalledTimes(12))
+    await waitFor(() => expect(apiMocks.getDataPipelineStatus).toHaveBeenCalledTimes(13))
     await act(async () => {})
     apiMocks.startDataPipeline.mockRejectedValue(new Error('네트워크 연결이 끊겼습니다.'))
     apiMocks.getDataPipelineStatus.mockRejectedValue(new Error('상태를 조회하지 못했습니다.'))

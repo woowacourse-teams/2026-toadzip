@@ -1,15 +1,19 @@
 import { Link } from 'react-router'
-import type { DataPipelineExecution } from './api'
+import type { DataPipelineExecution, DataPipelineType } from './api'
 import { retiredComplexRefinementNotice } from './pipelineLabels'
 import styles from './PipelineWorkflow.module.css'
+
+/** 수집한 뒤 바로 서비스에 반영돼 이어서 할 일이 없는 유형. */
+const reflectedImmediately: ReadonlySet<DataPipelineType> = new Set([
+  'FLOOR_PLAN_COLLECTION', 'RECRUITMENT_RESULT_COLLECTION', 'MAINTENANCE_FEE_COLLECTION',
+])
 
 export function PipelineNextActions({ execution, onRefine, disabled = false }: {
   execution: DataPipelineExecution; onRefine?: () => void; disabled?: boolean
 }) {
   const { type, status } = execution
   if (status === 'IDLE' || status === 'RUNNING' || type === 'ANNOUNCEMENT_REGISTRATION') return null
-  // 평면도와 지난 모집 결과는 수집한 뒤 바로 서비스에 반영돼 이어서 할 일이 없다.
-  if (type === 'FLOOR_PLAN_COLLECTION' || type === 'RECRUITMENT_RESULT_COLLECTION') return null
+  if (reflectedImmediately.has(type)) return null
   if (type === 'SH_ANNOUNCEMENT_COLLECTION' || type === 'GH_ANNOUNCEMENT_COLLECTION') {
     if (status !== 'COMPLETED' && status !== 'COMPLETED_WARNINGS' && status !== 'COMPLETED_WITH_SKIPS') return null
     const provider = type === 'SH_ANNOUNCEMENT_COLLECTION' ? 'SH' : 'GH'

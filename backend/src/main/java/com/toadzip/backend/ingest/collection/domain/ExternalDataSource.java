@@ -10,7 +10,9 @@ public enum ExternalDataSource {
     SH_ANNOUNCEMENT("sh-announcement"),
     GH_ANNOUNCEMENT("gh-announcement"),
     LH_ANNOUNCEMENT_PAGE("lh-announcement-page"),
-    LH_RECRUITMENT_RESULT("lh-recruitment-result");
+    LH_RECRUITMENT_RESULT("lh-recruitment-result"),
+    KAPT_COMPLEX("kapt-complex"),
+    KAPT_MAINTENANCE_FEE("kapt-maintenance-fee");
 
     private final String operation;
 

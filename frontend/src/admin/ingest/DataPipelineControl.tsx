@@ -22,7 +22,9 @@ import { AdminIcon } from '../shared/AdminIcon'
 type DataPipelineType = SharedDataPipelineType
 
 // 공공데이터포털을 호출해 서버의 수집 키가 있어야 시작할 수 있는 실행이다.
-const keyRequiredTypes: readonly DataPipelineType[] = ['COMPLEX_COLLECTION', 'ANNOUNCEMENT_COLLECTION', 'ANNOUNCEMENT_SYNC']
+const keyRequiredTypes: readonly DataPipelineType[] = [
+  'COMPLEX_COLLECTION', 'ANNOUNCEMENT_COLLECTION', 'ANNOUNCEMENT_SYNC', 'MAINTENANCE_FEE_COLLECTION',
+]
 
 const pollIntervalMilliseconds = 1_000
 const pipelineTypes: readonly DataPipelineType[] = [
@@ -37,6 +39,7 @@ const pipelineTypes: readonly DataPipelineType[] = [
   'GH_ANNOUNCEMENT_COLLECTION',
   'FLOOR_PLAN_COLLECTION',
   'RECRUITMENT_RESULT_COLLECTION',
+  'MAINTENANCE_FEE_COLLECTION',
   'ANNOUNCEMENT_REGISTRATION',
 ]
 const complexTypes: readonly DataPipelineType[] = ['COMPLEX_SYNC', 'COMPLEX_COLLECTION', 'COMPLEX_REFINEMENT', 'COMPLEX_REGISTRATION']
@@ -52,6 +55,8 @@ const agencySources: readonly { id: string; title: string; runType: DataPipeline
   { id: 'floor-plan', title: '평면도', runType: 'FLOOR_PLAN_COLLECTION', resultTypes: ['FLOOR_PLAN_COLLECTION'] },
   // LH가 매달 공개하는 매입임대 경쟁률·커트라인을 새 자료가 올라왔을 때만 받는다.
   { id: 'recruitment-result', title: '지난 모집 결과', runType: 'RECRUITMENT_RESULT_COLLECTION', resultTypes: ['RECRUITMENT_RESULT_COLLECTION'] },
+  // K-apt가 매달 공개하는 단지 관리비를 하루 호출 제한 안에서 나눠 받는다.
+  { id: 'maintenance-fee', title: '관리비', runType: 'MAINTENANCE_FEE_COLLECTION', resultTypes: ['MAINTENANCE_FEE_COLLECTION'] },
 ]
 
 export function DataPipelineControl({ domain, history }: {
@@ -80,6 +85,7 @@ export function DataPipelineControl({ domain, history }: {
     GH_ANNOUNCEMENT_COLLECTION: 0,
     FLOOR_PLAN_COLLECTION: 0,
     RECRUITMENT_RESULT_COLLECTION: 0,
+    MAINTENANCE_FEE_COLLECTION: 0,
     ANNOUNCEMENT_REGISTRATION: 0,
   })
   const mounted = useRef(true)
@@ -383,6 +389,7 @@ function initialPipelineStates(): Record<DataPipelineType, PipelineViewState> {
     GH_ANNOUNCEMENT_COLLECTION: viewState(idleExecution('GH_ANNOUNCEMENT_COLLECTION')),
     FLOOR_PLAN_COLLECTION: viewState(idleExecution('FLOOR_PLAN_COLLECTION')),
     RECRUITMENT_RESULT_COLLECTION: viewState(idleExecution('RECRUITMENT_RESULT_COLLECTION')),
+    MAINTENANCE_FEE_COLLECTION: viewState(idleExecution('MAINTENANCE_FEE_COLLECTION')),
     ANNOUNCEMENT_REGISTRATION: viewState(idleExecution('ANNOUNCEMENT_REGISTRATION')),
   }
 }

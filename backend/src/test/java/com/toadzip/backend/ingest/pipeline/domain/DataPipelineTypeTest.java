@@ -119,7 +119,8 @@ class DataPipelineTypeTest {
                 DataPipelineStep.COLLECT_REFINE_GH_ANNOUNCEMENTS,
                 DataPipelineStep.COLLECT_REFINE_LH_ANNOUNCEMENTS,
                 DataPipelineStep.COLLECT_REFINE_FLOOR_PLANS,
-                DataPipelineStep.COLLECT_RECRUITMENT_RESULTS
+                DataPipelineStep.COLLECT_RECRUITMENT_RESULTS,
+                DataPipelineStep.COLLECT_REFINE_MAINTENANCE_FEES
         );
     }
 }

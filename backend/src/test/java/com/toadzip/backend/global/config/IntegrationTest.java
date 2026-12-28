@@ -8,6 +8,7 @@ import com.toadzip.backend.datachange.repository.AdminDataChangeRepository;
 import com.toadzip.backend.housing.repository.ComplexDetailQueryRepository;
 import com.toadzip.backend.housing.repository.HousingTypeRepository;
 import com.toadzip.backend.ingest.gh.collection.repository.GhAnnouncementExternalRepository;
+import com.toadzip.backend.ingest.kapt.repository.KaptClient;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogApiRepository;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.repository.LhAnnouncementCatalogSourceReader;
 import com.toadzip.backend.ingest.lh.collection.announcementcatalog.service.LhAnnouncementCatalogCollectionService;
@@ -67,6 +68,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         ShAnnouncementExternalRepository.class,
         LhAnnouncementPageClient.class,
         LhRecruitmentResultClient.class,
+        KaptClient.class,
         AnnouncementAttachmentClient.class,
         NaverLocationSearchRepository.class,
         NaverGeocodingClient.class

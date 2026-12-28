@@ -12,6 +12,7 @@ export type DataPipelineType =
   | 'GH_ANNOUNCEMENT_COLLECTION'
   | 'FLOOR_PLAN_COLLECTION'
   | 'RECRUITMENT_RESULT_COLLECTION'
+  | 'MAINTENANCE_FEE_COLLECTION'
 
 export type DataPipelineExecutionStatus =
   | 'IDLE'
@@ -337,6 +338,7 @@ function isDataPipelineType(value: unknown): value is DataPipelineType {
     || value === 'GH_ANNOUNCEMENT_COLLECTION'
     || value === 'FLOOR_PLAN_COLLECTION'
     || value === 'RECRUITMENT_RESULT_COLLECTION'
+    || value === 'MAINTENANCE_FEE_COLLECTION'
 }
 
 function isExecutionStatus(value: unknown): value is DataPipelineExecutionStatus {
@@ -367,6 +369,7 @@ function pipelinePath(type: DataPipelineType): string {
     GH_ANNOUNCEMENT_COLLECTION: 'gh-announcement-collection',
     FLOOR_PLAN_COLLECTION: 'floor-plan-collection',
     RECRUITMENT_RESULT_COLLECTION: 'recruitment-result-collection',
+    MAINTENANCE_FEE_COLLECTION: 'maintenance-fee-collection',
   }
   return `/api/admin/ingest/pipelines/${paths[type]}`
 }
