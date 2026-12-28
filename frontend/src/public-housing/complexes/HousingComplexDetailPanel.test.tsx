@@ -311,6 +311,15 @@ describe('HousingComplexDetailPanel', () => {
       expect.stringContaining('100,000원1순위 기준 · 이자 없음'), expect.stringContaining('100,000원1순위 기준 · 이자 없음'), expect.stringContaining('385,500원')])
   })
 
+  it('공급 호수의 금액이 아직 없으면 월 부담을 계산하는 줄을 이전 임대 조건 위에 둔다', () => {
+    const undecided = { complexId: '17', buildingDong: '101', unitNumber: '201', unitTypeName: null, exclusiveArea: 19.8, roomCount: null, floorLabel: null, elevatorInstalled: null, genderLimit: null,
+      leases: [{ supplyTargetId: 't', target: '1순위', deposit: null, monthlyRent: null, maxConvertedDeposit: null, minConvertedMonthlyRent: null, noDepositMonthlyRent: null }] }
+    const past = { ...BASE_DETAIL.housingTypes[1], basicRentalCondition: BASIC }
+    const { panel } = renderPanel(detailWith({ rentalTypeLabel: '매입임대', housingTypes: [past], currentHomes: [{ announcementId: '201', groups: [], homes: [undecided] }] }))
+    const bar = within(panel).getByRole('button', { name: /월 부담 계산/ })
+    expect(bar.closest('section')).toContainElement(within(panel).getByRole('table', { name: '주택형별 임대 조건' }))
+  })
+
   it('주택군으로 신청하는 건물은 신청 단위와 금액의 기준을 표 앞에 적고, 공고에서 고른 대상의 금액을 이어서 보인다', () => {
     const lease = (target: string, deposit: number) => ({ supplyTargetId: target, target, deposit, monthlyRent: 100_000,
       maxConvertedDeposit: null, minConvertedMonthlyRent: null, noDepositMonthlyRent: null })

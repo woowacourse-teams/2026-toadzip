@@ -60,7 +60,7 @@ export function monthlyCost({ deposit, monthlyRent }: LeaseAmount, { cash, loanR
 }
 
 /**
- * 신청 대상마다 금액이 다르면 한 달에 드는 돈이 가장 적은 대상의 값. 금리를 몰라 견줄 수 없으면 빌릴 돈이 가장 적은 대상이다.
+ * 신청 대상마다 금액이 다르면 한 달에 드는 돈이 가장 적은 대상의 값. 금리를 몰라 견줄 수 없으면 빌릴 돈, 그다음 월세가 가장 적은 대상이다.
  * 금리를 비워도 가진 돈으로 보증금이 되는 대상은 값이 나오므로 그쪽을 먼저 본다.
  * 최대 전환은 따로 견주지 않고 고른 대상의 것을 쓴다. 다른 대상의 값과 나란히 두면 보증금을 올려 더 비싸진 것처럼 보인다.
  */
@@ -76,13 +76,14 @@ export function lowestMonthlyCost(leases: readonly CostLease[], budget: Budget):
 function leaseCost(lease: CostLease, budget: Budget) {
   const cost = monthlyCost(lease, budget)
   const raised = lease.raised && monthlyCost(lease.raised, budget)
-  return cost && { target: lease.target, cost, raised: raised ? { deposit: lease.raised!.deposit!, monthlyRent: lease.raised!.monthlyRent!, cost: raised } : null }
+  return cost && { target: lease.target, monthlyRent: lease.monthlyRent, cost, raised: raised ? { deposit: lease.raised!.deposit!, monthlyRent: lease.raised!.monthlyRent!, cost: raised } : null }
 }
 
 type LeaseCost = NonNullable<ReturnType<typeof leaseCost>>
 
 function compareLeases(left: LeaseCost, right: LeaseCost) {
-  return compareCosts(left.cost, right.cost) || compareCosts(left.raised?.cost, right.raised?.cost)
+  return compareCosts(left.cost, right.cost) || compare(left.monthlyRent, right.monthlyRent)
+    || compareCosts(left.raised?.cost, right.raised?.cost) || compare(left.raised?.monthlyRent, right.raised?.monthlyRent)
 }
 
 function compareCosts(left: MonthlyCost | undefined, right: MonthlyCost | undefined) {
