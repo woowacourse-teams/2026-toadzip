@@ -6,7 +6,7 @@ import { AgencyLogo } from '../agency/AgencyLogo'
 import { AnnouncementStatusBadge } from '../../design-system/components/AnnouncementStatusBadge'
 import { Button } from '../../design-system/components/Button'
 import { NotificationInterestButton } from '../../notifications/interest/NotificationInterest'
-import { BookmarkButton } from '../../user/bookmarks/BookmarkButton'
+import { BookmarkButton, BookmarkError } from '../../user/bookmarks/BookmarkButton'
 import type { ComplexDetail } from '../../housing/publicHousing'
 import { mixedRentLabel } from '../../housing/housingMoney'
 import { agencyLabelBesideLogo } from '../../housing/agencyLabel'
@@ -97,6 +97,7 @@ export function HousingComplexSummarySheet({ complexId, recent, detail, status, 
       {detail && <BookmarkButton key={detail.complexId} type="COMPLEX" targetId={detail.complexId} name={fullName} iconOnly size="md" />}
       <DetailCloseButton label="단지 요약 닫기" onClose={onClose} returnToMyPage={returnToMyPage} />
     </header>
+    {detail && <BookmarkError className={styles.error} />}
     {ready && <>
       <dl className={styles.facts} data-past={past || undefined}>
         <div data-amount><dt>{past ? '이전 보증금' : '보증금'}</dt><dd><AmountCell kind="deposit" values={[detail.depositMin]} />{isRange(detail.depositMin, detail.depositMax) && <small>부터</small>}</dd></div>

@@ -5,6 +5,11 @@ const confirmedEvents = new WeakSet<Event>()
 // 관리자 화면에 확인 창이 붙어 있으면 그 창으로 묻는다. 없으면(단독 렌더링) 브라우저 확인창으로 대신한다.
 let askToLeave: ((leave: () => void) => void) | null = null
 let leaving = false
+let activeEditors = 0
+
+export function hasUnsavedChanges() {
+  return activeEditors > 0
+}
 
 export function connectUnsavedChangesDialog(ask: (leave: () => void) => void) {
   askToLeave = ask
@@ -29,6 +34,7 @@ function guard(event: Event, retry: () => void) {
 export function useUnsavedChanges(active: boolean) {
   useEffect(() => {
     if (!active) return
+    activeEditors += 1
     const unload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
     const navigate = (event: MouseEvent) => {
       if (leaving || event.defaultPrevented || confirmedEvents.has(event) || !(event.target instanceof Element)) return
@@ -48,6 +54,7 @@ export function useUnsavedChanges(active: boolean) {
     document.addEventListener('click', navigate, true)
     document.addEventListener('submit', submit, true)
     return () => {
+      activeEditors -= 1
       window.removeEventListener('beforeunload', unload)
       document.removeEventListener('click', navigate, true)
       document.removeEventListener('submit', submit, true)

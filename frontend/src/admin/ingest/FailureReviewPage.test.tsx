@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { FailureReviewPage } from './FailureReviewPage'
 import { getFailureReview, getFailureReviews, type FailureReview } from './failureReviewApi'
-import { getDataPipelineStatus, startDataPipeline } from './api'
+import { DataPipelineApiError, getDataPipelineStatus, startDataPipeline } from './api'
 import { newWindowName } from '../../test/newWindowName'
 
 vi.mock('./failureReviewApi', () => ({ getFailureReviews: vi.fn(), getFailureReview: vi.fn() }))
@@ -183,4 +183,15 @@ it('다시 실행을 시작하지 못하면 표 위 오류 상자로 알린다',
   expect(alert).toHaveClass('admin-alert')
   expect(alert).toHaveTextContent('이미 다른 정제가 실행 중입니다.')
   expect(alert.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+it('로그인이 풀리면 실행 상태를 되풀이해 조회하지 않는다', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.mocked(getDataPipelineStatus).mockResolvedValueOnce({status:'RUNNING',executionId:'run-9',type:'ANNOUNCEMENT_REFINEMENT'} as Awaited<ReturnType<typeof getDataPipelineStatus>>)
+      .mockRejectedValue(new DataPipelineApiError(401, '관리자 로그인이 필요합니다.'))
+    render(<MemoryRouter initialEntries={['/?domain=announcement']}><FailureReviewPage /></MemoryRouter>)
+    for (let second = 0; second < 5; second += 1) await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    expect(getDataPipelineStatus).toHaveBeenCalledTimes(2)
+  } finally { vi.useRealTimers() }
 })

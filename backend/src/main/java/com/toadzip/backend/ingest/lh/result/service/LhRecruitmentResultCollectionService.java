@@ -52,15 +52,22 @@ public class LhRecruitmentResultCollectionService {
         }
     }
 
-    /** 바꿔 넣은 행 수. 새 자료가 없으면 0이다. */
+    /**
+     * 바꿔 넣은 행 수. 자동 실행은 새 자료가 없으면 받지 않아 0이다. 관리자가 직접 시작하면 기준일이 같아도 다시 받는다. 기관이
+     * 같은 기준일로 파일을 고쳐 올렸거나 읽는 규칙을 고쳐 배포한 뒤 값을 바로잡는 방법이다.
+     */
     private int replaceIfNewer(BoardRequests requests) {
         PublishedFile latest = requests.send(REQUEST, client::findLatest);
-        if (results.findDataDate().filter(stored -> !latest.dataDate().isAfter(stored)).isPresent()) {
+        if (IngestExecutionScope.isIncrementalCollection() && isStored(latest)) {
             return 0;
         }
         List<RecruitmentResult> published = parser.parse(requests.send(REQUEST, () -> client.download(latest)));
         replacer.replaceAll(published, latest.dataDate());
         return published.size();
+    }
+
+    private boolean isStored(PublishedFile latest) {
+        return results.findDataDate().filter(stored -> !latest.dataDate().isAfter(stored)).isPresent();
     }
 
     private static ExternalDataCollectionReport report(int stored, int failed, BoardRequests requests) {

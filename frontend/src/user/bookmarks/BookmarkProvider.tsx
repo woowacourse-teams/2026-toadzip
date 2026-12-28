@@ -42,7 +42,7 @@ export function BookmarkProvider({ children, repository = bookmarkRepository, lo
     }).catch((failure: unknown) => {
       if (version !== generation.current) return
       if (failure instanceof BookmarkSessionExpired) { reset(); return }
-      setError('북마크를 불러오지 못했습니다. 다시 시도해 주세요.'); setListStatus('error')
+      setError('북마크를 불러오지 못했어요. 다시 시도해 주세요.'); setListStatus('error')
       if (accountId.current === null) setMode('error')
     })
   }, [loadUser, repository, reset])
@@ -87,7 +87,7 @@ export function BookmarkProvider({ children, repository = bookmarkRepository, lo
     } catch (failure) {
       if (version !== generation.current) return
       if (failure instanceof BookmarkSessionExpired) { reset(); return }
-      setError('북마크를 변경하지 못했습니다. 다시 시도해 주세요.')
+      setError('북마크를 변경하지 못했어요. 다시 시도해 주세요.')
     } finally {
       if (version === generation.current) {
         inFlight.current.delete(key); setPending(new Set(inFlight.current))

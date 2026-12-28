@@ -74,6 +74,12 @@
   flex: 0 0 auto;
 }
 
+.headerError {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 var(--ds-space-5) var(--ds-space-3);
+}
+
 .scroll {
   display: flex;
   min-width: 0;

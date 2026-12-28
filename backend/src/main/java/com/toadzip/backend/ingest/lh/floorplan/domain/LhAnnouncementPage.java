@@ -22,7 +22,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = PROTECTED)
 public class LhAnnouncementPage {
 
-    /** 읽지 못한 페이지는 하루 간격으로 다시 받고, 이만큼 이어서 읽지 못하면 목록이 바뀔 때까지 받지 않는다. */
+    /** 읽지 못한 페이지는 하루 간격으로 다시 받고, 이만큼 이어서 읽지 못하면 목록이 바뀌거나 관리자가 직접 수집할 때까지 받지 않는다. */
     private static final int MAX_CONSECUTIVE_FAILURES = 3;
     private static final Duration RETRY_AFTER = Duration.ofDays(1);
 
@@ -74,6 +74,11 @@ public class LhAnnouncementPage {
         }
         return consecutiveFailures > 0 && consecutiveFailures < MAX_CONSECUTIVE_FAILURES
                 && !now.isBefore(attemptedAt.plus(RETRY_AFTER));
+    }
+
+    /** 마지막으로 받았을 때 읽지 못했는지. */
+    public boolean isUnreadable() {
+        return consecutiveFailures > 0;
     }
 
     private void attempted(Instant catalogChangedAt, Instant now) {
