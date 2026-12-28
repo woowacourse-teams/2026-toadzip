@@ -23,6 +23,8 @@ import java.util.stream.Stream;
  */
 public final class AnnouncementCalendar {
 
+    private static final String MERGED_RANKS = "모든 순위를 합친 접수 기간";
+
     private final List<CalendarEvent> events;
 
     private AnnouncementCalendar(List<CalendarEvent> events) {
@@ -57,7 +59,7 @@ public final class AnnouncementCalendar {
         List<AnnouncementSchedule> listed = schedules.stream()
                 .filter(schedule -> schedule.getScheduleType() == APPLICATION).toList();
         if (!listed.isEmpty()) {
-            return withoutMergedRanks(listed).map(schedule -> Entry.listed(schedule, announcement.isSupplyConfirmed()));
+            return listedApplications(listed, announcement.isSupplyConfirmed());
         }
         LocalDate start = announcement.getApplicationStartDate();
         LocalDate end = announcement.getApplicationEndDate();
@@ -79,12 +81,26 @@ public final class AnnouncementCalendar {
                 Stream.of(Entry.ofDates("winner", WINNER_ANNOUNCEMENT, winnerAnnounced, winnerAnnounced)));
     }
 
-    /** '2순위 신청접수'가 따로 있으면 '접수'는 기관이 모든 순위를 합쳐 적은 기간이라, 누구나 그동안 넣을 수 있다고 읽힌다. */
-    private static Stream<AnnouncementSchedule> withoutMergedRanks(List<AnnouncementSchedule> applications) {
-        if (applications.stream().noneMatch(schedule -> schedule.getName().contains("순위"))) {
-            return applications.stream();
+    /**
+     * '2순위 신청접수'가 따로 있으면 '접수'는 기관이 모든 순위를 합쳐 적은 기간이라, 누구나 그동안 넣을 수 있다고 읽힌다.
+     * 순위별 접수가 그 기간의 시작일과 마감일을 모두 말해 주면 빼고, 아니면(1순위 일정이 없으면) 합친 기간이라고 밝힌다.
+     */
+    private static Stream<Entry> listedApplications(List<AnnouncementSchedule> applications, boolean timeChecked) {
+        List<Entry> ranked = applications.stream().filter(schedule -> schedule.getName().contains("순위"))
+                .map(schedule -> Entry.listed(schedule, timeChecked)).toList();
+        if (ranked.isEmpty()) {
+            return applications.stream().map(schedule -> Entry.listed(schedule, timeChecked));
         }
-        return applications.stream().filter(schedule -> !schedule.getName().equals("접수"));
+        return applications.stream().flatMap(schedule -> {
+            if (!schedule.getName().equals("접수")) {
+                return Stream.of(Entry.listed(schedule, timeChecked));
+            }
+            Entry merged = Entry.mergedRanks(schedule);
+            if (ranked.stream().anyMatch(merged::startsWith) && ranked.stream().anyMatch(merged::endsWith)) {
+                return Stream.empty();
+            }
+            return Stream.of(merged);
+        });
     }
 
     /** 기관 목록과 공고문이 같은 일정을 띄어쓰기만 다르게 두 번 보내면, 시각을 아는 쪽만 남긴다. */
@@ -149,6 +165,13 @@ public final class AnnouncementCalendar {
                     start, end, schedule.getComplexName(), null);
         }
 
+        /** 순위마다 시각이 달라 날짜만 쓴다. */
+        static Entry mergedRanks(AnnouncementSchedule schedule) {
+            Entry merged = listed(schedule, false);
+            return new Entry(merged.id, merged.type, MERGED_RANKS, merged.startAt, merged.endAt, merged.complexName,
+                    null);
+        }
+
         static Entry verified(AnnouncementApplicationSchedule schedule) {
             String complexName = null;
             if (schedule.getHousingComplex() != null) {
@@ -186,6 +209,14 @@ public final class AnnouncementCalendar {
 
         boolean hasTime() {
             return CalendarEvent.hasTime(startAt);
+        }
+
+        boolean startsWith(Entry rank) {
+            return startAt.toLocalDate().equals(rank.startAt.toLocalDate());
+        }
+
+        boolean endsWith(Entry rank) {
+            return endAt.toLocalDate().equals(rank.endAt.toLocalDate());
         }
 
         boolean repeats(Entry other) {

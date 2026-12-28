@@ -59,13 +59,25 @@ class AnnouncementCalendarTest {
     }
 
     @Test
-    void 순위별_접수가_따로_있으면_모든_순위를_합친_기간은_넣지_않는다() {
+    void 순위별_접수가_시작일과_마감일을_다_말해_주면_모든_순위를_합친_기간은_넣지_않는다() {
         List<CalendarEvent> events = remaining(announcement, List.of(
                 schedule(ScheduleType.APPLICATION, "접수", "2026-12-07T10:00", "2026-12-09T17:00", null),
                 schedule(ScheduleType.APPLICATION, "1순위 신청접수", "2026-12-07T10:00", "2026-12-07T17:00", null),
                 schedule(ScheduleType.APPLICATION, "2순위 신청접수", "2026-12-09T10:00", "2026-12-09T17:00", null)));
 
         assertThat(events).extracting(CalendarEvent::name).containsExactly("1순위 신청접수", "2순위 신청접수", "당첨 발표");
+    }
+
+    @Test
+    void 일부_순위의_접수만_있으면_나머지_순위의_날을_잃지_않게_합친_기간을_날짜로_남긴다() {
+        List<CalendarEvent> events = remaining(announcement, List.of(
+                schedule(ScheduleType.APPLICATION, "접수", "2026-12-07T10:00", "2026-12-09T17:00", null),
+                schedule(ScheduleType.APPLICATION, "2순위 신청접수", "2026-12-09T10:00", "2026-12-09T17:00", null)));
+
+        assertThat(events).extracting(CalendarEvent::name)
+                .containsExactly("모든 순위를 합친 접수 기간", "2순위 신청접수", "당첨 발표");
+        assertThat(events.getFirst().startAt()).isEqualTo(START.atStartOfDay());
+        assertThat(events.getFirst().allDay()).isTrue();
     }
 
     @Test
