@@ -489,7 +489,7 @@ describe('HousingComplexDetailPanel', () => {
     }))
 
     const fees = within(panel).getByRole('table', { name: '전용면적별 공용관리비' })
-    expect(within(fees).getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual(['36㎡75,100원', '44㎡94,200원'])
+    expect(within(fees).getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual(['36㎡약 75,100원', '44㎡약 94,200원'])
     expect(within(panel).getByText('출처 K-apt')).toBeVisible()
   })
 

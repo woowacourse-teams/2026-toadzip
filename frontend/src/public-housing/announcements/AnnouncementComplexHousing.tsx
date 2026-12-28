@@ -413,7 +413,7 @@ function HousingTypeDetail({ complexName, row, chosen, waitlistOnly, showsRent, 
   const facts = [
     row.sharedRecruitment ? '주택형 통합 모집' : row.totalSupplyHouseholdCount === null ? null : supplyCountLabel(row.totalSupplyHouseholdCount, waitlistOnly || recruitsOnlyWaitlist([row])),
     supplyArea !== null && `공급면적 ${formatArea(supplyArea)}`,
-    row.maintenanceFee != null && `공용관리비 ${formatHousingMoneyWon(row.maintenanceFee)}`,
+    row.maintenanceFee != null && `공용관리비 약 ${formatHousingMoneyWon(row.maintenanceFee)}`,
     row.occupancyExpectedYearMonth && `첫 입주 ${formatYearMonth(row.occupancyExpectedYearMonth)}`,
   ].filter(Boolean)
   const targets = visibleTargets(row)

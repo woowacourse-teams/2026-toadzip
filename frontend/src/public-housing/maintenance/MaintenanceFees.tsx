@@ -24,7 +24,7 @@ export function MaintenanceFees({ housingTypes }: {
         <tbody>
           {shown.map(({ area, fee }) => <tr key={area} className={tableStyles.row}>
             <th scope="row">{area}</th>
-            <td>{fee}</td>
+            <td>약 {fee}</td>
           </tr>)}
           {shown.length < commonFees.length && <tr><td colSpan={2} className={tableStyles.moreCell}>
             <button type="button" className={tableStyles.more} onClick={() => setShowsAll(true)}>
