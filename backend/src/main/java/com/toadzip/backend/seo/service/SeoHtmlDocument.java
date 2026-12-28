@@ -1,5 +1,6 @@
 package com.toadzip.backend.seo.service;
 
+import com.toadzip.backend.global.site.SiteAddress;
 import java.util.List;
 import tools.jackson.databind.ObjectMapper;
 
@@ -18,7 +19,6 @@ record SeoHtmlDocument(
         String body
 ) {
 
-    static final String SITE_ORIGIN = "https://bokduckbang.com";
     static final String SITE_NAME = "공공주택 복덕방";
     static final String SHARED_HEAD = "<!--# include virtual=\"/__seo-head\" -->";
 
@@ -53,7 +53,7 @@ record SeoHtmlDocument(
         if (canonicalPath == null) {
             return;
         }
-        String url = SITE_ORIGIN + canonicalPath;
+        String url = SiteAddress.ORIGIN + canonicalPath;
         html.append("<link rel=\"canonical\" href=\"").append(SeoHtml.escape(url)).append("\">\n");
         meta(html, "property", "og:url", url);
     }

@@ -1,5 +1,6 @@
 package com.toadzip.backend.seo.service;
 
+import com.toadzip.backend.global.site.SiteAddress;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,7 +38,7 @@ final class SeoBreadcrumb {
             element.put("@type", "ListItem");
             element.put("position", index + 1);
             element.put("name", item.name());
-            element.put("item", SeoHtmlDocument.SITE_ORIGIN + item.path());
+            element.put("item", SiteAddress.ORIGIN + item.path());
             elements.add(element);
         }
         Map<String, Object> data = new LinkedHashMap<>();

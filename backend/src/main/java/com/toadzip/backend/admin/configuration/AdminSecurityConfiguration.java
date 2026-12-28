@@ -56,6 +56,7 @@ public class AdminSecurityConfiguration {
             "/api/auth/csrf",
             "/api/v1/announcements",
             "/api/v1/announcements/{announcementId}",
+            "/api/v1/announcements/{announcementId}/calendar.ics",
             "/api/v1/announcements/{announcementId}/attachments/{attachmentId}/content",
             "/api/v1/announcements/{announcementId}/past-results",
             "/api/v2/announcements/{announcementId}/eligibility-guide",

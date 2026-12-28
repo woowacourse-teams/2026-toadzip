@@ -11,6 +11,30 @@
   line-height: 1.4;
 }
 
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+}
+
+.calendar {
+  display: inline-flex;
+  min-height: 44px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-block: -8px;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.calendar:hover {
+  color: var(--ds-color-text);
+}
+
 .explain {
   margin: var(--ds-space-2) 0 0;
   color: var(--ds-color-label);
