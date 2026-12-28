@@ -51,13 +51,33 @@ public class KaptStore {
         return fees.findAllByFeeMonth(month.atDay(1));
     }
 
+    public Optional<KaptComplex> findComplex(String kaptCode) {
+        return complexes.findByKaptCode(kaptCode);
+    }
+
+    public List<KaptComplex> findComplexesOf(String legalDongCode) {
+        return complexes.findAllByLegalDongCodeOrderByNameAscKaptCodeAsc(legalDongCode);
+    }
+
+    /** 단지 한 곳에서 금액이 올라온 관리비. 최근 달이 앞에 온다. */
+    public Map<YearMonth, KaptFeeAmounts> findPublishedFeesSince(String kaptCode, YearMonth month) {
+        Map<YearMonth, KaptFeeAmounts> published = new LinkedHashMap<>();
+        fees.findAllByKaptCodeAndPublishedTrueAndFeeMonthGreaterThanEqualOrderByFeeMonthDesc(kaptCode, month.atDay(1))
+                .forEach(fee -> published.put(fee.month(), amountsOf(fee)));
+        return published;
+    }
+
     /** K-apt 단지 코드마다 금액이 올라온 관리비. 최근 달이 앞에 온다. */
     public Map<String, Map<YearMonth, KaptFeeAmounts>> findPublishedFeesSince(YearMonth month) {
         Map<String, Map<YearMonth, KaptFeeAmounts>> published = new LinkedHashMap<>();
         fees.findAllByPublishedTrueAndFeeMonthGreaterThanEqualOrderByFeeMonthDesc(month.atDay(1)).forEach(
                 fee -> published.computeIfAbsent(fee.getKaptCode(), ignored -> new LinkedHashMap<>())
-                        .put(fee.month(), new KaptFeeAmounts(mapper.readValue(fee.getItems(), ITEMS))));
+                        .put(fee.month(), amountsOf(fee)));
         return published;
+    }
+
+    private KaptFeeAmounts amountsOf(KaptMaintenanceFee fee) {
+        return new KaptFeeAmounts(mapper.readValue(fee.getItems(), ITEMS));
     }
 
     @Transactional

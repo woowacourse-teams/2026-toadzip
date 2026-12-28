@@ -10,6 +10,7 @@ export const fieldLabels = new Map<string, string>([
   // 이전 이력에는 관리자가 원천 이름 칸을 직접 고친 값이 남아 있다.
   { name: 'sourceComplexName', label: '원천 단지명' }, { name: 'sourceHousingTypeName', label: '원천 주택형명' },
   { name: 'housingTypeName', label: '주택형' }, { name: 'floorPlanDecided', label: '평면도 직접 연결' }, { name: 'floorPlanImageUrls', label: '연결한 평면도' },
+  { name: 'hiddenFloorPlanImageUrls', label: '숨긴 평면도' }, { name: 'kaptDecided', label: 'K-apt 단지 직접 연결' }, { name: 'kaptComplexName', label: 'K-apt 단지' },
 ].map(field => [field.name, field.label]))
 
 const evidenceLabels: Record<string, string> = {

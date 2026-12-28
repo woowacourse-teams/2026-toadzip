@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.toadzip.backend.global.config.IntegrationTest;
 import com.toadzip.backend.global.config.TestClock;
 import com.toadzip.backend.ingest.collection.repository.external.ExternalDataRequestException;
@@ -311,6 +312,28 @@ class FloorPlanCollectionIntegrationTest {
                 .andExpect(jsonPath("$.data.floorPlans[0].housingTypeIds").isEmpty())
                 .andExpect(jsonPath("$.data.floorPlans[1].imageUrl").value(Matchers.endsWith("/1.jpg")))
                 .andExpect(jsonPath("$.data.floorPlans[1].housingTypeIds").value(Matchers.contains((int) typeId)));
+    }
+
+    @Test
+    void 숨긴_평면도는_다시_수집해도_보이지_않고_이른_공고의_같은_형으로_채운다() throws Exception {
+        long complexId = complex("화성 행복주택", HWASEONG);
+        catalog("P1", "2026.12.09", NOW);
+        page("P1", tab(HWASEONG), plan("26A", "wrong.jpg", null));
+        catalog("P0", "2025.12.09", NOW);
+        page("P0", tab(HWASEONG), plan("26A", "right.jpg", null));
+        run();
+        String wrong = JsonPath.read(floorPlans(complexId).andReturn().getResponse().getContentAsString(),
+                "$.data.floorPlans[0].imageUrl");
+        assertThat(wrong).contains("wrong.jpg");
+
+        mockMvc.perform(put("/api/admin/housing-complexes/{id}/hidden-floor-plans", complexId)
+                .with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":0,\"imageUrls\":[\"" + wrong + "\"]}")).andExpect(status().isOk());
+        floorPlans(complexId).andExpect(jsonPath("$.data.floorPlans").isEmpty());
+        run();
+
+        floorPlans(complexId).andExpect(jsonPath("$.data.floorPlans.length()").value(1))
+                .andExpect(jsonPath("$.data.floorPlans[0].imageUrl").value(Matchers.containsString("right.jpg")));
     }
 
     @Test

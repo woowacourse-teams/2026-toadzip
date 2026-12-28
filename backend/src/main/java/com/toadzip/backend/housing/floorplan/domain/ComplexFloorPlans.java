@@ -35,6 +35,12 @@ public final class ComplexFloorPlans {
         return new ComplexFloorPlans(chosen);
     }
 
+    /** 관리자가 숨긴 그림을 뺀 묶음. */
+    public ComplexFloorPlans without(Set<String> hiddenImageUrls) {
+        return new ComplexFloorPlans(plans.stream()
+                .filter(plan -> !hiddenImageUrls.contains(plan.imageUrl())).toList());
+    }
+
     /**
      * 모은 평면도에서 단지에 보일 것을 고른다. 게시일이 늦은 원천의 것을 쓰고, 이른 원천은 늦은 원천에 없는 형만 채운다.
      * 한 원천이 신청 대상마다 같은 그림을 되풀이해 올린 것은 한 장으로 묶는다. 작은 집부터 둔다.

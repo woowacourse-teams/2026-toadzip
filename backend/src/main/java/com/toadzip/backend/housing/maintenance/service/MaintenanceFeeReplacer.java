@@ -41,6 +41,20 @@ public class MaintenanceFeeReplacer {
         return changed;
     }
 
+    /** 단지 하나의 관리비만 바꾼다. */
+    @Transactional
+    public void replace(long complexId, MaintenanceFee fee) {
+        ownership.verifyWrite();
+        replace(fees.findByHousingComplexId(complexId).orElse(null), complexId, fee);
+    }
+
+    /** 단지 하나의 관리비를 비운다. */
+    @Transactional
+    public void clear(long complexId) {
+        ownership.verifyWrite();
+        fees.findByHousingComplexId(complexId).ifPresent(fees::delete);
+    }
+
     private boolean replace(ComplexMaintenanceFee stored, long complexId, MaintenanceFee fee) {
         if (stored == null) {
             fees.save(ComplexMaintenanceFee.create(complexes.getReferenceById(complexId), fee));

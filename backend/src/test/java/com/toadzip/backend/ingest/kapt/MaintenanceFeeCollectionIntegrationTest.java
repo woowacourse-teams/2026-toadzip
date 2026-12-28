@@ -13,7 +13,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
@@ -38,13 +43,17 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @IntegrationTest
 class MaintenanceFeeCollectionIntegrationTest {
@@ -53,6 +62,7 @@ class MaintenanceFeeCollectionIntegrationTest {
     private static final YearMonth OCTOBER = YearMonth.of(2026, 10);
     private static final String DONG = "4713025631";
     private static final String CODE = "A78090101";
+    private static final String LINK = "/api/admin/housing-complexes/{id}/kapt-link";
     private static final String ADDRESS = "경상북도 경주시 건천읍 대곡용명길 27";
 
     @Autowired private DataPipelineExecutionService executions;
@@ -198,6 +208,68 @@ class MaintenanceFeeCollectionIntegrationTest {
         run();
 
         assertThat(shownFee()).isNull();
+    }
+
+    @Test
+    void 관리자가_정한_K_apt_단지를_바로_따르고_다시_수집해도_지킨다() throws Exception {
+        String other = "A78090102";
+        listings(new KaptListing(CODE, "건천휴먼시아", DONG), new KaptListing(other, "건천다른단지", DONG));
+        when(kapt.fetchBasicInfo(other)).thenReturn(
+                new KaptBasicInfo("경상북도 경주시 건천읍 다른길 1", 200, new BigDecimal("9104.97")));
+        run();
+        assertThat(shownFee()).isEqualTo(89_100);
+        kaptLink(get(LINK, complexId)).andExpect(jsonPath("$.data.decidedByAdmin").value(false))
+                .andExpect(jsonPath("$.data.linkedKaptCode").value(CODE))
+                .andExpect(jsonPath("$.data.fee.month").value("2026-10"))
+                .andExpect(jsonPath("$.data.fee.commonFeePerArea").value(2244))
+                .andExpect(jsonPath("$.data.candidates[*].kaptCode").value(Matchers.contains(other, CODE)));
+
+        decideKapt(0, null).andExpect(jsonPath("$.data.linkedKaptCode").value(Matchers.nullValue()));
+        assertThat(shownFee()).isNull();
+        run();
+        assertThat(shownFee()).isNull();
+
+        clock.fixAt(NOW.plusSeconds(1));
+        decideKapt(1, other).andExpect(jsonPath("$.data.linkedKaptCode").value(other));
+        assertThat(shownFee()).isNull();
+        run();
+        assertThat(shownFee()).isEqualTo(178_300);
+
+        kaptLink(delete(LINK, complexId).param("version", "2"))
+                .andExpect(jsonPath("$.data.linkedKaptCode").value(CODE));
+        assertThat(shownFee()).isEqualTo(89_100);
+        assertThat(jdbc.sql("SELECT action FROM admin_data_changes WHERE resource_id = :id").param("id", complexId)
+                .query(String.class).list()).hasSize(3).containsOnly("LINK_KAPT_COMPLEX");
+    }
+
+    @Test
+    void 다른_작업이_먼저_바꾼_단지와_받지_않은_K_apt_단지는_거절한다() throws Exception {
+        run();
+
+        mockMvc.perform(admin(put(LINK, complexId)).content(kaptBody(7, CODE))).andExpect(status().isConflict());
+        mockMvc.perform(admin(put(LINK, complexId)).content(kaptBody(0, "NOWHERE"))).andExpect(status().isConflict());
+
+        assertThat(count("kapt_link_decisions")).isZero();
+        assertThat(shownFee()).isEqualTo(89_100);
+    }
+
+    private ResultActions decideKapt(long version, String kaptCode) throws Exception {
+        return kaptLink(put(LINK, complexId).content(kaptBody(version, kaptCode)));
+    }
+
+    private ResultActions kaptLink(MockHttpServletRequestBuilder request) throws Exception {
+        return mockMvc.perform(admin(request)).andExpect(status().isOk());
+    }
+
+    private static MockHttpServletRequestBuilder admin(MockHttpServletRequestBuilder request) {
+        return request.with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON);
+    }
+
+    private static String kaptBody(long version, String kaptCode) {
+        if (kaptCode == null) {
+            return "{\"version\":" + version + ",\"kaptCode\":null}";
+        }
+        return "{\"version\":" + version + ",\"kaptCode\":\"" + kaptCode + "\"}";
     }
 
     private DataPipelineExecutionStatus run() {

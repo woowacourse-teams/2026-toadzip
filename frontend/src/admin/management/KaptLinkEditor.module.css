@@ -1,0 +1,17 @@
+.editor { display: grid; gap: var(--ds-space-4); min-width: 0; }
+.summary { display: grid; gap: var(--ds-space-2); margin: 0; }
+.summary > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--ds-space-3); }
+.summary dt { color: var(--ds-color-muted-base); }
+.summary dd { margin: 0; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); }
+.candidates { display: grid; align-content: start; gap: var(--ds-space-1); margin: 0; padding: 0; list-style: none; }
+.candidates button { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--ds-space-2); width: 100%; height: auto; padding: var(--ds-space-3); border-color: transparent; background: transparent; text-align: left; white-space: normal; }
+.candidates button:hover:not(:disabled) { background: var(--ds-color-surface-subtle); }
+.candidates button[aria-pressed="true"] { background: var(--ds-color-action-soft); }
+.candidates strong { overflow-wrap: anywhere; }
+.candidates small { width: 100%; color: var(--ds-color-muted-base); font-size: var(--admin-text-meta); font-weight: var(--admin-weight-regular); overflow-wrap: anywhere; }
+
+/* 데스크톱에서는 목록만 칸 안에서 스크롤해, 견줄 이 단지의 주소와 세대수가 화면에 남는다. */
+@media (min-width: 1024px) {
+  .candidates { max-height: max(320px, calc(100dvh - 480px)); overflow-y: auto; overscroll-behavior: contain; padding: 1px; }
+}

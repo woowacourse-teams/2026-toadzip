@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { ComplexFloorPlan } from '../../housing/publicHousing'
 import { NewWindowMark } from '../shared/AdminIcon'
-import { decideFloorPlans, followFloorPlanRule, loadFloorPlanLinks, type FloorPlanLinks, type LinkedHousingType } from './floorPlanLinksApi'
+import { decideFloorPlans, followFloorPlanRule, hideFloorPlans, loadFloorPlanLinks, type FloorPlanLinks, type LinkedHousingType } from './floorPlanLinksApi'
 import styles from './FloorPlanLinksEditor.module.css'
 
-/** 주택형을 고르고 맞는 평면도를 눌러 잇는다. 누를 때마다 저장한다. */
+/** 주택형을 고르고 맞는 평면도를 눌러 잇거나, 이 단지의 것이 아닌 평면도를 숨긴다. 누를 때마다 저장한다. */
 export function FloorPlanLinksEditor({ complexId, readOnly, onSaved, onBusyChange }: {
   readonly complexId: string
   readonly readOnly: boolean
@@ -38,9 +38,20 @@ export function FloorPlanLinksEditor({ complexId, readOnly, onSaved, onBusyChang
   const alert = error ? <div className="admin-alert" role="alert"><p>{error}</p>
     <button type="button" disabled={busy} onClick={() => setAttempt(value => value + 1)}>다시 조회</button></div> : null
   if (!links) return alert ?? <p role="status">평면도를 불러오는 중…</p>
-  if (!links.floorPlans.length) return <>{alert}<p>기관이 올린 평면도가 없습니다.</p></>
+  const hiddenUrls = links.hiddenFloorPlans.map(({ imageUrl }) => imageUrl)
+  const hide = (imageUrls: readonly string[]) => save(() => hideFloorPlans(complexId, links.version, [...new Set(imageUrls)]))
+  const hidden = links.hiddenFloorPlans.length > 0 ? <section className={styles.hidden} aria-label="숨긴 평면도">
+    <h3>숨긴 평면도</h3>
+    <ul>{links.hiddenFloorPlans.map(({ typeName, imageUrl }) => <li key={imageUrl}>
+      <strong>{typeName}</strong>
+      <a href={imageUrl} target="_blank" rel="noreferrer">크게 보기<NewWindowMark /></a>
+      {readOnly ? null : <button type="button" aria-label={`${typeName} 평면도 다시 보이기`} disabled={busy}
+        onClick={() => void hide(hiddenUrls.filter(url => url !== imageUrl))}>다시 보이기</button>}
+    </li>)}</ul>
+  </section> : null
+  if (!links.floorPlans.length) return <>{alert}{hidden ?? <p>기관이 올린 평면도가 없습니다.</p>}</>
   const selected = links.housingTypes.find(({ id }) => id === selectedId)
-  if (!selected) return <>{alert}<p>등록된 주택형이 없습니다.</p></>
+  if (!selected) return <>{alert}<p>등록된 주택형이 없습니다.</p>{hidden}</>
 
   const linkedTo = (type: LinkedHousingType) => links.floorPlans.filter(plan => plan.housingTypeIds.includes(type.id))
   const linked = linkedTo(selected)
@@ -81,10 +92,13 @@ export function FloorPlanLinksEditor({ complexId, readOnly, onSaved, onBusyChang
                 <a href={plan.imageUrl} target="_blank" rel="noreferrer">크게 보기<NewWindowMark /></a>
                 {plan.perspectiveImageUrl ? <a href={plan.perspectiveImageUrl} target="_blank" rel="noreferrer">투시도<NewWindowMark /></a> : null}
                 <a href={plan.source.url} target="_blank" rel="noreferrer" title={plan.source.name}>{plan.source.publishedDate ?? '출처'}<NewWindowMark /></a>
+                {readOnly ? null : <button type="button" aria-label={`${plan.typeName} 평면도 숨기기`} disabled={busy}
+                  onClick={() => void hide([...hiddenUrls, plan.imageUrl])}>숨기기</button>}
               </p>
             </div>
           </li>
         })}</ul>
+        {hidden}
       </section>
     </div>
   </>

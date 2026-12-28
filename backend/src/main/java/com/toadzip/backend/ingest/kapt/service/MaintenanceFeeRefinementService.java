@@ -36,12 +36,23 @@ public class MaintenanceFeeRefinementService {
         Map<String, KaptComplex> complexes = store.findAllComplexes().stream()
                 .collect(toMap(KaptComplex::getKaptCode, Function.identity()));
         Map<String, Map<YearMonth, KaptFeeAmounts>> published =
-                store.findPublishedFeesSince(YearMonth.now(clock).minusMonths(OLDEST_MONTHS));
+                store.findPublishedFeesSince(oldestMonth());
         Map<Long, String> linked = links.findAll();
         Map<Long, MaintenanceFee> fees = new HashMap<>();
         linked.forEach((complexId, kaptCode) -> latest(complexes.get(kaptCode),
                 published.getOrDefault(kaptCode, Map.of())).ifPresent(fee -> fees.put(complexId, fee)));
         return new MaintenanceFeeRefinementReport(linked.size(), fees.size(), replacer.replaceAll(fees));
+    }
+
+    /** 단지 하나만 다시 만든다. 관리자가 K-apt 단지를 정하면 다음 수집을 기다리지 않고 보이게 한다. */
+    void refine(long complexId) {
+        Optional.ofNullable(links.findAll().get(complexId)).flatMap(store::findComplex)
+                .flatMap(complex -> latest(complex, store.findPublishedFeesSince(complex.getKaptCode(), oldestMonth())))
+                .ifPresentOrElse(fee -> replacer.replace(complexId, fee), () -> replacer.clear(complexId));
+    }
+
+    private YearMonth oldestMonth() {
+        return YearMonth.now(clock).minusMonths(OLDEST_MONTHS);
     }
 
     private static Optional<MaintenanceFee> latest(KaptComplex complex, Map<YearMonth, KaptFeeAmounts> published) {

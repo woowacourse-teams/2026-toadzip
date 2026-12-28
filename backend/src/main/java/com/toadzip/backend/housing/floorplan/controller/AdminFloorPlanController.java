@@ -1,6 +1,7 @@
 package com.toadzip.backend.housing.floorplan.controller;
 
 import com.toadzip.backend.global.response.ApiResponse;
+import com.toadzip.backend.housing.floorplan.dto.request.HiddenFloorPlansRequest;
 import com.toadzip.backend.housing.floorplan.dto.request.HousingTypeFloorPlansRequest;
 import com.toadzip.backend.housing.floorplan.dto.response.AdminComplexFloorPlansResponse;
 import com.toadzip.backend.housing.floorplan.service.AdminFloorPlanService;
@@ -42,5 +43,12 @@ public class AdminFloorPlanController {
     public ApiResponse<AdminComplexFloorPlansResponse> followRule(@PathVariable long id, @PathVariable long typeId,
             @RequestParam @Min(0) long version, Principal principal) {
         return new ApiResponse<>(service.followRule(id, typeId, version, principal.getName()));
+    }
+
+    @PutMapping("/hidden-floor-plans")
+    @WriteLocked
+    public ApiResponse<AdminComplexFloorPlansResponse> hide(@PathVariable long id,
+            @Valid @RequestBody HiddenFloorPlansRequest request, Principal principal) {
+        return new ApiResponse<>(service.hide(id, request, principal.getName()));
     }
 }
