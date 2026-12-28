@@ -227,7 +227,7 @@ import { IconButton } from '../design-system/components/IconButton'
 단지 목록은 `모집 중인 단지`와 `지금은 모집하지 않는 단지`로 나눈다. 모집중만 볼 때는 나누지 않는다.
 
 상세 섹션 제목 아래 일반 안내문은 사용하지 않는다. 그 섹션의 값을 읽는 데 필요한 한 줄만 둔다. 임대유형의 뜻은 상세에 적지 않고 필터 도움말에만 둔다.
-단지·공고 상세는 같은 머리(`DetailPanelHeader`)를 쓴다. 상태, 이름(h2, 열 때 포커스), 기관 로고와 지역·유형 순서로 읽히고 북마크·닫기를 오른쪽에 둔다.
+단지·공고 상세는 같은 머리(`DetailPanelHeader`)를 쓴다. 상태, 이름(h2, 열 때 포커스), 기관 로고와 지역·유형 순서로 읽히고 북마크·닫기를 오른쪽에 둔다. 북마크 저장에 실패하면 머리 아래 전체 폭 한 줄로 알려 이름과 버튼 자리를 줄이지 않는다.
 문의 전화번호의 연속 숫자는 하이픈으로 구분하고 복수 번호와 설명 문구는 보존한다.
 
 | 필요 | 재사용할 구현과 확인할 계약 |
@@ -236,6 +236,7 @@ import { IconButton } from '../design-system/components/IconButton'
 | 공고 목록 | [HousingAnnouncementCard](../../../frontend/src/public-housing/announcements/HousingAnnouncementCard.tsx): 상태와 남은 날, 이름, 지역·임대유형, 접수기간, 모집 수와 조회수 순서. [묶음 제목](../../../frontend/src/public-housing/announcements/AnnouncementDateGroupList.tsx)은 날짜만 적는다 |
 | 접수 상태 표시 | [AnnouncementStatusBadge](../../../frontend/src/design-system/components/AnnouncementStatusBadge.tsx): label·tone·countdown을 전달. 상태 판단은 호출자에서 수행 |
 | 상세 머리·금액 표·닫기 | [DetailPanelHeader](../../../frontend/src/public-housing/detail/DetailPanelHeader.tsx), [HousingAmountTable](../../../frontend/src/public-housing/detail/HousingAmountTable.tsx), [DetailPrimitives](../../../frontend/src/public-housing/detail/DetailPrimitives.tsx): 단지·공고 상세가 함께 쓴다. 대상별 금액은 `TargetAmounts`로 이름·보증금·월세를 같은 세로줄에 두어 견준다. 매입임대의 집별 표는 [HomeAmounts](../../../frontend/src/public-housing/detail/HomeAmounts.tsx)를 쓴다. 표의 열 간격은 14px 이상이고, 표가 360px보다 좁으면 금액 글자를 줄여 카드 밖으로 나가지 않게 한다 |
+| 평면도 크게 보기 | [useFloorPlans](../../../frontend/src/public-housing/floor-plans/useFloorPlans.tsx): 단지 평면도 조회와 창 열기를 함께 준다. 창은 칩으로 주택형을 바꾸고 그림만 확대한다. 정책은 [단지 평면도](../../features/search/floor-plans.md) |
 | 다른 화면·창으로 이어지는 한 줄 | [ActionRow](../../../frontend/src/design-system/components/ActionRow.tsx): 위아래 선과 오른쪽 화살표로 누를 수 있음을 알린다 |
 | 패널이 닫힐 때의 움직임 | [exitMotion](../../../frontend/src/design-system/exitMotion.ts): 패널은 바로 없애고 복제본만 140~240ms 동안 빠져나간다. 모바일 상세는 비치지 않고 화면 아래로 내려간다 |
 | 자료를 기다리는 동안 | [useDelayedIndicator](../../../frontend/src/public-housing/results/useDelayedIndicator.ts): 상세, 모바일 요약 카드, 공고 목록, 단지 목록은 300ms 안에 자료가 오면 앞 화면을 두었다가 한 번에 바꾼다. 단지 목록은 지역을 바꿀 때도 앞 지역의 이름과 단지를 함께 두었다가 바꾼다. 더 걸릴 때만 불러오는 중이라고 알린다. 앞 화면이 없는 첫 목록도 300ms 뒤에 안내를 보인다(`housing-results__state--waiting`). 검색은 검색어를 고치는 동안(한 글자만 남았거나 자음만 친 때 포함) 앞 결과를 두고, 묶음이 모두 오면 한 번에 바꾼다. 하나가 늦으면 1초 뒤에 온 것부터 보인다 |

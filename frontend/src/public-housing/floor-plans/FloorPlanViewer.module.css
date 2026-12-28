@@ -1,0 +1,397 @@
+.dialog {
+  box-sizing: border-box;
+  width: min(1000px, calc(100% - 48px));
+  max-width: none;
+  height: min(850px, calc(100dvh - 48px));
+  max-height: none;
+  padding: 0;
+  overflow: hidden auto;
+  border: 0;
+  border-radius: 16px;
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 22%);
+  font-family: var(--ds-font-family-ui);
+  font-size: var(--ds-text-body);
+  line-height: var(--ds-line-height-body);
+}
+
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.dialog::backdrop {
+  background: var(--ds-color-scrim);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  padding: 14px 14px var(--ds-space-2) var(--ds-space-5);
+}
+
+.header > div {
+  min-width: 0;
+}
+
+.header h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--ds-text-title);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.4;
+}
+
+.header p {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ds-color-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.types {
+  position: relative;
+  flex: none;
+  margin: 0;
+  padding: var(--ds-space-1) var(--ds-space-5) var(--ds-space-2);
+}
+
+/* 끝까지 밀지 않아도 옆에 더 있는 것이 보이게 한다. */
+.types button {
+  scroll-margin: var(--ds-space-5);
+}
+
+/* 신청 대상을 길게 늘어놓은 이름은 줄인다. 고르면 제목 아래에 모두 나온다. */
+.types small {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 10em;
+  color: var(--ds-color-label);
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+  font-size: var(--ds-text-caption);
+  font-weight: 400;
+}
+
+.canvas {
+  position: relative;
+  flex: 1 0 240px;
+  margin: 0 var(--ds-space-3);
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.stage[data-zoomed] {
+  cursor: grab;
+}
+
+.stage[data-zoomed]:active {
+  cursor: grabbing;
+}
+
+.canvas:focus {
+  outline: 0;
+}
+
+.canvas:focus-visible,
+.stage:focus-visible {
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: -2px;
+}
+
+.stage img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  visibility: hidden;
+}
+
+.stage img[data-shown] {
+  animation: floor-plan-enter 180ms ease-out;
+  visibility: visible;
+}
+
+.stage img[data-eased] {
+  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.stage img[data-leaving] {
+  transition: opacity 140ms ease-out;
+  visibility: visible;
+}
+
+.stage img[data-leaving='slide'] {
+  animation: floor-plan-leave 200ms ease-out forwards;
+}
+
+.stage img[data-leaving='fade'][data-gone] {
+  opacity: 0;
+}
+
+/* 밀어 넘기면 민 쪽으로 이어서 나가고, 새 그림은 반대쪽에서 조금 따라 들어온다. */
+@keyframes floor-plan-enter {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--floor-plan-slide) * 64px));
+  }
+}
+
+@keyframes floor-plan-leave {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--floor-plan-slide) * 60%));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage img,
+  .stage img[data-shown],
+  .stage img[data-leaving] {
+    animation: none;
+    transition: none;
+  }
+
+  .stage img[data-leaving='slide'] {
+    visibility: hidden;
+  }
+
+  .kinds::before {
+    transition: none;
+  }
+}
+
+.message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  margin: 0;
+  color: var(--ds-color-label);
+  place-content: center;
+}
+
+.footer {
+  display: grid;
+  flex: none;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 0 var(--ds-space-3);
+  padding: var(--ds-space-2) var(--ds-space-5) var(--ds-space-4);
+}
+
+/* 투시도가 없는 주택형으로 바꿔도 확대 단추가 옆으로 움직이지 않게 자리를 남긴다. */
+.footer[data-reserves-kind] {
+  grid-template-columns: 172px auto 1fr;
+}
+
+/* 내 조건 입력 창의 고르기와 같은 모양이다. */
+.kinds {
+  display: grid;
+  width: 172px;
+  box-sizing: border-box;
+  grid-column: 1;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--ds-color-selected);
+}
+
+.kinds::before {
+  grid-area: 1 / 1;
+  border: 1px solid var(--ds-color-control-border);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface);
+  content: '';
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.kinds:has(button:last-child[aria-pressed='true'])::before {
+  transform: translateX(calc(100% + 4px));
+}
+
+.kinds button {
+  position: relative;
+  min-height: 44px;
+  grid-row: 1;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--ds-radius-control);
+  background: none;
+  color: var(--ds-color-label);
+  font: inherit;
+  font-size: var(--ds-text-control-lg);
+  cursor: pointer;
+}
+
+.kinds button:first-child {
+  grid-column: 1;
+}
+
+.kinds button:last-child {
+  grid-column: 2;
+}
+
+@media (hover: hover) {
+  .kinds button:hover {
+    color: var(--ds-color-text);
+  }
+}
+
+.kinds button[aria-pressed='true'] {
+  color: var(--ds-color-text);
+  font-weight: 600;
+}
+
+.kinds button:focus-visible,
+.source a:focus-visible {
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: 2px;
+}
+
+.zoom {
+  display: flex;
+  min-height: 54px;
+  align-items: center;
+  gap: var(--ds-space-1);
+  grid-column: 2;
+}
+
+.source {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ds-space-3);
+  margin: 0;
+  color: var(--ds-color-label);
+  font-size: var(--ds-text-caption);
+  grid-column: 3;
+}
+
+.source a {
+  display: inline-flex;
+  min-height: 44px;
+  flex: none;
+  align-items: center;
+  color: var(--ds-color-text);
+  font-weight: 500;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .dialog {
+    width: 100vw;
+    height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .header {
+    padding: max(10px, env(safe-area-inset-top)) 10px var(--ds-space-1) var(--ds-space-4);
+  }
+
+  .types {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-inline: var(--ds-space-4);
+    scrollbar-width: none;
+  }
+
+  .types button {
+    min-height: 44px;
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .canvas {
+    margin-inline: 0;
+  }
+
+  .footer,
+  .footer[data-reserves-kind] {
+    grid-template-columns: 1fr auto;
+    padding: var(--ds-space-2) var(--ds-space-4) max(12px, env(safe-area-inset-bottom));
+  }
+
+  .source {
+    justify-content: space-between;
+    grid-column: 1 / -1;
+  }
+}
+
+/* 낮고 넓은 화면(가로로 든 휴대폰)에서는 그림을 왼쪽에 높이 가득 두고, 고르기와 단추를 오른쪽에 모은다. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .dialog {
+    width: 100vw;
+    height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .dialog[open] {
+    display: grid;
+    grid-template: auto minmax(52px, 1fr) auto / minmax(0, 1fr) 300px;
+    grid-template-areas: 'canvas header' 'canvas types' 'canvas footer';
+  }
+
+  .header {
+    padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) 0 var(--ds-space-3);
+    grid-area: header;
+  }
+
+  .types {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    overflow: hidden auto;
+    padding: var(--ds-space-1) max(var(--ds-space-3), env(safe-area-inset-right)) var(--ds-space-1) var(--ds-space-3);
+    grid-area: types;
+  }
+
+  .canvas {
+    margin: 0 0 0 env(safe-area-inset-left);
+    grid-area: canvas;
+  }
+
+  .footer,
+  .footer[data-reserves-kind] {
+    grid-template-columns: 172px 1fr;
+    align-self: end;
+    padding: 0 max(var(--ds-space-3), env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) var(--ds-space-3);
+    grid-area: footer;
+  }
+
+  .source {
+    justify-content: space-between;
+    grid-column: 1 / -1;
+  }
+}
+
+/* 좁은 데다 낮은 창에서는 창 안을 위아래로 밀어 본다. */
+@media (max-height: 480px) and (max-width: 559px) {
+  .stage:not([data-zoomed]) {
+    touch-action: pan-y;
+  }
+
+  .canvas {
+    flex-basis: 200px;
+  }
+}

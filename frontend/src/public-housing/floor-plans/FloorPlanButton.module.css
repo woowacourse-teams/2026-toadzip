@@ -1,0 +1,55 @@
+.button {
+  display: inline-flex;
+  min-height: 44px;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ds-color-text);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* 바로 아래 표의 머리줄이 초점선을 덮지 않게 위로 올린다. */
+.button:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--ds-color-action);
+  outline-offset: 2px;
+}
+
+.button svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 늦게 나타나도 아래 내용이 밀리지 않게, 누르는 높이가 제목 줄 높이를 늘리지 않는다. */
+.heading {
+  margin-block: -10px;
+  font-size: var(--ds-text-body);
+}
+
+.row {
+  font-size: var(--ds-text-body);
+}
+
+.type {
+  margin-block: -12px;
+  font-size: var(--ds-text-caption);
+}
+
+.type svg {
+  width: 14px;
+  height: 14px;
+}

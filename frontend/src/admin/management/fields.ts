@@ -22,6 +22,7 @@ export const labels: Record<string, string> = {
   UPDATE: '정보 수정', DELETE: '휴지통 이동', RESTORE: '복구', UPDATE_SUPPLY: '공급정보 수정',
   UPDATE_HOUSING_TYPE: '주택형 수정', UPDATE_HOUSING_TYPE_FROM_PDF: 'PDF 공고로 주택형 갱신',
   DELETE_HOUSING_TYPE_REPLACED: '공고문 주택타입과 같은 주택형 휴지통 이동',
+  LINK_FLOOR_PLANS: '평면도 연결',
   REPLACE_HOMES: '주택목록 저장', CLEAR_HOMES: '주택목록 삭제',
   UPDATE_SUPPLY_TARGET: '공급대상 임대조건 수정', SOURCE_REVIEW_ACKNOWLEDGE: '원천 변경 확인',
 }

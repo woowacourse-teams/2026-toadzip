@@ -1,5 +1,6 @@
 import type {
   ComplexBasicRentalCondition,
+  ComplexFloorPlan,
   HousingAgency,
   RawAnnouncementAttachment,
   RawAnnouncementApplicationSchedule,
@@ -82,6 +83,32 @@ export function decodeAnnouncementDetailEnvelope(
 export function decodeComplexDetailEnvelope(value: unknown): RawComplexDetail {
   const envelope = recordAt(value, '$')
   return decodeComplexDetail(recordField(envelope, 'data', '$'), '$.data')
+}
+
+export function decodeComplexFloorPlansEnvelope(value: unknown): readonly ComplexFloorPlan[] {
+  const data = recordAt(recordField(recordAt(value, '$'), 'data', '$'), '$.data')
+  return arrayAt(recordField(data, 'floorPlans', '$.data'), '$.data.floorPlans')
+    .map((plan, index) => decodeComplexFloorPlan(plan, `$.data.floorPlans[${index}]`))
+}
+
+function decodeComplexFloorPlan(value: unknown, path: string): ComplexFloorPlan {
+  const plan = recordAt(value, path)
+  const source = recordAt(recordField(plan, 'source', path), `${path}.source`)
+  return {
+    typeName: stringAt(recordField(plan, 'typeName', path), `${path}.typeName`),
+    exclusiveArea: nullableFiniteNumberAt(recordField(plan, 'exclusiveArea', path), `${path}.exclusiveArea`),
+    imageUrl: stringAt(recordField(plan, 'imageUrl', path), `${path}.imageUrl`),
+    perspectiveImageUrl: nullableStringAt(recordField(plan, 'perspectiveImageUrl', path), `${path}.perspectiveImageUrl`),
+    housingTypeIds: arrayAt(recordField(plan, 'housingTypeIds', path), `${path}.housingTypeIds`)
+      .map((id, index) => String(positiveSafeIntegerAt(id, `${path}.housingTypeIds[${index}]`))),
+    source: {
+      agency: stringAt(recordField(source, 'agency', `${path}.source`), `${path}.source.agency`),
+      kind: stringAt(recordField(source, 'kind', `${path}.source`), `${path}.source.kind`),
+      name: stringAt(recordField(source, 'name', `${path}.source`), `${path}.source.name`),
+      publishedDate: nullableDateStringAt(recordField(source, 'publishedDate', `${path}.source`), `${path}.source.publishedDate`),
+      url: stringAt(recordField(source, 'url', `${path}.source`), `${path}.source.url`),
+    },
+  }
 }
 
 export function decodeMapComplexEnvelope(

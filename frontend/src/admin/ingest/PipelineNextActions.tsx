@@ -8,6 +8,8 @@ export function PipelineNextActions({ execution, onRefine, disabled = false }: {
 }) {
   const { type, status } = execution
   if (status === 'IDLE' || status === 'RUNNING' || type === 'ANNOUNCEMENT_REGISTRATION') return null
+  // 평면도는 수집한 뒤 바로 단지에 반영돼 이어서 할 일이 없다.
+  if (type === 'FLOOR_PLAN_COLLECTION') return null
   if (type === 'SH_ANNOUNCEMENT_COLLECTION' || type === 'GH_ANNOUNCEMENT_COLLECTION') {
     if (status !== 'COMPLETED' && status !== 'COMPLETED_WARNINGS' && status !== 'COMPLETED_WITH_SKIPS') return null
     const provider = type === 'SH_ANNOUNCEMENT_COLLECTION' ? 'SH' : 'GH'

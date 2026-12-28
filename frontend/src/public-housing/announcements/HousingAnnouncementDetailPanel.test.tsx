@@ -2,6 +2,7 @@ import type { NotificationInterestRepository } from '../../notifications/interes
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import '@testing-library/jest-dom/vitest'
 import {
+  act,
   fireEvent,
   render as renderUi,
   screen,
@@ -19,6 +20,9 @@ import {
 } from './HousingAnnouncementDetailPanel.tsx'
 import type { EligibilityApplicant } from './eligibilityGuide'
 import { NotificationInterestProvider } from '../../notifications/interest/NotificationInterest'
+import type { FindComplexFloorPlans } from '../../housing/complexFloorPlans'
+import { ComplexFloorPlansContext, createComplexFloorPlanStore } from '../floor-plans/ComplexFloorPlansContext'
+import { floorPlan } from '../floor-plans/floorPlanTestSupport'
 import { ConditionsContext, type ConditionsContextValue } from '../../user/conditions/ConditionsContext'
 import { EMPTY_PROFILE, type ComparisonView, type ConditionsRepository } from '../../user/conditions/conditionsModel'
 
@@ -930,6 +934,69 @@ describe('HousingAnnouncementDetailPanel', () => {
     renderDetail({ supplyRows: [supplyRow({ complex: null, sourceComplexName: '가나다' }), supplyRow({ complex: null, sourceComplexName: '라마바', supplyRowId: '402' })] }, { onOpenComplex: vi.fn() })
     expect(complexNames()).toEqual(['가나다', '라마바'])
     expect(screen.queryByRole('button', { name: /단지 상세 보기/ })).not.toBeInTheDocument()
+  })
+
+  describe('단지의 평면도', () => {
+    afterEach(() => vi.unstubAllGlobals())
+    const other = supplyRow({ supplyRowId: '402', complex: { ...supplyRow().complex!, complexId: '102', name: '가람마을' } })
+    const renderWith = (find: FindComplexFloorPlans, onComplexHover?: (complexId: string | null) => void) => render(
+      <ComplexFloorPlansContext value={createComplexFloorPlanStore(find)}>
+        <HousingAnnouncementDetailPanel detail={detail({ documentLinkUrl: floorPlan('').source.url, supplyRows: [supplyRow(), other] })} onClose={vi.fn()} onComplexHover={onComplexHover} />
+      </ComplexFloorPlansContext>,
+    )
+
+    it('평면도가 있는 단지의 카드에서만 그 단지의 평면도를 연다', async () => {
+      renderWith(async (complexId) => complexId === '101' ? [floorPlan('26A'), floorPlan('36A', { housingTypeIds: ['301'] })] : [])
+
+      fireEvent.click(await screen.findByRole('button', { name: '새솔마을 평면도 보기' }))
+
+      expect(screen.getByRole('dialog', { name: '36A 평면도' })).toHaveAccessibleDescription('36.2㎡ · 11.0평 · 새솔마을')
+      expect(screen.queryByRole('button', { name: '가람마을 평면도 보기' })).toBeNull()
+    })
+
+    it('지난 공고에만 실려 이번 모집과 이어지지 않는 평면도는 빼고, 남는 것이 없으면 단추를 두지 않는다', async () => {
+      const past = { source: { ...floorPlan('').source, url: 'https://apply.lh.or.kr/past' } }
+      renderWith(async (complexId) => complexId === '101'
+        ? [floorPlan('26A', past), floorPlan('36A', { ...past, housingTypeIds: ['301'] }), floorPlan('44A')]
+        : [floorPlan('26A', past)])
+
+      fireEvent.click(await screen.findByRole('button', { name: '새솔마을 평면도 보기' }))
+
+      expect(within(screen.getByRole('group', { name: '주택형' })).getAllByRole('button').map((chip) => chip.textContent)).toEqual(['36A', '44A'])
+      expect(screen.queryByRole('button', { name: '가람마을 평면도 보기' })).toBeNull()
+    })
+
+    it('평면도 창이 카드를 덮으면 지도에서 그 단지의 강조를 푼다', async () => {
+      const onComplexHover = vi.fn()
+      renderWith(async (complexId) => complexId === '101' ? [floorPlan('36A')] : [], onComplexHover)
+      const open = await screen.findByRole('button', { name: '새솔마을 평면도 보기' })
+      fireEvent.pointerOver(open, { pointerType: 'mouse' })
+      expect(onComplexHover).toHaveBeenLastCalledWith('101')
+
+      fireEvent.click(open)
+      fireEvent.pointerOut(open, { pointerType: 'mouse', relatedTarget: screen.getByRole('dialog') })
+
+      expect(onComplexHover).toHaveBeenLastCalledWith(null)
+    })
+
+    it('화면에 가까워진 단지의 평면도만 받는다', async () => {
+      const seen = new Map<Element, IntersectionObserverCallback>()
+      vi.stubGlobal('IntersectionObserver', class {
+        private readonly callback: IntersectionObserverCallback
+        constructor(callback: IntersectionObserverCallback) { this.callback = callback }
+        observe(element: Element) { seen.set(element, this.callback) }
+        disconnect() {}
+      })
+      const find = vi.fn(async () => [floorPlan('36A')])
+      renderWith(find)
+      expect(find).not.toHaveBeenCalled()
+
+      const card = cards().find((item) => item.textContent.includes('가람마을'))!
+      act(() => seen.get(card)!([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver))
+
+      expect(await screen.findByRole('button', { name: '가람마을 평면도 보기' })).toBeInTheDocument()
+      expect(find.mock.calls.map(([complexId]: unknown[]) => complexId)).toEqual(['102'])
+    })
   })
 
   describe('집마다 면적과 금액이 다른 매입임대', () => {

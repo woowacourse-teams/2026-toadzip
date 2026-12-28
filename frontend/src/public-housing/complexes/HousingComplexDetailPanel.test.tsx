@@ -8,6 +8,9 @@ import {
   type HousingComplexDetailData,
 } from './HousingComplexDetailPanel'
 import { NotificationInterestProvider } from '../../notifications/interest/NotificationInterest'
+import type { FindComplexFloorPlans } from '../../housing/complexFloorPlans'
+import { ComplexFloorPlansContext, createComplexFloorPlanStore } from '../floor-plans/ComplexFloorPlansContext'
+import { floorPlan } from '../floor-plans/floorPlanTestSupport'
 
 // 상세 맨 아래 의견 링크가 라우터 안에서만 그려지므로 모든 렌더를 라우터로 감싼다.
 const render = ((ui: ReactElement, options?: RenderOptions) =>
@@ -418,6 +421,51 @@ describe('HousingComplexDetailPanel', () => {
     focus.mockRestore()
   })
 
+  describe('평면도', () => {
+    const renderWith = (find: FindComplexFloorPlans, detail = BASE_DETAIL) => render(
+      <ComplexFloorPlansContext value={createComplexFloorPlanStore(find)}>
+        <HousingComplexDetailPanel detail={detail} onClose={vi.fn()} onOpenAnnouncement={vi.fn()} />
+      </ComplexFloorPlansContext>,
+    )
+    const amounts = () => screen.getByRole('table', { name: '주택형별 금액' })
+
+    it('제목 옆에서는 단지의 평면도를, 면적에서는 그 주택형의 평면도를 연다', async () => {
+      renderWith(async () => [floorPlan('36A', { housingTypeIds: ['101'] }), floorPlan('44B', { housingTypeIds: ['102'] })])
+
+      fireEvent.click(await screen.findByRole('button', { name: '평면도 보기' }))
+      expect(screen.getByRole('dialog', { name: '36A 평면도' })).toHaveAccessibleDescription(/서울가람 행복주택$/)
+      fireEvent.click(screen.getByRole('button', { name: '평면도 닫기' }))
+
+      fireEvent.click(within(amounts()).getByRole('button', { name: /44\.87㎡.*평면도/ }))
+      expect(screen.getByRole('dialog', { name: '44B 평면도' })).toBeInTheDocument()
+    })
+
+    it('어느 평면도인지 확인되지 않은 주택형은 누를 수 없고, 단지의 평면도로만 연다', async () => {
+      renderWith(async () => [floorPlan('22평')])
+
+      expect(await screen.findByRole('button', { name: '평면도 보기' })).toBeInTheDocument()
+      expect(within(amounts()).queryByRole('button')).toBeNull()
+    })
+
+    it('주택형을 모르는 단지에서도 평면도를 연다', async () => {
+      renderWith(async () => [floorPlan('26A')], detailWith({ housingTypes: [] }))
+
+      fireEvent.click(await screen.findByRole('button', { name: '평면도 보기' }))
+
+      expect(screen.getByRole('dialog', { name: '26A 평면도' })).toBeInTheDocument()
+    })
+
+    it('평면도가 있는지 확인하지 못하면 알리고 다시 확인하게 한다', async () => {
+      const find = vi.fn<FindComplexFloorPlans>().mockRejectedValueOnce(new Error('연결 끊김')).mockResolvedValue([floorPlan('36A')])
+      renderWith(find)
+
+      expect(await screen.findByText(/평면도가 있는지 확인하지 못했어요/)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: '다시 확인' }))
+
+      expect(await screen.findByRole('button', { name: '평면도 보기' })).toHaveFocus()
+      expect(screen.queryByText(/평면도가 있는지/)).toBeNull()
+    })
+  })
 })
 
 vi.mock('../../privacy/usePrivacy', () => {

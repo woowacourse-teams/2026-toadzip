@@ -60,6 +60,8 @@ ingest:
   sh:
     request-interval: 0s
     lookback-days: 0
+  lh-floor-plan:
+    request-interval: 0s
 
 announcement:
   pdf-auto-extraction:
